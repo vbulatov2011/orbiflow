@@ -1,0 +1,170 @@
+# Lessons from building this page
+
+What the first two weeks of this page taught that is not a rule of design, for the next agent who works on it.
+Carried here on Fri 11 Dec 2026, at his word (the head of [`DESIGN_PRINCIPLES.md`](DESIGN_PRINCIPLES.md) has it),
+from the old repository's `AGENTS.md` and README and from the notes of the sessions that built the page. Each
+lesson names what taught it. Numbers are as they were measured then: measure again before you lean on one.
+
+Where the other things are:
+
+- what the page must do, and why: [`DESIGN_PRINCIPLES.md`](DESIGN_PRINCIPLES.md);
+- delivery, the 60 Hz policy and the invariants of frame timing: [`AGENTS.md`](AGENTS.md);
+- the Jets' sharpness: [`QUALITY_GUIDELINES.md`](QUALITY_GUIDELINES.md);
+- his asks as he made them: [`REQUESTS.md`](REQUESTS.md), and before the move the old repository's.
+
+"The old repository" is [`animated-groups-fable`, folder `standalone/fenchel-nielsen`][old]. Dates are 2026. The
+page's console API is `window.orbiflow`; the old record calls it `window.fn`, which still answers.
+
+[old]: https://github.com/yaroslavvb/animated-groups-fable/tree/1c654a526183a44bfd0f67267bb931ea1ef609ae/standalone/fenchel-nielsen
+
+## 1. A note of his, before you act on it
+
+- **The page kept a record of the moment he spoke.** A note has a time, and the telemetry has the episode around
+  it:
+  `curl -s "https://fn-telemetry.mathornament.workers.dev/api/episodes?around=<ISO time, UTC>&padSec=240&limit=60"`.
+  An episode gives the device, the surface (`sig`), the print, the chart, the zoom, the picture's size, the build
+  (`buildId`) and `urlHash`, the address that reopens his view. His notes are stamped in Pacific time. The store
+  is small and has a daily limit on reads (it answered 500 on 7 Dec after many paged reads): ask once with a
+  narrow window, save the answer, work from the file. `tools/repro-episode.mjs` replays an episode.
+- **Read the build before the complaint.** His note of 10 Dec 14:49 said the pencil on `4∗3` was "extremely
+  thin". The episode showed the build on his iPad, and another session had mended the stroke that evening: a
+  bound that was already right was about to be loosened. On 7 Dec at 14:29 his phone still had the build of
+  10:04, and he asked for things that had shipped since.
+- **He sends a state as an address. Open it.** Rebuild his view before you form a theory. On 8 Dec a first
+  reading of a still he sent ("no flow at one scale") was wrong in what mattered, and stills of old against new
+  showed it.
+- **The same ask twice means the first answer was not a fix.** The rotation drift, twice on 1 Dec. A line of
+  explanation is not a fix either. When he repeats an ask that has just shipped, try the real gesture (a held
+  drag, at more than one width) before answering that it is done.
+- **Speech recognition garbles the names of surfaces.** Take the surface from the episode's `sig`, not from the
+  words.
+- **His latest word wins, wherever he said it.** He works in several agent sessions at once, and an ask in one
+  changes what another is building. Before fixing a design, and again before shipping, read what he asked
+  elsewhere and what landed on `main` meanwhile. On 27 Nov, two hours into a build, his asks in two other
+  sessions had changed what the page should be.
+
+## 2. Checking a change
+
+- **Use every input he has** (long two-finger swipes, drags, the wheel), on stretched and mirrored surfaces,
+  before calling a change done. Swipe into every new kind of feature until something gives: 15 deep in a cusp
+  the view overflowed and one frame took 7 s, which no test at rest had shown.
+- **Compare a failing check with `main`'s own run.** Under ten browsers the whole suite fails five to seven
+  different timing checks a run on any tree, and a commit of another session can leave checks failing that it
+  did not update (9 Dec: 43 of 2050 on `main`). Run `main`'s tree through the same check, compare the lists
+  sentence by sentence, and rerun a doubtful section alone on both.
+- **After a rebase onto someone else's commit, look at the page.** On 9 Dec at 01:06 a commit raised the copies
+  in a batch in one file while the shader still said 64. The Jets and the Fluid had no ink on every hyperbolic
+  and flat surface, live, for twenty minutes. Open the built page in real time on a hyperbolic and a flat
+  surface and see the picture lit. (`test/fluid-gl.test.js` holds those two numbers together since.)
+- **Wait on the page's state, never on a sleep.** A renderer once took over two seconds to start. Also: a
+  headless window taller than the machine's screen is cut to the screen; Chrome moves a 2D canvas off the
+  graphics card after a few `getImageData` calls and the two round differently, so warm up before comparing
+  pixels; a check of shapes judges only pixels whose neighbours agree.
+- **A script that ships stops at its first failure.** On 7 Dec a step failed, the chain went on, and a commit
+  went out under another change's message.
+- **A walk that does not end hangs `node --test`.** Run a new numerical test under a time limit.
+- **Timing needs a quiet machine.** Never run a timing tool (`tools/tc-period.mjs`, a bench) beside the browser
+  suite on one machine, and write the machine's load beside a number.
+- **Say in the first line what was not tried.** Principle 11 has why.
+
+## 3. Measuring motion
+
+`AGENTS.md` has the invariants and the commands. These are the ways a measurement went wrong.
+
+- **The line at the top is his instrument.** 4 Dec: *"if the jerks are real and detected, they should also be
+  shown as counted in the meter, this is my sanity check that you are counting the right thing."* Read
+  `orbiflow.sync.get()` before judging smoothness by eye, and after any change to what a frame does.
+- **A frame can be handed over on time and never shown.** `requestAnimationFrame` cannot see that. On a computer,
+  do not count skips by the browser's own time for a frame (Element Timing): on macOS it called frames late that
+  the screen showed, and missed most of the real ones. In Chrome on Android that time is Android's own record of
+  the screen, and there it is the count.
+- **Compare two ways of drawing inside one run, switched in turn.** From one Chrome session to the next the same
+  page runs at 1.5, 2.5 or 3.5 refreshes to the screen, and loses frames at 1.5 only. A pair of separate runs
+  once "proved" a remedy that was none.
+- **One calm minute proves nothing.** An external display passed over 1 refresh in 90 s in one recording and 7
+  in 60 s in the next, and a native app beside the page lost the same frames.
+- **Trace the events before saying which loop draws a motion.** The drag was first reported as drawn inside the
+  frame callback, from a reading of the code alone.
+- **A headless browser's frame clock belongs to its machine.** On the mini a blank page's frame starts 4.0 ms
+  after its time, on the M5 1.7 ms, and six identical runs on the mini gave 1 to 70 skips. Judge frame timing
+  on the M5, or on a clock the tool owns (`tools/perf/stepped-cost.mjs`).
+- **A statistic of the picture may not tell two engines apart.** On 8 Dec the mean Laplacian did not separate
+  one scale of eddies from many. The engine's own count of passes did.
+- The tools that read the screen itself (`tools/frame-truth` at the old repository's root,
+  `tools/sync-vs-screen.mjs` in its page folder) did not come with the move.
+
+## 4. Numbers on the hyperbolic plane
+
+- A distance taken as the acosh of a product cannot be told from 0 below 2e-8. Use the difference of the two
+  points.
+- On the hyperboloid a distance is the root of twice an error, so "is this the same point" needs a tolerance
+  that grows with height. `max(0.02, 3e-5 * height)` held; `1e-4` took a far cone point of `234567` for its own
+  neighbour.
+- A 3 × 3 motion loses about `eps * e^(2D)` at distance D. Write neighbour tables in local coordinates, re-centre
+  a long walk every 3 or so, tidy only small matrices, and never multiply large motions that cancel.
+- A line carried along a slide is known less well by `e^(distance)`. Hold it to the pattern's own line.
+- The fluid's ground is exact only near the middle. Far out its walls are fewer and change in number under a
+  slider. Fold a start point home once, when the print is built, and do not trust a place or a probe beyond the
+  box.
+- Images of one point reached by different paths differ in the sixth decimal on three handles and in the third
+  on four. Merge them by hyperbolic distance, with a tolerance that grows with the distance from the middle.
+- A feature's frame is one copy among many. After a step of a slider it can come back turned, mirrored or far
+  out on its line. Whatever is laid from it must come out the same for every copy.
+- A phase worked out from the time leaps when a slider changes the period. Carry the phase.
+- Tell a jump from a fast slide by doing the step again in parts (halves in `tools/steady.mjs`, eighths in the
+  sweeps). A smooth change closes in; a jump stays.
+- Check a triangulation by its area against the cell's, on the sphere by signed spherical areas. "Every triangle
+  counter-clockwise" hid a fold, and flat triangles inscribed in a sphere can be larger than their spherical ones.
+- A tile with handles is large (its far corner is 5.4 from the middle on seven handles), and products of its
+  side pairings lose digits fast. Collect only the copies that reach the shown disc, and carry an error bound.
+
+## 5. Adding a print
+
+Principle 1 says what a new print must pass. These bit each time one was added.
+
+- **The list of prints is written out in the checks.** Its length and order stood in about 25 browser checks
+  and three unit tests when the ninth print went in (11 Dec). Search for the joined list before you add or
+  remove a row.
+- **The list must fit a phone.** Eight rows did not fit one column on a phone on its side, and a ninth made the
+  list too tall for a phone held upright until its rows touched.
+- **The fluid has limits that live in more than one file**: packets in the queue, copies in a batch. See 9 Dec,
+  above.
+- **A colour symmetry is of objects, not of pixels.** 9 Dec, his words: *"need to think of it at the level of
+  jets. So each jet has a color, and then when I look at a copy of it, it has a color determined by applying the
+  generators of the spatial group and looking at the corresponding color permutation"*. A thing of the picture
+  is whole in one colour and its copies are permuted (`src/color-sym.js`). A recolouring by triangle is not one.
+
+## 6. Beside other sessions
+
+- Several agent sessions push to `main` within the hour. Work in a worktree of your own, never in a checkout
+  that another session is using, and leave alone every file you did not change.
+- What worked under four pushes in forty minutes (8 Dec): a local commit without the built files, a rebase onto
+  `origin/main`, the built files made again (never merged by hand), the affected sections and the unit suite,
+  then the push at once.
+- Tell him when `main` itself was broken. He may not have seen it.
+
+## 7. What stayed in the old repository
+
+| There | What it is for |
+|---|---|
+| `README.md` (1.4 MB) | the reasons for how each part of the page works, feature by feature, with his ask, what was built, what he has not judged. Search it for a feature's name before you change how the feature behaves |
+| `REQUESTS.md` | every ask until the move, in his words, with what was built and what was not tried |
+| `WHAT-WAS-DRAWN.md` | the page's own account of what each thing on it is, as it stood until 5 Dec |
+| in `tools/`: `perf/slider-pop-survey.mjs`, `clocks-drag.mjs`, `shots.mjs`, `wk-touch.mjs`, `jets-gallery.mjs`, `jets-blur-eval.mjs`, `shutter-cost.mjs`, `jitter-profile.mjs`, `jitter-compare.sh`, `jitter-on-mini.sh`, `sync-vs-screen.mjs`, `build-designs.mjs`, `build-blurriness-report.mjs`, `fluid-faithfulness-report.md`, `video/`, `tc-solver/` | the checks, stills, films, reports and measurements that the move left out. The three slider sweeps, `steady.mjs` and `pen-width.mjs` were left out too, and were brought over on 11 Dec |
+| `../fenchel-nielsen-telemetry` | the source of the telemetry worker this page still reports to (its `/agent.md` is a guide for agents) |
+| `../the-folding`, `../two-features-two-handles`, `../classification-of-surfaces` | the pages whose modules are copied into `src/vendor` here (`folding`; `motion`; `sym`, `zipper`, `psu.js`). The copies and their originals have parted: a fix here does not reach those pages, and a fix there does not arrive |
+
+## 8. A public repository, and his devices
+
+- This repository is public. Quote only what he said about the page: no other part of a note of his, and nobody
+  else's name or words. Keep a device's serial number out of it (the phone's tools take `--serial` or
+  `ANDROID_SERIAL`).
+- His phone was offered for testing his pages (4 Dec). Open one tab of your own and close it. Never ask for the
+  list of his tabs, change no setting, and never unlock it: if it is locked, stop and ask.
+- A test on his laptop's own screen needs the screen unlocked and him told. Say when windows will appear, and
+  close what a script opened.
+
+## Keeping this file
+
+Add a lesson when something costs a round, with the date and what happened. Take one out when the code makes it
+impossible, and say so in the commit.

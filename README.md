@@ -11,7 +11,11 @@ Interactive 2D orbifold flow and symmetry explorer — incompressible orbifold N
 ```text
 orbiflow/
 ├── package.json              # npm scripts and esbuild devDependency
-├── AGENTS.md                 # Delivery, 60 Hz/120 Hz, and rendering invariants
+├── AGENTS.md                 # What to read first; delivery, 60 Hz/120 Hz, and rendering invariants
+├── CLAUDE.md                 # Link to AGENTS.md (the name Claude Code reads)
+├── DESIGN_PRINCIPLES.md      # Twelve rules for changing the page, each with the requests behind it
+├── LESSONS.md                # What building the page taught: his notes, checks, measuring, numerics
+├── REQUESTS.md               # His asks as he made them, since the move to this repository
 ├── QUALITY_GUIDELINES.md     # Five mandatory perceptual quality gates
 ├── data/                     # Orbifold catalogs & supported-surface fixtures
 │   ├── famous-orbifolds.json
@@ -28,6 +32,11 @@ orbiflow/
 │   ├── check.mjs             # Full headless Chrome end-to-end verification suite
 │   ├── jitter-120hz-check.mjs
 │   ├── perceptual-audit.mjs
+│   ├── jets-sweep.mjs        # Every slider of every surface, end to end: does a jet jump? (no browser)
+│   ├── geodesics-sweep.mjs   # The same for the Geodesics' travellers
+│   ├── waves-sweep.mjs       # The same for the Ripples' pebbles
+│   ├── steady.mjs            # The same for the Voronoi's rims, on one address
+│   ├── pen-width.mjs         # The pencil's width on the screen, surface by surface
 │   └── perf/                 # Desktop, Safari, iOS, Android, stepped-cost & fleet benchmarks
 ├── test/                     # Node built-in unit tests (node --test)
 └── docs/                     # Canonical built output served by GitHub Pages
@@ -80,3 +89,13 @@ The page exposes `window.orbiflow` (with a compatibility alias `window.fn = wind
 ## Deployment
 
 Pushes to `main` touching `docs/**` deploy automatically via `.github/workflows/pages.yml` (`docs/.nojekyll` disables Jekyll). See [AGENTS.md](AGENTS.md) for full delivery, Spacesheep mirroring, and performance invariants.
+
+## Before changing the page
+
+Read [DESIGN_PRINCIPLES.md](DESIGN_PRINCIPLES.md): twelve rules, each with the requests that kept coming back as its reason, and a table of what a new print, chart, surface, pane, control or gesture must have before it ships. [LESSONS.md](LESSONS.md) has what building the page taught (reading his notes, checking a change, measuring motion, the hyperbolic numerics). [REQUESTS.md](REQUESTS.md) records his asks as he makes them.
+
+The slider sweeps need no browser: `node tools/jets-sweep.mjs [--only 3333,oo]` (and `geodesics-sweep.mjs`, `waves-sweep.mjs`) take every slider of every pre-coded surface end to end and exit 1 if something jumped; `node tools/steady.mjs '<address>'` does the same for the Voronoi's rims on one surface.
+
+## History
+
+Until Fri 11 Dec 2026 this was the Fenchel–Nielsen page of [animated-groups-fable](https://github.com/yaroslavvb/animated-groups-fable) (`standalone/fenchel-nielsen`). That folder's README holds the reasons for how each part works, and its `REQUESTS.md` every ask until the move. [LESSONS.md](LESSONS.md), section 7, lists what stayed there.
