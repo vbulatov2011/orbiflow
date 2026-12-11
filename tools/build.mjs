@@ -2,7 +2,7 @@
 // build.mjs — self-contained single-file HTML builder for Orbiflow.
 //
 // Usage:
-//   node tools/build.mjs                     full build: regen data/worker + docs/{index.html,simple.html,orbiflow-coi-sw.js,.nojekyll}
+//   node tools/build.mjs                     full build: regen data/worker + docs/{index.html,orbiflow-coi-sw.js,.nojekyll}
 //   node tools/build.mjs --app               fast incremental build of main app → $ORBIFLOW_OUT or /tmp/orbiflow-app.html
 //   node tools/build.mjs --app --out <path>  fast incremental build of main app → <path>
 //   node tools/build.mjs --out <path>        same as --app --out <path>
@@ -191,7 +191,7 @@ async function main() {
   if (opts.help) {
     console.log(
       'Usage: node tools/build.mjs [--app] [--out <path>] [--no-minify] [--skip-gen]\n\n'
-      + '  (default)        Full build: regenerate data/worker and write docs/{index.html,simple.html,orbiflow-coi-sw.js,.nojekyll}\n'
+      + '  (default)        Full build: regenerate data/worker and write docs/{index.html,orbiflow-coi-sw.js,.nojekyll}\n'
       + '  --app            Incremental build of main app only (default output: $ORBIFLOW_OUT or /tmp/orbiflow-app.html)\n'
       + '  --out <path>     Write main app bundle to <path> (implies --app)\n'
       + '  --no-minify      Skip esbuild JS/CSS minification\n'
@@ -204,11 +204,10 @@ async function main() {
     await runGenerators({ incremental: opts.appOnly });
   }
 
-  const [sha, jsRaw, pageCssRaw, simpleCssRaw] = await Promise.all([
+  const [sha, jsRaw, pageCssRaw] = await Promise.all([
     gitShortSha(),
     bundleFile('src/page.js', ['--bundle', '--format=iife', ...(opts.minify ? ['--minify'] : [])]),
     bundleFile('src/page.css', opts.minify ? ['--minify'] : []),
-    opts.appOnly ? Promise.resolve('') : bundleFile('src/simple.css', opts.minify ? ['--minify'] : []),
   ]);
 
   if (!jsRaw.trim() || !pageCssRaw.trim()) fail('esbuild returned an empty bundle');
@@ -246,16 +245,6 @@ async function main() {
     cssRaw: pageCssRaw,
     js,
     outPath: 'docs/index.html',
-    allowExact,
-    minify: opts.minify,
-  });
-
-  assembleAndVerify({
-    templateRel: 'src/simple.template.html',
-    cssRels: ['src/page.css', 'src/simple.css'],
-    cssRaw: `${pageCssRaw.trim()}\n${simpleCssRaw.trim()}`,
-    js,
-    outPath: 'docs/simple.html',
     allowExact,
     minify: opts.minify,
   });

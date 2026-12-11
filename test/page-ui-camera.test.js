@@ -15,12 +15,10 @@ const ROOT = path.resolve(__dirname, '..');
 
 test('page.js defaults dark mode everywhere while honoring explicit theme=light override', () => {
   const pageHtml = fs.readFileSync(path.join(ROOT, 'src/page.template.html'), 'utf8');
-  const simpleHtml = fs.readFileSync(path.join(ROOT, 'src/simple.template.html'), 'utf8');
   const pageJs = ['page.js', 'page-loop.js', 'page-fidelity.js', 'page-ui-input.js', 'page-api.js']
     .map((f) => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n');
 
   assert.match(pageHtml, /<html[^>]*\bdata-theme="dark"/, 'page.template.html defaults dark before script runs');
-  assert.match(simpleHtml, /<html[^>]*\bdata-theme="dark"/, 'simple.template.html defaults dark before script runs');
   assert.match(pageJs, /const THEME_KEY = 'fn_theme_v1'/);
   assert.match(pageJs, /const FRAMED_ELSEWHERE = \(\(\) =>/);
   assert.match(pageJs, /else if \(FRAMED_ELSEWHERE\) rootEl\.dataset\.theme = 'dark';/);
@@ -86,9 +84,7 @@ test('page-address persists non-default Jets viscosity as visc=... and omits the
     sphereChart: 'globe',
     activeEuclidChart: 'plane',
     opensIn: () => 'plane',
-    simple: false,
     print: { kind: 'jets', theta: [0, 0, 0, 0] },
-    defaultPrintOf: () => 'jets',
     marksOn: false,
     marksDefault: false,
     jetsLook: 'glow',
@@ -99,7 +95,6 @@ test('page-address persists non-default Jets viscosity as visc=... and omits the
     sel: [],
     mainTab: 'pattern',
     defaultTabOf: () => 'pattern',
-    hasWorkEl: true,
     decomposing: false,
     aboutToken: '',
     toyAsked: false,

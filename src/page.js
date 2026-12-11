@@ -50,7 +50,7 @@ import { PLAY, createPlayController } from './play-controller.js';
 import { createViewsUI, createFunnelAim, AIM, aimedStep, nextChart, nextSphereChart } from './page-views.js';
 import { createSceneHelper, WEAVE } from './page-scene.js';
 import { createCardsUI, escHtml, triesHtml, wireTryButtons } from './page-cards.js';
-import { decFlagOf, fullAddress as buildFullAddress, lookOf as parseLookOf } from './page-address.js';
+import { fullAddress as buildFullAddress, lookOf as parseLookOf } from './page-address.js';
 import { createPaneBridge } from './page-pane.js';
 import { createPageFidelity } from './page-fidelity.js';
 import { createPageLoop } from './page-loop.js';
@@ -71,7 +71,6 @@ try {
   document.head.append(icon);
 } catch { /* a page without a head to add to still works */ }
 
-const SIMPLE = document.documentElement.dataset.simple === '1';
 const FULL = 'https://yaroslavvb.github.io/orbiflow/';
 const same = (a, b) => keyOf(a) === keyOf(b);
 /** An end as the engine names it, from anything that carries one (a tap's hit, a piece's end). */
@@ -138,7 +137,7 @@ function ensureLayoutFresh() {
   now3 = L;
 }
 
-const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut');
+const sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut');
 let twisting = null, twistOff = 0;
 let active = null, glide = null, goCaught = false, probe = null, probedSlideId = null, slid = null;
 let home = ORIGIN.slice(), gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -196,7 +195,7 @@ function handFlat() {
 const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rosette);
 const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : FIGURE_PRINT) : isFrieze(model) ? FIGURE_PRINT : 'chain');
 const noPrintOn = (model, kind) => isRosette(model) && (!figured(kind) && (!(kind === 'fluid' || jetsLike(kind)) || !rosetteFlows(model)));
-const HOME_PRINT = SIMPLE ? 'chain' : 'jets';
+const HOME_PRINT = 'jets';
 let printWant = HOME_PRINT;
 const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && !jetsLike(kind) && !isClocksPrint(kind);
 const strandy = () => !figured(print.kind) && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && !jetsLike(print.kind) && !isClocksPrint(print.kind);
@@ -492,8 +491,8 @@ paintAfterProbe();
 
 const initHref = typeof location !== 'undefined' ? location.href : '';
 let chartKind = chartOf(initHref), uhpAngle = 0, sphereChart = sphereChartOf(initHref);
-const opensIn = (sub) => (SIMPLE && sub === 'frieze' ? 'plane' : defaultEuclidChart(sub));
-const flatChartOf = (text, sub) => (SIMPLE && sub === 'frieze' && !/(?:^|[?#&])chart=/.test(String(text || '')) ? 'plane' : euclidChartOf(text, sub));
+const opensIn = (sub) => defaultEuclidChart(sub);
+const flatChartOf = (text, sub) => euclidChartOf(text, sub);
 let wpChart = flatChartOf(initHref, 'wallpaper'), fzChart = flatChartOf(initHref, 'frieze'), roChart = flatChartOf(initHref, 'rosette');
 const activeEuclidChart = () => { const sub = euclidSubtype(m); return sub === 'rosette' ? roChart : sub === 'frieze' ? fzChart : wpChart; };
 const setActiveEuclidChart = (c) => {
@@ -706,7 +705,7 @@ function setDecompose(on, quiet = false) {
 
 let toy = false, toyAsked = false, openCut = null;
 const phoneMq = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 600px)') : null;
-const toyDue = () => toyAsked || (!SIMPLE && !!phoneMq && phoneMq.matches && decomposing);
+const toyDue = () => toyAsked || (!!phoneMq && phoneMq.matches && decomposing);
 function syncOpen() {
   const cards = [...$('cards').querySelectorAll('.card')];
   let at = cards.findIndex((c) => c.dataset.cut === String(openCut));
@@ -1290,7 +1289,7 @@ function ensureScene() {
 }
 
 pageLoop = createPageLoop({
-  stage2, sub2El, motionPacer, stage, disc, fluid, paneBridge, pane, playCtrl, sceneCtrl, pageFidelity,
+  stage2, motionPacer, stage, disc, fluid, paneBridge, pane, playCtrl, sceneCtrl, pageFidelity,
   RGB, still, spans, finishChainGl,
   getModel: () => m, getFeats: () => feats, getFeatAt: () => featAt, getPrint: () => print,
   getSel: () => sel, getActive: () => active, getPv: () => pv,
@@ -1364,7 +1363,6 @@ function say(text = null, tone = '') {
     syncDecOff();
   }
   { const h3 = $('hint3'); if (h3 && stage.ok && h3.dataset.none !== (none ? '1' : '0')) h3.dataset.none = none ? '1' : '0'; }
-  if ($('steps')) { const next = ready ? 2 : sel.length || made === 0 ? 1 : 3; for (const li of $('steps').children) { const v = String(Number(li.dataset.step) === next); if (li.dataset.on !== v) li.dataset.on = v; } }
   let nextSub;
   if (m.kind === 'B') nextSub = 'Bad orbifold: no constant-curvature tiling';
   else if (m.kind === 'S') nextSub = sphereChart === 'peirce' ? 'Spherical orbifold: rigid (drag to pan infinitely)' : sphereChart === 'stereo' ? 'Spherical orbifold: rigid (drag to turn stereographically)' : 'Spherical orbifold: rigid (drag the globe to rotate)';
@@ -1417,7 +1415,7 @@ function say(text = null, tone = '') {
 }
 
 const cardsUI = createCardsUI({
-  simple: SIMPLE, getCardsEl: () => $('cards'), getFeatsEl: () => $('feats'),
+  getCardsEl: () => $('cards'), getFeatsEl: () => $('feats'),
   getModel: () => m, getFeats: () => feats, getFeatAt: () => featAt, getSel: () => sel,
   getActive: () => active, setActive: (v) => { active = v; }, isFixedCut,
   slide, choose, promote, joinNow, showCut, syncOpen,
@@ -1531,16 +1529,15 @@ function joinNow(id) {
 }
 
 const EYE0 = { az: -0.32, el: 0.2, zoom: 1, roll: 0 };
-const decFlag = () => decFlagOf(m, decomposing, sel.length > 0);
 let fresh = { key: '', v: '', g: '' };
 function fullAddress() {
   ensureLayoutFresh();
   return buildFullAddress({
     m, viewOf, fresh, L, chartKind, sphereChart, activeEuclidChart: activeEuclidChart(), opensIn,
-    simple: SIMPLE, print, defaultPrintOf, marksOn: marksOn(), marksDefault: marksDefault(),
+    print, marksOn: marksOn(), marksDefault: marksDefault(),
     jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), tc: tcAddressText(m), waveInks: fluid.getWaveInks(),
     patZoom, stageView: stage.view, eye0: EYE0, sel, mainTab, defaultTabOf,
-    hasWorkEl: !!workEl, decomposing, aboutToken: about ? about.token() : '', toyAsked, toy,
+    decomposing, aboutToken: about ? about.token() : '', toyAsked, toy,
     zipPos: zipView && zipView.isOpen() ? zipView.pos() : null,
     unfPos: unfView && unfView.isOpen() ? unfView.pos() : null,
     playPath: playCtrl.getPath(), isPlayingGo: !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go'),
@@ -1559,7 +1556,6 @@ function address() {
   if (a === addrLast) return;
   addrLast = a;
   try { history.replaceState(null, '', '#' + a); } catch { /* ignore */ }
-  if ($('full')) { const d = decFlag(); $('full').href = FULL + '#' + a + (/(^|&)print=/.test(a) ? '' : '&print=' + print.kind) + (d ? '&' + d : ''); }
   if (framed) { try { window.parent.postMessage({ type: 'ss-hash', hash: '#' + a.replace(/[^A-Za-z0-9_.=&/-]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')) }, '*'); } catch { /* ignore */ } }
 }
 function touch() { if (!addrTimer) addrTimer = setTimeout(address, 350); }
@@ -1696,11 +1692,9 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (look) stage.view = { ...look.eye };
   pageLoop.setDraw3First(true);
   const sig = sigText(m);
-  let chip = false;
-  for (const b of document.querySelectorAll('.chip')) { const on = b.dataset.sig === sig; b.setAttribute('aria-pressed', String(on)); chip = chip || on; }
   const field = $('custom-in');
-  if (!keepField) field.value = chip ? '' : sig.replace(/\*/g, '∗');
-  field.dataset.on = chip ? '0' : '1';
+  if (!keepField) field.value = sig.replace(/\*/g, '∗');
+  field.dataset.on = '1';
   { const pop = $('custom-pop'); pop.hidden = true; pop.textContent = ''; }
   buildCards(); $('status').innerHTML = '';
   if (about) about.refresh();
@@ -1880,11 +1874,10 @@ const inputUI = installPageInputListeners({
   request, isTypingTarget,
 });
 
-const coiTag = SIMPLE ? 'orbiflow_simple' : 'orbiflow';
 const coiCtrl = createIos120HzController({
   inCrossOriginFrame: framed, swUrl: './orbiflow-coi-sw.js',
-  restoreKey: `${coiTag}_coi_restore_v1`, metaKey: `${coiTag}_coi_meta_v1`, autoRelockKey: 'orbiflow_ios_auto_relock_v1',
-  scopeHint: SIMPLE ? 'orbiflow-simple' : 'orbiflow',
+  restoreKey: 'orbiflow_coi_restore_v1', metaKey: 'orbiflow_coi_meta_v1', autoRelockKey: 'orbiflow_ios_auto_relock_v1',
+  scopeHint: 'orbiflow',
   beforeNavigate: () => { flushSlide(false); address(); },
   canAutoRelockNow: () => ({ tab: 'play', editingCustomInput: document.activeElement === $('custom-in') }),
   allowAutoRelock: () => !!(motionPacer && motionPacer.getConfig && motionPacer.getConfig().rate === 'native'),
@@ -1909,7 +1902,7 @@ sizeLatencyCanvas(); fitMain(); theme(); coiCtrl.init();
 if (!stage.ok) { $('hint3').classList.remove('dec-only'); $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.'; }
 
 pageFidelity.initTelemetry({
-  app: SIMPLE ? 'simple' : 'cut',
+  app: 'cut',
   search: INITIAL_SEARCH,
   hash: INITIAL_HASH,
   perf,

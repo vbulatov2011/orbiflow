@@ -354,9 +354,9 @@ test('the page knows the Geodesics and lists them no more: the fluid\'s loop run
   const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
   const base = {
     m, viewOf, fresh: { key: '', v: '', g: '' }, L: build(viewOf()), chartKind: 'disc', sphereChart: 'globe', activeEuclidChart: 'plane',
-    opensIn: () => 'plane', simple: false, print: { kind: 'geodesics', theta: [0, 0, 0, 0] }, defaultPrintOf: () => 'jets', marksOn: false, marksDefault: false,
+    opensIn: () => 'plane', print: { kind: 'geodesics', theta: [0, 0, 0, 0] }, marksOn: false, marksDefault: false,
     jetsLook: 'glow', jetsViscosity: 0.25, jetsMultiscale: true, patZoom: 1, stageView: { az: 0, el: 0, zoom: 1, roll: 0 }, eye0: { az: 0, el: 0, zoom: 1, roll: 0 },
-    sel: [], mainTab: 'pattern', defaultTabOf: () => 'pattern', hasWorkEl: true, decomposing: false, aboutToken: '', toyAsked: false, toy: false,
+    sel: [], mainTab: 'pattern', defaultTabOf: () => 'pattern', decomposing: false, aboutToken: '', toyAsked: false, toy: false,
     zipPos: null, unfPos: null, playPath: null, isPlayingGo: false,
   };
   const a = fullAddress(base);

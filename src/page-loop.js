@@ -9,9 +9,8 @@ import { rippleStep } from './prints.js';
 import { weave } from './weave.js';
 import { commasEuclid, commasSphere, CORNER_SIZE, usesRimsFor } from './commas.js';
 import { pose, capOf, retarget, mix } from './figure.js';
-import { CHART_NAMES } from './chart.js';
-import { SPHERE_CHART_NAMES, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
-import { euclidSubtype, euclidChartName } from './euclid-chart.js';
+import { PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { euclidSubtype } from './euclid-chart.js';
 import { I3, apply } from './hyp.js';
 import { keyOf } from './tree.js';
 import { genLog, genIsZero, psuMaxTravel, buildPlaneLattice, eI, eMul, eLog, eIsId } from './vendor/motion/motion-60hz.js';
@@ -96,7 +95,6 @@ export function createCameraAccumulator() {
 export function createPageLoop(deps) {
   const {
     stage2,
-    sub2El,
     motionPacer,
     stage,
     disc,
@@ -222,7 +220,6 @@ export function createPageLoop(deps) {
   let restTimer = 0;
   let govRestTimer = 0;
   let lastDrawnDark = isDark();
-  let sub2Text = '';
   let sphereCanonCache = null;
   let sphereViewSceneCache = null;
   let markUnitsFor = '';
@@ -355,9 +352,6 @@ export function createPageLoop(deps) {
     }, 2.0);
   }
 
-  function updateSub2(next) {
-    if (sub2El && sub2Text !== next) { sub2Text = next; sub2El.textContent = next; }
-  }
   function scheduleRestRedraw(delayMs, overlay = false) {
     clearTimeout(restTimer);
     restTimer = setTimeout(() => {
@@ -539,7 +533,6 @@ export function createPageLoop(deps) {
       if (disc.setRiemannView) disc.setRiemannView(riemannView);
       if (disc.setLpPanY) disc.setLpPanY(lpPanY);
     }
-    updateSub2(m.kind === 'S' ? SPHERE_CHART_NAMES[sphereChart] : m.kind === 'H' ? CHART_NAMES[chartKind] : euclidChartName(activeEuclidChart(), subE || 'wallpaper'));
     const rimKey = bareFluidRimKeyFor();
     times.collars = 0;
     times.scene = 0;
@@ -616,7 +609,6 @@ export function createPageLoop(deps) {
     fstate.fastCollar = Boolean(fastCollar);
     fstate.inLodStill = Boolean(inLodStill);
     if (m.kind === 'B') {
-      if (sub2El && sub2Text !== 'bad orbifold') { sub2Text = 'bad orbifold'; sub2El.textContent = sub2Text; }
       disc.kind = 'B';
       const badSc = { kind: 'B', cones: [], lines: [] };
       setSc(badSc);
@@ -666,7 +658,6 @@ export function createPageLoop(deps) {
     }
     if (m.kind === 'S') {
       disc.setPeircePan(m.st.peircePan);
-      updateSub2(SPHERE_CHART_NAMES[sphereChart]);
       const sKey = m.st.key || encode(m);
       if (!sphereCanonCache || sphereCanonCache.key !== sKey) {
         sphereCanonCache = {
@@ -958,7 +949,6 @@ export function createPageLoop(deps) {
     let scNow = getSc();
     if (probe) { const pr = probe; clearProbe(); if (shown2()) hint(pr.id, movedInSight(pr.before, scNow.cones)); }
     const t2 = performance.now();
-    updateSub2(m.kind === 'H' ? CHART_NAMES[chartKind] : euclidChartName(activeEuclidChart(), subE || 'wallpaper'));
     const weaving = woven(), bare = effectiveStrands || weaving || fluidOn;
     let commasArg;
     if (onlyLinesUsed) {

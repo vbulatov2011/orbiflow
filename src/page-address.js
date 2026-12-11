@@ -49,9 +49,7 @@ export function fullAddress(state) {
     sphereChart,
     activeEuclidChart,
     opensIn,
-    simple,
     print,
-    defaultPrintOf,
     marksOn,
     marksDefault,
     jetsLook,
@@ -64,7 +62,6 @@ export function fullAddress(state) {
     sel,
     mainTab,
     defaultTabOf,
-    hasWorkEl,
     decomposing,
     aboutToken,
     toyAsked,
@@ -79,9 +76,8 @@ export function fullAddress(state) {
   if (m.kind === 'S' && sphereChart !== 'globe') parts.push('chart=' + sphereChart);
   // (a flat surface's address names its chart where it is not the one it opens in: a frieze's strip, not its ring)
   if (m.kind === 'E' && activeEuclidChart !== opensIn(euclidSubtype(m) || 'wallpaper')) parts.push('chart=' + activeEuclidChart);
-  // (the print, always: an address that names none shows the print its reader wants, printWant. The simplified page
-  // has one print it opens in, and says only another)
-  if (!simple || print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);
+  // (the print, always: an address that names none shows the print its reader wants, printWant)
+  parts.push('print=' + print.kind);
   if (marksOn !== marksDefault) parts.push('marks=' + (marksOn ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
   if (print.kind === 'jets' && jetsLook === 'fill') parts.push('jets=fill');   // (the Jets' even ink that stays: said only while it is on; flashes that fade are how they open)
   if (print.kind === 'jets' && Number.isFinite(jetsViscosity) && Math.abs(jetsViscosity - JETS_VISCOSITY) > 5e-4) parts.push('visc=' + r3(jetsViscosity));
@@ -103,9 +99,10 @@ export function fullAddress(state) {
   if (g && g !== f.g) parts.push('g=' + g);
   if (sel.length) parts.push('s=' + sel.map(tok.of).join(''));
   if (mainTab !== defaultTabOf(m)) parts.push('tab=' + mainTab);           // (a bare address has the pattern in front; of a bad orbifold, the surface)
-  // (the simplified page has neither: Decompose always holds there, and it has no ⓘ)
-  if (hasWorkEl) { const d = decFlagOf(m, decomposing, sel.length > 0); if (d) parts.push(d); if (aboutToken) parts.push('info=' + aboutToken); }
-  if (toyAsked && toy) parts.push('toy=1');                                // (the page on one screen, where an address asked for it; the simplified page never is)
+  const d = decFlagOf(m, decomposing, sel.length > 0);
+  if (d) parts.push(d);
+  if (aboutToken) parts.push('info=' + aboutToken);
+  if (toyAsked && toy) parts.push('toy=1');                                // (the page on one screen, where an address asked for it)
   if (zipPos !== null && zipPos !== undefined) parts.push('zip=' + zipPos);    // (Zip it up is open, with so many pairs zipped)
   if (unfPos !== null && unfPos !== undefined) parts.push('unf=' + r3(unfPos));  // (Unfold is open: 0 the surface, 1 the pattern, the tile between)
   parts.push(...pathTokens(playPath));                                      // (Play's path, where it is not the page's own: play-path.js)

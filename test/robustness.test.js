@@ -105,21 +105,17 @@ test('P1: Weave displays >= 2 distinct colors on 22*∞, 33*23, 222f, and 23f', 
   }
 });
 
-test('P7: page.template.html and simple.template.html include #page-help-btn, #page-help-pop, and Orbiflow branding + COI SW wiring', () => {
+test('P7: page.template.html includes #page-help-btn, #page-help-pop, and Orbiflow branding + COI SW wiring', () => {
   const pageHtml = readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
-  const simpleHtml = readFileSync(new URL('../src/simple.template.html', import.meta.url), 'utf8');
   const pageJs = readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
   const swJs = readFileSync(new URL('../src/orbiflow-coi-sw.js', import.meta.url), 'utf8');
-  for (const [name, html] of [['page', pageHtml], ['simple', simpleHtml]]) {
-    assert.ok(html.includes('id="page-help-btn"'), `${name}: includes #page-help-btn`);
-    assert.ok(html.includes('id="page-help-pop"'), `${name}: includes #page-help-pop`);
-    assert.ok(html.includes('data-page="orbiflow"'), `${name}: uses data-page="orbiflow"`);
-  }
+  assert.ok(pageHtml.includes('id="page-help-btn"'), 'page: includes #page-help-btn');
+  assert.ok(pageHtml.includes('id="page-help-pop"'), 'page: includes #page-help-pop');
+  assert.ok(pageHtml.includes('data-page="orbiflow"'), 'page: uses data-page="orbiflow"');
   assert.ok(pageHtml.includes('<title>Orbiflow</title>'));
   assert.ok(pageHtml.includes('<h1>Orbiflow</h1>'));
   assert.ok(pageHtml.includes('id="orbiflow-slide-blur"'));
-  assert.ok(simpleHtml.includes('https://yaroslavvb.github.io/orbiflow/simple.png'));
-  assert.ok(simpleHtml.includes('https://yaroslavvb.github.io/orbiflow/'));
   assert.ok(pageJs.includes("swUrl: './orbiflow-coi-sw.js'"));
   assert.ok(swJs.includes("p.endsWith('/orbiflow')"));
+  assert.ok(!swJs.includes('/simple.html'));
 });

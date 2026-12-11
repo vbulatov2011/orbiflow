@@ -18,7 +18,7 @@ for (let i = 0; i < inArgs.length; i++) {
   const a = inArgs[i];
   if (a.startsWith('-')) {
     outArgs.push(a);
-    if ((a === '--url' || a === '--simple-url' || a === '--jobs' || a === '-j' || a === '--filter') && i + 1 < inArgs.length) {
+    if ((a === '--url' || a === '--jobs' || a === '-j' || a === '--filter') && i + 1 < inArgs.length) {
       outArgs.push(inArgs[++i]);
     }
   } else {

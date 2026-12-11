@@ -113,8 +113,6 @@ export function startStaticServer(siteDir, port = 0) {
     if (pathname.endsWith('orbiflow-coi-sw.js')) {
       file = path.join(absDir, 'orbiflow-coi-sw.js');
       type = 'text/javascript; charset=utf-8';
-    } else if (pathname.endsWith('simple.html')) {
-      file = path.join(absDir, 'simple.html');
     }
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404).end('Not found'); return; }

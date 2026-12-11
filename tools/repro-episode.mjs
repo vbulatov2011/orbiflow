@@ -16,7 +16,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const docsDir = path.join(here, '..', 'docs');
 const DEFAULT_API = 'https://fn-telemetry.mathornament.workers.dev';
 const LIVE_CUT_URL = 'https://yaroslavvb.github.io/orbiflow/';
-const LIVE_SIMPLE_URL = 'https://yaroslavvb.github.io/orbiflow/simple.html';
 
 function parseArgs(argv) {
   const out = { episodeId: '', api: DEFAULT_API, url: '', live: false, headed: false, runs: 1 };
@@ -128,9 +127,9 @@ async function main() {
   let pageBaseUrl = opts.url;
   if (!pageBaseUrl) {
     if (opts.live) {
-      pageBaseUrl = ep.app === 'simple' ? LIVE_SIMPLE_URL : LIVE_CUT_URL;
+      pageBaseUrl = LIVE_CUT_URL;
     } else {
-      const targetHtml = ep.app === 'simple' ? 'simple.html' : 'index.html';
+      const targetHtml = 'index.html';
       if (!fs.existsSync(path.join(docsDir, targetHtml))) {
         console.error(`Local bundle missing: ${path.join(docsDir, targetHtml)}. Pass --live or --url, or run npm run build first.`);
         process.exit(1);

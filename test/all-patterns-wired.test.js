@@ -301,12 +301,8 @@ test('all 75 orbifolds in data/supported-surfaces.json wire all 9 prints cleanly
   }
 });
 
-test('simple.template.html & page.template.html expose #print options compatible with all the PRINTS', () => {
-  const simpleHtml = fs.readFileSync(new URL('../src/simple.template.html', import.meta.url), 'utf8');
+test('page.template.html and page.js expose print options compatible with all the PRINTS', () => {
   const pageHtml = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
-  for (const p of ALL_PRINTS) {
-    assert.ok(simpleHtml.includes(`value="${p}"`), `simple.template.html has option ${p}`);
-  }
   // (the page's list: the Jets at its head, then the five prints made of the surface's own cells and bands. The Fluid
   // left it on Sat 5 Dec 2026, at his note of 16:31, "rearrange it so jets is at the top, and I can get rid of the ...
   // other one"; Rings and Ripples had left on Wed 2 Dec. An address that names one of those three still shows it, and
@@ -341,5 +337,5 @@ test('simple.template.html & page.template.html expose #print options compatible
   assert.match(pageJs, /print\.kind !== 'commas' \|\| cusped\(m\.st\) \|\| funnelled\(m\.st\)\) \{ paneOff\(\); return null; \}/, 'only the old commas are handed to the pane of Two features, two handles: every print of figures is drawn by the page itself');
   assert.match(pageJs, /function wovenKind\(\) \{ return evalKagomeStatus\(true\)\.ok \? 'kagome' : 'weave'; \}/, 'and the entry shows the Kagome weave where it can be drawn, else the Weave');
   assert.match(pageJs, /else if \(isWoven\(kind\) && !exact\) kind = wovenKind\(\);/, 'when it is picked, unless the print is named outright');
-  assert.match(pageJs, /const HOME_PRINT = SIMPLE \? 'chain' : 'jets';\n/, 'the full page opens in the Jets, the simplified one in the chainmail');
+  assert.match(pageJs, /const HOME_PRINT = 'jets';\n/, 'the page opens in the Jets');
 });

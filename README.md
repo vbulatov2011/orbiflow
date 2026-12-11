@@ -2,7 +2,7 @@
 
 Interactive 2D orbifold flow and symmetry explorer — incompressible orbifold Navier–Stokes fluid jets, tilings, weaves, geodesics, 3D surfaces, unfolding animations, and Fenchel–Nielsen pairs-of-pants cuts, built into a zero-runtime-dependency single-file HTML app.
 
-- **GitHub Pages:** https://yaroslavvb.github.io/orbiflow/ (simplified pairs-of-pants view: https://yaroslavvb.github.io/orbiflow/simple.html)
+- **GitHub Pages:** https://yaroslavvb.github.io/orbiflow/
 - **Spacesheep:** https://spacesheep.dev/@yaroslavvb/orbiflow
 - **Telemetry:** https://fn-telemetry.mathornament.workers.dev/
 
@@ -40,9 +40,7 @@ orbiflow/
 ├── test/                     # Node built-in unit tests (node --test)
 └── docs/                     # Canonical built output served by GitHub Pages
     ├── index.html
-    ├── simple.html
     ├── orbiflow-coi-sw.js
-    ├── simple.png
     └── .nojekyll
 ```
 
@@ -55,7 +53,7 @@ orbiflow/
 ## Common Commands
 
 ```bash
-# Build canonical docs/{index.html,simple.html,orbiflow-coi-sw.js}
+# Build canonical docs/{index.html,orbiflow-coi-sw.js}
 npm run build
 
 # Fast incremental single-file build for perf branches (default: /tmp/orbiflow-app.html)

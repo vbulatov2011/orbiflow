@@ -412,7 +412,6 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
   assert.ok(js.includes("const isWavesPrint = (kind) => kind === 'waves';") && js.includes("const enginePrint = (kind) => (isRaysPrint(kind) || isWavesPrint(kind) ? 'jets' : kind);"), 'it has the Jets\' place on the page');
   assert.ok(js.includes("getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : isRaysPrint(print.kind) ? 'rays' : 'jets'),"));
   assert.ok(js.includes("k === 'ripples' ? 'Still ripples' : k === 'waves' ? 'Ripples'"), 'the older print of rings drawn still is listed under another name where an address opens it');
-  assert.ok(read('src/simple.template.html').includes('<option value="waves">Ripples</option>'));
   assert.ok(loop.includes("const isWaves = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'waves';"));
   assert.ok(loop.includes('const wavesGL = createWavesGL(deps.canvas);') && loop.includes('wavesGL.setVisible(waves);') && loop.includes('fluidGL.setVisible(!!on && !waves);'), 'one of the two engines is shown');
   assert.ok(loop.includes('if (isWaves()) { if (isJetsOn()) { jetClock += dt; if (!wavesHeld) stepWaves(jetSet, dt); } return; }'), 'its clock goes on, and nothing is laid in the fluid');
@@ -428,9 +427,9 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
   const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
   const base = {
     m, viewOf, fresh: { key: '', v: '', g: '' }, L: build(viewOf()), chartKind: 'disc', sphereChart: 'globe', activeEuclidChart: 'plane',
-    opensIn: () => 'plane', simple: false, print: { kind: 'waves', theta: [0, 0, 0, 0] }, defaultPrintOf: () => 'jets', marksOn: true, marksDefault: true,
+    opensIn: () => 'plane', print: { kind: 'waves', theta: [0, 0, 0, 0] }, marksOn: true, marksDefault: true,
     jetsLook: 'glow', jetsViscosity: 0.25, jetsMultiscale: true, waveInks: 'kind', patZoom: 1, stageView: { az: 0, el: 0, zoom: 1, roll: 0 }, eye0: { az: 0, el: 0, zoom: 1, roll: 0 },
-    sel: [], mainTab: 'pattern', defaultTabOf: () => 'pattern', hasWorkEl: true, decomposing: false, aboutToken: '', toyAsked: false, toy: false,
+    sel: [], mainTab: 'pattern', defaultTabOf: () => 'pattern', decomposing: false, aboutToken: '', toyAsked: false, toy: false,
     zipPos: null, unfPos: null, playPath: null, isPlayingGo: false,
   };
   const a = fullAddress(base);

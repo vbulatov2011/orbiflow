@@ -743,7 +743,7 @@ export function createPrintMenuUI(deps) {
     onSetPrint,
   } = deps;
 
-  const printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu');
+  const printPickBtn = $('print-pick'), printMenuEl = $('print-menu');
   const printViscEl = $('print-visc'), viscRangeEl = $('visc-range'), viscOutEl = $('visc-out');
   const printTcEl = $('print-tc'), printTcNowEl = $('print-tc-now');
 
@@ -829,20 +829,11 @@ export function createPrintMenuUI(deps) {
       if (tune) printMenuEl.insertBefore(b, tune);
       else printMenuEl.appendChild(b);
     }
-    if (printEl && ![...printEl.options].some((o) => o.value === kind)) {
-      const o = document.createElement('option');
-      o.value = kind; o.textContent = nameOfPrint(kind);
-      printEl.appendChild(o);
-    }
   }
   function syncPrintUI() {
     const m = getModel();
     const print = getPrint();
     const isBad = !!m && m.kind === 'B';
-    if (printEl) {
-      if (printEl.value !== print.kind) printEl.value = print.kind;
-      printEl.disabled = isBad;
-    }
     if (printPickBtn) {
       printPickBtn.disabled = isBad;
       printPickBtn.title = isBad ? 'Bad orbifold: no pattern print' : 'The pattern drawn: choose another';
@@ -857,7 +848,6 @@ export function createPrintMenuUI(deps) {
       printTcEl.hidden = isBad || !(print.kind === 'jets' || print.kind === 'clocks');
       syncTimeColorKey();
     }
-    if (printEl) for (const o of printEl.options) { const off = noPrintOn(m, o.value); o.hidden = off; o.disabled = off; }
   }
   function placePrintMenu() {
     if (!printMenuOpen || !printMenuEl) return;
@@ -965,7 +955,6 @@ export function createPrintMenuUI(deps) {
   }
 
   const dispatchPrint = (k) => (onSetPrint ? onSetPrint(k) : applyPrint(k));
-  if (printEl) printEl.addEventListener('change', (ev) => dispatchPrint(ev.target.value));
   if (printPickBtn && printMenuEl) {
     printPickBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -1032,7 +1021,7 @@ export function createPrintMenuUI(deps) {
     applyPrint,
     isPrintMenuOpen: () => printMenuOpen,
     isPrintTuning: () => printTuning,
-    getListed: () => (printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : []),
+    getListed: () => (printMenuEl ? printOpts().map((b) => b.dataset.print) : []),
   };
 }
 
@@ -1267,7 +1256,6 @@ export function installPageInputListeners(deps) {
     setGoCaught(!draws && !!pl && pl.kind === 'go');
   }, { capture: true });
 
-  for (const b of document.querySelectorAll('.chip')) b.addEventListener('click', () => { try { load(makeModel(parseSignature(b.dataset.sig))); } catch { /* ignore */ } });
   $('cards').addEventListener('click', (ev) => {
     const card = isToy() && ev.target instanceof Element ? ev.target.closest('.card') : null;
     if (!card || card.dataset.open === '1') return;
@@ -1462,7 +1450,7 @@ export function installPageInputListeners(deps) {
       }
       if (moved) { disc.invalidateRect(); stage.invalidateRect(); }
     });
-    for (const el of [document.querySelector('header.top'), document.querySelector('.ctrl-bar'), $('pane3'), $('pane2'), workEl ? null : $('feats')]) if (el) shifted.observe(el);
+    for (const el of [document.querySelector('header.top'), document.querySelector('.ctrl-bar')]) if (el) shifted.observe(el);
   }
   if (slotMain) window.addEventListener('resize', fitMain, { passive: true });
   window.addEventListener('resize', sizeLatencyCanvas, { passive: true });

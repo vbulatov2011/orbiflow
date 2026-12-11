@@ -32,8 +32,6 @@ function startStaticServer(dir) {
     if (pathname.endsWith('orbiflow-coi-sw.js')) {
       file = path.join(dir, 'orbiflow-coi-sw.js');
       type = 'text/javascript; charset=utf-8';
-    } else if (pathname.endsWith('simple.html')) {
-      file = path.join(dir, 'simple.html');
     }
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404).end(); return; }
@@ -48,7 +46,6 @@ const pct = (arr, p) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(ar
 
 const srv = opt.url ? null : await startStaticServer(docsDir);
 const baseUrl = opt.url || `http://localhost:${srv.port}/index.html`;
-const simpleUrl = opt.url ? null : `http://localhost:${srv.port}/simple.html`;
 
 const browser = await chromium.launch({
   headless: true,
@@ -370,13 +367,6 @@ try {
     }));
     const okCrios = ci.coi && ci.hasClass && ci.cutTr === '0s' && ci.sw <= ci.vw && ci.sig === 'o33' && Math.abs(ci.tw - 0.25) < 1e-3 && ipadErrs.length === 0;
     record('12. CriOS COOP auto-unlock & 390x844 layout', okCrios, `coi=${ci.coi} cls=${ci.hasClass} cutTr=${ci.cutTr} vw=${ci.vw} sw=${ci.sw} sig=${ci.sig} tw=${ci.tw} flips=${ci.flipCount} errs=${ipadErrs.length}`);
-
-    // Also verify simple.html on 390x844
-    await pIpad.goto(simpleUrl, { waitUntil: 'load' });
-    await pIpad.waitForFunction(() => window.crossOriginIsolated === true, { timeout: 10000 });
-    await pIpad.waitForTimeout(200);
-    const si = await pIpad.evaluate(() => ({ coi: window.crossOriginIsolated, vw: window.innerWidth, sw: document.documentElement.scrollWidth }));
-    record('13. Simple page CriOS COOP & 390x844 layout', si.coi && si.sw <= si.vw && ipadErrs.length === 0, `coi=${si.coi} vw=${si.vw} sw=${si.sw} errs=${ipadErrs.length}`);
     await ctxIpad.close();
   }
 

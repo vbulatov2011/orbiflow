@@ -1,5 +1,5 @@
 // orbiflow-coi-sw.js — Scoped Service Worker that toggles COOP/COEP headers
-// ONLY for index.html, simple.html, and the /orbiflow/ root when ?coi=1 is requested.
+// ONLY for index.html and the /orbiflow/ root when ?coi=1 is requested.
 // Crossing CrossOriginMode::Shared <-> Isolated forces WebKit on iPadOS Chrome (CriOS)
 // to swap BrowsingContextGroup and create a fresh 120 Hz WKDisplayLinkHandler.
 
@@ -30,7 +30,6 @@ self.addEventListener('fetch', (event) => {
   const p = url.pathname;
   const isTargetDoc = p.endsWith('/')
     || p.endsWith('/index.html')
-    || p.endsWith('/simple.html')
     || p.endsWith('/orbiflow');
   if (!isTargetDoc) return;
   if (url.searchParams.get('coi') !== '1') return;

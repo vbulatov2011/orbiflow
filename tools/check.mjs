@@ -36,9 +36,6 @@ const CHART = await import(path.join(here, '..', 'src', 'chart.js'));
 const PLAY = await import(path.join(here, '..', 'src', 'play.js'));
 
 let base = opt['server-url'] || opt.url || '';
-let simpleUrl = opt['simple-url'] !== undefined
-  ? opt['simple-url']
-  : (opt.url ? (/\/index\.html$/.test(opt.url) ? opt.url.replace(/\/index\.html$/, '/simple.html') : /\/$/.test(opt.url) ? `${opt.url}simple.html` : '') : '');
 
 const SECTIONS = [];
 const section = (name, fn, weight = 10, opts = {}) => SECTIONS.push({ name, fn, weight, solo: !!opts.solo });
@@ -1182,49 +1179,6 @@ section('his second note on it, Tue 1 Dec 2026 (commas: circle, square, wide swi
 section('his second note on it, Tue 1 Dec 2026 (chainmail: slides to cuts and drags)', () => runSecondNoteSlides(''), 20);
 section('his second note on it, Tue 1 Dec 2026 (commas: slides to cuts and drags)', () => runSecondNoteSlides('&print=commas'), 20);
 
-section('the simplified page (his ask, Tue 1 Dec 2026: "create a simplified page and an animation video suitable for twitter")', async () => {
-  if (!simpleUrl) return;
-  const sctx = await browser.newContext({ viewport: { width: 720, height: 720 } }), S = await sctx.newPage();
-  S.on('console', (msg) => { if (msg.type() === 'error' && !/favicon/.test(msg.text())) errors.push('simple: ' + msg.text()); });
-  S.on('pageerror', (e) => errors.push('simple: ' + e.message));
-  await S.goto(simpleUrl, { waitUntil: 'load' });
-  await S.waitForFunction(() => window.orbiflow && window.orbiflow.state); await waitFrames(S, 2);
-  const stepOn = () => S.evaluate(() => [...document.querySelectorAll('#steps li')].filter((li) => li.dataset.on === 'true').map((li) => li.dataset.step).join());
-  const seen = (sel) => S.evaluate((sel) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length > 0).length, sel);
-  let ss = await state(S);
-  ok(ss.sig === '3333' && ss.print === 'chain' && !ss.pane && (await S.locator('h1').textContent()) === 'Cut a surface into pairs of pants' && (await stepOn()) === '1' && (await seen('#steps li')) === 3, 'the simplified page opens on 3333 in the chainmail, with three steps over it, the first one lit');
-  ok((await seen('.chip')) === 4 && (await seen('#custom-in')) === 0 && (await seen('.tick')) === 0 && (await seen('.notes')) === 0 && (await seen('#cut')) === 1 && (await seen('#startover')) === 1 && (await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)), 'it shows four surfaces, Cut and Start over, and none of the rest: no field to type in, no ticks, no notes');
-  ok(await S.evaluate(() => { const a = document.getElementById('pane3').getBoundingClientRect(), b = document.getElementById('pane2').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && a.right <= b.left + 1 && a.bottom <= window.innerHeight; }), 'at 720 px its two panes stand side by side, within the first screen');
-  // (S3 and R3: the two spikes that face the eye as the page opens)
-  const pa = await spikeAt(S, 3), pb = await spikeAt(S, 2);
-  await S.mouse.click(pa[0], pa[1]); await waitFrames(S, 2);
-  ok((await stepOn()) === '1' && (await state(S)).sel.join() === 'f3', 'one feature tapped on the surface: still the first step');
-  await S.mouse.click(pb[0], pb[1]); await waitFrames(S, 2);
-  ok((await stepOn()) === '2' && !(await S.isDisabled('#cut')), 'two tapped: the second step is lit, and Cut is ready');
-  await S.click('#cut'); await settled(S);
-  ss = await state(S);
-  ok(ss.cuts.length === 1 && (await stepOn()) === '3' && (await seen('.card')) === 1 && (await seen('.card .show')) === 0 && (await seen('.card input[type=range]')) === 2 && (await seen('.card .join')) === 1, 'Cut: one card with a Length and a Twist (and Join, no target), and the third step is lit');
-  ok(await S.evaluate(() => { const c = document.querySelector('.card').getBoundingClientRect(); return c.bottom <= window.innerHeight + 1 && c.width > 600; }), 'the card is on the first screen too, as wide as the page');
-  await snap(S, 'simple0');
-  await setRange(S, 1, 0.3); await waitFrames(S, 2);
-  await snap(S, 'simple1');
-  ok((await diff(S, 'simple0', 'simple1')) > 0.02 && Math.abs((await state(S)).cuts[0].tw - 0.3) < 1e-9, 'its Twist moves the pattern');
-  // (the simplified page's own address leaves the chainmail unsaid, as it did; its link to the full page names it,
-  // since the full page shows an address that names no print in the print its reader wants: 5 Dec 2026)
-  const fullEnd = (st) => st.address + (/(^|&)print=/.test(st.address) ? '' : '&print=' + st.print);
-  await S.waitForFunction(() => { const h = document.getElementById('full').href, st = window.orbiflow.state(); return h.endsWith(st.address + (/(^|&)print=/.test(st.address) ? '' : '&print=' + st.print)); });
-  const href = await S.getAttribute('#full', 'href');
-  ok(href.startsWith('https://yaroslavvb.github.io/orbiflow/#k=3333&') && href.endsWith(fullEnd(await state(S))) && /(^|&)print=/.test(href.split('#')[1]), 'its link to the full page carries the state: the full page opens on this very cut');
-  await S.click('.chip[data-sig="o33"]'); await S.waitForFunction(() => window.orbiflow.state().sig === 'o33'); await waitFrames(S, 2);
-  ok((await state(S)).sig === 'o33' && (await stepOn()) === '1' && (await seen('.card')) === 1, 'o33: the handle\'s waist has its card from the start, and the first step is lit again');
-  await sctx.close();
-  const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), Sp = await pctx.newPage();
-  await Sp.goto(simpleUrl, { waitUntil: 'load' });
-  await Sp.waitForFunction(() => window.orbiflow && window.orbiflow.state); await waitFrames(Sp, 2);
-  ok(await Sp.evaluate(() => { const a = document.getElementById('pane3').getBoundingClientRect(), b = document.getElementById('pane2').getBoundingClientRect(); return document.documentElement.scrollWidth <= window.innerWidth && b.top >= a.bottom && document.getElementById('cut').getBoundingClientRect().height >= 36; }), 'the simplified page on a phone: the panes one under the other, nothing sticking out sideways');
-  await pctx.close();
-}, 6);
-
 section('a phone', async () => {
   const { ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'a phone: nothing sticks out sideways');
@@ -2321,12 +2275,6 @@ section('the print is chosen from a list: weave, addresses, phone', async () => 
     ok(b && b.height >= 38 && b.x >= 0 && b.x + b.width <= 390 && wide && (await state(Ph)).print === 'ripples', 'at a phone\'s width the print button fits in the bar, 38 px high or more, and the page does not scroll sideways', b ? `(${Math.round(b.width)} by ${Math.round(b.height)} px)` : '');
     await pc.close();
   }
-  if (simpleUrl) {
-    const sc2 = await browser.newContext({ viewport: { width: 1100, height: 900 } }), Sm = await sc2.newPage();
-    await Sm.goto(simpleUrl, { waitUntil: 'load' }); await Sm.waitForFunction(() => window.orbiflow && window.orbiflow.state); await waitFrames(Sm, 2);
-    ok((await Sm.isHidden('#print')) && (await state(Sm)).print === 'chain' && !(await Sm.$('#belts')) && !(await Sm.$('#chain')), 'the simplified page shows no list: it stays in the chainmail');
-    await sc2.close();
-  }
 }, 20, { solo: true });
 // ---- the Kagome weave
 // (By itself once the pool is done, as the weave's own section: it sweeps a Twist, and reads the picture at every
@@ -3354,21 +3302,6 @@ section('no strip to scroll by', async () => {
   const qn = await lane(N, 'c2');
   await nc.close();
   ok(qw.n === 0 && !qw.words && qn.n === 0 && !qn.words && qn.vw - qn.pic[1] <= 30, 'a wide screen and a narrow window under a mouse have no strip and no word', `(the narrow window's picture ends ${Math.round(qn.vw - qn.pic[1])} px from its edge)`);
-  if (simpleUrl) {
-    const sc = await browser.newContext(phone), S2 = await sc.newPage();
-    S2.on('pageerror', (e) => errors.push(e.message));
-    await S2.goto(simpleUrl, { waitUntil: 'load' });
-    await S2.waitForFunction(() => window.orbiflow && window.orbiflow.state); await waitFrames(S2, 2);
-    const a3 = await lane(S2, 'c3'), a2 = await lane(S2, 'c2');
-    ok(a3.n === 2 && a3.shown === 2 && stands(a3) && stands(a2) && a3.vw - a3.pic[1] >= 58, 'the simplified page on a phone keeps its strip, 60 px, and the word beside the surface and beside the pattern: its two pictures never fit one screen', `${where(a3)} ${where(a2)}`);
-    const sd = await browser.newContext({ ...phone, colorScheme: 'dark' }), S3 = await sd.newPage();
-    S3.on('pageerror', (e) => errors.push(e.message));
-    await S3.goto(simpleUrl, { waitUntil: 'load' });
-    await S3.waitForFunction(() => window.orbiflow && window.orbiflow.state); await waitFrames(S3, 2);
-    const d3 = await lane(S3, 'c3');
-    ok(stands(d3) && d3.mine[0].faint >= 3, 'and in the dark the word there is as faint against the dark ground, and can be read', d3.mine[0] ? `(${d3.mine[0].faint.toFixed(2)} to 1)` : '');
-    await sc.close(); await sd.close();
-  }
 }, 14);
 // ---- the picture first
 section('the picture first: phone', async () => {
@@ -3520,7 +3453,7 @@ section('the picture first: phone', async () => {
   await xc.close();
 }, 22);
 
-section('the picture first: widths, desktop, simple', async () => {
+section('the picture first: widths, desktop', async () => {
   const seenOn = (pg, sel) => pg.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; }, sel);
   const placeOf = (pg) => pg.evaluate(() => { const r = document.getElementById('slot-main').getBoundingClientRect(); return { top: Math.round((r.top + window.scrollY) * 10) / 10, left: Math.round(r.left * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 }; });
   const samePlace = (a, b) => Math.abs(a.top - b.top) < 0.6 && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.w - b.w) < 0.6 && Math.abs(a.h - b.h) < 0.6;
@@ -3586,15 +3519,6 @@ section('the picture first: widths, desktop, simple', async () => {
   const d2 = await lay();
   ok(Math.abs(d2.cx - d2.mid) < 2 && Math.abs(d2.mw - d0.mw) < 1.5 && Math.abs(d2.mh - d0.mh) < 1.5 && !d2.c3 && !d2.cards, 'Decompose let go: the one picture, back in the middle, as large as it opened');
   await xc.close();
-  if (simpleUrl) {
-    const sc = await browser.newContext({ viewport: { width: 900, height: 800 } }), S2 = await sc.newPage();
-    await S2.goto(simpleUrl, { waitUntil: 'load' }); await S2.waitForFunction(() => window.orbiflow && window.orbiflow.state); await waitFrames(S2, 2);
-    g = await S2.evaluate(() => ({ dec: window.orbiflow.state().dec, address: window.orbiflow.state().address, full: document.getElementById('full').href, chips: document.querySelectorAll('.feat').length, noSwitch: !document.getElementById('dec') && !document.getElementById('info-btn') && !document.getElementById('about-btn') }));
-    await S2.evaluate(() => { window.orbiflow.choose({ f: 0 }); window.orbiflow.choose({ f: 1 }); window.orbiflow.cut(); }); await S2.waitForFunction(() => !window.orbiflow.state().moving && window.orbiflow.state().cuts.length === 1, null, { timeout: 15000 }); await waitFrames(S2, 2);
-    const full2 = await S2.evaluate(() => document.getElementById('full').href);
-    ok(g.dec && g.noSwitch && g.chips === 4 && !/dec=/.test(g.address) && /#k=3333[^#]*&dec=1$/.test(g.full) && /#k=3333/.test(full2) && !/dec=/.test(full2), 'the simplified page has no such switch: there a tap always chooses; its link to this page opens it with Decompose pressed', `(${g.full.replace(/^.*#/, '#')}; after a cut ${full2.replace(/^.*#/, '#')})`);
-    await sc.close();
-  }
 }, 20);
 
 // ---- the scissors and the names (his note of the evening of Thu 3 Dec 2026: "The cut icon can move to the end in
@@ -4297,7 +4221,7 @@ section('the toy: phone controls, cuts, and device state', async () => {
   await xc.close();
 }, 24);
 
-section('the toy: links, viewer band, wide screen, and simple', async () => {
+section('the toy: links, viewer band, wide screen', async () => {
   const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
   const { lie, still, px, rowOf, addBand, kept } = toyHelpers();
   let g;
@@ -4364,15 +4288,6 @@ section('the toy: links, viewer band, wide screen, and simple', async () => {
     const s = await lie(S2);
     ok(still(s) && s.out.length === 0 && s.cards.x >= s.win.r - 1 && s.slot.h >= 110, 'a phone held sideways: the cuts stand beside the picture, and it is still one screen', `(the picture ${px(s.slot)}; the cuts' box ${px(s.cards)})`);
     await sc2.close();
-  }
-  if (simpleUrl) {
-    const sx = await browser.newContext({ viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), SP = await sx.newPage();
-    SP.on('pageerror', (e) => errors.push('toy, simple: ' + e.message));
-    await SP.goto(simpleUrl + '#toy=1', { waitUntil: 'load' });
-    await SP.waitForFunction(() => window.orbiflow && window.orbiflow.state); await waitFrames(SP, 2);
-    const r = await SP.evaluate(() => { window.orbiflow.setToy(true, true); return { toy: window.orbiflow.state().toy, cls: document.documentElement.classList.contains('toy'), word: !!document.getElementById('toy'), address: window.orbiflow.state().address }; });
-    ok(!r.toy && !r.cls && !r.word && !/toy/.test(r.address), 'the simplified page, "Pairs of pants", has no such word and is never a toy, whatever its address says');
-    await sx.close();
   }
 }, 16);
 
@@ -7956,20 +7871,6 @@ section('his ask of Sun 6 Dec 2026, 17:09, and his notes of 19:38 that day and o
     ok(k.state === 'plane' && k.icon === 'ic-strip' && n > 10 && over <= 0 && k1.state === 'ring' && k1.icon === 'ic-ring' && n1 > 10 && over1 <= 0, 'on a phone 22∞ opens in its flat strip and a tap on the key gives the ring; nothing hangs over the side in either', `(${k.state} ${k.icon}, ${n} colours, over ${over}; then ${k1.state} ${k1.icon}, ${n1} colours, over ${over1})`);
     await ctx.close();
   }
-
-  // 5. the simplified page has no key to change the chart with: a frieze keeps its flat strip there
-  if (simpleUrl) {
-    const ctxS = await browser.newContext({ viewport: { width: 1280, height: 860 } }), S5 = await ctxS.newPage();
-    S5.on('console', (msg) => { if (msg.type() === 'error' && !/favicon/.test(msg.text())) errors.push(msg.text()); });
-    S5.on('pageerror', (e) => errors.push(e.message));
-    await S5.goto(simpleUrl + '#k=22i', { waitUntil: 'load' });
-    await S5.waitForFunction(() => window.orbiflow && window.orbiflow.state);
-    await rest(S5);
-    const s = await S5.evaluate(() => { const st = window.orbiflow.state(); return { sig: st.sig, chart: st.chart, key: !!document.getElementById('chart-btn'), address: st.address }; });
-    const n = await drawn(S5);
-    ok(s.sig === '22∞' && s.chart === 'plane' && !s.key && !/chart=/.test(s.address) && n > 10, 'on the simplified page, which has no key for the chart, 22∞ keeps its flat strip, and its address names no chart', `(${s.sig}, ${s.chart}; a key: ${s.key}; ${s.address}; ${n} colours)`);
-    await ctxS.close();
-  }
   ok(errors.length === err0, 'no error was logged in these checks', errors.slice(err0).join(' | '));
 }, 14);
 
@@ -8275,7 +8176,7 @@ const famousStill = async (pg) => {
   await waitFrames(pg, 1);
 };
 
-section('the famous ones: desktop, phone, toy, dark, simple', async () => {
+section('the famous ones: desktop, phone, toy, dark', async () => {
   const waitFamousClosed = async (pg) => {
     await pg.waitForFunction(() => !window.orbiflow.famous.state().open && !document.getElementById('famous').open);
     await waitFrames(pg, 2);
@@ -8688,15 +8589,6 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     const calm2 = await R.evaluate(() => { const d = document.getElementById('famous'), ks = [...d.querySelectorAll('.famous-tile')], all = [...ks, ...d.querySelectorAll('.famous-tray')]; return { moving: d.getAnimations({ subtree: true }).length, set: all.every((el) => { const cs = getComputedStyle(el); return cs.opacity === '1' && cs.transform === 'none'; }), n: ks.length }; });
     ok(calm.moving === 0 && calm.set && calm2.moving === 0 && calm2.set && calm2.n === 17, 'for a visitor who asked for less motion nothing pops: the bags, the trays and the keys stand in their places at once', `(${calm.moving} and ${calm2.moving} things moving)`);
     await rc.close();
-  }
-  if (simpleUrl) {
-    const ctx2 = await browser.newContext({ viewport: { width: 900, height: 760 } });
-    const S2 = await ctx2.newPage();
-    S2.on('pageerror', (e) => errors.push('simple: ' + e.message));
-    await S2.goto(simpleUrl, { waitUntil: 'load' });
-    await S2.waitForFunction(() => window.orbiflow && window.orbiflow.state);
-    ok(await S2.evaluate(() => window.orbiflow.famous === null && !document.getElementById('famous-key') && !document.getElementById('famous') && !document.getElementById('inf-key') && document.querySelectorAll('.chip').length === 4), 'the simplified page, which shows no field, has no book and no sheet: its four surfaces are still its four chips');
-    await ctx2.close();
   }
 }, 24);
 
@@ -10165,21 +10057,6 @@ section('Jets print', async () => {
   ok((!jB.jets || !jB.jets.on) && jetErrors.length === 0 && errors.length === err0, 'on a bad orbifold, which has no pattern, there are no jets, and nothing is thrown anywhere above', jetErrors.join(' | ') || errors.slice(err0).join(' | '));
   await jc.close();
 
-  // the simple page lists it too
-  if (simpleUrl) {
-    const sc = await browser.newContext({ viewport: { width: 1100, height: 800 } }), Sj = await sc.newPage();
-    const sErr = [];
-    Sj.on('pageerror', (e) => sErr.push(e.message));
-    await Sj.goto(simpleUrl + '#k=3333&print=jets&jets=fill', { waitUntil: 'load' });
-    await Sj.waitForFunction(() => window.orbiflow && window.orbiflow.state);
-    await up(Sj, '3333');
-    const k = await Sj.evaluate(() => window.orbiflow.jetsStep(240));
-    await waitFrames(Sj, 2);
-    const r = await lookOf(Sj), c = await inksOf(Sj), sel = await Sj.evaluate(() => { const e = document.getElementById('print'); return e ? { value: e.value, has: [...e.options].some((o) => o.value === 'jets' && o.textContent.trim() === 'Jets') } : null; });
-    ok(k === 240 && sel && sel.value === 'jets' && sel.has && r.jets && r.jets.on && r.jets.jets.length === 4 && c.col > 15 && !sErr.length, 'the simple page lists Jets among its prints, and an address that names it there streams', `(${sel ? sel.value : 'no list'}; ${c.col.toFixed(0)} % coloured) ${sErr.join(' | ')}`);
-    await sc.close();
-  }
-
   // a phone: nothing of the Fluid print's bar, no strip to scroll by, and a finger pans
   {
     const { ctx: mc, page: M } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=3333&print=jets&jets=fill', true, true);
@@ -11415,17 +11292,6 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     await nctx.close();
   }
 
-  // -- the simplified page keeps the chainmail
-  if (simpleUrl) {
-    const sctx = await browser.newContext({ viewport: { width: 720, height: 720 } }), S = await sctx.newPage();
-    S.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
-    S.on('pageerror', (e) => errors.push(e.message));
-    await S.goto(simpleUrl, { waitUntil: 'load' }); await S.waitForFunction(() => window.orbiflow && window.orbiflow.state); await waitFrames(S, 2);
-    const ss = await state(S);
-    ok(ss.sig === '3333' && ss.print === 'chain' && !/print=/.test(ss.address), 'the simplified page still opens in the chainmail', `(print ${ss.print}; ${ss.address})`);
-    await sctx.close();
-  }
-
   // -- a phone
   {
     const { ctx: pc, page: M } = await open(phone, '', true, true);
@@ -11933,8 +11799,8 @@ section('his notes of Sat 5 Dec 2026, 17:19 to 17:30: the print stays with the n
 // fit in. On the bottom, uh, looking at two two two F on my iPad, the bottom controls don't fit, so I need to scroll to
 // get to them. So some extra work needs to be done to improve user interface for horizontal layout." On a touch screen
 // on its side (a tablet; a phone turned over) the picture stands at the left over the whole height of the screen, and
-// everything else is one column at its right. A screen under a mouse, a screen nearer to square than five to four, the
-// simplified page and the toy keep the layouts they had.
+// everything else is one column at its right. A screen under a mouse, a screen nearer to square than five to four, and
+// the toy keep the layouts they had.
 section('his note of Sat 5 Dec 2026, 16:22: a touch screen on its side has the picture at the left over its whole height, and everything else in a column beside it', async () => {
   const err0 = errors.length;
   const R = (v) => Math.round(v);
@@ -12132,19 +11998,7 @@ section('his note of Sat 5 Dec 2026, 16:22: a touch screen on its side has the p
     await ck.close();
   }
 
-  // -- the simplified page and the toy keep their own layouts
-  if (simpleUrl) {
-    const cs = await browser.newContext(tab);
-    const S = await cs.newPage();
-    S.on('console', (msg) => { if (msg.type() === 'error' && !/favicon/.test(msg.text())) errors.push(msg.text()); });
-    S.on('pageerror', (er) => errors.push(er.message));
-    await S.goto(simpleUrl + '#k=3333', { waitUntil: 'load' }); await S.waitForFunction(() => window.orbiflow && window.orbiflow.state); await waitFrames(S, 4);
-    const s = await lay(S);
-    ok(s.app !== 'grid' && s.c2.shown && s.c3.shown && s.c2.h < s.vh - 200 && s.c3.h < s.vh - 200 && s.top.b <= Math.min(s.c2.y, s.c3.y) + 0.5,
-      'the simplified page on the same tablet keeps its own layout: its heading over its two pictures, side by side',
-      `(the pattern ${R(s.c2.w)} × ${R(s.c2.h)} px at ${R(s.c2.x)}, ${R(s.c2.y)}; the figure at ${R(s.c3.x)}, ${R(s.c3.y)})`);
-    await cs.close();
-  }
+  // -- the toy keeps its own layout
   {
     const { ctx: ct, page: T } = await open(phone(844, 390), 'k=3333&toy=1', true, true);
     await rest(T);
@@ -15694,7 +15548,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     await ctx.close();
   }
 
-  // 6. the page on one screen (toy=1), and the simplified page
+  // 6. the page on one screen (toy=1)
   {
     const { ctx, page: P } = await openBare(PHONE(390, 844), 'k=333&toy=1');
     await rest(P);
@@ -15722,15 +15576,6 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     const g = await look(P), n = g.note;
     ok(g.open && g.flip === 'down' && g.drop === 'up' && g.rows.every((r) => !r.saysPainted) && g.nowPainted[1] && n[3] <= g.foot[1] + 0.5 && n[1] >= 0 && n[0] >= 0 && n[2] <= g.vw + 0.5 && g.vh - g.foot[3] < 110,
       'a low window on a desk (1000 by 520), where the screen ends right under the bar: the strip opens over the bar, inside the screen', `(the strip ${boxSays(n)}; the bar ${r1(g.foot[1])} to ${r1(g.foot[3])} of ${g.vh})`);
-    await ctx.close();
-  }
-  if (simpleUrl) {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
-    const S = await ctx.newPage();
-    S.on('pageerror', (e) => errors.push(e.message));
-    await S.goto(simpleUrl + '#k=333', { waitUntil: 'load' }); await S.waitForFunction(() => window.orbiflow && window.orbiflow.state); await waitFrames(S, 3);
-    const s = await S.evaluate(() => ({ key: !!document.getElementById('views-key'), note: !!document.getElementById('views-note'), chartKey: !!document.getElementById('chart-btn'), views: window.orbiflow.views() }));
-    ok(!s.key && !s.note && !s.views.open && s.views.rows.length === 0, 'the simplified page has one view of each surface and no key that changes it: it has no question mark either');
     await ctx.close();
   }
 }, 14);
@@ -15921,14 +15766,6 @@ section('his note of Sun 6 Dec 2026, 16:48: on a touch screen the signs of a sig
     const d2 = await padOf(D);
     ok(!d.shown && d.mode === 'text' && d.font === '15px' && d.sel.join() === '0,4' && !d.armed && d2.value === '237', 'on a desk nothing has changed (his words: "on the computer, I can just enter using keys"): a click offers the whole text by a selection, 237 typed over it is on the page, and there is no pad', `(selection ${d.sel.join('–')}, inputmode ${d.mode})`);
     await D.context().close();
-  }
-  // The simplified page has no field to type in, and no pad.
-  {
-    const ctx = await browser.newContext(phone), S2 = await ctx.newPage();
-    await S2.goto(simpleUrl, { waitUntil: 'load' });
-    await S2.waitForFunction(() => window.orbiflow && window.orbiflow.state);
-    ok(await S2.evaluate(() => !document.getElementById('sig-pad')), 'the simplified page, which has no field to type in, has no pad');
-    await ctx.close();
   }
 }, 6);
 
@@ -16123,15 +15960,6 @@ section('his note of Mon 7 Dec 2026, 11:29: the views are chosen with the questi
       `${name}: a press opens the views (${ids.replace(/,/g, ', ')}); its first line says what a tap does and names no key at the top; a tap on the second puts it in front, and the address says so`,
       `("${b.head.replace(/\s+/g, ' ').trim()}"; ${c.chart})`);
     await ctx.close();
-  }
-  // (the simplified page has the same row)
-  if (simpleUrl) {
-    const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
-    const Sm = await cx.newPage();
-    await Sm.goto(simpleUrl, { waitUntil: 'load' }); await Sm.waitForFunction(() => window.orbiflow && window.orbiflow.state); await waitFrames(Sm, 2);
-    const s = await Sm.evaluate(() => { const seen = (e) => !!e && e.getClientRects().length > 0; return { store: seen(document.getElementById('chart-btn')), key: seen(document.getElementById('views-key')) }; });
-    ok(!s.store, 'the simplified page has no key for the views at the top either', `(the question mark under the picture: ${s.key ? 'there' : 'not on that page'})`);
-    await cx.close();
   }
 }, 8);
 
@@ -21959,8 +21787,6 @@ async function launchBrowser() {
 
 function startServer() {
   const indexHtml = fs.readFileSync(path.join(root, 'index.html'));
-  const simplePath = path.join(root, 'simple.html');
-  const simpleHtml = fs.existsSync(simplePath) ? fs.readFileSync(simplePath) : null;
   const swPath = path.join(root, 'orbiflow-coi-sw.js');
   const swJs = fs.existsSync(swPath) ? fs.readFileSync(swPath) : null;
   const server = http.createServer((req, res) => {
@@ -21968,11 +21794,6 @@ function startServer() {
     if (urlPath === '/orbiflow-coi-sw.js' && swJs) {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
       res.end(swJs);
-      return;
-    }
-    if (urlPath === '/simple.html' && simpleHtml) {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(simpleHtml);
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -21984,7 +21805,6 @@ function startServer() {
       resolve({
         server,
         url: `http://127.0.0.1:${port}/index.html`,
-        sUrl: simpleHtml ? `http://127.0.0.1:${port}/simple.html` : '',
       });
     });
   });
@@ -22043,7 +21863,6 @@ if (isWorker) {
     const srv = await startServer();
     server = srv.server;
     base = srv.url;
-    simpleUrl = srv.sUrl;
   }
 
   const reqJobs = opt.jobs !== undefined ? Number(opt.jobs) : Math.min(12, Math.max(2, os.availableParallelism()));
@@ -22074,7 +21893,7 @@ if (isWorker) {
   const workerCount = Math.min(jobs, parallelQueue.length);
   const results = new Array(SECTIONS.length);
   const selfPath = fileURLToPath(import.meta.url);
-  const workerArgs = ['--worker', '--server-url', base, '--simple-url', simpleUrl];
+  const workerArgs = ['--worker', '--server-url', base];
 
   try {
     if (parallelQueue.length > 0) {

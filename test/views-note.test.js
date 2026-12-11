@@ -392,14 +392,11 @@ test('222222222222 Geodesics print-menu parity and non-clipping responsive layou
     { compact: false, maxHeight: 316 },
   );
 
-  // Templates & CSS expose Geodesics cleanly and stack .win-foot above .bench / #slot-small
+  // Template & CSS omit Geodesics from the print menu and stack .win-foot above .bench / #slot-small
   const tpl = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
-  const simpleTpl = fs.readFileSync(new URL('../src/simple.template.html', import.meta.url), 'utf8');
   const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
-  // (the Geodesics left the list of prints on Fri 11 Dec 2026, his note of 12:09: "I can get rid of the geodesics".
-  //  The simple page's select, which no one sees, still holds every print an address can name.)
+  // (the Geodesics left the list of prints on Fri 11 Dec 2026, his note of 12:09: "I can get rid of the geodesics".)
   assert.doesNotMatch(tpl, /data-print="geodesics"/);
-  assert.match(simpleTpl, /<option value="geodesics">Geodesics<\/option>/);
   assert.match(css, /\.win-foot\s*\{\s*position:\s*relative;\s*z-index:\s*12;\s*\}/);
   assert.match(css, /\.print-menu\[data-compact="1"\]\s*\{[^}]*grid-template-columns:\s*1fr\s+1fr/);
 });
