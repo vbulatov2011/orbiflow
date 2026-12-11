@@ -1,0 +1,905 @@
+// fluid-sphere-shaders.js — GLSL ES 3.00 cubemap Navier-Stokes simulation, fold-LUT bake,
+// display, and 2-pass SO(3) tent-shutter shader sources & MRT builders for fluid-sphere-gl.js.
+
+import { PEIRCE_GLSL, PEIRCE_LUT_GLSL } from './sphere-chart.js';
+import { QUAD_VS } from './gl-utils.js';
+import { GLSL_HDR, TAP_PHASE_GLSL, buildCatmull5TapGLSL, buildSeep8TapGLSL, blendInkIntoCurGLSL } from './fluid-shaders-common.js';
+
+export const MAX_SPHERE_SPLAT_COPIES = 12;
+export const MAX_SPHERE_SPLAT_BATCH = 8;
+export const MAX_SPHERE_BATCH_COPIES = 64;
+export const MAX_SPHERE_GROUP = 512;
+
+export { QUAD_VS };
+
+export const SPHERE_DISPLAY_VS = GLSL_HDR + `
+uniform int uMeshMode;
+uniform vec2 uCenter;
+uniform vec2 uSize;
+uniform float uMeshR;
+void main() {
+  if (uMeshMode == 0) {
+    float x = float((gl_VertexID & 1) << 2) - 1.0;
+    float y = float((gl_VertexID & 2) << 1) - 1.0;
+    gl_Position = vec4(x, y, 0.0, 1.0);
+    return;
+  }
+  // Circumscribed regular 12-gon as 10 wide chord triangles (30 verts, zero hub overdraw)
+  int tri = gl_VertexID / 3;
+  int s = tri + (gl_VertexID - tri * 3);
+  int k = (s & 1) == 0 ? ((12 - (s >> 1)) % 12) : ((s + 1) >> 1);
+  float a = float(k) * 0.5235987755982988;
+  vec2 p = uCenter + uMeshR * vec2(cos(a), sin(a));
+  gl_Position = vec4((p.x / uSize.x) * 2.0 - 1.0, 1.0 - (p.y / uSize.y) * 2.0, 0.0, 1.0);
+}`;
+
+// Exact OpenGL ES 3.0 cube map face directions (GLES 3.0 Spec Table 8.19).
+// For uv = gl_FragCoord.xy / float(res) in (0, 1)^2, sampling textureLod(cube, cubeUnit(face, uv), 0.0)
+// round-trips to the exact texel across all 6 faces, 12 edges, and 8 corners.
+const cubeDirGLSL = (fn = 'cubeDir') => `vec3 ${fn}(int face, vec2 uv) {
+  vec2 st = uv * 2.0 - 1.0;
+  if (face == 0) return vec3( 1.0, -st.y, -st.x);
+  if (face == 1) return vec3(-1.0, -st.y,  st.x);
+  if (face == 2) return vec3( st.x,  1.0,  st.y);
+  if (face == 3) return vec3( st.x, -1.0, -st.y);
+  if (face == 4) return vec3( st.x, -st.y,  1.0);
+  return vec3(-st.x, -st.y, -1.0);
+}
+`;
+
+export const SPHERE_CUBE_GLSL = cubeDirGLSL() + `
+vec3 cubeUnitPre(int face, vec2 st, float invLen) {
+  if (face == 0) return vec3( 1.0, -st.y, -st.x) * invLen;
+  if (face == 1) return vec3(-1.0, -st.y,  st.x) * invLen;
+  if (face == 2) return vec3( st.x,  1.0,  st.y) * invLen;
+  if (face == 3) return vec3( st.x, -1.0, -st.y) * invLen;
+  if (face == 4) return vec3( st.x, -st.y,  1.0) * invLen;
+  return vec3(-st.x, -st.y, -1.0) * invLen;
+}
+vec3 cubeUnit(int face, vec2 uv) {
+  return normalize(cubeDir(face, uv));
+}
+float cubeDelta(vec3 p, int res) {
+  float m = max(abs(p.x), max(abs(p.y), abs(p.z)));
+  return (2.0 / float(res)) * m;
+}
+// Right-handed orthonormal tangent frame (e1, e2, p) smooth across each face (cross(e1, e2) == p).
+void faceFrame(int face, vec3 p, out vec3 e1, out vec3 e2) {
+  vec3 ref = face <= 1 ? vec3(0.0, 1.0, 0.0)
+           : face <= 3 ? vec3(0.0, 0.0, 1.0)
+                       : vec3(1.0, 0.0, 0.0);
+  e1 = normalize(cross(ref, p));
+  e2 = cross(p, e1);
+}
+void pointFrame(vec3 p, out vec3 e1, out vec3 e2) {
+  vec3 ref = abs(p.z) < 0.75 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+  e1 = normalize(cross(ref, p));
+  e2 = cross(p, e1);
+}
+vec3 geoStep(vec3 p, vec3 v, float dt) {
+  v -= dot(v, p) * p;
+  float spd = length(v);
+  float ang = dt * spd;
+  if (abs(ang) <= 1e-6) return p;
+  vec3 dir = v / spd;
+  return normalize(cos(ang) * p + sin(ang) * dir);
+}
+// Exact parallel transport of tangent vector w in T_a S^2 along the shortest great-circle geodesic to b.
+// Branchless and singularity-free at a == b: P_{a->b}(w) = w - (dot(w, b) / (1 + dot(a, b))) * (a + b).
+vec3 parallelTransport(vec3 w, vec3 a, vec3 b) {
+  w -= dot(w, a) * a;
+  float denom = 1.0 + dot(a, b);
+  if (denom < 1e-4) return -w;
+  vec3 outV = w - (dot(w, b) / denom) * (a + b);
+  return outV - dot(outV, b) * b;
+}
+vec3 rk2TraceV0(samplerCube velCube, vec3 p, vec3 v0, float dt) {
+  vec3 pMid = geoStep(p, v0, 0.5 * dt);
+  vec3 vMid = textureLod(velCube, pMid, 0.0).xyz;
+  vec3 vBar = parallelTransport(vMid, pMid, p);
+  return geoStep(p, vBar, dt);
+}
+vec3 rk2Trace(samplerCube velCube, vec3 p, float dt) {
+  vec3 v0 = textureLod(velCube, p, 0.0).xyz;
+  v0 -= dot(v0, p) * p;
+  return rk2TraceV0(velCube, p, v0, dt);
+}`;
+
+export const GROUP_GLSL = `
+void loadGroupMat(sampler2D gTex, int k, out vec3 r0, out vec3 r1, out vec3 r2) {
+  r0 = texelFetch(gTex, ivec2(0, k), 0).xyz;
+  r1 = texelFetch(gTex, ivec2(1, k), 0).xyz;
+  r2 = texelFetch(gTex, ivec2(2, k), 0).xyz;
+}
+vec3 applyG(vec3 r0, vec3 r1, vec3 r2, vec3 v) {
+  return vec3(dot(r0, v), dot(r1, v), dot(r2, v));
+}
+vec3 applyGT(vec3 r0, vec3 r1, vec3 r2, vec3 p) {
+  return r0 * p.x + r1 * p.y + r2 * p.z;
+}`;
+
+// Build a 1-face, 3-face MRT, or 6-face MRT fragment shader sharing the exact same evalFace() kernel.
+export function buildFaceShader({ uniforms, helpers = '', evalBody, usesFold = false }, mrtWidth = 1) {
+  const foldDecl = usesFold
+    ? (mrtWidth > 1
+      ? 'uniform highp sampler2DArray uFoldArr;\n#define FETCH_FOLD(face, ij) texelFetch(uFoldArr, ivec3(ij, face), 0)\n'
+      : 'uniform sampler2D uFoldFace;\n#define FETCH_FOLD(face, ij) texelFetch(uFoldFace, ij, 0)\n')
+    : '';
+  const outs = Array.from({ length: mrtWidth }, (_, i) => (mrtWidth === 1 ? 'out vec4 o;' : `layout(location = ${i}) out vec4 o${i};`)).join('\n') + '\n';
+  const faceDecl = (mrtWidth === 1 ? 'uniform int uFace;\n' : (mrtWidth === 3 ? 'uniform int uFaceBase;\n' : '')) + outs;
+  const baseExpr = mrtWidth === 1 ? 'uFace' : (mrtWidth === 3 ? 'uFaceBase' : '0');
+  const assigns = Array.from({ length: mrtWidth }, (_, i) => `  o${mrtWidth === 1 ? '' : i} = evalFace(${i === 0 ? baseExpr : `${baseExpr} + ${i}`}, ij, st, invLen);`).join('\n');
+  const mainBody = `void main() {\n  ivec2 ij = ivec2(gl_FragCoord.xy);\n  vec2 st = (gl_FragCoord.xy / float(uRes)) * 2.0 - 1.0;\n  float invLen = inversesqrt(1.0 + dot(st, st));\n${assigns}\n}`;
+  return `${GLSL_HDR}${uniforms}
+${foldDecl}${faceDecl}${SPHERE_CUBE_GLSL}${helpers}
+vec4 evalFace(int face, ivec2 ij, vec2 st, float invLen) {
+${evalBody}
+}
+${mainBody}`;
+}
+
+const clampVel3GLSL = (v = 'vel') =>
+  `  float sp = length(${v});\n  if (!(sp >= 0.0)) ${v} = vec3(0.0);\n  else if (sp > 28.0) ${v} *= 28.0 / sp;\n  return vec4(${v}, 1.0);`;
+
+function foldVelSetupGLSL(guardUniform) {
+  return `  vec3 q = p;
+  vec3 r0 = vec3(1.0, 0.0, 0.0), r1 = vec3(0.0, 1.0, 0.0), r2 = vec3(0.0, 0.0, 1.0);
+  bool folded = false, hasMirror = false;
+  vec3 mirrorN = vec3(0.0);
+  float mirWeight = 0.0, poleScale = 1.0;
+  if (${guardUniform} != 0) {
+    vec4 f = FETCH_FOLD(face, ij);
+    int k = int(floor(f.x + 0.5));
+    if (k < 0) return vec4(0.0, 0.0, 0.0, 1.0);
+    if (k != uIdIdx) {
+      loadGroupMat(uGrpTex, k, r0, r1, r2);
+      q = normalize(applyGT(r0, r1, r2, p));
+      folded = true;
+    }
+    float fLen = length(f.yzw);
+    if (fLen > 1.5) {
+      poleScale = clamp(fLen - 2.0, 0.0, 1.0);
+    } else if (fLen > 0.01) {
+      mirrorN = f.yzw / fLen;
+      mirWeight = clamp(fLen, 0.0, 1.0);
+      hasMirror = true;
+    }
+  }`;
+}
+
+function foldDyeSetupGLSL(guardUniform) {
+  return `  vec3 q = p;
+  if (${guardUniform} != 0) {
+    int k = int(floor(FETCH_FOLD(face, ij).x + 0.5));
+    if (k >= 0 && k != uIdIdx) {
+      vec3 r0, r1, r2;
+      loadGroupMat(uGrpTex, k, r0, r1, r2);
+      q = normalize(applyGT(r0, r1, r2, p));
+    }
+  }`;
+}
+
+function sphereSeepGLSL(tex, cExpr, sExpr, guard) {
+  const tap = (off) => {
+    if (off === 'ivec2(s, 0)') return `textureLod(${tex}, c * q + s * e1, 0.0)`;
+    if (off === 'ivec2(-s, 0)') return `textureLod(${tex}, c * q - s * e1, 0.0)`;
+    if (off === 'ivec2(0, s)') return `textureLod(${tex}, c * q + s * e2, 0.0)`;
+    if (off === 'ivec2(0, -s)') return `textureLod(${tex}, c * q - s * e2, 0.0)`;
+    if (off === 'ivec2(d, d)') return `textureLod(${tex}, c * q + sd * ( e1 + e2), 0.0)`;
+    if (off === 'ivec2(-d, -d)') return `textureLod(${tex}, c * q + sd * (-e1 - e2), 0.0)`;
+    if (off === 'ivec2(d, -d)') return `textureLod(${tex}, c * q + sd * ( e1 - e2), 0.0)`;
+    return `textureLod(${tex}, c * q + sd * (-e1 + e2), 0.0)`;
+  };
+  return buildSeep8TapGLSL({
+    outVar: 'cur',
+    rateVar: guard ? 'uSeepRate' : 'uRate',
+    capVar: guard ? 'uSeepCap' : 'uCap',
+    offsetsDecl: `vec3 e1, e2; pointFrame(q, e1, e2); float c = ${cExpr}, s = ${sExpr}, sd = s * 0.70710678;`,
+    tapFn: tap,
+    guard,
+  });
+}
+
+export const BAKE_FOLD_SPEC = {
+  uniforms: `uniform sampler2D uGroupTex;
+uniform int uGroupSize;
+uniform int uIdIdx;
+uniform int uRes;
+uniform int uIsVel;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  float delta = (2.0 / max(1.0, float(uRes))) * invLen;
+  int bestK = uIdIdx;
+  float bestDot = -2.0;
+  int mirrorCount = 0;
+  vec3 mirrorN = vec3(0.0);
+  float firstMirDist = 1e6;
+  float minPoleDist = 1e6;
+
+  for (int k = 0; k < 512; k++) {
+    if (k >= uGroupSize) break;
+    vec4 qd = texelFetch(uGroupTex, ivec2(3, k), 0);
+    float d = dot(p, qd.xyz);
+    if (d > bestDot) {
+      bestDot = d;
+      bestK = k;
+    }
+    if (uIsVel != 0 && k != uIdIdx) {
+      vec3 r0, r1, r2;
+      loadGroupMat(uGroupTex, k, r0, r1, r2);
+      vec3 hp = applyG(r0, r1, r2, p);
+      vec3 diff = hp - p;
+      float d2 = dot(diff, diff);
+      float tr = r0.x + r1.y + r2.z;
+      if (qd.w > 0.0) {
+        float oneMinusCos = max(0.0, 1.0 - 0.5 * (tr - 1.0));
+        if (oneMinusCos > 1e-4) {
+          float dPole = sqrt(d2 / (2.0 * oneMinusCos));
+          minPoleDist = min(minPoleDist, dPole);
+        }
+      } else if (abs(tr - 1.0) < 1e-2) {
+        // Pure reflection h = I - 2 n n^T (trace == 1): |hp - p| = 2*|p.n|.
+        float dMir = 0.5 * sqrt(d2);
+        if (dMir < 2.25 * delta) {
+          vec3 a0 = vec3(1.0 - r0.x, -r0.y, -r0.z);
+          vec3 a1 = vec3(-r1.x, 1.0 - r1.y, -r1.z);
+          vec3 a2 = vec3(-r2.x, -r2.y, 1.0 - r2.z);
+          float l0 = dot(a0, a0), l1 = dot(a1, a1), l2 = dot(a2, a2);
+          vec3 n = (l0 >= l1 && l0 >= l2) ? a0 : (l1 >= l2 ? a1 : a2);
+          float nl = length(n);
+          if (nl > 1e-4) {
+            vec3 nUnit = n / nl;
+            if (mirrorCount == 0) {
+              mirrorN = nUnit;
+              firstMirDist = dMir;
+              mirrorCount = 1;
+            } else if (abs(dot(nUnit, mirrorN)) < 0.98) {
+              minPoleDist = min(minPoleDist, length(vec2(firstMirDist, dMir)));
+              if (dMir < firstMirDist) {
+                mirrorN = nUnit;
+                firstMirDist = dMir;
+              }
+              mirrorCount++;
+            } else if (dMir < firstMirDist) {
+              mirrorN = nUnit;
+              firstMirDist = dMir;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (uIsVel != 0) {
+    if (minPoleDist <= 0.45 * delta) return vec4(-1.0, 0.0, 0.0, 0.0);
+    if (minPoleDist < 2.25 * delta) {
+      float poleScale = smoothstep(0.45 * delta, 2.25 * delta, minPoleDist);
+      return vec4(float(bestK), p * (2.0 + poleScale));
+    }
+    if (mirrorCount >= 1 && firstMirDist < 1.75 * delta) {
+      float mirW = max(0.02, 1.0 - smoothstep(0.25 * delta, 1.75 * delta, firstMirDist));
+      return vec4(float(bestK), mirrorN * mirW);
+    }
+    return vec4(float(bestK), 0.0, 0.0, 0.0);
+  }
+  return vec4(float(bestK), 0.0, 0.0, 0.0);`,
+};
+
+// Lean dye-only fold baker (512x512x6): skips all velocity stabilizer / loadGroupMat / reflection-normal
+// logic so Metal keeps minimal register footprint and 2-3x higher occupancy when switching spherical orbifolds.
+export const BAKE_FOLD_DYE_SPEC = {
+  uniforms: `uniform sampler2D uGroupTex;
+uniform int uGroupSize;
+uniform int uIdIdx;
+uniform int uRes;`,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  int bestK = uIdIdx;
+  float bestDot = -2.0;
+  for (int k = 0; k < 512; k++) {
+    if (k >= uGroupSize) break;
+    float d = dot(p, texelFetch(uGroupTex, ivec2(3, k), 0).xyz);
+    if (d > bestDot) {
+      bestDot = d;
+      bestK = k;
+    }
+  }
+  return vec4(float(bestK), 0.0, 0.0, 0.0);`,
+};
+
+export const SPLAT_VEL_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uTarget;
+uniform sampler2D uGrpTex;
+uniform int uUseFold;
+uniform int uIdIdx;
+uniform int uRes;
+uniform vec3 uSplatQ[64];
+uniform vec3 uSplatV3[64];
+uniform int uPktCount;
+uniform vec4 uPktRange[8];`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  vec3 vel = textureLod(uTarget, p, 0.0).xyz;
+  float minR = 1.15 * (2.0 / float(uRes)) * invLen;
+` + foldVelSetupGLSL('uUseFold') + `
+  vec3 vAddQ = vec3(0.0);
+  for (int m = 0; m < 8; m++) {
+    if (m >= uPktCount) break;
+    vec4 pr = uPktRange[m];
+    int iStart = int(pr.x + 0.5), iEnd = int(pr.y + 0.5);
+    float rEff = max(pr.z, minR), r2Inv = 1.0 / max(1e-6, rEff * rEff);
+    for (int j = iStart; j < iEnd && j < 64; j++) {
+      vec3 d = q - uSplatQ[j];
+      float arg = dot(d, d) * r2Inv;
+      if (arg < 14.0) {
+        vec3 vk = uSplatV3[j];
+        vAddQ += exp(-arg) * (vk - dot(vk, q) * q);
+      }
+    }
+  }
+  vel += folded ? applyG(r0, r1, r2, vAddQ) : vAddQ;
+  vel -= dot(vel, p) * p;
+  if (hasMirror) vel -= mirWeight * dot(vel, mirrorN) * mirrorN;
+  vel *= poleScale;
+` + clampVel3GLSL('vel'),
+};
+
+export const SPLAT_DYE_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uTarget;
+uniform sampler2D uGrpTex;
+uniform int uUseFold;
+uniform int uIdIdx;
+uniform int uRes;
+uniform vec3 uSplatQ[64];
+uniform int uPktCount;
+uniform vec4 uPktRange[8];
+uniform vec3 uPktColor[8];`,
+  helpers: GROUP_GLSL + `
+float splatW(float x, float hard) {
+  return hard > 0.5 ? 1.0 - smoothstep(0.42, 1.0, x) : exp(-x);
+}`,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  vec4 cur = textureLod(uTarget, p, 0.0);
+  float minR = 0.85 * (2.0 / float(uRes)) * invLen;
+` + foldDyeSetupGLSL('uUseFold') + `
+
+  for (int m = 0; m < 8; m++) {
+    if (m >= uPktCount) break;
+    vec4 pr = uPktRange[m];
+    int iStart = int(pr.x + 0.5);
+    int iEnd = int(pr.y + 0.5);
+    float rEff = max(pr.z, minR);
+    float r2Inv = 1.0 / max(1e-6, rEff * rEff);
+    float hard = pr.w;
+    float wSum = 0.0;
+    for (int j = iStart; j < iEnd && j < 64; j++) {
+      vec3 d = q - uSplatQ[j];
+      float arg = dot(d, d) * r2Inv;
+      if (hard > 0.5 ? arg < 1.0 : arg < 14.0) {
+        wSum += splatW(arg, hard);
+      }
+    }
+    if (wSum > 1e-5) {
+` + blendInkIntoCurGLSL('min(1.2, wSum)', 'uPktColor[m]', 'hard', '      ') + `
+    }
+  }
+  return cur;`,
+};
+
+export const SYNC_VEL_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uVelocity;
+uniform sampler2D uGroupTex;
+uniform int uIdIdx;
+uniform int uRes;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  vec4 f = FETCH_FOLD(face, ij);
+  int k = int(floor(f.x + 0.5));
+  if (k < 0) return vec4(0.0, 0.0, 0.0, 1.0);
+  vec3 v;
+  if (k == uIdIdx) {
+    v = textureLod(uVelocity, p, 0.0).xyz;
+  } else {
+    vec3 r0, r1, r2;
+    loadGroupMat(uGroupTex, k, r0, r1, r2);
+    vec3 q = normalize(applyGT(r0, r1, r2, p));
+    vec3 vq = textureLod(uVelocity, q, 0.0).xyz;
+    v = applyG(r0, r1, r2, vq);
+  }
+  v -= dot(v, p) * p;
+  float syncFLen = length(f.yzw);
+  if (syncFLen > 1.5) {
+    v *= clamp(syncFLen - 2.0, 0.0, 1.0);
+  } else if (syncFLen > 0.01) {
+    vec3 n = f.yzw / syncFLen;
+    v -= clamp(syncFLen, 0.0, 1.0) * dot(v, n) * n;
+  }
+` + clampVel3GLSL('v') + `
+  return vec4(v, 1.0);`,
+};
+
+export const SYNC_DYE_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uDye;
+uniform sampler2D uGroupTex;
+uniform int uIdIdx;
+uniform int uRes;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  int k = int(floor(FETCH_FOLD(face, ij).x + 0.5));
+  if (k < 0 || k == uIdIdx) return textureLod(uDye, p, 0.0);
+  vec3 r0, r1, r2;
+  loadGroupMat(uGroupTex, k, r0, r1, r2);
+  vec3 q = normalize(applyGT(r0, r1, r2, p));
+  return textureLod(uDye, q, 0.0);`,
+};
+
+const CUBE_FRAME_PREAMBLE_GLSL = `  vec3 p = cubeUnitPre(face, st, invLen);
+  vec3 e1, e2;
+  faceFrame(face, p, e1, e2);
+  float delta = (2.0 / float(uRes)) * invLen;
+  float c = cos(delta), s = sin(delta);`;
+
+const cubeNbr4GLSL = (type, p, tex, swiz, prefix = '') => `
+  ${type} ${p}R = ${prefix}textureLod(${tex}, c * p + s * e1, 0.0)${swiz};
+  ${type} ${p}L = ${prefix}textureLod(${tex}, c * p - s * e1, 0.0)${swiz};
+  ${type} ${p}T = ${prefix}textureLod(${tex}, c * p + s * e2, 0.0)${swiz};
+  ${type} ${p}B = ${prefix}textureLod(${tex}, c * p - s * e2, 0.0)${swiz};`;
+
+const SPHERE_FOLD_UNIFORMS = `uniform sampler2D uGrpTex;
+uniform int uFuseFold;
+uniform int uIdIdx;
+uniform int uRes;`;
+
+export const CURL_SPEC = {
+  uniforms: `uniform samplerCube uVelocity;\nuniform int uRes;`,
+  evalBody: CUBE_FRAME_PREAMBLE_GLSL + cubeNbr4GLSL('vec3', 'v', 'uVelocity', '.xyz') + `
+  float curl = 0.5 * (dot(vR - vL, e2) - dot(vT - vB, e1));
+  return vec4(curl, 0.0, 0.0, 1.0);`,
+};
+
+export const VORTICITY_SPEC = {
+  uniforms: `uniform samplerCube uVelocity;
+uniform samplerCube uCurl;
+uniform int uRes;
+uniform float uCurlStrength;
+uniform float uDt;
+uniform float uTime;
+uniform float uCalm;`,
+  helpers: `vec3 sphereCurlNoise(vec3 p, float t) {
+  // 3-octave scalar streamfunction psi(p, t) on R^3: p x grad(psi) is identically tangent
+  // to S^2 and identically divergence-free with zero pole or cubemap-face singularities.
+  vec3 g = vec3(0.0);
+  vec3 k1 = vec3(7.5, -5.8, 6.2);
+  vec3 k2 = vec3(-6.4, 8.1, 5.1);
+  vec3 k3 = vec3(13.2, 11.4, -12.6);
+  vec3 k4 = vec3(-14.1, 9.7, 13.8);
+  vec3 k5 = vec3(23.5, -19.8, 18.2);
+  vec3 k6 = vec3(-18.7, -22.4, 21.6);
+  g += cos(dot(k1, p) + 0.30 * t) * k1 * 0.095;
+  g += cos(dot(k2, p) - 0.25 * t + 1.7) * k2 * 0.085;
+  g += cos(dot(k3, p) + 0.42 * t + 0.9) * k3 * 0.055;
+  g += cos(dot(k4, p) - 0.36 * t + 2.6) * k4 * 0.050;
+  g += cos(dot(k5, p) + 0.55 * t + 3.8) * k5 * 0.028;
+  g += cos(dot(k6, p) - 0.48 * t + 5.1) * k6 * 0.025;
+  return cross(p, g);
+}
+`,
+  evalBody: CUBE_FRAME_PREAMBLE_GLSL + `
+  float cC = textureLod(uCurl, p, 0.0).x;` +
+  cubeNbr4GLSL('float', 'c', 'uCurl', '.x', 'abs(').replaceAll('.x;', '.x);') + `
+  vec2 grad = vec2(cR - cL, cT - cB);
+  float gLen = length(grad);
+  vec2 n = gLen > 1e-6 ? grad / gLen : vec2(0.0);
+  vec3 v0 = textureLod(uVelocity, p, 0.0).xyz;
+  float sp0 = length(v0);
+  float effCurl = uCurlStrength > 0.0 ? max(uCurlStrength * 1.8, uCurlStrength + 5.0) : 0.0;
+  vec3 vortForce = (n.y * e1 - n.x * e2) * (effCurl * cC * uDt);
+  vec3 eddyForce = vec3(0.0);
+  // (uCalm = 1: no eddies of noise. Under a timing or a colouring, "Time + Color", they have neither the period nor
+  // the symmetry that the film is to have; fluid-hold-gl.js. Left unset it is 0, and the eddies are as they were.)
+  if (uCurlStrength > 0.0 && sp0 > 0.05 && uCalm < 0.5) {
+    float flowAct = smoothstep(0.05, 0.90, sp0);
+    float shear = smoothstep(0.004, 0.08, abs(cC) + gLen);
+    float eddyScale = flowAct * (0.45 + 0.85 * shear) * clamp(uCurlStrength / 6.0, 0.25, 1.8);
+    eddyForce = sphereCurlNoise(p, uTime) * (0.45 * eddyScale * uDt);
+  }
+  vec3 force = vortForce + eddyForce;
+  float fLen = length(force);
+  float fCap = 0.28 * max(0.3, sp0);
+  if (fLen > fCap) force *= fCap / fLen;
+  vec3 vel = v0 + force;
+  vel -= dot(vel, p) * p;
+  float sp = length(vel);
+  // Conserve flow speed so spherical vorticity + curl eddies wind plumes without speeding them up.
+  float maxSp = min(28.0, sp0 * 1.006 + 0.006);
+  if (!(sp >= 0.0)) vel = vec3(0.0);
+  else if (sp > maxSp) vel *= maxSp / sp;
+  return vec4(vel, 1.0);`,
+};
+
+export const DIVERGENCE_SPEC = {
+  uniforms: `uniform samplerCube uVelocity;\nuniform int uRes;`,
+  evalBody: CUBE_FRAME_PREAMBLE_GLSL + cubeNbr4GLSL('vec3', 'v', 'uVelocity', '.xyz') + `
+  float div = (dot(vR - vL, e1) + dot(vT - vB, e2)) / (2.0 * delta);
+  return vec4(div, 0.0, 0.0, 1.0);`,
+};
+
+export const PRESSURE_SPEC = {
+  uniforms: `uniform samplerCube uPressure;\nuniform samplerCube uDivergence;\nuniform int uRes;\nuniform float uScale;\nuniform float uOmega;`,
+  evalBody: CUBE_FRAME_PREAMBLE_GLSL + `
+  float pC = uScale * textureLod(uPressure, p, 0.0).x;` + cubeNbr4GLSL('float', 'p', 'uPressure', '.x', 'uScale * ') + `
+  float div = textureLod(uDivergence, p, 0.0).x;
+  float pJac = 0.25 * (pR + pL + pT + pB - delta * delta * div);
+  float pOut = mix(pC, pJac, uOmega);
+  return vec4(pOut, 0.0, 0.0, 1.0);`,
+};
+
+export const GRAD_SUB_SPEC = {
+  uniforms: `uniform samplerCube uPressure;\nuniform samplerCube uVelocity;\nuniform int uRes;`,
+  evalBody: CUBE_FRAME_PREAMBLE_GLSL + cubeNbr4GLSL('float', 'p', 'uPressure', '.x') + `
+  vec3 vel = textureLod(uVelocity, p, 0.0).xyz;
+  vel -= ((pR - pL) * e1 + (pT - pB) * e2) / (2.0 * delta);
+  vel -= dot(vel, p) * p;
+` + clampVel3GLSL('vel'),
+};
+
+export const ADVECT_VEL_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uVelocity;\n${SPHERE_FOLD_UNIFORMS}\nuniform float uDt;\nuniform float uDissip;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+` + foldVelSetupGLSL('uFuseFold') + `
+  vec3 pPrev = rk2Trace(uVelocity, q, -uDt);
+  vec3 vPrev = textureLod(uVelocity, pPrev, 0.0).xyz;
+  vec3 outV = uDissip * parallelTransport(vPrev, pPrev, q);
+  if (folded) outV = applyG(r0, r1, r2, outV);
+  outV -= dot(outV, p) * p;
+  if (hasMirror) outV -= mirWeight * dot(outV, mirrorN) * mirrorN;
+  outV *= poleScale;
+` + clampVel3GLSL('outV'),
+};
+
+export const ADVECT_DYE_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uVelocity;\nuniform samplerCube uDye;\n${SPHERE_FOLD_UNIFORMS}
+uniform float uDt;\nuniform float uDissip;\nuniform float uSeepRate;\nuniform float uSeepCap;\nuniform vec2 uReachCS;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+` + foldDyeSetupGLSL('uFuseFold') + `
+  vec3 pPrev = rk2Trace(uVelocity, q, -uDt);
+  vec4 cur = clamp(uDissip * textureLod(uDye, pPrev, 0.0), vec4(0.0), vec4(1.0));
+` + sphereSeepGLSL('uDye', 'uReachCS.x', 'uReachCS.y', true) + `
+  return cur;`,
+};
+
+export const MACCORMACK_DYE_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uVelocity;\nuniform samplerCube uDye;\nuniform samplerCube uDyeHat;\n${SPHERE_FOLD_UNIFORMS}
+uniform float uDt;\nuniform float uDissip;\nuniform float uSeepRate;\nuniform float uSeepCap;\nuniform vec2 uReachCS;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+` + foldDyeSetupGLSL('uFuseFold') + `
+  vec3 v0 = textureLod(uVelocity, q, 0.0).xyz;
+  v0 -= dot(v0, q) * q;
+  vec3 pBack = rk2TraceV0(uVelocity, q, v0, -uDt);
+  vec3 pFwd = rk2TraceV0(uVelocity, q, v0, uDt);
+  vec4 phi0 = textureLod(uDye, q, 0.0);
+  vec4 phiHat = textureLod(uDyeHat, q, 0.0);
+  vec4 phiCorr = phiHat + 0.5 * (phi0 - textureLod(uDyeHat, pFwd, 0.0));
+  vec3 b1, b2;
+  pointFrame(pBack, b1, b2);
+  float hd = 0.65 * cubeDelta(pBack, uRes);
+  vec4 s0 = textureLod(uDye, pBack + hd * ( b1 + b2), 0.0);
+  vec4 s1 = textureLod(uDye, pBack + hd * ( b1 - b2), 0.0);
+  vec4 s2 = textureLod(uDye, pBack + hd * (-b1 + b2), 0.0);
+  vec4 s3 = textureLod(uDye, pBack + hd * (-b1 - b2), 0.0);
+  vec4 cMin = min(phiHat, min(min(s0, s1), min(s2, s3)));
+  vec4 cMax = max(phiHat, max(max(s0, s1), max(s2, s3)));
+  vec4 cur = clamp(uDissip * clamp(phiCorr, cMin, cMax), vec4(0.0), vec4(1.0));
+` + sphereSeepGLSL('uDyeHat', 'uReachCS.x', 'uReachCS.y', true) + `
+  return cur;`,
+};
+
+export const SEEP_DYE_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uDye;\n${SPHERE_FOLD_UNIFORMS}
+uniform float uRate;\nuniform float uCap;\nuniform float uReachRad;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+` + foldDyeSetupGLSL('uFuseFold') + `
+  vec4 cur = textureLod(uDye, q, 0.0);
+` + sphereSeepGLSL('uDye', 'cos(uReachRad)', 'sin(uReachRad)', false) + `
+  return cur;`,
+};
+
+export const BAKE_FOLD_FS = buildFaceShader(BAKE_FOLD_SPEC, 1);
+export const BAKE_FOLD_DYE_FS = buildFaceShader(BAKE_FOLD_DYE_SPEC, 1);
+export const SPLAT_VEL_FS = buildFaceShader(SPLAT_VEL_SPEC, 1);
+export const SPLAT_DYE_FS = buildFaceShader(SPLAT_DYE_SPEC, 1);
+export const SYNC_VEL_FS = buildFaceShader(SYNC_VEL_SPEC, 1);
+export const SYNC_DYE_FS = buildFaceShader(SYNC_DYE_SPEC, 1);
+export const CURL_FS = buildFaceShader(CURL_SPEC, 1);
+export const VORTICITY_FS = buildFaceShader(VORTICITY_SPEC, 1);
+export const DIVERGENCE_FS = buildFaceShader(DIVERGENCE_SPEC, 1);
+export const PRESSURE_FS = buildFaceShader(PRESSURE_SPEC, 1);
+export const GRAD_SUB_FS = buildFaceShader(GRAD_SUB_SPEC, 1);
+export const ADVECT_VEL_FS = buildFaceShader(ADVECT_VEL_SPEC, 1);
+export const ADVECT_DYE_FS = buildFaceShader(ADVECT_DYE_SPEC, 1);
+export const MACCORMACK_DYE_FS = buildFaceShader(MACCORMACK_DYE_SPEC, 1);
+export const SEEP_DYE_FS = buildFaceShader(SEEP_DYE_SPEC, 1);
+
+const SPHERE_SHADE_GLSL = `
+vec4 shadeSphereInk(vec4 dye, vec3 ground, float globeShade, float specMask, float rimSoft, float rimCov) {
+  float inkAmt = clamp(dye.a, 0.0, 1.0);
+  float relief = max(dot(dye.rgb, vec3(0.299, 0.587, 0.114)), inkAmt * 0.35);
+  float dx = dFdx(relief), dy = dFdy(relief);
+  vec3 groundShaded = ground * globeShade;
+  vec3 col = groundShaded;
+  if (inkAmt > 1e-4) {
+    vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
+    float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
+    vec3 nrm = normalize(vec3(-dx * 18.0, dy * 18.0, 1.0));
+    float ndl = max(0.0, dot(nrm, vec3(0.38832158, 0.56090895, 0.73349632)));
+    float s2 = ndl * ndl, s4 = s2 * s2, s8 = s4 * s4;
+    float spec = s8 * s8 * s2 * specMask;
+    if (uDark > 0.5) {
+      vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum));
+      col = mix(groundShaded, litInk, inkAmt);
+      col += vec3(0.16, 0.20, 0.22) * spec * smoothstep(0.08, 0.45, lum) * inkAmt;
+    } else {
+      vec3 jewel = pow(inkCol, vec3(1.18)) * 0.90;
+      col = mix(groundShaded, jewel, inkAmt);
+      col += vec3(0.12) * spec * smoothstep(0.06, 0.4, inkAmt);
+    }
+    col = clamp(col, 0.0, 1.0);
+  }
+  col = mix(groundShaded, col, rimSoft);
+  return vec4(col * rimCov, rimCov);
+}`;
+
+const SPHERE_GLOBE_SETUP_GLSL = `
+    float distRim = length(pos - uCenter) - uRpx;
+    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+    if (rimCov <= 0.002) discard;
+    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
+    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uvDisk, uvDisk);
+    if (r2 >= 1.0) { uvDisk *= inversesqrt(r2) * 0.9999; r2 = dot(uvDisk, uvDisk); }
+    pScreen = vec3(uvDisk, sqrt(max(0.0, 1.0 - r2)));
+    globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));`;
+
+const SPHERE_STEREO_PROJ_GLSL = `
+    vec2 uv = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+    float r2 = dot(uv, uv);
+    pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);`;
+
+const SPHERE_TENT_SCREEN_SETUP_GLSL = `  vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
+  vec3 ground = uDark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973);
+  float rimCov = 1.0, rimSoft = 1.0, specMask = 1.0, globeShade = 1.0;`;
+
+const SPHERE_CHART_SCREEN_GLSL = `  if (uSphereChart == 0) {
+` + SPHERE_GLOBE_SETUP_GLSL + `
+  } else {
+` + SPHERE_STEREO_PROJ_GLSL + `
+  }`;
+
+const SPHERE_DISPLAY_BASE_UNIFORMS = `uniform samplerCube uDyeCube;
+uniform int uSphereChart;
+uniform float uSphereScale;
+uniform vec2 uCenter;
+uniform float uRpx;
+uniform float uDpr;
+uniform vec2 uSize;
+uniform vec2 uInvPxScale;
+uniform mat3 uPicToDom;
+uniform float uDark;
+uniform int uTaps;
+`;
+
+export const DISPLAY_FS = GLSL_HDR + SPHERE_DISPLAY_BASE_UNIFORMS + `
+uniform sampler2D uPeirceLut;
+uniform int uUsePeirceLut;
+uniform vec2 uPeircePan;
+uniform vec2 uPeircePanPrev;
+uniform mat3 uPicToDomPrev;
+uniform float uOpen;
+uniform float uTurn;
+uniform float uDyeFaceRes;
+uniform int uFilter;
+uniform float uSimTime;
+out vec4 o;
+${PEIRCE_GLSL}
+${PEIRCE_LUT_GLSL}
+${TAP_PHASE_GLSL}
+${cubeDirGLSL('cubeFaceDir')}
+void dominantCubeFaceUv(vec3 p, out int face, out vec2 uv) {
+  vec3 ap = abs(p);
+  vec2 st;
+  if (ap.x >= ap.y && ap.x >= ap.z) {
+    if (p.x >= 0.0) { face = 0; st = vec2(-p.z, -p.y) / max(1e-6, p.x); }
+    else            { face = 1; st = vec2( p.z, -p.y) / max(1e-6, -p.x); }
+  } else if (ap.y >= ap.x && ap.y >= ap.z) {
+    if (p.y >= 0.0) { face = 2; st = vec2( p.x,  p.z) / max(1e-6, p.y); }
+    else            { face = 3; st = vec2( p.x, -p.z) / max(1e-6, -p.y); }
+  } else {
+    if (p.z >= 0.0) { face = 4; st = vec2( p.x, -p.y) / max(1e-6, p.z); }
+    else            { face = 5; st = vec2(-p.x, -p.y) / max(1e-6, -p.z); }
+  }
+  uv = st * 0.5 + 0.5;
+}
+vec4 sampleCubeCrisp(vec3 pWorld, float ppt) {
+  vec4 hwLin = clamp(textureLod(uDyeCube, pWorld, 0.0), vec4(0.0), vec4(1.0));
+  if (uFilter != 0 || uDyeFaceRes <= 1.0) return hwLin;
+  int face; vec2 uv;
+  dominantCubeFaceUv(pWorld, face, uv);
+  float res = uDyeFaceRes;
+  float faceEdge = 1.0 - max(abs(uv.x * 2.0 - 1.0), abs(uv.y * 2.0 - 1.0));
+  float edgeClean = smoothstep(0.0, 3.5 / max(1.0, res), faceEdge);
+` + buildCatmull5TapGLSL({
+  uvExpr: 'uv',
+  resExpr: 'res',
+  sample: (c) => `textureLod(uDyeCube, cubeFaceDir(face, ${c}), 0.0)`,
+  sharpExpr: 'edgeClean * mix(0.24, 0.50, smoothstep(0.75, 2.2, ppt))',
+}) + `
+  return mix(hwLin, clamp(resCol, vec4(0.0), vec4(1.0)), edgeClean);
+}
+float spherePpt(vec3 pWorld) {
+  vec3 ap = abs(pWorld);
+  float angTexel = (2.0 / max(1.0, uDyeFaceRes)) * max(ap.x, max(ap.y, ap.z));
+  float fw = length(fwidth(pWorld));
+  if (fw > 0.25) return 1.0;
+  return angTexel / max(1e-5, fw * 0.70710678);
+}
+${SPHERE_SHADE_GLSL}
+void main() {
+${SPHERE_TENT_SCREEN_SETUP_GLSL}
+  int taps = uOpen > 0.0 ? min(uTaps, 16) : 0;
+  float ph = taps > 1 ? tapPhase() : 0.0;
+  float tentT = uOpen > 1.25 ? 0.5 * uOpen : uOpen;
+  vec4 dye = vec4(0.0);
+  if (uSphereChart <= 1) {
+    vec3 pScreen;
+${SPHERE_CHART_SCREEN_GLSL}
+    vec3 pWorld = normalize(uPicToDom * pScreen);
+    if (taps > 1) {
+      vec3 pBefore = normalize(uPicToDomPrev * pScreen);
+      float cTh = clamp(dot(pWorld, pBefore), -1.0, 1.0);
+      vec3 dVec = pBefore - cTh * pWorld;
+      float sTh = length(dVec), th = atan(sTh, cTh), wSum = 0.0, invT = 1.0 / float(taps);
+      vec3 tanDir = sTh > 1e-5 ? (dVec / sTh) : vec3(0.0);
+      for (int j = 0; j < 16; j++) {
+        if (j >= taps) break;
+        float u = -0.5 + 2.0 * (float(j) + ph) * invT;
+        float w = max(0.02, 1.0 - abs(u - 0.5)), ang = th * (u * tentT);
+        vec3 dir = sTh > 1e-5 ? normalize(cos(ang) * pWorld + sin(ang) * tanDir) : pWorld;
+        dye += w * textureLod(uDyeCube, dir, 0.0);
+        wSum += w;
+      }
+      dye /= max(1e-5, wSum);
+    } else {
+      dye = sampleCubeCrisp(pWorld, spherePpt(pWorld));
+    }
+  } else {
+    vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+    if (taps > 1) {
+      float wSum = 0.0, invT = 1.0 / float(taps);
+      for (int j = 0; j < 16; j++) {
+        if (j >= taps) break;
+        float u = -0.5 + 2.0 * (float(j) + ph) * invT;
+        float w = max(0.02, 1.0 - abs(u - 0.5)), f = u * tentT;
+        vec3 pSc = peirceToS2Fast(baseZ - mix(uPeircePan, uPeircePanPrev, f), uPeirceLut, uUsePeirceLut);
+        dye += w * textureLod(uDyeCube, normalize(mix(uPicToDom * pSc, uPicToDomPrev * pSc, f)), 0.0);
+        wSum += w;
+      }
+      dye /= max(1e-5, wSum);
+    } else {
+      vec3 pWorld = normalize(uPicToDom * peirceToS2Fast(baseZ - uPeircePan, uPeirceLut, uUsePeirceLut));
+      dye = sampleCubeCrisp(pWorld, spherePpt(pWorld));
+    }
+  }
+  o = shadeSphereInk(clamp(dye, vec4(0.0), vec4(1.0)), ground, globeShade, specMask, rimSoft, rimCov);
+}`;
+
+export const SPHERE_FLUID_SHADERS = Object.freeze({
+  QUAD_VS,
+  BAKE_FOLD_FS,
+  SPLAT_VEL_FS,
+  SPLAT_DYE_FS,
+  SYNC_VEL_FS,
+  SYNC_DYE_FS,
+  CURL_FS,
+  VORTICITY_FS,
+  DIVERGENCE_FS,
+  PRESSURE_FS,
+  GRAD_SUB_FS,
+  ADVECT_VEL_FS,
+  ADVECT_DYE_FS,
+  MACCORMACK_DYE_FS,
+  SEEP_DYE_FS,
+  DISPLAY_FS,
+  maxSplatCopies: MAX_SPHERE_SPLAT_COPIES,
+  maxGroup: MAX_SPHERE_GROUP,
+});
+
+export const TENT_PASS1_FS = GLSL_HDR + `
+uniform samplerCube uDyeCube;
+uniform mat3 uStartCan;
+uniform mat3 uStepCan;
+uniform int uTaps;
+uniform vec2 uDstInv;
+uniform float uRmax;
+out vec4 o;
+void main() {
+  vec2 uv = gl_FragCoord.xy * uDstInv;
+  float rMax = uRmax > 0.01 ? uRmax : 2.0;
+  vec2 s = (uv * 2.0 - 1.0) * rMax;
+  float r2 = dot(s, s);
+  float inv1 = 1.0 / (1.0 + r2);
+  vec3 pScreen = vec3(2.0 * s * inv1, (1.0 - r2) * inv1);
+  vec3 q = uStartCan * pScreen;
+  vec4 acc = vec4(0.0);
+  for (int j = 0; j < 14; j++) {
+    if (j >= uTaps) break;
+    acc += textureLod(uDyeCube, q, 0.0);
+    q = uStepCan * q;
+  }
+  o = acc / float(max(1, uTaps));
+}`;
+
+export const TENT_PASS2_FS = GLSL_HDR + SPHERE_DISPLAY_BASE_UNIFORMS + `
+uniform sampler2D uTmp;
+uniform mat3 uStartRot;
+uniform mat3 uStepRot;
+uniform float uInvSpan;
+out vec4 o;
+${SPHERE_SHADE_GLSL}
+void main() {
+${SPHERE_TENT_SCREEN_SETUP_GLSL}
+  vec3 pScreen;
+${SPHERE_CHART_SCREEN_GLSL}
+  vec3 pj = uStartRot * pScreen;
+  vec4 acc = vec4(0.0);
+  float invSpan = uInvSpan > 0.001 ? uInvSpan : 0.25;
+  for (int j = 0; j < 14; j++) {
+    if (j >= uTaps) break;
+    float den = 1.0 + pj.z;
+    if (den > 0.56) {
+      vec2 uvTmp = 0.5 + (pj.xy / den) * invSpan;
+      acc += (uvTmp.x >= 0.002 && uvTmp.x <= 0.998 && uvTmp.y >= 0.002 && uvTmp.y <= 0.998)
+        ? textureLod(uTmp, uvTmp, 0.0)
+        : textureLod(uDyeCube, uPicToDom * pj, 0.0);
+    } else {
+      acc += textureLod(uDyeCube, uPicToDom * pj, 0.0);
+    }
+    pj = uStepRot * pj;
+  }
+  vec4 dye = clamp(acc / float(max(1, uTaps)), vec4(0.0), vec4(1.0));
+  o = shadeSphereInk(dye, ground, globeShade, specMask, rimSoft, rimCov);
+}`;
+
+const MRT_SHADER_SPECS = {
+  BAKE_FOLD_FS: BAKE_FOLD_SPEC,
+  SPLAT_VEL_FS: SPLAT_VEL_SPEC,
+  SPLAT_DYE_FS: SPLAT_DYE_SPEC,
+  SYNC_VEL_FS: SYNC_VEL_SPEC,
+  SYNC_DYE_FS: SYNC_DYE_SPEC,
+  CURL_FS: CURL_SPEC,
+  VORTICITY_FS: VORTICITY_SPEC,
+  DIVERGENCE_FS: DIVERGENCE_SPEC,
+  PRESSURE_FS: PRESSURE_SPEC,
+  GRAD_SUB_FS: GRAD_SUB_SPEC,
+  ADVECT_VEL_FS: ADVECT_VEL_SPEC,
+  ADVECT_DYE_FS: ADVECT_DYE_SPEC,
+  MACCORMACK_DYE_FS: MACCORMACK_DYE_SPEC,
+  SEEP_DYE_FS: SEEP_DYE_SPEC,
+};
+
+/** Build the MRT-variant source for a named shader (exported for unit tests). */
+export function buildSphereMrtShader(name, mrtWidth = 6) {
+  const spec = MRT_SHADER_SPECS[name];
+  return spec ? buildFaceShader(spec, mrtWidth) : null;
+}

@@ -1,0 +1,622 @@
+// carve.js — "Cut": carve the two chosen features off along the geodesic that isolates them.
+//
+// After Chaim Goodman-Strauss (25 Nov 2026): between two features there is a shortest arc; the features and the arc
+// are one tree; the geodesic that parts that tree from everything else is the cut, and it is a feature in its own
+// right from then on. Here a feature is a cone point or a cut already made, and the arc is looked for inside the
+// PIECE that has both as ends (what the visible cuts leave of the surface around them).
+//
+//   canCut(st, x, y)   -> { ok, piece, why }        x, y: { f } (a cone point) or { c } (a visible cut)
+//   findArc(st, x, y)  -> { d, a, b, line, K, len, ... }   the shortest arc and the cut it gives, in the picture
+//   cut(st, x, y)      -> { st, id, fresh }         a NEW state with the cut made visible; the pattern is not moved
+//   join(st, c)        -> st                        the cut c is hidden again (it stays a coordinate)
+//
+// How a cut is made. The piece is tiled by the hexagons of its hidden pants; the shortest arc is found by walking
+// those tiles outward from one copy of x until no nearer copy of y can be left. If the cut is one of the hidden
+// cuts, it is only shown. If not, the hidden cuts it crosses are given up, and the part of the piece they held
+// together is cut afresh, as a chain grown from the new cut: next to the cut the nearest end still free is carved
+// off, and so on (the nearest copy of an end, seen from a cut, always lies beyond it and not back over what is
+// already carved, so no test for crossings is needed). Every twist that touches the new pants is then read off the
+// picture: the coordinates change, the pattern does not.
+//
+// A CUSP (a cone point of order infinity, pants.js) is infinitely far from everything, so the arc to it is measured
+// up to its horocycle of length 1: the arc is the line from the other feature to the cusp's ideal point, its end the
+// point where that line crosses the horocycle. The pair of pants on the arc and the cut round it come out of the same
+// formulas (pants.js: seamLength, thirdFrom), and a cusp as the feature the search sets out from is one turn of that
+// horocycle, as a cut is one turn of its line.
+//
+// Numbers. In the hyperbolic plane a rounding error far from where one looks is magnified on the way back, so every
+// walk is done in LOCAL coordinates: the tile it starts from stands in its standard position, and W carries local
+// coordinates to the picture's. What comes out of a walk is a handful of plain numbers (lengths, twists) and one
+// motion for the view, each a product taken outward.
+
+import { I3, mul, mulAll, apply, inv, tx, mdot, unitPt, dist, footOn, meet, commonPerp, frameToward, posOf, leftOf, reflect, tidy, toOrigin, ROT_PI, ORIGIN, horo, horoDist, horoFoot, horoFootTo, horoNearOn } from './hyp.js';
+import { hexagon, thirdFrom, seamLength } from './pants.js';
+import { geometry, pieces, endSpec, TileSet, evenAt, locate, reroot, cloneState, wrapTw, checkState, tilesWithin, keyOf, isWaist, isMirror, isCross, isArc } from './tree.js';
+
+// (an end is told by its key: a cone point, a cut, or ONE side of a handle's waist; both sides of a waist can be ends of one piece)
+const same = (a, b) => keyOf(a) === keyOf(b);
+const nameOf = keyOf;
+const atanhC = (x) => Math.atanh(Math.max(-1 + 1e-15, Math.min(1 - 1e-15, x)));
+
+class Heap {
+  constructor() { this.a = []; }
+  get size() { return this.a.length; }
+  push(t) { const a = this.a; let i = a.length; a.push(t); while (i > 0) { const p = (i - 1) >> 1; if (a[p].lb <= a[i].lb) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } }
+  pop() { const a = this.a, top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { let m = i; const l = 2 * i + 1, r = l + 1; if (l < a.length && a[l].lb < a[m].lb) m = l; if (r < a.length && a[r].lb < a[m].lb) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; }
+}
+
+/** The piece that has both x and y as ends. */
+export function canCut(st, x, y) {
+  if (st.elementary || st.mirrorDouble) return { ok: false, why: 'nothing is left to cut on this surface' };
+  if (!x || !y) return { ok: false, why: 'pick two features' };
+  if (same(x, y)) return { ok: false, why: 'pick two different features' };
+  for (const e of [x, y]) if (e.c !== undefined && !(st.cuts[e.c] && st.cuts[e.c].vis)) return { ok: false, why: 'that cut is not there' };
+  for (const e of [x, y]) if (e.c !== undefined && isWaist(st, e.c) !== (e.s !== undefined)) return { ok: false, why: 'pick one end of the handle' };
+  const P = pieces(st);
+  const has = (p, e) => p.ends.some((q) => same(q, e));
+  const piece = P.list.findIndex((p) => has(p, x) && has(p, y));
+  if (piece < 0) return { ok: false, why: 'these two lie in different pieces' };
+  if (P.list[piece].ends.length < 4) return { ok: false, why: 'that piece is a pair of pants already: nothing is left to cut in it' };
+  return { ok: true, piece, P };
+}
+
+// ---- distances to a tile (exact: the walk then visits only the tiles within reach)
+const between = (f, u, v) => { const c = -mdot(u, v) * (1 + 1e-9) + 1e-9; return -mdot(u, f) <= c && -mdot(v, f) <= c; };
+function ptSeg(p, u, v, n) {
+  const s = mdot(p, n), f = unitPt([p[0] - s * n[0], p[1] - s * n[1], p[2] - s * n[2]]);
+  return between(f, u, v) ? Math.abs(Math.asinh(s)) : Math.min(dist(p, u), dist(p, v));
+}
+function segSeg(u1, v1, n1, u2, v2, n2) {
+  const g = Math.abs(mdot(n1, n2));
+  if (g < 1 - 1e-12) { const X = meet(n1, n2); if (between(X, u1, v1) && between(X, u2, v2)) return 0; }
+  else if (g > 1 + 1e-12) { const perp = commonPerp(n1, n2), f1 = meet(n1, perp), f2 = meet(n2, perp); if (between(f1, u1, v1) && between(f2, u2, v2)) return Math.acosh(g); }
+  return Math.min(ptSeg(u1, u2, v2, n2), ptSeg(v1, u2, v2, n2), ptSeg(u2, u1, v1, n1), ptSeg(v2, u1, v1, n1));
+}
+/** One turn of a cusp's horocycle of length 1 lies within this of its middle (2 asinh of a quarter). */
+const HORO_SLACK = 0.5;
+/**
+ * How far the start (a point or a segment) is from the tile of hexagon H carried by M. (A hexagon with a cusp: from
+ * the polygon it is measured by, pants.js.) From one turn of a horocycle: no farther than this, which is all a walk
+ * that visits the nearest tile first needs to know.
+ */
+function gapTo(start, H, M) {
+  if (start.kind === 'horo') return Math.max(0, gapTo({ kind: 'pt', p: start.mid }, H, M) - HORO_SLACK);
+  const m = H.verts.length, V = new Array(m), N = new Array(m);
+  for (let k = 0; k < m; k++) { V[k] = apply(M, H.verts[k]); N[k] = apply(M, H.sides[k].n); }
+  const inside = (p) => { for (let k = 0; k < m; k++) if (mdot(p, N[k]) > 1e-12) return false; return true; };
+  let best = Infinity;
+  if (start.kind === 'pt') {
+    if (!H.flat && inside(start.p)) return 0;
+    for (let k = 0; k < m; k++) best = Math.min(best, ptSeg(start.p, V[k], V[(k + 1) % m], N[k]));
+    return best;
+  }
+  if (!H.flat && (inside(start.u) || inside(start.v))) return 0;
+  for (let k = 0; k < m; k++) best = Math.min(best, segSeg(start.u, start.v, start.n, V[k], V[(k + 1) % m], N[k]));
+  return best;
+}
+
+// ---- a start: one copy of an end, as a point, as one full turn of a cuff, or as one full turn of a cusp's horocycle
+function segStart(F, len, more = {}) { return { kind: 'seg', F, Fi: inv(F), n: leftOf(F), len, u: posOf(F), v: apply(F, [Math.sinh(len), 0, Math.cosh(len)]), ...more }; }
+const coordIn = (seg, p) => { const y = apply(seg.Fi, p); return { s: atanhC(y[0] / y[2]), h: Math.asinh(y[1]) }; };
+/** One turn of the horocycle of the null vector X, from the frame F on it (heading along it, the cusp on its right): one unit long. */
+function horoStart(F, X) { return { kind: 'horo', F, Fi: inv(F), X, len: 1, mid: apply(mul(F, horo(0.5)), ORIGIN) }; }
+/** What an end of a tile is to a search: a point P, a line n, or a cusp's horocycle X. */
+const targetOf = (E, M) => (E.kind === 'cone' ? { P: apply(M, E.P) } : E.kind === 'cusp' ? { X: apply(M, E.X) } : { n: apply(M, E.n) });
+
+/**
+ * The distance from the start to one copy of an end (a point P, a line n, or a cusp by its horocycle X), with the
+ * two feet; null if this copy is not the one to look at (its foot on a start that is one turn of a closed curve lies
+ * on another turn).
+ */
+function reach(start, target, anywhere = false) {
+  if (start.kind === 'pt') {
+    if (target.P) return { d: dist(start.p, target.P), a: start.p, b: target.P };
+    if (target.X) return { d: horoDist(start.p, target.X), a: start.p, b: horoFoot(start.p, target.X) };
+    return { d: Math.abs(Math.asinh(mdot(start.p, target.n))), a: start.p, b: footOn(start.p, target.n) };
+  }
+  if (start.kind === 'horo') {
+    // the line from the cusp's ideal point to the target: square to the horocycle, and to the target if that is a line
+    let r;
+    if (target.P) r = { d: horoDist(target.P, start.X), a: horoFoot(target.P, start.X), b: target.P };
+    else if (target.X) r = { d: Math.log(Math.max(1e-300, -mdot(start.X, target.X) / 2)), a: horoFootTo(start.X, target.X), b: horoFootTo(target.X, start.X) };
+    else { const q = horoNearOn(target.n, start.X); r = { d: horoDist(q, start.X), a: horoFoot(q, start.X), b: q }; }
+    if (!anywhere) { const y = apply(start.Fi, r.a), u = y[0] / (y[1] + y[2]); if (u < -1e-12 || u >= start.len - 1e-12) return null; }
+    return r;
+  }
+  if (target.X) {
+    // (a cut and a cusp: the point of the cut's line nearest the horocycle, and from there straight to the cusp)
+    const q = horoNearOn(start.n, target.X), s = coordIn(start, q).s;
+    if (!anywhere && (s < -1e-12 || s >= start.len - 1e-12)) return null;
+    return { d: horoDist(q, target.X), a: q, b: horoFoot(q, target.X) };
+  }
+  if (target.P) {
+    const q = coordIn(start, target.P);
+    if (!anywhere && (q.s < -1e-12 || q.s >= start.len - 1e-12)) return null;
+    return { d: Math.abs(q.h), a: footOn(target.P, start.n), b: target.P };
+  }
+  const g = Math.abs(mdot(start.n, target.n));
+  if (g <= 1 + 1e-13) return anywhere ? { d: 0, a: start.u, b: start.u } : null;      // the same line, or lines that meet
+  const perp = commonPerp(start.n, target.n), a = meet(start.n, perp), b = meet(target.n, perp), s = coordIn(start, a).s;
+  if (!anywhere && (s < -1e-12 || s >= start.len - 1e-12)) return null;
+  return { d: Math.acosh(g), a, b };
+}
+
+/**
+ * The nearest copy of any of the `targets` (ends of the piece), walking the tiles outward from `from`.
+ * allowed(c): may the walk cross the cut c; limit: how far to look (tiles farther off are not walked: their number
+ * grows like e^distance). Returns { d, a, b, tile, i, end } or null.
+ */
+function nearest(st, geo, start, targets, allowed, from, limit = Infinity, max = 80000) {
+  const seen = new TileSet(), heap = new Heap();
+  const add = (t) => { const H = geo.hex[t.y]; if (!seen.add(t.y, t.par, apply(t.M, H.centre))) return; t.lb = gapTo(start, H, t.M); if (t.lb <= limit) heap.push(t); };
+  add({ y: from.y, par: from.par, M: from.M });
+  let best = null, count = 0;
+  while (heap.size) {
+    const t = heap.pop();
+    if (best && t.lb > best.d + 1e-9) break;
+    if (++count > max) throw new Error('these two are too far apart: no shortest arc between them was found');
+    const H = geo.hex[t.y], ends = st.pants[t.y];
+    for (let i = 0; i < 3; i++) {
+      const tg = targets.find((q) => same(q, ends[i]));
+      if (!tg) continue;
+      const r = reach(start, targetOf(H.end[i], t.M));
+      if (r && r.d > 1e-9 && (!best || r.d < best.d - 1e-9)) best = { ...r, tile: t, i, end: tg };
+    }
+    for (const r of geo.nb[t.y][t.par]) {
+      if (r.via.mirror !== undefined || r.via.cross !== undefined || (r.via.cut !== undefined && !allowed(r.via.cut))) continue;
+      add({ y: r.y, par: r.par, M: mul(t.M, r.M) });
+    }
+  }
+  return best;
+}
+
+/** The tiles that touch a segment (walking from the tile that holds its first point). */
+function tilesAlong(st, geo, seg, from, allowed, accept = null, tol = 1e-9) {
+  const first = locate(geo, seg.u, from, 30000, accept, tol, false, allowed);
+  if (!first) return [];
+  const seen = new TileSet(), out = [first];
+  seen.add(first.y, first.par, apply(first.M, geo.hex[first.y].centre));
+  for (let q = 0; q < out.length; q++) {
+    const t = out[q];
+    if (out.length > 20000) throw new Error('carve: a walk along a cut does not end (tilesAlong)');
+    for (const r of geo.nb[t.y][t.par]) {
+      if (r.via.mirror !== undefined || r.via.cross !== undefined || (r.via.cut !== undefined && !allowed(r.via.cut))) continue;
+      const Mn = mul(t.M, r.M), Hn = geo.hex[r.y];
+      if (!(gapTo(seg, Hn, Mn) <= tol)) continue;
+      if (seen.add(r.y, r.par, apply(Mn, Hn.centre))) out.push({ y: r.y, par: r.par, M: Mn });
+    }
+  }
+  return out;
+}
+
+/** Local coordinates in which the tile t stands in (or mirrored next to) its standard position: { L, tile }, old = L * new. */
+function standOn(geo, t) {
+  if (t.par === 0) return { L: t.M, tile: { y: t.y, par: 0, M: I3.slice() } };
+  const R = geo.hex[t.y].refl[2];
+  return { L: mul(t.M, R), tile: { y: t.y, par: 1, M: R } };
+}
+
+/** The pair of pants on the left of the arc a -> b between a copy of e0 (at a) and a copy of e1 (at b). */
+function pantsOn(spec0, spec1, a, b, d, third = null) {
+  let s2 = third;
+  if (!s2) {
+    const c2 = thirdFrom(spec0, spec1, d);
+    if (!(c2 > 1 + 1e-9)) throw new Error('carve: these two features are not parted from the rest by a geodesic');
+    s2 = { cuff: 2 * Math.acosh(c2) };
+  }
+  const H = hexagon([spec0, spec1, s2]);
+  if (third && Math.abs(H.d - d) > 1e-5 * (1 + d)) throw new Error('carve: the last pair of pants does not close (' + (H.d - d).toExponential(2) + ')');
+  return { H, N: mul(frameToward(a, b), tx(H.d / 2)) };
+}
+
+const sameLine = (n1, n2) => Math.min(Math.max(Math.abs(n1[0] - n2[0]), Math.abs(n1[1] - n2[1]), Math.abs(n1[2] - n2[2])), Math.max(Math.abs(n1[0] + n2[0]), Math.abs(n1[1] + n2[1]), Math.abs(n1[2] + n2[2]))) < 1e-5 * (1 + Math.abs(n1[2]));
+
+/**
+ * Walking coordinates: `from` is a tile to start a walk from, W carries these coordinates to the picture's. restand
+ * moves them so that the point p lies at their centre, on the tile that holds it, and returns the motion that
+ * re-expresses anything known in the old coordinates (null if p was not found: nothing changes).
+ */
+function restand(geo, fr, p, accept, cross) {
+  // In steps of at most 3. A frame known at the distance D is good to about eps e^(2 D): a tile found 10 away
+  // stands a ten-millionth askew, and everything then built on it inherits that. Going there in short steps keeps
+  // each tile within reach of the centre it is found from.
+  let q = unitPt(p), total = null;
+  for (let guard = 0; guard < 16; guard++) {
+    const d = Math.acosh(Math.max(1, q[2])), last = d <= 3;
+    let aim = q;
+    if (!last) { const k = Math.sinh(3) / Math.sinh(d), w = Math.cosh(3) - k * q[2]; aim = unitPt([k * q[0], k * q[1], w + k * q[2]]); }   // the point 3 along the way from the centre to q
+    const t = locate(geo, aim, fr.from, 30000, accept, 1e-7, false, cross);
+    if (!t) return total;
+    const C = toOrigin(aim), M = mul(C, t.M);
+    fr.W = mul(fr.W, inv(C));
+    // (the tile now stands near the centre, where making its motion a motion again costs nothing: without it the
+    // small faults of many steps multiply)
+    fr.from = { y: t.y, par: t.par, M: Math.abs(M[8]) < 200 ? tidy(M) : M };
+    total = total ? mul(C, total) : C;
+    if (last) return total;
+    q = unitPt(apply(C, q));
+  }
+  return total;
+}
+
+/**
+ * One turn of a cut, walked in stretches of at most 3, each in coordinates of its own. (Far from where the
+ * coordinates are centred, at 9 or 10 away, two points can no longer be told from a third between them: a walk along
+ * a long cut in one frame took every tile for one that touches it, and did not end.) K: the frame at the cut's start
+ * and len its length, in the coordinates of fr, which is not changed. visit(tile, seg, s0): a tile along the stretch
+ * that starts s0 along the cut; seg is that stretch, in the tile's own coordinates.
+ */
+function alongTurn(st, geo, fr, K, len, allowed, accept, visit, tol = 1e-9) {
+  const f2 = { W: fr.W, from: fr.from };
+  let F = K;
+  for (let s0 = 0; s0 < len - 1e-9; s0 += 3) {
+    const part = Math.min(3, len - s0);
+    const Li = restand(geo, f2, apply(F, [Math.sinh(part / 2), 0, Math.cosh(part / 2)]), accept, allowed);
+    if (Li) F = mul(Li, F);
+    const seg = segStart(F, part);
+    for (const t of tilesAlong(st, geo, seg, f2.from, allowed, accept, tol)) visit(t, seg, s0);
+    F = mul(F, tx(part));
+  }
+}
+
+/**
+ * The same arc, measured again from close by: the coordinates are moved onto the arc's foot on the start, and the
+ * copy of the end it reaches is found again from there (a motion known 8 away is only good to 1e-9 or so; one known
+ * 12 away to 1e-6). Returns { start, hit, Li } in the new coordinates (Li re-expresses anything else), or null.
+ */
+function refine(st, geo, fr, start, hit, accept, cross) {
+  const Li = restand(geo, fr, hit.a, accept, cross);
+  if (!Li) return null;
+  const start2 = start.kind === 'pt' ? { kind: 'pt', p: apply(Li, start.p) } : segStart(mul(Li, start.F), start.len);
+  const b2 = apply(Li, hit.b), want = hit.end;
+  const pick = (q) => {
+    for (let i = 0; i < 3; i++) {
+      if (!same(st.pants[q.y][i], want)) continue;
+      const E = geo.hex[q.y].end[i];
+      if (E.kind === 'cone' ? dist(apply(q.M, E.P), b2) < 1e-4 : E.kind === 'cusp' ? Math.abs(horoDist(b2, apply(q.M, E.X))) < 1e-4 : Math.abs(mdot(b2, apply(q.M, E.n))) < 1e-4) return i;
+    }
+    return -1;
+  };
+  const tb = locate(geo, b2, fr.from, 30000, (q) => (!accept || accept(q)) && pick(q) >= 0, 1e-5, true, cross);
+  if (!tb) return { start: start2, hit: { ...hit, a: apply(Li, hit.a), b: b2, tile: { y: hit.tile.y, par: hit.tile.par, M: mul(Li, hit.tile.M) } }, Li };
+  const i = pick(tb), E = geo.hex[tb.y].end[i];
+  const r = reach(start2, targetOf(E, tb.M), true);
+  return { start: start2, hit: { ...r, tile: tb, i, end: want }, Li };
+}
+
+/**
+ * The shortest arc between x and y in their piece, and the pair of pants and the cut it gives. a, b (the arc's ends),
+ * K (the cut's frame), line (its normal) are in the picture's coordinates; `loc` holds the same in the walk's own.
+ */
+export function findArc(st, x, y, geo = null) {
+  const can = canCut(st, x, y);
+  if (!can.ok) throw new Error(can.why);
+  geo = geo || geometry(st);
+  const inPiece = (yy) => can.P.of[yy] === can.piece, hidden = (c) => !st.cuts[c].vis, inP = (t) => inPiece(t.y);
+  // the walk's coordinates: the pants that has x stands in its standard position (a cuff: with its middle near the centre)
+  const home = x.f !== undefined ? geo.home[x.f] : x.s !== undefined ? geo.sides[x.c][x.s] : geo.sides[x.c].find((q) => inPiece(q.y));
+  const fr = { W: geo.M[home.y], from: { y: home.y, par: 0, M: I3.slice() } }, E = geo.hex[home.y].end[home.i], sx = endSpec(st, x), sy = endSpec(st, y);
+  let start = x.f !== undefined ? (E.kind === 'cusp' ? horoStart(E.K, E.X) : { kind: 'pt', p: E.P }) : segStart(E.K, st.cuts[x.c].len);
+  let xTile = fr.from;
+  {
+    // the walk's centre: the cone point itself, or the middle of the cuff (of one turn of a cusp's horocycle)
+    const Li = restand(geo, fr, start.kind === 'seg' ? apply(start.F, [Math.sinh(start.len / 2), 0, Math.cosh(start.len / 2)]) : start.kind === 'horo' ? start.mid : start.p, inP, hidden);
+    if (Li) { start = start.kind === 'seg' ? segStart(mul(Li, start.F), start.len) : start.kind === 'horo' ? horoStart(mul(Li, start.F), apply(Li, start.X)) : { kind: 'pt', p: apply(Li, start.p) }; xTile = { y: home.y, par: 0, M: Li }; }
+  }
+  // (no farther than the arc of a cut of the greatest length this page makes)
+  const reachMax = seamLength(sx, sy, { cuff: CUT_LEN_MAX }) + 1e-6;
+  let hit = nearest(st, geo, start, [y], hidden, fr.from, reachMax);
+  if (!hit) throw new Error('these two are too far apart: the cut round them would be longer than this page goes to (' + CUT_LEN_MAX + ')');
+  if (start.kind === 'seg') {
+    const r = refine(st, geo, fr, start, hit, inP, hidden);
+    if (r) { start = r.start; hit = r.hit; xTile = { y: xTile.y, par: 0, M: mul(r.Li, xTile.M) }; }
+  }
+  const xLift = { tile: xTile, i: home.i }, yLift = { tile: hit.tile, i: hit.i };
+  const orient = (flip) => {
+    const P = flip ? pantsOn(sy, sx, hit.b, hit.a, hit.d) : pantsOn(sx, sy, hit.a, hit.b, hit.d);
+    const K = mul(P.N, P.H.end[2].K);
+    return { H: P.H, N: P.N, K, line: leftOf(K), len: P.H.end[2].len, ends: flip ? [y, x] : [x, y], lifts: flip ? [yLift, xLift] : [xLift, yLift] };
+  };
+  const o = orient(false), K = mul(fr.W, o.K);
+  // (an end that is a cusp: the arc stops at its horocycle; ax, bx say where it would go on to, for whoever draws it)
+  const Ey = geo.hex[hit.tile.y].end[hit.i];
+  return { can, geo, inPiece, fr, hit, orient, loc: o, a: apply(fr.W, hit.a), b: apply(fr.W, hit.b), ax: start.kind === 'horo' ? apply(fr.W, start.X) : null, bx: Ey.kind === 'cusp' ? apply(mul(fr.W, hit.tile.M), Ey.X) : null, d: hit.d, K, line: leftOf(K), len: o.len, tooLong: o.len > CUT_LEN_MAX };
+}
+
+/** Read a twist off two frames that lie on one line, heading opposite ways. A squeezed pair of pants may be turned round (alt). */
+function twistOf(FA, FB, L, altA = null, altB = null) {
+  let rel = mul(inv(FA), FB);
+  if (rel[0] > 0 && altA) rel = mul(inv(altA), FB);
+  else if (rel[0] > 0 && altB) rel = mul(inv(FA), altB);
+  if (Math.abs(rel[5]) > 1e-4 * (1 + Math.abs(rel[8])) || rel[0] > 0) throw new Error('carve: two sides of a cut do not lie on one line (off by ' + rel[5].toExponential(1) + ' at ' + Math.abs(rel[8]).toExponential(1) + (rel[0] > 0 ? ', heading the same way' : '') + ')');
+  // (the slide along the line, from its sinh: the two frames may stand many lengths apart, where a tanh no longer tells)
+  return wrapTw((Math.asinh(rel[2]) - L / 2) / L);
+}
+const QUARTER = 0.25 + 1e-9;
+/** A cut is refused if making it would move the pattern by more than this near the picture's centre (about a twentieth of a pixel). */
+export const SLIP_MAX = 1e-4;
+/** When the rest of a piece is cut afresh, the next end is looked for this far from the cut made last; beyond it the hidden cut would be far too long. */
+const CHAIN_REACH = 6.5;
+const STRETCHED = 'this cut cannot be made here: what it leaves of the piece would be too stretched to cut afresh (make a shorter cut first)';
+/** ... or if it would be longer than this: such a cut cannot be drawn or held exactly. */
+export const CUT_LEN_MAX = 12;
+
+/**
+ * Make the cut. A cut that this arithmetic cannot make exactly (the shape is too stretched: something that must
+ * close does not, to the last digits it should) is refused with that reason, like one that would move the pattern.
+ */
+export function cut(st, x, y) {
+  try { return cutRaw(st, x, y); } catch (e) {
+    if (/^carve: /.test(e.message) && !/not parted from the rest/.test(e.message)) throw new Error('this cut cannot be made exactly here: the shape is too stretched (' + e.message.slice(7) + ')');
+    throw e;
+  }
+}
+function cutRaw(st, x, y) {
+  const A = findArc(st, x, y), { geo, inPiece, hit, fr } = A;
+  if (A.tooLong) throw new Error('these two are too far apart: the cut round them would be ' + A.len.toFixed(1) + ' long (this page goes to ' + CUT_LEN_MAX + ')');
+  const hiddenIn = (c) => !st.cuts[c].vis, inP = (t) => inPiece(t.y);
+  const born = (st.born || 0) + 1;
+  // 1. is the cut one of the hidden ones? Then its line is a side of a tile that the arc runs along.
+  {
+    const arc = segStart(frameToward(hit.a, hit.b), hit.d), other = apply(reflect(arc.n), A.loc.line);
+    for (const t of tilesAlong(st, geo, arc, fr.from, hiddenIn, inP)) for (let i = 0; i < 3; i++) {
+      const e = st.pants[t.y][i];
+      if (e.c === undefined || st.cuts[e.c].vis) continue;
+      const m = apply(t.M, geo.hex[t.y].end[i].n);
+      if (sameLine(m, A.loc.line) || sameLine(m, other)) { const out = cloneState(st); out.cuts[e.c].vis = born; out.born = born; return { st: out, id: e.c, fresh: false }; }
+    }
+  }
+  // the twist of a cut that leads out of what is cut afresh: the pants beyond it stand next to the tile where this copy of it was found
+  const outTwist = (m, i, lf) => {
+    const e = m.ends[i], t = lf.tile, o = geo.sides[e.c].find((q) => !(q.y === t.y && q.i === lf.i)), Ho = geo.hex[o.y];
+    const Tout = mul(evenAt(geo, t, lf.i), geo.glueOf[t.y + ':' + lf.i]), FB = mul(Tout, Ho.end[o.i].K);
+    return twistOf(mul(m.N, m.H.end[i].K), FB, st.cuts[e.c].len, null, Ho.flat ? mulAll(Tout, Ho.gen[(o.i + 2) % 3], Ho.end[o.i].K) : null);
+  };
+  // the first pants: of its two hexagons, the one that keeps the twist of x (or of y) within a quarter turn
+  // (not asked of a waist whose other end lies in this piece too: what it is glued to may be cut afresh as well)
+  let P0 = A.orient(false);
+  {
+    const k = P0.ends.findIndex((e) => e.c !== undefined && !isMirror(st, e.c) && !isCross(st, e.c) && !(e.s !== undefined && inPiece(geo.sides[e.c][1 - e.s].y)));
+    if (k >= 0 && Math.abs(outTwist(P0, k, P0.lifts[k])) > QUARTER) P0 = A.orient(true);
+  }
+  const view = mul(fr.W, P0.N);
+  // 2. the hidden cuts the new one crosses: on the tiles that one turn of it runs through
+  const crossed = new Set();
+  alongTurn(st, geo, fr, P0.K, P0.len, hiddenIn, inP, (t, seg) => {
+    for (let i = 0; i < 3; i++) {
+      const e = st.pants[t.y][i];
+      if (e.c === undefined || st.cuts[e.c].vis) continue;
+      const m = apply(t.M, geo.hex[t.y].end[i].n);
+      if (Math.abs(mdot(m, seg.n)) >= 1 - 1e-12) continue;
+      const s = coordIn(seg, meet(seg.n, m)).s;
+      if (s > -1e-6 && s < seg.len + 1e-6) crossed.add(String(e.c));
+    }
+  });
+  // 3. Z: the hidden pants those cuts held together round x (all of the piece if that cannot be told)
+  const homeOf = (e) => (e.f !== undefined ? geo.home[e.f].y : e.s !== undefined ? geo.sides[e.c][e.s].y : geo.sides[e.c].find((q) => inPiece(q.y)).y);
+  let inZ = new Set([homeOf(x)]);
+  {
+    const todo = [homeOf(x)];
+    while (todo.length) { const yy = todo.pop(); for (const e of st.pants[yy]) if (e.c !== undefined && crossed.has(String(e.c))) for (const s of geo.sides[e.c]) if (!inZ.has(s.y)) { inZ.add(s.y); todo.push(s.y); } }
+  }
+  if (!crossed.size || !inZ.has(homeOf(y))) {
+    inZ = new Set(st.pants.map((_, yy) => yy).filter(inPiece));
+    crossed.clear();
+    for (const yy of inZ) for (const e of st.pants[yy]) if (e.c !== undefined && !st.cuts[e.c].vis) crossed.add(String(e.c));
+  }
+  const within = (c) => crossed.has(String(c)), inZt = (t) => inZ.has(t.y);
+  const zEnds = [];
+  for (const yy of inZ) for (const e of st.pants[yy]) if (e.f !== undefined || !within(e.c)) zEnds.push(e);
+  let free = zEnds.filter((e) => !same(e, x) && !same(e, y));
+  if (free.length < 2) throw new Error('carve: nothing is left beyond the cut');
+
+  // 4. the new pants, each where it was found (in the coordinates of its own walk): { ends, H, N, lifts }
+  const out = cloneState(st);
+  for (const c of crossed) delete out.cuts[c];
+  const newId = () => out.nextCut++;
+  const idCut = newId(), fresh = new Set([idCut]);
+  const made = [{ ends: [P0.ends[0], P0.ends[1], { c: idCut }], H: P0.H, N: P0.N, lifts: [P0.lifts[0], P0.lifts[1], null] }];
+  out.cuts[idCut] = { len: P0.len, tw: 0, vis: born };
+  let cur = { id: idCut, K: P0.K, len: P0.len, alt: P0.H.flat ? mulAll(P0.N, P0.H.gen[1], P0.H.end[2].K) : null };
+  const carry = (Li) => { if (Li) cur = { ...cur, K: mul(Li, cur.K), alt: cur.alt ? mul(Li, cur.alt) : null }; };
+  // the cut `cur` as a start, in coordinates whose centre lies at its middle
+  const curStart = () => {
+    carry(restand(geo, fr, apply(cur.K, [Math.sinh(cur.len / 2), 0, Math.cosh(cur.len / 2)]), inZt, within));
+    return segStart(cur.K, cur.len);
+  };
+  // the nearest free end beyond `cur`, measured from close by
+  const next = () => {
+    const s = curStart();
+    let h = nearest(st, geo, s, free, within, fr.from, CHAIN_REACH);
+    if (!h) return null;
+    const r = refine(st, geo, fr, s, h, inZt, within);
+    if (r) { carry(r.Li); h = r.hit; }
+    return h;
+  };
+  // one more pair of pants on the cut `cur`, with the end found at `h`; of its two hexagons the one that keeps cur's twist within a quarter turn
+  const grow = (h, third) => {
+    const sc = { cuff: cur.len }, sv = endSpec(st, h.end);
+    let P = pantsOn(sc, sv, h.a, h.b, h.d, third), ci = 0;
+    let tw = twistOf(cur.K, mul(P.N, P.H.end[0].K), cur.len, cur.alt);
+    if (Math.abs(tw) > QUARTER) { P = pantsOn(sv, sc, h.b, h.a, h.d, third); ci = 1; tw = twistOf(cur.K, mul(P.N, P.H.end[1].K), cur.len, cur.alt); }
+    out.cuts[cur.id].tw = tw;
+    return { P, ci };
+  };
+  while (free.length > 2) {
+    const h = next();
+    if (!h) throw new Error(STRETCHED);
+    const { P, ci } = grow(h, null), id = newId();
+    fresh.add(id);
+    out.cuts[id] = { len: P.H.end[2].len, tw: 0, vis: 0 };
+    const ends = [null, null, { c: id }], lifts = [null, null, null];
+    ends[ci] = { c: cur.id }; ends[1 - ci] = h.end; lifts[1 - ci] = { tile: h.tile, i: h.i };
+    made.push({ ends, H: P.H, N: P.N, lifts });
+    cur = { id, K: mul(P.N, P.H.end[2].K), len: P.H.end[2].len, alt: null };
+    free = free.filter((e) => !same(e, h.end));
+  }
+  if (free.every((e) => e.f !== undefined && st.orders[e.f] === 2)) {
+    // the two ends left are two cone points of order 2: they lie ON the cut, and the last pair of pants is squeezed onto it
+    curStart();
+    let best = null;
+    alongTurn(st, geo, fr, cur.K, cur.len, within, inZt, (t, seg, s0) => {
+      for (let i = 0; i < 3; i++) {
+        const e = st.pants[t.y][i];
+        if (e.f === undefined || !free.some((q) => same(q, e))) continue;
+        const q = coordIn(seg, apply(t.M, geo.hex[t.y].end[i].P));
+        if (Math.abs(q.h) > 1e-5 || q.s < -1e-7 || q.s > seg.len + 1e-7) continue;
+        let at = s0 + q.s;
+        if (at >= cur.len - 1e-9) at -= cur.len;
+        const tw = wrapTw((at - cur.len / 2) / cur.len);
+        if (!best || Math.abs(tw) < Math.abs(best.tw) - 1e-9) best = { tw, s: Math.max(0, at), end: e };
+      }
+    });
+    if (!best) throw new Error('carve: the two cone points of order 2 were not found on their cut');
+    const H = hexagon([{ cuff: cur.len }, { cone: 2 }, { cone: 2 }]);
+    out.cuts[cur.id].tw = best.tw;
+    made.push({ ends: [{ c: cur.id }, free.find((e) => !same(e, best.end)), best.end], H, N: mulAll(cur.K, tx(best.s), ROT_PI, inv(H.end[0].K)), lifts: [null, null, null] });
+  } else {
+    const h = next();
+    if (!h) throw new Error(STRETCHED);
+    const other = free.find((e) => !same(e, h.end));
+    const { P, ci } = grow(h, endSpec(st, other));
+    // the third end is where it must be; if it is a cut, find the tile that has that very line as a side
+    let lift = null;
+    if (other.c !== undefined) {
+      // (a short stretch of that line from the pants' own foot: any tile along it will do)
+      const line = apply(P.N, P.H.end[2].n), probe = segStart(mul(P.N, P.H.end[2].K), Math.min(1, P.H.end[2].len));
+      for (const t of tilesAlong(st, geo, probe, fr.from, within, inZt, 1e-6)) {
+        for (let i = 0; i < 3 && !lift; i++) if (same(st.pants[t.y][i], other) && sameLine(apply(t.M, geo.hex[t.y].end[i].n), line)) lift = { tile: t, i };
+        if (lift) break;
+      }
+      if (!lift) throw new Error('carve: the last pair of pants does not end on the cut it should');
+    }
+    const ends = [null, null, other], lifts = [null, null, lift];
+    ends[ci] = { c: cur.id }; ends[1 - ci] = h.end; lifts[1 - ci] = { tile: h.tile, i: h.i };
+    made.push({ ends, H: P.H, N: P.N, lifts });
+  }
+
+  // 5. the new tree: the pants outside Z as they were, then the new ones
+  const keep = st.pants.map((_, yy) => yy).filter((yy) => !inZ.has(yy));
+  out.pants = keep.map((yy) => st.pants[yy].map((e) => ({ ...e })));
+  const base = out.pants.length;
+  for (const m of made) out.pants.push(m.ends.map((e) => ({ ...e })));
+  // 6. the twists of the cuts that lead out of what was cut afresh, read off the picture
+  for (const m of made) for (let i = 0; i < 3; i++) {
+    const e = m.ends[i];
+    if (e.c === undefined || fresh.has(e.c) || isMirror(st, e.c) || isCross(st, e.c)) continue;        // (a mirror or crosscap has no twist)
+    const far = e.s !== undefined ? geo.sides[e.c][1 - e.s] : null;
+    if (!far || !inZ.has(far.y)) { out.cuts[e.c].tw = outTwist(m, i, m.lifts[i]); continue; }
+    // a waist with BOTH ends in what was cut afresh: the new pants at its o- end against the new pants at its o+
+    // end, the latter carried across the waist by the motion that carried the old one there. (Read once, from o-.)
+    if (e.s !== 0) continue;
+    const m1 = made.find((q) => q.ends.some((x) => same(x, { c: e.c, s: 1 }))), i1 = m1.ends.findIndex((x) => same(x, { c: e.c, s: 1 }));
+    const lf0 = m.lifts[i], lf1 = m1.lifts[i1];
+    if (!lf0 || !lf1) throw new Error('carve: an end of a handle was not found where it was looked for');
+    const Tout = mul(evenAt(geo, lf0.tile, lf0.i), geo.glueOf[lf0.tile.y + ':' + lf0.i]), rel = mul(inv(evenAt(geo, lf1.tile, lf1.i)), m1.N);
+    const FA = mul(m.N, m.H.end[i].K), FB = mulAll(Tout, rel, m1.H.end[i1].K);
+    out.cuts[e.c].tw = twistOf(FA, FB, st.cuts[e.c].len, m.H.flat ? mulAll(m.N, m.H.gen[(i + 2) % 3], m.H.end[i].K) : null, m1.H.flat ? mulAll(Tout, rel, m1.H.gen[(i1 + 2) % 3], m1.H.end[i1].K) : null);
+  }
+  out.root = base; out.view = view; out.born = born;
+  const bad = checkState(out);
+  if (bad) throw new Error('carve: ' + bad);
+  reroot(out);
+  const slip = snapView(st, geo, out);
+  if (!(slip < SLIP_MAX)) throw new Error('this cut cannot be made exactly here: the shape is too stretched (the pattern would slip by ' + (slip === Infinity ? 'much' : slip.toExponential(1)) + ')');
+  return { st: out, id: idCut, fresh: true, crossed: [...crossed], slip };
+}
+
+/**
+ * The new tree stands where its first pants were found, and that can be far from the picture's centre, where a
+ * rounding error is a small turn that swings the centre by much more. So the new picture is laid exactly on the old
+ * one: two cone points near the centre are looked up in both, and the view is moved by the motion that carries the new
+ * pair onto the old. Then the two pictures are compared at the other cone points near the centre: the largest
+ * distance between a point and its twin is returned (the pattern must not have moved; a cut that cannot be made
+ * exactly, in a shape too stretched for the arithmetic, is refused by the caller).
+ */
+function snapView(st, geo, out) {
+  let R = 2.5, olds = [];
+  for (; R <= 7.5 && olds.length < 8; R += 1) olds = landmarks(st, geo, R);
+  olds = olds.slice(0, 14);
+  const twin = (news, o, tol) => { let best = null; for (const q of news) if (q.tag === o.tag) { const d = dist(o.p, q.p); if (d < tol && (!best || d < best.d)) best = { d, q }; } return best; };
+  let news = landmarks(out, geometry(out), R + 0.5, 4.5);
+  const pairs = [];
+  for (const o of olds) {
+    const b = twin(news, o, 3e-2);
+    if (!b) continue;
+    if (pairs.length === 0) pairs.push([o.p, b.q.p]);
+    else if (dist(pairs[0][0], o.p) > 0.3) { pairs.push([o.p, b.q.p]); break; }
+  }
+  if (pairs.length < 2) return Infinity;
+  out.view = tidy(mul(mul(frameToward(pairs[0][0], pairs[1][0]), inv(frameToward(pairs[0][1], pairs[1][1]))), out.view));
+  news = landmarks(out, geometry(out), R + 0.5, 4.5);
+  let worst = 0;
+  for (const o of olds) { const b = twin(news, o, Infinity); worst = Math.max(worst, b ? b.d : Infinity); }
+  return worst;
+}
+/**
+ * The tiles that reach within R of the picture's centre (by the distance to the tile itself, not to its middle: a
+ * pair of pants with a long cuff is two long thin hexagons, whose middles lie far from much of what they hold).
+ */
+function tilesTouching(g, R, max = 6000) {
+  const here = { kind: 'pt', p: [0, 0, 1] }, start = { y: g.st.root, par: 0, M: g.M[g.st.root] };
+  const seen = new TileSet(), out = [start];
+  seen.add(start.y, start.par, apply(start.M, g.hex[start.y].centre));
+  for (let q = 0; q < out.length && out.length < max; q++) {
+    const t = out[q];
+    for (const r of g.nb[t.y][t.par]) {
+      const Mn = mul(t.M, r.M), Hn = g.hex[r.y];
+      if (!(gapTo(here, Hn, Mn) <= R)) continue;
+      if (seen.add(r.y, r.par, apply(Mn, Hn.centre))) out.push({ y: r.y, par: r.par, M: Mn });
+    }
+  }
+  return out;
+}
+/**
+ * Points of the pattern that no cut moves, near the picture's centre, nearest first: the copies of the cone points,
+ * and (a surface of handles alone has none of those) the feet of the common perpendiculars between neighbouring
+ * copies of the handles' waists. Each { tag, p }: two pictures of one pattern have the same points under the same tags.
+ */
+export function landmarks(state, g, R, pairMax = 4) {
+  const pts = [], lines = [], cusps = [];
+  for (const t of tilesTouching(g, R)) for (let i = 0; i < 3; i++) {
+    const e = state.pants[t.y][i];
+    if ((e.f !== undefined || e.k !== undefined) && g.hex[t.y].end[i].kind === 'cusp') {
+      // (a cusp is no point; but two copies of cusps give one: below. A corner at infinity is one too: named k and its number)
+      const X = apply(t.M, g.hex[t.y].end[i].X), f = e.f !== undefined ? e.f : 'k' + e.k;
+      if (X[2] < Math.exp(R) && !cusps.some((q) => q.f === f && Math.abs(q.X[0] - X[0]) + Math.abs(q.X[1] - X[1]) + Math.abs(q.X[2] - X[2]) < 1e-5 * (1 + X[2]))) cusps.push({ f, X });
+    } else if (e.f !== undefined) {
+      const p = apply(t.M, g.hex[t.y].end[i].P);
+      if (p[2] < Math.cosh(R) && !pts.some((q) => q.tag === 'f' + e.f && dist(q.p, p) < 1e-5)) pts.push({ tag: 'f' + e.f, p });
+    } else if (e.k !== undefined) {
+      const p = apply(t.M, g.hex[t.y].end[i].P);
+      if (p[2] < Math.cosh(R) && !pts.some((q) => q.tag === 'k' + e.k && dist(q.p, p) < 1e-5)) pts.push({ tag: 'k' + e.k, p });
+    } else if (!e.twin && (e.s !== undefined || state.cuts[e.c].mir !== undefined || state.cuts[e.c].cross !== undefined)) {
+      let n = apply(t.M, g.hex[t.y].end[i].n);
+      if (n[2] < 0 || (n[2] === 0 && (n[0] < 0 || (n[0] === 0 && n[1] < 0)))) n = [-n[0], -n[1], -n[2]];
+      if (!lines.some((q) => q.c === e.c && Math.abs(q.n[0] - n[0]) + Math.abs(q.n[1] - n[1]) + Math.abs(q.n[2] - n[2]) < 1e-5 * (1 + Math.abs(n[2])))) lines.push({ c: e.c, n });
+    }
+  }
+  // (a line with normal n passes asinh |n_z| from the centre: only those within R are sure to be listed in both pictures)
+  lines.sort((a, b) => Math.abs(a.n[2]) - Math.abs(b.n[2]));
+  const near = lines.filter((l) => Math.abs(l.n[2]) < Math.sinh(R) * 0.999).slice(0, 9);
+  for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
+    const a = near[i], b = near[j], gg = Math.abs(mdot(a.n, b.n));
+    if (!(gg > 1 + 1e-9) || Math.acosh(gg) > pairMax) continue;
+    const perp = commonPerp(a.n, b.n);
+    pts.push({ tag: 'w' + a.c + '|' + b.c, p: meet(a.n, perp) }, { tag: 'w' + b.c + '|' + a.c, p: meet(b.n, perp) });
+  }
+  // two copies of cusps: where the line between their ideal points crosses the horocycle of length 1 of each
+  for (let i = 0; i < cusps.length; i++) for (let j = i + 1; j < cusps.length; j++) {
+    const a = cusps[i], b = cusps[j], gg = -mdot(a.X, b.X) / 2;
+    if (!(gg > 0) || Math.log(gg) > pairMax) continue;
+    pts.push({ tag: 'h' + a.f + '|' + b.f, p: horoFootTo(a.X, b.X) }, { tag: 'h' + b.f + '|' + a.f, p: horoFootTo(b.X, a.X) });
+  }
+  // a cusp and a cone point near it: where the line from the point to the cusp crosses that horocycle
+  for (const a of cusps) for (const q of pts.slice()) { if (q.tag[0] !== 'f') continue; const d = horoDist(q.p, a.X); if (d < pairMax) pts.push({ tag: 'h' + a.f + '|' + q.tag, p: horoFoot(q.p, a.X) }); }
+  return pts.sort((a, b) => a.p[2] - b.p[2]);
+}
+
+/** Hide a cut again: the pieces on its two sides are one piece, and its numbers stay as hidden coordinates. */
+export function join(st0, c) { const st = cloneState(st0); if (st.cuts[c] && !isWaist(st, c) && !isMirror(st, c) && !isCross(st, c) && !isArc(st, c) && st.cuts[c].crown === undefined) st.cuts[c].vis = 0; return st; }   // (a handle's waist, mirror, crosscap, crown neck or mirror arc stays)
+
+export { nameOf, same, Heap, gapTo, tilesAlong as _tilesAlong, segStart as _segStart };

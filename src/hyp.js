@@ -1,0 +1,308 @@
+// hyp.js — the hyperbolic plane on the hyperboloid, and its motions as 3 x 3 matrices (flat, row-major).
+//
+//   <u, v> = u0 v0 + u1 v1 - u2 v2
+//   point  p   <p, p> = -1, p[2] > 0
+//   line   n   <n, n> = +1: the line { x : <x, n> = 0 }, walked so that n points to its LEFT
+//   frame  F   a motion written as where it takes the standard frame (the origin (0, 0, 1) heading along +x):
+//              its columns are (heading, left normal, position)
+//
+// Everything here is pure and has no state.
+
+export const TAU = 2 * Math.PI;
+export const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+export const ORIGIN = [0, 0, 1];
+
+export const mdot = (u, v) => u[0] * v[0] + u[1] * v[1] - u[2] * v[2];
+/** The vector orthogonal (for < , >) to both u and v. */
+export const mcross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], -(u[0] * v[1] - u[1] * v[0])];
+
+export function unitPt(u) {
+  const q = -mdot(u, u), k = (u[2] < 0 ? -1 : 1) / Math.sqrt(q > 1e-300 ? q : 1e-300);
+  return [u[0] * k, u[1] * k, u[2] * k];
+}
+export function unitLn(u) {
+  const q = mdot(u, u), k = 1 / Math.sqrt(q > 1e-300 ? q : 1e-300);
+  return [u[0] * k, u[1] * k, u[2] * k];
+}
+export const neg = (u) => [-u[0], -u[1], -u[2]];
+
+// ---- matrices
+export function mul(A, B) {
+  return [
+    A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
+    A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
+    A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
+  ];
+}
+/** Multiply 3x3 matrices A * B into out (alias-safe). Returns out. */
+export function mulInto(out, A, B) {
+  const a0 = A[0], a1 = A[1], a2 = A[2], a3 = A[3], a4 = A[4], a5 = A[5], a6 = A[6], a7 = A[7], a8 = A[8];
+  const b0 = B[0], b1 = B[1], b2 = B[2], b3 = B[3], b4 = B[4], b5 = B[5], b6 = B[6], b7 = B[7], b8 = B[8];
+  out[0] = a0 * b0 + a1 * b3 + a2 * b6; out[1] = a0 * b1 + a1 * b4 + a2 * b7; out[2] = a0 * b2 + a1 * b5 + a2 * b8;
+  out[3] = a3 * b0 + a4 * b3 + a5 * b6; out[4] = a3 * b1 + a4 * b4 + a5 * b7; out[5] = a3 * b2 + a4 * b5 + a5 * b8;
+  out[6] = a6 * b0 + a7 * b3 + a8 * b6; out[7] = a6 * b1 + a7 * b4 + a8 * b7; out[8] = a6 * b2 + a7 * b5 + a8 * b8;
+  return out;
+}
+export const mulAll = (...Ms) => Ms.reduce((a, b) => mul(a, b));
+export const apply = (M, v) => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]];
+/** Apply 3x3 matrix M to 3-vector v into out (alias-safe). Returns out. */
+export function applyInto(out, M, v) {
+  const v0 = v[0], v1 = v[1], v2 = v[2];
+  out[0] = M[0] * v0 + M[1] * v1 + M[2] * v2;
+  out[1] = M[3] * v0 + M[4] * v1 + M[5] * v2;
+  out[2] = M[6] * v0 + M[7] * v1 + M[8] * v2;
+  return out;
+}
+/** The inverse of a motion of the hyperboloid: J M^T J. */
+export const inv = (M) => [M[0], M[3], -M[6], M[1], M[4], -M[7], -M[2], -M[5], M[8]];
+/** Invert hyperboloid motion M into out (alias-safe). Returns out. */
+export function invInto(out, M) {
+  const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
+  out[0] = m0; out[1] = m3; out[2] = -m6;
+  out[3] = m1; out[4] = m4; out[5] = -m7;
+  out[6] = -m2; out[7] = -m5; out[8] = m8;
+  return out;
+}
+export const det = (M) => M[0] * (M[4] * M[8] - M[5] * M[7]) - M[1] * (M[3] * M[8] - M[5] * M[6]) + M[2] * (M[3] * M[7] - M[4] * M[6]);
+
+export const rot = (a) => { const c = Math.cos(a), s = Math.sin(a); return [c, -s, 0, s, c, 0, 0, 0, 1]; };
+export const ROT_PI = [-1, 0, 0, 0, -1, 0, 0, 0, 1];
+/** The slide by d along the x axis. */
+export const tx = (d) => { const c = Math.cosh(d), s = Math.sinh(d); return [c, 0, s, 0, 1, 0, s, 0, c]; };
+/**
+ * The slide by the arc length u along the HOROCYCLE through the origin that is tangent to the x axis there and has
+ * its centre at the ideal point below, (0, -1, 1): the parabolic motion that keeps that ideal point. What tx is to a
+ * line, this is to a horocycle. In these coordinates a point p has the level p[1] + p[2] (1 on the horocycle, more
+ * outside it, e^h at the distance h outside) and stands at p[0] / (p[1] + p[2]) along it.
+ */
+export const horo = (u) => { const h = (u * u) / 2; return [1, u, u, -u, 1 - h, -h, u, h, 1 + h]; };
+/** The slide by h along the y axis (up, for h > 0). */
+export const ty = (h) => { const c = Math.cosh(h), s = Math.sinh(h); return [1, 0, 0, 0, c, s, 0, s, c]; };
+/** The mirror in the line with unit normal n. */
+export function reflect(n) {
+  const a = n[0], b = n[1], c = n[2];
+  return [1 - 2 * a * a, -2 * a * b, 2 * a * c, -2 * b * a, 1 - 2 * b * b, 2 * b * c, -2 * c * a, -2 * c * b, 1 + 2 * c * c];
+}
+
+// ---- frames
+export const posOf = (F) => [F[2], F[5], F[8]];
+export const headOf = (F) => [F[0], F[3], F[6]];
+export const leftOf = (F) => [F[1], F[4], F[7]];
+/** The frame at the point p heading along the unit tangent t. */
+export function frameAt(p, t) { const n = mcross(p, t); return [t[0], n[0], p[0], t[1], n[1], p[1], t[2], n[2], p[2]]; }
+/** The unit tangent at p toward q (q another point, not p). */
+export function tangentToward(p, q) {
+  const c = mdot(p, q), v = [q[0] + c * p[0], q[1] + c * p[1], q[2] + c * p[2]];
+  return unitLn(v);
+}
+export const frameToward = (p, q) => frameAt(p, tangentToward(p, q));
+/** The turn by the angle a about the point p (counter-clockwise). */
+export function turnAbout(p, a) {
+  // any frame at p will do
+  const t = Math.abs(p[0]) + Math.abs(p[1]) < 1e-14 ? [1, 0, 0] : unitLn([p[2] * p[0], p[2] * p[1], p[0] * p[0] + p[1] * p[1]]);
+  const F = frameAt(p, t);
+  return mul(mul(F, rot(a)), inv(F));
+}
+
+// ---- measuring
+/** The distance between two points (from the difference of the two, so that it is exact for near points too). */
+export function dist(p, q) { const a = p[0] - q[0], b = p[1] - q[1], c = p[2] - q[2], m = a * a + b * b - c * c; return 2 * Math.asinh(Math.sqrt(m > 0 ? m : 0) / 2); }
+/** The signed distance of the point p from the line n (positive on the side n points to). */
+export const side = (p, n) => Math.asinh(mdot(p, n));
+/** The foot of the perpendicular from p on the line n. */
+export function footOn(p, n) { const s = mdot(p, n); return unitPt([p[0] - s * n[0], p[1] - s * n[1], p[2] - s * n[2]]); }
+/**
+ * The area of the triangle a b c, with its sign: positive when a, b, c come counter-clockwise.
+ * tan(area / 2) = det[a b c] / (1 + cosh ab + cosh bc + cosh ca).
+ */
+export function triArea(a, b, c) {
+  const d = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  return 2 * Math.atan2(d, 1 - mdot(a, b) - mdot(b, c) - mdot(c, a));
+}
+/** The slide along the line from a to b that carries a to b (the identity if they are one point). */
+export function slide(a, b) {
+  const d = dist(a, b);
+  if (!(d > 1e-12)) return I3.slice();
+  const F = frameToward(a, b);
+  return mul(mul(F, tx(d)), inv(F));
+}
+/**
+ * One step of a drag that turns nothing. The finger went down at `anchor` and has come from a to b (points of the
+ * picture). A drag is to be, all the way, ONE slide: the one that carries what was under the finger at the anchor to
+ * where the finger is now. This step is the motion from the slide anchor -> a to the slide anchor -> b: the slide
+ * a -> b, after a turn about a by the area of the triangle anchor, a, b. Slides alone, step after step, add up to a
+ * turn by the area the finger goes round (a circle 100 px across near the middle of a disc 940 px wide: 34 degrees);
+ * with the turns, a finger that comes back to where it was leaves the picture as it was.
+ */
+export function dragStep(anchor, a, b) {
+  const T = slide(a, b), area = anchor ? triArea(anchor, a, b) : 0;
+  return Math.abs(area) > 1e-15 ? mul(T, turnAbout(a, area)) : T;
+}
+/** The half turn about the point m: what is at x goes as far beyond m. */
+export function halfTurn(m) {
+  const a = m[0], b = m[1], c = m[2];
+  return [-1 - 2 * a * a, -2 * a * b, 2 * a * c, -2 * a * b, -1 - 2 * b * b, 2 * b * c, -2 * a * c, -2 * b * c, -1 + 2 * c * c];
+}
+/**
+ * How far home may be for the rule below: its middle stays within twice this of the middle of the disc (so mid
+ * within this). Beyond, home is drawn along (its line to the middle is kept, its distance cut back). That far off
+ * the rule is, to one part in a thousand, "slide along the horocycles about the point of the rim where home lies",
+ * which a home a little nearer or farther gives just as well: rounds drawn out there leave under a degree, once
+ * (the first of them), and nothing after. And the numbers stay exact: a slide through the middle that reaches 2 D
+ * holds e^(2 D) in its matrix.
+ */
+export const HOME_LEASH = 4;
+/**
+ * A drag that CANNOT leave the picture turned, whatever the finger does and in however many strokes (his note, Tue
+ * 1 Dec 2026, the second on it: "there's drift when I do drag in circles on poincare plane, make sure there's no
+ * drift ... meaning the angle gets rotated over time"; dragStep above kept one stroke one slide, and still left the
+ * picture turned after a stroke long enough to start afresh, after a round made of several strokes, and after a
+ * round of the fingers too large for one swipe: 26 to 177 degrees a round on the state he sent).
+ *
+ * The rule: the picture is at every moment the HOME picture (the one the page opened on, or Centre gave) moved by a
+ * slide THROUGH THE MIDDLE of the disc: z -> (z + g) / (1 + g* z) in the disc's own coordinate, with no turn in it.
+ * There is one such slide for every place the picture can stand at (for every point of home that can be in the
+ * middle), so how the picture is turned depends on where it is and on nothing else: not on the way it came there.
+ *
+ * What is kept of the slide is `mid`, the point half-way from the middle of the disc to where home's middle now is
+ * (the origin: the picture is home). The slide is then (half turn about mid)(half turn about the origin), and for
+ * the finger to carry what it holds from a to b, the new mid is the point half-way between b and a's image in the old
+ * mid: the picture moves by (half turn about the new mid)(half turn about the old), a slide along the line through
+ * the two by twice their distance.
+ *
+ * The price, which no rule without drift can avoid (a round of slides turns the picture by the area it encloses, so a
+ * rule that turns nothing round every loop has to turn the picture somewhere on the way): far from home a drag ACROSS
+ * the way to home turns what is under the finger as it goes, by tanh(D / 2) radians for each unit, D the distance to
+ * home (at home nothing; 1 away, 11 degrees for 100 px of a disc 470 px in radius; far off, 24), and turns it back on
+ * the way back. A drag toward home or away from it turns nothing.
+ *
+ * Returns { S: the motion of the picture, mid: the new mid; F, d: the line of that slide, as the frame at the old
+ * mid that heads for the new one, and how far the new one is (F is null and d is 0 when nothing moves) }.
+ */
+export function straightStep(mid, a, b) {
+  const q = apply(halfTurn(mid), a);
+  const next = unitPt([q[0] + b[0], q[1] + b[1], q[2] + b[2]]);
+  const d = dist(mid, next);
+  if (!(d > 1e-13) || !next.every(Number.isFinite)) return { S: I3.slice(), mid: mid.slice(), F: null, d: 0 };
+  const F = frameToward(mid, next), S = mul(mul(F, tx(2 * d)), inv(F));
+  return { S, mid: leashed(next), F, d };
+}
+/** Home on its leash: the point itself, or the one HOME_LEASH from the middle on its line to the middle. */
+const leashed = (p) => (p[2] > Math.cosh(HOME_LEASH) ? pointOn(frameToward(ORIGIN, p), HOME_LEASH) : p);
+/**
+ * A part of a step of the rule (what straightStep returned, with a line): mid goes `go` of the way d along that line,
+ * and the picture slides along it by twice as far. The pictures on the way are pictures of the rule too (each is home
+ * slid through the middle), so a move that needs no finger (the slide to a cut) is made as ONE slide along one line,
+ * a part each frame, and still ends on the picture the rule has for that place.
+ */
+export function partStep(step, go) {
+  if (!step.F || !(go > 0)) return { S: I3.slice(), mid: null, F: null, d: 0 };
+  return { S: mul(mul(step.F, tx(2 * go)), inv(step.F)), mid: leashed(pointOn(step.F, go)), F: step.F, d: go };
+}
+/** The slide through the middle that `mid` stands for: home's own picture to the picture now. */
+export const homeSlide = (mid) => fromOrigin(apply(halfTurn(mid), ORIGIN));
+/**
+ * The turn in a motion M: M is a slide through the middle, after a turn by this angle about the middle (and the
+ * same turn after another such slide). Zero for the picture of the rule above.
+ */
+export function turnOf(M) {
+  const R = mul(toOrigin(unitPt([M[2], M[5], M[8]])), M);
+  return Math.atan2(R[3], R[0]);
+}
+/**
+ * The picture was moved by X, which was no step of the rule above (it was held back at a cusp). The turn about the
+ * middle of the disc that makes it a slide of home through the middle again, and the mid it then has: { R, mid }.
+ * (A turn about the middle keeps what is in the middle there.)
+ */
+export function straighten(mid, X) {
+  const h = apply(halfTurn(mid), ORIGIN), R = rot(-turnOf(mul(X, fromOrigin(h)))), h2 = apply(R, apply(X, h));
+  const next = unitPt([h2[0], h2[1], h2[2] + 1]);
+  return { R, mid: leashed(next) };
+}
+/** The line through two points, walked from a to b. */
+export const lineThrough = (a, b) => leftOf(frameToward(a, b));
+/** Where two crossing lines meet. */
+export const meet = (n1, n2) => unitPt(mcross(n1, n2));
+/** The distance between two lines that do not meet (0 if they do). */
+export const lineGap = (n1, n2) => Math.acosh(Math.max(1, Math.abs(mdot(n1, n2))));
+/** The common perpendicular of two lines that do not meet, as a unit normal (its sign is arbitrary). */
+export const commonPerp = (n1, n2) => unitLn(mcross(n1, n2));
+/** The coordinate along a frame's own line of the point x on it. */
+export function coordOn(F, x) { const Fi = inv(F), y = apply(Fi, x); return Math.atanh(Math.max(-1 + 1e-16, Math.min(1 - 1e-16, y[0] / y[2]))); }
+/** The point at the coordinate s on a frame's own line. */
+export const pointOn = (F, s) => apply(F, [Math.sinh(s), 0, Math.cosh(s)]);
+
+// ---- horocycles: a null vector X (X[2] > 0) is an ideal point AND one horocycle round it, { x : -<x, X> = 1 }
+/** How far the point p is outside the horocycle of X (negative inside). */
+export const horoDist = (p, X) => Math.log(Math.max(1e-300, -mdot(p, X)));
+/** Where the line from the point q to the ideal point of X meets the horocycle of X. */
+export function horoFoot(q, X) { const Q = -mdot(q, X), k = 1 / Q, b = (1 - k * k) / 2; return [q[0] * k + b * X[0], q[1] * k + b * X[1], q[2] * k + b * X[2]]; }
+/** Where the line between the ideal points of X and Y meets the horocycle of X. */
+export function horoFootTo(X, Y) { const k = -1 / mdot(X, Y); return [X[0] / 2 + k * Y[0], X[1] / 2 + k * Y[1], X[2] / 2 + k * Y[2]]; }
+/** The point of the line n nearest to the horocycle of X (the foot on n of the perpendicular from X's ideal point). */
+export function horoNearOn(n, X) { const s = mdot(X, n), k = 1 / Math.abs(s); return [(X[0] - s * n[0]) * k, (X[1] - s * n[1]) * k, (X[2] - s * n[2]) * k]; }
+/**
+ * A point of the plane that tells the horocycle of X from every other (X -> that point is one to one, and near
+ * horocycles give near points): for lists that must hold each horocycle once. (Not the horocycle's point nearest
+ * the origin: two horocycles that touch at the origin share that one.)
+ */
+export const horoMark = (X) => unitPt([X[0], X[1], X[2] + 1]);
+/** The frame at the point a of X's horocycle that heads along the horocycle with the horoball on its right. */
+export function horoFrame(a, X) { return frameAt(a, mcross(a, X)); }
+/**
+ * The slide round the ideal point of X: every horocycle about that point goes into itself, and the horocycle of X
+ * moves the length s along itself, counter-clockwise as the disc is drawn (a turn about a point of the plane, turnAbout,
+ * goes over into this as the point goes out to the rim). On a cusp's X as a picture lists it (its horocycle of
+ * length 1), s = 1 is once round the cusp: a motion of the pattern onto itself.
+ * It is exp(s N) with N p = <p, U> X - <p, X> U, where U is the unit vector across X in the plane z = 0; N cubed is
+ * nothing, so the series ends after the square.
+ */
+export function slideRound(X, s) {
+  const z = X[2], U = [X[1] / z, -X[0] / z, 0], JX = [X[0], X[1], -X[2]], h = (s * s) / 2, P = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) P[3 * i + j] += s * (X[i] * U[j] - U[i] * JX[j]) - h * X[i] * JX[j];
+  return P;
+}
+
+// ---- the Poincare disc
+export const toDisc = (p) => { const k = 1 / (1 + p[2]); return [p[0] * k, p[1] * k]; };
+export function fromDisc(x, y) { const r2 = x * x + y * y, k = 1 / (1 - r2); return [2 * x * k, 2 * y * k, (1 + r2) * k]; }
+/** The motion that carries the point p to the origin, sliding along the line that joins them. */
+export function toOrigin(p) {
+  const x = p[0], y = p[1], z = p[2], k = 1 / (z + 1);
+  return [1 + x * x * k, x * y * k, -x, x * y * k, 1 + y * y * k, -y, -x, -y, z];
+}
+export const fromOrigin = (p) => inv(toOrigin(p));
+
+export function matDiff(A, B) { let d = 0; for (let i = 0; i < 9; i++) d = Math.max(d, Math.abs(A[i] - B[i])); return d; }
+/**
+ * Bring a matrix that has drifted back onto the group: its columns (heading, left normal, position) are made
+ * orthonormal for < , > again, the position first. An orientation-reversing motion stays one.
+ */
+export function tidy(M) {
+  const p = unitPt([M[2], M[5], M[8]]);
+  let t = [M[0], M[3], M[6]];
+  const c = mdot(t, p);
+  t = unitLn([t[0] + c * p[0], t[1] + c * p[1], t[2] + c * p[2]]);
+  let n = mcross(p, t);
+  if (det(M) < 0) n = neg(n);
+  return [t[0], n[0], p[0], t[1], n[1], p[1], t[2], n[2], p[2]];
+}
+/** Zero-allocation tidy(M) written into out (alias-safe). Returns out. */
+export function tidyInto(out, M) {
+  const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
+  const pq = m8 * m8 - m2 * m2 - m5 * m5;
+  const pk = (m8 < 0 ? -1 : 1) / Math.sqrt(pq > 1e-300 ? pq : 1e-300);
+  const p0 = m2 * pk, p1 = m5 * pk, p2 = m8 * pk;
+  const c = m0 * p0 + m3 * p1 - m6 * p2;
+  let t0 = m0 + c * p0, t1 = m3 + c * p1, t2 = m6 + c * p2;
+  const tq = t0 * t0 + t1 * t1 - t2 * t2;
+  const tk = 1 / Math.sqrt(tq > 1e-300 ? tq : 1e-300);
+  t0 *= tk; t1 *= tk; t2 *= tk;
+  let n0 = p1 * t2 - p2 * t1, n1 = p2 * t0 - p0 * t2, n2 = -(p0 * t1 - p1 * t0);
+  const d = m0 * (m4 * m8 - m5 * m7) - m1 * (m3 * m8 - m5 * m6) + m2 * (m3 * m7 - m4 * m6);
+  if (d < 0) { n0 = -n0; n1 = -n1; n2 = -n2; }
+  out[0] = t0; out[1] = n0; out[2] = p0;
+  out[3] = t1; out[4] = n1; out[5] = p1;
+  out[6] = t2; out[7] = n2; out[8] = p2;
+  return out;
+}

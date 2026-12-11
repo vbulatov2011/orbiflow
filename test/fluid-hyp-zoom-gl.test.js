@@ -1,0 +1,766 @@
+// fluid-hyp-zoom-gl.test.js — unit & mock-WebGL2 tests for the conformal Poincaré-disc nested hyperbolic zoom solver.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeModel, parseSignature, cutsOf, setTw } from '../src/model.js';
+import { buildFluidDomain } from '../src/fluid-domain.js';
+import { mdot, mul, rot, tx } from '../src/hyp.js';
+import { flag, setFlags, resetFlags } from '../src/flags.js';
+import {
+  SPHERE_ZOOM_SHADERS,
+  SPHERE_ZOOM_SPLAT_SHADERS,
+} from '../src/fluid-sphere-zoom-gl.js';
+import {
+  ZOOM_SHADERS,
+  ZOOM_SPLAT_SHADERS,
+} from '../src/fluid-zoom-gl.js';
+import {
+  HYP_ZOOM_SHADERS,
+  HYP_ZOOM_SPLAT_SHADERS,
+  HYP_ZOOM_TAU_S,
+  poincareToHyp,
+  hypToPoincare,
+  snapHypSpan,
+  findBestHypShift,
+  createFluidHypZoomGL,
+} from '../src/fluid-hyp-zoom-gl.js';
+
+function checkBalanced(src, name) {
+  let p = 0, b = 0, s = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '(') p++; else if (c === ')') p--;
+    else if (c === '{') b++; else if (c === '}') b--;
+    else if (c === '[') s++; else if (c === ']') s--;
+    assert.ok(p >= 0 && b >= 0 && s >= 0, `${name}: unbalanced delimiter at offset ${i}`);
+  }
+  assert.equal(p, 0, `${name}: unclosed (`);
+  assert.equal(b, 0, `${name}: unclosed {`);
+  assert.equal(s, 0, `${name}: unclosed [`);
+}
+
+test('HYP_ZOOM_SHADERS are valid GLSL ES 3.00, balanced, and keep fragment uniforms well below 180 vec4s', () => {
+  const entries = Object.entries(HYP_ZOOM_SHADERS).filter(([k]) => k.endsWith('_VS') || k.endsWith('_FS'));
+  assert.equal(entries.length, 10);
+  for (const [name, src] of entries) {
+    assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
+    assert.ok(src.includes('precision highp float;'), `${name}: missing precision highp float`);
+    assert.ok(src.includes('precision highp int;'), `${name}: missing precision highp int`);
+    assert.ok(/\bvoid\s+main\s*\(\s*\)/.test(src), `${name}: missing void main()`);
+    assert.ok(!/\btexture2D\b/.test(src), `${name}: legacy texture2D`);
+    assert.ok(!/\bgl_FragColor\b/.test(src), `${name}: legacy gl_FragColor`);
+    assert.ok(!/\bvarying\b/.test(src), `${name}: legacy varying`);
+    assert.ok(!/\battribute\b/.test(src), `${name}: legacy attribute`);
+    assert.ok(!/\buWallW\s*\[\s*48\s*\]/.test(src), `${name}: must pack walls in texture instead of uWallW[48] uniform array`);
+    if (name.endsWith('_FS')) assert.ok(src.includes('out vec4 o;'), `${name}: missing out vec4 o`);
+    checkBalanced(src, name);
+  }
+  assert.ok(HYP_ZOOM_SHADERS.HYP_ZOOM_VORTICITY_CASCADE_FS.includes('2.0 / max(0.08, 1.0 - dot(z, z))'));
+  assert.ok(!HYP_ZOOM_SHADERS.HYP_ZOOM_ADVECT_DYE_FS.includes('foldHypDomain'), 'dye advection uses SIM_RES parentDyeAnchorFbo');
+  assert.ok(!HYP_ZOOM_SHADERS.HYP_ZOOM_MACCORMACK_DYE_FS.includes('foldHypDomain'), 'MacCormack dye uses SIM_RES parentDyeAnchorFbo');
+});
+
+test('poincareToHyp and hypToPoincare round-trip accurately on H^2 and clamp safely near rim', () => {
+  for (const z of [[0, 0], [0.25, -0.35], [-0.6, 0.45], [0.85, 0.2]]) {
+    const p = poincareToHyp(z);
+    assert.ok(Math.abs(mdot(p, p) + 1) < 1e-11, `hyperboloid norm at ${z}`);
+    const zr = hypToPoincare(p);
+    assert.ok(Math.hypot(zr[0] - z[0], zr[1] - z[1]) < 1e-12, `round-trip at ${z}`);
+  }
+  // Corner of [-0.92, 0.92]^2 lies outside unit disc; poincareToHyp clamps safely
+  const corner = poincareToHyp([0.92, 0.92]);
+  assert.ok(Number.isFinite(corner[2]) && corner[2] > 1);
+  assert.ok(Math.abs(mdot(corner, corner) + 1) < 1e-10);
+});
+
+test('snapHypSpan quantizes halfR in half-octaves with hysteresis and clamps to (0.01, 0.92]', () => {
+  const h0 = snapHypSpan(0.36, 0);
+  assert.ok(h0 >= 0.36 && h0 <= 0.55, `h0=${h0} hugs 0.36`);
+  // Small zoom jitter within hysteresis band holds exact halfR
+  assert.equal(snapHypSpan(h0 * 0.78, h0), h0);
+  // Stepping closer shrinks halfR
+  const hDeep = snapHypSpan(h0 * 0.45, h0);
+  assert.ok(hDeep < h0 * 0.75, `hDeep=${hDeep} < ${h0}`);
+  // Clamping bounds (0.01, 0.92]
+  const hMin = snapHypSpan(0.001, 0);
+  assert.ok(hMin > 0.01 && hMin <= 0.05, `min clamped > 0.01, got ${hMin}`);
+  const hMax = snapHypSpan(1.5, 0);
+  assert.equal(hMax, 0.92);
+});
+
+function createMockWebGL2({ parallel = false } = {}) {
+  let nextId = 1;
+  let compileDone = !parallel;
+  const events = {
+    programsCompiled: 0,
+    drawsByTag: new Map(),
+    uniformsByTag: new Map(),
+    deletedPrograms: 0,
+    deletedFbos: 0,
+    deletedTextures: 0,
+    deletedVaos: 0,
+    texSubImageCalls: 0,
+  };
+  const recordU = (loc, val) => {
+    if (!loc || !loc.p || !loc.name) return;
+    const tag = loc.p.tag || 'unknown';
+    let rec = events.uniformsByTag.get(tag);
+    if (!rec) { rec = {}; events.uniformsByTag.set(tag, rec); }
+    rec[loc.name] = val;
+  };
+  const uniformNames = new Map();
+  let curProg = null;
+  function tagShader(src) {
+    for (const [k, v] of Object.entries(HYP_ZOOM_SHADERS)) if (v === src) return k;
+    for (const [k, v] of Object.entries(HYP_ZOOM_SPLAT_SHADERS)) if (v === src) return k;
+    return 'unknown';
+  }
+  const gl = {
+    VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82,
+    ACTIVE_UNIFORMS: 0x8b86, TEXTURE_2D: 0x0de1, TEXTURE0: 0x84c0,
+    TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800, TEXTURE_WRAP_S: 0x2802, TEXTURE_WRAP_T: 0x2803,
+    LINEAR: 0x2601, NEAREST: 0x2600, CLAMP_TO_EDGE: 0x812f,
+    FRAMEBUFFER: 0x8d40, COLOR_ATTACHMENT0: 0x8ce0, FRAMEBUFFER_COMPLETE: 0x8cd5,
+    RGBA16F: 0x881a, RG16F: 0x822f, R16F: 0x822d, RGBA32F: 0x8814, RGBA8: 0x8058,
+    RGBA: 0x1908, RG: 0x8227, RED: 0x1903, HALF_FLOAT: 0x140b, FLOAT: 0x1406, UNSIGNED_BYTE: 0x1401,
+    COLOR_BUFFER_BIT: 0x4000, SCISSOR_TEST: 0x0c11, BLEND: 0x0be2, DEPTH_TEST: 0x0b71, CULL_FACE: 0x0b44,
+    ONE: 1, ONE_MINUS_SRC_ALPHA: 0x0303,
+    TRIANGLES: 0x0004,
+    getExtension: (name) => (parallel && name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : null),
+    enable: () => {},
+    blendFunc: () => {},
+    createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
+    deleteProgram: () => { events.deletedPrograms++; },
+    createShader: (type) => ({ id: nextId++, type, src: '' }),
+    deleteShader: () => {},
+    shaderSource: (s, src) => { s.src = src; },
+    compileShader: (s) => {
+      const matches = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)];
+      s.uniforms = matches.map((m) => m[1]);
+    },
+    getShaderParameter: () => true,
+    getShaderInfoLog: () => '',
+    attachShader: (p, s) => {
+      if (s.uniforms) p.uniforms.push(...s.uniforms);
+      if (s.type === gl.FRAGMENT_SHADER) p.tag = tagShader(s.src);
+    },
+    linkProgram: (p) => {
+      events.programsCompiled++;
+      p.uniforms = [...new Set(p.uniforms)];
+      uniformNames.set(p, p.uniforms);
+    },
+    getProgramParameter: (p, pname) => {
+      if (pname === 0x91B1) return compileDone;
+      if (pname === gl.LINK_STATUS) return true;
+      if (pname === gl.ACTIVE_UNIFORMS) return (uniformNames.get(p) || []).length;
+      return 0;
+    },
+    getProgramInfoLog: () => '',
+    getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
+    getUniformLocation: (p, name) => ({ p, name }),
+    useProgram: (p) => { curProg = p; },
+    createVertexArray: () => ({ id: nextId++ }),
+    deleteVertexArray: () => { events.deletedVaos++; },
+    bindVertexArray: () => {},
+    createTexture: () => ({ id: nextId++ }),
+    deleteTexture: () => { events.deletedTextures++; },
+    bindTexture: () => {},
+    activeTexture: () => {},
+    texParameteri: () => {},
+    texImage2D: () => {},
+    texSubImage2D: () => { events.texSubImageCalls++; },
+    createFramebuffer: () => ({ id: nextId++ }),
+    deleteFramebuffer: () => { events.deletedFbos++; },
+    bindFramebuffer: () => {},
+    framebufferTexture2D: () => {},
+    viewport: () => {},
+    clearColor: () => {},
+    clear: () => {},
+    disable: () => {},
+    drawArrays: () => {
+      const tag = curProg ? curProg.tag : 'unknown';
+      events.drawsByTag.set(tag, (events.drawsByTag.get(tag) || 0) + 1);
+    },
+    uniform1i: (loc, v) => { recordU(loc, v); }, uniform2i: () => {}, uniform1f: (loc, v) => { recordU(loc, v); },
+    uniform2f: () => {}, uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {}, uniformMatrix3fv: () => {},
+  };
+  return {
+    gl,
+    events,
+    finishCompile() { compileDone = true; },
+  };
+}
+
+test('createFluidHypZoomGL activates on 23i zoom & 22-wall oof at 1x, ramps blendAlpha cleanly, and steps PDE', () => {
+  resetFlags();
+  assert.equal(flag('fluid.hypZoom'), true);
+
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const sharedVao = env.gl.createVertexArray();
+  const perfCounts = new Map();
+  const perf = { addCount: (k, n) => perfCounts.set(k, (perfCounts.get(k) || 0) + n) };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, isPhone: false, emptyVao: sharedVao, perf });
+
+  assert.equal(hz.simRes, 192);
+  assert.equal(hz.dyeRes, 1024);
+  assert.equal(hz.isReady(), true);
+  assert.equal(env.events.programsCompiled, 9);
+
+  const parentVelTex = { id: 901, attach: (u) => u };
+  const parentDyeTex = { id: 902, attach: (u) => u };
+
+  // Non-H domain stays inactive
+  const d33 = buildFluidDomain(makeModel(parseSignature('3*3')));
+  assert.equal(hz.syncWindow(d33, { zoom: 4.0, parentPpt: 4.0, parentVelTex, parentDyeTex }), false);
+  assert.equal(hz.isActive(), false);
+  assert.equal(hz.blendWeight(), 0);
+
+  // 23i at 1x with low parentPpt stays inactive
+  const d23i = buildFluidDomain(makeModel(parseSignature('23i')));
+  assert.equal(hz.syncWindow(d23i, { zoom: 1.0, parentPpt: 1.2, parentVelTex, parentDyeTex }), false);
+  assert.equal(hz.isActive(), false);
+
+  // 23i zoomed (zoom = 3.0): cold init with dt = 0 starts blendWeight at 0 (zero pop)
+  assert.equal(hz.syncWindow(d23i, {
+    M: mul(tx(0.15), rot(0.2)),
+    wantHalfR: 0.34,
+    zoom: 3.0,
+    parentPpt: 2.5,
+    parentVelTex,
+    parentDyeTex,
+    parentDyeRes: 512,
+    simTime: 0,
+    dt: 0,
+  }), true);
+  assert.equal(hz.isActive(), true);
+  assert.equal(hz.blendWeight(), 0, 'cold init starts blendWeight at 0');
+  assert.ok(hz.halfR() >= 0.34 && hz.halfR() <= 0.52);
+  assert.equal(env.events.texSubImageCalls, 1, 'uploads 64x4 wall texture once per domain');
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SHIFT_INIT_FS'), 2, 'cold init initializes vel + dye');
+
+  // Temporal ramp over tau = 0.28 s
+  const w1 = (hz.syncWindow(d23i, {
+    M: mul(tx(0.15), rot(0.2)),
+    wantHalfR: 0.34,
+    zoom: 3.0,
+    parentPpt: 2.5,
+    parentVelTex,
+    parentDyeTex,
+    parentDyeRes: 512,
+    simTime: 1 / 60,
+    dt: 1 / 60,
+  }), hz.blendWeight());
+  const expected1 = 1 - Math.exp(-(1 / 60) / HYP_ZOOM_TAU_S);
+  assert.ok(Math.abs(w1 - expected1) < 1e-6, `ramp step ${w1} matches tau=${HYP_ZOOM_TAU_S}`);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SHIFT_INIT_FS'), 2, 'stationary camera skips shiftInit');
+
+  // Panning triggers exact hyperbolic shiftInit
+  assert.equal(hz.syncWindow(d23i, {
+    M: mul(tx(0.25), rot(0.25)),
+    wantHalfR: 0.34,
+    zoom: 3.0,
+    parentPpt: 2.5,
+    parentVelTex,
+    parentDyeTex,
+    parentDyeRes: 512,
+    simTime: 2 / 60,
+    dt: 1 / 60,
+  }), true);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SHIFT_INIT_FS'), 4, 'camera motion triggers vel+dye shiftInit');
+
+  // Step runs conformal PDE (1 SIM_RES parent-dye anchor + 10 pressure iters + MacCormack)
+  env.events.drawsByTag.clear();
+  assert.equal(hz.step({ dt: 1 / 60, simTime: 2 / 60, parentVelTex, parentDyeTex, parentDyeRes: 512 }), true);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SHIFT_INIT_FS'), 1);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_CURL_FS'), 1);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_VORTICITY_CASCADE_FS'), 1);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_DIV_FS'), 1);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_PRESSURE_FS'), 10);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_GRAD_SUB_FS'), 1);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_ADVECT_VEL_FS'), 1);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_ADVECT_DYE_FS'), 1);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_MACCORMACK_DYE_FS'), 1);
+
+  const ppt = hz.effectivePpt(1128, 2);
+  assert.ok(ppt > 0 && ppt < 2.2, `sharp effectivePpt=${ppt}`);
+
+  // Smooth fade-out when dropping below threshold
+  const wBeforeFade = hz.blendWeight();
+  assert.equal(hz.syncWindow(d23i, {
+    M: mul(tx(0.25), rot(0.25)),
+    wantHalfR: 0.34,
+    zoom: 1.0,
+    parentPpt: 1.2,
+    parentVelTex,
+    parentDyeTex,
+    parentDyeRes: 512,
+    dt: 0.05,
+  }), true, 'remains active while smoothly fading out');
+  assert.ok(hz.blendWeight() < wBeforeFade && hz.blendWeight() > 0);
+  for (let i = 0; i < 40; i++) {
+    hz.syncWindow(d23i, { zoom: 1.0, parentPpt: 1.2, parentVelTex, parentDyeTex, dt: 0.1 });
+  }
+  assert.equal(hz.isActive(), false);
+  assert.equal(hz.blendWeight(), 0);
+
+  // Wide 22-wall oof at 1x activates via parentPpt > 1.8
+  const doof = buildFluidDomain(makeModel(parseSignature('oof')));
+  assert.ok(doof.walls.length >= 16, `oof has many walls (${doof.walls.length})`);
+  assert.equal(hz.syncWindow(doof, {
+    wantHalfR: 0.90,
+    zoom: 1.0,
+    parentPpt: 2.8,
+    parentVelTex,
+    parentDyeTex,
+    parentDyeRes: 512,
+    dt: 1 / 60,
+  }), true);
+  assert.equal(hz.isActive(), true);
+  assert.equal(hz.halfR(), 0.92);
+
+  // Flag off disables immediately
+  setFlags({ 'fluid.hypZoom': false });
+  assert.equal(hz.syncWindow(doof, { zoom: 3.0, parentPpt: 3.0, parentVelTex, parentDyeTex }), false);
+  assert.equal(hz.isActive(), false);
+
+  // Dispose releases 9 programs, 10 FBOs (+parentDyeAnchorFbo), 11 textures (10 FBOs + wallTex), and preserves caller emptyVao
+  hz.dispose();
+  assert.equal(env.events.deletedPrograms, 9);
+  assert.equal(env.events.deletedFbos, 10);
+  assert.equal(env.events.deletedTextures, 11);
+  assert.equal(env.events.deletedVaos, 0);
+  resetFlags();
+});
+
+test('createFluidHypZoomGL supports phone resolutions and lazy KHR_parallel_shader_compile', () => {
+  const env = createMockWebGL2({ parallel: true });
+  const hz = createFluidHypZoomGL(env.gl, {
+    velFmt: { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR },
+    dyeFmt: { internal: env.gl.RGBA8, format: env.gl.RGBA, type: env.gl.UNSIGNED_BYTE, filter: env.gl.LINEAR },
+    scalarFmt: { internal: env.gl.R16F, format: env.gl.RED, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR },
+    isPhone: true,
+  });
+  assert.equal(hz.simRes, 128);
+  assert.equal(hz.dyeRes, 512);
+  assert.equal(hz.pressureIters, 8);
+  assert.equal(hz.pollReady(), false);
+  assert.equal(hz.isReady(), false);
+
+  const d23i = buildFluidDomain(makeModel(parseSignature('23i')));
+  assert.equal(hz.syncWindow(d23i, { zoom: 3.0, parentPpt: 2.5 }), false);
+
+  env.finishCompile();
+  assert.equal(hz.pollReady(), true);
+  assert.equal(hz.isReady(), true);
+  hz.dispose();
+  assert.equal(env.events.deletedVaos, 1, 'owns and deletes internally created VAO');
+});
+
+test('createFluidHypZoomGL supports staggered warmup, UHP child C/Cinv frame, C2 detail, and applySplatBatch', () => {
+  const env = createMockWebGL2();
+  resetFlags();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, staggered: true });
+  assert.equal(hz.isReady(), false);
+  for (let i = 0; i < 20 && !hz.isReady(); i++) hz.warmStep(2);
+  assert.equal(hz.pollReady(), true);
+
+  const d33 = buildFluidDomain(makeModel(parseSignature('3333')));
+  const C = tx(1.2);
+  const tex = { attach: (u) => u };
+  assert.equal(hz.syncWindow(d33, { C, wantHalfR: 0.45, zoom: 1.0, parentPpt: 2.2, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 512, dt: 0.1 }), true);
+  hz.syncWindow(d33, { C, wantHalfR: 0.45, zoom: 1.0, parentPpt: 2.2, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 512, dt: 0.1 });
+  assert.ok(hz.detailWeight() > 0.25);
+  assert.ok(Math.abs(hz.childInvC()[8] - C[8]) < 1e-6);
+
+  assert.equal(hz.applySplatBatch([
+    { kind: 'H', copies: [{ q: [0, 0, 1], v: [2, 0] }], color: [0.3, 0.8, 0.9], radius: 0.06, alphaGain: 1.35 },
+  ]), true);
+  assert.equal(hz.step({ dt: 1 / 60, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 512 }), true);
+
+  // 1/3-octave cascades down to 32x zoom
+  const h1 = hz.halfR();
+  hz.syncWindow(d33, { C, wantHalfR: 0.04, zoom: 32.0, parentPpt: 12.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.05 });
+  assert.ok(hz.halfR() < h1 * 0.25 && hz.halfR() >= 0.015);
+  assert.equal(hz.didTransition().kind, 'octave');
+
+  hz.dispose();
+});
+
+test('findBestHypShift tracks 1-hop, cone-rotation, and 2-hop wall crossings on 24i without pops', () => {
+  const d24i = buildFluidDomain(makeModel(parseSignature('24i')));
+  assert.ok(d24i.walls.length >= 2, '24i has multiple Dirichlet walls');
+  const prevM = tx(0.15);
+
+  // 1-hop wall jump + small step: naive inv(prevM)*nextM has large shift even if S[8] <= 1.8
+  const w0 = d24i.walls[0];
+  const next1Hop = mul(w0.g, mul(prevM, tx(0.015)));
+  const s1 = findBestHypShift(prevM, next1Hop, d24i.walls);
+  const pTest = hypToPoincare([
+    s1[0] * 0 + s1[1] * 0 + s1[2],
+    s1[3] * 0 + s1[4] * 0 + s1[5],
+    s1[6] * 0 + s1[7] * 0 + s1[8],
+  ]);
+  assert.ok(Math.hypot(pTest[0], pTest[1]) < 0.02, `1-hop shift stays tiny (${pTest})`);
+
+  // Pure cone rotation around origin (S[8] == 1.0, missed by S[8] <= 1.8 check)
+  const coneWalls = [{ g: rot(-Math.PI / 2) }, { g: rot(Math.PI / 2) }];
+  const prevC = rot(0.2);
+  const nextConeHop = mul(rot(Math.PI / 2), mul(prevC, tx(0.01)));
+  const sCone = findBestHypShift(prevC, nextConeHop, coneWalls);
+  const q6 = poincareToHyp([0.6, 0]);
+  const r6 = hypToPoincare([
+    sCone[0] * q6[0] + sCone[1] * q6[1] + sCone[2] * q6[2],
+    sCone[3] * q6[0] + sCone[4] * q6[1] + sCone[5] * q6[2],
+    sCone[6] * q6[0] + sCone[7] * q6[1] + sCone[8] * q6[2],
+  ]);
+  assert.ok(Math.hypot(r6[0] - 0.6, r6[1]) < 0.03, `cone rotation shift recovers identity + small step (${r6})`);
+
+  // 2-hop corner crossing across two distinct walls
+  const w1 = d24i.walls[1 % d24i.walls.length];
+  const next2Hop = mul(w1.g, mul(w0.g, mul(prevM, tx(0.01))));
+  const s2 = findBestHypShift(prevM, next2Hop, d24i.walls);
+  const r2 = hypToPoincare([
+    s2[0] * q6[0] + s2[1] * q6[1] + s2[2] * q6[2],
+    s2[3] * q6[0] + s2[4] * q6[1] + s2[5] * q6[2],
+    s2[6] * q6[0] + s2[7] * q6[1] + s2[8] * q6[2],
+  ]);
+  assert.ok(Math.hypot(r2[0] - 0.6, r2[1]) < 0.03, `2-hop corner shift recovers identity + small step (${r2})`);
+});
+
+test('createFluidHypZoomGL preserves fluid across sameFamily slider rebuilds and unifies Jets turbulence/viscosity', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const tex = { attach: (u) => u };
+  const mA = makeModel(parseSignature('iiii'));
+  const dA = buildFluidDomain(mA);
+  const mB = makeModel(parseSignature('iiii'));
+  const c0 = cutsOf(mB)[0];
+  const cutId = c0 ? c0.id : Number(Object.keys(mB.st.cuts)[0]);
+  setTw(mB, cutId, ((c0 ? c0.tw : mB.st.cuts[cutId].tw) || 0) + 0.35);
+  const dB = buildFluidDomain(mB);
+  assert.notEqual(dA.key, dB.key);
+
+  hz.setTuning({ velFade: 0.992, curl: 6, viscosity: 0.5 });
+  hz.syncWindow(dA, { zoom: 2.5, parentPpt: 2.4, wantHalfR: 0.5, parentVelTex: tex, parentDyeTex: tex, dt: 0.1 });
+  hz.syncWindow(dA, { zoom: 2.5, parentPpt: 2.4, wantHalfR: 0.5, parentVelTex: tex, parentDyeTex: tex, dt: 0.2 });
+  hz.didTransition(); // drain initial 'init'
+  const bBefore = hz.blendWeight();
+  assert.ok(bBefore > 0.5);
+
+  // Slider twist rebuild within same family must NOT cold-init (uForceInit === 0, blend preserved, no 'init' transition)
+  hz.syncWindow(dB, { M: tx(0.01), zoom: 2.5, parentPpt: 2.4, wantHalfR: 0.5, parentVelTex: tex, parentDyeTex: tex, dt: 1 / 60 });
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SHIFT_INIT_FS').uForceInit, 0);
+  assert.ok(hz.blendWeight() >= bBefore, 'blendWeight remains continuous across sameFamily slider rebuild');
+  assert.equal(hz.didTransition(), null, 'sameFamily slider rebuild does not emit abrupt init transition');
+
+  // Jets curl=6 keeps uCascadeAmp === 0 and scales curl proportionally without 32.0 floor
+  hz.step({ dt: 1 / 60, velFade: 0.992, curlStrength: 6, viscosity: 0.5, parentVelTex: tex, parentDyeTex: tex });
+  const vortMid = env.events.uniformsByTag.get('HYP_ZOOM_VORTICITY_CASCADE_FS');
+  assert.equal(vortMid.uCascadeAmp, 0);
+  assert.ok(vortMid.uCurlStrength > 0 && vortMid.uCurlStrength <= 6.0001);
+  const smoothMid = vortMid.uVelSmooth;
+
+  hz.step({ dt: 1 / 60, velFade: 0.992, curlStrength: 6, viscosity: 1.0, parentVelTex: tex, parentDyeTex: tex });
+  const vortHigh = env.events.uniformsByTag.get('HYP_ZOOM_VORTICITY_CASCADE_FS');
+  assert.equal(vortHigh.uCascadeAmp, 0);
+  assert.ok(vortHigh.uVelSmooth > smoothMid, 'higher viscosity raises uVelSmooth');
+
+  hz.dispose();
+});
+
+// His note of Tue 8 Dec 2026: "when I uncheck the checkbox it uses a single scale, and when I zoom in, instead of
+// adding more turbulence, I just get nice flowing lines" (fluid-quality.js, ONE_SCALE).
+test('one scale: with multiscale off the hyperbolic window takes the parent\'s flow at every step and runs none of its own', async () => {
+  const { ONE_SCALE } = await import('../src/fluid-quality.js');
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const vel = { attach: (u) => u, w: 160, h: 160 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+  const d33 = buildFluidDomain(makeModel(parseSignature('3333')));
+  const FLOW = ['HYP_ZOOM_CURL_FS', 'HYP_ZOOM_VORTICITY_CASCADE_FS', 'HYP_ZOOM_DIV_FS', 'HYP_ZOOM_PRESSURE_FS', 'HYP_ZOOM_GRAD_SUB_FS', 'HYP_ZOOM_ADVECT_VEL_FS'];
+  const draws = () => Object.fromEntries(env.events.drawsByTag);
+  const since = (a, b, tag) => (b[tag] || 0) - (a[tag] || 0);
+  const args = { dt: 1 / 60, velFade: 0.992, curlStrength: 6, viscosity: 0.5, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024 };
+
+  assert.equal(hz.isMultiscale(), true, 'a window makes eddies of its own until it is told not to');
+  hz.setTuning({ velFade: 0.992, curl: 6, viscosity: 0.5 });
+  assert.equal(hz.isMultiscale(), true, 'a tuning that does not speak of it leaves it');
+  hz.syncWindow(d33, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 });
+  hz.syncWindow(d33, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.2 });
+
+  // as it always ran: its own flow, and the parent's ink (read sharpened into the coarse grid the window is drawn to it by) once a step
+  let a = draws();
+  assert.equal(hz.step(args), true);
+  let b = draws();
+  for (const tag of FLOW) assert.ok(since(a, b, tag) >= 1, `multiscale runs ${tag}`);
+  assert.equal(since(a, b, 'HYP_ZOOM_SHIFT_INIT_FS'), 1, 'one pass of the parent\'s ink, none of its flow');
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SHIFT_INIT_FS').uParentCrisp, 0.45);
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_MACCORMACK_DYE_FS').uAnchorRate, 0.85);
+  const lockMulti = env.events.uniformsByTag.get('HYP_ZOOM_MACCORMACK_DYE_FS').uDyeLock;
+  assert.ok(lockMulti >= 2.6 / 60 - 1e-9, `the eddies' window is held to the parent's ink at 2.6 a second or more (${lockMulti})`);
+
+  // one scale
+  hz.setTuning({ multiscale: false });
+  assert.equal(hz.isMultiscale(), false);
+  for (let i = 0; i < 40; i++) hz.step(args);                               // (past the first half second, in which any window is held hard to the parent)
+  a = draws();
+  assert.equal(hz.step(args), true);
+  b = draws();
+  for (const tag of FLOW) assert.equal(since(a, b, tag), 0, `one scale does not run ${tag}`);
+  assert.equal(since(a, b, 'HYP_ZOOM_SHIFT_INIT_FS'), 2, 'two passes from the parent: its flow, then its ink');
+  const init = env.events.uniformsByTag.get('HYP_ZOOM_SHIFT_INIT_FS');
+  assert.equal(init.uIsVel, 0, 'the last of the two is the ink');
+  assert.equal(init.uParentCrisp, ONE_SCALE.parentCrisp, 'read smooth: no ripple to beat against the window\'s grid');
+  assert.equal(init.uVelBox, 0, 'the mean over a cell is for the flow alone');
+  assert.equal(init.uCascadeAmp, 0);
+  const mc = env.events.uniformsByTag.get('HYP_ZOOM_MACCORMACK_DYE_FS');
+  assert.equal(mc.uAnchorRate, ONE_SCALE.anchorRate);
+  assert.ok(Math.abs(mc.uDyeLock - ONE_SCALE.anchorRate / 60) < 1e-9, `drawn to the parent's at ${ONE_SCALE.anchorRate} a second, no harder (${mc.uDyeLock})`);
+
+  // a push goes to the parent alone; the ink is still laid in the window
+  a = draws();
+  assert.equal(hz.applySplatBatch([{ kind: 'H', copies: [{ q: [0, 0, 1], v: [2, 0] }], color: [0.3, 0.8, 0.9], radius: 0.06 }]), true);
+  b = draws();
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_VEL_FS'), 0, 'one scale: no push into the window');
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_DYE_FS'), 1, 'the ink is laid there');
+
+  // and back
+  hz.setTuning({ multiscale: true });
+  a = draws();
+  hz.step(args);
+  b = draws();
+  for (const tag of FLOW) assert.ok(since(a, b, tag) >= 1, `multiscale again runs ${tag}`);
+  assert.equal(since(a, b, 'HYP_ZOOM_SHIFT_INIT_FS'), 1);
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SHIFT_INIT_FS').uParentCrisp, 0.45);
+  hz.dispose();
+});
+
+test('the hyperbolic window leaves out a well\'s ink far up a cusp, as the disc\'s grid does, and takes everything else', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const vel = { attach: (u) => u, w: 160, h: 160 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+  const d = buildFluidDomain(makeModel(parseSignature('24i')));
+  hz.syncWindow(d, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 });
+  hz.syncWindow(d, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.2 });
+  assert.equal(hz.isActive(), true);
+  const draws = () => Object.fromEntries(env.events.drawsByTag);
+  const since = (a, b, tag) => (b[tag] || 0) - (a[tag] || 0);
+  // (a cusp whose chart is the plain one: a point at the height y of it has s = ln y)
+  const up = (y) => [0, (1 - y * y) / (2 * y), (1 + y * y) / (2 * y)];
+  const cusps = [{ Finv: [1, 0, 0, 0, 1, 0, 0, 0, 1] }];
+  const high = { kind: 'H', inkOnly: true, deep: 1, radius: 0.1, color: [0.2, 0.7, 0.5], copies: [{ q: up(Math.exp(2.5)) }, { q: up(Math.exp(4)) }] };
+  const low = { kind: 'H', inkOnly: true, deep: 1, radius: 0.1, color: [0.2, 0.7, 0.5], copies: [{ q: up(Math.exp(0.7)) }] };
+  const jet = { kind: 'H', radius: 0.06, color: [0.3, 0.8, 0.9], copies: [{ q: up(Math.exp(2.5)), v: [2, 0] }] };
+
+  // told of the cusps, it lays nothing of the high well
+  let a = draws();
+  assert.equal(hz.applySplatBatch([high], { cusps }), false, 'nothing was laid');
+  let b = draws();
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_DYE_FS'), 0);
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_VEL_FS'), 0);
+  // a well that reaches the blend, and a jet up the cusp, are laid as ever (the jet with its push)
+  a = draws();
+  assert.equal(hz.applySplatBatch([high, low, jet], { cusps }), true);
+  b = draws();
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_DYE_FS'), 1, 'one pass of ink for the two that are laid');
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_VEL_FS'), 1, 'and the jet\'s push');
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SPLAT_DYE_FS').uPktCount, 2, 'two packets, not three');
+  // not told of any cusp (a surface whose cusps have no solver running), it lays the high well too
+  a = draws();
+  assert.equal(hz.applySplatBatch([high]), true);
+  assert.equal(hz.applySplatBatch([high], { cusps: null }), true);
+  assert.equal(hz.applySplatBatch([high], { cusps: [] }), true);
+  b = draws();
+  assert.equal(since(a, b, 'HYP_ZOOM_SPLAT_DYE_FS'), 3);
+  hz.dispose();
+});
+
+test('createFluidHypZoomGL batches up to 48 copies / 12 packets per chunk (222f klein 4->2 chunks) and supports async splat compile', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const tex = { attach: (u) => u, w: 224, h: 224 };
+  const d222f = buildFluidDomain(makeModel(parseSignature('222f')));
+  hz.syncWindow(d222f, { zoom: 2.0, parentPpt: 2.5, wantHalfR: 0.4, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.1 });
+  hz.syncWindow(d222f, { zoom: 2.0, parentPpt: 2.5, wantHalfR: 0.4, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.2 });
+
+  // 8 packets x 10 copies = 80 copies -> 2 chunks at 48-copy cap (vs 4 chunks previously)
+  const pkts = Array.from({ length: 8 }, (_, p) => ({
+    kind: 'H',
+    radius: 0.05,
+    color: [0.3, 0.7, 0.9],
+    copies: Array.from({ length: 10 }, (__, c) => ({ q: [0.05 * c, 0.02 * p, Math.hypot(0.05 * c, 0.02 * p, 1)], v: [1, 0] })),
+  }));
+  env.events.drawsByTag.clear();
+  assert.equal(hz.applySplatBatch(pkts), true);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SPLAT_VEL_FS'), 2, '80 copies pack into 2 velocity chunks');
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SPLAT_DYE_FS'), 2, '80 copies pack into 2 dye chunks');
+  hz.dispose();
+
+  // Async KHR_parallel_shader_compile stages splat shaders with zero LINK_STATUS stalls while incomplete
+  let compileDone = false;
+  let linkCalls = 0;
+  const origExt = env.gl.getExtension.bind(env.gl);
+  const origParam = env.gl.getProgramParameter.bind(env.gl);
+  env.gl.getExtension = (n) => (n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : origExt(n));
+  env.gl.getProgramParameter = (p, pn) => {
+    if (pn === 0x91B1) return compileDone;
+    if (pn === env.gl.LINK_STATUS) linkCalls++;
+    return origParam(p, pn);
+  };
+  const hzAsync = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, staggered: true });
+  hzAsync.warmStep(2);
+  assert.equal(linkCalls, 0, 'never queries LINK_STATUS before COMPLETION_STATUS_KHR');
+  compileDone = true;
+  for (let i = 0; i < 20 && !hzAsync.warmStep(2); i++) { /* finish staged batches */ }
+  hzAsync.syncWindow(d222f, { zoom: 2.0, parentPpt: 2.5, wantHalfR: 0.4, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.1 });
+  hzAsync.syncWindow(d222f, { zoom: 2.0, parentPpt: 2.5, wantHalfR: 0.4, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.2 });
+  assert.equal(hzAsync.applySplatBatch([pkts[0]]), true);
+  hzAsync.dispose();
+});
+
+test('all zoom GLSL shaders have zero duplicate uniform or main()-scope declarations (PowerVR redefinition regression)', () => {
+  const bundles = [
+    ['HYP_ZOOM_SHADERS', HYP_ZOOM_SHADERS],
+    ['HYP_ZOOM_SPLAT_SHADERS', HYP_ZOOM_SPLAT_SHADERS],
+    ['SPHERE_ZOOM_SHADERS', SPHERE_ZOOM_SHADERS],
+    ['SPHERE_ZOOM_SPLAT_SHADERS', SPHERE_ZOOM_SPLAT_SHADERS],
+    ['ZOOM_SHADERS', ZOOM_SHADERS],
+    ['ZOOM_SPLAT_SHADERS', ZOOM_SPLAT_SHADERS],
+  ];
+  for (const [bName, obj] of bundles) {
+    for (const [sName, src] of Object.entries(obj)) {
+      const tag = `${bName}.${sName}`;
+      // 1. Uniform uniqueness
+      const uniforms = new Set();
+      for (const m of src.matchAll(/\buniform\s+[A-Za-z0-9_]+\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[[^\]]*\])?\s*;/g)) {
+        assert.equal(uniforms.has(m[1]), false, `${tag}: duplicate uniform ${m[1]}`);
+        uniforms.add(m[1]);
+      }
+      // 2. Top-level variable declarations inside void main()
+      const mainIdx = src.indexOf('void main()');
+      if (mainIdx < 0) continue;
+      const bodyStart = src.indexOf('{', mainIdx);
+      let depth = 0;
+      let cur = '';
+      const mainDecls = new Set();
+      for (let i = bodyStart; i < src.length; i++) {
+        const ch = src[i];
+        if (ch === '{') {
+          depth++;
+          cur = '';
+          continue;
+        }
+        if (ch === '}') {
+          depth--;
+          cur = '';
+          if (depth === 0) break;
+          continue;
+        }
+        if (depth === 1) {
+          cur += ch;
+          if (ch === ';') {
+            const stmt = cur.replace(/\/\/[^\n]*/g, '').trim();
+            cur = '';
+            const dm = stmt.match(/^(?:bool|int|uint|float|vec[234]|ivec[234]|uvec[234]|mat[234])\s+([A-Za-z_][A-Za-z0-9_]*)\b/);
+            if (dm) {
+              assert.equal(mainDecls.has(dm[1]), false, `${tag}: duplicate top-level main() declaration ${dm[1]}`);
+              mainDecls.add(dm[1]);
+            }
+          }
+        }
+      }
+      const needCascadeMatches = src.match(/\bbool\s+needCascade\b/g) || [];
+      assert.ok(needCascadeMatches.length <= 1, `${tag}: expected <= 1 bool needCascade, saw ${needCascadeMatches.length}`);
+    }
+  }
+});
+
+test('hypZoomGL dyeOnly skips velocity splats and velocity/pressure PDE passes while fading dye', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const vel = { attach: (u) => u, w: 160, h: 160 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+  const d = buildFluidDomain(makeModel(parseSignature('oo')));
+  hz.syncWindow(d, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1, dyeOnly: true });
+  hz.syncWindow(d, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.2, dyeOnly: true });
+
+  env.events.drawsByTag.clear();
+  assert.equal(hz.applySplatBatch([{ kind: 'H', radius: 0.06, color: [0.3, 0.8, 0.9], copies: [{ q: [0, 0, 1], v: [2, 0] }] }], { dyeOnly: true }), true);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SPLAT_VEL_FS') || 0, 0, 'dyeOnly skips velocity splats');
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SPLAT_DYE_FS'), 1, 'dyeOnly still runs dye splat');
+
+  env.events.drawsByTag.clear();
+  assert.equal(hz.step({ dt: 1 / 60, velFade: 0.9, dyeFade: 0.9885, curlStrength: 0, viscosity: 0.5, parentVelTex: vel, parentDyeTex: dye, dyeOnly: true }), true);
+  for (const tag of ['HYP_ZOOM_CURL_FS', 'HYP_ZOOM_VORTICITY_CASCADE_FS', 'HYP_ZOOM_DIV_FS', 'HYP_ZOOM_PRESSURE_FS', 'HYP_ZOOM_GRAD_SUB_FS', 'HYP_ZOOM_ADVECT_VEL_FS']) {
+    assert.equal(env.events.drawsByTag.get(tag) || 0, 0, `dyeOnly skips ${tag}`);
+  }
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_ADVECT_DYE_FS'), 1, 'dyeOnly fades dye via HYP_ZOOM_ADVECT_DYE_FS');
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_ADVECT_DYE_FS').uDt, 0, 'dyeOnly advects with uDt = 0');
+  hz.dispose();
+  resetFlags();
+});
+
+test('hypZoomGL at default DYE_RES=1024 uses 512x512 coarse splat + hardware blend blit without leaking FBOs', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, dyeRes: 1024 });
+  const vel = { attach: (u) => u, w: 160, h: 160 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+  const d = buildFluidDomain(makeModel(parseSignature('2*32')));
+  hz.syncWindow(d, { zoom: 1.5, parentPpt: 2.5, wantHalfR: 0.65, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 512, dt: 0.1 });
+  hz.syncWindow(d, { zoom: 1.5, parentPpt: 2.5, wantHalfR: 0.65, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 512, dt: 0.2 });
+
+  env.events.drawsByTag.clear();
+  env.events.uniformsByTag.clear();
+  assert.equal(hz.applySplatBatch([{ kind: 'H', radius: 0.06, color: [0.3, 0.8, 0.9], copies: [{ q: [0, 0, 1], v: [2, 0] }] }]), true);
+  assert.equal(env.events.drawsByTag.get('HYP_ZOOM_SPLAT_DYE_FS'), 1);
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SPLAT_DYE_FS').uRes, 512, '1024 child splat renders at 512x512');
+  assert.equal(env.events.uniformsByTag.get('HYP_ZOOM_SPLAT_DYE_FS').uAddOnly, 1, 'uses additive-only mode for hardware blend blit');
+  assert.equal(env.events.drawsByTag.get('unknown'), 1, 'hardware-blends 512x512 splat result into 1024x1024 dye');
+  hz.dispose();
+  assert.equal(env.events.deletedFbos, 11, 'cleans up lazily-created splatTmpFbo + 10 base FBOs');
+  resetFlags();
+});
+
+test('hypZoomGL caps high-wall (333333) dyeRes <= 1280 and low-zoom desktop dyeRes <= 1536, with clean exit cooldown', () => {
+  resetFlags();
+  setFlags({ 'fluid.hypZoom': true });
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, dyeRes: 2560 });
+  const vel = { attach: (u) => u, w: 224, h: 224 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+
+  // High-wall 333333 (18 walls) caps child dyeRes from 2560 down to 1280
+  const d36 = buildFluidDomain(makeModel(parseSignature('333333')));
+  assert.ok(d36.walls.length >= 12);
+  assert.equal(hz.syncWindow(d36, { zoom: 2.0, parentPpt: 3.5, wantHalfR: 0.4, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 }), true);
+  assert.equal(hz.dyeRes, 1280, '333333 caps hypZoomGL dyeRes to 1280');
+
+  // Fade out completely, stop right on fade completion (stateAge = 0), then ensure marginal parentPpt
+  // does not immediately re-enter during the 2.5s high-wall exit cooldown
+  for (let i = 0; i < 40 && hz.isActive(); i++) {
+    hz.syncWindow(d36, { zoom: 1.0, parentPpt: 0.8, wantHalfR: 0.6, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1, forceFadeOut: true });
+  }
+  assert.equal(hz.isActive(), false, '333333 faded out cleanly');
+  assert.equal(hz.syncWindow(d36, { zoom: 1.0, parentPpt: 2.4, enterPpt: 2.1, exitPpt: 1.8, wantHalfR: 0.6, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 }), false,
+    'marginal parentPpt stays blocked during 2.5s high-wall exit cooldown (prevents thrash)');
+
+  // Low-wall 3333 at zoom=1.2 caps at 1536, and upgrades cleanly back to 2560 at zoom=4
+  const d3333 = buildFluidDomain(makeModel(parseSignature('3333')));
+  assert.equal(hz.syncWindow(d3333, { zoom: 1.2, parentPpt: 2.5, wantHalfR: 0.5, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 }), true);
+  assert.equal(hz.dyeRes, 1536, 'low-zoom (< 1.45) desktop hypZoomGL caps dyeRes to 1536');
+  assert.equal(hz.syncWindow(d3333, { zoom: 4.0, parentPpt: 6.0, wantHalfR: 0.15, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 }), true);
+  assert.equal(hz.dyeRes, 2560, 'deep zoom (>= 1.60) on low-wall 3333 restores full 2560 dyeRes');
+
+  hz.dispose();
+  resetFlags();
+});

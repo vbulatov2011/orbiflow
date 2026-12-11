@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en" data-page="orbiflow">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Orbiflow</title>
+<meta name="description" content="Interactive 2D orbifold flow and symmetry explorer — fluid jets, tilings, geodesics, 3D surfaces, unfolding, and pairs of pants.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Orbiflow">
+<meta property="og:description" content="Interactive 2D orbifold flow and symmetry explorer — fluid jets, tilings, geodesics, 3D surfaces, unfolding, and pairs of pants.">
+<style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+<main class="app">
+  <!-- the rate and the skips: outside the header, so that the line stays at the top of the screen while the page scrolls under it
+       (his ask of Fri 4 Dec 2026: "I want it to be reported while I'm browsing things") -->
+  <div class="fps-row">
+    <button class="fps-meter" type="button" id="fps-meter" aria-label="Frames a second: nothing has moved yet. Then the screen's refresh rate, then the skips: the frames that were not shown in step with the screen; then visual pops and fluid sharpness; then the quality the page draws at. Click to reset." title="Frames a second while the pattern or the surface moves, then the screen's refresh rate, then the skips, then visual pops and fluid sharpness, then the quality the page draws at. Click to reset."><canvas id="fps-c" width="412" height="16" aria-hidden="true"></canvas></button>
+    <button class="fps-hide" type="button" id="fps-hide" aria-label="Hide debug bar" title="Hide debug bar (add ?debug=1 or press Cmd/Ctrl+D to bring back)">&times;</button>
+  </div>
+  <header class="top">
+    <div class="title-row">
+      <h1>Orbiflow</h1>
+      <span class="book-steps" id="book-steps" role="group" aria-label="The famous orbifolds, one after another">
+        <button class="book-step" type="button" id="book-prev" aria-label="The famous orbifold before this one" title="The famous orbifold before this one (the left arrow key)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.75 3.5 5.25 8l4.5 4.5"/></svg></button>
+        <button class="book-step" type="button" id="book-next" aria-label="The next famous orbifold" title="The next famous orbifold (the right arrow key)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.25 3.5 10.75 8l-4.5 4.5"/></svg></button>
+      </span>
+      <button class="btn-icon page-help-btn" type="button" id="page-help-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="page-help-pop" aria-label="What is this page? Orbifold notation and pairs of pants" title="Help: orbifolds &amp; pants cuts"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 6.1a2.4 2.4 0 1 1 3.7 2c-.8.5-1.3 1-1.3 1.9"/><path d="M8 12.7v.01"/></svg></button>
+    </div>
+    <div class="page-help-pop" id="page-help-pop" role="dialog" aria-label="About Orbiflow" hidden>
+      <p><b>What you see.</b> Type any 2-orbifold signature (e.g. <code>237</code>, <code>o33</code>, <code>∗532</code>, <code>22∗∞</code>) or open the book beside it. Drag to move the pattern, pinch or scroll to zoom, and use <b>Cut</b> (scissors) to decompose a surface into pairs of pants and slide Length &amp; Twist. On a keyboard, <b>G</b> shows and hides the marks of the group: the points’ marks and the mirrors’ lines.</p>
+      <div class="page-help-links">
+        <button class="link" type="button" data-help-topic="orbifold">Orbifold notation</button>
+        <button class="link" type="button" data-help-topic="pants">Pairs of pants</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="ctrl-bar" id="ctrl-bar" data-kind="H" data-dec="0" data-main="pattern">
+    <div class="seg" role="group" aria-label="Surface">
+      <span class="custom-field"><input class="custom-in" id="custom-in" type="text" value="3333" data-on="1" inputmode="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="32" placeholder="23i, 33s, 5., o33" aria-label="The surface, as an orbifold signature: handles (o), cone orders (2–99 or ∞ as i), funnels (f), mirrors (∗ as s), half-funnels (|), crosscaps (×), and a dot at the end for a rosette (5.)" aria-describedby="custom-pop"><button class="field-key" type="button" id="famous-key" aria-haspopup="dialog" aria-controls="famous" title="Famous orbifolds: browse the list and choose one" aria-label="Famous orbifolds: browse the list and choose one"><svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5.6C8.4 4.5 6.4 4 3.4 4.1v10.6c3-.1 5 .4 6.6 1.5 1.6-1.1 3.6-1.6 6.6-1.5V4.1c-3-.1-5 .4-6.6 1.5z"/><path d="M10 5.6v10.6"/></svg></button></span>
+      <span class="bar-keys" id="pat-keys" role="group" aria-label="The pattern">
+        <span class="chart-cycle chart-store" id="chart-btn" hidden data-chart="disc" aria-label="View: Poincaré disc" title="Poincaré disc"><svg class="ic-chart ic-disc" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.6"/><path d="M10 2.4A13.16 13.16 0 0 1 3.42 13.8A13.16 13.16 0 0 1 16.58 13.8A13.16 13.16 0 0 1 10 2.4"/></svg><svg class="ic-chart ic-uhp" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 16.5h15M6 3.5v13M14 3.5v13M6 16.5a4 4 0 0 1 8 0"/></svg><svg class="ic-chart ic-klein" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.6"/><path d="M10 2.4 3.42 13.8h13.16z"/></svg><svg class="ic-chart ic-globe" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.6"/><ellipse cx="10" cy="10" rx="3.3" ry="7.6"/><path d="M2.4 10h15.2"/></svg><svg class="ic-chart ic-stereo" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="9.8" r="5.6"/><path d="M2 15.4h16M10 4.2 2.6 15.4M10 4.2 17.4 15.4"/><circle cx="10" cy="4.2" r="1.2" fill="currentColor" stroke="none"/></svg><svg class="ic-chart ic-peirce" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="2.8" width="14.4" height="14.4"/><path d="M10 2.8 17.2 10 10 17.2 2.8 10zM10 2.8v14.4M2.8 10h14.4"/></svg><svg class="ic-chart ic-plane" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 3.07 15.5h13.86z"/></svg><svg class="ic-chart ic-proj" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.6"/><path d="M10 3.68A7.6 4.56 60 0 1 15.48 13.16A7.6 4.56 0 0 1 4.52 13.16A7.6 4.56 -60 0 1 10 3.68z"/></svg><svg class="ic-chart ic-riemann" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.6"/><path d="M10 2.4v15.2M16.28 14.28A7.6 3.49 34.25 0 0 3.72 5.72M3.72 14.28A7.6 3.49 -34.25 0 1 16.28 5.72"/></svg><svg class="ic-chart ic-ring" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.6"/><circle cx="10" cy="10" r="3.6"/><path d="M10 6.4L10 2.4M12.55 7.45L15.37 4.63M13.6 10L17.6 10M12.55 12.55L15.37 15.37M10 13.6L10 17.6M7.45 12.55L4.63 15.37M6.4 10L2.4 10M7.45 7.45L4.63 4.63"/></svg><svg class="ic-chart ic-logpolar" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.2v13.6M15 3.2v13.6M5 5.2C6.62 8 8.68 8.51 10 8.51C11.32 8.51 13.38 8 15 5.2M5 10.4C6.62 13.2 8.68 13.71 10 13.71C11.32 13.71 13.38 13.2 15 10.4"/></svg><svg class="ic-chart ic-strip" viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.4 7.6h15.2M2.4 12.4h15.2M5.2 7.6v4.8M10 7.6v4.8M14.8 7.6v4.8"/></svg></span>
+        <button class="btn-icon bar-key go-on" type="button" id="go2" aria-pressed="false" aria-label="Let the pattern slide on" title="Let the pattern slide on, along its shortest closed geodesic. Hold the key for its path: pace, direction, and a link to share" aria-haspopup="dialog" aria-expanded="false"><svg class="ic-go go-play" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M5.2 3.4v9.2L12.6 8z"/></svg><svg class="ic-go go-stop" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M4.6 3.6h2v8.8h-2zM9.4 3.6h2v8.8h-2z"/></svg></button>
+        <button class="btn-icon bar-key" type="button" id="reset2" aria-label="Centre the pattern" title="Centre the pattern"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 10.4A5.2 5.2 0 1 0 4.6 4.5L2.3 6.6"/><path d="M2.3 2.9v3.7H6"/></svg></button>
+      </span>
+      <button class="btn-icon bar-key" type="button" id="full-btn" aria-pressed="false" aria-label="The picture alone, on the whole screen" title="The picture alone, on the whole screen (Esc brings the page back)"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4"/></svg></button>
+    </div>
+    <p class="custom-pop" id="custom-pop" role="status" aria-live="polite" hidden></p>
+    <div class="sig-pad" id="sig-pad" role="group" aria-label="The signs of a signature" hidden></div>
+  </div>
+
+  <div class="work" id="work" data-main="pattern" data-dec="0">
+    <section class="win" id="win" aria-label="The pattern and the surface">
+      <div class="slot slot-main" id="slot-main" role="tabpanel" aria-labelledby="tab-pattern">
+        <div class="stage stage-disc" id="stage2">
+          <button class="btn-primary" type="button" id="cut" disabled>Cut</button>
+          <canvas id="p2" tabindex="0" aria-label="The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and −; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn. With the scissors on, tap a feature to choose it." data-ss-comments="off"></canvas>
+          <canvas id="c2" aria-label="The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and −; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn; G shows and hides the marks. With the scissors on, tap a collar or a belt to choose that feature." data-ss-comments="off"></canvas>
+          <canvas id="clocks" class="clocks" aria-hidden="true" hidden></canvas>
+          <canvas id="tc-over" class="tc-over" aria-hidden="true" hidden></canvas>
+          <button class="btn-icon on-stage draw-toggle" type="button" id="draw-btn" data-fluid-mode="draw" data-fluid-toggle="1" aria-pressed="true" aria-label="Drawing: a drag paints. Press to slide the picture instead." title="Drawing: a drag paints. Tap to slide the picture instead." hidden><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11.6 2.4a1.7 1.7 0 0 1 2.4 2.4L6.3 12.5 2.5 13.5l1-3.8z"/><path d="M10.2 3.8l2 2"/></svg></button>
+        </div>
+        <button class="btn-icon full-exit" type="button" id="full-exit" aria-label="Bring the page back" title="Bring the page back (Esc)" hidden><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3.5v4h-4M16.5 7.5h-4v-4M12.5 16.5v-4h4M3.5 12.5h4v4"/></svg></button>
+      </div>
+      <div class="win-foot">
+      <div class="win-bar">
+        <div class="tabs" role="tablist" aria-label="The picture">
+          <button class="tab" type="button" role="tab" id="tab-pattern" data-tab="pattern" aria-selected="true" aria-controls="slot-main" aria-label="Pattern" title="Pattern: the surface unrolled over the plane"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5 6.5 3 3 5v4l3.5 2L10 9z"/><path d="M10 5l3.5-2L17 5v4l-3.5 2L10 9"/><path d="M6.5 11v4l3.5 2 3.5-2v-4"/></svg></button>
+          <button class="tab" type="button" role="tab" id="tab-surface" data-tab="surface" aria-selected="false" aria-controls="slot-main" tabindex="-1" aria-label="Surface" title="Surface: the same surface as a figure in space"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="10" cy="10.2" rx="7.8" ry="5.6"/><ellipse cx="10" cy="9.3" rx="3" ry="1.4"/></svg></button>
+        </div>
+        <span class="head-gap"></span>
+        <button class="btn-icon" type="button" id="print-pick" aria-haspopup="menu" aria-expanded="false" aria-controls="print-menu" aria-label="The pattern drawn" title="The pattern drawn: choose another"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.8l7.2 3.7L10 10.2 2.8 6.5z"/><path d="M2.8 10l7.2 3.7 7.2-3.7"/><path d="M2.8 13.5l7.2 3.7 7.2-3.7"/></svg></button>
+        <button class="btn-icon" type="button" id="views-key" aria-expanded="false" aria-controls="views-note" aria-label="View" title="View"><span class="views-keyic" aria-hidden="true"></span><svg class="views-q" viewBox="0 0 16 16" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 6.1a2.4 2.4 0 1 1 3.7 2c-.8.5-1.3 1-1.3 1.9"/><path d="M8 12.7v.01"/></svg></button>
+        <button class="btn-icon btn-scissors" type="button" id="dec" aria-pressed="false" aria-controls="bench cards" aria-label="Cut the surface into pairs of pants" title="Cut the surface into pairs of pants: tap two features, then Cut"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></svg></button>
+        <button class="btn-icon" type="button" id="info-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="about" aria-label="About this surface: its history, its people, where it turns up" title="About this surface"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.6"/><path d="M10 9.3v4.5"/><circle cx="10" cy="6.4" r="1" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="print-menu" id="print-menu" role="menu" aria-label="The pattern drawn" hidden>
+        <button class="print-opt" type="button" role="menuitemradio" data-print="jets" aria-checked="true"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Jets</span></button>
+        <button class="print-opt" type="button" role="menuitemradio" data-print="chain" aria-checked="false"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Voronoi</span></button>
+        <button class="print-opt" type="button" role="menuitemradio" data-print="scrolls" aria-checked="false"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Scrolls</span></button>
+        <button class="print-opt" type="button" role="menuitemradio" data-print="drops" aria-checked="false"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Commas</span></button>
+        <button class="print-opt" type="button" role="menuitemradio" data-print="weave" aria-checked="false"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Weave</span></button>
+        <button class="print-opt" type="button" role="menuitemradio" data-print="pebbles" aria-checked="false"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Pebbles</span></button>
+        <button class="print-opt" type="button" role="menuitemradio" data-print="geodesics" aria-checked="false" title="From every special point travellers set out along straight lines, all at one speed"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Geodesics</span></button>
+        <button class="print-opt" type="button" role="menuitemradio" data-print="waves" aria-checked="false" title="A pebble falls on each special place of the surface in turn, and its rings spread over the water at one speed"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Ripples</span></button>
+        <button class="print-opt" type="button" role="menuitemradio" data-print="clocks" aria-checked="false" title="In every copy of the surface's piece a comma fills and empties once a period: each copy at its own time and in its own color"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Clocks</span></button>
+        <button class="print-tc" type="button" id="print-tc" role="menuitem" aria-haspopup="dialog" aria-expanded="false" aria-controls="tc-pop" title="Time + Color: for each generator of the surface's group, an offset in time and an offset of the colors" hidden>
+          <span class="print-tc-lab">Time + Color</span>
+          <span class="print-tc-now" id="print-tc-now" aria-hidden="true"></span>
+          <svg class="print-tc-go" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+        </button>
+        <div class="print-visc" id="print-visc" hidden>
+          <label class="print-visc-lab" for="visc-range">Viscosity</label>
+          <input type="range" id="visc-range" min="0" max="1" step="0.05" value="0.5" aria-label="Jets viscosity">
+          <output class="print-visc-out" id="visc-out" for="visc-range">0.50</output>
+        </div>
+      </div>
+      <div class="views-note" id="views-note" role="group" aria-labelledby="views-head" hidden>
+        <div class="views-in">
+        <p class="views-head" id="views-head"></p>
+        <div class="views-rows" id="views-rows" role="radiogroup" aria-label="The view in front"></div>
+        <p class="views-now-name" id="views-now-name" aria-hidden="true"></p>
+        <p class="views-now-says" id="views-now-says" aria-hidden="true"></p>
+        </div>
+      </div>
+      </div>
+      <div class="bench" id="bench">
+        <div class="feat-bar">
+          <div class="feat-row" id="feats" role="group" aria-label="Features: tap two, then Cut"></div>
+          <span class="pane-sub" id="sub3">Tap two features</span>
+        </div>
+        <div class="status-row">
+          <p class="status" id="status" role="status" aria-live="polite"></p>
+          <button class="btn-quiet" type="button" id="startover">Start over</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side" id="side">
+      <div class="slot slot-small" id="slot-small">
+        <div class="stage stage-surface" id="stage3">
+          <canvas id="c3" tabindex="0" aria-label="The surface in space. Drag to turn, or slide two fingers on a trackpad; pinch, turn a mouse wheel, or press + and − to zoom. With the scissors on, tap a feature to choose it." data-ss-comments="off"></canvas>
+          <div class="labels" id="labels3" aria-hidden="true"></div>
+          <div class="guest unfview" id="unfview" role="group" aria-label="Unfold: this surface opened into its flat tile, and the tile laid out into the pattern" hidden>
+            <canvas id="unfc" aria-hidden="true" data-ss-comments="off"></canvas>
+            <div class="labels" id="unf-labels" aria-hidden="true"></div>
+            <p class="guest-cap" id="unf-cap" role="status" aria-live="polite"></p>
+            <div class="jbar" id="unf-nav">
+              <button class="btn-icon jkey" type="button" id="unf-next" data-state="unfold" aria-label="Unfold the surface into its flat tile" title="Unfold"><svg class="ic-j" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path class="j-go" d="M5.2 3.4v9.2L12.6 8z"/><path class="j-stop" d="M4.6 3.6h2v8.8h-2zM9.4 3.6h2v8.8h-2z"/></svg></button>
+              <button class="btn-icon jask" type="button" id="unf-help" aria-expanded="false" aria-controls="unf-pop" aria-label="What Unfold does" title="What is this?"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 6.1a2.4 2.4 0 1 1 3.7 2c-.8.5-1.3 1-1.3 1.9"/><path d="M8 12.7v.01"/></svg></button>
+              <div class="jrail">
+                <div class="jscrub" id="unf-scrub" data-scrub>
+                  <span class="jline"></span>
+                  <span class="jfill"></span>
+                  <span class="jticks" data-ticks></span>
+                  <input type="range" id="unf-range" min="0" max="1" step="any" value="0" aria-label="From the surface, through its flat tile, to the pattern">
+                </div>
+              </div>
+            </div>
+            <div class="jpop" id="unf-pop" role="note" aria-label="What Unfold does" hidden>
+              <p data-when="fold" data-geo="e">This flat surface is a sheet of paper, folded up and closed along its seams: the figure becomes that sheet first. Two edges of one colour are the two sides of one seam.</p>
+              <p data-when="fold" data-geo="h">This surface is a sheet of the hyperbolic plane, folded up and closed along its seams: the figure becomes that sheet first. Two edges of one colour are the two sides of one seam.</p>
+              <p data-when="handle" data-geo="h">This surface is a sheet of the hyperbolic plane, folded in two and closed along its rim, and each handle is a tube from one mouth in the rim to another: the figure becomes that ball first. Two edges of one colour are the two sides of one cut.</p>
+              <p data-when="fold" data-geo="s">This surface is a sheet of the sphere, folded up and closed along its seams: the figure becomes that sheet first. Two edges of one colour are the two sides of one seam.</p>
+              <p data-when="disc" data-geo="e">This flat surface is a polygon with a mirror along every side, in red. It is not folded: the figure becomes its tile.</p>
+              <p data-when="disc" data-geo="s">This surface is a piece of the sphere with a mirror along its edge, in red. It is not folded: the figure becomes its tile.</p>
+              <p data-when="disc" data-geo="h">This surface is a polygon of the hyperbolic plane with a mirror along every side, in red. It is not folded: the figure becomes its tile.</p>
+              <p data-when="fold" data-geo="e"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> opens the seams toward you and lays the sheet flat: one tile. Once more, and copies of the tile make the pattern.</p>
+              <p data-when="fold" data-geo="h"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> opens the seams toward you and lays the sheet out in the Poincaré disc: one tile. Once more, and copies of the tile make the pattern, out to the disc's rim.</p>
+              <p data-when="handle" data-geo="h"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> cuts each handle round its middle and draws the two halves back into the rim, then opens the ball like a book and lays the sheet out in the Poincaré disc: one tile. Once more, and copies of the tile make the pattern, out to the disc's rim.</p>
+              <p data-when="fold" data-geo="s"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> opens the seams toward you and lays the sheet out on a globe: one tile. Once more, and copies of the tile make the pattern, all the way round the globe.</p>
+              <p data-when="disc" data-geo="e"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> lays copies of the tile round it, each the mirror image of its neighbour: the pattern.</p>
+              <p data-when="disc" data-geo="s"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> lays copies of the tile round it on a globe, each the mirror image of its neighbour: the pattern, all the way round the globe.</p>
+              <p data-when="disc" data-geo="h"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> lays copies of the tile round it in the Poincaré disc, each the mirror image of its neighbour: the pattern, out to the disc's rim.</p>
+              <p>Drag the rail to stand anywhere on the way, or to go back; drag the picture to turn it. The marked points are the surface's own.</p>
+            </div>
+          </div>
+          <div class="guest zipview" id="zipview" role="group" aria-label="Zip it up: this surface made from its pieces, a pair of edges at a time" hidden>
+            <div class="zip-stage" id="zip-stage">
+              <canvas id="zipc" tabindex="0" aria-label="The patch as it is zipped up. Drag to turn it." data-ss-comments="off"></canvas>
+              <div class="labels" id="zip-labels" aria-hidden="true"></div>
+            </div>
+            <p class="guest-cap" id="zip-cap" role="status" aria-live="polite"></p>
+            <div class="jbar" id="zip-nav">
+              <button class="btn-icon jkey" type="button" id="zip-back" data-quiet aria-label="Back" title="Unzip"><svg class="ic-j" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path class="j-go" d="M10.8 3.4v9.2L3.4 8z"/><path class="j-stop" d="M4.6 3.6h2v8.8h-2zM9.4 3.6h2v8.8h-2z"/></svg><i class="zip-dot" id="zip-back-dot" hidden></i></button>
+              <div class="jrail">
+                <div class="jscrub" id="zip-scrub" data-scrub>
+                  <span class="jline"></span>
+                  <span class="jfill"></span>
+                  <span class="jticks" id="zip-ticks"></span>
+                  <span class="jcount" id="zip-count"></span>
+                  <input type="range" id="zip-range" min="0" max="1" step="1" value="0" aria-label="How many steps are zipped">
+                </div>
+              </div>
+              <button class="btn-icon jkey" type="button" id="zip-next" aria-label="Forward" title="Zip"><svg class="ic-j" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path class="j-go" d="M5.2 3.4v9.2L12.6 8z"/><path class="j-stop" d="M4.6 3.6h2v8.8h-2zM9.4 3.6h2v8.8h-2z"/></svg><i class="zip-dot" id="zip-next-dot" hidden></i></button>
+              <button class="btn-icon jask" type="button" id="zip-help" aria-expanded="false" aria-controls="zip-pop" aria-label="What Zip it up does" title="What is this?"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 6.1a2.4 2.4 0 1 1 3.7 2c-.8.5-1.3 1-1.3 1.9"/><path d="M8 12.7v.01"/></svg></button>
+            </div>
+            <div class="jpop" id="zip-pop" role="note" aria-label="What Zip it up does" hidden>
+              <p>The surface lies cut open into flat pieces. Two edges of one colour were one edge before the cut: a zip-pair, “a pair of directed edges (these we call zips) that we intend to identify” (<i>The Symmetries of Things</i>, p. 93).</p>
+              <p><b aria-hidden="true">▶</b><span class="jsr">The key on</span> zips the next pair, <b aria-hidden="true">◀</b><span class="jsr">the key back</span> unzips the last; the rail goes to any step. Gray edges first: they join the pieces into one patch. Then the patch's own pairs, until the surface is closed: “zip up any one zip-pair of a tidy surface” (p. 97).</p>
+              <p class="jpop-foot"><a id="zip-more" target="_blank" rel="noopener">In any order: Classification of Surfaces</a></p>
+            </div>
+          </div>
+          <button class="btn-zip" type="button" id="zip-open" aria-pressed="false" aria-controls="zipview" aria-label="Zip it up: see this surface made from its pieces, a zip at a time" title="Zip it up: see this surface made from its pieces, a zip at a time"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 1.8 8 7.6l4.6-5.8"/><path d="M8 10.2v4"/><rect x="6.3" y="6.6" width="3.4" height="4.2" rx="1" fill="currentColor" stroke="none"/></svg></button>
+          <button class="btn-unf" type="button" id="unf-open" aria-pressed="false" aria-controls="unfview" aria-label="Unfold: see this surface open into its flat tile, and the tile make the pattern" title="Unfold this surface into its tile" hidden><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.7 4.4 5.6 2.8l4.8 1.8 3.9-1.6v8.6l-3.9 1.6-4.8-1.8-3.9 1.6z"/><path d="M5.6 2.8v8.6M10.4 4.6v8.6"/></svg></button>
+          <button class="btn-icon on-stage" type="button" id="reset3" aria-label="Reset the view of the surface" title="Reset view"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 10.4A5.2 5.2 0 1 0 4.6 4.5L2.3 6.6"/><path d="M2.3 2.9v3.7H6"/></svg></button>
+          <p class="hint dec-only" id="hint3">Tap features</p>
+        </div>
+      </div>
+
+      <section class="cards" id="cards" aria-label="Cuts"></section>
+    </aside>
+  </div>
+
+</main>
+<div class="path-pop" id="path-pop" role="dialog" aria-label="Play's path" hidden>
+  <p class="path-head">Play&rsquo;s path</p>
+  <label class="path-row"><span class="path-lab">Pace</span><input type="range" id="path-rate" min="-1" max="2" step="0.05" value="0" list="path-rate-own" aria-label="Play's pace, from a quarter of the page's own to sixteen times it"><output class="path-out" id="path-rate-out">&times;1</output><datalist id="path-rate-own"><option value="0"></option></datalist></label>
+  <div class="path-row" id="path-way-row"><span class="path-lab">Way</span><button type="button" class="path-key" id="path-rev" aria-pressed="false">The other way</button></div>
+  <div class="path-row" id="path-dir-row" hidden><span class="path-lab">Line</span><svg class="path-dial" id="path-dial" viewBox="-50 -50 100 100" width="112" height="112" role="slider" tabindex="0" aria-label="The closed line Play follows, by its direction" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"></svg><span class="path-out" id="path-dir-out"></span></div>
+  <div class="path-row path-share"><input type="text" id="path-link" readonly aria-label="A link to this animation" spellcheck="false"><button type="button" class="path-key" id="path-copy">Copy link</button></div>
+  <div class="path-row path-foot"><button type="button" class="path-key" id="path-own">The page&rsquo;s own</button><span class="path-said" id="path-said" role="status"></span></div>
+</div>
+<div class="tc-pop" id="tc-pop" role="dialog" aria-label="Time + Color" hidden></div>
+<dialog class="famous" id="famous" aria-label="Famous orbifolds" data-level="0">
+  <div class="famous-sheet">
+    <div class="famous-head">
+      <button class="btn-icon famous-back" type="button" id="famous-back" aria-label="Up, to the kinds" hidden><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.1 8 5.6l4.5 4.5"/></svg></button>
+      <button class="btn-icon famous-down" type="button" id="famous-down" aria-label="Put the book away"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
+      <span class="famous-steps" id="famous-steps" hidden><button class="btn-icon famous-step" type="button" id="famous-prev" aria-label="The kind before"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9.75 3.5 5.25 8l4.5 4.5"/></svg></button><button class="btn-icon famous-step" type="button" id="famous-next" aria-label="The next kind"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6.25 3.5 10.75 8l-4.5 4.5"/></svg></button></span>
+    </div>
+    <div class="famous-body" id="famous-body">
+      <div class="famous-board" id="famous-list" data-level="0"></div>
+    </div>
+  </div>
+</dialog>
+<dialog class="about" id="about" aria-label="About this surface" data-depth="0">
+  <div class="about-sheet">
+    <div class="about-head">
+      <button class="btn-icon about-back" type="button" id="about-back" aria-label="Back" hidden><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.75 3.5 5.25 8l4.5 4.5"/></svg></button>
+      <span class="about-grip" aria-hidden="true"></span>
+      <button class="btn-icon about-shut" type="button" id="about-close" aria-label="Close"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+    </div>
+    <div class="about-body" id="about-body" tabindex="-1"></div>
+  </div>
+</dialog>
+<script>/*__INLINE_JS__*/</script>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="orbiflow-slide-blur" x="-8%" y="0" width="116%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur id="orbiflow-slide-blur-g" stdDeviation="0 0"/></filter><filter id="orbiflow-slide-blur-v" x="0" y="-25%" width="100%" height="150%" color-interpolation-filters="sRGB"><feGaussianBlur id="orbiflow-slide-blur-vg" stdDeviation="0 0"/></filter></svg>
+</body>
+</html>

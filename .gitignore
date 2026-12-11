@@ -1,0 +1,11 @@
+node_modules/
+.spacesheep.json
+.DS_Store
+__pycache__/
+*.pyc
+.wrangler/
+tools/.check-part.mjs
+tmp/
+*.tmp
+*.log
+npm-debug.log*

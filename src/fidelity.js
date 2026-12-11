@@ -1,0 +1,1007 @@
+// fidelity.js — GPU perceptual pop detector (async 2-slot PBO, zero stall) + sharpness/fidelity tracker.
+
+import { clampVal, computePerceptualGhosting, analyzePixelGrid } from './fidelity-math.js';
+import { createFidelityGL } from './fidelity-gl.js';
+
+export { FIDELITY_SHADERS, computePerceptualGhosting, analyzePixelGrid, computeCameraFidelityMotion } from './fidelity-math.js';
+
+const SHARP_MAX = 1.65;
+const SOFT_MAX = 2.60;
+const GRADE_HYST = 0.15;
+const PPT_EMA_ALPHA = 0.2;
+const REFRACTORY_MS = 250;
+const RECENT_MARK_MS = 2500;
+const HINT_TTL_FRAMES = 2;
+const QUALITY_HINT_RE = /^(?:tier-change|child-drop|child-init|child-blend|dye-res|render-res|drs-snap|res-snap|lod-switch|render-path-switch|quality-switch|bloom-levels|octave|zoom-quality-pop)$/;
+const NEAR_MISS_CAP = 16;
+const ANOMALY_CAP = 24;
+const ANOMALY_COOLDOWN_MS = 1500;
+const CADENCE_WIN = 16;
+const CADENCE_MIN_WIN = 8;
+const CADENCE_STREAK_REQ = 10;
+const CADENCE_PAUSE_MS = 180;
+const CADENCE_ZERO_PX = 0.25;
+const GHOST_RING = 1024;
+const GRADE_RANK = { sharp: 0, soft: 1, blurry: 2 };
+const IDLE_CADENCE = Object.freeze({ active: false, jerk: false, cv: 0, zeroFrac: 0, meanStepPx: 0, maxStepPx: 0, streak: 0 });
+
+const SPATIAL_NUMERIC_KEYS = [
+  'lumaMean', 'lumaStd', 'blackFrac', 'whiteFrac', 'flatFrac', 'meanEdge', 'meanFine', 'imgSharpness',
+  'centerSharpness', 'edgeSharpness', 'seamScore', 'bgLuma', 'satMean', 'rgMean', 'ybMean',
+  'fgCov', 'inkMass', 'lumaContrast', 'coreLuma', 'coreSat', 'coreCov', 'coreContrast',
+  'rimLuma', 'rimEdge', 'rimFine', 'rimSat', 'rimCov', 'rimContrast',
+  'outerRimLuma', 'outerRimSat', 'outerRimCov', 'outerRimContrast',
+  'borderFgFrac', 'hvAniso', 'diagAniso', 'topSharpness', 'botSharpness', 'topBlackFrac', 'botBlackFrac',
+];
+
+function makeDefaultSpatial() {
+  const s = { valid: false, centerBlurRatio: 1, topBlurRatio: 1 };
+  for (const k of SPATIAL_NUMERIC_KEYS) s[k] = 0;
+  return s;
+}
+
+const ghostGradeOf = (score) => (score >= 0.70 ? 'severe' : score >= 0.40 ? 'moderate' : score >= 0.15 ? 'mild' : 'none');
+
+function gradeWithHysteresis(curGrade, v, hadValid) {
+  if (!hadValid) return v <= SHARP_MAX ? 'sharp' : v <= SOFT_MAX ? 'soft' : 'blurry';
+  if (curGrade === 'sharp') return v > SOFT_MAX + GRADE_HYST ? 'blurry' : v > SHARP_MAX + GRADE_HYST ? 'soft' : 'sharp';
+  if (curGrade === 'soft') return v <= SHARP_MAX - GRADE_HYST ? 'sharp' : v > SOFT_MAX + GRADE_HYST ? 'blurry' : 'soft';
+  return v <= SHARP_MAX - GRADE_HYST ? 'sharp' : v <= SOFT_MAX - GRADE_HYST ? 'soft' : 'blurry';
+}
+
+function summarizeStepWindow(buf, count) {
+  let sum = 0, sum2 = 0, zeros = 0, max = 0;
+  for (let i = 0; i < count; i++) {
+    const v = buf[i];
+    sum += v; sum2 += v * v;
+    if (v < CADENCE_ZERO_PX) zeros += 1;
+    if (v > max) max = v;
+  }
+  const mean = sum / count, zeroFrac = zeros / count;
+  const cv = mean > 1e-6 ? Math.sqrt(Math.max(0, sum2 / count - mean * mean)) / mean : 0;
+  return { mean, zeroFrac, cv, max };
+}
+
+/** Create a perceptual pop detector + sharpness/fidelity tracker. */
+export function createFidelityTracker({
+  log = 24, ring = 120, nowFn = () => performance.now(), onPop = null, onAnomaly = null, spatialStats = false,
+} = {}) {
+  const maxLog = Math.max(0, Math.floor(Number(log) || 0));
+  const ringCap = Math.max(1, Math.floor(Number(ring) || 120));
+  const onPopCb = typeof onPop === 'function' ? onPop : null;
+  const onAnomalyCb = typeof onAnomaly === 'function' ? onAnomaly : null;
+  const frameRing = new Uint16Array(ringCap);
+
+  let frameSerial = 0, pops = 0, popSeq = 0, nearSeq = 0, anomalySeq = 0, recentPops = 0, lastPopAt = -Infinity;
+  const events = [], nearMisses = [], anomalies = [], lastAnomalyAt = new Map();
+
+  let grade = 'sharp', empiricalBlurGrade = null, ppt = null, pptEma = null, worstPpt = null, curWorstPpt = null, simPpt = null;
+  let canvasUpscale = 1, hadValidPpt = false, simRes = 0, dyeRes = 0, drsScale = 1, canvasW = 0, canvasH = 0;
+  let displayFilter = '', bloomLevels = 0, childActive = false, childSpan = 0, childBlend = 0, filamentSharpness = null;
+  let source = '', readbacks = 0, lastScore = 0, maxScore = 0, maxDL = 0, maxDHF = 0, maxDFine = 0;
+
+  const spatial = makeDefaultSpatial();
+  let prevValidLumaStd = 0, hadValidFrame = false, prevLumaMean = 0, prevMeanEdge = 0;
+  let blankStreak = 0, partialBlankStreak = 0, uhpTopBlurStreak = 0, blankFrames = 0;
+  let whiteSwathStreak = 0, centerBlurStreak = 0, seamStreak = 0, anomalyCount = 0, lastZoomAt = -Infinity;
+  const fineHist = [0, 0, 0];
+  let fineHistCount = 0, prevApp = null, prevApp2 = null, lastAppPop = null;
+
+  let ghostScore = 0, ghostMax = 0, ghostGrade = 'none', ghostStepPx = 0, ghostCopies = 1, mprtBlurPx = 0, scrollVelPx = 0;
+  let ghostFrames = 0, totalGhostFrames = 0, movingFrames = 0, shutterCoveredFrames = 0;
+  let prevGhostStep = 0, lastGhostSampleAt = -Infinity, lastGhostAt = -Infinity, ghostRingPos = 0, ghostSerial = 0;
+  const gSerialBuf = new Int32Array(GHOST_RING).fill(-1);
+  const gScoreBuf = new Float32Array(GHOST_RING), gStepBuf = new Float32Array(GHOST_RING);
+  const gCopiesBuf = new Float32Array(GHOST_RING).fill(1), gMprtBuf = new Float32Array(GHOST_RING);
+  const gVelBuf = new Float32Array(GHOST_RING);
+  const gShutBuf = new Uint8Array(GHOST_RING), gCumFramesBuf = new Int32Array(GHOST_RING);
+  const ghostCheckpoints = new Map();
+
+  const cadSteps = new Float32Array(CADENCE_WIN), kinSteps = new Float32Array(CADENCE_WIN);
+  let cadHead = 0, cadCount = 0, cadStreak = 0, cadStillMs = 0, cadLastT = -Infinity, cadJerks = 0, cadWorstCv = 0, cadWorstZeroFrac = 0;
+  let kinHead = 0, kinCount = 0, kinStreak = 0, kinStillMs = 0, kinLastT = -Infinity;
+  let kinMode = '', kinEma = 0, kinWarmFrames = 0, kinZeroRun = 0, prevKinStep = 0, kinPendingImpulse = null;
+  let suppressUntil = -Infinity, suppressEpoch = 0, keepBlankWatchActive = false, pendingHint = '', pendingHintFrames = 0;
+  const drsSnapTimes = [];
+
+  function pushNearMiss(item) {
+    nearMisses.push({ seq: ++nearSeq, ...item });
+    if (nearMisses.length > NEAR_MISS_CAP) nearMisses.shift();
+  }
+
+  function recordPop(ev, slot = frameSerial % ringCap) {
+    const entry = { seq: ++popSeq, ...ev };
+    pops += 1;
+    lastPopAt = Math.max(lastPopAt, entry.t);
+    frameRing[slot] += 1;
+    recentPops += 1;
+    if (maxLog > 0) { events.push(entry); if (events.length > maxLog) events.shift(); }
+    if (onPopCb) try { onPopCb(entry); } catch { /* ignore */ }
+    return entry;
+  }
+
+  function emitOrNearMiss(t, kind, score, thresh, fields, { refT = lastPopAt, refWindow = REFRACTORY_MS, ringSlot, popExtra = null, suppressedReason = null } = {}) {
+    const supByTime = t < suppressUntil;
+    const supByRef = !supByTime && (t - refT) < refWindow;
+    if (!supByTime && !supByRef && !suppressedReason) {
+      return recordPop({ t, kind, score, thresh, ...fields, ...popExtra }, ringSlot);
+    }
+    pushNearMiss({
+      t, kind, score, thresh, ...fields,
+      suppressed: true,
+      reason: suppressedReason || (supByTime ? 'suppress-window' : 'refractory'),
+    });
+    return null;
+  }
+
+  function recordAnomaly(kind, detail = {}) {
+    const k = String(kind || '').trim();
+    if (!k) return null;
+    const t = Number.isFinite(detail.t) ? detail.t : nowFn();
+    const cooldown = Number.isFinite(detail.cooldownMs) ? detail.cooldownMs : ANOMALY_COOLDOWN_MS;
+    const prevAt = lastAnomalyAt.get(k);
+    if (prevAt !== undefined && t - prevAt < cooldown) return null;
+    lastAnomalyAt.set(k, t);
+    const entry = {
+      seq: ++anomalySeq, t, kind: k,
+      severity: detail.severity || (k === 'blank-screen' || k === 'content-vanished' || k === 'gl-error' ? 'high' : 'medium'),
+      ...detail,
+    };
+    delete entry.cooldownMs;
+    anomalyCount += 1;
+    anomalies.push(entry);
+    if (anomalies.length > ANOMALY_CAP) anomalies.shift();
+    if (onAnomalyCb) try { onAnomalyCb(entry); } catch { /* ignore */ }
+    return entry;
+  }
+
+  function onRedBytes(bytes, meta, nowT, ringSlot) {
+    readbacks += 1;
+    let sumL2 = 0, sumHF2 = 0, sumFine2 = 0, sumW = 0;
+    for (let i = 0; i < 16; i++) {
+      const off = i * 4, w = bytes[off + 3] / 255;
+      if (w <= 0) continue;
+      const bl = bytes[off] / 255, bhf = bytes[off + 1] / 255, bfine = bytes[off + 2] / 255;
+      sumL2 += w * bl * bl; sumHF2 += w * bhf * bhf; sumFine2 += w * bfine * bfine; sumW += w;
+    }
+    const dL = sumW > 0 ? Math.sqrt(sumL2 / sumW) : 0;
+    const dHF = sumW > 0 ? Math.sqrt(sumHF2 / sumW) : 0;
+    const dFine = sumW > 0 ? Math.sqrt(sumFine2 / sumW) : 0;
+    const speed = Math.max(0, meta.speedPx || 0);
+    const compSpeed = meta.zooming ? (Math.max(0, meta.flowPx ?? 0) + 0.12 * Math.max(0, speed - (meta.flowPx ?? 0))) : speed;
+    const isQualityHint = QUALITY_HINT_RE.test(meta.causeHint || '');
+    const shutterMix = meta.shuttering ? (isQualityHint ? 1 : (0.65 + 0.35 * clampVal((speed - 5) / 10, 0, 1))) : 0;
+    const denom = isQualityHint
+      ? ((meta.sliding ? 1.4 : 1.0) + 0.012 * Math.min(compSpeed, 25) + 0.12 * shutterMix)
+      : ((meta.sliding ? 1.85 : 1.0) + 0.028 * compSpeed + 0.24 * shutterMix);
+    const score = Math.max(dL * 2.2, dHF * (1.1 - 0.45 * shutterMix), dFine * ((isQualityHint ? 1.25 : 1.05) - (isQualityHint ? 0.40 : 0.50) * shutterMix)) / denom;
+    const thresh = isQualityHint ? (meta.moving ? 0.14 : 0.12) : (meta.moving ? 0.18 : 0.14);
+
+    lastScore = score;
+    if (score > maxScore) maxScore = score;
+    if (dL > maxDL) maxDL = dL;
+    if (dHF > maxDHF) maxDHF = dHF;
+    if (dFine > maxDFine) maxDFine = dFine;
+
+    const fields = { dL, dHF, dFine, speedPx: speed, ppt: meta.ppt };
+    const kind = meta.causeHint || 'visual-jump';
+    if (score > thresh) emitOrNearMiss(nowT, kind, score, thresh, fields, { ringSlot });
+    else if (score >= thresh * 0.55 || isQualityHint) pushNearMiss({ t: nowT, kind, score, thresh, ...fields, suppressed: nowT < suppressUntil || (nowT - lastPopAt) < REFRACTORY_MS, reason: nowT < suppressUntil ? 'suppress-window' : ((nowT - lastPopAt) < REFRACTORY_MS ? 'refractory' : 'below-threshold') });
+  }
+
+  const glPipe = createFidelityGL({
+    useSpatialStats: Boolean(spatialStats),
+    isQualityHint: (hint) => QUALITY_HINT_RE.test(hint || ''),
+    getEpoch: () => suppressEpoch,
+    getPpt: () => ppt,
+    onRedBytes,
+    onStatsBytes: (bytes, nowT, meta) => ingestSpatialStatsBytes(bytes, nowT, meta),
+  });
+
+  const effectiveGrade = () => (!empiricalBlurGrade || (GRADE_RANK[empiricalBlurGrade] || 0) <= (GRADE_RANK[grade] || 0)) ? grade : empiricalBlurGrade;
+
+  function evaluateVisualAnomalies(st, nowT, opts = {}, meta = null) {
+    const srcOut = opts.source || source;
+    const isBlank = st.lumaStd < 0.015 && (st.blackFrac >= 0.92 || st.flatFrac >= 0.97);
+    if (!opts.skipBlank && isBlank) {
+      blankStreak += 1; blankFrames += 1;
+      if (blankStreak >= 2 && prevValidLumaStd >= 0.05) {
+        recordAnomaly('content-vanished', { t: nowT, lumaMean: +st.lumaMean.toFixed(3), lumaStd: +st.lumaStd.toFixed(4), prevLumaStd: +prevValidLumaStd.toFixed(4), blackFrac: +st.blackFrac.toFixed(3), source: srcOut });
+      } else if ((hadValidFrame ? blankStreak >= 2 : blankStreak >= 6) && (nowT >= suppressUntil || keepBlankWatchActive)) {
+        recordAnomaly('blank-screen', { t: nowT, lumaMean: +st.lumaMean.toFixed(3), lumaStd: +st.lumaStd.toFixed(4), blackFrac: +st.blackFrac.toFixed(3), flatFrac: +st.flatFrac.toFixed(3), source: srcOut });
+      }
+    } else {
+      blankStreak = 0;
+      if (st.lumaStd >= 0.03) { prevValidLumaStd = st.lumaStd; hadValidFrame = true; }
+    }
+
+    const hasDiscMaskNow = Boolean(meta?.isHyperbolicDisc || (Array.isArray(meta?.discMask) && meta.discMask[0] > 0 && meta.discMask[1] > 0));
+    if (!hasDiscMaskNow && st.lumaStd >= 0.04 && ((Number.isFinite(st.botBlackFrac) && st.botBlackFrac >= 0.90) || (Number.isFinite(st.topBlackFrac) && st.topBlackFrac >= 0.90))) {
+      if (++partialBlankStreak >= 3 && nowT >= suppressUntil) {
+        recordAnomaly('partial-blank', { t: nowT, topBlackFrac: Number.isFinite(st.topBlackFrac) ? +st.topBlackFrac.toFixed(3) : 0, botBlackFrac: Number.isFinite(st.botBlackFrac) ? +st.botBlackFrac.toFixed(3) : 0, lumaStd: +st.lumaStd.toFixed(4), source: srcOut });
+      }
+    } else partialBlankStreak = 0;
+
+    const srcName = String(srcOut || ''), isFluidSrc = srcName.startsWith('fluid');
+    if (isFluidSrc && nowT >= suppressUntil + 1500 && st.whiteFrac >= 0.35 && st.flatFrac >= 0.70) {
+      if (++whiteSwathStreak >= 4) recordAnomaly('white-swath', { t: nowT, whiteFrac: +st.whiteFrac.toFixed(3), flatFrac: +st.flatFrac.toFixed(3), ppt: ppt !== null ? +ppt.toFixed(2) : null, source: srcName });
+    } else whiteSwathStreak = 0;
+
+    const isSphereSrcNow = srcName === 'fluid-s';
+    const physPpt = Number.isFinite(meta?.worstPpt) ? meta.worstPpt : (Number.isFinite(meta?.ppt) ? meta.ppt : (curWorstPpt !== null ? curWorstPpt : ppt));
+    const childCoveredSharp = childActive && (physPpt === null || physPpt <= 1.25);
+    const catmullDyeSharp = displayFilter === 'catmull'
+      && physPpt !== null && physPpt <= SHARP_MAX
+      && (simPpt === null || simPpt <= 9.5)
+      && !(Number.isFinite(st.imgSharpness) && st.imgSharpness > 0 && st.imgSharpness < 0.11);
+    const simRefined = childCoveredSharp || catmullDyeSharp;
+    const simMismatch = simPpt !== null && simPpt > (isSphereSrcNow ? 3.0 : 3.2) && !simRefined && grade !== 'blurry';
+    const physMismatch = physPpt !== null && physPpt > SOFT_MAX + GRADE_HYST && grade !== 'blurry';
+    const isLightSparseGround = (st.lumaMean >= 0.78 && st.whiteFrac >= 0.65)
+      || (st.lumaMean >= 0.74 && st.whiteFrac >= 0.45 && st.flatFrac >= 0.75)
+      || (st.lumaMean >= 0.74 && st.flatFrac >= 0.78 && st.blackFrac < 0.15 && !((simMismatch || physMismatch) && st.whiteFrac < 0.35 && st.meanEdge >= 0.035));
+
+    const shutterActive = Boolean(meta?.shuttering);
+    if (!shutterActive && (opts?.isUhPlane || meta?.isUhPlane) && Number.isFinite(st.botSharpness) && Number.isFinite(st.topBlurRatio) && st.botSharpness >= 0.05 && st.topBlurRatio < 0.42 && st.lumaStd >= 0.04) {
+      if (++uhpTopBlurStreak >= 3) recordAnomaly('uhp-top-blur', { t: nowT, topSharpness: +st.topSharpness.toFixed(4), botSharpness: +st.botSharpness.toFixed(4), topBlurRatio: +st.topBlurRatio.toFixed(3), source: srcOut });
+    } else if (!shutterActive) uhpTopBlurStreak = 0;
+
+    const centerRatioLimit = (physPpt !== null && physPpt <= SHARP_MAX && !simMismatch && !physMismatch) ? 0.45 : 0.52;
+    const centerPixelated = st.edgeSharpness >= 0.05 && st.centerBlurRatio > 0 && st.centerBlurRatio < centerRatioLimit;
+    const nativeFluidSharp = isFluidSrc && physPpt !== null && physPpt <= SHARP_MAX && !physMismatch && !simMismatch;
+    const globalSharpnessThreshold = nativeFluidSharp ? 0.34 : ((simMismatch || physMismatch) ? 0.55 : 0.45);
+    const lowLap = Number.isFinite(st.lapSharpness) && st.lapSharpness < 0.28 && !(nativeFluidSharp && st.centerBlurRatio >= 0.75);
+    const minMeanEdge = (physMismatch || (isSphereSrcNow && simMismatch)) ? 0.022 : 0.05;
+    const globalBlurry = st.meanEdge >= minMeanEdge && (st.imgSharpness < globalSharpnessThreshold || lowLap);
+    const effUnrefinedPpt = Math.max(
+      physPpt !== null ? physPpt : 0,
+      (!simRefined && simPpt !== null) ? simPpt : 0,
+    );
+    const crispAnalytical = (srcName === 'waves' || srcName === 'surface') && physPpt !== null && physPpt <= 1.05 && !physMismatch;
+    const crispSmallPpt = crispAnalytical || (physPpt !== null && physPpt <= SHARP_MAX && st.centerBlurRatio >= 0.85 && !simMismatch && !physMismatch);
+    const degradedCenterRatio = centerPixelated || (st.centerBlurRatio > 0 && st.centerBlurRatio < 0.85 && (simMismatch || physMismatch || effUnrefinedPpt > 2.2));
+    const unrefinedPixelation = effUnrefinedPpt > 2.2 && globalBlurry;
+    const canEmitCenterPixelated = !crispSmallPpt && (degradedCenterRatio || unrefinedPixelation);
+
+    if (!shutterActive && !meta?.isHyperbolicDisc && !isLightSparseGround && st.lumaStd >= 0.04 && (grade === 'sharp' || simMismatch || physMismatch) && !crispSmallPpt && (centerPixelated || globalBlurry)) {
+      centerBlurStreak += 1;
+      const fastBlur = (isSphereSrcNow && simMismatch && st.imgSharpness < 0.35) || (physMismatch && st.imgSharpness < 0.30);
+      const childBlurMismatch = childActive && (centerPixelated || physMismatch || simMismatch);
+      const fluidEmpiricalBlur = isFluidSrc && !meta?.isHyperbolicDisc && ((!simRefined && (physPpt === null || physPpt > SHARP_MAX) && ((centerPixelated && st.centerBlurRatio < 0.40) || st.imgSharpness < 0.34)) || (centerPixelated && st.centerBlurRatio < 0.35 && st.edgeSharpness >= 0.08));
+      if (centerBlurStreak >= (fastBlur ? 2 : 3)) {
+        if (simMismatch || physMismatch || childBlurMismatch) {
+          empiricalBlurGrade = ((centerPixelated && st.centerBlurRatio < 0.35) || (Number.isFinite(st.lapSharpness) && st.lapSharpness < 0.18) || st.imgSharpness < 0.32) ? 'blurry' : 'soft';
+        } else if (fluidEmpiricalBlur) {
+          empiricalBlurGrade = (st.imgSharpness < 0.26 || st.centerBlurRatio < 0.32) ? 'blurry' : 'soft';
+        } else if (uhpTopBlurStreak < 3) empiricalBlurGrade = null;
+        if (canEmitCenterPixelated) {
+          recordAnomaly('center-pixelated', {
+            t: nowT, centerBlurRatio: +st.centerBlurRatio.toFixed(3), centerSharpness: +st.centerSharpness.toFixed(4),
+            edgeSharpness: +st.edgeSharpness.toFixed(4), imgSharpness: +st.imgSharpness.toFixed(3), reportedGrade: grade,
+            ppt: ppt !== null ? +ppt.toFixed(2) : null, worstPpt: physPpt !== null ? +physPpt.toFixed(2) : null, simPpt: simPpt !== null ? +simPpt.toFixed(2) : null, source: srcOut,
+          });
+        }
+      } else if (!(simMismatch || physMismatch || childBlurMismatch || fluidEmpiricalBlur) && uhpTopBlurStreak < 3) empiricalBlurGrade = null;
+    } else if (!shutterActive) {
+      centerBlurStreak = 0;
+      if ((crispSmallPpt || (!centerPixelated && !globalBlurry)) && st.lumaStd >= 0.04 && uhpTopBlurStreak < 3) empiricalBlurGrade = null;
+    }
+
+    if (uhpTopBlurStreak >= 3 && (GRADE_RANK[empiricalBlurGrade] || 0) < GRADE_RANK.soft) empiricalBlurGrade = 'soft';
+    if (!isLightSparseGround && st.seamScore >= 0.15) { if (++seamStreak >= 2) recordAnomaly('center-seam', { t: nowT, seamScore: +st.seamScore.toFixed(3), source: srcOut }); }
+    else seamStreak = 0;
+
+    const circularOrRosette = Boolean(meta?.isCircularOrRosette || hasDiscMaskNow);
+    const discFitsInside = !(Array.isArray(meta?.discMask) && (meta.discMask[0] >= 0.49 || meta.discMask[1] >= 0.49));
+    if (circularOrRosette && discFitsInside && nowT >= suppressUntil && Number.isFinite(st.borderFgFrac) && st.borderFgFrac > 0.08 && st.flatFrac > 0.65) {
+      recordAnomaly('border-stray-ink', { t: nowT, borderFgFrac: +st.borderFgFrac.toFixed(3), flatFrac: +st.flatFrac.toFixed(3), source: srcOut });
+    }
+  }
+
+  function evaluateAppearancePop(st, nowT, meta = null, opts = {}) {
+    const curRenderPath = String(meta?.renderPath || '');
+    const curApp = {
+      t: nowT, renderPath: curRenderPath, lumaMean: st.lumaMean, lumaStd: st.lumaStd, lumaContrast: st.lumaContrast,
+      bgLuma: st.bgLuma, meanEdge: st.meanEdge, meanFine: st.meanFine, fgCov: st.fgCov, inkMass: st.inkMass,
+      satMean: st.satMean, rgMean: st.rgMean, ybMean: st.ybMean, blockRgb: st.blockRgb, blockChroma: st.blockChroma,
+      rimLuma: st.rimLuma, rimSat: st.rimSat, rimCov: st.rimCov, rimContrast: st.rimContrast,
+      outerRimLuma: st.outerRimLuma, outerRimSat: st.outerRimSat, outerRimCov: st.outerRimCov, outerRimContrast: st.outerRimContrast,
+      hvAniso: st.hvAniso, diagAniso: st.diagAniso, botBlackFrac: st.botBlackFrac, topBlackFrac: st.topBlackFrac,
+    };
+    if (nowT < suppressUntil || !prevApp) { prevApp = curApp; prevApp2 = null; return; }
+
+    const dtMs = nowT - prevApp.t, srcName = String(opts?.source || source || ''), isFluid = srcName.startsWith('fluid');
+    if (!(dtMs > 0) || (isFluid && dtMs > 250)) { prevApp2 = null; prevApp = curApp; return; }
+
+    const prevRenderPath = String(prevApp.renderPath || '');
+    const renderPathChanged = Boolean(curRenderPath && prevRenderPath && curRenderPath !== prevRenderPath);
+    const hintStr = String(meta?.causeHint || pendingHint || ''), isQualityHint = QUALITY_HINT_RE.test(hintStr);
+    const lodOrZoomSnap = Boolean(meta?.lodChanged || meta?.zoomSettled || hintStr === 'lod-switch' || hintStr === 'quality-switch');
+    const pathOrSnap = renderPathChanged || lodOrZoomSnap || Boolean(meta?.restSnap || meta?.motionOnset || meta?.blurChanged || meta?.drsChanged || isQualityHint);
+    const hasFluidHint = Boolean(hintStr && hintStr !== 'visual-jump') || pathOrSnap;
+    const hasDiscMask = Boolean(meta?.isHyperbolicDisc || (Array.isArray(meta?.discMask) && meta.discMask[0] > 0 && meta.discMask[1] > 0));
+
+    const dL = st.lumaMean - prevApp.lumaMean, dHF = st.meanEdge - prevApp.meanEdge, dFine = st.meanFine - prevApp.meanFine;
+    const hasFg = Number.isFinite(st.fgCov) && Number.isFinite(prevApp.fgCov), dFg = hasFg ? st.fgCov - prevApp.fgCov : 0;
+    const hasInk = Number.isFinite(st.inkMass) && Number.isFinite(prevApp.inkMass), dInk = hasInk ? st.inkMass - prevApp.inkMass : 0;
+    const hasSat = Number.isFinite(st.satMean) && Number.isFinite(prevApp.satMean), dSat = hasSat ? st.satMean - prevApp.satMean : 0;
+    const hasOpp = Number.isFinite(st.rgMean) && Number.isFinite(prevApp.rgMean) && Number.isFinite(st.ybMean) && Number.isFinite(prevApp.ybMean);
+    const dRg = hasOpp ? st.rgMean - prevApp.rgMean : 0, dYb = hasOpp ? st.ybMean - prevApp.ybMean : 0, dOpp = hasOpp ? Math.hypot(dRg, dYb) : 0;
+    let blkColorDelta = 0, blkChromaDelta = 0;
+    if (st.blockRgb && prevApp.blockRgb && st.blockChroma && prevApp.blockChroma) {
+      for (let b = 0; b < 16; b++) {
+        const o3 = b * 3, o2 = b * 2;
+        blkColorDelta = Math.max(blkColorDelta, Math.hypot(st.blockRgb[o3] - prevApp.blockRgb[o3], st.blockRgb[o3 + 1] - prevApp.blockRgb[o3 + 1], st.blockRgb[o3 + 2] - prevApp.blockRgb[o3 + 2]));
+        blkChromaDelta = Math.max(blkChromaDelta, Math.hypot(st.blockChroma[o2] - prevApp.blockChroma[o2], st.blockChroma[o2 + 1] - prevApp.blockChroma[o2 + 1]));
+      }
+    }
+    const hasRim = st.rimLuma !== undefined && prevApp.rimLuma !== undefined && Number.isFinite(st.rimContrast) && Number.isFinite(prevApp.rimContrast);
+    const dRimL = hasRim ? st.rimLuma - prevApp.rimLuma : 0;
+    const dRimSat = hasRim && Number.isFinite(st.rimSat) && Number.isFinite(prevApp.rimSat) ? st.rimSat - prevApp.rimSat : 0;
+    const dRimC = hasRim ? st.rimContrast - prevApp.rimContrast : 0;
+    const dRimFg = hasRim && Number.isFinite(st.rimCov) && Number.isFinite(prevApp.rimCov) ? st.rimCov - prevApp.rimCov : 0;
+    const hasOuterRim = Number.isFinite(st.outerRimContrast) && Number.isFinite(prevApp.outerRimContrast);
+    const dOuterRimC = hasOuterRim ? st.outerRimContrast - prevApp.outerRimContrast : 0;
+    const dOuterRimL = hasOuterRim && Number.isFinite(st.outerRimLuma) && Number.isFinite(prevApp.outerRimLuma) ? st.outerRimLuma - prevApp.outerRimLuma : 0;
+    const dOuterRimSat = hasOuterRim && Number.isFinite(st.outerRimSat) && Number.isFinite(prevApp.outerRimSat) ? st.outerRimSat - prevApp.outerRimSat : 0;
+
+    let best = null, bestNear = null;
+    const consider = (kind, score, thresh, sign, d1, dPrev) => {
+      const ratio = thresh > 0 ? score / thresh : 0;
+      if (isFluid && !hasFluidHint && kind !== 'blank-pop' && kind !== 'partial-blank-pop') {
+        if (!prevApp2 || !Number.isFinite(dPrev) || Math.abs(d1 - dPrev) < 0.75 * Math.abs(d1)) return;
+      }
+      const cand = { kind, score, thresh, ratio, sign };
+      if (!bestNear || ratio > bestNear.ratio) bestNear = cand;
+      if (ratio >= 1.0 && (!best || ratio > best.ratio)) best = cand;
+    };
+
+    const abruptBlankPop = prevApp.lumaStd >= 0.05 && st.lumaStd < 0.015 && (!isFluid || !meta?.zooming)
+      && (st.blackFrac >= 0.88 || (st.flatFrac >= 0.96 && (st.lumaMean < 0.04 || st.lumaMean > 0.96)) || (st.lumaMean < 0.02 && prevApp.lumaMean >= 0.08));
+    const partialBlankPop = !hasDiscMask && Number.isFinite(prevApp.botBlackFrac) && Number.isFinite(st.botBlackFrac) && prevApp.botBlackFrac < 0.45 && st.botBlackFrac >= 0.88;
+
+    if (abruptBlankPop) best = bestNear = { kind: 'blank-pop', score: 1.0, thresh: 0.5, ratio: 2.0, sign: -1 };
+    else if (partialBlankPop) best = bestNear = { kind: 'partial-blank-pop', score: st.botBlackFrac, thresh: 0.88, ratio: st.botBlackFrac / 0.88, sign: -1 };
+    else if (prevApp.lumaStd < 0.015 && st.lumaStd < 0.015 && prevApp.lumaMean < 0.05 && st.lumaMean < 0.05) { prevApp2 = prevApp; prevApp = curApp; return; }
+    else {
+      const allowScalePop = !meta?.zooming || renderPathChanged || lodOrZoomSnap || Boolean(meta?.drsChanged || isQualityHint);
+      const prevDelta = (k) => (prevApp2 && Number.isFinite(prevApp2[k]) ? prevApp[k] - prevApp2[k] : NaN);
+
+      if (!isFluid && allowScalePop && (hasFg || hasInk)) {
+        const denseFullBleed = srcName === 'pebbles' || ((prevApp.fgCov ?? 0) >= 0.85 && (st.fgCov ?? 0) >= 0.85);
+        if (!denseFullBleed || (Math.abs(dFg) >= 0.12 && Math.abs(dSat) >= 0.04)) {
+          const minRelFg = pathOrSnap ? 0.14 : 0.16, minRelInk = pathOrSnap ? 0.18 : 0.24;
+          const rFg = hasFg ? Math.min(Math.abs(dFg) / (pathOrSnap ? 0.055 : 0.065), (Math.abs(dFg) / Math.max(0.15, prevApp.fgCov)) / minRelFg) : 0;
+          const dBgL = Number.isFinite(st.bgLuma) && Number.isFinite(prevApp.bgLuma) ? Math.abs(st.bgLuma - prevApp.bgLuma) : 0;
+          const rInk = (hasInk && dBgL <= 0.04 && (Math.min(prevApp.fgCov ?? 1, st.fgCov ?? 1) < 0.25 || Math.abs(dL) >= 0.008))
+            ? Math.min(Math.abs(dInk) / (pathOrSnap ? 0.008 : 0.014), (Math.abs(dInk) / Math.max(0.015, prevApp.inkMass)) / minRelInk) : 0;
+          if (rInk > rFg) consider('thickness-pop', rInk * minRelInk, minRelInk, dInk >= 0 ? 1 : -1, dInk, prevDelta('inkMass'));
+          else if (hasFg) consider('thickness-pop', rFg * minRelFg, minRelFg, dFg >= 0 ? 1 : -1, dFg, prevDelta('fgCov'));
+        }
+      }
+
+      if (!isFluid && allowScalePop && (hasSat || hasOpp)) {
+        const steadyMoving = Boolean(meta?.moving && !pathOrSnap);
+        const flat = Math.abs(dL) < 0.015 && Math.abs(dHF) < 0.015 && Math.abs(dFine) < 0.015;
+        const minRelSat = steadyMoving ? (flat ? 0.45 : 0.28) : (pathOrSnap ? 0.15 : 0.18);
+        const rSat = hasSat ? Math.min(Math.abs(dSat) / (steadyMoving ? (flat ? 0.08 : 0.04) : (pathOrSnap ? 0.020 : 0.024)), (Math.abs(dSat) / Math.max(0.06, prevApp.satMean)) / minRelSat) : 0;
+        const minOpp = steadyMoving ? (flat ? 0.14 : 0.075) : (pathOrSnap ? 0.022 : 0.032), rOpp = hasOpp ? dOpp / minOpp : 0;
+        const allowBlkChroma = !meta?.moving || (Number.isFinite(meta?.stepPx) && meta.stepPx < 0.05 && !meta?.sliding) || (!Number.isFinite(meta?.stepPx) && pathOrSnap);
+        const minBlk = pathOrSnap ? 0.06 : 0.095, rBlk = (allowBlkChroma && blkChromaDelta > 0 && blkColorDelta >= minBlk) ? blkChromaDelta / minBlk : 0;
+        const signC = (dSat !== 0 ? dSat : (dRg + dYb)) >= 0 ? 1 : -1;
+        if (rBlk >= rSat && rBlk >= rOpp && rBlk > 0) consider('chroma-pop', blkChromaDelta, minBlk, signC, blkChromaDelta, NaN);
+        else if (rOpp > rSat) consider('chroma-pop', dOpp, minOpp, signC, dOpp, NaN);
+        else if (hasSat) consider('chroma-pop', rSat * minRelSat, minRelSat, dSat >= 0 ? 1 : -1, dSat, prevDelta('satMean'));
+      }
+
+      const rimVisible = !(Array.isArray(meta?.discMask) && (meta.discMask[0] >= 0.49 || meta.discMask[1] >= 0.49));
+      if (hasDiscMask && rimVisible && hasRim && !meta?.zooming && (st.rimContrast >= 0.03 || prevApp.rimContrast >= 0.03 || (hasOuterRim && (st.outerRimContrast >= 0.03 || prevApp.outerRimContrast >= 0.03)))) {
+        const flMov = isFluid && !hasFluidHint && meta?.moving;
+        const minRSat = pathOrSnap ? 0.15 : (flMov ? 0.45 : 0.20), minRC = pathOrSnap ? 0.15 : (flMov ? 0.45 : 0.18), minROut = pathOrSnap ? 0.14 : (flMov ? 0.45 : 0.18);
+        const rRimSat = Math.min(Math.abs(dRimSat) / (flMov ? 0.050 : 0.022), (Math.abs(dRimSat) / Math.max(0.05, prevApp.rimSat)) / minRSat);
+        const rRimC = Math.min(Math.abs(dRimC) / (flMov ? 0.055 : 0.018), (Math.abs(dRimC) / Math.max(0.05, prevApp.rimContrast)) / minRC, Math.max(Math.abs(dRimL) / (flMov ? 0.050 : 0.015), Math.abs(dRimFg) / 0.06));
+        const rOuterC = hasOuterRim ? Math.min(Math.abs(dOuterRimC) / (pathOrSnap ? 0.015 : (flMov ? 0.055 : 0.018)), (Math.abs(dOuterRimC) / Math.max(0.04, prevApp.outerRimContrast)) / minROut, Math.max(Math.abs(dOuterRimL) / (flMov ? 0.050 : 0.012), Math.abs(dOuterRimSat) / (flMov ? 0.050 : 0.018))) : 0;
+        if (rOuterC > rRimSat && rOuterC > rRimC) consider('rim-intensity-pop', rOuterC * minROut, minROut, dOuterRimC >= 0 ? 1 : -1, dOuterRimC, prevDelta('outerRimContrast'));
+        else if (rRimSat >= rRimC) consider('rim-intensity-pop', rRimSat * minRSat, minRSat, dRimSat >= 0 ? 1 : -1, dRimSat, prevDelta('rimSat'));
+        else consider('rim-intensity-pop', rRimC * minRC, minRC, dRimC >= 0 ? 1 : -1, dRimC, prevDelta('rimContrast'));
+      }
+
+      const lumaSign = (Number.isFinite(st.lumaContrast) && Number.isFinite(prevApp.lumaContrast) && Math.abs(st.lumaContrast - prevApp.lumaContrast) >= 0.015)
+        ? (st.lumaContrast >= prevApp.lumaContrast ? 1 : -1) : (dL >= 0 ? 1 : -1);
+      if (!isFluid && allowScalePop) {
+        const hasAux = Math.abs(dFg) >= 0.05 || Math.abs(dSat) >= 0.02 || pathOrSnap, lThresh = hasAux ? 0.026 : 0.045;
+        const rLuma = Math.max(Math.abs(dL) / 0.045, hasAux ? Math.abs(dL) / 0.026 : Math.min(Math.abs(dL) / 0.026, Math.max(Math.abs(dFg) / 0.05, Math.abs(dSat) / 0.02)));
+        consider('luma-pop', rLuma * lThresh, lThresh, lumaSign, dL, prevDelta('lumaMean'));
+      } else if (!meta?.zooming && Math.abs(dL) >= 0.12) {
+        consider('luma-pop', Math.abs(dL), 0.12, lumaSign, dL, prevDelta('lumaMean'));
+      }
+
+      if (!isFluid && allowScalePop) {
+        const relFine = Math.abs(dFine) / Math.max(0.035, prevApp.meanFine);
+        const fineAbsMin = lodOrZoomSnap ? 0.018 : 0.028;
+        const fineRelMin = lodOrZoomSnap ? 0.16 : 0.22;
+        const rSharp = Math.min(Math.abs(dFine) / fineAbsMin, relFine / fineRelMin, (pathOrSnap || meta?.zooming) ? Infinity : Math.max(Math.abs(dL) / 0.02, Math.abs(dSat) / 0.018));
+        consider('sharpness-pop', rSharp * fineRelMin, fineRelMin, dFine >= 0 ? 1 : -1, dFine, prevDelta('meanFine'));
+      }
+
+      if (!isFluid && Number.isFinite(st.diagAniso) && Number.isFinite(prevApp.diagAniso) && Number.isFinite(st.hvAniso) && Number.isFinite(prevApp.hvAniso)) {
+        const dDiag = st.diagAniso - prevApp.diagAniso, dHv = st.hvAniso - prevApp.hvAniso, useDiag = Math.abs(dDiag) >= Math.abs(dHv);
+        const rStruct = Math.min(Math.max(Math.abs(dDiag), Math.abs(dHv)) / 0.24, Math.max(st.meanEdge, prevApp.meanEdge) / 0.04);
+        consider('structure-pop', rStruct * 0.24, 0.24, (useDiag ? dDiag : dHv) >= 0 ? 1 : -1, useDiag ? dDiag : dHv, prevDelta(useDiag ? 'diagAniso' : 'hvAniso'));
+      }
+    }
+
+    const speedVal = Number.isFinite(meta?.stepPx) ? meta.stepPx : (Number.isFinite(meta?.speedPx) ? meta.speedPx : 0);
+    const pptVal = meta?.ppt ?? ppt;
+    const appFields = { dL, dHF, dFine, dFg, dInk, dSat, dOpp, blkColorDelta, dRimL, dRimSat, dRimC, dOuterRimC, speedPx: speedVal, ppt: pptVal };
+
+    if (best) {
+      const sign = best.sign || 0, isOpposite = sign !== 0 && lastAppPop !== null && sign === -lastAppPop.sign;
+      if (best.score > maxScore) maxScore = best.score;
+      if (Math.abs(dL) > maxDL) maxDL = Math.abs(dL);
+      if (Math.abs(dHF) > maxDHF) maxDHF = Math.abs(dHF);
+      if (Math.abs(dFine) > maxDFine) maxDFine = Math.abs(dFine);
+      const dtLastPop = lastAppPop ? nowT - lastAppPop.t : Infinity;
+      const prevRevs = lastAppPop?.recentReversals ? lastAppPop.recentReversals.filter((rt) => nowT - rt <= 800) : [];
+      if (isOpposite && dtLastPop <= 800) prevRevs.push(nowT);
+      const flicker = Boolean((isOpposite && dtLastPop <= 320 && !meta?.restSnap) || prevRevs.length >= 2);
+      const midMotion = Boolean(meta?.moving || meta?.sliding || meta?.zooming || speedVal > 0);
+      const explicitSwitchKind = (hintStr === 'lod-switch' || hintStr === 'quality-switch') ? hintStr : (meta?.lodChanged ? 'lod-switch' : (meta?.zoomSettled ? 'quality-switch' : ''));
+      const popKind = (flicker && midMotion && !meta?.restSnap) ? 'flicker-pop' : (explicitSwitchKind || best.kind);
+      const emitted = emitOrNearMiss(nowT, popKind, best.score, best.thresh, appFields, {
+        refT: lastAppPop ? Math.max(lastAppPop.t, lastPopAt) : lastPopAt,
+        refWindow: isOpposite ? 40 : REFRACTORY_MS,
+        popExtra: { channel: best.kind, direction: sign >= 0 ? 'restore' : 'drop', flicker, renderPathFrom: prevRenderPath, renderPathTo: curRenderPath },
+      });
+      if (emitted) lastAppPop = { t: nowT, channel: best.kind, sign, recentReversals: prevRevs };
+    } else if (bestNear && bestNear.ratio >= 0.65) {
+      if (bestNear.score > maxScore) maxScore = bestNear.score;
+      pushNearMiss({ t: nowT, kind: bestNear.kind, score: bestNear.score, thresh: bestNear.thresh, dL, dHF, dFine, dFg, dSat, dRimL, dRimSat, dRimC, speedPx: speedVal, ppt: pptVal, suppressed: false, reason: 'below-threshold' });
+    }
+    prevApp2 = prevApp; prevApp = curApp;
+  }
+
+  function applySpatialSnapshot(st, nowT, meta = null, opts = {}) {
+    prevLumaMean = spatial.lumaMean; prevMeanEdge = spatial.meanEdge;
+    spatial.valid = true;
+    for (const k of SPATIAL_NUMERIC_KEYS) {
+      if (k === 'seamScore') { if (Number.isFinite(st.seamScore)) spatial.seamScore = st.seamScore; }
+      else if (k.startsWith('outerRim')) {
+        const baseK = 'rim' + k.slice(8);
+        spatial[k] = Number.isFinite(st[k]) ? st[k] : spatial[baseK];
+      } else {
+        spatial[k] = Number.isFinite(st[k]) ? st[k] : 0;
+      }
+    }
+    spatial.centerBlurRatio = st.centerBlurRatio;
+    spatial.topBlurRatio = Number.isFinite(st.topBlurRatio) ? st.topBlurRatio : 1;
+
+    fineHist[0] = fineHist[1]; fineHist[1] = fineHist[2]; fineHist[2] = st.meanFine; fineHistCount += 1;
+    if (fineHistCount >= 3 && !opts.skipZoomPop) {
+      const e2 = fineHist[0], e1 = fineHist[1], e0 = fineHist[2], d1 = e0 - e1, d2 = d1 - (e1 - e2);
+      const relStep = Math.abs(d1) / Math.max(0.035, e1);
+      const isZoomCtx = Boolean(meta?.zooming || QUALITY_HINT_RE.test(meta?.causeHint || '') || (nowT - lastZoomAt <= 450));
+      const zFields = { dL: Math.abs(spatial.lumaMean - prevLumaMean), dHF: Math.abs(spatial.meanEdge - prevMeanEdge), dFine: Math.abs(d1), d2Fine: d2, speedPx: Math.max(0, meta?.flowPx ?? meta?.speedPx ?? 0), ppt: meta?.ppt ?? ppt };
+      if (isZoomCtx && Math.abs(d1) >= 0.016 && relStep >= 0.22 && Math.abs(d2) >= 0.014) {
+        const zScore = Math.min(1.5, relStep * 0.85);
+        const kind = QUALITY_HINT_RE.test(meta?.causeHint || '') ? meta.causeHint : (d1 > 0 ? 'zoom-sharpen-pop' : 'zoom-blur-pop');
+        if (zScore > maxScore) maxScore = zScore;
+        if (Math.abs(d1) > maxDFine) maxDFine = Math.abs(d1);
+        emitOrNearMiss(nowT, kind, zScore, 0.22, zFields, { popExtra: { direction: d1 > 0 ? 'sharpen' : 'blur' } });
+      } else if (isZoomCtx && relStep >= 0.14) {
+        const zScore = Math.min(1.5, relStep * 0.85);
+        if (zScore > maxScore) maxScore = zScore;
+        pushNearMiss({ t: nowT, kind: d1 > 0 ? 'zoom-sharpen-pop' : 'zoom-blur-pop', score: zScore, thresh: 0.22, ...zFields, suppressed: false, reason: 'below-threshold' });
+      }
+    }
+    evaluateAppearancePop(st, nowT, meta, opts);
+    evaluateVisualAnomalies(st, nowT, opts, meta);
+  }
+
+  function ingestSpatialStatsBytes(buf, nowT, meta = null) {
+    const dm = Array.isArray(meta?.discMask) && Number.isFinite(meta.discMask[0]) && Number.isFinite(meta.discMask[1]) && meta.discMask[0] > 0 && meta.discMask[1] > 0 ? meta.discMask : null;
+    const calc = (useMask) => {
+      let sumW = 0, sumL = 0, sumL2 = 0, sumE = 0, sumF = 0, sumFlat = 0, blackW = 0, whiteW = 0, innerFine = 0, innerW = 0, outerFine = 0, outerW = 0;
+      for (let i = 0; i < 16; i++) {
+        const bx = i & 3, by = i >> 2;
+        let w = 1;
+        if (useMask && dm) {
+          const q = Math.hypot(((bx + 0.5) / 4 - 0.5) / dm[0], ((by + 0.5) / 4 - 0.5) / dm[1]);
+          if (q >= 1.04) continue;
+          if (q > 0.72) { const t = (1.04 - q) / 0.32; w = t * t * (3 - 2 * t); }
+        }
+        const o = i * 4, l = buf[o] / 255, e = buf[o + 1] / 255, f = buf[o + 2] / 255, fl = buf[o + 3] / 255;
+        sumW += w; sumL += l * w; sumL2 += l * l * w; sumE += e * w; sumF += f * w; sumFlat += fl * w;
+        if (l < 0.03 && e < 0.015) blackW += w;
+        if (l > 0.88 && f < 0.03) whiteW += w;
+        if ((bx === 1 || bx === 2) && (by === 1 || by === 2)) { innerFine += f * w; innerW += w; }
+        else { outerFine += f * w; outerW += w; }
+      }
+      return { sumW, sumL, sumL2, sumE, sumF, sumFlat, blackW, whiteW, innerFine, innerW, outerFine, outerW };
+    };
+    let s = calc(true);
+    if (s.sumW < 0.5) s = calc(false);
+    const denom = Math.max(1e-6, s.sumW), meanL = s.sumL / denom, meanE = s.sumE / denom, meanF = s.sumF / denom;
+    const cSharp = s.innerW > 0 ? s.innerFine / s.innerW : meanF, eSharp = s.outerW > 0 ? s.outerFine / s.outerW : meanF;
+    let rimLumaSum = 0, rimEdgeSum = 0, rimFineSum = 0, rimCnt = 0, coreLumaSum = 0, coreCnt = 0, topFineSum = 0, topCnt = 0, botFineSum = 0, botCnt = 0;
+    const blkLumas = [];
+    for (let i = 0; i < 16; i++) {
+      const bx = i & 3, by = i >> 2, o = i * 4, l = buf[o] / 255, e = buf[o + 1] / 255, f = buf[o + 2] / 255;
+      const q = dm ? Math.hypot(((bx + 0.5) / 4 - 0.5) / dm[0], ((by + 0.5) / 4 - 0.5) / dm[1]) : 0;
+      const inRim = dm ? (q >= 0.68 && q <= 1.04) : (bx === 0 || bx === 3 || by === 0 || by === 3);
+      const inCore = dm ? (q < 0.68) : !inRim;
+      if (inRim) { rimLumaSum += l; rimEdgeSum += e; rimFineSum += f; rimCnt += 1; }
+      else if (inCore) { coreLumaSum += l; coreCnt += 1; }
+      if (by === 0) { topFineSum += f; topCnt += 1; }
+      else if (by === 3) { botFineSum += f; botCnt += 1; }
+      if (!dm || q < 1.04) blkLumas.push(l);
+    }
+    if (blkLumas.length === 0) for (let i = 0; i < 16; i++) blkLumas.push(buf[i * 4] / 255);
+    blkLumas.sort((a, b) => a - b);
+    const bgLumaVal = blkLumas[Math.min(blkLumas.length - 1, Math.max(0, Math.floor((blkLumas.length - 1) * (meanL < 0.5 ? 0.15 : 0.85))))];
+    const rimLumaVal = rimCnt > 0 ? rimLumaSum / rimCnt : meanL, topSharpVal = topCnt > 0 ? topFineSum / topCnt : meanF, botSharpVal = botCnt > 0 ? botFineSum / botCnt : meanF;
+    applySpatialSnapshot({
+      lumaMean: meanL, lumaStd: Math.sqrt(Math.max(0, s.sumL2 / denom - meanL * meanL) + 0.25 * meanE * meanE),
+      blackFrac: s.blackW / denom, whiteFrac: s.whiteW / denom, flatFrac: s.sumFlat / denom,
+      meanEdge: meanE, meanFine: meanF, imgSharpness: meanF / Math.max(0.015, meanE),
+      centerSharpness: cSharp, edgeSharpness: eSharp, centerBlurRatio: cSharp / Math.max(0.015, eSharp), seamScore: 0,
+      bgLuma: bgLumaVal, rimLuma: rimLumaVal, rimEdge: rimCnt > 0 ? rimEdgeSum / rimCnt : meanE, rimFine: rimCnt > 0 ? rimFineSum / rimCnt : meanF,
+      rimContrast: Math.abs(rimLumaVal - bgLumaVal), coreLuma: coreCnt > 0 ? coreLumaSum / coreCnt : meanL,
+      topSharpness: topSharpVal, botSharpness: botSharpVal, topBlurRatio: topSharpVal / Math.max(0.015, botSharpVal),
+    }, nowT, meta);
+  }
+
+  function sampleMetrics({
+    ppt: rawPpt = null, worstPpt: rawWorstPpt = null, simPpt: rawSimPpt = null, canvasUpscale: rawUpscale = 1,
+    source: src = '', simRes: sRes = 0, dyeRes: dRes = 0, drsScale: dScale = 1, canvasW: cW = 0, canvasH: cH = 0,
+    displayFilter: dFilter = '', bloomLevels: bLevels = 0, childActive: cActive = false, childSpan: cSpan = 0,
+    childBlend: cBlend = 0, filamentSharpness: filSharp = null,
+  } = {}) {
+    const nextSrc = String(src || '');
+    if (nextSrc !== source) { prevApp = null; prevApp2 = null; lastAppPop = null; }
+    source = nextSrc;
+    simRes = Number.isFinite(sRes) ? sRes : 0; dyeRes = Number.isFinite(dRes) ? dRes : 0;
+    drsScale = Number.isFinite(dScale) && dScale > 0 ? dScale : 1;
+    canvasW = Number.isFinite(cW) && cW > 0 ? Math.round(cW) : 0;
+    canvasH = Number.isFinite(cH) && cH > 0 ? Math.round(cH) : 0;
+    displayFilter = String(dFilter || '');
+    bloomLevels = Number.isFinite(bLevels) && bLevels >= 0 ? Math.round(bLevels) : 0;
+    simPpt = rawSimPpt !== null && Number.isFinite(rawSimPpt) && rawSimPpt > 0 ? rawSimPpt : null;
+    canvasUpscale = Number.isFinite(rawUpscale) && rawUpscale >= 1 ? rawUpscale : 1;
+    childActive = Boolean(cActive);
+    childSpan = Number.isFinite(cSpan) ? cSpan : 0; childBlend = Number.isFinite(cBlend) ? cBlend : 0;
+    filamentSharpness = filSharp !== null && Number.isFinite(filSharp) ? filSharp : null;
+    if (rawPpt !== null && Number.isFinite(rawPpt) && rawPpt > 0) {
+      const effWorst = rawWorstPpt !== null && Number.isFinite(rawWorstPpt) && rawWorstPpt > 0 ? Math.max(rawPpt, rawWorstPpt) : rawPpt;
+      ppt = rawPpt;
+      pptEma = pptEma === null ? rawPpt : pptEma + PPT_EMA_ALPHA * (rawPpt - pptEma);
+      curWorstPpt = effWorst;
+      worstPpt = worstPpt === null ? effWorst : Math.max(worstPpt, effWorst);
+      grade = gradeWithHysteresis(grade, effWorst, hadValidPpt);
+      hadValidPpt = true;
+    } else {
+      ppt = null; curWorstPpt = null; grade = 'sharp'; hadValidPpt = false;
+    }
+  }
+
+  function sampleFrame(srcTex, wPx, hPx, opts = {}) {
+    const nowT = Number.isFinite(opts.t) ? opts.t : nowFn();
+    frameSerial += 1;
+    const ringSlot = frameSerial % ringCap;
+    recentPops -= frameRing[ringSlot];
+    frameRing[ringSlot] = 0;
+    const activeHint = pendingHint || (opts.causeHint ? String(opts.causeHint) : '');
+    if (pendingHintFrames > 0 && --pendingHintFrames === 0) pendingHint = '';
+    if (opts.zooming && glPipe.isGpuReady()) lastZoomAt = nowT;
+    glPipe.sampleFrame(srcTex, wPx, hPx, opts, nowT, ringSlot, activeHint);
+  }
+
+  function pollReadback(nowT = nowFn(), opts = {}) {
+    const popsBefore = pops;
+    glPipe.pollReadback(Number.isFinite(nowT) ? nowT : nowFn(), frameSerial % ringCap, opts);
+    return { pending: glPipe.hasPendingReadback(), pboPending: glPipe.hasPendingPbo(), popsDelta: pops - popsBefore, pops };
+  }
+
+  function sampleGhosting(opts = {}) {
+    const ghostT = Number.isFinite(opts.t) ? opts.t : nowFn();
+    if (lastGhostSampleAt > -1e8 && ghostT - lastGhostSampleAt > 180) prevGhostStep = 0;
+    const step = Number.isFinite(opts.stepPx) && opts.stepPx > 0 ? opts.stepPx : 0;
+    const defaultContrast = spatial.valid ? clampVal(Math.max(spatial.meanEdge * 6.0, spatial.lumaStd * 3.5, 0.65), 0.65, 1.0) : 0.85;
+    const g = computePerceptualGhosting({ ...opts, edgeContrast: opts.edgeContrast !== undefined ? opts.edgeContrast : defaultContrast });
+    const register = (step >= 1.5 && prevGhostStep >= 1.5) || ((!opts.blurActive || !!opts.unblurredMarks) && step >= 18);
+    const activeGhost = register && ghostT >= suppressUntil;
+    prevGhostStep = step; lastGhostSampleAt = ghostT;
+
+    const effScore = activeGhost ? g.score : Math.min(g.score, 0.25), effGrade = ghostGradeOf(effScore), counted = activeGhost && effScore >= 0.40;
+    if (ghostT >= suppressUntil) ghostScore += 0.25 * (effScore - ghostScore);
+    if (activeGhost) {
+      if (effScore > ghostMax) { ghostMax = effScore; ghostGrade = effGrade; }
+      if (g.stepPx > ghostStepPx) ghostStepPx = g.stepPx;
+      if (g.copies > ghostCopies) ghostCopies = g.copies;
+      if (g.mprtBlurPx > mprtBlurPx) mprtBlurPx = g.mprtBlurPx;
+      if (g.velPxPerSec > scrollVelPx) scrollVelPx = g.velPxPerSec;
+      if (counted) { ghostFrames += 1; totalGhostFrames += 1; lastGhostAt = Math.max(lastGhostAt, ghostT); }
+    } else if (ghostT >= suppressUntil && g.score > ghostMax && ghostMax === 0) {
+      ghostScore = Math.min(ghostScore, 0.25);
+    }
+    if (step >= 3.0) { movingFrames += 1; if (opts.blurActive) shutterCoveredFrames += 1; }
+    for (const cp of ghostCheckpoints.values()) {
+      if (activeGhost) {
+        if (effScore > cp.maxScore) cp.maxScore = effScore;
+        if (g.stepPx > cp.maxStep) cp.maxStep = g.stepPx;
+        if (g.copies > cp.maxCopies) cp.maxCopies = g.copies;
+        if (g.mprtBlurPx > cp.maxMprt) cp.maxMprt = g.mprtBlurPx;
+        if (g.velPxPerSec > cp.maxVel) cp.maxVel = g.velPxPerSec;
+      }
+      if (step >= 3.0) { cp.mvCnt += 1; if (opts.blurActive) cp.shCnt += 1; }
+    }
+    const gSlot = ghostRingPos;
+    ghostRingPos = (ghostRingPos + 1) % GHOST_RING;
+    gSerialBuf[gSlot] = ++ghostSerial;
+    gScoreBuf[gSlot] = activeGhost ? effScore : 0; gStepBuf[gSlot] = activeGhost ? g.stepPx : 0;
+    gCopiesBuf[gSlot] = activeGhost ? g.copies : 1; gMprtBuf[gSlot] = activeGhost ? g.mprtBlurPx : 0;
+    gVelBuf[gSlot] = activeGhost ? g.velPxPerSec : 0;
+    gShutBuf[gSlot] = (step >= 3.0 ? 1 : 0) | (step >= 3.0 && opts.blurActive ? 2 : 0);
+    gCumFramesBuf[gSlot] = totalGhostFrames;
+
+    if (counted) {
+      const isGenGhost = Boolean(opts.unblurredMarks || opts.ghostSource === 'generators');
+      const gDetail = {
+        t: ghostT, ghostMax: +effScore.toFixed(3), stepPx: +g.stepPx.toFixed(2),
+        copies: +g.copies.toFixed(2), velPxPerSec: Math.round(g.velPxPerSec), drawHz: Math.round(g.drawHz),
+        ...(isGenGhost ? { source: 'generators' } : {}),
+      };
+      if (isGenGhost) {
+        recordAnomaly('generator-ghosting', { ...gDetail, severity: effScore >= 0.70 ? 'high' : 'medium' });
+      }
+      if (effScore >= 0.70) recordAnomaly('severe-ghosting', gDetail);
+      else {
+        const lastSevereAt = lastAnomalyAt.get('severe-ghosting');
+        if (lastSevereAt === undefined || ghostT - lastSevereAt >= ANOMALY_COOLDOWN_MS) recordAnomaly('moderate-ghosting', gDetail);
+      }
+    }
+    return activeGhost ? { ...g, counted, ghostFrames } : { ...g, score: effScore, grade: effGrade, counted: false, ghostFrames };
+  }
+
+  function ghostWindowMax(sinceSerial = -1) {
+    let maxSc = 0, maxSt = 0, maxCp = 1, maxMp = 0, maxVl = 0, mvCnt = 0, shCnt = 0, gFrames = 0, samples = 0;
+    let foundSinceInRing = sinceSerial < 0, sinceCumFrames = 0;
+    for (let i = 0; i < GHOST_RING; i++) {
+      const s = gSerialBuf[i];
+      if (s === sinceSerial && sinceSerial >= 0) { foundSinceInRing = true; sinceCumFrames = gCumFramesBuf[i]; }
+      if (s <= sinceSerial) continue;
+      samples += 1;
+      if (gScoreBuf[i] >= 0.40) gFrames += 1;
+      if (gScoreBuf[i] > maxSc) maxSc = gScoreBuf[i];
+      if (gStepBuf[i] > maxSt) maxSt = gStepBuf[i];
+      if (gCopiesBuf[i] > maxCp) maxCp = gCopiesBuf[i];
+      if (gMprtBuf[i] > maxMp) maxMp = gMprtBuf[i];
+      if (gVelBuf[i] > maxVl) maxVl = gVelBuf[i];
+      if (gShutBuf[i] & 1) mvCnt += 1;
+      if (gShutBuf[i] & 2) shCnt += 1;
+    }
+    const cp = sinceSerial >= 0 ? ghostCheckpoints.get(sinceSerial) : null;
+    if (sinceSerial < 0 && ghostSerial > GHOST_RING) {
+      gFrames = totalGhostFrames; samples = ghostSerial;
+      maxSc = Math.max(maxSc, ghostMax); maxSt = Math.max(maxSt, ghostStepPx); maxCp = Math.max(maxCp, ghostCopies);
+      maxMp = Math.max(maxMp, mprtBlurPx); maxVl = Math.max(maxVl, scrollVelPx);
+      mvCnt = movingFrames; shCnt = shutterCoveredFrames;
+    } else if (cp && ghostSerial - sinceSerial >= GHOST_RING) {
+      gFrames = Math.max(gFrames, totalGhostFrames - cp.cumFrames); samples = ghostSerial - sinceSerial;
+      maxSc = Math.max(maxSc, cp.maxScore); maxSt = Math.max(maxSt, cp.maxStep); maxCp = Math.max(maxCp, cp.maxCopies);
+      maxMp = Math.max(maxMp, cp.maxMprt); maxVl = Math.max(maxVl, cp.maxVel);
+      mvCnt = cp.mvCnt; shCnt = cp.shCnt;
+    } else if (foundSinceInRing) gFrames = Math.max(gFrames, totalGhostFrames - sinceCumFrames);
+    else if (sinceSerial >= 0 && ghostSerial - sinceSerial >= GHOST_RING) {
+      gFrames = Math.max(gFrames, totalGhostFrames);
+      if (gFrames > 0 && maxSc < 0.40 && ghostMax >= 0.40) {
+        maxSc = ghostMax; maxSt = Math.max(maxSt, ghostStepPx); maxCp = Math.max(maxCp, ghostCopies);
+        maxMp = Math.max(maxMp, mprtBlurPx); maxVl = Math.max(maxVl, scrollVelPx);
+      }
+    }
+    if (!ghostCheckpoints.has(ghostSerial)) {
+      ghostCheckpoints.set(ghostSerial, { cumFrames: totalGhostFrames, maxScore: 0, maxStep: 0, maxCopies: 1, maxMprt: 0, maxVel: 0, mvCnt: 0, shCnt: 0 });
+      if (ghostCheckpoints.size > 16) ghostCheckpoints.delete(ghostCheckpoints.keys().next().value);
+    }
+    return {
+      serial: ghostSerial, samples, ghostFrames: gFrames, maxScore: maxSc, grade: ghostGradeOf(maxSc),
+      stepPx: maxSt, copies: maxCp, mprtBlurPx: maxMp, scrollVelPx: maxVl,
+      shutterCoveredPct: mvCnt > 0 ? Math.round((shCnt * 100) / mvCnt) : 100,
+    };
+  }
+
+  function resetDragCadenceWindow() { cadHead = 0; cadCount = 0; cadStreak = 0; cadStillMs = 0; cadLastT = -Infinity; }
+  function resetKinCadenceWindow() {
+    kinHead = 0; kinCount = 0; kinStreak = 0; kinStillMs = 0; kinLastT = -Infinity;
+    kinMode = ''; kinEma = 0; kinWarmFrames = 0; kinZeroRun = 0; prevKinStep = 0; kinPendingImpulse = null;
+  }
+
+  function updateKinEma(step, isJump, isImmediate) {
+    if (step < CADENCE_ZERO_PX) {
+      if (++kinZeroRun > 3) { kinWarmFrames = 0; kinEma = 0; kinPendingImpulse = null; }
+    } else {
+      kinZeroRun = 0;
+      if (!isJump && !isImmediate) { kinEma = kinWarmFrames === 0 ? step : kinEma + 0.25 * (step - kinEma); kinWarmFrames += 1; }
+    }
+    prevKinStep = step;
+  }
+
+  function sampleDragCadence({ holding = false, moving = false, wheeling = false, playing = false, coasting = false, sliding = false, zooming = false, stepPx = 0, dtMs = 16.67, t } = {}) {
+    const nowT = Number.isFinite(t) ? t : nowFn(), step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0, dt = Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 16.67;
+
+    if (!holding) {
+      resetDragCadenceWindow();
+      const nextMode = zooming ? '' : (wheeling ? 'wheel' : (playing ? 'play' : (coasting ? 'coast' : (sliding ? 'slide' : ''))));
+      if (!nextMode) { resetKinCadenceWindow(); return IDLE_CADENCE; }
+      if (nextMode !== kinMode || (kinLastT > -1e8 && nowT - kinLastT > CADENCE_PAUSE_MS) || dt > CADENCE_PAUSE_MS) { resetKinCadenceWindow(); kinMode = nextMode; }
+      kinLastT = nowT;
+      if (step < CADENCE_ZERO_PX) {
+        if (kinCount === 0 && !moving) return IDLE_CADENCE;
+        kinStillMs += dt;
+        if (kinStillMs > CADENCE_PAUSE_MS) { resetKinCadenceWindow(); return IDLE_CADENCE; }
+      } else kinStillMs = 0;
+
+      kinSteps[kinHead] = step; kinHead = (kinHead + 1) % CADENCE_WIN;
+      if (kinCount < CADENCE_WIN) kinCount += 1;
+      const { mean: kMean, zeroFrac: kZeroFrac, cv: kCv, max: kMax } = summarizeStepWindow(kinSteps, kinCount);
+      const prevStepForLog = prevKinStep;
+
+      if (kinMode === 'wheel') {
+        let signFlips = 0, prevDir = 0;
+        const startIdx = (kinHead - kinCount + CADENCE_WIN) % CADENCE_WIN;
+        for (let i = 1; i < kinCount; i++) {
+          const diff = kinSteps[(startIdx + i) % CADENCE_WIN] - kinSteps[(startIdx + i - 1) % CADENCE_WIN];
+          const dir = diff > 1.5 ? 1 : (diff < -1.5 ? -1 : 0);
+          if (dir !== 0) { if (prevDir !== 0 && dir !== prevDir) signFlips += 1; prevDir = dir; }
+        }
+        const zeroWheelStutter = kinCount >= 6 && kMean >= 2.0 && kZeroFrac >= 0.25 && kMax >= 10 && kCv >= 0.80;
+        const sawtoothStutter = kinCount >= 6 && kMean >= 3.0 && kCv >= 0.65 && kMax >= 12 && signFlips >= 3;
+        kinStreak = (zeroWheelStutter || sawtoothStutter) ? kinStreak + 1 : 0;
+        let confirmedPending = false, impulseStep = step, impulseEma = kinEma;
+        if (kinPendingImpulse) {
+          if (step < kinPendingImpulse.step * 0.75) { confirmedPending = true; impulseStep = kinPendingImpulse.step; impulseEma = kinPendingImpulse.ema; }
+          kinPendingImpulse = null;
+        }
+        const wheelFreeze = kinWarmFrames >= 4 && kinEma >= 2.5 && kinZeroRun >= 1 && kinZeroRun <= 3 && step >= Math.max(10, 2.2 * kinEma);
+        const monotonicRamp = kZeroFrac === 0 && prevStepForLog > 1.2 * kinEma && step >= prevStepForLog && step < 2.2 * prevStepForLog;
+        const rawImp = kinWarmFrames >= 4 && kinEma >= 2.0 && step >= Math.max(10, 2.4 * kinEma) && Math.abs(step - prevStepForLog) >= Math.max(8, 1.8 * kinEma);
+        const immediateImp = rawImp && (kZeroFrac > 0 || (step >= 4.2 * kinEma && step >= 3.2 * prevStepForLog));
+        if (!immediateImp && rawImp && !monotonicRamp && kZeroFrac === 0) kinPendingImpulse = { step, ema: kinEma, prev: prevStepForLog };
+        const wheelImp = immediateImp || confirmedPending;
+        updateKinEma(step, wheelFreeze, immediateImp);
+        const wheelJerk = kinStreak >= 4 || wheelFreeze || wheelImp;
+        if (wheelJerk && nowT >= suppressUntil) {
+          const logStep = confirmedPending && !immediateImp ? impulseStep : step;
+          const logEma = confirmedPending && !immediateImp ? impulseEma : kinEma;
+          recordAnomaly('wheel-cadence-jerk', { t: nowT, cv: +kCv.toFixed(3), zeroFrac: +kZeroFrac.toFixed(3), maxStepPx: +kMax.toFixed(2), meanStepPx: +kMean.toFixed(2), stepPx: +logStep.toFixed(2), emaPx: +logEma.toFixed(2), streak: kinStreak, impulseJump: wheelImp, sawtooth: sawtoothStutter });
+          if (nowT - lastPopAt >= REFRACTORY_MS) {
+            recordPop({ t: nowT, kind: 'wheel-jerk-pop', score: clampVal((wheelFreeze || wheelImp) ? logStep / Math.max(1, logEma) : kCv, 0.5, 3.0), thresh: wheelImp ? 2.4 : (wheelFreeze ? 2.2 : (sawtoothStutter && !zeroWheelStutter ? 0.65 : 0.80)), speedPx: Math.max(logStep, kMax), cv: kCv, zeroFrac: kZeroFrac, ppt });
+          }
+        }
+        return { active: true, jerk: wheelJerk, cv: kCv, zeroFrac: kZeroFrac, meanStepPx: kMean, maxStepPx: kMax, streak: kinStreak };
+      }
+
+      const freezeJump = kinWarmFrames >= 8 && kinEma >= 2.5 && kinZeroRun >= 1 && kinZeroRun <= 3 && step >= Math.max(8, 2.2 * kinEma);
+      const impulseJump = kinWarmFrames >= 8 && kinEma >= 1.5 && step >= Math.max(12, 2.8 * kinEma) && Math.abs(step - prevStepForLog) >= Math.max(10, 2.0 * kinEma);
+      const motionJerk = freezeJump || impulseJump;
+      kinStreak = motionJerk ? kinStreak + 1 : 0;
+      updateKinEma(step, motionJerk, false);
+      if (motionJerk && nowT >= suppressUntil) {
+        recordAnomaly('motion-cadence-jerk', { t: nowT, mode: kinMode, freezeJump, impulseJump, stepPx: +step.toFixed(2), prevStepPx: +prevStepForLog.toFixed(2), emaPx: +kinEma.toFixed(2), cv: +kCv.toFixed(3), zeroFrac: +kZeroFrac.toFixed(3), maxStepPx: +kMax.toFixed(2) });
+        if (nowT - lastPopAt >= REFRACTORY_MS) recordPop({ t: nowT, kind: 'cadence-jerk-pop', score: clampVal(step / Math.max(1, kinEma), 1.0, 4.0), thresh: freezeJump ? 2.2 : 2.8, speedPx: step, mode: kinMode, cv: kCv, zeroFrac: kZeroFrac, ppt });
+      }
+      return { active: true, jerk: motionJerk, cv: kCv, zeroFrac: kZeroFrac, meanStepPx: kMean, maxStepPx: kMax, streak: kinStreak };
+    }
+
+    resetKinCadenceWindow();
+    if ((cadLastT > -1e8 && nowT - cadLastT > CADENCE_PAUSE_MS) || dt > CADENCE_PAUSE_MS) resetDragCadenceWindow();
+    cadLastT = nowT;
+    if (step < CADENCE_ZERO_PX) {
+      if (cadCount === 0 && !moving) return IDLE_CADENCE;
+      cadStillMs += dt;
+      if (cadStillMs > CADENCE_PAUSE_MS) { resetDragCadenceWindow(); return IDLE_CADENCE; }
+    } else cadStillMs = 0;
+
+    cadSteps[cadHead] = step; cadHead = (cadHead + 1) % CADENCE_WIN;
+    if (cadCount < CADENCE_WIN) cadCount += 1;
+    if (cadCount < CADENCE_MIN_WIN) return { active: true, jerk: false, cv: 0, zeroFrac: 0, meanStepPx: 0, maxStepPx: 0, streak: 0 };
+
+    const { mean: meanStepPx, zeroFrac, cv, max: maxStepPx } = summarizeStepWindow(cadSteps, cadCount);
+    if (meanStepPx >= 1.8 && zeroFrac >= 0.22 && maxStepPx >= 1.8 * meanStepPx && maxStepPx >= 6 && cv >= 0.75) {
+      cadStreak += 1;
+      if (cv > cadWorstCv) cadWorstCv = cv;
+      if (zeroFrac > cadWorstZeroFrac) cadWorstZeroFrac = zeroFrac;
+      if (cadStreak >= CADENCE_STREAK_REQ && nowT >= suppressUntil) {
+        if (recordAnomaly('drag-cadence-jerk', { t: nowT, cv: +cv.toFixed(3), zeroFrac: +zeroFrac.toFixed(3), maxStepPx: +maxStepPx.toFixed(2), meanStepPx: +meanStepPx.toFixed(2), streak: cadStreak })) cadJerks += 1;
+      }
+    } else cadStreak = 0;
+
+    return { active: true, jerk: cadStreak >= CADENCE_STREAK_REQ, cv, zeroFrac, meanStepPx, maxStepPx, streak: cadStreak };
+  }
+
+  function sampleCanvasPixels(rgbaBytes, w, h, opts = {}) {
+    const parsed = analyzePixelGrid(rgbaBytes, w, h, { discMask: opts.discMask || null, flipY: Boolean(opts.flipY) });
+    if (!parsed) return null;
+    readbacks += 1;
+    const nowT = Number.isFinite(opts.t) ? opts.t : nowFn();
+    if (opts.source) {
+      const nextSrc = String(opts.source || '');
+      if (nextSrc !== source) { prevApp = null; prevApp2 = null; lastAppPop = null; }
+      source = nextSrc;
+    }
+    const activeHint = opts.causeHint ? String(opts.causeHint) : (pendingHint || '');
+    if (!opts.causeHint && pendingHintFrames > 0 && --pendingHintFrames === 0) pendingHint = '';
+    const lodChanged = Boolean(opts.lodChanged);
+    const zoomSettled = Boolean(opts.zoomSettled);
+    if (opts.zooming || zoomSettled) lastZoomAt = nowT;
+    const enableZoomPop = Boolean(opts.zooming || zoomSettled || lodChanged || QUALITY_HINT_RE.test(activeHint));
+    const meta = {
+      isHyperbolicDisc: Boolean(opts.isHyperbolicDisc), isUhPlane: Boolean(opts.isUhPlane), isCircularOrRosette: Boolean(opts.isCircularOrRosette),
+      discMask: opts.discMask || null, moving: Boolean(opts.moving), motionOnset: Boolean(opts.motionOnset), restSnap: Boolean(opts.restSnap),
+      blurChanged: Boolean(opts.blurChanged), drsChanged: Boolean(opts.drsChanged), lodChanged, zoomSettled,
+      zooming: Boolean(opts.zooming), sliding: Boolean(opts.sliding),
+      blurActive: Boolean(opts.blurActive), renderPath: opts.renderPath ? String(opts.renderPath) : '', causeHint: activeHint,
+      drsScale: opts.drsScale, stepPx: opts.stepPx, ppt: opts.ppt !== undefined ? opts.ppt : ppt,
+    };
+    applySpatialSnapshot(parsed, nowT, meta, { skipZoomPop: !enableZoomPop, skipBlank: Boolean(opts.skipBlank), isPixelProbe: true, isUhPlane: Boolean(opts.isUhPlane), source: opts.source || source });
+    return parsed;
+  }
+
+  function noteTransition(kind, detail = {}) {
+    const t = Number.isFinite(detail.t) ? detail.t : nowFn(), kStr = String(kind || '');
+    if (kStr === 'drs-snap') {
+      drsSnapTimes.push(t);
+      const cutoff = t - 2500;
+      while (drsSnapTimes.length > 0 && drsSnapTimes[0] < cutoff) drsSnapTimes.shift();
+      if (drsSnapTimes.length >= 4 && t >= suppressUntil) recordAnomaly('drs-flicker', { t, snapCount: drsSnapTimes.length, windowMs: Math.round(t - drsSnapTimes[0]), source });
+    }
+    if (detail && detail.abrupt === true) {
+      const score = Number.isFinite(detail.score) ? detail.score : 0.5;
+      if (t >= suppressUntil) recordPop({ t, kind: kStr || 'transition', abrupt: true, score, ...detail });
+      else pushNearMiss({ t, kind: kStr || 'transition', score, thresh: 0, dL: 0, dHF: 0, dFine: 0, speedPx: 0, ppt, suppressed: true, reason: 'suppress-window' });
+      return;
+    }
+    if (pendingHint && QUALITY_HINT_RE.test(pendingHint) && !QUALITY_HINT_RE.test(kStr) && pendingHintFrames > 0) return;
+    pendingHint = kStr; pendingHintFrames = HINT_TTL_FRAMES;
+  }
+
+  function suppress(ms = 350, opts = null) {
+    const keepBlankWatch = Boolean(opts?.keepBlankWatch), t = nowFn();
+    suppressUntil = Math.max(suppressUntil, t + Math.max(0, Number.isFinite(ms) ? ms : 350));
+    suppressEpoch += 1; keepBlankWatchActive = keepBlankWatch;
+    glPipe.onSuppress(suppressEpoch);
+    pendingHint = ''; pendingHintFrames = 0; drsSnapTimes.length = 0;
+    fineHist[0] = fineHist[1] = fineHist[2] = 0; fineHistCount = 0;
+    if (!keepBlankWatch) { prevValidLumaStd = 0; hadValidFrame = false; }
+    empiricalBlurGrade = null;
+    blankStreak = partialBlankStreak = uhpTopBlurStreak = whiteSwathStreak = centerBlurStreak = seamStreak = 0;
+    prevApp = prevApp2 = lastAppPop = null;
+    prevGhostStep = 0; lastGhostSampleAt = -Infinity;
+    resetDragCadenceWindow(); resetKinCadenceWindow();
+  }
+
+  function injectPop(detail = {}) {
+    const t = Number.isFinite(detail.t) ? detail.t : nowFn();
+    return recordPop({
+      t, kind: detail.kind || 'synthetic', score: Number.isFinite(detail.score) ? detail.score : 0.5,
+      dL: Number.isFinite(detail.dL) ? detail.dL : 0.25, dHF: Number.isFinite(detail.dHF) ? detail.dHF : 0.25,
+      dFine: Number.isFinite(detail.dFine) ? detail.dFine : 0, speedPx: Number.isFinite(detail.speedPx) ? detail.speedPx : 0,
+      ppt: detail.ppt !== undefined ? detail.ppt : ppt, ...detail,
+    });
+  }
+
+  function resetGhostState() {
+    prevGhostStep = 0; lastGhostSampleAt = -Infinity; lastGhostAt = -Infinity;
+    ghostScore = 0; ghostMax = 0; ghostGrade = 'none'; ghostStepPx = 0; ghostCopies = 1; mprtBlurPx = 0; scrollVelPx = 0;
+    ghostFrames = 0; totalGhostFrames = 0; movingFrames = 0; shutterCoveredFrames = 0;
+    gSerialBuf.fill(-1); gScoreBuf.fill(0); gStepBuf.fill(0); gCopiesBuf.fill(1); gMprtBuf.fill(0); gVelBuf.fill(0); gShutBuf.fill(0); gCumFramesBuf.fill(0);
+    ghostCheckpoints.clear();
+  }
+
+  function reset() {
+    pops = 0; recentPops = 0; lastPopAt = -Infinity;
+    events.length = 0; nearMisses.length = 0; anomalies.length = 0; lastAnomalyAt.clear();
+    anomalyCount = blankFrames = blankStreak = partialBlankStreak = uhpTopBlurStreak = whiteSwathStreak = centerBlurStreak = seamStreak = 0;
+    empiricalBlurGrade = null; hadValidFrame = false;
+    if (!spatial.valid) prevApp = null;
+    prevApp2 = lastAppPop = null;
+    resetGhostState();
+    lastScore = maxScore = maxDL = maxDHF = maxDFine = 0;
+    frameRing.fill(0); pendingHint = ''; pendingHintFrames = 0; drsSnapTimes.length = 0; keepBlankWatchActive = false;
+    resetDragCadenceWindow(); resetKinCadenceWindow();
+    cadJerks = cadWorstCv = cadWorstZeroFrac = 0;
+  }
+
+  function resetMetrics() {
+    ppt = pptEma = worstPpt = curWorstPpt = simPpt = empiricalBlurGrade = null;
+    grade = 'sharp'; hadValidPpt = hadValidFrame = false;
+    centerBlurStreak = partialBlankStreak = uhpTopBlurStreak = prevValidLumaStd = fineHistCount = 0;
+    fineHist[0] = fineHist[1] = fineHist[2] = 0;
+    Object.assign(spatial, makeDefaultSpatial());
+    prevApp = prevApp2 = lastAppPop = null;
+    resetGhostState();
+  }
+
+  function get() {
+    return {
+      pops, recentPops, grade: effectiveGrade(), ppt, pptEma, worstPpt, simPpt,
+      canvasUpscale, simRes, dyeRes, drsScale, canvasW, canvasH, displayFilter, bloomLevels,
+      childActive, childSpan, childBlend, filamentSharpness, source, readbacks,
+      lastScore, maxScore, maxDL, maxDHF, maxDFine,
+      events: events.slice(), nearMisses: nearMisses.slice(), anomalies: anomalies.slice(),
+      anomalyCount, blankFrames,
+      ghost: {
+        score: ghostScore, maxScore: ghostMax, grade: ghostGrade, stepPx: ghostStepPx, copies: ghostCopies,
+        mprtBlurPx, scrollVelPx, ghostFrames, movingFrames,
+        shutterCoveredPct: movingFrames > 0 ? Math.round((shutterCoveredFrames * 100) / movingFrames) : 100, lastGhostAt,
+      },
+      spatial: { ...spatial },
+      dragCadence: { jerks: cadJerks, worstCv: +cadWorstCv.toFixed(3), worstZeroFrac: +cadWorstZeroFrac.toFixed(3) },
+      lastPopAt, gpuReady: glPipe.isGpuReady(),
+    };
+  }
+
+    return {
+      sampleMetrics, attachGL: (gl, emptyVao) => glPipe.attachGL(gl, emptyVao), sampleFrame, sampleGhosting,
+      ghostWindowMax, sampleDragCadence, sampleCanvasPixels, pollReadback,
+      hasPendingReadback: () => glPipe.hasPendingReadback(), hasPendingPbo: () => glPipe.hasPendingPbo(),
+      pboKicks: () => glPipe.getKickCount(),
+      noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, dispose: () => glPipe.detachGL(), get,
+    };
+}
+
+/** Compact visual status for the fidelity mark beside the sync mark. */
+export function fidelityMark(st, now = performance.now()) {
+  const pops = st && Number.isFinite(st.pops) ? st.pops : 0;
+  const lastPopAt = st && typeof st.lastPopAt === 'number' && !Number.isNaN(st.lastPopAt) ? st.lastPopAt : -Infinity;
+  const grade = st?.grade || 'sharp', g = st?.ghost && typeof st.ghost === 'object' ? st.ghost : null;
+  const ghostScore = Number.isFinite(g?.score) ? g.score : 0, ghostMax = Number.isFinite(g?.maxScore) ? g.maxScore : 0;
+  const lastGhostAt = typeof g?.lastGhostAt === 'number' && !Number.isNaN(g.lastGhostAt) ? g.lastGhostAt : (typeof st?.lastGhostAt === 'number' && !Number.isNaN(st.lastGhostAt) ? st.lastGhostAt : -Infinity);
+  const ghostGrade = g?.grade || ghostGradeOf(ghostMax);
+  const ghostFrames = Number.isFinite(g?.ghostFrames) ? Math.max(0, Math.round(g.ghostFrames)) : (ghostMax >= 0.40 ? 1 : 0);
+  const hasGhost = ghostFrames > 0, ghostSevere = ghostGrade === 'severe' || ghostMax >= 0.70;
+  return {
+    popsText: pops === 1 ? '1 pop' : `${pops} pops`,
+    popTone: pops > 0 ? (now - lastPopAt < RECENT_MARK_MS ? 'bad' : 'warn') : 'muted',
+    grade, gradeTone: grade === 'blurry' ? 'bad' : grade === 'soft' ? 'warn' : 'muted',
+    ghostFrames, ghostText: hasGhost ? (ghostFrames === 1 ? '1 ghost' : `${ghostFrames} ghosts`) : '',
+    ghostTone: hasGhost ? (ghostSevere ? 'bad' : 'warn') : 'muted', ghostGrade, ghostScore, ghostMax, lastGhostAt,
+  };
+}
+
+function recentKinds(list, limit) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (let i = list.length - 1; i >= 0 && out.length < limit; i--) {
+    const k = list[i]?.kind;
+    if (k && !out.includes(k)) out.push(k);
+  }
+  return out;
+}
+
+/** Concise tooltip text summarizing pops, recent causes, sharpness grade, ppt, and active sim/child resolution. */
+export function fidelityTitle(st) {
+  if (!st) return 'Fidelity: no samples yet.';
+  const pops = Number.isFinite(st.pops) ? st.pops : 0, popStr = pops === 1 ? '1 pop' : `${pops} pops`;
+  const causes = pops > 0 ? recentKinds(st.events, 3) : [];
+  const popPart = causes.length ? `${popStr} (recent: ${causes.join(', ')})` : popStr;
+  let sharpPart = `sharpness: ${st.grade || 'sharp'}`;
+  if (Number.isFinite(st.ppt) && st.ppt > 0) {
+    sharpPart += ` (${st.ppt.toFixed(2)} px/texel${Number.isFinite(st.worstPpt) && st.worstPpt > st.ppt + 0.05 ? `, worst ${st.worstPpt.toFixed(2)}` : ''})`;
+  } else if (st.source) sharpPart += ` (${st.source})`;
+
+  const parts = [`Fidelity: ${popPart}`, sharpPart];
+  const childStr = st.childActive ? (Number.isFinite(st.childSpan) && st.childSpan > 0 ? `child (span ${st.childSpan.toFixed(2)})` : 'child') : '';
+  if (st.simRes > 0 || st.dyeRes > 0) parts.push(`sim ${st.simRes || '?'} / dye ${st.dyeRes || '?'}${childStr ? ` + ${childStr}` : ''}`);
+  else if (childStr) parts.push(childStr === 'child' ? 'child active' : childStr.replace('child ', 'child active '));
+  if (Number.isFinite(st.filamentSharpness)) parts.push(`filament ${st.filamentSharpness.toFixed(2)}`);
+  const gFrames = Number.isFinite(st.ghost?.ghostFrames) ? Math.max(0, Math.round(st.ghost.ghostFrames)) : 0;
+  if (st.ghost && (gFrames > 0 || st.ghost.maxScore >= 0.40)) {
+    const countPart = gFrames > 0 ? `${gFrames === 1 ? '1 ghost' : `${gFrames} ghosts`}, ` : '';
+    const stepStr = Number.isFinite(st.ghost.stepPx) ? `, ${st.ghost.stepPx.toFixed(1)}px` : '';
+    parts.push(`ghost: ${countPart}${st.ghost.grade || 'moderate'} (${st.ghost.maxScore.toFixed(2)}${stepStr})`);
+  }
+  const ak = recentKinds(st.anomalies, 2);
+  if (ak.length) parts.push(`anomalies: ${ak.join(', ')}`);
+  return parts.join('; ') + '.';
+}

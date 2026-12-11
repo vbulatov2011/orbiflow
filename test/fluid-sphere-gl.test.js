@@ -1,0 +1,1031 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createSphereFluidGL,
+  SPHERE_FLUID_SHADERS,
+  buildSphereMrtShader,
+  MAX_SPHERE_SPLAT_COPIES,
+  MAX_SPHERE_GROUP,
+  SPHERE_SIM_RES_DESKTOP,
+  SPHERE_SIM_RES_PHONE,
+  SPHERE_DYE_RES_DESKTOP,
+  SPHERE_DYE_RES_PHONE,
+  cubeDirJS,
+} from '../src/fluid-sphere-gl.js';
+import { setFlags, flag } from '../src/flags.js';
+import {
+  PEIRCE_K,
+  PEIRCE_TILE,
+  PEIRCE_PERIOD,
+  PEIRCE_LUT_SIZE,
+  PEIRCE_LUT_GLSL,
+  createPeirceLut,
+  peirceToS2,
+} from '../src/sphere-chart.js';
+import { createSphereCubemapPass } from '../src/sphere-gl.js';
+import { TENT_PASS1_FS, TENT_PASS2_FS } from '../src/fluid-sphere-shaders.js';
+import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats } from '../src/fluid-domain.js';
+import { makeModel, parseSignature } from '../src/model.js';
+
+function stripComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+}
+
+function checkBalancedDelimiters(src, name) {
+  const clean = stripComments(src);
+  const stack = [];
+  const pairs = { '(': ')', '{': '}', '[': ']' };
+  const close = new Set([')', '}', ']']);
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (pairs[ch]) stack.push(pairs[ch]);
+    else if (close.has(ch)) {
+      const expected = stack.pop();
+      assert.equal(ch, expected, `${name}: mismatched delimiter '${ch}' (expected '${expected}')`);
+    }
+  }
+  assert.equal(stack.length, 0, `${name}: unclosed delimiters ${stack.join('')}`);
+}
+
+function createMockSphereGL({ fboFloatComplete = true, maxDrawBuffers = 0, maxColorAttachments = 0, maxTileBytes = Infinity } = {}) {
+  let nextId = 1;
+  const uniformNames = new Map();
+  const progSources = new Map();
+  let curProg = null;
+  let curFbo = null;
+  const stats = {
+    programsCompiled: 0,
+    cubeTextures: 0,
+    arrayTextures: 0,
+    drawsByProgram: new Map(),
+    offscreenDraws: 0,
+    drawBuffersCalls: 0,
+    groupUploads: [],
+    deletedPrograms: 0,
+    deletedTextures: 0,
+    deletedFbos: 0,
+  };
+
+  function inferTag(src) {
+    for (const [name, s] of Object.entries(SPHERE_FLUID_SHADERS)) {
+      if (s === src) return name;
+    }
+    if (src.includes('uGroupTex') && src.includes('uGroupSize')) return 'BAKE_FOLD_FS';
+    if (src.includes('uDyeHat')) return 'MACCORMACK_DYE_FS';
+    if (src.includes('uPktRange') && src.includes('uPktColor')) return 'SPLAT_DYE_FS';
+    if (src.includes('uPktRange') && src.includes('uSplatV3')) return 'SPLAT_VEL_FS';
+    if (src.includes('uReachRad') && !src.includes('uDyeHat')) return 'SEEP_DYE_FS';
+    if (src.includes('uGroupTex') && src.includes('uVelocity')) return 'SYNC_VEL_FS';
+    if (src.includes('uGroupTex') && src.includes('uDye')) return 'SYNC_DYE_FS';
+    if (src.includes('uCurlStrength')) return 'VORTICITY_FS';
+    if (src.includes('uOmega')) return 'PRESSURE_FS';
+    if (src.includes('uPressure') && src.includes('uVelocity')) return 'GRAD_SUB_FS';
+    if (src.includes('uVelocity') && src.includes('uDye') && src.includes('uDt')) return 'ADVECT_DYE_FS';
+    if (src.includes('uVelocity') && src.includes('uDt') && src.includes('uDissip')) return 'ADVECT_VEL_FS';
+    if (src.includes('dot(vR - vL, e1)')) return 'DIVERGENCE_FS';
+    if (src.includes('dot(vR - vL, e2)')) return 'CURL_FS';
+    return 'unknown';
+  }
+
+  const gl = {
+    VERTEX_SHADER: 0x8b31,
+    FRAGMENT_SHADER: 0x8b30,
+    COMPILE_STATUS: 0x8b81,
+    LINK_STATUS: 0x8b82,
+    ACTIVE_UNIFORMS: 0x8b86,
+    TEXTURE_2D: 0x0de1,
+    TEXTURE_2D_ARRAY: 0x8c1a,
+    TEXTURE_CUBE_MAP: 0x8513,
+    TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
+    TEXTURE0: 0x84c0,
+    TEXTURE_MIN_FILTER: 0x2801,
+    TEXTURE_MAG_FILTER: 0x2800,
+    TEXTURE_WRAP_S: 0x2802,
+    TEXTURE_WRAP_T: 0x2803,
+    TEXTURE_WRAP_R: 0x8072,
+    LINEAR: 0x2601,
+    NEAREST: 0x2600,
+    CLAMP_TO_EDGE: 0x812f,
+    FRAMEBUFFER: 0x8d40,
+    COLOR_ATTACHMENT0: 0x8ce0,
+    MAX_DRAW_BUFFERS: 0x8824,
+    MAX_COLOR_ATTACHMENTS: 0x8cdf,
+    FRAMEBUFFER_COMPLETE: 0x8cd5,
+    FRAMEBUFFER_UNSUPPORTED: 0x8cdd,
+    RGBA16F: 0x881a,
+    R16F: 0x822d,
+    RGBA32F: 0x8814,
+    RGBA8: 0x8058,
+    RGBA: 0x1908,
+    RED: 0x1903,
+    HALF_FLOAT: 0x140b,
+    FLOAT: 0x1406,
+    UNSIGNED_BYTE: 0x1401,
+    COLOR_BUFFER_BIT: 0x4000,
+    SCISSOR_TEST: 0x0c11,
+    BLEND: 0x0be2,
+    DEPTH_TEST: 0x0b71,
+    CULL_FACE: 0x0b44,
+    TRIANGLES: 0x0004,
+    _lastFmt: 0,
+
+    createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
+    deleteProgram: () => { stats.deletedPrograms++; },
+    createShader: (type) => ({ id: nextId++, type, src: '' }),
+    deleteShader: () => {},
+    shaderSource: (s, src) => { s.src = src; },
+    compileShader: (s) => {
+      const matches = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)];
+      s.uniforms = matches.map((m) => m[1]);
+    },
+    getShaderParameter: () => true,
+    getShaderInfoLog: () => '',
+    attachShader: (p, s) => {
+      if (s.uniforms) p.uniforms.push(...s.uniforms);
+      if (s.type === gl.FRAGMENT_SHADER) {
+        p.tag = inferTag(s.src);
+        progSources.set(p, s.src);
+      }
+    },
+    linkProgram: (p) => {
+      stats.programsCompiled++;
+      p.uniforms = [...new Set(p.uniforms)];
+      uniformNames.set(p, p.uniforms);
+    },
+    getProgramParameter: (p, pname) => {
+      if (pname === gl.LINK_STATUS) return true;
+      if (pname === gl.ACTIVE_UNIFORMS) return (uniformNames.get(p) || []).length;
+      return 0;
+    },
+    getProgramInfoLog: () => '',
+    getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
+    getUniformLocation: (p, name) => ({ p, name }),
+    useProgram: (p) => { curProg = p; },
+    createVertexArray: () => ({ id: nextId++ }),
+    bindVertexArray: () => {},
+    createTexture: () => ({ id: nextId++ }),
+    deleteTexture: () => { stats.deletedTextures++; },
+    bindTexture: (target, tex) => {
+      if (target === gl.TEXTURE_CUBE_MAP && tex && !tex._countedCube) {
+        tex._countedCube = true;
+        stats.cubeTextures++;
+      }
+      if (target === gl.TEXTURE_2D_ARRAY && tex && !tex._countedArr) {
+        tex._countedArr = true;
+        stats.arrayTextures++;
+      }
+    },
+    activeTexture: () => {},
+    texParameteri: () => {},
+    texImage2D: (target, _lvl, internalFormat, w, h, _border, _fmt, _type, data) => {
+      gl._lastFmt = internalFormat;
+      if (target === gl.TEXTURE_2D && internalFormat === gl.RGBA32F && w === 4 && data) {
+        stats.groupUploads.push({ w, h, len: data.length });
+      }
+    },
+    createFramebuffer: () => ({ id: nextId++ }),
+    deleteFramebuffer: () => { stats.deletedFbos++; },
+    bindFramebuffer: (_t, fbo) => { curFbo = fbo; },
+    framebufferTexture2D: () => {},
+    checkFramebufferStatus: () => {
+      if (!fboFloatComplete && (gl._lastFmt === gl.RGBA16F || gl._lastFmt === gl.R16F || gl._lastFmt === gl.RGBA32F)) {
+        return gl.FRAMEBUFFER_UNSUPPORTED;
+      }
+      if (Number.isFinite(maxTileBytes) && curFbo && curFbo._bufs) {
+        const bpp = gl._lastFmt === gl.RGBA32F ? 16 : gl._lastFmt === gl.RGBA16F ? 8 : gl._lastFmt === gl.R16F ? 2 : 4;
+        if (bpp * curFbo._bufs > maxTileBytes) return gl.FRAMEBUFFER_UNSUPPORTED;
+      }
+      return gl.FRAMEBUFFER_COMPLETE;
+    },
+    viewport: () => {},
+    clearColor: () => {},
+    clear: () => {},
+    disable: () => {},
+    drawArrays: () => {
+      const k = curProg ? curProg.tag : 'unknown';
+      stats.drawsByProgram.set(k, (stats.drawsByProgram.get(k) || 0) + 1);
+      if (curFbo) stats.offscreenDraws++;
+    },
+    uniform1i: () => {},
+    uniform1iv: () => {},
+    uniform1f: () => {},
+    uniform1fv: () => {},
+    uniform2f: () => {},
+    uniform2fv: () => {},
+    uniform3f: () => {},
+    uniform3fv: () => {},
+    uniform4f: () => {},
+    uniform4fv: () => {},
+    uniformMatrix3fv: () => {},
+  };
+
+  if (maxDrawBuffers > 0) {
+    gl.getParameter = (pname) => {
+      if (pname === gl.MAX_DRAW_BUFFERS) return maxDrawBuffers;
+      if (pname === gl.MAX_COLOR_ATTACHMENTS) return maxColorAttachments || maxDrawBuffers;
+      return 0;
+    };
+    gl.drawBuffers = (bufs) => {
+      stats.drawBuffersCalls++;
+      if (curFbo && Array.isArray(bufs)) curFbo._bufs = bufs.length;
+    };
+    gl.texImage3D = (_target, _lvl, internalFormat) => { gl._lastFmt = internalFormat; };
+    gl.framebufferTextureLayer = () => {};
+  }
+
+  return { gl, stats };
+}
+
+test('SPHERE_FLUID_SHADERS has valid #version 300 es syntax and cubemap sphere physics invariants', () => {
+  assert.equal(MAX_SPHERE_SPLAT_COPIES, 12);
+  assert.equal(MAX_SPHERE_GROUP, 512);
+  assert.equal(SPHERE_SIM_RES_DESKTOP, 96);
+  assert.equal(SPHERE_SIM_RES_PHONE, 64);
+  assert.equal(SPHERE_DYE_RES_DESKTOP, 512);
+  assert.equal(SPHERE_DYE_RES_PHONE, 256);
+
+  const entries = Object.entries(SPHERE_FLUID_SHADERS).filter(
+    ([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string'
+  );
+  assert.equal(entries.length, 16);
+
+  for (const [name, src] of entries) {
+    assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
+    assert.ok(src.includes('precision highp float;'), `${name}: missing precision highp float`);
+    assert.ok(src.includes('precision highp int;'), `${name}: missing precision highp int`);
+    assert.ok(/\bvoid\s+main\s*\(\s*\)/.test(src), `${name}: missing void main()`);
+    checkBalancedDelimiters(src, name);
+    assert.ok(!/\bgl_FragColor\b/.test(src), `${name}: legacy gl_FragColor`);
+    assert.ok(!/\btexture2D\b/.test(src), `${name}: legacy texture2D`);
+    assert.ok(!/\battribute\b/.test(src), `${name}: legacy attribute`);
+    assert.ok(!/\bvarying\b/.test(src), `${name}: legacy varying`);
+    if (name.endsWith('_VS')) {
+      assert.ok(src.includes('gl_VertexID') && src.includes('gl_Position'));
+    } else {
+      assert.ok(/\bout\s+vec4\s+o\s*;/.test(src), `${name}: missing out vec4 o`);
+    }
+  }
+
+  // Zero octahedral shortcuts: pure cubemap + 3D extrinsic tangent velocity
+  for (const [name, src] of entries) {
+    assert.ok(!src.includes('octEncode'), `${name}: must not use octahedral projection`);
+    assert.ok(!src.includes('octBasis'), `${name}: must not use singular octBasis`);
+  }
+
+  // Full-sphere damped Jacobi pressure solve (no fold freeze!)
+  assert.ok(SPHERE_FLUID_SHADERS.PRESSURE_FS.includes('uniform samplerCube uPressure;'));
+  assert.ok(SPHERE_FLUID_SHADERS.PRESSURE_FS.includes('mix(pC, pJac, uOmega)'));
+  assert.ok(!SPHERE_FLUID_SHADERS.PRESSURE_FS.includes('uFold'), 'PRESSURE_FS must solve full sphere without fold freeze');
+
+  // Exact parallel transport + RK2 advection + MacCormack neighborhood clamp including phiHat
+  assert.ok(SPHERE_FLUID_SHADERS.ADVECT_VEL_FS.includes('rk2Trace('));
+  assert.ok(SPHERE_FLUID_SHADERS.ADVECT_VEL_FS.includes('parallelTransport('));
+  assert.ok(SPHERE_FLUID_SHADERS.MACCORMACK_DYE_FS.includes('min(phiHat,'));
+  assert.ok(SPHERE_FLUID_SHADERS.MACCORMACK_DYE_FS.includes('max(phiHat,'));
+  assert.ok(SPHERE_FLUID_SHADERS.MACCORMACK_DYE_FS.includes('clamp(phiCorr, cMin, cMax)'));
+
+  // Display uses seamless samplerCube + shutter + specular relief
+  assert.ok(SPHERE_FLUID_SHADERS.DISPLAY_FS.includes('uniform samplerCube uDyeCube;'));
+  assert.ok(SPHERE_FLUID_SHADERS.DISPLAY_FS.includes('textureLod(uDyeCube,'));
+  assert.ok(SPHERE_FLUID_SHADERS.DISPLAY_FS.includes('uPicToDomPrev'));
+  assert.ok(SPHERE_FLUID_SHADERS.DISPLAY_FS.includes('dFdx(') && SPHERE_FLUID_SHADERS.DISPLAY_FS.includes('dFdy('));
+});
+
+test('GLES 3.0 cubeDirJS is continuous across all 12 cube edges and exact at all 8 corners', () => {
+  const eps = 1e-12;
+  const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  // Check all 12 edge pairs: (faceA, edgeA(t)) === (faceB, edgeB(t)) for t in [0, 1]
+  const edges = [
+    [(t) => cubeDirJS(0, 0, t), (t) => cubeDirJS(4, 1, t)], // +X left  <-> +Z right
+    [(t) => cubeDirJS(0, 1, t), (t) => cubeDirJS(5, 0, t)], // +X right <-> -Z left
+    [(t) => cubeDirJS(1, 1, t), (t) => cubeDirJS(4, 0, t)], // -X right <-> +Z left
+    [(t) => cubeDirJS(1, 0, t), (t) => cubeDirJS(5, 1, t)], // -X left  <-> -Z right
+    [(t) => cubeDirJS(2, t, 1), (t) => cubeDirJS(4, t, 0)], // +Y top   <-> +Z bottom
+    [(t) => cubeDirJS(2, t, 0), (t) => cubeDirJS(5, 1 - t, 0)], // +Y bot <-> -Z bottom
+    [(t) => cubeDirJS(3, t, 0), (t) => cubeDirJS(4, t, 1)], // -Y bot   <-> +Z top
+    [(t) => cubeDirJS(3, t, 1), (t) => cubeDirJS(5, 1 - t, 1)], // -Y top <-> -Z top
+    [(t) => cubeDirJS(0, t, 0), (t) => cubeDirJS(2, 1, 1 - t)], // +X bot <-> +Y right
+    [(t) => cubeDirJS(0, t, 1), (t) => cubeDirJS(3, 1, t)],     // +X top <-> -Y right
+    [(t) => cubeDirJS(1, t, 0), (t) => cubeDirJS(2, 0, t)],     // -X bot <-> +Y left
+    [(t) => cubeDirJS(1, t, 1), (t) => cubeDirJS(3, 0, 1 - t)], // -X top <-> -Y left
+  ];
+  for (let e = 0; e < edges.length; e++) {
+    const [fa, fb] = edges[e];
+    for (const t of [0, 0.17, 0.5, 0.83, 1]) {
+      const pa = fa(t), pb = fb(t);
+      assert.ok(dist3(pa, pb) < eps, `edge ${e} mismatch at t=${t}: ${pa} vs ${pb}`);
+    }
+  }
+  // Check South Pole (0, 0, -1) is at exact center of face 5 (-Z)
+  assert.ok(dist3(cubeDirJS(5, 0.5, 0.5), [0, 0, -1]) < eps);
+  // Check North Pole (0, 0, +1) is at exact center of face 4 (+Z)
+  assert.ok(dist3(cubeDirJS(4, 0.5, 0.5), [0, 0, 1]) < eps);
+});
+
+test('discrete geodesic 4-point divergence and parallel transport match exact S^2 identities', () => {
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const add = (a, b, s = 1) => [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];
+  const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+
+  const faceFrame = (face, p) => {
+    const ref = face <= 1 ? [0, 1, 0] : face <= 3 ? [0, 0, 1] : [1, 0, 0];
+    const e1 = norm(cross(ref, p));
+    const e2 = cross(p, e1);
+    return [e1, e2];
+  };
+
+  const w = [0.37, -0.81, 0.45];
+  const solidBody = (q) => cross(w, q);
+  const gradZ = (q) => [-q[2] * q[0], -q[2] * q[1], 1 - q[2] * q[2]];
+
+  const res = SPHERE_SIM_RES_DESKTOP;
+  let maxSolidDiv = 0;
+  let maxHarmonicErr = 0;
+
+  for (let face = 0; face < 6; face++) {
+    for (const u of [0.01, 0.25, 0.5, 0.75, 0.99]) {
+      for (const v of [0.01, 0.25, 0.5, 0.75, 0.99]) {
+        const p = cubeDirJS(face, u, v);
+        const [e1, e2] = faceFrame(face, p);
+        assert.ok(Math.abs(dot(cross(e1, e2), p) - 1) < 1e-12, 'frame must be right-handed');
+        const delta = (2 / res) * Math.max(Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2]));
+        const c = Math.cos(delta), s = Math.sin(delta);
+        const pR = add(scale(p, c), e1, s);
+        const pL = add(scale(p, c), e1, -s);
+        const pT = add(scale(p, c), e2, s);
+        const pB = add(scale(p, c), e2, -s);
+
+        const dSolid = (dot(add(solidBody(pR), solidBody(pL), -1), e1) + dot(add(solidBody(pT), solidBody(pB), -1), e2)) / (2 * delta);
+        maxSolidDiv = Math.max(maxSolidDiv, Math.abs(dSolid));
+
+        const dHarm = (dot(add(gradZ(pR), gradZ(pL), -1), e1) + dot(add(gradZ(pT), gradZ(pB), -1), e2)) / (2 * delta);
+        maxHarmonicErr = Math.max(maxHarmonicErr, Math.abs(dHarm - (-2 * p[2])));
+      }
+    }
+  }
+  assert.ok(maxSolidDiv < 1e-12, `solid-body div must vanish identically, got ${maxSolidDiv}`);
+  assert.ok(maxHarmonicErr < 1e-3, `div(grad z) must match -2z, max err ${maxHarmonicErr}`);
+
+  // Parallel transport preserves norm, orthogonality to target, and exact tangent along geodesic
+  const a = norm([0.2, -0.5, -0.84]);
+  const b = norm([0.4, -0.2, -0.89]);
+  const w0 = add([1.2, -0.7, 0.3], a, -dot([1.2, -0.7, 0.3], a));
+  const denom = 1 + dot(a, b);
+  const w1 = add(w0, add(a, b), -dot(w0, b) / denom);
+  assert.ok(Math.abs(dot(w1, b)) < 1e-12, 'transported vector must be tangent at destination');
+  assert.ok(Math.abs(Math.hypot(...w1) - Math.hypot(...w0)) < 1e-12, 'parallel transport must be isometric');
+});
+
+test('bare sphere 1 skips fold baking and sync passes, while G > 1 bakes GPU folds and syncs', () => {
+  const { gl, stats } = createMockSphereGL({ fboFloatComplete: true });
+  const solver = createSphereFluidGL(gl, { isPhone: false });
+  assert.equal(solver.simFaceRes, 96);
+  assert.equal(solver.dyeFaceRes, 512);
+  assert.equal(solver.dyeRes, 1024);
+  assert.equal(solver.pressureIters, 14);
+  assert.equal(solver.format, 'R16F/RGBA16F');
+  assert.equal(stats.programsCompiled, 14); // 9 sim + 3 fused dye + display + lean dye fold baker (syncDye/seepDye lazy)
+
+  // Bare sphere `1` (|G| == 1): zero fold baking, zero syncVel/syncDye draws
+  const m1 = makeModel(parseSignature('1'));
+  const d1 = buildFluidDomain(m1);
+  solver.setDomain(d1, { preserve: false });
+  assert.equal(stats.groupUploads.length, 0);
+  assert.equal(stats.drawsByProgram.get('BAKE_FOLD_FS') || 0, 0);
+
+  const splats1 = starterSplats(d1, 2);
+  assert.equal(solver.step({ dt: 1 / 60, splats: splats1, seepRate: 0.1 }), true);
+  assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS') || 0, 0);
+  assert.equal(stats.drawsByProgram.get('SYNC_DYE_FS') || 0, 0);
+  assert.equal(stats.drawsByProgram.get('SPLAT_DYE_FS'), 6); // 2 packets batched into 1 cubemap pass!
+  assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6);
+  // Default fluid.fusePasses=true fuses seep into MACCORMACK_DYE_FS
+  assert.equal(stats.drawsByProgram.get('SEEP_DYE_FS') || 0, 0);
+  assert.equal(stats.drawsByProgram.get('MACCORMACK_DYE_FS'), 6);
+  assert.equal(solver.render({
+    wPx: 800, hPx: 600, W: 800, H: 600, cx: 400, cy: 300, Rpx: 260,
+    dark: false, picToDom: picToDomMatrix(m1, d1), before: picToDomMatrix(m1, d1), nTaps: 4, open: 1, turn: 1,
+  }), true);
+
+  // Orbifolds with |G| > 1 including large *22(99) (|G| = 396)
+  for (const sig of ['2*2', '*532', '*22(99)']) {
+    stats.drawsByProgram.clear();
+    const m = makeModel(parseSignature(sig));
+    const dom = buildFluidDomain(m);
+    const uploadsBefore = stats.groupUploads.length;
+    solver.setDomain(dom, { preserve: false });
+    assert.equal(stats.groupUploads.length, uploadsBefore + 1);
+    assert.equal(stats.groupUploads[stats.groupUploads.length - 1].h, dom.group.length);
+    assert.equal(stats.drawsByProgram.get('BAKE_FOLD_FS'), 12); // 6 sim faces + 6 dye faces
+
+    // Re-setting same domain key with preserve: true skips re-baking fold LUTs
+    stats.drawsByProgram.clear();
+    solver.setDomain(dom, { preserve: true });
+    assert.equal(stats.drawsByProgram.get('BAKE_FOLD_FS') || 0, 0);
+    assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS'), 6);
+    assert.equal(stats.drawsByProgram.get('SYNC_DYE_FS'), 6);
+
+    // Fused step (default): SYNC_DYE and SEEP_DYE are fused into advectDye/macCormackDye while SYNC_VEL runs 1 pass!
+    stats.drawsByProgram.clear();
+    const st = strokeSplats(m, dom, { p: [0, 0, 1] }, { p: [0.1, 0.1, 0.99] }, [0.2, 0.8, 0.9]);
+    assert.equal(solver.step({ dt: 1 / 60, splats: st, seepRate: 0.1 }), true);
+    assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS'), 6);
+    assert.equal(stats.drawsByProgram.get('SYNC_DYE_FS') || 0, 0);
+    assert.equal(stats.drawsByProgram.get('SEEP_DYE_FS') || 0, 0);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6);
+
+    // Unfused step (useFuse: false): preserves separate SYNC_VEL (6), SYNC_DYE (12), and SEEP_DYE (6)
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats: st, seepRate: 0.1, useFuse: false }), true);
+    assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS'), 6);
+    assert.equal(stats.drawsByProgram.get('SYNC_DYE_FS'), 12);
+    assert.equal(stats.drawsByProgram.get('SEEP_DYE_FS'), 6);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6);
+  }
+
+  solver.clear();
+  solver.destroy();
+  assert.equal(stats.deletedPrograms, stats.programsCompiled);
+  assert.ok(stats.deletedTextures >= 9);
+  assert.ok(stats.deletedFbos >= 54);
+});
+
+test('MRT-6 and MRT-3 shaders compile cleanly and cut cubemap FBO passes from 162 -> 23 with perfHooks & knobs', () => {
+  // Verify generated MRT-3 and MRT-6 shaders are valid GLSL ES 3.00
+  for (const w of [3, 6]) {
+    for (const name of [
+      'BAKE_FOLD_FS', 'SPLAT_VEL_FS', 'SPLAT_DYE_FS', 'SYNC_VEL_FS', 'SYNC_DYE_FS',
+      'CURL_FS', 'VORTICITY_FS', 'DIVERGENCE_FS', 'PRESSURE_FS', 'GRAD_SUB_FS',
+      'ADVECT_VEL_FS', 'ADVECT_DYE_FS', 'MACCORMACK_DYE_FS', 'SEEP_DYE_FS',
+    ]) {
+      const src = buildSphereMrtShader(name, w);
+      assert.ok(src && src.startsWith('#version 300 es\n'), `${name} MRT-${w}: missing version`);
+      checkBalancedDelimiters(src, `${name}_MRT${w}`);
+      for (let k = 0; k < w; k++) {
+        assert.ok(src.includes(`layout(location = ${k}) out vec4 o${k};`), `${name} MRT-${w}: missing o${k}`);
+      }
+      assert.ok(!/\bgl_FragColor\b/.test(src));
+      if (['SYNC_VEL_FS', 'SYNC_DYE_FS', 'ADVECT_VEL_FS', 'ADVECT_DYE_FS', 'MACCORMACK_DYE_FS', 'SEEP_DYE_FS'].includes(name)) {
+        assert.ok(/uniform\s+highp\s+sampler2DArray\s+uFoldArr\s*;/.test(src), `${name} MRT-${w}: must use TEXTURE_2D_ARRAY fold LUT`);
+      }
+    }
+  }
+
+  // MRT-6 hardware mock
+  const { gl: gl6, stats: s6 } = createMockSphereGL({ fboFloatComplete: true, maxDrawBuffers: 8, maxColorAttachments: 8 });
+  let fboCount = 0;
+  const perf = { addCount(k, n) { if (k === 'fboPasses') fboCount += n; } };
+  const solver6 = createSphereFluidGL(gl6, { isPhone: false, perf });
+  assert.equal(solver6.hwMrtWidth, 6);
+  assert.equal(solver6.mrtWidth(), 6);
+  assert.equal(s6.programsCompiled, 14);
+
+  const m2 = makeModel(parseSignature('2*2'));
+  const d2 = buildFluidDomain(m2);
+  s6.arrayTextures = 0;
+  solver6.setDomain(d2, { preserve: false });
+  assert.equal(s6.drawsByProgram.get('BAKE_FOLD_FS'), 2); // 1 sim array pass + 1 lean dye array pass (vs 12!)
+  assert.equal(s6.arrayTextures, 2);
+
+  // Revisiting a recently baked sphere hits the LRU fold-LUT cache with 0 GPU bake passes!
+  const dStar432 = buildFluidDomain(makeModel(parseSignature('*432')));
+  solver6.setDomain(dStar432, { preserve: false });
+  s6.drawsByProgram.clear();
+  solver6.setDomain(d2, { preserve: false });
+  assert.equal(s6.drawsByProgram.get('BAKE_FOLD_FS') || 0, 0, 'revisiting cached sphere must skip fold-LUT rebake');
+
+  // Full fused MRT step with splats: 27 offscreen FBO passes (21 MRT-6 sim + 3x2 MRT-3 dye, vs 162!)
+  s6.drawsByProgram.clear();
+  s6.offscreenDraws = 0;
+  fboCount = 0;
+  const st2 = strokeSplats(m2, d2, { p: [0, 0, 1] }, { p: [0.1, 0.1, 0.99] }, [0.2, 0.8, 0.9]);
+  assert.equal(solver6.step({ dt: 1 / 60, splats: st2, seepRate: 0.1 }), true);
+  assert.equal(s6.drawsByProgram.get('PRESSURE_FS'), 14);
+  assert.equal(s6.drawsByProgram.get('SYNC_VEL_FS'), 1); // 1 tiny 96x96 MRT-6 pass for exact high-order symmetry
+  assert.equal(s6.drawsByProgram.get('SYNC_DYE_FS') || 0, 0);
+  assert.equal(s6.drawsByProgram.get('SEEP_DYE_FS') || 0, 0);
+  assert.equal(s6.drawsByProgram.get('SPLAT_DYE_FS'), 2); // MRT-3 dye splat
+  assert.equal(s6.offscreenDraws, 27); // splatVel + curl + vort + div + 14*press + gradSub + advVel + syncVel (21) + 2*splatDye + 2*advDye + 2*macCormack (6)
+  assert.equal(fboCount, 27);
+  assert.ok(solver6.lastWrittenFbo() !== null);
+
+  // Override fluid.sphereDyeMrt=6 runs dye in 1 MRT-6 pass too (24 total FBO passes!)
+  setFlags({ 'fluid.sphereDyeMrt': 6 });
+  try {
+    s6.offscreenDraws = 0;
+    fboCount = 0;
+    assert.equal(solver6.step({ dt: 1 / 60, splats: st2, seepRate: 0.1 }), true);
+    assert.equal(fboCount, 24);
+  } finally {
+    setFlags({ 'fluid.sphereDyeMrt': 0 });
+  }
+
+  // Respects pressureIters and dyeAdvect='semilag' knobs (with fused seep -> 0 SEEP_DYE_FS passes!)
+  s6.drawsByProgram.clear();
+  s6.offscreenDraws = 0;
+  fboCount = 0;
+  assert.equal(solver6.step({ dt: 1 / 60, splats: null, seepRate: 0.1, pressureIters: 6, dyeAdvect: 'semilag' }), true);
+  assert.equal(s6.drawsByProgram.get('SEEP_DYE_FS') || 0, 0, 'semilag + fusePasses must fuse seep into ADVECT_DYE_FS');
+  assert.equal(s6.drawsByProgram.get('SYNC_DYE_FS') || 0, 0, 'semilag + fusePasses must fuse syncDye into ADVECT_DYE_FS');
+  assert.equal(s6.drawsByProgram.get('MACCORMACK_DYE_FS') || 0, 0);
+  assert.equal(s6.drawsByProgram.get('ADVECT_DYE_FS'), 2); // single MRT-3 cubemap dye pass
+  assert.equal(fboCount, 14); // curl + vort + div + 6*press + gradSub + advVel + syncVel (12) + 2*advDye (MRT-3)
+
+  // Unfused semilag fallback runs explicit SEEP_DYE_FS and SYNC_DYE_FS passes cleanly
+  s6.drawsByProgram.clear();
+  assert.equal(solver6.step({ dt: 1 / 60, splats: null, seepRate: 0.1, pressureIters: 6, dyeAdvect: 'semilag', useFuse: false }), true);
+  assert.equal(s6.drawsByProgram.get('SEEP_DYE_FS'), 2);
+  assert.equal(s6.drawsByProgram.get('SYNC_DYE_FS'), 2);
+
+  // Live toggle fluid.sphereMrt=false falls back to 6-face loop cleanly and back to MRT-6
+  setFlags({ 'fluid.sphereMrt': false });
+  try {
+    assert.equal(solver6.mrtWidth(), 1);
+    s6.offscreenDraws = 0;
+    fboCount = 0;
+    assert.equal(solver6.step({ dt: 1 / 60, splats: null, seepRate: 0.1 }), true);
+    // 12 bakeFold (first single-face bake on live toggle) + 22 * 6 = 144
+    assert.equal(fboCount, 12 + 22 * 6);
+  } finally {
+    setFlags({ 'fluid.sphereMrt': true });
+  }
+  assert.equal(solver6.mrtWidth(), 6);
+  solver6.destroy();
+
+  // MRT-3 fallback (MAX_DRAW_BUFFERS == 4)
+  const { gl: gl3, stats: s3 } = createMockSphereGL({ fboFloatComplete: true, maxDrawBuffers: 4, maxColorAttachments: 4 });
+  const solver3 = createSphereFluidGL(gl3, { isPhone: false });
+  assert.equal(solver3.hwMrtWidth, 3);
+  assert.equal(solver3.mrtWidth(), 3);
+  solver3.setDomain(d2, { preserve: false });
+  assert.equal(s3.drawsByProgram.get('BAKE_FOLD_FS'), 4); // 2 passes sim + 2 passes dye
+  s3.drawsByProgram.clear();
+  assert.equal(solver3.step({ dt: 1 / 60, splats: null, seepRate: 0.1 }), true);
+  assert.equal(s3.drawsByProgram.get('PRESSURE_FS'), 14 * 2);
+  solver3.destroy();
+
+  // Apple7 / M1 64 B/px tile memory limit: RGBA32F x 6 (96 B/px) fails, while RGBA16F x 6 (48 B/px),
+  // R16F x 6 (12 B/px), and RGBA32F x 3 (48 B/px) succeed -> full MRT-6 per-frame sim (27 FBO passes, not 48!).
+  const { gl: glM1, stats: sM1 } = createMockSphereGL({ fboFloatComplete: true, maxDrawBuffers: 8, maxColorAttachments: 8, maxTileBytes: 64 });
+  let m1Fbo = 0;
+  const solverM1 = createSphereFluidGL(glM1, { isPhone: false, perf: { addCount(k, n) { if (k === 'fboPasses') m1Fbo += n; } } });
+  assert.equal(solverM1.hwMrtWidth, 6, 'Apple7/M1 64 B/px tile limit must still unlock MRT-6 for per-frame RGBA16F/R16F sim passes');
+  assert.equal(solverM1.mrtWidth(), 6);
+  solverM1.setDomain(d2, { preserve: false });
+  assert.equal(sM1.drawsByProgram.get('BAKE_FOLD_FS'), 3, '2x MRT-3 for RGBA32F sim fold + 1x MRT-6 for R16F dye fold');
+  sM1.drawsByProgram.clear();
+  sM1.offscreenDraws = 0;
+  m1Fbo = 0;
+  assert.equal(solverM1.step({ dt: 1 / 60, splats: starterSplats(d2, 2), seepRate: 0.1 }), true);
+  assert.equal(sM1.drawsByProgram.get('PRESSURE_FS'), 14, '14 MRT-6 pressure passes (not 28)');
+  assert.equal(m1Fbo, 27, '27 per-frame FBO passes on Apple7/M1 (down from 48)');
+  solverM1.destroy();
+  assert.equal(sM1.deletedPrograms, sM1.programsCompiled, 'extra bakeFold shader program must be cleaned up on destroy');
+});
+
+test('phone configuration and RGBA8 fallback work cleanly', () => {
+  const { gl } = createMockSphereGL({ fboFloatComplete: false });
+  const solver = createSphereFluidGL(gl, { isPhone: true });
+  assert.equal(solver.simFaceRes, 64);
+  assert.equal(solver.dyeFaceRes, 256);
+  assert.equal(solver.dyeRes, 512);
+  assert.equal(solver.pressureIters, 12);
+  assert.equal(solver.format, 'RGBA8');
+
+  const m1 = makeModel(parseSignature('1'));
+  const dom1 = buildFluidDomain(m1);
+  solver.setDomain(dom1, { preserve: false, lowTier: false });
+  assert.equal(solver.simFaceRes, 64);
+
+  const m = makeModel(parseSignature('2*2'));
+  const dom = buildFluidDomain(m);
+  solver.setDomain(dom, { preserve: false, lowTier: false });
+  assert.equal(solver.simFaceRes, 80);
+  solver.setDomain(dom, { preserve: false, lowTier: true });
+  assert.equal(solver.simFaceRes, 64);
+  solver.setDomain(dom, { preserve: false, lowTier: false });
+  assert.equal(solver.step({ dt: 1 / 60, splats: starterSplats(dom, 2) }), true);
+  assert.equal(solver.render({
+    wPx: 390, hPx: 844, W: 390, H: 844, cx: 195, cy: 422, Rpx: 180,
+    dark: true, picToDom: picToDomMatrix(m, dom),
+  }), true);
+
+  // Flagship phone lifts *532 to 96; lowTier keeps it at 64
+  const m532 = makeModel(parseSignature('*532'));
+  const dom532 = buildFluidDomain(m532);
+  solver.setDomain(dom532, { preserve: false, lowTier: false });
+  assert.equal(solver.simFaceRes, 96);
+  solver.setDomain(dom532, { preserve: false, lowTier: true });
+  assert.equal(solver.simFaceRes, 64);
+});
+
+test('PEIRCE_LUT_GLSL, createPeirceLut caching/lazy Peirce init, and 512x512 FP16 LUT accuracy', () => {
+  assert.equal(PEIRCE_LUT_SIZE, 512);
+  assert.equal(flag('peirce.lut'), true);
+  assert.match(PEIRCE_LUT_GLSL, /vec3 peirceToS2Fast\(vec2 Z, sampler2D lut, int useLut\)/);
+  assert.match(SPHERE_FLUID_SHADERS.DISPLAY_FS, /uniform sampler2D uPeirceLut;/);
+  assert.match(SPHERE_FLUID_SHADERS.DISPLAY_FS, /uniform int uUsePeirceLut;/);
+  assert.match(SPHERE_FLUID_SHADERS.DISPLAY_FS, /peirceToS2Fast\(/);
+  checkBalancedDelimiters(PEIRCE_LUT_GLSL, 'PEIRCE_LUT_GLSL');
+
+  // Verify 512x512 FP16-quantized bilinear lookup + 0.035 corner guard vs exact peirceToS2
+  const N = PEIRCE_LUT_SIZE;
+  const f32 = new Float32Array(1);
+  const u32 = new Uint32Array(f32.buffer);
+  const q16 = (x) => {
+    if (x === 0) return 0;
+    f32[0] = x;
+    const bits = u32[0];
+    const sign = bits & 0x80000000;
+    const exp = ((bits >>> 23) & 0xff) - 127;
+    if (exp < -14) return 0;
+    const m10 = ((bits & 0x7fffff) + (1 << 12)) >>> 13;
+    u32[0] = sign | ((exp + 127) << 23) | (m10 << 13);
+    return f32[0];
+  };
+  const grid = new Array(N * N);
+  for (let j = 0; j < N; j++) {
+    const v = ((j + 0.5) / N - 0.5) * PEIRCE_PERIOD;
+    for (let i = 0; i < N; i++) {
+      const u = ((i + 0.5) / N - 0.5) * PEIRCE_PERIOD;
+      const p = peirceToS2(u, v);
+      grid[j * N + i] = [q16(p[0]), q16(p[1]), q16(p[2])];
+    }
+  }
+  const modPos = (a, m) => ((a % m) + m) % m;
+  const peirceToS2FastJS = (u, v, useLut = 1) => {
+    const wu = modPos(u + PEIRCE_TILE, PEIRCE_PERIOD) - PEIRCE_TILE;
+    const wv = modPos(v + PEIRCE_TILE, PEIRCE_PERIOD) - PEIRCE_TILE;
+    const m0x = Math.abs(modPos(wu, PEIRCE_TILE) - PEIRCE_K);
+    const m0y = Math.abs(modPos(wv, PEIRCE_TILE) - PEIRCE_K);
+    const m1x = Math.abs(modPos(wu + PEIRCE_K, PEIRCE_TILE) - PEIRCE_K);
+    const m1y = Math.abs(modPos(wv + PEIRCE_K, PEIRCE_TILE) - PEIRCE_K);
+    const dCorner = Math.min(Math.max(m0x, m1y), Math.max(m1x, m0y));
+    if (useLut === 0 || dCorner < 0.035) return peirceToS2(u, v);
+    const fx = ((wu / PEIRCE_PERIOD + 0.5) * N) - 0.5;
+    const fy = ((wv / PEIRCE_PERIOD + 0.5) * N) - 0.5;
+    const i0 = Math.floor(fx), j0 = Math.floor(fy);
+    const tx = fx - i0, ty = fy - j0;
+    const wrapIdx = (k) => ((k % N) + N) % N;
+    const p00 = grid[wrapIdx(j0) * N + wrapIdx(i0)];
+    const p10 = grid[wrapIdx(j0) * N + wrapIdx(i0 + 1)];
+    const p01 = grid[wrapIdx(j0 + 1) * N + wrapIdx(i0)];
+    const p11 = grid[wrapIdx(j0 + 1) * N + wrapIdx(i0 + 1)];
+    const x = (1 - ty) * ((1 - tx) * p00[0] + tx * p10[0]) + ty * ((1 - tx) * p01[0] + tx * p11[0]);
+    const y = (1 - ty) * ((1 - tx) * p00[1] + tx * p10[1]) + ty * ((1 - tx) * p01[1] + tx * p11[1]);
+    const z = (1 - ty) * ((1 - tx) * p00[2] + tx * p10[2]) + ty * ((1 - tx) * p01[2] + tx * p11[2]);
+    const l = Math.hypot(x, y, z) || 1;
+    return [x / l, y / l, z / l];
+  };
+  const angDist = (a, b) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2));
+
+  let maxGridErr = 0;
+  for (let j = 0; j < 64; j++) {
+    const v = ((j + 0.37) / 64 - 0.5) * PEIRCE_PERIOD;
+    for (let i = 0; i < 64; i++) {
+      const u = ((i + 0.71) / 64 - 0.5) * PEIRCE_PERIOD;
+      const err = angDist(peirceToS2(u, v), peirceToS2FastJS(u, v, 1));
+      if (err > maxGridErr) maxGridErr = err;
+    }
+  }
+  assert.ok(maxGridErr < 2e-3, `LUT grid max angular error ${maxGridErr} must be < 2e-3`);
+
+  // Exact at equatorial branch-cut corners (+-K, 0), (0, +-K) and periodic copies
+  const corners = [
+    [PEIRCE_K, 0], [-PEIRCE_K, 0], [0, PEIRCE_K], [0, -PEIRCE_K],
+    [PEIRCE_K + 0.01, -0.01], [-PEIRCE_K - 0.02, 0.015], [0.02, PEIRCE_K - 0.01], [0, -PEIRCE_K + 0.025],
+    [PEIRCE_K + PEIRCE_PERIOD, 0], [2 * PEIRCE_K, PEIRCE_K],
+  ];
+  for (const [u, v] of corners) {
+    const err = angDist(peirceToS2(u, v), peirceToS2FastJS(u, v, 1));
+    assert.ok(err < 1e-6, `corner (${u}, ${v}) error ${err} must be < 1e-6`);
+  }
+
+  // Context WeakMap caching, lazy init only on chart === 'peirce', and clean dispose
+  const { gl, stats } = createMockSphereGL({ fboFloatComplete: true });
+  gl.getExtension = (name) => (
+    name === 'EXT_color_buffer_float' || name === 'EXT_color_buffer_half_float' || name === 'OES_texture_float_linear'
+      ? {}
+      : null
+  );
+  const texAllocations = [];
+  const origTexImage2D = gl.texImage2D;
+  gl.texImage2D = (target, lvl, internalFormat, w, h, border, fmt, type, data) => {
+    if (target === gl.TEXTURE_2D && w === PEIRCE_LUT_SIZE && h === PEIRCE_LUT_SIZE) {
+      texAllocations.push({ target, internalFormat, w, h, fmt, type });
+    }
+    return origTexImage2D(target, lvl, internalFormat, w, h, border, fmt, type, data);
+  };
+  const uniformInts = new Map();
+  const origUniform1i = gl.uniform1i;
+  gl.uniform1i = (loc, val) => {
+    if (loc && loc.name) uniformInts.set(loc.name, val);
+    return origUniform1i(loc, val);
+  };
+
+  const solver = createSphereFluidGL(gl, { isPhone: false });
+  const m1 = makeModel(parseSignature('1'));
+  const d1 = buildFluidDomain(m1);
+  solver.setDomain(d1, { preserve: false });
+
+  // Globe and stereo must NOT trigger Peirce LUT creation
+  assert.equal(solver.render({ wPx: 400, hPx: 400, W: 400, H: 400, cx: 200, cy: 200, Rpx: 150, chart: 'globe', picToDom: picToDomMatrix(m1, d1) }), true);
+  assert.equal(solver.render({ wPx: 400, hPx: 400, W: 400, H: 400, cx: 200, cy: 200, Rpx: 150, chart: 'stereo', picToDom: picToDomMatrix(m1, d1) }), true);
+  assert.equal(texAllocations.length, 0);
+  assert.equal(uniformInts.get('uUsePeirceLut'), 0);
+
+  // First peirce render lazily bakes one 512x512 RGBA16F LUT
+  assert.equal(solver.render({ wPx: 400, hPx: 400, W: 400, H: 400, cx: 200, cy: 200, Rpx: 150, chart: 'peirce', picToDom: picToDomMatrix(m1, d1) }), true);
+  assert.equal(texAllocations.length, 1);
+  assert.equal(texAllocations[0].internalFormat, gl.RGBA16F);
+  assert.equal(uniformInts.get('uUsePeirceLut'), 1);
+
+  // Second caller on same GL context shares cached WeakMap LUT (0 extra bakes!)
+  const lut2 = createPeirceLut(gl);
+  assert.ok(lut2);
+  assert.equal(texAllocations.length, 1);
+
+  // Flag peirce.lut=false disables LUT dynamically
+  setFlags({ 'peirce.lut': false });
+  try {
+    assert.equal(lut2.useLut(), 0);
+    assert.equal(solver.render({ wPx: 400, hPx: 400, W: 400, H: 400, cx: 200, cy: 200, Rpx: 150, chart: 'peirce', picToDom: picToDomMatrix(m1, d1) }), true);
+    assert.equal(uniformInts.get('uUsePeirceLut'), 0);
+  } finally {
+    setFlags({ 'peirce.lut': true });
+  }
+
+  // sphere-gl.js also wires uUsePeirceLut and reuses cached LUT cleanly
+  const pass = createSphereCubemapPass(gl, null);
+  assert.ok(pass);
+  pass.dispose();
+
+  lut2.dispose();
+  solver.destroy();
+  assert.equal(stats.deletedPrograms, stats.programsCompiled);
+
+  // Unsupported float RT returns null cleanly
+  const { gl: glNoFloat } = createMockSphereGL({ fboFloatComplete: false });
+  assert.equal(createPeirceLut(glNoFloat), null);
+});
+
+test('sphere fluid motion surrogate: dyeTex, highResTouch iters, half-cadence step, and 2-pass SO(3) tent blur', () => {
+  // 1. highResTouch (> 2 MP touch tablet) uses 10 default pressure iters instead of 14
+  {
+    const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
+    const solver = createSphereFluidGL(gl, { isPhone: false, highResTouch: true });
+    const m = makeModel(parseSignature('*532'));
+    const d = buildFluidDomain(m);
+    solver.setDomain(d, { preserve: false });
+    assert.ok(solver.dyeTex(), 'dyeTex() returns active cubemap texture');
+
+    stats.drawsByProgram.clear();
+    solver.step({ dt: 1 / 60, splats: starterSplats(d) });
+    // 6 cube faces per pass -> 10 * 6 = 60 draws for PRESSURE_FS
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 10 * 6);
+    solver.destroy();
+  }
+
+  // 2. Desktop high Tier 0 disables binary mAlpha snaps (0 step-pops), while mobile/Tier 1+ keeps half-cadence protection
+  {
+    const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
+    const solver = createSphereFluidGL(gl, { isPhone: false, gpuClass: 'desktop_high' });
+    const m = makeModel(parseSignature('*532'));
+    const d = buildFluidDomain(m);
+    solver.setDomain(d, { preserve: false });
+    const splats = starterSplats(d);
+
+    // Desktop high Tier 0: motionAlpha = 0.8 preserves full 14 pressure iters, MacCormack dye, SYNC_VEL, and every-frame PDE
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats, motionAlpha: 0.8, tier: 0 }), true);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6);
+    assert.equal(stats.drawsByProgram.get('MACCORMACK_DYE_FS'), 6);
+    assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS'), 6);
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats, motionAlpha: 0.8, tier: 0 }), true);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6, 'desktop_high Tier 0 never skips odd PDE frames');
+
+    // Mobile / Tier 1+ retains half-cadence stepRate=2, 6 pressure iters, semilag dye, no SYNC_VEL
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats, motionAlpha: 0.8, tier: 0, gpuClass: 'mobile_mid' }), true);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 6 * 6);
+    assert.equal(stats.drawsByProgram.get('MACCORMACK_DYE_FS') || 0, 0);
+    assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS') || 0, 0);
+
+    // Step 2 (odd tick 1): decoupled half-cadence skips PDE passes cleanly and buffers dt + splats
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats, motionAlpha: 0.8, tier: 0, gpuClass: 'mobile_mid' }), true);
+    assert.equal(stats.drawsByProgram.size, 0, 'odd surrogate frame must skip PDE GPU passes on mobile/Tier 1+');
+
+    // Step 3 (even tick 2): runs PDE with buffered splats flushed (2 packets -> at least 2 SPLAT_DYE_FS draws)
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats: null, motionAlpha: 0.8, tier: 0, gpuClass: 'mobile_mid' }), true);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 6 * 6);
+    assert.ok((stats.drawsByProgram.get('SPLAT_DYE_FS') || 0) >= 6, 'buffered splats flushed on next PDE step');
+
+    // 3. 2-pass coprime SO(3) tent shutter on Globe (nTaps > 1, open > 0, distinct before.view)
+    const progsBeforeTent = stats.programsCompiled;
+    const texBeforeTent = stats.deletedTextures;
+    stats.drawsByProgram.clear();
+    const ang = 0.08;
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const viewNow = [c, 0, s, 0, 1, 0, -s, 0, c];
+    const viewBefore = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    assert.equal(solver.render({
+      wPx: 800,
+      hPx: 600,
+      W: 800,
+      H: 600,
+      cx: 400,
+      cy: 300,
+      Rpx: 260,
+      chart: 'globe',
+      picToDom: { view: viewNow, peircePan: [0, 0] },
+      before: { view: viewBefore, peircePan: [0, 0] },
+      nTaps: 8,
+      open: 1.0,
+      tier: 0,
+    }), true);
+    assert.equal(stats.programsCompiled, progsBeforeTent + 2, 'lazily compiles TENT_PASS1_FS + TENT_PASS2_FS');
+    // Fallback display shader must not run when 2-pass tent handles Globe
+    assert.equal(stats.drawsByProgram.get('unknown'), 2, '2 tent passes run instead of 1-pass display');
+
+    solver.destroy();
+    assert.equal(stats.deletedPrograms, stats.programsCompiled);
+    assert.ok(stats.deletedTextures > texBeforeTent);
+  }
+});
+
+test('sphere fluid warmStep compiles TENT_PASS1_FS + TENT_PASS2_FS non-blockingly via KHR_parallel_shader_compile', () => {
+  const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
+  let compileDone = false;
+  let linkQueries = 0;
+  const origGetProgParam = gl.getProgramParameter.bind(gl);
+  gl.getExtension = (name) => (name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : null);
+  gl.getProgramParameter = (p, pname) => {
+    if (pname === 0x91B1) return compileDone;
+    if (pname === gl.LINK_STATUS) linkQueries++;
+    return origGetProgParam(p, pname);
+  };
+
+  const solver = createSphereFluidGL(gl, { isPhone: false });
+  const m = makeModel(parseSignature('*532'));
+  const d = buildFluidDomain(m);
+  solver.setDomain(d, { preserve: false });
+  const progsAtInit = stats.programsCompiled;
+  const linksBeforeWarm = linkQueries;
+
+  // Step 1 queues both tent shaders in parallel without querying LINK_STATUS
+  assert.equal(solver.warmStep(1), false);
+  assert.equal(stats.programsCompiled, progsAtInit + 2);
+  assert.equal(linkQueries, linksBeforeWarm, 'must not touch LINK_STATUS while queued');
+
+  // While COMPLETION_STATUS_KHR is false, warmStep(1) never touches LINK_STATUS
+  assert.equal(solver.warmStep(1), false);
+  assert.equal(linkQueries, linksBeforeWarm, 'must not block on LINK_STATUS while compiling');
+
+  // Once parallel compile finishes, warmStep(1) links 1 program per call, then allocates tentTmpFbo
+  compileDone = true;
+  assert.equal(solver.warmStep(1), false);
+  assert.equal(solver.warmStep(1), false);
+  assert.equal(solver.warmStep(1), true);
+  assert.equal(solver.isTentReady(), true);
+
+  // First tent shutter render triggers 0 new compiles
+  const progsBeforeRender = stats.programsCompiled;
+  const ang = 0.08;
+  const c = Math.cos(ang), s = Math.sin(ang);
+  assert.equal(solver.render({
+    wPx: 800,
+    hPx: 600,
+    W: 800,
+    H: 600,
+    cx: 400,
+    cy: 300,
+    Rpx: 260,
+    chart: 'globe',
+    picToDom: { view: [c, 0, s, 0, 1, 0, -s, 0, c], peircePan: [0, 0] },
+    before: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1], peircePan: [0, 0] },
+    nTaps: 8,
+    open: 1.0,
+    tier: 0,
+  }), true);
+  assert.equal(stats.programsCompiled, progsBeforeRender, 'first tent drag compiles 0 new programs after warmStep');
+
+  solver.destroy();
+  assert.equal(stats.deletedPrograms, stats.programsCompiled);
+});
+
+test('desktop_high sphere uses 208/160 sim face res, Catmull-Rom DISPLAY_FS, and preserves hwMrtWidth=6 for touch/M1', () => {
+  // Shader check: Catmull-Rom cubemap sampling replaces bilinear + un-alpha-coupled wave white washout
+  const dispFs = SPHERE_FLUID_SHADERS.DISPLAY_FS;
+  assert.ok(dispFs.includes('cubeFaceDir') && dispFs.includes('dominantCubeFaceUv') && dispFs.includes('sampleCubeCrisp'));
+  assert.ok(!dispFs.includes('crisp.rgb * (1.0 + 0.10 * wave)'));
+
+  const m432 = makeModel(parseSignature('*432'));
+  const d432 = buildFluidDomain(m432);
+  const m222 = makeModel(parseSignature('222'));
+  const d222 = buildFluidDomain(m222);
+
+  // Desktop high gets 208 (*432) and 160 (222), upgrades Globe DYE_RES to 768 for sharpness, and keeps Peirce at 512
+  {
+    const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 8, maxColorAttachments: 8 });
+    const sDesk = createSphereFluidGL(gl, { isPhone: false, isTouch: false, gpuClass: 'desktop_high' });
+    sDesk.setDomain(d432, { preserve: false });
+    assert.equal(sDesk.simFaceRes, 208);
+    assert.equal(sDesk.dyeFaceRes, 512);
+    assert.ok(sDesk.velTex());
+    assert.equal(sDesk.render({ wPx: 1920, hPx: 1200, W: 960, H: 600, cx: 480, cy: 300, Rpx: 260, chart: 'globe' }), true);
+    assert.equal(sDesk.dyeFaceRes, 768);
+    assert.equal(sDesk.dyeRes, 1536);
+    assert.equal(sDesk.render({ wPx: 1920, hPx: 1200, W: 960, H: 600, cx: 480, cy: 300, Rpx: 260, chart: 'peirce' }), true);
+    assert.equal(sDesk.dyeFaceRes, 512);
+    assert.equal(sDesk.dyeRes, 1024);
+    sDesk.setDomain(d222, { preserve: false });
+    assert.equal(sDesk.simFaceRes, 160);
+    assert.equal(sDesk.hwMrtWidth, 6);
+    sDesk.destroy();
+    assert.equal(stats.deletedPrograms, stats.programsCompiled);
+  }
+
+  // Touch / Apple7 M1 iPad stays at 160 (*432) / 128 (222), keeps 512 dyeFaceRes, and keeps hwMrtWidth = 6
+  {
+    const { gl } = createMockSphereGL({ maxDrawBuffers: 8, maxColorAttachments: 8 });
+    const sTouch = createSphereFluidGL(gl, { isPhone: false, isTouch: true, highResTouch: true, gpuClass: 'desktop_high' });
+    sTouch.setDomain(d432, { preserve: false });
+    assert.equal(sTouch.simFaceRes, 160);
+    assert.equal(sTouch.render({ wPx: 1920, hPx: 1200, W: 960, H: 600, cx: 480, cy: 300, Rpx: 260, chart: 'globe' }), true);
+    assert.equal(sTouch.dyeFaceRes, 512);
+    sTouch.setDomain(d222, { preserve: false });
+    assert.equal(sTouch.simFaceRes, 128);
+    assert.equal(sTouch.hwMrtWidth, 6);
+    sTouch.destroy();
+  }
+
+  // tablet_high gets 768 Globe dye resolution (even on G=4 222) and tight uRmax=1.35 + >=1024 tentTmpFbo
+  {
+    const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 8, maxColorAttachments: 8 });
+    assert.ok(TENT_PASS1_FS.includes('uniform float uRmax;'), 'TENT_PASS1_FS exposes dynamic uRmax');
+    assert.ok(TENT_PASS2_FS.includes('uniform float uInvSpan;'), 'TENT_PASS2_FS exposes dynamic uInvSpan');
+    const sTab = createSphereFluidGL(gl, { isPhone: false, isTouch: true, highResTouch: true, gpuClass: 'tablet_high' });
+    sTab.setDomain(d222, { preserve: false });
+    assert.equal(sTab.render({ wPx: 1800, hPx: 1400, W: 900, H: 700, cx: 450, cy: 350, Rpx: 300, chart: 'globe' }), true);
+    assert.equal(sTab.dyeFaceRes, 768);
+    const progsBefore = stats.programsCompiled;
+    assert.equal(sTab.render({
+      wPx: 1800, hPx: 1400, W: 900, H: 700, cx: 450, cy: 350, Rpx: 300, chart: 'globe',
+      picToDom: { view: [Math.cos(0.08), 0, Math.sin(0.08), 0, 1, 0, -Math.sin(0.08), 0, Math.cos(0.08)], peircePan: [0, 0] },
+      before: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1], peircePan: [0, 0] },
+      nTaps: 8, open: 1.0, tier: 0,
+    }), true);
+    assert.equal(stats.programsCompiled, progsBefore + 2);
+    sTab.destroy();
+  }
+});
+
+test('2*2 sphere BAKE_FOLD_SPEC applies delta-proportional pole and mirror-plane velocity damping on even-uRes cubemap texels and blends sampleCubeCrisp across face seams', () => {
+  const bakeSrc = SPHERE_FLUID_SHADERS.BAKE_FOLD_FS;
+  assert.ok(bakeSrc.includes('minPoleDist < 2.25 * delta'), 'BAKE_FOLD_FS detects rotation/corner poles within 2.25 * delta collar');
+  assert.ok(bakeSrc.includes('abs(tr - 1.0) < 1e-2'), 'BAKE_FOLD_FS identifies pure mirror reflections (trace == 1) in SO(3)/O(3)');
+  assert.ok(bakeSrc.includes('firstMirDist < 1.75 * delta'), 'BAKE_FOLD_FS projects normal velocity smoothly within 1.75 * delta of mirror planes');
+  for (const fsName of ['SPLAT_VEL_FS', 'ADVECT_VEL_FS']) {
+    assert.ok(SPHERE_FLUID_SHADERS[fsName].includes('mirWeight') && SPHERE_FLUID_SHADERS[fsName].includes('poleScale'),
+      `${fsName} enforces pole & mirror tangent constraint`);
+  }
+  assert.ok(SPHERE_FLUID_SHADERS.SYNC_VEL_FS.includes('syncFLen') && SPHERE_FLUID_SHADERS.SYNC_VEL_FS.includes('syncFLen - 2.0'),
+    'SYNC_VEL_FS enforces baked poleScale & mirWeight tangent constraint');
+
+  // Verify cubemap face-seam Catmull-Rom taper and spherePpt seam fwidth guard
+  const dispFs = SPHERE_FLUID_SHADERS.DISPLAY_FS;
+  assert.ok(dispFs.includes('edgeClean') && dispFs.includes('mix(hwLin, clamp(resCol, vec4(0.0), vec4(1.0)), edgeClean)'),
+    'sampleCubeCrisp tapers sharpening into seamless hardware cubemap linear across face edges');
+  assert.ok(dispFs.includes('fw > 0.25'), 'spherePpt suppresses false fwidth spikes across cubemap/branch seams');
+
+  // Geometric verification on 2*2 at even uRes = 160: central +Z texels around (0, 0, 1) were missed by old 2e-4 threshold
+  const d2s2 = buildFluidDomain(makeModel(parseSignature('2*2')));
+  assert.equal(d2s2.kind, 'S');
+  assert.ok(Array.isArray(d2s2.group) && d2s2.group.length >= 4);
+  const uRes = 160;
+  const delta = 2 / uRes;
+  // Center of closest +Z cubemap texel to the north pole (0, 0, 1): uv = (0.5 + 0.5/160, 0.5 + 0.5/160) -> st = (1/160, 1/160)
+  const pTex = cubeDirJS(4, 0.5 + 0.5 / uRes, 0.5 + 0.5 / uRes);
+  let minPoleDist = 10;
+  for (let k = 0; k < d2s2.group.length; k++) {
+    const M = d2s2.group[k];
+    const tr = M[0] + M[4] + M[8];
+    if (Math.abs(tr - 3.0) < 1e-4) continue;
+    const gx = M[0] * pTex[0] + M[1] * pTex[1] + M[2] * pTex[2];
+    const gy = M[3] * pTex[0] + M[4] * pTex[1] + M[5] * pTex[2];
+    const gz = M[6] * pTex[0] + M[7] * pTex[1] + M[8] * pTex[2];
+    if (Math.abs(tr - 1.0) >= 1e-2) {
+      const oneMinusCos = Math.max(1e-4, 1 - 0.5 * (tr - 1));
+      const d2 = (gx - pTex[0]) ** 2 + (gy - pTex[1]) ** 2 + (gz - pTex[2]) ** 2;
+      const dist = Math.sqrt(d2 / (2 * oneMinusCos));
+      if (dist < minPoleDist) minPoleDist = dist;
+    }
+  }
+  assert.ok(minPoleDist > 2e-4, `even-grid texel poleDist=${minPoleDist.toFixed(5)} exceeded legacy 2e-4 threshold`);
+  assert.ok(minPoleDist < 2.25 * delta, `even-grid texel poleDist=${minPoleDist.toFixed(5)} sits inside 2.25*delta=${(2.25 * delta).toFixed(5)} damping collar`);
+});

@@ -1,0 +1,32 @@
+{
+  "name": "orbiflow",
+  "private": true,
+  "type": "module",
+  "description": "Orbiflow — interactive 2D orbifold flow and symmetry explorer",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yaroslavvb/orbiflow.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "build": "node tools/build.mjs",
+    "build:app": "node tools/build.mjs --app",
+    "check": "node tools/check.mjs",
+    "test:120hz": "node tools/jitter-120hz-check.mjs",
+    "audit:perceptual": "node tools/perceptual-audit.mjs",
+    "perf:desktop": "node tools/perf/bench-desktop.mjs",
+    "perf:desktop:120": "node tools/perf/bench-desktop.mjs --mode headless-120",
+    "perf:safari": "node tools/perf/bench-safari.mjs",
+    "perf:safari:stepped": "node tools/perf/bench-safari.mjs --stepped --gpu-frame",
+    "perf:android": "node tools/perf/bench-android.mjs",
+    "perf:ios": "node tools/perf/bench-ios.mjs",
+    "perf:report": "node tools/perf/report-gen.mjs",
+    "eval:telemetry": "node tools/perf/eval-fleet.mjs --suite telemetry --fail-on-error"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
