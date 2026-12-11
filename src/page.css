@@ -134,7 +134,11 @@ html.no-topline .fps-row { display: none; }
 .print-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
 .print-visc { display: flex; align-items: center; gap: 8px; min-height: 40px; margin-top: 4px; padding: 4px 10px 2px; border-top: 1px solid var(--hairline); }
 .print-visc[hidden] { display: none; }
-.print-visc-lab { flex: none; color: var(--muted); font-size: 13px; font-weight: 500; }
+/* (a drawing stands for the word Viscosity, and two for Time + Color: his note of Fri 11 Dec 2026, 11:42, "Replace
+   the time plus color and viscosity words with appropriate icons in the jets selector". The words are there for a
+   reader of the screen, .jsr, and in each one's title.) */
+.print-visc-lab { flex: none; display: inline-flex; align-items: center; color: var(--muted); font-size: 13px; font-weight: 500; }
+.print-visc-ico { display: block; }
 .print-visc input[type="range"] { flex: 1 1 auto; min-width: 84px; height: 36px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
 .print-visc input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
 .print-visc-out { flex: none; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
@@ -146,6 +150,9 @@ html.no-topline .fps-row { display: none; }
 .print-tc:active { background: var(--card); }
 .print-tc:not([hidden]) + .print-visc { margin-top: 0; border-top-color: transparent; }
 .print-tc-lab { flex: none; white-space: nowrap; }
+.print-tc-ico { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
+.print-tc-ico svg { display: block; }
+.print-tc-plus { opacity: 0.8; }
 .print-tc-now { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--accent); font-size: 12.5px; font-weight: 600; }
 .print-tc-go { flex: none; color: var(--faint); }
 @media (pointer: coarse) { .print-tc { min-height: 44px; font-size: 15.5px; } }
@@ -210,6 +217,12 @@ html.no-topline .fps-row { display: none; }
 }
 
 .win-bar .btn-icon:disabled { opacity: 0.4; cursor: default; }
+/* (the scissors of a surface with nothing to cut and nothing to adjust: gray, as a key that is off; a press brings a
+   few words, .key-note. Scissors that are on keep their look: they can be put away.) */
+.win-bar .btn-scissors[data-none="1"][aria-pressed="false"] { opacity: 0.4; }
+.key-note { position: absolute; bottom: calc(100% + 6px); z-index: 7; max-width: calc(100% - 12px); padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 9px; background: var(--ground); color: var(--ink); font-size: 12.5px; line-height: 1.25; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,0.16); pointer-events: none; opacity: 0; transform: translateY(3px); transition: opacity 0.16s ease, transform 0.16s ease; }
+.key-note[data-on="1"] { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .key-note { transition: none; } }
 .work[data-main="pattern"]:not([data-dec="1"]) #dec { display: none; }
 @media (max-width: 480px) {
   .win-bar { flex-wrap: wrap; gap: 6px 5px; padding: 6px 5px; }
@@ -493,19 +506,19 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .famous { position: fixed; inset: 0; z-index: 80; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.42); color: var(--ink); overflow: hidden; contain: layout style paint;
   --f-dark: 0; --f-top: #ffffff; --f-low: #f2f2f8; --f-rim: rgba(18,18,40,0.10); --f-shade: rgba(20,20,45,0.24); --f-gloss: rgba(255,255,255,0.85); --f-glow: 0.11;
   --f-bag-s: 84%; --f-bag-a: 96.5%; --f-bag-b: 90%; --f-bag-on-a: 89%; --f-bag-on-b: 80%; --f-bag-edge: 81%; --f-bag-low: 75%;
-  --f-mini-s: 70%; --f-mini-l: 99%; --f-ink-s: 70%; --f-ink-l: 25%;
+  --f-mini-s: 70%; --f-mini-l: 99%; --f-ink-s: 70%; --f-ink-l: 25%; --f-story-s: 85%; --f-story-l: 15%;
   --f-key-s: 88%; --f-key-a: 99.5%; --f-key-b: 93%; --f-key-edge: 80%; --f-key-low: 71%;
   --f-on-s: 74%; --f-on-a: 75%; --f-on-b: 62%; --f-on-low: 36%; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .famous { --f-dark: 1; --f-top: #1e1e26; --f-low: #131318; --f-rim: rgba(255,255,255,0.10); --f-shade: rgba(0,0,0,0.55); --f-gloss: rgba(255,255,255,0.10); --f-glow: 0.16;
     --f-bag-s: 42%; --f-bag-a: 22%; --f-bag-b: 14%; --f-bag-on-a: 32%; --f-bag-on-b: 22%; --f-bag-edge: 32%; --f-bag-low: 8%;
-    --f-mini-s: 34%; --f-mini-l: 30%; --f-ink-s: 90%; --f-ink-l: 88%;
+    --f-mini-s: 34%; --f-mini-l: 30%; --f-ink-s: 90%; --f-ink-l: 88%; --f-story-s: 100%; --f-story-l: 96%;
     --f-key-s: 38%; --f-key-a: 32%; --f-key-b: 22%; --f-key-edge: 41%; --f-key-low: 9%;
     --f-on-s: 84%; }
 }
 :root[data-theme="dark"] .famous { --f-dark: 1; --f-top: #1e1e26; --f-low: #131318; --f-rim: rgba(255,255,255,0.10); --f-shade: rgba(0,0,0,0.55); --f-gloss: rgba(255,255,255,0.10); --f-glow: 0.16;
   --f-bag-s: 42%; --f-bag-a: 22%; --f-bag-b: 14%; --f-bag-on-a: 32%; --f-bag-on-b: 22%; --f-bag-edge: 32%; --f-bag-low: 8%;
-  --f-mini-s: 34%; --f-mini-l: 30%; --f-ink-s: 90%; --f-ink-l: 88%;
+  --f-mini-s: 34%; --f-mini-l: 30%; --f-ink-s: 90%; --f-ink-l: 88%; --f-story-s: 100%; --f-story-l: 96%;
   --f-key-s: 38%; --f-key-a: 32%; --f-key-b: 22%; --f-key-edge: 41%; --f-key-low: 9%;
   --f-on-s: 84%; }
 .famous[open] { display: flex; align-items: flex-end; justify-content: center; }
@@ -637,10 +650,15 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .famous-tile[aria-current="true"] { background: linear-gradient(160deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 10), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.3), 0 3px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))), 0 10px 16px -8px hsla(var(--h), 80%, 35%, 0.7); color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); }
 /* one this page does not draw: in its place, faint, an outline with no edge to stand on; a tap opens where it is shown */
 .famous-tile[data-live="0"] { background: transparent; box-shadow: inset 0 0 0 1.5px hsla(var(--h), 40%, 50%, 0.4); color: hsla(var(--h), 35%, 50%, 0.9); font-weight: 560; }
-.famous-mini[data-story="1"]::after, .famous-tile[data-story="1"]::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%); border-radius: 50%; background: currentColor; opacity: 0.62; pointer-events: none; }
-.famous-mini[data-story="1"]::after { bottom: 3px; width: 3.5px; height: 3.5px; }
-.famous-tile[data-story="1"]::after { bottom: calc(var(--tile, 60px) * 0.095); width: calc(var(--tile, 60px) * 0.08); height: calc(var(--tile, 60px) * 0.08); }
-.famous-mini[data-story="1"][aria-current="true"]::after, .famous-tile[data-story="1"][aria-current="true"]::after { opacity: 0.9; }
+/* (a group whose card has a history to tell, data-story: its key is a little lifted, its sign in a brighter hand
+   (by day a darker one); the keys of the others have the ink every key had, in a thinner hand. Until Fri 11 Dec 2026
+   a dot under the sign said it; his note of Thu 10 Dec, 17:31: "Instead of using a dot, maybe make it a little bit
+   highlighted or make the other ones a little bit less prominent. So use a more subtle way of marking the ones with
+   extra information". The others are not faded: at 0.66 of their ink every one of their signs read at under 4.5 to 1
+   against its key, some under 3 by day, and as it is none reads worse than it did. The key of the group on the page,
+   and a key the page does not open, have looks of their own and keep them.) */
+.famous-mini[data-live="1"][data-story="1"]:not([aria-current="true"]), .famous-tile[data-live="1"][data-story="1"]:not([aria-current="true"]) { color: hsl(var(--h), var(--f-story-s), var(--f-story-l)); }
+.famous-mini[data-live="1"]:not([data-story="1"]):not([aria-current="true"]), .famous-tile[data-live="1"]:not([data-story="1"]):not([aria-current="true"]) { font-weight: 500; }
 @media (hover: hover) {
   .famous-mini:hover, .famous-sign:not(:disabled):hover { transform: translateY(-1.5px); }
   .famous-tile:hover { transform: translateY(-2px); }
@@ -878,6 +896,7 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .unfview[data-fold="disc"] [data-when="fold"], .unfview:not([data-fold="disc"]) [data-when="disc"] { display: none; }
 .unfview[data-fold="handle"] [data-when="fold"], .unfview:not([data-fold="handle"]) [data-when="handle"] { display: none; }
 .unfview[data-geo="h"] [data-geo]:not([data-geo="h"]), .unfview[data-geo="s"] [data-geo]:not([data-geo="s"]), .unfview:not([data-geo="h"]):not([data-geo="s"]) [data-geo]:not([data-geo="e"]) { display: none; }
+.unfview:not([data-far="1"]) [data-far] { display: none; }
 
 /* Toy compact mode */
 .btn-word { flex: none; height: 36px; min-width: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 14px; font-weight: 600; letter-spacing: 0.02em; cursor: pointer; }
@@ -1011,8 +1030,10 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .tc-chip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 30px; min-height: 30px; padding: 0 7px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tc-setchip { justify-content: flex-start; padding: 5px 9px; text-align: left; line-height: 1.2; font-size: 13px; }
 .tc-chip[aria-checked="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 650; }
-.tc-chip:disabled { opacity: 0.45; cursor: default; }
-@media (hover: hover) { .tc-chip:not(:disabled):not([aria-checked="true"]):hover { box-shadow: inset 0 0 0 1px var(--faint); } }
+/* (a gray count, one with nothing to set on this surface, is `aria-disabled`: it still hears a press, and the card's
+   line says why) */
+.tc-chip:disabled, .tc-chip[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+@media (hover: hover) { .tc-chip:not(:disabled):not([aria-disabled="true"]):not([aria-checked="true"]):hover { box-shadow: inset 0 0 0 1px var(--faint); } }
 .tc-sw { flex: none; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); }
 .tc-gens { display: grid; gap: 2px; margin: 6px -6px 0; }
 .tc-gen { display: grid; grid-template-columns: minmax(26px, auto) minmax(0, 1fr) auto; align-items: center; column-gap: 8px; min-height: 38px; padding: 3px 6px; border-radius: 9px; cursor: default; }

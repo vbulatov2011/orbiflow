@@ -13,16 +13,18 @@ import { build } from '../src/figure.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-test('page.js enforces dark mode in cross-origin viewer frames while preserving device scheme standalone', () => {
+test('page.js defaults dark mode everywhere while honoring explicit theme=light override', () => {
   const pageHtml = fs.readFileSync(path.join(ROOT, 'src/page.template.html'), 'utf8');
   const simpleHtml = fs.readFileSync(path.join(ROOT, 'src/simple.template.html'), 'utf8');
   const pageJs = ['page.js', 'page-loop.js', 'page-fidelity.js', 'page-ui-input.js', 'page-api.js']
     .map((f) => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n');
 
-  assert.doesNotMatch(pageHtml, /<html[^>]*\bdata-theme="dark"/, 'page.template.html lets page.js follow device standalone');
-  assert.doesNotMatch(simpleHtml, /<html[^>]*\bdata-theme="dark"/, 'simple.template.html lets page.js follow device standalone');
+  assert.match(pageHtml, /<html[^>]*\bdata-theme="dark"/, 'page.template.html defaults dark before script runs');
+  assert.match(simpleHtml, /<html[^>]*\bdata-theme="dark"/, 'simple.template.html defaults dark before script runs');
+  assert.match(pageJs, /const THEME_KEY = 'fn_theme_v1'/);
   assert.match(pageJs, /const FRAMED_ELSEWHERE = \(\(\) =>/);
-  assert.match(pageJs, /if \(FRAMED_ELSEWHERE\) rootEl\.dataset\.theme = 'dark';/);
+  assert.match(pageJs, /else if \(FRAMED_ELSEWHERE\) rootEl\.dataset\.theme = 'dark';/);
+  assert.match(pageJs, /rootEl\.dataset\.theme = kept === 'light' \? 'light' : 'dark';/);
   assert.match(pageJs, /theme: \(want\) =>/);
 });
 
@@ -43,7 +45,8 @@ test('page.template.html, page.js, api.js, and page-address.js wire Jets viscosi
 
   // Template slider markup
   assert.match(pageHtml, /id="print-visc"[^>]*hidden/);
-  assert.match(pageHtml, /id="visc-range"[^>]*min="0"[^>]*max="1"[^>]*step="0\.05"[^>]*value="0\.5"/);
+  // (the slider opens at 0.75 since his note of Fri 11 Dec 2026, 11:47: "make the default viscosity 50% higher")
+  assert.match(pageHtml, /id="visc-range"[^>]*min="0"[^>]*max="1"[^>]*step="0\.05"[^>]*value="0\.75"/);
   assert.match(pageCss, /\.print-visc\s*\{/);
   assert.match(pageCss, /\.print-visc input\[type="range"\]:focus-visible/);
 
@@ -71,7 +74,7 @@ test('page.template.html, page.js, api.js, and page-address.js wire Jets viscosi
   assert.equal(api.fluid.viscosity(), 0.25);
 });
 
-test('page-address persists non-default Jets viscosity as visc=... and omits default 0.5', () => {
+test('page-address persists non-default Jets viscosity as visc=... and omits the default, 0.75', () => {
   const m = makeModel(parseSignature('3333'));
   const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
   const baseState = {
@@ -89,7 +92,7 @@ test('page-address persists non-default Jets viscosity as visc=... and omits def
     marksOn: false,
     marksDefault: false,
     jetsLook: 'glow',
-    jetsViscosity: 0.5,
+    jetsViscosity: 0.75,
     patZoom: 1,
     stageView: { az: 0, el: 0, zoom: 1, roll: 0 },
     eye0: { az: 0, el: 0, zoom: 1, roll: 0 },
@@ -107,9 +110,10 @@ test('page-address persists non-default Jets viscosity as visc=... and omits def
     isPlayingGo: false,
   };
 
-  // Default 0.5 omitted
+  // The default, 0.75, is omitted; the 0.5 it was until Fri 11 Dec 2026 is said
   const addrDefault = fullAddress(baseState);
-  assert.equal(/(^|&)visc=/.test(addrDefault), false, `default 0.5 omitted: ${addrDefault}`);
+  assert.equal(/(^|&)visc=/.test(addrDefault), false, `default 0.75 omitted: ${addrDefault}`);
+  assert.match(fullAddress({ ...baseState, jetsViscosity: 0.5 }), /(^|&)visc=0\.5(&|$)/);
 
   // Non-default 0.25 persisted
   const addrCustom = fullAddress({ ...baseState, jetsViscosity: 0.25 });

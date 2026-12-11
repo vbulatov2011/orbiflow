@@ -21,6 +21,7 @@ import { createFluidLoop } from './fluid-loop.js';
 import { CHARTS, chartOf, uhpBorelMotion, toUhp, chartGeom, chartZoomMin } from './chart.js';
 import { SPHERE_CHARTS, sphereChartOf } from './sphere-chart.js';
 import { EUCLID_CHARTS, euclidSubtype, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
+import { JETS_VISCOSITY } from './viscosity.js';
 import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, horoDist, ORIGIN } from './hyp.js';
 import { keyOf, cusped, funnelled } from './tree.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from './vendor/motion/ios-120hz.js';
@@ -77,17 +78,32 @@ const same = (a, b) => keyOf(a) === keyOf(b);
 const endOf = (e) => (e.f !== undefined ? { f: e.f } : e.k !== undefined ? { k: e.k } : e.s !== undefined ? { c: e.c, s: e.s } : { c: e.c });
 const RGB = COLORS.map(hex3);
 const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-const THEME_KEY = 'orbiflow_theme_v1', rootEl = document.documentElement;
-try { const kept = localStorage.getItem(THEME_KEY); if (kept === 'dark') rootEl.dataset.theme = kept; else if (kept !== null) localStorage.removeItem(THEME_KEY); } catch { /* nothing kept */ }
+const THEME_KEY = 'fn_theme_v1', rootEl = document.documentElement;
 const FRAMED_ELSEWHERE = (() => { try { if (window.parent === window) return false; void window.parent.location.href; return false; } catch { return true; } })();
-if (FRAMED_ELSEWHERE) rootEl.dataset.theme = 'dark';
-const isDark = () => (rootEl.dataset.theme === 'dark' ? true : rootEl.dataset.theme === 'light' ? false : !!(mq && mq.matches));
+const urlTheme = (() => {
+  try {
+    const sp = new URLSearchParams(location.search || '');
+    const hp = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+    const v = hp.get('theme') || sp.get('theme');
+    return v === 'light' || v === 'dark' ? v : '';
+  } catch { return ''; }
+})();
+// Default dark everywhere (standalone GitHub Pages and framed Spacesheep; his notes of Fri 4 Dec 20:13,
+// Mon 7 Dec 21:16, and Fri 11 Dec 14:26), honoring explicit ?theme=light/#theme=light or stored 'light'
+// override (setTheme('light')). Shared THEME_KEY keeps yaroslavvb.github.io pages in lockstep.
+if (urlTheme) rootEl.dataset.theme = urlTheme;
+else if (FRAMED_ELSEWHERE) rootEl.dataset.theme = 'dark';
+else {
+  let kept = null;
+  try { kept = localStorage.getItem(THEME_KEY); if (kept !== 'light' && kept !== null) localStorage.removeItem(THEME_KEY); } catch { /* nothing kept */ }
+  rootEl.dataset.theme = kept === 'light' ? 'light' : 'dark';
+}
+const isDark = () => (rootEl.dataset.theme === 'light' ? false : true);
 function setTheme(want) {
   if (want !== 'dark' && want !== 'light') return;
   if (pageFidelity) pageFidelity.fidelity.suppress(450);
-  const own = mq && mq.matches ? 'dark' : 'light';
-  if (want === own) delete rootEl.dataset.theme; else rootEl.dataset.theme = want;
-  try { if (want === own) localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, want); } catch { /* ignore */ }
+  rootEl.dataset.theme = want;
+  try { if (want === 'dark') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, 'light'); } catch { /* ignore */ }
   theme();
 }
 const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -138,7 +154,12 @@ const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 
 const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
 const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'geodesics', 'waves', 'clocks'];
-/** The Geodesics print (`geodesics.js`) runs on the Jets fluid engine with another programme and marks on by default. */
+/**
+ * The Geodesics print (`geodesics.js`) runs on the Jets fluid engine with another programme and marks on by default.
+ * It stood in the list of prints from Wed 9 Dec 2026 to Fri 11 Dec, when he said (12:09): "I can get rid of the
+ * geodesics. Geodesics looks kind of weird." The page still knows it: an address that names it opens it, and the
+ * list names it then, as it does the Rings and the Pinwheels (page-ui-input.js, `listed`).
+ */
 const isRaysPrint = (kind) => kind === 'geodesics';
 /**
  * The Ripples print (`waves.js`; his note of Wed 9 Dec 2026, 09:14). The list calls it Ripples and an address `waves`:
@@ -586,6 +607,16 @@ const shortSide = () => !!shortSideMq && shortSideMq.matches && !document.docume
 let mainTab = 'pattern';
 let decomposing = !workEl;
 const decBtn = $('dec'), infoBtn = $('info-btn');
+/** What the scissors say on a surface that has nothing to cut and nothing to adjust (say() grays them there). */
+const RIGID_SAYS = 'No adjustable parameters';
+let decTitle = null;
+/** The scissors are off, to a reader of the screen, where a press would open nothing: on such a surface, while they
+ *  are not on. (Scissors that are on can always be put away.) */
+const syncDecOff = () => {
+  if (!decBtn) return;
+  const off = String(decBtn.dataset.none === '1' && !decomposing);
+  if (decBtn.getAttribute('aria-disabled') !== off) decBtn.setAttribute('aria-disabled', off);
+};
 let about = null;
 const infoUp = () => !!(about && about.isOpen());
 const both = () => !workEl || !wideMq || (wideMq.matches && decomposing && !shortSide());
@@ -653,7 +684,7 @@ function setDecompose(on, quiet = false) {
   decomposing = on;
   if (workEl) workEl.dataset.dec = on ? '1' : '0';
   if (barEl) barEl.dataset.dec = on ? '1' : '0';
-  if (decBtn) decBtn.setAttribute('aria-pressed', String(on));
+  if (decBtn) { decBtn.setAttribute('aria-pressed', String(on)); syncDecOff(); }
   if (!changed) return;
   if (on && workEl) closeGuests();
   setToy(toyDue(), { quiet: true });
@@ -1319,6 +1350,19 @@ function say(text = null, tone = '') {
   if (cutBtn.disabled !== !ready) cutBtn.disabled = !ready;
   const none = !ready && !cutLeft();
   if (cutBtn.dataset.none !== (none ? '1' : '0')) { cutBtn.dataset.none = none ? '1' : '0'; cutBtn.title = none ? 'Nothing is left to cut on this surface' : ''; }
+  // (a surface with nothing to cut and no cut to adjust has no number of its own: the scissors are gray, and a press
+  //  says so. His note of Thu 10 Dec 2026, 17:28: "if an orbifold has no adjustable parameter, the cut button should
+  //  look grayed out. And when I click it, maybe it'll give a message, something like no adjustable parameters")
+  if (decBtn) {
+    const rigid = !cutLeft() && cutsOf(m).length === 0;
+    if (decBtn.dataset.none !== (rigid ? '1' : '0')) {
+      decBtn.dataset.none = rigid ? '1' : '0';
+      if (!decTitle) decTitle = { title: decBtn.title, label: decBtn.getAttribute('aria-label') || '' };
+      decBtn.title = rigid ? RIGID_SAYS + ': this surface has one shape only' : decTitle.title;
+      decBtn.setAttribute('aria-label', rigid ? `${decTitle.label}: ${RIGID_SAYS.toLowerCase()}, this surface has one shape only` : decTitle.label);
+    }
+    syncDecOff();
+  }
   { const h3 = $('hint3'); if (h3 && stage.ok && h3.dataset.none !== (none ? '1' : '0')) h3.dataset.none = none ? '1' : '0'; }
   if ($('steps')) { const next = ready ? 2 : sel.length || made === 0 ? 1 : 3; for (const li of $('steps').children) { const v = String(Number(li.dataset.step) === next); if (li.dataset.on !== v) li.dataset.on = v; } }
   let nextSub;
@@ -1631,7 +1675,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   else if (tabForBad && m.kind !== 'B') setMain('pattern', true);
   if (!(look && look.named) && isWoven(print.kind)) print.kind = wovenKind();
   listed(print.kind);
-  if (look) setViscosity(look.visc !== null && look.visc !== undefined ? look.visc : 0.5, { syncAddr: false });
+  if (look) setViscosity(look.visc !== null && look.visc !== undefined ? look.visc : JETS_VISCOSITY, { syncAddr: false });
   else if (fluid && typeof fluid.setViscosity === 'function') fluid.setViscosity(getViscosity());
   // ("Time + Color": an address's assignment is this surface's; without an address, one made on another surface is put down)
   if (look) { const a = look.tc ? tcParse(look.tc) : null; if (a) tcSet({ ...a, sig: tcSigOf(m) }); else if (tcGet().sig) tcClear(); }

@@ -92,7 +92,7 @@ export function createPageMeter(deps) {
   const locProto = deps.protocol !== undefined ? deps.protocol : (typeof location !== 'undefined' ? (location.protocol || '') : '');
   let storedTopline = null, storedDeviceId = '';
   try {
-    storedTopline = localStorage.getItem(TOPLINE_KEY);
+    storedTopline = localStorage.getItem(TOPLINE_KEY) ?? localStorage.getItem('fn-topline');
     storedDeviceId = localStorage.getItem(SKIP_LOG_DEVICE_ID_KEY) || '';
   } catch { /* nothing kept */ }
   const deviceIdNow = deps.deviceId !== undefined ? deps.deviceId : storedDeviceId;
@@ -609,7 +609,7 @@ export function createPageMeter(deps) {
 
   function initScreenWatch() {
     let kept = false;
-    try { kept = localStorage.getItem(SCREEN_KEY) === '1'; } catch { /* nothing kept */ }
+    try { kept = localStorage.getItem(SCREEN_KEY) === '1' || localStorage.getItem('fn-sync-screen') === '1'; } catch { /* nothing kept */ }
     if (syncCfg.screen !== null) setScreenWatch(syncCfg.screen);
     else if (kept) setScreenWatch(true, { keep: false });
   }

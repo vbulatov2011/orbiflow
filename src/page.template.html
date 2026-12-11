@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-page="orbiflow">
+<html lang="en" data-page="orbiflow" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -83,18 +83,17 @@
         <button class="print-opt" type="button" role="menuitemradio" data-print="drops" aria-checked="false"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Commas</span></button>
         <button class="print-opt" type="button" role="menuitemradio" data-print="weave" aria-checked="false"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Weave</span></button>
         <button class="print-opt" type="button" role="menuitemradio" data-print="pebbles" aria-checked="false"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Pebbles</span></button>
-        <button class="print-opt" type="button" role="menuitemradio" data-print="geodesics" aria-checked="false" title="From every special point travellers set out along straight lines, all at one speed"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Geodesics</span></button>
         <button class="print-opt" type="button" role="menuitemradio" data-print="waves" aria-checked="false" title="A pebble falls on each special place of the surface in turn, and its rings spread over the water at one speed"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Ripples</span></button>
         <button class="print-opt" type="button" role="menuitemradio" data-print="clocks" aria-checked="false" title="In every copy of the surface's piece a comma fills and empties once a period: each copy at its own time and in its own color"><span class="print-chk" aria-hidden="true"></span><span class="print-name">Clocks</span></button>
         <button class="print-tc" type="button" id="print-tc" role="menuitem" aria-haspopup="dialog" aria-expanded="false" aria-controls="tc-pop" title="Time + Color: for each generator of the surface's group, an offset in time and an offset of the colors" hidden>
-          <span class="print-tc-lab">Time + Color</span>
+          <span class="print-tc-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/></svg><svg class="print-tc-plus" viewBox="0 0 10 10" width="8" height="8" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 1.5v7M1.5 5h7"/></svg><svg viewBox="0 0 24 24" width="19" height="19" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="4.9"/><circle cx="7.9" cy="15.2" r="4.9"/><circle cx="16.1" cy="15.2" r="4.9"/></svg></span><span class="print-tc-lab jsr">Time + Color</span>
           <span class="print-tc-now" id="print-tc-now" aria-hidden="true"></span>
           <svg class="print-tc-go" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
         </button>
         <div class="print-visc" id="print-visc" hidden>
-          <label class="print-visc-lab" for="visc-range">Viscosity</label>
-          <input type="range" id="visc-range" min="0" max="1" step="0.05" value="0.5" aria-label="Jets viscosity">
-          <output class="print-visc-out" id="visc-out" for="visc-range">0.50</output>
+          <label class="print-visc-lab" for="visc-range" title="Viscosity"><svg class="print-visc-ico" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2c3.4 4.3 6.2 7.5 6.2 11.3a6.2 6.2 0 0 1-12.4 0c0-3.8 2.8-7 6.2-11.3z"/><path d="M9.3 15.2a2.9 2.9 0 0 0 2.3 2.6"/></svg><span class="jsr">Viscosity</span></label>
+          <input type="range" id="visc-range" min="0" max="1" step="0.05" value="0.75" aria-label="Jets viscosity">
+          <output class="print-visc-out" id="visc-out" for="visc-range">0.75</output>
         </div>
       </div>
       <div class="views-note" id="views-note" role="group" aria-labelledby="views-head" hidden>
@@ -147,13 +146,14 @@
               <p data-when="disc" data-geo="e">This flat surface is a polygon with a mirror along every side, in red. It is not folded: the figure becomes its tile.</p>
               <p data-when="disc" data-geo="s">This surface is a piece of the sphere with a mirror along its edge, in red. It is not folded: the figure becomes its tile.</p>
               <p data-when="disc" data-geo="h">This surface is a polygon of the hyperbolic plane with a mirror along every side, in red. It is not folded: the figure becomes its tile.</p>
-              <p data-when="fold" data-geo="e"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> opens the seams toward you and lays the sheet flat: one tile. Once more, and copies of the tile make the pattern.</p>
-              <p data-when="fold" data-geo="h"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> opens the seams toward you and lays the sheet out in the Poincaré disc: one tile. Once more, and copies of the tile make the pattern, out to the disc's rim.</p>
-              <p data-when="handle" data-geo="h"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> cuts each handle round its middle and draws the two halves back into the rim, then opens the ball like a book and lays the sheet out in the Poincaré disc: one tile. Once more, and copies of the tile make the pattern, out to the disc's rim.</p>
-              <p data-when="fold" data-geo="s"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> opens the seams toward you and lays the sheet out on a globe: one tile. Once more, and copies of the tile make the pattern, all the way round the globe.</p>
+              <p data-when="fold" data-geo="e"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> opens the seams toward you and lays the sheet flat: one tile. After a moment, copies of the tile make the pattern.</p>
+              <p data-when="fold" data-geo="h"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> opens the seams toward you and lays the sheet out in the Poincaré disc: one tile. After a moment, copies of the tile make the pattern, out to the disc's rim.</p>
+              <p data-when="handle" data-geo="h"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> cuts each handle round its middle and draws the two halves back into the rim, then opens the ball like a book and lays the sheet out in the Poincaré disc: one tile. After a moment, copies of the tile make the pattern, out to the disc's rim.</p>
+              <p data-when="fold" data-geo="s"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> opens the seams toward you and lays the sheet out on a globe: one tile. After a moment, copies of the tile make the pattern, all the way round the globe.</p>
               <p data-when="disc" data-geo="e"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> lays copies of the tile round it, each the mirror image of its neighbour: the pattern.</p>
               <p data-when="disc" data-geo="s"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> lays copies of the tile round it on a globe, each the mirror image of its neighbour: the pattern, all the way round the globe.</p>
               <p data-when="disc" data-geo="h"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> lays copies of the tile round it in the Poincaré disc, each the mirror image of its neighbour: the pattern, out to the disc's rim.</p>
+              <p data-far>A point at infinity, ∞, is not a point of the sheet: toward it the sheet narrows without end, a needle that runs to the disc's rim and never gets there.</p>
               <p>Drag the rail to stand anywhere on the way, or to go back; drag the picture to turn it. The marked points are the surface's own.</p>
             </div>
           </div>
