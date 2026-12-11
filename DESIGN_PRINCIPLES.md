@@ -223,7 +223,7 @@ nothing (principle 1).
 | Axis | Members | Where the list lives |
 |---|---|---|
 | surface | 153 pre-coded; the catalogue; by kind: hyperbolic, flat (wallpaper, frieze, rosette), spherical; with cusps, mirrors, handles, cross-caps | `precoded()` in `tools/jets-list.mjs`; `FAMOUS.entries` in `src/famous-data.js`; on the page `orbiflow.famous.tree().entries` |
-| print | 15 ids; 8 listed on an ordinary surface (the print named Ripples has the id `waves`; Geodesics is off the list since 11 Dec) | `PRINTS`, `src/page.js:156`; on the page `orbiflow.state().prints` and `.listed` |
+| print | the ids in `PRINTS`; 8 of them listed on an ordinary surface (the print named Ripples has the id `waves`) | `PRINTS` in `src/page.js`; on the page `orbiflow.state().prints` and `.listed` |
 | chart | `disc`, `uhp`, `klein`; `globe`, `stereo`, `peirce`; `plane`, `proj`, `riemann`, `ring`, `logpolar` | `CHARTS` in `src/chart.js`, `SPHERE_CHARTS` in `src/sphere-chart.js`, `EUCLID_*_CHARTS` in `src/euclid-chart.js` |
 | pane, sheet | Pattern, Surface, Zip it up, Unfold; the catalogue, the ⓘ cards, Time + Color, the view selector | `src/pattern-gestures.js`, `gl3.js`, `zipview.js`, `unfoldview.js`; `famous.js`, `about.js`, `tc-ui.js`, `page-views.js` |
 | pointer | mouse, wheel, a trackpad's two fingers (Safari sends its own events), one finger, two fingers, the Pencil, keys | no list: each pane reads `pointerType` for itself (principle 2) |
@@ -261,7 +261,7 @@ all groups"* (23:44). Each ask got a tool for the print or the fault of that day
 
 | Tool | Its cases |
 |---|---|
-| `tools/jets-sweep.mjs`, `geodesics-sweep.mjs`, `waves-sweep.mjs` | every slider of every pre-coded surface; one script a print |
+| `tools/jets-sweep.mjs`, `tools/waves-sweep.mjs` | every slider of every pre-coded surface; one script a print (the Geodesics had a third) |
 | `tools/steady.mjs` | every slider of one surface, given as an address; the Voronoi's rims |
 | `tools/perf/play-all-views-gate.mjs` | Jets on 18 named surfaces (`24∞` and `3333` of his 7 Dec notes among them), Pebbles on 2 |
 | `tools/perf/ghosting-metric.mjs` | nine named cases in `chain`, `jets`, `pebbles`, `commas` |
@@ -273,7 +273,8 @@ sources as they are. Run that day over every surface that has a slider (91 of th
 Jets jump 7 times on `∗22∗` and six Length sweeps of `ooooooo` throw; the Ripples leap 15 times, on `ffff`,
 `oof`, `off`, `ooooooo` and `∗22∗`. The old tree gives the same lines for those surfaces, so the move changed
 nothing there. The sweeps are in no npm script and in no delivery step, here or there: a gate that nobody runs
-holds nothing. (The Geodesics' sweep was not run to its end.)
+holds nothing. (The Geodesics' sweep stayed in the old repository: that print left the list on 11 Dec, and
+another session was taking it out of the page when this was written.)
 
 At commit `bc93065` no tool takes its prints from `PRINTS`; `tools/check.mjs` reads `orbiflow.state().prints` only
 to compare the list with a literal. So the three newest prints, Geodesics and Ripples (9 Dec) and Clocks (11 Dec),
@@ -494,8 +495,8 @@ doing. The rest once principle 1 runs each slider and each stop through the pop 
 **How to hold it.**
 
 - Today: the top line counts pops, and `tools/perf/verify-telemetry-pops.mjs` checks that count. `tools/steady.mjs`
-  and the three per-print sweeps check that nothing leaps under a slider; on 11 Dec two of the sweeps were not
-  clean (the record of principle 1 has the surfaces). `tools/perf/slider-pop-survey.mjs` (six cases, in a browser)
+  and the two per-print sweeps check that nothing leaps under a slider; on 11 Dec neither sweep was clean (the
+  record of principle 1 has the surfaces). `tools/perf/slider-pop-survey.mjs` (six cases, in a browser)
   stayed in the old repository.
 - A new level of detail, cache or method ships with its crossing measured: the frame before, the frame after,
   and their difference beside what the motion alone accounts for.
@@ -527,7 +528,7 @@ did not come with the move).
 **How to hold it.**
 
 - Today: `tools/perf/bench-*.mjs` (desktop, Safari, Android, iOS; `npm run perf:*`), `tools/perf/scenarios.mjs`
-  (no scenario for `jets`, `geodesics`, `waves` or `clocks`), `tools/perf/eval-fleet.mjs` (mostly `jets` and
+  (no scenario for `jets`, `waves` or `clocks`), `tools/perf/eval-fleet.mjs` (mostly `jets` and
   `chain`; nothing for `waves` or `clocks`). His standing word of 3 Dec is that 60 Hz is the target; `AGENTS.md`
   has the policy that came of it.
 - Measure before you tune (principle 10): a number from the device he held, then the change.
@@ -645,7 +646,7 @@ Each was built when he said it. A change that breaks one brings the request back
 - **Nothing jumps under a slider.** 30 Nov, on this page, with the address of the state: *"the orange things just
   pop out of nowhere … when moving handles, I need to make sure there are no abrupt changes. Maybe this requires
   restricting the range of twist or something."* Continuity outranks range. Principle 7 began here, and
-  `tools/steady.mjs` and the three sweeps were made for it.
+  `tools/steady.mjs` and the sweeps were made for it.
 - **The picture is never left turned.** 1 Dec, on this page, twice in a day: *"There is some rotation drift in the
   visualizer where, if I draw circles and drag it in circles, the image is rotated."* Then, after a first cure:
   *"meaning the angle gets rotated over time"*. The cure that held makes the picture's turn a function of its
@@ -682,8 +683,8 @@ Settled by a later note, and kept here because the earlier one is still in the r
 
 - Inertia on a zoom: 5 Dec 16:45 *"maybe no inertia on the zooming"*; 6 Dec 16:09 asks for it.
 - Geodesics: 10 Dec 14:14 wants it in every picker (*"make parity between different places"*); 11 Dec 12:09: *"I
-  can get rid of the geodesics."* It is off the list since that afternoon; `print=geodesics` in an address still
-  draws it.
+  can get rid of the geodesics."* It left the list that afternoon, and another session was taking the print
+  out of the page altogether when this was written.
 
 <a id="counted"></a>
 ## How this was counted

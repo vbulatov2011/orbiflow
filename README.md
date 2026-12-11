@@ -33,7 +33,6 @@ orbiflow/
 │   ├── jitter-120hz-check.mjs
 │   ├── perceptual-audit.mjs
 │   ├── jets-sweep.mjs        # Every slider of every surface, end to end: does a jet jump? (no browser)
-│   ├── geodesics-sweep.mjs   # The same for the Geodesics' travellers
 │   ├── waves-sweep.mjs       # The same for the Ripples' pebbles
 │   ├── steady.mjs            # The same for the Voronoi's rims, on one address
 │   ├── pen-width.mjs         # The pencil's width on the screen, surface by surface
@@ -94,7 +93,7 @@ Pushes to `main` touching `docs/**` deploy automatically via `.github/workflows/
 
 Read [DESIGN_PRINCIPLES.md](DESIGN_PRINCIPLES.md): twelve rules, each with the requests that kept coming back as its reason, and a table of what a new print, chart, surface, pane, control or gesture must have before it ships. [LESSONS.md](LESSONS.md) has what building the page taught (reading his notes, checking a change, measuring motion, the hyperbolic numerics). [REQUESTS.md](REQUESTS.md) records his asks as he makes them.
 
-The slider sweeps need no browser: `node tools/jets-sweep.mjs [--only 3333,oo]` (and `geodesics-sweep.mjs`, `waves-sweep.mjs`) take every slider of every pre-coded surface end to end and exit 1 if something jumped; `node tools/steady.mjs '<address>'` does the same for the Voronoi's rims on one surface.
+The slider sweeps need no browser: `node tools/jets-sweep.mjs [--only 3333,oo]` and `node tools/waves-sweep.mjs` take every slider of every pre-coded surface end to end and exit 1 if something jumped; `node tools/steady.mjs '<address>'` does the same for the Voronoi's rims on one surface.
 
 ## History
 

@@ -40,14 +40,14 @@ record of his asks, and the checks that hold a rule.
 - `README.md`: the new files in the layout, a section on what to read before changing the page, and where the
   history is.
 
-**Brought over.** Five tools that hold a rule and had been left out of the move, unchanged but for a line saying
-where they came from: `tools/jets-sweep.mjs`, `tools/geodesics-sweep.mjs`, `tools/waves-sweep.mjs`,
-`tools/steady.mjs`, `tools/pen-width.mjs`. They need no browser. Run on these sources that day, over the 91
+**Brought over.** Four tools that hold a rule and had been left out of the move, unchanged but for a line saying
+where they came from: `tools/jets-sweep.mjs`, `tools/waves-sweep.mjs`, `tools/steady.mjs`, `tools/pen-width.mjs`.
+They need no browser. Run on these sources that day, over the 91
 surfaces that have a slider: the Jets' sweep exits 1 (7 jumps on `∗22∗`; six Length sweeps of `ooooooo` throw)
 and the Ripples' exits 1 (15 leaps on `ffff`, `oof`, `off`, `ooooooo`, `∗22∗`). The old tree gives the same lines
 for those surfaces, so the faults are the page's own and older than the move; they are not mended. `steady.mjs`
-on a cut `3333` finds no jump, and `pen-width.mjs` prints its table. The Geodesics' sweep was run on `3333` only
-(clean); its whole run was not finished.
+on a cut `3333` finds no jump, and `pen-width.mjs` prints its table. The Geodesics' sweep came too, for a
+quarter of an hour, and went out again: another session was taking that print out of the page at his word.
 
 **Not built.** Everything `DESIGN_PRINCIPLES.md` lists as "Not built". No code of the page was changed and
 nothing was deployed: the page's bundles are as they were.
