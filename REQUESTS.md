@@ -59,3 +59,56 @@ brought and not tried here.
 **His to judge.** The section added to the principles and the whole of `LESSONS.md`, neither of which he had
 read when they went in; the practice of this file, which is the old sessions' and not a rule he gave; and the
 four questions under "His to decide" in the principles.
+
+## Fri 11 Dec 2026, typed in a session: the UI notes' port, and his answers
+
+*"port these changes into the orbiflow app, another session just moved it to orbiflow on github. For me to decide:
+1. I like the icons 2. yes 3. remove geodesics. 4. The rename has been done by another session, so just merge the
+changes into there."*
+
+Typed in session `11c0ea7a`, the one that built his UI notes of 10 and 11 Dec in the old repository (its entries
+there: "the UI suggestions of his voice notes, and polish", "five more notes on the interface", and one for these
+answers). The four answer what that session had left his to judge.
+
+**The class.** The port is this repository against the old one, file by file of the two shipments. The approvals
+are two things he was shown and asked to judge. The removal is a print, so its class is the page's list of prints
+and all that reads it: the module, the fluid loop, the address, the tests, the checks, the perf tools, and the old
+repository, which the sessions keep in step with this one in both directions.
+
+**Built.**
+
+- **The port** was already done by `0fd3d57` ("sync full parity with Fenchel-Nielsen"). Every line the two
+  shipments added is here, renamed where this repository renamed (`orbiflow:ui-noop`), with `theme=light` where
+  the dark default asks for it, and the catalog's swipe check in its second version. `tools/pen-width.mjs`, the
+  one file missing, came with `24d9063`.
+- **1 and 2, approved,** and pinned the same day in `test/tc-ui.test.js` ("approved on Fri 11 Dec 2026"): the
+  markup of the drawings for Time + Color (a clock, a small plus, three circles) and Viscosity (a drop), exactly;
+  what a gray count of the card says at a press ("No offsets in thirds of the period on this surface."), in the
+  card's own line, for 2.6 s (rule 11 of the principles).
+- **3, the Geodesics removed.** Gone: `src/geodesics.js`; the fluid loop's second programme (`rays`) and its
+  branches; the zoom `disc.js` handed it; `test/geodesics.test.js` and its parts in `all-patterns-wired`,
+  `color-sym-inks`, `views-note`, `clocks` and `waves`; its section of the browser check and its part of the
+  `∗238c` one; four perf traces, six fleet scenarios and `sync-android.mjs`'s `geodesics` action; "geodesics" in
+  the README's first line. The pencil's check of 9 Dec now holds its rule (the pencil is the Jets' alone) on the
+  Ripples; the check of 12:09 says the page does not know the print and that an old address with
+  `print=geodesics` opens the surface's own print (the Jets on `3333`). The same went to the old repository, with
+  its `tools/geodesics-sweep.mjs`, so that a sync brings nothing back.
+- **4, the rename,** is this repository.
+
+**Left as it was.** The engine's `dyeOnly` way of stepping (no velocity or pressure, ink alone), which only the
+Geodesics used: an option of the engine, with tests of its own. The telemetry's reading of `geodesics` in records
+already sent.
+
+**Checked.** On the mini, which a scheduled lab run was sharing. The unit suite: 1455 of 1455 but for one test
+of frame scheduling (`test/ahead.test.js`), which failed under that load and passed alone; main's own tree gave
+1468 of 1468, and the 13 fewer here are the Geodesics' tests. The whole browser check: 2079 of 2175, against 2128
+of 2223 on main's own tree (`393dedc`). The 95 that fail on main fail here too; the one that failed here alone (a
+frieze's ring by day: after a slide, one column of 66 read as a dash) passed alone twice. Every check of the
+sections this change touched passed: the list of eight, each print drawn from it, the rosettes' lists, the
+pencil's section on the Ripples, the section of 12:09, and the approved pins.
+
+**Not tried.** His devices; the 120 Hz run (his word of 3 Dec); the benches whose scenarios were removed (their
+files were syntax-checked and the traces' unit tests run).
+
+**His to judge.** Whether the engine's `dyeOnly` path should go too, now that nothing uses it.
+

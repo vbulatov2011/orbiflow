@@ -351,19 +351,16 @@ test('iPad view selector hides all descriptions across every family and preserve
   assert.match(css, /@media\s*\(any-pointer:\s*coarse\)\s*\{\s*\.jbar\s*\{\s*--thumb:\s*20px;\s*\}\s*\.jscrub::before\s*\{[^}]*top:\s*-20px;\s*bottom:\s*-8px;/);
 });
 
-test('222222222222 Geodesics print-menu parity and non-clipping responsive layout across iPad/Spacesheep heights (14:14:01)', async () => {
+test('222222222222 print-menu non-clipping responsive layout across iPad/Spacesheep heights (14:14:01)', async () => {
   const { computePrintMenuLayout } = await import('../src/page-ui-input.js');
   const { makeModel, parseSignature } = await import('../src/model.js');
   const { buildFluidDomain } = await import('../src/fluid-domain.js');
-  const { buildRays } = await import('../src/geodesics.js');
 
-  // 222222222222 supports fluid domain + Geodesics rays
+  // 222222222222 supports a fluid domain
   const m = makeModel(parseSignature('222222222222'));
   assert.equal(m.kind, 'H');
   const dom = buildFluidDomain(m);
   assert.ok(dom && dom.walls.length === 20, '222222222222 fluid domain builds with 20 walls');
-  const rays = buildRays(m, dom);
-  assert.ok(rays && Array.isArray(rays.rays) && rays.rays.length === 36, '222222222222 builds 36 geodesic rays');
 
   // Full iPad 1376x900 landscape fits single-column without clipping
   assert.deepEqual(
@@ -371,7 +368,7 @@ test('222222222222 Geodesics print-menu parity and non-clipping responsive layou
     { compact: false, maxHeight: null },
   );
 
-  // iPad in Spacesheep iframe (1024x620) or short height clips Geodesics (#7/8) -> switches to 2-column compact layout
+  // iPad in Spacesheep iframe (1024x620) or short height clips the prints at the foot -> switches to 2-column compact layout
   assert.deepEqual(
     computePrintMenuLayout({ top: 195, bottom: 615, height: 420, scrollHeight: 440, clientHeight: 418, viewHeight: 620, hostFoot: 0, opensDown: true, canCompact: true }),
     { compact: true, maxHeight: null },
@@ -395,7 +392,8 @@ test('222222222222 Geodesics print-menu parity and non-clipping responsive layou
   // Template & CSS omit Geodesics from the print menu and stack .win-foot above .bench / #slot-small
   const tpl = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
   const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
-  // (the Geodesics left the list of prints on Fri 11 Dec 2026, his note of 12:09: "I can get rid of the geodesics".)
+  // (the Geodesics left the list of prints on Fri 11 Dec 2026, his note of 12:09: "I can get rid of the geodesics",
+  //  and the page itself that afternoon, at his word: "remove geodesics")
   assert.doesNotMatch(tpl, /data-print="geodesics"/);
   assert.match(css, /\.win-foot\s*\{\s*position:\s*relative;\s*z-index:\s*12;\s*\}/);
   assert.match(css, /\.print-menu\[data-compact="1"\]\s*\{[^}]*grid-template-columns:\s*1fr\s+1fr/);

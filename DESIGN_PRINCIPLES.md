@@ -273,8 +273,8 @@ sources as they are. Run that day over every surface that has a slider (91 of th
 Jets jump 7 times on `∗22∗` and six Length sweeps of `ooooooo` throw; the Ripples leap 15 times, on `ffff`,
 `oof`, `off`, `ooooooo` and `∗22∗`. The old tree gives the same lines for those surfaces, so the move changed
 nothing there. The sweeps are in no npm script and in no delivery step, here or there: a gate that nobody runs
-holds nothing. (The Geodesics' sweep stayed in the old repository: that print left the list on 11 Dec, and
-another session was taking it out of the page when this was written.)
+holds nothing. (The Geodesics had a sweep of their own; the print left the page on 11 Dec at his word, here and in
+the old repository, and its sweep with it.)
 
 At commit `bc93065` no tool takes its prints from `PRINTS`; `tools/check.mjs` reads `orbiflow.state().prints` only
 to compare the list with a literal. So the three newest prints, Geodesics and Ripples (9 Dec) and Clocks (11 Dec),
@@ -683,8 +683,8 @@ Settled by a later note, and kept here because the earlier one is still in the r
 
 - Inertia on a zoom: 5 Dec 16:45 *"maybe no inertia on the zooming"*; 6 Dec 16:09 asks for it.
 - Geodesics: 10 Dec 14:14 wants it in every picker (*"make parity between different places"*); 11 Dec 12:09: *"I
-  can get rid of the geodesics."* It left the list that afternoon, and another session was taking the print
-  out of the page altogether when this was written.
+  can get rid of the geodesics."* It left the list then, and the page that afternoon, at his word, typed:
+  *"remove geodesics"*.
 
 <a id="counted"></a>
 ## How this was counted

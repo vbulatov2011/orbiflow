@@ -1,6 +1,6 @@
 # Orbiflow
 
-Interactive 2D orbifold flow and symmetry explorer — incompressible orbifold Navier–Stokes fluid jets, tilings, weaves, geodesics, 3D surfaces, unfolding animations, and Fenchel–Nielsen pairs-of-pants cuts, built into a zero-runtime-dependency single-file HTML app.
+Interactive 2D orbifold flow and symmetry explorer — incompressible orbifold Navier–Stokes fluid jets, tilings, weaves, ripples, 3D surfaces, unfolding animations, and Fenchel–Nielsen pairs-of-pants cuts, built into a zero-runtime-dependency single-file HTML app.
 
 - **GitHub Pages:** https://yaroslavvb.github.io/orbiflow/
 - **Spacesheep:** https://spacesheep.dev/@yaroslavvb/orbiflow
