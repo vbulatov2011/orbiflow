@@ -1712,11 +1712,14 @@ the best place on 27: 0.15 on `3∗4` (a scroll that reached six pixels), 0.19 o
   the farthest wall of the list leapt at 117 of 258 slider sweeps, where a wall came into the list or went out.
   Where the balance has less room than the piece's own point the scroll goes only a part of the way, by degrees.
   A piece that goes on for ever has no middle: a rosette's wedge on the plane and a surface with a funnel keep
-  their scroll on the piece's own point, where it stood. How open a piece is is measured exactly (`openAngle`:
-  the ways out from its point that meet no wall), and it too counts by degrees, so that a funnel closing to a cusp
-  leaps nowhere. (The first cut judged this by the ways out it happened to try and took a narrow wedge for a
-  closed piece: on `5•` the scroll stood far out, five times as large, and on `22f` it went out into the funnel.
-  Found by looking before it shipped; the catalogue's sweep and a test now hold it.)
+  their scroll on the piece's own point, where it stood. Whether a piece goes on for ever is a fact of its
+  surface (a rosette; a funnel or a half-funnel), and the page says so to the print. (Two cuts got this wrong
+  before anything was pushed. The first judged it by the ways out it happened to try and took a narrow wedge for a
+  closed piece: on `5•` the scroll stood far out, five times as large, and on `22f` it went out into the funnel;
+  found by looking at a still. The second read it off the piece's walls, exactly (`openAngle`), and a large
+  piece's list of walls may lack some: `ooo`, `oooo` and `o2222` leapt between the point and the balance as a
+  slider moved; found by the slider sweep. On the plane the walls are all there, and a wedge open by its walls is
+  still taken as open.)
 - **What it gives.** `tools/clocks-room.mjs`, the catalogue: of the 122 closed pieces the scroll's place has 0.92
   of the best room at the least (`23∗`) and 0.98 in the middle of the list; the 27 open ones have their scroll on
   their own point. `4∗2`: a scroll reaches 0.53, not

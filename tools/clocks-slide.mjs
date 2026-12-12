@@ -30,7 +30,7 @@ const onH = (p) => [p[0], p[1], Math.hypot(1, p[0], p[1])];
 const snap = (m, before = null) => {
   const t = performance.now(), base = baseFluidDomain(m);
   if (!base || base.kind !== 'H') return null;
-  const grp = tcGroup(base), set = buildClocks(grp, null, null, before ? before.set : null);
+  const grp = tcGroup(base), set = buildClocks(grp, null, null, !!(base.rosette || base.hasFunnel));
   if (!set) return null;
   const P = picToDomMatrix(m, base).M, Q = inv(P);
   // (the scroll's middle and a point half way out along its own first direction, as the picture has them)

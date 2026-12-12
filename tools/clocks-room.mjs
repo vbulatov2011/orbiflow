@@ -51,12 +51,13 @@ let bad = 0, judged = 0, open = 0, none = 0, least = { share: Infinity, sig: '' 
 const t0 = Date.now(), shares = [], owns = [];
 for (const sig of list) {
   let set = null;
-  let edge = null;
+  let edge = null, isOpen = false;
   try {
     const m = makeModel(sig), base = m && m.kind !== 'B' ? baseFluidDomain(m) : null;
     // (as the page gives it: a flat piece's sides, and a frieze's strip, whose edges close the piece in)
     const flat = base && base.kind === 'E' && !base.rosette ? { e1: base.e1, e2: base.e2, inv: base.inv, frieze: !!base.frieze, stripHalf: base.stripHalf || 0 } : null;
-    set = base ? buildClocks(tcGroup(base), null, flat) : null;
+    isOpen = !!(base && (base.rosette || base.hasFunnel));
+    set = base ? buildClocks(tcGroup(base), null, flat, isOpen) : null;
     if (flat && flat.frieze && flat.stripHalf > 0) edge = (x) => flat.stripHalf - Math.abs(x[1]);
   } catch (e) { set = null; }
   if (!set || !set.walls.length) { none++; console.log(`--   ${sig.padEnd(10)} no piece with walls (a bad orbifold, or a surface with no symmetry)`); continue; }
@@ -73,7 +74,8 @@ for (const sig of list) {
     for (let i = -G; i <= G; i++) for (let j = -G; j <= G; j++) if (roomAt('E', set.p0, set.walls, [set.p0[0] + (i / G) * R, set.p0[1] + (j / G) * R, 1], edge) > 0) inside++;
     cover = (Math.PI * set.r * set.r) / (inside * (R / G) * (R / G));
   }
-  const closed = !(openTo >= ROOM_OPEN);
+  // (open: the surface says so, a rosette or one with a funnel; a flat wedge open by its walls counts too)
+  const closed = !(isOpen || (set.kind === 'E' && !edge && openTo > ROOM_OPEN));
   if (closed) { judged++; shares.push(share); owns.push(own); if (share < least.share) least = { share, sig }; } else open++;
   const fail = closed ? share < LEAST : moved > 1e-9;
   if (fail) bad++;

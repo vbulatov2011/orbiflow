@@ -379,7 +379,7 @@ export function createClocksView(deps) {
     const plan = deps.getPlan(m, base), tc = plan && plan.tc ? plan.tc : null;
     if (!set || setFor !== base || set.tc !== (tc || set.tc) || (!!tc) !== set.on) {
       const flat = base.kind === 'E' && !base.rosette ? { e1: base.e1, e2: base.e2, inv: base.inv, frieze: !!base.frieze, stripHalf: base.stripHalf || 0 } : null;
-      set = buildClocks(grp, tc, flat); setFor = base; copiesKey = '';
+      set = buildClocks(grp, tc, flat, !!(base.rosette || base.hasFunnel)); setFor = base; copiesKey = '';
     }
     if (!set) { last.problem = 'no room'; return null; }
     const F = frames(m, base, tc);

@@ -41,7 +41,7 @@ function lay(sig, text) {
   const base = baseFluidDomain(m), grp = tcGroup(base), plan = text ? tcPlanOn(m, base) : null;
   if (text) assert.ok(plan && plan.tc, `${sig} ${text}: the assignment is planned on the surface's own piece (${tcInfo().problem})`);
   const flat = base.kind === 'E' ? { e1: base.e1, e2: base.e2, inv: base.inv, frieze: !!base.frieze, stripHalf: base.stripHalf || 0 } : null;
-  const set = buildClocks(grp, plan ? plan.tc : null, flat);
+  const set = buildClocks(grp, plan ? plan.tc : null, flat, !!(base.rosette || base.hasFunnel));
   assert.ok(set, `${sig}: the print has its account of the piece`);
   return { m, base, grp, set, tc: plan ? plan.tc : null };
 }
@@ -221,11 +221,19 @@ test('a piece that goes on for ever keeps its scroll on its own point: a rosette
     assert.ok(Math.abs(deg(open) - want) < 1e-6, `${sig}: open to ${want.toFixed(1)} degrees (${deg(open).toFixed(3)})`);
     assert.ok(clockDist(set.kind, set.q, set.p0) < 1e-12, `${sig}: its scroll stands on the piece's own point`);
   }
-  // a surface with a funnel is open; one closed in, or with cusps only, is not
+  // a surface with a funnel is open, and says so itself (its walls show it too, where they are all there); one
+  // closed in, or with cusps only, is not
   for (const sig of ['22f', 'of', '222f', '23f', 'fff', '*|*|*']) {
-    const { set, open } = openOf(sig);
-    assert.ok(open > ROOM_OPEN, `${sig}: open (${deg(open).toFixed(1)} degrees)`);
+    const { set, open } = openOf(sig), { base } = lay(sig, '');
+    assert.ok(base.hasFunnel, `${sig}: the surface says it has a funnel`);
+    assert.ok(open > 0.1, `${sig}: open by its walls too (${deg(open).toFixed(1)} degrees)`);
     assert.ok(clockDist(set.kind, set.q, set.p0) < 1e-12, `${sig}: its scroll stands on the piece's own point`);
+  }
+  // (and a closed surface of handles, whose list of walls may lack some, is closed whatever its walls show: its
+  // scroll is at the balance, not on the point, and no slider flips it between the two)
+  for (const sig of ['ooo', 'oooo', 'o2222']) {
+    const { base } = lay(sig, '');
+    assert.ok(!base.hasFunnel && !base.rosette, `${sig}: closed, by what the surface says`);
   }
   for (const sig of ['*442', '4*2', '3333', '*237', 'o2', '*532', '532', '23i', '2ii', 'iii', '*23i']) {
     const { open } = openOf(sig);
@@ -432,7 +440,7 @@ test('a surface of handles: its scroll is no larger than a scroll is made on the
     const m = makeModel(sig);
     tcClear();
     const base = baseFluidDomain(m), t0 = performance.now(), grp = tcGroup(base), t1 = performance.now();
-    const set = buildClocks(grp, null, null);
+    const set = buildClocks(grp, null, null, !!(base.rosette || base.hasFunnel));
     assert.ok(set && Math.abs(set.r - CLOCK_HYP_MOST) < 1e-9, `${sig}: the scroll reaches ${CLOCK_HYP_MOST} (${set && set.r.toFixed(3)}), where its piece has room for ${set && (CLOCK_FILL * set.room).toFixed(2)} and more`);
     for (const p of set.bodies[1]) assert.ok(roomAt('H', set.p0, set.walls, p) > 0, `${sig}: inside its piece`);
     assert.ok(!Object.getOwnPropertyDescriptor(grp, 'std').value && t1 - t0 < 60, `${sig}: the group is given without its generators (${(t1 - t0).toFixed(1)} ms)`);
@@ -458,7 +466,7 @@ test('under a slider the scroll goes with its piece: it does not turn over, and 
     const steps = 50;
     for (let k = 0; k <= steps; k++) {
       put(from + ((to - from) * k) / steps);
-      const base = baseFluidDomain(m), set = buildClocks(tcGroup(base), null, null);
+      const base = baseFluidDomain(m), set = buildClocks(tcGroup(base), null, null, !!(base.rosette || base.hasFunnel));
       assert.ok(set && set.turn === 0, `${sig}: the scroll is there and not turned`);
       const P = picToDomMatrix(m, base).M, Q = invH(P);
       const here = { set, P, mid: onH(applyH(Q, set.q)), arm: onH(applyH(Q, set.lay([[0.5, 0]])[0])) };

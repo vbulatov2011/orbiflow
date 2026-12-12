@@ -297,8 +297,8 @@ export function roomAt(kind, p0, walls, x, edge = null) {
  * four of ROOM_RAYS), and no more than ROOM_FAR on the hyperbolic plane, where a piece may go on for ever.
  */
 export const ROOM_POWER = 8, ROOM_NEAR = 0.3, ROOM_GRID = 24, ROOM_RAYS = 32, ROOM_REACH = 1.5, ROOM_FAR = 3.5;
-/** A piece open to this much of the directions round its own point, or more, is as it was: its scroll on that point (radians: ten degrees). */
-export const ROOM_OPEN = Math.PI / 18;
+/** A flat piece open to more than this much of the directions round its own point goes on for ever (radians; a closed piece is open to nothing, up to rounding; the narrowest rosette's wedge the page takes is of some degrees). */
+export const ROOM_OPEN = 1e-6;
 
 /**
  * How far the piece round p0 goes from p0, straight out in each of ROOM_RAYS directions: where the way out meets
@@ -375,23 +375,23 @@ export function openAngle(kind, p0, walls, fr = frameAt(kind, p0)) {
  * 117 of 258 sweeps of the sliders). The reach is read off the piece's shape (pieceRays).
  *
  * A piece that goes on for ever (a rosette's wedge on the plane, a surface with a funnel) has no middle: its scroll
- * stands on p0, as it did. How open a piece is is a measure of its shape too (openAngle), and a piece open by less
- * than ROOM_OPEN goes a part of the way from p0 to the balance, so that a funnel closing to a cusp under a slider
- * leaps nowhere.
+ * stands on p0, as it did. Whether a piece goes on for ever is a fact of its surface, and the caller says so
+ * (`open`): on the hyperbolic plane it cannot be read off the walls, because a large piece's list of walls may
+ * lack some (a surface of several handles), and what it lacks changes as a slider moves: a piece judged open by
+ * its walls leapt between its point and its balance on ooo, oooo and o2222. On the plane a piece's walls are all
+ * there, and a wedge that is open by its walls (openAngle) is taken as open whatever the caller said.
  *
  * What it gives (11 Dec 2026, 43 surfaces as they open): 0.93 of the most room any place of the piece has, or
  * more, and 0.98 in the middle of the list; standing on p0 gave 0.15 at the least (3∗4), 0.40 on 4∗2, and 0.90 in
  * the middle.
  */
-export function roomiest(kind, p0, walls, edge = null, most = Infinity) {
+export function roomiest(kind, p0, walls, edge = null, most = Infinity, open = false) {
   const fix = fixOf(kind), room = (x) => roomAt(kind, p0, walls, x, edge);
   const here = room(p0);
   if (!walls.length) return { q: p0.slice(), room: here };
   const fr = frameAt(kind, p0);
   // (a frieze's strip has edges that are no walls, and is closed in by them)
-  const open = edge ? 0 : openAngle(kind, p0, walls, fr);
-  if (open >= ROOM_OPEN) return { q: p0.slice(), room: here };
-  const shut = open > 0 ? (() => { const t = 1 - open / ROOM_OPEN; return t * t * (3 - 2 * t); })() : 1;
+  if (open || (kind === 'E' && !edge && openAngle(kind, p0, walls, fr) > ROOM_OPEN)) return { q: p0.slice(), room: here };
   const rays = pieceRays(kind, p0, walls, edge, fr).sort((x, y) => x - y);
   const third = rays[Math.floor(0.75 * ROOM_RAYS)];
   const far = Math.min(kind === 'S' ? 0.9 * Math.PI : kind === 'H' ? ROOM_FAR : Infinity, ROOM_REACH * third);
@@ -416,7 +416,7 @@ export function roomiest(kind, p0, walls, edge = null, most = Infinity) {
   // balance is straight, and a piece's walls are straight: it stays inside.)
   const share = got / here;
   if (share <= 0.5) return { q: p0.slice(), room: here };
-  const t = Math.min(1, (share - 0.5) / 0.5), lam = shut * t * t * (3 - 2 * t);
+  const t = Math.min(1, (share - 0.5) / 0.5), lam = t * t * (3 - 2 * t);
   if (lam >= 1) return { q, room: got };
   const y = fix(outFrom(kind, p0, fr, lam * du, lam * dv));
   return { q: y, room: room(y) };
@@ -428,11 +428,13 @@ export function roomiest(kind, p0, walls, edge = null, most = Infinity) {
  *   tc:  the assignment's plan on that piece (tc-kernel.js, tcPlan(...).tc), or null where none is on.
  *   flat: a flat surface's lattice ({ e1, e2, inv, frieze, stripHalf }), so that a point far off is found without a
  *         long walk; and a frieze's strip, which the scroll stays in (the strip lies along y = 0, stripHalf either way).
+ *   open: the piece goes on for ever (a rosette's wedge; a surface with a funnel or a half-funnel: the fluid's own
+ *         piece says so, `rosette` and `hasFunnel`). Its scroll stands on the piece's own point (roomiest).
  * Gives { kind, p0, walls: [{ g, gInv, w, vi }], N, n, m, period, vals, mul, q, r, fr, bodies: the scroll's outline
  * as points of the model at the home copy, one for each of SCROLLS (fine to coarse), nodes: CLOCK_NODES there, tc
  * (what tcLocate reads a point's copy from) }, or null.
  */
-export function buildClocks(grp, tc = null, flat = null) {
+export function buildClocks(grp, tc = null, flat = null, open = false) {
   // (a surface with no symmetry at all, the sphere 1 or the rosette 1•, has one copy, the whole of it, and no wall:
   // its one scroll stands at its point)
   if (!grp || !grp.faces || (!grp.faces.length && grp.kind === 'H')) return null;
@@ -444,7 +446,7 @@ export function buildClocks(grp, tc = null, flat = null) {
   const N = on ? tc.N : 1, vals = on ? tc.vals : [{ p: [0], t: 0 }], mulTab = on ? tc.mul : new Int16Array([0]);
   const edge = kind === 'E' && flat && flat.frieze && flat.stripHalf > 0 ? (x) => flat.stripHalf - Math.abs(x[1]) : null;
   const most = kind === 'S' ? CLOCK_SPHERE_MOST : kind === 'H' ? CLOCK_HYP_MOST : Infinity;
-  const found = roomiest(kind, p0, walls, edge, most / CLOCK_FILL), q = found.q;
+  const found = roomiest(kind, p0, walls, edge, most / CLOCK_FILL, open === true), q = found.q;
   // (on a sphere a scroll reaches no farther than a third of the way round, whatever room its piece has; on a
   // plane with no wall, as far as the piece's own length)
   const free = !walls.length;
