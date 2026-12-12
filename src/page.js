@@ -1924,8 +1924,11 @@ if (jetsLike(printWant) && !chainGl) printWant = 'chain';
 sizeLatencyCanvas(); fitMain(); theme(); coiCtrl.init();
 if (!stage.ok) { $('hint3').classList.remove('dec-only'); $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.'; }
 
+// (This page reports as a page of its own. His words, Fri 11 Dec 2026: "Yes, the report Orbiflow has a page of its
+//  own, so the collector can link to it." The Fenchel–Nielsen page of animated-groups-fable reports as 'cut'; a
+//  sync from there must not bring that name back: test/telemetry-page.test.js.)
 pageFidelity.initTelemetry({
-  app: 'cut',
+  app: 'orbiflow',
   search: INITIAL_SEARCH,
   hash: INITIAL_HASH,
   perf,

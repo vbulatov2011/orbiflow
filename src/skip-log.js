@@ -47,7 +47,7 @@ export function createSkipLogger(deps = {}) {
   const protocol = String(deps.protocol !== undefined ? deps.protocol : (loc?.protocol || ''));
   const origin = String(deps.origin !== undefined ? deps.origin : (loc?.origin && loc.origin !== 'null' ? loc.origin : '') || '');
   const isWebdriver = !!(deps.webdriver !== undefined ? deps.webdriver : nav?.webdriver);
-  const host = classifyHost(hostname, protocol), app = String(deps.app || 'cut');
+  const host = classifyHost(hostname, protocol), app = String(deps.app || 'orbiflow');
   const searchStr = deps.search !== undefined ? deps.search : (typeof loc?.search === 'string' ? loc.search : '');
   const hashStr = deps.hash !== undefined ? deps.hash : (typeof loc?.hash === 'string' ? loc.hash : '');
 

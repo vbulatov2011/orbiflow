@@ -132,6 +132,11 @@ test('what is written beside a note: his words, the views, the way back to his v
   assert.match(md, /https:\/\/yaroslavvb\.github\.io\/orbiflow\/#k=\*22i&print=jets /);
   assert.match(md, /`node tools\/repro-episode\.mjs 3`/);
   for (const secret of ['203.0.113.7', 'Somewhere', 'dev_secret', 'ses_secret']) assert.ok(!md.includes(secret), secret);
+  // the collector says which page an episode came from; with no command to ask git, that is what is written
+  assert.match(formatNote(note, summarize([ep(3, 25, { page: 'orbiflow' })], win), { win, width: 0 }), /build `0fd3d57` \(Orbiflow\), on Spacesheep/);
+  const said = [];
+  formatNote(note, summarize([ep(3, 25, { page: 'cut', buildId: '691cf00' })], win), { win, width: 0, buildNote: (id, page) => { said.push([id, page]); return ''; } });
+  assert.deepEqual(said, [['691cf00', 'cut']]);
   const none = formatNote(note, summarize([], win), { win, width: 0 });
   assert.match(none, /\*\*Telemetry:\*\* no episode within 4 minutes of the note/);
   assert.match(formatNote({ ...note, clipped: true }, summarize([], win), { win }), /cut this note short/);

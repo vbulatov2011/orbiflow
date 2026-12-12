@@ -58,17 +58,22 @@ async function stdin() {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-/** Whose build is an id? A commit of this repository is this page's; anything else is the old page's, or untagged. */
+/**
+ * Whose build is an id? Since Fri 11 Dec 2026 this page reports as `orbiflow`, and the collector says so of each
+ * episode (`page`). Orbiflow's builds of its first day reported as 'cut': from GitHub Pages the collector cannot
+ * tell those from the Fenchel–Nielsen page's, but git can, since a build's id is a commit of its repository.
+ */
 const whose = new Map();
-function buildNote(id) {
+function buildNote(id, page = '') {
+  if (page === 'orbiflow') return ' (Orbiflow)';
   const sha = String(id || '').split('@')[0];
-  if (!/^[0-9a-f]{7,40}$/.test(sha)) return '';
+  if (!/^[0-9a-f]{7,40}$/.test(sha)) return page ? ' (the Fenchel–Nielsen page)' : '';
   if (!whose.has(sha)) {
     let mine = false;
     try { execFileSync('git', ['-C', REPO, 'cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' }); mine = true; } catch { mine = false; }
     whose.set(sha, mine);
   }
-  return whose.get(sha) ? ' (this repository)' : ' (not this repository: the old page, or a build made elsewhere)';
+  return whose.get(sha) ? ' (Orbiflow: a commit of this repository)' : ' (the Fenchel–Nielsen page, or a build made elsewhere)';
 }
 
 async function episodesOf(win) {
@@ -127,7 +132,7 @@ try {
 }
 
 if (opt.json) {
-  const slim = (e) => e && ({ id: e.id, ts: e.ts, sig: e.sig, print: e.print, chart: e.chart, zoom: e.zoom, skips: e.skips, pops: e.pops, frames: e.frames, buildId: e.buildId, urlHash: e.urlHash });
+  const slim = (e) => e && ({ id: e.id, ts: e.ts, page: e.page, sig: e.sig, print: e.print, chart: e.chart, zoom: e.zoom, skips: e.skips, pops: e.pops, frames: e.frames, buildId: e.buildId, urlHash: e.urlHash });
   console.log(JSON.stringify(out.map((o) => ({
     at: new Date(o.win.at).toISOString(), text: o.note.text, clipped: o.note.clipped, episodes: o.summary.count,
     groups: o.summary.groups.map((g) => ({ ...g, zoomMin: Number.isFinite(g.zoomMin) ? g.zoomMin : null, zoomMax: Number.isFinite(g.zoomMax) ? g.zoomMax : null })),

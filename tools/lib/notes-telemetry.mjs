@@ -179,10 +179,10 @@ export function summarize(episodes, win) {
   const inWin = (episodes || []).filter((e) => Number(e.ts) >= win.from && startOf(e) <= win.to);
   const groups = new Map();
   for (const e of inWin) {
-    const key = [e.deviceLabel || e.deviceName || '?', e.buildId || 'untagged', e.host || '?', e.origin || '', e.sig || '?', e.print || '?', e.chart || '?'].join('\u0001');
+    const key = [e.deviceLabel || e.deviceName || '?', e.buildId || 'untagged', e.host || '?', e.origin || '', e.page || '', e.sig || '?', e.print || '?', e.chart || '?'].join('\u0001');
     let g = groups.get(key);
     if (!g) {
-      g = { device: e.deviceLabel || e.deviceName || '?', buildId: e.buildId || 'untagged', host: e.host || '?', origin: e.origin || '', sig: e.sig || '?', print: e.print || '?', chart: e.chart || '?', episodes: 0, skips: 0, pops: 0, frames: 0, ghostMax: 0, grade: 'sharp', actions: [], zoomMin: Infinity, zoomMax: -Infinity, canvas: [], first: Infinity, last: -Infinity, attended: false, gap: Infinity };
+      g = { device: e.deviceLabel || e.deviceName || '?', buildId: e.buildId || 'untagged', host: e.host || '?', origin: e.origin || '', page: e.page || '', sig: e.sig || '?', print: e.print || '?', chart: e.chart || '?', episodes: 0, skips: 0, pops: 0, frames: 0, ghostMax: 0, grade: 'sharp', actions: [], zoomMin: Infinity, zoomMax: -Infinity, canvas: [], first: Infinity, last: -Infinity, attended: false, gap: Infinity };
       groups.set(key, g);
     }
     g.episodes += 1;
@@ -236,8 +236,10 @@ export function queryUrl(win, { api = DEFAULT_API } = {}) {
 
 /**
  * A note and its episodes as Markdown, in the shape of an entry of REQUESTS.md: the day and the time he spoke, his
- * words as the reader gave them, then what the page had told the collector. `buildNote(buildId)` may say whose
- * build an id is (the command asks git).
+ * words as the reader gave them, then what the page had told the collector. `buildNote(buildId, page)` may say
+ * whose build an id is: the collector names the page of an episode (`page`: 'orbiflow', or 'cut' for the
+ * Fenchel–Nielsen page), and for Orbiflow's builds of its first day, which still reported as 'cut', the command
+ * asks git.
  */
 export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PAD_SEC, api = DEFAULT_API, win = null, buildNote = null, width = 116 } = {}) {
   const w = win || windowOf(note, { padSec, tz });
@@ -260,7 +262,7 @@ export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PA
   lines.push('');
   for (const g of summary.groups.slice(0, 6)) {
     const where = HOSTS[g.host] || g.host;
-    const whose = buildNote ? buildNote(g.buildId) : '';
+    const whose = buildNote ? buildNote(g.buildId, g.page) : (g.page === 'orbiflow' ? ' (Orbiflow)' : '');
     const zoom = Number.isFinite(g.zoomMin) ? (g.zoomMin === g.zoomMax ? `, zoom ${num(g.zoomMin)}` : `, zoom ${num(g.zoomMin)} to ${num(g.zoomMax)}`) : '';
     const ghost = g.ghostMax >= 0.4 ? `, ghost ${num(g.ghostMax)}` : '';
     const grade = g.grade !== 'sharp' ? `, ${g.grade}` : '';
