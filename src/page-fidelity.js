@@ -90,6 +90,44 @@ export function compute3dGhostStep(prev, cur) {
   return { stepPx: Math.max(rotPx, zoomPx), zoomPx, dAngle };
 }
 
+/**
+ * What a guest 3D pane (Unfold `#unfc`, Zip `#zipc`) says of the exposure of the frame it drew.
+ *
+ * His words, Fri 11 Dec 2026, 20:31: "I'm looking at the [folding] view of 532, and when I spin, I see
+ * significant ghosting, but it's not showing up in the telemetry." The spin has been counted since that
+ * night; this is the other half: the count may stop only when the pixels really were exposed. The word is
+ * the renderer's own (`blurInfo()` of `vendor/zipper/render3d.js`): the frame on the canvas is the mean of
+ * `moments` whole pictures, evenly spaced along the real step from the view before, `gap` CSS px apart at
+ * the fastest visible point. A view that says nothing (no `blurInfo`, a frame drawn sharp, the page's
+ * shutter off, fewer than two moments) is not exposed, and its turn is counted as it was.
+ */
+export function guestExposure(view) {
+  let info = null;
+  try { info = view && typeof view.blurInfo === 'function' ? view.blurInfo() : null; } catch { info = null; }
+  const moments = Number(info?.moments), gap = Number(info?.gap);
+  if (!info || !info.blurActive || !(moments >= 2) || !(gap > 0)) {
+    return { blurActive: false, blurTaps: 0, blurMoments: 0, blurGap: 0, blurCapped: false };
+  }
+  return { blurActive: true, blurTaps: moments, blurMoments: moments, blurGap: gap, blurCapped: !!info.capped };
+}
+
+/**
+ * The ghost model's fields for a frame of a 3D pane. The Surface's own shutter (`blur3.js`) gives its
+ * taps: one jittered pass. A guest pane's renderer gives the distance between its moments, so the taps
+ * are the meter's step over that distance and the model's gap is the renderer's own: close moments
+ * (1 CSS px) cover the step, and a cap that left them further apart is counted as the comb it leaves.
+ * Its moments are whole pictures, evenly spaced and never jittered along the step: the model's
+ * two-pass case.
+ */
+export function ghostExposureFields(snap, stepPx) {
+  if (!snap || !snap.blurActive) return { blurActive: false, blurTaps: 0, blurPasses: 0, blurJitter: false };
+  if (snap.blurGap > 0) {
+    const step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0;
+    return { blurActive: true, blurTaps: Math.max(2, step / snap.blurGap), blurPasses: 2, blurJitter: false };
+  }
+  return { blurActive: true, blurTaps: Number(snap.blurTaps) || 0, blurPasses: 1, blurJitter: false };
+}
+
 export function createPageFidelity(deps) {
   const {
     rootEl, fpsBtn, fpsHideBtn, fpsCanvas, c2El, c3El, isDark,
@@ -205,28 +243,33 @@ export function createPageFidelity(deps) {
     const surf = activeSurfaceCanvasNow();
     const dpr = Math.min(2, typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1);
     const rectFallback = stage?.rect?.();
+    // The step is in CSS px: a canvas's own box first. Its buffer over the device's ratio is short of
+    // that wherever the renderer caps its pixels (a 921 px pane drawn 1588 wide read as 794).
     const dimsOf = (el) => ({
-      w: el?.width > 0 ? el.width / dpr : (rectFallback?.width > 0 ? rectFallback.width : 340),
-      h: el?.height > 0 ? el.height / dpr : (rectFallback?.height > 0 ? rectFallback.height : 320),
+      w: el?.clientWidth > 0 ? el.clientWidth : el?.width > 0 ? el.width / dpr : (rectFallback?.width > 0 ? rectFallback.width : 340),
+      h: el?.clientHeight > 0 ? el.clientHeight : el?.height > 0 ? el.height / dpr : (rectFallback?.height > 0 ? rectFallback.height : 320),
     });
     if (surf.guest === 'zip') {
-      const zSt = typeof deps.getZipView === 'function' ? deps.getZipView()?.state?.() : null;
+      const zipView = typeof deps.getZipView === 'function' ? deps.getZipView() : null;
+      const zSt = zipView?.state?.() || null;
       if (!zSt || !zSt.open || !Array.isArray(zSt.q)) return null;
       const { w, h } = dimsOf(surf.canvas);
-      return { paneKey: 'zip', q: zSt.q.slice(), zoom: Number(zSt.zoom) || 1, margin: 1.02, w, h, blurActive: false, blurTaps: 0 };
+      return { paneKey: 'zip', q: zSt.q.slice(), zoom: Number(zSt.zoom) || 1, margin: 1.02, w, h, ...guestExposure(zipView) };
     }
     if (surf.guest === 'unf') {
       const { w, h } = dimsOf(surf.canvas);
       const veiled = !!stage?.veiled?.()?.on;
       const leadAttr = c3El?.parentElement?.querySelector?.('#unfview')?.dataset?.lead || '';
       const cam = (veiled || (leadAttr && leadAttr !== 'none')) ? stage?.camera?.() : null;
+      // Whichever eye leads, the picture in the pane is the Unfold renderer's, and so is the exposure.
+      const unfView = typeof deps.getUnfView === 'function' ? deps.getUnfView() : null;
       if (cam && Array.isArray(cam.q)) {
-        return { paneKey: 'unf', q: cam.q.slice(), zoom: Number(cam.zoom) || 1, margin: cam.margin || 1.02, w, h, blurActive: false, blurTaps: 0 };
+        return { paneKey: 'unf', q: cam.q.slice(), zoom: Number(cam.zoom) || 1, margin: cam.margin || 1.02, w, h, ...guestExposure(unfView) };
       }
-      const uSt = typeof deps.getUnfView === 'function' ? deps.getUnfView()?.state?.() : null;
+      const uSt = unfView?.state?.() || null;
       const uView = uSt?.view;
       if (!uSt || !uSt.open || !uView || !Array.isArray(uView.q)) return null;
-      return { paneKey: 'unf', q: uView.q.slice(), zoom: Number(uView.zoom) || 1, margin: 1.02, w, h, blurActive: false, blurTaps: 0 };
+      return { paneKey: 'unf', q: uView.q.slice(), zoom: Number(uView.zoom) || 1, margin: 1.02, w, h, ...guestExposure(unfView) };
     }
     const cam = stage?.camera?.();
     if (!cam || !Array.isArray(cam.q)) return null;
@@ -260,11 +303,8 @@ export function createPageFidelity(deps) {
       screenHz: syncMon.clockHz() || 60,
       dpr: typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1,
       isPhone: !!fi?.isPhone,
-      blurActive: snap.blurActive,
       unblurredMarks: false,
-      blurTaps: snap.blurActive ? snap.blurTaps : 0,
-      blurPasses: snap.blurActive ? 1 : 0,
-      blurJitter: false,
+      ...ghostExposureFields(snap, stepPx),
     });
     if (ghostRes?.counted) {
       meter.markMetaDirty();
