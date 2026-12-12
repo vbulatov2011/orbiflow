@@ -62,7 +62,42 @@ test('sphere-gl: sphereDeltaOmega recovers exact screen-space angular velocity a
   assert.equal(sphereDeltaOmega(prev, prev, dt), null);
 });
 
-test('sphere-gl: chooseSphereBlurPlan always produces coprime 2-pass tent tap pairs with 30..132 effective moments', () => {
+// The exposure of a moving frame (Sat 12 Dec 2026): the even average of the picture along the step, from the pose of
+// the frame before to this one. Until then pass 1 ran over the whole step centred on this pose and pass 2 over the
+// whole step behind it: a tent over [-0.5T, 1.5T], half a step of it ahead of the picture, its ends in clusters.
+test('sphere-gl: the moving globe\'s two passes lay n1 * n2 moments at equal distances over exactly the one step back', async () => {
+  const { sphereShutterMoments } = await import('../src/sphere-gl.js');
+  const T = 1 / 60;
+  for (const lowTier of [false, true]) {
+    for (const travel of [0.8, 3, 5, 12, 25, 60, 400]) {
+      const p = chooseSphereBlurPlan(travel, { lowTier });
+      const m = sphereShutterMoments(T, p.n1, p.n2);
+      const all = [];
+      for (let k = 0; k < p.n1; k++) for (let j = 0; j < p.n2; j++) all.push(m.tau0_1 + k * m.dt1 + m.tau0_2 + j * m.dt2);
+      all.sort((a, b) => a - b);
+      assert.equal(all.length, p.effective);
+      for (let i = 0; i < all.length; i++) {
+        const want = (i + 0.5) * T / all.length;
+        assert.ok(Math.abs(all[i] - want) < 1e-12, `travel ${travel}${lowTier ? ', low tier' : ''}: moment ${i} of ${all.length} at ${(all[i] / T).toFixed(5)} of the step, not ${(want / T).toFixed(5)}`);
+      }
+    }
+  }
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('sphereShutterMoments(T, plan.n1, plan.n2)'), 'the globe\'s two passes take their moments from it');
+  // the step is the real one (omega was taken over motion.step), not half of what the pacer calls `open`: the pane's
+  // own rule, which a late frame's whole way and a shutter of two frames both read as one step
+  assert.ok(src.includes('const tentT = hasMotion ? exposureSpan(motion) : 0;'), 'the exposure is the step the pose made');
+  const { exposureSpan } = await import('../src/chain-gl-geom.js');
+  assert.equal(exposureSpan({ open: 2 / 60, step: 1 / 60, frameT: 1 / 60 }), 1 / 60, 'Play: a shutter of two frames is the one step');
+  assert.equal(exposureSpan({ open: 2 / 60, step: 2 / 60, frameT: 1 / 60 }), 2 / 60, 'a late frame: the whole of its real step');
+  assert.equal(exposureSpan({ open: 3 / 60, step: 1 / 60, frameT: 1 / 60 }), 1 / 60, 'and never beyond the pose it came from');
+  // the stereographic and Peirce views' one pass: a moment in each of uTaps equal parts of the step, none ahead of it
+  assert.ok(src.includes('float u = (float(j) + ph) * invT;'), 'the one-pass views lay their moments over [0, 1] of the step');
+  assert.ok(!src.includes('float u = -0.5 + 2.0 * s;') && !src.includes('1.0 - abs(u - 0.5)'), 'and no longer a tent over [-0.5, 1.5]');
+});
+
+test('sphere-gl: chooseSphereBlurPlan always produces coprime 2-pass tap pairs (n1, n1 + 1) with 30..132 effective moments', () => {
   assert.equal(chooseSphereBlurPlan(0).passes, 0);
   assert.equal(chooseSphereBlurPlan(0.2).passes, 0);
   for (const lowTier of [false, true]) {

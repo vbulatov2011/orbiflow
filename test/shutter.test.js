@@ -509,6 +509,50 @@ test('fluid-loop engages fluidShutter from frame 1 and across >200 ms warmup gap
   }
 });
 
+// The exposure is the step the picture made, whole (Sat 12 Dec 2026). A frame one tick late on a 120 Hz screen has a
+// step of a frame and a half under a shutter of two frames: `open` is 1.33 of the step, and read as "half of open" the
+// frame was exposed over two thirds of its way, the last third left bare between its smear and the frame before's.
+test('fluidShutter: a frame that comes a tick late is exposed over its whole step, as one on time is', () => {
+  const env = createShutterMockEnv();
+  const prevPerf = globalThis.performance;
+  let fakeNow = 500;
+  globalThis.performance = { now: () => fakeNow };
+  try {
+    resetFlags();
+    const m = makeModel(parseSignature('3333'));
+    const discMock = {
+      zoom: 1, scaleE: 120, Rpx: () => 450, rect: () => ({ width: 886, height: 886 }), stop: () => {},
+      paintView: () => ({ W: 886, H: 886, targetPx: 16, originScale: 200 }),
+    };
+    const fl = createFluidLoop({
+      canvas: env.overlayCanvas, getModel: () => m, getPrintKind: () => 'jets', getChartKind: () => 'disc',
+      getUhpAngle: () => 0, isDark: () => true, isShown2: () => true, isDecomposing: () => false,
+      getMotionShutter: () => 2, getDisc: () => discMock, request: () => {},
+    });
+    fl.applyOnLoad();
+    const S1 = tx(0.16);
+    const wayOf = () => { const ft = fl.gl.stats().flowTaps; return ft && ft.passes === 2 ? ft.tentTravel : NaN; };
+    const frame = (stepSec, openSec) => {
+      shift(m, S1);
+      settle(m);
+      fakeNow += 1000 * stepSec;
+      assert.equal(fl.stepAndRender(stepSec, { stepSec, openSec, div: 1, gap: 1, fresh: false }, { deltaH: so21StepToPSU(S1), movingTouch: true }), true);
+      assert.equal(fl.wasShut(), true);
+      return wayOf();
+    };
+    const onTime = frame(1 / 60, 2 / 60);
+    const late = frame(1.5 / 60, 2 / 60);       // the same way, made over three ticks of 120 Hz
+    const veryLate = frame(2 / 60, 2 / 60);
+    assert.ok(onTime > 4, `the frame on time is exposed over its step (${onTime} px)`);
+    assert.ok(Math.abs(late / onTime - 1) < 0.03, `a tick late: ${(late / onTime).toFixed(3)} of the step's way, not two thirds`);
+    assert.ok(Math.abs(veryLate / onTime - 1) < 0.03, `a frame late: ${(veryLate / onTime).toFixed(3)} of the step's way`);
+  } finally {
+    globalThis.performance = prevPerf;
+    resetFlags();
+    env.restore();
+  }
+});
+
 test('fluidShutter carries forward decayed shutter blur across <=2 empty polling beats while holding', () => {
   const env = createShutterMockEnv();
   const prevPerf = globalThis.performance;
@@ -550,18 +594,25 @@ test('fluidShutter carries forward decayed shutter blur across <=2 empty polling
     assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: so21StepToPSU(S1), movingTouch: true, holding: true }), true);
     assert.equal(fl.wasShut(), true);
     const open0 = fl.gl.stats().shut.open;
+    // (what the frame was exposed over: the picture's way along the step, as the engine reports it)
+    const wayOf = () => { const ft = fl.gl.stats().flowTaps; return ft && ft.passes === 2 ? ft.tentTravel : NaN; };
+    const way0 = wayOf();
+    assert.ok(way0 > 4, `the moving frame is exposed over its step (${way0} px)`);
 
     // Empty poll beat 1 (+16 ms, zero delta, holding=true): carries forward 0.85x open blur (no sharp strobe)
     fakeNow += 16;
     assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: idDelta, movingTouch: true, holding: true }), true);
     assert.equal(fl.wasShut(), true, 'empty beat 1 while holding keeps shutter active');
     assert.ok(Math.abs(fl.gl.stats().shut.open - open0 * 0.85) < 1e-6);
+    assert.ok(Math.abs(wayOf() / way0 - 0.85) < 0.02, `the held blur is 0.85 of the step's (${(wayOf() / way0).toFixed(3)})`);
 
     // Empty poll beat 2 (+32 ms, zero delta, holding=true): carries forward 0.60x open blur
     fakeNow += 16;
     assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: idDelta, movingTouch: true, holding: true }), true);
     assert.equal(fl.wasShut(), true, 'empty beat 2 while holding keeps shutter active');
     assert.ok(Math.abs(fl.gl.stats().shut.open - open0 * 0.60) < 1e-6);
+    // (read from `open` alone, 1.2 of a step, this beat was longer than the one before it and than the step itself)
+    assert.ok(Math.abs(wayOf() / way0 - 0.60) < 0.02, `then 0.60 of it, never more than the beat before (${(wayOf() / way0).toFixed(3)})`);
 
     // Empty poll beat 3 (+48 ms, holding=true): exceeds 2-beat hold cap -> snaps crisp sharp
     fakeNow += 16;

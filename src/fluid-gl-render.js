@@ -1,6 +1,6 @@
 // fluid-gl-render.js — Focused render-pass helpers for fluid-gl.js:
 // spherical cubemap branch, Euclidean display branch, hyperbolic display / static-UV /
-// Lie-group 2-pass tent shutter composite, and render telemetry.
+// Lie-group 2-pass shutter composite (the even average along the step), and render telemetry.
 
 import { unproject as unprojectHyp } from './chart.js';
 import { sphereChartGeom } from './sphere-chart.js';
@@ -33,6 +33,16 @@ import {
 
 const COS_PI_12 = 0.9659258262890683;
 const IDENTITY_MAT3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+/**
+ * How much of the way back to `before` a frame is exposed over, in steps, for a caller that says only how long the
+ * shutter stands open: the step itself, from where the picture stood a frame ago to where it stands now, and never
+ * beyond it. `open` is two under the default shutter, whose first half is that step; 1.25 and under it is read as the
+ * exposure itself. The loop says the part outright (`exposed`, fluid-loop.js fluidShutter; `frame.shutStep` here),
+ * because `open` alone cannot: see there.
+ */
+export const shutterStepOf = (open) => Math.min(1, open > 1.25 ? 0.5 * open : open);
+const frameShutStep = (frame) => (frame.shutStep > 0 ? frame.shutStep : shutterStepOf(frame.shutOpen));
 const _staticUvCand = new Float64Array(22);
 const CUSP_DYE_UNIFORMS = ['uCuspDye0', 'uCuspDye1', 'uCuspDye2', 'uCuspDye3'];
 
@@ -463,6 +473,7 @@ export function renderSphericalBranch(ctx, frame) {
     before,
     nTaps,
     open: shutOpen,
+    exposed: shut ? frameShutStep(frame) : 0,
     turn: turnVal,
     filter: sphereParentFilter,
     simTime,
@@ -495,6 +506,15 @@ export function renderSphericalBranch(ctx, frame) {
       dyeOnly: ctx.dyeOnly,
     });
     ctx.setVp(0, 0);
+    // The zoom child is laid over the parent after the parent's shutter and has none of its own (fluid-sphere-zoom-gl.js,
+    // composite): where it covers, a moving frame shows one sharp moment. The hand's fast drags fade it out; Play
+    // does not. The shutter's report says so (sharpChild: the child's weight over the picture, 0..1), for a meter
+    // to count: on the stereographic sphere under Play x16 the picture read as unshuttered by the pixel measure of
+    // Sat 12 Dec 2026 (3.83 against 4.03 with no shutter; 1.28 with the child off).
+    if (sphereComposited && shut && ctx.lastFlowTaps) {
+      const wChild = typeof sphereZoomGL.effectiveBlendWeight === 'function' ? sphereZoomGL.effectiveBlendWeight() : sphereZoomGL.blendWeight();
+      ctx.lastFlowTaps = { ...ctx.lastFlowTaps, sharpChild: Math.max(0, Math.min(1, Number(wChild) || 0)) };
+    }
   }
   if (ok && bloomActive) {
     bp.endAndComposite({ dark, wPx, hPx, levels: bloomLevels, motionAlpha: mAlphaR, paintShine: ctx.paintShine, fast: isFastBloom(ctx, frame, sphereChildOn) });
@@ -770,10 +790,16 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const shutTmpSrgb = ctx.shutTmpSrgb;
       const rosetteTouchSpin = !!(isTouch && currentDomain.rosette && Math.abs(flowXE.k || 0) > 1e-4);
       const lowBlurE = isPhone || frame.tapCap <= 4 || frame.tierR >= 1 || ctx.readKnob('fluid.displayFilter') === 'bilinear' || lowTierE;
+      // (the part of the way back this exposure covers: the frame's own, or what a turn's cap above left of it. A
+      //  cap only ever shortens: `shutOpenE` cut from 2 to between 1 and 1.25 read as an exposure of its own was
+      //  longer than the step it was cut from.)
+      const stepFrame = frameShutStep(frame);
+      const stepE = shutOpenE < shutOpen ? Math.min(shutterStepOf(shutOpenE), stepFrame) : stepFrame;
       const planE = resolveBlurPlan({
         kind: 'E',
         X: flowXE,
         open: shutOpenE,
+        step: stepE,
         frameT: 1.0,
         lattice: latticeE,
         tent: true,
@@ -784,7 +810,9 @@ export function renderEuclideanBranch(ctx, frame, out) {
         allowTent: true,
         isTouch: isPhone || isTouch,
       });
-      const T = planE.tentT || (shutOpenE > 1.25 ? 0.5 * shutOpenE : shutOpenE);
+      // (the exposure, in steps: that step, or what the pane's plan leaves of it: one rule for the pane's shutter
+      //  and this one, chain-gl-geom.js)
+      const T = Math.min(planE.tentT || stepE, stepE);
       const touchCap = frame.fastTouchShut && !rosetteTouchSpin;
       const n1 = Math.min(FLOW_MAX_TAPS, isPhone
         ? Math.max(2, Math.min(3, planE.taps1))
@@ -797,7 +825,8 @@ export function renderEuclideanBranch(ctx, frame, out) {
             ? Math.max(5, Math.min(11, planE.taps2))
             : (touchCap ? Math.max(2, Math.min(6, planE.taps2)) : planE.taps2)));
       const useJitE = !!(currentDomain.rosette && flowTravelE > n1 * n2 * 0.9);
-      ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: useJitE, tentTravel: flowTravelE };
+      // (tentTravel: the way the picture goes over the exposure itself, T; flowTravelE is over the whole of `open`)
+      ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: useJitE, tentTravel: flowTravelE * (T / Math.max(1e-6, shutOpenE)) };
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
       ctx.syncViewport(wPx, hPx);
@@ -863,11 +892,20 @@ export function renderEuclideanBranch(ctx, frame, out) {
         gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       };
-      runPlanePass(shutSharpFbo, shutTmpFbo.fbo, 0, T, n1, shutTmpSrgb, shutTmpSrgb, useJitE);
+      // One step's way, evenly. The second pass lays n2 moments over [0, T] looking back, at the middles of n2 equal
+      // parts; the first fills one such part (span1, centred on its moment) with n1, each placed in its own share
+      // of the part by the pixel's phase where the turn of a rosette asks for it. The n1 * n2 moments then stand
+      // T / (n1 * n2) apart over exactly [0, T]: nothing ahead of this frame's pose, nothing before the last one.
+      // (Both passes over the whole of [0, T] made a tent two steps long, a whole step behind the pose at its
+      // middle, and with its two ends in clusters.)
+      const span1 = T / n2;
+      runPlanePass(shutSharpFbo, shutTmpFbo.fbo, -0.5 * span1, 0.5 * span1, n1, shutTmpSrgb, shutTmpSrgb, useJitE);
       runPlanePass(shutTmpFbo, mainOutFbo, 0, T, n2, shutTmpSrgb, false, false);
       if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', 2);
     } else {
-      let fbOpenE = shutOpen;
+      // (the one-pass shutter, where the two passes cannot run: the same step and no longer. It was `shutOpen`,
+      //  twice the step, the second half beyond where the picture had stood.)
+      let fbOpenE = frameShutStep(frame);
       if (shut && currentDomain.rosette && before && before.Vi && picToDom && picToDom.Vi) {
         const dAng = Math.abs(Math.atan2(
           Vi[0] * before.Vi[3] - Vi[3] * before.Vi[0],
@@ -1153,6 +1191,7 @@ export function renderHyperbolicShutterComposite(
   } = frame;
   const gl = ctx.gl;
   const isPhone = ctx.isPhone;
+  const stepOpen = frameShutStep(frame);
 
   let flowX = null;
   let flowTravelPx = 0;
@@ -1191,8 +1230,10 @@ export function renderHyperbolicShutterComposite(
       1.0, shutTmpSrgb ? 1.0 : 0.0, null, null
     );
 
-    // 2. Coprime 2-pass exact Lie-group tent blur (PSU(1,1) Disc/Klein, PSL(2,R) UHP).
-    const tentT = shutOpen > 1.25 ? 0.5 * shutOpen : shutOpen;
+    // 2. Two passes along the exact Lie-group flow (PSU(1,1) Disc/Klein, PSL(2,R) UHP): the even average of the
+    //    sharp frame along the step, from where the picture stood a frame ago to where it stands now (tentT, in
+    //    steps: 1 is the whole way back to `before`).
+    const tentT = stepOpen;
     const tentTravel = flowTravelPx * (tentT / Math.max(1e-6, shutOpen));
     const tabletUhpFlow = !ctx.isPhone && (ctx.isTouch || frame.gpuClassNow === 'tablet_high') && G.chartId === 1;
     let minPass1;
@@ -1224,7 +1265,7 @@ export function renderHyperbolicShutterComposite(
     gl.uniform1f(fu.uDpr, curDpr);
     gl.uniform1f(fu.uSrcFlipY, 0.0);
 
-    const runFlowPass = (outFbo, w, h, srcFbo, srcLin, dstLin, rim, tapsCount) => {
+    const runFlowPass = (outFbo, w, h, srcFbo, srcLin, dstLin, rim, tapsCount, tau0, tau1) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
       if (outFbo === mainOutFbo) ctx.syncViewport(w, h);
       gl.uniform2f(fu.uDstInv, 1 / w, 1 / h);
@@ -1233,20 +1274,28 @@ export function renderHyperbolicShutterComposite(
       gl.uniform1f(fu.uDstLinear, dstLin);
       gl.uniform1f(fu.uApplyRim, rim);
       gl.uniform1i(fu.uTaps, tapsCount);
-      fillFlowTapMatsH(flowTapsBuf, flowX, 0, tentT, tapsCount, isUhpF, G.cosA, G.sinA);
+      fillFlowTapMatsH(flowTapsBuf, flowX, tau0, tau1, tapsCount, isUhpF, G.cosA, G.sinA);
       gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     const srgbF = shutTmpSrgb ? 1.0 : 0.0;
-    runFlowPass(shutTmpFbo.fbo, shutW, shutH, shutSharpFbo, srgbF, srgbF, 0.0, n1);
-    runFlowPass(mainOutFbo, wPx, hPx, shutTmpFbo, srgbF, 0.0, 1.0, n2);
+    // One step's way, evenly. The second pass lays n2 moments over [0, tentT] looking back, at the middles of n2
+    // equal parts; the first fills one such part (span1, centred on its moment) with n1. The n1 * n2 moments then
+    // stand tentT / (n1 * n2) apart over exactly [0, tentT]: nothing ahead of this frame's pose, nothing before the
+    // last one. (Both passes over the whole of [0, tentT] made a tent two steps long, a whole step behind the pose
+    // at its middle, and with its two ends in clusters: at speed, copies of every bright edge.)
+    const span1 = tentT / n2;
+    runFlowPass(shutTmpFbo.fbo, shutW, shutH, shutSharpFbo, srgbF, srgbF, 0.0, n1, -0.5 * span1, 0.5 * span1);
+    runFlowPass(mainOutFbo, wPx, hPx, shutTmpFbo, srgbF, 0.0, 1.0, n2, 0, tentT);
     if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', 2);
   } else {
     ctx.lastFlowTaps = shut ? { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true } : null;
+    // (the one-pass shutter, where the two passes cannot run: the same step and no longer, `stepOpen` of the way
+    //  back to `before`. It was `shutOpen`, twice the step, the second half beyond where the picture had stood.)
     drawDisplayHPass(
       ctx, frame, useFastShutter ? ctx.displayHFastP : ctx.ensureDisplayHP(),
       M, wallCount, meshMode, meshR, meshYMax, drawVerts,
-      hasCusps, showCusps, hypChildOn, useMip, wPx, hPx, nTaps, shutOpen, turnVal, mAlphaR, !!frame.playing,
+      hasCusps, showCusps, hypChildOn, useMip, wPx, hPx, nTaps, stepOpen, turnVal, mAlphaR, !!frame.playing,
       0.0, 0.0, shut ? before.M : null, flowX
     );
   }

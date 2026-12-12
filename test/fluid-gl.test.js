@@ -3159,7 +3159,7 @@ test('geodesics dyeOnly fast path skips velocity/pressure PDE passes and uses 51
   }
 });
 
-test('mobile shutTaps clamp (phone <= 4, fast-drag tablet <= 6), unidirectional [0,T]*[0,T] shutter, and sharp desktop 24oo|jets|uhp', () => {
+test('mobile shutTaps clamp (phone <= 4, fast-drag tablet <= 6), a shutter of one step in n1*n2 even moments, and sharp desktop 24oo|jets|uhp', () => {
   const env = createMockWebGL2Env({ fboFloatComplete: true });
   const prevWin = globalThis.window;
   const prevScreen = globalThis.screen;
@@ -3201,16 +3201,48 @@ test('mobile shutTaps clamp (phone <= 4, fast-drag tablet <= 6), unidirectional 
     assert.ok(fPhone.stats().shut && fPhone.stats().shut.taps <= 4, `phone H clamps shut.taps <= 4 (got ${fPhone.stats().shut && fPhone.stats().shut.taps})`);
     assert.ok(fPhone.stats().flowTaps && fPhone.stats().flowTaps.n1 <= 3 && fPhone.stats().flowTaps.n2 <= 4, `phone H 2-pass clamped to <= (3,4), got ${JSON.stringify(fPhone.stats().flowTaps)}`);
     assert.equal(capturedTapMats.length, 2, 'H 2-pass writes 2 uTapsMat buffers');
-    for (let pass = 0; pass < 2; pass++) {
-      const n = pass === 0 ? fPhone.stats().flowTaps.n1 : fPhone.stats().flowTaps.n2;
-      for (let j = 0; j < n; j++) {
-        // With M0 = I and M1 = tx(-0.5) or +0.5, all Pass 1 and Pass 2 tap offsets share strict same sign (>= 0 tau, zero pre-echo)
-        const s0 = Math.sign(capturedTapMats[0][2]);
-        assert.equal(Math.sign(capturedTapMats[pass][j * 4 + 2]), s0, `H pass ${pass + 1} tap ${j} stays unidirectional (tau >= 0, zero forward pre-echo)`);
+    {
+      // The exposure is the step and no more: the two passes together lay n1 * n2 moments at equal distances from
+      // this frame's pose (tau = 0) back to the pose of the frame before (tau = 1; open 2.0 is two steps, of which
+      // the exposure is the first), none ahead of the pose (zero pre-echo) and none beyond the pose before. With
+      // M0 = I and M1 a slide of 0.5 along x, a tap tau of the way back is a slide of 0.5 * tau, whose third number
+      // is sinh(0.25 * tau), up to the sign of the way.
+      // (Until 12 Dec 2026 this loop held every tap of each pass to tau >= 0, both passes over the whole step:
+      //  [0, T] * [0, T], a tent two steps long, its middle a whole step behind the pose and its ends in clusters.
+      //  The first pass now fills one part of the second's, centred on it, so its own taps stand on both sides of
+      //  0; what is held is where the moments of the two together stand.)
+      const { n1, n2, effective } = fPhone.stats().flowTaps;
+      const n = n1 * n2;
+      assert.equal(effective, n, 'the engine reports the moments the two passes lay together');
+      const way = Math.sign(capturedTapMats[1][2]);
+      assert.ok(way !== 0, 'the second pass looks back along the step');
+      const tauOf = (g2) => Math.asinh(way * g2) / 0.25;
+      const moments = [];
+      for (let j = 0; j < n2; j++) for (let k = 0; k < n1; k++) moments.push(tauOf(capturedTapMats[0][k * 4 + 2]) + tauOf(capturedTapMats[1][j * 4 + 2]));
+      moments.sort((a, b) => a - b);
+      for (let i = 0; i < n; i++) {
+        assert.ok(Math.abs(moments[i] - (i + 0.5) / n) < 1e-4, `H moment ${i} of ${n} stands ${moments[i]} of the step back, wanted ${(i + 0.5) / n}`);
+      }
+    }
+    // The part of the way back a frame is exposed over is the caller's word where it gives one (`exposed`, as the
+    // loop does), not a reading of `open`: a frame a tick late on a 120 Hz screen (open 1.33 of its step) is exposed
+    // over its whole step, where "half of open" left its last third bare; a fading hold over the part it names.
+    for (const [open, exposed] of [[4 / 3, 1], [1.2, 0.6]]) {
+      capturedTapMats.length = 0;
+      fPhone.render({ W: 448, H: 998, dpr: 2.5, chart: 'disc', picToDom: M1, before: M0, open, exposed, taps: 8, movingTouch: true });
+      assert.equal(capturedTapMats.length, 2, 'H 2-pass writes 2 uTapsMat buffers');
+      const { n1, n2 } = fPhone.stats().flowTaps;
+      const n = n1 * n2, way = Math.sign(capturedTapMats[1][2]);
+      const tauOf = (g2) => Math.asinh(way * g2) / 0.25;
+      const moments = [];
+      for (let j = 0; j < n2; j++) for (let k = 0; k < n1; k++) moments.push(tauOf(capturedTapMats[0][k * 4 + 2]) + tauOf(capturedTapMats[1][j * 4 + 2]));
+      moments.sort((a, b) => a - b);
+      for (let i = 0; i < n; i++) {
+        assert.ok(Math.abs(moments[i] - exposed * (i + 0.5) / n) < 1e-4, `H, open ${open.toFixed(2)}, exposed ${exposed}: moment ${i} of ${n} stands ${moments[i]} of the step back, wanted ${exposed * (i + 0.5) / n}`);
       }
     }
 
-    // Euclidean 2-pass unidirectional [0, T] * [0, T]
+    // Euclidean 2-pass: the same step, evenly
     const mE = makeModel(parseSignature('442'));
     fPhone.setDomain(buildFluidDomain(mE), { preserve: false, burst: false });
     capturedTapMats.length = 0;
@@ -3222,12 +3254,22 @@ test('mobile shutTaps clamp (phone <= 4, fast-drag tablet <= 6), unidirectional 
     });
     assert.ok(fPhone.stats().shut && fPhone.stats().shut.taps <= 4);
     assert.equal(capturedTapMats.length, 2, 'E 2-pass writes 2 uTapsMat buffers');
-    for (let pass = 0; pass < 2; pass++) {
-      const n = pass === 0 ? fPhone.stats().flowTaps.n1 : fPhone.stats().flowTaps.n2;
-      const s0 = Math.sign(capturedTapMats[0][2]);
-      assert.ok(s0 !== 0);
-      for (let j = 0; j < n; j++) {
-        assert.equal(Math.sign(capturedTapMats[pass][j * 4 + 2]), s0, `E pass ${pass + 1} tap ${j} stays unidirectional (tau >= 0, zero forward pre-echo)`);
+    {
+      // (on the flat plane a tap's third number is its slide in px: the n1 * n2 moments of the two passes together
+      //  stand at equal distances behind this frame's pose, the first half a distance from it, none ahead of it;
+      //  and their whole way is the exposure the engine reports, tentTravel, the step's way or less)
+      const ft = fPhone.stats().flowTaps;
+      const n = ft.n1 * ft.n2;
+      assert.equal(ft.effective, n);
+      const way = Math.sign(capturedTapMats[1][2]);
+      assert.ok(way !== 0, 'the second pass looks back along the step');
+      const slides = [];
+      for (let j = 0; j < ft.n2; j++) for (let k = 0; k < ft.n1; k++) slides.push(way * (capturedTapMats[0][k * 4 + 2] + capturedTapMats[1][j * 4 + 2]));
+      slides.sort((a, b) => a - b);
+      const pitch = ft.tentTravel / n;
+      assert.ok(pitch > 0);
+      for (let i = 0; i < n; i++) {
+        assert.ok(Math.abs(slides[i] - (i + 0.5) * pitch) < 1e-3 * ft.tentTravel, `E moment ${i} of ${n} stands ${slides[i]} px back, wanted ${(i + 0.5) * pitch}`);
       }
     }
 
@@ -3326,6 +3368,45 @@ test('mobile shutTaps clamp (phone <= 4, fast-drag tablet <= 6), unidirectional 
     clearForcedKnobs();
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
     if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
+
+test('the sphere\'s zoom child over a shuttered parent: the shutter\'s report names it (sharpChild) under Play, and not once a fast hand has faded the child out', () => {
+  // The child is laid over the parent after the parent's shutter and has no shutter of its own. Under Play it is
+  // never faded, so a moving frame shows one sharp moment where it covers: the report has to say so, for a meter to
+  // count it (on the stereographic sphere under Play x16 the picture read as unshuttered, Sat 12 Dec 2026).
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
+    f.setVisible(true);
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('*532'))), { preserve: false, burst: false });
+    const still = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const a = 0.02, turned = [Math.cos(a), 0, Math.sin(a), 0, 1, 0, -Math.sin(a), 0, Math.cos(a)];
+    for (const chart of ['globe', 'stereo']) {
+      const view = { W: 1280, H: 960, dpr: 2, chart, zoom: 4.0, tier: 0 };
+      for (let i = 0; i < 60; i++) {
+        f.step(1 / 60, { tier: 0, playing: true });
+        f.render({ ...view, picToDom: { kind: 'S', view: still }, playing: true });
+      }
+      assert.equal(f.stats().sphereZoomActive, true, `${chart}: the child is up at rest`);
+      assert.equal(f.stats().flowTaps, null, `${chart}: a still frame reports no shutter`);
+
+      f.render({ ...view, picToDom: { kind: 'S', view: turned }, before: { kind: 'S', view: still }, open: 2.0, taps: 8, playing: true });
+      const play = f.stats().flowTaps;
+      assert.ok(play && play.passes === 2 && play.effective === play.n1 * play.n2, `${chart}: the parent was shuttered (${JSON.stringify(play)})`);
+      assert.ok(play.sharpChild > 0.5 && play.sharpChild <= 1, `${chart}: under Play the report names the sharp child (${play.sharpChild})`);
+
+      f.render({ ...view, picToDom: { kind: 'S', view: still }, before: { kind: 'S', view: turned }, open: 2.0, taps: 8, playing: false, movingTouch: true, motionAlpha: 0.9 });
+      const hand = f.stats().flowTaps;
+      assert.ok(hand && hand.effective >= 2, `${chart}: the hand's frame was shuttered (${JSON.stringify(hand)})`);
+      assert.ok(!(hand.sharpChild > 0), `${chart}: the hand's fast frame has no sharp child over it (${JSON.stringify(hand)})`);
+    }
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
     env.restore();
   }
 });

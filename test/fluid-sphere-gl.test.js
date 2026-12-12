@@ -1065,3 +1065,81 @@ test('the moving sphere: the second tent pass samples the dye through the view\'
     solver.destroy();
   }
 });
+
+// The exposure of a moving frame (Sat 12 Dec 2026): the even average of the picture along the step, from the view of
+// the frame before to this one. Nothing ahead of this view, nothing before the last one, no moment counted twice.
+// Until then both passes ran over the whole step, the first centred on this view: a tent over [-0.5, 1.5] of the step
+// whose two ends were clusters of moments, and half a step of it lay ahead of the picture.
+test('the moving sphere: the two passes together lay n1 * n2 moments at equal distances over exactly the one step back', () => {
+  const rowsOf = (v) => [v[0], v[3], v[6], v[1], v[4], v[7], v[2], v[5], v[8]];   // a matrix as the shader got it, by rows
+  const mul = (A, B) => { const o = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o.push(A[3 * r] * B[c] + A[3 * r + 1] * B[3 + c] + A[3 * r + 2] * B[6 + c]); return o; };
+  const turnOf = (M) => Math.atan2(M[2], M[0]);                                    // of a turn about y: [c 0 s; 0 1 0; -s 0 c]
+  // (what the caller hands: how long the shutter stands open, in steps, and where it knows it the part of the way back
+  //  the frame is exposed over. A shutter of one step or of two is the one step; a frame a tick late on a 120 Hz
+  //  screen, open 1.33, is its whole step too; a fading hold is the part it says.)
+  const cases = [{ open: 1.0, part: 1 }, { open: 2.0, part: 1 }, { open: 4 / 3, exposed: 1, part: 1 }, { open: 1.2, exposed: 0.6, part: 0.6 }];
+  for (const chart of ['globe', 'stereo']) for (const { open, exposed, part } of cases) {
+    const { gl } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
+    const set = [], taps = [];
+    gl.uniformMatrix3fv = (loc, _transpose, value) => { if (loc && loc.name) set.push({ name: loc.name, value: Array.from(value) }); };
+    gl.uniform1i = (loc, v) => { if (loc && loc.name === 'uTaps') taps.push(v); };
+    const solver = createSphereFluidGL(gl, { isPhone: false, gpuClass: 'desktop_high' });
+    const d = buildFluidDomain(makeModel(parseSignature('*532')));
+    solver.setDomain(d, { preserve: false });
+    solver.step({ dt: 1 / 60, splats: starterSplats(d), tier: 0 });
+    const ang = 0.08, c = Math.cos(ang), s = Math.sin(ang);
+    const V = [c, 0, s, 0, 1, 0, -s, 0, c], Vt = [c, 0, -s, 0, 1, 0, s, 0, c], before = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    set.length = 0; taps.length = 0;
+    assert.equal(solver.render({
+      wPx: 800, hPx: 600, W: 800, H: 600, cx: 400, cy: 300, Rpx: 260, chart,
+      picToDom: { view: V, peircePan: [0, 0] }, before: { view: before, peircePan: [0, 0] }, nTaps: 8, open, exposed, tier: 0,
+    }), true);
+    const at = `${chart}, open ${open.toFixed(2)}${exposed ? `, exposed ${exposed}` : ''}`;
+    const get = (name) => rowsOf(set.find((x) => x.name === name).value);
+    const [n1, n2] = taps;
+    const st = solver.lastBlurStats();
+    assert.ok(st && st.passes === 2 && st.n1 === n1 && st.n2 === n2 && n2 === n1 + 1, `${at}: two passes, ${n1} and ${n2} moments`);
+    assert.equal(st.effective, n1 * n2, `${at}: it reports the moments it laid (${st.effective})`);
+    // a moment's turn from this view, as a part of the step: 0 is this view, 1 the view before
+    const start1 = turnOf(mul(V, get('uStartCan'))) / ang, step1 = turnOf(mul(mul(V, get('uStepCan')), Vt)) / ang;
+    const start2 = turnOf(get('uStartRot')) / ang, step2 = turnOf(get('uStepRot')) / ang;
+    // (the far end of the step is the view before: a moment at 1 would read the dye through that view's own matrix)
+    const far = mul(Vt, [Math.cos(ang), 0, Math.sin(ang), 0, 1, 0, -Math.sin(ang), 0, Math.cos(ang)]);
+    assert.ok(Math.max(...far.map((v, i) => Math.abs(v - before[i]))) < 1e-9, `${at}: one whole step back is the view before`);
+    const moments = [];
+    for (let k = 0; k < n1; k++) for (let j = 0; j < n2; j++) moments.push(start1 + k * step1 + start2 + j * step2);
+    moments.sort((a, b) => a - b);
+    const n = n1 * n2;
+    for (let i = 0; i < n; i++) {
+      assert.ok(Math.abs(moments[i] - part * (i + 0.5) / n) < 1e-6, `${at}: moment ${i} of ${n} stands at ${moments[i].toFixed(5)} of the step, not ${(part * (i + 0.5) / n).toFixed(5)}`);
+    }
+    solver.destroy();
+  }
+});
+
+test('the moving sphere: the second pass reads the first pass\'s sheet to the edge of its square, not inside a circle of it', () => {
+  // Outside the sheet a moment is one point of the dye, so a pixel there has n2 moments in place of n1 * n2. The
+  // sheet was read only inside a circle (1 + z > 0.56: 1.6 of the sphere's scale from the middle), which in the
+  // stereographic view left the picture's corners outside it, where the far side travels three times as far a frame.
+  const src = stripComments(TENT_PASS2_FS);
+  assert.ok(/uvTmp\.x >= 0\.002 && uvTmp\.x <= 0\.998 && uvTmp\.y >= 0\.002 && uvTmp\.y <= 0\.998/.test(src), 'the square\'s own edge decides where the sheet is read');
+  const guard = /if \(den > ([0-9.]+)\)/.exec(src);
+  assert.ok(guard, 'the division by 1 + z keeps a guard');
+  for (const rMax of [1.35, 2.0]) {
+    // (a point at the corner of the sheet's square stands at |s|^2 = 2 rMax^2, where 1 + z = 2 / (1 + |s|^2))
+    const denAtCorner = 2 / (1 + 2 * rMax * rMax);
+    assert.ok(Number(guard[1]) < denAtCorner, `rMax ${rMax}: the guard (${guard[1]}) cuts nothing off inside the square (its corner has 1 + z = ${denAtCorner.toFixed(3)})`);
+  }
+});
+
+test('the moving sphere: a moment\'s light is what the screen would show of it, held to 0..1 before it is decoded', () => {
+  // A lit ink's colour reaches 1.18 and the globe's bright side takes the ground to 1.02: a still frame is cut to 1
+  // by the screen. Decoded uncut, such a moment added more light than any frame shows (Play x16 on the globe, the
+  // light theme: 2 % too light against the 240 Hz reference's own average, Sat 12 Dec 2026).
+  for (const [name, src] of [['TENT_PASS2_FS', TENT_PASS2_FS], ['DISPLAY_FS', SPHERE_FLUID_SHADERS.DISPLAY_FS]]) {
+    const clean = stripComments(src);
+    assert.ok(clean.includes('return srgbToLin(clamp(sphereInkBase(clamp(dye, vec4(0.0), vec4(1.0)), groundShaded), vec3(0.0), vec3(1.0)));'), `${name}: sphereInkLight cuts the dye and the colour to 0..1`);
+    assert.ok(!/light \+= srgbToLin\(/.test(clean), `${name}: no moment is decoded uncut`);
+    assert.ok(/light \+= sphereInkLight\(d, ground/.test(clean), `${name}: each moment's light is added through sphereInkLight`);
+  }
+});

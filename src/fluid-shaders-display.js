@@ -897,8 +897,9 @@ void main() {` + rimSetupH(true, true) + `
 }`;
 
 // Lazy-compiled 2-pass exact Lie-group hyperbolic flow blur for Fluid/Jets (Disc, UHP, Klein).
-// Renders 1 sharp pass into shutSharpFbo and integrates 30..132 moments along exact PSU(1,1) / PSL(2,R)
-// flow curves so outer edges blur smoothly along curved equidistant arcs with zero fold-budget drop-off.
+// Renders 1 sharp pass into shutSharpFbo and averages it over the moments of uTapsMat along exact PSU(1,1) /
+// PSL(2,R) flow curves (fluid-gl-render.js lays them: 6 to 420, evenly over the step from the pose of the frame
+// before to this one), so outer edges blur smoothly along curved equidistant arcs with zero fold-budget drop-off.
 export const FLOW_FLUID_H_FS = GLSL_HDR + `
 uniform sampler2D uSrc;
 uniform float uSrcFlipY;

@@ -75,17 +75,17 @@ function expSO3(ux, uy, uz, ang) {
   ];
 }
 
+// The two passes of the moving sphere's shutter: n2 = n1 + 1 moments over the step, each filled with n1 (render,
+// below), so `effective` = n1 * n2 moments stand evenly along it: 30 to 90, 30 or 56 on a phone or a lower tier.
 function chooseSphereFluidTentPlan(travelPx, lowBlur = false) {
   if (!(travelPx >= 0.35)) return null;
-  if (lowBlur) {
-    const n1 = travelPx >= 14 ? 7 : 5;
-    return { n1, n2: n1 + 1 };
-  }
   let n1 = 5;
-  if (travelPx >= 18) n1 = 9;
+  if (lowBlur) {
+    if (travelPx >= 14) n1 = 7;
+  } else if (travelPx >= 18) n1 = 9;
   else if (travelPx >= 9) n1 = 8;
   else if (travelPx >= 4) n1 = 6;
-  return { n1, n2: n1 + 1 };
+  return { n1, n2: n1 + 1, effective: n1 * (n1 + 1) };
 }
 
 export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuClass = undefined, highResTouch = undefined, emptyVao = null, perf = null } = {}) {
@@ -1292,8 +1292,12 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       return true;
     },
 
-    render({ wPx, hPx, W, H, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, turn = 0, filter = 0, simTime = 0, targetFbo = null, tier = 0 } = {}) {
+    render({ wPx, hPx, W, H, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, exposed = 0, turn = 0, filter = 0, simTime = 0, targetFbo = null, tier = 0 } = {}) {
       if (!currentDomain) return false;
+      // The part of the way back to `before` the frame is exposed over: the step itself, or less; never beyond it.
+      // `exposed` is the caller's word for it (fluid-loop.js, fluidShutter); without one it is read from `open`, how
+      // long the shutter stands open in steps, as it always was: the first half of two steps, or `open` itself.
+      const tentT = Math.min(1, exposed > 0 ? exposed : (open > 1.25 ? 0.5 * open : open));
       const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
       const G = Array.isArray(currentDomain.group) ? currentDomain.group.length : 1;
       const hiDesk = !curLowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high' && (tier || 0) <= 1;
@@ -1328,13 +1332,20 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         gl.uniform2f(u.uInvPxScale, W / wPx, H / hPx);
         gl.uniformMatrix3fv(u.uPicToDom, false, Vcol);
         gl.uniform1f(u.uDark, dark ? 1.0 : 0.0);
+        // A moving frame's moments are averaged in linear light, each coloured first, on the dark ground: there the
+        // averaged dye kept 77 to 85 % of the light at Play x16 and this keeps 99 to 104 % (the pixel measure of Sat
+        // 12 Dec 2026). On the light ground the averaged dye already keeps it (0.996 to 1.009), and the same measure
+        // read the linear average no better there (the Jets 1.36 -> 1.67, the plain fluid 0.60 -> 0.61), so it stays
+        // as it was. Not on a phone yet either: a colouring for every moment of every pixel, unmeasured on one.
+        if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, (isPhone || !dark) ? 0.0 : 1.0);
       };
       const prepMainOut = () => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
         gl.viewport(0, 0, wPx, hPx);
         if (Gs.chartId === 0 && !outFbo) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       };
-      // Coprime 2-pass SO(3) tent shutter on Globe/Stereo (30..132 effective moments, 0 multi-imprint banding)
+      // 2-pass SO(3) shutter on Globe/Stereo: the even average of the dye along the step, from the view of the frame
+      // before to this one (30..90 moments)
       lastBlurStats = null;
       if (nTaps > 1 && open > 0 && before && before.view && (Gs.chartId === 0 || Gs.chartId === 1)) {
         const B = before.view;
@@ -1343,7 +1354,6 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         const sx = Rrel[7] - Rrel[5], sy = Rrel[2] - Rrel[6], sz = Rrel[3] - Rrel[1];
         const sLen = Math.hypot(sx, sy, sz);
         const th = Math.atan2(0.5 * sLen, cosTh);
-        const tentT = open > 1.25 ? 0.5 * open : open;
         const spScale = Gs.chartId === 0 ? Rpx : Gs.S;
         const travelPx = th * spScale * tentT;
         const plan = chooseSphereFluidTentPlan(travelPx, isPhone || tier >= 1);
@@ -1351,8 +1361,14 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         const tmpSide = isPhone ? 512 : 1024;
         if (plan && sLen > 1e-6 && ensureTentResources(tmpSide)) {
           const ux = sx / sLen, uy = sy / sLen, uz = sz / sLen;
-          const dt1 = tentT / plan.n1;
-          const startCan1 = mul3(Vt, expSO3(ux, uy, uz, (-0.5 * tentT + 0.5 * dt1) * th));
+          // One step's way, evenly (tentT, in steps: 1 is the whole way back to `before`). Pass 2 lays n2 moments over
+          // [0, tentT] looking back, at the middles of n2 equal parts; pass 1 fills one such part (span1, centred on
+          // its moment) with n1. The n1 * n2 moments then stand tentT / (n1 * n2) apart over exactly [0, tentT]:
+          // nothing ahead of this view, nothing before the last one. (Both passes over the whole of tentT, the first
+          // centred, made a tent over [-0.5, 1.5] of the step with its ends in clusters: bands across a fast turn.)
+          const span1 = tentT / plan.n2;
+          const dt1 = span1 / plan.n1;
+          const startCan1 = mul3(Vt, expSO3(ux, uy, uz, (-0.5 * span1 + 0.5 * dt1) * th));
           const stepCan1 = mul3(mul3(Vt, expSO3(ux, uy, uz, dt1 * th)), V);
 
           setPassState();
@@ -1404,7 +1420,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       if (displayP.u.uUsePeirceLut != null) gl.uniform1i(displayP.u.uUsePeirceLut, lut ? lut.useLut() : 0);
       gl.uniform2f(displayP.u.uPeircePan, Gs.ox, Gs.oy);
       gl.uniform1i(displayP.u.uTaps, nTaps);
-      gl.uniform1f(displayP.u.uOpen, open);
+      // (the one pass reads its exposure from uOpen by the rule above: handed the part itself, it keeps it)
+      gl.uniform1f(displayP.u.uOpen, open > 0 ? tentT : 0);
       gl.uniform1f(displayP.u.uTurn, turn);
       if (displayP.u.uDyeFaceRes != null) gl.uniform1f(displayP.u.uDyeFaceRes, DYE_RES);
       if (displayP.u.uFilter != null) gl.uniform1i(displayP.u.uFilter, filter ? 1 : 0);

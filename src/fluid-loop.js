@@ -922,6 +922,11 @@ export function createFluidLoop(deps) {
     const gapLimitMs = Math.max(70, 3000 * p.stepSec);
     const gapScale = (exactStep === null && gapMs > gapLimitMs) ? gapLimitMs / Math.max(1, gapMs) : 1;
     const open = Math.min(2.5, (p.openSec / p.stepSec) * gapScale);
+    // The part of the way back to `before` this frame is exposed over: the whole of the step the picture made, and
+    // never beyond it; less under a shutter set shorter than a frame, or where a very late frame's exposure is cut
+    // (gapScale). `open` alone does not say it: a frame one tick late on a 120 Hz screen has a step of a frame and a
+    // half under a shutter of two frames, open 1.33, which read as "half of open" left the last third of the step out.
+    const exposed = Math.min(1, p.openSec / p.stepSec) * gapScale;
     const chartScale = (pic.kind === 'H' && chartKind === 'klein') ? 2.0 : 1.0;
     let px = 0;
     if (pic.kind === 'E' && chartKind === 'ring') {
@@ -945,7 +950,9 @@ export function createFluidLoop(deps) {
         lastFramePx = holdOpen > 0 ? holdPx / holdOpen : 0;
         fluidShutLog.shut++;
         fluidWas.shut = true;
-        return { before: lastShutHold.before, open: holdOpen, taps: lastShutHold.taps };
+        // (the held blur fades by the same part each beat: 0.85 of its exposure, then 0.60. Read from `open` alone
+        //  the second beat, 1.2, was longer than the first, 0.85, and longer than the step it fades from.)
+        return { before: lastShutHold.before, open: holdOpen, taps: lastShutHold.taps, exposed: lastShutHold.exposed * decay };
       }
       lastShutHold = null;
       return null;
@@ -957,11 +964,11 @@ export function createFluidLoop(deps) {
     fluidShutLog.shut++;
     fluidWas.shut = true;
     if (holding) {
-      lastShutHold = { key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, picKind: pic.kind, at, before, open, taps, px, beats: 0 };
+      lastShutHold = { key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, picKind: pic.kind, at, before, open, exposed, taps, px, beats: 0 };
     } else {
       lastShutHold = null;
     }
-    return { before, open, taps };
+    return { before, open, taps, exposed };
   }
 
   function buildRenderOpts(W, H, dpr, picToDom, zoomVal, m, disc, extra = null) {

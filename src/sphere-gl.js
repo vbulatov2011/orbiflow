@@ -8,8 +8,9 @@
 //   2. Caches up to 6 baked cubemaps (3 on phones) in an LRU texture pool keyed by orbifold/print/theme
 //      (independent of chart & zoom), making globe <-> stereo <-> peirce switches and orbifold revisits 0.0 ms.
 //   3. Renders ALL 3 spherical charts (globe, stereo, peirce) directly on the GPU from the same cubemap:
-//      4x RGSSAA at rest, coprime 2-pass SO(3) tent shutter on 3D Globe (30..132 effective moments, tight
-//      12-gon mesh), and single-pass tent shutter on Stereographic & Peirce Quincuncial.
+//      4x RGSSAA at rest, a 2-pass SO(3) shutter on 3D Globe (30..132 moments, evenly along the step from the
+//      pose of the frame before to this one; tight 12-gon mesh), and a single-pass shutter over the same step on
+//      Stereographic & Peirce Quincuncial.
 //   4. Parallel 2-pass shader compilation + 1x1 scissor PSO pre-warm at rest eliminate first-drag stalls.
 
 import { markShape, markBadge, marked, isRingOrder, MARK_FADE, MARK_UNIT, MARK_BADGE_R, markRadius, mirrorInk } from './marks.js';
@@ -17,7 +18,7 @@ import { PEIRCE_GLSL, PEIRCE_LUT_GLSL, createPeirceLut, sphereChartGeom, peirceT
 import { det3, mul3, parseHexRgb, rgbToLin, toColMajor3 } from './gl-math.js';
 import { GLSL_HEAD, QUAD_VS, SRGB_GLSL, compileProgramBatch, createTex2D, createGlBuffer } from './gl-utils.js';
 import { cross as cross3, dot as dot3, norm as norm3 } from './gl3-mesh.js';
-import { earClip2D } from './chain-gl-geom.js';
+import { earClip2D, exposureSpan } from './chain-gl-geom.js';
 
 const TAU = 2 * Math.PI;
 const EDGE_MIN = 0.85;
@@ -82,8 +83,10 @@ export function sphereDeltaOmega(prevView, curView, stepSec) {
 }
 
 /**
- * Choose coprime 2-pass tent tap counts (n1, n2) for spherical travel `travelPx` (equatorial CSS px per shutter).
- * Guarantees gcd(n1, n2) === 1 so Pass 1 ([-0.5T, +0.5T]) * Pass 2 ([0, T]) yields n1*n2 distinct moments.
+ * Choose the 2-pass tap counts (n1, n2 = n1 + 1) for spherical travel `travelPx` (equatorial CSS px over the step).
+ * The exposure is the step itself, looking back from this frame's pose to the one before (T): pass 2 lays n2 moments
+ * evenly over [0, T], and pass 1 fills one pass-2 pitch (T / n2, centred on its moment) with n1, so the n1 * n2
+ * moments (`effective`) stand at equal distances, T / (n1 * n2) apart, over exactly [0, T].
  */
 export function chooseSphereBlurPlan(travelPx, { lowTier = false } = {}) {
   if (!(travelPx >= 0.75)) return { passes: 0, n1: 0, n2: 0, effective: 1 };
@@ -95,6 +98,17 @@ export function chooseSphereBlurPlan(travelPx, { lowTier = false } = {}) {
   if (travelPx >= 9) return { passes: 2, n1: 9, n2: 10, effective: 90 };
   if (travelPx >= 4) return { passes: 2, n1: 7, n2: 8, effective: 56 };
   return { passes: 2, n1: 5, n2: 6, effective: 30 };
+}
+
+/**
+ * Where the two passes' moments stand, as times back from this frame's pose (0) to the pose before (T). Pass 2 has
+ * its n2 at the middles of n2 equal parts of [0, T]; pass 1 fills one such part, centred on its moment, with n1. A
+ * pass-2 moment plus a pass-1 moment is one of n1 * n2 moments that stand T / (n1 * n2) apart over exactly [0, T]:
+ * nothing ahead of this pose, nothing before the last one, none counted twice.
+ */
+export function sphereShutterMoments(T, n1, n2) {
+  const dt2 = T / n2, dt1 = dt2 / n1;
+  return { tau0_1: -0.5 * dt2 + 0.5 * dt1, dt1, tau0_2: 0.5 * dt2, dt2 };
 }
 
 // ---- Color helpers ----
@@ -1140,9 +1154,11 @@ void main() {
   o = vec4(linToSrgb(rgbLin), 1.0);
 }`;
 
-// Coprime 2-Pass Tent Blur — Pass 1: integrate uCube / uZoomTex over [-0.5T, +0.5T] into stereographic-padded FBO
+// 2-pass shutter over the step [0, T] — Pass 1: integrate uCube / uZoomTex over one pass-2 pitch (T / n2, centred)
+// into the stereographic-padded FBO. (It was the whole of T, half of it ahead of the pose: with pass 2 a tent over
+// [-0.5T, 1.5T] whose two ends were clusters of moments, a comb at speed.)
 const SPHERE_TENT_PASS1_FS = `${GLSL_HEAD}uniform samplerCube uCube;
-uniform mat3 uStartCan;    // V^T * exp((tau0 + 0.5*dt) * omega)
+uniform mat3 uStartCan;    // V^T * exp(tau0 * omega), tau0 the first moment
 uniform mat3 uStepCan;     // V^T * exp(dt * omega) * V
 uniform int uTaps;
 uniform vec2 uDstInv;
@@ -1173,11 +1189,13 @@ void main() {
   o = vec4(uDstSrgb > 0.5 ? avg : linToSrgb(avg), 1.0);
 }`;
 
-// Coprime 2-Pass Tent Blur — Pass 2: integrate Pass-1 stereographic FBO over [0, T] -> exact sinc^2 Tent shutter!
+// 2-pass shutter over the step [0, T] — Pass 2: n2 moments of the Pass-1 FBO, evenly over [0, T] looking back. Each
+// holds one pitch of the step, so the frame is the even average along the step (a box, in linear light). Where the
+// FBO does not reach, the moment is read from the cube itself: n2 even moments still.
 const SPHERE_TENT_PASS2_FS = `${GLSL_HEAD}uniform sampler2D uTmp;
 uniform samplerCube uCube;
 uniform mat3 uViewT;
-uniform mat3 uStartRot;    // exp((tau0 + 0.5*dt) * omega)
+uniform mat3 uStartRot;    // exp(tau0 * omega), tau0 the first moment (half a pitch back)
 uniform mat3 uStepRot;     // exp(dt * omega)
 uniform int uTaps;
 uniform float uSrcSrgb;    // 1.0 when uTmp is SRGB8_ALPHA8 (hardware decodes), 0.0 for RGBA8 fallback
@@ -1228,15 +1246,17 @@ void main() {${GLOBE_RIM_COV_GLSL}
   vec3 rgbLin = applyGlobeLighting(acc / float(uTaps), cssPos, uCenter, uRpx, uHiTintLin, uDark);${GLOBE_COMPOSITE_GLSL}
 }`;
 
-// Single-pass GPU tent motion blur for Stereographic (1) & Peirce Quincuncial (2) directly from uCube / uZoomTex
+// Single-pass GPU motion blur for Stereographic (1) & Peirce Quincuncial (2) directly from uCube / uZoomTex: the even
+// average along the step, from this frame's pose (u = 0) back to the pose before (u = 1), one moment in each of uTaps
+// equal parts of it, placed in its part by the pixel's own phase. (It was a tent over [-0.5, 1.5] of the step.)
 const SPHERE_CHART_BLUR_FS = `${GLSL_HEAD}uniform samplerCube uCube;
 uniform sampler2D uPeirceLut;
 uniform int uSphereChart;  // 1 = stereo, 2 = peirce
 uniform int uUsePeirceLut;
 uniform mat3 uViewT;
-uniform vec3 uOmegaT;      // omega * tentT (radians per frameT)
+uniform vec3 uOmegaT;      // omega * T (the turn of the step, radians)
 uniform vec2 uPeircePan;
-uniform vec2 uPeirceDelta; // peirceVel * tentT (Z-units per frameT)
+uniform vec2 uPeirceDelta; // peirceVel * T (the slide of the step, Z-units)
 uniform int uTaps;
 uniform float uTurn;
 uniform vec2 uCenter;
@@ -1274,23 +1294,19 @@ void main() {
     vec3 pScreen = vec3(2.0 * baseZ, 1.0 - r2) / (1.0 + r2);
     for (int j = 0; j < 12; j++) {
       if (j >= uTaps) break;
-      float s = (float(j) + ph) * invT;
-      float u = -0.5 + 2.0 * s;
-      float wt = max(0.02, 1.0 - abs(u - 0.5));
+      float u = (float(j) + ph) * invT;
       vec3 pRot = rotVec(uOmegaT * u, pScreen);
-      acc += wt * sampleSphere(uViewT * pRot);
-      wSum += wt;
+      acc += sampleSphere(uViewT * pRot);
+      wSum += 1.0;
     }
   } else {
     for (int j = 0; j < 12; j++) {
       if (j >= uTaps) break;
-      float s = (float(j) + ph) * invT;
-      float u = -0.5 + 2.0 * s;
-      float wt = max(0.02, 1.0 - abs(u - 0.5));
+      float u = (float(j) + ph) * invT;
       vec3 pSc = peirceToS2Fast(baseZ - (uPeircePan - uPeirceDelta * u), uPeirceLut, uUsePeirceLut);
       vec3 pRot = rotVec(uOmegaT * u, pSc);
-      acc += wt * sampleSphere(uViewT * pRot);
-      wSum += wt;
+      acc += sampleSphere(uViewT * pRot);
+      wSum += 1.0;
     }
   }
   o = vec4(linToSrgb(acc / max(1e-5, wSum)), 1.0);
@@ -2398,8 +2414,11 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const hasMotion = !!(motion && motion.kind === 'S' && (motion.omega || motion.peirceVel) && motion.open > 0);
     const omega = hasMotion && motion.omega ? motion.omega : null;
     const peirceVel = hasMotion && motion.peirceVel ? motion.peirceVel : null;
-    const frameT = (motion && motion.frameT > 0) ? motion.frameT : (1 / 60);
-    const tentT = hasMotion ? (motion.open > 1.25 * frameT ? 0.5 * motion.open : motion.open) : 0;
+    // The exposure is the step itself: from the pose of the frame before to this one, and no longer (motion.step, the
+    // seconds omega and peirceVel were taken over, so omega * step is that turn exactly). The pane's own rule
+    // (exposureSpan, chain-gl-geom.js): a shutter set to less than a frame is shorter than the step, and a motion
+    // that names no step keeps the half of `open` it had.
+    const tentT = hasMotion ? exposureSpan(motion) : 0;
     const globeTravelPx = (chartId === 0 && omega) ? omega.radPerSec * tentT * Rpx : 0;
     const globePlan = (chartId === 0 && hasMotion && omega) ? chooseSphereBlurPlan(globeTravelPx, { lowTier }) : { passes: 0, n1: 0, n2: 0, effective: 1 };
     const chartTravel = chartId !== 0
@@ -2567,7 +2586,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.disable(gl.BLEND);
     gl.bindVertexArray(emptyVao);
 
-    // 3D Globe (chartId === 0): coprime 2-pass SO(3) tent blur when moving, else 4x RGSSAA with tight 12-gon mesh
+    // 3D Globe (chartId === 0): 2-pass SO(3) shutter over the step when moving, else 4x RGSSAA with tight 12-gon mesh
     if (chartId === 0) {
       const plan = globePlan;
       // Circumscribed regular 12-gon radius: R / cos(pi/12) + 3 px AA margin
@@ -2599,8 +2618,10 @@ export function createSphereCubemapPass(gl, emptyVao) {
         const side = Math.min(maxTmpSide, Math.max(384, Math.round(2 * boxHalf * targetTexEq * 1.12)));
         ensureTmpFbo(side);
 
-        const dt1 = T / plan.n1;
-        const tau0_1 = -0.5 * T + 0.5 * dt1;
+        // One step's way, evenly: n1 * n2 moments at equal distances over exactly [0, T] looking back
+        // (sphereShutterMoments). (Both passes over the whole of T, the first centred on this pose, made a tent over
+        // [-0.5T, 1.5T] with its two ends in clusters: half a step of it ahead of the picture, and bands at speed.)
+        const { tau0_1, dt1, tau0_2, dt2 } = sphereShutterMoments(T, plan.n1, plan.n2);
         const Rstart1 = rodriguesSO3(omega.wx * tau0_1, omega.wy * tau0_1, omega.wz * tau0_1);
         const Rstep1 = rodriguesSO3(omega.wx * dt1, omega.wy * dt1, omega.wz * dt1);
         const startCan1 = mulSO3(viewT, Rstart1);
@@ -2610,8 +2631,6 @@ export function createSphereCubemapPass(gl, emptyVao) {
 
         submitPass1(cubeTex, startMat, stepMat, plan.n1, rMax, boxX, boxY, boxHalf);
 
-        const dt2 = T / plan.n2;
-        const tau0_2 = 0.5 * dt2;
         const Rstart2 = rodriguesSO3(omega.wx * tau0_2, omega.wy * tau0_2, omega.wz * tau0_2);
         const Rstep2 = rodriguesSO3(omega.wx * dt2, omega.wy * dt2, omega.wz * dt2);
         toColMajor3(Rstart2, pass2StartMat);

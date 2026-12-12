@@ -59,7 +59,7 @@ import { detectDevice, resolveMaxRenderArea, toColMajor3, DEFAULT_E_SYMS, buildF
 import { createCuspState, readCuspCadence as readCuspCadenceRaw } from './fluid-gl-cusps.js';
 import { createHoldGL, HOLD_RATE as HOLD_RATE_DEFAULT, HOLD_RATE_S } from './fluid-hold-gl.js';
 import {
-  renderSphericalBranch, renderEuclideanBranch, renderHyperbolicBranch, finishTwoDRender,
+  renderSphericalBranch, renderEuclideanBranch, renderHyperbolicBranch, finishTwoDRender, shutterStepOf,
 } from './fluid-gl-render.js';
 import {
   uploadWalls, bakeFold, runRemap, runRemapE, runSyncVel, runSyncDye, warmInitial2DPso, warmProgramPso, stepFluidFrame,
@@ -1386,7 +1386,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     chart: 'disc', uhpAngle: 0, zoom: 1, G: null, Ge: null, euclidChartId: 0, subtypeE: null,
     picToDom: null, dark: false, before: null, useBilinear: 0, tierR: 0, activeDrs: 1,
     zooming: false, resized2D: false, kindNow: 'H', useFastShutter: true, tapCap: 8,
-    shut: false, nTaps: 0, shutOpen: 0, turnVal: 0, mAlphaR: 0, fastTouchShut: false, shutFilter: 0,
+    shut: false, nTaps: 0, shutOpen: 0, shutStep: 0, turnVal: 0, mAlphaR: 0, fastTouchShut: false, shutFilter: 0,
     bloomLevels: 3, cuspCadenceR: 'auto', baseShutScale: 1.0,
   };
   const renderOut = {
@@ -1693,8 +1693,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     render(args) {
       if (!ready || lost || !active || !currentDomain || !args) return false;
       // (a frame drawn again, after a resize or a context that came back, is drawn sharp: its shutter is not kept)
-      lastRenderArgs = args.before ? { ...args, before: null, open: 0, taps: 0 } : args;
-      const { W, H, dpr = 1, chart = 'disc', uhpAngle = 0, picToDom = null, dark = false, before = null, open = 0, taps = 0 } = args;
+      lastRenderArgs = args.before ? { ...args, before: null, open: 0, taps: 0, exposed: 0 } : args;
+      const { W, H, dpr = 1, chart = 'disc', uhpAngle = 0, picToDom = null, dark = false, before = null, open = 0, taps = 0, exposed = 0 } = args;
       if (!(W > 0) || !(H > 0)) return false;
 
       if (perfHooks) perfHooks.startSpan(spanRender);
@@ -1793,8 +1793,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           }
         }
 
-        // The shutter: `before` is what picToDom was a frame ago (in this frame's copy of the domain), `open` the part
-        // of the way back to it that the frame is exposed over, `taps` how many exposures are taken.
+        // The shutter: `before` is what picToDom was a frame ago (in this frame's copy of the domain), `open` how long
+        // the shutter stands open, in steps of that way (two under the default), `taps` how many exposures are taken,
+        // and `exposed` the part of the way back to `before` the frame is exposed over: the step itself, or less (the
+        // loop says it, fluid-loop.js fluidShutter). A caller that names no `exposed` has it read from `open`.
         const kindNow = currentDomain.kind;
         const useFastShutter = !!flag('fluid.fastShutter');
         const kShutterTaps = knobsGetter ? knobsGetter('fluid.shutterTaps') : undefined;
@@ -1806,6 +1808,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             || (kindNow === 'H' && before.M && picToDom.M)));
         let nTaps = shut ? Math.max(2, Math.min(tapCap, Math.round(taps))) : 0;
         const shutOpen = shut ? Math.min(3, open) : 0;
+        const shutStep = shut ? (exposed > 0 ? Math.min(1, exposed) : shutterStepOf(shutOpen)) : 0;
         if (shut && kindNow === 'S' && tapCap >= 8) {
           const V = picToDom.view, B = before.view;
           const tr = V[0] * B[0] + V[1] * B[1] + V[2] * B[2] + V[3] * B[3] + V[4] * B[4] + V[5] * B[5] + V[6] * B[6] + V[7] * B[7] + V[8] * B[8];
@@ -1889,7 +1892,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderFrame.movingTouch = !!(isTouch && args.movingTouch);
         renderFrame.resized2D = resized2D; renderFrame.kindNow = kindNow;
         renderFrame.useFastShutter = useFastShutter; renderFrame.tapCap = tapCap;
-        renderFrame.shut = shut; renderFrame.nTaps = nTaps; renderFrame.shutOpen = shutOpen;
+        renderFrame.shut = shut; renderFrame.nTaps = nTaps; renderFrame.shutOpen = shutOpen; renderFrame.shutStep = shutStep;
         renderFrame.turnVal = turnVal; renderFrame.mAlphaR = mAlphaR; renderFrame.fastTouchShut = fastTouchShut;
         renderFrame.shutFilter = shutFilter; renderFrame.bloomLevels = bloomLevels;
         renderFrame.cuspCadenceR = cuspCadenceR; renderFrame.baseShutScale = baseShutScale;

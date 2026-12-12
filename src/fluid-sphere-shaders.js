@@ -1,8 +1,8 @@
 // fluid-sphere-shaders.js — GLSL ES 3.00 cubemap Navier-Stokes simulation, fold-LUT bake,
-// display, and 2-pass SO(3) tent-shutter shader sources & MRT builders for fluid-sphere-gl.js.
+// display, and 2-pass SO(3) shutter (TENT_PASS1_FS, TENT_PASS2_FS) shader sources & MRT builders for fluid-sphere-gl.js.
 
 import { PEIRCE_GLSL, PEIRCE_LUT_GLSL } from './sphere-chart.js';
-import { QUAD_VS } from './gl-utils.js';
+import { QUAD_VS, SRGB_GLSL } from './gl-utils.js';
 import { GLSL_HDR, TAP_PHASE_GLSL, buildCatmull5TapGLSL, buildSeep8TapGLSL, blendInkIntoCurGLSL } from './fluid-shaders-common.js';
 
 export const MAX_SPHERE_SPLAT_COPIES = 12;
@@ -631,8 +631,30 @@ export const ADVECT_DYE_FS = buildFaceShader(ADVECT_DYE_SPEC, 1);
 export const MACCORMACK_DYE_FS = buildFaceShader(MACCORMACK_DYE_SPEC, 1);
 export const SEEP_DYE_FS = buildFaceShader(SEEP_DYE_SPEC, 1);
 
-const SPHERE_SHADE_GLSL = `
-vec4 shadeSphereInk(vec4 dye, vec3 ground, float globeShade, float specMask, float rimSoft, float rimCov) {
+// The ink's colour is not a straight function of the dye: averaging the dye along a step and colouring the average
+// gives about the average of the stored values, which is darker than the light the eye would have gathered (a bright
+// jet at Play x16 on the globe kept 83 % of its light, by the exposure fit of Sat 12 Dec 2026). So a moving frame
+// colours each moment (sphereInkBase), averages those in linear light, and lays the shine over the result
+// (shadeSphereInkOver), which a still frame does in one call (shadeSphereInk).
+const SPHERE_SHADE_GLSL = SRGB_GLSL + `
+vec3 sphereInkBase(vec4 dye, vec3 groundShaded) {
+  float inkAmt = clamp(dye.a, 0.0, 1.0);
+  if (inkAmt <= 1e-4) return groundShaded;
+  vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
+  if (uDark > 0.5) {
+    float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
+    vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum));
+    return mix(groundShaded, litInk, inkAmt);
+  }
+  vec3 jewel = pow(inkCol, vec3(1.18)) * 0.90;
+  return mix(groundShaded, jewel, inkAmt);
+}
+// One moment's light: its colour as a still frame would show it (the dye and the colour held to 0..1, as the screen
+// holds them: a lit ink reaches 1.18 and the globe's bright side 1.02 before that), in linear light.
+vec3 sphereInkLight(vec4 dye, vec3 groundShaded) {
+  return srgbToLin(clamp(sphereInkBase(clamp(dye, vec4(0.0), vec4(1.0)), groundShaded), vec3(0.0), vec3(1.0)));
+}
+vec4 shadeSphereInkOver(vec4 dye, vec3 base, vec3 ground, float globeShade, float specMask, float rimSoft, float rimCov) {
   float inkAmt = clamp(dye.a, 0.0, 1.0);
   float relief = max(dot(dye.rgb, vec3(0.299, 0.587, 0.114)), inkAmt * 0.35);
   float dx = dFdx(relief), dy = dFdy(relief);
@@ -645,19 +667,16 @@ vec4 shadeSphereInk(vec4 dye, vec3 ground, float globeShade, float specMask, flo
     float ndl = max(0.0, dot(nrm, vec3(0.38832158, 0.56090895, 0.73349632)));
     float s2 = ndl * ndl, s4 = s2 * s2, s8 = s4 * s4;
     float spec = s8 * s8 * s2 * specMask;
-    if (uDark > 0.5) {
-      vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum));
-      col = mix(groundShaded, litInk, inkAmt);
-      col += vec3(0.16, 0.20, 0.22) * spec * smoothstep(0.08, 0.45, lum) * inkAmt;
-    } else {
-      vec3 jewel = pow(inkCol, vec3(1.18)) * 0.90;
-      col = mix(groundShaded, jewel, inkAmt);
-      col += vec3(0.12) * spec * smoothstep(0.06, 0.4, inkAmt);
-    }
+    col = base;
+    if (uDark > 0.5) col += vec3(0.16, 0.20, 0.22) * spec * smoothstep(0.08, 0.45, lum) * inkAmt;
+    else col += vec3(0.12) * spec * smoothstep(0.06, 0.4, inkAmt);
     col = clamp(col, 0.0, 1.0);
   }
   col = mix(groundShaded, col, rimSoft);
   return vec4(col * rimCov, rimCov);
+}
+vec4 shadeSphereInk(vec4 dye, vec3 ground, float globeShade, float specMask, float rimSoft, float rimCov) {
+  return shadeSphereInkOver(dye, sphereInkBase(dye, ground * globeShade), ground, globeShade, specMask, rimSoft, rimCov);
 }`;
 
 const SPHERE_GLOBE_SETUP_GLSL = `
@@ -698,6 +717,7 @@ uniform vec2 uInvPxScale;
 uniform mat3 uPicToDom;
 uniform float uDark;
 uniform int uTaps;
+uniform float uLinearLight;   // 1.0: a moving frame's moments are averaged in linear light (0.0: the dye is, as it was)
 `;
 
 export const DISPLAY_FS = GLSL_HDR + SPHERE_DISPLAY_BASE_UNIFORMS + `
@@ -761,6 +781,8 @@ ${SPHERE_TENT_SCREEN_SETUP_GLSL}
   float ph = taps > 1 ? tapPhase() : 0.0;
   float tentT = uOpen > 1.25 ? 0.5 * uOpen : uOpen;
   vec4 dye = vec4(0.0);
+  vec3 light = vec3(0.0);
+  bool lit = taps > 1 && uLinearLight > 0.5;
   if (uSphereChart <= 1) {
     vec3 pScreen;
 ${SPHERE_CHART_SCREEN_GLSL}
@@ -771,15 +793,21 @@ ${SPHERE_CHART_SCREEN_GLSL}
       vec3 dVec = pBefore - cTh * pWorld;
       float sTh = length(dVec), th = atan(sTh, cTh), wSum = 0.0, invT = 1.0 / float(taps);
       vec3 tanDir = sTh > 1e-5 ? (dVec / sTh) : vec3(0.0);
+      vec3 groundS = ground * globeShade;
+      // (the even average along the step: u from 0, this frame's view, to 1, the view before; one moment in each
+      //  of the taps' equal parts, placed in its part by the pixel's own phase. It was a tent over [-0.5, 1.5].)
       for (int j = 0; j < 16; j++) {
         if (j >= taps) break;
-        float u = -0.5 + 2.0 * (float(j) + ph) * invT;
-        float w = max(0.02, 1.0 - abs(u - 0.5)), ang = th * (u * tentT);
+        float u = (float(j) + ph) * invT;
+        float ang = th * (u * tentT);
         vec3 dir = sTh > 1e-5 ? normalize(cos(ang) * pWorld + sin(ang) * tanDir) : pWorld;
-        dye += w * textureLod(uDyeCube, dir, 0.0);
-        wSum += w;
+        vec4 d = textureLod(uDyeCube, dir, 0.0);
+        dye += d;
+        if (lit) light += sphereInkLight(d, groundS);
+        wSum += 1.0;
       }
       dye /= max(1e-5, wSum);
+      light /= max(1e-5, wSum);
     } else {
       dye = sampleCubeCrisp(pWorld, spherePpt(pWorld));
     }
@@ -789,19 +817,24 @@ ${SPHERE_CHART_SCREEN_GLSL}
       float wSum = 0.0, invT = 1.0 / float(taps);
       for (int j = 0; j < 16; j++) {
         if (j >= taps) break;
-        float u = -0.5 + 2.0 * (float(j) + ph) * invT;
-        float w = max(0.02, 1.0 - abs(u - 0.5)), f = u * tentT;
+        float f = (float(j) + ph) * invT * tentT;
         vec3 pSc = peirceToS2Fast(baseZ - mix(uPeircePan, uPeircePanPrev, f), uPeirceLut, uUsePeirceLut);
-        dye += w * textureLod(uDyeCube, normalize(mix(uPicToDom * pSc, uPicToDomPrev * pSc, f)), 0.0);
-        wSum += w;
+        vec4 d = textureLod(uDyeCube, normalize(mix(uPicToDom * pSc, uPicToDomPrev * pSc, f)), 0.0);
+        dye += d;
+        if (lit) light += sphereInkLight(d, ground);
+        wSum += 1.0;
       }
       dye /= max(1e-5, wSum);
+      light /= max(1e-5, wSum);
     } else {
       vec3 pWorld = normalize(uPicToDom * peirceToS2Fast(baseZ - uPeircePan, uPeirceLut, uUsePeirceLut));
       dye = sampleCubeCrisp(pWorld, spherePpt(pWorld));
     }
   }
-  o = shadeSphereInk(clamp(dye, vec4(0.0), vec4(1.0)), ground, globeShade, specMask, rimSoft, rimCov);
+  dye = clamp(dye, vec4(0.0), vec4(1.0));
+  // (a moving frame: each moment's colour, averaged in linear light, and the shine of the averaged dye over it)
+  vec3 base = lit ? linToSrgb(light) : sphereInkBase(dye, ground * globeShade);
+  o = shadeSphereInkOver(dye, base, ground, globeShade, specMask, rimSoft, rimCov);
 }`;
 
 export const SPHERE_FLUID_SHADERS = Object.freeze({
@@ -825,6 +858,9 @@ export const SPHERE_FLUID_SHADERS = Object.freeze({
   maxGroup: MAX_SPHERE_GROUP,
 });
 
+// The moving sphere's shutter, in two passes (fluid-sphere-gl.js, render): the second lays n2 moments evenly over the
+// step, looking back from this frame's view to the one before; the first fills one such part of the step with n1,
+// into a stereographic sheet of the screen's sphere. Together n1 * n2 moments at equal distances over the step.
 export const TENT_PASS1_FS = GLSL_HDR + `
 uniform samplerCube uDyeCube;
 uniform mat3 uStartCan;
@@ -863,22 +899,36 @@ ${SPHERE_TENT_SCREEN_SETUP_GLSL}
 ${SPHERE_CHART_SCREEN_GLSL}
   vec3 pj = uStartRot * pScreen;
   vec4 acc = vec4(0.0);
+  vec3 light = vec3(0.0);
+  vec3 groundS = ground * globeShade;
+  bool lit = uLinearLight > 0.5;
   float invSpan = uInvSpan > 0.001 ? uInvSpan : 0.25;
   for (int j = 0; j < 14; j++) {
     if (j >= uTaps) break;
     float den = 1.0 + pj.z;
-    if (den > 0.56) {
+    vec4 d;
+    // (the first pass's sheet is read wherever it reaches, to the edge of its square. It was read only inside a
+    //  circle, 1.6 of the sphere's scale from the middle, and outside it a moment was one point of the dye: in the
+    //  stereographic view, where the far side travels three times as far a frame, a quarter of the picture had n2
+    //  moments in place of n1 * n2.)
+    if (den > 0.02) {
       vec2 uvTmp = 0.5 + (pj.xy / den) * invSpan;
-      acc += (uvTmp.x >= 0.002 && uvTmp.x <= 0.998 && uvTmp.y >= 0.002 && uvTmp.y <= 0.998)
+      d = (uvTmp.x >= 0.002 && uvTmp.x <= 0.998 && uvTmp.y >= 0.002 && uvTmp.y <= 0.998)
         ? textureLod(uTmp, uvTmp, 0.0)
         : textureLod(uDyeCube, uPicToDom * pj, 0.0);
     } else {
-      acc += textureLod(uDyeCube, uPicToDom * pj, 0.0);
+      d = textureLod(uDyeCube, uPicToDom * pj, 0.0);
     }
+    acc += d;
+    // (each of this pass's moments is coloured and its light added: the dye is averaged only within one moment's
+    //  own part of the step, the first pass's sheet)
+    if (lit) light += sphereInkLight(d, groundS);
     pj = uStepRot * pj;
   }
-  vec4 dye = clamp(acc / float(max(1, uTaps)), vec4(0.0), vec4(1.0));
-  o = shadeSphereInk(dye, ground, globeShade, specMask, rimSoft, rimCov);
+  float invN = 1.0 / float(max(1, uTaps));
+  vec4 dye = clamp(acc * invN, vec4(0.0), vec4(1.0));
+  vec3 base = lit ? linToSrgb(light * invN) : sphereInkBase(dye, groundS);
+  o = shadeSphereInkOver(dye, base, ground, globeShade, specMask, rimSoft, rimCov);
 }`;
 
 const MRT_SHADER_SPECS = {
