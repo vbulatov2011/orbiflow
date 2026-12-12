@@ -233,7 +233,9 @@ nothing (principle 1).
 
 **How to hold it.** For every note, before any code:
 
-1. Write the class in the `REQUESTS.md` entry: which axes the note touches, and so which siblings.
+1. Write the class in the `REQUESTS.md` entry: which axes the note touches, and so which siblings. A spoken note
+   comes with the telemetry of its minutes (`tools/notes-telemetry.mjs`), which says which surface, print, chart,
+   device and build he had: the case he named, exactly.
 2. Take the siblings from the lists above, not from memory.
 3. Fix at the place the siblings share. If there is no such place, that is the bug: make one (principles 2 to 6).
 4. Test the class (principle 1) and report the row: how many were swept, which failed, which were left and why.
@@ -592,10 +594,11 @@ before the top line was trusted; and the notes on each new layer.
 
 **How to hold it.**
 
-- Today: a note has a time, and the page's telemetry has the episode around it (device, picture size, zoom,
-  build): the worker's `/api/episodes?around=<UTC>&padSec=240`. `tools/repro-episode.mjs` replays one. The order
-  of work: read the episode, reproduce it, make the meter see it (the episode is the test), fix it, read the
-  meter clean on his device.
+- Today: a note has a time, and the page's telemetry has the episodes around it (device, picture size, zoom,
+  build). `tools/notes-telemetry.mjs` sets each of a day's notes beside them, at his word of 11 Dec: *"the voice
+  notes need to be linked with telemetry"* (`AGENTS.md`, "His notes and the telemetry"). `tools/repro-episode.mjs`
+  replays one. The order of work: read the episode, reproduce it, make the meter see it (the episode is the
+  test), fix it, read the meter clean on his device.
 - Check the build in the episode before you change anything: a tab on an old build is not a fault of the new
   one.
 - Not built: a table of meter × layer and pane saying what each meter watches, checked by a test, so that a new
@@ -690,8 +693,9 @@ Settled by a later note, and kept here because the earlier one is still in the r
 ## How this was counted
 
 - The notes are his spoken ones of 2 to 11 Dec 2026: 476 of feedback on his pages, 17 set aside (another page,
-  withdrawn by him, or unreadable), 459 counted. His typed asks of 29 Nov to 1 Dec are in the old `REQUESTS.md` and
-  are cited where a chain starts there.
+  withdrawn by him, or unreadable), 459 counted. His typed asks of 29 Nov to 1 Dec are in the old `REQUESTS.md`
+  and are cited where a chain starts there. From 11 Dec his notes for this page open "requests for Orbiflow" and
+  are recorded in `REQUESTS.md` with their telemetry: the next count starts from that file.
 - The tags are mine, read from his words, one note at a time; a note can carry several. The counts are of notes,
   not of faults: two notes a minute apart on one fault count twice.
 - Speech recognition garbles the names of surfaces. A word in brackets inside a quote is the reading the other

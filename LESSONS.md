@@ -19,13 +19,20 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
 
 ## 1. A note of his, before you act on it
 
-- **The page kept a record of the moment he spoke.** A note has a time, and the telemetry has the episode around
-  it:
-  `curl -s "https://fn-telemetry.mathornament.workers.dev/api/episodes?around=<ISO time, UTC>&padSec=240&limit=60"`.
-  An episode gives the device, the surface (`sig`), the print, the chart, the zoom, the picture's size, the build
-  (`buildId`) and `urlHash`, the address that reopens his view. His notes are stamped in Pacific time. The store
-  is small and has a daily limit on reads (it answered 500 on 7 Dec after many paged reads): ask once with a
-  narrow window, save the answer, work from the file. `tools/repro-episode.mjs` replays an episode.
+- **The page kept a record of the moment he spoke.** A note has a time, and the telemetry has the episodes
+  around it. His word of 11 Dec: *"the voice notes need to be linked with telemetry."* One command does it for a
+  day of notes, and writes each as an entry for `REQUESTS.md`:
+  `~/git0/flush-util/recent_checkins --date YYYY-MM-DD --json --max-bytes 400000 | node tools/notes-telemetry.mjs`
+  (`--at "YYYY-MM-DD HH:MM"` for one moment). An episode gives the device, the surface (`sig`), the print, the
+  chart, the zoom, the picture's size, the build (`buildId`) and `urlHash`, the address that reopens his view.
+  His notes are stamped in Pacific time and open "requests for Orbiflow". The store is small and has a daily
+  limit on reads (it answered 500 on 7 Dec after many paged reads): the tool asks once for a run of notes; do
+  not loop on it. `tools/repro-episode.mjs` replays an episode.
+- **More than one of his devices reports at a time.** On 11 Dec at 15:32, while he spoke with his iPad in his
+  hand, a phone lay open on the Jets and reported 1269 skips in eight minutes, and his laptop had the old page
+  open. The views under a hand are the note's; the tool puts them first and marks the others "nobody at it". A
+  page left open is still a finding for performance work: `ambient` rows stand among the worst of the report's
+  hotspots.
 - **Read the build before the complaint.** His note of 10 Dec 14:49 said the pencil on `4∗3` was "extremely
   thin". The episode showed the build on his iPad, and another session had mended the stroke that evening: a
   bound that was already right was about to be loosened. On 7 Dec at 14:29 his phone still had the build of

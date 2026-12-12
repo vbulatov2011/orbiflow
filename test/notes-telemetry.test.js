@@ -1,0 +1,152 @@
+// His word of Fri 11 Dec 2026: "the voice notes will now be prefixed with 'requests for Orbiflow', the voice notes
+// need to be linked with telemetry." tools/notes-telemetry.mjs does the linking; these are its parts that need no
+// network: which clips are notes for the page, when a note was spoken, what to ask the collector for, and what is
+// written beside the note. (The clips below are made up, in the shapes the reader of his notes gives.)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  readings, isForPage, mentionsPage, parseNotes, zonedToUtcMs, zonedParts, windowOf, clusters, summarize, formatNote,
+  queryUrl, fold,
+} from '../tools/lib/notes-telemetry.mjs';
+
+test('a clip is read every way its recognisers heard it', () => {
+  assert.deepEqual(readings('plain words'), ['plain words']);
+  assert.deepEqual(readings('[Feedback|Please|He\'s] back for Orbifold. It is blocky'),
+    ['Feedback back for Orbifold. It is blocky', 'Please back for Orbifold. It is blocky', 'He\'s back for Orbifold. It is blocky']);
+  assert.deepEqual(readings('the old [Axel|∅|H.] Nielsen page'), ['the old Axel Nielsen page', 'the old Nielsen page', 'the old H. Nielsen page']);
+  // (a bracket with no bar is not a choice between recognisers)
+  assert.deepEqual(readings('[beeping] hello'), ['[beeping] hello']);
+});
+
+test('a note for the page is known by its opening words', () => {
+  for (const t of [
+    'Requests for Orbiflow. The cut button is hard to hit on my phone.',
+    'requests for orbi flow: make the jets slower',
+    'Request for OrbiFlow, the commas overlap on star 238',
+    'Requests for the Orbiflow. When I press play it stops.',
+    'Oh, another request on Orbiflow, the list is too long',
+    'For Orbiflow, instead of a drop-down, use chips',
+    'Feedback for OrbiFlow: the telemetry links to the old page',
+    'Feedback for OrbiFold. I am seeing some ghosting',
+    '[Feedback|Please|He\'s] back for Orbifold. I just zoomed in on the commas',
+    '[elevenlabs] [beeping] Feedback for Orbifold. I just zoomed in',
+    'Requests for Zorbi Flow. Rename it.',
+    'Feedback for Fenchel Nielsen. I just opened the O animation.',
+    'Feedback for Frenchel Nielsen. The screen is black.',
+    'Feedback for [Fenchel|French L|Finch] Nilsen: the pen is too thin',
+    'Financial, Nielsen feedback. I think I need the blur',
+  ]) assert.ok(isForPage(t), t);
+  for (const t of [
+    'I was looking at an orbifold today and thought of the weave.',
+    'Requests for coffee: two, please.',
+    'Feedback for the gyroscope report. It is too long.',
+    'I talked to Nelson about the trip, and he liked it.',                      // a name, with no request beside it
+    'Remember to send feedback for the meeting.',
+    'A long preamble about the day that goes on for well over a dozen words before it says Orbiflow at all.',
+    '',
+  ]) assert.ok(!isForPage(t), t);
+});
+
+test('a clip that speaks of the page further in is noticed, and one that does not is left alone', () => {
+  for (const t of [
+    'Another feedback, right now there is inertia when I use my finger, and the jets stop',
+    'Oh yes, when I press play on the Poincaré disc the circles disappear',
+    'The Voronoi on 442 jumps to stripes',
+  ]) { assert.ok(!isForPage(t), t); assert.ok(mentionsPage(t), t); }
+  for (const t of ['Requests for coffee: two, please.', 'I should call the dentist tomorrow.']) assert.ok(!mentionsPage(t), t);
+});
+
+test('the reader\'s three forms are read as notes', () => {
+  const day = parseNotes('# 2 of 40 check-ins\n15:32 Requests for Orbiflow: one\n15:36 something else …[+120]\n', { date: '2026-12-11' });
+  assert.deepEqual(day.map((n) => [n.y, n.mo, n.d, n.h, n.mi, n.s, n.clipped]), [[2026, 12, 11, 15, 32, null, false], [2026, 12, 11, 15, 36, null, true]]);
+  assert.equal(day[1].text, 'something else …');
+  const days = parseNotes('Fri 11 Dec 15:32 Requests for Orbiflow: one\nThu 10 Dec 09:05 two', { now: Date.UTC(2026, 11, 12) });
+  assert.deepEqual(days.map((n) => [n.y, n.mo, n.d, n.h, n.mi]), [[2026, 12, 11, 15, 32], [2026, 12, 10, 9, 5]]);
+  // (a row without a year, read just after the new year, belongs to the year before)
+  assert.equal(parseNotes('Thu 31 Dec 23:50 late', { now: Date.UTC(2027, 0, 1, 8) })[0].y, 2026);
+  const jsonl = parseNotes('{"_note": "# 1 of 41"}\n{"ts": "2026-12-11T15:32:15", "stem": "x", "engine": "merged", "text": "Requests for Orbiflow: one"}\n');
+  assert.deepEqual([jsonl.length, jsonl[0].h, jsonl[0].mi, jsonl[0].s, jsonl[0].text], [1, 15, 32, 15, 'Requests for Orbiflow: one']);
+  assert.throws(() => parseNotes('15:32 a row with no day'), /--date/);
+});
+
+test('a stamp in Pacific time is an instant, in winter and in summer', () => {
+  assert.equal(new Date(zonedToUtcMs(2026, 12, 11, 15, 36)).toISOString(), '2026-12-11T23:36:00.000Z');
+  assert.equal(new Date(zonedToUtcMs(2026, 7, 1, 12, 0)).toISOString(), '2026-07-01T19:00:00.000Z');
+  const p = zonedParts(Date.UTC(2026, 11, 11, 23, 36, 30));
+  assert.deepEqual([p.y, p.mo, p.d, p.h, p.mi, p.s, p.weekday], [2026, 12, 11, 15, 36, 30, 'Fri']);
+});
+
+test('a note asks for four minutes each side, and notes close together ask once', () => {
+  const a = windowOf({ y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: null });
+  assert.equal(a.to - a.from, (240 + 60 + 240) * 1e3);          // a stamp without seconds stands for its minute
+  assert.equal(a.mid, a.at + 30e3);
+  const b = windowOf({ y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: 20 }, { padSec: 60 });
+  assert.deepEqual([b.at - b.from, b.to - b.at], [60e3, 60e3]);
+  const ws = [15 * 60 + 32, 15 * 60 + 36, 15 * 60 + 38, 17 * 60].map((m) => windowOf({ y: 2026, mo: 12, d: 11, h: Math.floor(m / 60), mi: m % 60, s: null }));
+  const cs = clusters(ws);
+  assert.deepEqual(cs.map((c) => c.items), [[0, 1, 2], [3]]);
+  assert.equal(cs[0].from, ws[0].from);
+  assert.equal(cs[0].to, ws[2].to);
+  assert.match(queryUrl(cs[1]), /^https:\/\/fn-telemetry\.[a-z.]+\/api\/episodes\?bucketFrom=\d+&bucketTo=\d+&compact=1&limit=200$/);
+});
+
+const at = zonedToUtcMs(2026, 12, 11, 15, 36);
+const ep = (id, endSec, extra = {}) => ({
+  id, ts: at + endSec * 1e3, episodeStartTs: at + (endSec - 10) * 1e3, durationMs: 10000, deviceLabel: 'iPad · Chrome 159 · GPU',
+  buildId: '0fd3d57', host: 'spacesheep', origin: 'https://example.spacesheep.app', sig: '*22∞', print: 'jets', chart: 'plane', zoom: 1.26,
+  canvasPx: '1872x1740', skips: 2, pops: 1, frames: 600, ghostMax: 0, fidGrade: 'sharp', primaryAction: 'pan', urlHash: 'k=*22i&print=jets',
+  clientIp: '203.0.113.7', clientLocation: 'Somewhere', deviceId: 'dev_secret', sessionId: 'ses_secret', ...extra,
+});
+
+test('the episodes of a note are grouped by where he was, and the nearest one is named', () => {
+  const win = windowOf({ y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: null });
+  const eps = [
+    ep(1, -200), ep(2, -60, { ghostMax: 1.9, skips: 11 }), ep(3, 25, { pops: 3 }),
+    ep(4, 100, { sig: '238', print: 'commas', chart: 'disc', zoom: 3, fidWorstGrade: 'blurry', primaryAction: 'zoom-pinch' }),
+    ep(5, 20, { frames: 0, primaryAction: 'noop-click' }),            // nothing was drawn in it
+    ep(6, -2000), ep(7, 3000),                                        // outside the window
+  ];
+  const s = summarize(eps, win);
+  assert.equal(s.count, 5);
+  assert.deepEqual(s.groups.map((g) => [g.sig, g.print, g.episodes, g.skips, g.pops]), [['*22∞', 'jets', 4, 17, 6], ['238', 'commas', 1, 2, 1]]);
+  assert.equal(s.groups[0].ghostMax, 1.9);
+  assert.equal(s.groups[1].grade, 'blurry');
+  assert.equal(s.nearest.id, 3);                                      // ended 5 s before the middle of the minute, and drew
+  assert.equal(summarize([], win).count, 0);
+  // a phone left open on another view reports all the while: it does not lead the list, and is not "nearest"
+  const idle = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => ep(100 + k, 30 - 40 * k + 150, { deviceLabel: 'Pixel', sig: '3333', primaryAction: 'ambient', skips: 90 }));
+  const both = summarize([...eps, ...idle, ep(200, 31, { deviceLabel: 'Pixel', sig: '3333', primaryAction: 'ambient' })], win);
+  assert.deepEqual(both.groups.map((g) => [g.device.slice(0, 5), g.sig, g.attended]), [['iPad ', '*22∞', true], ['iPad ', '238', true], ['Pixel', '3333', false]]);
+  assert.equal(both.nearest.id, 3);
+  assert.match(formatNote({ y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: null, text: 'x', clipped: false }, both, { win, width: 0 }), /`3333` · jets · plane.*ambient \(nobody at it\)/);
+});
+
+test('what is written beside a note: his words, the views, the way back to his view, and nothing of the visitor', () => {
+  const note = { y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: null, text: 'Requests for Orbiflow. I am seeing some ghosting.', clipped: false };
+  const win = windowOf(note);
+  const md = formatNote(note, summarize([ep(2, -60, { ghostMax: 1.9, skips: 11 }), ep(3, 25)], win), { win, buildNote: () => ' (this repository)', width: 0 });
+  assert.match(md, /^## Fri 11 Dec 2026, 15:36, spoken\n\n> Requests for Orbiflow\. I am seeing some ghosting\.\n/);
+  assert.match(md, /\*\*Telemetry\*\*, 15:32 to 15:41 \(2 episodes\):/);
+  assert.match(md, /- iPad · Chrome 159 · GPU, build `0fd3d57` \(this repository\), on Spacesheep: `\*22∞` · jets · plane, zoom 1\.26, picture 1872x1740; 2 episodes, 13 skips, 2 pops, ghost 1\.9; pan\n/);
+  assert.match(md, /nearest to the note: episode 3 on iPad · Chrome 159 · GPU, ended 15:36:25/);
+  assert.match(md, /https:\/\/yaroslavvb\.github\.io\/orbiflow\/#k=\*22i&print=jets /);
+  assert.match(md, /`node tools\/repro-episode\.mjs 3`/);
+  for (const secret of ['203.0.113.7', 'Somewhere', 'dev_secret', 'ses_secret']) assert.ok(!md.includes(secret), secret);
+  const none = formatNote(note, summarize([], win), { win, width: 0 });
+  assert.match(none, /\*\*Telemetry:\*\* no episode within 4 minutes of the note/);
+  assert.match(formatNote({ ...note, clipped: true }, summarize([], win), { win }), /cut this note short/);
+  // a moment asked for with no note (--at) is not called spoken, and has no quotation
+  assert.match(formatNote({ ...note, text: '' }, summarize([ep(3, 25)], win), { win }), /^## Fri 11 Dec 2026, 15:36\n\n\*\*Telemetry\*\*/);
+  // as it goes into REQUESTS.md the entry is folded to the file's width, his words under their mark
+  const folded = formatNote({ ...note, text: 'Requests for Orbiflow. ' + 'one two three four five six seven eight nine ten '.repeat(5).trim() }, summarize([ep(3, 25)], win), { win });
+  for (const line of folded.split('\n')) assert.ok(line.length <= 116 || !line.trim().includes(' ') || /https?:\/\//.test(line), line);
+  assert.match(folded, /\n> [a-z]/);
+  assert.match(folded, /\n  [a-z`]/);
+});
+
+test('a line is folded at spaces, and a word too long for a line is left whole', () => {
+  assert.equal(fold('short', 20), 'short');
+  assert.equal(fold('aaa bbb ccc ddd eee', 8, '  '), 'aaa bbb\n  ccc\n  ddd\n  eee');
+  assert.equal(fold('x https://example.org/a-very-long-address y', 10, '  '), 'x\n  https://example.org/a-very-long-address\n  y');
+  assert.equal(fold('aaa bbb', 0), 'aaa bbb');
+});

@@ -36,6 +36,7 @@ orbiflow/
 │   ├── waves-sweep.mjs       # The same for the Ripples' pebbles
 │   ├── steady.mjs            # The same for the Voronoi's rims, on one address
 │   ├── pen-width.mjs         # The pencil's width on the screen, surface by surface
+│   ├── notes-telemetry.mjs   # His spoken notes for the page, each with the telemetry episodes around it
 │   └── perf/                 # Desktop, Safari, iOS, Android, stepped-cost & fleet benchmarks
 ├── test/                     # Node built-in unit tests (node --test)
 └── docs/                     # Canonical built output served by GitHub Pages
@@ -89,7 +90,7 @@ Pushes to `main` touching `docs/**` deploy automatically via `.github/workflows/
 
 ## Before changing the page
 
-Read [DESIGN_PRINCIPLES.md](DESIGN_PRINCIPLES.md): twelve rules, each with the requests that kept coming back as its reason, and a table of what a new print, chart, surface, pane, control or gesture must have before it ships. [LESSONS.md](LESSONS.md) has what building the page taught (reading his notes, checking a change, measuring motion, the hyperbolic numerics). [REQUESTS.md](REQUESTS.md) records his asks as he makes them.
+Read [DESIGN_PRINCIPLES.md](DESIGN_PRINCIPLES.md): twelve rules, each with the requests that kept coming back as its reason, and a table of what a new print, chart, surface, pane, control or gesture must have before it ships. [LESSONS.md](LESSONS.md) has what building the page taught (reading his notes, checking a change, measuring motion, the hyperbolic numerics). [REQUESTS.md](REQUESTS.md) records his asks as he makes them; a spoken note goes in with the telemetry of its minutes, which `node tools/notes-telemetry.mjs` writes ([AGENTS.md](AGENTS.md), "His notes and the telemetry").
 
 The slider sweeps need no browser: `node tools/jets-sweep.mjs [--only 3333,oo]` and `node tools/waves-sweep.mjs` take every slider of every pre-coded surface end to end and exit 1 if something jumped; `node tools/steady.mjs '<address>'` does the same for the Voronoi's rims on one surface.
 

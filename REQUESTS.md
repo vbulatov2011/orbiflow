@@ -4,7 +4,14 @@ Every ask of his for this page gets an entry here, newest last: when and where h
 of the ask (which of the page's lists it touches, and so which siblings: principle 0 of
 [`DESIGN_PRINCIPLES.md`](DESIGN_PRINCIPLES.md)), what was built, and what was **not tried** (a device, a browser,
 a surface). The principles were counted from a record like this one, and the next count will be made from this
-file.
+file. His word, Fri 11 Dec 2026: *"yes, REQUESTS stays a practice in orbiflow."*
+
+**A spoken note comes with its telemetry** (his word the same day: *"the voice notes need to be linked with
+telemetry"*). His notes for this page open "requests for Orbiflow". `tools/notes-telemetry.mjs` writes the head
+of an entry for each: the time, his words as the reader gave them, and what the page had told the collector
+within four minutes (the device, the build, the views his hand was on, their skips, pops and ghosts, the address
+of his view, the command that replays the nearest episode). Keep that block in the entry, and read the build in
+it before the complaint. `AGENTS.md`, "His notes and the telemetry", has the commands.
 
 Until the move of Fri 11 Dec 2026 the record is the old repository's [`REQUESTS.md`][old]: 156 entries, from
 29 Nov to 11 Dec. His spoken notes are quoted only where they are about the page.
@@ -58,7 +65,8 @@ brought and not tried here.
 
 **His to judge.** The section added to the principles and the whole of `LESSONS.md`, neither of which he had
 read when they went in; the practice of this file, which is the old sessions' and not a rule he gave; and the
-four questions under "His to decide" in the principles.
+four questions under "His to decide" in the principles. (He answered for this file within the hour: it stays. The
+entry of "REQUESTS stays" below.)
 
 ## Fri 11 Dec 2026, typed in a session: the UI notes' port, and his answers
 
@@ -112,3 +120,87 @@ files were syntax-checked and the traces' unit tests run).
 
 **His to judge.** Whether the engine's `dyeOnly` path should go too, now that nothing uses it.
 
+## Fri 11 Dec 2026, typed in a session: REQUESTS stays, and his notes are linked with the telemetry
+
+*"yes, REQUESTS stays a practice in orbiflow. And also, awareness of telemetry should also be there. So when I'm
+doing performance optimization updates or looking at my voice notes, the voice notes will now be prefixed with
+"requests for Orbiflow", the voice notes need to be linked with telemetry."*
+
+**The class.** Three things an agent does here, each for every note and every change, not for one: recording an
+ask; reading a spoken note; changing how fast the page draws. The link has to hold for every way a note can open
+(he does not always say the opening the same way, and speech recognition writes the name four ways), for every
+form the reader of his notes prints, and for every device that was reporting when he spoke.
+
+**Built.**
+
+- `tools/notes-telemetry.mjs` (with `tools/lib/notes-telemetry.mjs` and `test/notes-telemetry.test.js`: 9 tests,
+  no network). Given the reader's output for a day, it takes the clips that open as a note for the page, asks the
+  collector once for each run of notes close in time, and prints an entry for this file for each: the time, his
+  words, and the episodes within four minutes, the views a hand was on before the pages left open elsewhere,
+  with the nearest episode, the address of his view on this page, and this repository's replay command. It says
+  whose build an id is (`git cat-file`), names the stamps of clips that speak of the page further in without
+  printing their words, and prints nothing the collector knows of a visitor.
+- `AGENTS.md`: "His notes and the telemetry" (what the page reports, how his notes open, the link, performance
+  work that begins and ends in the telemetry, what the collector does not know yet, what stays small and
+  private), and recording an ask here as his rule, with the changelog entry.
+- This file's head, `LESSONS.md` (section 1), `DESIGN_PRINCIPLES.md` (rules 0 and 10) and the README: the same,
+  where each spoke of his notes.
+
+**Tried on** his notes of that afternoon, from 15:00: 13 clips, of which 8 open as notes for the page (three
+under the old name, five as "feedback for Orbiflow", written OrbiFlow, OrbiFold and Orbifold). Each got its
+episodes. For 15:36 ("looking at [23]∞ on my iPad … seeing some ghosting") the first view named is `23∞` on his
+iPad, with the ghosts the page counted there. On his notes of 28 Nov to 11 Dec the opening rule takes 366 of the
+459 that were about the page, and of 169 other clips only six, all of them notes for the page that he withdrew.
+The 93 it misses open with no name of the page ("Another feedback, …"); those are what the tool lists by stamp.
+
+**Not built.** The collector's own links (the next entry). Any change to the page or to what it reports. The
+five notes of that afternoon that name Orbiflow are not built by this session: 15:32 is recorded below because
+this entry leans on it; 15:36, 15:37, 15:38 and 15:55 wait for the session that takes his notes.
+
+**Not tried.** The tool against the real collector on a day with no episodes (the unit tests have that answer);
+the reader's rows for several days against the real reader (their form is in the tests).
+
+**His to judge.** Four minutes each side of a note; that a clip counts when its first dozen words name the page;
+that notes opening "feedback for Fenchel–Nielsen" are still taken.
+
+## Fri 11 Dec 2026, 15:32, spoken: the telemetry's links go to the old page
+
+> Feedback for OrbiFlow: the telemetry links to the old [Fenchel] Nielsen page that should be linking to the
+> OrbiFlow page
+
+**Telemetry**, 15:28 to 15:36 (37 episodes; three views with nobody at them are left out here):
+
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `532` · clocks · globe, zoom 1, picture
+  1872x1740; 2 episodes, 2 skips, 1 pop; surface-turn
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `23∞` · clocks · uhp, zoom 1, picture
+  1872x1740; 5 episodes, 1 skip, 0 pops; print-menu, tab, view, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `23∞` · chain · uhp, zoom 1, picture
+  1872x1740; 2 episodes, 6 skips, 12 pops, ghost 0.9, soft; drag
+- nearest to the note: episode 11688 on iPad · Chrome 159 · GPU, ended 15:35:08, `532` · clocks · globe, 1 skip and
+  1 pop in 81 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&eye=-2.183_-0.748_1_0.376&tab=surface&unf=0.878 .
+  Replay: `node tools/repro-episode.mjs 11688`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797031695000&bucketTo=1797032175000&compact=1&limit=200`
+
+**The class.** Every place where the collector writes an address or a command for a person or an agent: the
+`reproUrls` of an episode, the replay command in `/agent.md`, in `/agent.json` and in an episode's brief, and the
+dashboard's buttons and links. And both hosts of this page, GitHub Pages and Spacesheep.
+
+**Read, not built.** The collector makes all of them from two fixed addresses and one fixed path, the old
+page's: `GH_BASE_CUT` and `SPACESHEEP_BASE` in its `src/stats-episodes.js`, the command in four places of
+`src/stats-episodes.js` and `src/stats-reports.js`, and five places in `public/index.html`. Episode 11688 above,
+made on this page, comes with `reproUrls` to `…/animated-groups-fable/fenchel-nielsen-cut.html` and to the old
+space. To link an episode to the page it came from, the collector has to know which page that was. On Spacesheep
+it could tell: the episode's `origin` names the space. On GitHub Pages it cannot: both pages report from one
+origin with `app: 'cut'`. So the mend has two halves. This page says which page it is (a value of `app` of its
+own, or a field beside it), and the collector chooses its addresses and its command by that, keeping the old
+ones for the old page. The collector's source is in the old repository (`standalone/fenchel-nielsen-telemetry`)
+and is deployed from there by hand.
+
+**Until then.** A build is this page's when `git cat-file -e <buildId>` says so here; a view opens as
+`https://yaroslavvb.github.io/orbiflow/#<urlHash>`; an episode replays with `node tools/repro-episode.mjs <id>`
+in this repository. `tools/notes-telemetry.mjs` writes its entries that way, and `AGENTS.md` says the same.
+
+**His to judge.** Whether this page should report as a page of its own (its episodes would then stand apart from
+the old page's in the dashboard), and whether the collector's source should move to this repository.
