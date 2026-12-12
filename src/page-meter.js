@@ -969,9 +969,15 @@ export function createPageMeter(deps) {
   if (fpsBtn) {
     rootEl.classList.toggle('no-topline', toplineOff);
     if (typeof window !== 'undefined') {
+      // (D alone too, since his note of Fri 11 Dec 2026, 21:51: "Pressing D on iPad and other keyboards should
+      //  enable the debug mode, which shows the skips and ghosts". Not while a field has the keyboard; with Cmd or
+      //  Ctrl it was there before, and is kept: an iPad's browser takes that chord for its bookmarks.)
+      const typing = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable));
       window.addEventListener('keydown', (ev) => {
         if (ev.code !== 'KeyD' && ev.key !== 'd' && ev.key !== 'D') return;
-        if (ev.altKey || ev.shiftKey || !(APPLE_KEYS ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey)) return;
+        const chord = !ev.altKey && !ev.shiftKey && (APPLE_KEYS ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey);
+        const alone = !ev.altKey && !ev.metaKey && !ev.ctrlKey && !typing(document.activeElement);
+        if (!chord && !alone) return;
         ev.preventDefault();                                                   // (no bookmark)
         if (!ev.repeat) setTopline(toplineOff);
       });

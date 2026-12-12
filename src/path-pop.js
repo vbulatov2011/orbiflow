@@ -1,28 +1,32 @@
-// The card of Play's path (play-path.js): a pace, the other way, on a wallpaper a dial of its closed lines, and a
-// link to hand on. His note of Sun 6 Dec 2026, 18:41: "maybe like double click on the play button or long hold or
+// The card of Play's path (play-path.js): a pace and, on a wallpaper, a dial of its closed lines, each to be taken
+// both ways. His note of Sun 6 Dec 2026, 18:41: "maybe like double click on the play button or long hold or
 // something that's not obvious, which allows me to specify the play trajectory ... share it with people."
 // It opens under the Play key when the key is held (or pressed with the right button, or the menu key).
-import { PATH, RATE_SLIDER, rateOfSlider, sliderOfRate, isOwnPath } from './play-path.js';
+// Until Fri 11 Dec 2026 it also had a head, a key "The other way", a link to copy and a key "The page's own". His
+// notes of that day: 20:22, "simplify the menu I get when doing long hold on play. I, think I just need the speed.
+// ... the other parts can be removed, like the play path"; 20:42, "I just saw the mark which lets me select the
+// direction, so keep that selector. maybe get rid of the other way ... but can select the pace and direction ...
+// it's too wordy." The address still carries the path (rate=, dir=), and a pace below nought there is the other
+// way, as before: a link is the address itself.
+import { PATH, RATE_SLIDER, rateOfSlider, sliderOfRate } from './play-path.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const rad = (d) => (d * Math.PI) / 180;
 
 /**
  * deps: { pop, key, getPath, setPath, can() → { rate, reverse, dir }, ticks() → degrees, ownDir() → degrees | null,
- *         link() → the address to hand on, copy(text) → Promise, onOpen(), onClose() }
+ *         onOpen(), onClose() }
  */
 export function createPathPop(deps) {
   const pop = deps.pop;
   if (!pop) return { open() {}, close() {}, isOpen: () => false, sync() {}, state: () => ({ open: false }) };
   const q = (id) => pop.querySelector('#' + id);
-  const rate = q('path-rate'), rateOut = q('path-rate-out'), rev = q('path-rev'), wayRow = q('path-way-row');
-  const dirRow = q('path-dir-row'), dial = q('path-dial'), dirOut = q('path-dir-out');
-  const link = q('path-link'), copy = q('path-copy'), own = q('path-own'), said = q('path-said');
-  let open = false, ticks = [], saidTimer = 0, watch = 0, copies = 0;
+  const rate = q('path-rate'), rateOut = q('path-rate-out');
+  const dirRow = q('path-dir-row'), dial = q('path-dial');
+  let open = false, ticks = [], watch = 0;
   // (the slider's ends are the pace's: a quarter of the page's own, to sixteen times it)
   rate.min = String(RATE_SLIDER.min); rate.max = String(RATE_SLIDER.max);
 
-  const say = (text) => { said.textContent = text; clearTimeout(saidTimer); if (text) saidTimer = setTimeout(() => { said.textContent = ''; }, 2600); };
   const nearest = (deg) => {
     let best = null;
     for (const t of ticks) { const d = Math.abs(((t - deg + 540) % 360) - 180); if (best === null || d < best.d) best = { d, t }; }
@@ -41,8 +45,7 @@ export function createPathPop(deps) {
       add('path', { d: `M ${(-22 * c).toFixed(2)} ${(-22 * s).toFixed(2)} L ${(26 * c).toFixed(2)} ${(26 * s).toFixed(2)} M ${(26 * c - 9 * c + 6 * s).toFixed(2)} ${(26 * s - 9 * s - 6 * c).toFixed(2)} L ${(26 * c).toFixed(2)} ${(26 * s).toFixed(2)} L ${(26 * c - 9 * c - 6 * s).toFixed(2)} ${(26 * s - 9 * s + 6 * c).toFixed(2)}`, class: 'path-arrow' + (p.dir === null ? ' own' : '') });
     }
     dial.setAttribute('aria-valuenow', String(at === null || at === undefined ? 0 : at));
-    dial.setAttribute('aria-valuetext', p.dir === null ? 'the page\'s own line' : `${at} degrees`);
-    dirOut.textContent = p.dir === null ? 'the shortest' : `${at}°`;
+    dial.setAttribute('aria-valuetext', p.dir === null ? 'the page\'s own line, the shortest' : `${at} degrees`);
   }
 
   function sync() {
@@ -53,19 +56,12 @@ export function createPathPop(deps) {
     if (rateOfSlider(rate.value) !== Math.abs(p.rate)) rate.value = String(sliderOfRate(p.rate));
     rate.disabled = !can.rate;
     rateOut.textContent = '×' + Math.abs(p.rate);
-    wayRow.hidden = !can.reverse;
-    rev.setAttribute('aria-pressed', p.rate < 0 ? 'true' : 'false');
     dirRow.hidden = !can.dir;
     if (can.dir) { ticks = deps.ticks(); drawDial(); }
-    own.disabled = isOwnPath(p);
-    const l = deps.link();
-    if (link.value !== l) link.value = l;
   }
 
   const set = (next) => { deps.setPath({ ...deps.getPath(), ...next }); sync(); };
   rate.addEventListener('input', () => { const p = deps.getPath(); set({ rate: Math.sign(p.rate) * rateOfSlider(rate.value) }); });
-  rev.addEventListener('click', () => { const p = deps.getPath(); set({ rate: -p.rate }); });
-  own.addEventListener('click', () => { deps.setPath(null); sync(); say('The page\'s own path'); });
   const dialTo = (ev) => {
     const b = dial.getBoundingClientRect(), x = ev.clientX - (b.left + b.width / 2), y = ev.clientY - (b.top + b.height / 2);
     if (Math.hypot(x, y) < 6 || !ticks.length) return;
@@ -85,12 +81,6 @@ export function createPathPop(deps) {
     set({ dir: ticks[(i + d + ticks.length) % ticks.length] });
     ev.preventDefault(); ev.stopPropagation();
   });
-  copy.addEventListener('click', () => {
-    const text = deps.link();
-    link.value = text;
-    Promise.resolve().then(() => deps.copy(text)).then(() => { copies++; say('Link copied'); }, () => { link.focus(); link.select(); say('Copy it from the field'); });
-  });
-  link.addEventListener('focus', () => link.select());
   // (Escape shuts it wherever the keyboard is: a key of the card that went gray leaves it on the page)
   const esc = (ev) => { if (open && ev.key === 'Escape') { close(true); ev.preventDefault(); ev.stopPropagation(); } };
   const outside = (ev) => { if (open && !pop.contains(ev.target) && !(deps.key && deps.key.contains(ev.target))) close(false); };
@@ -104,11 +94,11 @@ export function createPathPop(deps) {
     if (open) return;
     open = true; pop.hidden = false;
     if (deps.key) deps.key.setAttribute('aria-expanded', 'true');
-    sync(); place(); say('');
+    sync(); place();
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', esc, true);
     window.addEventListener('resize', place);
-    watch = setInterval(() => { if (document.activeElement !== link) sync(); }, 400);   // (the link follows the picture as it is moved)
+    watch = setInterval(sync, 400);   // (the dial follows the surface as it is reshaped, and the page's own line as the picture is moved)
     if (deps.onOpen) deps.onOpen();
     rate.focus({ preventScroll: true });
   }
@@ -125,6 +115,6 @@ export function createPathPop(deps) {
   }
   return {
     open: openPop, close, sync, isOpen: () => open,
-    state: () => ({ open, hold: PATH.hold, ticks: ticks.slice(), link: open ? link.value : '', copies, said: said.textContent, dirShown: !dirRow.hidden, wayShown: !wayRow.hidden }),
+    state: () => ({ open, hold: PATH.hold, ticks: ticks.slice(), dirShown: !dirRow.hidden, words: (pop.textContent || '').replace(/\s+/g, ' ').trim() }),
   };
 }

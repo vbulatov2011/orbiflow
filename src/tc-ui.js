@@ -24,6 +24,7 @@ import { tcInk } from './jets.js';
 const COLOR_COUNTS = [2, 3, 4, 5, 6, 7, 8], TIME_PARTS = [2, 3, 4, 5, 6, 8, 12];
 const PART_WORDS = { 2: 'halves', 3: 'thirds', 4: 'quarters', 5: 'fifths', 6: 'sixths', 8: 'eighths', 12: 'twelfths' };
 const WHY_MS = 2600;   // (how long the card's line says why a gray count is gray, after a press on it)
+const LINE_MS = 2600;  // (how long a generator's picture stays that a finger brought up: nothing hovers on a touch screen)
 const FRACS = { '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾', '1/5': '⅕', '2/5': '⅖', '3/5': '⅗', '4/5': '⅘', '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞' };
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const fresh = () => ({ sig: '', set: 0, n: 1, generic: false, col: [], perms: [], m: 1, time: [] });
@@ -182,7 +183,9 @@ export function createTcDialog(deps) {
       const on = armed && armed.gen === gen && armed.i === i;
       s += `<circle class="tc-dot tc-top${on ? ' armed' : ''}" cx="${x(i)}" cy="11" r="9" fill="${inkCss(n, i)}" data-top="${i}" tabindex="0" role="button" aria-label="Color ${i + 1} goes to color ${p[i] + 1}. Arrow keys move it; a digit sends it there."/>`;
     }
-    for (let j = 0; j < n; j++) s += `<circle class="tc-dot tc-bot" cx="${x(j)}" cy="47" r="9" fill="${inkCss(n, j)}" data-bot="${j}"/>`;
+    // (a color of the lower row may be pressed first too, and then the one above that is to go to it: his note of
+    //  Fri 11 Dec 2026, 21:55, "I should be able to click either the top permutation or the bottom")
+    for (let j = 0; j < n; j++) s += `<circle class="tc-dot tc-bot${armed && armed.gen === gen && armed.j === j ? ' armed' : ''}" cx="${x(j)}" cy="47" r="9" fill="${inkCss(n, j)}" data-bot="${j}"/>`;
     return s + '</svg>';
   }
 
@@ -369,8 +372,11 @@ export function createTcDialog(deps) {
   pop.addEventListener('click', (ev) => {
     const t = ev.target instanceof Element ? ev.target.closest('[data-act]') : null;
     if (ev.target instanceof Element && ev.target.closest('[data-bot]')) {
-      const bot = ev.target.closest('[data-bot]'), gen = Number(bot.closest('.tc-wires').dataset.gen);
-      if (armed && armed.gen === gen) { const i = armed.i; armed = null; route(gen, i, Number(bot.dataset.bot)); render(true); }
+      const bot = ev.target.closest('[data-bot]'), gen = Number(bot.closest('.tc-wires').dataset.gen), j = Number(bot.dataset.bot);
+      if (view && view.off) return;
+      if (armed && armed.gen === gen && armed.i !== undefined) { const i = armed.i; armed = null; route(gen, i, j); }
+      else armed = armed && armed.gen === gen && armed.j === j ? null : { gen, j };
+      render(true);
       return;
     }
     // (a gray count: there is nothing to set there. The press is not dead: the card's line says why for a moment,
@@ -434,7 +440,12 @@ export function createTcDialog(deps) {
       const d = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
       if (d) { ev.preventDefault(); ev.stopPropagation(); route(gen, i, p[i] + d); render(true); }
       else if (/^[1-9]$/.test(ev.key) && Number(ev.key) <= p.length) { ev.preventDefault(); ev.stopPropagation(); route(gen, i, Number(ev.key) - 1); render(true); }
-      else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); armed = armed && armed.gen === gen && armed.i === i ? null : { gen, i }; render(true); }
+      else if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        if (armed && armed.gen === gen && armed.j !== undefined) { const j = armed.j; armed = null; route(gen, i, j); }
+        else armed = armed && armed.gen === gen && armed.i === i ? null : { gen, i };
+        render(true);
+      }
     }
     if (t.dataset.act === 'cyc' && ev.key === 'Enter') { ev.preventDefault(); t.dispatchEvent(new Event('change', { bubbles: true })); }
   });
@@ -484,7 +495,13 @@ export function createTcDialog(deps) {
     if (!drag) return;
     const d = drag;
     drag = null;
-    if (!d.moved) { armed = armed && armed.gen === d.gen && armed.i === d.i ? null : { gen: d.gen, i: d.i }; render(true); return; }
+    if (!d.moved) {
+      // (a color of the lower row is waiting: this one goes to it)
+      if (armed && armed.gen === d.gen && armed.j !== undefined) { const j = armed.j; armed = null; route(d.gen, d.i, j); }
+      else armed = armed && armed.gen === d.gen && armed.i === d.i ? null : { gen: d.gen, i: d.i };
+      render(true);
+      return;
+    }
     const [x, y] = svgPoint(d.svg, ev);
     let best = -1, bd = Infinity;
     for (const b of d.svg.querySelectorAll('[data-bot]')) { const dx = Math.abs(Number(b.getAttribute('cx')) - x); if (dx < bd) { bd = dx; best = Number(b.dataset.bot); } }
@@ -496,9 +513,21 @@ export function createTcDialog(deps) {
   pop.addEventListener('pointercancel', dragEnd);
   // the pointer on a generator's row, or the keyboard in it: what the generator does is drawn over the picture
   const rowOf = (el) => { const r = el instanceof Element ? el.closest('.tc-gen') : null; return r ? Number(r.dataset.gen) : -1; };
+  // On a touch screen nothing hovers: a generator's picture comes up at a tap, on its name or on one of its values,
+  // and nothing took it away again. His note of Fri 11 Dec 2026, 20:49, from the phone: "it leaves the mirror line
+  // hanging forever. I think it's a nice behavior for hover, but for clicking on the phone, it should, maybe
+  // disappear after a bit." So what a finger brought up goes by itself after LINE_MS.
+  let byTouch = false, lineTimer = 0;
+  pop.addEventListener('pointerdown', (ev) => { byTouch = ev.pointerType === 'touch'; }, true);
+  const lineGoes = () => {
+    clearTimeout(lineTimer);
+    if (!byTouch || (hover < 0 && pinned < 0)) return;
+    lineTimer = setTimeout(() => { if (!open || (hover < 0 && pinned < 0)) return; const was = pinned; hover = -1; pinned = -1; showGen(); if (was >= 0) render(true); }, LINE_MS);
+  };
+  pop.addEventListener('click', lineGoes);
   pop.addEventListener('pointerover', (ev) => { if (ev.pointerType === 'touch') return; const i = rowOf(ev.target); if (i !== hover) { hover = i; showGen(); } });
   pop.addEventListener('pointerleave', () => { if (hover !== -1) { hover = -1; showGen(); } });
-  pop.addEventListener('focusin', (ev) => { const i = rowOf(ev.target); if (i >= 0 && i !== hover) { hover = i; showGen(); } });
+  pop.addEventListener('focusin', (ev) => { const i = rowOf(ev.target); if (i >= 0 && i !== hover) { hover = i; showGen(); } lineGoes(); });
   pop.addEventListener('focusout', (ev) => { if (rowOf(ev.relatedTarget) < 0 && hover !== -1 && !pop.matches(':hover')) { hover = -1; showGen(); } });
 
   // (the same assignment said in the generators of a reshaped surface: the card waits for the fluid's piece to be
@@ -523,13 +552,20 @@ export function createTcDialog(deps) {
       if (b !== watched) { watched = b; return; }
       render();
     }, 300);
+    if (typeof document !== 'undefined') document.addEventListener('pointerdown', outside, true);
     if (deps.onOpen) deps.onOpen();
     const first = pop.querySelector('#tc-tab-' + tab);
     if (first) { try { first.focus({ preventScroll: true }); } catch { /* an older browser */ } }
   }
+  // (a press outside the card shuts it, as it shuts the list of prints and Play's card: his note of Fri 11 Dec 2026,
+  //  21:57, "tapping or clicking outside of the dialog should dismiss it. I ... shouldn't have to click the X sign".
+  //  Not a press on the key that opens it, which shuts it itself.)
+  const outside = (ev) => { if (open && ev.target instanceof Node && !pop.contains(ev.target) && !(deps.key && deps.key.contains(ev.target))) close(false); };
   function close(back = false) {
     if (!open) return;
     open = false; pop.hidden = true;
+    if (typeof document !== 'undefined') document.removeEventListener('pointerdown', outside, true);
+    clearTimeout(lineTimer);
     hover = -1; pinned = -1; armed = null; drag = null; moving = null; pressing = false; owed = false;
     whyNot = ''; clearTimeout(whyTimer);
     for (const t of soon) clearTimeout(t);

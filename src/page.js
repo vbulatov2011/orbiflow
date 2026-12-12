@@ -1334,9 +1334,14 @@ function movedInSight(before, cones) {
   }
   return false;
 }
+// A slider of a cut whose line is at the rim of the pattern shows nothing there. The page used to slide the pattern
+// to the cut by itself; since his note of Fri 11 Dec 2026, 21:59, it leaves the pattern where he put it and says
+// where the cut is: "when they start moving the twist of an angle, the pattern view automatically rotates the
+// center around it. Actually, don't do it automatically. I already have a centering button in there. So I want to
+// be able to twist different handles without moving the pattern location." (`slid`: the cut the line is about.)
 function hint(id, moved) {
   if (moved || glide || (sc && sc.lines.some((l) => String(l.c) === String(id) && Math.abs(l.n[2]) < 0.3))) return;
-  showCut(id, true);
+  if (slid !== id) { slid = id; say(''); say(); }
 }
 function ensureScene() {
   if (!m) return null;
@@ -1456,7 +1461,7 @@ function say(text = null, tone = '') {
       const list = [H ? (H > 1 ? H + ' handles' : 'a handle') : '', points, F ? (F > 1 ? F + ' open funnels' : 'an open funnel') : '', Bm ? (Bm > 1 ? Bm + ' mirrors' : 'a mirror') : '', X ? (X > 1 ? X + ' crosscaps' : 'a crosscap') : ''].filter(Boolean).join(', ');
       const what = H || B || X ? `${list[0].toUpperCase() + list.slice(1)}: ${feats.length} features${H ? ', each handle open at its waist' : ''}` : `A sphere with ${points}`;
       const slidName = slid !== null ? cutName(slid) : '';
-      nextStatus = (slid !== null ? `<b>${slidName[0].toUpperCase() + slidName.slice(1)}</b> was at the rim of the pattern, where its sliders showed nothing: the picture has slid to it.`
+      nextStatus = (slid !== null ? `<b>${slidName[0].toUpperCase() + slidName.slice(1)}</b> is at the rim of the pattern, where its sliders show nothing: the target on its card brings it to the middle.`
         : total === 0 ? (H || B || X ? 'Three features make a single pair of pants: there is nothing to cut. The numbers on the cards belong to the features themselves.' : nCusp ? `A sphere with ${points}: three features make a single pair of pants. It is rigid, and there is nothing to cut.` : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
           : made === total ? ''
             : what + (m.kind === 'E' ? ' — flat torus: Length scales one handle, Twist shears it' : made ? ` — ${made} of ${total} cuts made` : ' — tap two features and Cut')) + printNote;
@@ -1469,6 +1474,22 @@ function say(text = null, tone = '') {
   }
   const nextAuto = text === null ? '1' : '0';
   if (statusAuto !== nextAuto) { statusAuto = nextAuto; st.dataset.auto = nextAuto; }
+  syncFar();
+}
+/**
+ * The target on the card of the cut whose sliders show nothing here (`slid`) is lit while that is so, and flashes
+ * when it begins: the eye is led to the key that brings the cut to the middle. (When the page first only said so,
+ * he read the still picture as a fault: Mon 30 Nov 2026, "moving the 2 controls doesn't seem to do anything".)
+ */
+function syncFar() {
+  if (typeof document === 'undefined') return;
+  const want = slid === null ? '' : String(slid), lit = document.querySelector('#cards .card .show[data-far="1"]');
+  const has = lit && lit.closest('.card') ? lit.closest('.card').dataset.cut : '';
+  if (want === has) return;
+  if (lit) { delete lit.dataset.far; lit.classList.remove('flash'); }
+  let key = null;
+  if (want) for (const c of document.querySelectorAll('#cards .card')) if (c.dataset.cut === want) { key = c.querySelector('.show'); break; }
+  if (key) { key.dataset.far = '1'; key.classList.remove('flash'); void key.offsetWidth; key.classList.add('flash'); }
 }
 
 const cardsUI = createCardsUI({

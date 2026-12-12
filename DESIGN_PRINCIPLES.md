@@ -478,9 +478,11 @@ not asked of the model. (A few are new asks: a switch for the marks, 4 Dec 14:45
   never be unfolded (no symmetry, all funnel, a bad orbifold) it is absent (`unfoldWhy` and `UNFOLD_NEVER` in
   `src/page.js`, one predicate for the key, its press and `orbiflow.state().unfoldWhy`; 11 Dec, with his ask for
   the missing unfoldings, when the key was gray on all of them, and his note of 20:38 that evening on `•`: *"In
-  such cases, you can just hide the folding button"*). The telemetry records a press that changed nothing
-  (`dead-click` in `src/skip-log-capture.js`). `canCut` in `orbiflow.state()` is read back from the button, the
-  wrong way round.
+  such cases, you can just hide the folding button"*). A slider of a cut whose line is at the rim of the pattern
+  shows nothing there: the page says so, and the target on that cut's card is lit and flashes (`hint` and
+  `syncFar` in `src/page.js`; until 11 Dec the pattern slid to the cut by itself, see "Settled by a later note").
+  The telemetry records a press that changed nothing (`dead-click` in `src/skip-log-capture.js`). `canCut` in
+  `orbiflow.state()` is read back from the button, the wrong way round.
 - Not built: `applies(model, state) → { ok, reason }` for every control, read by the button, the key and the
   address; a sweep that presses every enabled control on every kind of surface and fails when neither the state
   nor the picture changed, and fails on a gray control with no reason.
@@ -695,6 +697,19 @@ Each was built when he said it. A change that breaks one brings the request back
   page's follows: *"reduce amount of movement while unfolding"*, *"I want the cut facing the camera"*, and a
   twist as a *"virtual cut along a physical torus"*: the surface and its print stay, the cut moves.
 
+One more came with the notes, and is kept here because it is a rule of the picture:
+
+- **A figure is solid, and what stands behind it is not seen.** 11 Dec 22:03, on the handles of `oo`: *"labels
+  like O1, O2 … they're rendered even though they're behind the handles. I think they should be more physical
+  looking, so if they're behind, I shouldn't be able to see them."* 22:06, on `∗532` unfolding: *"the ball has
+  opacity I think that's unnecessary. Generally speaking, the unfolding shapes, I don't need opacity unless it
+  has internal surfaces like Klein bottle, but generally make it, solid, no transparency."* So: an unfolding's
+  sheet has opacity 1 and nothing is drawn behind the nearest sheet, no line shows through it and no mark
+  (`sheetIsSolid` in `src/unfold.js`; `hiddenBehind` in `src/vendor/zipper/render3d.js`); the Surface's labels
+  are not drawn behind a ball or a handle's tube (`labelCovered` in `src/gl3.js`). The shapes that pass through
+  themselves, the Klein bottle and the cross-cap, keep a clear sheet. A new figure, mark or label on a figure
+  is held to this (`test/behind.test.js`).
+
 ## His to decide
 
 The notes disagree here, or a rule above goes past his words. Do not settle these by guessing; ask, or keep what
@@ -718,9 +733,24 @@ stands and say so.
   the tails point the way the generator turns, whatever its offsets. His catalogue of polar groups draws n with m
   below it: no tails for a turn with no rise, the mirrored mark past half. (`REQUESTS.md`, the entry of 18:26.)
 
+- **A name on the far side of its own ball.** Until 11 Dec such a label was drawn faint, through the ball, and
+  could be pressed there. His note of 22:03 is about names behind the handles: *"if they're behind, I shouldn't
+  be able to see them."* Built by those words as they stand: behind anything, its own ball too, a label is not
+  drawn, and one that is drawn is never faint. Whether he wants a faint name through the ball, to pick a
+  feature at the back without turning the figure, he has not said. (`REQUESTS.md`, the entry of 22:03.)
+
 Settled by a later note, and kept here because the earlier one is still in the record:
 
 - Inertia on a zoom: 5 Dec 16:45 *"maybe no inertia on the zooming"*; 6 Dec 16:09 asks for it.
+- A cut at the rim of the pattern, under its slider: 30 Nov, *"moving the 2 controls doesn't seem to do
+  anything"*, after which the pattern slid to the cut by itself while its slider moved; 11 Dec 21:59: *"don't
+  do it automatically. I already have a centering button in there. So I want to be able to twist different
+  handles without moving the pattern location."* The pattern stays; the page says where the cut is and lights
+  the target on its card.
+- Play's card: 6 Dec 18:41 asked for the path under the key held, *"… share it with people"*, and it had a
+  pace, a key "The other way", a dial and a link to copy; 11 Dec 20:22 and 20:42: *"I just need the speed …
+  keep that selector. maybe get rid of the other way … it's too wordy."* It is a pace and the dial. The address
+  still carries the path, and is the link.
 - Geodesics: 10 Dec 14:14 wants it in every picker (*"make parity between different places"*); 11 Dec 12:09: *"I
   can get rid of the geodesics."* It left the list then, and the page that afternoon, at his word, typed:
   *"remove geodesics"*.

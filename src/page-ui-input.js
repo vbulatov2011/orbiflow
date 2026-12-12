@@ -607,8 +607,6 @@ export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, 
     can: () => playCtrl.pathCan(),
     ticks: () => playCtrl.pathTicks(),
     ownDir: () => { const l = playCtrl.goLine(); return l && l.t ? Math.round(((Math.atan2(l.t[1], l.t[0]) * 180) / Math.PI + 360) % 360) : null; },
-    link: shareLink,
-    copy: (text) => navigator.clipboard.writeText(text),
   });
   const key = $('go2');
   if (key) {

@@ -2415,3 +2415,382 @@ with the reader's, inside the window. 12 of 12 held. Over the catalogue on that 
 (`orbiflow.unfold.state().lead` at `unf=0`, 146 entries): 8 begin with a fade of two shapes (`22`, `2∗`, `33`,
 `××`, `22∗∞`, `333∗∞`, `∗|∗|∗`, `∗22∗`), where 13 did; 9 begin with `cone-plate`, 39 with `morph`, 24 with
 `plate`. `node tools/telemetry-hosts.mjs`: both hosts report as Orbiflow, build `bf3064b`.
+
+## Fri 11 Dec 2026, 22:06, spoken: the unfolding's ball of `∗532` has opacity; make the unfolding shapes solid
+
+> Feedback for OrbiFlow and the star 532, the ball has opacity I think that's unnecessary. Generally speaking, the
+> unfolding shapes, I don't need opacity unless it has internal surfaces like Klein bottle, but generally make it,
+> solid, no transparency.
+
+**Telemetry**, 22:02 to 22:10 (46 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*532` · scrolls · globe, zoom 1, picture
+  1872x1728; 4 episodes, 14 skips, 3 pops, ghost 1; surface-drag, unfold, decompose, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `532` · scrolls · globe, zoom 1, picture
+  1872x1728; 3 episodes, 7 skips, 0 pops; unfold, surface-turn, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · scrolls · disc, zoom 1 to 1.52,
+  picture 1872x1728 and 796x656; 11 episodes, 47 skips, 28 pops, ghost 1; drag, slide, turn, surface-turn
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*225` · scrolls · globe, zoom 1, picture
+  1872x1728; 5 episodes, 3 skips, 0 pops; print-menu, surface-turn, info, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*225` · jets · globe, zoom 0.65 to 1,
+  picture 1872x1728; 10 episodes, 63 skips, 1 pop, ghost 1.44; drag, ambient, turn, print-menu, paint
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · pebbles · disc, zoom 1, picture
+  796x656; 2 episodes, 0 skips, 0 pops; print-menu, slide
+- and 6 more views
+- nearest to the note: episode 12647 on iPad · Chrome 159 · GPU, ended 22:06:15, `*532` · scrolls · globe, 12 skips
+  and 0 pops in 848 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*532&print=scrolls&marks=0&eye=-3.115_-0.624_1_1.389&tab=surface&unf=0.965
+  . Replay: `node tools/repro-episode.mjs 12647`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797055337000&bucketTo=1797055817000&compact=1&limit=200`
+
+**The class.** Every sheet the Unfold view draws, at its fold and at its pattern, in every engine (flat, of the
+sphere, hyperbolic, with handles, open). His exception is the class of the Klein bottle: a shape that passes
+through itself, which in The Folding's shapes is the Klein bottle and the cross-cap. And with the sheet, what
+was drawn through it: its lines (a sheet's seams and mirrors, a copy's outline) and its marks. His note of
+20:35, on the same view, was likely this fault seen in motion ("when I spin the sphere, I see the unevenness"):
+the far side of the globe showing through the near side as it turns.
+
+**Built.** A sheet is solid (`sheetIsSolid` in `src/unfold.js`): its opacity is 1, where it was 0.96 with every
+line behind it drawn through it at a quarter to 0.85 of its strength. The renderer draws a solid sheet as the
+nearest sheet alone (`src/vendor/zipper/render3d.js`): nothing behind it, so no sort of the triangles at every
+turn of the eye and no probe for three sheets. No line shows through a solid sheet (`linesThrough`), and a mark
+behind it is not drawn (`hiddenBehind`: a line of sight to the mark and to four places a few pixels round it,
+so that a mark at a horizon of the surface, a lune's corner, is seen). The Klein bottle `××` and the cross-cap
+`22×` keep their clear sheet and the lines through it, the double line among them.
+
+**Not built.** The page's own figure in the Surface's tab was solid already. Zip it up's sheet is as it was:
+its steps show a sheet over a sheet, and his note names the unfolding.
+
+**Waiting for his look** on the iPad in Chrome: [∗532, unfolded](https://yaroslavvb.github.io/orbiflow/#k=*532&tab=surface&unf=1), turned by hand;
+and [the Klein bottle](https://yaroslavvb.github.io/orbiflow/#k=xx&tab=surface&unf=0.15), which stays clear.
+
+## Fri 11 Dec 2026, 22:03, spoken: labels like O1, O2 are drawn though they stand behind the handles
+
+> Feedback for OrbiFlow. Feedback for OrbiFlow. I think, maybe... So right now I have labels like [O1, O2,|O1, O2,
+> and—right|01,] and, right now they're rendered even though they're behind the handles. I think I think they should
+> be more physical looking, so if they're behind, I shouldn't be able to see them.
+
+**Telemetry**, 21:59 to 22:07 (33 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · scrolls · disc, zoom 1 to 1.52,
+  picture 1872x1728 and 796x656; 11 episodes, 47 skips, 28 pops, ghost 1; drag, slide, turn, surface-turn
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · pebbles · disc, zoom 1, picture
+  796x656; 2 episodes, 0 skips, 0 pops; print-menu, slide
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · kagome · disc, zoom 1, picture
+  796x656; 2 episodes, 0 skips, 0 pops; print-menu, slide
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · chain · disc, zoom 1, picture
+  796x656; 2 episodes, 0 skips, 0 pops; print-menu, slide
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · clocks · disc, zoom 1, picture
+  796x656; 5 episodes, 0 skips, 0 pops, ghost 0.9; print-menu, view, slide
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*532` · scrolls · globe, zoom 1, picture
+  1872x1728; 4 episodes, 14 skips, 3 pops, ghost 1; surface-drag, unfold, decompose, catalog
+- and 4 more views
+- nearest to the note: episode 12635 on iPad · Chrome 159 · GPU, ended 22:03:29, `oo` · scrolls · disc, 2 skips and
+  0 pops in 533 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_-0.004_1_o0/2_0_2_o1/3.6_-0.159_3&print=scrolls&marks=0&v=0_2.7897197982_1.3571706386_-2.6514639486&eye=-0.903_0.982_1_2.866&g=bBc-x-900000r00900i00r00zzzi00r00.caA-0-zzzi00r00900000r00900i00r00_a000b000c000&tab=surface
+  . Replay: `node tools/repro-episode.mjs 12635`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797055177000&bucketTo=1797055657000&compact=1&limit=200`
+
+**The class.** His case: the names of a handle's two ends, on `oo` while cutting, drawn over a handle that
+stands in front of them. The rule he gives is wider than the case: "if they're behind, I shouldn't be able to
+see them". So: every label of the Surface's figure (a cone point's mark and name, a handle's end, a mirror's or
+a funnel's name, a cut's number) behind every solid part of it (a ball, another's or its own, and a handle's
+tube); and the marks of the Unfold view, behind its sheet (the entry of 22:06).
+
+**Built.** A label is not drawn when a part of the figure stands between it and the eye (`labelCovered` in
+`src/gl3.js`): another piece's ball, as before; its own piece's ball, when the label is on the far side of it;
+a handle's tube, taken as thick as its waist. A label that is drawn is drawn whole: until now one whose end
+pointed away from the eye was faint (0.28) and was seen through its own ball. On `oo`, turned once round in
+twelve steps, the four names are there 4 4 3 0 0 3 4 4 4 4 4 2 at a time, where all four were always there.
+
+**Not built.** A label is tested at its own point: one whose point is clear and whose letters reach over a
+handle is drawn. A plate (a piece with mirrors drawn flat) covers nothing: its labels are on its upper face.
+
+**Waiting for his look** on the iPad in Chrome: [oo](https://yaroslavvb.github.io/orbiflow/#k=oo&tab=surface), the scissors on, turned by hand.
+
+**His to judge.** His words are about names behind the handles. Built by the rule as he said it: behind
+anything, its own ball too, a name is not drawn. Until now such a name was faint and could be pressed through
+the ball, to pick a feature at the back without turning the figure (the fix of Thu 10 Dec for `642`, whose
+corner at the back could not be picked, still holds where the corner peeks past the ball's outline). If he
+wants the faint name back behind a ball, that is one line (`labelCovered`, the ball's own piece).
+
+## Fri 11 Dec 2026, 21:59, spoken: a twist's slider moves the pattern to the cut by itself; don't
+
+> Feedback for OrbiFlow. In the cut [dialog|dialogue|∅] right now, when they start moving the twist of an angle, the
+> pattern view automatically rotates the center around it. Actually, don't do it automatically. I already have a
+> centering button in there. So I want to be able to twist different handles without moving the pattern location.
+
+**Telemetry**, 21:55 to 22:03 (24 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · clocks · disc, zoom 1, picture
+  796x656; 6 episodes, 2 skips, 0 pops, ghost 0.9; print-menu, view, slide
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `o` · clocks · plane, zoom 1, picture
+  796x656 and 1872x1728; 6 episodes, 8 skips, 4 pops; slide, zip, unfold, surface-turn, info
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · chain · disc, zoom 1, picture
+  796x656; 2 episodes, 0 skips, 0 pops; print-menu, slide
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · kagome · disc, zoom 1, picture
+  796x656; 2 episodes, 0 skips, 0 pops; print-menu, slide
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · pebbles · disc, zoom 1, picture
+  796x656; 2 episodes, 0 skips, 0 pops; print-menu, slide
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · scrolls · disc, zoom 1, picture
+  796x656; 4 episodes, 8 skips, 2 pops, ghost 0.9; surface-turn, slide
+- and 2 more views
+- nearest to the note: episode 12621 on iPad · Chrome 159 · GPU, ended 21:59:34, `oo` · clocks · disc, 2 skips and 0
+  pops in 160 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_0.004_1_o0/2_-0.389_2_o1/3.6_0_0&print=clocks&marks=0&v=1_-0.7734559983_2.2863659402_1.2902558732&eye=-3.004_0.189_1_-0.411&tab=surface&dec=1
+  . Replay: `node tools/repro-episode.mjs 12621`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797054938000&bucketTo=1797055418000&compact=1&limit=200`
+
+**The class.** Every slider of a cut (Length and Twist), on every cut whose line is at the rim of the pattern.
+The history is in the page's own checks: at first the page only said that the slider's effect was out of sight;
+he read the still picture as a fault (Mon 30 Nov, "moving the 2 controls doesn't seem to do anything"), and
+from then the pattern slid to the cut while its slider moved. This note takes that back.
+
+**Built.** The pattern stays where he put it (`hint` in `src/page.js`). So that the still picture is not read
+as a fault again, the page says "… is at the rim of the pattern, where its sliders show nothing: the target on
+its card brings it to the middle", and that target is lit, and flashes when it begins (`syncFar`). The target
+does what it did.
+
+**Waiting for his look** on the iPad in Chrome: [oo, its cuts](https://yaroslavvb.github.io/orbiflow/#k=oo&tab=surface), the Twist of one handle
+and then of the other.
+
+## Fri 11 Dec 2026, 21:57, spoken: a tap outside Time + Color should dismiss it
+
+> Feedback for Orbiflow. When doing-- when in the time and color dialog box, tapping or clicking outside of the
+> dialog should dismiss it. I don't-- shouldn't have to click the X sign that closes it
+
+**Telemetry**, 21:53 to 22:01 (18 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `o` · clocks · plane, zoom 1, picture
+  796x656 and 1872x1728; 6 episodes, 8 skips, 4 pops; slide, zip, unfold, surface-turn, info
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `22×` · clocks · plane, zoom 0.84, picture
+  1872x1728; 5 episodes, 3 skips, 0 pops; load, dead-click, noop-click, turn
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · clocks · disc, zoom 1, picture
+  796x656; 5 episodes, 2 skips, 0 pops, ghost 0.9; view, slide
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · jets · plane, zoom 0.93, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; idle-sleep (nobody at it)
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 1 episode, 0 skips, 0 pops; tab-return (nobody at it)
+- nearest to the note: episode 12616 on iPad · Chrome 159 · GPU, ended 21:57:59, `o` · clocks · plane, 1 skip and 2
+  pops in 62 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=o&e=1.41421_0&print=clocks&marks=0&eye=3.092_-0.121_1_-0.404&tab=surface
+  . Replay: `node tools/repro-episode.mjs 12616`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797054800000&bucketTo=1797055280000&compact=1&limit=200`
+
+**The class.** A pane or a sheet has "the whole hand: every pointer, inertia, tap outside, pull, Escape,
+arrows" (`DESIGN_PRINCIPLES.md`, "When you add something", principle 2). The list of prints and Play's card
+shut at a press outside; the card of Time + Color, made the day before, did not.
+
+**Built.** A press outside the card shuts it (`src/tc-ui.js`), with a mouse, a finger or a pencil; a press on
+the key that opens it is that key's own. The press that shuts it also does what it does where it lands, as with
+the list of prints.
+
+**Waiting for his look** on the iPad in Chrome: [22×, the Clocks](https://yaroslavvb.github.io/orbiflow/#k=22x&print=clocks), the list of prints,
+Time + Color, then a tap on the picture.
+
+## Fri 11 Dec 2026, 21:55, spoken: in "Any permutation", either row first
+
+> Feedback for OrbiFlow in the any permutation selector. I should be able to click either the top permutation or the
+> bottom. Right now, only the top one is clickable first, followed by the bottom. I should be able to do it in a
+> different order
+
+**Telemetry**, 21:51 to 21:59 (19 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `22×` · clocks · plane, zoom 0.84 to 1,
+  picture 1872x1728; 10 episodes, 10 skips, 2 pops; load, dead-click, noop-click, turn, print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `o` · clocks · plane, zoom 1, picture
+  796x656 and 1872x1728; 6 episodes, 8 skips, 4 pops; slide, zip, unfold, surface-turn, info
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · clocks · disc, zoom 1, picture
+  796x656; 1 episode, 2 skips, 0 pops, ghost 0.9; slide
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · jets · plane, zoom 0.93, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; idle-sleep (nobody at it)
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 1 episode, 0 skips, 0 pops; tab-return (nobody at it)
+- nearest to the note: episode 12610 on iPad · Chrome 159 · GPU, ended 21:53:27, `22×` · clocks · plane, 3 skips and
+  0 pops in 43 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=clocks&marks=0&tc=c2.1.0&v=-5.7181007_-55.0199022_0.0287888&z=0.839&eye=0.381_-0.08_1_-2.664&dec=0&rate=4.92&dir=0
+  . Replay: `node tools/repro-episode.mjs 12610`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797054687000&bucketTo=1797055167000&compact=1&limit=200`
+
+**The class.** The wiring of a generator's permutation, for every generator and every number of colours: a wire
+is two presses, and either end may be the first.
+
+**Built.** A colour of the lower row pressed first stands armed, and the colour of the upper row pressed next
+goes to it (`src/tc-ui.js`); the upper one first works as it did; a second press on an armed colour lets it go;
+Enter on an upper colour, with the keyboard, completes a wire begun below.
+
+**Not built.** A wire is still dragged from the upper row only. His second note of that minute, a colouring
+that the group does not allow and what the card should do about it, is not in this change.
+
+**Waiting for his look** on the iPad in Chrome: [22×, the Clocks](https://yaroslavvb.github.io/orbiflow/#k=22x&print=clocks), Time + Color, Color,
+three colours, "Any permutation".
+
+## Fri 11 Dec 2026, 21:51, spoken: D should show the debug bar
+
+> Feedback for OrbiFlow. Pressing D on iPad and other keyboards should enable the debug mode, which shows the skips
+> and ghosts
+
+**Telemetry**, 21:47 to 21:55 (13 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `22×` · clocks · plane, zoom 0.84 to 1,
+  picture 1872x1728; 10 episodes, 10 skips, 2 pops; load, dead-click, noop-click, turn, print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `o` · clocks · plane, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; info
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · jets · plane, zoom 0.93, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; idle-sleep (nobody at it)
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 1 episode, 0 skips, 0 pops; tab-return (nobody at it)
+- nearest to the note: episode 12606 on iPad · Chrome 159 · GPU, ended 21:52:19, `22×` · clocks · plane, 4 skips and
+  2 pops in 477 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=clocks&marks=0&v=-5.1262472_-43.9164886_0&eye=0.381_-0.08_1_-2.664&dec=0&rate=4.92&dir=0
+  . Replay: `node tools/repro-episode.mjs 12606`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797054464000&bucketTo=1797054944000&compact=1&limit=200`
+
+**The class.** The key for the debug bar on every keyboard: until now Cmd+D or Ctrl+D, a chord that an iPad's
+browser takes for its bookmarks before the page hears it.
+
+**Built.** D alone shows and hides the bar with the frames, the skips, the pops and the ghost
+(`src/page-meter.js`); not while a field has the keyboard, where a D is a letter. The chord is kept. The bar's
+own cross says "press D to bring it back".
+
+**Not tried.** An iPad's keyboard: the check presses the key in headless Chrome.
+
+**Waiting for his look** on the iPad in Chrome, with its keyboard: [the page](https://yaroslavvb.github.io/orbiflow/), D.
+
+## Fri 11 Dec 2026, 20:49, spoken from the phone: a generator's line stays for good after a tap
+
+> Feedback for OrbiFlow. Right now when I click using the time and color correction, I can click on the mirror,
+> [edit|and|∅] to adjust the timing, and, it leaves the mirror line hanging forever. I think, it's a nice behavior
+> for hover, but for clicking on the phone, it should, maybe disappear after a bit. So, yeah.
+
+**Telemetry**, 20:45 to 20:53 (30 episodes):
+
+- his words name the phone: its views come first
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `a0870d8` (Orbiflow), on Spacesheep: `*642` ·
+  jets · disc, zoom 1, picture 843x843; 8 episodes, 403 skips, 0 pops; ambient, tab-return, catalog
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `a0870d8` (Orbiflow), on Spacesheep: `4*2` ·
+  jets · plane, zoom 1, picture 843x843 and 807x1797; 3 episodes, 189 skips, 0 pops; drag, fullscreen, print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `a0870d8` (Orbiflow), on Spacesheep: `22∞` ·
+  jets · plane, zoom 1, picture 843x843; 5 episodes, 212 skips, 0 pops, ghost 0.95, blurry; ambient, drag
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `a0870d8` (Orbiflow), on Spacesheep: `*442` ·
+  jets · plane, zoom 1, picture 843x843; 2 episodes, 126 skips, 2 pops, ghost 1.93, blurry; ambient, catalog
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `a0870d8` (Orbiflow), on Spacesheep: `3333` ·
+  jets · disc, zoom 1, picture 843x843; 7 episodes, 384 skips, 7 pops, ghost 1.93, blurry; ambient, drag
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `***` · pebbles · disc, zoom 1, picture
+  1872x1728; 3 episodes, 0 skips, 0 pops; view, unfold, catalog
+- and 1 more view
+- nearest to the note: episode 12554 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 20:48:52,
+  `*642` · jets · disc, 68 skips and 0 pops in 710 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets . Replay: `node tools/repro-episode.mjs
+  12554`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797050719000&bucketTo=1797051199000&compact=1&limit=200`
+
+**The class.** What a pointer's hover shows, on a screen where nothing hovers: in the card of Time + Color a
+generator's picture over the pattern comes up under a mouse and goes when the mouse leaves; under a finger it
+came up at a tap, on the generator's name or on one of its values, and nothing took it away.
+
+**Built.** What a finger brought up goes by itself after 2.6 s (`LINE_MS` in `src/tc-ui.js`); under a mouse it
+stays while the pointer is on the row, as it did.
+
+**Waiting for his look** on the Pixel 10 Pro XL: [∗632, the Clocks](https://yaroslavvb.github.io/orbiflow/#k=*632&print=clocks), Time + Color, a
+tap on a mirror's value.
+
+## Fri 11 Dec 2026, 20:22 and 20:42, spoken: Play's long-hold menu is too wordy; keep the pace and the direction
+
+> Feedback for OrbiFlow. [simplify|it|∅] the menu I get when doing long hold on play. I, think I just need the
+> speed. the other ones, the other parts can be removed, like the play path
+
+**Telemetry**, 20:18 to 20:26 (50 episodes):
+
+- iPad · Chrome 159 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `532` · waves · globe, zoom 1, picture
+  1544x1425; 6 episodes, 130 skips, 0 pops, ghost 0.9; drag, play, ambient
+- iPad · Chrome 159 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `333333` · waves · uhp, zoom 1, picture
+  1544x1425; 11 episodes, 30 skips, 6 pops, ghost 0.9; play, tab-return
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 29 episodes, 0 skips, 0 pops; tab-return (nobody at it)
+- iPad · Safari 18.5 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `532` · clocks · globe, zoom 1, picture
+  1852x1798 and 1852x1764; 2 episodes, 0 skips, 0 pops; load (nobody at it)
+- iPad · Safari 27.2 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `532` · clocks · globe, zoom 1, picture
+  1872x1764 and 1872x1832; 2 episodes, 0 skips, 0 pops; load (nobody at it)
+- nearest to the note: episode 12398 on iPad · Chrome 159 · GPU, ended 20:22:25, `532` · waves · globe, 16 skips and
+  0 pops in 709 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=532&print=waves&marks=0&v=0.0491502_-0.3529864_-0.1935276_0.9140743&eye=-1.708_0.032_1_-0.41&rate=16
+  . Replay: `node tools/repro-episode.mjs 12398`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797049108000&bucketTo=1797049588000&compact=1&limit=200`
+
+> My feedback for [Orbiflow,|RB flow:|∅] I just saw the mark which lets me select the direction, so keep that
+> selector. maybe get rid of the other way and, get rid of the [core|coiling,|co-pilling] but can select the pace
+> and direction. maybe you don't need Maybe you don't need the place path. it's too wordy.
+
+**Telemetry**, 20:38 to 20:46 (44 episodes):
+
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `4*2` · pebbles · plane, zoom 1, picture
+  1872x1728; 6 episodes, 9 skips, 2 pops, ghost 0.9; dead-click, play, views-note, print-menu
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `4*2` · pebbles · proj, zoom 1, picture
+  1872x1728; 1 episode, 2 skips, 0 pops, ghost 0.9; drag
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `*∞∞∞` · pebbles · disc, zoom 1, picture
+  1872x1728; 6 episodes, 5 skips, 11 pops; dead-click, surface-turn, play
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `*642` · pebbles · disc, zoom 1, picture
+  1872x1728; 3 episodes, 20 skips, 4 pops; surface-turn, drag
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `2*2` · pebbles · globe, zoom 1, picture
+  1872x1728; 3 episodes, 7 skips, 8 pops; dead-click, play, drag
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `2*2` · weave · globe, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; print-menu
+- and 9 more views
+- nearest to the note: episode 12527 on iPad · Chrome 159 · GPU, ended 20:42:37, `4*2` · pebbles · plane, 2 skips
+  and 2 pops in 136 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=4*2&print=pebbles&marks=0&v=-19.1400073_-3.3429229_0&eye=-2.783_-0.198_1_1.347&rate=16&dir=270
+  . Replay: `node tools/repro-episode.mjs 12527`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797050313000&bucketTo=1797050793000&compact=1&limit=200`
+
+**The class.** The whole card under the Play key held, on every kind of surface: it had a head ("Play's path"),
+the pace, a key "The other way", on a wallpaper a dial of directions with its words, a link with a key to copy
+it, and a key "The page's own" with a line that answered. Two notes twenty minutes apart: the first keeps the
+speed alone, the second, having seen the dial, keeps "that selector" too.
+
+**Built.** The card is the pace and, on a wallpaper, the dial (`src/path-pop.js`, `src/page.template.html`);
+its only word is "Pace", with the pace beside it. The dial takes a line either way, so "the other way" is a
+press across the dial there. The address still carries pace and line (`rate=`, `dir=`), and a pace below nought
+in it is the other way, as before: a link is the address itself.
+
+**Not built.** Off a wallpaper there is no key for the other way now (a pace below nought in the address still
+gives it). Nothing puts the page's own line back but a press on its tick of the dial.
+
+**Waiting for his look** on the iPad in Chrome: [333](https://yaroslavvb.github.io/orbiflow/#k=333), the Play key held.
+
+**Checked** (the notes of 20:22 to 22:06 together), on the mini, in headless Chrome. The gate: `npm test`, 1597
+of 1597; `tools/ratchet.mjs --jobs 4` over the whole of it, 2276 checks in 156 sections, 82 failing, each named
+in `test/check-baseline.json`, none new. New unit tests, `test/behind.test.js`, seven: a label behind another
+ball, behind its own, behind a handle's tube and on the page's own `oo`; a point behind a triangle and on a
+globe of 128 triangles; the sheet's opacity and its lines over 17 flat surfaces, 6 hyperbolic ones and 5 of the
+sphere and the open plane. Broken eight ways on purpose (every sheet clear, every sheet solid, the pattern's
+lines through, a tube that covers nothing, a ball that never or always covers its own label, what is farther
+hiding too, the places beside a mark not looked at), they failed each time. In the browser a new section of
+twelve checks: the sheet solid and drawn so on 13 surfaces, one of each engine and kind, at fold and pattern,
+and clear on the two that pass through themselves; the three marks of `∗532` gone while their tile is at the
+back of the globe (3 1 0 0 1 3 over six turns); the labels of `oo` and `2222` over a whole turn; D; the card of
+Time + Color at a press outside, a wire begun below, a finger's line (shown, shown at 1.2 s, gone at 3.4 s) and
+a mouse's (still there); a far cut's slider (the cut's line 3.58 from the middle before and after, the target
+lit, then 0.002 after the target); Play's card at the iPad's size and the Pixel 10's on a wallpaper, a
+hyperbolic surface and a sphere. Nine of the twelve failed on the build before (the other three ask for what
+did not change). Every older check was first run as it stood against the new build: nine changed their answer.
+Four held the slide to a cut that he has taken back (the sections of 29 and 30 Nov), four were in the three
+sections on Play's card (three of those stopped at a key that is gone), and one was a lune's corner marks,
+which the first test of a hidden mark took away and the second gives back. The first eight are brought to his
+new words (the check of "Copy link" is gone with the key); a check the baseline names keeps its name and its
+question. At his screens: `tools/contact-sheet.mjs`, 40 stills of four unfoldings at the five devices in both
+themes, none off the side, the phones' looked at; Play's card and the card of Time + Color at the Pixel 10's
+size in the checks.
+
+**Not tried.** His devices; WebKit; a hand, a pencil, an iPad's keyboard. How the solid globe turns on the iPad
+(the sort it no longer does was work at every turn of the eye) was not measured there.

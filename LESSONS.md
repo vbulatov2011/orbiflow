@@ -49,6 +49,12 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
   changes what another is building. Before fixing a design, and again before shipping, read what he asked
   elsewhere and what landed on `main` meanwhile. On 27 Nov, two hours into a build, his asks in two other
   sessions had changed what the page should be.
+- **What he takes back was built for an earlier word of his: keep that word by another means.** On 11 Dec, 21:59,
+  he asked that a cut's slider no longer slide the pattern to the cut. The check that held the slide said why it
+  was there: at first the page had only said that the slider's effect was out of sight, and on 30 Nov he read the
+  still picture as a fault (*"moving the 2 controls doesn't seem to do anything"*). Taking the slide out alone
+  would have brought that note back. The pattern now stays, the page says where the cut is, and the target on its
+  card is lit and flashes. Before you reverse a behaviour, read the comment of the check that holds it.
 
 ## 2. Checking a change
 
@@ -93,6 +99,18 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
   tabs; the stylesheet already had `.tabs`, the row of the Pattern and Surface keys, and the page became that row:
   the picture gone, the column at the left. The unit suite passed, and the still of that one view showed it. Search
   the stylesheet for a new class name before it goes on `html`, and look at a still of the state that sets it.
+- **Run the checks as they were against the new build, before you touch one.** On 11 Dec a copy of
+  `tools/check.mjs` was frozen and run whole against a build with eight notes in it: nine checks changed their
+  answer. Eight were the behaviours he had taken back. The ninth was nobody's intent: the marks at the two corners
+  of a lune of the sphere were gone, because a corner of a lune stands a hair behind the sphere's horizon and the
+  new test of a hidden mark took the horizon for a wall. The new section's own checks, written for the change,
+  passed with that fault in. The list of checks that change is the change's reach; it costs one run (copy the file
+  beside itself, since it starts its own workers by its path, and judge the log with `tools/ratchet.mjs --log`).
+- **A check the baseline names keeps its name and its question.** The same day a check that had been failing for a
+  known reason (the evenness of a Twist's steps) was reworded while its neighbour was brought to his new words.
+  Under its new name the ratchet would have called the old failure a new one, and the old name a mended one. When a
+  check has to change, look it up in `test/check-baseline.json` first; put the new question in a check of its own
+  beside it.
 - **Say in the first line what was not tried.** Principle 11 has why.
 
 ## 3. Measuring motion

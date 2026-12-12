@@ -335,6 +335,59 @@ function probeSheets(pos, n, tri, m, pv, want, s) {
   return hits;
 }
 
+/**
+ * Which of these points the surface hides from the eye: true where a triangle lies between the eye and the point,
+ * nearer by more than `slack` (world units along the eye's axis: a point ON a sheet, or a hair under a flap that
+ * lies on it, is not hidden). pos, tri: the surface's n vertices and m triangles; pv: the proj * view matrix;
+ * points: [[x, y, z], ...]. One pass over the triangles for all the points: O(n + m k). scratch: 3 n floats, or none.
+ * spread: [sx, sy] in the picture's own units (-1 .. 1 across it), or none. With it a point is hidden only if the
+ * surface hides its place and four more beside it, sx to the left and right and sy above and below, at its
+ * distance: a point a hair behind a horizon of the surface, where the eye sees the surface end, is not hidden.
+ */
+export function hiddenBehind(pos, n, tri, m, pv, points, slack = 0, scratch = null, spread = null) {
+  const k0 = points ? points.length : 0;
+  if (!k0 || !m) return new Array(k0).fill(false);
+  const per = spread && (spread[0] > 0 || spread[1] > 0) ? 5 : 1, k = k0 * per, out = new Array(k).fill(false);
+  const v = pv, H = scratch && scratch.length >= 3 * n ? scratch : new Float32Array(3 * n);
+  for (let i = 0, j = 0; i < n; i++, j += 3) {
+    const x = pos[j], y = pos[j + 1], z = pos[j + 2], w = v[3] * x + v[7] * y + v[11] * z + v[15];
+    if (w > 1e-9) { H[j] = (v[0] * x + v[4] * y + v[8] * z + v[12]) / w; H[j + 1] = (v[1] * x + v[5] * y + v[9] * z + v[13]) / w; H[j + 2] = w; }
+    else H[j] = NaN;
+  }
+  const qx = new Float64Array(k), qy = new Float64Array(k), qw = new Float64Array(k);
+  let left = 0;
+  for (let i = 0; i < k0; i++) {
+    const p = points[i], w = v[3] * p[0] + v[7] * p[1] + v[11] * p[2] + v[15], o = i * per;
+    if (w > 1e-9) {
+      const x = (v[0] * p[0] + v[4] * p[1] + v[8] * p[2] + v[12]) / w, y = (v[1] * p[0] + v[5] * p[1] + v[9] * p[2] + v[13]) / w;
+      for (let j = 0; j < per; j++) { qx[o + j] = x + (j === 1 ? -spread[0] : j === 2 ? spread[0] : 0); qy[o + j] = y + (j === 3 ? -spread[1] : j === 4 ? spread[1] : 0); qw[o + j] = w; left++; }
+    } else for (let j = 0; j < per; j++) qw[o + j] = -1;
+  }
+  for (let j = 0, e = 3 * m; j < e && left > 0; j += 3) {
+    const a = 3 * tri[j], b = 3 * tri[j + 1], c = 3 * tri[j + 2];
+    const ax = H[a], bx = H[b], cx = H[c];
+    const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx);
+    if (!(x1 >= x0)) continue;                     // (a vertex behind the eye: NaN)
+    const ay = H[a + 1], by = H[b + 1], cy = H[c + 1], y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy);
+    for (let i = 0; i < k; i++) {
+      if (out[i] || qw[i] < 0) continue;
+      const px = qx[i], py = qy[i];
+      if (px < x0 || px > x1 || py < y0 || py > y1) continue;
+      const e0 = (bx - ax) * (py - ay) - (by - ay) * (px - ax), e1 = (cx - bx) * (py - by) - (cy - by) * (px - bx), e2 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+      if (!((e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0))) continue;
+      const sum = e0 + e1 + e2;
+      if (!(Math.abs(sum) > 1e-18)) continue;
+      // (how far from the eye the triangle is on this line of sight: 1 / w goes straight across the picture)
+      const iw = (e1 / H[a + 2] + e2 / H[b + 2] + e0 / H[c + 2]) / sum;
+      if (iw > 0 && 1 / iw < qw[i] - slack) { out[i] = true; left--; }
+    }
+  }
+  if (per === 1) return out;
+  const all = new Array(k0).fill(false);
+  for (let i = 0; i < k0; i++) { let h = true; for (let j = 0; j < per && h; j++) h = out[i * per + j]; all[i] = h; }
+  return all;
+}
+
 /** x inside [lo, hi] is returned as is; outside, it saturates smoothly at most `over` beyond the limit. */
 function softLimit(x, lo, hi, over) {
   if (x > hi) return hi + over * (1 - Math.exp(-(x - hi) / over));
@@ -854,7 +907,8 @@ void main() {
   float graze = pow(1.0 - ndv, 2.2);
   vec3 col = base * (0.74 + 0.30 * dif) * (1.0 - 0.32 * graze);
   float spec = pow(max(dot(n, normalize(L + v)), 0.0), 70.0) * 0.17;
-  float a = clamp(uOpacity + (0.97 - uOpacity) * graze + 0.5 * spec, 0.0, 1.0);
+  // (toward a grazing angle a clear sheet goes to 0.97; one that is more opaque than that, a solid one, stays as it is)
+  float a = clamp(uOpacity + (max(0.97, uOpacity) - uOpacity) * graze + 0.5 * spec, 0.0, 1.0);
   col = min(col + spec, vec3(1.0));
   if (uFade > 0) {
     // (a sheet that runs on without end is drawn out to a rim, and pales toward it into the colour of the ground)
@@ -1066,7 +1120,7 @@ function stubRenderer(canvas, labelLayer) {
   return {
     ok: false, canvas, gl: null, stats: { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0 },
     setSurface: nop, updatePositions: nop, setLines: nop, setMarkers: nop, setFrame: nop, setStyle: nop, render: nop,
-    onChange: () => nop, project: () => [0, 0, false], getView: () => ({ q: view.q.slice(), zoom: view.zoom }),
+    onChange: () => nop, project: () => [0, 0, false], hidden: (points) => new Array(points ? points.length : 0).fill(false), getView: () => ({ q: view.q.slice(), zoom: view.zoom }),
     setView: nop, resetView: nop, resize: nop, dispose: nop, reducedMotion: false, lost: false,
   };
 }
@@ -1093,7 +1147,8 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   style.fade = null;
   style.palF = new Float32Array(48); style.palB = new Float32Array(48);
   const surf = { n: 0, m: 0, pos: new Float32Array(0), nrm: new Float32Array(0), tri: new Uint32Array(0), sorted: new Uint32Array(0),
-    tint: null, uv: null, fade: null, scratch: null, probe: null, posDirty: false, sortDirty: false, topoDirty: false };
+    tint: null, uv: null, fade: null, scratch: null, probe: null, posDirty: false, sortDirty: false, topoDirty: false,
+    solid: false, order: '' };       // solid: drawn as the nearest sheet alone; order: which order of the triangles the GPU holds ('own', 'sorted')
   const lineState = { data: new Float32Array(0), pts: new Float32Array(0), cum: new Float32Array(1), count: 0, dirty: false };
   const markState = { data: new Float32Array(0), count: 0, dirty: false, list: [] };
   const def = viewFromAzEl();
@@ -1184,7 +1239,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     g.aniso = an && anMax > 1 ? [an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(MAX_ANISO, anMax)] : null;
     G = g;
     // everything has to be uploaded again (the print's texture too: a new G has none)
-    surf.topoDirty = surf.n > 0; surf.posDirty = surf.n > 0; surf.sortDirty = surf.n > 0;
+    surf.topoDirty = surf.n > 0; surf.posDirty = surf.n > 0; surf.sortDirty = surf.n > 0; surf.order = '';
     lineState.dirty = true; markState.dirty = true;
   }
   /**
@@ -1340,6 +1395,12 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       }
       let tn = 0, ts = 0, tp = 0;
       const m = surf.m, n = surf.n;
+      // A solid sheet (setStyle's opacity 1) hides all that lies behind it. So the sheets behind the nearest need
+      // no order and are not drawn: no sort of the triangles at every turn of the camera, no probe for three
+      // sheets, no pass B. (The Unfold view's sheets since his note of Fri 11 Dec 2026, 22:06: "make it, solid, no
+      // transparency".)
+      const solid = style.opacity >= 0.999;
+      if (solid !== surf.solid) { surf.solid = solid; surf.sortDirty = true; surf.order = ''; }
       if (m) {
         if (surf.topoDirty) {
           gl.bindVertexArray(G.surfVao);
@@ -1363,13 +1424,17 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
           upload(gl.ARRAY_BUFFER, G.nrmBuf, surf.nrm, 3 * n);
           surf.posDirty = false; surf.sortDirty = true;
         }
-        if (surf.sortDirty) {
+        if (surf.sortDirty && solid) {
+          // (the triangles in the order they came in, handed over once for each surface)
+          if (surf.order !== 'own') { gl.bindVertexArray(G.surfVao); upload(gl.ELEMENT_ARRAY_BUFFER, G.idxBuf, surf.tri, 3 * m); surf.order = 'own'; }
+          surf.sortDirty = false; threeHold = 0;
+        } else if (surf.sortDirty) {
           const a = performance.now(), r = M.rot;
           sortTriangles(surf.pos, n, surf.tri, m, r[6], r[7], r[8], surf.scratch, surf.sorted);
           ts = performance.now() - a;
           gl.bindVertexArray(G.surfVao);
           upload(gl.ELEMENT_ARRAY_BUFFER, G.idxBuf, surf.sorted, 3 * m);
-          surf.sortDirty = false;
+          surf.sortDirty = false; surf.order = 'sorted';
           if (G.stencil) {
             // Does any part of the picture show exactly three sheets? Only then are the extra passes worth their
             // fill. (Kept on for a while after the last sighting, so they do not flicker on and off.)
@@ -1398,7 +1463,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);     // premultiplied alpha everywhere
       if (m) {
         const drawSurface = () => gl.drawElements(gl.TRIANGLES, 3 * m, gl.UNSIGNED_INT, 0);
-        const three = G.stencil && threeHold > 0;       // three overlapping sheets somewhere: put them in exact order
+        const three = !solid && G.stencil && threeHold > 0;       // three overlapping sheets somewhere: put them in exact order
         gl.bindVertexArray(G.surfVao);
         // ---- passes without colour (a minimal shader: same positions, nothing to shade) ----
         gl.useProgram(G.depthP.prog);
@@ -1472,7 +1537,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
           gl.stencilFuncSeparate(gl.FRONT, gl.EQUAL, 0x01, 0x81); gl.stencilFuncSeparate(gl.BACK, gl.LESS, 0x01, 0x81);
           drawSurface();
           gl.disable(gl.STENCIL_TEST); gl.stencilMask(0xFF);
-        } else drawSurface();
+        } else if (!solid) drawSurface();
         // C: the nearest sheet, exact per pixel
         gl.depthFunc(gl.LEQUAL);
         drawSurface();
@@ -1510,7 +1575,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       gl.depthMask(true); gl.depthFunc(gl.LESS);
       placeLabels();
       stats.triangles = m; stats.vertices = n; stats.segments = lineState.count;
-      stats.threeSheets = !!(m && G.stencil && threeHold > 0); stats.probeMs = tp;
+      stats.threeSheets = !!(m && !solid && G.stencil && threeHold > 0); stats.probeMs = tp; stats.solid = !!(m && solid);
       stats.normalsMs = tn; stats.sortMs = ts; stats.cpuMs = performance.now() - t0; stats.frames++;
     } finally { inDraw = false; }
   }
@@ -1629,6 +1694,20 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     if (gliding) schedule();
   }
 
+  /**
+   * Which of these points the surface hides from the eye (hiddenBehind, above): null for a surface of more than
+   * `most` triangles. px: a point is hidden only if the surface hides it and what lies px css pixels to each side
+   * of it (a mark is about as wide: one that stands at a horizon of the surface is seen).
+   */
+  function hidden(points, slack = 0.02 * cam.radius, most = 60000, px = 9) {
+    const k = points ? points.length : 0;
+    if (!k || !surf.m) return new Array(k).fill(false);
+    if (surf.m > most) return null;
+    updateMatrices();
+    if (!surf.hid || surf.hid.length !== 3 * surf.n) surf.hid = new Float32Array(3 * surf.n);
+    return hiddenBehind(surf.pos, surf.n, surf.tri, surf.m, M.pv, points, slack, surf.hid, cssW > 0 && cssH > 0 && px > 0 ? [(2 * px) / cssW, (2 * px) / cssH] : null);
+  }
+
   function project(p) {
     updateMatrices();
     const v = M.pv, x = p[0], y = p[1], z = p[2];
@@ -1664,7 +1743,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       if (ok) surf.uv = uv;
     }
     surf.n = n; surf.m = m;
-    surf.topoDirty = surf.posDirty = surf.sortDirty = true;
+    surf.topoDirty = surf.posDirty = surf.sortDirty = true; surf.order = '';
     invalidate();
   }
   function updatePositions(positions) {
@@ -2084,6 +2163,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     },
     onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
     project(p) { const r = project(p); return r; },
+    hidden(points, slack, most) { return hidden(points, slack, most); },
     getView, setView, resetView, resize, dispose,
     get reducedMotion() { return still; },
     get lost() { return lost; },

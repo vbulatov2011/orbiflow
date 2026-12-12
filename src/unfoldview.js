@@ -10,7 +10,7 @@ import { stampOf } from './release.js';
 import { defineFlag, flag } from './flags.js';
 import {
   buildUnfold, mapUnfold, mapLead, unfoldLines, unfoldPoints, paperOf, pageLook, mapTiling, tilingLines, layoutOf, stateWithLead,
-  placeOnFigure, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor, wordsAt, lineScale, stopOf, nextTarget, segmentSeconds, AT_STOP,
+  placeOnFigure, sheetIsSolid, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor, wordsAt, lineScale, stopOf, nextTarget, segmentSeconds, AT_STOP,
 } from './unfold.js';
 
 const GATHER = 3.2, KALEIDO_GATHER = 1.5, REPLAY_GATHER = 7;
@@ -142,9 +142,12 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   function placeMarks() {
     if (!els.labels) return;
     const look = lookNow();
+    // (a mark behind a solid sheet is not seen, as no line is: his notes of Fri 11 Dec 2026, 22:03, "if they're
+    //  behind, I shouldn't be able to see them", and 22:06, "make it, solid, no transparency")
+    const behind = R && R.ok !== false && typeof R.hidden === 'function' && points.length && sheetIsSolid(scene) ? R.hidden(points.map((m) => m.p)) : null;
     let i = 0;
     for (const m of points) {
-      const s = R && R.ok !== false ? R.project(m.p) : null;
+      const s = R && R.ok !== false && !(behind && behind[i]) ? R.project(m.p) : null;
       let el = markEls[i];
       if (!el) {
         el = document.createElement('span'); el.className = 'fig-label unf-mark';
@@ -623,7 +626,9 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         marks, labels: marks.map((m) => ({ text: (m.mirror ? '∗' : '') + m.order, alpha: m.alpha })),
         ticks: els.scrub ? [...els.scrub.querySelectorAll('[data-ticks] > i')].map((i) => ({ at: parseFloat(i.style.left) / 100, label: i.dataset.label || '', main: i.dataset.main || '' })) : [],
         words: els.cap ? els.cap.textContent : '', drawn: !!(R && R.ok !== false), still: still(), dark: !!isDark(), help: !!(help && help.isOpen()), closing,
-        view: R ? R.getView() : null, stats: R && R.stats ? { triangles: R.stats.triangles, vertices: R.stats.vertices, frames: R.stats.frames, printUploads: R.stats.printUploads } : null,
+        // (solid: the sheet lets nothing show through it; stats.solid: the renderer drew it so, the nearest sheet alone, and sorted nothing; marksOf: the marks the surface has, seen or behind the sheet)
+        solid: sheetIsSolid(scene), marksOf: points.length,
+        view: R ? R.getView() : null, stats: R && R.stats ? { triangles: R.stats.triangles, vertices: R.stats.vertices, frames: R.stats.frames, printUploads: R.stats.printUploads, solid: !!R.stats.solid, sortMs: R.stats.sortMs || 0 } : null,
       };
     },
     /** For the checks: where the renderer sees a point of The Folding's world, and where the world's point it lies on is. */

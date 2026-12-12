@@ -641,25 +641,27 @@ section('his note with a screen of oooo, Sun 29 Nov 2026: "Can you make sure tha
   const movedOf = async (before) => { const now = await A.evaluate(() => window.orbiflow.scene().cones.map((c) => [c.f, c.p])); return before.filter(([f, p]) => !now.some(([g, q]) => g === f && p[2] * q[2] - p[0] * q[0] - p[1] * q[1] < 1 + 5e-9)).length; };
   // From where the picture stands the Twist of cut 7 moves nothing in plain sight: what it moves is at the rim. At
   // first the page only said so and flashed the target; he read that as a fault again the next day (Mon 30 Nov 2026,
-  // "moving the 2 controls doesn't seem to do anything"). Now the picture slides to the cut while its slider moves.
+  // "moving the 2 controls doesn't seem to do anything"), and from then the picture slid to the cut while its slider
+  // moved. On Fri 11 Dec 2026, 21:59, he took that back: "don't do it automatically. I already have a centering
+  // button in there. So I want to be able to twist different handles without moving the pattern location." Now the
+  // picture stays; the page says that the cut is at the rim, and the target on its card, lit, brings it to the middle.
   const gapOf = (id) => A.evaluate((id) => { let best = 9; for (const l of window.orbiflow.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, id);
   let seen = await inSight();
   const farOff = await gapOf(c7), viewFar = await A.evaluate(() => window.orbiflow.model().st.view.join());
   await A.hover(`.card[data-cut="${c7}"]`); await A.focus(`#tw${c7}`); await waitFrames(A, 2);
   ok(farOff > 1.5 && (await A.evaluate(() => window.orbiflow.model().st.view.join())) === viewFar, 'cut 7 is far from the middle of the pattern; pointing at its card, or putting the keys on its slider, moves nothing', `(its nearest line passes ${farOff.toFixed(2)} from the centre, ${seen.length} commas in sight)`);
   await drag(c7, 'tw', 0.15, { release: false });
-  ok((await state(A)).gliding === c7 || (await gapOf(c7)) < 0.05, 'its Twist moved, nothing in sight moved with it: the picture sets out for cut 7');
+  ok((await state(A)).gliding === null && (await gapOf(c7)) > 1.5, 'its Twist moved, nothing in sight moved with it: the picture stays where it is and does not set out for cut 7', `(its line ${(await gapOf(c7)).toFixed(2)} from the centre)`);
   await A.evaluate((q) => document.querySelector(q).dispatchEvent(new Event('change', { bubbles: true })), `#tw${c7}`); await settled(A);
-  ok((await gapOf(c7)) < 0.05 && /cut 7/i.test(await A.textContent('#status')) && /slid/.test(await A.textContent('#status')), 'and comes to rest with cut 7 through its middle; the page says that it slid there', `(the line passes ${(await gapOf(c7)).toFixed(4)} from the centre)`);
-  // (the pattern is swiped away again, for the target)
-  { const wb = await A.locator('.stage-disc').boundingBox(); await A.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2); for (let i = 0; i < 16; i++) { await A.mouse.wheel(70, 45); await A.waitForTimeout(10); } await settled(A); }
+  const saidFar = (await A.textContent('#status')) || '', litFar = await A.evaluate((id) => { const k = document.querySelector(`.card[data-cut="${id}"] .show`); return !!k && k.dataset.far === '1'; }, c7);
+  ok((await gapOf(c7)) > 1.5 && /cut 7/i.test(saidFar) && /at the rim of the pattern/.test(saidFar) && /target/.test(saidFar) && litFar, 'and it has not gone there when the slider is let go; the page says that cut 7 is at the rim of the pattern, where its sliders show nothing, and that the target on its card brings it to the middle; that target is lit', `(the line passes ${(await gapOf(c7)).toFixed(2)} from the centre; "${saidFar.slice(0, 80)}"; lit ${litFar})`);
   const swiped = await gapOf(c7);
   const viewBefore = await A.evaluate(() => window.orbiflow.model().st.view.join());
   await A.hover(`.card[data-cut="${sA.cuts[4].id}"]`); await A.focus(`#tw${sA.cuts[5].id}`); await waitFrames(A, 2);
   ok((await A.evaluate(() => window.orbiflow.model().st.view.join())) === viewBefore, 'pointing at another card, or putting the keys on another slider, moves the pattern not at all');
   await A.click(`.card[data-cut="${c7}"] .show`); await settled(A);
   const gap = await A.evaluate((id) => { let best = 9; for (const l of window.orbiflow.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, c7);
-  ok(swiped > 0.8 && gap < 0.01 && /middle/.test(await A.textContent('#status')), 'swiped away, the target on its card brings cut 7 to the middle of the pattern too, and the page says so', `(its line passed ${swiped.toFixed(2)} from the centre, and passes ${gap.toFixed(4)})`);
+  ok(swiped > 0.8 && gap < 0.01 && /middle/.test(await A.textContent('#status')), 'the target on its card brings cut 7 to the middle of the pattern, and the page says so', `(its line passed ${swiped.toFixed(2)} from the centre, and passes ${gap.toFixed(4)})`);
   seen = await inSight();
   await drag(c7, 'tw', -0.2);
   const n7 = await movedOf(seen);
@@ -851,7 +853,15 @@ section('his two reports of Mon 30 Nov 2026, each with its address, on oo33 with
   const going = (await state(F1)).gliding;
   await settled(F1);
   const offAfter = await F1.evaluate((id) => { let best = 9; for (const l of window.orbiflow.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, waist2);
-  ok(offBefore > 1.5 && going === waist2 && offAfter < 0.05 && /slid/.test(await F1.textContent('#status')), 'the Twist of its card 2 (a handle\'s waist at the rim of the picture) is moved: the picture slides to that waist', `(its line passed ${offBefore.toFixed(2)} from the centre, and passes ${offAfter.toFixed(3)})`);
+  const saidRim = (await F1.textContent('#status')) || '';
+  ok(offBefore > 1.5 && going === null && offAfter > 1.5 && /at the rim of the pattern/.test(saidRim) && /target/.test(saidRim), 'the Twist of its card 2 (a handle\'s waist at the rim of the picture) is moved: the picture stays where it is, and the page says that the waist is at the rim and that the target on its card brings it to the middle (it slid there by itself until his note of Fri 11 Dec 2026, 21:59)', `(its line passed ${offBefore.toFixed(2)} from the centre, and passes ${offAfter.toFixed(3)}; "${saidRim.slice(0, 70)}")`);
+  // (the target on its card, as the page's own word for it: the picture slides to the waist)
+  await F1.evaluate((id) => window.orbiflow.show(id), waist2);
+  await F1.waitForFunction(() => window.orbiflow.state().gliding != null, null, { timeout: 3000 }).catch(() => null);
+  await F1.waitForFunction(() => window.orbiflow.state().gliding == null, null, { timeout: 8000 }).catch(() => null);
+  await settled(F1);
+  const offThere = await F1.evaluate((id) => { let best = 9; for (const l of window.orbiflow.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, waist2);
+  ok(offThere < 0.05, 'the target on its card brings that waist to the middle of the pattern', `(its line passes ${offThere.toFixed(3)} from the centre)`);
   ev = even(await steps(F1, 1, 1, 0.01, 0.06, 25));
   ok(ev.ok && ev.med > 0.002, 'and there its Twist shows: the collars of the handle\'s two ends slide past each other, evenly', ev.say);
   await F1.context().close();
@@ -16337,7 +16347,11 @@ section('his note of Sun 6 Dec 2026, 18:41: the Play key held opens the card of 
     s = await P.evaluate(P0);
     const box = await P.locator('#path-pop').boundingBox(), kb = await P.locator('#go2').boundingBox();
     ok(s.open && !s.play && box && box.y >= kb.y + kb.height && box.y < kb.y + kb.height + 20 && box.x >= 0 && box.x + box.width <= 1280 && await P.getAttribute('#go2', 'aria-expanded') === 'true', 'the key held for more than half a second opens the card under it, and Play is neither started nor stopped by that press ("long hold or something that\'s not obvious")', `(${JSON.stringify(box)})`);
-    ok(s.dirShown && s.wayShown && s.ticks.length >= 6 && s.ticks.every((t) => s.ticks.some((u) => Math.abs(((u - t - 180 + 540) % 360) - 180) <= 1)) && s.focus === 'path-rate', 'on a wallpaper it has the pace, the other way and a dial of the closed lines, each to be taken both ways', `(${s.ticks.length} directions: ${s.ticks.join(' ')})`);
+    // (since his notes of Fri 11 Dec 2026, 20:22 and 20:42, the card is the pace and the dial alone: "I just need the
+    //  speed ... keep that selector. maybe get rid of the other way ... it's too wordy". No key "The other way", no
+    //  link to copy, no key "The page's own", no head.)
+    const goneKeys = await P.evaluate(() => ['path-rev', 'path-copy', 'path-link', 'path-own'].filter((id) => document.getElementById(id)).join(' '));
+    ok(s.dirShown && s.words === 'Pace×1' && goneKeys === '' && s.ticks.length >= 6 && s.ticks.every((t) => s.ticks.some((u) => Math.abs(((u - t - 180 + 540) % 360) - 180) <= 1)) && s.focus === 'path-rate', 'on a wallpaper it has the pace and a dial of the closed lines, each to be taken both ways, and nothing else', `(${s.ticks.length} directions: ${s.ticks.join(' ')}; its words "${s.words}"; still there: ${goneKeys || 'none'})`);
     // -- the pace
     await slide(P, 0.5);
     s = await P.evaluate(P0);
@@ -16351,13 +16365,13 @@ section('his note of Sun 6 Dec 2026, 18:41: the Play key held opens the card of 
     await slide(P, 0.03);
     s = await P.evaluate(P0);
     ok(s.path.rate === 1 && !/rate=/.test(s.addr), 'near the middle the slider holds the page\'s own pace, and the address drops the word');
-    // -- the other way
+    // -- the other way: no key of the card any more; a pace below nought, in an address or set by a script, is it
     let d0 = await drift(P);
-    await P.click('#path-rev'); await waitFrames(P, 6);
+    await P.evaluate(() => { const p = window.orbiflow.path.get(); window.orbiflow.path.set({ ...p, rate: -p.rate }); }); await waitFrames(P, 6);
     s = await P.evaluate(P0);
     let d1 = await drift(P);
-    ok(s.path.rate === -1 && /rate=-1/.test(s.addr) && s.play && s.play.t[0] === -t1[0] && d0[0] * d1[0] < 0 && await P.getAttribute('#path-rev', 'aria-pressed') === 'true', 'The other way: the pattern slides back along the same line', `(${d0.map((x) => x.toFixed(3))} → ${d1.map((x) => x.toFixed(3))})`);
-    await P.click('#path-rev'); await waitFrames(P, 6);
+    ok(s.path.rate === -1 && /rate=-1/.test(s.addr) && s.play && s.play.t[0] === -t1[0] && d0[0] * d1[0] < 0 && (await P.textContent('#path-rate-out')).trim() === '×1', 'a pace below nought is the other way: the pattern slides back along the same line, and the card says the pace as it is', `(${d0.map((x) => x.toFixed(3))} → ${d1.map((x) => x.toFixed(3))})`);
+    await P.evaluate(() => { const p = window.orbiflow.path.get(); window.orbiflow.path.set({ ...p, rate: -p.rate }); }); await waitFrames(P, 6);
     // -- the line
     const up = s.ticks.reduce((b, t) => (Math.abs(t - 90) < Math.abs(b - 90) ? t : b), s.ticks[0]);
     const at = await P.evaluate((deg) => { const b = document.getElementById('path-dial').getBoundingClientRect(), a = (deg * Math.PI) / 180; return { x: b.left + b.width / 2 + 0.4 * b.width * Math.cos(a), y: b.top + b.height / 2 - 0.4 * b.height * Math.sin(a) }; }, up + 4);
@@ -16378,11 +16392,8 @@ section('his note of Sun 6 Dec 2026, 18:41: the Play key held opens the card of 
     // -- the link
     s = await P.evaluate(P0);
     const link = await P.evaluate(() => window.orbiflow.path.link());
-    ok(/#.*k=333/.test(link) && /rate=1\.5/.test(link) && /dir=\d+/.test(link) && /&play=1$/.test(link) && link.split('play=1').length === 2 && !s.play && await P.inputValue('#path-link') === link, 'the card shows the link: this picture, its path, and Play going', `(${link.slice(link.indexOf('#'))})`);
-    await P.click('#path-copy'); await P.waitForTimeout(150);
-    const clip = await P.evaluate(() => navigator.clipboard.readText().catch(() => null));
-    s2 = await P.evaluate(P0);
-    ok((clip === link && s2.said === 'Link copied') || (clip === null && s2.said === 'Copy it from the field'), 'Copy link puts it on the clipboard and says so (or, where the clipboard is refused, selects it in the field)', `("${s2.said}")`);
+    // (the card has no field for it and no key to copy it since Fri 11 Dec 2026: the address itself is the link, and the page still makes it with Play going)
+    ok(/#.*k=333/.test(link) && /rate=1\.5/.test(link) && /dir=\d+/.test(link) && /&play=1$/.test(link) && link.split('play=1').length === 2 && !s.play && /rate=1\.5/.test(s.addr) && /dir=\d+/.test(s.addr), 'the link to hand on is the address: this picture and its path, and, as the page makes it for a script, Play going', `(${link.slice(link.indexOf('#'))})`);
     const Q = await xc.newPage();
     await Q.goto(link); await Q.waitForFunction(() => window.orbiflow && window.orbiflow.play && window.orbiflow.play()); await waitFrames(Q, 6);
     const o = await Q.evaluate(P0), dq = await drift(Q);
@@ -16390,9 +16401,9 @@ section('his note of Sun 6 Dec 2026, 18:41: the Play key held opens the card of 
     await Q.close();
     // -- the page's own; shutting
     await P.evaluate(() => window.orbiflow.goOn(true));
-    await P.click('#path-own'); await waitFrames(P, 6);
+    await P.evaluate(() => window.orbiflow.path.set(null)); await P.waitForTimeout(500); await waitFrames(P, 2);   // (the card looks at the path again every 0.4 s)
     s = await P.evaluate(P0);
-    ok(s.path.rate === 1 && s.path.dir === null && !/rate=|dir=/.test(s.addr) && s.play.v === v1 && Math.abs(s.play.t[0] - t1[0]) < 1e-9 && await P.isDisabled('#path-own'), 'The page\'s own puts everything back: the page\'s line and pace, and no word in the address');
+    ok(s.path.rate === 1 && s.path.dir === null && !/rate=|dir=/.test(s.addr) && s.play.v === v1 && Math.abs(s.play.t[0] - t1[0]) < 1e-9 && (await P.textContent('#path-rate-out')).trim() === '×1', 'the page\'s own path put back (by a script: the card has no key for it any more): the page\'s line and pace, no word in the address, and the card says ×1');
     await P.keyboard.press('Escape'); await waitFrames(P, 2);
     s = await P.evaluate(P0);
     ok(!s.open && s.focus === 'go2' && s.play && await P.getAttribute('#go2', 'aria-expanded') === 'false', 'Escape shuts the card and gives the keyboard back to the key; Play goes on');
@@ -16418,7 +16429,7 @@ section('his note of Sun 6 Dec 2026, 18:41: the Play key held opens the card of 
       await P.evaluate(() => { window.orbiflow.path.set({ rate: -2 }); window.orbiflow.goOn(true); }); await waitFrames(P, 30);
       const b = await P.evaluate(P0), v1 = await view(P);
       const moved = v0.some((x, i) => Math.abs(x - v1[i]) > 1e-6) || what === 'the half-plane';
-      ok(s.open && s.wayShown === way && s.dirShown === dir && b.play && b.play.kind === 'go' && moved && /rate=-2/.test(b.addr), `${what}: the pace${way ? ' and the other way' : ' alone'}; no dial; Play runs with the path`, `(${JSON.stringify(s.can)})`);
+      ok(s.open && s.words === 'Pace×1' && s.dirShown === dir && s.can.reverse === way && b.play && b.play.kind === 'go' && moved && /rate=-2/.test(b.addr), `${what}: the pace alone, no dial; Play runs with the path, a pace below nought${way ? ' the other way' : ' too'}`, `(${JSON.stringify(s.can)})`);
       await xc.close();
     }
     // (the disc: the other way is the same line backwards)
@@ -16552,8 +16563,9 @@ section('his note of Tue 8 Dec 2026, 13:35: Play pressed, stopped and pressed ag
     ok(rate === 4 && rows.every((r) => r.went && r.off && apart(r.seen, r.word) < 3) && retold >= 1 && spread(words) < 1 && spread(seen) < 2,
       '433 at four times the page\'s pace, set on the card of Play\'s path: five presses of the key, five stops, and the heading is one',
       `(the pace ×${rate}; the page's word, degrees: ${words.map((d) => (Number.isFinite(d) ? d.toFixed(1) : '?')).join(', ')}; the picture's own way: ${seen.map((d) => (Number.isFinite(d) ? d.toFixed(1) : '?')).join(', ')}; ${retold} of the five stops told the picture from another tile)`);
-    // "The other way", pressed between a stop and a press: the same line, gone along the other way
-    await card(async () => { await pg.click('#path-rev'); });
+    // The other way (a pace below nought: the card's key for it is gone since Fri 11 Dec 2026), set between a stop
+    // and a press: the same line, gone along the other way
+    await card(async () => { await pg.evaluate(() => { const p = window.orbiflow.path.get(); window.orbiflow.path.set({ ...p, rate: -p.rate }); }); });
     await shut();
     const back = await pg.evaluate(() => window.orbiflow.path.get().rate);
     await pg.click('#go2');
@@ -16561,17 +16573,17 @@ section('his note of Tue 8 Dec 2026, 13:35: Play pressed, stopped and pressed ag
     await pg.waitForTimeout(350);
     const g2 = await going(pg, 100);
     ok(back === -4 && went2 && !!g2 && apart(g2.word, words[0] + 180) < 1 && apart(g2.seen, g2.word) < 3,
-      '433: "The other way" pressed on the card between a stop and a press: Play goes back along the line it came on, a half turn from its heading',
+      '433: the other way set between a stop and a press: Play goes back along the line it came on, a half turn from its heading',
       `(the pace ×${back}; it went ${Number.isFinite(words[0]) ? words[0].toFixed(1) : '?'} degrees by the page's word, now ${g2 && Number.isFinite(g2.word) ? g2.word.toFixed(1) : '?'}; by the picture ${Number.isFinite(seen[0]) ? seen[0].toFixed(1) : '?'}, now ${g2 && Number.isFinite(g2.seen) ? g2.seen.toFixed(1) : '?'})`);
-    // the pace's slider moved under the slide that goes on: the same line at another pace; and "The other way"
-    // pressed under it: the slide turns round on its line
+    // the pace's slider moved under the slide that goes on: the same line at another pace; and the other way set
+    // under it: the slide turns round on its line
     // (the pace is read over a tenth of a second at four times, where one late frame is a sixth of the way: half the
     // pace is taken as 0.3 to 0.75 of it. A slide that does not take the new pace reads 1.)
     let rate3 = 0;
     await card(async () => { rate3 = await pace(0.5); });
     await pg.waitForTimeout(250);
     const g3 = await going(pg, 200);
-    await pg.click('#path-rev');
+    await pg.evaluate(() => { const p = window.orbiflow.path.get(); window.orbiflow.path.set({ ...p, rate: -p.rate }); });
     await pg.waitForTimeout(250);
     const g4 = await going(pg, 200);
     const rate4 = await pg.evaluate(() => window.orbiflow.path.get().rate);
@@ -16668,10 +16680,10 @@ section('his note of Wed 9 Dec 2026, 13:41: Play\'s pace goes up to sixteen time
     await slide(P, 0.03);
     s = await P.evaluate(P0);
     ok(s.path.rate === 1 && !/rate=/.test(s.addr) && !!s.play && Math.abs(s.play.v - v1) < 1e-12, 'near nought it still holds the page\'s own pace');
-    // -- the other way at sixteen times
-    await slide(P, 2); await P.click('#path-rev'); await waitFrames(P, 4);
+    // -- the other way at sixteen times (a pace below nought: the card has no key for it since Fri 11 Dec 2026)
+    await slide(P, 2); await P.evaluate(() => { const p = window.orbiflow.path.get(); window.orbiflow.path.set({ ...p, rate: -p.rate }); }); await waitFrames(P, 4);
     s = await P.evaluate(P0);
-    ok(s.path.rate === -16 && /rate=-16/.test(s.addr) && await out(P) === '×16' && !!s.play && Math.abs(s.play.v / v1 - 16) < 1e-9 && await P.inputValue('#path-rate') === '2', 'The other way at sixteen times: the address says rate=-16, the slider stays at its end', `(${s.addr})`);
+    ok(s.path.rate === -16 && /rate=-16/.test(s.addr) && await out(P) === '×16' && !!s.play && Math.abs(s.play.v / v1 - 16) < 1e-9 && await P.inputValue('#path-rate') === '2', 'the other way at sixteen times: the address says rate=-16, the slider stays at its end', `(${s.addr})`);
     await xc.close();
   }
   { // -- an address
@@ -20564,6 +20576,252 @@ section('his note of Mon 7 Dec 2026, 21:16: in a viewer\'s frame the page is dar
     ok(up && st.sig === '333' && errs.length === 0, 'a page that is refused every read of its two stores starts all the same, with its surface up and no error', `(started: ${up ? 'yes' : 'NO'}; ${st.sig}; errors: ${errs.length ? errs[0].slice(0, 120) : 'none'})`);
     await ctx.close();
   }
+});
+
+section('his notes of Fri 11 Dec 2026, 20:22 to 22:06, from the iPad and the Pixel 10: an unfolding\'s sheet is solid ("make it, solid, no transparency"); what stands behind the figure is not seen ("if they\'re behind, I shouldn\'t be able to see them"); D shows the debug bar; a press outside Time + Color shuts it; a permutation\'s wire begins at either row; a line that a finger brought up goes by itself; a cut\'s slider leaves the pattern where it is ("don\'t do it automatically"); Play\'s card is a pace and a dial ("it\'s too wordy")', async () => {
+  const err0 = errors.length;
+  const desk = { viewport: { width: 1180, height: 820 } };
+  const upUnfold = (P) => P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 40000 }).then(() => true, () => false);
+  /** The picture in the Surface's box turned: dragged px to the right with the mouse, in a dozen moves, and left to rest. */
+  const turn = async (P, px, sel = '#stage3', atY = 0.5) => {
+    const b = await P.locator(sel).boundingBox(), x0 = b.x + b.width / 2, y0 = b.y + b.height * atY;
+    await P.mouse.move(x0, y0); await P.mouse.down();
+    for (let i = 1; i <= 12; i++) { await P.mouse.move(x0 + (px * i) / 12, y0); await P.waitForTimeout(16); }
+    await P.waitForTimeout(250); await P.mouse.up(); await P.waitForTimeout(900);
+  };
+
+  // ---- 22:06: the sheet of an unfolding is solid. One of each engine and kind of sheet (a kaleidoscope, a pillow,
+  // a torus, a tube, a band, a pouch with a cone point, handles, funnels, a rosette, of the sphere, the plane and the
+  // hyperbolic plane), at its fold and at its pattern: the view says so, and the renderer drew it so, the nearest
+  // sheet alone with nothing sorted behind it. The two that pass through themselves keep their clear sheet.
+  {
+    const { ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=*532&tab=surface&unf=1', true, true);
+    const us = () => P.evaluate(() => window.orbiflow.unfold.state());
+    const bad = [], said = [];
+    for (const [sig, solid] of [['*532', true], ['532', true], ['2222', true], ['o', true], ['**', true], ['*x', true], ['237', true], ['*237', true], ['3*4', true], ['o2', true], ['fff', true], ['5.', true], ['*5.', true], ['xx', false], ['22x', false]]) {
+      for (const at of [0.2, 1]) {
+        await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=' + at); await P.reload();
+        if (!(await upUnfold(P))) { bad.push(`${sig} at ${at}: the view did not open`); continue; }
+        await waitFrames(P, 3);
+        const u = await us();
+        if (!(u.solid === solid && !!u.stats && u.stats.solid === solid && u.nonFinite === 0 && (solid ? u.stats.sortMs === 0 : true))) bad.push(`${sig} at ${at}: solid ${u.solid}, drawn so ${u.stats && u.stats.solid}, ${u.stats && u.stats.sortMs} ms of sorting`);
+      }
+      said.push(sig);
+    }
+    ok(bad.length === 0 && said.length === 15, 'the sheet of an unfolding is solid, at its fold and at its pattern, and is drawn so, the nearest sheet alone with nothing sorted behind it: a kaleidoscope, a pillow, a torus, a tube, a band, a pouch, handles, funnels and a rosette, of the sphere, the plane and the hyperbolic plane; the Klein bottle and the cross-cap, which pass through themselves, keep their clear sheet', bad.length ? bad.join('; ') : `(${said.join(' ')})`);
+    // (the globe of ∗532 turned half round: the tile it began with is at the back, and its three marks with it)
+    await P.goto(baseFor() + '#k=*532&tab=surface&unf=1'); await P.reload(); await upUnfold(P); await waitFrames(P, 4);
+    const m0 = await us();
+    const seen = [];
+    for (let i = 0; i < 6; i++) { await turn(P, 100); seen.push((await us()).marks.length); }
+    await P.click('#reset3'); await P.waitForTimeout(900); await waitFrames(P, 3);
+    const m2 = await us();
+    ok(m0.marksOf === 3 && m0.marks.length === 3 && Math.min(...seen) === 0 && Math.max(...seen) <= 3 && m2.marks.length === 3,
+      'a mark behind the sheet is not seen: the three marks of ∗532\'s first tile are there as the globe opens, none of them while that tile is at the back of the globe, and all three again when the view is put back', `(seen ${m0.marks.length} of ${m0.marksOf}; turned on by a hundred pixels six times: ${seen.join(' ')}; put back: ${m2.marks.length})`);
+    await xc.close();
+  }
+
+  // ---- 22:03: the Surface's own labels. On oo, while cutting, the four names of the handles' ends and the two
+  // numbers of their cuts are all there from the front; as the figure is turned once round, a name is there only
+  // while nothing of the figure stands in front of it, and none is faint: a label is seen whole or not at all. On the
+  // pillow 2222 likewise: a cone point that the ball hides has no name (it had a faint one, drawn through the ball).
+  {
+    const labs = (P) => P.evaluate(() => [...document.querySelectorAll('#labels3 > .fig-label')].filter((el) => getComputedStyle(el).visibility !== 'hidden' && (el.textContent || el.querySelector('svg'))).map((el) => ({ t: el.textContent || '·', cut: el.classList.contains('is-cut'), op: el.style.opacity === '' ? 1 : Number(el.style.opacity) })));
+    const rows = [], said = [];
+    for (const [sig, want] of [['oo', 4], ['2222', 4]]) {
+      const { ctx: xc, page: P } = await open(desk, 'k=' + sig + '&tab=surface', true, false);
+      await rest(P); await waitFrames(P, 6);
+      const first = await labs(P), names0 = first.filter((l) => !l.cut).length;
+      const counts = [], faint = [];
+      for (let i = 0; i < 12; i++) {
+        await turn(P, 80, '#c3', 0.82); await rest(P);
+        const l = await labs(P);
+        counts.push(l.filter((x) => !x.cut).length);
+        for (const x of l) if (x.op < 0.99) faint.push(`${x.t} at ${x.op}`);
+      }
+      await P.click('#reset3'); await P.waitForTimeout(900); await rest(P);
+      const back = (await labs(P)).filter((l) => !l.cut).length;
+      said.push(`${sig}: ${names0} names, then ${counts.join(' ')}, put back ${back}`);
+      if (!(names0 === want && first.every((l) => l.op >= 0.99) && Math.min(...counts) < want && Math.max(...counts) <= want && faint.length === 0 && back === want)) rows.push(`${sig}: ${names0} names at first, ${counts.join(' ')} as it turned, ${back} put back; faint: ${faint.slice(0, 4).join(', ') || 'none'}`);
+      await xc.close();
+    }
+    ok(rows.length === 0, 'a label that stands behind the figure is not seen: on oo and on 2222, while cutting, every name is there from the front; turned once round in twelve steps, some are gone while a handle or the ball stands in front of them, none is ever faint, and all are back when the view is put back', rows.length ? rows.join('; ') : `(${said.join('; ')})`);
+  }
+
+  // ---- 21:51: D shows and hides the debug bar; not while a field has the keyboard; the chord still does
+  {
+    const { ctx: xc, page: P } = await open(desk, 'k=333', true, true);
+    await rest(P);
+    const bar = () => P.evaluate(() => !document.documentElement.classList.contains('no-topline') && document.querySelector('.fps-row').getClientRects().length > 0);
+    await P.evaluate(() => document.activeElement && document.activeElement.blur());
+    const b0 = await bar();
+    await P.keyboard.press('d'); await waitFrames(P, 2);
+    const b1 = await bar();
+    await P.keyboard.press('Shift+D'); await waitFrames(P, 2);
+    const b2 = await bar();
+    await P.focus('#custom-in'); await P.keyboard.press('d'); await waitFrames(P, 2);
+    const b3 = await bar(), inField = await P.evaluate(() => document.activeElement && document.activeElement.id);
+    await P.evaluate(() => document.activeElement && document.activeElement.blur());
+    await P.keyboard.press(process.platform === 'darwin' ? 'Meta+d' : 'Control+d'); await waitFrames(P, 2);
+    const b4 = await bar();
+    const title = await P.getAttribute('#fps-hide', 'title');
+    ok(b1 === !b0 && b2 === b0 && inField === 'custom-in' && b3 === b0 && b4 === !b0 && /press D/.test(title || ''), 'D alone shows and hides the debug bar, with the skips and the ghosts on it; a D typed into the signature\'s field does not; with Cmd or Ctrl it does as before; the bar\'s own key says so', `(the bar ${b0}; after D ${b1}; after D again ${b2}; typed in the field ${b3}; with the chord ${b4}; "${title}")`);
+    await xc.close();
+  }
+
+  // ---- Time + Color: 21:57, a press outside the card shuts it; 21:55, a wire of a permutation may be begun at
+  // either row; 20:49, on a touch screen the line of a generator that a finger brought up goes by itself
+  {
+    const { ctx: xc, page: P } = await open(desk, 'k=22x&print=clocks', true, true);
+    await settled(P);
+    const card = () => P.evaluate(() => window.orbiflow.tcCard());
+    await P.evaluate(() => window.orbiflow.tcCard('color')); await waitFrames(P, 6);
+    const c0 = await card();
+    // (a press inside the card leaves it; one on the picture shuts it)
+    await P.click('#tc-tab-time'); await waitFrames(P, 3);
+    const c1 = await card();
+    const pic = await P.locator('.stage-disc').boundingBox();
+    await P.mouse.click(pic.x + 40, pic.y + pic.height - 40); await waitFrames(P, 4);
+    const c2 = await card();
+    // (and the key that opens it does not shut it and open it again: the list of prints, then its key Time + Color)
+    await P.click('#print-pick'); await waitFrames(P, 4);
+    await P.click('#print-tc'); await waitFrames(P, 6);
+    const c3 = await card();
+    await P.keyboard.press('Escape'); await waitFrames(P, 3);
+    const c4 = await card();
+    ok(c0.open && c1.open && c1.tab === 'time' && !c2.open && c3.open && !c4.open, 'a press outside the card of Time + Color shuts it, as its cross and Escape do; a press inside it does not, and its own key in the list of prints opens it', `(open ${c0.open}; after a press on its Time tab ${c1.open}; after a press on the picture ${c2.open}; by its key ${c3.open}; after Escape ${c4.open})`);
+
+    // (a wire begun below: three colours, any permutation; the lower colour is pressed first and stands armed, then the upper one goes to it)
+    await P.evaluate(() => window.orbiflow.tcCard('color')); await waitFrames(P, 6);
+    await P.click('[data-act="n"][data-val="3"]'); await waitFrames(P, 6);
+    await P.check('#tc-generic'); await waitFrames(P, 8);
+    const w0 = await card();
+    const dot = (row, i) => `.tc-wires[data-gen="0"] [data-${row}="${i}"]`;
+    await P.click(dot('bot', 2)); await waitFrames(P, 4);
+    const armedBot = await P.evaluate((q) => { const e = document.querySelector(q); return !!e && e.classList.contains('armed'); }, dot('bot', 2));
+    const w1 = await card();
+    await P.click(dot('top', 0)); await waitFrames(P, 6);
+    const w2 = await card();
+    // (and the way it was: the upper colour first)
+    await P.click(dot('top', 1)); await waitFrames(P, 4);
+    const armedTop = await P.evaluate((q) => { const e = document.querySelector(q); return !!e && e.classList.contains('armed'); }, dot('top', 1));
+    await P.click(dot('bot', 1)); await waitFrames(P, 6);
+    const w3 = await card();
+    // (a second press on the armed colour lets it go)
+    await P.click(dot('bot', 0)); await waitFrames(P, 3); await P.click(dot('bot', 0)); await waitFrames(P, 3);
+    const w4 = await card();
+    const perm = (c) => (c.gens && c.gens[0] ? c.gens[0].perm : '?');
+    ok(w0.generic && w0.n === 3 && perm(w0) === 'e' && armedBot && w1.armed && w1.armed.j === 2 && w1.armed.i === undefined && perm(w1) === 'e' && perm(w2) === '(1 3)' && !w2.armed && armedTop && perm(w3) === '(1 3)' && w4.armed === null,
+      'in "Any permutation" a wire is begun at either row: a colour of the lower row pressed first stands armed and changes nothing, and the colour of the upper row pressed next goes to it; the upper one first works as it did; a second press on an armed colour lets it go', `(${perm(w0)}; the lower 3 armed: ${armedBot}, ${JSON.stringify(w1.armed)}, still ${perm(w1)}; then the upper 1: ${perm(w2)}; the upper 2 armed ${armedTop}, to the lower 2: ${perm(w3)}; armed at the end ${JSON.stringify(w4.armed)})`);
+    await xc.close();
+  }
+  {
+    // (a finger: the Pixel 10. A tap on a generator's name brings its picture up over the pattern; it goes by itself.)
+    const phone = pickDevices('pixel-10')[0];
+    const { ctx: xc, page: P } = await open(contextOf(phone), 'k=*632&print=clocks', true, true);
+    await settled(P);
+    await P.evaluate(() => window.orbiflow.tcCard('time')); await waitFrames(P, 6);
+    const over = () => P.evaluate(() => { const c = document.getElementById('tc-over'), s = window.orbiflow.tcCard(); return { shown: !!c && !c.hidden, pinned: s.pinned, hover: s.hover, open: s.open }; });
+    const name = await P.locator('.tc-gen[data-gen="0"] .tc-name').boundingBox();
+    await P.touchscreen.tap(name.x + name.width / 2, name.y + name.height / 2); await waitFrames(P, 6);
+    const t1 = await over();
+    await P.waitForTimeout(1200);
+    const t2 = await over();
+    await P.waitForTimeout(2200);
+    const t3 = await over();
+    // (a value tapped: the keyboard is in that row then, and its line came up and stayed for good)
+    const chip = await P.locator('[data-act="time"][data-gen="1"]').first().boundingBox();
+    await P.touchscreen.tap(chip.x + chip.width / 2, chip.y + chip.height / 2); await waitFrames(P, 6);
+    const t4 = await over();
+    await P.waitForTimeout(3400);
+    const t5 = await over();
+    ok(t1.open && t1.pinned === 0 && t1.shown && t2.shown && t3.pinned === -1 && !t3.shown && t4.shown && !t5.shown && t5.open,
+      'on a touch screen the line of a generator that a finger brought up, by a tap on its name or on one of its values, is there for a moment and then goes by itself, the card staying open ("it leaves the mirror line hanging forever ... it should, maybe disappear after a bit")', `(tapped on its name: shown ${t1.shown}; 1.2 s on ${t2.shown}; 3.4 s on ${t3.shown}; a value tapped ${t4.shown}; 3.4 s on ${t5.shown})`);
+    await xc.close();
+    // (under a mouse the line stays as long as the pointer is on the row)
+    const { ctx: xd, page: D } = await open(desk, 'k=*632&print=clocks', true, true);
+    await settled(D);
+    await D.evaluate(() => window.orbiflow.tcCard('time')); await waitFrames(D, 6);
+    await D.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(D, 6);
+    const h1 = await D.evaluate(() => !document.getElementById('tc-over').hidden);
+    await D.waitForTimeout(3400);
+    const h2 = await D.evaluate(() => !document.getElementById('tc-over').hidden);
+    ok(h1 && h2, 'under a mouse it stays while the pointer is on the generator\'s row, as it did', `(shown ${h1}; 3.4 s on ${h2})`);
+    await xd.close();
+  }
+
+  // ---- 21:59: a slider of a cut that is at the rim of the pattern leaves the pattern where it is. The page says
+  // where the cut is and lights the target on its card; the target brings the cut to the middle, as it did.
+  {
+    // (his own state of oo33 from the section on its collars: its card 2 is the waist of the second handle, at the rim)
+    const { ctx: xc, page: P } = await open({ viewport: { width: 1440, height: 1000 } }, 'k=oo33&p=bBc.0ad.cde.e1A&c=2_0.264_1_o0/2_0_2_o1/3.6_0.13428_0/2.17_-0.218_3/7.10763_-0.22626_0&print=chain&a=1.703_-1.8401_-0.1832_0.5611_0_0&v=2_2.9458910147_1.0816600607_3.0690270852&eye=0.008_-0.115_1&g=A1bBd-x-nfs2xrrfe9at000r0011rinzr02ejmgpuqxfr7eo3prph.da0-0-zzzi00r0062y74gpzy9dqjn4xhw_a6swb000dv6m');
+    await rest(P);
+    const cuts = (await state(P)).cuts.map((c) => c.id);
+    const off = (id) => P.evaluate((id) => { let best = 9; for (const l of window.orbiflow.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, id);
+    const place = () => P.evaluate(() => window.orbiflow.model().st.view.join());
+    // (the cut whose line is farthest from the middle: its sliders show nothing where the pattern stands)
+    let far = cuts[0], farOff = 0;
+    for (const id of cuts) { const o = await off(id); if (o > farOff) { farOff = o; far = id; } }
+    // (the cuts are tabs: its card is opened first, as a hand would, so that its sliders and its target are in sight)
+    const cardOf = `#cards .card[data-cut="${far}"]`;
+    if ((await P.getAttribute(cardOf, 'data-open')) !== '1') { await P.click(cardOf + ' .card-pick'); await rest(P); }
+    const keySeen = await P.locator(cardOf + ' .show').isVisible(), slSeen = await P.locator('#tw' + far).isVisible();
+    const at0 = await place();
+    const lit =() => P.evaluate((id) => { const c = [...document.querySelectorAll('#cards .card')].find((x) => x.dataset.cut === String(id)), k = c && c.querySelector('.show'); return { far: !!k && k.dataset.far === '1', flash: !!k && k.classList.contains('flash'), others: [...document.querySelectorAll('#cards .card .show[data-far="1"]')].length }; }, far);
+    await P.evaluate((id) => { const el = document.getElementById('tw' + id); el.value = String(Number(el.value) + 0.02); el.dispatchEvent(new Event('input', { bubbles: true })); }, far);
+    await P.waitForTimeout(120);
+    const going = (await state(P)).gliding;
+    await P.evaluate((id) => { const el = document.getElementById('tw' + id); el.dispatchEvent(new Event('change', { bubbles: true })); }, far);
+    await settled(P); await waitFrames(P, 4);
+    const at1 = await place(), off1 = await off(far), said = (await P.textContent('#status')) || '', l1 = await lit();
+    // (the target on its card: the pattern slides there, and the page says so)
+    await P.click(cardOf + ' .show');
+    // (the slide sets out at the next frame and takes four tenths of a second)
+    await P.waitForFunction(() => window.orbiflow.state().gliding != null, null, { timeout: 3000 }).catch(() => null);
+    await P.waitForFunction(() => window.orbiflow.state().gliding == null, null, { timeout: 8000 }).catch(() => null);
+    await settled(P); await waitFrames(P, 4);
+    const off2 = await off(far), said2 = (await P.textContent('#status')) || '', l2 = await lit();
+    ok(farOff > 1.2 && keySeen && slSeen && going == null && Math.abs(off1 - farOff) < 0.2 && /at the rim of the pattern/.test(said) && /target/.test(said) && !/has slid|slid to/.test(said) && l1.far && l1.flash && l1.others === 1
+        && off2 < 0.05 && /runs through the middle/.test(said2) && !l2.far,
+      'a slider of a cut whose line is at the rim of the pattern leaves the pattern where it is: the page says that the cut is at the rim and names the target on its card, which is lit and flashes; the target then brings the cut to the middle, and is lit no more', `(the cut's line ${farOff.toFixed(2)} from the middle; its Twist moved: gliding ${going}, the line still ${off1.toFixed(2)} off${at1 === at0 ? '' : ' (the model names its view anew for the reshaped surface)'},"${said.slice(0, 90)}", lit ${l1.far}; the target pressed: ${off2.toFixed(3)} off, "${said2.slice(0, 60)}")`);
+    await xc.close();
+  }
+
+  // ---- 20:22 and 20:42: the card under the Play key held is a pace and, on a wallpaper, the dial of directions
+  {
+    const rows = [], said = [];
+    for (const [dev, sig, dial] of [['ipad-chrome', '333', true], ['pixel-10', '333', true], ['ipad-chrome', '237', false], ['pixel-10', '*532', false]]) {
+      const device = pickDevices(dev)[0];
+      const { ctx: xc, page: P } = await open(contextOf(device), 'k=' + sig, true, true);
+      await rest(P);
+      await P.evaluate(() => window.orbiflow.path.open()); await waitFrames(P, 6);
+      const g = await P.evaluate(() => {
+        const p = document.getElementById('path-pop'), b = p.getBoundingClientRect(), s = window.orbiflow.path.state();
+        return { open: s.open, dir: s.dirShown, words: s.words, box: [b.left, b.top, b.right, b.bottom], vw: window.innerWidth, vh: window.innerHeight,
+          keys: [...p.querySelectorAll('button, a, input:not([type=range])')].filter((e) => e.getClientRects().length).length, range: p.querySelectorAll('input[type=range]').length,
+          gone: ['path-rev', 'path-copy', 'path-link', 'path-own', 'path-said', 'path-way-row'].filter((id) => document.getElementById(id)).join(' '), head: !!p.querySelector('.path-head'), label: p.getAttribute('aria-label'), title: document.getElementById('go2').title };
+      });
+      said.push(`${dev} ${sig}: "${g.words}"${g.dir ? ' and the dial' : ''}`);
+      if (!(g.open && g.dir === dial && /^Pace×[\d.]+$/.test(g.words) && g.keys === 0 && g.range === 1 && g.gone === '' && !g.head && g.box[0] >= 0 && g.box[2] <= g.vw + 0.5 && g.box[3] <= g.vh + 0.5 && !/path|link/i.test(g.label + g.title)))
+        rows.push(`${dev} ${sig}: open ${g.open}, the dial ${g.dir}, words "${g.words}", ${g.keys} keys, still there: ${g.gone || 'none'}${g.head ? ', a head' : ''}; box ${g.box.map((x) => Math.round(x)).join(',')} in ${g.vw}×${g.vh}; "${g.label}", "${g.title}"`);
+      if (dial && dev === 'ipad-chrome') {
+        // (the dial takes a line both ways: a press near a tick, and near the tick across from it)
+        const st0 = await P.evaluate(() => ({ p: window.orbiflow.path.get(), t: window.orbiflow.path.state().ticks }));
+        const d = await P.locator('#path-dial').boundingBox(), up = st0.t.find((t) => t > 60 && t < 120) ?? st0.t[1], at = (deg) => [d.x + d.width / 2 + 0.4 * d.width * Math.cos((deg * Math.PI) / 180), d.y + d.height / 2 - 0.4 * d.height * Math.sin((deg * Math.PI) / 180)];
+        await P.mouse.click(...at(up)); await waitFrames(P, 4);
+        const p1 = await P.evaluate(() => window.orbiflow.path.get());
+        await P.mouse.click(...at((up + 180) % 360)); await waitFrames(P, 4);
+        const p2 = await P.evaluate(() => window.orbiflow.path.get());
+        await P.fill('#path-rate', '1'); await waitFrames(P, 4);
+        const p3 = await P.evaluate(() => ({ p: window.orbiflow.path.get(), addr: location.hash, words: window.orbiflow.path.state().words }));
+        if (!(st0.p.dir === null && p1.dir === up && p2.dir === (up + 180) % 360 && p3.p.rate === 4 && /rate=4/.test(p3.addr) && /dir=/.test(p3.addr) && p3.words === 'Pace×4')) rows.push(`${dev} ${sig}: the dial at ${up}: ${JSON.stringify(p1)}, across: ${JSON.stringify(p2)}; the pace: ${JSON.stringify(p3.p)}, "${p3.words}", ${p3.addr}`);
+      }
+      await xc.close();
+    }
+    ok(rows.length === 0, 'the card under the Play key held is a pace and, on a wallpaper, the dial of its directions, and nothing else: no head, no key "The other way", no link to copy, no "The page\'s own", and its words are "Pace" and the pace; whole on the screen at the iPad\'s size and at the Pixel 10\'s; the dial takes a line either way and the address carries pace and line', rows.length ? rows.join('; ') : `(${said.join('; ')})`);
+  }
+
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 });
 
 section('his note of Mon 7 Dec 2026, 21:28: a mouse\'s wheel spun fast zooms all the way ("sometimes zooming in out, and other times ... rotating"): a notch the system speeds up is no trackpad', async () => {

@@ -302,7 +302,7 @@ export function unfoldLines(scene, k = 1, look = DAY_LOOK) {
   }
   pushBaseEdges(lines, scene, k, look, (e) => seamColour(look, e));
   for (const p of scene.axis) lines.push({ points: p, color: ink, width: WIDTHS.axis * thin, dashed: true, xray: 0.7 });
-  return lines;
+  return linesThrough(scene, lines);
 }
 
 export const labelFade = (d) => smooth((d - LABEL_FADE[0]) / (LABEL_FADE[1] - LABEL_FADE[0]));
@@ -348,11 +348,26 @@ export function paperMix(fold, t = 1) {
   return fold.mirrored === true ? 1 : 0;
 }
 /**
+ * A sheet is solid: nothing shows through it, and what lies behind it is not seen. His note of Fri 11 Dec 2026,
+ * 22:06, on ∗532: "the ball has opacity I think that's unnecessary. Generally speaking, the unfolding shapes, I
+ * don't need opacity unless it has internal surfaces like Klein bottle, but generally make it, solid, no
+ * transparency." Not so a shape that passes through itself, The Folding's Klein bottle and its cross-cap: such a
+ * sheet stays a little clear as it was, and its lines show through it, the double line among them.
+ */
+export const sheetIsSolid = (scene) => !!scene && !(scene.group && (scene.group.fold === 'klein' || scene.group.fold === 'crosscap'));
+/** The lines as the sheet shows them: through a solid one, none. */
+export function linesThrough(scene, lines) {
+  if (sheetIsSolid(scene)) for (const l of lines) l.xray = 0;
+  return lines;
+}
+/**
  * The renderer's style for the sheet at t. With a print: The Folding's paper, front teal and back sand in two tones
- * each, nearly opaque. Without one (a print that could not be made): its plain translucent sheet.
+ * each; solid, or nearly opaque where the shape passes through itself (sheetIsSolid). Without a print (one that
+ * could not be made): its plain sheet, solid or translucent likewise.
  */
 export function paperOf(scene, t = 1, look = null, tone = 1) {
   const m = paperMix(scene.fold, t), mix = (a, b) => a.map((c, i) => c * (1 - m) + b[i] * m);
+  const solid = sheetIsSolid(scene), PRINT_OP = solid ? 1 : PRINT_OPACITY, PLAIN_OP = solid ? 1 : SURFACE_OPACITY;
   if (look && look.outside && look.inside) {
     // The page's look. The Folding's rule is kept (a sheet with two sides, and a tile that ends turned over swaps
     // them), its colours are not: the side of the sheet that the closed surface shows the eye is the figure's
@@ -371,22 +386,22 @@ export function paperOf(scene, t = 1, look = null, tone = 1) {
     const key = 'page|' + scene.id + '|' + m.toFixed(4) + '|' + clamp01(tone).toFixed(3) + '|' + [...top[0], ...under[0], ...(fade ? fade.c : [])].map((x) => x.toFixed(3)).join(',');
     if (scene.print) {
       if (!scene.printU) scene.printU = printUniforms(scene.print);
-      return { key, printKey: 'print|' + scene.id, colours: { opacity: PRINT_OPACITY, fade, ...cols }, style: { print: scene.printU, opacity: PRINT_OPACITY, fade, ...cols } };
+      return { key, printKey: 'print|' + scene.id, colours: { opacity: PRINT_OP, fade, ...cols }, style: { print: scene.printU, opacity: PRINT_OP, fade, ...cols } };
     }
-    const plain = { opacity: PRINT_OPACITY, fade, front: cols.printFront[0], back: cols.printBack[0] };
+    const plain = { opacity: PRINT_OP, fade, front: cols.printFront[0], back: cols.printBack[0] };
     return { key, printKey: 'plain|' + scene.id, colours: plain, style: { print: null, ...plain } };
   }
   if (scene.print) {
     return {
       key: 'print|' + scene.id + '|' + m.toFixed(4),
       style: {
-        print: scene.printU || printUniforms(scene.print), opacity: PRINT_OPACITY,
+        print: scene.printU || printUniforms(scene.print), opacity: PRINT_OP,
         printFront: [mix(PRINT_FRONT_RGB[0], PRINT_BACK_RGB[0]), mix(PRINT_FRONT_RGB[1], PRINT_BACK_RGB[1])],
         printBack: [mix(PRINT_BACK_RGB[0], PRINT_FRONT_RGB[0]), mix(PRINT_BACK_RGB[1], PRINT_FRONT_RGB[1])],
       },
     };
   }
-  return { key: 'plain|' + scene.id + '|' + m.toFixed(4), style: { print: null, opacity: SURFACE_OPACITY, front: mix(SURFACE_FRONT, SURFACE_BACK), back: mix(SURFACE_BACK, SURFACE_FRONT) } };
+  return { key: 'plain|' + scene.id + '|' + m.toFixed(4), style: { print: null, opacity: PLAIN_OP, front: mix(SURFACE_FRONT, SURFACE_BACK), back: mix(SURFACE_BACK, SURFACE_FRONT) } };
 }
 
 // ---- the pattern: the tile's copies round it (replicate.js, tiling3d.js) -------------------------------------------
@@ -427,7 +442,7 @@ export function mapTiling(scene, u) {
  * tile's own bold edges.
  */
 export function tilingLines(scene, u, k = 1, look = DAY_LOOK) {
-  if (scene.hyp) return tilingLinesHyp(scene, u, k, look);
+  if (scene.hyp) return linesThrough(scene, tilingLinesHyp(scene, u, k, look));
   const T = tilingOf(scene), lines = [], thin = Math.max(k, 0.85), ink = look.ink;
   const ca = creaseAlpha(scene, 0) * (1 - smooth(u / CREASE_GONE));
   if (ca > 0.004) for (const c of scene.creases) lines.push({ points: c.out, color: CREASE_RGB, width: WIDTHS.crease * thin, alpha: ca, dashed: true, xray: 0.5 });
@@ -439,7 +454,7 @@ export function tilingLines(scene, u, k = 1, look = DAY_LOOK) {
   }
   for (const L of T.outlines) if (L.shown && L.mirror) lines.push({ points: L.out, color: look.mirror || ink, width: WIDTHS.copyMirror * thin, xray: L.under ? 0 : 0.3 });
   pushBaseEdges(lines, scene, k, look, (e) => seamColour(look, e));
-  return lines;
+  return linesThrough(scene, lines);
 }
 
 /**

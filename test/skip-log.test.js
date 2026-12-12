@@ -2771,7 +2771,12 @@ test('debug top-line mode: owner device-ID allowlist, URL params, localStorage, 
   const tpl = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
   const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
   assert.match(tpl, /id="fps-hide"[^>]*aria-label="Hide debug bar"/);
-  assert.match(tpl, /title="Hide debug bar \(add \?debug=1 or press Cmd\/Ctrl\+D to bring back\)"/);
+  // (D alone brings it back since his note of Fri 11 Dec 2026, 21:51: "Pressing D on iPad and other keyboards should
+  //  enable the debug mode, which shows the skips and ghosts"; the chord with Cmd or Ctrl is kept, page-meter.js)
+  assert.match(tpl, /title="Hide debug bar \(press D to bring it back\)"/);
+  const meterSrc = fs.readFileSync(new URL('../src/page-meter.js', import.meta.url), 'utf8');
+  assert.match(meterSrc, /const alone = !ev\.altKey && !ev\.metaKey && !ev\.ctrlKey && !typing\(document\.activeElement\);/, 'D alone, and not while a field has the keyboard');
+  assert.match(meterSrc, /const chord = !ev\.altKey && !ev\.shiftKey && \(APPLE_KEYS \? ev\.metaKey && !ev\.ctrlKey : ev\.ctrlKey && !ev\.metaKey\);/, 'the chord as it was');
   assert.match(css, /\.fps-row\s*\{[^}]*height:\s*16px/);
   assert.match(css, /\.fps-hide\s*\{[^}]*pointer-events:\s*auto/);
   assert.match(css, /html\.full\s+\.fps-hide\s*\{\s*display:\s*none;\s*\}/);

@@ -215,6 +215,53 @@ export function computeMeshSanity(verts, vertCount, idx, idxCount, pose = null) 
  * Pure feature picker for 3D Surface stage: tests handle tubes, interior/ball spikes, crosscaps, necks/mirrors/crowns,
  * and visible feature label boxes with silhouette-aware back-limb tolerance and transitive front/proximity ranking.
  */
+/**
+ * Does a part of the figure stand between the eye (ex, ey, ez) and the point (px, py, pz)? A ball of another piece;
+ * the point's own piece's ball, when the point is on the far side of it (on the near side a neck's label may stand
+ * inside the ball's sphere, where the neck has opened it); or a handle's tube, taken as thick as its waist all
+ * along. self: the id of the point's piece (-1: none); selfTube: the index of a tube that does not count.
+ */
+export function labelCovered(ex, ey, ez, px, py, pz, pieces, tubes, self = -1, selfTube = -1) {
+  const vx = px - ex, vy = py - ey, vz = pz - ez, far = Math.hypot(vx, vy, vz);
+  if (!(far > 1e-9)) return false;
+  const dx = vx / far, dy = vy / far, dz = vz / far, reach = far - 0.05;
+  for (let i = 0; i < (pieces ? pieces.length : 0); i++) {
+    const q = pieces[i];
+    if (q.shape && q.shape !== 'ball') continue;
+    const ocx = ex - q.c[0], ocy = ey - q.c[1], ocz = ez - q.c[2];
+    // (its own ball: only a point on the half of the ball turned from the eye)
+    if (q.id === self && (px - q.c[0]) * ocx + (py - q.c[1]) * ocy + (pz - q.c[2]) * ocz >= 0) continue;
+    const b = ocx * dx + ocy * dy + ocz * dz;
+    const disc = b * b - (ocx * ocx + ocy * ocy + ocz * ocz - q.R * q.R);
+    if (disc > 0) {
+      const hit = -b - Math.sqrt(disc);
+      if (hit > 0 && hit < reach) return true;
+    }
+  }
+  for (let ti = 0; ti < (tubes ? tubes.length : 0); ti++) {
+    const t = tubes[ti], path = t && t.path;
+    if (ti === selfTube || !path || path.length < 2 || !(t.rho > 0)) continue;
+    const r2 = (0.9 * t.rho) ** 2;
+    for (let k = 0; k + 1 < path.length; k++) {
+      // the nearest that the line of sight, as far as `reach`, comes to this piece of the tube's middle line
+      const a = path[k], c = path[k + 1], ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2];
+      const wx = ex - a[0], wy = ey - a[1], wz = ez - a[2];
+      const uu = ux * ux + uy * uy + uz * uz, ud = ux * dx + uy * dy + uz * dz, uw = ux * wx + uy * wy + uz * wz, dw = dx * wx + dy * wy + dz * wz;
+      const den = uu - ud * ud;
+      let s = den > 1e-12 ? (ud * uw - uu * dw) / den : 0;
+      s = s < 0 ? 0 : s > reach ? reach : s;
+      let tt = uu > 1e-12 ? (uw + s * ud) / uu : 0;
+      tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+      // (the line's nearest point to that point of the piece, once more: the first was for the whole line)
+      s = (a[0] + tt * ux - ex) * dx + (a[1] + tt * uy - ey) * dy + (a[2] + tt * uz - ez) * dz;
+      s = s < 0 ? 0 : s > reach ? reach : s;
+      const gx = ex + s * dx - a[0] - tt * ux, gy = ey + s * dy - a[1] - tt * uy, gz = ez + s * dz - a[2] - tt * uz;
+      if (gx * gx + gy * gy + gz * gz < r2) return true;
+    }
+  }
+  return false;
+}
+
 export function pickFeature(x, y, { pose, cam, rectW, rectH, fov = 0.5, tubeLines = [], project, labelBoxes = [], touch = false } = {}) {
   if (!pose || !cam || typeof project !== 'function') return null;
   const spikeR = touch ? 24 : 18;
@@ -904,7 +951,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         if (c.mode !== 2) el.style.transition = 'none';                    // (a smear's faintness is this frame's, not eased into)
         c.mode = 2; c.qx = NaN; c.qy = NaN; c.rawX = qx; c.rawY = qy; c.way = way;
         el.style.transform = `translate(${mx}px, ${my}px) translate(-50%, -50%) rotate(${ang.toFixed(4)}rad) scaleX(${k.toFixed(3)}) rotate(${(-ang).toFixed(4)}rad)`;
-        const op = (away ? 0.28 : 1) * Math.max(MARK_FAINTEST, 1 / k);
+        const op = Math.max(MARK_FAINTEST, 1 / k);
         c.opNum = op; el.style.opacity = op.toFixed(3);
         smearedMarks++; if (way > longestMark) longestMark = way;
         return;
@@ -914,28 +961,19 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         c.qx = qx; c.qy = qy; c.rawX = qx; c.rawY = qy; c.mode = 1;
         el.style.transform = `translate3d(${qx}px, ${qy}px, 0) translate(-50%, -50%)`;
       }
-      const opNum = away ? 0.28 : 1;
+      // (a label whose end points away from the eye was faint, 0.28, and was seen through its own ball. Since his
+      //  note of Fri 11 Dec 2026, 22:03, what stands behind the figure is not seen at all, `covered` below, and
+      //  what is seen is seen whole. `away` still tells a press which of two labels is the nearer one's.)
+      const opNum = 1;
       if (Number.isNaN(c.opNum) || Math.abs(c.opNum - opNum) >= 0.02) { c.opNum = opNum; el.style.opacity = opNum === 1 ? '1' : String(opNum); }
     };
-    // (what stands behind another piece's ball has no label: it would sit on that ball)
-    const covered = (px, py, pz, self) => {
-      const vx = px - ex, vy = py - ey, vz = pz - ez;
-      const far = Math.hypot(vx, vy, vz);
-      if (!(far > 1e-9)) return false;
-      const dx = vx / far, dy = vy / far, dz = vz / far;
-      for (let i = 0; i < pieces.length; i++) {
-        const q = pieces[i];
-        if (q.id === self || (q.shape && q.shape !== 'ball')) continue;
-        const ocx = ex - q.c[0], ocy = ey - q.c[1], ocz = ez - q.c[2];
-        const b = ocx * dx + ocy * dy + ocz * dz;
-        const disc = b * b - (ocx * ocx + ocy * ocy + ocz * ocz - q.R * q.R);
-        if (disc > 0) {
-          const hit = -b - Math.sqrt(disc);
-          if (hit > 0 && hit < far - 0.05) return true;
-        }
-      }
-      return false;
-    };
+    // What stands behind a part of the figure has no label. Behind another piece's ball: it would sit on that ball.
+    // And since his note of Fri 11 Dec 2026, 22:03 ("labels like O1, O2 ... they're rendered even though they're
+    // behind the handles. I think they should be more physical looking, so if they're behind, I shouldn't be able
+    // to see them"): behind its own piece's ball, when it stands on the far side of it, and behind a handle's tube.
+    // (selfTube: the tube a label stands in the middle of, a cut's number, which that tube does not hide.)
+    const tubesNow = S.pose.tubes || [];
+    const covered = (px, py, pz, self, selfTube = -1) => labelCovered(ex, ey, ez, px, py, pz, pieces, tubesNow, self, selfTube);
     for (let pi0 = 0; pi0 < pieces.length; pi0++) {
       const p = pieces[pi0];
       const pieceCones = p.shape === 'plate' && p.plate ? p.plate.interiorCones : p.shape === 'tube' && p.tube ? p.tube.cones : null;
@@ -1002,9 +1040,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         const off = t.rho + 0.17;
         const pieceObj = S.pose.byId && S.pose.byId[e.piece];
         const portEnd = (pieceObj && pieceObj.ends && pieceObj.ends.find((q) => q.key === e.key)) || e;
-        show(e.key, who.name, f.c[0] + f.nv[0] * off, f.c[1] + f.nv[1] * off, f.c[2] + f.nv[2] * off, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', who.color || LABEL_BLACK, false, 0, portEnd);
+        const hx = f.c[0] + f.nv[0] * off, hy = f.c[1] + f.nv[1] * off, hz = f.c[2] + f.nv[2] * off;
+        if (covered(hx, hy, hz, -1)) continue;
+        show(e.key, who.name, hx, hy, hz, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', who.color || LABEL_BLACK, false, 0, portEnd);
       }
-      if (deco.cutNo) show('w' + t.c, deco.cutNo(t.c), t.mid[0], t.mid[1], t.mid[2], 'is-cut', null, false);
+      if (deco.cutNo && !covered(t.mid[0], t.mid[1], t.mid[2], -1, ti)) show('w' + t.c, deco.cutNo(t.c), t.mid[0], t.mid[1], t.mid[2], 'is-cut', null, false);
     }
     for (const [k, el] of labels) {
       if (!wantLabels.has(k)) {
