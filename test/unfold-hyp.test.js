@@ -276,12 +276,13 @@ test('the disc that holds the pattern, worked out without the mesh, is the one t
   }
 });
 
-test('the first leg: a ball with spikes becomes the pillow, a plate of mirrors the tile, a ball with necks the pouch, and the others fade', () => {
-  // (a ball whose mirrors have no corner: unfold-lead.js, necksPlan; test/unfold-lead.test.js holds where its sheet starts)
-  const NECKS = ['23*', '***', '2**'];
+test('the first leg: a ball with spikes becomes the pillow, a plate of mirrors the tile, a ball with necks or a plate with a cone point the pouch, and the others fade', () => {
+  // (a ball whose mirrors have no corner: unfold-lead.js, necksPlan; a plate with one cone point on it: unfold.js,
+  //  conePlateHyp. test/unfold-lead.test.js holds where each one's sheet starts)
+  const NECKS = ['23*', '***', '2**'], CONE_PLATES = ['3*4', '2*23'];
   for (const s of ALL) {
     const sc = sceneOf(s), fig = figureOf(s), place = placeOf(s);
-    const want = PILLOWS.includes(s) ? 'morph' : KALEIDOSCOPES.includes(s) ? 'plate' : NECKS.includes(s) ? 'necks' : 'fade';
+    const want = PILLOWS.includes(s) ? 'morph' : KALEIDOSCOPES.includes(s) ? 'plate' : NECKS.includes(s) ? 'necks' : CONE_PLATES.includes(s) ? 'cone-plate' : 'fade';
     assert.ok(place, s);
     assert.equal(place.kind, want, `${s}: ${place.kind}`);
     assert.equal(leadSecondsOf(place), want === 'fade' ? 1.5 : 2.4);
@@ -333,6 +334,34 @@ test('the first leg: a ball with spikes becomes the pillow, a plate of mirrors t
     assert.deepEqual([leadLook(place, 1).guest, leadLook(place, 1).page, leadLook(place, 1).shape], [1, 0, 1]);
     mapUnfold(sc, 1);
   }
+});
+
+test('a triangle is cut the way round its signature goes: three corners written in any order begin with a motion, as a pillow and as a kaleidoscope', () => {
+  // His note of Fri 11 Dec 2026, 20:54, on ∗642 unfolding: "The transition is clunky. I need smooth transitions for
+  // all examples". The page's figure goes round as the signature is written; the cell was cut in ascending order
+  // whatever was written, so 642 and ∗642 were their figure's mirror image, which no motion reaches, and faded.
+  const perms = ([a, b, c]) => [[a, b, c], [b, c, a], [c, a, b], [a, c, b], [c, b, a], [b, a, c]];
+  const way = (pts) => Math.sign((pts[1][0] - pts[0][0]) * (pts[2][1] - pts[0][1]) - (pts[1][1] - pts[0][1]) * (pts[2][0] - pts[0][0]));
+  for (const three of [[2, 4, 6], [2, 3, 7], [2, 4, 5], [2, 3, 8], [3, 4, 5]]) {
+    for (const p of perms(three)) {
+      for (const [s, want] of [[p.join(''), 'morph'], ['*' + p.join(''), 'plate']]) {
+        const sc = sceneOf(s), place = placeOf(s), fig = figureOf(s);
+        assert.equal(place.kind, want, `${s}: its first leg is ${place.kind}`);
+        assert.ok(place.sets && place.sets[0].from.every(Number.isFinite), `${s}: every point has a start`);
+        // the sheet's three corners go round the way the figure's three do, each on the feature of its order
+        mapUnfold(sc, 1);
+        const byOrder = new Map(sc.cones.map((c) => [c.order, [c.p[0], c.p[1]]]));
+        const one = fig.pose.pieces[0];
+        const onFig = one.shape === 'plate'
+          ? new Map(one.plate.cornerPts.map((c) => [c.order, [c.u, c.v]]))
+          : new Map(one.ends.map((e) => [fig.feats[e.f].order, [-e.dir[0], e.dir[2]]]));   // (the picture's plane: x to the left, z up)
+        assert.equal(way(three.map((o) => byOrder.get(o))), way(three.map((o) => onFig.get(o))), `${s}: the sheet goes round as the figure does`);
+        for (const c of sc.cones) { const ft = fig.feats.find((x) => x.i === place.match.get(c.cls)); assert.ok(ft && ft.order === c.order, `${s}: a corner of order ${c.order} on its own feature`); }
+      }
+    }
+  }
+  // (a triangle with two corners alike goes round one way only, and is as it was)
+  for (const s of ['433', '343', '334', '*433', '*343', '552', '255']) assert.notEqual(placeOf(s).kind, 'fade', `${s}: ${placeOf(s).kind}`);
 });
 
 test('the eye: the page\'s own frame on the figure, the whole disc at the pattern, and no jump or step back between', () => {

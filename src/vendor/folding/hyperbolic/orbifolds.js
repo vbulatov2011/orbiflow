@@ -162,13 +162,22 @@ export function defFor({ cones = [], corners = null } = {}) {
   if (made.has(id)) return made.get(id);
   const keep = (def) => { made.set(id, def); return def; };
   const sorted = (list) => list.slice().sort((a, b) => (a === b ? 0 : a < b ? -1 : 1));
+  // Three corners have one shape, and it goes round one of two ways: 2, 4, 6 counter-clockwise, or 6, 4, 2, which is
+  // its mirror image. The page's figure goes round as the signature is written (figure.js: a ball's ends, a plate's
+  // corners), and a sheet that is the figure's mirror image cannot start on it: no motion takes one to the other
+  // (unfold.js, fit2). So 642 and ∗642 began with a fade of two shapes where 246 and ∗246 had a motion: his note of
+  // Fri 11 Dec 2026, 20:54, on ∗642 unfolding, "The transition is clunky. I need smooth transitions for all
+  // examples". round3: the three orders the way round the signature goes, from the least: in ascending order where
+  // that is its way (and then the cell is as it always was), else the other two changed about.
+  const round3 = (list) => { const o = sorted(list); return [0, 1, 2].some((r) => list.every((x, i) => x === o[(i + r) % 3])) ? o : [o[0], o[2], o[1]]; };
+  const ascends = (list) => { const o = sorted(list), w = round3(list); return w.every((x, i) => x === o[i]); };
   let def = null;
   if (corners === null) {
-    // a sphere with cone points: three have one shape, and its corners in any order are one pillow
+    // a sphere with cone points: three have one shape (and the way round the signature goes)
     if (!hyperbolicAngles(cones)) return keep(null);
     const own = BY_ID.get(written(sorted(cones)));
-    if (own && own.glued.every(Boolean) && (cones.length === 3 || sameRing(cones, own.id.split('').map(Number)))) return keep(own);
-    const orders = cones.length === 3 ? sorted(cones) : cones.slice();
+    if (own && own.glued.every(Boolean) && (cones.length === 3 ? ascends(cones) : sameRing(cones, own.id.split('').map(Number)))) return keep(own);
+    const orders = cones.length === 3 ? round3(cones) : cones.slice();
     if (!(reachOf(orders) <= RHO_MOST)) return keep(null);
     def = {
       id, label: read(id), surface: 'sphere', shape: orders.length === 3 ? 'triangular pillow' : 'pillow',
@@ -178,9 +187,9 @@ export function defFor({ cones = [], corners = null } = {}) {
     };
   } else if (!cones.length) {
     if (!hyperbolicAngles(corners)) return keep(null);
-    const own = corners.length === 3 ? BY_ID.get('*' + written(sorted(corners))) : null;
+    const own = corners.length === 3 && ascends(corners) ? BY_ID.get('*' + written(sorted(corners))) : null;
     if (own && own.glued.every((g) => !g)) return keep(own);
-    const orders = corners.length === 3 ? sorted(corners) : corners.slice();
+    const orders = corners.length === 3 ? round3(corners) : corners.slice();
     if (!(reachOf(orders) <= RHO_MOST)) return keep(null);
     def = {
       id, label: read(id), surface: 'disk', shape: orders.length === 3 ? 'triangle' : 'polygon',

@@ -179,23 +179,33 @@ necks, a mirror's rim with no corner or a funnel beside cone points and cusps (`
 the ball becomes the sheet, bell into collar: with the figure out of sight the sheet inks 98.6 to 99.6 % of what
 the two ink between them, where the fade's sheet shared 26 to 77 %.
 
-Thirteen are left, each a figure of another kind, so each kind wants a plan of its own:
+Five more got theirs later that evening, after his third word on it (20:54, on `∗642`: *"The transition is
+clunky. I need smooth transitions for all examples"*). `642` and `∗642` were their figure's mirror image, which
+no motion reaches: a triangle is now cut the way round its signature goes, and they begin as the other pillows
+and kaleidoscopes do (`defFor`, `src/vendor/folding/hyperbolic/orbifolds.js`). The hyperbolic plates with a cone
+point, `2∗32`, `3∗4`, `4∗3`, start on the plate, a leaf on each half, and the plate closes like a book
+(`conePlateHyp`, `src/unfold.js`; typed ones with more corners too, `2∗33`, `2∗2222`): the sheet inks 91.9 to
+95.2 % of what the two ink between them and nothing beyond the plate, where the fade's shared 50 to 71 %.
 
-- a plate with a cone point on it, of the hyperbolic plane: `3∗4`, `4∗3`, `2∗32` (the sphere's and the flat
-  ones have `cone-plate`, which `placeOnFigure` gives no hyperbolic sheet);
+Eight are left, each a figure of another kind, so each kind wants a plan of its own:
+
 - a ball whose mirror has a corner at infinity, `22∗∞`, `333∗∞` (`necksPlan` takes a round rim only);
-- `642`, a ball of three cone points that the pillows' motion does not take, and its kaleidoscope's plate,
-  `∗642`; the sphere's balls with two ends, `22` and `33`, and its `2∗`;
+- the sphere's balls with two ends, `22` and `33`, and its `2∗`;
 - a tube with a crown, `∗22∗`; a plate with half funnels, `∗|∗|∗`; the Klein bottle, `××`.
+
+And one that is typed: a plate with a cone point and a corner at infinity (`3∗∞`, `2∗∞∞`). Laid on the plate,
+the sheet left the plate's tail bare and ended square, because its needle stops short of the rim; so it still
+fades (`conePlateHyp` refuses a corner at infinity).
 
 The seven with handles fade too, with a motion under the fade (`handleLeadSets`). The rosettes, the friezes and
 the kaleidoscopes of the sphere begin on the figure itself (`fade exact`): nothing to mend there.
 
 **Done when** no entry of the catalogue begins with a plain fade (`lead: 'fade'`, not `leadExact`, and
-`leadSeconds` the fade's own 1.5), and a browser check over the catalogue holds it. The check for the balls
-with necks is the pattern (`tools/check.mjs`, "no ball with necks begins with a fade of two shapes": the class
-from the page's own figure, the sheet's ink against the figure's), and `test/unfold-lead.test.js` holds each
-start to the figure's own numbers.
+`leadSeconds` the fade's own 1.5), and a browser check over the catalogue holds it. The checks for the balls
+with necks and for the plates with a cone point are the pattern (`tools/check.mjs`, "no ball with necks begins
+with a fade of two shapes" and "no plate with a cone point begins with a fade of two shapes": the class from the
+page's own figure, the sheet's ink against the figure's), and `test/unfold-lead.test.js` holds each start to
+the figure's own numbers.
 
 ### 15. Under Play the Clocks of `ooo` let no copy come or go at once, on a busy machine too
 

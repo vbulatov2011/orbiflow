@@ -3,7 +3,7 @@
 // page's own figure, point for point, and travels to The Folding's surface. src/unfold-lead.js makes the plans.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildUnfold, mapUnfold, placeOnFigure, mapLead, leadLook, leadSecondsOf, LEAD_SECONDS, HORN_LOG, HORN_TOP, HORN_BLEND } from '../src/unfold.js';
+import { buildUnfold, mapUnfold, placeOnFigure, mapLead, leadLook, leadSecondsOf, rimAlong, LEAD_SECONDS, HORN_LOG, HORN_TOP, HORN_BLEND } from '../src/unfold.js';
 import { neckProfile, ballReach, leadPlan, MOBIUS_TILT, MOBIUS_FLARE } from '../src/unfold-lead.js';
 import { hypUnfoldKey } from '../src/unfold-hyp.js';
 import { makeModel, parseSignature, sigOf, piecesOf, cutsOf, featuresOf } from '../src/model.js';
@@ -340,9 +340,11 @@ test('a ball with necks: every such surface of the catalogue, and typed ones, be
     assert.equal(leadLook(pl, 0).shape, 0, sig); assert.equal(leadLook(pl, 1).shape, 1, sig);
   }
   // not this plan's: a mirror with corners (the page draws a crown or a plate), a plate with half funnels, a corner
-  // at infinity; and a ball of cone points alone keeps the pillow's own motion
-  for (const sig of ['*22*', '3*4', '33*22', '*|*|*', '22*i']) assert.equal(ofSig(sig).pl.kind, 'fade', sig);
+  // at infinity; a ball of cone points alone keeps the pillow's own motion, and a plate with one cone point has its
+  // own (below)
+  for (const sig of ['*22*', '33*22', '*|*|*', '22*i']) assert.equal(ofSig(sig).pl.kind, 'fade', sig);
   assert.equal(ofSig('237').pl.kind, 'morph');
+  assert.equal(ofSig('3*4').pl.kind, 'cone-plate');
   // a sheet and a ball that is not its own: no plan. Nor without the picture's plane.
   const frame = { U: [-1, 0, 0], V: [0, 0, 1], N: [0, 1, 0], horn: { LOG: HORN_LOG, TOP: HORN_TOP, BLEND: HORN_BLEND } };
   const fff = ofSig('fff');
@@ -441,5 +443,143 @@ test('a ball with necks: the sheet is turned so that its ends stand nearest the 
     for (const d of [-0.3, -0.05, 0.05, 0.3, Math.PI]) assert.ok(near(pl.turn) >= near(pl.turn + d) - 2e-3, `${sig}: turned by ${d} more its ends would stand nearer (${near(pl.turn)} against ${near(pl.turn + d)})`);
     // (a cell with a cusp and a funnel is long, and its ball round: the mean way may be a little more than a flat surface's)
     wayHolds(sig, o, 0.4);
+  }
+});
+
+// ---- a plate with a cone point, of the hyperbolic plane -----------------------------------------------------------------
+// His note of Fri 11 Dec 2026, 20:54, on ∗642 unfolding: "The transition is clunky. I need smooth transitions for all
+// examples". Here: the surfaces of the hyperbolic plane that the page draws as a plate with one cone point on it and
+// corners on its mirror (the catalogue's 2∗32, 3∗4 and 4∗3). They went from the plate to the sheet by a fade of two
+// shapes; now the sheet starts on the plate, a leaf on each half of it (unfold.js, conePlateHyp). The list is the
+// page's own: every entry of the catalogue with such a figure and an unfolding, and typed ones whose cell has four,
+// five and six sides (2∗33: the plate's two corners are one corner of the cell, once on each leaf).
+
+/** The page draws it as one plate with one cone point on it, and no corner at infinity. */
+const isConePlate = (fig) => {
+  const P = fig.pose.pieces, b = P.length === 1 ? P[0] : null;
+  return !!b && b.shape === 'plate' && !!b.plate && (b.plate.interiorCones || []).length === 1 && (b.plate.cornerPts || []).length > 0 && !b.plate.cornerPts.some((c) => c.ideal);
+};
+const PLATES_FROM_CATALOGUE = FAMOUS.entries.map((e) => e.ascii || e.sig).filter((sig) => { try { const o = ofSig(sig); return o.hyp && !!o.S && isConePlate(o.fig); } catch { return false; } });
+const PLATES_TYPED = ['5*2', '3*5', '2*23', '7*2', '2*33', '3*22', '2*222', '2*323', '2*424', '3*333', '2*2222', '2*22222'];
+const CONE_PLATES = [...new Set([...PLATES_FROM_CATALOGUE, ...PLATES_TYPED])];
+/** Where each point of the sheet starts, in the plate's own frame (u to the right of the picture, v up, h to the eye), with its leaf (the sign of z when the sheet is closed). */
+const onPlate = ({ S, fig, pl }, set = pl.sets[0]) => {
+  const one = fig.pose.pieces[0], out = [];
+  for (let k = 0; k < set.from.length; k += 3) {
+    const w = pl.toWorld([set.from[k], set.from[k + 1], set.from[k + 2]]);
+    out.push({ u: -(w[0] - one.c[0]), v: w[2] - one.c[2], h: w[1] - one.c[1], z: set.to[k + 2] });
+  }
+  return out;
+};
+
+test('a plate with a cone point: every such surface of the catalogue, and typed ones, begins with a motion; a corner at infinity still fades', () => {
+  for (const sig of ['2*32', '3*4', '4*3']) assert.ok(PLATES_FROM_CATALOGUE.includes(sig), `the catalogue's ${sig} is a plate with a cone point (found: ${PLATES_FROM_CATALOGUE.join(' ')})`);
+  for (const sig of CONE_PLATES) {
+    const { S, pl } = ofSig(sig);
+    assert.equal(pl.kind, 'cone-plate', sig);
+    assert.equal(leadSecondsOf(pl), LEAD_SECONDS, `${sig}: a motion's time`);
+    assert.ok(pl.sets && pl.sets[0].arr === S.pos && pl.sets.every((s) => s.from.length === s.to.length && s.from.every(Number.isFinite)), `${sig}: every point has a start`);
+    assert.equal(leadLook(pl, 0).shape, 0, sig); assert.equal(leadLook(pl, 1).shape, 1, sig);
+  }
+  // not yet: a corner at infinity (the sheet's needle stops short of the plate's tail). Nor another figure's sheet.
+  for (const sig of ['3*i', '2*ii', '2*3i']) assert.equal(ofSig(sig).pl.kind, 'fade', sig);
+  const a = ofSig('3*4'), b = ofSig('4*3'), c = ofSig('2*33');
+  assert.equal(placeOnFigure(a.S, b.fig).kind, 'fade', 'a cone point of another order');
+  assert.equal(placeOnFigure(a.S, c.fig).kind, 'fade', 'a plate with other corners');
+  assert.equal(placeOnFigure(c.S, ofSig('2*32').fig).kind, 'fade', 'two corners of the plate that are not one corner of the cell twice');
+});
+
+test('a plate with a cone point: the sheet starts within the plate\'s rim and reaches it all round, its mirror on the rim, its cone point on the plate\'s, each corner on a corner of the plate of its order, a leaf on each half', () => {
+  for (const sig of CONE_PLATES) {
+    const o = ofSig(sig), { S, fig, pl } = o, one = fig.pose.pieces[0], P = one.plate, ic = P.interiorCones[0], contour = P.contour;
+    const at = onPlate(o), rimAt = (p) => rimAlong(contour, Math.atan2(p.v, p.u));
+    let over = 0;
+    const sectors = new Set();
+    for (const p of at) {
+      const r = Math.hypot(p.u, p.v), rim = rimAt(p);
+      over = Math.max(over, r / rim);
+      if (r > 0.6 * rim) sectors.add(Math.floor(((Math.atan2(p.v, p.u) + Math.PI) / (2 * Math.PI)) * 12) % 12);
+    }
+    assert.ok(over < 1 + 1e-4, `${sig}: no point of the sheet starts outside the rim (${over})`);
+    assert.equal(sectors.size, 12, `${sig}: the sheet reaches the rim all round (${sectors.size} of 12 sectors)`);
+    // every mirror's edge on the rim, along all its length
+    let mirrors = 0;
+    S.edges.forEach((e, i) => {
+      if (!e.mirror) return;
+      mirrors++;
+      for (const p of onPlate(o, pl.sets[1 + i])) assert.ok(Math.abs(Math.hypot(p.u, p.v) / rimAt(p) - 1) < 1e-4, `${sig}: a point of a mirror starts ${Math.hypot(p.u, p.v) / rimAt(p)} of the way to the rim`);
+    });
+    assert.ok(mirrors > 0, `${sig}: the sheet has a mirror`);
+    // the cone point on the tip of the plate's; each corner of the sheet on a corner of the plate of its order, and none of the plate's left out
+    const met = new Set();
+    let cones = 0;
+    S.cones.forEach((cn, i) => {
+      // (the sets come as the mesh, the edges, the creases, the cuts, and then the cone points)
+      const st = pl.sets[1 + S.edges.length + S.creases.length + S.cuts.length + i].from, w = pl.toWorld([st[0], st[1], st[2]]);
+      if (!cn.onMirror) {
+        cones++;
+        assert.equal(cn.order, ic.order, `${sig}: the cone point's order`);
+        assert.ok(dist3(w, [one.c[0] + ic.tip[0], one.c[1] + ic.tip[1], one.c[2] + ic.tip[2]]) < 1e-4 * one.R, `${sig}: the cone point starts on the tip of the plate's`);
+        return;
+      }
+      const k = P.cornerPts.findIndex((cp) => cp.order === cn.order && Math.hypot(-(w[0] - one.c[0]) - cp.u, w[2] - one.c[2] - cp.v) < 1e-4 * one.R);
+      assert.ok(k >= 0, `${sig}: a corner of order ${cn.order} starts on a corner of the plate of that order`);
+      met.add(k);
+    });
+    assert.equal(cones, 1, `${sig}: one cone point`);
+    assert.equal(met.size, P.cornerPts.length, `${sig}: every corner of the plate is a corner of the sheet (${met.size} of ${P.cornerPts.length})`);
+    // a line through the plate's cone point with the leaf toward the eye on one side of it and the leaf behind on the other
+    let wrong = Infinity, front = 0, behind = 0;
+    for (const p of at) { if (p.z > 1e-3) front++; else if (p.z < -1e-3) behind++; }
+    for (let i = 0; i < 720 && wrong > 0; i++) {
+      const nx = Math.cos((i * Math.PI) / 360), ny = Math.sin((i * Math.PI) / 360);
+      let bad = 0;
+      for (const p of at) { const sd = nx * (p.u - ic.u) + ny * (p.v - ic.v); if (Math.abs(p.z) > 1e-3 && Math.abs(sd) > 5e-3 * one.R && Math.sign(sd) !== Math.sign(p.z)) bad++; }
+      wrong = Math.min(wrong, bad);
+    }
+    assert.ok(front > 20 && behind > 20 && wrong === 0, `${sig}: each leaf on its own half (${front} points toward the eye, ${behind} behind, ${wrong} on the wrong side of the best line)`);
+  }
+});
+
+test('a plate with a cone point: the closed sheet is turned to where its points have the least way to go, no leaf is laid on the plate the wrong way round, and the leg ends in the folded surface', () => {
+  for (const sig of CONE_PLATES) {
+    const { S, fig, pl } = ofSig(sig), set = pl.sets[0];
+    // (at the turn of least way the sheet's points, taken from its middle, pull it round neither way)
+    let sn = 0, cs = 0;
+    for (let k = 0; k < set.from.length; k += 3) {
+      const ax = set.to[k] - pl.cf[0], ay = set.to[k + 1] - pl.cf[1], bx = set.from[k] - pl.cf[0], by = set.from[k + 1] - pl.cf[1];
+      sn += ax * by - ay * bx; cs += ax * bx + ay * by;
+    }
+    assert.ok(cs > 0 && Math.abs(sn) < 1e-4 * cs, `${sig}: turned a little more the sheet would have less far to go (${sn} against ${cs})`);
+    // (a leaf laid the wrong way round turns over as a whole: a third of the triangles. The leaf behind is turned
+    //  from the eye as the plate closes, and where it passes edge-on a few of its triangles swing fast.)
+    const tri = S.M.tri, nT = tri.length / 3;
+    const normals = (w) => {
+      mapLead(S, pl, w);
+      const out = new Float64Array(3 * nT);
+      for (let t = 0; t < nT; t++) {
+        const a = 3 * tri[3 * t], b = 3 * tri[3 * t + 1], c = 3 * tri[3 * t + 2], P = S.pos;
+        const n = cross([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]);
+        out[3 * t] = n[0]; out[3 * t + 1] = n[1]; out[3 * t + 2] = n[2];
+      }
+      return out;
+    };
+    let last = normals(0), over = 0;
+    for (let i = 1; i <= 11; i++) {
+      const now = normals(0.22 + (0.78 * i) / 11);
+      for (let t = 0; t < nT; t++) if (last[3 * t] * now[3 * t] + last[3 * t + 1] * now[3 * t + 1] + last[3 * t + 2] * now[3 * t + 2] < 0) over++;
+      last = now;
+    }
+    assert.ok(over <= 0.06 * nT, `${sig}: ${over} of ${nT} triangles turned over between two steps`);
+    // (the leaf behind comes from the far half of the plate: no point goes farther than the plate is wide, and the mean way is under half its radius)
+    let worst = 0, sum = 0;
+    for (let k = 0; k < set.from.length; k += 3) { const d = dist3(pl.toWorld([set.from[k], set.from[k + 1], set.from[k + 2]]), pl.toWorld([set.to[k], set.to[k + 1], set.to[k + 2]])); worst = Math.max(worst, d); sum += d; }
+    assert.ok(worst < 2 * fig.pose.radius && sum / S.n < 0.55 * fig.pose.radius, `${sig}: the longest way ${worst}, the mean ${sum / S.n}, the figure's radius ${fig.pose.radius}`);
+    mapLead(S, pl, 1);
+    const end = Float32Array.from(S.pos);
+    mapUnfold(S, 1);
+    let off = 0;
+    for (let i = 0; i < end.length; i++) off = Math.max(off, Math.abs(end[i] - S.pos[i]));
+    assert.ok(off < 1e-6, `${sig}: the leg ends in the folded surface (${off})`);
   }
 });

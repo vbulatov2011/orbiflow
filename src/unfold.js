@@ -15,6 +15,7 @@ import {
   EYE_PACE, EYE_STEPS, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame, handleLeadSets,
 } from './unfold-handle.js';
 import { leadPlan } from './unfold-lead.js';
+import { apply as applyH, inv as invH, boost as boostH } from './vendor/folding/hyperbolic/h2.js';
 import { homeAxes } from './round-plate.js';
 import { fadeCol } from './gl3-mesh.js';
 import { canUnfoldHyp, buildUnfoldHyp, mapUnfoldHyp, tilingOfHyp, mapTilingHyp, tilingLinesHyp, wordsAtHyp, frameOverPatternHyp } from './unfold-hyp.js';
@@ -987,6 +988,116 @@ export function placeOnFigure(scene, fig) {
         return { ...base, kind: 'cone-plate', err: 0, sets };
       }
     }
+  }
+  // (where each point of a hyperbolic plate's sheet starts on the plate; the block below says what the sheet is.
+  //  Null when the cell is not a cone point with mirrors round it, or the plate's corners are not the cell's)
+  const conePlateHyp = () => {
+    const pl = one.plate, cps = pl.cornerPts || [], ics = pl.interiorCones || [], contour = pl.contour;
+    const Oh = scene.hyp.O, Kh = Oh.K, k = Kh ? Kh.k : 0, TAU = 2 * Math.PI;
+    // (a corner at infinity, 3∗∞: not yet. The sheet's needle stops short of the rim, and laid on the plate it would
+    //  leave the plate's tail bare and end square: QUEUE.md, item 14)
+    if (k < 3 || ics.length !== 1 || !cps.length || cps.some((cp) => cp.ideal) || !contour || contour.length < 3 || pl.round) return null;
+    // the cone point: the corner of T whose two sides are glued, every other side a mirror
+    let iC = -1;
+    for (let i = 0; i < k && iC < 0; i++) { const f = Oh.features[i]; if (f && f.kind === 'cone' && !f.ideal && f.order === ics[0].order && Oh.glued[i] && Oh.glued[(i + k - 1) % k]) iC = i; }
+    if (iC < 0) return null;
+    for (let j = 1; j <= k - 2; j++) { const s = (iC + j) % k; if (Oh.glued[s] || (Oh.opens && Oh.opens[s])) return null; }
+    // T's other corners in turn, 1 to k − 1: the first and the last are where the leaves join; one between them is a
+    // corner of the plate twice, once on each leaf, and so must be a corner
+    const feat = (j) => Oh.features[(iC + j) % k] || null, same = (f, cp) => f.order === cp.order;
+    for (let j = 1; j <= k - 1; j++) { const f = feat(j); if (f ? f.kind !== 'corner' || f.ideal : j > 1 && j < k - 1) return null; }
+    // the walk round the plate's rim: [corner of T, leaf] in turn (leaf 0 where the leaves join)
+    const walk = [];
+    if (feat(1)) walk.push({ j: 1, leaf: 0 });
+    for (let j = 2; j <= k - 2; j++) walk.push({ j, leaf: 1 });
+    if (feat(k - 1)) walk.push({ j: k - 1, leaf: 0 });
+    for (let j = k - 2; j >= 2; j--) walk.push({ j, leaf: -1 });
+    const n = walk.length;
+    if (n !== cps.length) return null;
+    // T as seen from the cone point
+    const Rm = scene.hyp.mesh.pieces[scene.hyp.mesh.root].M, Bi = invH(boostH(applyH(Rm, Kh.verts[iC])));
+    const dirOf = (j) => { const p = applyH(Bi, applyH(Rm, Kh.verts[(iC + j) % k])); return Math.atan2(p[1], p[0]); };
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), a1 = dirOf(1), way = wrap(dirOf(k - 1) - a1) > 0 ? 1 : -1;
+    // (A[j]: how far round corner j stands from corner 1, the way the front leaf is walked; mir[j]: the mirror from corner j to the next)
+    const A = [0, 0], mir = [null];
+    for (let j = 2; j <= k - 1; j++) { A.push(A[j - 1] + way * wrap(dirOf(j) - dirOf(j - 1))); if (!(A[j] > A[j - 1] + 1e-9)) return null; }
+    for (let j = 1; j <= k - 2; j++) { const nM = applyH(Bi, applyH(Rm, Kh.normals[(iC + j) % k])); if (!(Math.abs(nM[2]) > 1e-12)) return null; mir.push([nM[0] / nM[2], nM[1] / nM[2]]); }
+    // the plate's corners the same way round, from each in turn: the walk must name their orders
+    const ring = cps.map((cp) => ({ cp, a: Math.atan2(cp.v, cp.u) })).sort((p, q) => way * (p.a - q.a));
+    const far = walk.findIndex((wk) => wk.leaf === 0 && wk.j === k - 1), past = (a, from) => { const d = (way * (a - from)) % TAU; return d < -1e-9 ? d + TAU : Math.max(0, d); };
+    let th = null;
+    for (let step = 0; step < n && !th; step++) {
+      if (!walk.every((wk, i) => same(feat(wk.j), ring[(i + step) % n].cp))) continue;
+      // (the plate's angle of each. J, where the leaves join first: at corner 1 if the plate has it; else half a
+      //  turn before the other join; else midway from the last corner of the leaf behind to the first of the front)
+      const ang = walk.map((wk, i) => ring[(i + step) % n].a);
+      const J = walk[0].leaf === 0 && walk[0].j === 1 ? ang[0] : far >= 0 ? ang[far] - way * Math.PI : ang[0] - way * past(ang[0], ang[n - 1]) / 2;
+      // (S[j]: how far past J corner j stands on the front leaf, in half turns; the leaf behind must mirror it)
+      const S = new Array(k).fill(-1); S[1] = 0; S[k - 1] = 1;
+      let fits = true;
+      walk.forEach((wk, i) => {
+        const p = past(ang[i], J) / Math.PI;
+        if (wk.leaf === 0) fits = fits && (wk.j === 1 ? Math.min(p, 2 - p) : Math.abs(p - 1)) < 1e-3;
+        else if (wk.leaf > 0) S[wk.j] = p;
+        else fits = fits && Math.abs(2 - p - S[wk.j]) < 1e-3;
+      });
+      for (let j = 2; j <= k - 1 && fits; j++) fits = S[j] > S[j - 1] + 1e-6;
+      if (fits) th = { J, S };
+    }
+    if (!th) return null;
+    const ic = ics[0], { J, S } = th;
+    const dome = Number.isFinite(pl.dome) ? pl.dome : 0, hemi = !!pl.hemisphere;
+    let maxR2 = 0.25;
+    for (const q of contour) maxR2 = Math.max(maxR2, q.u * q.u + q.v * q.v);
+    const thMax = 1.28, sinMax = Math.sin(thMax), Rcap = 1 / sinMax, zOff = Rcap * Math.cos(thMax), W = [0, 0, 0], Q = [0, 0, 0], P = [0, 0, 0];
+    /** Where on the plate a point of the closed sheet starts, in the world. */
+    const startW = (x, y, sd, z, out) => {
+      // (the paper's point under this point of the ball's picture: hyperbolic/fold.js lifts a point off the paper at right angles)
+      const r2 = x * x + y * y + z * z, f = r2 < 1 ? 1 / (1 - r2) : 0, q0 = 2 * x * f, q1 = 2 * y * f, q2 = (1 + r2) * f, l = Math.sqrt(Math.max(1e-300, q2 * q2 - q0 * q0 - q1 * q1));
+      Q[0] = q0 / l; Q[1] = q1 / l; Q[2] = q2 / l;
+      applyH(Bi, Q, P);
+      const re = Math.hypot(P[0], P[1]) / (1 + P[2]);
+      const a = re > 1e-12 ? Math.max(0, Math.min(A[k - 1], way * wrap(Math.atan2(P[1], P[0]) - a1))) : 0;
+      let j = 1;
+      while (j < k - 2 && a > A[j + 1]) j++;
+      const s = S[j] + (S[j + 1] - S[j]) * ((a - A[j]) / (A[j + 1] - A[j]));
+      const dir = a1 + way * a, em = Math.cos(dir) * mir[j][0] + Math.sin(dir) * mir[j][1], Re = em > 1 ? em - Math.sqrt(em * em - 1) : 1;
+      const r = Math.min(1, re / Re);
+      const theta = J + (sd < 0 ? -way : way) * Math.PI * s, rb = rimAlong(contour, theta);
+      const u = (1 - r) * ic.u + r * rb * Math.cos(theta), v = (1 - r) * ic.v + r * rb * Math.sin(theta);
+      const dc = Math.hypot(u - ic.u, v - ic.v), spike = dc < ic.r0 ? ic.h * Math.pow(1 - dc / ic.r0, 1.5) : 0;
+      const h = (hemi ? (Rcap * Math.cos(Math.asin(Math.min(1, r * sinMax))) - zOff) * (dome / Math.max(0.1, Rcap - zOff)) : dome * Math.max(0, 1 - 0.55 * ((u * u + v * v) / maxR2)) * (1 - Math.pow(r, 3.2))) + spike;
+      return worldFromPlate(one.c, u, v, h, out);
+    };
+    // The closed sheet stands in the figure's place, turned so that its points have the least way to go, all of
+    // them together. (The stand-in's own turn sets the sheet's corners on the plate's. Here a corner of the plate
+    // may be a corner of both leaves, which lie one over the other when the sheet is closed, and then the corners
+    // ask for no turn at all: 2∗33 stood a quarter turn off, and a third of its triangles turned over on the way.)
+    const base0 = standIn(), side = sidesOf(scene);
+    let sn = 0, cs = 0, aa = 0, bb = 0;
+    for (let v = 0; v < scene.n; v++) {
+      const x = scene.pos[3 * v], y = scene.pos[3 * v + 1], z = scene.pos[3 * v + 2], cell = scene.M.cell[v];
+      const b = planar(startW(x, y, side.has(cell) ? side.get(cell) : z >= 0 ? 1 : -1, z, W), base0.cw), a = [(x - base0.cf[0]) * base0.sc, (y - base0.cf[1]) * base0.sc];
+      sn += cross2(a, b); cs += a[0] * b[0] + a[1] * b[1]; aa += a[0] * a[0] + a[1] * a[1]; bb += b[0] * b[0] + b[1] * b[1];
+    }
+    const base = Math.hypot(sn, cs) > 1e-6 * (aa + bb) + 1e-12 ? similarity('fade', base0.sc, Math.atan2(sn, cs), base0.cf, base0.cw) : base0;
+    const sets = makeStartSets((x, y, sd, out, z = 0) => base.toFold(startW(x, y, sd, z, W), out));
+    return { base, sets };
+  };
+  // The same plate, of the hyperbolic plane: a cone point on it and corners on its mirror, however many (3∗4, 4∗3,
+  // 2∗32; typed, 2∗33 or 2∗222). These began with a fade of two shapes (his note of Fri 11 Dec 2026, 20:54, on ∗642
+  // unfolding: "The transition is clunky. I need smooth transitions for all examples"; QUEUE.md, item 14). The sheet
+  // is the cell T twice over, a leaf toward the eye and a leaf behind, joined along the two sides that meet at the
+  // cone point and open along the mirror, which is every other side. So the plate's rim is walked once by the two
+  // leaves: from the far end of one joined side, along the front leaf's mirror to the far end of the other, and
+  // back along the leaf behind. A point of T goes by where it is as seen from the cone point: its share of the way
+  // round, between the corners of T on either side of it, is its share of the way round the plate between the
+  // plate's corners that those are, on its leaf's side; its share r of the way out to the mirror is its share of
+  // the way from the plate's cone point to the plate's rim there. Both are read in T's own geometry: with the cone
+  // point brought to the paper's middle, a ray from it is straight and each mirror a circle.
+  if (!M && scene.hyp && !round && scene.hyp.O && scene.hyp.mesh && one && one.shape === 'plate' && one.plate && scene.group.fold === 'hinge') {
+    const got = conePlateHyp();
+    if (got) return { ...got.base, kind: 'cone-plate', err: 0, sets: got.sets };
   }
   if (!M) {
     // A surface that rolls shut or keeps a mouth (the tube, the band, the ball with a handle, the pouch): its sheet

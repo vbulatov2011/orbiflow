@@ -14441,7 +14441,7 @@ section('his note of Sun 6 Dec 2026, 17:23: Unfold stays in the Surface\'s box: 
   // -- the question mark
   await P.tap('#unf-help'); await waitFrames(P, 2);
   let h = await gvNote(P, 'unf');
-  ok(h.exp === 'true' && h.ctl === 'unf-pop' && h.role === 'note' && /Unfold/.test(h.name) && h.inBox && h.above && !h.scrolls && h.focus === 'unf-pop' && h.help && h.paras === 3 && /folded up and closed along its seams/.test(h.text) && /opens the seams toward you and lays the sheet flat/.test(h.text) && /copies of the tile make the pattern/.test(h.text) && !/mirror along every side/.test(h.text), 'the small question mark on the strip opens a note in the box, above the strip, that says in three short paragraphs what Unfold does (his note of 15:39: "have a little question mark where people can click to figure out what the ... functionality actually doing"); the note takes the keyboard, and on a phone it fits without scrolling', `(${h.w} by ${h.h} px; "${h.text.slice(0, 70)}…")`);
+  ok(h.exp === 'true' && h.ctl === 'unf-pop' && h.role === 'note' && /Unfold/.test(h.name) && h.inBox && h.above && !h.scrolls && h.focus === 'unf-pop' && h.help && h.paras === 2 && h.text.split(/\s+/).length <= 34 && /folded shut/.test(h.text) && /opens the seams into one flat tile/.test(h.text) && /copies make the pattern/.test(h.text) && !/mirror/.test(h.text), 'the small question mark on the strip opens a note in the box, above the strip, that says in two lines what Unfold does (his note of 15:39: "have a little question mark where people can click to figure out what the ... functionality actually doing"; under thirty words since his note of Fri 11 Dec 2026, 20:37: "too wordy ... at least three times shorter"); the note takes the keyboard, and on a phone it fits without scrolling', `(${h.w} by ${h.h} px; "${h.text.slice(0, 70)}…")`);
   await P.keyboard.press('Escape'); await waitFrames(P, 2);
   h = await gvNote(P, 'unf');
   const esc1 = h.open && !h.help && h.hidden && h.exp === 'false' && h.focus === 'unf-help';
@@ -14708,13 +14708,16 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   // (and the friezes and the rosettes until Fri 11 Dec 2026, his ask of that day: they unfold now, the section of that day.
   // Since then a surface with no unfolding has the key all the same, gray, and it says why: principle 6.)
   // (23f stood in this list too until that day: a surface with a funnel unfolds now, inside its waists)
+  { const WANT_GONE = new Set(['1', 'ff']);
   for (const sig of ['1', 'oi', 'o*', 'of', 'ff']) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P);
-    if (!q.unf || q.none !== '1' || q.off !== 'true' || !q.why || q.key !== null || !q.shut || (await us()).open) none.push(sig);
-  }
-  ok(none.length === 0, 'the bare sphere, a hyperbolic surface with a handle beside a cusp, a mirror or a funnel, and one that is all funnel have no unfolding: the key is gray there and says why, and an address cannot open the view on them', `(${none.length ? 'wrong: ' + none.join(' ') : '1 o∞ o∗ o with a funnel ff'})`);
+    // (his note of Fri 11 Dec 2026, 20:38, on •: "clicking the folding button says no symmetry to unfold. In such cases, you can just hide the folding button": a surface that can never be unfolded has no key; one whose unfolding is not made yet has it gray)
+    const why = await P.evaluate(() => window.orbiflow.state().unfoldWhy), gone = /^(No symmetry to unfold|All funnel: no tile to unfold|No pattern to unfold into)$/.test(why);
+    if (!why || gone !== WANT_GONE.has(sig) || (gone ? q.unf !== null : !q.unf || q.none !== '1' || q.off !== 'true' || q.why !== why) || q.key !== null || !q.shut || (await us()).open) none.push(`${sig} ("${why}", the key ${q.unf ? 'there' : 'gone'})`);
+  } }
+  ok(none.length === 0, 'the bare sphere and a surface that is all funnel can never be unfolded: no key there; a hyperbolic surface with a handle beside a cusp, a mirror or a funnel has no unfolding yet: its key is gray and says so; an address cannot open the view on any of them', `(${none.length ? 'wrong: ' + none.join(' ') : '1 and ff no key; o∞, o∗ and o with a funnel a gray one'})`);
   // an address read while a view is open: nothing of the page's own goes into the bar until all of it is read (the
   // browser takes each write as it comes: a reload between two of them opens whatever the first one said)
   await P.goto(baseFor() + '#k=' + encodeURIComponent('*2222') + '&tab=surface&unf=1'); await P.reload();
@@ -16032,7 +16035,7 @@ section('his notes of Mon 7 Dec 2026, 10:46 and 11:40: Unfold\'s key at the lowe
     g = await geo(P);
     ok(!g.fold && g.next && g.help && g.rail && g.next.hit && g.help.hit && g.next.l < g.help.l && g.help.l + g.help.w <= g.rail.l + 1 && g.next.l < 0.25 * g.vw + 60 && !g.zip && g.next.l >= 0 && g.next.l < 14, `open: the strip\'s keys are all at its left, the key on and then the question mark, the rail after them, and there is no key back ("only have controls on the left ... I don\'t need a reverse play button"); the zipper\'s key is away while the scroll is open, and the keys start where it stood (his note of Tue 8 Dec 2026, 14:29)`, `(keys at ${g.next ? Math.round(g.next.l) : '-'} and ${g.help ? Math.round(g.help.l) : '-'} px, the rail from ${g.rail ? Math.round(g.rail.l) : '-'})`);
     ok(g.unf && g.unf.hit && g.rail.l + g.rail.w <= g.unf.l + 1 && g.rail.w >= 100, 'the rail ends short of the Unfold key, which a press still reaches (it closes the view), and keeps a length worth dragging', `(the rail ${g.rail ? Math.round(g.rail.w) : 0} px)`);
-    ok(!/key back|◀/.test(g.note) && /or to go back/.test(g.note), 'the note under the question mark speaks of no key back: the rail goes back');
+    ok(!/key back|◀/.test(g.note) && /The rail goes back/.test(g.note), 'the note under the question mark speaks of no key back: the rail goes back');
     // (the way back, by the rail alone)
     await P.evaluate(() => window.orbiflow.unfold.to(1)); await waitFrames(P, 3);
     const rb = await P.evaluate(() => { const b = document.getElementById('unf-scrub').getBoundingClientRect(); return { l: b.left, r: b.right, y: b.top + b.height / 2 }; });
@@ -19169,8 +19172,9 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
   const err0 = errors.length;
   const us = () => P.evaluate(() => window.orbiflow.unfold.state());
   // [the signature, its key, how the first leg goes]: a ball with spikes becomes the pillow by a motion, a plate of
-  // mirrors its tile, and a figure the sheet cannot be laid on point for point fades into it
-  const CASES = [['237', 'h:2.3.7', 'morph'], ['2223', 'h:2.2.2.3', 'morph'], ['3333', 'h:3.3.3.3', 'morph'], ['22222', 'h:2.2.2.2.2', 'morph'], ['*237', 'h:*2.3.7', 'plate'], ['*2223', 'h:*2.2.2.3', 'plate'], ['3*4', 'h:3*4', 'fade'], ['23*', 'h:2.3*', 'necks']];
+  // mirrors its tile, a plate with a cone point and a ball with a neck their pouch (since Fri 11 Dec 2026), and a
+  // figure the sheet cannot be laid on point for point fades into it
+  const CASES = [['237', 'h:2.3.7', 'morph'], ['2223', 'h:2.2.2.3', 'morph'], ['3333', 'h:3.3.3.3', 'morph'], ['22222', 'h:2.2.2.2.2', 'morph'], ['*237', 'h:*2.3.7', 'plate'], ['*2223', 'h:*2.2.2.3', 'plate'], ['3*4', 'h:3*4', 'cone-plate'], ['23*', 'h:2.3*', 'necks']];
   const bad = [], kinds = [], jumps = [], loose = [], out = [], said = [], lit = [], notes = [];
   let worstJump = 0;
   for (const [sig, key, want] of CASES) {
@@ -19218,11 +19222,11 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
     if (!(r.jump < 2e-3 && r.back < 1e-9 && r.step < 0.12)) jumps.push(`${sig} ${(100 * r.jump).toFixed(2)} % at a seam of the journey, ${(100 * r.back).toExponential(1)} % back, ${(100 * r.step).toFixed(1)} % at a step`);
     if (!(r.b.held && r.m.held && r.tile.held && r.mid.held && r.end.held)) loose.push(sig);
     for (const [name, v] of [['tile', r.tile], ['pattern', r.end]]) if (v.low > 2 || v.side > 0) out.push(`${sig} at the ${name}: ${v.low.toFixed(0)} px into the strip, ${v.side.toFixed(0)} px out of the box`);
-    if (!(r.note.length === 3 && /hyperbolic plane/.test(r.note[0]) && /Poincaré disc/.test(r.note[1]) && !r.note.some((t) => /flat surface/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[0] || '').slice(0, 40)}"`);
+    if (!(r.note.length === 2 && /hyperbolic/.test(r.note[0]) && /Poincaré disc/.test(r.note[1]) && !r.note.some((t) => /paper/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[0] || '').slice(0, 40)}"`);
     said.push(`${sig} ${a.shape} ${a.copies}`);
   }
   ok(bad.length === 0, 'each of eight hyperbolic surfaces (four pillows, two kaleidoscopes, two pouches) has the Unfold key and unfolds in the box: the page\'s own figure in its own frame, the sheet, the tile, the pattern with every copy out to the rim, with no bad point on the way', `(${bad.length ? 'not: ' + bad.join('; ') : said.join('; ')})`);
-  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their pillow by a motion, the two kaleidoscopes\' plates become their tile, and the two pouches fade in on their figure', kinds.join('; '));
+  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their pillow by a motion, the two kaleidoscopes\' plates become their tile, and the two pouches start on their figure, the plate with a cone point and the ball with a neck', kinds.join('; '));
   ok(jumps.length === 0, 'the frame does not jump where one part of the journey gives way to the next, and over the pattern the eye backs away without ever coming nearer, by a tenth of the frame at a hundredth of the way at most', jumps.length ? `(${jumps.join('; ')})` : `(${(100 * worstJump).toFixed(3)} % of the frame at most, a hair before to a hair after)`);
   ok(loose.length === 0, 'and the Surface\'s camera holds the frame the view asks for, at once, at every place', loose.join(' '));
   ok(out.length === 0, 'at the tile and at the pattern the marked points are in the box and above the strip', out.join('; '));
@@ -19247,8 +19251,8 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
   await P.goto(baseFor() + '#k=2222&tab=surface&unf=0.5'); await P.reload();
   await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 20000 }).catch(() => null);
   const flat = await P.evaluate(() => ({ geo: document.getElementById('unfview').dataset.geo, note: [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim()) }));
-  ok(flat.geo === 'e' && flat.note.length === 3 && /^This flat surface is a sheet of paper/.test(flat.note[0]) && !flat.note.some((t) => /hyperbolic|Poincaré/.test(t)),
-    'a flat surface\'s note is as it was: a sheet of paper, three paragraphs, no word of the hyperbolic plane', `(${flat.geo}; ${flat.note.length} paragraphs; "${(flat.note[0] || '').slice(0, 44)}")`);
+  ok(flat.geo === 'e' && flat.note.length === 2 && /^A sheet of paper/.test(flat.note[0]) && !flat.note.some((t) => /hyperbolic|Poincaré/.test(t)),
+    'a flat surface\'s note is its own: a sheet of paper, two lines, no word of the hyperbolic plane', `(${flat.geo}; ${flat.note.length} paragraphs; "${(flat.note[0] || '').slice(0, 44)}")`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 14);
@@ -19336,7 +19340,7 @@ section('his note of Wed 9 Dec 2026 ("Inspired by the unfolding example of "The 
     if (!(r.jump < 2e-3 && r.back < 1e-9 && r.step < 0.12 && r.fstep < 0.08)) jumps.push(`${sig} ${(100 * r.jump).toFixed(2)} % at a seam of the journey, ${(100 * r.fstep).toFixed(1)} % at a step of the fold, ${(100 * r.back).toExponential(1)} % back, ${(100 * r.step).toFixed(1)} % at a step of the pattern`);
     if (!(r.b.held && r.closed.held && r.ins.held && r.tile.held && r.mid.held && r.end.held)) loose.push(sig);
     for (const [name, v] of [['tile', r.tile], ['pattern', r.end]]) if (v.low > 2 || v.side > 0) out.push(`${sig} at the ${name}: ${v.low.toFixed(0)} px into the strip, ${v.side.toFixed(0)} px out of the box`);
-    if (!(r.note.length === 3 && /hyperbolic plane/.test(r.note[0]) && /each handle is a tube/.test(r.note[0]) && /cuts each handle round its middle/.test(r.note[1]) && /Poincaré disc/.test(r.note[1]) && !r.note.some((t) => /flat surface/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[0] || '').slice(0, 40)}"`);
+    if (!(r.note.length === 2 && /hyperbolic/.test(r.note[0]) && /each handle is a tube/.test(r.note[0]) && /cuts each handle round its middle/.test(r.note[1]) && /Poincaré disc/.test(r.note[1]) && !r.note.some((t) => /paper/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[0] || '').slice(0, 40)}"`);
     // as it is seen: closed, a teal ball with a hole under each handle; the handles cut and half drawn back, no hole,
     // still teal; the handles in, no hole; the tile, sand
     const pic = {};
@@ -19375,8 +19379,8 @@ section('his note of Wed 9 Dec 2026 ("Inspired by the unfolding example of "The 
   await P.goto(baseFor() + '#k=3333&tab=surface&unf=0.5'); await P.reload();
   await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 20000 }).catch(() => null);
   const pillow = await P.evaluate(() => ({ fold: document.getElementById('unfview').dataset.fold, note: [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim()) }));
-  ok(pillow.fold === 'hinge' && pillow.note.length === 3 && /^This surface is a sheet of the hyperbolic plane, folded up and closed along its seams/.test(pillow.note[0]) && !pillow.note.some((t) => /handle/.test(t)),
-    'a pillow\'s note is as it was: no word of a handle', `(${pillow.fold}; ${pillow.note.length} paragraphs; "${(pillow.note[0] || '').slice(0, 44)}")`);
+  ok(pillow.fold === 'hinge' && pillow.note.length === 2 && /^A hyperbolic sheet, folded shut/.test(pillow.note[0]) && !pillow.note.some((t) => /handle/.test(t)),
+    'a pillow\'s note is its own: no word of a handle', `(${pillow.fold}; ${pillow.note.length} paragraphs; "${(pillow.note[0] || '').slice(0, 44)}")`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 16);
@@ -19491,7 +19495,7 @@ section('his words of Thu 10 Dec 2026 ("Try to implement unfolding functionality
     if (!(r.jump < 2e-3 && r.back < 1e-9 && r.step < 0.12)) jumps.push(`${sig} ${(100 * r.jump).toFixed(2)} % at a seam of the journey, ${(100 * r.back).toExponential(1)} % back, ${(100 * r.step).toFixed(1)} % at a step`);
     if (!(r.b.held && r.m.held && r.tile.held && r.mid.held && r.end.held)) loose.push(sig);
     for (const [name, v] of [['tile', r.tile], ['pattern', r.end]]) if (v.low > 2 || v.side > 0) out.push(`${sig} at the ${name}: ${v.low.toFixed(0)} px into the strip, ${v.side.toFixed(0)} px out of the box`);
-    if (!(r.note.length === 3 && (kal ? /piece of the sphere with a mirror along its edge/ : /sheet of the sphere/).test(r.note[0]) && /globe/.test(r.note[1]) && !r.note.some((t) => /flat surface|hyperbolic|Poincaré/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[0] || '').slice(0, 40)}"`);
+    if (!(r.note.length === 2 && (kal ? /piece of the sphere edged by mirrors/ : /sheet of the sphere/).test(r.note[0]) && /globe/.test(r.note[1]) && r.note.join(' ').split(/\s+/).length <= 34 && !r.note.some((t) => /paper|hyperbolic|Poincaré/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[0] || '').slice(0, 40)}"`);
     said.push(`${sig} ${a.shape} ${a.copies}`);
   }
   ok(bad.length === 0, 'each of sixteen surfaces of the sphere (the catalog\'s twelve that are a kaleidoscope\'s cell doubled, and 22, ∗33, 2∗, 227, which are typed) has the Unfold key and unfolds in the box: the page\'s own figure in its own frame, the sheet, the tile, and as many copies as its group has turns and mirrors, with no bad point on the way', `(${bad.length ? 'not: ' + bad.join('; ') : said.join('; ')})`);
@@ -19523,13 +19527,16 @@ section('his words of Thu 10 Dec 2026 ("Try to implement unfolding functionality
     `("${words.cap}" "${words.rail}"; key ${c0.key}; to the tile: ${toTile}, in ${t1.plays} play${t1.plays === 1 ? '' : 's'}; to the pattern: ${toPattern}, ${t2.shown} of ${t2.copies} copies; ${addr}; open after Escape: ${t3.open})`);
   // -- the bare sphere and the sphere's cross-caps have no key (their tile would be the whole globe, or half of it folded onto itself)
   const none = [];
+  { const WANT_GONE = new Set(['1']);
   for (const sig of ['1', 'x', '2x', '5x']) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P);
-    if (!q.unf || q.none !== '1' || q.off !== 'true' || !q.why || q.key !== null || !q.shut || (await us()).open) none.push(sig);
-  }
-  ok(none.length === 0, 'the bare sphere and the sphere with a cross-cap (1, ×, 2×, 5×) have no unfolding: the key is gray there and says why, and an address cannot open the view on them', none.join(' '));
+    // (his note of Fri 11 Dec 2026, 20:38, on •: "clicking the folding button says no symmetry to unfold. In such cases, you can just hide the folding button": a surface that can never be unfolded has no key; one whose unfolding is not made yet has it gray)
+    const why = await P.evaluate(() => window.orbiflow.state().unfoldWhy), gone = /^(No symmetry to unfold|All funnel: no tile to unfold|No pattern to unfold into)$/.test(why);
+    if (!why || gone !== WANT_GONE.has(sig) || (gone ? q.unf !== null : !q.unf || q.none !== '1' || q.off !== 'true' || q.why !== why) || q.key !== null || !q.shut || (await us()).open) none.push(`${sig} ("${why}", the key ${q.unf ? 'there' : 'gone'})`);
+  } }
+  ok(none.length === 0, 'the bare sphere can never be unfolded: no key there; the sphere with a cross-cap (×, 2×, 5×) has no unfolding yet: its key is gray and says so; an address cannot open the view on any of them', none.join(' '));
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 22);
@@ -19591,7 +19598,7 @@ section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces 
     worstJump = Math.max(worstJump, r.jump);
     if (!(r.jump < 2e-3 && r.back < 1e-9 && r.step < 0.12)) jumps.push(`${sig} ${(100 * r.jump).toFixed(2)} % at a seam of the journey, ${(100 * r.back).toExponential(1)} % back, ${(100 * r.step).toFixed(1)} % at a step`);
     if (!(r.b.held && r.m.held && r.tile.held && r.mid.held && r.end.held)) loose.push(sig);
-    if (!(r.note.length === 4 && /hyperbolic plane/.test(r.note[0]) && r.note.some((t) => /point at infinity/.test(t) && /needle/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[2] || '').slice(0, 50)}"`);
+    if (!(r.note.length === 3 && /hyperbolic/.test(r.note[0]) && r.note.some((t) => /^∞ is no point of the sheet/.test(t) && /needle/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[2] || '').slice(0, 50)}"`);
     if (r.told.some((t) => /cusp ∞/.test(t)) !== cusp) words.push(`${sig}: ${r.told.join(' / ')}`);
     said.push(`${sig} ${a.copies}`);
   }
@@ -19646,14 +19653,17 @@ section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces 
   await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 20000 }).catch(() => null);
   const plain = await P.evaluate(() => ({ far: document.getElementById('unfview').dataset.far, note: [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim()) }));
   const none = [];
+  { const WANT_GONE = new Set();
   for (const sig of ['oi', 'oii']) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P);
-    if (!q.unf || q.none !== '1' || q.off !== 'true' || !q.why || q.key !== null || !q.shut || (await us()).open) none.push(sig);
-  }
-  ok(plain.far !== '1' && plain.note.length === 3 && !plain.note.some((t) => /infinity/.test(t)) && none.length === 0,
-    'the note of 237 is as it was, three paragraphs and no word of infinity; and a handle beside the cusp (o∞, o∞∞) has no unfolding yet: its key is gray and says so', `(237: far ${plain.far}, ${plain.note.length} paragraphs; not so: ${none.join(' ') || 'none'})`);
+    // (his note of Fri 11 Dec 2026, 20:38, on •: "clicking the folding button says no symmetry to unfold. In such cases, you can just hide the folding button": a surface that can never be unfolded has no key; one whose unfolding is not made yet has it gray)
+    const why = await P.evaluate(() => window.orbiflow.state().unfoldWhy), gone = /^(No symmetry to unfold|All funnel: no tile to unfold|No pattern to unfold into)$/.test(why);
+    if (!why || gone !== WANT_GONE.has(sig) || (gone ? q.unf !== null : !q.unf || q.none !== '1' || q.off !== 'true' || q.why !== why) || q.key !== null || !q.shut || (await us()).open) none.push(`${sig} ("${why}", the key ${q.unf ? 'there' : 'gone'})`);
+  } }
+  ok(plain.far !== '1' && plain.note.length === 2 && !plain.note.some((t) => /∞|infinity/.test(t)) && none.length === 0,
+    'the note of 237 is its own, two lines and no word of infinity; and a handle beside the cusp (o∞, o∞∞) has no unfolding yet: its key is gray and says so', `(237: far ${plain.far}, ${plain.note.length} paragraphs; not so: ${none.join(' ') || 'none'})`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 18);
@@ -19771,7 +19781,7 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
     if (!(r.b.held && r.m.held && r.tile.held && r.mid.held && r.end.held)) loose.push(sig);
     for (const [name, v] of [['tile', r.tile], ['pattern', r.end]]) if (v.low > 2 || v.side > 0) out.push(`${sig} at the ${name}: ${v.low.toFixed(0)} px into the strip, ${v.side.toFixed(0)} px out of the box`);
     // (the note: a flat sheet, or a tile beside its mirrors; that it runs on; and nothing of a globe or a disc)
-    if (!(r.note.length === 4 && (still ? /lies beside its mirrors/ : /flat surface is a sheet of paper/).test(r.note[0]) && r.note.some((t) => /runs on there without end/.test(t)) && !r.note.some((t) => /sphere|globe|hyperbolic|Poincaré|every side/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[0] || '').slice(0, 44)}"`);
+    if (!(r.note.length === 3 && (still ? /between mirrors/ : /^A sheet of paper/).test(r.note[0]) && r.note.some((t) => /runs on without end/.test(t)) && !r.note.some((t) => /sphere|globe|hyperbolic|Poincaré|polygon/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[0] || '').slice(0, 44)}"`);
     slowSaid.push(`${sig} ${r.mean.toFixed(1)}/${r.most.toFixed(0)}`);
     if (!(r.mean < 6)) slow.push(`${sig}: ${r.mean.toFixed(1)} ms a step, ${r.most.toFixed(0)} at most`);
     said.push(`${sig} ${a.shape} ${a.copies}`);
@@ -19840,6 +19850,15 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
       return !!b && !b.shape && !(pose.tubes || []).length && (b.ends || []).length >= 2 && b.ends.every((e) => e.kind === 'spike' || e.kind === 'mirror') && b.ends.some((e) => e.kind === 'mirror');
     } catch { return false; }
   };
+  /** The page draws it as one plate with one cone point on it and corners on its mirror, none of them at infinity. */
+  const conePlate = (sig) => {
+    try {
+      const m = MODEL.makeModel(MODEL.parseSignature(sig));
+      if (m.kind !== 'H') return false;
+      const view = { orders: m.st.orders, pieces: MODEL.piecesOf(m), cuts: MODEL.cutsOf(m) }, pose = FIGURE.pose(FIGURE.build(view), view), b = pose.pieces.length === 1 ? pose.pieces[0] : null;
+      return !!b && b.shape === 'plate' && !!b.plate && (b.plate.interiorCones || []).length === 1 && (b.plate.cornerPts || []).length > 0 && !b.plate.cornerPts.some((c) => c.ideal);
+    } catch { return false; }
+  };
   // -- several mirrors: the pair of pants with a mirror round each leg, ∗∗∗, and ∗22∗
   ({ ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=***&tab=surface', true, true));
   const sev = [], sevSaid = [];
@@ -19877,7 +19896,7 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
       const U = window.orbiflow.unfold, v = document.getElementById('unfview'), at = (j) => { U.to(j); const u = U.state(); return { t: u.t, bad: u.nonFinite, stop: u.stop, shown: u.shown, page: u.page }; };
       const b = at(0), m = at(0.3), tile = at(0.5), end = at(1);
       const note = [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim());
-      return { b, m, tile, end, lead: U.state().lead, fold: v.dataset.fold, geo: v.dataset.geo, open: v.dataset.open, runsOn: note.some((t) => /runs on there without end/.test(t)) };
+      return { b, m, tile, end, lead: U.state().lead, fold: v.dataset.fold, geo: v.dataset.geo, open: v.dataset.open, runsOn: note.some((t) => /runs on without end/.test(t)) };
     });
     funSaid.push(`${sig} ${a.copies}`);
     if (!(a.id === st.key && /[f|]/.test(st.key) && a.stop === 'pattern' && a.shown === a.copies && a.copies >= 13 && a.nonFinite === 0 && r.b.page === 1 && r.b.stop === 'surface' && r.m.bad === 0 && r.tile.stop === 'tile' && r.tile.bad === 0 && r.end.shown === a.copies && r.geo === 'h' && r.open === '1' && r.runsOn && r.lead === (neckBall(sig) ? 'necks' : 'fade')))
@@ -19912,14 +19931,24 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
     for (let i = 0; i < A.length; i++) { if (A[i] && B[i]) both++; else if (A[i]) onlyA++; else if (B[i]) onlyB++; }
     return { fig: both + onlyA, sheet: both + onlyB, shared: both / Math.max(1, both + onlyA + onlyB), bare: onlyA / Math.max(1, both + onlyA), beyond: onlyB / Math.max(1, both + onlyB) };
   }, [figShot, sheetShot]);
+  // (and the plates with a cone point, his note of 20:54 that evening on ∗642: "I need smooth transitions for all
+  // examples": the catalogue's, by the page's own figure, and typed ones whose cell has four and five sides, where a
+  // corner of the plate is a corner of both leaves. unfold.js, conePlateHyp)
   const balls = FAM.entries.map((e) => e.ascii).filter(neckBall), legs = [], legSaid = [];
-  for (const sig of balls) {
+  const plates = [...new Set([...FAM.entries.map((e) => e.ascii).filter(conePlate), '2*33', '2*222', '2*2222'])], plateLegs = [], plateSaid = [];
+  for (const [sig, want] of [...balls.map((s) => [s, 'necks']), ...plates.map((s) => [s, 'cone-plate'])]) {
+    const bads = want === 'necks' ? legs : plateLegs, said = want === 'necks' ? legSaid : plateSaid;
+    // (a plate's mirror is a thick tube round its rim and its corners are balls; the sheet's mirror is a line. So the
+    // sheet leaves the outer half of the tube bare: 4.8 to 8.1 % of the plate's ink on the mini, Fri 11 Dec 2026,
+    // with 91.9 to 95.2 % shared and nothing of the sheet beyond the plate. With the fade this replaces: 50 to 71 %
+    // shared, and 27 to 47 % of the plate bare or 37 % of the sheet beyond it.)
+    const least = want === 'necks' ? 0.95 : 0.88, bareMost = want === 'necks' ? 0.03 : 0.11, beyondMost = want === 'necks' ? 0.03 : 0.01;
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }).catch(() => null);
     const key = await P.evaluate(() => window.orbiflow.state().unfold);
     if (!key) continue;                                                       // (all funnel, 22f: no unfolding, and a gray key)
     const up = await P.waitForFunction(() => window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 40000 }).then(() => true, () => false);
-    if (!up) { legs.push(`${sig}: the view did not open`); continue; }
+    if (!up) { bads.push(`${sig}: the view did not open`); continue; }
     await waitFrames(P, 3);
     const r = await P.evaluate(() => {
       const U = window.orbiflow.unfold, u0 = U.state(), A = u0.a, lam = u0.lam, end = A * lam;
@@ -19938,12 +19967,13 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
     await P.evaluate((j) => window.orbiflow.unfold.to(j), 0.25 * r.a * r.lam); await waitFrames(P, 3);
     const uu = await us(), ink = await sharedInk(figShot, await inkShot(true));
     await P.evaluate(() => window.orbiflow.unfold.to(0)); await waitFrames(P, 2);
-    legSaid.push(`${sig} ${(100 * ink.shared).toFixed(1)} %`);
-    if (!(r.lead === 'necks' && Math.abs(r.secs - 2.4) < 1e-9 && r.lam > 0.05 && r.lam < 0.6 && r.bad === 0 && r.pageAt0 === 1 && r.guestAt0 === 0 && r.pageEnd === 0 && r.guestEnd === 1 && Math.abs(r.w1 - 1) < 1e-6
-      && ink.fig > 5000 && uu.guest > 0.9 && ink.shared > 0.95 && ink.bare < 0.03 && ink.beyond < 0.03))
-      legs.push(`${sig}: lead ${r.lead}, ${r.secs} s, ${(100 * r.lam).toFixed(0)} % of its half, ${r.bad} bad points, the page ${r.pageAt0} then ${r.pageEnd}, the sheet ${r.guestAt0} then ${r.guestEnd}; the figure inks ${ink.fig} px and the sheet ${ink.sheet}, ${(100 * ink.shared).toFixed(1)} % shared, ${(100 * ink.bare).toFixed(1)} % of the figure bare, ${(100 * ink.beyond).toFixed(1)} % of the sheet beyond it (the sheet ${uu.guest.toFixed(2)} in)`);
+    said.push(`${sig} ${(100 * ink.shared).toFixed(1)} %`);
+    if (!(r.lead === want && Math.abs(r.secs - 2.4) < 1e-9 && r.lam > 0.05 && r.lam < 0.6 && r.bad === 0 && r.pageAt0 === 1 && r.guestAt0 === 0 && r.pageEnd === 0 && r.guestEnd === 1 && Math.abs(r.w1 - 1) < 1e-6
+      && ink.fig > 5000 && uu.guest > 0.9 && ink.shared > least && ink.bare < bareMost && ink.beyond < beyondMost))
+      bads.push(`${sig}: lead ${r.lead}, ${r.secs} s, ${(100 * r.lam).toFixed(0)} % of its half, ${r.bad} bad points, the page ${r.pageAt0} then ${r.pageEnd}, the sheet ${r.guestAt0} then ${r.guestEnd}; the figure inks ${ink.fig} px and the sheet ${ink.sheet}, ${(100 * ink.shared).toFixed(1)} % shared, ${(100 * ink.bare).toFixed(1)} % of the figure bare, ${(100 * ink.beyond).toFixed(1)} % of the sheet beyond it (the sheet ${uu.guest.toFixed(2)} in)`);
   }
   ok(legs.length === 0 && legSaid.length >= 9, `no ball with necks begins with a fade of two shapes: each of the catalogue's (${balls.length} by the page's own figure, a mirror's rim or a funnel beside cone points and cusps; the one that is all funnel has no unfolding) begins with a motion of 2.4 s, and the sheet comes up on the figure itself: with the figure out of sight under it, the sheet inks over 95 % of what the two ink between them, under 3 % of the figure bare and under 3 % of the sheet beyond it; no bad point on the leg, the page's figure whole at its start and the sheet alone at its end`, legs.length ? legs.join('; ') : `(shared: ${legSaid.join(', ')})`);
+  ok(plateLegs.length === 0 && plateSaid.length >= 6 && ['2*32', '3*4', '4*3'].every((s) => plates.includes(s)), `no plate with a cone point begins with a fade of two shapes: each of the catalogue's (2∗32, 3∗4 and 4∗3 by the page's own figure) and typed ones whose plate's corners are corners of both leaves (2∗33, 2∗222, 2∗2222) begins with a motion of 2.4 s, and the sheet comes up on the plate itself: with the plate out of sight under it, the sheet inks over 88 % of what the two ink between them, under 1 % of it beyond the plate, and what it leaves bare is the outer half of the plate's thick rim, under 11 % of the plate; no bad point on the leg, the page's figure whole at its start and the sheet alone at its end`, plateLegs.length ? plateLegs.join('; ') : `(shared: ${plateSaid.join(', ')})`);
   // (the collar beyond a waist pales, and the pattern leaves the funnel's place empty: on fff, at the tile, the sheet's
   // colour up the middle of a collar falls off from the waist to the collar's rim)
   await P.goto(baseFor() + '#k=fff&tab=surface&unf=0.5'); await P.reload();
@@ -19972,14 +20002,23 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
   })();
   ok(!!collar && collar.top > 40 && collar.mid < 0.9 * collar.top && collar.mid > collar.last && collar.last < 0.3 * collar.top, 'the sheet of fff pales in its collar beyond a waist, as the page\'s figure pales along a funnel: outward from the middle of the tile the sheet has its full colour, less in the collar, and under a third of it at the collar\'s rim', collar ? `(how far from gray: ${collar.top} inside, ${collar.mid} in the collar, ${collar.last} at its rim; along the ray at ${collar.a}°)` : '(no collar found)');
 
-  // -- a surface with no unfolding: the key is there, gray, and a press says why and opens nothing (principle 6)
+  // -- a surface with no unfolding. One that can never have one has no key (his note of Fri 11 Dec 2026, 20:38, on •: "clicking the folding button says no symmetry to unfold. In such cases, you can just hide the folding button"):
+  // the bare plane and the bare sphere, a surface that is all funnel, a bad orbifold. One whose unfolding is not made
+  // yet has the key, gray, and a press of the hand says so over the key, opens nothing and is told to the telemetry
+  // once (principle 6). An address opens the view on neither.
   const gray = [], graySaid = [];
-  for (const [sig, why] of [['.', 'No symmetry to unfold'], ['1', 'No symmetry to unfold'], ['ff', 'All funnel: no tile to unfold'], ['23', 'No pattern to unfold into']]) {
+  for (const [sig, why] of [['.', 'No symmetry to unfold'], ['1', 'No symmetry to unfold'], ['ff', 'All funnel: no tile to unfold'], ['22f', 'All funnel: no tile to unfold'], ['23', 'No pattern to unfold into'], ['oi', 'No unfolding yet'], ['x', 'No unfolding yet'], ['of', 'No unfolding yet']]) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
-    const q = await gvCorner(P), st = await P.evaluate(() => ({ why: window.orbiflow.state().unfoldWhy, title: document.getElementById('unf-open').title, dim: Number(getComputedStyle(document.querySelector('#unf-open svg')).opacity) }));
-    // (a press of the hand: the pointer down, its lift and the click, as the telemetry hears them. A script's click()
-    //  alone has no pointer, and so never showed that the lift reported the press a second time, as 'disabled'.)
+    const q = await gvCorner(P), st = await P.evaluate(() => ({ why: window.orbiflow.state().unfoldWhy, title: document.getElementById('unf-open').title, hidden: document.getElementById('unf-open').hidden }));
+    const never = why !== 'No unfolding yet';
+    graySaid.push(`${sig}: "${st.why}", ${q.unf ? 'a gray key' : 'no key'}`);
+    if (never) {
+      if (!(q.unf === null && st.hidden && st.why === why && q.key === null && q.shut && !(await us()).open)) gray.push(`${sig}: the key ${q.unf ? 'is there' : 'is gone'}, "${st.why}", key ${q.key}`);
+      continue;
+    }
+    const dim = await P.evaluate(() => Number(getComputedStyle(document.querySelector('#unf-open svg')).opacity));
+    // (a press of the hand: the pointer down, its lift and the click, as the telemetry hears them)
     const kb = await P.evaluate(() => {
       window.__grayGot = [];
       window.__grayOn = (ev) => window.__grayGot.push(ev.detail.control + ':' + ev.detail.reason);
@@ -19995,11 +20034,10 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
       const n = document.getElementById('key-note'), b = n ? n.getBoundingClientRect() : null, s = document.getElementById('stage3').getBoundingClientRect(), k = document.getElementById('unf-open').getBoundingClientRect();
       return { got, note: n ? n.textContent : '', on: n ? n.dataset.on : '', inBox: !!b && b.left >= s.left - 1 && b.right <= s.right + 1 && b.top >= s.top - 1, over: !!b && b.bottom <= k.top + 1, open: window.orbiflow.unfold.state().open };
     });
-    graySaid.push(`${sig}: "${st.why}"`);
-    if (!(q.unf && q.unf.hit && q.none === '1' && q.off === 'true' && q.why === why && st.why === why && st.title === why && /^Unfold: /.test(q.name) && st.dim < 0.5 && q.key === null && q.shut && !(await us()).open && noops.note === why && noops.on === '1' && noops.inBox && noops.over && !noops.open && noops.got.length === 1 && noops.got[0] === 'unf-open:unavailable'))
-      gray.push(`${sig}: key ${q.key}, none ${q.none}, off ${q.off}, "${q.why}" / "${st.why}" / "${st.title}", dim ${st.dim}, note "${noops.note}" on ${noops.on} in the box ${noops.inBox} over the key ${noops.over}, events ${noops.got.join(' ')}`);
+    if (!(q.unf && q.unf.hit && q.none === '1' && q.off === 'true' && q.why === why && st.why === why && st.title === why && /^Unfold: /.test(q.name) && dim < 0.5 && q.key === null && q.shut && !(await us()).open && noops.note === why && noops.on === '1' && noops.inBox && noops.over && !noops.open && noops.got.length === 1 && noops.got[0] === 'unf-open:unavailable'))
+      gray.push(`${sig}: key ${q.key}, none ${q.none}, off ${q.off}, "${q.why}" / "${st.why}" / "${st.title}", dim ${dim}, note "${noops.note}" on ${noops.on} in the box ${noops.inBox} over the key ${noops.over}, events ${noops.got.join(' ')}`);
   }
-  ok(gray.length === 0, 'a surface with no unfolding has the key all the same, gray, and it says why in a few words, to a reader of the screen too: the bare plane and the bare sphere have no symmetry to unfold, a surface that is all funnel has no tile, a bad orbifold no pattern. A press of the hand shows the words over the key, opens nothing, and is told to the telemetry once, by its own reason; an address cannot open the view there', gray.length ? gray.join('; ') : `(${graySaid.join('; ')})`);
+  ok(gray.length === 0, 'a surface that can never be unfolded has no key: the bare plane and the bare sphere (no symmetry to unfold), a surface that is all funnel (no tile), a bad orbifold (no pattern); one whose unfolding is not made yet has the key, gray, and it says so, to a reader of the screen too: a press of the hand shows the words over the key, opens nothing, and is told to the telemetry once; an address cannot open the view on any of them', gray.length ? gray.join('; ') : `(${graySaid.join('; ')})`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 30);

@@ -2222,3 +2222,186 @@ three cuts is one card of three tabs with one open, on the screen (on the phone 
 as built.
 
 **Not tried.** His devices; WebKit; a hand.
+
+## Fri 11 Dec 2026, 20:54, spoken twice: the unfolding of `∗642` begins clunkily; smooth transitions for all
+
+> Feedback for OrbiFold at the star 642. The transition is clunky. I need smooth transitions for all examples
+
+**Telemetry**, 20:50 to 20:58 (16 episodes):
+
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `a0870d8` (Orbiflow), on Spacesheep: `*642` ·
+  jets · disc, zoom 1, picture 843x843; 7 episodes, 119 skips, 1 pop, ghost 1.93, blurry; tab, surface-turn,
+  tab-return, ambient, unfold
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `a0870d8` (Orbiflow), on Spacesheep: `4*2` ·
+  jets · plane, zoom 1, picture 843x843; 5 episodes, 283 skips, 3 pops, ghost 1.93; ambient, drag
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `a0870d8` (Orbiflow), on Spacesheep: `22∞` ·
+  jets · plane, zoom 1, picture 843x843; 2 episodes, 75 skips, 0 pops, ghost 0.95, blurry; ambient, drag
+- macOS 26 · Chrome 158 · M5 Max, build `a0870d8` (Orbiflow), on Spacesheep: `3333` · jets · disc, zoom 1, picture
+  1596x1488; 2 episodes, 2 skips, 0 pops, soft; ambient (nobody at it)
+- nearest to the note: episode 12569 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 20:54:20,
+  `*642` · jets · disc, 51 skips and 1 pop in 615 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&v=0_-3.0226629754_0.104568471_1.1882308894
+  . Replay: `node tools/repro-episode.mjs 12569`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797051027000&bucketTo=1797051507000&compact=1&limit=200`
+
+> Feedback for OrbiFlow. The previous comment was, talking about the unfolding section of star 642, OrbiFold
+
+**Telemetry**, 20:50 to 20:58 (14 episodes):
+
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `a0870d8` (Orbiflow), on Spacesheep: `*642` ·
+  jets · disc, zoom 1, picture 843x843; 7 episodes, 119 skips, 1 pop, ghost 1.93, blurry; tab, surface-turn,
+  tab-return, ambient, unfold
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `a0870d8` (Orbiflow), on Spacesheep: `4*2` ·
+  jets · plane, zoom 1, picture 843x843; 5 episodes, 283 skips, 3 pops, ghost 1.93; ambient, drag
+- macOS 26 · Chrome 158 · M5 Max, build `a0870d8` (Orbiflow), on Spacesheep: `3333` · jets · disc, zoom 1, picture
+  1596x1488; 2 episodes, 2 skips, 0 pops, soft; ambient (nobody at it)
+- nearest to the note: episode 12573 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 20:54:52,
+  `*642` · jets · disc, 37 skips and 0 pops in 387 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&v=0_-3.0226629754_0.104568471_1.1882308894&eye=-1.808_0.129_1_-0.697&tab=surface&unf=1
+  . Replay: `node tools/repro-episode.mjs 12573`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797051040000&bucketTo=1797051520000&compact=1&limit=200`
+
+**The class.** Every first leg (the note of 18:27 on `22×`, and `QUEUE.md`, item 14, which had `∗642` and `642`
+among its thirteen). Why these two faded: the page's figure goes round as the signature is written, 6, 4, 2,
+and the sheet's cell was cut in ascending order whatever was written, so the sheet was the figure's mirror
+image, and no motion takes one to the other. So the class of the fault is every triangle written the other way
+round, as a pillow and as a kaleidoscope: `642`, `∗642`, and typed, `732`, `542`, `832`, `∗732` and their like.
+And "all examples" is the rest of item 14, taken by the kind of the figure; the next kind there was the plate
+with a cone point.
+
+**Built.** (1) A triangle is cut the way round its signature goes (`defFor` in
+`src/vendor/folding/hyperbolic/orbifolds.js`). `∗642` begins as the other kaleidoscopes do, its plate becoming
+its tile, corner on corner; `642` as the other pillows, the ball becoming the pillow, spike on cone point.
+Written in ascending order a triangle is as it was. (2) A hyperbolic plate with a cone point on it (`2∗32`,
+`3∗4`, `4∗3`) becomes its sheet by a motion (`conePlateHyp` in `src/unfold.js`). The sheet is the cell twice
+over, a leaf toward the eye and a leaf behind, joined along the two sides that meet at the cone point; it
+starts on the plate, a leaf on each half, cone point on cone point, corner on corner, mirror on rim, and the
+plate closes like a book about the line through its cone point. Typed plates whose cell has more sides go the
+same way (`2∗33`, `2∗222`, `2∗2222`: there a corner of the plate is a corner of both leaves). The closed sheet
+stands at the turn that asks the least way of its points, all together: the stand-in's own turn sets corner on
+corner, and two corners that lie one over the other ask for no turn (`2∗33` stood a quarter turn off, and a
+third of its triangles turned over on the way).
+
+**Not built.** "For all examples": eight unfoldings of the catalogue still begin with a fade of two shapes
+(`22`, `33`, `2∗`, `××`, `22∗∞`, `333∗∞`, `∗22∗`, `∗|∗|∗`): `QUEUE.md`, item 14, by the kind of their figure. A
+plate with a cone point and a corner at infinity (typed, `3∗∞`) fades too: the sheet's needle stops short of
+the rim, and laid on the plate it left the plate's tail bare and ended square (seen in the stills, and taken
+out).
+
+**Waiting for his look** on the Pixel 10 Pro XL: [∗642, Unfold](https://yaroslavvb.github.io/orbiflow/#k=*642&tab=surface&unf=0),
+[642](https://yaroslavvb.github.io/orbiflow/#k=642&tab=surface&unf=0) and [3∗4](https://yaroslavvb.github.io/orbiflow/#k=3*4&tab=surface&unf=0).
+
+## Fri 11 Dec 2026, 20:38, spoken: on `•` the Unfold key said "No symmetry to unfold"; hide it there
+
+> Feedback for Orbiflow for the dot symmetry. clicking the folding button says no symmetry to unfold. In such cases,
+> you can just hide the folding button.
+
+**Telemetry**, 20:34 to 20:42 (62 episodes):
+
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `•` · jets · plane, zoom 1, picture
+  1872x1728; 3 episodes, 1 skip, 7 pops, ghost 0.9; surface-turn, catalog
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `3•` · jets · plane, zoom 1, picture
+  1872x1728; 3 episodes, 7 skips, 1 pop; tab, surface-turn, unfold
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `*532` · chain · stereo, zoom 1, picture
+  1872x1728; 6 episodes, 23 skips, 6 pops, ghost 0.9, soft; surface-turn, unfold, drag
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `2*2` · jets · stereo, zoom 1, picture
+  1872x1728; 2 episodes, 6 skips, 0 pops, ghost 1.8, soft; drag, catalog
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `2*2` · chain · stereo, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `2*2` · jets · globe, zoom 1, picture
+  1872x1728; 1 episode, 6 skips, 0 pops, ghost 1.09, soft; print-menu
+- and 14 more views
+- nearest to the note: episode 12500 on iPad · Chrome 159 · GPU, ended 20:38:17, `•` · jets · plane, 0 skips and 2
+  pops in 29 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=.&print=jets&eye=2.717_0.31_1_1.283&tab=surface . Replay: `node
+  tools/repro-episode.mjs 12500`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797050064000&bucketTo=1797050544000&compact=1&limit=200`
+
+**The class.** The key had been on every surface since that afternoon, gray where there is no unfolding, with a
+reason at a press (his ask for the missing unfoldings; principle 6). His case is one of the four reasons, "No
+symmetry to unfold". Its class: the surfaces that can never be unfolded, which are the first three reasons: no
+symmetry (`1`, `•`), all funnel (`ff`, `22f`), a bad orbifold. The fourth reason, "No unfolding yet", is
+another kind: eleven surfaces of the catalogue whose unfolding is not made.
+
+**Built.** Where a surface can never be unfolded the key is not there (`UNFOLD_NEVER` in `src/page.js`). Where
+its unfolding is not made yet the key is gray and a press says so, as before. `orbiflow.state().unfoldWhy`
+still says why in both cases, and an address opens the view on neither.
+
+**Waiting for his look** on the iPad in Chrome: [•](https://yaroslavvb.github.io/orbiflow/#k=.&tab=surface) (no key) and
+[o∞](https://yaroslavvb.github.io/orbiflow/#k=oi&tab=surface) (a gray one).
+
+**His to judge.** Two readings of "in such cases". Taken: where nothing can ever be unfolded. Not taken: every
+surface with no unfolding, the eleven not made yet among them, which would leave him no sign of what is
+missing.
+
+## Fri 11 Dec 2026, 20:37, spoken: the question mark's note for `∗532` is too wordy; three times shorter
+
+> Feedback for [or before|OrbitFlow:|Orbi] the question mark description for the star 532 is too wordy. It doesn't
+> really add much. it Can be at least three times shorter.
+
+**Telemetry**, 20:33 to 20:41 (63 episodes):
+
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `*532` · chain · stereo, zoom 1, picture
+  1872x1728; 6 episodes, 23 skips, 6 pops, ghost 0.9, soft; surface-turn, unfold, drag
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `•` · jets · plane, zoom 1, picture
+  1872x1728; 3 episodes, 1 skip, 7 pops, ghost 0.9; surface-turn, catalog
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `3•` · jets · plane, zoom 1, picture
+  1872x1728; 3 episodes, 7 skips, 1 pop; tab, surface-turn, unfold
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `*532` · chain · globe, zoom 1, picture
+  1872x1728; 4 episodes, 25 skips, 1 pop, soft; play, drag
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `2*2` · jets · stereo, zoom 1, picture
+  1872x1728; 2 episodes, 6 skips, 0 pops, ghost 1.8, soft; drag, catalog
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `2*2` · chain · stereo, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- and 14 more views
+- nearest to the note: episode 12498 on iPad · Chrome 159 · GPU, ended 20:37:52, `*532` · chain · stereo, 1 skip and
+  0 pops in 229 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*532&chart=stereo&print=chain&marks=0&v=-0.3696508_-0.6874602_0.5705366_0.2554304&eye=0.193_0.39_1_0.043&tab=surface&unf=0.666&rate=4
+  . Replay: `node tools/repro-episode.mjs 12498`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797050039000&bucketTo=1797050519000&compact=1&limit=200`
+
+**The class.** The note under Unfold's question mark has a wording for each kind of surface (folded or its own
+tile; flat, of the sphere, hyperbolic; with handles; a paling rim; a point at infinity): seventeen paragraphs,
+of which a surface shows three or four. All of them, not the one for `∗532`.
+
+**Built.** Each kind's note is about a third of what it was (`src/page.template.html`): two lines, what the
+surface is and what the key does. For `∗532`, 77 words became 25: "A piece of the sphere edged by mirrors, in
+red: its own tile." and "▶ lays its mirror images round the globe. The rail goes back." The paragraph on
+dragging is gone but for those four words, which his note of Mon 7 Dec keeps (no key back: the rail goes back).
+The others: a folded flat sheet 82 to 30, a hyperbolic pillow 92 to 31, handles 124 to 38, a sheet of the
+sphere 91 to 31, a flat polygon of mirrors 66 to 22, a hyperbolic one 78 to 27; the line for a paling rim 23 to
+9, for a point at infinity 31 to 20. So each is 2.7 to 3.3 times shorter; a pillow with a point at infinity,
+which has that line too, 2.4 times (123 to 51).
+
+**Waiting for his look** on the iPad in Chrome: [∗532, Unfold, the question mark](https://yaroslavvb.github.io/orbiflow/#k=*532&tab=surface&unf=0.666).
+
+**Checked** (the notes of 20:37, 20:38 and 20:54 together), on the mini, in headless Chrome. The gate: `npm
+test`, 1590 of 1590; `tools/ratchet.mjs --jobs 4` over the whole of it, 2263 checks in 155 sections, 82
+failing, each named in `test/check-baseline.json`, none new (the run before, on the tree without the plates:
+2264 checks, 84 failing, none new). New unit tests: in `test/unfold-hyp.test.js`, five triangles in each of
+their six orders, as a pillow and as a kaleidoscope, begin with a motion, and the sheet goes round as the
+figure does (60 cases; `642` failed it on the code before); in `test/unfold-lead.test.js`, three for the
+plates, over the catalogue's three and twelve typed ones (cells of three to six sides): each begins with a
+motion; every point starts within the plate's rim, the mirror on the rim, the cone point on the plate's, each
+corner on a corner of the plate of its order with none left out, a leaf on each half; the sheet stands at the
+turn of least way, at most 6 % of the triangles swing over between two steps (a leaf laid the wrong way round:
+14 %), and the leg ends in the folded surface. Broken five ways on purpose (the stand-in's own turn, the leaves
+changed, both leaves on one half, the way out not measured to the mirror, the corners spaced evenly whatever
+the plate says), the plate's tests failed each time. In the browser: a new check, by the picture, that no plate
+with a cone point begins with a fade: with the plate out of sight under it the sheet as it comes up inks 91.9
+to 95.2 % of what the two ink between them and nothing beyond the plate (the plate's rim is a thick tube and
+the sheet's a line: 4.8 to 8.1 % of the plate stays bare round it); on the build before, 50 to 71 % shared, a
+fade of two shapes. The checks of the key: no key on `•`, `1`, `ff`, `22f` and a bad orbifold, a gray one that
+says so at a press of the hand on `o∞`, `×` and `of`. The checks that read the note ask for the new words, two
+lines, and at most 34 words with the reader's. At his screens (`tools/lib/devices.mjs`):
+`tools/contact-sheet.mjs` made 50 stills of five first legs (`642`, `∗642`, `2∗32`, `3∗4`, `4∗3`) at the five
+devices in both themes, none off the side, and the phones' and the wide screens' were looked at; the note was
+opened on eight surfaces at each of the five: inside the window every time, nothing off the side, no scrolling
+inside it.
+
+**Not tried.** His devices; WebKit (the stills are Chromium at his sizes); a hand. The plate's motion was
+looked at in stills, not judged in motion.

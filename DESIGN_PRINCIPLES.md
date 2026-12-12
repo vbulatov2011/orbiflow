@@ -473,11 +473,14 @@ not asked of the model. (A few are new asks: a switch for the marks, 4 Dec 14:45
 - Today: four places do it, each in its own way. The Kagome's print answers `{ ok, reason }` (`kagomeOk` and
   `kagomeReason` in `orbiflow.state()`). The scissors are gray on a surface with nothing to cut or adjust, and a
   press says "No adjustable parameters" (`RIGID_SAYS` in `src/page.js`, for his note of 10 Dec 17:28). A period of
-  Time + Color with no setting is gray and says why (`src/tc-ui.js`, 11 Dec). Unfold's key is on every surface:
-  where the surface has no unfolding it is gray and a press says why (`unfoldWhy` in `src/page.js`, one predicate
-  for the key, its press and `orbiflow.state().unfoldWhy`; 11 Dec, with his ask for the missing unfoldings: until
-  then the key was hidden there). The telemetry records a press that changed nothing (`dead-click` in
-  `src/skip-log-capture.js`). `canCut` in `orbiflow.state()` is read back from the button, the wrong way round.
+  Time + Color with no setting is gray and says why (`src/tc-ui.js`, 11 Dec). Unfold's key has all three states:
+  it acts; where the surface's unfolding is not made yet it is gray and a press says so; where the surface can
+  never be unfolded (no symmetry, all funnel, a bad orbifold) it is absent (`unfoldWhy` and `UNFOLD_NEVER` in
+  `src/page.js`, one predicate for the key, its press and `orbiflow.state().unfoldWhy`; 11 Dec, with his ask for
+  the missing unfoldings, when the key was gray on all of them, and his note of 20:38 that evening on `•`: *"In
+  such cases, you can just hide the folding button"*). The telemetry records a press that changed nothing
+  (`dead-click` in `src/skip-log-capture.js`). `canCut` in `orbiflow.state()` is read back from the button, the
+  wrong way round.
 - Not built: `applies(model, state) → { ok, reason }` for every control, read by the button, the key and the
   address; a sweep that presses every enabled control on every kind of surface and fails when neither the state
   nor the picture changed, and fails on a gray control with no reason.

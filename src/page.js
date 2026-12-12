@@ -774,12 +774,16 @@ function unfoldKey() {
   return key && canUnfold(key) ? key : null;
 }
 /**
- * Why this surface has no unfolding, in a few words ('' where it has one): the key is gray then, and a press says
- * this (principle 6: no dead press). One predicate: the key's look, its press, the page's state and the checks read it.
+ * Why this surface has no unfolding, in a few words ('' where it has one). One predicate: the key's look, its press,
+ * the page's state and the checks read it.
  *   nothing to unfold     the bare sphere and the bare plane: one tile is all of the surface, and no copy is made
  *   no tile               a surface that is all funnel (ff, 22f): what is left of it without its funnels has no area
  *   no tiling             a bad orbifold: no pattern has it for its surface
  *   not made yet          the rest
+ * The first three can never have one, and the key is not there (UNFOLD_NEVER): his note of Fri 11 Dec 2026, 20:38,
+ * on •, where the key was gray and said "No symmetry to unfold" at a press: "In such cases, you can just hide the
+ * folding button." Where an unfolding is only not made yet the key is gray, and a press says so (principle 6: no
+ * dead press).
  */
 function unfoldWhy() {
   if (!m || unfoldKey()) return '';
@@ -798,11 +802,13 @@ function unfoldWhy() {
   }
   return 'No unfolding yet';
 }
+/** The words of unfoldWhy for a surface that can never be unfolded: there the key is hidden. */
+const UNFOLD_NEVER = new Set(['No symmetry to unfold', 'All funnel: no tile to unfold', 'No pattern to unfold into']);
 const UNF_SAYS = unfOpenBtn ? { title: unfOpenBtn.title, label: unfOpenBtn.getAttribute('aria-label') || '' } : null;
 function syncUnfKey() {
   if (!unfOpenBtn) return;
-  const why = unfoldWhy(), none = why ? '1' : '0';
-  if (unfOpenBtn.hidden !== !m) unfOpenBtn.hidden = !m;
+  const why = unfoldWhy(), none = why ? '1' : '0', gone = !m || UNFOLD_NEVER.has(why);
+  if (unfOpenBtn.hidden !== gone) unfOpenBtn.hidden = gone;
   if (unfOpenBtn.dataset.none === none && (unfOpenBtn.dataset.why || '') === why) return;
   unfOpenBtn.dataset.none = none; unfOpenBtn.dataset.why = why;
   unfOpenBtn.setAttribute('aria-disabled', String(!!why));
