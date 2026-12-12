@@ -4,7 +4,7 @@ import { setFramesAhead, framesAhead, isFrameHandoverPending } from './ahead.js'
 import { loop, later } from './loop.js';
 import { perf } from './perf.js';
 import { protoStats as sceneStats } from './pattern.js';
-import { QUALITY_MARKS, COUNT_DIGITS, countParts, partRoom } from './meter-line.js';
+import { QUALITY_MARKS, COUNT_DIGITS, countParts, placeLine } from './meter-line.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
@@ -69,6 +69,7 @@ export function resolveToplineDefault({
 const APPLE_KEYS = /Mac|iPhone|iPad|iPod/.test((typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '');
 const TOPLINE_HINT = ` ${APPLE_KEYS ? '\u2318D' : 'Ctrl+D'} puts this line away, and brings it back.`;
 const FPS_W = 412, FPS_H = 16;
+const METER_INTERVAL_MS = 150, METER_MAX_AGE_MS = 250;
 const QUALITY_NAMES = ['high', 'medium', 'low'];
 const FIDELITY_POLL_MIN_MS = 120;
 const FIDELITY_IDLE_POLL_MIN_MS = 1000;
@@ -660,6 +661,10 @@ export function createPageMeter(deps) {
     onFrameEnd: (n, at) => {
       if (syncMon.ended(n, at, frameNote)) syncChanged();
       syncRebuildsSeen = sceneStats.fullRebuilds;
+      // At 120 Hz the meter waits for a beat with no draw. During slow Play every
+      // callback can need a draw, so that beat may never come. After timing the
+      // frame, service just the overdue meter. Keep expensive probes deferred.
+      if (!toplineOff && at - lastMeterPaint >= METER_MAX_AGE_MS && loop.cancelLater('meter.paint')) paintLatencyTask();
     },
   });
 
@@ -726,7 +731,7 @@ export function createPageMeter(deps) {
 
   function paintLatency(force = false, now = performance.now(), as = null) {
     if (!fpsCtx) return;
-    if (!force && now - lastMeterPaint < 150) return;
+    if (!force && now - lastMeterPaint < METER_INTERVAL_MS) return;
     // (`as`: a check paints the line once as it would stand with other parts in it, fn.meterAs)
     let f = meterFace(performance.now());
     if (as) f = { ...f, ...as, sm: { ...f.sm, ...(as.sm || {}) } };
@@ -743,7 +748,7 @@ export function createPageMeter(deps) {
     const y = FPS_H * 0.5 + 0.5;
     // what stands in the line: the sync mark's dot (in a ring while the screen itself is watched), the rate, the
     // screen's Hertz, the count of skips, how many of them were the screen's own, visual pops, sharpness grade, and quality; words (0) and numbers (1)
-    const DOT = null, mu = meterPal.muted, LEAD = 3, AFTER = sm.ring ? 12.5 : 11;      // (the ring takes a little room of its own)
+    const mu = meterPal.muted, LEAD = 3, AFTER = sm.ring ? 12.5 : 11;      // (the ring takes a little room of its own)
     // Nothing in the line slides when a number in it changes its length (his note of Sun 6 Dec 2026, 15:54: "the top
     // line which gives the hertz and frames per second, um, I don't want it to jerk when it switches from sixty to one
     // hundred and twenty hertz, so pad it properly so that they don't slide around"). The rate and the Hertz each
@@ -753,13 +758,13 @@ export function createPageMeter(deps) {
     // skips and of pops have slots as well, three digits each, the number at the right of its slot and its word
     // after it, so a count that grows moves nothing that stands after it until it passes 999 (his note of that day,
     // 18:29: "if the skips increases, I don't want this to affect the text after. So pre-allocate some space").
-    // (meter-line.js: partRoom, countParts)
+    // (meter-line.js: placeLine, countParts)
     const [skipN, skipWord] = countParts(f.skips), [popN, popWord] = countParts(f.pops), popPaint = meterPal[f.popTone || 'muted'];
     const ghostParts = f.ghost ? countParts(f.ghost) : null, ghostPaint = meterPal[f.ghostTone || 'warn'];
     /** The line's parts: with the word of the sharpness or without it, the counts in their slots or as wide as they are. */
     const partsOf = (withGrade, withSlots) => {
       const digits = withSlots ? COUNT_DIGITS : 0;
-      const list = [DOT, [f.fps, 1, meterPal[f.fpsTone], 3], [' fps', 0, mu], [' · ', 0, mu], [f.hz, 1, meterPal[f.hzTone], 3], [' Hz', 0, mu], [' · ', 0, mu], [skipN, 1, meterPal[f.skipTone], digits], [skipWord, 1, meterPal[f.skipTone]]];
+      const list = [[f.fps, 1, meterPal[f.fpsTone], 3], [' fps', 0, mu], [' · ', 0, mu], [f.hz, 1, meterPal[f.hzTone], 3], [' Hz', 0, mu], [' · ', 0, mu], [skipN, 1, meterPal[f.skipTone], digits], [skipWord, 1, meterPal[f.skipTone]]];
       if (f.screens) list.push([', ', 0, mu], [f.screens, 0, meterPal.screen]);
       list.push([' · ', 0, mu], [popN, 1, popPaint, digits], [popWord, 1, popPaint]);
       if (withGrade) list.push([' · ', 0, mu], [f.grade, 0, meterPal[f.gradeTone || 'muted'], ['sharp', 'soft', 'blurry']]);
@@ -771,52 +776,49 @@ export function createPageMeter(deps) {
       return list;
     };
     const fontOf = (kind, px) => (kind ? `650 ${px}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` : `500 ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`);
-    // (the room a part takes, and how far into it its text begins; the font is left set for the part)
-    const roomOf = (g, px) => partRoom(g, (t, kind) => { ctx.font = fontOf(kind, px); return ctx.measureText(t).width; });
-    const widthAt = (list, px) => {
-      let w = 0;
-      for (const g of list) { if (g === DOT) { w += (LEAD + AFTER) * px / 11; continue; } w += roomOf(g, px).room; }
-      return w;
-    };
+    // Fit each candidate once and draw from its measured positions. On an iPad the
+    // full line fits, so no second measurement of the same text is needed.
+    const fit = (list, px) => placeLine(list, (text, kind) => {
+      ctx.font = fontOf(kind, px);
+      return ctx.measureText(text).width;
+    }, (LEAD + AFTER) * px / 11);
     // (on a screen narrower than the line: when healthy (0 pops & sharp), the default "sharp" is left out; then the
     // counts give up the room kept for them and are as wide as they are; and only then the line is set smaller,
     // never cut off. Until Sun 6 Dec 2026 the word "quality" stood in it, and went first. A phone 360 px wide has
     // room for the whole line with its slots; it is the count of the screen's own skips, where the screen itself is
     // watched, that makes a line too long for it.)
     const room = 0.96 * fpsW;
-    let showGrade = true, slots = true;
-    let segs = partsOf(true, true);
-    if (f.grade === 'sharp' && f.pops === '0 pops' && widthAt(segs, 11) > room) {
+    let showGrade = true, slots = true, px = 11;
+    let segs = partsOf(true, true), line = fit(segs, px);
+    if (f.grade === 'sharp' && f.pops === '0 pops' && line.width > room) {
       showGrade = false;
       segs = partsOf(false, true);
+      line = fit(segs, px);
     }
-    if (widthAt(segs, 11) > room) {
+    if (line.width > room) {
       slots = false;
       segs = partsOf(showGrade, false);
+      line = fit(segs, px);
     }
-    let px = 11;
-    for (; px > 7; px -= 0.5) if (widthAt(segs, px) <= room) break;
+    while (px > 7 && line.width > room) {
+      px -= 0.5;
+      line = fit(segs, px);
+    }
     meterFit = { px, showGrade, slots };
-    let x = 0;
-    for (const g of segs) {
-      if (g === DOT) {
-        const k = px / 11;
-        x += LEAD * k;
-        ctx.beginPath();
-        if (sm.solid) { ctx.fillStyle = meterPal[sm.dot]; ctx.arc(x + 3.5 * k, y - 0.5, 3.3 * k, 0, 2 * Math.PI); ctx.fill(); }
-        else { ctx.strokeStyle = meterPal[sm.dot]; ctx.lineWidth = 1.4 * k; ctx.arc(x + 3.5 * k, y - 0.5, 2.7 * k, 0, 2 * Math.PI); ctx.stroke(); }      // (hollow: by the frame clock alone)
-        if (sm.ring) { ctx.beginPath(); ctx.strokeStyle = meterPal.screen; ctx.lineWidth = 1.1 * k; ctx.arc(x + 3.5 * k, y - 0.5, 5.7 * k, 0, 2 * Math.PI); ctx.stroke(); }      // (a ring: the screen itself is watched)
-        x += AFTER * k;
-        continue;
-      }
-      const r = roomOf(g, px);
+    const k = px / 11, dotX = (LEAD + 3.5) * k;
+    ctx.beginPath();
+    if (sm.solid) { ctx.fillStyle = meterPal[sm.dot]; ctx.arc(dotX, y - 0.5, 3.3 * k, 0, 2 * Math.PI); ctx.fill(); }
+    else { ctx.strokeStyle = meterPal[sm.dot]; ctx.lineWidth = 1.4 * k; ctx.arc(dotX, y - 0.5, 2.7 * k, 0, 2 * Math.PI); ctx.stroke(); } // hollow by the frame clock alone
+    if (sm.ring) { ctx.beginPath(); ctx.strokeStyle = meterPal.screen; ctx.lineWidth = 1.1 * k; ctx.arc(dotX, y - 0.5, 5.7 * k, 0, 2 * Math.PI); ctx.stroke(); }
+    for (let i = 0; i < segs.length; i++) {
+      const g = segs[i];
+      ctx.font = fontOf(g[1], px);
       ctx.fillStyle = g[2];
-      ctx.fillText(g[0], x + r.at, y);                                         // (a number: at the right of its slot)
-      x += r.room;
+      ctx.fillText(g[0], line.at[i].x, y);
     }
     // (the line stays at the top of the screen over whatever the page scrolls under it: the ground behind it is only
     // as wide as what is written, page.css; avoid style invalidation mid-motion unless width grows > 4 px)
-    const tab = Math.min(fpsW, Math.ceil(x) + 10);
+    const tab = Math.min(fpsW, Math.ceil(line.width) + 10);
     if (fpsBtn && (fpsTabW === 0 || tab > fpsTabW + 4 || (force && fpsTabW - tab > 16))) {
       fpsTabW = tab;
       fpsBtn.style.setProperty('--fps-tab', `${tab}px`);
@@ -871,7 +873,7 @@ export function createPageMeter(deps) {
     const r = latencyMeter.frame(stream, t, paceOpts);
     if (r.dt > 0) {
       metaDirty = true;
-      if (r.newWorst || t - lastMeterPaint >= 150) schedulePaintLatency(r.newWorst);
+      if (r.newWorst || t - lastMeterPaint >= METER_INTERVAL_MS) schedulePaintLatency(r.newWorst);
     }
   }
 

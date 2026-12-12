@@ -692,6 +692,7 @@ export function createFrameLoop(initialOpts = {}) {
     slackByKey.delete(k);
     const idx = slackQueue.indexOf(existing);
     if (idx >= 0) slackQueue.splice(idx, 1);
+    if (!slackQueue.length) slackWaitingNextFrame = false;
     return true;
   }
 

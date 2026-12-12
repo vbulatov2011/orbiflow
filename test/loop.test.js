@@ -857,3 +857,76 @@ test('loop.js reschedules external request() deferred by 13 ms pacer guard witho
     resetFlags();
   }
 });
+
+// Fri 11 Dec, 18:19, 532 Clocks on iPad. The count appeared only when Play stopped.
+// Check the ink put on the canvas. sync.get().mark.face computes a fresh reading even if the ink is stale.
+test('the meter shows skips during Play when every callback draws on a 120 Hz screen', async (t) => {
+  const { loop } = await import('../src/loop.js');
+  const { createPageMeter } = await import('../src/page-meter.js');
+  const h = makeHarness();
+  t.mock.method(performance, 'now', h.now);
+  t.mock.method(globalThis, 'setTimeout', () => 0); // skip-colour fade after the run
+  const pace = { hz: 120, div: 2 };
+  const pacer = { hz: () => 120, div: () => 2, drawHz: () => 60 };
+  let draw = true, otherWork = 0, notifications = 0;
+  loop.configure({ ...h.opts, pacer, beforeFrame: () => ({ run: draw, keepGoing: true, pace }) });
+  const paints = [];
+  const canvas = {
+    setTransform() {}, beginPath() {}, arc() {}, fill() {}, stroke() {},
+    measureText: (s) => ({ width: s.length * 6 }),
+    clearRect() { paints.push(''); },
+    fillText(s) { paints[paints.length - 1] += s; },
+  };
+  const meter = createPageMeter({
+    host: 'localhost', fpsCanvas: { getContext: () => canvas },
+    getMotionPacer: () => pacer, isDark: () => false, getTimes: () => null,
+    getSkipLog: () => ({ onSkipsChanged() { notifications++; } }),
+  });
+  const unregister = loop.registerStage('test-meter', ({ t }) => {
+    meter.recordFrame('pattern', t, pace);
+    loop.later('other', () => { otherWork++; });
+  });
+  try {
+    meter.paintLatency(true);
+    loop.request('play');
+    for (let i = 1; i <= 40; i++) {
+      h.stepFrame(1000 + i * 25);
+      h.advance(2);
+      h.flushFrameEnd();
+      if (i % 10 === 0) {
+        const count = meter.syncMon.skips();
+        assert.ok(count > 0);
+        assert.match(paints.at(-1), new RegExp('40 fps · 120 Hz · ' + count + ' skips? '));
+        assert.equal(notifications, count, 'the collector remains current');
+      }
+    }
+    assert.ok(paints.length <= 6, 'coalesce skips instead of redrawing on every late frame');
+    assert.equal(otherWork, 0, 'no heavy work moved to the busy draw beat');
+    draw = false;
+    h.stepFrame(h.now() + 8);
+    h.flushFrameEnd();
+    assert.equal(otherWork, 1, 'the next empty beat runs the waiting work');
+  } finally {
+    unregister();
+    loop.close();
+    meter.fidelity.dispose();
+  }
+});
+
+test('servicing the last waiting task on a busy beat leaves the idle queue ready', () => {
+  const h = makeHarness(), pacer = { div: () => 2 };
+  const lp = createFrameLoop({ ...h.opts, pacer, beforeFrame: () => ({ run: false }) });
+  try {
+    lp.request('play');
+    lp.later('meter.paint', () => {});
+    assert.equal(lp.cancelLater('meter.paint'), true);
+    h.stepFrame(1017);
+    assert.equal(lp.isActive(), false);
+    let ran = false;
+    lp.later('idle', () => { ran = true; });
+    h.flushFrameEnd();
+    assert.ok(ran, 'idle work no longer waits for a frame that never arrives');
+  } finally {
+    lp.close();
+  }
+});

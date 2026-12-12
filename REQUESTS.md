@@ -716,3 +716,47 @@ hook in the other agents' own ways of committing (it is turned on by `npm instal
 **His to judge.** `QUEUE.md`, "Waits on his word". And of what was built: that a commit of the page is refused
 without its two lines; that a whole run, about 13 minutes, is asked for before a build is stamped;
 the ten rules' wording.
+
+## Fri 11 Dec 2026, 18:19, spoken
+
+> Feedback for Orbi Flow. I'm doing the clocks animation for 532, It's showing at 44 frames per second. I just
+> pressed play, so it's playing, but, it's not registering in the telemetry. It keeps saying 17 skips, but it's
+> clearly, it's [forty-four|∅|44] frames per second, so it's clearly there's some skipping. Oh. oh, when I pressed
+> play, when I stopped playing, it updated. So, change the telemetry update so that, even when I'm pressing play,
+> the, the skips are being counted.
+
+**Telemetry**, 18:15 to 18:23 (29 episodes):
+
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `532` · clocks · globe, zoom 1, picture
+  1872x1740 and 1870x1738; 9 episodes, 263 skips, 1 pop; catalog, print-menu, play, view
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `532` · jets · globe, zoom 1, picture
+  1870x1738; 1 episode, 4 skips, 0 pops, blurry; print-menu
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `*442` · clocks · plane, zoom 1, picture
+  1872x1740; 3 episodes, 46 skips, 0 pops; play, print-menu, catalog
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `333333` ·
+  chain · klein, zoom 0.73, picture 1872x1740 and 796x656; 4 episodes, 6 skips, 11 pops, ghost 1.14; tab, drag,
+  slide, view
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 9 episodes, 0 skips, 0 pops; tab-return (nobody at it)
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `3333` · jets · uhp, zoom 1, picture
+  1870x1738; 1 episode, 2 skips, 0 pops, blurry; ambient (nobody at it)
+- and 2 more views
+- nearest to the note: episode 12168 on iPad · Chrome 159 · GPU, ended 18:19:26, `532` · clocks · globe, 6 skips and
+  0 pops in 286 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&v=0.6058428_-0.5491846_0.1204825_0.5628807&eye=-1.708_0.032_1_-0.41&play=1
+  . Replay: `node tools/repro-episode.mjs 12168`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797041726000&bucketTo=1797042206000&compact=1&limit=200`
+
+**Class and change.** During continuous motion an idle callback can wait indefinitely on a high
+refresh screen. After timing a drawn frame, service just the pending meter paint once its age
+reaches 250 ms. Reuse the positions measured for the line when drawing it. The frame budget, skip
+definition, counts sent to the collector and costlier deferred work are unchanged.
+
+**Checked.** The unit test keeps every 120 Hz beat busy and reads the numbers actually painted
+on the canvas. In physical Safari at 60 Hz, three deliberate 35 ms stalls during 532 Play produced
+three distinct positive counts on the M4 and five on the M1, with the last painted number matching
+the sync monitor on both before Stop. The added stalls are excluded from the performance trials.
+The voice note was from Chrome on iPad, which was not remotely driven.
+
+**Waiting for his look** on [532 Clocks during Play](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&v=0.6058428_-0.5491846_0.1204825_0.5628807&eye=-1.708_0.032_1_-0.41&play=1) on the iPad in Chrome.
