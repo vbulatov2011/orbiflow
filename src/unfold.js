@@ -8,7 +8,7 @@ import { createFold, foldMeshOptions } from './vendor/folding/folds/index.js';
 import { printFor, printUniforms, DEFAULT_PATTERN } from './vendor/folding/pattern.js';
 import { replicationPlan, planCaption } from './vendor/folding/replicate.js';
 import { buildTiling3D, mapTiling3D, copyPlace, placePoint } from './vendor/folding/tiling3d.js';
-import { journeyLayout, journeyStops } from './vendor/folding/journey.js';
+import { journeyLayout, journeyStops, keptFirst } from './vendor/folding/journey.js';
 import { classColor, hexToRgb, CREASE_COLOR, RECUT_COLOR, PRINT_FRONT, PRINT_BACK, PRINT_OPACITY, SURFACE_FRONT, SURFACE_BACK, SURFACE_OPACITY } from './vendor/folding/palette.js';
 import {
   clamp01, smooth, frameOf, UNFOLD_WIDTHS, EDGE_XRAY, CREASE_GONE,
@@ -499,7 +499,7 @@ export function layoutOf(scene, lead = 0) {
     const j = a * (lam + (1 - lam) * (1 - t));
     if (far(j)) stops.push({ t: j, label: (s && s.label) || '' });
   }
-  for (const s of plan.stops || []) {
+  for (const s of keptFirst(plan.stops)) {
     const u = Number(s && s.t);
     if (!(u > 0 && u < 1)) continue;
     const j = a + (1 - a) * u;

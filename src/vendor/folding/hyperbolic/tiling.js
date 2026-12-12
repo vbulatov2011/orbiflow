@@ -49,7 +49,26 @@ export const NEEDLE = 0.035;
  * s each; from the second layer on a layer moves at once, `next` s, then shorter by `decay` per layer down to `min`,
  * and all of them together take at most `later` s.
  */
-export const TIMING = Object.freeze({ first: 0.85, next: 0.9, decay: 0.82, min: 0.3, later: 5.4 });
+export const TIMING = Object.freeze({ first: 0.85, next: 0.9, decay: 0.82, min: 0.3, later: 5.4, rim: 0.7 });
+/**
+ * The last step, out to the rim. His note of Fri 11 Dec 2026, 20:44, on ∗642: "I really like the fractal tiling.
+ * And I think maybe add the very last point, which fills in the jagged edge completely ... fills like a bleed
+ * circle." The copies end where their middles pass `rim` of the disc's radius, and the end of the pattern is
+ * jagged, a tile deep. Every point nearer the middle than r1 lies in a copy that is shown (its copy's middle is no
+ * farther off than the tile's radius). So in that step the ring between r0 and r1 is drawn out to reach from r0
+ * to the circle itself, and what lies beyond r1, the jags, goes onto the circle: the picture ends as a whole
+ * disc. The ring is RIM_RING times as wide as what is left beyond r1, so it is drawn out by a third and a little.
+ * Not for a tile that reaches the rim itself (its needles do), nor one with an open edge (its pattern has an end
+ * of its own), nor copies gathered another way (limits.grow, a tile with handles: its copies are few and large,
+ * their meshes coarse near the rim, and the ring drawn out left cracks between them: 26 of 360 points on oooo).
+ */
+export const RIM_RING = 3;
+/**
+ * The last step takes this part of the pattern's time at least (and TIMING.rim seconds at least): a stop of the
+ * slider nearer than 0.06 of its length to the next is left out (unfold.js, STOP_GAP), the pattern has about half
+ * of the slider, and the step is to have a stop of its own, the "very last point" he asked for.
+ */
+export const RIM_SHARE = 0.15;
 /** How high a copy that turns or slides over the paper is lifted while it moves, in tile sizes (sqrt of the area). */
 export const OVER = 0.014;
 const OVER_STEP = 0.22;
@@ -158,12 +177,27 @@ export function buildPlan(O, D, limits = {}) {
     phases.push({ layer: k, key: 'layer' + k, t0: t, t1: t + d, copies: copies.filter((c) => c.depth === k).map((c) => c.index), edge: -1 });
     t += d;
   }
+  // ---- the last step: out to the rim (RIM_RING, above; limits.fill false: none)
+  let fill = null;
+  if (!own && !D.cusped && !(D.O && D.O.opened) && lim.fill !== false && layers >= 2 && rim > 0 && rim < 1) {
+    const r1 = Math.tanh((2 * Math.atanh(rim) - D.radius) / 2), r0 = Math.max(0.5 * r1, r1 - RIM_RING * (1 - r1));
+    if (r1 > 0.6 && r0 < r1) {
+      const d = Math.max(T.rim, (RIM_SHARE / (1 - RIM_SHARE)) * t);
+      fill = { t0: t, t1: t + d, r0, r1 };
+      phases.push({ layer: layers + 1, key: 'rim', t0: t, t1: t + d, copies: [], edge: -1 });
+      t += d;
+    }
+  }
   for (const ph of phases) for (const i of ph.copies) { copies[i].t0 = ph.t0; copies[i].t1 = ph.t1; copies[i].phase = phases.indexOf(ph); }
   copies[0].t0 = copies[0].t1 = 0; copies[0].phase = -1;
   const total = Math.max(t, 0.5);
   // the bounding disc of every copy in the picture
   for (const c of copies) c.disc = discOf(c.centre, D.radius);
-  return { O, D, copies, layers, phases, T: total, rim, over: lim.over > 0 ? lim.over : 0, stops: phases.slice(0, -1).map((ph) => ({ t: ph.t1 / total, label: '' })) };
+  const stops = phases.slice(0, -1).map((ph) => ({ t: ph.t1 / total, label: '' }));
+  // (where the last step begins is the pattern as it stood before there was such a step: the slider keeps that stop
+  //  before the stops of the layers, journey.js)
+  if (fill && stops.length) stops[stops.length - 1].keep = true;
+  return { O, D, copies, layers, phases, T: total, rim, fill, over: lim.over > 0 ? lim.over : 0, stops };
 }
 
 export function copyState(plan, c, tau) {
@@ -499,16 +533,39 @@ export function buildTiling(O, D, plan, opts = {}) {
   // frame the folded tile ends on) so the eye does not step where the fold hands over to the pattern
   const discs = copies.map((c) => c.disc);
   if (opts.tileDisc) discs[0] = [opts.tileDisc[0], opts.tileDisc[1], opts.tileDisc[2]];
-  return { O, D, plan, levels: all, level, off, toff, n, m, pos, tri, uv, fade, outlines, state, discs, sOf: new Float32Array(K), frame: null, shown: 0, u: -1,
+  // (how far from the middle of the picture each copy reaches: the last step moves those that reach its ring)
+  const reach = Float32Array.from(copies, (c) => Math.hypot(c.disc[0], c.disc[1]) + c.disc[2]);
+  return { O, D, plan, levels: all, level, off, toff, n, m, pos, tri, uv, fade, outlines, state, discs, reach, filled: 0, sOf: new Float32Array(K), frame: null, shown: 0, u: -1,
     size: Math.sqrt(D.area), tolerance: tol, rims, turned };
 }
 
 const M16 = new Array(16);
+/**
+ * The last step (plan.fill) at the share e of its way, on `n` points of `a` from `o` on, three numbers each: a
+ * point farther from the middle than r0 goes outward, the ring from r0 to r1 onto the ring from r0 to the circle,
+ * and what is beyond r1 onto the circle.
+ */
+export function drawOut(a, o, n, f, e) {
+  const k = (1 - f.r0) / (f.r1 - f.r0);
+  for (let i = 0; i < n; i++, o += 3) {
+    const x = a[o], y = a[o + 1], r = Math.hypot(x, y);
+    if (!(r > f.r0)) continue;
+    const s = (r + e * (f.r0 + (Math.min(r, f.r1) - f.r0) * k - r)) / r;
+    a[o] = x * s; a[o + 1] = y * s;
+  }
+}
 /** The pattern at the progress u (0 the tile alone, 1 every copy made): fills T.pos, the outlines and T.frame. */
 export function mapTiling(T, u) {
   const { plan, levels, level, off, pos, state, discs, sOf, rims } = T, copies = plan.copies, D = plan.D;
   const tau = Math.max(0, Math.min(1, u)) * plan.T;
   const hd = toDisc(D.centre);
+  // (the last step: where it stands; the copies and outlines that reach its ring are laid afresh when that changes)
+  const fill = plan.fill, e = fill ? ease((tau - fill.t0) / (fill.t1 - fill.t0)) : 0;
+  if (fill && e !== T.filled) {
+    for (let k = 1; k < copies.length; k++) if (state[k] === 2 && T.reach[k] > fill.r0) state[k] = -1;
+    for (const L of T.outlines) if (L.state === 2 && T.reach[L.copy] > fill.r0) L.state = -1;
+    T.filled = e;
+  }
   let shown = 0, ext = 0;
   for (let k = 0; k < copies.length; k++) {
     const c = copies[k];
@@ -538,6 +595,7 @@ export function mapTiling(T, u) {
         const k2 = 1 / (1 + g[6] * x + g[7] * y + g[8] * w);
         pos[q] = (g[0] * x + g[1] * y + g[2] * w) * k2; pos[q + 1] = (g[3] * x + g[4] * y + g[5] * w) * k2; pos[q + 2] = 0;
       }
+      if (e > 0 && T.reach[k] > fill.r0) drawOut(pos, 3 * off[k], nv, fill, e);
       continue;
     }
     const M = placement(plan, c, s, M16);
@@ -590,6 +648,7 @@ export function mapTiling(T, u) {
       const x = p[3 * i], y = p[3 * i + 1], w = p[3 * i + 2], k2 = 1 / (1 + M[12] * x + M[13] * y + M[15] * w);
       o[3 * i] = (M[0] * x + M[1] * y + M[3] * w) * k2; o[3 * i + 1] = (M[4] * x + M[5] * y + M[7] * w) * k2; o[3 * i + 2] = (M[8] * x + M[9] * y + M[11] * w) * k2;
     }
+    if (e > 0 && code === 2 && T.reach[k] > fill.r0) drawOut(o, 0, p.length / 3, fill, e);
   }
   T.shown = shown; T.u = u; T.tau = tau;
   return T;
@@ -642,6 +701,7 @@ export function planCaption(plan, tau) {
   if (!(tau > 0) || tau >= plan.T) return '';
   const ph = plan.phases.find((p) => tau > p.t0 && tau <= p.t1);
   if (!ph) return '';
+  if (ph.key === 'rim') return 'out to the rim';
   if (ph.layer > 1) return `layer ${ph.layer} of ${plan.layers}`;
   const m = plan.D.edges[ph.edge].motion;
   if (m.kind === 'rotation') {

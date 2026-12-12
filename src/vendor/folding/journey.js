@@ -91,6 +91,15 @@ export function nextTarget(lay, j, toward, eps = AT_STOP) {
  * kaleidoscope: 'tile = surface' and 'pattern'), the fold's own inner stops and the ends of the tiling's layers
  * (never nearer than `gap` of the track to a stop already kept: a magnet needs room).
  */
+/**
+ * The stops in the order they are tried: those marked `keep` first (where a pattern's last step begins), then the
+ * rest as they came. A stop too near one already kept is left out, so the order says which of two neighbours stays.
+ */
+export function keptFirst(stops) {
+  const all = (stops || []).filter(Boolean);
+  return all.filter((s) => s.keep).concat(all.filter((s) => !s.keep));
+}
+
 export function journeyStops(lay, foldStops = [], tileStops = [], gap = 0.06) {
   const a = lay.a, out = [];
   if (a > 0) out.push({ t: 0, label: 'surface', main: true });
@@ -105,7 +114,7 @@ export function journeyStops(lay, foldStops = [], tileStops = [], gap = 0.06) {
       if (far(j)) out.push({ t: j, label: (s && s.label) || '' });
     }
   }
-  for (const s of tileStops || []) {
+  for (const s of keptFirst(tileStops)) {
     const u = Number(s && s.t);
     if (!(u > 0 && u < 1)) continue;
     const j = a + (1 - a) * u;

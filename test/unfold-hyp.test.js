@@ -253,7 +253,9 @@ test('the pattern: the copies out to the rim of the Poincaré disc, the scrubber
     assert.equal(few.filter((l) => l.dashed).length, sc.creases.length);
     if (!kal) assert.ok(few.some((l) => l.width === 2.6 && look.seams.includes(l.color)), `${s}: a copy on its way, its seam coloured`);
     assert.ok(wordsAt(sc, { t: 0, tile: 0.02, w: 1 }).length > 5, `${s}: words for the first copies`);
-    assert.match(wordsAt(sc, { t: 0, tile: 0.9, w: 1 }), /^layer \d+ of \d+$|^$/);
+    // (late in the pattern: a layer, or the last step out to the rim that a closed tile's pattern ends with:
+    //  his note of Fri 11 Dec 2026, 20:44; test/unfold-rim.test.js)
+    assert.match(wordsAt(sc, { t: 0, tile: 0.9, w: 1 }), /^layer \d+ of \d+$|^out to the rim$|^$/);
     assert.equal(wordsAt(sc, { t: 0.5, tile: 0, w: 1 }), '');
     assert.equal(wordsAt(sc, { t: 0, tile: 0, w: 1 }), '');
     assert.equal(wordsAt(sc, { t: 0, tile: 1, w: 1 }), '');
@@ -378,17 +380,23 @@ test('the eye: the page\'s own frame on the figure, the whole disc at the patter
     const f0 = frameAt(0);
     assert.deepEqual(f0, { c: place.home.c.slice(), r: place.home.r }, `${s}: on the figure the frame is the page's own`);
     // along the whole way: finite, and from one four-hundredth to the next the frame moves by little
-    let prev = f0, worst = 0, back = 0;
+    let prev = f0, worst = 0, over = 0, back = 0;
     const N = 400, a = L.lay.a;
     for (let i = 1; i <= N; i++) {
       const j = i / N, f = frameAt(j);
       assert.ok(finite(f.c) && f.r > 0, `${s} at ${j}`);
       const step = Math.max(Math.abs(Math.log(f.r / prev.r)), Math.hypot(f.c[0] - prev.c[0], f.c[1] - prev.c[1], f.c[2] - prev.c[2]) / prev.r);
-      worst = Math.max(worst, step);
+      if (j > a + 1e-9) over = Math.max(over, step); else worst = Math.max(worst, step);
       if (j > a + 1e-9) back = Math.max(back, prev.r - f.r);
       prev = f;
     }
     assert.ok(worst < 0.06, `${s}: the frame steps by ${worst.toFixed(4)} of itself at its worst`);
+    // over the pattern the bound is for the same motion in the time of play: since Fri 11 Dec 2026 the pattern ends
+    // with a step out to the rim (his note of 20:44 that day), which has a part of the pattern's half of the slider,
+    // so the layers before it each have a little less of it and the eye crosses them as fast as it did
+    const plan = tilingOf(sc).plan, layersHave = plan.fill ? plan.fill.t0 / plan.T : 1;
+    assert.ok(layersHave > 0.8 && layersHave <= 1, `${s}: the layers have ${layersHave.toFixed(3)} of the pattern's time`);
+    assert.ok(over * layersHave < 0.06, `${s}: over the pattern the frame steps by ${(over * layersHave).toFixed(4)} of itself at its worst, in a four-hundredth of the slider as the layers had it (${over.toFixed(4)} as it is)`);
     assert.ok(back < 1e-9 * prev.r, `${s}: over the pattern the eye never comes nearer (${back})`);
     // where the fold hands over to the pattern: no jump
     const e = 1e-5, p = frameAt(a - e), q = frameAt(a + e);

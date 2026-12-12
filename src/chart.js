@@ -129,8 +129,12 @@ export function chartGeom(chart, W, H, uhpAngle = 0, zoom = 1) {
   const zm = clampHypZoom(zoom);
   const RpxBase = Math.max(10, (0.94 * Math.min(W, H)) / 2);
   const Rpx = RpxBase * zm;
-  const y0Base = H - Math.max(10, Math.min(14, Math.round(H * 0.03)));
-  const SBase = Math.max(10, 0.38 * Math.min(W, y0Base - 8));
+  // (the half-plane's rim is at the foot of the picture itself. His note of Fri 11 Dec 2026, 16:40, on 3333:
+  // "right now there is a black strip at the bottom. I think the position can be changed so that I don't have
+  // this strip". Until then the rim's line stood 10 to 14 px above the foot, and under it the plane has nothing.
+  // The scale is as it was: what a unit takes is reckoned from where the rim stood, so nothing changes size.)
+  const y0Base = H;
+  const SBase = Math.max(10, 0.38 * Math.min(W, H - Math.max(10, Math.min(14, Math.round(H * 0.03))) - 8));
   const cyUhp = y0Base - SBase;
   const S = SBase * zm;
   const y0 = Math.max(y0Base, cyUhp + S);

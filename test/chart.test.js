@@ -364,21 +364,25 @@ test('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, so it
   assert.equal(chartZoomMin(undefined), ZOOM_MIN);
   for (const chart of CHARTS) assert.ok(chartZoomMin(chart) >= ZOOM_MIN && chartZoomMin(chart) <= 1, chart);
 
+  const footThen = (H) => H - Math.max(10, Math.min(14, Math.round(H * 0.03)));
   // on every shape of picture: from its least zoom on, the half-plane's rim stands at the foot of the picture or
-  // under it, and the foot is the strip the rim's line stands in (10 to 14 px)
+  // under it, and the foot is the picture's own: no strip under the rim (his note of Fri 11 Dec 2026, 16:40, on
+  // 3333: "there is a black strip at the bottom ... so that I don't have this strip"; it was 10 to 14 px)
   const shapes = [[798, 752], [1728, 929], [1000, 800], [600, 600], [390, 520], [390, 844], [1194, 834], [320, 200]];
   for (const [W, H] of shapes) {
     for (const z of [chartZoomMin('uhp'), 1.0001, 1.5, 2, 8, 32]) {
       const G = chartGeom('uhp', W, H, 0.3, z);
       assert.ok(G.y0 >= G.y0Base - 1e-9, `${W} by ${H} at ${z}: the rim at ${G.y0}, the foot at ${G.y0Base}`);
-      assert.ok(H - G.y0Base >= 10 && H - G.y0Base <= 14, `${W} by ${H}: the strip is ${H - G.y0Base} px`);
+      assert.equal(H - G.y0Base, 0, `${W} by ${H}: a strip of ${H - G.y0Base} px under the rim`);
     }
     // at the least zoom the rim is at the foot exactly
     const G1 = chartGeom('uhp', W, H, 0.3, chartZoomMin('uhp'));
     assert.equal(G1.y0, G1.y0Base);
     // what he saw: the rim stood where the place one unit above it was held (cyUhp + S), which at the least zoom
     // there was (0.35) left a good part of the picture under the rim, where the plane has nothing
-    const rose = (z) => G1.y0Base - G1.SBase + G1.SBase * z;
+    // (from the foot as it was that evening: the rim's line stood in a strip of 10 to 14 px, which his note of
+    // Fri 11 Dec 2026, 16:40, took away; the scale is as it was)
+    const rose = (z) => footThen(H) - G1.SBase + G1.SBase * z;
     assert.ok((H - rose(ZOOM_MIN)) / H > 0.12, `${W} by ${H}: ${(H - rose(ZOOM_MIN)) / H} of the picture under the rim at ${ZOOM_MIN}`);
     // the chart keeps the rim at the foot for a zoom under 1 (the other session's c51121a3). Then the place under a
     // pointer cannot be held: the move that holds it undoes the zoom, and the picture is the one it was. So a zoom
@@ -399,7 +403,7 @@ test('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, so it
     }
   }
   // his picture that evening (798 by 752 px): the rim stood at 558, and 26 in a hundred of the picture under it
-  { const G = chartGeom('uhp', 798, 752, 0, 1), y0 = G.y0Base - G.SBase + 0.35 * G.SBase;
+  { const G = chartGeom('uhp', 798, 752, 0, 1), y0 = footThen(752) - G.SBase + 0.35 * G.SBase;
     assert.ok(Math.abs(y0 - 557.7) < 0.1, String(y0));
     assert.ok(Math.abs((752 - y0) / 752 - 0.258) < 0.002, String((752 - y0) / 752)); }
   // the discs at their least zoom are whole in the picture (that is what zooming a disc out is for)

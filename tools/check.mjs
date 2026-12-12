@@ -37,6 +37,17 @@ const TURNS = await import(path.join(here, '..', 'src', 'turn.js'));
 const HY = await import(path.join(here, '..', 'src', 'hyp.js'));
 const CHART = await import(path.join(here, '..', 'src', 'chart.js'));
 const PLAY = await import(path.join(here, '..', 'src', 'play.js'));
+/**
+ * The half-plane's frame in a picture W by H, by the page's own rule (src/chart.js, chartGeom): how far down its rim
+ * stands, the px of a unit at i, and how far down i is. (Five checks had the rule written out, and measured from the
+ * wrong place the day the rim went to the picture's foot: his note of Fri 11 Dec 2026, 16:40.)
+ */
+const uhpFrame = (W, H) => { const G = CHART.chartGeom('uhp', W, H, 0, 1); return { y0: G.y0Base, S: G.SBase, iy: G.y0Base - G.SBase }; };
+/** Where the middle of a page's picture, the point its view is centred on, is drawn, in px of the screen. */
+const middleOf = async (pg) => {
+  const q = await pg.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(), st = window.orbiflow.state(); return { x: r.left, y: r.top, W: r.width, H: r.height, uhp: st.kind !== 'E' && st.chart === 'uhp' }; });
+  return [q.x + q.W / 2, q.y + (q.uhp ? uhpFrame(q.W, q.H).iy : q.H / 2)];
+};
 
 let base = opt['server-url'] || opt.url || '';
 
@@ -5544,12 +5555,7 @@ section('the ⓘ\'s card', async () => {
 section('two fingers turn the pattern', async () => {
   const { conesOf } = secondNoteHelpers();
   const A = Math.PI / 6, D_PX = 90;
-  /** Where the middle of the picture (the point the view is centred on) is drawn, in px of the screen. */
-  const midOf = (pg) => pg.evaluate(() => {
-    const c = document.getElementById('c2'), r = c.getBoundingClientRect(), st = window.orbiflow.state(), W = r.width, H = r.height;
-    if (st.kind !== 'E' && st.chart === 'uhp') { const y0 = H - Math.max(10, Math.min(14, Math.round(H * 0.03))), S = Math.max(10, 0.38 * Math.min(W, y0 - 8)); return [r.left + W / 2, r.top + y0 - S]; }
-    return [r.left + W / 2, r.top + H / 2];
-  });
+  const midOf = middleOf;
   /** Two fingers, D_PX either side of `mid`, turn about it by the angle a (counter-clockwise), in ten steps, rest and lift (let go while they turn, they leave the picture turning on: his note of Sat 5 Dec 2026, 22:46). */
   const twist = (pg, mid, a) => pg.evaluate(async ([mx, my, d, a]) => {
     const el = document.elementFromPoint(mx, my), fr = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
@@ -5790,11 +5796,7 @@ section('his notes of Fri 4 Dec 2026: hands', async () => {
 
   // -- a Mac's trackpad in Safari: its gesture events (made up here) turn the pattern about the pointer
   {
-    const midOf = (pg) => pg.evaluate(() => {
-      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), st = window.orbiflow.state(), W = r.width, H = r.height;
-      if (st.kind !== 'E' && st.chart === 'uhp') { const y0 = H - Math.max(10, Math.min(14, Math.round(H * 0.03))), S = Math.max(10, 0.38 * Math.min(W, y0 - 8)); return [r.left + W / 2, r.top + y0 - S]; }
-      return [r.left + W / 2, r.top + H / 2];
-    });
+    const midOf = middleOf;
     /** Safari's events for two fingers on a trackpad, at the point `mid`: [type, rotation (degrees, clockwise), scale] each. */
     const trackpad = (pg, mid, events) => pg.evaluate(async ([x, y, events]) => {
       const el = document.elementFromPoint(x, y), fr = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
@@ -6026,12 +6028,7 @@ section('two-finger zoom and mouse-wheel/keyboard shortcuts across all groups an
     if (printKind === 'fluid') await page.waitForFunction(() => window.orbiflow.state().print === 'fluid' && window.orbiflow.fluid().ready && window.orbiflow.fluid().active, null, { timeout: 20000 });
     await rest(page);
     const b = await boxOf(page);
-    const uhpOriginY = await page.evaluate(() => {
-      const r = document.getElementById('c2').getBoundingClientRect();
-      const y0 = r.height - Math.max(10, Math.min(14, Math.round(r.height * 0.03)));
-      const S = Math.max(10, 0.38 * Math.min(r.width, y0 - 8));
-      return y0 - S;
-    });
+    const uhpOriginY = uhpFrame(b.width, b.height).iy;
     const baseScale = await page.evaluate(() => 1 / window.orbiflow.disc.unitAt([0, 0, 1]));
     await page.evaluate(() => window.orbiflow.setZoom(2.5));
     await rest(page);
@@ -6384,7 +6381,8 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
     ok(moved > 0.05 && back.worst < 1e-9 && back.n > 10, 'after a drag the round arrow brings 23∞ back the way up it opened', `(${moved.toFixed(2)} off after the drag, ${back.worst.toExponential(1)} after the arrow, over ${back.n} points and cusps)`);
     // (the half-plane sends the nearest cusp to its top: the picture of the books, the half-turn point at i and the points of order 3 at i's two sides)
     await D.evaluate(() => window.orbiflow.nextView()); await rest(D);
-    const hp = await D.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(), W = r.width, H = r.height, y0 = H - Math.max(10, Math.min(14, Math.round(H * 0.03))), S = Math.max(10, 0.38 * Math.min(W, y0 - 8)); const at = (re, im) => window.orbiflow.playable(W / 2 + S * re, y0 - S * im); return { chart: window.orbiflow.state().chart, i: at(0, 1), r: at(0.5, Math.sqrt(3) / 2), l: at(-0.5, Math.sqrt(3) / 2) }; });
+    const hpBox = await D.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.width, r.height]; });
+    const hp = await D.evaluate(([W, { y0, S }]) => { const at = (re, im) => window.orbiflow.playable(W / 2 + S * re, y0 - S * im); return { chart: window.orbiflow.state().chart, i: at(0, 1), r: at(0.5, Math.sqrt(3) / 2), l: at(-0.5, Math.sqrt(3) / 2) }; }, [hpBox[0], uhpFrame(hpBox[0], hpBox[1])]);
     ok(hp.chart === 'uhp' && hp.i && hp.i.kind === 'turn' && Math.abs(hp.i.total - Math.PI) < 1e-9 && hp.i.d < 0.02 && [hp.r, hp.l].every((h) => h && h.kind === 'turn' && Math.abs(h.total - (2 * Math.PI) / 3) < 1e-9 && h.d < 0.02),
       'in the half-plane 23∞ is the picture of the books: its cusp at the top, the half-turn point at i, the points of order 3 at ½ ± i√3/2 either side', `(${[hp.i, hp.r, hp.l].map((h) => (h ? h.d.toExponential(1) : 'nothing')).join(', ')} from those places)`);
     await D.evaluate(() => window.orbiflow.nextView()); await rest(D); await D.evaluate(() => window.orbiflow.nextView()); await rest(D);
@@ -6922,13 +6920,11 @@ section('hyperbolic chart switcher', async () => {
       b: { w: Math.round(b.width), h: Math.round(b.height) },
     };
   });
-  const chartAt = (pg, f) => pg.evaluate((f) => {
+  const chartAt = async (pg, f) => pg.evaluate(([f, { y0, S }]) => {
     const c = document.getElementById('c2'), r = c.getBoundingClientRect();
     const st = window.orbiflow.state(), sc = window.orbiflow.scene();
     const W = r.width, H = r.height, cx = W / 2, cy = H / 2;
     const Rpx = Math.max(10, (0.94 * Math.min(W, H)) / 2);
-    const y0 = H - Math.max(10, Math.min(14, Math.round(H * 0.03)));
-    const S = Math.max(10, 0.38 * Math.min(W, y0 - 8));
     const cosA = Math.cos(st.uhpAngle || 0), sinA = Math.sin(st.uhpAngle || 0);
     const proj = (p) => {
       if (st.chart === 'uhp') {
@@ -6956,7 +6952,7 @@ section('hyperbolic chart switcher', async () => {
     }).filter((q) => q.clear && q.k > 8);
     cands.sort((a, b) => b.k - a.k);
     return cands[0] ? [cands[0].sx, cands[0].sy] : null;
-  }, f);
+  }, [f, uhpFrame(...await pg.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.width, r.height]; }))]);
   const dH = (p, q) => Math.acosh(Math.max(1, p[2] * q[2] - p[0] * q[0] - p[1] * q[1]));
   const conesFull = (pg, reach) => pg.evaluate((reach) => {
     window.orbiflow.shot();
@@ -8025,8 +8021,10 @@ section('lines stay round while the picture moves', async () => {
     // (the floor under the layer's ink says only that there is a picture to compare. Since `d57441e1`, of Fri 4 Dec
     // 2026, this 2D layer holds less of the lines: 5237 px in the disc and 2173 in the half-plane, where it held
     // 20328 and 10960. In the half-plane the mirrors are on the screen as before and not on this layer, so another
-    // layer draws them there, and this check no longer sees them. The floor was 4000.)
-    ok(g && g.sig === '22*3' && g.stretches > 100 && g.ink > 1500 && g.again === 0 && g.differ.every((n) => n === 0), `${what}: a crown's stretches are the same lines on either side of the level at which the picture counts as moving fast`, g ? `(${g.stretches} stretches in the scene, ${g.ink} px on the layer; pixels that differ: ${g.differ.join(', ')}, and ${g.again} when the first is drawn again)` : '(no still picture)');
+    // layer draws them there, and this check no longer sees them. The floor was 4000. What is left on it there is the
+    // rim's own line, two rows of the picture's width, and one since the rim stands at the picture's foot: his note
+    // of Fri 11 Dec 2026, 16:40.)
+    ok(g && g.sig === '22*3' && g.stretches > 100 && g.ink > (/uhp/.test(hash) ? 700 : 1500) && g.again === 0 && g.differ.every((n) => n === 0), `${what}: a crown's stretches are the same lines on either side of the level at which the picture counts as moving fast`, g ? `(${g.stretches} stretches in the scene, ${g.ink} px on the layer; pixels that differ: ${g.differ.join(', ')}, and ${g.again} when the first is drawn again)` : '(no still picture)');
     await lc.close();
   }
 }, 14);
@@ -19192,6 +19190,11 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
   // figure the sheet cannot be laid on point for point fades into it
   const CASES = [['237', 'h:2.3.7', 'morph'], ['2223', 'h:2.2.2.3', 'morph'], ['3333', 'h:3.3.3.3', 'morph'], ['22222', 'h:2.2.2.2.2', 'morph'], ['*237', 'h:*2.3.7', 'plate'], ['*2223', 'h:*2.2.2.3', 'plate'], ['3*4', 'h:3*4', 'cone-plate'], ['23*', 'h:2.3*', 'necks']];
   const bad = [], kinds = [], jumps = [], loose = [], out = [], said = [], lit = [], notes = [];
+  // (how far the eye may back away in a hundredth of the pattern's half: 0.12 of the frame while the layers had all of
+  // that half. The last step out to the rim, his note of Fri 11 Dec 2026, 20:44, has a share of it, so the layers are
+  // crossed that much faster by the slider, and as fast as before under Play.)
+  const { RIM_SHARE } = await import(path.join(here, '..', 'src', 'vendor', 'folding', 'hyperbolic', 'tiling.js'));
+  const stepMost = 0.12 / (1 - RIM_SHARE);
   let worstJump = 0;
   for (const [sig, key, want] of CASES) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
@@ -19235,7 +19238,7 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
     if (!(okA && okB && okM)) bad.push(`${sig}${okA ? '' : ` (at the pattern: key ${corner.key}, ${a.shown} of ${a.copies} copies, print ${a.print})`}${okB ? '' : ' (on its figure)'}${okM ? '' : ' (between)'}`);
     if (!(r.lead === want && Math.abs(r.a - 0.5) < 1e-9 && r.ticks === 'surface | tile | pattern' && r.geo === 'h' && r.fold === (kal ? 'disc' : 'hinge'))) kinds.push(`${sig}: ${r.lead}, the tile at ${r.a}, ${r.ticks}, ${r.geo}/${r.fold}`);
     worstJump = Math.max(worstJump, r.jump);
-    if (!(r.jump < 2e-3 && r.back < 1e-9 && r.step < 0.12)) jumps.push(`${sig} ${(100 * r.jump).toFixed(2)} % at a seam of the journey, ${(100 * r.back).toExponential(1)} % back, ${(100 * r.step).toFixed(1)} % at a step`);
+    if (!(r.jump < 2e-3 && r.back < 1e-9 && r.step < stepMost)) jumps.push(`${sig} ${(100 * r.jump).toFixed(2)} % at a seam of the journey, ${(100 * r.back).toExponential(1)} % back, ${(100 * r.step).toFixed(1)} % at a step`);
     if (!(r.b.held && r.m.held && r.tile.held && r.mid.held && r.end.held)) loose.push(sig);
     for (const [name, v] of [['tile', r.tile], ['pattern', r.end]]) if (v.low > 2 || v.side > 0) out.push(`${sig} at the ${name}: ${v.low.toFixed(0)} px into the strip, ${v.side.toFixed(0)} px out of the box`);
     if (!(r.note.length === 2 && /hyperbolic/.test(r.note[0]) && /Poincaré disc/.test(r.note[1]) && !r.note.some((t) => /paper/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[0] || '').slice(0, 40)}"`);
@@ -19243,7 +19246,7 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
   }
   ok(bad.length === 0, 'each of eight hyperbolic surfaces (four pillows, two kaleidoscopes, two pouches) has the Unfold key and unfolds in the box: the page\'s own figure in its own frame, the sheet, the tile, the pattern with every copy out to the rim, with no bad point on the way', `(${bad.length ? 'not: ' + bad.join('; ') : said.join('; ')})`);
   ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their pillow by a motion, the two kaleidoscopes\' plates become their tile, and the two pouches start on their figure, the plate with a cone point and the ball with a neck', kinds.join('; '));
-  ok(jumps.length === 0, 'the frame does not jump where one part of the journey gives way to the next, and over the pattern the eye backs away without ever coming nearer, by a tenth of the frame at a hundredth of the way at most', jumps.length ? `(${jumps.join('; ')})` : `(${(100 * worstJump).toFixed(3)} % of the frame at most, a hair before to a hair after)`);
+  ok(jumps.length === 0, 'the frame does not jump where one part of the journey gives way to the next, and over the pattern the eye backs away without ever coming nearer, by a seventh of the frame at a hundredth of the way at most', jumps.length ? `(${jumps.join('; ')})` : `(${(100 * worstJump).toFixed(3)} % of the frame at most, a hair before to a hair after)`);
   ok(loose.length === 0, 'and the Surface\'s camera holds the frame the view asks for, at once, at every place', loose.join(' '));
   ok(out.length === 0, 'at the tile and at the pattern the marked points are in the box and above the strip', out.join('; '));
   ok(lit.length === 0, 'at the pattern a fifth of the picture\'s box or more is the sheet', lit.join('; '));
@@ -22776,6 +22779,167 @@ section('his note of Fri 11 Dec 2026, 20:49 ("it leaves the mirror line hanging 
   }
   ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
 }, 3);
+
+section('his note of Fri 11 Dec 2026, 20:44 ("add the very last point, which fills in the jagged edge completely ... fills like a bleed circle"): the pattern of a closed tile ends with one step more, out to the rim, and the picture is then a whole disc', async () => {
+  const err0 = errors.length;
+  const ipad = { ...contextOf(pickDevices('ipad-chrome')[0]), colorScheme: 'light' };
+  // By the picture. The Unfold view says where a point of the pattern, whose disc has the radius 1, stands on the
+  // screen (probe); of 360 places
+  // on a circle a little inside the disc's, how many show the ground behind the sheet and not the sheet.
+  const ringOf = async (P, frac) => {
+    const pts = await P.evaluate((frac) => {
+      const U = window.orbiflow.unfold, out = [];
+      for (let k = 0; k < 360; k++) {
+        const a = ((k + 0.5) * Math.PI) / 180, s = U.probe([frac * Math.cos(a), frac * Math.sin(a), 0]).screen;
+        out.push(s && s[2] ? [s[0], s[1]] : null);
+      }
+      return out;
+    }, frac);
+    const shot = await P.locator('#unfc').screenshot();
+    return P.evaluate(async ([b64, pts]) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const W = img.width, H = img.height, o = document.createElement('canvas'); o.width = W; o.height = H;
+      const g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, W, H).data, box = document.getElementById('unfc').getBoundingClientRect(), k = W / box.width;
+      const at = (x, y) => { const i = 4 * (Math.max(0, Math.min(H - 1, Math.round(y * k))) * W + Math.max(0, Math.min(W - 1, Math.round(x * k)))); return [d[i], d[i + 1], d[i + 2]]; };
+      const ground = at(6, 6), far = (c) => Math.abs(c[0] - ground[0]) + Math.abs(c[1] - ground[1]) + Math.abs(c[2] - ground[2]);
+      let bare = 0, seen = 0;
+      for (const p of pts) { if (!p) continue; seen++; if (far(at(p[0], p[1])) < 24) bare++; }
+      return { bare, seen, ground };
+    }, [shot.toString('base64'), pts]);
+  };
+  // (the list: his own surface, ∗642, with the print he had on it; the smallest triangles; cone points alone; a
+  // cone point with mirrors; six corners. And two whose pattern has an end of its own, which have no such step)
+  const rows = [], said = [];
+  const { ctx: xc, page: P } = await open(ipad, 'k=*642&tab=surface&print=pebbles&marks=0', true, true);
+  for (const [sig, extra] of [['*642', '&print=pebbles&marks=0'], ['*237', ''], ['2223', ''], ['2*32', ''], ['222222', '']]) {
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&theme=light' + extra); await P.reload();
+    await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && window.orbiflow.state().sig, null, { timeout: 30000 }).catch(() => null);
+    await rest(P);
+    await P.evaluate(() => window.orbiflow.unfold.open(0));
+    await P.waitForFunction(() => window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 60000 }).catch(() => null);
+    const u0 = await P.evaluate(() => { const s = window.orbiflow.unfold.state(); return { a: s.a, ticks: s.ticks.map((t) => t.at) }; });
+    // the stop before the last: every copy is laid, the end of the pattern is jagged
+    const stop = u0.ticks.filter((t) => t < 1 - 1e-6).pop();
+    await P.evaluate((j) => window.orbiflow.unfold.to(j), stop); await waitFrames(P, 6); await P.waitForTimeout(500);
+    const before = await ringOf(P, 0.992), w0 = await P.evaluate(() => window.orbiflow.unfold.state());
+    // half-way through the step the words say what it is
+    await P.evaluate((j) => window.orbiflow.unfold.to(j), (stop + 1) / 2); await waitFrames(P, 6); await P.waitForTimeout(300);
+    const words = await P.evaluate(() => window.orbiflow.unfold.state().words);
+    await P.evaluate(() => window.orbiflow.unfold.to(1)); await waitFrames(P, 6); await P.waitForTimeout(500);
+    const after = await ringOf(P, 0.992), w1 = await P.evaluate(() => window.orbiflow.unfold.state());
+    said.push(`${sig} ${before.bare}, ${after.bare} of ${after.seen}`);
+    if (!(before.seen >= 340 && after.seen >= 340 && before.bare >= 60 && after.bare === 0 && w0.shown === w0.copies && w1.shown === w1.copies && /out to the rim/i.test(words) && stop > u0.a && stop < 0.99)) {
+      rows.push(`${sig}: of ${after.seen} places at 0.992 of the disc's radius ${before.bare} showed the ground at the stop before the last (${stop.toFixed(3)}, ${w0.shown} of ${w0.copies} copies) and ${after.bare} at the end; the words in the step "${words}"`);
+    }
+  }
+  ok(rows.length === 0 && said.length === 5, 'the pattern of a closed tile ends as a whole disc: at the stop before the last, with every copy laid, the ground shows through the jagged end of the pattern just inside the disc\'s circle; at the end it shows nowhere there, and the step between says "out to the rim": on ∗642 with the pebbles, where he spoke, and on ∗237, 2223, 2∗32 and 222222',
+    rows.length ? rows.join('; ') : `(places of 360 that showed the ground, before and after: ${said.join('; ')})`);
+  // a tile with handles, and one that reaches the rim: their patterns end as they did (no such step, no such words)
+  const none = [];
+  for (const sig of ['oo', '23i']) {
+    await P.goto(baseFor() + '#k=' + sig + '&tab=surface&theme=light'); await P.reload();
+    await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && window.orbiflow.state().sig, null, { timeout: 30000 }).catch(() => null);
+    await rest(P);
+    await P.evaluate(() => window.orbiflow.unfold.open(0));
+    await P.waitForFunction(() => window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 60000 }).catch(() => null);
+    const heard = [];
+    for (let k = 0; k <= 12; k++) { await P.evaluate((j) => window.orbiflow.unfold.to(j), 0.9 + (0.1 * k) / 12); await waitFrames(P, 2); heard.push(await P.evaluate(() => window.orbiflow.unfold.state().words)); }
+    if (heard.some((w) => /rim/i.test(w))) none.push(`${sig}: "${heard.find((w) => /rim/i.test(w))}"`);
+  }
+  ok(none.length === 0, 'a tile with handles (oo) and one that reaches the rim (23∞) have no such step: their patterns end as they did', none.join('; '));
+  await xc.close();
+  ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
+}, 5);
+
+section('his notes of Fri 11 Dec 2026, 16:38, 16:40 and 18:24, from the iPad: the half-plane has no strip under its rim ("there is a black strip at the bottom ... so that I don\'t have this strip"); and, as an option of the address until he has seen it, the picture takes the whole window with the controls over its top right corner ("use the whole space ... the OrbiFlow control can be on the top right")', async () => {
+  const err0 = errors.length;
+  const wide = pickDevices('ipad-chrome,ipad-safari'), phones = pickDevices('pixel-10,pixel-9');
+  // ---- 16:40: how much of the picture, from its foot up, has nothing drawn in it (the page reads its picture
+  // back on white; under the rim the half-plane draws nothing). With the chain, whose lines run down to the rim.
+  const bare = (pg) => pg.evaluate(() => {
+    const sh = window.orbiflow.shot(), d = sh.data, w = sh.w, h = d.length / 4 / w, r = document.getElementById('c2').getBoundingClientRect();
+    let rows = 0;
+    for (let y = h - 1; y >= 0; y--) {
+      let white = true;
+      for (let x = 0; x < w; x += 2) { const i = 4 * (y * w + x); if (d[i] < 250 || d[i + 1] < 250 || d[i + 2] < 250) { white = false; break; } }
+      if (!white) break;
+      rows++;
+    }
+    return (rows * r.height) / h;
+  });
+  {
+    const rows = [], said = [];
+    // (the list: his surface, a surface with a cusp, one with a funnel, a handle; at his wide screens and a phone)
+    for (const device of [...wide, phones[0]]) {
+      const { ctx: xc, page: P } = await open({ ...contextOf(device), colorScheme: 'dark' }, 'k=3333&chart=uhp&print=chain&marks=0', true, true);
+      for (const sig of ['3333', '23i', '23f', 'o2']) {
+        await P.goto(baseFor() + '#k=' + sig + '&chart=uhp&print=chain&marks=0'); await P.reload();
+        await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && window.orbiflow.state().chart === 'uhp', null, { timeout: 30000 }).catch(() => null);
+        await rest(P); await P.waitForTimeout(700);
+        const q = await P.evaluate(() => { const s = window.orbiflow.state(), r = document.getElementById('c2').getBoundingClientRect(); return { zoom: s.zoom, angle: s.uhpAngle, W: r.width, H: r.height }; });
+        const G = CHART.chartGeom('uhp', q.W, q.H, q.angle, q.zoom), b = await bare(P);
+        said.push(`${device.id} ${sig} ${b.toFixed(1)}`);
+        if (!(Math.abs(G.y0 - q.H) < 1e-6 && b <= 3)) rows.push(`${device.id}, ${sig}: the rim stands ${(q.H - G.y0).toFixed(1)} px above the foot of a picture ${q.H.toFixed(0)} px high, and its lowest ${b.toFixed(1)} px have nothing drawn in them`);
+      }
+      await xc.close();
+    }
+    ok(rows.length === 0 && said.length === 12, 'the half-plane\'s rim stands at the very foot of the picture: no strip under it (it was 10 to 14 px), on 3333 where he spoke, with a cusp, with a funnel and with a handle, at the iPad\'s two sizes and on a phone',
+      rows.length ? rows.join('; ') : `(px of the picture's foot with nothing drawn: ${said.join('; ')})`);
+  }
+
+  // ---- 16:38 and 18:24: the option. At his wide screens with opt=layout.bleed the picture is the window, edge
+  // to edge, and the controls lie over its top right corner on a card that takes no press; without the option
+  // the page is laid out as it was; on a phone the option changes nothing.
+  const laid = (pg) => pg.evaluate(() => {
+    const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom }; };
+    const stage = box(document.getElementById('stage2')), bar = box(document.getElementById('ctrl-bar')), foot = box(document.querySelector('.win-foot')), top = box(document.querySelector('.app > .top'));
+    const card = getComputedStyle(document.querySelector('.app'), '::after');
+    // (what a press at the middle of the signature's field would land on, and one in the picture's middle)
+    const hit = (x, y) => { const el = document.elementFromPoint(x, y); return el ? (el.id || el.className || el.tagName) : ''; };
+    // (the width the page has: a browser on a computer, as this one, keeps a scroll bar's room beside it)
+    return { W: document.body.getBoundingClientRect().width, H: window.innerHeight, stage, bar, foot, top, bleed: document.documentElement.classList.contains('bleed'), card: card ? { content: card.content, events: card.pointerEvents, bg: card.backgroundColor } : null,
+      onField: bar ? hit(bar.x + 40, bar.y + bar.h / 2) : '', onPicture: stage ? hit(stage.x + stage.w * 0.3, stage.y + stage.h * 0.6) : '', sideways: document.documentElement.scrollWidth - document.body.getBoundingClientRect().width, down: document.documentElement.scrollHeight - window.innerHeight };
+  });
+  {
+    const rows = [], said = [];
+    for (const device of wide) {
+      for (const hash of ['k=3333&chart=uhp&print=jets', 'k=442&print=jets', 'k=532&print=jets']) {
+        const { ctx: xa, page: A } = await openBare({ ...contextOf(device), colorScheme: 'dark' }, hash);
+        await rest(A);
+        const a = await laid(A);
+        await xa.close();
+        const { ctx: xb, page: B } = await openBare({ ...contextOf(device), colorScheme: 'dark' }, hash + '&opt=layout.bleed');
+        await rest(B);
+        const b = await laid(B), sig = await B.evaluate(() => window.orbiflow.state().sig);
+        await xb.close();
+        said.push(`${device.id} ${sig}: ${Math.round(a.stage.w)}×${Math.round(a.stage.h)} → ${Math.round(b.stage.w)}×${Math.round(b.stage.h)} of ${b.W}×${b.H}`);
+        const whole = b.bleed && Math.abs(b.stage.x) <= 1 && Math.abs(b.stage.y) <= 1 && Math.abs(b.stage.w - b.W) <= 1 && Math.abs(b.stage.h - b.H) <= 1;
+        const over = b.bar && b.foot && b.top && b.bar.r <= b.W - 4 && b.bar.r >= b.W - 40 && b.bar.x > 0.55 * b.W && b.foot.x > 0.55 * b.W && b.top.y >= 0 && b.foot.b < 0.5 * b.H;
+        const asWas = !a.bleed && a.stage.w < a.W - 280 && a.bar.x >= a.stage.r - 1;
+        if (!(whole && over && asWas && b.card && b.card.events === 'none' && /custom|field|seg/i.test(String(b.onField)) && /c2|p2|clocks|stage/i.test(String(b.onPicture)) && b.sideways <= 0 && b.down <= 0)) {
+          rows.push(`${device.id}, ${hash}: with the option the picture is ${Math.round(b.stage.w)}×${Math.round(b.stage.h)} at ${Math.round(b.stage.x)}, ${Math.round(b.stage.y)} in a window ${b.W}×${b.H} (class ${b.bleed}); the field's row from ${b.bar ? Math.round(b.bar.x) : '-'} to ${b.bar ? Math.round(b.bar.r) : '-'}, the keys' row ends at ${b.foot ? Math.round(b.foot.b) : '-'}; a press on the field lands on "${b.onField}", one in the picture on "${b.onPicture}"; the card ${JSON.stringify(b.card)}; scrolls ${b.sideways} sideways, ${b.down} down; without it the picture is ${Math.round(a.stage.w)} wide and the field's row begins at ${Math.round(a.bar.x)}`);
+        }
+      }
+    }
+    ok(rows.length === 0 && said.length === 6, 'with opt=layout.bleed in the address, at the iPad\'s two sizes, the picture is the whole window, edge to edge, and the title, the field and the keys lie over its top right corner on a card that takes no press (a press on the field reaches the field, a press in the picture the picture), with nothing to scroll; without the option the page is laid out as it was: on 3333 in the half-plane, on 442 and on the sphere 532',
+      rows.length ? rows.join('; ') : `(the picture without the option → with it: ${said.join('; ')})`);
+    const same = [];
+    for (const device of phones) {
+      const boxes = [];
+      for (const opt of ['', '&opt=layout.bleed']) {
+        const { ctx: xp, page: Q } = await openBare({ ...contextOf(device), colorScheme: 'dark' }, 'k=3333&chart=uhp&print=jets' + opt);
+        await rest(Q);
+        const l = await laid(Q);
+        boxes.push([l.stage.x, l.stage.y, l.stage.w, l.stage.h, l.bar.x, l.bar.y].map((v) => Math.round(v)).join());
+        await xp.close();
+      }
+      if (boxes[0] !== boxes[1]) same.push(`${device.id}: ${boxes[0]} without, ${boxes[1]} with`);
+    }
+    ok(same.length === 0, 'on his phones the option changes nothing: the picture and the field stand where they stood', same.join('; '));
+  }
+  ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
+}, 6);
 
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');

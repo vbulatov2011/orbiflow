@@ -7,7 +7,7 @@ import './frame-clock.js'; // first: full-rate requestAnimationFrame inside spac
 
 import { loop, request, later } from './loop.js';
 import { perf } from './perf.js';
-import { getFlags, onFlagsChange } from './flags.js';
+import { getFlags, onFlagsChange, defineFlag, flag } from './flags.js';
 import { getKnobs, onKnobsChange } from './knobs.js';
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, pan, shift, fence, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, cuspDepth, CUSP_DEPTH_MAX, CUSP_DEPTH_MAX_UHP, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
 import { scene, playableNearH, pick, setSceneDefer } from './pattern.js';
@@ -64,6 +64,18 @@ const INITIAL_HASH = typeof location !== 'undefined' ? (location.hash || '') : '
 const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
 if (IS_IOS_WK_THIRD_PARTY && typeof document !== 'undefined' && document.documentElement) {
   document.documentElement.classList.add('ios-wk-120');
+}
+// The picture on the whole window, the controls over its top right corner: an option of the address,
+// opt=layout.bleed, on a wide touch screen (page.css, `html.bleed`). His notes of Fri 11 Dec 2026, 16:38: "I want
+// to redesign the layout on, horizontal surfaces like iPad to use the whole space ... the OrbiFlow, control can be
+// on the top right, maybe with the opacity similar to the opacity of the current catalog card", and 18:24: "this
+// huge empty space underneath the Orbiflow controls on the right, they should really be used". An option until
+// he has seen it: the layout of the page is his to judge, and without the option it is as it was.
+defineFlag('layout.bleed', false, { desc: 'On a wide touch screen the picture takes the whole window and the controls stand over its top right corner' });
+if (typeof document !== 'undefined' && document.documentElement) {
+  const syncBleed = () => document.documentElement.classList.toggle('bleed', !!flag('layout.bleed'));
+  syncBleed();
+  onFlagsChange(syncBleed);
 }
 try {
   const icon = document.createElement('link');

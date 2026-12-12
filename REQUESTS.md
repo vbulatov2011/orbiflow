@@ -3534,6 +3534,15 @@ pencil, just after and a second later; `oo` at each stop of its pattern.
 **Not tried.** His devices; WebKit; a hand; a pencil. The narrower ink at a phone's size was reckoned (3 px of
 radius at least) and not looked at: the stills there could not be compared, since each stroke took another ink.
 
+**Live** (the notes of 22:58, 23:01, 23:05, 23:07 and 23:15), build `26732c4` on both hosts (its stamp is
+`83f1eae`), Sat 12 Dec 2026, 02:07 to 02:17. Each was asked of the pages themselves, on GitHub Pages and on
+Spacesheep, at the iPad Chrome's size and the Pixel 10's: on `××` with three colours and half a period a stroke
+of 24 splats goes round in six kinds of copy, 144 come round after one period and 288 after two; every spark
+that was asked for was born (450, 468, 594 and 648 of them); the pencil's ink is as wide as its push (0.0950),
+and with the address's option half as wide on the iPad (0.0475) and held at 3 px on the phone (0.0617 and
+0.0640); `oo` grows its copies 3, 5, 9, 13, 87, 201; the Clocks of `ff` under Play: 180 frames, no pop, no
+scroll farther than 2.9 px from where it stood the frame before. Twenty answers, all as they should be.
+
 ## Fri 11 Dec 2026, 20:41, spoken: every other print should have the Color half of the card (a question for him)
 
 > Feedback for OrbiFlow. the clocks right now have a... The clocks and jets have a time plus color menu.
@@ -3970,3 +3979,191 @@ motion.
   times that morning and says so above. The top line's count still reads no pixel: it was mended where it
   contradicted the frames (Unfold) and its fitting is `QUEUE.md` item 18.
 - *11, closed where he saw it:* nothing is closed. "Waiting for his look" above names the device for each view.
+
+## Fri 11 Dec 2026, 20:44, spoken: the end of the hyperbolic pattern is jagged; a very last step that fills it to the rim
+
+> Feedback for [OrbiFlow.|OrbitFlow:|Orbi Flow] For the hyperbolic ones like star [six|∅|642] I really like the
+> fractal tiling. And I think maybe add the very last point, which fills in the jagged edge completely. So add a
+> little bit, add an additional special thing where you go to the pattern, and it makes, fills like a [blue|bleed|∅]
+> circle.
+
+**Telemetry**, 20:40 to 20:48 (31 episodes):
+
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `*642` · pebbles · disc, zoom 1, picture
+  1872x1728; 3 episodes, 20 skips, 4 pops; surface-turn, drag
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `***` · pebbles · disc, zoom 1, picture
+  1872x1728; 3 episodes, 0 skips, 0 pops; view, unfold, catalog
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `*∞∞∞` · pebbles · disc, zoom 1, picture
+  1872x1728; 6 episodes, 5 skips, 11 pops; dead-click, surface-turn, play
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `a0870d8` (Orbiflow), on Spacesheep: `3333` ·
+  jets · disc, zoom 1, picture 843x843; 7 episodes, 384 skips, 7 pops, ghost 1.93, blurry; ambient, drag
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `4*2` · pebbles · plane, zoom 1, picture
+  1872x1728; 6 episodes, 9 skips, 2 pops, ghost 0.9; dead-click, play, views-note, print-menu
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `4*2` · pebbles · proj, zoom 1, picture
+  1872x1728; 1 episode, 2 skips, 0 pops, ghost 0.9; drag
+- and 2 more views
+- nearest to the note: episode 12538 on iPad · Chrome 159 · GPU, ended 20:44:37, `*642` · pebbles · disc, 0 skips
+  and 0 pops in 250 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=pebbles&marks=0&v=0_0.8888915965_0.1561375231_-0.4921628094&eye=0.381_-0.08_1_-2.664&tab=surface&unf=0.704
+  . Replay: `node tools/repro-episode.mjs 12538`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797050451000&bucketTo=1797050931000&compact=1&limit=200`
+
+**The class.** Every unfolding on the hyperbolic plane whose pattern ends at the rim of the disc: the copies
+stop where their middles pass 0.99 of the radius, so the picture ends a tile deep in points. "The hyperbolic
+ones like star 642", in his words.
+
+**Built.** One step more, the last stop of the slider: the pattern goes out to the rim
+(`src/vendor/folding/hyperbolic/tiling.js`, the phase `rim`; `RIM_RING`, `drawOut`). Up to where the copies
+leave no gap the picture is whole already; the ring inside that circle, three times as wide as what is left
+outside it, is drawn out to the circle itself, and the points beyond it are laid on the circle. So the print
+runs out to the rim and the disc is filled, "like a bleed circle", where before the ground showed through. It
+takes 0.7 s at least and 15 % of the pattern's time, and has a stop of its own on the slider; the words in the
+step are "out to the rim".
+
+**Which have it.** The surfaces whose tile is closed and lies inside the disc: the triangles and the larger
+polygons of mirrors, cone points alone, a cone point with mirrors. Not a tile that reaches the rim itself (a
+cusp, a funnel: their pattern goes to the rim already), nor one with an open edge, nor a tile with handles: its
+copies are few and large and their meshes are coarse near the rim, and drawn out they left cracks (26 of 360
+places on `oooo`), so `oo` and its like end as they did.
+
+**Not built.** Handles, as above: they would need finer copies at the rim.
+
+**Waiting for his look** on the iPad in Chrome: [∗642, Pebbles, Unfold at the tile](https://yaroslavvb.github.io/orbiflow/#k=*642&print=pebbles&marks=0&tab=surface&unf=0.5), then Play
+(or the last stop of the slider).
+
+## Fri 11 Dec 2026, 16:40, spoken (the second note of that minute): a black strip at the foot of the half-plane
+
+> Feedback for OrbiFlow. I'm looking at 3333, the upper half plane. right now there is a black strip at the bottom.
+> I think the position can be changed so that I don't have this strip
+
+**Telemetry**, 16:36 to 16:44 (149 episodes):
+
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `7b25d33` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `3333` · jets · disc, zoom 1, picture 852x852; 105 episodes, 1020 skips, 2 pops, blurry; play,
+  tab-return
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3333` · jets ·
+  uhp, zoom 1, picture 1332x1238 and 1872x1740; 22 episodes, 306 skips, 1 pop, ghost 1.93, blurry; drag,
+  surface-turn, tab, fullscreen, views-note
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*•` · jets ·
+  plane, zoom 1, picture 1872x1740 and 1870x1738; 3 episodes, 12 skips, 3 pops, ghost 1.8, blurry; catalog, drag
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `2*2` · jets ·
+  globe, zoom 1, picture 1870x1738; 1 episode, 3 skips, 0 pops, ghost 1.8, soft; print-menu
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `2*2` · chain ·
+  globe, zoom 1, picture 1872x1740; 6 episodes, 7 skips, 3 pops; drag, surface-drag, surface-turn, unfold
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*225` · chain
+  · stereo, zoom 1, picture 1872x1740; 2 episodes, 5 skips, 1 pop, ghost 0.9; unfold, catalog
+- and 6 more views
+- nearest to the note: episode 11980 on Pixel 9 Pro XL · Chrome 158 · Mali-G715, ended 16:40:52, `3333` · jets ·
+  disc, 0 skips and 0 pops in 14 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&play=1 . Replay: `node
+  tools/repro-episode.mjs 11980`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797035815000&bucketTo=1797036295000&compact=1&limit=200`
+
+**The class.** The half-plane, on every surface, with every print, on every screen: the chart put its rim 10 to
+14 px above the foot of the picture, to leave the rim's line its room, and the plane has nothing under its rim.
+
+**Built.** The rim stands at the foot of the picture itself (`src/chart.js`). Nothing changes its size: the
+scale is still reckoned from where the rim stood. On `3333` at the iPad's size the strip was 13 px.
+
+**Waiting for his look** on the iPad in Chrome: [3333, the Jets, the half-plane](https://yaroslavvb.github.io/orbiflow/#k=3333&chart=uhp&print=jets).
+
+## Fri 11 Dec 2026, 16:38 and 18:24, spoken: on a wide screen like the iPad the picture uses the whole window, the controls over its top right
+
+> Feedback for OrbiFlow. I want to redesign the layout on, horizontal surfaces like iPad to use the whole space. For
+> the sphere, it doesn't do much difference, but if I'm, visualizing like upper half plane, so the upper half plane,
+> I can really use up the whole space and the OrbiFlow, control can be on the top right, maybe with the opacity
+> similar to the opacity of the current catalog card. so for instance, in the upper half plane, it will already be
+> using the whole screen. And then I can press the full screen. It will go even bigger.
+
+**Telemetry**, 16:34 to 16:42 (135 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3333` · jets ·
+  uhp, zoom 1, picture 1332x1238 and 1872x1740; 22 episodes, 306 skips, 1 pop, ghost 1.93, blurry; drag,
+  surface-turn, tab, fullscreen, views-note
+- iPad · Chrome 159 · GPU, build `7b25d33` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep:
+  `*532` · jets · globe, zoom 1, picture 1872x1740 and 1870x1738; 4 episodes, 4 skips, 0 pops; ambient, unfold, play
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*•` · jets ·
+  plane, zoom 1, picture 1872x1740 and 1870x1738; 3 episodes, 12 skips, 3 pops, ghost 1.8, blurry; catalog, drag
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `2*2` · jets ·
+  globe, zoom 1, picture 1870x1738; 1 episode, 3 skips, 0 pops, ghost 1.8, soft; print-menu
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `2*2` · chain ·
+  globe, zoom 1, picture 1872x1740; 6 episodes, 7 skips, 3 pops; drag, surface-drag, surface-turn, unfold
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*225` · chain
+  · stereo, zoom 1, picture 1872x1740; 2 episodes, 5 skips, 1 pop, ghost 0.9; unfold, catalog
+- and 6 more views
+- nearest to the note: episode 11942 on iPad · Chrome 159 · GPU, ended 16:39:27, `3333` · jets · uhp, 57 skips and 1
+  pop in 1902 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=jets . Replay: `node
+  tools/repro-episode.mjs 11942`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797035693000&bucketTo=1797036173000&compact=1&limit=200`
+
+> Feedback for Orbiflow. Yeah, I should really on an iPad. If it's like a full interface like an iPad, I should make
+> sure, I should make sure it's using up the whole screen. So this huge empty space underneath the Orbiflow controls
+> on the right, they should really be used, they should really be used for, to display the, the, the things
+
+**Telemetry**, 18:20 to 18:28 (27 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `*442` · clocks · plane, zoom 0.4 to 1,
+  picture 1872x1740; 11 episodes, 162 skips, 2 pops, ghost 1.87, soft; turn, print-menu, view, drag, play
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `*442` · scrolls · plane, zoom 1, picture
+  1872x1740; 2 episodes, 0 skips, 0 pops; print-menu, view
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · clocks · plane, zoom 1, picture
+  1872x1740; 5 episodes, 5 skips, 3 pops; surface-turn, unfold, catalog, print-menu
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `532` · clocks · globe, zoom 1, picture
+  1872x1740; 4 episodes, 138 skips, 1 pop; catalog, print-menu, play
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `22×` · clocks · plane, zoom 1, picture
+  1872x1740; 3 episodes, 3 skips, 0 pops; surface-turn, unfold, catalog
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 2 episodes, 0 skips, 0 pops; tab-return (nobody at it)
+- nearest to the note: episode 12180 on iPad · Chrome 159 · GPU, ended 18:24:05, `*442` · clocks · plane, 0 skips
+  and 0 pops in 134 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*442&print=clocks&marks=0&v=-1_11.9423471_0&eye=-1.708_0.032_1_-0.41 .
+  Replay: `node tools/repro-episode.mjs 12180`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797042001000&bucketTo=1797042481000&compact=1&limit=200`
+
+**The class.** The layout of the page on every wide screen: both browsers of the iPad, and the laptop. On the
+phones the picture has the whole width already.
+
+**Built, as an option of the address.** `opt=layout.bleed` gives the picture the whole window, edge to edge,
+and lays the title, the field, the keys and the foot of the panel over its top right corner, on a card of the
+ground's colour that lets the picture show through, as the catalogue's card does, and that takes no press: the
+picture under it can still be dragged (`src/page.css`, the block at its foot; `src/page.js`). On `3333`, `442`
+and `532` at the iPad's two sizes the picture goes from 921 by 876 to 1361 by 894, and from 921 by 882 to 1361
+by 900: half as large again. With the scissors on, the column stands beside the picture as it did, because it
+is full of things to press. Without the option the page is laid out as it was. It is an option in this build so
+that the two can be set side by side; as the way the page opens it is the next change of the layout.
+
+**Not built here.** The laptop: the option is for a wide touch screen.
+
+**Waiting for his look** on the iPad in Chrome: [3333, the Jets, the half-plane, the whole window](https://yaroslavvb.github.io/orbiflow/#k=3333&chart=uhp&print=jets&opt=layout.bleed),
+beside [the page without the option](https://yaroslavvb.github.io/orbiflow/#k=3333&chart=uhp&print=jets).
+
+**Checked** (the notes of 16:38, 16:40, 18:24 and 20:44 together), on the mini, in headless Chrome. Every
+section on this tree of `src/`: `node tools/ratchet.mjs --jobs 4`, 2297 checks in 161 sections, 92 failed, 80
+of them named in the baseline and twelve new, with eight other workers on the machine; each of the twelve was
+mended and its section run again: none new. Ten of them had the half-plane's frame written out in the check,
+strip and all, in five places, and measured from 14 px above the foot: they take it from the page's own rule
+now (`uhpFrame`, `tools/check.mjs`). One asked for ink on a layer that holds, in the half-plane, the line of
+the rim alone, two rows of it then and one now. One bounds how fast the eye backs away over the pattern by the
+slider: the last step takes 15 % of that part of the slider, so the layers are crossed that much faster by a
+hand, and as fast as before under Play. `node --test`: 2180 tests, 2179 pass, none fails, one is skipped. Two
+new sections in the browser, eight checks; three of them fail on the build before (`d50cb03`) as they should,
+and all hold on this one. By the picture itself, 360 places just inside the disc's circle (0.992 of its
+radius): at the stop before the last the ground showed at 169 of them on `∗642`, 185 on `∗237`, 215 on `2223`,
+165 on `2∗32` and 231 on `222222`; at the end at none, on all five; `oo` and `23∞` have no such step. The
+half-plane's strip, read from the picture: 0.0 px in twelve of twelve cases (`3333`, a cusp, a funnel, a
+handle; the iPad's two sizes and a phone), where it was 13 px on the iPad. The option at the iPad's two sizes
+on three surfaces: the picture is the window, the keys are over its top right and can be pressed, nothing
+scrolls; on his phones it changes nothing. New unit tests: `test/unfold-rim.test.js` (by the mesh: no point of
+the disc outside the pattern at the end, on every closed tile of its list, and none moved before the step),
+`test/layout-bleed.test.js` (no rule of the option reaches a page without it); `test/chart.test.js` and
+`test/unfold-hyp.test.js` brought to the new words. Stills at the iPad's size, looked at: `∗642` before and
+after the step, `2223` after it, the option on `3333` in the half-plane, on `532`, and with the scissors on.
+
+**Not tried.** His devices; WebKit; a hand.
