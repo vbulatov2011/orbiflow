@@ -753,7 +753,7 @@ test('ooo hyperbolic rewalk tolerates O(z) hyperboloid drift at large cosh heigh
   });
   view.setOn(true);
   view.sync();
-  // Take large busy-frame hyperbolic jumps triggering repeated rewalks across high-z copies.
+  // Take large busy-frame hyperbolic jumps triggering repeated rewalks across high-z copies and rotated geodesics.
   for (let i = 0; i < 60; i++) {
     const step = ty(0.18);
     m.st.view = tidy(mul(step, m.st.view));
@@ -761,5 +761,6 @@ test('ooo hyperbolic rewalk tolerates O(z) hyperboloid drift at large cosh heigh
     view.sync();
   }
   assert.equal(view.state().pops, 0, 'no false copy pop from hyperboloid drift');
+  assert.equal(view.state().lost, 0, 'no lost rewalk audit across ooo geodesics');
   assert.equal(popEvents, 0, 'no pop callback emitted');
 });

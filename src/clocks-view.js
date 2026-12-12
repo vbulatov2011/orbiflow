@@ -436,6 +436,11 @@ export function createClocksView(deps) {
           // (a chart that winds the plane round, as a frieze's ring does, shows many copies at one place: one of them is drawn)
           const spot = Math.round(sx * 2) * 65536 + Math.round(sy * 2);
           if (taken.has(spot)) return 0;
+          if (kind === 'H' && px >= 1.5) {
+            const spot2 = Math.floor(sx * 2) * 65536 + Math.floor(sy * 2);
+            if (taken.has(spot2)) return 0;
+            taken.add(spot2);
+          }
           taken.add(spot);
           return px;
         };
@@ -470,15 +475,15 @@ export function createClocksView(deps) {
             return px >= AUDIT_PX && w3[0] > 0 && w3[0] < W && w3[1] > 0 && w3[1] < H ? px : 0;
           };
           const least = Math.max(walked.cut, was.cut || 0);
-          // clockCopies.has() uses fixed tol=1e-5; hyperbolic transforms at large cosh height z
-          // can drift by ~1e-7 * z, so verify misses against z-scaled tolerance before flagging a pop.
+          // clockCopies.has() uses fixed tol=1e-5; multi-step hyperbolic paths on large-span orbifolds
+          // (e.g. ooo) can drift by distH <= ~0.003 at large z, so check hyperbolic distance < 0.02.
           const hasMatch = (lst, q) => {
             if (lst.has(q)) return true;
             if (kind !== 'H') return false;
-            const tol = Math.max(1e-5, 2e-5 * Math.max(1, q[2]));
+            const lim = 0.02 * Math.max(1, q[2]);
             for (let i = 0; i < lst.length; i++) {
-              const p = lst[i].p;
-              if (Math.abs(p[0] - q[0]) < tol && Math.abs(p[1] - q[1]) < tol && Math.abs(p[2] - q[2]) < tol) return true;
+              const p = lst[i].p, dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
+              if (Math.abs(dx) < lim && Math.abs(dy) < lim && (dx * dx + dy * dy - dz * dz) < 0.0004) return true;
             }
             return false;
           };
