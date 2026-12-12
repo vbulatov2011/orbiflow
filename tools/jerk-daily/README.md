@@ -508,9 +508,11 @@ this repository, which is public. `run.mjs` reads it as `config.private`.
   fixes through commit messages only.
 - **Two hosts, two windows.** A device's rate mixes GitHub Pages and the spacesheep copy, which skips more. The tile
   splits them only when both drew 600 attended frames.
-- **The worker, when its read budget is spent or unknown.** The read budget is shared, and nothing is fetched above 90%
-  of it (`telemetry.maxReadShare`), nor when neither `/api/usage` nor `/api/health` says how much is left. The page then
-  says how far the store reaches.
+- **The worker, when its read budget is unknown, and all but the newest rows when it is spent.** The read budget is
+  shared. Above 90% of it (`telemetry.maxReadShare`) a sync asks for 8 pages at most (`telemetry.pagesPastShare`):
+  a day of his use is 1 to 4, and the 8 are under half a percent of the budget. Nothing is fetched when neither
+  `/api/usage` nor `/api/health` says how much is left. When rows are still missing, the page says how far the store
+  reaches.
 - **Devices he did not use that day.** No live data, so gray unless the lab reached them.
 - **Notes it does not recognise as about the page.** Dictation garbles names; `lib/notes.mjs` lists the spellings it
   knows. A clip that never reached the cloud copy is not seen either.

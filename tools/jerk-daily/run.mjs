@@ -22,8 +22,9 @@
 //
 // One day, in this order (each step calls one part and writes its files atomically: a temp name in the same folder,
 // then rename):
-//   store      lib/store.mjs syncStore: the worker's new rows into the local store (one /api/usage read first; nothing
-//              is fetched above config.telemetry.maxReadShare of the shared daily read budget)
+//   store      lib/store.mjs syncStore: the worker's new rows into the local store (one /api/usage read first; above
+//              config.telemetry.maxReadShare of the shared daily read budget, at most config.telemetry.pagesPastShare
+//              pages of them)
 //   telemetry  the store's rows of the day and the 14 days before (no network), slimmed and marked attended
 //              (lib/telemetry.mjs), each placed on its page (lib/pages.mjs: Orbiflow or the old page; read-only git
 //              says whose build it is), the day's aggregate, the 7-day baselines (lib/baselines.mjs), and his ghosts
@@ -465,7 +466,8 @@ async function syncOnce(env, { sinceMs, say }) {
     writeSyncState(dataRoot, { ...state, lastAttemptAt: at, lastOkAt: res.skipped ? state.lastOkAt ?? null : at, lastError: null, last: record });
     if (res.skipped) {
       const why = res.readShare === null ? `${res.skipped}: nothing fetched (an unknown budget counts as spent)`
-        : `${res.skipped}, over the limit of ${pct(Number(config.telemetry?.maxReadShare) || Store.DEFAULT_MAX_READ_SHARE)}: nothing fetched`;
+        : `${res.skipped}, over the limit of ${pct(Number(config.telemetry?.maxReadShare) || Store.DEFAULT_MAX_READ_SHARE)}: ${
+          res.pages ? `stopped after ${res.pages} ${res.pages === 1 ? 'page' : 'pages'} (${res.fetched} new rows), with more to fetch` : 'nothing fetched'}`;
       return { status: 'skipped', detail: why, record };
     }
     return { status: 'ok', detail: `${res.fetched} new rows in ${res.pages} ${res.pages === 1 ? 'page' : 'pages'}; ${read}`, record };

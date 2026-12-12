@@ -31,7 +31,8 @@
     "userAgent": "curl/8.7.1",
     "pageSize": 1000,
     "maxReadShare": 0.9,
-    "_maxReadShare": "fetch nothing when the worker's shared daily read budget (5M rows, a UTC day) is past this share: other sessions read it too (DESIGN-v2 §1)",
+    "_maxReadShare": "past this share of the worker's shared daily read budget (5M rows, a UTC day) a sync is a small one, of at most pagesPastShare pages: other sessions read it too (DESIGN-v2 §1), and a day of his use is 1 to 4 pages of about 2,000 rows read. 0 pages: fetch nothing past it",
+    "pagesPastShare": 8,
     "overlapMin": 15,
     "backfillDays": 8,
     "maxPagesPerSync": 60

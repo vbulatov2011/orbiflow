@@ -20,7 +20,12 @@ import { addDays, dayOf, expandHome, pacific } from './day.mjs';
 import { compareIds, defaultSleep, exportHeaders, exportUrl, fetchJson, nextUpper, pageSizeOf } from './telemetry.mjs';
 
 // Defaults for what config.telemetry may set.
-export const DEFAULT_MAX_READ_SHARE = 0.9; // config.telemetry.maxReadShare: fetch nothing above this share of the day's reads
+// config.telemetry.maxReadShare: above this share of the worker's reads of the day a sync is a small one, of at most
+// config.telemetry.pagesPastShare pages (0: it fetches nothing). On Sat 12 Dec 2026 at 01:26 a sync was refused at
+// 173.6 %, and the day's page stopped at 17:48 the evening before; the whole of that day was 3,343 rows, four pages: a
+// tenth of a percent of the budget.
+export const DEFAULT_MAX_READ_SHARE = 0.9;
+export const DEFAULT_PAGES_PAST_SHARE = 8;
 // config.telemetry.overlapMin: each sync asks again for the 15 minutes before the newest stored row. A row's `ts` is
 // the end of its episode on the client's clock, and the row reaches the worker later: on the export of 6–11 Dec 2026
 // (11,194 rows) receivedAt − ts had a median of 1 s, a 99.9th percentile of 17.5 s and a maximum of 374.5 s, and no row
@@ -262,11 +267,13 @@ const pctText = (share) => `${Math.round(share * 1000) / 10}%`;
 // Syncing
 
 // Pages the export down from `to` (null: from the newest row) to `from`, newest first, by bucketTo (nextUpper),
-// until a short page; never by offset (lib/telemetry.mjs exportUrl says why). Each page goes to onPage.
-async function pageDown({ base, from, to, pageSize, fetchOpts, maxPages, onPage }) {
+// until a short page; never by offset (lib/telemetry.mjs exportUrl says why). Each page goes to onPage. More than
+// `maxPages` is an error, unless `room` (the pages a spent budget leaves) runs out first: then it stops there, `short`.
+async function pageDown({ base, from, to, pageSize, fetchOpts, maxPages, room = Infinity, onPage }) {
   let upper = Number.isFinite(to) ? to : null;
   let pages = 0, seen = 0;
   for (;;) {
+    if (pages >= room) return { pages, seen, short: true };
     if (pages >= maxPages) throw new Error(`store: more than ${maxPages} pages of ${pageSize}; stopped (the next sync goes on from the cursor)`);
     const url = exportUrl(base, { from, to: upper, limit: pageSize });
     const body = await fetchJson(url, fetchOpts);
@@ -278,7 +285,7 @@ async function pageDown({ base, from, to, pageSize, fetchOpts, maxPages, onPage 
     upper = nextUpper(rows, upper);
     if (Number.isFinite(from) && upper <= from) break;
   }
-  return { pages, seen };
+  return { pages, seen, short: false };
 }
 
 const configured = (v, dflt) => (isNum(v) ? Number(v) : dflt);
@@ -286,18 +293,22 @@ const configured = (v, dflt) => (isNum(v) ? Number(v) : dflt);
 /**
  * Brings the store up to date from the worker's export: {fetched, pages, skipped, readShare, cursorTs, fromTs,
  * coveredFrom, seen, days, budget}.
- *  - First the read budget (readBudget). Above config.telemetry.maxReadShare (DEFAULT_MAX_READ_SHARE) it fetches
- *    nothing and says so in `skipped` ('read budget at 93.4%'). When neither endpoint answers, the budget counts as
- *    spent: nothing is fetched (readShare null, `skipped` 'read budget unknown (…)', budget.error says why). Other
- *    sessions share the budget, and a worker that cannot say how much is left may well have none.
+ *  - First the read budget (readBudget). Above config.telemetry.maxReadShare (DEFAULT_MAX_READ_SHARE) it asks for at
+ *    most config.telemetry.pagesPastShare pages (DEFAULT_PAGES_PAST_SHARE) in all: enough for days of his use, and
+ *    under half a percent of the budget. When that is not enough it stops, says so in `skipped` ('read budget at
+ *    93.4%'; `pages` says how many it took), and leaves the cursor where it was, as a sync that failed does. When
+ *    neither endpoint answers, the budget counts as spent: nothing is fetched (readShare null, `skipped` 'read budget
+ *    unknown (…)', budget.error says why). Other sessions share the budget, and a worker that cannot say how much is
+ *    left may well have none.
  *  - Then every row from the cursor's newest row less config.telemetry.overlapMin (DEFAULT_OVERLAP_MIN) on, paged down
  *    from the newest by bucketTo, `bucketFrom` that start. An empty store starts at `sinceMs`, else
  *    config.telemetry.backfillDays (DEFAULT_BACKFILL_DAYS) before `now`.
  *  - Then, when `sinceMs` is older than the time the store is complete from (cursor.coveredFrom), the rows between.
  * Rows already stored (by id) are not stored again; each page is appended as it comes, and the cursor moves only when
  * a pass is complete, so a sync that fails half way loses nothing: the next one asks again from the old cursor.
- * Cost: one /api/usage read, then about 1,000 rows read per page, plus the worker's devices table (49 rows) per export
- * call: a day of his use (1,000–3,000 rows) is one to four pages.
+ * Cost: one /api/usage read, then about two rows read for each row a page brings (its index entry and itself), plus
+ * the worker's devices table (49 rows) per export call: a day of his use (1,000–3,400 rows) is one to four pages, at
+ * most 8,000 of the 5,000,000 rows of a day.
  */
 export async function syncStore({
   config, fetchImpl = globalThis.fetch, now = Date.now, sinceMs = null, log = null, sleepImpl = defaultSleep,
@@ -312,6 +323,7 @@ export async function syncStore({
   if (!Number.isFinite(nowMs)) throw new Error('syncStore: `now` gave no time');
   const since = Number.isFinite(sinceMs) ? Math.floor(sinceMs) : null;
   const maxShare = configured(t.maxReadShare, DEFAULT_MAX_READ_SHARE);
+  const pagesPast = Math.max(0, configured(t.pagesPastShare, DEFAULT_PAGES_PAST_SHARE));
   const overlapMs = configured(t.overlapMin, DEFAULT_OVERLAP_MIN) * 60000;
   const backfillDays = configured(t.backfillDays, DEFAULT_BACKFILL_DAYS);
   const say = typeof log === 'function' ? log : () => {};
@@ -328,20 +340,26 @@ export async function syncStore({
     return result;
   }
   say(`store: read budget at ${pctText(budget.readShare)} (${budget.source})`);
-  if (budget.readShare > maxShare) {
+  const spent = budget.readShare > maxShare;
+  // the sync stopped short of what it was asked for, because the budget is spent: the cursor stays as the last complete
+  // pass left it, so the next sync asks again
+  const stopShort = () => {
     result.skipped = `read budget at ${pctText(budget.readShare)}`;
-    say(`store: ${result.skipped}, over ${pctText(maxShare)}: nothing fetched`);
+    result.days = [...days].sort();
+    say(`store: ${result.skipped}, over ${pctText(maxShare)}: ${result.pages ? `stopped after ${result.pages} ${result.pages === 1 ? 'page' : 'pages'} (${result.fetched} new rows), with more to fetch` : 'nothing fetched'}`);
     return result;
-  }
+  };
+  const days = new Set();
+  if (spent && pagesPast === 0) return stopShort();
+  if (spent) say(`store: over ${pctText(maxShare)}: at most ${pagesPast} ${pagesPast === 1 ? 'page' : 'pages'} this time`);
 
   const pageSize = pageSizeOf(config);
   const fetchOpts = { fetchImpl, headers: exportHeaders(config), retries, backoffMs, sleepImpl, timeoutMs, say };
   const idsOf = dayIds(config);
-  const days = new Set();
   const pass = async (label, from, to) => {
     const top = newTop();
-    const { pages, seen } = await pageDown({
-      base, from, to, pageSize, fetchOpts, maxPages,
+    const { pages, seen, short } = await pageDown({
+      base, from, to, pageSize, fetchOpts, maxPages, room: spent ? pagesPast - result.pages : Infinity,
       onPage: (rows, { page, upper }) => {
         for (const r of rows) { const h = rowHead(r); if (h) trackTop(top, h); }
         const { added, days: d } = appendRows(config, rows, idsOf);
@@ -351,7 +369,7 @@ export async function syncStore({
       },
     });
     result.pages += pages; result.seen += seen;
-    return top;
+    return { top, short };
   };
 
   // forward: from the newest stored row, less the overlap, to now. An empty store first writes a cursor at its start,
@@ -362,21 +380,24 @@ export async function syncStore({
     cursor = { lastTs: fromTs, idsAtLastTs: [], coveredFrom: fromTs, syncedAt: null };
     writeCursor(config, cursor);
   }
-  const top = await pass('sync', fromTs, null);
+  const { top, short } = await pass('sync', fromTs, null);
+  if (short) return stopShort();
   cursor = advance(cursor, top);
   if (!isNum(cursor.coveredFrom)) cursor.coveredFrom = Math.min(fromTs, Number(cursor.lastTs));
   cursor.syncedAt = nowMs;
   writeCursor(config, cursor);
 
-  // backward: what the caller needs from before the time the store is complete from
-  if (since !== null && since < Number(cursor.coveredFrom)) {
-    await pass('backfill', since, Number(cursor.coveredFrom) + 1);
-    cursor = { ...cursor, coveredFrom: since };
-    writeCursor(config, cursor);
-  }
-
   result.cursorTs = Number(cursor.lastTs);
   result.coveredFrom = Number(cursor.coveredFrom);
+
+  // backward: what the caller needs from before the time the store is complete from
+  if (since !== null && since < Number(cursor.coveredFrom)) {
+    if ((await pass('backfill', since, Number(cursor.coveredFrom) + 1)).short) return stopShort();
+    cursor = { ...cursor, coveredFrom: since };
+    writeCursor(config, cursor);
+    result.coveredFrom = since;
+  }
+
   result.days = [...days].sort();
   say(`store: ${result.fetched} new rows in ${result.pages} pages; newest ${pacific(result.cursorTs, config)}, complete from ${pacific(result.coveredFrom, config)}`);
   return result;

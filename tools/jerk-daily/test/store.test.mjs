@@ -11,7 +11,7 @@ import { loadConfig, dayBounds } from '../lib/day.mjs';
 import { slim } from '../lib/telemetry.mjs';
 import {
   syncStore, readRange, seedStore, storeStatus, readBudget, readCursor, scrubRow, storeDir, storeDayFile,
-  DEFAULT_MAX_READ_SHARE, DEFAULT_OVERLAP_MIN, DEFAULT_BACKFILL_DAYS, SCRUBBED_FIELDS,
+  DEFAULT_MAX_READ_SHARE, DEFAULT_PAGES_PAST_SHARE, DEFAULT_OVERLAP_MIN, DEFAULT_BACKFILL_DAYS, SCRUBBED_FIELDS,
 } from '../lib/store.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -135,21 +135,67 @@ test('syncStore again: only the overlap before the newest row; a late row inside
   } finally { done(); }
 });
 
-test('syncStore fetches nothing when the read budget is over its share, and says so', async () => {
+test('syncStore past the share of the read budget: a small sync goes through, as any other', async () => {
   const { config, done } = setup();
   try {
-    const w = fakeWorker(() => ROWS, { usage: usageOf(0.934) });
-    const r = await syncStore({ config, fetchImpl: w.fetchImpl, now: NOW, sinceMs: SINCE, sleepImpl: noWait });
-    assert.deepEqual([r.skipped, r.readShare, r.fetched, r.pages, r.cursorTs], ['read budget at 93.4%', 0.934, 0, 0, null]);
-    assert.equal(w.exportCalls().length, 0);
-    assert.equal(existsSync(storeDir(config)), false, 'nothing written');
-    assert.equal(DEFAULT_MAX_READ_SHARE, 0.9);
-    const lenient = setup({ maxReadShare: 0.95 });
-    try {
-      const r2 = await syncStore({ config: lenient.config, fetchImpl: w.fetchImpl, now: NOW, sinceMs: SINCE, sleepImpl: noWait });
-      assert.deepEqual([r2.skipped, r2.fetched], [null, 20], 'config.telemetry.maxReadShare');
-    } finally { lenient.done(); }
+    let rows = [...ROWS];
+    const w = fakeWorker(() => rows, { usage: usageOf(1.736) });
+    const said = [];
+    const r = await syncStore({ config, fetchImpl: w.fetchImpl, now: NOW, sinceMs: SINCE, sleepImpl: noWait, log: (s) => said.push(s) });
+    assert.deepEqual([r.skipped, r.readShare, r.fetched, r.pages, r.cursorTs, r.coveredFrom], [null, 1.736, 20, 1, ts(521), SINCE]);
+    assert.equal(readCursor(config).syncedAt, NOW, 'a complete pass: the store reaches now');
+    assert.ok(said.some((s) => /over 90%: at most 8 pages this time/.test(s)), said.join('\n'));
+    assert.deepEqual([DEFAULT_MAX_READ_SHARE, DEFAULT_PAGES_PAST_SHARE, baseConfig.telemetry.maxReadShare, baseConfig.telemetry.pagesPastShare], [0.9, 8, 0.9, 8]);
+    rows = [{ ...byId(521), id: 530, ts: ts(521) + 5 * MIN, receivedAt: NOW + MIN }, ...rows];
+    const next = await syncStore({ config, fetchImpl: w.fetchImpl, now: NOW + 10 * MIN, sleepImpl: noWait });
+    assert.deepEqual([next.skipped, next.fetched, next.pages, next.cursorTs], [null, 1, 1, ts(521) + 5 * MIN]);
   } finally { done(); }
+});
+
+test('syncStore past the share: at most pagesPastShare pages in all; what it took is kept, the cursor waits, and a day with room completes it', async () => {
+  const { config, done } = setup({ pageSize: 6, pagesPastShare: 2 });
+  try {
+    const spent = fakeWorker(() => ROWS, { usage: usageOf(0.934) });
+    const said = [];
+    const r = await syncStore({ config, fetchImpl: spent.fetchImpl, now: NOW, sinceMs: SINCE, sleepImpl: noWait, log: (s) => said.push(s) });
+    assert.deepEqual([r.skipped, r.readShare, r.pages, spent.exportCalls().length], ['read budget at 93.4%', 0.934, 2, 2]);
+    assert.ok(r.fetched > 0 && r.fetched < 20 && storeStatus(config).rows === r.fetched, 'the rows it took are stored');
+    assert.deepEqual(readCursor(config), { lastTs: SINCE, idsAtLastTs: [], coveredFrom: SINCE, syncedAt: null }, 'the cursor stays at the start: the store does not claim the rows between');
+    assert.ok(said.some((s) => /read budget at 93\.4%, over 90%: stopped after 2 pages \(\d+ new rows\), with more to fetch/.test(s)), said.join('\n'));
+    // the budget's day has turned: the whole of it, nothing twice
+    const room = fakeWorker(() => ROWS);
+    const r2 = await syncStore({ config, fetchImpl: room.fetchImpl, now: NOW + MIN, sleepImpl: noWait });
+    assert.deepEqual([r2.skipped, r.fetched + r2.fetched, storeStatus(config).rows, readCursor(config).lastTs], [null, 20, 20, ts(521)]);
+  } finally { done(); }
+
+  // the pages are counted over the whole sync: a forward pass that fits leaves the rest to the rows before the store
+  const back = setup({ pageSize: 6, pagesPastShare: 3 });
+  try {
+    const all = fakeWorker(() => ROWS);
+    await syncStore({ config: back.config, fetchImpl: all.fetchImpl, now: NOW, sinceMs: ts(516), sleepImpl: noWait });
+    const from = readCursor(back.config);
+    const spent = fakeWorker(() => ROWS, { usage: usageOf(2) });
+    const r = await syncStore({ config: back.config, fetchImpl: spent.fetchImpl, now: NOW + MIN, sinceMs: SINCE, sleepImpl: noWait });
+    assert.deepEqual([r.skipped, r.pages, spent.exportCalls().length], ['read budget at 200%', 3, 3]);
+    const after = readCursor(back.config);
+    assert.deepEqual([after.syncedAt, after.lastTs, after.coveredFrom, r.coveredFrom], [NOW + MIN, ts(521), from.coveredFrom, from.coveredFrom], 'the newest rows are in; the store is complete from where it was');
+  } finally { back.done(); }
+
+  // 0 pages: nothing is fetched past the share, and nothing is written
+  const none = setup({ pagesPastShare: 0 });
+  try {
+    const w = fakeWorker(() => ROWS, { usage: usageOf(0.934) });
+    const r = await syncStore({ config: none.config, fetchImpl: w.fetchImpl, now: NOW, sinceMs: SINCE, sleepImpl: noWait });
+    assert.deepEqual([r.skipped, r.readShare, r.fetched, r.pages, r.cursorTs], ['read budget at 93.4%', 0.934, 0, 0, null]);
+    assert.deepEqual([w.exportCalls().length, existsSync(storeDir(none.config))], [0, false]);
+  } finally { none.done(); }
+
+  // config.telemetry.maxReadShare: below it the cap is not asked
+  const lenient = setup({ pageSize: 6, pagesPastShare: 1, maxReadShare: 0.95 });
+  try {
+    const r = await syncStore({ config: lenient.config, fetchImpl: fakeWorker(() => ROWS, { usage: usageOf(0.934) }).fetchImpl, now: NOW, sinceMs: SINCE, sleepImpl: noWait });
+    assert.deepEqual([r.skipped, r.fetched, r.pages], [null, 20, 4]);
+  } finally { lenient.done(); }
 });
 
 test('readBudget: /api/usage first, /api/health when it fails, unknown when neither answers (and syncStore then fetches nothing)', async () => {

@@ -4201,3 +4201,23 @@ empty; and `test/no-device-ids.test.js` looks through every file for the shape o
 address on his private network, on every machine. The commits before this one still hold the two ids: rewriting a
 public history is his to decide. Not tried: the bench on an iPad, or on a Mac whose Xcode lists one (the mini has no
 `devicectl`); the list is a made-up one in the tests, with Apple's own names of the models.
+The same ids and two serials of phones are out of the old repository too (`3905a5b0` there), and a serial and an
+address on his private network out of the page "The State of Jerk", which anyone with its link can read (its earlier
+versions still hold them).
+
+**The collector answers a narrow question from a few rows.** The Hub: "The telemetry's reads run past the free tier's
+daily limit" of 5 million rows. Every question about a stretch of time read the whole week's episodes (13,051 rows for
+nine minutes of one device). Now the stretch, the window and the build each bound the index, so those nine minutes read
+5 rows; the count of a full list is kept and brought up to date, so the week's latest 50 episodes read 123 rows and not
+13,211; a health page and an agents' report asked again within five minutes read almost nothing (in
+`animated-groups-fable`, commit `9ea94343`, deployed Sat 12 Dec; the old and the new code gave the same answers to 252
+questions over an invented store). Still heavy: the dashboard's summary of a week, 202,746 rows each time it is made
+afresh. The day stood at 11.7 million rows read when this was written, some of them the measuring's own.
+
+**The daily page is made on a day whose reads are spent.** Its sync refused to ask for anything past 90 % of that
+limit, so the page of Fri 11 Dec stopped at 17:48, and by the Hub's reckoning every 06:05 run would have been refused.
+A day of his use is 1 to 4 pages, at most a six-hundredth of the limit, so past the share the sync now goes on with at
+most 8 pages (`telemetry.pagesPastShare` in `tools/jerk-daily/config.json`; 0 is the old rule). When 8 are not enough
+it keeps what it took, leaves its place where it was, and the page says how far the store reaches. When the collector
+cannot say how much is left, it still asks for nothing. Not tried: the Intel's own job, whose next run is Sun 13 Dec,
+06:05, from its clone of `main`.

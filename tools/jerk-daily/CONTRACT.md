@@ -78,7 +78,9 @@ A local, append-only store of the worker's raw export rows, so that a run reads 
 disk, not from the worker, whose daily read budget other sessions share.
 - `syncStore({config, fetchImpl, now, sinceMs?, log?}) -> {fetched, pages, skipped: null|string, readShare, cursorTs}`.
   - It first reads the budget: `/api/usage` (one row, cached 30 s), else `/api/health`.
-  - Above `config.telemetry.maxReadShare` (0.9) it fetches nothing and answers `skipped: 'read budget at N%…'`.
+  - Above `config.telemetry.maxReadShare` (0.9) it asks for at most `config.telemetry.pagesPastShare` pages (8; 0:
+    none). When more are left it stops there, answers `skipped: 'read budget at N%'` with the `pages` and rows it took,
+    and leaves the cursor as the last complete pass left it.
   - When neither endpoint answers, the budget is unknown and counts as spent: it fetches nothing and answers
     `skipped: 'read budget unknown (…)'`.
   - It pages newest first, with no offset, from the newest stored row less `overlapMin` (15). It goes back to
@@ -726,7 +728,7 @@ the store first).
 - **publish**: an update passes `--background` (a scheduled refresh does not move the space in his Recent list; his
   rule of 25 Oct 2026). `config.publish.background: false` turns it off.
 - **config**: the targets are M5 0/2, mini 1/5, iPad 2/5, Pixel 10 10/15, Pixel 9 5/8. Other keys:
-  - `telemetry.maxReadShare` 0.9;
+  - `telemetry.maxReadShare` 0.9, `telemetry.pagesPastShare` 8;
   - `lab.nightly` and `lab.deviceRuns` (switches);
   - `lab.mini` `{traceCount, repeats, jobs, publishFirstAfterMin}`, `lab.m5` `{cells, capMin, idleMin, firstRun}` and
     `lab.pixel9` `{capMin, idleMin, quietMin}`;

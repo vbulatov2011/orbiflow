@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { defaultDate, fixQueueMarkdown, main, parseArgs, privatePathFor, readFixtureNotes, UsageError } from '../run.mjs';
+import { defaultDate, fixQueueMarkdown, fixtureFetch, main, parseArgs, privatePathFor, readFixtureNotes, UsageError } from '../run.mjs';
 import { labKind, labTargets, runLab, NO_MODE_WHY } from '../lib/lab/index.mjs';
 import { commands, parseInfo, publish } from '../lib/publish.mjs';
 import { loadConfig, zonedMs } from '../lib/day.mjs';
@@ -601,6 +601,29 @@ test('the STOP file stops the daily run and the mini lab before anything is writ
   assert.equal(d.stopped, undefined, 'a dry run is no job');
   assert.equal(d.run.steps.lab.status, 'ok');
   assert.ok(!existsSync(join(data, 'days', DATE, 'lab-m5.json')), 'and a dry run writes no lab file');
+});
+
+test('the store step when the read budget is spent: a day that fits is fetched; one that does not says what it took and how far the store reaches', async t => {
+  const worker = fixtureFetch(FIX);
+  const spent = async (url, init) => (new URL(String(url)).pathname.endsWith('/api/usage')
+    ? new Response(JSON.stringify({ today: { rowsRead: 8_680_000 }, limits: { rowsReadDaily: 5_000_000 } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    : worker(url, init));
+  const run = async telemetry => {
+    const dir = scratch(t), data = join(dir, 'data'), lines = [];
+    const own = JSON.parse(readFileSync(join(ROOT, 'config.json'), 'utf8'));
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ ...own, telemetry: { ...own.telemetry, ...telemetry } }));
+    const r = await main(['--steps', 'store', '--config', join(dir, 'config.json'), '--data', data, '--date', DATE], { ...noMachine(lines), fetchImpl: spent });
+    return { r, log: lines.join('\n') };
+  };
+  const fits = await run({});
+  assert.equal(fits.r.run.steps.store.status, 'ok', fits.log);
+  const ids = new Set(JSON.parse(readFileSync(join(FIX, 'raw-telemetry.json'), 'utf8')).episodes.map(e => e.id));
+  assert.equal(fits.r.run.steps.store.detail, `${ids.size} new rows in 1 page; read budget at 173.6%`);
+  const cut = await run({ pageSize: 20, pagesPastShare: 2 });
+  assert.equal(cut.r.run.steps.store.status, 'failed', cut.log);
+  assert.match(cut.r.run.steps.store.error, /read budget at 173\.6%, over the limit of 90%: stopped after 2 pages \(\d+ new rows\), with more to fetch/);
+  const none = await run({ pagesPastShare: 0 });
+  assert.match(none.r.run.steps.store.error, /read budget at 173\.6%, over the limit of 90%: nothing fetched/);
 });
 
 test('a re-run whose data step fails keeps the day\'s earlier summary, fix queue and history entry', t => {
