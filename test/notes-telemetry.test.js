@@ -5,8 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  readings, isForPage, mentionsPage, parseNotes, zonedToUtcMs, zonedParts, windowOf, clusters, summarize, formatNote,
-  queryUrl, fold,
+  clusters, devicesNamed, fold, formatNote, isForPage, mentionsPage, parseNotes, queryUrl, readings, summarize, windowOf, zonedParts, zonedToUtcMs,
 } from '../tools/lib/notes-telemetry.mjs';
 
 test('a clip is read every way its recognisers heard it', () => {
@@ -119,6 +118,42 @@ test('the episodes of a note are grouped by where he was, and the nearest one is
   assert.deepEqual(both.groups.map((g) => [g.device.slice(0, 5), g.sig, g.attended]), [['iPad ', '*22∞', true], ['iPad ', '238', true], ['Pixel', '3333', false]]);
   assert.equal(both.nearest.id, 3);
   assert.match(formatNote({ y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: null, text: 'x', clipped: false }, both, { win, width: 0 }), /`3333` · jets · plane.*ambient \(nobody at it\)/);
+});
+
+test('the device his words name comes first, before the one the telemetry would have put there', () => {
+  const win = windowOf({ y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: null });
+  const note = (text) => ({ y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: null, text, clipped: false });
+  // the iPad under a hand right at the note; the phone under a hand a minute and a half before
+  const eps = [ep(1, 5), ep(2, -100, { deviceLabel: 'Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series', sig: '4*2', print: 'chain', primaryAction: 'drag' })];
+  const plain = summarize(eps, win);
+  assert.ok(plain.groups[0].device.startsWith('iPad'));
+  assert.equal(plain.nearest.id, 1);
+  assert.deepEqual(plain.said, []);
+  const words = 'Requests for Orbiflow. On my phone the chain mail is jerky';
+  const named = devicesNamed(words);
+  assert.deepEqual(named.map((d) => d.kind), ['phone']);
+  const s = summarize(eps, win, { named });
+  assert.ok(s.groups[0].device.startsWith('Pixel 10'));
+  assert.equal(s.nearest.id, 2);
+  assert.deepEqual(s.said, [{ name: 'the phone', reported: true }]);
+  assert.match(formatNote(note(words), s, { win, width: 0 }), /- his words name the phone: its views come first\n- Pixel 10 Pro XL/);
+  // a device he names that reported nothing in those minutes: said so, and the others' views stand as they were
+  const silent = summarize([ep(1, 5)], win, { named: devicesNamed('on the Pixel 10 it skips') });
+  assert.deepEqual(silent.said, [{ name: 'the Pixel 10', reported: false }]);
+  assert.equal(silent.nearest.id, 1);
+  assert.match(formatNote(note('on the Pixel 10 it skips'), silent, { win, width: 0 }), /his words name the Pixel 10, and it reported nothing in these minutes/);
+  // what counts as naming a device, in the recogniser's spellings
+  const kinds = (t) => devicesNamed(t).map((d) => d.kind);
+  assert.deepEqual(kinds('looking at 23 infinity on my iPad with the pencil'), ['ipad']);
+  assert.deepEqual(kinds('[on the|under] Pixel nine, and then the laptop trackpad'), ['pixel-9', 'laptop']);
+  assert.deepEqual(kinds('my M5 Chrome still does not turn with two fingers'), ['laptop']);
+  assert.deepEqual(kinds('the picture is blurry when I zoom'), []);
+  const one = (t) => devicesNamed(t)[0];
+  assert.ok(one('on the laptop').is('macOS 26 · Chrome 158 · M5 Max'));
+  assert.ok(one('on my i pad').is('iPad · Chrome 159 · GPU'));
+  assert.ok(one('on my phone').is('Pixel 9 Pro XL · Chrome 158 · Mali-G715'));
+  assert.ok(!one('on the pixel 10').is('Pixel 9 Pro XL · Chrome 158 · Mali-G715'));
+  assert.ok(!one('on the laptop').is('iPad · Chrome 159 · GPU'));
 });
 
 test('what is written beside a note: his words, the views, the way back to his view, and nothing of the visitor', () => {

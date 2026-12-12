@@ -172,10 +172,29 @@ const attended = (e) => !UNATTENDED.has(String(e.primaryAction || ''));
 const startOf = (e) => (Number(e.episodeStartTs) > 0 ? Number(e.episodeStartTs) : Number(e.ts) - Number(e.durationMs || 0));
 
 /**
- * The episodes of a window, as the note needs them: grouped by device, build, host and view, with what the page
- * counted there; and the one that ended nearest the moment he spoke.
+ * The devices a note's words name, in any reading the recogniser gave: each { kind, name, is(label) }, where
+ * `is` says whether a device label of the collector's is that device. His words come before the telemetry: where
+ * the two disagreed on the device, the one he named was active in 4 of 5 notes, and the view guessed from the
+ * telemetry missed the surface he named in 9 of 9 (docs/reports/why-you-find-problems-first, section 6).
  */
-export function summarize(episodes, win) {
+export function devicesNamed(text) {
+  const t = ` ${String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  const out = [];
+  const add = (kind, name, re) => { if (!out.some((d) => d.kind === kind)) out.push({ kind, name, is: (label) => re.test(String(label || '')) }); };
+  if (/ (i ?pad|pencil|tablet) /.test(t)) add('ipad', 'the iPad', /ipad/i);
+  if (/ pixel (10|ten) /.test(t)) add('pixel-10', 'the Pixel 10', /pixel 10/i);
+  if (/ pixel (9|nine) /.test(t)) add('pixel-9', 'the Pixel 9', /pixel 9/i);
+  if (!out.some((d) => d.kind.startsWith('pixel')) && / (pixel|phone|android) /.test(t)) add('phone', 'the phone', /pixel|android|iphone/i);
+  if (/ (laptop|macbook|mac|m5|trackpad|mouse|desktop) /.test(t)) add('laptop', 'the laptop', /macos|macbook|\bmac\b|\bm5\b/i);
+  return out;
+}
+
+/**
+ * The episodes of a window, as the note needs them: grouped by device, build, host and view, with what the page
+ * counted there; and the one that ended nearest the moment he spoke. `named` (devicesNamed of the note's words)
+ * puts the views of a device he named first, and takes the nearest episode from them when there is one.
+ */
+export function summarize(episodes, win, { named = [] } = {}) {
   const inWin = (episodes || []).filter((e) => Number(e.ts) >= win.from && startOf(e) <= win.to);
   const groups = new Map();
   for (const e of inWin) {
@@ -200,16 +219,21 @@ export function summarize(episodes, win) {
     if (attended(e)) g.attended = true;
     g.gap = Math.min(g.gap, Math.abs(Number(e.ts) - win.mid));
   }
+  const isNamed = (label) => named.some((d) => d.is(label));
+  for (const g of groups.values()) g.named = isNamed(g.device);
   // (the views a hand was on come first, the one nearest the note at their head; a page left open on another
   //  device reports all the while, and would otherwise lead the list by its count)
-  const list = [...groups.values()].sort((a, b) => (b.attended - a.attended) || (a.gap - b.gap) || (b.episodes - a.episodes));
+  const list = [...groups.values()].sort((a, b) => (b.named - a.named) || (b.attended - a.attended) || (a.gap - b.gap) || (b.episodes - a.episodes));
   // (the nearest: an episode that was drawing under a hand, ended closest to the middle of the note's stamp)
   const drawing = inWin.filter((e) => Number(e.frames) > 0);
   const handsOn = drawing.filter(attended);
-  const pool = handsOn.length ? handsOn : drawing.length ? drawing : inWin;
+  const ofNamed = (list2) => { const some = list2.filter((e) => isNamed(e.deviceLabel || e.deviceName)); return some.length ? some : list2; };
+  const pool = ofNamed(handsOn.length ? handsOn : drawing.length ? drawing : inWin);
   let nearest = null;
   for (const e of pool) if (!nearest || Math.abs(Number(e.ts) - win.mid) < Math.abs(Number(nearest.ts) - win.mid)) nearest = e;
-  return { count: inWin.length, groups: list, nearest };
+  // (what his words named, and whether each such device reported in the window at all)
+  const said = named.map((d) => ({ name: d.name, reported: list.some((g) => d.is(g.device)) }));
+  return { count: inWin.length, groups: list, nearest, said };
 }
 
 const HOSTS = { spacesheep: 'on Spacesheep', 'github-pages': 'on GitHub Pages', localhost: 'on a local server' };
@@ -260,6 +284,9 @@ export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PA
   }
   lines.push(`**Telemetry**, ${clock(w.from, tz, false)} to ${clock(w.to, tz, false)} (${summary.count} episode${summary.count === 1 ? '' : 's'}):`);
   lines.push('');
+  for (const d of summary.said || []) {
+    lines.push(fold(d.reported ? `- his words name ${d.name}: its views come first` : `- his words name ${d.name}, and it reported nothing in these minutes: the views below are other devices'`, width));
+  }
   for (const g of summary.groups.slice(0, 6)) {
     const where = HOSTS[g.host] || g.host;
     const whose = buildNote ? buildNote(g.buildId, g.page) : (g.page === 'orbiflow' ? ' (Orbiflow)' : '');

@@ -6,7 +6,8 @@
 //   node tools/check.mjs --filter <substr>   run sections matching substring(s)
 //   node tools/check.mjs --list              list section names
 //   node tools/check.mjs --timing            print top 15 slowest sections at end
-// Prints one line per check and exits 1 if any failed.
+// Prints each section's name ("# <name>"), then one line per check, and exits 1 if any failed.
+// tools/ratchet.mjs runs this and refuses a failure that test/check-baseline.json does not name.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21498,6 +21499,7 @@ if (isWorker) {
     browser = await launchBrowser();
     try {
       for (const idx of selected) {
+        console.log(`# ${SECTIONS[idx].name}`);
         try {
           await SECTIONS[idx].fn();
         } finally {
@@ -21602,6 +21604,7 @@ if (isWorker) {
   const allErrors = [];
   for (const idx of selected) {
     const r = results[idx];
+    console.log(`# ${SECTIONS[idx].name}`);   // (a section's name before its lines: tools/ratchet.mjs tells checks apart by it)
     if (!r) {
       console.log(`FAIL section "${SECTIONS[idx].name}" missing result`);
       totalCount++;

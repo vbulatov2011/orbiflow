@@ -1,0 +1,36 @@
+#!/bin/sh
+# commit-msg — a commit that changes the page, its tools or its tests says what it ran and what it answers.
+#
+#   Checks: unit 1474 of 1474; ratchet --filter Clocks, 19 of 19, none new; his iPad not tried
+#   Answers: his note of Fri 11 Dec 2026, 15:13 (REQUESTS.md)
+#
+# Why (docs/reports/why-you-find-problems-first, section 5): of 428 commits to the page this one came from, 163
+# reported no check count after the first week and one of those cited the note it answered; two of them broke the
+# page in one night. "Checks: none (<why>)" and "Answers: none (<why>)" are allowed: they say so in the open.
+#
+# Turned on in a clone by `npm install` (package.json, "prepare"), or `npm run hooks`. A commit of documents alone,
+# a merge, a revert and the commit that stamps a build are let through.
+msg="$1"
+[ -f "$msg" ] || exit 0
+first=$(grep -v '^#' "$msg" | sed -n '/[^[:space:]]/{p;q;}')
+case "$first" in
+  Merge\ *|Revert\ *|fixup!\ *|squash!\ *|"Stamp built Orbiflow release artifacts ("*) exit 0 ;;
+esac
+# only a change of the page, its tools, its tests or its data is asked for the two lines
+if ! git diff --cached --name-only 2>/dev/null | grep -q -E '^(src|tools|test|cards|data)/'; then exit 0; fi
+missing=""
+grep -v '^#' "$msg" | grep -q -E '^Checks:[[:space:]]*[^[:space:]]' || missing="Checks:"
+grep -v '^#' "$msg" | grep -q -E '^Answers:[[:space:]]*[^[:space:]]' || missing="$missing Answers:"
+[ -z "$missing" ] && exit 0
+cat >&2 <<EOF
+commit refused: the message has no line beginning ${missing# }
+
+A commit that changes src/, tools/, test/, cards/ or data/ says, each on a line of its own:
+  Checks: what was run, with its count, and on which devices; what was not tried
+          (e.g. "unit 1474 of 1474; ratchet --filter Clocks: 19 of 19, none new; his iPad not tried")
+  Answers: the ask or the note it answers, by its time, or its entry in REQUESTS.md
+          (e.g. "his note of Fri 11 Dec 2026, 15:13")
+"Checks: none (<why>)" and "Answers: none (<why>)" are accepted. The reason for the rule is at the head of
+.githooks/commit-msg. Your message is kept in .git/COMMIT_EDITMSG.
+EOF
+exit 1

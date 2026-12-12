@@ -23,8 +23,8 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  DEFAULT_API, DEFAULT_PAD_SEC, DEFAULT_TZ, clusters, formatNote, isForPage, mentionsPage, parseNotes, queryUrl,
-  summarize, windowOf,
+  DEFAULT_API, DEFAULT_PAD_SEC, DEFAULT_TZ, clusters, devicesNamed, formatNote, isForPage, mentionsPage, parseNotes,
+  queryUrl, summarize, windowOf,
 } from './lib/notes-telemetry.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -122,7 +122,7 @@ const out = [];
 try {
   for (const c of clusters(wins)) {
     const eps = await episodesOf(c);
-    for (const i of c.items) out[i] = { note: notes[i], win: wins[i], summary: summarize(eps, wins[i]) };
+    for (const i of c.items) out[i] = { note: notes[i], win: wins[i], summary: summarize(eps, wins[i], { named: devicesNamed(notes[i].text) }) };
   }
 } catch (e) {
   const refused = /answered \d/.test(e.message);

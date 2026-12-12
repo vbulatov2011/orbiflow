@@ -6,7 +6,10 @@ let waiting = [], nextId = 1;
 globalThis.requestAnimationFrame = (cb) => { const id = nextId++; waiting.push({ id, cb }); return id; };
 globalThis.cancelAnimationFrame = (id) => { waiting = waiting.filter((w) => w.id !== id); };
 const frame = (t) => { const list = waiting; waiting = []; for (const w of list) w.cb(t); };
-const task = () => new Promise((r) => setTimeout(r, 5));
+// (A task: a timer, and then one whole turn of the loop. The frame's task is posted as a message, and a message
+//  posted before a timer is delivered after it when the machine is busy: with the timer alone this file failed
+//  about one run in three on a loaded machine, 11 Dec 2026.)
+const task = () => new Promise((r) => setTimeout(() => setImmediate(() => setTimeout(r, 0)), 5));
 
 const { requestFrame, cancelFrame, setFramesAhead, framesAhead, onHandover, onClock, isFrameHandoverPending } = await import('../src/ahead.js');
 
