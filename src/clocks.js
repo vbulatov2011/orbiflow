@@ -446,7 +446,18 @@ export function buildClocks(grp, tc = null, flat = null, open = false) {
   const N = on ? tc.N : 1, vals = on ? tc.vals : [{ p: [0], t: 0 }], mulTab = on ? tc.mul : new Int16Array([0]);
   const edge = kind === 'E' && flat && flat.frieze && flat.stripHalf > 0 ? (x) => flat.stripHalf - Math.abs(x[1]) : null;
   const most = kind === 'S' ? CLOCK_SPHERE_MOST : kind === 'H' ? CLOCK_HYP_MOST : Infinity;
-  const found = roomiest(kind, p0, walls, edge, most / CLOCK_FILL, open === true), q = found.q;
+  let found = roomiest(kind, p0, walls, edge, most / CLOCK_FILL, open === true);
+  // A frieze's strip lies along y = 0. Where the scroll has as much room on the middle line of the strip as where
+  // the balance put it, it stands on that line, as the Jets' band stands in the middle of the picture. His note of
+  // Fri 11 Dec 2026, 22:11: "The star Infinity Infinity Clocks visualization is not centered. It should be
+  // centered similar to the jets." (The balance is taken round the piece's own point, which may be anywhere in the
+  // strip's height: on ∗∞∞ the scrolls stood half-way down the lower half, with less room than the middle has.)
+  // Not where the line is a mirror or runs through the middle of a half turn: the scroll has no room on it.
+  if (edge && Math.abs(found.q[1]) > 1e-12) {
+    const mid = [found.q[0], 0, 1], there = roomAt(kind, p0, walls, mid, edge);
+    if (there >= found.room - 1e-9) found = { q: mid, room: there };
+  }
+  const q = found.q;
   // (on a sphere a scroll reaches no farther than a third of the way round, whatever room its piece has; on a
   // plane with no wall, as far as the piece's own length)
   const free = !walls.length;

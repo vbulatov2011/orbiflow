@@ -490,8 +490,11 @@ export function emitPlate(G, p, deco, th, beads) {
   for (const cp of pl.cornerPts || []) {
     if (!cp.ideal) beads.push({ c: add(p.c, cp.p), r: 0.046, col: red });
   }
-  // Live dashed orthogeodesic arc curves across the domed plate
-  for (const arc of pl.arcs || []) {
+  // Live dashed orthogeodesic arc curves across the domed plate: the plate's cuts. Not while a guest stands in the
+  // Surface's box (deco.guest: the Unfold view, Zip it up): the cuts are the scissors' own, and say nothing of an
+  // unfolding. His note of Fri 11 Dec 2026, 23:02, on ∗222222: "there's, two dashed lines in the unfolding view. I
+  // don't understand what they are."
+  for (const arc of deco.guest ? [] : pl.arcs || []) {
     const sel = deco.selected && deco.selected.has(arc.key);
     const col = sel ? th.hi : (th.cut || th.ink);
     const pts = arc.pts || [];

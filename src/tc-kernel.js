@@ -236,6 +236,119 @@ export function tcCheck(base, set, images, m) {
   return r.ok ? { ok: true, bad: '', std } : { ok: false, bad: said(reduceWord(r.bad, ball)) + ' would not come back to where it began', std: null };
 }
 
+/**
+ * The permutations at 0, 1, 2, ... transpositions from p, level by level, until `most` are listed or none is left.
+ * [[p], [those one transposition off], ...]; `all`: every permutation of the colours is in the list.
+ */
+function permLevels(p, most) {
+  const n = p.length, seen = new Set([p.join('.')]), levels = [[p.slice()]];
+  let total = 1, whole = 1;
+  for (let i = 2; i <= n; i++) whole *= i;
+  while (total < whole && total < most) {
+    const next = [];
+    for (const q of levels[levels.length - 1]) {
+      for (let i = 0; i < n && total < most; i++) for (let j = i + 1; j < n && total < most; j++) {
+        const r = q.slice(); r[i] = q[j]; r[j] = q[i];
+        const key = r.join('.');
+        if (!seen.has(key)) { seen.add(key); next.push(r); total++; }
+      }
+    }
+    if (!next.length) break;
+    levels.push(next);
+  }
+  return { levels, all: total === whole };
+}
+
+/**
+ * One generator's permutation has been set, and the set no longer fits the group: the other generators'
+ * permutations changed as little as may be so that it does. His note of Fri 11 Dec 2026, 21:55, on 22× with three
+ * colours: "I selected, an impossible coloring. the controls should automatically disallow that ... or it should
+ * modify the other permutation to match. Like, do the simplest modification of the other permutation so that this
+ * first modification makes it possible ... for cyclic coloring, if I select the first generator to advance by some
+ * number of colors, sometimes it enforces a movement on the second generator. Do the similar thing with the
+ * permutations".
+ *
+ * images: the values as they are to stand, one { p, t } for each generator of the set, images[gen].p the new one.
+ * The simplest: the fewest transpositions in all, counted over the other generators; among those, the coloring
+ * with the fewest kinds of copy (the fewest values of the map: on ∗632 with three colours, a = (2 3) is followed
+ * by c = (2 3), two kinds of copy, and not by c = (1 2), six); and then the earlier generators keep theirs.
+ * Returns
+ *   { ok: true, perms, moved, changed }   perms: a permutation for each generator (perms[gen] as it was set);
+ *                                          moved: how many transpositions were made; changed: which generators
+ *   { ok: false, sure }                    none found. sure: every permutation of the others was tried, so the
+ *                                          one that was set cannot stand, whatever the others are.
+ * opts: { most: the permutations listed for one generator, tries: the sets weighed, checks: the sets checked in
+ * full, ms: the time it may take }.
+ */
+export function tcMend(base, set, images, m, gen, { most = 720, tries = 60000, checks = 240, ms = 120 } = {}) {
+  const grp = tcGroup(base), gens = tcGens(base, set), k = images.length;
+  if (!grp || !gens || k !== gens.length || !(gen >= 0 && gen < k)) return { ok: false, sure: false };
+  const first = tcCheck(base, set, images, m);
+  if (first.ok) return { ok: true, perms: images.map((v) => v.p.slice()), moved: 0, changed: [] };
+  const n = images[0].p.length, mats = grp.std.map((g) => g.M), small = set ? smallOf(base, grp)[set - 1] : null;
+  const orders = orderWords(grp.kind, mats), id = { p: permId(n), t: 0 };
+  // (what the generators and their products of two show by what they are: cheap, and no set that fails it fits)
+  const quick = (vals) => {
+    let std = vals;
+    if (small) {
+      std = small.back.map((w) => valueOfWord(w, vals, m));
+      for (let i = 0; i < k; i++) if (valKey(valueOfWord(small.words[i], std, m)) !== valKey(vals[i])) return false;
+    }
+    for (const { w, n: ord } of orders) {
+      const v = valueOfWord(w, std, m);
+      let out = id;
+      for (let i = 0; i < ord; i++) out = valMul(out, v, m);
+      if (!valIsId(out)) return false;
+    }
+    return true;
+  };
+  const others = [];
+  for (let i = 0; i < k; i++) if (i !== gen) others.push(i);
+  const lists = others.map((i) => permLevels(images[i].p, most)), whole = lists.every((l) => l.all);
+  const deepest = lists.reduce((a, l) => a + l.levels.length - 1, 0);
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()), t0 = now();
+  let tried = 0, checked = 0, cut = false;
+  const vals = images.map((v) => ({ p: v.p.slice(), t: v.t }));
+  // (every way of spending `left` transpositions on the generators from `at` on, the earlier ones spending the
+  //  least; each set that fits the group is kept, with how many values its map has)
+  let fits = [];
+  const spend = (at, left) => {
+    if (cut) return;
+    if (at === others.length) {
+      if (left) return;
+      if (++tried > tries || (tried % 256 === 0 && now() - t0 > ms)) { cut = true; return; }
+      if (!quick(vals)) return;
+      if (++checked > checks) { cut = true; return; }
+      if (!tcCheck(base, set, vals, m).ok) return;
+      const img = imageOf(vals, m, 4 * TC_MAX_INDEX);
+      fits.push({ perms: vals.map((v) => v.p.slice()), kinds: img ? img.list.length : Infinity });
+      return;
+    }
+    const L = lists[at].levels, i = others[at];
+    let room = 0;
+    for (let j = at + 1; j < others.length; j++) room += lists[j].levels.length - 1;
+    for (let d = Math.max(0, left - room); d <= Math.min(left, L.length - 1) && !cut; d++) {
+      for (const q of L[d]) {
+        vals[i].p = q;
+        spend(at + 1, left - d);
+        if (cut) break;
+      }
+    }
+    vals[i].p = images[i].p;
+  };
+  for (let D = 1; D <= deepest && !cut; D++) {
+    fits = [];
+    spend(0, D);
+    // (a level that was cut short still gives what it found: the fewest transpositions it is, the simplest of them it may not be)
+    if (fits.length) {
+      let best = fits[0];
+      for (const f of fits) if (f.kinds < best.kinds) best = f;
+      return { ok: true, perms: best.perms, moved: D, changed: others.filter((i) => best.perms[i].some((x, c) => x !== images[i].p[c])) };
+    }
+  }
+  return { ok: false, sure: whole && !cut };
+}
+
 /** The surface a domain belongs to, as the assignment names it (fluid-domain.js gives the text). */
 export const tcApplies = (sig) => { const a = tcGet(); return tcLive() && !!a.sig && a.sig === sig && !tcIsPlain(a); };
 

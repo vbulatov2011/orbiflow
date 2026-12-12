@@ -841,10 +841,12 @@ function unfoldUp(at = null, quiet = false) {
         // at once where the page's figure shows, and only held where the sheet stands over it, opaque. There the
         // stage is veiled: its eye goes on under a hand, and the figure, which is not seen, is not drawn.)
         frame: (f, shown) => {
+          const had = !!guestFrame;
           guestFrame = f; guestOpaque3 = !!(f && !shown);
           if (stage.veil) stage.veil(guestOpaque3);
           if (f) stage.frame(f.c, f.r, true, shown ? { cut: true } : { defer: true, cut: true });
-          else { dirty3 = true; request(); }
+          // (the figure is made anew as the guest comes and goes: it carries its cuts' dashes only while it stands alone)
+          if (!f || !had) { dirty3 = true; request(); }
         },
         theme: () => stage.theme,
         zoomBy: (k) => { if (stage.zoomBy) stage.zoomBy(k); },

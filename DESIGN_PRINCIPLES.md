@@ -481,7 +481,11 @@ not asked of the model. (A few are new asks: a switch for the marks, 4 Dec 14:45
   such cases, you can just hide the folding button"*). A slider of a cut whose line is at the rim of the pattern
   shows nothing there: the page says so, and the target on that cut's card is lit and flashes (`hint` and
   `syncFar` in `src/page.js`; until 11 Dec the pattern slid to the cut by itself, see "Settled by a later note").
-  The telemetry records a press that changed nothing (`dead-click` in `src/skip-log-capture.js`). `canCut` in
+  In Time + Color, a permutation set for one generator that the group does not allow moves the others with it
+  where some coloring has it, and the card says who followed; where no coloring of the surface has it, it is not
+  taken, the card says so for a moment, and the press is told once as one that changed nothing (`tcMend` in
+  `src/tc-kernel.js`, `setPerm` in `src/tc-ui.js`; his note of 11 Dec 21:55: *"it should not allow me to do
+  it. … or it should modify the other permutation to match"*). The telemetry records a press that changed nothing (`dead-click` in `src/skip-log-capture.js`). `canCut` in
   `orbiflow.state()` is read back from the button, the wrong way round.
 - Not built: `applies(model, state) → { ok, reason }` for every control, read by the button, the key and the
   address; a sweep that presses every enabled control on every kind of surface and fails when neither the state
@@ -738,6 +742,11 @@ stands and say so.
   be able to see them."* Built by those words as they stand: behind anything, its own ball too, a label is not
   drawn, and one that is drawn is never faint. Whether he wants a faint name through the ball, to pick a
   feature at the back without turning the figure, he has not said. (`REQUESTS.md`, the entry of 22:03.)
+- **The dashes of a plate's cuts.** 11 Dec 23:02, at `∗22222` with Unfold open: *"two dashed lines in the
+  unfolding view. I don't understand what they are. So this needs to be"* moved, or better: the recognition
+  offers both. Built: while the Unfold view or Zip it up stands in the Surface's box the plate has no dashes;
+  with the view shut they are as before. Whether he wants them named instead, or gone from the Surface too
+  while the scissors are off, he has not said. (`REQUESTS.md`, the entry of 23:02.)
 
 Settled by a later note, and kept here because the earlier one is still in the record:
 

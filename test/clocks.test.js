@@ -23,7 +23,7 @@ import { tcGroup, tcGens, tcLocate } from '../src/tc-kernel.js';
 import { apply3, mul3, invIso } from '../src/tc-group.js';
 import {
   SCROLL, SCROLLS, fillSpan, fillShare, fillRungs, fillPoly, outlineAt, inScroll, alongScroll, buildClocks, clockCopies, clockPhase, clockColour, clockAt, clockDist,
-  frameAt, outFrom, seenFrom, roomAt, wallDist, pieceRays, openAngle, ROOM_RAYS, ROOM_OPEN, CLOCK_PERIOD, CLOCK_FILL, CLOCK_SPHERE_MOST, CLOCK_HYP_MOST,
+  frameAt, outFrom, seenFrom, roomAt, roomiest, wallDist, pieceRays, openAngle, ROOM_RAYS, ROOM_OPEN, CLOCK_PERIOD, CLOCK_FILL, CLOCK_SPHERE_MOST, CLOCK_HYP_MOST,
 } from '../src/clocks.js';
 
 tcSetRetryMs(0);
@@ -764,3 +764,34 @@ test('ooo hyperbolic rewalk tolerates O(z) hyperboloid drift at large cosh heigh
   assert.equal(view.state().lost, 0, 'no lost rewalk audit across ooo geodesics');
   assert.equal(popEvents, 0, 'no pop callback emitted');
 });
+
+// His note of Fri 11 Dec 2026, 22:11, from the iPad: "The star Infinity Infinity Clocks visualization is not
+// centered. It should be centered similar to the jets." A frieze's strip lies along y = 0, and the balance of a
+// piece's room is taken round the piece's own point, which stands anywhere in the strip's height: on ∗∞∞ every
+// scroll stood half-way down the lower half of the strip. The class: the seven friezes.
+test('on a frieze the scroll stands on the middle line of the strip where it has as much room there (∗∞∞, ∞∞); where that line is a mirror, or has less room, it stands where the balance put it', () => {
+  const said = [];
+  for (const [sig, onLine] of [['*ii', true], ['ii', true], ['ix', false], ['i*', false], ['22i', false], ['2*i', false], ['*22i', false]]) {
+    const { set, base } = lay(sig);
+    assert.ok(base.frieze && base.stripHalf > 0, `${sig}: a frieze, with its strip`);
+    const edge = (x) => base.stripHalf - Math.abs(x[1]);
+    const bal = roomiest(set.kind, set.p0, set.walls, edge, Infinity, false), mid = roomAt(set.kind, set.p0, set.walls, [bal.q[0], 0, 1], edge);
+    said.push(`${sig}: the balance at y ${bal.q[1].toFixed(3)} with room ${bal.room.toFixed(3)}, ${mid.toFixed(3)} on the middle line; the scroll at y ${set.q[1].toFixed(3)}`);
+    assert.ok(Math.abs(bal.q[1]) > 0.1 * base.stripHalf, `${sig}: the balance itself is off the middle line (${said[said.length - 1]})`);
+    if (onLine) {
+      assert.ok(mid >= bal.room - 1e-9, `${sig}: as much room on the middle line (${said[said.length - 1]})`);
+      assert.ok(Math.abs(set.q[1]) < 1e-12 && Math.abs(set.q[0] - bal.q[0]) < 1e-12, `${sig}: the scroll stands on the middle line, straight across from the balance (${said[said.length - 1]})`);
+      // (and so does the scroll of every copy: the group of a frieze takes the middle line to itself)
+      for (const wl of set.walls) assert.ok(Math.abs(apply3(wl.g, set.q)[1]) < 1e-9, `${sig}: a copy's scroll is on the line too`);
+      // (it is no smaller for it)
+      assert.ok(roomAt(set.kind, set.p0, set.walls, set.q, edge) >= bal.room - 1e-9, sig);
+    } else {
+      assert.ok(mid < bal.room - 1e-6, `${sig}: less room on the middle line (${said[said.length - 1]})`);
+      assert.ok(Math.abs(set.q[1] - bal.q[1]) < 1e-12 && Math.abs(set.q[0] - bal.q[0]) < 1e-12, `${sig}: the scroll stands where the balance put it`);
+    }
+  }
+  // (a wallpaper has no strip: nothing is moved)
+  const w = lay('*632');
+  assert.ok(!w.base.frieze, '∗632 is no frieze');
+});
+

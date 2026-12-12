@@ -15,7 +15,7 @@
 // that does not fit the relations is kept in the card and not put on the picture until it does.
 
 import { tcGet, tcSet, tcClear, tcListen, tcImages, tcIsPlain, tcInfo, TC_PERIOD } from './tc-store.js';
-import { tcGroup, tcGenSets, tcRows, tcCheck, valueOfWord } from './tc-kernel.js';
+import { tcGroup, tcGenSets, tcRows, tcCheck, tcMend, valueOfWord } from './tc-kernel.js';
 import { offsetsWith, offsetsOpen, offsetsFit, countOpen, permId, permShift, permCycles, wordText, gcd } from './tc-group.js';
 import { tcSigOf } from './fluid-domain.js';
 import { sigText } from './model.js';
@@ -346,14 +346,45 @@ export function createTcDialog(deps) {
       put({ n, generic: false, col: shift ? perms.map((p) => p[0]) : new Array(v.k).fill(0), perms: [] });
     }
   }
-  /** A generator's permutation is changed: on the picture at once if the set fits the group, kept in the card if not. */
+  /** The card's line says this for a moment (as it says why a gray count is gray). */
+  const sayFor = (text) => {
+    whyNot = text;
+    clearTimeout(whyTimer);
+    whyTimer = setTimeout(() => {
+      whyNot = '';
+      render();
+      // (a field of cycles has the keyboard, and the card is not written anew under it: the line alone is put out)
+      if (owed) { const el = pop.querySelector('#tc-note'); if (el) { el.textContent = ''; el.className = 'tc-note'; } }
+    }, WHY_MS);
+  };
+  /**
+   * A generator's permutation is changed: on the picture at once if the set fits the group. If it does not, the
+   * other generators follow by the least change that makes it fit, as an offset of a cyclic coloring moves the
+   * others with it; and where no permutations of the others would fit, the change is not made, and the card says
+   * so. (His note of Fri 11 Dec 2026, 21:55: "I selected, an impossible coloring. the controls should
+   * automatically disallow that ... or it should modify the other permutation to match ... do the simplest
+   * modification of the other permutation".) Only where the others have more permutations than can be tried is
+   * the set kept in the card as before, not yet on the picture.
+   */
   function setPerm(gen, p) {
     const v = view, a = v.a, n = v.n;
     const basePerms = draft ? draft.perms : Array.from({ length: v.k }, (_, i) => (Array.isArray(a.perms[i]) && a.perms[i].length === n ? a.perms[i] : permId(n)));
     const perms = basePerms.map((q, i) => (i === gen ? p.slice() : q.slice()));
     const next = { ...a, n, m: v.m, generic: true, perms, col: new Array(v.k).fill(0), time: a.m === v.m ? pad(a.time, v.k) : new Array(v.k).fill(0) };
     const ck = tcCheck(v.base, v.set, tcImages(next, v.k), next.m);
-    if (ck.ok) { draft = null; put({ n, generic: true, perms }); } else { draft = { sig: v.sig, set: v.set || 0, n, perms, bad: ck.bad }; render(true); }
+    if (ck.ok) { draft = null; put({ n, generic: true, perms }); return; }
+    const fix = tcMend(v.base, v.set, tcImages(next, v.k), next.m, gen), name = (i) => nameOf(v.gens[i], v.set);
+    if (fix.ok) {
+      draft = null;
+      const who = fix.changed.map(name);
+      sayFor(`${who.length > 1 ? who.slice(0, -1).join(', ') + ' and ' + who[who.length - 1] + ' follow' : who[0] + ' follows'}, to fit the group`);
+      put({ n, generic: true, perms: fix.perms });
+    } else if (fix.sure) {
+      // (told once: Enter in a field of cycles is followed by the field's own change when the keyboard leaves it)
+      const no = `No coloring of this surface has ${name(gen)} = ${permCycles(p)}`, again = whyNot === no;
+      sayFor(no);
+      if (!again) tellNoop('tc-perm', 'impossible');
+    } else { draft = { sig: v.sig, set: v.set || 0, n, perms, bad: ck.bad }; render(true); }
   }
   const permOf = (gen) => {
     const a = view.a, n = view.n, src = draft ? draft.perms : (a.perms || []);

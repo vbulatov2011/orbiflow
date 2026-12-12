@@ -435,7 +435,7 @@ export function modelOfEuclid(st) {
     pointSites = [
       { f: 0, x: 0, y: 0, ang: 0, flip: false, corner: mir, port: false, order: 6 },
       { f: 1, x: c3a[0], y: c3a[1], ang: Math.PI / 6, flip: false, corner: mir, port: false, order: 3 },
-      { f: 1, x: c3b[0], y: c3b[1], ang: mir ? Math.PI / 6 : Math.PI / 2, flip: false, corner: mir, port: false, order: 3 },
+      { f: 1, x: c3b[0], y: c3b[1], ang: Math.PI / 2, flip: false, corner: mir, port: false, order: 3 },
       { f: 2, x: 0.5 * v1[0], y: 0.5 * v1[1], ang: 0, flip: false, corner: mir, port: false, order: 2 },
       { f: 2, x: 0.5 * v2[0], y: 0.5 * v2[1], ang: Math.PI / 3, flip: false, corner: mir, port: false, order: 2 },
       { f: 2, x: 0.5 * (v1[0] + v2[0]), y: 0.5 * (v1[1] + v2[1]), ang: (2 * Math.PI) / 3, flip: false, corner: mir, port: false, order: 2 },
@@ -481,7 +481,7 @@ export function modelOfEuclid(st) {
         { f: 0, x: 0, y: 0, ang: 0, flip: false, corner: mir, port: false, order: 4 },
         { f: 1, x: 0.5 * a, y: 0.5 * a, ang: 0, flip: false, corner: mir, port: false, order: 4 },
         { f: 2, x: 0.5 * a, y: 0, ang: 0, flip: false, corner: mir, port: false, order: 2 },
-        { f: 2, x: 0, y: 0.5 * a, ang: mir ? 0 : Math.PI / 2, flip: false, corner: mir, port: false, order: 2 },
+        { f: 2, x: 0, y: 0.5 * a, ang: Math.PI / 2, flip: false, corner: mir, port: false, order: 2 },
       ];
       if (mir) mirrorLines = [{ x: 0, y: 0, tx: 1, ty: 0 }, { x: 0, y: 0.5 * a, tx: 1, ty: 0 }, { x: 0, y: 0, tx: 0, ty: 1 }, { x: 0.5 * a, y: 0, tx: 0, ty: 1 }, { x: 0, y: 0, tx: s2, ty: s2 }, { x: 0, y: 0, tx: s2, ty: -s2 }];
     }

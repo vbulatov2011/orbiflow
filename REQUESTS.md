@@ -2872,3 +2872,208 @@ beside it. 20 of 20 held. `node tools/telemetry-hosts.mjs`: both hosts report as
 - [*532 Ripples globe 8×](https://yaroslavvb.github.io/orbiflow/#k=*532&print=waves&marks=0&rate=6.06&play=1) and [532 Jets globe z=2.28](https://yaroslavvb.github.io/orbiflow/#k=532&print=jets&z=2.281)
 - [532 Unfold ghost meter](https://spacesheep.dev/@yaroslavvb/orbiflow#k=532&tab=surface&unf=0.973) and [4*2 Jets plane on Spacesheep](https://spacesheep.dev/@yaroslavvb/orbiflow#k=4*2&print=jets)
 - [*432 Pebbles globe](https://yaroslavvb.github.io/orbiflow/#k=*432&print=pebbles&play=1) and [24∞ high-UHP](https://yaroslavvb.github.io/orbiflow/#k=24i&chart=uhp&print=chain)
+
+## Fri 11 Dec 2026, 23:02, spoken: two dashed lines in the unfolding view of `∗22222`; what are they
+
+> Feedback for Orbiflow for the star [two|22-222.|222222] there's, two dashed lines in the unfolding view. I don't
+> understand what they are. So this needs to [be|be moved.|be better.]
+
+**Telemetry**, 22:58 to 23:06 (46 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*22222` · jets · uhp, zoom 1, picture
+  1872x1728; 10 episodes, 32 skips, 4 pops, blurry; catalog, surface-turn, tab, print-menu, view
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `××××××` · jets · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 23 skips, 1 pop, blurry; surface-turn, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `×××` · jets · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 6 skips, 1 pop, blurry; tab, noop-click
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `×××` · jets · disc, zoom 1, picture
+  1872x1728; 5 episodes, 53 skips, 2 pops, ghost 1.93, blurry; paint, print-menu, drag
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · jets · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 3 skips, 0 pops; unfold, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `×` · jets · globe, zoom 1, picture
+  1872x1728; 1 episode, 8 skips, 0 pops, ghost 1.93; paint
+- and 7 more views
+- nearest to the note: episode 12975 on iPad · Chrome 159 · GPU, ended 23:02:58, `*22222` · jets · uhp, 7 skips and
+  2 pops in 398 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*22222&p=k0-k1-c1.c1-k2-c2.c2-k3-k4&c=2.12255_0_1_a0/2.12255_0_2_a0&chart=uhp&print=jets&eye=0.036_-0.031_1_-2.019&tab=surface&dec=0
+  . Replay: `node tools/repro-episode.mjs 12975`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797058736000&bucketTo=1797059216000&compact=1&limit=200`
+
+**The class.** His words say "22-222" and the recognition offers 222222; his iPad was on `∗22222`, the scissors
+off, with its two cuts in the address, and Unfold open. The two dashed lines are those cuts, which the page's
+own figure of a plate carries at all times. So the class: every figure with cuts drawn across it (the plates: a
+polygon of mirrors, a plate with a cone point), under every guest of the Surface's box (the Unfold view, Zip it
+up).
+
+**Built.** While a guest stands in the Surface's box the plate is drawn without its cuts' dashes (`deco.guest`,
+`src/gl3-mesh.js`, `src/page-loop.js`): the unfolding begins on the bare surface. They are back when the view
+is shut. Principle 6: a mark belongs to its layer, and the cuts are the scissors'.
+
+**Not built.** In the Surface's own tab, with the scissors off, the dashes are still there: they are how a cut
+that is made shows. If he wants them only while the scissors are on, that is the same switch.
+
+**Waiting for his look** on the iPad in Chrome: [∗22222, Unfold](https://yaroslavvb.github.io/orbiflow/#k=*22222&tab=surface&unf=0).
+
+## Fri 11 Dec 2026, 22:15, spoken: some pebbles of `∗632` overlap
+
+> Getting back to OrbiFlow: looking at the pebbles view at the star 632, Some of the pebbles are overlapping, so
+> that looks like a bug
+
+**Telemetry**, 22:11 to 22:19 (39 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*632` · pebbles · plane, zoom 1, picture
+  1872x1728; 1 episode, 1 skip, 0 pops; catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `442` · pebbles · plane, zoom 1, picture
+  1872x1728; 1 episode, 4 skips, 2 pops, soft; play
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*22∞` · pebbles · ring, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops, soft; drag
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*22∞` · clocks · ring, zoom 1, picture
+  1872x1728; 3 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*22∞` · scrolls · ring, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*632` · pebbles · riemann, zoom 1, picture
+  1872x1728; 2 episodes, 8 skips, 0 pops, ghost 1.12; print-menu
+- and 13 more views
+- nearest to the note: episode 12707 on iPad · Chrome 159 · GPU, ended 22:15:40, `*632` · pebbles · plane, 1 skip
+  and 0 pops in 9 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*632&print=pebbles&marks=0&eye=-0.149_0.149_1_2.909 . Replay: `node
+  tools/repro-episode.mjs 12707`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797055898000&bucketTo=1797056378000&compact=1&limit=200`
+
+**The class.** A flat surface's print draws a feature's figure once and sets it down at every site of the
+feature in a cell of the lattice, turned and mirrored as that copy is (`pointSites`, `src/euclidean.js`). The
+second 3-fold corner of `∗632` was set down turned as the first is, where it is the first one's mirror image, a
+sixth of a turn round: its pebble, a triangle, lay over its three neighbours. So the fault was not the
+Pebbles': every print's figure at that corner stood the wrong way (the chain's link, the three scrolls, the
+ripples), and the pattern there did not have the symmetry of `∗632`. The class: every feature with more than
+one site, on every wallpaper.
+
+**Built.** A test of the class first (`test/euclid-sites.test.js`): on every wallpaper laid by sites, the
+motion from one site's frame to another's of the same feature must be a symmetry of the pattern. It found his
+case and one more: the second 2-fold corner of `∗442`, turned as the first where it is a quarter turn round
+(its pebble is nearly a square, so nothing overlapped; its pair of scrolls stood the wrong way). Both are
+turned as their copies stand: the two sites take the angle that `632` and `442` already gave theirs.
+
+**Waiting for his look** on the iPad in Chrome: [∗632, Pebbles](https://yaroslavvb.github.io/orbiflow/#k=*632&print=pebbles&marks=0) and
+[∗442, Scrolls](https://yaroslavvb.github.io/orbiflow/#k=*442&print=scrolls&marks=0).
+
+## Fri 11 Dec 2026, 22:11, spoken: the Clocks of `∗∞∞` are not centred, as the Jets are
+
+> Feedback for Orbiflow. The star Infinity Infinity [∅|clock|Clocks] visualization is not centered. It should be
+> centered similar to the jets. This was feedback for Orbiflow
+
+**Telemetry**, 22:07 to 22:15 (59 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*∞∞` · clocks · plane, zoom 1, picture
+  1872x1728; 7 episodes, 19 skips, 3 pops; surface-turn, drag, print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*∞∞` · jets · plane, zoom 1, picture
+  1872x1728; 2 episodes, 4 skips, 0 pops, soft; print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `∞∞` · clocks · plane, zoom 1, picture
+  1872x1728; 5 episodes, 15 skips, 3 pops; zip, surface-turn, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `3•` · clocks · plane, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu, view
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `3•` · jets · plane, zoom 1, picture
+  1872x1728; 3 episodes, 8 skips, 0 pops, ghost 1.12, soft; print-menu, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `•` · jets · plane, zoom 0.5 to 1, picture
+  1872x1728; 4 episodes, 40 skips, 0 pops, ghost 1.12, blurry; paint, drag
+- and 13 more views
+- nearest to the note: episode 12679 on iPad · Chrome 159 · GPU, ended 22:11:30, `*∞∞` · clocks · plane, 1 skip and
+  0 pops in 27 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*ii&print=clocks&marks=0&v=1.6192815_0_0&eye=-2.258_0.783_1_0.384 .
+  Replay: `node tools/repro-episode.mjs 12679`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797055651000&bucketTo=1797056131000&compact=1&limit=200`
+
+**The class.** The seven friezes under the Clocks. A scroll stands at the balance of its piece's room, taken
+round the piece's own point, and on a frieze that point stands anywhere in the strip's height: on `∗∞∞` every
+scroll stood 143 px under the middle of a picture 876 px high, on `∞∞` 36 px, with less room than the middle
+line has. On the other five the scrolls stand above and below the line in turn, and the row is about the middle
+already.
+
+**Built.** On a frieze, where the scroll has as much room on the middle line of the strip as where the balance
+put it, it stands on that line (`buildClocks`, `src/clocks.js`). That is `∗∞∞` and `∞∞`. Where the line is a
+mirror, or runs through the middle of a half turn, or has less room (`∞∗`, `∗22∞`, `2∗∞`, `22∞`, `∞×`), the
+scroll stays where it stood.
+
+**Waiting for his look** on the iPad in Chrome: [∗∞∞, the Clocks](https://yaroslavvb.github.io/orbiflow/#k=*ii&print=clocks&marks=0).
+
+## Fri 11 Dec 2026, 21:55, spoken (the second note of that minute): an impossible coloring should not be allowed, or the other permutation should follow
+
+> Feedback, feedback for OrbiFlow. I just did a selection for the [two|22x,|2.2x.] I did three colors, and I
+> selected, an impossible coloring. the controls should automatically disallow that. So when I'm selecting colorings
+> which, or color cycles which are not possible, it should not allow me to do it. Or it should, like, modify...
+> Yeah, it should just not allow me to do it. or it should modify the other permutation to match. Like, do the
+> simplest modification of the other permutation so that this first modification makes it possible. So for instance,
+> for cyclic coloring, if I select the first generator to advance by some number of colors, sometimes it enforces a
+> movement on the second generator. Do the first thing-- Do the similar thing with the permutations when I'm doing
+> generic permutations.
+
+**Telemetry**, 21:51 to 21:59 (20 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `22×` · clocks · plane, zoom 0.84 to 1,
+  picture 1872x1728; 9 episodes, 10 skips, 2 pops; load, dead-click, noop-click, turn, print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `o` · clocks · plane, zoom 1, picture
+  796x656 and 1872x1728; 6 episodes, 8 skips, 4 pops; slide, zip, unfold, surface-turn, info
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · clocks · disc, zoom 1, picture
+  796x656; 3 episodes, 2 skips, 0 pops, ghost 0.9; slide
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · jets · plane, zoom 0.93, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; idle-sleep (nobody at it)
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 1 episode, 0 skips, 0 pops; tab-return (nobody at it)
+- nearest to the note: episode 12616 on iPad · Chrome 159 · GPU, ended 21:57:59, `o` · clocks · plane, 1 skip and 2
+  pops in 62 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=o&e=1.41421_0&print=clocks&marks=0&eye=3.092_-0.121_1_-0.404&tab=surface
+  . Replay: `node tools/repro-episode.mjs 12616`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797054719000&bucketTo=1797055199000&compact=1&limit=200`
+
+**The class.** "Any permutation", for every surface, every set of generators and every number of colours: one
+generator's permutation is set, by a wire or typed as cycles, and the set no longer maps the group. Until now
+such a set waited in the card ("Not on the picture yet"), with the relation that failed, until the others were
+set by hand. Two cases in it: some permutations of the others would make it fit; none would.
+
+**Built.** The others follow (`tcMend`, `src/tc-kernel.js`): the fewest transpositions in all over the other
+generators that make the set fit the group; among those, the coloring with the fewest kinds of copy; then the
+earlier generators keep theirs. The card says who followed ("a follows, to fit the group") and the coloring is
+on the picture at once. Where no permutations of the others would fit, the one that was set is not taken: the
+card says "No coloring of this surface has a = (1 2 3)" for a moment, and the press is told to the telemetry
+once as one that changed nothing. His own case, `22×` with three colours: the glide turned through the three
+colours takes the half turn along by one swap; the half turn itself cannot be a turn of three colours. On
+`∗632`, a mirror wired to swap two colours is followed by the mirror that has to swap the same two (two kinds
+of copy), not by one that swaps two others (six).
+
+**Not built.** Where the others have more permutations than can be tried in a moment (from six colours with
+three other generators) the search is cut short: a set it cannot mend then waits in the card, as before, and is
+not called impossible. The offsets in time are not looked at: a coloring is mended by permutations alone.
+
+**Waiting for his look** on the iPad in Chrome: [22×, the Clocks](https://yaroslavvb.github.io/orbiflow/#k=22x&print=clocks), Time + Color, Color,
+three colours, "Any permutation", the glide's wires.
+
+**Checked** (the second note of 21:55 and those of 22:11, 22:15 and 23:02 together), on the mini, in headless
+Chrome. The gate on the tree of this batch: `node --test`, 1603 of 1603; `node tools/ratchet.mjs --jobs 4`,
+2280 checks in 157 sections, 80 fail, each named in the baseline, none new. New unit tests.
+`test/tc-mend.test.js`, four: on ten surfaces and sets of generators with three colours, and two with four,
+every generator set to every permutation, from the plain coloring and from six others; each answer is held to
+the truth found by trying every set of permutations of the others (it fits the group, it moves as few
+transpositions as any, it has as few kinds of copy as any of those, or nothing fits and the answer says that
+this is sure); a search cut short does not say "none". `test/euclid-sites.test.js`: the sites of fifteen
+wallpapers; it failed on `∗632` and on `∗442` before they were turned. `test/clocks.test.js`, one more: the
+seven friezes, the scroll on the middle line where it has as much room there and where the balance put it
+elsewhere. In the browser a new section of seven checks: his `22×` (the glide typed, the half turn typed and
+refused, told once) and `∗632` by its wires; the Clocks' scrolls on the seven friezes by the print's own
+account of where they stand on the screen (0.0 px off the middle on all seven; on the build before, 143 and 36
+px on `∗∞∞` and `∞∞`); the pebbles of `∗632` by the picture (21 of 2.5 million strong pixels beside another
+strong colour, 3596 before); the dashes of four plates, his own `∗22222` first, with the view shut, open and
+shut again (19696, 1529 and 19696 dark pixels on `∗22222`; open, 21030 before). The five that ask for a change
+failed on the build before. Two readings of the Clocks' picture were tried first and thrown out: the fill comes
+and goes with the time, and "not the ground's colour" was the whole picture; the second passed on the build
+before, which is how it was caught. The older check of a permutation that waits in the card is brought to his
+word. Stills at the iPad's size: `∗632` in eight prints and `∗442` in four, before and after.
+`tools/contact-sheet.mjs`: 70 stills of six views (the pebbles and the scrolls of `∗632`, the scrolls of `∗442`,
+the Clocks of `∗∞∞` and `∞∞`, `∗22222` under Unfold) at his five screens in both themes, none off the side; the
+Pixel 10's and the iPad's were looked at.
+
+**Not tried.** His devices; WebKit; a hand. The card of Time + Color at a phone's size with the new line of
+words was not looked at.

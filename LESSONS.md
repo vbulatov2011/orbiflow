@@ -111,6 +111,18 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
   Under its new name the ratchet would have called the old failure a new one, and the old name a mended one. When a
   check has to change, look it up in `test/check-baseline.json` first; put the new question in a check of its own
   beside it.
+- **A test of the class finds the case beside his.** On 11 Dec he said that some pebbles of `∗632` overlap: its
+  second 3-fold corner was set down turned as the first, where it is the first one's mirror image. A check of
+  that corner would have ended there. The test written instead asks the rule of every feature with more than one
+  site, on every wallpaper laid by sites: the motion from one site's frame to another's is a symmetry of the
+  pattern (`test/euclid-sites.test.js`). It failed on `∗632` and on `∗442`, whose second 2-fold corner had the
+  same fault and whose pebble, nearly a square, had hidden it. Write the rule's test over the list before the
+  fix, and expect it to name cases no note has.
+- **A measure of the picture is tried on the build before, too.** The same night two readings of where the
+  Clocks' scrolls stand were written from the picture and thrown out: the fill comes and goes with the time, and
+  "not the ground's colour" was the whole picture, which passed on the build with the fault. The print's own
+  account of where its scrolls are on the screen (`orbiflow.clocks().at`) was added and read instead. When the
+  picture cannot be read simply, give the print an account of what it drew, and hold the account to a still once.
 - **Say in the first line what was not tried.** Principle 11 has why.
 
 ## 3. Measuring motion
