@@ -108,7 +108,7 @@
 //     frame, always inside the canvas; it keeps its spot until another is clearly better (hysteresis) and glides to
 //     the new one in 0.16 s. (See chooseLabelSpots. Cost per frame: about 0.1 ms for the app's scenes, about 1 ms
 //     for 10 labels crowded by 40 polylines of 100 segments each; R.stats.labelsMs has the last frame's.)
-//   R.stats = { triangles, vertices, segments, normalsMs, sortMs, probeMs, labelsMs, cpuMs, frames, threeSheets, printUploads }
+//   R.stats = { triangles, vertices, segments, normalsMs, sortMs, probeMs, labelsMs, cpuMs, frames, threeSheets, printUploads, moments }
 //     the last drawn frame: its CPU costs in ms (normals, sort, layer probe, labels, everything), and whether the
 //     passes for three overlapping sheets ran; printUploads: how often a shape print's texture went to the GPU so far
 //   R.ok (false when WebGL2 is unavailable: every method is then a harmless no-op), R.canvas, R.gl
@@ -129,6 +129,62 @@
 //     the labels return. R.lost.
 //   Accessibility. Unless the page set them already, the canvas gets role="application", aria-roledescription="3D view"
 //     and an aria-label that names the keys (arrows turn, + and - zoom, 0 or Home resets) besides the gestures.
+//
+// The shutter (Sat 12 Dec 2026; his note on the page that holds this pane, Fri 11 Dec 2026, 20:31: "I'm looking at the
+// [folding] view of 532, and when I spin, I see significant ghosting, but it's not showing up in the telemetry").
+// Until then every frame was one sharp picture, so a turn of some tens of px a frame was a row of sharp copies.
+//   What is exposed. A frame in which nothing but the camera has moved since the frame before it (the view, the zoom,
+//     the frame eased or set), by a hand or by a motion that runs on, is the picture of a shutter that stood open
+//     from that frame's view to this one: the scene drawn at N moments on the way between the two views (the view
+//     slerped, the log of the zoom and the frame's centre taken in a line, the radius in proportion), moment i at
+//     (i + 0.5) / N of the way, each drawn by the passes of a still into a layer of its own (8 bits, one sample
+//     a pixel: each moment is shifted by another fraction of a pixel, exposureJitter, so the moments together smooth
+//     an edge as the canvas's samples smooth a still's), and the layers added up in LINEAR light (not in the stored
+//     sRGB values: there a dark line smeared over a light ground comes out too dark), as the eye is shown them over
+//     the ground behind the canvas. Nothing is drawn ahead of this frame's view, nothing before the last one's: the
+//     first frame after a rest is exposed over its own step and no further, and once the view has stood for longer
+//     than its frames came apart the still of it is drawn (tick: the second frame of the screen after the last step
+//     where the caller's frames and the renderer's own turn alternate, as measured on a stepped clock).
+//     Sheets that let the others show through (opacity under 1) are drawn, in every moment, in the order sorted for
+//     the frame's own view.
+//   How many moments. So many that two neighbours are no more than EXPOSE_GAP css px apart where the picture goes
+//     fastest (a sample of the surface's vertices is followed across the step), EXPOSE_MOST at the most, and no
+//     more than the canvas's pixels allow (EXPOSE_BUDGET, capFor: 16 on a canvas of 2.4 million pixels, where a
+//     moment cost 0.5 ms on an Apple M4). When a cap binds the exposure is not made shorter: the moments stand
+//     further apart, and blurInfo() says so (capped, gap). The frames come first: when the frames after exposed
+//     ones come late too often, the cap is lowered (createExposureGuard), never below EXPOSE_LEAST, and given back
+//     a step at a time when they keep their time. After a still the buffers and the GPU's pipelines are made ready
+//     (warmExposure), so the first frame of a motion waits for neither.
+//   What is not exposed, and drawn as before. A still. A frame in which what is drawn has changed too (setSurface,
+//     updatePositions, setLines, setMarkers, setStyle: the caller's own animation), or the canvas's size. A JUMP of
+//     the view: R.cut() before the frame, R.setView(v, 'cut'), and the renderer's own (resetView at once, reduced
+//     motion's whole steps). A view set from outside with nothing said of it is a motion if a hand is down on the
+//     canvas, a wheel has just turned over it, or a motion was drawn in the last CONTINUE_MS; else it is a jump.
+//     R.setView(v, 'move') says it is a motion (a caller whose hand is on another element).
+//   The ground. A canvas that is transparent (style.background null) is seen over the page: its moments are added
+//     up as they look over that ground, and the result is the least cover that shows the sum over it. The ground is
+//     style.backdrop ([r, g, b] or '#rrggbb'), or, with none set, the first background that is not clear among the
+//     canvas's ancestors (read again after setStyle and resize), or white.
+//   R.setShutter(on)      true / false, a number (the page's shutter in frames: 0 is off) or a function giving one
+//                         of these, asked once a moving frame. Also createRenderer(canvas, { shutter }).
+//   R.blurInfo() -> { ok, on, blurActive, moments, travel, gap, capped, most, why, warm, draws, smears }
+//                         the frame on the canvas, or, when the view has moved since, the frame about to be drawn:
+//                         was it exposed, with how many moments, how far the fastest point went (css px), how far
+//                         apart its neighbouring moments are there (css px), did the cap bind; `why` a frame was
+//                         not exposed ('still', 'first', 'size', 'content', 'cut', 'off', 'none', 'short');
+//                         most: the cap as it stands
+//   R.onDraw(cb)          cb() after every frame drawn, the renderer's own too (the still that follows a motion):
+//                         for marks a caller lays over the canvas. Returns what takes it off again.
+//   R.projectStart(p)     as R.project, through the view the exposure of the frame on the canvas began at; null
+//                         when that frame was not exposed (for marks a caller lays over the canvas)
+//   R.cut()               what moves the camera before the next frame is a jump: that frame is drawn sharp
+//   Labels (labelLayer) are elements of the page and cannot be added up. NOT DONE: in an exposed frame a label is
+//     still set down sharp, at the frame's own view. A caller's own marks can be drawn over the way their points
+//     went (R.projectStart, R.onDraw and smearOf: the Unfold view's marks are, as the Surface's are in gl3.js).
+//   More than EXPOSE_LAYERS moments in a frame need a colour buffer of half floats for the sum of the groups before
+//     the last (EXT_color_buffer_float or EXT_color_buffer_half_float); without one a frame has EXPOSE_LAYERS at
+//     the most. Where the layers themselves cannot be made, every frame is sharp, as before, and blurInfo().ok is
+//     false.
 
 import { SURFACE_FRONT, SURFACE_BACK, SURFACE_GHOST, SURFACE_OPACITY, MOTIF_FILL_3D, GROUND, INK, MUTED, PRINT_FRONT, PRINT_BACK, hexToRgb } from '../folding/palette.js';
 
@@ -240,6 +296,199 @@ function cameraMatrices(q, zoom, center, radius, aspect, out) {
 }
 function makeCamera() {
   return { rot: new Float64Array(9), view: new Float32Array(16), proj: new Float32Array(16), pv: new Float32Array(16), dist: 1, near: 0.1, far: 10 };
+}
+
+// ---- the shutter's pure parts (see "The shutter" at the top of the file) ----
+const EXPOSE_GAP = 1;              // css px: the most two neighbouring moments are apart where the picture goes fastest
+const EXPOSE_MOST = 48;            // the most moments one frame is drawn with (the cap) ...
+const EXPOSE_BUDGET = 40e6;        // ... and the most pixels its moments have together: a canvas of 2.4 million pixels gets 16.
+                                   // (An Apple M4 draws a million pixels of one moment in 0.21 ms: the 532 globe of 19 515
+                                   // triangles with its print, 4, 8, 16, 31 and 46 moments in 5.3, 8.5, 11.3, 19.5 and 26.7 ms
+                                   // a frame of the whole page against 3.9 ms sharp; headless Chrome on Metal, Sat 12 Dec 2026.
+                                   // 16 leaves a third of a frame of 60 Hz for all else: frames first.)
+const EXPOSE_LEAST = 4;            // the fewest: an exposed frame is never one sharp picture (and its edges are smoothed by its moments)
+const EXPOSE_LAYERS = 8;           // so many moments are drawn, each into a layer of its own, before one pass adds them up
+const EXPOSE_MIN = 0.35;           // css px: a step in which nothing goes further is drawn sharp (as the Surface's, gl3.js SMEAR_MIN)
+const EXPOSE_SAMPLES = 128;        // so many of the surface's vertices are followed across a step
+const EXPOSE_LATE_MS = 25;         // the screen's frame after an exposed one is late when it comes later than this (a frame of 60 Hz was passed over)
+const EXPOSE_WARM_MS = 250;        // so long after a still with nothing drawn since, the shutter's buffers and pipelines are made ready
+const CONTINUE_MS = 100;           // a view set from outside goes on from a motion drawn no longer ago than this ...
+const WHEEL_MS = 150;              // ... or from a wheel turned over the canvas no longer ago than this
+
+/** sRGB's curve and its inverse for one value in 0 .. 1 (the twins of the shaders' toLin and toSrgb). */
+function srgbToLin(v) { return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+function linToSrgb(v) { return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; }
+
+/** The most moments a frame of so many pixels is drawn with: the cap, and no more than the budget of pixels pays for. */
+function capFor(pixels) { return Math.max(EXPOSE_LEAST, Math.min(EXPOSE_MOST, Math.floor(EXPOSE_BUDGET / Math.max(1, pixels)))); }
+/**
+ * With how many moments a step is exposed in which the fastest point goes `travel` css px: so many that neighbours
+ * are no more than `gap` apart, `most` at the most and EXPOSE_LEAST at the least. -> { n, gap, capped }: n = 0 for a
+ * step too short to expose; gap: how far apart the moments are there; capped: `most` allowed fewer than were wanted.
+ */
+function momentsFor(travel, most = EXPOSE_MOST, gap = EXPOSE_GAP) {
+  if (!(travel >= EXPOSE_MIN)) return { n: 0, gap: 0, capped: false };
+  const want = Math.max(EXPOSE_LEAST, Math.ceil(travel / gap - 1e-9));
+  const n = Math.max(EXPOSE_LEAST, Math.min(Math.round(most) || EXPOSE_LEAST, want));
+  return { n, gap: travel / n, capped: n < want };
+}
+/**
+ * The camera at the part f (0 .. 1) of the way from the camera a to the camera b ({ q, zl, center, radius }; zl the
+ * log of the zoom): the view turned at a steady rate about one axis, the zoom and the radius in proportion, the
+ * centre along a line. Fills and returns `out`.
+ */
+function cameraBetween(a, b, f, out) {
+  qSlerp(a.q, b.q, f, out.q);
+  out.zl = a.zl + (b.zl - a.zl) * f;
+  for (let i = 0; i < 3; i++) out.center[i] = a.center[i] + (b.center[i] - a.center[i]) * f;
+  out.radius = a.radius > 0 && b.radius > 0 ? a.radius * Math.pow(b.radius / a.radius, f) : b.radius;
+  return out;
+}
+/**
+ * The longest way, in css px, that one of the points pts[3k .. 3k + 2] (k = 0, stride, 2 stride ... below count)
+ * goes on a canvas of cssW by cssH between the camera pvA and the camera pvB (proj * view, column-major). A point
+ * counts if it is in front of the eye in both and inside the canvas in one of them: what is never in the picture
+ * leaves no trace in it.
+ */
+function screenTravel(pvA, pvB, pts, count, stride, cssW, cssH) {
+  const hw = 0.5 * cssW, hh = 0.5 * cssH;
+  let far = 0;
+  for (let k = 0; k < count; k += stride) {
+    const x = pts[3 * k], y = pts[3 * k + 1], z = pts[3 * k + 2];
+    const wa = pvA[3] * x + pvA[7] * y + pvA[11] * z + pvA[15], wb = pvB[3] * x + pvB[7] * y + pvB[11] * z + pvB[15];
+    if (!(wa > 1e-9) || !(wb > 1e-9)) continue;
+    const ax = (pvA[0] * x + pvA[4] * y + pvA[8] * z + pvA[12]) / wa, ay = (pvA[1] * x + pvA[5] * y + pvA[9] * z + pvA[13]) / wa;
+    const bx = (pvB[0] * x + pvB[4] * y + pvB[8] * z + pvB[12]) / wb, by = (pvB[1] * x + pvB[5] * y + pvB[9] * z + pvB[13]) / wb;
+    if ((ax < -1 || ax > 1 || ay < -1 || ay > 1) && (bx < -1 || bx > 1 || by < -1 || by > 1)) continue;
+    const d = Math.hypot((bx - ax) * hw, (by - ay) * hh);
+    if (d > far) far = d;
+  }
+  return far;
+}
+/**
+ * Where in its pixel each of the n moments of an exposure is drawn: out[2i], out[2i + 1] in device px from the
+ * pixel's middle (Halton's points of bases 2 and 3, their mean taken off: within about half a px). A moment is drawn
+ * with one sample a pixel; added up, the moments smooth the edges that the motion does not, as a still's samples do.
+ */
+function exposureJitter(n, out) {
+  let mx = 0, my = 0;
+  for (let i = 0; i < n; i++) {
+    let x = 0, y = 0;
+    for (let k = i + 1, f = 0.5; k > 0; k >>= 1, f *= 0.5) x += f * (k & 1);
+    for (let k = i + 1, f = 1 / 3; k > 0; k = Math.floor(k / 3), f /= 3) y += f * (k % 3);
+    out[2 * i] = x - 0.5; out[2 * i + 1] = y - 0.5;
+    mx += x - 0.5; my += y - 0.5;
+  }
+  for (let i = 0; i < n; i++) { out[2 * i] -= mx / n; out[2 * i + 1] -= my / n; }
+  return out;
+}
+/** The camera Mc (cameraMatrices) with its whole picture moved by sx of the canvas's half width and sy of its half height. */
+function shiftCamera(Mc, sx, sy) {
+  const p = Mc.proj, pv = Mc.pv;
+  p[8] -= sx; p[9] -= sy;                  // (clip x += sx * w, with w = -z of the view)
+  for (let c = 0; c < 4; c++) { pv[4 * c] += sx * pv[4 * c + 3]; pv[4 * c + 1] += sy * pv[4 * c + 3]; }
+  return Mc;
+}
+/**
+ * A mark a caller lays over the canvas, in a frame that was exposed. It is an element of the page, set down once a frame, and no
+ * shutter takes it: sharp, beside a picture that is smeared, it would be seen as a row of copies. So it is drawn
+ * over the way its point went while the shutter was open, as the Surface's marks are (gl3.js, placeLabels; his note
+ * of Sun 6 Dec 2026, 07:03: "I'm seeing ghosting for the generator symbols ... It's missing motion blur"): stretched
+ * along that way by its length, about the way's middle, and fainter by as much as it is longer, as a thing of its
+ * size smeared over that way is. (wx, wy): the way, css px, from where the point stood as the shutter opened to
+ * where it stands; size: the label's own size along it. null: a way shorter than LABEL_SMEAR_MIN, drawn sharp.
+ * (It is the page that blends it, on stored values and not in linear light: a mark of a few px, not the picture.)
+ */
+const LABEL_SMEAR_MIN = 1.5, LABEL_FAINTEST = 0.16;     // (gl3.js: MARK_SMEAR_MIN, MARK_FAINTEST)
+function smearOf(wx, wy, size) {
+  const way = Math.hypot(wx, wy);
+  if (!(way >= LABEL_SMEAR_MIN) || !Number.isFinite(way)) return null;
+  const ang = Math.atan2(wy, wx), k = 1 + way / Math.max(1, size);
+  return {
+    way, ang, k, opacity: Math.max(LABEL_FAINTEST, 1 / k),
+    // (after the translation to the way's middle; about the element's own middle, where its transforms turn)
+    tf: ` rotate(${ang.toFixed(4)}rad) scaleX(${k.toFixed(3)}) rotate(${(-ang).toFixed(4)}rad)`,
+  };
+}
+
+/**
+ * What an exposure puts on a transparent canvas, for one channel: the moments' premultiplied values c[i] with their
+ * covers a[i] (all sRGB-coded, as a canvas holds them), seen over a ground `back`. -> { x, c, a }: x, what the eye
+ * is to be shown (the mean, in linear light, of what each moment shows over the ground), and the premultiplied value
+ * c with the cover a that show it there: c + (1 - a) * back = x, with 0 <= c <= a. a is the mean cover where that
+ * can show x, and more where it cannot (a light sheet half the time over a dark ground is lighter than half the
+ * sheet's value laid over it). The twin of EXPOSE_ADD_FS and EXPOSE_OUT_FS, for the tests.
+ */
+function exposedValue(c, a, back) {
+  const n = c.length;
+  let lin = 0, cover = 0;
+  for (let i = 0; i < n; i++) { lin += srgbToLin(Math.min(1, Math.max(0, c[i] + (1 - a[i]) * back))) / n; cover += a[i] / n; }
+  const x = linToSrgb(Math.min(1, Math.max(0, lin)));
+  const A = Math.min(1, Math.max(cover, (x - back) / Math.max(1 - back, 1e-4), 0));
+  return { x, c: Math.min(A, Math.max(0, x - (1 - A) * back)), a: A };
+}
+
+/**
+ * Frames first (after blur3.js's createGuard, which keeps the Surface's shutter to its frames; here the cap is a
+ * count of moments, taken down a ladder). const G = createExposureGuard(); at every frame of the screen that
+ * follows an exposed one:
+ *   G.heed(n, late, apart)   that exposed frame had n moments; the screen's next frame came late (a frame of 60 Hz
+ *                            or more was passed over) or on time, `apart` frames after the one before it
+ * When `late` of the last `watch` such frames came late, less is drawn from then on: G.most, the most moments for
+ * one exposure, goes below what the late frames had, by a rung at the least and by as much as they were too long
+ * (frames two apart: half the moments; what a frame costs grows with them), down to EXPOSE_LEAST and no further (a
+ * moving frame is never left sharp). A late frame of fewer than EXPOSE_BLAME moments is not the moments' doing and
+ * is not counted, while more than that are allowed. A frame late now and then changes nothing. What was taken is tried again a rung at a
+ * time, when `calm` frames with as many moments as are allowed have come on time; a try that fails puts the next
+ * one twice as far off, 64 times `calm` at the most. When the cheapest exposure comes late too and the frames are no
+ * closer together than they were when the first rung was taken (SAME of that or more), the moments are not what
+ * makes them late: all is given back, and the guard looks away (G.away frames, twice as long each time it happens
+ * again) or until `watch` frames in a row have come on time. G.reset() gives all back at once.
+ */
+const EXPOSE_LADDER = [48, 40, 32, 24, 20, 16, 12, 8, 6, 4];
+const EXPOSE_SAME = 0.8;
+const EXPOSE_BLAME = 8;
+function createExposureGuard(top = EXPOSE_MOST, watch = 60, late = 5, calm = 300) {
+  const rungs = [top, ...EXPOSE_LADDER.filter((v) => v < top && v >= EXPOSE_LEAST)];      // from the most down
+  const least = rungs[rungs.length - 1];
+  const G = { cap: top, most: top, away: 0 };
+  let ring = [], good = 0, wait = calm, tried = 0, fall = null, onTime = 0, lookAgain = calm;
+  const below = (n) => { for (const v of rungs) if (v < n) return v; return least; };
+  const above = (n) => { let r = top; for (const v of rungs) if (v > n) r = v; return r; };
+  const atOrBelow = (x) => { for (const v of rungs) if (v <= x) return v; return least; };
+  const forget = (keepAway) => { ring = []; good = 0; wait = calm; tried = 0; fall = null; onTime = 0; if (!keepAway) { G.away = 0; lookAgain = calm; } };
+  G.heed = (n, isLate, apart = isLate ? 2 : 1) => {
+    onTime = isLate ? 0 : onTime + 1;
+    if (G.away > 0) { if (onTime >= watch) { G.away = 0; lookAgain = calm; } else G.away--; return; }
+    if (onTime >= watch) fall = null;
+    const blamed = isLate && (n >= EXPOSE_BLAME || G.most <= EXPOSE_BLAME);
+    ring.push({ n: blamed ? Math.max(1, n) : 0, apart }); if (ring.length > watch) ring.shift();
+    const lateOnes = ring.filter((e) => e.n > 0);
+    if (lateOnes.length >= late) {
+      const mean = ring.reduce((s, e) => s + e.apart, 0) / ring.length;
+      if (G.most <= least) {
+        if (fall && mean >= EXPOSE_SAME * fall.mean) { G.most = fall.most; forget(true); G.away = lookAgain; lookAgain = Math.min(2 * lookAgain, 64 * calm); }
+        else ring = [];
+        return;
+      }
+      if (!fall) fall = { most: G.most, mean };
+      const at = Math.min(G.most, Math.max(...lateOnes.map((e) => e.n)));
+      if (tried && at >= tried) wait = Math.min(2 * wait, 64 * calm);
+      tried = 0;
+      const tooLong = lateOnes.reduce((sum, e) => sum + e.apart, 0) / lateOnes.length;
+      G.most = Math.min(below(at), atOrBelow(at / Math.max(1, tooLong)));
+      ring = []; good = 0;
+      return;
+    }
+    if (isLate) return;
+    if (n >= G.most && ++good >= wait) {
+      good = 0;
+      if (G.most < G.cap) { G.most = above(G.most); tried = G.most; ring = []; }
+      else { tried = 0; wait = calm; }                                     // (all of it is back and has held)
+    }
+  };
+  G.reset = () => { G.most = G.cap; forget(false); };
+  return G;
 }
 
 /** Area-weighted vertex normals (not normalised: the vertex shader does that). */
@@ -812,6 +1061,54 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+// The shutter's two passes (see "The shutter" at the top of the file; exposedValue is their twin for the tests).
+// The moments stand in the layers of uSrc, uCount of them, each drawn over the ground uBack with no cover of its own:
+// its colours are what the eye is shown (sRGB-coded), its alpha the scene's cover. They are added up in linear light,
+// less the ground's own light (a pixel the moments leave clear adds exactly nothing, so the ground stays the ground
+// to the last bit), and their covers, each times uScale = 1 / the number of moments of the whole exposure.
+const EXPOSE_GLSL = `
+precision highp float;
+precision highp sampler2DArray;
+uniform highp sampler2DArray uSrc;
+uniform vec3 uBack;
+uniform float uScale;
+uniform int uCount;
+vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 toSrgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec4 gather(ivec2 p) {
+  vec4 s = vec4(0.0);
+  vec3 ground = toLin(uBack);
+  for (int i = 0; i < ${EXPOSE_LAYERS}; i++) {
+    if (i >= uCount) break;
+    vec4 t = texelFetch(uSrc, ivec3(p, i), 0);
+    s += vec4(toLin(t.rgb) - ground, t.a);
+  }
+  return s * uScale;
+}`;
+// A group of moments into the sum (half floats, added: blend ONE, ONE), when an exposure has more than the layers hold.
+const EXPOSE_ADD_FS = `#version 300 es
+${EXPOSE_GLSL}
+out vec4 o;
+void main() { o = gather(ivec2(gl_FragCoord.xy)); }`;
+// The last group, and the sum of those before it (uSummed > 0), put on the canvas: what the eye is to be shown (x),
+// as the premultiplied value and the cover that show it over the ground. The cover is the moments' mean cover where
+// that can show x, and more where it cannot.
+const EXPOSE_OUT_FS = `#version 300 es
+${EXPOSE_GLSL}
+uniform highp sampler2D uSum;
+uniform int uSummed;
+out vec4 o;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 s = gather(p);
+  if (uSummed > 0) s += texelFetch(uSum, p, 0);
+  vec3 x = toSrgb(clamp(s.rgb + toLin(uBack), 0.0, 1.0));
+  vec3 need = (x - uBack) / max(1.0 - uBack, vec3(1e-4));
+  // (a cover that every moment had whole is whole: a sum of N parts of 1 / N can fall a hair short of 1)
+  float a = clamp(max(s.a > 0.997 ? 1.0 : s.a, max(need.r, max(need.g, need.b))), 0.0, 1.0);
+  o = vec4(clamp(x - (1.0 - a) * uBack, 0.0, a), a);
+}`;
+
 // Thin plastic: two-sided, soft light fixed to the camera, a small highlight, and an opacity that rises toward
 // grazing angles (a sheet seen edge-on is a longer path through the material).
 const SURF_FS = `#version 300 es
@@ -1118,10 +1415,12 @@ function stubRenderer(canvas, labelLayer) {
   const view = viewFromAzEl();
   const nop = () => {};
   return {
-    ok: false, canvas, gl: null, stats: { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0 },
+    ok: false, canvas, gl: null, stats: { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0, moments: 0 },
     setSurface: nop, updatePositions: nop, setLines: nop, setMarkers: nop, setFrame: nop, setStyle: nop, render: nop,
-    onChange: () => nop, project: () => [0, 0, false], hidden: (points) => new Array(points ? points.length : 0).fill(false), getView: () => ({ q: view.q.slice(), zoom: view.zoom }),
+    onChange: () => nop, onDraw: () => nop, project: () => [0, 0, false], hidden: (points) => new Array(points ? points.length : 0).fill(false), getView: () => ({ q: view.q.slice(), zoom: view.zoom }),
     setView: nop, resetView: nop, resize: nop, dispose: nop, reducedMotion: false, lost: false,
+    setShutter: nop, cut: nop, projectStart: () => null,
+    blurInfo: () => ({ ok: false, on: false, blurActive: false, moments: 0, travel: 0, gap: 0, capped: false, most: 0, why: 'none', warm: false, draws: 0, smears: 0 }),
   };
 }
 
@@ -1130,8 +1429,10 @@ function stubRenderer(canvas, labelLayer) {
  * the same box); marker labels are placed in it, and it is made click-through.
  * `fast: true` never runs the passes that order three overlapping sheets exactly (3 passes over the surface instead of 5).
  * `reducedMotion`: 'auto' follows the media query prefers-reduced-motion; true / false override it.
+ * `shutter`: is a frame in which only the camera moved exposed over its step (see "The shutter" at the top of the
+ * file)? true (the default), false, a number (frames: 0 is off) or a function giving one of them; R.setShutter.
  */
-export function createRenderer(canvas, { labelLayer = null, fast = false, reducedMotion = 'auto' } = {}) {
+export function createRenderer(canvas, { labelLayer = null, fast = false, reducedMotion = 'auto', shutter = true } = {}) {
   let gl = null;
   try {
     gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true, stencil: true, preserveDrawingBuffer: false });
@@ -1165,7 +1466,8 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   let cssW = 0, cssH = 0, dpr = 1, layerDX = 0, layerDY = 0;
   let camVersion = 1, emittedVersion = 0, matVersion = 0;
   const listeners = new Set();
-  const stats = { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0 };
+  const drawn = new Set();                 // told after every frame drawn (onDraw)
+  const stats = { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0, moments: 0 };
   let lost = false, disposed = false, inDraw = false;
   let rafId = 0, lastUserRender = -1e9, lastTick = -1e9, needsDraw = false, lastAdvance = 0;
   let threeHold = 0;                       // > 0 while the passes for three overlapping sheets are switched on
@@ -1179,12 +1481,52 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   }
   let still = reducedMotion === true || (reducedMotion === 'auto' && !!(motionQuery && motionQuery.matches));
 
+  // ---- the shutter's state (see "The shutter" at the top of the file) ----
+  // content: counts every change of what is drawn other than the camera (the setters).
+  // shot: the frame on the canvas as it was drawn: its camera, the canvas's size, the content, when; was it a step
+  // of the camera (moved), how long after the step before it (gapMs), was it exposed and with how many moments (n);
+  // its proj * view (pv).
+  let content = 0;
+  const shot = { valid: false, q: [0, 0, 0, 1], zl: 0, center: [0, 0, 0], radius: 1, w: 0, h: 0, cw: 0, ch: 0, content: -1, version: -1,
+    at: -1e9, moved: false, gapMs: 0, exposed: false, n: 0, pv: new Float32Array(16) };
+  const expo = {
+    on: shutter,                           // true | false | a number of frames | a function giving one of them
+    ok: null,                              // can moments be drawn and added up on this context? (null: not tried yet)
+    float: false,                          // can it draw into half floats? (without: no more moments than the layers hold)
+    guard: createExposureGuard(),
+    cut: false, move: false, own: false,   // what was said of the camera's change since the frame on the canvas
+    moveAt: -1e9, wheelAt: -1e9,           // when a step of the camera was last drawn; when a wheel last turned over the canvas
+    plan: { n: 0, travel: 0, gap: 0, capped: false, moved: false, why: 'first' }, peek: { n: 0, travel: 0, gap: 0, capped: false, moved: false, why: 'first' },
+    info: { blurActive: false, moments: 0, travel: 0, gap: 0, capped: false, why: 'first' },
+    at: { q: [0, 0, 0, 1], zl: 0, center: [0, 0, 0], radius: 1 }, M: makeCamera(),
+    pv0: new Float32Array(16),             // the view the exposure of the frame on the canvas began at
+    frame: new Float32Array(18),           // six points of the frame's sphere, for a scene with no surface
+    jitter: new Float32Array(2 * EXPOSE_MOST),
+    back: new Float32Array([1, 1, 1]),     // the ground the canvas is seen on, as 8 bits hold it
+    arr: null, depth: null, fbo: null,     // the moments' layers, their depth and stencil, the framebuffer they are drawn through
+    sum: null, sumFbo: null,               // the sum of the groups of moments before the last (half floats)
+    w: 0, h: 0, warm: false, warmNext: false, warmTimer: 0,
+    lastAt: -1e9, lastN: 0,                // when the last exposed frame was drawn, and with how many moments
+    draws: 0, smears: 0,
+  };
+  const depthAndStencil = [gl.DEPTH_STENCIL_ATTACHMENT];
+  const shutterOn = () => {
+    let v = expo.on;
+    if (typeof v === 'function') { try { v = v(); } catch (e) { v = true; } }
+    return !(v === false || (typeof v === 'number' && v <= 0));
+  };
+
   // ---- GL objects ----
   let G = null;
   function initGL() {
     const surfP = makeProgram(gl, SURF_VS, SURF_FS), depthP = makeProgram(gl, DEPTH_VS, DEPTH_FS);
     const lineP = makeProgram(gl, LINE_VS, LINE_FS), markP = makeProgram(gl, MARK_VS, MARK_FS);
     const g = { surfP, depthP, lineP, markP };
+    // the shutter's two passes, and the one triangle they are drawn with (a context that cannot make them draws sharp)
+    g.triVao = gl.createVertexArray();
+    try { g.addP = makeProgram(gl, FULL_VS, EXPOSE_ADD_FS); g.outP = makeProgram(gl, FULL_VS, EXPOSE_OUT_FS); } catch (e) { g.addP = g.outP = null; warnOnce('render3d: the shutter cannot be made here, every frame is drawn sharp: ' + (e && e.message)); }
+    expo.arr = expo.depth = expo.fbo = expo.sum = expo.sumFbo = null; expo.w = expo.h = 0; expo.ok = null; expo.warm = false;   // (a new context has none of the old one's)
+    expo.float = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
     // surface
     g.surfVao = gl.createVertexArray();
     g.posBuf = gl.createBuffer(); g.nrmBuf = gl.createBuffer(); g.tintBuf = gl.createBuffer(); g.uvBuf = gl.createBuffer(); g.fadeBuf = gl.createBuffer(); g.idxBuf = gl.createBuffer();
@@ -1300,6 +1642,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     cam.zlRaw = Math.min(ZL_MAX, Math.max(ZL_MIN, cam.zlRaw)); cam.zl = cam.zlRaw; cam.zlVel = 0;
     if (cam.easing) { cam.center = cam.tCenter.slice(); cam.radius = cam.tRadius; cam.easing = false; }
     for (const el of labelEls) if (el._gt >= 0) { el._gt = -1; el._ang = el._g1; }
+    expo.cut = true;                       // (a jump to the end of what was moving: drawn sharp)
     touchCamera(); invalidate();
   }
   function onMotionPreference() {
@@ -1336,7 +1679,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       if ((cam.zlRaw > ZL_MAX || cam.zlRaw < ZL_MIN) && !input.pinching && now - cam.wheelAt > 140) cam.zlRaw = Math.min(ZL_MAX, Math.max(ZL_MIN, cam.zlRaw));
       const target = zoomTarget();
       if (input.pinching) { cam.zl = target; }     // fingers hold the zoom directly
-      else if (still) { if (cam.zl !== target || cam.zlVel) { cam.zl = target; cam.zlVel = 0; moved = true; } }   // no spring
+      else if (still) { if (cam.zl !== target || cam.zlVel) { cam.zl = target; cam.zlVel = 0; moved = true; expo.cut = true; } }   // no spring: a jump, drawn sharp
       else if (Math.abs(cam.zl - target) > 1e-5 || Math.abs(cam.zlVel) > 1e-4) {
         const steps = Math.max(1, Math.ceil(dt / 0.004)), h = dt / steps;
         for (let i = 0; i < steps; i++) {
@@ -1356,23 +1699,33 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       if (err < 2e-4 * cam.tRadius) { cam.center = cam.tCenter.slice(); cam.radius = cam.tRadius; cam.easing = false; }
       moved = true;
     }
-    if (moved) { touchCamera(); needsDraw = true; }
+    if (moved) { touchCamera(); needsDraw = true; expo.own = true; }   // (the renderer's own motion: a step to expose)
   }
 
   // ---- frame loop ----
   function schedule() { if (!rafId && !lost && !disposed) rafId = requestAnimationFrame(tick); }
   function invalidate() { needsDraw = true; schedule(); }
+  let ticking = false;                     // the tick under way was asked for by the tick before it: it is one frame of the screen after it
   function tick() {
     rafId = 0;
     const now = performance.now();
-    const interval = Math.min(100, now - lastTick);    // one display frame, as this machine is delivering them
+    const raw = now - lastTick;
+    const interval = Math.min(100, raw);               // one display frame, as this machine is delivering them
     lastTick = now;
+    // Frames first: did the screen's frames that follow an exposed one keep their time? (What the GPU could not
+    // finish in a frame shows in the frames after it; only a tick that follows a tick measures one.)
+    if (ticking && raw < 250 && now - expo.lastAt < 3.5 * (1000 / 60)) expo.guard.heed(expo.lastN, raw > EXPOSE_LATE_MS, raw / (1000 / 60));
     advance(now);
     // While the caller renders every frame anyway (an animation is playing), leave the drawing to it: its
     // render() also advances the camera, so nothing is drawn twice in one frame. Take over one frame after it stops.
-    if (needsDraw && now - lastUserRender > Math.max(24, 1.6 * interval)) drawNow();
+    // An exposed frame is followed by a still of the view it ended at, once that view has stood for longer than the
+    // frames of the motion came apart: not sooner, or a hand whose samples come slower than the screen's frames, and
+    // a caller whose frames are drawn just after this one's turn, would be shown sharp frames between exposed ones.
+    const settle = shot.exposed && shot.version === camVersion && shot.content === content;
+    if (needsDraw && (settle ? now - shot.at > 1.6 * Math.max(interval, shot.gapMs) : now - lastUserRender > Math.max(24, 1.6 * interval))) drawNow();
     else if (lab.gliding) positionLabels(now);         // a label on its way to another spot (nothing else moves)
     if (needsDraw || isAnimating() || lab.gliding) schedule();
+    ticking = !!rafId;
   }
 
   // ---- drawing ----
@@ -1393,6 +1746,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
         for (const cb of listeners) { try { cb(); } catch (e) { console.error(e); } }
         updateMatrices();
       }
+      const plan = planFrame(t0, expo.plan);             // a still, or a step of the camera to expose (the shutter)
       let tn = 0, ts = 0, tp = 0;
       const m = surf.m, n = surf.n;
       // A solid sheet (setStyle's opacity 1) hides all that lies behind it. So the sheets behind the nearest need
@@ -1451,133 +1805,396 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       const pr = m && surf.uv && style.print && style.print.mode > 0 ? style.print : null;
       const sdfTex = pr && pr.mode === 3 ? printTexture(pr.tex) : null;
       if (G.patTex && !(style.print && style.print.mode === 3)) dropPrintTexture();
+      fr.m = m; fr.solid = solid; fr.pr = pr; fr.sdfTex = sdfTex;
 
-      const W = canvas.width, H = canvas.height, bg = style.background;
-      gl.viewport(0, 0, W, H);
-      gl.colorMask(true, true, true, true); gl.depthMask(true); gl.stencilMask(0xFF);
-      if (bg) gl.clearColor(bg[0], bg[1], bg[2], 1); else gl.clearColor(0, 0, 0, 0);
-      gl.clearDepth(1); gl.clearStencil(0);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-      gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.STENCIL_TEST);
-      gl.enable(gl.DEPTH_TEST);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);     // premultiplied alpha everywhere
-      if (m) {
-        const drawSurface = () => gl.drawElements(gl.TRIANGLES, 3 * m, gl.UNSIGNED_INT, 0);
-        const three = !solid && G.stencil && threeHold > 0;       // three overlapping sheets somewhere: put them in exact order
-        gl.bindVertexArray(G.surfVao);
-        // ---- passes without colour (a minimal shader: same positions, nothing to shade) ----
-        gl.useProgram(G.depthP.prog);
-        gl.uniformMatrix4fv(G.depthP.u.uProj, false, M.proj); gl.uniformMatrix4fv(G.depthP.u.uView, false, M.view);
-        gl.disable(gl.BLEND); gl.colorMask(false, false, false, false);
-        if (three) {
-          // F: which way the FARTHEST sheet faces, into stencil bit 7. (The last fragment to pass GREATER is the
-          // farthest; front faces set the bit, back faces clear it. WebGL wants one reference value for both
-          // faces, hence two operations and not two references.) Its depth is thrown away again.
-          gl.enable(gl.STENCIL_TEST);
-          gl.clearDepth(0); gl.clear(gl.DEPTH_BUFFER_BIT);
-          gl.depthFunc(gl.GREATER);
-          gl.stencilMask(0x80); gl.stencilFunc(gl.ALWAYS, 0x80, 0xFF);
-          gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.REPLACE); gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.ZERO);
-          drawSurface();
-          gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
-          // ... and A also counts the sheets over every sample, into stencil bits 0-6
-          gl.stencilMask(0x7F); gl.stencilFunc(gl.ALWAYS, 0, 0xFF); gl.stencilOp(gl.KEEP, gl.INCR, gl.INCR);
-        }
-        // A: depth of the nearest sheet
-        gl.depthFunc(gl.LESS);
-        drawSurface();
-        if (three) {
-          // Z: forget everything except where there are exactly three sheets (one triangle over the whole canvas).
-          // Afterwards the stencil reads 0 (not three sheets), 0x03 (three; the farthest shows its back) or
-          // 0x83 (three; the farthest shows its front).
-          gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
-          gl.stencilMask(0xFF); gl.stencilFunc(gl.NOTEQUAL, 3, 0x7F); gl.stencilOp(gl.KEEP, gl.ZERO, gl.ZERO);
-          gl.useProgram(G.fullP.prog); gl.bindVertexArray(G.fullVao);
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
-          gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(G.surfVao);
-          gl.stencilMask(0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-        }
-        // ---- colour ----
-        const u = G.surfP.u;
-        gl.useProgram(G.surfP.prog);
-        gl.uniformMatrix4fv(u.uProj, false, M.proj); gl.uniformMatrix4fv(u.uView, false, M.view);
-        gl.uniform3fv(u.uFront, style.front); gl.uniform3fv(u.uBack, style.back); gl.uniform3fv(u.uGhost, style.ghost);
-        gl.uniform3fv(u.uFill, style.fill);
-        gl.uniform1f(u.uOpacity, style.opacity);
-        // the print (pr, above); a shape print whose texture this GPU cannot hold is no print
-        gl.uniform1i(u.uPat, pr && !(pr.mode === 3 && !sdfTex) ? pr.mode : 0);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sdfTex || G.blankTex); gl.uniform1i(u.uPatT, 0);
-        if (pr) {
-          gl.uniform3f(u.uPatL0, pr.L[0], pr.L[1], pr.L[2]); gl.uniform3f(u.uPatL1, pr.L[3], pr.L[4], pr.L[5]); gl.uniform3f(u.uPatL2, pr.L[6], pr.L[7], pr.L[8]);
-          gl.uniform4fv(u.uPatA, pr.A); gl.uniform4fv(u.uPatI, pr.I); gl.uniform3fv(u.uPatO, pr.O);
-          gl.uniform3fv(u.uPatF0, style.printFront[0]); gl.uniform3fv(u.uPatF1, style.printFront[1]);
-          gl.uniform3fv(u.uPatB0, style.printBack[0]); gl.uniform3fv(u.uPatB1, style.printBack[1]);
-        }
-        gl.uniform1f(u.uGhostMix, style.ghostMix);
-        if (u['uPalF[0]']) gl.uniform3fv(u['uPalF[0]'], style.palF);
-        if (u['uPalB[0]']) gl.uniform3fv(u['uPalB[0]'], style.palB);
-        // the rim that fades: only on a surface that brought its paper coordinates
-        const fd = surf.uv ? style.fade : null;
-        if (u.uFade) gl.uniform1i(u.uFade, fd ? fd.mode : 0);
-        if (fd && u.uFadeP) { gl.uniform3fv(u.uFadeP, fd.p); gl.uniform3fv(u.uFadeQ, fd.q); gl.uniform3fv(u.uFadeK, fd.k); gl.uniform3fv(u.uFadeC, fd.c); }
-        // B: everything behind the nearest sheet, back to front. B and C split the fragments at "two depth steps
-        // behind the nearest sheet" instead of at exact equality with it, so a GPU whose depths are not
-        // bit-identical from pass to pass still puts every fragment of the nearest sheet into C and nowhere else.
-        gl.colorMask(true, true, true, true); gl.depthMask(false); gl.enable(gl.BLEND); gl.depthFunc(gl.GREATER);
-        gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(0, -2);
-        if (three) {
-          // Where there are exactly three sheets, two lie behind the nearest one. This draw takes, there, only the
-          // faces turned the way the farthest sheet is turned; the next draw takes the faces turned the other way.
-          // When the two hidden sheets face opposite ways — a sheet folded back on itself, which is how two sheets
-          // usually come to lie almost on top of each other — that is their true order, per pixel, with no help
-          // from the sort. (When they face the same way both fall into this draw, in sorted order; and everywhere
-          // else this draw is simply the sorted pass.)   Stencil & 0x81: 0 not three, 0x01 / 0x81 three, back / front.
-          gl.stencilFuncSeparate(gl.FRONT, gl.NOTEQUAL, 0x01, 0x81); gl.stencilFuncSeparate(gl.BACK, gl.GEQUAL, 0x01, 0x81);
-          drawSurface();
-          gl.stencilFuncSeparate(gl.FRONT, gl.EQUAL, 0x01, 0x81); gl.stencilFuncSeparate(gl.BACK, gl.LESS, 0x01, 0x81);
-          drawSurface();
-          gl.disable(gl.STENCIL_TEST); gl.stencilMask(0xFF);
-        } else if (!solid) drawSurface();
-        // C: the nearest sheet, exact per pixel
-        gl.depthFunc(gl.LEQUAL);
-        drawSurface();
-        gl.disable(gl.POLYGON_OFFSET_FILL);
+      // The picture: a still, drawn onto the canvas as ever; or, of a step of the camera, what a shutter that stood
+      // open from the last frame's view to this one would have taken (see "The shutter" at the top of the file).
+      const W = canvas.width, H = canvas.height;
+      let moments = plan.n;
+      if (moments && !ensureExposure(W, H)) { moments = plan.n = 0; plan.gap = 0; plan.capped = false; plan.why = 'none'; }
+      if (moments > EXPOSE_LAYERS && !expo.sum) {        // (no sum on this context after all: as many as the layers hold)
+        const mf = momentsFor(plan.travel, EXPOSE_LAYERS);
+        moments = plan.n = mf.n; plan.gap = mf.gap; plan.capped = mf.capped;
       }
-      gl.depthMask(false); gl.enable(gl.BLEND);
-      // one device px at distance w covers w * pxW world units
-      const pxW = 2 * Math.tan(FOV_Y / 2) / H;
-      const biasConst = 0.003 * cam.radius;
-      if (lineState.count) {
-        const u = G.lineP.u;
-        gl.useProgram(G.lineP.prog);
-        gl.uniformMatrix4fv(u.uPV, false, M.pv); gl.uniform2f(u.uViewport, W, H); gl.uniform1f(u.uDpr, dpr);
-        gl.uniform1f(u.uNear, M.near * 0.5); gl.uniform3f(u.uBias, M.proj[10], 2.2 * pxW, biasConst);
-        gl.bindVertexArray(G.lineVao);
-        gl.depthFunc(gl.GREATER); gl.uniform1f(u.uHidden, 1);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
-        gl.depthFunc(gl.LEQUAL); gl.uniform1f(u.uHidden, 0);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
+      if (moments) exposeScene(moments, W, H);
+      else {
+        if (expo.warmNext) warmExposure(W, H);           // (before the still: nothing of it is left on the canvas)
+        drawScene(M, cam.radius, null);
       }
-      if (markState.count) {
-        const u = G.markP.u;
-        gl.useProgram(G.markP.prog);
-        gl.uniformMatrix4fv(u.uPV, false, M.pv); gl.uniform2f(u.uViewport, W, H); gl.uniform1f(u.uDpr, dpr);
-        // a marker is pulled further toward the eye than a line, so that a sheet rising through it (a cone point
-        // on a seam, a point on a double line) does not cut it in half
-        gl.uniform1f(u.uNear, M.near * 0.5); gl.uniform3f(u.uBias, M.proj[10], 3.0 * pxW, 2 * biasConst);
-        gl.bindVertexArray(G.markVao);
-        gl.depthFunc(gl.GREATER); gl.uniform1f(u.uHidden, 1);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
-        gl.depthFunc(gl.LEQUAL); gl.uniform1f(u.uHidden, 0);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
-      }
-      gl.bindVertexArray(null);
-      gl.depthMask(true); gl.depthFunc(gl.LESS);
+      fr.exposed = moments > 0;
       placeLabels();
       stats.triangles = m; stats.vertices = n; stats.segments = lineState.count;
       stats.threeSheets = !!(m && !solid && G.stencil && threeHold > 0); stats.probeMs = tp; stats.solid = !!(m && solid);
+      stats.moments = moments;
       stats.normalsMs = tn; stats.sortMs = ts; stats.cpuMs = performance.now() - t0; stats.frames++;
+      keepShot(t0, plan, moments, W, H);
     } finally { inDraw = false; }
+    // (after the frame, for what the page sets down beside it: its own marks, which follow the picture into a smear and out of it)
+    for (const cb of drawn) { try { cb(); } catch (e) { console.error(e); } }
+  }
+
+  // ---- the shutter (see "The shutter" at the top of the file) ----
+  /** The most moments a frame may be drawn with now: the guard's cap, what the canvas's pixels allow, and what this context can add up. */
+  function mostMoments() { return Math.max(EXPOSE_LEAST, Math.min(expo.guard.most, capFor(canvas.width * canvas.height), expo.float ? EXPOSE_MOST : EXPOSE_LAYERS)); }
+  /**
+   * With how many moments the frame about to be drawn is exposed (P.n; 0: it is drawn sharp, and P.why says why), how
+   * far its fastest point goes (P.travel, css px) and how far apart its moments stand there (P.gap); P.moved: the
+   * camera is not where the frame on the canvas has it. Changes nothing (blurInfo() asks it too). Wants the matrices
+   * of the camera as it stands (updateMatrices).
+   */
+  function planFrame(now, P) {
+    P.n = 0; P.travel = 0; P.gap = 0; P.capped = false; P.moved = false; P.why = 'still';
+    if (!shot.valid) { P.why = 'first'; return P; }
+    if (shot.version === camVersion) return P;
+    P.moved = true;
+    if (shot.w !== canvas.width || shot.h !== canvas.height || shot.cw !== cssW || shot.ch !== cssH) { P.why = 'size'; return P; }
+    if (shot.content !== content) { P.why = 'content'; return P; }
+    if (expo.cut) { P.why = 'cut'; return P; }
+    // a motion: said to be one, the renderer's own, under a hand or a wheel on this canvas, or going on from one
+    const hand = input.pointers.size > 0 || !!input.gesture;
+    if (!(expo.move || expo.own || hand || now - expo.wheelAt < WHEEL_MS || (shot.moved && now - shot.at < CONTINUE_MS))) { P.why = 'cut'; return P; }
+    // how far the fastest point goes: of the surface's vertices, or, with none of them in sight, of the frame's
+    // sphere (its points nearest the eye and farthest from it, and its rim: where a turn, a roll and a zoom go fastest)
+    let travel = 0;
+    if (surf.m) travel = screenTravel(shot.pv, M.pv, surf.pos, surf.n, Math.max(1, Math.floor(surf.n / EXPOSE_SAMPLES)), cssW, cssH);
+    if (!(travel > 0)) {
+      const f = expo.frame, r = M.rot, c = cam.center;
+      for (let a = 0; a < 3; a++) for (let s = 0; s < 2; s++) {
+        const o = 3 * (2 * a + s), k = s ? -cam.radius : cam.radius;
+        f[o] = c[0] + k * r[3 * a]; f[o + 1] = c[1] + k * r[3 * a + 1]; f[o + 2] = c[2] + k * r[3 * a + 2];
+      }
+      travel = screenTravel(shot.pv, M.pv, f, 6, 1, cssW, cssH);
+    }
+    P.travel = travel;
+    if (!shutterOn()) { P.why = 'off'; return P; }
+    if (!G || !G.addP || !G.outP || expo.ok === false) { P.why = 'none'; return P; }
+    const mf = momentsFor(travel, mostMoments());
+    if (!mf.n) { P.why = 'short'; return P; }
+    P.n = mf.n; P.gap = mf.gap; P.capped = mf.capped; P.why = '';
+    return P;
+  }
+  /** The frame just drawn is the frame on the canvas: what the next is exposed from, and what blurInfo() tells of. */
+  function keepShot(now, plan, moments, W, H) {
+    const exposed = moments > 0, moved = plan.moved;
+    if (exposed) { expo.pv0.set(shot.pv); expo.lastAt = now; expo.lastN = moments; expo.smears++; }
+    expo.draws++;
+    if (moved) { shot.gapMs = now - expo.moveAt < CONTINUE_MS ? Math.max(0, now - expo.moveAt) : 1000 / 60; expo.moveAt = now; }
+    shot.valid = true;
+    shot.q[0] = cam.q[0]; shot.q[1] = cam.q[1]; shot.q[2] = cam.q[2]; shot.q[3] = cam.q[3];
+    shot.zl = cam.zl; shot.radius = cam.radius;
+    shot.center[0] = cam.center[0]; shot.center[1] = cam.center[1]; shot.center[2] = cam.center[2];
+    shot.w = W; shot.h = H; shot.cw = cssW; shot.ch = cssH; shot.content = content; shot.version = camVersion;
+    shot.at = now; shot.moved = moved; shot.exposed = exposed; shot.n = moments; shot.pv.set(M.pv);
+    const I = expo.info;
+    I.blurActive = exposed; I.moments = moments; I.travel = plan.travel; I.gap = exposed ? plan.gap : 0; I.capped = exposed && plan.capped; I.why = plan.why;
+    expo.cut = expo.move = expo.own = false;
+    if (exposed) { needsDraw = true; schedule(); }       // the still of this view follows it, unless the motion goes on (tick)
+    else armWarm();
+  }
+  /**
+   * The ground the canvas is seen on, into expo.back, as 8 bits hold it: the canvas's own (style.background), the
+   * one it was told (style.backdrop), the first background that is not clear among its ancestors, or white.
+   */
+  function readGround() {
+    let c = style.background || style.backdrop || null;
+    if (!c && typeof getComputedStyle === 'function') {
+      try {
+        for (let el = canvas.parentElement; el && !c; el = el.parentElement) {
+          const hit = /^rgba?\(([^)]+)\)/.exec(getComputedStyle(el).backgroundColor || '');
+          if (!hit) continue;
+          const p = hit[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+          if (p.length >= 3 && Number.isFinite(p[0] + p[1] + p[2]) && !(p.length > 3 && p[3] < 0.999)) c = [p[0] / 255, p[1] / 255, p[2] / 255];
+        }
+      } catch (e) { c = null; }
+    }
+    if (!c) c = [1, 1, 1];
+    for (let i = 0; i < 3; i++) expo.back[i] = Math.round(255 * Math.min(1, Math.max(0, +c[i] || 0))) / 255;
+  }
+  function dropExposure() {
+    if (gl && G && !lost) {
+      if (expo.fbo) gl.deleteFramebuffer(expo.fbo);
+      if (expo.sumFbo) gl.deleteFramebuffer(expo.sumFbo);
+      if (expo.arr) gl.deleteTexture(expo.arr);
+      if (expo.sum) gl.deleteTexture(expo.sum);
+      if (expo.depth) gl.deleteRenderbuffer(expo.depth);
+    }
+    expo.arr = expo.depth = expo.fbo = expo.sum = expo.sumFbo = null; expo.w = expo.h = 0; expo.warm = false;
+  }
+  /**
+   * The shutter's buffers for a canvas of W by H: EXPOSE_LAYERS layers for the moments (8 bits, as the canvas), their
+   * depth and stencil, and, where the context can draw into half floats, the sum of the groups before the last.
+   * false: they cannot be made here (every frame is then drawn sharp).
+   */
+  function ensureExposure(W, H) {
+    if (expo.ok === false || !G.addP || !G.outP) return false;
+    if (expo.arr && expo.w === W && expo.h === H) return true;
+    dropExposure();
+    const made = () => gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE || gl.isContextLost();
+    const flat = (target) => {
+      gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    };
+    expo.arr = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, expo.arr);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, W, H, EXPOSE_LAYERS); flat(gl.TEXTURE_2D_ARRAY);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    expo.depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, expo.depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, W, H);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    expo.fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, expo.fbo);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, expo.arr, 0, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, expo.depth);
+    let ok = made();
+    if (ok && expo.float) {
+      expo.sum = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, expo.sum);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, W, H); flat(gl.TEXTURE_2D);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      expo.sumFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, expo.sumFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, expo.sum, 0);
+      if (!made()) { gl.deleteFramebuffer(expo.sumFbo); gl.deleteTexture(expo.sum); expo.sum = expo.sumFbo = null; expo.float = false; }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    if (!ok) {
+      dropExposure(); expo.ok = false;
+      warnOnce('render3d: the shutter cannot make its buffers here, every frame is drawn sharp');
+      return false;
+    }
+    expo.w = W; expo.h = H; expo.ok = true;
+    return true;
+  }
+  function bindExposure() {
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, expo.arr);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, expo.sum || G.blankTex);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  function unbindExposure() {
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  /** One moment: the scene as the camera Mc sees it, over the ground, into a layer. */
+  function drawMoment(Mc, radius, layer) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, expo.fbo);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, expo.arr, 0, layer);
+    drawScene(Mc, radius, expo.back);
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, depthAndStencil);   // (nothing of them is kept: no GPU need store them)
+  }
+  /** The first `count` layers, each times `scale`, added to the sum (`first`: the sum begins with them). */
+  function addMoments(count, scale, first, W, H) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, expo.sumFbo);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.colorMask(true, true, true, true);
+    if (first) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    const u = G.addP.u;
+    gl.useProgram(G.addP.prog);
+    gl.uniform1i(u.uSrc, 1); gl.uniform1i(u.uCount, count); gl.uniform1f(u.uScale, scale); gl.uniform3fv(u.uBack, expo.back);
+    gl.bindVertexArray(G.triVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  /** The first `count` layers, each times `scale`, and the sum (of `summed` groups) with them, onto the canvas. */
+  function outMoments(count, summed, scale, W, H) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.colorMask(true, true, true, true); gl.disable(gl.BLEND);
+    const u = G.outP.u;
+    gl.useProgram(G.outP.prog);
+    gl.uniform1i(u.uSrc, 1); gl.uniform1i(u.uSum, 2); gl.uniform1i(u.uCount, count); gl.uniform1i(u.uSummed, summed);
+    gl.uniform1f(u.uScale, scale); gl.uniform3fv(u.uBack, expo.back);
+    gl.bindVertexArray(G.triVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  function afterExposure() {                // the GL state as a still leaves it
+    unbindExposure();
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+  /**
+   * The frame as a shutter open from the last frame's view (shot) to this one (cam) takes it: n moments, moment i at
+   * (i + 0.5) / n of the way, each drawn into a layer, the layers added up in linear light and put on the canvas.
+   */
+  function exposeScene(n, W, H) {
+    if (!shot.exposed) readGround();         // (the page's ground, read as a motion begins)
+    const aspect = cssW > 0 && cssH > 0 ? cssW / cssH : 1, jit = exposureJitter(n, expo.jitter), scale = 1 / n, at = expo.at, Mc = expo.M;
+    bindExposure();
+    let layer = 0, summed = 0;
+    for (let i = 0; i < n; i++) {
+      cameraBetween(shot, cam, (i + 0.5) / n, at);
+      cameraMatrices(at.q, Math.exp(at.zl), at.center, Math.max(at.radius, 1e-9), aspect, Mc);
+      shiftCamera(Mc, 2 * jit[2 * i] / W, 2 * jit[2 * i + 1] / H);
+      drawMoment(Mc, at.radius, layer);
+      if (++layer === EXPOSE_LAYERS && i < n - 1) { addMoments(layer, scale, summed === 0, W, H); summed++; layer = 0; }
+    }
+    outMoments(layer, summed, scale, W, H);
+    afterExposure();
+    expo.warm = true;
+  }
+  /**
+   * Before a still is drawn: the shutter's buffers made, and one moment taken through every pass of an exposure (onto
+   * the canvas: one pixel, which the still then draws over). So the first frame of a motion waits for no buffer and
+   * for no pipeline of the GPU's.
+   */
+  function warmExposure(W, H) {
+    if (expo.warm || !shutterOn() || !ensureExposure(W, H)) return;
+    readGround();
+    bindExposure();
+    for (let layer = EXPOSE_LAYERS - 1; layer >= 0; layer--) drawMoment(M, cam.radius, layer);   // (every layer: a GPU makes each ready at its first use)
+    if (expo.sum) addMoments(EXPOSE_LAYERS, 1 / EXPOSE_LAYERS, true, W, H);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1);
+    outMoments(EXPOSE_LAYERS, expo.sum ? 1 : 0, 1 / EXPOSE_LAYERS, W, H);
+    gl.disable(gl.SCISSOR_TEST);
+    afterExposure();
+    expo.warm = true;
+  }
+  /** After a still: when nothing more has been drawn for EXPOSE_WARM_MS, draw it once more with the shutter made ready before it. */
+  function armWarm() {
+    if (expo.warm || expo.warmTimer || expo.ok === false || !G || !G.addP || !G.outP || typeof setTimeout !== 'function' || !shutterOn()) return;
+    expo.warmTimer = setTimeout(() => {
+      expo.warmTimer = 0;
+      if (disposed || lost || expo.warm || !G) return;
+      if (performance.now() - shot.at < 0.8 * EXPOSE_WARM_MS || isAnimating()) { armWarm(); return; }
+      expo.warmNext = true;
+      try { drawNow(); } finally { expo.warmNext = false; }
+    }, EXPOSE_WARM_MS);
+  }
+
+  // What the passes of one frame's scene share (drawNow fills it in before the first of them).
+  const fr = { m: 0, solid: false, pr: null, sdfTex: null, exposed: false };
+  /**
+   * The scene as the camera Mc sees it (its frame's sphere of radius `radius`), into the framebuffer that is bound:
+   * the passes A to D of the top of the file. ground: null for the canvas itself (cleared to style.background, or to
+   * nothing); [r, g, b] for a moment of an exposure, drawn over that ground with no cover of its own, so that its
+   * colours are what the eye is shown and its alpha is the scene's cover still.
+   */
+  function drawScene(Mc, radius, ground) {
+    const m = fr.m, solid = fr.solid, pr = fr.pr, sdfTex = fr.sdfTex;
+    const W = canvas.width, H = canvas.height, bg = style.background;
+    gl.viewport(0, 0, W, H);
+    gl.colorMask(true, true, true, true); gl.depthMask(true); gl.stencilMask(0xFF);
+    if (bg) gl.clearColor(bg[0], bg[1], bg[2], 1); else if (ground) gl.clearColor(ground[0], ground[1], ground[2], 0); else gl.clearColor(0, 0, 0, 0);
+    gl.clearDepth(1); gl.clearStencil(0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.STENCIL_TEST);
+    gl.enable(gl.DEPTH_TEST);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);     // premultiplied alpha everywhere
+    if (m) {
+      const drawSurface = () => gl.drawElements(gl.TRIANGLES, 3 * m, gl.UNSIGNED_INT, 0);
+      const three = !solid && G.stencil && threeHold > 0;       // three overlapping sheets somewhere: put them in exact order
+      gl.bindVertexArray(G.surfVao);
+      // ---- passes without colour (a minimal shader: same positions, nothing to shade) ----
+      gl.useProgram(G.depthP.prog);
+      gl.uniformMatrix4fv(G.depthP.u.uProj, false, Mc.proj); gl.uniformMatrix4fv(G.depthP.u.uView, false, Mc.view);
+      gl.disable(gl.BLEND); gl.colorMask(false, false, false, false);
+      if (three) {
+        // F: which way the FARTHEST sheet faces, into stencil bit 7. (The last fragment to pass GREATER is the
+        // farthest; front faces set the bit, back faces clear it. WebGL wants one reference value for both
+        // faces, hence two operations and not two references.) Its depth is thrown away again.
+        gl.enable(gl.STENCIL_TEST);
+        gl.clearDepth(0); gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.depthFunc(gl.GREATER);
+        gl.stencilMask(0x80); gl.stencilFunc(gl.ALWAYS, 0x80, 0xFF);
+        gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.REPLACE); gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.ZERO);
+        drawSurface();
+        gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
+        // ... and A also counts the sheets over every sample, into stencil bits 0-6
+        gl.stencilMask(0x7F); gl.stencilFunc(gl.ALWAYS, 0, 0xFF); gl.stencilOp(gl.KEEP, gl.INCR, gl.INCR);
+      }
+      // A: depth of the nearest sheet
+      gl.depthFunc(gl.LESS);
+      drawSurface();
+      if (three) {
+        // Z: forget everything except where there are exactly three sheets (one triangle over the whole canvas).
+        // Afterwards the stencil reads 0 (not three sheets), 0x03 (three; the farthest shows its back) or
+        // 0x83 (three; the farthest shows its front).
+        gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
+        gl.stencilMask(0xFF); gl.stencilFunc(gl.NOTEQUAL, 3, 0x7F); gl.stencilOp(gl.KEEP, gl.ZERO, gl.ZERO);
+        gl.useProgram(G.fullP.prog); gl.bindVertexArray(G.fullVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(G.surfVao);
+        gl.stencilMask(0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+      }
+      // ---- colour ----
+      const u = G.surfP.u;
+      gl.useProgram(G.surfP.prog);
+      gl.uniformMatrix4fv(u.uProj, false, Mc.proj); gl.uniformMatrix4fv(u.uView, false, Mc.view);
+      gl.uniform3fv(u.uFront, style.front); gl.uniform3fv(u.uBack, style.back); gl.uniform3fv(u.uGhost, style.ghost);
+      gl.uniform3fv(u.uFill, style.fill);
+      gl.uniform1f(u.uOpacity, style.opacity);
+      // the print (pr, above); a shape print whose texture this GPU cannot hold is no print
+      gl.uniform1i(u.uPat, pr && !(pr.mode === 3 && !sdfTex) ? pr.mode : 0);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sdfTex || G.blankTex); gl.uniform1i(u.uPatT, 0);
+      if (pr) {
+        gl.uniform3f(u.uPatL0, pr.L[0], pr.L[1], pr.L[2]); gl.uniform3f(u.uPatL1, pr.L[3], pr.L[4], pr.L[5]); gl.uniform3f(u.uPatL2, pr.L[6], pr.L[7], pr.L[8]);
+        gl.uniform4fv(u.uPatA, pr.A); gl.uniform4fv(u.uPatI, pr.I); gl.uniform3fv(u.uPatO, pr.O);
+        gl.uniform3fv(u.uPatF0, style.printFront[0]); gl.uniform3fv(u.uPatF1, style.printFront[1]);
+        gl.uniform3fv(u.uPatB0, style.printBack[0]); gl.uniform3fv(u.uPatB1, style.printBack[1]);
+      }
+      gl.uniform1f(u.uGhostMix, style.ghostMix);
+      if (u['uPalF[0]']) gl.uniform3fv(u['uPalF[0]'], style.palF);
+      if (u['uPalB[0]']) gl.uniform3fv(u['uPalB[0]'], style.palB);
+      // the rim that fades: only on a surface that brought its paper coordinates
+      const fd = surf.uv ? style.fade : null;
+      if (u.uFade) gl.uniform1i(u.uFade, fd ? fd.mode : 0);
+      if (fd && u.uFadeP) { gl.uniform3fv(u.uFadeP, fd.p); gl.uniform3fv(u.uFadeQ, fd.q); gl.uniform3fv(u.uFadeK, fd.k); gl.uniform3fv(u.uFadeC, fd.c); }
+      // B: everything behind the nearest sheet, back to front. B and C split the fragments at "two depth steps
+      // behind the nearest sheet" instead of at exact equality with it, so a GPU whose depths are not
+      // bit-identical from pass to pass still puts every fragment of the nearest sheet into C and nowhere else.
+      gl.colorMask(true, true, true, true); gl.depthMask(false); gl.enable(gl.BLEND); gl.depthFunc(gl.GREATER);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(0, -2);
+      if (three) {
+        // Where there are exactly three sheets, two lie behind the nearest one. This draw takes, there, only the
+        // faces turned the way the farthest sheet is turned; the next draw takes the faces turned the other way.
+        // When the two hidden sheets face opposite ways — a sheet folded back on itself, which is how two sheets
+        // usually come to lie almost on top of each other — that is their true order, per pixel, with no help
+        // from the sort. (When they face the same way both fall into this draw, in sorted order; and everywhere
+        // else this draw is simply the sorted pass.)   Stencil & 0x81: 0 not three, 0x01 / 0x81 three, back / front.
+        gl.stencilFuncSeparate(gl.FRONT, gl.NOTEQUAL, 0x01, 0x81); gl.stencilFuncSeparate(gl.BACK, gl.GEQUAL, 0x01, 0x81);
+        drawSurface();
+        gl.stencilFuncSeparate(gl.FRONT, gl.EQUAL, 0x01, 0x81); gl.stencilFuncSeparate(gl.BACK, gl.LESS, 0x01, 0x81);
+        drawSurface();
+        gl.disable(gl.STENCIL_TEST); gl.stencilMask(0xFF);
+      } else if (!solid) drawSurface();
+      // C: the nearest sheet, exact per pixel
+      gl.depthFunc(gl.LEQUAL);
+      drawSurface();
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+    }
+    gl.depthMask(false); gl.enable(gl.BLEND);
+    // one device px at distance w covers w * pxW world units
+    const pxW = 2 * Math.tan(FOV_Y / 2) / H;
+    const biasConst = 0.003 * radius;
+    if (lineState.count) {
+      const u = G.lineP.u;
+      gl.useProgram(G.lineP.prog);
+      gl.uniformMatrix4fv(u.uPV, false, Mc.pv); gl.uniform2f(u.uViewport, W, H); gl.uniform1f(u.uDpr, dpr);
+      gl.uniform1f(u.uNear, Mc.near * 0.5); gl.uniform3f(u.uBias, Mc.proj[10], 2.2 * pxW, biasConst);
+      gl.bindVertexArray(G.lineVao);
+      gl.depthFunc(gl.GREATER); gl.uniform1f(u.uHidden, 1);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
+      gl.depthFunc(gl.LEQUAL); gl.uniform1f(u.uHidden, 0);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
+    }
+    if (markState.count) {
+      const u = G.markP.u;
+      gl.useProgram(G.markP.prog);
+      gl.uniformMatrix4fv(u.uPV, false, Mc.pv); gl.uniform2f(u.uViewport, W, H); gl.uniform1f(u.uDpr, dpr);
+      // a marker is pulled further toward the eye than a line, so that a sheet rising through it (a cone point
+      // on a seam, a point on a double line) does not cut it in half
+      gl.uniform1f(u.uNear, Mc.near * 0.5); gl.uniform3f(u.uBias, Mc.proj[10], 3.0 * pxW, 2 * biasConst);
+      gl.bindVertexArray(G.markVao);
+      gl.depthFunc(gl.GREATER); gl.uniform1f(u.uHidden, 1);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
+      gl.depthFunc(gl.LEQUAL); gl.uniform1f(u.uHidden, 0);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
+    }
+    gl.bindVertexArray(null);
+    gl.depthMask(true); gl.depthFunc(gl.LESS);
   }
 
   // ---- labels ----
@@ -1708,19 +2325,23 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     return hiddenBehind(surf.pos, surf.n, surf.tri, surf.m, M.pv, points, slack, surf.hid, cssW > 0 && cssH > 0 && px > 0 ? [(2 * px) / cssW, (2 * px) / cssH] : null);
   }
 
-  function project(p) {
-    updateMatrices();
-    const v = M.pv, x = p[0], y = p[1], z = p[2];
+  function projectWith(v, p) {
+    const x = p[0], y = p[1], z = p[2];
     const cx = v[0] * x + v[4] * y + v[8] * z + v[12], cy = v[1] * x + v[5] * y + v[9] * z + v[13], cw = v[3] * x + v[7] * y + v[11] * z + v[15];
     if (!(cw > 1e-9)) return [0, 0, false];
     const nx = cx / cw, ny = cy / cw;
     return [(nx * 0.5 + 0.5) * cssW, (0.5 - ny * 0.5) * cssH, nx >= -1 && nx <= 1 && ny >= -1 && ny <= 1];
+  }
+  function project(p) {
+    updateMatrices();
+    return projectWith(M.pv, p);
   }
 
   // ---- public data setters ----
   function setSurface(s) {
     const positions = s && s.positions, indices = s && s.indices;
     const n = positions ? (positions.length / 3) | 0 : 0, m = indices ? (indices.length / 3) | 0 : 0;
+    content++;
     if (!n || !m) { surf.n = surf.m = 0; surf.tint = null; surf.uv = null; surf.fade = null; invalidate(); return; }
     if (surf.pos.length !== 3 * n) { surf.pos = new Float32Array(3 * n); surf.nrm = new Float32Array(3 * n); }
     surf.pos.set(positions.length === 3 * n ? positions : positions.subarray(0, 3 * n));
@@ -1750,14 +2371,14 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     if (!surf.n) return;
     if (!positions || positions.length < 3 * surf.n) { console.warn('render3d.updatePositions: expected ' + 3 * surf.n + ' numbers'); return; }
     surf.pos.set(positions.length === 3 * surf.n ? positions : positions.subarray(0, 3 * surf.n));
-    surf.posDirty = true;
+    surf.posDirty = true; content++;
     invalidate();
   }
   function setLines(lines) {
     const ref = dashUnit || cam.tRadius || 1;
     const minDim = Math.min(cssW, cssH) || 500;
     lineState.count = packLines(lines || [], ref, ref / (0.45 * minDim), lineState);
-    lineState.dirty = true;
+    lineState.dirty = true; content++;
     invalidate();
   }
   function setMarkers(markers) {
@@ -1776,7 +2397,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       d[o + 3] = mk.color[0]; d[o + 4] = mk.color[1]; d[o + 5] = mk.color[2]; d[o + 6] = mk.alpha;
       d[o + 7] = mk.size; d[o + 8] = mk.shape; d[o + 9] = mk.xray;
     });
-    markState.list = list; markState.count = list.length; markState.dirty = true;
+    markState.list = list; markState.count = list.length; markState.dirty = true; content++;
     if (labelLayer && list.some((mk) => mk.label != null && mk.label !== '')) ensureLabelStyle();
     invalidate();
   }
@@ -1790,7 +2411,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       dashUnit = r;
       touchCamera(); invalidate();
     } else if (still) {                    // reduced motion: the frame is taken at once (the dashes keep their length)
-      if (!same || cam.easing) { cam.center = c.slice(); cam.radius = r; cam.easing = false; touchCamera(); invalidate(); }
+      if (!same || cam.easing) { cam.center = c.slice(); cam.radius = r; cam.easing = false; expo.cut = true; touchCamera(); invalidate(); }
     } else if (!same || cam.easing) {
       cam.easing = true;
       if (!lastAdvance || performance.now() - lastAdvance > 100) lastAdvance = performance.now();
@@ -1841,14 +2462,18 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       }
     }
     if (s.background !== undefined) style.background = s.background === null || s.background === 'transparent' ? null : toRgb(s.background, style.background);
+    // the ground a transparent canvas is seen on, for the shutter (null: read off the page)
+    if (s.backdrop !== undefined) style.backdrop = s.backdrop === null ? null : toRgb(s.backdrop, style.backdrop || [1, 1, 1]);
+    content++;
     invalidate();
   }
 
   // ---- view ----
   function stopMotion() { cam.glide = null; cam.spinning = false; cam.omega[0] = cam.omega[1] = cam.omega[2] = 0; }
   function getView() { return { q: cam.q.slice(), zoom: Math.exp(Math.min(ZL_MAX, Math.max(ZL_MIN, cam.zlRaw))) }; }
-  function setView(v) {
+  function setView(v, how) {
     if (!v) return;
+    if (how === 'cut') expo.cut = true; else if (how === 'move') expo.move = true;
     stopMotion();
     let q = null;
     if (v.q && v.q.length === 4 && Number.isFinite(v.q[0] + v.q[1] + v.q[2] + v.q[3])) q = [+v.q[0], +v.q[1], +v.q[2], +v.q[3]];
@@ -1859,7 +2484,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   }
   function resetView(immediate = false) {
     stopMotion();
-    if (immediate || still) { cam.q = def.q.slice(); cam.zl = cam.zlRaw = 0; cam.zlVel = 0; touchCamera(); invalidate(); return; }
+    if (immediate || still) { cam.q = def.q.slice(); cam.zl = cam.zlRaw = 0; cam.zlVel = 0; expo.cut = true; touchCamera(); invalidate(); return; }
     cam.glide = { q0: cam.q.slice(), q1: def.q.slice(), z0: cam.zl, z1: 0, t: 0 };
     lastAdvance = performance.now();
     invalidate();
@@ -1883,6 +2508,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     placeLost();
     if (sized || w !== cssW || h !== cssH || ratio !== dpr) {
       cssW = w; cssH = h; dpr = ratio;
+      if (expo.ok === false) expo.ok = null;           // (the shutter's buffers may fit a canvas of another size)
       for (const el of labelEls) el._w = 0;          // measure the labels again (the page's CSS may size them by the window)
       touchCamera();
       // setting the size clears the canvas: draw again in this very task, so no empty frame is ever shown
@@ -1923,6 +2549,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     cam.wheelAt = now; cam.glide = null;
     if (still) {                           // reduced motion: the zoom is set at once, and stops at its limits
       cam.zl = cam.zlRaw = Math.min(ZL_MAX, Math.max(ZL_MIN, cam.zlRaw + dl)); cam.zlVel = 0;
+      expo.cut = true;                     // (a jump: drawn sharp)
       touchCamera(); invalidate();
       return;
     }
@@ -2009,6 +2636,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       lastAdvance = performance.now(); schedule();
     }
   }
+  function onWheelSeen(e) { if (e.target === canvas) expo.wheelAt = performance.now(); }
   function onWheel(e) {
     e.preventDefault();
     let d = e.deltaY;
@@ -2028,7 +2656,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     else return;
     e.preventDefault();
     cam.glide = null;
-    if (still) { rotateBy(rx, ry, 0); invalidate(); return; }     // reduced motion: the whole step at once
+    if (still) { rotateBy(rx, ry, 0); expo.cut = true; invalidate(); return; }     // reduced motion: the whole step at once, drawn sharp
     // an impulse of momentum: the turn glides in and totals `step`
     cam.omega[0] += rx / SPIN_TAU; cam.omega[1] += ry / SPIN_TAU;
     const sp = Math.hypot(cam.omega[0], cam.omega[1], cam.omega[2]);
@@ -2088,7 +2716,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     lost = false;
     try { initGL(); } catch (err) { console.error(err); lost = true; return; }
     hideLost();
-    stats.frames = 0;
+    stats.frames = 0; shot.valid = false; shot.exposed = false;
     resize();
     drawNow();
   }
@@ -2121,6 +2749,8 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   listen(canvas, 'webglcontextlost', onContextLost);
   listen(canvas, 'webglcontextrestored', onContextRestored);
   if (typeof window !== 'undefined') listen(window, 'resize', resize);
+  // (a wheel over the canvas that a listener of the page's takes before it gets here turns the view by setView: a motion)
+  if (typeof window !== 'undefined') listen(window, 'wheel', onWheelSeen, { capture: true, passive: true });
   let ro = null;
   if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => resize()); ro.observe(canvas); }
   if (motionQuery) {
@@ -2139,12 +2769,14 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     for (const [t, type, fn, opts] of bound) t.removeEventListener(type, fn, opts);
     if (motionQuery && typeof motionQuery.addEventListener !== 'function' && typeof motionQuery.removeListener === 'function') motionQuery.removeListener(onMotionPreference);
     hideLost();
+    if (expo.warmTimer) { clearTimeout(expo.warmTimer); expo.warmTimer = 0; }
     for (const el of labelEls) el.remove();
-    labelEls.length = 0; listeners.clear();
+    labelEls.length = 0; listeners.clear(); drawn.clear();
+    dropExposure();
     if (G && !lost) {
       for (const k of ['posBuf', 'nrmBuf', 'tintBuf', 'uvBuf', 'fadeBuf', 'idxBuf', 'cornerBuf', 'lineBuf', 'quadBuf', 'markBuf']) gl.deleteBuffer(G[k]);
-      for (const k of ['surfVao', 'lineVao', 'markVao', 'fullVao']) if (G[k]) gl.deleteVertexArray(G[k]);
-      for (const k of ['surfP', 'depthP', 'lineP', 'markP', 'fullP']) if (G[k]) gl.deleteProgram(G[k].prog);
+      for (const k of ['surfVao', 'lineVao', 'markVao', 'fullVao', 'triVao']) if (G[k]) gl.deleteVertexArray(G[k]);
+      for (const k of ['surfP', 'depthP', 'lineP', 'markP', 'fullP', 'addP', 'outP']) if (G[k]) gl.deleteProgram(G[k].prog);
       for (const k of ['blankTex', 'patTex']) if (G[k]) gl.deleteTexture(G[k]);
     }
     G = null;
@@ -2162,9 +2794,24 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       if (isAnimating()) schedule();
     },
     onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
+    onDraw(cb) { drawn.add(cb); return () => drawn.delete(cb); },
     project(p) { const r = project(p); return r; },
     hidden(points, slack, most) { return hidden(points, slack, most); },
     getView, setView, resetView, resize, dispose,
+    // ---- the shutter (see the top of the file) ----
+    setShutter(v) { expo.on = v; expo.guard.reset(); armWarm(); },
+    cut() { expo.cut = true; },
+    blurInfo() {
+      let I = expo.info;
+      if (shot.valid && shot.version !== camVersion && G && !lost && !disposed && !inDraw) {   // the frame about to be drawn
+        updateMatrices();
+        const P = planFrame(performance.now(), expo.peek);
+        I = { blurActive: P.n > 0, moments: P.n, travel: P.travel, gap: P.gap, capped: P.n > 0 && P.capped, why: P.why };
+      }
+      return { ok: expo.ok !== false && !!(G && G.addP && G.outP), on: shutterOn(), blurActive: I.blurActive, moments: I.moments, travel: I.travel,
+        gap: I.gap, capped: I.capped, most: mostMoments(), why: I.why, warm: expo.warm, draws: expo.draws, smears: expo.smears };
+    },
+    projectStart(p) { return shot.exposed ? projectWith(expo.pv0, p) : null; },
     get reducedMotion() { return still; },
     get lost() { return lost; },
   };
@@ -2174,4 +2821,7 @@ export const __test = { qMul, qAxisAngle, qNormalize, qSlerp, qToMat3, cameraMat
   makeProbeScratch, probeSheets, PROBE, LINE_VS, LINE_FS, SURF_VS, SURF_FS, shapePrint, MAX_ANISO,
   sortTriangles, softLimit, packLines, LINE_STRIDE, FOV_Y, FIT_MARGIN, ZOOM_MIN, ZOOM_MAX,
   labelBox, clipLength, lineCover, projectSegments, chooseLabelSpots, makeLabelScratch, LABEL_GAP, LABEL_PAD, LABEL_CLEAR, LABEL_MARGIN, LABEL_W, LABEL_SPOTS, LABEL_WAIT,
-  LABEL_STYLE };
+  LABEL_STYLE,
+  // the shutter's pure parts
+  srgbToLin, linToSrgb, smearOf, LABEL_SMEAR_MIN, LABEL_FAINTEST, momentsFor, capFor, cameraBetween, screenTravel, exposureJitter, shiftCamera, exposedValue, createExposureGuard,
+  EXPOSE_GAP, EXPOSE_MOST, EXPOSE_BUDGET, EXPOSE_BLAME, EXPOSE_LEAST, EXPOSE_LAYERS, EXPOSE_MIN, EXPOSE_LADDER, EXPOSE_ADD_FS, EXPOSE_OUT_FS, FULL_VS };

@@ -8,6 +8,7 @@ import { createHelp, fade } from './guesthelp.js';
 import { createTurner, createSpinStepper, flingVelocity, SPIN_TAU, SPIN_TURN, SPIN_CATCH, qmul, qunit } from './turn.js';
 import { stampOf } from './release.js';
 import { defineFlag, flag } from './flags.js';
+import { getApi } from './api.js';
 import {
   buildUnfold, mapUnfold, mapLead, unfoldLines, unfoldPoints, paperOf, pageLook, mapTiling, tilingLines, layoutOf, stateWithLead,
   placeOnFigure, sheetIsSolid, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor, wordsAt, lineScale, stopOf, nextTarget, segmentSeconds, AT_STOP,
@@ -43,7 +44,15 @@ export function routeToPattern(lay, j, through = true, cut = true) {
   return pts;
 }
 const ROOM_FOLDING = 1.1, ROOM_PAGE = 1.02;
+// The page's shutter in frames (orbiflow.motion.set({ shutter }); 0: off, as a measuring tool's sharp pass asks): the
+// renderer's exposure of a turn follows it (render3d.js, "The shutter"). Where no page answers, it is on.
+const pageShutter = () => {
+  try { const m = getApi().motion, v = m && typeof m.get === 'function' ? m.get().shutter : undefined; return Number.isFinite(v) ? v : true; } catch (e) { return true; }
+};
+const HAND_WHEEL_MS = 150;           // a wheel turned over the Surface no longer ago than this is a hand on the picture
 const MARK_PX = 20;
+/** A mark's own size along the way it is smeared over, css px: its figure (markPath's 6.2 of the 18 its box of MARK_PX holds, twice). */
+const MARK_GLYPH = 2 * 6.2 * MARK_PX / 18;
 const SHUT_MS = 220;
 const RN = { fovY: R3.FOV_Y, margin: R3.FIT_MARGIN, zoomMin: R3.ZOOM_MIN, zoomMax: R3.ZOOM_MAX };
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -73,12 +82,23 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   let resting = false;                                       // (the rest at the tile, on the way to the pattern: holdTimer has its end)
   let frameT = 0, inFrame = false, wasPlaying = false, points = [], padFull = 0, feats = [], closing = false, endFade = null;
   const markEls = [];
+  let marksSmeared = 0;                    // how many marks the latest frame drew as a smear (for the checks)
   // Fallback damped quaternion flick-spin inertia (RUN_TAU = 500 ms) when Unfold drives its own renderer (!place).
   const turner = createTurner();
   const spin = createSpinStepper({ tau: SPIN_TAU, turn: SPIN_TURN });
   let spinRaf = 0, spinLastT = -Infinity;
   const dragPts = new Map();
   let dragMoved = 0, dragCrossed = false, dragLastDead = null, dragTrail = [], dragCaught = false;
+  // The hand on the Surface under this view (every pointer is the Surface's own): while one is down, or a wheel has
+  // just turned there, the camera's steps are a motion, which the renderer exposes; a step this view knows to be a
+  // jump (its own key for the first view) is drawn sharp. What nobody's hand moves is left to the renderer's own
+  // rule: it goes on from a motion, or it is a jump (render3d.js, "The shutter").
+  const hands = new Set();
+  let wheelAt = -1e9, jumpNext = false;
+  const howEye = () => {
+    if (jumpNext) { jumpNext = false; return 'cut'; }
+    return hands.size > 0 || performance.now() - wheelAt < HAND_WHEEL_MS || (typeof host.moving === 'function' && host.moving()) ? 'move' : undefined;
+  };
   function stopSpin(idle = false) {
     const was = spin.active() || !!spinRaf;
     spin.stop();
@@ -105,9 +125,8 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       if (!cur || !cur.q) { stopSpin(true); return; }
       const nextQ = qunit(qmul(st.dq, cur.q));
       turner.set(nextQ);
-      R.setView({ q: nextQ });
-      R.render();
-      placeMarks();
+      R.setView({ q: nextQ }, 'move');
+      renderNow();
       if (onFrame && Number.isFinite(t)) onFrame(t);
       if (st.more) spinRaf = requestFrame(tick);
       else stopSpin(true);
@@ -138,16 +157,32 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     padFull = Math.max(ROOM_FOLDING, Math.min(2, clear)) / ROOM_PAGE;
     return padFull;
   }
-  /** The page's marks at the points of the surface (marks.js), in their features' colours: set down where the renderer sees them. */
+  /**
+   * A frame of this view's asking: drawn, and the marks set down on it. (rendering: the renderer's word that it drew,
+   * onDraw in ensure(), is then not acted on a second time.)
+   */
+  let rendering = false;
+  function renderNow() {
+    rendering = true;
+    try { R.render(); } finally { rendering = false; }
+    placeMarks();
+  }
+  /**
+   * The page's marks at the points of the surface (marks.js), in their features' colours: set down where the renderer
+   * sees them. In a frame the renderer exposed (its shutter, render3d.js) a mark is drawn over the way its point went
+   * while the shutter was open, as the Surface's marks are (gl3.js, placeLabels): sharp beside a smeared sheet, it
+   * would be the one thing left that is seen as a row of copies.
+   */
   function placeMarks() {
     if (!els.labels) return;
     const look = lookNow();
     // (a mark behind a solid sheet is not seen, as no line is: his notes of Fri 11 Dec 2026, 22:03, "if they're
     //  behind, I shouldn't be able to see them", and 22:06, "make it, solid, no transparency")
     const behind = R && R.ok !== false && typeof R.hidden === 'function' && points.length && sheetIsSolid(scene) ? R.hidden(points.map((m) => m.p)) : null;
-    let i = 0;
+    let i = 0, smeared = 0;
     for (const m of points) {
       const s = R && R.ok !== false && !(behind && behind[i]) ? R.project(m.p) : null;
+      const s0 = s && typeof R.projectStart === 'function' ? R.projectStart(m.p) : null;
       let el = markEls[i];
       if (!el) {
         el = document.createElement('span'); el.className = 'fig-label unf-mark';
@@ -163,12 +198,18 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       const on = !!s && Number.isFinite(s[0] + s[1]) && m.alpha > 0.02;
       if (c.vis !== on) { c.vis = on; el.style.visibility = on ? '' : 'hidden'; }
       if (!on) continue;
-      const tf = `translate(${Math.round(s[0] * 4) / 4}px, ${Math.round(s[1] * 4) / 4}px) translate(-50%, -50%)`;
+      const sm = s0 && s0[2] ? R3.smearOf(s[0] - s0[0], s[1] - s0[1], MARK_GLYPH) : null;
+      const tf = sm
+        ? `translate(${Math.round((s[0] + s0[0]) * 2) / 4}px, ${Math.round((s[1] + s0[1]) * 2) / 4}px) translate(-50%, -50%)` + sm.tf
+        : `translate(${Math.round(s[0] * 4) / 4}px, ${Math.round(s[1] * 4) / 4}px) translate(-50%, -50%)`;
       if (c.tf !== tf) { c.tf = tf; el.style.transform = tf; }
-      const op = m.alpha >= 0.999 ? '' : String(Math.round(m.alpha * 1000) / 1000);
+      if (sm) smeared++;
+      const a = sm ? m.alpha * sm.opacity : m.alpha;
+      const op = a >= 0.999 ? '' : String(Math.round(a * 1000) / 1000);
       if (c.op !== op) { c.op = op; el.style.opacity = op; }
     }
     for (; i < markEls.length; i++) { const el = markEls[i]; if (el._c.vis) { el._c.vis = false; el.style.visibility = 'hidden'; } }
+    marksSmeared = smeared;
   }
   /** How much of each picture shows: the sheet and its marks, and the page's own figure under them. */
   function setAlpha(g, p) {
@@ -190,11 +231,10 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       if (!force && key === eyeKey) return;
       eyeKey = key;
       const e = eyeFor(place, cam, w / h, RN);
-      R.setView({ q: e.q, zoom: e.zoom });
+      R.setView({ q: e.q, zoom: e.zoom }, howEye());
       R.setFrame({ center: e.center, radius: e.radius }, true);
     } else if (!force) return;
-    R.render();
-    placeMarks();
+    renderNow();
   }
   /** The state as it stands, handed to the renderer, and the frame it asks for handed to the page. */
   function draw() {
@@ -371,7 +411,17 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     if (R) return;
     // (no layer of labels for the renderer: the points carry the page's marks, set down by placeMarks)
     const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-    R = createRenderer(els.canvas, { labelLayer: null, fast: coarse });
+    R = createRenderer(els.canvas, { labelLayer: null, fast: coarse, shutter: pageShutter });
+    // (a frame the renderer draws of its own accord, the still that follows a motion: the marks go sharp with it)
+    if (typeof R.onDraw === 'function') R.onDraw(() => { if (!rendering && (open || closing)) placeMarks(); });
+    const surfaceEl = (els.under || [])[0];
+    if (surfaceEl && typeof surfaceEl.addEventListener === 'function') {
+      const lift = (ev) => hands.delete(ev.pointerId);
+      surfaceEl.addEventListener('pointerdown', (ev) => { if (open) hands.add(ev.pointerId); }, { passive: true });
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) surfaceEl.addEventListener(type, lift, { passive: true });
+      surfaceEl.addEventListener('wheel', () => { if (open) wheelAt = performance.now(); }, { passive: true });
+      if (typeof window !== 'undefined') window.addEventListener('blur', () => hands.clear());
+    }
     let paceLastT = -Infinity, paceSeq = 0;
     const paceIds = new Map();
     timeline = createTimeline({
@@ -465,7 +515,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
           dragTrail.push({ x: p.x, y: p.y, t, s: stampOf(ev) });
           while (dragTrail.length > 2 && t - dragTrail[0].t > 120) dragTrail.shift();
           turner.turn(dx * SPIN_TURN, dy * SPIN_TURN, t);
-          R.setView({ q: turner.q });
+          R.setView({ q: turner.q }, 'move');
         } else if (dragPts.size >= 2) {
           dragMoved = 99;
           R.setView({ q: turner.q });
@@ -508,7 +558,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       else if (ev.key === 'ArrowLeft') { playToward('surface'); ev.preventDefault(); ev.stopPropagation(); }
       else if ((ev.key === '+' || ev.key === '=') && host.zoomBy) { host.zoomBy(1.2); ev.preventDefault(); ev.stopPropagation(); }
       else if ((ev.key === '-' || ev.key === '_') && host.zoomBy) { host.zoomBy(1 / 1.2); ev.preventDefault(); ev.stopPropagation(); }
-      else if (ev.key === '0' && host.resetView) { host.resetView(); ev.preventDefault(); ev.stopPropagation(); }
+      else if (ev.key === '0' && host.resetView) { jumpNext = true; host.resetView(); ev.preventDefault(); ev.stopPropagation(); }
     }, true);
   }
   /**
@@ -604,6 +654,8 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     pause() { if (!open) return; const wasResting = cancelHold(); if (timeline.isPlaying() || wasResting) pausePlay(wasResting); },
     /** The Surface's camera moved (a hand turned it, its zoom, its round arrow): the picture follows. */
     eye() { syncEye(false); },
+    /** The renderer's word on the frame it shows, or is about to draw: was it exposed, with how many moments, how far apart (render3d.js, R.blurInfo). */
+    blurInfo() { return R && typeof R.blurInfo === 'function' ? R.blurInfo() : null; },
     /** The page turned to night or to day: the sheet, the lines and the marks follow. */
     theme() { if (open && scene) { paperKey = ''; draw(); } },
     /** For the checks: where it stands and what it shows. */
@@ -628,7 +680,9 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         words: els.cap ? els.cap.textContent : '', drawn: !!(R && R.ok !== false), still: still(), dark: !!isDark(), help: !!(help && help.isOpen()), closing,
         // (solid: the sheet lets nothing show through it; stats.solid: the renderer drew it so, the nearest sheet alone, and sorted nothing; marksOf: the marks the surface has, seen or behind the sheet)
         solid: sheetIsSolid(scene), marksOf: points.length,
-        view: R ? R.getView() : null, stats: R && R.stats ? { triangles: R.stats.triangles, vertices: R.stats.vertices, frames: R.stats.frames, printUploads: R.stats.printUploads, solid: !!R.stats.solid, sortMs: R.stats.sortMs || 0 } : null,
+        view: R ? R.getView() : null, stats: R && R.stats ? { triangles: R.stats.triangles, vertices: R.stats.vertices, frames: R.stats.frames, printUploads: R.stats.printUploads, solid: !!R.stats.solid, sortMs: R.stats.sortMs || 0, moments: R.stats.moments || 0, cpuMs: R.stats.cpuMs || 0 } : null,
+        // (blur: the shutter's word on the frame shown: render3d.js, R.blurInfo; marksSmeared: the marks that frame drew over their ways)
+        blur: R && typeof R.blurInfo === 'function' ? R.blurInfo() : null, marksSmeared,
       };
     },
     /** For the checks: where the renderer sees a point of The Folding's world, and where the world's point it lies on is. */

@@ -18,6 +18,13 @@ import { createHelp, fade } from './guesthelp.js';
 import { createTurner, createSpinStepper, flingVelocity, SPIN_TAU, SPIN_TURN, SPIN_CATCH, qmul, qunit } from './turn.js';
 import { stampOf } from './release.js';
 import { watchModifiers, wheelIsPinch, wheelModHeld } from './wheel-route.js';
+import { getApi } from './api.js';
+
+// The page's shutter in frames (orbiflow.motion.set({ shutter }); 0: off, as a measuring tool's sharp pass asks): the
+// renderer's exposure of a turn follows it (render3d.js, "The shutter"). Where no page answers, it is on.
+const pageShutter = () => {
+  try { const m = getApi().motion, v = m && typeof m.get === 'function' ? m.get().shutter : undefined; return Number.isFinite(v) ? v : true; } catch (e) { return true; }
+};
 
 const rgbOf = (hex) => { const h = String(hex || '').replace('#', ''), v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h; const n = parseInt(v, 16); return Number.isFinite(n) && v.length === 6 ? [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : [0.4, 0.4, 0.45]; };
 
@@ -111,7 +118,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       if (!cur || !cur.q) { stopSpin(true); return; }
       const nextQ = qunit(qmul(st.dq, cur.q));
       turner.set(nextQ);
-      stage.R.setView({ q: nextQ });
+      stage.R.setView({ q: nextQ }, 'move');
       stage.R.render();
       watchKey = viewKey();
       if (onFrame && !busy && Number.isFinite(t)) onFrame(t);
@@ -138,6 +145,10 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   function ensureStage() {
     if (stage) return stage;
     stage = createStage(els.canvas, els.labels);
+    // (a turn or a zoom of the patch by hand is exposed over each frame's step, while the page's shutter is on; a
+    //  key's whole step and the first view are jumps, drawn sharp; a step of the zipping changes the shape, and is
+    //  drawn sharp too: render3d.js, "The shutter")
+    if (stage.R && typeof stage.R.setShutter === 'function') stage.R.setShutter(pageShutter);
     // (the stage follows the device's light or dark setting by itself; the page may be set the other way: say so after it)
     const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     if (mq && mq.addEventListener) mq.addEventListener('change', () => { syncTheme(); if (open && !busy) show(false); });
@@ -546,7 +557,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       if (v && v.q) {
         turner.set(v.q);
         turner.turn(0, ev.key === 'ArrowUp' ? 0.09 : -0.09, performance.now());
-        stage.R.setView({ q: turner.q });
+        stage.R.setView({ q: turner.q }, 'cut');
         stage.R.render();
         watchView();
         ev.preventDefault(); ev.stopPropagation();
@@ -557,7 +568,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       const v = stage.R.getView();
       if (v && v.q) {
         const nz = ev.key === '0' ? 1 : Math.max(0.5, Math.min(3.2, (v.zoom || 1) * (ev.key === '+' || ev.key === '=' ? 1.2 : 1 / 1.2)));
-        stage.R.setView({ q: v.q, zoom: nz });
+        stage.R.setView({ q: v.q, zoom: nz }, 'cut');
         stage.R.render();
         watchView();
         ev.preventDefault(); ev.stopPropagation();
@@ -590,7 +601,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       dragPts.clear(); dragTrail = [];
       syncTheme();
       stage.R.resize();
-      stage.R.setView({ az: 0, el: 55, zoom: 1 });
+      stage.R.setView({ az: 0, el: 55, zoom: 1 }, 'cut');
       { const v0 = stage.R.getView(); if (v0 && v0.q) turner.set(v0.q); }
       ticks();
       show(true);
@@ -628,9 +639,11 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     pos: () => pos,
     go, to, settle,
     /** The eye as the view opens with it (the Surface's round arrow, while this view is up). */
-    resetView() { if (!open || !stage) return; stopSpin(true); stage.R.setView({ az: 0, el: 55, zoom: 1 }); const v0 = stage.R.getView(); if (v0 && v0.q) turner.set(v0.q); stage.R.render(); watchView(); },
+    resetView() { if (!open || !stage) return; stopSpin(true); stage.R.setView({ az: 0, el: 55, zoom: 1 }, 'cut'); const v0 = stage.R.getView(); if (v0 && v0.q) turner.set(v0.q); stage.R.render(); watchView(); },
     /** The page turned to night or to day. */
     theme() { syncTheme(); if (open && !busy) show(false); },
+    /** The renderer's word on the frame it shows, or is about to draw: was it exposed, with how many moments, how far apart (render3d.js, R.blurInfo). */
+    blurInfo() { return stage && stage.R && typeof stage.R.blurInfo === 'function' ? stage.R.blurInfo() : null; },
     /**
      * For the checks: where it stands and what it shows. pre: how many of the steps put the pieces together;
      * pieces: how many pieces the patch opens in; apart: how many of them are not yet in place; names: what
@@ -641,7 +654,9 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       busy: !!busy, plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), zoom: stage && stage.R.getView ? stage.R.getView().zoom : 1, cap: els.cap.textContent,
       count: els.count ? els.count.textContent : '', rail: els.range ? { max: Number(els.range.max), value: Number(els.range.value), text: els.range.getAttribute('aria-valuetext') || '' } : null,
       ticks: els.ticks ? [...els.ticks.children].map((i) => i.style.background) : [], backDot: els.backDot && !els.backDot.hidden ? els.backDot.style.background : '', nextDot: els.nextDot && !els.nextDot.hidden ? els.nextDot.style.background : '',
-      help: !!(help && help.isOpen()), closing: els.root.dataset.closing === '1', spinning: spin.active(), q: stage && stage.R.getView ? stage.R.getView().q : null }),
+      help: !!(help && help.isOpen()), closing: els.root.dataset.closing === '1', spinning: spin.active(), q: stage && stage.R.getView ? stage.R.getView().q : null,
+      // (blur: the shutter's word on the frame shown; frames, moments: the renderer's count of frames and the last one's moments)
+      blur: stage && stage.R && typeof stage.R.blurInfo === 'function' ? stage.R.blurInfo() : null, frames: stage && stage.R && stage.R.stats ? stage.R.stats.frames : 0, moments: stage && stage.R && stage.R.stats ? stage.R.stats.moments || 0 : 0 }),
   };
   return api;
 }
