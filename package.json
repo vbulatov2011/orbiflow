@@ -30,6 +30,7 @@
     "perf:android": "node tools/perf/bench-android.mjs",
     "perf:ios": "node tools/perf/bench-ios.mjs",
     "perf:report": "node tools/perf/report-gen.mjs",
+    "perf:natural": "node tools/perf/motion-naturalness.mjs",
     "eval:telemetry": "node tools/perf/eval-fleet.mjs --suite telemetry --fail-on-error"
   },
   "devDependencies": {
