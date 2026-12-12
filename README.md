@@ -5,6 +5,7 @@ Interactive 2D orbifold flow and symmetry explorer — incompressible orbifold N
 - **GitHub Pages:** https://yaroslavvb.github.io/orbiflow/
 - **Spacesheep:** https://spacesheep.dev/@yaroslavvb/orbiflow
 - **Telemetry:** https://fn-telemetry.mathornament.workers.dev/
+- **Reports:** [Why you find the problems before the checks do](https://yaroslavvb.github.io/orbiflow/reports/why-you-find-problems-first/) (a meta-analysis, Fri 11 Dec 2026)
 
 ## Repository Layout
 
