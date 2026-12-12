@@ -7,9 +7,13 @@
 //   the stereographic chart     a little earlier and a little later is the same point turned back and on, and the
 //      turning                  picture there is what the eye had at this place then
 //   Peirce's square sliding     the whole picture slides: the same picture a little to either side
-// The picture is taken at the frame's own moment and averaged over the time the shutter stands open, half of it
-// before that moment and half after (so nothing depends on which way the turn is counted). A part of the turn
-// during which a place's point was on the far side of the globe has no picture, and is left out of the average.
+// The picture is taken at the frame's own moment and averaged over the way the picture came since the frame before:
+// from where each place's pattern stood then to where it stands now, and nothing ahead of that (the page has not
+// been there). The average is of light, not of the stored values: a bright scroll smeared over dark ground keeps
+// its light, as a thing that moves before the eye does. (Until Sat 12 Dec 2026 the window lay half before the
+// frame's moment and half after it, and the stored values were averaged as they stood: at Play x16 the scrolls
+// lost a quarter of their light, tools/perf/motion-naturalness.mjs, view clocks16.) A part of the turn during
+// which a place's point was on the far side of the globe has no picture, and is left out of the average.
 //
 // (Peirce's square with the sphere turning has no shutter: where a point of the sphere goes in the square is an
 // elliptic integral, which this pass does not have.)
@@ -28,21 +32,24 @@ uniform vec2 uSize;      // the picture, css pixels
 uniform vec3 uGeom;      // the chart's middle, and its scale (the globe's radius; the stereographic chart's unit)
 uniform int uMode;       // 0 the globe, 1 the stereographic chart, 2 a slide
 uniform vec3 uAxis;      // the turn's axis
-uniform float uAngle;    // the turn over the whole time the shutter is open (radians)
+uniform float uAngle;    // the turn the picture made since the frame before (radians): the shutter's whole way
 uniform vec2 uSlide;     // the slide over that time (css pixels)
 uniform float uTaps;
 varying vec2 vUv;
 vec3 turned(vec3 p, float a) { float c = cos(a), s = sin(a); return p * c + cross(uAxis, p) * s + uAxis * dot(uAxis, p) * (1.0 - c); }
+// (light for the average, and back: the other shutters' curve, sphere-gl.js and waves-gl.js)
+vec4 light(vec4 c) { return vec4(pow(max(c.rgb, vec3(0.0)), vec3(2.2)), c.a); }
+vec4 stored(vec4 c) { return vec4(pow(max(c.rgb, vec3(0.0)), vec3(1.0 / 2.2)), c.a); }
 void main() {
   vec2 s = vUv * uSize;
   vec4 acc = vec4(0.0);
   float n = 0.0;
   if (uMode == 2) {
-    for (int j = 0; j < 64; j++) {
+    for (int j = 0; j < 96; j++) {
       if (float(j) >= uTaps) break;
-      acc += texture2D(uTex, (s + ((float(j) + 0.5) / uTaps - 0.5) * uSlide) / uSize);
+      acc += light(texture2D(uTex, (s + ((float(j) + 0.5) / uTaps) * uSlide) / uSize));
     }
-    gl_FragColor = acc / uTaps;
+    gl_FragColor = stored(acc / uTaps);
     return;
   }
   vec2 q = (s - uGeom.xy) / uGeom.z;
@@ -57,16 +64,17 @@ void main() {
   // the farther the place is from the turn's axis, and in the stereographic chart the farther out it lies)
   float here = uAngle * length(cross(uAxis, p)) * (uMode == 0 ? uGeom.z : uGeom.z / max(0.02, 1.0 + p.z));
   float taps = clamp(ceil(here / 0.75), 4.0, uTaps);
-  for (int j = 0; j < 64; j++) {
+  for (int j = 0; j < 96; j++) {
     if (float(j) >= taps) break;
-    vec3 w = turned(p, ((float(j) + 0.5) / taps - 0.5) * uAngle);
+    // (from the frame's own moment back to the frame before: the place's point as it stood (j + 1/2) / taps of the way back)
+    vec3 w = turned(p, ((float(j) + 0.5) / taps) * uAngle);
     vec2 o;
     if (uMode == 0) { if (w.z < 0.0) continue; o = uGeom.xy + uGeom.z * vec2(w.x, -w.y); }
     else { if (w.z < -0.98) continue; o = uGeom.xy + (uGeom.z / (1.0 + w.z)) * vec2(w.x, -w.y); }
-    acc += texture2D(uTex, o / uSize);
+    acc += light(texture2D(uTex, o / uSize));
     n += 1.0;
   }
-  gl_FragColor = n > 0.0 ? acc / n : texture2D(uTex, vUv);
+  gl_FragColor = n > 0.0 ? stored(acc / n) : texture2D(uTex, vUv);
 }`;
 
 /**
@@ -159,7 +167,7 @@ export function createClocksShutter(under) {
     gl.uniform3f(loc.uAxis, ax[0], ax[1], ax[2]);
     gl.uniform1f(loc.uAngle, o.angle || 0);
     gl.uniform2f(loc.uSlide, o.slide ? o.slide[0] : 0, o.slide ? o.slide[1] : 0);
-    gl.uniform1f(loc.uTaps, Math.max(1, Math.min(64, Math.round(o.taps || 8))));
+    gl.uniform1f(loc.uTaps, Math.max(1, Math.min(96, Math.round(o.taps || 8))));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (!shown) { cv.hidden = false; shown = true; }
     return true;

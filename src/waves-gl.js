@@ -940,7 +940,9 @@ export function createWavesGL(overlayCanvas) {
         const bu = bp.u;
         const bef = shut.before;
         shutTurn = (shutTurn + 1) % 1024;
-        const tentT = shut.open > 1.25 ? 0.5 * shut.open : shut.open;
+        // The part of the step this frame is exposed over: the whole of it, and less only under a shutter set shorter
+        // than a frame or where a late frame's exposure is cut (the loop's `exposed`; `open` alone does not say it).
+        const tentT = Number.isFinite(shut.exposed) ? shut.exposed : (shut.open > 1.25 ? 0.5 * shut.open : shut.open);
         let travelPx = 0;
 
         gl.useProgram(bp.prog);
@@ -955,8 +957,12 @@ export function createWavesGL(overlayCanvas) {
           gl.uniform1f(bu.uRpx, G.Rpx);
           gl.uniform1i(bu.uChart, G.chartId);
           gl.uniform4f(bu.uUhp, G.y0, G.S, G.cosA, G.sinA);
+          // The shutter looks back: at a place it wants what stood there on the way from the frame before, and that
+          // is now farther on, where the step carried it. So the map given is the step itself (before -> now), and the
+          // taps walk from the place along it. (Until Sat 12 Dec 2026 the map was its inverse and the taps took what
+          // was still to come: the smear lay ahead of the picture by a frame, tools/perf/motion-naturalness.mjs.)
           const P = bef.M || picToDom.M, Q = picToDom.M;
-          mul3(inv3(P, scratchA), Q, scratchB);
+          mul3(inv3(Q, scratchA), P, scratchB);
           gl.uniformMatrix3fv(bu.uPrevFromNow, false, colMajor(scratchB));
           const d0 = Math.acosh(Math.max(1, scratchB[8]));
           const dRot = Math.abs(Math.atan2(scratchB[3] - scratchB[1], scratchB[0] + scratchB[4]));
@@ -964,17 +970,18 @@ export function createWavesGL(overlayCanvas) {
         } else if (K === 'E') {
           const Ge = view.euclidGeom, Vi = picToDom.Vi, Vb = bef.Vi || Vi;
           setEuclidUniforms(bu, view, chart, Ge);
-          const dV = (Vb[0] * Vb[4] - Vb[1] * Vb[3]) || 1;
-          const iv0 = Vb[4] / dV, iv1 = -Vb[1] / dV, iv3 = -Vb[3] / dV, iv4 = Vb[0] / dV;
-          const iDx = -(iv0 * Vb[2] + iv1 * Vb[5]), iDy = -(iv3 * Vb[2] + iv4 * Vb[5]);
-          gl.uniform4f(bu.uPrevVi0, iv0 * Vi[0] + iv1 * Vi[3], iv0 * Vi[1] + iv1 * Vi[4], iv0 * Vi[2] + iv1 * Vi[5] + iDx, 0);
-          gl.uniform4f(bu.uPrevVi1, iv3 * Vi[0] + iv4 * Vi[3], iv3 * Vi[1] + iv4 * Vi[4], iv3 * Vi[2] + iv4 * Vi[5] + iDy, 0);
+          // (the step itself, before -> now, as on the hyperbolic plane above: inv(Vi) Vb)
+          const dV = (Vi[0] * Vi[4] - Vi[1] * Vi[3]) || 1;
+          const iv0 = Vi[4] / dV, iv1 = -Vi[1] / dV, iv3 = -Vi[3] / dV, iv4 = Vi[0] / dV;
+          const iDx = -(iv0 * Vi[2] + iv1 * Vi[5]), iDy = -(iv3 * Vi[2] + iv4 * Vi[5]);
+          gl.uniform4f(bu.uPrevVi0, iv0 * Vb[0] + iv1 * Vb[3], iv0 * Vb[1] + iv1 * Vb[4], iv0 * Vb[2] + iv1 * Vb[5] + iDx, 0);
+          gl.uniform4f(bu.uPrevVi1, iv3 * Vb[0] + iv4 * Vb[3], iv3 * Vb[1] + iv4 * Vb[4], iv3 * Vb[2] + iv4 * Vb[5] + iDy, 0);
           const rvNow = (Ge && Ge.riemannView) || DEFAULT_RIEMANN;
           const rvPrev = bef.riemannView || DEFAULT_RIEMANN;
           toColMajor3(rvPrev, mat2);
           gl.uniformMatrix3fv(bu.uPrevRiemannT, false, mat2);
           const lpDelta = Number.isFinite(bef.lpPanY) && Ge && Number.isFinite(Ge.lpLogCenter) ? (bef.lpPanY - Ge.lpLogCenter) : 0;
-          gl.uniform1f(bu.uLpPanDelta, lpDelta);
+          gl.uniform1f(bu.uLpPanDelta, -lpDelta);
           const scE = (Ge && Ge.chartId === 2 && Ge.Rpx && Ge.stereoR) ? (2 * Ge.Rpx / Ge.stereoR) : view.scaleE;
           const dPan = Math.hypot(Vi[2] - Vb[2], Vi[5] - Vb[5]) * scE;
           const dRot = Math.abs(Math.atan2(Vi[3], Vi[0]) - Math.atan2(Vb[3], Vb[0])) * 0.4 * Math.hypot(W, H);
@@ -990,9 +997,10 @@ export function createWavesGL(overlayCanvas) {
           gl.uniform1f(bu.uSphereScale, Gs.S);
           gl.uniform2f(bu.uPeircePan, Gs.ox, Gs.oy);
           const prevPan = bef.peircePan || [Gs.ox, Gs.oy];
-          gl.uniform2f(bu.uPrevPeircePan, prevPan[0], prevPan[1]);
-          // mat = V * Vb^T so GLSL mat * pScreen computes Vb * V^T * pScreen = pScreenPrev
-          mul3(V, toColMajor3(Vb, scratchA), mat);
+          // (the step itself here too: the square's slide carried on by as much again, and the turn before -> now)
+          gl.uniform2f(bu.uPrevPeircePan, 2 * Gs.ox - prevPan[0], 2 * Gs.oy - prevPan[1]);
+          // mat = Vb * V^T so GLSL mat * pScreen computes V * Vb^T * pScreen: where what stood at pScreen a frame ago stands now
+          mul3(Vb, toColMajor3(V, scratchA), mat);
           gl.uniformMatrix3fv(bu.uPrevFromNow, false, mat);
           const tr = V[0] * Vb[0] + V[1] * Vb[1] + V[2] * Vb[2] + V[3] * Vb[3] + V[4] * Vb[4] + V[5] * Vb[5] + V[6] * Vb[6] + V[7] * Vb[7] + V[8] * Vb[8];
           const ang = Math.acos(Math.max(-1, Math.min(1, 0.5 * (tr - 1))));
@@ -1017,8 +1025,14 @@ export function createWavesGL(overlayCanvas) {
           n1 = Math.max(2, Math.min(16, Math.ceil(effTravel / 2)));
           n2 = 0;
         }
+        // One frame's way, evenly: the first pass lays n1 moments along the step, a pitch of step / n1 apart, and the
+        // second fills one pitch with n2 more, so the n1 * n2 moments stand at equal distances and reach over the whole
+        // step: the next frame's begin where this one's end, with no gap and none shown twice. (Two passes of the
+        // whole step each made a tent over two steps, the older of them never travelled, whose moments bunch in the
+        // middle and stand apart at the ends: copies. And a first pass of n1 / (n1 + 1) of the step, as this stood for
+        // an hour on Sat 12 Dec 2026, left a pitch of every step unshown.)
         const open1 = tentT;
-        const open2 = useTwoPass ? tentT : 0;
+        const open2 = useTwoPass ? tentT / n1 : 0;
 
         const runBlurDraw = (srcTex, dstFbo, passOpen, passTaps, passJitter) => {
           gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);

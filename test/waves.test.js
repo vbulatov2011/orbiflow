@@ -453,9 +453,27 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
     const { set } = setOf(sig);
     assert.ok(set.gap < 0.032 && set.sites[0].reach <= 0.72 + 1e-9, `${sig}: fine spherical ripple gap=${set.gap} reach=${set.sites[0].reach}`);
   }
-  // 2-pass coprime tent blur matches fluid-gl FWHM (open1=tentT, open2=tentT), prewarms shaders, pools FBOs, and exposes blurInfo/stats.
-  assert.ok(gl.includes('const tentT = shut.open > 1.25 ? 0.5 * shut.open : shut.open;'), 'tentT normalizes open > 1.25');
-  assert.ok(gl.includes('const open1 = tentT;') && gl.includes('const open2 = useTwoPass ? tentT : 0;'), '2-pass tent uses full tentT per pass');
+  // The shutter is one frame's real way, looked back along (Sat 12 Dec 2026; until then two passes of the whole
+  // step each made a tent over two steps whose moments bunched, and the taps took what was still to come: the
+  // measure, tools/perf/motion-naturalness.mjs, put the smear a frame ahead of the picture). Its two passes lay
+  // n1 * n2 moments at equal distances over the one step. It prewarms shaders, pools FBOs, and exposes blurInfo/stats.
+  assert.ok(gl.includes('const tentT = Number.isFinite(shut.exposed) ? shut.exposed : (shut.open > 1.25 ? 0.5 * shut.open : shut.open);'), 'the exposure is the part of the step the loop names, else half of an open over 1.25');
+  assert.ok(gl.includes('const open1 = tentT;') && gl.includes('const open2 = useTwoPass ? tentT / n1 : 0;'), 'the two passes lay their moments evenly over the whole of one step');
+  {
+    // the moments the two passes make together, as the shader lays them (tau = open * (j + 0.5) / taps in each)
+    for (const n1 of [5, 7, 9, 11, 13, 15]) {
+      const n2 = n1 + 1, T = 1, open1 = T, open2 = T / n1, at = [];
+      for (let j = 0; j < n1; j++) for (let k = 0; k < n2; k++) at.push(open1 * (j + 0.5) / n1 + open2 * (k + 0.5) / n2);
+      at.sort((a, b) => a - b);
+      const pitch = T / (n1 * n2);
+      for (let i = 1; i < at.length; i++) assert.ok(Math.abs(at[i] - at[i - 1] - pitch) < 1e-9, `n1=${n1}: moment ${i} stands a pitch from the one before`);
+      // the frame before lays the same moments a step further back: its first comes one pitch after this frame's last
+      assert.ok(Math.abs((at[0] + T) - at[at.length - 1] - pitch) < 1e-9, `n1=${n1}: no gap and no overlap between two frames`);
+      assert.ok(at[0] > 0 && at[at.length - 1] < T + 0.5 * T / n1 + 1e-9, `n1=${n1}: nothing ahead of the picture, and the lag is half a pitch of the first pass`);
+    }
+  }
+  assert.ok(gl.includes('mul3(inv3(Q, scratchA), P, scratchB);') && gl.includes('mul3(Vb, toColMajor3(V, scratchA), mat);') && gl.includes('gl.uniform1f(bu.uLpPanDelta, -lpDelta);'), 'the taps walk the step from before to now (behind the picture), on all three geometries');
+  assert.doesNotMatch(gl, /mul3\(inv3\(P, scratchA\), Q, scratchB\)/, 'no tap takes what is still to come');
   assert.ok(gl.includes('stageProgramSpec') && gl.includes('shutPool') && gl.includes('shutTmpPool'), 'prewarms blur shaders and pools FBOs');
   assert.ok(gl.includes('blurInfo:') && gl.includes('shutTaps:') && gl.includes('fboPasses:') && gl.includes('compiles:'), 'reports shutter and compile telemetry');
 });

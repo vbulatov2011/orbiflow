@@ -29,6 +29,7 @@ import { projectEuclidInto } from './euclid-chart.js';
 import { buildClocks, clockCopies, clockPhase, clockColour, fillRungs, fillShare, SCROLLS, CLOCK_NODES, CLOCK_PERIOD } from './clocks.js';
 import { drawClockMesh, warmClockMesh } from './clocks-mesh-gl.js';
 import { createClocksShutter } from './clocks-shutter-gl.js';
+import { exposureSpan } from './chain-gl-geom.js';
 
 // What is drawn of a copy goes by its size on the screen alone (its reach, in css pixels), the same whether the
 // picture stands or moves: his note of Fri 11 Dec 2026, 11:54, "when I'm scrolling things are appearing and
@@ -1174,7 +1175,10 @@ export function createClocksView(deps) {
     // (the turn a second: sphere-gl.js, sphereDeltaOmega, { wx, wy, wz, radPerSec }. And the time the shutter counts
     // for, as the pane's own sphere has it: half of a shutter that stands open longer than a frame)
     const chart = disc.sphereChart, om = motion.omega, w = om && om.radPerSec > 0 ? om.radPerSec : 0;
-    const open = motion.frameT > 0 && motion.open > 1.25 * motion.frameT ? 0.5 * motion.open : motion.open;
+    // (the shutter's way is the frame's own step, the turn the picture really made since the frame before it: a
+    // frame that came late has a longer way, none is longer than what was travelled, and a shutter set to less
+    // than a frame is shorter than the step. One reading for every shutter: exposureSpan, chain-gl-geom.js)
+    const open = exposureSpan(motion);
     let mode = 2, travel = 0, axis = null, angle = 0, slide = null;
     if (chart === 'peirce') {
       // (the sphere itself turning in Peirce's square: no shutter here for that)
@@ -1192,7 +1196,7 @@ export function createClocksView(deps) {
     const size = paneSize();
     clear(size, true);
     const most = mode === 1 ? travel * 0.5 * (1 + (G.rVis || 1) * (G.rVis || 1)) : travel;
-    const taps = Math.max(6, Math.min(64, Math.ceil((most * ramp) / 0.75)));
+    const taps = Math.max(6, Math.min(96, Math.ceil((most * ramp) / 0.75)));
     const opts = {
       W: size.W, H: size.H, mode, geom: [G.cx, G.cy, mode === 0 ? G.Rpx : G.S], axis, angle: angle * ramp,
       slide: slide ? [slide[0] * ramp, slide[1] * ramp] : null, taps,
