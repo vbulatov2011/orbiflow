@@ -682,7 +682,7 @@ test('532 globe shares only fully visible scrolls between the empty fill and the
     canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null, getDisc: () => disc,
   });
   view.setOn(true);
-  const copies = clockCopies(set, () => 1), M = SCROLLS[2];
+  const copies = clockCopies(set, () => 1);
   for (const angle of [0, 0.24]) {
     const c = Math.cos(angle), s = Math.sin(angle);
     m.st.view = [c, 0, s, 0, 1, 0, -s, 0, c];
@@ -691,9 +691,14 @@ test('532 globe shares only fully visible scrolls between the empty fill and the
     assert.ok(fill && edge && fill.arcs.length > 0 && edge.points.length > 0);
     assert.equal(edge.arcs.length, 0, 'the hidden side closes along the horizon without outlining it');
     for (const arc of fill.arcs) assert.deepEqual(arc, [G.cx, G.cy, G.Rpx]);
+    // (which fineness of the scroll's outline the view draws goes by the scroll's size on the screen, and the
+    // scroll's size by its piece's room: it is read off the first shared path, not written down here)
+    assert.ok(fill.shared.length > 0);
+    const lod = SCROLLS.findIndex((S) => S.n + 1 === fill.shared[0].points.length), M = SCROLLS[lod];
+    assert.ok(lod >= 0, 'the shared outline is one of the scroll\'s own');
     const whole = [];
     for (const copy of copies) {
-      const P = mul3(m.st.view, copy.M), body = set.bodies[2].map(x => apply3(P, x));
+      const P = mul3(m.st.view, copy.M), body = set.bodies[lod].map(x => apply3(P, x));
       if (body.every(p => p[2] >= 0)) whole.push(body);
     }
     assert.ok(whole.length > 0);
