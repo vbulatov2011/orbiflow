@@ -1999,3 +1999,219 @@ His eye on the iPad is the test of how it reads.
 **Waiting for his look.** On the iPad he spoke from, the pencil on:
 https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&tc=c6.3.3_t2.1.0 (a stroke: its copy in the other colour
 at once, its copies across the mirror three seconds later).
+
+## Fri 11 Dec 2026, 18:10, spoken: the title's row holds the title alone
+
+> Feedback for OrbiFlow: The two left and right arrows and the question mark in the main interface should be removed
+
+**Telemetry**, 18:06 to 18:14 (38 episodes):
+
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` ·
+  scrolls · globe, zoom 1 to 1.71, picture 1872x1740; 11 episodes, 59 skips, 3 pops, ghost 0.9, soft; print-menu,
+  drag, surface-turn, view, unfold
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `2*2` · scrolls
+  · globe, zoom 0.5, picture 1872x1740; 1 episode, 9 skips, 1 pop, ghost 0.9, soft; zoom-pinch
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · scrolls
+  · plane, zoom 1.05 to 2.68, picture 1872x1740; 2 episodes, 4 skips, 3 pops, ghost 0.9; zoom-pinch
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · clocks
+  · plane, zoom 0.35 to 1.02, picture 1872x1740 and 1870x1738; 3 episodes, 2 skips, 0 pops, ghost 0.9; print-menu,
+  zoom-pinch, view
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · jets ·
+  plane, zoom 0.35 to 1, picture 1870x1738; 6 episodes, 46 skips, 5 pops, ghost 1.93, blurry; print-menu, turn,
+  ambient, drag
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` · jets ·
+  globe, zoom 1.71, picture 1870x1738; 1 episode, 6 skips, 0 pops, soft; print-menu
+- and 6 more views
+- nearest to the note: episode 12128 on iPad · Chrome 159 · GPU, ended 18:10:49, `*532` · scrolls · globe, 5 skips
+  and 0 pops in 525 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*532&print=scrolls&marks=0&v=-0.7871036_0.5234729_0.0081429_0.326156&eye=-1.708_0.032_1_-0.41
+  . Replay: `node tools/repro-episode.mjs 12128`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797041205000&bucketTo=1797041685000&compact=1&limit=200`
+
+**The class.** The page's keys, by where they stand: the title's row at every width (his five screens, the
+compact page, Spacesheep's frame). And what the three keys did, so that nothing is left without a way: the walk
+through the famous orbifolds (the arrow keys; a swipe across the head), and the two topics the question mark's
+note led to.
+
+**Built.** The two arrows after the title, the question mark and the note it opened are gone from the page, with
+their styles and their code (`src/page.template.html`, `src/page.css`, `src/page-ui-input.js`, `src/page.js`). The
+title's row is the title. The arrow keys and a swipe across the head still walk the book. The two topics
+("Orbifold notation", "Pairs of pants") are cards of the ⓘ sheet, as they were: the first from every card's foot,
+the second from the cut's part of a card.
+
+**Narrowed, and why.** The paragraph of the note ("What you see. Type any 2-orbifold signature ...") is on the
+page no more: the page has no other place for a paragraph (principle 9), and he asked for the key to go.
+
+**His history with these keys**, which the checks now say: the question mark went once before at his word (4 Dec:
+"I probably don't need the question mark next to the toy") and came back with the move to this repository; the
+arrows were his own ask of Sun 6 Dec ("a very faint user interface to go to next previous").
+
+**Waiting for his look** on the iPad in Chrome: [∗532](https://yaroslavvb.github.io/orbiflow/#k=*532&print=scrolls&marks=0).
+
+**His to judge.** Whether the walk through the book needs a key on a screen with no keyboard, now that only a
+swipe across the head does it there.
+
+## Fri 11 Dec 2026, 18:11, spoken: a surface that is its own tile does not rest at the tile
+
+> Feedback for OrbiFlow. In the unfolding page, there are some shapes which don't need unfolding. So for instance,
+> the star 532, in that case, drop the little pause, and basically you'll, you'll go directly from surface to tile,
+> and then go start tiling without pausing at the tile. the pause only needs for the [surfaces|surface as|surface as
+> wire.] where I need to do some cuts.
+
+**Telemetry**, 18:07 to 18:15 (40 episodes):
+
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` ·
+  scrolls · globe, zoom 1 to 1.71, picture 1872x1740; 11 episodes, 59 skips, 3 pops, ghost 0.9, soft; print-menu,
+  drag, surface-turn, view, unfold
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `2*2` · scrolls
+  · globe, zoom 0.5, picture 1872x1740; 1 episode, 9 skips, 1 pop, ghost 0.9, soft; zoom-pinch
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · scrolls
+  · plane, zoom 1.05 to 2.68, picture 1872x1740; 2 episodes, 4 skips, 3 pops, ghost 0.9; zoom-pinch
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · clocks
+  · plane, zoom 0.35 to 1.02, picture 1872x1740 and 1870x1738; 3 episodes, 2 skips, 0 pops, ghost 0.9; print-menu,
+  zoom-pinch, view
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` · jets ·
+  globe, zoom 1.71, picture 1870x1738; 1 episode, 6 skips, 0 pops, soft; print-menu
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` · chain
+  · globe, zoom 0.63 to 1.71, picture 1872x1740; 8 episodes, 8 skips, 6 pops, ghost 0.98, soft; catalog,
+  surface-turn, tab, info, turn
+- and 6 more views
+- nearest to the note: episode 12130 on iPad · Chrome 159 · GPU, ended 18:11:17, `*532` · scrolls · globe, 10 skips
+  and 0 pops in 540 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*532&print=scrolls&marks=0&v=-0.7871036_0.5234729_0.0081429_0.326156&eye=-0.03_0.549_1_0.156&tab=surface&unf=0
+  . Replay: `node tools/repro-episode.mjs 12130`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797041241000&bucketTo=1797041721000&compact=1&limit=200`
+
+**The class.** Every unfolding in which nothing is cut: the surface is its own tile, and its first leg only takes
+it off the page's figure. By engine: a kaleidoscope of the sphere (`∗532`, his), of the plane (`∗333`), of the
+hyperbolic plane (`∗237`), a wedge between two mirrors (`∗5•`) and a strip between two (`∗∞∞`). The page knows
+them by one fact, that the scene's fold takes no time.
+
+**Built.** One press takes such a surface from its figure through the tile to the pattern with no rest: the rest
+of 0.9 s at the tile (his note of Thu 10 Dec, 17:29: "Maybe there is like a pause in the middle before the
+tiling") is kept for a surface that is cut and opened (`routeToPattern` in `src/unfoldview.js`).
+
+**Narrowed, and why.** The two legs are still two: each eases to a stop and from one, so the journey stands at
+the tile for a few frames and no more. One leg through the tile would have run the first leg at the tiling's
+pace.
+
+**Waiting for his look** on the iPad in Chrome: [∗532, Unfold](https://yaroslavvb.github.io/orbiflow/#k=*532&print=scrolls&marks=0&tab=surface).
+
+**His to judge.** Whether the second and a half in which the sheet comes up on the plate, with nothing moving,
+still reads as a pause on these.
+
+## Fri 11 Dec 2026, 18:12, spoken: the unfolded globe turns about itself
+
+> Feedback for OrbiFlow. in the pattern view, I got a pattern, and when I'm spinning with my fingers, the sphere is
+> not centered, so it's wobbling. I should spin it in the same... It should spin in the exact same way as, the other
+> spheres. I don't like the wobble
+
+**Telemetry**, 18:08 to 18:16 (40 episodes):
+
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` ·
+  scrolls · globe, zoom 1 to 1.71, picture 1872x1740; 11 episodes, 59 skips, 3 pops, ghost 0.9, soft; print-menu,
+  drag, surface-turn, view, unfold
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` · jets ·
+  globe, zoom 1.71, picture 1870x1738; 1 episode, 6 skips, 0 pops, soft; print-menu
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` · chain
+  · globe, zoom 0.63 to 1.71, picture 1872x1740; 8 episodes, 8 skips, 6 pops, ghost 0.98, soft; catalog,
+  surface-turn, tab, info, turn
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `333333` ·
+  chain · uhp, zoom 1, picture 1872x1740; 1 episode, 0 skips, 0 pops; catalog
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `2*2` · scrolls
+  · globe, zoom 0.5, picture 1872x1740; 1 episode, 9 skips, 1 pop, ghost 0.9, soft; zoom-pinch
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · scrolls
+  · plane, zoom 1.05 to 2.68, picture 1872x1740; 2 episodes, 4 skips, 3 pops, ghost 0.9; zoom-pinch
+- and 5 more views
+- nearest to the note: episode 12134 on iPad · Chrome 159 · GPU, ended 18:12:31, `*532` · scrolls · globe, 18 skips
+  and 0 pops in 685 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*532&print=scrolls&marks=0&v=-0.7871036_0.5234729_0.0081429_0.326156&eye=-0.315_0.799_1_-0.803&tab=surface&unf=1
+  . Replay: `node tools/repro-episode.mjs 12134`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797041305000&bucketTo=1797041785000&compact=1&limit=200`
+
+**The class.** His words say "the pattern view"; the address of his view is Unfold on `∗532` with its whole
+pattern made (`unf=1`), which is a globe. So: every surface of the sphere that unfolds, at the end of its
+journey, under a turn of the fingers.
+
+**The fault.** The eye turns the picture about the middle of its frame. Over the whole pattern that frame was
+grown from the page's figure's, to hold the figure's place and the globe both: its middle stood 15 % of the
+globe's radius off the globe's middle on `∗532`, and up to 66 % on `2∗`. By the picture, four drags of the pointer
+moved the middle of the globe's picture 15 to 21 px on `∗532` (4 % of its width) and up to 55 px on `22` (12 %).
+
+**Built.** Over the whole pattern the eye's frame is the globe's own, about the globe's middle, with the
+picture's room round it (`eyeOverPatternSph` in `src/unfold-sph.js`). The frame still only widens on its way
+there, by little at a step. The same four drags now move the globe's picture 0 to 1.5 px, and the globe is drawn
+larger (539 px across where it was 512).
+
+**Waiting for his look** on the iPad in Chrome: [∗532 unfolded, turn it](https://yaroslavvb.github.io/orbiflow/#k=*532&print=scrolls&marks=0&tab=surface&unf=1).
+
+**Not tried.** Two fingers; his iPad. The measure is a mouse's drag in headless Chrome.
+
+## Fri 11 Dec 2026, 18:15, spoken: the cuts' cards are tabs wherever there is more than one
+
+> [And|Okay, feedback|Feedback] to Orbiflow. I'm doing the cuts of three three, three three, three three, and I have
+> to scroll to select the cuts. I want the tabbed interface like it's done on the phone, where I can switch between
+> different controls.
+
+**Telemetry**, 18:11 to 18:19 (38 episodes):
+
+- his words name the phone: its views come first
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 6 episodes, 0 skips, 0 pops; tab-return (nobody at it)
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `333333` ·
+  chain · klein, zoom 0.73, picture 1872x1740 and 796x656; 8 episodes, 17 skips, 35 pops, ghost 1.14; tab, drag,
+  slide, view, surface-drag
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `333333` ·
+  chain · uhp, zoom 1, picture 1872x1740; 1 episode, 0 skips, 0 pops; catalog
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` · chain
+  · globe, zoom 0.63 to 1.71, picture 1872x1740; 8 episodes, 8 skips, 6 pops, ghost 0.98, soft; catalog,
+  surface-turn, tab, info, turn
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` · jets ·
+  globe, zoom 1.71, picture 1870x1738; 1 episode, 6 skips, 0 pops, soft; print-menu
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` ·
+  scrolls · globe, zoom 1 to 1.71, picture 1872x1740; 7 episodes, 37 skips, 2 pops, ghost 0.9, soft; print-menu,
+  drag, surface-turn, view
+- and 5 more views
+- nearest to the note: episode 12151 on iPad · Chrome 159 · GPU, ended 18:15:22, `333333` · chain · klein, 2 skips
+  and 3 pops in 234 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=333333&p=12a.34b.05c.acb&c=3.84969_-0.468_1/3.84969_0.369_2/3.84969_0_3&chart=klein&print=chain&marks=0&a=1.0472_0_-2.0944_0_0_-1.0472&v=3_0.7483274931_0.9480548414_-1.0383696336&z=0.728&eye=-2.923_-0.182_1_2.102&g=abc-x-nzz000r00000000r00nzzi00r00.a12-0-zzzi00r00600000r00600i00r00.b34-0-zzzi00r00600000r00600i00r00.c05-0-zzzi00r00600i00r00600000r00_ai00bi00c000&tab=surface
+  . Replay: `node tools/repro-episode.mjs 12151`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797041484000&bucketTo=1797041964000&compact=1&limit=200`
+
+**The class.** The cards of the cuts, at every width: his words name the phone as the pattern ("like it's done
+on the phone"), and the telemetry has him on the iPad on `333333` with three cuts, where the third card was
+below the screen. So: every page that is not the phone's compact one (the laptop, the iPad in both browsers,
+Spacesheep's frame), and every count of cuts.
+
+**Built.** With more than one cut the cards are one card with a tab for each cut on one line: one open, with its
+target, Join, Length and Twist, the others their tabs alone. A press on a tab opens its card and does nothing
+else. With one cut the card is a card, as it was. On the phone nothing changes: it is the same styles and the
+same press (`html.cut-tabs` in `src/page.css`, `syncOpen` in `src/page.js`).
+
+**Waiting for his look** on the iPad in Chrome: [333333, three cuts](https://yaroslavvb.github.io/orbiflow/#k=333333&p=12a.34b.05c.acb&c=3.84969_-0.468_1/3.84969_0.369_2/3.84969_0_3&chart=klein&print=chain&marks=0).
+
+**His to judge.** That two cuts are tabs too on a screen with room for both cards: his words ask for the tabs,
+and the reading "only when the cards would not fit" was not taken, since it would change the page with the
+window's height.
+
+**Checked** (the four notes of 18:10 to 18:15 together), on the mini, in headless Chrome. The unit suite: 1586
+of 1586. The ratchet over every section, twice: first on main's `3b6011f` (2238 checks, 86 failing, 5 of them
+new: the checks that asked for the cuts' cards one under another on a wide page, his notes of 5 and 6 Dec,
+which are brought to his word of 18:15), then on main's newest, `9af9f43`, with the other sessions' work of
+that hour under it: 2264 checks in 155 sections, 82 failing, each named in the baseline, none new. Nine checks
+of the title's row that had failed since the question mark came back with the move pass again, and the baseline
+is 13 names shorter. A new section of `tools/check.mjs` for the four, 8 of 8: the title's row at each of his
+five screens; one press on a surface of each engine that is its own tile, watched frame by frame (no frame of
+rest; `237`, which is cut, rests 54 frames); the unfolded globe under four drags on `∗532`, `532`, `3∗2`, `22`,
+`∗` (its middle moved 1 px at most); the tabs at his three wide screens (three tabs 64 px wide on one line, the
+card on the screen with nothing to scroll, a press, the slider, two cuts, one cut) and at his two phones.
+`test/unfold-sph.test.js` holds the last frame's middle to the globe's on all 22 spherical surfaces of the
+tests, and failed on the code before; `test/unfold-through.test.js` has the route without a rest. The checks
+that asked for the arrows now ask for the title alone and walk the book by the keys. Stills at the iPad's size,
+the laptop's and the Pixel 10's of `333333` with its three cuts and of `∗532`: looked at.
+
+**Not tried.** His devices; WebKit; a hand.

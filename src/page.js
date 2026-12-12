@@ -708,18 +708,27 @@ function setDecompose(on, quiet = false) {
   if (!quiet) { address(); if (on) chromeUI.reveal($('bench')); }
 }
 
-let toy = false, toyAsked = false, openCut = null;
+let toy = false, toyAsked = false, openCut = null, tabs = false;
 const phoneMq = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 600px)') : null;
 const toyDue = () => toyAsked || (!!phoneMq && phoneMq.matches && decomposing);
+/**
+ * The cuts' cards as tabs: one card open, the others its tabs on one line. So on the phone's compact page (toy), and
+ * on every other page that has more than one cut (html.cut-tabs, page.css): his note of Fri 11 Dec 2026, 18:15, from
+ * the iPad on 333333 with three cuts, "I have to scroll to select the cuts. I want the tabbed interface like it's
+ * done on the phone, where I can switch between different controls". One cut is one card, as it was.
+ */
+const cardsAreTabs = () => toy || tabs;
 function syncOpen() {
   const cards = [...$('cards').querySelectorAll('.card')];
+  const want = !toy && cards.length >= 2;
+  if (want !== tabs) { tabs = want; rootEl.classList.toggle('cut-tabs', want); }
   let at = cards.findIndex((c) => c.dataset.cut === String(openCut));
   if (at < 0) at = cards.length - 1;
   cards.forEach((c, i) => {
     const on = i === at, pickEl = c.querySelector('.card-pick');
     c.dataset.open = on ? '1' : '0';
     if (!pickEl.dataset.title) pickEl.dataset.title = pickEl.title;
-    if (toy) { pickEl.setAttribute('aria-expanded', String(on)); pickEl.title = on ? pickEl.dataset.title : `${pickEl.getAttribute('aria-label') || 'Cut ' + (i + 1)}. Open it: its Length${c.querySelectorAll('.row').length > 1 ? ' and its Twist' : ''}`; }
+    if (cardsAreTabs()) { pickEl.setAttribute('aria-expanded', String(on)); pickEl.title = on ? pickEl.dataset.title : `${pickEl.getAttribute('aria-label') || 'Cut ' + (i + 1)}. Open it: its Length${c.querySelectorAll('.row').length > 1 ? ' and its Twist' : ''}`; }
     else { pickEl.removeAttribute('aria-expanded'); pickEl.title = pickEl.dataset.title; }
   });
 }
@@ -836,7 +845,7 @@ function unfoldUp(at = null, quiet = false) {
   return opened;
 }
 
-let chosenCard = null, bookWalks = () => false, bookSync = () => {};
+let chosenCard = null, bookWalks = () => false;
 function aboutNow() {
   if (!m) return null;
   const sig = sigOf(m);
@@ -1750,7 +1759,6 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (skipLog) skipLog.onViewChange('orbifold');
   if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   markViewSwitch();
-  bookSync();
   schedulePlayWarm(420);
 }
 
@@ -1864,13 +1872,13 @@ function setPrint(kind, exact = false) {
 
 let catalogUI = null;
 const chromeUI = createViewportChrome({
-  $, rootEl, slotMain, fullBtn: $('full-btn'), fullExit: $('full-exit'), helpBtn: $('page-help-btn'), helpPop: $('page-help-pop'),
+  $, rootEl, slotMain, fullBtn: $('full-btn'), fullExit: $('full-exit'),
   getFluid: () => fluid, getDisc: () => disc, getStage: () => stage, getFidelity: () => fidelity, getGovernor: () => governor,
   getSkipLog: () => pageFidelity.getSkipLog(), getAbout: () => about, getFamous: () => (catalogUI ? catalogUI.famous : null),
   setInfo, closePrintMenu, closeViewsNote, fitMain: () => fitMain(),
   setDirty2: (v) => { dirty2 = v; }, setDirty3: (v) => { dirty3 = v; }, request,
 });
-const { hostFoot, setFull, setPageHelp } = chromeUI;
+const { hostFoot, setFull } = chromeUI;
 
 catalogUI = createCatalogAndBook({
   $, still, getModel: () => m, getFluid: () => fluid, getDisc: () => disc, getPaneBridge: () => paneBridge, getPane: () => pane,
@@ -1880,7 +1888,6 @@ catalogUI = createCatalogAndBook({
   getSkipLog: () => pageFidelity.getSkipLog(), load, surfaceForBad, closePrintMenu, closeViewsNote, hostFoot,
 });
 bookWalks = catalogUI.bookWalks;
-bookSync = catalogUI.bookSync;
 
 about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about-back'), close: $('about-close'), body: $('about-body') }, {
   current: aboutNow, canShow: (id) => !!sigOfCard(id),
@@ -1927,9 +1934,9 @@ const inputUI = installPageInputListeners({
   getPaneBridge: () => paneBridge, getPlayCtrl: () => playCtrl, getGovernor: () => governor,
   getZipView: () => zipView, getUnfView: () => unfView, getAbout: () => about, getFamous: () => catalogUI.famous,
   isDecomposing: () => decomposing, isBoth: both, isShown2: shown2, isShown3: shown3, getMainTab: () => mainTab,
-  isToy: () => toy, setOpenCut: (v) => { openCut = v; }, syncOpen, hitAt, playable, choose, cutNow, setMarks, marksOn, load, centre,
+  isToy: () => toy, cardsAreTabs, setOpenCut: (v) => { openCut = v; }, syncOpen, hitAt, playable, choose, cutNow, setMarks, marksOn, load, centre,
   movePattern, settleAll, panePush, refreshPreview, address, handOnPlay, unslide, clearGlide: () => { glide = null; },
-  setGoCaught: (v) => { goCaught = v; }, setMain, setDecompose, setInfo, setPageHelp, zipUp, unfoldUp,
+  setGoCaught: (v) => { goCaught = v; }, setMain, setDecompose, setInfo, zipUp, unfoldUp,
   bookWalks: () => bookWalks(), bookGo: catalogUI.bookGo, infoUp, fullAddress, flatChartOf, activeChart, setChart,
   decode, openLook, holdTier: pageFidelity.holdTier, setScreenWatch: pageFidelity.setScreenWatch, setTopline: pageFidelity.setTopline,
   getToyAsked: () => toyAsked, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, fitMain, sizeLatencyCanvas,

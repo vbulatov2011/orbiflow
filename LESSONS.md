@@ -89,6 +89,10 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
   as its expected answer (`lead === 'fade'`), written the same afternoon. Run the measure on the build before
   the change (`git show <commit>:docs/index.html` to a file) and keep both numbers: the ink the sheet shares
   with the page's figure was 26 to 77 % with the fade and 98.6 to 99.6 % with the motion.
+- **A class on the root is every rule's that names it.** On 11 Dec `html.tabs` was to say that the cuts' cards are
+  tabs; the stylesheet already had `.tabs`, the row of the Pattern and Surface keys, and the page became that row:
+  the picture gone, the column at the left. The unit suite passed, and the still of that one view showed it. Search
+  the stylesheet for a new class name before it goes on `html`, and look at a still of the state that sets it.
 - **Say in the first line what was not tried.** Principle 11 has why.
 
 ## 3. Measuring motion

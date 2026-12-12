@@ -28,11 +28,18 @@ defineFlag('unfold.through', true, { desc: 'One press of Unfold goes on from the
  * tile, 1 the pattern), in order: { j, gather } a leg to play to j, { rest } a wait of so many ms before the next.
  * From the surface's side of the tile: to the tile, and with `through` a rest there and on to the pattern. From the
  * tile or past it: to the pattern. At the pattern: the copies gathered back onto the tile and made once more.
+ *
+ * cut: the surface is cut and opened on its way to the tile. The rest is for the eye to take that in. A surface
+ * that is its own tile (a kaleidoscope, a wedge or a strip between mirrors) is only taken off the page's figure
+ * in its first leg: nothing was done to it, so it goes on to the pattern at once (his note of Fri 11 Dec 2026,
+ * 18:11: "there are some shapes which don't need unfolding. So for instance, the star 532, in that case, drop the
+ * little pause, and ... go directly from surface to tile, and then go start tiling without pausing at the tile.
+ * the pause only needs for the surfaces where I need to do some cuts").
  */
-export function routeToPattern(lay, j, through = true) {
+export function routeToPattern(lay, j, through = true, cut = true) {
   if (j >= 1 - AT_STOP) return [{ j: lay.a, gather: REPLAY_GATHER }, { j: 1, gather: 1 }];
   const next = nextTarget(lay, j, 'pattern'), pts = [{ j: next, gather: 1 }];
-  if (through && next < 1 - AT_STOP) pts.push({ rest: TILE_REST_MS }, { j: 1, gather: 1 });
+  if (through && next < 1 - AT_STOP) { if (cut) pts.push({ rest: TILE_REST_MS }); pts.push({ j: 1, gather: 1 }); }
   return pts;
 }
 const ROOM_FOLDING = 1.1, ROOM_PAGE = 1.02;
@@ -335,8 +342,8 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       playRoute(pts, 'surface');
       return;
     }
-    // (from the surface: on through the tile to the pattern, with a rest at the tile)
-    playRoute(routeToPattern(lay, j, !!flag('unfold.through') && !still()), 'pattern');
+    // (from the surface: on through the tile to the pattern, with a rest at the tile where the surface was cut)
+    playRoute(routeToPattern(lay, j, !!flag('unfold.through') && !still(), scene.duration > 0), 'pattern');
   }
   const toggle = () => { if (!timeline) return; const wasResting = cancelHold(); if (timeline.isPlaying() || wasResting) pausePlay(wasResting); else playToward(restLead()); };
   /** A wait is over before its time: the one before the first play, or the rest at the tile (then true: the route

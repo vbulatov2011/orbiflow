@@ -133,8 +133,6 @@ export function createViewportChrome(deps) {
     slotMain,
     fullBtn,
     fullExit,
-    helpBtn,
-    helpPop,
     getFluid,
     getDisc,
     getStage,
@@ -249,33 +247,10 @@ export function createViewportChrome(deps) {
     if (full || (famous && famous.isOpen()) || (about && about.isOpen())) hostFoot();
   }, { passive: true });
 
-  function setPageHelp(on) {
-    if (!helpBtn || !helpPop) return;
-    const open = !!on;
-    helpPop.hidden = !open;
-    helpBtn.setAttribute('aria-expanded', String(open));
-  }
-  if (helpBtn && helpPop) {
-    helpBtn.addEventListener('click', () => setPageHelp(helpPop.hidden));
-    for (const btn of helpPop.querySelectorAll('[data-help-topic]')) {
-      btn.addEventListener('click', () => {
-        const topic = btn.getAttribute('data-help-topic');
-        setPageHelp(false);
-        const about = getAbout ? getAbout() : null;
-        if (about && topic) setInfo(true, false, topic);
-      });
-    }
-    document.addEventListener('pointerdown', (ev) => {
-      if (!helpPop.hidden && ev.target instanceof Element && !ev.target.closest('#page-help-pop') && !ev.target.closest('#page-help-btn')) setPageHelp(false);
-    }, true);
-    window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !helpPop.hidden) { setPageHelp(false); ev.preventDefault(); } });
-  }
-
   return {
     hostFoot,
     setFull,
     isFull: () => full,
-    setPageHelp,
     reveal: (el) => {
       if (!el || !slotMain || typeof window.scrollBy !== 'function') return;
       const over = el.getBoundingClientRect().bottom + 8 - window.innerHeight, room = slotMain.getBoundingClientRect().top - 8;
@@ -489,11 +464,10 @@ export function createCatalogAndBook(deps) {
     },
   }) : null;
 
-  let bookWalks = () => false, bookSync = () => {};
+  let bookWalks = () => false;
   function bookStep(dir) {
     if (!famous) return false;
     const e = famous.walk(dir);
-    bookSync();
     return !!e;
   }
 
@@ -525,11 +499,10 @@ export function createCatalogAndBook(deps) {
 
   if (famous) {
     $('famous-key').addEventListener('click', () => famous.open());
-    const prev = $('book-prev'), next = $('book-next');
+    // (the famous orbifolds, one after another: the arrow keys, and a swipe across the head. The two arrows that stood
+    //  after the title went at his word of Fri 11 Dec 2026, 18:10: "The two left and right arrows and the question
+    //  mark in the main interface should be removed".)
     bookWalks = () => true;
-    bookSync = () => { if (!prev || !next || !famous.isWarm()) return; const w = famous.where(); prev.disabled = !w.before; next.disabled = !w.after; };
-    if (prev) prev.addEventListener('click', () => bookGo(-1));
-    if (next) next.addEventListener('click', () => bookGo(1));
     {
       let t0 = null;
       const inHead = (el) => el instanceof Element && !!el.closest('.top, #ctrl-bar, .fps-row') && !el.closest('.sig-pad, .custom-pop');
@@ -576,7 +549,6 @@ export function createCatalogAndBook(deps) {
             if (warmDone || !famous || famous.isOpen()) return;
             if (isWarmBusy()) { scheduleWarm(350); return; }
             const doneNow = famous.warmStep();
-            if (famous.isWarm()) bookSync();
             if (doneNow) { warmDone = true; return; }
             scheduleWarm(0);
           }, 1.2);
@@ -612,7 +584,6 @@ export function createCatalogAndBook(deps) {
   return {
     famous,
     bookWalks: () => bookWalks(),
-    bookSync: () => bookSync(),
     bookStep,
     bookGo,
     slidingStats: () => {
@@ -1114,6 +1085,7 @@ export function installPageInputListeners(deps) {
     isShown3,
     getMainTab,
     isToy,
+    cardsAreTabs,
     setOpenCut,
     syncOpen,
     hitAt,
@@ -1136,7 +1108,6 @@ export function installPageInputListeners(deps) {
     setMain,
     setDecompose,
     setInfo,
-    setPageHelp,
     zipUp,
     unfoldUp,
     bookWalks,
@@ -1257,7 +1228,8 @@ export function installPageInputListeners(deps) {
   }, { capture: true });
 
   $('cards').addEventListener('click', (ev) => {
-    const card = isToy() && ev.target instanceof Element ? ev.target.closest('.card') : null;
+    // (a tab that is not the open one: a press opens it, and does nothing else)
+    const card = cardsAreTabs() && ev.target instanceof Element ? ev.target.closest('.card') : null;
     if (!card || card.dataset.open === '1') return;
     ev.preventDefault(); ev.stopPropagation();
     setOpenCut(Number(card.dataset.cut)); syncOpen();
@@ -1290,7 +1262,7 @@ export function installPageInputListeners(deps) {
 
   // Detect clicks/taps on disabled action controls (browsers suppress native 'click' on <button disabled>)
   if (typeof document !== 'undefined') {
-    const ACTION_BTN_SEL = '#cut, #unf-open, #zip-open, #go2, #dec, #views-key, #book-prev, #book-next, #unf-fold, #unf-next, #zip-back, #zip-next';
+    const ACTION_BTN_SEL = '#cut, #unf-open, #zip-open, #go2, #dec, #views-key, #unf-fold, #unf-next, #zip-back, #zip-next';
     let disabledDown = null;
     document.addEventListener('pointerdown', (ev) => {
       disabledDown = null;
@@ -1350,7 +1322,7 @@ export function installPageInputListeners(deps) {
     setDecompose(!was);
     if (isDecomposing() === was) emitNoop('dec', 'unavailable');
   });
-  if (infoBtn) infoBtn.addEventListener('click', () => { setPageHelp(false); setInfo(true); });
+  if (infoBtn) infoBtn.addEventListener('click', () => { setInfo(true); });
 
   for (const b of document.querySelectorAll('.tab')) {
     b.addEventListener('click', () => setMain(b.dataset.tab));

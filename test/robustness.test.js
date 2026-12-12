@@ -105,12 +105,15 @@ test('P1: Weave displays >= 2 distinct colors on 22*∞, 33*23, 222f, and 23f', 
   }
 });
 
-test('P7: page.template.html includes #page-help-btn, #page-help-pop, and Orbiflow branding + COI SW wiring', () => {
+test('P7: page.template.html has Orbiflow branding + COI SW wiring, and a title row with the title alone', () => {
   const pageHtml = readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
   const pageJs = readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
   const swJs = readFileSync(new URL('../src/orbiflow-coi-sw.js', import.meta.url), 'utf8');
-  assert.ok(pageHtml.includes('id="page-help-btn"'), 'page: includes #page-help-btn');
-  assert.ok(pageHtml.includes('id="page-help-pop"'), 'page: includes #page-help-pop');
+  // (his note of Fri 11 Dec 2026, 18:10: "The two left and right arrows and the question mark in the main interface
+  //  should be removed". The famous orbifolds are still walked by the arrow keys and a swipe across the head, and
+  //  the two topics of the question mark's note are cards of the info sheet.)
+  for (const id of ['page-help-btn', 'page-help-pop', 'book-prev', 'book-next', 'book-steps']) assert.ok(!pageHtml.includes(`id="${id}"`), `page: no #${id}`);
+  assert.match(pageHtml, /<div class="title-row">\s*<h1>Orbiflow<\/h1>\s*<\/div>/, 'the title\'s row holds the title alone');
   assert.ok(pageHtml.includes('data-page="orbiflow"'), 'page: uses data-page="orbiflow"');
   assert.ok(pageHtml.includes('<title>Orbiflow</title>'));
   assert.ok(pageHtml.includes('<h1>Orbiflow</h1>'));

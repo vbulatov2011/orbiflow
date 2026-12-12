@@ -415,8 +415,8 @@ test('the first leg: a ball with three spikes becomes its pillow by a motion, a 
   }
 });
 
-test('the journey and the eye: three places, the tile in the middle; over the pattern the eye backs away along one line, never forward, and holds the globe at the end', () => {
-  for (const s of ['532', '*532', '3*2', '22', '*22', '*', '222']) {
+test('the journey and the eye: three places, the tile in the middle; over the pattern the eye backs away, never forward, and at the end its frame is the globe\'s own, about the globe\'s middle', () => {
+  for (const s of ALL) {
     const sc = sceneOf(s), place = placeOf(s), L = layoutOf(sc, leadSecondsOf(place));
     near(L.lay.a, 0.5, 1e-9, `${s}: the tile in the middle`);
     assert.deepEqual(L.stops.filter((x) => x.main).map((x) => x.label), ['surface', 'tile', 'pattern']);
@@ -424,19 +424,25 @@ test('the journey and the eye: three places, the tile in the middle; over the pa
     assert.deepEqual([st0.w, stA.t, stA.tile, st1.tile], [0, 0, 0, 1]);
     assert.equal(st0.t, sc.duration > 0 ? 1 : 0, `${s}: closed on its figure`);
     // over the pattern
-    let prev = frameOverPattern(sc, place, ROOM, 0), step = 0;
+    let prev = frameOverPattern(sc, place, ROOM, 0), step = 0, slide = 0;
     const first = prev;
     for (let i = 1; i <= 200; i++) {
       const f = frameOverPattern(sc, place, ROOM, i / 200);
       assert.ok(f.r >= prev.r * (1 - 1e-9), `${s}: the eye never comes nearer (${i})`);
       step = Math.max(step, Math.log(f.r / prev.r));
+      slide = Math.max(slide, Math.hypot(f.c[0] - prev.c[0], f.c[1] - prev.c[1], f.c[2] - prev.c[2]) / prev.r);
       prev = f;
     }
-    assert.ok(step < 0.08, `${s}: by little at a step (${step})`);
+    assert.ok(step < 0.08 && slide < 0.1, `${s}: by little at a step (wider by ${step}, its middle by ${slide} of its radius)`);
     // the last frame holds the whole globe, in the world
-    const c = place.toWorld([0, 0, -1]), reach = Math.hypot(prev.c[0] - c[0], prev.c[1] - c[1], prev.c[2] - c[2]) + place.sc;
+    const c = place.toWorld([0, 0, -1]), off = Math.hypot(prev.c[0] - c[0], prev.c[1] - c[1], prev.c[2] - c[2]), reach = off + place.sc;
     assert.ok(prev.r >= reach * (1 - 1e-6), `${s}: the globe is in the last frame (${prev.r} of ${reach})`);
-    assert.ok(prev.r <= Math.max(reach * ROOM, place.home.r) * 1.6, `${s}: and not lost in it (${prev.r} of ${reach})`);
+    // and is the globe's own: about the globe's middle, with the picture's room round it, or as wide as the frame it
+    // came from where the globe is smaller than that. The eye turns the picture about its frame's middle, so a globe
+    // that stood off it wobbled under the fingers (his note of Fri 11 Dec 2026, 18:12, on ∗532 unfolded: "the sphere
+    // is not centered, so it's wobbling"). The frame grown from the figure's stood 15 to 66 % of a radius off.
+    assert.ok(off < 1e-6 * place.sc, `${s}: the last frame's middle is ${off / place.sc} of the globe's radius off the globe's`);
+    near(prev.r, Math.max(place.sc * ROOM, first.r), 1e-5 * prev.r, `${s}: the last frame is the globe's with its room, never narrower than the first`);
     assert.ok(first.r <= prev.r);
     // the first frame over the pattern is the flat tile's own
     mapUnfold(sc, 0);

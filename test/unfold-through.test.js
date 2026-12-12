@@ -38,6 +38,22 @@ test('a surface that is its own tile (a kaleidoscope: no fold) has the one leg, 
   assert.equal(shape(routeToPattern({ a: 0 }, 0, true)), 'to 1');
 });
 
+test('a surface that is not cut, with a first leg from the page\'s figure: to the tile and on to the pattern, with no rest between', () => {
+  // (his note of Fri 11 Dec 2026, 18:11, on ∗532: "drop the little pause ... the pause only needs for the surfaces
+  //  where I need to do some cuts")
+  const pts = routeToPattern(lay, 0, true, false);
+  assert.equal(shape(pts), 'to 0.45, to 1');
+  assert.ok(pts.every((p) => !p.rest) && pts.every((p) => p.gather === 1), 'each leg at its own pace, and nothing waits');
+  assert.equal(shape(routeToPattern(lay, 0.2, true, false)), 'to 0.45, to 1');
+  // (from the tile on, and at the pattern, it is as every surface's)
+  assert.equal(shape(routeToPattern(lay, 0.45, true, false)), 'to 1');
+  assert.equal(shape(routeToPattern(lay, 1, true, false)), 'to 0.45, to 1');
+  // (with the flag off the press still stops at the tile)
+  assert.equal(shape(routeToPattern(lay, 0, false, false)), 'to 0.45');
+  // (a surface that is cut rests, said or not)
+  assert.equal(shape(routeToPattern(lay, 0, true, true)), shape(routeToPattern(lay, 0, true)));
+});
+
 test('with the flag off the press stops at the tile, as it did', () => {
   assert.equal(shape(routeToPattern(lay, 0, false)), 'to 0.45');
   assert.equal(shape(routeToPattern(lay, 0.45, false)), 'to 1');

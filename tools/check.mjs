@@ -3319,7 +3319,7 @@ section('the picture first: phone', async () => {
   // (his notes of that evening: "I probably don't need the question mark next to the toy. People can figure out by
   // clicking", and "The cut icon can move to the end in the bottom controls, and the Fenchel Nielsen at the top, it
   // can be removed. So have just one instance of the icon")
-  ok(g.head === 'h1 book-steps' && g.gone === '' && g.scissors === 1, 'the title\'s row holds the title and, at its far end, the two faint arrows through the famous orbifolds (his note of Sun 6 Dec 2026, 12:54), and no more: no word toy and no night mode beside it (his notes of Fri 4 Dec 2026, 20:13: "I don\'t need the light dark ... it can go away", "toy does nothing, so you can remove that"), no "?" and no paragraph for it to open, and no pair of scissors there (one pair on the page)', `(the title's row: ${g.head}; ${g.scissors} pair of scissors)`);
+  ok(g.head === 'h1' && g.gone === '' && g.scissors === 1, 'the title\'s row holds the title and no more: the two faint arrows through the famous orbifolds, of Sun 6 Dec 2026, went at his later word (his note of Fri 11 Dec 2026, 18:10: "The two left and right arrows and the question mark in the main interface should be removed"); no word toy and no night mode beside it (his notes of Fri 4 Dec 2026, 20:13: "I don\'t need the light dark ... it can go away", "toy does nothing, so you can remove that"), no "?" and no paragraph for it to open, and no pair of scissors there (one pair on the page)', `(the title's row: ${g.head}; ${g.scissors} pair of scissors)`);
   ok(!g.dec && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('#cards')) && !(await seen('#status')) && !(await seen('#startover')), 'and so is what cuts the surface: no row of features, no Cut, no line of the page\'s, no cards');
   ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+&print=jets$/.test(g.address), 'its address is as short as it was, but for the print it opens in since Sat 5 Dec 2026, the Jets', `(${g.address})`);
   g = await P.evaluate(() => {
@@ -3546,7 +3546,7 @@ section('the scissors and the names', async () => {
   const namesUp = () => P.evaluate(() => window.orbiflow.names().filter((t) => t.goal > 0).length);
   let g = await barOf(P);
   ok(g.main === 'pattern' && g.order === 'tabs print-pick views-key info-btn' && g.display === 'none' && g.size[0] === 0 && g.size[1] === 0 && !g.word && g.pressed === 'false' && g.flow, 'while the pattern is the picture there are no scissors in the bar under it: its icons are the print, the views\' key and the ⓘ', `(the bar: ${g.order})`);
-  ok(g.pairs === 1 && !g.top && g.head === 'h1 book-steps', 'and the page has one pair, in that bar: none after the title any more', `(the title's row: ${g.head})`);
+  ok(g.pairs === 1 && !g.top && g.head === 'h1', 'and the page has one pair, in that bar: none after the title any more', `(the title's row: ${g.head})`);
   ok((await namesUp()) === 0, 'until it is pressed the pattern carries no names');
   await P.tap('#tab-surface'); await rest(P);
   g = await barOf(P);
@@ -4218,8 +4218,9 @@ section('the toy: phone controls, cuts, and device state', async () => {
   await scissors(P, 'tap'); await rest(P);      // (off, their key is in the Surface's bar only)
   await P.setViewportSize({ width: 700, height: 880 }); await waitFrames(P, 6); await rest(P);
   st = await state(P);
-  g = await P.evaluate(() => { const picks = [...document.querySelectorAll('#cards .card-pick')], cards = [...document.querySelectorAll('#cards .card')]; return { rows: cards.every((c) => [...c.querySelectorAll('.row')].every((r) => r.getClientRects().length > 0)), noExpanded: picks.every((p) => !p.hasAttribute('aria-expanded')), n: cards.length }; });
-  ok(st.dec && !st.toy && g.n === 2 && g.rows && g.noExpanded, 'and with the scissors on in a window wider than a phone (700 px) the page is the full one: every card shows its sliders again');
+  // (his note of Fri 11 Dec 2026, 18:15: "I have to scroll to select the cuts. I want the tabbed interface like it's done on the phone": the full page's cards are tabs too where there is more than one cut)
+  g = await P.evaluate(() => { const picks = [...document.querySelectorAll('#cards .card-pick')], cards = [...document.querySelectorAll('#cards .card')], shown = (c) => [...c.querySelectorAll('.row')].filter((r) => r.getClientRects().length > 0).length; return { open: cards.filter((c) => c.dataset.open === '1' && shown(c) >= 1).length, shut: cards.filter((c) => c.dataset.open !== '1' && shown(c) === 0).length, expanded: picks.filter((p) => p.getAttribute('aria-expanded') === 'true').length, tabs: document.documentElement.classList.contains('cut-tabs'), n: cards.length }; });
+  ok(st.dec && !st.toy && g.n === 2 && g.tabs && g.open === 1 && g.shut === 1 && g.expanded === 1, 'and with the scissors on in a window wider than a phone (700 px) the page is the full one, and its two cuts are still two tabs of one card: one open with its sliders, the other its tab', `(${g.open} open, ${g.shut} shut, tabs ${g.tabs})`);
   await xc.close();
 }, 24);
 
@@ -4437,21 +4438,23 @@ section('his notes of Sun 6 Dec 2026, 15:40 and 16:58: the cuts are tabs of one 
     const wide = await look(P);
     await P.setViewportSize({ width: 448, height: 875 }); await waitFrames(P, 6); await rest(P);
     const narrow = await look(P);
-    ok(!wide.toy && !wide.cls && wide.cards.length === 3 && wide.cards.every((c) => c.rows.length === 2) && narrow.toy && narrow.cards.filter((c) => c.rows.length === 2).length === 1 && oneScreen(narrow),
-      'the window made wide with the scissors on (1000 × 800) has the full page, every cut with its two sliders in sight; made a phone\'s again, the one screen and the tabs', `(wide: ${wide.cards.map((c) => c.rows.length).join(', ')} rows; narrow: ${narrow.cards.map((c) => c.rows.length).join(', ')})`);
+    // (the full page's cards were one under another until his note of Fri 11 Dec 2026, 18:15: "I have to scroll to select the cuts. I want the tabbed interface like it's done on the phone")
+    ok(!wide.toy && !wide.cls && wide.cards.length === 3 && wide.cards.filter((c) => c.rows.length === 2).length === 1 && wide.cards.filter((c) => c.rows.length === 0).length === 2 && new Set(wide.cards.map((c) => Math.round(c.top))).size === 1 && narrow.toy && narrow.cards.filter((c) => c.rows.length === 2).length === 1 && oneScreen(narrow),
+      'the window made wide with the scissors on (1000 × 800) has the full page, and the three cuts are three tabs on one line there too, the open one with its two sliders in sight; made a phone\'s again, the one screen and the tabs', `(wide: ${wide.cards.map((c) => c.rows.length).join(', ')} rows; narrow: ${narrow.cards.map((c) => c.rows.length).join(', ')})`);
     await ctx.close();
   }
 
-  // -- the same three cuts on a desk: cards one under the other, each with its number and its dots
+  // -- the same three cuts on a desk: three tabs of one card there too, each with its number and its dots
+  // (cards one under the other until his note of Fri 11 Dec 2026, 18:15: "I have to scroll to select the cuts. I want the tabbed interface like it's done on the phone")
   {
     const { ctx, page: D } = await open({ viewport: { width: 1280, height: 900 } }, adr3 || 'k=222222', true, true, true);
     await rest(D);
     if (!(await state(D)).dec) { await D.click('#dec'); await D.waitForFunction(() => window.orbiflow.state().dec === true); await rest(D); await waitFrames(D, 3); }
     const d = await look(D);
     const tops = d.cards.map((c) => R(c.top));
-    ok(!d.toy && !d.cls && d.cards.length === 3 && new Set(tops).size === 3 && tops[0] < tops[1] && tops[1] < tops[2] && d.cards.every((c) => c.rows.length === 2) && d.cards.map((c) => c.says).join() === '1,2,3' && d.cards.every((c) => !c.names)
+    ok(!d.toy && !d.cls && d.cards.length === 3 && new Set(tops).size === 1 && d.cards[0].tab.x < d.cards[1].tab.x && d.cards[1].tab.x < d.cards[2].tab.x && d.cards.filter((c) => c.rows.length === 2).length === 1 && d.cards.filter((c) => c.rows.length === 0).length === 2 && d.cards.map((c) => c.says).join() === '1,2,3' && d.cards.every((c) => !c.names)
       && d.cards.map(dotsOf).join(' | ') === phoneDots.join(' | ') && d.cards.every((c, i) => c.title.startsWith(`Cut ${i + 1}: `) && /\|/.test(c.called)) && !/toy/.test(d.address),
-      'on a desk (1280 × 900) the same surface is no toy: the three cuts are cards one under the other, each with its two sliders, and each card\'s head is its number and the same dots; the names are what a pointer held over the head is told',
+      'on a desk (1280 × 900) the same surface is no toy, and its three cuts are three tabs on one line, the open one with its two sliders: each tab is its number and the same dots; the names are what a pointer held over the tab is told',
       `(the heads at ${tops.join(', ')} px; they read ${d.cards.map((c) => '"' + c.says + '"').join(' ')}; "${d.cards.length ? d.cards[0].title.slice(0, 60) : ''}…")`);
     ok(d.status === '' && d.sub === '' && !WORDS.test(d.status + ' ' + d.sub) && !NAMED.test(d.boxSays), 'and there too the page says nothing once every cut is made, and no card names its cut in letters: the page was opened afresh on the address of the three cuts, and the words it comes with ("Tap two features") are gone', `(the line: "${d.sub}"; the page says: "${d.status}")`);
     // (the two lines are cleared when a surface is loaded, not only written over: a page that stood on another
@@ -4527,14 +4530,14 @@ section("the title's row", async () => {
   const { ctx: xc, page: P } = await open(phone, 'k=234567', true, true);
   await rest(P);
   const t = await titleRow(P);
-  ok(t.order === 'h1 book-steps' && t.keys === '' && t.rowH <= 37 && t.inScreen && t.wide <= 0, 'the title\'s row on his phone: the title on one line, the two faint arrows of Sun 6 Dec 2026 at the line\'s far end, and no more; no word toy, no night mode, no scissors and no "?" in it', says(t));
+  ok(t.order === 'h1' && t.keys === '' && t.rowH <= 37 && t.inScreen && t.wide <= 0, 'the title\'s row on his phone: the title on one line, and no more; no arrows (they went at his word of Fri 11 Dec 2026, 18:10), no word toy, no night mode, no scissors and no "?" in it', says(t));
   ok(off(t) < 1.5, 'and the title, the field and the line begin where the picture begins', says(t));
   await xc.close();
 
   for (const w of [412, 390, 360]) {
     const { ctx: nc, page: N } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=234567', true, true);
     const n = await titleRow(N);
-    ok(n.order === 'h1 book-steps' && n.rowH <= 37 && n.inScreen && n.wide <= 0 && off(n) < 1.5, `a phone ${w} px wide: one line still, beginning at the picture's left edge`, says(n));
+    ok(n.order === 'h1' && n.rowH <= 37 && n.inScreen && n.wide <= 0 && off(n) < 1.5, `a phone ${w} px wide: one line still, beginning at the picture's left edge`, says(n));
     await nc.close();
   }
 
@@ -4544,7 +4547,7 @@ section("the title's row", async () => {
     const d = await titleRow(D);
     // (from 900 px on the picture is two thirds of the page wide and stands in its middle: so far from the page's left edge)
     const inMiddle = w < 900 || (d.picture > 0.12 * d.vw && Math.abs(d.picture + d.pictureW / 2 - d.mid) < 2);
-    ok(d.order === 'h1 book-steps' && !d.dec && inMiddle && off(d) < 1.5 && d.wide <= 0, `a window ${w} px wide, the scissors off: the title, the field and the line stand over the picture, each beginning where it begins${w >= 900 ? ' (the picture in the middle of the page; the title stood at the page\'s left edge before, his picture of Sat 5 Dec 2026)' : ''}`, says(d));
+    ok(d.order === 'h1' && !d.dec && inMiddle && off(d) < 1.5 && d.wide <= 0, `a window ${w} px wide, the scissors off: the title, the field and the line stand over the picture, each beginning where it begins${w >= 900 ? ' (the picture in the middle of the page; the title stood at the page\'s left edge before, his picture of Sat 5 Dec 2026)' : ''}`, says(d));
     await D.evaluate(() => window.orbiflow.setDecompose(true)); await rest(D); await waitFrames(D, 3);
     const e = await titleRow(D);
     ok(e.dec && off(e) < 1.5 && e.wide <= 0, `${w} px, the scissors on (the other picture and the cuts are beside the main one): they begin where the main picture begins there too`, says(e));
@@ -4564,12 +4567,12 @@ section("the title's row", async () => {
     const { ctx: tc, page: T } = await open(phone, 'k=234567&toy=1', true, true);
     await rest(T);
     const y = await titleRow(T);
-    ok((await state(T)).toy && y.order === 'h1 book-steps' && y.inScreen && y.wide <= 0, 'the toy, which an address still opens, has the same row', says(y));
+    ok((await state(T)).toy && y.order === 'h1' && y.inScreen && y.wide <= 0, 'the toy, which an address still opens, has the same row', says(y));
     await tc.close();
     const { ctx: wc, page: W } = await open({ viewport: { width: 1280, height: 800 } }, 'k=234567&toy=1', true, true);
     await rest(W);
     const yw = await titleRow(W);
-    ok((await state(W)).toy && yw.order === 'h1 book-steps' && yw.inScreen && yw.wide <= 0 && yw.title >= 0 && yw.line >= 0, 'and on a wide window the toy\'s title and line are inside it', says(yw));
+    ok((await state(W)).toy && yw.order === 'h1' && yw.inScreen && yw.wide <= 0 && yw.title >= 0 && yw.line >= 0, 'and on a wide window the toy\'s title and line are inside it', says(yw));
     await wc.close();
   }
 }, 12);
@@ -11952,7 +11955,8 @@ section('his note of Sat 5 Dec 2026, 16:22: a touch screen on its side has the p
     `(the picture ${R(sq.slot.w)} × ${R(sq.slot.h)} px, the bar under it at ${R(sq.foot.y)})`);
   await ctx.close();
 
-  // -- more cards than the screen is tall: the page scrolls, the picture stays
+  // -- three cuts: one card of three tabs, on the screen. (They were three cards, more than the screen is tall, and the
+  // page was scrolled for them: his note of Fri 11 Dec 2026, 18:15: "I have to scroll to select the cuts. I want the tabbed interface like it's done on the phone".)
   {
     const { ctx: cg, page: G } = await open(tab, 'k=222222&print=jets', true, true);
     await rest(G);
@@ -11972,10 +11976,10 @@ section('his note of Sat 5 Dec 2026, 16:22: a touch screen on its side has the p
     const g0 = await lay(G);
     await G.evaluate(() => window.scrollTo(0, 1e6)); await waitFrames(G, 4);
     const g1 = await lay(G);
-    const gNot = [['three cuts', g0.cuts === 3], ['at the top before', g0.y === 0], ['taller than the screen', g0.dh > g0.vh + 100], ['scrolled', g1.y > 100], ['the picture stays', same(g1.slot, g0.slot)], ['the card in the column', inCol(g1, g1.card)], ['the card in sight', inSight(g1, g1.card)], ['its slider in sight', inSight(g1, g1.range)], ['the rate at the top', g1.fps.y >= -0.5 && g1.fps.y <= 10]].filter(([, c]) => !c).map(([n]) => n);
+    const gNot = [['three cuts', g0.cuts === 3], ['at the top', g0.y === 0], ['no taller than the screen', g0.dh <= g0.vh + 1], ['nothing to scroll', g1.y <= 1], ['the picture stays', same(g1.slot, g0.slot)], ['the cards in the column', inCol(g1, g1.cards)], ['the cards in sight', inSight(g1, g1.cards)], ['the open card\'s slider in sight', inSight(g1, g1.range)], ['the rate at the top', g1.fps.y >= -0.5 && g1.fps.y <= 10]].filter(([, c]) => !c).map(([n]) => n);
     ok(!gNot.length,
-      'a sphere of six cone points cut three times has more cards than the screen is tall: the page is scrolled for them and the picture stays where it is, with the last card and its sliders in sight at the foot and the line of the rate still at the top',
-      `(the page ${grew.join(', then ')} px tall after the cuts, on a screen of ${g0.vh}; scrolled ${R(g1.y)} px, the picture at ${R(g1.slot.x)}, ${R(g1.slot.y)}, the last card to ${R(g1.card.b)}${gNot.length ? '; not so: ' + gNot.join(', ') + `; before the scroll at ${R(g0.y)}, the rate at ${R(g1.fps.y)}, the slider ${g1.range ? R(g1.range.y) + ' to ' + R(g1.range.b) : 'none'}` : ''})`);
+      'a sphere of six cone points cut three times has one card of three tabs: the page is no taller than the screen for them, with nothing to scroll, the picture stays where it is, and the open card with its sliders is in sight, the line of the rate at the top',
+      `(the page ${grew.join(', then ')} px tall after the cuts, on a screen of ${g0.vh}; scrolled ${R(g1.y)} px, the picture at ${R(g1.slot.x)}, ${R(g1.slot.y)}, the cards to ${g1.cards ? R(g1.cards.b) : 'none'}${gNot.length ? '; not so: ' + gNot.join(', ') + `; the rate at ${R(g1.fps.y)}, the slider ${g1.range ? R(g1.range.y) + ' to ' + R(g1.range.b) : 'none'}` : ''})`);
     await cg.close();
   }
 
@@ -14116,7 +14120,7 @@ section('his note of Sun 6 Dec 2026, 12:54: the keyboard\'s left and right arrow
   // (Since Mon 7 Dec 2026 a step of these arrows slides the picture out and the next in, and the picture is changed
   //  half-way: his note of 16:22, which has its own section. Here the pages ask for less motion, so that a step is
   //  made at once and what it leads to can be read at once, as when these checks were written.)
-  const hereOf = (pg) => pg.evaluate(() => ({ sig: window.orbiflow.state().sig, main: window.orbiflow.state().main, address: window.orbiflow.state().address, w: window.orbiflow.famous.where(), prev: document.getElementById('book-prev').disabled, next: document.getElementById('book-next').disabled, field: document.getElementById('custom-in').value, focus: document.activeElement ? document.activeElement.id || document.activeElement.tagName : '', open: window.orbiflow.famous.state().open }));
+  const hereOf = (pg) => pg.evaluate(() => ({ sig: window.orbiflow.state().sig, main: window.orbiflow.state().main, address: window.orbiflow.state().address, w: window.orbiflow.famous.where(), arrows: document.querySelectorAll('#book-prev, #book-next, #book-steps, .book-step').length, field: document.getElementById('custom-in').value, focus: document.activeElement ? document.activeElement.id || document.activeElement.tagName : '', open: window.orbiflow.famous.state().open }));
   const keyOn = async (pg, k) => { await pg.keyboard.press(k); await rest(pg); return hereOf(pg); };
   // (the list that is walked, made here from what the catalog holds: its kinds one after another, each kind's
   // families in their order, each family's groups as the list has them, and of those the ones the page opens)
@@ -14178,50 +14182,50 @@ section('his note of Sun 6 Dec 2026, 12:54: the keyboard\'s left and right arrow
   await ctx.close();
   ({ ctx, page: B } = await open({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' }, 'k=o33&p=aAb.01b&c=2_0.3_1_o0,3.6_0.1_2', true, true));
   await rest(B);
-  const sl0 = await B.evaluate(() => { const el = document.querySelector('.card input[type=range]'); el.focus(); return el.value; });
+  // (two cuts: tabs since his note of Fri 11 Dec 2026, 18:15. The slider in sight is the open card's)
+  const sl0 = await B.evaluate(() => { const el = document.querySelector('.card[data-open="1"] input[type=range]'); el.focus(); return el.value; });
   s = await keyOn(B, 'ArrowRight');
-  const sl1 = await B.evaluate(() => document.querySelector('.card input[type=range]').value);
+  const sl1 = await B.evaluate(() => document.querySelector('.card[data-open="1"] input[type=range]').value);
   ok(s.sig === 'o33' && sl1 !== sl0, 'on a slider an arrow moves the slider: the surface stays', `(${s.sig}; the slider ${sl0} → ${sl1})`);
   await ctx.close();
-  // the two faint arrows: on the title's line, at its end, small and faint, a finger's width to hit; they make the line no taller
+  // the two faint arrows that stood at the end of the title's line (his note of Sun 6 Dec 2026: "a very faint user
+  // interface to go to next previous ... in a non-obtrusive fashion") went at his later word (his note of Fri 11 Dec 2026, 18:10: "The two left and right arrows and the question mark in the main interface should be removed").
+  // The walk is the arrow keys' and a swipe's across the head, and the title's line holds the title alone.
   ({ ctx, page: B } = await open({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' }, 'k=3333', true, true));
   await rest(B);
-  await B.waitForFunction(() => window.orbiflow.famous.where().at >= 0 && !document.getElementById('book-prev').disabled);
+  await B.waitForFunction(() => window.orbiflow.famous.where().at >= 0 && window.orbiflow.famous.where().before);
   const geo = (pg) => pg.evaluate(() => {
     const row = document.querySelector('.title-row').getBoundingClientRect(), h1 = document.querySelector('.title-row h1').getBoundingClientRect(), c2 = document.getElementById('c2').getBoundingClientRect();
-    const box = (id) => { const e = document.getElementById(id), q = e.getBoundingClientRect(), cs = getComputedStyle(e), af = getComputedStyle(e, '::after'); return { left: q.left, right: q.right, top: q.top, bottom: q.bottom, w: q.width, h: q.height, opacity: +cs.opacity, hit: q.width - 2 * parseFloat(af.left), name: e.getAttribute('aria-label') || '', tip: e.title || '' }; };
-    return { row: { left: row.left, right: row.right, top: row.top, bottom: row.bottom, h: row.height }, h1: { right: h1.right, h: h1.height }, prev: box('book-prev'), next: box('book-next'), c2: [c2.left, c2.top, c2.width, c2.height].map((x) => Math.round(x * 10) / 10).join(), wide: window.innerWidth };
+    return { row: { h: row.height }, h1: { h: h1.height }, kids: [...document.querySelectorAll('.title-row > *')].map((el) => el.tagName.toLowerCase()).join(' '), c2: [c2.left, c2.top, c2.width, c2.height].map((x) => Math.round(x * 10) / 10).join(), wide: window.innerWidth };
   });
   let g = await geo(B);
-  const lineOk = (q) => q.prev.top >= q.row.top - 0.5 && q.prev.bottom <= q.row.bottom + 0.5 && q.next.top >= q.row.top - 0.5 && q.next.bottom <= q.row.bottom + 0.5 && Math.abs(q.row.h - q.h1.h) < 0.6 && q.prev.left > q.h1.right + 20 && q.prev.right < q.next.left && q.next.right <= q.row.right + 0.5 && q.next.right > q.row.right - 16 && q.next.right <= q.wide;
-  ok(lineOk(g) && g.prev.w <= 26 && g.next.w <= 26 && g.prev.hit >= 44 && g.next.hit >= 44 && g.next.left - g.prev.right >= g.prev.hit - g.prev.w - 0.5 && g.prev.opacity <= 0.5 && g.prev.opacity >= 0.3 && g.next.opacity <= 0.5 && /before/.test(g.prev.name) && /next/.test(g.next.name) && /left arrow/.test(g.prev.tip) && /right arrow/.test(g.next.tip),
-    'two faint arrows stand at the end of the title\'s line, 24 px each and 44 px to hit, the line no taller for them (his note: "a very faint user interface to go to next previous ... in a non-obtrusive fashion")', `(${g.prev.w} px at ${Math.round(g.prev.left)} and ${Math.round(g.next.left)}, drawn at ${g.prev.opacity} of full; the line ${g.row.h.toFixed(1)} px tall, the title ${g.h1.h.toFixed(1)}; ${g.prev.hit} px to hit)`);
-  await B.click('#book-next'); await rest(B);
-  const n1 = await hereOf(B);
-  await B.click('#book-prev'); await rest(B); await B.click('#book-prev'); await rest(B);
-  const p2 = await hereOf(B), g2 = await geo(B);
-  ok(n1.sig === list[i0 + 1].text && p2.sig === list[i0 - 1].text && g2.c2 === g.c2, 'a press on the right one is the next famous orbifold, on the left one the one before; the picture\'s place and size do not change', `(${n1.sig}; then ${p2.sig}; the picture ${g.c2} and ${g2.c2})`);
-  // the two ends of the book: the arrow that way is gray, and its key does nothing
+  s = await hereOf(B);
+  ok(g.kids === 'h1' && s.arrows === 0 && Math.abs(g.row.h - g.h1.h) < 0.6, 'the title\'s line holds the title alone, and is as tall as the title: no arrows after it', `(the line: ${g.kids}, ${g.row.h.toFixed(1)} px tall, the title ${g.h1.h.toFixed(1)}; ${s.arrows} arrows on the page)`);
+  const n1 = await keyOn(B, 'ArrowRight');
+  await keyOn(B, 'ArrowLeft');
+  const p2 = await keyOn(B, 'ArrowLeft'), g2 = await geo(B);
+  ok(n1.sig === list[i0 + 1].text && p2.sig === list[i0 - 1].text && g2.c2 === g.c2, 'the right arrow key is the next famous orbifold, the left one the one before; the picture\'s place and size do not change', `(${n1.sig}; then ${p2.sig}; the picture ${g.c2} and ${g2.c2})`);
+  // the two ends of the book: the key that way does nothing
   await B.evaluate(() => { let n = 0; while (window.orbiflow.famous.walk(-1) && n++ < 400); }); await rest(B);
-  s = await hereOf(B); g = await geo(B);
-  const first = s.sig, firstOff = s.prev && !s.next && g.prev.opacity < 0.2;
+  s = await hereOf(B);
+  const first = s.sig, firstOff = !s.w.before && !!s.w.after;
   s = await keyOn(B, 'ArrowLeft');
   const firstStays = s.sig === first;
   await B.evaluate(() => { let n = 0; while (window.orbiflow.famous.walk(1) && n++ < 400); }); await rest(B);
-  s = await hereOf(B); g = await geo(B);
-  const last = s.sig, lastOff = !s.prev && s.next && g.next.opacity < 0.2;
+  s = await hereOf(B);
+  const last = s.sig, lastOff = !!s.w.before && !s.w.after;
   s = await keyOn(B, 'ArrowRight');
-  ok(first === list[0].text && firstOff && firstStays && last === list[list.length - 1].text && lastOff && s.sig === last, 'at the book\'s first orbifold the left arrow is gray and its key does nothing; at the last, the right one: the book does not go round', `(${first} and ${last}; ${list.length} in all)`);
+  ok(first === list[0].text && firstOff && firstStays && last === list[list.length - 1].text && lastOff && s.sig === last, 'at the book\'s first orbifold nothing is before it and the left arrow key does nothing; at the last, the right one: the book does not go round', `(${first} and ${last}; ${list.length} in all)`);
   // a surface that is not the book's: nothing before, and going on is to the book's first
   const own = ['2357', '23579', '2377'].find((x) => at(x) < 0);
   await B.fill('#custom-in', own); await B.keyboard.press('Enter'); await B.waitForFunction((x) => window.orbiflow.state().sig === x, own); await rest(B);
   await B.evaluate(() => document.activeElement && document.activeElement.blur());
   s = await hereOf(B);
-  const ownOk = s.w.at === -1 && s.prev && !s.next;
+  const ownOk = s.w.at === -1 && !s.w.before && !!s.w.after;
   s = await keyOn(B, 'ArrowLeft');
   const ownLeft = s.sig;
   s = await keyOn(B, 'ArrowRight');
-  ok(ownOk && ownLeft === own && s.sig === list[0].text, 'from a surface that is not the book\'s the left arrow is gray, and the right one goes to the book\'s first', `(${own}: ${ownLeft}, then ${s.sig})`);
+  ok(ownOk && ownLeft === own && s.sig === list[0].text, 'from a surface that is not the book\'s nothing is before, the left arrow key does nothing, and the right one goes to the book\'s first', `(${own}: ${ownLeft}, then ${s.sig})`);
   // a key pressed in the catalog: the walk goes on from that key
   const pick = list[Math.min(list.length - 2, i0 + 7)], cat = await B.evaluate((id) => window.orbiflow.famous.tree().entries.find((e) => e.id === id).cat, pick.id);
   await B.click('#famous-key'); await B.waitForFunction(() => window.orbiflow.famous.state().open);
@@ -14232,15 +14236,18 @@ section('his note of Sun 6 Dec 2026, 12:54: the keyboard\'s left and right arrow
   s = await keyOn(B, 'ArrowRight');
   ok(picked === pick.text && s.sig === list[list.findIndex((e) => e.id === pick.id) + 1].text, 'a key pressed in the catalog, then the right arrow: the one after that key', `(${picked}, then ${s.sig})`);
   await ctx.close();
-  // a phone: the two arrows are on the title's line there too, and a finger on the right one goes on; the picture keeps its place
+  // a phone: no arrows on the title's line there either; a finger swept across the head goes on (the section of the
+  // slide holds the sweep itself), and the picture keeps its place
   ({ ctx, page: B } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, 'k=3333', true, true));
   await rest(B);
-  await B.waitForFunction(() => window.orbiflow.famous.where().at >= 0 && !document.getElementById('book-prev').disabled);
+  await B.waitForFunction(() => window.orbiflow.famous.where().at >= 0 && window.orbiflow.famous.where().before);
   g = await geo(B);
-  await B.tap('#book-next'); await rest(B);
+  s = await hereOf(B);
+  const phoneRow = g.kids === 'h1' && s.arrows === 0;
+  await B.evaluate(() => window.orbiflow.famous.walk(1)); await rest(B);
   s = await hereOf(B);
   const g3 = await geo(B);
-  ok(lineOk(g) && g.prev.hit >= 44 && g.next.left - g.prev.right >= g.prev.hit - g.prev.w - 0.5 && s.sig === list[i0 + 1].text && g3.c2 === g.c2, 'on a phone the two arrows are on the title\'s line too, 44 px to hit and not over each other; a finger on the right one goes to the next famous orbifold, and the picture keeps its place', `(at ${Math.round(g.prev.left)} and ${Math.round(g.next.left)} of ${g.wide} px; ${s.sig}; the picture ${g.c2} and ${g3.c2})`);
+  ok(phoneRow && s.sig === list[i0 + 1].text && g3.c2 === g.c2, 'on a phone the title\'s line holds the title alone too, and a step to the next famous orbifold leaves the picture in its place', `(the line: ${g.kids}; ${s.sig}; the picture ${g.c2} and ${g3.c2})`);
   await ctx.close();
 }, 10);
 
@@ -16231,8 +16238,9 @@ section('his note of Sun 6 Dec 2026, 16:22: the page\'s own arrows slide the pic
   const watch = (pg, act) => pg.evaluate(async (act) => {
     const slot = document.getElementById('slot-main'), win = document.getElementById('win'), g = document.getElementById('orbiflow-slide-blur-g'), W = slot.clientWidth, out = [];
     const home = slot.getBoundingClientRect().left;
-    if (act === 'next' || act === 'prev') document.getElementById('book-' + act).click();
-    else if (act) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: act, bubbles: true }));
+    // (the two arrows after the title are gone, his word of Fri 11 Dec 2026, 18:10: a step is an arrow key's)
+    const key = act === 'next' ? 'ArrowRight' : act === 'prev' ? 'ArrowLeft' : act;
+    if (key) document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
     for (let k = 0; k < 120; k++) {
       const s = window.orbiflow.famous.sliding();
       out.push({ on: s.on, x: slot.getBoundingClientRect().left - home, sig: window.orbiflow.state().sig, opacity: parseFloat(getComputedStyle(slot).opacity || '1'), filt: slot.style.filter, clip: win.hasAttribute('data-sliding') && getComputedStyle(win).overflow === 'hidden' });
@@ -16249,20 +16257,20 @@ section('his note of Sun 6 Dec 2026, 16:22: the page\'s own arrows slide the pic
     const outs = mv.filter((f) => f.sig === '333'), ins = mv.filter((f) => f.sig !== '333');
     const firstIn = ins[0], lastOut = outs[outs.length - 1];
     ok(mv.length >= 10 && outs.length >= 4 && ins.length >= 4 && outs.every((f, i) => f.x <= 0.5 && (i === 0 || f.x <= outs[i - 1].x + 0.5)) && lastOut.x < -0.55 * w.W && firstIn.x > 0.35 * w.W && ins.every((f, i) => f.x >= -0.5 && (i === 0 || f.x <= ins[i - 1].x + 0.5)) && w.rest.sig !== '333' && w.rest.where.at === w0.at + 1,
-      `${what}: the right arrow slides the picture out to the left, and the next famous orbifold comes in from the right ("this nice, smooth sliding motion ... the entire thing sliding to the next")`, `(${outs.length} frames out to ${Math.round(lastOut.x)} px, ${ins.length} in from ${Math.round(firstIn.x)}; the picture ${w.W} px; ${w.rest.sig})`);
+      `${what}: the right arrow key slides the picture out to the left, and the next famous orbifold comes in from the right ("this nice, smooth sliding motion ... the entire thing sliding to the next")`, `(${outs.length} frames out to ${Math.round(lastOut.x)} px, ${ins.length} in from ${Math.round(firstIn.x)}; the picture ${w.W} px; ${w.rest.sig})`);
     ok(new Set(mv.map((f) => f.sig)).size === 2 && mv.findIndex((f) => f.sig !== '333') === outs.length, 'the picture is changed once, while it is out of sight, and not before');
     const minOp = Math.min(...mv.map((f) => f.opacity));
     ok(minOp < 0.9 && mv.every((f) => !f.filt) && w.rest.opacity === '', 'it glides smoothly via compositor-only transform and opacity without expensive SVG blur stalls', `(min opacity ${minOp.toFixed(2)})`);
     ok(mv.every((f) => f.clip) && Math.abs(w.rest.x) < 0.6 && w.rest.transform === '' && w.rest.filter === '' && !w.rest.clip, 'nothing of it shows outside its box on the way, and at the end it stands in place, sharp', `(${w.rest.x.toFixed(1)} px off)`);
     w = await watch(P, 'prev'); mv = w.out.filter((f) => f.on);
-    ok(mv.length >= 10 && Math.max(...mv.filter((f) => f.sig !== '333').map((f) => f.x)) > 0.55 * w.W && Math.min(...mv.filter((f) => f.sig === '333').map((f) => f.x)) < -0.35 * w.W && w.rest.sig === '333', 'the left arrow slides it out to the right, and the one before comes in from the left');
+    ok(mv.length >= 10 && Math.max(...mv.filter((f) => f.sig !== '333').map((f) => f.x)) > 0.55 * w.W && Math.min(...mv.filter((f) => f.sig === '333').map((f) => f.x)) < -0.35 * w.W && w.rest.sig === '333', 'the left arrow key slides it out to the right, and the one before comes in from the left');
     const n0 = w.n;
     w = await watch(P, 'ArrowRight');
-    ok(w.n === n0 + 1 && w.out.filter((f) => f.on).length >= 10 && w.rest.sig !== '333', 'the keyboard\'s arrow makes the same slide');
+    ok(w.n === n0 + 1 && w.out.filter((f) => f.on).length >= 10 && w.rest.sig !== '333', 'and so it does again, from the one before');
     await over(P);
     // -- a step while a slide still goes: both are made at once
     const sA = (await state(P)).sig, atA = (await P.evaluate(() => window.orbiflow.famous.where())).at;
-    const fast = await P.evaluate(async () => { document.getElementById('book-next').click(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const mid = window.orbiflow.state().sig; document.getElementById('book-next').click(); const s = window.orbiflow.famous.sliding(); return { mid, on: s.on, x: s.x, sig: window.orbiflow.state().sig, at: window.orbiflow.famous.where().at, clip: document.getElementById('win').hasAttribute('data-sliding') }; });
+    const fast = await P.evaluate(async () => { const step = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); step(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const mid = window.orbiflow.state().sig; step(); const s = window.orbiflow.famous.sliding(); return { mid, on: s.on, x: s.x, sig: window.orbiflow.state().sig, at: window.orbiflow.famous.where().at, clip: document.getElementById('win').hasAttribute('data-sliding') }; });
     ok(fast.mid === sA && !fast.on && fast.x === 0 && !fast.clip && fast.sig !== sA && fast.at === atA + 2, 'a second press while the slide still goes ends it at once, two on and in place: a held key leafs through as fast as it did', `(${sA} → ${fast.sig})`);
     // -- the hook the other checks use steps at once
     const hook = await P.evaluate(() => { const a = window.orbiflow.state().sig; window.orbiflow.famous.walk(-1); return { a, b: window.orbiflow.state().sig, on: window.orbiflow.famous.sliding().on }; });
@@ -19994,6 +20002,184 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
   ok(gray.length === 0, 'a surface with no unfolding has the key all the same, gray, and it says why in a few words, to a reader of the screen too: the bare plane and the bare sphere have no symmetry to unfold, a surface that is all funnel has no tile, a bad orbifold no pattern. A press of the hand shows the words over the key, opens nothing, and is told to the telemetry once, by its own reason; an address cannot open the view there', gray.length ? gray.join('; ') : `(${graySaid.join('; ')})`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
+}, 30);
+
+section('his notes of Fri 11 Dec 2026, 18:10 to 18:15, from the iPad: the title\'s row holds the title alone ("The two left and right arrows and the question mark in the main interface should be removed"); a surface that is its own tile goes on from the tile with no rest ("drop the little pause ... the pause only needs for the surfaces where I need to do some cuts"); the unfolded globe turns about itself ("the sphere is not centered, so it\'s wobbling"); the cuts\' cards are tabs wherever there is more than one ("I have to scroll to select the cuts. I want the tabbed interface like it\'s done on the phone")', async () => {
+  const err0 = errors.length;
+  const wideOnes = pickDevices('laptop,ipad-chrome,ipad-safari'), phones = pickDevices('pixel-10,pixel-9');
+
+  // ---- 18:10: at each of his screens the title's row is the title, and nothing on the page is an arrow through the
+  // famous orbifolds or a question mark; the walk is still the arrow keys'
+  const rows = [];
+  for (const device of [...wideOnes, ...phones]) {
+    const { ctx: xc, page: P } = await open(contextOf(device), 'k=*532&print=scrolls&marks=0', true, true);
+    await rest(P);
+    const g = await P.evaluate(() => ({
+      kids: [...document.querySelectorAll('.title-row > *')].filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.tagName.toLowerCase()).join(' '),
+      gone: ['book-prev', 'book-next', 'book-steps', 'page-help-btn', 'page-help-pop'].filter((id) => document.getElementById(id)).join(' '),
+      wide: document.documentElement.scrollWidth - window.innerWidth,
+    }));
+    if (!(g.kids === 'h1' && g.gone === '' && g.wide <= 0)) rows.push(`${device.id}: the row holds ${g.kids}; still there: ${g.gone || 'none'}; ${g.wide} px off the side`);
+    if (device.id === 'laptop') {
+      // (the book knows where the page stands once it has been read through, and the keys are the page's while nothing has the caret)
+      await P.waitForFunction(() => window.orbiflow.famous.where().at >= 0 && window.orbiflow.famous.where().after, null, { timeout: 20000 }).catch(() => null);
+      await P.evaluate(() => document.activeElement && document.activeElement.blur());
+      // (a step slides the picture out and the next one in: the book stands on the next once the slide has changed it)
+      const a = await P.evaluate(() => window.orbiflow.famous.where().at), stood = (n) => P.waitForFunction((k) => window.orbiflow.famous.where().at === k && !window.orbiflow.famous.sliding().on, n, { timeout: 8000 }).catch(() => null);
+      await P.keyboard.press('ArrowRight'); await stood(a + 1);
+      const b = await P.evaluate(() => window.orbiflow.famous.where().at);
+      await P.keyboard.press('ArrowLeft'); await stood(a);
+      const c = await P.evaluate(() => window.orbiflow.famous.where().at);
+      if (!(b === a + 1 && c === a)) rows.push(`laptop: the arrow keys went from ${a} to ${b} and back to ${c}`);
+    }
+    await xc.close();
+  }
+  ok(rows.length === 0, 'at each of his five screens the title\'s row holds the title alone: no arrows through the famous orbifolds and no question mark, nor the note it opened, anywhere on the page; the arrow keys still walk the book', rows.join('; '));
+
+  // ---- 18:11: one press of Unfold on a surface that is its own tile (nothing is cut: a kaleidoscope of the sphere, of
+  // the plane and of the hyperbolic plane, a wedge and a strip between mirrors, one of each engine) goes from the
+  // figure through the tile to the pattern and never rests; a surface that is cut still rests at its tile
+  const watchPress = async (sig) => {
+    const { ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=' + sig + '&tab=surface', true, true, false, { shipped: true });
+    await rest(P);
+    const box = await P.locator('#unf-open').boundingBox();
+    await P.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const r = await P.evaluate(() => new Promise((done) => {
+      const t0 = performance.now();
+      let rested = 0, atTile = 0, sawTile = false, last = -1, back = 0, frames = 0, cut = null;
+      const step = () => {
+        const u = window.orbiflow.unfold.state();
+        if (u.open) {
+          frames++;
+          if (u.resting) rested++;
+          // (how long the journey stands still at the tile, in frames, resting or not)
+          if (Math.abs(u.j - u.a) < 1e-6 && !u.playing) atTile++;
+          if (Math.abs(u.j - u.a) < 0.02) sawTile = true;
+          if (u.j < last - 1e-9) back++;
+          last = u.j;
+          cut = u.foldSeconds > u.leadSeconds + 1e-9;
+          if (u.stop === 'pattern' && !u.playing && !u.holding && !u.resting) { done({ ok: true, rested, atTile, sawTile, back, frames, cut, plays: u.plays, ms: performance.now() - t0, lead: u.leadSeconds, fold: u.foldSeconds, tile: u.tileSeconds, key: u.id }); return; }
+        }
+        if (performance.now() - t0 > 60000) { done({ ok: false, rested, atTile, sawTile, back, frames, cut, plays: u.plays || 0, ms: 60000, key: u.id || '' }); return; }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }));
+    await xc.close();
+    return r;
+  };
+  const through = [], throughSaid = [];
+  for (const sig of ['*532', '*333', '*237', '*5.', '*ii']) {
+    const r = await watchPress(sig);
+    throughSaid.push(`${sig} ${(r.ms / 1000).toFixed(1)} s`);
+    // (the press, the wait before the first play, the two legs: no more than a second over what the legs take)
+    if (!(r.ok && r.cut === false && r.rested === 0 && r.sawTile && r.back === 0 && r.plays >= 2 && r.atTile <= 6 && r.ms < 1000 * (r.fold + r.tile) + 2500))
+      through.push(`${sig} (${r.key}): at the pattern ${r.ok}, cut ${r.cut}, ${r.rested} frames of rest, ${r.atTile} frames still at the tile, ${r.plays} legs, ${r.back} steps back, ${Math.round(r.ms)} ms for legs of ${r.fold} and ${r.tile} s`);
+  }
+  ok(through.length === 0, 'one press takes a surface that is its own tile from its figure through the tile to the pattern with no rest at the tile: a kaleidoscope of the sphere (∗532, his note\'s), of the plane (∗333) and of the hyperbolic plane (∗237), a wedge (∗5•) and a strip (∗∞∞) between mirrors; the journey stands at the tile for no more than a few frames between its two legs, and takes no longer than its legs and the wait before the first', through.length ? through.join('; ') : `(${throughSaid.join(', ')})`);
+  const cutOne = await watchPress('237');
+  ok(cutOne.ok && cutOne.cut === true && cutOne.rested >= 30 && cutOne.plays >= 2, 'a surface that is cut still rests at its tile on the way: 237 opens along its seams, stands for most of a second, and goes on by itself', `(${cutOne.rested} frames of rest; ${cutOne.plays} legs; ${(cutOne.ms / 1000).toFixed(1)} s)`);
+
+  // ---- 18:12: the unfolded globe turns about itself. Over the whole pattern of a surface of the sphere the eye's frame
+  // is the globe's own (unfold-sph.js; test/unfold-sph.test.js holds its middle to the globe's on every such surface);
+  // here, by the picture: a drag of the pointer turns it, and the middle of its ink stays where it was. On the build
+  // before (9e5d1d7) the same four drags moved it 15 to 55 px, 4 to 12 % of its width.
+  {
+    const { ctx: xc, page: P } = await open({ viewport: { width: 1000, height: 760 } }, 'k=*532&tab=surface&unf=1', true, true);
+    const inkBox = async () => {
+      const shot = (await P.locator('#stage3').screenshot()).toString('base64');
+      return P.evaluate(async (b64) => {
+        const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+        const W = img.width, H = img.height, o = document.createElement('canvas'); o.width = W; o.height = H;
+        const g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+        const box = document.getElementById('stage3').getBoundingClientRect(), k = H / box.height, top = Math.floor((document.getElementById('unf-nav').getBoundingClientRect().top - box.top) * k) - 4;
+        const d = g.getImageData(0, 0, W, top).data, g0 = 4 * (14 * W + 14);
+        let x0 = W, x1 = -1, y0 = top, y1 = -1;
+        for (let y = 7; y < top; y++) for (let x = 7; x < W - 7; x++) { const i = 4 * (y * W + x); if (Math.abs(d[i] - d[g0]) + Math.abs(d[i + 1] - d[g0 + 1]) + Math.abs(d[i + 2] - d[g0 + 2]) > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+        return { cx: (x0 + x1) / 2 / k, cy: (y0 + y1) / 2 / k, w: (x1 - x0) / k, h: (y1 - y0) / k };
+      }, shot);
+    };
+    const wobble = [], wobbleSaid = [];
+    for (const sig of ['*532', '532', '3*2', '22', '*']) {
+      await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+      await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 30000 });
+      await P.waitForFunction(() => !window.orbiflow.state().moving, null, { timeout: 15000 }).catch(() => null); await waitFrames(P, 4);
+      const box = await P.locator('#unfc').boundingBox(), mx = box.x + box.width / 2, my = box.y + box.height * 0.45, a = await inkBox();
+      let worst = 0, turned = false;
+      const eye0 = await P.evaluate(() => window.orbiflow.state().address);
+      for (const [dx, dy] of [[160, 0], [0, 120], [-220, 60], [90, -150]]) {
+        await P.mouse.move(mx, my); await P.mouse.down();
+        for (let i = 1; i <= 8; i++) await P.mouse.move(mx + (dx * i) / 8, my + (dy * i) / 8);
+        await P.mouse.up();
+        await P.waitForFunction(() => !window.orbiflow.state().moving, null, { timeout: 15000 }).catch(() => null); await P.waitForTimeout(500); await waitFrames(P, 3);
+        const b = await inkBox();
+        worst = Math.max(worst, Math.hypot(b.cx - a.cx, b.cy - a.cy));
+      }
+      const eye1 = await P.evaluate(() => window.orbiflow.state().address);
+      turned = eye0 !== eye1;
+      wobbleSaid.push(`${sig} ${worst.toFixed(1)} px of ${a.w.toFixed(0)}`);
+      if (!(a.w > 200 && a.h > 200 && turned && worst < 0.012 * a.w + 1.5)) wobble.push(`${sig}: the globe's picture is ${a.w.toFixed(0)} by ${a.h.toFixed(0)} px; after the turns its middle stood ${worst.toFixed(1)} px off; the eye turned ${turned}`);
+    }
+    await xc.close();
+    ok(wobble.length === 0, 'the unfolded globe turns about itself: on ∗532, 532, 3∗2, 22 and ∗, with the whole pattern made, four drags of the pointer turn the picture and the middle of its ink stays where it was, to a hundredth of its width', wobble.length ? wobble.join('; ') : `(the middle moved at most: ${wobbleSaid.join(', ')})`);
+  }
+
+  // ---- 18:15: the cuts' cards are tabs wherever there is more than one. At each of his wide screens, on 333333 with
+  // its three cuts (his view): one card open, the three tabs on one line, nothing to scroll; a tab opens its card
+  // and does nothing else; with one cut left the card is a card. On his phones it is the compact page's, as it was.
+  const HASH = 'k=333333&p=12a.34b.05c.acb&c=3.84969_-0.468_1/3.84969_0.369_2/3.84969_0_3&chart=klein&print=chain&marks=0';
+  const cardsOf = (pg) => pg.evaluate(() => {
+    const cards = [...document.querySelectorAll('#cards .card')], root = document.documentElement, shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== 'none'; };
+    const picks = cards.map((c) => c.querySelector('.card-pick').getBoundingClientRect());
+    const rowsOf = (c) => [...c.querySelectorAll('.row')].filter(shown).length;
+    const last = cards.length ? Math.max(...cards.flatMap((c) => [...c.querySelectorAll('.card-pick, .row')].filter(shown).map((el) => el.getBoundingClientRect().bottom))) : 0;
+    return {
+      n: cards.length, tabs: root.classList.contains('cut-tabs'), toy: root.classList.contains('toy'), open: cards.map((c) => c.dataset.open === '1'), rows: cards.map(rowsOf),
+      tops: picks.map((r) => Math.round(r.top)), tall: picks.map((r) => Math.round(r.height)), across: picks.map((r) => Math.round(r.width)),
+      expanded: cards.map((c) => c.querySelector('.card-pick').getAttribute('aria-expanded')),
+      bottom: Math.round(last), vh: window.innerHeight, pageTall: root.scrollHeight - window.innerHeight, wide: root.scrollWidth - window.innerWidth,
+      sel: window.orbiflow.state().sel ? window.orbiflow.state().sel.length : 0, address: window.orbiflow.state().address,
+    };
+  });
+  const tabsBad = [], tabsSaid = [];
+  for (const device of wideOnes) {
+    const { ctx: xc, page: P } = await open(contextOf(device), HASH, true, false);
+    await rest(P);
+    let c = await cardsOf(P);
+    const one = (q) => q.open.filter(Boolean).length === 1 && q.rows.every((n, i) => (q.open[i] ? n >= 1 : n === 0));
+    const okThree = c.n === 3 && c.tabs && !c.toy && one(c) && new Set(c.tops).size === 1 && c.tall.every((h) => h >= 36) && c.across.every((w) => w >= 44) && c.bottom <= c.vh && c.pageTall <= 1 && c.wide <= 0 && c.expanded.filter((x) => x === 'true').length === 1;
+    // a tab that is not the open one: a press of the hand opens its card, and nothing else happens
+    const closed = c.open.findIndex((o) => !o), before = c.address;
+    const pb = await P.locator('#cards .card').nth(closed).locator('.card-pick').boundingBox();
+    await P.mouse.click(pb.x + pb.width / 2, pb.y + pb.height / 2); await waitFrames(P, 3);
+    const d = await cardsOf(P);
+    const okPress = one(d) && d.open[closed] && d.address === before && d.sel === c.sel;
+    // the open card's own slider moves its cut
+    const moved = await P.evaluate((i) => { const el = document.querySelectorAll('#cards .card')[i].querySelector('input[type=range]'); el.focus(); return el.value; }, closed);
+    await P.keyboard.press('ArrowRight'); await rest(P);
+    const after = await P.evaluate((i) => document.querySelectorAll('#cards .card')[i].querySelector('input[type=range]').value, closed);
+    // one cut joined: two cards, still tabs; another: one card, and no tabs
+    await P.locator('#cards .card[data-open="1"] .join').click(); await rest(P);
+    const two = await cardsOf(P);
+    await P.locator('#cards .card[data-open="1"] .join').click(); await rest(P);
+    const lone = await cardsOf(P);
+    const okJoin = two.n === 2 && two.tabs && one(two) && lone.n === 1 && !lone.tabs && lone.rows[0] >= 1;
+    tabsSaid.push(`${device.id}: tabs ${c.across.join('/')} px wide on one line at ${c.tops[0]}, the card ends at ${c.bottom} of ${c.vh}`);
+    if (!(okThree && okPress && after !== moved && okJoin))
+      tabsBad.push(`${device.id}: three cuts ${okThree ? 'ok' : `(tabs ${c.tabs}, toy ${c.toy}, open ${c.open.join()}, rows ${c.rows.join()}, tops ${c.tops.join()}, ${c.tall.join()} tall, ${c.across.join()} wide, ends at ${c.bottom} of ${c.vh}, the page ${c.pageTall} px taller, ${c.wide} wider, expanded ${c.expanded.join()})`}; a press ${okPress ? 'ok' : `(open ${d.open.join()}, the address ${d.address === before ? 'kept' : 'changed'}, chosen ${d.sel})`}; the slider ${moved} → ${after}; joined ${okJoin ? 'ok' : `(${two.n} cards tabs ${two.tabs}, then ${lone.n} tabs ${lone.tabs} rows ${lone.rows.join()})`}`);
+    await xc.close();
+  }
+  ok(tabsBad.length === 0 && tabsSaid.length === wideOnes.length, 'at each of his wide screens (the laptop, the iPad in Chrome and in Safari) the three cuts of 333333 are one card with three tabs on one line: one open with its Length and its Twist, the others their tabs alone, all of it on the screen with nothing to scroll; a press on a tab opens its card and changes nothing else; the open card\'s slider moves its cut; with one cut joined there are two tabs, and with one cut left the card is a card', tabsBad.length ? tabsBad.join('; ') : `(${tabsSaid.join('; ')})`);
+  const phoneBad = [];
+  for (const device of phones) {
+    const { ctx: xc, page: P } = await open(contextOf(device), HASH, true, false);
+    await rest(P);
+    const c = await cardsOf(P);
+    if (!(c.n === 3 && c.toy && !c.tabs && c.open.filter(Boolean).length === 1 && c.rows.every((n, i) => (c.open[i] ? n >= 1 : n === 0)) && new Set(c.tops).size === 1 && c.wide <= 0)) phoneBad.push(`${device.id}: toy ${c.toy}, tabs ${c.tabs}, open ${c.open.join()}, rows ${c.rows.join()}, tops ${c.tops.join()}`);
+    await xc.close();
+  }
+  ok(phoneBad.length === 0, 'on his phones it is the compact page\'s tabs, as it was: one card open, three tabs on one line', phoneBad.join('; '));
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 30);
 
 section('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, and its rim stays at the foot of the picture ("the bottom one third of the visualization window is just black, which is weird")', async () => {

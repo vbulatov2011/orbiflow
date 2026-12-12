@@ -30,7 +30,7 @@ import { TIMING, START_S } from './vendor/folding/hyperbolic/tiling.js';
 import { classColor, hexToRgb, CREASE_COLOR } from './vendor/folding/palette.js';
 import {
   clamp01, smooth, frameOf, PRINT_SIZE, UNFOLD_WIDTHS, CREASE_GONE, EYE_STEPS,
-  initHypScene, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame, bakeDiscs,
+  initHypScene, pushBaseEdges, smoothEyeWay, evalEyeFrame, bakeDiscs,
 } from './unfold-handle.js';
 
 /**
@@ -827,12 +827,20 @@ function eyeOverPatternSph(scene, place, pad, frameIn) {
     if (u >= 1) for (const g of GLOBE) { buf[m] = g[0]; buf[m + 1] = g[1]; buf[m + 2] = g[2] - 1; m += 3; }
     return m;
   };
-  const F1 = frameIn(place, buf, at(1) / 3, k);
-  const eye = { scene, k, F0: null, dc: null, dr: 0, rho: 1, g: new Float32Array(EYE_STEPS + 1) };
-  const { dr, rho, A, lg } = finalizeEyeWay(eye, F0, F1);
+  // Every copy made: the picture is the globe, and the eye's frame is the globe's own, about the globe's middle. A
+  // turn of the picture then turns the globe about itself, as the page's other globes turn (his note of Fri 11 Dec
+  // 2026, 18:12, on ∗532 unfolded: "when I'm spinning with my fingers, the sphere is not centered, so it's wobbling.
+  // … It should spin in the exact same way as the other spheres"). The frame used to be grown from the figure's, to
+  // hold the figure's place and the globe both: its middle stood 15 to 66 % of the globe's radius off the globe's.
+  // So this way is not finalizeEyeWay's nest of frames: the frame goes to the globe's middle and never narrows
+  // (a globe smaller than the figure's frame keeps that frame's width). Every point shown is on or in the globe,
+  // which the last frame holds, so a point once inside stays inside to the end (below: the smaller root).
+  const G = scene.hyp.globe, dc = [G.centre[0] - F0.c[0], G.centre[1] - F0.c[1], G.centre[2] - F0.c[2]], dl = Math.hypot(dc[0], dc[1], dc[2]);
+  const dr = Math.max(G.radius, F0.r * (1 + 1e-6)) - F0.r, rho = (F0.r + dr) / F0.r, A = dl * dl - dr * dr, lg = Math.log(rho);
+  const eye = { scene, k, F0, dc, dr, rho, g: new Float32Array(EYE_STEPS + 1) };
   eyes.set(place, eye);
-  if (!(dr > 1e-9 * F0.r)) return eye;
-  const { dc, g } = eye, c0 = F0.c, r0 = F0.r;
+  if (!(dl > 1e-9 * F0.r) && !(dr > 1e-5 * F0.r)) return eye;                 // (the figure's frame is the globe's already)
+  const g = eye.g, c0 = F0.c, r0 = F0.r;
   for (let i = 1; i <= EYE_STEPS; i++) {
     const m = at(i / EYE_STEPS);
     let x = 0;
@@ -844,6 +852,7 @@ function eyeOverPatternSph(scene, place, pad, frameIn) {
     }
     g[i] = Math.max(g[i - 1], Math.log(1 + Math.min(1, x) * (rho - 1)) / lg);
   }
+  g[EYE_STEPS] = 1;                                                            // (the whole pattern: the globe's own frame, wherever the last copy left the eye)
   return smoothEyeWay(eye);
 }
 export const frameOverPatternSph = (scene, place, pad, u, frameIn) => evalEyeFrame(eyeOverPatternSph(scene, place, pad, frameIn), place, u);
