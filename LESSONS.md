@@ -123,6 +123,13 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
   "not the ground's colour" was the whole picture, which passed on the build with the fault. The print's own
   account of where its scrolls are on the screen (`orbiflow.clocks().at`) was added and read instead. When the
   picture cannot be read simply, give the print an account of what it drew, and hold the account to a still once.
+- **A measure of the picture is made at every size it will be read at.** On 12 Dec the live check of four
+  notes failed four times at the phone's size and in Spacesheep's frame, on a build that was right: its two
+  measures of the picture had been made at the iPad's size. At a phone the Unfold view's own controls are a
+  large part of the dark pixels that were to be the plate's dashes, and two rounded corners that nearly meet read
+  as pebbles one over another, 459 to 1728 pixels on one build by where the picture falls on the pixels. Measure
+  what the fault is (which way the triangles point; the plate's middle alone), at each of his screens
+  (`tools/lib/devices.mjs`) and in Spacesheep's frame, and on the build before as well.
 - **Say in the first line what was not tried.** Principle 11 has why.
 
 ## 3. Measuring motion

@@ -3077,3 +3077,21 @@ Pixel 10's and the iPad's were looked at.
 
 **Not tried.** His devices; WebKit; a hand. The card of Time + Color at a phone's size with the new line of
 words was not looked at.
+
+**Live** (Sat 12 Dec 2026, 01:10, build `1160d8d` on both hosts; the Spacesheep space's version
+`a1fbc2a3054d`). GitHub Pages and the Spacesheep space, at the iPad's and the Pixel 10's size (headless Chrome
+on the mini, the page opened as a visitor opens it): on `∗∞∞` and `∞∞` every scroll of the Clocks stands on the
+middle line (0.0 px off); of the triangles of `∗632`'s pebbles that lie whole in the picture four point one way
+and four the other (on the build before, all eight one way); the dark pixels across the plate of `∗22222` with
+Unfold shut, open at the surface and shut again are 19501, 0 and 19501 at the iPad's size on GitHub Pages
+(4672, 0 and 5919 at the phone's; on the build before the dashes stayed: 19501 all three times); on `22×` with
+three colours the glide typed `(1 2 3)` takes the half turn along ("a follows, to fit the group.") and the half
+turn typed `(1 2 3)` is refused ("No coloring of this surface has a = (1 2 3)."). 14 of 14 held. The first run
+failed four, all at the phone's size or in Spacesheep's frame, and all were the measures': both had been made
+at the iPad's size. The Unfold view's own controls were counted with the dashes, and two rounded corners that
+nearly meet were counted as pebbles one over another (459 to 1728 such pixels on one build, by where the
+picture falls on the pixels). The stills were looked at, the measures were made again (the plate's middle
+alone; which way the triangles point) and tried on the build before, where they fail. `node
+tools/telemetry-hosts.mjs`: both hosts report as Orbiflow, build `1160d8d`. This batch was first gated on
+`f12069c`; ten commits of another session came to `main` meanwhile, and it was replayed on them and gated again
+whole before it was pushed.
