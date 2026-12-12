@@ -46,8 +46,11 @@ test('the key: a doubled cell with a corner at infinity has one, the point at in
   }
   // typed with the sign ∞ it is the same surface
   assert.equal(keyOf('23∞'), 'h:2.3.i');
-  // no key: a handle or a funnel beside the cusp, two mirrors, what is flat, a cone point too far for the search
-  for (const s of ['oi', 'o*i', 'iif', 'fi', '22i', '*22i', '2,99,i']) assert.equal(keyOf(s), null, s);
+  // a funnel beside the cusp, since Fri 11 Dec 2026 (his ask of that day: test/unfold-hyp.test.js, the funnels)
+  assert.equal(keyOf('iif'), 'h:i.if'); assert.equal(keyOf('ffi'), 'h:iff');
+  // no key: a handle beside the cusp, a cusp with one funnel and nothing else (all funnel: no cell), what is flat, a
+  // cone point too far for the search
+  for (const s of ['oi', 'o*i', 'fi', '22i', '*22i', '2,99,i']) assert.equal(keyOf(s), null, s);
   for (const k of ['h:2.3.I', 'h:i', 'h:2.i', 'h:2.2.i', 'h:2.3.ii', 'h:2.3.i.', 'h:*2.2.i', 'h:i.i']) {
     assert.equal(canUnfoldHyp(k), false, k);
     assert.equal(buildUnfoldHyp(k), null, k);

@@ -28,6 +28,13 @@
 // K.cusped). It is not compact: two of its edges run to one point of the rim, side by side. Then also
 //     cusped: true,   ideal[i]: is vertex i at infinity,   xi[i]: the rim's point [x, y, 1] (null elsewhere),
 //     body            how far its corners in the plane are from the seed
+// A surface with a funnel (kaleido.js, K.open). Its group moves no point of the plane across the waist of a funnel,
+// so the Dirichlet cell runs on beyond it without end. The tile is the part of it inside the waists: the cell cut
+// by the line of every open side of every cell (the surface's convex core lies on the inner side of each of them,
+// and is what they leave). An edge along such a line is
+//     kind: 'open', g: null, motion: { kind: 'open' }, partner: itself, cls: −1
+// no copy of the tile lies across it. `area` is the core's.
+//
 // verts[i] and poly[i] of such a vertex are the point that STANDS FOR it, TIP_DEPTH along the ray from the seed to
 // the rim's point: in the tile, a hair from both edges, less than a thousandth of the disc's radius from the rim.
 // The edges' normals and `contains` are exact: they are the tile itself, all the way to the rim. `centre` is the
@@ -74,6 +81,26 @@ function tidy(V, L) {
   }
 }
 
+/**
+ * The lines of the open sides of some cells, each once: [{ n: its unit normal, into the surface's core, h: the core's
+ * half of the Klein disc, hx kx + hy ky <= hw, cell, side }].
+ */
+function openLines(K, cells) {
+  const out = [], seen = new Set();
+  if (!K.opened) return out;
+  for (const c of cells) for (let i = 0; i < K.k; i++) {
+    if (!K.open[i]) continue;
+    const n = unit(apply(c.M, K.normals[i])), key = Math.round(n[0] * 1e6) + ',' + Math.round(n[1] * 1e6) + ',' + Math.round(n[2] * 1e6);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const s = Math.hypot(n[0], n[1]) || 1;
+    out.push({ n, h: [-n[0] / s, -n[1] / s, -n[2] / s], cell: c, side: i });
+  }
+  return out;
+}
+/** An edge of the tile along the line of an open side: no element of the group pairs it. */
+const openEdge = (ln) => ({ g: null, cell: ln.cell, kind: 'open', motion: { kind: 'open' }, partner: -1, cls: -1, halfTurn: false, normal: ln.n, h: ln.h, flip: false, side: ln.side });
+
 /** Is the motion g (orientation kept) parabolic: one fixed point, on the rim. Its trace is 3, and it is not the identity. */
 const parabolic = (g) => det(g) > 0 && Math.abs(g[0] + g[4] + g[8] - 3) < 1e-9 && !matEquals(g, [1, 0, 0, 0, 1, 0, 0, 0, 1], 1e-9);
 /** An edge's motion: classify's, or { kind: 'parabolic', A, A2 } (g = I + A, A2 = A²). */
@@ -96,10 +123,11 @@ function cuspedDomain(O, p) {
   const K = O.K, off = dist(p, [0, 0, 1]);
   let far = 0;
   K.verts.forEach((v, i) => { if (!K.ideal[i]) far = Math.max(far, dist(p, v)); });
-  let reach = Math.max(4.2 * K.inradius + 2 * off, 2.05 * far), V = null, L = null, near = null, found = false, onRim = null, normals = null, angles = null, area = 0;
+  let reach = Math.max(4.2 * K.inradius + 2 * off, 2.05 * far), V = null, L = null, near = null, found = false, onRim = null, normals = null, angles = null, area = 0, lines = [];
   for (let round = 0; round < 16 && !found; round++, reach *= 1.3) {
     // (the copy of the seed in a cell is as far from the cell's middle as the seed is from T's)
-    const cells = K.cellsNear(p, reach + off + 1e-9).filter((c) => c.word.length > 0 && O.inG(c));
+    const every = K.cellsNear(p, reach + off + 1e-9), cells = every.filter((c) => c.word.length > 0 && O.inG(c));
+    lines = openLines(K, every);
     near = [];
     for (const c of cells) {
       const q = onSheet(apply(c.M, p)), d = dist(p, q);
@@ -115,11 +143,13 @@ function cuspedDomain(O, p) {
       [V, L] = clip(V, L, [h[0] / s, h[1] / s, h[2] / s], i, 1e-11);
       if (V.length < 3) throw new Error(`${O.id}: the tile vanished while clipping`);
     }
+    // (the waists of the funnels: see the head of this file)
+    for (let j = 0; j < lines.length; j++) { [V, L] = clip(V, L, lines[j].h, near.length + j, 1e-11); if (V.length < 3) throw new Error(`${O.id}: the tile vanished while clipping`); }
     tidy(V, L);
     if (L.some((l) => l < 0) || V.some((v) => v[0] * v[0] + v[1] * v[1] > 1 + 1e-9)) continue;
     const n = V.length;
     onRim = V.map((v) => Math.abs(v[0] * v[0] + v[1] * v[1] - 1) <= 1e-9);
-    normals = L.map((l) => unit([p[0] - near[l].q[0], p[1] - near[l].q[1], p[2] - near[l].q[2]]));
+    normals = L.map((l) => (l >= near.length ? lines[l - near.length].n : unit([p[0] - near[l].q[0], p[1] - near[l].q[1], p[2] - near[l].q[2]])));
     // (the angle between two edges, from their inward normals: form(n, m) = −cos of it)
     angles = V.map((v, i) => (onRim[i] ? 0 : Math.acos(Math.max(-1, Math.min(1, -form(normals[(i + n - 1) % n], normals[i]))))));
     area = (n - 2) * Math.PI - angles.reduce((sum, a) => sum + a, 0);
@@ -131,6 +161,7 @@ function cuspedDomain(O, p) {
   const verts = V.map((v, i) => (onRim[i] ? towardRim(p, xi[i], TIP_DEPTH) : fromKlein(v[0], v[1])));
   const poly = V.map((v, i) => (onRim[i] ? toKlein(verts[i]) : v));
   const edges = L.map((l, i) => {
+    if (l >= near.length) return openEdge(lines[l - near.length]);
     const nb = near[l], g = nb.cell.M, h = nb.h, s = Math.hypot(h[0], h[1]) || 1, cls0 = motionOf(g);
     return { g, cell: nb.cell, kind: cls0.kind === 'reflection' ? 'mirror' : 'cut', motion: cls0, partner: -1, cls: -1,
       halfTurn: cls0.kind === 'rotation' && Math.abs(Math.abs(cls0.angle) - Math.PI) < 1e-7, normal: normals[i], h: [h[0] / s, h[1] / s, h[2] / s], flip: det(g) < 0 };
@@ -138,11 +169,11 @@ function cuspedDomain(O, p) {
   let classes = 0;
   for (let i = 0; i < n; i++) {
     const e = edges[i];
-    if (e.kind === 'mirror') { e.partner = i; continue; }
+    if (e.kind === 'mirror' || e.kind === 'open') { e.partner = i; continue; }
     if (e.partner >= 0) continue;
     const gi = inv(e.g);
     let j = -1;
-    for (let k = 0; k < n; k++) if (matEquals(edges[k].g, gi, 1e-7)) { j = k; break; }
+    for (let k = 0; k < n; k++) if (edges[k].g && matEquals(edges[k].g, gi, 1e-7)) { j = k; break; }
     if (j < 0) throw new Error(`${O.id}: an edge of the tile has no partner`);
     e.partner = j; edges[j].partner = i;
     e.cls = edges[j].cls = classes++;
@@ -165,10 +196,11 @@ export function buildDomain(O, seed) {
   // is as far from the seed's copy in it as the seed is from T's middle. For a seed on the middle that is no slack
   // at all. Without this a large cell's search ran to millions of cells.)
   const off = dist(p, [0, 0, 1]);
-  let reach = K.tight ? 2.05 * Math.max(...K.verts.map((v) => dist(p, v))) : 2.1 * K.margin, V = null, L = null, near = null;
+  let reach = K.tight ? 2.05 * Math.max(...K.verts.map((v) => dist(p, v))) : 2.1 * K.margin, V = null, L = null, near = null, lines = [];
   const slack = K.tight ? off + 1e-9 : K.margin;
   for (let round = 0; round < 8; round++) {
-    const cells = K.cellsNear(p, reach + slack).filter((c) => c.word.length > 0 && O.inG(c));
+    const every = K.cellsNear(p, reach + slack), cells = every.filter((c) => c.word.length > 0 && O.inG(c));
+    lines = openLines(K, every);
     near = [];
     for (const c of cells) {
       const q = onSheet(apply(c.M, p)), d = dist(p, q);
@@ -185,6 +217,8 @@ export function buildDomain(O, seed) {
       [V, L] = clip(V, L, [h[0] / s, h[1] / s, h[2] / s], i, 1e-11);
       if (V.length < 3) throw new Error(`${O.id}: the tile vanished while clipping`);
     }
+    // (the waists of the funnels: see the head of this file)
+    for (let j = 0; j < lines.length; j++) { [V, L] = clip(V, L, lines[j].h, near.length + j, 1e-11); if (V.length < 3) throw new Error(`${O.id}: the tile vanished while clipping`); }
     tidy(V, L);
     let far = Infinity;
     if (!L.some((l) => l < 0) && V.every((v) => v[0] * v[0] + v[1] * v[1] < 1)) {
@@ -198,6 +232,7 @@ export function buildDomain(O, seed) {
   for (const v of V) if (v[0] * v[0] + v[1] * v[1] >= 1) throw new Error(`${O.id}: the tile reaches the rim`);
   const n = V.length, verts = V.map((v) => fromKlein(v[0], v[1]));
   const edges = L.map((l) => {
+    if (l >= near.length) return openEdge(lines[l - near.length]);
     const nb = near[l], g = nb.cell.M, h = nb.h, s = Math.hypot(h[0], h[1]) || 1;
     const normal = unit([p[0] - nb.q[0], p[1] - nb.q[1], p[2] - nb.q[2]]);
     const cls0 = classify(g);
@@ -207,11 +242,11 @@ export function buildDomain(O, seed) {
   let classes = 0;
   for (let i = 0; i < n; i++) {
     const e = edges[i];
-    if (e.kind === 'mirror') { e.partner = i; continue; }
+    if (e.kind === 'mirror' || e.kind === 'open') { e.partner = i; continue; }
     if (e.partner >= 0) continue;
     const gi = inv(e.g);
     let j = -1;
-    for (let k = 0; k < n; k++) if (matEquals(edges[k].g, gi, 1e-7)) { j = k; break; }
+    for (let k = 0; k < n; k++) if (edges[k].g && matEquals(edges[k].g, gi, 1e-7)) { j = k; break; }
     if (j < 0) throw new Error(`${O.id}: an edge of the tile has no partner`);
     e.partner = j; edges[j].partner = i;
     e.cls = edges[j].cls = classes++;

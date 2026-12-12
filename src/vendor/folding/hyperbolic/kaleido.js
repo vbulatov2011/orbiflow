@@ -21,6 +21,11 @@
 //
 // A polygon is { normals, orders }: side i runs from vertex i to vertex i + 1, normals[i] is the unit normal of its
 // geodesic pointing INTO T, and orders[i] = m at vertex i (the corner between side i − 1 and side i) for the angle π/m.
+//
+// A side may be OPEN (poly.open[i]): no mirror stands in it. It is the waist of a funnel: beyond it the surface runs
+// on, and the group has no reflection there. The cells are then the images of T under the mirrors of its other
+// sides alone, they fill only a part of the plane (the convex core's cover), and a point beyond an open side of a
+// cell belongs to that cell: K.open, and fold(p) stops there.
 // A cell is { M, flip, word }: M the element of W with cell = M(T) (h2.js matrix), flip 1 when M reverses orientation,
 // word the list of sides whose reflections, multiplied in order, give M.
 
@@ -192,6 +197,8 @@ export function makeKaleidoscope(poly, opts = {}) {
     if (form(verts[j], normals[i]) < -1e-9) throw new Error('kaleido: the polygon is not convex, or its sides are not in counter-clockwise order');
   }
   const refl = normals.map((n) => reflection(n));
+  // (the sides with no mirror in them: see the head of this file)
+  const open = normals.map((_, i) => !!(poly.open && poly.open[i]));
   // (a kaleidoscope with a corner at infinity: diam and rho are those of its corners in the plane, 0 with none)
   let diam = 0, rho = 0;
   for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) if (!ideal[i] && !ideal[j]) diam = Math.max(diam, dist(verts[i], verts[j]));
@@ -216,7 +223,7 @@ export function makeKaleidoscope(poly, opts = {}) {
     const word = [];
     for (let it = 0; it < 4000; it++) {
       let worst = -eps, side = -1;
-      for (let i = 0; i < k; i++) { const s = form(u, normals[i]); if (s < worst) { worst = s; side = i; } }
+      for (let i = 0; i < k; i++) { if (open[i]) continue; const s = form(u, normals[i]); if (s < worst) { worst = s; side = i; } }
       if (side < 0) return { u: onSheet(u), M, flip, word };
       u = apply(refl[side], u);
       M = mul(M, refl[side]);
@@ -261,6 +268,7 @@ export function makeKaleidoscope(poly, opts = {}) {
     for (let h = 0; h < cells.length; h++) {
       const cell = cells[h];
       for (let i = 0; i < k; i++) {
+        if (open[i]) continue;
         const M = mul(cell.M, refl[i]), m = onSheet(apply(M, mid));
         if (dist(m, centre) > reach) continue;
         if (index.find(m) >= 0) continue;
@@ -298,6 +306,7 @@ export function makeKaleidoscope(poly, opts = {}) {
     for (let h = 0; h < cells.length; h++) {
       const cell = cells[h];
       for (let i = 0; i < k; i++) {
+        if (open[i]) continue;
         const M = mul(cell.M, refl[i]), m = onSheet(apply(M, mid));
         if (index.find(m) >= 0) continue;
         index.add(m);
@@ -309,5 +318,5 @@ export function makeKaleidoscope(poly, opts = {}) {
     return cells;
   }
 
-  return { k, normals, verts, orders: poly.orders.slice(), refl, centre: [0, 0, 1], inCentre: best, inradius: inr, diam, rho, margin, tight, area, fold, cellsNear, cellsOver, cusped, ideal, xi };
+  return { k, normals, verts, orders: poly.orders.slice(), refl, open, opened: open.some(Boolean), centre: [0, 0, 1], inCentre: best, inradius: inr, diam, rho, margin, tight, area, fold, cellsNear, cellsOver, cusped, ideal, xi };
 }

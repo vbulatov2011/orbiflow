@@ -156,8 +156,10 @@ export function printDiscs(O, box, pad = 0, own = null, near = null) {
 function clampDisc(x, y, lim) { const l = Math.hypot(x, y); return l > lim ? [(x / l) * lim, (y / l) * lim] : [x, y]; }
 
 /** The square of the paper a tile's print is baked over: [x0, y0, side], the tile's own box and a margin all round. */
-export function printBox(D, margin = 0.09) {
+export function printBox(D, margin = 0.09, hold = null) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  // (hold: points of the paper, [x, y, …], that the square is to hold too: a tile's collars, mesh.js)
+  if (hold) for (let k = 0; k + 1 < hold.length; k += 2) { if (hold[k] < x0) x0 = hold[k]; if (hold[k] > x1) x1 = hold[k]; if (hold[k + 1] < y0) y0 = hold[k + 1]; if (hold[k + 1] > y1) y1 = hold[k + 1]; }
   const n = D.poly.length;
   for (let i = 0; i < n; i++) {
     const a = D.poly[i], b = D.poly[(i + 1) % n];
@@ -182,7 +184,7 @@ export const PRINT_DEEP = 3.4;
  * (The texture repeats outside its square; the tile lies inside it, a margin away from its sides.)
  */
 export function bakePrint(O, D, opts = {}) {
-  const size = opts.size || 512, box = printBox(D, opts.margin ?? 0.09), side = box[2], texel = side / size, range = RANGE_TEXELS * texel;
+  const size = opts.size || 512, box = printBox(D, opts.margin ?? 0.09, opts.hold || null), side = box[2], texel = side / size, range = RANGE_TEXELS * texel;
   // A large tile (a pillow with five cone points, say): its square reaches out to the rim, and the copies near the
   // rim are without number. The texture is read on the tile alone, so there only the copies that come within the
   // field's reach of the tile are baked. (A small tile's square is baked whole, as it always was.)

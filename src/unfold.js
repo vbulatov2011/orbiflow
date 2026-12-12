@@ -16,6 +16,7 @@ import {
 } from './unfold-handle.js';
 import { leadPlan } from './unfold-lead.js';
 import { homeAxes } from './round-plate.js';
+import { fadeCol } from './gl3-mesh.js';
 import { canUnfoldHyp, buildUnfoldHyp, mapUnfoldHyp, tilingOfHyp, mapTilingHyp, tilingLinesHyp, wordsAtHyp, frameOverPatternHyp } from './unfold-hyp.js';
 
 export { journeyOf, stateOf, stopOf, nextTarget, segmentSeconds, normalizeState, AT_STOP } from './vendor/folding/journey.js';
@@ -52,6 +53,8 @@ export function pageLook(theme, dark = false) {
   return {
     ink: theme.ink, cut: dark ? [0.66, 0.66, 0.7] : CUT_RGB, copy: dark ? [0.5, 0.5, 0.56] : COPY_RGB,
     mirror: PAGE_MIRROR, seams, outside: two(theme.front), inside: two(theme.back),
+    // (what a rim that runs on pales into: the page's own figures' gray, gl3-mesh.js)
+    fade: fadeCol(theme),
   };
 }
 const seamColour = (look, e) => (look && look.seams && e.seam >= 0 ? look.seams[e.seam % look.seams.length] : e.color);
@@ -361,12 +364,15 @@ export function paperOf(scene, t = 1, look = null, tone = 1) {
     const q = (pair) => [pair[0], mix3(pair[0], pair[1], clamp01(tone))];
     const top = q(topOut ? look.outside : look.inside), under = q(topOut ? look.inside : look.outside);
     const cols = { printFront: [mix(top[0], under[0]), mix(top[1], under[1])], printBack: [mix(under[0], top[0]), mix(under[1], top[1])] };
-    const key = 'page|' + scene.id + '|' + m.toFixed(4) + '|' + clamp01(tone).toFixed(3) + '|' + [...top[0], ...under[0]].map((x) => x.toFixed(3)).join(',');
+    // (fade: the rim of a surface that runs on without end, toward which its sheet pales as the page's figure does:
+    // unfold-open.js. It goes with the colours, so a surface that has none puts the last one's down.)
+    const fade = scene.fade ? { ...scene.fade, c: look.fade || [1, 1, 1] } : null;
+    const key = 'page|' + scene.id + '|' + m.toFixed(4) + '|' + clamp01(tone).toFixed(3) + '|' + [...top[0], ...under[0], ...(fade ? fade.c : [])].map((x) => x.toFixed(3)).join(',');
     if (scene.print) {
       if (!scene.printU) scene.printU = printUniforms(scene.print);
-      return { key, printKey: 'print|' + scene.id, colours: { opacity: PRINT_OPACITY, ...cols }, style: { print: scene.printU, opacity: PRINT_OPACITY, ...cols } };
+      return { key, printKey: 'print|' + scene.id, colours: { opacity: PRINT_OPACITY, fade, ...cols }, style: { print: scene.printU, opacity: PRINT_OPACITY, fade, ...cols } };
     }
-    const plain = { opacity: PRINT_OPACITY, front: cols.printFront[0], back: cols.printBack[0] };
+    const plain = { opacity: PRINT_OPACITY, fade, front: cols.printFront[0], back: cols.printBack[0] };
     return { key, printKey: 'plain|' + scene.id, colours: plain, style: { print: null, ...plain } };
   }
   if (scene.print) {
@@ -741,6 +747,11 @@ export function placeOnFigure(scene, fig) {
     };
     return { q: quatOfFrame(ax, ay, az), toWorld, toFold };
   };
+  // (a surface that says itself where it lies on the page's figure: unfold-open.js, whose sheet is that figure)
+  if (scene.hyp && typeof scene.hyp.placeOn === 'function') {
+    const own = scene.hyp.placeOn(scene, pose, feats, { home, makeXform, U: PLANE_U, V: PLANE_V, N: PLANE_N });
+    if (own) return own;
+  }
   const makeStartSets = (startFn) => {
     const side = sidesOf(scene), sideOf = (cell, z) => (side.has(cell) ? side.get(cell) : z >= 0 ? 1 : -1), tmp = [0, 0, 0];
     const pair = (arr, cellAt) => {

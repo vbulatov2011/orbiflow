@@ -141,6 +141,51 @@ form: every note of his once, with its telemetry (`tools/notes-telemetry.mjs`).
 **Done when** each note has, in one record, the session that owns it, the commit, the build, whether his
 device ran that build, and his verdict; and agents take notes from that record.
 
+### 13. An unfolding for every surface that can have one
+
+His ask of Fri 11 Dec 2026, with the audit [The State of Unfolding][unfolding] beside it: "try to find add
+unfolding animations to the missing categories". That day 99 of the catalogue's 146 surfaces had one; his ask
+brought it to 131 (`REQUESTS.md`, "unfolding animations for the categories that had none"). Eleven are left
+that can have one, and their key is gray and says "No unfolding yet":
+
+- the sphere's cross-caps `×`, `2×`, `3×` (the audit: a hemisphere whose rim is zipped to its opposite; the
+  group's elements are in `src/unfold-sph.js` already);
+- a handle beside a cusp or a mirror, `o∞`, `o∞∞`, `o∗∞` (`src/unfold-handle.js` takes finite cone points only);
+- a handle beside a funnel, `of`, `oof`, `off` (the same engine, with an open side for the funnel's waist, as
+  `src/vendor/folding/hyperbolic/kaleido.js` has one since that day);
+- the hyperbolic cross-caps `23×`, `×××`.
+
+Four cannot (`1`, `•`, `ff`, `22f`), and say why. The sliders are followed by none: a Length on the card does
+not change the unfolded tile.
+
+**Done when** `orbiflow.state().unfold` names a key on every entry of the catalogue but those four and the bad
+orbifolds; each new kind is in the lists the unit tests and the browser section of that ask read (they take
+theirs from `src/famous-data.js`); and the audit's page is made again from the page as it is.
+
+[unfolding]: https://spacesheep.dev/@yaroslavvb/the-state-of-unfolding
+
+### 14. No unfolding begins with a fade of two shapes
+
+His words, twice: 10 Dec 2026, *"Some of the wallpaper groups: the transition is a little clunky. Make the
+transition better"*, and 11 Dec 18:27, on `22×`: *"the initial transition is kind of clunky; I need to make
+sure the transitions are nice at the very beginning."* Each time the surface he named got a motion (every point
+of the sheet starts on the page's own figure, `src/unfold-lead.js`), and the others of its kind were left. On
+Fri 11 Dec 2026, in the page's own words (`orbiflow.unfold.state().lead` at `unf=0`, over the catalogue), 22
+unfoldings still begin with `fade` and no motion: the page's figure fades out as another shape fades in.
+
+- twelve from before: `22`, `33`, `2∗`, `××`, `642`, `∗642`, `23∗`, `2∗32`, `3∗4`, `4∗3`, `22∗∞`, `333∗∞`;
+- ten that his ask for the missing unfoldings added that day: `fff`, `ff∞`, `f∞∞`, `23f`, `222f`, `ffff`, `2f∗`,
+  `∗∗∗` (a ball with necks, and spikes or horns: one plan can serve them all, since `ballReach` already knows
+  a neck, and the page's bell is the hyperbolic collar itself, to scale: `BELL` in `src/figure.js`), `∗22∗` (a
+  tube with a crown), `∗|∗|∗` (a plate with open mouths).
+
+The seven with handles fade too, with a motion under the fade (`handleLeadSets`). The rosettes, the friezes and
+the kaleidoscopes of the sphere begin on the figure itself (`fade exact`): nothing to mend there.
+
+**Done when** no entry of the catalogue begins with a plain fade (`lead: 'fade'`, not `leadExact`, and
+`leadSeconds` the fade's own 1.5), and a browser check over the catalogue holds it (the survey is a dozen
+lines: open each at `&tab=surface&unf=0`, read the state).
+
 ## Waits on his word
 
 - **Targets** (the report's decision 1). His latest words set zero skips and pops except in the Jets, on the

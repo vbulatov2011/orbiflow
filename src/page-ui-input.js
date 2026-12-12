@@ -1271,7 +1271,8 @@ export function installPageInputListeners(deps) {
   // A few words over a key of the bar, for the two seconds they take to read: why a press did nothing.
   let noteEl = null, noteTimer = 0;
   const keyNote = (btn, text, ms = 2200) => {
-    const foot = btn && btn.closest ? btn.closest('.win-foot') : null;
+    // (a key of the bar under a window; or a key that stands on the Surface's own box, as Unfold's does)
+    const bar = btn && btn.closest ? btn.closest('.win-foot') : null, foot = bar || (btn && btn.closest ? btn.closest('.stage') : null);
     if (!foot) return;
     if (!noteEl) { noteEl = document.createElement('div'); noteEl.className = 'key-note'; noteEl.id = 'key-note'; noteEl.setAttribute('role', 'status'); noteEl.setAttribute('aria-live', 'polite'); }
     if (noteEl.parentNode !== foot) foot.appendChild(noteEl);
@@ -1279,6 +1280,7 @@ export function installPageInputListeners(deps) {
     const f = foot.getBoundingClientRect(), b = btn.getBoundingClientRect();
     // (over the key, its right edge on the key's, and inside the bar)
     noteEl.style.right = `${Math.max(6, Math.round(f.right - b.right))}px`;
+    noteEl.style.bottom = bar ? '' : `${Math.round(f.bottom - b.top + 6)}px`;
     noteEl.dataset.on = '0';
     void noteEl.offsetWidth;
     noteEl.dataset.on = '1';
@@ -1303,7 +1305,9 @@ export function installPageInputListeners(deps) {
       if (!disabledDown || ev.pointerId !== disabledDown.id) return;
       const d = disabledDown;
       disabledDown = null;
-      if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) <= 14 && (d.btn.disabled || d.btn.getAttribute('aria-disabled') === 'true')) {
+      // (a key that is gray with a reason of its own, data-none="1", is only `aria-disabled`: its click still comes,
+      //  and says that reason and reports it. A 'disabled' from here as well counted one press twice.)
+      if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) <= 14 && (d.btn.disabled || (d.btn.getAttribute('aria-disabled') === 'true' && d.btn.dataset.none !== '1'))) {
         emitNoop(d.btn.id || 'button', 'disabled');
       }
     }, true);
@@ -1330,6 +1334,8 @@ export function installPageInputListeners(deps) {
   if (unfOpenBtn) unfOpenBtn.addEventListener('click', () => {
     const u = getUnfView();
     if (u && u.isOpen()) { u.close(); return; }
+    // (a surface with no unfolding, page.js unfoldWhy(): the key is gray, and a press says why and opens nothing)
+    if (unfOpenBtn.dataset.none === '1') { keyNote(unfOpenBtn, unfOpenBtn.dataset.why || 'No unfolding'); emitNoop('unf-open', 'unavailable'); return; }
     const ok = unfoldUp(null);
     const uAfter = getUnfView();
     if (ok === false || !uAfter || !uAfter.isOpen()) emitNoop('unf-open', 'unavailable');

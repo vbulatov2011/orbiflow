@@ -208,6 +208,76 @@ export function defFor({ cones = [], corners = null } = {}) {
   return keep(def);
 }
 
+/**
+ * The definition of the sphere with the cone points `cones` and SEVERAL mirrors, `mirrors`: each a ring of corners
+ * (their orders, in their order round it; none: a mirror with no corner). null where it is not a kaleidoscope's
+ * cell doubled, or not hyperbolic.
+ *
+ * It is one when every mirror has a line of its own symmetry (axesOf): a line through all the cone points and
+ * across every mirror cuts the surface into two copies of the cell, front and back. Going round the cell:
+ *     the first mirror's sides from one end Q of its line to the other, P;  a stretch of glued sides, with some of
+ *     the cone points along it;  the next mirror's sides;  a stretch of glued sides;  …
+ * A glued stretch between two mirrors is a seam from one to the other: ∗∗∗ is a right-angled hexagon whose sides
+ * are by turns a mirror and a seam, the pair of pants cut along its three seams into two such hexagons. The cone
+ * points are dealt round the stretches, one each as far as they go.
+ */
+export function defForMirrors({ cones = [], mirrors = [] } = {}) {
+  if (!Array.isArray(mirrors) || mirrors.length < 2) return null;
+  return defForRims({ cones, mirrors });
+}
+
+/**
+ * The same with FUNNELS among the rims (`funnels`: how many): the sphere with cone points, mirrors and funnels. A
+ * funnel's waist is a closed geodesic, and what is left of the surface inside its waists (its convex core) is cut
+ * by the line of symmetry as the surface with a mirror round each waist would be: so the cell is that surface's,
+ * and the sides that would be those mirrors are OPEN (kaleido.js): no mirror stands in them, and beyond them the
+ * surface runs on. fff is the right-angled hexagon whose sides are by turns a waist and a seam. One rim at least;
+ * with one rim and no funnel it is defFor's.
+ *   halves   how many HALF funnels the one mirror has (∗|∗|∗: 3): a funnel cut in half by the mirror, its half
+ *            waist an open side from one stretch of mirror to the next, at right angles to both. Then no side is
+ *            glued: a kaleidoscope's cell with open sides.
+ * null where the surface without its funnels has no area (ff, 22f: the waists are one line), or is not hyperbolic.
+ */
+export function defForRims({ cones = [], mirrors = [], funnels = 0, halves = 0 } = {}) {
+  if (!wholeOrders(cones) || !Array.isArray(mirrors) || !mirrors.every(wholeOrders) || !Number.isInteger(funnels) || funnels < 0 || !Number.isInteger(halves) || halves < 0) return null;
+  const k = mirrors.length + funnels;
+  if (k < 1 || k > 12 || halves > 12) return null;
+  const id = written(cones) + mirrors.map((c) => '*' + written(c)).join('') + 'f'.repeat(funnels) + '|'.repeat(halves);
+  if (made.has(id)) return made.get(id);
+  const keep = (def) => { made.set(id, def); return def; };
+  const orders = [], glued = [], open = [];
+  if (halves) {
+    // one mirror with no corner, cut by its half funnels into as many stretches: by turns a stretch and a half waist
+    if (mirrors.length !== 1 || mirrors[0].length || cones.length || funnels || halves < 3) return keep(null);
+    for (let i = 0; i < halves; i++) { orders.push(2, 2); glued.push(0, 0); open.push(0, 1); }
+  } else {
+    // (the funnels first: where the page's figure has its waists, ahead of the mirrors)
+    const rims = [...Array.from({ length: funnels }, () => ({ corners: [], open: 1 })), ...mirrors.map((c) => ({ corners: c, open: 0 }))];
+    const axes = rims.map((r) => axesOf(r.corners)[0] || null);
+    if (axes.some((a) => !a)) return keep(null);
+    const stretch = rims.map(() => []);
+    cones.forEach((m, i) => stretch[i % k].push(m));
+    for (let i = 0; i < k; i++) {
+      // (the side that leaves a corner: the rim's own from Q and from the corners of its side, glued from P and from a cone point)
+      orders.push(axes[i].q); glued.push(0); open.push(rims[i].open);
+      for (const c of axes[i].side) { orders.push(c); glued.push(0); open.push(rims[i].open); }
+      orders.push(axes[i].p); glued.push(1); open.push(0);
+      for (const m of stretch[i]) { orders.push(m); glued.push(1); open.push(0); }
+    }
+  }
+  if (!hyperbolicAngles(orders) || !(reachOf(orders) <= RHO_MOST)) return keep(null);
+  const corners = mirrors.reduce((n, c) => n + c.length, 0);
+  const shape = halves ? 'polygon' : k === 1 ? (cones.length === 1 ? 'cone pouch' : 'pouch') : k === 2 ? 'sleeve' : k === 3 ? 'pair of pants' : 'pouch with ' + k + ' mouths';
+  const rimsRead = [mirrors.length ? (mirrors.length === 1 ? 'a mirror' : mirrors.length + ' mirrors') : '', funnels ? (funnels === 1 ? 'a funnel' : funnels + ' funnels') : ''].filter(Boolean).join(' and ');
+  return keep({
+    id, label: read(id).replace(/\*/g, '∗'), surface: halves ? 'disk' : 'sphere with ' + k + (k === 1 ? ' hole' : ' holes'), shape,
+    topology: halves ? `a punched sphere; its rim is a mirror cut by ${halves} half funnels`
+      : `a sphere punched ${k === 1 ? 'once' : k + ' times'}${cones.length ? ' with ' + pointsRead(cones) : ''}; round its holes ${rimsRead}${corners ? ', with ' + (corners === 1 ? 'a corner' : corners + ' corners') + ' in all' : ''}`,
+    polygon: () => ({ ...tangentialPolygon(orders), open: open.map(Boolean) }), glued, open: open.map(Boolean), turn: 0,
+    presets: [{ name: 'Seams', at: 'centre' }],
+  });
+}
+
 const built = new Map();
 /** The orbifold of a definition (or of its id), with its kaleidoscope; cached. */
 export function buildOrbifold(defOrId) {
@@ -219,7 +289,8 @@ export function buildOrbifold(defOrId) {
   // (a polygon that comes with its incircle, tangentialPolygon's, has the circle's middle at the origin: it stays the
   // kaleidoscope's middle, exactly, and the seed of the tile in the middle stands on it. Round such a seed the tile's
   // flaps meet point on point; a seed a millionth off would leave edges a millionth long between them)
-  const round = Number.isFinite(poly.inradius);
+  const round = Number.isFinite(poly.inradius), opens = glued.map((_, i) => !!(poly.open && poly.open[i]));
+  for (let i = 0; i < k; i++) if (opens[i] && glued[i]) throw new Error(`${def.id}: a side is glued or open, not both`);
   const K = makeKaleidoscope(poly, { turn: def.turn || 0, tight: round, centre: (normals, verts) => incentre(normals) || (round ? [0, 0, 1] : middle(verts)) });
   // the kaleidoscope's own middle: K.inCentre for a polygon without an incentre
   const features = [];
@@ -227,7 +298,9 @@ export function buildOrbifold(defOrId) {
     const a = glued[(i + k - 1) % k], b = glued[i], m = poly.orders[i];
     // (m = Infinity, a corner of T at infinity: a cusp between two glued sides, else a corner of the mirror at
     // infinity. `ideal` says so; the order stays Infinity, and half of it is Infinity)
-    if (m === Infinity) features.push({ kind: a && b ? 'cone' : 'corner', order: Infinity, label: a && b ? '∞' : '∗∞', ideal: true });
+    // (an open side, a funnel's waist, meets its neighbours at right angles, and its ends are no points of the surface's own)
+    if (opens[(i + k - 1) % k] || opens[i]) features.push(null);
+    else if (m === Infinity) features.push({ kind: a && b ? 'cone' : 'corner', order: Infinity, label: a && b ? '∞' : '∗∞', ideal: true });
     else if (a && b) features.push({ kind: 'cone', order: m, label: String(m) });
     else if (!a && !b) features.push({ kind: 'corner', order: m, label: '∗' + m });
     else {
@@ -237,8 +310,8 @@ export function buildOrbifold(defOrId) {
   }
   const anyGlued = glued.some(Boolean);
   const O = {
-    ...def, K, glued, features, kaleidoscope: !anyGlued,
-    /** area of the orbifold = of a tile */
+    ...def, K, glued, opens, opened: opens.some(Boolean), features, kaleidoscope: !anyGlued,
+    /** area of the orbifold = of a tile (with funnels: of what is left of it inside their waists) */
     area: K.area * (anyGlued ? 2 : 1),
     /** Is the element of this cell (its word) in G: an even number of glued letters. */
     inG(cell) { let p = 0; for (const s of cell.word) if (glued[s]) p ^= 1; return p === 0; },

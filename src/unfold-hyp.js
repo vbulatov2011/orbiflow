@@ -1,7 +1,7 @@
 // unfold-hyp.js — Unfold for hyperbolic surfaces (doubled kaleidoscope cells and handle surfaces via unfold-handle.js). Pure: no DOM, no WebGL.
 // The surfaces of the sphere come through the same doors (unfold-sph.js: a scene whose scene.hyp.own holds its own pattern).
 
-import { defFor, buildOrbifold } from './vendor/folding/hyperbolic/orbifolds.js';
+import { defFor, defForMirrors, defForRims, buildOrbifold } from './vendor/folding/hyperbolic/orbifolds.js';
 import { buildDomain, tilePoints } from './vendor/folding/hyperbolic/domain.js';
 import { buildMesh } from './vendor/folding/hyperbolic/mesh.js';
 import { createFold } from './vendor/folding/hyperbolic/fold.js';
@@ -15,11 +15,14 @@ import {
   EYE_STEPS, bakeDiscSize, initHypScene, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame,
 } from './unfold-handle.js';
 import { canUnfoldSph, buildUnfoldSph } from './unfold-sph.js';
+import { canUnfoldOpen, buildUnfoldOpen } from './unfold-open.js';
 
 export { PRINT_SIZE };
 
 /** Mesh density of the tile that folds (The Folding: hyperbolic's DENSITY). */
 export const DENSITY = 22;
+/** How far a funnel's collar pales, into the gray the page's own figures pale into (gl3.js: 0.72). */
+export const FUNNEL_FADE = 0.72;
 /** A cusp's needle counts as begun where it is this share as wide as at the middle of the cell (the first leg: unfold.js). */
 export const HORN_MOUTH = 0.35;
 const CREASE_RGB = hexToRgb(CREASE_COLOR), COPY_RGB = hexToRgb('#8a8a93');
@@ -27,37 +30,43 @@ const RIM = (() => { const n = 240, p = new Float32Array(3 * (n + 1)); for (let 
 
 // ---- the key ---------------------------------------------------------------------------------------------------------
 // h:2.3.7, h:3*4, h:*2.3.7; a point at infinity (a cusp, or a mirror's corner at infinity) is the letter i, as the
-// page types it: h:2.3.i, h:*2.3.i, h:2.2*i.
-const KEY = /^h:((?:(?:\d+|i)(?:\.(?:\d+|i))*)?)(?:\*((?:(?:\d+|i)(?:\.(?:\d+|i))*)?))?$/;
+// page types it: h:2.3.i, h:*2.3.i, h:2.2*i. Several mirrors: a star for each, with its corners: h:***, h:*2.2*.
+// Funnels: an f for each, after the mirrors: h:fff, h:2.3f, h:2*f. Half funnels on the one mirror: a bar for each: h:*|||.
+const KEY = /^h:((?:(?:\d+|i)(?:\.(?:\d+|i))*)?)((?:\*(?:(?:\d+|i)(?:\.(?:\d+|i))*)?)*)(f*)(\|*)$/;
 const listOf = (s) => (s ? s.split('.').map((x) => (x === 'i' ? Infinity : Number(x))) : []);
 const lettersOf = (list) => list.map((x) => (x === Infinity ? 'i' : String(x))).join('.');
 function partsOf(key) {
   const m = typeof key === 'string' ? KEY.exec(key) : null;
-  return m ? { cones: listOf(m[1]), corners: m[2] === undefined ? null : listOf(m[2]) } : null;
+  if (!m) return null;
+  const mirrors = m[2] ? m[2].slice(1).split('*').map(listOf) : [];
+  return { cones: listOf(m[1]), corners: mirrors.length === 1 ? mirrors[0] : null, mirrors, funnels: m[3].length, halves: m[4].length };
 }
 const defs = new Map();
 function defOf(key) {
   if (defs.has(key)) return defs.get(key);
   const parts = partsOf(key);
   let def = null;
-  try { def = parts ? defFor(parts) : null; } catch { def = null; }
+  try { def = !parts ? null : parts.funnels || parts.halves ? defForRims(parts) : parts.mirrors.length > 1 ? defForMirrors(parts) : defFor(parts); } catch { def = null; }
   defs.set(key, def);
   return def;
 }
 export function hypUnfoldKey(sig) {
   if (sig && sig.handles) return handleUnfoldKey(sig);
-  if (!sig || sig.bad || sig.cross || sig.funnels || sig.trivial) return null;
+  if (!sig || sig.bad || sig.cross || sig.trivial || sig.frieze || sig.rosette) return null;
   const whole = (list) => Array.isArray(list) && list.every((x) => x === Infinity || (Number.isInteger(x) && x >= 2));
-  const orders = sig.orders || [], mirrors = sig.mirrors || [];
-  if (!whole(orders) || mirrors.length > 1 || (mirrors.length && !whole(mirrors[0]))) return null;
-  const key = 'h:' + lettersOf(orders) + (mirrors.length ? '*' + lettersOf(mirrors[0]) : '');
+  const orders = sig.orders || [], mirrors = sig.mirrors || [], funnels = sig.funnels | 0, halves = sig.halfFunnels | 0;
+  if (!whole(orders) || !mirrors.every(whole) || funnels < 0 || halves < 0) return null;
+  // (a funnel: an f; a half funnel, which is no corner of its mirror: a bar. A surface that is all funnel has no cell: defOf says so.)
+  const key = 'h:' + lettersOf(orders) + mirrors.map((c) => '*' + lettersOf(c)).join('') + 'f'.repeat(funnels) + '|'.repeat(halves);
   return defOf(key) ? key : null;
 }
-export const canUnfoldHyp = (key) => typeof key === 'string' && ((key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && (!!defOf(key) || canUnfoldHandle(key))) || canUnfoldSph(key));
+// (the surfaces of the sphere, and the flat ones that run on without end, come through the same doors)
+export const canUnfoldHyp = (key) => typeof key === 'string' && ((key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && (!!defOf(key) || canUnfoldHandle(key))) || canUnfoldSph(key) || canUnfoldOpen(key));
 
 // ---- the scene -------------------------------------------------------------------------------------------------------
 export function buildUnfoldHyp(key) {
   if (canUnfoldSph(key)) return buildUnfoldSph(key);
+  if (canUnfoldOpen(key)) return buildUnfoldOpen(key);
   if (canUnfoldHandle(key)) return buildUnfoldHandle(key);
   const def = canUnfoldHyp(key) ? defOf(key) : null;
   if (!def) return null;
@@ -69,13 +78,14 @@ export function buildUnfoldHyp(key) {
     fold = createFold(O, D, mesh);
   } catch { return null; }
   const K = O.K, n = mesh.n;
-  const seamCls = [...new Set(D.edges.filter((e) => e.kind !== 'mirror').map((e) => e.cls))].sort((a, b) => a - b);
+  const seamCls = [...new Set(D.edges.filter((e) => e.kind === 'cut').map((e) => e.cls))].sort((a, b) => a - b);
   const seamOf = new Map(), x = [0, 0, 0];
   const edges = mesh.boundary.map((b) => {
-    const k = b.X.length / 3, h = new Float64Array(k), mirror = b.kind === 'mirror', seam = mirror ? -1 : Math.max(0, seamCls.indexOf(b.cls));
+    // (open: a funnel's waist. It is no seam and no mirror: the sheet runs on beyond it, and it is drawn as a thin line.)
+    const k = b.X.length / 3, h = new Float64Array(k), mirror = b.kind === 'mirror', open = b.kind === 'open', seam = mirror || open ? -1 : Math.max(0, seamCls.indexOf(b.cls));
     for (let i = 0; i < k; i++) { x[0] = b.X[3 * i]; x[1] = b.X[3 * i + 1]; x[2] = b.X[3 * i + 2]; h[i] = fold.heightOf(x, b.piece[i]); }
     seamOf.set(b.edge, seam);
-    return { edge: b.edge, mirror, color: mirror ? null : hexToRgb(classColor(seam)), seam, X: b.X, cells: b.piece, h, out: new Float32Array(3 * k) };
+    return { edge: b.edge, mirror, open, waist: open, color: seam >= 0 ? hexToRgb(classColor(seam)) : null, seam, X: b.X, cells: b.piece, h, out: new Float32Array(3 * k) };
   });
   const creases = mesh.creases.map((c) => ({ X: c.X, cell: c.b, out: new Float32Array(c.X.length) }));
   const twoSided = (i) => !O.glued[(i + K.k - 1) % K.k] && !O.glued[i] && O.glued.some(Boolean);
@@ -104,18 +114,22 @@ export function buildUnfoldHyp(key) {
   }
   let print = null;
   try {
-    print = bakePrint(O, D, { size: bakeDiscSize(D) });
+    // (a tile with collars: its print's square holds them too)
+    print = bakePrint(O, D, { size: bakeDiscSize(D), hold: mesh.fade ? mesh.uv : null });
     print.kind = 'shapes';
   } catch { print = null; }
   const scene = {
     id: key,
     group: { id: key, fold: O.kaleidoscope ? 'disc' : 'hinge', shape: def.shape || '' },
     domain: D, fold: { still: fold.still, stops: fold.stops, duration: fold.still ? 0 : fold.duration },
-    M: { tri: mesh.tri, xy: mesh.uv, cell: mesh.piece }, n, size: 1, print, printU: print, anchor: null, seamOf,
+    M: { tri: mesh.tri, xy: mesh.uv, cell: mesh.piece, fade: mesh.fade || null }, n, size: 1, print, printU: print, anchor: null, seamOf,
     pos: new Float32Array(3 * n), edges, creases, cuts: [], cutsFlat: [], cones,
     stops: fold.stops || [], duration: fold.still ? 0 : fold.duration,
     axis: [], frame: null, nonFinite: 0, t: -1, tiling: null, seenTop: 0,
-    hyp: { O, D, mesh, fold, def, flat: null, cusps },
+    // (a funnel: beyond its waist the sheet runs on in a collar and pales, vertex by vertex: mesh.js COLLAR; the
+    // renderer's fade of mode 3, as far as the page's own figures pale: gl3.js)
+    fade: mesh.fade ? { mode: 3, p: [0, 0, 0], q: [0, 0, 0], k: [0, 1, FUNNEL_FADE] } : null,
+    hyp: { O, D, mesh, fold, def, flat: null, cusps, funnels: O.opened },
   };
   return initHypScene(scene, mapUnfoldHyp);
 }
@@ -175,7 +189,8 @@ export function tilingLinesHyp(scene, u, k = 1, look = {}) {
   const byEdge = new Map(scene.edges.map((e) => [e.edge, e]));
   for (const L of T.outlines) {
     if (!L.shown || L.kind === 'mirror') continue;
-    const first = L.moving && L.first;
+    // (a copy's waist: a thin line, as the tile's own)
+    const first = L.moving && L.first && L.kind !== 'open';
     if (!first && L.alpha <= 0.004) continue;
     const e = byEdge.get(L.edge);
     lines.push({ points: L.out, color: first && e ? seamColour(e) : look.copy || COPY_RGB, width: (first ? UNFOLD_WIDTHS.copyMoving : UNFOLD_WIDTHS.copy) * thin, alpha: first ? 1 : L.alpha, xray: L.under ? 0 : 0.25 });

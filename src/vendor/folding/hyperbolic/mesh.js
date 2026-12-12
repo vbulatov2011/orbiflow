@@ -51,6 +51,15 @@ import { PointIndex, towardRim } from './kaleido.js';
  */
 export const NEEDLE_STEP = 0.35, NEEDLE_DEEP = 6.6, NEEDLE_APART = 0.035;
 
+/**
+ * A tile with an open edge (domain.js: a funnel's waist) has a COLLAR there: beyond the waist the surface runs on,
+ * and the sheet is drawn COLLAR further (hyperbolic), in COLLAR_ROWS rows, paling as it goes (M.fade: 0 on the tile,
+ * 1 at the collar's rim). A collar is the points whose foot on the waist's line is on the tile's edge: so the
+ * collars of the copies along one waist lie side by side, each beyond its own tile, and cover the band beyond the
+ * waist once.
+ */
+export const COLLAR = 0.42, COLLAR_ROWS = 5;
+
 /** The fine triangulation of T, in T's frame: { P: [[kx, ky], …] Klein points, tri: [[i, j, k], …] counter-clockwise }. */
 const fineCache = new WeakMap();
 export function fineCell(K, density) {
@@ -295,6 +304,7 @@ export function buildMesh(O, D, opts = {}) {
   const adj = pieces.map(() => []), creases = [];
   for (const pc of pieces) {
     for (let i = 0; i < K.k; i++) {
+      if (K.open[i]) continue;                                   // (no cell lies across an open side)
       const nb = pieceAt(onSheet(apply(pc.M, apply(K.refl[i], [0, 0, 1]))));
       if (nb < 0 || nb <= pc.index) continue;
       const a = toKlein(apply(pc.M, K.verts[i])), b = toKlein(apply(pc.M, K.verts[(i + 1) % K.k]));
@@ -356,18 +366,10 @@ export function buildMesh(O, D, opts = {}) {
       for (let i = 1; i + 1 < ids.length; i++) if (ids[0] !== ids[i] && ids[i] !== ids[i + 1] && ids[0] !== ids[i + 1]) T.push(ids[0], ids[i], ids[i + 1]);
     }
   }
-  const n = VX.length, X = new Float64Array(3 * n), U = new Float64Array(3 * n), uv = new Float32Array(2 * n), piece = new Uint16Array(n);
-  for (let v = 0; v < n; v++) {
-    const p = fromKlein(VX[v][0], VX[v][1]), u = apply(pieces[VP[v]].Minv, p), d = toDisc(p);
-    X[3 * v] = p[0]; X[3 * v + 1] = p[1]; X[3 * v + 2] = p[2];
-    U[3 * v] = u[0]; U[3 * v + 1] = u[1]; U[3 * v + 2] = u[2];
-    uv[2 * v] = d[0]; uv[2 * v + 1] = d[1];
-    piece[v] = VP[v];
-  }
-  // ---- the outline, edge by edge, each stretch with the piece it runs along --------------------------------------------
-  const step = opts.edgeStep || 0.02, boundary = [];
+  // ---- the stretches of each edge of the tile, each with the piece it runs along ---------------------------------------
+  const step = opts.edgeStep || 0.02, stretches = [];
   for (let i = 0; i < D.edges.length; i++) {
-    const a = D.poly[i], b = D.poly[(i + 1) % D.poly.length], e = D.edges[i], parts = [];
+    const a = D.poly[i], b = D.poly[(i + 1) % D.poly.length], parts = [];
     for (const pc of pieces) {
       const st = inside(a, b, pc.halves, 1e-11);
       if (st && st[1] - st[0] > 1e-9) parts.push({ piece: pc.index, t0: st[0], t1: st[1] });
@@ -377,6 +379,50 @@ export function buildMesh(O, D, opts = {}) {
     const kept = [];
     let at = 0;
     for (const p of parts) { if (p.t1 <= at + 1e-9) continue; kept.push({ piece: p.piece, t0: Math.max(p.t0, at), t1: p.t1 }); at = p.t1; }
+    stretches.push(kept);
+  }
+  // ---- the collars: beyond an open edge the sheet runs on, and pales (see COLLAR) ----------------------------------------
+  const VF = new Map(), wide = opts.collar ?? COLLAR, rows = COLLAR_ROWS;
+  if (K.opened && wide > 0) {
+    for (let i = 0; i < D.edges.length; i++) {
+      const e = D.edges[i];
+      if (e.kind !== 'open') continue;
+      const a = D.poly[i], b = D.poly[(i + 1) % D.poly.length], len = dist(D.verts[i], D.verts[(i + 1) % D.verts.length]), nn = e.normal;
+      for (const p of stretches[i]) {
+        const m = Math.max(2, Math.ceil(((p.t1 - p.t0) * len) / Math.max(step, 0.05)) + 1), ids = [];
+        for (let j = 0; j < m; j++) {
+          const t = p.t0 + ((p.t1 - p.t0) * j) / (m - 1), q = fromKlein(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])), col = [];
+          for (let r = 0; r <= rows; r++) {
+            // (the point at the depth d beyond the waist, along the line at right angles to it)
+            const d = (wide * r) / rows, ch = Math.cosh(d), sh = Math.sinh(d), x = onSheet([ch * q[0] - sh * nn[0], ch * q[1] - sh * nn[1], ch * q[2] - sh * nn[2]]), k = toKlein(x), id = vertex(k[0], k[1], p.piece);
+            if (r > 0) VF.set(id, Math.max(VF.get(id) || 0, r / rows));
+            col.push(id);
+          }
+          ids.push(col);
+        }
+        const way = (u, v, w) => (VX[v][0] - VX[u][0]) * (VX[w][1] - VX[u][1]) - (VX[v][1] - VX[u][1]) * (VX[w][0] - VX[u][0]);
+        for (let j = 0; j + 1 < m; j++) for (let r = 0; r < rows; r++) {
+          const A = ids[j][r], B = ids[j + 1][r], C = ids[j + 1][r + 1], E = ids[j][r + 1];
+          if (way(A, B, C) + way(A, C, E) >= 0) T.push(A, B, C, A, C, E); else T.push(A, C, B, A, E, C);
+        }
+      }
+    }
+  }
+  const n = VX.length, X = new Float64Array(3 * n), U = new Float64Array(3 * n), uv = new Float32Array(2 * n), piece = new Uint16Array(n);
+  // (fade: how far each point has paled toward a collar's rim; null for a tile with no collar)
+  const fade = VF.size ? new Float32Array(n) : null;
+  for (let v = 0; v < n; v++) {
+    const p = fromKlein(VX[v][0], VX[v][1]), u = apply(pieces[VP[v]].Minv, p), d = toDisc(p);
+    X[3 * v] = p[0]; X[3 * v + 1] = p[1]; X[3 * v + 2] = p[2];
+    U[3 * v] = u[0]; U[3 * v + 1] = u[1]; U[3 * v + 2] = u[2];
+    uv[2 * v] = d[0]; uv[2 * v + 1] = d[1];
+    piece[v] = VP[v];
+    if (fade) fade[v] = VF.get(v) || 0;
+  }
+  // ---- the outline, edge by edge, each stretch with the piece it runs along --------------------------------------------
+  const boundary = [];
+  for (let i = 0; i < D.edges.length; i++) {
+    const a = D.poly[i], b = D.poly[(i + 1) % D.poly.length], e = D.edges[i], kept = stretches[i];
     const xs = [], ps = [];
     const len = dist(D.verts[i], D.verts[(i + 1) % D.verts.length]);
     const pace = D.cusped ? PACE(a, b) : null;
@@ -409,5 +455,5 @@ export function buildMesh(O, D, opts = {}) {
     }
     return best;
   };
-  return { O, D, n, X, U, uv, piece, tri: Uint32Array.from(T), pieces, root, boundary, creases, pieceOf, density };
+  return { O, D, n, X, U, uv, piece, fade, tri: Uint32Array.from(T), pieces, root, boundary, creases, pieceOf, density };
 }

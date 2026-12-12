@@ -24,7 +24,7 @@ const NF = 48;
 
 // Shared constants & helpers across unfold-handle.js, unfold-hyp.js, and unfold.js.
 export const PRINT_SIZE = Object.freeze({ small: 512, large: 1024 });
-export const UNFOLD_WIDTHS = Object.freeze({ edge: 4.5, crease: 1.6, axis: 2.2, cut: 1.9, copy: 1.1, copyMoving: 2.6, copyMirror: 2.2, rim: 1.3 });
+export const UNFOLD_WIDTHS = Object.freeze({ edge: 4.5, crease: 1.6, axis: 2.2, cut: 1.9, copy: 1.1, copyMoving: 2.6, copyMirror: 2.2, rim: 1.3, waist: 1.7 });
 export const EDGE_XRAY = 0.42, KALEIDO_EDGE_XRAY = 0.85, CREASE_GONE = 0.07;
 export const EYE_PACE = 2.2, EYE_STEPS = 240, EYE_START = 0.015;
 export const bakeDiscSize = (D) => (Math.tanh((Math.acosh(Math.max(1, D.centre[2])) + D.radius) / 2) > 0.55 ? PRINT_SIZE.large : PRINT_SIZE.small);
@@ -57,7 +57,11 @@ export function initHypScene(scene, mapFn) {
 export function pushBaseEdges(lines, scene, k, look, seamColour) {
   const mx = scene.group.fold === 'disc' ? KALEIDO_EDGE_XRAY : EDGE_XRAY;
   const ink = look.ink || [0.1, 0.1, 0.12];
-  for (const e of scene.edges) if (!e.mirror) lines.push({ points: e.out, color: seamColour(e), width: UNFOLD_WIDTHS.edge * k, xray: EDGE_XRAY });
+  // (an edge that is `open` is no edge of the surface: the sheet runs on there, and pales: unfold-open.js. A funnel's
+  // waist is such an edge and a line of the surface too, the shortest way round the funnel: a thin line in ink,
+  // as the page's own figure draws a waist: unfold-hyp.js.)
+  for (const e of scene.edges) if (e.open && e.waist) lines.push({ points: e.out, color: ink, width: UNFOLD_WIDTHS.waist * Math.max(k, 0.85), alpha: 0.8, xray: EDGE_XRAY });
+  for (const e of scene.edges) if (!e.mirror && !e.open) lines.push({ points: e.out, color: seamColour(e), width: UNFOLD_WIDTHS.edge * k, xray: EDGE_XRAY });
   for (const e of scene.edges) if (e.mirror) lines.push({ points: e.out, color: look.mirror || ink, width: UNFOLD_WIDTHS.edge * k, xray: mx });
 }
 

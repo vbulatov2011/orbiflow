@@ -32,8 +32,14 @@ const figureOf = (s) => {
 };
 const placeOf = (s) => { if (!places.has(s)) places.set(s, placeOnFigure(sceneOf(s), figureOf(s))); return places.get(s); };
 
-/** A pillow: every side of the cell glued. A kaleidoscope: none. Between: cone points inside one mirror. */
-const PILLOWS = ['237', '2223', '3333', '22222', '433', '2,3,13'], KALEIDOSCOPES = ['*237', '*2223', '*3333'], POUCHES = ['3*4', '23*', '2*23', '33*22'];
+/**
+ * A pillow: every side of the cell glued. A kaleidoscope: none. Between: cone points inside one mirror; and, since
+ * Fri 11 Dec 2026 (his ask that day, "try to find add unfolding animations to the missing categories"), a sphere
+ * with several mirrors, whose cell has a stretch of glued sides between each two of them: ∗∗∗, the pair of pants
+ * with a mirror round each leg, is a right-angled hexagon doubled along three of its sides.
+ */
+const SEVERAL = ['***', '*22*', '*3*', '2**'];
+const PILLOWS = ['237', '2223', '3333', '22222', '433', '2,3,13'], KALEIDOSCOPES = ['*237', '*2223', '*3333'], POUCHES = ['3*4', '23*', '2*23', '33*22', ...SEVERAL];
 const ALL = [...PILLOWS, ...KALEIDOSCOPES, ...POUCHES];
 
 test('the key: a hyperbolic surface that is a kaleidoscope\'s cell doubled has one, by its signature, and no other surface', () => {
@@ -46,15 +52,28 @@ test('the key: a hyperbolic surface that is a kaleidoscope\'s cell doubled has o
     assert.equal(keyOf(s), key, s);
     assert.ok(canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
   }
-  // no key: a funnel, a cross-cap, two mirrors, corners that lie evenly about no line; a handle beside a cusp or a
-  // mirror (a closed surface with handles has its own: test/unfold-handle.test.js); the frieze 22∞, which is flat.
+  // several mirrors: a star for each, with its corners
+  for (const [s, key] of Object.entries({ '***': 'h:***', '*22*': 'h:*2.2*', '*3*': 'h:*3*', '2**': 'h:2**', '****': 'h:****', '*2*2*2': 'h:*2*2*2' })) {
+    assert.equal(keyOf(s), key, s);
+    assert.ok(canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
+  }
+  // funnels: an f for each, after the mirrors; half funnels on the one mirror: a bar for each
+  for (const [s, key] of Object.entries({ fff: 'h:fff', '23f': 'h:2.3f', '222f': 'h:2.2.2f', ffff: 'h:ffff', '2f*': 'h:2*f', '*|*|*': 'h:*|||' })) {
+    assert.equal(keyOf(s), key, s);
+    assert.ok(canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
+  }
+  // no key: a surface that is all funnel (ff, 22f: what is left inside its waists has no area); a cross-cap; corners
+  // that lie evenly about no line (round one mirror, or round one of two); a handle beside a cusp, a mirror or a
+  // funnel (a closed surface with handles has its own: test/unfold-handle.test.js); the frieze 22∞, which is flat
+  // (it has its own too: test/unfold-open.test.js).
   // (A cusp, and a mirror's corner at infinity, have a key since Fri 11 Dec 2026: test/unfold-cusp.test.js)
-  for (const s of ['oi', 'o*', '22i', '23f', 'ff', '23x', '*3*', '2*234', '2f*']) assert.equal(keyOf(s), null, s);
+  for (const s of ['oi', 'o*', '22i', 'ff', '22f', 'of', 'off', '23x', '2*234', '*234*']) assert.equal(keyOf(s), null, s);
   assert.equal(keyOf('o33'), 'h:o3.3');
   // nor a flat surface or a sphere (the page asks only for a hyperbolic one; the answer is no all the same)
   for (const sig of [{ orders: [2, 2, 2, 2], handles: 0, mirrors: [] }, { orders: [2, 3, 6], handles: 0, mirrors: [] }, { orders: [2, 3, 5], handles: 0, mirrors: [] }, { orders: [], handles: 0, mirrors: [[2, 3, 6]] }, { orders: [], handles: 1, mirrors: [] }, { orders: [2, 3, 7], handles: 0, mirrors: [], bad: true }, null, undefined, {}]) assert.equal(hypUnfoldKey(sig), null, JSON.stringify(sig));
   // what is no key
-  for (const k of ['2222', 'o', '*632', '237', 'h:', 'h:2.3.6', 'h:2..3', 'h:x', 'h:2.3.7 ', 'H:2.3.7', 'h:2.3.7*4*5', '', null, undefined, 7, 'toString']) {
+  // (two mirrors with nothing between them and no corner are the flat tube ∗∗: no hyperbolic key)
+  for (const k of ['2222', 'o', '*632', '237', 'h:', 'h:2.3.6', 'h:2..3', 'h:x', 'h:2.3.7 ', 'H:2.3.7', 'h:2.3.7*4*5', 'h:**', 'h:*2.3.4*', 'h:ff', 'h:2.2f', 'h:f', 'h:*||', 'h:2.3.7|', 'h:f*', '', null, undefined, 7, 'toString']) {
     assert.equal(canUnfoldHyp(k), false, String(k));
     assert.equal(buildUnfoldHyp(k), null, String(k));
   }
@@ -358,4 +377,99 @@ test('the eye: the page\'s own frame on the figure, the whole disc at the patter
     assert.ok(finite(eye.q) && finite(eye.center) && eye.radius > 0 && eye.zoom === 1);
     mapUnfold(sc, 1);
   }
+});
+
+// ---- funnels (his ask of Fri 11 Dec 2026, typed: "try to find add unfolding animations to the missing categories") ----
+// A funnel's waist is an OPEN side of the cell (kaleido.js): no mirror stands in it. The tile is the Dirichlet cell
+// cut at the waists (domain.js), with a collar beyond each that pales (mesh.js), and no copy lies across a waist.
+const FUNNELS = ['fff', '23f', '222f', 'ffff', '2f*', 'ffi', 'iif', '*|*|*'];
+
+test('a surface with funnels: its tile is what is left inside the waists, a waist is no seam and no mirror, and beyond it the sheet runs on in a collar that pales', async () => {
+  const { form } = await import('../src/vendor/folding/hyperbolic/h2.js');
+  const { COLLAR } = await import('../src/vendor/folding/hyperbolic/mesh.js');
+  const look = pageLook(THEME, false);
+  for (const s of FUNNELS) {
+    const sc = sceneOf(s), D = sc.hyp.D, O = sc.hyp.O, K = O.K, sig = sigOf(makeModel(parseSignature(s)));
+    assert.ok(sc && sc.hyp.funnels === true, s);
+    // the cell: an open side for each funnel (for each half funnel), at right angles to its neighbours; none of them glued
+    const opens = K.open.filter(Boolean).length;
+    assert.equal(opens, (sig.funnels | 0) + (sig.halfFunnels | 0), `${s}: open sides`);
+    for (let i = 0; i < K.k; i++) if (K.open[i]) { assert.equal(O.glued[i], false); assert.equal(K.orders[i], 2); assert.equal(K.orders[(i + 1) % K.k], 2); assert.equal(O.features[i], null); assert.equal(O.features[(i + 1) % K.k], null); }
+    // the tile: its area is the surface's inside its waists (twice the cell's; the cell's own with no side glued)
+    near(D.area, O.area, 1e-6, `${s}: the tile's area`);
+    near(O.area, K.area * (O.glued.some(Boolean) ? 2 : 1), 1e-12);
+    const open = D.edges.filter((e) => e.kind === 'open');
+    assert.ok(open.length >= opens, `${s}: the tile's open edges (${open.length})`);
+    for (const e of open) { assert.equal(e.g, null); assert.equal(e.cls, -1); assert.equal(D.edges[e.partner], e); assert.equal(e.motion.kind, 'open'); }
+    // (a seam's edge has its partner: another edge of the same seam, or itself where a half-turn folds it onto itself)
+    for (const e of D.edges) if (e.kind === 'cut') { assert.ok(e.g && D.edges[e.partner].kind === 'cut' && D.edges[e.partner].cls === e.cls); }
+    // the scene's lines: a waist is open and a waist, with no colour and no seam's number
+    const waists = sc.edges.filter((e) => e.open);
+    assert.equal(waists.length, open.length);
+    for (const e of waists) { assert.equal(e.waist, true); assert.equal(e.mirror, false); assert.equal(e.seam, -1); assert.equal(e.color, null); }
+    assert.equal(sc.edges.some((e) => e.mirror), (sig.mirrors || []).length > 0, `${s}: mirrors`);
+    // the collar: every point that has paled lies beyond a waist, no farther than COLLAR; every point that has not is in the tile
+    const M = sc.hyp.mesh;
+    assert.ok(sc.M.fade === M.fade && M.fade.length === sc.n);
+    let paled = 0, deep = 0;
+    for (let v = 0; v < sc.n; v++) {
+      const x = [M.X[3 * v], M.X[3 * v + 1], M.X[3 * v + 2]], f = M.fade[v];
+      assert.ok(f >= 0 && f <= 1);
+      if (f > 0) {
+        paled++;
+        const d = Math.max(...open.map((e) => Math.asinh(-form(x, e.normal))));
+        assert.ok(d > 0 && d <= COLLAR + 1e-6, `${s}: a paled point lies ${d.toFixed(3)} beyond a waist`);
+        near(f, d / COLLAR, 1e-6, `${s}: it has paled by its share of the way`);
+        deep = Math.max(deep, d);
+      } else assert.ok(D.contains(x, 1e-6), `${s}: a point that has not paled is outside the tile`);
+    }
+    assert.ok(paled > 50, `${s}: the collar's points (${paled})`);
+    near(deep, COLLAR, 1e-6, `${s}: the collar's rim`);
+    // the renderer is told: by the vertex, as far as the page's own figures pale, into their gray
+    const p = paperOf(sc, 1, look, 1);
+    assert.deepEqual(p.style.fade, { mode: 3, p: [0, 0, 0], q: [0, 0, 0], k: [0, 1, 0.72], c: look.fade });
+    // (the print's square holds the collars too: no comma of the next square over shows in them)
+    for (let k = 0; k < sc.M.xy.length; k += 2) assert.ok(sc.M.xy[k] > sc.print.box[0] && sc.M.xy[k] < sc.print.box[0] + sc.print.box[2] && sc.M.xy[k + 1] > sc.print.box[1] && sc.M.xy[k + 1] < sc.print.box[1] + sc.print.box[2], `${s}: a point of the sheet outside its print's square`);
+    // the fold: finite all the way; closed, the two sides of every seam lie on each other; the waists stay open
+    for (const t of [0, 0.2, 0.5, 0.8, 1]) { mapUnfold(sc, t); assert.equal(sc.nonFinite, 0, `${s} at ${t}`); assert.ok(finite(sc.pos)); }
+    mapUnfold(sc, 1);
+    for (const e of sc.edges) {
+      if (!(e.seam >= 0)) continue;
+      const others = sc.edges.filter((o) => o !== e && o.seam === e.seam);
+      if (!others.length) continue;                              // (a seam folded onto itself about a cone point of order 2)
+      let worst = 0;
+      for (let i = 0; i < e.out.length; i += 3) {
+        let d = Infinity;
+        for (const o of others) for (let j = 0; j < o.out.length; j += 3) d = Math.min(d, Math.hypot(e.out[i] - o.out[j], e.out[i + 1] - o.out[j + 1], e.out[i + 2] - o.out[j + 2]));
+        worst = Math.max(worst, d);
+      }
+      assert.ok(worst < 0.03, `${s}: closed, a seam's two sides are ${worst.toFixed(4)} apart`);
+    }
+    // the lines: a bold one for every seam and mirror, a thin one in ink for every waist
+    const lines = unfoldLines(sc, 1, look), thin = lines.filter((l) => l.color === look.ink && l.width < 3);
+    assert.equal(thin.length, waists.length, `${s}: the waists' lines`);
+    assert.equal(lines.filter((l) => !l.dashed && !thin.includes(l)).length, sc.edges.filter((e) => !e.open).length, `${s}: the bold lines`);
+    // the pattern: no copy lies across a waist; every copy is another one; the far ones are shown while a corner is in the picture
+    const T = tilingOf(sc), plan = T.plan;
+    assert.ok(plan.copies.length >= 13, `${s}: copies (${plan.copies.length})`);
+    for (const c of plan.copies) if (c.index) assert.notEqual(D.edges[c.edge].kind, 'open', `${s}: a copy across a waist`);
+    assert.ok(T.fade && T.fade.length === T.n, `${s}: every copy's points say how far they have paled`);
+    // (a copy large enough to carry its outline carries its waist with it: a tile as large as ffff's has no such copy)
+    assert.ok(!T.outlines.length || T.outlines.some((L) => L.kind === 'open'), `${s}: a copy's waist is drawn`);
+    let t = mapTiling(sc, 0);
+    assert.equal(t.shown, 1);
+    for (const u of [0.3, 0.7, 1]) { t = mapTiling(sc, u); assert.ok(finite(t.pos), `${s} at ${u}`); }
+    assert.equal(t.shown, plan.copies.length);
+    assert.ok(tilingLines(sc, 1, 1, look).every((l) => finite(l.points)));
+    // the first leg: the page's figure, a ball whose funnels are bells, gives way to the sheet by a fade
+    const pl = placeOf(s);
+    assert.ok(pl && pl.kind === 'fade' && !pl.sets, `${s}: the first leg`);
+    const L = layoutOf(sc, leadSecondsOf(pl));
+    assert.deepEqual(L.stops.filter((x) => x.main).map((x) => x.label), ['surface', 'tile', 'pattern']);
+    // the eye never comes nearer over the pattern
+    let last = 0;
+    for (let i = 0; i <= 20; i++) { const e = frameOverPattern(sc, pl, ROOM, i / 20); assert.ok(finite(e.c) && e.r >= last - 1e-9, `${s}: the eye steps forward at ${i / 20}`); last = e.r; }
+  }
+  // a surface that has no funnel has no collar and no fade
+  for (const s of ['237', '***', '*237']) { const sc = sceneOf(s); assert.equal(sc.fade, null); assert.equal(sc.M.fade, null); assert.equal(sc.hyp.funnels, false); assert.equal(tilingOf(sc).fade, null); }
 });

@@ -38,6 +38,7 @@ import { createUnfoldView } from './unfoldview.js';
 import { canUnfold } from './unfold.js';
 import { hypUnfoldKey } from './unfold-hyp.js';
 import { sphUnfoldKey } from './unfold-sph.js';
+import { openUnfoldKey } from './unfold-open.js';
 import { tcSigOf, tcAddressText, baseFluidDomain, domainShapeKey, picToDomMatrix, tcPlanOn, picToPieceRaw } from './fluid-domain.js';
 import { tcGet, tcSet, tcClear, tcParse, tcListen, tcSetLiveTest, tcUid } from './tc-store.js';
 import { tcGroup } from './tc-kernel.js';
@@ -759,8 +760,45 @@ function unfoldKey() {
   if (m.kind === 'H') { const hk = hypUnfoldKey(sigOf(m)); return hk && canUnfold(hk) ? hk : null; }
   if (m.kind === 'S') { const sk = sphUnfoldKey(sigOf(m)); return sk && canUnfold(sk) ? sk : null; }
   if (m.kind !== 'E') return null;
-  const key = !m.euclid ? '2222' : m.st && !m.st.frieze && !m.st.rosette ? m.st.key : null;
+  // (a rosette or a frieze runs on without end: unfold-open.js opens it from the page's own figure)
+  const key = !m.euclid ? '2222' : m.st && (m.st.frieze || m.st.rosette) ? openUnfoldKey(sigOf(m)) : m.st ? m.st.key : null;
   return key && canUnfold(key) ? key : null;
+}
+/**
+ * Why this surface has no unfolding, in a few words ('' where it has one): the key is gray then, and a press says
+ * this (principle 6: no dead press). One predicate: the key's look, its press, the page's state and the checks read it.
+ *   nothing to unfold     the bare sphere and the bare plane: one tile is all of the surface, and no copy is made
+ *   no tile               a surface that is all funnel (ff, 22f): what is left of it without its funnels has no area
+ *   no tiling             a bad orbifold: no pattern has it for its surface
+ *   not made yet          the rest
+ */
+function unfoldWhy() {
+  if (!m || unfoldKey()) return '';
+  if (m.kind === 'B') return 'No pattern to unfold into';
+  const s = sigOf(m);
+  if (s.trivial || (s.rosette && !(s.orders || []).length && !(s.mirrors || []).length)) return 'No symmetry to unfold';
+  // (all funnel: what is left of the surface inside its funnels' waists has no area. Its count, as Conway counts a
+  // surface's cost: 2, less 2 a handle, 1 a cross-cap, a funnel or a mirror, 1 − 1/n a cone point, half of that a
+  // corner, and a half for a half funnel, is not below nought)
+  if ((s.funnels | 0) + (s.halfFunnels | 0) > 0) {
+    const part = (n) => 1 - (Number.isFinite(n) && n > 0 ? 1 / n : 0);
+    let chi = 2 - 2 * (s.handles | 0) - (s.cross | 0) - (s.funnels | 0) - (s.mirrors || []).length - (s.halfFunnels | 0) / 2;
+    for (const n of s.orders || []) chi -= part(n);
+    for (const c of s.mirrors || []) for (const n of c) chi -= part(n) / 2;
+    if (chi > -1e-9) return 'All funnel: no tile to unfold';
+  }
+  return 'No unfolding yet';
+}
+const UNF_SAYS = unfOpenBtn ? { title: unfOpenBtn.title, label: unfOpenBtn.getAttribute('aria-label') || '' } : null;
+function syncUnfKey() {
+  if (!unfOpenBtn) return;
+  const why = unfoldWhy(), none = why ? '1' : '0';
+  if (unfOpenBtn.hidden !== !m) unfOpenBtn.hidden = !m;
+  if (unfOpenBtn.dataset.none === none && (unfOpenBtn.dataset.why || '') === why) return;
+  unfOpenBtn.dataset.none = none; unfOpenBtn.dataset.why = why;
+  unfOpenBtn.setAttribute('aria-disabled', String(!!why));
+  unfOpenBtn.title = why || UNF_SAYS.title;
+  unfOpenBtn.setAttribute('aria-label', why ? 'Unfold: ' + why[0].toLowerCase() + why.slice(1) : UNF_SAYS.label);
 }
 function unfoldUp(at = null, quiet = false) {
   const root = $('unfview'), key = unfoldKey();
@@ -1659,7 +1697,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
   try { zipSteps = stepCountOf(patchOf(feats)); } catch { zipSteps = 1; }
   syncZipKey();
-  if (unfOpenBtn) unfOpenBtn.hidden = !unfoldKey();
+  syncUnfKey();
   {
     const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'), cornery = feats.filter((x) => x.kind === 'corner' || x.kind === 'ideal-corner');
     wv.pointAt = new Map(pointy.map((x, j) => [x.i, j])); wv.cornerAt = new Map(cornery.map((x, j) => [x.corner, pointy.length + j]));
@@ -1969,7 +2007,7 @@ installPageApi({
   getPatZoom: () => patZoom, getUhpAngle: () => uhpAngle, getMainTab: () => mainTab, getOpenCut: () => openCut,
   getToy: () => toy, getDecomposing: () => decomposing, isDark, isShown2: shown2, isShown3: shown3,
   activeChart, figured, styleOf, figureTheta, marksOn, fullAddress, ensureGeoFresh, ensureLayoutFresh,
-  getLayout: () => L, ensureScene, evalKagomeStatus, unfoldKey, aim, aims, aimLook, playable, goOn, goLine,
+  getLayout: () => L, ensureScene, evalKagomeStatus, unfoldKey, unfoldWhy, aim, aims, aimLook, playable, goOn, goLine,
   choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme, setMarks, setPrint, stepView, cutNow, joinNow, showCut,
   zipUp, unfoldUp, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, setDirty2: (v) => { dirty2 = v; },
   request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps, tcDialog, tcOverlay, clocksView,

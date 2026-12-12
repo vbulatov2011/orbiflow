@@ -2,7 +2,7 @@
 // interior stay readable, with bold edge lines that shine through it. WebGL2, no libraries.
 //
 //   const R = createRenderer(canvas, { labelLayer });
-//   R.setSurface({ positions: Float32Array(3n), indices: Uint32Array(3m), tint?: Uint8Array(n), uv?: Float32Array(2n) })
+//   R.setSurface({ positions: Float32Array(3n), indices: Uint32Array(3m), tint?: Uint8Array(n), uv?: Float32Array(2n), fade?: Float32Array(n) })
 //   R.updatePositions(Float32Array(3n))        same topology, new positions (every animation frame)
 //   R.setLines([{ points: Float32Array(3k), color: [r,g,b], width /*css px*/, alpha = 1, dashed = false, xray = 0.35, loop = false }])
 //   R.setMarkers([{ p: [x,y,z], color: [r,g,b], size /*css px*/, shape: 'dot'|'ring'|'square', label? }])
@@ -721,11 +721,13 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
 layout(location=2) in float aTint;
 layout(location=3) in vec2 aUV;
+layout(location=4) in float aFade;
 uniform mat4 uProj, uView;
 out vec3 vN;
 out vec3 vV;
 out float vTint;
 out vec2 vUV;
+out float vFade;
 void main() {
   vec4 mv = uView * vec4(aPos, 1.0);
   float l = length(aNrm);
@@ -733,6 +735,7 @@ void main() {
   vV = -mv.xyz;
   vTint = aTint;
   vUV = aUV;
+  vFade = aFade;
   gl_Position = uProj * mv;
 }`;
 
@@ -764,6 +767,7 @@ in vec3 vN;
 in vec3 vV;
 in float vTint;
 in vec2 vUV;
+in float vFade;
 uniform vec3 uFront, uBack, uGhost, uFill;
 uniform float uOpacity;
 // the print (pattern.js): 0 none; 1 the product of three square waves of linear forms; 2 rings round a lattice;
@@ -777,6 +781,10 @@ uniform vec3 uPatF0, uPatF1, uPatB0, uPatB1;   // light and dark, front and back
 uniform float uGhostMix;
 uniform vec3 uPalF[16];
 uniform vec3 uPalB[16];
+// the rim that fades (setStyle's fade): 0 none; 1 by the length of two forms of the paper's point; 2 by the second
+// form alone, on its positive side; 3 by what each vertex says (setSurface's fade)
+uniform int uFade;
+uniform vec3 uFadeP, uFadeQ, uFadeK, uFadeC;   // the forms (lx, ly, offset); (where it begins, where it ends, how much); the colour it goes to
 out vec4 o;
 // (-1)^floor(c), anti-aliased over the pixel's footprint: +1 / -1 inside a band, the mean (0) when bands are finer
 // than a pixel
@@ -848,6 +856,12 @@ void main() {
   float spec = pow(max(dot(n, normalize(L + v)), 0.0), 70.0) * 0.17;
   float a = clamp(uOpacity + (0.97 - uOpacity) * graze + 0.5 * spec, 0.0, 1.0);
   col = min(col + spec, vec3(1.0));
+  if (uFade > 0) {
+    // (a sheet that runs on without end is drawn out to a rim, and pales toward it into the colour of the ground)
+    float fq = dot(uFadeQ.xy, vUV) + uFadeQ.z;
+    float fr = uFade == 3 ? vFade : uFade == 1 ? length(vec2(dot(uFadeP.xy, vUV) + uFadeP.z, fq)) : max(fq, 0.0);
+    col = mix(col, uFadeC, uFadeK.z * smoothstep(uFadeK.x, uFadeK.y, fr));
+  }
   o = vec4(col * a, a);
 }`;
 
@@ -1076,9 +1090,10 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   style.print = null;
   style.printFront = [hexToRgb(PRINT_FRONT[0]), hexToRgb(PRINT_FRONT[1])]; style.printBack = [hexToRgb(PRINT_BACK[0]), hexToRgb(PRINT_BACK[1])];
   style.ghostMix = 1;
+  style.fade = null;
   style.palF = new Float32Array(48); style.palB = new Float32Array(48);
   const surf = { n: 0, m: 0, pos: new Float32Array(0), nrm: new Float32Array(0), tri: new Uint32Array(0), sorted: new Uint32Array(0),
-    tint: null, uv: null, scratch: null, probe: null, posDirty: false, sortDirty: false, topoDirty: false };
+    tint: null, uv: null, fade: null, scratch: null, probe: null, posDirty: false, sortDirty: false, topoDirty: false };
   const lineState = { data: new Float32Array(0), pts: new Float32Array(0), cum: new Float32Array(1), count: 0, dirty: false };
   const markState = { data: new Float32Array(0), count: 0, dirty: false, list: [] };
   const def = viewFromAzEl();
@@ -1117,12 +1132,13 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     const g = { surfP, depthP, lineP, markP };
     // surface
     g.surfVao = gl.createVertexArray();
-    g.posBuf = gl.createBuffer(); g.nrmBuf = gl.createBuffer(); g.tintBuf = gl.createBuffer(); g.uvBuf = gl.createBuffer(); g.idxBuf = gl.createBuffer();
+    g.posBuf = gl.createBuffer(); g.nrmBuf = gl.createBuffer(); g.tintBuf = gl.createBuffer(); g.uvBuf = gl.createBuffer(); g.fadeBuf = gl.createBuffer(); g.idxBuf = gl.createBuffer();
     gl.bindVertexArray(g.surfVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, g.posBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, g.nrmBuf); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, g.tintBuf); gl.vertexAttribPointer(2, 1, gl.UNSIGNED_BYTE, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, g.uvBuf); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.fadeBuf); gl.vertexAttribPointer(4, 1, gl.UNSIGNED_BYTE, true, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.idxBuf);
     // lines
     g.cornerBuf = gl.createBuffer();
@@ -1333,6 +1349,9 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
           gl.bindBuffer(gl.ARRAY_BUFFER, G.uvBuf);
           if (surf.uv) { gl.bufferData(gl.ARRAY_BUFFER, surf.uv, gl.STATIC_DRAW); gl.enableVertexAttribArray(3); }
           else { gl.disableVertexAttribArray(3); gl.vertexAttrib2f(3, 0, 0); }
+          gl.bindBuffer(gl.ARRAY_BUFFER, G.fadeBuf);
+          if (surf.fade) { gl.bufferData(gl.ARRAY_BUFFER, surf.fade, gl.STATIC_DRAW); gl.enableVertexAttribArray(4); }
+          else { gl.disableVertexAttribArray(4); gl.vertexAttrib1f(4, 0); }
           gl.bindVertexArray(null);
           surf.topoDirty = false;
         }
@@ -1432,6 +1451,10 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
         gl.uniform1f(u.uGhostMix, style.ghostMix);
         if (u['uPalF[0]']) gl.uniform3fv(u['uPalF[0]'], style.palF);
         if (u['uPalB[0]']) gl.uniform3fv(u['uPalB[0]'], style.palB);
+        // the rim that fades: only on a surface that brought its paper coordinates
+        const fd = surf.uv ? style.fade : null;
+        if (u.uFade) gl.uniform1i(u.uFade, fd ? fd.mode : 0);
+        if (fd && u.uFadeP) { gl.uniform3fv(u.uFadeP, fd.p); gl.uniform3fv(u.uFadeQ, fd.q); gl.uniform3fv(u.uFadeK, fd.k); gl.uniform3fv(u.uFadeC, fd.c); }
         // B: everything behind the nearest sheet, back to front. B and C split the fragments at "two depth steps
         // behind the nearest sheet" instead of at exact equality with it, so a GPU whose depths are not
         // bit-identical from pass to pass still puts every fragment of the nearest sheet into C and nowhere else.
@@ -1619,7 +1642,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   function setSurface(s) {
     const positions = s && s.positions, indices = s && s.indices;
     const n = positions ? (positions.length / 3) | 0 : 0, m = indices ? (indices.length / 3) | 0 : 0;
-    if (!n || !m) { surf.n = surf.m = 0; surf.tint = null; surf.uv = null; invalidate(); return; }
+    if (!n || !m) { surf.n = surf.m = 0; surf.tint = null; surf.uv = null; surf.fade = null; invalidate(); return; }
     if (surf.pos.length !== 3 * n) { surf.pos = new Float32Array(3 * n); surf.nrm = new Float32Array(3 * n); }
     surf.pos.set(positions.length === 3 * n ? positions : positions.subarray(0, 3 * n));
     if (surf.tri.length !== 3 * m) { surf.tri = new Uint32Array(3 * m); surf.sorted = new Uint32Array(3 * m); }
@@ -1629,6 +1652,9 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     if (!surf.scratch || surf.scratch.vdep.length !== n || surf.scratch.tdep.length !== m) surf.scratch = makeSortScratch(n, m);
     if (!surf.probe || surf.probe.gx.length !== n) surf.probe = makeProbeScratch(n);
     surf.tint = s.tint && s.tint.length >= n ? Uint8Array.from(s.tint.length === n ? s.tint : s.tint.subarray(0, n)) : null;
+    // how far each vertex has paled toward a rim that runs on (0 .. 1), for a style whose fade is of mode 3
+    surf.fade = null;
+    if (s.fade && s.fade.length >= n) { const f = new Uint8Array(n); for (let i = 0; i < n; i++) { const v = s.fade[i]; f[i] = v > 0 ? (v < 1 ? Math.round(255 * v) : 255) : 0; } surf.fade = f; }
     // the paper coordinates of the vertices (the print is evaluated there); non-finite ones would poison a triangle
     surf.uv = null;
     if (s.uv && s.uv.length >= 2 * n) {
@@ -1716,6 +1742,18 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       if (Array.isArray(v) && v.length >= 2) style[own] = [toRgb(v[0], style[own][0]), toRgb(v[1], style[own][1])];
     }
     if (s.ghostMix !== undefined && Number.isFinite(+s.ghostMix)) style.ghostMix = Math.min(1, Math.max(0, +s.ghostMix));
+    if (s.fade !== undefined) {
+      // { mode: 1 | 2, p: (lx, ly, offset), q: (lx, ly, offset), k: (begin, end, strength), c: a colour }: the
+      // sheet pales into the colour c, by `strength` at most, where the measure of its paper point goes from `begin`
+      // to `end`. mode 1: the measure is the length of the two forms p and q (a disc: its radius; a band: the
+      // distance from its middle line, with p all zero); mode 2: the form q alone where it is positive (one end of
+      // a strip); mode 3: what each vertex of the surface says (setSurface's fade: a collar that bends, which no
+      // form of the paper follows; p and q are not read). Anything else: no fade.
+      const F = s.fade, fine3 = (a) => a && a.length >= 3 && Number.isFinite(a[0] + a[1] + a[2]);
+      const fp = F && (F.mode === 3 ? F.p || [0, 0, 0] : F.p), fq = F && (F.mode === 3 ? F.q || [0, 0, 0] : F.q);
+      style.fade = F && (F.mode === 1 || F.mode === 2 || F.mode === 3) && fine3(fp) && fine3(fq) && fine3(F.k)
+        ? { mode: F.mode, p: Float32Array.from(fp).subarray(0, 3), q: Float32Array.from(fq).subarray(0, 3), k: Float32Array.from(F.k).subarray(0, 3), c: Float32Array.from(toRgb(F.c, [1, 1, 1])) } : null;
+    }
     if (Array.isArray(s.palette)) {
       // up to 16 entries { front: [r,g,b], back: [r,g,b] } (or one colour for both sides), for the tints 4, 5, ...
       for (let i = 0; i < 16 && i < s.palette.length; i++) {
@@ -2025,7 +2063,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     for (const el of labelEls) el.remove();
     labelEls.length = 0; listeners.clear();
     if (G && !lost) {
-      for (const k of ['posBuf', 'nrmBuf', 'tintBuf', 'uvBuf', 'idxBuf', 'cornerBuf', 'lineBuf', 'quadBuf', 'markBuf']) gl.deleteBuffer(G[k]);
+      for (const k of ['posBuf', 'nrmBuf', 'tintBuf', 'uvBuf', 'fadeBuf', 'idxBuf', 'cornerBuf', 'lineBuf', 'quadBuf', 'markBuf']) gl.deleteBuffer(G[k]);
       for (const k of ['surfVao', 'lineVao', 'markVao', 'fullVao']) if (G[k]) gl.deleteVertexArray(G[k]);
       for (const k of ['surfP', 'depthP', 'lineP', 'markP', 'fullP']) if (G[k]) gl.deleteProgram(G[k].prog);
       for (const k of ['blankTex', 'patTex']) if (G[k]) gl.deleteTexture(G[k]);

@@ -1127,3 +1127,131 @@ this note. What the scrolls are, and that they have no straight side at any zoom
 
 **Waiting for his look.** The same view after a reload, on the iPad he spoke from:
 https://yaroslavvb.github.io/orbiflow/#k=3*3&print=clocks&marks=0&tc=c2.1.0_t2.1.0&v=-1.3297713_-1.0100887_-0.330689&z=2.77&eye=-1.708_0.032_1_-0.41
+
+## Fri 11 Dec 2026, typed in a session: unfolding animations for the categories that had none
+
+*"Look at the state of unfolding in https://spacesheep.dev/@yaroslavvb/the-state-of-unfolding , and try to find
+add unfolding animations to the missing categories"*
+
+(The page he names is an audit made for him that day. Of the catalogue's 146 surfaces 99 had an unfolding. Three
+categories had none: the rosettes, the friezes, the funnels. It lists the 47 that were missing by what stopped
+each.)
+
+**The class.** The surface axis, by kind: every entry of the catalogue (`src/famous-data.js`) of a kind, and
+every surface of that kind that can be typed. "The missing categories" are the kinds with no unfolding at all:
+a rosette (flat, one point kept), a frieze (flat, a strip), a surface with a funnel. Inside the other
+categories the audit lists more classes: several mirrors, a cross-cap, a handle beside a cusp, a mirror or a
+funnel. And for each kind, what the principles' table asks of a kind of surface: Unfold acts, or is gray with a
+reason (6); a first view (4); every list (1).
+
+**Built.** 131 of the 146 have an unfolding now (rosettes 15 of 16, friezes 7 of 7, funnels 9 of 14, spherical
+23 of 27, cusped 15 of 18, surfaces 20 of 22, wallpapers and triangles all).
+
+- **Rosettes and friezes** (`src/unfold-open.js`, new). These surfaces run on without end, and the page already
+  draws each out to a rim that pales. The sheet IS that figure: closed, every point of the paper stands on the
+  page's own figure, in its own measure (to a thousandth or two of a figure three across; the Möbius band
+  exactly), so the first leg is no motion. Then it opens as paper does:
+  - `n•`, a cone: slit down the side that faces the eye and unrolled into its sector of 2π/n, nothing stretched;
+    then n copies turn about the cone point. `∗n•` and `∗•`, a wedge between two mirrors and half the plane: not
+    folded; 2n copies, each the mirror image of its neighbour, turned over under the paper.
+  - `∞∞` and `∞∗`, a tube: slit along the side that faces the eye and unrolled, nothing stretched. `22∞`, a
+    pillow's end: slit along its front and along the seam between its two cone points, and unrolled. `2∗∞`: cut
+    from its cone point along its middle and opened about the point like a fan. `∞×`, the Möbius band: cut
+    across on top, unrolled and untwisted. `∗∞∞` and `∗22∞`, a strip between mirrors: not folded; the page
+    draws it with a swell, and the tile lies down from it.
+  - A rosette makes every copy of its group; a frieze a row of them, 3 to 11, as far as 1.25 of its period
+    (between 3 and 6 of the figure's measure).
+- **Several mirrors** (`∗∗∗`, `∗22∗`; the class: a sphere with cone points and mirrors whose corners lie
+  evenly about a line). The hyperbolic engine could fold them and was never told how to cut them:
+  `defForMirrors` in `src/vendor/folding/hyperbolic/orbifolds.js`. `∗∗∗` is the right-angled hexagon whose
+  sides are by turns a mirror and a seam.
+- **Funnels** (`fff`, `ff∞`, `f∞∞`, `23f`, `222f`, `ffff`, `2f∗`, `∗|∗|∗`; the class: no handle and no
+  cross-cap). A funnel's waist is an open side of the cell: no mirror stands in it. The tile is the Dirichlet
+  cell cut at the waists, so it is the surface inside its waists; beyond each the sheet runs on in a collar
+  0.42 wide, which pales; no copy lies across a waist, and the pattern leaves the funnels' places empty out to
+  the rim of the disc. A waist is a thin line in ink, as the page's figure draws it.
+- **The key** is on every surface now. Where a surface has no unfolding it is gray, a press says why over the
+  key and is told to the telemetry, and an address cannot open the view (`unfoldWhy` in `src/page.js`; principle
+  6; the audit's "hides instead of graying"). The words: "No symmetry to unfold" (`1`, `•`), "All funnel: no
+  tile to unfold" (`ff`, `22f`), "No pattern to unfold into" (a bad orbifold), "No unfolding yet" (the rest).
+- **One press, one dead press** (principle 10). A press of the hand on a key that is gray with a reason was
+  told to the telemetry twice: `disabled` when the pointer lifted, and the key's own reason at the click, which a
+  key that is only `aria-disabled` still gets. The gray Unfold key would have counted so, and the gray scissors
+  did since Thu 10 Dec. The lift now leaves such a key to its click (`src/page-ui-input.js`). The first check
+  of the gray key pressed it by script, which has no pointer, and so could not see it.
+- **The renderer** (`src/vendor/zipper/render3d.js`) pales a sheet toward a rim that runs on, into the gray the
+  page's figures pale into and as far (0.72): by a measure of the paper's point (a disc, a band, one end of a
+  strip), or vertex by vertex (a funnel's collar).
+- A half funnel was read as nothing: `∗237|∗` typed would have opened the closed polygon (the audit's first
+  bug). It has its own letter in the key now.
+
+**Not built.**
+
+- Eleven of the catalogue that could have an unfolding: the sphere's cross-caps `×`, `2×`, `3×`; a handle
+  beside a cusp or a mirror `o∞`, `o∞∞`, `o∗∞`; a handle beside a funnel `of`, `oof`, `off`; the hyperbolic
+  cross-caps `23×`, `×××`. They are `QUEUE.md`, item 13. Four have none to build (`1`, `•`, `ff`, `22f`).
+- **A motion at the very beginning for the ten hyperbolic surfaces added here.** Their first second and a half
+  is a fade: the page's figure (a ball with necks and bells; for `∗22∗` a tube with a crown; for `∗|∗|∗` a plate)
+  goes out as the folded sheet comes in, in the same place and turned the same way, but another shape. That is
+  what his note of 18:27 the same evening calls clunky on `22×` ("I need to make sure the transitions are nice
+  at the very beginning"), and twelve older unfoldings begin so too. `QUEUE.md`, item 14, has the 22 and a plan
+  for the ball with necks. The rosettes and the friezes are not among them: they begin on the figure itself.
+- Of the audit's other findings: the colours of `∗238c`, and the 30 entries with no test of their own, are as
+  they were. The audit's page is not made again: it still says 99.
+
+**Narrowed, and why.**
+
+- The sliders are not followed (the audit: "Sliders ignored"): a funnel's waist, and a seam between two mirrors,
+  have the length the roundest cell gives them, not the Length the page's card shows.
+- A frieze's row runs up the picture for `∞∗`, `22∞`, `∗∞∞`, `∗22∞` and across it for `∞∞`, `∞×`, `2∗∞`:
+  as the page's figure of each lies.
+- A rosette of more than 24 turns has no key.
+
+**Checked.** On the mini, in headless Chrome.
+
+- The unit suite: 1539 of 1539. `test/unfold-open.test.js` (8 tests) takes every rosette and frieze from the
+  catalogue, and `9•`, `∗9•`, `12•`, `∗12•` typed: the closed sheet lies on the page's own figure (measured
+  against the mesh the page draws), the fold is flat at its end, does not jump, and stretches neither a cone
+  nor a tube, the seams meet, the copies and their pairings are the group's. `test/unfold-hyp.test.js` has the
+  several mirrors (`∗∗∗`, `∗22∗`, `∗3∗`, `2∗∗`) among the pouches and a test of its own for the funnels
+  (`fff`, `23f`, `222f`, `ffff`, `2f∗`, `ff∞`, `f∞∞`, `∗|∗|∗`).
+- The ratchet over all 151 sections of `tools/check.mjs`, on this tree after it was set on main's newest
+  (`b201417`): 2232 checks, 94 fail, each named in `test/check-baseline.json`, none new.
+- The section written for this ask, 17 of 17. Its sweep: every rosette and frieze of the catalogue goes from
+  its own figure through its tile to its pattern (the first frame against the page's figure by the picture's
+  ink, the marked points' seats, no jump between frames, a step under 6 ms); the rim pales as the figure's
+  does; one press plays `5•` on the page as shipped; `∞∞` on a phone; the several mirrors; every funnel of the
+  catalogue, and the collar's paling on `fff`; the gray key on `•`, `1`, `ff` and a bad orbifold, pressed with
+  the mouse. Four older checks that asked for no key where there is no unfolding (one of them by the zipper's
+  strip) now ask for the gray one.
+- At his screens (`tools/contact-sheet.mjs`, his five devices, both themes): eight views of the new unfoldings
+  and the gray key, 80 stills, none off the side, no error logged. Looked at: the Pixel 10's sixteen, `fff` as
+  a pattern on an iPad in the dark theme, the gray key on a Pixel 9. The sheet of every print on the first
+  surface was not made: no print is changed.
+- One press of the mouse on the gray scissors of `∗642`: main's build (`f383d75`) told the telemetry
+  `dec:disabled dec:rigid`, this one `dec:rigid`; the gray Unfold key of `ff` tells `unf-open:unavailable`.
+- What the page itself says of each first leg, over the catalogue (`orbiflow.unfold.state().lead`): the 22
+  rosettes and friezes begin on the figure or with a motion; the ten hyperbolic ones with a fade.
+
+**Not tried.** His devices; WebKit; a hand. Every still and every number is headless Chrome on the mini. What
+a frame costs (principle 8) is measured there only: a step of the journey takes 0.1 to 0.3 ms of script on each
+rosette and frieze; nothing was timed on his phone.
+
+**Waiting for his look** (typed in a session; no device named). Each opens on the page's figure, and the key at
+the left of the bar under the picture plays it:
+
+- a cone: https://yaroslavvb.github.io/orbiflow/#k=5.&tab=surface&unf=0 ; a wedge of mirrors:
+  https://yaroslavvb.github.io/orbiflow/#k=*5.&tab=surface&unf=0
+- friezes: https://yaroslavvb.github.io/orbiflow/#k=ii&tab=surface&unf=0 ,
+  https://yaroslavvb.github.io/orbiflow/#k=22i&tab=surface&unf=0 ,
+  https://yaroslavvb.github.io/orbiflow/#k=2*i&tab=surface&unf=0 ,
+  https://yaroslavvb.github.io/orbiflow/#k=ix&tab=surface&unf=0
+- several mirrors: https://yaroslavvb.github.io/orbiflow/#k=***&tab=surface&unf=0
+- funnels: https://yaroslavvb.github.io/orbiflow/#k=fff&tab=surface&unf=0 ,
+  https://yaroslavvb.github.io/orbiflow/#k=*|*|*&tab=surface&unf=0
+- the gray key: https://yaroslavvb.github.io/orbiflow/#k=ff&tab=surface
+
+**His to judge.** The gray key's four sayings, and that the key is there at all where it cannot act (it was
+hidden). That a funnel's place in the pattern is left empty, and the collar's width. How many copies a frieze's
+row has. Where each is cut: the cone and the tubes down the side toward the eye, the band on top, `2∗∞` along
+its middle. One comma to a tile.

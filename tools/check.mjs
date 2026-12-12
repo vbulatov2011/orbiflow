@@ -14345,7 +14345,8 @@ const gvCorner = (pg) => pg.evaluate(() => {
   const g = document.getElementById('stage3').getBoundingClientRect();
   const box = (id) => { const e = document.getElementById(id); if (!e || e.hidden || getComputedStyle(e).display === 'none') return null; const r = e.getBoundingClientRect(); if (!(r.width > 0)) return null; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { left: r.left - g.left, top: r.top - g.top, right: g.right - r.right, bottom: g.bottom - r.bottom, w: r.width, h: r.height, hit: !!h && (h === e || e.contains(h)) }; };
   const b = document.getElementById('unf-open');
-  return { unf: box('unf-open'), zip: box('zip-open'), reset: box('reset3'), text: b.textContent.trim(), name: b.getAttribute('aria-label') || '', icon: !!b.querySelector('svg'), shut: document.getElementById('unfview').hidden, key: window.orbiflow.state().unfold, pressed: b.getAttribute('aria-pressed'), controls: b.getAttribute('aria-controls') };
+  // (none, why, off: a surface with no unfolding has the key all the same, gray, and it says why: principle 6)
+  return { unf: box('unf-open'), zip: box('zip-open'), reset: box('reset3'), text: b.textContent.trim(), name: b.getAttribute('aria-label') || '', icon: !!b.querySelector('svg'), shut: document.getElementById('unfview').hidden, key: window.orbiflow.state().unfold, pressed: b.getAttribute('aria-pressed'), controls: b.getAttribute('aria-controls'), none: b.dataset.none || '', why: b.dataset.why || '', off: b.getAttribute('aria-disabled') || '' };
 });
 /** A question mark's note ('unf' or 'zip'), as it stands. */
 const gvNote = (pg, v) => pg.evaluate((v) => {
@@ -14545,7 +14546,7 @@ section('his note of Sun 6 Dec 2026, 17:23: Unfold stays in the Surface\'s box: 
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 30);
 
-section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes from its own figure to its pattern with no jump, and a surface that cannot be unfolded has no key', async () => {
+section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes from its own figure to its pattern with no jump, and a surface that cannot be unfolded has a gray key', async () => {
   let { ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=o&tab=surface', true, true);
   const err0 = errors.length;
   const us = (pg = P) => pg.evaluate(() => window.orbiflow.unfold.state());
@@ -14697,13 +14698,16 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   // (237 and 2223 stood in this list until Tue 8 Dec 2026: a hyperbolic pillow unfolds now, the section after this one;
   // and ∗532 until Thu 10 Dec 2026: a kaleidoscope of the sphere unfolds on a globe now, the section of that day;
   // and 23∞ until Fri 11 Dec 2026: a surface with a cusp unfolds now, the section of that day)
-  for (const sig of ['1', '2*i', '22i', '5.', '*5.', 'oi', 'o*', 'of', '23f']) {
+  // (and the friezes and the rosettes until Fri 11 Dec 2026, his ask of that day: they unfold now, the section of that day.
+  // Since then a surface with no unfolding has the key all the same, gray, and it says why: principle 6.)
+  // (23f stood in this list too until that day: a surface with a funnel unfolds now, inside its waists)
+  for (const sig of ['1', 'oi', 'o*', 'of', 'ff']) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P);
-    if (q.unf || q.key !== null || !q.shut || (await us()).open) none.push(sig);
+    if (!q.unf || q.none !== '1' || q.off !== 'true' || !q.why || q.key !== null || !q.shut || (await us()).open) none.push(sig);
   }
-  ok(none.length === 0, 'the bare sphere, a frieze, a rosette, and a hyperbolic surface with a funnel (or a handle beside a cusp, a mirror or a funnel) have no such key, and an address cannot open the view on them', `(${none.length ? 'wrong: ' + none.join(' ') : '1 2∗∞ 22∞ 5• ∗5• o∞ o∗ o with a funnel 23f'})`);
+  ok(none.length === 0, 'the bare sphere, a hyperbolic surface with a handle beside a cusp, a mirror or a funnel, and one that is all funnel have no unfolding: the key is gray there and says why, and an address cannot open the view on them', `(${none.length ? 'wrong: ' + none.join(' ') : '1 o∞ o∗ o with a funnel ff'})`);
   // an address read while a view is open: nothing of the page's own goes into the bar until all of it is read (the
   // browser takes each write as it comes: a reload between two of them opens whatever the first one said)
   await P.goto(baseFor() + '#k=' + encodeURIComponent('*2222') + '&tab=surface&unf=1'); await P.reload();
@@ -16034,13 +16038,15 @@ section('his notes of Mon 7 Dec 2026, 10:46 and 11:40: Unfold\'s key at the lowe
     ok(g.znav && g.unf && g.unf.hit && g.znav.l + g.znav.w <= g.unf.l + 1, 'Zip it up\'s strip ends short of the Unfold key too', `(the strip to ${g.znav ? Math.round(g.znav.l + g.znav.w) : '-'}, the key from ${g.unf ? Math.round(g.unf.l) : '-'})`);
     await xc.close();
   }
-  { // (a surface with no unfolding: no key, and the zipper's strip has the whole foot. A torus with a mirror: o33,
-    // which stood here, has an unfolding since Wed 9 Dec 2026)
+  { // (a surface with no unfolding. Until Fri 11 Dec 2026 it had no key, and the zipper's strip had the whole foot.
+    // Since then the key is there, gray, and says why (principle 6: no dead press; his ask of that day, "try to
+    // find add unfolding animations to the missing categories", and the audit beside it): the strip ends short of
+    // it, as it does of a key that acts. A torus with a mirror: o33, which stood here, has an unfolding since Wed 9 Dec 2026)
     const { ctx: xc, page: P } = await open(GV_PHONE, 'k=o*&tab=surface', true, true);
     await rest(P);
     await P.click('#zip-open'); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
-    const g = await geo(P);
-    ok(!g.unf && g.znav && g.znav.r < 12, 'on a surface that has no unfolding there is no key, and the zipper\'s strip runs to the box\'s right edge', `(${g.znav ? Math.round(g.znav.r) : '-'} px from it)`);
+    const g = await geo(P), gray = await P.evaluate(() => { const b = document.getElementById('unf-open'); return { none: b.dataset.none, off: b.getAttribute('aria-disabled'), why: b.dataset.why || '' }; });
+    ok(g.unf && g.unf.hit && gray.none === '1' && gray.off === 'true' && gray.why.length > 0 && g.znav && g.znav.l + g.znav.w <= g.unf.l + 1, 'on a surface that has no unfolding the key is there all the same, gray, with its reason, and the zipper\'s strip ends short of it as it does of a key that acts', `(the strip to ${g.znav ? Math.round(g.znav.l + g.znav.w) : '-'}, the key from ${g.unf ? Math.round(g.unf.l) : '-'}; "${gray.why}")`);
     await xc.close();
   }
 }, 6);
@@ -19513,9 +19519,9 @@ section('his words of Thu 10 Dec 2026 ("Try to implement unfolding functionality
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P);
-    if (q.unf || q.key !== null || !q.shut || (await us()).open) none.push(sig);
+    if (!q.unf || q.none !== '1' || q.off !== 'true' || !q.why || q.key !== null || !q.shut || (await us()).open) none.push(sig);
   }
-  ok(none.length === 0, 'the bare sphere and the sphere with a cross-cap (1, ×, 2×, 5×) have no such key, and an address cannot open the view on them', none.join(' '));
+  ok(none.length === 0, 'the bare sphere and the sphere with a cross-cap (1, ×, 2×, 5×) have no unfolding: the key is gray there and says why, and an address cannot open the view on them', none.join(' '));
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 22);
@@ -19591,23 +19597,25 @@ section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces 
   ok(notes.length === 0, 'the question mark\'s note has a fourth paragraph on such a surface: a point at infinity is not a point of the sheet, which runs toward it as a needle', notes.join('; '));
 
   // -- the class, from the page's own list (DESIGN_PRINCIPLES.md, 1): every entry of the catalogue with a point at
-  // infinity. A hyperbolic one with no handle, funnel or cross-cap and one mirror at most has the key and unfolds to
-  // its whole pattern with no bad point; the others (a handle beside the cusp, a funnel, a frieze) have no key.
+  // infinity. A hyperbolic one with no handle, funnel or cross-cap has the key and unfolds to its whole pattern
+  // with no bad point; so does one with a funnel, inside its waists, and a frieze, whose points at infinity are the
+  // ends it runs on to (both since Fri 11 Dec 2026: unfold-open.js, a row of copies); the others (a handle beside the
+  // cusp) have no key.
   const cat = await P.evaluate(() => window.orbiflow.famous.tree().entries.map((e) => e.ascii).filter((a) => typeof a === 'string' && a.includes('i')));
   const swept = [], off = [], wrong = [];
   for (const sig of [...new Set(cat)]) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }).catch(() => null);
     const st = await P.evaluate(() => ({ kind: window.orbiflow.state().kind, key: window.orbiflow.state().unfold }));
-    const due = st.kind === 'H' && !/[ofx|]/.test(sig) && (sig.match(/\*/g) || []).length <= 1;
+    const frieze = st.kind === 'E', due = frieze || (st.kind === 'H' && !/[ox]/.test(sig));
     if (!due) { if (st.key) wrong.push(`${sig}: a key (${st.key}) where none was built`); else off.push(sig); continue; }
     if (!st.key) { wrong.push(`${sig}: no key`); continue; }
     const up = await P.waitForFunction(() => window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 40000 }).then(() => true, () => false);
     const u = up ? await us() : null;
-    if (!u || !(u.id === st.key && u.stop === 'pattern' && u.copies >= 40 && u.shown === u.copies && u.nonFinite === 0)) wrong.push(`${sig}: ${u ? `${u.shown} of ${u.copies} copies at ${u.stop}, ${u.nonFinite} bad` : 'the view did not open'}`);
+    if (!u || !(u.id === st.key && u.stop === 'pattern' && u.copies >= (frieze ? 3 : 40) && u.shown === u.copies && u.nonFinite === 0)) wrong.push(`${sig}: ${u ? `${u.shown} of ${u.copies} copies at ${u.stop}, ${u.nonFinite} bad` : 'the view did not open'}`);
     else swept.push(`${sig} ${u.copies}`);
   }
-  ok(wrong.length === 0 && swept.length >= 13, 'every entry of the catalogue with a point at infinity, taken from the page\'s own list: each hyperbolic one with no handle, funnel or cross-cap unfolds to its whole pattern with no bad point, and the others have no key',
+  ok(wrong.length === 0 && swept.length >= 22, 'every entry of the catalogue with a point at infinity, taken from the page\'s own list: each hyperbolic one with no handle or cross-cap unfolds to its whole pattern with no bad point (one with a funnel: inside its waists), and each frieze to its row; the others have no key',
     `(${wrong.length ? 'not: ' + wrong.join('; ') : `${swept.length} unfold: ${swept.join(', ')}; no key: ${off.join(' ')}`})`);
 
   // -- the key itself on 23∞: pressed, the pillow unfolds by itself to its tile; once more, to its pattern; Escape shuts the view
@@ -19630,17 +19638,289 @@ section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces 
   await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 20000 }).catch(() => null);
   const plain = await P.evaluate(() => ({ far: document.getElementById('unfview').dataset.far, note: [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim()) }));
   const none = [];
-  for (const sig of ['oi', 'iif']) {
+  for (const sig of ['oi', 'oii']) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P);
-    if (q.unf || q.key !== null || !q.shut || (await us()).open) none.push(sig);
+    if (!q.unf || q.none !== '1' || q.off !== 'true' || !q.why || q.key !== null || !q.shut || (await us()).open) none.push(sig);
   }
   ok(plain.far !== '1' && plain.note.length === 3 && !plain.note.some((t) => /infinity/.test(t)) && none.length === 0,
-    'the note of 237 is as it was, three paragraphs and no word of infinity; and a handle or a funnel beside the cusp (o∞, ∞∞f) has no key yet', `(237: far ${plain.far}, ${plain.note.length} paragraphs; with a key: ${none.join(' ') || 'none'})`);
+    'the note of 237 is as it was, three paragraphs and no word of infinity; and a handle beside the cusp (o∞, o∞∞) has no unfolding yet: its key is gray and says so', `(237: far ${plain.far}, ${plain.note.length} paragraphs; not so: ${none.join(' ') || 'none'})`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 18);
+
+section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to the missing categories"): every rosette and every frieze of the catalogue goes from its own figure, which the sheet stands on exactly, to its tile and its copies; a surface with several mirrors unfolds too', async () => {
+  let { ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=5.&tab=surface', true, true);
+  const err0 = errors.length;
+  const us = () => P.evaluate(() => window.orbiflow.unfold.state());
+  // The surfaces are the catalogue's own (famous-data.js): a rosette or a frieze added there is looked at here.
+  // How each opens: a cone, a tube and a pillow's end are rolled shut and slit; 2∗∞ opens like a fan; the band is cut
+  // across; a wedge and a strip between mirrors are not folded. How many copies the pattern has: a rosette's group,
+  // a frieze's row (unfold-open.js, OPEN.reach).
+  const FAM = (await import(path.join(here, '..', 'src', 'famous-data.js'))).FAMOUS;
+  const LIST = FAM.entries.filter((e) => (e.cat === 'rosettes' && e.ascii !== '.') || e.cat === 'friezes').map((e) => e.ascii);
+  const FOLD = { ii: 'roll', 'i*': 'roll', '22i': 'roll', '2*i': 'fan', ix: 'band', '*ii': 'disc', '*22i': 'disc' }, ROW = { ii: 3, ix: 3, 'i*': 6, '*ii': 5, '22i': 5, '2*i': 11, '*22i': 10 };
+  const foldOf = (s) => FOLD[s] || (s[0] === '*' ? 'disc' : 'roll');
+  const copiesOf = (s) => (ROW[s] !== undefined ? ROW[s] : s === '*.' ? 2 : s[0] === '*' ? 2 * parseInt(s.slice(1), 10) : parseInt(s, 10));
+  // (a strip between mirrors is drawn with a swell on the page: its tile lies down from it, a motion; the others do not move)
+  const SWELL = new Set(['*ii', '*22i']);
+  const bad = [], kinds = [], jumps = [], loose = [], out = [], said = [], notes = [], seats = [], seatSaid = [], same = [], sameSaid = [], slow = [], slowSaid = [];
+  let worstJump = 0, worstStep = 0;
+  // (the picture's ink: what has a colour. alone: the sheet with the page's figure put out of sight under it.)
+  const inkOf = async (alone = false) => {
+    if (alone) await P.evaluate(() => { for (const id of ['c3', 'labels3']) { const el = document.getElementById(id); el.dataset.was = el.style.visibility; el.style.visibility = 'hidden'; } });
+    const shot = (await P.locator('#stage3').screenshot()).toString('base64');
+    if (alone) await P.evaluate(() => { for (const id of ['c3', 'labels3']) { const el = document.getElementById(id); el.style.visibility = el.dataset.was || ''; delete el.dataset.was; } });
+    return P.evaluate(async (b64) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const W = img.width, H = img.height, o = document.createElement('canvas'); o.width = W; o.height = H;
+      const g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const box = document.getElementById('stage3').getBoundingClientRect(), k = H / box.height;
+      const top = Math.floor((document.getElementById('unf-nav').getBoundingClientRect().top - box.top) * k) - 4;
+      const d = g.getImageData(0, 0, W, top).data;
+      let x0 = W, x1 = -1, y0 = top, y1 = -1, n = 0;
+      for (let y = 0; y < top; y++) for (let x = 0; x < W; x++) {
+        const i = 4 * (y * W + x), R = d[i], G = d[i + 1], B = d[i + 2];
+        // (the sheet's own two colours, a teal and a sand: its seams' lines and its mirrors' are other colours, and
+        // run on to the rim at their full strength where the sheet has paled)
+        const teal = G - R > 22 && B - R > 12, sand = R - B > 30 && G - B > 18 && R >= G - 12;
+        if (!(teal || sand)) continue;
+        n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      return { w: x1 - x0, h: y1 - y0, n, x0, x1, y0, y1 };
+    }, shot);
+  };
+  for (const sig of LIST) {
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+    const up = await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 30000 }).then(() => true, () => false);
+    if (!up) { bad.push(`${sig}: the view did not open`); continue; }
+    await waitFrames(P, 3);
+    const a = await us(), corner = await gvCorner(P), still = foldOf(sig) === 'disc';
+    // (on its own figure: each marked point of the sheet on the figure's own point, as the Surface's camera sees them)
+    await P.evaluate(() => window.orbiflow.unfold.to(0)); await waitFrames(P, 3); await rest(P);
+    const seat = await P.evaluate(() => {
+      const u = window.orbiflow.unfold.state(), S3 = window.orbiflow.stage, P3 = S3.pose, one = P3 && P3.pieces && P3.pieces.length === 1 ? P3.pieces[0] : null, tb = one && one.tube;
+      // (a cone's point, a pillow's two, the folded strip's: each where the figure has its tip)
+      const pts = tb ? (tb.cones || []).map((ic) => [one.c[0] + ic.tip[0], one.c[1] + ic.tip[1], one.c[2] + ic.tip[2]]) : [];
+      const px = pts.map((p) => S3.project(p));
+      let far = 0;
+      for (const q of px) far = Math.max(far, u.marks.length ? Math.min(...u.marks.map((m) => Math.hypot(q.x - m.x, q.y - m.y))) : 1e9);
+      return { marks: u.marks.length, px: Math.min(u.box[0], u.box[1]), pts: px.length, far, moving: window.orbiflow.state().moving };
+    });
+    if (seat.pts) {
+      const tol = 0.012 * seat.px + 1;
+      seatSaid.push(`${sig} ${seat.far.toFixed(1)}`);
+      if (!(seat.marks >= seat.pts && seat.far < tol && !seat.moving)) seats.push(`${sig}: ${seat.marks} marks for ${seat.pts} points of the figure, a point ${seat.far.toFixed(1)} px from the nearest mark, ${tol.toFixed(1)} allowed`);
+    }
+    const r = await P.evaluate(() => {
+      const U = window.orbiflow.unfold, el = (id) => document.getElementById(id);
+      const held = (u) => { const c = window.orbiflow.stage.camera(); return !!c && !!u.frame && Math.hypot(c.target[0] - u.frame.c[0], c.target[1] - u.frame.c[1], c.target[2] - u.frame.c[2]) < 1e-6 * u.frame.r && Math.abs(c.radius - u.frame.r) < 1e-6 * u.frame.r; };
+      const strip = el('unf-nav').getBoundingClientRect().top - el('unfc').getBoundingClientRect().top;
+      const at = (j) => { U.to(j); const u = U.state(); return { j: u.j, w: u.w, t: u.t, tile: u.tile, page: u.page, guest: u.guest, r: u.frame.r, c: u.frame.c, bad: u.nonFinite, held: held(u), stop: u.stop, n: u.marks.length, shown: u.shown, low: Math.max(0, ...u.marks.map((m) => m.y - strip)), side: Math.max(0, ...u.marks.map((m) => Math.max(-m.x, m.x - u.box[0], -m.y))) }; };
+      const b = at(0), u0 = U.state(), sameHome = Math.hypot(b.c[0] - u0.home.c[0], b.c[1] - u0.home.c[1], b.c[2] - u0.home.c[2]) < 1e-9 * u0.home.r && Math.abs(b.r - u0.home.r) < 1e-9 * u0.home.r;
+      // (no jump where one part of the journey gives way to the next: the frame a hair before and a hair after)
+      const e = 1e-4, A = u0.a, cuts = [[0, e], [A * u0.lam - e, A * u0.lam + e], [A - e, A + e], [1 - e, 1]];
+      let jump = 0;
+      for (const [x, y] of cuts) { const p = at(Math.max(0, x)), q = at(Math.min(1, y)); jump = Math.max(jump, Math.abs(Math.log(q.r / p.r)), Math.hypot(q.c[0] - p.c[0], q.c[1] - p.c[1], q.c[2] - p.c[2]) / p.r); }
+      // (along the pattern's half, a hundred steps: the eye backs away, never comes nearer, and by little at a step)
+      let back = 0, step = 0, prev = at(A);
+      for (let i = 1; i <= 100; i++) { const f = at(A + ((1 - A) * i) / 100); back = Math.max(back, (prev.r - f.r) / prev.r); step = Math.max(step, Math.abs(Math.log(f.r / prev.r))); prev = f; }
+      // (and what a frame of the journey costs here: the whole way in two hundred steps, each mapped and handed to the renderer)
+      const t0 = performance.now();
+      let most = 0;
+      for (let i = 0; i <= 200; i++) { const s0 = performance.now(); U.to(i / 200); most = Math.max(most, performance.now() - s0); }
+      const mean = (performance.now() - t0) / 201;
+      const m = at(0.3), tile = at(A), mid = at(0.75), end = at(1);
+      const note = [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim());
+      const v = el('unfview');
+      return { b, sameHome, jump, back, step, mean, most, m, tile, mid, end, a: A, lam: u0.lam, lead: u0.lead, exact: !!u0.leadExact, geo: v.dataset.geo, fold: v.dataset.fold, open: v.dataset.open, note, ticks: u0.ticks.filter((t) => t.main).map((t) => t.label).join(' | ') };
+    });
+    // (the sheet as it has come up, the page's figure out of sight under it, against the figure a moment before:
+    // it stands where the figure does, so the picture's ink is as wide and as tall, in the same place)
+    await P.evaluate(() => window.orbiflow.unfold.to(0)); await waitFrames(P, 3);
+    const fig = await inkOf();
+    await P.evaluate((j) => window.orbiflow.unfold.to(j), (SWELL.has(sig) ? 0.2 : 0.7) * r.a * r.lam); await waitFrames(P, 3);
+    const sheet = await inkOf(true), uu = await us();
+    await P.evaluate(() => window.orbiflow.unfold.to(0)); await waitFrames(P, 2);
+    // (each side of the ink's box, the sheet's against the figure's. A wedge's two mirrors are thick tubes on the
+    // figure, which meet over its corner and hide the sheet there, and lines on the sheet: its foot is the sheet's
+    // own corner, lower by what the tubes hid)
+    const tol = 0.035 * Math.max(fig.w, fig.h) + 4, foot = sig[0] === '*' && sig !== '*.' && sig.endsWith('.') ? 0.13 * fig.h : tol;
+    const off = [Math.abs(sheet.x0 - fig.x0), Math.abs(sheet.x1 - fig.x1), Math.abs(sheet.y0 - fig.y0), Math.abs(sheet.y1 - fig.y1)];
+    sameSaid.push(`${sig} ${fig.w}×${fig.h} then ${sheet.w}×${sheet.h}`);
+    if (!(fig.n > 1500 && sheet.n > 1500 && uu.guest > 0.5 && off[0] < tol && off[1] < tol && off[2] < tol && off[3] < foot && sheet.n > 0.7 * fig.n && sheet.n < 1.3 * fig.n))
+      same.push(`${sig}: the figure's ink is ${fig.w}×${fig.h} px from (${fig.x0}, ${fig.y0}), ${fig.n} px of it; the sheet over it ${sheet.w}×${sheet.h} from (${sheet.x0}, ${sheet.y0}), ${sheet.n} px; its sides are ${off.join(', ')} px off, ${tol.toFixed(0)} allowed (the sheet ${uu.guest.toFixed(2)} in)`);
+    const order = copiesOf(sig), key = 'e:' + sig, few = order <= 3;
+    const okA = a.id === key && corner.key === key && !!corner.unf && corner.unf.hit && corner.none === '0' && a.stop === 'pattern' && a.shown === a.copies && a.copies === order && a.nonFinite === 0 && a.print === 'shapes' && !!a.stats && a.stats.triangles > 0 && a.page === 0 && a.guest === 1;
+    const okB = r.b.j === 0 && r.b.bad === 0 && r.b.page === 1 && r.b.guest === 0 && r.sameHome && r.b.stop === 'surface';
+    const okM = r.m.bad === 0 && (still ? r.m.w > 0.55 && r.m.w < 0.65 && r.m.t === 0 : r.m.w === 1 && r.m.t > 0 && r.m.t < 1) && r.tile.stop === 'tile' && r.tile.bad === 0 && r.tile.shown <= 1 && (few ? r.mid.shown >= 1 : r.mid.shown > 1 && r.mid.shown <= a.copies) && r.end.stop === 'pattern' && r.end.bad === 0 && r.end.shown === a.copies;
+    if (!(okA && okB && okM)) bad.push(`${sig}${okA ? '' : ` (at the pattern: key ${corner.key}, ${a.shown} of ${a.copies} copies, ${order} looked for, print ${a.print})`}${okB ? '' : ' (on its figure)'}${okM ? '' : ` (between: at 0.3 w ${r.m.w} t ${r.m.t}; the tile ${r.tile.stop}, ${r.tile.shown} shown; at 0.75 ${r.mid.shown} shown)`}`);
+    const lead = SWELL.has(sig) ? 'plate' : 'fade';
+    if (!(r.lead === lead && r.exact === !SWELL.has(sig) && Math.abs(r.a - 0.5) < 1e-9 && (still ? r.lam === 1 : r.lam > 0.05 && r.lam < 0.6) && r.ticks === 'surface | tile | pattern' && r.geo === 'e' && r.fold === foldOf(sig) && r.open === '1')) kinds.push(`${sig}: ${r.lead}${r.exact ? ', exact' : ''}, the tile at ${r.a}, the first leg ${r.lam.toFixed(3)} of its half, ${r.ticks}, ${r.geo}/${r.fold}, open ${r.open}`);
+    worstJump = Math.max(worstJump, r.jump); worstStep = Math.max(worstStep, r.step);
+    if (!(r.jump < 2e-3 && r.back < 1e-9 && r.step < 0.12)) jumps.push(`${sig} ${(100 * r.jump).toFixed(2)} % at a seam of the journey, ${(100 * r.back).toExponential(1)} % back, ${(100 * r.step).toFixed(1)} % at a step`);
+    if (!(r.b.held && r.m.held && r.tile.held && r.mid.held && r.end.held)) loose.push(sig);
+    for (const [name, v] of [['tile', r.tile], ['pattern', r.end]]) if (v.low > 2 || v.side > 0) out.push(`${sig} at the ${name}: ${v.low.toFixed(0)} px into the strip, ${v.side.toFixed(0)} px out of the box`);
+    // (the note: a flat sheet, or a tile beside its mirrors; that it runs on; and nothing of a globe or a disc)
+    if (!(r.note.length === 4 && (still ? /lies beside its mirrors/ : /flat surface is a sheet of paper/).test(r.note[0]) && r.note.some((t) => /runs on there without end/.test(t)) && !r.note.some((t) => /sphere|globe|hyperbolic|Poincaré|every side/.test(t)))) notes.push(`${sig}: ${r.note.length} paragraphs, "${(r.note[0] || '').slice(0, 44)}"`);
+    slowSaid.push(`${sig} ${r.mean.toFixed(1)}/${r.most.toFixed(0)}`);
+    if (!(r.mean < 6)) slow.push(`${sig}: ${r.mean.toFixed(1)} ms a step, ${r.most.toFixed(0)} at most`);
+    said.push(`${sig} ${a.shape} ${a.copies}`);
+  }
+  ok(LIST.length >= 22 && bad.length === 0, `each of the catalogue's ${LIST.length} rosettes and friezes (all but the plane with no symmetry) has the Unfold key and unfolds in the box: the page's own figure in its own frame, the sheet, the tile, and its copies (a rosette's whole group; a frieze's row), with no bad point on the way`, `(${bad.length ? 'not: ' + bad.join('; ') : said.join('; ')})`);
+  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the sheet stands on the page\'s figure exactly and nothing moves in the first leg, but for the two strips between mirrors, whose tile lies down from the swell the page draws; a wedge and a strip are not folded (the first leg is their whole first half); the view is told that the surface runs on', kinds.join('; '));
+  ok(same.length === 0 && sameSaid.length === LIST.length, 'the sheet stands exactly where the page\'s figure does: seen alone as it comes up, its own two colours reach as far to every side as the figure\'s did, within a thirtieth of the picture (a wedge\'s foot apart: the figure\'s two mirrors are thick where they meet, and hide its corner), and cover as much within three tenths; its rim pales as the figure\'s does', same.length ? same.join('; ') : `(${sameSaid.join('; ')})`);
+  ok(seats.length === 0 && seatSaid.length === 9, 'and its marked points are on the figure\'s own: a cone\'s point on the cone\'s tip, the two cone points of 22∞ on the two ends of the pillow\'s seam, the cone point of 2∗∞ on the tip of its spike, as the Surface\'s own camera sees them', seats.length ? seats.join('; ') : `(px apart at most: ${seatSaid.join(', ')})`);
+  ok(jumps.length === 0, 'the frame does not jump where one part of the journey gives way to the next, and over the pattern the eye backs away without ever coming nearer, by a tenth of the frame at a hundredth of the way at most', jumps.length ? `(${jumps.join('; ')})` : `(${(100 * worstJump).toFixed(3)} % of the frame at most, a hair before to a hair after; ${(100 * worstStep).toFixed(1)} % at a step at most)`);
+  ok(loose.length === 0, 'and the Surface\'s camera holds the frame the view asks for, at once, at every place', loose.join(' '));
+  ok(out.length === 0, 'at the tile and at the pattern the marked points are in the box and above the strip', out.join('; '));
+  ok(notes.length === 0, 'the question mark\'s note speaks of a flat sheet of paper, or of a tile that lies beside its mirrors (not of a polygon with a mirror along every side: it has a rim that runs on), says that the surface runs on where the sheet pales, and nowhere speaks of a sphere, a globe or the hyperbolic plane', notes.join('; '));
+  ok(slow.length === 0, 'a step of the journey (the sheet mapped, or its copies, and handed to the renderer) takes under 6 ms on this machine, on every one of them', slow.length ? slow.join('; ') : `(ms a step, and at most: ${slowSaid.join(', ')})`);
+
+  // -- the rim that runs on thins away: the sheet's ink falls off toward it, and no line is drawn along it
+  await P.goto(baseFor() + '#k=' + encodeURIComponent('*5.') + '&tab=surface&unf=0.5'); await P.reload();
+  await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 30000 }); await waitFrames(P, 3);
+  const rim = await (async () => {
+    const shot = (await P.locator('#unfc').screenshot()).toString('base64');
+    return P.evaluate(async (b64) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const o = document.createElement('canvas'); o.width = img.width; o.height = img.height;
+      const g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const c = document.getElementById('unfc').getBoundingClientRect(), k = img.width / c.width;
+      // the wedge's corner (its one mark) and the middle of its rim: the tile's point at 0.4, 0.8 and 0.97 of the way between them
+      const U = window.orbiflow.unfold, u = U.state(), m = u.marks[0], W = u.frame;
+      const top = U.probe([0, -0.95 + 1.9, 0]).screen, sat = (f) => { const x = Math.round((m.x + f * (top[0] - m.x)) * k), y = Math.round((m.y + f * (top[1] - m.y)) * k), d = g.getImageData(x, y, 1, 1).data; return Math.max(d[0], d[1], d[2]) - Math.min(d[0], d[1], d[2]); };
+      return { in: sat(0.4), near: sat(0.8), at: sat(0.97), r: W.r };
+    }, shot);
+  })();
+  ok(rim.in > 40 && rim.near < rim.in && rim.at < 0.5 * rim.in, 'the tile of ∗5• pales toward its rim, as the page\'s figure does: up the middle of the wedge the sheet has its full colour at four tenths of the way, less at eight, and less than half of it at the rim', `(how far from gray: ${rim.in} at 0.4, ${rim.near} at 0.8, ${rim.at} at 0.97)`);
+
+  // -- the key itself, on the page as it ships: one press takes a rosette all the way to its pattern; Escape shuts the view
+  await xc.close();
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=5.&tab=surface', true, true, false, { shipped: true }));
+  await rest(P);
+  const c0 = await gvCorner(P);
+  await P.click('#unf-open');
+  const toPattern = await P.waitForFunction(() => { const u = window.orbiflow.unfold.state(); return u.open && !u.playing && !u.resting && !u.holding && u.stop === 'pattern'; }, null, { timeout: 40000 }).then(() => true, () => false);
+  const t2 = await us(), addr = await P.evaluate(() => window.orbiflow.state().address);
+  await P.keyboard.press('Escape'); await waitFrames(P, 3);
+  const t3 = await us();
+  ok(c0.key === 'e:5.' && !!c0.unf && c0.unf.hit && c0.shut && c0.none === '0' && c0.off === 'false' && toPattern && t2.plays >= 2 && t2.nonFinite === 0 && t2.shown === 5 && t2.copies === 5 && /(^|&)unf=1(&|$)/.test(addr) && !t3.open,
+    'on 5• the key is in the Surface\'s corner, and is not gray; one press, and the cone opens by itself to its sector, rests, and makes its five copies round the cone point, and the address says so; Escape shuts the view',
+    `(key ${c0.key}; to the pattern: ${toPattern}, in ${t2.plays} plays; ${t2.shown} of ${t2.copies} copies; ${addr}; open after Escape: ${t3.open})`);
+  await xc.close();
+
+  // -- a phone: a frieze's row is in the box, above the strip
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=ii&tab=surface&unf=1', true, true));
+  await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 30000 }); await waitFrames(P, 3);
+  const ph = await inkOf(), pu = await us(), pc = await gvCorner(P);
+  ok(pu.shown === 3 && pu.copies === 3 && ph.n > 1500 && ph.w > 0.5 * pu.box[0] * 2 && ph.w <= pu.box[0] * 2 && ph.x0 > 0 && ph.x1 < pu.box[0] * 2 - 1 && !!pc.unf && pc.unf.hit && pc.unf.w >= 36, 'on a phone the three tiles of ∞∞ lie in a row across the box, more than half of its width and none of it cut off, and the key is there to be pressed', `(ink ${ph.w}×${ph.h} px of a box ${pu.box[0] * 2} wide; ${pu.shown} of ${pu.copies} copies)`);
+  await xc.close();
+
+  // -- several mirrors: the pair of pants with a mirror round each leg, ∗∗∗, and ∗22∗
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=***&tab=surface', true, true));
+  const sev = [], sevSaid = [];
+  for (const [sig, key, shape] of [['***', 'h:***', 'pair of pants'], ['*22*', 'h:*2.2*', 'sleeve']]) {
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+    const up = await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 30000 }).then(() => true, () => false);
+    if (!up) { sev.push(`${sig}: the view did not open`); continue; }
+    await waitFrames(P, 3);
+    const a = await us(), corner = await gvCorner(P);
+    const r = await P.evaluate(() => {
+      const U = window.orbiflow.unfold, at = (j) => { U.to(j); const u = U.state(); return { t: u.t, w: u.w, bad: u.nonFinite, stop: u.stop, shown: u.shown, mirrors: u.mirrors, edges: u.edges, page: u.page }; };
+      return { b: at(0), m: at(0.3), tile: at(0.5), end: at(1), lead: U.state().lead, fold: document.getElementById('unfview').dataset.fold, geo: document.getElementById('unfview').dataset.geo };
+    });
+    sevSaid.push(`${sig} ${a.shape} ${a.copies} copies, ${r.tile.mirrors} of ${r.tile.edges} edges mirrors`);
+    if (!(a.id === key && corner.key === key && a.shape === shape && a.stop === 'pattern' && a.shown === a.copies && a.copies > 40 && a.nonFinite === 0 && r.b.page === 1 && r.b.stop === 'surface' && r.m.t > 0 && r.m.t < 1 && r.m.bad === 0 && r.tile.stop === 'tile' && r.tile.bad === 0 && r.tile.mirrors >= 3 && r.tile.edges > r.tile.mirrors && r.end.shown === a.copies && r.fold === 'hinge' && r.geo === 'h'))
+      sev.push(`${sig}: key ${corner.key}, "${a.shape}", ${a.shown} of ${a.copies} copies, ${r.tile.mirrors} mirrors of ${r.tile.edges} edges, ${r.geo}/${r.fold}, bad ${r.m.bad}/${r.tile.bad}`);
+  }
+  ok(sev.length === 0 && sevSaid.length === 2, '∗∗∗ and ∗22∗ unfold: the pair of pants opens along its three seams into the tile of two right-angled hexagons, its three mirrors in red, and its copies fill the disc; ∗22∗ likewise', sev.length ? sev.join('; ') : `(${sevSaid.join('; ')})`);
+
+  // -- funnels: every entry of the catalogue with a funnel or a half funnel and no handle (the page's own list). One
+  // that has an area inside its waists unfolds: the sheet ends in a collar beyond each waist, which pales; the tile
+  // is cut at the waists, and no copy lies across one. One that is all funnel (ff, 22f) has a gray key.
+  const funnelled = FAM.entries.map((e) => e.ascii).filter((a) => /[f|]/.test(a) && !/[ox]/.test(a));
+  const fun = [], funSaid = [], flat = [];
+  for (const sig of funnelled) {
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+    await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }).catch(() => null);
+    const st = await P.evaluate(() => ({ key: window.orbiflow.state().unfold, why: window.orbiflow.state().unfoldWhy }));
+    if (!st.key) { if (st.why === 'All funnel: no tile to unfold') flat.push(sig); else fun.push(`${sig}: no key, "${st.why}"`); continue; }
+    const up = await P.waitForFunction(() => window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 40000 }).then(() => true, () => false);
+    if (!up) { fun.push(`${sig}: the view did not open`); continue; }
+    await waitFrames(P, 3);
+    const a = await us();
+    const r = await P.evaluate(() => {
+      const U = window.orbiflow.unfold, v = document.getElementById('unfview'), at = (j) => { U.to(j); const u = U.state(); return { t: u.t, bad: u.nonFinite, stop: u.stop, shown: u.shown, page: u.page }; };
+      const b = at(0), m = at(0.3), tile = at(0.5), end = at(1);
+      const note = [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim());
+      return { b, m, tile, end, lead: U.state().lead, fold: v.dataset.fold, geo: v.dataset.geo, open: v.dataset.open, runsOn: note.some((t) => /runs on there without end/.test(t)) };
+    });
+    funSaid.push(`${sig} ${a.copies}`);
+    if (!(a.id === st.key && /[f|]/.test(st.key) && a.stop === 'pattern' && a.shown === a.copies && a.copies >= 13 && a.nonFinite === 0 && r.b.page === 1 && r.b.stop === 'surface' && r.m.bad === 0 && r.tile.stop === 'tile' && r.tile.bad === 0 && r.end.shown === a.copies && r.geo === 'h' && r.open === '1' && r.runsOn && r.lead === 'fade'))
+      fun.push(`${sig}: key ${st.key}, ${a.shown} of ${a.copies} copies at ${a.stop}, ${r.geo}/${r.fold}, open ${r.open}, the note says it runs on: ${r.runsOn}, lead ${r.lead}, bad ${r.m.bad}/${r.tile.bad}`);
+  }
+  ok(fun.length === 0 && funSaid.length >= 8 && flat.join(' ') === 'ff 22f', `every entry of the catalogue with a funnel or a half funnel and no handle (${funnelled.length} of them, from the page's own list): each that has an area inside its waists unfolds to its tile and its copies with no bad point, and its note says that the surface runs on; the two that are all funnel have a gray key that says so`, fun.length ? fun.join('; ') : `(${funSaid.join(', ')}; all funnel: ${flat.join(' ')})`);
+  // (the collar beyond a waist pales, and the pattern leaves the funnel's place empty: on fff, at the tile, the sheet's
+  // colour up the middle of a collar falls off from the waist to the collar's rim)
+  await P.goto(baseFor() + '#k=fff&tab=surface&unf=0.5'); await P.reload();
+  await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 30000 }); await waitFrames(P, 3);
+  const collar = await (async () => {
+    const shot = (await P.locator('#unfc').screenshot()).toString('base64');
+    return P.evaluate(async (b64) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const o = document.createElement('canvas'); o.width = img.width; o.height = img.height;
+      const g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const c = document.getElementById('unfc').getBoundingClientRect(), k = img.width / c.width, U = window.orbiflow.unfold;
+      // (along a ray from the middle of the tile: the first place where the sheet's sand gives way to the ground, and how the colour falls before it)
+      const at = (x, y) => { const s = U.probe([x, y, 0]).screen, d = g.getImageData(Math.round(s[0] * k), Math.round(s[1] * k), 1, 1).data; return Math.max(d[0], d[1], d[2]) - Math.min(d[0], d[1], d[2]); };
+      let best = null;
+      for (let a = 0; a < 360; a += 5) {
+        const ca = Math.cos((a * Math.PI) / 180), sa = Math.sin((a * Math.PI) / 180), run = [];
+        for (let r = 0.3; r < 0.97; r += 0.01) run.push(at(r * ca, r * sa));
+        // (a collar: the colour falls by steps to under a third of what it was, with no line's ink at its end)
+        const top = Math.max(...run.slice(0, 20)), end = run.findIndex((v, i) => i > 20 && v < 0.3 * top);
+        if (end < 0) continue;
+        const mid = run[Math.max(0, end - 4)];
+        if (!best || (mid > 0.3 * top && mid < 0.9 * top && end > best.end)) best = { a, top, mid, end, last: run[end] };
+      }
+      return best;
+    }, shot);
+  })();
+  ok(!!collar && collar.top > 40 && collar.mid < 0.9 * collar.top && collar.mid > collar.last && collar.last < 0.3 * collar.top, 'the sheet of fff pales in its collar beyond a waist, as the page\'s figure pales along a funnel: outward from the middle of the tile the sheet has its full colour, less in the collar, and under a third of it at the collar\'s rim', collar ? `(how far from gray: ${collar.top} inside, ${collar.mid} in the collar, ${collar.last} at its rim; along the ray at ${collar.a}°)` : '(no collar found)');
+
+  // -- a surface with no unfolding: the key is there, gray, and a press says why and opens nothing (principle 6)
+  const gray = [], graySaid = [];
+  for (const [sig, why] of [['.', 'No symmetry to unfold'], ['1', 'No symmetry to unfold'], ['ff', 'All funnel: no tile to unfold'], ['23', 'No pattern to unfold into']]) {
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
+    await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
+    const q = await gvCorner(P), st = await P.evaluate(() => ({ why: window.orbiflow.state().unfoldWhy, title: document.getElementById('unf-open').title, dim: Number(getComputedStyle(document.querySelector('#unf-open svg')).opacity) }));
+    // (a press of the hand: the pointer down, its lift and the click, as the telemetry hears them. A script's click()
+    //  alone has no pointer, and so never showed that the lift reported the press a second time, as 'disabled'.)
+    const kb = await P.evaluate(() => {
+      window.__grayGot = [];
+      window.__grayOn = (ev) => window.__grayGot.push(ev.detail.control + ':' + ev.detail.reason);
+      window.addEventListener('orbiflow:ui-noop', window.__grayOn);
+      const r = document.getElementById('unf-open').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await P.mouse.click(kb.x, kb.y);
+    await P.waitForTimeout(80);
+    const noops = await P.evaluate(() => {
+      window.removeEventListener('orbiflow:ui-noop', window.__grayOn);
+      const got = window.__grayGot.slice();
+      const n = document.getElementById('key-note'), b = n ? n.getBoundingClientRect() : null, s = document.getElementById('stage3').getBoundingClientRect(), k = document.getElementById('unf-open').getBoundingClientRect();
+      return { got, note: n ? n.textContent : '', on: n ? n.dataset.on : '', inBox: !!b && b.left >= s.left - 1 && b.right <= s.right + 1 && b.top >= s.top - 1, over: !!b && b.bottom <= k.top + 1, open: window.orbiflow.unfold.state().open };
+    });
+    graySaid.push(`${sig}: "${st.why}"`);
+    if (!(q.unf && q.unf.hit && q.none === '1' && q.off === 'true' && q.why === why && st.why === why && st.title === why && /^Unfold: /.test(q.name) && st.dim < 0.5 && q.key === null && q.shut && !(await us()).open && noops.note === why && noops.on === '1' && noops.inBox && noops.over && !noops.open && noops.got.length === 1 && noops.got[0] === 'unf-open:unavailable'))
+      gray.push(`${sig}: key ${q.key}, none ${q.none}, off ${q.off}, "${q.why}" / "${st.why}" / "${st.title}", dim ${st.dim}, note "${noops.note}" on ${noops.on} in the box ${noops.inBox} over the key ${noops.over}, events ${noops.got.join(' ')}`);
+  }
+  ok(gray.length === 0, 'a surface with no unfolding has the key all the same, gray, and it says why in a few words, to a reader of the screen too: the bare plane and the bare sphere have no symmetry to unfold, a surface that is all funnel has no tile, a bad orbifold no pattern. A press of the hand shows the words over the key, opens nothing, and is told to the telemetry once, by its own reason; an address cannot open the view there', gray.length ? gray.join('; ') : `(${graySaid.join('; ')})`);
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+  await xc.close();
+}, 30);
 
 section('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, and its rim stays at the foot of the picture ("the bottom one third of the visualization window is just black, which is weird")', async () => {
   const err0 = errors.length;
@@ -20903,6 +21183,17 @@ section('his notes of Thu 10 Dec 2026, 17:28 to 17:31, and of Fri 11 Dec, 10:15 
   ok(!d1.dec && d1.pressed === 'false' && !!d1.note && d1.note.text === 'No adjustable parameters' && d1.note.on === '1' && d1.note.opacity > 0.9 && d1.note.over && d1.note.inBar && d1.note.right < 2 && !!d2.note && d2.note.on === '0' && d2.note.opacity < 0.05,
     'a press on them opens nothing and says "No adjustable parameters" in a few words over the key, which go away by themselves',
     d1.note ? `("${d1.note.text}", opacity ${d1.note.opacity.toFixed(2)}, over the key ${d1.note.over}, inside the bar ${d1.note.inBar}; two and a half seconds on: opacity ${d2.note ? d2.note.opacity.toFixed(2) : '?'})` : '(no words)');
+  // (one press of the hand is one dead press to the telemetry, by the key's own reason. It was two: 'disabled' at the
+  //  pointer's lift, and 'rigid' at the click, which a key that is only aria-disabled still gets.)
+  const dkb = await P.evaluate(() => {
+    window.__decGot = [];
+    window.addEventListener('orbiflow:ui-noop', (ev) => window.__decGot.push(ev.detail.control + ':' + ev.detail.reason));
+    const r = document.getElementById('dec').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await P.mouse.click(dkb.x, dkb.y); await P.waitForTimeout(120);
+  const dGot = await P.evaluate(() => window.__decGot.slice());
+  ok(dGot.length === 1 && dGot[0] === 'dec:rigid', 'a press of the hand on the gray scissors is one dead press to the telemetry, and its reason is the key\'s own', `(heard: ${dGot.join(' ') || 'nothing'})`);
   // scissors that are on (the bench was open when the surface came) can still be put away
   await P.evaluate(() => window.orbiflow.setDecompose(true)); await waitFrames(P, 3);
   const d3 = await dec();

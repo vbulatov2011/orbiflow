@@ -197,14 +197,15 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         pattern = true;
         const T = mapTiling(scene, state.tile);
         setPaper(0, look, 1);
-        if (loaded !== T) { R.setSurface({ positions: T.pos, indices: T.tri, uv: T.uv }); loaded = T; } else R.updatePositions(T.pos);
+        if (loaded !== T) { R.setSurface({ positions: T.pos, indices: T.tri, uv: T.uv, fade: T.fade || null }); loaded = T; } else R.updatePositions(T.pos);
         R.setLines(tilingLines(scene, state.tile, k, look));
         pos = T.pos; n = T.pos.length / 3; own = T.frame;
       } else {
         if (state.w < 1) mapLead(scene, place, state.w); else mapUnfold(scene, state.t);
         setPaper(state.w < 1 ? 1 : state.t, look, ll.tone);
         // (uv: every vertex's point of the paper, where the print is read)
-        if (loaded !== scene) { R.setSurface({ positions: scene.pos, indices: scene.M.tri, uv: scene.M.xy }); loaded = scene; } else R.updatePositions(scene.pos);
+        // (fade: a funnel's collar, which pales vertex by vertex: unfold-hyp.js)
+        if (loaded !== scene) { R.setSurface({ positions: scene.pos, indices: scene.M.tri, uv: scene.M.xy, fade: scene.M.fade || null }); loaded = scene; } else R.updatePositions(scene.pos);
         const lines = unfoldLines(scene, k, look);
         if (state.w < 1 && place && place.sets && scene.hyp && scene.hyp.handle) {
           // Fade the cut seams in smoothly as the page's handle surface morphs into Unfold's closed ball.
@@ -542,6 +543,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       els.root.dataset.fold = scene.group.fold;
       els.root.dataset.geo = scene.hyp ? scene.hyp.geo || 'h' : 'e';         // (the note's words: a flat surface, a hyperbolic one, or one of the sphere)
       els.root.dataset.far = scene.cones.some((c) => c.ideal) ? '1' : '0';   // (and a paragraph more where the surface has a point at infinity)
+      els.root.dataset.open = scene.hyp && (scene.hyp.open || scene.hyp.funnels) ? '1' : '0';   // (or runs on without end: a rosette, a frieze, a funnel)
       els.root.dataset.lead = place ? place.kind : 'none';
       els.range.setAttribute('aria-label', 'From the surface, through its ' + tileWords() + ', to the pattern');
       els.root.hidden = false; open = true;

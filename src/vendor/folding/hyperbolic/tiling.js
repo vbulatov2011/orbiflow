@@ -29,8 +29,13 @@ import { embed, mul4, rotLine, liftAt } from './h3.js';
 import { PointIndex } from './kaleido.js';
 import { buildMesh } from './mesh.js';
 
-/** What is shown: copies whose middle is within `rim` of the disc's radius, at most `copies` of them. */
-export const LIMITS = Object.freeze({ rim: 0.99, copies: 9000 });
+/**
+ * What is shown: copies whose middle is within `rim` of the disc's radius, at most `copies` of them.
+ * A tile with an open edge (domain.js: a surface with a funnel) is large, and its copies are few and far apart: the
+ * middle of one may lie beyond the rim while half of it is in the picture. Such a copy is shown too while one of
+ * its corners is within `reach` of the disc's radius.
+ */
+export const LIMITS = Object.freeze({ rim: 0.99, copies: 9000, reach: 0.985 });
 /**
  * A tile that reaches the rim (domain.js, D.cusped). Round a point of the rim where copies meet, they stand in a
  * row without end, each with a needle to that point; their middles near the rim fast, their needles stay long. Cut
@@ -74,6 +79,11 @@ export function buildPlan(O, D, limits = {}) {
     }
     return false;
   };
+  const reach2 = lim.reach * lim.reach;
+  const inReach = !(D.O && D.O.opened) ? null : (g) => {
+    for (const v of D.verts) { const w = g[6] * v[0] + g[7] * v[1] + g[8] * v[2]; if (w >= 1 && (w - 1) / (w + 1) <= reach2) return true; }
+    return false;
+  };
   const grow = (rim) => {
     const index = new PointIndex(), copies = [];
     const c0 = D.centre, d0 = toDisc(c0);
@@ -85,8 +95,9 @@ export function buildPlan(O, D, limits = {}) {
       for (const a of layer) {
         const h = copies[a];
         for (let i = 0; i < n; i++) {
+          if (!D.edges[i].g) continue;                           // (an open edge, a funnel's waist: no copy lies across it)
           const g = mul(h.g, D.edges[i].g), c = onSheet(apply(g, c0)), d = toDisc(c), r = Math.hypot(d[0], d[1]);
-          if (r > rim && !(longNeedle && longNeedle(g, d))) continue;
+          if (r > rim && !(longNeedle && longNeedle(g, d)) && !(inReach && inReach(g))) continue;
           if (index.find(c) >= 0) continue;
           const key = Math.round(c[0] * 1e5) + ',' + Math.round(c[1] * 1e5);
           const was = found.get(key);
@@ -315,7 +326,8 @@ function makeLevel(D, M, grow) {
     for (const v of new Set(ends)) {
       const x = [X0[3 * v], X0[3 * v + 1], X0[3 * v + 2]];
       let ux = 0, uy = 0, uw = 0, k = 0;
-      for (const e of D.edges) if (Math.abs(form(x, e.normal)) < 1e-7 * (1 + x[2])) { ux -= e.normal[0]; uy -= e.normal[1]; uw -= e.normal[2]; k++; }
+      // (an open edge is not grown: the tile's collar lies beyond it, and no other copy)
+      for (const e of D.edges) if (e.kind !== 'open' && Math.abs(form(x, e.normal)) < 1e-7 * (1 + x[2])) { ux -= e.normal[0]; uy -= e.normal[1]; uw -= e.normal[2]; k++; }
       const len = Math.sqrt(Math.max(0, ux * ux + uy * uy - uw * uw));   // 1 on an edge, 2 sin(α/2) at a corner of angle α
       if (!k || len < 1e-9) continue;
       const d = k === 1 ? delta : Math.min((2 * delta) / len, 2 * delta), ch = Math.cosh(d), sh = Math.sinh(d) / len;
@@ -430,11 +442,14 @@ export function buildTiling(O, D, plan, opts = {}) {
   for (const L of all) L.copies = 0;
   for (let k = 0; k < K; k++) { const L = all[level[k]]; off[k + 1] = off[k] + L.nv; m += L.mt; toff[k + 1] = m; L.copies++; }
   const pos = new Float32Array(3 * n), tri = new Uint32Array(3 * m), uv = new Float32Array(2 * n);
+  // (a tile with collars, mesh.js COLLAR: how far each vertex of each copy has paled)
+  const fade = all.some((L) => L.mesh.fade) ? new Float32Array(n) : null;
   // (a tile that reaches the rim: each copy's own grown outline, grownOutline; the tile itself is as it is)
   const rims = D.cusped ? new Array(K).fill(null) : null;
   for (let k = 0, o = 0; k < K; k++) {
     const L = all[level[k]], b = off[k], t = L.tri;
     uv.set(L.uv, 2 * b);
+    if (fade && L.mesh.fade) fade.set(L.mesh.fade, b);
     for (let i = 0; i < t.length; i++) tri[o + i] = t[i] + b;
     o += t.length;
     if (rims && k > 0) {
@@ -467,7 +482,7 @@ export function buildTiling(O, D, plan, opts = {}) {
       if (idx[idx.length - 1] !== k - 1) idx.push(k - 1);
       const X = new Float64Array(3 * idx.length);
       idx.forEach((i, j) => { X[3 * j] = b.X[3 * i]; X[3 * j + 1] = b.X[3 * i + 1]; X[3 * j + 2] = b.X[3 * i + 2]; });
-      const nb = at.get(keyOf(onSheet(apply(mul(c.g, D.edges[b.edge].g), D.centre))));
+      const nb = D.edges[b.edge].g ? at.get(keyOf(onSheet(apply(mul(c.g, D.edges[b.edge].g), D.centre)))) : undefined;
       const o = nb === undefined ? null : copies[nb];
       const dup = o && (o.index === 0 || (drawn.has(o.index) && (o.r < c.r - 1e-12 || (Math.abs(o.r - c.r) <= 1e-12 && o.index < c.index)))) ? o.index : -1;
       outlines.push({ copy: c.index, edge: b.edge, kind: b.kind, cls: b.cls, X, out: new Float32Array(3 * idx.length), shown: false, moving: false, under: false, alpha, dup, first: c.depth === 1, state: -1 });
@@ -478,7 +493,7 @@ export function buildTiling(O, D, plan, opts = {}) {
   // frame the folded tile ends on) so the eye does not step where the fold hands over to the pattern
   const discs = copies.map((c) => c.disc);
   if (opts.tileDisc) discs[0] = [opts.tileDisc[0], opts.tileDisc[1], opts.tileDisc[2]];
-  return { O, D, plan, levels: all, level, off, toff, n, m, pos, tri, uv, outlines, state, discs, sOf: new Float32Array(K), frame: null, shown: 0, u: -1,
+  return { O, D, plan, levels: all, level, off, toff, n, m, pos, tri, uv, fade, outlines, state, discs, sOf: new Float32Array(K), frame: null, shown: 0, u: -1,
     size: Math.sqrt(D.area), tolerance: tol, rims, turned };
 }
 
