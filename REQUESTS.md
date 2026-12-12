@@ -941,4 +941,18 @@ was not changed. The final 27-case Clocks sweep also passed.
 | 10 · Meter | Forced stalls, recorded actual canvas digits while playing and checked Android presentation times. |
 | 11 · Regression checks | Paired the physical iPad trials, checked the Pixel separately and added tests for hidden bands, phase, geometry, motion and the live counter. |
 
+**Live check, 19:10 Pacific.** Published build `f5e4414` (release commit `93c5fc9`) to
+[GitHub Pages](https://yaroslavvb.github.io/orbiflow/) and the
+[Spacesheep mirror](https://spacesheep.dev/@yaroslavvb/orbiflow) (version `f4c8ed778773`).
+The GitHub HTML and the mirror's script, style and service worker matched the built files.
+On physical M4 Safari the live 532 Play view delivered 180 frames with zero reported skips
+over three seconds on each host, including inside the Spacesheep frame. The Chromium live
+checks saw movement on the phone, tablet and laptop layouts. The separate host test caught
+both sites' visit and drag posts with the right app, host and build before sending them.
+
+The collector's last 24 hours at verification contained 71 episodes for `0249308`, 569 skips and
+11 pops in 20,445 frames (27.83 and 0.54 per thousand). For `f5e4414` it contained zero episodes,
+so both rates are unavailable, with no matching device and view yet. The paired numbers above
+come from controlled Safari replays. A field comparison still needs real use of the new build.
+
 **Waiting for his look** on iPad Chrome, especially [532 Play](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&play=1), [*442](https://yaroslavvb.github.io/orbiflow/#k=*442&print=clocks&marks=0&v=-0.4856371_10.5710502_0) and [222×](https://yaroslavvb.github.io/orbiflow/#k=222x&p=01b.b2a&c=2.4_0_1_x0/3.6_0_0&chart=uhp&print=clocks&marks=0&v=1_2.1498458748_1.3607752451_-1.8968703749&dec=0).
