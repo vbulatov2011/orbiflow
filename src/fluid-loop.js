@@ -8,6 +8,7 @@
 import { buildFluidDomain, domainShapeKey, tcKeySuffix, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, strokeEchoes, starterSplats } from './fluid-domain.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
+import { createStrokeRound, strokePeriod, BRUSH_SLOTS } from './stroke-round.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 import { buildJets, carryJets, easeJets, jetPackets, jetRadius, setJetLook, tcRecolour, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { JETS_VISCOSITY } from './viscosity.js';
@@ -48,6 +49,30 @@ const SPECK_LEAST = 0.006, SPECK_MOST = 0.0125;
  * make them, uh, thirty percent smaller").
  */
 export const JETS_PEN = 0.7;
+/**
+ * The Jets' pencil, beside its width (JETS_PEN): `ink`, how wide its ink is laid, as a part of the reach of its
+ * push (a jet's ink is narrower than its nozzle, which is what gives it an edge); `reach`, the reach of the push,
+ * as a part of what it is; `push`, how hard, likewise. All 1: the pencil as he has it. Its size is his, three
+ * times over: "make them, uh, thirty percent smaller" (6 Dec), "way too thick" on a phone (7 Dec), "a tiny, tiny
+ * thing" zoomed out (8 Dec), and the checks of those notes hold it.
+ *
+ * His note of Fri 11 Dec 2026, 23:05: "the drawing turbulence are kind of diffuse. I want to have it behave more
+ * like the jets ... sharper edges ... instead of having a flow go from the thing, so maybe it should follow the
+ * tip a little bit." That asks for an edge, not for another size. An edge at this size needs another profile of
+ * ink in the engine's shaders (five of them lay ink: a splat with a push is laid soft, one without is laid hard
+ * and slowly), which is not written. What can be had with what there is: the ink laid narrower than the push.
+ * Stills of one stroke on ×× (ink 1, 0.5 and 0.4; reach 1, 0.75 and 0.6) show the ink half as wide with an
+ * edge, a ribbon a second later where the pencil as it is leaves a wash; and it is half the size he approved.
+ * So it is not the pencil: it is an option of the address, `opt=pen.ink:0.5`, for him to try and say.
+ */
+export const JETS_PEN_LOOK = Object.freeze({ ink: 1, reach: 1, push: 1 });
+defineFlag('pen.ink', 1, { type: 'number', min: 0.3, max: 1, desc: 'The Jets\' pencil: how wide its ink is laid, as a part of the reach of its push (1: as wide, the pencil as it is)' });
+/**
+ * The least the pencil's ink is wide on the screen (its radius, CSS px) where it is laid narrower than the push,
+ * and never wider than the push: zoomed out on the iPad, or on a phone's wallpaper, the tile bounds the pencil
+ * at under 5 px, and half of that is what his note of Tue 8 Dec 2026 called tiny.
+ */
+export const JETS_PEN_LEAST_PX = 3;
 
 export function speckCount(domain, perArea = JET_TUNE.specks) {
   if (!domain || domain.kind === 'S' || !(perArea > 0)) return 0;
@@ -166,6 +191,10 @@ export function createFluidLoop(deps) {
   let jetsMode = 'pan'; // the Jets start in pan; draw icon toggles pen mode
   const inkMode = () => (deps.getPrintKind() === 'jets' ? jetsMode : fluidMode);
   const penScale = () => (deps.getPrintKind() === 'jets' ? JETS_PEN : 1);
+  const PEN = { ...JETS_PEN_LOOK };                           // (tools may try other numbers: jetsTune({ pen }))
+  const penOf = (push = 1) => (deps.getPrintKind() === 'jets'
+    ? { radiusScale: JETS_PEN * PEN.reach, forceScale: push * PEN.push, inkScale: PEN.ink < 1 ? PEN.ink : flag('pen.ink'), inkLeastPx: JETS_PEN_LEAST_PX }
+    : { radiusScale: 1, forceScale: push });
   let jetsLook = setJetLook('glow');
   let jetsViscosity = JETS_VISCOSITY;
   let jetsMultiscale = MULTISCALE_DEFAULT; // page-wide multiscale toggle (ONE_SCALE when false)
@@ -237,7 +266,7 @@ export function createFluidLoop(deps) {
   const paintHue = new Map(), pendingPaintMoves = new Map(), heldPaint = new Map();
   let nextPaintHue = 0.08, paintStrokeCount = 0, paintSplatCount = 0;
   let paintRadius = 0, paintForce = 1, paintSpeed = null;
-  let pickCount = 0, pickSeen = null, pickInk = null, pickLate = 0, paintLast = null, paintSpark = null;
+  let pickCount = 0, pickSeen = null, pickInk = null, pickLate = 0, paintLast = null, paintSpark = null, paintSparked = 0, paintInkRadius = 0;
 
   function fluidStrokeRgb(entry, advance = false) {
     if (entry && entry.ink) return entry.ink;
@@ -451,7 +480,7 @@ export function createFluidLoop(deps) {
   }
 
   function commitDomain(m, next, nextKey, nextTopo, preserve, remapM, prebuiltJets = null) {
-    brushEchoes.length = 0;                                     // (they were laid out in the piece that goes)
+    strokeRound.clear();                                        // (they were laid out in the piece that goes)
     fluidDomain = next;
     fluidDomainKey = nextKey;
     fluidDomainTopo = nextTopo;
@@ -474,7 +503,9 @@ export function createFluidLoop(deps) {
     attachBrushSparks(splats, rgb, entry, pointerId, isTap);
     for (const s of splats) fluidGL.queueSplat(s);
     paintSplatCount += splats.length;
-    echoBrushSplats(splats);
+    // (the pieces of one stroke of the hand have one number: a stroke is let go whole, stroke-round.js)
+    const stroke = entry ? entry.stroke || (entry.stroke = ++strokeNo) : ++strokeNo;
+    echoBrushSplats(splats, stroke);
   }
 
   // "Time + Color", the pencil. His note of Fri 11 Dec 2026, 18:31: "When I have a time offset ... if there's a half
@@ -487,39 +518,25 @@ export function createFluidLoop(deps) {
   // Where the assignment has colours, a copy is in the colour its symmetry gives: the stroke's ink with its hue
   // turned as far as the colour it is nearest to is moved on (tcRecolour); at once where the symmetry costs no time.
   // (He spoke at 4∗2 with six colours and half a period on the mirror: both.)
-  const brushEchoes = [];
-  let brushEchoLaid = 0, brushEchoLost = 0;
-  const BRUSH_ECHO_MOST = 6000;                                 // (splats waiting: a long stroke is some hundreds)
-  function echoBrushSplats(splats) {
+  //
+  // Where the assignment has offsets in time the stroke comes round: it and its copies are laid again every period
+  // (his note of that evening, 23:07: "the thing repeats exactly once. Is it possible to have ... periodic
+  // animation? Like, how it continues repeating"), and a copy throws its sparks as the stroke did, in its own
+  // colour (23:15: "when the time delayed copy appears, it's without sparkles"). What waits, what goes round, how
+  // many at most and which emitter a copy's sparks fly from: stroke-round.js. A change of the fluid's piece (the
+  // surface, a slider, the assignment) or a new start of its clock lets them all go.
+  const strokeRound = createStrokeRound({ slot0: Math.max(0, SPARK_EMITTERS - BRUSH_SLOTS) });
+  let strokeNo = 0;
+  function echoBrushSplats(splats, stroke) {
     if (!isJetsOn() || !fluidDomain || !fluidDomain.tc) return;
+    const tc = fluidDomain.tc;
     let plan = null;
     try { plan = strokeEchoes(fluidDomain, splats); } catch (e) { plan = null; }
     if (!plan) return;
-    for (const e of plan) {
-      if (brushEchoes.length >= BRUSH_ECHO_MOST) { brushEchoLost++; continue; }
-      const echo = e.s;
-      if (e.perm && echo.color) echo.color = tcRecolour(fluidDomain.tc.n, echo.color, e.perm);
-      // (a copy throws no sparks of its own: the hand's stroke has them)
-      delete echo.sparks; delete echo.sparkFrom; delete echo.sparkTint; delete echo.sparkSize;
-      const due = jetClock + e.wait;
-      // (kept in the order they fall due: a stroke's copies of one kind come in order; another kind's go in by their time)
-      let at = brushEchoes.length;
-      while (at > 0 && brushEchoes[at - 1].due > due) at--;
-      brushEchoes.splice(at, 0, { due, s: echo });
-    }
+    strokeRound.add(splats, plan, jetClock, strokePeriod(tc), stroke, (rgb, perm) => tcRecolour(tc.n, rgb, perm));
   }
-  /**
-   * The copies of strokes that fall due by the Jets' clock: laid now, BRUSH_ECHO_STEP of them a step at most. The
-   * engine keeps 64 splats between two of its steps and lets the oldest go beyond that (fluid-gl.js, queueSplat);
-   * the jets lay up to 40 or so a step and the hand eight. A stroke's copies in many colours at once would push the
-   * jets' own out: they are let in a few steps later instead, which is not seen.
-   */
-  const BRUSH_ECHO_STEP = 12;
-  function feedBrushEchoes() {
-    let n = 0;
-    while (n < brushEchoes.length && n < BRUSH_ECHO_STEP && brushEchoes[n].due <= jetClock) { fluidGL.queueSplat(brushEchoes[n].s); n++; }
-    if (n) { brushEchoes.splice(0, n); brushEchoLaid += n; }
-  }
+  /** The copies and the returns of strokes that fall due by the Jets' clock are laid now (a few a step: stroke-round.js). */
+  const feedBrushEchoes = () => strokeRound.feed(jetClock, (s) => fluidGL.queueSplat(s));
 
   const computeRemapH = (prevDom, nextDom, oldPic, newPic = null, m = null) => {
     if (!prevDom || prevDom.kind !== 'H' || !nextDom || nextDom.kind !== 'H' || !oldPic || !oldPic.M) return null;
@@ -1132,7 +1149,7 @@ export function createFluidLoop(deps) {
     wavesHeld = false;
     if (resetStepClock) {
       jetClock = 0;
-      brushEchoes.length = 0;
+      strokeRound.clear();
       stepTick = 0;
       accumDt = 0;
     }
@@ -1193,7 +1210,7 @@ export function createFluidLoop(deps) {
     const tint = entry && entry.ink ? sparkTint(entry.ink, !onLight) : onLight
       ? [rgb[0] * 0.75, rgb[1] * 0.75, rgb[2] * 0.75]
       : [rgb[0] + (1 - rgb[0]) * w, rgb[1] + (1 - rgb[1]) * w, rgb[2] + (1 - rgb[2]) * w];
-    const slot = Math.max(0, SPARK_EMITTERS - 4 + (Math.abs(pointerId | 0) & 3));
+    const slot = Math.max(0, SPARK_EMITTERS - BRUSH_SLOTS + (Math.abs(pointerId | 0) & (BRUSH_SLOTS - 1)));
     const idx = splats.length - 1;
     const pk = splats[idx];
     if (!pk || pk.kind === 'S') return;
@@ -1207,8 +1224,11 @@ export function createFluidLoop(deps) {
     const r = pk.radius || (fluidDomain && fluidDomain.splatRadius) || 0.12;
     const count = isTap ? 5 : Math.max(2, Math.min(6, Math.round(1.1 + splats.length * 0.65 + spd * 0.3)));
     pk.sparks = count;
+    paintSparked += count;
     pk.sparkFrom = slot;
     pk.sparkTint = laid;
+    // (a copy in another colour throws its sparks from another of the pencil's emitters: stroke-round.js)
+    strokeRound.hand(slot - Math.max(0, SPARK_EMITTERS - BRUSH_SLOTS), laid, jetClock);
     paintSpark = tint;
     pk.sparkSize = Math.max(0.006, Math.min(0.024, 0.20 * r));
     if (isTap) {
@@ -1303,9 +1323,9 @@ export function createFluidLoop(deps) {
     }
     const rgb = fluidStrokeRgb(entry, true);
     paintLast = rgb;
-    const brush = { ...deps.getDisc().paintView(), radiusScale: penScale(), forceScale: push };
+    const brush = { ...deps.getDisc().paintView(), ...penOf(push) };
     const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, brush);
-    if (splats.length) { paintRadius = splats[splats.length - 1].radius; paintForce = brush.forceScale; }
+    if (splats.length) { const last = splats[splats.length - 1]; paintRadius = last.radius; paintInkRadius = last.dyeRadius || last.radius; paintForce = brush.forceScale; }
     emitBrushSplats(splats, rgb, entry, pointerId, false);
   }
 
@@ -1507,6 +1527,7 @@ export function createFluidLoop(deps) {
     Object.assign(JET_TUNE, o.jets || {});
     Object.assign(JET_ENGINE, o.engine || {});
     Object.assign(WAVE_TUNE, o.waves || {});
+    for (const k of ['ink', 'reach', 'push']) if (o.pen && o.pen[k] > 0) PEN[k] = Math.min(4, Number(o.pen[k]));
     if (o.sparks && typeof fluidGL.setSparkLook === 'function') fluidGL.setSparkLook(o.sparks);
     if (o.engine && Number.isFinite(o.engine.viscosity)) {
       jetsViscosity = Math.max(0, Math.min(1, o.engine.viscosity));
@@ -1526,7 +1547,7 @@ export function createFluidLoop(deps) {
     } else if (o.engine && (Number.isFinite(o.engine.viscosity) || typeof o.engine.multiscale === 'boolean')) {
       fluidGL.setTuning(fluidTuning());
     }
-    return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE }, waves: { ...WAVE_TUNE }, sparks: typeof fluidGL.setSparkLook === 'function' ? fluidGL.setSparkLook() : null };
+    return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE }, waves: { ...WAVE_TUNE }, pen: { ...PEN }, sparks: typeof fluidGL.setSparkLook === 'function' ? fluidGL.setSparkLook() : null };
   }
 
   function jetsStep(n = 60, dt = 1 / 60) {
@@ -1587,12 +1608,16 @@ export function createFluidLoop(deps) {
     };
   }
   const paintedState = () => ({
-    strokes: paintStrokeCount, splats: paintSplatCount, radius: paintRadius, force: paintForce, speed: paintSpeed,
+    strokes: paintStrokeCount, splats: paintSplatCount, radius: paintRadius, inkRadius: paintInkRadius, force: paintForce, speed: paintSpeed,
     took: pickCount, seen: pickSeen ? pickSeen.slice() : null, ink: pickInk ? pickInk.slice() : null, late: pickLate,
     waiting: [...paintHue.values()].filter((e) => e.pick).length, last: paintLast ? Array.from(paintLast) : null,
     spark: paintSpark ? Array.from(paintSpark) : null,
+    // (the sparks the hand's strokes have asked the engine for; their copies': orbiflow.fluid().echoes.sparked)
+    sparked: paintSparked,
   });
-  const engineStats = () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs, echoes: { waiting: brushEchoes.length, laid: brushEchoLaid, lost: brushEchoLost, next: brushEchoes.length ? brushEchoes[0].due - jetClock : null } });
+  /** What the pencil's strokes are doing under "Time + Color" (stroke-round.js, stats; `next` in seconds from now). */
+  const strokeEchoStats = () => { const st = strokeRound.stats(); return { ...st, next: st.next === null ? null : st.next - jetClock }; };
+  const engineStats = () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs, echoes: strokeEchoStats() });
   const glCall = (name, fb = null) => (typeof fluidGL[name] === 'function' ? fluidGL[name]() : fb);
   const readShutLog = () => ({ ...fluidShutLog });
 

@@ -750,6 +750,18 @@ stands and say so.
   offers both. Built: while the Unfold view or Zip it up stands in the Surface's box the plate has no dashes;
   with the view shut they are as before. Whether he wants them named instead, or gone from the Surface too
   while the scissors are off, he has not said. (`REQUESTS.md`, the entry of 23:02.)
+- **A stroke that comes round.** 11 Dec 23:07: *"if I have an animation with a time offset and I paint on it,
+  then the thing repeats exactly once. Is it possible to have … periodic animation? Like, how it continues
+  repeating."* Built: under an offset in time a stroke of the pencil and its copies are laid again every
+  period, for good; a change of the surface, a slider or the assignment lets them go, and past 2400 splats the
+  oldest strokes. Whether a stroke should fade over some periods, and whether a key should clear the strokes
+  (the round arrow, say), he has not said. (`REQUESTS.md`, the entry of 23:07.)
+- **The pencil's edge.** 11 Dec 23:05: *"the drawing turbulence are kind of diffuse. I want to have it behave
+  more like the jets … sharper edges"*. The pencil's size is his: *"make them, uh, thirty percent smaller"*
+  (6 Dec), *"way too thick"* (7 Dec), *"a tiny, tiny thing"* (8 Dec). An edge at that size is another profile of
+  ink in the engine's shaders, which is not written. The ink laid half as wide as the push has an edge, and is
+  half the size: that is an option of the address, `opt=pen.ink:0.5`, and the pencil is as it was. Which of
+  the two, or neither, he has not said. (`REQUESTS.md`, the entry of 23:05.)
 
 Settled by a later note, and kept here because the earlier one is still in the record:
 

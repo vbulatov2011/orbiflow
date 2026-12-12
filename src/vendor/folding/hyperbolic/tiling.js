@@ -129,20 +129,26 @@ export function buildPlan(O, D, limits = {}) {
   }
   const layers = copies.reduce((k, c) => Math.max(k, c.depth), 0);
   // ---- the phases: the first layer zipper by zipper (and mirror by mirror), then layer by layer ----------------------
+  // (limits.firstKey: another way to say which copies of the first layer move together, by the edge each crosses;
+  //  limits.firstOrder: the order of those groups, a comparison of two of them { key, edges: [index…] };
+  //  limits.firstSeconds: how long each takes, given how many there are. unfold-handle.js uses all three.)
   const phases = [], T = TIMING;
   const firstKeys = [];
   for (const c of copies) {
     if (c.depth !== 1) continue;
-    const e = D.edges[c.edge], key = e.kind === 'mirror' ? 'm' + c.edge : 'z' + e.cls;
+    const e = D.edges[c.edge], key = typeof lim.firstKey === 'function' ? String(lim.firstKey(e, c.edge)) : e.kind === 'mirror' ? 'm' + c.edge : 'z' + e.cls;
     if (!firstKeys.includes(key)) firstKeys.push(key);
     c.phaseKey = key;
   }
   // the order of the first layer's phases: by the angle of the edge's middle round the tile, from the right (stable)
+  const groups = firstKeys.map((key) => ({ key, members: copies.filter((c) => c.depth === 1 && c.phaseKey === key) }));
+  for (const g of groups) g.edges = g.members.map((c) => c.edge);
+  if (typeof lim.firstOrder === 'function') groups.sort(lim.firstOrder);
+  const first = typeof lim.firstSeconds === 'function' ? Math.max(0.1, Number(lim.firstSeconds(groups.length)) || T.first) : T.first;
   let t = 0;
-  for (const key of firstKeys) {
-    const members = copies.filter((c) => c.depth === 1 && c.phaseKey === key);
-    phases.push({ layer: 1, key, t0: t, t1: t + T.first, copies: members.map((c) => c.index), edge: members[0].edge });
-    t += T.first;
+  for (const g of groups) {
+    phases.push({ layer: 1, key: g.key, t0: t, t1: t + first, copies: g.members.map((c) => c.index), edge: g.members[0].edge });
+    t += first;
   }
   const later = [];
   for (let k = 2; k <= layers; k++) later.push(Math.max(T.min, T.next * T.decay ** (k - 2)));

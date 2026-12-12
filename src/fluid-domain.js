@@ -27,6 +27,7 @@ export {
   FLAT_PEN,
   flatTileInradius,
   viewSplatRadius,
+  viewScale,
   strokeSplats,
   strokeEcho,
   strokeEchoes,

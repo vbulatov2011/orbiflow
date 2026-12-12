@@ -15,6 +15,7 @@ import { tcSet, tcClear, tcParse, tcInfo, TC_PERIOD } from '../src/tc-store.js';
 import { tcLocate, tcMoves } from '../src/tc-kernel.js';
 import { apply3 } from '../src/tc-group.js';
 import { tcInk, tcRecolour } from '../src/jets.js';
+import { createStrokeRound, strokePeriod, ECHO_STEP } from '../src/stroke-round.js';
 
 tcSetRetryMs(0);
 const onH = (p) => [p[0], p[1], Math.hypot(1, p[0], p[1])];
@@ -144,9 +145,62 @@ test('no copy where there is no law to keep; a splat with no record of its place
 test('the loop lays them by the Jets\' clock: the engine is wired', async () => {
   const fs = await import('node:fs'), path = await import('node:path'), url = await import('node:url');
   const src = fs.readFileSync(path.join(path.dirname(url.fileURLToPath(import.meta.url)), '..', 'src', 'fluid-loop.js'), 'utf8');
-  assert.ok(src.includes('echoBrushSplats(splats);') && src.includes('strokeEchoes(fluidDomain, splats)'), 'a stroke\'s splats are planned as they are laid');
-  assert.ok(src.includes('const due = jetClock + e.wait;') && src.includes('brushEchoes[n].due <= jetClock'), 'and fall due by the Jets\' own clock, which the period is counted on');
-  assert.ok(/const BRUSH_ECHO_STEP = (\d+);/.test(src) && Number(/const BRUSH_ECHO_STEP = (\d+);/.exec(src)[1]) <= 16 && src.includes('n < BRUSH_ECHO_STEP'), 'a few a step, so that the engine\'s 64 splats a step are never overrun by a stroke\'s copies');
+  assert.ok(src.includes('echoBrushSplats(splats, stroke);') && src.includes('strokeEchoes(fluidDomain, splats)'), 'a stroke\'s splats are planned as they are laid');
+  assert.ok(src.includes('strokeRound.add(splats, plan, jetClock, strokePeriod(tc), stroke,') && src.includes('strokeRound.feed(jetClock, (s) => fluidGL.queueSplat(s))'), 'and fall due by the Jets\' own clock, which the period is counted on');
+  assert.ok(ECHO_STEP <= 16, 'a few a step, so that the engine\'s 64 splats a step are never overrun by a stroke\'s copies');
   assert.ok(/jetClock \+= dt;\s*feedBrushEchoes\(\);/.test(src), 'fed at every step of that clock');
-  assert.ok(src.includes('brushEchoes.length = 0;'), 'dropped when the piece they were laid out in goes');
+  assert.equal(src.split('strokeRound.clear();').length - 1, 2, 'dropped when the piece they were laid out in goes, and when its clock begins again');
+  assert.ok(src.includes('strokeRound.hand(slot - Math.max(0, SPARK_EMITTERS - BRUSH_SLOTS), laid, jetClock);'), 'the hand\'s own sparks are known to what picks a copy\'s emitter');
+  assert.ok(!/delete echo\.spark/.test(src), 'a copy keeps the sparks of its stroke');
+});
+
+// His notes of Fri 11 Dec 2026, 23:07 ("the thing repeats exactly once ... periodic animation? Like, how it continues
+// repeating") and 23:15 ("the time delayed copy ... without sparkles"). The list: every surface and assignment the
+// tests above lay, on the plane, the hyperbolic plane and the sphere.
+test('what is put in keeps the law for good: every laying of a stroke, in every copy, is at its copy\'s own part of the period', () => {
+  const STEP = 1 / 60;
+  const cases = [['3*3', 't2.1.0'], ['*632', 't2.1.0.1'], ['*632', 'c2.0.1.0_t2.1.0.1'], ['4*2', 'c6.3.3_t2.1.0'], ['333', 't3.1.2'], ['3333', 't3.1.0.0'],
+    ['*2223', 't2.1.1.1.1'], ['*532', 't2.1.1.1'], ['2222', 't2.1.0.0'], ['o', 't2.1.0'], ['*632', 'c2.0.1.0'], ['333', 'c3.1.2']];
+  for (const [sig, text] of cases) {
+    const { m, d } = lay(sig, text), tc = d.tc, sp = stroke(m, d), T = strokePeriod(tc), t0 = 0.77;
+    const timed = tc.m > 1;
+    assert.equal(T, timed ? TC_PERIOD : 0, `${sig} ${text}: ${timed ? 'the film\'s period' : 'no period to keep'}`);
+    // (as the loop does: the splats have their sparks before their copies are planned)
+    sp.forEach((s, i) => { s.tag = i; });
+    if (d.kind !== 'S') Object.assign(sp[sp.length - 1], { sparks: 3, sparkFrom: 36, sparkTint: [1, 0.7, 0.6], sparkSize: 0.01 });
+    const plan = strokeEchoes(d, sp);
+    // (a stroke can cross from one kind of copy into another: each splat is measured from the copy it was laid in)
+    const home = sp.map((s) => tcLocate(tc, placeOf(s)).vi), permsOf = sp.map((s) => new Map(strokeEchoes(d, [s]).map((e) => [e.kind, e.perm])));
+    const sr = createStrokeRound({ slot0: 36 });
+    sr.add(sp, plan, t0, T, 1, (rgb, perm) => tcRecolour(tc.n, rgb, perm));
+    const laid = [];
+    for (let k = 1; k * STEP <= 3 * TC_PERIOD + 0.4; k++) { const t = t0 + k * STEP; sr.feed(t, (s) => laid.push({ t, s })); }
+    // (how often each splat was laid in each kind of copy)
+    const count = new Map();
+    for (const { t, s } of laid) {
+      const kind = tcLocate(tc, placeOf(s)).vi, here = home[s.tag], a = tc.vals[here], b = tc.vals[kind];
+      count.set(`${s.tag}/${kind}`, (count.get(`${s.tag}/${kind}`) || 0) + 1);
+      if (timed) {
+        // (the law: in a copy that is `part` parts of m later than the stroke's, the stroke is seen that much later, every period)
+        const part = (((b.t - a.t) % tc.m) + tc.m) % tc.m, ph = (((t - t0) / T - part / tc.m) % 1 + 1) % 1;
+        assert.ok(Math.min(ph, 1 - ph) * T < 3 * STEP, `${sig} ${text}: laid in a copy ${part}/${tc.m} of the period on, at ${((t - t0) / T).toFixed(3)} periods`);
+      }
+      if (s.sparks > 0) {
+        const want = tcRecolour(tc.n, [1, 0.7, 0.6], permsOf[s.tag].get(kind) || null);
+        assert.ok(s.sparkTint.every((v, k) => Math.abs(v - want[k]) < 1e-9), `${sig} ${text}: its sparks in the tint of its copy`);
+        assert.ok(s.sparkFrom >= 36 && s.sparkFrom < 40, 'from an emitter of the pencil\'s');
+      }
+    }
+    for (let kind = 0; kind < tc.N; kind++) {
+      for (const s of sp) {
+        const n = count.get(`${s.tag}/${kind}`) || 0;
+        // (three periods and a little: the stroke's own copy has three returns, a later copy three or four layings; with no period, one and none)
+        if (timed) assert.ok(kind === home[s.tag] ? n === 3 : n === 3 || n === 4, `${sig} ${text}: the splat ${s.tag} was laid ${n} times in the copy of kind ${kind}`);
+        else assert.equal(n, kind === home[s.tag] ? 0 : 1, `${sig} ${text}: once in every other copy, and never again`);
+      }
+    }
+    if (d.kind !== 'S') assert.ok(laid.filter((x) => x.s.sparks > 0).length >= (timed ? 3 * tc.N : tc.N - 1), `${sig} ${text}: every laying of the stroke's last splat throws its sparks`);
+    assert.equal(sr.stats().going, timed ? tc.N * sp.length : 0, `${sig} ${text}: ${timed ? 'all of it goes on coming round' : 'nothing goes round'}`);
+  }
+  tcClear();
 });

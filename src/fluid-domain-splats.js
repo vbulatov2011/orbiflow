@@ -1010,11 +1010,12 @@ export function flatTileInradius(domain) {
  * Intrinsic splat radius at hyperboloid/plane point `p` matching `opts.targetPx` on screen,
  * falling back to `domain.splatRadius * radiusScale` when `opts.targetPx` is absent.
  */
-export function viewSplatRadius(domain, p, opts = null) {
-  const radiusScale = opts && opts.radiusScale > 0 ? opts.radiusScale : 1;
-  if (!domain || !opts || !(opts.targetPx > 0)) {
-    return (domain ? domain.splatRadius : 0.14) * radiusScale;
-  }
+/**
+ * How many CSS pixels a unit of the surface takes on the screen at `p`, as the view's options say it (the same
+ * reading viewSplatRadius makes); 0 where they do not say.
+ */
+export function viewScale(domain, p, opts = null) {
+  if (!domain || !opts) return 0;
   let k;
   if (typeof opts.scaleAt === 'function') {
     k = opts.scaleAt(p);
@@ -1027,6 +1028,15 @@ export function viewSplatRadius(domain, p, opts = null) {
   } else {
     k = opts.scaleE;
   }
+  return k > 1e-6 ? k : 0;
+}
+
+export function viewSplatRadius(domain, p, opts = null) {
+  const radiusScale = opts && opts.radiusScale > 0 ? opts.radiusScale : 1;
+  if (!domain || !opts || !(opts.targetPx > 0)) {
+    return (domain ? domain.splatRadius : 0.14) * radiusScale;
+  }
+  const k = viewScale(domain, p, opts);
   if (!(k > 1e-6)) return domain.splatRadius * radiusScale;
   const want = (opts.targetPx * radiusScale) / k;
   let rMax = Math.min(0.32, Math.max(domain.splatRadius * 1.8, 0.16)) * Math.max(1, radiusScale);
@@ -1083,6 +1093,15 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
   const forceScale = (o.forceScale ?? 1) * brushNorm.velGain;
   const alphaGain = brushNorm.alphaGain;
   const maxSteps = o.maxSteps ?? (o.targetPx > 0 ? 8 : 6);
+  // (inkScale: the ink is laid this part of the push's reach wide, as a jet's is narrower than its nozzle; 1 or
+  //  none: as wide as the push, as strokes were. inkLeastPx: and never narrower on the screen than this many CSS
+  //  pixels, nor wider than the push: on a phone the tile bounds the brush, and half of that is a hair)
+  const inkPx = o.inkLeastPx > 0 ? viewScale(domain, domain.kind === 'S' ? liftToS2Screen(toPt) : domain.kind === 'E' ? (toPt.p || [toPt.z[0], toPt.z[1], 1]) : (toPt.p || safeFromDisc(toPt.z[0], toPt.z[1])), o) : 0;
+  const inkOf = (r) => {
+    if (!(o.inkScale > 0 && o.inkScale < 1)) return null;
+    const least = inkPx > 0 ? Math.min(r, o.inkLeastPx / inkPx) : 0;
+    return { dyeRadius: Math.max(0.004, o.inkScale * r, least) };
+  };
 
   if (domain.kind === 'S') {
     const Vt = transpose3(model.st.view || I3);
@@ -1104,7 +1123,7 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
         v3 = clampSpeed3([dir[0] * spd, dir[1] * spd, dir[2] * spd]);
       }
       const splats = nearbySplatCopiesS(domain, pB, v3, rStep);
-      out.push({ kind: 'S', splats, copies: splats, color: colorRgb, radius: rStep, isBrush: true, alphaGain, src: { p: pB, v: v3 } });
+      out.push({ kind: 'S', splats, copies: splats, color: colorRgb, radius: rStep, isBrush: true, alphaGain, ...inkOf(rStep), src: { p: pB, v: v3 } });
     }
     return out;
   }
@@ -1141,7 +1160,7 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
       const rStep = o.euclidGeom ? viewSplatRadius(domain, [pFrom[0] + t1 * pDx, pFrom[1] + t1 * pDy, 1], o) : r1;
       const vRaw = domain.frieze ? 0.5 + c * bx + dd * by : wrap01(c * bx + dd * by);
       const [vx, vy] = clampSpeed((bx - ax) * 14 * forceScale, (by - ay) * 14 * forceScale);
-      out.push({ kind: 'E', uv: [wrap01(a * bx + b * by), domain.frieze ? Math.max(0.02, Math.min(0.98, vRaw)) : vRaw], v: [vx, vy], color: colorRgb, radius: rStep, isBrush: true, alphaGain, src: { p: [bx, by], v: [vx, vy] } });
+      out.push({ kind: 'E', uv: [wrap01(a * bx + b * by), domain.frieze ? Math.max(0.02, Math.min(0.98, vRaw)) : vRaw], v: [vx, vy], color: colorRgb, radius: rStep, isBrush: true, alphaGain, ...inkOf(rStep), src: { p: [bx, by], v: [vx, vy] } });
     }
     return out;
   }
@@ -1175,10 +1194,10 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
     const copies = nearbySplatCopies(domain, qB, [vx, vy], rStep);
     if (sym) {
       for (const c of copies) c.c = permCode(foldPoint(domain, c.q).colorPerm);
-      out.push({ kind: 'H', copies, color: untwistRgb(colorRgb, folded.colorPerm, sym.basis), radius: rStep, isBrush: true, alphaGain, symPerm: folded.colorPerm });
+      out.push({ kind: 'H', copies, color: untwistRgb(colorRgb, folded.colorPerm, sym.basis), radius: rStep, isBrush: true, alphaGain, ...inkOf(rStep), symPerm: folded.colorPerm });
       continue;
     }
-    out.push({ kind: 'H', copies, color: colorRgb, radius: rStep, isBrush: true, alphaGain, src: { q: qB, v: [vx, vy] } });
+    out.push({ kind: 'H', copies, color: colorRgb, radius: rStep, isBrush: true, alphaGain, ...inkOf(rStep), src: { q: qB, v: [vx, vy] } });
   }
   return out;
 }

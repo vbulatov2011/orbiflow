@@ -4,7 +4,7 @@ import { form, onSheet, mul, apply, inv, ident, reflection, rotation, boost, toD
 import { rotLine } from './vendor/folding/hyperbolic/h3.js';
 import { tangentialPolygon, polygonVertices } from './vendor/folding/hyperbolic/kaleido.js';
 import { commaDiscs, printBox, RANGE_TEXELS } from './vendor/folding/hyperbolic/print.js';
-import { OVER } from './vendor/folding/hyperbolic/tiling.js';
+import { OVER, TIMING } from './vendor/folding/hyperbolic/tiling.js';
 import { hingeSchedule } from './vendor/folding/folds/hinge.js';
 import { classColor, hexToRgb } from './vendor/folding/palette.js';
 import { ballReach } from './unfold-lead.js';
@@ -176,8 +176,8 @@ function makeWorld(key, parts) {
   }
   const conj = (m) => mul(MIRROR_Y, mul(m, MIRROR_Y));
   // the colour of a cut, one for each closed curve the surface is cut along: the first handle's cuff 0, the rim 1,
-  // then each handle's cuff and the stretch under it. (Its class, by which the pattern's first copies are made
-  // together, is coarser: the cuffs, then the rim: a surface of seven handles has fourteen curves.)
+  // then each handle's cuff and the stretch under it. The pattern's first copies are made a colour at a time
+  // (firstCopies, below). (Its class is coarser, the cuffs and the rim: the fold's own two kinds of seam.)
   const hueOf = (s) => (sides[s].type === 'outer' ? 1 : sides[s].unit === 0 ? 0 : 2 * sides[s].unit + (sides[s].type === 'cuff' ? 0 : 1));
   const pairOf = (s) => {                                       // the copy across the cell's own side s
     const sd = sides[s];
@@ -619,6 +619,33 @@ function fromTile(D, q) {
   }
   return out ? best : 0;
 }
+/**
+ * The pattern's first copies, a colour of edge at a time. His note of Fri 11 Dec 2026, 23:01, on oo: "it's too
+ * crowded. I think I should unfold one edge type at a time. So first, just the pink, starting with the smallest
+ * edges ... start with the simplest edge. So this is the pink edge, which will give two tiles, then ... the
+ * lavender, which only has two, and then the gold, which has four, and the magenta, which has four." Until then
+ * they came in two crowds, the copies across every cuff and then those across the rest (six and six on oo).
+ * The colour with the fewest edges first; of two with as many, a handle's cuffs before a stretch of the rim, and
+ * then the earlier colour: on oo that is his order, 2, 2, 4, 4. Each takes as long as a zipper of any other
+ * surface (tiling.js, TIMING.first) while they are few; from FIRST_MANY colours on they share FIRST_ALL seconds,
+ * and none goes faster than FIRST_LEAST (seven handles have fourteen colours).
+ * Returns what buildPlan takes as limits: { firstKey, firstOrder, firstSeconds }.
+ */
+export const FIRST_ALL = 4.25, FIRST_MANY = 6, FIRST_LEAST = 0.45;
+export function firstCopies(D) {
+  const count = new Map(), cuff = new Map();
+  for (const e of D.edges) { count.set(e.hue, (count.get(e.hue) || 0) + 1); if (e.type === 'cuff') cuff.set(e.hue, true); }
+  const hueOf = (g) => D.edges[g.edges[0]].hue;
+  return {
+    firstKey: (e) => 'c' + e.hue,
+    firstOrder: (a, b) => {
+      const ha = hueOf(a), hb = hueOf(b);
+      return (count.get(ha) - count.get(hb)) || ((cuff.get(hb) ? 1 : 0) - (cuff.get(ha) ? 1 : 0)) || (ha - hb);
+    },
+    firstSeconds: (n) => (n < FIRST_MANY ? TIMING.first : Math.max(FIRST_LEAST, FIRST_ALL / n)),
+  };
+}
+
 /** The copies of the tile that reach the shown part of the disc, in tiling.js's shape (buildPlan, limits.grow). */
 export function growCopies(W, show = SHOW, most = COPIES_MOST) {
   const D = W.D, ne = D.edges.length, c0 = D.centre, far = 2 * Math.atanh(show), mid = [0, 0, 1];
@@ -779,7 +806,7 @@ export function buildUnfoldHandle(key) {
       O, D, mesh, def: { shape: W.shape }, flat: null, fold: null,
       handle: { W, recs, state: newState() },
       map: mapUnfoldHandle,
-      limits: { grow: () => growCopies(W), over: Math.min(OVER * Math.sqrt(D.area), Math.asinh(CORNER_RISE / Math.cosh(D.radius))) },
+      limits: { grow: () => growCopies(W), over: Math.min(OVER * Math.sqrt(D.area), Math.asinh(CORNER_RISE / Math.cosh(D.radius))), ...firstCopies(D) },
       meshOf: (density) => tileMesh(W, Math.max(1, Math.round(density)), Math.max(4, 2 * Math.round(density))),
     },
   };

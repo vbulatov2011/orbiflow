@@ -3170,3 +3170,316 @@ run. The mini's numbers come from headless Chrome and say nothing of skips.
 
 **Waiting for his look** (spoken; no hand of his was on the page at the time): the private page after the first
 night, its "Play at 4x" panel and its ghosts column, `https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily`.
+
+## Fri 11 Dec 2026, 23:15, spoken: the time-delayed copy of a stroke has no sparkles
+
+> Feedback to Orbifold, right now the painting looks nice because it gets sparkles, but when the time delayed copy
+> appears, it's without sparkles, which makes it look weird. So make sure that the time delayed copy also has
+> sparkles. Sparkles do have a color, so the color... Well, actually, maybe the sparkles don't have a color. Anyway,
+> the point is the time delayed things should also have sparkles. Sparkles. This is feedback for Orbi [Fold.|∅|flow]
+
+**Telemetry**, 23:11 to 23:19 (9 episodes):
+
+- iPad · Chrome 159 · GPU, build `bf3064b` (Orbiflow), on GitHub Pages: `22×` · jets · plane, zoom 1, picture
+  1872x1728; 4 episodes, 15 skips, 0 pops; tab-return, drag, play
+- iPad · Chrome 159 · GPU, build `bf3064b` (Orbiflow), on GitHub Pages: `2222` · jets · plane, zoom 0.55 to 1,
+  picture 1872x1728; 2 episodes, 24 skips, 5 pops, ghost 1.93; play, catalog
+- iPad · Chrome 159 · GPU, build `bf3064b` (Orbiflow), on GitHub Pages: `442` · jets · plane, zoom 1, picture
+  1872x1728; 3 episodes, 19 skips, 0 pops; dead-click, ambient, print-menu
+- nearest to the note: episode 13026 on iPad · Chrome 159 · GPU, ended 23:12:54, `22×` · jets · plane, 4 skips and 0
+  pops in 381 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=jets&visc=1&v=-0.0311452_-33.5679727_0&eye=2.956_0.786_0.762_0.56&dec=0&play=1
+  . Replay: `node tools/repro-episode.mjs 13026`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797059487000&bucketTo=1797059967000&compact=1&limit=200`
+
+**The class.** Every laying of a stroke of the pencil under Time + Color that is not the hand's own: the copy
+in each other kind of copy, at once (a symmetry that costs no time, in another colour) or after its wait, and,
+since the note of 23:07 below, every return. Until now such a copy had its sparks taken off on purpose ("the
+copies throw no sparks", the entry of 18:31).
+
+**Built.** A copy keeps the sparks of its stroke, as many and as large, in the tint its copy's colours give
+(`tcRecolour`, as its ink), and so does every return (`src/stroke-round.js`). His words: "Sparkles do have a
+color, so the color... Well, actually, maybe the sparkles don't have a color." They have one here, a pale tone
+of the stroke's ink, and a spark takes the tint of its emitter for as long as it lives: so what is laid in
+another colour throws its sparks from another of the pencil's four emitters, the one that has that tint already
+or else the one left alone the longest, or the sparks of the hand's stroke would change colour as the copy
+came. The page counts them: `orbiflow.painted().sparked` (asked by the hand), `orbiflow.fluid().echoes
+.sparked` (asked by copies and returns), beside the engine's own `sparks.born`.
+
+**Not built.** On the sphere no stroke throws sparks (the sphere's engine has none), so its copies have none
+either. With more than four tints of sparks in the air at once the emitter used longest ago is given the new
+tint, and what is left of its sparks changes with it.
+
+**Waiting for his look** on the iPad in Chrome: [22× in the Jets, half a period on the glide](https://yaroslavvb.github.io/orbiflow/#k=22x&print=jets&tc=t2.1.0),
+the pencil on: a stroke on bright ink, and its copy three seconds later.
+
+## Fri 11 Dec 2026, 23:07, spoken: painted under a time offset, the stroke repeats exactly once; make it periodic
+
+> Feedback for OrbiFlow right now, if I have an animation with a time offset and I paint on it, then the thing
+> repeats exactly once. Is it possible to have Maybe try to turn it into periodic animation? Like, how it continues
+> repeating. So maybe do like a super fast solver for this, time offset symmetry, which allows drawing
+
+**Telemetry**, 23:03 to 23:11 (44 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `××` · jets · plane, zoom 0.64 to 1, picture
+  1872x1728; 17 episodes, 89 skips, 0 pops; catalog, paint, drag, ambient
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `ooo` · jets · disc, zoom 1, picture
+  1872x1728; 6 episodes, 14 skips, 0 pops, blurry; paint, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · jets · plane, zoom 1.83, picture
+  1872x1728; 1 episode, 7 skips, 5 pops, ghost 1.93; print-menu
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `442` · jets · plane, zoom 1, picture
+  1872x1728; 4 episodes, 26 skips, 0 pops; ambient, print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `×` · jets · globe, zoom 1, picture
+  1872x1728; 1 episode, 8 skips, 0 pops, ghost 1.93; paint
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `×××` · jets · disc, zoom 1, picture
+  1872x1728; 5 episodes, 53 skips, 2 pops, ghost 1.93, blurry; paint, print-menu, drag
+- and 3 more views
+- nearest to the note: episode 12999 on iPad · Chrome 159 · GPU, ended 23:07:43, `××` · jets · plane, 3 skips and 0
+  pops in 910 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=xx&e=2&print=jets&tc=c3.1.1_t2.1.0&v=0.1218667_-0.8933702_0.0054188&z=0.637&eye=-0.053_-0.25_1_-2.151&dec=0
+  . Replay: `node tools/repro-episode.mjs 12999`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797059024000&bucketTo=1797059504000&compact=1&limit=200`
+
+**The class.** Every assignment with offsets in time, on the plane, the hyperbolic plane and the sphere. The
+law of the film is that a symmetry carries the picture into the picture a part of the period later; a symmetry
+that costs one part of m, done m times, costs the whole period and carries the picture onto itself: kept for
+good, the law has what is drawn come again every period. The entry of 18:31 had narrowed this on purpose ("a
+stroke is a single event and its ink thins, so it is laid once in each kind and left to the fluid"); his word
+of 23:07 is the other way. With colours alone there is no period to keep, and nothing to repeat.
+
+**Built.** The stroke comes round (`src/stroke-round.js`, laid by `src/fluid-loop.js`): its own splats are laid
+again in its own copy a period after the hand laid them, each copy a period after it was laid, and so on, each
+at the same place of the period (a splat laid a few steps late is not late the next time). His words: "maybe do
+like a super fast solver for this, time offset symmetry, which allows drawing". No solver was written: the
+stroke is put in with the law, as the jets are, and the hand on the flow (`fluid-hold-gl.js`), which is the
+page's solver, holds the flow to the film that has it. In stills of `××` with half a period the stroke stands
+five periods on as it stood at first, sparks and all, and the ink has not built up. At most 2400 splats go
+round (the fluid lays twelve a step beside the jets' own); beyond that the oldest strokes are let go, whole,
+never the one under the hand. A change of the fluid's piece (the surface, a slider, the assignment) or a new
+start of its clock lets all of them go, as it let the waiting copies go. The page says what it holds:
+`orbiflow.fluid().echoes` has `going` (splats that come round), `rounds` (returns so far), `let` (let go).
+
+**His to decide** (`DESIGN_PRINCIPLES.md`): a stroke now comes round for good, and nothing takes one stroke
+back short of changing the surface, a slider or the assignment. Whether a stroke should fade over some periods,
+or a key should clear the strokes, he has not said; neither was guessed.
+
+**Not tried.** What 2400 splats a period cost on the iPad and the phones: the stills and the counts are of
+Chromium on the mini. The film takes a period or two to settle round a new stroke, as it does round the jets.
+
+**Waiting for his look** on the iPad in Chrome: [××, three colours and half a period, his view](https://yaroslavvb.github.io/orbiflow/#k=xx&e=2&print=jets&tc=c3.1.1_t2.1.0),
+the pencil on: a stroke, and the same stroke every six seconds after.
+
+## Fri 11 Dec 2026, 23:05, spoken: the drawing in the Jets is diffuse; sharper edges, more like the jets, following the tip
+
+> Feedback for Orbiflow. Right now the drawing turbulence are kind of diffuse. I want to have it behave more like
+> the jets. So [I had to draw here to leave|by|that] way, the drawing: [∅|it's|to live] a more more sharper, sharper
+> edges kind of Right now, maybe kind of instead of having a flow go from the thing, so maybe it should follow the
+> tip a little bit. Basically have more physically realistic as if I'm licking with the tip of the pencil.
+
+**Telemetry**, 23:01 to 23:09 (44 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `××` · jets · plane, zoom 0.64 to 1, picture
+  1872x1728; 17 episodes, 89 skips, 0 pops; catalog, paint, drag, ambient
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `×` · jets · globe, zoom 1, picture
+  1872x1728; 1 episode, 8 skips, 0 pops, ghost 1.93; paint
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `×××` · jets · disc, zoom 1, picture
+  1872x1728; 5 episodes, 53 skips, 2 pops, ghost 1.93, blurry; paint, print-menu, drag
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `×××` · jets · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 6 skips, 1 pop, blurry; tab, noop-click
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `××××××` · jets · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 23 skips, 1 pop, blurry; surface-turn, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*22222` · jets · uhp, zoom 1, picture
+  1872x1728; 10 episodes, 32 skips, 4 pops, blurry; catalog, surface-turn, tab, print-menu, view
+- and 2 more views
+- nearest to the note: episode 12989 on iPad · Chrome 159 · GPU, ended 23:05:27, `××` · jets · plane, 14 skips and 0
+  pops in 573 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=xx&e=2&print=jets&tc=t2.1.0&v=-0.6944457_-0.6733797_0&eye=-0.053_-0.25_1_-2.151&dec=0
+  . Replay: `node tools/repro-episode.mjs 12989`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797058892000&bucketTo=1797059372000&compact=1&limit=200`
+
+**The class.** The Jets' pencil, on every surface and at every size of picture. A jet's ink is laid narrower
+than its nozzle's push, which is what gives it an edge; the pencil's ink is laid as wide as its push: a pale
+band that a second later is a wash over the picture ("a flow go from the thing").
+
+**Two readings, and the pencil is as it was.** Its size is his, three times over: "make them, uh, thirty
+percent smaller" (6 Dec), "way too thick" on a phone (7 Dec), "a tiny, tiny thing" zoomed out (8 Dec), and the
+checks of those notes hold it. This note asks for an edge, not for another size. (a) An edge at the size he
+approved: the engine lays a splat that has a push soft, and one without a push hard and slowly; a pencil that
+is hard and quick is another profile of ink in the five shaders that lay ink (the fluid's grid, its zoom
+windows, the cusps, the sphere, the single splat). Not written. (b) What can be had with what there is: the ink
+laid narrower than the push. Stills of one stroke on `××` at the iPad's size (ink 1, 0.5 and 0.4 of the push;
+reach 1, 0.75 and 0.6): with the ink half as wide the stroke has an edge, and a second later it is a ribbon
+with curled ends where the pencil as it is leaves a pale wash; and it is half the size he approved.
+
+**Built: (b) as an option of the address, for him to try.** `opt=pen.ink:0.5` lays the Jets' pencil's ink half
+as wide as its push (`inkScale`, `src/fluid-domain-splats.js`; the option, `src/fluid-loop.js`), never narrower
+on the screen than 3 px of radius nor wider than the push; without the option nothing is changed. A tool can
+try other numbers on the live page (`orbiflow.jetsTune({{ pen: {{ ink, reach, push }} }})`).
+
+**Not built.** (a). And "follow the tip": the push goes the way the tip goes, as it did, and how long the flow
+lasts after the tip has passed is the print's own (its viscosity).
+
+**His to decide** (`DESIGN_PRINCIPLES.md`): the edge at the size he has (a), the narrower ink (b), or the
+pencil as it is.
+
+**Waiting for his look** on the iPad in Chrome, with the pencil: [×× in the Jets, the ink half as wide](https://yaroslavvb.github.io/orbiflow/#k=xx&e=2&print=jets&opt=pen.ink:0.5),
+beside [the pencil as it is](https://yaroslavvb.github.io/orbiflow/#k=xx&e=2&print=jets).
+
+## Fri 11 Dec 2026, 23:01, spoken: the unfolding of `oo` is too crowded; one edge type at a time, the simplest first
+
+> Feedback for OrbiFlow. The OO unfolding, it's too crowded. I think I should unfold one edge type at a time. So
+> first, just the pink, starting with the smallest edges. So the heuristic should be to make it more understandable,
+> understandable, start with the simplest edge. So this is the pink edge, which will give two tiles, then the
+> purple... Oh, pink, then the, maybe the, the lavender, which only has two, and then the gold, which has four, and
+> the magenta, which has four.
+
+**Telemetry**, 22:57 to 23:05 (49 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `oo` · jets · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 3 skips, 0 pops; unfold, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `off` · jets · uhp, zoom 1, picture
+  1872x1728; 3 episodes, 8 skips, 0 pops, blurry; noop-click, surface-turn, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*22222` · jets · uhp, zoom 1, picture
+  1872x1728; 10 episodes, 32 skips, 4 pops, blurry; catalog, surface-turn, tab, print-menu, view
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `fff` · jets · uhp, zoom 1, picture
+  1872x1728; 4 episodes, 14 skips, 0 pops, blurry; catalog, surface-turn, unfold, drag
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `ff` · jets · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 3 skips, 11 pops, ghost 1.07, blurry; drag, ambient
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `ff` · chain · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- and 7 more views
+- nearest to the note: episode 12966 on iPad · Chrome 159 · GPU, ended 23:01:08, `oo` · jets · uhp, 0 skips and 0
+  pops in 31 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_0_1_o0/2_0_2_o1/3.6_0_0&chart=uhp&print=jets&eye=3.116_-0.078_1_-0.078&tab=surface&unf=0.019
+  . Replay: `node tools/repro-episode.mjs 12966`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797058641000&bucketTo=1797059121000&compact=1&limit=200`
+
+**The class.** The surfaces with handles. Every other unfolding makes the first copies of its pattern a zipper
+at a time already; a tile with handles has many more edges (twelve on `oo`, in four colours), and its first
+copies came in two crowds, those across every cuff and then those across the rest: six and six on `oo`.
+
+**Built.** The first copies come a colour of edge at a time (`firstCopies`, `src/unfold-handle.js`; the plan
+takes the rule from the scene, `src/vendor/folding/hyperbolic/tiling.js`): the colour with the fewest edges
+first; of two with as many, a handle's cuffs before a stretch of the rim. On `oo` that is two copies, two, four
+and four, his order: the tile and they are 3, 5, 9 and 13 in the picture at the slider's stops, where 7 and 13
+stood. Which of the page's colours he calls lavender and which magenta is read from his counts ("which only has
+two", "which has four"): pink is the first handle's cuffs, the other two edges are the stretch under the second
+handle, then that handle's cuffs, then the rim. Each colour takes as long as a zipper of any other surface
+(0.85 s) while there are fewer than six; from six on they share 4.25 s, and none goes faster than 0.45 s (seven
+handles have fourteen colours). The pattern of `oo` takes 5.6 s where it took 3.9.
+
+**Not built.** The fold itself (the closed surface, its handles cut, the flat tile) is as it was: his words
+speak of tiles. The later layers come a layer at a time, as before.
+
+**Waiting for his look** on the iPad in Chrome: [oo, Unfold, at the tile](https://yaroslavvb.github.io/orbiflow/#k=oo&tab=surface&unf=0.5), then Play.
+
+## Fri 11 Dec 2026, 22:58, spoken (two notes): the Clocks of `ff` jerk up and down under Play; the pops meter caught it
+
+> Feedback for OrbiFlow. I just turned on animation in clocks for the FF, and it's really jerking up and down, so
+> the animation is broken. This needs to be fixed
+
+**Telemetry**, 22:54 to 23:02 (42 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `ff` · clocks · uhp, zoom 1, picture
+  1872x1728; 12 episodes, 48 skips, 682 pops, ghost 0.92, soft; print-menu, play, drag, surface-turn, noop-click
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `ff` · chain · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `ff` · jets · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 3 skips, 11 pops, ghost 1.07, blurry; drag, ambient
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `fff` · jets · uhp, zoom 1, picture
+  1872x1728; 4 episodes, 14 skips, 0 pops, blurry; catalog, surface-turn, unfold, drag
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `∞∞f` · clocks · uhp, zoom 1, picture
+  1872x1728; 5 episodes, 10 skips, 0 pops, ghost 1.93; surface-turn, view, surface-drag, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `off` · jets · uhp, zoom 1, picture
+  1872x1728; 3 episodes, 8 skips, 0 pops, blurry; noop-click, surface-turn, catalog
+- and 5 more views
+- nearest to the note: episode 12950 on iPad · Chrome 159 · GPU, ended 22:58:26, `ff` · clocks · uhp, 3 skips and
+  189 pops in 755 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=ff&c=2.4_0_1&chart=uhp&print=clocks&marks=0&v=0_0_9.471375947_0&eye=2.086_-0.269_1_0.335&play=1
+  . Replay: `node tools/repro-episode.mjs 12950`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797058463000&bucketTo=1797058943000&compact=1&limit=200`
+
+> Feedback for [RBFlow.|OrbiFlow, likely|OrbiFlow] luckily this is caught using the POPs metric, so POPs can be used
+> to pinpoint bugs
+
+**Telemetry**, 22:54 to 23:02 (44 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `ff` · clocks · uhp, zoom 1, picture
+  1872x1728; 12 episodes, 48 skips, 682 pops, ghost 0.92, soft; print-menu, play, drag, surface-turn, noop-click
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `ff` · chain · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `ff` · jets · uhp, zoom 1, picture
+  1872x1728; 2 episodes, 3 skips, 11 pops, ghost 1.07, blurry; drag, ambient
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `fff` · jets · uhp, zoom 1, picture
+  1872x1728; 4 episodes, 14 skips, 0 pops, blurry; catalog, surface-turn, unfold, drag
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `off` · jets · uhp, zoom 1, picture
+  1872x1728; 3 episodes, 8 skips, 0 pops, blurry; noop-click, surface-turn, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `∞∞f` · clocks · uhp, zoom 1, picture
+  1872x1728; 5 episodes, 10 skips, 0 pops, ghost 1.93; surface-turn, view, surface-drag, catalog
+- and 5 more views
+- nearest to the note: episode 12952 on iPad · Chrome 159 · GPU, ended 22:58:50, `ff` · clocks · uhp, 2 skips and
+  188 pops in 478 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=ff&c=2.4_0_1&chart=uhp&print=clocks&marks=0&v=0_0_15.0260769185_0&eye=2.086_-0.269_1_0.335
+  . Replay: `node tools/repro-episode.mjs 12952`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797058488000&bucketTo=1797058968000&compact=1&limit=200`
+
+**The class.** The Clocks under Play in the half-plane, played far along: his view is `ff` 9.47 along its axis,
+by the address's own measure.
+
+**Found.** His view was played again frame by frame (headless Chrome on the mini, the iPad's size). On the
+build he spoke at, `0572910`, a scroll jumped in 413 of 900 frames and the print's own audit counted 1517 pops;
+on `38e9e29`, this session's build of 22:06, the same. On `main` it is gone: no jump, no pop. It was cured by
+`919b0f2`, the other session's mending of the half-plane at a great height (their entry of 21:38 above, item 5:
+`tidyHigh` in `src/model.js`, `highAlt` in `src/tree.js`), which this view is a case of: the builds either side
+of that commit were made and watched, 383 pops in 240 frames before it and none after.
+
+**Built here.** The check that holds it (his view, 240 frames: no pop, no walk that could not be compared, no
+scroll more than a few pixels from where it stood the frame before, and the picture does move), and a sweep of
+the class on `main`: twelve surfaces with funnels, cusps and handles in the half-plane and the disc, and `ff`
+at 15, 40, 200 and 60 the other way along its axis: no pop on any. His second note, "luckily this is caught
+using the POPs metric, so POPs can be used to pinpoint bugs": the episode nearest his words has 189 pops in 755
+frames, and `npm run eval:telemetry` runs again the views the telemetry flags. Nothing was added to that here.
+
+**Waiting for his look** on the iPad in Chrome: [ff, the Clocks, the half-plane, his view](https://yaroslavvb.github.io/orbiflow/#k=ff&c=2.4_0_1&chart=uhp&print=clocks&marks=0&v=0_0_9.471375947_0&play=1).
+
+**Checked** (the notes of 22:58, 23:01, 23:05, 23:07 and 23:15 together), on the mini, in headless Chrome. The
+gate on the tree of this batch: `node tools/ratchet.mjs --jobs 4`, 2288 checks in 158 sections, 80 fail, each
+named in the baseline, none new, and `node --test`, 1637 of 1637. After that run two commits of another session
+came to `main` (a tool of its own under `tools/jerk-daily`, and notes; nothing of `src/`, `test/` or the
+browser checks): the batch was replayed on them and the unit suite run again with that tool's tests in it, 2108
+of 2109 pass, none fails, one of the tool's own is skipped. Before any older check was touched, every check as
+it stood on `main` was run against a build of the batch: 28 changed their answer. Ten were the checks of the
+note of 18:31, which ask for what his word of 23:07 takes back (brought to it). Fifteen were the checks of his
+notes of 6, 7 and 8 Dec on the size of the pencil, broken by a narrower reach of its push that was then taken
+out again: they hold. Three, of a page inside the frame of another site, fail when the checks are pointed at a
+served address, as that run was, and hold in the gate. New unit tests. `test/stroke-round.test.js`, nine: a
+stroke and its copies come round every period for a hundred periods without drifting, on four sets of waits;
+nothing comes round with colours alone; a copy and a return have the stroke's sparks in the copy's tint, from
+an emitter that has that tint; the oldest strokes are let go whole at the limit and never the one under the
+hand; a crowd that falls due together is laid twelve a step and is not late the next time; what the page counts
+is what waits. The module was then broken nineteen ways, and each made a test fail. `test/stroke-echo.test.js`,
+one more: on twelve real pieces of surface (the plane, the hyperbolic plane, the sphere; time, colours, both)
+every laying over three periods is at its own copy's part of the period. `test/pen-width.test.js`, three more:
+a stroke's ink is the asked part of its push on the three engines, never under 3 px on the screen nor wider
+than the push from 20 to 900 px to the unit; the pencil's own numbers are as they were, and the option is the
+Jets' alone. `test/unfold-handle.test.js`: the first layer of nine surfaces with handles goes a colour at a
+time, the fewest edges first, and `oo` in his order; the older test of two crowds is brought to his word. In
+the browser a new section of seven checks: a stroke on six surfaces and assignments (his `××` with three
+colours and half a period first: 24 splats, 144 going round, 144 returns after a period and 288 after two) and
+its sparks (486 born of 486 asked there; the jets' own turned off); colours alone; the pencil as it is and with
+the address's option (on `3∗3` the ink 0.0672 of a push of 0.1344 with it, both 0.1344 without); the first
+copies of `oo`, `o2` and `ooo`; the Clocks of `ff`. Five of them fail on the build before, the one of `ff` on
+the last build that had the fault. The older section of the note of 18:31 is brought to his later word (what is
+laid under an offset in time goes on waiting to come round). Stills at the iPad's size: one stroke on `××` at
+0.15, 3.3, 6.3, 12.3 and 30.3 s, on the build before and the new one; the same stroke with four settings of the
+pencil, just after and a second later; `oo` at each stop of its pattern.
+
+**Not tried.** His devices; WebKit; a hand; a pencil. The narrower ink at a phone's size was reckoned (3 px of
+radius at least) and not looked at: the stills there could not be compared, since each stroke took another ink.

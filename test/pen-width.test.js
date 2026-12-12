@@ -5,7 +5,8 @@
 // there that one rules, and this one everywhere else on a flat pattern, where one stroke flooded the tiles as well.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFluidDomain, viewSplatRadius, strokeSplats, FLAT_PEN, flatTileInradius } from '../src/fluid-domain.js';
+import fs from 'node:fs';
+import { buildFluidDomain, viewSplatRadius, viewScale, strokeSplats, FLAT_PEN, flatTileInradius } from '../src/fluid-domain.js';
 import { makeModel, parseSignature } from '../src/model.js';
 import { fromDisc } from '../src/hyp.js';
 
@@ -92,4 +93,72 @@ test('a stroke on a wallpaper is laid with the bounded brush, and one on a large
   const mh = makeModel(parseSignature('3333')), dh = buildFluidDomain(mh);
   const rh = viewSplatRadius(dh, fromDisc(0.05, 0.02), { targetPx: 11, scaleAt: () => 102 });
   assert.ok(near(rh, 11 / 102), `3333: the brush is the screen's 11 px (${rh})`);
+});
+
+// His note of Fri 11 Dec 2026, 23:05, drawing in the Jets with the pencil on the iPad: "the drawing turbulence are
+// kind of diffuse. I want to have it behave more like the jets ... sharper edges ... instead of having a flow go
+// from the thing, so maybe it should follow the tip a little bit." A jet's ink is laid narrower than its nozzle's
+// push; the pencil's is as wide as its push. The pencil's size is his (the notes above, and 6 and 8 Dec), so the
+// pencil is as it was; a stroke CAN be laid with its ink a part of the push's reach (inkScale), never narrower on
+// the screen than a line that is seen (inkLeastPx) nor wider than the push, and the address asks for it
+// (opt=pen.ink:0.5), for him to try.
+const LOOP = fs.readFileSync(new URL('../src/fluid-loop.js', import.meta.url), 'utf8');
+const LOOK = (() => { const m = /export const JETS_PEN_LOOK = Object\.freeze\(\{ ink: ([\d.]+), reach: ([\d.]+), push: ([\d.]+) \}\);/.exec(LOOP); return m ? { ink: +m[1], reach: +m[2], push: +m[3] } : null; })();
+const TRY = 0.5;                                          // (the ink the address is asked for in his link)
+const LEAST = (() => { const m = /export const JETS_PEN_LEAST_PX = ([\d.]+);/.exec(LOOP); return m ? +m[1] : NaN; })();
+
+test('the Jets\' pencil: its ink is laid narrower than its push, on the plane, the hyperbolic plane and the sphere; a stroke that asks for nothing is as it was', () => {
+  // [surface, from, to, the view's scale]
+  const cases = [
+    ['442', { z: [0, 0], p: [0, 0, 1] }, { z: [0.5, 0.2], p: [0.5, 0.2, 1] }, { targetPx: 20, scaleE: 400 }],
+    ['3333', { p: fromDisc(0.05, 0.02) }, { p: fromDisc(0.17, 0.09) }, { targetPx: 20, scaleAt: () => 400 }],
+    ['532', { p: [0.05, 0.02, Math.sqrt(1 - 0.05 * 0.05 - 0.02 * 0.02)] }, { p: [0.16, 0.09, Math.sqrt(1 - 0.16 * 0.16 - 0.09 * 0.09)] }, { targetPx: 20, scaleS: 400 }],
+  ];
+  for (const [sig, from, to, view] of cases) {
+    const m = makeModel(parseSignature(sig)), d = buildFluidDomain(m);
+    const was = strokeSplats(m, d, from, to, [1, 0.5, 0.1], { ...view, radiusScale: JETS });
+    assert.ok(was.length >= 1 && was.every((p) => p.dyeRadius === undefined), `${sig}: no width of its own for the ink where none is asked`);
+    for (const ink of [0.3, 0.5, 0.8]) {
+      const pk = strokeSplats(m, d, from, to, [1, 0.5, 0.1], { ...view, radiusScale: JETS, inkScale: ink });
+      assert.equal(pk.length, was.length, `${sig}: as many splats`);
+      assert.ok(pk.every((p, i) => near(p.radius, was[i].radius) && near(p.dyeRadius, ink * p.radius, 1e-12)), `${sig}: the ink ${ink} of the push's reach, the push as it was`);
+    }
+    // (1 and more, 0 and less: as wide as the push, as it was)
+    for (const ink of [1, 1.5, 0, -1, NaN]) assert.ok(strokeSplats(m, d, from, to, [1, 0.5, 0.1], { ...view, radiusScale: JETS, inkScale: ink }).every((p) => p.dyeRadius === undefined), `${sig}: inkScale ${ink} changes nothing`);
+  }
+});
+
+test('the pencil\'s ink is never a hair on the screen, and never wider than its push', () => {
+  const m = makeModel(parseSignature('442')), d = buildFluidDomain(m), from = { z: [0, 0], p: [0, 0, 1] }, to = { z: [0.5, 0.2], p: [0.5, 0.2, 1] };
+  assert.ok(LOOK && LEAST > 0, 'the loop names the pencil\'s numbers');
+  // (a phone's wallpaper as it opens: 45 px to the unit; the iPad's: some 105; zoomed far in: 900)
+  for (const k of [20, 45, 70, 105, 240, 900]) {
+    const view = { targetPx: k >= 100 ? 20 : 11, scaleE: k };
+    assert.equal(viewScale(d, [0.5, 0.2, 1], view), k);
+    const pk = strokeSplats(m, d, from, to, [1, 0.5, 0.1], { ...view, radiusScale: JETS * LOOK.reach, inkScale: TRY, inkLeastPx: LEAST });
+    for (const p of pk) {
+      const push = p.radius * k, ink = p.dyeRadius * k;
+      assert.ok(ink <= push + 1e-9, `at ${k} px to the unit: the ink (${ink.toFixed(2)} px) is no wider than the push (${push.toFixed(2)} px)`);
+      assert.ok(ink >= Math.min(push, LEAST) - 1e-9, `at ${k}: the ink is ${ink.toFixed(2)} px, a line that is seen`);
+      assert.ok(near(ink, Math.max(TRY * push, Math.min(push, LEAST)), 1e-9), `at ${k}: half the push where that is wide enough`);
+    }
+  }
+  // (on the iPad's picture the pencil is wide enough for the part alone to rule; on a phone's wallpaper the least does)
+  const ipad = strokeSplats(m, d, from, to, [1, 0.5, 0.1], { targetPx: 20, scaleE: 240, radiusScale: JETS * LOOK.reach, inkScale: TRY, inkLeastPx: LEAST })[0];
+  assert.ok(near(ipad.dyeRadius, TRY * ipad.radius, 1e-12) && ipad.dyeRadius * 240 > LEAST, `the iPad: ${(ipad.dyeRadius * 240).toFixed(2)} px`);
+  const phone = strokeSplats(m, d, from, to, [1, 0.5, 0.1], { ...OPEN, radiusScale: JETS * LOOK.reach, inkScale: TRY, inkLeastPx: LEAST })[0];
+  assert.ok(near(phone.dyeRadius * OPEN.scaleE, LEAST, 1e-9) && phone.radius * OPEN.scaleE > 3, `a phone: push ${(phone.radius * OPEN.scaleE).toFixed(2)} px, ink ${(phone.dyeRadius * OPEN.scaleE).toFixed(2)} px`);
+  // (no view's scale known: the part alone)
+  assert.equal(viewScale(d, [0, 0, 1], null), 0);
+  assert.equal(viewScale(null, [0, 0, 1], OPEN), 0);
+});
+
+test('the pencil is as he approved it; the address can ask for a narrower ink, in the Jets alone; a tool may try other numbers', () => {
+  assert.deepEqual(LOOK, { ink: 1, reach: 1, push: 1 }, 'the pencil\'s ink is as wide as its push, and its push as it was');
+  assert.ok(LEAST >= 2 && LEAST <= 3.5, `the least ${LEAST} px`);
+  assert.ok(/defineFlag\('pen\.ink', 1, \{ type: 'number', min: 0\.3, max: 1,/.test(LOOP), 'the option is the ink\'s part of the push, 1 where it is not asked for, never a thread');
+  assert.ok(LOOP.includes("? { radiusScale: JETS_PEN * PEN.reach, forceScale: push * PEN.push, inkScale: PEN.ink < 1 ? PEN.ink : flag('pen.ink'), inkLeastPx: JETS_PEN_LEAST_PX }")
+    && LOOP.includes(': { radiusScale: 1, forceScale: push });'), 'the Jets\' pencil has them, another print\'s brush is as it was');
+  assert.ok(LOOP.includes('const brush = { ...deps.getDisc().paintView(), ...penOf(push) };'), 'every stroke of the hand is laid with them');
+  assert.ok(LOOP.includes("for (const k of ['ink', 'reach', 'push']) if (o.pen && o.pen[k] > 0) PEN[k] = Math.min(4, Number(o.pen[k]));"), 'jetsTune({ pen }) tries others');
 });

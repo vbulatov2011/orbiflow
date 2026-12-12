@@ -12,7 +12,7 @@ import {
   tilingOf, mapTiling, tilingLines, layoutOf, stateWithLead, wordsAt, placeOnFigure, leadLook, frameFor, frameOverPattern,
 } from '../src/unfold.js';
 import { hypUnfoldKey, canUnfoldHyp } from '../src/unfold-hyp.js';
-import { handleUnfoldKey, canUnfoldHandle, handleParts, handleWorld, buildUnfoldHandle, mapUnfoldHandle, growCopies, foldMesh, tileMesh, ringsFor, HANDLE, RINGS, SHOW } from '../src/unfold-handle.js';
+import { handleUnfoldKey, canUnfoldHandle, handleParts, handleWorld, buildUnfoldHandle, mapUnfoldHandle, growCopies, foldMesh, tileMesh, ringsFor, HANDLE, RINGS, SHOW, firstCopies, FIRST_ALL, FIRST_MANY, FIRST_LEAST } from '../src/unfold-handle.js';
 import { makeModel, parseSignature, sigOf, piecesOf, cutsOf, featuresOf } from '../src/model.js';
 import { build, pose } from '../src/figure.js';
 import { form, apply, mul, inv, dist, fromDisc, toDisc } from '../src/vendor/folding/hyperbolic/h2.js';
@@ -240,6 +240,24 @@ test('the mesh of the fold: a grid along every handle, one sheet, no triangle tu
   }
 });
 
+test('his own surface, oo: the first copies come pink, lavender, gold, magenta: two, two, four and four', () => {
+  // (the colours by their number in the page's palette of seams: 0 the first handle's cuffs, 3 the stretch under
+  //  the second handle, 2 the second handle's cuffs, 1 the rim)
+  const order = (s) => { const sc = sceneOf(s), D = handleWorld(keyOf(s)).D, plan = tilingOf(sc).plan; return plan.phases.filter((p) => p.layer === 1).map((ph) => [D.edges[plan.copies[ph.copies[0]].edge].hue, ph.copies.length, +(ph.t1 - ph.t0).toFixed(3)]); };
+  assert.deepEqual(order('oo'), [[0, 2, 0.85], [3, 2, 0.85], [2, 4, 0.85], [1, 4, 0.85]]);
+  // (one handle: its cuffs, then the rim; three: the three colours of two edges, the cuffs' first, then the fours, then the rim's six)
+  assert.deepEqual(order('o2').map((x) => x.slice(0, 2)), [[0, 2], [1, 4]]);
+  assert.deepEqual(order('ooo').map((x) => x.slice(0, 2)), [[0, 2], [3, 2], [5, 2], [2, 4], [4, 4], [1, 6]]);
+  assert.ok(order('ooo').every((x) => Math.abs(x[2] - FIRST_ALL / 6) < 2e-3), 'six colours share the first layer\'s time');
+  // (the rule by itself, on a made-up tile)
+  const D = { edges: [{ hue: 4, type: 'inner' }, { hue: 2, type: 'cuff' }, { hue: 2, type: 'cuff' }, { hue: 7, type: 'outer' }, { hue: 7, type: 'outer' }, { hue: 1, type: 'outer' }] };
+  const R = firstCopies(D), groups = [{ key: 'c7', edges: [3, 4] }, { key: 'c1', edges: [5] }, { key: 'c2', edges: [1, 2] }, { key: 'c4', edges: [0] }];
+  assert.deepEqual(groups.sort(R.firstOrder).map((g) => g.key), ['c1', 'c4', 'c2', 'c7']);
+  assert.equal(R.firstKey(D.edges[3]), 'c7');
+  assert.equal(R.firstSeconds(4), 0.85);
+  assert.equal(R.firstSeconds(14), FIRST_LEAST);
+});
+
 test('the pattern: the copies that reach the disc, each once, none on another, covering it; the slides that make them', () => {
   for (const s of SIGS) {
     const sc = sceneOf(s), W = handleWorld(keyOf(s)), D = W.D, T = tilingOf(sc), plan = T.plan, copies = plan.copies;
@@ -260,9 +278,29 @@ test('the pattern: the copies that reach the disc, each once, none on another, c
       all++; if (c) hit++; if (c > 1) twice++;
     }
     assert.ok(hit >= 0.995 * all && twice === 0, `${s}: ${hit} of ${all} points of the disc are in a copy, ${twice} in two`);
-    // two phases for the first layer: the copies across the cuffs, then those across the rim
-    assert.equal(plan.phases.filter((p) => p.layer === 1).length, 2);
-    assert.ok(plan.T > 2 && plan.T < 9, `${s}: the pattern takes ${plan.T} s`);
+    // the first layer a colour of edge at a time (his note of Fri 11 Dec 2026, 23:01; until then two crowds, the
+    // copies across the cuffs and then those across the rim): every colour that a copy of the first layer crosses
+    // has its own phase, every copy of a phase crosses an edge of that colour, no edge is crossed twice (and on a
+    // tile of up to four handles every edge is crossed: beyond that some of the first copies lie outside what is
+    // shown of the disc), and the colour with the fewest edges comes first
+    {
+      const first = plan.phases.filter((p) => p.layer === 1), d1 = copies.filter((c) => c.depth === 1), hues = [...new Set(d1.map((c) => D.edges[c.edge].hue))];
+      const hueOf = (ph) => [...new Set(ph.copies.map((i) => D.edges[copies[i].edge].hue))];
+      assert.equal(first.length, hues.length, `${s}: ${first.length} phases for ${hues.length} colours`);
+      assert.ok(first.every((ph) => hueOf(ph).length === 1), `${s}: one colour to a phase`);
+      const crossed = first.flatMap((ph) => ph.copies.map((i) => copies[i].edge)).sort((a, b) => a - b);
+      assert.equal(crossed.length, d1.length, `${s}: every copy of the first layer has its phase`);
+      assert.equal(new Set(crossed).size, crossed.length, `${s}: no edge crossed twice`);
+      if (D.edges.length <= 28) assert.deepEqual(crossed, D.edges.map((_, i) => i), `${s}: a copy across every edge of the tile`);
+      // (by the edges the tile has of each colour, which on a large tile is more than the copies that are shown)
+      const count = new Map();
+      for (const e of D.edges) count.set(e.hue, (count.get(e.hue) || 0) + 1);
+      const sizes = first.map((ph) => count.get(hueOf(ph)[0]));
+      assert.ok(sizes.every((n, i) => i === 0 || n >= sizes[i - 1]), `${s}: the fewest first (${sizes})`);
+      assert.ok(first.every((ph, i) => Math.abs(ph.t0 - (i ? first[i - 1].t1 : 0)) < 1e-9 && ph.t1 - ph.t0 >= FIRST_LEAST - 1e-9 && ph.t1 - ph.t0 <= 0.85 + 1e-9), `${s}: one after another, none hurried`);
+      assert.ok(first[first.length - 1].t1 <= Math.max(FIRST_ALL, 0.85 * (FIRST_MANY - 1), FIRST_LEAST * first.length) + 1e-9, `${s}: the first layer takes ${first[first.length - 1].t1} s`);
+    }
+    assert.ok(plan.T > 2 && plan.T < 11, `${s}: the pattern takes ${plan.T} s`);
     mapTiling(sc, 1);
     assert.ok(finite(T.pos) && T.shown === copies.length && T.frame.radius > 0.95 && T.frame.radius <= 1.0001, `${s}: the pattern fills the disc`);
     mapTiling(sc, 0.5);
