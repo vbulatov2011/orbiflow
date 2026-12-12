@@ -193,7 +193,9 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   shape. The balance's reach was then taken from the farthest wall in the list, and walls come into that list and
   leave it far from the piece's point: 117 of 258 slider sweeps leapt, until the reach was read off the piece's
   shape (11 Dec). A fall-back ("if the balance is outside, the point") is one more best-of-two, and leapt on
-  `∗|∗|∗`: go from the one to the other by degrees.
+  `∗|∗|∗`: go from the one to the other by degrees. And whether a piece is open was first judged by 32 ways out:
+  a rosette's narrow wedge fell between them, and its scroll went far out, five times as large (`5•`). A sweep
+  that says "not judged" for a class is where the fault was: judge every row, if only that nothing changed.
 - **A law the picture has can still be hidden by where its things stand.** 11 Dec 18:08, of `3∗3` with half a
   period on its mirror: *"the blue jets are correctly offset but the orange jets are not"*. Measured, the picture
   had the law, to 3 parts of 255 where two moments half a period apart differ by 38 (`tools/tc-period.mjs`). But a

@@ -5,7 +5,9 @@
 //   node tools/clocks-room.mjs [--only 4*2,3*4] [--least 0.8]
 //
 // No browser: the scroll is placed by src/clocks.js as the page places it. Exits 1 if, on a surface whose piece is
-// closed in, the scroll's place has less than --least (0.8) of the most room any place of the piece has.
+// closed in, the scroll's place has less than --least (0.8) of the most room any place of the piece has; or if, on
+// a surface whose piece goes on for ever (a rosette's wedge, a funnel), the scroll has left the piece's own point,
+// where it stands by rule (such a piece has no middle).
 //
 // Made for his note of Fri 11 Dec 2026, 18:30 ("in the four star two, the clocks animation, there's a lot of empty
 // space, too much"). A scroll stood on its piece's own point, however near a wall that was: on 4∗2 it had 0.40 of
@@ -18,7 +20,7 @@
 import { makeModel } from '../src/model.js';
 import { baseFluidDomain } from '../src/fluid-domain.js';
 import { tcGroup } from '../src/tc-kernel.js';
-import { buildClocks, clockDist, frameAt, outFrom, roomAt, pieceRays } from '../src/clocks.js';
+import { buildClocks, clockDist, frameAt, outFrom, roomAt, pieceRays, openAngle, ROOM_OPEN } from '../src/clocks.js';
 import { precoded } from './jets-list.mjs';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
@@ -52,6 +54,7 @@ for (const sig of list) {
   try { const m = makeModel(sig); set = m && m.kind !== 'B' ? buildClocks(tcGroup(baseFluidDomain(m)), null, null) : null; } catch (e) { set = null; }
   if (!set || !set.walls.length) { none++; console.log(`--   ${sig.padEnd(10)} no piece with walls (a bad orbifold, or a surface with no symmetry)`); continue; }
   const rays = pieceRays(set.kind, set.p0, set.walls), endless = rays.filter((x) => !Number.isFinite(x)).length;
+  const openTo = openAngle(set.kind, set.p0, set.walls), moved = clockDist(set.kind, set.q, set.p0);
   const finite = rays.filter(Number.isFinite), far = Math.min(set.kind === 'S' ? 0.9 * Math.PI : 3.5, Math.max(...finite, 0) || 1);
   const top = Math.min(mostRoom(set, far), set.kind === 'H' ? 1 / 0.84 : set.kind === 'S' ? 1.05 / 0.84 : Infinity);
   const share = Math.min(set.room, top) / top, own = Math.min(roomAt(set.kind, set.p0, set.walls, set.p0), top) / top;
@@ -63,12 +66,12 @@ for (const sig of list) {
     for (let i = -G; i <= G; i++) for (let j = -G; j <= G; j++) if (roomAt('E', set.p0, set.walls, [set.p0[0] + (i / G) * R, set.p0[1] + (j / G) * R, 1]) > 0) inside++;
     cover = (Math.PI * set.r * set.r) / (inside * (R / G) * (R / G));
   }
-  const closed = !endless;
+  const closed = !(openTo >= ROOM_OPEN);
   if (closed) { judged++; shares.push(share); owns.push(own); if (share < least.share) least = { share, sig }; } else open++;
-  const fail = closed && share < LEAST;
+  const fail = closed ? share < LEAST : moved > 1e-9;
   if (fail) bad++;
-  console.log(`${fail ? 'FAIL' : closed ? 'ok  ' : 'open'} ${sig.padEnd(10)} ${set.kind}  the scroll's place has ${share.toFixed(2)} of the most room (the piece's own point ${own.toFixed(2)}); reach ${set.r.toFixed(3)}${cover !== null ? `; a round of it covers ${cover.toFixed(2)} of the piece` : ''}${closed ? '' : `; the piece goes on for ever in ${endless} of ${rays.length} directions`}`);
+  console.log(`${fail ? 'FAIL' : closed ? 'ok  ' : 'open'} ${sig.padEnd(10)} ${set.kind}  the scroll's place has ${share.toFixed(2)} of the most room (the piece's own point ${own.toFixed(2)}); reach ${set.r.toFixed(3)}${cover !== null ? `; a round of it covers ${cover.toFixed(2)} of the piece` : ''}${closed ? '' : `; the piece is open to ${((180 * openTo) / Math.PI).toFixed(0)} degrees of the ways out, and its scroll ${moved > 1e-9 ? `has LEFT its own point by ${moved.toFixed(3)}` : 'stands on its own point'}`}`);
 }
 shares.sort((a, b) => a - b); owns.sort((a, b) => a - b);
-console.log(`${list.length} surfaces: ${judged} with a closed piece, the least share ${Number.isFinite(least.share) ? least.share.toFixed(2) : '-'} (${least.sig}), the middle one ${shares.length ? shares[Math.floor(shares.length / 2)].toFixed(2) : '-'} (the pieces' own points: ${owns.length ? owns[0].toFixed(2) : '-'} and ${owns.length ? owns[Math.floor(owns.length / 2)].toFixed(2) : '-'}, ${owns.filter((x) => x < 0.8).length} of them under 0.8); ${open} whose piece goes on for ever (not judged); ${none} with no piece; ${bad} under ${LEAST} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+console.log(`${list.length} surfaces: ${judged} with a closed piece, the least share ${Number.isFinite(least.share) ? least.share.toFixed(2) : '-'} (${least.sig}), the middle one ${shares.length ? shares[Math.floor(shares.length / 2)].toFixed(2) : '-'} (the pieces' own points: ${owns.length ? owns[0].toFixed(2) : '-'} and ${owns.length ? owns[Math.floor(owns.length / 2)].toFixed(2) : '-'}, ${owns.filter((x) => x < 0.8).length} of them under 0.8); ${open} whose piece goes on for ever (their scrolls on their own points); ${none} with no piece; ${bad} wrong (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
 process.exit(bad ? 1 : 0);

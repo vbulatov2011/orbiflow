@@ -1710,11 +1710,16 @@ the best place on 27: 0.15 on `3∗4` (a scroll that reached six pixels), 0.19 o
   That was tried first, and the scroll leapt 0.8 of its reach in one step. The reach is read off the piece's
   shape, straight out from its point in 32 directions, and not off the list of its walls: a first cut that took
   the farthest wall of the list leapt at 117 of 258 slider sweeps, where a wall came into the list or went out.
-  Where the balance has less room than the piece's own point (a piece with open ends, `∗|∗|∗`) the scroll goes
-  only a part of the way, by degrees. A rosette's wedge on the plane has no middle, and its scroll stands where
-  it stood.
+  Where the balance has less room than the piece's own point the scroll goes only a part of the way, by degrees.
+  A piece that goes on for ever has no middle: a rosette's wedge on the plane and a surface with a funnel keep
+  their scroll on the piece's own point, where it stood. How open a piece is is measured exactly (`openAngle`:
+  the ways out from its point that meet no wall), and it too counts by degrees, so that a funnel closing to a cusp
+  leaps nowhere. (The first cut judged this by the ways out it happened to try and took a narrow wedge for a
+  closed piece: on `5•` the scroll stood far out, five times as large, and on `22f` it went out into the funnel.
+  Found by looking before it shipped; the catalogue's sweep and a test now hold it.)
 - **What it gives.** `tools/clocks-room.mjs`, the catalogue: of the 122 closed pieces the scroll's place has 0.92
-  of the best room at the least (`23∗`) and 0.98 in the middle of the list. `4∗2`: a scroll reaches 0.53, not
+  of the best room at the least (`23∗`) and 0.98 in the middle of the list; the 27 open ones have their scroll on
+  their own point. `4∗2`: a scroll reaches 0.53, not
   0.23; `3∗4`: 0.20, not 0.03. On the page, at his iPad's size (`tools/check.mjs`, a section of this note; it
   fails on the scrolls as they were): on 17 flat surfaces the scrolls cover 0.42 of the picture at the least
   (`4∗2`), where they covered 0.08 there, 0.28 on `2∗22`, 0.33 on `∗333`, 0.36 on `∗∗`; on `3∗4` the largest
@@ -1726,8 +1731,9 @@ the best place on 27: 0.15 on `3∗4` (a scroll that reached six pixels), 0.19 o
   the assignment, not once a frame).
 
 **Narrowed, and why.** Where a piece is much longer than it is wide, one scroll still leaves room at its ends: more
-than one scroll to a piece was not built (it changes what a copy shows). On surfaces with open ends (funnels) the
-scroll is as it was or a little nearer the middle; a rosette's is as it was.
+than one scroll to a piece was not built (it changes what a copy shows). On a rosette and on a surface with a
+funnel the scroll is as it was (the piece's own point, and the size that point's room gives): 27 of the 153
+surfaces. On a surface with cusps only it moves a little.
 
 **Not tried.** His iPad; a phone; Safari. The stills and the page's check are Chromium at his iPad's size.
 

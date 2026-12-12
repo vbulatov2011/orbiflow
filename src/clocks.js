@@ -297,6 +297,8 @@ export function roomAt(kind, p0, walls, x, edge = null) {
  * four of ROOM_RAYS), and no more than ROOM_FAR on the hyperbolic plane, where a piece may go on for ever.
  */
 export const ROOM_POWER = 8, ROOM_NEAR = 0.3, ROOM_GRID = 24, ROOM_RAYS = 32, ROOM_REACH = 1.5, ROOM_FAR = 3.5;
+/** A piece open to this much of the directions round its own point, or more, is as it was: its scroll on that point (radians: ten degrees). */
+export const ROOM_OPEN = Math.PI / 18;
 
 /**
  * How far the piece round p0 goes from p0, straight out in each of ROOM_RAYS directions: where the way out meets
@@ -325,6 +327,38 @@ export function pieceRays(kind, p0, walls, edge = null, fr = frameAt(kind, p0)) 
 }
 
 /**
+ * How much of the directions round p0 the piece is open to (radians, 0 to 2 pi): the ways out from p0 that meet no
+ * wall. Nothing for a piece that is closed in, and for one whose only ways out are cusps; a rosette's wedge is open
+ * to its own angle, a surface with a funnel to the angle the funnel's far edge is seen under. Exact, and it
+ * changes by degrees as a slider moves (a funnel that closes to a cusp goes to nothing): each wall hides an arc of
+ * the directions, centred on the way straight at it.
+ */
+export function openAngle(kind, p0, walls, fr = frameAt(kind, p0)) {
+  if (kind === 'S' || !walls.length) return kind === 'S' ? 0 : 2 * Math.PI;
+  const [a, b] = fr, arcs = [];
+  for (const wl of walls) {
+    const w = wl.w, n = [p0[0] - w[0], p0[1] - w[1], p0[2] - w[2]];
+    const ip = kind === 'H' ? (u, v) => u[0] * v[0] + u[1] * v[1] - u[2] * v[2] : (u, v) => u[0] * v[0] + u[1] * v[1];
+    // (the way out u meets the wall where <u, n> < -<p0, n>; on the plane <p0, n> counts for nothing: half of the ways)
+    const na = ip(a, n), nb = ip(b, n), rho = Math.hypot(na, nb), pn = kind === 'H' ? ip(p0, n) : 0;
+    if (!(rho > 1e-300) || pn >= rho) continue;
+    const mid = Math.atan2(-nb, -na), half = Math.acos(Math.max(-1, Math.min(1, pn / rho)));
+    arcs.push([mid - half, mid + half]);
+  }
+  if (!arcs.length) return 2 * Math.PI;
+  // (the arcs, each begun in [0, 2 pi), laid end to end once round)
+  const TAU = 2 * Math.PI, list = arcs.map(([lo, hi]) => { const s0 = ((lo % TAU) + TAU) % TAU; return [s0, s0 + (hi - lo)]; }).sort((x, y) => x[0] - y[0]);
+  let covered = 0, end = list[0][0];
+  const first = list[0][0];
+  for (const [lo, hi] of [...list, ...list.map(([lo, hi]) => [lo + TAU, hi + TAU])]) {
+    if (lo >= first + TAU) break;
+    const from = Math.max(lo, end), to = Math.min(hi, first + TAU);
+    if (to > from) { covered += to - from; end = to; }
+  }
+  return Math.max(0, TAU - covered);
+}
+
+/**
  * Where a scroll stands in the piece round p0: { q, room }, the middle of the piece's room. Every place of the
  * piece within reach of p0 is weighed by its room (its distance to the nearest wall) raised to a power, and by how
  * near p0 it is; q is where the weights balance, as p0 sees the places (straight out from it, by distance and
@@ -340,8 +374,10 @@ export function pieceRays(kind, p0, walls, edge = null, fr = frameAt(kind, p0)) 
  * far from p0, and a measure that takes the farthest of them leaps when one does (the first cut of this did, at
  * 117 of 258 sweeps of the sliders). The reach is read off the piece's shape (pieceRays).
  *
- * A piece of the flat plane that goes on for ever (a rosette's wedge) has no middle: its scroll stands on p0, as
- * it did.
+ * A piece that goes on for ever (a rosette's wedge on the plane, a surface with a funnel) has no middle: its scroll
+ * stands on p0, as it did. How open a piece is is a measure of its shape too (openAngle), and a piece open by less
+ * than ROOM_OPEN goes a part of the way from p0 to the balance, so that a funnel closing to a cusp under a slider
+ * leaps nowhere.
  *
  * What it gives (11 Dec 2026, 43 surfaces as they open): 0.93 of the most room any place of the piece has, or
  * more, and 0.98 in the middle of the list; standing on p0 gave 0.15 at the least (3∗4), 0.40 on 4∗2, and 0.90 in
@@ -351,9 +387,13 @@ export function roomiest(kind, p0, walls, edge = null, most = Infinity) {
   const fix = fixOf(kind), room = (x) => roomAt(kind, p0, walls, x, edge);
   const here = room(p0);
   if (!walls.length) return { q: p0.slice(), room: here };
-  const fr = frameAt(kind, p0), rays = pieceRays(kind, p0, walls, edge, fr).sort((x, y) => x - y);
+  const fr = frameAt(kind, p0);
+  // (a frieze's strip has edges that are no walls, and is closed in by them)
+  const open = edge ? 0 : openAngle(kind, p0, walls, fr);
+  if (open >= ROOM_OPEN) return { q: p0.slice(), room: here };
+  const shut = open > 0 ? (() => { const t = 1 - open / ROOM_OPEN; return t * t * (3 - 2 * t); })() : 1;
+  const rays = pieceRays(kind, p0, walls, edge, fr).sort((x, y) => x - y);
   const third = rays[Math.floor(0.75 * ROOM_RAYS)];
-  if (kind === 'E' && !Number.isFinite(third)) return { q: p0.slice(), room: here };
   const far = Math.min(kind === 'S' ? 0.9 * Math.PI : kind === 'H' ? ROOM_FAR : Infinity, ROOM_REACH * third);
   if (!(far > 0) || !Number.isFinite(far)) return { q: p0.slice(), room: here };
   const s = far / ROOM_GRID, bell = -1 / (2 * ROOM_NEAR * ROOM_NEAR * far * far);
@@ -375,9 +415,10 @@ export function roomiest(kind, p0, walls, edge = null, most = Infinity) {
   // between: by degrees, with no place where one answer gives way to another all at once. (The way from p0 to the
   // balance is straight, and a piece's walls are straight: it stays inside.)
   const share = got / here;
-  if (share >= 1) return { q, room: got };
   if (share <= 0.5) return { q: p0.slice(), room: here };
-  const t = (share - 0.5) / 0.5, lam = t * t * (3 - 2 * t), y = fix(outFrom(kind, p0, fr, lam * du, lam * dv));
+  const t = Math.min(1, (share - 0.5) / 0.5), lam = shut * t * t * (3 - 2 * t);
+  if (lam >= 1) return { q, room: got };
+  const y = fix(outFrom(kind, p0, fr, lam * du, lam * dv));
   return { q: y, room: room(y) };
 }
 

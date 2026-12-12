@@ -21762,6 +21762,21 @@ section('his note of Fri 11 Dec 2026, 18:30 ("in the four star two, the clocks a
   ok(hyp.every((g) => g.most >= 0.02 * g.w) && hyp[0].most >= 0.04 * hyp[0].w && hyp[0].reach > 0.15,
     'on the hyperbolic plane the largest scroll in sight is no speck: on 3∗4 it reaches a twenty-fifth of the pane\'s width or more (it reached 0.032 of a unit, six pixels), and on 4∗3 (it was eleven pixels), ∗3333, 23∗ and 3333 a fiftieth or more',
     `(${hyp.map((g) => `${g.sig}: reach ${g.reach.toFixed(3)}, ${g.most.toFixed(0)} px of ${g.w.toFixed(0)}`).join('; ')})`);
+  // a piece that goes on for ever has no middle: a rosette's wedge and a surface with a funnel keep their scroll where
+  // it stood (the first cut of the rule took a narrow wedge for a closed piece: on 5• the scroll stood far out, five
+  // times as large)
+  const open = [];
+  for (const sig of ['5.', '*3.', '*6.', '22f', '23f']) {
+    const { ctx, page } = await openBare(ipad, `k=${sig}&print=clocks&marks=0`);
+    await page.waitForFunction(() => { const c = window.orbiflow.clocks(); return c && c.on && c.at && c.at.length > 0; }, null, { timeout: 20000 }).catch(() => null);
+    await rest(page);
+    const g = await page.evaluate(() => { const c = window.orbiflow.clocks(), r = document.getElementById('stage2').getBoundingClientRect(); let most = 0, inside = 0; for (const a of c.at) { most = Math.max(most, a.px); if (a.x >= 0 && a.y >= 0 && a.x <= r.width && a.y <= r.height) inside++; } return { copies: c.at.length, inside, reach: c.reach, most, w: r.width }; });
+    open.push({ sig, ...g });
+    await ctx.close();
+  }
+  ok(open.every((g) => g.copies > 0 && g.inside === g.copies && g.most >= 0.04 * g.w && g.most <= 0.2 * g.w),
+    'a rosette\'s wedge and a surface with a funnel are as they were: on 5•, ∗3•, ∗6•, 22f and 23f every scroll stands in the pane, and the largest reaches a twenty-fifth to a fifth of its width',
+    `(${open.map((g) => `${g.sig}: ${g.inside} of ${g.copies} in the pane, reach ${g.reach.toFixed(3)}, ${g.most.toFixed(0)} px of ${g.w.toFixed(0)}`).join('; ')})`);
   ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
 }, 4);
 

@@ -23,7 +23,7 @@ import { tcGroup, tcGens, tcLocate } from '../src/tc-kernel.js';
 import { apply3, mul3, invIso } from '../src/tc-group.js';
 import {
   SCROLL, SCROLLS, fillSpan, fillShare, fillRungs, fillPoly, outlineAt, inScroll, alongScroll, buildClocks, clockCopies, clockPhase, clockColour, clockAt, clockDist,
-  frameAt, outFrom, seenFrom, roomAt, wallDist, pieceRays, ROOM_RAYS, CLOCK_PERIOD, CLOCK_FILL, CLOCK_SPHERE_MOST, CLOCK_HYP_MOST,
+  frameAt, outFrom, seenFrom, roomAt, wallDist, pieceRays, openAngle, ROOM_RAYS, ROOM_OPEN, CLOCK_PERIOD, CLOCK_FILL, CLOCK_SPHERE_MOST, CLOCK_HYP_MOST,
 } from '../src/clocks.js';
 
 tcSetRetryMs(0);
@@ -207,6 +207,36 @@ test('how far a piece goes from its own point, straight out: to the first wall, 
     // away from the wall the way out has no end on the plane and the hyperbolic plane; on the sphere it comes round to the wall
     assert.ok(kind === 'S' ? rays[ROOM_RAYS / 2] > Math.PI / 2 && rays[ROOM_RAYS / 2] < Math.PI : rays[ROOM_RAYS / 2] === Infinity, `${kind}: straight away from the wall`);
   }
+});
+
+test('a piece that goes on for ever keeps its scroll on its own point: a rosette\'s wedge, a surface with a funnel; how open a piece is, is measured exactly', () => {
+  // (the first cut of the balance took a rosette's narrow wedge for a closed piece, by the ways out it happened to
+  // try: on 5• the scroll stood 5.3 away from where it had been, five times as large; on 22f it went out into the
+  // funnel. Found before it shipped, by looking; these are the cases.)
+  const deg = (x) => (180 * x) / Math.PI;
+  const openOf = (sig) => { const { set } = lay(sig, ''); return { set, open: openAngle(set.kind, set.p0, set.walls) }; };
+  // a rosette's wedge is open to its own angle: a turn's by 360 / n, a mirror pair's by 180 / n
+  for (const [sig, want] of [['2.', 180], ['3.', 120], ['4.', 90], ['5.', 72], ['6.', 60], ['7.', 360 / 7], ['8.', 45], ['*.', 180], ['*2.', 90], ['*3.', 60], ['*4.', 45], ['*5.', 36], ['*6.', 30]]) {
+    const { set, open } = openOf(sig.replace('.', '•'));
+    assert.ok(Math.abs(deg(open) - want) < 1e-6, `${sig}: open to ${want.toFixed(1)} degrees (${deg(open).toFixed(3)})`);
+    assert.ok(clockDist(set.kind, set.q, set.p0) < 1e-12, `${sig}: its scroll stands on the piece's own point`);
+  }
+  // a surface with a funnel is open; one closed in, or with cusps only, is not
+  for (const sig of ['22f', 'of', '222f', '23f', 'fff', '*|*|*']) {
+    const { set, open } = openOf(sig);
+    assert.ok(open > ROOM_OPEN, `${sig}: open (${deg(open).toFixed(1)} degrees)`);
+    assert.ok(clockDist(set.kind, set.q, set.p0) < 1e-12, `${sig}: its scroll stands on the piece's own point`);
+  }
+  for (const sig of ['*442', '4*2', '3333', '*237', 'o2', '*532', '532', '23i', '2ii', 'iii', '*23i']) {
+    const { open } = openOf(sig);
+    assert.ok(Math.abs(open) < 1e-9, `${sig}: closed in (${deg(open).toExponential(2)} degrees open)`);
+  }
+  // one wall on the plane hides half of the ways; two that meet at a right angle, three quarters
+  const fr = frameAt('E', [0, 0, 1]);
+  assert.ok(Math.abs(openAngle('E', [0, 0, 1], [{ w: [2, 0, 1] }], fr) - Math.PI) < 1e-12);
+  assert.ok(Math.abs(openAngle('E', [0, 0, 1], [{ w: [2, 0, 1] }, { w: [0, 2, 1] }], fr) - Math.PI / 2) < 1e-12);
+  assert.ok(Math.abs(openAngle('E', [0, 0, 1], [{ w: [2, 0, 1] }, { w: [0, 2, 1] }, { w: [-2, 0, 1] }, { w: [0, -2, 1] }], fr)) < 1e-12);
+  tcClear();
 });
 
 test('the scroll stands in the middle of its piece\'s room, and never crosses a wall', () => {
