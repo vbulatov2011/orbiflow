@@ -16,19 +16,20 @@
 //   node tools/ratchet.mjs ... --tighten            and take what is mended, or gone, out of the baseline
 //   node tools/ratchet.mjs --log run.log --init [--also second.log]    a first baseline from a whole run
 //   node tools/ratchet.mjs --log run.log --accept '<section>' '<words>' --why '<reason>'   name one on purpose
+//   node tools/ratchet.mjs ... --baseline <file>    another list than test/check-baseline.json (a trial)
+//   node tools/ratchet.mjs --list                   the baseline by section, the largest group first; no run
 //
 // Exit 0: no new failure. 1: a new failure. 2: a wrong call, or a run that did not finish.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseRun, compare, tighten, firstBaseline, baselineText, report, entryOf, keyOf, baselineKeys } from './lib/ratchet.mjs';
+import { parseRun, compare, tighten, firstBaseline, baselineText, report, entryOf, baselineKeys, WHOLE } from './lib/ratchet.mjs';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
 const here = path.dirname(fileURLToPath(import.meta.url)), repo = path.join(here, '..');
-const BASELINE = path.join(repo, 'test', 'check-baseline.json');
-const opt = { log: '', also: '', tighten: false, init: false, accept: null, why: '', on: '', pass: [] };
+let BASELINE = path.join(repo, 'test', 'check-baseline.json');
+const opt = { log: '', also: '', tighten: false, init: false, accept: null, why: '', on: '', pass: [], list: false };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
@@ -39,11 +40,13 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '--accept') opt.accept = { section: argv[++i] || '', what: argv[++i] || '' };
   else if (a === '--why') opt.why = argv[++i] || '';
   else if (a === '--on') opt.on = argv[++i] || '';
+  else if (a === '--baseline') BASELINE = path.resolve(argv[++i] || '');
+  else if (a === '--list') opt.list = true;
   else if (a === '--filter' || a === '--jobs' || a === '-j' || a === '--url') opt.pass.push(a, argv[++i] || '');
   else if (a === '-h' || a === '--help') { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 22).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0); }
   else { console.error(`unknown argument ${a} (node tools/ratchet.mjs --help)`); process.exit(2); }
 }
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const d = new Date(), two = (x) => String(x).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };   // (the day here, not in Greenwich)
 const buildOf = () => { try { return execFileSync('git', ['-C', repo, 'rev-parse', '--short', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
 
 /** tools/check.mjs, run; its lines go by as they come and are kept. */
@@ -54,6 +57,16 @@ function runChecks(args) {
     child.stdout.on('data', (d) => { out += d; process.stdout.write(d); });
     child.on('close', (code) => resolve({ out, code }));
   });
+}
+
+if (opt.list) {
+  if (!fs.existsSync(BASELINE)) { console.error(`no ${path.relative(repo, BASELINE)}`); process.exit(2); }
+  const b = JSON.parse(fs.readFileSync(BASELINE, 'utf8')), by = new Map();
+  for (const e of b.failing || []) { const g = by.get(e.section) || { n: 0, flaky: 0 }; g.n += 1; g.flaky += e.flaky ? 1 : 0; by.set(e.section, g); }
+  const r = b.recorded || {};
+  console.log(`${path.relative(repo, BASELINE)}: ${(b.failing || []).length} checks named in ${by.size} sections (${(b.failing || []).filter((e) => e.flaky).length} flaky); first recorded ${r.at || '?'} at build ${r.build || '?'}`);
+  for (const [name, g] of [...by.entries()].sort((x, y) => y[1].n - x[1].n)) console.log(`${String(g.n).padStart(4)}${g.flaky ? ` (${g.flaky} flaky)` : ''}  ${name.length > 150 ? `${name.slice(0, 149)}…` : name}`);
+  process.exit(0);
 }
 
 let text = '', live = false;
@@ -74,10 +87,10 @@ if (opt.init) {
   const also = opt.also ? parseRun(fs.readFileSync(opt.also, 'utf8')) : null;
   const b = firstBaseline(run, { at: today(), build: buildOf(), on: opt.on || 'headless Chrome', also });
   fs.writeFileSync(BASELINE, baselineText(b));
-  console.log(`test/check-baseline.json: ${b.failing.length} failing checks named (${b.failing.filter((e) => e.flaky).length} of them flaky), of ${run.total} in ${run.sections.length} sections`);
+  console.log(`${path.relative(repo, BASELINE)}: ${b.failing.length} failing checks named (${b.failing.filter((e) => e.flaky).length} of them flaky), of ${run.total} in ${run.sections.length} sections`);
   process.exit(0);
 }
-if (!fs.existsSync(BASELINE)) { console.error('no test/check-baseline.json: make one from a whole run with --init'); process.exit(2); }
+if (!fs.existsSync(BASELINE)) { console.error(`no ${path.relative(repo, BASELINE)}: make one from a whole run with --init`); process.exit(2); }
 let baseline = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
 
 if (opt.accept) {
@@ -89,25 +102,35 @@ if (opt.accept) {
   console.log(`named in the baseline: [${c.section.slice(0, 60)}] ${c.what.slice(0, 120)}`);
 }
 
-let verdict = compare(run, baseline);
-if (live && verdict.fresh.length) {
-  // a new failure is run once more, its section alone, before it counts
-  const sections = [...new Set(verdict.fresh.map((c) => c.section))];
+// (a whole run: every section tools/check.mjs lists is in it. The list needs no browser.)
+const listed = (() => {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [path.join(here, 'check.mjs'), '--list'], { encoding: 'utf8', env });
+  return r.status === 0 ? r.stdout.split('\n').map((l) => l.trim()).filter(Boolean) : [];
+})();
+const whole = listed.length > 0 && listed.every((name) => run.sections.includes(name));
+let verdict = compare(run, baseline, { whole });
+// a new failure is run once more, its section alone, before it counts (the run's own last check has no section
+// to run again, and stays)
+const sections = [...new Set(verdict.fresh.map((c) => c.section))].filter((name) => name !== WHOLE);
+if (live && sections.length) {
   console.log(`\n${verdict.fresh.length} new failure${verdict.fresh.length === 1 ? '' : 's'} in ${sections.length} section${sections.length === 1 ? '' : 's'}: run once more, alone`);
   const again = await runChecks([...opt.pass.filter((_, i) => opt.pass[i - (i % 2)] !== '--filter'), '--jobs', '1', ...sections.flatMap((s) => ['--filter', s])]);
   const second = new Map(parseRun(again.out).checks.map((c) => [c.key, c.status]));
-  const once = verdict.fresh.filter((c) => second.get(c.key) === 'ok');
+  const once = verdict.fresh.filter((c) => c.section !== WHOLE && second.get(c.key) === 'ok');
   if (once.length) {
     console.log(`failed once and passed alone (${once.length}): not counted; a check that fails by turns is a fault of the check`);
     for (const c of once) console.log(`  - [${c.section.slice(0, 70)}] ${c.what.slice(0, 200)}`);
-    verdict = { ...verdict, fresh: verdict.fresh.filter((c) => second.get(c.key) !== 'ok') };
+    verdict = { ...verdict, fresh: verdict.fresh.filter((c) => !once.includes(c)) };
   }
 }
 console.log('');
-for (const l of report(run, verdict)) console.log(l);
+for (const l of report(run, verdict, { baselinePath: path.relative(repo, BASELINE) })) console.log(l);
+if (!whole) console.log(`(${run.sections.length} of ${listed.length || '?'} sections ran: the others are not judged)`);
 if (opt.tighten && (verdict.mended.length || verdict.gone.length)) {
   baseline = tighten(baseline, verdict);
   fs.writeFileSync(BASELINE, baselineText(baseline));
-  console.log(`test/check-baseline.json: ${verdict.mended.length + verdict.gone.length} taken out, ${baseline.failing.length} left`);
+  console.log(`${path.relative(repo, BASELINE)}: ${verdict.mended.length + verdict.gone.length} taken out, ${baseline.failing.length} left`);
 }
 process.exit(verdict.fresh.length ? 1 : 0);

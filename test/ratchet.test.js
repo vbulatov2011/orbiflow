@@ -2,6 +2,9 @@
 // (tools/lib/ratchet.mjs), without a browser. The rule it holds: a change may not add a failing check.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { parseRun, compare, tighten, firstBaseline, baselineText, baselineKeys, report, keyOf, WHOLE } from '../tools/lib/ratchet.mjs';
 
 const RUN = [
@@ -45,6 +48,9 @@ test('a run is read: sections, each check\'s words apart from what it measured, 
   assert.notEqual(twice[0].key, twice[1].key);
   assert.equal(twice[0].key, keyOf('the title\'s row', 'every key is 44 px to hit'));
   assert.equal(run.checks.filter((c) => c.status === 'n/a').length, 1);
+  // a section may say of itself that no error was logged: only the line before the count is the run's own
+  const inner = parseRun('# a\nok   one\nok   no error was logged\n# b\nok   two\nFAIL no error was logged  x\n    at a line of its stack\n3 of 4 checks passed\n');
+  assert.deepEqual(inner.checks.map((c) => c.section), ['a', 'a', 'b', WHOLE]);
   // a run that did not finish says nothing of its count
   assert.equal(parseRun(RUN.split('\n').slice(0, 5).join('\n')).said, '');
 });
@@ -71,9 +77,22 @@ test('a failure the baseline does not name is new; a named one is known; a named
   assert.match(lines, /ratchet: 7 checks in 2 sections; 4 fail, 3 of them NEW/);
   assert.match(lines, /NEW failures \(3\)/);
   assert.match(lines, /\[his note of Sat 5 Dec 2026: the Jets\] the Jets flow at once {2}\(k=3333&print=jets: 0 px moved\)/);
+  // (what was measured is shown once in brackets, whether the check wrote it in brackets or not)
+  assert.ok(!lines.includes('(('), lines);
   assert.match(lines, /mended \(1\)/);
   assert.match(lines, /gone \(1\)/);
   assert.match(lines, /1 flaky check named in the baseline passed this time and stays in/);
+});
+
+test('a few sections that log no error do not mend the run\'s own last check: only a whole run does', () => {
+  const part = parseRun('# a\nok   one\nok   no error was logged\n2 of 2 checks passed (1.0s, 1 workers)\n');
+  const baseline = { failing: [named(WHOLE, 'no error was logged'), named('a', 'one')] };
+  assert.deepEqual(compare(part, baseline, { whole: false }).mended.map((e) => e.what), ['one']);
+  assert.deepEqual(compare(part, baseline, { whole: true }).mended.map((e) => e.what), ['no error was logged', 'one']);
+  // failing, it is known when named and new when not, whichever sections ran
+  const bad = parseRun('# a\nok   one\nFAIL no error was logged  x\n1 of 2 checks passed\n');
+  assert.equal(compare(bad, baseline, { whole: false }).known.length, 1);
+  assert.equal(compare(bad, { failing: [] }, { whole: false }).fresh.length, 1);
 });
 
 test('tightening takes out what is mended or gone and puts nothing in', () => {
@@ -116,4 +135,23 @@ test('a run with no failure and an empty baseline: nothing to say but the count'
   const run = parseRun('# a\nok   one\nok   two\n2 of 2 checks passed (1.0s, 1 workers)\n');
   const v = compare(run, { failing: [] });
   assert.deepEqual(report(run, v), ['ratchet: 2 checks in 1 section; 0 fail']);
+});
+
+test('the baseline in the repository reads, names each check once, and names only sections the checks have', () => {
+  const file = fileURLToPath(new URL('./check-baseline.json', import.meta.url));
+  const b = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.ok(Array.isArray(b.failing) && b.about && b.recorded, 'about, recorded, failing');
+  assert.equal(baselineKeys(b).size, b.failing.length, 'no check is named twice');
+  for (const e of b.failing) assert.ok(e.section && e.what && /^\d{4}-\d\d-\d\d$/.test(e.since), JSON.stringify(e).slice(0, 120));
+  // it is written one entry to a line, as the tool writes it (a hand edit that breaks this is rewritten by --tighten)
+  assert.equal(baselineText(b), fs.readFileSync(file, 'utf8'));
+  // the sections of tools/check.mjs, as it lists them (the list needs no browser)
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;                       // (under `node --test` the check would leave at once)
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../tools/check.mjs', import.meta.url)), '--list'], { encoding: 'utf8', env });
+  assert.equal(r.status, 0, r.stderr.slice(0, 300));
+  const sections = new Set(r.stdout.split('\n').map((l) => l.trim()).filter(Boolean));
+  assert.ok(sections.size > 100, `${sections.size} sections listed`);
+  const lost = [...new Set(b.failing.map((e) => e.section))].filter((name) => name !== WHOLE && !sections.has(name));
+  assert.deepEqual(lost, [], 'a section the baseline names is no longer in tools/check.mjs: if it was renamed, run the ratchet on it with --tighten and look at what it says is gone');
 });

@@ -1,0 +1,170 @@
+# Work that waits for no word of his
+
+His words, Fri 11 Dec 2026: *"I want to make sure the development continues without so much human
+intervention."* This is the list an agent takes work from when it has no ask of his in hand. It began as
+section 6 of the meta-analysis written for him that day, [Why you find the problems before the checks do][report]:
+agents fixed the case he named in about two hours, nothing checked that the fix held on his device, and he was
+the only test that ran on his devices each day. The letters in brackets, (a)1 to (c)4, are that section's.
+
+How to use it:
+
+- A note of his comes first, and so does a NEW failure of the ratchet. After those, take the first open item
+  here that you can finish, and say so in your commit (`Answers: QUEUE.md, item 3`).
+- An item is done when its "Done when" is true. Move it to "Done" with the commit, in the same commit.
+- If you find work that keeps him out of the loop and is not here, add it, with its reason and its "Done when".
+- "Waits on his word" is his. Do not settle one of those by guessing; when he answers, move it up with his
+  words and the date.
+
+[report]: docs/reports/why-you-find-problems-first/
+
+## Open, in order
+
+### 1. Main passes its browser checks ((b)1)
+
+On Fri 11 Dec 2026 main failed 96 of its 2,185 browser checks at build `0249308`, on the mini with four
+workers (100 and 95 of 2,183 in two runs of the build before; the names: `test/check-baseline.json`). Where this page came from, 2 failing checks became 85 in four days, and a new break
+was one name among dozens. The ratchet (`tools/ratchet.mjs`) keeps the list from growing; this item empties it.
+
+The failures come in groups by section (`node tools/ratchet.mjs --list` prints them, the largest first). On
+that day: the key of the views and the charts' switchers (28 checks in four sections), the title's row (9),
+`oo33` with the chainmail (5), the commas drawn round (5), the weave on a polygon of mirrors (4). Each is one of
+two things: the page changed at his word and the check
+still asks for the page as it was (bring the check to his later word, and cite the note), or the page broke
+(mend the page). Do not delete a check to make the count fall: a check that asks for something he no longer
+wants is rewritten to what he wants now.
+
+**Done when** `node tools/ratchet.mjs --jobs 4` ends with "0 fail" and `test/check-baseline.json` names
+nothing. After each group: `node tools/ratchet.mjs --filter '<section>' --tighten`.
+
+### 2. The whole run after every push, and each night ((b)1, (b)4)
+
+One command that, on a lab machine, takes main as it is, runs the units, the ratchet over every section, the
+two-host telemetry check and the stills, and leaves the result where the next agent and the daily page read it:
+which checks are new failures, by name, and whose commit brought them. Workers of a swarm merge through it, one
+owner to a group of files.
+
+**Done when** a push that adds a failing check is named, with its commit, within the hour and without him.
+Where it runs and when is his (below); the command can be written and run by hand before that.
+
+### 3. A build says when it was made, and an old tab says that it is old ((a)1)
+
+56 or 57 of 150 of his notes were spoken at a build that was missing commits already live elsewhere; one phone
+ran builds superseded more than an hour before in 59 % of its episodes, from two tabs left open. The build's
+time is stamped into the page (`__ORBIFLOW_BUILD_TS__`) and not sent with the telemetry, nothing marks a build
+made from uncommitted changes or off main, and nothing tells an open tab that a newer build is live.
+
+**Done when** every episode carries the build's time; `tools/build.mjs` marks a build from a tree with
+uncommitted changes, or from a commit that is not on `origin/main`; and a tab open on an old build shows a
+quiet line within a minute of a newer one going live, held by a browser check. The line's words and its place
+are his to judge (principle 9: a name, not a sentence): build it, and say in the report that he has not seen it.
+
+### 4. Every check stands at one of his screens ((b)2)
+
+`tools/lib/devices.mjs` has his five devices and the page's sizes in Spacesheep's frame. `tools/check.mjs` still
+has its own (counted on 11 Dec 2026): 61 sizes, a phone he does not use (390 by 844) on 55 lines, 30 phone
+profiles written section by section, and none at his laptop's, his iPad Chrome's or the Pixel 10's size.
+
+**Done when** no section of `tools/check.mjs` names a size of its own: a unit test reads the file and fails on a
+literal viewport that is not taken from the table.
+
+### 5. A rule of his is answered by a sweep ((b)3)
+
+Six of the eleven interface faults that came back to him came back because a check had pinned the one case he
+named. The sweeps that would have answered most of them: gestures × panes × inputs; the pencil's width on every
+surface (`tools/pen-width.mjs` computes it; nothing runs it); marks only while their layer is on; scrolling
+without a ceiling, and a rosette's centre held; menus alike across views and devices; every key pressed (it
+acts, or it is gray and says why); names, not paragraphs (a budget for words). Their common part is the grid
+runner over surface × print × chart that `DESIGN_PRINCIPLES.md` lists as not built under principle 1.
+
+**Done when** each of these has a tool that exits 1 on a breach, is run by item 2's command, and has its line
+in the principles' "How to hold it".
+
+### 6. The presses that did nothing are read ((a)3)
+
+Since Wed 9 Dec the page logs a press that changes nothing (`orbiflow:ui-noop`). In two days it logged 85: 81
+false alarms on the catalog's key, which does act in a way the detector misses, and 4 real ones, three of them
+logged before he spoke of them. Nothing reads the log.
+
+**Done when** the catalog's false alarm is mended in the detector, and `node tools/dead-presses.mjs` lists the
+real ones of the last day by control, view and build, and exits 1 when there is one.
+
+### 7. The lab does what he does ((b)9)
+
+Long runs of Play held 16,768 of the iPad's 18,967 Play skips, and the lab holds Play for three seconds at
+most. No case of the lab has a zoom or a viscosity in its address; the laptop's worst view of that week stood at
+a zoom of 27.7.
+
+**Done when** `npm run eval:telemetry` takes its cases from the day before's attended skips at his own address,
+holds Play for 30 s and a flowing view for 60 s, drags with flings to rest, and sometimes opens two windows.
+
+### 8. A device tool refuses a locked or unknown device ((b)10)
+
+An unattended run must never act on a device in his hand.
+
+**Done when** each tool under `tools/perf/` and `tools/sync-android.mjs` that drives a device ends with a
+refusal, and a reason, when the device is locked or is not one it was told of; held by a unit test of the
+refusal with the device's answer faked.
+
+### 9. The picture's detectors tell a good moment from a bad one ((a)5)
+
+A detector of the right kind fired near 31 of his 78 picture complaints, where chance gives 29.8. The top bar
+said "sharp" at 11 of his 18 complaints of blur. The detector for a pixelated centre fires in 84.6 % of the
+laptop's interactive stretches; the ghosting detector is a formula on speed and reads no pixel.
+
+**Done when** the telemetry logs the grade the bar shows; the centre's detector is re-tuned against his notes;
+ghosting has a measure that reads pixels; and the three are tried against his complaints again, misses and
+false alarms both (principle 10). He judges the stills.
+
+### 10. The stills, each night, where he looks ((a)6)
+
+`tools/contact-sheet.mjs` makes them on demand. Twenty-one of his 78 picture complaints had no detector at all:
+until item 9 the cross-device look at the picture is by eye, and it should cost him a glance.
+
+**Done when** item 2's command makes the sheet at the views he used most the day before, and the sheet is
+published where his morning page links it.
+
+### 11. A place for his verdict ((c)2)
+
+His device ran 79 of 79 fixes; nothing records whether he judged them, and 34 of the 58 notes on faults he
+raised more than once came after an earlier note on the same fault had been reported built. Until there is a page with a tap, an entry of
+`REQUESTS.md` that claims a fix says what waits for his look (the address that opens the fixed view, and the
+device he spoke from), and his verdict is added to it when a later note gives one.
+
+**Done when** each fix that waits is listed with its link in one place he opens, and "gone", "still there" or
+"not looked" takes him one tap.
+
+### 12. One ledger, not broadcasts ((c)1)
+
+Ten interface notes and 12 of 47 spoken notes on speed reached no session. `REQUESTS.md` is the ledger's first
+form: every note of his once, with its telemetry (`tools/notes-telemetry.mjs`).
+
+**Done when** each note has, in one record, the session that owns it, the commit, the build, whether his
+device ran that build, and his verdict; and agents take notes from that record.
+
+## Waits on his word
+
+- **Targets** (the report's decision 1). His latest words set zero skips and pops except in the Jets, on the
+  laptop and the iPad. Open: judged on the lab's fixed cases or on his live use, and what the Jets' target is.
+- **Which machine runs item 2, and when**; and which of his devices may run the lab while he is not using
+  them, and in which hours (decision 2). Counting skips from outside the page ((a)2) waits on this.
+- **A display for the lab machine** (decision 3): its runs are headless.
+- **The pop meter's easing** while the picture slides under his hand: undo it, or count those pops apart
+  ((a)4).
+- **The words his notes left open** (decision 5; `DESIGN_PRINCIPLES.md`, "His to decide"): the mouse wheel,
+  zoom or turn; Play across a change of surface; whether a soft picture may show at all on a simple print; what
+  a print over its frame budget does.
+- **Whether the collector's source moves here** from `animated-groups-fable`.
+
+## Done
+
+- **Orbiflow's own name in the telemetry** (the report's decision 4; his word the same evening): `161e072`,
+  and `tools/telemetry-hosts.mjs` sees after a publish that both hosts report (`ce24481`).
+- **The ratchet** ((b)1, its first half): `tools/ratchet.mjs` (`f383d75`) and `test/check-baseline.json` (the
+  commit after it). A change may not add a failing check.
+- **One table of his screens** ((b)2, its first half): `tools/lib/devices.mjs`; `tools/contact-sheet.mjs`
+  reads it (`f383d75`).
+- **A commit says what it ran and what it answers** ((b)5): `.githooks/commit-msg`, turned on by `npm install`
+  (`f383d75`).
+- **His words before the telemetry** ((b)6): `tools/notes-telemetry.mjs` puts the device he names first
+  (`f383d75`).
+- **Ask once, pin the answer; the meter first** ((b)7, (b)8): rules in `AGENTS.md`, "Working without him".

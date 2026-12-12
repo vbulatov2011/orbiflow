@@ -58,7 +58,14 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
 - **Compare a failing check with `main`'s own run.** Under ten browsers the whole suite fails five to seven
   different timing checks a run on any tree, and a commit of another session can leave checks failing that it
   did not update (9 Dec: 43 of 2050 on `main`). Run `main`'s tree through the same check, compare the lists
-  sentence by sentence, and rerun a doubtful section alone on both.
+  sentence by sentence, and rerun a doubtful section alone on both. Since 11 Dec `node tools/ratchet.mjs` does
+  that comparison: it sets a run against the checks known to fail on `main` (`test/check-baseline.json`:
+  96 of 2185 that day), names the ones that are new, and runs a new one once more alone before it
+  counts (`AGENTS.md`, "Working without him").
+- **A whole run of the browser checks says nothing until it ends**: about 13 minutes with four workers on
+  the mini, and its lines come all at once. Send it to a file and go on with something else; when another
+  session's suite runs beside it, it takes longer and more of the timing checks fail, which is what the
+  baseline's "flaky" marks are for.
 - **After a rebase onto someone else's commit, look at the page.** On 9 Dec at 01:06 a commit raised the copies
   in a batch in one file while the shader still said 64. The Jets and the Fluid had no ink on every hyperbolic
   and flat surface, live, for twenty minutes. Open the built page in real time on a hyperbolic and a flat

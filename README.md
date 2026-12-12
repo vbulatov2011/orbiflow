@@ -29,8 +29,10 @@ orbiflow/
 │   └── vendor/               # Self-contained vendored math, motion, sym, zipper & folding modules
 ├── tools/                    # Build pipeline, browser checks, perceptual audit, and perf harnesses
 │   ├── build.mjs             # Unified single-file HTML bundler (esbuild, no MathJax)
-│   ├── lib/                  # Shared esbuild & Playwright resolvers
+│   ├── lib/                  # Shared esbuild & Playwright resolvers; devices.mjs, the one table of his screens
 │   ├── check.mjs             # Full headless Chrome end-to-end verification suite
+│   ├── ratchet.mjs           # The same, held: a failure that test/check-baseline.json does not name is refused
+│   ├── contact-sheet.mjs     # A still of every print at each of his screens (tools/lib/devices.mjs), both themes
 │   ├── jitter-120hz-check.mjs
 │   ├── perceptual-audit.mjs
 │   ├── jets-sweep.mjs        # Every slider of every surface, end to end: does a jet jump? (no browser)
@@ -95,6 +97,8 @@ Pushes to `main` touching `docs/**` deploy automatically via `.github/workflows/
 ## Before changing the page
 
 Read [DESIGN_PRINCIPLES.md](DESIGN_PRINCIPLES.md): twelve rules, each with the requests that kept coming back as its reason, and a table of what a new print, chart, surface, pane, control or gesture must have before it ships. [LESSONS.md](LESSONS.md) has what building the page taught (reading his notes, checking a change, measuring motion, the hyperbolic numerics). [REQUESTS.md](REQUESTS.md) records his asks as he makes them; a spoken note goes in with the telemetry of its minutes, which `node tools/notes-telemetry.mjs` writes ([AGENTS.md](AGENTS.md), "His notes and the telemetry").
+
+[AGENTS.md](AGENTS.md), "Working without him", has the rules that keep him out of the loop: a change may not add a failing browser check (`node tools/ratchet.mjs`, against `test/check-baseline.json`), a commit says what it ran and what it answers (`npm install` turns the hook on), and a check stands at one of his screens (`tools/lib/devices.mjs`; `node tools/contact-sheet.mjs` for the stills). [QUEUE.md](QUEUE.md) is the work that waits for no word of his, in order, and what waits on his word.
 
 The slider sweeps need no browser: `node tools/jets-sweep.mjs [--only 3333,oo]` and `node tools/waves-sweep.mjs` take every slider of every pre-coded surface end to end and exit 1 if something jumped; `node tools/steady.mjs '<address>'` does the same for the Voronoi's rims on one surface.
 

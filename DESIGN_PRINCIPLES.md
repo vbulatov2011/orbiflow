@@ -298,6 +298,10 @@ had, and his 13 asks for a sweep.
 - Today: `npm test` (`node --test`, 153 files), `npm run check` (`tools/check.mjs`: the built page in a browser,
   a section a note) and the tools above. When you add a member, add it to each of those lists by hand in the same
   commit, and say in the report which ones you ran.
+- Today, since 11 Dec: `tools/ratchet.mjs` runs the browser checks against the ones known to fail on `main`
+  (`test/check-baseline.json`) and refuses a new failure; `tools/contact-sheet.mjs` takes the page's own list of
+  prints (`orbiflow.state().listed`) for its first surface, so a print added to the page is in the stills the same
+  day (one surface and one chart: not yet the grid).
 - Not built: one grid runner that reads surface × print × chart from the page (`orbiflow.famous.tree()`,
   `orbiflow.state().listed`, the chart lists) and takes each cell through the motions (rest, drag, fling, zoom
   through every quality threshold, each slider end to end, Play for ten seconds, a generator's click, a switch of
@@ -567,10 +571,13 @@ of the 19; the rest are his choices of where a thing goes).
 
 **How to hold it.**
 
-- Today: per note, in `tools/check.mjs`.
+- Today: per note, in `tools/check.mjs`. His screens are one table, `tools/lib/devices.mjs` (five devices, and
+  the page's sizes in Spacesheep's frame), and `tools/contact-sheet.mjs` makes a still of every print at each of
+  them, in both themes, and fails on a page that runs off the side. The checks of `tools/check.mjs` still have
+  sizes of their own (`QUEUE.md`, item 4).
 - Not built: a check that walks every pane and sheet in every state (a cut open, Unfold open, each picker open)
-  at his three sizes and fails on a visible sentence outside the ⓘ cards, on a target under 44 px, on a control
-  out of sight, and on a control that moved when the pane changed.
+  at his sizes (that table) and fails on a visible sentence outside the ⓘ cards, on a target under 44 px, on a
+  control out of sight, and on a control that moved when the pane changed.
 
 <a id="why-10"></a>
 ### Why 10. The meter agrees with his eye
@@ -606,6 +613,9 @@ before the top line was trusted; and the notes on each new layer.
   test), fix it, read the meter clean on his device.
 - Check the build in the episode before you change anything: a tab on an old build is not a fault of the new
   one.
+- His words name the device and the view before the telemetry does: `tools/notes-telemetry.mjs` puts the views of
+  the device he names first, and says when that device reported nothing in those minutes.
+- After a publish, `tools/telemetry-hosts.mjs` sees that the page reports from both of its hosts.
 - Not built: a table of meter × layer and pane saying what each meter watches, checked by a test, so that a new
   layer is a column that must be filled; the false alarms of 8 Dec as cases of that test.
 
@@ -640,7 +650,12 @@ work), and the repeats that are one device's.
   moved by nothing here: say so in the first line of the report, not the last.
 - An approval is the cheapest test he will ever hand over. Pin it in `test/` or as a section of
   `tools/check.mjs` the day he says it, with his words and the date beside it.
-- Not built: the pins as a suite of their own, run after every rebase onto `main`.
+- Today, since 11 Dec: `tools/ratchet.mjs` holds every browser check, the pins among them: a failure that
+  `test/check-baseline.json` does not name is refused. Run the sections a change touches before a push, and
+  all of it before a build is stamped. An entry of `REQUESTS.md` that says a fault is fixed ends with "Waiting
+  for his look", and takes "His verdict" when a later note gives one.
+- Not built: the pins as a short suite of their own; one place where he gives his verdict on a fix with a tap
+  (`QUEUE.md`, item 11).
 
 ## Rules of the picture from before the notes
 

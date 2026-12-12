@@ -19,8 +19,9 @@ export const keyOf = (section, what, nth = 0) => `${section}${SEP}${what}${nth ?
 export function parseRun(text) {
   const checks = [], sections = [], seen = new Map();
   let section = '', said = '';
-  for (const raw of String(text || '').split('\n')) {
-    const line = raw.replace(/\r$/, '');
+  const all = String(text || '').split('\n');
+  for (let li = 0; li < all.length; li++) {
+    const line = all[li].replace(/\r$/, '');
     if (line.startsWith('# ')) {
       const name = line.slice(2).trim();
       // (a line of a tool around the run, such as "# check exit 1", is not a section: sections come before checks)
@@ -35,13 +36,16 @@ export function parseRun(text) {
     let what = (cut < 0 ? m[2] : m[2].slice(0, cut)).trim();
     const more = cut < 0 ? '' : m[2].slice(cut + 2).trim();
     let sec = section || WHOLE;
-    if (what === 'no error was logged') sec = WHOLE;                       // the run's own last check
     const threw = /^section "(.*)" (threw|worker exited \(.*\)|missing result)$/.exec(what);
     if (threw) { sec = threw[1]; what = `the section ${threw[2].replace(/ \(.*\)$/, '')}`; }
     const base = keyOf(sec, what), nth = seen.get(base) || 0;
     seen.set(base, nth + 1);
     checks.push({ section: sec, what, more, status, key: keyOf(sec, what, nth) });
   }
+  // (the run's own last check, "no error was logged", is the last line of checks before the count, with the
+  //  lines of an error's stack between them when it fails; a section may say the same words of itself)
+  const last = checks[checks.length - 1];
+  if (said && last && last.what === 'no error was logged') { last.section = WHOLE; last.key = keyOf(WHOLE, last.what); }
   return { checks, sections, total: checks.filter((c) => c.status !== 'n/a').length, failed: checks.filter((c) => c.status === 'FAIL').length, said };
 }
 
@@ -55,8 +59,10 @@ export const baselineKeys = (baseline) => new Map(((baseline && baseline.failing
  *   mended   named, in a section that ran, and passing now: to be taken out of the baseline
  *   gone     named, in a section that ran, and no such check any more (renamed or removed): to be looked at
  *   quiet    named as flaky and passing now: left in
+ * `whole` says that every section ran: only then is the run's own last check ("no error was logged") judged as
+ * mended, since a few sections that log no error say nothing of the rest.
  */
-export function compare(run, baseline) {
+export function compare(run, baseline, { whole = true } = {}) {
   const named = baselineKeys(baseline), ran = new Set(run.sections), now = new Map(run.checks.map((c) => [c.key, c]));
   const fresh = [], known = [], mended = [], gone = [], quiet = [];
   for (const c of run.checks) {
@@ -64,7 +70,7 @@ export function compare(run, baseline) {
     (named.has(c.key) ? known : fresh).push(c);
   }
   for (const [key, e] of named) {
-    if (!(ran.has(e.section) || (e.section === WHOLE && run.said))) continue;
+    if (!(ran.has(e.section) || (e.section === WHOLE && run.said && whole))) continue;
     const c = now.get(key);
     if (!c) gone.push(e);
     else if (c.status === 'ok') (e.flaky ? quiet : mended).push(e);
@@ -116,7 +122,7 @@ export function report(run, verdict, { baselinePath = 'test/check-baseline.json'
   const list = (title, items, more) => {
     if (!items.length) return;
     lines.push(title);
-    for (const c of items) lines.push(`  - [${short(c.section, 70)}] ${short(c.what, 200)}${more && c.more ? `  (${short(c.more, 160)})` : ''}`);
+    for (const c of items) lines.push(`  - [${short(c.section, 70)}] ${short(c.what, 200)}${more && c.more ? `  ${c.more.startsWith('(') ? short(c.more, 160) : `(${short(c.more, 160)})`}` : ''}`);
   };
   list(`NEW failures (${verdict.fresh.length}): a change may not add one. Mend it, or the change does not ship.`, verdict.fresh, true);
   list(`mended (${verdict.mended.length}): named in the baseline and passing now; run with --tighten to take them out`, verdict.mended);

@@ -13,6 +13,11 @@ within four minutes (the device, the build, the views his hand was on, their ski
 of his view, the command that replays the nearest episode). Keep that block in the entry, and read the build in
 it before the complaint. `AGENTS.md`, "His notes and the telemetry", has the commands.
 
+**A fix waits for his look.** An entry that says a fault is fixed ends with **Waiting for his look**: the address
+that opens the fixed view, and the device he spoke from. When a later note of his says that it is gone, or still
+there, **His verdict** is added to the entry, with the date. On the old page his device ran 79 of 79 fixes, and
+nothing recorded whether he had judged them (`AGENTS.md`, "Working without him").
+
 Until the move of Fri 11 Dec 2026 the record is the old repository's [`REQUESTS.md`][old]: 156 entries, from
 29 Nov to 11 Dec. His spoken notes are quoted only where they are about the page.
 
@@ -206,6 +211,11 @@ in this repository. `tools/notes-telemetry.mjs` writes its entries that way, and
 **His to judge.** Whether this page should report as a page of its own (its episodes would then stand apart from
 the old page's in the dashboard): he said yes that evening. Whether the collector's source should move to this
 repository: still his.
+
+**Waiting for his look** (he spoke from the iPad): the collector's dashboard,
+`https://fn-telemetry.mathornament.workers.dev/`, with its Page filter on Orbiflow. An episode of build `161e072`
+or later has links that open this page, on GitHub Pages and on Spacesheep, and the replay command of this
+repository.
 
 ## Fri 11 Dec 2026, 15:13 to 15:16, spoken: the Clocks are "low quality", and "obviously broken" on `ooo`
 
@@ -473,9 +483,12 @@ GitHub Pages still read `page: 'cut'` in the collector, which cannot tell them f
 (`git cat-file -e <buildId>` here), and `tools/notes-telemetry.mjs` asks it. Nothing in the API was taken away:
 it answers with a visitor's address and place as before, at his word.
 
-**Not tried.** His own devices: the episodes above came from a headless Chrome on the mini. His iPad, phones
-and laptop run the same code, and their episodes read `app=orbiflow` from the first page load of the new build.
-Safari. A browser with storage switched off.
+**His own devices, an hour later.** At 18:41 the collector held 56 episodes from his iPad's Chrome on GitHub
+Pages at build `0249308`, each with `app: 'orbiflow'` and `page: 'orbiflow'`. From the Spacesheep copy no
+device of his had reported yet under the new name: there the proof is the headless check above.
+
+**Not tried.** Safari. A browser with storage switched off. His phones and his laptop had not loaded a build
+with the new name when this was written.
 
 ## Fri 11 Dec 2026, typed in a session, smoother scrolling across devices
 
@@ -634,3 +647,72 @@ three runs, with 75 skips on each side.
 | 9 · Layout | Checked the meter at narrow widths and the live page at phone and desktop widths. No wording changed. |
 | 10 · Meter | Checked scalar readings against full reports, Pixel skips against Android presentation times, and live posts on both hosts. |
 | 11 · Devices and regression tests | Pinned the filter delay in tests and repeated the Pixel and M5 runs after integration. The iPad check used emulation. |
+
+## Fri 11 Dec 2026, typed in a session: the meta-analysis's findings, brought into this repository
+
+*"Incorporate the things I found in https://spacesheep.dev/@yaroslavvb/orbiflow-meta-analysis into new Orbiflow
+repo. I want to make sure the development continues without so much human intervention. Also, surface the things
+for me to pay attention to/change in my approach"*
+
+(The page he names is his own copy of the meta-analysis. Its public copy is
+`docs/reports/why-you-find-problems-first/`, and everything here leans on that copy alone.)
+
+**The class.** Not one fault: every change any agent makes here from now on. What a change runs before it is
+pushed, what its commit says, at which sizes a check stands, whose words name the device, how a fix is closed,
+and where work comes from when he has not spoken.
+
+**Built.**
+
+- **A change may not add a failing check** (the report's (b)1). `tools/ratchet.mjs` (`tools/lib/ratchet.mjs`,
+  `test/ratchet.test.js`) runs `tools/check.mjs`, or reads a saved run, and refuses a failure that
+  `test/check-baseline.json` does not name; a new failure is run once more alone before it counts; `--tighten`
+  takes out what passes again. `tools/check.mjs` prints each section's name before its lines, which is how one
+  check is told from another; `--list` prints the baseline by section, the largest group first. The first
+  baseline names 103 checks: the 96 of 2,185 that failed in the whole run of build
+  `0249308`, and seven that passed in it and had failed in a run of the build before. Eleven are marked
+  flaky: they fail by turns, and stay named while they pass.
+- **A commit says what it ran and what it answers** ((b)5): `.githooks/commit-msg` asks a commit that changes
+  `src/`, `tools/`, `test/`, `cards/` or `data/` for a `Checks:` and an `Answers:` line; `npm install` turns it
+  on in a clone (`package.json`, "prepare"), and so does `npm run hooks`.
+- **One table of his screens** ((b)2): `tools/lib/devices.mjs`, his five devices at the sizes they reported to
+  the telemetry and the page's sizes in Spacesheep's frame. `tools/contact-sheet.mjs` reads it: a still of every
+  print the page lists, at each of them, in both themes, on one page, failing when a page runs off the side
+  ((a)6, on demand).
+- **His words before the telemetry** ((b)6): `tools/notes-telemetry.mjs` puts the views of the device his words
+  name first, takes the nearest episode from them, and says when that device reported nothing in those minutes.
+- **The rules** ((b)3, (b)4, (b)7, (b)8, (c)2): `AGENTS.md`, "Working without him", ten of them, each with the
+  number that is its reason. A fix that waits for his look, and his verdict, are parts of an entry here (this
+  file's head). `DESIGN_PRINCIPLES.md`: the "Today" lines of principles 1, 9, 10 and 11.
+- **The queue**: [`QUEUE.md`](QUEUE.md), the work that waits for no word of his, in order, each item with the
+  number that is its reason and what makes it done; what waits on his word; what is done.
+- `test/ahead.test.js`, a unit test that failed about one run in three on a busy machine, waits for the
+  frame's task by a whole turn of the loop.
+
+**Tried.**
+
+- Units: 1,517 of 1,517 on the Intel.
+- The whole browser check three times on the mini with four workers (100 and 95 of 2,183 failing in two runs of
+  build `161e072`, nine of them failing in one run and not the other; 96 of 2,185 at build `0249308`). The
+  ratchet on the last of them: 96 fail, each named, and it ends 0.
+- With one passing check broken on purpose in a copy of a saved run, the ratchet named that check NEW and ended
+  1, and listed a check mended on purpose as mended. Live on the mini, on the section "the commas drawn round":
+  against the baseline five fail, each is named, and it ends 0; against an empty list the five are new, are run
+  once more alone, fail again, and it ends 1.
+- The hook refused the first message of the commit that brought it, which had neither line; its four tests make
+  a repository of their own and try it there.
+- The contact sheet on the mini: 90 stills of build `0249308` (five devices, two themes, the eight prints the
+  page lists on `3333` and its 3D tab), none off the side of its screen, no error logged; four of them looked
+  at.
+- `tools/notes-telemetry.mjs` on his notes of that afternoon: his note of 15:36 names the iPad, and the iPad's
+  views come first in its entry.
+
+**Not built:** `QUEUE.md`, items 1 to 12. The first is the largest: the 96 checks that fail on main are named
+and held, and not yet mended (`node tools/ratchet.mjs --list`). Nothing runs the ratchet by itself after a push
+or at night (item 2): until then it runs when an agent runs it.
+
+**Not tried.** His devices: every still and every check here is Chromium on the mini at his sizes. WebKit. The
+hook in the other agents' own ways of committing (it is turned on by `npm install` in a clone, or by hand).
+
+**His to judge.** `QUEUE.md`, "Waits on his word". And of what was built: that a commit of the page is refused
+without its two lines; that a whole run, about 13 minutes, is asked for before a build is stamped;
+the ten rules' wording.
