@@ -6,6 +6,7 @@ Interactive 2D orbifold flow and symmetry explorer — incompressible orbifold N
 - **Spacesheep:** https://spacesheep.dev/@yaroslavvb/orbiflow
 - **Telemetry:** https://fn-telemetry.mathornament.workers.dev/
 - **Reports:** [Why you find the problems before the checks do](https://yaroslavvb.github.io/orbiflow/reports/why-you-find-problems-first/) (a meta-analysis, Fri 11 Dec 2026)
+- **The making of Orbiflow:** https://yaroslavvb.github.io/orbiflow/making-of/ (every prompt in order, with its session and commits; [below](#the-making-of-orbiflow))
 
 ## Repository Layout
 
@@ -49,6 +50,7 @@ orbiflow/
 └── docs/                     # Canonical built output served by GitHub Pages
     ├── index.html
     ├── orbiflow-coi-sw.js
+    ├── making-of/            # The making of Orbiflow and its replay files (generated in gyroscope, never by hand)
     └── .nojekyll
 ```
 
@@ -106,3 +108,7 @@ The slider sweeps need no browser: `node tools/jets-sweep.mjs [--only 3333,oo]` 
 ## History
 
 Until Fri 11 Dec 2026 this was the Fenchel–Nielsen page of [animated-groups-fable](https://github.com/yaroslavvb/animated-groups-fable) (`standalone/fenchel-nielsen`). It was frozen that evening: all work goes on here. That folder's README holds the reasons for how each part works, and its `REQUESTS.md` every ask until the move. [LESSONS.md](LESSONS.md), section 7, lists what stayed there.
+
+## The making of Orbiflow
+
+[The making of Orbiflow](https://yaroslavvb.github.io/orbiflow/making-of/) tells how this app was made under both its names: every prompt and voice note of his in time order, each with the agent session that took it and the commits it led to. Beside it, [`prompts.json`](https://yaroslavvb.github.io/orbiflow/making-of/prompts.json) and [`prompts.md`](https://yaroslavvb.github.io/orbiflow/making-of/prompts.md) hold the same asks for a model to replay, and the page's "Rebuild it" section says how. His reason, Fri 11 Dec 2026: "in a year, when new models come out, I want to point it to this page, and it will rerun all the prompts to make a better app from scratch." `docs/making-of/` is generated: never edit it by hand ([AGENTS.md](AGENTS.md), "The making of Orbiflow").
