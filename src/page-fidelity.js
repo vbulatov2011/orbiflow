@@ -319,12 +319,19 @@ export function createPageFidelity(deps) {
     return snap;
   }
 
+  function readWavesGl(fluid) {
+    const wGl = fluid?.apiSlice?.()?.waves?.()?.gl || null;
+    if (!wGl) return { wGl: null, wStats: null, wBlur: null };
+    const wStats = typeof wGl.stats === 'function' ? wGl.stats() : wGl;
+    const wBlur = typeof wGl.blurInfo === 'function' ? wGl.blurInfo() : wStats;
+    return { wGl, wStats, wBlur };
+  }
+
   function activeGpuMetrics() {
     const fluid = getFluid(), disc = getDisc();
     if (fluidy() && fluid?.hasDomain?.() && fluid?.isActive?.()) {
       if (fluid.isWaves?.()) {
-        const wGl = fluid.apiSlice?.()?.waves?.()?.gl;
-        const wStats = typeof wGl?.stats === 'function' ? wGl.stats() : null;
+        const { wGl, wStats } = readWavesGl(fluid);
         return {
           source: 'waves-gl', gpuMs: Number.isFinite(wGl?.ms) ? wGl.ms : 0,
           fboPasses: Number.isFinite(wStats?.fboPasses) ? wStats.fboPasses : 0,
@@ -505,9 +512,7 @@ export function createPageFidelity(deps) {
       });
       const ghostStepPx = Math.max(camMotion.flowPx, camMotion.zoomPx);
       if ((fstate.didMove || fstate.zoomChanged) && (ghostStepPx > 0.1 || fstate.zoomChanged)) {
-        const wGl = isFluidNow && fluid.isWaves?.() ? fluid.apiSlice?.()?.waves?.()?.gl : null;
-        const wBlur = typeof wGl?.blurInfo === 'function' ? wGl.blurInfo() : null;
-        const wStats = typeof wGl?.stats === 'function' ? wGl.stats() : null;
+        const { wStats, wBlur } = (isFluidNow && fluid.isWaves?.()) ? readWavesGl(fluid) : { wStats: null, wBlur: null };
         const bInfo = (paneBridge.on && pane?.state().glInfo) ? pane.state().glInfo : (wBlur || disc.blurInfo?.());
         const flStats = fstate.fluidShutNow && fluid.stats ? fluid.stats() : null;
         const fluidTaps = flStats ? (flStats.flowTaps?.effective || flStats.flowTaps?.n2 || flStats.shut?.taps || 8) : (wBlur ? (wBlur.effectiveTaps || wBlur.blurTaps || wStats?.shutTaps || 0) : 0);
@@ -650,9 +655,7 @@ export function createPageFidelity(deps) {
           if (fidelity.hasPendingReadback()) scheduleFidelityReadback(hadQualityTransition);
         } else skippedIdleFidelity = true;
       } else if (isWavesNow) {
-        const wGlProbe = fluid.apiSlice?.()?.waves?.()?.gl;
-        const wBlurProbe = typeof wGlProbe?.blurInfo === 'function' ? wGlProbe.blurInfo() : null;
-        const wStatsProbe = typeof wGlProbe?.stats === 'function' ? wGlProbe.stats() : null;
+        const { wStats: wStatsProbe, wBlur: wBlurProbe } = readWavesGl(fluid);
         maybeScheduleNonFluidProbe({
           source: print ? print.kind : 'waves', renderPath: 'waves-gl',
           moving: !!(fstate.didMove || fstate.zoomChanged || slidingNow || fstate.fluidRunning),

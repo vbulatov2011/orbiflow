@@ -3691,19 +3691,24 @@ test('3D ghosting across all 3D panes (#c3, #unfc, #zipc), zoom cadence jerks vs
   assert.ok((pf.getSkipLog().flush('manual')?.fidelity?.ghostFrames || 0) > 0, '3D + Peirce ghosting recorded on skipLog episode');
   pf.getSkipLog().close();
 
-  // 4. waves-gl telemetry forwarding (gpuMetrics + shutter blurInfo)
+  // 4. waves-gl telemetry forwarding with plain stats object at waves().gl (matching fluid-loop.js:1548,1571)
+  const wavesFstate = { didMove: true, zoomChanged: false, hadSlide: false, hadPhase: false, restSnap: false, drewNonFluid2: false, drewSurface3: false };
+  const wavesCamAcc = createCameraAccumulator();
+  const wavesPan = [0, 0];
+  const wavesModel = { kind: 'S', st: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1], peircePan: wavesPan } };
+  wavesCamAcc.resetFidelity({ sphereView: wavesModel.st.view, peircePan: [0, 0] });
   const pfWaves = createPageFidelity({
     rootEl, fpsBtn: null, fpsCanvas: null, c2El: { width: 800, height: 600 }, c3El,
-    isDark: () => false, getModel: () => sphereModel, getPrint: () => ({ kind: 'waves' }),
-    getDisc: () => ({ moving: () => false, holding: () => false, rect: () => ({ width: 800, height: 600 }) }),
+    isDark: () => false, getModel: () => wavesModel, getPrint: () => ({ kind: 'waves' }),
+    getDisc: () => ({ moving: () => false, holding: () => false, Rpx: () => 280, rect: () => ({ width: 800, height: 600 }), blurInfo: () => ({ blurActive: false }), marksShown: () => ({ off: true }) }),
     getFluid: () => ({
-      hasDomain: () => true, isActive: () => true, isWaves: () => true,
+      hasDomain: () => true, isActive: () => true, isWaves: () => true, isRunning: () => true, consumeTransitions: () => [],
       apiSlice: () => ({
         waves: () => ({
           gl: {
             ms: 1.5, w: 800, h: 600, frames: 12,
-            stats: () => ({ shutTaps: 6, blurActive: true, blurTaps: 6, blurPasses: 1, blurJitter: true, fboPasses: 3, compiles: 0, totalCompiles: 4, fboAllocs: 0, totalFboAllocs: 2 }),
-            blurInfo: () => ({ blurActive: true, blurTaps: 6, effectiveTaps: 6, blurPasses: 1, blurJitter: true }),
+            shutTaps: 90, blurActive: true, blurTaps: 90, effectiveTaps: 90, blurPasses: 2, blurJitter: false,
+            fboPasses: 3, compiles: 0, totalCompiles: 4, fboAllocs: 0, totalFboAllocs: 2,
           },
         }),
       }),
@@ -3711,21 +3716,31 @@ test('3D ghosting across all 3D panes (#c3, #unfc, #zipc), zoom cadence jerks vs
     getChainGl: () => null, getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1 }), hz: () => 60, div: () => 1 }),
     getStage: () => ({ loopState: () => ({ animating: false }), veiled: () => ({ on: false, frames: 0 }) }),
     getPaneBridge: () => ({ on: false, getGl: () => null }), getPane: () => null,
-    getPlayCtrl: () => ({ getPlay: () => null }), getFluidInitStats: () => null,
-    getFstate: () => fstate, getLodGov: () => ({ drsTier: 0, justRestored: false }),
+    getPlayCtrl: () => ({ getPlay: () => ({ kind: 'go' }) }), getFluidInitStats: () => null,
+    getFstate: () => wavesFstate, getLodGov: () => ({ drsTier: 0, justRestored: false }),
     getGlide: () => null, getPendingSlide: () => null, getSlideUntil: () => 0,
     getSlideSettleFrames: () => 0, decSlideSettleFrames: () => {}, getFrameDrawCount: () => 12,
     getLastFrameBlurred: () => false, getLastWheelAt: () => -1e9, isInTick: () => false,
-    isShown2: () => true, isShown3: () => false, fluidy: () => true, activeChart: () => 'globe',
+    isShown2: () => true, isShown3: () => false, fluidy: () => true, activeChart: () => 'peirce',
     isRosette: () => false, getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null,
     getLpPanY: () => 0, getTimes: () => ({}), fitMain: () => {}, request: () => {},
   });
   const wGm = pfWaves.activeGpuMetrics();
   assert.equal(wGm.source, 'waves-gl');
-  assert.equal(wGm.shutTaps, 6);
+  assert.equal(wGm.shutTaps, 90);
   assert.equal(wGm.fboPasses, 3);
   assert.equal(wGm.totalCompiles, 4);
   assert.equal(wGm.totalFboAllocs, 2);
+
+  // Feed 8x Play motion through afterFrameFidelity: plain stats blurPasses=2 + blurTaps=90 covers shutter cleanly (0 ghostFrames)
+  for (let i = 0; i < 6; i++) {
+    wavesPan[0] += 0.14;
+    pfWaves.afterFrameFidelity(
+      { t: 9000 + i * 16.67, dtSec: 1 / 60, pace: { hz: 60, div: 1 } },
+      { blurNow: false, activeDraw: true, camAcc: wavesCamAcc, cameraSnap: { sphereView: wavesModel.st.view, peircePan: [...wavesPan] } },
+    );
+  }
+  assert.equal(pfWaves.fidelity.get().ghost.ghostFrames, 0, '2-pass 90-tap waves shutter in plain waves().gl stats attenuates Play ghosting');
 
   pf.meter.clearSurfaceProbe();
   pf.meter.clearFidelityReadbackTimer();
