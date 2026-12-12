@@ -2733,6 +2733,11 @@ pencil's line gone at 2.70 s. With it, on the mini, the sections of "Time + Colo
 prints, Time + Color, the pencil on the mirror's ½: the line comes and goes by itself. On the laptop: the mouse on a
 row, a click on a value, and the mouse off the card at once: the line goes with it.
 
+**Live** (Sat 12 Dec 2026, 07:21, build `27c5d9e` on both hosts; the Spacesheep space's version `42f2409c2e3b`).
+GitHub Pages byte for byte. Against the live address, on the mini: the section of the class and the section of the
+notes of 20:22 to 22:06, 15 of 15. `node tools/telemetry-hosts.mjs --build 27c5d9e`: both hosts report as
+Orbiflow.
+
 ## Fri 11 Dec 2026, 20:22 and 20:42, spoken: Play's long-hold menu is too wordy; keep the pace and the direction
 
 > Feedback for OrbiFlow. [simplify|it|∅] the menu I get when doing long hold on play. I, think I just need the
