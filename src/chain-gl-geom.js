@@ -493,6 +493,32 @@ export function buildHypFillMeshData(poly) {
   return { data: new Float32Array(verts), vertCount: verts.length / 8 };
 }
 
+/** How many pieces of curve a ladder's point leads (the other figures': 8, of half as many points). */
+const LADDER_SUB = 4;
+/**
+ * The triangles of a ladder of N points round its outline, rung by rung: [indices], each triangle run the way the
+ * outline runs. `curved`: the points are those of the curve drawn through the ladder's own (buildCommaMeshData:
+ * LADDER_SUB of them for each, the first of each half way from the point before), so that the point q stands
+ * across from the point N - q, and the points 0 and N / 2 are the figure's two ends; else across from N - 1 - q.
+ * `turned`: the points were put the other way round after the ladder was made.
+ */
+export function ladderTris(N, curved, turned) {
+  const tris = [];
+  // (in the order the ladder was made in; a triangle (a, b, c) there is (a, c, b) of the turned outline)
+  const at = (q) => (turned ? N - 1 - q : q);
+  const put = (a, b, c) => { if (turned) tris.push(at(a), at(c), at(b)); else tris.push(a, b, c); };
+  if (curved) {
+    const h = N >> 1;
+    put(0, 1, N - 1);
+    for (let q = 1; q < h - 1; q++) { put(q, q + 1, N - q - 1); put(q, N - q - 1, N - q); }
+    put(h - 1, h, h + 1);
+  } else {
+    const h = N >> 1;
+    for (let k = 0; k < h - 1; k++) { put(k, k + 1, N - 2 - k); put(k, N - 2 - k, N - 1 - k); }
+  }
+  return tris;
+}
+
 export function buildCommaMeshData(polys, C, isHyp, smooth = true) {
   const verts = []; // 8 floats per vert: pos(3), out(3), meta(2: extrude, alpha)
   const C0 = C[0], C1 = C[1], C2 = C[2], C3 = C[3], C4 = C[4], C5 = C[5], C6 = C[6], C7 = C[7], C8 = C[8];
@@ -513,7 +539,16 @@ export function buildCommaMeshData(polys, C, isHyp, smooth = true) {
   for (let pi = 0; pi < polys.length; pi++) {
     const poly = polys[pi];
     if (!poly || poly.length < 3) continue;
-    const keep = smooth ? commaRoundKeep(poly, isHyp) : null;
+    // A LADDER (motifs.js, buildCommaPoly): the outline's point k stands across the figure from its point n - 1 - k.
+    // Such a figure is cut into triangles rung by rung, and no triangle has a side longer than the figure is wide.
+    // Any other is cut by its corners (earClip2D), as they lie in the disc round its own middle; a comma, which is
+    // no star, then had triangles with a side as long as itself, and such a triangle is not that triangle in the
+    // half plane or far from the middle: a straight facet stood across the comma's hollow side, the larger the
+    // closer he looked (his note of Fri 11 Dec 2026, 15:38, of 23∞ in the half plane at five times: "I just zoomed
+    // in on the commas visualization and it looks a little blocky").
+    const ladder = poly.half > 0 && poly.length === 2 * poly.half;
+    // (a ladder keeps all its points, so that they stay in pairs; its curve has half as many pieces a point)
+    const keep = smooth && !ladder ? commaRoundKeep(poly, isHyp) : null;
     const m = keep ? keep.length : poly.length;
     const bx = [], by = [];
     for (let i = 0; i < m; i++) {
@@ -523,7 +558,7 @@ export function buildCommaMeshData(polys, C, isHyp, smooth = true) {
     }
     const rawX = [], rawY = [];
     if (smooth && m >= 3) {
-      const SUB = 8;
+      const SUB = ladder ? LADDER_SUB : 8;
       for (let i = 0; i < m; i++) {
         const prev = i === 0 ? m - 1 : i - 1, next = i + 1 === m ? 0 : i + 1;
         const ax = 0.5 * (bx[prev] + bx[i]), ay = 0.5 * (by[prev] + by[i]);
@@ -538,15 +573,15 @@ export function buildCommaMeshData(polys, C, isHyp, smooth = true) {
     } else {
       for (let i = 0; i < m; i++) { rawX.push(bx[i]); rawY.push(by[i]); }
     }
-    // Deduplicate consecutive identical points
+    // Deduplicate consecutive identical points (a ladder keeps them: its points are counted in pairs)
     const xs = [], ys = [];
     for (let i = 0; i < rawX.length; i++) {
       const px = rawX[i], py = rawY[i];
       const n = xs.length;
-      if (n > 0 && Math.hypot(px - xs[n - 1], py - ys[n - 1]) < 1e-7) continue;
+      if (!ladder && n > 0 && Math.hypot(px - xs[n - 1], py - ys[n - 1]) < 1e-7) continue;
       xs.push(px); ys.push(py);
     }
-    while (xs.length > 2 && Math.hypot(xs[0] - xs[xs.length - 1], ys[0] - ys[ys.length - 1]) < 1e-7) {
+    while (!ladder && xs.length > 2 && Math.hypot(xs[0] - xs[xs.length - 1], ys[0] - ys[ys.length - 1]) < 1e-7) {
       xs.pop(); ys.pop();
     }
     const N = xs.length;
@@ -557,7 +592,8 @@ export function buildCommaMeshData(polys, C, isHyp, smooth = true) {
       const j = i + 1 === N ? 0 : i + 1;
       area += xs[i] * ys[j] - xs[j] * ys[i];
     }
-    if (area < 0) { xs.reverse(); ys.reverse(); }
+    const turned = area < 0;
+    if (turned) { xs.reverse(); ys.reverse(); }
     const pts3 = new Array(N);
     const out3 = new Array(N);
     const enx = new Float64Array(N), eny = new Float64Array(N);
@@ -575,7 +611,7 @@ export function buildCommaMeshData(polys, C, isHyp, smooth = true) {
       if (nl > 1e-5) { nx /= nl; ny /= nl; } else { nx = enx[i]; ny = eny[i]; }
       out3[i] = liftPt(xs[i] + eps * nx, ys[i] + eps * ny);
     }
-    const tris = earClip2D(xs, ys);
+    const tris = ladder ? ladderTris(N, smooth && m >= 3, turned) : earClip2D(xs, ys);
     for (let t = 0; t < tris.length; t += 3) {
       const a = tris[t], b = tris[t + 1], c = tris[t + 2];
       pushV(pts3[a], pts3[a], 0, 1);
