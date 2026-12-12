@@ -187,7 +187,8 @@ that notes opening "feedback for Fenchel–Nielsen" are still taken.
 `reproUrls` of an episode, the replay command in `/agent.md`, in `/agent.json` and in an episode's brief, and the
 dashboard's buttons and links. And both hosts of this page, GitHub Pages and Spacesheep.
 
-**Read, not built.** The collector makes all of them from two fixed addresses and one fixed path, the old
+**Read** (built the same evening, at his answer: the last entry of that day, "Orbiflow is a page of its own
+to the collector"). When he spoke, the collector made all of them from two fixed addresses and one fixed path, the old
 page's: `GH_BASE_CUT` and `SPACESHEEP_BASE` in its `src/stats-episodes.js`, the command in four places of
 `src/stats-episodes.js` and `src/stats-reports.js`, and five places in `public/index.html`. Episode 11688 above,
 made on this page, comes with `reproUrls` to `…/animated-groups-fable/fenchel-nielsen-cut.html` and to the old
@@ -198,12 +199,13 @@ own, or a field beside it), and the collector chooses its addresses and its comm
 ones for the old page. The collector's source is in the old repository (`standalone/fenchel-nielsen-telemetry`)
 and is deployed from there by hand.
 
-**Until then.** A build is this page's when `git cat-file -e <buildId>` says so here; a view opens as
+**Until it was built.** A build is this page's when `git cat-file -e <buildId>` says so here; a view opens as
 `https://yaroslavvb.github.io/orbiflow/#<urlHash>`; an episode replays with `node tools/repro-episode.mjs <id>`
 in this repository. `tools/notes-telemetry.mjs` writes its entries that way, and `AGENTS.md` says the same.
 
 **His to judge.** Whether this page should report as a page of its own (its episodes would then stand apart from
-the old page's in the dashboard), and whether the collector's source should move to this repository.
+the old page's in the dashboard): he said yes that evening. Whether the collector's source should move to this
+repository: still his.
 
 ## Fri 11 Dec 2026, 15:13 to 15:16, spoken: the Clocks are "low quality", and "obviously broken" on `ooo`
 
@@ -376,3 +378,67 @@ this Paisley pattern instead.")
 every zoom.
 
 **Not built** in this shipment.
+
+## Fri 11 Dec 2026, typed in a session: Orbiflow is a page of its own to the collector, and both hosts are logged
+
+*"Yes, the report Orbiflow has a page of its own, so the collector can link to it. Make sure that, for both
+SpaceSheep and regular GitHub, the telemetry is being logged. The API should keep addresses and locations."*
+
+(His answer to the question under his note of 15:32 above, and to one put to him in the session: the collector's
+API answers with a visitor's network address and place.)
+
+**The class.** Every address and every command the collector writes, for each of the two pages that report to
+it: an episode's `reproUrls`, its brief, `/agent.md`, `/agent.json`, the dashboard. And each host of this page as
+a visitor opens it: a first visit, no word in the address, the page framed by Spacesheep.
+
+**Built.**
+
+- The page says `app: 'orbiflow'` (`src/page.js`; the logger's default in `src/skip-log.js`), from build
+  `161e072`. `test/telemetry-page.test.js` holds it: an episode from either host says so with nothing asked in
+  the address, and `page.js` starts its telemetry under that name, so a change carried over from the old page
+  cannot bring `'cut'` back unseen.
+- The collector (its source is in `animated-groups-fable`, `standalone/fenchel-nielsen-telemetry`, commit
+  `f7ce00b4`, deployed that evening): every episode has a `page` (`orbiflow` by its `app`, or by the origin of
+  this page's Spacesheep space for the builds of the first day); `reproUrls`, the brief's steps and the replay
+  command are written by page; `?app=orbiflow`, and a Page filter on the dashboard, leave this page alone in a
+  list; `/agent.json` names both pages' addresses. An episode of the old page is as it was.
+- `tools/notes-telemetry.mjs` takes an episode's page from the collector, and asks git only for the builds of
+  the first day.
+- `tools/telemetry-hosts.mjs` (`tools/lib/telemetry-hosts.mjs`, `test/telemetry-hosts.test.js`: 5 tests, no
+  browser), the check for every publish after this one: each live address opened as a visitor opens it, one
+  stroke, and the page's own post judged (app, host, origin, build). The post is answered inside the browser,
+  so nothing lands in the store; `--read` asks the collector what it holds of that build from each host.
+- `AGENTS.md`: "The collector knows this page", the contract's `app`, his word on addresses and places, and
+  "After a publish, see that both hosts report".
+
+**Tried.**
+
+- Units: 1474 of 1474 here; the collector's 27 of 27, and its dashboard's browser test on the mini.
+- Both live addresses answer with build `161e072` (asked with curl, the Spacesheep space at its own origin).
+- Each live address opened as a visitor opens it, in a headless Chrome on the mini with its automation flag
+  hidden, so that the page had to start its telemetry by itself, and under a device name of its own. From
+  `https://yaroslavvb.github.io/orbiflow/` and from `https://spacesheep.dev/@yaroslavvb/orbiflow` (the page in
+  Spacesheep's frame, origin `https://371a9822-e127-4920-b38b-4e5628a3b803.spacesheep.app`) the page posted,
+  unasked, a visit's episode and a drag's, each with `app: 'orbiflow'`, its host and its origin, and the
+  collector answered 200.
+- Read back from the collector: the episodes stored with `page: 'orbiflow'`, `host` `github-pages` and
+  `spacesheep`; their `reproUrls` open this page's two addresses; their brief says
+  "`node tools/repro-episode.mjs <id>` (in yaroslavvb/orbiflow)". The six check episodes were then taken out
+  again: a headless Chrome's skips would have stood among his devices' hotspots.
+- `tools/telemetry-hosts.mjs --read` on the mini, on the live build: both hosts pass all eight lines, and
+  the collector holds nothing of build `161e072` yet (no device of his had loaded it).
+- Before the change the page was already logged from both hosts, under the old name: build `bd53fdb` had 42
+  episodes from GitHub Pages and 56 from Spacesheep.
+
+**What the check cost, once** (now in `AGENTS.md`): the page holds an episode up to 15 s before it posts, so a
+tab closed 11 s after a stroke had posted nothing; and the collector's answer to a question is kept for about
+five minutes, so a list asked again in the same words still showed the state before.
+
+**Not built.** The builds of this page's first day (before `161e072`) reported as `'cut'`: their episodes from
+GitHub Pages still read `page: 'cut'` in the collector, which cannot tell them from the old page's. Git can
+(`git cat-file -e <buildId>` here), and `tools/notes-telemetry.mjs` asks it. Nothing in the API was taken away:
+it answers with a visitor's address and place as before, at his word.
+
+**Not tried.** His own devices: the episodes above came from a headless Chrome on the mini. His iPad, phones
+and laptop run the same code, and their episodes read `app=orbiflow` from the first page load of the new build.
+Safari. A browser with storage switched off.
