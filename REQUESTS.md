@@ -571,3 +571,66 @@ phone patch-turn test in the sync section. Both builds passed 61/62 in isolation
 last skip after a forced stall and both reported a later held frame there. No thresholds were relaxed.
 A concurrent Commas mesh fix (`cfb7762`) then landed. Release `0249308` includes it and the measured
 motion changes. On the rebuilt bundle the unit suite passed 1499/1499 and the 120 Hz suite passed 30/30.
+
+**Live and repeated measurements.** On GitHub Pages the HTML matched the build byte for byte. On
+[Spacesheep](https://spacesheep.dev/@yaroslavvb/orbiflow) version `fbb71c250c92`, the script, style
+and service worker matched. A wheel slide moved Jets at 390 × 844 and Clocks at 1280 × 800 in the live
+space, with no horizontal overflow or page errors. `node tools/telemetry-hosts.mjs` saw each host emit
+a visit and a drag as Orbiflow `0249308`. The browser intercepted those posts locally.
+
+At the first read the collector's 24-hour Orbiflow build table gave `0249308` 3 operations, 2.69 skips
+and 0 pops per thousand frames. The compact feed held 5 episodes, 25 skips and 0 pops in 2936 frames
+(8.51 and 0 per thousand). The two reads had different samples. Neither had data for `cfb7762`, so
+there was no matched live comparison. The numbers below come from controlled local runs.
+
+I repeated the same cases in reverse build order, with the Commas change on both sides this time.
+On M5 Chrome the eight views went from 103/1275 skips to 62/1284, with two pops on each build.
+The 24∞ Jets half-plane stayed at 26/152 and the 3333 pinch went from 13/137 to 15/136. The largest
+changes were 3333 wheel (25/186 → 10/187), 3333 half-plane drag (17/162 → 5/163) and 2∗32 half-plane
+(22/133 → 6/134). The gains varied between passes. Pooled across both pairs the rate went from 84.32
+to 65.17 skips and 1.58 to 0.79 pops per thousand frames. The merged run overlapped live browser
+verification, so the size of the improvement is uncertain.
+
+The Pixel 9 Pro XL repeated the four ten-second swipes, old then new. Each cell gives skips / frames, then pops.
+
+| View | `cfb7762` | `0249308` |
+| --- | ---: | ---: |
+| 2∗∞ strip, Jets | 7 / 645, 0 | 9 / 641, 0 |
+| 3333 disc, Jets | 9 / 661, 0 | 8 / 648, 0 |
+| 3333 disc, Clocks | 30 / 617, 0 | 26 / 588, 0 |
+| 23∞ disc, Clocks | 43 / 581, 4 | 27 / 597, 0 |
+| Total | 89 / 2504, 4 | 70 / 2474, 0 |
+| Per thousand frames | 35.54 skips, 1.60 pops | 28.29 skips, 0 pops |
+
+Across the two Pixel pairs the total fell from 191/5003 to 153/4963 (38.18 → 30.83 skips per thousand,
+down 19%). Android presentation times backed 189 and 152 respectively. Pops went from 8 to 1 (1.60 →
+0.20 per thousand). The change came from Clocks, 66.47 → 50.46 skips per thousand. Jets had 33 skips
+on both sides (12.57 → 12.77 per thousand). These short runs show no clear change in Jets on the phone.
+
+With the same 55 browser checks on the two merged bundles, `cfb7762` passed 46 and `0249308` passed 49.
+All three added checks for redundant repaints went from failing to passing. The five Commas drawing
+checks and one night mirror colour check failed on both.
+
+**M5 control.** A third pair on the merged builds without the host checks running went from 116/1316
+to 112/1278 (88.15 → 87.64 skips per thousand), with two pops before and zero after. The first pinch
+had 169 frames on the old build and 137 on the new one. Across all three pairs the skip rate fell from
+85.63 to 72.68 per thousand. Removing the pair that overlapped the live checks gives 88.02 → 85.01
+and 1.55 → 0 pops per thousand. The large improvement in the overlapping run did not repeat. On the
+M5 the reliable result is less input queued. The remaining GPU cost in 24∞ Jets is visible across all
+three runs, with 75 skips on each side.
+
+**Principles checked in this change**
+
+| Principle | Check |
+| --- | --- |
+| 0 · Class | The pattern gesture path is shared by flat, spherical and hyperbolic charts. |
+| 1 · Coverage | Ran the 27-case Clocks sweep and 26 telemetry views. Added two Clocks views and a horizontal Jets strip to the latter. |
+| 2 · One hand | Covered finger and pen starts, catches, stepped wheel events, pinch and trackpad gaps. |
+| 3 · One shutter | Medium-quality Clocks on Pixel dropped from 368 frames flagged for ghosting to zero in the paired trial. |
+| 4 · Screen units | Tested total travel through the end of the filter tail at both rates. |
+| 6 · Controls | On the strip, ring and rosette, hidden marks could be switched on and off after a slide. |
+| 7 · Continuity | The 23∞ repeated-tile test had 29 sudden appearances or disappearances before and zero after. |
+| 8 · Cost | Measured the hidden clears and full history reads that moving frames saved, then compared skips on the same views. |
+| 9 · Layout | Checked the meter at narrow widths and the live page at phone and desktop widths. No wording changed. |
+| 10 · Meter | Checked scalar readings against full reports, Pixel skips against Android presentation times, and live posts on both hosts. |
+| 11 · Devices and regression tests | Pinned the filter delay in tests and repeated the Pixel and M5 runs after integration. The iPad check used emulation. |
