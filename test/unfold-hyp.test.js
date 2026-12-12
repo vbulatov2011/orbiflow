@@ -276,10 +276,12 @@ test('the disc that holds the pattern, worked out without the mesh, is the one t
   }
 });
 
-test('the first leg: a ball with spikes becomes the pillow, a plate of mirrors the tile, and the others fade', () => {
+test('the first leg: a ball with spikes becomes the pillow, a plate of mirrors the tile, a ball with necks the pouch, and the others fade', () => {
+  // (a ball whose mirrors have no corner: unfold-lead.js, necksPlan; test/unfold-lead.test.js holds where its sheet starts)
+  const NECKS = ['23*', '***', '2**'];
   for (const s of ALL) {
     const sc = sceneOf(s), fig = figureOf(s), place = placeOf(s);
-    const want = PILLOWS.includes(s) ? 'morph' : KALEIDOSCOPES.includes(s) ? 'plate' : 'fade';
+    const want = PILLOWS.includes(s) ? 'morph' : KALEIDOSCOPES.includes(s) ? 'plate' : NECKS.includes(s) ? 'necks' : 'fade';
     assert.ok(place, s);
     assert.equal(place.kind, want, `${s}: ${place.kind}`);
     assert.equal(leadSecondsOf(place), want === 'fade' ? 1.5 : 2.4);
@@ -461,9 +463,10 @@ test('a surface with funnels: its tile is what is left inside the waists, a wais
     for (const u of [0.3, 0.7, 1]) { t = mapTiling(sc, u); assert.ok(finite(t.pos), `${s} at ${u}`); }
     assert.equal(t.shown, plan.copies.length);
     assert.ok(tilingLines(sc, 1, 1, look).every((l) => finite(l.points)));
-    // the first leg: the page's figure, a ball whose funnels are bells, gives way to the sheet by a fade
+    // the first leg: the page's figure, a ball whose funnels are bells, becomes the sheet, bell into collar
+    // (unfold-lead.js, necksPlan). A plate with half funnels still gives way to its sheet by a fade.
     const pl = placeOf(s);
-    assert.ok(pl && pl.kind === 'fade' && !pl.sets, `${s}: the first leg`);
+    assert.ok(pl && (s === '*|*|*' ? pl.kind === 'fade' && !pl.sets : pl.kind === 'necks' && !!pl.sets), `${s}: the first leg is ${pl && pl.kind}`);
     const L = layoutOf(sc, leadSecondsOf(pl));
     assert.deepEqual(L.stops.filter((x) => x.main).map((x) => x.label), ['surface', 'tile', 'pattern']);
     // the eye never comes nearer over the pattern

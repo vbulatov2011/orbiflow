@@ -19162,7 +19162,7 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
   const us = () => P.evaluate(() => window.orbiflow.unfold.state());
   // [the signature, its key, how the first leg goes]: a ball with spikes becomes the pillow by a motion, a plate of
   // mirrors its tile, and a figure the sheet cannot be laid on point for point fades into it
-  const CASES = [['237', 'h:2.3.7', 'morph'], ['2223', 'h:2.2.2.3', 'morph'], ['3333', 'h:3.3.3.3', 'morph'], ['22222', 'h:2.2.2.2.2', 'morph'], ['*237', 'h:*2.3.7', 'plate'], ['*2223', 'h:*2.2.2.3', 'plate'], ['3*4', 'h:3*4', 'fade'], ['23*', 'h:2.3*', 'fade']];
+  const CASES = [['237', 'h:2.3.7', 'morph'], ['2223', 'h:2.2.2.3', 'morph'], ['3333', 'h:3.3.3.3', 'morph'], ['22222', 'h:2.2.2.2.2', 'morph'], ['*237', 'h:*2.3.7', 'plate'], ['*2223', 'h:*2.2.2.3', 'plate'], ['3*4', 'h:3*4', 'fade'], ['23*', 'h:2.3*', 'necks']];
   const bad = [], kinds = [], jumps = [], loose = [], out = [], said = [], lit = [], notes = [];
   let worstJump = 0;
   for (const [sig, key, want] of CASES) {
@@ -19818,6 +19818,20 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
   ok(pu.shown === 3 && pu.copies === 3 && ph.n > 1500 && ph.w > 0.5 * pu.box[0] * 2 && ph.w <= pu.box[0] * 2 && ph.x0 > 0 && ph.x1 < pu.box[0] * 2 - 1 && !!pc.unf && pc.unf.hit && pc.unf.w >= 36, 'on a phone the three tiles of ∞∞ lie in a row across the box, more than half of its width and none of it cut off, and the key is there to be pressed', `(ink ${ph.w}×${ph.h} px of a box ${pu.box[0] * 2} wide; ${pu.shown} of ${pu.copies} copies)`);
   await xc.close();
 
+  // (The first leg. What the page draws as one ball with a neck, a mirror's rim with no corner or a funnel, beside cone
+  // points and cusps, starts with a motion: the sheet comes up on the ball and the ball becomes the sheet, unfold-lead.js
+  // necksPlan. His note of 18:27 that evening, on 22×: "I need to make sure the transitions are nice at the very
+  // beginning". A tube with a crown, ∗22∗, and a plate with half funnels, ∗|∗|∗, still fade: QUEUE.md, item 14.
+  // Which a surface is, is asked of the page's own figure.)
+  const MODEL = await import(path.join(here, '..', 'src', 'model.js')), FIGURE = await import(path.join(here, '..', 'src', 'figure.js'));
+  const neckBall = (sig) => {
+    try {
+      const m = MODEL.makeModel(MODEL.parseSignature(sig));
+      if (m.kind !== 'H') return false;
+      const view = { orders: m.st.orders, pieces: MODEL.piecesOf(m), cuts: MODEL.cutsOf(m) }, pose = FIGURE.pose(FIGURE.build(view), view), b = pose.pieces.length === 1 ? pose.pieces[0] : null;
+      return !!b && !b.shape && !(pose.tubes || []).length && (b.ends || []).length >= 2 && b.ends.every((e) => e.kind === 'spike' || e.kind === 'mirror') && b.ends.some((e) => e.kind === 'mirror');
+    } catch { return false; }
+  };
   // -- several mirrors: the pair of pants with a mirror round each leg, ∗∗∗, and ∗22∗
   ({ ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=***&tab=surface', true, true));
   const sev = [], sevSaid = [];
@@ -19832,8 +19846,8 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
       return { b: at(0), m: at(0.3), tile: at(0.5), end: at(1), lead: U.state().lead, fold: document.getElementById('unfview').dataset.fold, geo: document.getElementById('unfview').dataset.geo };
     });
     sevSaid.push(`${sig} ${a.shape} ${a.copies} copies, ${r.tile.mirrors} of ${r.tile.edges} edges mirrors`);
-    if (!(a.id === key && corner.key === key && a.shape === shape && a.stop === 'pattern' && a.shown === a.copies && a.copies > 40 && a.nonFinite === 0 && r.b.page === 1 && r.b.stop === 'surface' && r.m.t > 0 && r.m.t < 1 && r.m.bad === 0 && r.tile.stop === 'tile' && r.tile.bad === 0 && r.tile.mirrors >= 3 && r.tile.edges > r.tile.mirrors && r.end.shown === a.copies && r.fold === 'hinge' && r.geo === 'h'))
-      sev.push(`${sig}: key ${corner.key}, "${a.shape}", ${a.shown} of ${a.copies} copies, ${r.tile.mirrors} mirrors of ${r.tile.edges} edges, ${r.geo}/${r.fold}, bad ${r.m.bad}/${r.tile.bad}`);
+    if (!(a.id === key && corner.key === key && a.shape === shape && a.stop === 'pattern' && a.shown === a.copies && a.copies > 40 && a.nonFinite === 0 && r.b.page === 1 && r.b.stop === 'surface' && r.m.t > 0 && r.m.t < 1 && r.m.bad === 0 && r.tile.stop === 'tile' && r.tile.bad === 0 && r.tile.mirrors >= 3 && r.tile.edges > r.tile.mirrors && r.end.shown === a.copies && r.fold === 'hinge' && r.geo === 'h' && r.lead === (neckBall(sig) ? 'necks' : 'fade')))
+      sev.push(`${sig}: key ${corner.key}, "${a.shape}", ${a.shown} of ${a.copies} copies, ${r.tile.mirrors} mirrors of ${r.tile.edges} edges, ${r.geo}/${r.fold}, lead ${r.lead}, bad ${r.m.bad}/${r.tile.bad}`);
   }
   ok(sev.length === 0 && sevSaid.length === 2, '∗∗∗ and ∗22∗ unfold: the pair of pants opens along its three seams into the tile of two right-angled hexagons, its three mirrors in red, and its copies fill the disc; ∗22∗ likewise', sev.length ? sev.join('; ') : `(${sevSaid.join('; ')})`);
 
@@ -19858,10 +19872,70 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
       return { b, m, tile, end, lead: U.state().lead, fold: v.dataset.fold, geo: v.dataset.geo, open: v.dataset.open, runsOn: note.some((t) => /runs on there without end/.test(t)) };
     });
     funSaid.push(`${sig} ${a.copies}`);
-    if (!(a.id === st.key && /[f|]/.test(st.key) && a.stop === 'pattern' && a.shown === a.copies && a.copies >= 13 && a.nonFinite === 0 && r.b.page === 1 && r.b.stop === 'surface' && r.m.bad === 0 && r.tile.stop === 'tile' && r.tile.bad === 0 && r.end.shown === a.copies && r.geo === 'h' && r.open === '1' && r.runsOn && r.lead === 'fade'))
+    if (!(a.id === st.key && /[f|]/.test(st.key) && a.stop === 'pattern' && a.shown === a.copies && a.copies >= 13 && a.nonFinite === 0 && r.b.page === 1 && r.b.stop === 'surface' && r.m.bad === 0 && r.tile.stop === 'tile' && r.tile.bad === 0 && r.end.shown === a.copies && r.geo === 'h' && r.open === '1' && r.runsOn && r.lead === (neckBall(sig) ? 'necks' : 'fade')))
       fun.push(`${sig}: key ${st.key}, ${a.shown} of ${a.copies} copies at ${a.stop}, ${r.geo}/${r.fold}, open ${r.open}, the note says it runs on: ${r.runsOn}, lead ${r.lead}, bad ${r.m.bad}/${r.tile.bad}`);
   }
   ok(fun.length === 0 && funSaid.length >= 8 && flat.join(' ') === 'ff 22f', `every entry of the catalogue with a funnel or a half funnel and no handle (${funnelled.length} of them, from the page's own list): each that has an area inside its waists unfolds to its tile and its copies with no bad point, and its note says that the surface runs on; the two that are all funnel have a gray key that says so`, fun.length ? fun.join('; ') : `(${funSaid.join(', ')}; all funnel: ${flat.join(' ')})`);
+  // -- the first leg of every ball with necks in the catalogue (the page's own list, the page's own figure): a motion.
+  // The sheet comes up ON the figure. By the picture: the figure's ink at the start, and the sheet's a quarter of the
+  // way through the leg with the figure put out of sight under it (the sheet is all there by then, and has not begun
+  // to move: unfold.js, leadLook), share nearly every pixel. Measured on the mini, Fri 11 Dec 2026: 98.6 to 99.6 % of
+  // what either inks; with the fade this replaces, 26 to 77 %, the sheet standing there as another shape. And the
+  // leg has no bad point, the page's figure whole at its start and the sheet alone at its end.
+  const inkShot = async (alone) => {
+    if (alone) await P.evaluate(() => { for (const id of ['c3', 'labels3']) document.getElementById(id).style.visibility = 'hidden'; });
+    const shot = (await P.locator('#stage3').screenshot()).toString('base64');
+    if (alone) await P.evaluate(() => { for (const id of ['c3', 'labels3']) document.getElementById(id).style.visibility = ''; });
+    return shot;
+  };
+  const sharedInk = (figShot, sheetShot) => P.evaluate(async ([fa, fb]) => {
+    const mask = async (b64) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const W = img.width, H = img.height, o = document.createElement('canvas'); o.width = W; o.height = H;
+      const g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const box = document.getElementById('stage3').getBoundingClientRect(), k = H / box.height, top = Math.floor((document.getElementById('unf-nav').getBoundingClientRect().top - box.top) * k) - 4;
+      const d = g.getImageData(0, 0, W, top).data, m = new Uint8Array(W * top);
+      // (ink: what is not the ground's colour, by a fair margin. The figure's dark bands and coloured bells count, and so does a collar that has paled.)
+      for (let i = 0; i < W * top; i++) m[i] = Math.abs(d[4 * i] - d[0]) + Math.abs(d[4 * i + 1] - d[1]) + Math.abs(d[4 * i + 2] - d[2]) > 24 ? 1 : 0;
+      return m;
+    };
+    const A = await mask(fa), B = await mask(fb);
+    let both = 0, onlyA = 0, onlyB = 0;
+    for (let i = 0; i < A.length; i++) { if (A[i] && B[i]) both++; else if (A[i]) onlyA++; else if (B[i]) onlyB++; }
+    return { fig: both + onlyA, sheet: both + onlyB, shared: both / Math.max(1, both + onlyA + onlyB), bare: onlyA / Math.max(1, both + onlyA), beyond: onlyB / Math.max(1, both + onlyB) };
+  }, [figShot, sheetShot]);
+  const balls = FAM.entries.map((e) => e.ascii).filter(neckBall), legs = [], legSaid = [];
+  for (const sig of balls) {
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0'); await P.reload();
+    await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }).catch(() => null);
+    const key = await P.evaluate(() => window.orbiflow.state().unfold);
+    if (!key) continue;                                                       // (all funnel, 22f: no unfolding, and a gray key)
+    const up = await P.waitForFunction(() => window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 40000 }).then(() => true, () => false);
+    if (!up) { legs.push(`${sig}: the view did not open`); continue; }
+    await waitFrames(P, 3);
+    const r = await P.evaluate(() => {
+      const U = window.orbiflow.unfold, u0 = U.state(), A = u0.a, lam = u0.lam, end = A * lam;
+      let bad = 0, pageAt0 = null, guestAt0 = null, pageEnd = null, guestEnd = null, w1 = 0;
+      for (let i = 0; i <= 60; i++) {
+        U.to((end * i) / 60);
+        const u = U.state();
+        bad += u.nonFinite;
+        if (i === 0) { pageAt0 = u.page; guestAt0 = u.guest; }
+        if (i === 60) { pageEnd = u.page; guestEnd = u.guest; w1 = u.w; }
+      }
+      return { lead: u0.lead, secs: u0.leadSeconds, a: A, lam, bad, pageAt0, guestAt0, pageEnd, guestEnd, w1 };
+    });
+    await P.evaluate(() => window.orbiflow.unfold.to(0)); await waitFrames(P, 3);
+    const figShot = await inkShot(false);
+    await P.evaluate((j) => window.orbiflow.unfold.to(j), 0.25 * r.a * r.lam); await waitFrames(P, 3);
+    const uu = await us(), ink = await sharedInk(figShot, await inkShot(true));
+    await P.evaluate(() => window.orbiflow.unfold.to(0)); await waitFrames(P, 2);
+    legSaid.push(`${sig} ${(100 * ink.shared).toFixed(1)} %`);
+    if (!(r.lead === 'necks' && Math.abs(r.secs - 2.4) < 1e-9 && r.lam > 0.05 && r.lam < 0.6 && r.bad === 0 && r.pageAt0 === 1 && r.guestAt0 === 0 && r.pageEnd === 0 && r.guestEnd === 1 && Math.abs(r.w1 - 1) < 1e-6
+      && ink.fig > 5000 && uu.guest > 0.9 && ink.shared > 0.95 && ink.bare < 0.03 && ink.beyond < 0.03))
+      legs.push(`${sig}: lead ${r.lead}, ${r.secs} s, ${(100 * r.lam).toFixed(0)} % of its half, ${r.bad} bad points, the page ${r.pageAt0} then ${r.pageEnd}, the sheet ${r.guestAt0} then ${r.guestEnd}; the figure inks ${ink.fig} px and the sheet ${ink.sheet}, ${(100 * ink.shared).toFixed(1)} % shared, ${(100 * ink.bare).toFixed(1)} % of the figure bare, ${(100 * ink.beyond).toFixed(1)} % of the sheet beyond it (the sheet ${uu.guest.toFixed(2)} in)`);
+  }
+  ok(legs.length === 0 && legSaid.length >= 9, `no ball with necks begins with a fade of two shapes: each of the catalogue's (${balls.length} by the page's own figure, a mirror's rim or a funnel beside cone points and cusps; the one that is all funnel has no unfolding) begins with a motion of 2.4 s, and the sheet comes up on the figure itself: with the figure out of sight under it, the sheet inks over 95 % of what the two ink between them, under 3 % of the figure bare and under 3 % of the sheet beyond it; no bad point on the leg, the page's figure whole at its start and the sheet alone at its end`, legs.length ? legs.join('; ') : `(shared: ${legSaid.join(', ')})`);
   // (the collar beyond a waist pales, and the pattern leaves the funnel's place empty: on fff, at the tile, the sheet's
   // colour up the middle of a collar falls off from the waist to the collar's rim)
   await P.goto(baseFor() + '#k=fff&tab=surface&unf=0.5'); await P.reload();

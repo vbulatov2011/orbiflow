@@ -3,11 +3,13 @@
 // page's own figure, point for point, and travels to The Folding's surface. src/unfold-lead.js makes the plans.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildUnfold, mapUnfold, placeOnFigure, mapLead, leadLook, leadSecondsOf, LEAD_SECONDS } from '../src/unfold.js';
+import { buildUnfold, mapUnfold, placeOnFigure, mapLead, leadLook, leadSecondsOf, LEAD_SECONDS, HORN_LOG, HORN_TOP, HORN_BLEND } from '../src/unfold.js';
 import { neckProfile, ballReach, leadPlan, MOBIUS_TILT, MOBIUS_FLARE } from '../src/unfold-lead.js';
-import { makeModel, piecesOf, cutsOf, featuresOf } from '../src/model.js';
+import { hypUnfoldKey } from '../src/unfold-hyp.js';
+import { makeModel, parseSignature, sigOf, piecesOf, cutsOf, featuresOf } from '../src/model.js';
 import { rangeEuclid, setLengthEuclid } from '../src/euclidean.js';
 import { build, pose } from '../src/figure.js';
+import { FAMOUS } from '../src/famous-data.js';
 
 const KIND = { '**': 'tube', '*x': 'band', o: 'handle', '22*': 'pouch', '22x': 'crosscap' };
 const cache = new Map();
@@ -252,9 +254,13 @@ test('22× starts on both spikes and the whole pinched seam, including when drag
   }
 });
 
-test('on the way no part of a sheet turns over, and the way is shorter than the figure is wide', () => {
-  for (const id of Object.keys(KIND)) {
-    const { S, fig, pl } = of(id), tri = S.M.tri, nT = tri.length / 3;
+/**
+ * On the way no part of a sheet turns over, the way is shorter than the figure is wide, and the leg ends in the
+ * folded surface. meanMost: the most the mean way may be, in the figure's radius.
+ */
+const wayHolds = (id, { S, fig, pl }, meanMost = 0.36) => {
+  {
+    const tri = S.M.tri, nT = tri.length / 3;
     const normals = (w) => {
       mapLead(S, pl, w);
       const out = new Float64Array(3 * nT);
@@ -276,12 +282,164 @@ test('on the way no part of a sheet turns over, and the way is shorter than the 
     const set = pl.sets[0];
     let worst = 0, sum = 0;
     for (let k = 0; k < set.from.length; k += 3) { const d = dist3(pl.toWorld([set.from[k], set.from[k + 1], set.from[k + 2]]), pl.toWorld([set.to[k], set.to[k + 1], set.to[k + 2]])); worst = Math.max(worst, d); sum += d; }
-    assert.ok(worst < 0.8 * fig.pose.radius && sum / S.n < 0.36 * fig.pose.radius, `${id}: the longest way ${worst}, the mean ${sum / S.n}, the figure's radius ${fig.pose.radius}`);
+    assert.ok(worst < 0.8 * fig.pose.radius && sum / S.n < meanMost * fig.pose.radius, `${id}: the longest way ${worst}, the mean ${sum / S.n}, the figure's radius ${fig.pose.radius}`);
     mapLead(S, pl, 1);
     const end = Float32Array.from(S.pos);
     mapUnfold(S, 1);
     let off = 0;
     for (let i = 0; i < end.length; i++) off = Math.max(off, Math.abs(end[i] - S.pos[i]));
     assert.ok(off < 1e-6, `${id}: the leg ends in the folded surface (${off})`);
+  }
+};
+
+test('on the way no part of a sheet turns over, and the way is shorter than the figure is wide', () => {
+  for (const id of Object.keys(KIND)) wayHolds(id, of(id));
+});
+
+// ---- a ball with necks, of the hyperbolic plane -------------------------------------------------------------------------
+// His note of Fri 11 Dec 2026, 18:27, on 22×: "the initial transition is kind of clunky; I need to make sure the
+// transitions are nice at the very beginning." The class of that note is every first leg. Here: the surfaces of the
+// hyperbolic plane that the page draws as one ball with a neck (a mirror's rim with no corner, or a funnel, whose
+// neck goes on into a bell), beside cone points and cusps. They went from the figure to the sheet by a fade of two
+// shapes; unfold-lead.js's necksPlan starts the sheet on the ball. The list is the page's own: every entry of the
+// catalogue with such a figure and an unfolding, and some typed ones, the mixed ones among them (2f∗ was the
+// figure's mirror image until the cell's ends went round in the ball's order: hyperbolic/orbifolds.js, defForRims).
+
+const sigs = new Map();
+/** A surface by its signature as typed: its unfolding (null with none), the page's figure, the place on it. */
+const ofSig = (sig) => {
+  if (!sigs.has(sig)) {
+    const m = makeModel(parseSignature(sig));
+    let o = { hyp: m.kind === 'H', S: null, fig: null, pl: null };
+    if (o.hyp) {
+      const view = { orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) }, key = hypUnfoldKey(sigOf(m));
+      const fig = { pose: pose(build(view), view), feats: featuresOf(m) }, S = key ? buildUnfold(key) : null;
+      o = { hyp: true, S, fig, pl: S ? placeOnFigure(S, fig) : null };
+    }
+    sigs.set(sig, o);
+  }
+  return sigs.get(sig);
+};
+/** The page draws it as one ball whose ends are spikes, horns and necks with a round rim, one of those at least. */
+const isNeckBall = (fig) => {
+  const P = fig.pose.pieces, b = P.length === 1 ? P[0] : null;
+  return !!b && !b.shape && !(fig.pose.tubes || []).length && (b.ends || []).length >= 2 && b.ends.every((e) => e.kind === 'spike' || e.kind === 'mirror') && b.ends.some((e) => e.kind === 'mirror');
+};
+const FROM_CATALOGUE = FAMOUS.entries.map((e) => e.ascii || e.sig).filter((sig) => { try { const o = ofSig(sig); return o.hyp && !!o.S && isNeckBall(o.fig); } catch { return false; } });
+const TYPED = ['2**', '22**', '23ff', '22f*', '33f', '27f', '2ff', 'ff*', 'f**', '2222f', 'fffff', 'i**', 'if*', '2if', 'iiif'];
+const NECK_BALLS = [...new Set([...FROM_CATALOGUE, ...TYPED])];
+const scale3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k], len3 = (a) => Math.hypot(a[0], a[1], a[2]);
+
+test('a ball with necks: every such surface of the catalogue, and typed ones, begins with a motion; a crown and a plate still fade', () => {
+  for (const sig of ['fff', '***', 'ffi', 'fii', '23f', '222f', 'ffff', '2f*', '23*']) assert.ok(FROM_CATALOGUE.includes(sig), `the catalogue's ${sig} is a ball with necks (found: ${FROM_CATALOGUE.join(' ')})`);
+  for (const sig of NECK_BALLS) {
+    const { S, pl } = ofSig(sig);
+    assert.equal(pl.kind, 'necks', sig);
+    assert.equal(leadSecondsOf(pl), LEAD_SECONDS, `${sig}: a motion's time`);
+    assert.ok(pl.sets && pl.sets[0].arr === S.pos && pl.sets.every((s) => s.from.length === s.to.length && s.from.every(Number.isFinite)), `${sig}: every point has a start`);
+    assert.equal(leadLook(pl, 0).shape, 0, sig); assert.equal(leadLook(pl, 1).shape, 1, sig);
+  }
+  // not this plan's: a mirror with corners (the page draws a crown or a plate), a plate with half funnels, a corner
+  // at infinity; and a ball of cone points alone keeps the pillow's own motion
+  for (const sig of ['*22*', '3*4', '33*22', '*|*|*', '22*i']) assert.equal(ofSig(sig).pl.kind, 'fade', sig);
+  assert.equal(ofSig('237').pl.kind, 'morph');
+  // a sheet and a ball that is not its own: no plan. Nor without the picture's plane.
+  const frame = { U: [-1, 0, 0], V: [0, 0, 1], N: [0, 1, 0], horn: { LOG: HORN_LOG, TOP: HORN_TOP, BLEND: HORN_BLEND } };
+  const fff = ofSig('fff');
+  assert.ok(leadPlan(fff.S, fff.fig.pose, fff.fig.feats, frame), 'fff on its own ball');
+  assert.equal(leadPlan(fff.S, ofSig('23f').fig.pose, ofSig('23f').fig.feats, frame), null, 'three waists and a ball with one');
+  assert.equal(leadPlan(fff.S, ofSig('***').fig.pose, ofSig('***').fig.feats, frame), null, 'a waist is not a mirror');
+  assert.equal(leadPlan(ofSig('23f').S, ofSig('27f').fig.pose, ofSig('27f').fig.feats, frame), null, 'a cone point of another order');
+  assert.equal(leadPlan(fff.S, fff.fig.pose, fff.fig.feats), null, 'without the picture\'s plane');
+});
+
+test('a ball with necks: every point of the sheet starts on the page\'s figure, the ball, a spike, a horn, a neck, or a funnel\'s bell, which its collar covers', () => {
+  for (const sig of NECK_BALLS) {
+    const { S, fig, pl } = ofSig(sig), ball = fig.pose.pieces[0], reach = ballReach(ball, HORN_LOG), set = pl.sets[0];
+    const bells = ball.ends.filter((e) => e.kind === 'mirror' && e.flare), far = new Map(bells.map((e) => [e, 0]));
+    assert.ok(reach, `${sig}: the ball's reach`);
+    let onBell = 0;
+    for (const w of startsOf(pl, set)) {
+      const d = sub(w, ball.c);
+      // (beyond a funnel's rim along its axis: the bell, figure.js BELL, rings { A, B } in the rim's radius, as gl3.js revolves them)
+      const e = bells.find((b) => dot(d, b.dir) > b.rimH + 1e-7 && len3(sub(d, scale3(b.dir, dot(d, b.dir)))) < 1.02 * b.bell.wide * b.rimR);
+      if (!e) { assert.ok(Math.abs(len3(d) - reach(unit(d))) < 1e-4 * ball.R, `${sig}: a point off the ball by ${Math.abs(len3(d) - reach(unit(d)))}`); continue; }
+      const A = (dot(d, e.dir) - e.rimH) / e.rimR, rad = len3(sub(d, scale3(e.dir, dot(d, e.dir)))) / e.rimR, R = e.bell.rings;
+      let i = 0;
+      while (i < R.length - 2 && R[i + 1].A < A) i++;
+      const B = R[i].B + ((R[i + 1].B - R[i].B) * (A - R[i].A)) / (R[i + 1].A - R[i].A);
+      assert.ok(A <= R[R.length - 1].A + 1e-5 && Math.abs(rad - B) < 1e-4, `${sig}: a point off its bell (${A} along, ${rad} out, the bell ${B})`);
+      far.set(e, Math.max(far.get(e), A)); onBell++;
+    }
+    // (a funnel's collar starts on all of its bell, out to the bell's own rim; a surface without funnels has none)
+    assert.equal(onBell > 0, bells.length > 0, `${sig}: ${onBell} points on bells, ${bells.length} bells`);
+    for (const e of bells) { const top = e.bell.rings[e.bell.rings.length - 1].A; assert.ok(Math.abs(far.get(e) - top) < 1e-4 * top, `${sig}: a collar reaches ${far.get(e)} of its bell's ${top}`); }
+    // the leaf toward the eye on the half toward the eye (the world's +y), the other on the other
+    for (let v = 0; v < S.n; v++) {
+      const z = set.to[3 * v + 2], y = pl.toWorld([set.from[3 * v], set.from[3 * v + 1], set.from[3 * v + 2]])[1] - ball.c[1];
+      if (Math.abs(z) > 1e-3) assert.ok(z * y >= -1e-6, `${sig}: a leaf keeps its side`);
+    }
+  }
+});
+
+test('a ball with necks: cone points on their spikes, cusps at their horns\' ends, each mirror and waist on its neck\'s rim, the glued sides on the ball\'s outline', () => {
+  for (const sig of NECK_BALLS) {
+    const { S, fig, pl } = ofSig(sig), ball = fig.pose.pieces[0], necks = ball.ends.filter((e) => e.kind === 'mirror');
+    mapLead(S, pl, 0);
+    const taken = new Map();
+    for (const c of S.cones) {
+      const e = ball.ends.find((x) => x.kind === 'spike' && x.f === pl.match.get(c.cls));
+      assert.ok(e && !!e.cusp === (c.order === Infinity), `${sig}: a point of order ${c.order} has its own end`);
+      // (a cusp's mark stands for a point at infinity: near the end of its horn, not on it)
+      assert.ok(dist3(pl.toWorld(c.p), e.tip) < (e.cusp ? 0.03 : 1e-4) * ball.R, `${sig}: a point of order ${c.order} starts ${dist3(pl.toWorld(c.p), e.tip)} from its end`);
+      if (taken.has(c.cls)) assert.equal(taken.get(c.cls), e.f); else taken.set(c.cls, e.f);
+    }
+    assert.equal(new Set(taken.values()).size, taken.size, `${sig}: one end for each point`);
+    assert.equal(taken.size, ball.ends.filter((e) => e.kind === 'spike').length, `${sig}: every spike and horn is some point's`);
+    // a mirror, or a waist: on one neck's rim, the circle of radius rimR about rimC across the neck's axis
+    const rimOf = new Map();
+    S.edges.forEach((e, i) => {
+      if (!e.mirror && !e.open) return;
+      const ws = startsOf(pl, pl.sets[1 + i]);
+      const neck = necks.find((n) => ws.every((w) => { const r = sub(w, n.rimC); return Math.abs(len3(r) - n.rimR) < 1e-4 && Math.abs(dot(r, n.dir)) < 1e-4; }));
+      assert.ok(neck && !!neck.flare === !!e.open, `${sig}: ${e.open ? 'a waist' : 'a mirror'} on ${neck ? (neck.flare ? 'a funnel\'s rim' : 'a mirror\'s rim') : 'no rim'}`);
+      rimOf.set(neck, (rimOf.get(neck) || 0) + 1);
+    });
+    assert.equal(rimOf.size, necks.length, `${sig}: every neck's rim has its mirror or its waist`);
+    // a crease is a glued side: on the great circle of the picture's plane, which is the ball's outline for the eye at home
+    S.creases.forEach((c, j) => {
+      for (const w of startsOf(pl, pl.sets[1 + S.edges.length + j])) assert.ok(Math.abs(w[1] - ball.c[1]) < 1e-6, `${sig}: a crease ${Math.abs(w[1] - ball.c[1])} off the picture's plane`);
+    });
+    mapUnfold(S, 1);
+  }
+});
+
+test('a ball with necks: the sheet is turned so that its ends stand nearest the ball\'s, and on the way nothing turns over', () => {
+  for (const sig of NECK_BALLS) {
+    const o = ofSig(sig), { S, fig, pl } = o, ball = fig.pose.pieces[0], necks = ball.ends.filter((e) => e.kind === 'mirror');
+    // each end's direction on the paper, from the paper's middle, and on the ball, in the picture's plane (x to the left, z up)
+    mapUnfold(S, 1);
+    const pairs = [], seen = new Set();
+    const az = (d) => Math.atan2(d[2], -d[0]);
+    for (const c of S.cones) {
+      if (seen.has(c.cls)) continue;
+      seen.add(c.cls);
+      pairs.push([Math.atan2(c.p[1], c.p[0]), az(ball.ends.find((x) => x.kind === 'spike' && x.f === pl.match.get(c.cls)).dir)]);
+    }
+    const mouths = new Map();
+    S.edges.forEach((e, i) => {
+      if (!e.mirror && !e.open) return;
+      const ws = startsOf(pl, pl.sets[1 + i]), neck = necks.find((n) => ws.every((w) => Math.abs(len3(sub(w, n.rimC)) - n.rimR) < 1e-4));
+      // (a mouth's own direction: its point nearest the paper's middle, over all the edges that lie on it)
+      let best = mouths.get(neck) || { r: Infinity, a: 0 };
+      for (let k = 0; k < e.out.length; k += 3) { const r = Math.hypot(e.out[k], e.out[k + 1]); if (r < best.r) best = { r, a: Math.atan2(e.out[k + 1], e.out[k]) }; }
+      mouths.set(neck, best);
+    });
+    for (const [neck, m] of mouths) pairs.push([m.a, az(neck.dir)]);
+    assert.equal(pairs.length, ball.ends.length, `${sig}: an end of the paper for each of the ball's`);
+    const near = (turn) => pairs.reduce((s, [a, b]) => s + Math.cos(b - a - turn), 0);
+    for (const d of [-0.3, -0.05, 0.05, 0.3, Math.PI]) assert.ok(near(pl.turn) >= near(pl.turn + d) - 2e-3, `${sig}: turned by ${d} more its ends would stand nearer (${near(pl.turn)} against ${near(pl.turn + d)})`);
+    // (a cell with a cusp and a funnel is long, and its ball round: the mean way may be a little more than a flat surface's)
+    wayHolds(sig, o, 0.4);
   }
 });

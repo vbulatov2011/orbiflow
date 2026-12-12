@@ -801,6 +801,10 @@ in the progress value at 663 and 695 ms. The start timing and the Chrome app wer
 
 **Waiting for his look** on [22× before Unfold](https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=clocks&marks=0&eye=0.116_0.398_0.762_-2.966&tab=surface&dec=0) on the iPad in Chrome.
 
+**More of the note's class**, later that evening: the first leg was still a fade of two shapes on 22 surfaces
+of the catalogue that are not flat. Nine got a motion, the hyperbolic balls with necks: the entry "unfolding
+animations for the categories that had none", below. Thirteen are left: `QUEUE.md`, item 14.
+
 ## Fri 11 Dec 2026, 18:29, spoken
 
 > Okay, feedback to OrbiFlow. Yeah, the scrolls animation is really nice, but it should, uh, it should be less
@@ -1182,6 +1186,19 @@ reason (6); a first view (4); every list (1).
 - **The renderer** (`src/vendor/zipper/render3d.js`) pales a sheet toward a rim that runs on, into the gray the
   page's figures pale into and as far (0.72): by a measure of the paper's point (a disc, a band, one end of a
   strip), or vertex by vertex (a funnel's collar).
+- **A motion at the very beginning for the balls with necks** (later the same evening; his note of 18:27, on
+  `22×`: "the initial transition is kind of clunky; I need to make sure the transitions are nice at the very
+  beginning", whose class is every first leg). The ten hyperbolic unfoldings added here began with a fade of two
+  shapes, the kind that note is about. Nine of the catalogue now begin with a motion (`necksPlan` in
+  `src/unfold-lead.js`): `fff`, `ff∞`, `f∞∞`, `23f`, `222f`, `ffff`, `2f∗`, `∗∗∗`, and `23∗`, which had faded
+  since it was built; so does every typed surface that the page draws as one ball with a neck (a mirror's rim
+  with no corner, or a funnel) beside cone points and cusps. The sheet comes up on the page's ball, a leaf on
+  each half: a cone point on its spike, a cusp's needle round its horn, a mirror or a waist on its neck's rim,
+  a collar over all of its funnel's bell. Then the ball becomes the sheet: the necks widen into the mouths and
+  each bell shortens into its collar (the page's bell is a hyperbolic collar's own shape, so only its length
+  changes). For this the cell's ends go round in the order the ball's do, funnels, mirrors, cone points
+  (`defForRims`): `2f∗` had been the figure's mirror image, which no motion reaches, and its tile is now the
+  other hand's.
 - A half funnel was read as nothing: `∗237|∗` typed would have opened the closed polygon (the audit's first
   bug). It has its own letter in the key now.
 
@@ -1190,12 +1207,8 @@ reason (6); a first view (4); every list (1).
 - Eleven of the catalogue that could have an unfolding: the sphere's cross-caps `×`, `2×`, `3×`; a handle
   beside a cusp or a mirror `o∞`, `o∞∞`, `o∗∞`; a handle beside a funnel `of`, `oof`, `off`; the hyperbolic
   cross-caps `23×`, `×××`. They are `QUEUE.md`, item 13. Four have none to build (`1`, `•`, `ff`, `22f`).
-- **A motion at the very beginning for the ten hyperbolic surfaces added here.** Their first second and a half
-  is a fade: the page's figure (a ball with necks and bells; for `∗22∗` a tube with a crown; for `∗|∗|∗` a plate)
-  goes out as the folded sheet comes in, in the same place and turned the same way, but another shape. That is
-  what his note of 18:27 the same evening calls clunky on `22×` ("I need to make sure the transitions are nice
-  at the very beginning"), and twelve older unfoldings begin so too. `QUEUE.md`, item 14, has the 22 and a plan
-  for the ball with necks. The rosettes and the friezes are not among them: they begin on the figure itself.
+- `∗22∗` (on the page a tube with a crown) and `∗|∗|∗` (a plate with half funnels) still begin with a fade of
+  two shapes, as eleven older unfoldings do. `QUEUE.md`, item 14, has the thirteen by the kind of their figure.
 - Of the audit's other findings: the colours of `∗238c`, and the 30 entries with no test of their own, are as
   they were. The audit's page is not made again: it still says 99.
 
@@ -1231,7 +1244,25 @@ reason (6); a first view (4); every list (1).
 - One press of the mouse on the gray scissors of `∗642`: main's build (`f383d75`) told the telemetry
   `dec:disabled dec:rigid`, this one `dec:rigid`; the gray Unfold key of `ff` tells `unf-open:unavailable`.
 - What the page itself says of each first leg, over the catalogue (`orbiflow.unfold.state().lead`): the 22
-  rosettes and friezes begin on the figure or with a motion; the ten hyperbolic ones with a fade.
+  rosettes and friezes begin on the figure or with a motion; the ten hyperbolic ones began with a fade.
+
+For the first leg of the balls with necks, the same evening, on the mini:
+
+- The unit suite: 1558 of 1558. Four new tests in `test/unfold-lead.test.js`, over the catalogue's nine (taken
+  from the catalogue by the page's own figure) and fifteen typed, cusps and mixed rims among them: every point
+  of the sheet starts on the ball, a spike, a horn or a neck (the page's own profiles) or on a bell (the page's
+  own rings), and a collar reaches its bell's rim; a leaf keeps its half; cone points on their spikes' tips, a
+  cusp's mark at its horn's end; each mirror and waist on one neck's rim; the glued sides on the ball's outline;
+  no other turn of the sheet brings its ends nearer the ball's; on the way nothing turns over. Broken on purpose
+  twice (the collar's width, the collar's hand), the tests failed each time.
+- The ratchet over all 151 sections, on this tree set on main's newest (`6e4227d`): 2231 checks, 95 fail, each
+  named in the baseline, none new. The section of this ask, 18 of 18, with a new check over the catalogue: no
+  ball with necks begins with a fade, and the sheet comes up on the figure itself. By the picture, with the
+  figure out of sight under it, the sheet inks 98.6 to 99.6 % of what the two ink between them; on the build
+  with the fade (`72f5e1b`) the same measure gave 26 to 77 %.
+- At his screens (`tools/contact-sheet.mjs`, five devices, both themes): five views of the first moments, 50
+  stills, none off the side. Looked at: the two phones' ten; and, in a window of 1180 by 820, six steps of each
+  of `fff`, `∗∗∗`, `23f`, `2f∗`, `ff∞`, `f∞∞`, `222f`, `ffff` from the figure to the folded sheet.
 
 **Live**, 19:40 that evening: build `f1f0367` (the stamp is `72f5e1b`) on GitHub Pages and on Spacesheep
 (version `514ccd53938e`). `node tools/telemetry-hosts.mjs`: both hosts report as Orbiflow with that build. The
@@ -1255,11 +1286,17 @@ the left of the bar under the picture plays it:
 - funnels: https://yaroslavvb.github.io/orbiflow/#k=fff&tab=surface&unf=0 ,
   https://yaroslavvb.github.io/orbiflow/#k=*|*|*&tab=surface&unf=0
 - the gray key: https://yaroslavvb.github.io/orbiflow/#k=ff&tab=surface
+- the first moments of a ball with necks (press the key and watch the first two seconds):
+  https://yaroslavvb.github.io/orbiflow/#k=fff&tab=surface&unf=0 ,
+  https://yaroslavvb.github.io/orbiflow/#k=23f&tab=surface&unf=0 ,
+  https://yaroslavvb.github.io/orbiflow/#k=ffi&tab=surface&unf=0 ,
+  https://yaroslavvb.github.io/orbiflow/#k=***&tab=surface&unf=0
 
 **His to judge.** The gray key's four sayings, and that the key is there at all where it cannot act (it was
 hidden). That a funnel's place in the pattern is left empty, and the collar's width. How many copies a frieze's
 row has. Where each is cut: the cone and the tubes down the side toward the eye, the band on top, `2∗∞` along
-its middle. One comma to a tile.
+its middle. One comma to a tile. That a funnel's collar starts over the whole of its bell and shortens. That in a
+cell with several rims the cone points all lie along one seam, as they stand together on the page's ball.
 
 ## Fri 11 Dec 2026, typed follow-up on 60 fps across the fleet
 

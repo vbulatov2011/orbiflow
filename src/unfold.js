@@ -994,7 +994,9 @@ export function placeOnFigure(scene, fig) {
     // stand-in's, turned as the plan asks: by its own angle; or so that its marks stand as near as a turn brings
     // them to the figure's (the pouch: its two cone points and its mouth); or so that the seam round the ring's
     // tube opens where the handle has its waist.
-    const plan = scene.hyp ? null : leadPlan(scene, pose, feats);
+    // (a ball with necks, of the hyperbolic plane: a mirror's rim or a funnel beside cone points and cusps. It is
+    //  given the picture's plane and the horn's numbers, which are this file's)
+    const plan = leadPlan(scene, pose, feats, { U: PLANE_U, V: PLANE_V, N: PLANE_N, horn: { LOG: HORN_LOG, TOP: HORN_TOP, BLEND: HORN_BLEND } });
     const base = standIn();
     if (!plan) {
       if (scene.hyp && scene.hyp.handle) {

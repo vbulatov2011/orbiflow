@@ -79,6 +79,16 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
 - **A walk that does not end hangs `node --test`.** Run a new numerical test under a time limit.
 - **Timing needs a quiet machine.** Never run a timing tool (`tools/tc-period.mjs`, a bench) beside the browser
   suite on one machine, and write the machine's load beside a number.
+- **A press is pressed with the pointer.** A script's `click()` has no pointer. On 11 Dec the first check of the
+  gray Unfold key pressed it so, and could not see that the page told the telemetry one press twice: `disabled`
+  when the pointer lifted, then the key's own reason at the click. The gray scissors had counted double for a
+  day. Press with `page.mouse.click` or `tap` on the key's middle, and say how many events one press may tell.
+- **See a new check fail on the build it is written against.** That evening a check of an unfolding's first
+  moments read the steps of the eye's frame: 0.0 % on every surface, since the frame does not move in a first
+  leg, so it would have passed on the fade it was meant to forbid; and the check beside it had the fault itself
+  as its expected answer (`lead === 'fade'`), written the same afternoon. Run the measure on the build before
+  the change (`git show <commit>:docs/index.html` to a file) and keep both numbers: the ink the sheet shares
+  with the page's figure was 26 to 77 % with the fade and 98.6 to 99.6 % with the motion.
 - **Say in the first line what was not tried.** Principle 11 has why.
 
 ## 3. Measuring motion

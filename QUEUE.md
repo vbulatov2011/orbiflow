@@ -171,20 +171,31 @@ transition better"*, and 11 Dec 18:27, on `22×`: *"the initial transition is ki
 sure the transitions are nice at the very beginning."* Each time the surface he named got a motion (every point
 of the sheet starts on the page's own figure, `src/unfold-lead.js`), and the others of its kind were left. On
 Fri 11 Dec 2026, in the page's own words (`orbiflow.unfold.state().lead` at `unf=0`, over the catalogue), 22
-unfoldings still begin with `fade` and no motion: the page's figure fades out as another shape fades in.
+unfoldings began with `fade` and no motion: the page's figure fades out as another shape fades in.
 
-- twelve from before: `22`, `33`, `2∗`, `××`, `642`, `∗642`, `23∗`, `2∗32`, `3∗4`, `4∗3`, `22∗∞`, `333∗∞`;
-- ten that his ask for the missing unfoldings added that day: `fff`, `ff∞`, `f∞∞`, `23f`, `222f`, `ffff`, `2f∗`,
-  `∗∗∗` (a ball with necks, and spikes or horns: one plan can serve them all, since `ballReach` already knows
-  a neck, and the page's bell is the hyperbolic collar itself, to scale: `BELL` in `src/figure.js`), `∗22∗` (a
-  tube with a crown), `∗|∗|∗` (a plate with open mouths).
+Nine of them got their motion that evening, in one plan (`necksPlan`): what the page draws as a ball with
+necks, a mirror's rim with no corner or a funnel beside cone points and cusps (`fff`, `ff∞`, `f∞∞`, `23f`,
+`222f`, `ffff`, `2f∗`, `∗∗∗`, `23∗`, and every such surface that is typed). The sheet comes up on the ball and
+the ball becomes the sheet, bell into collar: with the figure out of sight the sheet inks 98.6 to 99.6 % of what
+the two ink between them, where the fade's sheet shared 26 to 77 %.
+
+Thirteen are left, each a figure of another kind, so each kind wants a plan of its own:
+
+- a plate with a cone point on it, of the hyperbolic plane: `3∗4`, `4∗3`, `2∗32` (the sphere's and the flat
+  ones have `cone-plate`, which `placeOnFigure` gives no hyperbolic sheet);
+- a ball whose mirror has a corner at infinity, `22∗∞`, `333∗∞` (`necksPlan` takes a round rim only);
+- `642`, a ball of three cone points that the pillows' motion does not take, and its kaleidoscope's plate,
+  `∗642`; the sphere's balls with two ends, `22` and `33`, and its `2∗`;
+- a tube with a crown, `∗22∗`; a plate with half funnels, `∗|∗|∗`; the Klein bottle, `××`.
 
 The seven with handles fade too, with a motion under the fade (`handleLeadSets`). The rosettes, the friezes and
 the kaleidoscopes of the sphere begin on the figure itself (`fade exact`): nothing to mend there.
 
 **Done when** no entry of the catalogue begins with a plain fade (`lead: 'fade'`, not `leadExact`, and
-`leadSeconds` the fade's own 1.5), and a browser check over the catalogue holds it (the survey is a dozen
-lines: open each at `&tab=surface&unf=0`, read the state).
+`leadSeconds` the fade's own 1.5), and a browser check over the catalogue holds it. The check for the balls
+with necks is the pattern (`tools/check.mjs`, "no ball with necks begins with a fade of two shapes": the class
+from the page's own figure, the sheet's ink against the figure's), and `test/unfold-lead.test.js` holds each
+start to the figure's own numbers.
 
 ## Waits on his word
 

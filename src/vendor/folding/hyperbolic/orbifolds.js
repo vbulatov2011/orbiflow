@@ -219,7 +219,7 @@ export function defFor({ cones = [], corners = null } = {}) {
  *     the cone points along it;  the next mirror's sides;  a stretch of glued sides;  …
  * A glued stretch between two mirrors is a seam from one to the other: ∗∗∗ is a right-angled hexagon whose sides
  * are by turns a mirror and a seam, the pair of pants cut along its three seams into two such hexagons. The cone
- * points are dealt round the stretches, one each as far as they go.
+ * points all lie along the last stretch, after the last mirror: the order the page's ball has its ends in.
  */
 export function defForMirrors({ cones = [], mirrors = [] } = {}) {
   if (!Array.isArray(mirrors) || mirrors.length < 2) return null;
@@ -255,8 +255,12 @@ export function defForRims({ cones = [], mirrors = [], funnels = 0, halves = 0 }
     const rims = [...Array.from({ length: funnels }, () => ({ corners: [], open: 1 })), ...mirrors.map((c) => ({ corners: c, open: 0 }))];
     const axes = rims.map((r) => axesOf(r.corners)[0] || null);
     if (axes.some((a) => !a)) return keep(null);
+    // (the cone points all along the stretch after the last rim. Going round the cell: the funnels, the mirrors, the
+    //  cone points, which is the order the page's ball has its ends in (figure.js), so that the closed sheet can start
+    //  on that ball: unfold-lead.js, necksPlan. Dealt one to a stretch they stood between the rims, and 2f∗ was the
+    //  figure's mirror image, which no motion reaches.)
     const stretch = rims.map(() => []);
-    cones.forEach((m, i) => stretch[i % k].push(m));
+    stretch[k - 1].push(...cones);
     for (let i = 0; i < k; i++) {
       // (the side that leaves a corner: the rim's own from Q and from the corners of its side, glued from P and from a cone point)
       orders.push(axes[i].q); glued.push(0); open.push(rims[i].open);
