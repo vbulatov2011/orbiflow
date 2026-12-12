@@ -21414,7 +21414,11 @@ section('his notes of Thu 10 Dec 2026, 17:28 to 17:31, and of Fri 11 Dec, 10:15 
   if (!(await P.evaluate(() => window.orbiflow.tc().card.open))) await openCard();
   await P.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(P, 6);
   const g2 = await drawn();
-  ok(g2.on && g2.type === 'turn' && g2.n > 100 && !!g2.box && g2.box[0] <= 34 * g2.dpr && g2.box[1] <= 34 * g2.dpr, 'on 333 a rotation under the pointer is drawn as its centre alone: a dot in a ring, all of it within 34 px', `(${g2.n} px, in a box of ${g2.box ? g2.box.map((v) => Math.round(v / g2.dpr)).join(' by ') : '-'} px)`);
+  // (his notes of Fri 11 Dec 2026, 15:37 and 18:26, replaced the dot in a ring by the crystallographic mark of the
+  // turn's order with tails that say which way it turns: 37 px across with its halo on 333, where the dot in its ring
+  // was within 34. What this check asks is what he asked on the 10th and still wants: the centre alone, nothing
+  // drawn across the picture. The mark's shape and the way its tails point are checked in the section of those notes.)
+  ok(g2.on && g2.type === 'turn' && g2.n > 100 && !!g2.box && g2.box[0] <= 44 * g2.dpr && g2.box[1] <= 44 * g2.dpr, 'on 333 a rotation under the pointer is drawn as its centre alone: the mark of its order with its tails, all of it within 44 px', `(${g2.n} px, in a box of ${g2.box ? g2.box.map((v) => Math.round(v / g2.dpr)).join(' by ') : '-'} px)`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 16);

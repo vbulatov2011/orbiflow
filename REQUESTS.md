@@ -1829,6 +1829,13 @@ these notes): on `442`, `632`, `333`, `2222`, `4∗2`, `3333`, `532`, `4•` and
 mark of its order with a tail at every corner, a half turn a lens with none, and the tails point the way the
 page's own map of the generator carries a point beside the mark. Stills of ten surfaces looked at.
 
+**A check that asked for the old look, rewritten.** The section of his notes of Thu 10 Dec, 17:28 to 17:31, held
+"on 333 a rotation under the pointer is drawn as its centre alone: a dot in a ring, all of it within 34 px". The
+mark with its tails is 37 px across there, so the check failed: the one new failure of the ratchet over every
+section, found before anything was pushed. What he asked on the 10th still holds (the centre alone, nothing
+drawn across the picture), and the check now asks that of the mark he asks for today: the mark of its order with
+its tails, all of it within 44 px.
+
 **Two readings, and which was built.** "Shows the direction of rotation" is built as the direction of the
 generator: the tails always point the way this generator turns, whatever offsets it has, so that a step of +1 in
 its row has a direction. In his catalogue the tails say something else: the screw's own hand, n with m below it,
