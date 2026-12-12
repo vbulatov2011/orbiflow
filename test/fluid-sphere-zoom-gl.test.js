@@ -444,6 +444,16 @@ test('sphereZoomGL pole-drift deadband and fast-drag suppression skip redundant 
   assert.equal(sz.isSuppressed(), false);
   assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS'), 2, 'settling re-syncs suppressed child window');
   assert.equal(sz.step({ dt: 1 / 60, parentDyeTex: dyeCube, parentVelTex: velCube }), true);
+
+  // One-scale mode skips redundant SPHERE_ZOOM_SHIFT_INIT_FS when parentStepped is false
+  sz.setTuning({ multiscale: false });
+  env.events.drawsByTag.set('SPHERE_ZOOM_SHIFT_INIT_FS', 0);
+  assert.equal(sz.step({ dt: 1 / 60, parentDyeTex: dyeCube, parentVelTex: velCube, parentStepped: true }), true);
+  assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS'), 1, 'runs one-scale velocity projection when parent stepped');
+  env.events.drawsByTag.set('SPHERE_ZOOM_SHIFT_INIT_FS', 0);
+  assert.equal(sz.step({ dt: 1 / 60, parentDyeTex: dyeCube, parentVelTex: velCube, parentStepped: false }), true);
+  assert.equal(sz.step({ dt: 1 / 60, parentDyeTex: dyeCube, parentVelTex: velCube, parentStepped: false }), true);
+  assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS'), 0, 'skips redundant cubemap vel pullback while parentStepped=false');
   sz.dispose();
   resetFlags();
 });

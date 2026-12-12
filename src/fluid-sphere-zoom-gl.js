@@ -475,6 +475,7 @@ export function createFluidSphereZoomGL(
   const { st, methods } = createZoomState({ simRes: SIM_RES, dyeRes: DYE_RES, minDwellS: MIN_DWELL_S, detailTau: DETAIL_TAU, activeCutoff: 0.005 });
   let lastEffBlend = 0, curHalfR = 0, curB = I3.slice(), curGroupCount = 1, parentVelRes = 0;
   let suppressedByMotion = false, needsResync = false;
+  let oneScaleVelFresh = false, lastParentVelTex = null;
   let multiscale = true;
   const ANCHOR_RATE = 2.6;
   const mat3Scratch = new Float32Array(9);
@@ -546,7 +547,7 @@ export function createFluidSphereZoomGL(
 
   function resetSphereState(clearValid) {
     st.active = false; st.blendAlpha = 0; lastEffBlend = 0;
-    suppressedByMotion = false; needsResync = false;
+    suppressedByMotion = false; needsResync = false; oneScaleVelFresh = false;
     st.targetBlend = 0; st.detailTimer = 0;
     if (clearValid) { st.valid = false; st.stateAge = MIN_DWELL_S; }
     return false;
@@ -554,7 +555,7 @@ export function createFluidSphereZoomGL(
 
   const baseMethods = methods(rt, () => {
     lastEffBlend = 0; curHalfR = 0; curB = I3.slice();
-    suppressedByMotion = false; needsResync = false;
+    suppressedByMotion = false; needsResync = false; oneScaleVelFresh = false; lastParentVelTex = null;
   });
   return {
     ...baseMethods,
@@ -599,6 +600,7 @@ export function createFluidSphereZoomGL(
           gl.uniform3fv(splatVelP.u.uSplatV3, splatV3Buf);
           rt.blit(vel.write.fbo, SIM_RES);
           vel.swap();
+          oneScaleVelFresh = false;
         }
         gl.useProgram(splatDyeP.prog);
         gl.uniform1i(splatDyeP.u.uTarget, dye.read.attach(0));
@@ -687,7 +689,7 @@ export function createFluidSphereZoomGL(
 
       if (coldInit) {
         st.blendAlpha = 0; lastEffBlend = 0; st.detailTimer = 0; st.stateAge = 0;
-        suppressedByMotion = false; needsResync = false;
+        suppressedByMotion = false; needsResync = false; oneScaleVelFresh = false;
       } else {
         if (!wasActive || st.targetBlend <= 0.5) st.stateAge = 0;
         if (octaveChanged && nextHalfR > curHalfR) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.60);
@@ -714,6 +716,7 @@ export function createFluidSphereZoomGL(
         if (needReproject) {
           curHalfR = nextHalfR;
           curB = nextB;
+          oneScaleVelFresh = false;
           const { vel, dye } = rt.getFbos();
           finishZoomReproject(
             rt, st, SIM_RES, coldInit, coldInit,
@@ -733,10 +736,14 @@ export function createFluidSphereZoomGL(
     step({
       dt = 1 / 60, simTime = 0, velFade = 0.985, dyeFade = 0.9975, curlStrength = 28.0,
       viscosity = undefined, parentDyeTex = null, parentVelTex = null, parentSimRes = 0,
-      dyeAdvect = 'maccormack', pressureIters = undefined, dyeOnly = false, suppress = false,
+      parentStepped = true, dyeAdvect = 'maccormack', pressureIters = undefined, dyeOnly = false, suppress = false,
     } = {}) {
       if (!rt.isReady() || !st.active || !st.valid || !(curHalfR > 0)) return false;
       if (parentSimRes > 0) parentVelRes = parentSimRes;
+      if (parentStepped || parentVelTex !== lastParentVelTex) {
+        oneScaleVelFresh = false;
+        lastParentVelTex = parentVelTex;
+      }
       const ps = prepareZoomStep(st, {
         dt, clampDt: true, velFade, dyeFade, curlStrength, viscosity,
         simRes: SIM_RES, blendTau: SPHERE_ZOOM_TAU_S, detailTau: DETAIL_TAU, targetThreshold: 0.5,
@@ -744,12 +751,13 @@ export function createFluidSphereZoomGL(
       });
       if (!ps) {
         st.blendAlpha = 0; lastEffBlend = 0; st.active = false; st.valid = false; st.stateAge = 0;
-        suppressedByMotion = false; needsResync = false;
+        suppressedByMotion = false; needsResync = false; oneScaleVelFresh = false;
         return false;
       }
       if (suppressedByMotion || suppress) {
         suppressedByMotion = true;
         needsResync = true;
+        oneScaleVelFresh = false;
         return false;
       }
       rt.setPassState();
@@ -770,7 +778,11 @@ export function createFluidSphereZoomGL(
         dyeAdvect,
         multiscale,
         useOneScaleVel: !!parentVelTex,
-        onOneScaleVel: () => runShiftInit(vel, parentDyeTex, parentVelTex, SIM_RES, true, true, curHalfR, curHalfR, curB, curB, simTime, true),
+        onOneScaleVel: () => {
+          if (oneScaleVelFresh) return;
+          runShiftInit(vel, parentDyeTex, parentVelTex, SIM_RES, true, true, curHalfR, curHalfR, curB, curB, simTime, true);
+          oneScaleVelFresh = true;
+        },
         bindExtent: (u) => { gl.uniform1f(u.uHalfR, curHalfR); },
         bindAdvectVelExtent: (u) => { gl.uniform1f(u.uHalfR, curHalfR); },
         bindVorticityExtra: (u) => {

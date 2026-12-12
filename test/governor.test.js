@@ -1356,3 +1356,44 @@ test('gpuShownSkips triggers Android mobile_mid step-down even when inTimeSkips=
     gov.dispose();
   }
 });
+
+test('PowerVR D-Series (Pixel 10 Pro XL) classifies as mobile_low Tier 2 locked, and THRASH_GUARD prevents <=6.5s 4-transition ping-pong', () => {
+  resetFlags();
+  registerStandardKnobs({ baseIters: 10 });
+  const pxl = classifyGpu('ANGLE (Google Inc. (Imagination Technologies), ANGLE (Imagination Technologies Vulkan 1.4.317 (PowerVR D-Series DXT-48-1536)))', {
+    isPhone: true, isTouch: true,
+  });
+  assert.equal(pxl.gpuClass, 'mobile_low');
+  assert.equal(pxl.startTier, 2);
+  assert.equal(pxl.locked, true);
+
+  const govPxl = createGovernor({
+    renderer: 'ANGLE (Imagination Technologies, PowerVR D-Series DXT-48-1536, OpenGL ES 3.2)',
+    isPhone: true, isTouch: true, search: '', hash: '',
+  });
+  try {
+    assert.equal(govPxl.snapshot().gpuClass, 'mobile_low');
+    assert.equal(govPxl.snapshot().tier, 2);
+    assert.equal(govPxl.snapshot().locked ?? (govPxl.snapshot().mode === 'locked'), true);
+  } finally {
+    govPxl.dispose();
+  }
+
+  // Anti-thrash guard on mobile_mid: after 2 automatic transitions inside 6.5s, noteRest refuses to bounce back up until window ages out
+  let changes = 0;
+  const govMid = createGovernor({
+    renderer: 'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)',
+    isPhone: true, isTouch: true, search: '', hash: '',
+    onTierChange: () => { changes++; },
+  });
+  try {
+    assert.equal(govMid.noteMotion(1000, { workloadKey: '*552|uhp|jets', hardMotion: true }), true);
+    assert.equal(govMid.noteRest(5050), true);
+    assert.equal(govMid.noteMotion(5550, { workloadKey: '*552|uhp|jets', hardMotion: true }), true);
+    assert.equal(changes, 3);
+    assert.equal(govMid.noteRest(10000), false, 'held inside THRASH_GUARD_WINDOW_MS even past 4s');
+    assert.equal(govMid.snapshot().tier, 1);
+  } finally {
+    govMid.dispose();
+  }
+});

@@ -4053,3 +4053,92 @@ test('R2 fixes: continuous drag advection, 333333 child cap, *432 iPad sphere zo
     env.restore();
   }
 });
+
+test('mobile_low skips bloom/sparks compiles, pools shut/uvCache/grid FBOs across resizes, and defers cold child zoom during activeMovingTouch play drags', () => {
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const env = createMockWebGL2Env();
+  let texCreates = 0;
+  let texDeletes = 0;
+  const drawsByTag = new Map();
+  const progTags = new Map();
+  const origCreateTex = env.gl.createTexture;
+  const origDeleteTex = env.gl.deleteTexture;
+  const origShaderSource = env.gl.shaderSource.bind(env.gl);
+  const origAttachShader = env.gl.attachShader.bind(env.gl);
+  const origUseProg = env.gl.useProgram.bind(env.gl);
+  const origDrawArrays = env.gl.drawArrays.bind(env.gl);
+  let curTag = 'unknown';
+  env.gl.createTexture = () => { texCreates++; return origCreateTex(); };
+  env.gl.deleteTexture = (t) => { texDeletes++; origDeleteTex(t); };
+  env.gl.shaderSource = (s, src) => {
+    for (const [k, v] of Object.entries(FLUID_SHADERS)) if (v === src) s._tag = k;
+    return origShaderSource(s, src);
+  };
+  env.gl.attachShader = (p, s) => {
+    if (s._tag) progTags.set(p, s._tag);
+    return origAttachShader(p, s);
+  };
+  env.gl.useProgram = (p) => { curTag = progTags.get(p) || 'unknown'; origUseProg(p); };
+  env.gl.drawArrays = (...a) => { drawsByTag.set(curTag, (drawsByTag.get(curTag) || 0) + 1); origDrawArrays(...a); };
+
+  try {
+    globalThis.screen = { width: 412, height: 915 };
+    globalThis.window = { innerWidth: 412, innerHeight: 915, matchMedia: () => ({ matches: true }) };
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'perf.governor': true, 'fluid.bloom': true, 'fluid.hypZoom': true, 'fluid.fastShutter': true });
+
+    const fLow = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_low' });
+    fLow.setVisible(true);
+    const m42 = makeModel(parseSignature('4*2'));
+    const d42 = buildFluidDomain(m42);
+    fLow.setDomain(d42, { preserve: false, burst: false });
+    const Me = picToDomMatrix(m42, d42);
+
+    // mobile_low compiles <= 18 shaders (skips bloom + sparks) and runs 3 pressure iters at Tier 2
+    assert.ok(env.events.programsCompiled <= 18, `mobile_low skips bloom/sparks compiles (got ${env.events.programsCompiled})`);
+    fLow.burst();
+    drawsByTag.clear();
+    fLow.step(1 / 60, { tier: 2, gpuClass: 'mobile_low' });
+    assert.equal(drawsByTag.get('PRESSURE_FS'), 3, 'mobile_low Tier 2 runs 3 pressure iterations');
+
+    // Warm two viewport sizes (807x1797 <-> 843x843), then flip repeatedly with 0 FBO alloc/delete churn
+    setKnob('fluid.displayFilter', 'bilinear');
+    fLow.render({ W: 403, H: 898, dpr: 2, chart: 'plane', picToDom: Me, tier: 2, gpuClass: 'mobile_low' });
+    fLow.render({ W: 403, H: 898, dpr: 2, chart: 'plane', picToDom: Me, tier: 2, gpuClass: 'mobile_low' });
+    assert.equal(fLow.getFidelityMetrics().bloomLevels, 0, 'mobile_low Tier 2 uses bloomLevels=0');
+    assert.equal(fLow.stats().dyeRes, 256, 'mobile_low Tier 2 drops 4*2 dyeRes to 256');
+    fLow.render({ W: 421, H: 421, dpr: 2, chart: 'plane', picToDom: Me, tier: 2, gpuClass: 'mobile_low' });
+    fLow.render({ W: 421, H: 421, dpr: 2, chart: 'plane', picToDom: Me, tier: 2, gpuClass: 'mobile_low' });
+    const createsBeforeFlip = texCreates;
+    const deletesBeforeFlip = texDeletes;
+    for (let k = 0; k < 4; k++) {
+      fLow.render({ W: 403, H: 898, dpr: 2, chart: 'plane', picToDom: Me, before: Me, open: 1.5, taps: 4, movingTouch: true, tier: 2, gpuClass: 'mobile_low' });
+      fLow.render({ W: 421, H: 421, dpr: 2, chart: 'plane', picToDom: Me, before: Me, open: 1.5, taps: 4, movingTouch: true, tier: 2, gpuClass: 'mobile_low' });
+    }
+    assert.equal(texCreates, createsBeforeFlip, 'shutFboPool/uvCachePool prevent FBO reallocs across size flips');
+    assert.equal(texDeletes, deletesBeforeFlip, 'shutFboPool/uvCachePool prevent FBO deletes across size flips');
+
+    // 3333 disc cold drag with playing:true + movingTouch:true defers cold hypZoomGL shader compiles mid-drag
+    const fMid = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_mid' });
+    fMid.setVisible(true);
+    const m33 = makeModel(parseSignature('3333'));
+    const d33 = buildFluidDomain(m33);
+    fMid.setDomain(d33, { preserve: false, burst: false });
+    const Mh = picToDomMatrix(m33, d33);
+    fMid.render({ W: 412, H: 915, dpr: 2, chart: 'disc', zoom: 1.0, picToDom: Mh, movingTouch: false, tier: 0 });
+    const progsBeforeDrag = env.events.programsCompiled;
+    for (let i = 0; i < 6; i++) {
+      fMid.render({ W: 412, H: 915, dpr: 2, chart: 'disc', zoom: 3.5, picToDom: Mh, before: Mh, open: 2.0, taps: 4, playing: true, movingTouch: true, motionAlpha: 0.7, tier: 0 });
+    }
+    assert.equal(fMid.stats().hypZoomActive, false, 'cold hypZoomGL stays deferred while movingTouch:true even when playing:true');
+    assert.equal(env.events.programsCompiled, progsBeforeDrag, '0 cold child shaders compiled mid-drag');
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});

@@ -215,7 +215,7 @@ void main() {
     float margin = 1.5 / float(max(1, uRes));
     if (prevUv.x > margin && prevUv.x < 1.0 - margin && prevUv.y > margin && prevUv.y < 1.0 - margin) {
       if (uIsVel == 0) {
-        o = sampleDyeCrisp(uSelf, prevUv, float(uRes), abs(uHalfR - uPrevHalfR) < 1e-4 ? 0.25 : 0.45);
+        o = sampleDyeCrisp(uSelf, prevUv, float(uRes), abs(uHalfR - uPrevHalfR) < 1e-4 ? 0.04 : 0.45);
         return;
       }
       vec2 vPrev = textureLod(uSelf, prevUv, 0.0).xy;

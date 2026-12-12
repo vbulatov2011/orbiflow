@@ -113,8 +113,14 @@ function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0, acti
     const mDenom = activePlay ? 0.22 : 0.40;
     const mOver = mAlphaR > mThresh ? Math.max(0, (mAlphaR - mThresh) / mDenom) : 0;
     const targetShutFade = Math.max(0, 1 - Math.min(1, Math.max(tapOver, mOver)));
-    if (!Number.isFinite(ctx.hypShutFade)) ctx.hypShutFade = targetShutFade;
-    else ctx.hypShutFade += (targetShutFade - ctx.hypShutFade) * 0.25;
+    if (!Number.isFinite(ctx.hypShutFade)) {
+      ctx.hypShutFade = targetShutFade;
+    } else if (targetShutFade >= 0.999 && ctx.hypShutFade >= 0.90) {
+      ctx.hypShutFade = 1.0;
+    } else {
+      const kFade = targetShutFade > ctx.hypShutFade ? 0.60 : 0.25;
+      ctx.hypShutFade += (targetShutFade - ctx.hypShutFade) * kFade;
+    }
     const bw = hypZoomGL.blendWeight() * ctx.hypShutFade;
     ctx.lastHypEffBlend = bw;
     if (u.uHypChildDye != null) gl.uniform1i(u.uHypChildDye, hypZoomGL.dyeTex().attach(6));
@@ -136,7 +142,7 @@ function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0, acti
 function shouldDeferColdChild(ctx, existing, activePlayOrPaint, shut, zooming, activeMovingTouch) {
   const ready = !!(existing && (existing.isReady() || (ctx.hasParallelCompile && existing.pollReady())));
   const { isPhone, isTouch, renderCount } = ctx;
-  return !ready && (zooming || (!activePlayOrPaint && (shut || activeMovingTouch || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))));
+  return !ready && (zooming || activeMovingTouch || (!activePlayOrPaint && (shut || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))));
 }
 
 function startParallelBgChild(ctx, existing, ensureFn) {
@@ -407,7 +413,7 @@ export function renderSphericalBranch(ctx, frame) {
   const sStep = stepChildLifecycle(
     ctx, 'lastViewS', existingSphereZoom, ctx.ensureSphereZoomGL,
     wantSphereEnter || (sphereFlagOn && !lowTierS && sphereWasActive), sphereFlagOn,
-    lowTierS, tierR, activePlayOrPaint, shut, zooming, activeMovingTouch, true, !shut,
+    lowTierS, tierR, activePlayOrPaint, shut, zooming, activeMovingTouch || !!frame.movingTouch, true, !shut,
   );
   if (sStep === 'deferred') {
     const szCur = ctx.sphereZoomGL;
@@ -441,6 +447,7 @@ export function renderSphericalBranch(ctx, frame) {
   const tabletSphereCovered = !isPhone && (frame.gpuClassNow === 'tablet_high' || isTouch)
     && sphereChildOn && sphereZoomGL && sphereZoomGL.isActive() && sphereZoomGL.blendWeight() > 0.25;
   const sphereParentTier = tabletSphereCovered ? Math.max(tierR, 1) : tierR;
+  const sphereParentFilter = (tabletSphereCovered && sphereZoomGL.blendWeight() > 0.85) ? 1 : shutFilter;
   const ok = sg.render({
     wPx,
     hPx,
@@ -457,7 +464,7 @@ export function renderSphericalBranch(ctx, frame) {
     nTaps,
     open: shutOpen,
     turn: turnVal,
-    filter: shutFilter,
+    filter: sphereParentFilter,
     simTime,
     targetFbo,
     tier: sphereParentTier,
@@ -599,7 +606,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
   const eStep = stepChildLifecycle(
     ctx, 'lastViewE', existingZoomGL, ctx.ensureZoomGL,
     wantChildE || (!lowTierE && zoomWasActive && canStayChildE), true,
-    lowTierE, frame.tierR, activePlayOrPaintE, shut, zooming, activeMovingTouch,
+    lowTierE, frame.tierR, activePlayOrPaintE, shut, zooming, activeMovingTouch || !!frame.movingTouch,
     !!(existingZoomGL || canChildE), !shut || activePlayOrPaintE, true,
   );
   if (eStep === 'deferred') {
@@ -938,7 +945,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
       const m = Math.max(Math.abs(zL[0]), Math.abs(zL[1]));
       if (m > maxCoord) maxCoord = m;
     }
-    const wantHalfR = Math.max(0.015, Math.min(0.92, maxCoord * 1.05));
+    const wantHalfR = Math.max(0.015, Math.min(0.92, maxCoord * 1.08));
     hypPlan = { C, Cinv, wantHalfR, vCenter, discPxScale: 2 * G.S * vCenter };
   }
   const wantHalfR = hypPlan.wantHalfR;
@@ -977,7 +984,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const hStep = stepChildLifecycle(
     ctx, 'lastViewH', existingHypZoom, ctx.ensureHypZoomGL,
     wantHypEnter || (hypFlagOn && !lowTierH && hypWasActive && wantHypStay), hypFlagOn,
-    lowTierH, tierR, activePlayOrPaintH, shut, zooming, activeMovingTouch,
+    lowTierH, tierR, activePlayOrPaintH, shut, zooming, activeMovingTouch || !!frame.movingTouch,
   );
   if (hStep === 'deferred') {
     const hzgCur = ctx.hypZoomGL;
@@ -1043,12 +1050,16 @@ function maybeBakeStaticDisplayUv(ctx, frame, M, wallCount, meshMode, meshR, mes
 
   if (!shut && canCacheUv && (uvCache.streak >= 1 || uvCache.bakedDomainSeq !== domainSeq) && !uvCache.valid && (!isUhp || meshYMax > 0)) {
     if (!uvCache.fbo || uvCache.fbo.w !== wPx || uvCache.fbo.h !== hPx || uvCache.fbo.isCusp !== needCuspUv) {
-      if (uvCache.fbo) {
-        gl.deleteFramebuffer(uvCache.fbo.fbo);
-        gl.deleteTexture(uvCache.fbo.tex);
+      if (typeof ctx.acquireUvCacheFbo === 'function') {
+        ctx.acquireUvCacheFbo(wPx, hPx, activeUvFmt, needCuspUv);
+      } else {
+        if (uvCache.fbo) {
+          gl.deleteFramebuffer(uvCache.fbo.fbo);
+          gl.deleteTexture(uvCache.fbo.tex);
+        }
+        uvCache.fbo = ctx.createFbo(wPx, hPx, activeUvFmt.internal, activeUvFmt.format, activeUvFmt.type, gl.NEAREST);
+        uvCache.fbo.isCusp = needCuspUv;
       }
-      uvCache.fbo = ctx.createFbo(wPx, hPx, activeUvFmt.internal, activeUvFmt.format, activeUvFmt.type, gl.NEAREST);
-      uvCache.fbo.isCusp = needCuspUv;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, uvCache.fbo.fbo);
     ctx.syncViewport(wPx, hPx);

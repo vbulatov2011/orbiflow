@@ -75,16 +75,16 @@ function runDyeAdvectPass(ctx, prog, dyeReadTex, dyeHatTex, foldUnit, fuse, dt, 
 
 export function warmProgramPso(ctx, kindKey = 'all') {
   const { gl, dyeTmpFbo, dyeFbo, flowTapsBuf } = ctx;
-  const initW = ctx.lastCanvasW >= 64 ? ctx.lastCanvasW : 2;
-  const initH = ctx.lastCanvasH >= 64 ? ctx.lastCanvasH : 2;
   // Warm up Apple Metal / ANGLE PSOs for FLOW_FLUID_H_FS, DISPLAY_H_FAST_FS, DISPLAY_E_FS, FLOW_PLANE_FAST_FS,
   // and REMAP_FS with scissored 2x2 dummy draws so Safari/iPad never blocks compiling a Metal PSO on first scroll/spin.
+  // Skip dummy 2x2 shutFbo allocation when canvas dimensions are not yet known (<64); real shutFbos are pre-warmed at rest.
   try {
-    if (!ctx.ensureShutFbos(initW, initH)) return;
+    if (ctx.lastCanvasW >= 64 && ctx.lastCanvasH >= 64) {
+      if (!ctx.ensureShutFbos(ctx.lastCanvasW, ctx.lastCanvasH)) return;
+    }
     const shutSharpFbo = ctx.shutSharpFbo;
     const shutTmpFbo = ctx.shutTmpFbo;
     const shutTmpSrgb = ctx.shutTmpSrgb;
-    if (!shutSharpFbo || !shutTmpFbo) return;
     ctx.setPassState();
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
@@ -103,7 +103,7 @@ export function warmProgramPso(ctx, kindKey = 'all') {
     }
 
     const displayHFastP = (kindKey === 'all' || kindKey === 'H' || kindKey === 'displayHFastP') ? ctx.peekDisplayHFastP : null;
-    if (displayHFastP && dyeFbo) {
+    if (displayHFastP && dyeFbo && shutSharpFbo) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
       gl.viewport(0, 0, 2, 2);
       gl.useProgram(displayHFastP.prog);
@@ -119,7 +119,7 @@ export function warmProgramPso(ctx, kindKey = 'all') {
     }
 
     const flowFluidHP = (kindKey === 'all' || kindKey === 'H' || kindKey === 'flowFluidHP') ? ctx.peekFlowFluidHP : null;
-    if (flowFluidHP) {
+    if (flowFluidHP && shutSharpFbo && shutTmpFbo) {
       gl.useProgram(flowFluidHP.prog);
       gl.viewport(0, 0, 2, 2);
       gl.uniform1i(flowFluidHP.u.uChart, 0);
@@ -620,7 +620,8 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
     }
   } else if (hadSplats) {
     pendingParentSphereSplats.length = 0;
-    for (let i = 0; i < splatQueue.length && i < 16; i++) {
+    const capPending = tabletSphereCadence ? 8 : 16;
+    for (let i = 0; i < splatQueue.length && i < capPending; i++) {
       pendingParentSphereSplats.push(splatQueue[i]);
     }
   }
@@ -645,7 +646,7 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
     const sphereSuppressed = !!((lastViewS && lastViewS.suppress)
       || (typeof sphereZoomGL.isSuppressed === 'function' && sphereZoomGL.isSuppressed()));
     const sphereMustStep = typeof sphereZoomGL.needsStep === 'function' && sphereZoomGL.needsStep();
-    const staggerSkipChild = sphereChildDeep && runParentSphereStep && !forceStep && !playOrPaint && !sphereMustStep;
+    const staggerSkipChild = sphereChildDeep && runParentSphereStep && ctx.stepCount > 0 && !forceStep && !isPainting && !sphereMustStep;
     if (sphereSuppressed) {
       sphereZoomGL.step({ suppress: true });
     } else if (staggerSkipChild) {
@@ -666,6 +667,7 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
         dt: childStepDt, simTime: ctx.simTime, velFade: ctx.velFade, dyeFade: ctx.dyeFade,
         curlStrength: ctx.curlStrength, viscosity: ctx.viscosity,
         parentDyeTex: sParentTex, parentVelTex: sParentVelTex, parentSimRes: sg.simFaceRes,
+        parentStepped: !!(runParentSphereStep && ok),
         dyeAdvect: childAdvectS, pressureIters: childItersS, dyeOnly: state.dyeOnly,
       });
       ctx.setVp(0, 0);
@@ -757,10 +759,10 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const unforcedIters2D = !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && (!kdIters2D || !kdIters2D.isForced);
   const unforcedAdv2D = !(stepOpts && stepOpts.dyeAdvect) && (!kdAdv2D || !kdAdv2D.isForced);
   const capIters = (n) => { if (unforcedIters2D) pressureIters = Math.min(pressureIters, n); };
-  if (isPhone) capIters(tierNow >= 2 ? 4 : (tierNow >= 1 ? 5 : 8));
+  if (isPhone) capIters(tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (tierNow >= 1 ? 5 : 8));
   if ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
     && tierNow >= 1 && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
-    pressureIters = Math.min(pressureIters, tierNow >= 2 ? 4 : (isPhone ? 5 : 6));
+    pressureIters = Math.min(pressureIters, tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (isPhone ? 5 : 6));
   }
   const cuspGL = ctx.cuspGL;
   const cuspCount = cuspGL ? cuspGL.count() : 0;

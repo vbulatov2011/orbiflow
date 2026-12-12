@@ -11,7 +11,7 @@ defineFlag('perf.governor', true, {
 const APPLE_M_RE = /Apple M\d/i;
 const APPLE_GPU_RE = /^Apple GPU$/i;
 const DESKTOP_IGPU_RE = /Intel.*(?:UHD|HD|Iris)|Mesa Intel|SwiftShader|llvmpipe/i;
-const MOBILE_LOW_RE = /Mali-G78\b|Mali-G7[0-7]\b|Mali-G6\d\b|Mali-G5\d\b|Adreno.* [56]\d\d\b|PowerVR Rogue/i;
+const MOBILE_LOW_RE = /Mali-G78\b|Mali-G7[0-7]\b|Mali-G6\d\b|Mali-G5\d\b|Adreno.* [56]\d\d\b|PowerVR (?:Rogue|D-Series)/i;
 
 export const GOVERNOR_CONSTANTS = Object.freeze({
   SAMPLE_INTERVAL_MS: 500,
@@ -34,6 +34,7 @@ export const GOVERNOR_CONSTANTS = Object.freeze({
   COOLDOWN_DROP2_MS: 60000,
   LATCH_DROPS: 2,
   REST_RECOVER_MS: 4000,
+  THRASH_GUARD_WINDOW_MS: 6500,
 });
 
 const defaultNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
@@ -247,7 +248,22 @@ export function createGovernor(opts = {}) {
   let curWorkloadKey = '';
   let lastMotionAt = -Infinity, lastCalmRecoveryAt = -Infinity, suppressLearnedUntil = -Infinity;
   let motionFlipWindowStart = -Infinity, motionFlipCount = 0;
+  const recentAutoTransitions = [];
   let anticipatedDuringMotion = false, motionOnlyDrop = false;
+
+  function pruneAutoTransitions(ts) {
+    const cutoff = ts - C.THRASH_GUARD_WINDOW_MS;
+    while (recentAutoTransitions.length > 0 && recentAutoTransitions[0] < cutoff) {
+      recentAutoTransitions.shift();
+    }
+    return recentAutoTransitions.length;
+  }
+
+  function noteAutoTransition(ts) {
+    if (!Number.isFinite(ts)) return;
+    pruneAutoTransitions(ts);
+    recentAutoTransitions.push(ts);
+  }
 
   function clearRing() {
     ringHead = 0; ringCount = 0;
@@ -360,6 +376,7 @@ export function createGovernor(opts = {}) {
       dropCount = 0; latched = false; cooldownUntil = 0; suppressUntil = -Infinity;
       hardWorkloads.clear(); lastCalmRecoveryAt = -Infinity; suppressLearnedUntil = -Infinity;
       motionFlipWindowStart = -Infinity; motionFlipCount = 0; anticipatedDuringMotion = false;
+      recentAutoTransitions.length = 0;
       const autoReason = (gpuInfo.gpuClass === 'mobile_mid' || gpuInfo.gpuClass === 'desktop_igpu') ? 'auto-reset' : null;
       ({ tier, mode, reason } = resolveAutoState(autoReason));
     }
@@ -484,6 +501,7 @@ export function createGovernor(opts = {}) {
       if (dropCount >= C.LATCH_DROPS) latched = true;
       reason = extreme ? 'gpu-skips-extreme' : (byShown ? 'gpu-skips' : (clockTriggered && !gpuTriggered ? 'clock-skips' : 'handover-skips'));
       recordWorkloadTier();
+      noteAutoTransition(ts);
       resetRingState();
       applyKnobsForTier(tier);
       onTierChange?.(snapshot());
@@ -493,13 +511,14 @@ export function createGovernor(opts = {}) {
     // Track continuous calm motion for Slow Step-Up
     if (tier > gpuInfo.floorTier) {
       calmFrames = gpuSkipRate < C.STEP_UP_MAX_RATE ? calmFrames + dFrames : 0;
-      if (!latched && ts >= cooldownUntil && calmFrames >= C.STEP_UP_CALM_FRAMES && gpuSkipRate < C.STEP_UP_MAX_RATE) {
+      if (!latched && ts >= cooldownUntil && calmFrames >= C.STEP_UP_CALM_FRAMES && gpuSkipRate < C.STEP_UP_MAX_RATE && pruneAutoTransitions(ts) < 2) {
         tier -= 1;
         transitions++;
         reason = 'calm-recovery';
         lastCalmRecoveryAt = ts;
         suppressLearnedUntil = Math.max(suppressLearnedUntil, ts + 8000);
         if (tier <= gpuInfo.floorTier && curWorkloadKey) hardWorkloads.delete(curWorkloadKey);
+        noteAutoTransition(ts);
         resetRingState();
         applyKnobsForTier(tier);
         onTierChange?.(snapshot());
@@ -550,7 +569,7 @@ export function createGovernor(opts = {}) {
     const maxTierNow = (ctx?.isFluid === false && Number.isFinite(gpuInfo.nonFluidMaxTier))
       ? Math.min(gpuInfo.maxTier, gpuInfo.nonFluidMaxTier) : gpuInfo.maxTier;
     const learned = curWorkloadKey && hardWorkloads.has(curWorkloadKey) ? hardWorkloads.get(curWorkloadKey) : 0;
-    const predicted = (hardHint && (isPhone || touchActive || gpuInfo.gpuClass === 'desktop_igpu'))
+    const predicted = (hardHint && (isPhone || effectiveIsTouch() || gpuInfo.gpuClass === 'desktop_igpu'))
       ? Math.min(maxTierNow, Math.max(1, ctx.hardTier || 1)) : 0;
     const wantTier = Math.min(maxTierNow, Math.max(learned, predicted));
     if (wantTier > tier) {
@@ -559,6 +578,7 @@ export function createGovernor(opts = {}) {
       anticipatedDuringMotion = true;
       transitions++;
       motionFlipCount++;
+      noteAutoTransition(ts);
       reason = learned >= predicted && learned > 0 ? 'motion-learned' : 'motion-anticipate';
       resetRingState();
       applyKnobsForTier(tier);
@@ -574,6 +594,7 @@ export function createGovernor(opts = {}) {
     if (mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true || tier <= gpuInfo.floorTier) return false;
     const ts = Number.isFinite(t) ? t : nowFn();
     if (!force && (latched || (!motionOnlyDrop && ts < cooldownUntil))) return false;
+    if (!force && pruneAutoTransitions(ts) >= 2) return false;
     const reqRestMs = motionFlipCount >= 2 ? Math.max(C.REST_RECOVER_MS, 12000) : C.REST_RECOVER_MS;
     if (!force && lastMotionAt > -Infinity && ts - lastMotionAt < reqRestMs) return false;
 
@@ -583,6 +604,7 @@ export function createGovernor(opts = {}) {
     motionOnlyDrop = false;
     transitions++;
     bumpMotionFlip(ts, 1);
+    noteAutoTransition(ts);
     reason = 'rest-recovery';
     resetRingState();
     applyKnobsForTier(tier);
@@ -594,6 +616,7 @@ export function createGovernor(opts = {}) {
   function resetForSwitch() {
     dropCount = 0; latched = false; cooldownUntil = 0;
     anticipatedDuringMotion = false; motionOnlyDrop = false;
+    recentAutoTransitions.length = 0;
     resetRingState({ resetPct: true });
     if (mode !== 'auto' || flag('perf.governor') !== true || tier <= gpuInfo.floorTier) return false;
     tier = gpuInfo.floorTier;
@@ -612,6 +635,7 @@ export function createGovernor(opts = {}) {
     ({ tier, mode, reason } = resolveAutoState(nextReason));
     anticipatedDuringMotion = false;
     motionOnlyDrop = false;
+    recentAutoTransitions.length = 0;
     resetRingState();
     if (tier !== prevTier) {
       transitions++;

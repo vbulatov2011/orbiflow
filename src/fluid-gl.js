@@ -365,6 +365,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     bakedDomainSeq: -1,
     fbo: null,
   };
+  const shutFboPool = new Map();
+  const uvCachePool = new Map();
+  const simGridPool = new Map();
+  const dyeGridPool = new Map();
   let displayUvFmt = null;
   let displayUvCuspFmt = null;
   let simIsFloat = false;
@@ -551,14 +555,68 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
   function ensureShutFbos(wPx, hPx) {
     if (shutSharpFbo && shutTmpFbo && shutSharpFbo.w === wPx && shutSharpFbo.h === hPx) return true;
-    if (shutSharpFbo) { deleteFboGl(gl, shutSharpFbo); shutSharpFbo = null; }
-    if (shutTmpFbo) { deleteFboGl(gl, shutTmpFbo); shutTmpFbo = null; }
     const useSrgb = !!srgbFboCap;
-    shutTmpSrgb = useSrgb;
+    const key = `${wPx}x${hPx}x${useSrgb ? 1 : 0}`;
+    const hit = shutFboPool.get(key);
+    if (hit) {
+      shutFboPool.delete(key);
+      shutFboPool.set(key, hit);
+      shutSharpFbo = hit.sharp;
+      shutTmpFbo = hit.tmp;
+      shutTmpSrgb = hit.srgb;
+      return true;
+    }
     const shutFmt = useSrgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
-    shutSharpFbo = createFbo(wPx, hPx, shutFmt, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
-    shutTmpFbo = createFbo(wPx, hPx, shutFmt, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
-    return !!(shutSharpFbo && shutTmpFbo);
+    const sharp = createFbo(wPx, hPx, shutFmt, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    const tmp = createFbo(wPx, hPx, shutFmt, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    if (!sharp || !tmp) {
+      if (sharp) deleteFboGl(gl, sharp);
+      if (tmp) deleteFboGl(gl, tmp);
+      return false;
+    }
+    const entry = { sharp, tmp, srgb: useSrgb };
+    shutFboPool.set(key, entry);
+    if (shutFboPool.size > 3) {
+      for (const [oldKey, oldEntry] of shutFboPool) {
+        if (oldKey === key) continue;
+        shutFboPool.delete(oldKey);
+        deleteFboGl(gl, oldEntry.sharp);
+        deleteFboGl(gl, oldEntry.tmp);
+        if (shutFboPool.size <= 3) break;
+      }
+    }
+    shutSharpFbo = sharp;
+    shutTmpFbo = tmp;
+    shutTmpSrgb = useSrgb;
+    return true;
+  }
+
+  function acquireUvCacheFbo(wPx, hPx, activeUvFmt, needCuspUv) {
+    const key = `${wPx}x${hPx}x${needCuspUv ? 1 : 0}`;
+    if (uvCache.fbo && uvCache.fbo.w === wPx && uvCache.fbo.h === hPx && !!uvCache.fbo.isCusp === !!needCuspUv) {
+      return uvCache.fbo;
+    }
+    const hit = uvCachePool.get(key);
+    if (hit) {
+      uvCachePool.delete(key);
+      uvCachePool.set(key, hit);
+      uvCache.fbo = hit;
+      return hit;
+    }
+    const fbo = createFbo(wPx, hPx, activeUvFmt.internal, activeUvFmt.format, activeUvFmt.type, gl.NEAREST);
+    if (!fbo) return null;
+    fbo.isCusp = !!needCuspUv;
+    uvCachePool.set(key, fbo);
+    if (uvCachePool.size > 2) {
+      for (const [oldKey, oldFbo] of uvCachePool) {
+        if (oldKey === key) continue;
+        uvCachePool.delete(oldKey);
+        deleteFboGl(gl, oldFbo);
+        if (uvCachePool.size <= 2) break;
+      }
+    }
+    uvCache.fbo = fbo;
+    return fbo;
   }
 
   const probeFormat = (internalFormat, format, type, filter) =>
@@ -595,55 +653,90 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     blit(dstFbo, res, res);
   }
 
-  function resizeGridCommon(isVel, mainFbo, dropFbos, preserve) {
+  function prepareGridPoolSwap(pool, oldRes, nextRes, curBundle, mainFbo, preserve) {
     if (preserve) ensureRemapP();
     const canKeep = !!(preserve && mainFbo && remapP && currentDomain && (currentDomain.kind === 'H' || currentDomain.kind === 'E'));
     const oldRead = canKeep ? mainFbo.read : null;
-    if (!canKeep && mainFbo) { deleteFboGl(gl, mainFbo.read); deleteFboGl(gl, mainFbo.write); }
-    else if (canKeep && mainFbo) deleteFboGl(gl, mainFbo.write);
-    for (const f of dropFbos) deleteFboGl(gl, f);
+    if (curBundle) {
+      pool.delete(oldRes);
+      pool.set(oldRes, curBundle);
+    }
     ctx.lastWrittenFbo = null;
     ctx.lastWrittenIsFloat = false;
-    return { canKeep, oldRead };
+    const hit = pool.get(nextRes) || null;
+    if (hit) pool.delete(nextRes);
+    return { canKeep, oldRead, hit };
+  }
+
+  function evictGridPool(pool, deleteEntry) {
+    while (pool.size > 2) {
+      const oldestKey = pool.keys().next().value;
+      const oldEntry = pool.get(oldestKey);
+      pool.delete(oldestKey);
+      if (oldEntry) deleteEntry(oldEntry);
+    }
   }
 
   function setDyeGrid(res, preserve = false) {
     if (!gl || !ready || lost || res === DYE_RES) return false;
     if (!resources2DReady) { DYE_RES = res; return true; }
-    const { canKeep, oldRead } = resizeGridCommon(false, dyeFbo, [dyeTmpFbo, foldDyeFbo], preserve);
+    const bundle = (dyeFbo && dyeTmpFbo && foldDyeFbo) ? { dyeFbo, dyeTmpFbo, foldDyeFbo } : null;
+    const { canKeep, oldRead, hit } = prepareGridPoolSwap(dyeGridPool, DYE_RES, res, bundle, dyeFbo, preserve);
     uvCache.valid = false;
     DYE_RES = res;
-    dyeFbo = createDoubleFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
-    dyeTmpFbo = createFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
-    foldDyeFbo = createFbo(DYE_RES, DYE_RES, lutFmtNow.internal, lutFmtNow.format, lutFmtNow.type, gl.NEAREST);
+    if (hit) {
+      ({ dyeFbo, dyeTmpFbo, foldDyeFbo } = hit);
+    } else {
+      dyeFbo = createDoubleFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
+      dyeTmpFbo = createFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
+      foldDyeFbo = createFbo(DYE_RES, DYE_RES, lutFmtNow.internal, lutFmtNow.format, lutFmtNow.type, gl.NEAREST);
+    }
     const oldSparkInk = sparks.resizeGridFbos(canKeep, DYE_RES, dyeFmtNow);
     resetWrapAndVp(currentWrapS, currentWrapT);
     if (canKeep && oldRead) {
       blitRemapResized(false, DYE_RES, oldRead, dyeFbo.read.fbo);
       sparks.remapOldInk(oldSparkInk, remapP, DYE_RES);
-      deleteFboGl(gl, oldRead);
       bakeFold(ctx, currentDomain, { sim: false, dye: true });
+    } else if (!hit) {
+      clearFboList([dyeFbo.read, dyeFbo.write, dyeTmpFbo]);
     }
+    evictGridPool(dyeGridPool, (e) => {
+      deleteFboGl(gl, e.dyeFbo.read); deleteFboGl(gl, e.dyeFbo.write);
+      deleteFboGl(gl, e.dyeTmpFbo); deleteFboGl(gl, e.foldDyeFbo);
+    });
     return true;
   }
 
   function setSimGrid(res, preserve = false) {
     if (!gl || !ready || lost || res === SIM_RES) return false;
     if (!resources2DReady) { SIM_RES = res; return true; }
-    const { canKeep, oldRead } = resizeGridCommon(true, velFbo, [pressureFbo.read, pressureFbo.write, divFbo, curlFbo, foldSimFbo], preserve);
+    const bundle = (velFbo && pressureFbo && divFbo && curlFbo && foldSimFbo)
+      ? { velFbo, pressureFbo, divFbo, curlFbo, foldSimFbo }
+      : null;
+    const { canKeep, oldRead, hit } = prepareGridPoolSwap(simGridPool, SIM_RES, res, bundle, velFbo, preserve);
     SIM_RES = res;
-    velFbo = createDoubleFbo(SIM_RES, SIM_RES, velFmtNow.internal, velFmtNow.format, velFmtNow.type, velFmtNow.filter);
-    pressureFbo = createDoubleFbo(SIM_RES, SIM_RES, scalarFmtNow.internal, scalarFmtNow.format, scalarFmtNow.type, scalarFmtNow.filter);
-    divFbo = createFbo(SIM_RES, SIM_RES, scalarFmtNow.internal, scalarFmtNow.format, scalarFmtNow.type, gl.NEAREST);
-    curlFbo = createFbo(SIM_RES, SIM_RES, scalarFmtNow.internal, scalarFmtNow.format, scalarFmtNow.type, scalarFmtNow.filter);
-    foldSimFbo = createFbo(SIM_RES, SIM_RES, lutFmtNow.internal, lutFmtNow.format, lutFmtNow.type, gl.NEAREST);
+    if (hit) {
+      ({ velFbo, pressureFbo, divFbo, curlFbo, foldSimFbo } = hit);
+    } else {
+      velFbo = createDoubleFbo(SIM_RES, SIM_RES, velFmtNow.internal, velFmtNow.format, velFmtNow.type, velFmtNow.filter);
+      pressureFbo = createDoubleFbo(SIM_RES, SIM_RES, scalarFmtNow.internal, scalarFmtNow.format, scalarFmtNow.type, scalarFmtNow.filter);
+      divFbo = createFbo(SIM_RES, SIM_RES, scalarFmtNow.internal, scalarFmtNow.format, scalarFmtNow.type, gl.NEAREST);
+      curlFbo = createFbo(SIM_RES, SIM_RES, scalarFmtNow.internal, scalarFmtNow.format, scalarFmtNow.type, scalarFmtNow.filter);
+      foldSimFbo = createFbo(SIM_RES, SIM_RES, lutFmtNow.internal, lutFmtNow.format, lutFmtNow.type, gl.NEAREST);
+    }
     resetWrapAndVp(currentWrapS, currentWrapT);
     if (canKeep && oldRead) {
       blitRemapResized(true, SIM_RES, oldRead, velFbo.read.fbo);
-      deleteFboGl(gl, oldRead);
       clearFboList([pressureFbo.read, pressureFbo.write]);
       bakeFold(ctx, currentDomain, { sim: true, dye: false });
+    } else if (!hit) {
+      clearFboList([velFbo.read, velFbo.write, pressureFbo.read, pressureFbo.write, divFbo, curlFbo]);
     }
+    evictGridPool(simGridPool, (e) => {
+      deleteFboGl(gl, e.velFbo.read); deleteFboGl(gl, e.velFbo.write);
+      deleteFboGl(gl, e.pressureFbo.read); deleteFboGl(gl, e.pressureFbo.write);
+      deleteFboGl(gl, e.divFbo); deleteFboGl(gl, e.curlFbo); deleteFboGl(gl, e.foldSimFbo);
+    });
     return true;
   }
 
@@ -675,9 +768,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     }
   }
 
+  const adaptiveGridDisplayFilter = (stepRate) =>
+    (flag('perf.governor') === true && stepRate !== 2 && gpuClass !== 'mobile_low' && glGpuClass !== 'mobile_low')
+      ? 'catmull'
+      : readKnob('fluid.displayFilter');
+
   const wantAdaptiveSimRes = (domain, chart = 'disc') => {
     const stepRate = readKnob('fluid.stepRate');
-    const displayFilter = (flag('perf.governor') === true && stepRate !== 2) ? 'catmull' : readKnob('fluid.displayFilter');
+    const displayFilter = adaptiveGridDisplayFilter(stepRate);
     const baseSim = wantAdaptiveSimResCfg(domain, chart, { baseSimRes: BASE_SIM_RES, isPhone, domHx, domHy, displayFilter, stepRate });
     if (!domain || displayFilter === 'bilinear' || stepRate === 2 || isPhone || lastRenderTier !== 0) return baseSim;
     if (domain.kind === 'H' && domain.colorSym) {
@@ -697,7 +795,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   const wantAdaptiveDyeRes = (domain, chart = 'disc', zoom = 1, tier = lastRenderTier, dyeOnlyNow = ctx.dyeOnly) => {
     const stepRate = readKnob('fluid.stepRate');
-    const displayFilter = (flag('perf.governor') === true && stepRate !== 2) ? 'catmull' : readKnob('fluid.displayFilter');
+    const displayFilter = adaptiveGridDisplayFilter(stepRate);
     const base = wantAdaptiveDyeResCfg(domain, chart, zoom, {
       dyeResFlat: DYE_RES_FLAT, currentDyeRes: DYE_RES, isPhone, domHx, domHy, displayFilter, stepRate, dyeOnly: dyeOnlyNow,
     });
@@ -778,6 +876,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     ctx.lastSceneTex = null;
     shutSharpFbo = shutTmpFbo = null;
     shutTmpSrgb = false;
+    shutFboPool.clear();
+    uvCachePool.clear();
+    simGridPool.clear();
+    dyeGridPool.clear();
     uvCache.fbo = null;
     uvCache.valid = false;
     uvCache.streak = 0;
@@ -926,13 +1028,17 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         throw err;
       }
       if (isE) stageFlowPlaneFastP();
-      if (flag('fluid.bloom')) ensureBloomPass();
+      const skipLowExtras = (gpuClass === 'mobile_low' || glGpuClass === 'mobile_low') && flag('perf.governor') === true;
+      if (flag('fluid.bloom') && !skipLowExtras) ensureBloomPass();
     } else {
       const compiled = compileProgramBatch(coreTable.map((e) => e[2]));
       for (let i = 0; i < compiled.length; i++) coreTable[i][1](compiled[i]);
     }
 
-    sparks.initPrograms(rgba32fNearestCap, compileProgramBatch);
+    const skipSparks = (gpuClass === 'mobile_low' || glGpuClass === 'mobile_low') && flag('perf.governor') === true;
+    if (!skipSparks) {
+      sparks.initPrograms(rgba32fNearestCap, compileProgramBatch);
+    }
 
     velFbo = createDoubleFbo(SIM_RES, SIM_RES, velFmt.internal, velFmt.format, velFmt.type, velFmt.filter);
     dyeFbo = createDoubleFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
@@ -942,7 +1048,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     curlFbo = createFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, scalarFmt.filter);
     foldSimFbo = createFbo(SIM_RES, SIM_RES, lutFmt.internal, lutFmt.format, lutFmt.type, gl.NEAREST);
     foldDyeFbo = createFbo(DYE_RES, DYE_RES, lutFmt.internal, lutFmt.format, lutFmt.type, gl.NEAREST);
-    sparks.initFbos(DYE_RES, dyeFmt);
+    if (!skipSparks) {
+      sparks.initFbos(DYE_RES, dyeFmt);
+    }
     warmInitial2DPso(ctx, kindHint);
     resources2DReady = true;
     return true;
@@ -1023,7 +1131,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch)
       ? 1280
       : (tabletHigh ? 768 : undefined);
-    const z = initChildSolver(createFluidSphereZoomGL, childDyeRes, staggered, tabletHigh ? { simRes: 144 } : null);
+    const z = initChildSolver(createFluidSphereZoomGL, childDyeRes, staggered, tabletHigh ? { simRes: 128 } : null);
     sphereZoomGL = z;
     return z;
   }
@@ -1345,7 +1453,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     setPassState, blit, finishFluidGl, readKnob, readCuspCadence, updateMovingTouchState,
     updateGpuHot, updateDrs, wake,
     decayEnergy(dt) { energy *= Math.pow(0.995, dt * 60.0); if (energy < 0.01) energy = 0; },
-    modeOfDomain, domainBox, shownDye, setDomainModeUniforms, createFbo,
+    modeOfDomain, domainBox, shownDye, setDomainModeUniforms, createFbo, acquireUvCacheFbo,
     ensure2DResources, ensureSphereGL, ensureSphereZoomGL, ensureZoomGL, ensureHypZoomGL, ensureBloomPass,
     ensureRemapP, ensureSplatVelP, ensureSplatDyeP, ensureSyncDyeP, ensureClearP, ensureSeepDyeP,
     ensureDisplayHP, ensureFlowFluidHP, ensureFlowPlaneFastP, ensureShutFbos, warmCorePendingStep, warmLazyProgramsStep,
@@ -1651,10 +1759,16 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const zooming = !!args.zooming;
         const dyeOnlyR = typeof args.dyeOnly === 'boolean' ? args.dyeOnly : ctx.dyeOnly;
         if (typeof args.dyeOnly === 'boolean') ctx.dyeOnly = args.dyeOnly;
+        updateMovingTouchState(args);
+        const surrogateOnR = flag('fluid.motionSurrogate') !== false;
+        const playOrPaintR = !!(args.playing || args.painting);
+        const mAlphaR = surrogateOnR && !playOrPaintR && Number.isFinite(args.motionAlpha) ? Math.max(0, Math.min(1, args.motionAlpha)) : 0;
+        const fastTouchShut = !playOrPaintR && !isPhone && isTouch && (activeMovingTouch || mAlphaR >= 0.40);
+        const deferGridResizeMotion = zooming || (rendersSinceDomain > 0 && (activeMovingTouch || mAlphaR > 0.15));
         let resized2D = false;
         if (currentDomain.kind !== 'S' && !ensure2DResources(currentDomain.kind)) return false;
         setPassState();
-        if (currentDomain.kind !== 'S' && !zooming) {
+        if (currentDomain.kind !== 'S' && !deferGridResizeMotion) {
           const prevSim = SIM_RES;
           const prevDye = DYE_RES;
           const wantSimRes = wantAdaptiveSimRes(currentDomain, chart);
@@ -1678,12 +1792,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             pendingTransitions.push({ kind: 'dye-res', fromRes: prevSim, toRes: SIM_RES, simOnly: true, tier: tierR, abrupt: false });
           }
         }
-
-        updateMovingTouchState(args);
-        const surrogateOnR = flag('fluid.motionSurrogate') !== false;
-        const playOrPaintR = !!(args.playing || args.painting);
-        const mAlphaR = surrogateOnR && !playOrPaintR && Number.isFinite(args.motionAlpha) ? Math.max(0, Math.min(1, args.motionAlpha)) : 0;
-        const fastTouchShut = !playOrPaintR && !isPhone && isTouch && (activeMovingTouch || mAlphaR >= 0.40);
 
         // The shutter: `before` is what picToDom was a frame ago (in this frame's copy of the domain), `open` the part
         // of the way back to it that the frame is exposed over, `taps` how many exposures are taken.
@@ -1778,6 +1886,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderFrame.zooming = zooming;
         renderFrame.playing = !!args.playing;
         renderFrame.painting = !!args.painting;
+        renderFrame.movingTouch = !!(isTouch && args.movingTouch);
         renderFrame.resized2D = resized2D; renderFrame.kindNow = kindNow;
         renderFrame.useFastShutter = useFastShutter; renderFrame.tapCap = tapCap;
         renderFrame.shut = shut; renderFrame.nTaps = nTaps; renderFrame.shutOpen = shutOpen;
