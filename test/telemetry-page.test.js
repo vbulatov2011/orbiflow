@@ -3,8 +3,8 @@
 //
 // This page tells the collector that it is Orbiflow (`app: 'orbiflow'`), and the collector then writes its links
 // and its replay commands to this page's own addresses. The Fenchel–Nielsen page of animated-groups-fable, which
-// the sessions keep in step with this one, reports as 'cut': a change carried over from there must not bring that
-// name back, which is what the second test is for. And the page reports by itself from both of its hosts.
+// this page came from (frozen since that evening), reports as 'cut': code brought over from there must not bring
+// that name back, which is what the second test is for. And the page reports by itself from both of its hosts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

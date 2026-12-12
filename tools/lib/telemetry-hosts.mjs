@@ -1,0 +1,57 @@
+// telemetry-hosts.mjs — what tools/telemetry-hosts.mjs judges, apart from the browser: the page's two live
+// addresses, the episodes in a posted body, and the verdict on what one address posted.
+
+/** Orbiflow's two hosts, as a visitor opens them, and the name the page gives each to the collector. */
+export const HOSTS = [
+  { host: 'github-pages', url: 'https://yaroslavvb.github.io/orbiflow/', origin: 'https://yaroslavvb.github.io' },
+  { host: 'spacesheep', url: 'https://spacesheep.dev/@yaroslavvb/orbiflow', origin: 'https://371a9822-e127-4920-b38b-4e5628a3b803.spacesheep.app' },
+];
+
+export const INGEST_PATH = '/api/ingest';
+export const APP = 'orbiflow';
+
+/** Every episode in a posted body: the page posts one episode, or `{ episodes: [...] }`. */
+export function episodesIn(v, out = []) {
+  if (Array.isArray(v)) { for (const x of v) episodesIn(x, out); return out; }
+  if (v && typeof v === 'object') {
+    if ('app' in v && 'host' in v) out.push(v);
+    else for (const k of Object.keys(v)) episodesIn(v[k], out);
+  }
+  return out;
+}
+
+/** The episodes of a body given as text; an unreadable body has none. */
+export function episodesOfBody(text) {
+  try { return episodesIn(JSON.parse(text || 'null')); } catch { return []; }
+}
+
+/**
+ * The verdict on one address. `seen` is what the browser found there:
+ *   state    { build, endpoint, webdriver, origin, search, hash }   read in the page's own frame
+ *   episodes [{ app, host, origin, buildId, reason, primaryAction }] every episode the page posted
+ *   asked    true when the page had to be asked for its episode (nothing came by itself in time)
+ * Returns the lines to print, each { ok, what }.
+ */
+export function verdict(target, seen, { build = '' } = {}) {
+  const lines = [];
+  const say = (ok, what) => lines.push({ ok: !!ok, what });
+  const st = seen.state;
+  if (!st) { say(false, `the page never came up at ${target.url}`); return lines; }
+  if (build) say(st.build === build, `the page shows build ${build}` + (st.build === build ? '' : ` (it shows ${st.build || 'none'})`));
+  const unasked = !/skiplog|endpoint/i.test(`${st.search || ''}${st.hash || ''}`);
+  say(!!st.endpoint && unasked && st.webdriver === false,
+    'the page started its telemetry by itself, with nothing asked in the address'
+    + (st.endpoint ? '' : ' (it has no endpoint)') + (st.webdriver === false ? '' : ' (the browser still says it is driven: nothing is proved)'));
+  const eps = seen.episodes || [];
+  say(eps.length > 0 && !seen.asked,
+    eps.length ? `it posted ${eps.length} episode${eps.length === 1 ? '' : 's'}${seen.asked ? ', but only when asked' : ' unasked'}: ${eps.map((e) => `${e.reason || '?'} (${e.primaryAction || '?'})`).join(', ')}`
+      : 'it posted nothing');
+  if (eps.length) {
+    say(eps.every((e) => e.app === APP), `each says app ${APP}` + (eps.every((e) => e.app === APP) ? '' : ` (found ${[...new Set(eps.map((e) => e.app))].join(', ')})`));
+    say(eps.every((e) => e.host === target.host), `each says host ${target.host}` + (eps.every((e) => e.host === target.host) ? '' : ` (found ${[...new Set(eps.map((e) => e.host))].join(', ')})`));
+    say(eps.every((e) => e.origin === target.origin), `each says origin ${target.origin}` + (eps.every((e) => e.origin === target.origin) ? '' : ` (found ${[...new Set(eps.map((e) => e.origin))].join(', ')})`));
+    if (build) say(eps.every((e) => e.buildId === build), `each says build ${build}` + (eps.every((e) => e.buildId === build) ? '' : ` (found ${[...new Set(eps.map((e) => e.buildId))].join(', ')})`));
+    say(eps.some((e) => e.primaryAction === 'drag'), 'a stroke over the picture is among them');
+  }
+  return lines;
+}
