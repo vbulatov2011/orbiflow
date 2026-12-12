@@ -494,7 +494,8 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     budgetMs = Math.max(floorMs, budgetMs);
     if (pos[serial % ring] <= GRACE_FRAMES || inFlight < 1 || oldestAgeMs <= budgetMs * 1.15) { gpuQueueStreak = 0; return false; }
     gpuQueueStreak += 1;
-    if (!(inFlight >= 2 && oldestAgeMs >= budgetMs * 1.85) && gpuQueueStreak < 2) return false;
+    const singleSevere = oldestAgeMs >= budgetMs * 1.35 || (inFlight >= 2 && oldestAgeMs >= budgetMs * 1.25);
+    if (!singleSevere && gpuQueueStreak < 2) return false;
     return commitGpuSkip(oldestAgeMs, budgetMs, { gpuQueueMs: oldestAgeMs, why: `GPU queue backed up (${inFlight} frame${inFlight === 1 ? '' : 's'}, ${oldestAgeMs.toFixed(0)} ms)` });
   }
 
@@ -604,6 +605,12 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       slowFrames.push({ at: tRaf[i], frame: s, ms: w, usualMs: usual, what });
       if (slowFrames.length > log) slowFrames.shift();
       for (const e of events) if (!e.note && s >= e.first - 2 && s <= e.last) { e.note = what || `a frame of ${w.toFixed(1)} ms`; describe(e); }
+    }
+    if (!trusted() && pos[i] > GRACE_FRAMES && w > Math.max(beatBudget * 1.05, beatBudget + coarseTimerMs)) {
+      heavy[i] = 1;
+      const what = notes.get(s) || (note ? String(note() || '') : '');
+      if (what && !notes.has(s)) notes.set(s, what);
+      slip('late', s, Math.max(1, Math.floor(w / beatBudget)), { why: `frame work took ${w.toFixed(1)} ms (budget ${beatBudget.toFixed(1)} ms)` });
     }
     usualBuf[usualHead] = w; usualHead = (usualHead + 1) % usualBuf.length; if (usualN < usualBuf.length) usualN++;
     usualSort.set(usualBuf);

@@ -69,6 +69,27 @@ export function resolveActiveSurfaceCanvas(opts = {}) {
   return { canvas: c3El || null, guest: null };
 }
 
+/**
+ * Compute CSS-pixel step & zoom delta between two 3D camera orientations (`q`, `zoom`, viewport `w x h`).
+ * Uniform across all 3D panes: Surface (`#c3`), Unfold (`#unfc`), and Zip (`#zipc`).
+ */
+export function compute3dGhostStep(prev, cur) {
+  if (!prev || !cur || !Array.isArray(prev.q) || !Array.isArray(cur.q) || prev.q.length < 4 || cur.q.length < 4) {
+    return { stepPx: 0, zoomPx: 0, dAngle: 0 };
+  }
+  const dot = Math.min(1, Math.abs(
+    prev.q[0] * cur.q[0] + prev.q[1] * cur.q[1] + prev.q[2] * cur.q[2] + prev.q[3] * cur.q[3],
+  ));
+  const dAngle = 2 * Math.acos(dot);
+  const w = Math.max(1, Number(cur.w) || 0), h = Math.max(1, Number(cur.h) || 0);
+  const zoom = Math.max(0.25, Number(cur.zoom) || 1), prevZoom = Math.max(0.25, Number(prev.zoom) || 1);
+  const margin = Math.max(0.5, Number(cur.margin) || 1.02);
+  const visRadiusPx = 0.5 * Math.min(w, h) * (zoom / margin);
+  const rotPx = dAngle * visRadiusPx;
+  const zoomPx = Math.abs(Math.log(zoom / prevZoom)) * visRadiusPx;
+  return { stepPx: Math.max(rotPx, zoomPx), zoomPx, dAngle };
+}
+
 export function createPageFidelity(deps) {
   const {
     rootEl, fpsBtn, fpsHideBtn, fpsCanvas, c2El, c3El, isDark,
@@ -87,6 +108,7 @@ export function createPageFidelity(deps) {
   let lastNonFluidTransitionKind = '';
   let prevProbeRenderPath = '', prevDomainAtlasPpt = 1, prevProbeMoving = false, prevProbeBlur = false, prevProbeDrs = 1.0;
   let mobileFidBatchSeq = 0, lastActiveDragMoveAt = -1e9, getUiFlagsFn = null;
+  let prev3dView = null, prevFidGrade = 'sharp';
 
   const isMobileFidelityDevice = () => {
     const fi = getFluidInitStats();
@@ -174,8 +196,93 @@ export function createPageFidelity(deps) {
     markViewSwitch, checkViewSwitch, maybeScheduleNonFluidProbe, maybeScheduleSurfaceProbe,
     triggerImmediateProbe, scheduleGlErrorCheck, noteGpuMetrics, ensureFidelityGlAttached,
     scheduleFidelityReadback, schedulePaintLatency, sizeLatencyCanvas, meterFace, paintLatency,
-    recordFrame, endStreak, setTopline, syncStats, setScreenWatch, initScreenWatch, paintAfterProbe,
+    recordFrame: meterRecordFrame, endStreak: meterEndStreak, setTopline, syncStats, setScreenWatch, initScreenWatch, paintAfterProbe,
   } = meter;
+
+  function resolveActive3dSnap() {
+    if (typeof isShown3 === 'function' && !isShown3()) return null;
+    const stage = getStage();
+    const surf = activeSurfaceCanvasNow();
+    const dpr = Math.min(2, typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1);
+    const rectFallback = stage?.rect?.();
+    const dimsOf = (el) => ({
+      w: el?.width > 0 ? el.width / dpr : (rectFallback?.width > 0 ? rectFallback.width : 340),
+      h: el?.height > 0 ? el.height / dpr : (rectFallback?.height > 0 ? rectFallback.height : 320),
+    });
+    if (surf.guest === 'zip') {
+      const zSt = typeof deps.getZipView === 'function' ? deps.getZipView()?.state?.() : null;
+      if (!zSt || !zSt.open || !Array.isArray(zSt.q)) return null;
+      const { w, h } = dimsOf(surf.canvas);
+      return { paneKey: 'zip', q: zSt.q.slice(), zoom: Number(zSt.zoom) || 1, margin: 1.02, w, h, blurActive: false, blurTaps: 0 };
+    }
+    if (surf.guest === 'unf') {
+      const { w, h } = dimsOf(surf.canvas);
+      const veiled = !!stage?.veiled?.()?.on;
+      const leadAttr = c3El?.parentElement?.querySelector?.('#unfview')?.dataset?.lead || '';
+      const cam = (veiled || (leadAttr && leadAttr !== 'none')) ? stage?.camera?.() : null;
+      if (cam && Array.isArray(cam.q)) {
+        return { paneKey: 'unf', q: cam.q.slice(), zoom: Number(cam.zoom) || 1, margin: cam.margin || 1.02, w, h, blurActive: false, blurTaps: 0 };
+      }
+      const uSt = typeof deps.getUnfView === 'function' ? deps.getUnfView()?.state?.() : null;
+      const uView = uSt?.view;
+      if (!uSt || !uSt.open || !uView || !Array.isArray(uView.q)) return null;
+      return { paneKey: 'unf', q: uView.q.slice(), zoom: Number(uView.zoom) || 1, margin: 1.02, w, h, blurActive: false, blurTaps: 0 };
+    }
+    const cam = stage?.camera?.();
+    if (!cam || !Array.isArray(cam.q)) return null;
+    const w = rectFallback?.width > 0 ? rectFallback.width : dimsOf(c3El).w;
+    const h = rectFallback?.height > 0 ? rectFallback.height : dimsOf(c3El).h;
+    const b3 = stage?.blurInfo?.();
+    return {
+      paneKey: 'gl3', q: cam.q.slice(), zoom: Number(cam.zoom) || 1, margin: cam.margin || 1.02,
+      w, h, blurActive: !!b3?.blurActive, blurTaps: Number(b3?.taps) || 0,
+    };
+  }
+
+  function sampleSurface3dGhosting(t, pace = null) {
+    const snap = resolveActive3dSnap();
+    if (!snap) { prev3dView = null; return null; }
+    const nowT = Number.isFinite(t) ? t : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    if (!prev3dView || prev3dView.paneKey !== snap.paneKey || nowT <= prev3dView.t + 0.5 || nowT - prev3dView.t > 180) {
+      prev3dView = { ...snap, t: nowT };
+      return null;
+    }
+    const dtMs = pace && Number.isFinite(pace.stepSec) && pace.stepSec > 0
+      ? pace.stepSec * 1000
+      : Math.max(4, Math.min(250, nowT - prev3dView.t));
+    const { stepPx, zoomPx } = compute3dGhostStep(prev3dView, snap);
+    prev3dView = { ...snap, t: nowT };
+    if (!(stepPx > 0.1)) return null;
+    const fi = getFluidInitStats();
+    const ghostRes = fidelity.sampleGhosting({
+      stepPx, zoomPx, t: nowT, dtMs,
+      drawHz: syncMon.drawHz() || 60,
+      screenHz: syncMon.clockHz() || 60,
+      dpr: typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1,
+      isPhone: !!fi?.isPhone,
+      blurActive: snap.blurActive,
+      unblurredMarks: false,
+      blurTaps: snap.blurActive ? snap.blurTaps : 0,
+      blurPasses: snap.blurActive ? 1 : 0,
+      blurJitter: false,
+    });
+    if (ghostRes?.counted) {
+      meter.markMetaDirty();
+      schedulePaintLatency(ghostRes.ghostFrames === 1);
+      skipLog?.recordGhosting?.();
+    }
+    return ghostRes;
+  }
+
+  function recordFrame(stream, t, pace = null) {
+    meterRecordFrame(stream, t, pace);
+    if (stream === 'surface') sampleSurface3dGhosting(t, pace);
+  }
+
+  function endStreak(stream) {
+    if (!stream || stream === 'surface') prev3dView = null;
+    meterEndStreak(stream);
+  }
 
   const initStats = getFluidInitStats();
   const governor = createGovernor({
@@ -217,12 +324,18 @@ export function createPageFidelity(deps) {
     if (fluidy() && fluid?.hasDomain?.() && fluid?.isActive?.()) {
       if (fluid.isWaves?.()) {
         const wGl = fluid.apiSlice?.()?.waves?.()?.gl;
+        const wStats = typeof wGl?.stats === 'function' ? wGl.stats() : null;
         return {
           source: 'waves-gl', gpuMs: Number.isFinite(wGl?.ms) ? wGl.ms : 0,
-          fboPasses: 0, drawCalls: (wGl?.frames > 0 || getFrameDrawCount() > 0) ? 1 : 0,
-          totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
+          fboPasses: Number.isFinite(wStats?.fboPasses) ? wStats.fboPasses : 0,
+          drawCalls: (wGl?.frames > 0 || getFrameDrawCount() > 0) ? 1 : 0,
+          totalCompiles: Number.isFinite(wStats?.totalCompiles) ? wStats.totalCompiles : 0,
+          totalFboAllocs: Number.isFinite(wStats?.totalFboAllocs) ? wStats.totalFboAllocs : 0,
+          compiles: Number.isFinite(wStats?.compiles) ? wStats.compiles : 0,
+          fboAllocs: Number.isFinite(wStats?.fboAllocs) ? wStats.fboAllocs : 0,
           timerSupported: false,
           renderW: wGl?.w || c2El?.width || 0, renderH: wGl?.h || c2El?.height || 0,
+          ...(Number.isFinite(wStats?.shutTaps) ? { shutTaps: wStats.shutTaps } : {}),
         };
       }
       const fGm = fluid.getGpuMetrics?.() || null;
@@ -392,11 +505,15 @@ export function createPageFidelity(deps) {
       });
       const ghostStepPx = Math.max(camMotion.flowPx, camMotion.zoomPx);
       if ((fstate.didMove || fstate.zoomChanged) && (ghostStepPx > 0.1 || fstate.zoomChanged)) {
-        const bInfo = (paneBridge.on && pane?.state().glInfo) ? pane.state().glInfo : disc.blurInfo?.();
+        const wGl = isFluidNow && fluid.isWaves?.() ? fluid.apiSlice?.()?.waves?.()?.gl : null;
+        const wBlur = typeof wGl?.blurInfo === 'function' ? wGl.blurInfo() : null;
+        const wStats = typeof wGl?.stats === 'function' ? wGl.stats() : null;
+        const bInfo = (paneBridge.on && pane?.state().glInfo) ? pane.state().glInfo : (wBlur || disc.blurInfo?.());
         const flStats = fstate.fluidShutNow && fluid.stats ? fluid.stats() : null;
-        const fluidTaps = flStats ? (flStats.flowTaps?.effective || flStats.flowTaps?.n2 || flStats.shut?.taps || 8) : 0;
-        const fluidPasses = flStats?.flowTaps?.passes || (flStats?.flowTaps ? 2 : 1);
-        const fluidJitter = flStats?.flowTaps ? !!flStats.flowTaps.jitter : fstate.fluidShutNow;
+        const fluidTaps = flStats ? (flStats.flowTaps?.effective || flStats.flowTaps?.n2 || flStats.shut?.taps || 8) : (wBlur ? (wBlur.effectiveTaps || wBlur.blurTaps || wStats?.shutTaps || 0) : 0);
+        const fluidPasses = flStats?.flowTaps?.passes || (flStats?.flowTaps ? 2 : (wBlur ? (wBlur.blurPasses || 0) : (fstate.fluidShutNow ? 1 : 0)));
+        const fluidJitter = flStats?.flowTaps ? !!flStats.flowTaps.jitter : (wBlur ? !!wBlur.blurJitter : fstate.fluidShutNow);
+        const blurActiveNow = Boolean(blurNow || fstate.fluidShutNow || wBlur?.blurActive || wStats?.blurActive);
         const uiSnap = getUiFlagsFn ? getUiFlagsFn() : null;
         const mShown = disc.marksShown?.() || null;
         const marksVisibleNow = mShown
@@ -418,12 +535,12 @@ export function createPageFidelity(deps) {
           stepPx: ghostStepPx, zoomPx: camMotion.zoomPx, t, dtMs: (ctx.dtSec || 1 / 60) * 1000,
           drawHz: syncMon.drawHz() || 60, screenHz: syncMon.clockHz() || 60,
           dpr: typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1,
-          isPhone: !!fluidInitStats?.isPhone, blurActive: blurNow || fstate.fluidShutNow,
+          isPhone: !!fluidInitStats?.isPhone, blurActive: blurActiveNow,
           unblurredMarks: unblurredGenNow,
           ...(unblurredGenNow ? { ghostSource: 'generators' } : {}),
-          blurTaps: fstate.fluidShutNow ? fluidTaps : (bInfo ? (bInfo.effectiveTaps || bInfo.blurTaps || 0) : 0),
-          blurPasses: fstate.fluidShutNow ? fluidPasses : (bInfo?.blurPasses || 0),
-          blurJitter: fstate.fluidShutNow ? fluidJitter : !!bInfo?.blurJitter,
+          blurTaps: (fstate.fluidShutNow || wBlur) ? fluidTaps : (bInfo ? (bInfo.effectiveTaps || bInfo.blurTaps || 0) : 0),
+          blurPasses: (fstate.fluidShutNow || wBlur) ? fluidPasses : (bInfo?.blurPasses || 0),
+          blurJitter: (fstate.fluidShutNow || wBlur) ? fluidJitter : !!bInfo?.blurJitter,
         });
         if (ghostRes?.counted) {
           meter.markMetaDirty();
@@ -452,15 +569,18 @@ export function createPageFidelity(deps) {
     prevNonFluidZooming = !isFluidNow && zoomActiveGlobal;
     if (zoomActiveGlobal) lastFidZoomAt = t;
     const fidZoomingNow = !!(zoomActiveGlobal || (t - lastFidZoomAt) < 160);
+    const stepPxCombined = camMotion ? Math.max(Number(camMotion.flowPx) || 0, Number(camMotion.zoomPx) || 0) : 0;
+    const wheelKindNow = getDisc()?.wheelKind?.() || '';
+    const wheelActiveNow = (t - getLastWheelAt()) < 220;
     let dragCadRes = null;
     if (typeof fidelity.sampleDragCadence === 'function') {
       const popsBefore = fidelity.pops();
       dragCadRes = fidelity.sampleDragCadence({
-        holding: holdingNow, moving: !!fstate.didMove,
-        wheeling: !zoomActiveGlobal && (t - getLastWheelAt()) < 220,
+        holding: holdingNow, moving: !!(fstate.didMove || zoomActiveGlobal),
+        wheeling: wheelActiveNow, wheelKind: wheelKindNow,
         playing: playCtrl.getPlay()?.kind === 'go', coasting: !!(disc.moving() && !holdingNow),
         sliding: slidingNow, zooming: zoomActiveGlobal,
-        stepPx: camMotion && Number.isFinite(camMotion.flowPx) ? camMotion.flowPx : 0,
+        stepPx: stepPxCombined,
         dtMs: (ctx.dtSec || 1 / 60) * 1000, t,
       });
       if (fidelity.pops() > popsBefore) { meter.markMetaDirty(); schedulePaintLatency(true); skipLog?.onPopsChanged(); }
@@ -468,9 +588,9 @@ export function createPageFidelity(deps) {
     if (typeof meter.noteDragCadenceFrame === 'function') {
       meter.noteDragCadenceFrame(t, {
         holding: holdingNow,
-        moving: !!(fstate.didMove && !zoomActiveGlobal),
+        moving: !!(fstate.didMove || zoomActiveGlobal),
         drew: !!activeDraw,
-        stepPx: camMotion && Number.isFinite(camMotion.flowPx) ? camMotion.flowPx : null,
+        stepPx: camMotion ? stepPxCombined : null,
         jerk: !!dragCadRes?.jerk,
       });
     }
@@ -530,10 +650,13 @@ export function createPageFidelity(deps) {
           if (fidelity.hasPendingReadback()) scheduleFidelityReadback(hadQualityTransition);
         } else skippedIdleFidelity = true;
       } else if (isWavesNow) {
+        const wGlProbe = fluid.apiSlice?.()?.waves?.()?.gl;
+        const wBlurProbe = typeof wGlProbe?.blurInfo === 'function' ? wGlProbe.blurInfo() : null;
+        const wStatsProbe = typeof wGlProbe?.stats === 'function' ? wGlProbe.stats() : null;
         maybeScheduleNonFluidProbe({
           source: print ? print.kind : 'waves', renderPath: 'waves-gl',
           moving: !!(fstate.didMove || fstate.zoomChanged || slidingNow || fstate.fluidRunning),
-          blurActive: !!(fstate.fluidShutNow || blurNow), drsScale: fidelity.drsScale() || 1,
+          blurActive: !!(fstate.fluidShutNow || blurNow || wBlurProbe?.blurActive || wStatsProbe?.blurActive), drsScale: fidelity.drsScale() || 1,
           ppt: fidelity.ppt() || 1, discMask, isHyperbolicDisc, isUhPlane,
           isCircularOrRosette: Boolean(m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && chartNow === 'globe') || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m))))),
           stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
@@ -616,6 +739,11 @@ export function createPageFidelity(deps) {
       fidelityLastZoom = patZoom || 1;
       scheduleGlErrorCheck(performance.now());
     }
+    const fidGradeNow = fidelity.grade();
+    if (fidGradeNow !== prevFidGrade) {
+      prevFidGrade = fidGradeNow;
+      skipLog?.noteGrade?.(fidGradeNow, fidelity.ppt());
+    }
     return { isFluidNow, lastActiveAt, idleTicks };
   }
 
@@ -650,6 +778,7 @@ export function createPageFidelity(deps) {
           mainTab: ui.mainTab, theme: isDark() ? 'dark' : 'light', framed: !!ui.framedElsewhere,
           marksOn: ui.marksOn, full: !!ui.full, visc: ui.visc, multiscale: ui.multiscale,
           fluidMode: fluidy() ? (fl.getMode() || '') : '', toplineOn: !meter.isToplineOff(),
+          sharpnessGrade: meterFace().grade || 'sharp',
           quality: meter.qualityName() || '',
           cssPx: r2?.width > 0 ? `${Math.round(r2.width)}x${Math.round(r2.height)}` : '',
           catalogOpen: !!catSnap, catalogCat: catSnap?.cat || '',
@@ -661,6 +790,7 @@ export function createPageFidelity(deps) {
         };
       },
       getBuildId: () => (typeof window !== 'undefined' && (window.__ORBIFLOW_BUILD__ || window.__FN_BUILD__) ? String(window.__ORBIFLOW_BUILD__ || window.__FN_BUILD__) : ''),
+      getBuildTs: () => (typeof window !== 'undefined' && window.__ORBIFLOW_BUILD_TS__ ? String(window.__ORBIFLOW_BUILD_TS__) : (typeof globalThis !== 'undefined' && globalThis.__ORBIFLOW_BUILD_TS__ ? String(globalThis.__ORBIFLOW_BUILD_TS__) : '')),
       getAddressHash: () => { const last = getAddrLast(); return last ? '#' + last : (typeof location !== 'undefined' ? (location.hash || '') : ''); },
       getView: () => {
         const m = getModel(), print = getPrint(), fl = getFluid(), pc = getPlayCtrl(), ui = getUiFlags();

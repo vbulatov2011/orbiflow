@@ -72,6 +72,7 @@ export function createTelemetryTransport({
   const sendQueue = [];
   let sendQueueBytes = 0, consecutiveFailures = 0, backoffUntil = 0, circuitOpen = false;
   let inFlight = 0, droppedCount = 0, sampleRate = 1, lastStatus = 0, lastError = '';
+  let deferredFlush = false;
 
   function resetTransportHealth() {
     consecutiveFailures = 0; backoffUntil = 0; circuitOpen = false; sampleRate = 1; lastStatus = 0; lastError = '';
@@ -164,7 +165,11 @@ export function createTelemetryTransport({
     try {
       const beaconFn = typeof sendBeaconFn === 'function' ? sendBeaconFn : (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function' ? (u, b) => navigator.sendBeacon(u, b) : null);
       const doFetch = typeof fetchFn === 'function' ? fetchFn : (typeof fetch === 'function' ? fetch : null);
-      const sendViaBeacon = () => !!beaconFn && !!beaconFn(endpoint, typeof Blob !== 'undefined' ? new Blob([body], { type: 'text/plain;charset=UTF-8' }) : body);
+      const sendViaBeacon = () => {
+        if (!beaconFn) return false;
+        try { return !!beaconFn(endpoint, typeof Blob !== 'undefined' ? new Blob([body], { type: 'text/plain;charset=UTF-8' }) : body); }
+        catch { return false; }
+      };
       if (preferBeacon && sendViaBeacon()) return;
       if (doFetch) {
         if (!preferBeacon && inFlight > 0) { droppedCount += Array.isArray(entryOrBatch) ? entryOrBatch.length : 1; return; }
@@ -190,6 +195,12 @@ export function createTelemetryTransport({
           if (res.ok) {
             recordSuccess(status, retryAfterMs, nextSampleRate);
             try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch {}
+            if (inFlight === 0 && sendQueue.length > 0 && !isTransportBlocked() && (deferredFlush || batchTimer === null)) {
+              if (batchTimer !== null) { clearTimeout(batchTimer); batchTimer = null; }
+              deferredFlush = false;
+              batchTimer = setTimeout(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, 20);
+              if (batchTimer && typeof batchTimer.unref === 'function') batchTimer.unref();
+            }
             return;
           }
           if (status === 401 || status === 403 || status === 404 || status === 405 || status === 410) { recordFailure(status, retryAfterMs, `http-${status}`, true); return; }
@@ -208,10 +219,19 @@ export function createTelemetryTransport({
 
   function flushSendQueue({ preferBeacon = false } = {}) {
     if (batchTimer !== null) { clearTimeout(batchTimer); batchTimer = null; }
-    if (sendQueue.length === 0) return;
+    if (sendQueue.length === 0) { deferredFlush = false; return; }
+    if (!preferBeacon && typeof customSend !== 'function' && inFlight > 0) {
+      deferredFlush = true;
+      if (!isTransportBlocked() && batchTimer === null) {
+        batchTimer = setTimeout(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, Math.min(250, Math.max(50, batchDelayMs || 100)));
+        if (batchTimer && typeof batchTimer.unref === 'function') batchTimer.unref();
+      }
+      return;
+    }
+    deferredFlush = false;
     const batch = sendQueue.splice(0, sendQueue.length);
     sendQueueBytes = 0;
-    if (isTransportBlocked() || (!preferBeacon && typeof customSend !== 'function' && inFlight > 0)) {
+    if (isTransportBlocked()) {
       droppedCount += batch.length;
       return;
     }
@@ -223,9 +243,9 @@ export function createTelemetryTransport({
     if (isTransportBlocked()) { droppedCount += 1; clearSendQueue(); return; }
     if (reason !== 'marker' && sampleRate < 1 && random() >= sampleRate) { droppedCount += 1; return; }
     const preferBeacon = reason === 'hidden' || reason === 'pagehide', body = JSON.stringify(entry);
-    const immediate = batchDelayMs <= 0 || preferBeacon || reason === 'idle-sleep' || reason === 'marker';
+    const immediate = batchDelayMs <= 0 || preferBeacon || reason === 'idle-sleep' || reason === 'marker' || reason === 'visit';
     if (immediate) {
-      if (sendQueue.length > 0) {
+      if (sendQueue.length > 0 || (!preferBeacon && inFlight > 0 && batchDelayMs > 0)) {
         if (sendQueueBytes + body.length + 32 <= batchMaxBytes) {
           sendQueue.push({ entry, json: body }); sendQueueBytes += body.length + 1;
           flushSendQueue({ preferBeacon }); return;
@@ -553,35 +573,105 @@ export function createGestureCaptureController({
     }
 
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && typeof MutationObserver === 'function' && typeof recordEvent === 'function') {
+      let lastLiveClick = { btn: null, at: -1e9 };
+      const isCatalogOpenNow = () => {
+        try {
+          const dlg = typeof document.getElementById === 'function' ? document.getElementById('famous') : null;
+          return !!(dlg && (dlg.open || (typeof dlg.hasAttribute === 'function' && dlg.hasAttribute('open'))));
+        } catch { return false; }
+      };
+      const classifyEvalControl = (btn, rawLabel) => {
+        const id = String(btn.id || '');
+        if (id === 'unf-fold' || id === 'unf-next') return { op: 'unfold-step', detail: { id, label: btn.dataset?.state || rawLabel } };
+        if (id === 'zip-back' || id === 'zip-next') return { op: 'zip-step', detail: { id, dir: id === 'zip-back' ? -1 : 1 } };
+        if (id === 'cut') return { op: 'cut', detail: { id, label: rawLabel } };
+        if (id === 'reset2' || id === 'reset3' || id === 'startover') return { op: 'reset', detail: { id, label: rawLabel } };
+        if (id === 'print-tc' || btn.closest?.('#tc-dialog')) return { op: 'tc', detail: { ...(id ? { id } : {}), label: rawLabel } };
+        if (btn.closest?.('#path-pop')) return { op: 'play-path', detail: { ...(id ? { id } : {}), label: rawLabel } };
+        return null;
+      };
       const onClickCapture = (ev) => {
         const btn = ev?.target?.closest?.('button, [role="button"]');
         if (!btn || ev.defaultPrevented || btn.disabled || btn.getAttribute?.('aria-disabled') === 'true' || btn.isConnected === false) return;
         if (now() - lastDragEndAt < 120) return;
+        const clickT = now();
         const seq0 = getEventSeq ? getEventSeq() : 0, hash0 = getAddressHash ? getAddressHash() : '', err0 = getJsErrorCount ? getJsErrorCount() : 0;
         const rawLabel = (btn.id ? String(btn.id) : (btn.getAttribute?.('data-action') || btn.getAttribute?.('aria-label') || '') || String(btn.textContent || '')).trim().slice(0, 32);
         let mutCount = 0, obs = null;
         const rootNode = document.body || document.documentElement;
         if (!rootNode) return;
-        try { obs = new MutationObserver(() => { mutCount++; }); obs.observe(rootNode, { subtree: true, childList: true, attributes: true, characterData: true }); } catch { return; }
-        let timerId = null;
+        try { obs = new MutationObserver(() => { mutCount++; lastLiveClick = { btn, at: now() }; }); obs.observe(rootNode, { subtree: true, childList: true, attributes: true, characterData: true }); } catch { return; }
+        let postClickTimer = null, timerId = null;
         const cancelDeadClick = () => {
+          if (postClickTimer !== null) { clearTimeout(postClickTimer); postClickTimer = null; }
           if (timerId !== null) { clearTimeout(timerId); timerId = null; }
           if (obs) { try { obs.disconnect(); } catch {} obs = null; }
           deadClickCleanups.delete(cancelDeadClick);
         };
+        postClickTimer = setTimeout(() => {
+          postClickTimer = null;
+          const seqChanged = (getEventSeq ? getEventSeq() : seq0) !== seq0;
+          const hashChanged = (getAddressHash ? getAddressHash() : hash0) !== hash0;
+          const acted = mutCount > 0 || seqChanged || hashChanged;
+          if (acted) {
+            lastLiveClick = { btn, at: now() };
+            if (!seqChanged && !ev.defaultPrevented) {
+              const evalStep = classifyEvalControl(btn, rawLabel);
+              if (evalStep) recordEvent(evalStep.op, evalStep.detail);
+            }
+          }
+        }, 0);
+        if (postClickTimer && typeof postClickTimer.unref === 'function') postClickTimer.unref();
         timerId = setTimeout(() => {
           timerId = null;
+          if (postClickTimer !== null) { clearTimeout(postClickTimer); postClickTimer = null; }
           if (obs) { try { obs.disconnect(); } catch {} obs = null; }
           deadClickCleanups.delete(cancelDeadClick);
-          if (mutCount === 0 && (getEventSeq ? getEventSeq() : seq0) === seq0 && (getAddressHash ? getAddressHash() : hash0) === hash0 && (getJsErrorCount ? getJsErrorCount() : err0) === err0) {
-            recordEvent('dead-click', { id: String(btn.id || '').slice(0, 32), label: rawLabel });
-          }
+          if (ev.defaultPrevented) return;
+          const seqNow = getEventSeq ? getEventSeq() : seq0;
+          const hashNow = getAddressHash ? getAddressHash() : hash0;
+          const errNow = getJsErrorCount ? getJsErrorCount() : err0;
+          const acted = mutCount > 0 || seqNow !== seq0 || hashNow !== hash0 || errNow !== err0;
+          if (acted) { lastLiveClick = { btn, at: now() }; return; }
+          if (btn === lastLiveClick.btn && (now() - lastLiveClick.at) < 500) return;
+          if (btn.id === 'famous-key' && (isCatalogOpenNow() || (now() - clickT) < 500 && lastLiveClick.btn === btn)) return;
+          recordEvent('dead-click', { id: String(btn.id || '').slice(0, 32), label: rawLabel });
         }, 280);
         if (timerId && typeof timerId.unref === 'function') timerId.unref();
         deadClickCleanups.add(cancelDeadClick);
       };
       document.addEventListener('click', onClickCapture, { capture: true, passive: true });
       cleanupFns.push(() => { document.removeEventListener('click', onClickCapture, { capture: true }); for (const fn of [...deadClickCleanups]) fn(); });
+
+      // Capture Unfold / Zip timeline scrub range inputs cleanly
+      let scrubBatch = null, scrubTimer = null;
+      const flushScrub = () => {
+        if (scrubTimer !== null) { clearTimeout(scrubTimer); scrubTimer = null; }
+        if (!scrubBatch) return;
+        const b = scrubBatch; scrubBatch = null;
+        if (Math.abs(b.to - b.from) > 1e-4) recordEvent(b.op, { from: b.from, to: b.to, dt: Math.max(0, Math.round(b.lastAt - b.t0)) });
+      };
+      const onDocInput = (ev) => {
+        const el = ev?.target;
+        if (!el || el.tagName !== 'INPUT' || el.type !== 'range') return;
+        const id = el.id;
+        if (id !== 'unf-range' && id !== 'zip-range') return;
+        const op = id === 'unf-range' ? 'unfold-scrub' : 'zip-scrub';
+        const val = Number(el.value);
+        if (!Number.isFinite(val)) return;
+        const tNow = now();
+        if (scrubBatch && (scrubBatch.op !== op || tNow - scrubBatch.lastAt > 360)) flushScrub();
+        if (!scrubBatch) {
+          const prev = lastSliderVal?.has(el) ? lastSliderVal.get(el) : (Number.isFinite(Number(el.defaultValue)) ? Number(el.defaultValue) : val);
+          scrubBatch = { op, t0: tNow, lastAt: tNow, from: prev, to: val };
+        } else { scrubBatch.to = val; scrubBatch.lastAt = tNow; }
+        lastSliderVal?.set(el, val);
+        if (scrubTimer !== null) clearTimeout(scrubTimer);
+        scrubTimer = setTimeout(flushScrub, 360);
+        if (scrubTimer && typeof scrubTimer.unref === 'function') scrubTimer.unref();
+      };
+      document.addEventListener('input', onDocInput, { passive: true });
+      cleanupFns.push(() => { document.removeEventListener('input', onDocInput); if (scrubTimer !== null) { clearTimeout(scrubTimer); scrubTimer = null; } scrubBatch = null; });
     }
 
     return () => { while (cleanupFns.length) try { cleanupFns.pop()(); } catch {} };
@@ -590,6 +680,7 @@ export function createGestureCaptureController({
   return {
     attachGestureCapture, bindWindowNoop, flushWheelBatch, flushSlideBatch,
     hasPendingWheel: () => Boolean(wheelBatch),
+    hasPendingSlide: () => Boolean(slideBatch),
     isWheelRecentlyActive: (tNow) => Boolean(wheelBatch && tNow - wheelBatch.lastAt < 120),
     sampleWheelLatency(framesNow, ptNow) {
       if (wheelBatch && wheelBatch.firstFrameMs === null && framesNow > wheelBatch.startFrames) wheelBatch.firstFrameMs = Math.max(0, ptNow - wheelBatch.startPerfT);

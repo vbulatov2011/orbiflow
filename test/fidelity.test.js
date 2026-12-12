@@ -3451,3 +3451,284 @@ test('Unfold/Zip guest canvas detection prevents false content-vanished anomalie
     globalThis.document = prevDoc;
   }
 });
+
+test('3D ghosting across all 3D panes (#c3, #unfc, #zipc), zoom cadence jerks vs discrete wheel, and Peirce Play status-bar reporting', async () => {
+  const { createPageFidelity, compute3dGhostStep } = await import('../src/page-fidelity.js');
+  const { createCameraAccumulator } = await import('../src/page-loop.js');
+
+  // 1. Pure compute3dGhostStep measures quaternion angular motion and zoom delta
+  assert.equal(compute3dGhostStep(null, { q: [0, 0, 0, 1], w: 600, h: 600 }).stepPx, 0);
+  assert.equal(
+    compute3dGhostStep(
+      { q: [0, 0, 0, 1], zoom: 1, w: 600, h: 600 },
+      { q: [0, 0, 0, 1], zoom: 1, w: 600, h: 600 },
+    ).stepPx,
+    0,
+  );
+  // Quaternion rotated by ~0.1 rad around Y -> visRadiusPx = 0.5 * 600 / 1.02 ≈ 294.1 px -> stepPx ≈ 29.4 px
+  const sinHalf = Math.sin(0.05), cosHalf = Math.cos(0.05);
+  const qStep = compute3dGhostStep(
+    { q: [0, 0, 0, 1], zoom: 1, w: 600, h: 600 },
+    { q: [0, sinHalf, 0, cosHalf], zoom: 1, w: 600, h: 600 },
+  );
+  assert.ok(qStep.dAngle > 0.095 && qStep.dAngle < 0.105, `expected ~0.1 rad, got ${qStep.dAngle}`);
+  assert.ok(qStep.stepPx > 27 && qStep.stepPx < 31, `expected ~29.4px, got ${qStep.stepPx}`);
+
+  // 2. sampleDragCadence catches zoomed iPad-Safari stutter (zoom-cadence-jerk) while staying silent on discrete mouse wheel & Play->zoom transition
+  {
+    let now = 2000;
+    const tZoom = createFidelityTracker({ nowFn: () => now });
+    // Discrete mouse wheel notches with pauses -> 0 false jerks
+    for (const s of [0, 42, 0, 0, 38, 0, 40]) {
+      now += 16.67;
+      const r = tZoom.sampleDragCadence({ zooming: s > 0, wheeling: true, wheelKind: 'mouse', moving: s > 0, stepPx: s, dtMs: 16.67, t: now });
+      assert.equal(r.jerk, false, `discrete mouse wheel stepPx=${s} must not false-alarm`);
+    }
+    assert.equal(tZoom.get().anomalies.some((a) => a.kind === 'zoom-cadence-jerk'), false);
+
+    // Smooth Play -> zoom transition -> 0 false jerks
+    tZoom.reset();
+    now = 4000;
+    for (let i = 0; i < 6; i++) {
+      now += 16.67;
+      assert.equal(tZoom.sampleDragCadence({ playing: true, moving: true, stepPx: 14, dtMs: 16.67, t: now }).jerk, false);
+    }
+    for (let i = 0; i < 4; i++) {
+      now += 16.67;
+      assert.equal(tZoom.sampleDragCadence({ holding: true, zooming: true, moving: true, stepPx: 6, dtMs: 16.67, t: now }).jerk, false);
+    }
+
+    // Zoomed-in Safari trackpad/gesture pinch stutter (0/24/0/24 beat-aliasing) -> fires zoom-cadence-jerk + cadence-jerk-pop!
+    tZoom.reset();
+    now = 8000;
+    for (const s of [10, 10, 10, 10, 0, 24, 0, 24]) {
+      now += 16.67;
+      tZoom.sampleDragCadence({ holding: false, zooming: true, moving: s > 0, stepPx: s, dtMs: 16.67, t: now });
+    }
+    assert.equal(tZoom.get().anomalies.some((a) => a.kind === 'zoom-cadence-jerk'), true, 'zoom stutter must emit zoom-cadence-jerk');
+    assert.equal(tZoom.get().events.some((e) => e.kind === 'cadence-jerk-pop'), true, 'zoom stutter must emit cadence-jerk-pop');
+
+    // Touch pinch/drag zoom while holding pointer (20 frames of 0/24 beat-aliasing, exceeding CADENCE_STREAK_REQ=10) -> fires drag-cadence-jerk
+    tZoom.reset();
+    now = 12000;
+    for (let k = 0; k < 20; k++) {
+      now += 16.67;
+      const s = (k % 2 === 0) ? 0 : 24;
+      tZoom.sampleDragCadence({ holding: true, zooming: true, moving: s > 0, stepPx: s, dtMs: 16.67, t: now });
+    }
+    assert.equal(tZoom.get().anomalies.some((a) => a.kind === 'drag-cadence-jerk'), true, 'held zoom/pinch stutter must emit drag-cadence-jerk');
+  }
+
+  // 3. createPageFidelity samples ghosting on ALL 3D panes (#c3, #unfc, #zipc) AND updates Peirce Play sideways motion
+  let ghostRecCalls = 0;
+  let shown2 = false;
+  let shown3 = true;
+  let unfOpen = false;
+  let zipOpen = false;
+  let guestOpaque = false;
+  let gl3BlurActive = false;
+  let gl3Q = [0, 0, 0, 1];
+  let unfQ = [0, 0, 0, 1];
+  let zipQ = [0, 0, 0, 1];
+  let peircePan = [0, 0];
+  let sphereModel = { kind: 'S', st: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1], peircePan } };
+
+  const rootClasses = new Set();
+  const rootEl = { classList: { toggle: (c, o) => { if (o) rootClasses.add(c); else rootClasses.delete(c); }, contains: (c) => rootClasses.has(c) } };
+  const unfc = { width: 640, height: 640, clientWidth: 640, clientHeight: 640 };
+  const zipc = { width: 640, height: 640, clientWidth: 640, clientHeight: 640 };
+  const guestHost = {
+    dataset: {},
+    querySelector: (sel) => {
+      if (sel === '#unfc, #unf' || sel === '#unfc' || sel === '#unf') return unfc;
+      if (sel === '#zipc') return zipc;
+      return null;
+    },
+  };
+  const c3El = { width: 640, height: 640, clientWidth: 640, clientHeight: 640, parentElement: guestHost };
+
+  const camAcc = createCameraAccumulator();
+  const fstate = { didMove: false, zoomChanged: false, hadSlide: false, hadPhase: false, restSnap: false, drewNonFluid2: false, drewSurface3: false };
+  const pf = createPageFidelity({
+    rootEl,
+    fpsBtn: null,
+    fpsCanvas: null,
+    c2El: { width: 640, height: 640 },
+    c3El,
+    isDark: () => false,
+    getModel: () => sphereModel,
+    getPrint: () => ({ kind: 'chain' }),
+    getDisc: () => ({
+      moving: () => false,
+      holding: () => false,
+      Rpx: () => 280,
+      rect: () => ({ width: 640, height: 640 }),
+      blurInfo: () => ({ blurActive: false, sphereFaceSize: 512, ppt: 2.0 }),
+      lodInfo: () => ({ drsScale: 1, patScale: 1, ppt: 2.0 }),
+      lodState: () => ({ scale: 1, ppt: 2.0, simPpt: 2.0, renderPath: 'sphere-gl', reduced: true, source: 'sphere-tex' }),
+      renderPath: () => 'sphere-gl',
+      marksShown: () => ({ off: false, cones: 4, lines: 0, segs: 2, glides: 0, ideal: 0 }),
+    }),
+    getFluid: () => ({ hasDomain: () => false, isActive: () => false }),
+    getChainGl: () => null,
+    getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1 }), hz: () => 60, div: () => 1 }),
+    getStage: () => ({
+      loopState: () => ({ animating: true }),
+      veiled: () => ({ on: guestOpaque, frames: 0 }),
+      camera: () => ({ q: gl3Q, zoom: 1, margin: 1.02 }),
+      rect: () => ({ width: 640, height: 640 }),
+      blurInfo: () => ({ blurActive: gl3BlurActive, taps: gl3BlurActive ? 8 : 0 }),
+    }),
+    getPaneBridge: () => ({ on: false, getGl: () => null }),
+    getPane: () => null,
+    getPlayCtrl: () => ({ getPlay: () => (shown2 ? { kind: 'go' } : null) }),
+    getFluidInitStats: () => null,
+    getFstate: () => fstate,
+    getLodGov: () => ({ drsTier: 0, justRestored: false }),
+    getGlide: () => null,
+    getPendingSlide: () => null,
+    getSlideUntil: () => 0,
+    getSlideSettleFrames: () => 0,
+    decSlideSettleFrames: () => {},
+    getFrameDrawCount: () => 20,
+    getLastFrameBlurred: () => false,
+    getLastWheelAt: () => -1e9,
+    isInTick: () => false,
+    isShown2: () => shown2,
+    isShown3: () => shown3,
+    isGuestOpaque3: () => guestOpaque,
+    getUnfView: () => ({
+      isOpen: () => unfOpen,
+      canvas: () => unfc,
+      state: () => ({ open: unfOpen, view: { q: unfQ, zoom: 1 } }),
+    }),
+    getZipView: () => ({
+      isOpen: () => zipOpen,
+      canvas: () => zipc,
+      state: () => ({ open: zipOpen, q: zipQ, zoom: 1 }),
+    }),
+    fluidy: () => false,
+    activeChart: () => 'peirce',
+    isRosette: () => false,
+    getPatZoom: () => 1,
+    getUhpAngle: () => 0,
+    getRiemannView: () => null,
+    getLpPanY: () => 0,
+    getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }),
+    fitMain: () => {},
+    request: () => {},
+  });
+
+  pf.initTelemetry({
+    app: 'orbiflow',
+    search: '?skiplog=https://collector.example/ingest',
+    hash: '',
+    perf: { summary: () => ({ stages: {} }) },
+    loop: { setIdleCallback: () => {} },
+    cardsEl: null,
+    getCatalogOpenSnap: () => null,
+    getUiFlags: () => ({ unfoldOpen: unfOpen, zipOpen: zipOpen }),
+    getAddrLast: () => '',
+    getPhasesLen: () => 0,
+    onSleep: () => {},
+    onWake: () => {},
+  });
+  let t = 5000;
+  // Unfold guest spin (#unfc) with guestOpaque=false (independent unf camera)
+  unfOpen = true;
+  guestOpaque = false;
+  c3El.parentElement.dataset.guest = 'unf';
+  for (let i = 0; i < 6; i++) {
+    t += 16.67;
+    const a = 0.08 * (i + 1);
+    unfQ = [0, Math.sin(a), 0, Math.cos(a)]; // ~45 px/frame at 640px canvas
+    pf.recordFrame('surface', t, { hz: 60, div: 1 });
+  }
+  const unfGhostFrames = pf.fidelity.get().ghost.ghostFrames;
+  assert.ok(unfGhostFrames > 0, `unfoldview 3D spin must sample ghosting; got ${unfGhostFrames}`);
+
+  // Zip guest spin (#zipc)
+  unfOpen = false;
+  zipOpen = true;
+  c3El.parentElement.dataset.guest = 'zip';
+  for (let i = 0; i < 6; i++) {
+    t += 16.67;
+    const a = 0.08 * (i + 1);
+    zipQ = [0, Math.sin(a), 0, Math.cos(a)];
+    pf.recordFrame('surface', t, { hz: 60, div: 1 });
+  }
+  assert.ok(pf.fidelity.get().ghost.ghostFrames > unfGhostFrames, 'zipview 3D spin must also sample ghosting');
+
+  // gl3 (#c3) spin without blur
+  zipOpen = false;
+  guestOpaque = false;
+  delete c3El.parentElement.dataset.guest;
+  const beforeGl3 = pf.fidelity.get().ghost.ghostFrames;
+  for (let i = 0; i < 6; i++) {
+    t += 16.67;
+    const a = 0.08 * (i + 1);
+    gl3Q = [0, Math.sin(a), 0, Math.cos(a)];
+    pf.recordFrame('surface', t, { hz: 60, div: 1 });
+  }
+  assert.ok(pf.fidelity.get().ghost.ghostFrames > beforeGl3, 'unblurred gl3 surface spin must sample ghosting');
+
+  // Peirce Play sideways pan updates non-fluid quality & ghosting & status-bar meter
+  shown2 = true;
+  shown3 = false;
+  camAcc.resetFidelity({ sphereView: sphereModel.st.view, peircePan: [0, 0] });
+  for (let i = 0; i < 6; i++) {
+    t += 16.67;
+    fstate.didMove = true;
+    fstate.drewNonFluid2 = true;
+    peircePan[0] += 0.18;
+    pf.afterFrameFidelity(
+      { t, dtSec: 1 / 60, pace: { hz: 60, div: 1 } },
+      { blurNow: false, activeDraw: true, camAcc, cameraSnap: { sphereView: sphereModel.st.view, peircePan: [...peircePan] } },
+    );
+  }
+  assert.equal(pf.meter.meterFace().grade, 'soft', 'Peirce Play non-fluid ppt=2.0 updates status-bar grade to soft');
+  assert.ok(pf.fidelity.get().ghost.maxScore > 0, 'Peirce Play sideways pan feeds perceptual ghosting');
+  assert.ok((pf.getSkipLog().flush('manual')?.fidelity?.ghostFrames || 0) > 0, '3D + Peirce ghosting recorded on skipLog episode');
+  pf.getSkipLog().close();
+
+  // 4. waves-gl telemetry forwarding (gpuMetrics + shutter blurInfo)
+  const pfWaves = createPageFidelity({
+    rootEl, fpsBtn: null, fpsCanvas: null, c2El: { width: 800, height: 600 }, c3El,
+    isDark: () => false, getModel: () => sphereModel, getPrint: () => ({ kind: 'waves' }),
+    getDisc: () => ({ moving: () => false, holding: () => false, rect: () => ({ width: 800, height: 600 }) }),
+    getFluid: () => ({
+      hasDomain: () => true, isActive: () => true, isWaves: () => true,
+      apiSlice: () => ({
+        waves: () => ({
+          gl: {
+            ms: 1.5, w: 800, h: 600, frames: 12,
+            stats: () => ({ shutTaps: 6, blurActive: true, blurTaps: 6, blurPasses: 1, blurJitter: true, fboPasses: 3, compiles: 0, totalCompiles: 4, fboAllocs: 0, totalFboAllocs: 2 }),
+            blurInfo: () => ({ blurActive: true, blurTaps: 6, effectiveTaps: 6, blurPasses: 1, blurJitter: true }),
+          },
+        }),
+      }),
+    }),
+    getChainGl: () => null, getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1 }), hz: () => 60, div: () => 1 }),
+    getStage: () => ({ loopState: () => ({ animating: false }), veiled: () => ({ on: false, frames: 0 }) }),
+    getPaneBridge: () => ({ on: false, getGl: () => null }), getPane: () => null,
+    getPlayCtrl: () => ({ getPlay: () => null }), getFluidInitStats: () => null,
+    getFstate: () => fstate, getLodGov: () => ({ drsTier: 0, justRestored: false }),
+    getGlide: () => null, getPendingSlide: () => null, getSlideUntil: () => 0,
+    getSlideSettleFrames: () => 0, decSlideSettleFrames: () => {}, getFrameDrawCount: () => 12,
+    getLastFrameBlurred: () => false, getLastWheelAt: () => -1e9, isInTick: () => false,
+    isShown2: () => true, isShown3: () => false, fluidy: () => true, activeChart: () => 'globe',
+    isRosette: () => false, getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null,
+    getLpPanY: () => 0, getTimes: () => ({}), fitMain: () => {}, request: () => {},
+  });
+  const wGm = pfWaves.activeGpuMetrics();
+  assert.equal(wGm.source, 'waves-gl');
+  assert.equal(wGm.shutTaps, 6);
+  assert.equal(wGm.fboPasses, 3);
+  assert.equal(wGm.totalCompiles, 4);
+  assert.equal(wGm.totalFboAllocs, 2);
+
+  pf.meter.clearSurfaceProbe();
+  pf.meter.clearFidelityReadbackTimer();
+  pfWaves.meter.clearSurfaceProbe();
+  pfWaves.meter.clearFidelityReadbackTimer();
+});

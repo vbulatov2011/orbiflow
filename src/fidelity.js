@@ -753,12 +753,13 @@ export function createFidelityTracker({
     prevKinStep = step;
   }
 
-  function sampleDragCadence({ holding = false, moving = false, wheeling = false, playing = false, coasting = false, sliding = false, zooming = false, stepPx = 0, dtMs = 16.67, t } = {}) {
+  function sampleDragCadence({ holding = false, moving = false, wheeling = false, wheelKind = '', playing = false, coasting = false, sliding = false, zooming = false, stepPx = 0, dtMs = 16.67, t } = {}) {
     const nowT = Number.isFinite(t) ? t : nowFn(), step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0, dt = Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 16.67;
 
     if (!holding) {
       resetDragCadenceWindow();
-      const nextMode = zooming ? '' : (wheeling ? 'wheel' : (playing ? 'play' : (coasting ? 'coast' : (sliding ? 'slide' : ''))));
+      const discreteMouseWheel = wheeling && wheelKind === 'mouse';
+      const nextMode = zooming ? (discreteMouseWheel ? '' : 'zoom') : (wheeling ? 'wheel' : (playing ? 'play' : (coasting ? 'coast' : (sliding ? 'slide' : ''))));
       if (!nextMode) { resetKinCadenceWindow(); return IDLE_CADENCE; }
       if (nextMode !== kinMode || (kinLastT > -1e8 && nowT - kinLastT > CADENCE_PAUSE_MS) || dt > CADENCE_PAUSE_MS) { resetKinCadenceWindow(); kinMode = nextMode; }
       kinLastT = nowT;
@@ -773,7 +774,7 @@ export function createFidelityTracker({
       const { mean: kMean, zeroFrac: kZeroFrac, cv: kCv, max: kMax } = summarizeStepWindow(kinSteps, kinCount);
       const prevStepForLog = prevKinStep;
 
-      if (kinMode === 'wheel') {
+      if (kinMode === 'wheel' || kinMode === 'zoom') {
         let signFlips = 0, prevDir = 0;
         const startIdx = (kinHead - kinCount + CADENCE_WIN) % CADENCE_WIN;
         for (let i = 1; i < kinCount; i++) {
@@ -800,9 +801,11 @@ export function createFidelityTracker({
         if (wheelJerk && nowT >= suppressUntil) {
           const logStep = confirmedPending && !immediateImp ? impulseStep : step;
           const logEma = confirmedPending && !immediateImp ? impulseEma : kinEma;
-          recordAnomaly('wheel-cadence-jerk', { t: nowT, cv: +kCv.toFixed(3), zeroFrac: +kZeroFrac.toFixed(3), maxStepPx: +kMax.toFixed(2), meanStepPx: +kMean.toFixed(2), stepPx: +logStep.toFixed(2), emaPx: +logEma.toFixed(2), streak: kinStreak, impulseJump: wheelImp, sawtooth: sawtoothStutter });
+          const anomKind = kinMode === 'zoom' ? 'zoom-cadence-jerk' : 'wheel-cadence-jerk';
+          const popKind = kinMode === 'zoom' ? 'cadence-jerk-pop' : 'wheel-jerk-pop';
+          recordAnomaly(anomKind, { t: nowT, mode: kinMode, cv: +kCv.toFixed(3), zeroFrac: +kZeroFrac.toFixed(3), maxStepPx: +kMax.toFixed(2), meanStepPx: +kMean.toFixed(2), stepPx: +logStep.toFixed(2), emaPx: +logEma.toFixed(2), streak: kinStreak, impulseJump: wheelImp, sawtooth: sawtoothStutter });
           if (nowT - lastPopAt >= REFRACTORY_MS) {
-            recordPop({ t: nowT, kind: 'wheel-jerk-pop', score: clampVal((wheelFreeze || wheelImp) ? logStep / Math.max(1, logEma) : kCv, 0.5, 3.0), thresh: wheelImp ? 2.4 : (wheelFreeze ? 2.2 : (sawtoothStutter && !zeroWheelStutter ? 0.65 : 0.80)), speedPx: Math.max(logStep, kMax), cv: kCv, zeroFrac: kZeroFrac, ppt });
+            recordPop({ t: nowT, kind: popKind, mode: kinMode, score: clampVal((wheelFreeze || wheelImp) ? logStep / Math.max(1, logEma) : kCv, 0.5, 3.0), thresh: wheelImp ? 2.4 : (wheelFreeze ? 2.2 : (sawtoothStutter && !zeroWheelStutter ? 0.65 : 0.80)), speedPx: Math.max(logStep, kMax), cv: kCv, zeroFrac: kZeroFrac, ppt });
           }
         }
         return { active: true, jerk: wheelJerk, cv: kCv, zeroFrac: kZeroFrac, meanStepPx: kMean, maxStepPx: kMax, streak: kinStreak };

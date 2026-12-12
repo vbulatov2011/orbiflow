@@ -18,7 +18,7 @@ import {
 } from '../src/skip-log.js';
 import { createSkipLogServer } from '../tools/skip-log-server.mjs';
 import { createPerf } from '../src/perf.js';
-import { normalizeCause } from '../src/skip-log-format.js';
+import { normalizeCause, compactReportForStorage } from '../src/skip-log-format.js';
 import { computePlayDirDeg, createPlayController } from '../src/play-controller.js';
 import { makeModel, parseSignature } from '../src/model.js';
 
@@ -2620,6 +2620,9 @@ test('debug top-line mode: owner device-ID allowlist, URL params, localStorage, 
     'dev_237a763591744822',
     'dev_15a5141c7c6a4848',
     'dev_1918daf1024f403c',
+    'dev_7b892b797c7b4252',
+    'dev_b798d284fb4a43ce',
+    'dev_9552f207cb6c4875',
   ];
   assert.deepEqual([...OWNER_DEVICE_IDS], expectedOwners);
 
@@ -2780,4 +2783,286 @@ test('debug top-line mode: owner device-ID allowlist, URL params, localStorage, 
   assert.match(css, /\.fps-row\s*\{[^}]*height:\s*16px/);
   assert.match(css, /\.fps-hide\s*\{[^}]*pointer-events:\s*auto/);
   assert.match(css, /html\.full\s+\.fps-hide\s*\{\s*display:\s*none;\s*\}/);
+});
+
+test('skip-log: buildTs, topbarGrade/sharpnessGrade, Pixel 10 Pro XL Spacesheep visit/flush, catalog false-alarm guard, noop dedup, and full trace paths', async () => {
+  const { resolveToplineDefault } = await import('../src/page-meter.js');
+  assert.equal(resolveToplineDefault({ host: 'spacesheep.dev', deviceId: 'dev_7b892b797c7b4252' }), true, 'Pixel 10 Pro XL defaults topline ON on Spacesheep');
+  assert.equal(resolveToplineDefault({ host: 'spacesheep.dev', deviceId: 'dev_b798d284fb4a43ce' }), true, 'M5 Chrome owner ID defaults topline ON');
+  assert.equal(resolveToplineDefault({ host: 'spacesheep.dev', deviceId: 'dev_9552f207cb6c4875' }), true, 'iPad Safari owner ID defaults topline ON');
+
+  const docListeners = new Map();
+  const winListeners = new Map();
+  let hashNow = '#2*2';
+  let animRafCalls = 0;
+  let famDialogOpen = false;
+  let uiTextNow = '532 · jets · globe';
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevLoc = globalThis.location;
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const setNavigator = (val) => Object.defineProperty(globalThis, 'navigator', { value: val, configurable: true, writable: true });
+  const prevLS = globalThis.localStorage;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevMutObs = globalThis.MutationObserver;
+  const prevBuild = globalThis.__ORBIFLOW_BUILD__;
+  const prevBuildTs = globalThis.__ORBIFLOW_BUILD_TS__;
+  const mutObsCallbacks = new Set();
+  const triggerDomMutation = () => { for (const cb of mutObsCallbacks) cb([{ type: 'childList' }]); };
+
+  const posted = [];
+  let inFlightResolve = null;
+  let fetchMode = 'blocking';
+  const fakeFetch = (_url, init) => {
+    posted.push(JSON.parse(init.body));
+    if (fetchMode === 'blocking' && posted.length === 1) {
+      return new Promise((res) => { inFlightResolve = () => res({ ok: true }); });
+    }
+    return Promise.resolve({ ok: true });
+  };
+
+  let clock = 10_000;
+  let perf = 1000;
+  const advance = (ms) => { clock += ms; perf += ms; };
+  let playRate = 1;
+  let playDir = 1;
+  let cutOpen = false;
+  let unfOpen = false;
+  let zipOpen = false;
+  let tcOpen = false;
+  let viewState = { sig: '2*2', kind: 'S', print: 'chain', chart: 'globe', zoom: 1, tier: 0, playing: false };
+  let syncState = {
+    frames: 0, skips: 0, screenSkips: 0, clockSkips: 0, handoverSkips: 0,
+    fps: 60, clockHz: 60, drawHz: 60, div: 1,
+    handoverMs: { usual: 1.0, worst: 1.8 }, workMs: { usual: 2.0, worst: 3.1 },
+    events: [], slowFrames: [],
+  };
+  let fidState = {
+    grade: 'soft', worstGrade: 'soft', ppt: 1.32, worstPpt: 1.45, simPpt: 1.32, drsScale: 0.92,
+    source: 'chain', canvasW: 800, canvasH: 600, pops: 0, anomalies: [], events: [], nearMisses: [],
+  };
+
+  const makeEl = (id, tag = 'BUTTON', extra = {}) => ({
+    nodeType: 1,
+    tagName: tag,
+    type: extra.type || '',
+    id,
+    dataset: extra.dataset || {},
+    open: !!extra.open,
+    value: extra.value ?? '0',
+    defaultValue: extra.defaultValue ?? extra.value ?? '0',
+    disabled: false,
+    title: extra.title || '',
+    textContent: extra.textContent || '',
+    classList: { contains: (c) => !!extra.classes?.has(c) },
+    getAttribute: (k) => (k === 'aria-label' ? (extra.aria || '') : null),
+    closest(sel) {
+      if (sel.includes(`#${id}`)) return this;
+      if (sel.includes('button') && tag === 'BUTTON') return this;
+      if (sel.includes('dialog') && tag === 'DIALOG') return this;
+      return null;
+    },
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+  });
+
+  const famBtn = makeEl('famous-key', 'BUTTON');
+  const go2Btn = makeEl('go2', 'BUTTON');
+  const resetBtn = makeEl('reset2', 'BUTTON');
+  const unfNextBtn = makeEl('unf-next', 'BUTTON');
+  const zipNextBtn = makeEl('zip-next', 'BUTTON');
+  const unfRange = makeEl('unf-range', 'INPUT', { type: 'range', value: '0.1', defaultValue: '0.1' });
+  const zipRange = makeEl('zip-range', 'INPUT', { type: 'range', value: '0.2', defaultValue: '0.2' });
+
+  globalThis.window = {
+    innerWidth: 412,
+    innerHeight: 915,
+    devicePixelRatio: 2.5,
+    __ORBIFLOW_BUILD__: 'deadbeef',
+    __ORBIFLOW_BUILD_TS__: '2026-12-12T04:00:00Z',
+    addEventListener: (ev, fn) => {
+      if (!winListeners.has(ev)) winListeners.set(ev, []);
+      winListeners.get(ev).push(fn);
+    },
+    removeEventListener: () => {},
+    dispatchEvent: (ev) => {
+      for (const fn of (winListeners.get(ev.type) || [])) fn(ev);
+    },
+  };
+  globalThis.location = { hostname: 'spacesheep.dev', protocol: 'https:', search: '', hash: hashNow };
+  globalThis.document = {
+    visibilityState: 'visible',
+    title: 'Orbiflow',
+    getElementById: (id) => (id === 'famous' ? { open: famDialogOpen } : null),
+    body: { textContent: '' },
+    addEventListener: (ev, fn) => {
+      if (!docListeners.has(ev)) docListeners.set(ev, []);
+      docListeners.get(ev).push(fn);
+    },
+    removeEventListener: () => {},
+  };
+  Object.defineProperty(globalThis.document, 'body', {
+    configurable: true,
+    get: () => ({ textContent: uiTextNow }),
+  });
+  setNavigator({ userAgent: 'Pixel 10 Pro XL Android Chrome', hardwareConcurrency: 8, deviceMemory: 12 });
+  globalThis.localStorage = makeMemoryStorage();
+  globalThis.requestAnimationFrame = (fn) => { animRafCalls++; fn(); return animRafCalls; };
+  globalThis.MutationObserver = class {
+    constructor(cb) { this.cb = cb; }
+    observe() { mutObsCallbacks.add(this.cb); }
+    disconnect() { mutObsCallbacks.delete(this.cb); }
+  };
+
+  try {
+    const logger = createSkipLogger({
+      defaultEndpoint: 'https://fn-telemetry.mathornament.workers.dev/api/ingest',
+      now: () => clock,
+      perfNow: () => perf,
+      fetch: fakeFetch,
+      attachLifecycle: false,
+      visitDwellMs: 0,
+      getSync: () => syncState,
+      getFidelity: () => fidState,
+      getView: () => viewState,
+      getUiState: () => ({
+        sharpnessGrade: 'soft',
+        unfoldOpen: unfOpen,
+        zipOpen: zipOpen,
+        tcOpen: tcOpen,
+        cutOpen: cutOpen,
+        playRate,
+        playDir,
+      }),
+      getBuildTs: () => '2026-12-12T04:00:00Z',
+    });
+    logger.attachGestureCapture();
+
+    // 1. Visit on spacesheep sends immediately (does not wait 5s batch timer), carries buildTs & topbarGrade
+    syncState = { ...syncState, frames: 30 };
+    const visitEp = logger.flush('visit');
+    assert.ok(visitEp);
+    assert.equal(visitEp.buildTs, '2026-12-12T04:00:00Z');
+    assert.equal(visitEp.diagnostics.topbarGrade, 'soft');
+    assert.equal(visitEp.fidelity.topbarGrade, 'soft');
+    assert.equal(visitEp.diagnostics.ui.sharpnessGrade, 'soft');
+    assert.equal(compactReportForStorage(visitEp).buildTs, '2026-12-12T04:00:00Z');
+    assert.equal(compactReportForStorage(visitEp).topbarGrade, 'soft');
+    assert.equal(posted.length, 1, 'visit on spacesheep dispatches immediately even with batchDelayMs=5000');
+
+    // 2. Worst topbar sharpness grade logged via noteGrade() & queued while visit POST is still inFlight
+    logger.noteGrade('blurry', 2.4);
+    advance(1000);
+    syncState = { ...syncState, frames: 90 };
+    const epBlurry = logger.flush('idle-sleep');
+    assert.equal(epBlurry.fidWorstGrade, 'blurry');
+    assert.equal(epBlurry.fidWorstPpt, 2.4);
+
+    // 3. While posted[0] is still inFlight, idle-sleep batch is queued (NOT dropped!) and retries after resolution
+    assert.equal(posted.length, 1, 'second batch held in queue while first POST is inFlight');
+    inFlightResolve();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(posted.length, 2, 'queued batch flushed automatically once inFlight resolved');
+
+    fetchMode = 'instant';
+
+    // 4. famous-key double synthetic click while #famous dialog opens must NOT fire false dead-click
+    const fireClick = (target, opts = {}) => {
+      const listeners = docListeners.get('click') || [];
+      const ev = { target, defaultPrevented: !!opts.defaultPrevented, isTrusted: opts.isTrusted !== false };
+      for (const fn of listeners) fn(ev);
+      return ev;
+    };
+    advance(500);
+    famDialogOpen = true;
+    fireClick(famBtn); // 1st synthetic click opens #famous
+    advance(2);
+    fireClick(famBtn); // 2nd synthetic click hits already-open #famous
+    await new Promise((r) => setTimeout(r, 320));
+
+    // 5. defaultPrevented set asynchronously by bubble handler (like go2 long-press) suppresses dead-click
+    const go2Ev = fireClick(go2Btn);
+    go2Ev.defaultPrevented = true;
+    await new Promise((r) => setTimeout(r, 320));
+
+    // 6. Real eval controls + tracked UI transitions + scrub sliders + view switches record full trace paths
+    advance(200);
+    viewState = { ...viewState, sig: '532', print: 'jets', chart: 'globe' };
+    logger.onViewChange('view');
+    viewState = { ...viewState, print: 'waves' };
+    logger.onViewChange('view');
+    viewState = { ...viewState, chart: 'peirce' };
+    logger.onViewChange('view');
+
+    advance(100);
+    unfOpen = true;
+    tcOpen = true;
+    playRate = 4;
+    playDir = -1;
+    logger.onMotionEnd();
+    advance(100);
+    unfOpen = false;
+    tcOpen = false;
+    zipOpen = true;
+    logger.onMotionEnd();
+
+    // Cut slider / cut toggle hash change
+    hashNow = '#532&p=0.5&c=1.2';
+    globalThis.location.hash = hashNow;
+    logger.onMotionEnd();
+
+    // Unfold step / zip step / reset / scrub controls
+    uiTextNow = '532 · waves · step2';
+    fireClick(unfNextBtn);
+    triggerDomMutation();
+    await new Promise((r) => setTimeout(r, 10));
+    uiTextNow = '532 · waves · zip3';
+    fireClick(zipNextBtn);
+    triggerDomMutation();
+    await new Promise((r) => setTimeout(r, 10));
+    uiTextNow = '532 · reset';
+    fireClick(resetBtn);
+    triggerDomMutation();
+    await new Promise((r) => setTimeout(r, 10));
+
+    const inputListeners = docListeners.get('input') || [];
+    unfRange.value = '0.65';
+    for (const fn of inputListeners) fn({ target: unfRange });
+    zipRange.value = '0.80';
+    for (const fn of inputListeners) fn({ target: zipRange });
+    await new Promise((r) => setTimeout(r, 400));
+
+    // Duplicate noop-click within 100ms deduplicates cleanly (Date.now vs perf.now fixed)
+    advance(50);
+    logger.noteNoopClick({ control: 'tc-m', sig: '532', reason: 'none' });
+    fidState = {
+      ...fidState,
+      anomalies: [{ kind: 'noop-click', t: perf, severity: 'low', control: 'tc-m', reason: 'none' }],
+    };
+
+    advance(500);
+    syncState = { ...syncState, frames: 200 };
+    const epTrace = logger.flush('manual');
+    assert.ok(epTrace);
+    const ops = (epTrace.trace || []).map((s) => s.op);
+    assert.equal(ops.includes('dead-click'), false, 'famous-key double click and defaultPrevented go2 must not emit dead-click');
+    for (const expectedOp of ['chart', 'unfold', 'zip', 'tc', 'play-rate', 'play-dir', 'cut', 'unfold-step', 'zip-step', 'reset', 'unfold-scrub', 'zip-scrub']) {
+      assert.ok(ops.includes(expectedOp), `trace must include ${expectedOp}; got ${JSON.stringify(ops)}`);
+    }
+    const noopAnoms = (epTrace.anomalies || []).filter((a) => a.kind === 'noop-click');
+    assert.equal(noopAnoms.length, 1, 'single noop-click must not double-log across trace & anomalies');
+
+    logger.close();
+  } finally {
+    globalThis.window = prevWin;
+    globalThis.document = prevDoc;
+    globalThis.location = prevLoc;
+    if (prevNavDesc) Object.defineProperty(globalThis, 'navigator', prevNavDesc);
+    else delete globalThis.navigator;
+    globalThis.localStorage = prevLS;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.MutationObserver = prevMutObs;
+    globalThis.__ORBIFLOW_BUILD__ = prevBuild;
+    globalThis.__ORBIFLOW_BUILD_TS__ = prevBuildTs;
+  }
 });

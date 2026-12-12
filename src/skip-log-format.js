@@ -18,6 +18,9 @@ export const OWNER_DEVICE_IDS = Object.freeze([
   'dev_237a763591744822',
   'dev_15a5141c7c6a4848',
   'dev_1918daf1024f403c',
+  'dev_7b892b797c7b4252',
+  'dev_b798d284fb4a43ce',
+  'dev_9552f207cb6c4875',
 ]);
 
 export const MAX_ACTIONS_PER_EPISODE = 16;
@@ -30,7 +33,7 @@ export const MAX_TIER_EVENTS = 24;
 const MAX_ANOMALIES = 16;
 const MAX_SLOW_NOTES = 4;
 const MAX_TOP_STAGES = 6;
-const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk']);
+const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk']);
 export const GRADE_RANK = { sharp: 0, soft: 1, blurry: 2 };
 const GHOST_RANK = { none: 0, mild: 1, moderate: 2, severe: 3 };
 export const AUTO_HOST_RE = /^(yaroslavvb\.github\.io|(?:[a-z0-9-]+\.)?spacesheep\.(?:dev|app))$/i;
@@ -313,7 +316,7 @@ export function formatWheelStep(b, episodeStartMs) {
 export function formatUiEventStep(op, detail, tNow, episodeStartMs) {
   const step = { op: String(op || 'event').slice(0, 32), t: Math.max(0, Math.round(tNow - episodeStartMs)), dt: Number.isFinite(detail?.dt) ? Math.max(0, Math.round(detail.dt)) : 0 };
   if (detail && typeof detail === 'object') {
-    for (const k of ['id', 'label', 'control', 'reason', 'sig', 'note', 'kind', 'routed', 'bag', 'param', 'cutId', 'ink']) {
+    for (const k of ['id', 'label', 'control', 'reason', 'sig', 'note', 'kind', 'routed', 'bag', 'param', 'cutId', 'ink', 'chart', 'print']) {
       if (detail[k] != null && detail[k] !== '') step[k] = String(detail[k]).slice(0, 64);
     }
     for (const k of ['from', 'to']) {
@@ -347,6 +350,8 @@ export function compactReportForStorage(entry) {
     actions: Array.isArray(entry.actions) ? entry.actions.slice(0, 6) : [],
     causes: entry.causes || {}, slowNotes: Array.isArray(entry.slowNotes) ? entry.slowNotes.slice(0, 3) : [],
     ...(entry.buildId ? { buildId: entry.buildId } : {}),
+    ...(entry.buildTs ? { buildTs: entry.buildTs } : {}),
+    ...(entry.diagnostics?.topbarGrade ? { topbarGrade: entry.diagnostics.topbarGrade } : {}),
     ...(entry.gpuMetrics ? { gpuMetrics: entry.gpuMetrics } : {}),
     ...(entry.diagnostics?.skipBreakdown ? { skipBreakdown: entry.diagnostics.skipBreakdown } : {}),
     ...(Array.isArray(entry.anomalies) && entry.anomalies.length ? { anomalies: entry.anomalies.slice(0, 8).map((a) => ({ kind: a.kind, severity: a.severity, tRelMs: a.tRelMs })) } : {}),
@@ -649,6 +654,7 @@ export function formatFidelityAndDiagnostics({
   const sp = fid?.spatial || null, validSp = !!sp?.valid;
   const spVal = (k, def = 0) => round3(validSp ? sp[k] : def);
   const fidGrade = fid?.grade || 'sharp';
+  const topbarGrade = String(uiState?.sharpnessGrade || fidGrade).slice(0, 16);
   const fidWorstGrade = (GRADE_RANK[episodeWorstGrade] || 0) >= (GRADE_RANK[fidGrade] || 0) ? episodeWorstGrade : fidGrade;
   const fallbackPpt = fid ? (Number.isFinite(fid.drsScale) && fid.drsScale > 0 ? round2(1 / fid.drsScale) : 1) : null;
   const fidPpt = fid && Number.isFinite(fid.ppt) && fid.ppt > 0 ? round2(fid.ppt) : fallbackPpt;
@@ -678,7 +684,7 @@ export function formatFidelityAndDiagnostics({
   const anomalyCount = anomaliesOut.length;
 
   const fidelitySummary = {
-    grade: fidGrade, worstGrade: fidWorstGrade, ppt: fidPpt,
+    grade: fidGrade, topbarGrade, worstGrade: fidWorstGrade, ppt: fidPpt,
     pptEma: fid && Number.isFinite(fid.pptEma) && fid.pptEma > 0 ? round2(fid.pptEma) : fidPpt,
     worstPpt: fidWorstPpt, simPpt: simPptVal,
     ...shared,
@@ -703,6 +709,7 @@ export function formatFidelityAndDiagnostics({
   }
 
   const diagnostics = {
+    topbarGrade,
     govMode: gov?.mode ? String(gov.mode) : '', govReason: gov?.reason ? String(gov.reason) : '',
     govLatched: !!gov?.latched, govGpuClass: gov?.gpuClass ? String(gov.gpuClass) : '',
     recentGpuSkipPct: gov && Number.isFinite(gov.recentGpuSkipPct) ? round2(gov.recentGpuSkipPct) : 0,

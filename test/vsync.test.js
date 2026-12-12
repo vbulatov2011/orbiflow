@@ -1504,3 +1504,45 @@ test('noteDragFrame counts sub-60fps active pointer-drag cadence drops without f
   assert.equal(mon.noteDragFrame(t, { holding: true, moving: true, drew: true, stepPx: 14 }), false);
   assert.equal(mon.stats().skips, skipsAfterFrame, 'same-frame late stall must not double-count');
 });
+
+test('Safari/WebKit GPU queue single-frame 23 ms stall and non-trusted main-thread work overruns count skips', () => {
+  let now = 1000;
+  const mon = createSyncMonitor({ now: () => now, direct: true, targetHz: 60, coarseMs: 1 });
+  mon.setTrust(false);
+  const T60 = 1000 / 60;
+
+  // Warm up past GRACE_FRAMES with 60 Hz clean beats
+  for (let i = 1; i <= 10; i++) {
+    now += T60;
+    mon.clock(now);
+    const sn = mon.frame('pattern', now, 60, 1);
+    now += 2.0;
+    mon.ended(sn, now);
+  }
+  assert.equal(mon.stats().skips, 0, 'clean warmup has 0 skips');
+
+  // 1. Single in-flight 23 ms GPU queue stall (ep 12445 pattern) must count as a GPU skip, while 21 ms single-frame stays below trigger
+  assert.equal(mon.noteGpuQueue(now, 1, 21.0, T60), false, 'single-frame 21 ms below 1.35x floor stays quiet');
+  assert.equal(mon.noteGpuQueue(now, 1, 23.0, T60), true, 'single-frame 23 ms GPU queue backlog >= 1.35x triggers GPU skip');
+  assert.equal(mon.stats().skips, 1);
+  assert.ok(mon.stats().events.some((e) => e.kinds.includes('gpu')), 'GPU queue overrun emits gpu skip event');
+
+  // Advance past MERGE_FRAMES so the next overrun creates its own skip event
+  for (let i = 0; i < 4; i++) {
+    now += T60;
+    mon.clock(now);
+    const snClean = mon.frame('pattern', now, 60, 1);
+    now += 2.0;
+    mon.ended(snClean, now);
+  }
+
+  // 2. Non-trusted (!trusted()) main-thread work overrun (e.g., 21 ms fluid.render on WebKit) counts a 'late' skip
+  const skipsBeforeWork = mon.stats().skips;
+  now += T60;
+  mon.clock(now);
+  const snSlow = mon.frame('pattern', now, 60, 1);
+  now += 21.0; // > max(16.67 * 1.05, 16.67 + 1) = 17.67 ms
+  mon.ended(snSlow, now, () => 'fluid.render 21.0 ms');
+  assert.equal(mon.stats().skips, skipsBeforeWork + 1, 'Safari/WebKit main-thread work overrun > 60 Hz budget must count as late skip');
+  assert.ok(mon.stats().events.some((e) => e.kinds.includes('late')), 'Safari/WebKit work overrun emits late skip event');
+});
