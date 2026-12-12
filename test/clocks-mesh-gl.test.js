@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SCROLLS, fillPoly, fillRungs, fillShare } from '../src/clocks.js';
+import { createClockMesh } from '../src/clocks-mesh-gl.js';
+
+const paint = (phase, ink = [0.2, 0.4, 0.6]) => ({
+  ink, part: fillShare(phase), span: SCROLLS.map(m => fillRungs(phase, m)),
+});
+const layout = (items = [], dots = []) => ({ items: [items], flats: [[]], slid: [[]], dotList: [dots] });
+const near = (a, b, tol = 1e-5) => assert.ok(Math.abs(a - b) < tol, `${a} vs ${b}`);
+
+// Decode exactly the data the vertex attributes consume, including the four
+// normalized colour bytes. Read them in display order as 0xRRGGBBAA.
+function vertices(data) {
+  assert.equal(data.byteLength % 12, 0);
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  return Array.from({ length: data.byteLength / 12 }, (_, i) => {
+    const x = view.getFloat32(12 * i, true), y = view.getFloat32(12 * i + 4, true);
+    assert.ok(Number.isFinite(x) && Number.isFinite(y));
+    return { x, y, rgba: view.getUint32(12 * i + 8) };
+  });
+}
+
+function triangles(v) {
+  const tris = [];
+  for (let i = 2; i < v.length; i++) {
+    const a = v[i - 2], b = v[i - 1], c = v[i];
+    const area = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2;
+    if (!area) continue;
+    assert.ok(a.rgba === b.rgba && b.rgba === c.rgba, 'no visible triangle between strips');
+    tris.push({ a, b, c, area, rgba: a.rgba });
+  }
+  return tris;
+}
+
+function polygonArea(poly) {
+  return Math.abs(poly.reduce((sum, [x, y], i) => {
+    const [u, v] = poly[(i + 1) % poly.length];
+    return sum + x * v - y * u;
+  }, 0)) / 2;
+}
+
+test('each scroll resolution follows both moving fill fronts and the full outline', () => {
+  const mesh = createClockMesh();
+  for (const [lod, m] of SCROLLS.entries()) {
+    const scene = layout([{ lod, px: 5, pts: Float32Array.from(m.poly.flat()) }]);
+    for (const phase of [0, 0.0001, 0.213, 0.5, 0.781, 0.9999, 1]) {
+      const v = vertices(mesh.build(scene, [paint(phase)], true));
+      const tris = triangles(v);
+      const area = rgba => tris.reduce((a, t) => a + (t.rgba === rgba ? t.area : 0), 0);
+      near(area(0xffffff1a), polygonArea(m.poly), 1e-6);
+      const poly = fillPoly(phase, m);
+      near(area(0x336699ff), polygonArea(poly), 1e-6);
+      const ink = v.filter(p => p.rgba === 0x336699ff);
+      if (!poly.length) { assert.equal(ink.length, 0); continue; }
+      // The first and last cross-sections of the fill share both endpoints
+      // with the reference polygon, even between consecutive outline samples.
+      for (const i of [0, poly.length / 2 - 1, poly.length / 2, poly.length - 1]) {
+        const [x, y] = poly[i];
+        assert.ok(ink.some(p => Math.hypot(p.x - x, p.y - y) < 1e-6), `lod ${lod}, phase ${phase}`);
+      }
+    }
+  }
+});
+
+test('affine and projected copies agree, with no triangles spanning distant copies', () => {
+  const mesh = createClockMesh(), classes = [paint(0.27)], lod = 3;
+  const mat = { a: 2, b: -3, c: 4, d: 1, e: 40, f: 56 };
+  const pts = Float32Array.from(SCROLLS[lod].poly.flatMap(([x, y]) => [2*x + 4*y + 40, -3*x + y + 56]));
+  const scene = layout();
+  scene.flats[0].push({ lod, px: 7, pts });
+  const expected = mesh.build(scene, classes, false).slice();
+  scene.flats[0].pop();
+  scene.slid[0].push({ lod, px: 7, mat });
+  assert.deepEqual(mesh.build(scene, classes, false), expected);
+  scene.slid[0].push({ lod, px: 7, mat: { ...mat, e: 300 } });
+  const tris = triangles(vertices(mesh.build(scene, classes, false)));
+  assert.equal(tris.length, 2 * triangles(vertices(expected)).length);
+  for (const { a, b, c } of tris) {
+    assert.ok(Math.max(a.x, b.x, c.x) - Math.min(a.x, b.x, c.x) < 12);
+  }
+});
+
+test('outlines stay centred at the CSS size thresholds and stop at the hidden limb', () => {
+  const mesh = createClockMesh(), lod = 4, n = SCROLLS[lod].n;
+  const pts = Float32Array.from(SCROLLS[lod].poly.flat().map(x => x * 10));
+  function edge(px, dark, back) {
+    const tris = triangles(vertices(mesh.build(layout([{ lod, pts, px, back }]), [paint(0)], dark)));
+    return tris.filter(t => t.rgba !== (dark ? 0xffffff1a : 0x141e2d17));
+  }
+  assert.equal(edge(5.99, true).length, 0);
+  for (const [px, dark, rgba, width] of [[6, true, 0xffffff42, 0.75], [7.99, false, 0x141e2d52, 0.75],
+    [8, true, 0xffffff6b, 1], [12, false, 0x141e2d80, 1]]) {
+    const stroke = edge(px, dark);
+    assert.equal(stroke.length, 2 * n);
+    for (let i = 0; i < n; ++i) {
+      const { a, b, rgba: colour } = stroke[2 * i];
+      assert.equal(colour, rgba);
+      near(Math.hypot(a.x - b.x, a.y - b.y), width);
+      near((a.x + b.x) / 2, pts[2 * i]);
+      near((a.y + b.y) / 2, pts[2 * i + 1]);
+    }
+  }
+  const back = new Uint8Array(n);
+  back.fill(1, 4, 9); // Four hidden segments, including no artificial join across the gap.
+  assert.equal(edge(10, true, back).length, 2 * (n - 4));
+});
+
+test('neither the tint nor a moving fill bridges the hidden part of a globe scroll', () => {
+  const mesh = createClockMesh(), lod = 4, m = SCROLLS[lod], last = m.rl.length - 1;
+  const back = new Uint8Array(m.n), pts = new Float32Array(2 * m.n);
+  // Rungs 4 through 9 lie entirely behind the globe. The endpoints project
+  // onto the rim, so joining hidden rungs would draw chords across the globe.
+  for (let k = 0; k <= last; ++k) {
+    const hidden = k >= 4 && k <= 9, angle = Math.PI * k / last;
+    for (const sign of [-1, 1]) {
+      const i = (m.tip + sign * k) % m.n;
+      pts[2 * i] = -50 * Math.cos(angle);
+      pts[2 * i + 1] = sign * (hidden ? 50 : 25) * Math.sin(angle);
+      back[i] = Number(hidden);
+    }
+  }
+  const scene = layout([{ lod, pts, back, limb: { cx: 0, cy: 0, R: 50 } }]);
+  const lo = pts[2 * ((m.tip + 4) % m.n)], hi = pts[2 * ((m.tip + 9) % m.n)];
+  const part = (m.rl[6] + m.rl[7]) / (2 * m.total); // front halfway between hidden rungs
+  for (const phase of [part / 2, 0.5, (1 + part) / 2]) {
+    const tris = triangles(vertices(mesh.build(scene, [paint(phase)], true)));
+    for (const rgba of [0xffffff1a, 0x336699ff]) {
+      const pieces = tris.filter(t => t.rgba === rgba);
+      const left = pieces.filter(t => Math.max(t.a.x, t.b.x, t.c.x) <= lo);
+      const right = pieces.filter(t => Math.min(t.a.x, t.b.x, t.c.x) >= hi);
+      assert.equal(left.length + right.length, pieces.length, 'no chord across hidden rungs');
+      assert.equal(left.length > 0, rgba === 0xffffff1a || phase <= 0.5);
+      assert.equal(right.length > 0, rgba === 0xffffff1a || phase >= 0.5);
+    }
+  }
+});
+
+test('dots carry the class colour, current fill and distance fade with their own centre and radius', () => {
+  const scene = { items: [[], []], flats: [[], []], slid: [[], []],
+    dotList: [[10, 17, 1.5, 1/6, 30, 23, 2, 1], [55, 29, 0.75, 1]] };
+  const v = vertices(createClockMesh().build(scene, [paint(0.25), paint(0.5, [1, 0, 0])], true));
+  const tris = triangles(v);
+  for (const [x, y, r, rgba] of [[10, 17, 1.5, 0x3366991b], [30, 23, 2, 0x3366999f], [55, 29, 0.75, 0xff0000ff]]) {
+    const dot = v.filter(p => p.rgba === rgba);
+    assert.ok(dot.length);
+    for (const p of dot) near(Math.hypot(p.x - x, p.y - y), r);
+    const area = tris.reduce((a, t) => a + (t.rgba === rgba ? t.area : 0), 0);
+    near(area, 8 * r * r * Math.sin(Math.PI / 8));
+  }
+});
+
+test('growing the mesh preserves existing data and later frames reuse only the live prefix', () => {
+  const mesh = createClockMesh(), cls = [paint(0.5)], dots = [1, 2, 1, 1];
+  const small = mesh.build(layout([], dots), cls, true), expected = small.slice();
+  for (let i = 1; i < 2000; ++i) dots.push(10 * i, 2, 1, 1);
+  const large = mesh.build(layout([], dots), cls, true);
+  assert.ok(large.byteLength > small.buffer.byteLength);
+  assert.deepEqual(large.slice(0, expected.length), expected);
+  assert.ok(vertices(large).some(p => p.x === 19991));
+  assert.equal(mesh.build(layout(), cls, true).byteLength, 0);
+  const next = mesh.build(layout([], dots.slice(0, 4)), cls, true);
+  assert.equal(next.buffer, large.buffer);
+  assert.deepEqual(next, expected);
+});

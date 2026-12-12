@@ -797,6 +797,20 @@ export const TRACES = [
 
 // Additional live-telemetry hotspot traces (kept separate from TRACES so canonical 42-trace assertions stay intact).
 export const TELEMETRY_TRACES = [
+  // The 11 Dec iPad reports (12168/12171, 12182, 12206). Keep the reported cameras
+  // and measure the moving scrolls, including the paint and the shutter during a glide.
+  ...[
+    ['532', 'globe', '532', 'v=0.6058428_-0.5491846_0.1204825_0.5628807&play=1', true],
+    ['*442', 'plane', 's442', 'v=-0.4856371_10.5710502_0', false],
+    ['222x', 'uhp', '222x', 'p=01b.b2a&c=2.4_0_1_x0/3.6_0_0&v=1_2.1498458748_1.3607752451_-1.8968703749', false],
+  ].map(([sig, chart, key, view, play]) => ({
+    id: `clocks-${key}-${play ? 'play' : 'pan'}`,
+    priority: 1, group: 'telemetry', sig, chart, print: 'clocks', tab: 'pattern', dec: 0,
+    label: `${sig} Clocks in ${chart}, ${play ? 'Play' : 'drag and glide'} (iPad)`,
+    hash: `k=${sig}&chart=${chart}&print=clocks&marks=0&dec=0&${view}`,
+    frames: 180, warmup: 90, oracleFrames: [0, 20, 90, 179],
+    actions: [play ? { kind: 'play', startFrame: 0 } : { kind: 'pointer', target: 'pattern', mode: 'pan', strokes: PAN_STROKES_2 }],
+  })),
   {
     id: '3333-chain-play',
     priority: 1,

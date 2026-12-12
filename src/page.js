@@ -1788,7 +1788,10 @@ function clocksSync() { clocksView.setOn(isClocksPrint(print.kind) && !!m && m.k
 {
   const paneDraw = disc.draw, under = (g) => clocksView.paintInto(g);
   disc.draw = (o) => {
-    if (o && isClocksPrint(print.kind) && clocksView.isOn()) o.underPaint = under;
+    if (o && isClocksPrint(print.kind) && clocksView.isOn()) {
+      o.underPaint = under;
+      o.underMesh = clocksView.paintMesh;
+    }
     const r = paneDraw.call(disc, o);
     clocksSync(); clocksView.sync(o);
     return r;

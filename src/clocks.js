@@ -357,7 +357,7 @@ export const clockColour = (set, vi) => (set.n > 1 ? set.vals[vi].p[0] : 0);
 /**
  * The copies of the piece to draw, by walking over the walls from one copy: [{ M, vi, p, rank }], where M carries
  * the home copy onto the copy, vi is its value, and p is where it carries the scroll's place. `seed`: the copy to
- * start from ({ M, vi }; the home copy if left out). `keep(M)`: how large a copy is drawn, a number (0 or false: it
+ * start from ({ M, vi }; the home copy if left out). `keep(M, p)`: how large a copy is drawn, a number (0 or false: it
  * is not wanted; true counts as 1). It is asked once for each copy met; the walk goes on from wanted copies only,
  * and one step beyond them is looked at. At most `most` copies: the walk takes the largest copy it knows of next,
  * so that where `most` stops it, what is left out is no larger than anything taken (his note of Fri 11 Dec 2026,
@@ -365,7 +365,7 @@ export const clockColour = (set, vi) => (set.n > 1 ? set.vals[vi].p[0] : 0);
  * last, large ones among them, and other ones after the picture had moved a little).
  * The list has `has(p)`: whether a copy with its place at p was met and wanted.
  */
-export function clockCopies(set, keep, seed = null, most = 3000) {
+export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
   const kind = set.kind, N = set.N, fix = fixOf(kind);
   // (a copy is known by where it carries the scroll's place, which no symmetry but the identity leaves)
   const tol = kind === 'E' ? 1e-5 * (set.scale || 1) : 1e-5, cell = 8 * tol, sphere = kind === 'S';
@@ -375,7 +375,15 @@ export function clockCopies(set, keep, seed = null, most = 3000) {
   // Mix the cell coordinates into a small integer key. Hash collisions use the same full coordinate test
   // as two points in one cell. Most cells contain one entry, so avoid a separate array per entry.
   const keyOf = (ix, iy, iz) => Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791);
-  const seen = new Map();
+  // Walk the same group in a new camera. Retain the neighbourhood of
+  // each visited tile, never a screen rank or visibility decision. Limit
+  // the table to a few views and release it on a change of surface.
+  if (cache && (cache.set !== set || cache.seen.size > 6 * most)) {
+    cache.set = set;
+    cache.seen = new Map();
+  }
+  const seen = cache ? cache.seen : new Map();
+  const visit = {}, taken = new Set();
   /**
    * The entry of the place (x, y, z) in the table, or null if there is none; with `add`, the place is then entered
    * (and null still given: it was not there). The walk is made while the picture is dragged: a place met before,
@@ -392,7 +400,7 @@ export function clockCopies(set, keep, seed = null, most = 3000) {
     }
     if (add) {
       const key = keyOf(ix, iy, iz);
-      added = { p: [x, y, z], taken: false, next: null };
+      added = { p: [x, y, z], next: null, visit: null, links: null, raw: null, pose: null };
       let tail = seen.get(key);
       if (tail) { while (tail.next) tail = tail.next; tail.next = added; }
       else seen.set(key, added);
@@ -425,32 +433,42 @@ export function clockCopies(set, keep, seed = null, most = 3000) {
   };
   const rankOf = (r) => (r === true ? 1 : r > 0 ? r : 0);
   const first = seed || { M: I3.slice(), vi: 0 }, p1 = fix(apply3(first.M, set.q));
-  look(p1[0], p1[1], p1[2], true);
+  const origin = look(p1[0], p1[1], p1[2], true) || added;
+  origin.visit = visit;
   const out = [];
   // (where each wall's symmetry carries the scroll's place: a copy's neighbour across a wall stands at the copy's
   // matrix times this, so that its place is known before its matrix is worked out)
   const beyond = set.walls.map((wl) => fix(apply3(wl.g, set.q)));
   let seq = 0, asked = 0;
   // (the first copy is walked from whether it is wanted or not: the picture's middle may stand on a copy too small to draw)
-  const r1 = rankOf(keep(first.M));
-  push({ M: first.M, vi: first.vi, p: p1, e: added, rank: r1 > 0 ? r1 : Infinity, seq: seq++, left: !(r1 > 0) });
+  const r1 = rankOf(keep(first.M, p1));
+  push({ M: first.M, vi: first.vi, p: p1, e: origin, rank: r1 > 0 ? r1 : Infinity, seq: seq++, left: !(r1 > 0) });
   const walls = set.walls, hyp = kind === 'H', flat = kind === 'E';
   while (heap.length && out.length < most && asked < 6 * most) {
     const cur = pop(), C = cur.M;
-    if (!cur.left) { out.push({ M: C, vi: cur.vi, p: cur.p, rank: cur.rank }); if (cur.e) cur.e.taken = true; }
+    if (!cur.left) { out.push({ M: C, vi: cur.vi, p: cur.p, rank: cur.rank }); taken.add(cur.e); }
+    const links = cache && (cur.e.links || (cur.e.links = []));
     for (let w = 0; w < walls.length; w++) {
-      const b = beyond[w];
-      let x = C[0] * b[0] + C[1] * b[1] + C[2] * b[2], y = C[3] * b[0] + C[4] * b[1] + C[5] * b[2], z = C[6] * b[0] + C[7] * b[1] + C[8] * b[2];
-      if (hyp) z = Math.hypot(1, x, y); else if (flat) z = 1; else { const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; }
-      if (!Number.isFinite(x) || look(x, y, z, true)) continue;
-      const e = added, M = mul3(C, walls[w].g);
+      let e = links && links[w];
+      if (!e) {
+        const b = beyond[w];
+        let x = C[0] * b[0] + C[1] * b[1] + C[2] * b[2], y = C[3] * b[0] + C[4] * b[1] + C[5] * b[2], z = C[6] * b[0] + C[7] * b[1] + C[8] * b[2];
+        if (hyp) z = Math.hypot(1, x, y); else if (flat) z = 1; else { const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; }
+        if (!Number.isFinite(x)) continue;
+        e = look(x, y, z, true) || added;
+        if (links) links[w] = e;
+      }
+      if (e.visit === visit) continue;
+      e.visit = visit;
+      const M = e.raw || (e.raw = mul3(C, walls[w].g));
       asked++;
-      const r = rankOf(keep(M));
+      const r = rankOf(keep(M, e.p));
       if (!(r > 0)) continue;
-      push({ M: hyp ? tidyH(M) : M, vi: set.mul[cur.vi * N + walls[w].vi], p: e.p, e, rank: r, seq: seq++, left: false });
+      const pose = hyp ? (e.pose || (e.pose = tidyH(M))) : M;
+      push({ M: pose, vi: set.mul[cur.vi * N + walls[w].vi], p: e.p, e, rank: r, seq: seq++, left: false });
     }
   }
-  out.has = (p) => { const e = look(p[0], p[1], p[2], false); return !!(e && e.taken); };
+  out.has = (p) => taken.has(look(p[0], p[1], p[2], false));
   // (whether the walk stopped at `most` with copies still waiting: what it left out is then no larger than `least`)
   out.cut = heap.length > 0 && out.length >= most;
   out.least = out.length ? out[out.length - 1].rank : 0;

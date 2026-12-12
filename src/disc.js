@@ -777,6 +777,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       lastDomainOpts = null;
       lastDomainInfo = null;
     }
+    // With no ink to lay over the moving scrolls, the bands can go
+    // straight into the same shutter texture. All marked views retain
+    // the composite path below, as does any unavailable GPU target.
+    if (underPaint && o.underMesh && marksOff && !chosen && !funnels && !o.preview &&
+        !o.names?.some(Boolean) && !tags.list.length && o.motion?.open > 0 && chainGL?.isReady()) {
+      usedGL = chainGL.blurCanvas2D({ paintMesh: o.underMesh, W, H, dpr, cx, cy, Rpx,
+        scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, chart, uhpAngle, motion: o.motion });
+      if (usedGL) lastRenderPath = '2d-blur';
+    }
     const glInfo = usedGL ? (lastDomainInfo || (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : null)) : null;
     const glDrewCones = !!(glInfo && glInfo.drewCones);
     const glDrewLines = !!(glInfo && (glInfo.drewLines || glInfo.drewOverlay));

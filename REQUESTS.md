@@ -800,3 +800,145 @@ geometry at the handoff. Opening still took 137 and 169 ms respectively, with th
 in the progress value at 663 and 695 ms. The start timing and the Chrome app were not tuned here.
 
 **Waiting for his look** on [22× before Unfold](https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=clocks&marks=0&eye=0.116_0.398_0.762_-2.966&tab=surface&dec=0) on the iPad in Chrome.
+
+## Fri 11 Dec 2026, 18:29, spoken
+
+> Okay, feedback to OrbiFlow. Yeah, the scrolls animation is really nice, but it should, uh, it should be less
+> clunky. I'm seeing a lot of skips during animations.
+
+**Telemetry**, 18:25 to 18:33 (37 episodes):
+
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `222×` · clocks · uhp, zoom 1, picture
+  1872x1740; 5 episodes, 40 skips, 2 pops, ghost 1.93, soft; view, drag, turn, zip
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `442` · clocks · plane, zoom 1, picture
+  1872x1740; 2 episodes, 43 skips, 2 pops, ghost 1.93, soft; play-gen, catalog
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `222` · clocks · globe, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops; view
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `2` · clocks · uhp, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops; zip
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `22×` · clocks · plane, zoom 1, picture
+  1872x1740; 5 episodes, 6 skips, 1 pop; zip, view, surface-turn, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · clocks · plane, zoom 1, picture
+  1872x1740; 7 episodes, 5 skips, 3 pops; print-menu, surface-turn, unfold, catalog
+- and 3 more views
+- nearest to the note: episode 12206 on iPad · Chrome 159 · GPU, ended 18:29:09, `222×` · clocks · uhp, 38 skips and
+  2 pops in 256 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=222x&p=01b.b2a&c=2.4_0_1_x0/3.6_0_0&chart=uhp&print=clocks&marks=0&v=1_2.1498458748_1.3607752451_-1.8968703749&eye=2.956_0.786_0.762_0.56&dec=0
+  . Replay: `node tools/repro-episode.mjs 12206`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797042306000&bucketTo=1797042786000&compact=1&limit=200`
+
+**Class and change.** Moving Clocks across the three geometries. The nearest episode at the half-plane
+camera showed repeated expensive tile walks. The same shutter upload also stalled the globe and the
+ordinary plane. The new rendering path and device comparisons are in the next entry.
+
+**Waiting for his look** on [the 222× half-plane](https://yaroslavvb.github.io/orbiflow/#k=222x&p=01b.b2a&c=2.4_0_1_x0/3.6_0_0&chart=uhp&print=clocks&marks=0&v=1_2.1498458748_1.3607752451_-1.8968703749&eye=2.956_0.786_0.762_0.56&dec=0) on the iPad in Chrome.
+
+## Fri 11 Dec 2026, typed in a session, physical iPad scrolling tests
+
+> ipads are online, so test with the iPads. It's Safari with remote control. Go through optimization
+> and reduce the jerks. Look at my recent complaints in the voice notes and in the telemetry.
+
+**What was slow.** On the initial 24-hour collector report for Orbiflow, build `0249308` had
+563 skips and 11 pops in 18,359 frames, or 30.67 and 0.60 per thousand. The worst groups on iPad
+Chrome 159 were 532 Clocks Play (174 skips, 68.29 per thousand), *442 drag (104, 164.56) and
+222× half-plane drag (38, 148.44). The pane draw averaged 23.7, 28.9 and 27.3 ms respectively.
+`node tools/repro-episode.mjs 12182` saw 0 skips in 567 frames on this Mac where the visitor
+saw 61 in 355. The comparisons below use Safari on the physical tablets.
+
+**What changed.** Moving scrolls go straight into the existing shutter as antialiased WebGL2
+triangles, bypassing the synchronous transfer of the 2D canvas. Flat tilings reuse one scroll per
+phase, with the positions, rotations and reflections of its copies. On the globe, fully hidden
+rungs leave no chord across the rim. Hyperbolic tiles retain their neighbours and centres across
+walks. Each view still decides visibility, priority, detail, phase and colour anew. Bare Clocks
+skip the second scene walk until an overlay or hit test needs it. The exact paths return at rest.
+The existing canvas paths cover unsupported GL, large caps, torn charts and marked composites.
+Globes under a million backing pixels keep their canvas shutter after testing on the Pixel.
+The motion filter, output dimensions, quality thresholds and 60 Hz skip budget are unchanged.
+
+**Physical Safari, real time.** The same scripted three-second traces on each build used the three
+reported cameras, with Decompose off. The M1 (Safari 18.5) ran four pairs per view, two in each
+order, launched wirelessly through Xcode. The M4 (Safari 27.2) ran four pairs per view through SafariDriver
+over USB, in batches of two, old build first. Both used the benchmark's real display clock and trace driver. Rates
+are frames counted by Orbiflow divided by elapsed time, including the glide coming to rest.
+The monitor may count few skips during a sustained fallback to 30 Hz, so read the frame rates too.
+
+| iPad and view | Frames/s before → after | Skips / frames before → after | Pops before → after | Mean pane draw, ms before → after |
+| --- | ---: | ---: | ---: | ---: |
+| M1 · 532 Play | 38.7 → 59.8 | 87 / 468 → 3 / 720 | 2 → 0 | 21.3 → 1.6 |
+| M1 · *442 drag | 14.8 → 55.9 | 36 / 180 → 4 / 673 | 0 → 0 | 53.8 → 1.2 |
+| M1 · 222× drag | 18.1 → 51.2 | 43 / 219 → 3 / 616 | 7 → 1 | 41.9 → 2.9 |
+| M4 · 532 Play | 34.1 → 59.8 | 84 / 412 → 1 / 719 | 0 → 0 | 25.1 → 6.2 |
+| M4 · *442 drag | 27.2 → 56.4 | 64 / 328 → 2 / 680 | 0 → 0 | 31.6 → 1.4 |
+| M4 · 222× drag | 20.7 → 56.2 | 50 / 251 → 1 / 677 | 6 → 0 | 28.4 → 9.6 |
+
+Totals on M1 were 166 / 867 → 10 / 2,009 (191.46 → 4.98 skips per thousand) and 9 → 1 pops.
+On M4 they were 198 / 991 → 4 / 2,076 (199.80 → 1.93 per thousand) and 6 → 0 pops. Frames
+flagged for ghosting went from 256 to 1 and 265 to 0 respectively. These are the page's estimates.
+The four new M1 half-plane runs counted 163, 159, 164 and 130 frames. The last run, included
+in the averages, accounted for the one remaining pop and the one flagged ghost frame.
+Neither tablet logged a JavaScript or WebGL error. `--trace clocks-` in `tools/perf/bench-safari.mjs`
+selects these cases. The timed bundle was built before stamping, with the same page sources.
+
+**Limits.** Scripted motion in Safari cannot measure fingertip-to-screen latency or reproduce
+Chrome's 120 Hz handoff exactly. The tablets ran at 60 Hz. One pop remained in 222× on M1.
+No new quality tier or prediction of tier drops was attempted. The separate reports about a
+sphere's axis, recolouring and a nightly run are outside this scrolling change.
+
+**Other devices and checks.** On the first candidate, seven ten-second Android swipes per build on Pixel 9 Pro XL went
+from 158 / 4,167 to 136 / 4,188 skips, all backed by SurfaceFlinger, with zero pops. The three
+single pairs on 3333, 23∞ and *442 went from 22, 32 and 22 to 12, 20 and 12 skips. On the 532
+globe the four pairs, alternating which build ran first, went the other way, from 82 / 2,370 to
+92 / 2,367. A control with the same code and just the globe mesh off counted 21 skips against
+24 with it on. A small globe now avoids the extra multisample resolve. Above a million backing
+pixels the iPad results justify the transfer avoided. The exact crossover between the two sizes
+was not measured. With this split, four fresh pairs on 532, two in each order, gave
+104 / 2,382 → 86 / 2,389, with zero pops. Android backed all 190 skips. This is a small sample
+and the baseline itself varied. The three other views did not change between the two candidates.
+
+The 21 Jets traces on M1 had 14 skips in 3,777 frames. On M5 Max Safari, the 20 core traces and
+42 stepped traces completed without script or GL errors. These are coverage runs, not a paired
+comparison. On the M5 Max the 26 telemetry replays in Chromium at iPad size reported 26 skips in
+4,455 frames, 27 pops, two blurry views and no errors. The two Clocks replays had zero skips and
+zero pops. 24∞ Jets in the upper half-plane still accounted for 24 skips.
+
+All 1,528 unit tests, the 30 virtual 120 Hz checks and the 27 Clocks motion cases passed.
+The analytic sweep covered 1,784 combinations. In the first full browser run of the optimized
+renderer before the small-globe size rule, 2,109 of 2,206 passed,
+including one unjudged timing check in the tool's success count. Of 97 failures, 93 were on the
+baseline. Three catalogue gestures passed on the separate 19/19 rerun. The fourth failure
+also reproduced on untouched `cfdc926`. Its assertion read the last skip during the coast, even
+when a different skip followed the 40 ms intentional stall. The check now looks for the stall's
+clock gap at the injection time, retaining the cause assertion. Sync passed 62/62 after that fix.
+Clocks motion and the 17 flat unfoldings passed their 27 browser checks together. No failures
+were added to the baseline. The remaining 93 are unresolved. The final candidate passed all 14 Clocks motion checks
+in isolation. The six phone and tablet cases verified which path actually fed the shutter
+during a drag and that the sharp painting returned when it stopped.
+
+Repeating the counter and Unfold checks on the final bundle gave four painted skips on M1 and
+three on M4 after the forced stalls. Both matched the monitor while Play was still going.
+Unfold opened in 131 and 164 ms, with first progress at 664 and 695 ms, no reversed steps and
+maximum gaps while playing of 22 and 17 ms respectively.
+
+**Final gate.** `npm run gate -- --jobs 12` passed. All 1,528 units passed and the browser
+ratchet found no new failure in 149 sections. Of 2,209 checks the runner reported 2,116 as passed
+(including one unjudged timing check). All 93 failures were already named on main. The baseline
+was not changed. The final 27-case Clocks sweep also passed.
+
+**Principles checked**
+
+| Principle | Evidence |
+| --- | --- |
+| 0 · Class | The three reported cameras are now repeatable traces across all three geometries. |
+| 1 · Coverage | Swept 27 Clocks cases, 17 flat surfaces, all eight prints and the Surface tab. |
+| 2 · One hand | Scripted drags and coast in physical Safari, Android system swipes and the 120 Hz wheel checks. |
+| 3 · One shutter | Reused the pane or globe shutter. Checked the sharp return and the ghost counts during motion. |
+| 4 · Screen units | The native strokes use CSS widths. Compared the unblurred source to the canvas at a matched phase and camera on five views, each below 1/255 mean absolute RGB difference. |
+| 6 · Controls | Unfold advanced without reversed steps on both iPads. The existing startup delay remains. |
+| 7 · Continuity | Compared fresh and cached walks over moving centres and checked that previous membership and current phases agree. One half-plane pop remained on M1. |
+| 8 · Cost | Compared pane draw times, frames and skips on the same hardware and views. |
+| 9 · Layout | Inspected 162 Chromium stills at the five recorded window sizes and four frame sizes, then 24 more at the reported cameras in both themes. No overflow or page errors. These are simulated layouts. |
+| 10 · Meter | Forced stalls, recorded actual canvas digits while playing and checked Android presentation times. |
+| 11 · Regression checks | Paired the physical iPad trials, checked the Pixel separately and added tests for hidden bands, phase, geometry, motion and the live counter. |
+
+**Waiting for his look** on iPad Chrome, especially [532 Play](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&play=1), [*442](https://yaroslavvb.github.io/orbiflow/#k=*442&print=clocks&marks=0&v=-0.4856371_10.5710502_0) and [222×](https://yaroslavvb.github.io/orbiflow/#k=222x&p=01b.b2a&c=2.4_0_1_x0/3.6_0_0&chart=uhp&print=clocks&marks=0&v=1_2.1498458748_1.3607752451_-1.8968703749&dec=0).

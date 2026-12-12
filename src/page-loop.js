@@ -916,11 +916,16 @@ export function createPageLoop(deps) {
     const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i)), cuts = new Set(sel.filter((e) => !isFeat(e)).map((e) => e.c));
     for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
     for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);
-    let skippedSceneForDomain = false;
     const needMarkUnitsNow = marksOn() || cones.size > 0 || active !== null;
     const needOverlayScene = !!(decomposing || cones.size > 0 || cuts.size > 0 || active !== null || (sel.length === 2 && pv) || disc.fading());
-    if (useDomainGLNow && !needOverlayScene && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached))) {
-      skippedSceneForDomain = true;
+    const skippedSceneForDomain = useDomainGLNow && !needOverlayScene && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached));
+    // Clocks walks its own tiles. When nothing needs the overlay, skip the
+    // second walk but still draw through the shutter, even on the 2D path.
+    // The stale flag makes ensureScene rebuild before the next hit test.
+    const bareMovingClocks = print.kind === 'clocks' && movingOverlay && !rest &&
+      !inLodStill && !paneBridge.on && !preRaw && !sliding && !pendingSlide &&
+      !needMarkUnitsNow && !needOverlayScene && !pv && !probe && !fluidHasStructuralOverlay();
+    if (skippedSceneForDomain || bareMovingClocks) {
       const emptySc = makeEmptyScene(m.kind);
       setSc(emptySc);
       raw = emptySc;

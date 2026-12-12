@@ -76,6 +76,7 @@ void main() {
  */
 export function createClocksShutter(under) {
   let cv = null, gl = null, prog = null, tex = null, loc = null, dead = false, shown = false;
+  let target = null, targetW = 0, targetH = 0;
   function init() {
     if (gl || dead) return !!gl;
     if (typeof document === 'undefined' || !under || !under.parentElement) { dead = true; return false; }
@@ -85,7 +86,8 @@ export function createClocksShutter(under) {
     cv.hidden = true;
     under.parentElement.insertBefore(cv, under.nextSibling);
     // (the picture is kept between frames: the page's own probe of what is shown looks at this canvas when it has time to)
-    gl = cv.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true });
+    const options = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true };
+    gl = cv.getContext('webgl2', options) || cv.getContext('webgl', options);
     if (!gl) { dead = true; cv.remove(); return false; }
     const make = (type, text) => { const sh = gl.createShader(type); gl.shaderSource(sh, text); gl.compileShader(sh); return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null; };
     const vs = make(gl.VERTEX_SHADER, VERT), fs = make(gl.FRAGMENT_SHADER, FRAG);
@@ -113,13 +115,31 @@ export function createClocksShutter(under) {
     if (!init() || !o || !o.src || !(o.W > 2) || !(o.H > 2)) return false;
     const w = o.src.width, h = o.src.height;
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    if (o.paintMesh) {
+      if (!gl.createVertexArray) return false;
+      if (!target || targetW !== w || targetH !== h) {
+        if (!target) target = gl.createFramebuffer();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        if (!ok) return false;
+        targetW = w; targetH = h;
+      }
+      if (!o.paintMesh(gl, target, w, h, true)) return false;
+    }
     gl.viewport(0, 0, w, h);
     gl.useProgram(prog);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, o.src); } catch { return false; }
+    if (!o.paintMesh) {
+      targetW = targetH = 0;
+      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, o.src); } catch { return false; }
+    }
     gl.uniform1i(loc.uTex, 0);
     gl.uniform2f(loc.uSize, o.W, o.H);
     gl.uniform3f(loc.uGeom, o.geom[0], o.geom[1], o.geom[2]);

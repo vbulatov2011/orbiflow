@@ -467,3 +467,32 @@ test('moving Clocks use the cached pane size and report the last drawn positions
   assert.equal(view.state().baked, false);
   assert.equal(clears, sharp + 2, 'the sharp layer is prepared again when the pane releases it');
 });
+
+test('a retained neighbourhood follows the camera, keeps the phase, and leaves prior walk membership intact', () => {
+  const cache = {};
+  for (const [sig, plan] of [['3333', 't3.1.0.0'], ['*237', ''], ['222x', '']]) {
+    const { set } = lay(sig, plan);
+    const previous = [];
+    for (const x of [0, 0.36, 0.8, -0.4, 0]) {
+      const centre = outFrom('H', set.q, set.fr, x, 0.13);
+      const loc = tcLocate(set.tc, centre), seed = { M: loc.g, vi: loc.vi };
+      const keep = (M, p) => {
+        const dist = clockDist('H', centre, p);
+        return dist < 2.7 ? 1 / (1 + dist) : 0;
+      };
+      const want = clockCopies(set, keep, seed, 2400);
+      const got = clockCopies(set, keep, seed, 2400, cache);
+      assert.equal(got.length, want.length, sig);
+      for (const c of want) {
+        assert.ok(got.has(c.p), sig);
+        const same = got.find(v => Math.abs(v.p[0] - c.p[0]) < 1e-7 && Math.abs(v.p[1] - c.p[1]) < 1e-7);
+        assert.equal(same?.vi, c.vi, sig);
+      }
+      for (const old of previous) {
+        for (const c of got) assert.equal(old.got.has(c.p), old.want.has(c.p), sig);
+      }
+      previous.push({ want, got });
+    }
+    tcClear();
+  }
+});

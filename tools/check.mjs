@@ -15,6 +15,8 @@ import http from 'node:http';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
+import { TELEMETRY_TRACES } from './perf/traces.mjs';
+import { contextOf, pick as pickDevices } from './lib/devices.mjs';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..', 'docs');
@@ -5201,16 +5203,26 @@ section('sync mark', async () => {
     const z2 = await Q.evaluate(() => new Promise((done) => {
       const c = document.getElementById('zipc'), b = c.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
       const ev = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { pointerId: 77, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      let k = 0;
+      let k = 0, blockedAt = 0;
       ev('pointerdown', cx, cy);
       const loop = () => {
         ev('pointermove', cx + 60 * Math.sin(++k / 15), cy + 30 * Math.sin(k / 9));
-        if (k === 60) { const t = performance.now(); while (performance.now() - t < 40) { /* a frame held up */ } }
-        if (k < 120) requestAnimationFrame(loop); else { ev('pointerup', cx, cy); setTimeout(() => { const g = window.orbiflow.sync.get(); done({ frames: g.frames, skips: g.skips, last: g.events.length ? g.events[g.events.length - 1] : null }); }, 600); }
+        if (k === 60) { blockedAt = performance.now(); while (performance.now() - blockedAt < 40) { /* a frame held up */ } }
+        if (k < 120) requestAnimationFrame(loop);
+        else {
+          ev('pointerup', cx, cy);
+          setTimeout(() => {
+            // A separate late presentation during the coast can be last.
+            // Check the clock gap at the injected stall, on its own beat.
+            const g = window.orbiflow.sync.get();
+            const stall = g.events.find(e => e.clockMs > 0 && e.at >= blockedAt - 1000 / g.displayHz && e.at <= blockedAt + 40 + 2 * 1000 / g.displayHz);
+            done({ frames: g.frames, skips: g.skips, stall });
+          }, 600);
+        }
       };
       requestAnimationFrame(loop);
     }));
-    okT(z2.frames >= 100 && z2.skips >= 1 && z2.last && /the frame clock came \d+\.\d ms after the frame before/.test(z2.last.cause), 'a hand that turns the patch is counted too, and a frame held up under it is a skip that says so', `(${z2.frames} frames, skips ${z2.skips}: ${z2.last ? z2.last.kinds.join('+') + '; ' + z2.last.cause : ''})`);
+    okT(z2.frames >= 100 && z2.skips >= 1 && z2.stall && /the frame clock came \d+\.\d ms after the frame before/.test(z2.stall.cause), 'a hand that turns the patch is counted too, and a frame held up under it is a skip that says so', `(${z2.frames} frames, skips ${z2.skips}: ${z2.stall ? z2.stall.kinds.join('+') + '; ' + z2.stall.cause : ''})`);
     await Q.evaluate(() => window.orbiflow.zip.close());
     await Q.waitForTimeout(400);
     const z3 = await Q.evaluate(() => document.getElementById('fps-meter').getBoundingClientRect().top);
@@ -18898,7 +18910,7 @@ section('his notes of Fri 11 Dec 2026 on the Clocks (11:43 "I want to avoid this
   // what a frame says: the Clocks' own state, the pane's blur, the page's meters of ghosts and pops
   const read = (pg) => pg.evaluate(() => {
     const c = window.orbiflow.clocks(), b = window.orbiflow.motion.blurInfo() || {}, f = window.orbiflow.fidelity.get();
-    return { on: c.on, drawn: c.drawn || 0, dots: c.dots || 0, copies: c.copies || 0, shutter: c.shutter || '', pops: c.pops || 0, lost: c.lost || 0, blur: !!b.blurActive, ghosts: parseInt((window.orbiflow.fidelity.mark() || {}).ghostText || '', 10) || 0, fpops: f.pops || 0, ms: c.ms || 0, problem: c.problem || '' };
+    return { on: c.on, mesh: !!c.mesh, drawn: c.drawn || 0, dots: c.dots || 0, copies: c.copies || 0, shutter: c.shutter || '', pops: c.pops || 0, lost: c.lost || 0, blur: !!b.blurActive, ghosts: parseInt((window.orbiflow.fidelity.mark() || {}).ghostText || '', 10) || 0, fpops: f.pops || 0, ms: c.ms || 0, problem: c.problem || '' };
   });
   // a drag to and fro along a slanted line, one step of the hand a frame, from a place off the middle
   const drag = async (pg, step, frames) => {
@@ -18911,6 +18923,24 @@ section('his notes of Fri 11 Dec 2026 on the Clocks (11:43 "I want to avoid this
   };
   const up = async (pg) => { await pg.waitForFunction(() => window.orbiflow.clocks().on && (window.orbiflow.clocks().drawn || 0) + (window.orbiflow.clocks().dots || 0) > 0, null, { timeout: 8000 }).catch(() => null); await waitFrames(pg, 4); };
   const rest = async (pg) => { await pg.waitForFunction(() => !window.orbiflow.clocks().baked, null, { timeout: 5000 }).catch(() => null); await pg.waitForTimeout(700); };
+
+  // The cameras where motion was slow, at the two measured sizes. A
+  // phone globe uses the canvas shutter, a tablet globe the native mesh.
+  // Both paths should return to an unblurred painting once at rest.
+  for (const tr of TELEMETRY_TRACES.filter(t => t.print === 'clocks')) {
+    for (const device of pickDevices('ipad-safari,pixel-9')) {
+      const { ctx, page: C } = await open(contextOf(device), tr.hash.replace('&play=1', ''), true, true);
+      await settled(C); await up(C);
+      const moving = await drag(C, 24, 24);
+      await rest(C);
+      const after = await read(C), mesh = tr.chart !== 'globe' || device.id !== 'pixel-9';
+      const frames = moving.filter(x => x.mesh === mesh && x.blur && x.shutter && x.drawn > 0).length;
+      ok(frames >= 0.3 * moving.length && !after.mesh && !after.shutter && after.drawn > 0,
+        tr.id + ' at ' + device.id + ' size feeds the shutter from the ' + (mesh ? 'mesh' : 'canvas') + ' and returns to a sharp picture',
+        frames + ' of ' + moving.length + ' frames, ' + after.drawn + ' scrolls at rest');
+      await ctx.close();
+    }
+  }
 
   // -- 2∗ on the globe, the view he had: every copy that faces the eye has its scroll, cut off at the limb; none is
   // left out for a point of it behind the globe. And as the globe turns there are scrolls at every frame.

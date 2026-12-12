@@ -8,7 +8,7 @@ import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob } from './knobs.js';
 import { createSphereCubemapPass } from './sphere-gl.js';
 import { createChainGpuTimer as createMonitorChainGpuTimer } from './gpu-monitor.js';
-import { compileProgramBatch, createGlBuffer, createTex2D, probeFormat } from './gl-utils.js';
+import { SRGB_GLSL, QUAD_VS, compileProgramBatch, createGlBuffer, createTex2D, probeFormat } from './gl-utils.js';
 import {
   GROUND_VS, GROUND_FS, RIBBON_VS, RIBBON_FS, DOT_VS, DOT_FS,
   CONE_VS, CONE_FS, FUNNEL_VS, FUNNEL_FS, FUNNEL_CUFF_FS,
@@ -255,8 +255,8 @@ export function createChainGL(overlayCanvas) {
   let emptyVao, instVbo, loInstVbo, midInstVbo, tinyInstVbo, dotVbo, dotVao, coneVbo, coneVao, funnelVbo, funnelVao, lineVbo, lineVao, lineStripVbo, lineStripVao, flatVbo, flatVao;
   let weaveStripVbo, weaveInstVbo, weaveVao, kagomeVbo, kagomeVao;
   let flowBlur = null, spherePass = null, lastSphereArgs = null;
-  const chartSlots = [], chartUploadSlots = [], sharpDrsSlots = [];
-  let externalTmpSlot = null, activeChartSlot = null, chartSrcFlipped = false, sharpAnchorSlot = null, sharpAnchorMeta = null;
+  const chartSlots = [], meshSlots = [], chartUploadSlots = [], sharpDrsSlots = [];
+  let meshCopy = null, externalTmpSlot = null, activeChartSlot = null, chartSrcFlipped = false, sharpAnchorSlot = null, sharpAnchorMeta = null;
   let lastPreparedW = 0, lastPreparedH = 0, lastPreparedDpr = 0;
   let lastBlurActive = false, lastBlurTaps = 0, lastBlurEffectiveTaps = 0, lastBlurPasses = 0, lastBlurJitter = false;
   let lastDrewCones = false, lastDrewLines = false, lastDrewSegs = false, lastDrewIdeal = false, lastDrewOverlay = false;
@@ -763,7 +763,8 @@ export function createChainGL(overlayCanvas) {
     flowBlur = createFlowBlurPass(gl);
     if (spherePass) { try { spherePass.dispose(); } catch {} spherePass = null; }
     lastSphereArgs = null;
-    chartSlots.length = chartUploadSlots.length = sharpDrsSlots.length = 0;
+    meshCopy = null;
+    chartSlots.length = meshSlots.length = chartUploadSlots.length = sharpDrsSlots.length = 0;
     activeChartSlot = null; chartSrcFlipped = false; clearAnchor();
     lastPreparedW = lastPreparedH = 0;
     commaCache = new WeakMap();
@@ -1395,14 +1396,44 @@ export function createChainGL(overlayCanvas) {
     };
   }
 
-  /** Upload a sharp 2D pattern canvas (Weave, 2222, Prints, Funnels) and run the WebGL2 flow blur. */
-  function blurCanvas2D({ sourceCanvas, W, H, dpr, cx, cy, Rpx, scaleE, kind = 'H', chart = 'disc', uhpAngle = 0, zoom = 1, motion = null, patScale = 1.0 }) {
+  // The tessellated ink was blended in display colours, just as on
+  // Canvas2D. Put the resolved opaque picture in an sRGB texture once.
+  // Otherwise every exposure sample decodes and mixes four texels by hand.
+  function linearMeshSource(slot) {
+    if (!slot.tmpSrgb || meshCopy === false) return slot;
+    if (!meshCopy) {
+      try {
+        [meshCopy] = compileProgramBatch(gl, [[QUAD_VS, `#version 300 es
+        precision highp float;
+        uniform sampler2D uSrc;
+        out vec4 colour;
+        ${SRGB_GLSL}
+        void main() { colour = vec4(srgbToLin(texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0).rgb), 1.0); }`]]);
+      } catch {
+        // The shutter can also decode the raw colour samples itself.
+        meshCopy = false;
+        return slot;
+      }
+    }
+    const dst = ensureExternalTmp(slot.w, slot.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+    gl.useProgram(meshCopy.prog);
+    gl.bindVertexArray(emptyVao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, slot.sharpTex);
+    gl.uniform1i(meshCopy.u.uSrc, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return { ...slot, sharpTex: dst.tex, sharpSrgb: true };
+  }
+
+  /** Feed a sharp pattern canvas or native ink into the same WebGL2 shutter. */
+  function blurCanvas2D({ sourceCanvas, paintMesh, W, H, dpr, cx, cy, Rpx, scaleE, kind = 'H', chart = 'disc', uhpAngle = 0, zoom = 1, motion = null, patScale = 1.0 }) {
     clearAnchor();
     const failBlur2D = (resetMarks = false) => { resetBlurMeta(); resetDrewMeta(resetMarks || lastMarksInTex); return false; };
     const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
     const useFastBlur = !motion || !(motion.gate > 0), useChartBlur = kind === 'H' && G.chartId !== 0;
     const blurCapable = useChartBlur ? !!flowChartP : (useFastBlur ? !!(flowDiscFastP && flowPlaneFastP) : !!(flowBlur && flowBlur.isReady()));
-    if (!ready || lost || !blurCapable || !sourceCanvas || !motion || !(motion.open > 0) || !W || !H) return failBlur2D();
+    if (!ready || lost || !blurCapable || (!sourceCanvas && !paintMesh) || !motion || !(motion.open > 0) || !W || !H) return failBlur2D();
 
     const scalePx = kind === 'E' ? scaleE : G.chartId === 1 ? G.S : G.Rpx;
     const rawTravel = kind === 'E' ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scalePx) : psuMaxTravel(motion.X, motion.open) * scalePx;
@@ -1418,8 +1449,15 @@ export function createChainGL(overlayCanvas) {
     ensureDrsPools(wPx, hPx, dpr);
 
     let info;
+    if (paintMesh) {
+      if (!useFastBlur && !useChartBlur) return failBlur2D();
+      const slot = chartSlots.find(s => s.w === wPx && s.h === hPx) || ensureChartSlot(meshSlots, 0, wPx, hPx);
+      if (!paintMesh(gl, slot.sharpFbo, wPx, hPx)) return failBlur2D(true);
+      activeChartSlot = linearMeshSource(slot);
+      chartSrcFlipped = false;
+    }
     if (useChartBlur || useFastBlur) {
-      if (!uploadChartCanvas(sourceCanvas)) return failBlur2D(true);
+      if (!paintMesh && !uploadChartCanvas(sourceCanvas)) return failBlur2D(true);
       info = applyFastBlur({ isEuclid: kind === 'E', G, gW: W, gH: H, scalePx: kind === 'E' ? scaleE : G.Rpx, dstW: wPx, dstH: hPx, dpr, motion: motion2d, travelPx: effTravel2d });
     } else {
       if (!flowBlur.uploadCanvas(sourceCanvas)) return failBlur2D(true);
@@ -1430,7 +1468,7 @@ export function createChainGL(overlayCanvas) {
     lastDrewCones = true;
     lastDrewLines = lastDrewSegs = lastDrewIdeal = lastDrewOverlay = false;
     lastDrsScale = patScale;
-    lastPxPerCss = sourceCanvas.width / Math.max(1, W);
+    lastPxPerCss = (paintMesh ? wPx : sourceCanvas.width) / Math.max(1, W);
     drewDefaultFboThisFrame = true;
     return true;
   }
