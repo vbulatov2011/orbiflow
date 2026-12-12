@@ -762,6 +762,12 @@ stands and say so.
   ink in the engine's shaders, which is not written. The ink laid half as wide as the push has an edge, and is
   half the size: that is an option of the address, `opt=pen.ink:0.5`, and the pencil is as it was. Which of
   the two, or neither, he has not said. (`REQUESTS.md`, the entry of 23:05.)
+- **What a colouring does to a print that is not the Jets or the Clocks.** 11 Dec 20:41: *"Everything else should
+  have the color menu, which we use that interface to select among the cyclic colorings."* Each copy of the
+  surface's piece tinted in its colour under the print, or each figure of the print in its copy's colour? The
+  figures of those prints stand on the special places, and a figure there cannot be whole in one colour when the
+  symmetries of its place move the colours (his rule of 9 Dec for `∗238c`). The first would also answer the first
+  question of 18:22 above. (`REQUESTS.md`, the entry of 20:41.)
 
 Settled by a later note, and kept here because the earlier one is still in the record:
 

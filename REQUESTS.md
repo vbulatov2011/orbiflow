@@ -2703,6 +2703,36 @@ stays while the pointer is on the row, as it did.
 **Waiting for his look** on the Pixel 10 Pro XL: [∗632, the Clocks](https://yaroslavvb.github.io/orbiflow/#k=*632&print=clocks), Time + Color, a
 tap on a mirror's value.
 
+**The rest of the class** (Sat 12 Dec 2026, another session). The class is every way a generator comes to be drawn
+and goes; the build above was checked with a finger. On the live build (`26732c4`), at the iPad's and the laptop's
+sizes, three more ways left the line for good:
+
+- *the iPad's pencil*: a tap with it on a value drew the generator and nothing took it away (the card waited for
+  a finger only), and it stayed when the pencil went;
+- *a mouse that leaves the card at once after a click*: the card is written anew at a click, the element under the
+  pointer leaves the page with it, and the card's own `pointerleave` never came: on the name of a pinned generator,
+  to put it away, and on a value;
+- *the focus a mouse's click leaves on a value*: the card took it for the keyboard in the row, and kept the
+  generator after the mouse had gone.
+
+**Built** (`src/tc-ui.js`). A pencil is a finger here: its tap's line goes after `LINE_MS` as a finger's does, and
+held over the card it draws nothing by hovering. A mouse's hover ends when the mouse comes over anything outside
+the card, wherever the page hears it. The focus in a row draws its generator for the keyboard and for a finger's
+or a pencil's tap, not for a mouse's click. A mouse counts once it moves or presses: in Chromium a pointer of the
+kind "mouse" is told over whatever the page puts where the last pointer was, with no movement, and that drew the
+generator again after it had gone (seen with the pencil of the browser's protocol; an iPad has no such pointer).
+
+**Checked.** `tools/check.mjs`, a section of the class, two checks: on the live build both failed ("gone at never
+with the pencil there"; after a click on a value and away "drawn true, then true"); with the change both pass, the
+pencil's line gone at 2.70 s. With it, on the mini, the sections of "Time + Color", of this note and of the notes of
+20:22 to 22:06 (the finger's 2.6 s, either row first, a press outside): 59 of 59.
+
+**Not tried.** His iPad and its pencil; WebKit.
+
+**Waiting for his look** on the iPad with the pencil: [4∗2, the Clocks](https://yaroslavvb.github.io/orbiflow/#k=4*2&print=clocks), the list of
+prints, Time + Color, the pencil on the mirror's ½: the line comes and goes by itself. On the laptop: the mouse on a
+row, a click on a value, and the mouse off the card at once: the line goes with it.
+
 ## Fri 11 Dec 2026, 20:22 and 20:42, spoken: Play's long-hold menu is too wordy; keep the pace and the direction
 
 > Feedback for OrbiFlow. [simplify|it|∅] the menu I get when doing long hold on play. I, think I just need the
@@ -3483,3 +3513,138 @@ pencil, just after and a second later; `oo` at each stop of its pattern.
 
 **Not tried.** His devices; WebKit; a hand; a pencil. The narrower ink at a phone's size was reckoned (3 px of
 radius at least) and not looked at: the stills there could not be compared, since each stroke took another ink.
+
+## Fri 11 Dec 2026, 20:41, spoken: every other print should have the Color half of the card (a question for him)
+
+> Feedback for OrbiFlow. the clocks right now have a... The clocks and jets have a time plus color menu.
+> Everything else should have the color menu, which we use that interface to select among the cyclic colorings.
+> Well, it also gives the permutations, but yeah, just reuse that interface, for the colorings.
+
+**Telemetry**, 20:37 to 20:46 (50 episodes):
+
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `4*2` · pebbles · proj, zoom 1, picture
+  1872x1728; 1 episode, 2 skips, 0 pops, ghost 0.9; drag
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `4*2` · pebbles · plane, zoom 1, picture
+  1872x1728; 6 episodes, 9 skips, 2 pops, ghost 0.9; dead-click, play, views-note, print-menu
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `2*2` · pebbles · globe, zoom 1, picture
+  1872x1728; 3 episodes, 7 skips, 8 pops; dead-click, play, drag
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `2*2` · weave · globe, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `2*2` · drops · globe, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `39aaed7` (Orbiflow), on GitHub Pages: `2*2` · scrolls · globe, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu, view
+- and 11 more views
+- nearest to the note: episode 12524 on iPad · Chrome 159 · GPU, ended 20:41:58, `4*2` · pebbles · proj, 2 skips and
+  0 pops in 573 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=4*2&chart=proj&print=pebbles&marks=0&v=-28.9559547_-32.493068_0&eye=-2.783_-0.198_1_1.347
+  . Replay: `node tools/repro-episode.mjs 12524`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797050220000&bucketTo=1797050760000&compact=1&limit=200`
+
+**The class.** The six prints that are not the Jets or the Clocks (Voronoi, Scrolls, Commas, Weave, Pebbles,
+Ripples), on every surface, in every chart, under every colouring the card's Color tab can set.
+
+**Not built, and why.** What is plain in the note: those six get the card's Color tab, and the colouring that is on
+stays from print to print. What the note does not say is what a colouring does to such a picture, and there are
+two answers that draw different pictures.
+
+1. *Each copy of the surface's piece is tinted in its colour, and the print is drawn over it as it is.* Always
+   possible, the same on every print, and it is the picture of his note of 18:22 ("it's clear that the whole
+   fundamental domain color is changing"). The painter of the plane and the hyperbolic plane folds every pixel into
+   the surface's piece and can carry the colour through the fold: it does so already for `∗238c` (three inks
+   permuted at each wall, each triangle tinted by its coset: `cosetTint` in `src/domain-gl.js`).
+2. *Each figure of the print takes the colour of its copy* (a comma, a scroll, a pebble, a ring). These figures
+   stand on the surface's special places: a comma turns round a cone point, a ring goes round a feature. Such a
+   figure is carried onto itself by the symmetries of its place, so it can be whole in one colour only if those keep
+   the colours: on `4∗2` the comma at the quarter turn cannot be one colour once the quarter turn moves the colours
+   on. His rule of Wed 9 Dec for `∗238c` is that each object is whole in one colour.
+
+Either is a change in each of the page's painters (the plane's and the hyperbolic plane's, the sphere's, the one
+with no graphics card, and the Weave's, the Pebbles' and the Ripples' own), and a little more work for every pixel
+while a colouring is on.
+
+**His to decide** (`DESIGN_PRINCIPLES.md`, "His to decide"): tinted pieces (1), or figures in their copies' colours
+where the colouring allows (2). The agent's view: 1, for all six prints and the Clocks at once; it would also answer
+the first half of his note of 18:22.
+
+## Fri 11 Dec 2026, 22:23, spoken: the pencil in the Clocks, its ink in the colour of the nearest scroll (open: not built)
+
+> Feedback for OrbiFlow. Extend the drawing functionality to the clocks. So basically, when I have the clocks, I
+> should be able to also draw using turbulence visualization. So basically, the clocks should be similar to
+> turbulence except, they are two independent layers. The clocks and turbulence don't interact. but I should be able
+> to paint on top of it. And the color, it's, similar to functionality of painting in jets, but the color of
+> painting in the clocks view should, take the color of the closest, closest squiggle. So when I use color symmetry,
+> it will just take the color of the closest squiggle and use it for painting.
+
+**Telemetry**, 22:19 to 22:28 (45 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `442` · jets · plane, zoom 1, picture
+  1872x1728; 10 episodes, 41 skips, 0 pops; paint, ambient, print-menu, catalog
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `333` · jets · plane, zoom 1, picture
+  1872x1728; 13 episodes, 101 skips, 4 pops, ghost 1.93; print-menu, catalog, paint, drag, ambient
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `4*2` · jets · plane, zoom 1, picture
+  1872x1728; 2 episodes, 18 skips, 1 pop; drag, ambient
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `4*2` · chain · plane, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `4*2` · clocks · plane, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `333` · clocks · plane, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- and 9 more views
+- nearest to the note: episode 12735 on iPad · Chrome 159 · GPU, ended 22:23:26, `442` · jets · plane, 6 skips and 0
+  pops in 118 frames. His view: https://yaroslavvb.github.io/orbiflow/#k=442&print=jets&eye=-0.149_0.149_1_2.909 .
+  Replay: `node tools/repro-episode.mjs 12735`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797056340000&bucketTo=1797056880000&compact=1&limit=200`
+
+**The class.** The pencil in the Clocks, on every surface and chart the Clocks have, with and without Time + Color:
+a second layer, the Jets' fluid with no jets, under the hand only, drawn over the scrolls and not pushed by them;
+the ink of a stroke in the colour of the scroll nearest to where it is laid, and its copies (the Jets' own rule,
+`26732c4`: every period, in their copies' colours).
+
+**Not built: open.** Nothing of it is in the page. What it takes: the fluid running while the Clocks are up (the
+Clocks have none: `noFluid()` in `src/page.js`), drawn with no ground of its own over the Clocks' canvas (its
+painter lays its ground under the ink); the nearest scroll's colour from the Clocks' own account of where each
+scroll stands and in what colour; and the cost of the two at once on his iPad, where both are measured this week.
+Taken by nobody on Sat 12 Dec 2026 at 07:20; the session that recorded it had run out of its evening.
+
+## Fri 11 Dec 2026, 22:46, spoken: Time + Color in the Jets on `23∞` says "not yet" (open: not built)
+
+> Feedback for OrbiFlow. I'm trying to do the time plus color modifications for the two three infinity, and it
+> says not yet implemented. implement this functionality
+
+**Telemetry**, 22:42 to 22:51 (58 episodes):
+
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `23∞` · jets · disc, zoom 1, picture
+  1872x1728; 5 episodes, 66 skips, 0 pops; catalog, ambient, print-menu
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*23∞` · jets · disc, zoom 1, picture
+  1872x1728; 3 episodes, 24 skips, 0 pops; print-menu, ambient, info
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `433` · jets · disc, zoom 1, picture
+  1872x1728; 4 episodes, 84 skips, 0 pops; ambient, info
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*23∞` · clocks · disc, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; view
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `*23∞` · clocks · uhp, zoom 1, picture
+  1872x1728; 6 episodes, 6 skips, 7 pops, soft; surface-turn, tab, play
+- iPad · Chrome 159 · GPU, build `0572910` (Orbiflow), on GitHub Pages: `3*4` · jets · disc, zoom 1, picture
+  1872x1728; 12 episodes, 175 skips, 0 pops; ambient, print-menu, info, tab, view
+- and 8 more views
+- nearest to the note: episode 12874 on iPad · Chrome 159 · GPU, ended 22:46:46, `23∞` · jets · disc, 14 skips and 0
+  pops in 687 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=23i&p=012&c=&print=jets&eye=0.08_-0.357_1_-2.993 . Replay: `node
+  tools/repro-episode.mjs 12874`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797057720000&bucketTo=1797058260000&compact=1&limit=200`
+
+**The class.** Time + Color in the Jets on every surface with a cusp or a funnel (the card says "Not yet on a
+surface with a cusp or a funnel."). The Clocks have it there already, since they need no fluid: on the live page
+(Sat 12 Dec, build `26732c4`) the card in the Clocks of `23∞` takes half a period on the half turn and of `∗23∞`
+on a mirror, two kinds of copy each; in the Jets of `23∞` it offers nothing.
+
+**Not built: open.** What it takes (`kernelDomainH` in `src/fluid-domain.js`): the piece of the symmetries that cost
+nothing has ideal corners where the surface has cusps, so it must be built and judged as a piece that is not
+compact (it now asks for one, `isCompactExactArea`, and for a radius under 0.93 of the disc's); each of its cusps
+needs the frame the fluid keeps a cusp in (`extractDomainCusps` reads them off the surface's own geometry), and a
+cusp of the copies is as many times as wide as the order of the value its parabolic has; a funnel's piece needs
+the same for its flaring end. Then the jets, the hold and the stroke's copies on that piece. Taken by nobody on Sat
+12 Dec 2026 at 07:20.

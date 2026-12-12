@@ -548,17 +548,48 @@ export function createTcDialog(deps) {
   // and nothing took it away again. His note of Fri 11 Dec 2026, 20:49, from the phone: "it leaves the mirror line
   // hanging forever. I think it's a nice behavior for hover, but for clicking on the phone, it should, maybe
   // disappear after a bit." So what a finger brought up goes by itself after LINE_MS.
-  let byTouch = false, lineTimer = 0;
-  pop.addEventListener('pointerdown', (ev) => { byTouch = ev.pointerType === 'touch'; }, true);
+  // (a pencil is a finger here: on the iPad it taps as a finger does and leaves nothing to hover. `hoverBy` says
+  // whether the mouse or the keyboard holds `hover`; `mouseLive`, that a mouse has moved or pressed since a finger or
+  // a pencil was last down: Chromium tells of a pointer of the kind "mouse" over whatever the page puts where the
+  // last pointer was, with no movement, and that drew again a generator that had gone)
+  let byTouch = false, lineTimer = 0, hoverBy = '', mouseLive = true, lastXY = null, lastInput = 'mouse';
+  const finger = (t) => t === 'touch' || t === 'pen';
+  pop.addEventListener('pointerdown', (ev) => { byTouch = finger(ev.pointerType); }, true);
   const lineGoes = () => {
     clearTimeout(lineTimer);
     if (!byTouch || (hover < 0 && pinned < 0)) return;
     lineTimer = setTimeout(() => { if (!open || (hover < 0 && pinned < 0)) return; const was = pinned; hover = -1; pinned = -1; showGen(); if (was >= 0) render(true); }, LINE_MS);
   };
   pop.addEventListener('click', lineGoes);
-  pop.addEventListener('pointerover', (ev) => { if (ev.pointerType === 'touch') return; const i = rowOf(ev.target); if (i !== hover) { hover = i; showGen(); } });
+  pop.addEventListener('pointerover', (ev) => { if (ev.pointerType !== 'mouse' || !mouseLive) return; const i = rowOf(ev.target); hoverBy = 'mouse'; if (i !== hover) { hover = i; showGen(); } });
   pop.addEventListener('pointerleave', () => { if (hover !== -1) { hover = -1; showGen(); } });
-  pop.addEventListener('focusin', (ev) => { const i = rowOf(ev.target); if (i >= 0 && i !== hover) { hover = i; showGen(); } lineGoes(); });
+  // (the focus in a row draws its generator: the keyboard's, and a finger's or a pencil's tap on a value, which goes
+  // after LINE_MS. Not the focus a mouse's click leaves: the mouse's own hover is what draws under a mouse, and the
+  // focus stayed after the mouse had gone)
+  pop.addEventListener('focusin', (ev) => {
+    const i = rowOf(ev.target);
+    if (i >= 0 && lastInput !== 'mouse') { hoverBy = lastInput === 'key' ? 'key' : 'finger'; if (i !== hover) { hover = i; showGen(); } }
+    lineGoes();
+  });
+  // (the card is written anew at a click, and the element under the pointer leaves the page with it: a mouse that
+  // then leaves the card tells its leaving to nothing, and the generator stayed drawn. What the mouse comes over next
+  // is told to the page: if that is outside the card, the mouse has left it)
+  const sawDown = (ev) => { lastInput = finger(ev.pointerType) ? ev.pointerType : 'mouse'; mouseLive = lastInput === 'mouse'; lastXY = [ev.clientX, ev.clientY]; };
+  const sawKey = () => { lastInput = 'key'; };
+  const sawMove = (ev) => {
+    if (ev.pointerType !== 'mouse') return;
+    if (!lastXY || Math.abs(ev.clientX - lastXY[0]) > 1.5 || Math.abs(ev.clientY - lastXY[1]) > 1.5) mouseLive = true;
+    lastXY = [ev.clientX, ev.clientY];
+  };
+  const overElsewhere = (ev) => {
+    if (!open || hover === -1 || hoverBy !== 'mouse' || ev.pointerType !== 'mouse') return;
+    if (ev.target instanceof Node && pop.contains(ev.target)) return;
+    hover = -1; showGen();
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', sawDown, true); window.addEventListener('pointermove', sawMove, true);
+    window.addEventListener('pointerover', overElsewhere, true); window.addEventListener('keydown', sawKey, true);
+  }
   pop.addEventListener('focusout', (ev) => { if (rowOf(ev.relatedTarget) < 0 && hover !== -1 && !pop.matches(':hover')) { hover = -1; showGen(); } });
 
   // (the same assignment said in the generators of a reshaped surface: the card waits for the fluid's piece to be
@@ -610,7 +641,9 @@ export function createTcDialog(deps) {
 
   return {
     open: openPop, close, toggle: (which) => (open ? close(true) : openPop(which)), isOpen: () => open, sync: (force = false) => render(!!force),
-    dispose: () => { stopListen(); close(false); if (typeof window !== 'undefined') { window.removeEventListener('pointerup', letGo, true); window.removeEventListener('pointercancel', letGo, true); } },
+    dispose: () => {
+      if (typeof window !== 'undefined') { window.removeEventListener('pointerdown', sawDown, true); window.removeEventListener('pointermove', sawMove, true); window.removeEventListener('pointerover', overElsewhere, true); window.removeEventListener('keydown', sawKey, true); }
+      stopListen(); close(false); if (typeof window !== 'undefined') { window.removeEventListener('pointerup', letGo, true); window.removeEventListener('pointercancel', letGo, true); } },
     /** For the checks: what the card shows. */
     state: () => {
       if (!open || !view) return { open: false };

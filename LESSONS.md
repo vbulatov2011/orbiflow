@@ -130,6 +130,14 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
   as pebbles one over another, 459 to 1728 pixels on one build by where the picture falls on the pixels. Measure
   what the fault is (which way the triangles point; the plate's middle alone), at each of his screens
   (`tools/lib/devices.mjs`) and in Spacesheep's frame, and on the build before as well.
+- **A card written anew at a press loses the pointer's leaving.** The Time + Color card is written anew at every
+  press (`innerHTML`), which takes the element under the pointer out of the page: a mouse that then left the card told
+  its leaving to that element, and the card's own `pointerleave` never came, so the generator it had drawn stayed (Sat
+  12 Dec, the class of his note of 20:49; a check that waited before it moved the mouse passed, because the browser had
+  by then found the new element). Hear what the pointer comes over next on the page, or do not replace what is under a
+  pointer. Two more traps of the same evening: the focus a mouse's click leaves in a row is not the keyboard's; and the
+  browser protocol's pencil (`Input.dispatchMouseEvent` with `pointerType: 'pen'`) moves the mouse's own place, so
+  Chromium then tells of a pointer of the kind "mouse" there each time the page changes under it.
 - **Say in the first line what was not tried.** Principle 11 has why.
 
 ## 3. Measuring motion
