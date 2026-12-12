@@ -5,11 +5,11 @@
 // `fluid.advect`, `fluid.render`) + `fboPasses` counter and policy-free `knobs.js` hooks whose
 // defaults preserve exact existing rendering and simulation behavior.
 
-import { buildFluidDomain, domainShapeKey, tcKeySuffix, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, starterSplats } from './fluid-domain.js';
+import { buildFluidDomain, domainShapeKey, tcKeySuffix, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, strokeEchoes, starterSplats } from './fluid-domain.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
-import { buildJets, carryJets, easeJets, jetPackets, jetRadius, setJetLook, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
+import { buildJets, carryJets, easeJets, jetPackets, jetRadius, setJetLook, tcRecolour, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { JETS_VISCOSITY } from './viscosity.js';
 import { untwistRgb } from './color-sym.js';
 import { buildWaves, carryWaves, stepWaves, dropsAt, waveAt, groundPoint, WAVE_TUNE } from './waves.js';
@@ -451,6 +451,7 @@ export function createFluidLoop(deps) {
   }
 
   function commitDomain(m, next, nextKey, nextTopo, preserve, remapM, prebuiltJets = null) {
+    brushEchoes.length = 0;                                     // (they were laid out in the piece that goes)
     fluidDomain = next;
     fluidDomainKey = nextKey;
     fluidDomainTopo = nextTopo;
@@ -473,6 +474,51 @@ export function createFluidLoop(deps) {
     attachBrushSparks(splats, rgb, entry, pointerId, isTap);
     for (const s of splats) fluidGL.queueSplat(s);
     paintSplatCount += splats.length;
+    echoBrushSplats(splats);
+  }
+
+  // "Time + Color", the pencil. His note of Fri 11 Dec 2026, 18:31: "When I have a time offset ... if there's a half
+  // delay in the mirror, when I draw in one place, the stroke appears with a half cycle delay on another place."
+  // The fluid's piece holds one copy of the surface for each kind of copy the assignment tells apart, and the law
+  // of the film is that a symmetry carries the picture into the picture a part of the period later. A stroke is
+  // laid where the pencil is. So that the film goes on having the law, the stroke is laid again in the copies of
+  // every other kind, each time as the symmetry carries it, as many parts of the period later as that symmetry
+  // costs. No solver: the copies are the assignment's own (tcMoves), and the wait is its own offset.
+  // Where the assignment has colours, a copy is in the colour its symmetry gives: the stroke's ink with its hue
+  // turned as far as the colour it is nearest to is moved on (tcRecolour); at once where the symmetry costs no time.
+  // (He spoke at 4∗2 with six colours and half a period on the mirror: both.)
+  const brushEchoes = [];
+  let brushEchoLaid = 0, brushEchoLost = 0;
+  const BRUSH_ECHO_MOST = 6000;                                 // (splats waiting: a long stroke is some hundreds)
+  function echoBrushSplats(splats) {
+    if (!isJetsOn() || !fluidDomain || !fluidDomain.tc) return;
+    let plan = null;
+    try { plan = strokeEchoes(fluidDomain, splats); } catch (e) { plan = null; }
+    if (!plan) return;
+    for (const e of plan) {
+      if (brushEchoes.length >= BRUSH_ECHO_MOST) { brushEchoLost++; continue; }
+      const echo = e.s;
+      if (e.perm && echo.color) echo.color = tcRecolour(fluidDomain.tc.n, echo.color, e.perm);
+      // (a copy throws no sparks of its own: the hand's stroke has them)
+      delete echo.sparks; delete echo.sparkFrom; delete echo.sparkTint; delete echo.sparkSize;
+      const due = jetClock + e.wait;
+      // (kept in the order they fall due: a stroke's copies of one kind come in order; another kind's go in by their time)
+      let at = brushEchoes.length;
+      while (at > 0 && brushEchoes[at - 1].due > due) at--;
+      brushEchoes.splice(at, 0, { due, s: echo });
+    }
+  }
+  /**
+   * The copies of strokes that fall due by the Jets' clock: laid now, BRUSH_ECHO_STEP of them a step at most. The
+   * engine keeps 64 splats between two of its steps and lets the oldest go beyond that (fluid-gl.js, queueSplat);
+   * the jets lay up to 40 or so a step and the hand eight. A stroke's copies in many colours at once would push the
+   * jets' own out: they are let in a few steps later instead, which is not seen.
+   */
+  const BRUSH_ECHO_STEP = 12;
+  function feedBrushEchoes() {
+    let n = 0;
+    while (n < brushEchoes.length && n < BRUSH_ECHO_STEP && brushEchoes[n].due <= jetClock) { fluidGL.queueSplat(brushEchoes[n].s); n++; }
+    if (n) { brushEchoes.splice(0, n); brushEchoLaid += n; }
   }
 
   const computeRemapH = (prevDom, nextDom, oldPic, newPic = null, m = null) => {
@@ -728,6 +774,7 @@ export function createFluidLoop(deps) {
     perf.startSpan(spanJetsFeed);
     try {
       jetClock += dt;
+      feedBrushEchoes();
       easeJets(jetSet, dt);
       const onLight = !!(deps.isDark && !deps.isDark());
       JET_TUNE.hot = onLight ? 0 : JET_HOT;            // (white ink would be the colour of a light ground)
@@ -1085,6 +1132,7 @@ export function createFluidLoop(deps) {
     wavesHeld = false;
     if (resetStepClock) {
       jetClock = 0;
+      brushEchoes.length = 0;
       stepTick = 0;
       accumDt = 0;
     }
@@ -1544,7 +1592,7 @@ export function createFluidLoop(deps) {
     waiting: [...paintHue.values()].filter((e) => e.pick).length, last: paintLast ? Array.from(paintLast) : null,
     spark: paintSpark ? Array.from(paintSpark) : null,
   });
-  const engineStats = () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs });
+  const engineStats = () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs, echoes: { waiting: brushEchoes.length, laid: brushEchoLaid, lost: brushEchoLost, next: brushEchoes.length ? brushEchoes[0].due - jetClock : null } });
   const glCall = (name, fb = null) => (typeof fluidGL[name] === 'function' ? fluidGL[name]() : fb);
   const readShutLog = () => ({ ...fluidShutLog });
 

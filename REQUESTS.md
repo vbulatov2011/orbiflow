@@ -1920,3 +1920,82 @@ themselves changing when the number of colours changed, that is another thing to
 colour a scroll carries is larger with it.
 
 **Not tried.** His iPad.
+
+## Fri 11 Dec 2026, 18:31, spoken: a stroke of the pencil should come again where the offset says, after its delay
+
+> Feedback to OrbiFlow. When I have a time offset, investigate if it's possible to, to actually have the drawing
+> respect the offset. So when I draw, it should, here maybe I need a solver. So for instance, if there's a half
+> delay in the mirror, when I draw in one place, the, the stroke appears with a, with a half cycle delay on another
+> place.
+
+**Telemetry**, 18:27 to 18:36 (31 episodes):
+
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · jets · plane, zoom 1, picture
+  1870x1738; 11 episodes, 44 skips, 0 pops; paint, catalog, dead-click, print-menu, ambient
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · clocks · plane, zoom 1, picture
+  1872x1740; 6 episodes, 4 skips, 3 pops; print-menu, surface-turn, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `442` · clocks · plane, zoom 1, picture
+  1872x1740; 2 episodes, 43 skips, 2 pops, ghost 1.93, soft; play-gen, catalog
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `222×` · clocks · uhp, zoom 1, picture
+  1872x1740; 5 episodes, 40 skips, 2 pops, ghost 1.93, soft; view, drag, turn, zip
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `222` · clocks · globe, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops; view
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `2` · clocks · uhp, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops; zip
+- and 1 more view
+- nearest to the note: episode 12215 on iPad · Chrome 159 · GPU, ended 18:31:26, `4*2` · jets · plane, 2 skips and 0
+  pops in 847 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&tc=c6.3.3_t2.1.0&eye=2.956_0.786_0.762_0.56 . Replay:
+  `node tools/repro-episode.mjs 12215`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797042420000&bucketTo=1797042960000&compact=1&limit=200`
+
+**The build.** `0249308`. His view: `4∗2` in the Jets with `tc=c6.3.3_t2.1.0`, six colours (each generator moves
+them on by three) and half a period on the mirror, and he was painting.
+
+**The class.** The pencil in the Jets under every assignment (time, colours, both), on the plane, the hyperbolic
+plane and the sphere.
+
+**The answer: yes, and with no solver.** The fluid's piece already holds one copy of the surface for each kind of
+copy the assignment tells apart, and the assignment says, for each of them, which symmetry carries the stroke's
+copy onto it, what part of the period that symmetry costs, and how it moves the colours on. Until now a stroke was
+laid where the pencil was and nowhere else: under an assignment it showed in the copies of its own kind only.
+
+**Built** (`src/fluid-domain-splats.js`, `strokeEcho` and `strokeEchoes`; `src/fluid-loop.js`; `src/jets.js`,
+`tcRecolour`; `test/stroke-echo.test.js`; `tools/check.mjs`):
+
+- A stroke's splats remember where they were laid and how they push.
+- Each is laid again in the copy of every other kind, carried there by the assignment's own symmetry (its place
+  and its push with it), after that symmetry's wait by the Jets' clock: half a period where a mirror costs half;
+  a third and two thirds where a turn costs a third; **at once** where the symmetry costs no time and only moves
+  the colours on.
+- Where the assignment has colours, the copy is in the colour its symmetry gives: the stroke's ink with its hue
+  turned as far as the colour number it is nearest to is moved on. The pencil's dark ink has no colour number and
+  stays dark.
+- The copies are let into the fluid a dozen at a step: the engine keeps 64 splats between two of its steps and
+  drops the oldest beyond that, and the jets' own must not be pushed out by a stroke in many colours.
+- With no assignment a stroke is laid once, as it was. A change of surface, of a slider or of the assignment drops
+  the copies that still wait.
+
+**Checked.** Unit (7 tests): on `3∗3`, `∗632`, `2222`, `o` (the plane), `∗2223`, `3333` (the hyperbolic plane) and
+`∗532` (the sphere) a copy lies at the same place of the surface in a copy of the other kind, pushes as hard, and
+its wait is the difference of the two copies' times; with colours the copy says how the colours go, and an ink is
+turned to the hue of the ink it becomes. On the page at his iPad's size (`tools/check.mjs`, a section of this
+note): a stroke on `3∗3`, on his `4∗2` with six colours and the half period, on `333`, `∗632` in two colours,
+`∗2223` and `∗532`: the copies that cost no time are laid at once, the others wait out their time by the Jets'
+clock and are then all laid; with no assignment none.
+
+**Narrowed, and why.** One copy in each kind, once. The law of a film that never ends would have the stroke come
+round again every period; a stroke is a single event and its ink thins, so it is laid once in each kind and left to
+the fluid. The copies throw no sparks. The hold that keeps the fluid to the law was not changed. On a surface
+coloured by a subgroup (`∗238` with its own colour symmetry) strokes go by that module's rule, as they did.
+
+**Not seen as a picture.** In a still of the Jets a single stroke and its copy are hard to tell from the jets'
+own ink, which changes through the period; what was checked is where and when the copies are laid, in numbers.
+His eye on the iPad is the test of how it reads.
+
+**Not tried.** His iPad, his pencil; a phone; Safari.
+
+**Waiting for his look.** On the iPad he spoke from, the pencil on:
+https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&tc=c6.3.3_t2.1.0 (a stroke: its copy in the other colour
+at once, its copies across the mirror three seconds later).

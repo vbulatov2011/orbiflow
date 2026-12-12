@@ -9,7 +9,7 @@ import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';
 import { scaleAt as chartScaleAt } from './chart.js';
 import { computeBrushNormalization } from './fluid-quality.js';
 import { euclidScaleAt, EUCLID_RING_COPIES } from './euclid-chart.js';
-import { tcViewInto } from './tc-kernel.js';
+import { tcViewInto, tcMoves, tcLocate } from './tc-kernel.js';
 
 export const MAX_SPLAT_COPIES = 12;
 
@@ -1104,7 +1104,7 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
         v3 = clampSpeed3([dir[0] * spd, dir[1] * spd, dir[2] * spd]);
       }
       const splats = nearbySplatCopiesS(domain, pB, v3, rStep);
-      out.push({ kind: 'S', splats, copies: splats, color: colorRgb, radius: rStep, isBrush: true, alphaGain });
+      out.push({ kind: 'S', splats, copies: splats, color: colorRgb, radius: rStep, isBrush: true, alphaGain, src: { p: pB, v: v3 } });
     }
     return out;
   }
@@ -1141,7 +1141,7 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
       const rStep = o.euclidGeom ? viewSplatRadius(domain, [pFrom[0] + t1 * pDx, pFrom[1] + t1 * pDy, 1], o) : r1;
       const vRaw = domain.frieze ? 0.5 + c * bx + dd * by : wrap01(c * bx + dd * by);
       const [vx, vy] = clampSpeed((bx - ax) * 14 * forceScale, (by - ay) * 14 * forceScale);
-      out.push({ kind: 'E', uv: [wrap01(a * bx + b * by), domain.frieze ? Math.max(0.02, Math.min(0.98, vRaw)) : vRaw], v: [vx, vy], color: colorRgb, radius: rStep, isBrush: true, alphaGain });
+      out.push({ kind: 'E', uv: [wrap01(a * bx + b * by), domain.frieze ? Math.max(0.02, Math.min(0.98, vRaw)) : vRaw], v: [vx, vy], color: colorRgb, radius: rStep, isBrush: true, alphaGain, src: { p: [bx, by], v: [vx, vy] } });
     }
     return out;
   }
@@ -1178,9 +1178,71 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
       out.push({ kind: 'H', copies, color: untwistRgb(colorRgb, folded.colorPerm, sym.basis), radius: rStep, isBrush: true, alphaGain, symPerm: folded.colorPerm });
       continue;
     }
-    out.push({ kind: 'H', copies, color: colorRgb, radius: rStep, isBrush: true, alphaGain });
+    out.push({ kind: 'H', copies, color: colorRgb, radius: rStep, isBrush: true, alphaGain, src: { q: qB, v: [vx, vy] } });
   }
   return out;
+}
+
+/**
+ * A stroke's splat again, as the symmetry M of the fluid's own model carries it (a matrix of the plane, the sphere
+ * or the hyperboloid, as tc-kernel.js gives them): its place, and the way it pushes, carried by M and brought back
+ * into the fluid's piece. For "Time + Color": what is drawn in one copy of the surface is laid in the copies of
+ * another kind too, a part of the period later (fluid-loop.js). `s`: a splat of strokeSplats, which remembers where
+ * it was laid (`src`). Null where it cannot be laid (no record; off a frieze's strip; a piece coloured by
+ * color-sym.js, whose strokes are carried by that module's own rule).
+ */
+export function strokeEcho(domain, s, M) {
+  if (!domain || !s || !s.src || !M || domain.colorSym) return null;
+  if (s.kind === 'E' && domain.kind === 'E') {
+    const [px, py] = s.src.p, [vx, vy] = s.src.v;
+    const bx = M[0] * px + M[1] * py + M[2], by = M[3] * px + M[4] * py + M[5], wx = M[0] * vx + M[1] * vy, wy = M[3] * vx + M[4] * vy;
+    if (domain.frieze && Math.abs(by) > domain.stripHalf * 1.15) return null;
+    const [a, b, c, dd] = domain.inv;
+    if (domain.rosette && !(Math.abs(a * bx + b * by - 0.5) < 0.5 && Math.abs(c * bx + dd * by - 0.5) < 0.5)) return null;
+    const vRaw = domain.frieze ? 0.5 + c * bx + dd * by : wrap01(c * bx + dd * by);
+    return { ...s, uv: [wrap01(a * bx + b * by), domain.frieze ? Math.max(0.02, Math.min(0.98, vRaw)) : vRaw], v: [wx, wy], src: { p: [bx, by], v: [wx, wy] } };
+  }
+  if (s.kind === 'S' && domain.kind === 'S') {
+    const p = norm3(apply3(M, s.src.p)), v = apply3(M, s.src.v), splats = nearbySplatCopiesS(domain, p, v, s.radius);
+    return { ...s, splats, copies: splats, src: { p, v } };
+  }
+  if (s.kind === 'H' && domain.kind === 'H') {
+    // (carried by M, then folded back into the piece: the push goes with the place both times)
+    const there = pushforwardVel(M, toDisc(s.src.q), s.src.v), f = foldPoint(domain, there.qTo, 48), back = pushforwardVel(f.M, there.zTo, there.vTo);
+    return { ...s, copies: nearbySplatCopies(domain, f.q, back.vTo, s.radius), src: { q: f.q, v: back.vTo } };
+  }
+  return null;
+}
+
+/**
+ * "Time + Color", the pencil: when and where a stroke's splats are laid again so that the film keeps the
+ * assignment's law. The fluid's piece holds one copy of the surface for each kind of copy the assignment tells
+ * apart; a symmetry that carries a copy of one kind onto a copy of another costs so many parts of the period and
+ * moves the colours on so, and carries the picture into the picture that much later, in those colours. So a splat
+ * laid in a copy of one kind is laid again in the copy of every other kind, as the symmetry carries it: after that
+ * symmetry's own wait (at once where it costs no time), and in the colour its permutation gives.
+ * Returns [{ wait (seconds of the Jets' clock), kind (the copy's), perm (how the colours go, by number: a thing of
+ * the colour c in the stroke's copy is of the colour perm[c] there; null where the assignment has no colours),
+ * s (the splat to lay then, in the stroke's own ink: the caller turns the ink) }], soonest first.
+ * None where no assignment is on.
+ */
+export function strokeEchoes(domain, splats) {
+  const tc = domain && domain.tc, out = [];
+  if (!tc || !(tc.N > 1) || !splats) return out;
+  const N = tc.N;
+  for (const s of splats) {
+    if (!s || !s.src) continue;
+    const x = s.kind === 'E' ? [s.src.p[0], s.src.p[1], 1] : s.kind === 'H' ? s.src.q : s.src.p;
+    const here = tcLocate(tc, x).vi;
+    for (const mv of tcMoves(tc, x)) {
+      if (mv.vi === here) continue;
+      // (the symmetry that carries the stroke's copy onto this one: the value of this copy after the inverse of that one's)
+      const rel = tc.vals[tc.mul[mv.vi * N + tc.inv[here]]];
+      const echo = strokeEcho(domain, s, mv.M);
+      if (echo) out.push({ wait: tc.m > 1 ? (rel.t / tc.m) * tc.period : 0, kind: mv.vi, perm: tc.n > 1 ? rel.p.slice() : null, s: echo });
+    }
+  }
+  return out.sort((a, b) => a.wait - b.wait);
 }
 
 const STARTER_COLORS = [

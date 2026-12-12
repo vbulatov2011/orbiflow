@@ -28,6 +28,8 @@ export {
   flatTileInradius,
   viewSplatRadius,
   strokeSplats,
+  strokeEcho,
+  strokeEchoes,
   starterSplats,
   unimodularLatticeRemap,
   tcLatticeRemap,
