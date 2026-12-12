@@ -450,7 +450,9 @@ export function createPageLoop(deps) {
       if (cutsOf(m).some((c) => c.arc !== undefined)) return true;
       return false;
     }
-    if (m.kind === 'E') return !!(m.euclid && m.st && (m.st.frieze || m.st.rosette));
+    // On flat surfaces the band tint, mirror lines and glides all belong to the
+    // marks layer. With it hidden there is no camera-dependent overlay to rebuild.
+    if (m.kind === 'E') return marksOn() && !!(m.euclid && m.st && (m.st.frieze || m.st.rosette));
     return false;
   }
 
@@ -1006,6 +1008,10 @@ export function createPageLoop(deps) {
       !pv &&
       patZoom <= 1.05
     );
+    // The pane takes the Clocks at full resolution throughout the shutter (disc.js).
+    // Keep the marks in that same detail tier. In particular, a change of speed
+    // should not resample their curves or switch the labels to a coarser layout.
+    const fullOverlay = print.kind === 'clocks';
     const drawOptsBase = {
       kind: m.kind, chart: chartNow, uhpAngle, scene: scNow, weave: wovenGroups, woven: print.kind === 'kagome',
       ...(m.kind === 'E' ? { euclidSubtype: subE || 'wallpaper', riemannView, lpPanY, cellScale: disc.cellScale } : null),
@@ -1017,8 +1023,10 @@ export function createPageLoop(deps) {
       markUnit: needMarkUnits && markUnitsFor === encKey ? markUnitsCached : null, sel: { cones, cuts }, mark,
       preview: sel.length === 2 ? pv : null,
       names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
-      rest, dark: isDark(), over: paneBridge.on, cutInk: getCutInkCached(), motion,
-      lod: onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
+      rest, dark: isDark(), over: paneBridge.on, cutInk: getCutInkCached(),
+      motion: fullOverlay && motion ? { ...motion, keepTent: true } : motion,
+      lod: fullOverlay ? 0 : onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod,
+      drsTier: fullOverlay ? 0 : lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
       captureSharp,
       model: m, theta: thetaNow, domain: fluidDomainNow, print: print.kind, st: m.st,
       useDomainGL: useDomainGLNow,

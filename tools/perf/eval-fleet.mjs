@@ -95,6 +95,10 @@ export const FLEET_SCENARIOS = [
   { id: 'voronoi-442-4s2-switch', suite: 'sharpness', part: 'Pattern · Classic Prints', label: '442 -> 4*2 Voronoi Switch + Drag', hash: 'k=442&print=chain', act: { kind: 'switch-drag', next: '4*2' } },
 
   // ---- C. Live Telemetry Hotspots (Wheel Bursts, iPad/Mobile/Desktop Top Skips) ----
+  // Edition 5 of The State of Jerk. A vertical wheel cannot exercise a horizontal frieze.
+  { id: 'tel-2si-jets-left', suite: 'telemetry', part: 'Pattern · Jets (Telemetry)', label: '2*∞ Strip · Scroll left', hash: 'k=2*i&print=jets', act: { kind: 'wheel-pan', dx: -12 } },
+  { id: 'tel-23i-clocks-drag', suite: 'telemetry', part: 'Pattern · Clocks (Telemetry)', label: '23∞ Disc · Drag across the rim', hash: 'k=23i&print=clocks', act: { kind: 'drag', flings: 2, target: '#stage2' } },
+  { id: 'tel-3333-clocks-drag', suite: 'telemetry', part: 'Pattern · Clocks (Telemetry)', label: '3333 Disc · Swipe', hash: 'k=3333&print=clocks', act: { kind: 'drag', flings: 2, target: '#stage2' } },
   { id: 'tel-24i-chain-wheel-step', suite: 'telemetry', part: 'Wheel & Pop Hotspots (Telemetry)', label: '24∞ Disc · Chain Stepped Mouse-Wheel', hash: 'k=24i&print=chain', act: { kind: 'wheel-stepped', steps: 14 } },
   { id: 'tel-24i-chain-wheel-burst', suite: 'telemetry', part: 'Wheel & Pop Hotspots (Telemetry)', label: '24∞ Disc · Chain Trackpad Wheel Bursts', hash: 'k=24i&print=chain', act: { kind: 'wheel-burst', totalMs: 3200 } },
   { id: 'tel-of-chain-wheel', suite: 'telemetry', part: 'Wheel & Pop Hotspots (Telemetry)', label: 'of Disc · Chain Stepped Wheel + Bursts', hash: 'k=of&print=chain', act: { kind: 'wheel-stepped-burst', totalMs: 3200 } },
@@ -443,7 +447,7 @@ async function performChromeAction(page, cdp, sc) {
     } else if (a.kind === 'wheel-pan') {
       for (let burst = 0; burst < (a.bursts || 3); burst++) {
         for (let k = 0; k < 15; k++) {
-          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mx, y: my, deltaX: 0, deltaY: -60, modifiers: a.ctrl ? 2 : 0 });
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mx, y: my, deltaX: a.dx ?? 0, deltaY: a.dx != null ? 0 : -60, modifiers: a.ctrl ? 2 : 0 });
           await sleep(16);
         }
         await sleep(280);
@@ -639,8 +643,8 @@ async function performSafariAction(safari, sc) {
       const t0 = Date.now();
       let step = 0;
       while (Date.now() - t0 < ms) {
-        const dy = (step++ & 1) ? -120 : -180;
-        const dx = (a.kind === 'wheel-burst' || a.kind === 'wheel-stepped-burst') && step % 3 === 0 ? -70 : 0;
+        const dy = a.dx != null ? 0 : (step++ & 1) ? -120 : -180;
+        const dx = a.dx ?? ((a.kind === 'wheel-burst' || a.kind === 'wheel-stepped-burst') && step % 3 === 0 ? -70 : 0);
         await safari.actions([{ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x: mx, y: my, deltaX: dx, deltaY: dy, duration: 16, origin: 'viewport' }] }]);
         await sleep(35);
       }
@@ -1063,7 +1067,7 @@ async function main() {
   // only fluid pattern views (jets/fluid, not surface tab) require fidelityGL gpuReady=true.
   const fluidPatternCases = results.filter((r) => r.isFluidPattern || (/print=(jets|fluid)/.test(r.hash) && !/tab=surface/.test(r.hash)));
   const fluidPatternNoGpu = fluidPatternCases.filter((r) => !r.gpuReady);
-  const classicPatternCases = results.filter((r) => /print=(chain|kagome|weave|pebbles|commas|ripples)/.test(r.hash) && !/tab=surface/.test(r.hash));
+  const classicPatternCases = results.filter((r) => /print=(chain|kagome|weave|pebbles|commas|ripples|clocks)/.test(r.hash) && !/tab=surface/.test(r.hash));
   const classicPatternNoChainGl = classicPatternCases.filter((r) => !r.chainGL);
 
   const popsByKind = {};

@@ -10527,6 +10527,37 @@ section('his notes of Sat 5 Dec 2026: the keys\' row, the whole screen, the line
     await ctx.close();
   }
 
+  // Hidden flat marks leave an empty overlay. Moving the picture should reuse it, and the marks
+  // must still come back at the new position as soon as they are requested.
+  for (const view of ['2*i', '2*i&chart=ring', '*5.']) {
+    const { ctx, page: L } = await open(desk(900, 800), 'k=' + view + '&print=jets', true, true);
+    await rest(L);
+    const check = await L.evaluate(async () => {
+      const f = window.orbiflow, c = document.getElementById('c2'), r = c.getBoundingClientRect();
+      const g = c.getContext('2d'), clear = g.clearRect, frame = () => new Promise(requestAnimationFrame);
+      let clears = 0;
+      g.clearRect = function (...args) { clears++; return clear.apply(this, args); };
+      const hidden = () => f.marksShown()?.off && f.marksShown().lines === 0;
+      const before = hidden();
+      for (let i = 0; i < 20; i++) {
+        await frame();
+        c.dispatchEvent(new WheelEvent('wheel', { clientX: r.left + 0.45 * r.width, clientY: r.top + 0.35 * r.height,
+          deltaX: -8, bubbles: true, cancelable: true }));
+        if (i === 4) clears = 0;
+      }
+      g.clearRect = clear;
+      const moving = f.state().moving;
+      f.setMarks(true);
+      for (let i = 0; i < 4; i++) await frame();
+      const marked = f.marksShown();
+      f.setMarks(false);
+      for (let i = 0; i < 4; i++) await frame();
+      return { before, moving, clears, shown: !marked?.off && marked?.lines > 0, after: hidden() };
+    });
+    ok(check.before && check.moving && check.clears === 0 && check.shown && check.after,
+      `Jets on ${view}: no repaints of hidden lines during a slide, and the lines still switch on and off`, JSON.stringify(check));
+    await ctx.close();
+  }
   // -- "marks like this are only drawn when I turn on the generator visualization setting" (11:13, of the dashed arcs of
   // 2∗32 in the half-plane in the Jets; 11:16, of the dashed edges of a frieze). With the marks off no line of the
   // group is drawn, a dashed one no more than a mirror's; the Jets open with the marks off.

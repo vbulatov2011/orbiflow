@@ -328,7 +328,7 @@ export function createClocksView(deps) {
   if (!canvas || typeof canvas.getContext !== 'function') return none;
   const ctx = canvas.getContext('2d');
   let on = false, raf = 0, t0 = 0, held = null;
-  let set = null, setFor = null, copies = [], copiesKey = '', last = { copies: 0, drawn: 0, dots: 0, ms: 0, classes: [] };
+  let set = null, setFor = null, copies = [], copyView = null, copiesKey = '', last = { copies: 0, drawn: 0, dots: 0, ms: 0, classes: [] };
   let laid = null, laidKey = '', laidSet = null;         // (the scrolls' places on the screen, for the view that is up)
   const spare = new Map(), take = (len) => { const b = spare.get(len); return b && b.length ? b.pop() : new Float32Array(len); };
   let stamps = 0, pops = 0, popLast = null, lost = 0;         // (lost: audits that could not lay two walks over one another)
@@ -365,9 +365,9 @@ export function createClocksView(deps) {
    * or null where there is nothing to draw. The places are worked out once for a view and kept while it stands;
    * while the picture is moved they are worked out at every frame, the same copies in the same way.
    */
-  function prepare() {
+  function prepare(size = paneSize()) {
     const m = deps.getModel(), disc = deps.getDisc(), t1 = now();
-    const W = canvas.clientWidth, H = canvas.clientHeight;
+    const { W, H } = size;
     last = { copies: 0, drawn: 0, dots: 0, ms: 0, classes: [], kind: m ? m.kind : null, problem: '', pops, baked: baked > 0 };
     if (!on || !m || !disc || m.kind === 'B' || !(W > 2) || !(H > 2)) return null;
     const base = deps.getBase();
@@ -433,7 +433,7 @@ export function createClocksView(deps) {
           if (mid && mid.p) {
             ref = F.toPiece(mid.p);
             const loc = tcLocate(set.tc, ref);
-            seed = { M: invIso(kind, loc.f), vi: loc.vi };
+            seed = { M: loc.g, vi: loc.vi };
           }
         }
         const was = walked, list = clockCopies(set, wanted, seed, MOST);
@@ -479,7 +479,10 @@ export function createClocksView(deps) {
           } else if (gone) lost++;
         }
       }
-      copies = walked.list.map((c) => ({ vi: c.vi, P: mul3(F.toPicM, c.M) }));
+      // Keep the walk in its own frame. Use the single scratch matrix for each copy below instead of
+      // allocating a matrix and wrapper for every copy in every frame. Only state() needs the view later.
+      copies = walked.list;
+      copyView = Array.from(T);
     }
     // (dots are gone by the least size drawn; where the walk stopped at MOST, by what it left out and some room)
     const leastPx = Math.max(LEAST_PX, walked.cut || 0), dotFull = Math.max(DOT_FULL, 2.2 * leastPx);
@@ -517,7 +520,7 @@ export function createClocksView(deps) {
         laid.dotted++;
       };
       for (let ci = 0; ci < copies.length; ci++) {
-        const c = copies[ci], st0 = C.put(c.P, set.q, o4);
+        const c = copies[ci], P = inPic(c.M), st0 = C.put(P, set.q, o4);
         if (!st0) continue;
         const sx = o4[0], sy = o4[1], px = set.r * o4[2];
         if (!(px >= leastPx)) continue;
@@ -526,7 +529,7 @@ export function createClocksView(deps) {
           if (st0 !== 1) continue;
           if (peirce) {
             // (a dot in every tile that shows it: the tiles of one kind are slid copies, those of the other turned half round)
-            peirceOf((C.space(c.P, set.q, q3), q3), zb);
+            peirceOf((C.space(P, set.q, q3), q3), zb);
             for (const tl of tiles) {
               const x = peirce.cx + peirce.S * ((tl.even ? tl.m * PEIRCE_TILE + zb[0] : tl.m * PEIRCE_TILE - zb[0]) + peirce.ox), y = peirce.cy - peirce.S * ((tl.even ? tl.n * PEIRCE_TILE + zb[1] : tl.n * PEIRCE_TILE - zb[1]) + peirce.oy);
               if (x > -px && x < W + px && y > -px && y < H + px) dotAt(c.vi, x, y, px);
@@ -546,7 +549,7 @@ export function createClocksView(deps) {
             // the chart puts it, the outline goes by that map (a fifth to a twentieth of the points to carry), and
             // where it is not, point by point. On the flat plane the map is the chart itself.
             for (let k = 0; k < 7 && ok; k++) {
-              if (C.put(c.P, set.nodes[k], o4) !== 1 || (k && Math.hypot(o4[0] - f[0], o4[1] - f[1]) > 0.25 * rim)) ok = false;
+              if (C.put(P, set.nodes[k], o4) !== 1 || (k && Math.hypot(o4[0] - f[0], o4[1] - f[1]) > 0.25 * rim)) ok = false;
               else { f[2 * k] = o4[0]; f[2 * k + 1] = o4[1]; }
             }
             if (ok) {
@@ -586,7 +589,7 @@ export function createClocksView(deps) {
           if (!done) {
             // (a polygon carried to the screen; left out whole if the chart has no place for a point of it, or tears it)
             for (let i = 0; i < n && ok; i++) {
-              if (C.put(c.P, src[i], o4) !== 1) { ok = false; break; }
+              if (C.put(P, src[i], o4) !== 1) { ok = false; break; }
               if (i && C.period) { const d = o4[0] - pts[2 * i - 2]; if (d > 0.5 * C.period) o4[0] -= C.period * Math.round(d / C.period); else if (d < -0.5 * C.period) o4[0] += C.period * Math.round(-d / C.period); }
               if (i && Math.hypot(o4[0] - pts[2 * i - 2], o4[1] - pts[2 * i - 1]) > 0.5 * rim) ok = false;
               else { pts[2 * i] = o4[0]; pts[2 * i + 1] = o4[1]; }
@@ -628,7 +631,7 @@ export function createClocksView(deps) {
           let LL = lifts.of.get(keyL);
           if (!LL) {
             const L = new Float32Array(2 * n), X = new Float32Array(3 * n), rungs = M.rl.length, near = new Uint8Array(rungs), cells = [];
-            for (let i = 0; i < n; i++) { C.space(c.P, src[i], q3); X[3 * i] = q3[0]; X[3 * i + 1] = q3[1]; X[3 * i + 2] = q3[2]; }
+            for (let i = 0; i < n; i++) { C.space(P, src[i], q3); X[3 * i] = q3[0]; X[3 * i + 1] = q3[1]; X[3 * i + 2] = q3[2]; }
             const at = (i) => ((i % n) + n) % n;
             // (the nearest of a point's places in the plane to the place (pu, pv), into zb)
             const place = (q, pu, pv) => {
@@ -748,7 +751,7 @@ export function createClocksView(deps) {
         const pts = take(2 * n), back = new Uint8Array(n);
         let shown = 0;
         for (let i = 0; i < n; i++) {
-          const st = C.put(c.P, src[i], o4);
+          const st = C.put(P, src[i], o4);
           pts[2 * i] = o4[0]; pts[2 * i + 1] = o4[1];
           back[i] = st === 1 ? 0 : st === 2 ? 1 : 2;
           if (st === 1) shown++;
@@ -1031,20 +1034,30 @@ export function createClocksView(deps) {
     }
     return grounds[k];
   }
+  // The Clocks canvas exactly overlays the pattern. Use the pane's cached size once for both clear
+  // and prepare, avoiding layout reads after resizing the backing canvas.
+  function paneSize() {
+    const disc = deps.getDisc(), rect = disc && disc.rect();
+    return rect ? { W: Math.round(rect.width), H: Math.round(rect.height) } : { W: 0, H: 0 };
+  }
   /** The canvas here, at the picture's size, and empty. */
-  function clear() {
-    const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1), W = canvas.clientWidth, H = canvas.clientHeight;
+  function clear({ W, H }, forShutter = false) {
+    const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+    // The first frame through either shutter empties this canvas. Until the sharp
+    // picture returns, clearing it again only damages a full-size compositor layer.
+    if (forShutter && baked > 0) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
   }
 
   /** One frame on the canvas here. */
   function draw() {
-    clear();
+    const size = paneSize();
+    clear(size);
     baked = 0; own = false;
     shutter.hide();
-    const pr = prepare();
+    const pr = prepare(size);
     if (pr) paint(ctx, pr, true);
   }
 
@@ -1077,8 +1090,9 @@ export function createClocksView(deps) {
     if (!(travel >= 1.5)) { why = 'under a pixel and a half of travel'; return false; }
     // (the blur comes on by degrees, as the pane's does: none at a pixel and a half of travel, all of it from three on)
     const ramp = Math.min(1, (travel - 1.5) / 1.5);
-    clear();
-    const pr = prepare();
+    const size = paneSize();
+    clear(size, true);
+    const pr = prepare(size);
     if (!pr || typeof document === 'undefined') return false;
     if (!srcCv) srcCv = document.createElement('canvas');
     if (srcCv.width !== canvas.width || srcCv.height !== canvas.height) { srcCv.width = canvas.width; srcCv.height = canvas.height; }
@@ -1157,7 +1171,7 @@ export function createClocksView(deps) {
       if (bg) { g.fillStyle = bg; g.fillRect(0, 0, pr.W, pr.H); }
       paint(g, pr, false);
       g.restore();
-      clear();
+      clear(pr, true);
       shutter.hide();
       baked = now(); bakedNow = true; own = false;
       return true;
@@ -1172,7 +1186,7 @@ export function createClocksView(deps) {
     state: () => ({
       on, held: held !== null, ...last, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why,
       at: on && set ? copies.slice(0, 400).map((c) => {
-        const disc = deps.getDisc(), p = (set.kind === 'H' ? onH : (x) => x)(apply3(c.P, set.q)), s = disc ? disc.toScreen(p) : null;
+        const disc = deps.getDisc(), p = (set.kind === 'H' ? onH : (x) => x)(apply3(mul3(copyView, c.M), set.q)), s = disc ? disc.toScreen(p) : null;
         return s ? { x: s[0], y: s[1], px: disc.unitAt ? set.r / disc.unitAt(p) : 0, vi: c.vi } : null;
       }).filter(Boolean) : [],
     }),

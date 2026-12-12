@@ -372,8 +372,9 @@ export function clockCopies(set, keep, seed = null, most = 3000) {
   // A table of the places met, by cells of eight tolerances. A cell's key is a number (the walk is made while the
   // picture is dragged: a key written out as text, nine of them a look, was most of its time). A point within a
   // tolerance of a cell's side is looked for in the cell beyond that side too.
-  const OFF = 67108864, SPAN = 134217728;                       // 2^26, 2^27
-  const keyOf = (ix, iy, iz) => (sphere ? ((ix + 32768) * 65536 + (iy + 32768)) * 65536 + (iz + 32768) : (ix + OFF) * SPAN + (iy + OFF));
+  // Mix the cell coordinates into a small integer key. Hash collisions use the same full coordinate test
+  // as two points in one cell. Most cells contain one entry, so avoid a separate array per entry.
+  const keyOf = (ix, iy, iz) => Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791);
   const seen = new Map();
   /**
    * The entry of the place (x, y, z) in the table, or null if there is none; with `add`, the place is then entered
@@ -385,13 +386,16 @@ export function clockCopies(set, keep, seed = null, most = 3000) {
     const edge = 0.5 - tol / cell;
     const ax = fx - ix > edge ? 1 : fx - ix < -edge ? -1 : 0, ay = fy - iy > edge ? 1 : fy - iy < -edge ? -1 : 0, az = !sphere ? 0 : fz - iz > edge ? 1 : fz - iz < -edge ? -1 : 0;
     for (let a = 0; a <= (ax ? 1 : 0); a++) for (let b = 0; b <= (ay ? 1 : 0); b++) for (let c = 0; c <= (az ? 1 : 0); c++) {
-      const list = seen.get(keyOf(ix + a * ax, iy + b * ay, iz + c * az));
-      if (list) for (const s of list) if (Math.abs(s.p[0] - x) < tol && Math.abs(s.p[1] - y) < tol && Math.abs(s.p[2] - z) < tol) return s;
+      for (let s = seen.get(keyOf(ix + a * ax, iy + b * ay, iz + c * az)); s; s = s.next) {
+        if (Math.abs(s.p[0] - x) < tol && Math.abs(s.p[1] - y) < tol && Math.abs(s.p[2] - z) < tol) return s;
+      }
     }
     if (add) {
-      const key = keyOf(ix, iy, iz), list = seen.get(key), e = { p: [x, y, z], taken: false };
-      if (list) list.push(e); else seen.set(key, [e]);
-      added = e;
+      const key = keyOf(ix, iy, iz);
+      added = { p: [x, y, z], taken: false, next: null };
+      let tail = seen.get(key);
+      if (tail) { while (tail.next) tail = tail.next; tail.next = added; }
+      else seen.set(key, added);
     }
     return null;
   };
@@ -456,19 +460,18 @@ export function clockCopies(set, keep, seed = null, most = 3000) {
 /** A motion of the hyperboloid, set right again after many products (its rows made to fit Minkowski's form). */
 function tidyH(M) {
   // (Gram-Schmidt on the columns, the third the time-like one)
-  const c = [[M[0], M[3], M[6]], [M[1], M[4], M[7]], [M[2], M[5], M[8]]];
-  const nt = Math.sqrt(Math.max(1e-300, -mink(c[2], c[2])));
-  c[2] = c[2].map((x) => x / nt);
-  let k = mink(c[0], c[2]);
-  c[0] = c[0].map((x, i) => x + k * c[2][i]);
-  let n0 = Math.sqrt(Math.max(1e-300, mink(c[0], c[0])));
-  c[0] = c[0].map((x) => x / n0);
-  k = mink(c[1], c[2]);
-  const k0 = mink(c[1], c[0]);
-  c[1] = c[1].map((x, i) => x + k * c[2][i] - k0 * c[0][i]);
-  n0 = Math.sqrt(Math.max(1e-300, mink(c[1], c[1])));
-  c[1] = c[1].map((x) => x / n0);
-  return [c[0][0], c[1][0], c[2][0], c[0][1], c[1][1], c[2][1], c[0][2], c[1][2], c[2][2]];
+  // A walk may tidy thousands of matrices in one frame. Keep the columns in scalars and leave the
+  // evaluation order of the projections and normalizations intact.
+  const nt = Math.sqrt(Math.max(1e-300, -(M[2] * M[2] + M[5] * M[5] - M[8] * M[8])));
+  const tx = M[2] / nt, ty = M[5] / nt, tz = M[8] / nt;
+  const at = M[0] * tx + M[3] * ty - M[6] * tz;
+  let ax = M[0] + at * tx, ay = M[3] + at * ty, az = M[6] + at * tz;
+  const na = Math.sqrt(Math.max(1e-300, ax * ax + ay * ay - az * az));
+  ax /= na; ay /= na; az /= na;
+  const bt = M[1] * tx + M[4] * ty - M[7] * tz, ba = M[1] * ax + M[4] * ay - M[7] * az;
+  const bx = M[1] + bt * tx - ba * ax, by = M[4] + bt * ty - ba * ay, bz = M[7] + bt * tz - ba * az;
+  const nb = Math.sqrt(Math.max(1e-300, bx * bx + by * by - bz * bz));
+  return [ax, bx / nb, tx, ay, by / nb, ty, az, bz / nb, tz];
 }
 
 /**

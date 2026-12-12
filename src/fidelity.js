@@ -972,6 +972,8 @@ export function createFidelityTracker({
       ghostWindowMax, sampleDragCadence, sampleCanvasPixels, pollReadback,
       hasPendingReadback: () => glPipe.hasPendingReadback(), hasPendingPbo: () => glPipe.hasPendingPbo(),
       pboKicks: () => glPipe.getKickCount(),
+      // Per-frame queries read the live values. Only a full report needs copies of the histories and spatial metrics.
+      grade: effectiveGrade, pops: () => pops, ppt: () => ppt, drsScale: () => drsScale, hasValidSpatial: () => spatial.valid,
       noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, dispose: () => glPipe.detachGL(), get,
     };
 }

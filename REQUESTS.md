@@ -376,3 +376,36 @@ this Paisley pattern instead.")
 every zoom.
 
 **Not built** in this shipment.
+
+## Fri 11 Dec 2026, typed in a session, smoother scrolling across devices
+
+*"Follow findings in [https://spacesheep.dev/@yaroslavvb/the-state-of-jerk](https://spacesheep.dev/@yaroslavvb/the-state-of-jerk) , and come up with improvements that reduce the delay across all devices. Basically, I want to reduce the amount of stutter during scrolling etc"*
+
+**The class.** Delivery of continuous movement from wheel, trackpad, finger, pen and mouse to the picture across
+devices, rates, prints and geometries. Edition 5 flags, among others, Jets on `3333`, frieze scrolling, slow
+drags on Android and the cost of drawing many Clocks on iPad.
+
+**Built.** A slide or a pinch keeps the short filter through one late delivery. Two consistent gaps identify
+stepped input. Only new travel is shared between filters when the cadence changes. A press that catches a
+glide stops both queues. A finger or pen resting before its first move no longer counts as a dropped sample.
+The pan filter takes 24 ms per stage (was 30), the stepped wheel 52 (was 55). The screen-distance conversion,
+the first-frame clock, the 60 Hz guard and the skip and pop thresholds are unchanged.
+
+Moving frames read individual measurements instead of copying and sorting full meter histories. Flat frieze
+and rosette fluid prints reuse their empty overlay while marks are off. The Clocks reuse a matrix to project the
+walk, avoid temporary column and bucket arrays, and leave the separate canvas empty once the pane takes the
+picture. Marks stay at the print's full detail. When the sample budget drops, their shared shutter uses two
+short passes instead of changing to one jittered exposure. The replay suite now includes the horizontal
+2∗∞ Jets scroll and the 3333 and 23∞ Clocks swipes.
+
+**Measured.** The collector's week ending 11 Dec 17:44 Pacific covered both pages (14.2 skips per thousand).
+Episode 12051, 3333 Jets on Pixel 9 Pro XL, had 2 skips in 722 frames. Its local Chrome replay had 0 in 218.
+For a constant-speed slide, dividing input still queued by speed gives 44.9 → 33.2 ms at 60 Hz and
+52.1 → 40.1 ms at 120 Hz. A coalesced event in a 60 Hz slide or pinch used to leave 141.3 ms queued
+and now leaves 33.2 ms. This is filter delay alone. The tests check the distance after the tail too.
+On the M5, the flat Jets strip, its ring and a rosette each cleared the hidden overlay 139 → 0 times over
+140 frames. Their marks came back on command after the scroll. In a 25-frame moving sample, the full
+fidelity and sync snapshots fell from 75 and 26 to 0 and 1.
+
+**Not tried.** The physical iPads and Pencil were offline. No Pixel 10, M4 Mini or Intel host. The report's
+modifier-key fix is already in this tree. The Pixel comparisons use Android swipes, not timed CDP moves.

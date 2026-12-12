@@ -224,16 +224,15 @@ export function createPageMeter(deps) {
   }
 
   function sampleCanvasAndSyncMeter(rgbaBytes, w, h, opts) {
-    const before = fidelity.get();
-    const popsBefore = before.pops;
-    const gradeBefore = before.grade;
+    const popsBefore = fidelity.pops();
+    const gradeBefore = fidelity.grade();
     fidelity.sampleCanvasPixels(rgbaBytes, w, h, opts);
-    const after = fidelity.get();
-    if (after.pops !== popsBefore || after.grade !== gradeBefore) {
+    const popsAfter = fidelity.pops();
+    if (popsAfter !== popsBefore || fidelity.grade() !== gradeBefore) {
       metaDirty = true;
       schedulePaintLatency(true);
     }
-    if (after.pops > popsBefore) {
+    if (popsAfter > popsBefore) {
       const skipLog = deps.getSkipLog();
       if (skipLog) skipLog.onPopsChanged();
     }
@@ -516,10 +515,10 @@ export function createPageMeter(deps) {
     if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return false;
     if (loop.isInTick() || deps.isInTick() || isFrameHandoverPending()) return false;
     const now = performance.now();
-    const gradeBefore = fidelity.get().grade;
+    const gradeBefore = fidelity.grade();
     const res = fidelity.pollReadback(now, { flush: flushStale, flushStale });
     lastFidelityPollAt = now;
-    const gradeChanged = fidelity.get().grade !== gradeBefore;
+    const gradeChanged = fidelity.grade() !== gradeBefore;
     if (res.popsDelta > 0 || gradeChanged) {
       metaDirty = true;
       schedulePaintLatency(true);
@@ -582,10 +581,10 @@ export function createPageMeter(deps) {
   }
 
   function syncChanged() {
-    const st = syncMon.stats();
+    const skips = syncMon.skips();
     metaDirty = true;
-    if (st.skips !== syncSkipsSeen) {
-      syncSkipsSeen = st.skips;
+    if (skips !== syncSkipsSeen) {
+      syncSkipsSeen = skips;
       const skipLog = deps.getSkipLog();
       if (skipLog) skipLog.onSkipsChanged();
       schedulePaintLatency(true);
@@ -982,8 +981,7 @@ export function createPageMeter(deps) {
     const curSkips = syncMon.skips();
     if (curSkips !== perfSkipsSeen) {
       perfSkipsSeen = curSkips;
-      const evs = syncMon.stats().events;
-      const lastEv = evs[evs.length - 1];
+      const lastEv = syncMon.lastEvent();
       endInfo.skip = true;
       endInfo.lateKind = lastEv ? lastEv.kinds.join('+') : 'late';
       endInfo.cause = lastEv ? lastEv.cause : '';

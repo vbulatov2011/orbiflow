@@ -19,6 +19,24 @@ function run(mon, t0, n, { step = T, hz = 60, div = 1, work = 3, lat = 0, stream
   return { s, t: t - step };
 }
 
+test('direct monitor readings track cadence changes and return an isolated copy of the last skip', () => {
+  const mon = createSyncMonitor();
+  assert.equal(mon.lastEvent(), null);
+  let t = 1000;
+  for (const [hz, div] of [[60, 1], [120, 2], [120, 1]]) {
+    t = run(mon, t, 16, { step: div * 1000 / hz, hz, div }).t + T * 2;
+    assert.equal(mon.drawHz(), hz / div);
+    assert.equal(mon.drawHz(), mon.stats().drawHz);
+  }
+  const latest = mon.stats().events.at(-1);
+  assert.ok(latest);
+  assert.deepEqual(mon.lastEvent(), latest);
+  mon.lastEvent().kinds.length = 0;
+  assert.deepEqual(mon.stats().events.at(-1), latest);
+  mon.reset();
+  assert.equal(mon.lastEvent(), null);
+});
+
 test('frames on the beat are no skip; a frame clock that comes late is one', () => {
   const mon = createSyncMonitor();
   assert.equal(syncMark(mon.stats(), 0).rate, 'sync');

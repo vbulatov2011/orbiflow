@@ -258,6 +258,26 @@ test('FIDELITY_SHADERS are valid GLSL ES 3.00 with balanced delimiters and no We
   }
 });
 
+test('per-frame fidelity readings match full reports across pops and metric resets', () => {
+  const tracker = createFidelityTracker();
+  function check() {
+    const report = tracker.get();
+    assert.equal(tracker.grade(), report.grade);
+    assert.equal(tracker.pops(), report.pops);
+    assert.equal(tracker.ppt(), report.ppt);
+    assert.equal(tracker.drsScale(), report.drsScale);
+    assert.equal(tracker.hasValidSpatial(), report.spatial.valid);
+  }
+  check();
+  tracker.sampleMetrics({ ppt: 2.9, drsScale: 0.72 });
+  tracker.injectPop();
+  check();
+  tracker.reset();
+  check();
+  tracker.resetMetrics();
+  check();
+});
+
 test('sampleMetrics tracks EMA, worstPpt, sharpness grades, 0.15 hysteresis, and null/vector reset', () => {
   const t = createFidelityTracker();
 
@@ -1627,6 +1647,8 @@ test('spherical fluid empirical blur detection upgrades *432 and 2*2 views promp
     now += 16;
     t.pollReadback(now);
   }
+  assert.equal(t.hasValidSpatial(), true);
+  assert.equal(t.grade(), 'blurry', 'the per-frame grade includes empirical blur');
   assert.equal(t.get().grade, 'blurry', 'blurry *432/2*2 globe with simPpt=5.52 must upgrade to blurry within 2 samples');
   assert.deepEqual(fidelityMark(t.get(), now), {
     popsText: '0 pops',
@@ -3049,7 +3071,7 @@ test('fidGrade vs fidPpt reconciliation: Catmull dye ppt<=1.25 stays sharp witho
   assert.equal(tDeepZoom.get().anomalies.some((a) => a.kind === 'center-pixelated'), true);
 });
 
-test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosting source, and tablet_high 24-frame PBO throttling', async () => {
+test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosting source, and tablet_high 24-frame PBO throttling', async (t) => {
   const w = 32, h = 32;
   const sharpVoronoi = new Uint8Array(w * h * 4);
   const coarseVoronoi = new Uint8Array(w * h * 4);
@@ -3207,6 +3229,8 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
     assert.equal(pf.governor.snapshot().gpuClass, 'tablet_high');
     assert.equal(pf.isMobileFidelityDevice(), true, 'tablet_high iPad must enable mobileFid 24-frame batching');
 
+    const fullFidelity = t.mock.method(pf.fidelity, 'get');
+    const fullSync = t.mock.method(pf.syncMon, 'stats');
     // Run 49 frames of steady Play on tablet_high (frame 0 warms prevTarget; frames 1..24 = batch 1 of 24; frames 25..48 = batch 2 of 24)
     let tFrame = performance.now() + 2000;
     camAcc.resetFidelity({ sphereView: curSphereView });
@@ -3227,6 +3251,8 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
         { blurNow: false, activeDraw: true, camAcc, cameraSnap: { sphereView: curSphereView } },
       );
       if (i === 24) {
+        assert.equal(fullFidelity.mock.callCount(), 0, 'per-frame probes must not copy the fidelity histories');
+        assert.ok(fullSync.mock.callCount() <= 1, 'only the governor needs a full sync report in the first 400 ms');
         // First 24-frame batch kicked BOTH red + stats PBOs (so spatial.valid becomes true and imgSharpness > 0!)
         assert.equal(gl.stats.readPixelsCalls.length, 2, 'first 24-frame tablet_high batch must include spatial stats readback');
         assert.equal(flushes, 0, 'steady Play on tablet_high must omit mid-frame gl.flush()');

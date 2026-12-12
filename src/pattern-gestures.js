@@ -316,9 +316,15 @@ export function attachPatternGestures(
       : D.kind === 'E' && D.euclidChart && D.euclidChart !== 'plane'
       ? getEuclidGeom().originScale
       : D.scaleE;
-    const fast = (run ? (run.turn ? Math.max(Math.abs(run.w) * run.r, Math.abs(run.z) * run.zr) : Math.hypot(run.vx, run.vy)) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * originScale > CATCH_LEFT;
+    const panLeft = Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])
+      + Math.hypot(wm0x, wm0y) + Math.hypot(wm1x, wm1y) + Math.hypot(wm2x, wm2y);
+    const fast = (run ? (run.turn ? Math.max(Math.abs(run.w) * run.r, Math.abs(run.z) * run.zr) : Math.hypot(run.vx, run.vy)) : 0) > CATCH_SPEED || panLeft * originScale > CATCH_LEFT;
     const endDirect = !!(run && run.direct) && !wheeling;
-    if (busy) { run = null; rem = [0, 0]; lead = [0, 0]; if (endDirect) onPanEnd(); } // (it stops where it is; a wheel swipe ends at the next frame)
+    if (busy) {
+      run = null;
+      clearPan();
+      if (endDirect) onPanEnd();
+    }
     try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY });
     if (pts.size === 1) {
@@ -553,18 +559,22 @@ export function attachPatternGestures(
   // Where one swipe ends and the next begins is told by the events' own times (a quarter of a second with none, and
   // nothing left to play out), not by a timer of the page: a frame that takes long must not cut a swipe in two.
   //
-  // Played out frame by frame at full 120 Hz across BOTH hyperbolic (H) and Euclidean (E, 2222) geometries via the
-  // 2-stage exponential tangent-space filter (30 ms per stage), seeding frame-1 dt from prior rAF intervals.
-  const WHEEL_TAU = 30, WHEEL_EPS = 1e-5;
+  // Played out frame by frame across hyperbolic, flat and spherical geometries via the
+  // 2-stage exponential tangent-space filter (24 ms per stage), seeding frame-1 dt from prior rAF intervals.
+  const WHEEL_TAU = 24, WHEEL_EPS = 1e-5;
   const ZOOM_TAU = 24, ZOOM_EPS = 1e-4;
   // Discrete mouse wheel notches arrive 40-100 ms apart; a 3-stage C1 critically-damped
   // filter bridges rapid notches or stepped trackpad bursts (inter-arrival >= 22 ms) into a
   // continuous exponential glide without sawtooth jerks, while crisp trackpad gestures stay on 2-stage.
-  const MOUSE_ZOOM_TAU = 55, MOUSE_ZOOM_EPS = 5e-5;
-  const MOUSE_PAN_TAU = 55, MOUSE_PAN_EPS = 1e-5;
+  const MOUSE_ZOOM_TAU = 52, MOUSE_ZOOM_EPS = 5e-5;
+  const MOUSE_PAN_TAU = 52, MOUSE_PAN_EPS = 1e-5;
   const WHEEL_STEPPED_MIN_MS = 22, WHEEL_STEPPED_GAP_MS = 250;
-  let acc = [0, 0], lastWheel = -1e9, lastWheelEvAt = -1e9, wheelStepped = false, rem = [0, 0], lead = [0, 0], wPrev = 0, wm0x = 0, wm1x = 0, wm2x = 0, wm0y = 0, wm1y = 0, wm2y = 0, frameMs = 8.3333, frameN = 0, wheeling = false, wheelKind = 'H', wheelChart = 'disc';
+  let acc = [0, 0], lastWheel = -1e9, rem = [0, 0], lead = [0, 0], wPrev = 0, wm0x = 0, wm1x = 0, wm2x = 0, wm0y = 0, wm1y = 0, wm2y = 0, frameMs = 8.3333, frameN = 0, wheeling = false, wheelKind = 'H', wheelChart = 'disc';
   let zRem = 0, zLead = 0, zm0 = 0, zm1 = 0, zm2 = 0, zPrev = 0, zooming = false, zAnchor = null;
+  const clearPan = () => {
+    rem = [0, 0]; lead = [0, 0];
+    wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0;
+  };
   const sampleFrameMs = (raw) => {
     if (raw >= 3 && raw <= 35) {
       const k = frameN < 6 ? 0.5 : 0.15;
@@ -602,7 +612,9 @@ export function attachPatternGestures(
   };
   const stepSoftDrag = (now, dtOverrideMs = NaN) => {
     if (!softPend.dx && !softPend.dy && softCarry.left <= 0) {
-      if (pts.size === 1 && !twin) softZeroHold = 6;
+      // A finger waiting to start is not a missing sample in a drag.
+      if (pts.size === 1 && !twin && softMoveAt > -1e8 && now - softMoveAt < 36) softZeroHold = 6;
+      else softZeroHold = 0;
       softStepPrev = now;
       return;
     }
@@ -641,18 +653,33 @@ export function attachPatternGestures(
     softPend.dx = 0; softPend.dy = 0;
     swipe(ex, ey, softMoveAt > -1e8 ? softMoveAt : now);
   };
-  const noteWheelGap = (when) => {
+  // A single missed sample must not send an entire trackpad gesture through the
+  // much longer mouse filter. Identify a stepped stream by two successive gaps.
+  // Once moving, crossfade *new* deltas over 300 ms so the old filter can drain
+  // without a dip or surge. Each delta is counted exactly once, even on reversal.
+  let lastWheelEvAt = -1e9, lastRoute = '', gaps = 0, prevSlow = false, stepped = 0;
+  const resetWheelCadence = () => { gaps = stepped = 0; lastWheelEvAt = -1e9; };
+  const steppedShare = (when, route) => {
     const gap = when - lastWheelEvAt;
-    if (gap < 0 || gap > WHEEL_STEPPED_GAP_MS) wheelStepped = false;
-    else if (gap >= WHEEL_STEPPED_MIN_MS) wheelStepped = true;
+    if (route !== lastRoute || gap < 0 || gap > WHEEL_STEPPED_GAP_MS) {
+      resetWheelCadence();
+    } else if (gap > 0) {
+      const slow = gap >= WHEEL_STEPPED_MIN_MS;
+      gaps++;
+      if (gaps >= 2 && slow === prevSlow) {
+        const change = gaps === 2 ? 1 : gap / 300;
+        stepped = slow ? Math.min(1, stepped + change) : Math.max(0, stepped - change);
+      }
+      prevSlow = slow;
+    }
+    lastRoute = route;
     lastWheelEvAt = when;
+    return stepped;
   };
-  const queueZoom = (dLogZ, x, y, smooth = false) => {
+  const queueZoom = (dLogZ, x, y, bridge = 0) => {
     if (!Number.isFinite(dLogZ) || !dLogZ) return;
-    if (smooth) {
-      if (zRem) { zm0 += zRem; zRem = 0; }
-      zm0 += dLogZ;
-    } else zRem += dLogZ;
+    zm0 += dLogZ * bridge;
+    zRem += dLogZ * (1 - bridge);
     zAnchor = [x, y];
     if (!zooming) { zooming = true; zPrev = 0; }
     onMotion();
@@ -660,11 +687,11 @@ export function attachPatternGestures(
   D.zoomBy = (dLogZ, x = getCx(), y = getCy()) => queueZoom(dLogZ, x, y);
   const fingerAt = (v) => { const d = Math.hypot(v[0], v[1]); if (d < 1e-12) return [0, 0]; const r = Math.tanh(d / 2) / d; return [v[0] * r, v[1] * r]; };
   /** A swipe goes on by (dx, dy), as a wheel tells of it (css pixels; the picture goes the other way), at the time `when`. */
-  const swipe = (dx, dy, when, smooth = false) => {
+  const swipe = (dx, dy, when, bridge = 0) => {
     if (D.kind === 'B') return;
     if (D.lockY) { dy = 0; if (!dx) return; }
     const curChart = activeChart();
-    if (wheelKind !== D.kind || wheelChart !== curChart) { rem = [0, 0]; lead = [0, 0]; wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0; acc = [0, 0]; wheelKind = D.kind; wheelChart = curChart; }
+    if (wheelKind !== D.kind || wheelChart !== curChart) { clearPan(); acc = [0, 0]; wheelKind = D.kind; wheelChart = curChart; }
     if (!wheeling && when - lastWheel > 250) acc = [0, 0];
     lastWheel = when;
     let vx, vy;
@@ -712,10 +739,8 @@ export function attachPatternGestures(
         vx = -dx / D.scaleE; vy = dy / D.scaleE;
       }
     }
-    if (smooth) {
-      if (rem[0] || rem[1]) { wm0x += rem[0]; wm0y += rem[1]; rem = [0, 0]; }
-      wm0x += vx; wm0y += vy;
-    } else { rem[0] += vx; rem[1] += vy; }
+    wm0x += vx * bridge; wm0y += vy * bridge;
+    rem[0] += vx * (1 - bridge); rem[1] += vy * (1 - bridge);
     if (!wheeling) { wheeling = true; wPrev = 0; onMotion(); }
   };
   /** A wheel event over the disc: true if it was taken (the page then scrolls nothing). */
@@ -789,8 +814,6 @@ export function attachPatternGestures(
       const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
       const dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
       if (!dy) return true;
-      const when = Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now();
-      noteWheelGap(when);
       const isPinch = pinch && !altZoom && !metaZoom && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
       const dLogZ = mouse ? wheelZoom(ev) : isPinch ? -dy * 0.01 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
       // His note of Wed 9 Dec 2026, 11:32, on the laptop with a mouse, the disc of 3333 in front: "The mouse is
@@ -805,7 +828,7 @@ export function attachPatternGestures(
       const [ax, ay] = !rolls && D.toPoint(bx, by) ? [bx, D.lockY ? getCy() : by] : [getCx(), getCy()];
       if (mouse) gest.turn = 0;
       run = null;
-      queueZoom(dLogZ, ax, ay, smoothMouse || wheelStepped);
+      queueZoom(dLogZ, ax, ay, smoothMouse ? 1 : steppedShare(tWheel, does));
       return true;
     }
     const at = D.toPoint(x, y);
@@ -817,9 +840,7 @@ export function attachPatternGestures(
     if (!dx && !dy) return true;
     run = null;                                                            // (a swipe takes over from a run)
     handWas = { x, y, r: 0 };                                              // (the hand of a wheel is where the pointer is)
-    const when = Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now();
-    noteWheelGap(when);
-    const smoothPan = smoothMouse || wheelStepped;
+    const panBridge = smoothMouse ? 1 : steppedShare(tWheel, does);
     // His note of Mon 7 Dec 2026, 10:12, of a frieze on its ring: "I do a two-finger scroll ... it should behave
     // similar to a three-dimensional shape. So on the right side of the page, it should scroll clockwise. On the left
     // side, it should scroll counterclockwise ... similar to what happens if I hold one finger down and scroll." So
@@ -830,10 +851,10 @@ export function attachPatternGestures(
       const Ge = getEuclidGeom();
       const rx = x - getCx(), ry = y - getCy(), rMin = 0.25 * (Ge.Rpx || getRpx()), r2 = Math.max(rx * rx + ry * ry, rMin * rMin);
       const w = (ry * dx - rx * dy) / r2;                                  // (the fingers go by (-dx, -dy))
-      swipe(-w * (Ge.ringMid || 0.54 * getRpx()), 0, when, smoothPan);
+      swipe(-w * (Ge.ringMid || 0.54 * getRpx()), 0, tWheel, panBridge);
       return true;
     }
-    swipe(dx, dy, when, smoothPan);
+    swipe(dx, dy, tWheel, panBridge);
     return true;
   };
   // Two fingers on a Mac's trackpad (his note, Fri 4 Dec 2026, in Safari: "The two-finger thing on my macOS still
@@ -1206,7 +1227,7 @@ export function attachPatternGestures(
     return g || w || z || tw || gs || hd || !!pend || softCarry.left > 0 || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; resetHardDrag(); last = null; run = null; twinGo = null; wheeling = false; lastWheelEvAt = -1e9; wheelStepped = false; rem = [0, 0]; lead = [0, 0]; wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
+  D.stop = () => { pend = null; resetHardDrag(); last = null; run = null; twinGo = null; wheeling = false; resetWheelCadence(); clearPan(); acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });

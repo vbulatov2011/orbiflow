@@ -362,3 +362,23 @@ test('buildHypFillMeshData triangulates off pebbles bands with short curvature-c
     assert.ok(maxHypEdge < 0.40, `237 cone ${f}: maxHypEdge=${maxHypEdge.toFixed(3)} < 0.40`);
   }
 });
+
+test('a layered canvas keeps the trailing exposure when the blur budget drops', () => {
+  const frameT = 1 / 60;
+  for (const kind of ['H', 'E']) {
+    const motion = { kind, frameT, open: 2 * frameT, tent: true, keepTent: true, taps: 12 };
+    for (const kTaps of [6, 8]) {
+      const opts = { kTaps, kPasses: 1, adaptive: true, isTouch: true };
+      const p = resolveBlurPlan(motion, 16, opts);
+      assert.equal(p.passes, 2);
+      assert.equal(p.jitter, false);
+      assert.equal(p.tentT, frameT);
+      assert.equal(p.taps2, p.taps1 + 1);
+      assert.ok(p.taps1 + p.taps2 <= kTaps);
+      assert.equal(resolveBlurPlan({ ...motion, keepTent: false }, 16, opts).passes, 1);
+      assert.equal(resolveBlurPlan(motion, 16, { ...opts, allowTent: false }).passes, 1);
+    }
+    const opts = { kTaps: 12, kPasses: 2, adaptive: true };
+    assert.deepEqual(resolveBlurPlan(motion, 16, opts), resolveBlurPlan({ ...motion, keepTent: false }, 16, opts));
+  }
+});

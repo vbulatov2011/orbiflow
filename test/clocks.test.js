@@ -391,3 +391,49 @@ test('Peirce\'s map from the table is the map', async () => {
     assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 3e-4, `at ${p.join(',')}`);
   }
 });
+
+test('clock copies merge across cell edges and remain distinct across hash collisions', () => {
+  const tol = 1e-5, step = 3.9 * tol;
+  const slides = [step, 4.1 * tol, (2 ** 32) * 8 * tol];
+  const set = { kind: 'E', q: [0, 0, 1], N: 1, mul: [0], walls: slides.map((d) => ({ g: [1, 0, d, 0, 1, -d, 0, 0, 1], vi: 0 })) };
+  // The first two straddle a cell corner. The last hashes into the home bucket.
+  const list = clockCopies(set, () => true, null, 3);
+  assert.deepEqual(list.map((c) => c.M[2]), [0, step, slides[2]]);
+  assert.ok(list.every((c) => list.has(c.p)), 'the pop audit can find both places in the same bucket');
+  assert.ok(!list.has([2 * slides[2], -2 * slides[2], 1]), 'an unselected copy in that bucket stays unselected');
+});
+
+test('moving Clocks use the cached pane size and report the last drawn positions between frames', async (t) => {
+  const { createClocksView } = await import('../src/clocks-view.js');
+  const saved = globalThis.requestAnimationFrame;
+  t.after(() => { if (saved === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = saved; });
+  globalThis.requestAnimationFrame = () => 1;
+  let clears = 0;
+  const ctx = { save() {}, restore() {}, setTransform() {}, clearRect() { clears++; }, beginPath() {}, fill() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {} };
+  const canvas = { getContext: () => ctx }; // no DOM layout reads available
+  const { m, base } = lay('2222', '');
+  const disc = {
+    euclidChart: 'plane', rect: () => ({ width: 800.25, height: 600.25 }),
+    toScreen: (p) => [400 + 100 * p[0], 300 - 100 * p[1]], unitAt: () => 0.01, toPoint: () => null,
+  };
+  const view = createClocksView({ canvas, getModel: () => m, getBase: () => base, getPlan: () => null, getDisc: () => disc });
+  view.setOn(true);
+  view.sync();
+  const before = view.state();
+  assert.ok(before.at.length > 10 && before.drawn > 0 && canvas.width === 800 && canvas.height === 600);
+  m.st.view[2] += 0.1;
+  assert.deepEqual(view.state().at, before.at, 'a pending pan cannot move the reported frame');
+  view.sync();
+  const after = view.state();
+  assert.equal(after.at.length, before.at.length);
+  after.at.forEach((p, i) => assert.ok(Math.abs(p.x - before.at[i].x - 10) < 1e-9 && p.y === before.at[i].y));
+  const sharp = clears;
+  for (let i = 0; i < 4; i++) {
+    assert.ok(view.paintInto(ctx));
+    view.sync();
+  }
+  assert.equal(clears, sharp + 1, 'the pane takes the scrolls, so only the first frame clears their canvas');
+  view.sync();
+  assert.equal(view.state().baked, false);
+  assert.equal(clears, sharp + 2, 'the sharp layer is prepared again when the pane releases it');
+});

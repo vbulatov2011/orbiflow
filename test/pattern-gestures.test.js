@@ -1716,3 +1716,83 @@ test('stuck OS modifier flags on trusted trackpad wheel events still pan/rotate 
 });
 
 
+
+// Constant CSS speed, one delayed input delivery, then a return to regular frames.
+// Backlog / speed is time in the input filter alone, independent of rendering time.
+for (const hz of [60, 120]) {
+  for (const kind of ['E', 'H', 'S', 'pinch']) {
+    test(`${hz} Hz ${kind}: a single coalesced sample does not put a slide on the mouse filter`, () => {
+      const pinch = kind === 'pinch';
+      const { D, pans, zooms } = makeGestureRig({ kind: pinch ? 'E' : kind });
+      const dt = 1000 / hz;
+      let last = 0, made = 0;
+      function frame(i) {
+        D.step(1000 + i * dt, dt);
+        for (const { from, to } of pans) {
+          made += kind === 'H' ? 200 * (Math.atanh(to[0]) - Math.atanh(from[0]))
+            : (kind === 'S' ? 200 : 100) * (to[0] - from[0]);
+        }
+        for (const { factor } of zooms) made += Math.log(factor) * 1000;
+        pans.length = zooms.length = 0;
+      }
+      for (let i = 1; i <= hz; i++) {
+        const before = made;
+        if (i !== 20 && !(hz === 120 && i === 21)) {
+          const d = (i - last) * 10;
+          D.wheel({ deltaMode: 0, deltaX: pinch ? 0 : -d, deltaY: pinch ? -d / 10 : 0, ctrlKey: pinch,
+            clientX: 210, clientY: 220, timeStamp: 1000 + i * dt, preventDefault() {} });
+          last = i;
+        }
+        frame(i);
+        if (i >= 20) assert.ok(made - before > 7 && made - before < 11, `frame ${i} moved ${made - before}`);
+      }
+      const lag = (10 * last - made) * dt / 10;
+      assert.ok(lag > 0 && lag < (hz === 60 ? 35 : 42), `${lag} ms in the filter`);
+      for (let i = hz + 1; i <= hz * 2; i++) frame(i);
+      assert.ok(Math.abs(10 * last - made) < 1e-6, `total travel ${made}`);
+    });
+  }
+}
+
+test('a stepped slide recovers its normal delay smoothly, with no movement after a catch', () => {
+  for (const catchIt of [false, true]) {
+    const { D, canvas, pans } = makeGestureRig();
+    const dt = 1000 / 60;
+    let made = 0;
+    for (let i = 1; i <= 120; i++) {
+      const timeStamp = 1000 + i * dt;
+      if (i === 61 && catchIt) canvas.emit('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 210, clientY: 220, timeStamp });
+      if (i <= 60 ? i % 2 === 0 : !catchIt) {
+        D.wheel({ deltaMode: 0, deltaX: i <= 60 ? -20 : -10, deltaY: 0, clientX: 210, clientY: 220, timeStamp, preventDefault() {} });
+      }
+      D.step(timeStamp, dt);
+      const step = pans.reduce((s, p) => s + 100 * (p.to[0] - p.from[0]), 0);
+      made += step;
+      pans.length = 0;
+      if (i > 60 && catchIt) assert.equal(step, 0);
+      else if (i >= 40) assert.ok(step > 9 && step < 13.5, `frame ${i} moved ${step}`);
+    }
+    if (!catchIt) assert.ok((1200 - made) * dt / 10 < 35);
+  }
+});
+
+for (const pointerType of ['touch', 'pen']) {
+  test(`a resting ${pointerType} starts moving as promptly as a new press`, (t) => {
+    let now = 1000;
+    t.mock.method(performance, 'now', () => now);
+    const { D, canvas, pans } = makeGestureRig();
+    const dt = 1000 / 60;
+    const send = (type, dx) => canvas.emit(type, { type, pointerType, pointerId: 1, target: canvas,
+      clientX: 210 + dx, clientY: 220, timeStamp: now });
+    send('pointerdown', 0);
+    for (let i = 0; i < 10; i++) D.step(now += dt, dt);
+    for (let i = 1; i <= 60; i++) {
+      now += dt;
+      send('pointermove', i * 10);
+      D.step(now, dt);
+      if (i === 1) assert.ok(pans[0].to[0] * 100 > 2);
+    }
+    const moved = pans.reduce((s, p) => s + 100 * (p.to[0] - p.from[0]), 0);
+    assert.ok((600 - moved) * dt / 10 < 35);
+  });
+}

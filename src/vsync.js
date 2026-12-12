@@ -641,6 +641,10 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     return o;
   };
 
+  // A moving frame needs the current rates. Sorting latency samples and copying histories can wait for a report.
+  const drawHz = () => hz / div;
+  const lastEvent = () => events.length ? told(events[events.length - 1]) : null;
+
   function stats() {
     const latencyMs = latN > 0 ? medianOf(latBuf, latSort, latN) : 0;
     const byShown = trusted(), coming = shown > 0 && serial - lastShown <= 90;
@@ -648,7 +652,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       frames: n, shown, skips, slow, lastSkipAt, lastSlowAt,
       screenSkips: trust ? 0 : inTime, lastSkipScreen,
       clockSkips, causes: { clock: clockSkips },
-      displayHz: hz, every: div, drawHz: hz / div, targetHz, clockHz: tickHz,
+      displayHz: hz, every: div, drawHz: drawHz(), targetHz, clockHz: tickHz,
       by: byShown ? 'shown' : serial - lastHanded <= 90 ? 'handover' : 'clock',
       handoverMs: answerN ? { usual: medianOf(answerBuf, answerSort, answerN), worst: answerWorst } : null,
       lateAfterMs: LATE_SHARE * Math.max(floorMs, (1000 * div) / hz) + coarseTimerMs,
@@ -676,7 +680,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     return { serial, frames, handoverMaxMs, workMaxMs };
   }
 
-  return { frame, idle, clock, clockHz: () => tickHz, rest, presented, handed, noteGpuOverrun, noteGpuQueue, noteDragFrame, screen, ended, reset, setTrust, setTargetHz, trace, windowMax, stats, skips: () => skips };
+  return { frame, idle, clock, clockHz: () => tickHz, drawHz, lastEvent, rest, presented, handed, noteGpuOverrun, noteGpuQueue, noteDragFrame, screen, ended, reset, setTrust, setTargetHz, trace, windowMax, stats, skips: () => skips };
 }
 
 const plural = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;

@@ -25,7 +25,11 @@ export function resolveBlurPlan(motion, travelPx, {
     const l2 = motion.lattice.e2 ? Math.hypot(motion.lattice.e2[0], motion.lattice.e2[1]) : l1;
     minLatPx = Math.min(l1, l2);
   }
-  if (onePass) {
+  // On a full-resolution layered canvas, changing to a jittered box filter
+  // makes the thin moving outlines strobe. Divide the smaller sample budget
+  // between two coprime passes, retaining the same trailing exposure.
+  const keepTent = onePass && allowTent && motion.tent && motion.keepTent;
+  if (onePass && !keepTent) {
     let openEff = open;
     let effTravel = travelPx;
     if (minLatPx > 4 && effTravel > 0.60 * minLatPx) {
@@ -50,6 +54,11 @@ export function resolveBlurPlan(motion, travelPx, {
       const capTravel = 0.48 * minLatPx;
       tentT *= capTravel / tentTravel;
       tentTravel = capTravel;
+    }
+    if (keepTent) {
+      const budget = Math.min(baseCap, 8);
+      const n = Math.max(2, Math.floor((budget - 1) / 2));
+      return { passes: 2, taps1: n, taps2: n + 1, jitter: false, tent: true, tentT };
     }
     const allowDense = !!(adaptive && kTaps >= 12 && !(motion.taps > 0 && motion.taps < 8));
     const maxN1 = allowDense ? Math.min(isTouch ? 24 : (FLOW_MAX_TAPS - 1), FLOW_MAX_TAPS - 1) : baseCap;
