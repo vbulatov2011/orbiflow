@@ -3933,7 +3933,17 @@ beyond what `&mblur=1` turns off):
   sheet (`node tools/contact-sheet.mjs`): 90 stills, every print and the Surface tab at his five screens in
   both themes, nothing off the side and no error; eleven of them were opened and looked at, the phones' among
   them.
-- *After the publish:* not yet at this commit; the commit that follows the stamp of the build records it.
+- *After the publish* (build `d50cb03`, stamped by `0840de8`; Sat 12 Dec 2026, 09:38 to 09:43): GitHub Pages
+  serves the build, the same to the byte as `docs/index.html`, and the report with its five figures. Spacesheep
+  holds it as version `bb1cae40b58c`; the page there was looked at, at 390 px wide. `node
+  tools/telemetry-hosts.mjs` on each host: the page shows build `d50cb03`, starts its telemetry by itself, and
+  posts as `orbiflow` with its host, its origin and its build, a stroke over the picture among the episodes.
+  The measure once more, on the build that was shipped (the table above was taken on a build of the same
+  shutters made before `origin/main`'s last three commits came in): the Clocks and the Ripples on `532` at ×16,
+  the Voronoi print of `442` under a drag, Voronoi on `237` at ×16 and a generator's click there read 2.01,
+  0.69, 0.77, 0.93 and 0.84, each the same to the hundredth as in the table, yardsticks and copies too. Not
+  yet: the telemetry's own comparison of this build with the one before
+  (`/api/episodes?buildId=d50cb03&compact=1`), which waits until his devices have used it.
 
 **Not tried.** Any device of his. WebKit: Safari on the mini could not be driven (`safaridriver` timed out
 twice waiting for Safari to answer), so the iPad's engine has drawn none of this, the Unfold's new buffers
