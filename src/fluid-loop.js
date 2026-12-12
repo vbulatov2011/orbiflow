@@ -1442,7 +1442,15 @@ export function createFluidLoop(deps) {
         ...(j.hue ? { slot: j.cslot, hue: j.hue.name, beside: j.beside } : null),
         radius: j.radius, wide: j.wide === undefined ? j.radius : j.wide, live: j.live === undefined ? 1 : j.live,
         moved: !!j.moved, copies: j.copies ? j.copies.length : 0,
+        // (under "Time + Color": the part of the period it runs behind; on a flat piece, where it stands, in the piece's own sides)
+        ...(j.tph !== undefined ? { part: j.tph } : null), ...(j.uv ? { uv: [j.uv[0], j.uv[1]] } : null),
       })),
+      // (a flat piece: its two sides in the plane, a jet standing at uv[0] of the first and uv[1] of the second, and
+      // the piece's own symmetries, each as it moves such a pair: uv to M uv + t. Every image of a jet is a jet.)
+      piece: fluidDomain && fluidDomain.kind === 'E' && fluidDomain.e1 && fluidDomain.e2 ? {
+        sides: [[fluidDomain.e1[0], fluidDomain.e1[1]], [fluidDomain.e2[0], fluidDomain.e2[1]]],
+        syms: (fluidDomain.syms || []).map((y) => ({ M: Array.from(y.M), t: Array.from(y.t) })),
+      } : null,
       wells: mapHueSlot(jetSet.wells, (w) => ({ ink: w.ink, deep: !!w.deep })),
     };
   }

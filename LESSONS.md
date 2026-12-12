@@ -171,6 +171,13 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   jets. So each jet has a color, and then when I look at a copy of it, it has a color determined by applying the
   generators of the spatial group and looking at the corresponding color permutation"*. A thing of the picture
   is whole in one colour and its copies are permuted (`src/color-sym.js`). A recolouring by triangle is not one.
+- **A law the picture has can still be hidden by where its things stand.** 11 Dec 18:08, of `3∗3` with half a
+  period on its mirror: *"the blue jets are correctly offset but the orange jets are not"*. Measured, the picture
+  had the law, to 3 parts of 255 where two moments half a period apart differ by 38 (`tools/tc-period.mjs`). But a
+  corner's jet ran beside its own image in the mirror, as one plume whose two halves took turns, and every corner
+  looked like every other. A thing and its image by a symmetry that costs (a part of the period, a colour) must
+  not read as one thing: stand them apart, or beside a symmetry that costs nothing. Measure the law first; then
+  look at each thing that stands on, or beside, what a costly symmetry keeps in place.
 
 ## 6. Beside other sessions
 

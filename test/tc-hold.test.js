@@ -12,10 +12,11 @@ import { fileURLToPath } from 'node:url';
 import { makeModel } from '../src/model.js';
 import { buildFluidDomain, tcSigOf, tcSetRetryMs } from '../src/fluid-domain.js';
 import { tcSet, tcClear, tcParse, tcInfo } from '../src/tc-store.js';
-import { buildJets } from '../src/jets.js';
+import { buildJets, jetNozzles } from '../src/jets.js';
 import { holdBracket, HOLD_VEL_FS, HOLD_VEL_H_FS, HOLD_LUT_H_FS, HOLD_VEL_S_SPEC, HOLD_RATE, HOLD_RATE_H, HOLD_RATE_S } from '../src/fluid-hold-gl.js';
 import { buildFaceShader } from '../src/fluid-sphere-shaders.js';
-import { apply3, mul3 } from '../src/tc-group.js';
+import { apply3, mul3, invIso } from '../src/tc-group.js';
+import { tcLocate } from '../src/tc-kernel.js';
 
 tcSetRetryMs(0);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -192,4 +193,128 @@ test('the engine is wired for the hand: a flat piece, a hyperbolic one and a sph
   assert.ok(sph.includes('calm = !!hold && sphereHold.getRate() > 0;') && sph.includes('gl.uniform1f(ps.vorticityP.u.uCalm, calm ? 1 : 0);')
     && shd.includes('if (uCurlStrength > 0.0 && sp0 > 0.05 && uCalm < 0.5) {'), 'no eddies of noise while the hand holds the flow to an assignment (told a strength of 0, the fluid is alone again, eddies and all)');
   assert.ok(step.includes('holdClock: ctx.holdClock,') && step.includes('holdRate: ctx.holdRate,'), 'the jets\' clock and the strength reach the sphere\'s step');
+});
+
+test('round a corner, two jets of two kinds stand a whole wedge apart or more: a corner\'s nozzle leans to a mirror that costs nothing, or stands in the middle of its wedge where both cost', () => {
+  // His note of Fri 11 Dec 2026, 18:08, of 3∗3 with half a period on its mirror: "the blue jets are correctly
+  // offset but the orange jets are not". The corner's jets had the law. But a corner's nozzle leans to one mirror of
+  // its wedge, so that the jet and its image there run as one plume, and where that mirror costs half a period the
+  // plume's two halves take turns unseen: every corner looks like every other at every moment.
+  const round = (sig, text) => {
+    const m = makeModel(sig);
+    tcClear();
+    if (text) tcSet({ ...tcParse(text), sig: tcSigOf(m) });
+    const d = buildFluidDomain(m), set = buildJets(m, d), out = [];
+    const plane = (uv) => [uv[0] * d.e1[0] + uv[1] * d.e2[0], uv[0] * d.e1[1] + uv[1] * d.e2[1]];
+    // every image of a place of the torus near the middle: the piece's own symmetries, and slides by whole sides
+    const images = (uv) => { const all = []; for (const s of d.syms) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) all.push(plane([s.M[0] * uv[0] + s.M[1] * uv[1] + s.t[0] + i, s.M[2] * uv[0] + s.M[3] * uv[1] + s.t[1] + j])); return all; };
+    const corners = set.jets.filter((j) => j.kind === 'corner');
+    for (const fi of [...new Set(corners.map((j) => j.fi))]) {
+      const mine = corners.filter((j) => j.fi === fi), home = mine[0], w = Math.PI / home.order, p0 = plane(home.uv);
+      // the corner the home nozzle stands at: the nearest image of the feature's well, which is on the corner
+      const well = set.wells.find((x) => x.name.startsWith(`well:corner:${fi}:`));
+      let c = null, cd = Infinity;
+      for (const q of images(well.uv)) { const dd = Math.hypot(q[0] - p0[0], q[1] - p0[1]); if (dd < cd) { cd = dd; c = q; } }
+      const at = [];
+      for (const j of mine) for (const q of images(j.uv)) {
+        const r = Math.hypot(q[0] - c[0], q[1] - c[1]);
+        if (Math.abs(r - cd) < 0.02 * cd && !at.some((o) => Math.hypot(o.q[0] - q[0], o.q[1] - q[1]) < 1e-6 * cd)) at.push({ q, ang: Math.atan2(q[1] - c[1], q[0] - c[0]), kind: `${j.tph || 0}/${j.tccNow || 0}` });
+      }
+      at.sort((a, b) => a.ang - b.ang);
+      const gaps = at.map((o, i) => { const nx = at[(i + 1) % at.length]; let g = nx.ang - o.ang; if (g <= 0) g += 2 * Math.PI; return { gap: g / w, differ: nx.kind !== o.kind }; });
+      out.push({ fi, order: home.order, count: at.length, gaps });
+    }
+    tcClear();
+    return out;
+  };
+  // [the surface, the assignment, for each corner in turn: how far apart two neighbours of two kinds stand (wedges), or 0 where the corner's jets are all of one kind]
+  for (const [sig, text, want] of [
+    ['3*3', 't2.1.0', [1]],                  // every mirror costs: the six jets round the corner, evenly, three and three
+    ['*333', 't2.1.1.1', [1, 1, 1]],
+    ['4*2', 't2.1.0', [1]],
+    ['*632', 't2.1.0.1', [1.5, 1, 1.5]],     // the mirror b costs nothing: the corners it runs through keep their pairs across it
+    ['*632', 't2.0.1.0', [1.5, 0, 1.5]],     // only b costs: the corner of a and c is of one kind
+    ['*442', 't2.1.0.0', [1.5, 1.5, 0]],
+    ['*632', 'c2.0.1.0', [1.5, 0, 1.5]],     // a mirror that moves the colours on, likewise
+    ['3*3', 't3.0.1', [0]],                  // the turn costs, the mirror does not: the corner is as it was
+  ]) {
+    const got = round(sig, text);
+    assert.equal(got.length, want.length, `${sig} ${text}: its corners`);
+    got.forEach((c, k) => {
+      assert.equal(c.count, 2 * c.order, `${sig} ${text}: corner ${c.fi} of order ${c.order} has a jet in each of its ${2 * c.order} wedges`);
+      const two = c.gaps.filter((g) => g.differ);
+      if (!want[k]) { assert.equal(two.length, 0, `${sig} ${text}: corner ${c.fi}: all of one kind`); assert.ok(c.gaps.some((g) => Math.abs(g.gap - 0.5) < 0.02), 'and its jets stand in pairs, as they did'); return; }
+      assert.ok(two.length >= 2, `${sig} ${text}: corner ${c.fi} has jets of two kinds`);
+      for (const g of two) assert.ok(Math.abs(g.gap - want[k]) < 0.02, `${sig} ${text}: corner ${c.fi}: two neighbours of two kinds are ${want[k]} wedges apart (${g.gap.toFixed(3)})`);
+    });
+  }
+  // (and with no assignment a corner has one jet in the fluid's piece, where it stood)
+  const plain = round('3*3', '');
+  assert.ok(plain.length === 1 && plain[0].gaps.every((g) => !g.differ));
+});
+
+test('on the plane, the sphere, the hyperbolic plane and a rosette, under every assignment of two times a surface takes: no corner\'s nozzle stands nearer than half a wedge to a mirror that costs, and where neither of its mirrors costs it stands where it stood', () => {
+  const SN = { E: (x) => x, S: Math.sin, H: Math.sinh }, CS = { E: () => 1, S: Math.cos, H: Math.cosh };
+  // every corner's nozzle of the surface's own piece under the assignment: where in its wedge it stands (0 on one
+  // mirror, 1 on the other), what each of the two mirrors costs a plume that runs along it, and whether the nozzle
+  // is the one the surface has with no assignment
+  const corners = (sig, text) => {
+    const m = makeModel(sig);
+    tcClear();
+    tcSet({ ...tcParse(text), sig: tcSigOf(m) });
+    const d = buildFluidDomain(m);
+    if (!d || !d.tc) return null;
+    const tc = d.tc, K = tc.kind, plain = jetNozzles(m, tc.base), out = [];
+    jetNozzles(m, tc.base, null, tc).forEach((z, i) => {
+      if (z.kind !== 'corner') return;
+      const D = z.wells[0].J, [lo, w] = z.wedge, q = apply3(invIso(K, D), [z.J[2], z.J[5], z.J[8]]);
+      const rho = 0.5 * (K === 'E' ? Math.hypot(q[0], q[1]) : K === 'S' ? Math.acos(Math.max(-1, Math.min(1, q[2]))) : Math.acosh(Math.max(1, q[2])));
+      const at = (ang) => apply3(D, [SN[K](rho) * Math.cos(ang), SN[K](rho) * Math.sin(ang), CS[K](rho)]);
+      const own = tcLocate(tc, at(lo + w / 2)).vi;
+      const costs = (ang) => { const v = tc.vals[tc.mul[tc.inv[own] * tc.N + tcLocate(tc, at(ang)).vi]]; return v.t !== 0 || !v.p.some((x, c) => x === c); };
+      out.push({ fi: z.fi, order: z.order, at: (Math.atan2(q[1], q[0]) - lo) / w, lo: costs(lo - w / 2), hi: costs(lo + 1.5 * w), same: plain[i].kind === 'corner' && plain[i].J.every((x, k) => Math.abs(x - z.J[k]) < 1e-9) });
+    });
+    tcClear();
+    return { gens: tc.gens.length, corners: out };
+  };
+  const judge = (sig, text, got) => {
+    for (const c of got.corners) {
+      const name = `${sig} ${text}: corner ${c.fi} of order ${c.order}`;
+      assert.ok(c.at > 0.1 && c.at < 0.9, `${name} stands inside its wedge (${c.at.toFixed(3)})`);
+      if (c.lo && c.hi) assert.ok(Math.abs(c.at - 0.5) < 1e-6, `${name}: both mirrors cost, and it stands in the middle (${c.at.toFixed(3)})`);
+      else if (c.lo) assert.ok(c.at > 0.55, `${name}: it leans away from the mirror that costs (${c.at.toFixed(3)})`);
+      else if (c.hi) assert.ok(c.at < 0.45, `${name}: it leans away from the mirror that costs (${c.at.toFixed(3)})`);
+      else assert.ok(c.same && Math.abs(c.at - 0.5) > 0.05, `${name}: neither mirror costs, and it stands where it stands with no assignment (${c.at.toFixed(3)})`);
+    }
+  };
+  let seen = 0, both = 0, one = 0, none = 0;
+  for (const sig of ['3*3', '*333', '4*2', '*632', '*442', '2*22', '*2222', '*532', '*432', '*332', '*226', '2*3', '*237', '*2223', '*3333', '3*4', '2*33', '*5•', '*4•', '*6•', '*2•']) {
+    // (how many generators the surface has: the first assignment it takes says)
+    let gens = 0;
+    for (let k = 1; k <= 6 && !gens; k++) for (const bits of [...Array.from({ length: k }, (_, i) => 1 << i), (1 << k) - 1]) {
+      const got = corners(sig, 't2.' + Array.from({ length: k }, (_, i) => (bits >> i) & 1).join('.'));
+      if (got) { gens = got.gens; break; }
+    }
+    assert.ok(gens > 0, `${sig} takes an assignment of two times`);
+    let taken = 0;
+    for (let bits = 1; bits < (1 << gens); bits++) {
+      const text = 't2.' + Array.from({ length: gens }, (_, i) => (bits >> i) & 1).join('.'), got = corners(sig, text);
+      if (!got) continue;
+      taken++;
+      assert.ok(got.corners.length > 0, `${sig} ${text}: its corners have nozzles`);
+      judge(sig, text, got);
+      for (const c of got.corners) { seen++; if (c.lo && c.hi) both++; else if (c.lo || c.hi) one++; else none++; }
+    }
+    assert.ok(taken > 0, `${sig}: an assignment of two times was taken`);
+  }
+  assert.ok(seen > 150 && both > 40 && one > 40 && none > 15, `corners of every sort were met (${seen}: both mirrors cost at ${both}, one at ${one}, neither at ${none})`);
+  // colours: a mirror that moves every colour on costs; one that keeps a colour does not (the plume along it is given
+  // that colour), so the kaleidoscope's three colours, each mirror keeping one, are laid as they were
+  for (const [sig, text, want] of [['*632', 'c2.0.1.0', 'one'], ['*632', 'c2.1.0.1', 'both'], ['*333', 'c2.1.1.1', 'both'], ['*333', 'p3.021.210.102', 'none'], ['*532', 'c2.1.1.1', 'both'], ['*2223', 'c2.1.0.1.0', 'both']]) {
+    const got = corners(sig, text);
+    assert.ok(got && got.corners.length, `${sig} ${text}: taken`);
+    judge(sig, text, got);
+    const sorts = new Set(got.corners.map((c) => (c.lo && c.hi ? 'both' : c.lo || c.hi ? 'one' : 'none')));
+    assert.ok(sorts.has(want), `${sig} ${text}: a corner where ${want} of its mirrors cost (${[...sorts].join(', ')})`);
+  }
 });

@@ -267,6 +267,7 @@ all groups"* (23:44). Each ask got a tool for the print or the fault of that day
 | `tools/clocks-slide.mjs` (11 Dec) | every slider of every pre-coded hyperbolic surface, for the Clocks: the Ripples' steps, no browser |
 | `tools/clocks-sweep.mjs` (11 Dec) | the Clocks in a browser: 27 cases, his own views and one of each chart, each at rest, under a fast drag and a slow one, let go, and eight of them under Play |
 | `tools/steady.mjs` | every slider of one surface, given as an address; the Voronoi's rims |
+| `tools/tc-period.mjs` (10 Dec; 11 Dec 18:08) | Time + Color: the Jets' film against its assignment's law, a generator at a time, on the cases of a list; by hand, in real time. On 11 Dec: 11 cases of mirrors, turns and a slide on the plane, one on the sphere, two on the hyperbolic plane |
 | `tools/perf/play-all-views-gate.mjs` | Jets on 18 named surfaces (`24∞` and `3333` of his 7 Dec notes among them), Pebbles on 2 |
 | `tools/perf/ghosting-metric.mjs` | nine named cases in `chain`, `jets`, `pebbles`, `commas` |
 | `tools/perceptual-audit.mjs` | the whole catalogue by formula, for the Jets' sharpness; in a browser, a few named cases |

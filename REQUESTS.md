@@ -956,3 +956,174 @@ so both rates are unavailable, with no matching device and view yet. The paired 
 come from controlled Safari replays. A field comparison still needs real use of the new build.
 
 **Waiting for his look** on iPad Chrome, especially [532 Play](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&play=1), [*442](https://yaroslavvb.github.io/orbiflow/#k=*442&print=clocks&marks=0&v=-0.4856371_10.5710502_0) and [222×](https://yaroslavvb.github.io/orbiflow/#k=222x&p=01b.b2a&c=2.4_0_1_x0/3.6_0_0&chart=uhp&print=clocks&marks=0&v=1_2.1498458748_1.3607752451_-1.8968703749&dec=0).
+
+## Fri 11 Dec 2026, 18:08, spoken: on `3∗3` the blue jets are offset by the mirror's half period, the orange are not
+
+> Feedback for Orbiflow. I just selected a time symmetry for three star three. It's supposed to be one half offset
+> for the mirror, so the blue jets are correctly offset, but the orange jets are not. The time offsets are not
+> working correctly. So I think you need to do an in-depth evaluation of the time symmetry and, find, if there's any
+> problems. maybe, you maybe the problems can be fixed.
+
+**Telemetry**, 18:04 to 18:12 (31 episodes):
+
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · jets ·
+  plane, zoom 0.35 to 1, picture 1870x1738; 6 episodes, 46 skips, 5 pops, ghost 1.93, blurry; print-menu, turn,
+  ambient, drag
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · clocks
+  · plane, zoom 0.35 to 1.02, picture 1872x1740 and 1870x1738; 3 episodes, 2 skips, 0 pops, ghost 0.9; print-menu,
+  zoom-pinch, view
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · scrolls
+  · plane, zoom 1.05 to 2.68, picture 1872x1740; 2 episodes, 4 skips, 3 pops, ghost 0.9; zoom-pinch
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `2*2` · scrolls
+  · globe, zoom 0.5, picture 1872x1740; 1 episode, 9 skips, 1 pop, ghost 0.9, soft; zoom-pinch
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` ·
+  scrolls · globe, zoom 1, picture 1872x1740; 8 episodes, 44 skips, 1 pop, ghost 0.9, soft; surface-turn, view,
+  unfold, drag
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `2×` · chain ·
+  stereo, zoom 1, picture 1872x1740; 1 episode, 0 skips, 0 pops; idle-sleep (nobody at it)
+- and 2 more views
+- nearest to the note: episode 12116 on iPad · Chrome 159 · GPU, ended 18:08:06, `3*3` · jets · plane, 9 skips and 1
+  pop in 716 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3*3&print=jets&tc=t2.1.0&v=-1.6521265_0.3270302_0&eye=-1.708_0.032_1_-0.41
+  . Replay: `node tools/repro-episode.mjs 12116`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797041055000&bucketTo=1797041535000&compact=1&limit=200`
+
+**The build.** `bd53fdb`, of 15:57: his tab had not been loaded again. What he saw there is what `main` showed
+too: the Jets' nozzles had not changed since.
+
+**The class.** He asks for "an in-depth evaluation of the time symmetry". Two things, each for every case. Whether
+the picture has the law (carried by a generator, the picture is the picture that part of the period earlier): every
+kind of generator that can cost time, on the plane, the sphere and the hyperbolic plane. And where the law is
+hidden from the eye: every thing of the picture that stands on, or right beside, the points a symmetry that costs
+keeps in place (a corner on its mirrors; a jet beside a mirror), for every assignment a surface takes, and for
+colours as for time.
+
+**Found: the picture has the law.** `tools/tc-period.mjs`, on the mini, the page running in real time. "Carried"
+is how far the picture, carried by the generator, is from the picture that part of the period earlier; "apart" is
+how far two pictures half a period apart are, the scale to read it against (the mean difference of a pixel, of
+255). A symmetry that costs nothing reads 1.0 to 1.2: the measure's floor.
+
+| surface | generator | costs | carried | apart |
+| --- | --- | --- | --- | --- |
+| `3∗3` (his view) | mirror | ½ | 2.9 to 3.7 | 38 |
+| `∗632` | mirror | ½ | 2.4 | 28 |
+| `∗442` | mirror | ½ | 2.5 | 32 |
+| `∗333` | mirror | ½ | 2.9 | 33 |
+| `4∗2` | mirror | ½ | 3.9 | 33 |
+| `4∗2` | turn by a quarter | ½ | 3.5 | 37 |
+| `2∗22` | mirror | ½ | 3.0 | 42 |
+| `∗∗` | mirror | ½ | 2.6 | 55 |
+| `333` | turn by a third | ⅓ | 3.3 | 48 |
+| `2222` | half turn | ½ | 3.9 | 47 |
+| `o` | slide | ½ | 3.3 | 42 |
+| `3333` (hyperbolic) | turn by a third | ⅓ | 6.8 | 42 |
+| `∗532` (the sphere) | mirror | ½ | 5.8 | 30 |
+
+On his view the mirror image of the picture is the picture half a period earlier to 3 parts of 255, the orange
+jets with the rest. (Two rows of my list were of assignments no surface takes, a half on the five-fold turn of
+`532` and a half on one mirror alone of `∗2223`: the page refused them and ran the plain Jets, as it should.)
+
+**Found: why the orange jets looked wrong.** The orange jets are the corner's, `∗3`; the blue ones the cone
+point's, `3`. A mirror carries a cone point to another cone point: with half a period on the mirror the cone points
+are of two kinds, half a period apart, and that is seen. A corner lies on its mirrors, which carry it to itself:
+all the corners are of one kind, and must be. What is of two kinds there is the corner's six jets, one in each
+wedge, three and three by turns. But a corner's nozzle leans to one mirror of its wedge, a quarter of the way
+across, so that the jet and its image in that mirror run side by side as one plume. The six jets stood in three
+pairs, each pair one petal whose two halves took turns: every orange pinwheel looked like every other at every
+moment, as if the mirror cost nothing.
+
+**Built** (`src/jets.js`, `jetNozzles`). Under an assignment a corner's nozzle leans to a mirror of its wedge that
+costs such a plume nothing (no time; and a colour the mirror keeps, which is the colour the plume is given), if
+the wedge has one, and stands in the middle of the wedge if both cost. So round a corner two neighbouring jets of
+two kinds are a whole wedge apart, or one and a half. On his view the corner has six arms, evenly round it: three
+are at their brightest while the other three are dark, and half a period later the other three. Where neither
+mirror of a corner costs, and with no assignment, the nozzle stands where it stood.
+
+- **Every geometry, every assignment** (`test/tc-hold.test.js`, two tests; both fail on the nozzles as they
+  were). On 21 surfaces (`3∗3`, `∗333`, `4∗2`, `∗632`, `∗442`, `2∗22`, `∗2222` on the plane; `∗532`, `∗432`,
+  `∗332`, `∗226`, `2∗3` on the sphere; `∗237`, `∗2223`, `∗3333`, `3∗4`, `2∗33` on the hyperbolic plane; the
+  rosettes `∗2•`, `∗4•`, `∗5•`, `∗6•`), under every assignment of two times the surface takes: no corner's nozzle
+  stands nearer than half a wedge to a mirror that costs; where both cost it stands in the middle; where neither
+  costs it is the nozzle the surface has with no assignment. Colours likewise: a mirror that moves every colour on
+  costs (`∗632`, `∗333`, `∗532`, `∗2223` in two colours); the kaleidoscope `∗333` in three colours, each mirror
+  keeping one, is laid as it was, a plume of one colour across each mirror.
+- **On the page** (`tools/check.mjs`, a section of this note; 20 of 20, and 7 of 20 on the nozzles as they
+  were). The page's own account of its jets says where each stands and what part of the period it runs behind
+  (`orbiflow.jets()`: `uv`, `part`, and the piece's sides and symmetries). On his view, `∗333`, `4∗2`, `∗632`,
+  `∗442`, `∗632` in two colours, and `3∗3` with a third on its turn: no corner jet has for its nearest neighbour a
+  lone twin of another kind.
+- **The law, measured again** on the page with the nozzles moved:
+
+| surface | generator | costs | carried | apart |
+| --- | --- | --- | --- | --- |
+| `3∗3` (his view) | mirror | ½ | 3.1 | 38 |
+| `∗632` | mirror | ½ | 2.2 | 30 |
+| `∗442` | mirror | ½ | 2.8 | 31 |
+| `∗333` | mirror | ½ | 2.5 | 34 |
+| `4∗2` | mirror | ½ | 2.9 | 36 |
+| `2∗22` | mirror | ½ | 1.7 | 33 |
+| `∗2223` (hyperbolic), every mirror | mirror | ½ | 2.5 | 17 |
+| `∗532` (the sphere) | mirror | ½ | 5.8 | 38 |
+
+- **Seen** (stills on the mini, two moments half a period apart): his view; `∗237` and `∗2223` in the disc;
+  `∗532` and `∗432` on the globe; the rosettes `∗5•` (every mirror costs: the pinwheel is its own mirror image half
+  a period later) and `∗4•` (one of its two mirrors costs: the plumes along the other take turns, upright and
+  across); `∗632` with time and with two colours; `∗333` in three colours.
+
+**Looked at and left.** A mirror with no corner (`∗∗`, `22∗`, `2∗` on the globe). Its jet stands beside the
+mirror and blows straight away from it, and its image blows the other way: with half a period on the mirror the
+two are one S, one half lit while the other is dark, and they change over. That is seen. No surface with a cusp
+takes an assignment yet, so a corner at infinity was not looked at.
+
+**Narrowed, and why.** The measure of the law was not run on every surface of the list, and on the sphere and the
+hyperbolic plane it is of one surface each before and two after. The hold that keeps the fluid to the law was not
+changed.
+
+**Not tried.** His iPad; a phone; Safari.
+
+**His to judge.** That a corner's jets stand elsewhere once an offset is put on one of its mirrors (a quarter of
+a wedge away at most): the nozzles take their new places at once, and the ink already in the fluid stays where it
+is. And whether a mirror with no corner reads well enough as it is.
+
+**Waiting for his look.** On the iPad he spoke from:
+https://yaroslavvb.github.io/orbiflow/#k=3*3&print=jets&tc=t2.1.0&v=-1.6521265_0.3270302_0&eye=-1.708_0.032_1_-0.41
+(the orange pinwheels: six arms, three lit and three dark, changing over every three seconds).
+
+## Fri 11 Dec 2026, 18:09, spoken: the Clocks' commas have sharp corners; swirls instead
+
+> [Okay,|Feeding|Feedback] back for OrbiFlow. maybe the commas for the clocks animation, maybe the clocks can be
+> replaced with swirls. Right now, the clocks are kind of ugly, and when I zoom in, I see the edges, the sharp, the
+> sharp corners.
+
+**Telemetry**, 18:05 to 18:13 (36 episodes):
+
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · clocks
+  · plane, zoom 0.35 to 1.02, picture 1872x1740 and 1870x1738; 3 episodes, 2 skips, 0 pops, ghost 0.9; print-menu,
+  zoom-pinch, view
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · jets ·
+  plane, zoom 0.35 to 1, picture 1870x1738; 6 episodes, 46 skips, 5 pops, ghost 1.93, blurry; print-menu, turn,
+  ambient, drag
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `3*3` · scrolls
+  · plane, zoom 1.05 to 2.68, picture 1872x1740; 2 episodes, 4 skips, 3 pops, ghost 0.9; zoom-pinch
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `2*2` · scrolls
+  · globe, zoom 0.5, picture 1872x1740; 1 episode, 9 skips, 1 pop, ghost 0.9, soft; zoom-pinch
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` ·
+  scrolls · globe, zoom 1 to 1.71, picture 1872x1740; 11 episodes, 59 skips, 3 pops, ghost 0.9, soft; print-menu,
+  drag, surface-turn, view, unfold
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow: a commit of this repository), on GitHub Pages: `*532` · jets ·
+  globe, zoom 1.71, picture 1870x1738; 1 episode, 6 skips, 0 pops, soft; print-menu
+- and 4 more views
+- nearest to the note: episode 12122 on iPad · Chrome 159 · GPU, ended 18:09:48, `3*3` · clocks · plane, 2 skips and
+  0 pops in 486 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3*3&print=clocks&marks=0&tc=c2.1.0_t2.1.0&v=-1.3297713_-1.0100887_-0.330689&z=2.77&eye=-1.708_0.032_1_-0.41
+  . Replay: `node tools/repro-episode.mjs 12122`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797041147000&bucketTo=1797041627000&compact=1&limit=200`
+
+**The build.** `bd53fdb`, of 15:57. The Clocks have been the Scrolls' scroll, drawn as a smooth curve, since
+`8c36efe` (17:45 that day, on both hosts): the tab he spoke at had not been loaded again. Nothing was built for
+this note. What the scrolls are, and that they have no straight side at any zoom: the entry of 15:13 above.
+
+**Waiting for his look.** The same view after a reload, on the iPad he spoke from:
+https://yaroslavvb.github.io/orbiflow/#k=3*3&print=clocks&marks=0&tc=c2.1.0_t2.1.0&v=-1.3297713_-1.0100887_-0.330689&z=2.77&eye=-1.708_0.032_1_-0.41

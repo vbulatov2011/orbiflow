@@ -787,7 +787,7 @@ export function jetFrames(model, domain, sc = null) {
  * The nozzles of a surface, as frames in the plane the fluid's domain is drawn in (before folding): each
  * { kind, fi, J, sway, tilt, gain } with J the frame (origin where the ink enters, x axis the way it blows).
  */
-export function jetNozzles(model, domain, sc = null) {
+export function jetNozzles(model, domain, sc = null, tc = null) {
   if (!model || !domain || model.kind === 'B') return [];
   const K = domain.kind, step = STEP[K], sn = SINE[K], asn = ASINE[K];
   const { anchors, P2D } = anchorsIn(model, domain, sc);
@@ -829,9 +829,29 @@ export function jetNozzles(model, domain, sc = null) {
       const n = a.order, w = Math.PI / n, probe = Math.max(2.5 * r, 0.02);
       const onMirror = sameOrbit(domain, at(D, probe, 0.31 * w), at(D, probe, -0.31 * w));
       const lo = onMirror ? 0 : -w / 2, lean = clamp(TUNE.lean, 0.12, 0.5);
-      const turned = mirrored(domain, at(D, probe, lo + w / 2)) !== (det3(D) < 0);
+      let turned = mirrored(domain, at(D, probe, lo + w / 2)) !== (det3(D) < 0);
       // Avoid collapsing mirrored jets onto order-2 spherical 90-deg corners (fixes 2*2 / 3*2 saddle pinch).
-      const effLean = K === 'S' && n === 2 ? Math.max(lean, 0.44) : lean;
+      let effLean = K === 'S' && n === 2 ? Math.max(lean, 0.44) : lean;
+      // Under an assignment (Time + Color, `tc`: the surface's own piece, and the value of each of its copies). A
+      // corner's nozzle leans to one of its wedge's two mirrors, so that the jet and its image in that mirror run
+      // side by side as one plume. Where that mirror costs a part of the period, the two halves of the plume take
+      // turns, and the eye cannot tell them: every corner of the surface then looks like every other at every
+      // moment, as if the mirror cost nothing. (His note of Fri 11 Dec 2026, 18:08, of 3∗3 with half a period on
+      // its mirror: "the blue jets are correctly offset but the orange jets are not". The picture had the law, to 3
+      // of 255 where two moments half a period apart differ by 38; the corner's six jets stood in three pairs.)
+      // Where it moves every colour on, the plume is of two colours. So the nozzle leans to a mirror that costs such
+      // a plume nothing, if its wedge has one, and stands in the middle of the wedge if both cost: the jets round
+      // the corner that are of two kinds are then a wedge apart or more, and take turns in plain sight.
+      if (tc) {
+        const near = 0.5 * fit(Math.sin((1 - effLean) * w), slim(n)).rho, own = tcLocate(tc, at(D, near, lo + w / 2)).vi;
+        // (what the mirror between this wedge and the next one costs a plume along it: the next copy's value, as
+        // this copy sees it. A colour that the mirror keeps costs nothing: such a plume is given it, tcNozzles.)
+        const costs = (ang) => { const v = tc.vals[tc.mul[tc.inv[own] * tc.N + tcLocate(tc, at(D, near, ang)).vi]]; return v.t !== 0 || !v.p.some((x, c) => x === c); };
+        const costsLo = costs(lo - w / 2), costsHi = costs(lo + 1.5 * w);
+        if (costsLo && costsHi) effLean = 0.5;
+        else if (costsLo) turned = true;
+        else if (costsHi) turned = false;
+      }
       const { rj, rho } = fit(Math.sin((1 - effLean) * w), slim(n));
       push(polar(D, rho, lo + (turned ? 1 - effLean : effLean) * w, (turned ? -1 : 1) * (effLean < 0.5 ? TUNE.slant : 0)), { radius: rj, sway: Math.min(0.55, 0.42 * w + 0.12), gain: 1, wells: well, wedge: [lo, w] });
     } else if (a.kind === 'cusp' && K === 'H') {
@@ -940,7 +960,7 @@ export function buildJets(model, domain, sc = null) {
   // (a colouring or a timing is on: the nozzles are those of the surface's own piece, each laid once in every copy
   // of it that the fluid's piece holds)
   const tc = domain.tc || null;
-  const nozzles = tc ? tcNozzles(tc, jetNozzles(model, tc.base, sc)) : jetNozzles(model, domain, sc);
+  const nozzles = tc ? tcNozzles(tc, jetNozzles(model, tc.base, sc, tc)) : jetNozzles(model, domain, sc);
   const maxJets = tc ? TC_MAX_JETS : MAX_JETS, maxWells = tc ? TC_MAX_WELLS : MAX_WELLS;
   const lost = [];
   const sym = K === 'H' && domain.colorSym ? domain.colorSym : null;
