@@ -8,12 +8,12 @@
   "window": {
    "from": "2026-11-24",
    "to": "2026-12-11",
-   "until": "2026-12-11T15:50:00-08:00",
+   "until": "2026-12-12T06:05:07-08:00",
    "days": 18
   },
   "pin": {
-   "animated-groups-fable": "0716fa75d637de97efd9b855c4e8e0ec43de7f4e",
-   "orbiflow": "393dedc256aa8871a527d80071b5e22105d95da4"
+   "animated-groups-fable": "ec97f9fd73343bb74b5513773df1ef7b2fd7bd58",
+   "orbiflow": "83f1eaefc3225020134b18b83f802cb3730465c6"
   },
   "repositories": {
    "animated-groups-fable": "https://github.com/yaroslavvb/animated-groups-fable",
@@ -23,23 +23,23 @@
    {
     "name": "Design principles (written Fri 11 Dec 2026 from the asks that kept coming back), the copy kept up to date in Orbiflow's repository",
     "url": "https://github.com/yaroslavvb/orbiflow/blob/main/DESIGN_PRINCIPLES.md",
-    "pinned": "https://github.com/yaroslavvb/orbiflow/blob/393dedc256aa8871a527d80071b5e22105d95da4/DESIGN_PRINCIPLES.md"
+    "pinned": "https://github.com/yaroslavvb/orbiflow/blob/83f1eaefc3225020134b18b83f802cb3730465c6/DESIGN_PRINCIPLES.md"
    },
    {
     "name": "Orbiflow's quality guidelines (the perceptual gates every rendering change must clear, drawn from the regressions that kept coming back)",
     "url": "https://github.com/yaroslavvb/orbiflow/blob/main/QUALITY_GUIDELINES.md",
-    "pinned": "https://github.com/yaroslavvb/orbiflow/blob/393dedc256aa8871a527d80071b5e22105d95da4/QUALITY_GUIDELINES.md"
+    "pinned": "https://github.com/yaroslavvb/orbiflow/blob/83f1eaefc3225020134b18b83f802cb3730465c6/QUALITY_GUIDELINES.md"
    },
    {
     "name": "The same principles as first written, in animated-groups-fable, whose page was frozen when Orbiflow took it",
     "url": "https://github.com/yaroslavvb/animated-groups-fable/blob/main/standalone/fenchel-nielsen/DESIGN_PRINCIPLES.md",
-    "pinned": "https://github.com/yaroslavvb/animated-groups-fable/blob/0716fa75d637de97efd9b855c4e8e0ec43de7f4e/standalone/fenchel-nielsen/DESIGN_PRINCIPLES.md"
+    "pinned": "https://github.com/yaroslavvb/animated-groups-fable/blob/ec97f9fd73343bb74b5513773df1ef7b2fd7bd58/standalone/fenchel-nielsen/DESIGN_PRINCIPLES.md"
    }
   ],
   "final_app": {
    "repository": "https://github.com/yaroslavvb/orbiflow",
-   "commit": "393dedc256aa8871a527d80071b5e22105d95da4",
-   "tree": "https://github.com/yaroslavvb/orbiflow/tree/393dedc256aa8871a527d80071b5e22105d95da4",
+   "commit": "83f1eaefc3225020134b18b83f802cb3730465c6",
+   "tree": "https://github.com/yaroslavvb/orbiflow/tree/83f1eaefc3225020134b18b83f802cb3730465c6",
    "branch": "main",
    "site": "https://yaroslavvb.github.io/orbiflow/",
    "note": "the record ends at this commit; the main branch is where the app went after"
@@ -50,7 +50,7 @@
    "3. A prompt's session has a tier (session.tier): \"core\" sessions built the app itself, \"support\" sessions made a tool, a measure or a test page for it, and \"roots\" sessions worked on the pages it grew out of. The core prompts are the app; take the others where they help it.",
    "4. A voice note is feedback on the app as it stood when he spoke it, on the device and build named where the page knows them: if your app already does what it asks, move on.",
    "5. The commits are what an earlier model did with the ask, not the answer: read them to see what was meant, then do it your own way, better where you can.",
-   "6. The app this record ends at is Orbiflow at commit 393dedc2 (https://github.com/yaroslavvb/orbiflow/tree/393dedc256aa8871a527d80071b5e22105d95da4) (final_app): compare yours with it, on a phone, an iPad and a desktop, at 60 Hz. Orbiflow's main branch (https://github.com/yaroslavvb/orbiflow) is where the app went after the record ends."
+   "6. The app this record ends at is Orbiflow at commit 83f1eaef (https://github.com/yaroslavvb/orbiflow/tree/83f1eaefc3225020134b18b83f802cb3730465c6) (final_app): compare yours with it, on a phone, an iPad and a desktop, at 60 Hz. Orbiflow's main branch (https://github.com/yaroslavvb/orbiflow) is where the app went after the record ends."
   ],
   "fields": {
    "seq": "the ask's place in time order, from 1",
@@ -70,23 +70,23 @@
    "build": "the build of the app on that device (a commit id, sometimes with a date), null where unknown"
   },
   "counts": {
-   "asks": 964,
-   "prompts": 487,
-   "voice_notes": 477,
-   "with_commits": 624,
-   "commits_linked": 524,
-   "commits_in_window": 527,
-   "sessions": 85,
+   "asks": 1053,
+   "prompts": 511,
+   "voice_notes": 542,
+   "with_commits": 717,
+   "commits_linked": 596,
+   "commits_in_window": 616,
+   "sessions": 93,
    "prompts_by_tier": {
     "roots": 126,
-    "core": 289,
-    "support": 72
+    "core": 305,
+    "support": 80
    },
-   "words_null": 20,
+   "words_null": 23,
    "verdicts": 202,
    "with_device": 232
   },
-  "generated": "2026-12-11T20:46:35-08:00"
+  "generated": "2026-12-12T06:47:04-08:00"
  },
  "asks": [
   {
@@ -16870,7 +16870,17 @@
    "direction": "features",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "short": "0572910d",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "subject": "Four notes from the iPad: the title alone, no rest at an uncut tile, the globe turns about itself, tabs for the cuts",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
    "verdict": null,
    "device": "iPad · Chrome 158 · GPU",
    "build": null
@@ -18464,6 +18474,15 @@
      "subject": "Fenchel-Nielsen: fix voice-note visual fidelity, 60 Hz drag smoothness, and telemetry metrics",
      "how": "verdict",
      "via": "read-back"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "short": "919b0f24",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "subject": "Fix sphere Pebbles Play sharpness, Peirce reporting, UHP high-altitude ceiling/switch, lab parity, and device lock guards",
+     "how": "commit-body",
+     "via": "message"
     }
    ],
    "verdict": "partly built",
@@ -18482,7 +18501,26 @@
    "direction": "speed",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "3678dec15912f61d6cfacca6a4de2b151346920e",
+     "short": "3678dec1",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/3678dec15912f61d6cfacca6a4de2b151346920e",
+     "subject": "Telemetry: 3D ghosting across all panes, zoom/Safari skips, Spacesheep flush & traces, dead-presses CLI",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "short": "919b0f24",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "subject": "Fix sphere Pebbles Play sharpness, Peirce reporting, UHP high-altitude ceiling/switch, lab parity, and device lock guards",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
    "verdict": "not built",
    "device": "macOS 26 · Chrome 158 · M5 Max",
    "build": "ac1f7bc4@20261207-1705"
@@ -23592,7 +23630,17 @@
    "direction": "speed",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "short": "919b0f24",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "subject": "Fix sphere Pebbles Play sharpness, Peirce reporting, UHP high-altitude ceiling/switch, lab parity, and device lock guards",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
    "verdict": "not built",
    "device": "iPad · Chrome 158 · GPU",
    "build": "87e2f8f"
@@ -24348,6 +24396,15 @@
      "subject": "Fenchel-Nielsen: fix voice-note visual fidelity, 60 Hz drag smoothness, and telemetry metrics",
      "how": "verdict",
      "via": "read-back"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "short": "919b0f24",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "subject": "Fix sphere Pebbles Play sharpness, Peirce reporting, UHP high-altitude ceiling/switch, lab parity, and device lock guards",
+     "how": "commit-body",
+     "via": "message"
     }
    ],
    "verdict": "partly built",
@@ -27435,7 +27492,17 @@
    "direction": "speed",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "761711c5b1fee8aa60d548da8c882d9a4d6f3ee3",
+     "short": "761711c5",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/761711c5b1fee8aa60d548da8c882d9a4d6f3ee3",
+     "subject": "perf(jets,gpu): PowerVR D-Series mobile_low, FBO pooling, 532 sphere zoom passes, anti-thrash governor, and UHP top sharpness",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
    "verdict": "not built",
    "device": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
    "build": "01fd7cd"
@@ -27452,7 +27519,17 @@
    "direction": "look",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "short": "8eeb505a",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "subject": "The older check of a turn generator's overlay asks for the mark he asks for now, not the dot in a ring",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
    "verdict": "not built",
    "device": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
    "build": "01fd7cd"
@@ -27487,6 +27564,15 @@
      "subject": "build: fenchel-nielsen bundles (f8e7e847)",
      "how": "commit-body",
      "via": "builds f8e7e847"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "short": "8eeb505a",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "subject": "The older check of a turn generator's overlay asks for the mark he asks for now, not the dot in a ring",
+     "how": "commit-body",
+     "via": "message-range"
     }
    ],
    "verdict": "not built",
@@ -27523,6 +27609,15 @@
      "subject": "build: fenchel-nielsen bundles (f8e7e847)",
      "how": "commit-body",
      "via": "builds f8e7e847"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "short": "8eeb505a",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "subject": "The older check of a turn generator's overlay asks for the mark he asks for now, not the dot in a ring",
+     "how": "commit-body",
+     "via": "message-range"
     }
    ],
    "verdict": "not built",
@@ -27852,7 +27947,26 @@
    "direction": "math",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": "iPad · Chrome 158 · GPU",
    "build": "5a467dc"
@@ -27869,7 +27983,26 @@
    "direction": "look",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": "iPad · Chrome 158 · GPU",
    "build": "5a467dc"
@@ -27886,7 +28019,26 @@
    "direction": "look",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": "iPad · Chrome 158 · GPU",
    "build": "5a467dc"
@@ -27903,7 +28055,26 @@
    "direction": "look",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": "iPad · Chrome 158 · GPU",
    "build": "15f06a2"
@@ -27954,6 +28125,51 @@
      "subject": "Fenchel-Nielsen: the checks of the cusp Unfold take the catalogue's own entries; the older check that said 23∞ has no key says so no more",
      "how": "transcript",
      "via": "push"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "8c36efe58f6217b6d3dec3e105ae20918911038b",
+     "short": "8c36efe5",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8c36efe58f6217b6d3dec3e105ae20918911038b",
+     "subject": "The Clocks' second version: the Scrolls' scroll, a shutter, every chart, Play; a rosette's generators; no stretch at a change of offsets",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "transcript",
+     "via": "builds afc0be9c"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c9ab11c6a78613a4a6cf804442c6d5288050a0ff",
+     "short": "c9ab11c6",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c9ab11c6a78613a4a6cf804442c6d5288050a0ff",
+     "subject": "Stamp built Orbiflow release artifacts (8c36efe)",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "ca074460c26e87377cfcac70a361048e4b743363",
+     "short": "ca074460",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/ca074460c26e87377cfcac70a361048e4b743363",
+     "subject": "Fenchel-Nielsen notes: the Clocks' second version is live here and in Orbiflow",
+     "how": "transcript",
+     "via": "command"
     }
    ]
   },
@@ -28137,7 +28353,26 @@
    "direction": "look",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": "iPad · Chrome 158 · GPU",
    "build": "15f06a2"
@@ -28242,6 +28477,24 @@
      "subject": "build: fenchel-nielsen bundles (0e9cc3b2)",
      "how": "commit-body",
      "via": "builds 0e9cc3b2"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
     }
    ],
    "verdict": null,
@@ -28260,7 +28513,35 @@
    "direction": "look",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "ad2bddd8645389ee877eb6b722d7ae7486daee02",
+     "short": "ad2bddd8",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/ad2bddd8645389ee877eb6b722d7ae7486daee02",
+     "subject": "Isolate OVERNIGHT_TRACES from TELEMETRY_TRACES and fix 2*2 globe chart & 3333 clocks marks=0",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
    "verdict": null,
    "device": "iPad · Chrome 158 · GPU",
    "build": "15f06a2"
@@ -28313,7 +28594,26 @@
    "direction": "speed",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
    "build": "5a467dc"
@@ -28330,7 +28630,26 @@
    "direction": "features",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": "iPad · Chrome 158 · GPU",
    "build": "15f06a2"
@@ -28389,7 +28708,26 @@
    "direction": "speed",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": null,
    "build": null
@@ -28406,7 +28744,26 @@
    "direction": "speed",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": null,
    "build": null
@@ -28508,6 +28865,33 @@
      "subject": "build: fenchel-nielsen bundles (0e9cc3b2)",
      "how": "commit-body",
      "via": "builds 0e9cc3b2"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "bd53fdb6349a44dc3d48c12824bbaf1874f09c89",
+     "short": "bd53fdb6",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/bd53fdb6349a44dc3d48c12824bbaf1874f09c89",
+     "subject": "Remove the Geodesics print at his word; pin his approval of the Time + Color and Viscosity icons and of what a gray period says",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "7b25d335f09eb9468e0582e08d144d3b97f23bd3",
+     "short": "7b25d335",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/7b25d335f09eb9468e0582e08d144d3b97f23bd3",
+     "subject": "Fenchel-Nielsen: the Geodesics print removed at his word, as in Orbiflow; his approval of the two icons and of what a gray period says pinned as a test",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "004cbd0b1046b35eae6c94f6c72b30b1edc15362",
+     "short": "004cbd0b",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/004cbd0b1046b35eae6c94f6c72b30b1edc15362",
+     "subject": "build: fenchel-nielsen bundles (7b25d335)",
+     "how": "commit-body",
+     "via": "builds 7b25d335"
     }
    ],
    "verdict": null,
@@ -28802,7 +29186,17 @@
     "title": "This page, and a daily look at the page's frame skips on his devices",
     "tier": "core"
    },
-   "commits": []
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "6e4227d9e7591ef9af0cd08e0d2af135f62e0d90",
+     "short": "6e4227d9",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6e4227d9e7591ef9af0cd08e0d2af135f62e0d90",
+     "subject": "README and AGENTS.md: The making of Orbiflow, linked, and docs/making-of/ is generated",
+     "how": "transcript",
+     "via": "command"
+    }
+   ]
   },
   {
    "seq": 952,
@@ -28823,7 +29217,53 @@
     "title": "Prints and Unfold: one-scale Jets, Geodesics, Ripples, Unfold on hyperbolic surfaces and handles, the colours of *238c",
     "tier": "core"
    },
-   "commits": []
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "bd53fdb6349a44dc3d48c12824bbaf1874f09c89",
+     "short": "bd53fdb6",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/bd53fdb6349a44dc3d48c12824bbaf1874f09c89",
+     "subject": "Remove the Geodesics print at his word; pin his approval of the Time + Color and Viscosity icons and of what a gray period says",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "7de961c7b1e1cab6011c5feb270e1f79402c0bbf",
+     "short": "7de961c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/7de961c7b1e1cab6011c5feb270e1f79402c0bbf",
+     "subject": "Stamp built Orbiflow release artifacts (bd53fdb)",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "7b25d335f09eb9468e0582e08d144d3b97f23bd3",
+     "short": "7b25d335",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/7b25d335f09eb9468e0582e08d144d3b97f23bd3",
+     "subject": "Fenchel-Nielsen: the Geodesics print removed at his word, as in Orbiflow; his approval of the two icons and of what a gray period says pinned as a test",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "004cbd0b1046b35eae6c94f6c72b30b1edc15362",
+     "short": "004cbd0b",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/004cbd0b1046b35eae6c94f6c72b30b1edc15362",
+     "subject": "build: fenchel-nielsen bundles (7b25d335)",
+     "how": "transcript",
+     "via": "builds 7b25d335"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "4a6700a6bc2f160719d971edbbec34b4d1d86d21",
+     "short": "4a6700a6",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/4a6700a6bc2f160719d971edbbec34b4d1d86d21",
+     "subject": "Fenchel-Nielsen notes: the Geodesics' removal is live here and in Orbiflow",
+     "how": "transcript",
+     "via": "push"
+    }
+   ]
   },
   {
    "seq": 953,
@@ -28877,7 +29317,35 @@
    "direction": "look",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "8c36efe58f6217b6d3dec3e105ae20918911038b",
+     "short": "8c36efe5",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8c36efe58f6217b6d3dec3e105ae20918911038b",
+     "subject": "The Clocks' second version: the Scrolls' scroll, a shutter, every chart, Play; a rosette's generators; no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": null,
    "build": null
@@ -28894,7 +29362,35 @@
    "direction": "speed",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "8c36efe58f6217b6d3dec3e105ae20918911038b",
+     "short": "8c36efe5",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8c36efe58f6217b6d3dec3e105ae20918911038b",
+     "subject": "The Clocks' second version: the Scrolls' scroll, a shutter, every chart, Play; a rosette's generators; no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": null,
    "build": null
@@ -28911,7 +29407,35 @@
    "direction": "features",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "short": "afc0be9c",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/afc0be9c7ee0ce62d6c197dafc758ab478192e34",
+     "subject": "Fenchel-Nielsen: the Clocks' second version (the Scrolls' scroll, a shutter, every chart, Play), his notes of the afternoon on them, a rosette's generators, no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "8c36efe58f6217b6d3dec3e105ae20918911038b",
+     "short": "8c36efe5",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8c36efe58f6217b6d3dec3e105ae20918911038b",
+     "subject": "The Clocks' second version: the Scrolls' scroll, a shutter, every chart, Play; a rosette's generators; no stretch at a change of offsets",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "short": "110b4616",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/110b461658f4cfdadaaefcc13c7b73ae380099e5",
+     "subject": "build: fenchel-nielsen bundles (afc0be9c)",
+     "how": "commit-body",
+     "via": "builds afc0be9c"
+    }
+   ],
    "verdict": null,
    "device": null,
    "build": null
@@ -28991,7 +29515,44 @@
    "direction": "eng",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "f7ce00b4266e874a43a7f77a0919b3835f97d5ec",
+     "short": "f7ce00b4",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/f7ce00b4266e874a43a7f77a0919b3835f97d5ec",
+     "subject": "Telemetry: Orbiflow is a page of its own, and the collector links to it",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "161e072c73d7710afc08261207d84233af902356",
+     "short": "161e072c",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/161e072c73d7710afc08261207d84233af902356",
+     "subject": "Telemetry: Orbiflow reports as a page of its own",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "ce24481085bb533caf76f96f8f8f00577f00ea94",
+     "short": "ce244810",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/ce24481085bb533caf76f96f8f8f00577f00ea94",
+     "subject": "Telemetry: a check that both hosts report, and the record of his answer",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "cfdc926d3100b45cd4dc548953dc09b5416484b3",
+     "short": "cfdc926d",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/cfdc926d3100b45cd4dc548953dc09b5416484b3",
+     "subject": "Working without him: the rules, the queue of open work, the ratchet's first baseline",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
    "verdict": null,
    "device": null,
    "build": null
@@ -29008,7 +29569,17 @@
    "direction": "speed",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "f383d75755e798b835989af0c6eeefa85aeb368c",
+     "short": "f383d757",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f383d75755e798b835989af0c6eeefa85aeb368c",
+     "subject": "Tools for working without him: the ratchet, his screens, the contact sheet, a commit's two lines",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
    "verdict": null,
    "device": null,
    "build": null
@@ -29025,7 +29596,26 @@
    "direction": "look",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "31eafdb9b0fc672490e4f87d270f4a2df42de5f7",
+     "short": "31eafdb9",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/31eafdb9b0fc672490e4f87d270f4a2df42de5f7",
+     "subject": "Time + Color: a turn generator is drawn as the mark of its order, with tails that point the way it turns",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "short": "8eeb505a",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "subject": "The older check of a turn generator's overlay asks for the mark he asks for now, not the dot in a ring",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
    "verdict": null,
    "device": null,
    "build": null
@@ -29042,7 +29632,26 @@
    "direction": "look",
    "intent": "fix",
    "session": null,
-   "commits": [],
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "cfb7762a1987c727e25465b5a0e99b1c0bd6485a",
+     "short": "cfb7762a",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/cfb7762a1987c727e25465b5a0e99b1c0bd6485a",
+     "subject": "The Commas: a comma is cut into triangles rung by rung, so no facet stands across it in the half plane",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "8495b55c181e65bbd4a2a9fc330eb378193ec9ca",
+     "short": "8495b55c",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8495b55c181e65bbd4a2a9fc330eb378193ec9ca",
+     "subject": "Stamp built Orbiflow release artifacts (cfb7762)",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
    "verdict": null,
    "device": null,
    "build": null
@@ -29067,6 +29676,3613 @@
     "tier": "support"
    },
    "commits": []
+  },
+  {
+   "seq": 965,
+   "id": "p-9b9cfed6-1211-1551",
+   "ts": "2026-12-11T15:51:13-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "yes, REQUESTS stays a practice in orbiflow. And also, awareness of telemetry should also be there. So when I'm doing performance optimization updates or looking at my voice notes, the voice notes will now be prefixed with \"requests for Orbiflow\", the voice notes need to be linked with telemetry.",
+   "shown": "full",
+   "summary": "Keep the requests log in Orbiflow, and link each voice note with its telemetry",
+   "direction": "eng",
+   "intent": "steer",
+   "session": {
+    "key": "claude-code:9b9cfed6-cb62-571d-85c5-166955b35bd9",
+    "short": "9b9cfed6",
+    "url": "https://spacesheep.dev/sessions/claude-code/9b9cfed6-cb62-571d-85c5-166955b35bd9",
+    "harness": "Claude Code",
+    "title": "Design principles from the asks that kept coming back, carried into Orbiflow's repository",
+    "tier": "core"
+   },
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "e480ec36e15dde0f70bcb777534809e3eba2d9f8",
+     "short": "e480ec36",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/e480ec36e15dde0f70bcb777534809e3eba2d9f8",
+     "subject": "His notes linked with the telemetry; REQUESTS.md as his rule",
+     "how": "transcript",
+     "via": "push"
+    }
+   ]
+  },
+  {
+   "seq": 966,
+   "id": "p-214b1565-1211-1552",
+   "ts": "2026-12-11T15:52:42-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "/swarm analyze which of the cataloged orbifolds have a corresponding \"unfold\" functionality, and analyze in which categories it would make sense to add unfolding.",
+   "shown": "full",
+   "summary": "Swarm: which catalog orbifolds can unfold, and in which categories to add unfolding",
+   "direction": "features",
+   "intent": "question",
+   "session": {
+    "key": "antigravity:214b1565-dcc6-4e94-beee-aa676771003a",
+    "short": "214b1565",
+    "url": "https://spacesheep.dev/sessions/antigravity/214b1565-dcc6-4e94-beee-aa676771003a",
+    "harness": "Antigravity",
+    "title": "A question: the state of Orbiflow's repository",
+    "tier": "support"
+   },
+   "commits": []
+  },
+  {
+   "seq": 967,
+   "id": "p-74547ceb-1211-1554",
+   "ts": "2026-12-11T15:54:08-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "By the way, I'm renaming everything Orbiflow, so rename it from Fenchel–Nielsen to Orbiflow, and make sure it's included in the new Orbiflow repo.",
+   "shown": "full",
+   "summary": "Rename everything from Fenchel–Nielsen to Orbiflow, and include it in the new repository",
+   "direction": "eng",
+   "intent": "steer",
+   "session": {
+    "key": "claude-code:74547ceb-b5ea-56b7-ae87-56236394ed43",
+    "short": "74547ceb",
+    "url": "https://spacesheep.dev/sessions/claude-code/74547ceb-b5ea-56b7-ae87-56236394ed43",
+    "harness": "Claude Code",
+    "title": "This page, and a daily look at the page's frame skips on his devices",
+    "tier": "core"
+   },
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "b74edfeb4bdb65a2c2eeda4b02879281db9b7736",
+     "short": "b74edfeb",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/b74edfeb4bdb65a2c2eeda4b02879281db9b7736",
+     "subject": "Reports: a public copy of the meta-analysis \"why you find the problems before the checks do\"",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6e4227d9e7591ef9af0cd08e0d2af135f62e0d90",
+     "short": "6e4227d9",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6e4227d9e7591ef9af0cd08e0d2af135f62e0d90",
+     "subject": "README and AGENTS.md: The making of Orbiflow, linked, and docs/making-of/ is generated",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ]
+  },
+  {
+   "seq": 968,
+   "id": "n-1211-155507",
+   "ts": "2026-12-11T15:55:07-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "When I'm spinning, sometimes we feel the generators turn off. the generators off, properly when when I'm in the boost",
+   "shown": "full",
+   "summary": "Says the generators sometimes turn off while he spins; they should turn off properly",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 969,
+   "id": "n-1211-161241",
+   "ts": "2026-12-11T16:12:41-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I think I need a daily, I need a daily thing which tests overnight my latest Orbiflow on all accessible devices. I'm going to keep my, thing plugged in. So basically, I want to test and look at all the ghosts, look at all the ghosting. I want to make sure there is no ghosting or jerking if I'm doing, if I'm pressing play at 4x the speed. So I need to make sure I'm working towards eliminating problems there.",
+   "shown": "full",
+   "summary": "Test Orbiflow overnight on every reachable device: no ghosting or jerks under Play at 4×",
+   "direction": "speed",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "short": "919b0f24",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "subject": "Fix sphere Pebbles Play sharpness, Peirce reporting, UHP high-altitude ceiling/switch, lab parity, and device lock guards",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "04d6654132467830da43444677fdb0004bec1c7f",
+     "short": "04d66541",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/04d6654132467830da43444677fdb0004bec1c7f",
+     "subject": "Orbiflow: the state of jerk, daily, in tools/jerk-daily, with an overnight Play at 4x lab",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 970,
+   "id": "p-e3fe0da3-1211-1615",
+   "ts": "2026-12-11T16:15:50-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "I have an analysis of […] which was done by https://spacesheep.dev/sessions/antigravity/d0d869fd-104a-48fd-983d-4a78160762e2 session. Do an in-depth investigation and try to propose potential solutions. File an issue with the details on spacesheep.dev[…] .",
+   "shown": "full",
+   "summary": "Investigate why the page skips more on spacesheep, propose fixes, and file an issue there",
+   "direction": "speed",
+   "intent": "question",
+   "session": {
+    "key": "claude-code:e3fe0da3-9d1c-5927-9cda-98737dab19bd",
+    "short": "e3fe0da3",
+    "url": "https://spacesheep.dev/sessions/claude-code/e3fe0da3-9d1c-5927-9cda-98737dab19bd",
+    "harness": "Claude Code",
+    "title": "Why a space skips frames on Android: found with the app, filed with spacesheep",
+    "tier": "support"
+   },
+   "commits": []
+  },
+  {
+   "seq": 971,
+   "id": "p-7eacb07a-1211-1636",
+   "ts": "2026-12-11T16:36:08-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "Borrow focus briefly",
+   "shown": "full",
+   "summary": "Chooses to let the tests borrow the focus briefly",
+   "direction": "eng",
+   "intent": "steer",
+   "session": {
+    "key": "claude-code:7eacb07a-49d0-461c-b95a-e7fc8552d4e2",
+    "short": "7eacb07a",
+    "url": "https://spacesheep.dev/sessions/claude-code/7eacb07a-49d0-461c-b95a-e7fc8552d4e2",
+    "harness": "Claude Code",
+    "title": "Safari stops taking the focus while the A/B lab measures the page on the M5",
+    "tier": "support"
+   },
+   "commits": []
+  },
+  {
+   "seq": 972,
+   "id": "n-1211-163803",
+   "ts": "2026-12-11T16:38:03-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "when I'm doing my evaluation steps, when I go through and click everything, make sure my paths are recorded so that if there's something missing in the automatic tests, I'm able to reconstruct it from the telemetry. So when I'm doing my passes, I ideally want to automate everything I'm doing and check it automatically.",
+   "shown": "full",
+   "summary": "Record his clicks and paths in the telemetry, so his checking passes can become automatic tests",
+   "direction": "eng",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "3678dec15912f61d6cfacca6a4de2b151346920e",
+     "short": "3678dec1",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/3678dec15912f61d6cfacca6a4de2b151346920e",
+     "subject": "Telemetry: 3D ghosting across all panes, zoom/Safari skips, Spacesheep flush & traces, dead-presses CLI",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 973,
+   "id": "n-1211-163853",
+   "ts": "2026-12-11T16:38:53-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I want to redesign the layout on, horizontal surfaces like iPad to use the whole space. For the sphere, it doesn't do much difference, but if I'm, visualizing like upper half plane, so the upper half plane, I can really use up the whole space and the OrbiFlow, control can be on the top right, maybe with the opacity similar to the opacity of the current catalog card. so for instance, in the upper half plane, it will already be using the whole screen. And then I can press the full screen. It will go even bigger.",
+   "shown": "full",
+   "summary": "On a wide screen like the iPad, let the pattern fill it, controls over the corner",
+   "direction": "look",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "3678dec15912f61d6cfacca6a4de2b151346920e",
+     "short": "3678dec1",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/3678dec15912f61d6cfacca6a4de2b151346920e",
+     "subject": "Telemetry: 3D ghosting across all panes, zoom/Safari skips, Spacesheep flush & traces, dead-presses CLI",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 974,
+   "id": "n-1211-164018",
+   "ts": "2026-12-11T16:40:18-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Yeah, and I think, switching to shape visualization from pattern to shape right now. The pattern visualizations have a play, reload, and full screen. I think I should still have the same, three buttons. the reload one just puts it in the standard location.",
+   "shown": "full",
+   "summary": "Give the shape view the pattern's three buttons: play, reload and full screen",
+   "direction": "look",
+   "intent": "new",
+   "session": null,
+   "commits": [],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 975,
+   "id": "n-1211-164055",
+   "ts": "2026-12-11T16:40:55-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I'm looking at 3333, the upper half plane. right now there is a black strip at the bottom. I think the position can be changed so that I don't have this strip",
+   "shown": "full",
+   "summary": "Says 3333's half-plane has a black strip at the bottom; move the view to hide it",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 976,
+   "id": "p-214b1565-1211-1643",
+   "ts": "2026-12-11T16:43:58-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "create a spacesheep.dev page with unfolding analysis, call it \"The State of Unfolding\"",
+   "shown": "full",
+   "summary": "Publish the unfolding analysis as a page called The State of Unfolding",
+   "direction": "share",
+   "intent": "new",
+   "session": {
+    "key": "antigravity:214b1565-dcc6-4e94-beee-aa676771003a",
+    "short": "214b1565",
+    "url": "https://spacesheep.dev/sessions/antigravity/214b1565-dcc6-4e94-beee-aa676771003a",
+    "harness": "Antigravity",
+    "title": "A question: the state of Orbiflow's repository",
+    "tier": "support"
+   },
+   "commits": []
+  },
+  {
+   "seq": 977,
+   "id": "n-1211-171711",
+   "ts": "2026-12-11T17:17:11-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "the telemetry tool. it should only be viewable by me, so hard code the existing devices I opened this from. And for other devices, open, Gatekeeper based on, yeah, Gatekeeper using a password. Password. Use the password […] , […] . And also,",
+   "shown": "full",
+   "summary": "Make the telemetry viewable by him alone: his own devices, and a password on others",
+   "direction": "eng",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 978,
+   "id": "p-9b9cfed6-1211-1726",
+   "ts": "2026-12-11T17:26:42-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "Yes, the report Orbiflow has a page of its own, so the collector can link to it. Make sure that, for both SpaceSheep and regular GitHub, the telemetry is being logged.[…] ",
+   "shown": "full",
+   "summary": "Report Orbiflow as a page of its own, and log visits on both hosts",
+   "direction": "eng",
+   "intent": "steer",
+   "session": {
+    "key": "claude-code:9b9cfed6-cb62-571d-85c5-166955b35bd9",
+    "short": "9b9cfed6",
+    "url": "https://spacesheep.dev/sessions/claude-code/9b9cfed6-cb62-571d-85c5-166955b35bd9",
+    "harness": "Claude Code",
+    "title": "Design principles from the asks that kept coming back, carried into Orbiflow's repository",
+    "tier": "core"
+   },
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "f7ce00b4266e874a43a7f77a0919b3835f97d5ec",
+     "short": "f7ce00b4",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/f7ce00b4266e874a43a7f77a0919b3835f97d5ec",
+     "subject": "Telemetry: Orbiflow is a page of its own, and the collector links to it",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "161e072c73d7710afc08261207d84233af902356",
+     "short": "161e072c",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/161e072c73d7710afc08261207d84233af902356",
+     "subject": "Telemetry: Orbiflow reports as a page of its own",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "ce24481085bb533caf76f96f8f8f00577f00ea94",
+     "short": "ce244810",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/ce24481085bb533caf76f96f8f8f00577f00ea94",
+     "subject": "Telemetry: a check that both hosts report, and the record of his answer",
+     "how": "transcript",
+     "via": "push"
+    }
+   ]
+  },
+  {
+   "seq": 979,
+   "id": "p-b7e6b352-1211-1728",
+   "ts": "2026-12-11T17:28:39-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": null,
+   "shown": "summary",
+   "summary": "Make Orbiflow a project he can open remotely, on the mini and the Intel",
+   "direction": "eng",
+   "intent": "new",
+   "session": {
+    "key": "claude-code:b7e6b352-69ef-59a0-8b50-83ed0ce99e31",
+    "short": "b7e6b352",
+    "url": "https://spacesheep.dev/sessions/claude-code/b7e6b352-69ef-59a0-8b50-83ed0ce99e31",
+    "harness": "Claude Code",
+    "title": "Orbiflow's folder made one that opens from the phone, on the Intel and the mini",
+    "tier": "support"
+   },
+   "commits": [],
+   "why": "it is about running the sessions, not the app"
+  },
+  {
+   "seq": 980,
+   "id": "p-74547ceb-1211-1731",
+   "ts": "2026-12-11T17:31:01-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": null,
+   "shown": "summary",
+   "summary": "Gather Orbiflow's links, its log and what was done on a private page",
+   "direction": "share",
+   "intent": "new",
+   "session": {
+    "key": "claude-code:74547ceb-b5ea-56b7-ae87-56236394ed43",
+    "short": "74547ceb",
+    "url": "https://spacesheep.dev/sessions/claude-code/74547ceb-b5ea-56b7-ae87-56236394ed43",
+    "harness": "Claude Code",
+    "title": "This page, and a daily look at the page's frame skips on his devices",
+    "tier": "core"
+   },
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "04d6654132467830da43444677fdb0004bec1c7f",
+     "short": "04d66541",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/04d6654132467830da43444677fdb0004bec1c7f",
+     "subject": "Orbiflow: the state of jerk, daily, in tools/jerk-daily, with an overnight Play at 4x lab",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "79ef53d7013eb5b1b728e4f8e8c171c8524ce150",
+     "short": "79ef53d7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/79ef53d7013eb5b1b728e4f8e8c171c8524ce150",
+     "subject": "Reports: the meta-analysis names the daily page",
+     "how": "transcript",
+     "via": "command"
+    }
+   ],
+   "why": "it is about a private page of his"
+  },
+  {
+   "seq": 981,
+   "id": "p-32d7ad28-1211-1735",
+   "ts": "2026-12-11T17:35:10-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "/swarm Look at today's [session link] Further work related to Orbiflow and summarize the state of work and what may be needed from me, what is finished and what needs my input",
+   "shown": "full",
+   "summary": "Summarize the day's Orbiflow sessions: what is finished, and what needs his input",
+   "direction": "eng",
+   "intent": "question",
+   "session": {
+    "key": "antigravity:32d7ad28-db82-45fd-b37a-3b9219dabee4",
+    "short": "32d7ad28",
+    "url": "https://spacesheep.dev/sessions/antigravity/32d7ad28-db82-45fd-b37a-3b9219dabee4",
+    "harness": "Antigravity",
+    "title": "A question: what the day's sessions finished, and what waits for him",
+    "tier": "support"
+   },
+   "commits": []
+  },
+  {
+   "seq": 982,
+   "id": "p-60cb904c-1211-1739",
+   "ts": "2026-12-11T17:39:29-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": null,
+   "shown": "summary",
+   "summary": "Asks why there are two more Orbiflow folders; he expected a single one",
+   "direction": "eng",
+   "intent": "question",
+   "session": {
+    "key": "claude-code:60cb904c-ead0-57bb-a3a4-d9eebf98659b",
+    "short": "60cb904c",
+    "url": "https://spacesheep.dev/sessions/claude-code/60cb904c-ead0-57bb-a3a4-d9eebf98659b",
+    "harness": "Claude Code",
+    "title": "A question: why spare copies of Orbiflow's folder are there",
+    "tier": "support"
+   },
+   "commits": [],
+   "why": "it names folders of his machine"
+  },
+  {
+   "seq": 983,
+   "id": "p-01a267eb-1211-1744",
+   "ts": "2026-12-11T17:44:01-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "Follow findings in [https://spacesheep.dev/@yaroslavvb/the-state-of-jerk](https://spacesheep.dev/@yaroslavvb/the-state-of-jerk) , and come up with improvements that reduce the delay across all devices. Basically, I want to reduce the amount of stutter during scrolling etc",
+   "shown": "full",
+   "summary": "Act on The State of Jerk: less delay and stutter while scrolling, on every device",
+   "direction": "speed",
+   "intent": "fix",
+   "session": {
+    "key": null,
+    "short": "01a267eb",
+    "url": null,
+    "harness": "Codex",
+    "title": "Codex on the M5: less stutter while scrolling, measured on the iPads and the Pixel 9",
+    "tier": "core"
+   },
+   "commits": []
+  },
+  {
+   "seq": 984,
+   "id": "p-46d4d588-1211-1747",
+   "ts": "2026-12-11T17:47:23-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "Look at the state of unfolding in https://spacesheep.dev/@yaroslavvb/the-state-of-unfolding , and try to find add unfolding animations to the missing categories",
+   "shown": "full",
+   "summary": "Add unfolding animations to the categories that The State of Unfolding lists as missing",
+   "direction": "features",
+   "intent": "new",
+   "session": {
+    "key": "claude-code:46d4d588-f29c-550c-99ef-cd4291b70f90",
+    "short": "46d4d588",
+    "url": "https://spacesheep.dev/sessions/claude-code/46d4d588-f29c-550c-99ef-cd4291b70f90",
+    "harness": "Claude Code",
+    "title": "Unfold for rosettes, friezes, funnels and several mirrors, then the evening's voice notes in batches",
+    "tier": "core"
+   },
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "f1f036767f3a459c58be840b3401cbb0247939d3",
+     "short": "f1f03676",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f1f036767f3a459c58be840b3401cbb0247939d3",
+     "subject": "Unfold for rosettes, friezes, several mirrors and funnels; a gray key where there is no unfolding",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "72f5e1b8a142e78c223b9ce48e502aa461104e28",
+     "short": "72f5e1b8",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/72f5e1b8a142e78c223b9ce48e502aa461104e28",
+     "subject": "Stamp built Orbiflow release artifacts (f1f0367)",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c03533b8b05e94fb35cc7705f2d461858740f6a1",
+     "short": "c03533b8",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c03533b8b05e94fb35cc7705f2d461858740f6a1",
+     "subject": "Record the live check of the new unfoldings on both hosts (f1f0367)",
+     "how": "transcript",
+     "via": "command"
+    }
+   ]
+  },
+  {
+   "seq": 985,
+   "id": "p-9b9cfed6-1211-1751",
+   "ts": "2026-12-11T17:51:07-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "Incorporate the things I found in […] into new Orbiflow repo. I want to make sure the development continues without so much human intervention. Also, surface the things for me to pay attention to/change in my approach",
+   "shown": "full",
+   "summary": "Put the meta-analysis's findings into Orbiflow's repository, and say what he should change",
+   "direction": "eng",
+   "intent": "new",
+   "session": {
+    "key": "claude-code:9b9cfed6-cb62-571d-85c5-166955b35bd9",
+    "short": "9b9cfed6",
+    "url": "https://spacesheep.dev/sessions/claude-code/9b9cfed6-cb62-571d-85c5-166955b35bd9",
+    "harness": "Claude Code",
+    "title": "Design principles from the asks that kept coming back, carried into Orbiflow's repository",
+    "tier": "core"
+   },
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "d44c7810f6201524c9f8f2b732da1dd3b7c99dee",
+     "short": "d44c7810",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/d44c7810f6201524c9f8f2b732da1dd3b7c99dee",
+     "subject": "Stamp built Orbiflow release artifacts (161e072)",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f383d75755e798b835989af0c6eeefa85aeb368c",
+     "short": "f383d757",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f383d75755e798b835989af0c6eeefa85aeb368c",
+     "subject": "Tools for working without him: the ratchet, his screens, the contact sheet, a commit's two lines",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "cfdc926d3100b45cd4dc548953dc09b5416484b3",
+     "short": "cfdc926d",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/cfdc926d3100b45cd4dc548953dc09b5416484b3",
+     "subject": "Working without him: the rules, the queue of open work, the ratchet's first baseline",
+     "how": "transcript",
+     "via": "push"
+    }
+   ]
+  },
+  {
+   "seq": 986,
+   "id": "n-1211-175720",
+   "ts": "2026-12-11T17:57:20-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "When the quality setting drops, and the meter flags ghosting, well, this should be, this should be fixed. Maybe the quality should drop gradually, or maybe I should be able to model the quality setting ahead of time so it doesn't need to drop so rapidly. Yeah, so the ghosting for quality drops is a, is a thing to be fixed.",
+   "shown": "full",
+   "summary": "Says a drop in quality ghosts; lower it gradually, or foresee it",
+   "direction": "speed",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "761711c5b1fee8aa60d548da8c882d9a4d6f3ee3",
+     "short": "761711c5",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/761711c5b1fee8aa60d548da8c882d9a4d6f3ee3",
+     "subject": "perf(jets,gpu): PowerVR D-Series mobile_low, FBO pooling, 532 sphere zoom passes, anti-thrash governor, and UHP top sharpness",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 987,
+   "id": "p-9b8596c3-1211-1802",
+   "ts": "2026-12-11T18:02:39-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "Yes, freeze Fenchel-Nielsen now. Animated groups fable is still there for animations/legacy work, but anything orbiflow related has to go into the new repo.",
+   "shown": "full",
+   "summary": "Freeze the Fenchel–Nielsen page now; anything on Orbiflow goes into the new repository",
+   "direction": "eng",
+   "intent": "steer",
+   "session": {
+    "key": "claude-code:9b8596c3-f48f-50d0-a8a1-cdf02352fe2f",
+    "short": "9b8596c3",
+    "url": "https://spacesheep.dev/sessions/claude-code/9b8596c3-f48f-50d0-a8a1-cdf02352fe2f",
+    "harness": "Claude Code",
+    "title": "A question: what the day's sessions on the page did, and what is missing",
+    "tier": "support"
+   },
+   "commits": []
+  },
+  {
+   "seq": 988,
+   "id": "p-e838d1af-1211-1804",
+   "ts": "2026-12-11T18:04:18-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "I think the other session is freezing the work on animated-groups-fable. Once this work is done, make sure you port it to the Orbiflow repo.",
+   "shown": "full",
+   "summary": "Once this work is done, port it to Orbiflow's repository; the old one is freezing",
+   "direction": "eng",
+   "intent": "steer",
+   "session": {
+    "key": "claude-code:e838d1af-6712-5d72-80a3-6b0c24eb133d",
+    "short": "e838d1af",
+    "url": "https://spacesheep.dev/sessions/claude-code/e838d1af-6712-5d72-80a3-6b0c24eb133d",
+    "harness": "Claude Code",
+    "title": "Time + Color for the Jets, and the Clocks print",
+    "tier": "core"
+   },
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "cfb7762a1987c727e25465b5a0e99b1c0bd6485a",
+     "short": "cfb7762a",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/cfb7762a1987c727e25465b5a0e99b1c0bd6485a",
+     "subject": "The Commas: a comma is cut into triangles rung by rung, so no facet stands across it in the half plane",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "8495b55c181e65bbd4a2a9fc330eb378193ec9ca",
+     "short": "8495b55c",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8495b55c181e65bbd4a2a9fc330eb378193ec9ca",
+     "subject": "Stamp built Orbiflow release artifacts (cfb7762)",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "2455b759140e73a64ffd5bbdf07be2fc59dd2b28",
+     "short": "2455b759",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/2455b759140e73a64ffd5bbdf07be2fc59dd2b28",
+     "subject": "Time + Color: a corner's jets of two kinds stand apart, so their turns are seen",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "b20141790e8a7589e0d4d40305a2f1c8c2046bb6",
+     "short": "b2014179",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/b20141790e8a7589e0d4d40305a2f1c8c2046bb6",
+     "subject": "Stamp built Orbiflow release artifacts (2455b75)",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "9a06b242a47b45ef6a062d1c37915ad88b00f0d2",
+     "short": "9a06b242",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/9a06b242a47b45ef6a062d1c37915ad88b00f0d2",
+     "subject": "The Clocks: a scroll stands in the middle of its piece's room, and is as large as the piece lets it be",
+     "how": "transcript",
+     "via": "line-subject"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "31eafdb9b0fc672490e4f87d270f4a2df42de5f7",
+     "short": "31eafdb9",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/31eafdb9b0fc672490e4f87d270f4a2df42de5f7",
+     "subject": "Time + Color: a turn generator is drawn as the mark of its order, with tails that point the way it turns",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "d1820cc0e2277fe3bd3d981e5de64a4b72897fea",
+     "short": "d1820cc0",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/d1820cc0e2277fe3bd3d981e5de64a4b72897fea",
+     "subject": "The Clocks: a piece that goes on for ever keeps its scroll on its own point (a rosette's wedge, a funnel)",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "ef95edc01bab98f6e66438b5c6e1ff383153ae3d",
+     "short": "ef95edc0",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/ef95edc01bab98f6e66438b5c6e1ff383153ae3d",
+     "subject": "The 532 globe test reads the scroll's fineness off what the view drew",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "ea97f1ed0c0cbf0e9478829a0d5a49f61ab0389d",
+     "short": "ea97f1ed",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/ea97f1ed0c0cbf0e9478829a0d5a49f61ab0389d",
+     "subject": "tools/clocks-room.mjs: a frieze is judged with its strip, as the page places its scroll",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "394355bf470eee8bb65d83851bbf62c23eec41ae",
+     "short": "394355bf",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/394355bf470eee8bb65d83851bbf62c23eec41ae",
+     "subject": "The Clocks: whether a piece goes on for ever is said by its surface, not read off its walls",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "short": "8eeb505a",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "subject": "The older check of a turn generator's overlay asks for the mark he asks for now, not the dot in a ring",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "3c937e75efd2e1e7956f4b488b77d6ab7c24fb75",
+     "short": "3c937e75",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/3c937e75efd2e1e7956f4b488b77d6ab7c24fb75",
+     "subject": "QUEUE: the Clocks of ooo under Play pop a copy when the machine is busy (item 15)",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "d6acda954389c42c39b6b50c23dbff18775a50a6",
+     "short": "d6acda95",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/d6acda954389c42c39b6b50c23dbff18775a50a6",
+     "subject": "Time + Color: a stroke of the pencil is laid again in the other copies, after the wait its symmetry costs",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "9af9f43bdc36b7d12d7717aaa6bbf6822dffbb39",
+     "short": "9af9f43b",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/9af9f43bdc36b7d12d7717aaa6bbf6822dffbb39",
+     "subject": "Stamp built Orbiflow release artifacts (3c937e7)",
+     "how": "transcript",
+     "via": "push"
+    }
+   ]
+  },
+  {
+   "seq": 989,
+   "id": "n-1211-180815",
+   "ts": "2026-12-11T18:08:15-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I just selected a time symmetry for three star three. It's supposed to be one half offset for the mirror, so the blue jets are correctly offset, but the orange jets are not. The time offsets are not working correctly. So I think you need to do an in-depth evaluation of the time symmetry and, find, if there's any problems. maybe, you maybe the problems can be fixed.",
+   "shown": "full",
+   "summary": "Says 3∗3's half-period offset moves the blue jets but not the orange; check time symmetry",
+   "direction": "math",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "2455b759140e73a64ffd5bbdf07be2fc59dd2b28",
+     "short": "2455b759",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/2455b759140e73a64ffd5bbdf07be2fc59dd2b28",
+     "subject": "Time + Color: a corner's jets of two kinds stand apart, so their turns are seen",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "b20141790e8a7589e0d4d40305a2f1c8c2046bb6",
+     "short": "b2014179",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/b20141790e8a7589e0d4d40305a2f1c8c2046bb6",
+     "subject": "Stamp built Orbiflow release artifacts (2455b75)",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 990,
+   "id": "n-1211-180947",
+   "ts": "2026-12-11T18:09:47-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Okay, back for OrbiFlow. maybe the commas for the clocks animation, maybe the clocks can be replaced with swirls. Right now, the clocks are kind of ugly, and when I zoom in, I see the edges, the sharp, the sharp corners.",
+   "shown": "full",
+   "summary": "Says the Clocks are ugly, with sharp corners up close; maybe use swirls",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "2455b759140e73a64ffd5bbdf07be2fc59dd2b28",
+     "short": "2455b759",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/2455b759140e73a64ffd5bbdf07be2fc59dd2b28",
+     "subject": "Time + Color: a corner's jets of two kinds stand apart, so their turns are seen",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 991,
+   "id": "n-1211-181045",
+   "ts": "2026-12-11T18:10:45-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "The two left and right arrows and the question mark in the main interface should be removed",
+   "shown": "full",
+   "summary": "Remove the left and right arrows and the question mark from the main interface",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "short": "0572910d",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "subject": "Four notes from the iPad: the title alone, no rest at an uncut tile, the globe turns about itself, tabs for the cuts",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c0d64a8bebe7349cd06a6fc7722668eb06fbabee",
+     "short": "c0d64a8b",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c0d64a8bebe7349cd06a6fc7722668eb06fbabee",
+     "subject": "Stamp built Orbiflow release artifacts (0572910)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c6b74051f779f725f244c98b885384d5fe0258b4",
+     "short": "c6b74051",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c6b74051f779f725f244c98b885384d5fe0258b4",
+     "subject": "Record the live check of the four notes of 18:10 to 18:15 on both hosts (0572910)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 992,
+   "id": "n-1211-181121",
+   "ts": "2026-12-11T18:11:21-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "In the unfolding page, there are some shapes which don't need unfolding. So for instance, the star 532, in that case, drop the little pause, and basically you'll, you'll go directly from surface to tile, and then go start tiling without pausing at the tile. the pause only needs for the surfaces where I need to do some cuts.",
+   "shown": "full",
+   "summary": "Where nothing needs cutting, as on ∗532, unfold straight into tiling with no pause",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "short": "0572910d",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "subject": "Four notes from the iPad: the title alone, no rest at an uncut tile, the globe turns about itself, tabs for the cuts",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c0d64a8bebe7349cd06a6fc7722668eb06fbabee",
+     "short": "c0d64a8b",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c0d64a8bebe7349cd06a6fc7722668eb06fbabee",
+     "subject": "Stamp built Orbiflow release artifacts (0572910)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c6b74051f779f725f244c98b885384d5fe0258b4",
+     "short": "c6b74051",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c6b74051f779f725f244c98b885384d5fe0258b4",
+     "subject": "Record the live check of the four notes of 18:10 to 18:15 on both hosts (0572910)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 993,
+   "id": "n-1211-181225",
+   "ts": "2026-12-11T18:12:25-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "in the pattern view, I got a pattern, and when I'm spinning with my fingers, the sphere is not centered, so it's wobbling. I should spin it in the same... It should spin in the exact same way as, the other spheres. I don't like the wobble",
+   "shown": "full",
+   "summary": "Says a sphere spun in the pattern view wobbles off center; spin it like the others",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "short": "0572910d",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "subject": "Four notes from the iPad: the title alone, no rest at an uncut tile, the globe turns about itself, tabs for the cuts",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c0d64a8bebe7349cd06a6fc7722668eb06fbabee",
+     "short": "c0d64a8b",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c0d64a8bebe7349cd06a6fc7722668eb06fbabee",
+     "subject": "Stamp built Orbiflow release artifacts (0572910)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c6b74051f779f725f244c98b885384d5fe0258b4",
+     "short": "c6b74051",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c6b74051f779f725f244c98b885384d5fe0258b4",
+     "subject": "Record the live check of the four notes of 18:10 to 18:15 on both hosts (0572910)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 994,
+   "id": "n-1211-181524",
+   "ts": "2026-12-11T18:15:24-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "And to Orbiflow. I'm doing the cuts of three three, three three, three three, and I have to scroll to select the cuts. I want the tabbed interface like it's done on the phone, where I can switch between different controls.",
+   "shown": "full",
+   "summary": "Put 333333's cut controls in tabs, as on the phone, so he need not scroll",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "short": "0572910d",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "subject": "Four notes from the iPad: the title alone, no rest at an uncut tile, the globe turns about itself, tabs for the cuts",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c0d64a8bebe7349cd06a6fc7722668eb06fbabee",
+     "short": "c0d64a8b",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c0d64a8bebe7349cd06a6fc7722668eb06fbabee",
+     "subject": "Stamp built Orbiflow release artifacts (0572910)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c6b74051f779f725f244c98b885384d5fe0258b4",
+     "short": "c6b74051",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c6b74051f779f725f244c98b885384d5fe0258b4",
+     "subject": "Record the live check of the four notes of 18:10 to 18:15 on both hosts (0572910)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 995,
+   "id": "n-1211-181834",
+   "ts": "2026-12-11T18:18:34-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Check my Chrome browsing history to make sure that the telemetry correctly reflects, the things I'm doing right now. I'm browsing using Chrome on iPad. It should be reflected.",
+   "shown": "full",
+   "summary": "Check against his Chrome history that the telemetry shows what he is doing now",
+   "direction": "eng",
+   "intent": "question",
+   "session": null,
+   "commits": [],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 996,
+   "id": "n-1211-181926",
+   "ts": "2026-12-11T18:19:26-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I'm doing the clocks animation for 532, It's showing at 44 frames per second. I just pressed play, so it's playing, but, it's not registering in the telemetry. It keeps saying 17 skips, but it's clearly, it's forty-four frames per second, so it's clearly there's some skipping. Oh. oh, when I pressed play, when I stopped playing, it updated. So, change the telemetry update so that, even when I'm pressing play, the, the skips are being counted.",
+   "shown": "full",
+   "summary": "Says 532's Clocks play at 44 fps, yet skips are counted only once Play stops",
+   "direction": "speed",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "105d9863417da4a665b41a41c259f2f67f6dce8b",
+     "short": "105d9863",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/105d9863417da4a665b41a41c259f2f67f6dce8b",
+     "subject": "Keep the skip count current during uninterrupted Play",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 997,
+   "id": "n-1211-182226",
+   "ts": "2026-12-11T18:22:26-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "in the clocks, view, I'm, looking at star 442, and, when I'm adding the color permutations, they are correct, but it's actually using non-uniform colors on each line. So for instance, I have, on the mirror B, it, changed the colors of both sides. So I want to arrange the coloring so that when I'm changing the colors for that animation, it, it tries to, change colors as little as possible. So basically, I want to have a closer correspondence to the patterns view where, I have fundamental domains, and when it's tiled, it's clear that the whole fundamental domain color is changing right now. for the clocks animation, the flip is less obvious.",
+   "shown": "full",
+   "summary": "In the Clocks, change as few colors as possible, so ∗442's flip is obvious",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "31eafdb9b0fc672490e4f87d270f4a2df42de5f7",
+     "short": "31eafdb9",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/31eafdb9b0fc672490e4f87d270f4a2df42de5f7",
+     "subject": "Time + Color: a turn generator is drawn as the mark of its order, with tails that point the way it turns",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 998,
+   "id": "n-1211-182401",
+   "ts": "2026-12-11T18:24:01-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Yeah, I should really on an iPad. If it's like a full interface like an iPad, I should make sure, I should make sure it's using up the whole screen. So this huge empty space underneath the Orbiflow controls on the right, they should really be used, they should really be used for, to display the, the, the things",
+   "shown": "full",
+   "summary": "Says the iPad leaves a huge empty space under the controls; use the whole screen",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 999,
+   "id": "n-1211-182633",
+   "ts": "2026-12-11T18:26:33-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I'm looking at the time and color modifications, and the four-fold rotation is just a yellow dot with a circle. I should use, I should use the crystallographic symbols like in Animated Groups Fable. And, since I'm using cyclic colorings, the symbols should indicate direction",
+   "shown": "full",
+   "summary": "Mark a rotation in Time + Color with its crystallographic symbol and direction, not a dot",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "31eafdb9b0fc672490e4f87d270f4a2df42de5f7",
+     "short": "31eafdb9",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/31eafdb9b0fc672490e4f87d270f4a2df42de5f7",
+     "subject": "Time + Color: a turn generator is drawn as the mark of its order, with tails that point the way it turns",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "short": "8eeb505a",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/8eeb505a65261b8d97b3bc71369ef5e4f4143030",
+     "subject": "The older check of a turn generator's overlay asks for the mark he asks for now, not the dot in a ring",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1000,
+   "id": "n-1211-182744",
+   "ts": "2026-12-11T18:27:44-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "The two, unfolding the initial transition is kind of clunky. I need to make sure the transitions are nice at the very beginning",
+   "shown": "full",
+   "summary": "Says an unfolding's first transition is clunky; make the very beginning smooth",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "f1f036767f3a459c58be840b3401cbb0247939d3",
+     "short": "f1f03676",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f1f036767f3a459c58be840b3401cbb0247939d3",
+     "subject": "Unfold for rosettes, friezes, several mirrors and funnels; a gray key where there is no unfolding",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a2a9b6e8199a2cfc57bc046679e282383d10fe2a",
+     "short": "a2a9b6e8",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a2a9b6e8199a2cfc57bc046679e282383d10fe2a",
+     "subject": "Start the 22× unfolding along its displayed seam and cone points",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "39aaed782aa0e2f00955c370698ed4ec9a28e4d0",
+     "short": "39aaed78",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/39aaed782aa0e2f00955c370698ed4ec9a28e4d0",
+     "subject": "Unfold: a ball with necks becomes its sheet by a motion, not a fade",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "20bf47df95ef97d364025896f900e18563a0ab9d",
+     "short": "20bf47df",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/20bf47df95ef97d364025896f900e18563a0ab9d",
+     "subject": "Stamp built Orbiflow release artifacts (39aaed7)",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1001,
+   "id": "n-1211-182906",
+   "ts": "2026-12-11T18:29:06-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Yeah, the scrolls animation is really nice, but it should, it should be less clunky. I'm seeing a lot of skips during animations",
+   "shown": "full",
+   "summary": "Likes the Scrolls' animation, but sees many skips; make it less clunky",
+   "direction": "speed",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "f5e4414ee0f692c5450655008bedf0fbef1cfed5",
+     "short": "f5e4414e",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f5e4414ee0f692c5450655008bedf0fbef1cfed5",
+     "subject": "Draw moving Clocks through the GPU shutter and reuse tile neighbourhoods",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1002,
+   "id": "n-1211-183017",
+   "ts": "2026-12-11T18:30:17-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "in the layers, make sure I don't get too much empty space. So for instance, right now in the four star two, the clocks animation, there's a lot of empty space, too much",
+   "shown": "full",
+   "summary": "Says the Clocks on 4∗2 leave too much empty space",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "9a06b242a47b45ef6a062d1c37915ad88b00f0d2",
+     "short": "9a06b242",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/9a06b242a47b45ef6a062d1c37915ad88b00f0d2",
+     "subject": "The Clocks: a scroll stands in the middle of its piece's room, and is as large as the piece lets it be",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "d1820cc0e2277fe3bd3d981e5de64a4b72897fea",
+     "short": "d1820cc0",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/d1820cc0e2277fe3bd3d981e5de64a4b72897fea",
+     "subject": "The Clocks: a piece that goes on for ever keeps its scroll on its own point (a rosette's wedge, a funnel)",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "ef95edc01bab98f6e66438b5c6e1ff383153ae3d",
+     "short": "ef95edc0",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/ef95edc01bab98f6e66438b5c6e1ff383153ae3d",
+     "subject": "The 532 globe test reads the scroll's fineness off what the view drew",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "ea97f1ed0c0cbf0e9478829a0d5a49f61ab0389d",
+     "short": "ea97f1ed",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/ea97f1ed0c0cbf0e9478829a0d5a49f61ab0389d",
+     "subject": "tools/clocks-room.mjs: a frieze is judged with its strip, as the page places its scroll",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "394355bf470eee8bb65d83851bbf62c23eec41ae",
+     "short": "394355bf",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/394355bf470eee8bb65d83851bbf62c23eec41ae",
+     "subject": "The Clocks: whether a piece goes on for ever is said by its surface, not read off its walls",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1003,
+   "id": "n-1211-183112",
+   "ts": "2026-12-11T18:31:12-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "When I have a time offset, investigate if it's possible to, to actually have the drawing respect the offset. So when I draw, it should, here maybe I need a solver. So for instance, if there's a half delay in the mirror, when I draw in one place, the, the stroke appears with a, with a half cycle delay on another place.",
+   "shown": "full",
+   "summary": "With a time offset, make a drawn stroke reappear elsewhere after the delay",
+   "direction": "features",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "d6acda954389c42c39b6b50c23dbff18775a50a6",
+     "short": "d6acda95",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/d6acda954389c42c39b6b50c23dbff18775a50a6",
+     "subject": "Time + Color: a stroke of the pencil is laid again in the other copies, after the wait its symmetry costs",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "short": "26732c44",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "subject": "Five notes of 22:58 to 23:15: a stroke comes round every period with its sparks, the pencil's ink has an edge, oo unfolds a colour at a time, the Clocks of ff held",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1004,
+   "id": "p-01a267eb-1211-1833",
+   "ts": "2026-12-11T18:33:33-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "ipads are online, so test with the iPads. It's Safari with remote control. Go through optimization and reduce the jerks. Look at my recent complaints in the voice notes and in the telemetry.",
+   "shown": "full",
+   "summary": "Test on the iPads in Safari, and reduce the jerks his notes and telemetry show",
+   "direction": "speed",
+   "intent": "steer",
+   "session": {
+    "key": null,
+    "short": "01a267eb",
+    "url": null,
+    "harness": "Codex",
+    "title": "Codex on the M5: less stutter while scrolling, measured on the iPads and the Pixel 9",
+    "tier": "core"
+   },
+   "commits": []
+  },
+  {
+   "seq": 1005,
+   "id": "p-01a267eb-1211-1923",
+   "ts": "2026-12-11T19:23:15-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "Look at the telemetry and continue doing optimization to make sure that performance is improved across the fleet. Everything should run at 60 fps",
+   "shown": "full",
+   "summary": "Go on optimizing from the telemetry: everything at 60 fps, on every device",
+   "direction": "speed",
+   "intent": "steer",
+   "session": {
+    "key": null,
+    "short": "01a267eb",
+    "url": null,
+    "harness": "Codex",
+    "title": "Codex on the M5: less stutter while scrolling, measured on the iPads and the Pixel 9",
+    "tier": "core"
+   },
+   "commits": []
+  },
+  {
+   "seq": 1006,
+   "id": "p-46d4d588-1211-1951",
+   "ts": "2026-12-11T19:51:35-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "after that is done, continue implementing requested features from the voice notes (feedback for orbiflow in my voice notes), prioritizing UI improvements and solver (time domain) improvements",
+   "shown": "full",
+   "summary": "Then build what his voice notes ask, interface and time-symmetry solver first",
+   "direction": "look",
+   "intent": "steer",
+   "session": {
+    "key": "claude-code:46d4d588-f29c-550c-99ef-cd4291b70f90",
+    "short": "46d4d588",
+    "url": "https://spacesheep.dev/sessions/claude-code/46d4d588-f29c-550c-99ef-cd4291b70f90",
+    "harness": "Claude Code",
+    "title": "Unfold for rosettes, friezes, funnels and several mirrors, then the evening's voice notes in batches",
+    "tier": "core"
+   },
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "39aaed782aa0e2f00955c370698ed4ec9a28e4d0",
+     "short": "39aaed78",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/39aaed782aa0e2f00955c370698ed4ec9a28e4d0",
+     "subject": "Unfold: a ball with necks becomes its sheet by a motion, not a fade",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "20bf47df95ef97d364025896f900e18563a0ab9d",
+     "short": "20bf47df",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/20bf47df95ef97d364025896f900e18563a0ab9d",
+     "subject": "Stamp built Orbiflow release artifacts (39aaed7)",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "9e5d1d75be4091cf75b50aae4fa2514c095105b0",
+     "short": "9e5d1d75",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/9e5d1d75be4091cf75b50aae4fa2514c095105b0",
+     "subject": "Record the live check of the first leg of the balls with necks on both hosts (39aaed7)",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "short": "0572910d",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/0572910d9c8eaf742d44e2c56bc4379bd57f0793",
+     "subject": "Four notes from the iPad: the title alone, no rest at an uncut tile, the globe turns about itself, tabs for the cuts",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c0d64a8bebe7349cd06a6fc7722668eb06fbabee",
+     "short": "c0d64a8b",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c0d64a8bebe7349cd06a6fc7722668eb06fbabee",
+     "subject": "Stamp built Orbiflow release artifacts (0572910)",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "c6b74051f779f725f244c98b885384d5fe0258b4",
+     "short": "c6b74051",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/c6b74051f779f725f244c98b885384d5fe0258b4",
+     "subject": "Record the live check of the four notes of 18:10 to 18:15 on both hosts (0572910)",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "bf3064b350212f95fdb4751aa5325b40679513dd",
+     "short": "bf3064b3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/bf3064b350212f95fdb4751aa5325b40679513dd",
+     "subject": "Three notes of 20:37 to 20:54: first legs for 642, ∗642 and the plates with a cone point, no key where nothing unfolds, a shorter note",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "20e1815e77958109ae86be9c4496a73fa87eb492",
+     "short": "20e1815e",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/20e1815e77958109ae86be9c4496a73fa87eb492",
+     "subject": "Stamp built Orbiflow release artifacts (bf3064b)",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "short": "38e9e294",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "subject": "Eight notes of 20:22 to 22:06: solid sheets in Unfold, nothing seen behind the figure, D for the debug bar, Time + Color's card, a cut's slider, Play's card",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "7092f64e61be72878b463e4089694d444c2318ab",
+     "short": "7092f64e",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/7092f64e61be72878b463e4089694d444c2318ab",
+     "subject": "Stamp built Orbiflow release artifacts (38e9e29)",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "transcript",
+     "via": "command"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "1160d8da3844d937a2752c89467b771701d95f95",
+     "short": "1160d8da",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/1160d8da3844d937a2752c89467b771701d95f95",
+     "subject": "Four notes of 21:55 to 23:02: the others follow a permutation, the Clocks in the middle of a frieze, the second corners of ∗632 and ∗442, no cuts' dashes under Unfold",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "29091319d2e29543a00da93c0a3dc3f668427c07",
+     "short": "29091319",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/29091319d2e29543a00da93c0a3dc3f668427c07",
+     "subject": "Stamp built Orbiflow release artifacts (1160d8d)",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "short": "26732c44",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "subject": "Five notes of 22:58 to 23:15: a stroke comes round every period with its sparks, the pencil's ink has an edge, oo unfolds a colour at a time, the Clocks of ff held",
+     "how": "transcript",
+     "via": "push"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "83f1eaefc3225020134b18b83f802cb3730465c6",
+     "short": "83f1eaef",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/83f1eaefc3225020134b18b83f802cb3730465c6",
+     "subject": "Stamp built Orbiflow release artifacts (26732c4)",
+     "how": "transcript",
+     "via": "push"
+    }
+   ]
+  },
+  {
+   "seq": 1007,
+   "id": "n-1211-200711",
+   "ts": "2026-12-11T20:07:11-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "The making of OrbiFlow should be linked from the GitHub",
+   "shown": "full",
+   "summary": "Link The making of Orbiflow from the GitHub repository",
+   "direction": "share",
+   "intent": "new",
+   "session": null,
+   "commits": [],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1008,
+   "id": "p-01a267eb-1211-2009",
+   "ts": "2026-12-11T20:09:14-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "do an evaluation of speed on my Pixel 9, find hotspots, fix them",
+   "shown": "full",
+   "summary": "Measure speed on his Pixel 9, find the hotspots and fix them",
+   "direction": "speed",
+   "intent": "fix",
+   "session": {
+    "key": null,
+    "short": "01a267eb",
+    "url": null,
+    "harness": "Codex",
+    "title": "Codex on the M5: less stutter while scrolling, measured on the iPads and the Pixel 9",
+    "tier": "core"
+   },
+   "commits": []
+  },
+  {
+   "seq": 1009,
+   "id": "n-1211-202228",
+   "ts": "2026-12-11T20:22:28-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "simplify the menu I get when doing long hold on play. I, think I just need the speed. the other ones, the other parts can be removed, like the play path",
+   "shown": "full",
+   "summary": "Simplify Play's long-press menu to the speed; drop the rest, like Play's path",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "short": "38e9e294",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "subject": "Eight notes of 20:22 to 22:06: solid sheets in Unfold, nothing seen behind the figure, D for the debug bar, Time + Color's card, a cut's slider, Play's card",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1010,
+   "id": "n-1211-202306",
+   "ts": "2026-12-11T20:23:06-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I just did a rotation at 16x speed and there is lots of ghosting",
+   "shown": "full",
+   "summary": "Says a rotation at 16× speed ghosts a lot",
+   "direction": "speed",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "a0870d823ae540e9fb94f21320876d341c58d4ed",
+     "short": "a0870d82",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a0870d823ae540e9fb94f21320876d341c58d4ed",
+     "subject": "Reduce Pixel scrolling stalls in Clocks, ring paths and canvas readback",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "57c42546f6a7ec1f9892acb30127f04f3f9f3e40",
+     "short": "57c42546",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/57c42546f6a7ec1f9892acb30127f04f3f9f3e40",
+     "subject": "Enable GPU mesh for all spherical Clocks, fix ooo drift pops, and fix waves-gl 2-pass tent blur",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "bb974161c55184ff0c4879233de2a6e56167769e",
+     "short": "bb974161",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/bb974161c55184ff0c4879233de2a6e56167769e",
+     "subject": "Read plain waves().gl stats object directly in page-fidelity telemetry",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "5b1944eca04a800337d13c925bc59c25a683e5a7",
+     "short": "5b1944ec",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/5b1944eca04a800337d13c925bc59c25a683e5a7",
+     "subject": "Skip fluidGL.stats() fallback during waves-gl shutter ghosting",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1011,
+   "id": "p-d876146b-1211-2028",
+   "ts": "2026-12-11T20:28:56-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "[…] \"do a deep investigation of the ghosting issue. IE, look at telemetry and my voice notes for the ghosting appearing There are a number of cases where even if I use the animation at 16x, or flip (ipad, m5), I see a lot of ghosting. For instance, in the Clocks animation and a few other ones. Do an in-depth investigation of current ghosting mitigation and address it in a principled manner. Maybe do some research on perceptual control of motion. IE, maybe I just need the trailing motion blue and not the leading. I want things to look smooth at 60 Hz no matter what the speed is. First prioritize quality on high capacity compute (m5, m4 ipad), optimizations can come later\". Use this computer and this project folder",
+   "shown": "full",
+   "summary": "Investigate ghosting in depth, with perception research; make motion smooth at 60 Hz at any speed",
+   "direction": "speed",
+   "intent": "fix",
+   "session": {
+    "key": "claude-code:d876146b-484b-5c89-9b3d-eabe26179a71",
+    "short": "d876146b",
+    "url": "https://spacesheep.dev/sessions/claude-code/d876146b-484b-5c89-9b3d-eabe26179a71",
+    "harness": "Claude Code",
+    "title": "Sets the ghosting investigation to start at 04:00, with his brief word for word",
+    "tier": "core"
+   },
+   "commits": []
+  },
+  {
+   "seq": 1012,
+   "id": "n-1211-203052",
+   "ts": "2026-12-11T20:30:52-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I just zoomed in on 532 and things are super jerky, but it's also not reflected in the, telemetry, So the telemetry needs to be fixed",
+   "shown": "full",
+   "summary": "Says zooming in on 532 is very jerky, and the telemetry does not show it",
+   "direction": "speed",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "3678dec15912f61d6cfacca6a4de2b151346920e",
+     "short": "3678dec1",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/3678dec15912f61d6cfacca6a4de2b151346920e",
+     "subject": "Telemetry: 3D ghosting across all panes, zoom/Safari skips, Spacesheep flush & traces, dead-presses CLI",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "761711c5b1fee8aa60d548da8c882d9a4d6f3ee3",
+     "short": "761711c5",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/761711c5b1fee8aa60d548da8c882d9a4d6f3ee3",
+     "subject": "perf(jets,gpu): PowerVR D-Series mobile_low, FBO pooling, 532 sphere zoom passes, anti-thrash governor, and UHP top sharpness",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1013,
+   "id": "n-1211-203154",
+   "ts": "2026-12-11T20:31:54-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I'm looking at the faulting view of 532, and when I spin, I see significant ghosting, but it's not showing up in the telemetry.",
+   "shown": "full",
+   "summary": "Says spinning 532 in the unfolding view ghosts, and the telemetry misses it",
+   "direction": "speed",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "3678dec15912f61d6cfacca6a4de2b151346920e",
+     "short": "3678dec1",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/3678dec15912f61d6cfacca6a4de2b151346920e",
+     "subject": "Telemetry: 3D ghosting across all panes, zoom/Safari skips, Spacesheep flush & traces, dead-presses CLI",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1014,
+   "id": "p-d876146b-1211-2034",
+   "ts": "2026-12-11T20:34:00-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "Also append to that fable prompt -- \"also look at my voice notes (hi-q, check gyroscope how to access) to find examples of ghosting which telemetry didn't catch. Reseearch perceptual vision research and come up with better measures of ghosting. Basically I want to know how to properly blur things so that 60 fps looks completely natural, something is not measuring the unnaturalness right now\".",
+   "shown": "full",
+   "summary": "Add: find ghosting the telemetry missed, and measure it better, so 60 fps looks natural",
+   "direction": "speed",
+   "intent": "new",
+   "session": {
+    "key": "claude-code:d876146b-484b-5c89-9b3d-eabe26179a71",
+    "short": "d876146b",
+    "url": "https://spacesheep.dev/sessions/claude-code/d876146b-484b-5c89-9b3d-eabe26179a71",
+    "harness": "Claude Code",
+    "title": "Sets the ghosting investigation to start at 04:00, with his brief word for word",
+    "tier": "core"
+   },
+   "commits": []
+  },
+  {
+   "seq": 1015,
+   "id": "n-1211-203511",
+   "ts": "2026-12-11T20:35:11-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "[…] Getting back a for our graph Feedback for flow for the five-three top folding view. When I spin the sphere, I see the unevenness, so I need a better rendering of the sphere there",
+   "shown": "full",
+   "summary": "Says the sphere looks uneven when spun in the unfolding view; render it better",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1016,
+   "id": "n-1211-203610",
+   "ts": "2026-12-11T20:36:10-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "In the pack for Orbiflo. Playing ripples on star five at eight times the speed. Things look a little jerky, and I'm also seeing a lot of ghosting reported in the telemetry.",
+   "shown": "full",
+   "summary": "Says Ripples on ∗532 at 8× look jerky, with much ghosting in the telemetry",
+   "direction": "speed",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "57c42546f6a7ec1f9892acb30127f04f3f9f3e40",
+     "short": "57c42546",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/57c42546f6a7ec1f9892acb30127f04f3f9f3e40",
+     "subject": "Enable GPU mesh for all spherical Clocks, fix ooo drift pops, and fix waves-gl 2-pass tent blur",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "bb974161c55184ff0c4879233de2a6e56167769e",
+     "short": "bb974161",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/bb974161c55184ff0c4879233de2a6e56167769e",
+     "subject": "Read plain waves().gl stats object directly in page-fidelity telemetry",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "5b1944eca04a800337d13c925bc59c25a683e5a7",
+     "short": "5b1944ec",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/5b1944eca04a800337d13c925bc59c25a683e5a7",
+     "subject": "Skip fluidGL.stats() fallback during waves-gl shutter ghosting",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1017,
+   "id": "n-1211-203759",
+   "ts": "2026-12-11T20:37:59-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Feedback for or before the question mark description for the star 532 is too wordy. It doesn't really add much. it Can be at least three times shorter.",
+   "shown": "full",
+   "summary": "Says the question mark's text on ∗532 is too wordy; cut it to a third",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "bf3064b350212f95fdb4751aa5325b40679513dd",
+     "short": "bf3064b3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/bf3064b350212f95fdb4751aa5325b40679513dd",
+     "subject": "Three notes of 20:37 to 20:54: first legs for 642, ∗642 and the plates with a cone point, no key where nothing unfolds, a shorter note",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1018,
+   "id": "n-1211-203824",
+   "ts": "2026-12-11T20:38:24-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "for the dot symmetry. clicking the folding button says no symmetry to unfold. In such cases, you can just hide the folding button.",
+   "shown": "full",
+   "summary": "Hide the unfold button where there is nothing to unfold, as on •",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "bf3064b350212f95fdb4751aa5325b40679513dd",
+     "short": "bf3064b3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/bf3064b350212f95fdb4751aa5325b40679513dd",
+     "subject": "Three notes of 20:37 to 20:54: first legs for 642, ∗642 and the plates with a cone point, no key where nothing unfolds, a shorter note",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1019,
+   "id": "n-1211-203934",
+   "ts": "2026-12-11T20:39:34-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Feedback for Orbflow. I just opened Two Star Two in Clocks animation on my iPad, and it's... There's a lot of skips and it's jerky. It's running at fifty-seven frames per second. That can-- should be sped up",
+   "shown": "full",
+   "summary": "Says 2∗2's Clocks skip on his iPad, at 57 fps; speed them up",
+   "direction": "speed",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "57c42546f6a7ec1f9892acb30127f04f3f9f3e40",
+     "short": "57c42546",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/57c42546f6a7ec1f9892acb30127f04f3f9f3e40",
+     "subject": "Enable GPU mesh for all spherical Clocks, fix ooo drift pops, and fix waves-gl 2-pass tent blur",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1020,
+   "id": "n-1211-204101",
+   "ts": "2026-12-11T20:41:01-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "the clocks right now have a... The clocks and jets have a time plus color menu. Everything else should have the color menu, which we use that interface to select among the cyclic colorings. Well, it also gives the permutations, but yeah, just reuse that interface, for the colorings.",
+   "shown": "full",
+   "summary": "Give every other print a Color menu, reusing the one Clocks and Jets have",
+   "direction": "features",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1021,
+   "id": "n-1211-204233",
+   "ts": "2026-12-11T20:42:33-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "My feedback for Orbiflow, I just saw the mark which lets me select the direction, so keep that selector. maybe get rid of the other way and, get rid of the core but can select the pace and direction. maybe you don't need Maybe you don't need the place path. it's too wordy.",
+   "shown": "full",
+   "summary": "In Play's menu keep pace and direction; drop the path and the extra words",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "short": "38e9e294",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "subject": "Eight notes of 20:22 to 22:06: solid sheets in Unfold, nothing seen behind the figure, D for the debug bar, Time + Color's card, a cut's slider, Play's card",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1022,
+   "id": "n-1211-204331",
+   "ts": "2026-12-11T20:43:31-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Feedback for Orb Flow. the star infinity, infinity, infinity, the shape visualization looked a little crooked. It needs to be improved. Maybe the infinity, instead of, drawing a point, it should, just leave them unmet, so we have a, have this asymptotic thing",
+   "shown": "full",
+   "summary": "Says ∗∞∞∞'s shape looks crooked; perhaps leave its points at infinity unmet, as asymptotes",
+   "direction": "math",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1023,
+   "id": "n-1211-204451",
+   "ts": "2026-12-11T20:44:51-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "For the hyperbolic ones like star six I really like the fractal tiling. And I think maybe add the very last point, which fills in the jagged edge completely. So add a little bit, add an additional special thing where you go to the pattern, and it makes, fills like a blue circle.",
+   "shown": "full",
+   "summary": "Likes the hyperbolic fractal tiling; add a last step that fills its jagged edge",
+   "direction": "features",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1024,
+   "id": "n-1211-204713",
+   "ts": "2026-12-11T20:47:13-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Use my Chrome history log to make sure that, my telemetry is capturing things correctly. Like right now, I opened, I opened under Spaceship on my phone, and, I don't see it, recorded in the telemetry. So the spaceship Orbifold should continue being logged.",
+   "shown": "full",
+   "summary": "Check in his Chrome history that spacesheep visits from his phone reach the telemetry",
+   "direction": "eng",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "3678dec15912f61d6cfacca6a4de2b151346920e",
+     "short": "3678dec1",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/3678dec15912f61d6cfacca6a4de2b151346920e",
+     "subject": "Telemetry: 3D ghosting across all panes, zoom/Safari skips, Spacesheep flush & traces, dead-presses CLI",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1025,
+   "id": "n-1211-204919",
+   "ts": "2026-12-11T20:49:19-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Right now when I click using the time and color correction, I can click on the mirror, edit to adjust the timing, and, it leaves the mirror line hanging forever. I think, it's a nice behavior for hover, but for clicking on the phone, it should, maybe disappear after a bit. So, yeah.",
+   "shown": "full",
+   "summary": "After a tap on a mirror in Time + Color, its line should fade",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "short": "38e9e294",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "subject": "Eight notes of 20:22 to 22:06: solid sheets in Unfold, nothing seen behind the figure, D for the debug bar, Time + Color's card, a cut's slider, Play's card",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1026,
+   "id": "n-1211-205011",
+   "ts": "2026-12-11T20:50:11-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I'm editing. I'm looking at my phone right now. I'm looking at OrbiFlow through Spaceship, and I'm checking telemetry, and, it's not showing up. So make sure that, OrbiFlow is properly-- the telemetry is wired for OrbiFlow that's on Spaceship.",
+   "shown": "full",
+   "summary": "Says Orbiflow on spacesheep, open on his phone, is missing from the telemetry",
+   "direction": "eng",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "3678dec15912f61d6cfacca6a4de2b151346920e",
+     "short": "3678dec1",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/3678dec15912f61d6cfacca6a4de2b151346920e",
+     "subject": "Telemetry: 3D ghosting across all panes, zoom/Safari skips, Spacesheep flush & traces, dead-presses CLI",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1027,
+   "id": "n-1211-205427",
+   "ts": "2026-12-11T20:54:27-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "at the star 642. The transition is clunky. I need smooth transitions for all examples",
+   "shown": "full",
+   "summary": "Says ∗642's transition is clunky; make all transitions smooth",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "bf3064b350212f95fdb4751aa5325b40679513dd",
+     "short": "bf3064b3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/bf3064b350212f95fdb4751aa5325b40679513dd",
+     "subject": "Three notes of 20:37 to 20:54: first legs for 642, ∗642 and the plates with a cone point, no key where nothing unfolds, a shorter note",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1028,
+   "id": "n-1211-205440",
+   "ts": "2026-12-11T20:54:40-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "The previous comment was, talking about the unfolding section of star 642, OrbiFold",
+   "shown": "full",
+   "summary": "Says the note before was about unfolding ∗642",
+   "direction": "look",
+   "intent": "steer",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "bf3064b350212f95fdb4751aa5325b40679513dd",
+     "short": "bf3064b3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/bf3064b350212f95fdb4751aa5325b40679513dd",
+     "subject": "Three notes of 20:37 to 20:54: first legs for 642, ∗642 and the plates with a cone point, no key where nothing unfolds, a shorter note",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "short": "646ce2ac",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/646ce2ac0e809e509f93628e1e8690c8893c955e",
+     "subject": "Record the live check of the three notes of 20:37 to 20:54 on both hosts (bf3064b)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1029,
+   "id": "p-0adac6bf-1211-2138",
+   "ts": "2026-12-11T21:38:11-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "/swarm  go through my voice notes (feedback for orbiflow in the hi-q notes) and address things which address the requests which are not connected to UI (another Fable session is handling that right now, check [session link] for who is doing what). Especially address the telemetry issues. Also maybe address open issues[…] . So, verify and check. I'm leaving my M5 and ipad turned on/connected. Iterate on performance. Address the issues that have been noted in telemetry",
+   "shown": "full",
+   "summary": "Swarm the voice notes that are not interface, telemetry first; then this page's open items",
+   "direction": "speed",
+   "intent": "steer",
+   "session": {
+    "key": "antigravity:0adac6bf-e74d-4e66-8d4d-56124c5d4006",
+    "short": "0adac6bf",
+    "url": "https://spacesheep.dev/sessions/antigravity/0adac6bf-e74d-4e66-8d4d-56124c5d4006",
+    "harness": "Antigravity",
+    "title": "A swarm on the evening's notes about speed and the telemetry",
+    "tier": "core"
+   },
+   "commits": [
+    {
+     "repo": "animated-groups-fable",
+     "sha": "006249f9f7758e851e4fe22241d5f3debb4e6cc2",
+     "short": "006249f9",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/006249f9f7758e851e4fe22241d5f3debb4e6cc2",
+     "subject": "fn-telemetry: live data_version freshness, last-ingested UI, and dashboard access gate",
+     "how": "transcript",
+     "via": "line"
+    },
+    {
+     "repo": "animated-groups-fable",
+     "sha": "ec97f9fd73343bb74b5513773df1ef7b2fd7bd58",
+     "short": "ec97f9fd",
+     "url": "https://github.com/yaroslavvb/animated-groups-fable/commit/ec97f9fd73343bb74b5513773df1ef7b2fd7bd58",
+     "subject": "fn-telemetry: add Pixel 10 Pro XL, M5 Max Chrome, and iPad Safari 18.5 to OWNER_DEVICE_IDS",
+     "how": "transcript",
+     "via": "command"
+    }
+   ]
+  },
+  {
+   "seq": 1030,
+   "id": "p-0adac6bf-1211-2148",
+   "ts": "2026-12-11T21:48:09-08:00",
+   "day": "2026-12-11",
+   "kind": "prompt",
+   "words": "I'm going to be using M4 ipad and pixel 10 phone until midnight, until then, only use m5, intel, mini, pixel 9, pixel 6 for evals",
+   "shown": "full",
+   "summary": "Keep off his M4 iPad and Pixel 10 until midnight; measure on the others",
+   "direction": "eng",
+   "intent": "steer",
+   "session": {
+    "key": "antigravity:0adac6bf-e74d-4e66-8d4d-56124c5d4006",
+    "short": "0adac6bf",
+    "url": "https://spacesheep.dev/sessions/antigravity/0adac6bf-e74d-4e66-8d4d-56124c5d4006",
+    "harness": "Antigravity",
+    "title": "A swarm on the evening's notes about speed and the telemetry",
+    "tier": "core"
+   },
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "3678dec15912f61d6cfacca6a4de2b151346920e",
+     "short": "3678dec1",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/3678dec15912f61d6cfacca6a4de2b151346920e",
+     "subject": "Telemetry: 3D ghosting across all panes, zoom/Safari skips, Spacesheep flush & traces, dead-presses CLI",
+     "how": "transcript",
+     "via": "line"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "761711c5b1fee8aa60d548da8c882d9a4d6f3ee3",
+     "short": "761711c5",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/761711c5b1fee8aa60d548da8c882d9a4d6f3ee3",
+     "subject": "perf(jets,gpu): PowerVR D-Series mobile_low, FBO pooling, 532 sphere zoom passes, anti-thrash governor, and UHP top sharpness",
+     "how": "transcript",
+     "via": "line"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "short": "919b0f24",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/919b0f2485ba540a85fdc7c761b8a63ce9f59a3c",
+     "subject": "Fix sphere Pebbles Play sharpness, Peirce reporting, UHP high-altitude ceiling/switch, lab parity, and device lock guards",
+     "how": "transcript",
+     "via": "line"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "57c42546f6a7ec1f9892acb30127f04f3f9f3e40",
+     "short": "57c42546",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/57c42546f6a7ec1f9892acb30127f04f3f9f3e40",
+     "subject": "Enable GPU mesh for all spherical Clocks, fix ooo drift pops, and fix waves-gl 2-pass tent blur",
+     "how": "transcript",
+     "via": "line"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "bb974161c55184ff0c4879233de2a6e56167769e",
+     "short": "bb974161",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/bb974161c55184ff0c4879233de2a6e56167769e",
+     "subject": "Read plain waves().gl stats object directly in page-fidelity telemetry",
+     "how": "transcript",
+     "via": "line"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "5b1944eca04a800337d13c925bc59c25a683e5a7",
+     "short": "5b1944ec",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/5b1944eca04a800337d13c925bc59c25a683e5a7",
+     "subject": "Skip fluidGL.stats() fallback during waves-gl shutter ghosting",
+     "how": "transcript",
+     "via": "line"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f2c048c61de95909743eb13faeefc0d9fe82cda0",
+     "short": "f2c048c6",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f2c048c61de95909743eb13faeefc0d9fe82cda0",
+     "subject": "Fix ooo-disc Play 4x copy pops using Minkowski distH match and half-pixel boundary dedup",
+     "how": "transcript",
+     "via": "line"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a3e2ba949a7371193f1282c5736a301fce4f1039",
+     "short": "a3e2ba94",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a3e2ba949a7371193f1282c5736a301fce4f1039",
+     "subject": "Record swarm telemetry, Clocks/Waves/Jets perf, and making-of fixes in REQUESTS and QUEUE",
+     "how": "transcript",
+     "via": "line"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "ad2bddd8645389ee877eb6b722d7ae7486daee02",
+     "short": "ad2bddd8",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/ad2bddd8645389ee877eb6b722d7ae7486daee02",
+     "subject": "Isolate OVERNIGHT_TRACES from TELEMETRY_TRACES and fix 2*2 globe chart & 3333 clocks marks=0",
+     "how": "transcript",
+     "via": "line"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "ade29d2f15207a78975991e20ddef449d07cfc97",
+     "short": "ade29d2f",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/ade29d2f15207a78975991e20ddef449d07cfc97",
+     "subject": "Stamp built Orbiflow release artifacts (a3e2ba9)",
+     "how": "transcript",
+     "via": "line"
+    }
+   ]
+  },
+  {
+   "seq": 1031,
+   "id": "n-1211-215144",
+   "ts": "2026-12-11T21:51:44-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Pressing D on iPad and other keyboards should enable the debug mode, which shows the skips and ghosts",
+   "shown": "full",
+   "summary": "Let D on a keyboard show the debug bar, with its skips and ghosts",
+   "direction": "eng",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "short": "38e9e294",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "subject": "Eight notes of 20:22 to 22:06: solid sheets in Unfold, nothing seen behind the figure, D for the debug bar, Time + Color's card, a cut's slider, Play's card",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1032,
+   "id": "n-1211-215231",
+   "ts": "2026-12-11T21:52:31-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "The, clock set to 2x is showing at 59 frames per second, but I'm not seeing any skips, so maybe the instrumentation is wrong. If it's fifty-nine per second, then every frame I expect a skip.",
+   "shown": "full",
+   "summary": "Says the Clocks at 2× show 59 fps but no skips; the meter may be wrong",
+   "direction": "speed",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1033,
+   "id": "n-1211-215407",
+   "ts": "2026-12-11T21:54:07-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I think, I'm looking at color selection. So for the time selection, the, the ones which don't have, proper periods are grayed out, but for the color, they're not. So I think the time and color, selectors are quite similar because they're both cyclic colorings. So, or unless it's to do with any permutation. Yeah, never mind. So that makes sense actually.",
+   "shown": "full",
+   "summary": "Asks why color cycles are not grayed as impossible periods are, then withdraws it",
+   "direction": "look",
+   "intent": "steer",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1034,
+   "id": "n-1211-215527",
+   "ts": "2026-12-11T21:55:27-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "in the any permutation selector. I should be able to click either the top permutation or the bottom. Right now, only the top one is clickable first, followed by the bottom. I should be able to do it in a different order",
+   "shown": "full",
+   "summary": "In the permutation picker, let him press either row first, top or bottom",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "short": "38e9e294",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "subject": "Eight notes of 20:22 to 22:06: solid sheets in Unfold, nothing seen behind the figure, D for the debug bar, Time + Color's card, a cut's slider, Play's card",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "1160d8da3844d937a2752c89467b771701d95f95",
+     "short": "1160d8da",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/1160d8da3844d937a2752c89467b771701d95f95",
+     "subject": "Four notes of 21:55 to 23:02: the others follow a permutation, the Clocks in the middle of a frieze, the second corners of ∗632 and ∗442, no cuts' dashes under Unfold",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1035,
+   "id": "n-1211-215559",
+   "ts": "2026-12-11T21:55:59-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Feedback, feedback for OrbiFlow. I just did a selection for the two I did three colors, and I selected, an impossible coloring. the controls should automatically disallow that. So when I'm selecting colorings which, or color cycles which are not possible, it should not allow me to do it. Or it should, like, modify... Yeah, it should just not allow me to do it. or it should modify the other permutation to match. Like, do the simplest modification of the other permutation so that this first modification makes it possible. So for instance, for cyclic coloring, if I select the first generator to advance by some number of colors, sometimes it enforces a movement on the second generator. Do the first thing-- Do the similar thing with the permutations when I'm doing generic permutations.",
+   "shown": "full",
+   "summary": "Don't allow an impossible coloring, or change the other permutation as little as makes it possible",
+   "direction": "math",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "short": "38e9e294",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "subject": "Eight notes of 20:22 to 22:06: solid sheets in Unfold, nothing seen behind the figure, D for the debug bar, Time + Color's card, a cut's slider, Play's card",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "1160d8da3844d937a2752c89467b771701d95f95",
+     "short": "1160d8da",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/1160d8da3844d937a2752c89467b771701d95f95",
+     "subject": "Four notes of 21:55 to 23:02: the others follow a permutation, the Clocks in the middle of a frieze, the second corners of ∗632 and ∗442, no cuts' dashes under Unfold",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1036,
+   "id": "n-1211-215720",
+   "ts": "2026-12-11T21:57:20-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "When doing-- when in the time and color dialog box, tapping or clicking outside of the dialog should dismiss it. I don't-- shouldn't have to click the X sign that closes it",
+   "shown": "full",
+   "summary": "A tap outside the Time + Color box should close it",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "short": "38e9e294",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "subject": "Eight notes of 20:22 to 22:06: solid sheets in Unfold, nothing seen behind the figure, D for the debug bar, Time + Color's card, a cut's slider, Play's card",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1037,
+   "id": "n-1211-215938",
+   "ts": "2026-12-11T21:59:38-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "In the cut dialog right now, when they start moving the twist of an angle, the pattern view automatically rotates the center around it. Actually, don't do it automatically. I already have a centering button in there. So I want to be able to twist different handles without moving the pattern location.",
+   "shown": "full",
+   "summary": "Turning a cut's twist should not move the pattern; a centering button is already there",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "short": "38e9e294",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "subject": "Eight notes of 20:22 to 22:06: solid sheets in Unfold, nothing seen behind the figure, D for the debug bar, Time + Color's card, a cut's slider, Play's card",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1038,
+   "id": "n-1211-220021",
+   "ts": "2026-12-11T22:00:21-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "this is, also remove the need to have this message. There is a message, the handles waste. One was at the rim, when it forces the slide, so we can get rid of that message. This was feedback for Orbit",
+   "shown": "full",
+   "summary": "Remove the message that says a handle's waist was at the rim",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1039,
+   "id": "n-1211-220337",
+   "ts": "2026-12-11T22:03:37-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Feedback for OrbiFlow. I think, maybe... So right now I have labels like O1, O2, and, right now they're rendered even though they're behind the handles. I think I think they should be more physical looking, so if they're behind, I shouldn't be able to see them.",
+   "shown": "full",
+   "summary": "Hide labels like o1 and o2 when they are behind the handles",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "short": "38e9e294",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "subject": "Eight notes of 20:22 to 22:06: solid sheets in Unfold, nothing seen behind the figure, D for the debug bar, Time + Color's card, a cut's slider, Play's card",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1040,
+   "id": "n-1211-220433",
+   "ts": "2026-12-11T22:04:33-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Feedback for Orbi I have right now... Look at my current zoom. It's showing 53 frames per second, but nothing is skipping, so I think the telemetry is wrong. I also the current zoom, my current, twist, twisty thingy, it's rendered, unevenly. There's like, If I zoom out, the, the, the outline of the thing just appears and disappears. Okay, I see this. Let this under ghosting, but it should be fixed.",
+   "shown": "full",
+   "summary": "Says 53 fps shows no skips, and the twisted shape's outline flickers when zoomed out",
+   "direction": "speed",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1041,
+   "id": "n-1211-220617",
+   "ts": "2026-12-11T22:06:17-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "and the star 532, the ball has opacity I think that's unnecessary. Generally speaking, the unfolding shapes, I don't need opacity unless it has internal surfaces like Klein bottle, but generally make it, solid, no transparency.",
+   "shown": "full",
+   "summary": "Make unfolding shapes solid, like ∗532's ball, unless they have inner surfaces like the Klein bottle",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "short": "38e9e294",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/38e9e2947b2fac0bc9193a52d589596cd92dd99b",
+     "subject": "Eight notes of 20:22 to 22:06: solid sheets in Unfold, nothing seen behind the figure, D for the debug bar, Time + Color's card, a cut's slider, Play's card",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "f12069c7f2aaca66d268920583b37e95d3152da6",
+     "short": "f12069c7",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/f12069c7f2aaca66d268920583b37e95d3152da6",
+     "subject": "Record the live check of the eight notes of 20:22 to 22:06 on both hosts (38e9e29)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1042,
+   "id": "n-1211-221131",
+   "ts": "2026-12-11T22:11:31-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "The star Infinity Infinity visualization is not centered. It should be centered similar to the jets. This was",
+   "shown": "full",
+   "summary": "Says ∗∞∞ is not centered; center it as in the Jets",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "1160d8da3844d937a2752c89467b771701d95f95",
+     "short": "1160d8da",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/1160d8da3844d937a2752c89467b771701d95f95",
+     "subject": "Four notes of 21:55 to 23:02: the others follow a permutation, the Clocks in the middle of a frieze, the second corners of ∗632 and ∗442, no cuts' dashes under Unfold",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1043,
+   "id": "n-1211-221538",
+   "ts": "2026-12-11T22:15:38-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Getting back to OrbiFlow: looking at the pebbles view at the star 632, Some of the pebbles are overlapping, so that looks like a bug",
+   "shown": "full",
+   "summary": "Says some of ∗632's Pebbles overlap, which looks like a bug",
+   "direction": "features",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "1160d8da3844d937a2752c89467b771701d95f95",
+     "short": "1160d8da",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/1160d8da3844d937a2752c89467b771701d95f95",
+     "subject": "Four notes of 21:55 to 23:02: the others follow a permutation, the Clocks in the middle of a frieze, the second corners of ∗632 and ∗442, no cuts' dashes under Unfold",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1044,
+   "id": "n-1211-222342",
+   "ts": "2026-12-11T22:23:42-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Extend the drawing functionality to the clocks. So basically, when I have the clocks, I should be able to also draw using turbulence visualization. So basically, the clocks should be similar to turbulence except, they are two independent layers. The clocks and turbulence don't interact. but I should be able to paint on top of it. And the color, it's, similar to functionality of painting in jets, but the color of painting in the clocks view should, take the color of the closest, closest squiggle. So when I use color symmetry, it will just take the color of the closest squiggle and use it for painting.",
+   "shown": "full",
+   "summary": "Let him paint over the Clocks as in the Jets, in the nearest swirl's color",
+   "direction": "features",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1045,
+   "id": "n-1211-224624",
+   "ts": "2026-12-11T22:46:24-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I'm trying to do the time plus color modifications for the two three infinity, and it says not yet implemented. implement this functionality",
+   "shown": "full",
+   "summary": "Make Time + Color work on 23∞, which says it is not yet implemented",
+   "direction": "features",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1046,
+   "id": "n-1211-225823",
+   "ts": "2026-12-11T22:58:23-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "I just turned on animation in clocks for the FF, and it's really jerking up and down, so the animation is broken. This needs to be fixed",
+   "shown": "full",
+   "summary": "Says ff's Clocks jerk up and down under Play; the animation is broken",
+   "direction": "features",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "short": "26732c44",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "subject": "Five notes of 22:58 to 23:15: a stroke comes round every period with its sparks, the pencil's ink has an edge, oo unfolds a colour at a time, the Clocks of ff held",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1047,
+   "id": "n-1211-225848",
+   "ts": "2026-12-11T22:58:48-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Feedback for RBFlow. luckily this is caught using the POPs metric, so POPs can be used to pinpoint bugs",
+   "shown": "full",
+   "summary": "Says the pop count caught that fault, so pops can pinpoint bugs",
+   "direction": "eng",
+   "intent": "steer",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "short": "26732c44",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "subject": "Five notes of 22:58 to 23:15: a stroke comes round every period with its sparks, the pencil's ink has an edge, oo unfolds a colour at a time, the Clocks of ff held",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1048,
+   "id": "n-1211-230026",
+   "ts": "2026-12-11T23:00:26-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "The OFF doesn't have an unfolding, so maybe I need to work on that",
+   "shown": "full",
+   "summary": "Says off has no unfolding, so maybe add one",
+   "direction": "features",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1049,
+   "id": "n-1211-230121",
+   "ts": "2026-12-11T23:01:21-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "The OO unfolding, it's too crowded. I think I should unfold one edge type at a time. So first, just the pink, starting with the smallest edges. So the heuristic should be to make it more understandable, understandable, start with the simplest edge. So this is the pink edge, which will give two tiles, then the purple... Oh, pink, then the, maybe the, the lavender, which only has two, and then the gold, which has four, and the magenta, which has four.",
+   "shown": "full",
+   "summary": "Unfold oo one edge color at a time, the smallest edges first: pink",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "short": "26732c44",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "subject": "Five notes of 22:58 to 23:15: a stroke comes round every period with its sparks, the pencil's ink has an edge, oo unfolds a colour at a time, the Clocks of ff held",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1050,
+   "id": "n-1211-230256",
+   "ts": "2026-12-11T23:02:56-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "for the star two there's, two dashed lines in the unfolding view. I don't understand what they are. So this needs to be",
+   "shown": "full",
+   "summary": "Says he doesn't understand two dashed lines in an unfolding view",
+   "direction": "look",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "1160d8da3844d937a2752c89467b771701d95f95",
+     "short": "1160d8da",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/1160d8da3844d937a2752c89467b771701d95f95",
+     "subject": "Four notes of 21:55 to 23:02: the others follow a permutation, the Clocks in the middle of a frieze, the second corners of ∗632 and ∗442, no cuts' dashes under Unfold",
+     "how": "commit-body",
+     "via": "message"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "short": "6fa026d3",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/6fa026d39a86c41af8334249ab1d3d55b9d0d9cb",
+     "subject": "Record the live check of the four notes of 21:55 to 23:02 on both hosts (1160d8d)",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1051,
+   "id": "n-1211-230532",
+   "ts": "2026-12-11T23:05:32-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "Right now the drawing turbulence are kind of diffuse. I want to have it behave more like the jets. So I had to draw here to leave way, the drawing: a more more sharper, sharper edges kind of Right now, maybe kind of instead of having a flow go from the thing, so maybe it should follow the tip a little bit. Basically have more physically realistic as if I'm licking with the tip of the pencil.",
+   "shown": "full",
+   "summary": "Make drawn strokes less diffuse, with sharp edges like the Jets, following the pencil's tip",
+   "direction": "features",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "short": "26732c44",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "subject": "Five notes of 22:58 to 23:15: a stroke comes round every period with its sparks, the pencil's ink has an edge, oo unfolds a colour at a time, the Clocks of ff held",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1052,
+   "id": "n-1211-230744",
+   "ts": "2026-12-11T23:07:44-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "right now, if I have an animation with a time offset and I paint on it, then the thing repeats exactly once. Is it possible to have Maybe try to turn it into periodic animation? Like, how it continues repeating. So maybe do like a super fast solver for this, time offset symmetry, which allows drawing",
+   "shown": "full",
+   "summary": "Make a stroke painted under a time offset repeat every period, not only once",
+   "direction": "features",
+   "intent": "new",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "short": "26732c44",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "subject": "Five notes of 22:58 to 23:15: a stroke comes round every period with its sparks, the pencil's ink has an edge, oo unfolds a colour at a time, the Clocks of ff held",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
+  },
+  {
+   "seq": 1053,
+   "id": "n-1211-231527",
+   "ts": "2026-12-11T23:15:27-08:00",
+   "day": "2026-12-11",
+   "kind": "voice",
+   "words": "right now the painting looks nice because it gets sparkles, but when the time delayed copy appears, it's without sparkles, which makes it look weird. So make sure that the time delayed copy also has sparkles. Sparkles do have a color, so the color... Well, actually, maybe the sparkles don't have a color. Anyway, the point is the time delayed things should also have sparkles. Sparkles. This is feedback for Orbi Fold.",
+   "shown": "full",
+   "summary": "Says a stroke's delayed copy comes without the sparkles; give it them too",
+   "direction": "features",
+   "intent": "fix",
+   "session": null,
+   "commits": [
+    {
+     "repo": "orbiflow",
+     "sha": "a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "short": "a242a663",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/a242a6634aa7d1429eb9f7613bfb3c4917522a6d",
+     "subject": "REQUESTS: the word of the telemetry dashboard's gate is not written out",
+     "how": "commit-body",
+     "via": "message-range"
+    },
+    {
+     "repo": "orbiflow",
+     "sha": "26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "short": "26732c44",
+     "url": "https://github.com/yaroslavvb/orbiflow/commit/26732c44c26fe03863b8ab73882f50a0ce3f2a69",
+     "subject": "Five notes of 22:58 to 23:15: a stroke comes round every period with its sparks, the pencil's ink has an edge, oo unfolds a colour at a time, the Clocks of ff held",
+     "how": "commit-body",
+     "via": "message"
+    }
+   ],
+   "verdict": null,
+   "device": null,
+   "build": null
   }
  ]
 }
