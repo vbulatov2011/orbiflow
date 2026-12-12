@@ -409,3 +409,34 @@ fidelity and sync snapshots fell from 75 and 26 to 0 and 1.
 
 **Not tried.** The physical iPads and Pencil were offline. No Pixel 10, M4 Mini or Intel host. The report's
 modifier-key fix is already in this tree. The Pixel comparisons use Android swipes, not timed CDP moves.
+
+**Two follow-ups from the checks.** A small mirrored tile can return to the centre while the camera keeps
+travelling. The walk now checks the actual camera travel as well, before it runs past the 140 CSS px margin.
+In the 23∞ regression the old walk counted 29 copies coming and going, the new one zero, with every walk
+compared. The 120 Hz suite found a layout when the meter's close button moved and two reads of the pattern
+bounds at touch-down. The close button now translates within the row, and gesture capture takes its coordinates
+from the same rectangle as the picture. The suite also selects Chainmail for the cases named Chainmail, as
+the page can open in Jets. No test budget changed.
+
+**Pixel 9 Pro XL, Chrome, 60 Hz target.** Local copies of the Pages builds, ordinary Android swipes
+(`node tools/sync-android.mjs --do swipe --seconds 10 --hash '…'`), one paired run per view, new then old.
+Each cell gives skips / frames, then pops. Physical presentation times backed 101 of the old 102 skips and
+82 of the new 83. No frames flagged for ghosting in these runs.
+
+| View | `161e072` | `b6b35d7` |
+| --- | ---: | ---: |
+| 2∗∞ strip, Jets | 10 / 677, 0 | 7 / 645, 0 |
+| 3333 disc, Jets | 7 / 643, 0 | 9 / 651, 0 |
+| 3333 disc, Clocks | 36 / 595, 0 | 28 / 595, 0 |
+| 23∞ disc, Clocks | 49 / 584, 4 | 39 / 598, 1 |
+| Total | 102 / 2499, 4 | 83 / 2489, 1 |
+| Per thousand frames | 40.82 skips, 1.60 pops | 33.35 skips, 0.40 pops |
+
+One quality-tier change remains on 23∞. The Jets results varied by a few frames between runs. At forced
+medium quality (`k=3333&print=clocks&tier=1`), the old shutter gave 368 frames flagged for ghosting and
+3 pops in 621 frames. The two short passes in the trial gave 0 and 0 in 596 frames, with 29 → 27 skips.
+
+**M5.** The final unit run passed 1491 of 1491. The 120 Hz Chrome run passed 30 of 30, including the
+390 × 844 iPad Chrome emulation. The earlier Safari core run (20 traces) saw 22 skips in 3550 frames.
+The initial 26 Chrome telemetry replays had no errors, 30 skips in 4448 frames and 23 pops. In 20 views
+there were no skips. Jets in the 24∞ half-plane accounted for 24 of the skips, all on the GPU.
