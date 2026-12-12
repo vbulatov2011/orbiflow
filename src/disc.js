@@ -62,6 +62,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   let pat2dCtx = patPools[0].ctx;
   let lastPatScale = 1.0;
   let c2RimKey = '';
+  canvas.addEventListener('contextrestored', () => { c2RimKey = ''; });
   let lastUsedRimOnly = false;
   let lastRenderPath = '2d';
   let lastUnblurredMarks = false;
@@ -212,12 +213,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** The hyperbolic chart as it stands, for chart.js's projectInto (the Clocks print carries thousands of points a frame by it). */
   D.hypGeom = () => { ensureSize(); return geom(); };
   D.setPeircePan = (pan) => { D.peircePan = Array.isArray(pan) && pan.length >= 2 ? [pan[0] || 0, pan[1] || 0] : [0, 0]; };
-  D.setEuclidSubtype = (sub) => {
-    D.euclidSubtype = sub === 'rosette' || sub === 'frieze' ? sub : 'wallpaper';
-    D.euclidChart = normEuclidChart(D.euclidChart, D.euclidSubtype);
+  // The pane supplies both values on every draw, including while panning.
+  function setEuclidChart(chart, subtype = D.euclidSubtype) {
+    const next = normEuclidChart(chart, subtype);
+    if (next !== D.euclidChart || subtype !== D.euclidSubtype) c2RimKey = '';
+    D.euclidSubtype = subtype;
+    D.euclidChart = next;
     drawG = null;
-    c2RimKey = '';
-  };
+  }
+  D.setEuclidSubtype = (sub) => setEuclidChart(D.euclidChart, sub === 'rosette' || sub === 'frieze' ? sub : 'wallpaper');
   D.setRiemannView = (R) => { if (Array.isArray(R) && R.length === 9) D.riemannView = R.slice(); };
   D.setLpPanY = (y) => { D.lpPanY = clampLpPanY(y); };
   D.euclidGeom = () => {
@@ -257,9 +261,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       return;
     }
     if (EUCLID_CHARTS.includes(chart)) {
-      D.euclidChart = normEuclidChart(chart, D.euclidSubtype);
-      drawG = null;
-      c2RimKey = '';
+      setEuclidChart(chart);
       return;
     }
     D.chart = chart === 'uhp' || chart === 'klein' ? chart : 'disc';
@@ -419,10 +421,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (o.lpPanY !== undefined) D.setLpPanY(o.lpPanY);
     if (o.chart !== undefined) {
       if (SPHERE_CHARTS.includes(o.chart)) D.sphereChart = o.chart;
-      else if (o.kind === 'E' && EUCLID_CHARTS.includes(o.chart)) D.euclidChart = normEuclidChart(o.chart, D.euclidSubtype);
+      else if (o.kind === 'E' && EUCLID_CHARTS.includes(o.chart)) setEuclidChart(o.chart);
       else D.chart = o.chart === 'uhp' || o.chart === 'klein' ? o.chart : 'disc';
     }
-    if (o.euclidChart !== undefined) D.euclidChart = normEuclidChart(o.euclidChart, D.euclidSubtype);
+    if (o.euclidChart !== undefined) setEuclidChart(o.euclidChart);
     if (o.sphereChart !== undefined) D.sphereChart = normSphereChart(o.sphereChart);
     if (o.peircePan !== undefined) D.setPeircePan(o.peircePan);
     if (o.uhpAngle !== undefined) D.uhpAngle = Number.isFinite(o.uhpAngle) ? o.uhpAngle : 0;
@@ -549,8 +551,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
       if (chainGL) chainGL.setVisible(false);
       lastRenderPath = '2d';
-      c2RimKey = '';
       lastPatScale = 1.0;
+      // The globe turns under a fixed rim. When the print has its own canvas
+      // and no marks or names are visible, the rim is the entire overlay.
+      const rimKey = D.sphereChart === 'globe' && isFluid && !o.fluidOverlaySkip && marksOff && !o.names?.some(Boolean)
+        ? `globe|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';
+      if (rimKey && c2RimKey === rimKey) { setSphereShown(scS); return; }
+      c2RimKey = '';
       resetBaseCtx();
       ctx = baseCtx;
       if (D.sphereChart !== 'globe') {
@@ -561,6 +568,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (isFluid && o.fluidOverlaySkip) return;
       setSphereShown(scS);
       spherePainter.paintSphereGlobe(ctx, { o, scS, viewS, nS, W, H, cx, cy, Rpx, collarWmax, dark, ground, edge, ink, isFluid, marksOff, commaStats, markStats });
+      c2RimKey = rimKey;
       return;
     }
 

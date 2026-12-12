@@ -382,3 +382,40 @@ test('a layered canvas keeps the trailing exposure when the blur budget drops', 
     assert.deepEqual(resolveBlurPlan(motion, 16, opts), resolveBlurPlan({ ...motion, keepTent: false }, 16, opts));
   }
 });
+
+test('flat Clocks keep drawing the moving mesh without clearing the empty overlay on every pan', async (t) => {
+  const { createDisc } = await import('../src/disc.js');
+  const { canvas, overlayCanvas } = makeChainMock();
+  const clearRect = t.mock.fn();
+  overlayCanvas.getContext = () => ({ setTransform() {}, clearRect });
+  overlayCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 900, height: 700 });
+  const prevDoc = globalThis.document, prevWin = globalThis.window;
+  t.after(() => {
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+  });
+  globalThis.document = { createElement: () => canvas };
+  globalThis.window = { devicePixelRatio: 2, addEventListener() {}, matchMedia: () => ({ matches: false }) };
+  const disc = createDisc(overlayCanvas);
+  const underMesh = t.mock.fn(() => true);
+  const pan = (sub = 'wallpaper') => {
+    disc.setEuclidSubtype(sub);
+    disc.setChart('plane');
+    disc.draw({
+      kind: 'E', chart: 'plane', euclidSubtype: sub, fluid: true, marks: false,
+      scene: { cones: [], lines: [] }, colors: [], collar: [], underPaint() {}, underMesh,
+      motion: { kind: 'E', X: { k: 0, br: 2, bi: 0 }, open: 1 / 30, frameT: 1 / 60, tent: true },
+    });
+    assert.equal(disc.renderPath(), '2d-blur');
+  };
+  pan();
+  pan();
+  assert.equal(clearRect.mock.callCount(), 1);
+  disc.setChart('proj');
+  pan();
+  assert.equal(clearRect.mock.callCount(), 2);
+  pan('frieze');
+  pan('frieze');
+  assert.equal(clearRect.mock.callCount(), 3);
+  assert.equal(underMesh.mock.callCount(), 5);
+});

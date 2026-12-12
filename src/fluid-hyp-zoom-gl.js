@@ -349,8 +349,8 @@ void main() {
 ` + buildZoomSplatPktLoopGLSL({
   maxPkt: 12,
   maxCopy: 48,
-  pktRangeCond: 'i < i0 || i >= i1 || i >= uCopyCount',
-  argExpr: '2.0 * max(0.0, q.z * uSplatQR[i].z - q.x * uSplatQR[i].x - q.y * uSplatQR[i].y - 1.0) / max(1e-6, max(uSplatQR[i].w, minR) * max(uSplatQR[i].w, minR))',
+  copies: 'uSplatQR',
+  argExpr: '2.0 * max(0.0, q.z * uSplatQR[i].z - q.x * uSplatQR[i].x - q.y * uSplatQR[i].y - 1.0) / r2',
   boostScale: '1.05',
   boostCap: '0.50',
 }) + `

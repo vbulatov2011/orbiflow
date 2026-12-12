@@ -496,3 +496,59 @@ test('a retained neighbourhood follows the camera, keeps the phase, and leaves p
     tcClear();
   }
 });
+
+test('autonomous Clocks follow the display setting and leave motion, hidden panes and held time alone', async (t) => {
+  const { createClocksView } = await import('../src/clocks-view.js');
+  const timeline = { currentTime: 100 };
+  let tick, clears = 0, rate = '60hz', moving = false, visible = true;
+  const ctx = { save() {}, restore() {}, setTransform() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {},
+    closePath() {}, arc() {}, bezierCurveTo() {}, stroke() {}, drawImage() {}, clearRect() { clears++; } };
+  const layer = () => ({ getContext: () => ({ ...ctx, clearRect() {} }) });
+  for (const [key, value] of Object.entries({
+    document: { timeline, createElement: layer }, requestAnimationFrame: fn => { tick = fn; return 1; },
+  })) {
+    const old = globalThis[key];
+    t.after(() => { if (old === undefined) delete globalThis[key]; else globalThis[key] = old; });
+    globalThis[key] = value;
+  }
+  const { m, base } = lay('2222', '');
+  const disc = {
+    euclidChart: 'plane', rect: () => ({ width: 800, height: 600 }), unitAt: () => 0.01,
+    toScreen: p => [400 + 100 * p[0], 300 - 100 * p[1]], toPoint: () => null,
+  };
+  const view = createClocksView({
+    canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null,
+    getDisc: () => disc, isShown: () => visible, paneAnimating: () => moving, getMotionRate: () => rate,
+  });
+  view.setOn(true);
+  const run = (hz, n, pane = '') => {
+    const before = clears;
+    for (let i = 0; i < n; i++) {
+      timeline.currentTime += 1000 / hz;
+      if (pane === 'first' && i % 2 === 0) view.sync();
+      tick();
+      if (pane === 'last' && i % 2 === 0) view.sync();
+    }
+    return clears - before;
+  };
+  assert.equal(run(120, 120), 60);
+  assert.equal(run(60, 60), 60);
+  assert.equal(run(30, 30), 30);
+  rate = 'native';
+  assert.equal(run(120, 120), 120);
+  rate = '60hz';
+  moving = true;
+  for (const order of ['first', 'last']) assert.equal(run(120, 120, order), 60, order);
+  moving = false;
+  visible = false;
+  assert.equal(run(120, 12), 0);
+  visible = true;
+  const beforeSeek = clears;
+  view.seek(0.5);
+  assert.equal(clears, beforeSeek + 1);
+  assert.equal(run(120, 12), 0);
+  view.sync();
+  assert.equal(clears, beforeSeek + 2, 'a changed view at held time is painted immediately');
+  view.seek(null);
+  assert.equal(run(120, 12), 6);
+});

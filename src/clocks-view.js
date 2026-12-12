@@ -27,7 +27,7 @@ import { projectInto } from './chart.js';
 import { projectSphereInto, s2ToPeirce, peirceVisibleTiles, PEIRCE_TILE, PEIRCE_K } from './sphere-chart.js';
 import { projectEuclidInto } from './euclid-chart.js';
 import { buildClocks, clockCopies, clockPhase, clockColour, fillRungs, fillShare, SCROLLS, CLOCK_NODES, CLOCK_PERIOD } from './clocks.js';
-import { drawClockMesh } from './clocks-mesh-gl.js';
+import { drawClockMesh, warmClockMesh } from './clocks-mesh-gl.js';
 import { createClocksShutter } from './clocks-shutter-gl.js';
 
 // What is drawn of a copy goes by its size on the screen alone (its reach, in css pixels), the same whether the
@@ -1119,6 +1119,7 @@ export function createClocksView(deps) {
 
   /** One frame on the canvas here. */
   function draw() {
+    lastDrawAt = clock();
     const size = paneSize();
     clear(size);
     baked = 0; own = false;
@@ -1187,11 +1188,45 @@ export function createClocksView(deps) {
     return true;
   }
 
+  // On WebKit, linking both programs and checking the multisample target
+  // on the first drag can cost two frames. Prepare them in separate idle
+  // turns, without changing clock time or revealing either canvas.
+  let warmTimer = 0;
+  function cancelWarm() {
+    if (warmTimer) { clearTimeout(warmTimer); warmTimer = 0; }
+  }
+  function warmAtRest(o) {
+    if (!o?.rest || o.motion || !set || (!last.drawn && !last.dots)) return;
+    const disc = deps.getDisc(), chain = disc?.getChainGL?.();
+    if (!chain?.isReady()) return;
+    const sphere = o.kind === 'S';
+    if (!sphere && ((o.kind !== 'H' && o.chart !== 'plane') || o.over || o.marks || o.preview ||
+        o.names?.some(Boolean) || o.sel?.cones?.size || o.sel?.cuts?.size || o.mark?.size || o.scene?.funnels?.length)) return;
+    const source = sphere ? canvas : disc.canvas;
+    const { width, height } = source;
+    const mesh = !sphere || (o.sphereChart === 'globe' && width * height >= 1_000_000 && set.r < 0.45);
+    function warm(second) {
+      warmTimer = 0;
+      if (!on || baked || !chain.isReady() || disc.moving() || disc.holding() ||
+          width !== source.width || height !== source.height || canvas.checkVisibility?.() === false) return;
+      try {
+        if (!second) groundBehind(deps.dark ? !!deps.dark() : true);
+        if (sphere) {
+          if (!shutter.warm(width, height, second)) return;
+        } else {
+          chain.prepareMeshTarget(width, height, second ? warmClockMesh : null);
+        }
+        if (mesh && !second) warmTimer = setTimeout(() => warm(true), 32);
+      } catch { /* An unavailable target keeps the normal draw-time fallback. */ }
+    }
+    warmTimer = setTimeout(() => warm(false), 48);
+  }
+
   // (while the picture moves the pane draws at every frame and the scrolls are drawn with it, in sync(): the frame's
   // own turn then draws nothing more. One drawing a frame, whichever of the two comes first in it. And while the
   // pane has the scrolls in its own picture, blurred by the shutter, nothing is drawn here: the pane draws a sharp
   // picture when the motion ends, and the scrolls come back with it. Should it not, they come back by themselves.)
-  let synced = false;
+  let synced = false, lastDrawAt = -Infinity;
   const BAKED_MOST = 220;
   const tick = () => {
     raf = 0;
@@ -1201,15 +1236,22 @@ export function createClocksView(deps) {
       // (the pane has not drawn for a while: it is asked for its sharp picture, and the scrolls come back with it, in
       // sync(). They are not drawn here over the pane's blurred picture of them. Only if it does not come at all.)
       if (now() - baked > BAKED_MOST) { if (deps.redraw) deps.redraw(); if (now() - baked > 4 * BAKED_MOST) draw(); }
-    } else draw();
+    } else if (held === null && deps.isShown?.() !== false && !deps.paneAnimating?.()) {
+      // The colour has its own animation loop while the pattern stands still.
+      // Use the same spacing as the pane on fast displays. Never gate sync(),
+      // an explicit seek, or recovery of the sharp picture above.
+      const elapsed = clock() - lastDrawAt;
+      if (elapsed < 0 || elapsed >= (1000 / 60) * 0.78 || deps.getMotionRate?.() !== '60hz') draw();
+    }
     raf = requestAnimationFrame(tick);
   };
   function setOn(want) {
     want = !!want;
     if (want === on) return;
+    cancelWarm();
     on = want;
     canvas.hidden = !on;
-    if (on) { if (!t0) t0 = clock(); copiesKey = ''; baked = 0; if (!raf) raf = requestAnimationFrame(tick); } else {
+    if (on) { lastDrawAt = -Infinity; if (!t0) t0 = clock(); copiesKey = ''; baked = 0; if (!raf) raf = requestAnimationFrame(tick); } else {
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       baked = 0; own = false;
       shutter.hide();
@@ -1221,10 +1263,12 @@ export function createClocksView(deps) {
     /** The pane has drawn (`o`: what it was asked to draw): the scrolls for that same frame. */
     sync: (o) => {
       if (!on) return;
+      cancelWarm();
       synced = true;
       if (baked > 0 && bakedNow) { bakedNow = false; return; }              // (they are in the pane's own picture)
       if (o && o.kind === 'S' && sphereShutter(o.motion)) return;           // (or through the sphere's shutter)
       draw();
+      warmAtRest(o);
     },
     /** Whether the scrolls now stand on the sphere's shutter's canvas (the page tells its meters that a blur is on). */
     shuttered: () => (on && own && baked > 0 ? ownTaps : 0),

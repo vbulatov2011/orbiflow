@@ -364,8 +364,8 @@ void main() {
 ` + buildZoomSplatPktLoopGLSL({
   maxPkt: 8,
   maxCopy: 24,
-  pktRangeCond: 'i < i0 || i >= i1 || i >= uCopyCount',
-  argExpr: 'dot(pWorld - uSplatPR[i].xyz, pWorld - uSplatPR[i].xyz) / max(1e-6, max(uSplatPR[i].w, minR) * max(uSplatPR[i].w, minR))',
+  copies: 'uSplatPR',
+  argExpr: 'dot(pWorld - uSplatPR[i].xyz, pWorld - uSplatPR[i].xyz) / r2',
   boostScale: '0.35',
   boostCap: '0.14',
 }) + `

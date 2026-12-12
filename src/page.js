@@ -1809,6 +1809,8 @@ function clocksPlan(model, base) {
   return clocksPlanMemo.plan;
 }
 const clocksView = createClocksView({
+  isShown: shown2, getMotionRate: () => motionPacer.getConfig().rate,
+  paneAnimating: () => disc.moving() || !!glide || !!playCtrl.getPlay(),
   canvas: $('clocks'), getModel: () => m, getBase: tcBase, getPlan: clocksPlan, getDisc: () => disc,
   rawToPiece: picToPieceRaw, foldedToPiece: (model, base) => { const P = picToDomMatrix(model, base); return P && P.M ? P.M : null; },
   dark: isDark,

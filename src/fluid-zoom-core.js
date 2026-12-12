@@ -638,17 +638,22 @@ vec4 zBlendSplatInk(vec4 cur, float wSum, vec4 colH, float boostScale, float boo
 }
 `;
 
-export function buildZoomSplatPktLoopGLSL({ maxPkt, maxCopy, pktRangeCond, argExpr, boostScale, boostCap }) {
+// packSplatPktMeta stores [start, end). Each packet has one dye radius
+// shared by all of its copies. Visit only those copies, in blend order.
+export function buildZoomSplatPktLoopGLSL({ maxPkt, maxCopy, copies, argExpr, boostScale, boostCap }) {
   return `  for (int p = 0; p < ${maxPkt}; p++) {
     if (p >= uPktCount) break;
     vec2 rng = uPktRange[p]; int i0 = int(rng.x + 0.5), i1 = int(rng.y + 0.5);
     vec4 colH = uPktColor[p];
     float isHard = colH.w >= 0.5 ? 1.0 : 0.0, wSum = 0.0;
-    for (int i = 0; i < ${maxCopy}; i++) {
-      if (${pktRangeCond}) continue;
+    int iStart = max(i0, 0), iEnd = min(i1, min(uCopyCount, ${maxCopy}));
+    if (iStart >= iEnd) continue;
+    float radius = max(${copies}[iStart].w, minR);
+    float r2 = max(1e-6, radius * radius);
+    for (int i = iStart; i < iEnd; i++) {
       float arg = ${argExpr};
       if (isHard > 0.5) { if (arg < 1.0) wSum += 1.0 - smoothstep(0.42, 1.0, arg); }
-      else if (arg < 14.0) wSum += exp(-arg);
+      else wSum += arg < 14.0 ? exp(-arg) : 0.0;
     }
     cur = zBlendSplatInk(cur, min(1.2, wSum), colH, ${boostScale}, ${boostCap});
   }`;

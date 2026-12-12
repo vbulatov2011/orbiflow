@@ -734,6 +734,7 @@ export function createPageLoop(deps) {
       } else {
         wv.W = null; wv.picked = null; wv.pile = null;
       }
+      const restS = !disc.moving() && !disc.holding() && !glide && !playCtrl.getPlay() && !pendingSlide && performance.now() - movedAt >= NAME_REST;
       const sphereDrawOpts = {
         kind: 'S', sphereChart, peircePan: m.st.peircePan, scene: skipViewScene ? null : sc, sphereCanonScene: sphereCanonCache.canonScene,
         sphereView: m.st.view, sphereCommas, sphereWeave,
@@ -744,7 +745,7 @@ export function createPageLoop(deps) {
         orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)),
         sel: { cones, cuts: new Set() },
         names: feats.map((x) => (!decomposing ? null : x.name)),
-        dark: isDark(), motion,
+        dark: isDark(), motion, rest: restS,
         fluid: fluidOn, marks: marksOn(), zoom: patZoom,
       };
       perf.startSpan(spanDiscDraw);
@@ -755,7 +756,6 @@ export function createPageLoop(deps) {
       }
       if (!fluidOn && !inLodStill) fstate.drewNonFluid2 = true;
       const tEndS = performance.now();
-      const restS = !disc.moving() && !disc.holding() && !glide && !playCtrl.getPlay() && !pendingSlide && tEndS - movedAt >= NAME_REST;
       finishRestTimer(restS, tEndS, fluidOn);
       if (restS && !fluidOn && marksOn() && disc.warmSphereMarks) {
         const box2S = disc.rect();

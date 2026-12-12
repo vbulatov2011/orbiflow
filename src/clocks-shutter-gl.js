@@ -14,6 +14,8 @@
 // (Peirce's square with the sphere turning has no shutter: where a point of the sphere goes in the square is an
 // elliptic integral, which this pass does not have.)
 
+import { warmClockMesh } from './clocks-mesh-gl.js';
+
 const VERT = `
 attribute vec2 aPos;
 varying vec2 vUv;
@@ -89,11 +91,15 @@ export function createClocksShutter(under) {
     const options = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true };
     gl = cv.getContext('webgl2', options) || cv.getContext('webgl', options);
     if (!gl) { dead = true; cv.remove(); return false; }
-    const make = (type, text) => { const sh = gl.createShader(type); gl.shaderSource(sh, text); gl.compileShader(sh); return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null; };
+    const make = (type, text) => { const sh = gl.createShader(type); gl.shaderSource(sh, text); gl.compileShader(sh); return sh; };
     const vs = make(gl.VERTEX_SHADER, VERT), fs = make(gl.FRAGMENT_SHADER, FRAG);
-    prog = vs && fs ? gl.createProgram() : null;
-    if (prog) { gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.bindAttribLocation(prog, 0, 'aPos'); gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) prog = null; }
-    if (!prog) { dead = true; gl = null; cv.remove(); return false; }
+    prog = gl.createProgram();
+    if (prog) { gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.bindAttribLocation(prog, 0, 'aPos'); gl.linkProgram(prog); }
+    gl.deleteShader(vs); gl.deleteShader(fs);
+    if (!prog || !gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      if (prog) gl.deleteProgram(prog);
+      dead = true; gl = null; cv.remove(); return false;
+    }
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -111,11 +117,10 @@ export function createClocksShutter(under) {
     return true;
   }
   const hide = () => { if (cv && shown) { cv.hidden = true; shown = false; } };
-  function blur(o) {
-    if (!init() || !o || !o.src || !(o.W > 2) || !(o.H > 2)) return false;
-    const w = o.src.width, h = o.src.height;
+  function prepare(w, h, mesh = false) {
+    if (!(w >= 2 && h >= 2) || !init()) return false;
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    if (o.paintMesh) {
+    if (mesh) {
       if (!gl.createVertexArray) return false;
       if (!target || targetW !== w || targetH !== h) {
         if (!target) target = gl.createFramebuffer();
@@ -128,8 +133,14 @@ export function createClocksShutter(under) {
         if (!ok) return false;
         targetW = w; targetH = h;
       }
-      if (!o.paintMesh(gl, target, w, h, true)) return false;
     }
+    return true;
+  }
+  function blur(o) {
+    if (!o || !o.src || !(o.W > 2) || !(o.H > 2)) return false;
+    const w = o.src.width, h = o.src.height;
+    if (!prepare(w, h, !!o.paintMesh)) return false;
+    if (o.paintMesh && !o.paintMesh(gl, target, w, h, true)) return false;
     gl.viewport(0, 0, w, h);
     gl.useProgram(prog);
     gl.activeTexture(gl.TEXTURE0);
@@ -153,5 +164,9 @@ export function createClocksShutter(under) {
     if (!shown) { cv.hidden = false; shown = true; }
     return true;
   }
-  return { blur, hide, isShown: () => shown, canvas: () => cv };
+  function warm(w, h, mesh) {
+    if (shown || !prepare(w, h, mesh)) return false;
+    return !mesh || warmClockMesh(gl, target, w, h);
+  }
+  return { blur, warm, hide, isShown: () => shown, canvas: () => cv };
 }

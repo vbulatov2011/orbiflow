@@ -51,11 +51,11 @@ function makeRenderer(gl) {
   gl.bindVertexArray(null);
   const identity = new Float32Array([1, 0, 0, 0, 1, 0]);
   const rb = gl.createRenderbuffer(), ms = gl.createFramebuffer();
-  let w = 0, h = 0, ready = false;
+  let w = 0, h = 0, ready = false, drawn = false;
   const mesh = createClockMesh();
-  return (dst, width, height, flip, pr, layout, classes, bg) => {
+  function prepare(width, height) {
     if (width !== w || height !== h) {
-      w = width; h = height;
+      w = width; h = height; drawn = false;
       gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
       gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.RGBA8, w, h);
       gl.bindFramebuffer(gl.FRAMEBUFFER, ms);
@@ -64,7 +64,10 @@ function makeRenderer(gl) {
       gl.bindRenderbuffer(gl.RENDERBUFFER, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
-    if (!ready) return false;
+    return ready;
+  }
+  function render(dst, width, height, flip, pr, layout, classes, bg) {
+    if (!prepare(width, height)) return false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, ms);
     gl.viewport(0, 0, w, h);
     gl.disable(gl.SCISSOR_TEST);
@@ -94,18 +97,36 @@ function makeRenderer(gl) {
     gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    drawn = true;
     return true;
-  };
+  }
+  // A link alone can leave the first draw and multisample resolve cold.
+  // Exercise both once on an unused offscreen texture, never on the pane.
+  function warm(dst, width, height) {
+    if (!dst || !prepare(width, height) || drawn) return false;
+    const layout = { items: [[]], flats: [[]], slid: [[]], dotList: [[1, 1, 1, 1]] };
+    const classes = [{ ink: [0, 0, 0], part: 1, span: [] }];
+    return render(dst, width, height, false, { W: width, H: height }, layout, classes, [0, 0, 0]);
+  }
+  return { warm, render };
 }
 
-export function drawClockMesh(gl, dst, width, height, flip, pr, layout, classes, bg) {
-  if (!gl.createVertexArray || !bg) return false;
+function renderer(gl) {
+  if (!gl?.createVertexArray) return null;
   if (!contexts.has(gl)) {
     contexts.set(gl, makeRenderer(gl));
     gl.canvas.addEventListener('webglcontextlost', () => contexts.delete(gl), { once: true });
   }
-  const render = contexts.get(gl);
-  return !!render && render(dst, width, height, flip, pr, layout, classes, bg);
+  return contexts.get(gl);
+}
+
+export function warmClockMesh(gl, dst, width, height) {
+  if (!dst || !(width >= 2 && height >= 2) || gl?.isContextLost?.()) return false;
+  return !!renderer(gl)?.warm(dst, width, height);
+}
+
+export function drawClockMesh(gl, dst, width, height, flip, pr, layout, classes, bg) {
+  return !!bg && !!renderer(gl)?.render(dst, width, height, flip, pr, layout, classes, bg);
 }
 
 const pack = (r, g, b, a) => r | (g << 8) | (b << 16) | (Math.round(a * 255) << 24);

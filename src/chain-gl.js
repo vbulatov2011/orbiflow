@@ -1399,8 +1399,12 @@ export function createChainGL(overlayCanvas) {
   // The tessellated ink was blended in display colours, just as on
   // Canvas2D. Put the resolved opaque picture in an sRGB texture once.
   // Otherwise every exposure sample decodes and mixes four texels by hand.
-  function linearMeshSource(slot) {
-    if (!slot.tmpSrgb || meshCopy === false) return slot;
+  function meshSlot(w, h) {
+    return chartSlots.find(s => s.w === w && s.h === h) || ensureChartSlot(meshSlots, 0, w, h);
+  }
+
+  function prepareMeshCopy(slot) {
+    if (!slot.tmpSrgb || meshCopy === false) return null;
     if (!meshCopy) {
       try {
         [meshCopy] = compileProgramBatch(gl, [[QUAD_VS, `#version 300 es
@@ -1412,10 +1416,15 @@ export function createChainGL(overlayCanvas) {
       } catch {
         // The shutter can also decode the raw colour samples itself.
         meshCopy = false;
-        return slot;
+        return null;
       }
     }
-    const dst = ensureExternalTmp(slot.w, slot.h);
+    return ensureExternalTmp(slot.w, slot.h);
+  }
+
+  function linearMeshSource(slot) {
+    const dst = prepareMeshCopy(slot);
+    if (!dst) return slot;
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
     gl.useProgram(meshCopy.prog);
     gl.bindVertexArray(emptyVao);
@@ -1451,7 +1460,7 @@ export function createChainGL(overlayCanvas) {
     let info;
     if (paintMesh) {
       if (!useFastBlur && !useChartBlur) return failBlur2D();
-      const slot = chartSlots.find(s => s.w === wPx && s.h === hPx) || ensureChartSlot(meshSlots, 0, wPx, hPx);
+      const slot = meshSlot(wPx, hPx);
       if (!paintMesh(gl, slot.sharpFbo, wPx, hPx)) return failBlur2D(true);
       activeChartSlot = linearMeshSource(slot);
       chartSrcFlipped = false;
@@ -1585,6 +1594,21 @@ export function createChainGL(overlayCanvas) {
       lastDrsScale = 1.0; lastPxPerCss = dpr;
       drewDefaultFboThisFrame = true;
       return true;
+    },
+    prepareMeshTarget(w, h, warm = null) {
+      if (!ready || lost || active || !(w >= 2 && h >= 2)) return;
+      const slot = meshSlot(w, h);
+      if (!warm) {
+        prepareMeshCopy(slot);
+        // Allocate the probe pyramid before the first measurement. The
+        // first sample still comes from the real frame, after the shutter.
+        ensurePixelProbe();
+      } else if (slot !== sharpAnchorSlot && warm(gl, slot.sharpFbo, w, h)) {
+        linearMeshSource(slot);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindVertexArray(null);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+      }
     },
     prepare2DTargets(w, h, fullW = w, fullH = h, dpr = poolDpr, patSizes = null) {
       if (!ready || lost) return;

@@ -88,7 +88,7 @@ function makeMock2DCanvas(W = 800, H = 600, dpr = 1) {
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
     if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
   };
-  return { canvas, ops, restore };
+  return { canvas, ops, restore, emit: (type) => { for (const fn of listeners.get(type) || []) fn(); } };
 }
 
 test('disc.setZoom clamps zoom and updates Rpx, scaleE, radius, toPoint, unitAt, paintView across H, E, S, B', () => {
@@ -463,4 +463,45 @@ test('source contracts for zoom threading in disc.js, chain-gl.js, fluid-gl.js, 
   // fluid-loop.js contracts
   assert.ok(loopSrc.includes('was.zoom !== zoom'));
   assert.ok(loopSrc.includes('stepForShot') && loopSrc.includes('disc.zoom'));
+});
+
+test('a turning globe reuses the bare rim and repaints after overlay or layout changes', (t) => {
+  const { canvas, restore, emit } = makeMock2DCanvas(400, 400, 2);
+  t.after(restore);
+  const ctx = canvas.getContext('2d');
+  canvas.getContext = () => ctx;
+  const clear = t.mock.method(ctx, 'clearRect');
+  const stroke = t.mock.method(ctx, 'stroke');
+  const disc = createDisc(canvas);
+  const opts = {
+    kind: 'S', sphereChart: 'globe', fluid: true, marks: false, names: [null], colors: ['#555555'],
+    scene: { cones: [{ f: 0, p: [0, 0, 1], order: 3 }] },
+  };
+  const draw = (changes = {}) => {
+    const before = clear.mock.callCount();
+    disc.draw({ ...opts, ...changes });
+    return clear.mock.callCount() - before;
+  };
+  assert.equal(draw(), 1);
+  assert.equal(draw({ scene: null, sphereView: [0, -1, 0, 1, 0, 0, 0, 0, 1] }), 0);
+  assert.equal(stroke.mock.callCount(), 1);
+  assert.equal(draw({ dark: true }), 1);
+  assert.equal(draw(), 1);
+  assert.equal(draw({ zoom: 1.25 }), 1);
+  assert.equal(draw(), 0);
+  assert.equal(draw({ marks: true }), 1);
+  assert.equal(disc.marksShown().cones, 1);
+  assert.equal(draw(), 1);
+  assert.equal(disc.marksShown().cones, 0);
+  for (const change of [{ names: ['A'] }, { fluidOverlaySkip: true }, { fluid: false }, { sphereChart: 'stereo' }]) {
+    assert.equal(draw(change), 1);
+    assert.equal(draw(), 1);
+    assert.equal(draw(), 0);
+  }
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 420, height: 400 });
+  disc.resize();
+  assert.equal(draw(), 1);
+  assert.equal(draw(), 0);
+  emit('contextrestored');
+  assert.equal(draw(), 1);
 });
