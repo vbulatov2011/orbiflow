@@ -2794,3 +2794,11 @@ size in the checks.
 
 **Not tried.** His devices; WebKit; a hand, a pencil, an iPad's keyboard. How the solid globe turns on the iPad
 (the sort it no longer does was work at every turn of the eye) was not measured there.
+
+**Live** (the notes of 20:22 to 22:06), build `38e9e29`, pushed to `main` as `7092f64` and published to the
+Spacesheep space as version `92bf6d19ac0a`. On both hosts, at the iPad's size in Chrome and at the Pixel 10's
+(headless Chrome on the mini, the page opened as a visitor opens it): the sheets of `∗532` at its pattern, of
+`o` and of `237` are solid and drawn so, the Klein bottle's is clear; `oo` with the scissors on has its four
+names and two cuts' numbers from the front, none faint; D shows the debug bar and D hides it; Play's card on
+`333` is "Pace×1" and the dial, whole on the screen; the card of Time + Color shuts at a press on the picture
+beside it. 20 of 20 held. `node tools/telemetry-hosts.mjs`: both hosts report as Orbiflow, build `38e9e29`.
