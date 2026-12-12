@@ -23,7 +23,7 @@ import { tcGroup, tcGens, tcLocate } from '../src/tc-kernel.js';
 import { apply3, mul3, invIso } from '../src/tc-group.js';
 import {
   SCROLL, SCROLLS, fillSpan, fillShare, fillRungs, fillPoly, outlineAt, inScroll, alongScroll, buildClocks, clockCopies, clockPhase, clockColour, clockAt, clockDist,
-  frameAt, outFrom, seenFrom, roomAt, CLOCK_PERIOD, CLOCK_FILL, CLOCK_SPHERE_MOST, CLOCK_HYP_MOST,
+  frameAt, outFrom, seenFrom, roomAt, wallDist, pieceRays, ROOM_RAYS, CLOCK_PERIOD, CLOCK_FILL, CLOCK_SPHERE_MOST, CLOCK_HYP_MOST,
 } from '../src/clocks.js';
 
 tcSetRetryMs(0);
@@ -144,20 +144,92 @@ test('the three geometries: the way out from a point and back', () => {
   }
 });
 
-test('the scroll stands where its piece has most room, and never crosses a wall', () => {
-  for (const sig of ['*632', '*442', 'o', '2222', '333', '**', '*2223', '2223', '3333', '*237', 'o2', '*532', '332', '422']) {
+// The most room any place of a scroll's piece has: uphill from a grid of starts, by trying steps all round.
+function mostRoom(set) {
+  const kind = set.kind, p0 = set.p0, walls = set.walls, fix = fixOf(kind), fr0 = frameAt(kind, p0);
+  let far = 0, best = -Infinity;
+  for (const wl of walls) far = Math.max(far, clockDist(kind, p0, wl.w));
+  for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
+    let q = fix(outFrom(kind, p0, fr0, (i / 6) * 0.7 * far, (j / 6) * 0.7 * far)), r = roomAt(kind, p0, walls, q), step = 0.05 * far;
+    if (!(r > 0)) continue;
+    for (let it = 0; it < 90 && step > 1e-6; it++) {
+      const fr = frameAt(kind, q);
+      let moved = false;
+      for (let d = 0; d < 16; d++) { const th = (Math.PI * d) / 8, y = fix(outFrom(kind, q, fr, step * Math.cos(th), step * Math.sin(th))), rr = roomAt(kind, p0, walls, y); if (rr > r + 1e-12) { r = rr; q = y; moved = true; } }
+      if (!moved) step *= 0.5;
+    }
+    best = Math.max(best, r);
+  }
+  return best;
+}
+
+test('room is the distance to the nearest wall, on the plane, the sphere and the hyperbolic plane', () => {
+  // (his note of Fri 11 Dec 2026, 18:30: "in the four star two, the clocks animation, there's a lot of empty space,
+  // too much". Room was half of how much nearer a place is to the piece's own point than to a wall's copy of it:
+  // the distance to the wall only on the line through the two, and less everywhere else, so no place had more of
+  // it than the piece's own point, and every scroll stood there however near a wall that was.)
+  for (const [kind, p0, d] of [['E', [0.3, -0.2, 1], 1.4], ['H', [0.3, -0.2, Math.hypot(1, 0.3, 0.2)], 1.4], ['S', (() => { const v = [0.3, -0.2, 0.9], l = Math.hypot(...v); return v.map((x) => x / l); })(), 1.1]]) {
+    const fr = frameAt(kind, p0), fix = fixOf(kind);
+    for (const th of [0.4, 2.1, 4.4]) {
+      const e = [Math.cos(th), Math.sin(th)], w = fix(outFrom(kind, p0, fr, d * e[0], d * e[1]));
+      assert.ok(Math.abs(wallDist(kind, p0, w, p0) - d / 2) < 1e-9, `${kind}: the piece's own point is half as far from the wall as from its copy`);
+      assert.ok(Math.abs(wallDist(kind, p0, w, w) + d / 2) < 1e-9, `${kind}: and the copy as far beyond it`);
+      // along the line to the copy the distance falls step for step, and is nothing half-way
+      for (const t of [0.2, 0.5 * d, 0.9 * d]) assert.ok(Math.abs(wallDist(kind, p0, w, fix(outFrom(kind, p0, fr, t * e[0], t * e[1]))) - (d / 2 - t)) < 1e-9, `${kind}: ${t} towards the copy`);
+      // off to the side by t: the same on the plane; by Napier's rule for a right-angled figure on the other two
+      for (const t of [0.3, 0.8]) {
+        const x = fix(outFrom(kind, p0, fr, -t * e[1], t * e[0])), got = wallDist(kind, p0, w, x);
+        const want = kind === 'E' ? d / 2 : kind === 'H' ? Math.asinh(Math.sinh(d / 2) * Math.cosh(t)) : Math.asin(Math.sin(d / 2) * Math.cos(t));
+        assert.ok(Math.abs(got - want) < 1e-9, `${kind}: ${t} to the side (${got.toFixed(6)}, and ${want.toFixed(6)} by the rule)`);
+        // (what it was: less than the distance, off the line)
+        assert.ok(0.5 * (clockDist(kind, x, w) - clockDist(kind, x, p0)) < got - 1e-3, `${kind}: half the difference of the two distances is less than that`);
+      }
+    }
+  }
+});
+
+test('how far a piece goes from its own point, straight out: to the first wall, by the rule of each geometry', () => {
+  // (the reach of a piece is read off these, and not off the list of its walls: a wall that comes into the list as a
+  // slider moves comes in at a corner of the piece, where the way out already ended, so nothing leaps when it does)
+  for (const [kind, p0, d] of [['E', [0.3, -0.2, 1], 1.4], ['H', [0.3, -0.2, Math.hypot(1, 0.3, 0.2)], 1.4], ['S', (() => { const v = [0.3, -0.2, 0.9], l = Math.hypot(...v); return v.map((x) => x / l); })(), 1.1]]) {
+    const fr = frameAt(kind, p0), fix = fixOf(kind);
+    // one wall, straight ahead of the frame's first direction, half of d away
+    const rays = pieceRays(kind, p0, [{ w: fix(outFrom(kind, p0, fr, d, 0)) }], null, fr);
+    assert.equal(rays.length, ROOM_RAYS);
+    assert.ok(Math.abs(rays[0] - d / 2) < 1e-9, `${kind}: straight at the wall, half the way to the copy`);
+    for (const k of [1, 3, 5, 7]) {
+      const phi = (2 * Math.PI * k) / ROOM_RAYS, c = Math.cos(phi);
+      const want = kind === 'E' ? d / 2 / c : kind === 'H' ? (Math.tanh(d / 2) < c ? Math.atanh(Math.tanh(d / 2) / c) : Infinity) : Math.atan2(Math.tan(d / 2), c);
+      assert.ok(want === Infinity ? rays[k] === Infinity : Math.abs(rays[k] - want) < 1e-9, `${kind}: ${k} steps off the straight way (${rays[k]}, and ${want} by the rule)`);
+      // (and the place where the way out ends is on the wall)
+      if (Number.isFinite(rays[k])) assert.ok(Math.abs(wallDist(kind, p0, fix(outFrom(kind, p0, fr, d, 0)), fix(outFrom(kind, p0, fr, rays[k] * c, rays[k] * Math.sin(phi))))) < 1e-9, `${kind}: it ends on the wall`);
+    }
+    // away from the wall the way out has no end on the plane and the hyperbolic plane; on the sphere it comes round to the wall
+    assert.ok(kind === 'S' ? rays[ROOM_RAYS / 2] > Math.PI / 2 && rays[ROOM_RAYS / 2] < Math.PI : rays[ROOM_RAYS / 2] === Infinity, `${kind}: straight away from the wall`);
+  }
+});
+
+test('the scroll stands in the middle of its piece\'s room, and never crosses a wall', () => {
+  const least = { share: Infinity, sig: '' };
+  for (const sig of ['*632', '*442', 'o', '2222', '333', '**', '*2223', '2223', '3333', '*237', 'o2', '*532', '332', '422', '4*2', '3*4', '*333', '*3333', '3*3', '2*22', '*2222', '3*2', '23i']) {
     const { set, grp } = lay(sig, '');
     // (or as large as a scroll is made at all on its kind of surface: 3333 has room for more)
     const most = set.kind === 'H' ? CLOCK_HYP_MOST : set.kind === 'S' ? CLOCK_SPHERE_MOST : Infinity;
     assert.ok(set.room > 0 && set.r >= Math.min(most, CLOCK_FILL * set.room) - 1e-12 && set.r < 3 * set.room && set.r <= most + 1e-12, `${sig}: at least ${CLOCK_FILL} of its room, and grown where the piece has more (${(set.r / set.room).toFixed(2)} of it)`);
     // (and it stands one way in its place's frame: it is not turned to find more room, test below)
     assert.equal(set.turn, 0, `${sig}: not turned`);
-    assert.ok(set.room >= roomAt(set.kind, set.p0, set.walls, set.p0) - 1e-9, `${sig}: at least the room its piece's own point has`);
+    // its place has nearly the most room any place of the piece has (the piece's own point had 0.15 of it on 3∗4, 0.40 on 4∗2)
+    const share = set.room / mostRoom(set);
+    if (share < least.share) { least.share = share; least.sig = sig; }
+    assert.ok(share > 0.9 && share < 1 + 1e-6, `${sig}: its place has ${share.toFixed(2)} of the most room a place of its piece has`);
     // every point of the scroll is in the piece: nearer to the piece's point than to any copy of it
     assert.equal(set.bodies.length, SCROLLS.length);
     for (const body of set.bodies) for (const p of body) assert.ok(roomAt(set.kind, set.p0, set.walls, p) > 0, `${sig}: the scroll lies inside its piece`);
     assert.equal(set.walls.length, grp.faces.length);
   }
+  // (his case: on 4∗2 a scroll reached 0.230, sized by a point 0.243 from a wall in a piece with room for 0.602)
+  const four = lay('4*2', '').set;
+  assert.ok(four.r > 0.5 && four.room > 0.54, `4∗2: the scroll reaches ${four.r.toFixed(3)}, with room ${four.room.toFixed(3)}`);
   tcClear();
 });
 

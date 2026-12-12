@@ -181,6 +181,19 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   jets. So each jet has a color, and then when I look at a copy of it, it has a color determined by applying the
   generators of the spatial group and looking at the corresponding color permutation"*. A thing of the picture
   is whole in one colour and its copies are permuted (`src/color-sym.js`). A recolouring by triangle is not one.
+- **A measure of room must be the distance, everywhere.** The Clocks sized a scroll by "room", half of how much
+  nearer a place is to the piece's own point than to a wall's copy of it. That equals the distance to the wall on
+  one line and is less everywhere else, so the place with the most of it was always the piece's own point, and the
+  search for a roomier place never left it: on `4∗2` a scroll was a quarter of what its piece has room for, on `3∗4`
+  six pixels (11 Dec 18:30, "a lot of empty space, too much"). Hold such a measure to the geometry's rule in a
+  test, off the easy line, and run the print over the catalogue for how much of its room a figure takes
+  (`tools/clocks-room.mjs`).
+- **The best place leaps; and so does anything read off the list of walls.** A scroll put at the place of most room
+  leapt between two nearly equal places of `3333` as a slider moved; put at a balance of weights it moved with the
+  shape. The balance's reach was then taken from the farthest wall in the list, and walls come into that list and
+  leave it far from the piece's point: 117 of 258 slider sweeps leapt, until the reach was read off the piece's
+  shape (11 Dec). A fall-back ("if the balance is outside, the point") is one more best-of-two, and leapt on
+  `∗|∗|∗`: go from the one to the other by degrees.
 - **A law the picture has can still be hidden by where its things stand.** 11 Dec 18:08, of `3∗3` with half a
   period on its mirror: *"the blue jets are correctly offset but the orange jets are not"*. Measured, the picture
   had the law, to 3 parts of 255 where two moments half a period apart differ by 38 (`tools/tc-period.mjs`). But a

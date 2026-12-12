@@ -1654,3 +1654,86 @@ matched device/view groups. The controlled device runs above are separate.
 [532 Play](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&play=1),
 [ring Scrolls](https://yaroslavvb.github.io/orbiflow/#k=*ii&chart=ring&print=scrolls)
 and [4∗2 Jets](https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&tc=c6.3.3_t2.1.0&eye=2.956_0.786_0.762_0.56).
+
+## Fri 11 Dec 2026, 18:30, spoken: on `4∗2` the Clocks leave too much empty space
+
+> Feedback to OrbiFlow. in the layers, make sure I don't get too much empty space. So for instance, right now in
+> the four star two, the clocks animation, there's a lot of empty space, too much
+
+**Telemetry**, 18:26 to 18:35 (32 episodes):
+
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · clocks · plane, zoom 1, picture
+  1872x1740; 7 episodes, 5 skips, 3 pops; print-menu, surface-turn, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · jets · plane, zoom 1, picture
+  1870x1738; 11 episodes, 44 skips, 0 pops; paint, catalog, dead-click, print-menu, ambient
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `442` · clocks · plane, zoom 1, picture
+  1872x1740; 2 episodes, 43 skips, 2 pops, ghost 1.93, soft; play-gen, catalog
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `222×` · clocks · uhp, zoom 1, picture
+  1872x1740; 5 episodes, 40 skips, 2 pops, ghost 1.93, soft; view, drag, turn, zip
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `222` · clocks · globe, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops; view
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `2` · clocks · uhp, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops; zip
+- and 1 more view
+- nearest to the note: episode 12213 on iPad · Chrome 159 · GPU, ended 18:30:56, `4*2` · jets · plane, 4 skips and 0
+  pops in 600 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&tc=c6.3.3_t2.1.0&eye=2.956_0.786_0.762_0.56 . Replay:
+  `node tools/repro-episode.mjs 12213`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797042360000&bucketTo=1797042900000&compact=1&limit=200`
+
+**The build.** `0249308`: the Clocks as they were on `main` that evening.
+
+**The class.** Where a scroll stands in its piece and how large it is, on every surface the Clocks are drawn on:
+the 153 of the catalogue and the chips (`tools/clocks-room.mjs`), under every slider (`tools/clocks-slide.mjs`),
+in every chart. ("In the layers": I read the note as of the Clocks' picture, which he names. If he means another
+thing by layers, that is not answered here.)
+
+**Found.** A scroll was placed where its piece has most room, and sized by that room. But room was measured as
+half of how much nearer a place is to the piece's own point than to a wall's copy of that point. That is the
+distance to the wall only on the line through the two, and less everywhere else: no place had more of it than the
+piece's own point. So every scroll stood on that point, which is chosen to lie off every axis and not to lie in the
+middle, and was sized by its distance to the nearest wall. On `4∗2` the point is 0.24 from a mirror in a piece
+with room for a round of 0.60: the scroll reached 0.23, and at his iPad's size the scrolls covered 0.08 of the
+picture. Of the 122 surfaces of the catalogue whose piece is closed in, the point had less than 0.8 of the room of
+the best place on 27: 0.15 on `3∗4` (a scroll that reached six pixels), 0.19 on `4∗3`, 0.40 on `4∗2`, 0.42 on `∗3333`,
+0.46 on `∗333`.
+
+**Built** (`src/clocks.js`; `test/clocks.test.js`; `tools/clocks-room.mjs`; `tools/check.mjs`):
+
+- **Room is the distance to the nearest wall** (`wallDist`, `roomAt`), by each geometry's own rule, and the tests
+  hold it to those rules on the plane, the sphere and the hyperbolic plane.
+- **A scroll stands in the middle of its piece's room** (`roomiest`): every place of the piece within reach of its
+  own point is weighed by its room to the eighth power, and by how near that point it is, and the scroll stands
+  where the weights balance. Not at the place with the most room: on the hyperbolic plane a piece often has two
+  places with nearly the same room (`3333` has), and which has more changes from one step of a slider to the next.
+  That was tried first, and the scroll leapt 0.8 of its reach in one step. The reach is read off the piece's
+  shape, straight out from its point in 32 directions, and not off the list of its walls: a first cut that took
+  the farthest wall of the list leapt at 117 of 258 slider sweeps, where a wall came into the list or went out.
+  Where the balance has less room than the piece's own point (a piece with open ends, `∗|∗|∗`) the scroll goes
+  only a part of the way, by degrees. A rosette's wedge on the plane has no middle, and its scroll stands where
+  it stood.
+- **What it gives.** `tools/clocks-room.mjs`, the catalogue: of the 122 closed pieces the scroll's place has 0.92
+  of the best room at the least (`23∗`) and 0.98 in the middle of the list. `4∗2`: a scroll reaches 0.53, not
+  0.23; `3∗4`: 0.20, not 0.03. On the page, at his iPad's size (`tools/check.mjs`, a section of this note; it
+  fails on the scrolls as they were): on 17 flat surfaces the scrolls cover 0.42 of the picture at the least
+  (`4∗2`), where they covered 0.08 there, 0.28 on `2∗22`, 0.33 on `∗333`, 0.36 on `∗∗`; on `3∗4` the largest
+  scroll in sight reaches 41 pixels, not 6.
+- **Under the sliders** (`tools/clocks-slide.mjs`, every slider of every pre-coded hyperbolic surface, 258
+  sweeps): three leaps, all on one Length of `ooooooo`, where the fluid's ground comes and goes; `main`'s own tree
+  has the same three. No scroll turns over.
+- **Cost.** Placing a scroll takes 1 to 3 ms where it took 0.4 to 1 (once for a step of a slider or a change of
+  the assignment, not once a frame).
+
+**Narrowed, and why.** Where a piece is much longer than it is wide, one scroll still leaves room at its ends: more
+than one scroll to a piece was not built (it changes what a copy shows). On surfaces with open ends (funnels) the
+scroll is as it was or a little nearer the middle; a rosette's is as it was.
+
+**Not tried.** His iPad; a phone; Safari. The stills and the page's check are Chromium at his iPad's size.
+
+**His to judge.** That every scroll of the Clocks stands elsewhere in its piece than it did, on every surface
+(where the piece's own point was already in the middle, by little). And whether what is left empty now is still
+too much: the next step would be a scroll's size against its piece's whole area, or several scrolls to a piece.
+
+**Waiting for his look.** On the iPad he spoke from:
+https://yaroslavvb.github.io/orbiflow/#k=4*2&print=clocks&marks=0

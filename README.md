@@ -39,6 +39,7 @@ orbiflow/
 │   ├── jets-sweep.mjs        # Every slider of every surface, end to end: does a jet jump? (no browser)
 │   ├── waves-sweep.mjs       # The same for the Ripples' pebbles
 │   ├── clocks-slide.mjs      # The same for the Clocks' scroll (hyperbolic surfaces)
+│   ├── clocks-room.mjs       # The Clocks on every pre-coded surface: has a scroll the room its piece has? (no browser)
 │   ├── clocks-sweep.mjs      # The Clocks in a browser: at rest, dragged fast and slowly, let go, under Play
 │   ├── steady.mjs            # The same for the Voronoi's rims, on one address
 │   ├── tc-period.mjs         # Time + Color in a browser: has the Jets' film the law of its assignment? (by hand)

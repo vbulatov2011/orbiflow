@@ -263,31 +263,122 @@ export function seenFrom(kind, x, fr, y) {
 
 // ---------------------------------------------------------------------------------------------------------------
 /**
- * How much room the point x has in the piece round p0: the least, over the walls, of half of how much nearer x is to
- * p0 than to the wall's copy of p0. No more than its distance to the nearest wall; negative outside the piece.
+ * How far the point x is from the wall between p0 and its copy w (the line of the points as far from the one as
+ * from the other), on p0's side of it; less than nothing beyond it.
+ */
+export function wallDist(kind, p0, w, x) {
+  const ax = p0[0] - w[0], ay = p0[1] - w[1];
+  if (kind === 'E') { const l = Math.hypot(ax, ay) || 1e-300; return ((x[0] - 0.5 * (p0[0] + w[0])) * ax + (x[1] - 0.5 * (p0[1] + w[1])) * ay) / l; }
+  const az = p0[2] - w[2];
+  if (kind === 'S') { const l = Math.hypot(ax, ay, az) || 1e-300; return Math.asin(Math.max(-1, Math.min(1, (x[0] * ax + x[1] * ay + x[2] * az) / l))); }
+  return Math.asinh((x[0] * ax + x[1] * ay - x[2] * az) / Math.sqrt(Math.max(1e-300, ax * ax + ay * ay - az * az)));
+}
+
+/**
+ * How much room the point x has in the piece round p0: its distance to the nearest wall; negative outside the piece.
  * `edge(x)`: more room there is not, whatever the walls say (a frieze's strip has edges that are no walls).
+ *
+ * (Until 11 Dec 2026 this was half of how much nearer x is to p0 than to the wall's copy of p0, which is the
+ * distance to the wall only on the line through the two, and less everywhere else: no place had more of it than p0
+ * itself. Every scroll stood on its piece's own point, however near a wall that was, and was sized by it: on 4∗2
+ * a scroll was 0.38 of what its piece has room for, on 3∗4 0.17. His note of that day, 18:30: "in the four star
+ * two, the clocks animation, there's a lot of empty space, too much".)
  */
 export function roomAt(kind, p0, walls, x, edge = null) {
-  const d0 = clockDist(kind, x, p0);
   let least = edge ? edge(x) : Infinity;
-  for (const wl of walls) least = Math.min(least, 0.5 * (clockDist(kind, x, wl.w) - d0));
+  for (const wl of walls) { const d = wallDist(kind, p0, wl.w, x); if (d < least) least = d; }
   return least;
 }
 
-/** The place in the piece with the most room, found by walking uphill from p0: { q, room }. */
-export function roomiest(kind, p0, walls, edge = null) {
-  let q = p0.slice(), best = roomAt(kind, p0, walls, q, edge), step = 0;
-  for (const wl of walls) step = Math.max(step, 0.25 * clockDist(kind, p0, wl.w));
-  for (let it = 0; it < 60 && step > 1e-7; it++) {
-    const fr = frameAt(kind, q);
-    let moved = false;
-    for (let k = 0; k < 8; k++) {
-      const th = (Math.PI * k) / 4, x = fixOf(kind)(outFrom(kind, q, fr, step * Math.cos(th), step * Math.sin(th))), r = roomAt(kind, p0, walls, x, edge);
-      if (r > best + 1e-12) { best = r; q = x; moved = true; }
+/**
+ * How a place of the piece is weighed when a scroll's place is found (roomiest): by its room to the power
+ * ROOM_POWER, and by how near p0 it is (a bell ROOM_NEAR of the piece's reach wide), on a grid of ROOM_GRID steps
+ * each way from p0. The piece's reach is ROOM_REACH times how far it goes from p0 in most directions (three in
+ * four of ROOM_RAYS), and no more than ROOM_FAR on the hyperbolic plane, where a piece may go on for ever.
+ */
+export const ROOM_POWER = 8, ROOM_NEAR = 0.3, ROOM_GRID = 24, ROOM_RAYS = 32, ROOM_REACH = 1.5, ROOM_FAR = 3.5;
+
+/**
+ * How far the piece round p0 goes from p0, straight out in each of ROOM_RAYS directions: where the way out meets
+ * the first wall (Infinity where it meets none). Each is a continuous measure of the piece's shape: a wall that
+ * comes into the list as a slider moves comes in at a corner of the piece, where the way out already ended.
+ */
+export function pieceRays(kind, p0, walls, edge = null, fr = frameAt(kind, p0)) {
+  const out = new Array(ROOM_RAYS).fill(Infinity), [a, b] = fr;
+  for (let k = 0; k < ROOM_RAYS; k++) {
+    const th = (2 * Math.PI * k) / ROOM_RAYS, c = Math.cos(th), sn = Math.sin(th);
+    const u = [c * a[0] + sn * b[0], c * a[1] + sn * b[1], c * a[2] + sn * b[2]];
+    let t = Infinity;
+    for (const wl of walls) {
+      const w = wl.w, nx = p0[0] - w[0], ny = p0[1] - w[1], nz = p0[2] - w[2];
+      let at = Infinity;
+      if (kind === 'E') { const un = u[0] * nx + u[1] * ny; if (un < 0) at = (nx * nx + ny * ny) / (-2 * un); }
+      else if (kind === 'S') at = Math.atan2(p0[0] * nx + p0[1] * ny + p0[2] * nz, -(u[0] * nx + u[1] * ny + u[2] * nz));
+      else { const pn = p0[0] * nx + p0[1] * ny - p0[2] * nz, un = u[0] * nx + u[1] * ny - u[2] * nz; if (un < 0 && pn < -un) at = Math.atanh(pn / -un); }
+      if (at < t) t = at;
     }
-    if (!moved) step *= 0.5;
+    // (a frieze's strip: its two edges are no walls, and end the way out all the same)
+    if (edge && kind === 'E' && Math.abs(u[1]) > 1e-12) { const half = edge(p0) + Math.abs(p0[1]), at = (half - Math.sign(u[1]) * p0[1]) / Math.abs(u[1]); if (at < t) t = at; }
+    out[k] = t;
   }
-  return { q, room: best };
+  return out;
+}
+
+/**
+ * Where a scroll stands in the piece round p0: { q, room }, the middle of the piece's room. Every place of the
+ * piece within reach of p0 is weighed by its room (its distance to the nearest wall) raised to a power, and by how
+ * near p0 it is; q is where the weights balance, as p0 sees the places (straight out from it, by distance and
+ * direction). `most`: room beyond this is of no use to a scroll, and weighs no more.
+ *
+ * Why not the place with the most room. On the hyperbolic plane a piece often has two places with nearly the same
+ * room (3333 has, under its Length slider), and which of them has more changes from one step of a slider to the
+ * next: the scroll would leap between them (0.8 of its reach in one step, when this was tried on 11 Dec 2026). A
+ * balance of weights moves as the piece's shape does. Between two such places it would stand in the neck, where
+ * there is less room than at either: the weight for nearness to p0 keeps it at the nearer of the two.
+ *
+ * Nothing here may be read off the list of walls as a list: walls come into it and go out of it as a slider moves,
+ * far from p0, and a measure that takes the farthest of them leaps when one does (the first cut of this did, at
+ * 117 of 258 sweeps of the sliders). The reach is read off the piece's shape (pieceRays).
+ *
+ * A piece of the flat plane that goes on for ever (a rosette's wedge) has no middle: its scroll stands on p0, as
+ * it did.
+ *
+ * What it gives (11 Dec 2026, 43 surfaces as they open): 0.93 of the most room any place of the piece has, or
+ * more, and 0.98 in the middle of the list; standing on p0 gave 0.15 at the least (3∗4), 0.40 on 4∗2, and 0.90 in
+ * the middle.
+ */
+export function roomiest(kind, p0, walls, edge = null, most = Infinity) {
+  const fix = fixOf(kind), room = (x) => roomAt(kind, p0, walls, x, edge);
+  const here = room(p0);
+  if (!walls.length) return { q: p0.slice(), room: here };
+  const fr = frameAt(kind, p0), rays = pieceRays(kind, p0, walls, edge, fr).sort((x, y) => x - y);
+  const third = rays[Math.floor(0.75 * ROOM_RAYS)];
+  if (kind === 'E' && !Number.isFinite(third)) return { q: p0.slice(), room: here };
+  const far = Math.min(kind === 'S' ? 0.9 * Math.PI : kind === 'H' ? ROOM_FAR : Infinity, ROOM_REACH * third);
+  if (!(far > 0) || !Number.isFinite(far)) return { q: p0.slice(), room: here };
+  const s = far / ROOM_GRID, bell = -1 / (2 * ROOM_NEAR * ROOM_NEAR * far * far);
+  let su = 0, sv = 0, sw = 0;
+  for (let i = -ROOM_GRID; i <= ROOM_GRID; i++) for (let j = -ROOM_GRID; j <= ROOM_GRID; j++) {
+    const u = i * s, v = j * s, rho = Math.hypot(u, v) / far;
+    if (rho >= 1) continue;
+    const r = Math.min(most, room(fix(outFrom(kind, p0, fr, u, v))));
+    if (!(r > 0)) continue;
+    // (a place near the rim of the reach counts for less, so that none comes in or goes out all at once)
+    const t = rho > 0.8 ? (1 - rho) / 0.2 : 1, w = Math.pow(r, ROOM_POWER) * t * t * (3 - 2 * t) * Math.exp(bell * (u * u + v * v));
+    su += w * u; sv += w * v; sw += w;
+  }
+  if (!(sw > 0) || !(here > 0)) return { q: p0.slice(), room: here };
+  const du = su / sw, dv = sv / sw, q = fix(outFrom(kind, p0, fr, du, dv)), got = room(q);
+  // A piece with arms that go on for ever (three mirrors with three open ends between them, ∗|∗|∗) has its balance
+  // between the arms, near a wall or beyond one. So the scroll goes the whole way from p0 to the balance only where
+  // the balance has as much room as p0, none of the way where it has half as much or less, and a part of the way in
+  // between: by degrees, with no place where one answer gives way to another all at once. (The way from p0 to the
+  // balance is straight, and a piece's walls are straight: it stays inside.)
+  const share = got / here;
+  if (share >= 1) return { q, room: got };
+  if (share <= 0.5) return { q: p0.slice(), room: here };
+  const t = (share - 0.5) / 0.5, lam = t * t * (3 - 2 * t), y = fix(outFrom(kind, p0, fr, lam * du, lam * dv));
+  return { q: y, room: room(y) };
 }
 
 /**
@@ -311,7 +402,8 @@ export function buildClocks(grp, tc = null, flat = null) {
   const on = !!(tc && tc.walls && tc.walls.length === grp.faces.length);
   const N = on ? tc.N : 1, vals = on ? tc.vals : [{ p: [0], t: 0 }], mulTab = on ? tc.mul : new Int16Array([0]);
   const edge = kind === 'E' && flat && flat.frieze && flat.stripHalf > 0 ? (x) => flat.stripHalf - Math.abs(x[1]) : null;
-  const found = roomiest(kind, p0, walls, edge), q = found.q;
+  const most = kind === 'S' ? CLOCK_SPHERE_MOST : kind === 'H' ? CLOCK_HYP_MOST : Infinity;
+  const found = roomiest(kind, p0, walls, edge, most / CLOCK_FILL), q = found.q;
   // (on a sphere a scroll reaches no farther than a third of the way round, whatever room its piece has; on a
   // plane with no wall, as far as the piece's own length)
   const free = !walls.length;
@@ -320,7 +412,6 @@ export function buildClocks(grp, tc = null, flat = null) {
   const fr = frameAt(kind, q), fix = fixOf(kind);
   // (the scroll's frame has y down: the model's second direction is taken the other way)
   const at = (th, sc, p) => { const c = Math.cos(th), sn = Math.sin(th); return fix(outFrom(kind, q, fr, sc * (c * p[0] - sn * p[1]), -sc * (sn * p[0] + c * p[1]))); };
-  const most = kind === 'S' ? CLOCK_SPHERE_MOST : kind === 'H' ? CLOCK_HYP_MOST : Infinity;
   const fits = (th, sc) => sc <= most + 1e-12 && SCROLLS[3].poly.every((p) => roomAt(kind, p0, walls, at(th, sc, p), edge) >= CLOCK_CLEAR * sc);
   // (as it stands: CLOCK_FILL of the room always fits, since a point that far from the place has the rest of the
   // room left; from there it is grown to where it would come too near a wall)
