@@ -1,0 +1,215 @@
+// How often each of his devices usually skips, per kind of motion, and whether the telemetry around one of his jerk
+// notes shows more than that (DESIGN-v2 §8). Skips come in most episodes on every device (76–98 % of hand episodes,
+// findings/perf-jerk.md §1), so a note is "caught" only by a jerk-type anomaly or by an episode that stands out against
+// the device's own usual rate for that motion; skips at the usual rate are the counter ticking, not the jerk he saw.
+//
+// computeBaselines(slimEpisodes7d, config) -> {<devKey>: {<motion>: {p50, p75, n, basis}, all: {...}}}
+// motionOf(ep) -> one of MOTIONS
+// caughtJerk(episodesInWindow, devKey, baselines, {slow, config}) -> {caught: 'yes'|'partly'|'no', why, rule, ...}
+//
+// Pure functions of their arguments: no network, no clock, no files.
+import { annotateAttended, basisOf, countedSkips, deviceKey, hasHand, viewKey } from './telemetry.mjs';
+
+export const MOTIONS = ['drag', 'play', 'ambient', 'wheel', 'pinch', 'switch', 'surface', 'paint', 'slider', 'unfold', 'lifecycle'];
+
+// The coverage lens's action families (findings/coverage.md, scripts/coverage/usage.py ACTFAM), by the episode's main
+// act (primaryAction); its 'wheel/zoom' is 'wheel' here. Measured on the export of 6–11 Dec 2026 (11,194 episodes):
+// '' 3,185, play 2,856, drag 2,021, ambient 1,159, print-menu 349, catalog 237, zoom 218, paint 208, surface-turn 161,
+// tab-return 135, tab 84, idle-sleep 77, turn 70, zoom-pinch 61 and 19 rarer acts.
+export const ACT_MOTION = {
+  drag: 'drag', turn: 'drag',
+  play: 'play', 'play-gen': 'play',
+  ambient: 'ambient',
+  wheel: 'wheel', zoom: 'wheel',
+  'zoom-pinch': 'pinch',
+  'print-menu': 'switch', catalog: 'switch', tab: 'switch', view: 'switch', centre: 'switch', marks: 'switch',
+  'surface-drag': 'surface', 'surface-turn': 'surface',
+  paint: 'paint',
+  slide: 'slider', visc: 'slider', multiscale: 'slider',
+  unfold: 'unfold', zip: 'unfold', 'book-step': 'unfold', decompose: 'unfold',
+  'tab-return': 'lifecycle', 'tab-return-reload': 'lifecycle', 'idle-wake': 'lifecycle', 'idle-sleep': 'lifecycle',
+  load: 'lifecycle', fullscreen: 'lifecycle', info: 'lifecycle', 'views-note': 'lifecycle', 'dead-click': 'lifecycle',
+};
+
+/**
+ * The kind of motion of an episode, from its main act (ACT_MOTION). No act: Play when Play was running (older builds
+ * sent no act for it), else 'ambient' when it drew and 'lifecycle' when it did not (as the coverage lens). An act the
+ * page adds later counts as 'switch' (a control) until it is listed.
+ */
+export function motionOf(ep) {
+  const act = String(ep?.act ?? ep?.primaryAction ?? '').trim();
+  if (!act) return ep?.playing ? 'play' : (Number(ep?.frames) > 0 ? 'ambient' : 'lifecycle');
+  return ACT_MOTION[act] || 'switch';
+}
+
+// The page's anomalies that are a jerk he would see: a drag's, the wheel's or a motion's input cadence, the first
+// frames after a load, a view switch that stalls, a tab coming back (findings/perf-jerk.md §3, scripts/perf/common.py
+// JERK_ANOM). On the export of 6–11 Dec 2026: cold-start-hitch 430, tab-return 179, wheel-cadence-jerk 166,
+// tab-return-reload 31, view-switch-stall 22, drag-cadence-jerk 17, motion-cadence-jerk 2. The visual detectors
+// (ghosting, blur, blank, seams, DRS flicker) are not jerk: lib/notes.mjs judges those.
+export const JERK_ANOMALIES = new Set(['wheel-cadence-jerk', 'drag-cadence-jerk', 'motion-cadence-jerk', 'cold-start-hitch',
+  'view-switch-stall', 'tab-return', 'tab-return-reload']);
+
+// The perf lens's bar (scripts/perf/21_verdicts2.py): an episode stands out with at least 3 counted skips in at least
+// 60 frames, at a rate of at least max(10, the device's 75th-percentile episode rate for that motion) per 1000 frames.
+export const STANDOUT = { minSkips: 3, minFrames: 60, floorPer1k: 10 };
+// Baselines are rates of episodes of 100 frames or more (scripts/perf/11_baselines.py); a motion with fewer than
+// MIN_N such episodes on a device is judged by the device's bar over all motions ('all').
+export const BASELINE_MIN_FRAMES = 100;
+export const MIN_N = 10;
+
+const int = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? n : 0; };
+const round2 = (v) => Math.round(v * 100) / 100;
+const round1 = (v) => Math.round(v * 10) / 10;
+const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
+// the perf lens's quantile: the value at index floor(p·n) of the sorted list
+const quantile = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : null);
+
+// Counted skips of an episode (lib/telemetry.mjs countedSkips), from its `counted` when it has one.
+function countedOf(ep, config) {
+  const c = Number(ep?.counted);
+  return Number.isFinite(c) && c >= 0 ? c : countedSkips(ep, config).counted;
+}
+
+/**
+ * Per device and motion, the median and 75th percentile of the counted skips per 1000 frames of single episodes:
+ * {<devKey>: {<motion>: {p50, p75, n, basis}, all: {p50, p75, n, basis}}}. Over the episodes given (pass the 7 days
+ * ending with the day judged: see caughtJerk), attended only (lib/telemetry.mjs annotateAttended; annotated on copies
+ * when they are not), of BASELINE_MIN_FRAMES frames or more, not set apart whole (asleep, local, another app), on his
+ * configured devices (not 'other'). One basis per device: the basis of its newest such episode (the Pixels count
+ * `shown`, the rest `handover`; basisOf), episodes on the other basis left out, since the two count different things.
+ * For the 7 days ending Thu 10 Dec 2026 (the export from Sun 6 Dec 17:00), p50 / p75 (n): the M5 drag 5.35 / 11.24
+ * (443), play 0 / 2.68 (342), wheel 10.47 / 16.81 (143), all 2.61 / 9.16 (1,735); the iPad drag 15.21 / 27.03 (663),
+ * play 6.13 / 33.96 (558), all 10.45 / 24.91 (2,268); the Pixel 10 drag 24.15 / 42.02 (524), play 12.4 / 30.3 (190),
+ * all 20.48 / 41.04 (1,194); the Pixel 9 drag 34.36 / 53.76 (47), all 16.22 / 38.02 (135); the mini none.
+ */
+export function computeBaselines(slimEpisodes7d, config = null, { minFrames = BASELINE_MIN_FRAMES } = {}) {
+  let eps = (Array.isArray(slimEpisodes7d) ? slimEpisodes7d : []).filter((e) => e && typeof e === 'object');
+  if (eps.some((e) => typeof e.attended !== 'boolean')) eps = annotateAttended(eps.map((e) => ({ ...e })), config);
+  const byDev = new Map();
+  for (const e of eps) {
+    if (e.attended !== true) continue;
+    const frames = int(e.frames);
+    if (frames < minFrames) continue;
+    const devKey = e.devKey || deviceKey(e, config);
+    if (!devKey || devKey === 'other') continue;
+    if (countedSkips(e, config).whole) continue;
+    if (!byDev.has(devKey)) byDev.set(devKey, []);
+    byDev.get(devKey).push({ e, rate: (1000 * countedOf(e, config)) / frames, motion: motionOf(e), basis: basisOf(e), ts: Number(e.ts) || 0 });
+  }
+  const out = {};
+  for (const [devKey, list] of byDev) {
+    let newest = list[0];
+    for (const x of list) if (x.ts > newest.ts || (x.ts === newest.ts && String(x.e.id) > String(newest.e.id))) newest = x;
+    const basis = newest.basis;
+    const groups = new Map([['all', []]]);
+    for (const x of list) {
+      if (x.basis !== basis) continue;
+      groups.get('all').push(x.rate);
+      if (!groups.has(x.motion)) groups.set(x.motion, []);
+      groups.get(x.motion).push(x.rate);
+    }
+    const dev = {};
+    for (const m of [...MOTIONS, 'all']) {
+      const v = groups.get(m);
+      if (!v || !v.length) continue;
+      v.sort((a, b) => a - b);
+      dev[m] = { p50: round2(quantile(v, 0.5)), p75: round2(quantile(v, 0.75)), n: v.length, basis };
+    }
+    out[devKey] = dev;
+  }
+  return out;
+}
+
+/**
+ * The rate an episode of this motion must reach on this device to stand out: {bar, from, p75, n}. `from` says what the
+ * bar came from: 'motion' (the device's p75 for the motion), 'all' (its p75 over all motions, when the motion has
+ * fewer than MIN_N episodes), 'floor' (no baseline, or one on another basis than the episode's), and the floor of
+ * STANDOUT.floorPer1k (10) applies whatever the baseline.
+ */
+export function barFor(baselines, devKey, motion, basis = null) {
+  const dev = baselines?.[devKey] || null;
+  const usable = (b) => b && Number.isFinite(Number(b.p75)) && (!basis || !b.basis || b.basis === basis);
+  let b = dev?.[motion], from = 'motion';
+  if (!usable(b) || b.n < MIN_N) { b = dev?.all; from = 'all'; }
+  if (!usable(b)) return { bar: STANDOUT.floorPer1k, from: 'floor', p75: null, n: 0 };
+  return { bar: Math.max(STANDOUT.floorPer1k, Number(b.p75)), from, p75: Number(b.p75), n: Number(b.n) || 0 };
+}
+
+function hhmm(ts, config) {
+  if (!config?.day?.tz || !Number.isFinite(Number(ts))) return '';
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: config.day.tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(Number(ts)));
+  return ` at ${p}`;
+}
+const named = (e) => e?.view || viewKey(e || {}) || 'a view with no name';
+// The bar an episode was held to, in words.
+function barWords(x) {
+  const what = x.from === 'motion' ? x.motion : 'all motions';
+  if (x.from === 'floor') return `the floor of ${STANDOUT.floorPer1k} per 1000 (no baseline for ${x.motion} on this device)`;
+  if (x.bar > STANDOUT.floorPer1k) return `the device's usual ${round1(x.bar)} per 1000 for ${what} (its 75th percentile, ${plural(x.n, 'episode')})`;
+  return `the floor of ${STANDOUT.floorPer1k} per 1000 (the device's 75th percentile for ${what} is ${round1(x.p75)})`;
+}
+
+/**
+ * Whether the episodes in a note's window show the jerk he spoke of, by the perf lens's rule (DESIGN-v2 §8,
+ * scripts/perf/21_verdicts2.py):
+ *  - 'yes': a jerk-type anomaly (JERK_ANOMALIES) in an episode, or an episode that stands out (STANDOUT: >= 3 counted
+ *    skips in >= 60 frames at a rate >= max(10, the device's p75 for that episode's motion, barFor)); with
+ *    `slow: true` (he said it was slow, not jerky) also an episode of 2 s or more drawn below 50 frames a second with
+ *    his hand on it or Play running.
+ *  - 'partly': counted skips, none standing out (the counter ticked at about the device's usual rate).
+ *  - 'no': no counted skip and no jerk anomaly (or no episode at all).
+ * It judges the episodes it is given: pass the ones he was there for (attended) when there are any.
+ * Returns {caught, why, rule: 'anomaly'|'standout'|'slow'|'background'|'none'|'no-episodes', bar, episodes, frames,
+ * skips, per1k, standout: [ids], anomalies: [kinds]}; `why` says it in words, with the numbers.
+ * On the perf lens's 48 frame-timing complaints of 6–11 Dec 2026 (scripts/perf/verdicts2.json, the same episodes
+ * judged), with baselines over the 7 days ending with the note's day: yes 27 (a jerk anomaly 9, a standout episode
+ * 18), partly 19, no 2, agreeing with the perf lens on 47. The 48th is an M5 wheel episode at 14.1 per 1000, under the
+ * M5's wheel p75 of 17.0, where the perf lens's bar was its hand p75 of 13. On their own, the standout rule catches 25
+ * of the 48 and the anomaly rule 9. Baselines over the 7 days before the note's day (none for the first days) agree
+ * on 44; so do baselines over the whole export.
+ */
+export function caughtJerk(episodesInWindow, devKey, baselines, { slow = false, config = null } = {}) {
+  const eps = (Array.isArray(episodesInWindow) ? episodesInWindow : []).filter((e) => e && typeof e === 'object');
+  const frames = eps.reduce((s, e) => s + int(e.frames), 0);
+  const skips = eps.reduce((s, e) => s + countedOf(e, config), 0);
+  const base = { episodes: eps.length, frames, skips, per1k: frames > 0 ? round2((1000 * skips) / frames) : null, standout: [], anomalies: [], bar: null };
+  if (!eps.length) return { ...base, caught: 'no', rule: 'no-episodes', why: 'no episode in the window' };
+
+  const anomalies = [...new Set(eps.flatMap((e) => (Array.isArray(e.anom) ? e.anom : []).filter((k) => JERK_ANOMALIES.has(k))))].sort();
+  const judged = eps.map((e) => {
+    const motion = motionOf(e);
+    const f = int(e.frames), k = countedOf(e, config);
+    return { e, motion, f, k, rate: f > 0 ? (1000 * k) / f : 0, ...barFor(baselines, devKey, motion, basisOf(e)) };
+  });
+  const over = judged.filter((x) => x.k >= STANDOUT.minSkips && x.f >= STANDOUT.minFrames && x.rate >= x.bar)
+    .sort((a, b) => (b.rate - a.rate) || (b.k - a.k));
+  const out = { ...base, anomalies, standout: over.map((x) => x.e.id) };
+
+  if (anomalies.length) {
+    const e = eps.find((x) => (x.anom || []).includes(anomalies[0]));
+    const more = anomalies.length > 1 ? ` (and ${anomalies.slice(1).join(', ')})` : '';
+    return { ...out, caught: 'yes', rule: 'anomaly', bar: over[0]?.bar ?? null, why: `a ${anomalies[0]}${more} in ${named(e)}${hhmm(e.ts, config)}` };
+  }
+  if (over.length) {
+    const x = over[0];
+    return { ...out, caught: 'yes', rule: 'standout', bar: round2(x.bar),
+      why: `${plural(x.k, 'skip')} in ${plural(x.f, 'frame')} of ${x.motion} (${round1(x.rate)} per 1000) in ${named(x.e)}${hhmm(x.e.ts, config)}, over ${barWords(x)}` };
+  }
+  if (slow) {
+    const fps = (x) => x.f / (Number(x.e.dur) / 1000);
+    const low = judged.filter((x) => Number(x.e.dur) >= 2000 && x.f >= 60 && (hasHand(x.e) || x.e.playing || x.motion === 'play') && fps(x) < 50)
+      .sort((a, b) => fps(a) - fps(b));
+    if (low.length) {
+      const x = low[0];
+      return { ...out, caught: 'yes', rule: 'slow', why: `${named(x.e)} drawn at ${round1(fps(x))} frames a second over ${round1(Number(x.e.dur) / 1000)} s${hhmm(x.e.ts, config)}` };
+    }
+  }
+  if (skips > 0) {
+    const top = judged.filter((x) => x.k > 0).sort((a, b) => (b.k - a.k) || (b.rate - a.rate))[0];
+    return { ...out, caught: 'partly', rule: 'background', bar: round2(top.bar),
+      why: `${plural(skips, 'skip')} in ${plural(frames, 'frame')} (${round1((1000 * skips) / frames)} per 1000), none over ${barWords(top)}` };
+  }
+  return { ...out, caught: 'no', rule: 'none', why: `0 skips in ${plural(frames, 'frame')} and no jerk anomaly` };
+}

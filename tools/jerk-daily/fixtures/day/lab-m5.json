@@ -1,0 +1,46 @@
+{
+ "target": "m5",
+ "machine": "M5 (fixture)",
+ "ranAt": "2026-12-10T12:40:00.000Z",
+ "build": "d00dad2",
+ "reached": true,
+ "why": null,
+ "scenarios": [
+  {
+   "id": "jets-3333-drag",
+   "view": "3333 · jets · disc",
+   "act": "drag",
+   "frames": 600,
+   "skips": 0,
+   "costP50Ms": 3.8,
+   "costP95Ms": 6.9,
+   "pops": 0,
+   "errors": [],
+   "note": "stepped frames, headless"
+  },
+  {
+   "id": "clocks-238-play",
+   "view": "*238 · clocks · disc",
+   "act": "play",
+   "frames": 600,
+   "skips": 0,
+   "costP50Ms": 5.2,
+   "costP95Ms": 9.4,
+   "pops": 0,
+   "errors": [],
+   "note": ""
+  },
+  {
+   "id": "chain-22inf-play",
+   "view": "22∞ · chain · disc",
+   "act": "play",
+   "frames": 600,
+   "skips": 1,
+   "costP50Ms": 7.7,
+   "costP95Ms": 17.1,
+   "pops": 0,
+   "errors": [],
+   "note": "one frame over budget at the first resize"
+  }
+ ]
+}

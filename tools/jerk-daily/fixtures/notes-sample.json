@@ -1,0 +1,1135 @@
+{
+ "_about": "Synthetic: one invented day (2026-12-10, 03:00 to 03:00 Pacific) of check-ins as `recent_checkins --date D --json` writes them, keyed by the date asked, and slim episodes (SlimEpisode in CONTRACT.md) around them, with the page session (`sess`, which lib/telemetry.mjs annotateAttended groups by) and the top bar's grade (`fidGrade`). `baselines` is the shape of lib/baselines.mjs computeBaselines, `visualBaselines` of lib/notes.mjs visualBaselines and `builds` of lib/builds.mjs resolveBuilds, all invented. Every word, id, sha and number is made up; device labels have the form the telemetry gives them. `expect` is what test/notes.test.mjs checks: the notes readNotes keeps, the ones isPageNote drops, and each joined Note.",
+ "date": "2026-12-10",
+ "checkins": {
+  "2026-12-10": [
+   {
+    "_note": "# 13 check-ins · 2026-12-10 calendar day · fixture · synthetic"
+   },
+   {
+    "ts": "2026-12-10T02:40:12",
+    "stem": "recording-20261210-024012",
+    "engine": "merged",
+    "text": "Fenchel Nielsen on the laptop, still the night before: this one belongs to the previous day."
+   },
+   {
+    "ts": "2026-12-10T09:05:41",
+    "stem": "recording-20261210-090541",
+    "engine": "merged",
+    "text": "Remember to pick up the dry cleaning and book the dentist for next week."
+   },
+   {
+    "ts": "2026-12-10T10:20:05",
+    "stem": "recording-20261210-102005",
+    "engine": "merged",
+    "text": "Fenchel Nielsen on the laptop. The round button in the corner doesn't say what it does, it should have a gray label."
+   },
+   {
+    "ts": "2026-12-10T12:10:00",
+    "stem": "recording-20261210-121000",
+    "engine": "merged",
+    "text": "[Finchel|Fenchel|∅] Nielsen on the iPad: two three infinity with the chain print in the disc stutters when I scroll."
+   },
+   {
+    "ts": "2026-12-10T13:30:20",
+    "stem": "recording-20261210-133020",
+    "engine": "merged",
+    "text": "Fenchel Nielsen on the laptop, star four three two on the globe looks blurry while it plays."
+   },
+   {
+    "ts": "2026-12-10T15:00:10",
+    "stem": "recording-20261210-150010",
+    "engine": "merged",
+    "text": "Fenchel Nielsen on the Pixel nine, the weave on two two two is choppy when I swipe."
+   },
+   {
+    "ts": "2026-12-10T16:45:00",
+    "stem": "recording-20261210-164500",
+    "engine": "merged",
+    "text": "OrbiFlow on the iPad: the very first scroll after I open it stutters."
+   },
+   {
+    "ts": "2026-12-10T18:20:30",
+    "stem": "recording-20261210-182030",
+    "engine": "merged",
+    "text": "Finchel Nielsen, in star two four six the cone points sit off the mirror lines, the symmetry is wrong."
+   },
+   {
+    "ts": "2026-12-10T19:40:00",
+    "stem": "recording-20261210-194000",
+    "engine": "merged",
+    "text": "Fenchel Nielsen on the mini, the clocks on four four two look really nice tonight."
+   },
+   {
+    "ts": "2026-12-10T20:30:00",
+    "stem": "recording-20261210-203000",
+    "engine": "merged",
+    "text": "Fenchel Nielsen on the laptop, the pebbles on four four two are clearly pixelated, but the top bar says it's sharp."
+   },
+   {
+    "ts": "2026-12-10T21:15:45",
+    "stem": "recording-20261210-211545",
+    "engine": "merged",
+    "text": "Fenchel Nielsen, the pebbles look blurry on the laptop. Never mind, it was the old build."
+   },
+   {
+    "ts": "2026-12-10T22:10:00",
+    "stem": "recording-20261210-221000",
+    "engine": "merged",
+    "text": "Fenchel Nielsen on the iPad, the commas on two two two look blurry when I zoom in."
+   },
+   {
+    "ts": "2026-12-10T23:30:00",
+    "stem": "recording-20261210-233000",
+    "engine": "merged",
+    "text": "[Fenchel|Finchel] Nielsen on the iPad, the commas on star three three look [pixelated|pixel ated]."
+   }
+  ],
+  "2026-12-11": [
+   {
+    "_note": "# 4 check-ins · 2026-12-11 calendar day · fixture · synthetic"
+   },
+   {
+    "ts": "2026-12-11T00:40:00",
+    "stem": "recording-20261211-004000",
+    "engine": "merged",
+    "text": "Finchel Nielsen on the Pixel ten, the kagome flickers when I zoom in."
+   },
+   {
+    "ts": "2026-12-11T01:30:00",
+    "stem": "recording-20261211-013000",
+    "engine": "merged",
+    "text": "Zoom in on the pattern later to check the tiling."
+   },
+   {
+    "ts": "2026-12-11T02:55:30",
+    "stem": "recording-20261211-025530",
+    "engine": "merged",
+    "text": "The ripples on the phone shimmer at the rim when I scroll."
+   },
+   {
+    "ts": "2026-12-11T03:20:00",
+    "stem": "recording-20261211-032000",
+    "engine": "merged",
+    "text": "Fenchel Nielsen, the next morning already: this one belongs to the next day."
+   }
+  ]
+ },
+ "episodes": [
+  {
+   "id": "ep-m5-1",
+   "ts": 1796926740000,
+   "pt": "2026-12-10 10:19",
+   "dur": 60000,
+   "dev": "macOS 26 · Chrome 158 · M5 Max",
+   "devId": "dev_fixture_m5max",
+   "devKey": "m5",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b1",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "view": "3333 · jets · disc",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "drag",
+   "acts": [
+    "drag"
+   ],
+   "frames": 3600,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-m5-a",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-ipad-1",
+   "ts": 1796933250000,
+   "pt": "2026-12-10 12:07",
+   "dur": 45000,
+   "dev": "iPad · Chrome 158 · GPU",
+   "devId": "dev_fixture_ipad_chrome",
+   "devKey": "ipad",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b1",
+   "sig": "23∞",
+   "print": "chain",
+   "chart": "disc",
+   "view": "23∞ · chain · disc",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "drag",
+   "acts": [
+    "drag"
+   ],
+   "frames": 2700,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-ipad-a",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-ipad-2",
+   "ts": 1796933340000,
+   "pt": "2026-12-10 12:09",
+   "dur": 50000,
+   "dev": "iPad · Chrome 158 · GPU",
+   "devId": "dev_fixture_ipad_chrome",
+   "devKey": "ipad",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b1",
+   "sig": "23∞",
+   "print": "chain",
+   "chart": "disc",
+   "view": "23∞ · chain · disc",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "drag",
+   "acts": [
+    "drag"
+   ],
+   "frames": 900,
+   "skips": 12,
+   "counted": 12,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-ipad-a",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-win-1",
+   "ts": 1796933380000,
+   "pt": "2026-12-10 12:09",
+   "dur": 30000,
+   "dev": "Windows 19 · Chrome 158 · NVIDIA GeForce RTX 5080",
+   "devId": "dev_fixture_windows",
+   "devKey": "other",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b1",
+   "sig": "632",
+   "print": "jets",
+   "chart": "plane",
+   "view": "632 · jets · plane",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "",
+   "acts": [],
+   "frames": 1800,
+   "skips": 30,
+   "counted": 30,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-win-a",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-m5-2",
+   "ts": 1796933420000,
+   "pt": "2026-12-10 12:10",
+   "dur": 40000,
+   "dev": "macOS 26 · Chrome 158 · M5 Max",
+   "devId": "dev_fixture_m5max",
+   "devKey": "m5",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b1",
+   "sig": "442",
+   "print": "pebbles",
+   "chart": "plane",
+   "view": "442 · pebbles · plane",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "wheel",
+   "acts": [
+    "wheel"
+   ],
+   "frames": 2400,
+   "skips": 9,
+   "counted": 9,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-m5-a",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-m5-3",
+   "ts": 1796938180000,
+   "pt": "2026-12-10 13:29",
+   "dur": 60000,
+   "dev": "macOS 26 · Chrome 158 · M5 Max",
+   "devId": "dev_fixture_m5max",
+   "devKey": "m5",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b1",
+   "sig": "*432",
+   "print": "jets",
+   "chart": "globe",
+   "view": "*432 · jets · globe",
+   "zoom": 1,
+   "mode": "sphere",
+   "act": "play",
+   "acts": [
+    "play"
+   ],
+   "frames": 3600,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-m5-a",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-p9-1",
+   "ts": 1796943570000,
+   "pt": "2026-12-10 14:59",
+   "dur": 30000,
+   "dev": "Pixel 9 Pro XL · Chrome 158 · Mali-G715",
+   "devId": "dev_fixture_pixel9",
+   "devKey": "pixel9",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b1",
+   "sig": "222",
+   "print": "weave",
+   "chart": "globe",
+   "view": "222 · weave · globe",
+   "zoom": 1,
+   "mode": "sphere",
+   "act": "drag",
+   "acts": [
+    "drag"
+   ],
+   "frames": 1500,
+   "skips": 6,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "tab",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 6,
+   "sess": "sfx-p9-a",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-ipad-3",
+   "ts": 1796949890000,
+   "pt": "2026-12-10 16:44",
+   "dur": 20000,
+   "dev": "iPad · Chrome 158 · GPU",
+   "devId": "dev_fixture_ipad_chrome",
+   "devKey": "ipad",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b1",
+   "sig": "442",
+   "print": "pebbles",
+   "chart": "plane",
+   "view": "442 · pebbles · plane",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "drag",
+   "acts": [
+    "drag"
+   ],
+   "frames": 1100,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [
+    "cold-start-hitch"
+   ],
+   "reason": "visit",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-ipad-b",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-mini-1",
+   "ts": 1796955570000,
+   "pt": "2026-12-10 18:19",
+   "dur": 60000,
+   "dev": "macOS 27 · Chrome 158 · M4",
+   "devId": "dev_fixture_mini",
+   "devKey": "mini",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b2",
+   "sig": "*246",
+   "print": "geodesics",
+   "chart": "disc",
+   "view": "*246 · geodesics · disc",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "",
+   "acts": [],
+   "frames": 3600,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-mini-a",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-mini-2",
+   "ts": 1796960340000,
+   "pt": "2026-12-10 19:39",
+   "dur": 60000,
+   "dev": "macOS 27 · Chrome 158 · M4",
+   "devId": "dev_fixture_mini",
+   "devKey": "mini",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b2",
+   "sig": "442",
+   "print": "clocks",
+   "chart": "plane",
+   "view": "442 · clocks · plane",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "play",
+   "acts": [
+    "play"
+   ],
+   "frames": 3600,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-mini-a",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-m5-7",
+   "ts": 1796963340000,
+   "pt": "2026-12-10 20:29",
+   "dur": 60000,
+   "dev": "macOS 26 · Chrome 158 · M5 Max",
+   "devId": "dev_fixture_m5max",
+   "devKey": "m5",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b2",
+   "sig": "442",
+   "print": "pebbles",
+   "chart": "plane",
+   "view": "442 · pebbles · plane",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "drag",
+   "acts": [
+    "drag"
+   ],
+   "frames": 3000,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "soft",
+   "ghostGrade": "none",
+   "anom": [
+    "center-pixelated"
+   ],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-m5-d",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-m5-4",
+   "ts": 1796966040000,
+   "pt": "2026-12-10 21:14",
+   "dur": 60000,
+   "dev": "macOS 26 · Chrome 158 · M5 Max",
+   "devId": "dev_fixture_m5max",
+   "devKey": "m5",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b2",
+   "sig": "442",
+   "print": "pebbles",
+   "chart": "plane",
+   "view": "442 · pebbles · plane",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "",
+   "acts": [],
+   "frames": 3600,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-m5-b",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-ipad-4",
+   "ts": 1796969340000,
+   "pt": "2026-12-10 22:09",
+   "dur": 60000,
+   "dev": "iPad · Chrome 158 · GPU",
+   "devId": "dev_fixture_ipad_chrome",
+   "devKey": "ipad",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b2",
+   "sig": "222",
+   "print": "commas",
+   "chart": "disc",
+   "view": "222 · commas · disc",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "zoom-pinch",
+   "acts": [
+    "zoom-pinch"
+   ],
+   "frames": 2400,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "soft",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-ipad-c",
+   "fidGrade": "soft"
+  },
+  {
+   "id": "ep-m5-5",
+   "ts": 1796975400000,
+   "pt": "2026-12-10 23:50",
+   "dur": 72000000,
+   "dev": "macOS 26 · Chrome 158 · M5 Max",
+   "devId": "dev_fixture_m5max",
+   "devKey": "m5",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b2",
+   "sig": "",
+   "print": "",
+   "chart": "",
+   "view": "",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "",
+   "acts": [],
+   "frames": 0,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "hidden",
+   "focused": false,
+   "hidden": true,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-m5-b",
+   "fidGrade": ""
+  },
+  {
+   "id": "ep-m5-6",
+   "ts": 1796978280000,
+   "pt": "2026-12-11 00:38",
+   "dur": 60000,
+   "dev": "macOS 26 · Chrome 158 · M5 Max",
+   "devId": "dev_fixture_m5max",
+   "devKey": "m5",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b2",
+   "sig": "2*22",
+   "print": "kagome",
+   "chart": "plane",
+   "view": "2*22 · kagome · plane",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "wheel",
+   "acts": [
+    "wheel"
+   ],
+   "frames": 3600,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-m5-c",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-win-2",
+   "ts": 1796981340000,
+   "pt": "2026-12-11 01:29",
+   "dur": 60000,
+   "dev": "Windows 19 · Chrome 158 · NVIDIA GeForce RTX 5080",
+   "devId": "dev_fixture_windows",
+   "devKey": "other",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b1",
+   "sig": "333",
+   "print": "jets",
+   "chart": "plane",
+   "view": "333 · jets · plane",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "",
+   "acts": [],
+   "frames": 3000,
+   "skips": 0,
+   "counted": 0,
+   "pops": 0,
+   "popKinds": {},
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-win-b",
+   "fidGrade": "sharp"
+  },
+  {
+   "id": "ep-p10-1",
+   "ts": 1796986470000,
+   "pt": "2026-12-11 02:54",
+   "dur": 60000,
+   "dev": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+   "devId": "dev_fixture_pixel10",
+   "devKey": "pixel10",
+   "app": "cut",
+   "host": "pages",
+   "build": "fixture-b2",
+   "sig": "22∞",
+   "print": "waves",
+   "chart": "disc",
+   "view": "22∞ · waves · disc",
+   "zoom": 1,
+   "mode": "flat",
+   "act": "drag",
+   "acts": [
+    "drag"
+   ],
+   "frames": 3600,
+   "skips": 0,
+   "counted": 0,
+   "pops": 3,
+   "popKinds": {
+    "flicker-pop": 3
+   },
+   "fid": "sharp",
+   "ghostGrade": "none",
+   "anom": [],
+   "reason": "burst",
+   "focused": true,
+   "hidden": false,
+   "sleep": false,
+   "tailSkips": 0,
+   "sess": "sfx-p10-a",
+   "fidGrade": "sharp"
+  }
+ ],
+ "expect": {
+  "readIds": [
+   "n-1210-090541",
+   "n-1210-102005",
+   "n-1210-121000",
+   "n-1210-133020",
+   "n-1210-150010",
+   "n-1210-164500",
+   "n-1210-182030",
+   "n-1210-194000",
+   "n-1210-203000",
+   "n-1210-211545",
+   "n-1210-221000",
+   "n-1210-233000",
+   "n-1211-004000",
+   "n-1211-013000",
+   "n-1211-025530"
+  ],
+  "notPage": [
+   "n-1210-090541",
+   "n-1211-013000"
+  ],
+  "notes": {
+   "n-1210-102005": {
+    "category": "ui",
+    "devKey": "m5",
+    "view": "3333 · jets · disc",
+    "build": "fixture-b1",
+    "buildLag": {
+     "onMain": true,
+     "commitsBehind": 4,
+     "hoursBehind": 6.5,
+     "known": true
+    },
+    "episodes": [
+     "ep-m5-1"
+    ],
+    "caught": "no",
+    "why": "no instrument looks for UI problems; 1 episode on the M5 (3333 · jets · disc) from 10:18 to 10:19",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   "n-1210-121000": {
+    "category": "jerk",
+    "devKey": "ipad",
+    "view": "23∞ · chain · disc",
+    "build": "fixture-b1",
+    "buildLag": {
+     "onMain": true,
+     "commitsBehind": 4,
+     "hoursBehind": 6.5,
+     "known": true
+    },
+    "episodes": [
+     "ep-ipad-1",
+     "ep-ipad-2"
+    ],
+    "caught": "yes",
+    "why": "12 skips in 900 frames of drag (13.3 per 1000) in 23∞ · chain · disc, over the usual 11.5",
+    "text": "Finchel Nielsen on the iPad: two three infinity with the chain print in the disc stutters when I scroll.",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   "n-1210-133020": {
+    "category": "visual",
+    "devKey": "m5",
+    "view": "*432 · jets · globe",
+    "build": "fixture-b1",
+    "buildLag": {
+     "onMain": true,
+     "commitsBehind": 4,
+     "hoursBehind": 6.5,
+     "known": true
+    },
+    "episodes": [
+     "ep-m5-3"
+    ],
+    "caught": "no",
+    "why": "no episode he was there for on the M5 then, so on its 1 episode all the same: no blur detector fired in the 7 minutes around the note (one fires in 20% of 7-minute windows on the M5); the top bar read sharp at 13:29; 3600 frames over 1 episode on the M5 (*432 · jets · globe) from 13:28 to 13:29",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   "n-1210-150010": {
+    "category": "jerk",
+    "devKey": "pixel9",
+    "view": "222 · weave · globe",
+    "build": "fixture-b1",
+    "buildLag": {
+     "onMain": true,
+     "commitsBehind": 4,
+     "hoursBehind": 6.5,
+     "known": true
+    },
+    "episodes": [
+     "ep-p9-1"
+    ],
+    "caught": "no",
+    "why": "0 skips in 1500 frames and no jerk anomaly; 1 episode on the Pixel 9 (222 · weave · globe) at 14:59",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   "n-1210-164500": {
+    "category": "jerk",
+    "devKey": "ipad",
+    "view": "442 · pebbles · plane",
+    "build": "fixture-b1",
+    "buildLag": {
+     "onMain": true,
+     "commitsBehind": 4,
+     "hoursBehind": 6.5,
+     "known": true
+    },
+    "episodes": [
+     "ep-ipad-3"
+    ],
+    "caught": "yes",
+    "why": "a cold-start-hitch in 442 · pebbles · plane",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   "n-1210-182030": {
+    "category": "math",
+    "devKey": "mini",
+    "view": "*246 · geodesics · disc",
+    "build": "fixture-b2",
+    "buildLag": {
+     "onMain": false,
+     "commitsBehind": 2,
+     "hoursBehind": 1,
+     "known": true
+    },
+    "episodes": [
+     "ep-mini-1"
+    ],
+    "caught": "no",
+    "why": "no instrument looks for mathematical errors; 1 episode on the mini (*246 · geodesics · disc) from 18:18 to 18:19",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   "n-1210-194000": {
+    "category": "other",
+    "devKey": "mini",
+    "view": "442 · clocks · plane",
+    "build": "fixture-b2",
+    "buildLag": {
+     "onMain": false,
+     "commitsBehind": 2,
+     "hoursBehind": 1,
+     "known": true
+    },
+    "episodes": [
+     "ep-mini-2"
+    ],
+    "caught": "no",
+    "why": "no instrument looks for this; 1 episode on the mini (442 · clocks · plane) from 19:38 to 19:39",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   "n-1210-203000": {
+    "category": "visual",
+    "devKey": "m5",
+    "view": "442 · pebbles · plane",
+    "build": "fixture-b2",
+    "buildLag": {
+     "onMain": false,
+     "commitsBehind": 2,
+     "hoursBehind": 1,
+     "known": true
+    },
+    "episodes": [
+     "ep-m5-7"
+    ],
+    "caught": "no",
+    "why": "he says the meter did not show it: a detector bug; around it: center-pixelated in 1 episode in the 7 minutes around the note: 1, more than the M5's 75th percentile of 0; a blur detector fires in 20% of 7-minute windows on the M5 anyway; the top bar read sharp at 20:29",
+    "meterMissedClaim": true,
+    "detectorBug": true
+   },
+   "n-1210-211545": {
+    "category": "other",
+    "devKey": "m5",
+    "view": "442 · pebbles · plane",
+    "build": "fixture-b2",
+    "buildLag": {
+     "onMain": false,
+     "commitsBehind": 2,
+     "hoursBehind": 1,
+     "known": true
+    },
+    "episodes": [
+     "ep-m5-4"
+    ],
+    "caught": "no",
+    "why": "no instrument looks for this; 1 episode on the M5 (442 · pebbles · plane) from 21:13 to 21:14",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   "n-1210-221000": {
+    "category": "visual",
+    "devKey": "ipad",
+    "view": "222 · commas · disc",
+    "build": "fixture-b2",
+    "buildLag": {
+     "onMain": false,
+     "commitsBehind": 2,
+     "hoursBehind": 1,
+     "known": true
+    },
+    "episodes": [
+     "ep-ipad-4"
+    ],
+    "caught": "yes",
+    "why": "the top bar read soft at 22:09 (it reads soft or blurry in 30% of the iPad's attended episodes)",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   "n-1210-233000": {
+    "category": "visual",
+    "devKey": "ipad",
+    "view": "∗33 · commas",
+    "build": null,
+    "buildLag": null,
+    "episodes": [],
+    "caught": "no-telemetry",
+    "why": "no telemetry from your devices from 23:24 to 23:31",
+    "text": "Fenchel Nielsen on the iPad, the commas on star three three look pixelated.",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   "n-1211-004000": {
+    "category": "visual",
+    "devKey": "pixel10",
+    "view": "kagome",
+    "build": null,
+    "buildLag": null,
+    "episodes": [],
+    "caught": "no-telemetry",
+    "why": "he named the Pixel 10; it sent nothing from 00:34 to 00:41 (the M5 sent 1 episode)",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   "n-1211-025530": {
+    "category": "visual",
+    "devKey": "pixel10",
+    "view": "22∞ · waves · disc",
+    "build": "fixture-b2",
+    "buildLag": {
+     "onMain": false,
+     "commitsBehind": 2,
+     "hoursBehind": 1,
+     "known": true
+    },
+    "episodes": [
+     "ep-p10-1"
+    ],
+    "caught": "yes",
+    "why": "flicker-pop ×3 in the 7 minutes around the note: 3, more than the Pixel 10's 75th percentile of 0; a flicker detector fires in 12% of 7-minute windows on the Pixel 10 anyway",
+    "meterMissedClaim": false,
+    "detectorBug": false
+   }
+  }
+ },
+ "baselines": {
+  "m5": {
+   "drag": {
+    "p50": 4.1,
+    "p75": 8.2,
+    "n": 310
+   },
+   "wheel": {
+    "p50": 6.5,
+    "p75": 12.4,
+    "n": 140
+   }
+  },
+  "ipad": {
+   "drag": {
+    "p50": 6.2,
+    "p75": 11.5,
+    "n": 240
+   }
+  },
+  "pixel9": {
+   "drag": {
+    "p50": 9.8,
+    "p75": 15.1,
+    "n": 120
+   }
+  },
+  "pixel10": {
+   "drag": {
+    "p50": 12.3,
+    "p75": 21.7,
+    "n": 260
+   }
+  }
+ },
+ "visualBaselines": {
+  "m5": {
+   "windows": 400,
+   "windowMin": 7,
+   "families": {
+    "blur": {
+     "n": 400,
+     "p50": 0,
+     "p75": 0,
+     "share": 0.2
+    },
+    "grade": {
+     "n": 400,
+     "p50": 0,
+     "p75": 1,
+     "share": 0.4
+    }
+   },
+   "bar": {
+    "n": 400,
+    "share": 0.25
+   }
+  },
+  "ipad": {
+   "windows": 300,
+   "windowMin": 7,
+   "families": {
+    "blur": {
+     "n": 300,
+     "p50": 0,
+     "p75": 1,
+     "share": 0.34
+    },
+    "grade": {
+     "n": 300,
+     "p50": 0,
+     "p75": 1,
+     "share": 0.45
+    }
+   },
+   "bar": {
+    "n": 300,
+    "share": 0.3
+   }
+  },
+  "pixel10": {
+   "windows": 200,
+   "windowMin": 7,
+   "families": {
+    "flicker": {
+     "n": 200,
+     "p50": 0,
+     "p75": 0,
+     "share": 0.12
+    }
+   },
+   "bar": {
+    "n": 200,
+    "share": 0.48
+   }
+  }
+ },
+ "builds": {
+  "fixture-b1": {
+   "id": "fixture-b1",
+   "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+   "short": "0f1e2d3",
+   "commitTs": 1796889600000,
+   "subject": "a synthetic commit",
+   "known": true,
+   "onMain": true,
+   "state": "on-main",
+   "rebasedAs": null,
+   "commitsBehind": 4,
+   "pageCommitsBehind": 2,
+   "hoursBehind": 6.5,
+   "why": null
+  },
+  "fixture-b2": {
+   "id": "fixture-b2",
+   "sha": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+   "short": "1a2b3c4",
+   "commitTs": 1796950800000,
+   "subject": "another synthetic commit",
+   "known": true,
+   "onMain": false,
+   "state": "rebased",
+   "rebasedAs": "2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e",
+   "commitsBehind": 2,
+   "pageCommitsBehind": 1,
+   "hoursBehind": 1,
+   "why": "built before a rebase"
+  }
+ }
+}

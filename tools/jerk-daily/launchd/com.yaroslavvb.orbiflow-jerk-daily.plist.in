@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Orbiflow: the state of jerk, daily: the page, at 06:05 (his time), on the Intel.
+
+  run-job.sh daily checks out origin/main in the jobs' clone and runs run.mjs: his day's store, telemetry, builds,
+  notes, live copies, re-checks and cells, the night's lab files (read, never run), the score, the page and its
+  private publish.
+
+  A template: install.sh fills in @HOME@, @REPO@ (the jobs' own clone, ~/git/orbiflow-jerk-daily), @NODE@ and @DATA@
+  (the data root). Without --load it writes it only to <data>/launchd/, a folder launchd never reads; with --load it
+  copies it to ~/Library/LaunchAgents/, named by its label, and loads it. The job runs <data>/bin/run-job.sh, the copy
+  of run-job.sh install.sh made from origin/main (no checkout writes there), with JD_REPO naming the jobs' clone: a
+  change to run-job.sh reaches the jobs only when he runs install.sh again.
+  To stop every job at once, until it is removed: touch <data>/STOP. To take them all out: launchd/uninstall.sh.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.yaroslavvb.orbiflow-jerk-daily</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>@DATA@/bin/run-job.sh</string>
+    <string>daily</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>@REPO@</string>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>5</integer></dict>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@HOME@/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOME</key>
+    <string>@HOME@</string>
+    <key>JD_REPO</key>
+    <string>@REPO@</string>
+    <key>JD_NODE</key>
+    <string>@NODE@</string>
+    <key>JD_DATA</key>
+    <string>@DATA@</string>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>@DATA@/run.log</string>
+  <key>StandardErrorPath</key>
+  <string>@DATA@/run.log</string>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+</dict>
+</plist>

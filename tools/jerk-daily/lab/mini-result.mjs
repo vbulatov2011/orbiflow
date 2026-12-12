@@ -1,0 +1,462 @@
+// lab/mini-result.mjs — turns one night's run folder on the mini into one JSON result (schema jerk-daily/mini-lab/v2).
+// mini-lab.sh runs it beside itself:
+//   node mini-result.mjs --run <run folder> --out <file> --repo <the lab's clone> --date <night> --started <s>
+//        [--load-max 8] [--load-wait-min 15] [--deadline-min 45] [--steps clocks,play4x,stepped,ratchet]
+//   node mini-result.mjs --known-traces <id,id> --traces-file <traces.mjs>      (prints the ids that file knows)
+// lib/lab/mini.mjs reads the result and makes the LabResult. The functions are exported for its tests.
+//
+// The run's files (each step writes its own; a file that is not there is a step that did not run):
+//   clocks.out/.err/.code/.sec/.cap, clocks-posts.txt     tools/clocks-sweep.mjs, as it is
+//   play4x.json/.out/.err/.code/.sec/.cap                 lab/play4x.mjs (its JSON is rewritten after every case)
+//   stepped.json/.err/.code/.sec/.size, traces.txt, stepped-posts.txt    tools/perf/stepped-cost.mjs
+//   ratchet.out/.err/.code/.sec/.cap, ratchet.skip        tools/ratchet.mjs --jobs 4, or why it did not start
+//   head.txt, cases.json, free-kb.txt, load-*.txt, notes.txt, problems.txt
+// Main's health is read with the clone's own tools/lib/ratchet.mjs (parseRun, compare) against its
+// test/check-baseline.json, the way tools/ratchet.mjs reads it; when that file cannot be loaded, from the ratchet's
+// report lines.
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export const SCHEMA = 'jerk-daily/mini-lab/v2';
+const num = (v) => { const n = Number(String(v ?? '').trim()); return String(v ?? '').trim() !== '' && Number.isFinite(n) ? n : null; };
+const round = (v, d = 2) => (Number.isFinite(v) ? Math.round(v * 10 ** d) / 10 ** d : null);
+const tail = (text, n = 6) => String(text ?? '').split('\n').map((l) => l.trimEnd()).filter(Boolean).slice(-n).join('\n').slice(0, 1500) || null;
+const cut = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const timedOutCode = (code) => code === 124 || code === 137;
+
+// ------------------------------------------------------------------------------------------------ check.mjs's output
+/**
+ * tools/check.mjs prints "# <section>", then one line per check, `ok   <what>[  <more>]`, `FAIL <what>[  <more>]` or
+ * `n/a  <what>…`, then `N of M checks passed[; K not judged …][ (Xs, J workers)]` (one process, as with --jobs 1 or
+ * --filter on one section, prints no time). A check's name is its `what`: the text
+ * before the first double space (its measurements follow that). Used where the clone's tools/lib/ratchet.mjs is not.
+ */
+export function parseCheckOutput(text) {
+  let okLines = 0, failLines = 0, naLines = 0, summary = null;
+  const names = [];
+  for (const raw of String(text ?? '').split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    const m = /^(\d+) of (\d+) checks passed(?:; (\d+) not judged.*?)?(?:\s*\(([\d.]+)s, (\d+) workers?\))?\s*$/.exec(line);
+    if (m) { summary = { passed: +m[1], total: +m[2], unjudged: m[3] ? +m[3] : 0, seconds: m[4] ? +m[4] : null, workers: m[5] ? +m[5] : null, line }; continue; }
+    if (line.startsWith('ok  ')) okLines++;
+    else if (line.startsWith('n/a  ')) naLines++;
+    else if (line.startsWith('FAIL ')) { failLines++; const name = line.slice(5).split('  ')[0].trim(); if (name) names.push(name); }
+  }
+  return {
+    complete: !!summary,
+    passed: summary ? summary.passed : okLines,
+    total: summary ? summary.total : okLines + failLines,
+    failing: summary ? summary.total - summary.passed : failLines,
+    unjudged: summary ? summary.unjudged : naLines,
+    failingNames: [...new Set(names)],
+    seconds: summary?.seconds ?? null,
+    workers: summary?.workers ?? null,
+    summaryLine: summary?.line ?? null,
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ the ratchet
+// tools/ratchet.mjs's own lines (its source: the re-run, the report's head, its lists, the line of a run not whole)
+export const RERUN_RE = /^(\d+) new failures? in (\d+) sections?: run once more, alone$/;
+const ONCE_RE = /^failed once and passed alone \((\d+)\)/;
+const HEAD_RE = /^ratchet: (\d+) checks? in (\d+) sections?; (\d+) fail(?:, (\d+) of them NEW|, each named in .+)?$/;
+const NOT_WHOLE_RE = /^\((\d+) of (\d+|\?) sections ran: the others are not judged\)$/;
+const LIST_RE = /^(NEW failures|mended|gone) \((\d+)\):/;
+const ITEM_RE = /^ {2}- \[(.*?)\] (.*)$/;
+
+/** The ratchet's output in its parts: the whole run's lines, the re-run's (new failures run once more, alone), and
+ *  the report (from its "ratchet: …" line on). */
+export function splitRatchet(text) {
+  const lines = String(text ?? '').split('\n').map((l) => l.replace(/\r$/, ''));
+  const rep = lines.findIndex((l) => HEAD_RE.test(l));
+  const end = rep >= 0 ? rep : lines.length;
+  const at = lines.slice(0, end).findIndex((l) => RERUN_RE.test(l.trim()));
+  return {
+    first: lines.slice(0, at >= 0 ? at : end),
+    again: at >= 0 ? lines.slice(at + 1, end).filter((l) => !ONCE_RE.test(l) && !ITEM_RE.test(l)) : [],
+    rerun: at >= 0 ? lines[at].trim() : null,
+    report: rep >= 0 ? lines.slice(rep) : [],
+  };
+}
+
+/** The ratchet's report read back: its head's counts, its NEW, mended and gone lists (as it shortens them), the flaky
+ *  checks left in, and whether the run was whole. */
+export function readReport(lines) {
+  const out = { head: null, fresh: [], mended: [], gone: [], quiet: 0, notWhole: null };
+  let list = null;
+  for (const line of lines ?? []) {
+    const h = HEAD_RE.exec(line);
+    if (h) { out.head = { total: +h[1], sections: +h[2], failed: +h[3], fresh: h[4] ? +h[4] : 0, line }; list = null; continue; }
+    const l = LIST_RE.exec(line);
+    if (l) { list = l[1] === 'NEW failures' ? out.fresh : l[1] === 'mended' ? out.mended : out.gone; continue; }
+    const it = ITEM_RE.exec(line);
+    if (it && list) {
+      const more = it[2].indexOf('  ');
+      list.push({ section: it[1], what: (more < 0 ? it[2] : it[2].slice(0, more)).trim(), more: more < 0 ? '' : it[2].slice(more + 2).trim() });
+      continue;
+    }
+    list = null;
+    const q = /^(\d+) flaky checks? named in the baseline passed this time/.exec(line);
+    if (q) { out.quiet = +q[1]; continue; }
+    const w = NOT_WHOLE_RE.exec(line.trim());
+    if (w) out.notWhole = { ran: +w[1], of: w[2] === '?' ? null : +w[2] };
+  }
+  return out;
+}
+
+const named = (c) => ({ section: cut(c.section, 300), what: cut(c.what, 400), ...(c.more ? { more: cut(c.more, 200) } : {}) });
+
+/**
+ * Main's health from the ratchet's run: the checks that fail (each by its section and its words), the NEW ones (not
+ * named in test/check-baseline.json, run once more alone before they count, as the ratchet does), the mended, the gone.
+ * `lib`: the clone's tools/lib/ratchet.mjs ({parseRun, compare}); `baseline`: its test/check-baseline.json. Without
+ * either, the counts and lists come from the report's own lines (shortened as the ratchet prints them).
+ * -> {ratchet, checks}: `checks` keeps v2's fields for lib/score.mjs (failing, total, failingNames, …), null counts
+ * when the run did not finish.
+ */
+export function ratchetOf({ text, code = null, cap = null, seconds = null, skip = null, err = null, lib = null, baseline = null } = {}) {
+  if (skip) return { ratchet: { ran: false, why: String(skip).trim() }, checks: { complete: false, failing: null, total: null, passed: null, failingNames: null, why: String(skip).trim() } };
+  if (text == null && code == null) return { ratchet: null, checks: null };
+  const parts = splitRatchet(text);
+  const rep = readReport(parts.report);
+  const timedOut = timedOutCode(code);
+  const finished = (code === 0 || code === 1) && !!rep.head;
+  const canLib = typeof lib?.parseRun === 'function' && typeof lib?.compare === 'function';
+  const ratchet = { ran: true, code, seconds, cap, timedOut, complete: finished, via: canLib ? 'lib' : 'report', whole: null, sectionsRan: null, sectionsListed: null,
+    total: null, failed: null, freshCount: null, fresh: [], known: null, mended: [], mendedCount: null, gone: [], goneCount: null, quiet: null, flakyOnce: [],
+    rerun: parts.rerun, rerunCut: false, said: rep.head?.line ?? null, baseline: null, why: null, notes: [] };
+  if (baseline && Array.isArray(baseline.failing)) ratchet.baseline = { count: baseline.failing.length, at: baseline.recorded?.at ?? null, build: baseline.recorded?.build ?? null };
+
+  // the whole run's checks: the lib's parse, else check.mjs's lines read plainly
+  let run = null;
+  if (canLib) { try { run = lib.parseRun(parts.first.join('\n')); } catch (e) { ratchet.notes.push(`the clone's tools/lib/ratchet.mjs could not read the run (${cut(e?.message ?? e, 120)})`); } }
+  const plain = parseCheckOutput(parts.first.join('\n'));
+  const said = run ? !!run.said : plain.complete;
+  ratchet.whole = finished ? !rep.notWhole : null;
+  ratchet.sectionsRan = run ? run.sections.length : rep.notWhole?.ran ?? rep.head?.sections ?? null;
+  ratchet.sectionsListed = rep.notWhole?.of ?? (finished && !rep.notWhole ? ratchet.sectionsRan : null);
+  ratchet.total = run ? run.total : rep.head?.total ?? (said ? plain.total : null);
+  ratchet.failed = run ? run.failed : rep.head?.failed ?? (said ? plain.failing : null);
+
+  if (run && baseline && Array.isArray(baseline.failing)) {
+    try {
+      const v = lib.compare(run, baseline, { whole: finished ? !rep.notWhole : false });
+      let fresh = v.fresh;
+      if (parts.rerun) {
+        const second = lib.parseRun(parts.again.join('\n'));
+        const status = new Map(second.checks.map((c) => [c.key, c.status]));
+        const once = fresh.filter((c) => status.get(c.key) === 'ok');
+        ratchet.flakyOnce = once.map(named).slice(0, 40);
+        fresh = fresh.filter((c) => !once.includes(c));
+        ratchet.rerunCut = !second.said;
+      }
+      ratchet.fresh = fresh.map(named).slice(0, 60);
+      ratchet.freshCount = fresh.length;
+      ratchet.known = v.known.length;
+      ratchet.mended = v.mended.map(named).slice(0, 60);
+      ratchet.mendedCount = v.mended.length;
+      ratchet.gone = v.gone.map(named).slice(0, 60);
+      ratchet.goneCount = v.gone.length;
+      ratchet.quiet = v.quiet.length;
+      if (finished && rep.head && rep.head.fresh !== fresh.length) {
+        ratchet.notes.push(`the ratchet counted ${rep.head.fresh} new failures and this reading ${fresh.length}: the ratchet's own count stands`);
+        ratchet.freshCount = rep.head.fresh;
+        if (rep.fresh.length) ratchet.fresh = rep.fresh.map(named).slice(0, 60);
+      }
+    } catch (e) {
+      ratchet.notes.push(`the run could not be set against the baseline here (${cut(e?.message ?? e, 120)})`);
+    }
+  }
+  if (ratchet.freshCount == null && finished) {
+    ratchet.via = 'report';
+    ratchet.freshCount = rep.head.fresh;
+    ratchet.fresh = rep.fresh.map(named).slice(0, 60);
+    ratchet.mended = rep.mended.map(named).slice(0, 60);
+    ratchet.mendedCount = rep.mended.length;
+    ratchet.gone = rep.gone.map(named).slice(0, 60);
+    ratchet.goneCount = rep.gone.length;
+    ratchet.quiet = rep.quiet;
+  }
+  if (!finished) {
+    const capMin = Math.round((cap ?? 0) / 60);
+    const errLine = tail(err, 1) ? `: ${tail(err, 1)}` : '';
+    ratchet.why = timedOut && parts.rerun && said
+      ? `the whole run finished, but the ratchet's second run of its new failures, alone, ran past the ${capMin} min and was stopped: the new failures are not confirmed and nothing is judged`
+      : timedOut ? `the whole run of the checks ran past its ${capMin} min and was stopped: nothing is judged${ratchet.sectionsRan ? ` (${ratchet.sectionsRan} sections had run)` : ''}`
+        : code === 2 ? `the ratchet judged nothing (exit 2)${errLine}`
+          : `the ratchet gave no verdict (exit ${code ?? '?'})${errLine}`;
+    // an unfinished run judges nothing: what it had found so far is kept as partialFresh only (an upper bound when its
+    // second run was cut), and the mended, gone, known and quiet lists, which need the whole run, are dropped
+    if (ratchet.freshCount != null) ratchet.partialFresh = ratchet.freshCount;
+    Object.assign(ratchet, { freshCount: null, fresh: [], flakyOnce: [], known: null, mended: [], mendedCount: null, gone: [], goneCount: null, quiet: null });
+  }
+
+  // v2's fields, from the whole run (not the re-run): lib/score.mjs's main health reads them
+  const fails = run ? run.checks.filter((c) => c.status === 'FAIL') : null;
+  const sections = {};
+  for (const c of fails ?? []) sections[c.section] = (sections[c.section] ?? 0) + 1;
+  const checks = said
+    ? {
+      complete: true,
+      failing: run ? run.failed : plain.failing,
+      total: run ? run.total : plain.total,
+      passed: run ? run.total - run.failed : plain.passed,
+      unjudged: run ? run.checks.filter((c) => c.status === 'n/a').length : plain.unjudged,
+      failingNames: [...new Set(run ? fails.map((c) => c.what) : plain.failingNames)],
+      sections: run ? sections : null,
+      unplaced: run ? 0 : null,
+      seconds: plain.seconds,
+      workers: plain.workers,
+      summaryLine: plain.summaryLine,
+      code, cap, timedOut: false,
+      why: null,
+    }
+    : { complete: false, failing: null, total: null, passed: null, unjudged: null, failingNames: null, sections: null, unplaced: null, seconds, code, cap, timedOut,
+      why: ratchet.why ?? 'the whole run of the checks printed no count', errTail: tail(err) };
+  return { ratchet, checks };
+}
+
+// ------------------------------------------------------------------------------------------------ clocks-sweep
+const CLOCKS_LAST_RE = /^(\d+) of (\d+) cases as they should be(?:; (\d+) FAILED)?/;
+
+/** tools/clocks-sweep.mjs's output: its lines, its last line ("N of M cases as they should be[; K FAILED]"), its FAIL
+ *  lines. Its exit 1 is not the lab's error: its FAIL lines go on the page. `posts`: the page's telemetry posts its
+ *  browser answered (play4x.mjs as its Playwright). */
+export function clocksOf({ text, err = null, code = null, seconds = null, cap = null, posts = null } = {}) {
+  if (text == null && code == null) return null;
+  const lines = String(text ?? '').split('\n').map((l) => l.replace(/\r$/, ''));
+  const ok = lines.filter((l) => l.startsWith('ok   ')).length;
+  const failLines = lines.filter((l) => l.startsWith('FAIL '));
+  const last = [...lines].reverse().find((l) => CLOCKS_LAST_RE.test(l.trim())) ?? null;
+  const m = last ? CLOCKS_LAST_RE.exec(last.trim()) : null;
+  const timedOut = timedOutCode(code);
+  const out = {
+    ran: true, code, seconds, cap, timedOut,
+    line: m ? last.trim() : null,
+    cases: m ? +m[2] : ok + failLines.length,
+    ok: m ? +m[1] : ok,
+    failed: m ? (m[3] ? +m[3] : +m[2] - +m[1]) : failLines.length,
+    fails: failLines.map((l) => cut(l, 400)).slice(0, 40),
+    posts: num(posts),
+    why: null,
+  };
+  if (!m) out.why = timedOut ? `clocks-sweep ran past its ${Math.round((cap ?? 0) / 60)} min and was stopped after ${ok + failLines.length} cases`
+    : `clocks-sweep gave no last line (exit ${code ?? '?'})${tail(err, 1) ? `: ${tail(err, 1)}` : ''}`;
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ Play at ×4
+const CASE_FIELDS = ['id', 'source', 'cell', 'view', 'picked', 'why', 'notes', 'rank', 'from', 'kind', 'profile', 'profileAsked', 'size', 'engine', 'hash', 'rate', 'pathRate', 'pace', 'want', 'shows',
+  'status', 'verdict', 'flags', 'frames', 'seconds', 'fps', 'ghostFrames', 'ghostText', 'meterGhostFrames', 'movingFrames', 'shutterCoveredPct', 'ghostStepPx', 'ghostMax',
+  'ghostGrade', 'copies', 'blurredFrames', 'pops', 'scriptP50Ms', 'scriptP95Ms', 'gpuP50Ms', 'gpuP95Ms', 'msP50', 'msP95', 'perfFrames', 'playKind', 'telemetry',
+  'errors', 'external', 'load1'];
+
+/** lab/play4x.mjs's JSON (schema jerk-daily/play4x/v1), kept to its fields, with the step's exit and time. */
+export function play4xOf({ json, err = null, code = null, seconds = null, cap = null } = {}) {
+  if (json == null && code == null) return null;
+  let j = null;
+  if (json && typeof json === 'object') j = json;
+  else { try { j = json ? JSON.parse(String(json)) : null; } catch { j = null; } }
+  const timedOut = timedOutCode(code);
+  const cases = (Array.isArray(j?.cases) ? j.cases : []).filter((c) => c && typeof c === 'object').map((c) => {
+    const o = {};
+    for (const k of CASE_FIELDS) if (c[k] !== undefined) o[k] = c[k];
+    return o;
+  });
+  const out = {
+    ran: true, code, seconds, cap, timedOut,
+    schema: j?.schema ?? null, build: j?.build ?? null, buildTs: j?.buildTs ?? null, chrome: j?.chrome ?? null, headless: j ? j.headless !== false : true,
+    frames: j?.frames ?? null, profile: j?.profile ?? null, night: j?.night ?? null, notFound: j?.notFound ?? null,
+    counts: j?.counts ?? null, errors: Array.isArray(j?.errors) ? j.errors.map(String).slice(0, 6) : [], cases, why: null,
+  };
+  if (!j) out.why = `play4x wrote no result (exit ${code ?? '?'})${tail(err, 1) ? `: ${tail(err, 1)}` : ''}`;
+  else if (timedOut) out.why = `play4x ran past its ${Math.round((cap ?? 0) / 60)} min and was stopped after ${cases.length} cases`;
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ stepped-cost
+/** stepped-cost.mjs --json (schema orbiflow-stepped-cost/v1) -> one row per trace: its median and slowest-5 % script and
+ *  GPU time per frame over the repeats, its errors, and what it showed (from the first run). */
+export function summarizeStepped(json, traces = []) {
+  const byId = new Map((traces ?? []).map((t) => [t.id, t]));
+  const runs = Array.isArray(json?.runs) ? json.runs : [];
+  return (Array.isArray(json?.summaries) ? json.summaries : []).filter((s) => s && s.id).map((s) => {
+    const mine = runs.filter((r) => r.id === s.id);
+    const r0 = mine[0] ?? {};
+    const t = byId.get(s.id) ?? {};
+    const errors = [...new Set(mine.flatMap((r) => (Array.isArray(r.errors) ? r.errors : [])).map((e) => String(e?.message ?? e).slice(0, 200)))].slice(0, 8);
+    const kinds = (t.actions ?? []).map((a) => (a.kind === 'pointer' ? (a.mode === 'draw' ? 'paint' : 'drag') : a.kind));
+    return {
+      id: s.id, group: s.group ?? t.group ?? null, label: s.label ?? t.label ?? null, priority: s.priority ?? t.priority ?? null,
+      sig: r0.sig ?? t.sig ?? null, print: r0.print ?? t.print ?? null, chart: r0.chart ?? t.chart ?? null, tab: t.tab ?? null,
+      act: t.tab === 'surface' ? 'surface' : kinds[0] ?? (r0.play ? 'play' : r0.moving ? 'drag' : 'ambient'),
+      repeats: s.repeats ?? mine.length, frames: s.frames ?? null,
+      scriptP50: round(s.scriptP50, 3), scriptP95: round(s.scriptP95, 3), scriptMax: round(s.scriptMax, 3),
+      gpuP50: round(s.gpuP50, 3), gpuP95: round(s.gpuP95, 3), gpuMax: round(s.gpuMax, 3),
+      gls: s.gls ?? null, errs: s.errs ?? errors.length, errors,
+    };
+  });
+}
+
+/** The trace ids a traces.mjs knows, of those asked for, in the asked order. */
+export function knownTraces(ids, traces) {
+  const have = new Set((traces ?? []).map((t) => t.id));
+  return String(ids ?? '').split(',').map((s) => s.trim()).filter((id) => id && have.has(id)).filter((id, i, a) => a.indexOf(id) === i);
+}
+
+export async function loadTraces(file) {
+  const m = await import(pathToFileURL(file).href);
+  return [...(m.TRACES ?? []), ...(m.TELEMETRY_TRACES ?? [])];
+}
+
+// ------------------------------------------------------------------------------------------------ the page's build
+// lib/live.mjs's BUILD_RE (and the time beside it): the stamp tools/build.mjs writes into docs/index.html.
+const BUILD_RE = /__(?:[A-Z0-9]+_)*BUILD__\s*=\s*"([^"]{1,64})"/;
+const BUILD_TS_RE = /__(?:[A-Z0-9]+_)*BUILD_TS__\s*=\s*"([^"]{1,64})"/;
+export function stampOf(html) {
+  const s = String(html ?? '');
+  const b = BUILD_RE.exec(s), t = BUILD_TS_RE.exec(s);
+  const build = b ? b[1].trim() : null, ts = t ? t[1].trim() : null;
+  return { build: build || null, buildTs: ts && Number.isFinite(Date.parse(ts)) ? new Date(Date.parse(ts)).toISOString() : (ts || null) };
+}
+/** The page build a docs/index.html says it is (window.__ORBIFLOW_BUILD__="<sha>", or the old __FN_BUILD__). */
+export const buildIdOfHtml = (html) => stampOf(html).build;
+
+// ------------------------------------------------------------------------------------------------ the whole night
+export const FILES = ['notes.txt', 'problems.txt', 'head.txt', 'cases.json', 'free-kb.txt', 'load-first.txt', 'load-waited.txt', 'load-before.txt', 'load-ratchet.txt', 'load-after.txt',
+  'clocks.out', 'clocks.err', 'clocks.code', 'clocks.sec', 'clocks.cap', 'clocks-posts.txt',
+  'play4x.json', 'play4x.err', 'play4x.code', 'play4x.sec', 'play4x.cap',
+  'traces.txt', 'stepped.json', 'stepped.err', 'stepped.code', 'stepped.sec', 'stepped.size', 'stepped-posts.txt',
+  'ratchet.out', 'ratchet.err', 'ratchet.code', 'ratchet.sec', 'ratchet.cap', 'ratchet.skip'];
+
+export function readRun(dir) {
+  const files = {};
+  for (const f of FILES) { try { files[f] = fs.readFileSync(path.join(dir, f), 'utf8'); } catch { /* not written: the step did not run */ } }
+  return files;
+}
+
+const postsIn = (text) => (text == null ? null : String(text).split('\n').filter((l) => l.trim()).length);
+
+/**
+ * The run's files -> the result. `meta`: {date, startedSec, endedMs, loadMax, loadWaitMin, deadlineMin, steps, stamp,
+ * traces, lib, baseline}. reached: the clone was ready and one step gave numbers (a measured Play case, clocks-sweep's
+ * last line, a timed trace, or the whole run of the checks).
+ */
+export function assemble(files, meta = {}) {
+  const lines = (f) => String(files[f] ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const notes = lines('notes.txt');
+  const problems = lines('problems.txt');
+  const [sha, ct] = (lines('head.txt')[0] ?? '').split(/\s+/);
+  const waited = num(files['load-waited.txt']) ?? 0;
+  const loadMax = num(meta.loadMax) ?? 8;
+  // first: at the start; before / after: around the measured steps (the page's "load a → b"); ratchet: when the whole run
+  // of the checks was to start (over the limit, it did not start); stillHigh: the measured steps started over the limit
+  const load = {
+    first: num(files['load-first.txt']), before: num(files['load-before.txt']), after: num(files['load-after.txt']), ratchet: num(files['load-ratchet.txt']),
+    waitedMin: round(waited / 60, 1), max: loadMax, stillHigh: null,
+  };
+  if (waited > 0) notes.push(`the load average was ${load.first} at the start (over ${loadMax}): waited ${load.waitedMin} min`);
+  if (load.before != null) load.stillHigh = load.before > loadMax;
+  if (load.stillHigh) notes.push(`the load average was still ${load.before} when the measuring began (over ${loadMax}): the numbers may be slower than the page`);
+
+  const clocks = clocksOf({ text: files['clocks.out'], err: files['clocks.err'], code: num(files['clocks.code']), seconds: num(files['clocks.sec']), cap: num(files['clocks.cap']), posts: postsIn(files['clocks-posts.txt']) });
+  const play4x = play4xOf({ json: files['play4x.json'], err: files['play4x.err'], code: num(files['play4x.code']), seconds: num(files['play4x.sec']), cap: num(files['play4x.cap']) });
+
+  let stepped = null;
+  if (files['stepped.code'] !== undefined || files['stepped.json'] !== undefined) {
+    let json = null;
+    const text = String(files['stepped.json'] ?? '').trim();
+    const line = text.split('\n').reverse().find((l) => l.trim().startsWith('{'));
+    try { json = line ? JSON.parse(line) : null; } catch { json = null; }
+    const code = num(files['stepped.code']);
+    const [vp, dpr] = (lines('stepped.size')[0] ?? '').split(/\s+/);
+    stepped = {
+      ok: !!json?.ok, code, timedOut: timedOutCode(code), seconds: num(files['stepped.sec']),
+      size: vp ? { viewport: vp, dpr: num(dpr), profile: meta.profile ?? null } : null,
+      traces: lines('traces.txt')[0]?.split(',').filter(Boolean) ?? [],
+      summaries: json ? summarizeStepped(json, meta.traces) : [],
+      posts: postsIn(files['stepped-posts.txt']),
+      err: json ? null : tail(files['stepped.err']),
+    };
+  }
+
+  const { ratchet, checks } = ratchetOf({
+    text: files['ratchet.out'], code: num(files['ratchet.code']), cap: num(files['ratchet.cap']), seconds: num(files['ratchet.sec']),
+    skip: files['ratchet.skip'] ?? null, err: files['ratchet.err'], lib: meta.lib ?? null, baseline: meta.baseline ?? null,
+  });
+
+  // telemetry: every post any step's browser answered (none should come: the copy is on 127.0.0.1, its endpoint '')
+  const casePosts = (play4x?.cases ?? []).reduce((s, c) => s + (Number(c?.telemetry?.posts) || 0), 0);
+  const telemetry = { posts: casePosts + (clocks?.posts ?? 0) + (stepped?.posts ?? 0), play4x: casePosts, clocks: clocks?.posts ?? null, stepped: stepped?.posts ?? null,
+    endpointEmpty: (play4x?.cases ?? []).filter((c) => c?.telemetry?.endpoint === '').length, cases: (play4x?.cases ?? []).filter((c) => c?.telemetry).length };
+  if (clocks?.posts > 0) problems.push(`clocks-sweep's page tried to send telemetry ${clocks.posts} times (answered inside the browser: nothing left it)`);
+  if (stepped?.posts > 0) problems.push(`stepped-cost's page tried to send telemetry ${stepped.posts} times (answered inside the browser: nothing left it)`);
+
+  const measured = (play4x?.counts?.measured ?? 0) > 0 || !!clocks?.line || (stepped?.summaries?.length ?? 0) > 0 || checks?.complete === true;
+  const freeKb = num(files['free-kb.txt']);
+  const stamp = meta.stamp ?? { build: null, buildTs: null };
+  let cases = null;
+  try { cases = files['cases.json'] ? JSON.parse(files['cases.json']) : null; } catch { cases = null; }
+  return {
+    schema: SCHEMA,
+    date: meta.date ?? null,
+    night: meta.date ?? null,
+    startedAt: meta.startedSec ? new Date(meta.startedSec * 1000).toISOString() : null,
+    endedAt: new Date(meta.endedMs ?? Date.now()).toISOString(),
+    durationSec: meta.startedSec ? Math.round((meta.endedMs ?? Date.now()) / 1000 - meta.startedSec) : null,
+    reached: !!sha && measured,
+    why: measured && sha ? null : problems[0] ?? (sha ? 'no step gave a number' : "the lab's clone could not be made ready"),
+    head: sha ? { sha, commitTs: num(ct) != null ? num(ct) * 1000 : null } : null,
+    build: { id: stamp.build ?? null, ts: stamp.buildTs ?? null, page: 'docs/index.html', ok: !!stamp.build },
+    headless: true,
+    freeMb: freeKb == null ? null : Math.round(freeKb / 1024),
+    deadlineMin: num(meta.deadlineMin),
+    steps: String(meta.steps ?? '').split(',').filter(Boolean),
+    cellsAsked: Array.isArray(cases?.cases) ? cases.cases.length : null,
+    load,
+    clocks,
+    play4x,
+    stepped,
+    ratchet,
+    checks,
+    telemetry,
+    notes,
+    problems,
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ CLI
+async function main(argv) {
+  const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : d; };
+  if (argv.includes('--known-traces')) {
+    const file = arg('--traces-file');
+    let traces = [];
+    try { traces = await loadTraces(file); } catch (e) { console.error(`traces.mjs would not load: ${e?.message ?? e}`); }
+    process.stdout.write(knownTraces(arg('--known-traces', ''), traces).join(','));
+    return;
+  }
+  const run = arg('--run');
+  const outFile = arg('--out');
+  const repo = arg('--repo');
+  if (!run || !outFile) throw new Error('mini-result.mjs needs --run and --out');
+  const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+  let traces = [], lib = null, baseline = null;
+  if (repo) {
+    try { traces = await loadTraces(path.join(repo, 'tools', 'perf', 'traces.mjs')); } catch { /* ids only */ }
+    try { lib = await import(pathToFileURL(path.join(repo, 'tools', 'lib', 'ratchet.mjs')).href); } catch { lib = null; }
+    try { baseline = JSON.parse(read(path.join(repo, 'test', 'check-baseline.json')) ?? 'null'); } catch { baseline = null; }
+  }
+  const result = assemble(readRun(run), {
+    date: arg('--date'), startedSec: num(arg('--started')), endedMs: Date.now(), loadMax: num(arg('--load-max')), loadWaitMin: num(arg('--load-wait-min')),
+    deadlineMin: num(arg('--deadline-min')), steps: arg('--steps', ''), profile: arg('--profile', null),
+    stamp: stampOf(repo ? read(path.join(repo, 'docs', 'index.html')) : ''), traces, lib, baseline,
+  });
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  fs.writeFileSync(`${outFile}.tmp`, `${JSON.stringify(result)}\n`);
+  fs.renameSync(`${outFile}.tmp`, outFile);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main(process.argv.slice(2)).catch((e) => { console.error(e?.stack ?? e); process.exit(1); });
+}

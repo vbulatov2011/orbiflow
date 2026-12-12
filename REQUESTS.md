@@ -3095,3 +3095,78 @@ alone; which way the triangles point) and tried on the build before, where they 
 tools/telemetry-hosts.mjs`: both hosts report as Orbiflow, build `1160d8d`. This batch was first gated on
 `f12069c`; ten commits of another session came to `main` meanwhile, and it was replayed on them and gated again
 whole before it was pushed.
+
+## Fri 11 Dec 2026, 16:12, spoken: a daily thing that tests overnight
+
+> Feedback for Orbiflow. I think I need a daily, I need a daily thing which tests overnight my latest Orbiflow on
+> all accessible devices. I'm going to keep my, thing plugged in. So basically, I want to test and look at all the
+> ghosts, look at all the ghosting. I want to make sure there is no ghosting or jerking if I'm doing, if I'm
+> pressing play at 4x the speed. So I need to make sure I'm working towards eliminating problems there.
+
+(That morning, before the move, he had asked for a daily view of how the page runs on his main devices, the laptop
+first: "things should always run without any skips there". It was built in the old repository. This note asks for
+its night. That afternoon he renamed everything Orbiflow, and asked that it be in this repository.)
+
+**Telemetry**, 16:08 to 16:17 (2 episodes):
+
+- iPad · Chrome 159 · GPU, build `bd53fdb` (Orbiflow), on Spacesheep: `*×` · jets · plane, zoom 1, picture
+  1870x1738; 1 episode, 0 skips, 0 pops; idle-sleep (nobody at it)
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 1 episode, 0 skips, 0 pops; tab-return (nobody at it)
+- nearest to the note: episode 11820 on iPad · Chrome 159 · GPU, ended 16:13:33, `*×` · jets · plane, 0 skips and 0
+  pops in 0 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*x&e=2&print=jets&eye=3.131_-0.042_1.264_2.299 . Replay: `node
+  tools/repro-episode.mjs 11820`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797034080000&bucketTo=1797034620000&compact=1&limit=200`
+
+No hand of his was on the page at 16:12: Orbiflow lay asleep on the iPad, and the old page was open on the Pixel 9.
+The note is about the page as a whole, not about a view he was on.
+
+**The class.** Every view he uses, on every device the lab can reach, under Play at ×4, read for ghosts and jerk.
+The views come from three lists: the prints × charts of the page's own lists, his most used views of the week, and
+the views his notes named. His note of 15:15 above (the half plane under Play at ×4 on the iPad, "reported as
+ghosts") is its first case.
+
+**Built** in `tools/jerk-daily` (its [README](tools/jerk-daily/README.md)): the daily dashboard moved here from the
+old repository and renamed "Orbiflow: the state of jerk, daily".
+
+- **00:20, the mini.** Headless, from a clone of its own at `origin/main`: Play at ×4 for the views his notes named,
+  then his most used, then a rotation that covers every print of `orbiflow.state().prints` within a week, in every
+  chart of its kind (`lab/play4x.mjs`). It also runs `tools/clocks-sweep.mjs`, `tools/perf/stepped-cost.mjs` and,
+  when 16 of its 45 minutes are left and the mini's load is 8 or under, the whole ratchet.
+- **01:15 to 04:45, his laptop and the Pixel 9.** A round every 30 minutes plays his views at ×4 and reads the page's
+  own meters. Each device runs at most once a night, none starts after 05:05, and all of them share 30 minutes.
+  Every gate fails closed. A touch, a wake, the lid, the charger pulled, something playing, or his hand on the page
+  from any device ends the night for every device. On the phones it only watches: no touch, no swipe. The copy under
+  test is `origin/main`'s built page, served on 127.0.0.1 with its telemetry off.
+- **06:05, the daily page.** It is private (only he can open it):
+  `https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily`. It shows a ghosts column beside the skips of each
+  device. Its "Play at 4x" panel gives the night's cells: ghost frames, pops, skips, the shutter's share and the cost
+  of a frame. A device that was not reached shows, in words, the gate that refused it.
+- A note of his that says the meter missed a ghost is listed first, as the meter's fault (principle 10).
+
+**Not built.**
+
+- The iPad's lab: no lock check that fails closed exists, and a run would open a browser on it.
+- A measure of ghosting in the picture itself at ×4. Tonight's ghosts are the page's meter.
+- The rest of the grid: rest, drag, fling, zoom, the sliders, a switch of print.
+- Skips from the mini: it has no display at 60 Hz.
+- Safari.
+- A run after every push (`QUEUE.md`, item 2).
+
+**Not tried.** No device has run. A device waits until he approves the lab's commit and is there for its first
+run. The mini's numbers come from headless Chrome and say nothing of skips.
+
+**His to judge** (`QUEUE.md`, "Waits on his word"):
+
+- the lab's commit: `node tools/jerk-daily/run.mjs --approve-lab` prints what he would approve;
+- a time to be there for the first run on the laptop and on the Pixel 9;
+- the laptop at night: lid open on the charger with its display kept awake, or it skips the night, and the Pixel 9
+  with it (the phone is reached through the laptop);
+- the Pixel 10 at night (on demand only, unless he writes `labs.pixel10: "night"` in his private file), and the
+  iPad (off);
+- the ghost targets, provisional: on the laptop 0 ghost frames in 1,000 for green and 2 for red; elsewhere 5 and 20.
+
+**Waiting for his look** (spoken; no hand of his was on the page at the time): the private page after the first
+night, its "Play at 4x" panel and its ghosts column, `https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily`.

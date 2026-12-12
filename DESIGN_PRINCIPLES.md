@@ -304,6 +304,9 @@ had, and his 13 asks for a sweep.
   (`test/check-baseline.json`) and refuses a new failure; `tools/contact-sheet.mjs` takes the page's own list of
   prints (`orbiflow.state().listed`) for its first surface, so a print added to the page is in the stills the same
   day (one surface and one chart: not yet the grid).
+- From the night its jobs are installed (`tools/jerk-daily/launchd/install.sh --load`): Play at ×4 for every print
+  of `orbiflow.state().prints` within a week, in every chart of its kind, at night on the mini, with the page's
+  meters: `tools/jerk-daily/lab/play4x.mjs` (Play only, and one surface of each kind a night: not yet the grid).
 - Not built: one grid runner that reads surface × print × chart from the page (`orbiflow.famous.tree()`,
   `orbiflow.state().listed`, the chart lists) and takes each cell through the motions (rest, drag, fling, zoom
   through every quality threshold, each slider end to end, Play for ten seconds, a generator's click, a switch of

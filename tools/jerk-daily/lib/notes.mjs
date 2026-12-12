@@ -1,0 +1,1478 @@
+// lib/notes.mjs — his voice notes about the page: read the day's clips, keep the ones about the page, classify each by
+// rules, and join it to the telemetry episodes he had open when he spoke (CONTRACT.md § lib/notes.mjs).
+//
+// The notes are the ground truth (the design of this tool, 11 Dec 2026): a complaint the instruments did not see is a
+// blind spot of the instruments. So a note keeps his words, and `caught` says
+// whether the telemetry of the device he was using shows what he complained about.
+//
+// "Shows" means more than a counter that ticked: skips come in 76–98 % of hand episodes on every device, and each of the
+// page's visual detectors fires in a large share of ordinary windows (findings/perf-jerk.md §1, visual-quality.md §4). So
+// a jerk note is judged by lib/baselines.mjs's caughtJerk against the device's usual rate for that kind of motion, and a
+// visual note by whether a detector of the family his words name fired more than it usually does in a window of the same
+// length on that device, or the top bar's grade read soft or blurry when he spoke (DESIGN-v2 §8). Only episodes he was
+// there for count (telemetry's `attended`). When he says the meter missed it, his word stands: the note is a miss and a
+// detector bug, whatever the telemetry around it holds.
+//
+// The rules were built from what he really says (the corpus of his notes about the page, 26 Nov – 11 Dec 2026, read on
+// the Intel and never copied here): dictation garbles names ("Finchel Nielsen", "client disk" = Klein disc, "freeze
+// groups" = frieze groups, "star" = ∗, "infinity" = ∞), and one note often mixes a complaint, a wish and a question.
+import { spawnSync } from 'node:child_process';
+import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
+import * as telemetry from './telemetry.mjs';
+import { primaryPage } from './pages.mjs';
+
+// A sibling part that may not be written yet (lib/baselines.mjs, lib/builds.mjs): its module, or null while its file is
+// not there. Any other failure, a missing import inside it included, is thrown.
+async function optionalPart(name) {
+  const url = new URL(`./${name}.mjs`, import.meta.url);
+  try {
+    return await import(url.href);
+  } catch (err) {
+    if (err?.code === 'ERR_MODULE_NOT_FOUND' && (err.url === url.href || String(err.message).startsWith(`Cannot find module '${decodeURIComponent(url.pathname)}'`))) return null;
+    throw err;
+  }
+}
+// lib/baselines.mjs: computeBaselines(slimEpisodes7d, config), motionOf(ep), caughtJerk(episodesInWindow, devKey,
+// baselines). While it is not there, ruleCaughtJerk below applies the same rule (DESIGN-v2 §8).
+const BASELINES = await optionalPart('baselines');
+// orbiflow's reader of his notes (tools/lib/notes-telemetry.mjs: summarize, formatNote, windowOf; pure, no network and
+// no file): the block a fix-queue item carries is the one tools/notes-telemetry.mjs would print, made here from the
+// local store's episodes, never from the worker (DESIGN-v3 §8, §10). Null outside orbiflow's tree.
+const NOTES_TELEMETRY = await optionalPart('../../lib/notes-telemetry');
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Reading
+
+// A merged transcript writes the engines' disagreements as [a|b|c]: keep the first reading (∅ = that engine heard
+// nothing: dropped), then fold spaces. As the making-of's collect.clean_note does (gyroscope reports/2026-12/
+// 2026-12-06-making-of-fenchel-nielsen/collect.py); repeated until no group is left, so a nested group cleans too.
+export function cleanNote(text) {
+  if (typeof text !== 'string') return '';
+  const first = (_, inner) => {
+    const a = inner.split('|')[0].trim();
+    return a === '∅' ? '' : a;
+  };
+  let s = text;
+  for (let i = 0; i < 5; i++) {
+    const next = s.replace(/\[([^\[\]]*\|[^\[\]]*)\]/g, first);
+    if (next === s) break;
+    s = next;
+  }
+  return s.replace(/∅/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// recent_checkins writes `ts` as his wall clock without an offset ('2026-12-10T11:13:41'); an explicit offset or Z is
+// honoured if it ever comes.
+export function checkinMs(ts, config) {
+  const s = String(ts ?? '').trim();
+  if (/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(s)) return Date.parse(s);
+  const m = s.match(/^(\d{4}-\d\d-\d\d)[T ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)?$/);
+  if (!m) return NaN;
+  const frac = m[5] ? Math.round(Number(`0.${m[5]}`) * 1000) : 0;
+  return zonedMs(m[1], +m[2], +m[3], config.day.tz) + Number(m[4] || 0) * 1000 + frac;
+}
+
+function defaultSpawn(cmd, args, opts) {
+  return spawnSync(cmd, args, opts);
+}
+
+// spawnImpl(cmd, args, opts) may answer as child_process.spawnSync does ({status, stdout, stderr, error}), as a promise
+// of that (a promisified execFile, which rejects on a non-zero exit), or as child_process.spawn does (a ChildProcess).
+async function runChild(spawnImpl, cmd, args) {
+  const opts = { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 180_000 };
+  let r;
+  try {
+    r = await spawnImpl(cmd, args, opts);
+  } catch (err) {
+    const code = typeof err?.code === 'number' ? err.code : null;
+    return { status: code, stdout: String(err?.stdout ?? ''), stderr: String(err?.stderr ?? ''), error: code === null ? err : undefined };
+  }
+  if (r && typeof r.on === 'function' && r.stdout && typeof r.stdout.on === 'function') {
+    return new Promise((resolve) => {
+      let out = '', errText = '';
+      r.stdout.on('data', (c) => { out += c; });
+      r.stderr?.on('data', (c) => { errText += c; });
+      r.on('error', (e) => resolve({ status: null, stdout: out, stderr: errText, error: e }));
+      r.on('close', (code) => resolve({ status: code, stdout: out, stderr: errText }));
+    });
+  }
+  return {
+    status: r?.status ?? (typeof r?.code === 'number' ? r.code : 0),
+    stdout: String(r?.stdout ?? ''), stderr: String(r?.stderr ?? ''), error: r?.error,
+  };
+}
+
+function noteId(ms, config, taken) {
+  const p = pacific(ms, config); // 'YYYY-MM-DD HH:MM'
+  const sec = String(((Math.floor(ms / 1000) % 60) + 60) % 60).padStart(2, '0');
+  let id = `n-${p.slice(5, 7)}${p.slice(8, 10)}-${p.slice(11, 13)}${p.slice(14, 16)}${sec}`;
+  for (let k = 0; taken.has(id); k++) id = id.replace(/[b-z]?$/, 'bcdefghijklmnopqrstuvwxyz'[k]);
+  taken.add(id);
+  return id;
+}
+
+// The day's clips: `recent_checkins --date D` reads a calendar day (midnight to midnight), and his day runs 03:00 to
+// 03:00, so it reads the date and the next one and keeps the clips inside dayBounds. Each note is {id, ts, pt, text}
+// (CONTRACT.md) plus `raw` (the text before cleaning: a name may hide in a second engine's reading) and `clip` (the
+// recording's stem, to find the audio). The date's own read failing throws (an empty list would read as "he said
+// nothing"); the next date's failing is a warning. The result carries non-enumerable `warnings` and `headers` (the
+// tool's `_note` lines) for the run log.
+export async function readNotes({ date, config, spawnImpl = defaultSpawn } = {}) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(String(date))) throw new Error(`readNotes: date must be YYYY-MM-DD, got ${date}`);
+  const cmd = expandHome(config.notes.recentCheckins);
+  const { fromMs, toMs } = dayBounds(date, config);
+  const rows = new Map();
+  const warnings = [];
+  const headers = [];
+  for (const d of [date, addDays(date, 1)]) {
+    const args = ['--date', d, '--json', '--max-bytes', '0'];
+    const res = await runChild(spawnImpl, cmd, args);
+    if (res.error || res.status !== 0) {
+      const why = `${cmd} ${args.join(' ')}: ${res.error ? res.error.message : `exit ${res.status}`}` +
+        (res.stderr.trim() ? ` (${res.stderr.trim().slice(0, 200)})` : '');
+      if (d === date) throw new Error(`notes not read: ${why}`);
+      warnings.push(why);
+      continue;
+    }
+    for (const line of res.stdout.split(/\r?\n/)) {
+      const s = line.trim();
+      if (!s.startsWith('{')) continue;
+      let r;
+      try { r = JSON.parse(s); } catch { continue; }
+      if (typeof r._note === 'string') { headers.push(r._note); continue; }
+      if (!r.ts) continue;
+      const ts = checkinMs(r.ts, config);
+      if (!Number.isFinite(ts) || ts < fromMs || ts >= toMs) continue;
+      const raw = typeof r.text === 'string' ? r.text : '';
+      const text = cleanNote(raw);
+      if (!text) continue;
+      const clip = r.stem || r.clip || String(r.ts);
+      rows.set(clip, { ts, raw, text, clip });
+    }
+  }
+  const taken = new Set();
+  const notes = [...rows.values()].sort((a, b) => a.ts - b.ts).map((r) => ({
+    id: noteId(r.ts, config, taken), ts: r.ts, pt: pacific(r.ts, config), text: r.text, raw: r.raw, clip: r.clip,
+  }));
+  Object.defineProperty(notes, 'warnings', { value: warnings, enumerable: false });
+  Object.defineProperty(notes, 'headers', { value: headers, enumerable: false });
+  return notes;
+}
+
+// For --fixtures and --dry-run: a spawnImpl that answers recent_checkins from {date: [rows]} (rows as the tool writes
+// them, `_note` lines included); a date it does not hold answers with no clips.
+export function spawnFromFixture(checkinsByDate = {}) {
+  return (cmd, args) => {
+    const i = args.indexOf('--date');
+    const d = i >= 0 ? args[i + 1] : '';
+    const rows = checkinsByDate[d] || [];
+    return { status: 0, stdout: rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''), stderr: '' };
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Which notes are about the page
+
+// The making-of's rules (collect.py NOTE_NAME and NOTE_VOCAB), kept as they are so both tools pick the same notes, plus
+// the successor app's name (OrbiFlow, extracted Fri 11 Dec 2026; dictated "orbi flow", "orbit flow", "Zorbi flow") and
+// two more spellings of the surname heard in the notes ("Nielson", "Neilson").
+export const NOTE_NAME = /f[ae]n[cs]h\w*|fancho|fenshiel|ruffinchen|nie?lsen|nilsen|essential nielsen|french all|nielson|neilson|orbi\s*-?\s*flow|orbit\s*-?\s*flow|\bor\s+be\s+flow\b/i;
+// The page's name as he dictates it, word by word: both names, the old one for as long as a note may open "feedback for
+// Fenchel–Nielsen". lib/recheck.mjs leaves these words out of a note's topic (and "orbifold", which opens a note as
+// often as speech recognition writes OrbiFold for Orbiflow, so it says nothing of what two notes share).
+export const NOTE_NAME_WORDS = Object.freeze(['fenchel', 'finchel', 'fenchil', 'fanchil', 'penchil', 'penchell', 'felchel',
+  'henschel', 'fenschel', 'fenchill', 'nielsen', 'neilson', 'nilsen', 'nielson', 'orbiflow', 'orbifold', 'orbi', 'zorbi']);
+
+// How his notes for the page open (orbiflow's AGENTS.md, "His notes and the telemetry"): "requests for Orbiflow" since
+// Fri 11 Dec 2026, "feedback for Orbiflow" that afternoon, "feedback for Fenchel–Nielsen" before; speech recognition
+// also writes the name OrbiFlow, OrbiFold and Orbifold. An orbifold is also the mathematics he speaks of in most notes,
+// so that word names the page only in the note's first dozen words beside "request" or "feedback", or spelt OrbiFold:
+// the rule of orbiflow's own reader, tools/lib/notes-telemetry.mjs isForPage, which test/notes.test.mjs holds this to.
+const HEAD_WORDS = 12;
+const OPEN_CUE = /\b(?:requests?|feedback|feed\s+back)\b/i;
+const OPEN_SURE = /\b(?:z?orb[iy]?[\s-]*flow|orbit[\s-]*flow|or\s+be\s+flow)\b/i;
+const OPEN_NIELSEN = /\b(?:n[ie]{1,2}l+s+[eo]n|nelson)\b/i;
+const OPEN_FOLD = /\borb[iy]?[\s-]*fold\b/i;
+const CAMEL_FOLD = /\bOrbiFold\b/; // case-sensitive: the app's name as the recogniser spells it, never the word
+// The reader's alternatives ([a|b|c], ∅ where one heard nothing), each reading in turn: the i-th alternative everywhere.
+function readingsOf(text) {
+  const s = String(text ?? '');
+  const ALT = /\[([^[\]|]*(?:\|[^[\]|]*)+)\]/g;
+  let most = 1;
+  for (const m of s.matchAll(ALT)) most = Math.max(most, m[1].split('|').length);
+  const out = [];
+  for (let i = 0; i < most; i++) {
+    const r = s.replace(ALT, (_, body) => { const p = body.split('|'); const x = p[Math.min(i, p.length - 1)]; return x.trim() === '∅' ? '' : x; })
+      .replace(/\s+/g, ' ').trim();
+    if (!out.includes(r)) out.push(r);
+  }
+  return out;
+}
+// Does the note open as one for the page? Its first dozen words name Orbiflow, or say "request" or "feedback" beside a
+// name that could be something else (an orbifold, a Nielsen).
+export function opensForPage(text) {
+  return readingsOf(text).some((r) => {
+    const head = r.replace(/^(?:\[[^\]|]*\]\s*)+/, '').split(/\s+/).slice(0, HEAD_WORDS).join(' ');
+    return OPEN_SURE.test(head) || (OPEN_CUE.test(head) && (OPEN_NIELSEN.test(head) || OPEN_FOLD.test(head)));
+  });
+}
+// The note names the page: anywhere by NOTE_NAME or as OrbiFold, or in its opening (opensForPage).
+export function namesPage(text) {
+  const t = String(text ?? '');
+  return NOTE_NAME.test(t) || CAMEL_FOLD.test(t) || opensForPage(t);
+}
+export const NOTE_VOCAB = new RegExp(
+  'orbifold|norbifold|two features|two handles|handles?\\b|pattern|scroll|jets?\\b|kagome|fluid|catalog|rosette|half.?plane|' +
+  'poincar|klein|cusp|cone point|mirror|hertz|\\bhz\\b|frames?\\b|jerk|blur|skip|icons?\\b|zoom|chain ?mail|weave|commas?\\b|' +
+  'pebbles|ripples|pinwheel|surface view|unfold|zipper|star ?\\d|visuali[sz]ation|ipad|pixel|' +
+  'twist|slider|frieze|sphere|hyperbolic|euclidean|tiling|geodesic|swarm|refactor|telemetry|latency|ghost|sharp|glow|turbulen',
+  'i');
+
+const MIN = 60_000;
+const cache = new WeakMap();
+function prep(config) {
+  let c = cache.get(config);
+  if (!c) {
+    const notes = config.notes || {};
+    c = {
+      before: (notes.beforeMin ?? 6) * MIN,
+      after: (notes.afterMin ?? 1) * MIN,
+      // An episode's span is [ts - dur, ts]; the telemetry also sends hidden / idle / sleep episodes up to a day long
+      // (104 of 11,194 last longer than 10 min, the longest 24 h), which would join every note of the day, so a span is
+      // taken as at most its last maxSpanMin minutes (null or 0: the whole span).
+      maxSpan: notes.maxSpanMin === null || notes.maxSpanMin === 0 ? Infinity : (notes.maxSpanMin ?? 10) * MIN,
+      keys: new Set((config.devices || []).map((d) => d.key)),
+      byKey: new Map((config.devices || []).map((d) => [d.key, d])),
+      // devices of his that config.devices does not score (Safari on the Mac, an old iPad): optional label regexes
+      hisDev: (notes.hisDev || []).map((rx) => new RegExp(rx)),
+    };
+    cache.set(config, c);
+  }
+  return c;
+}
+
+function noteWindow(note, config) {
+  const { before, after } = prep(config);
+  return [note.ts - before, note.ts + after];
+}
+
+function span(e, config) {
+  const dur = Math.max(0, Number(e.dur) || 0);
+  return [e.ts - Math.min(dur, prep(config).maxSpan), e.ts];
+}
+
+function overlaps(e, a, b, config) {
+  if (!Number.isFinite(e?.ts)) return false;
+  const [s, t] = span(e, config);
+  return s <= b && t >= a;
+}
+
+// "His" episode: one of the scored devices (config.devices), or a label config.notes.hisDev names. Strangers use the
+// page too (it is public); their episodes neither make a note a page note nor speak for his device.
+function isHis(e, config) {
+  const c = prep(config);
+  return c.keys.has(e.devKey) || c.hisDev.some((rx) => rx.test(e.dev || ''));
+}
+
+// A note is about the page when it names the page (in any engine's reading), or uses its vocabulary while one of his
+// devices had the page open (an episode overlapping [t - beforeMin, t + afterMin]).
+export function isPageNote(note, episodes = [], config) {
+  if (!note) return false;
+  if (namesPage(note.text || '') || namesPage(note.raw || '')) return true;
+  if (!NOTE_VOCAB.test(note.text || '')) return false;
+  const [a, b] = noteWindow(note, config);
+  return episodes.some((e) => isHis(e, config) && overlaps(e, a, b, config));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Classifying
+
+// A rule: category, symptom tag, weight, regex. A category's score is the sum of the weights of its tags found in the
+// note (each tag once); the note's category is the highest score, ties going jerk > visual > math > ui > feature, so a
+// note that says both "jerky" and "button" is a jerk note. Jerk and visual words preceded by a negation within three
+// words ("no skips", "not one skip", "isn't blurry") do not count, unless the rule is itself negative.
+const R = (cat, tag, w, re, opt = {}) => ({ cat, tag, w, re, ...opt });
+const RULES = [
+  // jerk: the motion is not smooth, what the skip counter is for
+  R('jerk', 'skips', 3, /\bskip(?:s|ping|ped|py)?\b/gi),
+  R('jerk', 'jerk', 3, /\bjerk(?:s|y|ier|iness|ed|ing)?\b/gi),
+  R('jerk', 'stutter', 3, /\bstutter\w*/gi),
+  R('jerk', 'jitter', 3, /\bjitter\w*/gi),
+  R('jerk', 'choppy', 3, /\bchopp(?:y|iness)\b|\bjudder\w*/gi),
+  R('jerk', 'low-fps', 2, /\bframe ?rates?\b|\bframes? (?:per|a) second\b|\bfps\b|\bworst(?:[- ]case)? frames?\b|\b\d{1,3} ?frames\b/gi),
+  R('jerk', 'sluggish', 3, /\bsluggish\w*|\blagg(?:y|ing)\b|\blags\b/gi),
+  R('jerk', 'slow', 2, /\bslowness\b|\b(?:quite|so|very|really|pretty|too|a bit|a little|kind of|felt|feels|feel|is|was|it's|looks|rendering) slow\b(?!\s*(?:down|motion)\b)/gi),
+  R('jerk', 'pause', 2, /\bpauses\b|\bpause (?:a little|briefly|for a)\b|\bhangs\b|\bhanging\b/gi),
+  R('jerk', 'hitch', 2, /\bhitch\w*|\bstall(?:s|ed|ing)?\b|\b(?:a|some|noticeable) delay\b/gi),
+  R('jerk', 'not-smooth', 2, /\b(?:not|isn't|wasn't|aren't|never|doesn't|don't|didn't|does not|do not) (?:(?:look|feel|seem|looking|feeling)s? )?(?:very |really |quite |that |at all )?smooth\b/gi, { noNeg: true }),
+  R('jerk', 'perf', 1, /\bperformance\b|\binefficien\w*|\bfast enough\b|\brendering speed\b/gi),
+  // visual: what each frame looks like
+  R('visual', 'blurry', 3, /(?<!motion[- ])\bblur(?:ry|riness|red|ring|s)?\b|\bsmear\w*/gi),
+  R('visual', 'blurry', 3, /\bnot (?:very |really |quite |that |actually |completely )?(?:sharp|crisp)\b|\bshould be (?:completely |super |really )?sharp\b/gi, { noNeg: true }),
+  R('visual', 'pixelated', 3, /\bpixelat\w*|\bpixel boundaries\b|\bblocky\b|\bspeckl\w*/gi),
+  R('visual', 'low-quality', 2, /\blow[- ]?res(?:olution)?\b|\bresolution (?:is |seems )?(?:quite |very |too |a bit )?low\b|\b(?:low|medium)[- ]quality\b|\bquality (?:drops|dropped|went down)\b|\bpoor (?:quality|fidelity)\b|\b(?:fidelity|sharpness|quality) (?:is |seems |looks )?(?:quite |very |pretty |really )?(?:low|poor|bad)\b/gi),
+  R('visual', 'ghosting', 3, /\bghost\w*|\bafter-?images?\b|\bmultiple copies\b|\bdouble images?\b/gi),
+  R('visual', 'motion-blur', 2, /\bmotion[- ]blur\w*/gi, { noNeg: true }), // nearly always: it is missing
+  R('visual', 'pops', 3, /\bpop(?:s|ping|ped)?\b(?!\s+(?:up|open)\b)/gi),
+  R('visual', 'jumps', 1, /\bjump(?:s|ing|ed|y)?\b(?!\s+(?:to|between|back)\b)/gi),
+  R('visual', 'quality-switch', 2, /\b(?:switch\w*|alternat\w*|chang\w*|transition\w*|jump\w*|goes|went|flip\w*)\s+(?:\w+\s+){0,2}(?:from|between)\s+(?:\w+\s+){0,2}(?:low|high|regular|reduced|blurry|sharp|fine|coarse)\b|\b(?:switch\w*|alternat\w*|transition\w*|jump\w*)\b[^.]{0,40}?\b(?:higher|lower|low|high|finer|coarser|reduced) (?:quality|resolution|scale|res\b|model)|\b(?:low|high) (?:quality|resolution) (?:to|and) (?:low|high)\b|\bsharp (?:jump|transition|change|discontinuit)\w*|\btransition\w*\b[^.]{0,60}?\b(?:is|was|looks|seems|feels) (?:a little |a bit |kind of |quite |very |too )?(?:clunky|rough|abrupt|bad|jarring|obvious|noticeable)\b/gi),
+  R('visual', 'flicker', 3, /\bflicker\w*|\bshimmer\w*/gi),
+  R('visual', 'blank', 3, /\b(?:black|white|blank) (?:screen|swaths?|background)\b|\brendered (?:as )?(?:black|white)\b|\bjust black\b|\ball white\b|\b(?:everything|things|they|circles?|lines?|labels?|the \w+) (?:just )?(?:disappear(?:s|ed|ing)?|vanish\w*)\b(?! (?:when|once|after|if))|\bdisappear(?:s|ed|ing)? and (?:then )?reappear\w*|\bappearing (?:and )?disappearing\b/gi),
+  R('visual', 'halo', 3, /\bhalos?\b/gi),
+  R('visual', 'moire', 3, /\bmoir[eé]\w*/gi),
+  R('visual', 'aliasing', 2, /\balias\w*|\bjagged\w*|\bjaggies\b|\bangular\b|\bsharp angles\b|\bcrinkl\w*|\bstair-?step\w*|\bsee the angles\b/gi),
+  // "noisy" is a fault of the picture only next to the picture's own words ("noisy edges", "the rendering … looks quite
+  // noisy"); alone it is his word for a design that shows too much ("it's too noisy, just highlight the mirror", "the
+  // tilings look a little noisy": requests, 11 Dec 2026), which the instruments are not there to catch
+  R('visual', 'artifacts', 2, /\bartifacts?\b|\bglitch\w*|\bnoisy (?:edges?|lines?|pixels?|picture|image|rendering)\b|\b(?:render\w*|picture|image|pixels?|edges?)\b[^.]{0,60}?\bnoisy\b|\bdirt(?:y|iness)\b|\bstray\b|\bweird (?:stripes|circles|dots|lines)\b|\bbreaks? in (?:the )?(?:rendering|diagram|pattern)\b|\bobvious breaks?\b|\bseams?\b|\bblack holes?\b|\bsome dots\b/gi),
+  R('visual', 'colour', 1, /\btoo (?:bright|dark|thick|thin)\b|\b(?:overly|uncomfortably|super) bright\b|\bbright white lines\b|\bintensity (?:drops|issue|jumps|changes)\b|\bcolou?rs? (?:are |is |look )?(?:wrong|off)\b|\bchanges? colou?r\w*|\bsame colou?r\b|\bsingle colou?r\b/gi),
+  R('visual', 'edges', 1, /\b(?:on|at|in|around|along) the (?:corners?|edges?|rim|border|sides)\b|\b(?:top|bottom) (?:part|pixels|row)\b/gi),
+  R('visual', 'looks-bad', 1, /\blooks? (?:kind of |a little |a bit |quite |really |very |super |pretty |actually )?(?:bad|ugly|weird|off|wrong|broken|funny|strange|odd|unpleasant|jarring)\b|\bugly\b|\bunpleasant\b|\bjarring\b|\bdistort\w*|\bsomething (?:funny|weird|wrong|strange|odd) (?:is )?(?:happening|going on)\b|\boverlapp\w*/gi),
+  R('visual', 'broken', 2, /\b(?:rendering|render|visuali[sz]ation|simulation|picture|image) (?:is |looks |seems )?(?:completely |totally )?broken\b|\brendering (?:bug|issue|problem)\b|\bsomething (?:is )?(?:wrong|funny|weird) with (?:the )?render\w*/gi),
+  R('visual', 'scale', 1, /\bscale (?:is |seems |looks )?(?:off|wrong)\b|\bspec?ks? (?:are |is )?(?:too |kind of )?large\b/gi),
+  // math: the picture is mathematically wrong
+  R('math', 'symmetry', 3, /\bwrong (?:group|symmetry|orbifold)\b|\bsubgroups?\b|\bcosets?\b|\bnon-?normal\b|\bpermut\w+|\bcolou?r(?:ing)? symmetr\w*|\bcolou?rings?\b|\bsymmetr\w* (?:is |are |looks? )?(?:wrong|incorrect|broken)\b|\bimplemented incorrectly\b/gi),
+  R('math', 'domain', 2, /\bfundamental domains?\b/gi),
+  R('math', 'surface', 2, /\b(?:3d|three[- ]dimensional) shape\b|\bthe shape (?:is|looks)\b|\bcaps\b|\bpillows?\b|\bsheath\b|\bhandles? (?:is|are|looks?) (?:weird|asymmetric\w*|wrong|ugly)\b|\basymmetric\w*|\bsuspiciously symmetric\b|\binfinity tip\b|\bsphere disappeared\b|\bsee the cones\b/gi),
+  R('math', 'cone-point', 1, /\bcone points?\b|\bsingularit\w+/gi),
+  R('math', 'symmetric', 1, /\bsymmetric(?:al|ally)?\b/gi), // "asymmetric" is the surface rule's
+  R('math', 'mirror', 1, /\bmirrors\b|\bthe mirrors?\b|\bmirror lines?\b|\breflections?\b/gi), // not the verb ("mirror this")
+  R('math', 'geometry', 2, /\bsupposed to be\b|\binfinite (?:euclidean )?plane\b|\border of the (?:point )?group\b|\bpoint group\b|\beuler\b|\bcurvature\b|\bangle sum\b|\bdouble-check the method\b|\bis (?:this|that|it) (?:really )?necessary\b|\binvalid\b|\bnot (?:a )?valid\b/gi),
+  R('math', 'extent', 2, /\bceiling\b|\bhits? (?:the|a) (?:limit|ceiling|funnel)\b|\binfinite scroll\b|\bscroll(?:ing)? (?:up )?forever\b/gi),
+  R('math', 'orientation', 1, /\bcanonical\b|\bnot (?:really )?cent(?:er|re)d\b|\bcent(?:er|re)ring\b|\borientation\b/gi),
+  // ui: controls, gestures, words on the screen
+  R('ui', 'button', 1, /\bbuttons?\b/gi),
+  R('ui', 'icon', 2, /\bicons?\b/gi),
+  R('ui', 'slider', 2, /\bsliders?\b|\bscrubber\b/gi),
+  R('ui', 'menu', 1, /\bmenus?\b|\bdrop-?downs?\b|\bselectors?\b|\bswitcher\b|\btabs\b|\bdialog\b|\bpanel\b|\btop (?:bar|row)\b|\bbottom (?:bar|controls)\b|\bcontrols?\b/gi),
+  R('ui', 'gesture', 2, /\btwo[- ]?fing\w*|\bwith (?:my |two |one )?fingers\b|\bpinch\w*|\bswip\w+|\bflick(?:s|ed|ing)?\b|\blong[- ]?press\w*|\bhover\w*|\bgestures?\b|\binertia\b|\bdouble[- ]click\w*|\bscroll direction\b|\b(?:counter-?)?clockwise\b/gi),
+  R('ui', 'pointer', 2, /\bmouse\b|\btrack ?pad\b|\b(?:scroll|mouse) ?wheel\b/gi),
+  R('ui', 'keyboard', 2, /\bkeyboard\b|\bshortcut\b|\bcommand ?\+|\barrow (?:keys?|buttons?)\b/gi),
+  R('ui', 'keyboard', 2, /\bpress (?:the )?[A-Z]\b(?![a-z])/g),
+  R('ui', 'text', 1, /\blabels?\b|\bwording\b|\bwords\b|\btext\b|\bdescriptions?\b|\bparagraph\b|\bexplanation\b|\btooltips?\b|\b(?:could|should) (?:just )?be called\b|\bcall it\b/gi),
+  R('ui', 'layout', 1, /\b(?:too|very|super|quite|kind of) (?:small|tiny|narrow|large|big|wide)\b|\b(?:bigger|larger|smaller|wider|narrower)\b|\b(?:doesn't|don't|does not|didn't) fit\b|\bfit (?:on|in|vertically|horizontally)\b|\bhard to (?:click|tap|see|find|hit|reach|read|select)\b|\bcan't find\b|\bhidden\b|\b(?:upper|lower|bottom|top) (?:left|right)\b|\blayout\b|\bpadding\b|\bgr[ae]yed out\b|\btranslucen\w*|\bopacity\b|\bvertical(?:ly)?\b|\bhorizontal(?:ly)?\b|\barranged\b/gi),
+  R('ui', 'catalog', 1, /\bcatalog\w*|\bcards?\b/gi),
+  R('ui', 'overlay', 1, /\bdashed lines?\b|\boverlay\b|\bindicators?\b|\bdistracting\b|\bturned (?:on|off)\b|\bturn (?:it|them) (?:on|off)\b/gi),
+  R('ui', 'dead-control', 2, /\b(?:does|did) nothing\b|\bnothing happens\b|\b(?:doesn't|didn't|does not|did not) (?:do anything|respond|work)\b|\b(?:is |still )?not working\b|\bisn't working\b|\bcan't (?:zoom|drag|rotate|scroll|pan|move|click|select|get out|dismiss)\b/gi),
+  R('ui', 'declutter', 1, /\bget rid of\b|\bremove\b|\bdon't need\b|\bunnecessary\b|\bnot needed\b|\bextraneous\b|\bredundant\b|\bdrop (?:it|the|that|this)\b|\btoo (?:much|many) (?:detail|text|words)\b/gi),
+  R('ui', 'pen', 1, /\bpen(?:cil)?\b/gi),
+  // feature: something to add or change (the catch-all for wishes)
+  R('feature', 'request', 1, /\bI (?:really )?(?:want|wish|would like|'d like)\b|\bI should (?:have|be able|add|create|develop|incorporate|implement|make|figure|find)\b|\bshould (?:also |still |just |really |maybe |probably |only |not |definitely )?[a-z]+\b|\bshouldn't\b|\bwould be nice\b|\bcan you\b|\bmaybe (?:add|have|make|use|mirror|copy|show|give|put|try|move|there should)\b|\bmakes sense to\b/gi),
+  R('feature', 'new', 1, /\badd(?:ing)?\s+(?:a|an|another|some|more|the|extra)\b|\bnew (?:print|pattern|view|metric|control|parameter|button|app|feature|kind)\b|\bimplement\w*|\bcreate\b|\bsupport for\b|\boptions?\b|\bparameters?\b/gi),
+  R('feature', 'default', 1, /\bby default\b|\bdefault (?:view|should|setting|to)\b|\bshould be the default\b|\bthe default\b/gi),
+  R('feature', 'replace', 1, /\breplace\b|\breuse\b|\binstead of\b|\brename\b/gi),
+  // how the page behaves rather than how it looks: play that stops, animation speed, scale of drawing
+  R('feature', 'behaviour', 1, /\bshould (?:still |just )?(?:continue|keep (?:playing|going|rotating|spinning)|not stop)\b|\bshouldn't stop\b|\b(?:play|animation|rotation)\b[^.]{0,30}?\bstop(?:s|ped)\b|\bstops after\b|\bnormali[sz]\w*|\bunexpected\b|\bchang(?:ed|es) directions?\b|\bdifferent direction\b/gi),
+  R('feature', 'speed', 1, /\b(?:way |much |a bit |a little )?too (?:fast|slow(?:ly)?)\b|\b(?:\d+ ?%|twice as|two times|three times) (?:slower|faster|as slow|as fast)\b|\b(?:rotation|animation|play|turbulence|scrolling) speed\b|\bmoving (?:but )?(?:very|really|way too) slowly\b|\bextremely fast\b/gi),
+];
+// Tags that say when or about what, not what is wrong: kept as symptoms, weigh nothing.
+const QUALIFIERS = [
+  ['cold-start', /\bfirst (?:scroll|swipe|drag|time|frames?)\b|\bpre-?warm\w*|\bin the beginning\b|\bvery first\b|\bwhen I (?:just )?(?:started|opened)\b/i],
+  ['abrupt', /\babrupt\w*/i],
+  ['hz', /\b(?:60|sixty|120|one twenty) ?(?:hz|hertz)\b|\bhertz\b/i],
+  ['regression', /\bgot broken\b|\bbroke\b|\bregression\b|\bused to (?:be|work)\b|\bdidn't used to\b|\bchange just got pushed\b/i],
+];
+const ORDER = ['jerk', 'visual', 'math', 'ui', 'feature'];
+
+// Words about the meter itself (the top line of skips, pops, Hz and fps): asking to hide it or to give it padding are UI
+// requests, not complaints about jerk.
+const METER = /\b(?:top|status|telemetry|diagnostics?) (?:bar|line|indicator)\b|\bframes per second\b|\bthe (?:quality )?indicator\b|\bthe line (?:which|that) (?:shows|gives)\b|\bshow(?:s|ing)? (?:me )?(?:the )?(?:skips?|ghosts?|pops?|ghost count|skip count)(?: and (?:the )?(?:skips?|ghosts?|pops?))?\b/i;
+const METER_UI = /\b(?:hide|hiding|padding|pad it|pre-?allocate|slide around|jumping around|shorten|shortcut|debug mode|debug view|toggle|parameter of the page|remove it|get rid of)\b/i;
+// What he says about the meter: it missed what he saw / it reports what he does not see / it agrees.
+// Missed: a negation before one of the meter's verbs (register, record, detect, reflect, count, report, catch, capture,
+// pick up, show in the pops or the bar), but not an infinitive ("a slow swipe ought not to register as a tap" is about a
+// gesture); or the meter saying all is well ("the bar reads sharp", "it says no skips") against what he sees, in that
+// sentence or the one before ("Look at the rim, it is clearly soft. The bar reads sharp."), so that a screen that
+// "shows zero skips all morning", with nothing seen against it, is no claim.
+const MISSED = /(?:\b(?:not|never|no|nothing)\b|n't\b)(?!\s+to\b)[^.!?]{0,40}?\b(?:regist\w*|record(?:ed|ing|s)?\b|detect\w*|reflect\w*|counted\b|report(?:ed|ing|s)?\b|catch\w*|caught\b|captur\w*|picked up\b|pick(?:s|ing)? (?:it |this |that |them )?up\b|show(?:s|n|ing)? (?:up )?(?:in|on) (?:(?:the|its|my|this|that|[a-z]{1,3}) )?(?:pops?|skips?|ghosts?|telemetry|metrics?|bar|counter|meter|status|top|diagnostics?)\b)/i;
+const METER_SAYS = /\b(?:says?|saying|shows?|showing|reads?|reading|reports?|reporting)\s+(?:as\s+)?(?:that\s+)?(?:it's\s+|it is\s+|things are\s+|everything is\s+|everything's\s+)?(?:sharp|high quality|no (?:skips|pops|ghosting|jerks)|zero (?:skips|pops)|0 (?:skips|pops))\b/i;
+const SEES_OTHERWISE = /\b(?:but|however|though|although|yet|whereas|actually|obviously|clearly|definitely)\b|\bI (?:can |could )?(?:see|notice)\b|\bI'm (?:seeing|noticing)\b|\bI am (?:seeing|noticing)\b/i;
+// A claim about the meter names what the meter shows or counts ("the button is not registering my taps" is no claim).
+const METER_WORD = /\b(?:skip\w*|jerk\w*|stutter\w*|hitch\w*|judder\w*|jitter\w*|jank\w*|pops?|popping|ghost\w*|telemetry|meter|counter|count(?:s|ed|ing)?|metrics?|bar|indicator|diagnostics?|detectors?|instruments?|status|sharp|quality|blur\w*|pixelat\w*|fps|frame ?rate|hz)\b/i;
+// ... or with the meter as the subject (DESIGN-v3 §7: "the ghosts didn't show it", "the ghost count didn't show it", which
+// MISSED reads as no claim): the ghosts, the ghost count, the meter, the counter, the bar or the telemetry, then did not,
+// didn't, does not, doesn't or never, then show, catch or count, then it, them or that.
+const METER_SUBJECT_MISSED = /\bthe (?:ghosts?|ghost count|meter|counter|bar|telemetry)\s+(?:did not|didn't|does not|doesn't|never)\s+(?:show(?:ed|s)?|catch(?:es)?|caught|count(?:ed|s)?)\s+(?:it|them|that)\b/i;
+// The index of the first claim that the meter missed it, or -1.
+function missedAt(t) {
+  if (!METER_WORD.test(t)) return -1;
+  const at = [];
+  const m = MISSED.exec(t);
+  if (m) at.push(m.index);
+  const ms = METER_SUBJECT_MISSED.exec(t);
+  if (ms) at.push(ms.index);
+  const sentences = [...t.matchAll(/[^.!?]+(?:[.!?]+|$)/g)];
+  for (let i = 0; i < sentences.length; i++) {
+    const s = sentences[i][0];
+    const k = s.search(METER_SAYS);
+    if (k >= 0 && (SEES_OTHERWISE.test(s) || (i > 0 && SEES_OTHERWISE.test(sentences[i - 1][0])))) { at.push(sentences[i].index + k); break; }
+  }
+  return at.length ? Math.min(...at) : -1;
+}
+// ... only some of the time ("some are counted and some are not", "half the time")
+const MISSED_SOME = /\bsome (?:\w+ )?(?:are|is|get|were|was) (?:not |being )?(?:counted|registered|detected|recorded|reported)\b[^.!?]{0,40}\bsome\b|\bhalf (?:of )?the time\b|\bsometimes (?:it's |it is |it )?(?:saying|says|shows|showing|reports|reporting|reads)\b|\bnot always\b/i;
+const FALSE_ALARM = /\b(?:regist\w*|count\w*|report\w*|show\w*|says?)\s+(?:a lot of\s+|lots of\s+|many\s+|so many\s+|some\s+)?(?:skips|pops)\b[^.!?]{0,60}?(?:\bnot\b|n't\b|\bnever\b)[^.!?]{0,25}?\b(?:see|seeing|notice|noticing)\b/i;
+const AGREES = /\b(?:correctly|properly)\s+(?:regist|record|detect|count|report)\w*|\b(?:they're|they are|it's|it is|are|is|were|was)\s+(?:actually\s+|being\s+)?(?:registering|registered|recorded|detected|counted|reported)(?:\s+correctly)?\b(?!\s+(?:not|in the telemetry,? but))|\bsee them reflect\w*|\bthe pops registered\b/i;
+// Praise of what he sees now ("it looks sharp", "keep that"); preferring an older build is a complaint, so neither
+// "like" nor "better" is praise here, and praise followed by "but" does not count.
+const PRAISE = /\b(?:looks?|looking|feels?|works?|working|is|it's) (?:really |quite |very |actually |pretty |so |super )?(?:great|nice|good|fine|sharp|smooth|perfect|beautiful)\b(?![^.!?]{0,30}\b(?:but|however|except)\b)|\bkeep (?:that|it|this)\b|\bthat was good\b/i;
+// "it doesn't look smooth" is no praise, nor is the meter's "it says it's sharp"; "no skips, it looks smooth" still is
+const PRAISE_NEG = /\b(?:doesn't|don't|didn't|does not|do not|did not|isn't|is not|wasn't|was not|not|never)\s+(?:\w+\s+)?$|\b(?:says?|saying|shows?|showing|reports?|reporting|reads?|reading|registers?|registering)\s+(?:that\s+|as\s+)?$/i;
+const RETRACT = /\bnever ?mind\b|\bignore (?:that|the previous|my last)\b|\blooking at the old (?:version|build)\b|\bit was the old (?:version|build)\b/gi;
+// A request for a test to be built names faults only as what to look for (his ask of 11 Dec 2026 for an overnight run on
+// each of his devices, to look for ghosts and jerk, was a wish, not a fault he saw). TEST_FRAME: the note asks for a test,
+// a nightly or a harness; TEST_SENT: a sentence that asks to test, check or look for something (what is named there
+// is what to look for).
+const TEST_FRAME = /\b(?:daily|nightly|overnight|every night|each night)\b[^.!?]{0,60}?\b(?:tests?|testing|checks?|thing|job|run|harness|benchmark|suite)\b|\b(?:tests?|testing|checks?)\b[^.!?]{0,40}?\b(?:daily|nightly|overnight|every night|each night|on all (?:\w+ )?devices|on every device)\b|\bI (?:need|want|would like|'d like) (?:a|an|some) (?:tests?|checks?|benchmark|harness|daily|nightly|automated)\b|\b(?:automated|automatic) (?:tests?|testing|checks?)\b|\btest (?:suite|harness)\b/i;
+const TEST_SENT = /\b(?:test(?:s|ed|ing)?|check(?:s|ed|ing)?|look(?:s|ed|ing)? (?:at|for)|watch(?:es|ing)? for|make sure|making sure|eliminat\w*|detect\w*|measur\w*|catch(?:es|ing)?)\b/i;
+
+const NEG_BEFORE = /\b(?:no|not|without|never|zero|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|hardly|barely|nothing)\b(?:\s+\S+){0,3}\s*$/i;
+function negated(text, index) {
+  return NEG_BEFORE.test(text.slice(Math.max(0, index - 48), index));
+}
+
+// Dictation sprinkles commas ("it turns, all, gray"): rules read the text with commas folded into spaces.
+const unComma = (s) => s.replace(/,/g, ' ').replace(/[ \t]+/g, ' ');
+
+function scoreText(raw) {
+  const text = unComma(raw);
+  const score = { jerk: 0, visual: 0, math: 0, ui: 0, feature: 0 };
+  const tags = new Map(); // tag -> {cat, w, at}
+  for (const rule of RULES) {
+    rule.re.lastIndex = 0;
+    let m, at = -1;
+    while ((m = rule.re.exec(text))) {
+      if (m[0] === '') { rule.re.lastIndex++; continue; }
+      const neg = !rule.noNeg && (rule.cat === 'jerk' || rule.cat === 'visual') && negated(text, m.index);
+      if (!neg) { at = m.index; break; }
+    }
+    if (at < 0) continue;
+    const had = tags.get(rule.tag);
+    if (!had) tags.set(rule.tag, { cat: rule.cat, w: rule.w, at });
+    else { had.w = Math.max(had.w, rule.w); had.at = Math.min(had.at, at); }
+  }
+  for (const t of tags.values()) score[t.cat] += t.w;
+  return { score, tags };
+}
+
+function topCategory(score) {
+  let best = 'other', top = 0;
+  for (const cat of ORDER) if (score[cat] > top) { best = cat; top = score[cat]; }
+  return best;
+}
+
+// ---- what he was looking at: an orbifold signature as dictated, a print, a chart
+
+const NUMWORD = { two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' };
+const UNIT_AFTER = /^\s*(?:%|percent\b|frames?\b|fps\b|hz\b|hertz\b|seconds?\b|secs?\b|minutes?\b|hours?\b|days?\b|times\b|skips?\b|pops?\b|degrees?\b|px\b|pixels?\b|ms\b|x\b|k\b|th\b|nd\b|rd\b|st\b)/i;
+const QUANTITY_BEFORE = /\b(?:like|about|around|maybe|least|only|over|under|than|down to|up to|to like)\s*$/i;
+const NOT_SIG_BEFORE = /\b(?:pixel|macos|ios|safari|chrome|chromium|version|windows|android|iphone|m|week|december|november|october|number|step|steps|at least)\s*$/i;
+
+// Signature tokens: digits are cone points, ∗ a mirror, ∞ a cusp, × a cross-cap, • a puncture, o a handle, f a funnel
+// (the telemetry's own letters), c a colour group's mark. Returns the first run of two or more symbols, or a lone run of
+// handles/funnels ("O", "OOF"), written as the page writes it but with ∗ for the mirror ("four star two" → 4∗2).
+export function sigHint(text) {
+  if (typeof text !== 'string' || !text) return null;
+  const s = text.replace(/[∗*]/g, ' star ').replace(/∞/g, ' infinity ').replace(/×/g, ' X ').replace(/•/g, ' dot ')
+    .replace(/(?<=[0-9A-Za-z])-(?=[0-9A-Za-z])/g, ' ');
+  const toks = [];
+  const re = /[A-Za-z]+[0-9]*[A-Za-z]*|[0-9]+(?:\.[0-9]+)?[A-Za-z]?|[,;:.!?()]/g;
+  let m;
+  while ((m = re.exec(s))) toks.push({ t: m[0], i: m.index, end: m.index + m[0].length });
+  const syms = toks.map(() => null);
+  const isSymTok = (k) => syms[k] !== null && syms[k] !== undefined;
+  for (let k = 0; k < toks.length; k++) {
+    const { t, i, end } = toks[k];
+    const low = t.toLowerCase();
+    const before = s.slice(Math.max(0, i - 24), i);
+    if (/^[0-9]+$/.test(t)) {
+      if (t.length > 6 || UNIT_AFTER.test(s.slice(end, end + 12)) || NOT_SIG_BEFORE.test(before)) continue;
+      syms[k] = { v: t.split(''), digits: true, n: t.length, quantity: QUANTITY_BEFORE.test(before) };
+    } else if (/^[0-9]+\.[0-9]+$/.test(t)) {
+      syms[k] = { v: t.replace('.', '').split(''), digits: true, decimal: true, n: t.length };
+    } else if (/^[0-9]+[XFC]$/.test(t)) {
+      syms[k] = { v: [...t.slice(0, -1).split(''), { X: '×', F: 'f', C: 'c' }[t.slice(-1)]] };
+    } else if (/^[OF]{1,8}$/.test(t)) {
+      syms[k] = { v: t.toLowerCase().split(''), letters: true };
+    } else if (/^O[0-9]$/.test(t)) {
+      syms[k] = { v: ['o', t[1]] };
+    } else if (t === 'X') {
+      syms[k] = { v: ['×'] };
+    } else if (NUMWORD[low]) {
+      syms[k] = { v: [NUMWORD[low]], word: true };
+    } else if (low === 'tutu') {
+      syms[k] = { v: ['2', '2'], word: true };
+    } else if (low === 'star' || low === 'stars') {
+      syms[k] = { v: ['∗'], star: true };
+    } else if (low === 'infinity' || low === 'infinities') {
+      syms[k] = { v: ['∞'] };
+    }
+  }
+  // words that are symbols only next to other symbols
+  for (let k = 0; k < toks.length; k++) {
+    if (isSymTok(k)) continue;
+    const low = toks[k].t.toLowerCase();
+    const prev = syms[k - 1], next = syms[k + 1];
+    if (low === 'start' && next?.digits) syms[k] = { v: ['∗'], star: true };
+    else if (low === 'infinite' && next && next.v[0] === '∞') syms[k] = { v: ['∞'] };
+    else if (low === 'x' && prev?.star) syms[k] = { v: ['×'] };
+    else if (low === 'dot' && prev) syms[k] = { v: ['•'] };
+    else if (low === 'to' && prev && (prev.digits || prev.word) && next && (next.v[0] === '∞' || next.v[0] === '×')) syms[k] = { v: ['2'] };
+    else if (low === 'too' && prev?.star) syms[k] = { v: ['2'] };
+    else if (/^(?:double|triple|quadruple)$/.test(low) && next?.letters && next.v.length === 1) {
+      next.v = Array({ double: 2, triple: 3, quadruple: 4 }[low]).fill(next.v[0]);
+    }
+  }
+  // a decimal ("Star 2.3 Infinity") counts only next to a star or a cusp; "the dot symmetry" is •
+  for (let k = 0; k < toks.length; k++) {
+    if (syms[k]?.decimal && !(syms[k - 1]?.star || syms[k + 1]?.star || syms[k + 1]?.v[0] === '∞')) syms[k] = null;
+    if (!isSymTok(k) && toks[k].t.toLowerCase() === 'dot' && /^(?:symmetry|animation|orbifold|group)$/i.test(toks[k + 1]?.t || '') &&
+        /^the$/i.test(toks[k - 1]?.t || '')) syms[k] = { v: ['•'] };
+  }
+  // runs of symbols; a comma may sit inside a run ("two, three, infinity")
+  for (let k = 0; k < toks.length; k++) {
+    if (!isSymTok(k)) continue;
+    const run = [];
+    let j = k;
+    while (j < toks.length) {
+      if (isSymTok(j)) { run.push(syms[j]); j++; continue; }
+      if (toks[j].t === ',' && isSymTok(j + 1)) { j++; continue; }
+      break;
+    }
+    k = j;
+    const v = run.flatMap((x) => x.v);
+    const str = v.join('');
+    if (/[01]/.test(str)) continue;                                    // a cone point has order 2 or more: 120, 16, 2026
+    if (run.length === 1 && run[0].quantity && run[0].digits && run[0].n <= 2) continue; // "down to about 40"
+    const lettersOnly = run.every((x) => x.letters);
+    if (v.length < 2 && !lettersOnly) continue;                         // a lone "two" or "star"
+    if (run.every((x) => x.digits) && run.length === 1 && run[0].n < 2) continue;
+    if (/^∗+$/.test(str) && v.length < 2) continue;
+    return str;
+  }
+  return null;
+}
+
+// print ids as the telemetry has them ('chain' is the Voronoi chainmail; 'waves' is Ripples)
+const PRINT_RULES = [
+  ['jets', /\bjets?\b|\bjet's\b|\bjuts\b/i],
+  ['chain', /\bvoronoi\b|\bchain ?mail\b|\bchain\b/i],
+  ['weave', /\bweaves?\b/i],
+  ['kagome', /\bkagome\b/i],
+  ['pebbles', /\bpebbles?\b/i],
+  ['waves', /\bripples\b/i],
+  ['geodesics', /\bgeodesics?\b/i],
+  ['clocks', /\bclocks?\b/i],
+  ['commas', /\bcommas?\b/i],
+  ['scrolls', /\bscrolls (?:view|pattern|print|visuali[sz]ation)\b|\b(?:the|under|in) scrolls\b/i],
+  ['pinwheels', /\bpinwheels?\b/i],
+  ['rings', /\brings (?:view|pattern|print)\b|\bthe rings\b/i],
+  ['fluid', /\bfluid (?:view|print|visuali[sz]ation)\b/i],
+];
+// chart ids as the telemetry has them; '3D' is the surface view (the telemetry's mode 'surface')
+const CHART_RULES = [
+  ['klein', /\bklein\b|\bclient (?:disc|disk|view|visuali[sz]\w*|model)\b/i],
+  ['uhp', /\bhalf[- ]?plane\b|\bhalf blade\b/i],
+  ['stereo', /\bstereographic\b/i],
+  ['peirce', /\bpeirce\b|\bpierce\b|\bquincuncial\b/i],
+  ['riemann', /\briemann\b/i],
+  ['ring', /\bconformal ring\b|\bring view\b/i],
+  ['logpolar', /\blog[- ]?polar\b/i],
+  ['proj', /\bprojective\b/i],
+  ['globe', /\b3d globe\b|\bglobe\b/i],
+  ['3D', /\bsurface (?:view|visuali[sz]\w*|browser)\b|\b3d (?:shape|view|surface)\b|\bthree[- ]dimensional\b/i],
+  ['disc', /\bpoincar[eé]\b|\bpoint(?:-| )?(?:disc|disk|array|curry)\b|\bdis[ck]\b/i],
+  ['plane', /\bflat (?:plane|space|strip|view)\b|\beuclidean plane\b/i],
+];
+function firstOf(rules, text) {
+  let best = null, at = Infinity;
+  for (const [id, re] of rules) {
+    const m = re.exec(text);
+    if (m && m.index < at) { best = id; at = m.index; }
+  }
+  return best;
+}
+
+export function viewHintParts(text) {
+  return { sig: sigHint(text), print: firstOf(PRINT_RULES, text), chart: firstOf(CHART_RULES, text) };
+}
+
+function joinView(p) {
+  const s = [p.sig, p.print, p.chart].filter(Boolean).join(' · ');
+  return s || null;
+}
+
+// ---- which device he named
+
+const DEVICE_RULES = [
+  ['ipad', /\bi-?pads?\b/i],
+  ['pixel10', /\bpixel\s*(?:10|ten)\b/i],
+  ['pixel9', /\bpixel\s*(?:9|nine)\b/i],
+  ['m5', /\bm-?5\b|\blaptop\b|\bmacbook\b|\btrack ?pad\b|\bexternal display\b|\bdual displays?\b/i],
+  ['mini', /\b(?:mac |m4 )?mini\b|\bdesktop\b/i],
+];
+const DEVICE_GENERIC = [
+  [['pixel10', 'pixel9'], /\bphones?\b|\bandroid\b|\bpixel\b/i], // the Pixel 10 is his main phone
+  [['m5', 'mini'], /\bcomputer\b|\bmac\b|\bmacos\b/i],
+];
+export function deviceHintsOf(text) {
+  const named = [];
+  for (const [key, re] of DEVICE_RULES) {
+    const m = re.exec(text);
+    if (m) named.push([m.index, key]);
+  }
+  named.sort((a, b) => a[0] - b[0]);
+  const keys = named.map((x) => x[1]);
+  const sure = keys.length > 0;
+  // "my phone" allows both Pixels, but "Pixel ten" is the Pixel 10 alone: a family he named a member of adds nothing
+  for (const [cands, re] of DEVICE_GENERIC) {
+    if (cands.some((k) => keys.includes(k)) || !re.test(text)) continue;
+    keys.push(...cands);
+  }
+  return { keys, sure };
+}
+
+// ---- what he was doing (to pick the episode among several)
+
+const ACT_RULES = [
+  ['zoom', /\bzoom\w*|\bpinch\w*/i],
+  ['play', /\bplay(?:ing|s|ed)?\b|\banimation\b/i],
+  ['draw', /\bdraw\w*|\bpaint\w*/i],
+  ['twist', /\btwist\w*|\bslider\b/i],
+  ['rotate', /\brotat\w*|\bspin\w*|\bturn(?:ing|s)?\b/i],
+  ['scroll', /\bscroll\w*|\bdrag\w*|\bswip\w*|\bpan(?:ning)?\b|\bflick(?:s|ed|ing)?\b/i],
+  ['unfold', /\bunfold\w*|\bzip it up\b|\btiling\b/i],
+];
+const ACT_MATCH = { zoom: /zoom|wheel|pinch/, play: /play|ambient/, draw: /paint/, twist: /slide/, rotate: /turn|drag/, scroll: /drag|wheel/, unfold: /unfold|zip/ };
+
+// classify(text) -> {category, symptoms, deviceHint, viewHint} (CONTRACT.md), plus deviceHints (every device his words
+// allow, the likeliest first: "my phone" allows both Pixels), deviceSure (he named one device), actHint (what he was
+// doing: zoom, play, draw, twist, rotate, scroll, unfold), viewParts ({sig, print, chart} of viewHint) and
+// meterMissedClaim (his words say the meter missed what he saw, all of it or some: symptom 'missed-by-meter' or
+// 'meter-missed-some').
+export function classify(text) {
+  const t = typeof text === 'string' ? unComma(text.replace(/[’‘]/g, "'")) : '';
+  const { score, tags } = scoreText(t);
+  let category = topCategory(score);
+  const extra = [];
+  for (const [tag, re] of QUALIFIERS) if (re.test(t)) extra.push([tag, t.search(re)]);
+
+  const falseAlarm = FALSE_ALARM.test(t);
+  const missedIndex = falseAlarm ? -1 : missedAt(t);
+  const missed = missedIndex >= 0;
+  const agrees = !falseAlarm && !missed && AGREES.test(t);
+  if (falseAlarm) extra.push(['meter-false-alarm', t.search(FALSE_ALARM)]);
+  if (missed) extra.push([MISSED_SOME.test(t) ? 'meter-missed-some' : 'missed-by-meter', missedIndex]);
+  if (agrees) extra.push(['meter-agrees', t.search(AGREES)]);
+  // the meter missed something ("the bar does not report it"), and what it missed decides the category
+  if (missed && category === 'other') {
+    if (/\bskip|\bjerk|\bstutter|\bjitter/i.test(t)) category = 'jerk';
+    else if (/\bquality\b|\bsharp|\bpops?\b|\bblur|\bghost/i.test(t)) category = 'visual';
+  }
+
+  // the meter's own looks (hide it, pad it) is a UI request
+  if (METER.test(t) && METER_UI.test(t) && !missed) {
+    category = 'ui';
+    extra.push(['meter-ui', t.search(METER)]);
+  }
+  // the meter counting skips he says he does not see: about the meter, not about jerk he saw
+  if (falseAlarm && category === 'jerk' && !['stutter', 'jitter', 'choppy', 'sluggish', 'jerk'].some((k) => tags.has(k))) category = 'other';
+
+  // a retraction ("never mind, that was the old version") or praise with no complaint left
+  const complaint = (sc) => Math.max(sc.jerk, sc.visual, sc.math, sc.ui);
+  RETRACT.lastIndex = 0;
+  let lastRetract = -1, rm;
+  while ((rm = RETRACT.exec(t))) lastRetract = rm.index + rm[0].length;
+  if (lastRetract >= 0) {
+    extra.push(['retracted', lastRetract]);
+    if (complaint(scoreText(t.slice(lastRetract)).score) < 2) category = 'other';
+  }
+  const praise = [...t.matchAll(new RegExp(PRAISE.source, 'gi'))]
+    .find((m) => !PRAISE_NEG.test(t.slice(Math.max(0, m.index - 40), m.index)));
+  if (praise) {
+    extra.push(['praise', praise.index]);
+    // praise with at most one weak word of complaint or wish left ("smooth at 60 Hz, nice")
+    if (category !== 'other' && complaint(score) < 2 && score.feature < 2 && !missed) category = 'other';
+  }
+  // a request for a test to be built names faults as what to look for, not as what he saw: with the sentences that ask
+  // to test, check or look for something taken out, nothing of a complaint may be left, and the note is a wish
+  if ((category === 'jerk' || category === 'visual') && !missed && TEST_FRAME.test(t)) {
+    const rest = [...t.matchAll(/[^.!?]+(?:[.!?]+|$)/g)].map((m) => m[0]).filter((s) => !TEST_SENT.test(s)).join(' ');
+    if (complaint(scoreText(rest).score) < 2) {
+      category = 'feature';
+      extra.push(['asks-for-a-test', t.search(TEST_FRAME)]);
+    }
+  }
+
+  const symptoms = [...[...tags.entries()].map(([tag, v]) => [tag, v.at]), ...extra]
+    .sort((a, b) => a[1] - b[1]).map(([tag]) => tag).filter((x, i, a) => a.indexOf(x) === i);
+  const dev = deviceHintsOf(t);
+  const viewParts = viewHintParts(t);
+  return {
+    category, symptoms, deviceHint: dev.keys[0] ?? null, viewHint: joinView(viewParts),
+    deviceHints: dev.keys, deviceSure: dev.sure, actHint: firstOf(ACT_RULES, t), viewParts, meterMissedClaim: missed,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Joining notes to the telemetry
+
+const STRONG_JERK = new Set(['skips', 'jerk', 'stutter', 'jitter', 'choppy', 'low-fps', 'sluggish']);
+
+function anomKinds(e) {
+  const a = e?.anom;
+  if (!Array.isArray(a)) return [];
+  return a.map((x) => (typeof x === 'string' ? x : x?.kind || x?.type || '')).filter(Boolean);
+}
+const countedOf = (e) => Number(e.counted ?? e.skips ?? 0) || 0;
+const framesOf = (e) => Number(e?.frames) || 0;
+const sumOf = (eps, f) => eps.reduce((s, e) => s + f(e), 0);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const hhmm = (ms, config) => pacific(ms, config).slice(11);
+const pct = (share) => `${Math.round(100 * share)}%`;
+const fmtFrames = (n) => Math.round(n).toLocaleString('en-US');
+const round1 = (x) => Math.round(x * 10) / 10;
+const quantile = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : null);
+
+function viewOf(e) {
+  if (e.view) return e.view;
+  return [e.sig, e.print, e.chart].filter(Boolean).join(' · ') || null;
+}
+const sigKey = (s) => String(s || '').replace(/[∗*]/g, '*').toLowerCase();
+
+function devIdentity(e) {
+  return e.devKey && e.devKey !== 'other' ? e.devKey : `other:${e.devId || e.dev || '?'}`;
+}
+
+function devName(identity, e, config) {
+  const d = prep(config).byKey.get(identity);
+  if (d) return `the ${d.short || d.label || identity}`;
+  const label = String(e?.dev || 'an unknown device').split(' · ').slice(0, 2).join(' · ');
+  return label;
+}
+
+// ---- who was there: telemetry's `attended`
+
+// An episode he was there for: telemetry's flag (lib/telemetry.mjs annotateAttended: a hand action in the same page
+// session within the 5 minutes before it ended, on a page in front of him; DESIGN-v2 §8) on a page that drew. Only
+// these pick the note's device and speak for what he saw; a window left playing or one nobody looked at does not.
+// (Stage one ranked by its own test, inactive(), which set unfocused episodes back while the score counted them.)
+const active = (e) => e?.attended === true && framesOf(e) > 0;
+
+// The episodes with `attended` set: as given when every episode has it, else annotated by lib/telemetry.mjs on copies
+// (its annotateAttended sets the flag in place). Annotate with the 5 minutes before the day too, as telemetry.mjs says.
+function withAttended(episodes, config) {
+  const eps = (episodes || []).filter((e) => e && typeof e === 'object');
+  if (eps.every((e) => typeof e.attended === 'boolean')) return eps;
+  return telemetry.annotateAttended(eps.map((e) => ({ ...e })), config);
+}
+
+// The episodes of one device, sorted, with a query for those whose span overlaps [a, b].
+function episodeIndex(list, config) {
+  const ts = list.map((e) => e.ts);
+  const { maxSpan } = prep(config);
+  const reach = Number.isFinite(maxSpan) ? maxSpan : list.reduce((m, e) => Math.max(m, Number(e.dur) || 0), 0);
+  return (a, b) => {
+    let lo = 0, hi = ts.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (ts[mid] < a) lo = mid + 1; else hi = mid; }
+    const out = [];
+    for (let i = lo; i < ts.length && ts[i] <= b + reach; i++) if (overlaps(list[i], a, b, config)) out.push(list[i]);
+    return out;
+  };
+}
+
+// ---- jerk: lib/baselines.mjs's caughtJerk, or the same rule here while that file is not there
+
+// Motions as lib/baselines.mjs names them, from the episode's main action (used only without that file).
+const MOTION_OF_ACT = {
+  drag: 'drag', turn: 'drag', centre: 'drag', wheel: 'wheel', zoom: 'wheel', 'zoom-pinch': 'pinch', play: 'play',
+  'play-gen': 'play', ambient: 'ambient', 'print-menu': 'switch', catalog: 'switch', tab: 'switch', view: 'switch',
+  fullscreen: 'switch', info: 'switch', 'views-note': 'switch', 'surface-turn': 'surface', 'surface-drag': 'surface',
+  paint: 'paint', slide: 'slider', visc: 'slider', multiscale: 'slider', unfold: 'unfold', zip: 'unfold',
+  decompose: 'unfold', 'book-step': 'unfold', 'idle-sleep': 'lifecycle', 'idle-wake': 'lifecycle',
+  'tab-return': 'lifecycle', 'tab-return-reload': 'lifecycle', load: 'lifecycle',
+};
+const motionOf = (e) => (BASELINES?.motionOf ? BASELINES.motionOf(e) : (MOTION_OF_ACT[e?.act] ?? (e?.act ? 'switch' : 'ambient')));
+
+// {<devKey>: {<motion>: {p50, p75, n}}}: the usual counted skips per 1000 frames of an attended episode of 100 frames
+// or more, as lib/baselines.mjs's computeBaselines (used only without that file).
+function ruleBaselines(episodes) {
+  const rates = new Map();
+  for (const e of episodes) {
+    if (!active(e) || framesOf(e) < 100 || !e.devKey) continue;
+    const k = `${e.devKey}\u0000${motionOf(e)}`;
+    if (!rates.has(k)) rates.set(k, []);
+    rates.get(k).push((1000 * countedOf(e)) / framesOf(e));
+  }
+  const out = {};
+  for (const [k, v] of rates) {
+    const [dev, motion] = k.split('\u0000');
+    v.sort((x, y) => x - y);
+    (out[dev] ??= {})[motion] = { p50: round1(quantile(v, 0.5)), p75: round1(quantile(v, 0.75)), n: v.length };
+  }
+  return out;
+}
+
+// The jerk baselines of these episodes (seven days of them, ideally): lib/baselines.mjs's computeBaselines.
+export function jerkBaselines(episodes = [], config) {
+  const eps = withAttended(episodes, config);
+  return BASELINES?.computeBaselines ? BASELINES.computeBaselines(eps, config) : ruleBaselines(eps);
+}
+
+const JERK_ANOM = /cadence|stall|hitch|^tab-return/;
+// DESIGN-v2 §8, the signature of lib/baselines.mjs's caughtJerk, for when that file is not there. caught: a jerk-type
+// anomaly (a cadence jerk, a cold-start hitch, a view-switch stall, a tab return), or an episode with at least 3 counted
+// skips in at least 60 frames at a rate of at least max(10, the device's 75th-percentile episode rate for that kind of
+// motion); partly: counted skips under that bar (the counter ticked at the device's usual rate); no: neither.
+export function ruleCaughtJerk(episodes = [], devKey, baselines = {}) {
+  const eps = (episodes || []).filter(Boolean);
+  const named = (e) => viewOf(e) || 'a view with no name';
+  const an = eps.find((e) => anomKinds(e).some((k) => JERK_ANOM.test(k)));
+  if (an) return { caught: 'yes', why: `a ${anomKinds(an).find((k) => JERK_ANOM.test(k))} in ${named(an)}` };
+  const judged = eps.map((e) => {
+    const motion = motionOf(e);
+    const p75 = Number(baselines?.[devKey]?.[motion]?.p75);
+    return { e, motion, bar: Math.max(10, Number.isFinite(p75) ? p75 : 0), r: framesOf(e) > 0 ? (1000 * countedOf(e)) / framesOf(e) : 0 };
+  });
+  const over = judged.filter((x) => countedOf(x.e) >= 3 && framesOf(x.e) >= 60 && x.r >= x.bar).sort((x, y) => y.r - x.r);
+  if (over.length) {
+    const { e, motion, bar, r } = over[0];
+    return { caught: 'yes', why: `${plural(countedOf(e), 'skip')} in ${plural(framesOf(e), 'frame')} of ${motion} (${round1(r)} per 1000) in ${named(e)}, over the usual ${round1(bar)}` };
+  }
+  const counted = sumOf(eps, countedOf), frames = sumOf(eps, framesOf);
+  if (counted > 0) {
+    const top = judged.filter((x) => countedOf(x.e) > 0).sort((x, y) => countedOf(y.e) - countedOf(x.e))[0];
+    return { caught: 'partly', why: `${plural(counted, 'skip')} in ${plural(frames, 'frame')} (${round1((1000 * counted) / frames)} per 1000), not over the usual ${round1(top.bar)} for ${top.motion}` };
+  }
+  return { caught: 'no', why: `0 skips in ${plural(frames, 'frame')} and no jerk anomaly` };
+}
+
+// ---- ghosts: the page's own ghost meter, episode by episode (DESIGN-v3 §7)
+
+// The ghost frames the top line had counted when the episode flushed: markFace's "N ghosts" ("60 fps · 60 Hz · 4 skips
+// · 12 pops · sharp · 178 ghosts · HQ"), as slim keeps it (`faceGhosts`, or the face itself as `face`) or as a store row
+// has it (`markFace`). The part shows only above 0, so a face without it reads 0; no face at all is unknown (null).
+export function faceGhostCount(e) {
+  if (typeof e?.faceGhosts === 'number' && Number.isFinite(e.faceGhosts)) return Math.max(0, e.faceGhosts);
+  const face = e?.face ?? e?.markFace;
+  if (typeof face !== 'string' || !face.trim()) return null;
+  const m = /(\d[\d,]*)\s+ghosts?\b/i.exec(face);
+  return m ? Number(m[1].replace(/,/g, '')) : 0;
+}
+
+// The meter counts from its last reset (a chart switch, a centre, a surface load, a print switch, a click on the top
+// line, sync.reset(): src/page.js, src/page-meter.js), so an episode's own ghost frames are its count less the count of
+// the episode before it in the same page session; any drop is a restart and counts as it reads (90 then 10 gives 10).
+// The first episode of a session counts as it reads. No session or no face: null. Returns copies with `ghostFrames`
+// set, or the episodes as given when every one has it already (a collector that keeps it, decision 8).
+export function withGhosts(episodes = []) {
+  const eps = (episodes || []).filter((e) => e && typeof e === 'object');
+  if (eps.every((e) => 'ghostFrames' in e)) return eps;
+  const out = eps.map((e) => ({ ...e, ghostFrames: null }));
+  const bySess = new Map();
+  for (const e of out) {
+    const s = e.sess ?? e.sessionId ?? e.session ?? null;
+    const n = faceGhostCount(e);
+    if (s == null || s === '' || n == null || !Number.isFinite(e.ts)) continue;
+    if (!bySess.has(s)) bySess.set(s, []);
+    bySess.get(s).push([e, n]);
+  }
+  for (const list of bySess.values()) {
+    list.sort((a, b) => a[0].ts - b[0].ts);
+    let prev = null;
+    for (const [e, n] of list) { e.ghostFrames = prev == null || n < prev ? n : n - prev; prev = n; }
+  }
+  return out;
+}
+
+// An episode gives no ghost rate under this many frames.
+export const MIN_GHOST_FRAMES = 60;
+// Ghost frames per 1000 frames of the episode (the telemetry keeps no count of moving frames), or null: no count, or
+// fewer than MIN_GHOST_FRAMES frames. A count above the episode's frames (a session that began before the day) is
+// taken as every frame.
+export function ghostPer1k(e) {
+  const g = e?.ghostFrames, f = Number(e?.frames) || 0;
+  if (typeof g !== 'number' || !Number.isFinite(g) || f < MIN_GHOST_FRAMES) return null;
+  return Math.round((10000 * Math.min(g, f)) / f) / 10;
+}
+
+const GHOST_RANK = { none: 0, mild: 1, moderate: 2, severe: 3 };
+export const ghostWorse = (a, b) => ((GHOST_RANK[b] ?? -1) > (GHOST_RANK[a] ?? -1) ? b : a);
+const MODERATE_OR_WORSE = /^(?:moderate|severe)$/;
+
+// His use of the page, ghosts by device and by view × device (DESIGN-v3 §7: the ghosts column beside skips, and every
+// cell of views × devices): over the episodes he was there for (telemetry's attended) on his devices, of one page when
+// `pageKey` is given (lib/pages.mjs: Orbiflow's key), ghost frames per 1000 frames over the frames whose top line was
+// read, and the worst ghost grade. Fewer than MIN_GHOST_FRAMES read frames: no rate. Give it seven days of slim
+// episodes. -> {devices: {<key>: G}, views: {<view>: {<key>: G}}}, G = {episodes, frames, read, ghostFrames, per1k,
+// grade, gradedShare}, `gradedShare` the share of its episodes graded moderate or worse.
+export function ghostSummary(slimEpisodes = [], config, { pageKey = null } = {}) {
+  const eps = withGhosts(withAttended(slimEpisodes, config));
+  const blank = () => ({ episodes: 0, frames: 0, read: 0, ghostFrames: 0, per1k: null, grade: null, graded: 0, gradedShare: null });
+  const add = (o, e) => {
+    const f = framesOf(e);
+    o.episodes++;
+    o.frames += f;
+    if (typeof e.ghostFrames === 'number') { o.read += f; o.ghostFrames += Math.min(e.ghostFrames, f); }
+    if (typeof e.ghostGrade === 'string' && e.ghostGrade) o.grade = o.grade ? ghostWorse(o.grade, e.ghostGrade) : e.ghostGrade;
+    if (MODERATE_OR_WORSE.test(e.ghostGrade || '')) o.graded++;
+  };
+  const devices = {}, views = {};
+  for (const e of eps) {
+    if (!active(e) || !isHis(e, config) || !e.devKey || e.devKey === 'other') continue;
+    if (pageKey && e.pageKey && e.pageKey !== pageKey) continue;
+    // The episodes the skip score leaves out whole (another app, a local copy, the page asleep) are left out here
+    // too, so the ghosts column and the skips beside it count over the same frames.
+    if (telemetry.countedSkips(e, config).whole) continue;
+    add(devices[e.devKey] ??= blank(), e);
+    const v = viewOf(e);
+    if (v) add((views[v] ??= {})[e.devKey] ??= blank(), e);
+  }
+  const finish = (o) => {
+    o.per1k = o.read >= MIN_GHOST_FRAMES ? Math.round((10000 * o.ghostFrames) / o.read) / 10 : null;
+    o.gradedShare = o.episodes ? Math.round((1000 * o.graded) / o.episodes) / 1000 : null;
+    delete o.graded;
+    return o;
+  };
+  for (const o of Object.values(devices)) finish(o);
+  for (const row of Object.values(views)) for (const o of Object.values(row)) finish(o);
+  return { devices, views };
+}
+
+// ---- visual: the page's detectors by family, and how often each fires anyway
+
+// The families of findings/visual-quality.md §4 (its baseline.py), with the kinds the telemetry of 6–11 Dec 2026 holds.
+// A family's firings in an episode: its pop events (popKinds counts them), plus one for each of its anomaly kinds the
+// episode has (a slim episode keeps which kinds fired, not how often); for the ghost family (`rate`), also the episode's
+// ghost frames per 1000 frames (ghostPer1k, DESIGN-v3 §7). `pops` is every pop event the top bar counts; `any` is every
+// family. No family counts a grade any more: a ghost grade of moderate or worse sits in most windows of four devices of
+// five (77 % on the M5), so it made most ghost notes read caught by chance; it stays only as rareGhostGrade below.
+const SWITCH_POPS = ['visual-jump', 'tier-change', 'child-drop', 'child-init', 'child-exit', 'dye-res', 'drs-snap',
+  'lod-switch', 'render-path-switch', 'quality-switch', 'octave', 'zoom-blur-pop', 'zoom-sharpen-pop', 'sharpness-pop'];
+const STOP_POPS = ['thickness-pop', 'rim-intensity-pop', 'chroma-pop', 'luma-pop', 'structure-pop'];
+const family = (noun, anom, pops = [], rate = false) => ({ noun, anom, pops, rate });
+export const VISUAL_FAMILIES = {
+  blur: family('blur detector', ['center-pixelated', 'uhp-top-blur']),
+  ghost: family('ghosting detector', ['severe-ghosting', 'moderate-ghosting', 'generator-ghosting'], [], true),
+  switch: family('quality-switch pop', ['drs-thrash'], SWITCH_POPS),
+  stop: family('stop or start pop', [], STOP_POPS),
+  flicker: family('flicker detector', ['drs-flicker'], ['flicker-pop']),
+  blank: family('blank-picture detector', ['blank-screen', 'content-vanished', 'partial-blank', 'white-swath'], ['blank-pop']),
+  seam: family('seam or stray-ink detector', ['center-seam', 'border-stray-ink']),
+};
+VISUAL_FAMILIES.pops = family('pop', [], [...SWITCH_POPS, ...STOP_POPS, 'flicker-pop', 'blank-pop']);
+VISUAL_FAMILIES.any = family('visual detector',
+  [...new Set(Object.values(VISUAL_FAMILIES).flatMap((f) => f.anom))], [...new Set(Object.values(VISUAL_FAMILIES).flatMap((f) => f.pops))], true);
+// The ghost rate as a family's firings: rounded to a tenth, 0 without one.
+const rateFirings = (e) => ghostPer1k(e) ?? 0;
+
+// What his words ask the detectors for. Nothing looks for moiré, jagged edges or halos (visual-quality.md §3.1).
+const SYMPTOM_FAMILY = {
+  blurry: 'blur', pixelated: 'blur', 'low-quality': 'blur', ghosting: 'ghost', 'motion-blur': 'ghost',
+  'quality-switch': 'switch', pops: 'pops', jumps: 'pops', flicker: 'flicker', blank: 'blank', broken: 'blank',
+  artifacts: 'seam', aliasing: null, moire: null, halo: null,
+};
+const UNWATCHED = { aliasing: 'jagged or angular edges', moire: 'moiré', halo: 'halos' };
+// Weak words ask only when he named nothing more specific; a jerk note asks for no visual family on them.
+const WEAK_FAMILY = { colour: 'stop', edges: 'seam', 'looks-bad': 'any', scale: 'any' };
+
+function visualFamiliesOf(symptoms, visualNote) {
+  const specific = symptoms.filter((s) => s in SYMPTOM_FAMILY);
+  let fams = [...new Set(specific.map((s) => SYMPTOM_FAMILY[s]).filter(Boolean))];
+  // "pops" asks for any pop; a kind of pop he named as well (a quality switch, a flicker) is the sharper question
+  if (fams.includes('pops') && fams.some((f) => ['switch', 'stop', 'flicker', 'blank'].includes(f))) fams = fams.filter((f) => f !== 'pops');
+  if (!visualNote) return { fams, blind: [] };
+  const blind = [...new Set(specific.filter((s) => SYMPTOM_FAMILY[s] === null).map((s) => UNWATCHED[s]))];
+  if (specific.length) return { fams, blind };
+  const weak = [...new Set(symptoms.map((s) => WEAK_FAMILY[s]).filter(Boolean))];
+  return { fams: !weak.length || weak.includes('any') ? ['any'] : weak, blind: [] };
+}
+
+const SOFT = /^(?:soft|blurry)$/;
+// The top bar's grade when the episode flushed: `fidGrade` as the export has it (the bar's own text, markFace, agrees
+// with it in every row of 6–11 Dec 2026), or the grade in that text. Never `fid`: stage one's slim keeps the episode's
+// worst grade there, which is soft or blurry somewhere in four windows of five (visual-quality.md §4).
+function barGrade(e) {
+  const g = e?.barGrade ?? e?.fidGrade ?? e?.fidNow;
+  if (typeof g === 'string' && /^(?:sharp|soft|blurry)$/.test(g)) return g;
+  const m = /\b(sharp|soft|blurry)\b/.exec(String(e?.markFace ?? e?.face ?? ''));
+  return m ? m[1] : null;
+}
+// The worst grade of the episode (the `fid` of stage one's slim)
+function worstGrade(e) {
+  const g = e?.fidWorst ?? e?.fidWorstGrade ?? e?.fid;
+  return typeof g === 'string' && g ? g : null;
+}
+// The worst grade as weak evidence of blur: an episode in the window whose grade fell to soft or blurry at some moment.
+const GRADE = { noun: 'soft or blurry grade', fire: (e) => (SOFT.test(worstGrade(e) || '') ? 1 : 0) };
+const FAMILIES_WITH_GRADE = { ...VISUAL_FAMILIES, grade: GRADE };
+
+function firings(e, fam) {
+  if (fam.fire) return fam.fire(e);
+  let n = 0;
+  const pk = e.popKinds || {};
+  for (const k of fam.pops) n += Number(pk[k]) || 0;
+  const kinds = anomKinds(e);
+  for (const k of fam.anom) if (kinds.includes(k)) n += 1;
+  if (fam.rate) n += rateFirings(e);
+  return Math.round(n * 10) / 10;
+}
+
+// "visual-jump ×5, center-pixelated in 3 episodes": what fired, pops by events and anomalies by episodes, the most
+// first; past four kinds, how many more.
+function firedText(eps, fam) {
+  const pops = new Map(), anoms = new Map();
+  let grade = 0, ghostFrames = 0, ghostOf = 0, ghostEps = 0;
+  for (const e of eps) {
+    if (fam.fire) { grade += fam.fire(e); continue; }
+    for (const k of fam.pops) { const v = Number(e.popKinds?.[k]) || 0; if (v) pops.set(k, (pops.get(k) || 0) + v); }
+    const kinds = anomKinds(e);
+    const hit = fam.anom.filter((k) => kinds.includes(k));
+    for (const k of hit) anoms.set(k, (anoms.get(k) || 0) + 1);
+    if (fam.rate && rateFirings(e) > 0) { ghostFrames += Math.min(e.ghostFrames, framesOf(e)); ghostOf += framesOf(e); ghostEps++; }
+  }
+  const parts = [
+    ...[...pops].map(([k, v]) => [v, `${k} ×${v}`]),
+    ...[...anoms].map(([k, v]) => [v, `${k} in ${plural(v, 'episode')}`]),
+    ...(ghostEps ? [[1e9, `the top line's ghost count: ${fmtFrames(ghostFrames)} ghost ${ghostFrames === 1 ? 'frame' : 'frames'} in ${fmtFrames(ghostOf)} frames of ${plural(ghostEps, 'episode')}`]] : []),
+    ...(grade ? [[grade, `the grade soft or blurry in ${plural(grade, 'episode')}`]] : []),
+  ].sort((x, y) => y[0] - x[0]).map((x) => x[1]);
+  return parts.length > 4 ? `${parts.slice(0, 3).join(', ')} and ${parts.length - 3} other kinds` : parts.join(', ');
+}
+
+// A window holds too few others to say what is usual below this many.
+const MIN_WINDOWS = 20;
+
+// How often each family fires in an ordinary window on each of his devices (visual-quality.md §4, baseline.py): one
+// window of the notes' shape, [end - beforeMin, end + afterMin], per episode he was there for; in it, the family's
+// firings over that device's attended episodes. {<devKey>: {windows, windowMin, families: {<family>: {n, p50, p75,
+// share}}, bar: {n, share}}}, `share` being the windows in which it fired at all, and `bar` the attended episodes whose
+// top bar read soft or blurry. Give it seven days of episodes; a day's will do.
+export function visualBaselines(slimEpisodes = [], config) {
+  const c = prep(config);
+  const byDev = new Map();
+  // the share of each device's episodes graded moderate or worse, over every episode of his that drew and carried a
+  // grade (rareGhostGrade: under 10 % a grade is rare enough to mean something)
+  const grades = new Map();
+  const eps = withGhosts(withAttended(slimEpisodes, config));
+  for (const e of eps) {
+    if (!Number.isFinite(e.ts) || !isHis(e, config)) continue;
+    const k = devIdentity(e);
+    if (framesOf(e) > 0 && typeof e.ghostGrade === 'string' && e.ghostGrade) {
+      const g = grades.get(k) ?? { n: 0, worse: 0 };
+      g.n++;
+      if (MODERATE_OR_WORSE.test(e.ghostGrade)) g.worse++;
+      grades.set(k, g);
+    }
+    if (!active(e)) continue;
+    if (!byDev.has(k)) byDev.set(k, []);
+    byDev.get(k).push(e);
+  }
+  const out = {};
+  for (const [dev, list] of byDev) {
+    list.sort((x, y) => x.ts - y.ts);
+    const around = episodeIndex(list, config);
+    const counts = Object.fromEntries(Object.keys(FAMILIES_WITH_GRADE).map((k) => [k, []]));
+    for (const r of list) {
+      const inWindow = around(r.ts - c.before, r.ts + c.after);
+      for (const [k, fam] of Object.entries(FAMILIES_WITH_GRADE)) counts[k].push(sumOf(inWindow, (e) => firings(e, fam)));
+    }
+    const families = {};
+    for (const [k, v] of Object.entries(counts)) {
+      v.sort((x, y) => x - y);
+      families[k] = { n: v.length, p50: quantile(v, 0.5), p75: quantile(v, 0.75), share: v.length ? v.filter((x) => x > 0).length / v.length : null };
+    }
+    const graded = list.map(barGrade).filter(Boolean);
+    const gg = grades.get(dev);
+    out[dev] = {
+      windows: list.length, windowMin: (c.before + c.after) / MIN, families,
+      bar: { n: graded.length, share: graded.length ? graded.filter((g) => SOFT.test(g)).length / graded.length : null },
+      ghostGrade: { n: gg?.n ?? 0, share: gg?.n ? gg.worse / gg.n : null },
+    };
+  }
+  return out;
+}
+
+// The bar he was looking at when he spoke: the grade of the last episode in the window that flushed by 5 s after the
+// note (visual-quality.md §1).
+function barAtNote(pool, t) {
+  let best = null;
+  for (const e of pool) {
+    if (e.ts > t + 5_000) continue;
+    const g = barGrade(e);
+    if (g && (!best || e.ts > best.at)) best = { grade: g, at: e.ts };
+  }
+  return best;
+}
+
+// One family against the note: {caught, text}. yes: it fired more than the device's 75th percentile in a window of the
+// same length (or, for blur, the top bar read soft or blurry at the note); partly: it fired at its usual rate; no: it
+// did not fire.
+function visualCheck(key, pool, ctx) {
+  const { config, name, vis, dev } = ctx;
+  const fam = FAMILIES_WITH_GRADE[key];
+  const W = (prep(config).before + prep(config).after) / MIN;
+  const n = sumOf(pool, (e) => firings(e, fam));
+  const base = vis?.[dev]?.families?.[key];
+  const known = base && base.n >= MIN_WINDOWS && Number.isFinite(base.p75) && Number.isFinite(base.share);
+  const anyway = known ? `; a ${fam.noun} fires in ${pct(base.share)} of ${W}-minute windows on ${name} anyway` : '';
+  let caught = 'no', text;
+  if (n > 0) {
+    const fired = `${firedText(pool, fam)} in the ${W} minutes around the note`;
+    if (!known) { caught = 'partly'; text = `${fired} (too few windows on ${name} to know its usual rate)`; }
+    else if (n > base.p75 && key !== 'grade') { caught = 'yes'; text = `${fired}: ${n}, more than ${name}'s 75th percentile of ${base.p75}${anyway}`; }
+    // the worst grade of an episode is weak evidence however often it fell (visual-quality.md §4): partly at most
+    else if (n > base.p75) { caught = 'partly'; text = `${fired}: ${n}, more than ${name}'s 75th percentile of ${base.p75}, but a grade that fell at some moment is weak evidence${anyway}`; }
+    else { caught = 'partly'; text = `${fired}: ${n}, ${name}'s usual rate (75th percentile ${base.p75})${anyway}`; }
+  } else {
+    text = `no ${fam.noun} fired in the ${W} minutes around the note${known ? ` (one fires in ${pct(base.share)} of ${W}-minute windows on ${name})` : ''}`;
+  }
+  if (key === 'ghost' && caught === 'no') {
+    const rare = rareGhostGrade(pool, ctx);
+    if (rare) return { caught: 'partly', text: `${text}; ${rare}` };
+  }
+  if (key !== 'blur') return { caught, text };
+  // blur: the top bar's grade at the note, and the episodes' worst grade as weak evidence
+  const bar = ctx.bar;
+  const barShare = vis?.[dev]?.bar;
+  if (bar && SOFT.test(bar.grade)) {
+    const usual = barShare?.n >= MIN_WINDOWS ? ` (it reads soft or blurry in ${pct(barShare.share)} of ${name}'s attended episodes)` : '';
+    const said = `the top bar read ${bar.grade} at ${hhmm(bar.at, config)}${usual}`;
+    return { caught: 'yes', text: caught === 'no' ? said : `${said}; ${text}` };
+  }
+  const barText = bar ? `; the top bar read ${bar.grade} at ${hhmm(bar.at, config)}` : '';
+  if (caught === 'no') {
+    const weak = visualCheck('grade', pool, ctx);
+    if (weak.caught !== 'no') return { caught: 'partly', text: `${text}; ${weak.text}${barText}` };
+  }
+  return { caught, text: `${text}${barText}` };
+}
+
+// Where a ghost grade still speaks (DESIGN-v3 §7, critique 4): the episode nearest the note on the view he named (or the
+// nearest at all when he named none), on a device that graded fewer than RARE_GRADE of its episodes of the seven days
+// moderate or worse (with at least MIN_WINDOWS of them). There a grade is rare enough to mean something, and it gives
+// partly at most, as the blur family's weak grade does. Words for the verdict, or null.
+const RARE_GRADE = 0.10;
+function rareGhostGrade(pool, ctx) {
+  const { config, name, vis, dev, parts, t } = ctx;
+  const g = vis?.[dev]?.ghostGrade;
+  if (!g || !(g.n >= MIN_WINDOWS) || !Number.isFinite(g.share) || g.share >= RARE_GRADE) return null;
+  const named = parts && (parts.sig || parts.print || parts.chart);
+  const onView = named ? pool.filter((e) => viewMatch(e, parts) > 0) : pool;
+  if (!onView.length || !Number.isFinite(t)) return null;
+  const near = [...onView].sort((a, b) => distance(a, t, config) - distance(b, t, config) || framesOf(b) - framesOf(a))[0];
+  if (!MODERATE_OR_WORSE.test(near.ghostGrade || '')) return null;
+  return `the nearest episode${named ? ` on the view he named (${viewOf(near) || 'no name'})` : ''} graded its ghosting ${near.ghostGrade} at ${hhmm(near.ts, config)}, which ${name} does in only ${pct(g.share)} of its episodes: weak evidence, partly at most`;
+}
+
+// The jerk family against the note, by caughtJerk (lib/baselines.mjs, or ruleCaughtJerk).
+function jerkCheck(pool, ctx) {
+  const r = ctx.caughtJerk(pool, ctx.devKey, ctx.baselines) || {};
+  const caught = ['yes', 'partly', 'no'].includes(r.caught) ? r.caught : 'no';
+  return { caught, text: String(r.why || '').trim() || (caught === 'no' ? 'no skip that stood out' : 'skips') };
+}
+
+function judge(c, ctx) {
+  const { devEps, name, config } = ctx;
+  const there = devEps.filter(active);
+  const pool = there.length ? there : devEps;
+  const unattended = there.length ? '' : `no episode he was there for on ${name} then, so on its ${plural(devEps.length, 'episode')} all the same: `;
+  const span0 = Math.min(...devEps.map((e) => span(e, config)[0]));
+  const span1 = Math.max(...devEps.map((e) => e.ts));
+  const views = [...new Set(devEps.map(viewOf).filter(Boolean))].slice(0, 2).join('; ');
+  const [from, to] = [hhmm(span0, config), hhmm(span1, config)];
+  const where = `${plural(devEps.length, 'episode')} on ${name}${views ? ` (${views})` : ''} ${from === to ? `at ${to}` : `from ${from} to ${to}`}`;
+  const frames = `${plural(sumOf(pool, framesOf), 'frame')} over ${where}`;
+  const sym = new Set(c.symptoms);
+  const ctx2 = { ...ctx, bar: barAtNote(pool, ctx.t), parts: c.viewParts };
+
+  if (sym.has('meter-false-alarm')) {
+    const counted = sumOf(pool, countedOf);
+    if (counted > 0) {
+      const top = [...pool].sort((x, y) => countedOf(y) - countedOf(x))[0];
+      return { caught: 'yes', why: `the meter counted ${plural(counted, 'skip')} on ${name}, most (${countedOf(top)}) in ${viewOf(top) || 'a view with no name'} at ${hhmm(top.ts, config)}; he says he did not see them` };
+    }
+    return { caught: 'no', why: `0 skips in ${frames}: the skips he says the meter shows are not in the telemetry` };
+  }
+  if (c.category === 'jerk' || c.category === 'visual') {
+    const checks = [];
+    const jerk = c.category === 'jerk' || c.symptoms.some((s) => STRONG_JERK.has(s));
+    if (jerk) checks.push(jerkCheck(pool, ctx2));
+    const { fams, blind } = visualFamiliesOf(c.symptoms, c.category === 'visual');
+    for (const f of fams) checks.push(visualCheck(f, pool, ctx2));
+    for (const w of blind) checks.push({ caught: 'no', text: `no detector looks for ${w}` });
+    const texts = checks.map((x) => x.text);
+    // what the window held, after a miss (caughtJerk's words already give the frames)
+    const tail = jerk ? where : frames;
+    // His word that the meter missed it stands, whatever the window holds: the window spans minutes of other moments,
+    // and he was looking at the meter when he spoke. A miss, and a detector bug.
+    if (c.meterMissedClaim) {
+      const said = `he says the meter ${sym.has('meter-missed-some') ? 'caught only some of it' : 'did not show it'}: a detector bug`;
+      const seen = checks.filter((x) => x.caught !== 'no').map((x) => x.text);
+      return { caught: 'no', why: seen.length ? `${said}; around it: ${unattended}${seen.join('; ')}` : `${said}, and the telemetry agrees: ${unattended}${texts.join('; ')}; ${tail}` };
+    }
+    if (checks.length && checks.every((x) => x.caught === 'yes')) return { caught: 'yes', why: `${unattended}${texts.join('; ')}` };
+    if (checks.some((x) => x.caught !== 'no')) return { caught: 'partly', why: `${unattended}${texts.join('; ')}` };
+    return { caught: 'no', why: `${unattended}${texts.length ? texts.join('; ') : 'nothing in the telemetry looks for this'}; ${tail}` };
+  }
+  // ui / math / feature / other: no instrument looks for them, unless an anomaly matches (a dead click for a control
+  // that does nothing)
+  if (c.category === 'ui' && (sym.has('dead-control') || sym.has('button'))) {
+    const dead = devEps.find((e) => /dead-click/.test(`${e.act || ''} ${(e.acts || []).join(' ')} ${anomKinds(e).join(' ')}`));
+    if (dead) return { caught: 'yes', why: `a dead click in ${viewOf(dead) || 'a view with no name'} on ${name} at ${hhmm(dead.ts, config)}` };
+  }
+  const what = { ui: 'UI problems', math: 'mathematical errors', feature: 'missing features', other: 'this' }[c.category] || 'this';
+  return { caught: 'no', why: `no instrument looks for ${what}; ${where}` };
+}
+
+function distance(e, t, config) {
+  const [s, f] = span(e, config);
+  return t < s ? s - t : t > f ? t - f : 0;
+}
+
+// the episode nearest the note: time first; one he was not there for (telemetry's `attended`) counts as 10 min further,
+// so a device that only played or idled is never chosen over one he had his hands on; one doing what he said he was
+// doing as 30 s nearer; then the one with more frames
+function rank(e, t, c, config) {
+  let d = distance(e, t, config) + (active(e) ? 0 : 10 * MIN);
+  if (c.actHint && ACT_MATCH[c.actHint]?.test(`${e.act || ''} ${(e.acts || []).join(' ')}`)) d -= 30_000;
+  return d;
+}
+function byRank(t, c, config) {
+  return (a, b) => rank(a, t, c, config) - rank(b, t, c, config) || framesOf(b) - framesOf(a);
+}
+
+function viewMatch(e, parts) {
+  let n = 0;
+  if (parts.sig && sigKey(parts.sig) === sigKey(e.sig)) n++;
+  if (parts.print && parts.print === e.print) n++;
+  if (parts.chart && (parts.chart === e.chart || (parts.chart === '3D' && e.mode === 'surface'))) n++;
+  return n;
+}
+
+// The device he was looking at when he named none: one he was there for (an attended episode in the window) before one
+// he was not; then the one that showed the view he named (most of its parts: signature, print, chart); then the one
+// whose episode is nearest the note (rank). Two devices both in his hands at once are common (the iPad in his hand, the
+// M5's spacesheep tab drawing beside it), and his words name the picture more often than the device.
+function pickDevice(byDev, t, c, config) {
+  const order = byRank(t, c, config);
+  let best = null;
+  for (const [k, list] of byDev) {
+    const there = list.filter(active);
+    const pool = there.length ? there : list;
+    const cand = { k, there: there.length > 0, match: Math.max(0, ...pool.map((e) => viewMatch(e, c.viewParts))), top: [...pool].sort(order)[0] };
+    if (!best || (cand.there !== best.there ? cand.there : cand.match !== best.match ? cand.match > best.match : order(cand.top, best.top) < 0)) best = cand;
+  }
+  return best.k;
+}
+
+// note.buildLag from lib/builds.mjs's resolveBuilds: {onMain, commitsBehind, hoursBehind} of the note's build (and
+// `known`, when it says whether main's history has the build at all); null with no build or no answer for it. The
+// answer is keyed by the build as the telemetry gave it; one keyed otherwise is searched by the bare id ('ac1f7bc4' of
+// 'ac1f7bc4@20261207-1705') or a sha it begins.
+function buildLagOf(build, builds) {
+  if (!build || !builds || typeof builds !== 'object') return null;
+  let r = builds[build];
+  if (!r) {
+    const id = String(build).trim().split('@')[0].toLowerCase();
+    r = /^[0-9a-f]{4,40}$/.test(id)
+      ? Object.values(builds).find((v) => v && typeof v === 'object' && (v.id === id || (typeof v.sha === 'string' && v.sha.startsWith(id))))
+      : null;
+  }
+  if (!r || typeof r !== 'object') return null;
+  const lag = { onMain: r.onMain ?? null, commitsBehind: r.commitsBehind ?? null, hoursBehind: r.hoursBehind ?? null };
+  if ('known' in r) lag.known = r.known;
+  return lag;
+}
+
+const teleSig = (s) => (s ? String(s).replace(/∗/g, '*') : null);
+
+// ---- the note's telemetry block, as REQUESTS.md keeps it
+
+// The wall clock of a zone, to the second: {y, mo, d, h, mi, s}.
+function zonedOf(ms, tz) {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour % 24, mi: +p.minute, s: +p.second };
+}
+// A slim episode in the collector's own shape, as tools/lib/notes-telemetry.mjs reads it. The page is the collector's
+// word for it: 'orbiflow' for the headline page's episodes (lib/pages.mjs), 'cut' for the old page's.
+function collectorShape(e, config) {
+  const head = primaryPage(config)?.key;
+  const page = e.pageKey ? (e.pageKey === head ? 'orbiflow' : 'cut') : (e.pageSaid || '');
+  return {
+    id: e.id, ts: e.ts, durationMs: Number(e.dur) || 0, episodeStartTs: Number(e.start) > 0 ? Number(e.start) : null,
+    deviceLabel: e.dev || e.devKey || '?', buildId: e.build || 'untagged', host: e.host || '?', origin: '', page,
+    sig: e.sig || '?', print: e.print || '?', chart: e.chart || '?', frames: Number(e.frames) || 0, skips: Number(e.skips) || 0,
+    pops: Number(e.pops) || 0, ghostMax: Number(e.ghost) || 0, fidWorstGrade: e.fid || '', fidGrade: e.fidGrade || '',
+    // (a zoom the store did not keep is left out: summarize reads Number(null) as a zoom of 0)
+    primaryAction: e.act || '', zoom: Number.isFinite(e.zoom) ? e.zoom : undefined, canvasPx: e.canvasPx || null, urlHash: e.url || '',
+  };
+}
+// The REQUESTS.md block for a note (orbiflow AGENTS.md: "Link every note with its telemetry before you act on it"),
+// from the local store's episodes: the time, his words, the views of the four minutes each side, the nearest episode,
+// the address of his view and the command that replays it. Null outside orbiflow's tree or with no time.
+export function telemetryBlock(note, slimEpisodes = [], config) {
+  const NT = NOTES_TELEMETRY;
+  if (!NT?.formatNote || !NT?.summarize || !NT?.windowOf || !Number.isFinite(note?.ts)) return null;
+  const tz = config?.day?.tz ?? NT.DEFAULT_TZ;
+  const at = zonedOf(note.ts, tz);
+  const n = { ...at, text: String(note.text ?? ''), clipped: false };
+  const padSec = NT.DEFAULT_PAD_SEC ?? 240;
+  const win = NT.windowOf(n, { padSec, tz });
+  const eps = (slimEpisodes || []).filter((e) => Number.isFinite(e?.ts) && e.ts >= win.from - 86_400_000 && e.ts <= win.to + 86_400_000)
+    .map((e) => collectorShape(e, config));
+  const named = typeof NT.devicesNamed === 'function' ? NT.devicesNamed(n.text) : [];
+  const summary = NT.summarize(eps, win, { named });
+  const whose = (build, page) => (page === 'orbiflow' ? ' (Orbiflow)' : page === 'cut' ? ' (the old page)' : '');
+  return NT.formatNote(n, summary, { tz, padSec, win, buildNote: whose }).trimEnd();
+}
+
+// joinNotes(notes, slimEpisodes, config, opts) -> Note[] (CONTRACT.md). Only notes about the page (isPageNote) are kept
+// and classified; each is joined to the episodes whose span [ts - dur, ts] overlaps [t - beforeMin, t + afterMin]. The
+// note's device is the one he named when it sent an episode then, else the device of the joined episode nearest t (one
+// he was there for before one he was not); its view, build and page address come from the best episode of that device
+// (the one matching the view he named, then the nearest), and `caught` from that device's episodes he was there for
+// (all of them, saying so, when there was none). When he names one device and it sent nothing then, his word stands:
+// the note stays on that device as 'no-telemetry', so a complaint about the iPad never lands on the M5's tile. A jerk or
+// visual note in which he says the meter did not show what he saw is 'no' whatever the window holds, with
+// `detectorBug: true`.
+//
+// opts (all optional): `baselines` (lib/baselines.mjs's computeBaselines over seven days; else over these episodes),
+// `visualBaselines` (visualBaselines() over seven days; else over these episodes), `builds` (lib/builds.mjs's
+// resolveBuilds answer, for buildLag), `caughtJerk` (in place of lib/baselines.mjs's, for tests).
+// A Note beyond the contract: `hints` ({device, view, act}: what his words said), `viewParts` ({sig, print, chart}, the
+// signature spelt as the telemetry spells it), `url` (the page's address of the best episode), `buildLag`,
+// `meterMissedClaim` (his words say the meter missed it) and `detectorBug` (a jerk or visual note with that claim).
+// `opts.reach` (ms): where the store stops (run.mjs storeReaches). A note whose window ends after it is not judged from
+// what the store lacks: `afterReach: true`, caught 'no-telemetry' with "after the store's reach (17:48): not judged
+// yet", never "no telemetry from your devices", and never a miss the later rows could still answer (review F2).
+export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
+  const eps = withGhosts(withAttended(slimEpisodes, config)).filter((e) => Number.isFinite(e?.ts)).sort((a, b) => a.ts - b.ts);
+  const reach = Number.isFinite(opts.reach) ? Number(opts.reach) : null;
+  const ctx0 = {
+    config,
+    baselines: opts.baselines ?? jerkBaselines(eps, config),
+    vis: opts.visualBaselines ?? visualBaselines(eps, config),
+    caughtJerk: opts.caughtJerk ?? BASELINES?.caughtJerk ?? ruleCaughtJerk,
+  };
+  const out = [];
+  for (const n of notes || []) {
+    if (!n || !Number.isFinite(n.ts) || !isPageNote(n, eps, config)) continue;
+    const c = classify(n.text);
+    const [a, b] = noteWindow(n, config);
+    const problem = c.category === 'jerk' || c.category === 'visual';
+    const base = {
+      id: n.id, ts: n.ts, pt: n.pt || pacific(n.ts, config), text: n.text, category: c.category, symptoms: c.symptoms,
+      hints: { device: c.deviceHint, view: c.viewHint, act: c.actHint },
+    };
+    const flags = { meterMissedClaim: c.meterMissedClaim, detectorBug: c.meterMissedClaim && problem };
+    // a request for a test to be built (his 16:12 note of Fri 11 Dec 2026 is one): what it names is what to look for,
+    // not a fault he saw, so it is neither caught nor missed, and the page lists it with the requests (DESIGN-v3 §7)
+    if (c.category === 'feature' && c.symptoms.includes('asks-for-a-test')) {
+      out.push({
+        ...base, devKey: c.deviceHint, view: c.viewHint,
+        viewParts: { sig: teleSig(c.viewParts.sig), print: c.viewParts.print, chart: c.viewParts.chart }, url: null,
+        build: null, buildLag: null, episodes: eps.filter((e) => overlaps(e, a, b, config) && isHis(e, config)).map((e) => e.id),
+        caught: 'no', why: 'he asks for a test to be built: what it names is what to look for, not a fault he saw, so it is neither caught nor missed',
+        request: true, ...flags,
+      });
+      continue;
+    }
+    // the REQUESTS.md block, for the fix queue (jerk and visual notes)
+    const block = problem && opts.block !== false ? telemetryBlock(n, eps, config) : null;
+    const withBlock = (o) => (block ? { ...o, telemetry: block } : o);
+    // the store stops before the note's window ends: what it lacks may still come (review F2)
+    const late = reach !== null && b > reach;
+    const lateWhy = late ? `after the store's reach (${hhmm(reach, config)}): not judged yet` : null;
+    // a note no telemetry speaks for: 'no-telemetry', unless he says the meter missed it (then his word makes it a miss)
+    const unseen = (why0) => {
+      const why = late ? lateWhy : why0;
+      return {
+        ...base, devKey: c.deviceHint, view: c.viewHint,
+        viewParts: { sig: teleSig(c.viewParts.sig), print: c.viewParts.print, chart: c.viewParts.chart }, url: null,
+        build: null, buildLag: null, episodes: [],
+        ...(flags.detectorBug
+          ? { caught: 'no', why: `he says the meter ${c.symptoms.includes('meter-missed-some') ? 'caught only some of it' : 'did not show it'}: a detector bug; ${why}` }
+          : { caught: 'no-telemetry', why }),
+        ...(late ? { afterReach: true } : {}),
+        ...flags,
+      };
+    };
+    const joined = eps.filter((e) => overlaps(e, a, b, config));
+    // only his devices speak for him: the page is public, and a stranger's episode says nothing of what he saw
+    const pool = joined.filter((e) => isHis(e, config));
+    const window = `from ${hhmm(a, config)} to ${hhmm(b, config)}`;
+    if (!pool.length) {
+      const others = joined.length ? ` (${plural(joined.length, 'episode')} from other devices)` : '';
+      out.push(withBlock(unseen(`no telemetry from your devices ${window}${others}`)));
+      continue;
+    }
+    const byDev = new Map();
+    for (const e of pool) {
+      const k = devIdentity(e);
+      if (!byDev.has(k)) byDev.set(k, []);
+      byDev.get(k).push(e);
+    }
+    let dev = c.deviceHints.find((k) => byDev.has(k)) ?? null;
+    if (!dev && c.deviceSure && c.deviceHint) {
+      const others = [...byDev.entries()].map(([k, v]) => `${devName(k, v[0], config)} sent ${plural(v.length, 'episode')}`).join(', ');
+      out.push(withBlock(unseen(`he named ${devName(c.deviceHint, null, config)}; it sent nothing ${window} (${others})`)));
+      continue;
+    }
+    if (!dev) dev = pickDevice(byDev, n.ts, c, config);
+    const devEps = byDev.get(dev);
+    const best = [...devEps].sort((x, y) => viewMatch(y, c.viewParts) - viewMatch(x, c.viewParts) || byRank(n.ts, c, config)(x, y))[0];
+    const name = devName(dev, best, config);
+    const devKey = dev.startsWith('other:') ? 'other' : dev;
+    const verdict0 = judge(c, { ...ctx0, devEps, dev, devKey, name, t: n.ts });
+    // a miss the rows after the store's reach could still answer is not a miss yet (his own word that the meter missed
+    // it stands, as everywhere)
+    const verdict = late && verdict0.caught === 'no' && !flags.detectorBug
+      ? { caught: 'no-telemetry', why: `${lateWhy}; so far: ${verdict0.why}`, afterReach: true } : verdict0;
+    out.push(withBlock({
+      ...base, devKey, view: viewOf(best) || c.viewHint,
+      viewParts: { sig: best.sig || null, print: best.print || null, chart: best.chart || null }, url: best.url || null,
+      build: best.build || null, buildLag: buildLagOf(best.build, opts.builds), episodes: devEps.map((e) => e.id),
+      caught: verdict.caught, why: verdict.why, ...(verdict.afterReach ? { afterReach: true } : {}), ...flags,
+    }));
+  }
+  return out.sort((x, y) => x.ts - y.ts);
+}
+
+// joinNotes with everything around it, for run.mjs: the baselines from `history` (seven days of slim episodes from the
+// store; the day's episodes when not given), then each note's build resolved against main by lib/builds.mjs's
+// resolveBuilds({config, builds, spawnImpl, fetch}) for buildLag (or `builds`, an answer of resolveBuilds already in
+// hand: run.mjs resolves the day's builds once and can pass that). Builds that cannot be resolved leave buildLag null
+// and say why in the non-enumerable `warnings`. `fetch` (default resolveBuilds's own: true) lets git fetch main first.
+// `reach`: where the store stops (joinNotes's opts.reach).
+export async function joinNotesFull({
+  notes = [], episodes = [], history = null, config, spawnImpl, builds = null, baselines = null, visualBaselines: vis = null,
+  caughtJerk = null, fetch, reach = null,
+} = {}) {
+  const hist = withAttended(Array.isArray(history) && history.length ? history : episodes, config);
+  const opts = {
+    baselines: baselines ?? jerkBaselines(hist, config),
+    visualBaselines: vis ?? visualBaselines(hist, config),
+    ...(caughtJerk ? { caughtJerk } : {}),
+    ...(Number.isFinite(reach) ? { reach } : {}),
+  };
+  let out = joinNotes(notes, episodes, config, opts);
+  const warnings = [];
+  let resolved = builds;
+  const ids = [...new Set(out.map((n) => n.build).filter(Boolean))];
+  if (!resolved && ids.length) {
+    try {
+      const B = await optionalPart('builds');
+      if (typeof B?.resolveBuilds === 'function') {
+        resolved = await B.resolveBuilds({ config, builds: ids, spawnImpl, ...(fetch === undefined ? {} : { fetch }) });
+        for (const w of resolved?.warnings || []) warnings.push(String(w));
+      } else warnings.push('lib/builds.mjs is not there: no build lag');
+    } catch (err) {
+      warnings.push(`builds not resolved: ${String(err?.message ?? err).split('\n')[0]}`);
+    }
+  }
+  if (resolved) out = out.map((n) => ({ ...n, buildLag: buildLagOf(n.build, resolved) }));
+  Object.defineProperty(out, 'warnings', { value: warnings, enumerable: false });
+  return out;
+}

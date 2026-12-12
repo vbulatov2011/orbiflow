@@ -1,0 +1,9 @@
+{
+ "target": "ipad",
+ "machine": "M5 (fixture)",
+ "ranAt": "2026-12-10T12:41:00.000Z",
+ "build": null,
+ "reached": false,
+ "why": "locked",
+ "scenarios": []
+}

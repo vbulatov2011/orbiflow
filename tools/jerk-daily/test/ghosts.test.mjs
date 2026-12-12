@@ -1,0 +1,221 @@
+// Ghosts (DESIGN-v3 §7): the top line's ghost count differenced within a page session, the rate per 1000 frames, the
+// ghost family's firings, and how a note that says ghosting is judged by v2's visualCheck: caught, partly, missed, the
+// meter as the subject of a miss, too few windows, and a request for a test that is neither. Synthetic only: every
+// note here is made up, and the episodes are invented in the shape of the store's rows.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { zonedMs } from '../lib/day.mjs';
+import {
+  faceGhostCount, withGhosts, ghostPer1k, ghostSummary, MIN_GHOST_FRAMES, visualBaselines, joinNotes, classify,
+  ruleCaughtJerk, VISUAL_FAMILIES,
+} from '../lib/notes.mjs';
+import { noteState, isMissed, isDetectorNote } from '../lib/score.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const config = JSON.parse(readFileSync(join(ROOT, 'config.json'), 'utf8')); // public config only, never ~/.config
+const TZ = config.day.tz;
+const MIN = 60_000;
+const T = (hh, mm, ss = 0, date = '2026-12-10') => zonedMs(date, hh, mm, TZ) + ss * 1000;
+const face = (ghosts, o = {}) => `60 fps · 60 Hz · ${o.skips ?? 0} skips · ${o.pops ?? 0} pops · sharp${ghosts ? ` · ${ghosts} ${ghosts === 1 ? 'ghost' : 'ghosts'}` : ''} · HQ`;
+let seq = 0;
+// a slim episode ending at `ts`, one he was there for unless `attended: false`; `markFace` is the top line's text
+const ep = (devKey, ts, o = {}) => {
+  const e = {
+    id: o.id ?? `g-${++seq}`, ts, dur: 12_000, devKey, dev: `${devKey} · Chrome 158`, devId: `dev_test_${devKey}`, build: 'b-test',
+    sig: '433', print: 'clocks', chart: 'uhp', mode: 'flat', act: 'play', acts: ['play'], frames: 720, skips: 0, counted: 0, pops: 0,
+    popKinds: {}, fid: 'sharp', fidGrade: 'sharp', ghostGrade: 'none', anom: [], reason: 'burst', focused: true, hidden: false,
+    sleep: false, sess: `s-${devKey}`, attended: true, markFace: face(0), ...o,
+  };
+  if (!('view' in o)) e.view = [e.sig, e.print, e.chart].filter(Boolean).join(' · ');
+  return e;
+};
+// Ordinary windows of a device over the week before: one attended episode every 20 minutes, each in a session of its
+// own, its top line at `ghosts` per episode (a few: the device's usual).
+const ordinary = (devKey, n, o = {}) => Array.from({ length: n }, (_, i) => ep(devKey, T(9, 0, 0, '2026-12-08') + i * 20 * MIN,
+  { sess: `o-${devKey}-${i}`, markFace: face(o.ghosts ?? 2), ghostGrade: o.grade?.(i) ?? 'none', sig: '2223', print: 'jets', chart: 'disc', ...o.extra }));
+const note = (text, ts) => ({ id: `n-${ts}`, ts, pt: '', text });
+const OPTS = { caughtJerk: ruleCaughtJerk, baselines: {} };
+const join1 = (text, eps, ts, history = eps) => {
+  const out = joinNotes([note(text, ts)], eps, config, { ...OPTS, visualBaselines: visualBaselines(history, config) });
+  assert.equal(out.length, 1, `one joined note for: ${text}`);
+  return out[0];
+};
+
+// ---------- the count, the differencing, the rate ----------
+
+test("faceGhostCount reads the top line's \"N ghosts\": a face without it is 0, no face is unknown", () => {
+  assert.equal(faceGhostCount({ markFace: '60 fps · 60 Hz · 4 skips · 12 pops · sharp · 178 ghosts · HQ' }), 178);
+  assert.equal(faceGhostCount({ markFace: '60 fps · 120 Hz · 0 skips · 0 pops · soft · 1 ghost · HQ' }), 1);
+  assert.equal(faceGhostCount({ face: '58 fps · 60 Hz · 9 skips · 2 pops · sharp · 1,599 ghosts · HQ' }), 1599, 'slim keeps the face as `face`');
+  assert.equal(faceGhostCount({ markFace: '— fps · 60 Hz · 0 skips · 0 pops · sharp · HQ' }), 0, 'the part shows only above 0');
+  assert.equal(faceGhostCount({}), null);
+  assert.equal(faceGhostCount({ markFace: '' }), null);
+  assert.equal(faceGhostCount({ faceGhosts: 7, markFace: face(99) }), 7, 'a count slim already parsed comes first');
+});
+
+test('withGhosts differences the count within a page session: any drop is a restart (90 then 10 gives 10)', () => {
+  const t = T(15, 0);
+  const eps = [
+    ep('ipad', t + 30_000, { id: 'b', markFace: face(10) }), // after a drop: the meter was reset (a chart switch)
+    ep('ipad', t, { id: 'a', markFace: face(90) }),
+    ep('ipad', t + 60_000, { id: 'c', markFace: face(25) }),
+    ep('ipad', t + 90_000, { id: 'd', markFace: face(0) }), // reset again, nothing since
+    ep('ipad', t + 120_000, { id: 'e', markFace: undefined }), // no face: unknown
+    ep('ipad', t + 10_000, { id: 'x', sess: 's-other', markFace: face(40) }), // another session, its own count
+    ep('ipad', t + 20_000, { id: 'y', sess: '', markFace: face(40) }), // no session: cannot difference
+  ];
+  const by = Object.fromEntries(withGhosts(eps).map((e) => [e.id, e.ghostFrames]));
+  assert.deepEqual(by, { a: 90, b: 10, c: 15, d: 0, e: null, x: 40, y: null });
+  assert.ok(!('ghostFrames' in eps[0]), 'copies: the episodes given are not changed');
+  const already = [{ id: 'k', ghostFrames: 3, ts: t }];
+  assert.equal(withGhosts(already)[0], already[0], 'episodes that carry the count already are taken as given');
+});
+
+test('ghostPer1k: ghost frames per 1000 frames of the episode, and no rate under 60 frames', () => {
+  assert.equal(MIN_GHOST_FRAMES, 60);
+  assert.equal(ghostPer1k({ ghostFrames: 30, frames: 600 }), 50);
+  assert.equal(ghostPer1k({ ghostFrames: 1, frames: 60 }), 16.7);
+  assert.equal(ghostPer1k({ ghostFrames: 5, frames: 59 }), null, 'fewer than 60 frames');
+  assert.equal(ghostPer1k({ ghostFrames: null, frames: 600 }), null, 'no count');
+  assert.equal(ghostPer1k({ ghostFrames: 0, frames: 600 }), 0);
+  assert.equal(ghostPer1k({ ghostFrames: 900, frames: 600 }), 1000, 'a count past the episode (a session begun before the day) is every frame');
+});
+
+test("the ghost family's firings are the rate plus one per ghosting anomaly kind; no family counts a grade", () => {
+  assert.equal(VISUAL_FAMILIES.ghost.rate, true);
+  assert.deepEqual(VISUAL_FAMILIES.ghost.anom, ['severe-ghosting', 'moderate-ghosting', 'generator-ghosting'], 'the kinds stay v2\'s: no new kind');
+  for (const [k, f] of Object.entries(VISUAL_FAMILIES)) assert.ok(!('graded' in f), `${k}: the grade clause is gone`);
+  // the baselines count the same quantity: an ordinary window of 600 frames with 6 ghost frames fires 10
+  const week = ordinary('ipad', 30, { ghosts: 6, extra: { frames: 600 } });
+  const vb = visualBaselines(week, config);
+  assert.equal(vb.ipad.windows, 30);
+  assert.deepEqual(vb.ipad.families.ghost, { n: 30, p50: 10, p75: 10, share: 1 });
+  // a grade alone fires nothing
+  const graded = visualBaselines(ordinary('m5', 30, { ghosts: 0, grade: () => 'severe' }), config);
+  assert.deepEqual(graded.m5.families.ghost, { n: 30, p50: 0, p75: 0, share: 0 });
+  assert.deepEqual(graded.m5.ghostGrade, { n: 30, share: 1 });
+});
+
+test('ghostSummary: his use, ghost frames per 1000 read frames by device and by view, with the worst grade', () => {
+  const t = T(15, 0);
+  const eps = [
+    ep('m5', t, { sess: 'm', markFace: face(4), frames: 2000, ghostGrade: 'mild' }),
+    ep('m5', t + MIN, { sess: 'm', markFace: face(6), frames: 2000, ghostGrade: 'moderate' }), // 2 more
+    ep('m5', t + 2 * MIN, { sess: 'n', markFace: undefined, frames: 1000 }), // not read: frames only
+    ep('m5', t + 3 * MIN, { sess: 'k', markFace: face(50), attended: false }), // nobody there: not his use
+    ep('pixel9', t, { sess: 'p', markFace: face(3), frames: 40 }), // too few frames for a rate
+    ep('other', t, { sess: 'z', markFace: face(500) }), // a stranger
+  ];
+  const g = ghostSummary(eps, config);
+  assert.deepEqual(Object.keys(g.devices).sort(), ['m5', 'pixel9']);
+  assert.deepEqual(g.devices.m5, { episodes: 3, frames: 5000, read: 4000, ghostFrames: 6, per1k: 1.5, grade: 'moderate', gradedShare: 0.333 });
+  assert.equal(g.devices.pixel9.per1k, null, 'fewer than 60 read frames: no rate');
+  assert.equal(g.views['433 · clocks · uhp'].m5.ghostFrames, 6);
+  // one page's episodes only
+  const page = ghostSummary([ep('m5', t, { sess: 'q', markFace: face(9), pageKey: 'old' }), ep('m5', t, { sess: 'r', markFace: face(3), pageKey: 'orbiflow' })], config, { pageKey: 'orbiflow' });
+  assert.equal(page.devices.m5.ghostFrames, 3);
+});
+
+test('ghostSummary leaves out what the skip score leaves out whole: another app, a local copy, the page asleep', () => {
+  const t = T(16, 0);
+  const eps = [
+    ep('m5', t, { sess: 'a', markFace: face(5), frames: 1000 }), // counted
+    ep('m5', t + MIN, { sess: 'b', markFace: face(40), frames: 1000, app: 'some-other-app' }),
+    ep('m5', t + 2 * MIN, { sess: 'c', markFace: face(40), frames: 1000, host: 'local' }),
+    ep('m5', t + 3 * MIN, { sess: 'd', markFace: face(40), frames: 1000, sleep: true }),
+    ep('m5', t + 4 * MIN, { sess: 'e', markFace: face(40), frames: 1000, reason: 'idle-sleep' }),
+  ];
+  const g = ghostSummary(eps, config);
+  assert.deepEqual(g.devices.m5, { episodes: 1, frames: 1000, read: 1000, ghostFrames: 5, per1k: 5, grade: 'none', gradedShare: 0 });
+});
+
+// ---------- a note that says ghosting, through v2's visualCheck ----------
+
+// An afternoon on the iPad shaped like his 15:15 note of Fri 11 Dec 2026 (the clocks at a high pace, the top line at
+// 160, 879 and 1,599 ghosts), against a week of ordinary windows; the words are made up.
+const SAYS_GHOSTS = 'Requests for Orbiflow. On the iPad the clocks leave ghost copies behind them while they turn.';
+const afternoon = (counts) => counts.map((c, i) => ep('ipad', T(15, 15, 23 + 12 * i), { sess: 's-pm', markFace: face(c), ghostGrade: c ? 'severe' : 'none' }));
+
+test('a ghosting note on the iPad shaped like 15:15 reads caught: the top line counted far past the usual', () => {
+  const week = ordinary('ipad', 30, { ghosts: 2 });
+  const day = afternoon([160, 879, 1599]);
+  const n = join1(SAYS_GHOSTS, day, T(15, 16), [...week, ...day]);
+  assert.equal(n.category, 'visual');
+  assert.equal(n.devKey, 'ipad');
+  assert.equal(n.caught, 'yes', n.why);
+  assert.match(n.why, /^the top line's ghost count: 1,599 ghost frames in 2,160 frames of 3 episodes in the 7 minutes around the note: [\d.]+, more than the iPad's 75th percentile of 2.8/);
+  assert.equal(noteState(n), 'caught');
+});
+
+test('the same note with a quiet meter reads missed', () => {
+  const week = ordinary('ipad', 30, { ghosts: 2 });
+  const day = afternoon([0, 0, 0]);
+  const n = join1(SAYS_GHOSTS, day, T(15, 16), [...week, ...day]);
+  assert.equal(n.caught, 'no', n.why);
+  assert.match(n.why, /^no ghosting detector fired in the 7 minutes around the note/);
+  assert.ok(isMissed(n));
+});
+
+test('one moderate episode at the device\'s usual share never reads caught; on a device where a grade is rare it is partly at most', () => {
+  const text = 'Feedback for Orbiflow, on the laptop I see a ghost of the jets in the disc.';
+  const quietDay = (devKey, grade) => [ep(devKey, T(12, 9), { sess: `d-${devKey}`, sig: '3333', print: 'jets', chart: 'disc', ghostGrade: grade, markFace: face(0) })];
+  // the laptop grades half of its episodes moderate or worse (the M5 graded 52 % in the store): no
+  const usual = quietDay('m5', 'moderate');
+  const m5 = join1(text, usual, T(12, 10), [...ordinary('m5', 30, { ghosts: 0, grade: (i) => (i % 2 ? 'moderate' : 'none') }), ...usual]);
+  assert.equal(m5.caught, 'no', m5.why);
+  // a device that grades under 10 % moderate or worse (the Pixel 9 graded 4.2 %): the nearest episode on the view he
+  // named, graded moderate, is weak evidence: partly, never yes
+  const p9text = 'Feedback for Orbiflow, on the Pixel nine I see a ghost of the jets in the disc.';
+  const rare = quietDay('pixel9', 'severe');
+  const p9 = join1(p9text, rare, T(12, 10), [...ordinary('pixel9', 30, { ghosts: 0, grade: (i) => (i === 0 ? 'moderate' : 'none') }), ...rare]);
+  assert.equal(p9.caught, 'partly', p9.why);
+  assert.match(p9.why, /the nearest episode on the view he named \(3333 · jets · disc\) graded its ghosting severe at 12:09, which the Pixel 9 does in only 6% of its episodes: weak evidence, partly at most/);
+  // ... but only on the view he named
+  const elsewhere = [ep('pixel9', T(12, 9), { sess: 'e', sig: '2223', print: 'pebbles', chart: 'plane', ghostGrade: 'severe', markFace: face(0) })];
+  const p9b = join1(p9text, elsewhere, T(12, 10), [...ordinary('pixel9', 30, { ghosts: 0, grade: (i) => (i === 0 ? 'moderate' : 'none') }), ...elsewhere]);
+  assert.equal(p9b.caught, 'no', p9b.why);
+});
+
+test('"the ghosts didn\'t show it" and "the ghost count didn\'t show it", with ghosts in the window: missed, a detector bug', () => {
+  for (const said of ['the ghosts didn\'t show it', 'the ghost count didn\'t show it', 'the meter did not catch them', 'the telemetry never counted that']) {
+    const text = `Requests for Orbiflow. The clocks smear into ghost copies on the iPad, and ${said}.`;
+    const c = classify(text);
+    assert.equal(c.meterMissedClaim, true, said);
+    const week = ordinary('ipad', 30, { ghosts: 2 });
+    const day = afternoon([160, 879, 1599]);
+    const n = join1(text, day, T(15, 16), [...week, ...day]);
+    assert.equal(n.caught, 'no', said);
+    assert.equal(n.detectorBug, true, said);
+    assert.match(n.why, /^he says the meter did not show it: a detector bug; around it: /, said);
+    assert.ok(isMissed(n) && isDetectorNote(n), said);
+  }
+  // a sentence whose subject is not the meter is no claim
+  assert.equal(classify('Requests for Orbiflow. The ghost copies on the iPad, the clocks didn\'t show it before.').meterMissedClaim, false);
+});
+
+test('a device with fewer than 20 windows gives partly at most, however much the top line counted', () => {
+  const few = ordinary('ipad', 5, { ghosts: 2 });
+  const day = afternoon([160, 879, 1599]);
+  const n = join1(SAYS_GHOSTS, day, T(15, 16), [...few, ...day]);
+  assert.equal(n.caught, 'partly', n.why);
+  assert.match(n.why, /too few windows on the iPad to know its usual rate/);
+});
+
+test('a request for an overnight test, shaped like the 16:12 note, stays a feature and is in neither list', () => {
+  // invented words, in the shape of a request: a nightly run on every device, to look for ghosting and jerk at a fast Play
+  const text = 'Feedback for Orbiflow. I would like a nightly test on all my devices while they charge, to look for ghosting and jerking when Play runs four times faster, so I can keep working on getting rid of them.';
+  const c = classify(text);
+  assert.equal(c.category, 'feature');
+  assert.ok(c.symptoms.includes('asks-for-a-test'), c.symptoms.join(' '));
+  const day = afternoon([160, 879, 1599]);
+  const n = join1(text, day, T(15, 16), [...ordinary('ipad', 30, { ghosts: 2 }), ...day]);
+  assert.equal(n.request, true);
+  assert.equal(n.category, 'feature');
+  assert.equal(noteState(n), 'request');
+  assert.ok(!isMissed(n), 'not missed');
+  assert.ok(!['caught', 'partly'].includes(noteState(n)), 'not caught');
+  assert.match(n.why, /neither caught nor missed/);
+});

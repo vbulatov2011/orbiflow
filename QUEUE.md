@@ -46,6 +46,15 @@ owner to a group of files.
 **Done when** a push that adds a failing check is named, with its commit, within the hour and without him.
 Where it runs and when is his (below); the command can be written and run by hand before that.
 
+**Its nightly part, from the night its jobs are installed** (`tools/jerk-daily/launchd/install.sh --load`; its
+README): at 00:20 the Intel starts the lab on the mini, in a clone of its own at `origin/main`:
+`tools/clocks-sweep.mjs`, Play at ×4 over his views and the prints (`tools/jerk-daily/lab/play4x.mjs`),
+`tools/perf/stepped-cost.mjs`, and, when 16 of its 45 minutes are left and the mini's load is 8 or under, the
+whole ratchet, which names the failures `test/check-baseline.json` does not. The result is
+`nights/<key>/lab-mini.json` in the tool's data folder on the Intel; the 06:05 private page shows it under
+"Main's health" and "Play at 4x". Still open here: a run after every push, within the hour; the commit that
+brought a new failure; the units in the same run; the two-host telemetry check; the stills (item 10).
+
 ### 3. A build says when it was made, and an old tab says that it is old ((a)1)
 
 56 or 57 of 150 of his notes were spoken at a build that was missing commits already live elsewhere; one phone
@@ -190,6 +199,16 @@ the figure's own numbers.
   laptop and the iPad. Open: judged on the lab's fixed cases or on his live use, and what the Jets' target is.
 - **Which machine runs item 2, and when**; and which of his devices may run the lab while he is not using
   them, and in which hours (decision 2). Counting skips from outside the page ((a)2) waits on this.
+  - *Partly answered,* his voice note of Fri 11 Dec 2026, 16:12: *"I need a daily thing which tests overnight
+    my latest Orbiflow on all accessible devices. I'm going to keep my, thing plugged in."* So: overnight, on
+    every device the lab can reach, on its charger. `tools/jerk-daily` takes that as the mini at 00:20 and
+    device rounds from 01:15 to 04:45, none starting after 05:05, each stopped by the first sign of him.
+  - *Still his:* approving the lab's commit (`node tools/jerk-daily/run.mjs --approve-lab` prints what he would
+    approve; no device runs before that); being there for each device's first run (`--now --device <key>
+    --attended`); the laptop at night (lid open, on the charger, its display kept awake, or it skips the night,
+    and the Pixel 9 with it); the Pixel 10 at night (`labs.pixel10: "night"` in his private file; on demand
+    otherwise); the iPad (Auto-Lock Never and his OK for a run to open a browser on it, and no iPad lab before a
+    lock check that fails closed); and which machine runs item 2 after every push.
 - **A display for the lab machine** (decision 3): its runs are headless.
 - **The pop meter's easing** while the picture slides under his hand: undo it, or count those pops apart
   ((a)4).

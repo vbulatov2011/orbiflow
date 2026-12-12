@@ -1,0 +1,1070 @@
+{
+ "days": [
+  {
+   "date": "2026-11-27",
+   "page": "orbiflow",
+   "split": "page",
+   "devices": {
+    "m5": {
+     "per1k": 1.9,
+     "frames": 180400,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "mini": {
+     "per1k": null,
+     "frames": 0,
+     "verdict": "gray",
+     "basis": null
+    },
+    "ipad": {
+     "per1k": 2.8,
+     "frames": 98000,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel10": {
+     "per1k": 14.2,
+     "frames": 41200,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel9": {
+     "per1k": 5.1,
+     "frames": 22100,
+     "verdict": "amber",
+     "basis": "live"
+    }
+   },
+   "notes": {
+    "count": 3,
+    "missed": 1
+   },
+   "views": {}
+  },
+  {
+   "date": "2026-11-28",
+   "page": "orbiflow",
+   "split": "page",
+   "devices": {
+    "m5": {
+     "per1k": 2.6,
+     "frames": 152300,
+     "verdict": "red",
+     "basis": "live"
+    },
+    "mini": {
+     "per1k": 1.8,
+     "frames": 1088,
+     "verdict": "amber",
+     "basis": "lab"
+    },
+    "ipad": {
+     "per1k": 2.4,
+     "frames": 121000,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel10": {
+     "per1k": 12.8,
+     "frames": 38800,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel9": {
+     "per1k": 4.8,
+     "frames": 18400,
+     "verdict": "green",
+     "basis": "live"
+    }
+   },
+   "notes": {
+    "count": 4,
+    "missed": 0
+   },
+   "views": {}
+  },
+  {
+   "date": "2026-11-29",
+   "page": "orbiflow",
+   "split": "page",
+   "devices": {
+    "m5": {
+     "per1k": 1.2,
+     "frames": 201000,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "mini": {
+     "per1k": 1.1,
+     "frames": 1088,
+     "verdict": "amber",
+     "basis": "lab"
+    },
+    "ipad": {
+     "per1k": 2,
+     "frames": 88000,
+     "verdict": "green",
+     "basis": "live"
+    },
+    "pixel10": {
+     "per1k": 11,
+     "frames": 30500,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel9": {
+     "per1k": 4.2,
+     "frames": 26000,
+     "verdict": "green",
+     "basis": "live"
+    }
+   },
+   "notes": {
+    "count": 5,
+    "missed": 0
+   },
+   "views": {}
+  },
+  {
+   "date": "2026-11-30",
+   "page": "orbiflow",
+   "split": "page",
+   "devices": {
+    "m5": {
+     "per1k": 0.9,
+     "frames": 176000,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "mini": {
+     "per1k": 0.9,
+     "frames": 1088,
+     "verdict": "green",
+     "basis": "lab"
+    },
+    "ipad": {
+     "per1k": 1.9,
+     "frames": 102000,
+     "verdict": "green",
+     "basis": "live"
+    },
+    "pixel10": {
+     "per1k": 10.4,
+     "frames": 33000,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel9": {
+     "per1k": 3.9,
+     "frames": 24000,
+     "verdict": "green",
+     "basis": "live"
+    }
+   },
+   "notes": {
+    "count": 6,
+    "missed": 1
+   },
+   "views": {}
+  },
+  {
+   "date": "2026-12-01",
+   "page": "orbiflow",
+   "split": "page",
+   "devices": {
+    "m5": {
+     "per1k": 1.4,
+     "frames": 190200,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "mini": {
+     "per1k": null,
+     "frames": 0,
+     "verdict": "gray",
+     "basis": null
+    },
+    "ipad": {
+     "per1k": 2.2,
+     "frames": 97000,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel10": {
+     "per1k": 9.8,
+     "frames": 35600,
+     "verdict": "green",
+     "basis": "live"
+    },
+    "pixel9": {
+     "per1k": 4.4,
+     "frames": 21000,
+     "verdict": "green",
+     "basis": "live"
+    }
+   },
+   "notes": {
+    "count": 3,
+    "missed": 0
+   },
+   "views": {}
+  },
+  {
+   "date": "2026-12-02",
+   "page": "orbiflow",
+   "split": "page",
+   "devices": {
+    "m5": {
+     "per1k": 1.1,
+     "frames": 168000,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "mini": {
+     "per1k": 0.7,
+     "frames": 1088,
+     "verdict": "green",
+     "basis": "lab"
+    },
+    "ipad": {
+     "per1k": 2.6,
+     "frames": 110500,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel10": {
+     "per1k": 13.1,
+     "frames": 29900,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel9": {
+     "per1k": 5,
+     "frames": 25500,
+     "verdict": "green",
+     "basis": "live"
+    }
+   },
+   "notes": {
+    "count": 4,
+    "missed": 0
+   },
+   "views": {}
+  },
+  {
+   "date": "2026-12-03",
+   "page": "orbiflow",
+   "split": "page",
+   "devices": {
+    "m5": {
+     "per1k": 0.8,
+     "frames": 185600,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "mini": {
+     "per1k": 0.8,
+     "frames": 1088,
+     "verdict": "green",
+     "basis": "lab"
+    },
+    "ipad": {
+     "per1k": 1.7,
+     "frames": 93000,
+     "verdict": "green",
+     "basis": "live"
+    },
+    "pixel10": {
+     "per1k": 8.9,
+     "frames": 31800,
+     "verdict": "green",
+     "basis": "live"
+    },
+    "pixel9": {
+     "per1k": 3.6,
+     "frames": 22800,
+     "verdict": "green",
+     "basis": "live"
+    }
+   },
+   "notes": {
+    "count": 5,
+    "missed": 1
+   },
+   "views": {}
+  },
+  {
+   "date": "2026-12-04",
+   "page": "orbiflow",
+   "split": "page",
+   "devices": {
+    "m5": {
+     "per1k": 1.6,
+     "frames": 172400,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "mini": {
+     "per1k": null,
+     "frames": 0,
+     "verdict": "gray",
+     "basis": null
+    },
+    "ipad": {
+     "per1k": 2.1,
+     "frames": 101200,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel10": {
+     "per1k": 10.9,
+     "frames": 28700,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel9": {
+     "per1k": 4.1,
+     "frames": 19900,
+     "verdict": "green",
+     "basis": "live"
+    }
+   },
+   "notes": {
+    "count": 6,
+    "missed": 0
+   },
+   "views": {}
+  },
+  {
+   "date": "2026-12-05",
+   "page": "orbiflow",
+   "split": "page",
+   "devices": {
+    "m5": {
+     "per1k": 1.3,
+     "frames": 160900,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "mini": {
+     "per1k": 1.2,
+     "frames": 1088,
+     "verdict": "amber",
+     "basis": "lab"
+    },
+    "ipad": {
+     "per1k": 2.3,
+     "frames": 99400,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel10": {
+     "per1k": 11.6,
+     "frames": 30100,
+     "verdict": "amber",
+     "basis": "live"
+    },
+    "pixel9": {
+     "per1k": 4.7,
+     "frames": 23300,
+     "verdict": "green",
+     "basis": "live"
+    }
+   },
+   "notes": {
+    "count": 3,
+    "missed": 0
+   },
+   "views": {}
+  },
+  {
+   "date": "2026-12-06",
+   "page": "orbiflow",
+   "split": "page",
+   "scope": "attended",
+   "devices": {
+    "m5": {
+     "per1k": 1.8,
+     "frames": 140000,
+     "verdict": "amber",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "mini": {
+     "per1k": null,
+     "frames": 0,
+     "verdict": "gray",
+     "source": null,
+     "basis": null,
+     "scope": null
+    },
+    "ipad": {
+     "per1k": 4.2,
+     "frames": 101000,
+     "verdict": "amber",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "pixel10": {
+     "per1k": 31,
+     "frames": 24000,
+     "verdict": "red",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "pixel9": {
+     "per1k": 6.1,
+     "frames": 180000,
+     "verdict": "amber",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    }
+   },
+   "notes": {
+    "count": 5,
+    "missed": 1
+   },
+   "views": {},
+   "main": {
+    "failing": 47,
+    "total": 1460,
+    "build": null,
+    "page": "orbiflow"
+   },
+   "recheck": {
+    "waiting": 2,
+    "re-seen": 1,
+    "reopened": 0
+   }
+  },
+  {
+   "date": "2026-12-07",
+   "page": "orbiflow",
+   "split": "page",
+   "scope": "attended",
+   "devices": {
+    "m5": {
+     "per1k": 2.2,
+     "frames": 151000,
+     "verdict": "red",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "mini": {
+     "per1k": null,
+     "frames": 0,
+     "verdict": "gray",
+     "source": null,
+     "basis": null,
+     "scope": null
+    },
+    "ipad": {
+     "per1k": 3.6,
+     "frames": 99000,
+     "verdict": "amber",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "pixel10": {
+     "per1k": 27.5,
+     "frames": 26000,
+     "verdict": "red",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "pixel9": {
+     "per1k": 5.7,
+     "frames": 175000,
+     "verdict": "amber",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    }
+   },
+   "notes": {
+    "count": 6,
+    "missed": 2
+   },
+   "views": {
+    "4*2 · jets · plane": {
+     "m5": {
+      "per1k": 0.4,
+      "frames": 21000
+     },
+     "pixel9": {
+      "per1k": 5,
+      "frames": 90000
+     }
+    }
+   },
+   "main": {
+    "failing": 49,
+    "total": 1460,
+    "build": null,
+    "page": "orbiflow"
+   },
+   "recheck": {
+    "waiting": 3,
+    "re-seen": 1,
+    "reopened": 0
+   }
+  },
+  {
+   "date": "2026-12-08",
+   "page": "orbiflow",
+   "split": "page",
+   "scope": "attended",
+   "devices": {
+    "m5": {
+     "per1k": 1.6,
+     "frames": 158000,
+     "verdict": "amber",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "mini": {
+     "per1k": null,
+     "frames": 0,
+     "verdict": "gray",
+     "source": null,
+     "basis": null,
+     "scope": null
+    },
+    "ipad": {
+     "per1k": 5,
+     "frames": 112000,
+     "verdict": "amber",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "pixel10": {
+     "per1k": 33.2,
+     "frames": 22000,
+     "verdict": "red",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "pixel9": {
+     "per1k": 4.9,
+     "frames": 190000,
+     "verdict": "green",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    }
+   },
+   "notes": {
+    "count": 7,
+    "missed": 1
+   },
+   "views": {
+    "4*2 · jets · plane": {
+     "m5": {
+      "per1k": 0.4,
+      "frames": 22000
+     },
+     "pixel9": {
+      "per1k": 5,
+      "frames": 90000
+     }
+    }
+   },
+   "main": {
+    "failing": 50,
+    "total": 1460,
+    "build": null,
+    "page": "orbiflow"
+   },
+   "recheck": {
+    "waiting": 4,
+    "re-seen": 2,
+    "reopened": 0
+   },
+   "labs": {
+    "mini": {
+     "build": null,
+     "page": "orbiflow",
+     "costs": {
+      "disc-3333-jets-ambient": {
+       "p50": 5,
+       "p95": 9.4
+      },
+      "uhp-23i-chain-fling": {
+       "p50": 6.2,
+       "p95": 11.1
+      },
+      "plane-42-jets-drag": {
+       "p50": 7.2,
+       "p95": 13.6
+      },
+      "surf-3333-orbit": {
+       "p50": 9,
+       "p95": 16.1
+      },
+      "twist-3333-chain": {
+       "p50": 6.5,
+       "p95": 12
+      }
+     }
+    }
+   }
+  },
+  {
+   "date": "2026-12-09",
+   "page": "orbiflow",
+   "split": "page",
+   "scope": "attended",
+   "devices": {
+    "m5": {
+     "per1k": 2.4,
+     "frames": 149000,
+     "verdict": "red",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "mini": {
+     "per1k": null,
+     "frames": 0,
+     "verdict": "gray",
+     "source": null,
+     "basis": null,
+     "scope": null
+    },
+    "ipad": {
+     "per1k": 4.4,
+     "frames": 118000,
+     "verdict": "amber",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "pixel10": {
+     "per1k": 38,
+     "frames": 30000,
+     "verdict": "red",
+     "source": "live",
+     "basis": "shown",
+     "scope": "attended"
+    },
+    "pixel9": {
+     "per1k": 5.1,
+     "frames": 205000,
+     "verdict": "amber",
+     "source": "live",
+     "basis": "shown",
+     "scope": "attended"
+    }
+   },
+   "notes": {
+    "count": 8,
+    "missed": 2
+   },
+   "views": {
+    "4*2 · jets · plane": {
+     "m5": {
+      "per1k": 0.4,
+      "frames": 23000
+     },
+     "pixel9": {
+      "per1k": 5,
+      "frames": 90000
+     }
+    }
+   },
+   "main": {
+    "failing": 52,
+    "total": 1460,
+    "build": null,
+    "page": "orbiflow",
+    "names": [
+     "jets 3333: holds still under a slider",
+     "chain 3*3: frame cost under its budget",
+     "pebbles 532: no drift after a turn",
+     "clocks 4*2: tile whole under deformation",
+     "ripples 237: reset returns home",
+     "surface 2223: colour symmetry kept",
+     "unfold 22i: address round-trip",
+     "cards *442: no jump at the end of a drag",
+     "kernel 24i: the field stays finite",
+     "hash *238c: no jump at the end of a drag",
+     "jets 4*2: the field stays finite",
+     "chain 237: holds still under a slider",
+     "pebbles 2223: frame cost under its budget",
+     "clocks 22i: no drift after a turn",
+     "ripples *442: tile whole under deformation",
+     "surface 24i: reset returns home",
+     "unfold *238c: colour symmetry kept",
+     "cards 3333: address round-trip",
+     "kernel 3*3: colour symmetry kept",
+     "hash 532: address round-trip",
+     "jets 22i: no jump at the end of a drag",
+     "chain *442: the field stays finite",
+     "pebbles 24i: holds still under a slider",
+     "clocks *238c: frame cost under its budget",
+     "ripples 3333: no drift after a turn",
+     "surface 3*3: tile whole under deformation",
+     "unfold 532: reset returns home",
+     "cards 4*2: tile whole under deformation",
+     "kernel 237: reset returns home",
+     "hash 2223: colour symmetry kept",
+     "jets *238c: address round-trip",
+     "chain 3333: no jump at the end of a drag",
+     "pebbles 3*3: the field stays finite",
+     "clocks 532: holds still under a slider",
+     "ripples 4*2: frame cost under its budget",
+     "surface 237: no drift after a turn",
+     "unfold 2223: frame cost under its budget",
+     "cards 22i: no drift after a turn",
+     "kernel *442: tile whole under deformation",
+     "hash 24i: reset returns home",
+     "jets 532: colour symmetry kept",
+     "chain 4*2: address round-trip",
+     "pebbles 237: no jump at the end of a drag",
+     "clocks 2223: the field stays finite",
+     "ripples 22i: holds still under a slider",
+     "surface *442: the field stays finite",
+     "unfold 24i: holds still under a slider",
+     "cards *238c: frame cost under its budget",
+     "kernel 3333: no drift after a turn",
+     "hash 3*3: tile whole under deformation",
+     "jets 2223: reset returns home",
+     "chain 22i: colour symmetry kept"
+    ]
+   },
+   "recheck": {
+    "waiting": 4,
+    "re-seen": 1,
+    "reopened": 0
+   },
+   "labs": {
+    "mini": {
+     "build": null,
+     "page": "orbiflow",
+     "costs": {
+      "disc-3333-jets-ambient": {
+       "p50": 5.1,
+       "p95": 9.6
+      },
+      "uhp-23i-chain-fling": {
+       "p50": 6.1,
+       "p95": 11
+      },
+      "plane-42-jets-drag": {
+       "p50": 7.4,
+       "p95": 13.9
+      },
+      "surf-3333-orbit": {
+       "p50": 8.9,
+       "p95": 15.8
+      },
+      "twist-3333-chain": {
+       "p50": 6.6,
+       "p95": 12
+      }
+     }
+    }
+   }
+  },
+  {
+   "date": "2026-12-10",
+   "page": "orbiflow",
+   "split": "page",
+   "scope": "attended",
+   "devices": {
+    "m5": {
+     "per1k": 2.6,
+     "frames": 160000,
+     "verdict": "red",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "mini": {
+     "per1k": null,
+     "frames": 0,
+     "verdict": "gray",
+     "source": null,
+     "basis": null,
+     "scope": null
+    },
+    "ipad": {
+     "per1k": 5.5,
+     "frames": 120000,
+     "verdict": "red",
+     "source": "live",
+     "basis": "handover",
+     "scope": "attended"
+    },
+    "pixel10": {
+     "per1k": 42.81,
+     "frames": 32000,
+     "verdict": "red",
+     "source": "live",
+     "basis": "shown",
+     "scope": "attended"
+    },
+    "pixel9": {
+     "per1k": 5.3,
+     "frames": 210000,
+     "verdict": "amber",
+     "source": "live",
+     "basis": "shown",
+     "scope": "attended"
+    }
+   },
+   "notes": {
+    "count": 8,
+    "missed": 2
+   },
+   "views": {
+    "4*2 · jets · plane": {
+     "m5": {
+      "per1k": 1.96,
+      "frames": 61200
+     },
+     "ipad": {
+      "per1k": 1.31,
+      "frames": 39700
+     },
+     "pixel10": {
+      "per1k": 50,
+      "frames": 14000
+     },
+     "pixel9": {
+      "per1k": 5.42,
+      "frames": 120000
+     }
+    },
+    "3333 · jets · disc": {
+     "m5": {
+      "per1k": 5,
+      "frames": 52000
+     },
+     "ipad": {
+      "per1k": 3.33,
+      "frames": 9000
+     },
+     "pixel9": {
+      "per1k": 4.67,
+      "frames": 30000
+     }
+    },
+    "24∞ · jets · uhp": {
+     "ipad": {
+      "per1k": 6,
+      "frames": 20000
+     },
+     "pixel9": {
+      "per1k": 5,
+      "frames": 40000
+     }
+    },
+    "238 · pebbles · disc": {
+     "ipad": {
+      "per1k": 8.49,
+      "frames": 48300
+     }
+    },
+    "22∞ · jets · ring": {
+     "m5": {
+      "per1k": 1,
+      "frames": 30100
+     },
+     "pixel10": {
+      "per1k": 30,
+      "frames": 6000
+     }
+    },
+    "3*3 · jets · plane": {
+     "m5": {
+      "per1k": 0,
+      "frames": 14800
+     }
+    },
+    "*238c · jets · uhp": {
+     "pixel10": {
+      "per1k": 45,
+      "frames": 9000
+     }
+    },
+    "532 · chain · globe": {
+     "m5": {
+      "per1k": 2.38,
+      "frames": 420
+     }
+    }
+   },
+   "main": {
+    "failing": 84,
+    "total": 1460,
+    "build": "c81f0a2",
+    "page": "orbiflow",
+    "names": [
+     "jets 3333: holds still under a slider",
+     "chain 3*3: frame cost under its budget",
+     "pebbles 532: no drift after a turn",
+     "clocks 4*2: tile whole under deformation",
+     "ripples 237: reset returns home",
+     "surface 2223: colour symmetry kept",
+     "unfold 22i: address round-trip",
+     "cards *442: no jump at the end of a drag",
+     "kernel 24i: the field stays finite",
+     "hash *238c: no jump at the end of a drag",
+     "jets 4*2: the field stays finite",
+     "chain 237: holds still under a slider",
+     "pebbles 2223: frame cost under its budget",
+     "clocks 22i: no drift after a turn",
+     "ripples *442: tile whole under deformation",
+     "surface 24i: reset returns home",
+     "unfold *238c: colour symmetry kept",
+     "cards 3333: address round-trip",
+     "kernel 3*3: colour symmetry kept",
+     "hash 532: address round-trip",
+     "jets 22i: no jump at the end of a drag",
+     "chain *442: the field stays finite",
+     "pebbles 24i: holds still under a slider",
+     "clocks *238c: frame cost under its budget",
+     "ripples 3333: no drift after a turn",
+     "surface 3*3: tile whole under deformation",
+     "unfold 532: reset returns home",
+     "cards 4*2: tile whole under deformation",
+     "kernel 237: reset returns home",
+     "hash 2223: colour symmetry kept",
+     "jets *238c: address round-trip",
+     "chain 3333: no jump at the end of a drag",
+     "pebbles 3*3: the field stays finite",
+     "clocks 532: holds still under a slider",
+     "ripples 4*2: frame cost under its budget",
+     "surface 237: no drift after a turn",
+     "unfold 2223: frame cost under its budget",
+     "cards 22i: no drift after a turn",
+     "kernel *442: tile whole under deformation",
+     "hash 24i: reset returns home",
+     "jets 532: colour symmetry kept",
+     "chain 4*2: address round-trip",
+     "pebbles 237: no jump at the end of a drag",
+     "clocks 2223: the field stays finite",
+     "ripples 22i: holds still under a slider",
+     "surface *442: the field stays finite",
+     "unfold 24i: holds still under a slider",
+     "cards *238c: frame cost under its budget",
+     "kernel 3333: no drift after a turn",
+     "hash 3*3: tile whole under deformation",
+     "pebbles *442: address round-trip",
+     "clocks 24i: no jump at the end of a drag",
+     "ripples *238c: address round-trip",
+     "surface 3333: no jump at the end of a drag",
+     "unfold 3*3: the field stays finite",
+     "cards 532: holds still under a slider",
+     "kernel 4*2: frame cost under its budget",
+     "hash 237: no drift after a turn",
+     "jets 24i: tile whole under deformation",
+     "chain *238c: reset returns home",
+     "pebbles 3333: colour symmetry kept",
+     "clocks 3*3: reset returns home",
+     "ripples 532: colour symmetry kept",
+     "surface 4*2: address round-trip",
+     "unfold 237: no jump at the end of a drag",
+     "cards 2223: the field stays finite",
+     "kernel 22i: holds still under a slider",
+     "hash *442: frame cost under its budget",
+     "jets 3*3: no drift after a turn",
+     "chain 532: tile whole under deformation",
+     "pebbles 4*2: no drift after a turn",
+     "clocks 237: tile whole under deformation",
+     "ripples 2223: reset returns home",
+     "surface 22i: colour symmetry kept",
+     "unfold *442: address round-trip",
+     "cards 24i: no jump at the end of a drag",
+     "kernel *238c: the field stays finite",
+     "hash 3333: holds still under a slider",
+     "jets 237: frame cost under its budget",
+     "chain 2223: holds still under a slider",
+     "pebbles 22i: frame cost under its budget",
+     "clocks *442: no drift after a turn",
+     "ripples 24i: tile whole under deformation",
+     "surface *238c: reset returns home"
+    ]
+   },
+   "labs": {
+    "m5": {
+     "build": "c81f0a2",
+     "page": "orbiflow",
+     "costs": {
+      "cell-3333-jets-disc-ambient": {
+       "p50": 4.1,
+       "p95": 9.8
+      },
+      "cell-42-jets-plane-drag": {
+       "p50": 3.6,
+       "p95": 7.9
+      },
+      "cell-238c-jets-uhp-fling": {
+       "p50": 3.9,
+       "p95": 7.4
+      },
+      "cell-238-pebbles-disc-release": {
+       "p50": 3.2,
+       "p95": 6.6
+      },
+      "cell-42-jets-plane-play": {
+       "p50": 3.4,
+       "p95": 6.9
+      },
+      "cell-22i-jets-ring-pinch": {
+       "p50": 3.1,
+       "p95": 6.2
+      }
+     }
+    },
+    "mini": {
+     "build": "c81f0a2",
+     "page": "orbiflow",
+     "costs": {
+      "disc-3333-jets-ambient": {
+       "p50": 6.2,
+       "p95": 11
+      },
+      "uhp-23i-chain-fling": {
+       "p50": 6,
+       "p95": 11.2
+      },
+      "plane-42-jets-drag": {
+       "p50": 9.8,
+       "p95": 18.4
+      },
+      "surf-3333-orbit": {
+       "p50": 8.1,
+       "p95": 15
+      },
+      "twist-3333-chain": {
+       "p50": 6.6,
+       "p95": 12.1
+      },
+      "cut-join-3333": {
+       "p50": 9.9,
+       "p95": 18.4
+      }
+     }
+    }
+   },
+   "recheck": {
+    "waiting": 5,
+    "re-seen": 1,
+    "reopened": 1
+   }
+  }
+ ]
+}

@@ -46,6 +46,7 @@ orbiflow/
 │   ├── pen-width.mjs         # The pencil's width on the screen, surface by surface
 │   ├── notes-telemetry.mjs   # His spoken notes for the page, each with the telemetry episodes around it
 │   ├── telemetry-hosts.mjs   # After a publish: does the live page report as Orbiflow from both hosts?
+│   ├── jerk-daily/           # The state of jerk, daily: Play at 4x each night, his devices scored each morning
 │   └── perf/                 # Desktop, Safari, iOS, Android, stepped-cost & fleet benchmarks
 ├── test/                     # Node built-in unit tests (node --test)
 └── docs/                     # Canonical built output served by GitHub Pages

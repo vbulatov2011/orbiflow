@@ -1,0 +1,3192 @@
+{
+ "date": "2026-12-10",
+ "generatedAt": "2026-12-11T13:58:00.000Z",
+ "headlinePage": {
+  "key": "orbiflow",
+  "name": "Orbiflow",
+  "split": "page",
+  "began": "2026-12-11"
+ },
+ "episodes": 1261,
+ "builds": {
+  "live": [
+   "7c41e2a",
+   "7b9d0f3",
+   "e5d2c07",
+   "fb3a91d",
+   "9a0b1c2"
+  ],
+  "tested": "c81f0a2",
+  "resolved": {
+   "7c41e2a": {
+    "id": "7c41e2a",
+    "sha": "7c41e2a7b3144c61e350ae4a51abde42c94d3d15",
+    "short": "7c41e2a",
+    "commitTs": 1796974500000,
+    "subject": "Jets keep their colour at the rim",
+    "known": true,
+    "onMain": true,
+    "state": "on-main",
+    "rebasedAs": null,
+    "commitsBehind": 4,
+    "pageCommitsBehind": 3,
+    "hoursBehind": 1.6,
+    "why": null
+   },
+   "7b9d0f3": {
+    "id": "7b9d0f3",
+    "sha": "7b9d0f32da0cbd3ee3c81002905d33e9309dff3e",
+    "short": "7b9d0f3",
+    "commitTs": 1796946600000,
+    "subject": "A lighter skip log",
+    "known": true,
+    "onMain": true,
+    "state": "on-main",
+    "rebasedAs": null,
+    "commitsBehind": 15,
+    "pageCommitsBehind": 11,
+    "hoursBehind": 9.2,
+    "why": null
+   },
+   "e5d2c07": {
+    "id": "e5d2c07",
+    "sha": "e5d2c07933b44a75040ef0067b3a922a97ddd3bc",
+    "short": "e5d2c07",
+    "commitTs": 1796968500000,
+    "subject": "Unfold keeps the tile whole",
+    "known": true,
+    "onMain": false,
+    "state": "rebased",
+    "rebasedAs": "a3c9e1f0ff42265973104d0bb85dd6c3ee08ec6a",
+    "commitsBehind": 6,
+    "pageCommitsBehind": 5,
+    "hoursBehind": 3.1,
+    "why": "built before a rebase: main holds the same commit as a3c9e1f"
+   },
+   "fb3a91d": {
+    "id": "fb3a91d",
+    "sha": "fb3a91d7c78c4e856f5f73fb9f6cc645f3b0469c",
+    "short": "fb3a91d",
+    "commitTs": 1796928000000,
+    "subject": "wip: try a second jets buffer",
+    "known": true,
+    "onMain": false,
+    "state": "off-main",
+    "rebasedAs": null,
+    "commitsBehind": 22,
+    "pageCommitsBehind": 17,
+    "hoursBehind": 14.5,
+    "why": "on no branch of main: a commit never merged as such (work in progress, or amended or squashed away)"
+   },
+   "9a0b1c2": {
+    "id": "9a0b1c2",
+    "sha": null,
+    "short": "9a0b1c2",
+    "commitTs": null,
+    "subject": null,
+    "known": false,
+    "onMain": false,
+    "state": "unknown",
+    "rebasedAs": null,
+    "commitsBehind": null,
+    "pageCommitsBehind": null,
+    "hoursBehind": null,
+    "why": "git does not know this commit"
+   }
+  },
+  "staleHours": 2,
+  "stale": {
+   "m5": 0.188,
+   "mini": null,
+   "ipad": 0.333,
+   "pixel10": 0,
+   "pixel9": 1
+  },
+  "offMain": {
+   "m5": 0.25,
+   "mini": null,
+   "ipad": 0,
+   "pixel10": 0.375,
+   "pixel9": 0
+  },
+  "staleNotes": [
+   {
+    "noteId": "n-1210-091204",
+    "build": "7b9d0f3",
+    "onMain": true,
+    "known": true,
+    "rebasedAs": null,
+    "offMain": false,
+    "commitsBehind": 15,
+    "pageCommitsBehind": 11,
+    "hoursBehind": 9.2,
+    "subject": "A lighter skip log",
+    "stale": true,
+    "repoName": null
+   },
+   {
+    "noteId": "n-1210-163002",
+    "build": "fb3a91d",
+    "onMain": false,
+    "known": true,
+    "rebasedAs": null,
+    "offMain": true,
+    "commitsBehind": 22,
+    "pageCommitsBehind": 17,
+    "hoursBehind": 14.5,
+    "subject": "wip: try a second jets buffer",
+    "stale": false,
+    "repoName": null
+   },
+   {
+    "noteId": "n-1210-230512",
+    "build": "e5d2c07",
+    "onMain": false,
+    "known": true,
+    "rebasedAs": "a3c9e1f0ff42265973104d0bb85dd6c3ee08ec6a",
+    "offMain": false,
+    "commitsBehind": 6,
+    "pageCommitsBehind": 5,
+    "hoursBehind": 3.1,
+    "subject": "Unfold keeps the tile whole",
+    "stale": true,
+    "repoName": null
+   }
+  ],
+  "staleRef": "main"
+ },
+ "devices": {
+  "m5": {
+   "label": "M5 Max laptop",
+   "short": "M5",
+   "target": {
+    "greenPer1k": 0,
+    "redPer1k": 2,
+    "why": "the top machine: any skip at all is a problem (his words, 11 Dec 2026)"
+   },
+   "live": {
+    "label": "M5 Max laptop",
+    "short": "M5",
+    "episodes": 537,
+    "frames": 160000,
+    "skips": 416,
+    "per1k": 2.6,
+    "pops": 36,
+    "popsPer1k": 0.23,
+    "smoothPct": 84.1,
+    "worstViews": [
+     {
+      "view": "3333 · jets · disc",
+      "frames": 52000,
+      "skips": 260,
+      "per1k": 5,
+      "url": "k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44"
+     },
+     {
+      "view": "4*2 · jets · plane",
+      "frames": 61200,
+      "skips": 120,
+      "per1k": 1.96,
+      "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08"
+     },
+     {
+      "view": "22∞ · jets · ring",
+      "frames": 30100,
+      "skips": 30,
+      "per1k": 1,
+      "url": "k=22i&print=jets&eye=-2.9_-0.1_1_0.06"
+     },
+     {
+      "view": "532 · chain · globe",
+      "frames": 420,
+      "skips": 1,
+      "per1k": 2.38,
+      "url": "k=532&print=chain&v=0.95_-0.16_0.22_0.1&z=0.9"
+     },
+     {
+      "view": "3*3 · jets · plane",
+      "frames": 14800,
+      "skips": 0,
+      "per1k": 0,
+      "url": "k=3*3&print=jets&v=1.5_2.5_0"
+     }
+    ],
+    "culprits": {
+     "gpuBackpressure": 230,
+     "cpuJs": 120,
+     "shaderCompile": 40,
+     "fboAlloc": 16
+    },
+    "causes": {},
+    "apart": {
+     "hiding": 88
+    },
+    "allSkips": 3878,
+    "hosts": {
+     "github-pages": 500,
+     "spacesheep": 37
+    },
+    "builds": {
+     "fb3a91d": 60,
+     "7c41e2a": 110,
+     "7b9d0f3": 40
+    },
+    "seenAs": {
+     "macOS 26 · Chrome 158 · M5 Max": 537
+    },
+    "firstSeen": "2026-12-10 08:41",
+    "lastSeen": "2026-12-11 00:37",
+    "firstTs": 1796920860000,
+    "lastTs": 1796978220000,
+    "lastBuild": "7c41e2a",
+    "attended": {
+     "episodes": 210,
+     "frames": 160000,
+     "skips": 416,
+     "per1k": 2.6,
+     "ms": 2400000
+    },
+    "unattended": {
+     "episodes": 327,
+     "frames": 3067200,
+     "skips": 3374,
+     "per1k": 1.1,
+     "ms": 51120000
+    },
+    "basis": "handover",
+    "buildsBySkips": [
+     {
+      "build": "fb3a91d",
+      "episodes": 60,
+      "frames": 40000,
+      "skips": 316,
+      "per1k": 7.9
+     },
+     {
+      "build": "7c41e2a",
+      "episodes": 110,
+      "frames": 90000,
+      "skips": 72,
+      "per1k": 0.8
+     },
+     {
+      "build": "7b9d0f3",
+      "episodes": 40,
+      "frames": 30000,
+      "skips": 28,
+      "per1k": 0.93
+     }
+    ],
+    "otherWindow": {
+     "share": 0.18,
+     "per1kWith": 4.9,
+     "per1kAlone": 2.1
+    }
+   },
+   "lab": {
+    "target": "m5",
+    "machine": "M5 Max laptop",
+    "ranAt": "2026-12-11T12:30:00.000Z",
+    "build": "c81f0a2",
+    "reached": true,
+    "why": "",
+    "scenarios": [
+     {
+      "id": "cell-3333-jets-disc-ambient",
+      "view": "3333 · jets · disc",
+      "act": "ambient",
+      "frames": 3600,
+      "skips": 9,
+      "costP50Ms": 4.1,
+      "costP95Ms": 9.8,
+      "pops": 1,
+      "errors": [],
+      "note": "the rim jets cost the most"
+     },
+     {
+      "id": "cell-42-jets-plane-drag",
+      "view": "4*2 · jets · plane",
+      "act": "drag",
+      "frames": 3600,
+      "skips": 2,
+      "costP50Ms": 3.6,
+      "costP95Ms": 7.9,
+      "pops": 0,
+      "errors": [],
+      "note": ""
+     },
+     {
+      "id": "cell-238c-jets-uhp-fling",
+      "view": "*238c · jets · uhp",
+      "act": "fling",
+      "frames": 3600,
+      "skips": 0,
+      "costP50Ms": 3.9,
+      "costP95Ms": 7.4,
+      "pops": 0,
+      "errors": [],
+      "note": ""
+     },
+     {
+      "id": "cell-238-pebbles-disc-release",
+      "view": "238 · pebbles · disc",
+      "act": "release",
+      "frames": 3600,
+      "skips": 1,
+      "costP50Ms": 3.2,
+      "costP95Ms": 6.6,
+      "pops": 0,
+      "errors": [],
+      "note": ""
+     },
+     {
+      "id": "cell-42-jets-plane-play",
+      "view": "4*2 · jets · plane",
+      "act": "play",
+      "frames": 3600,
+      "skips": 0,
+      "costP50Ms": 3.4,
+      "costP95Ms": 6.9,
+      "pops": 0,
+      "errors": [],
+      "note": ""
+     },
+     {
+      "id": "cell-22i-jets-ring-pinch",
+      "view": "22∞ · jets · ring",
+      "act": "pinch",
+      "frames": 3600,
+      "skips": 0,
+      "costP50Ms": 3.1,
+      "costP95Ms": 6.2,
+      "pops": 0,
+      "errors": [],
+      "note": ""
+     }
+    ],
+    "load": {
+     "before": [
+      1.2,
+      1.4,
+      1.5
+     ],
+     "after": [
+      2,
+      1.7,
+      1.6
+     ]
+    },
+    "night": "2026-12-11"
+   },
+   "verdict": "red",
+   "why": "Red: 2.6 skips per 1000 frames while you used it, over the red line of 2.",
+   "per1k": 2.6,
+   "frames": 160000,
+   "skips": 416,
+   "source": "live",
+   "basis": "handover",
+   "scope": "attended",
+   "attended": {
+    "episodes": 210,
+    "frames": 160000,
+    "skips": 416,
+    "per1k": 2.6,
+    "ms": 2400000
+   },
+   "unattended": {
+    "episodes": 327,
+    "frames": 3067200,
+    "skips": 3374,
+    "per1k": 1.1,
+    "ms": 51120000
+   },
+   "otherWindow": {
+    "share": 0.18,
+    "per1kWith": 4.9,
+    "per1kAlone": 2.1
+   },
+   "byHost": null,
+   "pageRows": [
+    {
+     "key": "old",
+     "name": "the Fenchel–Nielsen page",
+     "short": "Fenchel–Nielsen",
+     "recentTs": 1796792730000
+    }
+   ],
+   "buildsBySkips": [
+    {
+     "build": "fb3a91d",
+     "episodes": 60,
+     "frames": 40000,
+     "skips": 316,
+     "per1k": 7.9,
+     "onMain": false,
+     "known": true,
+     "rebasedAs": null,
+     "offMain": true,
+     "commitsBehind": 22,
+     "pageCommitsBehind": 17,
+     "hoursBehind": 14.5,
+     "subject": "wip: try a second jets buffer",
+     "stale": false,
+     "repoName": null
+    },
+    {
+     "build": "7c41e2a",
+     "episodes": 110,
+     "frames": 90000,
+     "skips": 72,
+     "per1k": 0.8,
+     "onMain": true,
+     "known": true,
+     "rebasedAs": null,
+     "offMain": false,
+     "commitsBehind": 4,
+     "pageCommitsBehind": 3,
+     "hoursBehind": 1.6,
+     "subject": "Jets keep their colour at the rim",
+     "stale": false,
+     "repoName": null
+    },
+    {
+     "build": "7b9d0f3",
+     "episodes": 40,
+     "frames": 30000,
+     "skips": 28,
+     "per1k": 0.93,
+     "onMain": true,
+     "known": true,
+     "rebasedAs": null,
+     "offMain": false,
+     "commitsBehind": 15,
+     "pageCommitsBehind": 11,
+     "hoursBehind": 9.2,
+     "subject": "A lighter skip log",
+     "stale": true,
+     "repoName": null
+    }
+   ],
+   "offMain": {
+    "build": "fb3a91d",
+    "skips": 316,
+    "frames": 40000,
+    "per1k": 7.9,
+    "share": 0.76,
+    "totalSkips": 416,
+    "known": true,
+    "subject": "wip: try a second jets buffer",
+    "mainFrames": 120000,
+    "mainSkips": 100,
+    "mainPer1k": 0.83
+   },
+   "labMode": "window",
+   "labCost": {
+    "p50": 3.5,
+    "p95": 7.15,
+    "traces": 6
+   },
+   "trend": {
+    "median7": 2,
+    "delta": 0.6,
+    "days": 4
+   },
+   "ghosts": {
+    "per1k": 0.8,
+    "read": 388000,
+    "ghostFrames": 310,
+    "frames": 412000,
+    "grade": "moderate",
+    "gradedShare": 0.41,
+    "target": {
+     "greenPer1k": 0,
+     "redPer1k": 2
+    },
+    "verdict": "amber"
+   }
+  },
+  "mini": {
+   "label": "M4 mini",
+   "short": "mini",
+   "target": {
+    "greenPer1k": 1,
+    "redPer1k": 5,
+    "why": "a desktop M4: next to the M5"
+   },
+   "live": null,
+   "lab": {
+    "target": "mini",
+    "machine": "M4 mini",
+    "ranAt": "2026-12-11T11:20:00.000Z",
+    "build": "c81f0a2",
+    "reached": true,
+    "why": "",
+    "headless": true,
+    "costOnly": true,
+    "scenarios": [
+     {
+      "id": "disc-3333-jets-ambient",
+      "view": "3333 · jets · disc",
+      "act": "ambient",
+      "frames": 180,
+      "skips": null,
+      "costP50Ms": 6.2,
+      "costP95Ms": 11,
+      "pops": 0,
+      "errors": [],
+      "note": ""
+     },
+     {
+      "id": "uhp-23i-chain-fling",
+      "view": "23∞ · chain · uhp",
+      "act": "fling",
+      "frames": 180,
+      "skips": null,
+      "costP50Ms": 6,
+      "costP95Ms": 11.2,
+      "pops": 0,
+      "errors": [],
+      "note": ""
+     },
+     {
+      "id": "plane-42-jets-drag",
+      "view": "4*2 · jets · plane",
+      "act": "drag",
+      "frames": 180,
+      "skips": null,
+      "costP50Ms": 9.8,
+      "costP95Ms": 18.4,
+      "pops": 1,
+      "errors": [],
+      "note": "the second buffer doubles the cost of a drag"
+     },
+     {
+      "id": "surf-3333-orbit",
+      "view": "3333 · surface",
+      "act": "orbit",
+      "frames": 180,
+      "skips": null,
+      "costP50Ms": 8.1,
+      "costP95Ms": 15,
+      "pops": 0,
+      "errors": [],
+      "note": ""
+     },
+     {
+      "id": "twist-3333-chain",
+      "view": "3333 · chain · disc",
+      "act": "twist slider",
+      "frames": 180,
+      "skips": null,
+      "costP50Ms": 6.6,
+      "costP95Ms": 12.1,
+      "pops": 0,
+      "errors": [],
+      "note": ""
+     },
+     {
+      "id": "cut-join-3333",
+      "view": "3333 · chain · disc",
+      "act": "cut and join",
+      "frames": 180,
+      "skips": null,
+      "costP50Ms": 9.9,
+      "costP95Ms": 18.4,
+      "pops": 0,
+      "errors": [],
+      "note": ""
+     }
+    ],
+    "checks": {
+     "failing": 84,
+     "total": 1460,
+     "failingNames": [
+      "jets 3333: holds still under a slider",
+      "chain 3*3: frame cost under its budget",
+      "pebbles 532: no drift after a turn",
+      "clocks 4*2: tile whole under deformation",
+      "ripples 237: reset returns home",
+      "surface 2223: colour symmetry kept",
+      "unfold 22i: address round-trip",
+      "cards *442: no jump at the end of a drag",
+      "kernel 24i: the field stays finite",
+      "hash *238c: no jump at the end of a drag",
+      "jets 4*2: the field stays finite",
+      "chain 237: holds still under a slider",
+      "pebbles 2223: frame cost under its budget",
+      "clocks 22i: no drift after a turn",
+      "ripples *442: tile whole under deformation",
+      "surface 24i: reset returns home",
+      "unfold *238c: colour symmetry kept",
+      "cards 3333: address round-trip",
+      "kernel 3*3: colour symmetry kept",
+      "hash 532: address round-trip",
+      "jets 22i: no jump at the end of a drag",
+      "chain *442: the field stays finite",
+      "pebbles 24i: holds still under a slider",
+      "clocks *238c: frame cost under its budget",
+      "ripples 3333: no drift after a turn",
+      "surface 3*3: tile whole under deformation",
+      "unfold 532: reset returns home",
+      "cards 4*2: tile whole under deformation",
+      "kernel 237: reset returns home",
+      "hash 2223: colour symmetry kept",
+      "jets *238c: address round-trip",
+      "chain 3333: no jump at the end of a drag",
+      "pebbles 3*3: the field stays finite",
+      "clocks 532: holds still under a slider",
+      "ripples 4*2: frame cost under its budget",
+      "surface 237: no drift after a turn",
+      "unfold 2223: frame cost under its budget",
+      "cards 22i: no drift after a turn",
+      "kernel *442: tile whole under deformation",
+      "hash 24i: reset returns home",
+      "jets 532: colour symmetry kept",
+      "chain 4*2: address round-trip",
+      "pebbles 237: no jump at the end of a drag",
+      "clocks 2223: the field stays finite",
+      "ripples 22i: holds still under a slider",
+      "surface *442: the field stays finite",
+      "unfold 24i: holds still under a slider",
+      "cards *238c: frame cost under its budget",
+      "kernel 3333: no drift after a turn",
+      "hash 3*3: tile whole under deformation",
+      "pebbles *442: address round-trip",
+      "clocks 24i: no jump at the end of a drag",
+      "ripples *238c: address round-trip",
+      "surface 3333: no jump at the end of a drag",
+      "unfold 3*3: the field stays finite",
+      "cards 532: holds still under a slider",
+      "kernel 4*2: frame cost under its budget",
+      "hash 237: no drift after a turn",
+      "jets 24i: tile whole under deformation",
+      "chain *238c: reset returns home",
+      "pebbles 3333: colour symmetry kept",
+      "clocks 3*3: reset returns home",
+      "ripples 532: colour symmetry kept",
+      "surface 4*2: address round-trip",
+      "unfold 237: no jump at the end of a drag",
+      "cards 2223: the field stays finite",
+      "kernel 22i: holds still under a slider",
+      "hash *442: frame cost under its budget",
+      "jets 3*3: no drift after a turn",
+      "chain 532: tile whole under deformation",
+      "pebbles 4*2: no drift after a turn",
+      "clocks 237: tile whole under deformation",
+      "ripples 2223: reset returns home",
+      "surface 22i: colour symmetry kept",
+      "unfold *442: address round-trip",
+      "cards 24i: no jump at the end of a drag",
+      "kernel *238c: the field stays finite",
+      "hash 3333: holds still under a slider",
+      "jets 237: frame cost under its budget",
+      "chain 2223: holds still under a slider",
+      "pebbles 22i: frame cost under its budget",
+      "clocks *442: no drift after a turn",
+      "ripples 24i: tile whole under deformation",
+      "surface *238c: reset returns home"
+     ],
+     "prevFailing": 52
+    },
+    "load": {
+     "before": [
+      0.8,
+      1.1,
+      1.3
+     ],
+     "after": [
+      2.1,
+      1.6,
+      1.4
+     ]
+    },
+    "night": "2026-12-11"
+   },
+   "verdict": "gray",
+   "why": "No data: Orbiflow sent no telemetry from it today and the lab measures its cost per frame, not skips (7.4 ms a frame, median of 6 traces).",
+   "per1k": null,
+   "frames": 0,
+   "skips": null,
+   "source": null,
+   "basis": null,
+   "scope": null,
+   "attended": null,
+   "unattended": null,
+   "otherWindow": null,
+   "byHost": null,
+   "pageRows": [],
+   "buildsBySkips": [],
+   "offMain": null,
+   "labMode": "nightly",
+   "labCost": {
+    "p50": 7.35,
+    "p95": 13.55,
+    "traces": 6
+   },
+   "trend": {
+    "median7": null,
+    "delta": null,
+    "days": 0
+   },
+   "ghosts": null
+  },
+  "ipad": {
+   "label": "M4 iPad Pro",
+   "short": "iPad",
+   "target": {
+    "greenPer1k": 2,
+    "redPer1k": 5,
+    "why": "from real use: its best builds ran at 1.4 to 1.8 per 1000 (coverage lens 5.4, 11 Dec 2026)"
+   },
+   "live": {
+    "label": "M4 iPad Pro",
+    "short": "iPad",
+    "episodes": 351,
+    "frames": 120000,
+    "skips": 660,
+    "per1k": 5.5,
+    "pops": 44,
+    "popsPer1k": 0.37,
+    "smoothPct": 88.7,
+    "worstViews": [
+     {
+      "view": "238 · pebbles · disc",
+      "frames": 48300,
+      "skips": 410,
+      "per1k": 8.49,
+      "url": "k=238&print=pebbles&v=0.12_-0.4_0.3_0.9"
+     },
+     {
+      "view": "24∞ · jets · uhp",
+      "frames": 20000,
+      "skips": 120,
+      "per1k": 6,
+      "url": "k=24i&print=jets&v=0_1.2_0.4_0.7"
+     },
+     {
+      "view": "4*2 · jets · plane",
+      "frames": 39700,
+      "skips": 52,
+      "per1k": 1.31,
+      "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08"
+     },
+     {
+      "view": "3333 · jets · disc",
+      "frames": 9000,
+      "skips": 30,
+      "per1k": 3.33,
+      "url": "k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44"
+     }
+    ],
+    "culprits": {
+     "gpuBackpressure": 380,
+     "cpuJs": 190,
+     "shaderCompile": 30
+    },
+    "causes": {},
+    "apart": {
+     "hiding": 31
+    },
+    "allSkips": 2611,
+    "hosts": {
+     "github-pages": 330,
+     "spacesheep": 21
+    },
+    "builds": {
+     "7c41e2a": 200,
+     "7b9d0f3": 111
+    },
+    "seenAs": {
+     "iPad · Safari 27.2 · GPU": 300,
+     "iPad · Chrome 158 · GPU": 51
+    },
+    "firstSeen": "2026-12-10 09:58",
+    "lastSeen": "2026-12-10 22:16",
+    "firstTs": 1796925480000,
+    "lastTs": 1796969760000,
+    "lastBuild": "7c41e2a",
+    "attended": {
+     "episodes": 311,
+     "frames": 120000,
+     "skips": 660,
+     "per1k": 5.5,
+     "ms": 1000000
+    },
+    "unattended": {
+     "episodes": 40,
+     "frames": 640000,
+     "skips": 1920,
+     "per1k": 3,
+     "ms": 5400000
+    },
+    "basis": "handover",
+    "buildsBySkips": [
+     {
+      "build": "7c41e2a",
+      "episodes": 200,
+      "frames": 80000,
+      "skips": 420,
+      "per1k": 5.25
+     },
+     {
+      "build": "7b9d0f3",
+      "episodes": 111,
+      "frames": 40000,
+      "skips": 240,
+      "per1k": 6
+     }
+    ]
+   },
+   "lab": null,
+   "verdict": "red",
+   "why": "Red: 5.5 skips per 1000 frames while you used it, over the red line of 5.",
+   "per1k": 5.5,
+   "frames": 120000,
+   "skips": 660,
+   "source": "live",
+   "basis": "handover",
+   "scope": "attended",
+   "attended": {
+    "episodes": 311,
+    "frames": 120000,
+    "skips": 660,
+    "per1k": 5.5,
+    "ms": 1000000
+   },
+   "unattended": {
+    "episodes": 40,
+    "frames": 640000,
+    "skips": 1920,
+    "per1k": 3,
+    "ms": 5400000
+   },
+   "otherWindow": null,
+   "byHost": null,
+   "pageRows": [
+    {
+     "key": "old",
+     "name": "the Fenchel–Nielsen page",
+     "short": "Fenchel–Nielsen",
+     "episodes": 5,
+     "frames": 3420,
+     "skips": 21,
+     "basis": "handover",
+     "per1k": 6.3,
+     "attended": {
+      "episodes": 4,
+      "frames": 2700,
+      "skips": 17,
+      "per1k": 6.3
+     },
+     "unattended": {
+      "episodes": 1,
+      "frames": 720,
+      "skips": 4,
+      "per1k": 5.56
+     },
+     "byHost": {
+      "pages": {
+       "episodes": 3,
+       "frames": 2000,
+       "skips": 11,
+       "per1k": 5.5
+      },
+      "spacesheep": {
+       "episodes": 1,
+       "frames": 700,
+       "skips": 6,
+       "per1k": 8.57
+      },
+      "other": {
+       "episodes": 0,
+       "frames": 0,
+       "skips": 0,
+       "per1k": null
+      }
+     },
+     "lastTs": 1796949612000,
+     "lastSeen": "2026-12-10 16:40",
+     "recentTs": 1796949612000
+    }
+   ],
+   "buildsBySkips": [
+    {
+     "build": "7c41e2a",
+     "episodes": 200,
+     "frames": 80000,
+     "skips": 420,
+     "per1k": 5.25,
+     "onMain": true,
+     "known": true,
+     "rebasedAs": null,
+     "offMain": false,
+     "commitsBehind": 4,
+     "pageCommitsBehind": 3,
+     "hoursBehind": 1.6,
+     "subject": "Jets keep their colour at the rim",
+     "stale": false,
+     "repoName": null
+    },
+    {
+     "build": "7b9d0f3",
+     "episodes": 111,
+     "frames": 40000,
+     "skips": 240,
+     "per1k": 6,
+     "onMain": true,
+     "known": true,
+     "rebasedAs": null,
+     "offMain": false,
+     "commitsBehind": 15,
+     "pageCommitsBehind": 11,
+     "hoursBehind": 9.2,
+     "subject": "A lighter skip log",
+     "stale": true,
+     "repoName": null
+    }
+   ],
+   "offMain": null,
+   "labMode": "demand",
+   "labCost": null,
+   "trend": {
+    "median7": 4.3,
+    "delta": 1.2,
+    "days": 4
+   },
+   "ghosts": {
+    "per1k": 41.3,
+    "read": 251000,
+    "ghostFrames": 10370,
+    "frames": 268000,
+    "grade": "severe",
+    "gradedShare": 0.18,
+    "target": {
+     "greenPer1k": 5,
+     "redPer1k": 20
+    },
+    "verdict": "red"
+   }
+  },
+  "pixel10": {
+   "label": "Pixel 10 Pro XL",
+   "short": "Pixel 10",
+   "target": {
+    "greenPer1k": 10,
+    "redPer1k": 15,
+    "why": "from real use: its best build ran at 9.2 per 1000; 5 once 10 is met (coverage lens 5.4, 11 Dec 2026)"
+   },
+   "live": {
+    "label": "Pixel 10 Pro XL",
+    "short": "Pixel 10",
+    "episodes": 194,
+    "frames": 32000,
+    "skips": 1370,
+    "per1k": 42.81,
+    "pops": 27,
+    "popsPer1k": 0.84,
+    "smoothPct": 61.5,
+    "worstViews": [
+     {
+      "view": "4*2 · jets · plane",
+      "frames": 14000,
+      "skips": 700,
+      "per1k": 50,
+      "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08"
+     },
+     {
+      "view": "*238c · jets · uhp",
+      "frames": 9000,
+      "skips": 405,
+      "per1k": 45,
+      "url": "k=*238c&print=jets&v=0.3_1.7_0.2_0.5&z=1.4"
+     },
+     {
+      "view": "22∞ · jets · ring",
+      "frames": 6000,
+      "skips": 180,
+      "per1k": 30,
+      "url": "k=22i&print=jets&eye=-2.9_-0.1_1_0.06"
+     }
+    ],
+    "culprits": {
+     "gpuBackpressure": 820,
+     "cpuJs": 410,
+     "unattributed": 140
+    },
+    "causes": {},
+    "apart": {
+     "hiding": 23
+    },
+    "allSkips": 1753,
+    "hosts": {
+     "github-pages": 150,
+     "spacesheep": 44
+    },
+    "builds": {
+     "7c41e2a": 110,
+     "9a0b1c2": 50
+    },
+    "seenAs": {
+     "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536": 194
+    },
+    "firstSeen": "2026-12-10 10:02",
+    "lastSeen": "2026-12-10 23:48",
+    "firstTs": 1796925720000,
+    "lastTs": 1796975280000,
+    "lastBuild": "7c41e2a",
+    "attended": {
+     "episodes": 160,
+     "frames": 32000,
+     "skips": 1370,
+     "per1k": 42.81,
+     "ms": 270000
+    },
+    "unattended": {
+     "episodes": 34,
+     "frames": 36000,
+     "skips": 360,
+     "per1k": 10,
+     "ms": 300000
+    },
+    "basis": "shown",
+    "buildsBySkips": [
+     {
+      "build": "7c41e2a",
+      "episodes": 110,
+      "frames": 20000,
+      "skips": 820,
+      "per1k": 41
+     },
+     {
+      "build": "9a0b1c2",
+      "episodes": 50,
+      "frames": 12000,
+      "skips": 550,
+      "per1k": 45.83
+     }
+    ]
+   },
+   "lab": null,
+   "verdict": "red",
+   "why": "Red: 42.8 skips per 1000 frames while you used it, over the red line of 15; your note at 11:47 says it jerked and the instruments missed it.",
+   "per1k": 42.81,
+   "frames": 32000,
+   "skips": 1370,
+   "source": "live",
+   "basis": "shown",
+   "scope": "attended",
+   "attended": {
+    "episodes": 160,
+    "frames": 32000,
+    "skips": 1370,
+    "per1k": 42.81,
+    "ms": 270000
+   },
+   "unattended": {
+    "episodes": 34,
+    "frames": 36000,
+    "skips": 360,
+    "per1k": 10,
+    "ms": 300000
+   },
+   "otherWindow": null,
+   "byHost": null,
+   "pageRows": [],
+   "buildsBySkips": [
+    {
+     "build": "7c41e2a",
+     "episodes": 110,
+     "frames": 20000,
+     "skips": 820,
+     "per1k": 41,
+     "onMain": true,
+     "known": true,
+     "rebasedAs": null,
+     "offMain": false,
+     "commitsBehind": 4,
+     "pageCommitsBehind": 3,
+     "hoursBehind": 1.6,
+     "subject": "Jets keep their colour at the rim",
+     "stale": false,
+     "repoName": null
+    },
+    {
+     "build": "9a0b1c2",
+     "episodes": 50,
+     "frames": 12000,
+     "skips": 550,
+     "per1k": 45.83,
+     "onMain": false,
+     "known": false,
+     "rebasedAs": null,
+     "offMain": true,
+     "commitsBehind": null,
+     "pageCommitsBehind": null,
+     "hoursBehind": null,
+     "subject": null,
+     "stale": false,
+     "repoName": null
+    }
+   ],
+   "offMain": null,
+   "labMode": "demand",
+   "labCost": null,
+   "trend": {
+    "median7": 38,
+    "delta": 4.81,
+    "days": 1
+   },
+   "ghosts": {
+    "per1k": 3.1,
+    "read": 190000,
+    "ghostFrames": 590,
+    "frames": 198000,
+    "grade": "moderate",
+    "gradedShare": 0.3,
+    "target": {
+     "greenPer1k": 5,
+     "redPer1k": 20
+    },
+    "verdict": "green"
+   }
+  },
+  "pixel9": {
+   "label": "Pixel 9 Pro XL",
+   "short": "Pixel 9",
+   "target": {
+    "greenPer1k": 5,
+    "redPer1k": 8,
+    "why": "from real use: its best builds ran at 4.8 to 5.7 per 1000 (coverage lens 5.4, 11 Dec 2026)"
+   },
+   "live": {
+    "label": "Pixel 9 Pro XL",
+    "short": "Pixel 9",
+    "episodes": 179,
+    "frames": 210000,
+    "skips": 1113,
+    "per1k": 5.3,
+    "pops": 19,
+    "popsPer1k": 0.09,
+    "smoothPct": 90.2,
+    "worstViews": [
+     {
+      "view": "4*2 · jets · plane",
+      "frames": 120000,
+      "skips": 650,
+      "per1k": 5.42,
+      "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08"
+     },
+     {
+      "view": "24∞ · jets · uhp",
+      "frames": 40000,
+      "skips": 200,
+      "per1k": 5,
+      "url": "k=24i&print=jets&v=0_1.2_0.4_0.7"
+     },
+     {
+      "view": "3333 · jets · disc",
+      "frames": 30000,
+      "skips": 140,
+      "per1k": 4.67,
+      "url": "k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44"
+     }
+    ],
+    "culprits": {
+     "gpuBackpressure": 610,
+     "inputCadence": 260,
+     "cpuJs": 180
+    },
+    "causes": {},
+    "apart": {},
+    "allSkips": 5757,
+    "hosts": {
+     "github-pages": 179
+    },
+    "builds": {
+     "e5d2c07": 105,
+     "7b9d0f3": 45
+    },
+    "seenAs": {
+     "Pixel 9 Pro XL · Chrome 158 · Mali-G715": 179
+    },
+    "firstSeen": "2026-12-10 07:12",
+    "lastSeen": "2026-12-11 01:05",
+    "firstTs": 1796915520000,
+    "lastTs": 1796979900000,
+    "lastBuild": "e5d2c07",
+    "attended": {
+     "episodes": 150,
+     "frames": 210000,
+     "skips": 1113,
+     "per1k": 5.3,
+     "ms": 1750000
+    },
+    "unattended": {
+     "episodes": 29,
+     "frames": 860000,
+     "skips": 4644,
+     "per1k": 5.4,
+     "ms": 14292000
+    },
+    "basis": "shown",
+    "buildsBySkips": [
+     {
+      "build": "e5d2c07",
+      "episodes": 105,
+      "frames": 150000,
+      "skips": 800,
+      "per1k": 5.33
+     },
+     {
+      "build": "7b9d0f3",
+      "episodes": 45,
+      "frames": 60000,
+      "skips": 313,
+      "per1k": 5.22
+     }
+    ]
+   },
+   "lab": {
+    "target": "pixel9",
+    "machine": "Pixel 9 Pro XL",
+    "ranAt": "2026-12-11T12:31:00.000Z",
+    "build": "c81f0a2",
+    "reached": false,
+    "why": "screen off since 05:10: the lab never wakes a phone",
+    "scenarios": [],
+    "night": "2026-12-11"
+   },
+   "verdict": "amber",
+   "why": "Amber: 5.3 skips per 1000 frames while you used it, above the target of 5 and under the red line of 8; your notes at 19:22 and 23:05 say it jerked (1 caught, 1 with no telemetry).",
+   "per1k": 5.3,
+   "frames": 210000,
+   "skips": 1113,
+   "source": "live",
+   "basis": "shown",
+   "scope": "attended",
+   "attended": {
+    "episodes": 150,
+    "frames": 210000,
+    "skips": 1113,
+    "per1k": 5.3,
+    "ms": 1750000
+   },
+   "unattended": {
+    "episodes": 29,
+    "frames": 860000,
+    "skips": 4644,
+    "per1k": 5.4,
+    "ms": 14292000
+   },
+   "otherWindow": null,
+   "byHost": null,
+   "pageRows": [],
+   "buildsBySkips": [
+    {
+     "build": "e5d2c07",
+     "episodes": 105,
+     "frames": 150000,
+     "skips": 800,
+     "per1k": 5.33,
+     "onMain": false,
+     "known": true,
+     "rebasedAs": "a3c9e1f0ff42265973104d0bb85dd6c3ee08ec6a",
+     "offMain": false,
+     "commitsBehind": 6,
+     "pageCommitsBehind": 5,
+     "hoursBehind": 3.1,
+     "subject": "Unfold keeps the tile whole",
+     "stale": true,
+     "repoName": null
+    },
+    {
+     "build": "7b9d0f3",
+     "episodes": 45,
+     "frames": 60000,
+     "skips": 313,
+     "per1k": 5.22,
+     "onMain": true,
+     "known": true,
+     "rebasedAs": null,
+     "offMain": false,
+     "commitsBehind": 15,
+     "pageCommitsBehind": 11,
+     "hoursBehind": 9.2,
+     "subject": "A lighter skip log",
+     "stale": true,
+     "repoName": null
+    }
+   ],
+   "offMain": null,
+   "labMode": "window",
+   "labCost": null,
+   "trend": {
+    "median7": 5.1,
+    "delta": 0.2,
+    "days": 1
+   },
+   "ghosts": {
+    "per1k": null,
+    "read": 0,
+    "ghostFrames": 0,
+    "frames": 52000,
+    "grade": null,
+    "gradedShare": 0,
+    "target": {
+     "greenPer1k": 5,
+     "redPer1k": 20
+    },
+    "verdict": "gray"
+   }
+  }
+ },
+ "views": [
+  {
+   "view": "4*2 · jets · plane",
+   "perDevice": {
+    "m5": {
+     "episodes": 64,
+     "frames": 61200,
+     "skips": 120,
+     "per1k": 1.96,
+     "pops": 6,
+     "popsPer1k": 0.1,
+     "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08",
+     "ghost": {
+      "per1k": 0.3,
+      "read": 40000,
+      "ghostFrames": 12,
+      "frames": 42000,
+      "grade": "mild",
+      "gradedShare": 0.1,
+      "target": {
+       "greenPer1k": 0,
+       "redPer1k": 2
+      },
+      "verdict": "amber"
+     }
+    },
+    "ipad": {
+     "episodes": 98,
+     "frames": 39700,
+     "skips": 52,
+     "per1k": 1.31,
+     "pops": 9,
+     "popsPer1k": 0.23,
+     "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08",
+     "ghost": {
+      "per1k": 49.3,
+      "read": 30000,
+      "ghostFrames": 1480,
+      "frames": 30000,
+      "grade": "severe",
+      "gradedShare": 0.4,
+      "target": {
+       "greenPer1k": 5,
+       "redPer1k": 20
+      },
+      "verdict": "red"
+     }
+    },
+    "pixel10": {
+     "episodes": 70,
+     "frames": 14000,
+     "skips": 700,
+     "per1k": 50,
+     "pops": 21,
+     "popsPer1k": 1.5,
+     "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08"
+    },
+    "pixel9": {
+     "episodes": 84,
+     "frames": 120000,
+     "skips": 650,
+     "per1k": 5.42,
+     "pops": 12,
+     "popsPer1k": 0.1,
+     "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08"
+    }
+   },
+   "frames": 234900
+  },
+  {
+   "view": "3333 · jets · disc",
+   "perDevice": {
+    "m5": {
+     "episodes": 58,
+     "frames": 52000,
+     "skips": 260,
+     "per1k": 5,
+     "pops": 14,
+     "popsPer1k": 0.27,
+     "url": "k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44",
+     "ghost": {
+      "per1k": 2.7,
+      "read": 26000,
+      "ghostFrames": 70,
+      "frames": 26000,
+      "grade": "moderate",
+      "gradedShare": 0.3,
+      "target": {
+       "greenPer1k": 0,
+       "redPer1k": 2
+      },
+      "verdict": "red"
+     }
+    },
+    "ipad": {
+     "episodes": 22,
+     "frames": 9000,
+     "skips": 30,
+     "per1k": 3.33,
+     "pops": 1,
+     "popsPer1k": 0.11,
+     "url": "k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44"
+    },
+    "pixel9": {
+     "episodes": 30,
+     "frames": 30000,
+     "skips": 140,
+     "per1k": 4.67,
+     "pops": 3,
+     "popsPer1k": 0.1,
+     "url": "k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44"
+    }
+   },
+   "frames": 91000
+  },
+  {
+   "view": "24∞ · jets · uhp",
+   "perDevice": {
+    "ipad": {
+     "episodes": 51,
+     "frames": 20000,
+     "skips": 120,
+     "per1k": 6,
+     "pops": 2,
+     "popsPer1k": 0.1,
+     "url": "k=24i&print=jets&v=0_1.2_0.4_0.7",
+     "ghost": {
+      "per1k": 33.9,
+      "read": 18000,
+      "ghostFrames": 610,
+      "frames": 18000,
+      "grade": "severe",
+      "gradedShare": 0.2,
+      "target": {
+       "greenPer1k": 5,
+       "redPer1k": 20
+      },
+      "verdict": "red"
+     }
+    },
+    "pixel9": {
+     "episodes": 36,
+     "frames": 40000,
+     "skips": 200,
+     "per1k": 5,
+     "pops": 4,
+     "popsPer1k": 0.1,
+     "url": "k=24i&print=jets&v=0_1.2_0.4_0.7"
+    }
+   },
+   "frames": 60000
+  },
+  {
+   "view": "238 · pebbles · disc",
+   "perDevice": {
+    "ipad": {
+     "episodes": 117,
+     "frames": 48300,
+     "skips": 410,
+     "per1k": 8.49,
+     "pops": 30,
+     "popsPer1k": 0.62,
+     "url": "k=238&print=pebbles&v=0.12_-0.4_0.3_0.9"
+    }
+   },
+   "frames": 48300
+  },
+  {
+   "view": "22∞ · jets · ring",
+   "perDevice": {
+    "m5": {
+     "episodes": 41,
+     "frames": 30100,
+     "skips": 30,
+     "per1k": 1,
+     "pops": 2,
+     "popsPer1k": 0.07,
+     "url": "k=22i&print=jets&eye=-2.9_-0.1_1_0.06"
+    },
+    "pixel10": {
+     "episodes": 30,
+     "frames": 6000,
+     "skips": 180,
+     "per1k": 30,
+     "pops": 4,
+     "popsPer1k": 0.67,
+     "url": "k=22i&print=jets&eye=-2.9_-0.1_1_0.06"
+    }
+   },
+   "frames": 36100
+  },
+  {
+   "view": "3*3 · jets · plane",
+   "perDevice": {
+    "m5": {
+     "episodes": 30,
+     "frames": 14800,
+     "skips": 0,
+     "per1k": 0,
+     "pops": 0,
+     "popsPer1k": 0,
+     "url": "k=3*3&print=jets&v=1.5_2.5_0"
+    }
+   },
+   "frames": 14800
+  },
+  {
+   "view": "*238c · jets · uhp",
+   "perDevice": {
+    "pixel10": {
+     "episodes": 60,
+     "frames": 9000,
+     "skips": 405,
+     "per1k": 45,
+     "pops": 2,
+     "popsPer1k": 0.22,
+     "url": "k=*238c&print=jets&v=0.3_1.7_0.2_0.5&z=1.4"
+    }
+   },
+   "frames": 9000
+  },
+  {
+   "view": "532 · chain · globe",
+   "perDevice": {
+    "m5": {
+     "episodes": 5,
+     "frames": 420,
+     "skips": 1,
+     "per1k": 2.38,
+     "pops": 0,
+     "popsPer1k": 0,
+     "url": "k=532&print=chain&v=0.95_-0.16_0.22_0.1&z=0.9"
+    }
+   },
+   "frames": 420
+  }
+ ],
+ "notes": {
+  "count": 8,
+  "byCategory": {
+   "jerk": 4,
+   "visual": 2,
+   "feature": 1,
+   "ui": 1
+  },
+  "caught": {
+   "yes": 3,
+   "partly": 1,
+   "no": 3,
+   "no-telemetry": 1
+  },
+  "missed": 2,
+  "detector": 1,
+  "requests": 1,
+  "afterReach": 0,
+  "storeStops": null,
+  "items": [
+   {
+    "id": "n-1210-091204",
+    "ts": 1796922720000,
+    "pt": "2026-12-10 09:12",
+    "category": "jerk",
+    "symptoms": [
+     "stutter",
+     "slow drag"
+    ],
+    "hints": {
+     "device": "m5",
+     "view": "4*2",
+     "act": "drag"
+    },
+    "text": "On the laptop the four star two jets stutter when I drag slowly, little hitches every second or so.",
+    "devKey": "m5",
+    "view": "4*2 · jets · plane",
+    "build": "7b9d0f3",
+    "episodes": [
+     48107,
+     48108,
+     48110
+    ],
+    "caught": "yes",
+    "why": "23 counted skips in 2,960 frames over the 3 episodes around it (the GPU falling behind 17, script work 6)"
+   },
+   {
+    "id": "n-1210-114731",
+    "ts": 1796932020000,
+    "pt": "2026-12-10 11:47",
+    "category": "jerk",
+    "symptoms": [
+     "catch",
+     "fling",
+     "missed-by-meter"
+    ],
+    "hints": {
+     "device": "pixel10",
+     "view": "*238c",
+     "act": "fling"
+    },
+    "text": "Pixel 10, star two three eight c in the half plane: when I fling it the motion catches right at the end, and the counter at the top did not register it.",
+    "devKey": "pixel10",
+    "view": "*238c · jets · uhp",
+    "build": "7c41e2a",
+    "episodes": [
+     48391,
+     48392,
+     48394
+    ],
+    "caught": "no",
+    "why": "no counted skip and no cadence or stall anomaly in 1,140 frames over the 3 episodes around it (2 skips in the last second before the tab was hidden, set aside)"
+   },
+   {
+    "id": "n-1210-140518",
+    "ts": 1796940300000,
+    "pt": "2026-12-10 14:05",
+    "category": "visual",
+    "symptoms": [
+     "flicker",
+     "colour jump"
+    ],
+    "hints": {
+     "device": "ipad",
+     "view": "238",
+     "act": "release"
+    },
+    "text": "On the iPad the pebbles flicker when I let go of a drag, the colours jump for one frame.",
+    "devKey": "ipad",
+    "view": "238 · pebbles · disc",
+    "build": "7c41e2a",
+    "episodes": [
+     48650,
+     48651
+    ],
+    "caught": "partly",
+    "why": "one level-of-detail pop around it, but no flicker or colour pop of the kind described"
+   },
+   {
+    "id": "n-1210-163002",
+    "ts": 1796949000000,
+    "pt": "2026-12-10 16:30",
+    "category": "visual",
+    "symptoms": [
+     "smear",
+     "ghost trail"
+    ],
+    "hints": {
+     "device": "m5",
+     "view": "3333",
+     "act": "coast"
+    },
+    "text": "Finchel Nielsen on the laptop, the three three three three disc: when it coasts the jets near the rim smear into a ghost trail.",
+    "devKey": "m5",
+    "view": "3333 · jets · disc",
+    "build": "fb3a91d",
+    "episodes": [
+     48802,
+     48803,
+     48806
+    ],
+    "caught": "no",
+    "why": "no pops, ghosting graded none and the picture graded sharp in the 3 episodes around it"
+   },
+   {
+    "id": "n-1210-192245",
+    "ts": 1796959320000,
+    "pt": "2026-12-10 19:22",
+    "category": "jerk",
+    "symptoms": [
+     "pinch zoom",
+     "jerky"
+    ],
+    "hints": {
+     "device": "pixel9",
+     "view": null,
+     "act": "pinch"
+    },
+    "text": "Tried the zoom pinch on the Pixel 9 just now and it felt jerky, hard to say where.",
+    "devKey": "pixel9",
+    "view": null,
+    "build": null,
+    "episodes": [],
+    "caught": "no-telemetry",
+    "why": "no telemetry from your devices from 19:16 to 19:23"
+   },
+   {
+    "id": "n-1210-201244",
+    "ts": 1796962364000,
+    "pt": "2026-12-10 20:12",
+    "text": "Feedback for Orbiflow. I would like a nightly test on every device while they charge, to look for ghosting and jerking when Play runs four times faster.",
+    "category": "feature",
+    "symptoms": [
+     "ghosting",
+     "jerk",
+     "asks-for-a-test"
+    ],
+    "hints": {
+     "device": null,
+     "view": null,
+     "act": "play"
+    },
+    "devKey": null,
+    "view": null,
+    "viewParts": {
+     "sig": null,
+     "print": null,
+     "chart": null
+    },
+    "url": null,
+    "build": null,
+    "buildLag": null,
+    "episodes": [],
+    "caught": "no",
+    "why": "he asks for a test to be built: what it names is what to look for, not a fault he saw, so it is neither caught nor missed",
+    "request": true,
+    "meterMissedClaim": false,
+    "detectorBug": false
+   },
+   {
+    "id": "n-1210-214009",
+    "ts": 1796967600000,
+    "pt": "2026-12-10 21:40",
+    "category": "ui",
+    "symptoms": [
+     "reload",
+     "lost place"
+    ],
+    "hints": {
+     "device": "ipad",
+     "view": "24∞",
+     "act": "return to tab"
+    },
+    "text": "Came back to the tab on the iPad and the page reloaded, I lost my place in the twenty four infinity view.",
+    "devKey": "ipad",
+    "view": "24∞ · jets · uhp",
+    "build": "7c41e2a",
+    "episodes": [
+     49120
+    ],
+    "caught": "yes",
+    "why": "a tab-return reload anomaly at 21:39 matches"
+   },
+   {
+    "id": "n-1210-230512",
+    "ts": 1796972700000,
+    "pt": "2026-12-10 23:05",
+    "category": "jerk",
+    "symptoms": [
+     "judder",
+     "play"
+    ],
+    "hints": {
+     "device": "pixel9",
+     "view": "4*2",
+     "act": "play"
+    },
+    "text": "On the Pixel 9 the four star two jets judder while it plays, small but steady.",
+    "devKey": "pixel9",
+    "view": "4*2 · jets · plane",
+    "build": "e5d2c07",
+    "episodes": [
+     49301,
+     49302
+    ],
+    "caught": "yes",
+    "why": "41 counted skips in 7,900 frames over the 2 episodes around it (the GPU falling behind 30, uneven input 11)"
+   }
+  ]
+ },
+ "blindSpots": [
+  {
+   "noteId": "n-1210-114731",
+   "category": "jerk",
+   "devKey": "pixel10",
+   "view": "*238c · jets · uhp",
+   "kind": "missed",
+   "why": "no counted skip and no cadence or stall anomaly in 1,140 frames over the 3 episodes around it (2 skips in the last second before the tab was hidden, set aside)"
+  },
+  {
+   "noteId": "n-1210-163002",
+   "category": "visual",
+   "devKey": "m5",
+   "view": "3333 · jets · disc",
+   "kind": "missed",
+   "why": "no pops, ghosting graded none and the picture graded sharp in the 3 episodes around it"
+  },
+  {
+   "noteId": "n-1210-192245",
+   "category": "jerk",
+   "devKey": "pixel9",
+   "view": null,
+   "kind": "no-telemetry",
+   "why": "no telemetry from your devices from 19:16 to 19:23"
+  }
+ ],
+ "regressions": [
+  {
+   "devKey": "m5",
+   "view": "4*2 · jets · plane",
+   "from": 0.4,
+   "to": 1.96,
+   "days": 3,
+   "frames": 61200,
+   "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08",
+   "why": "M5 in 4*2 · jets · plane: 2.0 skips per 1000 frames today against a median of 0.4 on 3 of the 7 days before."
+  }
+ ],
+ "fixQueue": [
+  {
+   "rank": 1,
+   "title": "Pixel 10: make the instrument see the jerk you noticed at 11:47 in ∗238c · jets · uhp; you said the meter missed it",
+   "devKey": "pixel10",
+   "view": "*238c · jets · uhp",
+   "evidence": [
+    "The note of Thu 10 Dec 11:47 (build 7c41e2a): \"Pixel 10, star two three eight c in the half plane: when I fling it the motion catches right at the end, and the counter at the top did not register it.\"",
+    "Why the instruments missed it: no counted skip and no cadence or stall anomaly in 1,140 frames over the 3 episodes around it (2 skips in the last second before the tab was hidden, set aside)",
+    "Telemetry episodes around the note: 48391, 48392, 48394.",
+    "In this view on the Pixel 10 Pro XL today: 45.0 skips per 1000 frames (405 skips in 9,000 frames, 2 pops; target 10, red line 15).",
+    "Builds the Pixel 10 Pro XL ran today, most counted skips first: 7c41e2a: 820 skips in 20,000 frames (41.0 per 1000); 9a0b1c2, not on main (not in the repository): 550 skips in 12,000 frames (45.8 per 1000)."
+   ],
+   "prompt": "Make the instrument see a jerk on Orbiflow that a voice note says the meter missed: the Pixel 10 Pro XL, view *238c · jets · uhp. This is a detector item: the page's own count did not show what he saw. (\"Orbiflow: the state of jerk, daily\", Thu 10 Dec 2026, fix 1.)\n\nWhere to work\n- In a worktree of your own of github.com/yaroslavvb/orbiflow (LESSONS.md: several agent sessions push to main within the hour; never in a checkout another session works in). Read AGENTS.md and DESIGN_PRINCIPLES.md before you change anything.\n\nThe original complaint\n- His note of Thu 10 Dec 11:47, on the Pixel 10 Pro XL, build 7c41e2a: \"Pixel 10, star two three eight c in the half plane: when I fling it the motion catches right at the end, and the counter at the top did not register it.\" (note n-1210-114731). His view: https://yaroslavvb.github.io/orbiflow/#k=*238c&print=jets&v=0.3_1.7_0.2_0.5&z=1.4\n  Its entry in REQUESTS.md: \"## Thu 10 Dec 2026, 11:47, spoken: the half-plane jets stutter on the phone\" https://github.com/yaroslavvb/orbiflow/blob/main/REQUESTS.md#thu-10-dec-2026-1147-spoken-the-half-plane-jets-stutter-on-the-phone. Add what you build, and what you did not try, to that entry.\n\nWhere\n- Device: Pixel 10 Pro XL (device key pixel10; target: at most 10 skips per 1000 frames, red above 15).\n- View: *238c · jets · uhp\n- His view, which opens that exact view: https://yaroslavvb.github.io/orbiflow/#k=*238c&print=jets&v=0.3_1.7_0.2_0.5&z=1.4\n- Code: github.com/yaroslavvb/orbiflow (built to docs/index.html).\n\nEvidence\n- The note of Thu 10 Dec 11:47 (build 7c41e2a): \"Pixel 10, star two three eight c in the half plane: when I fling it the motion catches right at the end, and the counter at the top did not register it.\"\n- Why the instruments missed it: no counted skip and no cadence or stall anomaly in 1,140 frames over the 3 episodes around it (2 skips in the last second before the tab was hidden, set aside)\n- Telemetry episodes around the note: 48391, 48392, 48394.\n- In this view on the Pixel 10 Pro XL today: 45.0 skips per 1000 frames (405 skips in 9,000 frames, 2 pops; target 10, red line 15).\n- Builds the Pixel 10 Pro XL ran today, most counted skips first: 7c41e2a: 820 skips in 20,000 frames (41.0 per 1000); 9a0b1c2, not on main (not in the repository): 550 skips in 12,000 frames (45.8 per 1000).\n\nWhat to do\n1. Check it is still there. Read the build he spoke on before the complaint (7c41e2a: compare it with git log since; a later commit may have fixed it). For the collector's own record of those minutes, run node tools/notes-telemetry.mjs --at \"2026-12-10 11:47\" once (the collector limits its reads in a day: never loop on it).\n2. Count it from outside the page on that device, the way he saw it: SurfaceFlinger's own record of the Pixel 10 Pro XL's screen, read by the lab's on-demand run (node tools/jerk-daily/run.mjs --now --device pixel10 --hash 'k=*238c&print=jets&v=0.3_1.7_0.2_0.5&z=1.4'), holds the page's count against Android's own count of the frames shown, but only when he asks for that run in his own message. Without his word, the count from outside the page waits on it (orbiflow QUEUE.md, decision 2: which of his devices may run the lab while he is not using them, and when): say so in your reply, and do not call the instrument fixed on the page's word alone. To compare with what the page counted: ~/git0/flush-util/run_remote --host mini -- node tools/repro-episode.mjs 48392 replays that episode headless on the mini (its default; never on the laptop, and never headed).\n3. Make the instrument see it: find why the page's own count (the sync mark in src/vsync.js, the skip log in src/skip-log.js, the fidelity grades in src/fidelity.js and src/page-fidelity.js) missed what he saw, and change the detector in github.com/yaroslavvb/orbiflow so that it counts it. Never make a meter less sensitive anywhere to do it. Build with npm run build. Before a push that changes src/, run node tools/ratchet.mjs --filter '<part of the name of a section your change touches>' on the mini, once for each such section (AGENTS.md: a change may not add a failing check), and npm test. Commit with a Checks: line (what ran, its count, on which devices, what was not tried) and an Answers: line (his note by its time, or its REQUESTS.md entry): .githooks/commit-msg refuses a commit without them.\n4. Verify: the page's count and the outside count agree on a fresh run of this view; give both numbers before and after. A mismatch that is left is a detector bug, not a speed bug.\n5. If what he saw is also a real jerk, fix its cause too (on that device: at most 10 skips per 1000 frames, no new pops), or say what is left. Performance work begins and ends in the telemetry (AGENTS.md): once your build is live and he has used it, set its skips and pops per 1000 frames beside those of the build he spoke on, on the same device and view, and write both numbers in the REQUESTS.md entry.\n6. Cite the note this answers in the commit body (its Answers: line) and in your reply (his rule: a fix always links the original complaint), and end its REQUESTS.md entry with Waiting for his look: the address that opens the fixed view, and the device he spoke from:\n   Note n-1210-114731, Thu 10 Dec 11:47, Pixel 10: \"Pixel 10, star two three eight c in the half plane: when I fling it the motion catches right at the end, and the counter at the top did not register it.\" https://yaroslavvb.github.io/orbiflow/#k=*238c&print=jets&v=0.3_1.7_0.2_0.5&z=1.4\n   This repository is public: quote his words, leaving out anything private in them (a host name, a person's name).\n\nRules for his devices: never unlock a device or type a PIN; never wake a sleeping one; never change a setting (no stay-awake, no refresh-rate switch, no developer options, no caffeinate); never read his browser tabs (never /json/list: open a tab of your own and close it); always adb -s <serial>, and remove any adb reverse or forward you added; never activate, hide or focus other apps; a fresh temporary browser profile, never his; serve a local copy of the page, and never pass skiplog=off or device= (both persist in his storage). Never run a tool on his devices yourself, and never the lab's on-demand run (run.mjs --now) unless his own message asks for it.",
+   "kind": "detector",
+   "also": [],
+   "noteIds": [
+    "n-1210-114731"
+   ],
+   "earlierNoteIds": [],
+   "episodes": [
+    48391,
+    48392,
+    48394
+   ],
+   "url": "k=*238c&print=jets&v=0.3_1.7_0.2_0.5&z=1.4",
+   "address": "https://yaroslavvb.github.io/orbiflow/#k=*238c&print=jets&v=0.3_1.7_0.2_0.5&z=1.4",
+   "build": "7c41e2a"
+  },
+  {
+   "rank": 2,
+   "title": "M5: the visual fault you noticed at 16:30 in 3333 · jets · disc, missed by the instruments",
+   "devKey": "m5",
+   "view": "3333 · jets · disc",
+   "evidence": [
+    "The note of Thu 10 Dec 16:30 (build fb3a91d, not on main): \"Finchel Nielsen on the laptop, the three three three three disc: when it coasts the jets near the rim smear into a ghost trail.\"",
+    "Why the instruments missed it: no pops, ghosting graded none and the picture graded sharp in the 3 episodes around it",
+    "Telemetry episodes around the note: 48802, 48803, 48806.",
+    "In this view on the M5 Max laptop today: 5.0 skips per 1000 frames (260 skips in 52,000 frames, 14 pops; target 0, red line 2).",
+    "The M5 Max laptop is red today: 2.6 skips per 1000 frames over 160,000 frames while you used it (target 0, red line 2).",
+    "What the page blames on the M5 Max laptop today: the GPU falling behind (gpuBackpressure) 230, script work (cpuJs) 120, shader compiles (shaderCompile) 40, buffer allocations (fboAlloc) 16.",
+    "Builds the M5 Max laptop ran today, most counted skips first: fb3a91d, not on main: 316 skips in 40,000 frames (7.9 per 1000); 7c41e2a: 72 skips in 90,000 frames (0.8 per 1000); 7b9d0f3, 15 commits / 9.2 h behind main: 28 skips in 30,000 frames (0.9 per 1000).",
+    "One build that is not on main, fb3a91d (\"wip: try a second jets buffer\"), holds 76 % of the M5 Max laptop's counted skips today; on main's builds it ran at 0.8 skips per 1000 frames (100 skips in 120,000 frames). Check that main has the problem before you look for its cause."
+   ],
+   "prompt": "Fix a visual fault on Orbiflow that a voice note reported and the instruments missed: the M5 Max laptop, view 3333 · jets · disc. (\"Orbiflow: the state of jerk, daily\", Thu 10 Dec 2026, fix 2.)\n\nWhere to work\n- In a worktree of your own of github.com/yaroslavvb/orbiflow (LESSONS.md: several agent sessions push to main within the hour; never in a checkout another session works in). Read AGENTS.md and DESIGN_PRINCIPLES.md before you change anything.\n\nThe original complaint\n- His note of Thu 10 Dec 16:30, on the M5 Max laptop, build fb3a91d, not on main: \"Finchel Nielsen on the laptop, the three three three three disc: when it coasts the jets near the rim smear into a ghost trail.\" (note n-1210-163002). His view: https://yaroslavvb.github.io/orbiflow/#k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44\n  It is not in REQUESTS.md: record it there with its telemetry block first (AGENTS.md: record each ask of his, and link every note with its telemetry before you act on it), under \"## <day>, 16:30, spoken: <a few of his words>\".\n\nWhere\n- Device: M5 Max laptop (device key m5; target: no skips at all, red above 2).\n- View: 3333 · jets · disc\n- His view, which opens that exact view: https://yaroslavvb.github.io/orbiflow/#k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44\n- Code: github.com/yaroslavvb/orbiflow (built to docs/index.html).\n\nEvidence\n- The note of Thu 10 Dec 16:30 (build fb3a91d, not on main): \"Finchel Nielsen on the laptop, the three three three three disc: when it coasts the jets near the rim smear into a ghost trail.\"\n- Why the instruments missed it: no pops, ghosting graded none and the picture graded sharp in the 3 episodes around it\n- Telemetry episodes around the note: 48802, 48803, 48806.\n- In this view on the M5 Max laptop today: 5.0 skips per 1000 frames (260 skips in 52,000 frames, 14 pops; target 0, red line 2).\n- The M5 Max laptop is red today: 2.6 skips per 1000 frames over 160,000 frames while you used it (target 0, red line 2).\n- What the page blames on the M5 Max laptop today: the GPU falling behind (gpuBackpressure) 230, script work (cpuJs) 120, shader compiles (shaderCompile) 40, buffer allocations (fboAlloc) 16.\n- Builds the M5 Max laptop ran today, most counted skips first: fb3a91d, not on main: 316 skips in 40,000 frames (7.9 per 1000); 7c41e2a: 72 skips in 90,000 frames (0.8 per 1000); 7b9d0f3, 15 commits / 9.2 h behind main: 28 skips in 30,000 frames (0.9 per 1000).\n- One build that is not on main, fb3a91d (\"wip: try a second jets buffer\"), holds 76 % of the M5 Max laptop's counted skips today; on main's builds it ran at 0.8 skips per 1000 frames (100 skips in 120,000 frames). Check that main has the problem before you look for its cause.\n\nWhat to do\n1. Check it is still there. Read the build he spoke on before the complaint (fb3a91d: compare it with git log since; a later commit may have fixed it). For the collector's own record of those minutes, run node tools/notes-telemetry.mjs --at \"2026-12-10 16:30\" once (the collector limits its reads in a day: never loop on it). Most of the M5 Max laptop's skips today are on fb3a91d, a build that is not on main: first check that main has the problem.\n2. Reproduce: ~/git0/flush-util/run_remote --host mini -- node tools/repro-episode.mjs 48803 replays that episode headless on the mini (its default; never on the laptop, and never headed); on the device: headless on the mini only, never on the M5 Max laptop itself: ~/git0/flush-util/run_remote --host mini -- node tools/perf/eval-fleet.mjs --filter '3333' --vp 1705x1082 (the laptop's size in tools/lib/devices.mjs), or ~/git0/flush-util/run_remote --host mini -- node tools/jerk-daily/lab/play4x.mjs --device laptop --hash 'k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44'. If no scenario covers this view, add one with the address's hash. Heavy runs go to the mini, never the Intel.\n3. Find the cause and fix it in github.com/yaroslavvb/orbiflow. Build with npm run build. Before a push that changes src/, run node tools/ratchet.mjs --filter '<part of the name of a section your change touches>' on the mini, once for each such section (AGENTS.md: a change may not add a failing check), and npm test. Commit with a Checks: line (what ran, its count, on which devices, what was not tried) and an Answers: line (his note by its time, or its REQUESTS.md entry): .githooks/commit-msg refuses a commit without them.\n4. Verify on that device class (M5 Max laptop): this view with no skips at all and no new pops, and what the note describes gone; give the numbers before and after. The instruments missed it: add or tune a detector that would have caught it, and show it catching the replayed episode. Performance work begins and ends in the telemetry (AGENTS.md): once your build is live and he has used it, set its skips and pops per 1000 frames beside those of the build he spoke on, on the same device and view, and write both numbers in the REQUESTS.md entry.\n5. Cite the note this answers in the commit body (its Answers: line) and in your reply (his rule: a fix always links the original complaint), and end its REQUESTS.md entry with Waiting for his look: the address that opens the fixed view, and the device he spoke from:\n   Note n-1210-163002, Thu 10 Dec 16:30, M5: \"Finchel Nielsen on the laptop, the three three three three disc: when it coasts the jets near the rim smear into a ghost trail.\" https://yaroslavvb.github.io/orbiflow/#k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44\n   This repository is public: quote his words, leaving out anything private in them (a host name, a person's name).\n\nRules for his devices: never unlock a device or type a PIN; never wake a sleeping one; never change a setting (no stay-awake, no refresh-rate switch, no developer options, no caffeinate); never read his browser tabs (never /json/list: open a tab of your own and close it); always adb -s <serial>, and remove any adb reverse or forward you added; never activate, hide or focus other apps; a fresh temporary browser profile, never his; serve a local copy of the page, and never pass skiplog=off or device= (both persist in his storage). Never run a tool on his devices yourself, and never the lab's on-demand run (run.mjs --now) unless his own message asks for it.",
+   "kind": "missed-note",
+   "also": [
+    "red-view"
+   ],
+   "noteIds": [
+    "n-1210-163002"
+   ],
+   "earlierNoteIds": [],
+   "episodes": [
+    48802,
+    48803,
+    48806
+   ],
+   "url": "k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44",
+   "address": "https://yaroslavvb.github.io/orbiflow/#k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44",
+   "build": "fb3a91d"
+  },
+  {
+   "rank": 3,
+   "title": "iPad is red: its worst view, 238 · pebbles · disc, has 8.5 skips per 1000 frames",
+   "devKey": "ipad",
+   "view": "238 · pebbles · disc",
+   "evidence": [
+    "In this view on the M4 iPad Pro today: 8.5 skips per 1000 frames (410 skips in 48,300 frames, 30 pops; target 2, red line 5).",
+    "The M4 iPad Pro is red today: 5.5 skips per 1000 frames over 120,000 frames while you used it (target 2, red line 5).",
+    "What the page blames on the M4 iPad Pro today: the GPU falling behind (gpuBackpressure) 380, script work (cpuJs) 190, shader compiles (shaderCompile) 30.",
+    "The note of Thu 10 Dec 14:05 (build 7c41e2a): \"On the iPad the pebbles flicker when I let go of a drag, the colours jump for one frame.\"",
+    "What the instruments caught of it: one level-of-detail pop around it, but no flicker or colour pop of the kind described",
+    "An earlier note about this view, Tue 8 Dec 10:15: \"On the iPad the pebbles flash white for a frame when the twist slider stops.\" (note n-1208-101530). Its fix 5e1f0b27 has been live since Wed 9 Dec 18:05; a later note named the view again.",
+    "Builds the M4 iPad Pro ran today, most counted skips first: 7c41e2a: 420 skips in 80,000 frames (5.3 per 1000); 7b9d0f3, 15 commits / 9.2 h behind main: 240 skips in 40,000 frames (6.0 per 1000)."
+   ],
+   "prompt": "Make the view 238 · pebbles · disc smooth on the M4 iPad Pro: it is the worst view of a device that is red today. (\"Orbiflow: the state of jerk, daily\", Thu 10 Dec 2026, fix 3.)\n\nWhere to work\n- In a worktree of your own of github.com/yaroslavvb/orbiflow (LESSONS.md: several agent sessions push to main within the hour; never in a checkout another session works in). Read AGENTS.md and DESIGN_PRINCIPLES.md before you change anything.\n\nThe original complaint\n- His note of Thu 10 Dec 14:05, on the M4 iPad Pro, build 7c41e2a: \"On the iPad the pebbles flicker when I let go of a drag, the colours jump for one frame.\" (note n-1210-140518). His view: https://yaroslavvb.github.io/orbiflow/#k=238&print=pebbles&v=0.12_-0.4_0.3_0.9\n  It is not in REQUESTS.md: record it there with its telemetry block first (AGENTS.md: record each ask of his, and link every note with its telemetry before you act on it), under \"## <day>, 14:05, spoken: <a few of his words>\".\n- His earlier note of Tue 8 Dec 10:15 about this view: \"On the iPad the pebbles flash white for a frame when the twist slider stops.\" (note n-1208-101530; its fix 5e1f0b27 is live, and a later note named the view again). His view: https://yaroslavvb.github.io/orbiflow/#k=238&print=pebbles&v=0.12_-0.4_0.3_0.9\n\nWhere\n- Device: M4 iPad Pro (device key ipad; target: at most 2 skips per 1000 frames, red above 5).\n- View: 238 · pebbles · disc\n- His view, which opens that exact view: https://yaroslavvb.github.io/orbiflow/#k=238&print=pebbles&v=0.12_-0.4_0.3_0.9\n- Code: github.com/yaroslavvb/orbiflow (built to docs/index.html).\n\nEvidence\n- In this view on the M4 iPad Pro today: 8.5 skips per 1000 frames (410 skips in 48,300 frames, 30 pops; target 2, red line 5).\n- The M4 iPad Pro is red today: 5.5 skips per 1000 frames over 120,000 frames while you used it (target 2, red line 5).\n- What the page blames on the M4 iPad Pro today: the GPU falling behind (gpuBackpressure) 380, script work (cpuJs) 190, shader compiles (shaderCompile) 30.\n- The note of Thu 10 Dec 14:05 (build 7c41e2a): \"On the iPad the pebbles flicker when I let go of a drag, the colours jump for one frame.\"\n- What the instruments caught of it: one level-of-detail pop around it, but no flicker or colour pop of the kind described\n- An earlier note about this view, Tue 8 Dec 10:15: \"On the iPad the pebbles flash white for a frame when the twist slider stops.\" (note n-1208-101530). Its fix 5e1f0b27 has been live since Wed 9 Dec 18:05; a later note named the view again.\n- Builds the M4 iPad Pro ran today, most counted skips first: 7c41e2a: 420 skips in 80,000 frames (5.3 per 1000); 7b9d0f3, 15 commits / 9.2 h behind main: 240 skips in 40,000 frames (6.0 per 1000).\n\nWhat to do\n1. Check it is still there. Read the build he spoke on before the complaint (7c41e2a: compare it with git log since; a later commit may have fixed it). For the collector's own record of those minutes, run node tools/notes-telemetry.mjs --at \"2026-12-10 14:05\" once (the collector limits its reads in a day: never loop on it).\n2. Reproduce: ~/git0/flush-util/run_remote --host mini -- node tools/repro-episode.mjs 48650 replays that episode headless on the mini (its default; never on the laptop, and never headed); on the device: no run on the M4 iPad Pro itself (no lock check that fails closed exists for it, and a run would open a browser on it). Replay the address at its size, headless on the mini: ~/git0/flush-util/run_remote --host mini -- node tools/jerk-daily/lab/play4x.mjs --device ipad-chrome --hash 'k=238&print=pebbles&v=0.12_-0.4_0.3_0.9'. That is Chromium at the iPad's size: it shows how the page is laid out and moves there, and tells nothing of WebKit's drawing or timing, so say so in your reply. If no scenario covers this view, add one with the address's hash. Heavy runs go to the mini, never the Intel.\n3. Find the cause and fix it in github.com/yaroslavvb/orbiflow. Build with npm run build. Before a push that changes src/, run node tools/ratchet.mjs --filter '<part of the name of a section your change touches>' on the mini, once for each such section (AGENTS.md: a change may not add a failing check), and npm test. Commit with a Checks: line (what ran, its count, on which devices, what was not tried) and an Answers: line (his note by its time, or its REQUESTS.md entry): .githooks/commit-msg refuses a commit without them.\n4. Verify on that device class (M4 iPad Pro): this view with at most 2 skips per 1000 frames and no new pops, and what the note describes gone; give the numbers before and after. Performance work begins and ends in the telemetry (AGENTS.md): once your build is live and he has used it, set its skips and pops per 1000 frames beside those of the build he spoke on, on the same device and view, and write both numbers in the REQUESTS.md entry.\n5. Cite the note this answers in the commit body (its Answers: line) and in your reply (his rule: a fix always links the original complaint), and end its REQUESTS.md entry with Waiting for his look: the address that opens the fixed view, and the device he spoke from:\n   Note n-1210-140518, Thu 10 Dec 14:05, iPad: \"On the iPad the pebbles flicker when I let go of a drag, the colours jump for one frame.\" https://yaroslavvb.github.io/orbiflow/#k=238&print=pebbles&v=0.12_-0.4_0.3_0.9\n   Note n-1208-101530, Tue 8 Dec 10:15: \"On the iPad the pebbles flash white for a frame when the twist slider stops.\" https://yaroslavvb.github.io/orbiflow/#k=238&print=pebbles&v=0.12_-0.4_0.3_0.9\n   This repository is public: quote his words, leaving out anything private in them (a host name, a person's name).\n\nRules for his devices: never unlock a device or type a PIN; never wake a sleeping one; never change a setting (no stay-awake, no refresh-rate switch, no developer options, no caffeinate); never read his browser tabs (never /json/list: open a tab of your own and close it); always adb -s <serial>, and remove any adb reverse or forward you added; never activate, hide or focus other apps; a fresh temporary browser profile, never his; serve a local copy of the page, and never pass skiplog=off or device= (both persist in his storage). Never run a tool on his devices yourself, and never the lab's on-demand run (run.mjs --now) unless his own message asks for it.",
+   "kind": "red-view",
+   "also": [],
+   "noteIds": [
+    "n-1210-140518"
+   ],
+   "earlierNoteIds": [
+    "n-1208-101530"
+   ],
+   "episodes": [
+    48650,
+    48651
+   ],
+   "url": "k=238&print=pebbles&v=0.12_-0.4_0.3_0.9",
+   "address": "https://yaroslavvb.github.io/orbiflow/#k=238&print=pebbles&v=0.12_-0.4_0.3_0.9",
+   "build": "7c41e2a"
+  },
+  {
+   "rank": 4,
+   "title": "Pixel 10 is red: its worst view, 4∗2 · jets · plane, has 50.0 skips per 1000 frames",
+   "devKey": "pixel10",
+   "view": "4*2 · jets · plane",
+   "evidence": [
+    "In this view on the Pixel 10 Pro XL today: 50.0 skips per 1000 frames (700 skips in 14,000 frames, 21 pops; target 10, red line 15).",
+    "The Pixel 10 Pro XL is red today: a jerk note about it was missed by the instruments; 42.8 skips per 1000 frames over 32,000 frames while you used it (target 10, red line 15).",
+    "What the page blames on the Pixel 10 Pro XL today: the GPU falling behind (gpuBackpressure) 820, script work (cpuJs) 410, no cause recorded (unattributed) 140.",
+    "Builds the Pixel 10 Pro XL ran today, most counted skips first: 7c41e2a: 820 skips in 20,000 frames (41.0 per 1000); 9a0b1c2, not on main (not in the repository): 550 skips in 12,000 frames (45.8 per 1000)."
+   ],
+   "prompt": "Make the view 4*2 · jets · plane smooth on the Pixel 10 Pro XL: it is the worst view of a device that is red today. (\"Orbiflow: the state of jerk, daily\", Thu 10 Dec 2026, fix 4.)\n\nWhere to work\n- In a worktree of your own of github.com/yaroslavvb/orbiflow (LESSONS.md: several agent sessions push to main within the hour; never in a checkout another session works in). Read AGENTS.md and DESIGN_PRINCIPLES.md before you change anything.\n\nThe original complaint\n- No note of his names this view: the complaint is this entry of \"Orbiflow: the state of jerk, daily\" (Thu 10 Dec 2026, fix 4), from the telemetry of his use.\n\nWhere\n- Device: Pixel 10 Pro XL (device key pixel10; target: at most 10 skips per 1000 frames, red above 15).\n- View: 4*2 · jets · plane\n- His view, which opens that exact view: https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08\n- Code: github.com/yaroslavvb/orbiflow (built to docs/index.html).\n\nEvidence\n- In this view on the Pixel 10 Pro XL today: 50.0 skips per 1000 frames (700 skips in 14,000 frames, 21 pops; target 10, red line 15).\n- The Pixel 10 Pro XL is red today: a jerk note about it was missed by the instruments; 42.8 skips per 1000 frames over 32,000 frames while you used it (target 10, red line 15).\n- What the page blames on the Pixel 10 Pro XL today: the GPU falling behind (gpuBackpressure) 820, script work (cpuJs) 410, no cause recorded (unattributed) 140.\n- Builds the Pixel 10 Pro XL ran today, most counted skips first: 7c41e2a: 820 skips in 20,000 frames (41.0 per 1000); 9a0b1c2, not on main (not in the repository): 550 skips in 12,000 frames (45.8 per 1000).\n\nWhat to do\n1. Find the episodes: the day's telemetry is in ~/drive.unsynced/artifacts/orbiflow-jerk-daily/days/2026-12-10/telemetry.jsonl (one episode per line); take the lines with devKey \"pixel10\" and view \"4*2 · jets · plane\", most counted skips first, and compare their build with git log since.\n2. Reproduce: ~/git0/flush-util/run_remote --host mini -- node tools/repro-episode.mjs <id of one of those episodes> replays that episode headless on the mini (its default; never on the laptop, and never headed); on the device: on the Pixel 10 Pro XL itself only when he asks for it in his own message: the lab's on-demand run (node tools/jerk-daily/run.mjs --now --device pixel10 --hash 'k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08', which keeps every gate and refuses while he is using any of his devices; it runs only the device code he approved, on a phone that has had its attended first run; it is watch only, so it reproduces Play and what moves by itself, never a drag, a pinch or a slider; and it records SurfaceFlinger's own record of the screen, the phone's counter outside the page). Without his word, replay the address at the phone's size, headless on the mini: ~/git0/flush-util/run_remote --host mini -- node tools/jerk-daily/lab/play4x.mjs --device pixel-10 --hash 'k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08'. If no scenario covers this view, add one with the address's hash. Heavy runs go to the mini, never the Intel.\n3. Find the cause and fix it in github.com/yaroslavvb/orbiflow. Build with npm run build. Before a push that changes src/, run node tools/ratchet.mjs --filter '<part of the name of a section your change touches>' on the mini, once for each such section (AGENTS.md: a change may not add a failing check), and npm test. Commit with a Checks: line (what ran, its count, on which devices, what was not tried) and an Answers: line (his note by its time, or its REQUESTS.md entry): .githooks/commit-msg refuses a commit without them.\n4. Verify on that device class (Pixel 10 Pro XL): this view with at most 10 skips per 1000 frames and no new pops; give the numbers before and after. Performance work begins and ends in the telemetry (AGENTS.md): once your build is live and he has used it, set its skips and pops per 1000 frames beside those of the build he spoke on, on the same device and view, and write both numbers in the REQUESTS.md entry.\n5. Cite the complaint in the commit body (its Answers: line) and in your reply (his rule: a fix always links the original complaint): no note named this view, so name this entry of \"Orbiflow: the state of jerk, daily\" (Thu 10 Dec 2026, fix 4) and the page address, and any later note about this view.\n\nRules for his devices: never unlock a device or type a PIN; never wake a sleeping one; never change a setting (no stay-awake, no refresh-rate switch, no developer options, no caffeinate); never read his browser tabs (never /json/list: open a tab of your own and close it); always adb -s <serial>, and remove any adb reverse or forward you added; never activate, hide or focus other apps; a fresh temporary browser profile, never his; serve a local copy of the page, and never pass skiplog=off or device= (both persist in his storage). Never run a tool on his devices yourself, and never the lab's on-demand run (run.mjs --now) unless his own message asks for it.",
+   "kind": "red-view",
+   "also": [],
+   "noteIds": [],
+   "earlierNoteIds": [],
+   "episodes": [],
+   "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08",
+   "address": "https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08",
+   "build": "7c41e2a"
+  },
+  {
+   "rank": 5,
+   "title": "M5: 4∗2 · jets · plane got worse, 2.0 skips per 1000 frames against a 7-day median of 0.4",
+   "devKey": "m5",
+   "view": "4*2 · jets · plane",
+   "evidence": [
+    "Got worse in this view: 2.0 skips per 1000 frames today against a median of 0.4 on 3 of the 7 days before (61,200 frames today).",
+    "The note of Thu 10 Dec 09:12 (build 7b9d0f3, 15 commits / 9.2 h behind main): \"On the laptop the four star two jets stutter when I drag slowly, little hitches every second or so.\"",
+    "What the instruments saw: 23 counted skips in 2,960 frames over the 3 episodes around it (the GPU falling behind 17, script work 6)",
+    "Builds the M5 Max laptop ran today, most counted skips first: fb3a91d, not on main: 316 skips in 40,000 frames (7.9 per 1000); 7c41e2a: 72 skips in 90,000 frames (0.8 per 1000); 7b9d0f3, 15 commits / 9.2 h behind main: 28 skips in 30,000 frames (0.9 per 1000).",
+    "One build that is not on main, fb3a91d (\"wip: try a second jets buffer\"), holds 76 % of the M5 Max laptop's counted skips today; on main's builds it ran at 0.8 skips per 1000 frames (100 skips in 120,000 frames). Check that main has the problem before you look for its cause."
+   ],
+   "prompt": "Find and undo what made the view 4*2 · jets · plane worse on the M5 Max laptop. (\"Orbiflow: the state of jerk, daily\", Thu 10 Dec 2026, fix 5.)\n\nWhere to work\n- In a worktree of your own of github.com/yaroslavvb/orbiflow (LESSONS.md: several agent sessions push to main within the hour; never in a checkout another session works in). Read AGENTS.md and DESIGN_PRINCIPLES.md before you change anything.\n\nThe original complaint\n- His note of Thu 10 Dec 09:12, on the M5 Max laptop, build 7b9d0f3, 15 commits / 9.2 h behind main: \"On the laptop the four star two jets stutter when I drag slowly, little hitches every second or so.\" (note n-1210-091204). His view: https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08\n  It is not in REQUESTS.md: record it there with its telemetry block first (AGENTS.md: record each ask of his, and link every note with its telemetry before you act on it), under \"## <day>, 09:12, spoken: <a few of his words>\".\n\nWhere\n- Device: M5 Max laptop (device key m5; target: no skips at all, red above 2).\n- View: 4*2 · jets · plane\n- His view, which opens that exact view: https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08\n- Code: github.com/yaroslavvb/orbiflow (built to docs/index.html).\n\nEvidence\n- Got worse in this view: 2.0 skips per 1000 frames today against a median of 0.4 on 3 of the 7 days before (61,200 frames today).\n- The note of Thu 10 Dec 09:12 (build 7b9d0f3, 15 commits / 9.2 h behind main): \"On the laptop the four star two jets stutter when I drag slowly, little hitches every second or so.\"\n- What the instruments saw: 23 counted skips in 2,960 frames over the 3 episodes around it (the GPU falling behind 17, script work 6)\n- Builds the M5 Max laptop ran today, most counted skips first: fb3a91d, not on main: 316 skips in 40,000 frames (7.9 per 1000); 7c41e2a: 72 skips in 90,000 frames (0.8 per 1000); 7b9d0f3, 15 commits / 9.2 h behind main: 28 skips in 30,000 frames (0.9 per 1000).\n- One build that is not on main, fb3a91d (\"wip: try a second jets buffer\"), holds 76 % of the M5 Max laptop's counted skips today; on main's builds it ran at 0.8 skips per 1000 frames (100 skips in 120,000 frames). Check that main has the problem before you look for its cause.\n\nWhat to do\n1. Check it is still there. Read the build he spoke on before the complaint (7b9d0f3: compare it with git log since; a later commit may have fixed it). For the collector's own record of those minutes, run node tools/notes-telemetry.mjs --at \"2026-12-10 09:12\" once (the collector limits its reads in a day: never loop on it). Most of the M5 Max laptop's skips today are on fb3a91d, a build that is not on main: first check that main has the problem.\n2. Reproduce: ~/git0/flush-util/run_remote --host mini -- node tools/repro-episode.mjs 48108 replays that episode headless on the mini (its default; never on the laptop, and never headed); on the device: headless on the mini only, never on the M5 Max laptop itself: ~/git0/flush-util/run_remote --host mini -- node tools/perf/eval-fleet.mjs --filter '4\\*2' --vp 1705x1082 (the laptop's size in tools/lib/devices.mjs), or ~/git0/flush-util/run_remote --host mini -- node tools/jerk-daily/lab/play4x.mjs --device laptop --hash 'k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08'. If no scenario covers this view, add one with the address's hash. Heavy runs go to the mini, never the Intel.\n3. Find the cause and fix it in github.com/yaroslavvb/orbiflow. Build with npm run build. Before a push that changes src/, run node tools/ratchet.mjs --filter '<part of the name of a section your change touches>' on the mini, once for each such section (AGENTS.md: a change may not add a failing check), and npm test. Commit with a Checks: line (what ran, its count, on which devices, what was not tried) and an Answers: line (his note by its time, or its REQUESTS.md entry): .githooks/commit-msg refuses a commit without them.\n4. Verify on that device class (M5 Max laptop): this view with no skips at all and no new pops, and what the note describes gone; give the numbers before and after. Performance work begins and ends in the telemetry (AGENTS.md): once your build is live and he has used it, set its skips and pops per 1000 frames beside those of the build he spoke on, on the same device and view, and write both numbers in the REQUESTS.md entry.\n5. Cite the note this answers in the commit body (its Answers: line) and in your reply (his rule: a fix always links the original complaint), and end its REQUESTS.md entry with Waiting for his look: the address that opens the fixed view, and the device he spoke from:\n   Note n-1210-091204, Thu 10 Dec 09:12, M5: \"On the laptop the four star two jets stutter when I drag slowly, little hitches every second or so.\" https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08\n   This repository is public: quote his words, leaving out anything private in them (a host name, a person's name).\n\nRules for his devices: never unlock a device or type a PIN; never wake a sleeping one; never change a setting (no stay-awake, no refresh-rate switch, no developer options, no caffeinate); never read his browser tabs (never /json/list: open a tab of your own and close it); always adb -s <serial>, and remove any adb reverse or forward you added; never activate, hide or focus other apps; a fresh temporary browser profile, never his; serve a local copy of the page, and never pass skiplog=off or device= (both persist in his storage). Never run a tool on his devices yourself, and never the lab's on-demand run (run.mjs --now) unless his own message asks for it.",
+   "kind": "regression",
+   "also": [],
+   "noteIds": [
+    "n-1210-091204"
+   ],
+   "earlierNoteIds": [],
+   "episodes": [
+    48107,
+    48108,
+    48110
+   ],
+   "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08",
+   "address": "https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08",
+   "build": "fb3a91d"
+  },
+  {
+   "rank": 6,
+   "title": "Pixel 9 is amber: its worst view, 4∗2 · jets · plane, has 5.4 skips per 1000 frames",
+   "devKey": "pixel9",
+   "view": "4*2 · jets · plane",
+   "evidence": [
+    "In this view on the Pixel 9 Pro XL today: 5.4 skips per 1000 frames (650 skips in 120,000 frames, 12 pops; target 5, red line 8).",
+    "The Pixel 9 Pro XL is amber today: 5.3 skips per 1000 frames over 210,000 frames while you used it (target 5, red line 8).",
+    "What the page blames on the Pixel 9 Pro XL today: the GPU falling behind (gpuBackpressure) 610, uneven input (inputCadence) 260, script work (cpuJs) 180.",
+    "The note of Thu 10 Dec 23:05 (build e5d2c07, rebased onto main as a3c9e1f, 6 commits / 3.1 h behind main): \"On the Pixel 9 the four star two jets judder while it plays, small but steady.\"",
+    "What the instruments saw: 41 counted skips in 7,900 frames over the 2 episodes around it (the GPU falling behind 30, uneven input 11)",
+    "Builds the Pixel 9 Pro XL ran today, most counted skips first: e5d2c07, rebased onto main as a3c9e1f, 6 commits / 3.1 h behind main: 800 skips in 150,000 frames (5.3 per 1000); 7b9d0f3, 15 commits / 9.2 h behind main: 313 skips in 60,000 frames (5.2 per 1000)."
+   ],
+   "prompt": "Bring the view 4*2 · jets · plane on the Pixel 9 Pro XL to its target. (\"Orbiflow: the state of jerk, daily\", Thu 10 Dec 2026, fix 6.)\n\nWhere to work\n- In a worktree of your own of github.com/yaroslavvb/orbiflow (LESSONS.md: several agent sessions push to main within the hour; never in a checkout another session works in). Read AGENTS.md and DESIGN_PRINCIPLES.md before you change anything.\n\nThe original complaint\n- His note of Thu 10 Dec 23:05, on the Pixel 9 Pro XL, build e5d2c07, rebased onto main as a3c9e1f, 6 commits / 3.1 h behind main: \"On the Pixel 9 the four star two jets judder while it plays, small but steady.\" (note n-1210-230512). His view: https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08\n  It is not in REQUESTS.md: record it there with its telemetry block first (AGENTS.md: record each ask of his, and link every note with its telemetry before you act on it), under \"## <day>, 23:05, spoken: <a few of his words>\".\n\nWhere\n- Device: Pixel 9 Pro XL (device key pixel9; target: at most 5 skips per 1000 frames, red above 8).\n- View: 4*2 · jets · plane\n- His view, which opens that exact view: https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08\n- Code: github.com/yaroslavvb/orbiflow (built to docs/index.html).\n\nEvidence\n- In this view on the Pixel 9 Pro XL today: 5.4 skips per 1000 frames (650 skips in 120,000 frames, 12 pops; target 5, red line 8).\n- The Pixel 9 Pro XL is amber today: 5.3 skips per 1000 frames over 210,000 frames while you used it (target 5, red line 8).\n- What the page blames on the Pixel 9 Pro XL today: the GPU falling behind (gpuBackpressure) 610, uneven input (inputCadence) 260, script work (cpuJs) 180.\n- The note of Thu 10 Dec 23:05 (build e5d2c07, rebased onto main as a3c9e1f, 6 commits / 3.1 h behind main): \"On the Pixel 9 the four star two jets judder while it plays, small but steady.\"\n- What the instruments saw: 41 counted skips in 7,900 frames over the 2 episodes around it (the GPU falling behind 30, uneven input 11)\n- Builds the Pixel 9 Pro XL ran today, most counted skips first: e5d2c07, rebased onto main as a3c9e1f, 6 commits / 3.1 h behind main: 800 skips in 150,000 frames (5.3 per 1000); 7b9d0f3, 15 commits / 9.2 h behind main: 313 skips in 60,000 frames (5.2 per 1000).\n\nWhat to do\n1. Check it is still there. Read the build he spoke on before the complaint (e5d2c07: compare it with git log since; a later commit may have fixed it). For the collector's own record of those minutes, run node tools/notes-telemetry.mjs --at \"2026-12-10 23:05\" once (the collector limits its reads in a day: never loop on it).\n2. Reproduce: ~/git0/flush-util/run_remote --host mini -- node tools/repro-episode.mjs 49301 replays that episode headless on the mini (its default; never on the laptop, and never headed); on the device: on the Pixel 9 Pro XL itself only when he asks for it in his own message: the lab's on-demand run (node tools/jerk-daily/run.mjs --now --device pixel9 --hash 'k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08', which keeps every gate and refuses while he is using any of his devices; it runs only the device code he approved, on a phone that has had its attended first run; it is watch only, so it reproduces Play and what moves by itself, never a drag, a pinch or a slider; and it records SurfaceFlinger's own record of the screen, the phone's counter outside the page). Without his word, replay the address at the phone's size, headless on the mini: ~/git0/flush-util/run_remote --host mini -- node tools/jerk-daily/lab/play4x.mjs --device pixel-9 --hash 'k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08'. If no scenario covers this view, add one with the address's hash. Heavy runs go to the mini, never the Intel.\n3. Find the cause and fix it in github.com/yaroslavvb/orbiflow. Build with npm run build. Before a push that changes src/, run node tools/ratchet.mjs --filter '<part of the name of a section your change touches>' on the mini, once for each such section (AGENTS.md: a change may not add a failing check), and npm test. Commit with a Checks: line (what ran, its count, on which devices, what was not tried) and an Answers: line (his note by its time, or its REQUESTS.md entry): .githooks/commit-msg refuses a commit without them.\n4. Verify on that device class (Pixel 9 Pro XL): this view with at most 5 skips per 1000 frames and no new pops, and what the note describes gone; give the numbers before and after. Performance work begins and ends in the telemetry (AGENTS.md): once your build is live and he has used it, set its skips and pops per 1000 frames beside those of the build he spoke on, on the same device and view, and write both numbers in the REQUESTS.md entry.\n5. Cite the note this answers in the commit body (its Answers: line) and in your reply (his rule: a fix always links the original complaint), and end its REQUESTS.md entry with Waiting for his look: the address that opens the fixed view, and the device he spoke from:\n   Note n-1210-230512, Thu 10 Dec 23:05, Pixel 9: \"On the Pixel 9 the four star two jets judder while it plays, small but steady.\" https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08\n   This repository is public: quote his words, leaving out anything private in them (a host name, a person's name).\n\nRules for his devices: never unlock a device or type a PIN; never wake a sleeping one; never change a setting (no stay-awake, no refresh-rate switch, no developer options, no caffeinate); never read his browser tabs (never /json/list: open a tab of your own and close it); always adb -s <serial>, and remove any adb reverse or forward you added; never activate, hide or focus other apps; a fresh temporary browser profile, never his; serve a local copy of the page, and never pass skiplog=off or device= (both persist in his storage). Never run a tool on his devices yourself, and never the lab's on-demand run (run.mjs --now) unless his own message asks for it.",
+   "kind": "amber-view",
+   "also": [],
+   "noteIds": [
+    "n-1210-230512"
+   ],
+   "earlierNoteIds": [],
+   "episodes": [
+    49301,
+    49302
+   ],
+   "url": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08",
+   "address": "https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08",
+   "build": "e5d2c07"
+  }
+ ],
+ "excluded": {
+  "hiding": {
+   "episodes": 37,
+   "frames": 0,
+   "skips": 142,
+   "label": "the last second before the page was hidden or closed (a switch to another tab or app), not seen",
+   "devices": {
+    "m5": 88,
+    "ipad": 31,
+    "pixel10": 23
+   }
+  },
+  "asleep": {
+   "episodes": 21,
+   "frames": 6300,
+   "skips": 18,
+   "label": "the page had put itself to sleep (its window unfocused and idle for 5 minutes), so nobody was watching",
+   "devices": {
+    "m5": 18
+   }
+  }
+ },
+ "pages": {
+  "split": "page",
+  "head": "orbiflow",
+  "census": {
+   "orbiflow": 412,
+   "old": 9,
+   "unknown": 0
+  }
+ },
+ "labs": [
+  {
+   "target": "m5",
+   "machine": "M5 Max laptop",
+   "ranAt": "2026-12-11T12:30:00.000Z",
+   "build": "c81f0a2",
+   "reached": true,
+   "why": "",
+   "scenarios": [
+    {
+     "id": "cell-3333-jets-disc-ambient",
+     "view": "3333 · jets · disc",
+     "act": "ambient",
+     "frames": 3600,
+     "skips": 9,
+     "costP50Ms": 4.1,
+     "costP95Ms": 9.8,
+     "pops": 1,
+     "errors": [],
+     "note": "the rim jets cost the most"
+    },
+    {
+     "id": "cell-42-jets-plane-drag",
+     "view": "4*2 · jets · plane",
+     "act": "drag",
+     "frames": 3600,
+     "skips": 2,
+     "costP50Ms": 3.6,
+     "costP95Ms": 7.9,
+     "pops": 0,
+     "errors": [],
+     "note": ""
+    },
+    {
+     "id": "cell-238c-jets-uhp-fling",
+     "view": "*238c · jets · uhp",
+     "act": "fling",
+     "frames": 3600,
+     "skips": 0,
+     "costP50Ms": 3.9,
+     "costP95Ms": 7.4,
+     "pops": 0,
+     "errors": [],
+     "note": ""
+    },
+    {
+     "id": "cell-238-pebbles-disc-release",
+     "view": "238 · pebbles · disc",
+     "act": "release",
+     "frames": 3600,
+     "skips": 1,
+     "costP50Ms": 3.2,
+     "costP95Ms": 6.6,
+     "pops": 0,
+     "errors": [],
+     "note": ""
+    },
+    {
+     "id": "cell-42-jets-plane-play",
+     "view": "4*2 · jets · plane",
+     "act": "play",
+     "frames": 3600,
+     "skips": 0,
+     "costP50Ms": 3.4,
+     "costP95Ms": 6.9,
+     "pops": 0,
+     "errors": [],
+     "note": ""
+    },
+    {
+     "id": "cell-22i-jets-ring-pinch",
+     "view": "22∞ · jets · ring",
+     "act": "pinch",
+     "frames": 3600,
+     "skips": 0,
+     "costP50Ms": 3.1,
+     "costP95Ms": 6.2,
+     "pops": 0,
+     "errors": [],
+     "note": ""
+    }
+   ],
+   "load": {
+    "before": [
+     1.2,
+     1.4,
+     1.5
+    ],
+    "after": [
+     2,
+     1.7,
+     1.6
+    ]
+   },
+   "night": "2026-12-11"
+  },
+  {
+   "target": "mini",
+   "machine": "M4 mini",
+   "ranAt": "2026-12-11T11:20:00.000Z",
+   "build": "c81f0a2",
+   "reached": true,
+   "why": "",
+   "headless": true,
+   "costOnly": true,
+   "scenarios": [
+    {
+     "id": "disc-3333-jets-ambient",
+     "view": "3333 · jets · disc",
+     "act": "ambient",
+     "frames": 180,
+     "skips": null,
+     "costP50Ms": 6.2,
+     "costP95Ms": 11,
+     "pops": 0,
+     "errors": [],
+     "note": ""
+    },
+    {
+     "id": "uhp-23i-chain-fling",
+     "view": "23∞ · chain · uhp",
+     "act": "fling",
+     "frames": 180,
+     "skips": null,
+     "costP50Ms": 6,
+     "costP95Ms": 11.2,
+     "pops": 0,
+     "errors": [],
+     "note": ""
+    },
+    {
+     "id": "plane-42-jets-drag",
+     "view": "4*2 · jets · plane",
+     "act": "drag",
+     "frames": 180,
+     "skips": null,
+     "costP50Ms": 9.8,
+     "costP95Ms": 18.4,
+     "pops": 1,
+     "errors": [],
+     "note": "the second buffer doubles the cost of a drag"
+    },
+    {
+     "id": "surf-3333-orbit",
+     "view": "3333 · surface",
+     "act": "orbit",
+     "frames": 180,
+     "skips": null,
+     "costP50Ms": 8.1,
+     "costP95Ms": 15,
+     "pops": 0,
+     "errors": [],
+     "note": ""
+    },
+    {
+     "id": "twist-3333-chain",
+     "view": "3333 · chain · disc",
+     "act": "twist slider",
+     "frames": 180,
+     "skips": null,
+     "costP50Ms": 6.6,
+     "costP95Ms": 12.1,
+     "pops": 0,
+     "errors": [],
+     "note": ""
+    },
+    {
+     "id": "cut-join-3333",
+     "view": "3333 · chain · disc",
+     "act": "cut and join",
+     "frames": 180,
+     "skips": null,
+     "costP50Ms": 9.9,
+     "costP95Ms": 18.4,
+     "pops": 0,
+     "errors": [],
+     "note": ""
+    }
+   ],
+   "checks": {
+    "failing": 84,
+    "total": 1460,
+    "failingNames": [
+     "jets 3333: holds still under a slider",
+     "chain 3*3: frame cost under its budget",
+     "pebbles 532: no drift after a turn",
+     "clocks 4*2: tile whole under deformation",
+     "ripples 237: reset returns home",
+     "surface 2223: colour symmetry kept",
+     "unfold 22i: address round-trip",
+     "cards *442: no jump at the end of a drag",
+     "kernel 24i: the field stays finite",
+     "hash *238c: no jump at the end of a drag",
+     "jets 4*2: the field stays finite",
+     "chain 237: holds still under a slider",
+     "pebbles 2223: frame cost under its budget",
+     "clocks 22i: no drift after a turn",
+     "ripples *442: tile whole under deformation",
+     "surface 24i: reset returns home",
+     "unfold *238c: colour symmetry kept",
+     "cards 3333: address round-trip",
+     "kernel 3*3: colour symmetry kept",
+     "hash 532: address round-trip",
+     "jets 22i: no jump at the end of a drag",
+     "chain *442: the field stays finite",
+     "pebbles 24i: holds still under a slider",
+     "clocks *238c: frame cost under its budget",
+     "ripples 3333: no drift after a turn",
+     "surface 3*3: tile whole under deformation",
+     "unfold 532: reset returns home",
+     "cards 4*2: tile whole under deformation",
+     "kernel 237: reset returns home",
+     "hash 2223: colour symmetry kept",
+     "jets *238c: address round-trip",
+     "chain 3333: no jump at the end of a drag",
+     "pebbles 3*3: the field stays finite",
+     "clocks 532: holds still under a slider",
+     "ripples 4*2: frame cost under its budget",
+     "surface 237: no drift after a turn",
+     "unfold 2223: frame cost under its budget",
+     "cards 22i: no drift after a turn",
+     "kernel *442: tile whole under deformation",
+     "hash 24i: reset returns home",
+     "jets 532: colour symmetry kept",
+     "chain 4*2: address round-trip",
+     "pebbles 237: no jump at the end of a drag",
+     "clocks 2223: the field stays finite",
+     "ripples 22i: holds still under a slider",
+     "surface *442: the field stays finite",
+     "unfold 24i: holds still under a slider",
+     "cards *238c: frame cost under its budget",
+     "kernel 3333: no drift after a turn",
+     "hash 3*3: tile whole under deformation",
+     "pebbles *442: address round-trip",
+     "clocks 24i: no jump at the end of a drag",
+     "ripples *238c: address round-trip",
+     "surface 3333: no jump at the end of a drag",
+     "unfold 3*3: the field stays finite",
+     "cards 532: holds still under a slider",
+     "kernel 4*2: frame cost under its budget",
+     "hash 237: no drift after a turn",
+     "jets 24i: tile whole under deformation",
+     "chain *238c: reset returns home",
+     "pebbles 3333: colour symmetry kept",
+     "clocks 3*3: reset returns home",
+     "ripples 532: colour symmetry kept",
+     "surface 4*2: address round-trip",
+     "unfold 237: no jump at the end of a drag",
+     "cards 2223: the field stays finite",
+     "kernel 22i: holds still under a slider",
+     "hash *442: frame cost under its budget",
+     "jets 3*3: no drift after a turn",
+     "chain 532: tile whole under deformation",
+     "pebbles 4*2: no drift after a turn",
+     "clocks 237: tile whole under deformation",
+     "ripples 2223: reset returns home",
+     "surface 22i: colour symmetry kept",
+     "unfold *442: address round-trip",
+     "cards 24i: no jump at the end of a drag",
+     "kernel *238c: the field stays finite",
+     "hash 3333: holds still under a slider",
+     "jets 237: frame cost under its budget",
+     "chain 2223: holds still under a slider",
+     "pebbles 22i: frame cost under its budget",
+     "clocks *442: no drift after a turn",
+     "ripples 24i: tile whole under deformation",
+     "surface *238c: reset returns home"
+    ],
+    "prevFailing": 52
+   },
+   "load": {
+    "before": [
+     0.8,
+     1.1,
+     1.3
+    ],
+    "after": [
+     2.1,
+     1.6,
+     1.4
+    ]
+   },
+   "night": "2026-12-11"
+  },
+  {
+   "target": "pixel9",
+   "machine": "Pixel 9 Pro XL",
+   "ranAt": "2026-12-11T12:31:00.000Z",
+   "build": "c81f0a2",
+   "reached": false,
+   "why": "screen off since 05:10: the lab never wakes a phone",
+   "scenarios": [],
+   "night": "2026-12-11"
+  }
+ ],
+ "labPrev": {
+  "mini": {
+   "date": "2026-12-09",
+   "build": null,
+   "costs": {
+    "disc-3333-jets-ambient": {
+     "p50": 5.1,
+     "p95": 9.6
+    },
+    "uhp-23i-chain-fling": {
+     "p50": 6.1,
+     "p95": 11
+    },
+    "plane-42-jets-drag": {
+     "p50": 7.4,
+     "p95": 13.9
+    },
+    "surf-3333-orbit": {
+     "p50": 8.9,
+     "p95": 15.8
+    },
+    "twist-3333-chain": {
+     "p50": 6.6,
+     "p95": 12
+    }
+   }
+  }
+ },
+ "recheck": [
+  {
+   "reSeenBuild": null,
+   "reopenedBy": null,
+   "liveDev": "m5",
+   "category": "jerk",
+   "noteId": "n-1207-171903",
+   "noteTs": 1796692740000,
+   "notePt": "2026-12-07 17:19",
+   "text": "The chain on the laptop jumps in the two two two three disc when the Unfold starts.",
+   "devKey": "m5",
+   "view": "2223 · chain",
+   "sig": "2223",
+   "print": "chain",
+   "fixCommit": "e19a7c33",
+   "fixSha": "e19a7c3397e05c68c000c35dc72d1649efe3e58d",
+   "fixTs": 1796751900000,
+   "fixSubject": "Unfold starts from the tile as drawn",
+   "liveTs": 1796757000000,
+   "status": "waiting",
+   "reSeenTs": null,
+   "link": "https://yaroslavvb.github.io/orbiflow/#k=2223&print=chain",
+   "why": "live since 11:10 (first on the M5 laptop); no attended episode in 2223 · chain on the M5 laptop on a build that holds it",
+   "page": "orbiflow"
+  },
+  {
+   "reSeenBuild": null,
+   "reopenedBy": null,
+   "liveDev": "pixel9",
+   "category": "jerk",
+   "noteId": "n-1208-224410",
+   "noteTs": 1796798640000,
+   "notePt": "2026-12-08 22:44",
+   "text": "On the Pixel 10 the twenty two infinity chain skips when I pinch to zoom.",
+   "devKey": "pixel10",
+   "view": "22∞ · chain",
+   "sig": "22∞",
+   "print": "chain",
+   "fixCommit": "0c93f5a2",
+   "fixSha": "0c93f5a23552004789867012ebfb9ab23b34b772",
+   "fixTs": 1796844000000,
+   "fixSubject": "A pinch reuses the chain buffers",
+   "liveTs": 1796850120000,
+   "status": "waiting",
+   "reSeenTs": null,
+   "link": "https://yaroslavvb.github.io/orbiflow/#k=22i&print=chain&z=2.1",
+   "why": "live since 13:02 (first on the Pixel 9 Pro XL); no attended episode in 22∞ · chain on the Pixel 10 Pro XL on a build that holds it",
+   "page": "orbiflow"
+  },
+  {
+   "reSeenBuild": null,
+   "reopenedBy": null,
+   "liveDev": "m5",
+   "category": "jerk",
+   "noteId": "n-1209-093355",
+   "noteTs": 1796837580000,
+   "notePt": "2026-12-09 09:33",
+   "text": "iPad, three star three: a one-frame jump when the Play loop wraps around.",
+   "devKey": "ipad",
+   "view": "3*3 · jets",
+   "sig": "3*3",
+   "print": "jets",
+   "fixCommit": "f2b6d810",
+   "fixSha": "f2b6d810f4f6fb2693c6b0e2b20192b77e9d8335",
+   "fixTs": 1796853600000,
+   "fixSubject": "Play wraps on the same frame",
+   "liveTs": 1796859000000,
+   "status": "waiting",
+   "reSeenTs": null,
+   "link": "https://yaroslavvb.github.io/orbiflow/#k=3*3&print=jets&v=1.5_2.5_0",
+   "why": "live since 15:30 (first on the M5 laptop); no attended episode in 3*3 · jets on the M4 iPad Pro on a build that holds it",
+   "page": "orbiflow"
+  },
+  {
+   "reSeenBuild": null,
+   "reopenedBy": null,
+   "liveDev": "m5",
+   "category": "jerk",
+   "noteId": "n-1209-153012",
+   "noteTs": 1796859000000,
+   "notePt": "2026-12-09 15:30",
+   "text": "Twenty four infinity on the laptop: the jets stall for a beat when I let go of a fast drag.",
+   "devKey": "m5",
+   "view": "24∞ · jets",
+   "sig": "24∞",
+   "print": "jets",
+   "fixCommit": "d4e8a1f0",
+   "fixSha": "d4e8a1f0a07801f35e9c465b09d1c124cde95d80",
+   "fixTs": 1796897400000,
+   "fixSubject": "A released drag hands over to the flow in one frame",
+   "liveTs": 1796920860000,
+   "status": "waiting",
+   "reSeenTs": null,
+   "link": "https://yaroslavvb.github.io/orbiflow/#k=24i&print=jets&v=0_1.2_0.4_0.7",
+   "why": "live since 08:41 (first on the M5 laptop); no attended episode in 24∞ · jets on the M5 laptop on a build that holds it",
+   "page": "orbiflow"
+  },
+  {
+   "reSeenBuild": null,
+   "reopenedBy": null,
+   "liveDev": "pixel9",
+   "category": "jerk",
+   "noteId": "n-1209-201145",
+   "noteTs": 1796875860000,
+   "notePt": "2026-12-09 20:11",
+   "text": "Pixel 9, star infinity infinity ring: the flow hitches every few seconds while it plays.",
+   "devKey": "pixel9",
+   "view": "*∞∞ · jets",
+   "sig": "*∞∞",
+   "print": "jets",
+   "fixCommit": "b7c2e9d4",
+   "fixSha": "b7c2e9d4bfb864a51599a9843c8e93f6ee67bd05",
+   "fixTs": 1796925900000,
+   "fixSubject": "The ring flow keeps a steady step",
+   "liveTs": 1796934600000,
+   "status": "waiting",
+   "reSeenTs": null,
+   "link": "https://yaroslavvb.github.io/orbiflow/#k=*ii&print=jets&eye=-1.1_0.2_1_0.3",
+   "why": "live since 12:30 (first on the Pixel 9 Pro XL); no attended episode in *∞∞ · jets on the Pixel 9 Pro XL on a build that holds it",
+   "page": "orbiflow"
+  },
+  {
+   "reSeenBuild": "7c41e2a",
+   "reopenedBy": {
+    "noteId": "n-1210-140518",
+    "ts": 1796940300000,
+    "pt": "2026-12-10 14:05"
+   },
+   "liveDev": "ipad",
+   "category": "visual",
+   "noteId": "n-1208-101530",
+   "noteTs": 1796753700000,
+   "notePt": "2026-12-08 10:15",
+   "text": "On the iPad the pebbles flash white for a frame when the twist slider stops.",
+   "devKey": "ipad",
+   "view": "238 · pebbles",
+   "sig": "238",
+   "print": "pebbles",
+   "fixCommit": "5e1f0b27",
+   "fixSha": "5e1f0b27fde4bd597ef36215599130a31c25b722",
+   "fixTs": 1796863200000,
+   "fixSubject": "Pebbles keep their colour when a slider stops",
+   "liveTs": 1796868300000,
+   "status": "reopened",
+   "reSeenTs": 1796939880000,
+   "link": "https://yaroslavvb.github.io/orbiflow/#k=238&print=pebbles&v=0.12_-0.4_0.3_0.9",
+   "why": "his note of 14:05 on the M4 iPad Pro complains about 238 · pebbles again, after the fix reached him",
+   "page": "orbiflow"
+  },
+  {
+   "reSeenBuild": "e5d2c07",
+   "reopenedBy": null,
+   "liveDev": "pixel9",
+   "category": "jerk",
+   "noteId": "n-1208-131207",
+   "noteTs": 1796764320000,
+   "notePt": "2026-12-08 13:12",
+   "text": "Pixel 9, twenty four infinity: the jets stutter whenever the legend redraws.",
+   "devKey": "pixel9",
+   "view": "24∞ · jets",
+   "sig": "24∞",
+   "print": "jets",
+   "fixCommit": "3a7d6e95",
+   "fixSha": "3a7d6e95fe5f4ffee9c70edf5e76c2df4ae58adc",
+   "fixTs": 1796783400000,
+   "fixSubject": "The legend draws on its own layer",
+   "liveTs": 1796789700000,
+   "status": "re-seen",
+   "reSeenTs": 1796924400000,
+   "link": "https://yaroslavvb.github.io/orbiflow/#k=24i&print=jets&v=0_1.2_0.4_0.7",
+   "why": "opened again on the Pixel 9 Pro XL at 09:40 in 24∞ · jets, on e5d2c07, which holds the fix",
+   "page": "orbiflow"
+  }
+ ],
+ "live": [
+  {
+   "where": "pages",
+   "url": "https://yaroslavvb.github.io/orbiflow/",
+   "build": "7c41e2a",
+   "buildTs": "2026-12-11T07:41:00.000Z",
+   "onMain": true,
+   "behindMain": 4,
+   "pageBehindMain": 3,
+   "hoursBehind": 1.6,
+   "known": true,
+   "state": "on-main",
+   "rebasedAs": null,
+   "subject": "Jets keep their colour at the rim",
+   "commitTs": 1796974500000,
+   "lastModified": "2026-12-11T07:44:12.000Z",
+   "error": null,
+   "page": "orbiflow",
+   "pageName": "Orbiflow"
+  },
+  {
+   "where": "spacesheep",
+   "url": "https://spacesheep.dev/@yaroslavvb/orbiflow",
+   "build": "7b9d0f3",
+   "buildTs": "2026-12-10T23:58:00.000Z",
+   "onMain": true,
+   "behindMain": 15,
+   "pageBehindMain": 11,
+   "hoursBehind": 9.2,
+   "known": true,
+   "state": "on-main",
+   "rebasedAs": null,
+   "subject": "A lighter skip log",
+   "commitTs": 1796946600000,
+   "error": null,
+   "page": "orbiflow",
+   "pageName": "Orbiflow"
+  }
+ ],
+ "main": {
+  "head": {
+   "sha": "c81f0a2c9791ebc98f8ae73ed787613e837e0723",
+   "short": "c81f0a2",
+   "commitTs": 1796980800000,
+   "subject": "The cusp keeps its tile under a twist"
+  },
+  "failing": 84,
+  "total": 1460,
+  "prevFailing": 52,
+  "prevDate": null,
+  "change": 32,
+  "newFailures": [
+   "pebbles *442: address round-trip",
+   "clocks 24i: no jump at the end of a drag",
+   "ripples *238c: address round-trip",
+   "surface 3333: no jump at the end of a drag",
+   "unfold 3*3: the field stays finite",
+   "cards 532: holds still under a slider",
+   "kernel 4*2: frame cost under its budget",
+   "hash 237: no drift after a turn",
+   "jets 24i: tile whole under deformation",
+   "chain *238c: reset returns home",
+   "pebbles 3333: colour symmetry kept",
+   "clocks 3*3: reset returns home",
+   "ripples 532: colour symmetry kept",
+   "surface 4*2: address round-trip",
+   "unfold 237: no jump at the end of a drag",
+   "cards 2223: the field stays finite",
+   "kernel 22i: holds still under a slider",
+   "hash *442: frame cost under its budget",
+   "jets 3*3: no drift after a turn",
+   "chain 532: tile whole under deformation",
+   "pebbles 4*2: no drift after a turn",
+   "clocks 237: tile whole under deformation",
+   "ripples 2223: reset returns home",
+   "surface 22i: colour symmetry kept",
+   "unfold *442: address round-trip",
+   "cards 24i: no jump at the end of a drag",
+   "kernel *238c: the field stays finite",
+   "hash 3333: holds still under a slider",
+   "jets 237: frame cost under its budget",
+   "chain 2223: holds still under a slider",
+   "pebbles 22i: frame cost under its budget",
+   "clocks *442: no drift after a turn",
+   "ripples 24i: tile whole under deformation",
+   "surface *238c: reset returns home"
+  ],
+  "fixed": [
+   "jets 2223: reset returns home",
+   "chain 22i: colour symmetry kept"
+  ],
+  "failingNames": [
+   "jets 3333: holds still under a slider",
+   "chain 3*3: frame cost under its budget",
+   "pebbles 532: no drift after a turn",
+   "clocks 4*2: tile whole under deformation",
+   "ripples 237: reset returns home",
+   "surface 2223: colour symmetry kept",
+   "unfold 22i: address round-trip",
+   "cards *442: no jump at the end of a drag",
+   "kernel 24i: the field stays finite",
+   "hash *238c: no jump at the end of a drag",
+   "jets 4*2: the field stays finite",
+   "chain 237: holds still under a slider",
+   "pebbles 2223: frame cost under its budget",
+   "clocks 22i: no drift after a turn",
+   "ripples *442: tile whole under deformation",
+   "surface 24i: reset returns home",
+   "unfold *238c: colour symmetry kept",
+   "cards 3333: address round-trip",
+   "kernel 3*3: colour symmetry kept",
+   "hash 532: address round-trip",
+   "jets 22i: no jump at the end of a drag",
+   "chain *442: the field stays finite",
+   "pebbles 24i: holds still under a slider",
+   "clocks *238c: frame cost under its budget",
+   "ripples 3333: no drift after a turn",
+   "surface 3*3: tile whole under deformation",
+   "unfold 532: reset returns home",
+   "cards 4*2: tile whole under deformation",
+   "kernel 237: reset returns home",
+   "hash 2223: colour symmetry kept",
+   "jets *238c: address round-trip",
+   "chain 3333: no jump at the end of a drag",
+   "pebbles 3*3: the field stays finite",
+   "clocks 532: holds still under a slider",
+   "ripples 4*2: frame cost under its budget",
+   "surface 237: no drift after a turn",
+   "unfold 2223: frame cost under its budget",
+   "cards 22i: no drift after a turn",
+   "kernel *442: tile whole under deformation",
+   "hash 24i: reset returns home",
+   "jets 532: colour symmetry kept",
+   "chain 4*2: address round-trip",
+   "pebbles 237: no jump at the end of a drag",
+   "clocks 2223: the field stays finite",
+   "ripples 22i: holds still under a slider",
+   "surface *442: the field stays finite",
+   "unfold 24i: holds still under a slider",
+   "cards *238c: frame cost under its budget",
+   "kernel 3333: no drift after a turn",
+   "hash 3*3: tile whole under deformation",
+   "pebbles *442: address round-trip",
+   "clocks 24i: no jump at the end of a drag",
+   "ripples *238c: address round-trip",
+   "surface 3333: no jump at the end of a drag",
+   "unfold 3*3: the field stays finite",
+   "cards 532: holds still under a slider",
+   "kernel 4*2: frame cost under its budget",
+   "hash 237: no drift after a turn",
+   "jets 24i: tile whole under deformation",
+   "chain *238c: reset returns home",
+   "pebbles 3333: colour symmetry kept",
+   "clocks 3*3: reset returns home",
+   "ripples 532: colour symmetry kept",
+   "surface 4*2: address round-trip",
+   "unfold 237: no jump at the end of a drag",
+   "cards 2223: the field stays finite",
+   "kernel 22i: holds still under a slider",
+   "hash *442: frame cost under its budget",
+   "jets 3*3: no drift after a turn",
+   "chain 532: tile whole under deformation",
+   "pebbles 4*2: no drift after a turn",
+   "clocks 237: tile whole under deformation",
+   "ripples 2223: reset returns home",
+   "surface 22i: colour symmetry kept",
+   "unfold *442: address round-trip",
+   "cards 24i: no jump at the end of a drag",
+   "kernel *238c: the field stays finite",
+   "hash 3333: holds still under a slider",
+   "jets 237: frame cost under its budget",
+   "chain 2223: holds still under a slider",
+   "pebbles 22i: frame cost under its budget",
+   "clocks *442: no drift after a turn",
+   "ripples 24i: tile whole under deformation",
+   "surface *238c: reset returns home"
+  ],
+  "build": "c81f0a2",
+  "ranAt": "2026-12-11T11:20:00.000Z",
+  "machine": "M4 mini",
+  "measured": true,
+  "why": null,
+  "ratchet": null
+ },
+ "cells": [
+  {
+   "cell": "hyperbolic · jets · disc · ambient",
+   "cls": "hyperbolic",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "action": "ambient",
+   "canonical": "k=3333&print=jets",
+   "realUrl": "k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44",
+   "devices": {
+    "m5": {
+     "frames": 52000,
+     "skips": 260,
+     "per1k": 5
+    },
+    "ipad": {
+     "frames": 9000,
+     "skips": 30,
+     "per1k": 3.33
+    },
+    "pixel9": {
+     "frames": 30000,
+     "skips": 140,
+     "per1k": 4.67
+    }
+   },
+   "notes": [
+    "n-1210-163002"
+   ],
+   "why": "63 % of the M5's attended skips, and a note of yours",
+   "cleanNights": 0
+  },
+  {
+   "cell": "flat · jets · plane · drag",
+   "cls": "flat",
+   "sig": "4*2",
+   "print": "jets",
+   "chart": "plane",
+   "action": "drag",
+   "canonical": "k=4*2&print=jets",
+   "realUrl": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08",
+   "devices": {
+    "m5": {
+     "frames": 61200,
+     "skips": 120,
+     "per1k": 1.96
+    },
+    "ipad": {
+     "frames": 39700,
+     "skips": 52,
+     "per1k": 1.31
+    },
+    "pixel10": {
+     "frames": 14000,
+     "skips": 700,
+     "per1k": 50
+    },
+    "pixel9": {
+     "frames": 120000,
+     "skips": 650,
+     "per1k": 5.42
+    }
+   },
+   "notes": [
+    "n-1210-091204"
+   ],
+   "why": "51 % of the Pixel 10's attended skips",
+   "cleanNights": 0
+  },
+  {
+   "cell": "hyperbolic · jets · uhp · fling",
+   "cls": "hyperbolic",
+   "sig": "*238c",
+   "print": "jets",
+   "chart": "uhp",
+   "action": "fling",
+   "canonical": "k=*238c&print=jets",
+   "realUrl": "k=*238c&print=jets&v=0.3_1.7_0.2_0.5&z=1.4",
+   "devices": {
+    "pixel10": {
+     "frames": 9000,
+     "skips": 405,
+     "per1k": 45
+    }
+   },
+   "notes": [
+    "n-1210-114731"
+   ],
+   "why": "a note of yours: the meter missed it",
+   "cleanNights": 0
+  },
+  {
+   "cell": "hyperbolic · pebbles · disc · release",
+   "cls": "hyperbolic",
+   "sig": "238",
+   "print": "pebbles",
+   "chart": "disc",
+   "action": "release",
+   "canonical": "k=238&print=pebbles",
+   "realUrl": "k=238&print=pebbles&v=0.12_-0.4_0.3_0.9",
+   "devices": {
+    "ipad": {
+     "frames": 48300,
+     "skips": 410,
+     "per1k": 8.49
+    }
+   },
+   "notes": [
+    "n-1210-140518"
+   ],
+   "why": "62 % of the iPad's attended skips, and a note of yours",
+   "cleanNights": 0
+  },
+  {
+   "cell": "with cusps · jets · uhp · play",
+   "cls": "with cusps",
+   "sig": "24∞",
+   "print": "jets",
+   "chart": "uhp",
+   "action": "play",
+   "canonical": "k=24i&print=jets",
+   "realUrl": "k=24i&print=jets&v=0_1.2_0.4_0.7",
+   "devices": {
+    "ipad": {
+     "frames": 20000,
+     "skips": 120,
+     "per1k": 6
+    },
+    "pixel9": {
+     "frames": 40000,
+     "skips": 200,
+     "per1k": 5
+    }
+   },
+   "notes": [],
+   "why": "18 % of the Pixel 9's attended skips",
+   "cleanNights": 1
+  },
+  {
+   "cell": "with cusps · jets · ring · pinch",
+   "cls": "with cusps",
+   "sig": "22∞",
+   "print": "jets",
+   "chart": "ring",
+   "action": "pinch",
+   "canonical": "k=22i&print=jets",
+   "realUrl": "k=22i&print=jets&eye=-2.9_-0.1_1_0.06",
+   "devices": {
+    "m5": {
+     "frames": 30100,
+     "skips": 30,
+     "per1k": 1
+    },
+    "pixel10": {
+     "frames": 6000,
+     "skips": 180,
+     "per1k": 30
+    }
+   },
+   "notes": [],
+   "why": "13 % of the Pixel 10's attended skips",
+   "cleanNights": 2
+  }
+ ],
+ "requests": [
+  {
+   "date": "2026-12-10",
+   "hm": "11:47",
+   "rangeTo": null,
+   "heading": "Thu 10 Dec 2026, 11:47, spoken: the half-plane jets stutter on the phone",
+   "slug": "thu-10-dec-2026-1147-spoken-the-half-plane-jets-stutter-on-the-phone",
+   "spoken": true
+  },
+  {
+   "date": "2026-12-10",
+   "hm": null,
+   "rangeTo": null,
+   "heading": "Thu 10 Dec 2026, typed in a session: the list of views",
+   "slug": "thu-10-dec-2026-typed-in-a-session-the-list-of-views",
+   "spoken": false
+  }
+ ],
+ "play4x": {
+  "key": "2026-12-11",
+  "columns": [
+   {
+    "key": "m5",
+    "label": "M5 Max laptop",
+    "short": "M5",
+    "headless": false,
+    "reached": true,
+    "ran": true,
+    "why": null,
+    "needs": null,
+    "ranAt": "2026-12-11T09:20:00.000Z",
+    "build": "c81f0a2",
+    "stoppedBy": null,
+    "cells": 3
+   },
+   {
+    "key": "pixel9",
+    "label": "Pixel 9 Pro XL",
+    "short": "Pixel 9",
+    "headless": false,
+    "reached": false,
+    "ran": true,
+    "why": "screen off since 05:10: the lab never wakes a phone",
+    "needs": {
+     "state": "in-use",
+     "words": "screen off since 05:10: the lab never wakes a phone",
+     "set": "keep it on the charger, unlocked, with Chrome in front and Wireless debugging on, and keep the laptop awake; leave a tab other than Orbiflow in front, with nothing playing"
+    },
+    "ranAt": "2026-12-11T12:31:00.000Z",
+    "build": "c81f0a2",
+    "stoppedBy": null,
+    "cells": 0
+   },
+   {
+    "key": "pixel10",
+    "label": "Pixel 10 Pro XL",
+    "short": "Pixel 10",
+    "headless": false,
+    "reached": false,
+    "ran": false,
+    "why": null,
+    "needs": {
+     "state": "demand",
+     "words": "on demand only; nights if you set labs.pixel10",
+     "set": "for nights: labs.pixel10: \"night\" in ~/.config/jerk-daily.json, Stay awake, unlocked on the charger with a tab other than Orbiflow in front, and its attended first run; on demand: node tools/jerk-daily/run.mjs --now --device pixel10"
+    },
+    "ranAt": null,
+    "build": null,
+    "stoppedBy": null,
+    "cells": 0
+   },
+   {
+    "key": "mini",
+    "label": "M4 mini",
+    "short": "mini",
+    "headless": true,
+    "reached": true,
+    "ran": true,
+    "why": null,
+    "needs": null,
+    "ranAt": "2026-12-11T08:40:00.000Z",
+    "build": "c81f0a2",
+    "stoppedBy": null,
+    "cells": 6
+   }
+  ],
+  "rows": [
+   {
+    "key": "*238c · jets · uhp · play@4",
+    "view": "*238c · jets · uhp",
+    "hash": "k=*238c&print=jets&chart=uhp&rate=4&play=1",
+    "rate": 4,
+    "source": "named",
+    "named": {
+     "time": "11:47",
+     "noteId": "n-1210-114731",
+     "devKey": "pixel10"
+    },
+    "used": null,
+    "cells": {
+     "m5": {
+      "frames": 1200,
+      "ghostFrames": 54,
+      "ghostPer1k": 45,
+      "pops": 3,
+      "skips": 2,
+      "shutterPct": 100,
+      "msPerFrame": 7.9,
+      "grade": null,
+      "status": null,
+      "errors": []
+     },
+     "mini": {
+      "frames": 1200,
+      "ghostFrames": 61,
+      "ghostPer1k": 50.83,
+      "pops": 4,
+      "skips": null,
+      "shutterPct": 100,
+      "msPerFrame": 9.6,
+      "grade": null,
+      "status": null,
+      "errors": []
+     }
+    }
+   },
+   {
+    "key": "4*2 · jets · plane · play@4",
+    "view": "4*2 · jets · plane",
+    "hash": "k=4*2&print=jets&v=-12.5_-30.25_0&eye=0.41_-0.12_1_1.08&rate=4&play=1",
+    "rate": 4,
+    "source": "used",
+    "named": null,
+    "used": 1,
+    "cells": {
+     "m5": {
+      "frames": 1200,
+      "ghostFrames": 0,
+      "ghostPer1k": 0,
+      "pops": 0,
+      "skips": 0,
+      "shutterPct": 100,
+      "msPerFrame": 4.2,
+      "grade": null,
+      "status": null,
+      "errors": []
+     },
+     "mini": {
+      "frames": 1200,
+      "ghostFrames": 2,
+      "ghostPer1k": 1.67,
+      "pops": 0,
+      "skips": null,
+      "shutterPct": 100,
+      "msPerFrame": 5,
+      "grade": null,
+      "status": null,
+      "errors": []
+     }
+    }
+   },
+   {
+    "key": "3333 · jets · disc · play@4",
+    "view": "3333 · jets · disc",
+    "hash": "k=3333&print=jets&v=0_0.84_0.21_-1.12&eye=-0.62_0.05_1_0.44&rate=4&play=1",
+    "rate": 4,
+    "source": "used",
+    "named": null,
+    "used": 2,
+    "cells": {
+     "m5": {
+      "frames": 1200,
+      "ghostFrames": 6,
+      "ghostPer1k": 5,
+      "pops": 1,
+      "skips": 1,
+      "shutterPct": 97,
+      "msPerFrame": 5.1,
+      "grade": null,
+      "status": null,
+      "errors": []
+     },
+     "mini": {
+      "frames": 1200,
+      "ghostFrames": 9,
+      "ghostPer1k": 7.5,
+      "pops": 1,
+      "skips": null,
+      "shutterPct": 96,
+      "msPerFrame": 6.4,
+      "grade": null,
+      "status": null,
+      "errors": []
+     }
+    }
+   },
+   {
+    "key": "rotation · 2223 · clocks · disc",
+    "view": "2223 · clocks · disc",
+    "hash": "k=2223&print=clocks&chart=disc",
+    "rate": null,
+    "source": "rotation",
+    "named": null,
+    "used": null,
+    "cells": {
+     "mini": {
+      "frames": 1200,
+      "ghostFrames": 1200,
+      "ghostPer1k": 1000,
+      "pops": 0,
+      "skips": null,
+      "shutterPct": 0,
+      "msPerFrame": 3.4,
+      "grade": null,
+      "status": null,
+      "errors": []
+     }
+    }
+   },
+   {
+    "key": "rotation · 2223 · ripples · globe",
+    "view": "2223 · ripples · globe",
+    "hash": "k=2223&print=ripples&chart=globe",
+    "rate": null,
+    "source": "rotation",
+    "named": null,
+    "used": null,
+    "cells": {
+     "mini": {
+      "frames": null,
+      "ghostFrames": null,
+      "ghostPer1k": null,
+      "pops": null,
+      "skips": null,
+      "shutterPct": null,
+      "msPerFrame": null,
+      "grade": null,
+      "status": "not offered",
+      "why": "the print's menu entry is hidden on a sphere",
+      "errors": []
+     }
+    }
+   },
+   {
+    "key": "rotation · 632 · ripples · plane",
+    "view": "632 · ripples · plane",
+    "hash": "k=632&print=ripples&chart=plane",
+    "rate": null,
+    "source": "rotation",
+    "named": null,
+    "used": null,
+    "cells": {
+     "mini": {
+      "frames": 1200,
+      "ghostFrames": 0,
+      "ghostPer1k": 0,
+      "pops": 0,
+      "skips": null,
+      "shutterPct": 0,
+      "msPerFrame": 3.1,
+      "grade": null,
+      "status": null,
+      "errors": []
+     }
+    }
+   }
+  ],
+  "sweep": {
+   "line": "25 of 27 cases as they should be",
+   "fails": [
+    "FAIL 2223 clocks disc ×4: every moving frame a ghost (shutter off)",
+    "FAIL 433 clocks uhp ×5.28: 3 pops at the turn"
+   ],
+   "ran": true
+  },
+  "approval": {
+   "ok": true,
+   "short": "1a2b3c4",
+   "why": null,
+   "moved": "main's device code has changed since the approved 1a2b3c4: the night ran 1a2b3c4 (2 files)"
+  }
+ },
+ "leak": {
+  "firstStart": 1796978400000,
+  "checked": 37,
+  "leaks": [],
+  "listed": [
+   {
+    "id": 48977,
+    "ts": 1796980692000,
+    "devKey": "m5",
+    "host": "spacesheep"
+   }
+  ],
+  "ok": true
+ }
+}

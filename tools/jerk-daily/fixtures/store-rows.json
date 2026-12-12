@@ -1,0 +1,937 @@
+{
+ "_about": "Synthetic: 20 invented rows in the shape of the telemetry worker's /api/export?format=json answer, newest first, over three of his days (8, 9 and 10 Dec 2026, each 03:00 to 03:00 Pacific): rows on both sides of 03:00, three rows in one ms (506–508) and two in another (517, 518), and id 512 missing. clientIp, clientLocation and device.ip/loc/location hold placeholders for the store to drop. Every id, time and number is made up.",
+ "exportedAt": 1796933100000,
+ "total": 20,
+ "episodes": [
+  {
+   "id": 521,
+   "ts": 1796932830000,
+   "receivedAt": 1796932831000,
+   "episodeStartTs": 1796932786667,
+   "durationMs": 43333,
+   "sessionId": "ses_fixture_store_p10",
+   "deviceId": "dev_fixture_store_p10",
+   "deviceName": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+   "deviceLabel": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+   "vp": "443x771",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": true,
+   "frames": 2600,
+   "skips": 9,
+   "by": "shown",
+   "primaryAction": "play",
+   "actions": [
+    "play"
+   ],
+   "causes": {
+    "handover": 9
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_p10",
+    "autoName": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+    "vp": "443x771",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 520,
+   "ts": 1796932800000,
+   "receivedAt": 1796932801000,
+   "episodeStartTs": 1796932791667,
+   "durationMs": 8333,
+   "sessionId": "ses_fixture_store_m5",
+   "deviceId": "dev_fixture_store_m5",
+   "deviceName": "macOS 26 · Chrome 158 · M5 Max",
+   "deviceLabel": "macOS 26 · Chrome 158 · M5 Max",
+   "vp": "1705x1082",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 500,
+   "skips": 0,
+   "by": "handover",
+   "primaryAction": "surface-turn",
+   "actions": [
+    "surface-turn"
+   ],
+   "causes": {},
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_m5",
+    "autoName": "macOS 26 · Chrome 158 · M5 Max",
+    "vp": "1705x1082",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 519,
+   "ts": 1796929871111,
+   "receivedAt": 1796929872111,
+   "episodeStartTs": 1796929831111,
+   "durationMs": 40000,
+   "sessionId": "ses_fixture_store_ipad",
+   "deviceId": "dev_fixture_store_ipad",
+   "deviceName": "iPad · Chrome 158 · GPU",
+   "deviceLabel": "iPad · Chrome 158 · GPU",
+   "vp": "1376x894",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 2400,
+   "skips": 1,
+   "by": "handover",
+   "primaryAction": "ambient",
+   "actions": [
+    "ambient"
+   ],
+   "causes": {
+    "handover": 1
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_ipad",
+    "autoName": "iPad · Chrome 158 · GPU",
+    "vp": "1376x894",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 518,
+   "ts": 1796922300000,
+   "receivedAt": 1796922301000,
+   "episodeStartTs": 1796922288000,
+   "durationMs": 12000,
+   "sessionId": "ses_fixture_store_p10",
+   "deviceId": "dev_fixture_store_p10",
+   "deviceName": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+   "deviceLabel": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+   "vp": "443x771",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 720,
+   "skips": 11,
+   "by": "shown",
+   "primaryAction": "zoom-pinch",
+   "actions": [
+    "zoom-pinch"
+   ],
+   "causes": {
+    "handover": 11
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_p10",
+    "autoName": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+    "vp": "443x771",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 517,
+   "ts": 1796922300000,
+   "receivedAt": 1796922301000,
+   "episodeStartTs": 1796922289167,
+   "durationMs": 10833,
+   "sessionId": "ses_fixture_store_m5",
+   "deviceId": "dev_fixture_store_m5",
+   "deviceName": "macOS 26 · Chrome 158 · M5 Max",
+   "deviceLabel": "macOS 26 · Chrome 158 · M5 Max",
+   "vp": "1705x1082",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 650,
+   "skips": 2,
+   "by": "handover",
+   "primaryAction": "wheel",
+   "actions": [
+    "wheel"
+   ],
+   "causes": {
+    "handover": 2
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_m5",
+    "autoName": "macOS 26 · Chrome 158 · M5 Max",
+    "vp": "1705x1082",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 516,
+   "ts": 1796917500000,
+   "receivedAt": 1796917501000,
+   "episodeStartTs": 1796917470000,
+   "durationMs": 30000,
+   "sessionId": "ses_fixture_store_ipad",
+   "deviceId": "dev_fixture_store_ipad",
+   "deviceName": "iPad · Chrome 158 · GPU",
+   "deviceLabel": "iPad · Chrome 158 · GPU",
+   "vp": "1376x894",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 1800,
+   "skips": 7,
+   "by": "handover",
+   "primaryAction": "drag",
+   "actions": [
+    "drag"
+   ],
+   "causes": {
+    "handover": 7
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_ipad",
+    "autoName": "iPad · Chrome 158 · GPU",
+    "vp": "1376x894",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 515,
+   "ts": 1796900400000,
+   "receivedAt": 1796900401000,
+   "episodeStartTs": 1796900383333,
+   "durationMs": 16667,
+   "sessionId": "ses_fixture_store_m5",
+   "deviceId": "dev_fixture_store_m5",
+   "deviceName": "macOS 26 · Chrome 158 · M5 Max",
+   "deviceLabel": "macOS 26 · Chrome 158 · M5 Max",
+   "vp": "1705x1082",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 1000,
+   "skips": 5,
+   "by": "handover",
+   "primaryAction": "drag",
+   "actions": [
+    "drag"
+   ],
+   "causes": {
+    "handover": 5
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_m5",
+    "autoName": "macOS 26 · Chrome 158 · M5 Max",
+    "vp": "1705x1082",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 514,
+   "ts": 1796898600000,
+   "receivedAt": 1796898601000,
+   "episodeStartTs": 1796898590000,
+   "durationMs": 10000,
+   "sessionId": "ses_fixture_store_p10",
+   "deviceId": "dev_fixture_store_p10",
+   "deviceName": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+   "deviceLabel": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+   "vp": "443x771",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 600,
+   "skips": 0,
+   "by": "shown",
+   "primaryAction": "ambient",
+   "actions": [
+    "ambient"
+   ],
+   "causes": {},
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_p10",
+    "autoName": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+    "vp": "443x771",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 513,
+   "ts": 1796889540000,
+   "receivedAt": 1796889541000,
+   "episodeStartTs": 1796889490000,
+   "durationMs": 50000,
+   "sessionId": "ses_fixture_store_m5",
+   "deviceId": "dev_fixture_store_m5",
+   "deviceName": "macOS 26 · Chrome 158 · M5 Max",
+   "deviceLabel": "macOS 26 · Chrome 158 · M5 Max",
+   "vp": "1705x1082",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": true,
+   "frames": 3000,
+   "skips": 0,
+   "by": "handover",
+   "primaryAction": "play",
+   "actions": [
+    "play"
+   ],
+   "causes": {},
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_m5",
+    "autoName": "macOS 26 · Chrome 158 · M5 Max",
+    "vp": "1705x1082",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 511,
+   "ts": 1796869200000,
+   "receivedAt": 1796869201000,
+   "episodeStartTs": 1796869184167,
+   "durationMs": 15833,
+   "sessionId": "ses_fixture_store_ipad",
+   "deviceId": "dev_fixture_store_ipad",
+   "deviceName": "iPad · Chrome 158 · GPU",
+   "deviceLabel": "iPad · Chrome 158 · GPU",
+   "vp": "1376x894",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 950,
+   "skips": 2,
+   "by": "handover",
+   "primaryAction": "paint",
+   "actions": [
+    "paint"
+   ],
+   "causes": {
+    "handover": 2
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_ipad",
+    "autoName": "iPad · Chrome 158 · GPU",
+    "vp": "1376x894",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 510,
+   "ts": 1796856330250,
+   "receivedAt": 1796856331250,
+   "episodeStartTs": 1796856323583,
+   "durationMs": 6667,
+   "sessionId": "ses_fixture_store_m5",
+   "deviceId": "dev_fixture_store_m5",
+   "deviceName": "macOS 26 · Chrome 158 · M5 Max",
+   "deviceLabel": "macOS 26 · Chrome 158 · M5 Max",
+   "vp": "1705x1082",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 400,
+   "skips": 1,
+   "by": "handover",
+   "primaryAction": "print-menu",
+   "actions": [
+    "print-menu"
+   ],
+   "causes": {
+    "handover": 1
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_m5",
+    "autoName": "macOS 26 · Chrome 158 · M5 Max",
+    "vp": "1705x1082",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 509,
+   "ts": 1796846400000,
+   "receivedAt": 1796846401000,
+   "episodeStartTs": 1796846381667,
+   "durationMs": 18333,
+   "sessionId": "ses_fixture_store_p10",
+   "deviceId": "dev_fixture_store_p10",
+   "deviceName": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+   "deviceLabel": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+   "vp": "443x771",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 1100,
+   "skips": 6,
+   "by": "shown",
+   "primaryAction": "ambient",
+   "actions": [
+    "ambient"
+   ],
+   "causes": {
+    "handover": 6
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_p10",
+    "autoName": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+    "vp": "443x771",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 508,
+   "ts": 1796837400000,
+   "receivedAt": 1796837401000,
+   "episodeStartTs": 1796837386667,
+   "durationMs": 13333,
+   "sessionId": "ses_fixture_store_p10",
+   "deviceId": "dev_fixture_store_p10",
+   "deviceName": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+   "deviceLabel": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+   "vp": "443x771",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 800,
+   "skips": 14,
+   "by": "shown",
+   "primaryAction": "drag",
+   "actions": [
+    "drag"
+   ],
+   "causes": {
+    "handover": 14
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_p10",
+    "autoName": "Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536",
+    "vp": "443x771",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 507,
+   "ts": 1796837400000,
+   "receivedAt": 1796837401000,
+   "episodeStartTs": 1796837363333,
+   "durationMs": 36667,
+   "sessionId": "ses_fixture_store_ipad",
+   "deviceId": "dev_fixture_store_ipad",
+   "deviceName": "iPad · Chrome 158 · GPU",
+   "deviceLabel": "iPad · Chrome 158 · GPU",
+   "vp": "1376x894",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 2200,
+   "skips": 3,
+   "by": "handover",
+   "primaryAction": "ambient",
+   "actions": [
+    "ambient"
+   ],
+   "causes": {
+    "handover": 3
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_ipad",
+    "autoName": "iPad · Chrome 158 · GPU",
+    "vp": "1376x894",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 506,
+   "ts": 1796837400000,
+   "receivedAt": 1796837401000,
+   "episodeStartTs": 1796837388333,
+   "durationMs": 11667,
+   "sessionId": "ses_fixture_store_m5",
+   "deviceId": "dev_fixture_store_m5",
+   "deviceName": "macOS 26 · Chrome 158 · M5 Max",
+   "deviceLabel": "macOS 26 · Chrome 158 · M5 Max",
+   "vp": "1705x1082",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 700,
+   "skips": 0,
+   "by": "handover",
+   "primaryAction": "zoom",
+   "actions": [
+    "zoom"
+   ],
+   "causes": {},
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_m5",
+    "autoName": "macOS 26 · Chrome 158 · M5 Max",
+    "vp": "1705x1082",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 505,
+   "ts": 1796832600000,
+   "receivedAt": 1796832601000,
+   "episodeStartTs": 1796832575000,
+   "durationMs": 25000,
+   "sessionId": "ses_fixture_store_ipad",
+   "deviceId": "dev_fixture_store_ipad",
+   "deviceName": "iPad · Chrome 158 · GPU",
+   "deviceLabel": "iPad · Chrome 158 · GPU",
+   "vp": "1376x894",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 1500,
+   "skips": 9,
+   "by": "handover",
+   "primaryAction": "drag",
+   "actions": [
+    "drag"
+   ],
+   "causes": {
+    "handover": 9
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_ipad",
+    "autoName": "iPad · Chrome 158 · GPU",
+    "vp": "1376x894",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 504,
+   "ts": 1796814000000,
+   "receivedAt": 1796814001000,
+   "episodeStartTs": 1796813940000,
+   "durationMs": 60000,
+   "sessionId": "ses_fixture_store_m5",
+   "deviceId": "dev_fixture_store_m5",
+   "deviceName": "macOS 26 · Chrome 158 · M5 Max",
+   "deviceLabel": "macOS 26 · Chrome 158 · M5 Max",
+   "vp": "1705x1082",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": true,
+   "frames": 3600,
+   "skips": 2,
+   "by": "handover",
+   "primaryAction": "play",
+   "actions": [
+    "play"
+   ],
+   "causes": {
+    "handover": 2
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_m5",
+    "autoName": "macOS 26 · Chrome 158 · M5 Max",
+    "vp": "1705x1082",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 503,
+   "ts": 1796813999999,
+   "receivedAt": 1796814000999,
+   "episodeStartTs": 1796813994999,
+   "durationMs": 5000,
+   "sessionId": "ses_fixture_store_m5",
+   "deviceId": "dev_fixture_store_m5",
+   "deviceName": "macOS 26 · Chrome 158 · M5 Max",
+   "deviceLabel": "macOS 26 · Chrome 158 · M5 Max",
+   "vp": "1705x1082",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 300,
+   "skips": 1,
+   "by": "handover",
+   "primaryAction": "ambient",
+   "actions": [
+    "ambient"
+   ],
+   "causes": {
+    "handover": 1
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_m5",
+    "autoName": "macOS 26 · Chrome 158 · M5 Max",
+    "vp": "1705x1082",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 502,
+   "ts": 1796813880000,
+   "receivedAt": 1796813881000,
+   "episodeStartTs": 1796813860000,
+   "durationMs": 20000,
+   "sessionId": "ses_fixture_store_m5",
+   "deviceId": "dev_fixture_store_m5",
+   "deviceName": "macOS 26 · Chrome 158 · M5 Max",
+   "deviceLabel": "macOS 26 · Chrome 158 · M5 Max",
+   "vp": "1705x1082",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 1200,
+   "skips": 0,
+   "by": "handover",
+   "primaryAction": "ambient",
+   "actions": [
+    "ambient"
+   ],
+   "causes": {},
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_m5",
+    "autoName": "macOS 26 · Chrome 158 · M5 Max",
+    "vp": "1705x1082",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  },
+  {
+   "id": 501,
+   "ts": 1796793300000,
+   "receivedAt": 1796793301000,
+   "episodeStartTs": 1796793285000,
+   "durationMs": 15000,
+   "sessionId": "ses_fixture_store_m5",
+   "deviceId": "dev_fixture_store_m5",
+   "deviceName": "macOS 26 · Chrome 158 · M5 Max",
+   "deviceLabel": "macOS 26 · Chrome 158 · M5 Max",
+   "vp": "1705x1082",
+   "clientIp": "redacted-test-address",
+   "clientLocation": "Testville, Nowhere",
+   "host": "github-pages",
+   "app": "cut",
+   "buildId": "b1d0a11",
+   "reason": "burst",
+   "sig": "3333",
+   "print": "jets",
+   "chart": "disc",
+   "zoom": 1,
+   "playing": false,
+   "frames": 900,
+   "skips": 4,
+   "by": "handover",
+   "primaryAction": "drag",
+   "actions": [
+    "drag"
+   ],
+   "causes": {
+    "handover": 4
+   },
+   "ui": {
+    "focused": true,
+    "hidden": false,
+    "framed": false
+   },
+   "device": {
+    "deviceId": "dev_fixture_store_m5",
+    "autoName": "macOS 26 · Chrome 158 · M5 Max",
+    "vp": "1705x1082",
+    "ip": "redacted-test-address",
+    "loc": "Testville",
+    "location": "Testville, Nowhere",
+    "ua": "Mozilla/5.0 (synthetic)"
+   }
+  }
+ ]
+}

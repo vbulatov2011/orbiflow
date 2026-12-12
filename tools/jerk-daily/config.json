@@ -1,0 +1,143 @@
+{
+  "_about": "Orbiflow: the state of jerk, daily: what it reads, which pages and devices it scores and against what, and what the lab runs. No serials, private host names or personal data here (this repository is public): hosts, paths on other machines, serials and UDIDs come from ~/.config/jerk-daily.json (see README).",
+  "app": {
+    "name": "Orbiflow",
+    "split": "page",
+    "_split": "the meta-analysis's decision 5, which he made on Fri 11 Dec 2026 (\"Yes, the report Orbiflow has a page of its own, so the collector can link to it\"): \"page\" scores each page apart, Orbiflow in the headline and the tiles, the old page in a smaller row of its own; \"one\" scores every episode of both pages as Orbiflow. The apps counted are always the union of pages[].apps (lib/pages.mjs), never a list of their own",
+    "_pages": "the pages that report to the telemetry, the headline page first. An episode belongs to a page by lib/pages.mjs pageOfEpisode: the collector's page 'orbiflow', then its app, then its build as a commit of a page's repository, then its origin (spaceOrigin), then the time (before orbiflow.since: the old page), else unknown (counted in neither score). repo: the git checkout its builds, fixes and stamps are read from (Orbiflow's is the jobs' own clone, never a session's working copy); repoDir: the page's folder in it (null: the whole repository); frozen: fetched at most once a day. Every link the dashboard writes is built from the page's own pageUrl and spaceUrl, never from an episode's reproUrls",
+    "pages": {
+      "orbiflow": {
+        "name": "Orbiflow", "short": "Orbiflow", "apps": ["orbiflow"],
+        "repo": "~/git/orbiflow-jerk-daily", "repoDir": null, "builtPage": "docs/index.html",
+        "pageUrl": "https://yaroslavvb.github.io/orbiflow/",
+        "spaceUrl": "https://spacesheep.dev/@yaroslavvb/orbiflow",
+        "spaceOrigin": "https://371a9822-e127-4920-b38b-4e5628a3b803.spacesheep.app",
+        "since": "2026-12-11T12:00:43-08:00",
+        "_since": "the time of Orbiflow's first commit, abf2ea3: an episode before it that nothing else places is the old page's"
+      },
+      "old": {
+        "name": "the Fenchel–Nielsen page", "short": "Fenchel–Nielsen", "apps": ["cut"],
+        "repo": "~/git/animated-groups-fable", "repoDir": "standalone/fenchel-nielsen", "builtPage": "docs/fenchel-nielsen-cut.html",
+        "pageUrl": "https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html",
+        "spaceUrl": "https://spacesheep.dev/@yaroslavvb/fenchel-nielsen",
+        "spaceOrigin": "https://ed8be094-a3d5-4f9f-80bc-f90277f18d64.spacesheep.app",
+        "frozen": true,
+        "_frozen": "frozen since Fri 11 Dec 2026, his word: \"Yes, freeze Fenchel-Nielsen now. Animated groups fable is still there for animations/legacy work, but anything orbiflow related has to go into the new repo.\" It gets no new builds, but its live copies stay and are still used: it is scored in a row of its own while it has an episode in the last 7 days, and its repository is fetched at most once a day"
+      }
+    }
+  },
+  "telemetry": {
+    "base": "https://fn-telemetry.mathornament.workers.dev",
+    "userAgent": "curl/8.7.1",
+    "pageSize": 1000,
+    "maxReadShare": 0.9,
+    "_maxReadShare": "fetch nothing when the worker's shared daily read budget (5M rows, a UTC day) is past this share: other sessions read it too (DESIGN-v2 §1)",
+    "overlapMin": 15,
+    "backfillDays": 8,
+    "maxPagesPerSync": 60
+  },
+  "day": { "tz": "America/Los_Angeles", "startHour": 3 },
+  "notes": {
+    "recentCheckins": "~/git0/flush-util/recent_checkins",
+    "beforeMin": 6,
+    "afterMin": 1
+  },
+  "devices": [
+    {
+      "key": "m5", "label": "M5 Max laptop", "short": "M5",
+      "match": { "dev": "^macOS .*· M5 Max$" },
+      "target": { "greenPer1k": 0, "redPer1k": 2, "why": "the top machine: no skip at all is the target (his words, 11 Dec 2026); red above 2 per 1000 frames attended" }
+    },
+    {
+      "key": "mini", "label": "M4 mini", "short": "mini",
+      "match": { "dev": "^macOS .*· M4$" },
+      "target": { "greenPer1k": 1, "redPer1k": 5, "why": "a desktop M4, next to the M5; scored from his use when he uses it (the nightly lab measures cost per frame, not skips)" }
+    },
+    {
+      "key": "ipad", "label": "M4 iPad Pro", "short": "iPad",
+      "match": { "dev": "^iPad", "vpAny": [1376, 1032] },
+      "target": { "greenPer1k": 2, "redPer1k": 5, "why": "at most 2 per 1000 at 120 Hz, red above 5 (the coverage lens's targets, findings/coverage.md §5.4, 11 Dec 2026)" }
+    },
+    {
+      "key": "pixel10", "label": "Pixel 10 Pro XL", "short": "Pixel 10",
+      "match": { "dev": "^Pixel 10 Pro XL\\b" },
+      "target": { "greenPer1k": 10, "redPer1k": 15, "why": "at most 10 per 1000 for now (5 once met), red above 15, counted as Android says pictures reached the screen (findings/coverage.md §5.4, 11 Dec 2026)" }
+    },
+    {
+      "key": "pixel9", "label": "Pixel 9 Pro XL", "short": "Pixel 9",
+      "match": { "dev": "^Pixel 9 Pro XL\\b" },
+      "target": { "greenPer1k": 5, "redPer1k": 8, "why": "at most 5 per 1000, red above 8, counted as Android says pictures reached the screen (findings/coverage.md §5.4, 11 Dec 2026)" }
+    }
+  ],
+  "views": { "minFrames": 600, "top": 24 },
+  "hostSplit": {
+    "minFrames": 600,
+    "_minFrames": "a tile shows his use on GitHub Pages and inside spacesheep side by side when both drew at least this many attended frames that day; the score stays over both",
+    "_study": "the link to the study of why spacesheep skips more, shown under the split when spacesheep skipped more, comes from ~/.config/jerk-daily.json as {\"hostSplit\": {\"study\": {\"url\": …, \"label\": …}}}: the space is private"
+  },
+  "score": { "staleHours": 2, "offMainShare": 0.5 },
+  "lab": {
+    "nightly": true,
+    "_nightly": "false: the mini's lab (run.mjs --mini-lab, the 00:20 job) runs nothing and records that it is off; the daily run never runs a lab itself",
+    "deviceRuns": true,
+    "_deviceRuns": "false: every night round (run.mjs --night) refuses every device, the M5 and the phones alike, and says so; the mini's lab and --now are not touched by it",
+    "mini": {
+      "traceCount": 10,
+      "repeats": 3,
+      "jobs": 4,
+      "work": "~/work/orbiflow-jerk-daily",
+      "remote": "https://github.com/yaroslavvb/orbiflow.git",
+      "_work": "the lab's own folder on the mini (never in a git folder: other sessions keep their clones there); its clone of orbiflow is <work>/orbiflow, made the first time from remote, fetched and checked out detached at origin/main each night (lab/mini-lab.sh)",
+      "deadlineMin": 45,
+      "minFreeMb": 5120,
+      "loadMax": 8,
+      "loadWaitMin": 15,
+      "_gates": "on the mini, in lab/mini-lab.sh: one run at a time; minFreeMb free or nothing runs; a load average over loadMax waited out for up to loadWaitMin, then the lab runs, but the whole run of the checks starts only with the load under loadMax",
+      "clocksMin": 8,
+      "playMin": 12,
+      "steppedMin": 8,
+      "ratchetMin": 25,
+      "ratchetNeedMin": 16,
+      "_steps": "each step's cap in minutes, in this order of priority within deadlineMin: tools/clocks-sweep.mjs, lab/play4x.mjs (the night's cells, then the rotation), tools/perf/stepped-cost.mjs, tools/ratchet.mjs --jobs <jobs> (about 13 min; it starts only with ratchetNeedMin left)",
+      "play4x": {
+        "frames": 150,
+        "maxCells": 24,
+        "maxCases": 60,
+        "profile": "laptop",
+        "_profile": "the screen of tools/lib/devices.mjs a case is played at when its cell names none (a cell of a phone's or the iPad's address is played at that device's size, headless Chromium)"
+      }
+    },
+    "m5": {
+      "cells": 6,
+      "capMin": 12,
+      "idleMin": 15,
+      "quietMin": 15,
+      "playS": 20,
+      "firstRun": { "cells": 3, "playS": 6, "capMin": 5 },
+      "_m5": "the laptop's own screen (lab/m5-run.mjs): at most cells views, each held playS seconds at Play (its own pace when its address was playing, else x4) in his Google Chrome with a temporary profile, at the laptop's size of tools/lib/devices.mjs; capMin in all; its gates: idleMin minutes idle, and no episode of it in the last quietMin minutes",
+      "_firstRun": "the first run on the laptop (no attended/m5.json that passed, and no reached run in nights/ or days/): the attended smoke run, 3 views with short holds"
+    },
+    "pixel9": { "capMin": 6, "idleMin": 10, "quietMin": 15, "cells": 3, "holdS": 20, "firstRun": { "cells": 1 } },
+    "pixel10": { "capMin": 6, "idleMin": 10, "quietMin": 15, "cells": 3, "holdS": 20, "firstRun": { "cells": 1 } },
+    "_phones": "a phone's run (lab/android-run.mjs, on the laptop's adb): at most cells views, each watched holdS seconds with Play started by its address, capMin in all; its gates: untouched idleMin minutes, and no episode of it in the last quietMin minutes; its first run (attended) holds firstRun.cells. The Pixel 10 runs at night only when labs.pixel10 says \"night\" in the private file",
+    "night": {
+      "from": "01:00",
+      "to": "05:30",
+      "budgetMin": 30,
+      "slackMin": 2,
+      "quietMin": 15,
+      "echoMin": 1,
+      "syncEveryMin": 25,
+      "handFreeEndsNight": false,
+      "_about": "the overnight lab (lib/night.mjs; DESIGN-v3 §3): a device round runs from 'from' to before 'to' (local), and a device starts only if its 25-minute limit ends by 'to'; each device counts its capMin plus slackMin toward budgetMin a night; the store must reach quietMin minutes back, and a round that can start a device syncs it first when its last sync is syncEveryMin old (each round, once); an episode with no hand action refuses its own device only, unless handFreeEndsNight; the lab's own echo is ignored for echoMin past its run"
+    }
+  },
+  "data": "~/drive.unsynced/artifacts/orbiflow-jerk-daily",
+  "publish": {
+    "sheep": "~/git0/flush-util/sheep",
+    "space": "orbiflow-jerk-daily",
+    "tier": "private",
+    "background": true,
+    "_background": "an update is a scheduled refresh: saved without moving the space to the top of his Recent list (his rule, 25 Oct 2026, gyroscope _service/service-spacesheep.md); false makes each update climb Recent. The first deploy is never background"
+  }
+}
