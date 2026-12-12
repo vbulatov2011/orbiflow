@@ -35,6 +35,8 @@ orbiflow/
 │   ├── perceptual-audit.mjs
 │   ├── jets-sweep.mjs        # Every slider of every surface, end to end: does a jet jump? (no browser)
 │   ├── waves-sweep.mjs       # The same for the Ripples' pebbles
+│   ├── clocks-slide.mjs      # The same for the Clocks' scroll (hyperbolic surfaces)
+│   ├── clocks-sweep.mjs      # The Clocks in a browser: at rest, dragged fast and slowly, let go, under Play
 │   ├── steady.mjs            # The same for the Voronoi's rims, on one address
 │   ├── pen-width.mjs         # The pencil's width on the screen, surface by surface
 │   ├── notes-telemetry.mjs   # His spoken notes for the page, each with the telemetry episodes around it

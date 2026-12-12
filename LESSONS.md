@@ -136,6 +136,22 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   list too tall for a phone held upright until its rows touched.
 - **The fluid has limits that live in more than one file**: packets in the queue, copies in a batch. See 9 Dec,
   above.
+- **Sweep the sliders before the print ships.** The Clocks' scroll was turned about its place to the best of
+  twelve turns. At a step of a slider another turn won, and every scroll of the picture turned over at once. No
+  note of his said so; `tools/clocks-slide.mjs`, written a day late, found it in its first run (11 Dec). Whatever
+  is placed by taking the best of a few choices flips under a slider. Place it by a rule that goes with the shape.
+- **Try a new print on a surface of handles.** A figure sized by the room of its piece fills the picture on `ooo`,
+  whose piece is as wide as the disc, and one figure to a tile is one figure to a picture there (11 Dec 15:15:
+  "The clocks animation for OOO, it's obviously broken"). The group's standard generators cost a third of a second
+  there, at every step of a slider, for a print that never read them.
+- **A print that moves by itself needs the fluid's rules in the meter of pops.** The Clocks' scrolls fill and
+  empty; on the globe under Play the meter read that at the rim as flicker, twelve pops in six seconds of a
+  picture that did nothing at once (11 Dec). Compare a new print's count with a still print's under the same motion.
+- **In Chrome, `closePath` on a path that already holds thousands of figures costs by the length of the whole
+  path.** It was most of a frame's 11 to 17 ms for the Clocks on `∗237` (11 Dec). A fill closes each figure itself.
+- **Ship each note's mend when it is done.** The Clocks' second version was held back for six hours while more was
+  added to it. He spent that afternoon on the first version, and three of his notes were of faults already mended
+  in a worktree (11 Dec).
 - **A colour symmetry is of objects, not of pixels.** 9 Dec, his words: *"need to think of it at the level of
   jets. So each jet has a color, and then when I look at a copy of it, it has a color determined by applying the
   generators of the spatial group and looking at the corresponding color permutation"*. A thing of the picture

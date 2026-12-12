@@ -204,3 +204,175 @@ in this repository. `tools/notes-telemetry.mjs` writes its entries that way, and
 
 **His to judge.** Whether this page should report as a page of its own (its episodes would then stand apart from
 the old page's in the dashboard), and whether the collector's source should move to this repository.
+
+## Fri 11 Dec 2026, 15:13 to 15:16, spoken: the Clocks are "low quality", and "obviously broken" on `ooo`
+
+(Three notes that open "feedback for Fenchel–Nielsen", made on this page: the telemetry has him on this page's
+Spacesheep copy at `0fd3d57`. That build had the Clocks' **first** version, a comma in every copy with no shutter.
+The second version, built for his notes of that morning on the old page, had not shipped; it went into both pages
+with this entry. The morning's notes and what was built for them: the old repository's `REQUESTS.md`, "the Clocks
+and Time + Color after he had tried them", and its README, "Clocks".)
+
+### 15:13
+
+> Feedback for [Finchel|Finch|Fenshiel] Nielsen. Yeah, my clock animations are kind of low quality. the design
+> principle isn't being followed
+
+**Telemetry**, 15:09 to 15:17 (48 episodes):
+
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `0fd3d57` (this repository), on Spacesheep:
+  `3333` · jets · disc, zoom 1, picture 843x843; 13 episodes, 685 skips, 11 pops, ghost 1.93, blurry; drag, ambient
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `*642` · clocks · disc, zoom 1, picture
+  1872x1740; 2 episodes, 7 skips, 1 pop, ghost 0.9; drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `*642` · jets · disc, zoom 1, picture
+  1870x1738; 1 episode, 2 skips, 0 pops, soft; catalog
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `*•` · jets · plane, zoom 1, picture
+  1870x1738; 2 episodes, 5 skips, 0 pops, soft; catalog, drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `*•` · clocks · plane, zoom 1, picture
+  1872x1740; 2 episodes, 6 skips, 0 pops, ghost 0.9; catalog
+- iPad · Chrome 159 · GPU, build `0e9cc3b` (not this repository: the old page, or a build made elsewhere), on
+  Spacesheep: `3333` · jets · disc, zoom 1, picture 1872x1514; 2 episodes, 0 skips, 0 pops; idle-sleep, play
+- and 10 more views
+- nearest to the note: episode 11605 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 15:13:23,
+  `3333` · jets · disc, 3 skips and 0 pops in 63 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-1.3835825571_1.335471967_-1.3089099862
+  . Replay: `node tools/repro-episode.mjs 11605`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797030562000&bucketTo=1797031042000&compact=1&limit=200`
+
+### 15:15, the half plane under Play
+
+> Feedback to [Fenchil|∅|Fenchel] Nielsen. I'm right now doing the half plane animation and, at 4x speed, things are
+> rapidly appearing in the bottom. Yeah, actually, I think it's reported as ghosts
+
+**Telemetry**, 15:11 to 15:19 (30 episodes):
+
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `433` · clocks · uhp, zoom 1, picture
+  1872x1740; 3 episodes, 5 skips, 1 pop, ghost 1.02, soft; play
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `ooo` · clocks · uhp, zoom 1, picture
+  1872x1740; 1 episode, 9 skips, 0 pops, ghost 1.02, soft; play
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `433` · clocks · disc, zoom 1, picture
+  1872x1740; 3 episodes, 4 skips, 1 pop, ghost 0.9; marks, print-menu, drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `532` · clocks · globe, zoom 1, picture
+  1872x1740; 3 episodes, 2 skips, 0 pops, ghost 0.9; view, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `22∞` · clocks · plane, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops, ghost 0.9; drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `22∞` · jets · plane, zoom 1, picture
+  1870x1738; 1 episode, 9 skips, 0 pops, soft; catalog
+- and 10 more views
+- nearest to the note: episode 11618 on iPad · Chrome 159 · GPU, ended 15:15:35, `433` · clocks · uhp, 2 skips and 0
+  pops in 719 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=433&p=012&c=&chart=uhp&print=clocks&tc=c3.0.1_t3.0.1&v=0_-1.819493532_0.2293464201_1.2747382732&rate=5.28&play=1
+  . Replay: `node tools/repro-episode.mjs 11618`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797030692000&bucketTo=1797031172000&compact=1&limit=200`
+
+### 15:15, `ooo`
+
+> Feedback for Finchel Nielsen. The clocks animation for, OOO, it's obviously broken. yeah, this clocks animation
+> isn't that great
+
+**Telemetry**, 15:11 to 15:19 (26 episodes):
+
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `ooo` · clocks · uhp, zoom 1, picture
+  1872x1740; 1 episode, 9 skips, 0 pops, ghost 1.02, soft; play
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `433` · clocks · uhp, zoom 1, picture
+  1872x1740; 3 episodes, 5 skips, 1 pop, ghost 1.02, soft; play
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `532` · clocks · globe, zoom 1, picture
+  1872x1740; 3 episodes, 2 skips, 0 pops, ghost 0.9; view, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `433` · clocks · disc, zoom 1, picture
+  1872x1740; 3 episodes, 4 skips, 1 pop, ghost 0.9; marks, print-menu, drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `22∞` · clocks · plane, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops, ghost 0.9; drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `22∞` · jets · plane, zoom 1, picture
+  1870x1738; 1 episode, 9 skips, 0 pops, soft; catalog
+- and 9 more views
+- nearest to the note: episode 11620 on iPad · Chrome 159 · GPU, ended 15:15:59, `ooo` · clocks · uhp, 9 skips and 0
+  pops in 668 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=ooo&p=aAd.bBe.cCf.def&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/3.6_0_0/3.6_0_0/3.6_0_0&chart=uhp&print=clocks&v=3_1.1291680568_1.7090919958_-1.8731586959
+  . Replay: `node tools/repro-episode.mjs 11620`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797030719000&bucketTo=1797031199000&compact=1&limit=200`
+
+**The class.** Of the half plane under Play: Play in every kind of chart the Clocks have, at every pace. Of `ooo`:
+every surface whose piece is as wide as the picture (handles, funnels, several cusps: eighteen of the catalogue's
+sixty-one hyperbolic entries). Of "the design principle isn't being followed": what the principles ask of a new
+print, each put to the Clocks: every chart (1), the shutter (3), no change he did not make, which the sliders are
+part of (7, and his rule of 30 Nov that nothing may jump while a slider moves), the cost (8), the meters (10).
+
+**Built** (the second version of the Clocks, from the old page, and what these three notes found on top of it):
+
+- **The figure** is the Scrolls print's scroll, a smooth curve at every size, with the colour running in along its
+  band; no figure with straight sides is left above 14 px. Every chart shows a scroll as far as it shows the
+  surface: cut off at the globe's limb, in every tile of Peirce's square.
+- **The shutter.** The scrolls go through the picture's exposure: the pane's own on the hyperbolic charts, the flat
+  plane and a frieze's ring; one of their own on the globe and in the stereographic chart.
+- **His `433` view** (the half plane, Play at ×5.28, three colours and three times): 150 of 150 frames through the
+  shutter, no ghost, no copy that comes or goes at once, no pop on the meter. `∗642` and `3333` under a drag: no
+  ghost.
+- **`ooo`.** A scroll was made to fill its piece, and that piece is as wide as the picture: it filled the picture.
+  On the hyperbolic plane a scroll reaches 1 at most now. The walk over the copies goes on a tile's width beyond
+  the picture (two copies of `ooo` came in at once under a fast drag). The group's generators, which the Clocks do
+  not read, took 350 ms on `ooo` at every step of a slider: they are found when asked for.
+- **Under a slider** every scroll turned over at once (sixteen times on a Length of `3333`, end to end): the scroll
+  is no longer turned to find more room. `tools/clocks-slide.mjs` takes every slider of the pre-coded hyperbolic
+  surfaces end to end, with no browser: 258 sweeps, 257 with no leap.
+- **The meter.** On the globe under Play it counted twelve pops in six seconds that the eye could not see (the
+  scrolls' own filling, read at the rim as flicker). It is told the Clocks move by themselves, as the fluid does.
+- **Caught automatically:** `tools/clocks-sweep.mjs` (a GPU; by hand before a change to the Clocks ships): 27 cases,
+  his views and one of each chart, at rest, under a fast drag and a slow one, let go, and eight of them under Play.
+- With them, from the same morning on the old page: a rosette has its turn or its mirrors for generators (`4•`
+  takes offsets in halves and quarters of the period), and an offset put on no longer stretches the Jets' picture
+  (`∞∞`).
+
+**Narrowed, and why.** A surface of handles shows **one scroll to a tile**: `ooo` is one scroll in the middle of the
+picture and specks round the rim. Several to a tile, where the Scrolls print stands its figures, is not built: the
+places have to be tied to the surface's features, so that a slider carries them. No shutter on the plane's
+projective disc, on Riemann's sphere, on the unrolled rosette, nor in Peirce's square while the sphere turns: the
+pane has no blur there for a picture drawn in two dimensions, and the meter counts the ghosts. The slider sweep has
+the hyperbolic surfaces; a Length of seven handles still has three leaps, where the fluid's ground comes and goes.
+A rosette of more than twelve symmetries (`∗7•`) has no Clocks: they stand on the fluid's piece, which it has not,
+and its list does not offer them.
+
+**Not tried.** His iPad, his phone, Safari: every number is from headless Chrome on the mini.
+
+**His to judge.** The scroll's most (reach 1), and that it is not turned to lie along a long piece (`3333`: 0.86
+where a turned one reached 1.15); where a scroll becomes a dot; what the meter is told not to count for the Clocks
+(four things, `src/fidelity.js`).
+
+## Fri 11 Dec 2026, 15:38, spoken: the Commas look blocky zoomed in; use the Paisley of the Unfold
+
+> [Feedback|Please|He's] back for Orbifold. I just zoomed in on the commas visualization and it looks a little
+> blocky, so I'm going to make sure I reuse the Paisley one for the commas. Look at the Paisley, visualizations in
+> the unfolding. So reuse that [for the|paisley|one] visualization there
+
+**Telemetry**, 15:34 to 15:42 (43 episodes):
+
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `23∞` · drops · uhp, zoom 1 to 5.03,
+  picture 1872x1740; 3 episodes, 14 skips, 30 pops, ghost 0.9, soft; turn, drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `23∞` · clocks · uhp, zoom 1 to 1.04,
+  picture 1870x1738 and 1872x1740; 7 episodes, 1 skip, 0 pops; print-menu, tab, view, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `*532` · drops · globe, zoom 1, picture
+  1872x1740; 3 episodes, 7 skips, 12 pops, ghost 0.9, soft; print-menu, drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `*532` · scrolls · globe, zoom 1,
+  picture 1872x1740; 2 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `*532` · chain · globe, zoom 1, picture
+  1872x1740; 3 episodes, 1 skip, 0 pops; unfold, drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (this repository), on Spacesheep: `23∞` · jets · uhp, zoom 1.04, picture
+  1870x1738; 2 episodes, 3 skips, 0 pops, blurry; print-menu
+- and 7 more views
+- nearest to the note: episode 11705 on iPad · Chrome 159 · GPU, ended 15:38:06, `23∞` · drops · uhp, 0 skips and 1
+  pop in 55 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=23i&p=012&c=&chart=uhp&print=drops&marks=0&v=0_-2.0705222187_0.0657945403_-3.0582474912&z=1.038&eye=-2.877_0.114_1_0.69
+  . Replay: `node tools/repro-episode.mjs 11705`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797032052000&bucketTo=1797032532000&compact=1&limit=200`
+
+(His note of 11:27 that morning, on the old page, asked the same: "Instead of the commas, can you reuse the Paisley
+pattern? You can see the Paisley pattern used in the star X unfolding animation. ... still call it comma, but use
+this Paisley pattern instead.")
+
+**The class.** The Commas print's figure (`print=drops`), on every surface and in every chart it is drawn in, at
+every zoom.
+
+**Not built** in this shipment.

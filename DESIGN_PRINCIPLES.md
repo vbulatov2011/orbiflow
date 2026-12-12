@@ -264,6 +264,8 @@ all groups"* (23:44). Each ask got a tool for the print or the fault of that day
 | Tool | Its cases |
 |---|---|
 | `tools/jets-sweep.mjs`, `tools/waves-sweep.mjs` | every slider of every pre-coded surface; one script a print (the Geodesics had a third) |
+| `tools/clocks-slide.mjs` (11 Dec) | every slider of every pre-coded hyperbolic surface, for the Clocks: the Ripples' steps, no browser |
+| `tools/clocks-sweep.mjs` (11 Dec) | the Clocks in a browser: 27 cases, his own views and one of each chart, each at rest, under a fast drag and a slow one, let go, and eight of them under Play |
 | `tools/steady.mjs` | every slider of one surface, given as an address; the Voronoi's rims |
 | `tools/perf/play-all-views-gate.mjs` | Jets on 18 named surfaces (`24∞` and `3333` of his 7 Dec notes among them), Pebbles on 2 |
 | `tools/perf/ghosting-metric.mjs` | nine named cases in `chain`, `jets`, `pebbles`, `commas` |
@@ -283,7 +285,10 @@ to compare the list with a literal. So the three newest prints, Geodesics and Ri
 are in none of the Play, ghost or pop gates, nor in the sharpness audit, and his notes found them one at a time:
 Geodesics pixelated under a zoom (9 Dec 09:04) and still showing the pen button (12:34), Ripples ghosting (11:07)
 and too small on the spheres (11:31), Clocks jerking on his phone (11 Dec 11:48), ghosting, and blinking at a
-cusp (12:04, twice).
+cusp (12:04, twice). That afternoon, still at the Clocks' first version (15:13): *"my clock animations are kind of
+low quality. The design principle isn't being followed."* The Clocks got the two tools of the table the same day,
+and the first run of the sliders' one found what no note had: at a step of a slider every scroll turned over at
+once, sixteen times on a Length of `3333` (`REQUESTS.md`, the entry of 15:13).
 
 **Would have prevented.** Most of the 40 broken cells, the 32 notes where a new thing lacked what the old ones
 had, and his 13 asks for a sweep.
