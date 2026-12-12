@@ -2405,3 +2405,13 @@ inside it.
 
 **Not tried.** His devices; WebKit (the stills are Chromium at his sizes); a hand. The plate's motion was
 looked at in stills, not judged in motion.
+
+**Live** (the notes of 20:37, 20:38 and 20:54), build `bf3064b`, pushed to `main` as `20e1815` and published to
+the Spacesheep space as version `72753340d8e4`. On both hosts, at the iPad's size in Chrome and at the Pixel
+10's (headless Chrome on the mini, the page opened as a visitor opens it): `∗642` begins with `plate`, `642`
+with `morph`, `3∗4`, `4∗3` and `2∗32` with `cone-plate`, each in 2.4 s with no bad point on the leg; no Unfold
+key on `•` and `ff`, a gray one on `o∞`, the key itself on `∗532`; the note of `∗532` is two lines, 27 words
+with the reader's, inside the window. 12 of 12 held. Over the catalogue on that build
+(`orbiflow.unfold.state().lead` at `unf=0`, 146 entries): 8 begin with a fade of two shapes (`22`, `2∗`, `33`,
+`××`, `22∗∞`, `333∗∞`, `∗|∗|∗`, `∗22∗`), where 13 did; 9 begin with `cone-plate`, 39 with `morph`, 24 with
+`plate`. `node tools/telemetry-hosts.mjs`: both hosts report as Orbiflow, build `bf3064b`.
