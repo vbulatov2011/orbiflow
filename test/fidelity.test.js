@@ -3692,7 +3692,7 @@ test('3D ghosting across all 3D panes (#c3, #unfc, #zipc), zoom cadence jerks vs
   pf.getSkipLog().close();
 
   // 4. waves-gl telemetry forwarding with plain stats object at waves().gl (matching fluid-loop.js:1548,1571)
-  const wavesFstate = { didMove: true, zoomChanged: false, hadSlide: false, hadPhase: false, restSnap: false, drewNonFluid2: false, drewSurface3: false };
+  const wavesFstate = { didMove: true, fluidShutNow: true, zoomChanged: false, hadSlide: false, hadPhase: false, restSnap: false, drewNonFluid2: false, drewSurface3: false };
   const wavesCamAcc = createCameraAccumulator();
   const wavesPan = [0, 0];
   const wavesModel = { kind: 'S', st: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1], peircePan: wavesPan } };
@@ -3703,6 +3703,8 @@ test('3D ghosting across all 3D panes (#c3, #unfc, #zipc), zoom cadence jerks vs
     getDisc: () => ({ moving: () => false, holding: () => false, Rpx: () => 280, rect: () => ({ width: 800, height: 600 }), blurInfo: () => ({ blurActive: false }), marksShown: () => ({ off: true }) }),
     getFluid: () => ({
       hasDomain: () => true, isActive: () => true, isWaves: () => true, isRunning: () => true, consumeTransitions: () => [],
+      // Real fluid-loop.js exposes fluidGL.stats() (without flowTaps) even when isWaves() is true
+      stats: () => ({ shut: null }),
       apiSlice: () => ({
         waves: () => ({
           gl: {
@@ -3732,7 +3734,8 @@ test('3D ghosting across all 3D panes (#c3, #unfc, #zipc), zoom cadence jerks vs
   assert.equal(wGm.totalCompiles, 4);
   assert.equal(wGm.totalFboAllocs, 2);
 
-  // Feed 8x Play motion through afterFrameFidelity: plain stats blurPasses=2 + blurTaps=90 covers shutter cleanly (0 ghostFrames)
+  // Feed 8x Play motion through afterFrameFidelity even with fluidShutNow=true:
+  // waves().gl 2-pass 90-tap non-jittered shutter overrides fluidGL fallback and attenuates ghosting (< 0.40)
   for (let i = 0; i < 6; i++) {
     wavesPan[0] += 0.14;
     pfWaves.afterFrameFidelity(
@@ -3740,7 +3743,8 @@ test('3D ghosting across all 3D panes (#c3, #unfc, #zipc), zoom cadence jerks vs
       { blurNow: false, activeDraw: true, camAcc: wavesCamAcc, cameraSnap: { sphereView: wavesModel.st.view, peircePan: [...wavesPan] } },
     );
   }
-  assert.equal(pfWaves.fidelity.get().ghost.ghostFrames, 0, '2-pass 90-tap waves shutter in plain waves().gl stats attenuates Play ghosting');
+  assert.equal(pfWaves.fidelity.get().ghost.ghostFrames, 0, '2-pass 90-tap waves shutter in plain waves().gl stats attenuates Play ghosting even with fluidShutNow=true');
+  assert.ok(pfWaves.fidelity.get().ghost.maxScore < 0.40, `expected attenuated waves ghostMax < 0.40, got ${pfWaves.fidelity.get().ghost.maxScore}`);
 
   pf.meter.clearSurfaceProbe();
   pf.meter.clearFidelityReadbackTimer();

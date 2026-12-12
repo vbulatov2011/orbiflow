@@ -512,13 +512,14 @@ export function createPageFidelity(deps) {
       });
       const ghostStepPx = Math.max(camMotion.flowPx, camMotion.zoomPx);
       if ((fstate.didMove || fstate.zoomChanged) && (ghostStepPx > 0.1 || fstate.zoomChanged)) {
-        const { wStats, wBlur } = (isFluidNow && fluid.isWaves?.()) ? readWavesGl(fluid) : { wStats: null, wBlur: null };
+        const isWavesFrame = !!(isFluidNow && fluid.isWaves?.());
+        const { wStats, wBlur } = isWavesFrame ? readWavesGl(fluid) : { wStats: null, wBlur: null };
         const bInfo = (paneBridge.on && pane?.state().glInfo) ? pane.state().glInfo : (wBlur || disc.blurInfo?.());
-        const flStats = fstate.fluidShutNow && fluid.stats ? fluid.stats() : null;
+        const flStats = (!isWavesFrame && fstate.fluidShutNow && fluid.stats) ? fluid.stats() : null;
         const fluidTaps = flStats ? (flStats.flowTaps?.effective || flStats.flowTaps?.n2 || flStats.shut?.taps || 8) : (wBlur ? (wBlur.effectiveTaps || wBlur.blurTaps || wStats?.shutTaps || 0) : 0);
-        const fluidPasses = flStats?.flowTaps?.passes || (flStats?.flowTaps ? 2 : (wBlur ? (wBlur.blurPasses || 0) : (fstate.fluidShutNow ? 1 : 0)));
-        const fluidJitter = flStats?.flowTaps ? !!flStats.flowTaps.jitter : (wBlur ? !!wBlur.blurJitter : fstate.fluidShutNow);
-        const blurActiveNow = Boolean(blurNow || fstate.fluidShutNow || wBlur?.blurActive || wStats?.blurActive);
+        const fluidPasses = flStats ? (flStats.flowTaps?.passes || (flStats.flowTaps ? 2 : 1)) : (wBlur ? (wBlur.blurPasses || 0) : (fstate.fluidShutNow ? 1 : 0));
+        const fluidJitter = flStats ? (flStats.flowTaps ? !!flStats.flowTaps.jitter : fstate.fluidShutNow) : (wBlur ? !!wBlur.blurJitter : fstate.fluidShutNow);
+        const blurActiveNow = Boolean(blurNow || (isWavesFrame ? (wBlur?.blurActive || wStats?.blurActive) : fstate.fluidShutNow));
         const uiSnap = getUiFlagsFn ? getUiFlagsFn() : null;
         const mShown = disc.marksShown?.() || null;
         const marksVisibleNow = mShown
