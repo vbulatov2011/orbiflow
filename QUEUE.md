@@ -101,6 +101,10 @@ logs `topbarGrade`/`sharpnessGrade` matching the bar.
 against his notes; ghosting has a measure that reads pixels; and the three are tried against his complaints
 again, misses and false alarms both (principle 10). He judges the stills.
 
+*Sat 12 Dec 2026:* ghosting has its measure that reads pixels, `tools/perf/motion-naturalness.mjs` (the report:
+[Why 60 Hz ghosts, and what a natural blur is](docs/reports/ghosting-at-60hz/)). It is a tool for a change and for
+the night, not the top line's number: items 16 and 18 are what is left of this clause. The other clauses stand.
+
 ### 10. The stills, each night, where he looks ((a)6)
 
 `tools/contact-sheet.mjs` makes them on demand. Twenty-one of his 78 picture complaints had no detector at all:
@@ -193,6 +197,126 @@ with a fade of two shapes" and "no plate with a cone point begins with a fade of
 page's own figure, the sheet's ink against the figure's), and `test/unfold-lead.test.js` holds each start to
 the figure's own numbers.
 
+### 16. The night reads the frames of every shutter
+
+His words, Fri 11 Dec 2026: *"something is not measuring the unnaturalness right now"*. The top line's ghost
+count is a formula on the step and on the taps a shutter says it took; on Sat 12 Dec 2026 it graded the Ripples
+at ×16 "none", 0.059, on a build whose smear lay a frame ahead of the picture as a comb, and again on the build
+that mended it. `tools/perf/motion-naturalness.mjs` reads the frames instead: it scores what an eye sees of
+the page against what it sees of the motion itself, beside ideal shutters as yardsticks; with `--fingerprint`
+it fits when each frame's light was gathered; and its "copies" line reads the comb a frame keeps. It is run by
+hand.
+
+**Done when** item 2's command runs it each night over the list (a view for every shutter and chart: the pane
+on the disc, the plane, the half-plane and the ring; the globe, the stereographic sphere and Peirce's square;
+the Clocks, the Ripples and the fluid on each; Unfold and Zip; under Play at ×4 and ×16, a drag, and a
+generator's click), fails where a frame's fitted exposure is not the rule's (`src/exposure.js`: its centre
+ahead of half a step behind the pose, light kept under 0.97 or over 1.03, the page's score more than half as
+much again as its yardstick's, a patch whose copies are over one and a half times the camera's, or two passes
+that do not name one moment), and puts the table on the morning page beside the telemetry's.
+
+### 17. What the exposure still leaves out
+
+Found on Sat 12 Dec 2026 by the measure, and not mended (the numbers are the rms difference in L* between what a
+resting eye sees of the page and of the motion; `REQUESTS.md`, the entry of Fri 11 Dec 2026, 20:30):
+
+- **The fluid's zoom child on the sphere has no shutter and does not fade under Play.** On the stereographic
+  sphere at ×16 the picture reads as unshuttered: 3.83, against 3.92 with no shutter and 1.18 with the child
+  off. `src/fluid-sphere-zoom-gl.js`; the shutter's report already says how much of the picture the child
+  covers (`sharpChild`), and no meter reads it.
+- **The fluid's one-pass shutters take 8 jittered taps at any speed** (the Riemann, projective and log-polar
+  charts, and the fluid in Peirce's square): 3.17 against 0.91 for a one-frame camera at 100 px a frame, and
+  the copies line reads 0.76 against 0.19.
+- **The Clocks in Peirce's square, at two corners.** Under the shutter the unfilled part of a scroll that the
+  square tears apart shows a bright blob and horizontal streaks
+  (`#k=532&chart=peirce&print=clocks&marks=0&rate=16&play=1`, a corner after about 2.5 s of Play at the iPad's
+  size; the report's last figure). Two corner patches read 9.4 and 9.7 where a one-frame camera reads 1.3 and
+  1.2 (7.9 and 8.2 on the build before); the other ten are at the camera's, 1.5 to 1.9 (before: 4.6 to 7.6). It
+  was there before the change of 12 Dec, a little dimmer (the average was not of light then), and the sharp
+  frame is clean: most likely the mesh painted into the shutter's source (`shutter.blur({ src: canvas,
+  paintMesh })`), which the slide's exposure then smears. The view reads 4.22 for it, where the globe's reads
+  2.01.
+- **The Ripples on the globe stay a third above a one-frame camera's,** before and after their shutter was
+  turned round: 0.54 against 0.39 over the patches that slide as one piece at ×16 (0.52 before), 0.51 against
+  0.38 in his view of 20:23, 0.70 against 0.59 on `∗532` at ×8. The fit puts the exposure's place and length
+  right and leaves 1 to 9 % of a frame unexplained by any mix of the motion's pictures. Not looked into: the
+  two passes' resampling of thin bright rings, or the rings' own motion.
+- **Commas on a hyperbolic surface have no shutter that works:** 3.33 against 3.43 with none. Their outlines
+  are drawn sharp on `#c2` (`disc.js` refuses the 2D blur when the page draws over the print).
+- **A print's own change is not exposed.** The edge of a scroll's fill, the Ripples' rings, the Unfold's
+  journey and Zip's steps step at 60 Hz: a shutter here exposes the camera's step alone. Under Play it costs
+  little by the measure (the Clocks at ×4 1.52 beside a camera's 1.51; on the plane at ×16 1.80 beside 1.70);
+  a fast animation of a print at rest has not been measured, and that is where it would show.
+- **Layers that ride sharp over a blurred print** (principle 3): in the pane the rim, the names, the cut's
+  preview, the rungs and the selection; Zip's labels; the Unfold's marks are stretched, on stored values.
+- **The frame a lifted finger leaves is drawn sharp.** A lift two frames after a drag of 100 px a frame had
+  stopped set the picture down 20 px on, with no shutter (the pane's pointer-up flush).
+- **The soft end takes the pane's fastest way for the whole picture.** In the half-plane and on the ring the
+  fastest point goes two to three times as far as most of the ink (48 px against 26 to 47; 38 against 12 to
+  14), so slow parts are exposed longer than their own speed asks. By the measure that was level or better
+  (the ring's Voronoi 1.24 with the box, 0.94 with the soft end); a soft end by the pixel's own way would be a
+  second pass whose length varies over the picture.
+- **Unfold and Zip on a full pane get 16 moments,** 2.8 px apart at 45 px a frame (0.36 against 0.21 for a
+  one-frame camera; 46 moments cost 26.7 ms a frame on the mini). Moments drawn at half the size, interleaved,
+  would fit about 48 in the same time. The first frame of a spin that runs on from a hand that had stood
+  still is drawn sharp (`src/gl3.js` does not tell the renderer that it is a motion).
+- **The soft end's whole step from 72 px a frame has little behind it.** By the ideal shutters of the final
+  sweep a frame and a half is nearer the motion than one frame in 15 of the 23 views that step 25 px a frame or
+  more, and a two-frame tent is nowhere nearer than a frame and a half (at 96 and 100 px, the fluid's prints:
+  0.55 for 0.49, 0.78 for 0.74). The pane was measured up to 63 px a frame, where the page reads 0.84 and the
+  three marks 1.04, 0.90 and 0.96. Wanted: views of the pane at 72 px a frame and more in the tool's list, and
+  `SOFT_FULL_PX` and the soft end's greatest length set by them (`src/exposure.js`; the question is also under
+  "His to decide").
+- **The soft end is in the pane alone.** `src/exposure.js` lengthens the exposure behind the step above 24 px
+  a frame; the Clocks on the sphere, the Ripples, the globe, the fluid, Unfold and Zip keep the plain one-step
+  box until he has looked (`DESIGN_PRINCIPLES.md`, "His to decide"). For the globe and the fluid it is a
+  wider first pass; the fluid's loop must hand down the step in px and the step before.
+
+**Done when** each of these stands at its yardstick in the night's table (item 16), or has a line here that
+says why it cannot.
+
+### 18. The top line's ghost count is fitted to the frames
+
+`computePerceptualGhosting` (`src/fidelity-math.js`) is pinned by tests written from his complaints one at a
+time: 8 taps over 24 px must be "severe", a gap of 1.83 px must score 0.50. Set beside the frames it is wrong
+both ways: "none" for a comb ahead of the picture, and 1.67 "severe" for an Unfold frame exposed over 16
+moments that read 0.36 where the sharp frame read 1.01. Since Sat 12 Dec 2026 an exposed frame is never graded
+worse than the same frame left sharp; the comb's own weight is still a guess. And it gives the Clocks on the
+globe at ×16 the same 0.358 before and after their frames went from 6.66 to 2.01. It also leaves out a motion's
+first frame: under a drag of 20 px a frame its steps, added up, came 10.6 px short of the picture's way at 60
+Hz (found when the measure tried to count by them).
+
+**Done when** every shutter says what it did in the model's terms (where the exposure began and ended, in
+steps, how many moments and how far apart, whether the average was of light, and how much of the picture went
+through it: the fluid's `sharpChild`, the pane's sharp layers); the model's terms are fitted to the measure
+over steps, counts and gaps (Unfold with its cap held at 4, 8, 16 and 48 gives the comb); a motion's first
+frame is counted; and the night's table (item 16) sets the top line's grade beside the measure's for every
+view, a disagreement failing the run.
+
+### 19. The measure reads what it cannot read yet
+
+`tools/perf/motion-naturalness.mjs` cannot score the Jets (its two passes step the fluid at different rates, so
+the dye itself differs: with no shutter the Jets of `532` read 8.45 where the same frames made from the
+reference read 6.77, a difference no shutter removes; the `fluid` print, 3.76 against 3.60, stands in for
+them). It drives Play, a straight drag and a generator's click, and not a fling (the page reads the events' own
+times, which the tool's clock does not reach), the wheel, two fingers, a slider, the Surface's turn, or a frame
+that comes late. It runs Chromium at the iPad's size on the dark ground. Its eye has two channels in time and
+its optics; it has no sensitivity by fineness and flicker rate, and nothing of a panel that is slow itself (the
+MacBook's). Its score forgives a steady lead and cannot see a comb finer than about 3 px: the fit and the
+copies line stand beside it for those. It fills in the motion between two snapshots by smearing along one flow
+for a whole patch, and makes its yardsticks the same way: where the surface turns inside a patch, or part of it
+stands still (the globe's rim, and its outline), the patch reads against the page whatever its shutter does
+(the Ripples at ×16: 0.69 against a camera's 0.38 over all twelve patches, 0.54 against 0.39 over the 8 that
+slide; the print gives both). Its two passes were set side by side wrongly three times on its first morning
+(`LESSONS.md`, section 3); it now checks that Play's count and the clock name one slot, and has no such check
+for a tap. Nothing has yet set its score beside his own judgement.
+
+**Done when** the fluid can be held or stepped alike in both passes; the motions above are driven; the list
+runs at each of his screens (`tools/lib/devices.mjs`) and on the light ground; the score is weighted by the
+eye's sensitivity; the motion between two snapshots is filled in along each place's own way, and what stands
+still is left sharp; and his verdicts on the views of the entry of 20:30 are set beside the scores (principle
+10: a meter is tried against his eye).
+
 ## Waits on his word
 
 - **Targets** (the report's decision 1). His latest words set zero skips and pops except in the Jets, on the
@@ -216,6 +340,10 @@ the figure's own numbers.
   zoom or turn; Play across a change of surface; whether a soft picture may show at all on a simple print; what
   a print over its frame budget does.
 - **Whether the collector's source moves here** from `animated-groups-fable`.
+- **How long a fast frame is exposed, and what "flip" names** (`DESIGN_PRINCIPLES.md`, "His to decide"; the
+  report [Why 60 Hz ghosts](docs/reports/ghosting-at-60hz/), section 8): the soft end above 24 px a frame,
+  which `&mblur=1` in the address turns off; and whether "flip" in his ask of Fri 11 Dec 2026 was a flick of
+  the picture or a generator's click.
 
 ## Done
 

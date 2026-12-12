@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Orbiflow: why 60 Hz ghosts, and what a natural blur is</title>
+<link rel="canonical" href="https://yaroslavvb.github.io/orbiflow/reports/ghosting-at-60hz/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%91%BB%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f3f5f6; --paper:#ffffff; --ink:#15232b; --ink-2:#3d4f5a; --muted:#6c7c86;
+  --rule:#d5dde2; --accent:#1f6f66; --accent-2:#a8631e; --accent-soft:#e3efec; --warm-soft:#f6ecdd;
+  --code-bg:#eaeff1; --shadow:0 1px 0 rgba(21,35,43,.06); --bad:#b3452f; --bad-soft:#f7e6e1;
+  --serif:"Charter","Iowan Old Style","Palatino Linotype","Book Antiqua",Georgia,serif;
+  --sans:"Avenir Next","Seravek","Gill Sans","Helvetica Neue",system-ui,-apple-system,sans-serif;
+  --mono:"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0f171c; --paper:#151f26; --ink:#e6ecef; --ink-2:#c1ccd3; --muted:#8a9aa4;
+    --rule:#28363f; --accent:#5fbcae; --accent-2:#e0a35c; --accent-soft:#183531; --warm-soft:#33291b;
+    --code-bg:#1d2a32; --shadow:none; --bad:#e2705a; --bad-soft:#3a2420;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--serif);font-size:17px;line-height:1.55}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+a:hover,a:focus-visible{border-bottom-color:var(--accent);outline:none}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px 80px}
+header.mast{padding:52px 0 26px;border-bottom:1px solid var(--rule);margin-bottom:26px}
+.eyebrow{font-family:var(--sans);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 14px}
+h1.title{font-family:var(--sans);font-weight:600;font-size:clamp(30px,4.6vw,46px);line-height:1.08;letter-spacing:-.01em;margin:0 0 18px;text-wrap:balance;max-width:28ch}
+.lede{font-size:19px;line-height:1.45;color:var(--ink-2);max-width:62ch;margin:0 0 18px}
+.sources{font-family:var(--sans);font-size:13.5px;line-height:1.5;color:var(--muted);max-width:78ch;margin:0 0 10px}
+.todo{background:var(--accent-soft);border-left:4px solid var(--accent);border-radius:0 6px 6px 0;padding:14px 18px;margin:22px 0 0;max-width:76ch}
+.todo p,.todo li{font-family:var(--sans);font-size:15.5px;line-height:1.45}
+.todo p{margin:0 0 8px}
+.todo ul{margin:0;padding-left:1.2em}
+.todo li{margin:0 0 6px}
+.todo strong{font-weight:700}
+nav.toc{margin:0 0 40px;padding:18px 20px;background:var(--paper);border:1px solid var(--rule);border-radius:6px;box-shadow:var(--shadow)}
+nav.toc .lbl{font-family:var(--sans);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+nav.toc ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 22px;font-family:var(--sans);font-size:14.5px;line-height:1.35}
+nav.toc a{border:none;color:var(--ink-2)}
+nav.toc a:hover{color:var(--accent)}
+main{display:block}
+main h2{font-family:var(--sans);font-weight:600;font-size:clamp(23px,2.6vw,29px);line-height:1.15;margin:64px 0 16px;padding-top:22px;border-top:2px solid var(--ink);text-wrap:balance;scroll-margin-top:12px}
+main h3{font-family:var(--sans);font-weight:600;font-size:18.5px;line-height:1.25;margin:34px 0 10px;color:var(--ink);text-wrap:balance}
+main p{margin:0 0 14px;max-width:72ch}
+main ul,main ol{margin:0 0 16px;padding-left:1.35em;max-width:72ch}
+main li{margin:0 0 7px}
+main strong{font-weight:700}
+main blockquote{margin:18px 0 22px;padding:14px 18px;background:var(--warm-soft);border-left:3px solid var(--accent-2);border-radius:0 4px 4px 0;font-size:16px;color:var(--ink);max-width:72ch}
+code{font-family:var(--mono);font-size:.85em;background:var(--code-bg);padding:.12em .4em;border-radius:4px}
+main pre{background:var(--code-bg);border:1px solid var(--rule);border-radius:6px;padding:12px 14px;margin:0 0 20px;overflow-x:auto;max-width:86ch}
+main pre code{background:none;padding:0;font-size:13px;line-height:1.5;white-space:pre}
+img{max-width:100%;height:auto}
+main figure{margin:26px 0 32px;max-width:920px}
+main figure img{display:block;width:100%;border:1px solid var(--rule);border-radius:6px;background:#111}
+main figcaption{font-family:var(--sans);font-size:14px;line-height:1.5;color:var(--muted);margin-top:10px;max-width:76ch}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:640px){.pair{grid-template-columns:1fr}}
+.tablewrap{overflow-x:auto;margin:18px 0 24px}
+table{border-collapse:collapse;width:100%;font-family:var(--sans);font-size:14.5px;line-height:1.45;background:var(--paper)}
+th,td{border:1px solid var(--rule);padding:8px 11px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ok{color:var(--accent);font-weight:700}
+.bad{color:var(--bad);font-weight:700}
+.mid{color:var(--accent-2);font-weight:700}
+.kicker{font-family:var(--sans);font-size:14px;color:var(--muted);margin:-6px 0 14px}
+.mine{font-family:var(--sans);font-size:13px;color:var(--muted)}
+footer{max-width:1080px;margin:0 auto;padding:24px 20px 60px;color:var(--muted);font-family:var(--sans);font-size:13px;border-top:1px solid var(--rule)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="mast">
+  <p class="eyebrow">Orbiflow · an investigation · Sat 12 Dec 2026</p>
+  <h1 class="title">Why 60 Hz ghosts, and what a natural blur is</h1>
+  <p class="lede">The line at the top of the page counts ghosts by a formula on speed and on the number of samples a shutter reports. It never looks at the picture. On the views you named it said "none" or "mild" while the frames held copies. This report gives a measure that reads the frames, what it found in each of the page's shutters, the one rule they now follow, and what is still yours to judge.</p>
+  <p class="sources">Written overnight by the session you scheduled on Fri 11 Dec 2026 at 20:30, from your spoken notes of 26 Nov to 11 Dec, the telemetry of the same days, the page's code at <code>83f1eae</code>, and the vision literature listed in <a href="#research">section 7</a>. Every number of the measure comes from headless Chromium on the mini at the iPad's size in Chrome (1376 × 894 at 2×). Nothing here ran on your devices, and nothing ran in WebKit.</p>
+  <div class="todo" id="short">
+    <p><strong>In short</strong></p>
+    <ul>
+<li><strong>Why the meter missed it.</strong> The top line's ghost count is a formula on the step and on the number of samples a shutter reports. It reads no pixel. When you spoke at 20:23 on 11 Dec it said "severe" for the Ripples at ×16; a change at 22:49 brought it to "none"; and the frames were nearly the same before and after that change: the whole smear lay a frame <em>ahead</em> of the picture, as a comb. It also gave the Clocks the same grade before and after their frames changed.</li>
+<li><strong>A measure that reads the frames</strong> is in the repository now, <code>tools/perf/motion-naturalness.mjs</code>. It plays a view as shipped at 60 Hz and again at 240 Hz with no shutter, and scores what a model of an eye sees of the one against the other, for an eye at rest and for an eye that follows. It also fits, from the pixels, when each frame's light was gathered, and reads the comb a frame keeps.</li>
+<li><strong>Every shutter was wrong in its own way.</strong> The Ripples' looked ahead. The Clocks' stood half ahead and lost up to a third of the light. The pane's was two frames long and a frame late. The globe's reached half a frame ahead. Unfold and Zip it up had none.</li>
+<li><strong>Your guess was right:</strong> trailing only. It is one of four parts of one rule: a frame shows the way the picture came since the frame before, <em>behind</em> it, over <em>one frame's real step</em>, at <em>evenly spaced</em> moments, averaged <em>as light</em>. Every shutter of the pattern's pane follows it in this build, and Unfold and Zip have a shutter.</li>
+<li><strong>By the measure</strong> (an eye at rest; lower is nearer the motion; in brackets an ideal camera with a one-frame shutter): the Clocks on <code>532</code> at ×16 6.66 → 2.01 (2.01), at ×4 2.38 → 1.52 (1.51); the Fluid on the globe 2.75 → 1.05 (0.88); Unfold at a fast spin 1.01 → 0.36 (0.21); the Voronoi print of <code>442</code> under a drag 0.85 → 0.77 (0.77). The Ripples at ×16 are level by that score (0.71 → 0.69; 0.38), which forgives a lead and whose eye is too soft to see a fine comb; their smear moved from a frame ahead to half a frame behind, and the comb is gone from every patch but those at the globe's rim, where the measure itself is unsure (<a href="#rule">section 6</a>).</li>
+<li><strong>Still wrong, largest first:</strong> the fluid's sharp inset at the first zoom of the sphere's flat charts; the fluid's smaller tiers (8 samples); the Clocks where Peirce's square tears a scroll apart; the Ripples on the globe, a third above the camera's mark before and after, unexplained; Unfold at a fast spin, a fine comb. Each is in <code>QUEUE.md</code>.</li>
+<li><strong>The measure was wrong three times this morning</strong>, each time about which moment of its reference belongs to a frame, and each was found by a number that did not fit and a frame laid beside the reference's (<a href="#measure">section 4</a>). The numbers here are from after the third.</li>
+<li><strong>Not on your devices.</strong> Every number is headless Chromium on the mini at the iPad's size, a model of an eye and not yours. Safari could not be driven from this session (its driver timed out twice waiting for Safari), so nothing here is WebKit either. What is yours: to look (the addresses are in <a href="#decide">section 8</a>), to say whether fast frames keep their soft end, and what "flip" meant.</li>
+</ul>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <p class="lbl">Contents</p>
+  <ul>
+    <li><a href="#ask">1. What you asked</a></li>
+    <li><a href="#notes">2. Your notes against the meter</a></li>
+    <li><a href="#why">3. Why 60 Hz ghosts</a></li>
+    <li><a href="#measure">4. A measure that reads the frames</a></li>
+    <li><a href="#shutters">5. What each shutter was doing</a></li>
+    <li><a href="#rule">6. One exposure, and what changed</a></li>
+    <li><a href="#research">7. What the research says</a></li>
+    <li><a href="#decide">8. Yours to decide</a></li>
+    <li><a href="#notdone">9. Not done, not tried</a></li>
+    <li><a href="#rerun">10. Running it again</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<h2 id="ask">1. What you asked</h2>
+<blockquote>do a deep investigation of the ghosting issue. IE, look at telemetry and my voice notes for the ghosting appearing There are a number of cases where even if I use the animation at 16x, or flip (ipad, m5), I see a lot of ghosting. For instance, in the Clocks animation and a few other ones. Do an in-depth investigation of current ghosting mitigation and address it in a principled manner. Maybe do some research on perceptual control of motion. IE, maybe I just need the trailing motion blue and not the leading. I want things to look smooth at 60 Hz no matter what the speed is. First prioritize quality on high capacity compute (m5, m4 ipad), optimizations can come later</blockquote>
+<blockquote>also look at my voice notes (hi-q, check gyroscope how to access) to find examples of ghosting which telemetry didn't catch. Reseearch perceptual vision research and come up with better measures of ghosting. Basically I want to know how to properly blur things so that 60 fps looks completely natural, something is not measuring the unnaturalness right now</blockquote>
+<p class="mine">Read here: "blue" as "blur", and "flip" as the turn the picture makes when you click a generator (your note of 11 Dec, 14:39: "I just clicked the generator to rotate it and I was seeing a lot of ghosting around the edges"). If "flip" meant something else, say so and the view will be measured.</p>
+
+<h2 id="notes">2. Your notes against the meter</h2>
+<p>Of your 758 spoken notes between 26 Nov and 11 Dec, 31 say "ghost". Each was set beside the episodes the page had reported within four minutes of it. They fall into three groups.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Group</th><th>Your words</th><th>What the page's meter had</th></tr></thead>
+<tbody>
+<tr><td><strong>Seen by you and by the meter</strong></td>
+<td>11 Dec 20:23, "I just did a rotation at 16x speed and there is lots of ghosting"; 20:36, Ripples on <code>∗532</code> at eight times the speed; 8 Dec 14:03, "I'm spinning, and I'm definitely seeing a lot of ghosting, and it's correctly registering"</td>
+<td>Ripples on <code>532</code>, globe, ×16, iPad Chrome, build <code>23d8473</code>: step 49 to 68 px a frame, ghost 0.90 (episode 12403). The Clocks of <code>2∗2</code> under a drag on the iPad: step 124 px. The scrolls of <code>∗∞∞</code> on the laptop: step 140 px.</td></tr>
+<tr><td><strong>Seen by you, not by the meter</strong></td>
+<td>8 Dec 13:59, on the Voronoi print of <code>442</code>: "there's unpleasant [flicker] … when I'm dragging … It's not registering as ghosting"; 9 Dec 11:11, "The generators are exhibiting significant ghosting, but it's not reported in the telemetry"; 11 Dec 20:31, "the [folding] view of 532, and when I spin, I see significant ghosting, but it's not showing up in the telemetry"</td>
+<td><code>442</code> drags on the iPad: score 0.27 to 0.34, under the 0.40 where the meter begins to count. Pebbles of <code>4∗2</code> on the Pixel 10: step 82 px, score 0.06. Jets of <code>333333</code> under Play with the turbulence turned: step 175 px, score 0.08. The Unfold's spin: nothing at all until the night of 11 Dec, when the meter was taught the 3D panes' turn.</td></tr>
+<tr><td><strong>"Fixed" for the meter, not for the frames</strong></td>
+<td>The same 20:23 and 20:36 notes, after a change of 22:49 that night (<code>57c4254</code>)</td>
+<td>The meter fell from 0.90 to 0.059, "none", with the shutter "100% covered". The frames hardly changed. Measured now on the build you spoke at and on the one after: both smear the picture over two steps on the side it is moving <em>to</em>, a whole frame ahead, as a comb of copies (the figure below). The change taught the meter to count the Ripples' samples. It did not move them.</td></tr>
+</tbody></table></div>
+<figure>
+  <div class="pair">
+    <img src="ripples16-streak-before.png" alt="An enlarged frame: a small bright swirl drawn as a long comb of thin copies" loading="lazy">
+    <img src="ripples16-streak-after.png" alt="The same swirl drawn as one smooth streak one step long" loading="lazy">
+  </div>
+  <figcaption>The same part of the screen in one frame of the Ripples on <code>532</code>, under Play at ×16, enlarged four times and brightened three times. Left, the build of last night (<code>83f1eae</code>): a swirl drawn as a comb of copies over two steps, on the side the picture is moving <em>to</em>. The meter graded this frame "none". Right, this build: one step's smear, behind the picture. The meter grades it the same.</figcaption>
+</figure>
+<p>The meter is <code>computePerceptualGhosting</code> in <code>src/fidelity-math.js</code>: a formula on the step in pixels and the number of taps a shutter says it took. It assumes the taps are evenly spaced over the step, behind the picture, and averaged as light. Where a shutter breaks one of those, the meter cannot know. That is the "something" that was not measuring the unnaturalness.</p>
+
+<h2 id="why">3. Why 60 Hz ghosts</h2>
+<p>A screen at 60 Hz shows a moving picture as a row of stills, each held for 16.7 ms. What that does depends on what the eye is doing, and the two cases pull opposite ways.</p>
+<ul>
+<li><strong>The eye rests on one place</strong> (it always does for a picture that turns, see <a href="#research">section 7</a>). The picture jumps a step <em>d</em> each frame, and the eye, which adds up light over about a tenth of a second, holds five or six stills at once: copies, <em>d</em> apart. That is the ghost, "multiple copies of the same rectangle rendered in my eye" (your note of 7 Dec). The cure is to draw in each frame what a camera would have recorded during it: the picture smeared along its own way.</li>
+<li><strong>The eye follows the picture.</strong> Then the stills land on one place of the retina and there are no copies, but each still is held while the eye moves on, so it is smeared across the retina by one step whatever was drawn. Any blur the page adds comes on top. For a followed picture the sharpest frame is the best one.</li>
+</ul>
+<p>The page cannot know which eye it has. So a blur has to be judged for both, and it should be no longer than it needs to be to remove the copies.</p>
+<p>How fast is too fast for sharp frames: the published thresholds put visible artifacts at a step of about 0.1° a frame and objectionable ones near 0.2° (<a href="#research">section 7</a>). At your screens' pixel densities and ordinary distances that is 3 to 5 and 6 to 10 CSS px a frame <span class="mine">(my arithmetic from the panels' pixel densities at 35 to 60 cm, not a measurement)</span>. Play at ×16 on the globe moves 49 CSS px a frame, a degree or more. Everything of interest happens far above the threshold, where only the shutter stands between the picture and its copies.</p>
+
+<h2 id="measure">4. A measure that reads the frames</h2>
+<p><code>tools/perf/motion-naturalness.mjs</code> plays one motion twice under a clock it owns, and compares what an eye would see.</p>
+<ol>
+<li><strong>The display pass.</strong> The page as it ships, stepped at 60 Hz, each frame saved.</li>
+<li><strong>The reference pass.</strong> The same motion with the shutter off, stepped at 240 Hz: four sharp pictures for each frame of the display. The two passes are matched by Play's own count of progress, and the tool checks that the clock names the same moment. A hand's drag, which the page follows through a filter stepped once a draw, is matched by the picture: a third pass of the same drag, at 60 Hz with the shutter off, says which of the reference's pictures a display frame stands on.</li>
+<li><strong>An eye.</strong> For each patch of the picture (96 CSS px) the direction and speed of the motion are found by matching. Each pass is then turned into what reaches the retina: the frames in linear light, held as the screen holds them, added up through the eye's response in time (a low-pass of about 115 ms, and beside it a band-pass channel that peaks near 8 Hz, for flicker and judder), blurred by the eye's optics. This is done twice: for an eye at rest, and for an eye that follows the patch.</li>
+<li><strong>The score.</strong> The difference between what the eye sees of the page and what it sees of the motion itself, as a root mean square in CIE lightness (L*, where 1 is about the least step you can see between two greys). Lower is more natural.</li>
+<li><strong>A yardstick.</strong> The same score for ideal cameras made from the reference: no shutter, a shutter open for one frame, a two-frame tent, and others. A page's score means something beside these: at "no shutter" the blur does nothing, at "one frame" it is as good as a camera.</li>
+</ol>
+<p><strong>Two things the score cannot see, and the two readings that see them.</strong> The score forgives a steady lead or lag, since it fits one first, and its eye is blurred as an eye is (0.02°, nearly two device pixels on the iPad), which closes a comb finer than about three pixels. So it rates the Ripples of the last three builds alike, though their frames differ as the figure of <a href="#notes">section 2</a> shows.</p>
+<ul>
+<li><strong>The exposure's fingerprint.</strong> With <code>--fingerprint</code> the tool fits one frame of the page as a mix of the reference's snapshots. The weights say when the frame's light was gathered: how far behind or ahead of the picture, over how long, how evenly, and how much of the light was kept. This is what found the faults of <a href="#shutters">section 5</a>; none of them shows in the code's comments or in the meter.</li>
+<li><strong>Copies.</strong> One frame, read by a sharper eye (0.008°), for the fine structure it keeps along its own motion at less than 4 CSS px. A frame exposed evenly keeps next to none; what is left is the comb. Beside it stand the same reading of a one-frame camera's frame and of the sharp frame.</li>
+</ul>
+<p><strong>What it cannot do.</strong> It is Chromium on the mini, not your screens: the MacBook's panel adds a trail of its own (<a href="#research">section 7</a>) that no frame shows. It scores lost detail and false detail alike, and an eye forgives blur in fast motion more than it forgives copies, so it may favour the shorter of two exposures more than you would. Its time resolution is a quarter of a frame. Where a patch's motion is not one slide (the limb of the globe, a seam of Peirce's square) the motion between two snapshots is filled in the wrong way, and the patch reads against the page whatever its shutter does: the print gives the score over the patches that slide as one piece on a line of its own (section 6 has the case). It takes a minute or two for a view, so it is a tool for a change and for the night, not a number for the top line. The Jets' numbers need care: the fluid is stepped once a draw, 60 times a second in one pass and 240 in the other, so the dye itself differs between the two. With no shutter the Jets of <code>532</code> read 8.45 where the same frames made from the reference read 6.77: the difference is the dye's, and no shutter removes it. The plain <code>fluid</code> print, whose dye differs far less (3.76 against 3.60), stands in for the Jets in the tables below.</p>
+<p><strong>Where the measure itself was wrong.</strong> Three times this morning, and each time about which moment of the reference belongs to a display frame.</p>
+<ul>
+<li><strong>50 ms.</strong> Telling the page it is on a 240 Hz screen makes it hold Play for twelve refreshes while it measures its display. Only the reference was told, so matched by Play's count the two passes stood three frames apart on the clock, and what a print does by the clock alone (the Clocks' filling, the Ripples' rings) was compared with itself 50 ms later. Found by laying one frame beside the reference's: a wedge at the end of every filling.</li>
+<li><strong>12.5 ms.</strong> With the holds made equal, Play still took up one draw after a hold, and a draw is a whole frame in one pass and a quarter of one in the other. The tool's own check for this looked at the wrong slot and stayed silent. Until it was mended the Clocks at ×4 read 1.85 where they read 1.52 now, beside a camera's 1.51: for most of the morning the measure said the page lost a third by not exposing a print's own change, and nearly all of that was the measure's.</li>
+<li><strong>A third of a frame, under a drag.</strong> The page follows a hand through a filter stepped once a draw, and its lag is 14.7 ms at 60 Hz and 20.0 ms at 240 Hz. Set side by side by the clock, a one-step exposure that ends at the picture read as if a third of it lay <em>ahead</em>: the very fault this report is about, invented by the tool. A drag is now captured a third time, at 60 Hz with the shutter off, and that sharp frame says where the picture stood.</li>
+</ul>
+<p>The tool now says so itself when its two passes do not name one moment. What it has not been checked against is your eye.</p>
+
+<h2 id="shutters">5. What each shutter was doing</h2>
+<p>The page had grown a shutter for each way of drawing. Read from the code and then fitted from frames, at <code>83f1eae</code>:</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Where</th><th>Its shutter</th><th>What the frames showed</th><th>Which part of the rule it broke</th></tr></thead>
+<tbody>
+<tr><td><strong>The pattern's pane</strong>: every print on the disc, the plane, the half-plane and the ring</td><td>Two passes, a tent over two steps, behind the picture</td><td>Centre −1.00 to −0.99 frames (a whole frame behind); light kept 1.00; a clean fit</td><td>Length: twice what it needs, so a followed picture is smeared twice as far and the print runs a frame behind the sharp layers over it. On a lattice a cap cut the exposure to 0.48 of a period, which left a standing grid of copies when a step is about one period: your "flicker" on <code>442</code>.</td></tr>
+<tr><td><strong>The Clocks on the sphere</strong></td><td>One pass, a box of one frame centred on the picture, averaged on stored values</td><td>Centre −0.11 to 0.05: half ahead, half behind. Light kept 0.65 to 0.92 at ×16, 0.92 to 0.95 at ×4</td><td>Behind: half of it lay ahead. As light: up to a third of the light was lost, so bright scrolls came out dim and thin.</td></tr>
+<tr><td><strong>The Ripples</strong></td><td>Two passes of the whole step each, taken from where the picture was going</td><td>Centre 0.98 to 1.01 of a frame <em>ahead</em> on the globe (0.88 to 1.16 on the plane), as a comb</td><td>Behind, and evenly: the whole smear lay ahead, in copies. The meter: 0.059, "none".</td></tr>
+<tr><td><strong>The globe's prints</strong> (Voronoi, Pebbles, Commas)</td><td>Two passes, a tent from 1.5 frames behind to half a frame ahead</td><td>Centre −0.51 to −0.50 (half a frame behind); light kept 1.00; a clean fit</td><td>Behind (an eighth of the weight ahead) and length (two steps).</td></tr>
+<tr><td><strong>The fluid on the sphere</strong> (Jets, Fluid)</td><td>Two passes, averaged on stored values</td><td>Centre half a frame behind; light kept 0.78 to 0.96 on the dark ground</td><td>As light: up to a fifth lost. And at the first zoom of the stereographic chart and Peirce's square a sharp, finer inset is laid over the blurred picture, with no shutter of its own (not mended: <a href="#notdone">section 9</a>).</td></tr>
+<tr><td><strong>The fluid in the disc and the plane</strong></td><td>Two passes, a tent over two steps; on the smaller tiers one pass over twice the step</td><td>Centre −1.06 to −0.98 (a frame behind)</td><td>Length; and the one pass reached back beyond where the picture had stood.</td></tr>
+<tr><td><strong>Unfold and Zip it up</strong></td><td>None</td><td>One sharp picture a frame</td><td>All of it: every spin was a row of sharp copies, and until the night of 11 Dec the meter did not count them.</td></tr>
+<tr><td><strong>The Surface</strong></td><td>One pass behind the picture, up to 6 × 12 samples</td><td>Not fitted</td><td>Not examined beyond its code.</td></tr>
+</tbody></table></div>
+<figure>
+  <img src="clocks16.png" alt="Three crops of the Clocks on 532 under Play at 16 times: sharp, the old frame, the new frame" loading="lazy">
+  <figcaption>The Clocks on <code>532</code>, globe, Play at ×16, one frame. Left: the sharp picture at that moment. Middle: the frame of <code>83f1eae</code>, whose shutter averaged the stored (gamma) values and so lost up to a third of the light: bright strokes on dark come out dim and thin. Right: this build, the same step averaged as light, behind the picture.</figcaption>
+</figure>
+<figure>
+  <img src="ripples16.png" alt="Three crops of the Ripples on 532 under Play at 16 times: sharp, the old frame, the new frame" loading="lazy">
+  <figcaption>The Ripples on <code>532</code>, globe, Play at ×16, one frame. Left: sharp. Middle: <code>83f1eae</code>, the rings as combs of copies, displaced ahead. Right: this build.</figcaption>
+</figure>
+
+<h2 id="rule">6. One exposure, and what changed</h2>
+<p>Your guess, "maybe I just need the trailing motion blur and not the leading", is right, and it is one of four parts of one rule. For a frame whose picture came from the frame before by a step:</p>
+<ol>
+<li><strong>Behind, never ahead.</strong> The frame shows the way the picture came since the frame before, and ends at where the picture is now. Nothing is drawn where the picture has not been. A smear ahead is a guess about the next frame; when the motion slows, turns or stops, the guess is a picture that never was. A smear behind is always true. It also keeps the blurred picture in step with whatever is drawn sharp over it.</li>
+<li><strong>One frame's real way.</strong> The exposure covers the step the picture really made, along the path it really took (a turn of the sphere is an arc, not a straight line). One frame is the shortest exposure whose copies join into a single streak. Shorter leaves copies; longer only softens.</li>
+<li><strong>Evenly.</strong> The moments of the exposure are equally spaced along the step. Bunched moments are copies again, closer together.</li>
+<li><strong>As light.</strong> The average is taken of light, not of the stored values of the pixels. A camera adds light. Averaging stored values darkens every bright thing that moves on a dark ground.</li>
+</ol>
+<p>And, from principle 3, the whole picture goes through it: a layer that rides sharp over a blurred print is a ghost of another kind.</p>
+<h3>What changed in this build</h3>
+<ul>
+<li><strong>The Clocks on the sphere.</strong> The average is of light. The window lies behind the picture, over the frame's own step, with up to 96 moments (it had 64, about the picture).</li>
+<li><strong>The Ripples.</strong> The moments look back along the step in all three geometries (they looked ahead). The two passes together lay their moments at equal distances over the whole step.</li>
+<li><strong>The pattern's pane.</strong> One step, not two, in every tier. The first moving frame is exposed over its own step and no further back. The cap on a lattice is gone: with it, a drag of one period a frame showed a standing grid (1.28 against 0.55 without). Above 24 px a frame the exposure gets a soft end behind it (below).</li>
+<li><strong>The globe's prints.</strong> The moments stand at equal distances over exactly the step, in the globe's two passes and in the single pass of the stereographic chart and Peirce's square. Nothing is ahead any more.</li>
+<li><strong>The fluid.</strong> The same layout over one step in the disc, the plane and the sphere. A frame that came one tick late on a 120 Hz screen had been exposed over two thirds of its way, and the second beat of a hold over 1.2 steps; both are now their own step. On the sphere's dark ground the average is of light.</li>
+<li><strong>Unfold and Zip it up.</strong> A shutter where there was none. A frame in which only the camera moved is drawn at up to 48 moments on the way from the last view to this one (16 on a full pane), each a whole picture, added up as light. A still, a jump and a change of the shape are drawn as before: stills of six views in both themes are the same to the pixel before and after.</li>
+<li><strong>The meter.</strong> It counts a spin of Unfold and Zip by what the renderer says of the frame, and takes its step in CSS px of the pane's own box (a step of 41.2 px had been read as 35.6). An exposed frame is never graded worse than the same frame left sharp. It still reads no pixel: by its formula a fast spin of Unfold is "severe" before and after, where the frames came nearly three times nearer the motion. Fitting the top line to the frames is the next piece of work (<a href="#notdone">section 9</a>).</li>
+</ul>
+<p><strong>The soft end.</strong> A one-frame box is the right exposure up to a point. At a step of a degree or so, what the box leaves beside its zeros (slow drift and flicker of the detail between them) falls where the eye sees it best. By the measure's ideal shutters, over the 29 views of the final sweep: up to 20 px a frame the one-frame box and a frame and a half stand within a tenth of each other, and the better one changes with the print (the Clocks at ×4, 12 px: 1.51 for one frame, 1.69 for a frame and a half; Voronoi under a drag, 20 px: 0.77 and 0.73), while a tent of two frames is the farthest in all six views (2.14; 0.88). From 25 px up a frame and a half is nearer than one frame in 15 of 23 views (Voronoi on the disc at 51 px: 0.89 against 1.12; the fastest frame of a generator's click, 63 px: 0.90 against 1.04) and within 0.02 of it in six; the two where one frame is nearer are the fluid's, on the plane at 42 px and on the globe at 49. A tent of two frames is nowhere nearer than a frame and a half. So above 24 CSS px a frame the pane's exposure is averaged once more over a part of the step behind it, growing to a whole step at 72 px. Half a step is what these numbers stand behind. The whole step from 72 px has less: it came from trial runs that set one frame against two with nothing between them (at 100 px a frame the tent read 0.74 and the box 0.98), and no view of the pane faster than 63 px a frame is in the sweep. Where the soft end is at work the page reads within 0.13 of the best of the three marks (0.93 for 0.89, 1.59 for 1.46 and 0.65 for 0.61 at 51 px; at 63 px 0.84, under all three). The picture's weight then lies up to a frame behind instead of half a frame, never ahead, and the soft end reaches no further back than the picture really came. It is in the pane alone; the other shutters keep the plain one-frame exposure. <code>&amp;mblur=1</code> in the address gives the plain exposure everywhere. Whether the soft end stays is <a href="#decide">yours to decide</a>.</p>
+<h3>Before and after</h3>
+<p class="kicker">"Sharp", "One frame", "Before" and "After": the root mean square difference in lightness (L*) between what an eye at rest sees of the picture and of the motion itself; lower is better. "One frame" is an ideal camera with a one-frame shutter, the mark to reach; "Sharp" is no shutter at all; "Before" is the build of last night (<code>83f1eae</code>). "Copies": the comb a frame keeps, before → after, and a one-frame camera's in brackets. "Exposure's centre": where the frame's light was gathered, in frames from the picture's own place, on the three fastest patches; negative is behind, and −0.50 is a one-frame exposure that ends at the picture. "Light kept": 1.00 is all of it.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>View</th><th class="n">Step, px</th><th class="n">Sharp</th><th class="n">One frame</th><th class="n">Before</th><th class="n">After</th><th class="n">Copies, before → after (one frame)</th><th class="n">Exposure's centre, frames</th><th class="n">Light kept</th></tr></thead>
+<tbody>
+<tr><td>The Clocks on <code>532</code>, the globe, Play at ×16</td><td class="n">49</td><td class="n">9.13</td><td class="n">2.01</td><td class="n">6.66</td><td class="n ok">2.01</td><td class="n">0.19 → 0.43 (0.43)</td><td class="n">−0.11 to 0.05 → −0.51 to −0.50</td><td class="n">0.65 to 0.92 → 0.99 to 1.01</td></tr>
+<tr><td>The Clocks on <code>532</code>, the globe, Play at ×4</td><td class="n">12</td><td class="n">3.21</td><td class="n">1.51</td><td class="n">2.38</td><td class="n ok">1.52</td><td class="n">0.70 → 1.35 (1.32)</td><td class="n">−0.03 to 0.01 → −0.51 to −0.50</td><td class="n">0.92 to 0.95 → 1.00</td></tr>
+<tr><td>The Ripples on <code>532</code>, the globe, Play at ×16</td><td class="n">49</td><td class="n">2.49</td><td class="n">0.38</td><td class="n">0.71</td><td class="n">0.69</td><td class="n">0.77 → 0.56 (0.32)</td><td class="n">0.98 to 1.01 → −0.63 to −0.54</td><td class="n">1.02 → 1.01 to 1.02</td></tr>
+<tr><td>The Ripples on <code>∗532</code>, the globe, Play at ×8</td><td class="n">25</td><td class="n">2.92</td><td class="n">0.58</td><td class="n">0.78</td><td class="n">0.77</td><td class="n">0.16 → 0.32 (0.36)</td><td class="n">0.98 to 1.04 → −0.60 to −0.54</td><td class="n">1.02 to 1.04 → 1.00 to 1.02</td></tr>
+<tr><td>Voronoi on <code>532</code>, the globe, Play at ×16</td><td class="n">49</td><td class="n">7.68</td><td class="n">1.34</td><td class="n">1.40</td><td class="n ok">1.36</td><td class="n">0.17 → 0.19 (0.18)</td><td class="n">−0.52 to −0.50 → −0.57 to −0.50</td><td class="n">0.96 to 1.00 → 0.90 to 1.00</td></tr>
+<tr><td>Voronoi on <code>442</code>, the plane, a drag of 20 px a frame</td><td class="n">20</td><td class="n">3.45</td><td class="n">0.77</td><td class="n">0.85</td><td class="n ok">0.77</td><td class="n">0.08 → 0.29 (0.30)</td><td class="n">−1.01 to −1.00 → −0.51 to −0.50</td><td class="n">1.00 → 1.00</td></tr>
+<tr><td>Pebbles on <code>532</code>, the globe, Play at ×16</td><td class="n">49</td><td class="n">3.20</td><td class="n">0.66</td><td class="n">0.78</td><td class="n ok">0.69</td><td class="n">0.10 → 0.09 (0.08)</td><td class="n">−0.51 to −0.50 → −0.50</td><td class="n">1.00 → 1.00</td></tr>
+<tr><td>Commas on <code>532</code>, the globe, Play at ×16</td><td class="n">49</td><td class="n">1.60</td><td class="n">0.26</td><td class="n">0.24</td><td class="n bad">0.27</td><td class="n">0.11 → 0.08 (0.08)</td><td class="n">−0.87 to −0.50 → −0.80 to −0.50</td><td class="n">1.00 → 1.00 to 1.01</td></tr>
+<tr><td>The Clocks on <code>532</code>, Peirce's square, Play at ×16</td><td class="n">20</td><td class="n">6.47</td><td class="n">1.69</td><td class="n">6.58</td><td class="n ok">4.22</td><td class="n">0.41 → 0.87 (0.86)</td><td class="n">−1.01 to −0.00 → −1.19 to −0.50</td><td class="n">0.74 to 1.51 → 1.00 to 1.92</td></tr>
+<tr><td>The Clocks on <code>532</code>, the stereographic chart, Play at ×16</td><td class="n">49</td><td class="n">9.12</td><td class="n">2.06</td><td class="n">6.38</td><td class="n ok">2.22</td><td class="n">0.19 → 0.43 (0.43)</td><td class="n">−0.08 to 0.02 → −0.52 to −0.46</td><td class="n">0.76 to 0.88 → 1.00 to 1.09</td></tr>
+<tr><td>The Ripples on <code>532</code>, Peirce's square, Play at ×16</td><td class="n">35</td><td class="n">2.89</td><td class="n">0.43</td><td class="n">0.58</td><td class="n ok">0.55</td><td class="n">0.55 → 0.18 (0.19)</td><td class="n">0.84 to 0.97 → −0.55 to −0.49</td><td class="n">1.02 to 1.05 → 0.95 to 1.04</td></tr>
+<tr><td>Voronoi on <code>237</code>, the disc, Play at ×16</td><td class="n">51</td><td class="n">7.45</td><td class="n">1.12</td><td class="n">0.90</td><td class="n">0.93</td><td class="n">0.10 → 0.13 (0.35)</td><td class="n">−1.00 to −0.99 → −0.77</td><td class="n">1.00 → 1.00 to 1.01</td></tr>
+<tr><td>The Clocks on <code>237</code>, the disc, Play at ×16</td><td class="n">51</td><td class="n">12.36</td><td class="n">1.72</td><td class="n">1.66</td><td class="n ok">1.59</td><td class="n">0.25 → 0.32 (0.82)</td><td class="n">−0.99 to −0.98 → −0.76</td><td class="n">1.00 to 1.01 → 1.00 to 1.01</td></tr>
+<tr><td>The Ripples on <code>237</code>, the disc, Play at ×16</td><td class="n">51</td><td class="n">6.18</td><td class="n">0.86</td><td class="n">1.05</td><td class="n ok">0.98</td><td class="n">0.22 → 0.41 (0.48)</td><td class="n">0.94 to 0.99 → −0.54 to −0.52</td><td class="n">1.03 → 0.99 to 1.00</td></tr>
+<tr><td>Pebbles on <code>237</code>, the disc, Play at ×16</td><td class="n">51</td><td class="n">3.91</td><td class="n">0.65</td><td class="n">0.73</td><td class="n ok">0.65</td><td class="n">0.09 → 0.10 (0.16)</td><td class="n">−1.01 to −1.00 → −0.78 to −0.77</td><td class="n">1.00 to 1.01 → 1.00 to 1.01</td></tr>
+<tr><td>Voronoi on <code>442</code>, the plane, Play at ×16</td><td class="n">15</td><td class="n">2.88</td><td class="n">0.70</td><td class="n">0.74</td><td class="n ok">0.68</td><td class="n">0.13 → 0.39 (0.39)</td><td class="n">−2.15 to −1.00 → −0.68 to −0.50</td><td class="n">1.00 → 1.00</td></tr>
+<tr><td>The Clocks on <code>442</code>, the plane, Play at ×16</td><td class="n">15</td><td class="n">3.68</td><td class="n">1.70</td><td class="n">2.53</td><td class="n ok">1.80</td><td class="n">0.26 → 0.96 (0.97)</td><td class="n">−1.00 → −0.50</td><td class="n">1.00 to 1.01 → 1.00 to 1.01</td></tr>
+<tr><td>The Ripples on <code>442</code>, the plane, Play at ×16</td><td class="n">30</td><td class="n">6.04</td><td class="n">0.89</td><td class="n">1.01</td><td class="n ok">0.91</td><td class="n">0.09 → 0.36 (0.41)</td><td class="n">0.88 to 1.16 → −0.66 to −0.54</td><td class="n">0.98 to 1.01 → 1.00 to 1.03</td></tr>
+<tr><td>Voronoi on <code>237</code>, the disc, a click on a generator</td><td class="n">63</td><td class="n">6.99</td><td class="n">1.04</td><td class="n">1.00</td><td class="n ok">0.84</td><td class="n">0.13 → 0.14 (0.37)</td><td class="n">−1.00 to −0.98 → −0.85 to −0.83</td><td class="n">1.00 → 1.00</td></tr>
+<tr><td>The Clocks on <code>333</code>, his view of 14:39, a click on a generator</td><td class="n">20</td><td class="n">3.93</td><td class="n">1.37</td><td class="n">1.73</td><td class="n ok">1.34</td><td class="n">0.31 → 0.92 (1.03)</td><td class="n">−1.00 to −0.99 → −0.50 to −0.49</td><td class="n">1.00 → 0.99 to 1.00</td></tr>
+<tr><td>The Ripples on <code>532</code>, his view of 20:23, Play at ×16</td><td class="n">49</td><td class="n">2.36</td><td class="n">0.38</td><td class="n">0.98</td><td class="n ok">0.87</td><td class="n">0.98 → 0.86 (0.38)</td><td class="n">0.87 to 1.00 → −0.60 to −0.56</td><td class="n">0.98 to 1.02 → 1.01 to 1.02</td></tr>
+<tr><td>The Fluid on <code>532</code>, the globe, Play at ×16</td><td class="n">49</td><td class="n">3.60</td><td class="n">0.88</td><td class="n">2.75</td><td class="n ok">1.05</td><td class="n">0.08 → 0.10 (0.09)</td><td class="n">−0.59 to −0.41 → −0.53 to −0.47</td><td class="n">0.78 to 0.96 → 0.97 to 1.03</td></tr>
+<tr><td>The Fluid on <code>532</code>, the stereographic chart, Play at ×16</td><td class="n">49</td><td class="n">3.92</td><td class="n">0.97</td><td class="n">3.95</td><td class="n ok">3.83</td><td class="n">0.91 → 0.91 (0.14)</td><td class="n">−0.12 to 0.04 → −0.12 to 0.04</td><td class="n">1.01 to 1.09 → 1.01 to 1.09</td></tr>
+<tr><td>The same, the zoom's inset off</td><td class="n">49</td><td class="n">3.63</td><td class="n">0.97</td><td class="n">2.62</td><td class="n ok">1.18</td><td class="n">0.11 → 0.13 (0.12)</td><td class="n">−0.72 to −0.33 → −0.57 to −0.46</td><td class="n">0.96 to 1.00 → 1.02 to 1.03</td></tr>
+<tr><td>The Fluid on <code>333333</code>, the disc, Play at ×16</td><td class="n">96</td><td class="n">2.64</td><td class="n">0.53</td><td class="n">0.61</td><td class="n">0.62</td><td class="n">0.07 → 0.08 (0.07)</td><td class="n">−1.03 to −0.53 → −0.50 to −0.33</td><td class="n">1.00 → 0.99 to 1.00</td></tr>
+<tr><td>The Fluid on <code>2222</code>, the plane, Play at ×16</td><td class="n">42</td><td class="n">3.95</td><td class="n">1.33</td><td class="n">1.61</td><td class="n ok">1.35</td><td class="n">0.07 → 0.10 (0.09)</td><td class="n">−1.06 to −0.98 → −0.52 to −0.47</td><td class="n">1.02 to 1.04 → 1.04 to 1.08</td></tr>
+<tr><td>The Fluid on <code>2222</code>, the Riemann sphere (one pass), Play at ×16</td><td class="n">100</td><td class="n">5.33</td><td class="n">0.91</td><td class="n">4.02</td><td class="n ok">3.17</td><td class="n">0.76 → 0.76 (0.19)</td><td class="n">−1.47 to 1.10 → −1.04 to 0.16</td><td class="n">0.93 to 1.01 → 0.72 to 0.99</td></tr>
+</tbody></table></div>
+<p><strong>Reading the table.</strong></p>
+<ul>
+<li><strong>The Clocks</strong> are at the camera's mark on the globe (2.01 for 2.01 at ×16, 1.52 for 1.51 at ×4), and near it on the stereographic chart (2.22 against 2.06) and on the plane (1.80 against 1.70). In Peirce's square they read 4.22: two patches at the corners, where the chart tears a scroll apart, show a bright blob and streaks under the shutter (<a href="#notdone">section 9</a>); the other ten are at the camera's.</li>
+<li><strong>The Ripples</strong> hardly move by the score, and move wholly by the two readings beside it. The exposure's centre went from a frame ahead to half a frame behind. The comb fell to the camera's in Peirce's square (0.55 → 0.18, a camera's 0.19); on the disc and the plane the old exposure was two steps long and soft, and is one step now.</li>
+<li><strong>The Ripples on the globe, and the rim.</strong> At ×16 the score still reads 0.69 against a camera's 0.38, and "copies" 0.56 against 0.32. Most of both is the measure's own. It fills in the motion between two of its snapshots along one direction for a whole patch; at the globe's rim the surface turns inside a patch and the globe's outline stands still, so the patches there read against the page whatever its shutter does (1.0 to 2.1 before, 1.0 to 1.8 after; the new frame there, enlarged, is a clean streak behind the picture). Over the 8 patches of 12 that slide as one piece the score is 0.54 against 0.39 (0.52 before); in your own view of 20:23, 0.51 against 0.38 (0.58 before), and "copies" fell from two to five times the camera's to the camera's in nine patches of eleven. The third that is left above the camera's is in both builds, and I have not explained it.</li>
+<li><strong>Where "copies" was under the camera's before</strong> (most rows), the old frame was softer than a one-frame exposure: the pane's tent and the Ripples' two passes were two steps long, and the Clocks' average on stored values dimmed their bright strokes. On the disc of <code>237</code> "copies" is still under the camera's, by design: the soft end (below).</li>
+<li><strong>Level rows.</strong> Voronoi on the disc reads 0.90 → 0.93: the old two-frame tent and the new exposure with its soft end score alike for an eye at rest (0.89 for an ideal tent, 1.12 for an ideal one-frame box), and the new one is centred a quarter of a frame nearer the picture. The globe's own prints were near the camera's already (Voronoi 1.40 → 1.36 for 1.34; Commas 0.24 → 0.27 for 0.26): what changed there is that nothing is taken from ahead of the picture.</li>
+<li><strong>The fluid.</strong> On the globe 2.75 → 1.05 beside a camera's 0.88: the light it lost is back (0.78 to 0.96 → 0.97 to 1.03). With its inset (the stereographic chart) it is the one row the change does not help: 3.95 → 3.83, against 1.18 with the inset turned off. The one-pass tier on the Riemann sphere, 8 jittered moments over 100 px, reads 4.02 → 3.17 where a camera reads 0.91.</li>
+</ul>
+
+<h2 id="research">7. What the research says</h2>
+<p>Read for this report on 12 Dec; each source was opened that day unless marked. What it settles, and what it leaves open:</p>
+<ul>
+<li><strong>Sharp frames fail early.</strong> A sampled motion is told from a smooth one when the copies' spectra fall inside the eye's "window of visibility"; the critical rate grows with speed as <em>w</em><sub>c</sub> = <em>w</em><sub>l</sub> + <em>r</em>·<em>u</em><sub>l</sub> (Watson, Ahumada &amp; Farrell 1983 [1]). From their measured limits, an unblurred thin line at 60 Hz is told from smooth motion above roughly 1.3 to 5 degrees a second <span class="mine">(derived)</span>. Measured thresholds agree on the scale: artifacts are noticeable when the step exceeds about 0.2° a frame for a followed target (Hoffman, Karasev &amp; Banks 2011 [2]), "generally visible in the range of 10–20 deg/s" at 60 Hz capture (Johnson et al. 2014 [3]), and for a fixed gaze about 0.10° a frame is critical and 0.23° acceptable <span class="mine">(derived from Mackin, Noland &amp; Bull 2017 [4])</span>.</li>
+<li><strong>A shutter open for the whole frame is the camera's best anti-alias filter</strong> ("the closest approximation", Mackin et al. [4]), and it reduces strobing "to some degree but not entirely" (Noland 2014 [5]). In theory, a box exactly one frame long puts a zero on every copy where it would stand still for an eye at rest, so the static comb goes; what is left beside each zero is slow drift and flicker of fine detail <span class="mine">(derived)</span>. A tent two frames long lowers that residue further (side lobes at −26 dB against −13 dB, Smith [6]; Hoffman et al. [2] favour it by analysis), at the price of twice the smear.</li>
+<li><strong>Nobody has measured box against tent, or trailing against centred, on observers.</strong> Shutter angles from 0° to 360° made no significant difference to judder in slow pans at 24 to 60 Hz (Chapiro, Atkins &amp; Daly 2019 [7]); at 30 frames a second observers preferred a half-frame shutter to a full one, the longer looking too soft (Navarro et al. 2011 [8]). Games centre the blur on the object and note that a straight-line blur overshoots when the motion changes (McGuire et al. 2012 [9]; Guertin et al. 2014 [10]). For lengths beyond one frame on a 60 Hz screen there are only theory and two camera makers' claims.</li>
+<li><strong>The eye follows a slide and cannot follow a turn.</strong> Smooth pursuit keeps about 90% of a target's speed up to 100 degrees a second (Meyer, Lasker &amp; Robinson 1985 [11], abstract), better when the motion is predictable (Denes et al. 2020 [12]) and best when your own hand moves the target: the eye's delay falls from 150 to 30 ms (Gauthier et al. 1988 [13], abstract). But the eye turns about its own axis with a gain of at most 0.16 (Farooq, Proudlock &amp; Gottlob 2004 [14]), and "only one linear velocity can be tracked at a time, so any objects that either rotate or move at a different speed … will still suffer from strobing" (Noland [5]). A spinning globe is the case with no escape: most of it is always moving across the retina. That is where you saw the ghosts.</li>
+<li><strong>For a followed picture, drawn blur only hurts.</strong> Tracking observers saw artifacts at about half the speed when each frame was held for the whole frame instead of half of it (Johnson et al. [3]). "It is not possible to predict which objects a viewer will track" (Noland [5]): a renderer chooses for one eye and is wrong for the other.</li>
+<li><strong>Judder is seen at 60 Hz and gone by 72.</strong> With blur matched, observers detected judder at 50 and 60 Hz, and its effect was "negligible at 72 Hz and higher refresh rates" (Denes et al. [12]). At 60 Hz the last of it cannot be blurred away.</li>
+<li><strong>The laptop's screen is part of the shutter.</strong> A review measured the 16-inch MacBook Pro's mini-LED panel at 41 ms from black to white and back, and 43 ms between greys; the iPad Pro's OLED at 0.69 ms (Notebookcheck 2024 [15]). A change that takes a frame or more leaves an afterglow behind every bright thing that moves on that panel, drawn by nobody. Those were the 2024 models, not your M5; if yours is alike, some of what you see on the laptop is the panel's, and no change to the page will remove it. The iPad shows the page's frames as they are.</li>
+<li><strong>What a better measure would add.</strong> The measures made for this (Denes et al. [12]; FovVideoVDP, Mantiuk et al. 2021 [16]; stelaCSF, Mantiuk, Ashraf &amp; Chapiro 2022 [17]) weight the difference by the eye's sensitivity at each fineness and flicker rate, and report blur, judder and copies apart. The tool here has the eye's two channels in time and its optics, and one number for each; the sensitivity surface and the three separate numbers are the next step (<code>QUEUE.md</code>).</li>
+</ul>
+<p class="sources">[1] A. B. Watson, A. J. Ahumada, J. E. Farrell, <a href="https://ntrs.nasa.gov/api/citations/19830025267/downloads/19830025267.pdf">The Window of Visibility</a>, NASA TP 2211, 1983. [2] D. M. Hoffman, V. I. Karasev, M. S. Banks, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3092720/">Temporal presentation protocols in stereoscopic displays</a>, J. SID 19(3), 2011. [3] P. V. Johnson, J. Kim, D. M. Hoffman, A. D. Vargas, M. S. Banks, <a href="https://escholarship.org/dist/prd/content/qt7vc8b2tx/qt7vc8b2tx.pdf">Motion artifacts on 240-Hz OLED stereoscopic 3D displays</a>, J. SID 22(8), 2014. [4] A. Mackin, K. C. Noland, D. R. Bull, <a href="http://web.archive.org/web/20200323095555/https://research-information.bris.ac.uk/files/184363894/Dave_Bull_High_Frame_Rates_and_the_Visibility_of_Motion_Artifacts.pdf">High Frame Rates and the Visibility of Motion Artifacts</a>, SMPTE MIJ 126(5), 2017. [5] K. C. Noland, <a href="https://downloads.bbc.co.uk/rd/pubs/whp/whp-pdf-files/WHP282.pdf">The Application of Sampling Theory to Television Frame Rate Requirements</a>, BBC R&amp;D WHP 282, 2014. [6] J. O. Smith, <a href="https://ccrma.stanford.edu/~jos/sasp/Bartlett_Triangular_Window.html">Spectral Audio Signal Processing</a>, 2011. [7] A. Chapiro, R. Atkins, S. Daly, <a href="https://achapiro.github.io/Cha19a/cha19a.pdf">A Luminance-aware Model of Judder Perception</a>, ACM TOG 38(5), 2019. [8] F. Navarro, S. Castillo, F. J. Serón, D. Gutierrez, <a href="https://graphics.unizar.es/papers/Navarro_tap2011.pdf">Perceptual considerations for motion blur rendering</a>, ACM TAP 8(3), 2011. [9] M. McGuire, P. Hennessy, M. Bukowski, B. Osman, <a href="https://casual-effects.com/research/McGuire2012Blur/McGuire12Blur.pdf">A reconstruction filter for plausible motion blur</a>, I3D 2012. [10] J.-P. Guertin, M. McGuire, D. Nowrouzezahrai, <a href="https://casual-effects.com/research/Guertin2014MotionBlur/Guertin2014MotionBlur-small.pdf">A Fast and Stable Feature-Aware Motion Blur Filter</a>, HPG 2014. [11] C. H. Meyer, A. G. Lasker, D. A. Robinson, <a href="https://pubmed.ncbi.nlm.nih.gov/4060608/">The upper limit of human smooth pursuit velocity</a>, Vision Research 25(4), 1985. [12] G. Denes, A. Jindal, A. Mikhailiuk, R. K. Mantiuk, <a href="https://www.cl.cam.ac.uk/research/rainbow/projects/motion_quality_model/denes20_comp.pdf">A perceptual model of motion quality for rendering with adaptive refresh-rate and resolution</a>, ACM TOG 39(4), 2020. [13] G. M. Gauthier, J.-L. Vercher, F. Mussa Ivaldi, E. Marchetti, <a href="https://pubmed.ncbi.nlm.nih.gov/3208852/">Oculo-manual tracking of visual targets</a>, Exp. Brain Research 73(1), 1988. [14] S. J. Farooq, F. A. Proudlock, I. Gottlob, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC1772190/">Torsional optokinetic nystagmus: normal response characteristics</a>, Br. J. Ophthalmology 88(6), 2004. [15] Notebookcheck, reviews of the <a href="https://www.notebookcheck.net/Apple-MacBook-Pro-16-2024-review-Enormous-battery-life-and-better-performance-of-the-M4-Pro.917793.0.html">MacBook Pro 16 (2024)</a> and the <a href="https://www.notebookcheck.net/Apple-iPad-Pro-13-2024-review-A-tablet-that-knows-almost-only-superlatives.863481.0.html">iPad Pro 13 (2024)</a>. [16] R. K. Mantiuk et al., <a href="https://www.cl.cam.ac.uk/research/rainbow/projects/fovvideovdp/mantiuk2021_VideoVDP.pdf">FovVideoVDP</a>, ACM TOG 40(4), 2021. [17] R. K. Mantiuk, M. Ashraf, A. Chapiro, <a href="https://www.cl.cam.ac.uk/research/rainbow/projects/stelaCSF/mantiuk2022_stelaCSF.pdf">stelaCSF</a>, ACM TOG 41(4), 2022. Not opened, and so not relied on: Watson 1986 (the eye's response in time used by the tool is its model as remembered: a cascade of nine stages of 4.94 ms, less 0.9 of a slower one of ten), Watson 2013, Daly 1998.</p>
+
+<h2 id="decide">8. Yours to decide</h2>
+<p>Two things in this build go past your words, and one thing only your eye can settle.</p>
+<ol>
+<li><strong>How long a fast frame is exposed.</strong> One step is the shortest exposure that leaves an eye at rest no copies, and the best for an eye that follows. But by the measure's ideal shutters a frame and a half came nearer the motion than one frame in 15 of the 23 views that step 25 px a frame or more, so above 24 px a frame the pane's exposure gets a soft end behind it, a whole step long from 72 px (two numbers of mine, in <code>src/exposure.js</code>). The second has less behind it than the first: a two-frame tent was nowhere nearer the motion than a frame and a half, and no view of the pane faster than 63 px a frame was measured. The measure is a model of an eye and not yours. The same view three ways, Play at ×16 on <code>237</code>:
+<a href="https://yaroslavvb.github.io/orbiflow/#k=237&amp;print=chain&amp;marks=0&amp;rate=16&amp;play=1">as shipped</a>,
+<a href="https://yaroslavvb.github.io/orbiflow/#k=237&amp;print=chain&amp;marks=0&amp;rate=16&amp;play=1&amp;mblur=1">the plain one-frame exposure</a>,
+<a href="https://yaroslavvb.github.io/orbiflow/#k=237&amp;print=chain&amp;marks=0&amp;rate=16&amp;play=1&amp;mblur=0">no shutter</a>.
+Which looks natural to you? Should the soft end stop at half a step? And should the globe, the Clocks, the Ripples, the fluid and Unfold get it too? They have the plain one-frame exposure now.</li>
+<li><strong>What "flip" meant.</strong> I read it as the turn a generator's click makes, and measured that (the click on <code>237</code>, and your view of 14:39 on the Clocks of <code>333</code>). If it was "flick", a fling of the picture, the rule holds for it as for any motion, but the measure cannot drive a fling yet, so no number here speaks for it.</li>
+<li><strong>Whether it looks natural.</strong> Every number in this report is a model's. The views you named, to look at on the device you spoke from, are listed under "Waiting for his look" in the entry of 11 Dec, 20:30, in <code>REQUESTS.md</code>, and repeated here:
+<ul>
+<li>the iPad in Chrome: <a href="https://yaroslavvb.github.io/orbiflow/#k=532&amp;print=clocks&amp;marks=0&amp;rate=16&amp;play=1">the Clocks on <code>532</code> at ×16</a>; <a href="https://yaroslavvb.github.io/orbiflow/#k=532&amp;print=waves&amp;marks=0&amp;rate=16&amp;play=1">the Ripples on <code>532</code> at ×16</a> (your note of 20:23); <a href="https://yaroslavvb.github.io/orbiflow/#k=*532&amp;print=waves&amp;marks=0&amp;rate=8&amp;play=1">the Ripples on <code>∗532</code> at ×8</a> (20:36); <a href="https://yaroslavvb.github.io/orbiflow/#k=442&amp;print=chain&amp;marks=0">the Voronoi print of <code>442</code>, dragged fast</a> (8 Dec, 13:59);</li>
+<li>the iPad in Safari: <a href="https://yaroslavvb.github.io/orbiflow/#k=532&amp;print=jets&amp;tab=surface&amp;unf=0.973">the Unfold view of <code>532</code>, spun by hand</a> (20:31);</li>
+<li>the laptop: <a href="https://yaroslavvb.github.io/orbiflow/#k=333&amp;print=clocks&amp;tc=t3.1.2&amp;v=1.5249379_-2.979347_0&amp;z=0.475">the Clocks of <code>333</code>, a click on a generator</a> (14:39); <a href="https://yaroslavvb.github.io/orbiflow/#k=532&amp;print=jets&amp;marks=0&amp;rate=16&amp;play=1">the Jets on <code>532</code> at ×16</a>.</li>
+</ul>
+</li>
+</ol>
+
+<h2 id="notdone">9. Not done, not tried</h2>
+<p><strong>Found and left</strong>, each with its number in <code>QUEUE.md</code>:</p>
+<ul>
+<li><strong>The fluid's inset on the sphere</strong> (item 17). At the first zoom of the stereographic chart and Peirce's square a sharp, finer picture is laid over the blurred one, with no shutter. Under Play at ×16 the Fluid of <code>532</code> reads 3.83 with it (no shutter at all: 3.92) and 1.18 with it turned off. It is the largest fault left that the measure can see.</li>
+<li><strong>The fluid's smaller tiers</strong> (item 17). One pass of 8 jittered moments over a step of 100 px reads 3.17 where a one-frame camera reads 0.91. Phones get 12 moments.</li>
+<li><strong>The Clocks where Peirce's square tears a scroll apart</strong> (item 17). Under the shutter the dark part of a scroll at two of the square's corners shows a bright blob and horizontal streaks (the figure below): two corner patches read 9.4 and 9.7 where a one-frame camera reads 1.3 and 1.2 (7.9 and 8.2 on the build before), and the other ten are at the camera's, 1.5 to 1.9 (before: 4.6 to 7.6). It was there before this build (the sharp frame is clean), and it is why that row of the table reads 4.22.</li>
+<li><strong>The Ripples on the globe stay a third above the camera's mark</strong> (item 17): 0.54 against 0.39 over the patches that slide as one piece, 0.52 before. Neither the place nor the length of the exposure, which the fit puts right. Not explained.</li>
+<li><strong>A print's own animation</strong> (item 17). The shutter exposes the camera's step. The Clocks' filling, the Ripples' rings and the fluid's own flow change 60 times a second with no exposure of their own. Under Play it costs little by the measure: the Clocks at ×4 read 1.52 beside a camera's 1.51, and on the plane at ×16 1.80 beside 1.70. A print at rest that animates fast has not been measured.</li>
+<li><strong>Sharp layers over a blurred print</strong> (item 17): the generators' marks on some surfaces, Zip's labels.</li>
+<li><strong>Unfold at a fast spin</strong> (item 17). 16 moments stand 2.8 px apart, a fine comb (0.36 against 0.21 for a one-frame camera). 46 moments cost 26.7 ms a frame on the M4 and scored the same. The first frame of a fling from rest is sharp.</li>
+<li><strong>The night's run</strong> (item 16) does not read frames yet: the measure is run by hand.</li>
+<li><strong>The top line</strong> (item 18) still counts by formula, and does not count a motion's first frame.</li>
+<li><strong>What the measure cannot drive or read</strong> (item 19): a fling, the wheel, two fingers, a slider, the Surface's turn, late frames, a 120 Hz screen, the light ground, the Jets themselves.</li>
+</ul>
+<figure>
+  <img src="peirce-corner.png" alt="Four crops of one corner of Peirce's square: sharp, four snapshots, the new frame, the old frame; both frames show a bright blob and streaks" loading="lazy">
+  <figcaption>One corner of Peirce's square, the Clocks of <code>532</code> under Play at ×16, one frame. From the left: the sharp picture at that moment; the four snapshots of the motion that a one-frame exposure adds up; this build; the build of the night before. Both builds lay a bright blob and horizontal streaks over the dark part of the scroll. Not mended.</figcaption>
+</figure>
+<p><strong>Not tried.</strong> Any device of yours: every number is headless Chromium on the mini at the iPad's size. WebKit, so Safari on the iPad and the laptop: <code>safaridriver</code> timed out twice waiting for Safari on the mini, and I did not drive your devices unasked. A 120 Hz screen and late frames. The cost on the iPad's GPU of the Clocks' shutter averaging as light, and of Unfold's 16 pictures a frame on anything but the M4. Phones, beyond the fluid's tiers. Reduced motion. The MacBook panel's own trail (<a href="#research">section 7</a>).</p>
+
+<h2 id="rerun">10. Running it again</h2>
+<p>From the repository, on any Mac with Chrome:</p>
+<pre><code>npm run perf:natural -- --fingerprint                         # the 19 views, about a minute each
+npm run perf:natural -- --view clocks16,ripples16 --pictures  # two of them, with what the eye sees
+npm run perf:natural -- --hash 'k=237&amp;print=chain' --tap      # any address: a generator's click
+npm run perf:natural -- --hash 'k=442&amp;print=chain&amp;marks=0' --drag -20,0 --ideal none,box1,trap1.5,tent2
+npm run perf:natural -- --html /tmp/build.html --json out.json  # another build; numbers for other tools</code></pre>
+<p>It measures the build in <code>docs/index.html</code> unless <code>--html</code> names another, at the iPad's size unless <code>--device</code> names another of your screens. Its pure parts (the eye, the fit, the yardsticks) have unit tests in <code>test/motion-naturalness.test.js</code>. The rule the shutters follow is <code>src/exposure.js</code>, with its test; each shutter's own tests pin its moments to it.</p>
+<p>To look yourself, three addresses decide the open question of <a href="#decide">section 8</a>: the same view with the shutter as shipped, with the plain one-frame exposure (<code>&amp;mblur=1</code>), and with none (<code>&amp;mblur=0</code>).</p>
+
+</main>
+</div>
+<footer>
+  Orbiflow · <a href="https://yaroslavvb.github.io/orbiflow/">the page</a> · the record of this ask is in <code>REQUESTS.md</code> of the <a href="https://github.com/yaroslavvb/orbiflow">repository</a>, under Fri 11 Dec 2026, 20:30.
+</footer>
+</body>
+</html>

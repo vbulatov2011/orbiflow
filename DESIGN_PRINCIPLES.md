@@ -85,6 +85,13 @@ Everything drawn on the picture moves through the picture's exposure: the print,
 marks, generator symbols, labels, cusps, the rim; in every pane and chart; under every motion (drag, fling, turn,
 Play, a generator's click, a slider). No layer rides sharp over a blurred print.
 
+The exposure itself has one rule (`src/exposure.js`; his words, Fri 11 Dec 2026: *"maybe I just need the trailing
+motion [blur] and not the leading. I want things to look smooth at 60 Hz no matter what the speed is"*). A frame
+shows the way the picture came since the frame before: behind the picture and never ahead of it; over the step it
+really made, along the path it really took; at evenly spaced moments; averaged as light, not as the stored values
+of the pixels. A shutter that breaks one of the four draws copies, or dims what moves, and the top line cannot
+tell: it reads no pixel. `tools/perf/motion-naturalness.mjs --fingerprint` can.
+
 *Because* motion blur was asked for one layer at a time, fifteen of them, from cusp points on 3 Dec to the Clocks
 on 11 Dec. [The record](#why-3)
 
@@ -185,7 +192,7 @@ The number is the principle that asks for it.
 
 | You add | Before it ships it has |
 |---|---|
-| a print | every chart it is listed for, at rest and in every motion (1); the shutter (3); sizes and speeds in screen units (4); its key in the address (5); the controls that apply to it and no others (6); no pop at any slider or quality threshold (7); a frame count from his phone (8); a name, no description (9); every meter wired (10) |
+| a print | every chart it is listed for, at rest and in every motion (1); the shutter, its exposure fitted from frames (3: `tools/perf/motion-naturalness.mjs --fingerprint`); sizes and speeds in screen units (4); its key in the address (5); the controls that apply to it and no others (6); no pop at any slider or quality threshold (7); a frame count from his phone (8); a name, no description (9); every meter wired (10) |
 | a chart | every print listed there (1); the gestures of the other charts (2); a canonical first view and room to scroll (4); one quality over the whole chart, its edges too (7); a name only (9) |
 | a kind of surface, or a catalogue entry | a default print and chart; a first view (4); every print listed or gray with a reason, and Cut, Unfold and Zip it up likewise (6) |
 | a pane or a sheet | the whole hand: every pointer, inertia, tap outside, pull, Escape, arrows (2); its place in the address (5) and in the telemetry (10) |
@@ -374,12 +381,24 @@ edges (5 Dec 22:37), a fast scroll that looks jagged (6 Dec 12:00), blurring one
 
 **How to hold it.**
 
-- Today: the top line counts ghosts; `tools/perf/ghosting-metric.mjs` measures them on `chain`, `jets`,
-  `pebbles` and `commas`. A new layer is tried by hand: drag fast at 60 Hz with the layer on, look for copies.
+- Today: the top line counts ghosts by a formula that reads no pixel (`computePerceptualGhosting`: on
+  12 Dec 2026 it graded the Ripples at ×16 "none" on a build whose smear lay a frame ahead of the picture as a
+  comb). `tools/perf/motion-naturalness.mjs` reads the frames: it plays a view at 60 Hz and again at 240 Hz
+  with no shutter, scores what an eye at rest and an eye that follows would see of the one against the other,
+  beside ideal shutters, and with `--fingerprint` fits when a frame's light was gathered (its centre, its
+  length, the light kept). Its "copies" line reads the comb a frame keeps along its own motion, which the
+  score's eye is too soft to see and a steady lead hides from it. It knows 19 views: the pane, the globe, the Clocks, the Ripples and the fluid's
+  stand-ins under Play at ×4, ×8 and ×16, a drag and a generator's click. Every shutter of the page was fitted
+  with it that day and brought to the exposure's rule (the report:
+  [Why 60 Hz ghosts, and what a natural blur is](docs/reports/ghosting-at-60hz/); `REQUESTS.md`, the entry of
+  Fri 11 Dec 2026, 20:30). `tools/perf/ghosting-metric.mjs` is older and steps its reference at 1.39 ms, less
+  than the 3.6 ms the page's pacer takes for a burst of frames: read its numbers with that in mind. A new layer
+  is still tried by hand: drag fast at 60 Hz with the layer on, look for copies.
 - Not built: exposure as a property of the frame that a layer must declare (blurred in its shader, drawn in
   sub-frames, or faded above a speed; the fade is my suggestion, he has asked for blur each time), with the
-  build's check failing for a layer that declares nothing; the ghost metric run over every layer and motion from
-  the lists (principle 1).
+  build's check failing for a layer that declares nothing; the measure run each night over every layer and
+  motion from the lists (principle 1; `QUEUE.md`, items 16 to 19, which also list what the exposure still
+  leaves out).
 
 <a id="why-4"></a>
 ### Why 4. Screen units, and a canonical first view
@@ -768,6 +787,30 @@ stands and say so.
   figures of those prints stand on the special places, and a figure there cannot be whole in one colour when the
   symmetries of its place move the colours (his rule of 9 Dec for `∗238c`). The first would also answer the first
   question of 18:22 above. (`REQUESTS.md`, the entry of 20:41.)
+
+- **How long a fast frame is exposed.** His words, Fri 11 Dec 2026: *"maybe I just need the trailing motion
+  [blur] and not the leading. I want things to look smooth at 60 Hz no matter what the speed is."* Built: every
+  shutter exposes one step, behind the picture, where the pane had two and the Clocks and the Ripples reached
+  ahead. One step is the shortest exposure that leaves no copies for an eye at rest, and the best for an eye
+  that follows. By the measure's ideal shutters, up to 20 CSS px a frame one frame and a frame and a half stand
+  within a tenth of each other, the better one changing with the print (the Clocks at ×4: 1.51 for one frame,
+  1.69 for a frame and a half; Voronoi under a drag: 0.77 and 0.73), and a two-frame tent is the farthest in
+  all six views (2.14; 0.88). From 25 px up a frame and a half is nearer than one frame in 15 of 23 views
+  (Voronoi on `237` at 51 px: 0.89 against 1.12; a generator's click at 63 px: 0.90 against 1.04) and within
+  0.02 of it in six, and a two-frame tent is nowhere nearer than a frame and a half. So above 24 px a frame the
+  pane's exposure gets a soft end behind it, a whole step long from 72 px (`src/exposure.js`, two numbers of
+  mine; the second has less behind it than the first: it came from trials of one frame against two with nothing
+  between them, and no view of the pane faster than 63 px a frame was measured; the speed is the picture's
+  fastest way in the pane, so in the half-plane and on the ring, where the parts of a picture go at different
+  speeds, the slow parts get the fast part's soft end). The measure is a model of an eye and not his:
+  `&mblur=1` in the address gives the plain one-step box at every speed, `&mblur=0` no shutter. Which looks
+  natural to him at ×16, whether the soft end should stop at half a step, and whether the other shutters should
+  get it too, he has not said. (`REQUESTS.md`, the entry of Fri 11 Dec 2026, 20:30; the report, section 8.)
+- **What "flip" names.** The same ask: *"even if I use the animation at 16x, or flip (ipad, m5), I see a lot of
+  ghosting."* Read as the turn a generator's click makes (his note of 14:39 that day: *"I just clicked the
+  generator to rotate it and I was seeing a lot of ghosting around the edges"*), and measured so. It may have
+  been "flick": a fling of the picture, which the measure cannot drive yet (`QUEUE.md`, item 19). The rule of
+  the exposure holds for both; only the measuring waits on his word.
 
 Settled by a later note, and kept here because the earlier one is still in the record:
 

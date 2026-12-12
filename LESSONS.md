@@ -166,6 +166,62 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
 - The tools that read the screen itself (`tools/frame-truth` at the old repository's root,
   `tools/sync-vs-screen.mjs` in its page folder) did not come with the move.
 
+What the ghosting investigation of Sat 12 Dec 2026 cost
+([the report](docs/reports/ghosting-at-60hz/), `tools/perf/motion-naturalness.mjs`):
+
+- **A meter that reads no pixel agrees with any shutter that reports enough taps.** The line at the top graded
+  Ripples at ×16 "none" (0.059) while the frames held a comb of copies a whole frame ahead of the picture, and
+  gave the same grade after the smear was turned round. The change that had brought it down from 0.90 the night
+  before taught the meter to count the Ripples' taps and left the frames as they were. It gave the Clocks the
+  same 0.358 before and after their exposure was moved and averaged as light. A change to a shutter is judged on frames, against a
+  reference of the same motion: `node tools/perf/motion-naturalness.mjs --view <name> --fingerprint`.
+- **Fit the exposure, do not read it off the code.** A comment in `waves-gl.js` said its taps trailed; the fit of
+  a frame to snapshots of the motion put the window's centre a whole frame ahead. The fit also gives the light
+  kept: the Clocks' shutter, averaging stored values, kept 65 to 92% of it.
+- **A stepped reference must be a display the pacer knows.** The pacer folds frames shorter than 3.6 ms into
+  60 Hz draws, so a "reference" stepped at 2 ms or 1.4 ms changes its picture only once a frame, and scores as
+  perfect. Set `rate: 'native'`, send a `visibilitychange` so the pacer measures again, step at 4.17 ms (240 Hz),
+  and read `orbiflow.motion.get()` to see `hz: 240, div: 1` before trusting a frame.
+- **A virtual clock must cover every clock the picture reads.** The Clocks' fill follows
+  `document.timeline.currentTime`; with only `performance.now`, `Date.now`, the frame callback and the timers
+  replaced, the two passes disagreed about every scroll and the error read 15 to 18 where it is 2.
+- **Two passes are one motion only by the motion's own count.** Under Play, match a display frame to the
+  reference by `orbiflow.play().done`, not by the time: Play advances by the pacer's step, and the two passes
+  step differently.
+- **And one picture only if their clocks agree at that count.** The `visibilitychange` that makes the pacer
+  measure again holds Play for twelve refreshes: 50 ms at 240 Hz, 200 ms at 60 Hz. Given to the reference alone,
+  it left the two passes, matched by Play's count, three frames apart on the clock, and what a print does by the
+  clock alone (the Clocks' filling, the Ripples' rings) was compared with itself 50 ms later. With the holds made
+  equal, 12.5 ms were still left: Play takes up again one draw after a hold, and a draw is a frame in one pass
+  and a slot in the other. The Clocks at ×4 read 2.05, then 1.85, where they are 1.52 beside a camera's 1.51: for
+  most of a morning the measure said the page lost a third by leaving a print's own change unexposed, and nearly
+  all of that was the measure's. The first error was found by laying one frame beside the reference's and looking (a
+  wedge at every filling's end); the second because a drag's numbers did not fit the rule.
+- **A check of the tool needs a second source too.** The tool warned when its passes stood apart on the clock,
+  and looked for the display's frame 0 at the slot the timeline's arithmetic gave (32). The clock itself has it
+  at 35: a display frame is shown at the end of its step. The warning stayed silent over a difference of three
+  slots. It now reads the slot from the clocks the page reported in the two passes.
+- **A hand's drag is not at one pose at one instant in two passes.** The page follows a mouse through a filter
+  stepped once a draw (`DRAG_TAU`, 22 ms), whose steady lag is 14.7 ms at 60 Hz and 20.0 ms at 240 Hz. Set side
+  by side by the clock, every exposure under a drag read 0.3 of a frame ahead of where it was: a one-step box
+  that ends at the picture looked as if a third of it lay ahead. The page's own count of each draw's step cannot
+  set the passes right either (it leaves out a motion's first step). A third pass does: the same drag at 60 Hz
+  with the shutter off, whose sharp frame is one snapshot of the reference.
+- **A score that fits a lag forgives a lead, and an eye's blur hides a fine comb.** The score of the resting eye
+  rated the Ripples of three builds alike (0.77, 0.71, 0.69) while their smear went from two steps ahead, as a
+  comb, to one step behind. Read the exposure's fit and the copies line beside the score, and look at one frame.
+- **One patch can carry a number, and a patch that does not slide reads against the page.** The tool fills in the
+  motion between two of its snapshots by smearing along one flow for a whole patch, and makes its yardsticks the
+  same way. At the globe's rim the surface turns inside a patch and the globe's outline stands still: the filling
+  smears the outline and the turning part the wrong way, the yardsticks agree with it, and the page's true
+  exposure does not. The Ripples at ×16 read 0.71 on the old build and 0.69 on the new against a camera's 0.38
+  over all twelve patches, 0.52 and 0.54 against 0.39 over the eight that slide; their copies read 0.56 against
+  0.32, all of the excess in one patch at the rim. Before a residue is called the page's, read it patch by patch
+  and look at a frame of the worst. The print now names how many patches are over and the worst, and gives the
+  score over the sliding patches on a line of its own.
+- **A blurred frame looks wrong to an eye that reads it as a still.** A smeared stroke was first taken for a
+  double image. Judge it beside the reference, through the measure, or enlarged enough to see the taps.
+
 ## 4. Numbers on the hyperbolic plane
 
 - A distance taken as the acosh of a product cannot be told from 0 below 2e-8. Use the difference of the two

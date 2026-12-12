@@ -5,7 +5,7 @@ Interactive 2D orbifold flow and symmetry explorer — incompressible orbifold N
 - **GitHub Pages:** https://yaroslavvb.github.io/orbiflow/
 - **Spacesheep:** https://spacesheep.dev/@yaroslavvb/orbiflow
 - **Telemetry:** https://fn-telemetry.mathornament.workers.dev/
-- **Reports:** [Why you find the problems before the checks do](https://yaroslavvb.github.io/orbiflow/reports/why-you-find-problems-first/) (a meta-analysis, Fri 11 Dec 2026)
+- **Reports:** [Why you find the problems before the checks do](https://yaroslavvb.github.io/orbiflow/reports/why-you-find-problems-first/) (a meta-analysis, Fri 11 Dec 2026); [Why 60 Hz ghosts, and what a natural blur is](https://yaroslavvb.github.io/orbiflow/reports/ghosting-at-60hz/) (an investigation of the ghosting, Sat 12 Dec 2026)
 - **The making of Orbiflow:** https://yaroslavvb.github.io/orbiflow/making-of/ (every prompt in order, with its session and commits; [below](#the-making-of-orbiflow))
 
 ## Repository Layout

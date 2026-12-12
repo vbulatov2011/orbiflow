@@ -1501,6 +1501,14 @@ statistics for Ripples, so the pass counts above come from `uTaps` on
 that the 16× ghost image he saw on the iPad is gone. No change to the shutter
 or the requested rotation rate in this pass.
 
+**Followed up** (Sat 12 Dec 2026). The investigation he asked for at 20:30 that evening read this view's frames:
+the entry of Fri 11 Dec 2026, 20:30, at the end of this file, and the report
+[`docs/reports/ghosting-at-60hz/`](docs/reports/ghosting-at-60hz/). At the build he saw (`23d8473`) the Ripples'
+blur lay a whole frame ahead of the picture and each frame kept a comb of copies. The two-pass shutter built later
+that evening (the `/swarm` entry of 21:38–23:30) brought the meter's reading from 0.90 to 0.06 and left the smear
+a frame ahead. The shutter of 12 Dec exposes the step behind the picture; this view is under that entry's
+**Waiting for his look**.
+
 ## Fri 11 Dec 2026, typed request about Pixel 9 speed
 
 > do an evaluation of speed on my Pixel 9, find hotspots, fix them
@@ -2908,6 +2916,13 @@ beside it. 20 of 20 held. `node tools/telemetry-hosts.mjs`: both hosts report as
 - [532 Unfold ghost meter](https://spacesheep.dev/@yaroslavvb/orbiflow#k=532&tab=surface&unf=0.973) and [4*2 Jets plane on Spacesheep](https://spacesheep.dev/@yaroslavvb/orbiflow#k=4*2&print=jets)
 - [*432 Pebbles globe](https://yaroslavvb.github.io/orbiflow/#k=*432&print=pebbles&play=1) and [24∞ high-UHP](https://yaroslavvb.github.io/orbiflow/#k=24i&chart=uhp&print=chain)
 
+**Followed up** (Sat 12 Dec 2026). The entry of Fri 11 Dec 2026, 20:30, at the end of this file, read the frames
+of two things this pass touched. The Ripples' two-pass shutter brought the meter from 0.90 to 0.06 and left the
+frames' smear a whole frame ahead of the picture (by that entry's measure 0.77 at `23d8473` and 0.71 after this
+pass, where a one-frame camera's is 0.38). And the spin of Unfold and Zip it up, which this pass made the meter
+count (`ghostMax` 0.92 to 1.07), had no shutter until 12 Dec. Both are mended there, and the report is
+[`docs/reports/ghosting-at-60hz/`](docs/reports/ghosting-at-60hz/).
+
 ## Fri 11 Dec 2026, 23:02, spoken: two dashed lines in the unfolding view of `∗22222`; what are they
 
 > Feedback for Orbiflow for the star [two|22-222.|222222] there's, two dashed lines in the unfolding view. I don't
@@ -3653,3 +3668,295 @@ needs the frame the fluid keeps a cusp in (`extractDomainCusps` reads them off t
 cusp of the copies is as many times as wide as the order of the value its parabolic has; a funnel's piece needs
 the same for its flaring end. Then the jets, the hold and the stroke's copies on that piece. Taken by nobody on Sat
 12 Dec 2026 at 07:20.
+
+## Fri 11 Dec 2026, 20:30, typed in a session and run overnight: a deep investigation of the ghosting, and a blur that makes 60 Hz look natural
+
+> do a deep investigation of the ghosting issue. IE, look at telemetry and my voice notes for the ghosting appearing There are a number of cases where even if I use the animation at 16x, or flip (ipad, m5), I see a lot of ghosting. For instance, in the Clocks animation and a few other ones. Do an in-depth investigation of current ghosting mitigation and address it in a principled manner. Maybe do some research on perceptual control of motion. IE, maybe I just need the trailing motion blue and not the leading. I want things to look smooth at 60 Hz no matter what the speed is. First prioritize quality on high capacity compute (m5, m4 ipad), optimizations can come later
+
+and a few minutes later:
+
+> also look at my voice notes (hi-q, check gyroscope how to access) to find examples of ghosting which telemetry didn't catch. Reseearch perceptual vision research and come up with better measures of ghosting. Basically I want to know how to properly blur things so that 60 fps looks completely natural, something is not measuring the unnaturalness right now
+
+He set it to run at 04:00 on Sat 12 Dec 2026, on the mini, with nobody watching. The whole account, with the
+figures and the sources, is the report [Why 60 Hz ghosts, and what a natural blur
+is](https://yaroslavvb.github.io/orbiflow/reports/ghosting-at-60hz/) (`docs/reports/ghosting-at-60hz/`). This
+entry is its record.
+
+**Read.** "blue" as "blur". "flip" as the turn a generator's click makes (his note of 14:39 that day: *"I just
+clicked the generator to rotate it and I was seeing a lot of ghosting around the edges"*). It may have been
+"flick", a fling of the picture: the question is under "His to decide" in `DESIGN_PRINCIPLES.md`, the click is
+measured, and a fling is not (the measure cannot drive one yet: `QUEUE.md`, item 19).
+
+**The class.** Not one view. Every shutter of the page: the pane's two passes and its one-pass tiers; the
+Clocks' own on the sphere; the Ripples'; the globe's two passes and the single pass of the stereographic sphere
+and Peirce's square; the fluid's seven; the Surface's; Unfold and Zip it up, which had none. Under every
+motion: Play at each pace, a drag, a fling, a generator's click, the wheel, two fingers, a slider, the
+Surface's turn. And the meters that are to see it: the top line's ghost count, the telemetry's, and a measure
+of ghosting itself.
+
+**Found in his notes and the telemetry.** Of his 758 spoken notes from 26 Nov to 11 Dec, 31 say "ghost"; each
+was set beside the episodes within four minutes of it (`tools/notes-telemetry.mjs`). Three groups:
+
+- *Seen by him and by the meter:* 11 Dec 20:23 (the entry above of that time: Ripples on `532`, the globe, ×16,
+  the iPad in Chrome, step 49 to 68 px a frame, ghost 0.90, episode 12403); 20:36 (Ripples on `∗532` at ×8); 8
+  Dec 14:03, *"I'm spinning, and I'm definitely seeing a lot of ghosting, and it's correctly registering"*; 11
+  Dec 14:39, the generator's click on the Clocks of `333` on the laptop (ghost 0.90, step 30 px, the shutter
+  covering 0 to 100 % of its frames).
+- *Seen by him, not by the meter:* 8 Dec 13:59, the Voronoi print of `442` under a drag, *"there's unpleasant
+  [flicker] … when I'm dragging … It's not registering as ghosting"* (the meter: 0.27 to 0.34, under the 0.40
+  where it begins to count), and a minute later, *"Maybe I can do motion blur where it's only in one direction
+  to make it more pleasant"*; 9 Dec 11:11, *"The generators are exhibiting significant ghosting, but it's not
+  reported in the telemetry"*; 11 Dec 20:31, the Unfold view of `532`, *"when I spin, I see significant
+  ghosting, but it's not showing up in the telemetry"* (nothing counted at all until that night).
+- *Mended for the meter and not for the frames:* the Ripples after the change of 22:49 that night (`57c4254`;
+  the entry of 21:38 above: `open1 = open2 = tentT`, up to 240 taps, `ghostMax` 0.80 to 0.90 down to 0.0586,
+  "100 %" covered). The build he spoke at (`23d8473`) and the build after that change were both measured this
+  morning. On both the smear lies two steps long on the side the picture is moving to, its centre a whole frame
+  ahead (1.07 to 1.10 and 0.98 to 1.01 of a frame), as a comb; the resting eye's score is 0.77 and 0.71, the
+  comb's reading 0.88 and 0.77 beside a camera's 0.32. The change taught the meter to count the Ripples' taps
+  (0.902 "severe" became 0.059 "none"). It did not move them.
+
+**Why the meter could not know.** `computePerceptualGhosting` (`src/fidelity-math.js`) is a formula on the step
+in pixels and on the number of taps a shutter says it took. It reads no pixel. It takes the taps to be evenly
+spaced over the step, behind the picture, and averaged as light; where a shutter breaks one of those it has no
+way to tell. That is the "something" that was not measuring the unnaturalness.
+
+**The measure, first** (principle 10). `tools/perf/motion-naturalness.mjs` plays a view twice on a clock it
+owns: as the page ships at 60 Hz, and with the shutter off on a display of 240 Hz, four sharp pictures to a
+frame, which stand for the motion itself (finer than that the page's pacer joins the frames into 60 Hz draws
+without a word: `observeTs`, 3.6 ms). An eye is then run over both (`tools/lib/retina.mjs`): the frames in
+linear light, held as a screen holds them, added up through the eye's response in time (about 115 ms; and
+beside it a band-pass channel about 8 Hz, for flicker and judder) and its optics, once for an eye at rest and
+once for an eye that follows the patch. The score is the rms difference in CIE lightness (L*) between what the
+eye sees of the page and of the motion. Ideal shutters made from the reference get the same score, as
+yardsticks: none, a box of one frame, a trapezoid of 1.5, a tent of two. Two readings stand beside the score,
+for what it cannot see (it fits a lag first, so a steady lead is forgiven, and its eye blurs 0.02°, which
+closes a comb finer than about 3 px): `--fingerprint` fits one frame of the page as a mix of the reference's
+pictures (when its light was gathered: its centre, its length, the light kept), and the "copies" line reads the
+fine structure a frame keeps along its own motion, by a sharper eye, beside a one-frame camera's. 19 views by
+name; `--hash`, `--drag vx,vy` and `--tap` (a generator's click) for any other.
+
+**Where the measure itself was wrong**, three times that morning, each time about which moment of the reference
+belongs to a display frame (`LESSONS.md`, section 3):
+
+- *50 ms.* The `visibilitychange` that makes the page measure its display again holds Play for twelve
+  refreshes. Given to the reference alone, the passes matched by Play's count stood three frames apart on the
+  clock, and what a print does by the clock alone was compared with itself 50 ms later. Found by laying a frame
+  beside the reference's.
+- *12.5 ms.* With equal holds, Play still took up one draw after a hold, a frame in one pass and a slot in the
+  other; and the tool's check for it looked at the wrong slot. The Clocks at ×4 read 2.05, then 1.85, and read
+  1.52 now beside a camera's 1.51. "The print's own change is unexposed and costs a third" was, for most of the
+  morning, mostly this.
+- *A third of a frame under a drag.* The page follows a hand through a filter stepped once a draw (`DRAG_TAU`):
+  its lag is 14.7 ms at 60 Hz and 20.0 ms at 240 Hz, so by the clock a one-step box that ends at the picture
+  read as if a third of it lay ahead. A drag is now captured a third time, at 60 Hz with the shutter off, and
+  that sharp frame says where the picture stood. (The page's own count of steps cannot: it leaves out a
+  motion's first step.)
+
+Every number below is from after the third; the tool warns when its passes do not name one moment.
+
+**Found in the shutters**, at `83f1eae`, read from the code and then fitted from frames:
+
+| Shutter | What it was | The fit | The fault |
+|---|---|---|---|
+| The pane (`chain-gl.js`, `domain-gl.js`) | two passes, a tent over two steps | centre -1.00 to -0.99 frames (a frame behind), light kept 1.00 | twice as long as it need be, a frame late beside the sharp layers; on a lattice a cap (0.48 of a period) that left a standing grid of copies at a period a frame |
+| The Clocks on the sphere (`clocks-shutter-gl.js`) | a box of one frame about the pose, on stored values | centre -0.11 to 0.05; light kept 0.65 to 0.92 at ×16, 0.92 to 0.95 at ×4 | half of the smear ahead; up to a third of the light lost |
+| The Ripples (`waves-gl.js`) | two passes of the whole step each, taken from where the picture was going | centre 0.98 to 1.01 of a frame *ahead* | the whole smear ahead, as a comb; the meter: 0.059, "none" |
+| The globe (`sphere-gl.js`) | two passes, a tent over −1.5 to +0.5 frames | centre -0.51 to -0.50, light kept 1.00 | an eighth of the weight ahead; twice the length |
+| The fluid on the sphere | two passes, on stored values | centre half a frame behind, light kept 0.78 to 0.96 on the dark ground | up to a fifth of the light lost |
+| The fluid in the disc and the plane | two passes, a tent over two steps; one pass twice the step | centre -1.06 to -0.98 | twice the length; the one pass reached back beyond where the picture had stood |
+| Unfold and Zip it up (`vendor/zipper/render3d.js`) | none | one spike at the pose | every spin a row of sharp copies |
+
+**The rule** (`src/exposure.js`; `DESIGN_PRINCIPLES.md`, principle 3). His guess was right, and it is one of
+four parts. A frame shows the way the picture came since the frame before: behind the picture and never ahead
+of it; over the step it really made, along the path it really took (a hand's late frame its whole real way, a
+turn of the sphere an arc); at evenly spaced moments; averaged as light. One step is the shortest exposure
+whose copies join into one streak for an eye at rest, and the shorter the exposure the better for an eye that
+follows. Above 24 CSS px a frame the pane's exposure gets a soft end behind it, a whole step long from 72 px.
+By the measure's ideal shutters, up to 20 px a frame one frame and a frame and a half stand within a tenth of
+each other, the better one changing with the print (the Clocks at ×4: 1.51 and 1.69; Voronoi under a drag: 0.77
+and 0.73), and a two-frame tent is the farthest in all six views (2.14; 0.88); from 25 px up a frame and a half
+is nearer than one frame in 15 of 23 views (on the disc at 51 px 0.89 against 1.12; in the fastest frame of a
+generator's click, 63 px, 0.90 against 1.04) and within 0.02 of it in six, and a two-frame tent is nowhere
+nearer than a frame and a half. `&mblur=1` in the address gives the plain box at every speed.
+
+**Built**, shutter by shutter (the commits of Sat 12 Dec 2026):
+
+- *The Clocks on the sphere:* the average is of light; the window lies behind the pose, over the frame's own
+  step (`buildFrameMotion` now hands every shutter its step, `src/page-loop.js`); up to 96 moments.
+- *The Ripples:* the taps look back along the step in the three geometries (they looked ahead); the two passes
+  lay n1 × n2 moments at equal distances over the whole step, the first pass a pitch apart and the second
+  filling one pitch; the length is the loop's own word for it (`exposed`).
+- *The pane* (`chain-gl-geom.js`, `chain-gl.js`, `domain-gl.js`): one step, not two, in the two passes and in
+  the one-pass tiers; the first moving frame over its own step and no further; the lattice's cap is gone (with
+  it a drag of a period a frame showed a standing grid, 1.28 against 0.55 without); and the soft end above 24
+  px a frame.
+- *The globe* (`sphere-gl.js`): n1 × n2 moments at equal distances over exactly the step, in both passes'
+  layout and in the single pass of the stereographic sphere and Peirce's square (it was a tent reaching half a
+  step ahead).
+- *The fluid* (`fluid-gl-render.js`, `fluid-sphere-gl.js`, `fluid-loop.js`): the same layout over one step in
+  its two-pass and one-pass shutters on the disc, the plane and the sphere; the loop says the exposed part of
+  the step outright (a frame one tick late on a 120 Hz screen was exposed over two thirds of its way, the
+  second beat of a hold over 1.2 steps); on the sphere's dark ground the average is of light.
+- *Unfold and Zip it up* (`vendor/zipper/render3d.js`, `unfoldview.js`, `zipview.js`): a shutter where there
+  was none. A frame in which only the camera moved is drawn at up to 48 moments on the way from the last view
+  to this one (16 on a full pane, by a budget of pixels; a guard lowers it when frames come late), each a whole
+  picture, added up in linear light. A still, a jump, a change of the shape are drawn as before: the stills of
+  six views in two themes are the same to the pixel on the build before and after. The page's shutter setting
+  turns it off. The Unfold's marks are stretched along their way in an exposed frame.
+- *The meter:* the Unfold's and Zip's spin is counted by what the renderer says of the frame (its moments and
+  how far apart they stand), and its step is taken in CSS px of the pane's own box (a 921 px pane drawn 1588
+  wide was read as 794, a step of 41.2 px as 35.6). An exposed frame is never graded worse than the same frame
+  left sharp (16 moments 2.8 px apart had scored 1.67 against 1.03 for none, where the frames read 0.36 against
+  1.01). The top line still reads no pixel: `QUEUE.md`, item 18.
+
+**Before and after**, by the measure, on the mini in headless Chromium at the iPad's size (1376 × 894 at 2×):
+the build of the night before (`83f1eae`) and this one. "Sharp", "one-frame camera", "before" and "after" are
+the rms difference in L* between what an eye at rest sees of the picture and of the motion (lower is nearer).
+"Copies" is the fine structure a frame keeps along its own motion, before → after, with a one-frame camera's in
+brackets. The fitted centre is in frames from the picture's own place on the three fastest patches (negative is
+behind; −0.50 is one frame's exposure that ends at the picture). Unfold and Zip are from the worker's own
+harness on the same eye (they have no address the tool can play): Unfold of `532` at 41.2 px a frame 1.01 →
+0.36 (camera 0.21), at 10.3 px 0.61 → 0.32 (0.17); Zip at 27.5 px 2.20 → 0.80 (0.68).
+
+| view | step, CSS px a frame | sharp | one-frame camera | before | after | copies, before → after (camera) | fitted centre, frames, before → after | light kept, before → after |
+|---|---|---|---|---|---|---|---|---|
+| The Clocks on `532`, the globe, Play at ×16 | 49 | 9.13 | 2.01 | 6.66 | 2.01 | 0.19 → 0.43 (0.43) | −0.11 to 0.05 → −0.51 to −0.50 | 0.65 to 0.92 → 0.99 to 1.01 |
+| The Clocks on `532`, the globe, Play at ×4 | 12 | 3.21 | 1.51 | 2.38 | 1.52 | 0.70 → 1.35 (1.32) | −0.03 to 0.01 → −0.51 to −0.50 | 0.92 to 0.95 → 1.00 |
+| The Ripples on `532`, the globe, Play at ×16 | 49 | 2.49 | 0.38 | 0.71 | 0.69 | 0.77 → 0.56 (0.32) | 0.98 to 1.01 → −0.63 to −0.54 | 1.02 → 1.01 to 1.02 |
+| The Ripples on `∗532`, the globe, Play at ×8 | 25 | 2.92 | 0.58 | 0.78 | 0.77 | 0.16 → 0.32 (0.36) | 0.98 to 1.04 → −0.60 to −0.54 | 1.02 to 1.04 → 1.00 to 1.02 |
+| Voronoi on `532`, the globe, Play at ×16 | 49 | 7.68 | 1.34 | 1.40 | 1.36 | 0.17 → 0.19 (0.18) | −0.52 to −0.50 → −0.57 to −0.50 | 0.96 to 1.00 → 0.90 to 1.00 |
+| Voronoi on `442`, the plane, a drag of 20 px a frame | 20 | 3.45 | 0.77 | 0.85 | 0.77 | 0.08 → 0.29 (0.30) | −1.01 to −1.00 → −0.51 to −0.50 | 1.00 → 1.00 |
+| Pebbles on `532`, the globe, Play at ×16 | 49 | 3.20 | 0.66 | 0.78 | 0.69 | 0.10 → 0.09 (0.08) | −0.51 to −0.50 → −0.50 | 1.00 → 1.00 |
+| Commas on `532`, the globe, Play at ×16 | 49 | 1.60 | 0.26 | 0.24 | 0.27 | 0.11 → 0.08 (0.08) | −0.87 to −0.50 → −0.80 to −0.50 | 1.00 → 1.00 to 1.01 |
+| The Clocks on `532`, Peirce's square, Play at ×16 | 20 | 6.47 | 1.69 | 6.58 | 4.22 | 0.41 → 0.87 (0.86) | −1.01 to −0.00 → −1.19 to −0.50 | 0.74 to 1.51 → 1.00 to 1.92 |
+| The Clocks on `532`, the stereographic chart, Play at ×16 | 49 | 9.12 | 2.06 | 6.38 | 2.22 | 0.19 → 0.43 (0.43) | −0.08 to 0.02 → −0.52 to −0.46 | 0.76 to 0.88 → 1.00 to 1.09 |
+| The Ripples on `532`, Peirce's square, Play at ×16 | 35 | 2.89 | 0.43 | 0.58 | 0.55 | 0.55 → 0.18 (0.19) | 0.84 to 0.97 → −0.55 to −0.49 | 1.02 to 1.05 → 0.95 to 1.04 |
+| Voronoi on `237`, the disc, Play at ×16 | 51 | 7.45 | 1.12 | 0.90 | 0.93 | 0.10 → 0.13 (0.35) | −1.00 to −0.99 → −0.77 | 1.00 → 1.00 to 1.01 |
+| The Clocks on `237`, the disc, Play at ×16 | 51 | 12.36 | 1.72 | 1.66 | 1.59 | 0.25 → 0.32 (0.82) | −0.99 to −0.98 → −0.76 | 1.00 to 1.01 → 1.00 to 1.01 |
+| The Ripples on `237`, the disc, Play at ×16 | 51 | 6.18 | 0.86 | 1.05 | 0.98 | 0.22 → 0.41 (0.48) | 0.94 to 0.99 → −0.54 to −0.52 | 1.03 → 0.99 to 1.00 |
+| Pebbles on `237`, the disc, Play at ×16 | 51 | 3.91 | 0.65 | 0.73 | 0.65 | 0.09 → 0.10 (0.16) | −1.01 to −1.00 → −0.78 to −0.77 | 1.00 to 1.01 → 1.00 to 1.01 |
+| Voronoi on `442`, the plane, Play at ×16 | 15 | 2.88 | 0.70 | 0.74 | 0.68 | 0.13 → 0.39 (0.39) | −2.15 to −1.00 → −0.68 to −0.50 | 1.00 → 1.00 |
+| The Clocks on `442`, the plane, Play at ×16 | 15 | 3.68 | 1.70 | 2.53 | 1.80 | 0.26 → 0.96 (0.97) | −1.00 → −0.50 | 1.00 to 1.01 → 1.00 to 1.01 |
+| The Ripples on `442`, the plane, Play at ×16 | 30 | 6.04 | 0.89 | 1.01 | 0.91 | 0.09 → 0.36 (0.41) | 0.88 to 1.16 → −0.66 to −0.54 | 0.98 to 1.01 → 1.00 to 1.03 |
+| Voronoi on `237`, the disc, a click on a generator | 63 | 6.99 | 1.04 | 1.00 | 0.84 | 0.13 → 0.14 (0.37) | −1.00 to −0.98 → −0.85 to −0.83 | 1.00 → 1.00 |
+| The Clocks on `333`, his view of 14:39, a click on a generator | 20 | 3.93 | 1.37 | 1.73 | 1.34 | 0.31 → 0.92 (1.03) | −1.00 to −0.99 → −0.50 to −0.49 | 1.00 → 0.99 to 1.00 |
+| The Ripples on `532`, his view of 20:23, Play at ×16 | 49 | 2.36 | 0.38 | 0.98 | 0.87 | 0.98 → 0.86 (0.38) | 0.87 to 1.00 → −0.60 to −0.56 | 0.98 to 1.02 → 1.01 to 1.02 |
+| The Fluid on `532`, the globe, Play at ×16 | 49 | 3.60 | 0.88 | 2.75 | 1.05 | 0.08 → 0.10 (0.09) | −0.59 to −0.41 → −0.53 to −0.47 | 0.78 to 0.96 → 0.97 to 1.03 |
+| The Fluid on `532`, the stereographic chart, Play at ×16 | 49 | 3.92 | 0.97 | 3.95 | 3.83 | 0.91 → 0.91 (0.14) | −0.12 to 0.04 → −0.12 to 0.04 | 1.01 to 1.09 → 1.01 to 1.09 |
+| The same, the zoom's inset off | 49 | 3.63 | 0.97 | 2.62 | 1.18 | 0.11 → 0.13 (0.12) | −0.72 to −0.33 → −0.57 to −0.46 | 0.96 to 1.00 → 1.02 to 1.03 |
+| The Fluid on `333333`, the disc, Play at ×16 | 96 | 2.64 | 0.53 | 0.61 | 0.62 | 0.07 → 0.08 (0.07) | −1.03 to −0.53 → −0.50 to −0.33 | 1.00 → 0.99 to 1.00 |
+| The Fluid on `2222`, the plane, Play at ×16 | 42 | 3.95 | 1.33 | 1.61 | 1.35 | 0.07 → 0.10 (0.09) | −1.06 to −0.98 → −0.52 to −0.47 | 1.02 to 1.04 → 1.04 to 1.08 |
+| The Fluid on `2222`, the Riemann sphere (one pass), Play at ×16 | 100 | 5.33 | 0.91 | 4.02 | 3.17 | 0.76 → 0.76 (0.19) | −1.47 to 1.10 → −1.04 to 0.16 | 0.93 to 1.01 → 0.72 to 0.99 |
+
+**Found and left**, each in `QUEUE.md`:
+
+- *The fluid's inset on the sphere* (item 17): at the first zoom of the stereographic chart and Peirce's square
+  a sharp, finer picture is laid over the blurred one, with no shutter. The Fluid of `532` at ×16 reads 3.83
+  with it (3.92 with no shutter at all) and 1.18 with it turned off.
+- *The fluid's smaller tiers* (item 17): one pass of 8 jittered moments over a step of 100 px reads 3.17 where
+  a one-frame camera reads 0.91; phones get 12 moments.
+- *The Clocks in Peirce's square, at two corners* (item 17): under the shutter the dark part of a scroll that
+  the square tears apart shows a bright blob and horizontal streaks (the report's last figure). Two corner
+  patches read 9.4 and 9.7 where a one-frame camera reads 1.3 and 1.2 (7.9 and 8.2 on the build before); the
+  other ten are at the camera's, 1.5 to 1.9 (before: 4.6 to 7.6). It was there before this change (the same on
+  `83f1eae`; the sharp frame is clean).
+- *The Ripples on the globe stay a third above the camera's* (item 17): 0.54 against 0.39 over the patches that
+  slide as one piece (0.52 before); in his own view of 20:23, 0.51 against 0.38 (0.58 before). Neither the
+  place nor the length of the exposure, which the fit puts right; not explained. Over all twelve patches the
+  view reads 0.69 and 0.87: at the globe's rim the measure reads against the page whatever its shutter does
+  (item 19).
+- *A print's own animation* (item 17): the shutter exposes the camera's step. The Clocks' filling, the Ripples'
+  rings and the fluid's flow change with no exposure of their own. Under Play it costs little by the measure
+  (the Clocks at ×4: 1.52 beside a camera's 1.51; on the plane at ×16 1.80 beside 1.70); a fast animation of a
+  print at rest was not measured.
+- *Sharp layers over a blurred print* (item 17), and *Unfold at a fast spin* (16 moments 2.8 px apart, 0.36
+  against 0.21 for a one-frame camera; the first frame of a fling from rest is sharp).
+- *The night's run reads no frames yet* (item 16), *the top line still counts by formula*, and leaves out a
+  motion's first frame (item 18), and *what the measure cannot drive or read*: a fling, the wheel, two fingers,
+  a slider, the Surface's turn, late frames, a 120 Hz screen, the light ground, the Jets themselves (item 19).
+
+**His to decide** (both in `DESIGN_PRINCIPLES.md`, "His to decide"; nothing that needs the answer is built
+beyond what `&mblur=1` turns off):
+
+- *How long a fast frame is exposed.* The soft end above 24 px a frame is the measure's finding and two numbers
+  of mine; his words asked for a trailing blur, not for a length. Its whole step from 72 px has less behind it
+  than its beginning at 24: a two-frame tent was nowhere nearer the motion than a frame and a half, and no view
+  of the pane faster than 63 px a frame was measured. The same view three ways: [as
+  shipped](https://yaroslavvb.github.io/orbiflow/#k=237&print=chain&marks=0&rate=16&play=1), [the plain
+  one-frame exposure](https://yaroslavvb.github.io/orbiflow/#k=237&print=chain&marks=0&rate=16&play=1&mblur=1),
+  [no shutter](https://yaroslavvb.github.io/orbiflow/#k=237&print=chain&marks=0&rate=16&play=1&mblur=0). And
+  whether it should stop at half a step, and whether the globe, the Clocks, the Ripples, the fluid and Unfold
+  are to get it too.
+- *What "flip" names*: a generator's click (measured), or a fling (not).
+
+**Waiting for his look.** Every number here is a model's; the fault is closed where he saw it.
+
+- the iPad in Chrome: [the Clocks on 532 at
+  ×16](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&rate=16&play=1); [the Ripples on 532
+  at ×16](https://yaroslavvb.github.io/orbiflow/#k=532&print=waves&marks=0&rate=16&play=1) and [his own view of
+  20:23](https://yaroslavvb.github.io/orbiflow/#k=532&print=waves&marks=0&v=0.0491502_-0.3529864_-0.1935276_0.9140743&eye=-1.708_0.032_1_-0.41&rate=16&play=1);
+  [the Ripples on ∗532 at ×8](https://yaroslavvb.github.io/orbiflow/#k=*532&print=waves&marks=0&rate=8&play=1)
+  (20:36); [the Voronoi print of 442](https://yaroslavvb.github.io/orbiflow/#k=442&print=chain&marks=0),
+  dragged fast (8 Dec, 13:59);
+- the iPad in Safari: [the Unfold view of
+  532](https://yaroslavvb.github.io/orbiflow/#k=532&print=jets&tab=surface&unf=0.973), spun by hand (20:31);
+- the laptop: [the Clocks of 333, his view of
+  14:39](https://yaroslavvb.github.io/orbiflow/#k=333&print=clocks&tc=t3.1.2&v=1.5249379_-2.979347_0&z=0.475),
+  a click on a generator.
+
+**Checked**, on the mini, in headless Chromium (nothing on a device of his, nothing in WebKit):
+
+- *The measure*, at the iPad's size in Chrome (1376 × 894 at 2×), 19 views by name and his two own, on the
+  build before (`83f1eae`) and after; the fluid's ten views on both; the build he spoke at (`23d8473`) on the
+  Clocks and the Ripples. The table above is from those runs. Its two passes name one moment in every one: by
+  Play's count and by the clock the display's first frame stands at slot 35, and the drag is matched by its
+  sharp pass (the tool warns when they do not).
+- *The unit suite:* `node --test` on the tree of each of the six commits of code in turn, 2147, 2159, 2163,
+  2163, 2169 and 2175 tests, none failing and one skipped in each (the one that is skipped on `main` too); each
+  commit's own tests first on its own tree (38, 55, 43, 54, 92 and 43, all passing); and the whole suite once
+  more on the finished tree with the documents in it: 2175 tests, 2174 pass, 0 fail, 1 skipped. New or
+  rewritten: `test/exposure.test.js` (the rule; the meter never grades an exposed frame worse than the same
+  frame sharp, his Unfold case and then a sweep), `test/exposure-motions.test.js`,
+  `test/motion-naturalness.test.js` (38: the eye, the fit, the yardsticks, the copies, the matching of the
+  passes, the patches that slide), `test/guest-exposure-meter.test.js`, `test/render3d-shutter.test.js`, and
+  the shutters' own in `test/chain-gl.test.js`, `test/voronoi-scroll.test.js`, `test/waves.test.js`,
+  `test/sphere-gl.test.js`, `test/fluid-gl.test.js`, `test/fluid-sphere-gl.test.js`, `test/shutter.test.js`:
+  each pins its shutter's moments to the rule, and those of the pane, the globe and the fluid fail on the
+  source before.
+- *The browser checks*, on the finished source: node tools/ratchet.mjs --jobs 4 over every section, on a build
+  of it (the mini, headless Chrome, four workers): 2291 checks in 159 sections; 81 failed, 80 of them named in
+  test/check-baseline.json, none new. The 81st, the famous sheet's "○ is on the page, painted", failed once
+  under the four workers (11 colours four frames after the tap, where it asks for more than 12) and passed with
+  13 when its section ran alone, which the ratchet does not count.
+- *Stills:* six views of Unfold and Zip in both themes, the same to the pixel before and after. The contact
+  sheet (`node tools/contact-sheet.mjs`): 90 stills, every print and the Surface tab at his five screens in
+  both themes, nothing off the side and no error; eleven of them were opened and looked at, the phones' among
+  them.
+- *After the publish:* not yet at this commit; the commit that follows the stamp of the build records it.
+
+**Not tried.** Any device of his. WebKit: Safari on the mini could not be driven (`safaridriver` timed out
+twice waiting for Safari to answer), so the iPad's engine has drawn none of this, the Unfold's new buffers
+least of all; where they cannot be made that pane draws sharp frames as before. A 120 Hz screen and late
+frames, beyond the unit tests. The cost on the iPad's GPU of the Clocks' average as light and of Unfold's 16
+pictures a frame. A fling, the wheel, two fingers, a slider, the Surface's turn. The light ground. Reduced
+motion.
+
+**Principles** (one line for each the change touches):
+
+- *0, the class:* every shutter of the page was read and fitted, not the Clocks alone; the views measured are
+  19 by name and his two own. Not swept: a fling, the wheel, two fingers, a slider, the Surface's turn.
+- *1, every list:* the rule was taken through the prints (Voronoi, Pebbles, Commas, Clocks, Ripples, Jets,
+  Fluid), the charts (disc, plane, half-plane, ring, globe, stereographic, Peirce) and the panes (pattern,
+  Surface, Unfold, Zip). Left out, by name, in `QUEUE.md` item 17: the fluid's inset and its one-pass tiers,
+  the Surface, the prints' own animation, the Clocks' torn scrolls in Peirce's square.
+- *3, one shutter:* one rule in `src/exposure.js` and in the principle's own text; each shutter's unit tests
+  pin its moments to it. One departure, said outright: the soft end is in the pane alone.
+- *7, no change he did not make:* a still picture is the same. The stills of the 3D panes are the same to the
+  pixel; the contact sheet was looked at. A moving frame changes in every view, which is the ask.
+- *8, cheap:* not held to. His word was quality first on the M5 and the M4 iPad. Costs timed on the mini are in
+  the report; the iPad's were not timed.
+- *10, the meter agrees with his eye:* the measure came first and reads the frames; it was itself wrong three
+  times that morning and says so above. The top line's count still reads no pixel: it was mended where it
+  contradicted the frames (Unfold) and its fitting is `QUEUE.md` item 18.
+- *11, closed where he saw it:* nothing is closed. "Waiting for his look" above names the device for each view.
