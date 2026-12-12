@@ -197,6 +197,20 @@ with necks is the pattern (`tools/check.mjs`, "no ball with necks begins with a 
 from the page's own figure, the sheet's ink against the figure's), and `test/unfold-lead.test.js` holds each
 start to the figure's own numbers.
 
+### 15. Under Play the Clocks of `ooo` let no copy come or go at once, on a busy machine too
+
+Found Fri 11 Dec 2026 by `tools/clocks-sweep.mjs`, the case `ooo-disc`, Play at ×4. Alone on the mini no copy
+comes or goes at once: 3 runs of 3 on build `a0870d8`, and 3 of 3 with the scrolls at their new places (the build
+after it). With eight sweeps at once, 1 run of 4 on either build has 1 or 2 copies come or go at once, with as
+many pops on the page's meter. So whether a copy is taken in by degrees goes by how long a frame was, and his
+iPad's frames run long in some views of the Clocks (his note of that day, 20:39: `2∗2` "running at 57 frames per
+second"). The sweep says it one run in four, and only when something else loads the machine: a check that
+passes alone hides it.
+
+**Done when** `tools/clocks-sweep.mjs` can ask for long frames itself (a slowed processor through the browser's
+own throttle, so that one run says it and a quiet machine does not hide it), the case holds over ten runs with
+it, and so does every other case of the sweep that names a pace.
+
 ## Waits on his word
 
 - **Targets** (the report's decision 1). His latest words set zero skips and pops except in the Jets, on the
