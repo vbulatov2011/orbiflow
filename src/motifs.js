@@ -98,13 +98,13 @@ function plank(a, b, h, endA = 'flat', endB = 'flat') {
 
 /** A polygon of the tangent plane on the surface: lengths along the rays from the feature are kept. */
 export function lift(poly, kind) {
-  return poly.map((q) => {
+  return like(poly, poly.map((q) => {
     const r = Math.hypot(q[0], q[1]);
     if (kind !== 'H' && kind !== 'S') return [q[0], q[1], 1];
     if (r < 1e-12) return [0, 0, 1];
     const s = (kind === 'H' ? Math.sinh(r) : Math.sin(r)) / r;
     return [q[0] * s, q[1] * s, kind === 'H' ? Math.cosh(r) : Math.cos(r)];
-  });
+  }));
 }
 
 // ---- one figure, in a wedge ---------------------------------------------------------------------------------------
@@ -112,12 +112,36 @@ export function lift(poly, kind) {
 // each of its figures: a p-th of a turn round a cone point of order p, a 2p-th round a corner of order p (less what
 // keeps it clear of the two mirrors). A lone figure (a handle's end, a cusp, a plane with no symmetry) has the disc.
 
-/** Tapered curved comma polygon (outer/inner sides + rounded head) evaluated via `at(r, phi)`. */
+/**
+ * A polygon made from another point for point (turned, lifted, set out by its edge) says of itself what that one
+ * said: `half`, below.
+ */
+export const like = (src, dst) => { if (src && src.half > 0 && dst.length === src.length) dst.half = src.half; return dst; };
+
+/**
+ * Tapered curved comma polygon (outer/inner sides + rounded head) evaluated via `at(r, phi)`.
+ *
+ * Its points are a LADDER: the first half of them run from the back of the head round its outer side and along the
+ * comma's outer side to the tip, and the rest come back along the inner side and round the head's inner side, so
+ * that the point k and the point n - 1 - k stand across the comma from each other. `poly.half` says so (n / 2).
+ * The pane fills a hyperbolic polygon that says it as a strip between its two sides (chain-gl-geom.js,
+ * buildHypFillMeshData), as it fills a band. Without it a comma, which is no star, was cut into triangles by its
+ * corners as they lie in the disc, and a triangle whose side runs the length of the comma is not that triangle in
+ * another chart or far from the middle: in the half plane a straight facet stood across the comma's hollow side,
+ * the larger the closer he looked. (His note of Fri 11 Dec 2026, 15:38, of 23∞ in the half plane at five times:
+ * "I just zoomed in on the commas visualization and it looks a little blocky".)
+ */
 export function buildCommaPoly(N, headSteps, rh, a, sweep, hand, at, base = 0) {
+  // (the head's round has an even number of points, half of them on each side of its back)
+  const H = headSteps % 2 ? headSteps : headSteps + 1, m = (H - 1) / 2;
+  const cap = (i) => { const t = Math.PI + (Math.PI * i) / H, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; return at(Math.hypot(hx, hy), base + hand * Math.atan2(hy, hx)); };
+  const side = (i, s) => { const u = i / N, w = a * Math.pow(1 - u, 1.25); return at(rh * (1 - 0.08 * u) + s * w, base + hand * sweep * u); };
   const poly = [];
-  for (let i = 0; i <= N; i++) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) + w, base + hand * sweep * u)); }
-  for (let i = N; i >= 0; i--) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) - w, base + hand * sweep * u)); }
-  for (let i = 1; i < headSteps; i++) { const t = Math.PI + (Math.PI * i) / headSteps, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; poly.push(at(Math.hypot(hx, hy), base + hand * Math.atan2(hy, hx))); }
+  for (let i = m + 1; i < H; i++) poly.push(cap(i));
+  for (let i = 0; i <= N; i++) poly.push(side(i, 1));
+  for (let i = N; i >= 0; i--) poly.push(side(i, -1));
+  for (let i = 1; i <= m; i++) poly.push(cap(i));
+  poly.half = m + N + 1;
   return poly;
 }
 
@@ -230,9 +254,9 @@ const farOf = (polys) => { let far = 0; for (const poly of polys) for (const q o
  * fitting of figures to each other goes by (commas.js, discsIn).
  */
 const edged = (fill, e, R) => {
-  let got = { fill, edge: fill.map((poly) => outset(poly, e)) };
+  let got = { fill, edge: fill.map((poly) => like(poly, outset(poly, e))) };
   const far = farOf(got.edge);
-  if (far > R) { const k = (R / far) * (1 - 1e-12), less = (polys) => polys.map((poly) => poly.map((q) => [q[0] * k, q[1] * k])); got = { fill: less(got.fill), edge: less(got.edge) }; }
+  if (far > R) { const k = (R / far) * (1 - 1e-12), less = (polys) => polys.map((poly) => like(poly, poly.map((q) => [q[0] * k, q[1] * k]))); got = { fill: less(got.fill), edge: less(got.edge) }; }
   return got;
 };
 
@@ -258,7 +282,7 @@ function roundOf(polys) {
  */
 export function lone(style, radius) {
   const e = EDGE * radius, raw = loneIn(style, 1), at = roundOf(raw), k = (radius - e) / at.r;
-  return edged(raw.map((poly) => poly.map((q) => [(q[0] - at.c[0]) * k, (q[1] - at.c[1]) * k])), e, radius);
+  return edged(raw.map((poly) => like(poly, poly.map((q) => [(q[0] - at.c[0]) * k, (q[1] - at.c[1]) * k]))), e, radius);
 }
 
 /** The figures round a cone point of order p (p = 1: a lone figure), in the tangent plane. */
@@ -270,7 +294,7 @@ export function figure(style, order, size) {
   else if (style === 'pinwheels') one = planksIn(p, R - e);
   else { const rh = (R - e) / (1 + Math.min(0.38, 1.9 / p)); one = [commaIn(p, rh, Math.min(0.38 * rh, (1.9 * rh) / p), Math.min(2.0, (0.94 * TAU) / p - (3.2 * e) / rh))]; }   // (a tail ends an edge and a gap short of the next head)
   const fill = [];
-  for (let k = 0; k < p; k++) for (const poly of one) fill.push(poly.map((q) => rot2(q, lead + k * W)));
+  for (let k = 0; k < p; k++) for (const poly of one) fill.push(like(poly, poly.map((q) => rot2(q, lead + k * W))));
   return edged(fill, e, R);
 }
 
@@ -296,7 +320,8 @@ export function kaleido(style, order, size) {
     if (inWedge(got.map((poly) => outset(poly, e)), w, 0.3 * e) || keep - 0.1 <= 0.2) one = got;
   }
   const fill = [];
-  for (let k = 0; k < p; k++) for (const poly of one) { fill.push(poly.map((q) => rot2(q, k * 2 * w))); fill.push(poly.map((q) => rot2(flipY(q), k * 2 * w)).reverse()); }
+  // (a ladder run the other way round is a ladder still: its point k and its point n - 1 - k are the same two)
+  for (let k = 0; k < p; k++) for (const poly of one) { fill.push(like(poly, poly.map((q) => rot2(q, k * 2 * w)))); fill.push(like(poly, poly.map((q) => rot2(flipY(q), k * 2 * w)).reverse())); }
   return edged(fill, e, R);
 }
 

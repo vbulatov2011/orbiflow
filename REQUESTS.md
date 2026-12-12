@@ -375,9 +375,43 @@ pattern? You can see the Paisley pattern used in the star X unfolding animation.
 this Paisley pattern instead.")
 
 **The class.** The Commas print's figure (`print=drops`), on every surface and in every chart it is drawn in, at
-every zoom.
+every zoom; and the old commas (`print=commas`), which are made by the same outline.
 
-**Not built** in this shipment.
+**Found.** At his view (`23∞`, the half plane, five times) the cusp's comma had a straight facet across its hollow
+side, with a corner at each end, and its dark edge ran along the facet. In the disc the same comma was smooth at the
+same zoom. The pane cuts a figure into triangles once, by its corners (`earClip2D`), as its points lie in the disc
+round the figure's own middle, and draws those triangles with straight sides wherever a chart puts a copy. A comma
+is no star: some of its triangles had a side as long as the comma. Such a triangle is not that triangle in the half
+plane, or far from the disc's middle: its long side bends another way than the outline does, and the triangle is
+turned over and lies outside the figure. The closer he looked, the larger it was.
+
+**Built** (`src/motifs.js`, `src/chain-gl-geom.js`, `src/commas.js`; `test/fill-mesh.test.js`):
+
+- A comma's outline is a **ladder**: its points run from the back of the head along the outer side to the tip and
+  back along the inner side, so that the point k and the point n - 1 - k stand across the comma from each other, and
+  the polygon says so (`poly.half`; `buildCommaPoly`). Whatever is made from it point for point keeps that: turned,
+  lifted to a geometry, set out as the dark edge, put at a cusp (`like`).
+- The pane cuts a ladder into triangles **rung by rung** (`ladderTris`, in `buildCommaMeshData`): no triangle has a
+  side longer than the comma is wide. A comma has 174 triangles as a curve and 42 with straight sides, about what it
+  had (it has all its points now, and half as many pieces of curve a point).
+- Checked in the model, for a comma alone, round cone points of order 2 and 3 and at a corner, with their dark
+  edges: in the disc, the half plane and Klein's disc, at the middle and carried 1.2, 2.0 and 2.6 away, **no
+  triangle is turned over**. Cut by its corners alone, a comma had triangles turned over in the half plane that
+  wrongly covered up to 6 % of it (4.6 to 6.4 % for a comma alone or round a cone point, 0.7 % at a corner): that
+  is the check failing as it should.
+- Seen on the page, on the mini: his view; the same comma at twice; `o2`, `3333` and `∗23∞` in the half plane;
+  `∗237`; the flat `∗632` and `632` on Riemann's sphere; `∗532` on the globe; the old commas at his view.
+
+**Narrowed, and why.** Not the Paisley. The Unfold's comma is another figure (a head and a tail that curls round
+it, one of a family of large and small ones to a tile, drawn from a table of distances and smooth at any size). The
+Commas print still has its own comma, a tail that curls round the cone point. What he saw as blocky at that view
+was the facet, which is gone; whether the print should take the Paisley's figure, and its family, is his to say:
+it would be another look for the print he named "Commas", on every surface and under every slider.
+
+**Not tried.** His iPad. The Scrolls and the Pinwheels were not changed: a scroll's band and a plank are cut by
+their corners still, and a long plank may show the same in the half plane at a high zoom.
+
+**His to judge.** Whether the Commas take the Paisley's figure.
 
 ## Fri 11 Dec 2026, typed in a session: Orbiflow is a page of its own to the collector, and both hosts are logged
 

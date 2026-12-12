@@ -97,9 +97,12 @@ test('the curve is the same comma: nowhere 3 px from its outline at 120 px, and 
     assert.ok([...keep].every((k, i) => k >= 0 && k < poly.length && (i === 0 || k > keep[i - 1])), `${name}: the points kept are in order`);
     assert.equal(roundKeep(poly, hyp), keep, `${name}: worked out once for an outline`);
   }
-  // (the two long sides give up every second point or more: a comma of a cone point of order 2 or 3 is 25 curves where it was 43 lines)
-  assert.equal(roundKeep(commaPolys(2, SIZE, 'E')[1], false).length, 25);
-  assert.equal(roundKeep(commaPolys(3, SIZE, 'H')[2], true).length, 25);
+  // (the two long sides give up every second point or more: a comma of a cone point of order 2 or 3 is some 25 curves
+  // where it is 44 lines. Since Fri 11 Dec 2026 the outline begins at the back of the head and is a ladder, its
+  // point k across the comma from its point n - 1 - k: motifs.js, buildCommaPoly.)
+  assert.equal(roundKeep(commaPolys(2, SIZE, 'E')[1], false).length, 24);
+  assert.equal(roundKeep(commaPolys(3, SIZE, 'H')[2], true).length, 26);
+  for (const poly of [commaPolys(2, SIZE, 'E')[1], commaPolys(3, SIZE, 'H')[2]]) assert.ok(poly.length === 44 && poly.half === 22, 'the outline says it is a ladder');
 });
 
 test('below the size at which a copy is drawn as a curve its straight sides are too short to show a corner', () => {

@@ -152,6 +152,14 @@ Principle 1 says what a new print must pass. These bit each time one was added.
 - **Ship each note's mend when it is done.** The Clocks' second version was held back for six hours while more was
   added to it. He spent that afternoon on the first version, and three of his notes were of faults already mended
   in a worktree (11 Dec).
+- **A figure's triangles are cut once and drawn in every chart.** The pane cuts a filled figure into triangles by
+  its corners as they lie in the disc round its own middle, and draws them with straight sides wherever a chart puts
+  a copy. A triangle with a long side is turned over in the half plane or far from the middle, and lies outside the
+  figure: the Commas had a straight facet across each comma's hollow side at a high zoom (11 Dec 15:38, "a little
+  blocky"). Bands were already cut as strips for this reason; a comma is now a ladder, cut rung by rung
+  (`test/fill-mesh.test.js` turns each mesh over in the three charts). Look at a new filled figure in the half
+  plane at five times, far from the middle. Cutting the long sides of the corner-cut triangles afterwards is not the
+  way: it made 4 000 triangles of a comma's 200.
 - **A colour symmetry is of objects, not of pixels.** 9 Dec, his words: *"need to think of it at the level of
   jets. So each jet has a color, and then when I look at a copy of it, it has a color determined by applying the
   generators of the spatial group and looking at the corresponding color permutation"*. A thing of the picture

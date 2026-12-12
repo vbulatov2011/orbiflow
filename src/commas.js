@@ -8,7 +8,7 @@ import { scene, cornerFrame } from './pattern.js';
 import { featuresOf } from './model.js';
 import { commasEuclid } from './euclidean.js';
 import { commasSphere } from './sphere.js';
-import { figure, kaleido, lone, lift, isMotif, reachOf, cornerReachOf, buildCommaPoly } from './motifs.js';
+import { figure, kaleido, lone, lift, like, isMotif, reachOf, cornerReachOf, buildCommaPoly } from './motifs.js';
 import { keyOf } from './tree.js';
 
 export { commasEuclid, commasSphere };
@@ -282,7 +282,7 @@ export const polysFor = (model, sizes) => {
     x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind)
       : (x.kind === 'port' || x.kind === 'halfFunnel' || (boundaryOnly && (x.kind === 'funnel' || x.kind === 'mirror' || x.kind === 'cross')))
         ? commaPolys(1, sizes[x.i] || PORT_SIZE, 'H')
-      : x.kind === 'cusp' ? commaPolys(1, sizes[x.i], 'H').map((poly) => poly.map((q) => apply(ty(cuspOff(sizes[x.i])), q)))
+      : x.kind === 'cusp' ? commaPolys(1, sizes[x.i], 'H').map((poly) => like(poly, poly.map((q) => apply(ty(cuspOff(sizes[x.i])), q))))
       : (x.kind === 'corner' || x.kind === 'ideal-corner') ? kaleidoPolys(x.order, sizes[x.i] || CORNER_SIZE)
       : null
   ));   // (a mirror beside cone/port features has no print of its own: the pattern is reflected in it)
@@ -299,7 +299,7 @@ export function idealFigure(style, size) {
   const off = idealOff(size), E = Math.exp(off), got = lone(style, 0.17 * E);
   // (s along the horocycle of length 1 and h outside it; at the height h a length x along it is x / e^h of s)
   const at = (q, hand) => { const h = off + q[1]; return apply(horo(hand * (0.25 + q[0] / Math.exp(h))), [0, Math.sinh(h), Math.cosh(h)]); };
-  const both = (polys) => polys.map((poly) => poly.map((q) => at(q, 1))).concat(polys.map((poly) => poly.map((q) => at(q, -1)).reverse()));
+  const both = (polys) => polys.map((poly) => like(poly, poly.map((q) => at(q, 1)))).concat(polys.map((poly) => like(poly, poly.map((q) => at(q, -1)).reverse())));
   return { polys: both(got.fill), under: both(got.edge) };
 }
 /** The figure of a corner of order p (or at infinity) in a print of motifs.js: { polys, under }. */
@@ -317,7 +317,7 @@ export function figuresFor(model, sizes, style) {
   if (model.kind === 'E' && model.euclid) { const got = commasEuclid(model.st, style); return { polys: got.polys, under: got.under }; }
   const kind = model.kind, feats = featuresOf(model), polys = [], under = [];
   const put = (got, T = null) => {
-    const on = (poly) => { const q = lift(poly, kind === 'H' ? 'H' : 'E'); return T ? q.map((v) => apply(T, v)) : q; };
+    const on = (poly) => { const q = lift(poly, kind === 'H' ? 'H' : 'E'); return T ? like(q, q.map((v) => apply(T, v))) : q; };
     polys.push(got.fill.map(on)); under.push(got.edge.map(on));
   };
   if (kind === 'H' && model.st.elementary) { (feats.length ? feats : [{ i: 0 }]).forEach((_, idx) => put(figure(style, 1, (sizes && sizes[idx]) || PORT_SIZE))); return { polys, under }; }
