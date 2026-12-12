@@ -1233,6 +1233,11 @@ reason (6); a first view (4); every list (1).
 - What the page itself says of each first leg, over the catalogue (`orbiflow.unfold.state().lead`): the 22
   rosettes and friezes begin on the figure or with a motion; the ten hyperbolic ones with a fade.
 
+**Live**, 19:40 that evening: build `f1f0367` (the stamp is `72f5e1b`) on GitHub Pages and on Spacesheep
+(version `514ccd53938e`). `node tools/telemetry-hosts.mjs`: both hosts report as Orbiflow with that build. The
+sheet's eight views opened at each address, at the Pixel 10's size and the laptop's: 32 of 32 as built (the
+key, the view open and drawn, every number finite, nothing off the side; the gray key on `ff` with its reason).
+
 **Not tried.** His devices; WebKit; a hand. Every still and every number is headless Chrome on the mini. What
 a frame costs (principle 8) is measured there only: a step of the journey takes 0.1 to 0.3 ms of script on each
 rosette and frieze; nothing was timed on his phone.
