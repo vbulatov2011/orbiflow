@@ -971,7 +971,11 @@ export const TELEMETRY_TRACES = [
     oracleFrames: [0, 20, 90, 179],
     actions: [{ kind: 'pointer', target: 'pattern', mode: 'pan', strokes: PAN_STROKES_2 }],
   },
-  // ---- Lab-parity zoomed, high-speed (4x/8x/16x), ghosting, and long-run traces (QUEUE #7 / 16:12) ----
+];
+
+// Lab-parity zoomed, high-speed (4x/8x/16x), ghosting, and long-run traces (QUEUE #7 / 16:12).
+// Kept separate from TELEMETRY_TRACES so existing telemetry-trace browser sweeps stay scoped to their cameras.
+export const OVERNIGHT_TRACES = [
   {
     id: 'jets-3333-zoom-play',
     priority: 1,
@@ -1024,13 +1028,13 @@ export const TELEMETRY_TRACES = [
     id: 'clocks-2s2-zoom-play',
     priority: 1,
     group: 'overnight',
-    label: '2*2 Disc Clocks zoomed Play (z=2.28)',
+    label: '2*2 Globe Clocks zoomed Play (z=2.28)',
     sig: '2*2',
-    chart: 'disc',
+    chart: 'globe',
     print: 'clocks',
     tab: 'pattern',
     dec: 0,
-    hash: 'k=2*2&print=clocks&z=2.28',
+    hash: 'k=2*2&chart=globe&print=clocks&z=2.28',
     frames: 180,
     warmup: 90,
     oracleFrames: [0, 90, 179],
@@ -1110,7 +1114,7 @@ export const TELEMETRY_TRACES = [
     print: 'clocks',
     tab: 'pattern',
     dec: 0,
-    hash: 'k=3333&print=clocks&rate=4',
+    hash: 'k=3333&print=clocks&marks=0&rate=4',
     frames: 180,
     warmup: 90,
     oracleFrames: [0, 90, 179],
@@ -1309,7 +1313,7 @@ export async function fetchAttendedHotspots({
   }
 }
 
-const ALL_TRACES = [...TRACES, ...TELEMETRY_TRACES];
+const ALL_TRACES = [...TRACES, ...TELEMETRY_TRACES, ...OVERNIGHT_TRACES];
 
 export const TRACE_BY_ID = new Map(ALL_TRACES.map((t) => [t.id, t]));
 
@@ -1323,10 +1327,11 @@ export const TRACE_GROUPS = {
   pan: TRACES.filter((t) => t.group === 'pan').map((t) => t.id),
   sliders: TRACES.filter((t) => t.group === 'sliders').map((t) => t.id),
   idle: TRACES.filter((t) => t.group === 'idle').map((t) => t.id),
-  overnight: TELEMETRY_TRACES.filter((t) => t.group === 'overnight').map((t) => t.id),
-  lab: TELEMETRY_TRACES.filter((t) => t.group === 'overnight').map((t) => t.id),
+  overnight: OVERNIGHT_TRACES.map((t) => t.id),
+  lab: OVERNIGHT_TRACES.map((t) => t.id),
   telemetry: [
     ...TELEMETRY_TRACES.map((t) => t.id),
+    ...OVERNIGHT_TRACES.map((t) => t.id),
     'jets-star238-fast',
     'jets-star432-flicks',
     'jets-3333-play',

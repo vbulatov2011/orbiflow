@@ -11,6 +11,8 @@ import {
 } from '../src/perf.js';
 import {
   TRACES,
+  TELEMETRY_TRACES,
+  OVERNIGHT_TRACES,
   TRACE_BY_ID,
   resolveTraces,
   buildAttendedHotspotTraces,
@@ -541,6 +543,9 @@ test('overnight/lab traces & eval-fleet cover zoomed views, 4x ghosting, 8x/16x 
   }
   assert.equal(TRACE_BY_ID.get('long-3333-jets-play-30s').frames, 1800);
   assert.equal(TRACE_BY_ID.get('long-3333-fluid-60s').frames, 3600);
+  assert.equal(TRACE_BY_ID.get('clocks-2s2-zoom-play').chart, 'globe');
+  assert.ok(OVERNIGHT_TRACES.length >= 14);
+  assert.ok(TELEMETRY_TRACES.every((t) => t.group !== 'overnight'), 'overnight traces stay isolated from TELEMETRY_TRACES');
 
   // Attended ?app=orbiflow hotspot ingestion ignores idle/non-orbiflow rows and sorts by severity
   const fakeEpisodes = [
