@@ -18,7 +18,7 @@ import {
   MAX_ORDER, MAX_CONES, MAX_FEATURES, MAX_CORNERS,
 } from './signature.js';
 import {
-  defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot,
+  defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, tidyHigh,
   isHyperbolic, areaOf, cusped, funnelled, funnelAt, checkState, centreView, homeRoot, conePoint, tileHere, locate,
   isCross, isArc, isHalfFunnel, isElementary, isMirrorDouble, advanceStar238cPerm,
   LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL,
@@ -448,18 +448,23 @@ export function setTw(m, id, v, defer = false) {
 
 const originHint = (m) => {
   const g = m.geo, h = g && g._originRel;
-  if (!h || h.root !== m.st.root || !g.M || !g.M[h.root]) return null;
-  return { y: h.y, par: h.par, M: mul(g.M[h.root], h.rel) };
+  if (!h || h.root !== m.st.root || !g.M || !g.M[h.root] || Math.abs(g.M[h.root][8]) > 64) return null;
+  const M = tidyHigh(mul(g.M[h.root], h.rel));
+  return M.every(Number.isFinite) ? { y: h.y, par: h.par, M } : null;
 };
 const saveOriginHint = (m, t) => {
   const g = m.geo, r = m.st.root;
   if (!g || !t || !g.M || !g.M[r]) return;
-  g._originRel = { y: t.y, par: t.par, rel: mul(inv(g.M[r]), t.M), root: r };
+  if (Math.abs(g.M[r][8]) > 64) { g._originRel = null; return; }
+  const rel = (t.y === r && t.par === 0 && matDiff(t.M, g.M[r]) < 1e-6)
+    ? I3.slice()
+    : tidyHigh(mul(inv(g.M[r]), t.M));
+  if (rel.every(Number.isFinite)) g._originRel = { y: t.y, par: t.par, rel, root: r };
 };
 
 function advanceCam(m, S) {
   if (!m.geo) return;
-  const c = tidy(mul(S, m.geo.cam || I3));
+  const c = tidyHigh(mul(S, m.geo.cam || I3));
   if (c[8] > 50) {
     m.geo.camPrev = c;
     m.geo.cam = I3.slice();
@@ -502,10 +507,10 @@ export function shift(m, S) {
 
 /** Max depth into a cusp horocycle (standard Poincaré disc vs deeper UHP view). */
 export const CUSP_DEPTH_MAX = 2;
-export const CUSP_DEPTH_MAX_UHP = 8.5;
+export const CUSP_DEPTH_MAX_UHP = 12.0;
 
 /** Hold the picture's middle out of the depths of a cusp, open funnel, or frieze open band. */
-export function fence(m, halfW = 2.35, halfH = 2.35) {
+export function fence(m, halfW = 2.35, halfH = 2.35, cuspMax = CUSP_DEPTH_MAX) {
   if (m.kind === 'E' && m.euclid) return fenceEuclid(m.st, halfW, halfH) ? true : null;
   if (m.kind !== 'H' || !m.st.view.every(Number.isFinite)) return null;
   if (funnelled(m.st)) {
@@ -518,15 +523,15 @@ export function fence(m, halfW = 2.35, halfH = 2.35) {
     if (fa) return null;
   }
   if (!cusped(m.st)) return null;
-  const t = tileHere(m.geo, originHint(m));
+  const t = tileHere(m.geo, originHint(m)) || tileHere(m.geo);
   if (!t) return null;
   saveOriginHint(m, t);
   const H = m.geo.hex[t.y];
   for (let i = 0; i < 3; i++) {
     if (H.end[i].kind !== 'cusp') continue;
-    const X = apply(t.M, H.end[i].X), depth = -Math.log(X[2]);
-    if (!(depth > CUSP_DEPTH_MAX)) continue;
-    const phi = Math.atan2(X[1], X[0]), C = mul(mul(rot(phi), tx(depth - CUSP_DEPTH_MAX)), rot(-phi));
+    const X = apply(t.M, H.end[i].X), depth = -Math.log(Math.max(1e-15, X[2]));
+    if (!(depth > cuspMax)) continue;
+    const phi = Math.atan2(X[1], X[0]), C = mul(mul(rot(phi), tx(depth - cuspMax)), rot(-phi));
     return applyHyperMotion(m, C) ? C : null;
   }
   return null;
@@ -545,7 +550,7 @@ export function placed(m) {
   if (m.kind !== 'H') return true;
   if (!m.st.view.every(Number.isFinite)) return false;
   if (m.st.elementary) return true;
-  const t = tileHere(m.geo, originHint(m));
+  const t = tileHere(m.geo, originHint(m)) || tileHere(m.geo);
   if (t) { saveOriginHint(m, t); return true; }
   if (!funnelled(m.st)) return false;
   const fa = funnelAt(m.geo, ORIGIN, originHint(m));
@@ -555,12 +560,12 @@ export function placed(m) {
 
 export function cuspDepth(m) {
   if (m.kind !== 'H' || !cusped(m.st) || !m.st.view.every(Number.isFinite)) return -Infinity;
-  const t = tileHere(m.geo, originHint(m));
+  const t = tileHere(m.geo, originHint(m)) || tileHere(m.geo);
   if (!t) return -Infinity;
   saveOriginHint(m, t);
   const H = m.geo.hex[t.y];
   let deep = -Infinity;
-  for (let i = 0; i < 3; i++) if (H.end[i].kind === 'cusp') deep = Math.max(deep, -Math.log(apply(t.M, H.end[i].X)[2]));
+  for (let i = 0; i < 3; i++) if (H.end[i].kind === 'cusp') deep = Math.max(deep, -Math.log(Math.max(1e-15, apply(t.M, H.end[i].X)[2])));
   return deep;
 }
 
@@ -767,7 +772,7 @@ export function applyView(m, token) {
   if ((t.length !== 4 && !flip) || !n.slice(0, 4).every(Number.isFinite) || !rootOk || !(n[2] >= 0 && n[2] < 40) || (flip && !canFlip)) return false;
   m.st.root = n[0];
   const P = mul(mul(rot(n[1]), tx(n[2])), rot(n[3]));
-  m.st.view = tidy(flip ? mul(P, FLIP) : P);
+  m.st.view = tidyHigh(flip ? mul(P, FLIP) : P);
   refresh(m);
   return true;
 }
@@ -800,11 +805,12 @@ export function decode(text) {
       return m;
     }
     // Hyperbolic ('H')
+    const decodeCuspMax = q.get('chart') === 'uhp' ? CUSP_DEPTH_MAX_UHP : CUSP_DEPTH_MAX;
     const landView = (mm, v) => {
       if (!v) return;
       applyView(mm, v);
       if (!placed(mm)) { recentre(mm); return; }
-      for (let k = 0; k < 3 && fence(mm); k++) { if (!mm.st.elementary) reroot(mm.st, mm.geo); refresh(mm); }
+      for (let k = 0; k < 3 && fence(mm, 2.35, 2.35, decodeCuspMax); k++) { if (!mm.st.elementary) reroot(mm.st, mm.geo); refresh(mm); }
     };
     const p = q.get('p'), c = q.get('c');
     if (m.st.elementary) {

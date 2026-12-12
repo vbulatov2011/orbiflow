@@ -51,6 +51,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAndroidDeviceReady } from './perf/bench-android.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -63,7 +64,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fail = (msg) => { console.error(`sync-android: ${msg}`); process.exit(2); };
 const say = (...a) => { if (!has('--quiet') && !has('--json')) console.log(...a); };
 
-if (has('--help') || has('-h')) {
+function printUsage() {
   console.log(
     'Usage: node tools/sync-android.mjs [options]\n\n'
     + '  --serial <id>             ADB device serial (default: single connected device)\n'
@@ -80,19 +81,14 @@ if (has('--help') || has('-h')) {
     + '  --json                    Print JSON report\n'
     + '  --quiet                   Suppress progress output\n',
   );
-  process.exit(0);
 }
 
-function pickDevice() {
-  const want = arg('--serial', process.env.ANDROID_SERIAL || '');
-  let out = '';
-  try { out = execFileSync(ADB, ['devices'], { encoding: 'utf8' }); } catch { fail('adb is not installed or not on the PATH'); }
-  const list = out.split('\n').slice(1).map((l) => l.trim().split(/\s+/)).filter((q) => q.length >= 2 && q[1] === 'device').map((q) => q[0]);
-  if (want) { if (!list.includes(want)) fail(`no device ${want} (adb devices: ${list.join(', ') || 'none'})`); return want; }
-  if (list.length === 1) return list[0];
-  return fail(list.length ? `several devices: say which with --serial (${list.join(', ')})` : 'no device: turn on USB or wireless debugging on the phone and connect it');
+/** Validate & resolve an unlocked Android target before waking or launching anything. */
+export function assertSyncAndroidDeviceReady(wantSerial = '', deps = {}) {
+  return assertAndroidDeviceReady(wantSerial || '', { adbBin: deps.adbBin || ADB, execFn: deps.execFn || execFileSync });
 }
-const SERIAL = pickDevice();
+
+let SERIAL = '';
 const adb = (...a) => execFileSync(ADB, ['-s', SERIAL, ...a], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
 const sh = (cmd) => { try { return adb('shell', cmd); } catch (e) { return String((e.stdout || '') + (e.stderr || '')); } };
 const shAsync = (cmd) => new Promise((res) => execFile(ADB, ['-s', SERIAL, 'shell', cmd], { encoding: 'utf8', maxBuffer: 8 << 20 }, (err, so) => res(so || '')));
@@ -482,7 +478,8 @@ async function runOneScenario({ scenarioId, scWhat, scHash, scOutDir, baseUrl, m
 }
 
 async function main() {
-  if (!/deviceLocked=0/.test(sh('dumpsys trust'))) fail('the phone is locked: unlock it and run this again (the tool never unlocks it)');
+  const wantSerial = arg('--serial', process.env.ANDROID_SERIAL || '');
+  SERIAL = assertSyncAndroidDeviceReady(wantSerial).serial;
   sh('input keyevent KEYCODE_WAKEUP');
   const model = sh('getprop ro.product.model').trim(), release = sh('getprop ro.build.version.release').trim();
   let baseUrl = pageUrl;
@@ -753,8 +750,15 @@ function report(r) {
   console.log(r.ok ? '  agrees with Android\'s record' : (r.errorCount > 0 ? '  FAIL: JS/WebGL errors detected' : r.compared <= 30 ? '  too few frames to compare' : '  DOES NOT AGREE with Android\'s record'));
 }
 
-let code = 0;
-try { await main(); report(result); code = (result.ok && (!failOnError || !(result.errorCount > 0))) ? 0 : 1; }
-catch (e) { console.error(`sync-android: ${e.message}`); code = 2; }
-finally { await cleanUp(); }
-process.exit(code);
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  if (has('--help') || has('-h')) {
+    printUsage();
+    process.exit(0);
+  }
+  let code = 0;
+  try { await main(); report(result); code = (result.ok && (!failOnError || !(result.errorCount > 0))) ? 0 : 1; }
+  catch (e) { console.error(`sync-android: ${e.message}`); code = 2; }
+  finally { await cleanUp(); }
+  process.exit(code);
+}

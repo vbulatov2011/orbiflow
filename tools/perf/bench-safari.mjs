@@ -26,6 +26,7 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { TRACES, TRACE_BY_ID, resolveTraces } from './traces.mjs';
+import { assertIosDeviceReady } from './bench-ios.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(HERE, '../..');
@@ -964,6 +965,13 @@ function activateSafariMac() {
   } catch {}
 }
 
+/** Refuse locked, unknown, or unavailable iOS target when `--ios-udid` is specified. */
+export function assertSafariTargetReady(iosUdidSpec, deps = {}) {
+  if (!iosUdidSpec) return null;
+  const udid = resolveIosUdid(iosUdidSpec);
+  return assertIosDeviceReady(udid, deps);
+}
+
 /** Run Safari WebKit/Metal benchmarks across resolved traces and return structured report. */
 export async function runSafariBench(opts = {}) {
   const htmlPath = path.resolve(opts.html || DEFAULT_HTML);
@@ -971,6 +979,7 @@ export async function runSafariBench(opts = {}) {
   const stepped = !!opts.stepped;
   const gpuFrame = stepped ? (opts.noGpu ? false : true) : !!opts.gpuFrame;
   const iosUdid = resolveIosUdid(opts.iosUdid);
+  assertSafariTargetReady(iosUdid, opts.deviceDeps);
   const serveHost = opts.host || (iosUdid ? detectLanIp() : '127.0.0.1');
   const bindHost = iosUdid ? '0.0.0.0' : '127.0.0.1';
   const activate = iosUdid ? false : (opts.activate !== undefined ? !!opts.activate : !stepped);

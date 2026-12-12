@@ -1408,9 +1408,9 @@ test('held-drag touch smoothing eliminates 0/20/0/20 cadence oscillation while k
   }
 });
 
-test('Wed Dec 9 input/UI voice notes: UHP cusp depth 8.5, orbiflow:ui-noop event, E proj/riemann mouse-wheel center zoom, and Unfold/Catalog CSS contracts', () => {
-  // 08:23:34 — 24i UHP upward scroll ceiling raised from 5.5 to 8.5
-  assert.equal(CUSP_DEPTH_MAX_UHP, 8.5);
+test('Wed Dec 9 input/UI voice notes: UHP cusp depth 12, orbiflow:ui-noop event, E proj/riemann mouse-wheel center zoom, and Unfold/Catalog CSS contracts', () => {
+  // 08:23:34 — 24i UHP upward scroll ceiling raised from 5.5 to 8.5, then to 12 for deep cusp descent + disc switch fence
+  assert.equal(CUSP_DEPTH_MAX_UHP, 12);
 
   // 10:28:54 — orbiflow:ui-noop CustomEvent payload contract for dead/no-op action clicks
   const prevWin = globalThis.window;

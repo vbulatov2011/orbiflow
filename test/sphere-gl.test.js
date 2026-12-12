@@ -199,3 +199,31 @@ test('A3: sphere-gl raises non-phone faceSize >= 1024, removes 768 tmpFbo cap, a
   assert.ok(src.includes('uniform vec4 uBox;') && src.includes('uniform vec4 uInvBox;'), 'SPHERE_TENT passes use view-centered stereographic blur window at deep zoom');
   assert.ok(src.includes('effectiveFaceSize') && src.includes('ppt: effPpt'), 'sphere-gl reports accurate effectiveFaceSize and ppt at deep zoom');
 });
+
+test('sphere-gl: non-phone keeps >= 1024/1536 cubemap on lowTier, tmpFbo allows 3072/4096, 4-corner tanCorner, and zoomPatch gated to globe', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('const s = Math.max(64, Math.min(Math.min(4096, maxTexSize), Math.round(side)));'), 'ensureTmpFbo raises cap to 4096');
+  assert.ok(src.includes('const wantFace = isPhone ? 512 : ((2 * Rpx * dpr > 960) ? 1536 : 1024);'), 'non-phone cubemap ignores lowTier 512 collapse and uses 1536 above 960px');
+  assert.ok(src.includes('const wantZoomPatch = !!(chartId === 0 && zoomPatchP && pxDiam > 1.05 * faceSize && tanCorner < 1.15);'), 'zoomPatch gated to globe (chartId === 0) so peirce/stereo report honest ppt');
+  assert.ok(src.includes('isPhone\n      ? Math.min(1536, maxTexSize)\n      : (lowTier ? Math.min(3072, maxTexSize) : Math.min(4096, maxTexSize))'), 'tmpFbo blur ceiling scales to 3072/4096 on non-phones');
+  assert.ok(src.includes('for (const cxQ of [qx0, qx1]) {') && src.includes('for (const cyQ of [qy0, qy1]) {'), '4-corner gnomonic projection bound checks exact minDot');
+});
+
+test('Peirce chart Play pan preserves finite S^2 mapping and conformal scale across all spherical orbifolds', async () => {
+  const { PEIRCE_PERIOD, peirceToS2, peirceConformalScale, wrapPeircePan } = await import('../src/sphere-chart.js');
+  const { panPeirce } = await import('../src/sphere.js');
+  for (const sig of ['*225', '532', '*432', '222', '*332', '332', '2*3', '55']) {
+    const m = makeModel(parseSignature(sig));
+    assert.equal(m.kind, 'S', `${sig} is spherical`);
+    for (let i = 0; i < 16; i++) {
+      panPeirce(m.st, -PEIRCE_PERIOD / 16, 0);
+      const wrapped = wrapPeircePan(m.st.peircePan);
+      const p = peirceToS2(-wrapped[0], -wrapped[1]);
+      const norm = Math.hypot(p[0], p[1], p[2]);
+      const sc = peirceConformalScale(p, 1e-2);
+      assert.ok(Math.abs(norm - 1) < 1e-6, `${sig} step ${i}: unit sphere norm=${norm}`);
+      assert.ok(Number.isFinite(sc) && sc > 0.5 && sc < 10, `${sig} step ${i}: finite conformal scale=${sc}`);
+    }
+  }
+});

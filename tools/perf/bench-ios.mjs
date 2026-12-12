@@ -27,7 +27,7 @@ import { computeSkipStats, summarizeSamples, getInPageProbeBootstrap, round2, ro
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(HERE, '../..');
 
-const KNOWN_IPADS = {
+export const KNOWN_IPADS = {
   m4: {
     alias: 'm4',
     udid: '00008132-0006315A01C3001C',
@@ -325,20 +325,9 @@ function detectHostIp() {
   return candidates[0].address;
 }
 
-/** Parse `xcrun devicectl list devices` column table into structured entries. */
-function listDevicectlDevices() {
-  let out = '';
-  try {
-    out = execFileSync('xcrun', ['devicectl', 'list', 'devices'], {
-      encoding: 'utf8',
-      maxBuffer: 4 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  } catch (err) {
-    return { ok: false, error: err && err.message ? err.message : String(err), devices: [] };
-  }
-
-  const lines = out.split(/\r?\n/);
+/** Parse `xcrun devicectl list devices` output into structured entries (pure, testable). */
+export function parseDevicectlDevices(out) {
+  const lines = String(out || '').split(/\r?\n/);
   const dividerIdx = lines.findIndex((l) => /^-{3,}\s+-{3,}/.test(l));
   const devices = [];
 
@@ -418,11 +407,25 @@ function listDevicectlDevices() {
     }
   }
 
-  return { ok: true, error: null, devices };
+  return devices;
 }
 
-function resolveTargetDevice(udidArg) {
-  const probe = listDevicectlDevices();
+/** Probe `xcrun devicectl list devices`. */
+export function listDevicectlDevices(execFn = execFileSync) {
+  try {
+    const out = execFn('xcrun', ['devicectl', 'list', 'devices'], {
+      encoding: 'utf8',
+      maxBuffer: 4 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { ok: true, error: null, devices: parseDevicectlDevices(out) };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err), devices: [] };
+  }
+}
+
+export function resolveTargetDevice(udidArg, { listDevices = () => listDevicectlDevices() } = {}) {
+  const probe = listDevices();
   const byUdid = new Map(probe.devices.map((d) => [d.udid.toUpperCase(), d]));
 
   if (udidArg) {
@@ -437,8 +440,12 @@ function resolveTargetDevice(udidArg) {
         name: found.name || (shortcut ? shortcut.name : ''),
         model: found.model || (shortcut ? shortcut.model : 'iPadOS device'),
         state: found.state,
+        isPhysical: found.isPhysical,
+        isAvailable: found.isAvailable,
         alias: found.alias || (shortcut ? shortcut.alias : null),
         deviceLine: found.deviceLine,
+        probeOk: probe.ok,
+        probeError: probe.error,
         detectedDevices: probe.devices.filter((d) => d.isPhysical || d.alias),
       };
     }
@@ -447,7 +454,11 @@ function resolveTargetDevice(udidArg) {
       name: shortcut ? shortcut.name : '',
       model: shortcut ? shortcut.model : 'iPadOS device',
       state: 'unknown',
+      isPhysical: false,
+      isAvailable: false,
       alias: shortcut ? shortcut.alias : null,
+      probeOk: probe.ok,
+      probeError: probe.error,
       detectedDevices: probe.devices.filter((d) => d.isPhysical || d.alias),
     };
   }
@@ -483,22 +494,80 @@ function resolveTargetDevice(udidArg) {
     name: chosen.name,
     model: chosen.model,
     state: chosen.state,
+    isPhysical: chosen.isPhysical,
+    isAvailable: chosen.isAvailable,
     alias: chosen.alias,
     deviceLine: chosen.deviceLine,
+    probeOk: probe.ok,
+    probeError: probe.error,
     detectedDevices: probe.devices.filter((d) => d.isPhysical || d.alias),
   };
 }
 
-function checkDeviceLockState(udid) {
+export function parseDevicectlLockState(out) {
+  const raw = String(out || '').trim();
+  if (!raw) return { checked: false, locked: false, raw: '', error: 'empty lockState output' };
+  const hasLocked = /passcodeRequired\s*:\s*true/i.test(raw)
+    || /"passcodeRequired"\s*:\s*true/i.test(raw)
+    || /\blocked\s*:\s*true/i.test(raw)
+    || /"isLocked"\s*:\s*true/i.test(raw);
+  const hasUnlocked = /passcodeRequired\s*:\s*false/i.test(raw)
+    || /"passcodeRequired"\s*:\s*false/i.test(raw)
+    || /\blocked\s*:\s*false/i.test(raw)
+    || /"isLocked"\s*:\s*false/i.test(raw);
+  if (!hasLocked && !hasUnlocked) {
+    return { checked: false, locked: false, raw, error: 'unrecognized lockState output' };
+  }
+  return { checked: true, locked: hasLocked, raw, error: null };
+}
+
+export function checkDeviceLockState(udid, execFn = execFileSync) {
   try {
-    const out = execFileSync('xcrun', [
+    const out = execFn('xcrun', [
       'devicectl', 'device', 'info', 'lockState', '--device', udid,
     ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    const locked = /passcodeRequired\s*:\s*true/i.test(out) || /locked\s*:\s*true/i.test(out);
-    return { checked: true, locked, raw: out.trim() };
-  } catch {
-    return { checked: false, locked: false, raw: '' };
+    return parseDevicectlLockState(out);
+  } catch (err) {
+    return { checked: false, locked: false, raw: '', error: err && err.message ? err.message : String(err) };
   }
+}
+
+/**
+ * Refuse locked, unknown, unavailable, or non-physical iOS targets before waking/launching anything.
+ * Pure dependencies (`listDevices`, `checkLock`, `execFn`) may be injected for unit tests.
+ */
+export function assertIosDeviceReady(udidArg, deps = {}) {
+  const execFn = deps.execFn || execFileSync;
+  const listDevices = deps.listDevices || (() => listDevicectlDevices(execFn));
+  const checkLock = deps.checkLock || ((udid) => checkDeviceLockState(udid, execFn));
+  const deviceInfo = resolveTargetDevice(udidArg, { listDevices });
+
+  if (!deviceInfo.probeOk) {
+    throw new Error(`Refused iOS device run: xcrun devicectl unavailable (${deviceInfo.probeError || 'unknown error'})`);
+  }
+  if (deviceInfo.state === 'unknown') {
+    throw new Error(`Refused unknown iOS device "${udidArg}": not listed by xcrun devicectl (refusing to act on unrecognized target)`);
+  }
+  if (!deviceInfo.isPhysical) {
+    throw new Error(`Refused non-physical iOS target "${deviceInfo.udid}" (state=${deviceInfo.state})`);
+  }
+  if (!deviceInfo.isAvailable) {
+    throw new Error(`Refused unavailable iOS device "${deviceInfo.name || deviceInfo.udid}" (state=${deviceInfo.state})`);
+  }
+  const lockInfo = checkLock(deviceInfo.udid);
+  if (lockInfo.locked) {
+    throw new Error(
+      `Refused locked iOS device "${deviceInfo.name || deviceInfo.model}" (${deviceInfo.udid}): `
+      + `passcode/lock screen active (${lockInfo.raw.replace(/\s+/g, ' ')})`,
+    );
+  }
+  if (!lockInfo.checked) {
+    throw new Error(
+      `Refused iOS device "${deviceInfo.name || deviceInfo.model}" (${deviceInfo.udid}): `
+      + `could not verify lock state (${lockInfo.error || 'lockState probe failed'})`,
+    );
+  }
+  return { deviceInfo, lockInfo };
 }
 
 function launchOnDevice(udid, browser, httpUrl) {
@@ -1127,58 +1196,61 @@ function finalizeScenarioResult(scenario, body) {
 
 // ---- Main entrypoint ----
 
-const opt = parseArgs(process.argv.slice(2));
-if (opt.help) {
-  printUsage();
-  process.exit(0);
-}
-
-const scenarios = selectScenarios(opt);
-if (!scenarios.length) {
-  console.error(`No scenarios matched suite=${opt.suite} filter=${opt.filter || '(none)'}`);
-  process.exit(2);
-}
-
-if (opt.list) {
-  const probe = listDevicectlDevices();
-  console.log(`Suite "${opt.suite}" (${scenarios.length} scenarios):`);
-  for (const s of scenarios) {
-    console.log(`  ${s.id.padEnd(26)} [${s.gesture.kind.padEnd(8)}] #${s.hash}`);
+async function main() {
+  const opt = parseArgs(process.argv.slice(2));
+  if (opt.help) {
+    printUsage();
+    process.exit(0);
   }
-  console.log('\nDetected devicectl physical/known devices:');
-  if (!probe.ok) {
-    console.log(`  (devicectl unavailable on this host: ${probe.error})`);
+
+  const scenarios = selectScenarios(opt);
+  if (!scenarios.length) {
+    console.error(`No scenarios matched suite=${opt.suite} filter=${opt.filter || '(none)'}`);
+    process.exit(2);
+  }
+
+  if (opt.list) {
+    const probe = listDevicectlDevices();
+    console.log(`Suite "${opt.suite}" (${scenarios.length} scenarios):`);
+    for (const s of scenarios) {
+      console.log(`  ${s.id.padEnd(26)} [${s.gesture.kind.padEnd(8)}] #${s.hash}`);
+    }
+    console.log('\nDetected devicectl physical/known devices:');
+    if (!probe.ok) {
+      console.log(`  (devicectl unavailable on this host: ${probe.error})`);
+    } else {
+      const phys = probe.devices.filter((d) => d.isPhysical || d.alias);
+      if (!phys.length) console.log('  (none)');
+      for (const d of phys) {
+        console.log(`  ${(d.alias || '--').padEnd(4)} ${d.udid} | ${d.state.padEnd(18)} | ${d.name} (${d.model})`);
+      }
+    }
+    process.exit(0);
+  }
+
+  // Refuse locked, unknown, or unavailable devices before reading bundles or starting HTTP server.
+  const { deviceInfo } = assertIosDeviceReady(opt.udid);
+
+  // Resolve built HTML file (--html takes precedence over --site)
+  let indexPath;
+  let assetDir;
+  if (opt.html) {
+    indexPath = path.resolve(opt.html);
+    assetDir = path.dirname(indexPath);
+    if (!fs.existsSync(indexPath)) {
+      throw new Error(`HTML file not found: ${indexPath}`);
+    }
   } else {
-    const phys = probe.devices.filter((d) => d.isPhysical || d.alias);
-    if (!phys.length) console.log('  (none)');
-    for (const d of phys) {
-      console.log(`  ${(d.alias || '--').padEnd(4)} ${d.udid} | ${d.state.padEnd(18)} | ${d.name} (${d.model})`);
+    assetDir = path.resolve(opt.site || path.join(PKG_ROOT, 'docs'));
+    indexPath = path.join(assetDir, 'index.html');
+    if (!fs.existsSync(indexPath)) {
+      throw new Error(`Built docs not found at ${assetDir}; run npm run build (or pass --html /tmp/...)`);
     }
   }
-  process.exit(0);
-}
 
-// Resolve built HTML file (--html takes precedence over --site)
-let indexPath;
-let assetDir;
-if (opt.html) {
-  indexPath = path.resolve(opt.html);
-  assetDir = path.dirname(indexPath);
-  if (!fs.existsSync(indexPath)) {
-    throw new Error(`HTML file not found: ${indexPath}`);
-  }
-} else {
-  assetDir = path.resolve(opt.site || path.join(PKG_ROOT, 'docs'));
-  indexPath = path.join(assetDir, 'index.html');
-  if (!fs.existsSync(indexPath)) {
-    throw new Error(`Built docs not found at ${assetDir}; run npm run build (or pass --html /tmp/...)`);
-  }
-}
-
-const hostIp = opt.host || detectHostIp();
-const runId = crypto.randomBytes(4).toString('hex');
-const deviceInfo = resolveTargetDevice(opt.udid);
-const indexHtml = fs.readFileSync(indexPath, 'utf8');
+  const hostIp = opt.host || detectHostIp();
+  const runId = crypto.randomBytes(4).toString('hex');
+  const indexHtml = fs.readFileSync(indexPath, 'utf8');
 const urlParams = { optStr: opt.opt, qStr: opt.q, gpuFrame: opt.gpuFrame };
 
 const results = new Array(scenarios.length).fill(null);
@@ -1347,15 +1419,6 @@ console.log(
 );
 
 const firstUrl = scenarioUrl(baseUrl, runId, 0, scenarios[0], urlParams);
-const lockInfo = checkDeviceLockState(deviceInfo.udid);
-if (lockInfo.locked) {
-  server.close();
-  if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
-  throw new Error(
-    `Target iPad (${deviceInfo.name || deviceInfo.model}, ${deviceInfo.udid}) is locked (${lockInfo.raw.replace(/\s+/g, ' ')}). `
-    + 'Unlock the iPad and re-run (this tool never alters device lock settings).',
-  );
-}
 launchOnDevice(deviceInfo.udid, opt.browser, firstUrl);
 
 const watchdog = setInterval(() => {
@@ -1397,12 +1460,21 @@ const watchdog = setInterval(() => {
   }
 }, 2000);
 
-await donePromise;
-clearInterval(watchdog);
-writeOutputFile();
-if (opt.out) {
-  console.log(`Wrote ${completedCount} scenario results to ${path.resolve(opt.out)}`);
+  await donePromise;
+  clearInterval(watchdog);
+  writeOutputFile();
+  if (opt.out) {
+    console.log(`Wrote ${completedCount} scenario results to ${path.resolve(opt.out)}`);
+  }
+  server.close();
+  if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  process.exit(errors ? 1 : 0);
 }
-server.close();
-if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
-process.exit(errors ? 1 : 0);
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch((err) => {
+    console.error(err && err.message ? err.message : err);
+    process.exit(1);
+  });
+}

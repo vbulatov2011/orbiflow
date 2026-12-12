@@ -1501,7 +1501,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
   const pass2StepMat = new Float32Array(9);
 
   function ensureTmpFbo(side) {
-    const s = Math.max(64, Math.min(Math.min(2048, maxTexSize), Math.round(side)));
+    const s = Math.max(64, Math.min(Math.min(4096, maxTexSize), Math.round(side)));
     if (tmpFbo && tmpSide === s) return;
     if (tmpFbo) { gl.deleteFramebuffer(tmpFbo); tmpFbo = null; }
     if (tmpTex) { gl.deleteTexture(tmpTex); tmpTex = null; }
@@ -2377,7 +2377,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
 
   function resolveCubeTarget(o, canonScene, W, H, dpr, Rpx, RpxBase, sphereChart, peircePan, zoom, lowTier, isPhone, marksInTex) {
     const G = sphereChartGeom(sphereChart, W, H, peircePan, zoom);
-    const wantFace = (lowTier || isPhone) ? 512 : ((2 * Rpx * dpr > 1150) ? 1536 : 1024);
+    const wantFace = isPhone ? 512 : ((2 * Rpx * dpr > 960) ? 1536 : 1024);
     const faceSize = Math.max(512, Math.min(maxTexSize, wantFace));
     const refBase = RpxBase > 0 ? RpxBase : G.RpxBase;
     const rBucket = Math.max(80, Math.round(refBase / 24) * 24);
@@ -2432,8 +2432,15 @@ export function createSphereCubemapPass(gl, emptyVao) {
       localScaleCss = Rpx;
       const rCorner = Math.hypot(Math.max(Math.abs(qx0), Math.abs(qx1)), Math.max(Math.abs(qy0), Math.abs(qy1)));
       if (rCorner < 0.94) {
-        const qHalf = Math.max(Math.abs(qx0 - qCx), Math.abs(qx1 - qCx), Math.abs(qy0 - qCy), Math.abs(qy1 - qCy));
-        const angCorner = Math.asin(Math.min(0.98, Math.hypot(qHalf, qHalf))) + shutterPadAng;
+        let minDot = 1;
+        for (const cxQ of [qx0, qx1]) {
+          for (const cyQ of [qy0, qy1]) {
+            const czQ = Math.sqrt(Math.max(0.01, 1 - cxQ * cxQ - cyQ * cyQ));
+            const d = cxQ * pCenterSc[0] + cyQ * pCenterSc[1] + czQ * pCenterSc[2];
+            if (d < minDot) minDot = d;
+          }
+        }
+        const angCorner = Math.acos(Math.max(-1, Math.min(1, minDot))) + shutterPadAng;
         if (angCorner < 0.92) tanCorner = Math.tan(angCorner);
       }
     } else if (chartId === 1) {
@@ -2459,7 +2466,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     );
     const pxDiam = 2 * (chartId === 0 ? Rpx : localScaleCss) * dpr;
     const wantZoomSize = (lowTier || isPhone) ? Math.min(1536, maxTexSize) : Math.min(2560, maxTexSize);
-    const wantZoomPatch = !!(zoomPatchP && pxDiam > 1.05 * faceSize && tanCorner < 1.15);
+    const wantZoomPatch = !!(chartId === 0 && zoomPatchP && pxDiam > 1.05 * faceSize && tanCorner < 1.15);
 
     // At deep zoom where zoomTex covers the full viewport, render motion-blurred marks directly into
     // zoomTex at exact screen-matched angular scale instead of baking bloated z=1 cubemap marks!
@@ -2544,11 +2551,13 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const hiTintLin = rgbToLin(parseHexRgb(dark ? '#20302d' : '#fbfefd'));
     const rimColLin = rgbToLin(parseHexRgb(dark ? '#5d6b68' : '#7d8a87'));
     const rMax = 1.35;
-    const maxTmpSide = (lowTier || isPhone) ? 1024 : Math.min(2048, maxTexSize);
+    const maxTmpSide = isPhone
+      ? Math.min(1536, maxTexSize)
+      : (lowTier ? Math.min(3072, maxTexSize) : Math.min(4096, maxTexSize));
 
     // Pre-warm motion PSOs & tmpFbo once on first static sphere load to eliminate 50+ ms first-drag stall on Metal.
     if (!warmed) {
-      const sideWarm = Math.min(maxTmpSide, Math.max(384, Math.round(2 * Rpx * dpr * rMax)));
+      const sideWarm = Math.min(Math.min(2048, maxTmpSide), Math.max(384, Math.round(2 * Rpx * dpr * rMax)));
       warmMotionPipelines(sideWarm, cubeTex, W, H, wPx, hPx, cx, cyUp, Rpx, dpr);
     }
 
@@ -2586,7 +2595,8 @@ export function createSphereCubemapPass(gl, emptyVao) {
         const boxX = 0.5 * (sxMin + sxMax);
         const boxY = 0.5 * (syMin + syMax);
         const boxHalf = Math.min(rMax, Math.max(0.04, Math.max(0.5 * (sxMax - sxMin), 0.5 * (syMax - syMin)) + padS));
-        const side = Math.min(maxTmpSide, Math.max(384, Math.round(Math.min(4 * boxHalf * Rpx * dpr * 1.15, maxTmpSide))));
+        const targetTexEq = Math.max(effectiveFaceSize, pxDiam);
+        const side = Math.min(maxTmpSide, Math.max(384, Math.round(2 * boxHalf * targetTexEq * 1.12)));
         ensureTmpFbo(side);
 
         const dt1 = T / plan.n1;

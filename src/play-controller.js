@@ -28,7 +28,7 @@ import {
   turnAbout,
   slideRound,
 } from './hyp.js';
-import { cusped, funnelled, tilesWithin, standsMid, lineUnder } from './tree.js';
+import { cusped, funnelled, tilesWithin, standsMid, lineUnder, tileHere } from './tree.js';
 import {
   encode,
   pan,
@@ -38,6 +38,7 @@ import {
   restand,
   cuspDepth,
   CUSP_DEPTH_MAX,
+  CUSP_DEPTH_MAX_UHP,
   funnelDepth,
   FUNNEL_DEPTH_MAX,
   placed,
@@ -214,7 +215,7 @@ export function verticalPeriodAtOrigin(model, angle) {
       const steps = 8, ds = best / steps, S = mul(F, mul(tx(ds), Fi));
       for (let k = 0; k < steps; k++) {
         stepAndSettleProbe(model, S);
-        if (!model.st.view.every(Number.isFinite) || cuspDepth(model) > CUSP_DEPTH_MAX - 0.1 || funnelDepth(model) > FUNNEL_DEPTH_MAX - 0.1) {
+        if (!model.st.view.every(Number.isFinite) || cuspDepth(model) > CUSP_DEPTH_MAX_UHP - 0.1 || funnelDepth(model) > FUNNEL_DEPTH_MAX - 0.1) {
           safe = false; break;
         }
       }
@@ -244,6 +245,26 @@ export function lapAlts(model) {
     if (!prev || t.M[8] < prev.z) map.set(k, { z: t.M[8], view: t.M.slice(), root: t.y });
   }
   return [...map.values()].map(({ view, root }) => ({ view, root }));
+}
+
+/** Cusp-safe UHP fallback line when ORIGIN sits deep inside a cusp with no nearby closed geodesic. */
+function uhpHighCuspLine(m, uhpAngle, preferDescent = false) {
+  if (!m || m.kind !== 'H' || !m.geo || m.st.elementary || !cusped(m.st)) return null;
+  const t = tileHere(m.geo);
+  if (!t) return null;
+  const H = m.geo.hex[t.y];
+  let bestX = null, bestD = -Infinity;
+  for (let i = 0; i < 3; i++) {
+    if (H.end[i].kind !== 'cusp') continue;
+    const X = apply(t.M, H.end[i].X);
+    const d = -Math.log(Math.max(1e-15, X[2]));
+    if (d > bestD) { bestD = d; bestX = X; }
+  }
+  if (!bestX || !(bestD > CUSP_DEPTH_MAX - 0.5)) return null;
+  const r = Math.hypot(bestX[0], bestX[1]);
+  if (!(r > 1e-12)) return null;
+  const F = frameAt(ORIGIN, [bestX[0] / r, bestX[1] / r, 0]);
+  return { F, Fi: inv(F), len: 0 };
 }
 
 /** Re-orthonormalize a 3×3 SO(3) view matrix so multi-hour spherical Play stays drift-free. */
@@ -581,7 +602,8 @@ export function createPlayController(deps) {
     const tiles = scene(m, 3.6, { cache: false }).tiles || [];
     if (chartKind === 'uhp') {
       const pick = uprightLine(m, W, tiles, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0], widerWeave);
-      return pick ? cacheRet({ F: pick.F, Fi: inv(pick.F), len: pick.len }) : null;
+      if (pick) return cacheRet({ F: pick.F, Fi: inv(pick.F), len: pick.len });
+      return uhpHighCuspLine(m, uhpAngle, false);
     }
     // Disc & Klein: shortest cusp-safe closed geodesic nearest the middle (fallback within UPRIGHT.DEEP).
     const reach = cuspReach(m, W);
@@ -1290,7 +1312,7 @@ export function createPlayController(deps) {
       if (q.lead) { stepLead(q, dt); return true; }
       const by = Math.min((q.v * dt) / 1000, q.until - q.done);
       if (!(by > 0)) { stopPlay(); return false; }
-      if (m.kind === 'H' && !q.blend && q.F && cusped(m.st)) {
+      if (m.kind === 'H' && chartKind !== 'uhp' && !q.blend && q.F && cusped(m.st)) {
         const dNow = cuspDepth(m);
         if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
           if (dNow > PLAY.CUSP_AVOID_DEPTH || !(q._probeSkip > 0)) {
@@ -1332,7 +1354,7 @@ export function createPlayController(deps) {
             }
           }
           if (!recovered) {
-            const freshLine = lineNow();
+            const freshLine = (chartKind === 'uhp' && cusped(m.st) && uhpHighCuspLine(m, uhpAngle, true)) || lineNow();
             if (freshLine && freshLine.F) {
               q.F = freshLine.F; q.Fi = freshLine.Fi; q.len = freshLine.len; q.lap = null;
               if (playStep(q, by * 0.5)) { recovered = true; lapFrom(q); }

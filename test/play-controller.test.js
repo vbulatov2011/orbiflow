@@ -8,8 +8,11 @@ import {
   settle,
   cuspDepth,
   CUSP_DEPTH_MAX,
+  CUSP_DEPTH_MAX_UHP,
+  fence,
   placed,
 } from '../src/model.js';
+import { PEIRCE_PERIOD } from '../src/sphere-chart.js';
 import { ORIGIN, apply, mul, inv, rot, tx, tidy, partStep, frameAt } from '../src/hyp.js';
 import { scene } from '../src/pattern.js';
 import { weave, cuspReach } from '../src/weave.js';
@@ -789,5 +792,102 @@ test('at a pace of its card, and the other way, Play pressed again goes the way 
       `433, a slide turned round and gone on for ${steps} steps (2.3 lengths; ${rig.ctrl.getPlay().laps - laps0} laps told anew): the picture left the way of Play's own steps by ${worst.toExponential(1)} at step ${at} (${seen} cone points followed)`);
     stop(rig);
     lap(rig, clock, '433, after the path was set under a slide');
+  }
+});
+
+test('Peirce Play pans smoothly sideways across all spherical orbifolds without stalling', () => {
+  for (const sig of ['*225', '532', '*432', '222', '*332', '2*3', '55', '5x']) {
+    const m = makeModel(parseSignature(sig));
+    const pans = [];
+    let t = 0;
+    const ctrl = createPlayController({
+      getModel: () => m,
+      getChartKind: () => 'disc',
+      getSphereChart: () => 'peirce',
+      getUhpAngle: () => 0,
+      getWeave: () => null,
+      getWeaveOpts: () => WEAVE,
+      isFluidy: () => false,
+      isRosette: () => false,
+      isFrieze: () => false,
+      activeEuclidChart: () => 'plane',
+      isShown2: () => true,
+      isDecomposing: () => false,
+      isStill: () => false,
+      isInTick: () => false,
+      getDisc: () => ({ stop() {}, hasHand: () => false, moving: () => false }),
+      getPaneState: () => ({ paneOn: false, paneB: null, setPaneB() {} }),
+      getSlideUntil: () => 0,
+      getGone: () => [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      resetGone: () => {},
+      resetHome: () => {},
+      getSkipLog: () => null,
+      getGoBtn: () => null,
+      orderAt: (f) => (m.st && m.st.orders && m.st.orders[f]) || 0,
+      playable: () => null,
+      moveStep: () => {},
+      movePattern: (from, to) => pans.push({ from, to }),
+      turnPattern: () => {},
+      fenceFlat: () => false,
+      settleAll: () => settle(m),
+      panePush: () => {},
+      refreshPreview: () => {},
+      fluidMarkDirty: () => {},
+      markDirty2: () => {},
+      request: () => {},
+      address: () => {},
+      clearGlide: () => {},
+      unslide: () => {},
+      finishMoves: () => {},
+    });
+    const line = ctrl.goLine();
+    assert.ok(line && line.pan && line.len === PEIRCE_PERIOD, `${sig} peirce goLine uses PEIRCE_PERIOD pan`);
+    assert.equal(ctrl.goOn(true), true, `${sig} peirce goOn starts`);
+    for (let i = 0; i < 20; i++) {
+      t += 16.67;
+      assert.equal(ctrl.stepPlay(t, 16.67), true, `${sig} peirce step ${i} stays active`);
+    }
+    assert.equal(pans.length, 20, `${sig} peirce emitted 20 pan steps`);
+    assert.ok(pans.every((p) => p.to[0] < p.from[0] && Math.abs(p.to[1] - p.from[1]) < 1e-12), `${sig} peirce pans purely horizontally`);
+    ctrl.stopPlay();
+  }
+});
+
+test('UHP high-altitude cusp class (depth > 8.5 up to 12): stays placed, Play descends without stalling, and switching to Disc fences back to <= CUSP_DEPTH_MAX', () => {
+  for (const sig of ['24i', '23i', '*iii', '*23i']) {
+    const rig = makePageRig(sig, { chartKind: 'uhp' });
+    // Scroll high up into the cusp past the old 8.5 ceiling (around depth ~10.5)
+    const climb = frameAt(ORIGIN, [0, -1, 0]);
+    for (let i = 0; i < 22; i++) {
+      const S = mul(mul(climb, tx(0.5)), inv(climb));
+      shift(rig.m, S);
+      settle(rig.m);
+    }
+    fence(rig.m, 2.35, 2.35, CUSP_DEPTH_MAX_UHP);
+    settle(rig.m);
+    const dStart = cuspDepth(rig.m);
+    assert.equal(placed(rig.m), true, `${sig} stays placed at high UHP depth=${dStart}`);
+    assert.ok(dStart > 8.5 && dStart <= CUSP_DEPTH_MAX_UHP + 1e-6, `${sig} reached high UHP altitude ${dStart} (> 8.5, <= ${CUSP_DEPTH_MAX_UHP})`);
+
+    // Play at high UHP altitude must not stall or climb past ceiling
+    assert.equal(rig.ctrl.goOn(true), true, `${sig} UHP goOn starts at depth=${dStart}`);
+    let t = 0;
+    for (let i = 0; i < 30; i++) {
+      t += 16.67;
+      assert.equal(rig.ctrl.stepPlay(t, 16.67), true, `${sig} UHP high-y Play step ${i} did not stall`);
+      assert.equal(placed(rig.m), true, `${sig} UHP high-y Play step ${i} remains placed`);
+    }
+    const dAfterPlay = cuspDepth(rig.m);
+    assert.ok(dAfterPlay <= dStart + 0.05 && dAfterPlay <= CUSP_DEPTH_MAX_UHP + 1e-6, `${sig} UHP Play kept depth bounded (${dStart.toFixed(2)} -> ${dAfterPlay.toFixed(2)})`);
+    rig.ctrl.stopPlay();
+
+    // Switching from high UHP y -> Disc fences back within disc CUSP_DEPTH_MAX cleanly
+    for (let k = 0; k < 3; k++) {
+      if (!fence(rig.m, 2.35, 2.35, CUSP_DEPTH_MAX)) break;
+      settle(rig.m);
+    }
+    const dDisc = cuspDepth(rig.m);
+    assert.equal(placed(rig.m), true, `${sig} placed after UHP -> Disc fence`);
+    assert.ok(dDisc <= CUSP_DEPTH_MAX + 1e-4, `${sig} fenced down to Disc depth ${dDisc.toFixed(3)} <= ${CUSP_DEPTH_MAX}`);
   }
 });

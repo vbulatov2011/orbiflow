@@ -971,7 +971,343 @@ export const TELEMETRY_TRACES = [
     oracleFrames: [0, 20, 90, 179],
     actions: [{ kind: 'pointer', target: 'pattern', mode: 'pan', strokes: PAN_STROKES_2 }],
   },
+  // ---- Lab-parity zoomed, high-speed (4x/8x/16x), ghosting, and long-run traces (QUEUE #7 / 16:12) ----
+  {
+    id: 'jets-3333-zoom-play',
+    priority: 1,
+    group: 'overnight',
+    label: '3333 Disc Jets zoomed Play (z=2.28)',
+    sig: '3333',
+    chart: 'disc',
+    print: 'jets',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=3333&print=jets&z=2.28',
+    frames: 180,
+    warmup: 90,
+    oracleFrames: [0, 90, 179],
+    actions: [{ kind: 'play', startFrame: 0 }],
+  },
+  {
+    id: 'jets-4s2-zoom-play',
+    priority: 1,
+    group: 'overnight',
+    label: '4*2 Disc Jets zoomed Play (z=2.28)',
+    sig: '4*2',
+    chart: 'disc',
+    print: 'jets',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=4*2&print=jets&z=2.28',
+    frames: 180,
+    warmup: 90,
+    oracleFrames: [0, 90, 179],
+    actions: [{ kind: 'play', startFrame: 0 }],
+  },
+  {
+    id: 'jets-3333-deep-zoom',
+    priority: 1,
+    group: 'overnight',
+    label: '3333 Disc Jets deep zoom (z=27.7 laptop hotspot)',
+    sig: '3333',
+    chart: 'disc',
+    print: 'jets',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=3333&print=jets&z=27.7',
+    frames: 180,
+    warmup: 90,
+    oracleFrames: [0, 20, 90, 179],
+    actions: [{ kind: 'pointer', target: 'pattern', mode: 'pan', strokes: PAN_STROKES_2 }],
+  },
+  {
+    id: 'clocks-2s2-zoom-play',
+    priority: 1,
+    group: 'overnight',
+    label: '2*2 Disc Clocks zoomed Play (z=2.28)',
+    sig: '2*2',
+    chart: 'disc',
+    print: 'clocks',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=2*2&print=clocks&z=2.28',
+    frames: 180,
+    warmup: 90,
+    oracleFrames: [0, 90, 179],
+    actions: [{ kind: 'play', startFrame: 0 }],
+  },
+  {
+    id: 'waves-s532-globe-8x',
+    priority: 1,
+    group: 'overnight',
+    label: '*532 Globe Waves 8x Play',
+    sig: '*532',
+    chart: 'globe',
+    print: 'waves',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=*532&chart=globe&print=waves&rate=8',
+    frames: 180,
+    warmup: 90,
+    oracleFrames: [0, 90, 179],
+    actions: [{ kind: 'play', startFrame: 0, speed: 8 }],
+  },
+  {
+    id: 'waves-s532-globe-16x',
+    priority: 1,
+    group: 'overnight',
+    label: '*532 Globe Waves 16x Play',
+    sig: '*532',
+    chart: 'globe',
+    print: 'waves',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=*532&chart=globe&print=waves&rate=16',
+    frames: 180,
+    warmup: 90,
+    oracleFrames: [0, 90, 179],
+    actions: [{ kind: 'play', startFrame: 0, speed: 16 }],
+  },
+  {
+    id: 'ghost-s432-globe-pebbles-4x',
+    priority: 1,
+    group: 'overnight',
+    label: '*432 Globe Pebbles 4x Play ghosting sweep',
+    sig: '*432',
+    chart: 'globe',
+    print: 'pebbles',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=*432&chart=globe&print=pebbles&rate=4',
+    frames: 180,
+    warmup: 90,
+    oracleFrames: [0, 90, 179],
+    actions: [{ kind: 'play', startFrame: 0, speed: 4 }],
+  },
+  {
+    id: 'ghost-532-globe-waves-4x',
+    priority: 1,
+    group: 'overnight',
+    label: '532 Globe Waves 4x Play ghosting sweep',
+    sig: '532',
+    chart: 'globe',
+    print: 'waves',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=532&chart=globe&print=waves&rate=4',
+    frames: 180,
+    warmup: 90,
+    oracleFrames: [0, 90, 179],
+    actions: [{ kind: 'play', startFrame: 0, speed: 4 }],
+  },
+  {
+    id: 'ghost-3333-disc-clocks-4x',
+    priority: 1,
+    group: 'overnight',
+    label: '3333 Disc Clocks 4x Play ghosting sweep',
+    sig: '3333',
+    chart: 'disc',
+    print: 'clocks',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=3333&print=clocks&rate=4',
+    frames: 180,
+    warmup: 90,
+    oracleFrames: [0, 90, 179],
+    actions: [{ kind: 'play', startFrame: 0, speed: 4 }],
+  },
+  {
+    id: 'ghost-24i-uhp-chain-4x',
+    priority: 1,
+    group: 'overnight',
+    label: '24i UHP Chain 4x Play ghosting sweep',
+    sig: '24i',
+    chart: 'uhp',
+    print: 'chain',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=24i&chart=uhp&print=chain&rate=4',
+    frames: 180,
+    warmup: 90,
+    oracleFrames: [0, 90, 179],
+    actions: [{ kind: 'play', startFrame: 0, speed: 4 }],
+  },
+  {
+    id: 'ghost-s225-peirce-chain-4x',
+    priority: 1,
+    group: 'overnight',
+    label: '*225 Peirce Chain 4x Play ghosting sweep',
+    sig: '*225',
+    chart: 'peirce',
+    print: 'chain',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=*225&chart=peirce&print=chain&rate=4',
+    frames: 180,
+    warmup: 90,
+    oracleFrames: [0, 90, 179],
+    actions: [{ kind: 'play', startFrame: 0, speed: 4 }],
+  },
+  {
+    id: 'long-3333-jets-play-30s',
+    priority: 1,
+    group: 'overnight',
+    long: true,
+    label: '3333 Disc Jets 30s sustained Play',
+    sig: '3333',
+    chart: 'disc',
+    print: 'jets',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=3333&print=jets',
+    frames: 1800,
+    warmup: 90,
+    oracleFrames: [0, 600, 1200, 1799],
+    actions: [{ kind: 'play', startFrame: 0 }],
+  },
+  {
+    id: 'long-s432-pebbles-play-30s',
+    priority: 1,
+    group: 'overnight',
+    long: true,
+    label: '*432 Globe Pebbles 30s sustained Play',
+    sig: '*432',
+    chart: 'globe',
+    print: 'pebbles',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=*432&chart=globe&print=pebbles',
+    frames: 1800,
+    warmup: 90,
+    oracleFrames: [0, 600, 1200, 1799],
+    actions: [{ kind: 'play', startFrame: 0 }],
+  },
+  {
+    id: 'long-3333-fluid-60s',
+    priority: 1,
+    group: 'overnight',
+    long: true,
+    label: '3333 Disc Fluid 60s sustained flowing run',
+    sig: '3333',
+    chart: 'disc',
+    print: 'fluid',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=3333&print=fluid&visc=0.45',
+    frames: 3600,
+    warmup: 90,
+    oracleFrames: [0, 1200, 2400, 3599],
+    actions: [{ kind: 'play', startFrame: 0 }],
+  },
 ];
+
+export const DEFAULT_TELEMETRY_API = 'https://fn-telemetry.mathornament.workers.dev';
+
+/** Extract an Orbiflow URL hash from an episode record (`urlHash` or synthesized fallback). */
+export function episodeHashFromRecord(ep) {
+  if (!ep || typeof ep !== 'object') return '';
+  if (typeof ep.urlHash === 'string' && ep.urlHash.trim()) {
+    return ep.urlHash.trim().replace(/^#/, '');
+  }
+  const parts = [];
+  if (ep.sig) parts.push(`k=${ep.sig}`);
+  if (ep.chart) parts.push(`chart=${ep.chart}`);
+  if (ep.print) parts.push(`print=${ep.print}`);
+  if (Number.isFinite(Number(ep.zoom)) && Number(ep.zoom) !== 1) parts.push(`z=${Number(ep.zoom)}`);
+  return parts.join('&');
+}
+
+const isAttendedHotspot = (ep) => {
+  if (!ep || typeof ep !== 'object') return false;
+  if (ep.page && ep.page !== 'orbiflow') return false;
+  const act = String(ep.primaryAction || '').toLowerCase();
+  if (act === 'rest' || act === 'idle') return false;
+  const skips = Number(ep.skips) || 0;
+  const pops = Number(ep.pops) || 0;
+  const ghostMax = Number(ep.ghostMax) || 0;
+  return skips > 0 || pops > 0 || ghostMax >= 0.4;
+};
+
+/**
+ * Convert recent attended Orbiflow telemetry episodes (`?app=orbiflow`) into deduplicated trace specs,
+ * sorted by severity (skips + pops + ghosting).
+ */
+export function buildAttendedHotspotTraces(episodes, { limit = 6 } = {}) {
+  const ranked = (episodes || [])
+    .filter(isAttendedHotspot)
+    .map((ep) => ({
+      ep,
+      hash: episodeHashFromRecord(ep),
+      score: (Number(ep.skips) || 0) * 2 + (Number(ep.pops) || 0) * 3 + ((Number(ep.ghostMax) || 0) >= 0.4 ? 5 : 0),
+    }))
+    .filter((x) => x.hash && x.hash.includes('k='))
+    .sort((a, b) => b.score - a.score);
+
+  const seenHash = new Set();
+  const out = [];
+  for (const { ep, hash } of ranked) {
+    if (seenHash.has(hash)) continue;
+    seenHash.add(hash);
+    const act = String(ep.primaryAction || '').toLowerCase();
+    const isPlay = /play|go/.test(act);
+    const chart = String(ep.chart || 'disc').toLowerCase();
+    const print = String(ep.print || 'chain').toLowerCase();
+    const sig = String(ep.sig || '3333');
+    const slug = `${sig}-${chart}-${print}-${out.length + 1}`.replace(/[^a-z0-9_-]+/gi, '_').toLowerCase();
+    out.push({
+      id: `live-hotspot-${slug}`,
+      priority: 1,
+      group: 'telemetry',
+      liveHotspot: true,
+      episodeId: ep.id ?? null,
+      device: ep.deviceLabel || ep.deviceName || '',
+      label: `Live hotspot ${sig} · ${chart} · ${print} (skips=${ep.skips || 0}, pops=${ep.pops || 0})`,
+      sig,
+      chart,
+      print,
+      tab: 'pattern',
+      dec: 0,
+      hash,
+      frames: isPlay ? 360 : 180,
+      warmup: 60,
+      oracleFrames: [0, 90, 179],
+      actions: [isPlay ? { kind: 'play', startFrame: 0 } : { kind: 'pointer', target: 'pattern', mode: 'pan', strokes: PAN_STROKES_2 }],
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/**
+ * Pull recent attended Orbiflow hotspots (`?app=orbiflow`) from the collector API.
+ * Gracefully returns `[]` if offline or the collector rejects the request.
+ */
+export async function fetchAttendedHotspots({
+  api = DEFAULT_TELEMETRY_API,
+  window = '24h',
+  limit = 6,
+  fetchFn = globalThis.fetch,
+  timeoutMs = 3500,
+} = {}) {
+  if (typeof fetchFn !== 'function') return [];
+  const base = String(api || DEFAULT_TELEMETRY_API).replace(/\/+$/, '');
+  const url = /\/api\/episodes/.test(base)
+    ? base
+    : `${base}/api/episodes?app=orbiflow&window=${encodeURIComponent(window)}&compact=1&limit=200`;
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
+  try {
+    const res = await fetchFn(url, ctl ? { signal: ctl.signal } : undefined);
+    if (!res || !res.ok) return [];
+    const data = await res.json();
+    const rows = Array.isArray(data) ? data : (Array.isArray(data?.episodes) ? data.episodes : []);
+    return buildAttendedHotspotTraces(rows, { limit });
+  } catch {
+    return [];
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 const ALL_TRACES = [...TRACES, ...TELEMETRY_TRACES];
 
@@ -987,6 +1323,8 @@ export const TRACE_GROUPS = {
   pan: TRACES.filter((t) => t.group === 'pan').map((t) => t.id),
   sliders: TRACES.filter((t) => t.group === 'sliders').map((t) => t.id),
   idle: TRACES.filter((t) => t.group === 'idle').map((t) => t.id),
+  overnight: TELEMETRY_TRACES.filter((t) => t.group === 'overnight').map((t) => t.id),
+  lab: TELEMETRY_TRACES.filter((t) => t.group === 'overnight').map((t) => t.id),
   telemetry: [
     ...TELEMETRY_TRACES.map((t) => t.id),
     'jets-star238-fast',

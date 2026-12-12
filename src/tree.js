@@ -1,6 +1,6 @@
 // tree.js — hyperbolic orbifolds as trees of pairs of pants and their tile walks.
 
-import { I3, mul, mulAll, mulInto, apply, applyInto, inv, invInto, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, dist, ORIGIN, matDiff, tidy, tidyInto, reflect, det, horo, footOn } from './hyp.js';
+import { I3, mul, mulAll, mulInto, apply, applyInto, inv, invInto, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, fromOrigin, dist, ORIGIN, matDiff, tidy, tidyInto, reflect, det, horo, footOn } from './hyp.js';
 import { hexagon, glue, exists } from './pants.js';
 import { defineFlag, flag } from './flags.js';
 
@@ -2045,15 +2045,34 @@ const _locatePool = [], _locM = new Float64Array(9), _locInv = new Float64Array(
 /** The tile that holds the point x (walking from `from`); null if none is found within `max` tiles. accept(tile): of the tiles that hold x (on a border there are several), take one that passes. A pair of pants squeezed onto a segment holds no point but those of its segment; it is looked at only with flatOk. cross(c): the cuts the walk may cross (a piece that has both ends of a handle meets copies of itself across the waist: only a walk that stays inside knows which copy a tile belongs to). */
 export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-9, flatOk = false, cross = null, out = null) {
   if (geo.st.elementary) return null;
-  const start = from || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
+  const startM = from ? from.M : geo.M[geo.st.root];
+  const highAlt = Math.abs(startM[8]) > 512;
+  const start = from ? { y: from.y, par: from.par, M: from.M, rel: I3 } : { y: geo.st.root, par: 0, M: startM, rel: I3 };
   const seen = _locatePool.pop() || new TileSet(512);
   seen.clear();
   try {
     const heap = [], push = (t, d) => { t.d = d; let i = heap.length; heap.push(t); while (i > 0) { const p = (i - 1) >> 1; if (heap[p].d <= heap[i].d) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { let m = i; const l = 2 * i + 1, r = l + 1; if (l < heap.length && heap[l].d < heap[m].d) m = l; if (r < heap.length && heap[r].d < heap[m].d) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-    applyInto(_locV, start.M, geo.hex[start.y].centre);
-    seen.add(start.y, start.par, _locV);
-    push(start, -mdot(_locV, x));
+    applyInto(_locV, startM, geo.hex[start.y].centre);
+    if (highAlt) seen.add(start.y, start.par, _locV, TileSet.slack(_locV[2]));
+    else seen.add(start.y, start.par, _locV);
+    const scoreOf = (tM, H, centreDist) => {
+      if (!highAlt) return centreDist;
+      if (flatOk || !H.flat) {
+        applyInto(_locV, invInto(_locInv, tM), x);
+        let maxD = 0;
+        for (let k = 0; k < H.sides.length; k++) {
+          const s = H.sides[k];
+          if (s.chord === undefined) {
+            const sd = mdot(_locV, s.n);
+            if (sd > maxD) maxD = sd;
+          }
+        }
+        return (maxD > 1 ? Math.asinh(maxD) : maxD) + 1e-10 * centreDist;
+      }
+      return centreDist;
+    };
+    push(start, scoreOf(startM, geo.hex[start.y], -mdot(_locV, x)));
     let count = 0, edge = null, left = 0, best = Infinity;
     while (heap.length && count++ < max) {
       const t = pop(), H = geo.hex[t.y], op = geo.open ? geo.open[t.y] : null;
@@ -2062,17 +2081,19 @@ export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-
       if (flatOk || !H.flat) {
         applyInto(_locV, invInto(_locInv, t.M), x);
         haveLoc = true;
+        const scaleTol = highAlt ? Math.max(tol, 1e-12 * Math.abs(t.M[8]) * Math.max(1, Math.abs(x[2]))) : tol;
         let inside = true;
         // (all of the tile: where a hexagon with a cusp is cut off for measuring, its chord, is no side of it)
-        for (let k = 0; k < H.sides.length; k++) { const s = H.sides[k]; if (s.chord === undefined && mdot(_locV, s.n) > tol) { inside = false; break; } }
+        for (let k = 0; k < H.sides.length; k++) { const s = H.sides[k]; if (s.chord === undefined && mdot(_locV, s.n) > scaleTol) { inside = false; break; } }
         if (inside && (!accept || accept(t))) return t;
       }
       if (op) {
         if (!haveLoc) applyInto(_locV, invInto(_locInv, t.M), x);
+        const opTol = highAlt ? Math.max(tol, 1e-12 * Math.abs(t.M[8]) * Math.max(1, Math.abs(x[2]))) : tol;
         for (let k = 0; k < op.length; k++) {
           const i = op[k], s = mdot(_locV, H.end[i].n);
-          if (s < -tol) { if (out) { out.funnel = t; out.end = i; } return null; }
-          if (out && s <= tol && !edge) edge = { t, i };
+          if (s < -opTol) { if (out) { out.funnel = t; out.end = i; } return null; }
+          if (out && s <= opTol && !edge) edge = { t, i };
         }
       }
       if (edge && --left < 0) break;
@@ -2080,9 +2101,21 @@ export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-
       for (let k = 0; k < list.length; k++) {
         const r = list[k];
         if (cross && (r.via.mirror !== undefined ? !cross(r.via.mirror) : r.via.cross !== undefined ? !cross(r.via.cross) : r.via.cut !== undefined && !cross(r.via.cut))) continue;
-        mulInto(_locM, t.M, r.M);
-        applyInto(_locV, _locM, geo.hex[r.y].centre);
-        if (seen.add(r.y, r.par, _locV)) push({ y: r.y, par: r.par, M: _locM.slice() }, -mdot(_locV, x));
+        if (highAlt) {
+          mulInto(_locM, t.rel, r.M);
+          const nRel = Math.abs(_locM[8]) > 512 ? tidyHigh(_locM) : _locM.slice();
+          const nM = mul(startM, nRel);
+          applyInto(_locV, nM, geo.hex[r.y].centre);
+          if (seen.add(r.y, r.par, _locV, TileSet.slack(_locV[2]))) {
+            push({ y: r.y, par: r.par, rel: nRel, M: nM }, scoreOf(nM, geo.hex[r.y], -mdot(_locV, x)));
+          }
+        } else {
+          const nM = mulInto(_locM, t.M, r.M).slice();
+          applyInto(_locV, nM, geo.hex[r.y].centre);
+          if (seen.add(r.y, r.par, _locV)) {
+            push({ y: r.y, par: r.par, M: nM }, -mdot(_locV, x));
+          }
+        }
       }
     }
     if (edge && out) { out.funnel = edge.t; out.end = edge.i; }
@@ -2116,8 +2149,23 @@ const plain = (q) => (det(q.M) > 0) === (q.par === 0);
 /** Is the point x on the border of the tile t that holds it: within `near` of one of its sides? (Then another tile holds it too.) */
 const atBorder = (geo, t, x, near = 1e-7) => { const loc = apply(inv(t.M), x); return geo.hex[t.y].sides.some((s) => s.chord === undefined && mdot(loc, s.n) > -near); };
 /** The tile under the middle of the picture, mirror image or not (the walks that list what is drawn set out from it); null if none is found. */
+/** Re-orthonormalize SO(2,1) from row 2 (ORIGIN image) without cosh^2 cancellation at high cusp altitudes. */
+export function tidyHigh(M) {
+  if (Math.abs(M[8]) <= 512) return tidy(M);
+  const Mi = inv(M);
+  const p = unitPt([Mi[2], Mi[5], Mi[8]]);
+  const t = apply(toOrigin(p), [Mi[0], Mi[3], Mi[6]]);
+  const R = rot(Math.atan2(t[1], t[0]));
+  if (det(Mi) < 0) { R[1] = -R[1]; R[4] = -R[4]; }
+  return inv(mul(fromOrigin(p), R));
+}
+
 /** The tile under the middle of the picture, or null (in an open funnel there is none: funnelAt). */
-export const tileHere = (geo, from = null) => (geo.st.elementary ? null : locate(geo, ORIGIN, from, 4000, null, 1e-9, false, null, geo.open ? {} : null));
+export const tileHere = (geo, from = null) => {
+  if (geo.st.elementary) return null;
+  const maxSteps = (geo.st.view && Math.abs(geo.st.view[8]) > 512) ? 16000 : 4000;
+  return locate(geo, ORIGIN, from, maxSteps, null, 1e-9, false, null, geo.open ? {} : null);
+};
 export function reroot(st, geo = null) {
   if (st.elementary) {
     const L = st.cuts[1].len, p = apply(inv(st.view), ORIGIN);
@@ -2125,12 +2173,12 @@ export function reroot(st, geo = null) {
     if (st.elementary === 'fx') {
       const k = Math.round(s / (L / 2));
       const G = ((k % 2) + 2) % 2 ? mul(tx((k * L) / 2), FLIP_Y) : tx((k * L) / 2);
-      st.view = tidy(mul(st.view, G));
+      st.view = tidyHigh(mul(st.view, G));
     } else {
       const k = Math.round(s / L);
       let V = mul(st.view, tx(k * L));
       if (st.elementary === 'f*' && p[1] < 0) V = mul(V, FLIP_Y);
-      st.view = tidy(V);
+      st.view = tidyHigh(V);
     }
     return st;
   }
@@ -2146,7 +2194,14 @@ export function reroot(st, geo = null) {
   // with a mirror, and at every step of a drag where the tiles are long (22*3, 22*∞: the page stands anew at each
   // step there). A drag there lost frames (script 12 to 19 ms a frame where 3333 has 5).
   const out = {};
-  let t = locate(geo, ORIGIN, null, 4000, null, 1e-9, false, null, out);
+  const highAlt = !!(st.view && Math.abs(st.view[8]) > 512);
+  const maxSteps = highAlt ? 16000 : 4000;
+  const h = highAlt ? geo._originRel : null;
+  const hintFrom = (h && h.root === st.root && geo.M && geo.M[h.root])
+    ? { y: h.y, par: h.par, M: tidyHigh(mul(geo.M[h.root], h.rel)) }
+    : null;
+  let t = (hintFrom && locate(geo, ORIGIN, hintFrom, maxSteps, null, 1e-9, false, null, out))
+    || locate(geo, ORIGIN, null, maxSteps, null, 1e-9, false, null, out);
   if (!t && out.funnel) {
     // In an open funnel no tile is under the middle: the page stands on the tile at the foot of the middle on the
     // funnel's cuff (with two cone points of order 2 and a funnel, 22f, every tile is a segment of the cuff's own
@@ -2158,8 +2213,33 @@ export function reroot(st, geo = null) {
   if (!out.funnel && !plain(t) && atBorder(geo, t, ORIGIN)) t = locate(geo, ORIGIN, null, 4000, plain) || t;
   // (tidy: a motion reached by a long walk back from far away is no longer exactly a motion; make it one again)
   const oldView = st.view;
-  if (t.par === 0) { st.root = t.y; st.view = tidy(t.M); }
-  else { st.root = t.y; st.view = tidy(mul(t.M, geo.hex[t.y].refl[2])); }
+  if (t.par === 0) { st.root = t.y; st.view = tidyHigh(t.M); }
+  else {
+    st.root = t.y;
+    const H = geo.hex[t.y];
+    let bestM = mul(t.M, H.refl[2]);
+    // At high altitude (deep inside a cusp), refl[2] can reflect across the far bottom seam away from ORIGIN;
+    // prefer whichever self-seam (y===t.y, par===0) keeps ORIGIN closest to the root tile.
+    if (Math.abs(t.M[8]) > 512 && geo.nb && geo.nb[t.y] && geo.nb[t.y][1]) {
+      const sideErr = (M) => {
+        applyInto(_locV, invInto(_locInv, M), ORIGIN);
+        let mx = 0;
+        for (let k = 0; k < H.sides.length; k++) {
+          const s = H.sides[k];
+          if (s.chord === undefined) { const d = mdot(_locV, s.n); if (d > mx) mx = d; }
+        }
+        return mx;
+      };
+      let bestErr = sideErr(bestM);
+      for (const r of geo.nb[t.y][1]) {
+        if (r.y !== t.y || r.par !== 0) continue;
+        const cand = mul(t.M, r.M);
+        const err = sideErr(cand);
+        if (err < bestErr - 1e-6) { bestErr = err; bestM = cand; }
+      }
+    }
+    st.view = tidyHigh(bestM);
+  }
   if (st.colorSym === 'star238c') advanceStar238cPerm(st, geo, oldView, st.view);
   return st;
 }
@@ -2281,7 +2361,7 @@ export function setLength(st, c, len) {
 }
 
 /** Move the picture: the motion V is applied to everything. */
-export function moveView(st, V) { st.view = tidy(mul(V, st.view)); return st; }
+export function moveView(st, V) { st.view = tidyHigh(mul(V, st.view)); return st; }
 
 // ---------------------------------------------------------------------------------------------------------------
 // the pieces the visible cuts part the surface into

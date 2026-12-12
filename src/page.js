@@ -576,6 +576,15 @@ function setChart(kind, quiet = false) {
   } else {
     chartKind = kind;
     if (patZoom < patZoomMin()) { setZoom(patZoomMin(), true); pageFidelity.resetFidelityZoom(patZoom); }
+    if (kind !== 'uhp' && m && m.kind === 'H') {
+      for (let k = 0; k < 3; k++) {
+        const C = fence(m);
+        if (!C) break;
+        if (Array.isArray(C)) { gone = tidy(mul(C, gone)); clocksCam.M = mul(C, clocksCam.M); }
+        settleAll();
+      }
+      forgetCam(m);
+    }
     uhpAngle = m && m.kind === 'H' ? (sure && kind === 'uhp' && upWas === 0 ? 0 : uhpAngleFor(m, chartKind)) : 0;
     disc.setChart(chartKind, uhpAngle);
   }

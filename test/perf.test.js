@@ -9,7 +9,33 @@ import {
   playTrace,
   summarizeValues,
 } from '../src/perf.js';
-import { TRACES, TRACE_BY_ID, resolveTraces } from '../tools/perf/traces.mjs';
+import {
+  TRACES,
+  TRACE_BY_ID,
+  resolveTraces,
+  buildAttendedHotspotTraces,
+  fetchAttendedHotspots,
+} from '../tools/perf/traces.mjs';
+import {
+  FLEET_SCENARIOS,
+  parseCli as parseFleetCli,
+  matchSuite as matchFleetSuite,
+  selectScenarios as selectFleetScenarios,
+  liveHotspotsToScenarios,
+} from '../tools/perf/eval-fleet.mjs';
+import {
+  KNOWN_IPADS,
+  parseDevicectlDevices,
+  parseDevicectlLockState,
+  assertIosDeviceReady,
+} from '../tools/perf/bench-ios.mjs';
+import { assertSafariTargetReady } from '../tools/perf/bench-safari.mjs';
+import {
+  parseAdbDevices,
+  parseAndroidLockState,
+  assertAndroidDeviceReady,
+} from '../tools/perf/bench-android.mjs';
+import { assertSyncAndroidDeviceReady } from '../tools/sync-android.mjs';
 import { decodePng, comparePngBuffers } from '../tools/perf/stepped-cost.mjs';
 import {
   buildLedgerRecordsFromStepped,
@@ -487,4 +513,224 @@ test('summarizeValues handles empty and non-finite inputs cleanly', () => {
   assert.equal(s.p50, 3);
   assert.equal(s.mean, 3);
   assert.equal(s.max, 5);
+});
+
+// ---- QUEUE #7 & 16:12 lab-parity / overnight 4x ghosting / live attended ?app=orbiflow hotspots ----
+
+test('overnight/lab traces & eval-fleet cover zoomed views, 4x ghosting, 8x/16x waves, 30s/60s runs, and ?app=orbiflow hotspots', async () => {
+  const overnight = resolveTraces('overnight');
+  assert.deepEqual(overnight.map((t) => t.id), resolveTraces('lab').map((t) => t.id));
+  const ids = new Set(overnight.map((t) => t.id));
+  for (const id of [
+    'jets-3333-zoom-play',
+    'jets-4s2-zoom-play',
+    'jets-3333-deep-zoom',
+    'clocks-2s2-zoom-play',
+    'waves-s532-globe-8x',
+    'waves-s532-globe-16x',
+    'ghost-s432-globe-pebbles-4x',
+    'ghost-532-globe-waves-4x',
+    'ghost-3333-disc-clocks-4x',
+    'ghost-24i-uhp-chain-4x',
+    'ghost-s225-peirce-chain-4x',
+    'long-3333-jets-play-30s',
+    'long-s432-pebbles-play-30s',
+    'long-3333-fluid-60s',
+  ]) {
+    assert.ok(ids.has(id), `missing overnight/lab trace ${id}`);
+  }
+  assert.equal(TRACE_BY_ID.get('long-3333-jets-play-30s').frames, 1800);
+  assert.equal(TRACE_BY_ID.get('long-3333-fluid-60s').frames, 3600);
+
+  // Attended ?app=orbiflow hotspot ingestion ignores idle/non-orbiflow rows and sorts by severity
+  const fakeEpisodes = [
+    { id: 1, page: 'cut', sig: '3333', chart: 'disc', print: 'jets', skips: 99, primaryAction: 'play', urlHash: 'k=3333&print=jets&z=4' },
+    { id: 2, page: 'orbiflow', sig: '24i', chart: 'uhp', print: 'chain', skips: 50, primaryAction: 'rest', urlHash: 'k=24i&chart=uhp' },
+    { id: 3, page: 'orbiflow', sig: '*432', chart: 'globe', print: 'pebbles', skips: 14, pops: 2, ghostMax: 0.55, primaryAction: 'play', urlHash: 'k=*432&chart=globe&print=pebbles&z=1.9' },
+    { id: 4, page: 'orbiflow', sig: '4*2', chart: 'disc', print: 'jets', skips: 4, pops: 0, primaryAction: 'drag', urlHash: 'k=4*2&print=jets&z=2.28' },
+  ];
+  const pulled = buildAttendedHotspotTraces(fakeEpisodes, { limit: 6 });
+  assert.equal(pulled.length, 2);
+  assert.equal(pulled[0].episodeId, 3);
+  assert.equal(pulled[1].episodeId, 4);
+
+  let seenUrl = '';
+  const fetched = await fetchAttendedHotspots({
+    api: 'https://collector.example.test',
+    fetchFn: async (u) => {
+      seenUrl = u;
+      return { ok: true, json: async () => ({ episodes: fakeEpisodes }) };
+    },
+  });
+  assert.match(seenUrl, /\?app=orbiflow&/);
+  assert.equal(fetched.length, 2);
+  const offline = await fetchAttendedHotspots({
+    fetchFn: async () => { throw new Error('offline'); },
+  });
+  assert.deepEqual(offline, []);
+
+  // eval-fleet scenarios, suite filtering, --no-long, and hotspot deduplication
+  assert.ok(FLEET_SCENARIOS.some((s) => s.long && s.act?.ms === 30000));
+  assert.ok(FLEET_SCENARIOS.some((s) => s.long && s.twoWindows && s.act?.ms === 60000));
+  assert.ok(FLEET_SCENARIOS.some((s) => s.act?.speed === 4 && /pebbles/i.test(s.label)));
+  assert.ok(FLEET_SCENARIOS.some((s) => s.act?.speed === 8 && /waves/i.test(s.label)));
+  assert.ok(FLEET_SCENARIOS.some((s) => s.act?.speed === 16 && /waves/i.test(s.label)));
+  assert.ok(FLEET_SCENARIOS.some((s) => s.hash.includes('z=27.7')));
+
+  const cliFull = parseFleetCli(['--suite', 'telemetry']);
+  assert.equal(cliFull.includeLong, true);
+  assert.ok(selectFleetScenarios(cliFull).some((s) => s.long), 'telemetry suite runs long scenarios by default');
+  const cliQuick = parseFleetCli(['--suite', 'overnight', '--no-long', '--live-hotspots', 'https://collector.example.test']);
+  assert.equal(cliQuick.includeLong, false);
+  assert.equal(cliQuick.liveHotspots, true);
+  assert.equal(matchFleetSuite({ suite: 'overnight', telemetry: true }, 'lab'), true);
+  assert.ok(selectFleetScenarios(cliQuick).every((s) => !s.long), '--no-long omits 30s/60s runs');
+
+  // Note episode #4 matches existing FLEET_SCENARIOS hash 'k=4*2&print=jets&z=2.28', so only unique #3 adds
+  const extraScenarios = liveHotspotsToScenarios(fetched);
+  assert.equal(extraScenarios.length, 1);
+  assert.equal(extraScenarios[0].hash, 'k=*432&chart=globe&print=pebbles&z=1.9');
+});
+
+// ---- QUEUE #8: Device tools refuse locked or unknown devices with mocked device responses ----
+
+test('QUEUE #8: bench-ios & bench-safari refuse locked, unknown, unavailable, or unverified iOS devices', () => {
+  const sampleTable = [
+    'Name       Hostname                  Identifier                             State                 Model',
+    '--------   -----------------------   ------------------------------------   -------------------   ------------------------',
+    `Y-Pad      y-pad.local               ${KNOWN_IPADS.m1.udid}                 available (paired)    iPad Pro (M1)`,
+    `Y-Pad (2)  y-pad-2.local             ${KNOWN_IPADS.m4.udid}                 unavailable           iPad Pro 13-inch (M4)`,
+    'SimPad     sim.local                 AAAAAAAA-1111222233334444              shutdown (simulated)  iPad Air',
+  ].join('\n');
+
+  const parsed = parseDevicectlDevices(sampleTable);
+  assert.equal(parsed.length, 3);
+  assert.equal(parsed[0].isAvailable, true);
+  assert.equal(parsed[1].isAvailable, false);
+  assert.equal(parsed[2].isPhysical, false);
+
+  assert.equal(parseDevicectlLockState('passcodeRequired: true').locked, true);
+  assert.equal(parseDevicectlLockState('passcodeRequired: false').locked, false);
+  assert.equal(parseDevicectlLockState('unreadable').checked, false);
+
+  const mockExecUnlocked = (_cmd, args) => {
+    if (args[1] === 'list') return sampleTable;
+    if (args[3] === 'lockState') return 'passcodeRequired: false\n';
+    throw new Error(`unexpected ${args.join(' ')}`);
+  };
+  const ready = assertIosDeviceReady('m1', { execFn: mockExecUnlocked });
+  assert.equal(ready.deviceInfo.udid, KNOWN_IPADS.m1.udid);
+  assert.equal(ready.lockInfo.locked, false);
+
+  // Refuses locked device
+  assert.throws(
+    () => assertIosDeviceReady('m1', {
+      execFn: (_cmd, args) => (args[1] === 'list' ? sampleTable : 'passcodeRequired: true\n'),
+    }),
+    /Refused locked iOS device/,
+  );
+
+  // Refuses unknown device
+  assert.throws(
+    () => assertIosDeviceReady('00000000-0000000000000000', { execFn: mockExecUnlocked }),
+    /Refused unknown iOS device/,
+  );
+
+  // Refuses unavailable/disconnected device
+  assert.throws(
+    () => assertIosDeviceReady('m4', { execFn: mockExecUnlocked }),
+    /Refused unavailable iOS device/,
+  );
+
+  // Refuses when lock state check errors
+  assert.throws(
+    () => assertIosDeviceReady('m1', {
+      execFn: (_cmd, args) => {
+        if (args[1] === 'list') return sampleTable;
+        throw new Error('lockState failed');
+      },
+    }),
+    /could not verify lock state/,
+  );
+
+  // bench-safari reuses the exact same guard when --ios-udid is provided, and skips when null
+  assert.equal(assertSafariTargetReady(null), null);
+  assert.throws(
+    () => assertSafariTargetReady('m1', {
+      execFn: (_cmd, args) => (args[1] === 'list' ? sampleTable : 'passcodeRequired: true\n'),
+    }),
+    /Refused locked iOS device/,
+  );
+  assert.throws(
+    () => assertSafariTargetReady('unknown-ipad-udid', { execFn: mockExecUnlocked }),
+    /Refused unknown iOS device/,
+  );
+});
+
+test('QUEUE #8: bench-android & sync-android refuse locked, unknown, offline, or unauthorized Android devices', () => {
+  const adbList = [
+    'List of devices attached',
+    '4B151FFAZ00051         device product:komodo model:Pixel_9_Pro_XL',
+    'DEAD1234OFFLINE        offline',
+    'UNAUTH9999             unauthorized',
+  ].join('\n');
+
+  const devs = parseAdbDevices(adbList);
+  assert.equal(devs.length, 3);
+  assert.equal(parseAndroidLockState('deviceLocked=0', 'mShowingLockscreen=false').locked, false);
+  assert.equal(parseAndroidLockState('deviceLocked=1', 'mShowingLockscreen=false').locked, true);
+  assert.equal(parseAndroidLockState('deviceLocked=0', 'mShowingLockscreen=true').locked, true);
+  assert.equal(parseAndroidLockState('deviceLocked=0', 'isKeyguardLocked=true').locked, true);
+
+  const unlockedExec = (_bin, args) => {
+    if (args[0] === 'devices') return adbList;
+    if (args.includes('dumpsys trust')) return 'deviceLocked=0\n';
+    if (args.includes('dumpsys window policy')) return 'mShowingLockscreen=false\nmDreamingLockscreen=false\n';
+    throw new Error(`unexpected adb ${args.join(' ')}`);
+  };
+
+  for (const checkReady of [assertAndroidDeviceReady, assertSyncAndroidDeviceReady]) {
+    const ok = checkReady('4B151FFAZ00051', { execFn: unlockedExec });
+    assert.equal(ok.serial, '4B151FFAZ00051');
+
+    // Locked via dumpsys trust
+    assert.throws(
+      () => checkReady('4B151FFAZ00051', {
+        execFn: (_bin, args) => (args[0] === 'devices' ? adbList : args.includes('dumpsys trust') ? 'deviceLocked=1\n' : 'mShowingLockscreen=false\n'),
+      }),
+      /Refused locked Android device/,
+    );
+
+    // Locked via keyguard window policy even if trust says 0
+    assert.throws(
+      () => checkReady('4B151FFAZ00051', {
+        execFn: (_bin, args) => (args[0] === 'devices' ? adbList : args.includes('dumpsys trust') ? 'deviceLocked=0\n' : 'isKeyguardLocked=true\n'),
+      }),
+      /Refused locked Android device/,
+    );
+
+    // Unknown serial
+    assert.throws(
+      () => checkReady('UNKNOWN_SERIAL_999', { execFn: unlockedExec }),
+      /Refused unknown Android device/,
+    );
+
+    // Offline & unauthorized states
+    assert.throws(
+      () => checkReady('DEAD1234OFFLINE', { execFn: unlockedExec }),
+      /state is "offline"/,
+    );
+    assert.throws(
+      () => checkReady('UNAUTH9999', { execFn: unlockedExec }),
+      /state is "unauthorized"/,
+    );
+
+    // Unverified lock probe
+    assert.throws(
+      () => checkReady('4B151FFAZ00051', {
+        execFn: (_bin, args) => (args[0] === 'devices' ? adbList : 'unrecognized output'),
+      }),
+      /could not determine lock state/,
+    );
+  }
 });

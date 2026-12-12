@@ -22,6 +22,7 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from '../lib/playwright.mjs';
+import { DEFAULT_TELEMETRY_API, buildAttendedHotspotTraces, fetchAttendedHotspots } from './traces.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '../..');
@@ -112,6 +113,23 @@ export const FLEET_SCENARIOS = [
   { id: 'tel-s225-jets-drag', suite: 'telemetry', part: 'Pattern · Jets (Telemetry)', label: '*225 Globe · Jets Drag (iPad hotspot)', hash: 'k=*225&chart=globe&print=jets', act: { kind: 'drag', flings: 2, target: '#stage2' } },
   { id: 'tel-24i-jets-klein', suite: 'telemetry', part: 'Pattern · Jets (Telemetry)', label: '24∞ Klein · Jets Drag (iPad GPU hotspot)', hash: 'k=24i&chart=klein&print=jets', act: { kind: 'drag', flings: 2, target: '#stage2' } },
   { id: 'tel-2s2-jets-globe', suite: 'telemetry', part: 'Pattern · Jets (Telemetry)', label: '2*2 Globe · Jets Play', hash: 'k=2*2&chart=globe&print=jets', act: { kind: 'play', ms: 2500 } },
+
+  // ---- D. Lab Parity & Overnight 4x Play Ghosting / Zoomed / Long Sweep (QUEUE #7 / 16:12) ----
+  { id: 'lab-3333-jets-zoom', suite: 'overnight', telemetry: true, part: 'Lab Parity · Zoom & Viscosity', label: '3333 Disc · Jets Play (z=2.28)', hash: 'k=3333&print=jets&z=2.28', act: { kind: 'play', ms: 2500 } },
+  { id: 'lab-4s2-jets-zoom', suite: 'overnight', telemetry: true, part: 'Lab Parity · Zoom & Viscosity', label: '4*2 Disc · Jets Play (z=2.28)', hash: 'k=4*2&print=jets&z=2.28', act: { kind: 'play', ms: 2500 } },
+  { id: 'lab-3333-jets-deep-zoom', suite: 'overnight', telemetry: true, part: 'Lab Parity · Zoom & Viscosity', label: '3333 Disc · Jets Deep Zoom (z=27.7) Fling to Rest', hash: 'k=3333&print=jets&z=27.7', act: { kind: 'drag', flings: 2, restMs: 1400, target: '#stage2' } },
+  { id: 'lab-2s2-clocks-zoom', suite: 'overnight', telemetry: true, part: 'Lab Parity · Zoom & Viscosity', label: '2*2 Disc · Clocks Play (z=2.28)', hash: 'k=2*2&print=clocks&z=2.28', act: { kind: 'play', ms: 2500 } },
+  { id: 'lab-s532-waves-8x', suite: 'overnight', telemetry: true, part: 'Lab Parity · High-Speed Play', label: '*532 Globe · Waves 8x Play', hash: 'k=*532&chart=globe&print=waves&rate=8', act: { kind: 'play', ms: 2500, speed: 8 } },
+  { id: 'lab-s532-waves-16x', suite: 'overnight', telemetry: true, part: 'Lab Parity · High-Speed Play', label: '*532 Globe · Waves 16x Play', hash: 'k=*532&chart=globe&print=waves&rate=16', act: { kind: 'play', ms: 2500, speed: 16 } },
+  { id: 'lab-3333-fluid-visc-fling', suite: 'overnight', telemetry: true, part: 'Lab Parity · Zoom & Viscosity', label: '3333 Disc · Fluid Viscosity Drag to Rest', hash: 'k=3333&print=fluid&visc=0.45', act: { kind: 'drag', flings: 2, restMs: 1400, target: '#stage2' } },
+  { id: 'ghost-s432-pebbles-4x', suite: 'overnight', telemetry: true, part: 'Overnight · 4x Play Ghosting', label: '*432 Globe · Pebbles 4x Play Ghosting', hash: 'k=*432&chart=globe&print=pebbles&rate=4', act: { kind: 'play', ms: 2500, speed: 4 } },
+  { id: 'ghost-532-waves-4x', suite: 'overnight', telemetry: true, part: 'Overnight · 4x Play Ghosting', label: '532 Globe · Waves 4x Play Ghosting', hash: 'k=532&chart=globe&print=waves&rate=4', act: { kind: 'play', ms: 2500, speed: 4 } },
+  { id: 'ghost-3333-clocks-4x', suite: 'overnight', telemetry: true, part: 'Overnight · 4x Play Ghosting', label: '3333 Disc · Clocks 4x Play Ghosting', hash: 'k=3333&print=clocks&rate=4', act: { kind: 'play', ms: 2500, speed: 4 } },
+  { id: 'ghost-24i-uhp-chain-4x', suite: 'overnight', telemetry: true, part: 'Overnight · 4x Play Ghosting', label: '24∞ UHP · Chain 4x Play Ghosting', hash: 'k=24i&chart=uhp&print=chain&rate=4', act: { kind: 'play', ms: 2500, speed: 4 } },
+  { id: 'ghost-s225-peirce-chain-4x', suite: 'overnight', telemetry: true, part: 'Overnight · 4x Play Ghosting', label: '*225 Peirce · Chain 4x Play Ghosting', hash: 'k=*225&chart=peirce&print=chain&rate=4', act: { kind: 'play', ms: 2500, speed: 4 } },
+  { id: 'long-3333-jets-play-30s', suite: 'overnight', telemetry: true, long: true, part: 'Lab Parity · Long Sustained Play', label: '3333 Disc · Jets 30s Sustained Play', hash: 'k=3333&print=jets', act: { kind: 'play', ms: 30000 } },
+  { id: 'long-s432-pebbles-play-30s', suite: 'overnight', telemetry: true, long: true, part: 'Lab Parity · Long Sustained Play', label: '*432 Globe · Pebbles 30s Sustained Play', hash: 'k=*432&chart=globe&print=pebbles', act: { kind: 'play', ms: 30000 } },
+  { id: 'long-3333-fluid-60s-2win', suite: 'overnight', telemetry: true, long: true, twoWindows: true, part: 'Lab Parity · Long Flowing + Two Windows', label: '3333 Disc · Fluid 60s Flowing (Two Windows)', hash: 'k=3333&print=fluid&visc=0.45', twoWindowsHash: 'k=*532&chart=globe&print=waves&rate=4', act: { kind: 'play', ms: 60000 } },
 ];
 
 function startServer(htmlPath) {
@@ -377,18 +395,19 @@ async function performChromeAction(page, cdp, sc) {
   };
 
   if (a.kind === 'play') {
-    await page.evaluate(() => window.orbiflow.goOn(true));
+    await page.evaluate((sp) => window.orbiflow.goOn(true, Infinity, sp || 0), a.speed || 0);
     await sleep(a.ms || 2500);
     await page.evaluate(() => window.orbiflow.goOn(false));
     await sleep(80);
   } else if (a.kind === 'drag') {
     const b = await stageBox(a.target || '#stage2');
     const y0 = a.uhp ? 0.42 : 0.56, y1 = a.uhp ? 0.34 : 0.36;
+    const restMs = a.restMs || 1050;
     await swipe(b, 0.34, y0, 0.68, y1, 16, 12);
-    await sleep(1050);
+    await sleep(restMs);
     if ((a.flings || 2) > 1) {
       await swipe(b, 0.66, y1, 0.32, y0, 16, 12);
-      await sleep(1050);
+      await sleep(restMs);
     }
   } else if (a.kind === 'rot') {
     const b = await stageBox('#stage2');
@@ -583,18 +602,19 @@ async function performSafariAction(safari, sc) {
   };
 
   if (a.kind === 'play') {
-    await safari.evalSync(() => window.orbiflow.goOn(true));
+    await safari.evalSync((sp) => window.orbiflow.goOn(true, Infinity, sp || 0), a.speed || 0);
     await sleep(a.ms || 2500);
     await safari.evalSync(() => window.orbiflow.goOn(false));
     await sleep(80);
   } else if (a.kind === 'drag') {
     const b = await stageBox(a.target || '#stage2');
     const y0 = a.uhp ? 0.42 : 0.56, y1 = a.uhp ? 0.34 : 0.36;
+    const restMs = a.restMs || 950;
     await w3cDrag(b, 0.34, y0, 0.68, y1, 16);
-    await sleep(950);
+    await sleep(restMs);
     if ((a.flings || 2) > 1) {
       await w3cDrag(b, 0.66, y1, 0.32, y0, 16);
-      await sleep(950);
+      await sleep(restMs);
     }
   } else if (a.kind === 'rot') {
     const b = await stageBox('#stage2');
@@ -884,7 +904,22 @@ function summarizeCdpTrace(traceJson, skipEvents) {
 }
 
 function parseCli(argv) {
-  const out = { html: DEFAULT_HTML, url: '', headed: false, safari: false, deviceLabel: '', vp: '1280x960', suite: 'all', filter: '', cdpTraceDir: '', out: '', failOnError: false };
+  const out = {
+    html: DEFAULT_HTML,
+    url: '',
+    headed: false,
+    safari: false,
+    deviceLabel: '',
+    vp: '1280x960',
+    suite: 'all',
+    filter: '',
+    cdpTraceDir: '',
+    out: '',
+    failOnError: false,
+    liveHotspots: null,
+    liveHotspotsUrl: DEFAULT_TELEMETRY_API,
+    includeLong: true,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--html') out.html = argv[++i];
@@ -898,6 +933,14 @@ function parseCli(argv) {
     else if (a === '--cdp-trace-dir') out.cdpTraceDir = argv[++i];
     else if (a === '--out') out.out = argv[++i];
     else if (a === '--fail-on-error') out.failOnError = true;
+    else if (a === '--live-hotspots') {
+      out.liveHotspots = true;
+      if (argv[i + 1] && !argv[i + 1].startsWith('--')) out.liveHotspotsUrl = argv[++i];
+    } else if (a === '--no-live-hotspots') {
+      out.liveHotspots = false;
+    } else if (a === '--no-long' || a === '--quick') {
+      out.includeLong = false;
+    }
   }
   return out;
 }
@@ -907,8 +950,46 @@ function matchSuite(sc, suiteSpec) {
   const wanted = String(suiteSpec).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   if (wanted.includes('all')) return true;
   if (wanted.includes(String(sc.suite || '').toLowerCase())) return true;
+  if (wanted.includes('lab') && String(sc.suite || '').toLowerCase() === 'overnight') return true;
   if (wanted.includes('telemetry') && sc.telemetry === true) return true;
   return false;
+}
+
+/** Convert attended `?app=orbiflow` telemetry traces or raw episodes into eval-fleet scenario entries. */
+function liveHotspotsToScenarios(items, { limit = 6 } = {}) {
+  const existingHashes = new Set(FLEET_SCENARIOS.map((s) => s.hash));
+  const arr = Array.isArray(items) ? items : [];
+  const traces = arr.length && arr[0]?.liveHotspot && typeof arr[0]?.hash === 'string'
+    ? arr
+    : buildAttendedHotspotTraces(arr, { limit: limit * 2 });
+  const out = [];
+  for (const tr of traces) {
+    if (!tr.hash || existingHashes.has(tr.hash)) continue;
+    existingHashes.add(tr.hash);
+    const isPlay = Array.isArray(tr.actions) && tr.actions.some((a) => a.kind === 'play');
+    out.push({
+      id: tr.id,
+      suite: 'telemetry',
+      telemetry: true,
+      liveHotspot: true,
+      part: 'Live Attended Hotspots (?app=orbiflow)',
+      label: tr.label,
+      hash: tr.hash,
+      act: isPlay ? { kind: 'play', ms: 3000 } : { kind: 'drag', flings: 2, restMs: 1200, target: '#stage2' },
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function selectScenarios(opt, extraLiveScenarios = []) {
+  const rx = opt.filter ? new RegExp(opt.filter, 'i') : null;
+  const pool = [...FLEET_SCENARIOS, ...extraLiveScenarios];
+  return pool.filter((s) => (
+    matchSuite(s, opt.suite)
+    && (opt.includeLong !== false || !s.long)
+    && (!rx || rx.test(s.id) || rx.test(s.label) || rx.test(s.part))
+  ));
 }
 
 async function main() {
@@ -921,8 +1002,18 @@ async function main() {
   }
   const cleanBase = baseUrl.split('#')[0];
   const originUrl = new URL(cleanBase).origin;
-  const rx = opt.filter ? new RegExp(opt.filter, 'i') : null;
-  const list = FLEET_SCENARIOS.filter((s) => matchSuite(s, opt.suite) && (!rx || rx.test(s.id) || rx.test(s.label) || rx.test(s.part)));
+  const wantLive = opt.liveHotspots !== null
+    ? opt.liveHotspots
+    : /\b(telemetry|overnight|lab)\b/i.test(String(opt.suite || ''));
+  let liveScenarios = [];
+  if (wantLive) {
+    const hotspotTraces = await fetchAttendedHotspots({ api: opt.liveHotspotsUrl, window: '24h', limit: 6 });
+    liveScenarios = liveHotspotsToScenarios(hotspotTraces, { limit: 6 });
+    if (liveScenarios.length) {
+      console.log(`Pulled ${liveScenarios.length} live attended hotspot(s) from ?app=orbiflow`);
+    }
+  }
+  const list = selectScenarios(opt, liveScenarios);
   const [defW, defH] = opt.vp.split('x').map(Number);
 
   if (opt.cdpTraceDir) fs.mkdirSync(opt.cdpTraceDir, { recursive: true });
@@ -1016,10 +1107,17 @@ async function main() {
           curVpKey = targetVp;
         }
         pwErrors.length = 0;
+        let companionPage = null;
+        if (sc.twoWindows) {
+          companionPage = await ctx.newPage();
+          await companionPage.goto(`${cleanBase}?s=${i}w#${sc.twoWindowsHash || sc.hash}`, { waitUntil: 'load' });
+          await companionPage.evaluate(() => window.orbiflow?.goOn?.(true, Infinity, 4)).catch(() => {});
+        }
         await page.goto(`${cleanBase}?s=${i}#${sc.hash}`, { waitUntil: 'load' });
         await waitForAppReady((fn) => page.evaluate(fn), !!sc.cold);
         await performChromeAction(page, cdp, sc);
         const res = mergeScenarioErrors(await collectState((fn) => page.evaluate(fn)), pwErrors);
+        if (companionPage) await companionPage.close().catch(() => {});
         let topCdpSlices = null;
         if (opt.cdpTraceDir && (res.skips > 0 || res.pops > 0)) {
           await page.goto(`${cleanBase}?s=${i}t#${sc.hash}`, { waitUntil: 'load' });
@@ -1040,7 +1138,8 @@ async function main() {
         }
         results.push({ id: sc.id, suite: sc.suite, part: sc.part, label: sc.label, hash: sc.hash, ...(topCdpSlices ? { topCdpSlices } : {}), ...res });
         const errTag = res.errorCount ? ` ERR=${res.errorCount}` : '';
-        console.log(`[chrome ${i + 1}/${list.length}] ${sc.id.padEnd(26)} skips=${res.skips}/${res.frames} pops=${res.pops} grade=${res.fidGrade}(${res.fidPpt}) tier=${res.tier} ho=${res.hoP50}/${res.hoMax}${errTag}`);
+        const ghostTag = (res.ghostFrames > 0 || res.ghostMax >= 0.4) ? ` ghost=${res.ghostFrames}(${res.ghostMax})` : '';
+        console.log(`[chrome ${i + 1}/${list.length}] ${sc.id.padEnd(26)} skips=${res.skips}/${res.frames} pops=${res.pops} grade=${res.fidGrade}(${res.fidPpt}) tier=${res.tier} ho=${res.hoP50}/${res.hoMax}${ghostTag}${errTag}`);
       }
       await ctx.close();
     } finally {
@@ -1161,4 +1260,15 @@ async function main() {
   }
 }
 
-main().catch((err) => { console.error(err); process.exit(1); });
+export {
+  parseCli,
+  matchSuite,
+  selectScenarios,
+  liveHotspotsToScenarios,
+  fetchAttendedHotspots,
+};
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch((err) => { console.error(err); process.exit(1); });
+}

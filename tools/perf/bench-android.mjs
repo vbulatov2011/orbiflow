@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { getScenarios } from './scenarios.mjs';
 import { startStaticServer, runScenario, getInPageProbeBootstrap, sleep, round2, round3 } from './probe.mjs';
@@ -42,6 +43,98 @@ function parseArgs(argv) {
     throw new Error('Missing required --serial <adb-serial>');
   }
   return opt;
+}
+
+/** Parse `adb devices [-l]` output into `{ serial, state, raw }` entries. */
+export function parseAdbDevices(out) {
+  const lines = String(out || '').split(/\r?\n/);
+  const outList = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || /^List of devices attached/i.test(trimmed) || trimmed.startsWith('*')) continue;
+    const parts = trimmed.split(/\s+/);
+    if (parts.length < 2) continue;
+    outList.push({ serial: parts[0], state: parts[1], raw: trimmed });
+  }
+  return outList;
+}
+
+/** Parse Android lock state from `dumpsys trust` and `dumpsys window` output. */
+export function parseAndroidLockState(trustOut, windowOut = '') {
+  const trust = String(trustOut || '');
+  const win = String(windowOut || '');
+  const explicitLocked = /deviceLocked=1/.test(trust)
+    || /mDreamingLockscreen=true/.test(win)
+    || /mShowingLockscreen=true/.test(win)
+    || /isKeyguardLocked=true/.test(win)
+    || /mKeyguardShowing=true/.test(win);
+  const explicitUnlocked = /deviceLocked=0/.test(trust)
+    && !/mDreamingLockscreen=true/.test(win)
+    && !/mShowingLockscreen=true/.test(win)
+    && !/isKeyguardLocked=true/.test(win)
+    && !/mKeyguardShowing=true/.test(win);
+  if (explicitLocked) {
+    const reasons = [];
+    if (/deviceLocked=1/.test(trust)) reasons.push('deviceLocked=1');
+    if (/mDreamingLockscreen=true/.test(win)) reasons.push('mDreamingLockscreen=true');
+    if (/mShowingLockscreen=true/.test(win)) reasons.push('mShowingLockscreen=true');
+    if (/isKeyguardLocked=true/.test(win)) reasons.push('isKeyguardLocked=true');
+    if (/mKeyguardShowing=true/.test(win)) reasons.push('mKeyguardShowing=true');
+    return { checked: true, locked: true, reason: reasons.join(', ') };
+  }
+  if (explicitUnlocked) {
+    return { checked: true, locked: false, reason: 'deviceLocked=0' };
+  }
+  return { checked: false, locked: false, reason: 'could not determine lock state from dumpsys trust/window' };
+}
+
+/**
+ * Refuse unknown, offline, unauthorized, or locked Android devices before sending wake keys or starting Chrome.
+ * Accepts injectable `execFn` (defaults to `execFileSync`) for unit testing.
+ */
+export function assertAndroidDeviceReady(serial, { execFn = execFileSync, adbBin = 'adb' } = {}) {
+  let devOut = '';
+  try {
+    devOut = execFn(adbBin, ['devices', '-l'], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+  } catch (err) {
+    throw new Error(`Refused Android device run: \`${adbBin} devices\` failed (${err && err.message ? err.message : err})`);
+  }
+  const devices = parseAdbDevices(devOut);
+  let targetSerial = serial ? String(serial).trim() : '';
+  if (!targetSerial) {
+    const online = devices.filter((d) => d.state === 'device');
+    if (online.length === 1) {
+      targetSerial = online[0].serial;
+    } else if (online.length > 1) {
+      throw new Error(`Refused Android device run: multiple connected devices without --serial (${online.map((d) => d.serial).join(', ')})`);
+    } else {
+      throw new Error(`Refused Android device run: no available Android device found (devices: ${devices.map((d) => `${d.serial}:${d.state}`).join(', ') || 'none'})`);
+    }
+  }
+  const entry = devices.find((d) => d.serial === targetSerial);
+  if (!entry) {
+    throw new Error(`Refused unknown Android device "${targetSerial}": not listed in \`adb devices\` (${devices.map((d) => d.serial).join(', ') || 'none'})`);
+  }
+  if (entry.state !== 'device') {
+    throw new Error(`Refused Android device "${targetSerial}": state is "${entry.state}" (expected "device")`);
+  }
+
+  let trustOut = '';
+  let windowOut = '';
+  try {
+    trustOut = execFn(adbBin, ['-s', targetSerial, 'shell', 'dumpsys trust'], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+    windowOut = execFn(adbBin, ['-s', targetSerial, 'shell', 'dumpsys window policy'], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+  } catch (err) {
+    throw new Error(`Refused Android device "${targetSerial}": could not probe lock state (${err && err.message ? err.message : err})`);
+  }
+  const lock = parseAndroidLockState(trustOut, windowOut);
+  if (lock.locked) {
+    throw new Error(`Refused locked Android device "${targetSerial}": device screen/keyguard is locked (${lock.reason})`);
+  }
+  if (!lock.checked) {
+    throw new Error(`Refused Android device "${targetSerial}": ${lock.reason}`);
+  }
+  return { serial: targetSerial, device: entry, lock };
 }
 
 function adbSync(serial, args, { allowFail = false } = {}) {
@@ -275,49 +368,52 @@ async function closeDedicatedTab(cdpPort, versionInfo, targetId) {
   }
 }
 
-const opt = parseArgs(process.argv.slice(2));
-const here = path.dirname(new URL(import.meta.url).pathname);
-const siteDir = path.resolve(opt.site || path.join(here, '..', '..', 'docs'));
-if (!fs.existsSync(path.join(siteDir, 'index.html'))) {
-  throw new Error(`Built docs not found at ${siteDir}; run npm run build first`);
-}
+async function main() {
+  const opt = parseArgs(process.argv.slice(2));
+  const here = path.dirname(new URL(import.meta.url).pathname);
+  const siteDir = path.resolve(opt.site || path.join(here, '..', '..', 'docs'));
+  if (!fs.existsSync(path.join(siteDir, 'index.html'))) {
+    throw new Error(`Built docs not found at ${siteDir}; run npm run build first`);
+  }
 
-const scenarios = getScenarios({ withNative: opt.withNative, filter: opt.filter });
-if (!scenarios.length) {
-  console.error(`No scenarios matched filter: ${opt.filter}`);
-  process.exit(2);
-}
+  const scenarios = getScenarios({ withNative: opt.withNative, filter: opt.filter });
+  if (!scenarios.length) {
+    console.error(`No scenarios matched filter: ${opt.filter}`);
+    process.exit(2);
+  }
 
-const srv = await startStaticServer(siteDir, opt.httpPort);
-const baseUrl = `http://127.0.0.1:${opt.httpPort}/index.html`;
+  assertAndroidDeviceReady(opt.serial);
 
-let targetId = null;
-let versionInfo = null;
-let pageCdp = null;
-let reverseReady = false;
-let forwardReady = false;
-const results = [];
-let errors = 0;
+  const srv = await startStaticServer(siteDir, opt.httpPort);
+  const baseUrl = `http://127.0.0.1:${opt.httpPort}/index.html`;
 
-try {
-  // Wake device screen & bring Chrome to foreground before connecting CDP.
-  adbSync(opt.serial, ['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'], { allowFail: true });
-  adbSync(opt.serial, ['shell', 'am', 'start', '-n', 'com.android.chrome/com.google.android.apps.chrome.Main']);
-  await sleep(700);
+  let targetId = null;
+  let versionInfo = null;
+  let pageCdp = null;
+  let reverseReady = false;
+  let forwardReady = false;
+  const results = [];
+  let errors = 0;
 
-  const deviceInfo = readDeviceInfo(opt.serial);
+  try {
+    // Wake device screen & bring Chrome to foreground before connecting CDP.
+    adbSync(opt.serial, ['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'], { allowFail: true });
+    adbSync(opt.serial, ['shell', 'am', 'start', '-n', 'com.android.chrome/com.google.android.apps.chrome.Main']);
+    await sleep(700);
 
-  adbSync(opt.serial, ['reverse', `tcp:${opt.httpPort}`, `tcp:${opt.httpPort}`]);
-  reverseReady = true;
-  adbSync(opt.serial, ['forward', `tcp:${opt.cdpPort}`, 'localabstract:chrome_devtools_remote']);
-  forwardReady = true;
+    const deviceInfo = readDeviceInfo(opt.serial);
 
-  versionInfo = await waitForCdpEndpoint(opt.cdpPort);
-  const tab = await createDedicatedTab(opt.cdpPort, versionInfo);
-  targetId = tab.targetId;
+    adbSync(opt.serial, ['reverse', `tcp:${opt.httpPort}`, `tcp:${opt.httpPort}`]);
+    reverseReady = true;
+    adbSync(opt.serial, ['forward', `tcp:${opt.cdpPort}`, 'localabstract:chrome_devtools_remote']);
+    forwardReady = true;
 
-  pageCdp = new CdpClient(tab.wsUrl);
-  await pageCdp.connect();
+    versionInfo = await waitForCdpEndpoint(opt.cdpPort);
+    const tab = await createDedicatedTab(opt.cdpPort, versionInfo);
+    targetId = tab.targetId;
+
+    pageCdp = new CdpClient(tab.wsUrl);
+    await pageCdp.connect();
   await pageCdp.send('Page.enable');
   await pageCdp.send('Runtime.enable');
   await pageCdp.send('Performance.enable');
@@ -452,12 +548,21 @@ try {
     fs.writeFileSync(outPath, JSON.stringify(payload, null, 2));
     console.log(`Wrote ${results.length} scenario results to ${outPath}`);
   }
-} finally {
-  if (pageCdp) pageCdp.close();
-  await closeDedicatedTab(opt.cdpPort, versionInfo, targetId);
-  if (forwardReady) adbSync(opt.serial, ['forward', '--remove', `tcp:${opt.cdpPort}`], { allowFail: true });
-  if (reverseReady) adbSync(opt.serial, ['reverse', '--remove', `tcp:${opt.httpPort}`], { allowFail: true });
-  srv.server.close();
+  } finally {
+    if (pageCdp) pageCdp.close();
+    await closeDedicatedTab(opt.cdpPort, versionInfo, targetId);
+    if (forwardReady) adbSync(opt.serial, ['forward', '--remove', `tcp:${opt.cdpPort}`], { allowFail: true });
+    if (reverseReady) adbSync(opt.serial, ['reverse', '--remove', `tcp:${opt.httpPort}`], { allowFail: true });
+    srv.server.close();
+  }
+
+  process.exit(errors ? 1 : 0);
 }
 
-process.exit(errors ? 1 : 0);
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch((err) => {
+    console.error(err && err.message ? err.message : err);
+    process.exit(1);
+  });
+}
