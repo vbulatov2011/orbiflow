@@ -30,16 +30,16 @@ const list = opt.only ? opt.only.split(',') : precoded(), LEAST = Number(opt.lea
 const fixOf = (kind) => (kind === 'H' ? (v) => [v[0], v[1], Math.hypot(1, v[0], v[1])] : kind === 'S' ? (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; } : (v) => [v[0], v[1], 1]);
 
 /** The most room any place of the piece has, within `far` of p0: uphill from a grid of starts, by steps all round. */
-function mostRoom(set, far) {
+function mostRoom(set, far, edge = null) {
   const { kind, p0, walls } = set, fix = fixOf(kind), fr0 = frameAt(kind, p0);
-  let best = roomAt(kind, p0, walls, p0);
+  let best = roomAt(kind, p0, walls, p0, edge);
   for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
-    let q = fix(outFrom(kind, p0, fr0, (i / 5) * far, (j / 5) * far)), r = roomAt(kind, p0, walls, q), step = 0.08 * far;
+    let q = fix(outFrom(kind, p0, fr0, (i / 5) * far, (j / 5) * far)), r = roomAt(kind, p0, walls, q, edge), step = 0.08 * far;
     if (!(r > 0)) continue;
     for (let it = 0; it < 70 && step > 1e-5 * far; it++) {
       const fr = frameAt(kind, q);
       let moved = false;
-      for (let d = 0; d < 12; d++) { const th = (Math.PI * d) / 6, y = fix(outFrom(kind, q, fr, step * Math.cos(th), step * Math.sin(th))), rr = roomAt(kind, p0, walls, y); if (rr > r + 1e-12) { r = rr; q = y; moved = true; } }
+      for (let d = 0; d < 12; d++) { const th = (Math.PI * d) / 6, y = fix(outFrom(kind, q, fr, step * Math.cos(th), step * Math.sin(th))), rr = roomAt(kind, p0, walls, y, edge); if (rr > r + 1e-12) { r = rr; q = y; moved = true; } }
       if (!moved) step *= 0.5;
     }
     if (r > best) best = r;
@@ -51,19 +51,26 @@ let bad = 0, judged = 0, open = 0, none = 0, least = { share: Infinity, sig: '' 
 const t0 = Date.now(), shares = [], owns = [];
 for (const sig of list) {
   let set = null;
-  try { const m = makeModel(sig); set = m && m.kind !== 'B' ? buildClocks(tcGroup(baseFluidDomain(m)), null, null) : null; } catch (e) { set = null; }
+  let edge = null;
+  try {
+    const m = makeModel(sig), base = m && m.kind !== 'B' ? baseFluidDomain(m) : null;
+    // (as the page gives it: a flat piece's sides, and a frieze's strip, whose edges close the piece in)
+    const flat = base && base.kind === 'E' && !base.rosette ? { e1: base.e1, e2: base.e2, inv: base.inv, frieze: !!base.frieze, stripHalf: base.stripHalf || 0 } : null;
+    set = base ? buildClocks(tcGroup(base), null, flat) : null;
+    if (flat && flat.frieze && flat.stripHalf > 0) edge = (x) => flat.stripHalf - Math.abs(x[1]);
+  } catch (e) { set = null; }
   if (!set || !set.walls.length) { none++; console.log(`--   ${sig.padEnd(10)} no piece with walls (a bad orbifold, or a surface with no symmetry)`); continue; }
-  const rays = pieceRays(set.kind, set.p0, set.walls), endless = rays.filter((x) => !Number.isFinite(x)).length;
-  const openTo = openAngle(set.kind, set.p0, set.walls), moved = clockDist(set.kind, set.q, set.p0);
+  const rays = pieceRays(set.kind, set.p0, set.walls, edge), endless = rays.filter((x) => !Number.isFinite(x)).length;
+  const openTo = edge ? 0 : openAngle(set.kind, set.p0, set.walls), moved = clockDist(set.kind, set.q, set.p0);
   const finite = rays.filter(Number.isFinite), far = Math.min(set.kind === 'S' ? 0.9 * Math.PI : 3.5, Math.max(...finite, 0) || 1);
-  const top = Math.min(mostRoom(set, far), set.kind === 'H' ? 1 / 0.84 : set.kind === 'S' ? 1.05 / 0.84 : Infinity);
-  const share = Math.min(set.room, top) / top, own = Math.min(roomAt(set.kind, set.p0, set.walls, set.p0), top) / top;
+  const top = Math.min(mostRoom(set, far, edge), set.kind === 'H' ? 1 / 0.84 : set.kind === 'S' ? 1.05 / 0.84 : Infinity);
+  const share = Math.min(set.room, top) / top, own = Math.min(roomAt(set.kind, set.p0, set.walls, set.p0, edge), top) / top;
   // (how much of a flat piece a round of the scroll's reach covers: the piece is the part of the plane nearer p0 than any copy of it, and its area is read off a grid)
   let cover = null;
   if (set.kind === 'E' && !endless) {
     const fr = frameAt('E', set.p0), R = Math.max(...finite), G = 60;
     let inside = 0;
-    for (let i = -G; i <= G; i++) for (let j = -G; j <= G; j++) if (roomAt('E', set.p0, set.walls, [set.p0[0] + (i / G) * R, set.p0[1] + (j / G) * R, 1]) > 0) inside++;
+    for (let i = -G; i <= G; i++) for (let j = -G; j <= G; j++) if (roomAt('E', set.p0, set.walls, [set.p0[0] + (i / G) * R, set.p0[1] + (j / G) * R, 1], edge) > 0) inside++;
     cover = (Math.PI * set.r * set.r) / (inside * (R / G) * (R / G));
   }
   const closed = !(openTo >= ROOM_OPEN);
