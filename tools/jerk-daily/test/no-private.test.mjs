@@ -4,10 +4,10 @@
 // names, every device's adb serial and UDID, the `refuse` patterns, each at least MIN_PRIVATE_LEN characters long,
 // and the home folder. The last test reads that file when it exists, and scans every file git would commit (tracked,
 // and untracked files that are not ignored, so the tool's own files count before their first commit): any hit under
-// tools/jerk-daily/ fails, and a hit elsewhere fails unless it is one of the leaks the repository already held
-// (KNOWN_LEAKS: the iPad's UDID in two bench tools; scrubbing them is his decision). Where the file is absent (the
-// mini, a clone elsewhere) that test skips. The same scan gates every publish (lib/publish.mjs), tested here on
-// synthetic values.
+// tools/jerk-daily/ fails, and a hit elsewhere fails unless KNOWN_LEAKS names it (empty since Sat 12 Dec 2026, when the
+// iPads' UDIDs left the two bench tools). Where the file is absent (the mini, a clone elsewhere) that test skips, and
+// test/no-device-ids.test.js looks for the shapes of such values instead. The same scan gates every publish
+// (lib/publish.mjs), tested here on synthetic values.
 //
 // Nothing here prints a value: a hit is a file, a line and a key path. Every value in this file is synthetic
 // (SERIAL-TEST-*, a UDID of zeros, example-* names, /home/<someone> folders).
@@ -153,13 +153,16 @@ test('a binary file is searched byte for byte', () => {
   assert.deepEqual(scanBuffer(Buffer.alloc(0), needles), []);
 });
 
-test('the allowlist: a device UDID, in the two bench tools that published it before the dashboard came, and nothing under tools/jerk-daily', () => {
-  assert.deepEqual(KNOWN_LEAKS.map((k) => k.file), ['tools/perf/bench-ios.mjs', 'tools/perf/bench-safari.mjs']);
-  assert.ok(allowedLeak('tools/perf/bench-ios.mjs', 'devices.ipad.udid'));
-  assert.ok(allowedLeak('./tools/perf/bench-safari.mjs', 'devices.ipad.udid'));
-  assert.equal(allowedLeak('tools/perf/bench-ios.mjs', 'devices.pixel9.adbSerial'), null, 'a serial there still fails');
-  assert.equal(allowedLeak('tools/perf/bench-ios.mjs', 'home'), null);
-  assert.equal(allowedLeak('tools/perf/bench-desktop.mjs', 'devices.ipad.udid'), null, 'another file still fails');
+test('the allowlist is empty, and an entry is for one key in one file, never under tools/jerk-daily', () => {
+  assert.deepEqual(KNOWN_LEAKS, [], 'the two bench tools hold no UDID since Sat 12 Dec 2026: a new leak is mended, not listed');
+  assert.equal(allowedLeak('tools/perf/bench-ios.mjs', 'devices.ipad.udid'), null);
+  assert.equal(allowedLeak('./tools/perf/bench-safari.mjs', 'devices.ipad.udid'), null);
+  const one = [{ file: 'tools/perf/bench-ios.mjs', key: /^devices\.[^.]+\.udid$/, why: 'an entry of the old kind' }];
+  assert.ok(allowedLeak('tools/perf/bench-ios.mjs', 'devices.ipad.udid', one));
+  assert.ok(allowedLeak('./tools/perf/bench-ios.mjs', 'devices.ipad.udid', one));
+  assert.equal(allowedLeak('tools/perf/bench-ios.mjs', 'devices.pixel9.adbSerial', one), null, 'a serial there still fails');
+  assert.equal(allowedLeak('tools/perf/bench-ios.mjs', 'home', one), null);
+  assert.equal(allowedLeak('tools/perf/bench-desktop.mjs', 'devices.ipad.udid', one), null, 'another file still fails');
   assert.equal(OWN_TREE, 'tools/jerk-daily/');
   const anything = [{ file: 'tools/jerk-daily/lib/x.mjs', key: /./, why: 'an allowlist that names this tree' }];
   assert.equal(allowedLeak('tools/jerk-daily/lib/x.mjs', 'devices.ipad.udid', anything), null, 'never under tools/jerk-daily');
@@ -178,7 +181,7 @@ test('the scan of files: text and binary alike, a symlink not read twice, a file
   const { hits, scanned } = scanFiles(dir, ['tools/perf/bench-ios.mjs', 'tools/jerk-daily/a.mjs', 'blob.bin', 'clean.md', 'link.md', 'gone.md'], needles);
   assert.equal(scanned, 4, 'the symlink and the missing file are not read');
   assert.deepEqual(hits.map((h) => `${h.file}:${h.line} ${h.key} ${h.allowed ? 'allowed' : 'fails'}`), [
-    'tools/perf/bench-ios.mjs:2 devices.ipad.udid allowed',
+    'tools/perf/bench-ios.mjs:2 devices.ipad.udid fails',
     'tools/jerk-daily/a.mjs:3 devices.pixel9.adbSerial fails',
     'blob.bin:1 devices.pixel10.adbSerial fails',
   ]);

@@ -473,9 +473,9 @@ History: `{days: [{date, scope, devices: {<devKey>: {per1k, frames, verdict, sco
   - `scanText(text, needles) -> [{line, key}]`; `scanBuffer(buf, needles)` (a NUL in the first 8 KB: binary, searched
     as latin1); `scanFiles(root, files, needles, {allow}) -> {hits: [{file, line, key, allowed}], scanned}` (regular
     files only, symlinks skipped).
-  - `KNOWN_LEAKS`, `allowedLeak(file, key)`: the iPad UDID Orbiflow published before this tool came, in
-    `tools/perf/bench-ios.mjs` and `tools/perf/bench-safari.mjs`, allowed for a device UDID only. Nothing under
-    `OWN_TREE` (`tools/jerk-daily/`) is ever allowed.
+  - `KNOWN_LEAKS`, `allowedLeak(file, key)`: the leaks the scan excuses, each for one key in one file; none since
+    Sat 12 Dec 2026 (until then the iPad UDIDs of `tools/perf/bench-ios.mjs` and `tools/perf/bench-safari.mjs`).
+    Nothing under `OWN_TREE` (`tools/jerk-daily/`) is ever allowed.
   - `leakWords(leaks)`: "index.html:12 devices.pixel9.adbSerial, …".
 
 ## run.mjs

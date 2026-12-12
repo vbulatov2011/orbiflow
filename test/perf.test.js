@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import zlib from 'node:zlib';
 
 import {
@@ -26,9 +27,11 @@ import {
   liveHotspotsToScenarios,
 } from '../tools/perf/eval-fleet.mjs';
 import {
-  KNOWN_IPADS,
+  IPAD_ALIASES,
+  ipadAliasOf,
   parseDevicectlDevices,
   parseDevicectlLockState,
+  resolveTargetDevice,
   assertIosDeviceReady,
 } from '../tools/perf/bench-ios.mjs';
 import { assertSafariTargetReady } from '../tools/perf/bench-safari.mjs';
@@ -600,11 +603,13 @@ test('overnight/lab traces & eval-fleet cover zoomed views, 4x ghosting, 8x/16x 
 // ---- QUEUE #8: Device tools refuse locked or unknown devices with mocked device responses ----
 
 test('QUEUE #8: bench-ios & bench-safari refuse locked, unknown, unavailable, or unverified iOS devices', () => {
+  // (ids of no device: the real ones never stand here, and the aliases are read off the model)
+  const M1 = '0000AAAA-00000000000000A1', M4 = '0000AAAA-00000000000000A4';
   const sampleTable = [
     'Name       Hostname                  Identifier                             State                 Model',
     '--------   -----------------------   ------------------------------------   -------------------   ------------------------',
-    `Y-Pad      y-pad.local               ${KNOWN_IPADS.m1.udid}                 available (paired)    iPad Pro (M1)`,
-    `Y-Pad (2)  y-pad-2.local             ${KNOWN_IPADS.m4.udid}                 unavailable           iPad Pro 13-inch (M4)`,
+    `Y-Pad      y-pad.local               ${M1}              available (paired)    iPad Pro (M1)`,
+    `Y-Pad (2)  y-pad-2.local             ${M4}              unavailable           iPad Pro 13-inch (M4)`,
     'SimPad     sim.local                 AAAAAAAA-1111222233334444              shutdown (simulated)  iPad Air',
   ].join('\n');
 
@@ -624,7 +629,8 @@ test('QUEUE #8: bench-ios & bench-safari refuse locked, unknown, unavailable, or
     throw new Error(`unexpected ${args.join(' ')}`);
   };
   const ready = assertIosDeviceReady('m1', { execFn: mockExecUnlocked });
-  assert.equal(ready.deviceInfo.udid, KNOWN_IPADS.m1.udid);
+  assert.equal(ready.deviceInfo.udid, M1);
+  assert.equal(ready.deviceInfo.alias, 'm1');
   assert.equal(ready.lockInfo.locked, false);
 
   // Refuses locked device
@@ -670,6 +676,66 @@ test('QUEUE #8: bench-ios & bench-safari refuse locked, unknown, unavailable, or
     () => assertSafariTargetReady('unknown-ipad-udid', { execFn: mockExecUnlocked }),
     /Refused unknown iOS device/,
   );
+});
+
+test('the bench finds m1 and m4 by their chip in the device list, and no id of a device stands in the tools', () => {
+  // the models as `xcrun devicectl list devices` writes them, with Apple's own model ids
+  for (const [model, alias] of [
+    ['iPad Pro (12.9-inch) (5th generation) (iPad13,11)', 'm1'], ['iPad Pro (11-inch) (3rd generation) (iPad13,4)', 'm1'],
+    ['iPad Pro (M1)', 'm1'], ['iPad Air (5th generation) (iPad13,16)', 'm1'],
+    ['iPad Pro (12.9-inch) (5th generation)', 'm1'], ['iPad Pro 11-inch (3rd generation)', 'm1'],     // (a list with no model ids)
+    ['iPad Pro (12.9-inch) (3rd generation)', null], ['iPad Pro (11-inch) (4th generation)', null], ['iPad (5th generation)', null],
+    ['iPad Pro 13-inch (M4) (iPad16,6)', 'm4'], ['iPad Pro 11-inch (M4) (iPad16,3)', 'm4'],
+    ['iPad mini (A17 Pro) (iPad16,1)', null], ['iPad Air (4th generation) (iPad13,1)', null], ['iPad (10th generation) (iPad13,18)', null],
+    ['iPhone 16 Pro (iPhone17,1)', null], ['iPad Pro (12.9-inch) (6th generation) (iPad14,5)', null], ['', null], [undefined, null],
+  ]) assert.equal(ipadAliasOf(model), alias, `${model}`);
+  assert.deepEqual(Object.keys(IPAD_ALIASES), ['m4', 'm1']);
+  for (const k of Object.values(IPAD_ALIASES)) assert.equal(k.udid, undefined, `${k.alias} carries no id`);
+
+  const head = [
+    'Name      Hostname                  Identifier                            State                Model',
+    '-------   -----------------------   -----------------------------------   ------------------   --------------------------------------------------',
+  ];
+  const line = (name, id, state, model) => `${name.padEnd(10)}${`${name}.local`.padEnd(26)}${`${id} (UDID)`.padEnd(38)}${state.padEnd(21)}${model}`;
+  const table = (...rows) => [...head, ...rows.map((r) => line(...r))].join('\n');
+  const A = '0000AAAA-00000000000000A1', B = '0000AAAA-00000000000000B1', C = '0000AAAA-00000000000000C4';
+  const oldPro = 'iPad Pro (12.9-inch) (5th generation) (iPad13,11)', newPro = 'iPad Pro 13-inch (M4) (iPad16,6)';
+  const deps = (t) => ({ listDevices: () => ({ ok: true, error: null, devices: parseDevicectlDevices(t) }) });
+
+  const both = table(['one', A, 'available (paired)', oldPro], ['two', C, 'available (paired)', newPro]);
+  assert.equal(resolveTargetDevice('m1', deps(both)).udid, A);
+  assert.equal(resolveTargetDevice('M4', deps(both)).udid, C);
+  assert.equal(resolveTargetDevice(A, deps(both)).udid, A, 'an id still goes in as it is');
+  assert.equal(resolveTargetDevice('two', deps(both)).udid, C, 'and so does a name');
+  assert.equal(resolveTargetDevice('', deps(both)).udid, C, 'with none named, the M4 first');
+  assert.equal(resolveTargetDevice('', deps(table(['one', A, 'available (paired)', oldPro], ['two', C, 'unavailable', newPro]))).udid, A);
+
+  // two of one chip: the one that can be used; a chip that is not listed is refused, and never driven under its alias
+  assert.equal(resolveTargetDevice('m1', deps(table(['old', B, 'unavailable', oldPro], ['one', A, 'available (paired)', oldPro]))).udid, A);
+  const none = resolveTargetDevice('m4', deps(table(['one', A, 'available (paired)', oldPro])));
+  assert.equal(none.state, 'unknown');
+  assert.equal(none.isAvailable, false);
+  assert.throws(() => assertIosDeviceReady('m4', { ...deps(table(['one', A, 'available (paired)', oldPro])), checkLock: () => ({ checked: true, locked: false, raw: '' }) }),
+    /Refused unknown iOS device "m4"/);
+  assert.throws(() => resolveTargetDevice('', deps(table(['one', A, 'unavailable', oldPro]))), /m4 \(iPad Pro \(M4\)\): not listed \| m1 \(iPad Pro \(M1\)\): unavailable/);
+  // a simulator of the same model is no alias of his iPad
+  const sim = parseDevicectlDevices(table(['sim', B, 'shutdown (simulated)', newPro]));
+  assert.equal(sim[0].alias, null);
+
+  // the list with no table (a layout devicectl may take later): the line itself says the model
+  const loose = parseDevicectlDevices(`one  one.local  ${A} (UDID)  available (paired)  ${oldPro}`);
+  assert.equal(loose.length, 1);
+  assert.equal(loose[0].alias, 'm1');
+  assert.equal(loose[0].model, oldPro);
+
+  // the Safari bench drives the id of the list, never the alias
+  const ready = assertSafariTargetReady('m1', { ...deps(both), checkLock: () => ({ checked: true, locked: false, raw: '' }) });
+  assert.equal(ready.deviceInfo.udid, A);
+  for (const f of ['../tools/perf/bench-ios.mjs', '../tools/perf/bench-safari.mjs']) {
+    const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /[0-9A-F]{8}-[0-9A-F]{16}/i, `${f} holds no id`);
+  }
+  assert.match(fs.readFileSync(new URL('../tools/perf/bench-safari.mjs', import.meta.url), 'utf8'), /iosUdid = target \? target\.deviceInfo\.udid : null/);
 });
 
 test('QUEUE #8: bench-android & sync-android refuse locked, unknown, offline, or unauthorized Android devices', () => {

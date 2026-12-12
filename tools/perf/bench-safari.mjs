@@ -33,17 +33,6 @@ const PKG_ROOT = path.resolve(HERE, '../..');
 const DEFAULT_HTML = path.join(PKG_ROOT, 'docs/index.html');
 const PERF_SRC = path.join(PKG_ROOT, 'src/perf.js');
 
-export const KNOWN_IOS_UDIDS = {
-  m1: '00008103-000938423607001E',
-  m4: '00008132-0006315A01C3001C',
-};
-
-function resolveIosUdid(spec) {
-  if (!spec) return null;
-  const s = String(spec).trim();
-  return KNOWN_IOS_UDIDS[s.toLowerCase()] || s;
-}
-
 function detectLanIp() {
   const ifaces = os.networkInterfaces();
   const candidates = [];
@@ -965,11 +954,13 @@ function activateSafariMac() {
   } catch {}
 }
 
-/** Refuse locked, unknown, or unavailable iOS target when `--ios-udid` is specified. */
+/**
+ * Refuse locked, unknown, or unavailable iOS target when `--ios-udid` is specified. `m1` and `m4` are found by their
+ * chip in this Mac's own device list (bench-ios.mjs `IPAD_ALIASES`); the id to drive is `deviceInfo.udid`.
+ */
 export function assertSafariTargetReady(iosUdidSpec, deps = {}) {
-  if (!iosUdidSpec) return null;
-  const udid = resolveIosUdid(iosUdidSpec);
-  return assertIosDeviceReady(udid, deps);
+  const spec = String(iosUdidSpec || '').trim();
+  return spec ? assertIosDeviceReady(spec, deps) : null;
 }
 
 /** Run Safari WebKit/Metal benchmarks across resolved traces and return structured report. */
@@ -978,8 +969,8 @@ export async function runSafariBench(opts = {}) {
   const traces = resolveSafariTraces(opts.trace || 'core');
   const stepped = !!opts.stepped;
   const gpuFrame = stepped ? (opts.noGpu ? false : true) : !!opts.gpuFrame;
-  const iosUdid = resolveIosUdid(opts.iosUdid);
-  assertSafariTargetReady(iosUdid, opts.deviceDeps);
+  const target = assertSafariTargetReady(opts.iosUdid, opts.deviceDeps);
+  const iosUdid = target ? target.deviceInfo.udid : null;
   const serveHost = opts.host || (iosUdid ? detectLanIp() : '127.0.0.1');
   const bindHost = iosUdid ? '0.0.0.0' : '127.0.0.1';
   const activate = iosUdid ? false : (opts.activate !== undefined ? !!opts.activate : !stepped);

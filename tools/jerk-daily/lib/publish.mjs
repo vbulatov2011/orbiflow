@@ -51,16 +51,11 @@ export const MIN_PRIVATE_LEN = 6;
 // The repository's own tree: a hit here always fails, whatever the allowlist says.
 export const OWN_TREE = 'tools/jerk-daily/';
 
-// The leaks already public in this repository before the dashboard came into it (DESIGN-v3 §9): the iPad's UDID in
-// two bench tools (bench-ios.mjs at :33 and :39, bench-safari.mjs at :36-37 when this was written). Scrubbing them,
-// from the tree and from its history, is his decision (§13, decision 7). Each is allowed for a device UDID only and
-// only in its own file, so a serial or a host written there later still fails.
-export const KNOWN_LEAKS = Object.freeze([
-  Object.freeze({ file: 'tools/perf/bench-ios.mjs', key: /^devices\.[^.]+\.udid$/,
-    why: 'the iPad UDID orbiflow published before the dashboard came; scrubbing it is his decision 7' }),
-  Object.freeze({ file: 'tools/perf/bench-safari.mjs', key: /^devices\.[^.]+\.udid$/,
-    why: 'the iPad UDID orbiflow published before the dashboard came; scrubbing it is his decision 7' }),
-]);
+// The leaks this repository is known to hold, each {file, key, why}: none since Sat 12 Dec 2026. Until then two bench
+// tools held the iPads' UDIDs (bench-ios.mjs and bench-safari.mjs; they read the device list of the Mac they run on
+// now), and were allowed here for a device UDID only. The commits before that day still hold the two ids: rewriting
+// a public history is his decision (§13, decision 7). An entry here is for one key in one file, never a whole file.
+export const KNOWN_LEAKS = Object.freeze([]);
 
 // A home folder inside a path value: a macOS or Linux home (the folder named after the user under Users or home).
 const HOME_IN = /(?:^|[^\w.~-])(\/(?:Users|home)\/[^/\s'"`:;,]+)/g;

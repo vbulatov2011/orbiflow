@@ -281,8 +281,9 @@ message says so.
 - **The ghost targets** (`devices[].ghostTarget` in `config.json`, not set there yet, so `lib/score.mjs`
   `GHOST_TARGETS` gives them). Provisional: on the laptop 0 ghost frames in 1,000 for green and 2 for red; on every
   other device 5 and 20.
-- **The known leaks** (`KNOWN_LEAKS` in `lib/publish.mjs`): scrub them, from the tree and its history, or not.
-  `test/no-private.test.mjs` allows those files, and nothing else.
+- **The two iPad ids in the repository's history.** The tree holds none since Sat 12 Dec 2026 (two bench tools had
+  them; `KNOWN_LEAKS` in `lib/publish.mjs` is empty now, so the scan excuses nothing). The commits before that day still
+  hold them, here and in `animated-groups-fable`: rewriting a public history, or leaving it.
 
 ## How he stops it
 
@@ -479,7 +480,7 @@ this repository, which is public. `run.mjs` reads it as `config.private`.
   - Shorter values are skipped and said so: the two host names are words of 2 and 4 letters that stand in dozens of
     files as ordinary words.
   - A hit names the file, the line and the key, never the value. Any hit under `tools/jerk-daily/` fails. A hit
-    elsewhere fails unless it is on `KNOWN_LEAKS` (`lib/publish.mjs`), the leaks that predate this tool.
+    elsewhere fails unless it is on `KNOWN_LEAKS` (`lib/publish.mjs`), which is empty since Sat 12 Dec 2026.
 - **The check before a publish.** The same scan runs over `out/index.html`, and over the words sent with it (the
   headline, the title), before anything is sent, a dry run included. A hit refuses the publish, naming where and which
   key.

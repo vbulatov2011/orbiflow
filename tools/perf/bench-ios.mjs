@@ -27,20 +27,22 @@ import { computeSkipStats, summarizeSamples, getInPageProbeBootstrap, round2, ro
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(HERE, '../..');
 
-export const KNOWN_IPADS = {
-  m4: {
-    alias: 'm4',
-    udid: '00008132-0006315A01C3001C',
-    name: 'Y-Pad (2)',
-    model: 'iPad Pro 13-inch (M4)',
-  },
-  m1: {
-    alias: 'm1',
-    udid: '00008103-000938423607001E',
-    name: 'Y-Pad',
-    model: 'iPad Pro (M1, iPad13,11)',
-  },
-};
+// His two iPads by the chip in them: `m4` and `m1` are read off the model column of the device list of the Mac that
+// runs the bench, and the id comes from that list too. No id of a device stands in this repository: it is public
+// (AGENTS.md, "No private value in the repository"). An id of your own goes in as `--udid <UDID>`.
+export const IPAD_ALIASES = Object.freeze({
+  m4: Object.freeze({ alias: 'm4', model: 'iPad Pro (M4)', is: /\bM4\b|\biPad16,[3-6]\b/i }),
+  // (the M1 iPads carry a generation in their name, not the chip)
+  m1: Object.freeze({ alias: 'm1', model: 'iPad Pro (M1)',
+    is: /\bM1\b|\biPad13,(?:[4-9]|1[01]|1[67])\b|\biPad Pro\b.*?(?:\b12\.9-inch\b.*?\b5th|\b11-inch\b.*?\b3rd) generation\b/i }),
+});
+
+/** The alias of a device by its model, as `xcrun devicectl` names it: 'm4', 'm1' or null. */
+export function ipadAliasOf(model) {
+  const s = String(model || '');
+  const hit = Object.values(IPAD_ALIASES).find((k) => k.is.test(s));
+  return hit ? hit.alias : null;
+}
 
 // ---- Jets + Core priority scenarios (aligned with traces.mjs & live Android/iPad suites) ----
 
@@ -365,20 +367,18 @@ export function parseDevicectlDevices(out) {
       const isSimulated = /simulated/i.test(reality) || /shutdown/i.test(state);
       const isPhysical = /physical/i.test(reality) || (!isSimulated && /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}$/.test(udid));
       const isAvailable = /^(available|connected)\b/i.test(state);
-      const isIpad = /ipad/i.test(model) || /pad/i.test(name)
-        || udid === KNOWN_IPADS.m4.udid || udid === KNOWN_IPADS.m1.udid;
-      const known = Object.values(KNOWN_IPADS).find((k) => k.udid.toUpperCase() === udid.toUpperCase()) || null;
+      const isIpad = /ipad/i.test(model) || /pad/i.test(name);
       devices.push({
         udid,
         name,
         hostname: row.hostname || '',
         state,
-        model: model || (known ? known.model : 'iPadOS device'),
+        model: model || 'iPadOS device',
         reality: reality || (isPhysical ? 'physical' : isSimulated ? 'simulated' : ''),
         isPhysical,
         isAvailable,
         isIpad,
-        alias: known ? known.alias : null,
+        alias: isSimulated ? null : ipadAliasOf(model),
         deviceLine: line.trim(),
       });
     }
@@ -388,20 +388,19 @@ export function parseDevicectlDevices(out) {
       const m = /([0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{40})\s+\(UDID\)/.exec(line);
       if (!m) continue;
       const udid = m[1];
-      const known = Object.values(KNOWN_IPADS).find((k) => k.udid.toUpperCase() === udid.toUpperCase()) || null;
       const isAvailable = /\b(available|connected)\b/i.test(line);
       const isSimulated = /\bsimulated\b/i.test(line);
       devices.push({
         udid,
-        name: known ? known.name : '',
+        name: '',
         hostname: '',
         state: isAvailable ? 'available' : 'unavailable',
-        model: known ? known.model : (line.includes('iPad') ? 'iPad' : 'iPadOS device'),
+        model: (/iPad[^|]*?(?=\s{2,}|$)/.exec(line) || ['iPadOS device'])[0].trim(),
         reality: isSimulated ? 'simulated' : 'physical',
         isPhysical: !isSimulated,
         isAvailable,
-        isIpad: /ipad|pad/i.test(line) || !!known,
-        alias: known ? known.alias : null,
+        isIpad: /ipad|pad/i.test(line),
+        alias: isSimulated ? null : ipadAliasOf(line),
         deviceLine: line.trim(),
       });
     }
@@ -430,14 +429,18 @@ export function resolveTargetDevice(udidArg, { listDevices = () => listDevicectl
 
   if (udidArg) {
     const low = String(udidArg).trim().toLowerCase();
-    const shortcut = KNOWN_IPADS[low] || null;
-    const wantedUdid = shortcut ? shortcut.udid : String(udidArg).trim();
-    const found = byUdid.get(wantedUdid.toUpperCase())
-      || probe.devices.find((d) => d.name.toLowerCase() === low || d.udid.toLowerCase().includes(low));
+    const shortcut = Object.hasOwn(IPAD_ALIASES, low) ? IPAD_ALIASES[low] : null;
+    const wantedUdid = String(udidArg).trim();
+    // (two of one chip: the one that can be used, then the first listed)
+    const ofChip = shortcut ? probe.devices.filter((d) => d.alias === shortcut.alias && d.isPhysical) : [];
+    const found = shortcut
+      ? ofChip.find((d) => d.isAvailable) || ofChip[0] || null
+      : byUdid.get(wantedUdid.toUpperCase())
+        || probe.devices.find((d) => d.name.toLowerCase() === low || d.udid.toLowerCase().includes(low));
     if (found) {
       return {
         udid: found.udid,
-        name: found.name || (shortcut ? shortcut.name : ''),
+        name: found.name || '',
         model: found.model || (shortcut ? shortcut.model : 'iPadOS device'),
         state: found.state,
         isPhysical: found.isPhysical,
@@ -451,7 +454,7 @@ export function resolveTargetDevice(udidArg, { listDevices = () => listDevicectl
     }
     return {
       udid: wantedUdid,
-      name: shortcut ? shortcut.name : '',
+      name: '',
       model: shortcut ? shortcut.model : 'iPadOS device',
       state: 'unknown',
       isPhysical: false,
@@ -469,15 +472,15 @@ export function resolveTargetDevice(udidArg, { listDevices = () => listDevicectl
   }
   const availablePhysical = probe.devices.filter((d) => d.isPhysical && d.isAvailable);
   const availableIpads = availablePhysical.filter((d) => d.isIpad);
-  const chosen = availableIpads.find((d) => d.udid.toUpperCase() === KNOWN_IPADS.m4.udid.toUpperCase())
-    || availableIpads.find((d) => d.udid.toUpperCase() === KNOWN_IPADS.m1.udid.toUpperCase())
+  const chosen = availableIpads.find((d) => d.alias === 'm4')
+    || availableIpads.find((d) => d.alias === 'm1')
     || availableIpads[0]
     || availablePhysical[0];
 
   if (!chosen) {
-    const knownSummary = Object.values(KNOWN_IPADS).map((k) => {
-      const seen = byUdid.get(k.udid.toUpperCase());
-      return `${k.alias} (${k.name}, ${k.udid}): ${seen ? seen.state : 'not listed'}`;
+    const knownSummary = Object.values(IPAD_ALIASES).map((k) => {
+      const seen = probe.devices.find((d) => d.alias === k.alias);
+      return `${k.alias} (${k.model}): ${seen ? seen.state : 'not listed'}`;
     });
     const others = probe.devices
       .filter((d) => d.isPhysical && !d.alias)

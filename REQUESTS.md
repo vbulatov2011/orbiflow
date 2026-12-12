@@ -4167,3 +4167,37 @@ the disc outside the pattern at the end, on every closed tile of its list, and n
 after the step, `2223` after it, the option on `3333` in the half-plane, on `532`, and with the scissors on.
 
 **Not tried.** His devices; WebKit; a hand.
+
+**Live**, Sat 12 Dec 2026, 13:06: build `18d7f19` (the stamp is `4e9064c`) on GitHub Pages and on Spacesheep
+(version `84022441a9de`), opened there at the iPad's and the Pixel 10's sizes. The strip under the half-plane of
+`3333`: 0.0 px in four of four. Inside the disc's circle on `∗642`, before and after the last step, the ground
+showed at 156 places of 360 and then at none (Pages) and at 79 and then none (Spacesheep) at the iPad's size, 35
+and then none on the phone (Pages). With the option the picture is the whole window on both hosts, the field at its
+top right. `node tools/telemetry-hosts.mjs`: both hosts report as Orbiflow, from this build.
+
+## Sat 12 Dec 2026, 12:32, dictated in a session: what the Hub lists as unresolved
+
+> Look at the current state of army flow in thHub. Find any unresolved issues and continue fixing them.
+> https://spacesheep.dev/@yaroslavvb/orbiflow-hub#log
+
+("Army flow in thHub" is Orbiflow in the Hub: the page he links.)
+
+**The class.** Everything the Hub, `QUEUE.md`, this file and the survey of the interface (Sat 12 Dec) hold open: the
+notes of Fri 11 Dec with nothing built, the Hub's "Next" list and its known problems. What waits for a decision of
+his stays a question. Each note's own entry has what was built for it; here is what had no entry.
+
+**The collector's delete and rename calls take a key.** They took none, and the collector's address is in this page's
+source, so anyone could have erased the record that his notes are checked against. Both now refuse a call without the
+key (in `animated-groups-fable`, `standalone/fenchel-nielsen-telemetry`, commit `eb9e68c1`, deployed Sat 12 Dec). The
+key is in the login Keychain of the mini, as `orbiflow-telemetry-write-key`; the dashboard asks for it once in a
+browser and keeps it there. Reporting and reading take no key, as before. On the live collector: deleting and renaming
+without a key and with a wrong one answer 401, with the key and no such device 404; nothing was deleted, and the
+counts were the same after as before.
+
+**No identifier of a device in the public tree.** Two bench tools held the hardware ids of his two iPads
+(`tools/perf/bench-ios.mjs`, `tools/perf/bench-safari.mjs`). `m1` and `m4` are now found by their chip in the device
+list of the Mac that runs the bench, and no id is written down; the list of excused leaks in `tools/jerk-daily` is
+empty; and `test/no-device-ids.test.js` looks through every file for the shape of such an id, or of a name or an
+address on his private network, on every machine. The commits before this one still hold the two ids: rewriting a
+public history is his to decide. Not tried: the bench on an iPad, or on a Mac whose Xcode lists one (the mini has no
+`devicectl`); the list is a made-up one in the tests, with Apple's own names of the models.
