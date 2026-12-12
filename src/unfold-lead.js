@@ -1,14 +1,14 @@
-// unfold-lead.js — where a point of The Folding's closed surface starts on the page's figure, for the four flat
+// unfold-lead.js — where a point of The Folding's closed surface starts on the page's figure, for the five flat
 // surfaces whose figure is not a ball of cone points or a plate: the tube (**), the Möbius band (*x), the ball with a
-// handle (o) and the ball with two cone points and a mirror's neck (22*). Pure: no DOM, no WebGL.
+// handle (o) and the balls with two cone points and a mirror's neck (22*) or cross-cap (22x). Pure: no DOM, no WebGL.
 //
 // His words, 10 Dec 2026: "Some of the wallpaper groups: the transition is a little clunky. Make the transition
-// better." Until then these four went from the page's figure to The Folding's by a fade: two different shapes, one
+// better." Until then the first four went from the page's figure to The Folding's by a fade: two different shapes, one
 // through the other, for a second and a half. Here each gets a motion, as the pillows and the plates have: every
 // point of the sheet starts on the page's own figure and travels straight to where The Folding has it.
 //
 // Each plan answers, for unfold.js's placeOnFigure:
-//   kind    the name of the motion ('tube', 'band', 'handle', 'pouch')
+//   kind    the name of the motion ('tube', 'band', 'handle', 'pouch', 'crosscap')
 //   turn    how The Folding's world is to stand in the picture's plane for this figure (radians), or undefined to
 //           keep the stand-in's
 //   match   Map: a class of marked points -> the page's feature it is, where the plan decides it (the pouch)
@@ -30,7 +30,7 @@
 // (R + h (1 - g / th0)^1.5 at the angle g from its axis): both are repeated here, and test/unfold-lead.test.js holds
 // them to the page's own numbers.
 
-import { MOBIUS_TILT, MOBIUS_FLARE } from './gl3-mesh.js';
+import { MOBIUS_TILT, MOBIUS_FLARE, crosscapPoint, CROSSCAP_ANGLE_POWER } from './gl3-mesh.js';
 
 export { MOBIUS_TILT, MOBIUS_FLARE };
 
@@ -393,8 +393,58 @@ function pouchPlan(scene, pose, feats) {
   };
 }
 
+// ---- 22× : a ball with two spikes and a pinched cap -------------------------------------------------------------------
+
 /**
- * The plan of the first leg's motion for a flat surface that rolls shut or keeps a mouth, or null.
+ * His note of Fri 11 Dec, 18:27, on the first moments of 22×.
+ * Both figures have a line of self-intersection. On The Folding's closed Pocket it runs along y, with
+ * x = z = 0 in the normalised coordinates of folds/crosscap.js. The ends x = ±1, y = 1 are the cones.
+ * Use the direction around that line as longitude about the cap, and measure latitude from a point
+ * between the cleft and the edge joining the two cones. This keeps the sheet on the corresponding side
+ * of the ball throughout the motion. The two pinches and both cone points have the same start as on
+ * the Surface, and the two lips of the Pocket meet along exactly the cap's double line.
+ */
+function crosscapPlan(scene, pose) {
+  const ball = pose.pieces.length === 1 ? pose.pieces[0] : null;
+  const fold = scene.fold.homeFold || scene.fold, f = fold.frame, map = fold.finalMap;
+  if (!ball || !ball.ends || ball.ends.length !== 3 || !f || !map || map.design !== 'cleft') return null;
+  const cap = ball.ends.find((e) => e.kind === 'cross'), spikes = ball.ends.filter((e) => e.kind === 'spike' && !e.cusp);
+  if (!cap || !cap.front || spikes.length !== 2 || Math.abs(cap.dir[1]) > 1e-6 || cap.front[1] < 0.99999) return null;
+  const axis = cap.dir, across = [axis[2], 0, -axis[0]], along = spikes.map((e) => dot(e.dir, across));
+  if (along[0] * along[1] >= 0 || spikes.some((e) => Math.abs(e.dir[1]) > 1e-6 || dot(e.dir, axis) >= 0)) return null;
+  const right = along[0] > 0 ? spikes[0] : spikes[1], left = right === spikes[0] ? spikes[1] : spikes[0];
+  const tilt = (e) => -Math.abs(dot(e.dir, across)) / dot(e.dir, axis);
+  const kRight = tilt(right), kLeft = tilt(left);
+  const match = new Map(scene.cones.map((c) => [c.cls, (c.p[0] < f.xc ? left : right).f]));
+  const reach = ballReach({ R: ball.R, ends: spikes }), atCap = crosscapPoint(ball, cap);
+  return {
+    kind: 'crosscap', match,
+    make() {
+      return (x, y, z, sd, out) => {
+        const X = (x - f.xc) / f.hx, Y = (y - f.yc) / f.hy, Z = z / (f.hz * map.gamma);
+        const r = Math.hypot(X, Z);
+        if (r < 1e-6 && Y < 0.5 * (1 + map.mu)) {
+          // On the pinched line longitude is lost. Y / mu is the square of its cosine.
+          return atCap(0, Math.acos(Math.sqrt(clampNum(Y / map.mu, 0, 1))), out);
+        }
+        const cs = r ? Z / r : 0, sn = r ? X / r : 1;
+        // At this longitude the cleft begins at Y = mu cos². Choose the slope on each
+        // side so that the ray through its cone (r = Y = 1) points along that spike.
+        const mid = 0.5 * (1 + map.mu * cs * cs), slope = 0.5 * ((1 + sn) * kRight + (1 - sn) * kLeft);
+        const a = Math.atan2(r * slope * (1 - mid), mid - Y);
+        if (a < cap.thB) return atCap(Math.pow(a / cap.thB, 1 / CROSSCAP_ANGLE_POWER), Math.atan2(-sn, cs), out);
+        const ca = Math.cos(a), sa = Math.sin(a);
+        for (let i = 0; i < 3; i++) out[i] = ca * axis[i] + sa * (i === 1 ? cs : sn * across[i]);
+        const rad = reach(out);
+        for (let i = 0; i < 3; i++) out[i] = ball.c[i] + rad * out[i];
+        return out;
+      };
+    },
+  };
+}
+
+/**
+ * The plan of the first leg's motion for a flat surface that rolls shut, keeps a mouth or has a cross-cap.
  *   scene  unfold.js's scene, mapped closed (t = 1);   pose, feats   the page's figure
  */
 export function leadPlan(scene, pose, feats) {
@@ -404,6 +454,7 @@ export function leadPlan(scene, pose, feats) {
     if (fold === 'cylinder') return tubePlan(scene, pose);
     if (fold === 'mobius') return bandPlan(scene, pose);
     if (fold === 'torus') return handlePlan(scene, pose);
+    if (fold === 'crosscap') return crosscapPlan(scene, pose);
     if (fold === 'hinge') return pouchPlan(scene, pose, feats);
   } catch { /* a figure this was not written for: no motion */ }
   return null;

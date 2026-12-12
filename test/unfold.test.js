@@ -27,8 +27,8 @@ const finite = (a) => { for (let i = 0; i < a.length; i++) if (!Number.isFinite(
 // ---- for the page's look and the first leg (his notes of Sun 6 Dec 2026) -------------------------------------------
 /** The ball with spikes that becomes the pillow. */
 const MORPH = ['2222', '333', '442', '632'];
-/** The tube, the band, the ball with a handle and the pouch: each sheet starts on its figure too (Thu 10 Dec 2026, unfold-lead.js). The two that are left, xx and 22x, are faded to. */
-const ROLL = { '**': 'tube', '*x': 'band', o: 'handle', '22*': 'pouch' };
+/** These sheets start on their own figures (unfold-lead.js). The Klein bottle still fades in. */
+const ROLL = { '**': 'tube', '*x': 'band', o: 'handle', '22*': 'pouch', '22x': 'crosscap' };
 /** The colours page.js hands the Surface's stage by day. */
 const THEME = { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16] };
 /** The room the view asks round the picture on a desk (unfoldview.js, roomWanted). */
@@ -326,7 +326,7 @@ test('the first leg: The Folding\'s surface stands on the page\'s figure, corner
     assert.ok(finite(S.pos), id);
     for (const c of S.cones) {
       const f = pl.match.get(c.cls), w = pl.toWorld(c.p);
-      if (want === 'morph' || want === 'pouch') {
+      if (want === 'morph' || want === 'pouch' || want === 'crosscap') {
         const e = one.ends.find((x) => x.kind === 'spike' && x.f === f);
         assert.ok(e && dist3(w, e.tip) < 1e-4 * one.R, `${id}: a corner starts on the tip of its spike`);
       } else if (want === 'cone-plate') {

@@ -756,6 +756,7 @@ export function placeOnFigure(scene, fig) {
     for (const c of scene.creases) sets.push(pair(c.out, () => c.cell));
     for (const c of scene.cuts) sets.push(pair(c.out, (i) => (c.cells ? c.cells[i] : -1)));
     for (const c of scene.cones) sets.push(pair(c.p, () => c.cell));
+    for (const a of scene.axis || []) sets.push(pair(a, () => -1));
     return sets;
   };
   const worldFromPlate = (baseC, u, v, h, out = [0, 0, 0]) => {
@@ -1019,6 +1020,8 @@ export function placeOnFigure(scene, fig) {
     if (!startW) return base;
     const W0 = [0, 0, 0];
     sim.sets = makeStartSets((x, y, sd, out, z) => sim.toFold(startW(x, y, z, sd, W0), out));
+    // mapUnfold builds new double lines at every t. Keep the ones paired with the first leg for a scrub back.
+    if (scene.axis?.length) sim.axis = scene.axis;
     return sim;
   }
   const f = M.fit, o = ball ? ball.c : plate.c;
@@ -1119,6 +1122,7 @@ export function leadLook(place, w) {
 export function mapLead(scene, place, w) {
   if (scene.t !== 1) mapUnfold(scene, 1);                                    // (the lines' looks, the count of bad points: the folded scene's)
   if (!place || !place.sets) return scene;
+  if (place.axis) scene.axis = place.axis;
   const s = leadLook(place, w).shape;
   for (const set of place.sets) {
     const { arr, from, to } = set;

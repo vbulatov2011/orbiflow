@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { buildUnfold, mapUnfold, placeOnFigure, mapLead, leadLook, leadSecondsOf, LEAD_SECONDS } from '../src/unfold.js';
 import { neckProfile, ballReach, leadPlan, MOBIUS_TILT, MOBIUS_FLARE } from '../src/unfold-lead.js';
 import { makeModel, piecesOf, cutsOf, featuresOf } from '../src/model.js';
+import { rangeEuclid, setLengthEuclid } from '../src/euclidean.js';
 import { build, pose } from '../src/figure.js';
 
-const KIND = { '**': 'tube', '*x': 'band', o: 'handle', '22*': 'pouch' };
+const KIND = { '**': 'tube', '*x': 'band', o: 'handle', '22*': 'pouch', '22x': 'crosscap' };
 const cache = new Map();
 /** A flat surface's scene, the page's figure of it and its place on that figure. */
 const of = (id) => {
@@ -70,7 +71,7 @@ test('a neck\'s profile: the ball\'s radius at its foot, the rim at its rim, and
   assert.equal(ballReach(of('22x').fig.pose.pieces[0]), null, 'a cross-cap');
 });
 
-test('the four surfaces that rolled in by a fade now move: tube, band, handle, pouch; the two that pass through themselves still fade', () => {
+test('the tube, band, handle, pouch and cross-cap move, the Klein bottle fades', () => {
   for (const [id, kind] of Object.entries(KIND)) {
     const { S, pl } = of(id);
     assert.equal(pl.kind, kind, id);
@@ -78,7 +79,7 @@ test('the four surfaces that rolled in by a fade now move: tube, band, handle, p
     assert.ok(pl.sets && pl.sets[0].arr === S.pos && pl.sets.every((s) => s.from.length === s.to.length && s.from.every(Number.isFinite)), `${id}: every point has a start`);
     assert.equal(leadLook(pl, 0).shape, 0, id); assert.equal(leadLook(pl, 1).shape, 1, id);
   }
-  for (const id of ['xx', '22x']) assert.equal(of(id).pl.kind, 'fade', id);
+  assert.equal(of('xx').pl.kind, 'fade');
   // (no plan for a figure that is not the one a plan knows)
   assert.equal(leadPlan(of('**').S, of('*x').fig.pose, []), null, 'a tube\'s sheet and a band');
   assert.equal(leadPlan(of('o').S, of('**').fig.pose, []), null, 'a torus\'s sheet and a tube');
@@ -212,6 +213,43 @@ test('22* : the sheet starts on the ball: its cone points on the spikes, its mir
     return sum;
   };
   for (const d of [-0.3, -0.05, 0.05, 0.3, Math.PI]) assert.ok(off(0) <= off(d) + 1e-6, `no other turn brings its marks nearer (${d})`);
+});
+
+test('22× starts on both spikes and the whole pinched seam, including when dragged back from the tile', () => {
+  const { lo, hi } = rangeEuclid(makeModel('22x').st);
+  for (const len of [lo, 2, hi]) {
+    const m = makeModel('22x');
+    setLengthEuclid(m.st, len);
+    const view = { orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) };
+    const fig = { pose: pose(build(view), view), feats: featuresOf(m) };
+    const ball = fig.pose.pieces[0], cap = ball.ends.find((e) => e.kind === 'cross');
+    const S = buildUnfold('22x'), pl = placeOnFigure(S, fig);
+    assert.equal(pl.kind, 'crosscap');
+    const pin = (sign) => ball.c.map((c, i) => c + cap.dir[i] * (ball.R + cap.H + sign * cap.k));
+    const outer = pin(1), inner = pin(-1), axis = sub(inner, outer);
+    // The two long edges along the pocket opening each close onto the same line twice.
+    const lips = S.edges.filter((e) => e.pts[1] === e.pts[3]);
+    assert.equal(lips.length, 2);
+    for (const t of [1, 0]) {
+      mapUnfold(S, t);
+      mapLead(S, pl, 0.2);
+      assert.equal(S.axis.length, 1);
+      for (const c of S.cones) {
+        const tip = ball.ends.find((e) => e.kind === 'spike' && e.f === pl.match.get(c.cls)).tip;
+        assert.ok(dist3(pl.toWorld(c.p), tip) < 1e-5);
+      }
+      for (const line of [S.axis[0], ...lips.map((e) => e.out)]) {
+        let hi = -Infinity, lo = Infinity;
+        for (let k = 0; k < line.length; k += 3) {
+          const d = sub(pl.toWorld(line.subarray(k, k + 3)), outer);
+          const u = dot(d, axis) / dot(axis, axis);
+          assert.ok(dist3(d, axis.map((x) => u * x)) < 1e-5, 'a point left the seam');
+          hi = Math.max(hi, u); lo = Math.min(lo, u);
+        }
+        assert.ok(Math.abs(lo) < 1e-5 && Math.abs(hi - 1) < 1e-5, 'both pinches');
+      }
+    }
+  }
 });
 
 test('on the way no part of a sheet turns over, and the way is shorter than the figure is wide', () => {

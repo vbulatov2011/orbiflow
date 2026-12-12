@@ -35,6 +35,7 @@ export const mirrorCol = (th) => (th && th.mirror ? th.mirror : [0.85, 0.23, 0.2
 const fadeCol = (th) => (th && th.ink && th.ink[0] + th.ink[1] + th.ink[2] > 1.5 ? [0.16, 0.19, 0.23] : [0.91, 0.93, 0.94]);
 const smooth01 = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const CROSSCAP_ANGLE_POWER = 0.72;
 const crossProfile = (th) => 1 - 2 * Math.pow(Math.abs(Math.sin(th)), 3.2);
 const OVER_EXT = 0.006;
 
@@ -156,28 +157,34 @@ export function emitLocalSpike(G, base, dir, r0, h, col, cusp = false) {
   triGrid(G, v0, rings.length, sectors, false, true);
 }
 
+/** The same cross-cap for the Surface mesh and the sheet at the start of Unfold. */
+export function crosscapPoint(p, e) {
+  const dir = e.dir, fRaw = e.front ? sub(e.front, scale(dir, dot(e.front, dir))) : perp3(dir);
+  const e1 = safeNorm(fRaw, perp3(dir)), e2 = safeNorm(cross(dir, e1), perp3(dir));
+  const R = p.R, thB = e.thB, H = e.H, kAmp = e.k, rc = e.rc || R * Math.sin(thB);
+  return (t, thA, out = [0, 0, 0]) => {
+    const tt = Math.min(1, Math.max(0, t));
+    // Orient lobes along +-e2 (side-by-side) and the deep cleft along +-e1 (facing FRONT) so the red seam reads clearly
+    const prof = crossProfile(thA - Math.PI / 2);
+    const phi = t <= 1 ? thB * Math.pow(tt, CROSSCAP_ANGLE_POWER) : thB + (t - 1) * thB;
+    const g = t <= 1 ? Math.pow(Math.max(0, 1 - tt * tt), 1.45) : 0;
+    const puff = t <= 1 ? Math.sin(Math.PI * tt) * 0.24 * rc * (0.5 + 0.5 * prof) : 0;
+    const rad = R * Math.sin(phi) + puff, z = R * Math.cos(phi) + g * (H + kAmp * prof);
+    const cs = Math.cos(thA), sn = Math.sin(thA);
+    for (let i = 0; i < 3; i++) out[i] = p.c[i] + dir[i] * z + (e1[i] * cs + e2[i] * sn) * rad;
+    return out;
+  };
+}
+
 /**
  * Emit a pinched cross-cap / Roman-cap dome on ball `p` at crosscap end `e`, plus its crisp red/accent
  * self-intersection seam capsule and two Whitney-umbrella pinch beads.
  */
 export function emitCrosscap(G, p, e, deco, th, beads, sel, coarseMesh = false) {
-  const dir = e.dir, fRaw = e.front ? sub(e.front, scale(dir, dot(e.front, dir))) : perp3(dir);
-  const e1 = safeNorm(fRaw, perp3(dir)), e2 = safeNorm(cross(dir, e1), perp3(dir));
-  const R = p.R, thB = e.thB, H = e.H, kAmp = e.k, rc = e.rc || R * Math.sin(thB);
+  const dir = e.dir, R = p.R, thB = e.thB, H = e.H, kAmp = e.k, rc = e.rc || R * Math.sin(thB);
+  const posAt = crosscapPoint(p, e);
   const seamCol = sel ? th.hi : mirrorCol(th), c4 = [seamCol[0], seamCol[1], seamCol[2], 0.95];
   const M = coarseMesh ? 10 : 18, N = coarseMesh ? 24 : 48, TAU2 = 2 * Math.PI;
-  const posAt = (t, thA) => {
-    const tt = Math.min(1, Math.max(0, t));
-    // Orient lobes along +-e2 (side-by-side) and the deep cleft along +-e1 (facing FRONT) so the red seam reads clearly
-    const prof = crossProfile(thA - Math.PI / 2);
-    const phi = t <= 1 ? thB * Math.pow(tt, 0.72) : thB + (t - 1) * thB;
-    const g = t <= 1 ? Math.pow(Math.max(0, 1 - tt * tt), 1.45) : 0;
-    const puff = t <= 1 ? Math.sin(Math.PI * tt) * 0.24 * rc * (0.5 + 0.5 * prof) : 0;
-    const rad = R * Math.sin(phi) + puff, z = R * Math.cos(phi) + g * (H + kAmp * prof);
-    const cs = Math.cos(thA), sn = Math.sin(thA);
-    const u = [e1[0] * cs + e2[0] * sn, e1[1] * cs + e2[1] * sn, e1[2] * cs + e2[2] * sn];
-    return [p.c[0] + dir[0] * z + u[0] * rad, p.c[1] + dir[1] * z + u[1] * rad, p.c[2] + dir[2] * z + u[2] * rad];
-  };
   const rings = M + 2;
   G.room(rings * N, (rings - 1) * N * 6);
   const base = G.pn();

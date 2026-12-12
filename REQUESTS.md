@@ -760,3 +760,43 @@ the sync monitor on both before Stop. The added stalls are excluded from the per
 The voice note was from Chrome on iPad, which was not remotely driven.
 
 **Waiting for his look** on [532 Clocks during Play](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&v=0.6058428_-0.5491846_0.1204825_0.5628807&eye=-1.708_0.032_1_-0.41&play=1) on the iPad in Chrome.
+
+## Fri 11 Dec 2026, 18:27, spoken
+
+> Feedback to OrbiFlow: the 2-2x unfolding in the initial transition is kind of clunky; I need to make sure the
+> transitions are nice at the very beginning.
+
+**Telemetry**, 18:23 to 18:31 (38 episodes):
+
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `22×` · clocks · plane, zoom 1, picture
+  1872x1740; 5 episodes, 6 skips, 1 pop; zip, view, surface-turn, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · clocks · plane, zoom 1, picture
+  1872x1740; 7 episodes, 5 skips, 3 pops; print-menu, surface-turn, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `2` · clocks · uhp, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops; zip
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `222` · clocks · globe, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops; view
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `222×` · clocks · uhp, zoom 1, picture
+  1872x1740; 5 episodes, 40 skips, 2 pops, ghost 1.93, soft; view, drag, turn, zip
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `442` · clocks · plane, zoom 1, picture
+  1872x1740; 2 episodes, 43 skips, 2 pops, ghost 1.93, soft; play-gen, catalog
+- and 3 more views
+- nearest to the note: episode 12198 on iPad · Chrome 159 · GPU, ended 18:27:50, `22×` · clocks · plane, 3 skips and
+  0 pops in 539 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=clocks&marks=0&eye=0.116_0.398_0.762_-2.966&tab=surface&dec=0&unf=0.202
+  . Replay: `node tools/repro-episode.mjs 12198`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797042224000&bucketTo=1797042704000&compact=1&limit=200`
+
+**Class and change.** Checked the first transition of all 17 flat surfaces. On 22× the previous
+crossfade showed two incompatible silhouettes. The animation now starts on the displayed
+cross-cap, keeps both cone points on their spikes and follows the pinched seam as the sheet opens.
+The Klein bottle keeps its previous transition.
+
+**Checked.** 65 Unfold unit checks. In Safari, 140 animation callbacks per iPad gave no reversed
+steps, no nonfinite coordinates, and maximum gaps while playing of 18 ms on the M1 and 17 ms on
+the M4. The sync monitor counted zero skips on the M1 and one on the M4. This addresses the
+geometry at the handoff. Opening still took 137 and 169 ms respectively, with the first increase
+in the progress value at 663 and 695 ms. The start timing and the Chrome app were not tuned here.
+
+**Waiting for his look** on [22× before Unfold](https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=clocks&marks=0&eye=0.116_0.398_0.762_-2.966&tab=surface&dec=0) on the iPad in Chrome.

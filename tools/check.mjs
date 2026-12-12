@@ -14542,9 +14542,9 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   // 2026; 4∗2 and 3∗3: Wed 9 Dec, his notes of Tue 8 Dec, 13:57 and 14:30, "the morphing ... is kind of bad"), a
   // motion of its own for the tube, the band, the ball with a handle and the pouch (Thu 10 Dec 2026, his words that
   // day: "Some of the wallpaper groups: the transition is a little clunky. Make the transition better."), a
-  // cross-fade between two figures of one place and size for the two that pass through themselves, xx and 22x)
-  const LEAD = { 2222: 'morph', 333: 'morph', 442: 'morph', 632: 'morph', '*2222': 'plate', '*333': 'plate', '*442': 'plate', '*632': 'plate', '2*22': 'cone-plate', '3*3': 'cone-plate', '4*2': 'cone-plate', '**': 'tube', '*x': 'band', o: 'handle', '22*': 'pouch' };
-  const ROLLS = new Set(['tube', 'band', 'handle', 'pouch']);
+  // motion along the pinched seam of 22× (Fri 11 Dec, 18:27), and a cross-fade for the Klein bottle)
+  const LEAD = { 2222: 'morph', 333: 'morph', 442: 'morph', 632: 'morph', '*2222': 'plate', '*333': 'plate', '*442': 'plate', '*632': 'plate', '2*22': 'cone-plate', '3*3': 'cone-plate', '4*2': 'cone-plate', '**': 'tube', '*x': 'band', o: 'handle', '22*': 'pouch', '22x': 'crosscap' };
+  const ROLLS = new Set(['tube', 'band', 'handle', 'pouch', 'crosscap']);
   const bad = [], kinds = [], jumps = [], loose = [], out = [], seats = [], said = [], seatSaid = [], beyond = [], beyondSaid = [], smears = [];
   const coneSeats = [], coneSaid = [], coneWide = [], coneWideSaid = [], rollWide = [], rollWideSaid = [], rollSeats = [], rollSeatSaid = [];
   let worstJump = 0;
@@ -14656,8 +14656,8 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
       // (a ball's spikes have the page's own marks, each a little beyond its tip and in its feature's colour; a plate's corners have none)
       if (!kal) { beyondSaid.push(`${sig} ${seat.worst.toFixed(0)}`); if (!(seat.n === seat.marks && seat.labs === seat.marks && seat.worst > 8 && seat.worst < 0.1 * seat.px)) beyond.push(`${sig}: ${seat.n} of ${seat.marks} marks have a mark of the page in their colour (${seat.labs} on the page), the farthest ${seat.worst.toFixed(0)} px from it in a box of ${seat.px}`); }
     }
-    if (want === 'pouch') {
-      // (the pouch's two cone points on the tips of the ball's two spikes)
+    if (want === 'pouch' || want === 'crosscap') {
+      // (the two cone points of the pouch and cross-cap on the tips of the ball's two spikes)
       const tol = 0.012 * seat.px + 1;
       rollSeatSaid.push(`${sig} ${Math.max(seat.far, seat.lone).toFixed(1)}`);
       if (!(seat.pts === 2 && seat.pts === seat.marks && seat.far < tol && seat.lone < tol && !seat.moving)) rollSeats.push(`${sig}: ${seat.marks} marks for ${seat.pts} points of the figure, a mark ${seat.far.toFixed(1)} px from the nearest and a point ${seat.lone.toFixed(1)} px from the nearest mark, ${tol.toFixed(1)} allowed`);
@@ -14670,9 +14670,9 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
     said.push(`${sig} ${a.shape} ${a.copies}`);
   }
   ok(bad.length === 0, 'each of the seventeen wallpaper groups unfolds in the box: the page\'s own figure in its own frame, the sheet, the tile, the pattern, with no bad point on the way', `(${bad.length ? 'not: ' + bad.join('; ') : said.join('; ')})`);
-  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their sheet by a motion, the four kaleidoscopes\' plates become their tile (a kaleidoscope is not folded: that is its whole first half), the three plates with a cone on them become their sheet by a motion of their own (2∗22: the other session\'s, Tue 8 Dec 2026; 4∗2 and 3∗3 since Wed 9 Dec, where the two figures cross-faded), the tube, the band, the ball with a handle and the pouch (∗∗, ∗×, o, 22∗) by motions of theirs since Thu 10 Dec, and the two that pass through themselves (××, 22×) give way to their folded surface by a fade', kinds.join('; '));
-  ok(rollWide.length === 0 && rollWideSaid.length === 4, 'the tube, the band, the ball with a handle and the pouch (his words of Thu 10 Dec 2026: "Some of the wallpaper groups: the transition is a little clunky. Make the transition better."): as the sheet comes up over the page\'s figure, before it moves, it is that figure\'s own outline: seen alone it is as wide and as tall as the figure was, within a twenty-fifth (the pouch within a tenth: its mouth is the neck\'s rim, which the page draws in ink and the sheet in its mirror\'s red), and covers as much within a fifth', rollWide.length ? rollWide.join('; ') : `(${rollWideSaid.join('; ')})`);
-  ok(rollSeats.length === 0 && rollSeatSaid.length === 1, 'and the pouch\'s two cone points stand on the tips of the ball\'s two spikes as the Surface\'s own camera sees them', rollSeats.length ? rollSeats.join('; ') : `(px apart at most: ${rollSeatSaid.join(', ')})`);
+  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their sheet by a motion, the four kaleidoscopes\' plates become their tile (a kaleidoscope is not folded: that is its whole first half), the three plates with a cone on them become their sheet by a motion of their own (2∗22: the other session\'s, Tue 8 Dec 2026; 4∗2 and 3∗3 since Wed 9 Dec, where the two figures cross-faded), the tube, the band, the ball with a handle and the pouch (∗∗, ∗×, o, 22∗) by motions of theirs since Thu 10 Dec, the cross-cap (22×) by a motion along the pinched line, and the Klein bottle (××) by a fade', kinds.join('; '));
+  ok(rollWide.length === 0 && rollWideSaid.length === 5, 'the tube, band, ball with a handle, pouch and cross-cap (his words of Thu 10 Dec 2026: "Some of the wallpaper groups: the transition is a little clunky. Make the transition better."): as the sheet comes up over the page\'s figure, before it moves, it is that figure\'s own outline: seen alone it is as wide and as tall as the figure was, within a twenty-fifth (the pouch within a tenth: its mouth is the neck\'s rim, which the page draws in ink and the sheet in its mirror\'s red), and covers as much within a fifth', rollWide.length ? rollWide.join('; ') : `(${rollWideSaid.join('; ')})`);
+  ok(rollSeats.length === 0 && rollSeatSaid.length === 2, 'on the pouch and the cross-cap both cone points stand on the tips of the ball\'s two spikes as the Surface\'s own camera sees them', rollSeats.length ? rollSeats.join('; ') : `(px apart at most: ${rollSeatSaid.join(', ')})`);
   ok(jumps.length === 0, 'the frame does not jump where one part of the journey gives way to the next (the figure to the sheet, the sheet to the tile, the tile to its copies)', jumps.length ? `(${jumps.join(', ')})` : `(${(100 * worstJump).toFixed(3)} % of the frame at most, a hair before to a hair after)`);
   ok(loose.length === 0, 'and the Surface\'s camera holds the frame the view asks for, at once, at every place', loose.join(' '));
   ok(out.length === 0, 'at the tile and at the pattern the marked points are in the box and above the strip', out.join('; '));
