@@ -1268,6 +1268,10 @@ For the first leg of the balls with necks, the same evening, on the mini:
 (version `514ccd53938e`). `node tools/telemetry-hosts.mjs`: both hosts report as Orbiflow with that build. The
 sheet's eight views opened at each address, at the Pixel 10's size and the laptop's: 32 of 32 as built (the
 key, the view open and drawn, every number finite, nothing off the side; the gray key on `ff` with its reason).
+And at 20:35, with the first leg of the balls with necks: build `39aaed7` (the stamp is `20bf47d`) on both
+hosts (Spacesheep version `3d006c75522e`), both reporting as Orbiflow with that build; the nine balls with
+necks, `∗22∗` and `5•` opened at each address at the same two sizes, 44 of 44 as built (each first leg of the
+kind it should be, no bad point along it).
 
 **Not tried.** His devices; WebKit; a hand. Every still and every number is headless Chrome on the mini. What
 a frame costs (principle 8) is measured there only: a step of the journey takes 0.1 to 0.3 ms of script on each
