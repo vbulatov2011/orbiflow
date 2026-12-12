@@ -1633,6 +1633,22 @@ The whole integrated gate passed 1,573 Node tests. The browser suite reported
 2,154 of 2,247 passed with one unjudged, and 93 failures all listed in the
 existing baseline. No new failure or baseline change.
 
+**Delivery.** Published `a0870d8` in `db25e81` and Spacesheep version
+`1cbf0acd7469`. The GitHub HTML, mirror script and styles and both service
+workers matched. Opened both live hosts in Chromium, checked movement and
+layout on a phone, tablet and laptop profile and verified that each reported
+the right host, app and build on visit and drag. An additional ten-second
+swipe test on the live GitHub page with the physical Pixel showed `a0870d8`,
+15 skips in 589 frames (25.47 / 1k), all 15 backed by SurfaceFlinger, zero
+pops and 449 ghost warnings on labelled 222×. No page or GL errors.
+
+**Collector at 20:36–20:37 Pacific.** `23d8473` had 73 episodes with
+337 skips and 32 pops in 25,993 frames (12.97 and 1.23 per thousand).
+The immediately preceding release `39aaed7` had 9 episodes, 86 skips and
+2 pops in 4,160 frames (20.67 and 0.48 per thousand). `a0870d8` had no
+episodes yet, so both new field rates are unavailable and there are no
+matched device/view groups. The controlled device runs above are separate.
+
 **Waiting for his look** on the Pixel 9 Pro XL, particularly
 [222× with labels](https://yaroslavvb.github.io/orbiflow/#k=222x&chart=uhp&print=clocks&marks=0),
 [532 Play](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&play=1),
