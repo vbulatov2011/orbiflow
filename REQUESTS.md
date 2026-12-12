@@ -2214,4 +2214,11 @@ tests, and failed on the code before; `test/unfold-through.test.js` has the rout
 that asked for the arrows now ask for the title alone and walk the book by the keys. Stills at the iPad's size,
 the laptop's and the Pixel 10's of `333333` with its three cuts and of `∗532`: looked at.
 
+**Live**, 21:45 that evening: build `0572910` (the stamp is `c0d64a8`) on GitHub Pages and on Spacesheep
+(version `444948303ef6`), both reporting as Orbiflow with that build (`node tools/telemetry-hosts.mjs`). At
+each address, at the iPad's size and the Pixel 10's: the title's row holds the title alone; `333333` with its
+three cuts is one card of three tabs with one open, on the screen (on the phone the compact page's, as it was);
+`∗532` unfolded has its 120 copies, and the eye's frame stands on the globe's middle (it was 0.43 off). 8 of 8
+as built.
+
 **Not tried.** His devices; WebKit; a hand.
