@@ -506,3 +506,26 @@ medium quality (`k=3333&print=clocks&tier=1`), the old shutter gave 368 frames f
 390 × 844 iPad Chrome emulation. The earlier Safari core run (20 traces) saw 22 skips in 3550 frames.
 The initial 26 Chrome telemetry replays had no errors, 30 skips in 4448 frames and 23 pops. In 20 views
 there were no skips. Jets in the 24∞ half-plane accounted for 24 of the skips, all on the GPU.
+
+**Final checks after the camera and layout fixes.** The sweep of 27 Clocks cases passed, including 4× Play
+on ∗237 in the Klein disc. The initial run had flagged 46 copies there. The 120 Hz check recorded no long
+intervals in its 26 timed cases. After merging the other session's five telemetry checks, 1496 units passed.
+The seven-day report and episode 12051 cover earlier builds. For a direct comparison I also ran the same
+eight Chrome replays on `161e072` and on `b6b35d7` from local copies, in that order, once per view.
+
+| M5, Chrome, 1280 × 960 | Before, skips / frames | After, skips / frames |
+| --- | ---: | ---: |
+| Jets 3333 pinch | 20 / 136 | 19 / 137 |
+| Jets 3333 wheel | 25 / 185 | 24 / 185 |
+| Jets 3333 half-plane drag | 19 / 161 | 16 / 161 |
+| Jets 2∗32 half-plane | 23 / 133 | 21 / 133 |
+| Jets 2∗∞ strip, scroll left | 0 / 184 | 0 / 183 |
+| Clocks 23∞ drag | 0 / 158 | 0 / 158 |
+| Clocks 3333 drag | 0 / 159 | 0 / 159 |
+| Jets 24∞ half-plane | 24 / 147 | 24 / 147 |
+| Total | 111 / 1263 | 104 / 1263 |
+
+The two pops, one per Clocks view, went to zero. In 23∞ the 95th percentile of the pattern drawing time
+went from 4.36 to 3.31 ms, in 3333 from 4.31 to 4.19. The strip still graded blurry. GPU work accounts
+for all 104 remaining skips, including the 24 in 24∞. No changes to Jets' texture resolution, simulation
+or GPU shutter. The same three Jets views with ghosting still had it (110 → 111 flagged frames in all).
