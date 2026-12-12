@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// clocks-sweep.mjs [page file] [out dir] [--catalogue] [--only=text] [--spec=file.json] [--shots]
+// clocks-sweep.mjs [page file] [out dir] [--catalogue] [--only=text] [--paced] [--spec=file.json] [--shots] [--cpu-throttle=factor] [--runs=n]
 //
 // The Clocks print over every surface of the catalogue and every chart it has, at rest and under the hand. By
 // hand, before a change to the Clocks ships (headless Chrome on a real GPU: the mini); not part of the checks.
@@ -69,8 +69,12 @@ else if (flag('catalogue')) {
   add('ooo', 'H', 'disc', { play: 4 }); add('*642', 'H', 'disc', { play: 4 }); add('*237', 'H', 'klein', { play: 4, name: 's237-klein-play' });
   add('532', 'S', 'globe', { play: 4 }); add('*632', 'wallpaper', 'plane', { play: 4, name: 's632-plane-play' }); add('ii', 'frieze', 'ring', { play: 4, name: 'ii-ring-play' });
 }
+if (flag('paced')) cases = cases.filter((c) => c.play > 0);
 const only = flag('only');
 if (only) cases = cases.filter((c) => c.name.includes(only) || c.hash.includes(only));
+const throttle = Math.max(0, Number(flag('cpu-throttle')) || 0);
+const runs = Math.max(1, Math.round(Number(flag('runs')) || 1));
+if (runs > 1) { const baseCases = cases.slice(); cases = []; for (let r = 1; r <= runs; r++) for (const c of baseCases) cases.push({ ...c, name: `${c.name}#${r}` }); }
 
 fs.mkdirSync(outDir, { recursive: true });
 const html = fs.readFileSync(file);
@@ -90,6 +94,11 @@ for (const s of cases) {
     await page.goto(base + '#' + s.hash, { waitUntil: 'load', timeout: 60000 });
     await page.waitForFunction(() => window.orbiflow && window.orbiflow.clocks && window.orbiflow.state, null, { timeout: 30000 });
     await page.waitForFunction(() => window.orbiflow.clocks().on, null, { timeout: 8000 }).catch(() => null);
+    let cdp = null;
+    if (throttle > 1 && !s.play) {
+      cdp = await ctx.newCDPSession(page);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
+    }
     await page.waitForTimeout(900);
     const at = await page.evaluate(() => { const st = window.orbiflow.state(), c = window.orbiflow.clocks(), row = document.querySelector('#print-menu .print-opt[data-print="clocks"]'); return { print: st.print, sig: st.sig, on: c.on, copies: c.copies || 0, drawn: c.drawn || 0, dots: c.dots || 0, ms: c.ms || 0, problem: c.problem || '', kind: c.kind, offered: !!row && !row.hidden }; });
     // (a surface whose list has no Clocks, a rosette of more than twelve symmetries or a bad orbifold: the page shows
@@ -150,6 +159,10 @@ for (const s of cases) {
       if (s.play) {
         await page.waitForFunction(() => !window.orbiflow.clocks().baked, null, { timeout: 5000 }).catch(() => null);
         await page.waitForTimeout(400);
+        if (throttle > 1 && !cdp) {
+          cdp = await ctx.newCDPSession(page);
+          await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
+        }
         const going = await page.evaluate((rate) => { const was = window.orbiflow.path.get(); window.orbiflow.path.set({ rate, dir: was.dir }); return !!window.orbiflow.goOn(true); }, s.play);
         if (!going) { line += '; Play: none to be had here'; bad.push('Play did not start'); }
         else {

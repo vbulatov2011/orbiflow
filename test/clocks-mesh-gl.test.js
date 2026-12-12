@@ -163,3 +163,55 @@ test('growing the mesh preserves existing data and later frames reuse only the l
   assert.equal(next.buffer, large.buffer);
   assert.deepEqual(next, expected);
 });
+
+test('spherical 3D clipping handles rear-pole enclosure and curved caps without limb chords', () => {
+  const mesh = createClockMesh(), lod = 2, m = SCROLLS[lod], last = m.rl.length - 1;
+  // Project SCROLLS[2] as a large cap (radius 1.0 rad) centred on the rear pole (0, 0, -1):
+  // its rim pokes onto z >= 0 around all azimuths, while its centre encloses the rear pole.
+  const pts3 = new Float32Array(3 * m.n), pts = new Float32Array(2 * m.n), back = new Uint8Array(m.n);
+  const cx = 200, cy = 200, R = 100;
+  for (let i = 0; i < m.n; ++i) {
+    const px = m.poly[i][0], py = m.poly[i][1];
+    // Map scroll coords to a cap around -Z of angular radius ~1.65 rad so outer edge reaches z > 0
+    const r = Math.hypot(px, py) * 2.1, th = Math.atan2(py, px);
+    const x = Math.sin(r) * Math.cos(th), y = Math.sin(r) * Math.sin(th), z = -Math.cos(r);
+    pts3[3 * i] = x; pts3[3 * i + 1] = y; pts3[3 * i + 2] = z;
+    back[i] = z < 0 ? 1 : 0;
+    const l = Math.hypot(x, y) || 1;
+    pts[2 * i] = cx + R * (z >= 0 ? x : x / l);
+    pts[2 * i + 1] = cy - R * (z >= 0 ? y : y / l);
+  }
+  const scene = layout([{ lod, px: 165, pts, pts3, back, limb: { cx, cy, R } }]);
+  const tris = triangles(vertices(mesh.build(scene, [paint(0.6)], true)));
+  const fillTris = tris.filter(t => t.rgba === 0x336699ff);
+  const emptyTris = tris.filter(t => t.rgba === 0xffffff1a);
+  assert.ok(emptyTris.length > 0 && fillTris.length > 0);
+  // No triangle may escape the globe disk or bridge across the inner empty hole around (cx, cy).
+  for (const t of tris) {
+    for (const v of [t.a, t.b, t.c]) {
+      const dist = Math.hypot(v.x - cx, v.y - cy);
+      assert.ok(dist <= R + 1.5, `clipped vertex stays inside limb: ${dist}`);
+    }
+    if (t.rgba === 0xffffff1a || t.rgba === 0x336699ff) {
+      const mx = (t.a.x + t.b.x + t.c.x) / 3, my = (t.a.y + t.b.y + t.c.y) / 3;
+      assert.ok(Math.hypot(mx - cx, my - cy) > 10, 'no chord across the centre');
+    }
+  }
+});
+
+test('multi-run items and Peirce branch cells emit only active stretches and spans', () => {
+  const mesh = createClockMesh(), lod = 4, m = SCROLLS[lod];
+  const pts = Float32Array.from(m.poly.flatMap(([x, y]) => [100 + 20 * x, 100 - 20 * y]));
+  const runs = [0, 3, 8, m.rl.length - 1];
+  const cells = new Float32Array([
+    10, 10, 20, 10, 20, 20, 10, 20, 4, 6, 1, 1,
+    30, 10, 40, 10, 40, 20, 30, 20, 7, 8, 1, 0,
+  ]);
+  const tris = triangles(vertices(mesh.build(layout([
+    { lod, px: 20, pts, runs },
+    { lod, px: 20, cells },
+  ]), [paint(0.5)], true)));
+  assert.ok(tris.some(t => t.rgba === 0xffffff1a));
+  assert.ok(tris.some(t => t.rgba === 0x336699ff));
+  assert.ok(tris.some(t => t.rgba === 0xffffff6b));
+});

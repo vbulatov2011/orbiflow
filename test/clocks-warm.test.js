@@ -128,8 +128,8 @@ test('the sphere shutter stays hidden while warming and reuses its context and t
   assert.equal(lenses.length, 1);
 });
 
-for (const [sig, chart, size] of [['532', 'globe', 'pixel-9'], ['2*', 'globe'], ['532', 'stereo'], ['332', 'peirce']]) {
-  test(`${sig} ${chart} uses no extra canvas without GL and skips the mesh on the fallback path`, t => {
+for (const [sig, chart, size] of [['532', 'globe', 'pixel-9'], ['2*', 'globe', 'pixel-9'], ['532', 'stereo', 'pixel-9'], ['332', 'peirce', 'pixel-9']]) {
+  test(`${sig} ${chart} on ${size} uses no extra canvas without GL and skips the mesh on the fallback path`, t => {
     const { sphere, lenses, ready, sync, run } = setup(t, sig, chart, size);
     ready.mock.mockImplementation(() => false);
     sync(); run(); run();
@@ -137,6 +137,25 @@ for (const [sig, chart, size] of [['532', 'globe', 'pixel-9'], ['2*', 'globe'], 
     ready.mock.mockImplementation(() => true);
     sync(); run(); run();
     assert.deepEqual(sphere.calls, { links: 1, sizes: [], draws: 0, uploads: 0 });
+  });
+}
+
+for (const [sig, chart, motion] of [
+  ['2*', 'globe', { kind: 'S', open: 1/60, omega: { wx: 1, wy: 0, wz: 0, radPerSec: 1 } }],
+  ['532', 'stereo', { kind: 'S', open: 1/60, omega: { wx: 1, wy: 0, wz: 0, radPerSec: 1 } }],
+  ['332', 'peirce', { kind: 'S', open: 1/60, peirceVel: [1, 0] }],
+]) {
+  test(`${sig} ${chart} at >= 1 MP warms and uses the sphere mesh`, t => {
+    const { gl, sphere, lenses, view, sync, run, width, height } = setup(t, sig, chart);
+    sync(); run(); run();
+    assert.equal(gl.calls.links, 0);
+    assert.deepEqual(lenses, [sphere.canvas]);
+    assert.equal(sphere.canvas.hidden, true);
+    assert.deepEqual(sphere.calls, { links: 2, sizes: [[4, width, height]], draws: 1, uploads: 1 });
+    sync({ rest: false, motion });
+    assert.equal(view.state().shutter, 'own');
+    assert.equal(sphere.canvas.hidden, false);
+    assert.deepEqual(sphere.calls, { links: 2, sizes: [[4, width, height]], draws: 3, uploads: 1 });
   });
 }
 

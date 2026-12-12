@@ -192,6 +192,202 @@ export function createClockMesh() {
       open = !(back && back[j] && back[next]);
     }
   }
+  const sL = [0, 0, 0], sR = [0, 0, 0], sA = [0, 0, 0], sB = [0, 0, 0], sC = [0, 0, 0], sD = [0, 0, 0];
+  const clipA = Array.from({ length: 6 }, () => [0, 0, 0]);
+  const clipB = Array.from({ length: 8 }, () => [0, 0, 0]);
+  const chainX = [], chainY = [];
+  function flushChain(xs, ys, len, closed, half, c) {
+    if (len < 2) return;
+    const end = closed ? len : len - 1;
+    for (let k = 0; k <= end; ++k) {
+      const idx = k === len ? 0 : k;
+      const prev = closed ? (idx ? idx - 1 : len - 1) : (idx ? idx - 1 : 0);
+      const next = closed ? (idx + 1 === len ? 0 : idx + 1) : (idx + 1 < len ? idx + 1 : len - 1);
+      const dx = xs[next] - xs[prev], dy = ys[next] - ys[prev];
+      const d = half / (Math.hypot(dx, dy) || 1), x = xs[idx], y = ys[idx];
+      (k ? vertex : begin)(x - dy * d, y + dx * d, c);
+      vertex(x + dy * d, y - dx * d, c);
+    }
+  }
+  function strokeSeg(ax, ay, bx, by, half, c) {
+    const dx = bx - ax, dy = by - ay, d = half / (Math.hypot(dx, dy) || 1);
+    const nx = -dy * d, ny = dx * d;
+    begin(ax + nx, ay + ny, c);
+    vertex(ax - nx, ay - ny, c);
+    vertex(bx + nx, by + ny, c);
+    vertex(bx - nx, by - ny, c);
+  }
+  function normVec(o, x, y, z) {
+    const l = Math.hypot(x, y, z) || 1;
+    o[0] = x / l; o[1] = y / l; o[2] = z / l;
+  }
+  function ptSphere(p3, n, tip, last, k, u, o) {
+    const at = (i) => ((i % n) + n) % n;
+    const j = Math.floor(k), t = k - j;
+    if (j >= last) {
+      const a = at(tip + last), b = at(tip - last);
+      normVec(o, (1 - u) * p3[3 * a] + u * p3[3 * b], (1 - u) * p3[3 * a + 1] + u * p3[3 * b + 1], (1 - u) * p3[3 * a + 2] + u * p3[3 * b + 2]);
+      return;
+    }
+    const a = at(tip + j), ua = at(tip + j + 1), b = at(tip - j), vb = at(tip - j - 1);
+    normVec(sL, p3[3 * a] + t * (p3[3 * ua] - p3[3 * a]), p3[3 * a + 1] + t * (p3[3 * ua + 1] - p3[3 * a + 1]), p3[3 * a + 2] + t * (p3[3 * ua + 2] - p3[3 * a + 2]));
+    normVec(sR, p3[3 * b] + t * (p3[3 * vb] - p3[3 * b]), p3[3 * b + 1] + t * (p3[3 * vb + 1] - p3[3 * b + 1]), p3[3 * b + 2] + t * (p3[3 * vb + 2] - p3[3 * b + 2]));
+    normVec(o, (1 - u) * sL[0] + u * sR[0], (1 - u) * sL[1] + u * sR[1], (1 - u) * sL[2] + u * sR[2]);
+  }
+  function emitClippedTri(P0, P1, P2, c, cx, cy, R) {
+    const tri = [P0, P1, P2];
+    let m = 0;
+    for (let e = 0; e < 3; ++e) {
+      const P = tri[e], Q = tri[(e + 1) % 3], pIn = P[2] >= 0, qIn = Q[2] >= 0;
+      if (pIn) { clipA[m][0] = P[0]; clipA[m][1] = P[1]; clipA[m][2] = P[2]; m++; }
+      if (pIn !== qIn) {
+        const s = P[2] / (P[2] - Q[2]);
+        const x = P[0] + s * (Q[0] - P[0]), y = P[1] + s * (Q[1] - P[1]), l = Math.hypot(x, y) || 1;
+        clipA[m][0] = x / l; clipA[m][1] = y / l; clipA[m][2] = 0; m++;
+      }
+    }
+    if (m < 3) return;
+    // Refine limb edges where clipped chords span an arc so the globe limb stays circular.
+    let nOut = 0;
+    for (let i = 0; i < m; ++i) {
+      const A = clipA[i], B = clipA[(i + 1) % m];
+      clipB[nOut][0] = A[0]; clipB[nOut][1] = A[1]; clipB[nOut][2] = A[2]; nOut++;
+      if (A[2] === 0 && B[2] === 0 && ((A[0] - B[0]) * (A[0] - B[0]) + (A[1] - B[1]) * (A[1] - B[1]) > 0.001)) {
+        const x = A[0] + B[0], y = A[1] + B[1], l = Math.hypot(x, y) || 1;
+        clipB[nOut][0] = x / l; clipB[nOut][1] = y / l; clipB[nOut][2] = 0; nOut++;
+      }
+    }
+    begin(cx + R * clipB[0][0], cy - R * clipB[0][1], c);
+    vertex(cx + R * clipB[1][0], cy - R * clipB[1][1], c);
+    for (let lo = 2, hi = nOut - 1; lo <= hi; lo++, hi--) {
+      vertex(cx + R * clipB[hi][0], cy - R * clipB[hi][1], c);
+      if (lo < hi) vertex(cx + R * clipB[lo][0], cy - R * clipB[lo][1], c);
+    }
+  }
+  function band3D(p3, M, lo, hi, c, limb, cols) {
+    if (!(hi > lo)) return;
+    const n = M.n, tip = M.tip, last = M.rl.length - 1, cx = limb.cx, cy = limb.cy, R = limb.R;
+    for (let col = 0; col < cols; ++col) {
+      const u0 = col / cols, u1 = (col + 1) / cols;
+      let k0 = lo, stripOpen = false;
+      ptSphere(p3, n, tip, last, k0, u0, sA);
+      ptSphere(p3, n, tip, last, k0, u1, sB);
+      while (k0 < hi - 1e-9) {
+        const k1 = Math.min(Math.floor(k0 + 1e-9) + 1, hi);
+        ptSphere(p3, n, tip, last, k1, u1, sC);
+        ptSphere(p3, n, tip, last, k1, u0, sD);
+        if (sA[2] < 0 && sB[2] < 0 && sC[2] < 0 && sD[2] < 0) {
+          stripOpen = false;
+        } else if (sA[2] >= 0 && sB[2] >= 0 && sC[2] >= 0 && sD[2] >= 0) {
+          if (!stripOpen) {
+            begin(cx + R * sA[0], cy - R * sA[1], c);
+            vertex(cx + R * sB[0], cy - R * sB[1], c);
+            stripOpen = true;
+          }
+          vertex(cx + R * sD[0], cy - R * sD[1], c);
+          vertex(cx + R * sC[0], cy - R * sC[1], c);
+        } else {
+          stripOpen = false;
+          emitClippedTri(sA, sB, sC, c, cx, cy, R);
+          emitClippedTri(sA, sC, sD, c, cx, cy, R);
+        }
+        sA[0] = sD[0]; sA[1] = sD[1]; sA[2] = sD[2];
+        sB[0] = sC[0]; sB[1] = sC[1]; sB[2] = sC[2];
+        k0 = k1;
+      }
+    }
+  }
+  function edge3D(p3, n, half, c, limb, px) {
+    const cx = limb.cx, cy = limb.cy, R = limb.R;
+    let startI = -1;
+    for (let i = 0; i < n; ++i) { if (p3[3 * i + 2] < 0) { startI = i; break; } }
+    const allFront = startI < 0;
+    if (allFront) startI = 0;
+    const subEdge = px > 60;
+    chainX.length = 0; chainY.length = 0;
+    const pushPt = (vx, vy, vz) => { chainX.push(cx + R * vx); chainY.push(cy - R * vy); };
+    const pushSeg = (ax, ay, az, bx, by, bz) => {
+      if (az < 0 && bz < 0) {
+        if (chainX.length >= 2) flushChain(chainX, chainY, chainX.length, false, half, c);
+        chainX.length = 0; chainY.length = 0;
+        return;
+      }
+      if (az < 0) {
+        const s = az / (az - bz);
+        const mx = ax + s * (bx - ax), my = ay + s * (by - ay), l = Math.hypot(mx, my) || 1;
+        chainX.length = 0; chainY.length = 0;
+        pushPt(mx / l, my / l, 0);
+        pushPt(bx, by, bz);
+      } else if (bz < 0) {
+        if (!chainX.length) pushPt(ax, ay, az);
+        const s = az / (az - bz);
+        const mx = ax + s * (bx - ax), my = ay + s * (by - ay), l = Math.hypot(mx, my) || 1;
+        pushPt(mx / l, my / l, 0);
+        flushChain(chainX, chainY, chainX.length, false, half, c);
+        chainX.length = 0; chainY.length = 0;
+      } else {
+        if (!chainX.length) pushPt(ax, ay, az);
+        if (!allFront || chainX.length < n * 2) pushPt(bx, by, bz);
+      }
+    };
+    if (allFront && subEdge) {
+      for (let i = 0; i < n; ++i) {
+        const j = i + 1 === n ? 0 : i + 1;
+        const ax = p3[3 * i], ay = p3[3 * i + 1], az = p3[3 * i + 2];
+        const bx = p3[3 * j], by = p3[3 * j + 1], bz = p3[3 * j + 2];
+        pushPt(ax, ay, az);
+        if (ax * bx + ay * by + az * bz < 0.9985) {
+          const mx = ax + bx, my = ay + by, mz = az + bz, ml = Math.hypot(mx, my, mz) || 1;
+          pushPt(mx / ml, my / ml, mz / ml);
+        }
+      }
+      flushChain(chainX, chainY, chainX.length, true, half, c);
+      chainX.length = 0; chainY.length = 0;
+      return;
+    }
+    if (allFront) {
+      for (let i = 0; i < n; ++i) pushPt(p3[3 * i], p3[3 * i + 1], p3[3 * i + 2]);
+      flushChain(chainX, chainY, chainX.length, true, half, c);
+      chainX.length = 0; chainY.length = 0;
+      return;
+    }
+    for (let step = 0; step < n; ++step) {
+      const i = (startI + step) % n, j = i + 1 === n ? 0 : i + 1;
+      const ax = p3[3 * i], ay = p3[3 * i + 1], az = p3[3 * i + 2];
+      const bx = p3[3 * j], by = p3[3 * j + 1], bz = p3[3 * j + 2];
+      if (subEdge && ax * bx + ay * by + az * bz < 0.9985 && (az >= -0.05 || bz >= -0.05)) {
+        const mx = ax + bx, my = ay + by, mz = az + bz, ml = Math.hypot(mx, my, mz) || 1;
+        const nx = mx / ml, ny = my / ml, nz = mz / ml;
+        pushSeg(ax, ay, az, nx, ny, nz);
+        pushSeg(nx, ny, nz, bx, by, bz);
+      } else {
+        pushSeg(ax, ay, az, bx, by, bz);
+      }
+    }
+    if (chainX.length >= 2) flushChain(chainX, chainY, chainX.length, false, half, c);
+    chainX.length = 0; chainY.length = 0;
+  }
+  function edgeRuns(p, n, tip, last, runs, back, half, c) {
+    const at = (i) => ((i % n) + n) % n;
+    for (let r = 0; r < runs.length; r += 2) {
+      const ka = runs[r], kb = runs[r + 1];
+      for (let side = 0; side < 2; ++side) {
+        chainX.length = 0; chainY.length = 0;
+        for (let k = ka; k < kb; ++k) {
+          const i = at(side ? tip - k - 1 : tip + k), j = at(i + 1);
+          if (back && back[i] && back[j]) {
+            if (chainX.length >= 2) flushChain(chainX, chainY, chainX.length, false, half, c);
+            chainX.length = 0; chainY.length = 0;
+            continue;
+          }
+          if (!chainX.length) { chainX.push(p[2 * i]); chainY.push(p[2 * i + 1]); }
+          chainX.push(p[2 * j]); chainY.push(p[2 * j + 1]);
+        }
+        if (chainX.length >= 2) flushChain(chainX, chainY, chainX.length, false, half, c);
+        chainX.length = 0; chainY.length = 0;
+      }
+    }
+  }
   const own = new Float32Array(2 * SCROLLS[0].n);
   const build = (layout, cls, dark, phase = -1) => {
     used = 0;
@@ -204,6 +400,45 @@ export function createClockMesh() {
       const fill = pack(r, g, b, 1);
       for (const list of [layout.items[v], layout.flats[v], layout.slid[v]]) for (const it of list) {
         const M = SCROLLS[it.lod], range = span[it.lod];
+        if (it.cells) {
+          const cs = it.cells;
+          for (let q = 0; q < cs.length; q += 12) {
+            if (!(cs[q + 9] > cs[q + 8])) continue;
+            begin(cs[q], cs[q + 1], empty); vertex(cs[q + 2], cs[q + 3], empty);
+            vertex(cs[q + 6], cs[q + 7], empty); vertex(cs[q + 4], cs[q + 5], empty);
+          }
+          if (range) {
+            for (let q = 0; q < cs.length; q += 12) {
+              const s0 = cs[q + 8], s1 = cs[q + 9], lo = Math.max(range[0], s0), hi = Math.min(range[1], s1);
+              if (!(s1 > s0) || !(hi > lo)) continue;
+              const fa = (lo - s0) / (s1 - s0), fb = (hi - s0) / (s1 - s0);
+              const ax = cs[q], ay = cs[q + 1], bx = cs[q + 2], by = cs[q + 3], cx = cs[q + 4], cy = cs[q + 5], dx = cs[q + 6], dy = cs[q + 7];
+              begin(ax + fa * (bx - ax), ay + fa * (by - ay), fill);
+              vertex(ax + fb * (bx - ax), ay + fb * (by - ay), fill);
+              vertex(dx + fa * (cx - dx), dy + fa * (cy - dy), fill);
+              vertex(dx + fb * (cx - dx), dy + fb * (cy - dy), fill);
+            }
+          }
+          if (it.px === undefined || it.px >= 6) {
+            const small = it.px !== undefined && it.px < 8, half = small ? 0.375 : 0.5, ec = small ? fine : line;
+            for (let q = 0; q < cs.length; q += 12) {
+              if (!(cs[q + 9] > cs[q + 8])) continue;
+              if (cs[q + 10]) strokeSeg(cs[q], cs[q + 1], cs[q + 2], cs[q + 3], half, ec);
+              if (cs[q + 11]) strokeSeg(cs[q + 6], cs[q + 7], cs[q + 4], cs[q + 5], half, ec);
+            }
+          }
+          continue;
+        }
+        if (it.pts3 && it.limb) {
+          const cols = it.cols || (it.px > 120 ? 6 : it.px > 40 ? 4 : it.px > 14 ? 2 : 1);
+          const last = M.rl.length - 1;
+          band3D(it.pts3, M, 0, last, empty, it.limb, cols);
+          if (range) band3D(it.pts3, M, range[0], range[1], fill, it.limb, cols);
+          if (!it.limb && it.px < 6) continue;
+          const small = !it.limb && it.px < 8;
+          edge3D(it.pts3, M.n, small ? 0.375 : 0.5, small ? fine : line, it.limb, it.px || 0);
+          continue;
+        }
         const pts = it.pts || own;
         if (it.mat) {
           const m = it.mat;
@@ -212,11 +447,23 @@ export function createClockMesh() {
             pts[2*j] = m.a*x + m.c*y + m.e; pts[2*j+1] = m.b*x + m.d*y + m.f;
           }
         }
-        band(pts, M.n, M.tip, 0, M.rl.length - 1, empty, it.back);
-        if (range) band(pts, M.n, M.tip, range[0], range[1], fill, it.back);
-        if (!it.limb && it.px < 6) continue;
-        const small = !it.limb && it.px < 8;
-        edge(pts, M.n, it.back, small ? 0.375 : 0.5, small ? fine : line);
+        const runs = it.runs;
+        if (runs && (runs.length !== 2 || runs[0] !== 0 || runs[1] !== M.rl.length - 1)) {
+          for (let r0 = 0; r0 < runs.length; r0 += 2) band(pts, M.n, M.tip, runs[r0], runs[r0 + 1], empty, it.back);
+          if (range) for (let r0 = 0; r0 < runs.length; r0 += 2) {
+            const lo = Math.max(range[0], runs[r0]), hi = Math.min(range[1], runs[r0 + 1]);
+            if (hi > lo) band(pts, M.n, M.tip, lo, hi, fill, it.back);
+          }
+          if (!it.limb && it.px < 6) continue;
+          const small = !it.limb && it.px < 8;
+          edgeRuns(pts, M.n, M.tip, M.rl.length - 1, runs, it.back, small ? 0.375 : 0.5, small ? fine : line);
+        } else {
+          band(pts, M.n, M.tip, 0, M.rl.length - 1, empty, it.back);
+          if (range) band(pts, M.n, M.tip, range[0], range[1], fill, it.back);
+          if (!it.limb && it.px < 6) continue;
+          const small = !it.limb && it.px < 8;
+          edge(pts, M.n, it.back, small ? 0.375 : 0.5, small ? fine : line);
+        }
       }
       const dots = layout.dotList[v];
       for (let j = 0; j < dots.length; j += 4) {

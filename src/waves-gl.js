@@ -19,7 +19,7 @@ import { PEIRCE_GLSL } from './sphere-chart.js';
 import { WAVE_ROOM, WAVE_TUNE, packWaves } from './waves.js';
 import { JET_INKS } from './jets.js';
 import { inv3, mul3, toColMajor3 } from './gl-math.js';
-import { GLSL_HEAD, QUAD_VS, compileProgramWithUniforms, createGlBuffer, createTex2D } from './gl-utils.js';
+import { GLSL_HEAD, QUAD_VS, compileProgramWithUniforms, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms, createGlBuffer, createTex2D } from './gl-utils.js';
 
 const MAX_WALLS = 48;
 const INKS = JET_INKS.length;
@@ -633,9 +633,15 @@ function areaMost() {
  * Without a document (the tests) everything is there and nothing draws.
  */
 export function createWavesGL(overlayCanvas) {
-  const log = { frames: 0, count: 0, w: 0, h: 0, kind: '', chart: '', ms: 0, ppt: 1, scale: 1, failed: '' };
+  const log = {
+    frames: 0, count: 0, w: 0, h: 0, kind: '', chart: '', ms: 0, ppt: 1, scale: 1, failed: '',
+    shutTaps: 0, shutN1: 0, shutN2: 0, blurActive: false, blurTaps: 0, blurPasses: 0, blurJitter: false,
+    fboPasses: 0, compiles: 0, totalCompiles: 0, fboAllocs: 0, totalFboAllocs: 0,
+  };
+  const emptyStats = () => ({ ...log, ready: false, active: false });
+  const emptyBlur = () => ({ blurActive: false, blurTaps: 0, effectiveTaps: 0, blurPasses: 0, blurJitter: false });
   if (typeof document === 'undefined' || !overlayCanvas) {
-    return { canvas: null, isReady: () => false, isActive: () => false, setVisible: () => {}, render: () => false, redraw: () => false, stats: () => ({ ...log, ready: false, active: false }) };
+    return { canvas: null, isReady: () => false, isActive: () => false, setVisible: () => {}, prewarm: () => false, render: () => false, redraw: () => false, blurInfo: emptyBlur, stats: emptyStats };
   }
   const canvas = document.createElement('canvas');
   canvas.className = 'waves-gl';
@@ -646,17 +652,42 @@ export function createWavesGL(overlayCanvas) {
 
   let gl = null, tried = false, ready = false, lost = false, active = false;
   let vao = null, wallUbo = null, srcUbo = null, frameUbo = null, last = null, wallsOf = null, wallCount = 0, inradiusCosh = 1;
-  let shutFbo = null, shutTmpFbo = null, shutTurn = 0;
-  const progs = {}, blurProgs = {};
+  let shutFbo = null, shutTmpFbo = null, shutTurn = 0, parallelExt = null, warmTimer = 0, frameCompiles = 0, frameFboAllocs = 0;
+  const progs = {}, blurProgs = {}, stagedBlur = {}, shutPool = [], shutTmpPool = [];
   const A = new Float32Array(4 * WAVE_ROOM), B = new Float32Array(4 * WAVE_ROOM), src = new Float32Array(8 * WAVE_ROOM);
   const C = new Float32Array(4 * WAVE_ROOM), D = new Float32Array(4 * WAVE_ROOM), srcFrame = new Float32Array(8 * WAVE_ROOM);
   const wallBuf = new Float32Array(MAX_WALLS * 16), mat = new Float32Array(9), mat2 = new Float32Array(9), scratchA = new Float32Array(9), scratchB = new Float32Array(9), inkBuf = new Float32Array(3 * INKS), onePx = new Uint8Array(4);
 
+  function cancelWarm() {
+    if (warmTimer) { clearTimeout(warmTimer); warmTimer = 0; }
+  }
+  function stageBlur(kind) {
+    if (!gl || !BLUR_SOURCES[kind] || blurProgs[kind] !== undefined || stagedBlur[kind]) return;
+    try {
+      stagedBlur[kind] = stageProgramSpec(gl, [VS, BLUR_SOURCES[kind], { label: 'waves-gl-blur' }]);
+    } catch {
+      stagedBlur[kind] = null;
+    }
+  }
   function compileCached(kind, cache, srcText, isMain) {
     if (cache[kind] !== undefined) return cache[kind];
+    if (!isMain && stagedBlur[kind]) {
+      const st = stagedBlur[kind];
+      delete stagedBlur[kind];
+      cache[kind] = null;
+      try {
+        cache[kind] = finalizeStagedProgram(gl, st);
+        frameCompiles++; log.totalCompiles++;
+      } catch (err) {
+        cleanupStagedPrograms(gl, [st]);
+        if (typeof console !== 'undefined') console.warn('The Ripples blur shader did not build:', err);
+      }
+      return cache[kind];
+    }
     cache[kind] = null;
     try {
       const p = compileProgramWithUniforms(gl, VS, srcText, { wall: isMain && kind === 'H', label: 'waves-gl' });
+      frameCompiles++; log.totalCompiles++;
       if (isMain) {
         const srcAt = gl.getUniformBlockIndex(p.prog, 'SrcBlock');
         if (srcAt !== gl.INVALID_INDEX) gl.uniformBlockBinding(p.prog, srcAt, 1);
@@ -677,29 +708,65 @@ export function createWavesGL(overlayCanvas) {
   const programFor = (kind) => compileCached(kind, progs, SOURCES[kind], true);
   const blurProgramFor = (kind) => compileCached(kind, blurProgs, BLUR_SOURCES[kind], false);
 
-  function allocShutTarget(prev, w, h) {
-    if (prev && prev.w === w && prev.h === h) return prev;
-    if (prev) {
-      gl.deleteFramebuffer(prev.fbo);
-      gl.deleteTexture(prev.tex);
+  function allocShutTarget(pool, w, h) {
+    const hit = pool.findIndex((t) => t.w === w && t.h === h);
+    if (hit >= 0) {
+      const [found] = pool.splice(hit, 1);
+      pool.push(found);
+      return found;
+    }
+    if (pool.length >= 3) {
+      const old = pool.shift();
+      gl.deleteFramebuffer(old.fbo);
+      gl.deleteTexture(old.tex);
     }
     const tex = createTex2D(gl, w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return { fbo, tex, w, h };
+    frameFboAllocs++; log.totalFboAllocs++;
+    const entry = { fbo, tex, w, h };
+    pool.push(entry);
+    return entry;
   }
   function ensureShutFbo(w, h) {
-    shutFbo = allocShutTarget(shutFbo, w, h);
-    shutTmpFbo = allocShutTarget(shutTmpFbo, w, h);
+    shutFbo = allocShutTarget(shutPool, w, h);
+    shutTmpFbo = allocShutTarget(shutTmpPool, w, h);
     return shutFbo;
+  }
+  function prewarm(kind = null, wPx = 0, hPx = 0) {
+    if (!ready || lost) return false;
+    const k = kind || (last && last.domain && last.domain.kind) || null;
+    if (k && SOURCES[k]) {
+      programFor(k);
+      blurProgramFor(k);
+    }
+    if (wPx >= 2 && hPx >= 2) ensureShutFbo(wPx, hPx);
+    return true;
+  }
+  function scheduleWarm(kind, wPx, hPx) {
+    if (warmTimer || (blurProgs[kind] !== undefined && shutFbo && shutFbo.w === wPx && shutFbo.h === hPx)) return;
+    if (parallelExt) stageBlur(kind);
+    warmTimer = setTimeout(() => {
+      warmTimer = 0;
+      if (!active || !ready || lost) return;
+      if (stagedBlur[kind] && parallelExt && typeof gl.getProgramParameter === 'function') {
+        const st = stagedBlur[kind];
+        if (parallelExt.COMPLETION_STATUS_KHR && !gl.getProgramParameter(st.prog, parallelExt.COMPLETION_STATUS_KHR)) {
+          warmTimer = setTimeout(() => { warmTimer = 0; if (active && ready && !lost) prewarm(kind, wPx, hPx); }, 16);
+          return;
+        }
+      }
+      prewarm(kind, wPx, hPx);
+    }, 16);
   }
   function init() {
     if (tried) return ready;
     tried = true;
     gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
     if (!gl) { log.failed = 'no WebGL2'; return false; }
+    parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
     vao = gl.createVertexArray();
     wallUbo = createGlBuffer(gl, gl.UNIFORM_BUFFER, wallBuf.byteLength, gl.DYNAMIC_DRAW);
     srcUbo = createGlBuffer(gl, gl.UNIFORM_BUFFER, src.byteLength, gl.DYNAMIC_DRAW);
@@ -709,11 +776,14 @@ export function createWavesGL(overlayCanvas) {
     ready = true;
     return true;
   }
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; ready = false; });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelWarm(); lost = true; ready = false; });
   canvas.addEventListener('webglcontextrestored', () => {
+    cancelWarm();
     lost = false; tried = false; ready = false; vao = null; wallUbo = null; srcUbo = null; frameUbo = null; wallsOf = null; shutFbo = null; shutTmpFbo = null;
+    shutPool.length = 0; shutTmpPool.length = 0;
     for (const k of Object.keys(progs)) delete progs[k];
     for (const k of Object.keys(blurProgs)) delete blurProgs[k];
+    for (const k of Object.keys(stagedBlur)) delete stagedBlur[k];
     if (active && init() && last) api.render(last);
   });
 
@@ -763,13 +833,16 @@ export function createWavesGL(overlayCanvas) {
     setVisible(on) {
       active = !!on && init();
       canvas.style.visibility = active ? '' : 'hidden';
+      if (!active) cancelWarm();
       return active;
     },
+    prewarm,
     /** One frame. -> whether it was drawn. */
     render(args) {
       if (!active || !ready || lost || !args || !args.set || !args.domain || !args.view) return false;
       const { W, H, dpr = 1, dark = true, set, domain, picToDom, view } = args;
       if (!(W > 0) || !(H > 0) || !set.waves) return false;
+      frameCompiles = 0; frameFboAllocs = 0;
       const K = domain.kind, p = programFor(K);
       if (!p) return false;
       last = args;
@@ -861,17 +934,14 @@ export function createWavesGL(overlayCanvas) {
       }
       gl.bindVertexArray(vao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      let shutTaps = 0, shutN1 = 0, shutN2 = 0, blurPasses = 0, blurJitter = false;
       if (fbo) {
         const bp = blurProgramFor(K);
         const bu = bp.u;
         const bef = shut.before;
         shutTurn = (shutTurn + 1) % 1024;
-        const reqTaps = Math.max(2, Math.min(16, Math.round(shut.taps)));
-        const useTwoPass = !!(shutTmpFbo && tier < 2 && reqTaps >= 5);
-        const n1 = useTwoPass ? Math.max(6, Math.min(11, reqTaps)) : reqTaps;
-        const n2 = useTwoPass ? Math.min(12, n1 + 1) : 0;
-        const open1 = useTwoPass ? 0.55 * shut.open : shut.open;
-        const open2 = useTwoPass ? 0.55 * shut.open : 0;
+        const tentT = shut.open > 1.25 ? 0.5 * shut.open : shut.open;
+        let travelPx = 0;
 
         gl.useProgram(bp.prog);
         gl.uniform1i(bu.uShutTex, 0);
@@ -888,6 +958,9 @@ export function createWavesGL(overlayCanvas) {
           const P = bef.M || picToDom.M, Q = picToDom.M;
           mul3(inv3(P, scratchA), Q, scratchB);
           gl.uniformMatrix3fv(bu.uPrevFromNow, false, colMajor(scratchB));
+          const d0 = Math.acosh(Math.max(1, scratchB[8]));
+          const dRot = Math.abs(Math.atan2(scratchB[3] - scratchB[1], scratchB[0] + scratchB[4]));
+          travelPx = (d0 + dRot) * (G.chartId === 1 ? G.S : G.Rpx) * tentT;
         } else if (K === 'E') {
           const Ge = view.euclidGeom, Vi = picToDom.Vi, Vb = bef.Vi || Vi;
           setEuclidUniforms(bu, view, chart, Ge);
@@ -896,9 +969,19 @@ export function createWavesGL(overlayCanvas) {
           const iDx = -(iv0 * Vb[2] + iv1 * Vb[5]), iDy = -(iv3 * Vb[2] + iv4 * Vb[5]);
           gl.uniform4f(bu.uPrevVi0, iv0 * Vi[0] + iv1 * Vi[3], iv0 * Vi[1] + iv1 * Vi[4], iv0 * Vi[2] + iv1 * Vi[5] + iDx, 0);
           gl.uniform4f(bu.uPrevVi1, iv3 * Vi[0] + iv4 * Vi[3], iv3 * Vi[1] + iv4 * Vi[4], iv3 * Vi[2] + iv4 * Vi[5] + iDy, 0);
-          toColMajor3(bef.riemannView || DEFAULT_RIEMANN, mat2);
+          const rvNow = (Ge && Ge.riemannView) || DEFAULT_RIEMANN;
+          const rvPrev = bef.riemannView || DEFAULT_RIEMANN;
+          toColMajor3(rvPrev, mat2);
           gl.uniformMatrix3fv(bu.uPrevRiemannT, false, mat2);
-          gl.uniform1f(bu.uLpPanDelta, Number.isFinite(bef.lpPanY) && Ge && Number.isFinite(Ge.lpLogCenter) ? (bef.lpPanY - Ge.lpLogCenter) : 0);
+          const lpDelta = Number.isFinite(bef.lpPanY) && Ge && Number.isFinite(Ge.lpLogCenter) ? (bef.lpPanY - Ge.lpLogCenter) : 0;
+          gl.uniform1f(bu.uLpPanDelta, lpDelta);
+          const scE = (Ge && Ge.chartId === 2 && Ge.Rpx && Ge.stereoR) ? (2 * Ge.Rpx / Ge.stereoR) : view.scaleE;
+          const dPan = Math.hypot(Vi[2] - Vb[2], Vi[5] - Vb[5]) * scE;
+          const dRot = Math.abs(Math.atan2(Vi[3], Vi[0]) - Math.atan2(Vb[3], Vb[0])) * 0.4 * Math.hypot(W, H);
+          const rTr = rvNow[0] * rvPrev[0] + rvNow[1] * rvPrev[1] + rvNow[2] * rvPrev[2] + rvNow[3] * rvPrev[3] + rvNow[4] * rvPrev[4] + rvNow[5] * rvPrev[5] + rvNow[6] * rvPrev[6] + rvNow[7] * rvPrev[7] + rvNow[8] * rvPrev[8];
+          const rAng = Math.acos(Math.max(-1, Math.min(1, 0.5 * (rTr - 1)))) * ((Ge && Ge.Rpx) || view.Rpx || 0);
+          const lpPx = Math.abs(lpDelta) * ((Ge && Ge.lpScale) || 0);
+          travelPx = Math.max(dPan + dRot, rAng, lpPx) * tentT;
         } else {
           const Gs = view.sphereGeom, V = picToDom.view, Vb = bef.view || V;
           gl.uniform2f(bu.uCenter, Gs.cx, Gs.cy);
@@ -911,7 +994,31 @@ export function createWavesGL(overlayCanvas) {
           // mat = V * Vb^T so GLSL mat * pScreen computes Vb * V^T * pScreen = pScreenPrev
           mul3(V, toColMajor3(Vb, scratchA), mat);
           gl.uniformMatrix3fv(bu.uPrevFromNow, false, mat);
+          const tr = V[0] * Vb[0] + V[1] * Vb[1] + V[2] * Vb[2] + V[3] * Vb[3] + V[4] * Vb[4] + V[5] * Vb[5] + V[6] * Vb[6] + V[7] * Vb[7] + V[8] * Vb[8];
+          const ang = Math.acos(Math.max(-1, Math.min(1, 0.5 * (tr - 1))));
+          const panPx = Math.hypot(Gs.ox - prevPan[0], Gs.oy - prevPan[1]) * Gs.S;
+          travelPx = Math.max(ang * (Gs.chartId === 0 ? Gs.Rpx : Gs.S), panPx) * tentT;
         }
+
+        const effTravel = Math.max(travelPx, (shut.taps || 0) * 2.0);
+        const useTwoPass = !!shutTmpFbo;
+        let n1, n2;
+        if (useTwoPass) {
+          if (tier >= 2) {
+            n1 = effTravel <= 18 ? 5 : effTravel <= 40 ? 7 : 9;
+          } else if (effTravel <= 8) n1 = 5;
+          else if (effTravel <= 18) n1 = 7;
+          else if (effTravel <= 32) n1 = 9;
+          else if (effTravel <= 52) n1 = 11;
+          else if (effTravel <= 78) n1 = 13;
+          else n1 = 15;
+          n2 = n1 + 1;
+        } else {
+          n1 = Math.max(2, Math.min(16, Math.ceil(effTravel / 2)));
+          n2 = 0;
+        }
+        const open1 = tentT;
+        const open2 = useTwoPass ? tentT : 0;
 
         const runBlurDraw = (srcTex, dstFbo, passOpen, passTaps, passJitter) => {
           gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
@@ -929,9 +1036,13 @@ export function createWavesGL(overlayCanvas) {
         if (useTwoPass) {
           runBlurDraw(fbo.tex, shutTmpFbo.fbo, open1, n1, 0);
           runBlurDraw(shutTmpFbo.tex, null, open2, n2, 0);
+          shutTaps = n1 * n2; shutN1 = n1; shutN2 = n2; blurPasses = 2; blurJitter = false;
         } else {
           runBlurDraw(fbo.tex, null, open1, n1, 1);
+          shutTaps = n1; shutN1 = n1; shutN2 = 0; blurPasses = 1; blurJitter = true;
         }
+      } else {
+        scheduleWarm(K, wPx, hPx);
       }
       gl.bindVertexArray(null);
       // (for measuring: a pixel read back makes the frame's time the time the graphics card took over it)
@@ -941,10 +1052,15 @@ export function createWavesGL(overlayCanvas) {
       log.scale = +(wPx / fullW).toFixed(3);
       log.ppt = +(fullW / Math.max(1, wPx)).toFixed(3);
       log.ms = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
+      log.shutTaps = shutTaps; log.shutN1 = shutN1; log.shutN2 = shutN2;
+      log.blurActive = shutTaps > 0; log.blurTaps = shutTaps; log.blurPasses = blurPasses; log.blurJitter = blurJitter;
+      log.fboPasses = fbo ? (blurPasses + 1) : 1;
+      log.compiles = frameCompiles; log.fboAllocs = frameFboAllocs;
       return true;
     },
     /** The last frame again (a snapshot reads the canvas in the turn it was drawn in). */
     redraw() { return last ? api.render(last) : false; },
+    blurInfo: () => ({ blurActive: log.blurActive, blurTaps: log.blurTaps, effectiveTaps: log.blurTaps, blurPasses: log.blurPasses, blurJitter: log.blurJitter }),
     stats: () => ({ ...log, ready: ready && !lost, active: active && ready && !lost, room: WAVE_ROOM }),
   };
   return api;

@@ -453,4 +453,9 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
     const { set } = setOf(sig);
     assert.ok(set.gap < 0.032 && set.sites[0].reach <= 0.72 + 1e-9, `${sig}: fine spherical ripple gap=${set.gap} reach=${set.sites[0].reach}`);
   }
+  // 2-pass coprime tent blur matches fluid-gl FWHM (open1=tentT, open2=tentT), prewarms shaders, pools FBOs, and exposes blurInfo/stats.
+  assert.ok(gl.includes('const tentT = shut.open > 1.25 ? 0.5 * shut.open : shut.open;'), 'tentT normalizes open > 1.25');
+  assert.ok(gl.includes('const open1 = tentT;') && gl.includes('const open2 = useTwoPass ? tentT : 0;'), '2-pass tent uses full tentT per pass');
+  assert.ok(gl.includes('stageProgramSpec') && gl.includes('shutPool') && gl.includes('shutTmpPool'), 'prewarms blur shaders and pools FBOs');
+  assert.ok(gl.includes('blurInfo:') && gl.includes('shutTaps:') && gl.includes('fboPasses:') && gl.includes('compiles:'), 'reports shutter and compile telemetry');
 });

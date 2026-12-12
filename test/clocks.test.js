@@ -722,3 +722,44 @@ test('532 globe shares only fully visible scrolls between the empty fill and the
     });
   }
 });
+
+test('ooo hyperbolic rewalk tolerates O(z) hyperboloid drift at large cosh height without false pops', async t => {
+  const { createClocksView } = await import('../src/clocks-view.js');
+  const { chartGeom, project, unproject } = await import('../src/chart.js');
+  const { mul, ty, tidy } = await import('../src/hyp.js');
+  const noop = () => {};
+  const ctx = { save: noop, restore: noop, setTransform: noop, beginPath: noop, fill: noop, stroke: noop, moveTo: noop, lineTo: noop, bezierCurveTo: noop, arc: noop, clearRect: noop, drawImage: noop };
+  const oldRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => 1;
+  t.after(() => { if (oldRaf === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = oldRaf; });
+
+  const { m, base } = lay('ooo', '');
+  const W = 1100, H = 800, G = chartGeom('disc', W, H, 0, 1);
+  let camM = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const disc = {
+    chart: 'disc', zoom: 1, hypGeom: () => G, rect: () => ({ width: W, height: H }),
+    toScreen: p => { const s = project(G, p); return s ? [s[0], s[1]] : null; },
+    toPoint: (x, y) => { const p = unproject(G, x, y); return p ? { p } : null; },
+  };
+  let popEvents = 0;
+  const view = createClocksView({
+    canvas: { getContext: () => ctx },
+    getModel: () => m, getBase: () => base, getPlan: () => null, getDisc: () => disc,
+    rawToPiece: (mm, bb) => picToDomMatrix(mm, bb).M,
+    foldedToPiece: (mm, bb) => picToDomMatrix(mm, bb).M,
+    cameraTravel: () => camM,
+    cameraMark: () => { const out = { M: camM, serial: 0 }; camM = [1, 0, 0, 0, 1, 0, 0, 0, 1]; return out; },
+    pop: () => { popEvents++; },
+  });
+  view.setOn(true);
+  view.sync();
+  // Take large busy-frame hyperbolic jumps triggering repeated rewalks across high-z copies.
+  for (let i = 0; i < 60; i++) {
+    const step = ty(0.18);
+    m.st.view = tidy(mul(step, m.st.view));
+    camM = mul(step, camM);
+    view.sync();
+  }
+  assert.equal(view.state().pops, 0, 'no false copy pop from hyperboloid drift');
+  assert.equal(popEvents, 0, 'no pop callback emitted');
+});

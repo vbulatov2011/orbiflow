@@ -388,9 +388,8 @@ export function createClocksView(deps) {
     const C = carrier(disc, kind);
     if (!C) { last.problem = 'no chart'; return null; }
     const peirce = C.peirce, limb = C.limb;
-    // A large cap can enclose the rear pole. A torn chart needs separate
-    // runs. Keep those on the path renderer, which handles both cases.
-    if (mesh && C.pieces && !(kind === 'S' && limb && set.r < 0.45)) return null;
+    // Torn/non-spherical piece charts (e.g. Riemann sphere in E) stay on the 2D path renderer.
+    if (mesh && C.pieces && kind !== 'S') return null;
 
     // -- the copies the picture shows: walked from the copy under the middle. The walk is kept while the picture
     // moves a little (the copies it found are a margin wider than the picture, and smaller than what is drawn), and
@@ -471,17 +470,29 @@ export function createClocksView(deps) {
             return px >= AUDIT_PX && w3[0] > 0 && w3[0] < W && w3[1] > 0 && w3[1] < H ? px : 0;
           };
           const least = Math.max(walked.cut, was.cut || 0);
+          // clockCopies.has() uses fixed tol=1e-5; hyperbolic transforms at large cosh height z
+          // can drift by ~1e-7 * z, so verify misses against z-scaled tolerance before flagging a pop.
+          const hasMatch = (lst, q) => {
+            if (lst.has(q)) return true;
+            if (kind !== 'H') return false;
+            const tol = Math.max(1e-5, 2e-5 * Math.max(1, q[2]));
+            for (let i = 0; i < lst.length; i++) {
+              const p = lst[i].p;
+              if (Math.abs(p[0] - q[0]) < tol && Math.abs(p[1] - q[1]) < tol && Math.abs(p[2] - q[2]) < tol) return true;
+            }
+            return false;
+          };
           for (const c of list) {
             const px = seenAt(c);
             if (!(px > least)) continue;
             looked++;
-            if (!was.list.has(carried(there, c.p))) { gone++; most = Math.max(most, px); }
+            if (!hasMatch(was.list, carried(there, c.p))) { gone++; most = Math.max(most, px); }
           }
           // (and those of the last walk that would be seen now: where each stands in this walk's frame)
           for (const c of was.list) {
             const p = carried(here, c.p);
             const st = C.put(T, p, w3), px = set.r * w3[2];
-            if (st === 1 && px >= AUDIT_PX && px > least && w3[0] > 0 && w3[0] < W && w3[1] > 0 && w3[1] < H && !list.has(p)) { gone++; most = Math.max(most, px); }
+            if (st === 1 && px >= AUDIT_PX && px > least && w3[0] > 0 && w3[0] < W && w3[1] > 0 && w3[1] < H && !hasMatch(list, p)) { gone++; most = Math.max(most, px); }
           }
           // (most of the picture's copies unaccounted for: the two walks could not be laid over one another, and
           // nothing is said of them. A copy or a few that came or went is what the audit is for.)
@@ -505,7 +516,10 @@ export function createClocksView(deps) {
       laidKey = key; laidSet = set;
       // (the last layout's arrays of points are used again: while the picture is dragged a layout is made at every
       // frame, and hundreds of new arrays a frame are work for the browser's own housekeeping)
-      if (laid) for (const lists of [laid.items, laid.flats]) for (const list of lists) for (const it of list) if (it.pts) { const k = it.pts.length; let b = spare.get(k); if (!b) spare.set(k, (b = [])); if (b.length < 4000) b.push(it.pts); }
+      if (laid) for (const lists of [laid.items, laid.flats]) for (const list of lists) for (const it of list) {
+        if (it.pts) { const k = it.pts.length; let b = spare.get(k); if (!b) spare.set(k, (b = [])); if (b.length < 4000) b.push(it.pts); }
+        if (it.pts3) { const k = it.pts3.length; let b = spare.get(k); if (!b) spare.set(k, (b = [])); if (b.length < 4000) b.push(it.pts3); }
+      }
       const N0 = set.N, rim = Math.max(W, H), P2 = !mesh && typeof Path2D === 'function';
       const mk = () => (P2 ? new Path2D() : null);
       laid = {
@@ -536,7 +550,7 @@ export function createClocksView(deps) {
       };
       // A globe scroll fits inside this spherical cap, including the small
       // differences between its levels of detail. Cull only wholly hidden caps.
-      const behind = kind === 'S' && limb && set.r < 0.45 ? -Math.sin(set.r * 1.002) - 1e-6 : -Infinity;
+      const behind = kind === 'S' && limb && set.r < 1.5 ? -Math.sin(Math.min(1.5, set.r * 1.02)) - 1e-6 : -Infinity;
       for (let ci = 0; ci < copies.length; ci++) {
         // Most copies size down to a dot or miss the pane. Project the
         // centre the walk already has before composing a whole matrix.
@@ -653,7 +667,7 @@ export function createClocksView(deps) {
         }
         // ---- a scroll drawn in pieces: every point where the chart puts it, with what is hidden told apart. One
         // that fills the picture is drawn with the finest outline: a chart that hides and tears also bends.
-        const lod = px > 240 ? 0 : lodOf(px), M = SCROLLS[lod], src = set.bodies[lod], n = src.length;
+        const lod = (px > 240 || (mesh && kind === 'S' && set.r >= 0.45 && px > 80)) ? 0 : lodOf(px), M = SCROLLS[lod], src = set.bodies[lod], n = src.length;
         if (peirce) {
           // The outline in the square's own plane, point after point along the ladder, each the nearest of its
           // places to the one before (the left ends from rung to rung, each right end from its left one): what is
@@ -765,7 +779,7 @@ export function createClocksView(deps) {
             for (let i = 0; i < n; i++) { pts[2 * i] = bx + kx * L[2 * i]; pts[2 * i + 1] = by + ky * L[2 * i + 1]; }
             const runs = layPieces(laid, M, pts, null, far, LL.near);
             if (!runs.length) continue;
-            laid.items[c.vi].push({ lod, pts, runs });
+            laid.items[c.vi].push({ lod, px, pts, runs });
             laid.drawn++;
           }
           if (cellsOn.length) {
@@ -780,27 +794,31 @@ export function createClocksView(deps) {
               for (let v = 0; v < 8; v += 2) { const dx = cs[q + v] - mx, dy = cs[q + v + 1] - my, l = Math.hypot(dx, dy) || 1; cs[q + v] += (0.8 * dx) / l; cs[q + v + 1] += (0.8 * dy) / l; }
               if (g) { g.moveTo(cs[q], cs[q + 1]); g.lineTo(cs[q + 2], cs[q + 3]); g.lineTo(cs[q + 4], cs[q + 5]); g.lineTo(cs[q + 6], cs[q + 7]); }
             }
-            laid.items[c.vi].push({ lod, cells: cs, kept: null });
+            laid.items[c.vi].push({ lod, px, cells: cs, kept: null });
           }
           continue;
         }
-        const pts = take(2 * n), back = new Uint8Array(n);
+        const pts = take(2 * n), pts3 = mesh && kind === 'S' && limb ? take(3 * n) : null, back = new Uint8Array(n);
         let shown = 0;
         for (let i = 0; i < n; i++) {
           const st = C.put(P, src[i], o4);
           pts[2 * i] = o4[0]; pts[2 * i + 1] = o4[1];
+          if (pts3) { C.space(P, src[i], q3); pts3[3 * i] = q3[0]; pts3[3 * i + 1] = q3[1]; pts3[3 * i + 2] = q3[2]; }
           back[i] = st === 1 ? 0 : st === 2 ? 1 : 2;
           if (st === 1) shown++;
         }
         if (!shown) {
           const b = spare.get(2 * n);
           if (b) b.push(pts); else spare.set(2 * n, [pts]);
+          if (pts3) { const b3 = spare.get(3 * n); if (b3) b3.push(pts3); else spare.set(3 * n, [pts3]); }
           continue;
         }
         if (limb) {
           // (behind a limb: the whole ladder is one stretch, and what is hidden of it lies along the limb)
           const whole = kind === 'S' && shown === n;
-          const it = { lod, px, pts, runs: [0, M.rl.length - 1], back: whole ? null : back, limb };
+          const use3d = !!(pts3 && (!whole || set.r >= 0.45));
+          if (pts3 && !use3d) { const b3 = spare.get(3 * n); if (b3) b3.push(pts3); else spare.set(3 * n, [pts3]); }
+          const it = { lod, px, pts, pts3: use3d ? pts3 : null, runs: [0, M.rl.length - 1], back: whole ? null : back, limb };
           if (!mesh && !whole) layLimb(laid, M, it);
           if (whole && laid.fill) {
             // A fully visible globe scroll has the same cubic outline for its empty band and its edge.
@@ -816,7 +834,7 @@ export function createClocksView(deps) {
         }
         const runs = layPieces(laid, M, pts, back, 4 * rim);
         if (!runs.length) continue;
-        laid.items[c.vi].push({ lod, pts, runs });
+        laid.items[c.vi].push({ lod, px, pts, runs });
         laid.drawn++;
       }
     }
@@ -1177,7 +1195,7 @@ export function createClocksView(deps) {
     // The globe has its own shutter. At phone sizes, resolving another
     // multisampled buffer cost more than the upload on the Pixel. The
     // iPads benefit from avoiding the full image transfer above 1 MP.
-    if (mode === 0 && canvas.width * canvas.height >= 1_000_000 &&
+    if (canvas.width * canvas.height >= 1_000_000 &&
         shutter.blur({ ...opts, src: canvas, paintMesh })) {
       baked = now(); own = true; why = ''; ownTaps = taps;
       return true;
@@ -1213,7 +1231,7 @@ export function createClocksView(deps) {
         (o.kind !== 'H' && o.names?.some(Boolean)) || o.sel?.cones?.size || o.sel?.cuts?.size || o.mark?.size || o.scene?.funnels?.length)) return;
     const source = sphere ? canvas : disc.canvas;
     const { width, height } = source;
-    const mesh = !sphere || (o.sphereChart === 'globe' && width * height >= 1_000_000 && set.r < 0.45);
+    const mesh = !sphere || width * height >= 1_000_000;
     function warm(second) {
       warmTimer = 0;
       if (!on || baked || !chain.isReady() || disc.moving() || disc.holding() ||
