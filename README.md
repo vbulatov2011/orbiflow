@@ -99,4 +99,4 @@ The slider sweeps need no browser: `node tools/jets-sweep.mjs [--only 3333,oo]` 
 
 ## History
 
-Until Fri 11 Dec 2026 this was the Fenchel–Nielsen page of [animated-groups-fable](https://github.com/yaroslavvb/animated-groups-fable) (`standalone/fenchel-nielsen`). That folder's README holds the reasons for how each part works, and its `REQUESTS.md` every ask until the move. [LESSONS.md](LESSONS.md), section 7, lists what stayed there.
+Until Fri 11 Dec 2026 this was the Fenchel–Nielsen page of [animated-groups-fable](https://github.com/yaroslavvb/animated-groups-fable) (`standalone/fenchel-nielsen`). It was frozen that evening: all work goes on here. That folder's README holds the reasons for how each part works, and its `REQUESTS.md` every ask until the move. [LESSONS.md](LESSONS.md), section 7, lists what stayed there.
