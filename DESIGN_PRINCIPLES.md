@@ -705,6 +705,15 @@ stands and say so.
   no for `222`).
 - **A print over its frame budget in a chart** (principle 8): offered anyway, or gray with the reason
   (principle 6)? He has not said.
+- **A copy's colour in the Clocks.** 11 Dec 18:22: *"a closer correspondence to the patterns view where I have
+  fundamental domains … it's clear that the whole fundamental domain color is changing … for the clocks
+  animation, the flip is less obvious"*, and *"on the mirror B, it changed the colors of both sides … change
+  colors as little as possible"*. Tinted pieces, or the whole scroll in its colour? And was "both sides" the
+  chessboard that a colouring of `∗442` is, or inks that changed? (`REQUESTS.md`, the entry of 18:22.)
+- **A turn generator's mark: its own direction, or the catalogue's screw.** 11 Dec 15:37 and 18:26: *"the
+  crystallographic symbol which shows the direction of rotation because I'm doing everything cyclically"*. Built:
+  the tails point the way the generator turns, whatever its offsets. His catalogue of polar groups draws n with m
+  below it: no tails for a turn with no rise, the mirrored mark past half. (`REQUESTS.md`, the entry of 18:26.)
 
 Settled by a later note, and kept here because the earlier one is still in the record:
 

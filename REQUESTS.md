@@ -1737,3 +1737,170 @@ too much: the next step would be a scroll's size against its piece's whole area,
 
 **Waiting for his look.** On the iPad he spoke from:
 https://yaroslavvb.github.io/orbiflow/#k=4*2&print=clocks&marks=0
+
+## Fri 11 Dec 2026, 15:37 and 18:26, spoken: a generator as the crystallographic symbol that shows which way it turns
+
+> Feedback for OrbiFold. Right now when I'm selecting the, the generator, it's showing up as a yellow thing, but I
+> want to use, maybe use the crystallographic symbol which, shows the direction of rotation because I'm doing
+> everything cyclically. So instead of, [current|a current|the current] yellow thing, use the crystallographic
+> symbol. Look at my polar, polar groups catalog and [use|∅|using] crystallographic [symbol|∅|stuff] there
+
+**Telemetry**, 15:33 to 15:42 (42 episodes):
+
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `23∞` · clocks · uhp, zoom 1 to 1.04, picture
+  1870x1738 and 1872x1740; 7 episodes, 1 skip, 0 pops; print-menu, tab, view, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `23∞` · jets · uhp, zoom 1.04, picture
+  1870x1738; 2 episodes, 3 skips, 0 pops, blurry; print-menu
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `23∞` · chain · uhp, zoom 1 to 1.04, picture
+  1872x1740; 5 episodes, 12 skips, 40 pops, ghost 0.92, soft; print-menu, marks, drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `23∞` · drops · uhp, zoom 1 to 5.03, picture
+  1872x1740; 3 episodes, 14 skips, 30 pops, ghost 0.9, soft; turn, drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `*532` · drops · globe, zoom 1, picture
+  1872x1740; 3 episodes, 7 skips, 12 pops, ghost 0.9, soft; print-menu, drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `*532` · scrolls · globe, zoom 1, picture
+  1872x1740; 2 episodes, 0 skips, 0 pops; print-menu
+- and 7 more views
+- nearest to the note: episode 11701 on iPad · Chrome 159 · GPU, ended 15:36:59, `23∞` · jets · uhp, 1 skip and 0
+  pops in 3 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=23i&p=012&c=&chart=uhp&print=clocks&marks=0&v=0_-2.0705222187_0.0657945403_-3.0582474912&z=1.038&eye=-2.877_0.114_1_0.69
+  . Replay: `node tools/repro-episode.mjs 11701`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797031980000&bucketTo=1797032520000&compact=1&limit=200`
+
+> Feedback for OrbiFlow. I'm looking at the time and color modifications, and the [four-fold|4-fold|fourfold]
+> rotation is just a yellow dot with a circle. I should use, I should use the crystallographic symbols like in
+> Animated Groups Fable. And, since I'm using cyclic colorings, the symbols should indicate direction
+
+**Telemetry**, 18:22 to 18:31 (34 episodes):
+
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · clocks · plane, zoom 1, picture
+  1872x1740; 7 episodes, 5 skips, 3 pops; print-menu, surface-turn, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `*442` · clocks · plane, zoom 0.4 to 1,
+  picture 1872x1740; 9 episodes, 116 skips, 2 pops, ghost 1.87, soft; turn, print-menu, view, drag, play
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `22×` · clocks · plane, zoom 1, picture
+  1872x1740; 5 episodes, 6 skips, 1 pop; zip, view, surface-turn, unfold, catalog
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `*442` · scrolls · plane, zoom 1, picture
+  1872x1740; 2 episodes, 0 skips, 0 pops; print-menu, view
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `2` · clocks · uhp, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops; zip
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `222` · clocks · globe, zoom 1, picture
+  1872x1740; 1 episode, 0 skips, 0 pops; view
+- and 3 more views
+- nearest to the note: episode 12191 on iPad · Chrome 159 · GPU, ended 18:26:31, `4*2` · clocks · plane, 1 skip and
+  0 pops in 156 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=4*2&print=clocks&marks=0&v=-1_0.1775_0&eye=-1.708_0.032_1_-0.41 . Replay:
+  `node tools/repro-episode.mjs 12191`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797042120000&bucketTo=1797042660000&compact=1&limit=200`
+
+**The builds.** `0fd3d57` and `0249308`: on both a turn generator under the pointer was a dot in a ring.
+
+**The class.** What the card draws over the picture for a generator of each kind (a turn of each order, a half
+turn, a mirror, a slide, a glide, a turn with a mirror on the sphere), on the plane, the hyperbolic plane, the
+sphere and a rosette, in every chart the overlay is drawn in.
+
+**Built** (`src/marks.js`, `turnTails`; `src/tc-over.js`; `test/marks.test.js`, `test/tc-over.test.js`;
+`tools/check.mjs`):
+
+- **A turn's centre is the mark of its order**, the pane's own crystallographic marks (a lens, a triangle, a
+  square on its corner, a hexagon; a regular polygon for other orders, a ring from ten on), in the card's yellow
+  with its dark edge, twice the pane's size.
+- **With tails that point the way the generator turns**: at every corner a straight bar that prolongs the side
+  arriving there, the corners taken the way of the turn. These are the screw axes' pinwheels of the International
+  Tables for Crystallography, as his catalogue of polar groups draws them (the Animated Groups repository,
+  `enumerate/correspondence_symbols.py`: the same proportions). Which way: a point near the centre and where a
+  quarter of the turn takes it, as the chart shows them, so it is right in every chart and at either centre of a
+  turn of the sphere. A half turn goes neither way: a lens, no tails.
+- A mirror, a slide and a glide are their own line, as they were.
+
+**Checked.** Unit: the tails against the Tables' construction for orders 3 to 9 (they prolong the arriving side,
+point the way asked, the two senses are mirror images, the mark has the turn's symmetry), and the sense a turn
+reports on the plane, the disc and the sphere. On the page at his iPad's size (`tools/check.mjs`, a section of
+these notes): on `442`, `632`, `333`, `2222`, `4∗2`, `3333`, `532`, `4•` and `o`, every turn of the card is the
+mark of its order with a tail at every corner, a half turn a lens with none, and the tails point the way the
+page's own map of the generator carries a point beside the mark. Stills of ten surfaces looked at.
+
+**Two readings, and which was built.** "Shows the direction of rotation" is built as the direction of the
+generator: the tails always point the way this generator turns, whatever offsets it has, so that a step of +1 in
+its row has a direction. In his catalogue the tails say something else: the screw's own hand, n with m below it,
+no tails for a turn with no rise, the mirrored mark where the rise is more than half. That reading would give a
+generator with no offset a plain polygon (no direction to read before an offset is chosen), and would need two
+marks where time and colours have different offsets. **His to decide** (`DESIGN_PRINCIPLES.md`, "His to
+decide"): the generator's direction (built), or the catalogue's n over m for the row's own offset.
+
+**Narrowed.** The mark is on the picture only: the card's rows still name a generator in words ("4-fold
+rotation"). On the sphere a turn with a mirror (a rotoreflection) has the turn's mark and its dashed line.
+
+**Not tried.** His iPad; a phone; Safari.
+
+**Waiting for his look.** On the iPad he spoke from:
+https://yaroslavvb.github.io/orbiflow/#k=4*2&print=clocks&marks=0 (the list of prints, Time + Color, then a
+finger on the row of the 4-fold rotation: a yellow square on its corner with four tails).
+
+## Fri 11 Dec 2026, 18:22, spoken: in the Clocks a change of colours is hard to see, and changes more than he expects
+
+> [Feedback|Fine. Feedback|If] for Orbiflow. in the clocks, view, I'm, looking at star 442, and, when I'm adding the
+> color permutations, they are correct, but it's actually using non-uniform colors on each line. So for instance, I
+> have, on the mirror B, it, changed the colors of both sides. So I want to arrange the coloring so that when I'm
+> changing the colors for that animation, it, it tries to, change colors as little as possible. So basically, I want
+> to have a closer correspondence to the patterns view where, I have fundamental domains, and when it's tiled, it's
+> clear that the whole fundamental domain color is changing right now. for the clocks animation, the flip is less
+> obvious.
+
+**Telemetry**, 18:18 to 18:27 (33 episodes):
+
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `*442` · clocks · plane, zoom 0.4 to 1,
+  picture 1872x1740; 11 episodes, 162 skips, 2 pops, ghost 1.87, soft; turn, print-menu, view, drag, play
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `532` · clocks · globe, zoom 1, picture
+  1872x1740 and 1870x1738; 9 episodes, 263 skips, 1 pop; catalog, print-menu, play, view
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `*442` · scrolls · plane, zoom 1, picture
+  1872x1740; 2 episodes, 0 skips, 0 pops; print-menu, view
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `532` · jets · globe, zoom 1, picture
+  1870x1738; 1 episode, 4 skips, 0 pops, blurry; print-menu
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · clocks · plane, zoom 1, picture
+  1872x1740; 1 episode, 1 skip, 0 pops; print-menu
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 8 episodes, 0 skips, 0 pops; tab-return (nobody at it)
+- and 1 more view
+- nearest to the note: episode 12179 on iPad · Chrome 159 · GPU, ended 18:21:16, `*442` · clocks · plane, 1 skip and
+  0 pops in 1244 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*442&print=clocks&marks=0&v=-1_10.9298471_0&eye=-1.708_0.032_1_-0.41 .
+  Replay: `node tools/repro-episode.mjs 12179`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797041880000&bucketTo=1797042420000&compact=1&limit=200`
+
+**The build.** `0249308`. The address his iPad reported a few minutes on: `tc=c2.1.1.1_t2.1.0.0` on `∗442` (two
+colours, every mirror changes them; half a period on the mirror a).
+
+**The class.** How a copy's colour is shown in the Clocks, on every surface and under every assignment of colours;
+and what changes in the picture when one generator's colours are changed in the card.
+
+**Found.** The colours are the assignment's: a copy's scroll takes the colour its symmetry gives it, and when one
+mirror's offset is changed alone the copies that change colour are those an odd number of that mirror's copies
+away, half of them (seen on stills of `∗442` with each of its mirrors in turn). Two things make that hard to read.
+A scroll shows its colour only in its full part: at most moments of the period most of a scroll is its gray
+ground, and at the turn of the period a scroll has no colour at all. And a mirror of `∗442` stands for a whole
+class of lines, across and along: on one side of any one line of the class the copies have both colours, by
+turns. That is what a colouring by this group is, not a fault of the print; a page that fills the pieces would
+show the same pattern of two colours, as a chessboard.
+
+**Not built, and why.** The note has two readings, and they ask for different pictures.
+
+1. *The flip should be as plain as in a picture of filled pieces.* Then the print should show each copy's colour
+   on the whole of it and at every moment: the scroll's ground in a dim tone of its colour, or the piece itself
+   tinted (the outline of the piece under its scroll). Either is a change of the Clocks' look on every surface, in
+   both of its drawing paths (the canvas at rest, and the mesh that draws it while it moves, which another session
+   rewrote this evening for the iPad).
+2. *A change of one generator should change as few colours as possible, and one side of the mirror should stay as
+   it was.* A colouring by the group cannot keep one side of a line in one colour on `∗442`. What can be chosen is
+   which colour is called the first (the colour of the piece the card's generators belong to), and so which half
+   of the picture keeps its ink when an offset is set.
+
+**His to decide** (`DESIGN_PRINCIPLES.md`, "His to decide"): tinted pieces, or the whole scroll in its colour, or
+both; and whether "both sides changed" was the chessboard above or something else he saw (if it was the inks
+themselves changing when the number of colours changed, that is another thing to mend, and it can be).
+
+**Related, built the same evening.** The scrolls are as large as their pieces allow (the entry of 18:30): the
+colour a scroll carries is larger with it.
+
+**Not tried.** His iPad.

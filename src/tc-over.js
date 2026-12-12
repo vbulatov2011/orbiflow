@@ -10,8 +10,11 @@
 // hyperboloid): tcGenShapes, pure. createTcOverlay puts them on a canvas over the picture.
 
 import { apply3, mul3, invIso, describeIso, cellOutline } from './tc-group.js';
+import { markShape, marked, turnTails } from './marks.js';
 
 const TAU = 2 * Math.PI;
+/** How large a turn's mark is drawn over the picture (the radius markShape takes, px): twice the pane's own marks, to be found on a busy picture. */
+export const TURN_MARK_PX = 9.5;
 const mink = (a, b) => a[0] * b[0] + a[1] * b[1] - a[2] * b[2];
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -144,6 +147,9 @@ export function tcGenShapes(kind, p0, faces, M) {
     what: st.what, home: cell.pts, image: cell.pts.map(g), flag: cell.flag, flagImage: cell.flag.map(g),
     line: st.line ? linePoints(kind, st.line.axis, st.line.near, far) : null, dashed: st.what.type === 'glide' || st.what.type === 'roto',
     centre: st.centre ? fix(st.centre) : null, path, hop, to,
+    // (a turn: a point near its centre and where a quarter of the turn takes it. On the screen the two tell which
+    // way the generator turns, wherever p0 and its copy are, and whichever of a sphere's two centres is shown.)
+    near: st.centre && (st.what.type === 'turn' || st.what.type === 'roto') ? (() => { const q = between(kind, fix(st.centre), p0, 0.12); return [q, st.part(0.25)(q)]; })() : null,
   };
 }
 
@@ -275,18 +281,39 @@ export function createTcOverlay(deps) {
       stroke(shapes.path, false, ink.image, 3);
       dot(shapes.path[0], 4.5); dot(shapes.path[shapes.path.length - 1], 4.5);
     } else if (shapes.line) stroke(shapes.line, false, ink.image, 3, shapes.dashed ? [9, 7] : null);
+    let mark = null;
     if (shapes.centre) {
       const c = at(shapes.centre);
       if (c) {
-        // (a turn's centre: a dot, and a ring round it so that it is found on a busy picture)
-        ctx.beginPath(); ctx.arc(c[0], c[1], 12.5, 0, TAU); ctx.strokeStyle = ink.halo; ctx.lineWidth = 5; ctx.stroke();
-        ctx.beginPath(); ctx.arc(c[0], c[1], 12.5, 0, TAU); ctx.strokeStyle = ink.image; ctx.lineWidth = 2; ctx.stroke();
-        ctx.beginPath(); ctx.arc(c[0], c[1], 7, 0, TAU); ctx.fillStyle = ink.halo; ctx.fill();
-        ctx.beginPath(); ctx.arc(c[0], c[1], 5, 0, TAU); ctx.fillStyle = ink.image; ctx.fill();
+        // A turn's centre is marked as crystallographers mark a point of its order (a lens, a triangle, a diamond,
+        // a hexagon: marks.js, the pane's own marks), with tails that point the way the generator turns: the screw
+        // axes' pinwheels of the International Tables, as his catalogue of polar groups draws them. His notes of
+        // Fri 11 Dec 2026: 15:37, "use the crystallographic symbol which shows the direction of rotation because
+        // I'm doing everything cyclically ... look at my polar groups catalog"; 18:26, "the four-fold rotation is
+        // just a yellow dot with a circle ... the symbols should indicate direction". (Until then: a dot in a ring.)
+        // A half turn goes neither way: a lens, no tails.
+        const n = shapes.what.order || 0, R = TURN_MARK_PX, ang = -Math.PI / 2;
+        let sense = 0;
+        if (shapes.near && n >= 3) {
+          const a = at(shapes.near[0]), b = at(shapes.near[1]);
+          if (a && b) { const z = (a[0] - c[0]) * (b[1] - c[1]) - (a[1] - c[1]) * (b[0] - c[0]); sense = z < 0 ? 1 : z > 0 ? -1 : 0; }
+        }
+        const tails = turnTails(n, c[0], c[1], R, ang, sense);
+        const core = () => { ctx.beginPath(); if (marked(n)) markShape(ctx, n, c[0], c[1], R, ang); else { ctx.moveTo(c[0] + 5, c[1]); ctx.arc(c[0], c[1], 5, 0, TAU); } };
+        const tail = (q) => { ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(q[i][0], q[i][1]); ctx.closePath(); };
+        ctx.lineJoin = 'round'; ctx.setLineDash([]);
+        // (the dark edge under all of it, then the mark: each part filled by itself, so that no two cancel)
+        ctx.strokeStyle = ink.halo; ctx.lineWidth = 4.5;
+        core(); ctx.stroke();
+        for (const q of tails) { tail(q); ctx.stroke(); }
+        ctx.fillStyle = ink.image;
+        core(); ctx.fill();
+        for (const q of tails) { tail(q); ctx.fill(); }
+        mark = { order: n, sense, tails: tails.length, x: c[0], y: c[1] };
       }
     }
     const o = at(grp.p0), e = at(shapes.to);
-    last = { at: o, to: e, type: shapes.what.type, t: now - t0 };
+    last = { at: o, to: e, type: shapes.what.type, t: now - t0, mark };
   }
 
   const tick = (now) => { raf = 0; if (!shown) return; draw(now); raf = requestAnimationFrame(tick); };
@@ -310,6 +337,6 @@ export function createTcOverlay(deps) {
   return {
     show, hide, isOn: () => !!shown, carry,
     /** For the checks: whether a generator is drawn, of what kind, and where its piece's point and that point's copy stand on the canvas. */
-    state: () => ({ on: !!shown, type: last ? last.type : null, at: last && last.at ? last.at.slice() : null, to: last && last.to ? last.to.slice() : null }),
+    state: () => ({ on: !!shown, type: last ? last.type : null, at: last && last.at ? last.at.slice() : null, to: last && last.to ? last.to.slice() : null, mark: last && last.mark ? { ...last.mark } : null }),
   };
 }

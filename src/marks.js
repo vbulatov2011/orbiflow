@@ -97,6 +97,47 @@ export function markShape(path, n, x, y, r, ang) {
   }
 }
 
+/** A turn mark's tails, in shares of the mark's radius: how long (the Tables' proportions for 3, 4 and 6), how wide, and how far inside the core they begin. */
+export const tailLong = (n) => (n === 3 ? 0.82 : n === 4 ? 0.68 : 0.62);
+export const TAIL_WIDE = 0.175, TAIL_INSET = 0.167;
+
+/**
+ * The tails that give a turn's mark its sense, as the International Tables for Crystallography draw a screw axis
+ * (and his catalogue of polar groups after them): at every corner of the core a straight bar that prolongs the side
+ * arriving there, the corners taken the way of the turn, so that the mark is a pinwheel whose tails point the way
+ * the turn goes. A half turn goes neither way and has none. A mark of order ten or more is a ring (markShape): six
+ * tails leave it along the ring.
+ *   n      the turn's order
+ *   r, ang the mark's radius and its heading, as markShape takes them (px; on the screen, y down)
+ *   sense  +1: the turn is counter-clockwise on the screen; -1: clockwise; 0: none
+ * Returns one four-cornered figure a tail, [[x, y] × 4]: its first side lies along the core's side, from just
+ * inside the corner to the tail's end; the other long side is on the core's side of it.
+ */
+export function turnTails(n, x, y, r, ang, sense) {
+  if (!(n >= 3) || !sense || !(r > 0)) return [];
+  const ring = n >= MARK_RING_MIN, m = ring ? 6 : n, rr = cornerRadius(n, r), s = sense > 0 ? 1 : -1;
+  const side = 2 * rr * Math.sin(Math.PI / m), long = Math.min(tailLong(n) * r, 0.9 * side), wide = TAIL_WIDE * r, inset = TAIL_INSET * r;
+  const out = [];
+  for (let k = 0; k < m; k++) {
+    const a = ang + (TAU * k) / m, vx = x + rr * Math.cos(a), vy = y + rr * Math.sin(a);
+    let dx, dy;
+    if (ring) {
+      // (along the ring, the way of the turn: counter-clockwise on a screen with y down is the way the angle falls)
+      dx = s * Math.sin(a); dy = -s * Math.cos(a);
+    } else {
+      // (the corner before this one, going round the way of the turn: the side from it arrives here)
+      const b = a + (s * TAU) / m, px = x + rr * Math.cos(b), py = y + rr * Math.sin(b), l = Math.hypot(vx - px, vy - py);
+      dx = (vx - px) / l; dy = (vy - py) / l;
+    }
+    // (the tail's body hangs on the core's side of the side's line)
+    let nx = -dy, ny = dx;
+    if (nx * (vx - x) + ny * (vy - y) > 0) { nx = -nx; ny = -ny; }
+    const x0 = vx - dx * inset, y0 = vy - dy * inset, x1 = vx + dx * long, y1 = vy + dy * long;
+    out.push([[x0, y0], [x1, y1], [x1 + nx * wide, y1 + ny * wide], [x0 + nx * wide, y0 + ny * wide]]);
+  }
+  return out;
+}
+
 /**
  * Draw a clean ring + crisp integer badge ('13', '30', ...) for orders n >= MARK_RING_MIN at readable radius
  * (r >= MARK_BADGE_R). Returns true if the badge was drawn, or false when n < 10 or r < MARK_BADGE_R (the caller

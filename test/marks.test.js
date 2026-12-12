@@ -2,7 +2,7 @@
 // https://spacesheep.dev/@yaroslavvb/classification-of-surfaces to mark the location of those features".
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MARK_MAX, MARK_UNIT, MARK_UNIT_MIN, MARK_ROOM, MARK_FADE, markRadius, markUnits, marked, cornerRadius, markShape, markAngle, markPath, LENS_LONG, LENS_WIDE } from '../src/marks.js';
+import { MARK_MAX, MARK_UNIT, MARK_UNIT_MIN, MARK_ROOM, MARK_FADE, markRadius, markUnits, marked, cornerRadius, markShape, markAngle, markPath, LENS_LONG, LENS_WIDE, turnTails, tailLong, TAIL_WIDE } from '../src/marks.js';
 import { mul, tx, rot, apply, ORIGIN } from '../src/hyp.js';
 
 /** A path that writes down what is drawn into it. */
@@ -134,3 +134,44 @@ test('a mark has no more than its point\'s room: a share of the way to the neare
   // nothing in sight: the full mark
   assert.deepEqual(markUnits([], 2, true), [MARK_UNIT, MARK_UNIT]);
 });
+
+test('a turn\'s mark has tails that point the way it turns: at every corner a bar that prolongs the side arriving there, as the Tables draw a screw axis', () => {
+  // (his notes of Fri 11 Dec 2026, 15:37 and 18:26: "use the crystallographic symbol which shows the direction of
+  // rotation because I'm doing everything cyclically ... look at my polar groups catalog"; "the symbols should
+  // indicate direction". The catalogue's marks: enumerate/correspondence_symbols.py of the Animated Groups site.)
+  const TAU = 2 * Math.PI, x = 40, y = 30, r = 10, ang = -Math.PI / 2;
+  for (const n of [3, 4, 5, 6, 7, 8, 9]) {
+    const rr = cornerRadius(n, r), corner = (k) => [x + rr * Math.cos(ang + (TAU * k) / n), y + rr * Math.sin(ang + (TAU * k) / n)];
+    for (const sense of [1, -1]) {
+      const tails = turnTails(n, x, y, r, ang, sense);
+      assert.equal(tails.length, n, `order ${n}: a tail at every corner`);
+      tails.forEach((q, k) => {
+        const v = corner(k), before = corner(k + sense), dx = q[1][0] - q[0][0], dy = q[1][1] - q[0][1], l = Math.hypot(dx, dy);
+        // it lies along the line of the side that arrives at the corner, and goes on past the corner
+        const ex = v[0] - before[0], ey = v[1] - before[1], el = Math.hypot(ex, ey);
+        assert.ok(Math.abs((dx * ey - dy * ex) / (l * el)) < 1e-9 && dx * ex + dy * ey > 0, `order ${n}: the tail prolongs the side`);
+        assert.ok(Math.abs(((q[0][0] - v[0]) * ey - (q[0][1] - v[1]) * ex) / el) < 1e-9, `order ${n}: on the side's own line`);
+        assert.ok(Math.hypot(q[1][0] - x, q[1][1] - y) > rr + 0.3 * r, `order ${n}: it ends well outside the core`);
+        assert.ok(Math.abs(Math.hypot(q[1][0] - v[0], q[1][1] - v[1]) - Math.min(tailLong(n) * r, 0.9 * el)) < 1e-9, `order ${n}: as long as the Tables make it`);
+        // its body hangs on the core's side of that line, and is as wide as the Tables' bar
+        assert.ok(Math.abs(Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]) - TAIL_WIDE * r) < 1e-9 && (q[3][0] - q[0][0]) * (x - v[0]) + (q[3][1] - q[0][1]) * (y - v[1]) > 0, `order ${n}: the bar hangs towards the middle`);
+        // the way it points round the middle: on a screen (y down) counter-clockwise is a negative cross product
+        const z = (v[0] - x) * dy - (v[1] - y) * dx;
+        assert.ok(sense > 0 ? z < 0 : z > 0, `order ${n}: the tails point ${sense > 0 ? 'counter-clockwise' : 'clockwise'}`);
+      });
+      // the mark of the other sense is this one in a mirror
+      const other = turnTails(n, x, y, r, ang, -sense), flip = (p) => [2 * x - p[0], p[1]];
+      for (const q of tails) assert.ok(other.some((o) => o.every((p, i) => Math.hypot(p[0] - flip(q[i])[0], p[1] - flip(q[i])[1]) < 1e-9)), `order ${n}: the two senses are mirror images`);
+    }
+    // a turn of the whole mark by one corner is the mark
+    const a = turnTails(n, x, y, r, ang, 1), b = turnTails(n, x, y, r, ang + TAU / n, 1);
+    for (const q of a) assert.ok(b.some((o) => o.every((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]) < 1e-9)), `order ${n}: the mark has the turn's own symmetry`);
+  }
+  // a half turn goes neither way; no sense, no tails; a ring (ten and more) has six along it
+  assert.equal(turnTails(2, x, y, r, ang, 1).length, 0);
+  assert.equal(turnTails(4, x, y, r, ang, 0).length, 0);
+  const ring = turnTails(12, x, y, r, ang, 1);
+  assert.equal(ring.length, 6);
+  for (const q of ring) { const v = q[0], dx = q[1][0] - q[0][0], dy = q[1][1] - q[0][1]; assert.ok((v[0] - x) * dy - (v[1] - y) * dx < 0, 'a ring\'s tails go the way of the turn too'); }
+});
+

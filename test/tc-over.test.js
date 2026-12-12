@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createTcOverlay } from '../src/tc-over.js';
+import { createTcOverlay, tcGenShapes } from '../src/tc-over.js';
 import { apply3, mul3, invIso } from '../src/tc-group.js';
 
 const onH = (q) => [q[0], q[1], Math.hypot(1, q[0], q[1])];
@@ -94,3 +94,41 @@ test('the sphere: a turn carries the globe\'s near side, and a point whose copy 
   over.show([-1, 0, 0, 0, 1, 0, 0, 0, -1]);
   assert.deepEqual(over.carry([[230, 200], [10, 10]]), [null, null], 'a copy on the far side, and a point off the globe');
 });
+
+test('a turn says which way it goes: a point near its centre and where a quarter of the turn takes it, on the plane, the hyperbolic plane and the sphere', () => {
+  // (the overlay reads the sense of a generator's mark off these two points as the chart shows them)
+  const square = (kind, p0, walls) => walls;
+  // the plane: quarter turns one way and the other about (0.5, 0.5), and a turn by a third
+  const E = (a, cx, cy) => { const c = Math.cos(a), s = Math.sin(a); return [c, -s, cx - c * cx + s * cy, s, c, cy - s * cx - c * cy, 0, 0, 1]; };
+  const facesE = [[1, 0, 1, 0, 1, 0, 0, 0, 1], [1, 0, -1, 0, 1, 0, 0, 0, 1], [1, 0, 0, 0, 1, 1, 0, 0, 1], [1, 0, 0, 0, 1, -1, 0, 0, 1]];
+  for (const [a, order] of [[Math.PI / 2, 4], [-Math.PI / 2, 4], [(2 * Math.PI) / 3, 3], [-(2 * Math.PI) / 3, 3]]) {
+    const sh = tcGenShapes('E', [0.1, 0.2, 1], facesE, E(a, 0.5, 0.5));
+    assert.ok(sh && sh.what.type === 'turn' && sh.what.order === order && sh.near, `the plane, a turn by ${a.toFixed(2)}`);
+    const c = sh.centre, [p, q] = sh.near, z = (p[0] - c[0]) * (q[1] - c[1]) - (p[1] - c[1]) * (q[0] - c[0]);
+    assert.ok(Math.sign(z) === Math.sign(a), `the plane: the two points go round the centre the way the turn does (${z.toExponential(2)} for ${a.toFixed(2)})`);
+    assert.ok(Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1]) - Math.hypot(q[0] - c[0], q[1] - c[1])) < 1e-9, 'and stay as far from it');
+  }
+  // a mirror and a slide have no centre, and say nothing
+  assert.equal(tcGenShapes('E', [0.1, 0.2, 1], facesE, [-1, 0, 1, 0, 1, 0, 0, 0, 1]).near, null);
+  assert.equal(tcGenShapes('E', [0.1, 0.2, 1], facesE, facesE[0]).near, null);
+  // the hyperbolic plane: a turn about the origin of the hyperboloid, as the disc shows it (the disc keeps the sense)
+  const facesH = [0, 1, 2, 3, 4, 5, 6].map((k) => { const t = (2 * Math.PI * k) / 7, c = Math.cos(t), s = Math.sin(t), ch = Math.cosh(1.2), shh = Math.sinh(1.2); return mul3(mul3([c, -s, 0, s, c, 0, 0, 0, 1], [ch, 0, shh, 0, 1, 0, shh, 0, ch]), [c, s, 0, -s, c, 0, 0, 0, 1]); });
+  for (const a of [(2 * Math.PI) / 7, -(2 * Math.PI) / 7]) {
+    const c0 = Math.cos(a), s0 = Math.sin(a), sh = tcGenShapes('H', onH([0.05, 0.02]), facesH, [c0, -s0, 0, s0, c0, 0, 0, 0, 1]);
+    assert.ok(sh && sh.what.type === 'turn' && sh.near, `the hyperbolic plane, a turn by ${a.toFixed(2)}`);
+    const [p, q] = sh.near.map((x) => [x[0] / (1 + x[2]), x[1] / (1 + x[2])]), z = p[0] * q[1] - p[1] * q[0];
+    assert.ok(Math.sign(z) === Math.sign(a), 'the disc: the way the turn goes');
+  }
+  // the sphere: a turn about the axis z, with the piece's point in the south: the centre shown is the south one, and
+  // seen from outside the sphere there the turn goes the other way round
+  const facesS = [[1, 0, 0, 0, -1, 0, 0, 0, -1], [-1, 0, 0, 0, 1, 0, 0, 0, -1]];
+  for (const [p0, sees] of [[[0.3, 0.1, 0.9], 1], [[0.3, 0.1, -0.9], -1]]) {
+    const l = Math.hypot(...p0), a = (2 * Math.PI) / 5, c0 = Math.cos(a), s0 = Math.sin(a);
+    const sh = tcGenShapes('S', p0.map((x) => x / l), facesS, [c0, -s0, 0, s0, c0, 0, 0, 0, 1]);
+    assert.ok(sh && sh.near && Math.sign(sh.centre[2]) === Math.sign(p0[2]), 'the sphere: the centre nearer the piece\'s point is shown');
+    // (looking down on the centre from outside: the triple product of the centre and the two points)
+    const [p, q] = sh.near, c = sh.centre, z = c[0] * (p[1] * q[2] - p[2] * q[1]) + c[1] * (p[2] * q[0] - p[0] * q[2]) + c[2] * (p[0] * q[1] - p[1] * q[0]);
+    assert.ok(Math.sign(z) === sees, `the sphere: seen from outside at the ${sees > 0 ? 'north' : 'south'} centre, the turn goes ${sees > 0 ? 'counter-clockwise' : 'clockwise'}`);
+  }
+});
+
