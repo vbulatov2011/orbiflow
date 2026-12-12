@@ -4,7 +4,7 @@ import { createPageLoop } from '../src/page-loop.js';
 import { decode } from '../src/model.js';
 import { loop } from '../src/loop.js';
 
-test('moving Clocks only skips the second scene walk when the pane has no overlays', (t) => {
+test('moving Clocks skips the second walk only for bare and settled unmarked overlays', (t) => {
   const noop = () => {}, no = () => false, nil = () => null, zero = () => 0, empty = () => [];
   globalThis.window = { devicePixelRatio: 2 };
   t.after(() => { delete globalThis.window; });
@@ -21,7 +21,7 @@ test('moving Clocks only skips the second scene walk when the pane has no overla
   const page = createPageLoop({
     disc: {
       rect: () => ({ width: 936, height: 870 }), setChart: noop, moving: () => !state.rest,
-      holding: no, fading: () => !!state.fading, chainGL: no, draw: (opts) => draws.push(opts),
+      holding: no, fading: () => !!state.fading, canCarryNames: () => !!state.settled, chainGL: no, draw: (opts) => draws.push(opts),
     },
     sceneCtrl: { buildSceneForCurrent() { builds++; scene = full; return { raw: scene, frames: [] }; } },
     spans: {}, pageFidelity: {}, fluid: { setOverlayDirty: noop }, paneBridge,
@@ -37,7 +37,7 @@ test('moving Clocks only skips the second scene walk when the pane has no overla
     isDark: no, isFrieze: no, isRosette: no, fluidy: no, strandy: no, woven: no, figured: no,
     getCollar: empty, setCollarFast: noop, ensureGeoFresh: noop, figureTheta: empty, getCutInkCached: nil,
     getSharpAnchor: nil, setSharpAnchor: noop, getTimes: () => times, setTagsSeeded: noop, setDirty2: noop,
-    getSc: () => scene, setSc: (v) => { scene = v; }, setScStale: (v) => { stale = v; },
+    getSc: () => scene, setSc: (v) => { scene = v; }, setScStale: (v) => { stale = v; }, getTagsSeeded: () => !!state.seeded,
   });
   function draw(options = {}) {
     state = { model: uhp, ...options };
@@ -45,7 +45,7 @@ test('moving Clocks only skips the second scene walk when the pane has no overla
     draws = [];
     paneBridge.on = !!state.over;
     page.setInLodStill(!!state.still);
-    page.draw2(null, state.rest ? null : { ...shutter, kind: state.model.kind });
+    page.draw2(null, state.rest || state.held ? null : { ...shutter, kind: state.model.kind });
     assert.equal(draws.length, 1, 'no GL fallback redraw for Clocks');
     return draws[0];
   }
@@ -59,7 +59,17 @@ test('moving Clocks only skips the second scene walk when the pane has no overla
     assert.equal(opts.lod, 0);
     assert.equal(opts.drsTier, 0);
   }
+  const riding = { labels: true, seeded: true, settled: true };
+  const opts = draw(riding);
+  assert.equal(builds, 0);
+  assert.equal(stale, true);
+  assert.equal(opts.carryNames, true);
+  assert.deepEqual(opts.names, ['A']);
+  assert.equal(opts.lod, 0);
+  assert.equal(opts.drsTier, 0);
   const cases = {
+    unseeded: { ...riding, seeded: false }, unsettled: { ...riding, settled: false }, held: { ...riding, held: true },
+    flat: { ...riding, model: decode('k=*442') }, marked: { ...riding, marks: true }, atRest: { ...riding, rest: true },
     marks: { marks: true }, labels: { labels: true }, selection: { sel: [{ c: 0 }] }, active: { active: 0 },
     preview: { pv: {} }, probe: { probe: {} }, fade: { fading: true }, pane: { over: true },
     still: { still: true }, slider: { pending: true }, funnel: { model: decode('k=2222f') }, rest: { rest: true },

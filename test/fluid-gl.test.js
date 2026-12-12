@@ -634,6 +634,53 @@ test('handles E wallpapers, E friezes, S spherical LUTs, and H elementary/half-f
   }
 });
 
+test('Euclidean splats trim only trailing zero velocities and keep all dye ranges per batch', () => {
+  const env = createMockWebGL2Env();
+  try {
+    setFlags({ 'fluid.batchSplat': true });
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    function check(key, packets, expected, dyeOnly = false) {
+      const domain = buildFluidDomain(makeModel(parseSignature(key)));
+      f.setDomain(domain, { preserve: false, burst: false });
+      const n = domain.syms.length;
+      const batches = [];
+      const col = MAX_BATCH_COPIES * 8, range = col + MAX_BATCH_JETS * 4;
+      env.gl.bufferSubData = (_, offset, data) => {
+        if (data.length === range + MAX_BATCH_JETS * 4) batches.push({ buf: data.slice(), velocity: 0 });
+      };
+      env.gl.uniform1i = (loc, value) => {
+        if (loc?.name === 'uBatchCount') batches.at(-1).velocity = value;
+        if (loc?.name === 'uJetCount' && loc.p.uniforms.includes('uFoldDye')) batches.at(-1).dye = value;
+      };
+      for (const p of packets) f.queueSplat({ kind: 'E', uv: [0.5, 0.2], v: [1, -2], inkOnly: p === 'w' });
+      f.step(1 / 60, { dyeOnly });
+      assert.deepEqual(batches.map(b => [b.velocity, b.dye]), expected);
+      let packet = 0;
+      for (const { buf, velocity, dye } of batches) {
+        for (let i = 0; i < dye; i++) {
+          assert.equal(buf[col + 4 * i + 3], packets[packet++] === 'w' ? 1 : 0);
+          assert.equal(buf[range + 4 * i], i * n);
+          assert.equal(buf[range + 4 * i + 1], (i + 1) * n);
+        }
+        if (!dyeOnly) for (let i = velocity; i < n * dye; i++) {
+          const v = 4 * (MAX_BATCH_COPIES + i);
+          assert.deepEqual([buf[v], buf[v + 1]], [0, 0]);
+        }
+      }
+      assert.equal(packet, packets.length);
+    }
+    check('*ii', 'jjjjjjjjwwwwww', [[16, 12], [0, 2]]); // jet limit
+    setFlags({ 'fluid.fusePasses': false });
+    check('4*2', 'wjwjwwwwwwjw', [[32, 10], [8, 2]]); // copy limit
+    check('4*2', 'wwj', [[24, 3]]);
+    check('4*2', 'jww', [[0, 3]], true);
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+});
+
 test('batchSplat, fusePasses, and fastDisplay cut FBO passes and cache static hyperbolic uvDom', () => {
   const env = createMockWebGL2Env({ fboFloatComplete: true });
   const drawVerts = [];

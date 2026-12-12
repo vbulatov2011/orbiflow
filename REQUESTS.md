@@ -1408,3 +1408,233 @@ pairs. Controlled replays are recorded separately above.
 [222× Clocks](https://yaroslavvb.github.io/orbiflow/#k=222x&chart=uhp&print=clocks&marks=0&dec=0&p=01b.b2a&c=2.4_0_1_x0/3.6_0_0&v=1_2.1498458748_1.3607752451_-1.8968703749)
 and [24∞ Jets](https://yaroslavvb.github.io/orbiflow/#k=24i&chart=uhp&print=jets), and
 [532 Clocks](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0) on the Pixel.
+
+## Fri 11 Dec 2026, 20:07, spoken
+
+> Feedback for OrbiFlow. The making of OrbiFlow should be linked from the GitHub
+
+**Telemetry**, 20:03 to 20:11 (2 episodes):
+
+- iPad · Chrome 159 · GPU, build `0249308` (Orbiflow), on GitHub Pages: `4*2` · jets · plane, zoom 0.93, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; tab-return (nobody at it)
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 1 episode, 0 skips, 0 pops; tab-return (nobody at it)
+- nearest to the note: episode 12325 on iPad · Chrome 159 · GPU, ended 20:04:01, `4*2` · jets · plane, 0 skips and 0
+  pops in 0 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&tc=c4.0.2_t2.1.0&v=-14.0800651_34.5796034_-2.2392471&z=0.928&eye=2.956_0.786_0.762_0.56
+  . Replay: `node tools/repro-episode.mjs 12325`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797048191000&bucketTo=1797048671000&compact=1&limit=200`
+
+**Class and disposition.** Project navigation. The repository README already
+links the making-of page in `6e4227d`. No further edit to that page in this pass.
+
+## Fri 11 Dec 2026, 20:22, spoken
+
+> Okay, feedback for OrbiFlow: it simplified the menu I get when doing long hold on play. I think I just need the
+> speed, not the other ones. The other parts can be removed, like the play path.
+
+**Telemetry**, 20:18 to 20:26 (51 episodes):
+
+- iPad · Chrome 159 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `532` · waves · globe, zoom 1, picture
+  1544x1425; 6 episodes, 130 skips, 0 pops, ghost 0.9; drag, play, ambient
+- iPad · Chrome 159 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `333333` · waves · uhp, zoom 1, picture
+  1544x1425; 11 episodes, 30 skips, 6 pops, ghost 0.9; play, tab-return
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 30 episodes, 0 skips, 0 pops; tab-return (nobody at it)
+- iPad · Safari 18.5 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `532` · clocks · globe, zoom 1, picture
+  1852x1798 and 1852x1764; 2 episodes, 0 skips, 0 pops; load (nobody at it)
+- iPad · Safari 27.2 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `532` · clocks · globe, zoom 1, picture
+  1872x1764 and 1872x1832; 2 episodes, 0 skips, 0 pops; load (nobody at it)
+- nearest to the note: episode 12398 on iPad · Chrome 159 · GPU, ended 20:22:25, `532` · waves · globe, 16 skips and
+  0 pops in 709 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=532&print=waves&marks=0&v=0.0491502_-0.3529864_-0.1935276_0.9140743&eye=-1.708_0.032_1_-0.41&rate=16
+  . Replay: `node tools/repro-episode.mjs 12398`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797049108000&bucketTo=1797049588000&compact=1&limit=200`
+
+**Class and disposition.** Play controls. Logged separately from the Pixel
+timing work. The long-press menu and Play path options are unchanged here.
+
+## Fri 11 Dec 2026, 20:23, spoken
+
+> Okay, feedback to OrbiFlow: I just did a rotation at 16x speed, and there's lots of ghosting.
+
+**Telemetry**, 20:19 to 20:27 (43 episodes):
+
+- iPad · Chrome 159 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `532` · waves · globe, zoom 1, picture
+  1544x1425; 6 episodes, 130 skips, 0 pops, ghost 0.9; drag, play, ambient
+- iPad · Chrome 159 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `333333` · waves · uhp, zoom 1, picture
+  1544x1425; 4 episodes, 14 skips, 0 pops, ghost 0.9; play, tab-return
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `691cf00` (the Fenchel–Nielsen page, or a build made elsewhere), on
+  Spacesheep: `23∞` · chain · disc, zoom 1, picture 852x852; 29 episodes, 0 skips, 0 pops; tab-return (nobody at it)
+- iPad · Safari 18.5 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `532` · clocks · globe, zoom 1, picture
+  1852x1798 and 1852x1764; 2 episodes, 0 skips, 0 pops; load (nobody at it)
+- iPad · Safari 27.2 · GPU, build `23d8473` (Orbiflow), on GitHub Pages: `532` · clocks · globe, zoom 1, picture
+  1872x1764 and 1872x1832; 2 episodes, 0 skips, 0 pops; load (nobody at it)
+- nearest to the note: episode 12403 on iPad · Chrome 159 · GPU, ended 20:23:02, `532` · waves · globe, 29 skips and
+  0 pops in 705 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=532&print=waves&marks=0&v=0.0491502_-0.3529864_-0.1935276_0.9140743&eye=-1.708_0.032_1_-0.41&rate=16&play=1
+  . Replay: `node tools/repro-episode.mjs 12403`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797049146000&bucketTo=1797049626000&compact=1&limit=200`
+
+**Class and disposition.** Fast rotations and motion blur. This was Ripples
+(`waves`) in iPad Chrome, distinct from Clocks playback. The desktop replay of
+12403 gave one skip in 202 frames. I opened the linked view on the Pixel 9 Pro XL
+at 16× and at 1×, starting playback with the button. Each run had eight seconds
+of Play plus the harness tail. Paired the concurrent `39aaed7` release with the
+combined candidate, logging WebGL shutter taps on the device.
+
+| Speed | Skips / frames before → after | Android late buffers | Pops |
+|---|---:|---:|---:|
+| 16× | 26 / 566 → 6 / 575 | 30 → 4 | 0 → 0 |
+| 1× | 20 / 574 → 10 / 570 | 18 → 9 | 0 → 0 |
+
+At 16× each build did two shutter passes (6 and 7 samples) on every moving frame
+and took 23 picture readings over the full session. The meter flagged 477 / 478
+then 484 / 485 moving frames at risk of ghosting and none at 1×. The meter's
+ghost score models risk from motion and sampling. It does not count visible
+copies in the actual pixels. The meter can draw on the Jets engine's shutter
+statistics for Ripples, so the pass counts above come from `uTaps` on
+`waves-gl` itself. The Pixel frame delivery improved. This does not establish
+that the 16× ghost image he saw on the iPad is gone. No change to the shutter
+or the requested rotation rate in this pass.
+
+## Fri 11 Dec 2026, typed request about Pixel 9 speed
+
+> do an evaluation of speed on my Pixel 9, find hotspots, fix them
+
+**Class.** Check actual display timing during drags, releases and Play, including the
+cost of measuring the picture. Compare the same device, view and action between
+builds. Keep the sharp frame, zoom, labels, motion blur, pacing and quality checks.
+
+**What picked the views.** The Pixel 9 filter for the last 24 hours returned zero
+Orbiflow episodes at 20:09 Pacific. The swipe corpus had 11 vertical 4∗2 Jets gestures
+(15 skips) and three diagonal ∗∞∞ Scrolls gestures (4 skips). In the shared history,
+`node tools/repro-episode.mjs 11028` showed 12 skips in 738 frames for 4∗2 on Pixel 9
+Pro XL, but none in a 128-frame local replay. The older history spans both apps.
+So I used the physical Pixel 9 Pro XL, Chrome 158, 448 × 875 at 2.25×, with Android
+input swipes and SurfaceFlinger presentation times. No synthetic CDP touches.
+
+The initial 12 runs on `23d8473` included Clocks on the globe, plane and upper
+half-plane, Jets on all three geometries, ring Scrolls, Chainmail, Pebbles and a
+slider. The slider produced just 65 motion frames. Its single skip is too little
+evidence to rank it. The largest miss count was 28 in 483 frames on 222× Clocks,
+with labels enabled. There were 15 in 484 on ring Scrolls, 15 in 483 on globe swipes
+and 14 in 478 on globe Play. Jet swipes had 6 to 10 each.
+
+**What changed.**
+
+- Labelled hyperbolic Clocks now draw the bands directly into the shutter texture
+  with marks off. The labels still go on top. Prepare the GPU target at rest,
+  and fall back to the full composite for marked views or unavailable targets.
+  A settled label can follow its camera while near the centre. Rebuild at each
+  boundary, hit test or rest, and re-match at least every 60 carried frames.
+- Eleven of the first 14 Play skips lined up with half-second picture checks.
+  A synchronous read of the 32-pixel thumbnail could hold Chrome for 12–13 ms.
+  Android now hands the composited image to a worker. Keep the cadence and
+  original frame metadata. Reject stale replies after a switch or reset,
+  and fall back to local reads if the worker cannot run. When the opaque
+  globe shutter is visible, sample it and the overlaid marks directly.
+- Reuse the globe's visible cubic outlines for fill and stroke. Reuse unit
+  ring paths as the ring rotates, with a bounded cache per polygon. Across
+  seven friezes and four prints the path and span comparison stayed within
+  0.000000001 CSS pixels before browser rasterization.
+- Euclidean Jets stop the velocity loop after the last push. Wells still
+  add dye. A comparison of 4,750 batches found that all 12,252 omitted
+  velocity contributions were zero. No change to the simulation resolution.
+
+**Controlled phone comparison.** Each row pairs two eight-second runs per build.
+The first pair ran the candidate first. The next pair reversed the order. I used
+`node tools/sync-android.mjs --serial <pixel> --do swipe --seconds 8 --json`
+against the locally served builds, with the view hashes below, and `--do play`
+for the globe. The local harness saved the performance ring alongside the
+same timing and Android data. The comparison isolates rendering changes before
+the final idle preparation and stale-sample guards. These are skips / motion
+frames. p95 is the handover time in ms from the instrumented frame ring.
+
+| Pixel 9 Pro XL | 23d8473 | Candidate | Skips per 1k before → after | p95 handover |
+|---|---:|---:|---:|---:|
+| 222× Clocks, upper half-plane swipe | 53 / 973 | 17 / 980 | 54.47 → 17.35 | 5.1 → 4.2 |
+| 532 Clocks, Play | 29 / 956 | 11 / 961 | 30.33 → 11.45 | 4.3 → 3.6 |
+| 532 Clocks, globe swipe | 34 / 975 | 20 / 980 | 34.87 → 20.41 | 5.9 → 4.3 |
+| ∗∞∞ Scrolls, ring swipe | 30 / 959 | 21 / 961 | 31.28 → 21.85 | 5.0 → 5.4 |
+| 4∗2 Jets, plane swipe | 14 / 1,076 | 16 / 1,068 | 13.01 → 14.98 | 4.5 → 4.3 |
+| Total | 160 / 4,939 | 85 / 4,950 | 32.40 → 17.17 | 5.0 → 4.6 |
+
+The total skip rate fell 47.0%. Android presentation data backed
+160 of 160 old and 85 of 85 new skips. Independently, late buffers
+fell from 181 to 91. Gaps over 24 ms between consecutive matched motion
+frames went from 199 to 108. 21 and 20 frame timestamps lacked Android
+matches. Across matched frames the 95th percentile from the animation timestamp
+to presentation stayed near 44 ms (43.83 → 43.81 ms). This measures
+frame presentation delay. I did not measure touch-to-photon latency. Pops
+were 2 → 0. The meter still flagged ghost risk on 722 frames, mostly on
+the moving 222× labels. The Pixel switched between 120 and 60 Hz during swipes.
+The default 60 Hz draw guard is unchanged.
+
+On 222× alone, p95 frame-to-display time fell from 52.04 to 43.80 ms and
+p95 script time from 7.5 to 5.8 ms. On ring Scrolls p95 draw time went from
+4.3 to 3.8 ms, although p95 handover rose 0.4 ms. After the final warmup
+and meter changes, an additional pair recorded 14 / 485 versus 28 / 489
+skips on 222× and 6 / 479 versus 16 / 477 on globe Play, with zero pops.
+
+**Quick releases.** Two additional pairs used 55 ms vertical swipes in Jets
+and 100 ms diagonals on the ring, with 950 ms for coasting. In Scrolls the
+two pairs totalled 37 / 1,021 → 29 / 1,009 skips. Jets gave 20 / 1,147 →
+21 / 1,148 skips and 2 → 3 pops. The first pair used the worker prototype
+and the second the guarded reader. Jets did less velocity work but the
+short runs show no consistent frame-rate benefit.
+
+**Cross-check on physical iPads in Safari.** Two three-second pans per build on
+the same labelled 222× view, with the shipping candidate first and last. Counts
+below are for the full measured interval, including stalls.
+
+| Device | Frames / elapsed before → after | Draw time p95 before → after | Skips | Pops |
+|---|---|---|---|---|
+| M1 | 120 / 6.042 s → 313 / 6.017 s (20 → 52 fps) | 46 → 4 ms | 23 → 13 | 5 → 0 |
+| M4 | 154 / 6.055 s → 336 / 6.020 s (25 → 56 fps) | 31–33 → 14–15 ms | 30 → 7 | 2 → 0 |
+
+On 532 globe Play the two iPads together went from 3 skips in 720 frames to
+0 in 721. Both still flag ghost risk on the unblurred 222× labels. The runs
+did not include a physical Pencil, sustained heat testing or OS refresh overrides.
+
+| Design principle | Check |
+|---|---|
+| 0. Class | The initial sweep included three geometries, multiple prints and three actions. Repeated the five affected cases. |
+| 2. One hand | Used Android input swipes and shorter release gestures, plus virtual high-refresh drag, wheel and slider tests. |
+| 3. One shutter | Compared overlaid label positions on the GPU and fallback. Both fast-scroll cases in the live browser audit had zero unblurred samples. |
+| 4. Screen units | Kept full-size bands. Compared path positions and spans under zoom and resize, and checked the physical Pixel screenshots. |
+| 7. Continuity | Compared labels over 5,760 simulated frames on disc, Klein and upper half-plane. Tested fresh picks, culling boundaries and slider invalidation. |
+| 8. Cost | Measured scene and draw costs separately from handover and presentation. Checked that idle preparation does not change the sharp frame. |
+| 10. Honest meter | Compared 60 worker thumbnails to synchronous copies in Chrome. All bytes matched. Verified fallback, resets and stale replies. The live Chrome audit still finds a soft top on 2∗32 labelled sharp, on both builds. |
+| 11. On device | Replayed the cases on Pixel 9 Pro XL and ran Safari remotely on both iPads. Personal verdict pending. |
+
+**Combined build.** Integrated the unrelated Unfold changes through `39aaed7`.
+The four eight-second Pixel spot checks on the combined code produced 9 / 485
+(222×), 4 / 482 (globe Play), 11 / 481 (ring) and 7 / 524 (Jets swipe).
+All 31 skips had matching evidence from Android, with zero pops.
+
+**Checks.** All 30 virtual 120 Hz cases passed before integration. Reviewed
+90 Chromium stills at the five device sizes in both themes. After integrating,
+checked wheel motion, fit and screenshots on the Pixel 9, tablet and laptop
+layouts, then repeated the phone tests. These browser stills simulate those sizes.
+The timing runs above used physical devices. While those ran, the Mac drove the
+devices and also ran the browser suite. No Mac timing claim. The phone's battery
+temperature rose from 24.8 to 30.6 °C over the session.
+
+Two further 9-second Jet flick trials in reverse order on each build gave
+20 / 1,147 skips on `39aaed7` and 22 / 1,204 on the combined build. Both had
+one pop and p95 handover of 3.4 ms. The timed loop fit 14 and 15 flicks
+respectively. These results do not show a Jets speedup.
+
+The whole integrated gate passed 1,573 Node tests. The browser suite reported
+2,154 of 2,247 passed with one unjudged, and 93 failures all listed in the
+existing baseline. No new failure or baseline change.
+
+**Waiting for his look** on the Pixel 9 Pro XL, particularly
+[222× with labels](https://yaroslavvb.github.io/orbiflow/#k=222x&chart=uhp&print=clocks&marks=0),
+[532 Play](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&play=1),
+[ring Scrolls](https://yaroslavvb.github.io/orbiflow/#k=*ii&chart=ring&print=scrolls)
+and [4∗2 Jets](https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&tc=c6.3.3_t2.1.0&eye=2.956_0.786_0.762_0.56).

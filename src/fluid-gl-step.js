@@ -433,24 +433,25 @@ export function applySplatBatch(ctx, queue, fuseSync, dyeOnly = false) {
   let didAny = false;
   let jetCount = 0;
   let copyCount = 0;
-  let hasPush = false;
 
   if (kind === 'E') {
     const syms = Array.isArray(currentDomain.syms) && currentDomain.syms.length > 0 ? currentDomain.syms : DEFAULT_E_SYMS;
     const symCount = Math.min(12, syms.length);
     const isFrieze = !!currentDomain.frieze;
+    // Trailing wells add zero velocity. Keep their dye ranges and the original
+    // order of every copy, but stop the velocity loop after the last push.
+    let velocityCount = 0;
     for (let qIdx = 0; qIdx < queue.length; qIdx++) {
       const pkt = queue[qIdx];
       if (!pkt || pkt.kind !== 'E') continue;
       if (jetCount >= MAX_BATCH_JETS || copyCount + symCount > MAX_BATCH_COPIES) {
-        flushChunk(jetCount, copyCount, hasPush);
+        flushChunk(jetCount, velocityCount, velocityCount > 0);
         didAny = true;
         jetCount = 0;
         copyCount = 0;
-        hasPush = false;
+        velocityCount = 0;
       }
       const push = !pkt.inkOnly;
-      if (push && !dyeOnly) hasPush = true;
       const radius = pkt.radius || currentDomain.splatRadius || 0.14;
       const dyeRadius = pkt.dyeRadius || radius;
       const color = pkt.color || [0.3, 0.85, 0.8];
@@ -476,16 +477,18 @@ export function applySplatBatch(ctx, queue, fuseSync, dyeOnly = false) {
         splatUboBuf[OFF_V + o4 + 3] = 0;
         copyCount++;
       }
+      if (push) velocityCount = copyCount;
       packBatchJetHeader(splatUboBuf, OFF_COL, OFF_RNG, jetCount, color, push, startIdx, copyCount, radius, dyeRadius);
       jetCount++;
     }
     if (jetCount > 0) {
-      flushChunk(jetCount, copyCount, hasPush);
+      flushChunk(jetCount, velocityCount, velocityCount > 0);
       didAny = true;
     }
     return didAny && mode === 1;
   }
 
+  let hasPush = false;
   const cuspGL = ctx.cuspGL;
   const cuspsForCull = (kind === 'H' && cuspGL && cuspGL.count() > 0 && Array.isArray(currentDomain.cusps))
     ? currentDomain.cusps

@@ -56,6 +56,7 @@ function makeChainMock() {
     texParameteri: () => {},
     texImage2D: () => {},
     texSubImage2D: () => {},
+    pixelStorei: () => {},
     createFramebuffer: () => ({ id: nextId++ }),
     deleteFramebuffer: () => {},
     bindFramebuffer: () => {},
@@ -418,4 +419,53 @@ test('flat Clocks keep drawing the moving mesh without clearing the empty overla
   pan('frieze');
   assert.equal(clearRect.mock.callCount(), 3);
   assert.equal(underMesh.mock.callCount(), 5);
+});
+
+test('unmarked H Clocks paint moving names above both the native mesh and its canvas fallback', async (t) => {
+  const { createDisc } = await import('../src/disc.js');
+  const { tx } = await import('../src/hyp.js');
+  const { canvas, overlayCanvas } = makeChainMock();
+  const fillText = t.mock.fn(), underPaint = t.mock.fn();
+  const ctx = {
+    setTransform() {}, clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+    fill() {}, stroke() {}, roundRect() {}, moveTo() {}, lineTo() {}, drawImage() {},
+    measureText: () => ({ width: 14 }), fillText,
+  };
+  overlayCanvas.getContext = () => ctx;
+  overlayCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 900, height: 700 });
+  const getGL = canvas.getContext;
+  canvas.getContext = (kind) => kind === '2d' ? { ...ctx, fillText: () => assert.fail('name blurred into mesh') } : getGL(kind);
+  const prev = { document: globalThis.document, window: globalThis.window, Path2D: globalThis.Path2D };
+  t.after(() => {
+    for (const [key, val] of Object.entries(prev)) {
+      if (val === undefined) delete globalThis[key]; else globalThis[key] = val;
+    }
+  });
+  globalThis.document = { createElement: () => canvas };
+  globalThis.window = { devicePixelRatio: 2, addEventListener() {}, matchMedia: () => ({ matches: false }) };
+  globalThis.Path2D = class {};
+  const disc = createDisc(overlayCanvas);
+  const opts = {
+    kind: 'H', chart: 'uhp', fluid: true, marks: false, print: 'clocks',
+    colors: ['#345'], names: ['P₂'], collar: [], underPaint,
+    motion: { kind: 'H', X: { k: 0, br: 2, bi: 0 }, open: 1 / 30, frameT: 1 / 60, tent: true, keepTent: true },
+  };
+  const mesh = t.mock.fn(() => true);
+  disc.draw({ ...opts, underMesh: mesh, scene: { cones: [{ f: 0, p: [0, 0, 1] }], lines: [] }, rest: true });
+  disc.carry(tx(0.1));
+  assert.ok(disc.canCarryNames());
+  const pan = { ...opts, scene: { cones: [], lines: [] }, rest: false, carryNames: true };
+  disc.draw({ ...pan, underMesh: mesh });
+  assert.equal(mesh.mock.callCount(), 2);
+  assert.equal(underPaint.mock.callCount(), 0);
+  assert.equal(disc.renderPath(), '2d-blur');
+  const failed = t.mock.fn(() => false);
+  disc.draw({ ...pan, underMesh: failed });
+  assert.equal(failed.mock.callCount(), 1);
+  assert.equal(underPaint.mock.callCount(), 1);
+  assert.equal(disc.renderPath(), '2d-blur');
+  const labels = fillText.mock.calls.map((call) => call.arguments);
+  assert.deepEqual(labels.map(([name]) => name), ['P₂', 'P₂', 'P₂']);
+  assert.ok(labels[1][1] > labels[0][1]);
+  assert.deepEqual(labels[2], labels[1]);
 });

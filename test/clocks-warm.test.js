@@ -88,6 +88,16 @@ for (const chart of ['disc', 'klein', 'uhp', 'plane']) {
   });
 }
 
+for (const chart of ['disc', 'klein', 'uhp']) {
+  test(`Clocks ${chart} also prepares the shutter beneath labels`, t => {
+    const { gl, sync, run } = setup(t, '222x', chart);
+    sync({ names: ['A'], marks: true }); run(); run();
+    assert.equal(gl.calls.draws, 0);
+    sync({ names: ['A'] }); run(); run();
+    assert.equal(gl.calls.draws, 1);
+  });
+}
+
 test('Clocks cancels idle work for an overlay, new gesture, resize or print change', t => {
   const { gl, disc, prepareMeshTarget, sync, view, run } = setup(t, '*442', 'plane');
   for (const opts of [{ marks: true }, { preview: {} }, { names: ['x'] }, { over: true }, { rest: false },

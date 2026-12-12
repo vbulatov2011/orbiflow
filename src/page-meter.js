@@ -5,6 +5,7 @@ import { loop, later } from './loop.js';
 import { perf } from './perf.js';
 import { protoStats as sceneStats } from './pattern.js';
 import { QUALITY_MARKS, COUNT_DIGITS, countParts, placeLine } from './meter-line.js';
+import { createProbeReader } from './canvas-probe.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
@@ -160,6 +161,7 @@ export function createPageMeter(deps) {
   let lastGpuSource = '';
   let viewSwitchStartAt = typeof performance !== 'undefined' ? performance.now() : 0;
   let viewSwitchPending = false;
+  let reader = null, readEpoch = 0;
   let probe2dCanvas = null;
   let probe2dCtx = null;
   let probe2dMidCanvas = null;
@@ -198,6 +200,9 @@ export function createPageMeter(deps) {
   let hzPaint = 0;
 
   function markViewSwitch() {
+    readEpoch++;
+    pending2dProbeCtx = null;
+    clearProbeTimer('p2d');
     if (deps.getFrameDrawCount() > 0) {
       viewSwitchStartAt = performance.now();
       viewSwitchPending = true;
@@ -257,6 +262,7 @@ export function createPageMeter(deps) {
       try {
         const img3 = probe3dCtx.getImageData(0, 0, 32, 32);
         lastSurfaceProbeAt = now;
+        readEpoch++;
         sampleCanvasAndSyncMeter(img3.data, 32, 32, { source: 'surface', isHyperbolicDisc: false, flipY: false, ...ctx3d });
         return true;
       } catch { /* ignore */ }
@@ -276,6 +282,7 @@ export function createPageMeter(deps) {
         ? glProbe.results
         : (glProbe && glProbe.buf ? [glProbe] : null);
       if (items) {
+        readEpoch++;
         clearProbeTimer('gl');
         lastNonFluidProbeAt = now;
         for (const item of items) {
@@ -292,19 +299,29 @@ export function createPageMeter(deps) {
     const ctx2d = pending2dProbeCtx;
     pending2dProbeCtx = null;
     clearProbeTimer('p2d');
+    if (ctx2d.generation !== fidelity.canvasGeneration() || (ctx2d.source && ctx2d.source !== source)) {
+      wantNonFluidProbe = true;
+      return false;
+    }
     const c2El = deps.getC2El();
     const wavesEl = isWavesNow && c2El?.parentElement?.querySelector ? c2El.parentElement.querySelector('canvas.waves-gl') : null;
     // (the Clocks have a canvas of their own under the marks, clocks-view.js: the probe looks at it as it looks at the Ripples')
     const clocksEl = !wavesEl && source === 'clocks' && c2El?.parentElement?.querySelector ? c2El.parentElement.querySelector('canvas.clocks:not(.clocks-gl):not([hidden])') : null;
-    const underEl = wavesEl || clocksEl;
+    // The spherical shutter owns the whole pane (alpha:false). Neither the
+    // cleared Clocks canvas nor its CSS backdrop contributes pixels below it.
+    const shutter = clocksEl?.parentElement?.querySelector('canvas.clocks-gl:not([hidden])');
+    const underEl = wavesEl || shutter || clocksEl;
     const baseEl = (underEl && underEl.width >= 32 && underEl.height >= 32) ? underEl : c2El;
     if (baseEl && baseEl.width >= 32 && baseEl.height >= 32 && typeof document !== 'undefined') {
-      if (!probe2dCanvas) ({ canvas: probe2dCanvas, ctx: probe2dCtx } = makeProbeCanvas(32, true));
+      if (!probe2dCanvas) {
+        if (SYNC_ANDROID) reader = createProbeReader(() => { reader = null; triggerImmediateProbe(); });
+        ({ canvas: probe2dCanvas, ctx: probe2dCtx } = reader || makeProbeCanvas(32, true));
+      }
       if (probe2dCtx) {
         try {
           probe2dCtx.clearRect(0, 0, 32, 32);
           // (the Clocks stand on the stage's own ground, and go through the pane's shutter on it: the probe sees them on it too)
-          if (clocksEl && clocksEl.parentElement && typeof getComputedStyle === 'function') {
+          if (clocksEl && !shutter && clocksEl.parentElement && typeof getComputedStyle === 'function') {
             for (let el = clocksEl.parentElement; el; el = el.parentElement) {
               const b = getComputedStyle(el).backgroundColor;
               if (b && b !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(b)) { probe2dCtx.fillStyle = b; probe2dCtx.fillRect(0, 0, 32, 32); break; }
@@ -326,14 +343,25 @@ export function createPageMeter(deps) {
             }
           };
           drawLayer(baseEl);
-          // (the Clocks on the sphere's shutter, clocks-shutter-gl.js: its canvas, laid over theirs)
-          if (clocksEl) { const sh = clocksEl.parentElement.querySelector('canvas.clocks-gl:not([hidden])'); if (sh) drawLayer(sh); }
           if (baseEl !== c2El && c2El && c2El.width >= 32 && c2El.height >= 32) drawLayer(c2El);
+          const meta = { source, isHyperbolicDisc: isHypDisc, flipY: false, ...ctx2d };
+          if (reader) {
+            const epoch = readEpoch;
+            if (reader.read((pixels) => {
+              // A synchronous GL/surface sample, view change or reset can
+              // overtake the reply. Never compare across that boundary.
+              if (epoch !== readEpoch || meta.generation !== fidelity.canvasGeneration() ||
+                  !deps.isShown2() || source !== deps.getPrint()?.kind) return;
+              sampleCanvasAndSyncMeter(pixels, 32, 32, meta);
+            })) {
+              lastNonFluidProbeAt = now;
+              return true;
+            }
+            reader = null;
+          }
           const img = probe2dCtx.getImageData(0, 0, 32, 32);
           lastNonFluidProbeAt = now;
-          sampleCanvasAndSyncMeter(img.data, 32, 32, {
-            source, isHyperbolicDisc: isHypDisc, flipY: false, ...(ctx2d || {}),
-          });
+          sampleCanvasAndSyncMeter(img.data, 32, 32, meta);
           return true;
         } catch { /* ignore tainted/empty canvas */ }
       }
@@ -382,7 +410,8 @@ export function createPageMeter(deps) {
           armProbeTimer('gl', 32, () => { if (disc.hasGlProbePending && disc.hasGlProbePending()) runNonFluidProbe(); });
         }
       } else {
-        if (pending2dProbeCtx) {
+        probeMeta.generation = fidelity.canvasGeneration();
+        if (pending2dProbeCtx?.generation === probeMeta.generation && pending2dProbeCtx.source === probeMeta.source) {
           for (const k of ['renderPathChanged', 'motionOnset', 'restSnap', 'blurChanged', 'drsChanged', 'lodChanged', 'zoomSettled']) {
             probeMeta[k] = probeMeta[k] || !!pending2dProbeCtx[k];
           }

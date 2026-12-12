@@ -1803,7 +1803,8 @@ export function createDiscPaint2D() {
     ctx.font = FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const rest = o.rest === undefined ? true : !!o.rest;
     const needPick = tags.fresh || tags.force || (rest && !tags.picked);
-    const freezeTags = fastLod && !needPick;
+    const freezeTags = (fastLod || o.carryNames) && !needPick;
+    tags.carried = freezeTags ? tags.carried + 1 : 0;
     if (!freezeTags) {
       // Every tag finds its copy again before picking or riding.
       for (const t of tags.list) {

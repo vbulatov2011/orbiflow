@@ -919,13 +919,15 @@ export function createPageLoop(deps) {
     const needMarkUnitsNow = marksOn() || cones.size > 0 || active !== null;
     const needOverlayScene = !!(decomposing || cones.size > 0 || cuts.size > 0 || active !== null || (sel.length === 2 && pv) || disc.fading());
     const skippedSceneForDomain = useDomainGLNow && !needOverlayScene && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached));
-    // Clocks walks its own tiles. When nothing needs the overlay, skip the
-    // second walk but still draw through the shutter, even on the 2D path.
-    // The stale flag makes ensureScene rebuild before the next hit test.
-    const bareMovingClocks = print.kind === 'clocks' && movingOverlay && !rest &&
+    // Clocks walks its own tiles. An unmarked view needs no second walk
+    // while its only labels are settled points already moved by disc.carry.
+    // Rebuild at rest to pick new labels, and before any hit test.
+    const simpleMovingClocks = print.kind === 'clocks' && movingOverlay && !rest &&
       !inLodStill && !paneBridge.on && !preRaw && !sliding && !pendingSlide &&
-      !needMarkUnitsNow && !needOverlayScene && !pv && !probe && !fluidHasStructuralOverlay();
-    if (skippedSceneForDomain || bareMovingClocks) {
+      !needMarkUnitsNow && !sel.length && !pv && !probe && !disc.fading() && !fluidHasStructuralOverlay();
+    const carryNames = simpleMovingClocks && decomposing && m.kind === 'H' && !!motion &&
+      !fstate.zoomChanged && getTagsSeeded() && disc.canCarryNames();
+    if (skippedSceneForDomain || (simpleMovingClocks && (!decomposing || carryNames))) {
       const emptySc = makeEmptyScene(m.kind);
       setSc(emptySc);
       raw = emptySc;
@@ -1028,6 +1030,7 @@ export function createPageLoop(deps) {
       markUnit: needMarkUnits && markUnitsFor === encKey ? markUnitsCached : null, sel: { cones, cuts }, mark,
       preview: sel.length === 2 ? pv : null,
       names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
+      carryNames,
       rest, dark: isDark(), over: paneBridge.on, cutInk: getCutInkCached(),
       motion: fullOverlay && motion ? { ...motion, keepTent: true } : motion,
       lod: fullOverlay ? 0 : onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod,

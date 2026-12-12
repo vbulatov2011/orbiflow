@@ -552,3 +552,58 @@ test('autonomous Clocks follow the display setting and leave motion, hidden pane
   view.seek(null);
   assert.equal(run(120, 12), 6);
 });
+
+test('532 globe shares only fully visible scrolls between the empty fill and the edge', async t => {
+  const { createClocksView } = await import('../src/clocks-view.js');
+  const { sphereChartGeom } = await import('../src/sphere-chart.js');
+  class Path {
+    shared = []; arcs = []; points = [];
+    addPath(p) { this.shared.push(p); }
+    arc(x, y, r) { this.arcs.push([x, y, r]); }
+    moveTo(x, y) { this.points.push([x, y]); }
+    lineTo() {}
+    bezierCurveTo(a, b, c, d, x, y) { this.points.push([x, y]); }
+  }
+  for (const [key, value] of Object.entries({ Path2D: Path, requestAnimationFrame: () => 1 })) {
+    const old = globalThis[key];
+    t.after(() => { if (old === undefined) delete globalThis[key]; else globalThis[key] = old; });
+    globalThis[key] = value;
+  }
+  const { m, base, set } = lay('532', ''), G = sphereChartGeom('globe', 426, 426);
+  const disc = { sphereChart: 'globe', sphereGeom: () => G, rect: () => ({ width: 426, height: 426 }) };
+  let fill, edge;
+  const ctx = Object.assign(new Path(), {
+    setTransform() {}, clearRect() {}, beginPath() {},
+    fill(p) { if (p?.arcs.length) fill = p; }, stroke(p) { if (p.points.length) edge = p; },
+  });
+  const view = createClocksView({
+    canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null, getDisc: () => disc,
+  });
+  view.setOn(true);
+  const copies = clockCopies(set, () => 1), M = SCROLLS[2];
+  for (const angle of [0, 0.24]) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    m.st.view = [c, 0, s, 0, 1, 0, -s, 0, c];
+    fill = edge = null;
+    view.sync();
+    assert.ok(fill && edge && fill.arcs.length > 0 && edge.points.length > 0);
+    assert.equal(edge.arcs.length, 0, 'the hidden side closes along the horizon without outlining it');
+    for (const arc of fill.arcs) assert.deepEqual(arc, [G.cx, G.cy, G.Rpx]);
+    const whole = [];
+    for (const copy of copies) {
+      const P = mul3(m.st.view, copy.M), body = set.bodies[2].map(x => apply3(P, x));
+      if (body.every(p => p[2] >= 0)) whole.push(body);
+    }
+    assert.ok(whole.length > 0);
+    assert.equal(fill.shared.length, whole.length);
+    assert.equal(edge.shared.length, whole.length);
+    whole.forEach((body, i) => {
+      const path = fill.shared[i];
+      assert.equal(path, edge.shared[i]);
+      assert.deepEqual(path.points, Array.from({ length: M.n + 1 }, (_, j) => {
+        const [x, y] = body[(M.tip + j) % M.n];
+        return [Math.fround(G.cx + G.Rpx * x), Math.fround(G.cy - G.Rpx * y)];
+      }));
+    });
+  }
+});

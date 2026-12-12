@@ -101,6 +101,7 @@ export function createFidelityTracker({
   let cadHead = 0, cadCount = 0, cadStreak = 0, cadStillMs = 0, cadLastT = -Infinity, cadJerks = 0, cadWorstCv = 0, cadWorstZeroFrac = 0;
   let kinHead = 0, kinCount = 0, kinStreak = 0, kinStillMs = 0, kinLastT = -Infinity;
   let kinMode = '', kinEma = 0, kinWarmFrames = 0, kinZeroRun = 0, prevKinStep = 0, kinPendingImpulse = null;
+  let canvasGeneration = 0;
   let suppressUntil = -Infinity, suppressEpoch = 0, keepBlankWatchActive = false, pendingHint = '', pendingHintFrames = 0;
   const drsSnapTimes = [];
 
@@ -892,6 +893,7 @@ export function createFidelityTracker({
   }
 
   function suppress(ms = 350, opts = null) {
+    canvasGeneration++;
     const keepBlankWatch = Boolean(opts?.keepBlankWatch), t = nowFn();
     suppressUntil = Math.max(suppressUntil, t + Math.max(0, Number.isFinite(ms) ? ms : 350));
     suppressEpoch += 1; keepBlankWatchActive = keepBlankWatch;
@@ -925,6 +927,7 @@ export function createFidelityTracker({
   }
 
   function reset() {
+    canvasGeneration++;
     pops = 0; recentPops = 0; lastPopAt = -Infinity;
     events.length = 0; nearMisses.length = 0; anomalies.length = 0; lastAnomalyAt.clear();
     anomalyCount = blankFrames = blankStreak = partialBlankStreak = uhpTopBlurStreak = whiteSwathStreak = centerBlurStreak = seamStreak = 0;
@@ -939,6 +942,7 @@ export function createFidelityTracker({
   }
 
   function resetMetrics() {
+    canvasGeneration++;
     ppt = pptEma = worstPpt = curWorstPpt = simPpt = empiricalBlurGrade = null;
     grade = 'sharp'; hadValidPpt = hadValidFrame = false;
     centerBlurStreak = partialBlankStreak = uhpTopBlurStreak = prevValidLumaStd = fineHistCount = 0;
@@ -970,6 +974,7 @@ export function createFidelityTracker({
     return {
       sampleMetrics, attachGL: (gl, emptyVao) => glPipe.attachGL(gl, emptyVao), sampleFrame, sampleGhosting,
       ghostWindowMax, sampleDragCadence, sampleCanvasPixels, pollReadback,
+      canvasGeneration: () => canvasGeneration,
       hasPendingReadback: () => glPipe.hasPendingReadback(), hasPendingPbo: () => glPipe.hasPendingPbo(),
       pboKicks: () => glPipe.getKickCount(),
       // Per-frame queries read the live values. Only a full report needs copies of the histories and spatial metrics.

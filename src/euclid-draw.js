@@ -261,6 +261,37 @@ export function createEuclidDrawer() {
   const textWidths = new Map();
   const _proj = [0, 0, 0];
 
+  // On the ring a horizontal step of the frieze rotates the entire outline.
+  // Project a unit ring once per orientation, including reflected copies. The
+  // centre, zoom and horizontal step are applied to the path and its meter together.
+  const ringShapes = new WeakMap();
+  function ringShape(poly, frame, T, kappa, points, step, round, outline, keep) {
+    let shapes = ringShapes.get(poly);
+    if (!shapes) { shapes = []; ringShapes.set(poly, shapes); }
+    for (const s of shapes) {
+      if (s.round === round && s.step === step && s.kappa === kappa && s.outline === outline && s.keep === keep
+        && s.T[0] === T[0] && s.T[1] === T[1] && s.T[3] === T[3] && s.T[4] === T[4] && s.T[5] === T[5]
+        && s.frame.every((v, i) => v === frame[i])) return s;
+    }
+    const unit = { chartId: 3, cx: 0, cy: 0, ringMid: 1, ringKappa: kappa };
+    const n = Math.ceil(points.length / step), xs = new Float64Array(n), ys = new Float64Array(n);
+    const path = new Path2D();
+    for (let i = 0; i < n; i++) {
+      const q = points[i * step];
+      projectEuclidInto(unit, [T[0] * q[0] + T[1] * q[1], T[3] * q[0] + T[4] * q[1] + T[5]], _proj);
+      xs[i] = _proj[0]; ys[i] = _proj[1];
+      if (!round) {
+        if (i === 0) path.moveTo(xs[i], ys[i]); else path.lineTo(xs[i], ys[i]);
+      }
+    }
+    if (round) outline(path, xs, ys, n); else path.closePath();
+    const shape = { frame: frame.slice(0, 6), T: T.slice(0, 6), kappa, step, round, outline, keep, path, xs, ys };
+    // Four orientations for the usual friezes, with room for a change of detail.
+    if (shapes.length >= 8) shapes.shift();
+    shapes.push(shape);
+    return shape;
+  }
+
   const getSubE2 = (poly) => {
     let pts = subE2Cache.get(poly);
     if (!pts) { pts = subdivideE2(poly).pts; subE2Cache.set(poly, pts); }
@@ -724,10 +755,11 @@ export function createEuclidDrawer() {
     const paintCommasEuclid = () => {
     if (!isFluid && !overlayOnly && o.commas && o.commas.polys) {
       const minDimEu = Math.max(1, Math.min(G.W || (2 * cx), G.H || (2 * cy)));
-      const trackSpan = (xs, ys, count) => {
+      const trackSpan = (xs, ys, count, place = null) => {
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         for (let i = 0; i < count; i++) {
-          const px = xs[i], py = ys[i];
+          const px = place ? place.a * xs[i] + place.c * ys[i] + place.e : xs[i];
+          const py = place ? place.b * xs[i] + place.d * ys[i] + place.f : ys[i];
           if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
           if (px < minX) minX = px;
           if (px > maxX) maxX = px;
@@ -797,11 +829,23 @@ export function createEuclidDrawer() {
             const wantRound = kScale * size >= roundPx;
             const step = wantRound ? 1 : (kScale * size < 2.2 ? 2 : 1);
 
+            let ringPlace = null;
+            if (chartId === 3 && typeof path.addPath === 'function') {
+              const angle = T2 / G.ringKappa, a = G.ringMid * Math.cos(angle), b = G.ringMid * Math.sin(angle);
+              ringPlace = { a, b, c: -b, d: a, e: G.cx, f: G.cy };
+            }
             for (let pi = 0; pi < pre.length; pi++) {
               const pr = pre[pi];
               const srcPts = wantRound ? pr.keepPts : pr.allPts;
               const m = srcPts.length;
-              if (chartId === 2) {
+              if (ringPlace) {
+                const shape = ringShape(polys[pi], C, T, G.ringKappa, srcPts, step, wantRound, rOutline, rKeep);
+                path.addPath(shape.path, ringPlace);
+                if (layer) {
+                  trackSpan(shape.xs, shape.ys, shape.xs.length, ringPlace);
+                  if (wantRound) commaStats.round++; else commaStats.plain++;
+                }
+              } else if (chartId === 2) {
                 // Riemann: round when wholly in front hemisphere, else clipS2Fill
                 const wPts = new Array(pr.mKeep);
                 let allFront = true;

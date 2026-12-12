@@ -368,7 +368,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   //   v    where that copy is, in the picture (the page carries it along with every move it makes: D.carry)
   //   a    how far in it has come (0 to 1), goal: where that is going
   // While the pattern moves, the tags ride; when it rests (the page says so: o.rest), they are picked anew.
-  const tags = { list: [], fresh: true, picked: false, force: false, at: 0 };
+  const MAX_NAME_CARRY = 60;
+  const tags = { list: [], fresh: true, picked: false, force: false, at: 0, carried: 0 };
+  // Only carry settled point labels inside the region the full walk always
+  // keeps (pattern.js, UHP_CORE_R). Re-match at least once a second at 60 Hz
+  // so a long pan never relies on an unbounded product of camera matrices.
+  D.canCarryNames = () => {
+    if (D.kind !== 'H' || tags.fresh || tags.force || tags.carried >= MAX_NAME_CARRY) return false;
+    const near = Math.cosh(Math.min(2.6, D.radius() - 0.05));
+    return tags.list.every((t) => t.kind === 'p' && t.c && !t.c.port && t.a === t.goal &&
+      t.v[2] >= 1 - 1e-9 && t.v[2] <= near && Math.abs(mdot(t.v, t.v) + 1) < 1e-8);
+  };
   /** The page has moved the picture by the motion S (the hyperbolic plane): the names go with their copies. */
   D.carry = (S) => { for (const t of tags.list) t.v = apply(S, t.v); tags.picked = false; };
   /** ... or by a slide of the flat plane. */
@@ -376,7 +386,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** ... or by any motion of the flat plane (a turn under two fingers): at(point) is where the point comes to. */
   D.carryFlatBy = (at) => { for (const t of tags.list) if (t.kind === 'p') t.v = at(t.v); tags.picked = false; };
   /** The pattern has changed under the names (a slider): they are picked anew when it rests. */
-  D.namesMoved = () => { tags.picked = false; };
+  D.namesMoved = () => { tags.picked = false; tags.carried = MAX_NAME_CARRY; };
   /** Another surface, or a jump of the picture: the names are put up afresh, at once. */
   D.resetNames = () => { tags.list = []; tags.fresh = true; tags.picked = false; };
   /** The next picture shows the names as they will stand at rest, at once (for a picture that is to be read). */
@@ -785,11 +795,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       lastDomainOpts = null;
       lastDomainInfo = null;
     }
-    // With no ink to lay over the moving scrolls, the bands can go
-    // straight into the same shutter texture. All marked views retain
-    // the composite path below, as does any unavailable GPU target.
+    // In H, names are painted by paintOverlay *after* the shutter on
+    // either path. They need no full-size canvas upload of the bands.
+    // Keep the composite path for ink in the shutter or a missing target.
     if (underPaint && o.underMesh && marksOff && !chosen && !funnels && !o.preview &&
-        !o.names?.some(Boolean) && !tags.list.length && o.motion?.open > 0 && chainGL?.isReady()) {
+        (o.kind === 'H' || (!o.names?.some(Boolean) && !tags.list.length)) && o.motion?.open > 0 && chainGL?.isReady()) {
       usedGL = chainGL.blurCanvas2D({ paintMesh: o.underMesh, W, H, dpr, cx, cy, Rpx,
         scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, chart, uhpAngle, motion: o.motion });
       if (usedGL) lastRenderPath = '2d-blur';

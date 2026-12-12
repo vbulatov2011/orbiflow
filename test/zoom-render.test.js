@@ -7,8 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { createDisc } from '../src/disc.js';
 import { createFluidGL } from '../src/fluid-gl.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
-import { chartGeom, defaultUhpAngle } from '../src/chart.js';
-import { makeModel, parseSignature, shift } from '../src/model.js';
+import { chartGeom, defaultUhpAngle, uhpBorelMotion } from '../src/chart.js';
+import { createSceneHelper } from '../src/page-scene.js';
+import { decByDefault } from '../src/page-address.js';
+import { decode, featuresOf, makeModel, parseSignature, shift } from '../src/model.js';
 import { tx } from '../src/hyp.js';
 import { buildFluidDomain, picToDomMatrix } from '../src/fluid-domain.js';
 import { resetFlags } from '../src/flags.js';
@@ -504,4 +506,67 @@ test('a turning globe reuses the bare rim and repaints after overlay or layout c
   assert.equal(draw(), 0);
   emit('contextrestored');
   assert.equal(draw(), 1);
+});
+
+test('222× UHP Clocks carries the same visible labels as the full walk, even on long swipes', (t) => {
+  const { canvas, restore } = makeMock2DCanvas(448, 477, 2);
+  t.after(restore);
+  const model = decode('k=222x'), feats = featuresOf(model), angle = defaultUhpAngle(model);
+  assert.ok(decByDefault(model, false));
+  const control = createDisc(canvas), fast = createDisc(canvas);
+  for (const d of [control, fast]) d.setChart('uhp', angle);
+  const noop = () => {}, no = () => false, zero = () => 0, empty = () => [];
+  let full;
+  const scene = createSceneHelper({
+    ensureGeoFresh: noop, getModel: () => model, getMoves: zero, getFeats: () => feats,
+    getFeatAt: () => new Map(feats.map((f) => [f.key, f])), getDisc: () => control,
+    getFluid: noop, getPrint: () => ({ kind: 'clocks' }), getLodGov: () => ({ jsEma: 0, lod: 0 }),
+    getGovernor: noop, isPaneOn: no, isInLodStill: no, getChartKind: () => 'uhp', getUhpAngle: () => angle,
+    getPatZoom: () => 1, getCollar: empty, strandy: no, both: no, fluidy: no, marksOn: no,
+    figureTheta: empty, figured: no, setSceneState: (sc) => { full = sc; },
+  });
+  const opts = {
+    kind: 'H', chart: 'uhp', uhpAngle: angle, print: 'clocks', fluid: true, marks: false, collar: [],
+    names: feats.map((f) => f.name), colors: feats.map((f) => f.color), orders: feats.map((f) => f.order),
+  };
+  const blank = { cones: [], lines: [], ideal: [] };
+  function draw(dx) {
+    const rest = !dx;
+    if (!rest) {
+      const { S } = uhpBorelMotion(angle, [0, 1], [dx, 1]);
+      shift(model, S);
+      control.carry(S);
+      fast.carry(S);
+    }
+    const carryNames = !rest && fast.canCarryNames();
+    scene.buildSceneForCurrent(null, false, !rest);
+    control.draw({ ...opts, rest, scene: full });
+    fast.draw({ ...opts, rest, scene: carryNames ? blank : full, carryNames });
+    const actual = fast.names(), wanted = control.names();
+    assert.equal(actual.length, wanted.length);
+    for (const [i, ref] of wanted.entries()) {
+      const tag = actual[i];
+      assert.equal(tag.f, ref.f);
+      assert.ok(Math.abs(tag.seen - ref.seen) < 1e-7);
+      if (ref.seen) assert.ok(Math.hypot(tag.x - ref.x, tag.y - ref.y) < 1e-5);
+    }
+    return carryNames;
+  }
+  assert.equal(fast.canCarryNames(), false);
+  draw();
+  assert.ok(fast.names().some((tag) => tag.seen));
+  let carried = 0;
+  for (let i = 0; i < 250; i++) if (draw(i % 50 < 25 ? 0.015 : -0.015)) carried++;
+  assert.equal(carried, 246);
+  control.namesMoved();
+  fast.namesMoved();
+  assert.equal(draw(0.02), false, 'a changed surface must re-match before it can carry again');
+  assert.equal(draw(-0.02), true);
+  assert.equal(draw(4), false, 'a tag near the culling boundary needs the full walk');
+  for (let i = 0; i < 40; i++) draw(0.4);
+  control.settleNames();
+  fast.settleNames();
+  assert.equal(fast.canCarryNames(), false);
+  draw();
+  assert.ok(fast.names().some((tag) => tag.seen));
 });

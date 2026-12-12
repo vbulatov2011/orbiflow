@@ -799,8 +799,17 @@ export function createClocksView(deps) {
         }
         if (limb) {
           // (behind a limb: the whole ladder is one stretch, and what is hidden of it lies along the limb)
-          const it = { lod, px, pts, runs: [0, M.rl.length - 1], back: mesh && shown === n ? null : back, limb };
-          if (!mesh) layLimb(laid, M, it);
+          const whole = kind === 'S' && shown === n;
+          const it = { lod, px, pts, runs: [0, M.rl.length - 1], back: whole ? null : back, limb };
+          if (!mesh && !whole) layLimb(laid, M, it);
+          if (whole && laid.fill) {
+            // A fully visible globe scroll has the same cubic outline for its empty band and its edge.
+            // Start at the same tip and keep each in drawing order so translucent neighbours blend once.
+            const path = new Path2D();
+            smoothRun(path, pts, n, M.tip, M.tip + n, true);
+            laid.fill.addPath(path);
+            laid.edge.addPath(path);
+          }
           laid.items[c.vi].push(it);
           laid.drawn++;
           continue;
@@ -1201,7 +1210,7 @@ export function createClocksView(deps) {
     if (!chain?.isReady()) return;
     const sphere = o.kind === 'S';
     if (!sphere && ((o.kind !== 'H' && o.chart !== 'plane') || o.over || o.marks || o.preview ||
-        o.names?.some(Boolean) || o.sel?.cones?.size || o.sel?.cuts?.size || o.mark?.size || o.scene?.funnels?.length)) return;
+        (o.kind !== 'H' && o.names?.some(Boolean)) || o.sel?.cones?.size || o.sel?.cuts?.size || o.mark?.size || o.scene?.funnels?.length)) return;
     const source = sphere ? canvas : disc.canvas;
     const { width, height } = source;
     const mesh = !sphere || (o.sphereChart === 'globe' && width * height >= 1_000_000 && set.r < 0.45);
