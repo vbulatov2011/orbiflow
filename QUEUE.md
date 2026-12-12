@@ -55,6 +55,13 @@ whole ratchet, which names the failures `test/check-baseline.json` does not. The
 "Main's health" and "Play at 4x". Still open here: a run after every push, within the hour; the commit that
 brought a new failure; the units in the same run; the two-host telemetry check; the stills (item 10).
 
+*Sat 12 Dec 2026:* the command is there, `node tools/main-check.mjs`. It takes origin's main into a clone of its
+own, builds it, runs the units and every section, and with `--all` the two-host check and the stills. It names the
+commit behind each new failure: it halves the commits since its last whole result, and builds each one it asks,
+because the browser checks open the built page. It leaves `~/.cache/orbiflow-main-check/latest.md`. Still open: the
+clock that calls it after a push (`--if-moved --load-max 8` is the form for one; which machine, and when, is his),
+and the daily page reading its result.
+
 ### 3. A build says when it was made, and an old tab says that it is old ((a)1)
 
 56 or 57 of 150 of his notes were spoken at a build that was missing commits already live elsewhere; one phone
