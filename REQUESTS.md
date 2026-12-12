@@ -563,3 +563,11 @@ The two pops, one per Clocks view, went to zero. In 23∞ the 95th percentile of
 went from 4.36 to 3.31 ms, in 3333 from 4.31 to 4.19. The strip still graded blurry. GPU work accounts
 for all 104 remaining skips, including the 24 in 24∞. No changes to Jets' texture resolution, simulation
 or GPU shutter. The same three Jets views with ghosting still had it (110 → 111 flagged frames in all).
+
+**Release checks.** The stepped Safari run completed all 42 traces. The full Chrome gate on the motion
+build passed 2109 of 2203 checks, with one further timing observation left unjudged. Replaying the failing
+sections on the prior Pages bundle (`161e072`) reproduced all 94 failures by name. That includes the
+phone patch-turn test in the sync section. Both builds passed 61/62 in isolation. The test looks at the
+last skip after a forced stall and both reported a later held frame there. No thresholds were relaxed.
+A concurrent Commas mesh fix (`cfb7762`) then landed. Release `0249308` includes it and the measured
+motion changes. On the rebuilt bundle the unit suite passed 1499/1499 and the 120 Hz suite passed 30/30.
