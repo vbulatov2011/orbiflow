@@ -710,7 +710,7 @@ export function createPageFidelity(deps) {
       },
       getGpuRenderer: () => governor?.snapshot()?.renderer || '',
     });
-    skipLog.attachGestureCapture({ patternEl: c2El, surfaceEl: c3El, cardsEl, isPainting: () => getFluid().isPainting() });
+    skipLog.attachGestureCapture({ patternEl: c2El, getPatternRect: () => getDisc().rect(), surfaceEl: c3El, cardsEl, isPainting: () => getFluid().isPainting() });
     skipLog.onViewChange('init');
     syncLateGlDevice();
 

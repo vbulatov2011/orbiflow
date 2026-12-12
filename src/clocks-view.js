@@ -403,6 +403,14 @@ export function createClocksView(deps) {
         const s0 = disc.toScreen(fix0(kind, F.toPic(walked.ref)));
         again = !s0 || Math.hypot(s0[0] - W / 2, s0[1] - H / 2) > REWALK_PX;
       }
+      // A small mirrored tile can fold back to the centre repeatedly. Its
+      // position then says little about the motion of the visible copies.
+      // Refresh the walk before their travel exhausts the off-screen margin.
+      if (!again && kind === 'H' && walked.ref && deps.cameraTravel) {
+        const at = apply3(walked.toPic, walked.ref);
+        const screen = disc.toScreen(onH(apply3(deps.cameraTravel(), at)));
+        again = !screen || Math.hypot(screen[0] - W / 2, screen[1] - H / 2) >= WALK_PAD;
+      }
       if (again) {
         const taken = new Set();
         // how large a copy is drawn (its reach, css pixels), or 0 where the picture has no use for it

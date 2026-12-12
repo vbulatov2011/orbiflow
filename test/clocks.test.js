@@ -392,6 +392,36 @@ test('Peirce\'s map from the table is the map', async () => {
   }
 });
 
+test('Clocks keep up when a swipe travels across many tiles while the folded view stays near home', async (t) => {
+  const { createClocksView } = await import('../src/clocks-view.js');
+  const { chartGeom, project, unproject } = await import('../src/chart.js');
+  const { shift } = await import('../src/model.js');
+  const { rot, tx } = await import('../src/hyp.js');
+  const saved = globalThis.requestAnimationFrame;
+  t.after(() => { if (saved === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = saved; });
+  globalThis.requestAnimationFrame = () => 1;
+  const ctx = { setTransform() {}, clearRect() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {} };
+  const { m, base } = lay('23∞', ''), G = chartGeom('disc', 411, 735);
+  const disc = {
+    chart: 'disc', rect: () => ({ width: G.W, height: G.H }), hypGeom: () => G,
+    toScreen: (p) => project(G, p), toPoint: (x, y) => unproject(G, x, y),
+  };
+  let travel = rot(0);
+  const view = createClocksView({
+    canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null,
+    getDisc: () => disc, foldedToPiece: () => picToDomMatrix(m, base).M,
+    cameraTravel: () => travel,
+    cameraMark: () => { const M = travel; travel = rot(0); return { M, serial: 1 }; },
+  });
+  view.setOn(true);
+  const step = mul3(rot(0.17), mul3(tx(0.328), rot(-0.17)));
+  for (let i = 0; i < 15; i++) { shift(m, step); travel = mul3(step, travel); view.sync(); }
+  const s = view.state();
+  assert.ok(s.drawn > 0 && s.copies > 100);
+  assert.equal(s.pops, 0, 'all large scrolls remain covered as the walk changes');
+  assert.equal(s.lost, 0, 'the audit could align each walk');
+});
+
 test('clock copies merge across cell edges and remain distinct across hash collisions', () => {
   const tol = 1e-5, step = 3.9 * tol;
   const slides = [step, 4.1 * tol, (2 ** 32) * 8 * tol];

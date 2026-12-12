@@ -1778,6 +1778,7 @@ const clocksView = createClocksView({
   pop: (d) => { if (fidelity && typeof fidelity.noteTransition === 'function') fidelity.noteTransition('clocks-copies', { abrupt: true, score: Math.min(1, 0.25 + (d.px || 0) / 40), copies: d.copies, source: 'clocks' }); },
   redraw: () => { dirty2 = true; request('clocks'); },
   // (the hyperbolic picture's motion since this was last asked, and how often the picture has been stood anew)
+  cameraTravel: () => clocksCam.M,
   cameraMark: () => { const out = { M: clocksCam.M, serial: clocksCam.serial }; clocksCam.M = [1, 0, 0, 0, 1, 0, 0, 0, 1]; return out; },
 });
 /** The Clocks' canvas is up while its print is, on a surface that has a pattern. */

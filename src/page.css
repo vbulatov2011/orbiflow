@@ -34,6 +34,12 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .fps-meter { display: inline-flex; flex: 0 1 412px; align-items: center; min-width: 0; height: 16px; padding: 0; border: 0; border-radius: 4px; background: linear-gradient(90deg, var(--ground) calc(var(--fps-tab, 412px) - 8px), transparent var(--fps-tab, 412px)); cursor: pointer; line-height: 0; pointer-events: auto; }
 .fps-meter canvas { display: block; width: 100%; height: 16px; }
 .fps-hide { position: absolute; top: 0; left: min(calc(100% - 16px), var(--fps-tab, 320px)); display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; background: var(--ground); color: var(--faint); font-size: 13px; line-height: 1; opacity: 0.65; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* When a count gains a digit the close button can slide without laying out
+   the row again. Keep the same right-edge clamp on narrow phones. */
+@supports (width: 1cqw) {
+  .fps-row { container-type: inline-size; }
+  .fps-hide { left: 0; transform: translateX(min(calc(100cqw - 16px), var(--fps-tab, 320px))); }
+}
 .fps-hide::after { content: ""; position: absolute; inset: -6px 0 -6px -2px; }
 .fps-hide:focus-visible, .fps-hide:active { opacity: 1; color: var(--ink); }
 @media (hover: hover) { .fps-hide:hover { opacity: 1; color: var(--ink); background: var(--card); } }

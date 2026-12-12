@@ -119,7 +119,12 @@ try {
   // (since Thu 3 Dec 2026 the surface beside the pattern and the cards with their sliders are on the page only while
   // Decompose is pressed: these cases are measured with all of it there, as they were. A build from before has no
   // such switch, and all of it on the page from the start.)
-  await page.evaluate(() => { if (window.orbiflow && window.orbiflow.setDecompose) window.orbiflow.setDecompose(true); });
+  await page.evaluate(() => {
+    const app = window.orbiflow;
+    if (app?.setDecompose) app.setDecompose(true);
+    // Some surfaces now open in Jets. Start the chain/commas alternation on its named print.
+    if (app?.setPrint) app.setPrint('chain');
+  });
   await page.waitForTimeout(250);
 
   async function wheelStream(cx, cy, n, gapMs, dxFn, dyFn) {
