@@ -1260,3 +1260,110 @@ the left of the bar under the picture plays it:
 hidden). That a funnel's place in the pattern is left empty, and the collar's width. How many copies a frieze's
 row has. Where each is cut: the cone and the tubes down the side toward the eye, the band on top, `2∗∞` along
 its middle. One comma to a tile.
+
+## Fri 11 Dec 2026, typed follow-up on 60 fps across the fleet
+
+> Look at the telemetry and continue doing optimization to make sure that performance is improved across the fleet. Everything should run at 60 fps
+
+**Scope.** Follow-up to the [scrolling and iPad work](#fri-11-dec-2026-typed-in-a-session-physical-ipad-scrolling-tests)
+and [The State of Jerk](https://spacesheep.dev/@yaroslavvb/the-state-of-jerk). The budget is 16.67 ms per
+frame, including the first contact, across input devices, prints and charts. The earlier entry links his spoken
+reports to their episodes. No newer Orbiflow clip turned up in the reader through 19:36 Pacific.
+
+**Starting evidence.** The [24-hour report](https://fn-telemetry.mathornament.workers.dev/agent.md?app=orbiflow&window=24h)
+at 19:23 contained only build `0249308`, before the Clocks changes. It showed 569 skips and 11 pops in
+20,445 iPad frames (27.83 and 0.54 per thousand). The hot views included 532 Clocks Play, ∗442 and 222× Clocks
+drags, and 4∗2 Jets. In episode 12218 the latter had 11 skips in 923 frames. In this checkout
+`node tools/repro-episode.mjs 12218` got 0 in 90. The unfiltered week also includes the old page and other
+builds. In a fresh run of the 26 telemetry scenarios on `2455b75` at 1705 × 1082, all 25 skips in 4,470
+frames came from wheeling and dragging 24∞ Jets in the upper half-plane. The monitor attributed 24 to the GPU.
+
+**What shipped in `23d8473`.**
+
+- Hyperbolic and spherical Jets visit just the copies in each ink packet, using the packet's shared radius.
+  In a representative 24∞ batch six full loops over 48 slots become 15 contributing iterations in total.
+  Blend order, grid size, simulation steps, motion blur and meter thresholds stayed the same. A 2048² trial
+  saved time but worsened the sharpness reading from 1.144 to 1.430 physical pixels per texel. It and the
+  cheaper advection trial stayed out of the release.
+- Clocks prepares the GPU programs and targets, then draws and resolves one hidden test shape at rest.
+  It cancels pending work on motion or a change of print. This spends GPU memory earlier, up to roughly
+  52 MB for the four-sample target at 1842 × 1764. An immediate drag can still beat preparation.
+- The stationary Clocks animation observes the 60 Hz setting on fast displays, yields to motion and
+  skips hidden and held pictures. An explicit seek, pane update and sharp return still draw immediately.
+  The flat and globe overlays reuse unchanged pixels while the moving print is drawn underneath.
+
+**Before and after.** Each pair used the same device, actions and viewport. The post-merge pairs compare
+the preceding public build `f1f0367` with the release. The release candidate `c74a04d` differed from the
+published HTML only in its build stamp. Earlier trials used `2455b75` before the concurrent Unfold change.
+All numbers are from controlled replays. A frame handed to the browser on time can still miss the display.
+
+| Device and test | Before | After |
+|---|---|---|
+| M1 iPad Safari, two alternating passes of six Clocks and Jets traces | 14 skips / 2,100 frames, 11 pops | 5 / 2,111, 10 pops |
+| M1, maximum time drawing ∗442, then 222× on the two pans | 29–34 ms, 36 ms | 13 ms, 16 ms |
+| M4 iPad Safari, two passes of seven traces, earlier trial | 7 / 2,480, 10 pops | 4 / 2,487, 9 pops |
+| M4, maximum time drawing ∗442, then 222× on the two pans | 30 ms, 40–41 ms | 15–16 ms, 23–24 ms |
+| M5 Max Chrome, four views twice in the same session | 1 / 1,250, 0 pops | 0 / 1,239, 0 pops |
+| M4 mini Chrome, 26 views interleaved, headless | 713 / 4,668, 26 pops | 717 / 4,694, 22 pops |
+| M4 mini, worst 24∞ Jets handover in that run | 56.77 ms, 4 pops | 9.35 ms, 0 pops |
+| Pixel 9 Pro XL Chrome, six pairs of ten-second adb swipes | 81 / 3,681, 80 confirmed by SurfaceFlinger | 66 / 3,684, all 66 confirmed |
+
+The M1 pair alternated builds on 532 Play, ∗442 and 222× pans, 24∞ upper half-plane,
+∗225 globe and 3333 Jets pan. There were two runs per build per action. Xcode opened the harness
+in physical Safari over Wi-Fi. The M4 used SafariDriver over USB. The Pixel pair used 24∞ and
+4∗2 Jets, then 3333, ∗442, 532 and 23∞ Clocks. No pops on either Pixel run. On ∗442 it got
+worse (10 to 14 skips), and 532 still lost 23 frames. In an earlier, longer 532 swipe it lost
+40 frames on both builds. The Pixel 10 was checked at its screen size only.
+
+**What remains below 60.** The 24-trace Safari sweep (21 Jets, three Clocks) on the M1 gave
+59.4 fps both before and after, 15 skips in 4,290 frames on `2455b75` and 15 in 4,289 on the first
+candidate. A repeat on the actual published bundle gave 12 in 4,289 and 30 pops. The M4 gave 59.7 fps,
+20 skips in 4,310 frames and 28 pops on the pre-Unfold candidate. Ten of those skips came in ∗2223
+Jets Play. The M4 locked after that sweep. A fresh paired sweep on the stamped release could not be
+completed there. Ghost warnings also remained on both iPads. The Pixel and iPad results are
+scripted gestures, with no judgment yet from his hand.
+
+Both mini runs saw long stalls become shorter. In the earlier pair on 24∞ the worst handover went
+from 56.98 to 9.38 ms. The overall skip rate across 26 views went from 151.85 to 154.83 per thousand,
+then 152.74 to 152.75 with the build order reversed on the merged source. The last pair counted
+602 then 596 late starts. The mini's blank-page headless clock starts late too. These figures do
+not establish a fleet-wide drop in displayed skips.
+
+On the M5 Max the initial same-session comparison on 24∞ Jets counted 42 skips in 306 frames
+before and 8 in 310 with the shader change. The post-merge same-session comparison had zero on
+both sides on that view. The final Chrome telemetry sweep had 1 skip in 4,455 frames, 24 pops
+and three blurry grades, compared with 25 skips in 4,470, 22 pops and three blurry grades at the
+start. Real Mac Safari ran the 20 core traces at 59.3 fps (19 skips in 3,565 frames, 18 pops).
+In 42 stepped Safari traces the largest p95 total was 8.28 ms. Stepped cost leaves out display timing.
+
+**Checks on the design.**
+
+| Principle | Check |
+|---|---|
+| 0. The class | Swept the 26 telemetry scenarios on both Macs, both zoom solvers, and Jets and Clocks across the three geometries on both iPads. |
+| 2. One hand | Measured wheel, drag, Play, flicks and sliders in the suites, plus real adb swipes. A physical pen and generator sweep was not attempted. |
+| 3. One shutter | The pane still renders each moving mesh. The two fast-scroll audit cases had zero unblurred samples. The separate iPad ghost warnings remain. |
+| 4. Screen units | No change to simulation resolution or brush size. 24∞ finished at 1.144 pixels per texel throughout the M5 pair. |
+| 5. A choice is sticky | Tested pause by seeking, resume, explicit redraw while held, and the native-rate override. |
+| 7. Continuity | Globe and flat tests cover cache invalidation, resize and context recovery. 48 Chrome Metal GPU comparisons of both ink shaders matched exactly across 442,368 pixels. The live zoom checks on 22× and 4∗2 saw zero pops. |
+| 8. Cost | Timed the first drag and the longer runs separately. Synthetic 120 Hz ticks gave 60 independent paints per second at the default and 120 at native. |
+| 10. Honest meter | Kept the timing and quality counters. Compared Pixel skips with SurfaceFlinger. The analytic sweep still grades 1,494 of 1,784 physical-pixel combinations blurry. |
+| 11. Close on device | Tested both physical iPads, Pixel 9 Pro XL, M4 mini and M5 Max. Same-view field evidence and his verdict remain open. |
+
+**Delivery.** Published `23d8473` in `c78d87e` and Spacesheep version `b9f9f24776d3`. After integrating the
+concurrent Unfold changes, 1,554 Node tests passed. The browser ratchet reported 2,152 of 2,246 passed
+(including one unjudged) and 94 failures already in the baseline. No new failure. All 30 virtual 120 Hz checks
+passed before integration. Reviewed 90 Chromium stills on five layouts and 72 at the frame sizes in
+both themes before integration. After integration checked the moving hyperbolic and flat patterns,
+then verified the live phone, tablet and laptop layouts on each host. The GitHub Pages HTML and both
+service workers matched. The mirror's main script and CSS matched. The host test intercepted visit and
+drag telemetry with the right app, host and build from both.
+
+At 19:49 Pacific the collector returned zero Orbiflow episodes for both `f1f0367` and `23d8473`.
+Both skip and pop rates per thousand are unavailable for both builds, with zero matching device/view
+pairs. Controlled replays are recorded separately above.
+
+**Waiting for his look** on the iPads, especially [the first ∗442 drag](https://yaroslavvb.github.io/orbiflow/#k=*442&chart=plane&print=clocks&marks=0&dec=0&v=-0.4856371_10.5710502_0),
+[222× Clocks](https://yaroslavvb.github.io/orbiflow/#k=222x&chart=uhp&print=clocks&marks=0&dec=0&p=01b.b2a&c=2.4_0_1_x0/3.6_0_0&v=1_2.1498458748_1.3607752451_-1.8968703749)
+and [24∞ Jets](https://yaroslavvb.github.io/orbiflow/#k=24i&chart=uhp&print=jets), and
+[532 Clocks](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0) on the Pixel.
