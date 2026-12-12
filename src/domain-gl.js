@@ -12,7 +12,7 @@ import { scene } from './pattern.js';
 import { framesOf } from './commas.js';
 import { MAX_FLUID_WALLS, buildFluidDomain, domainShapeKey, picToDomMatrix } from './fluid-domain.js';
 import { psuMaxTravel, eMaxTravelPx } from './vendor/motion/motion-60hz.js';
-import { blurOnsetRamp, uhpMaxTravelPx } from './chain-gl-geom.js';
+import { blurOnsetRamp, rampedMotion, uhpMaxTravelPx } from './chain-gl-geom.js';
 import { rgbToLin, safeHexRgb, toColMajor3 } from './gl-math.js';
 import {
   GLSL_HEAD, QUAD_VS, SRGB_GLSL,
@@ -1579,9 +1579,8 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     }
     const blurRamp = useBlur ? blurOnsetRamp(travel) : 0;
     if (blurRamp <= 0.02) useBlur = false;
-    const blurMotion = useBlur && blurRamp < 1
-      ? { ...motion, open: motion.open * blurRamp, zoomLog: (motion.zoomLog || 0) * blurRamp }
-      : motion;
+    // (the blur coming on shortens the whole exposure: the open time, the frame's step and its zoom alike)
+    const blurMotion = useBlur ? rampedMotion(motion, blurRamp) : motion;
     const effTravel = travel * blurRamp;
 
     const bakeSize = resolvedBakeSize(opts);
@@ -1623,6 +1622,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     let blurPasses = 0;
     let blurTaps = 0;
     let effectiveTaps = 0;
+    let blurSteps = 0;
     let blurJitter = false;
     if (chainGL && typeof chainGL.beginGpuFrame === 'function') {
       chainGL.beginGpuFrame(Boolean(motion && motion.open > 0));
@@ -1702,6 +1702,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         blurPasses = bRes.passes || 0;
         blurTaps = bRes.taps || 0;
         effectiveTaps = bRes.effectiveTaps || bRes.effective || blurTaps;
+        blurSteps = bRes.steps > 0 ? bRes.steps : 1;
         blurJitter = !!bRes.jitter;
       } else {
         // Fallback: blit sharpSlot to screen if blur unexpectedly skipped
@@ -1716,10 +1717,13 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
         if (chainGL && typeof chainGL.setVisible === 'function') chainGL.setVisible(true);
         if (chainGL && typeof chainGL.markDefaultFboDrawn === 'function') chainGL.markDefaultFboDrawn();
+        if (chainGL && typeof chainGL.noteSharpFrame === 'function') chainGL.noteSharpFrame();
       }
     } else {
+      // (a frame with no shutter: the next moving frame's soft end has no way before it to reach back over)
       if (chainGL && typeof chainGL.setVisible === 'function') chainGL.setVisible(true);
       if (chainGL && typeof chainGL.markDefaultFboDrawn === 'function') chainGL.markDefaultFboDrawn();
+      if (chainGL && typeof chainGL.noteSharpFrame === 'function') chainGL.noteSharpFrame();
     }
     } finally {
       if (chainGL && typeof chainGL.endGpuFrame === 'function') chainGL.endGpuFrame();
@@ -1744,6 +1748,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       passes: blurPasses,
       blurTaps,
       effectiveTaps,
+      blurSteps,
       blurJitter,
       jitter: blurJitter,
       drewCones: marksBaked,

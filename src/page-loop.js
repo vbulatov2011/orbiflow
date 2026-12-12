@@ -1208,13 +1208,13 @@ export function createPageLoop(deps) {
         if (Math.hypot(dx, dy) > 1e-7) peirceVel = [dx / p.stepSec, dy / p.stepSec];
       }
       if (!omega && !peirceVel) return null;
-      return { kind: 'S', omega, peirceVel, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, tent: true };
+      return { kind: 'S', omega, peirceVel, open: p.openSec, step: p.stepSec, shutter: cfg.shutter, frameT: p.frameT, gate: cfg.gate, taps: p.taps, tent: true };
     }
     if (m.kind === 'H') {
       if (Math.abs(fr.H[1]) + Math.abs(fr.H[2]) + Math.abs(fr.H[3]) < 1e-12) return null;
       const X = genLog(fr.H, p.stepSec);
       if (genIsZero(X)) return null;
-      return { kind: 'H', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, tent: true };
+      return { kind: 'H', X, open: p.openSec, step: p.stepSec, shutter: cfg.shutter, frameT: p.frameT, gate: cfg.gate, taps: p.taps, tent: true };
     }
     if (m.kind === 'E') {
       if (eIsId(fr.E) || (Math.abs(fr.E[1]) < 1e-9 && Math.hypot(fr.E[2], fr.E[3]) < 1e-9)) return null;
@@ -1225,13 +1225,13 @@ export function createPageLoop(deps) {
         const Ge = disc.euclidGeom ? disc.euclidGeom() : null;
         const rk = Ge && Ge.ringKappa > 0 ? Ge.ringKappa : 0;
         if (!(rk > 0) || !(Math.abs(X.br) > 1e-9)) return null;
-        return { kind: 'E', X: { k: -0.5 * X.br / rk, br: 0, bi: 0 }, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice: null, tent: true };
+        return { kind: 'E', X: { k: -0.5 * X.br / rk, br: 0, bi: 0 }, open: p.openSec, step: p.stepSec, shutter: cfg.shutter, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice: null, tent: true };
       }
       const V = m.st.view, scE = disc.scaleE;
       const v1 = fm.v1 ? [scE * (V[0] * fm.v1[0] + V[1] * fm.v1[1]), scE * (V[3] * fm.v1[0] + V[4] * fm.v1[1])] : null;
       const v2 = (fm.v1 && fm.v2) ? [scE * (V[0] * fm.v2[0] + V[1] * fm.v2[1]), scE * (V[3] * fm.v2[0] + V[4] * fm.v2[1])] : null;
       const lattice = (fm.rosette || !v1) ? null : buildPlaneLattice(v1, v2);
-      return { kind: 'E', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice, tent: true };
+      return { kind: 'E', X, open: p.openSec, step: p.stepSec, shutter: cfg.shutter, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice, tent: true };
     }
     return null;
   }

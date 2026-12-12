@@ -791,6 +791,7 @@ uniform vec2 uLabSpan;
 uniform vec2 uZoomSpan;
 uniform vec4 uLabGate;
 uniform int uFast;
+uniform float uTapPhase;
 out vec4 o;
 ${SRGB_LINEAR_GLSL}${FLOW_LAB_GLSL}
 vec2 uhpMobApply(vec4 m, vec2 z) {
@@ -810,7 +811,8 @@ void main() {
   vec2 uv0 = gl_FragCoord.xy * uDstInv;
   vec2 cssPos = uv0 * uCssSize;
   float invN = 1.0 / float(uTaps);
-  float ph = uJit.x > 0.5 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uJit.y, vec2(0.06711056, 0.00583715)))) : 0.5;
+  // (where in its part of the span a tap stands: uTapPhase, or a pixel's own place when the pass is jittered)
+  float ph = uJit.x > 0.5 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uJit.y, vec2(0.06711056, 0.00583715)))) : uTapPhase;
 
   if (uFast == 1 && uLabGate.y <= 0.0) {
     vec2 invCss = 1.0 / uCssSize;
@@ -935,6 +937,7 @@ uniform vec4 uSrcRect;
 uniform vec4 uLabGen;
 uniform vec2 uLabSpan;
 uniform vec2 uZoomSpan;
+uniform float uTapPhase;
 out vec4 o;
 ${SRGB_LINEAR_GLSL}${FLOW_LAB_GLSL}
 void main() {
@@ -952,7 +955,7 @@ void main() {
     w *= inversesqrt(wR2) * 0.999;
   }
   float invN = 1.0 / float(uTaps);
-  float ph = 0.5;
+  float ph = uTapPhase;
   if (uJit.x > 0.5) {
     ph = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uJit.y, vec2(0.06711056, 0.00583715))));
     w = labApply(labExp((uLabSpan.y - uLabSpan.x) * ph * invN), w);

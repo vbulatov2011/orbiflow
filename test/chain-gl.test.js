@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createChainGL } from '../src/chain-gl.js';
 import { resolveBlurPlan, tier0BlurCapOf, blurOnsetRamp } from '../src/chain-gl-geom.js';
+import { softEnd } from '../src/exposure.js';
 
 function makeChainMock() {
   let nextId = 1;
@@ -94,6 +95,37 @@ function makeChainMock() {
   return { canvas, overlayCanvas, recordedPasses };
 }
 
+// How far behind the pose each tap of a recorded pass stands, in seconds, read back from the matrices the shader was
+// handed: a boost of rate `b` in the disc and in Klein's chart, the same as a Möbius map in the half-plane, a shift of
+// `b * scalePx` pixels a second on the plane.
+function tapTausOf(pass, { b, chart = 'disc', scalePx = 1 }) {
+  const n = pass.uniforms.uTaps, m = pass.uniforms.uTapsMat, out = [];
+  for (let j = 0; j < n; j++) {
+    const o = j * 4;
+    if (chart === 'plane') out.push(m[o + 2] / (b * scalePx));
+    else if (chart === 'uhp') out.push(Math.asinh(Math.hypot(0.5 * (m[o + 1] + m[o + 2]), 0.5 * (m[o] - m[o + 3]))) / b);
+    else out.push(Math.asinh(Math.hypot(m[o + 2], m[o + 3])) / b);
+  }
+  return out;
+}
+// The moments of the whole blur: a tap of the second pass reads a picture the first has already moved.
+function momentsOf(passes, how) {
+  let out = [0];
+  for (const pass of passes) {
+    const taus = tapTausOf(pass, how), next = [];
+    for (const at of out) for (const tau of taus) next.push(at + tau);
+    out = next;
+  }
+  return out.sort((x, y) => x - y);
+}
+// The exposure contract: the moments stand at equal distances over the step, each in the middle of its own part.
+function assertEvenOver(moments, T, label) {
+  const pitch = T / moments.length;
+  moments.forEach((at, i) => {
+    assert.ok(Math.abs(at - (i + 0.5) * pitch) < 0.05 * pitch, `${label}: moment ${i} of ${moments.length} stands ${at} s behind the pose, wanted ${(i + 0.5) * pitch}`);
+  });
+}
+
 test('tier0BlurCapOf keeps 1.0 native scale up to 4096 px desktop/iPad viewports', () => {
   for (const [w, h] of [[800, 600], [1600, 1200], [2048, 2732], [2560, 1920], [3768, 2816], [4096, 2160]]) {
     assert.equal(tier0BlurCapOf(w, h), 1.0, `tier0BlurCapOf(${w}, ${h}) must stay 1.0`);
@@ -141,8 +173,55 @@ test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero 
     assert.ok(chain && chain.isReady());
     const target = chain.getBlurTarget(1800, 1400, 0, 2, 0);
 
-    // 1. Disc tent 2-pass blur: both passes strictly tau >= 0 ([0, T] * [0, T])
-    recordedPasses.length = 0;
+    // The exposure contract (Sat 12 Dec 2026): a frame shows the average of the picture along the one step its pose
+    // made, at moments an equal distance apart, with nothing ahead of the pose and nothing from before the step. Until
+    // then sections 1 and 2 pinned both passes over [0, T] (a tent over two frames, its moments in bunches) and a
+    // support of the whole `open`, and section 4 a first tap behind the pose: the first pass's first moment is now the
+    // pose itself, and the moments of the two passes together are what stands strictly behind it.
+    //
+    // Every frame of this test is the first after rest (the pane hidden before it): the box, at any speed. What a
+    // fast frame gets when the picture came the same way before it is the next test's.
+    const fromRest = () => { chain.setVisible(false); recordedPasses.length = 0; };
+    const expectEven = (label, passes, how, T) => {
+      assert.equal(recordedPasses.length, passes);
+      for (const [idx, pass] of recordedPasses.entries()) {
+        const span = pass.uniforms.uLabSpan;
+        if (how.chart !== 'plane') {
+          assert.ok(Array.isArray(span), `${label} pass ${idx} sets uLabSpan`);
+          assert.ok(span[0] >= 0, `${label} pass ${idx} tau0=${span[0]} must be >= 0 (no forward pre-echo)`);
+          assert.ok(span[1] > span[0], `${label} pass ${idx} tau1=${span[1]} > tau0=${span[0]}`);
+        }
+        for (const [j, tau] of tapTausOf(pass, how).entries()) assert.ok(tau >= 0, `${label} pass ${idx} tap ${j} stands ${tau} s ahead of the pose`);
+      }
+      const moments = momentsOf(recordedPasses, how);
+      assert.ok(moments[0] > 0, `${label}: the first moment (${moments[0]}) is behind the pose`);
+      assert.ok(moments[moments.length - 1] < T, `${label}: the last moment (${moments[moments.length - 1]}) is inside the step ${T}`);
+      assertEvenOver(moments, T, label);
+      return moments.length;
+    };
+
+    // 1. Disc, two passes. A motion that says its step covers that step: a frame of 60 Hz, a frame that came a frame
+    //    late (its whole real way), a frame of 120 Hz; and a shutter of less than a frame covers only its open time.
+    for (const [what, step, open, frameT] of [
+      ['a frame', 1 / 60, 1 / 30, 1 / 60], ['a late frame', 1 / 30, 1 / 30, 1 / 60],
+      ['a 120 Hz frame', 1 / 120, 1 / 60, 1 / 120], ['half a shutter', 1 / 60, 1 / 120, 1 / 60],
+    ]) {
+      fromRest();
+      const res = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
+        W: 900, H: 700, dpr: 2, kind: 'H', chart: 'disc',
+        motion: { X: { k: 0, br: 1.2, bi: 0 }, open, step, frameT, tent: true, taps: 12 },
+        travelPx: 140,
+      });
+      assert.equal(res.blurred, true);
+      assert.equal(res.passes, 2);
+      const count = expectEven(`disc, ${what}`, 2, { b: 1.2 }, Math.min(step, open));
+      assert.equal(res.effectiveTaps, count, `disc, ${what}: effectiveTaps is the count of the moments`);
+      assert.equal(recordedPasses[0].uniforms.uTapPhase, 0, 'the first pass lays a moment at the start of each part');
+      assert.equal(recordedPasses[1].uniforms.uTapPhase, 0.5, 'the second pass fills one part, its taps in the middle of theirs');
+    }
+    //    A motion that does not say its step (the zoom's own, section 6) is counted as a frame's: half of a shutter
+    //    that stands open for two.
+    fromRest();
     const discTent = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
       W: 900, H: 700, dpr: 2, kind: 'H', chart: 'disc',
       motion: { X: { k: 0, br: 1.2, bi: 0 }, open: 1 / 30, frameT: 1 / 60, tent: true, taps: 12 },
@@ -150,69 +229,53 @@ test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero 
     });
     assert.equal(discTent.blurred, true);
     assert.equal(discTent.passes, 2);
-    assert.equal(recordedPasses.length, 2);
-    for (const [idx, pass] of recordedPasses.entries()) {
-      const span = pass.uniforms.uLabSpan;
-      assert.ok(Array.isArray(span), `disc pass ${idx} sets uLabSpan`);
-      assert.ok(span[0] >= 0, `disc pass ${idx} tau0=${span[0]} must be >= 0 (no forward pre-echo)`);
-      assert.ok(span[1] > span[0], `disc pass ${idx} tau1=${span[1]} > tau0=${span[0]}`);
-      assert.ok(Math.abs(span[1] - 1 / 60) < 1e-6, `disc pass ${idx} covers [0, T=1/60]`);
-    }
+    assert.equal(discTent.effectiveTaps, expectEven('disc, no step said', 2, { b: 1.2 }, 1 / 60));
 
-    // 2. Disc non-tent 2-pass blur: both passes strictly tau >= 0 with total support [0, open]
-    recordedPasses.length = 0;
+    // 2. Disc, two passes of a motion that asks for no dense budget: the same window, the same even moments
+    fromRest();
     const discBox = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
       W: 900, H: 700, dpr: 2, kind: 'H', chart: 'disc',
-      motion: { X: { k: 0, br: 1.2, bi: 0 }, open: 1 / 30, frameT: 1 / 60, tent: false, passes: 2, taps: 10 },
+      motion: { X: { k: 0, br: 1.2, bi: 0 }, open: 1 / 30, step: 1 / 60, frameT: 1 / 60, tent: false, passes: 2, taps: 10 },
       travelPx: 140,
     });
     assert.equal(discBox.passes, 2);
-    assert.equal(recordedPasses.length, 2);
-    let totalSupport = 0;
-    for (const [idx, pass] of recordedPasses.entries()) {
-      const span = pass.uniforms.uLabSpan;
-      assert.ok(span[0] >= 0, `disc non-tent pass ${idx} tau0=${span[0]} >= 0`);
-      assert.ok(span[1] > span[0], `disc non-tent pass ${idx} tau1=${span[1]} > tau0`);
-      totalSupport += span[1] - span[0];
-    }
-    assert.ok(Math.abs(totalSupport - 1 / 30) < 1e-6, `total support (${totalSupport}) equals open (1/30)`);
+    assert.equal(discBox.effectiveTaps, expectEven('disc, plain two passes', 2, { b: 1.2 }, 1 / 60));
 
-    // 3. UHP / Klein chart blur (runChartBlurPass): both tent & non-tent passes strictly tau >= 0
+    // 3. UHP / Klein chart blur (runChartBlurPass): the same contract
     for (const chart of ['uhp', 'klein']) {
       for (const tent of [true, false]) {
-        recordedPasses.length = 0;
+        fromRest();
         const res = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
           W: 900, H: 700, dpr: 2, kind: 'H', chart,
-          motion: { X: { k: 0, br: 1.0, bi: 0 }, open: 1 / 30, frameT: 1 / 60, tent, passes: 2, taps: 12 },
+          motion: { X: { k: 0, br: 1.0, bi: 0 }, open: 1 / 30, step: 1 / 60, frameT: 1 / 60, tent, passes: 2, taps: 12 },
           travelPx: 120,
         });
         assert.equal(res.passes, 2);
-        assert.equal(recordedPasses.length, 2);
-        for (const [idx, pass] of recordedPasses.entries()) {
-          const span = pass.uniforms.uLabSpan;
-          assert.ok(span[0] >= 0, `${chart} tent=${tent} pass ${idx} tau0=${span[0]} >= 0`);
-          assert.ok(span[1] > span[0], `${chart} tent=${tent} pass ${idx} tau1 > tau0`);
-        }
+        assert.equal(res.effectiveTaps, expectEven(`${chart} tent=${tent}`, 2, { b: 1.0, chart }, 1 / 60));
       }
     }
 
-    // 4. Euclidean plane pure translation: all tap offsets strictly on the non-negative (+vx, +vy) trailing ray
-    recordedPasses.length = 0;
+    // 4. Euclidean plane, pure translation: every tap on the trailing (+vx, +vy) ray, the moments even over the step
+    fromRest();
     const euclidRes = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
       W: 900, H: 700, dpr: 2, kind: 'E', chart: 'plane', scaleE: 200,
-      motion: { X: { k: 0, br: 3.0, bi: 0 }, open: 1 / 30, frameT: 1 / 60, tent: true, taps: 12 },
+      motion: { X: { k: 0, br: 3.0, bi: 0 }, open: 1 / 30, step: 1 / 60, frameT: 1 / 60, tent: true, taps: 12 },
       travelPx: 120,
     });
     assert.equal(euclidRes.passes, 2);
-    assert.equal(recordedPasses.length, 2);
+    assert.equal(euclidRes.effectiveTaps, expectEven('plane', 2, { b: 3.0, chart: 'plane', scalePx: 200 }, 1 / 60));
     for (const [idx, pass] of recordedPasses.entries()) {
-      const n = pass.uniforms.uTaps;
-      const mat = pass.uniforms.uTapsMat;
-      for (let j = 0; j < n; j++) {
-        const dx = mat[j * 4 + 2];
-        assert.ok(dx > 0, `Euclidean pure-trans pass ${idx} tap ${j} dx=${dx} must be strictly trailing (> 0)`);
-      }
+      for (let j = 0; j < pass.uniforms.uTaps; j++) assert.equal(pass.uniforms.uTapsMat[j * 4 + 3], 0, `plane pass ${idx} tap ${j} stays on the ray`);
     }
+    //    One pass (a lower tier's budget) lays its taps over the same one step, not over two frames
+    fromRest();
+    const onePass = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
+      W: 900, H: 700, dpr: 2, kind: 'E', chart: 'plane', scaleE: 200,
+      motion: { X: { k: 0, br: 3.0, bi: 0 }, open: 1 / 30, step: 1 / 60, frameT: 1 / 60, passes: 1, taps: 8, jitter: false },
+      travelPx: 120,
+    });
+    assert.equal(onePass.passes, 1);
+    assert.equal(onePass.effectiveTaps, expectEven('plane, one pass', 1, { b: 3.0, chart: 'plane', scalePx: 200 }, 1 / 60));
 
     // 5. Sub-threshold travel (< 1.5 px) skips motion blur cleanly
     const subThresh = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
@@ -221,8 +284,10 @@ test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero 
     });
     assert.equal(subThresh, false, 'applyBlurToFbo must skip blur below 1.5 px travel');
 
-    // 6. Pure radial wheel/pinch zoom blur (X = 0, zoomLog != 0) runs 2-pass tent radial shutter blur
-    recordedPasses.length = 0;
+    // 6. Pure radial wheel/pinch zoom blur (X = 0, zoomLog != 0): two passes over the one zoom step, from the zoom
+    //    of the frame before to this one's and no further (until Sat 12 Dec 2026 each pass went 0.70 of the step: 1.4
+    //    steps in all), its moments as even in the zoom's logarithm as the others are in time
+    fromRest();
     const zoomBlur = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
       W: 900, H: 700, dpr: 2, kind: 'H', chart: 'disc', zoom: 3.0,
       motion: { X: { k: 0, br: 0, bi: 0 }, open: 1 / 30, frameT: 1 / 60, tent: true, taps: 12, zoomLog: 0.08, zoomTravelPx: 38 },
@@ -230,13 +295,203 @@ test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero 
     assert.equal(zoomBlur.blurred, true);
     assert.equal(zoomBlur.passes, 2);
     assert.equal(recordedPasses.length, 2);
+    let zooms = [0];
     for (const [idx, pass] of recordedPasses.entries()) {
-      const zSpan = pass.uniforms.uZoomSpan;
+      const zSpan = pass.uniforms.uZoomSpan, n = pass.uniforms.uTaps, ph = pass.uniforms.uTapPhase;
       assert.ok(Array.isArray(zSpan), `zoom pass ${idx} sets uZoomSpan`);
       assert.equal(zSpan[0], 0);
-      assert.ok(zSpan[1] > 0.05, `zoom-in pass ${idx} uZoomSpan[1]=${zSpan[1]} > 0.05`);
+      assert.ok(zSpan[1] > 0, `zoom-in pass ${idx} uZoomSpan[1]=${zSpan[1]} > 0`);
+      const next = [];
+      for (const z of zooms) for (let j = 0; j < n; j++) next.push(z + zSpan[0] + (j + ph) * (zSpan[1] - zSpan[0]) / n);
+      zooms = next;
+    }
+    assert.ok(Math.abs(recordedPasses[0].uniforms.uZoomSpan[1] - 0.08) < 1e-6, 'the first pass covers the zoom step itself');
+    assertEvenOver(zooms.sort((x, y) => x - y), 0.08, 'zoom');
+    assert.equal(zoomBlur.effectiveTaps, zooms.length);
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
+  }
+});
+
+// The soft end's contract (src/exposure.js): the one-step box averaged once more over a part `soft` of the step,
+// behind it. Read from the moments: none ahead of the pose and none beyond (1 + soft) steps, their middle
+// (1 + soft) / 2 steps back, and as many of them up to any place as the trapezoid holds of its light.
+function assertTrapezoid(moments, T, soft, label) {
+  const N = moments.length, e = soft * T;
+  assert.ok(moments[0] > 0, `${label}: the first moment (${moments[0]}) is behind the pose`);
+  assert.ok(moments[N - 1] < T + e, `${label}: the last moment (${moments[N - 1]}) is inside ${1 + soft} steps`);
+  const mean = moments.reduce((a, x) => a + x, 0) / N;
+  assert.ok(Math.abs(mean - 0.5 * (T + e)) < 1e-6 * T, `${label}: the middle of the exposure is ${mean / T} steps back, wanted ${0.5 * (1 + soft)}`);
+  const lightUpTo = (x) => (x <= e ? (x * x) / (2 * e * T) : x <= T ? (x - 0.5 * e) / T : 1 - ((T + e - x) ** 2) / (2 * e * T));
+  let worst = 0;
+  moments.forEach((at, k) => { worst = Math.max(worst, Math.abs((k + 0.5) / N - lightUpTo(at))); });
+  assert.ok(worst < 0.01, `${label}: the moments follow the trapezoid's light to ${worst.toFixed(4)}`);
+}
+// The widest gap between two neighbouring moments, the outermost 2.5 % of them at either end left out: what the
+// meter is told of a soft exposure, as its step over `effectiveTaps`.
+function widestGapOfMost(moments) {
+  const N = moments.length, out = Math.ceil(0.025 * N);
+  let widest = 0;
+  for (let k = out + 1; k <= N - 1 - out; k++) widest = Math.max(widest, moments[k] - moments[k - 1]);
+  return widest;
+}
+const gcdOf = (a, b) => { while (b) { [a, b] = [b, a % b]; } return a; };
+
+test('a fast frame gets a soft end behind its step: as long as the rule says, never ahead of the pose, never further back than the picture came', () => {
+  // The rule is src/exposure.js: none up to 24 CSS px a frame, a whole step from 72, never more than the shutter's
+  // frames less one, never more than the step before over this one. The pane's two passes make it by laying the
+  // second across 1 + m parts of the first's step instead of one (chain-gl-geom.js, "the soft end of a fast frame's
+  // exposure"). His words, Fri 11 Dec 2026: "I want things to look smooth at 60 Hz no matter what the speed is".
+  const prevDoc = globalThis.document, prevWin = globalThis.window, prevPath2D = globalThis.Path2D;
+  const realNow = Object.getOwnPropertyDescriptor(performance, 'now');
+  globalThis.Path2D = class { moveTo() {} lineTo() {} quadraticCurveTo() {} arc() {} rect() {} closePath() {} addPath() {} };
+  const frameT = 1 / 60;
+  let clock = 1000;
+  try {
+    performance.now = () => clock;
+    for (const touch of [false, true]) {
+      const { canvas, overlayCanvas, recordedPasses } = makeChainMock();
+      globalThis.document = { createElement: () => canvas };
+      globalThis.window = { devicePixelRatio: 2, matchMedia: (q) => ({ matches: touch && q === '(pointer: coarse)' }) };
+      const chain = createChainGL(overlayCanvas);
+      assert.ok(chain && chain.isReady());
+      const target = chain.getBlurTarget(1800, 1400, 0, 2, 0);
+      const who = touch ? 'touch' : 'mouse';
+      // A frame of the disc whose picture goes `stepPx` CSS px in its step, a frame after the one before.
+      const frame = (stepPx, { chart = 'disc', kind = 'H', b = 1.2, motion = {}, late = 1 } = {}) => {
+        clock += 1000 * frameT * late;
+        recordedPasses.length = 0;
+        const m = { X: { k: 0, br: b, bi: 0 }, open: Math.max(2, late) * frameT, step: late * frameT, frameT, tent: true, taps: 12, ...motion };
+        const res = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
+          W: 900, H: 700, dpr: 2, kind, chart, scaleE: 200, motion: m, travelPx: stepPx * (m.open / Math.min(m.step, m.open)),
+        });
+        assert.equal(res.blurred, true);
+        assert.equal(res.passes, 2);
+        assert.equal(recordedPasses.length, 2);
+        const T = Math.min(m.step, m.open), how = { b, chart, scalePx: 200 };
+        const n1 = recordedPasses[0].uniforms.uTaps, n2 = recordedPasses[1].uniforms.uTaps;
+        const moments = momentsOf(recordedPasses, how);
+        // (the second pass's span over the first's pitch: 1 for the box, 1 + m for a soft end of m parts)
+        const taus2 = tapTausOf(recordedPasses[1], how);
+        const parts = Math.round(((taus2[n2 - 1] - taus2[0]) * n2 / (n2 - 1)) / (T / n1));
+        if (chart !== 'plane') {
+          assert.equal(recordedPasses[0].uniforms.uTapPhase, 0, 'the first pass lays a moment at the start of each part');
+          assert.equal(recordedPasses[1].uniforms.uTapPhase, 0.5, 'the second pass lays its taps in the middle of theirs');
+          assert.ok(Math.abs(recordedPasses[0].uniforms.uLabSpan[1] - T) < 1e-9 * T, 'the first pass covers the step itself');
+          assert.ok(Math.abs(recordedPasses[1].uniforms.uLabSpan[1] - parts * T / n1) < 1e-9 * T, 'the second pass covers whole parts of it');
+        }
+        for (const pass of recordedPasses) for (const tau of tapTausOf(pass, how)) assert.ok(tau >= 0, 'no tap stands ahead of the pose');
+        return { res, info: chain.blurInfo(), T, n1, n2, m: parts - 1, soft: (parts - 1) / n1, moments, zoom2: recordedPasses[1].uniforms.uZoomSpan };
+      };
+      const rest = () => chain.setVisible(false);
+      const expectBox = (label, fr) => {
+        assert.equal(fr.m, 0, `${label}: no soft end`);
+        assert.equal(fr.n2, fr.n1 + 1);
+        assertEvenOver(fr.moments, fr.T, label);
+        assert.equal(fr.res.effectiveTaps, fr.n1 * fr.n2, `${label}: the meter is told every moment`);
+        assert.equal(fr.info.effectiveTaps, fr.n1 * fr.n2);
+        assert.equal(fr.info.blurSteps, 1, `${label}: the pane says an exposure of one step`);
+      };
+      const expectSoft = (label, fr, softWanted) => {
+        assert.equal(fr.m, Math.round(softWanted * fr.n1), `${label}: a soft end of ${softWanted} of a step, in parts of the first pass`);
+        assert.ok(fr.m > 0 && fr.m <= fr.n1);
+        assert.equal(fr.moments.length, fr.n1 * fr.n2);
+        assert.ok(fr.n2 <= fr.n1 + 1, `${label}: the second pass takes no more taps than the box's (${fr.n2} for ${fr.n1})`);
+        assert.equal(gcdOf(fr.n2, 1 + fr.m), 1, `${label}: ${fr.n2} taps across ${1 + fr.m} parts share no factor, so no two moments stand in one place`);
+        assertTrapezoid(fr.moments, fr.T, fr.soft, label);
+        let widest = 0, least = Infinity;
+        for (let k = 1; k < fr.moments.length; k++) { const g = fr.moments[k] - fr.moments[k - 1]; widest = Math.max(widest, g); least = Math.min(least, g); }
+        assert.ok(least > 1e-6 * fr.T, `${label}: every moment has a place of its own`);
+        // (the moments are read back from the shader's own matrices, single floats: `slack` is their rounding)
+        const slack = 2e-6 * fr.T;
+        assert.ok(widest <= Math.min(1, (1 + fr.m) / fr.n2) * fr.T / fr.n1 + slack, `${label}: no two neighbours are further apart than a part of the first pass, or the second pass's own taps`);
+        // what the meter is told: its step over effectiveTaps is the widest gap among the moments that hold 95 % of the light
+        const told = fr.T / fr.res.effectiveTaps, most = widestGapOfMost(fr.moments);
+        assert.ok(most <= told + slack, `${label}: the gap told (${told}) covers the widest gap of 95 % of the light (${most})`);
+        assert.ok(fr.T / (fr.res.effectiveTaps + 1) < most + slack, `${label}: and is that gap, to a whole count`);
+        assert.equal(fr.info.effectiveTaps, fr.res.effectiveTaps);
+        assert.ok(Math.abs(fr.info.blurSteps - (1 + fr.m / fr.n1)) < 1e-12, `${label}: the pane says an exposure of ${1 + fr.m / fr.n1} steps (${fr.info.blurSteps})`);
+      };
+
+      // eps 0. Up to 24 px a frame nothing changes, however long the picture has been moving.
+      rest();
+      for (const px of [13, 20, 24]) { frame(px); expectBox(`${who}, a steady ${px} px a frame`, frame(px)); }
+
+      // eps 0.5, at 48 px a frame: the first moving frame is the box, the frames after it are soft by half a step.
+      rest();
+      expectBox(`${who}, the first frame of a fast move`, frame(48));
+      const half = frame(48);
+      assert.equal(softEnd(48), 0.5);
+      expectSoft(`${who}, a steady 48 px a frame`, half, 0.5);
+      assert.equal(half.m * 2, half.n1);
+      if (touch) assert.deepEqual([half.n1, half.m, half.n2], [24, 12, 23]); else assert.deepEqual([half.n1, half.m, half.n2], [36, 18, 34]);
+      expectSoft(`${who}, the frame after`, frame(48), 0.5);
+
+      // eps 1, at 100 px a frame (a generator's click at its fastest): a tent of two steps, its middle a step back.
+      rest();
+      expectBox(`${who}, the first frame of a click`, frame(100));
+      const whole = frame(100);
+      expectSoft(`${who}, a steady 100 px a frame`, whole, 1);
+      assert.equal(whole.m, whole.n1);
+      if (touch) assert.deepEqual([whole.n1, whole.n2, whole.res.effectiveTaps], [24, 21, 100]); else assert.deepEqual([whole.n1, whole.n2, whole.res.effectiveTaps], [43, 37, 227]);
+
+      // No further back than the picture came: after a step a quarter as long, a quarter of this one.
+      rest();
+      frame(25);
+      expectSoft(`${who}, 100 px after 25`, frame(100), 0.25);
+      // ... and a frame that came a frame late goes twice as far as the one before it: half of its step.
+      rest();
+      frame(60); frame(60);
+      const late = frame(120, { late: 2 });
+      assert.ok(Math.abs(late.T - 2 * frameT) < 1e-12);
+      expectSoft(`${who}, a late frame`, late, 0.5);
+
+      // Rest takes the soft end away: a frame drawn sharp or a pane hidden, and a wait longer than the pacer's own
+      // new start (six frames).
+      rest();
+      frame(100); expectSoft(`${who}, before rest`, frame(100), 1);
+      rest();
+      assert.equal(chain.blurInfo().blurSteps, 0, 'a pane at rest says no exposure');
+      expectBox(`${who}, the first frame after the pane was hidden`, frame(100));
+      expectSoft(`${who}, the frame after that`, frame(100), 1);
+      clock += 1000 * 7 * frameT;
+      expectBox(`${who}, the first frame after a wait of seven frames`, frame(100));
+      clock += 1000 * 4 * frameT;
+      expectSoft(`${who}, a frame five frames after the last`, frame(100), 1);
+
+      // A shutter of one frame is the plain box at every speed; a frame and a quarter allows a quarter of a step.
+      rest();
+      frame(100, { motion: { open: frameT } });
+      expectBox(`${who}, shutter 1`, frame(100, { motion: { open: frameT } }));
+      rest();
+      frame(100, { motion: { open: 1.25 * frameT } });
+      expectSoft(`${who}, shutter 1.25`, frame(100, { motion: { open: 1.25 * frameT } }), 0.25);
+
+      // The same exposure in every chart the pane's own shutter draws, and a zoom made over the step goes the same way.
+      for (const [chart, kind, b] of [['uhp', 'H', 1.0], ['klein', 'H', 1.0], ['plane', 'E', 3.0]]) {
+        rest();
+        expectBox(`${who}, ${chart}: the first frame`, frame(60, { chart, kind, b }));
+        expectSoft(`${who}, ${chart}: a steady 60 px a frame`, frame(60, { chart, kind, b }), 0.75);
+      }
+      rest();
+      frame(100, { motion: { zoomLog: 0.06 } });
+      const zoomed = frame(100, { motion: { zoomLog: 0.06 } });
+      expectSoft(`${who}, with a zoom`, zoomed, 1);
+      assert.ok(Math.abs(zoomed.zoom2[1] - (1 + zoomed.m) * 0.06 / zoomed.n1) < 1e-9, 'the second pass takes the zoom as far back as the way');
+
+      // What the taps cannot carry is not asked of them: on a touch screen's 24 taps a whole step up to 136 px a frame.
+      rest();
+      frame(136); expectSoft(`${who}, 136 px a frame`, frame(136), 1);
+      rest();
+      frame(140);
+      const fast = frame(140);
+      if (touch) { assert.ok(fast.m < fast.n1 && fast.m >= 0.5 * fast.n1, `touch, 140 px a frame: a soft end of ${fast.soft} of a step`); expectSoft('touch, 140 px a frame', fast, fast.soft); }
+      else expectSoft('mouse, 140 px a frame', fast, 1);
     }
   } finally {
+    if (realNow) Object.defineProperty(performance, 'now', realNow); else delete performance.now;
     if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
     if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
@@ -367,13 +622,14 @@ test('buildHypFillMeshData triangulates off pebbles bands with short curvature-c
 test('a layered canvas keeps the trailing exposure when the blur budget drops', () => {
   const frameT = 1 / 60;
   for (const kind of ['H', 'E']) {
-    const motion = { kind, frameT, open: 2 * frameT, tent: true, keepTent: true, taps: 12 };
+    const motion = { kind, frameT, open: 2 * frameT, step: frameT, tent: true, keepTent: true, taps: 12 };
     for (const kTaps of [6, 8]) {
       const opts = { kTaps, kPasses: 1, adaptive: true, isTouch: true };
       const p = resolveBlurPlan(motion, 16, opts);
       assert.equal(p.passes, 2);
       assert.equal(p.jitter, false);
-      assert.equal(p.tentT, frameT);
+      assert.equal(p.span, frameT, 'the two passes cover the one step');
+      assert.equal(p.tentT, p.span, 'and the fluid reads that span under its old name');
       assert.equal(p.taps2, p.taps1 + 1);
       assert.ok(p.taps1 + p.taps2 <= kTaps);
       assert.equal(resolveBlurPlan({ ...motion, keepTent: false }, 16, opts).passes, 1);

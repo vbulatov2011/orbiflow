@@ -398,9 +398,11 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   let blurCalls = 0;
   let lastBlurOpts = null;
   let sphereCalls = 0;
+  let sharpNotes = 0;
   const mockChain = {
     isReady: () => true,
     setVisible: () => {},
+    noteSharpFrame: () => { sharpNotes++; },
     renderToFbo: (fbo, w, h, opts) => {
       bakeCalls++;
       lastBakeOpts = { w, h, ...opts };
@@ -413,7 +415,7 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
     applyBlurToFbo: (srcTex, dstFbo, w, h, opts) => {
       blurCalls++;
       lastBlurOpts = opts;
-      return { blurred: true, passes: 2, taps: 29, effectiveTaps: 812, jitter: false };
+      return { blurred: true, passes: 2, taps: 29, effectiveTaps: 812, jitter: false, steps: 1.5 };
     },
     renderSphere: () => { sphereCalls++; return true; },
     blurInfo: () => ({ blurActive: true, blurPasses: 2, passes: 2, blurTaps: 29, effectiveTaps: 812, blurJitter: false, jitter: false }),
@@ -428,6 +430,9 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   });
   assert.equal(res1.rendered, true);
   assert.equal(res1.cacheHit, false);
+  // A frame with no shutter is rest to the chain's shutter: the next moving frame's soft end has no way before it.
+  assert.equal(sharpNotes, 1, 'the chain is told of a frame drawn sharp');
+  assert.equal(res1.blurSteps, 0, 'a sharp frame says no exposure');
   assert.ok(Number.isFinite(res1.atlasPpt) && res1.atlasPpt > 0.7, `expected disc atlasPpt > 0.7, got ${res1.atlasPpt}`);
   assert.equal(bakeCalls, 1);
   assert.equal(Math.round(lastBakeOpts.W * lastBakeOpts.dpr), 2048);
@@ -455,6 +460,8 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   assert.equal(res2.passes, 2);
   assert.equal(res2.blurTaps, 29);
   assert.equal(res2.effectiveTaps, 812);
+  assert.equal(res2.blurSteps, 1.5, 'the length of the exposure, in steps, as the chain made it');
+  assert.equal(sharpNotes, 1, 'a frame with its shutter is not rest');
   assert.equal(res2.blurJitter, false);
   assert.equal(res2.jitter, false);
   assert.equal(lastBlurOpts.srcLinear, 1);

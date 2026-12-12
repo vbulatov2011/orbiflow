@@ -3,80 +3,217 @@
 
 import { FLOW_MAX_TAPS } from './chain-gl-shaders.js';
 import { srgbChanToLin, rgbToLin, parseHexRgb, safeHexRgb } from './gl-math.js';
+import { softEnd } from './exposure.js';
 export { srgbChanToLin, rgbToLin, parseHexRgb, safeHexRgb };
 
-/** Pure shutter-plan solver for 1-pass / 2-pass / coprime-tent GPU motion blur (exported for unit tests). */
+// ---- the exposure of a moving frame
+// The contract (Sat 12 Dec 2026). A frame whose pose came from the pose of the frame drawn before it by a step shows
+// the average, in linear light, of the picture along that step: from where the picture stood then to where it stands
+// now. Nothing ahead of the pose (the page has not been there), nothing from before the step (it is the frame
+// before's to show), and no part of the step left out (a part left out is a gap between two frames' smears: copies).
+// The moments of the average stand at equal distances over the step.
+//
+// Until that day two passes of a whole frame each made a tent over two frames. The older of the two frames was never
+// travelled (the step drawn out again behind itself), the tent's middle lay a whole frame behind the pose, and its
+// taps1 * taps2 moments stood in bunches a pass's pitch apart: single at the ends, touching only in the middle. His
+// note of 8 Dec 2026 on a dragged Voronoi of 442: the blur "in both directions seems a little unpleasant".
+//
+// What the change bought and cost, measured that day (tools/perf/motion-naturalness.mjs: the page's frames against
+// a 240 Hz picture with no shutter, through a model of an eye at rest; its error in lightness, less is better; in
+// Chromium at an iPad's size, on no device of his). The tent, then the box:
+//   442's Voronoi under a hand at 20 px a frame          0.95, 0.82, and the picture half a frame nearer the hand
+//   442's Voronoi, Play at x16 (15 px a frame)           0.80, 0.75
+//   237's Voronoi in the disc, Play at x16 (50 px)       1.05, 1.26
+//   442's Voronoi dragged 0.57 of its period a frame     0.10, 0.99
+// (with no shutter: 3.6, 2.7, 7.5, 9.0). The box was the nearer of the two at 24 px a frame and under, the tent at 50
+// and over, and by most on a lattice that goes a good part of its period in a frame: a box of one frame lets more of
+// what repeats through, as a faint pattern that crawls.
+
+/**
+ * The time a frame's exposure covers, in seconds: the step its pose made since the frame drawn before it.
+ * `motion.step` is the time that step stands for and `motion.X` its generator a second, so a hand's frame that came
+ * late covers its whole real way and no more, and no frame reaches back before the pose it came from. A shutter of one
+ * frame and a shutter of two (`motion.open`) are the same window; only a shutter of less than a frame is shorter than
+ * the step. A motion that does not say its step is counted as before: half of a shutter that stands open longer than
+ * a frame.
+ */
+export function exposureSpan(motion) {
+  const open = motion && motion.open > 0 ? motion.open : 0;
+  if (!(open > 0)) return 0;
+  if (motion.step > 1e-6) return Math.min(motion.step, open);
+  const frameT = motion.frameT > 0 ? motion.frameT : 1 / 60;
+  return open > 1.25 * frameT ? 0.5 * open : open;
+}
+
+/** A motion whose shutter is `ramp` of itself (the blur coming on, blurOnsetRamp): its open time, its step and its zoom alike. */
+export function rampedMotion(motion, ramp) {
+  if (!motion || !(ramp < 1)) return motion;
+  const m = { ...motion, open: motion.open * ramp };
+  if (motion.step > 0) m.step = motion.step * ramp;
+  if (Number.isFinite(motion.zoomLog)) m.zoomLog = motion.zoomLog * ramp;
+  return m;
+}
+
+// ---- the soft end of a fast frame's exposure
+// Above a step of 24 CSS px the one-step box is averaged once more over a part of the step, behind it: a trapezoid
+// (1 + eps) steps long, a tent of two steps at eps = 1 (exposure.js has the rule and its reasons). In the two passes
+// of the pane: the first is as it was (taps1 moments at the starts of taps1 parts of the step, a pitch apart), and
+// the second lays its taps across 1 + m pitches instead of one, m = round(eps * taps1), going further back along the
+// frame's own map. That is the box averaged over m + 1 shifts, of 0 to m pitches: over m / taps1 of a step. A pitch
+// of the way then holds a moment of every tap of the second pass that has reached it: of few near the two ends of the
+// exposure, of all of them in between. Every moment holds the same light, so the moments stand as close as the
+// exposure is strong, and furthest apart at its two ends.
+//
+// What is left to choose is the second pass's count, taps2. Its tap j stands (j + 1/2) * (1 + m) / taps2 pitches back.
+//   - The count has no factor in common with 1 + m. With one, taps fall into each other's places a pitch on, and with
+//     taps2 = 1 + m every moment stands on the first pass's own pitch: a comb.
+//   - It is never more than the box's own second pass takes (taps1 + 1, or the pane's cap), so a soft frame costs no
+//     more than a plain one, and no less than half of that.
+//   - Of such counts, the one whose moments stand most evenly: the least `rough`, the gap a place taken at random
+//     in the exposure lies in, on average. The taps of 21 across 25 pitches fall 4/21 of a pitch on from each other
+//     and fill a pitch evenly at every height of the ramp; those of 24 fall 1/24 on and fill it from one side, in
+//     bunches a pitch apart, as two whole passes of 24 and 25 taps did.
+//
+// What the taps cannot carry is not asked of them. The soft end is as long as the rule says, or as long as leaves
+// all but SOFT_TAIL_LIGHT of the light at either end in moments no further than TAP_PITCH_PX from their neighbours
+// (softLayout's `gap`): on a touch screen's 24 taps a whole step up to 136 CSS px a frame, 0.83 of one up to 200
+// and next to none from 400; on the others' 43 a whole step up to 306 and 0.88 of one at 500. A longer one would be
+// copies of a thin line, which is what the exposure is there to take away.
+
+/** The distance, in CSS px, from which two neighbouring moments of an exposure stand apart as copies of a thin line. */
+export const TAP_PITCH_PX = 1.35;
+/** The part of an exposure's light, at either of its ends, that the widest gap told of a soft exposure leaves out. */
+export const SOFT_TAIL_LIGHT = 0.025;
+
+const gcd = (a, b) => { while (b) { const t = a % b; a = b; b = t; } return a; };
+
+const softLayouts = new Map();
+/**
+ * The second pass of a soft end of m pitches (m > 0) behind a first pass of n1 taps: `taps2`, its count (see above),
+ * and of the n1 * taps2 moments it makes `gap`, the widest distance between two neighbours, in pitches of the first
+ * pass, the outermost SOFT_TAIL_LIGHT of the moments at either end left out. A matter of whole numbers alone, so it
+ * is worked out once for each (n1, m, cap): the moments stand at (i * taps2 + j * (1 + m)) / taps2 pitches.
+ */
+export function softLayout(n1, m, maxN2) {
+  const key = (n1 * 64 + m) * 64 + maxN2;
+  let lay = softLayouts.get(key);
+  if (lay) return lay;
+  const q = 1 + m, most = Math.min(maxN2, n1 + 1);
+  let best = 0, bestRough = Infinity, bestGap = 0;
+  for (let n2 = most; n2 >= Math.max(4, Math.ceil(most / 2)); n2--) {
+    if (gcd(n2, q) !== 1) continue;
+    const size = (n1 - 1) * n2 + (n2 - 1) * q + 1, at = new Uint8Array(size), N = n1 * n2;
+    for (let i = 0; i < n1; i++) for (let j = 0; j < n2; j++) at[i * n2 + j * q] = 1;
+    const out = Math.ceil(SOFT_TAIL_LIGHT * N);
+    let prev = 0, rank = 0, sumSq = 0, widest = 0;
+    for (let k = 1; k < size; k++) {
+      if (!at[k]) continue;
+      rank++;
+      const g = k - prev;
+      sumSq += g * g;
+      if (rank - 1 >= out && rank <= N - 1 - out && g > widest) widest = g;
+      prev = k;
+    }
+    const rough = sumSq / (n2 * (size - 1));
+    if (rough < bestRough) { bestRough = rough; best = n2; bestGap = widest / n2; }
+  }
+  lay = best ? { taps2: best, gap: bestGap } : { taps2: most, gap: 1 };
+  softLayouts.set(key, lay);
+  return lay;
+}
+
+/**
+ * The plan of a frame's exposure (exported for the unit tests): how many passes, how many taps in each, and `span`,
+ * the time they cover (exposureSpan). `travelPx` is the picture's way over the motion's whole open time, as the
+ * callers measure it for the blur's onset; its way over the span is in proportion.
+ *
+ * One pass lays its taps over the span itself, jittered where they would stand apart. Two passes lay taps1 * taps2
+ * moments at equal distances over it: the first pass one at the start of each of taps1 equal parts of the span, the
+ * second taps2 across one such part (chain-gl.js, runPlannedBlur). `tentT` is the span under the name the fluid's
+ * flat shutter reads (fluid-gl-render.js), and `stepPx` the picture's way over the span, in CSS px.
+ *
+ * `prevStepPx` is the way of the frame drawn before, over its own step (0 after rest), from a caller that keeps it.
+ * With it a fast frame on the full budget of taps gets its soft end (exposure.js; "the soft end of a fast frame's
+ * exposure" above): `soft` is m, the pitches the second pass goes further back, and `steps` the length of the
+ * exposure in steps (1 + m / taps1). The shutter the rule asks for is the motion's own: `shutter`, in frames, when
+ * the motion says it, else its `open` time in frames. (A frame that came late has an open time as long as its step
+ * whatever the setting, so only the motion's own word keeps a shutter of one frame the plain box on that frame too.)
+ * A caller that gives no `prevStepPx` (the fluid's flat shutter), one pass, and the smaller budgets get the box:
+ * twelve moments, or eleven taps and sixteen, cannot carry a ramp without standing apart in it.
+ *
+ * `effective` is what the meter is told: fidelity-math.js takes the distance between neighbouring moments for its
+ * step over this count. Of the box it is taps1 * taps2, every gap alike. Of a soft exposure it is the step over
+ * softLayout's `gap`: the widest gap among the moments that hold all but SOFT_TAIL_LIGHT of the light at either
+ * end. The few moments beyond stand up to a pitch of the first pass apart.
+ *
+ * The span is never cut short. From 6 Dec 2026 to 12 Dec a flat pattern with two periods had its exposure held to
+ * 0.48 of the shorter one (0.60 in one pass), after his note that a scrolled Voronoi of 442 "jumps to diagonal
+ * stripes": the tent of two frames cancels a lattice that goes about a period a frame. What the cut left out is a gap
+ * between two frames' smears, and the lattice shows through it as copies that stand or crawl. A box of one frame
+ * cancels less (it keeps half of the lattice's first wave up to 0.6 of a period a frame, the tent to 0.44). Measured
+ * on 442's Voronoi zoomed to 0.35, the error of an eye at rest with the cut and without, by the part of a period gone
+ * in a frame: 0.57: 0.50, 0.99; 0.65: 0.49, 0.57; 0.82: 0.58, 0.42; 0.90: 0.71, 0.63; 1.0: 1.28, 0.55; 1.25: 0.69,
+ * 0.44; along the diagonal, 0.57 each way: 2.92, 0.89. At a period a frame and over the frames are stripes again,
+ * which is what that eye sees of the motion itself.
+ */
 export function resolveBlurPlan(motion, travelPx, {
   kTaps = 12,
   kPasses = 2,
   adaptive = false,
   allowTent = true,
   isTouch = false,
+  prevStepPx = null,
 } = {}) {
-  const frameT = (motion && motion.frameT) || (1 / 60);
   const open = motion.open;
   const onePass = motion.passes === 1 || kPasses === 1;
-  // On 2D periodic Euclidean patterns (442, 4*2, 2222, ...), integrating past ~0.45 of the shortest
-  // lattice cell period causes sinc^2(k . v * T / 2) to annihilate perpendicular grid edges while
-  // leaving diagonal k . v ~= 0 modes sharp, collapsing the Voronoi grid into 1D diagonal stripes.
-  let minLatPx = 0;
-  if (motion.kind === 'E' && motion.lattice && motion.lattice.mode === 2 && motion.lattice.e1) {
-    const l1 = Math.hypot(motion.lattice.e1[0], motion.lattice.e1[1]);
-    const l2 = motion.lattice.e2 ? Math.hypot(motion.lattice.e2[0], motion.lattice.e2[1]) : l1;
-    minLatPx = Math.min(l1, l2);
-  }
-  // On a full-resolution layered canvas, changing to a jittered box filter
-  // makes the thin moving outlines strobe. Divide the smaller sample budget
-  // between two coprime passes, retaining the same trailing exposure.
-  const keepTent = onePass && allowTent && motion.tent && motion.keepTent;
-  if (onePass && !keepTent) {
-    let openEff = open;
-    let effTravel = travelPx;
-    if (minLatPx > 4 && effTravel > 0.60 * minLatPx) {
-      const cap = 0.60 * minLatPx;
-      openEff = open * (cap / effTravel);
-      effTravel = cap;
-    }
+  const span = exposureSpan(motion);
+  const spanTravel = travelPx * (span / Math.max(1e-6, open));
+  // A print on a canvas of its own (the Clocks, `keepTent`): a jittered pass makes its thin moving outlines strobe.
+  // Its smaller budget of taps goes into two passes instead, whose moments stand evenly as everyone's.
+  const keepTwo = onePass && allowTent && motion.tent && motion.keepTent;
+  if (onePass && !keepTwo) {
     const cap = Math.max(4, Math.min(12, Math.min(kTaps, motion.taps || 8)));
-    const taps = (adaptive && effTravel > 0) ? Math.max(4, Math.min(cap, Math.ceil(effTravel * 1.1))) : cap;
-    const jitter = motion.jitter !== false && (!adaptive || (effTravel >= 4.0 && effTravel / taps >= 0.75));
-    return { passes: 1, taps1: taps, taps2: 0, jitter, tent: false, openEff };
+    // (as many taps as the pass had while it lay over the whole open time, counted from that way: they stand closer now)
+    const taps = (adaptive && travelPx > 0) ? Math.max(4, Math.min(cap, Math.ceil(travelPx * 1.1))) : cap;
+    const jitter = motion.jitter !== false && (!adaptive || (spanTravel >= 4.0 && spanTravel / taps >= 0.75));
+    return { passes: 1, taps1: taps, taps2: 0, jitter, span, stepPx: spanTravel };
   }
-  const baseCap = Math.max(4, Math.min(16, Math.min(kTaps, motion.taps || (open > 1.5 * frameT ? 12 : 12))));
-  const useTent = !!(motion.tent && allowTent);
-  if (useTent) {
-    // Coprime 2-pass unidirectional trailing convolution: Pass 1 [0, T] (n1) * Pass 2 [0, T] (n2 = n1 + 1).
-    // Since exp(+tau * X) samples the trailing wake for tau >= 0 (and negative tau would pre-echo ahead),
-    // both passes stay strictly non-negative over [0, T] -> total support [0, 2*T] = [0, open] under shutter=2.
-    let tentT = open > 1.25 * frameT ? 0.5 * open : open;
-    let tentTravel = travelPx * (tentT / Math.max(1e-6, open));
-    if (minLatPx > 4 && tentTravel > 0.48 * minLatPx) {
-      const capTravel = 0.48 * minLatPx;
-      tentT *= capTravel / tentTravel;
-      tentTravel = capTravel;
-    }
-    if (keepTent) {
+  const baseCap = Math.max(4, Math.min(16, Math.min(kTaps, motion.taps || 12)));
+  if (motion.tent && allowTent) {
+    if (keepTwo) {
       const budget = Math.min(baseCap, 8);
       const n = Math.max(2, Math.floor((budget - 1) / 2));
-      return { passes: 2, taps1: n, taps2: n + 1, jitter: false, tent: true, tentT };
+      return { passes: 2, taps1: n, taps2: n + 1, jitter: false, span, tentT: span, stepPx: spanTravel };
     }
     const allowDense = !!(adaptive && kTaps >= 12 && !(motion.taps > 0 && motion.taps < 8));
     const maxN1 = allowDense ? Math.min(isTouch ? 24 : (FLOW_MAX_TAPS - 1), FLOW_MAX_TAPS - 1) : baseCap;
     const maxN2 = allowDense ? Math.min(FLOW_MAX_TAPS, maxN1 + 1) : 16;
     let want1 = 5;
-    if (allowDense && tentTravel >= 10) want1 = Math.max(9, Math.ceil(tentTravel / 1.35));
-    else if (tentTravel >= 18) want1 = 11;
-    else if (tentTravel >= 9) want1 = 9;
-    else if (tentTravel >= 4) want1 = 7;
+    if (allowDense && spanTravel >= 10) want1 = Math.max(9, Math.ceil(spanTravel / TAP_PITCH_PX));
+    else if (spanTravel >= 18) want1 = 11;
+    else if (spanTravel >= 9) want1 = 9;
+    else if (spanTravel >= 4) want1 = 7;
     const n1 = Math.max(4, Math.min(maxN1, want1));
+    const frames = motion.shutter >= 0 ? motion.shutter : open / (motion.frameT > 0 ? motion.frameT : 1 / 60);
+    const eps = allowDense && Number.isFinite(prevStepPx) ? softEnd(spanTravel, frames, prevStepPx) : 0;
+    const pitchPx = spanTravel / n1;
+    for (let m = Math.round(eps * n1); m > 0; m--) {
+      const lay = softLayout(n1, m, maxN2);
+      if (lay.gap * pitchPx > TAP_PITCH_PX) continue;
+      return {
+        passes: 2, taps1: n1, taps2: lay.taps2, jitter: false, span, tentT: span, stepPx: spanTravel,
+        soft: m, steps: 1 + m / n1, effective: Math.max(1, Math.floor(n1 / lay.gap + 1e-9)),
+      };
+    }
     const n2 = Math.min(maxN2, n1 + 1);
-    return { passes: 2, taps1: n1, taps2: n2, jitter: false, tent: true, tentT };
+    return { passes: 2, taps1: n1, taps2: n2, jitter: false, span, tentT: span, stepPx: spanTravel, soft: 0, steps: 1, effective: n1 * n2 };
   }
-  if (!adaptive) return { passes: 2, taps1: baseCap, taps2: baseCap, jitter: false, tent: false };
+  // (a motion that does not ask for the dense budget: tests only, the page's motions all do)
+  if (!adaptive) return { passes: 2, taps1: baseCap, taps2: baseCap, jitter: false, span, stepPx: spanTravel };
   const taps1 = Math.max(4, Math.min(baseCap, Math.ceil(travelPx * 1.25)));
-  const stepPx = travelPx / taps1;
-  const taps2 = Math.max(2, Math.min(taps1, Math.ceil(stepPx * 2.0)));
-  return { passes: 2, taps1, taps2, jitter: false, tent: false };
+  const tapPx = travelPx / taps1;
+  const taps2 = Math.max(2, Math.min(taps1, Math.ceil(tapPx * 2.0)));
+  return { passes: 2, taps1, taps2, jitter: false, span, stepPx: spanTravel };
 }
 
 // Normalize a semi-transparent sRGB overlay color [r, g, b, a] for linear blending in an SRGB8_ALPHA8 target

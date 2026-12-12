@@ -114,7 +114,11 @@ test('a normal of any length gives the same line', () => {
 test('the half-plane\'s and the Klein disc\'s blur takes each pixel\'s moments at its own places too (the one pass)', async () => {
   const { FLOW_CHART_SHADER: src } = await import('../src/chain-gl.js');
   assert.match(src, /uniform vec2 uJit;/);
-  assert.match(src, /float ph = uJit\.x > 0\.5 \? fract\(52\.9829189 \* fract\(dot\(gl_FragCoord\.xy \+ 5\.588238 \* uJit\.y, vec2\(0\.06711056, 0\.00583715\)\)\)\) : 0\.5;/);
+  // (a pass that is not jittered stands its taps where it is told, uTapPhase: in the middle of their parts of the span,
+  //  0.5, as it was written here until Sat 12 Dec 2026, or at their starts, the first of two passes: chain-gl.js,
+  //  runPlannedBlur)
+  assert.match(src, /uniform float uTapPhase;/);
+  assert.match(src, /float ph = uJit\.x > 0\.5 \? fract\(52\.9829189 \* fract\(dot\(gl_FragCoord\.xy \+ 5\.588238 \* uJit\.y, vec2\(0\.06711056, 0\.00583715\)\)\)\) : uTapPhase;/);
   assert.match(src, /\(float\(j\) \+ ph\) \* invN/);
   assert.doesNotMatch(src, /\(float\(j\) \+ 0\.5\) \* invN/);
 });

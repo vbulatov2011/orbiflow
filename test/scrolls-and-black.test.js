@@ -267,11 +267,12 @@ test('resolveBlurPlan scales fast-flick tent taps cleanly up to budget for deskt
   // Monotonic across tentTravel = 9..12 (no dip at tentTravel = 10)
   let prev = 0;
   for (const stepPx of [9, 9.5, 10, 11, 13, 24, 40, 80, 150, 250]) {
-    const pDesk = resolveBlurPlan({ kind: 'H', open, frameT, tent: true, taps: 12, lattice: lat }, 2 * stepPx, {
+    const pDesk = resolveBlurPlan({ kind: 'H', open, step: frameT, frameT, tent: true, taps: 12, lattice: lat }, 2 * stepPx, {
       kTaps: 12, kPasses: 2, adaptive: true, allowTent: true, isTouch: false,
     });
     assert.equal(pDesk.passes, 2);
-    assert.equal(pDesk.tent, true);
+    // (was `pDesk.tent === true`, the tent over two frames: the two passes now cover the one step, their moments even)
+    assert.equal(pDesk.span, frameT);
     assert.ok(pDesk.taps1 >= prev, `desktop step=${stepPx}: taps1 ${pDesk.taps1} must not dip below ${prev}`);
     assert.equal(pDesk.taps2, pDesk.taps1 + 1);
     prev = pDesk.taps1;
@@ -290,6 +291,20 @@ test('resolveBlurPlan scales fast-flick tent taps cleanly up to budget for deskt
     });
     assert.equal(pTouch.taps1, 24);
     assert.equal(pTouch.taps2, 25);
+
+    // The same flicks with the picture already on its way (the pane's own shutter says the step before): a soft end
+    // behind the step (src/exposure.js), from the same first pass and no more taps in the second, so a soft frame
+    // costs no more than a plain one.
+    for (const [isTouch, box] of [[false, pDesk], [true, pTouch]]) {
+      const soft = resolveBlurPlan({ kind: 'H', open, step: frameT, frameT, tent: true, taps: 12 }, 2 * stepPx, {
+        kTaps: 12, kPasses: 2, adaptive: true, allowTent: true, isTouch, prevStepPx: stepPx,
+      });
+      assert.equal(soft.span, frameT);
+      assert.equal(soft.taps1, box.taps1);
+      assert.ok(soft.soft > 0 && soft.soft <= soft.taps1, `step=${stepPx} touch=${isTouch}: a soft end of ${soft.soft} parts`);
+      assert.ok(soft.taps2 <= box.taps2 && soft.taps2 >= box.taps2 / 2, `step=${stepPx} touch=${isTouch}: ${soft.taps2} taps in the second pass`);
+      assert.ok(stepPx / (soft.effective + 1) < 1.35, `step=${stepPx} touch=${isTouch}: most moments within 1.35 px of their neighbours`);
+    }
   }
 
   // Low-tier kTaps=8 stays bounded

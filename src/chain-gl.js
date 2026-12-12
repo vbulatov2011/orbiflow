@@ -17,7 +17,7 @@ import {
   FLOW_CHART_VS, FLOW_MAX_TAPS, FLOW_CHART_FS, FLOW_DISC_FAST_FS, FLOW_PLANE_FAST_FS, FLOW_CHART_SHADER,
 } from './chain-gl-shaders.js';
 import {
-  resolveBlurPlan, rgbaOverGroundToLin, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx,
+  resolveBlurPlan, exposureSpan, rampedMotion, rgbaOverGroundToLin, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx,
   decimateClosedPoly, ID3, buildCommaMeshData, buildHypFillMeshData, isCollapsedPoly, buildStripData,
   clampPatZoom, DRS_TIERS, BLUR_MAX_SIDE, PX_PER_CSS_MIN,
   blurCapOf, tier0BlurCapOf, blurOnsetRamp, euclidBakeZoomOf, tierScaleOf,
@@ -28,7 +28,7 @@ import {
 } from './chain-gl-layers.js';
 
 export {
-  FLOW_CHART_SHADER, resolveBlurPlan, rgbaOverGroundToLin,
+  FLOW_CHART_SHADER, resolveBlurPlan, exposureSpan, rampedMotion, rgbaOverGroundToLin,
   DRS_TIERS, BLUR_MAX_SIDE, PX_PER_CSS_MIN,
   blurCapOf, tier0BlurCapOf, euclidBakeZoomOf, tierScaleOf,
 };
@@ -259,8 +259,21 @@ export function createChainGL(overlayCanvas) {
   let meshCopy = null, externalTmpSlot = null, activeChartSlot = null, chartSrcFlipped = false, sharpAnchorSlot = null, sharpAnchorMeta = null;
   let lastPreparedW = 0, lastPreparedH = 0, lastPreparedDpr = 0;
   let lastBlurActive = false, lastBlurTaps = 0, lastBlurEffectiveTaps = 0, lastBlurPasses = 0, lastBlurJitter = false;
+  let lastBlurSteps = 0; // the exposure's length in steps of the frame: 1 for the step's own box, up to 2 with a soft end
   let lastDrewCones = false, lastDrewLines = false, lastDrewSegs = false, lastDrewIdeal = false, lastDrewOverlay = false;
   let lastDrsScale = 1.0, lastSphereFaceSize = 0, lastSphereBaseFaceSize = 0, lastSpherePpt = 1.0, lastMarksInTex = true, lastPxPerCss = 0;
+
+  // The way of the frame drawn before, in CSS px over its own step: the soft end of a fast frame's exposure reaches no
+  // further back than the picture really came (exposure.js), so the first moving frame after rest has none. Rest is a
+  // frame drawn sharp, a pane hidden or drawn by another shutter, or no frame for longer than the pacer itself takes
+  // for a new start (loop.js, FRESH_GAP_FRAMES).
+  let stepBeforePx = 0, stepBeforeAt = -Infinity;
+  const clockMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+  const noteRest = () => { stepBeforePx = 0; };
+  const stepBefore = (motion) => {
+    const frameMs = 1000 * (motion && motion.frameT > 0 ? motion.frameT : 1 / 60);
+    return clockMs() - stepBeforeAt <= 6.5 * frameMs ? stepBeforePx : 0;
+  };
 
   const gpuTimer = createChainGpuTimer(gl, {
     everyNthMoving: 4,
@@ -270,11 +283,13 @@ export function createChainGL(overlayCanvas) {
   });
 
   function resetBlurMeta() {
+    noteRest();
     lastBlurActive = false;
     lastBlurPasses = 0;
     lastBlurTaps = 0;
     lastBlurEffectiveTaps = 0;
     lastBlurJitter = false;
+    lastBlurSteps = 0;
   }
 
   function resetDrewMeta(marksInTex = true) {
@@ -289,6 +304,7 @@ export function createChainGL(overlayCanvas) {
     lastBlurJitter = !!(info && info.jitter);
     lastBlurTaps = info && info.taps ? info.taps : fallbackTaps;
     lastBlurEffectiveTaps = info && (info.effectiveTaps || info.effective) ? (info.effectiveTaps || info.effective) : lastBlurTaps;
+    lastBlurSteps = info && info.steps > 0 ? info.steps : 1;
   }
 
   function clearAnchor() { sharpAnchorSlot = null; sharpAnchorMeta = null; }
@@ -446,8 +462,11 @@ export function createChainGL(overlayCanvas) {
   }
 
   let jitTurn = 0;
-  function fillHypTapMats(X, tau0, tau1, taps, jit, isUhp, cosA, sinA, reprojPsu = null) {
-    const dt = (tau1 - tau0) / taps, off = jit ? 0 : 0.5;
+  // A pass's taps stand at tau0 + (j + phase) * (tau1 - tau0) / taps: in the middle of their parts of the span
+  // (phase 0.5), or at their starts (phase 0: the first of two passes, runPlannedBlur). A jittered pass lays them at
+  // the starts and each pixel moves on by its own part of a part, in the shader.
+  function fillHypTapMats(X, tau0, tau1, taps, jit, isUhp, cosA, sinA, reprojPsu = null, phase = 0.5) {
+    const dt = (tau1 - tau0) / taps, off = jit ? 0 : phase;
     for (let j = 0; j < taps; j++) {
       const tau = tau0 + (j + off) * dt;
       let m = isUhp ? uhpMob4(X, tau, cosA, sinA) : genExp4(X, tau);
@@ -457,7 +476,7 @@ export function createChainGL(overlayCanvas) {
     }
   }
 
-  function beginBlurPass(progObj, srcTex, dstFbo, dstW, dstH, { G, gW, gH, srcFlipY, srcLinear, dstLinear, scissor1x1 }) {
+  function beginBlurPass(progObj, srcTex, dstFbo, dstW, dstH, { G, gW, gH, srcFlipY, srcLinear, dstLinear, scissor1x1, phase = 0.5 }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, dstW, dstH);
     if (scissor1x1) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); }
@@ -474,14 +493,15 @@ export function createChainGL(overlayCanvas) {
     gl.uniform1f(u.uSrcFlipY, srcFlipY ? 1.0 : 0.0);
     if (u.uSrcLinear !== undefined && u.uSrcLinear !== null) gl.uniform1f(u.uSrcLinear, srcLinear ? 1.0 : 0.0);
     if (u.uDstLinear !== undefined && u.uDstLinear !== null) gl.uniform1f(u.uDstLinear, dstLinear ? 1.0 : 0.0);
+    if (u.uTapPhase !== undefined && u.uTapPhase !== null) gl.uniform1f(u.uTapPhase, phase);
     gl.uniform2f(u.uCssSize, gW, gH);
     gl.uniform2f(u.uDstInv, 1 / dstW, 1 / dstH);
     return u;
   }
 
   function runChartBlurPass(srcTex, dstFbo, dstW, dstH, opts) {
-    const { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, dpr = poolDpr, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false } = opts;
-    const u = beginBlurPass(flowChartP, srcTex, dstFbo, dstW, dstH, { G, gW, gH, srcFlipY, srcLinear, dstLinear, scissor1x1 });
+    const { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, dpr = poolDpr, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false, phase = 0.5 } = opts;
+    const u = beginBlurPass(flowChartP, srcTex, dstFbo, dstW, dstH, { G, gW, gH, srcFlipY, srcLinear, dstLinear, scissor1x1, phase });
     if (u.uApplyRim !== undefined && u.uApplyRim !== null) gl.uniform1f(u.uApplyRim, dstFbo === null ? 1.0 : 0.0);
     if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, dpr);
     gl.uniform1i(u.uChart, G.chartId);
@@ -513,15 +533,15 @@ export function createChainGL(overlayCanvas) {
     const useFast = gate <= 0 && u.uFast !== undefined && u.uTapsMat;
     if (u.uFast !== undefined && u.uFast !== null) gl.uniform1i(u.uFast, useFast ? 1 : 0);
     if (useFast) {
-      fillHypTapMats(X, tau0, tau1, taps, jit, G.chartId === 1, G.cosA, G.sinA, reprojPsu);
+      fillHypTapMats(X, tau0, tau1, taps, jit, G.chartId === 1, G.cosA, G.sinA, reprojPsu, phase);
       gl.uniform4fv(u.uTapsMat, tapsMatBuf);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   function runFastDiscBlurPass(srcTex, dstFbo, dstW, dstH, opts) {
-    const { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, dpr = poolDpr, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false } = opts;
-    const u = beginBlurPass(flowDiscFastP, srcTex, dstFbo, dstW, dstH, { G, gW, gH, srcFlipY, srcLinear, dstLinear, scissor1x1 });
+    const { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, dpr = poolDpr, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false, phase = 0.5 } = opts;
+    const u = beginBlurPass(flowDiscFastP, srcTex, dstFbo, dstW, dstH, { G, gW, gH, srcFlipY, srcLinear, dstLinear, scissor1x1, phase });
     if (u.uApplyRim !== undefined && u.uApplyRim !== null) gl.uniform1f(u.uApplyRim, dstFbo === null ? 1.0 : 0.0);
     if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, dpr);
     gl.uniform4f(u.uRect, G.cx, gH - G.cy, G.Rpx, 0);
@@ -546,13 +566,13 @@ export function createChainGL(overlayCanvas) {
     gl.uniform1i(u.uTaps, taps);
     if (jit) jitTurn = (jitTurn + 1) & 63;
     gl.uniform2f(u.uJit, jit ? 1 : 0, jit ? jitTurn : 0);
-    fillHypTapMats(X, tau0, tau1, taps, jit, false, 1, 0, reprojPsu);
+    fillHypTapMats(X, tau0, tau1, taps, jit, false, 1, 0, reprojPsu, phase);
     gl.uniform4fv(u.uTapsMat, tapsMatBuf);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   function runFastPlaneBlurPass(srcTex, dstFbo, dstW, dstH, opts) {
-    const { G, gW, gH, scalePx, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false, scissor1x1 = false } = opts;
+    const { G, gW, gH, scalePx, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false, scissor1x1 = false, phase = 0.5 } = opts;
     const u = beginBlurPass(flowPlaneFastP, srcTex, dstFbo, dstW, dstH, { G, gW, gH, srcFlipY, srcLinear, dstLinear, scissor1x1 });
     const lat = motion.lattice, latMode = lat ? (lat.mode || 0) : 0;
     gl.uniform4f(u.uRect, G.cx, gH - G.cy, scalePx, latMode);
@@ -570,7 +590,7 @@ export function createChainGL(overlayCanvas) {
     const z0 = opts.z0 || 0, z1 = opts.z1 || 0, hasZoom = Math.abs(z0) + Math.abs(z1) > 1e-6;
     const pureTrans = Math.abs(k) < 1e-6 && !hasZoom;
     gl.uniform1i(u.uPureTrans, pureTrans ? 1 : 0);
-    const dt = (tau1 - tau0) / taps, dz = (z1 - z0) / taps, off = jit ? 0 : 0.5;
+    const dt = (tau1 - tau0) / taps, dz = (z1 - z0) / taps, off = jit ? 0 : phase;
     if (pureTrans) {
       gl.uniform4f(u.uJitStep, dt * br * scalePx, dt * bi * scalePx, 0, 0);
       for (let j = 0; j < taps; j++) {
@@ -597,37 +617,57 @@ export function createChainGL(overlayCanvas) {
   const isTouchDevice = (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
     || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints | 0) > 0 && typeof window !== 'undefined' && !window.matchMedia?.('(pointer: fine)').matches);
 
-  const blurPlanFor = (motion, travelPx) => resolveBlurPlan(motion, travelPx, {
-    kTaps: knob('chain.blurTaps') || 12,
-    kPasses: knob('chain.blurPasses') || 2,
-    adaptive: travelPx > 0,
-    allowTent: true,
-    isTouch: isTouchDevice,
-  });
+  const blurPlanFor = (motion, travelPx) => {
+    const plan = resolveBlurPlan(motion, travelPx, {
+      kTaps: knob('chain.blurTaps') || 12,
+      kPasses: knob('chain.blurPasses') || 2,
+      adaptive: travelPx > 0,
+      allowTent: true,
+      isTouch: isTouchDevice,
+      prevStepPx: stepBefore(motion),
+    });
+    stepBeforePx = plan.stepPx > 0 ? plan.stepPx : 0;
+    stepBeforeAt = clockMs();
+    return plan;
+  };
 
-  function runPlannedBlur(runPass, srcTex, dstFbo, dstW, dstH, tmp, baseArgs, plan, open) {
+  // The frame's exposure as planned (chain-gl-geom.js, "the exposure of a moving frame"): the picture as it stood at
+  // each of the plan's moments on the way from the frame before (tau = span) to this one (tau = 0), averaged in
+  // linear light. A zoom made over the same step (`motion.zoomLog`) goes the same way, in proportion: all of it, or
+  // the part of the step a shutter of less than a frame covers.
+  //
+  // Two passes: the first lays a moment at the start of each of taps1 equal parts of the span, the second fills one
+  // part with taps2 more, so the taps1 * taps2 moments stand at equal distances over the span and over no more:
+  // (i + (j + 1/2) / taps2) * span / taps1. (Until Sat 12 Dec 2026 both passes lay over the whole of a frame: a tent
+  // over two frames, whose moments stand in bunches a pass's pitch apart, single at its ends.)
+  //
+  // A fast frame's soft end (`plan.soft` parts more, chain-gl-geom.js): the second pass lies across 1 + soft parts,
+  // further back along the same map. The step's box is averaged once more over soft / taps1 of a step: a trapezoid,
+  // a tent of two steps when soft is taps1, and still nothing ahead of the pose.
+  function runPlannedBlur(runPass, srcTex, dstFbo, dstW, dstH, tmp, baseArgs, plan) {
     const { srcFlipY, srcLinear, dstLinear, reprojPsu, srcRect, motion } = baseArgs;
-    const zLog = (motion && Number.isFinite(motion.zoomLog)) ? motion.zoomLog : 0;
+    const T = plan.span;
+    const stepPart = motion && motion.step > 1e-6 ? Math.min(1, T / motion.step) : 1;
+    const zLog = ((motion && Number.isFinite(motion.zoomLog)) ? motion.zoomLog : 0) * stepPart;
     if (plan.passes === 1) {
-      const zRatio = open > 1e-6 ? ((plan.openEff || open) / open) : 1;
       runPass(srcTex, dstFbo, dstW, dstH, {
-        ...baseArgs, tau0: 0, tau1: plan.openEff || open, z0: 0, z1: zLog * zRatio, taps: plan.taps1, jit: plan.jitter,
+        ...baseArgs, tau0: 0, tau1: T, z0: 0, z1: zLog, taps: plan.taps1, jit: plan.jitter, phase: 0.5,
       });
-      return { passes: 1, taps: plan.taps1, effective: plan.taps1, jitter: plan.jitter };
+      return { passes: 1, taps: plan.taps1, effective: plan.taps1, jitter: plan.jitter, span: T, moments: plan.taps1, steps: 1 };
     }
-    const T = plan.tent ? (plan.tentT || open) : 0;
-    const pad = plan.tent ? 0 : Math.min(open * 0.5, open / Math.max(2, plan.taps1));
-    const zPass1 = plan.tent ? (0.70 * zLog) : (zLog * ((open - pad) / Math.max(1e-6, open)));
-    const zPass2 = plan.tent ? (0.70 * zLog) : (zLog * (pad / Math.max(1e-6, open)));
+    const n1 = plan.taps1, n2 = plan.taps2, parts = 1 + (plan.soft > 0 ? plan.soft : 0);
     runPass(srcTex, tmp.fbo, tmp.w, tmp.h, {
-      ...baseArgs, tau0: 0, tau1: plan.tent ? T : (open - pad), z0: 0, z1: zPass1, taps: plan.taps1,
+      ...baseArgs, tau0: 0, tau1: T, z0: 0, z1: zLog, taps: n1, phase: 0,
       srcFlipY, srcLinear, dstLinear: tmp.srgb ? 1 : 0, jit: false, reprojPsu, srcRect,
     });
     runPass(tmp.tex, dstFbo, dstW, dstH, {
-      ...baseArgs, tau0: 0, tau1: plan.tent ? T : pad, z0: 0, z1: zPass2, taps: plan.taps2,
+      ...baseArgs, tau0: 0, tau1: parts * T / n1, z0: 0, z1: parts * zLog / n1, taps: n2, phase: 0.5,
       srcFlipY: 0, srcLinear: tmp.srgb ? 1 : 0, dstLinear, jit: false, reprojPsu: null, srcRect: null,
     });
-    return { passes: 2, taps: plan.tent ? plan.taps2 : plan.taps1, effective: plan.taps1 * plan.taps2, jitter: false };
+    return {
+      passes: 2, taps: Math.max(n1, n2), effective: parts > 1 ? plan.effective : n1 * n2, jitter: false, span: T,
+      moments: n1 * n2, steps: parts > 1 ? plan.steps : 1,
+    };
   }
 
   function applyChartBlur({ G, gW, gH, dstW, dstH, dpr = poolDpr, motion, travelPx = 0, reprojPsu = null, srcRect = null }) {
@@ -638,7 +678,7 @@ export function createChainGL(overlayCanvas) {
       runChartBlurPass, s.sharpTex, null, dstW, dstH,
       { fbo: s.tmpFbo, tex: s.tmpTex, w: s.w, h: s.h, srgb: s.tmpSrgb },
       { G, gW, gH, motion, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear: s.sharpSrgb ? 1 : 0, dstLinear: 0, dpr, reprojPsu, srcRect },
-      plan, motion.open,
+      plan,
     );
     gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D, null);
@@ -654,7 +694,7 @@ export function createChainGL(overlayCanvas) {
       isEuclid ? runFastPlaneBlurPass : runFastDiscBlurPass, s.sharpTex, null, dstW, dstH,
       { fbo: s.tmpFbo, tex: s.tmpTex, w: s.w, h: s.h, srgb: s.tmpSrgb },
       { G, gW, gH, scalePx, motion, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear: s.sharpSrgb ? 1 : 0, dstLinear: 0, dpr, reprojPsu, srcRect },
-      plan, motion.open,
+      plan,
     );
     gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D, null);
@@ -1180,9 +1220,7 @@ export function createChainGL(overlayCanvas) {
     const travel = useBlur && !isEuclid && G.chartId === 1 ? Math.max(rawTravel, Math.hypot(uhpMaxTravelPx(G, W, H, motion.X, motion.open), zoomTravel)) : rawTravel;
     const blurRamp = useBlur ? blurOnsetRamp(travel) : 0;
     if (blurRamp <= 0.02) useBlur = false;
-    const blurMotion = useBlur && blurRamp < 1
-      ? { ...motion, open: motion.open * blurRamp, zoomLog: (motion.zoomLog || 0) * blurRamp }
-      : motion;
+    const blurMotion = useBlur ? rampedMotion(motion, blurRamp) : motion;
     const effTravel = travel * blurRamp;
     const useSlotBlur = useBlur && (useChartBlur || useFastBlur);
     const useCaptureSharp = !!(
@@ -1228,10 +1266,12 @@ export function createChainGL(overlayCanvas) {
 
     let savedAnchor = false;
     if (useBlur) {
+      // (the gated blur, asked for in the address alone, is the vendor's own two passes over `open`: given the step for it)
       const info = !useSlotBlur
-        ? flowBlur.applyBlur({ kind: isEuclid ? 'E' : 'H', gW: W, gH: H, cxL: G.cx, cyL: G.cy, scalePx: chartRpx, dstW: wPx, dstH: hPx, motion: blurMotion })
+        ? flowBlur.applyBlur({ kind: isEuclid ? 'E' : 'H', gW: W, gH: H, cxL: G.cx, cyL: G.cy, scalePx: chartRpx, dstW: wPx, dstH: hPx, motion: { ...blurMotion, open: exposureSpan(blurMotion) } })
         : applyFastBlur({ isEuclid, G, gW: W, gH: H, scalePx: chartRpx, dstW: wPx, dstH: hPx, dpr, motion: blurMotion, travelPx: effTravel });
       if (useSlotBlur && !isEuclid && (G.chartId === 0 || G.chartId === 2) && activeChartSlot && activeChartSlot.sharpTex) savedAnchor = true;
+      if (!useSlotBlur) noteRest();
       setBlurMetaFromInfo(info, motion.passes === 1 ? 1 : 2, motion.taps || 12);
     } else if (useCaptureSharp && activeChartSlot && activeChartSlot.sharpTex) {
       const runPass = G.chartId === 0 ? runFastDiscBlurPass : runChartBlurPass;
@@ -1350,7 +1390,7 @@ export function createChainGL(overlayCanvas) {
 
     const motion = opts.motion, scalePx = isEuclid ? scaleE : (G.chartId === 1 ? G.S : G.Rpx);
     const rawTravel = Number.isFinite(opts.travelPx) ? opts.travelPx : computeMotionTravel(kind, G, W, H, scalePx, motion);
-    if (rawTravel < (Number.isFinite(opts.travelPx) ? 0.01 : 1.5)) return false;
+    if (rawTravel < (Number.isFinite(opts.travelPx) ? 0.01 : 1.5)) { noteRest(); return false; }
     const travel = !isEuclid && G.chartId === 1 ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawTravel;
 
     const toScreen = !dstFbo && opts.activate !== false;
@@ -1374,7 +1414,7 @@ export function createChainGL(overlayCanvas) {
         reprojPsu: opts.reprojPsu || null,
         srcRect: opts.srcRect || null,
       },
-      plan, motion.open,
+      plan,
     );
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1392,7 +1432,7 @@ export function createChainGL(overlayCanvas) {
     }
     return {
       blurred: true, passes: res.passes, taps: res.taps, blurTaps: res.taps,
-      effective: res.effective, effectiveTaps: res.effective, jitter: res.jitter,
+      effective: res.effective, effectiveTaps: res.effective, jitter: res.jitter, steps: res.steps,
     };
   }
 
@@ -1451,7 +1491,7 @@ export function createChainGL(overlayCanvas) {
     const ramp2d = blurOnsetRamp(travel);
     if (ramp2d <= 0.02) return failBlur2D();
 
-    const motion2d = ramp2d < 1 ? { ...motion, open: motion.open * ramp2d } : motion;
+    const motion2d = rampedMotion(motion, ramp2d);
     const effTravel2d = travel * ramp2d;
     const wPx = Math.max(2, Math.round(W * dpr)), hPx = Math.max(2, Math.round(H * dpr));
     ensureCanvasActive(wPx, hPx);
@@ -1470,7 +1510,7 @@ export function createChainGL(overlayCanvas) {
       info = applyFastBlur({ isEuclid: kind === 'E', G, gW: W, gH: H, scalePx: kind === 'E' ? scaleE : G.Rpx, dstW: wPx, dstH: hPx, dpr, motion: motion2d, travelPx: effTravel2d });
     } else {
       if (!flowBlur.uploadCanvas(sourceCanvas)) return failBlur2D(true);
-      info = flowBlur.applyBlur({ kind, gW: W, gH: H, cxL: G.cx, cyL: G.cy, scalePx: kind === 'E' ? scaleE : G.Rpx, dstW: wPx, dstH: hPx, motion: motion2d });
+      info = flowBlur.applyBlur({ kind, gW: W, gH: H, cxL: G.cx, cyL: G.cy, scalePx: kind === 'E' ? scaleE : G.Rpx, dstW: wPx, dstH: hPx, motion: { ...motion2d, open: exposureSpan(motion2d) } });
     }
     lastArgs = null;
     setBlurMetaFromInfo(info, motion.passes === 1 ? 1 : 2, motion.taps || 12);
@@ -1503,7 +1543,7 @@ export function createChainGL(overlayCanvas) {
     applyBlurToFbo,
     blurInfo: () => ({
       blurActive: lastBlurActive, blurTaps: lastBlurTaps, effectiveTaps: lastBlurEffectiveTaps,
-      blurPasses: lastBlurPasses, passes: lastBlurPasses,
+      blurPasses: lastBlurPasses, passes: lastBlurPasses, blurSteps: lastBlurActive ? lastBlurSteps : 0,
       blurJitter: lastBlurActive && lastBlurPasses === 1 && lastBlurJitter,
       jitter: lastBlurActive && lastBlurPasses === 1 && lastBlurJitter,
       marksInTex: lastMarksInTex, drewCones: lastDrewCones, drewLines: lastDrewLines,
@@ -1543,7 +1583,7 @@ export function createChainGL(overlayCanvas) {
       try {
         if (useBlur && travel >= 1.5) {
           const rRamp = blurOnsetRamp(travel);
-          const rMotion = rRamp < 1 ? { ...motion, open: motion.open * rRamp } : motion;
+          const rMotion = rampedMotion(motion, rRamp);
           const info = applyFastBlur({ isEuclid: false, G, gW: W, gH: H, scalePx: G.Rpx, dstW: wPx, dstH: hPx, dpr, motion: rMotion, travelPx: travel * rRamp, reprojPsu, srcRect });
           if (!info) return false;
           setBlurMetaFromInfo(info, motion.passes === 1 ? 1 : 2, motion.taps || 12);
@@ -1573,6 +1613,7 @@ export function createChainGL(overlayCanvas) {
     },
     renderSphere(args) {
       clearAnchor();
+      noteRest();
       if (!ready || lost || !flag('sphere.gl') || !args || !args.W || !args.H) return false;
       if (!spherePass) spherePass = createSphereCubemapPass(gl, emptyVao);
       if (!spherePass) return false;
@@ -1589,6 +1630,7 @@ export function createChainGL(overlayCanvas) {
       lastSpherePpt = Number.isFinite(info.ppt) && info.ppt > 0 ? info.ppt : 1.0;
       lastBlurActive = !!info.blurActive; lastBlurPasses = info.blurPasses || 0;
       lastBlurTaps = info.blurTaps || 0; lastBlurEffectiveTaps = info.effectiveTaps || lastBlurTaps;
+      lastBlurSteps = info.blurSteps > 0 ? info.blurSteps : (lastBlurActive ? 1 : 0);
       lastBlurJitter = !!info.blurJitter; lastMarksInTex = info.marksInTex !== false;
       lastDrewCones = lastDrewLines = lastDrewSegs = lastDrewOverlay = true; lastDrewIdeal = false;
       lastDrsScale = 1.0; lastPxPerCss = dpr;
@@ -1645,6 +1687,8 @@ export function createChainGL(overlayCanvas) {
     pollPixelProbe,
     hasPixelProbePending: () => Boolean(probePending[0] || probePending[1]),
     markDefaultFboDrawn: () => { drewDefaultFboThisFrame = true; },
+    /** A frame that went to this canvas with no shutter, drawn by another pass (domain-gl.js): rest, to the soft end. */
+    noteSharpFrame: noteRest,
     clearDefaultFboDrawn: () => { drewDefaultFboThisFrame = false; },
     redraw() {
       if (!active) return;
