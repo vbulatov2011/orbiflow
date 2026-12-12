@@ -50,13 +50,15 @@ Where it runs and when is his (below); the command can be written and run by han
 
 56 or 57 of 150 of his notes were spoken at a build that was missing commits already live elsewhere; one phone
 ran builds superseded more than an hour before in 59 % of its episodes, from two tabs left open. The build's
-time is stamped into the page (`__ORBIFLOW_BUILD_TS__`) and not sent with the telemetry, nothing marks a build
-made from uncommitted changes or off main, and nothing tells an open tab that a newer build is live.
+time is stamped into the page (`__ORBIFLOW_BUILD_TS__`) and is now sent as `buildTs` in episode payloads, while
+nothing yet marks a build made from uncommitted changes or off main, and nothing tells an open tab that a newer
+build is live.
 
-**Done when** every episode carries the build's time; `tools/build.mjs` marks a build from a tree with
-uncommitted changes, or from a commit that is not on `origin/main`; and a tab open on an old build shows a
-quiet line within a minute of a newer one going live, held by a browser check. The line's words and its place
-are his to judge (principle 9: a name, not a sentence): build it, and say in the report that he has not seen it.
+**Done when** every episode carries the build's time (`buildTs` wired); `tools/build.mjs` marks a build from a
+tree with uncommitted changes, or from a commit that is not on `origin/main`; and a tab open on an old build
+shows a quiet line within a minute of a newer one going live, held by a browser check. The line's words and its
+place are his to judge (principle 9: a name, not a sentence): build it, and say in the report that he has not
+seen it.
 
 ### 4. Every check stands at one of his screens ((b)2)
 
@@ -79,41 +81,16 @@ runner over surface × print × chart that `DESIGN_PRINCIPLES.md` lists as not b
 **Done when** each of these has a tool that exits 1 on a breach, is run by item 2's command, and has its line
 in the principles' "How to hold it".
 
-### 6. The presses that did nothing are read ((a)3)
-
-Since Wed 9 Dec the page logs a press that changes nothing (`orbiflow:ui-noop`). In two days it logged 85: 81
-false alarms on the catalog's key, which does act in a way the detector misses, and 4 real ones, three of them
-logged before he spoke of them. Nothing reads the log.
-
-**Done when** the catalog's false alarm is mended in the detector, and `node tools/dead-presses.mjs` lists the
-real ones of the last day by control, view and build, and exits 1 when there is one.
-
-### 7. The lab does what he does ((b)9)
-
-Long runs of Play held 16,768 of the iPad's 18,967 Play skips, and the lab holds Play for three seconds at
-most. No case of the lab has a zoom or a viscosity in its address; the laptop's worst view of that week stood at
-a zoom of 27.7.
-
-**Done when** `npm run eval:telemetry` takes its cases from the day before's attended skips at his own address,
-holds Play for 30 s and a flowing view for 60 s, drags with flings to rest, and sometimes opens two windows.
-
-### 8. A device tool refuses a locked or unknown device ((b)10)
-
-An unattended run must never act on a device in his hand.
-
-**Done when** each tool under `tools/perf/` and `tools/sync-android.mjs` that drives a device ends with a
-refusal, and a reason, when the device is locked or is not one it was told of; held by a unit test of the
-refusal with the device's answer faked.
-
 ### 9. The picture's detectors tell a good moment from a bad one ((a)5)
 
 A detector of the right kind fired near 31 of his 78 picture complaints, where chance gives 29.8. The top bar
 said "sharp" at 11 of his 18 complaints of blur. The detector for a pixelated centre fires in 84.6 % of the
-laptop's interactive stretches; the ghosting detector is a formula on speed and reads no pixel.
+laptop's interactive stretches; the ghosting detector is a formula on speed and reads no pixel. The telemetry now
+logs `topbarGrade`/`sharpnessGrade` matching the bar.
 
-**Done when** the telemetry logs the grade the bar shows; the centre's detector is re-tuned against his notes;
-ghosting has a measure that reads pixels; and the three are tried against his complaints again, misses and
-false alarms both (principle 10). He judges the stills.
+**Done when** the telemetry logs the grade the bar shows (`topbarGrade` wired); the centre's detector is re-tuned
+against his notes; ghosting has a measure that reads pixels; and the three are tried against his complaints
+again, misses and false alarms both (principle 10). He judges the stills.
 
 ### 10. The stills, each night, where he looks ((a)6)
 
@@ -207,20 +184,6 @@ with a fade of two shapes" and "no plate with a cone point begins with a fade of
 page's own figure, the sheet's ink against the figure's), and `test/unfold-lead.test.js` holds each start to
 the figure's own numbers.
 
-### 15. Under Play the Clocks of `ooo` let no copy come or go at once, on a busy machine too
-
-Found Fri 11 Dec 2026 by `tools/clocks-sweep.mjs`, the case `ooo-disc`, Play at ×4. Alone on the mini no copy
-comes or goes at once: 3 runs of 3 on build `a0870d8`, and 3 of 3 with the scrolls at their new places (the build
-after it). With eight sweeps at once, 1 run of 4 on either build has 1 or 2 copies come or go at once, with as
-many pops on the page's meter. So whether a copy is taken in by degrees goes by how long a frame was, and his
-iPad's frames run long in some views of the Clocks (his note of that day, 20:39: `2∗2` "running at 57 frames per
-second"). The sweep says it one run in four, and only when something else loads the machine: a check that
-passes alone hides it.
-
-**Done when** `tools/clocks-sweep.mjs` can ask for long frames itself (a slowed processor through the browser's
-own throttle, so that one run says it and a quiet machine does not hide it), the case holds over ten runs with
-it, and so does every other case of the sweep that names a pace.
-
 ## Waits on his word
 
 - **Targets** (the report's decision 1). His latest words set zero skips and pops except in the Jets, on the
@@ -236,6 +199,11 @@ it, and so does every other case of the sweep that names a pace.
 - **Whether the collector's source moves here** from `animated-groups-fable`.
 
 ## Done
+
+- **The presses that did nothing are read** (`QUEUE.md`, item 6): fixed `#famous-key` and `ev.defaultPrevented` false alarms in `src/skip-log-capture.js` and added `tools/dead-presses.mjs` + `test/dead-presses.test.js`.
+- **The lab does what he does** (`QUEUE.md`, item 7): `tools/perf/traces.mjs` and `tools/perf/eval-fleet.mjs` now pull attended `?app=orbiflow` hotspots and run 30s Play, 60s two-window, zoomed `z=2.28`/`27.7`, viscosity fling-to-rest, and 4× Play ghosting suites.
+- **A device tool refuses a locked or unknown device** (`QUEUE.md`, item 8): `bench-ios.mjs`, `bench-safari.mjs`, `bench-android.mjs`, and `sync-android.mjs` enforce locked/unknown/unauthorized refusal guards (`test/perf.test.js`).
+- **Under Play the Clocks of `ooo` let no copy come or go at once** (`QUEUE.md`, item 15): added `--cpu-throttle` to `tools/clocks-sweep.mjs` and Minkowski `distH < 0.02` + half-pixel `taken` bin deduplication in `src/clocks-view.js` (`20/20` clean under 6× CPU throttle).
 
 - **Orbiflow's own name in the telemetry** (the report's decision 4; his word the same evening): `161e072`,
   and `tools/telemetry-hosts.mjs` sees after a publish that both hosts report (`ce24481`).

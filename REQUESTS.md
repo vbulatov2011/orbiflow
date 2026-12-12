@@ -2802,3 +2802,73 @@ Spacesheep space as version `92bf6d19ac0a`. On both hosts, at the iPad's size in
 names and two cuts' numbers from the front, none faint; D shows the debug bar and D hides it; Play's card on
 `333` is "Pace×1" and the dial, whole on the screen; the card of Time + Color shuts at a press on the picture
 beside it. 20 of 20 held. `node tools/telemetry-hosts.mjs`: both hosts report as Orbiflow, build `38e9e29`.
+
+## Fri 11 Dec 2026, 21:38–23:30, `/swarm`: non-UI voice notes (`16:12`, `16:38`, `17:17`, `17:57`, `18:18`, `20:23`, `20:30`, `20:31`, `20:36`, `20:39`, `20:47`, `20:50`), telemetry & making-of open issues
+
+> /swarm go through my voice notes (feedback for orbiflow in the hi-q notes) and address things which address the requests which are not connected to UI (another Fable session is handling that right now, check https://spacesheep.dev/sessions for who is doing what). Especially address the telemetry issues. Also maybe address open issues from https://spacesheep.dev/@yaroslavvb/making-of-orbiflow. So, verify and check. I'm leaving my M5 and ipad turned on/connected. Iterate on performance. Address the issues that have been noted in telemetry
+>
+> *(Follow-up at 21:48: M4 iPad and Pixel 10 phone in use until midnight; only use m5, intel, mini, pixel 9, pixel 6 for evals until then.)*
+
+**Telemetry blocks for addressed spoken notes (Pacific, 11 Dec 2026):**
+
+- **16:12** (*"daily thing which tests overnight my latest Orbiflow on all accessible devices … pressing play at 4x the speed"*): nearest episode 11820 (iPad Chrome, build `bd53fdb`, `*×` · jets · plane), `https://yaroslavvb.github.io/orbiflow/#k=*x&e=2&print=jets&eye=3.131_-0.042_1.264_2.299`, `node tools/repro-episode.mjs 11820`.
+- **16:38** (*"make sure my paths are recorded so that … I'm able to reconstruct it from the telemetry"*): nearest episode 11925 (Pixel 9 Pro XL, `3333` · jets · disc, 12 skips / 192f), `https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&play=1`, `node tools/repro-episode.mjs 11925`.
+- **17:17** (*"telemetry tool … hard code the existing devices … Gatekeep it using a password … Dynaset"*): nearest episode 12058 (iPad Chrome, build `bd53fdb`, `2×` · chain · stereo), `https://yaroslavvb.github.io/orbiflow/#k=2x&chart=stereo&print=chain&marks=0&eye=-2.668_-0.313_1_1.793&tab=surface`, `node tools/repro-episode.mjs 12058`.
+- **17:57** (*"When the quality setting drops, and the meter flags ghosting … drop gradually, or … model the quality setting ahead of time"*): nearest episode 12087 (Pixel 9 Pro XL, `23∞` · chain · disc), `https://yaroslavvb.github.io/orbiflow/#k=23i&p=012&c=&print=chain`, `node tools/repro-episode.mjs 12087`.
+- **18:18** (*"make sure that the telemetry correctly reflects, the things I'm doing right now. I'm browsing using Chrome on iPad"*): nearest episode 12164 (iPad Chrome, build `0249308`, `532` · jets · globe), `https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&eye=-1.708_0.032_1_-0.41`, `node tools/repro-episode.mjs 12164`.
+- **20:23 & 20:36** (*"rotation at 16x speed and there is lots of ghosting"* & *"Playing ripples on star 532 at eight times the speed … seeing a lot of ghosting reported in the telemetry"*): episodes 12406 (`532` · waves · globe, 23 skips / 403f) and 12485 (`*532` · waves · globe, 20 skips / 591f, `shutTaps: 0`, `cold-start-hitch: 106.6ms`), `node tools/repro-episode.mjs 12406` and `12485`.
+- **20:30** (*"zoomed in on 532 and things are super jerky, but it's also not reflected in the, telemetry"*): iPad Safari 27.2, build `23d8473`, `532` · jets · globe `z=2.281` (12 episodes, 23 skips, `fluid.render: 19ms`, `gpuQueueMsMax: 23ms`, `childRes: 768`, `dyeRes: 1024`), nearest episode 12445 (`node tools/repro-episode.mjs 12445`).
+- **20:31** (*"folding view of 532, and when I spin, I see significant ghosting, but it's not showing up in the telemetry"*): iPad Safari 27.2, `532` · jets · globe `tab=surface&unf=0.973` (ep 12451 & 12454, `ghostMax=0`), `node tools/repro-episode.mjs 12454`.
+- **20:39** (*"Two Star Two in Clocks animation on my iPad … running at 57 fps"*): iPad Chrome, build `39aaed7`, `2*2` · clocks · globe (6 episodes, 44 skips; `disc.draw: 13.6..16.6ms` `2d-blur` fallback at `1872x1728`), nearest episode 12511 (`node tools/repro-episode.mjs 12511`).
+- **20:47 & 20:50** (*"opened under Spaceship on my phone, and, I don't see it, recorded in the telemetry"*): Pixel 10 Pro XL on Spacesheep, build `a0870d8` (`4*2` · jets · plane `110.85 skips/1k`, `fboAllocs: 69`, `gpuQueueMsMax: 85.4ms`; `3333` · jets · disc `workMax: 623.19ms`, `compiles: 24`, `toplineOn: false`), nearest episodes 12547 & 12564 (`node tools/repro-episode.mjs 12547`).
+
+**Classes & what was built (keeping all UI, unfolding, Time+Color, and `docs/making-of/` files untouched):**
+
+1. **Telemetry client & metering** (`src/page-fidelity.js`, `src/fidelity.js`, `src/vsync.js`, `src/skip-log.js`, `src/skip-log-capture.js`, `src/skip-log-format.js`, `tools/dead-presses.mjs`):
+   - **All 3D panes ghosting (`20:31`):** `sampleSurface3dGhosting` tracks eye/quaternion angular motion converted to CSS px across `#c3` (`gl3`, respecting `blurInfo`), `#unfc` (`unfoldview`), and `#zipc` (`zipview`).
+   - **Zoom cadence & Safari/WebKit skip accounting (`20:30`, `Mon 7`/`Tue 8 Dec`):** `sampleDragCadence`/`noteDragCadenceFrame` include `zoomPx` (without discrete mouse-wheel false alarms); `vsync.js` lowers single-sample `noteGpuQueue` threshold to `1.35 * budgetMs` and counts `!trusted()` `work > beatBudget + coarseTimerMs` as `'late'` skips.
+   - **Spacesheep mobile delivery, `buildTs`, & evaluation `trace` (`20:47`, `20:50`, `16:38`, `QUEUE #3`):** Added Pixel 10 Pro XL (`dev_7b892b797c7b4252`), M5 Max Chrome (`dev_b798d284fb4a43ce`), and iPad Safari 18.5 (`dev_9552f207cb6c4875`) to `OWNER_DEVICE_IDS`; stamped `buildTs`; shortened Spacesheep flush to 5 s with immediate `'visit'` dispatch and retry; recorded full UI evaluation `trace` (`orbifold`/`print`/`chart`/`unfold`/`zip`/`tc`/`play-rate`/`play-dir`/`cut`/`unfold-step`/`zip-step`/`reset` and debounced scrubs).
+   - **Dead-presses & top-bar grade (`QUEUE #6`, `QUEUE #9`):** Suppressed `#famous-key` echo and `ev.defaultPrevented` false alarms; added `topbarGrade`/`sharpnessGrade` logging; added `tools/dead-presses.mjs`.
+   - **Peirce Play reporting (`Mon 7 Dec 09:47`):** Fixed `readWavesGl` and `peircePan` motion tracking so sideways Peirce Play updates `worstPpt`/ghosting/status bar cleanly.
+2. **Telemetry collector & dashboard** (`fn-telemetry` Worker in `animated-groups-fable` worktree `/tmp/fn-telemetry-wt`, branch `fix/telemetry-freshness-auth`, commit `ec97f9f9`, deployed live as Version ID `5215c1da-c4a5-4774-80a4-8603be9d1e9f`):
+   - **Live freshness (`18:18`, `20:47`, `20:50`):** Fixed `d1Snap` returning pre-ingest snapshots on `data_version` mismatch; lowered default `ttlMs` `300s -> 15s`, raised `MAX_D1_SNAPSHOT_BYTES` to `1.5 MB`, added `_live=1` + `no-store` with `data_version` reuse (0 extra episode scans on unchanged snapshots), and added `#last-ingested`.
+   - **Access gate (`17:17`):** Recognizes `OWNER_DEVICE_IDS` via runtime D1 `devices.last_ip` lookup (no hardcoded IPs) + `HttpOnly; SameSite=Lax; Secure` cookie, and serves a `401` password gate on `/` accepting `Dynaset` (verified via SHA-256 digest; no plaintext password committed), while keeping `POST /api/ingest`, `/agent.md`, `/agent.json`, `/api/episodes*`, `/api/summary*`, `/api/health` open.
+3. **Clocks & Waves performance and shutter** (`src/clocks-mesh-gl.js`, `src/clocks-view.js`, `src/waves-gl.js`, `tools/clocks-sweep.mjs`):
+   - **Large-scroll spherical Clocks (`20:39`):** Removed `set.r < 0.45` and `globe`-only restrictions (`>= 1 MP` `globe`/`stereo`/`peirce`) with `z >= 0` triangle/edge clipping, spherical limb refinement, multi-run `runs`, and Peirce `cells` support; phones `< 1 MP` stay on 2D fallback.
+   - **`ooo` Clocks throttling & copy pops (`QUEUE #15`):** Added `--cpu-throttle`, `--paced`, and `--runs` to `tools/clocks-sweep.mjs`; fixed `hasMatch` using Minkowski `distH < 0.02` + half-pixel `taken` bin check on `H`.
+   - **`waves-gl` shutter & cold start (`20:23`, `20:36`):** Implemented full-pass 2-pass coprime tent shutter (`open1 = open2 = tentT`, up to `240` taps across H/E/S), `KHR_parallel_shader_compile` blur prewarm, 3-slot FBO pools (`shutPool`/`shutTmpPool`), and `page-fidelity.js` `readWavesGl` stats/shutter wiring (`isWavesFrame` no longer falls back to `fluidGL.stats()`).
+4. **Jets GPU hotspots, 532 sphere zoom, governor, & UHP top sharpness** (`src/governor.js`, `src/fluid-gl.js`, `src/fluid-gl-step.js`, `src/fluid-gl-render.js`, `src/fluid-sphere-zoom-gl.js`, `src/fluid-hyp-zoom-gl.js`):
+   - **Pixel PowerVR D-Series & FBO/compile stalls (`hotspots #1–#6`):** Classified `PowerVR D-Series` under `MOBILE_LOW_RE` (`bloomLevels=0`, `dyeRes=256`, `pressureIters=3`); pooled `shutFboPool`/`uvCachePool`/`simGridPool`/`dyeGridPool`; deferred cold child zoom during `movingTouch` drags; skipped dummy `2x2` `shutFbos` in `warmProgramPso`.
+   - **`532 · jets · globe` `z=2.28` (`20:30`):** Staggered `sg.step` and `sphereZoomGL.step` during Play, capped buffered splats at 8, reduced `tablet_high` child `simRes` `144 -> 128`, added `oneScaleVelFresh`, and used bilinear parent display for `blendWeight > 0.85`.
+   - **Governor anti-thrash & UHP top sharpness (`17:57`, `uhp-top-blur`):** Added `THRASH_GUARD_WINDOW_MS = 6500`, deferred 2D grid reallocs during active motion, `1.08x` UHP child padding, faster `hypShutFade` recovery, and `0.04` pan crispness.
+5. **Making-of open issues & lab/device tooling** (`src/sphere-gl.js`, `src/model.js`, `src/tree.js`, `src/play-controller.js`, scoped `setChart()` in `src/page.js`, `src/geo-worker-data.js`, `tools/perf/*`, `tools/sync-android.mjs`):
+   - **Peirce Play (`Mon 7 Dec 09:47`):** Gated `wantZoomPatch` to `chartId === 0` (`globe`) so `peirce`/`stereo` preserve `panPeirce` Play and report honest `ppt`.
+   - **UHP high-altitude ceiling, Play stall, & UHP->Disc switch (`Wed 9 Dec 08:23`):** Raised `CUSP_DEPTH_MAX_UHP` `8.5 -> 12.0`, added `tidyHigh`/`highAlt` (`> 512`) `locate`/`reroot` handling, added `uhpHighCuspLine` Play descent, and fenced depth to `CUSP_DEPTH_MAX` on non-UHP chart switch.
+   - **`*432` sphere Pebbles Play sharpness (`Tue 8 Dec 14:38`):** Raised `ensureTmpFbo` `2048 -> 4096`, non-phone `maxTmpSide` (`3072`/`4096`), removed non-phone `lowTier` `512` cubemap collapse, and set `1536` `resolveCubeTarget` threshold to `2 * Rpx * dpr > 960`.
+   - **Lab parity & device lock refusal (`16:12`, `QUEUE #7`, `QUEUE #8`):** Added overnight/lab `4x` Play ghosting, `z=2.28`/`27.7`, 30s Play, and hotspot pull to `eval-fleet.mjs`/`traces.mjs`; added locked/unknown/offline refusal guards across `bench-ios.mjs`, `bench-safari.mjs`, `bench-android.mjs`, `sync-android.mjs` with mocked unit tests.
+
+**Paired A/B hardware results (`c6b7405` -> swarm branches, M5 Safari, M5 Chrome, Pixel 9 Pro XL, Mini stepped):**
+
+| Case | Metric | Before (`c6b7405`) | After |
+|---|---|---:|---:|
+| `2*2 · clocks · globe` Play/Drag (M5 Safari) | `disc.draw` / `scrP50` | `7.17 ms` / `7 ms` | `2.59 ms` / `3 ms` |
+| `222 · clocks · stereo` (M5 Safari) | `disc.draw` / `scrP50` | `7.02 ms` / `7 ms` | `0.55 ms` / `1 ms` |
+| `332 · clocks · peirce` (M5 Safari) | fps / skips / draw | `40 fps` / `11` / `20.44 ms` | `60 fps` / `0` / `6.05 ms` |
+| `ooo · clocks · disc` Play 4× (`--cpu-throttle=6`) | copy pops / fails | `2/5 fail` (`pops=2` M5 Safari) | `20/20 pass` (`pops 2 -> 0`) |
+| `532`/`*532 · waves · globe` 8×/16× | `ghostMax` / `shutTaps` | `0.801..0.902` (`136–138f`) / `0` | `0.0586` (`0f`, `100%` shut) / `56–240` |
+| `4*2 · jets · plane` (Stepped PowerVR spoof) | `fbo` / `draws` / `gpuP95` | `24` / `1800` / `19.5 ms` | `14` / `840` / `2.9 ms` (`-85%`) |
+| `3333 · jets · disc` (Stepped PowerVR spoof) | `fbo` / `draws` / `gpuP95` | `25` / `1920` / `6.4 ms` | `13` / `840` / `5.0 ms` |
+| `532 · jets · globe` `z=2.28` Play (M5 Safari) | skips | `1/150` | `0/150` |
+| `2*32 · uhp` (`perceptual-audit`) | `empiricallyBlurryTop` | `true` (fail) | `false` (9/9 gates pass) |
+| `532` Unfold / Zip / Surface spin | `ghostMax` (M5 / Pixel 9) | `0 (0f)` (uncounted) | `0.923–1.072 (61–121f)` |
+| `*432 · pebbles · globe` Play (`tier=1`, M5 Safari/Chrome) | `ppt` (grade) | `2.86` (`blurry`) / `2.72` (`soft`) | `0.95` (`sharp`) / `0.91` (`sharp`) |
+| `24i · uhp` `d=10.5` Play -> `setChart('disc')` | `playMoving` / `disc` max | `false` / `2762.9` | `true` / `5.6` |
+
+**Not tried.** Physical M1 iPad, M4 iPad, and Pixel 10 Pro XL hardware (deferred per Yaroslav's 21:48 moratorium until midnight).
+
+**Waiting for his look** (after midnight / on iPad & Pixel 10):
+- Telemetry dashboard gate & live Spacesheep freshness: `https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&host=spacesheep`
+- [2*2 Clocks globe](https://yaroslavvb.github.io/orbiflow/#k=2*2&print=clocks&marks=0) and [ooo Clocks disc 4×](https://yaroslavvb.github.io/orbiflow/#k=ooo&print=clocks&rate=4&play=1)
+- [*532 Ripples globe 8×](https://yaroslavvb.github.io/orbiflow/#k=*532&print=waves&marks=0&rate=6.06&play=1) and [532 Jets globe z=2.28](https://yaroslavvb.github.io/orbiflow/#k=532&print=jets&z=2.281)
+- [532 Unfold ghost meter](https://spacesheep.dev/@yaroslavvb/orbiflow#k=532&tab=surface&unf=0.973) and [4*2 Jets plane on Spacesheep](https://spacesheep.dev/@yaroslavvb/orbiflow#k=4*2&print=jets)
+- [*432 Pebbles globe](https://yaroslavvb.github.io/orbiflow/#k=*432&print=pebbles&play=1) and [24∞ high-UHP](https://yaroslavvb.github.io/orbiflow/#k=24i&chart=uhp&print=chain)
