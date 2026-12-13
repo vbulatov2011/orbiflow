@@ -829,8 +829,11 @@ stands and say so.
   screen, and an agent kept its offer another way: the first sign typed takes the whole text's place. 12 Dec 17:28:
   *"when I click back and press backspace, it deletes the whole thing. Instead, it should, let me edit the thing
   I've entered."* Built by those words: Backspace takes one sign from the end; a sign typed first still replaces.
-  Whether a click back should only put the caret at the end, so that every key edits, he has not said.
-  (`REQUESTS.md`, the entry of Sat 12 Dec 17:28.)
+  Whether a click back should only put the caret at the end, so that every key edits, he had not said.
+  **He has since**, Sun 13 Dec 2026, 09:00: *"click back at it to append, it actually replaces the whole thing.
+  Instead, I should be able to, append to it and press backspace."* The caret at the end, and every key edits. Not
+  built yet: a draft is on the branch `claude/ui-notes` (`REQUESTS.md`, the entries of Sat 12 Dec 17:28 and of Sun
+  13 Dec, 09:00 to 10:15).
 - **The dashes of a plate's cuts.** 11 Dec 23:02, at `∗22222` with Unfold open: *"two dashed lines in the
   unfolding view. I don't understand what they are. So this needs to be"* moved, or better: the recognition
   offers both. Built: while the Unfold view or Zip it up stands in the Surface's box the plate has no dashes;

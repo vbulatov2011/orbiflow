@@ -9393,3 +9393,143 @@ change of any frame is the first thing r3 has to show.
 **Not tried.** Physical iPad Chrome / WebKit (verified in Playwright Chromium at `ipad-chrome` and `pixel-10` dimensions and 60 fps timing, plus `node tools/contact-sheet.mjs`).
 
 **Waiting for his look** on iPad Chrome: [`∗532`, Clocks, Globe, Play, Marks on](https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&v=0.0010762_-0.948915_-0.1691789_0.2663413&eye=0.911_-0.206_1_0.686&play=1).
+
+## Sun 13 Dec 2026, 08:45, spoken · n-1213-084542 · A bad orbifold shows nothing under the field
+
+> Feedback for [overflow|Orbis|Orbitflow] right now when I enter two, there is an extra, menu that pops up below
+> which says, "Try a valid neighbor." yeah, Yeah, I don't need this extra review, So I yeah, I just took a
+> screenshot of it. But basically, when I enter two, below it says, "Teardrop two, closing the two-sheeted cover on
+> the order to point." so this is unnecessary information. I, I don't need that completion. Keep it minimal.
+
+**Telemetry**, 08:41 to 08:49 (16 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `2` · jets · disc, zoom 1, picture
+  3456x1918; 10 episodes, 13 skips, 0 pops, ghost 0.97, soft; tab-return, zip, surface-turn, ambient, tab
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `2222222222222` · jets · disc, zoom
+  1, picture 3456x1918; 3 episodes, 2 skips, 0 pops, soft; print-menu, tab-return
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `2222222222222` · chain · disc, zoom
+  1, picture 3456x1918; 1 episode, 0 skips, 0 pops; view
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `222` · chain · globe, zoom 1,
+  picture 3456x1918; 1 episode, 0 skips, 0 pops; print-menu
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `2` · scrolls · disc, zoom 1, picture
+  3456x1918; 1 episode, 0 skips, 1 pop; view
+- nearest to the note: episode 14031 on macOS 26 · Chrome 158 · M5 Max, ended 08:46:36, `2` · jets · disc, 4 skips
+  and 0 pops in 58 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=2&print=jets&marks=0&eye=-0.244_0.169_1_0.154 . Replay: `node
+  tools/repro-episode.mjs 14031`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797180102000&bucketTo=1797180582000&compact=1&limit=200`
+
+The build at his hand was `98330b1`; nothing on `main` had touched the line since. His screenshot was the laptop's and
+is not among his phone's photos (none between 08:35 and 08:48), so the view was made again: the laptop's size, `3333`,
+the field, `2` typed. Claimed on the hub as Discussion #88 (session 01d6fbb9, the Intel).
+
+**Reproduced** on the live build, Chromium at the laptop's size. With `2` typed the card of controls grew from 145 px
+to 271: under the keys stood "**Teardrop 2.** Closing the 2-sheeted cover around the order-2 cone point forces 2
+sheets to collide (2 × 360° ≠ 360°) at the smooth opposite pole, so no constant-curvature tiling exists. Try a valid
+neighbour:" and five keys (2•, 22, 2∗, 2×, 222). It is the page's own line, which every other surface keeps out of
+sight while the scissors are off: a rule of style showed it for a bad orbifold alone. It came with the bad orbifolds
+themselves (the old repository, `b28465f4`); no note of his had asked for it.
+
+**The class** (principle 0): what the page says by itself under the keys when a signature is typed. Every kind of bad
+orbifold the page knows, nine of them (`2`, `5`, `23`, `∞`, `3∞`, `∗3`, `∗23`, `∗∞`, `∗2∞`: a lone cone point, two
+unlike ones, a lone cusp, a cone point with a cusp, and each of the four on a mirror); at each of his nine screens
+(`tools/lib/devices.mjs`: the laptop, the iPad in Chrome and in Safari, both phones, the four frames of Spacesheep);
+while the field still has the keyboard, which is when he saw it, and after it is left; typed, and opened by its
+address.
+
+**Built.** A bad orbifold shows nothing under the keys. The bench is laid out for it no more than for any surface
+with the scissors off, and its picture has the room a sound surface's has (`src/page.css`). The page's line for it is
+its name alone ("Teardrop 2."), for a reader's ear (`src/page.js`, `say`). The keys of its sound neighbours are where
+they also were, in its ⓘ card ("Near it, and sound:", `src/about.js`), and open at a press; the two helpers that drew
+them under the field are gone (`src/page-cards.js`).
+
+**Narrowed on purpose, and left.** The picture of a bad orbifold has words of its own: its name over the diagram, the
+sums at its two poles, and a sentence under it ("Bad orbifold (Thurston): no universal-cover tiling exists on S², E²,
+or H². Open Surface to inspect the 3D orbifold."). His words name what comes up below the field, so the picture is as
+it was. That sentence is against principle 9 all the same, and is his to say. The line beside the field that says why
+a text is no signature (his notes of Fri 11 Dec, 16:38 and 18:24) stays: it is a reason in a few words (principle 6).
+
+**Checks.** A new section of `tools/check.mjs` for this note, 3 checks: each of the nine kinds typed at each of the
+nine screens, read while the field has the keyboard and after it is left (162 states), and each opened by its
+address at the laptop and at the Pixel 10, with the first key of its ⓘ card pressed at the laptop (18 addresses, 9
+cards). Run first against the live build (`65a2eb5`) it failed in all 162 states and at all 18 addresses: the bench
+laid out, the paragraph, four or five keys, the card 271 px high for a sound surface's 145. The two older checks that
+pressed the neighbours' keys under the field (in "the rosettes", and in the famous ones' interactive run) press them
+in the ⓘ card, under the names they had. The ratchet over the 35 sections whose code touches the page's line, the
+bench or a bad orbifold: 668 checks, 4 failing, each named in `test/check-baseline.json`, none new. The units: 2759
+of 2764 pass, 1 skipped; the 4 that fail do so on main's own tree at `9757236` on that Mac as well (two of
+`test/served-build.test.js`, whose copy of the tree lacks `src/sphere-chart.js`, and two of the nightly tool's, for
+want of `timeout` there). **No whole run of the browser checks**: the M5 was running another session's whole suite
+at that hour, and he had asked for all other work to pause; the build was stamped on the sections above.
+
+**Not tried.** His laptop's own Chrome, his iPad, his phones, Safari: all of this is headless Chrome for Testing at
+his screens' sizes, on the M5 (his word that afternoon: "feel free to use M5 for evaluating things when mini is busy").
+
+**Principles.** 0: the class above was swept, 180 states. 6: no press is dead: the scissors keep their reason, and the
+neighbours' keys open from the ⓘ card. 9: a paragraph and a row of keys went; the mathematics is in the ⓘ card. 11:
+closed only by his look.
+
+**Waiting for his look** on the laptop in Chrome: [3333](https://yaroslavvb.github.io/orbiflow/#k=3333&print=jets),
+then type 2 in the field: nothing should come up under the keys. Its neighbours: the ⓘ key.
+
+## Sun 13 Dec 2026, 09:00 to 10:15, spoken: six notes begun, and paused the same afternoon at his word
+
+His word, typed that afternoon to the session that had claimed them (01d6fbb9): *"Once the first fix is done, wrap
+things up and leave things in a nice state. I have a parallel refactoring session, so I want to pause all work."* The
+first fix is the note of 08:45, above. Of these six nothing is on `main`. Each has a draft, a commit of its own headed
+"DRAFT, not for main", on the branch `claude/ui-notes` (in the Intel's clone and in the mini's), and each commit says
+what is in it and what is not. None was run through the browser checks, and none has the section in
+`tools/check.mjs` that a note needs. Their claims on the hub (#89 to #94) were let go. What was found on the way is
+kept here, because finding it took the afternoon.
+
+- **09:00, the field** (`n-1213-090043`, in the row `n-1212-172844`): *"when I type an OrbiFault spec there, click
+  away, and then click back at it to append, it actually replaces the whole thing. Instead, I should be able to,
+  append to it and press backspace."* Spoken at build `98330b1`, before `b4da6ea` was live; `b4da6ea` mends Backspace
+  and leaves a sign typed first to replace the text. His words answer the question that commit put under "His to
+  decide": a click back puts the caret at the end, and every key edits. The draft does that for a click, a tap and
+  the Tab key, and arms nothing on a touch screen; in Chromium at the laptop's and the iPad's size a 2 typed after a
+  click gave `33332`, and Backspace `3333`. Left: the sections of Sun 6 Dec 16:48 and Sat 12 Dec 17:28 hold the old
+  offer and must be brought to the new rule.
+- **09:03, where a round picture stands** (`n-1213-090329`): *"I recently extended the width on large screens, which
+  is good for half plane, but it also moved my sphere more to the right. Actually, leave the sphere location-- I
+  mean, leave the Riemann circle location original. I don't want it, shifted to the right. I want it to be placed as
+  if I'm using the original layout."* It is the iPad's, not the laptop's. On the laptop the page of before had the
+  picture in the window's middle (its centre at 853 of 1705 CSS px) and it is there still (852). On the iPad the page
+  of before had it left of a column of controls (483 of 1376), and the whole-window layout put it in the middle
+  (688). His minutes agree: the half-plane of `3333` on the iPad from 08:53 to 09:00, Riemann's sphere of `∗2222`
+  there from 09:09. The draft: on a tablet a picture that stands whole in its box (a disc, a globe, a ball, a ring,
+  the figure in space, a bad orbifold's diagram) ends where the column begins, as with the scissors on, and one that
+  fills a wide box (the half-plane, a plane, Peirce, the stereographic plane) keeps the window. Stills of nine views
+  at the iPad's size looked right. A painter cannot simply be moved off the middle of its canvas: each of them takes
+  the canvas's middle for the picture's.
+- **09:13 and 09:14, the Color card** (`n-1213-091312`): *"somebody added an extra two dialogues, choosing the
+  subgroup [cosets] and choosing the coloring. I want to keep the original simple, choice ... Just [give me] the
+  number of colors and then ability to select one of the, one of the subcolorings"*, and *"when I select one of the
+  colors right now the, the whole, dialogue shifts downwards ... need to get rid of the coloring drop down ... the
+  thing which says, 'A generator can move every color by an offset,' that wording also needs to be removed"*. The
+  rows are the subgroup picker of Sat 12 Dec, 21:22 (`c5eb358`), built for his own thought of Wed 9 Dec, 17:18;
+  "yesterday" is the card before it. They stand over the row of counts, which is why the card shifted. The draft takes
+  the three rows out and the three sentences "A generator can ..." (the same line stood under Time and under "Any
+  permutation"); a coloring by cosets that an address names is still drawn. Never opened in a browser.
+- **09:16 and 09:20, the card of controls under the picture** (`n-1213-091651`): *"the whole control just
+  disappeared ... the control plane is now somehow below, beneath the rendered scrolls. So I need to make sure that
+  the control, the OrbiFlow control plane is always on top of the scrolls"*, and *"maybe don't use opacity for the
+  sake of efficiency. And, the orbi flow little control pane maybe should just render as a blank thing"*. **Not
+  reproduced.** His state, from the record (episodes 14129 to 14133 on the iPad): `∗2222`, the Scrolls, the plane,
+  zoom 0.35, the Time + Color card just used, the marks turned on by the key G of a keyboard at 09:16:24, a reload at
+  09:17:10; no `fullscreen` event. In that state Chromium at the iPad's size and the mini's own WebKit both keep the
+  card over the picture, before and after G and a tap, and a pinch or a double tap on the card does not zoom the page
+  in Chromium's touch emulation. Two guesses, neither tried: the iPad's WebKit painting the card under the picture's
+  own layer; or the page itself zoomed by two fingers that began on the card, which is clear ground of no gesture.
+  The draft: the card opaque (his words of 09:20), no zoom of the browser's from the column, and a record of the
+  page's own zoom in the telemetry (`page-zoom`, and `orbiflow.state().pageZoom`), so that the next time says which.
+- **10:08, Ripples and Commas** (`n-1213-100846`): *"I can get rid of, ripples and, commas view. They're kind of
+  boring."* The list's "Commas" is the print `drops`; the old `commas` left it on Sun 6 Dec. The draft takes both off
+  the list; an address that names either still opens it and the list then names it, as with the Rings and the
+  Pinwheels.
+- **10:15, the Scrolls first** (`n-1213-101512`): *"Make scrolls the default view for the symmetries"*. The draft
+  makes them the print of an address that names none. Found: every print but the Jets has its marks on unless told
+  otherwise, so such a page would open with the generators' marks; the draft keeps a fresh page bare, as it was (its
+  address then says `marks=0`), and leaves every address that names a print as it was. And many browser checks open
+  the page with no print in the address and mean the Jets: a whole run of the checks will list them.

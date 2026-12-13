@@ -241,8 +241,6 @@ html.no-topline .fps-row { display: none; }
 /* Decomposition bench & stage slots */
 .bench { border-top: 1px solid var(--hairline); padding-top: 6px; }
 .work[data-dec="0"] .bench, .work[data-dec="0"] .cards, .work[data-dec="0"] #cut, .work[data-dec="0"] .dec-only { display: none; }
-.work[data-dec="0"][data-kind="B"] .bench { display: block; }
-.work[data-dec="0"][data-kind="B"] .bench .feat-bar, .work[data-dec="0"][data-kind="B"] .bench #startover { display: none; }
 .feat-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; padding: 0 10px 5px 0; min-height: 38px; }
 .feat-bar .feat-row { padding: 0 0 0 10px; min-height: 0; }
 .feat-bar .pane-sub { flex: 1 1 12em; padding-left: 10px; white-space: normal; }
@@ -256,11 +254,9 @@ html.no-topline .fps-row { display: none; }
 .btn-icon.on-stage { position: absolute; right: 6px; top: 6px; z-index: 3; background: color-mix(in srgb, var(--ground) 78%, transparent); }
 @media (min-width: 900px) {
   .work { --under: 70px; }
-  .work[data-dec="0"][data-kind="B"] { --under: 168px; }
   .work[data-dec="0"] .win { width: calc((100% - 12px) * 2 / 3); justify-self: center; }
   .app:has(> .work[data-dec="0"]) > .top, .app:has(> .work[data-dec="0"]) > .ctrl-bar, html:not(.zip-open):not(.unf-open) .app:has(> .work[data-dec="0"]) > .fps-row { width: calc((100% - 12px) * 2 / 3); margin-left: auto; margin-right: auto; }
   .work[data-dec="1"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); --under: 156px; }
-  .work[data-dec="1"][data-kind="B"] { --under: 214px; }
   .win { position: sticky; top: 8px; }
   .slot-main { max-height: max(320px, calc(100vh - var(--main-top, 160px) - var(--under))); }
   @supports (height: 100dvh) { .slot-main { max-height: max(320px, calc(100dvh - var(--main-top, 160px) - var(--under))); } }

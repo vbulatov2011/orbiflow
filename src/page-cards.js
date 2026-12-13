@@ -1,6 +1,6 @@
 // page-cards.js — Cards, sliders, feature chips UI & cut-card builders extracted from page.js.
 
-import { makeModel, parseSignature, cutsOf, piecesOf, setLen, setTw, rangeOf, orderText } from './model.js';
+import { cutsOf, piecesOf, setLen, setTw, rangeOf, orderText } from './model.js';
 import { keyOf } from './tree.js';
 import { tabDots } from './tab-dots.js';
 import { wheelSlide } from './wheel-slide.js';
@@ -11,21 +11,6 @@ const fmtTw = (v) => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3);
 
 /** The target on a card: bring this cut to the middle of the pattern. */
 const TARGET = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="5.2"/><path d="M10 1.8v3.2M10 15v3.2M1.8 10h3.2M15 10h3.2"/><circle cx="10" cy="10" r="1.3" fill="currentColor" stroke="none"/></svg>';
-
-export function triesHtml(tries) {
-  if (!tries || !tries.length) return '';
-  return ' Try a valid neighbour: ' + tries.map((t) => `<button class="try-btn" type="button" data-try="${escHtml(t)}">${escHtml(t.replace(/\*/g, '∗'))}</button>`).join(' ');
-}
-
-export function wireTryButtons(root, onLoad) {
-  if (!root) return;
-  for (const b of root.querySelectorAll('.try-btn')) {
-    b.addEventListener('click', () => {
-      const r = parseSignature(b.dataset.try || '');
-      if (r && r.orders) onLoad(makeModel(r));
-    });
-  }
-}
 
 /**
  * The two sides of a cut as they are named, each a list of its features: the smaller side first, and of two equal
@@ -206,7 +191,5 @@ export function createCardsUI(deps) {
     buildCards: () => buildCards(deps),
     buildFeats: () => buildFeats(deps),
     syncCards: () => syncCards(deps),
-    triesHtml,
-    wireTryButtons: (root) => wireTryButtons(root, deps.onLoadModel),
   };
 }

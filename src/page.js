@@ -53,7 +53,7 @@ import { toyOf, withoutToy } from './toy.js';
 import { PLAY, createPlayController } from './play-controller.js';
 import { createViewsUI, createFunnelAim, AIM, aimedStep, funnelDragStep, nextChart, nextSphereChart } from './page-views.js';
 import { createSceneHelper, WEAVE } from './page-scene.js';
-import { createCardsUI, escHtml, triesHtml, wireTryButtons } from './page-cards.js';
+import { createCardsUI, escHtml } from './page-cards.js';
 import { fullAddress as buildFullAddress, lookOf as parseLookOf } from './page-address.js';
 import { createPaneBridge } from './page-pane.js';
 import { createPageFidelity } from './page-fidelity.js';
@@ -1555,8 +1555,12 @@ function say(text = null, tone = '') {
     const printNote = fluidNote + kagomeNote;
     let nextStatus;
     if (m.kind === 'B') {
-      const sp = m.st.spec || {};
-      nextStatus = `<b>${escHtml(sp.title || 'Bad orbifold')}.</b> ${escHtml(sp.explanation || 'No constant-curvature geometry exists.')}${triesHtml(sp.tries)}`;
+      // (its name and no more. Until Sun 13 Dec 2026 a paragraph stood under the field here while the scissors were
+      //  off, as for no other surface: the name, why it has no geometry, and keys for the sound surfaces near it. His
+      //  note of 08:45 that day, at `2`: "there is an extra, menu that pops up below which says, 'Try a valid
+      //  neighbor.' ... this is unnecessary information. I, I don't need that completion. Keep it minimal." The
+      //  surfaces near it are in its (i) card, about.js.)
+      nextStatus = `<b>${escHtml((m.st.spec || {}).title || 'Bad orbifold')}.</b>`;
     } else if (m.kind === 'S' || (m.kind === 'E' && m.euclid) || (m.kind === 'H' && (m.st.mirrorDouble || m.st.elementary))) {
       const d = describe(sigOf(m)), nameClean = String(d.name || '').trim().replace(/\.+$/, ''), partClean = String(d.parting || '').trim();
       const combined = partClean ? `${nameClean}. ${partClean}` : `${nameClean}.`, body = combined.length > 155 ? `${nameClean}.` : combined;
@@ -1573,7 +1577,6 @@ function say(text = null, tone = '') {
     if (statusHtml !== nextStatus) {
       statusHtml = nextStatus;
       st.innerHTML = nextStatus;
-      if (m.kind === 'B') wireTryButtons(st, (model) => load(model));
     }
   }
   const nextAuto = text === null ? '1' : '0';
@@ -1614,7 +1617,6 @@ const cardsUI = createCardsUI({
     address();
   },
   onPointChange: () => { fluid.setOverlayDirty(true); dirty2 = dirty3 = true; request(); },
-  onLoadModel: (model) => load(model),
 });
 const { buildCards, syncCards } = cardsUI;
 
