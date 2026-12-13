@@ -885,6 +885,12 @@ stands and say so.
   generator to rotate it and I was seeing a lot of ghosting around the edges"*), and measured so. It may have
   been "flick": a fling of the picture, which the measure cannot drive yet (`QUEUE.md`, item 19). The rule of
   the exposure holds for both; only the measuring waits on his word.
+- **Six patterns for the Klein disc: which go on the list, and are they prints?** 13 Dec, typed with a text
+  attached: *"add the following views"*, then six "pattern directions" (stained glass, nested polygons, brickwork,
+  collars with ticks, a spine, a web of chords). Read as six prints, since what the text lists are patterns and the
+  Klein disc is a chart the page has. In hand on a branch and not on the page: each opens by its address in every
+  chart of a hyperbolic surface, and none has a key in the list. Which of the six go on the list, and whether they
+  should stand in the Klein disc alone, he has not said. (`REQUESTS.md`, the entry of Sun 13 Dec, 09:28 and 10:25.)
 
 Settled by a later note, and kept here because the earlier one is still in the record:
 

@@ -9533,3 +9533,224 @@ kept here, because finding it took the afternoon.
   otherwise, so such a page would open with the generators' marks; the draft keeps a fresh page bare, as it was (its
   address then says `marks=0`), and leaves every address that names a print as it was. And many browser checks open
   the page with no print in the address and mean the Jets: a whole run of the checks will list them.
+
+## Sun 13 Dec 2026, 09:28 and 10:25, typed in a session: Mercator's strip for the ball, a Drum on every surface, six patterns for the Klein disc; built on branches, and paused that afternoon at his word
+
+His word, typed at 12:47 to the session that was building them (89418ea8, on the mini): *"I have another major
+session starting refactoring so pause this work, with notes in the orbiflow hub giving instructions how to resume
+(specify that it should resume with Fable)"*. **Nothing of the three is on `main`, and nothing of them is live.**
+Each is on a branch of its own, on GitHub and in the mini's clone, and each commit says what is in it and what is
+not. How to take them up again is in the hub's Log, the entry of that afternoon. What follows is the record of the
+asks and of what the day found.
+
+| | Branch | Stands on | Where it stands |
+|---|---|---|---|
+| The ball's two maps | `claude/maps-land2` | `main` at `9757236` | built, and joined with main's dashes; one whole run of the browser checks from landing |
+| The Drum | `claude/maps-drum` | the maps | drawn and tuned, its unit tests written; no browser check yet |
+| The six patterns | `claude/klein-prints` | the maps | all six draw on a hyperbolic surface; no test, no check, three known faults |
+
+### The ball on two more flat maps
+
+His note of Sat 12 Dec 2026, 21:42, spoken (`n-1212-214253`), which had no entry here:
+
+> Feedback for OrbiFlow. I kind of like the Pierce [Quincuncial.|"Queen|Qunql,] Maybe add a couple of other flat
+> visualizations which, lay out the three-dimensional ball onto a sphere, onto a plane. yeah, add a couple of,
+> visualization types for the ball
+
+**Telemetry**, 21:38 to 21:47 (48 episodes):
+
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · jets · peirce, zoom 0.88 to 1, picture
+  1872x1728; 15 episodes, 35 skips, 2 pops, ghost 0.66, blurry; paint, tc, print-menu, drag, ambient
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `532` · jets · peirce, zoom 1, picture
+  1872x1728; 5 episodes, 11 skips, 1 pop, ghost 0.68, blurry; views-note, print-menu, drag, catalog, tc
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `532` · jets · lambert, zoom 1, picture
+  1872x1728; 11 episodes, 54 skips, 0 pops; noop-click, paint, print-menu, drag, views-note
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · jets · globe, zoom 0.42 to 1, picture
+  1872x1728; 6 episodes, 37 skips, 1 pop, ghost 0.94, blurry; drag, paint, zoom-pinch, print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*532` · jets · projdisc, zoom 1, picture
+  1872x1728; 7 episodes, 26 skips, 0 pops; tc, print-menu, drag, catalog
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · clocks · peirce, zoom 1, picture
+  1872x1728; 4 episodes, 2 skips, 0 pops, ghost 0.41; print-menu, view
+- nearest to the note: episode 13853 on iPad · Chrome 159 · GPU, ended 21:42:32, `×` · jets · peirce, 2 skips and 0
+  pops in 1056 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&chart=peirce&print=jets&tc=c2.1_t2.1&v=0.1396413_-0.6430018_-0.2046174_0.7246936_2.4727958_0.2444153&z=0.883&eye=1.734_0.902_1_1.573
+  . Replay: `node tools/repro-episode.mjs 13853`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797140280000&bucketTo=1797140820000&compact=1&limit=200`
+
+And typed, Sun 13 Dec, 09:28: *"Implement mercator strip view for spherical and "drum" pattern everywhere"*.
+
+The note was answered overnight by another session (7e23e8da, claim #82 on the hub) on the branch `wf/ballmaps`:
+Lee's conformal map of the ball onto the unfolded faces of a tetrahedron (1965), and Mercator's strip. That branch
+never reached `main`: its session's quota ran out. So the strip he asked for at 09:28 was built and not landed. The
+entry of 09:05 above is wrong where it lists the Mercator strip and Lee's tetrahedron among the views to add, as if
+nothing of them stood: the session that wrote it had not looked at the branches.
+
+**The class** (principle 0). A chart of the ball is one of a list (`globe`, `stereo`, `peirce`, `lee`, `mercator`,
+`projdisc`, `lambert`), so the work is each new chart times every surface on the ball (sixteen kinds), every print of
+the list, the Clocks and the generator of Time + Color, the marks with the dashes of mirrors and glides, every motion
+(Play, a drag, a fling, the wheel, a press on a mark), the zoom, the address and both themes.
+
+**Built, on the branch.** The work of `wf/ballmaps` up to `4bd086f`, laid on `main` as it stood at `9757236`. Both
+maps are conformal and cover the plane as Peirce's square does, slid by the hand and by Play. Every print of the list
+is drawn on both, with the Clocks, the generator of Time + Color, the marks and the address. Each map stands by the
+surface's own axes, so that `532` is a wallpaper of the kind `632` on Lee's triangle and a frieze on the strip.
+
+`main` had painted the dashes of mirrors and glides on the ball that morning (`b20385d`, for his note of Sat 12 Dec,
+17:31) in the files the maps change, so the two were joined by hand: on all three sheets, Peirce's, Lee's and
+Mercator's, a dash is cut where the ball has it, at rest and in motion, and none travels along its line.
+`test/sphere-dashes.test.js` holds that with two tests more (three sheets, sixteen surfaces, four views, more than
+30000 ends of dashes, each on its line). A dash is longer where a sheet's scale is larger, as on Peirce's square; a
+line's width does not change.
+
+The commit before the maps mends one of main's own checks, which failed by turns: the meter's looks at a picture
+that moves are counted with and without the wait, and a view that is looked at in every frame (the Weave of `23∞`,
+67 to 70 looks in 1.5 s) may now be one look in sixteen short.
+
+**Checks.** The ball's unit files, 87 of 87. The whole units on the mini, 2777 of 2780, 1 skipped; the 2 that failed
+were `main`'s own (`test/served-build.test.js`, mended on `main` since, in `e5c5ecf`). The whole browser check has
+**not** run on the joined tree: it was begun, and stopped at his word to pause before a section had ended. The tree
+before the join ran whole on his laptop, at his word of 10:46 (*"if mini is overloaded fee free to use the M5 for the
+missing tests"*): 2698 of 2727, with three failures the list does not name, two of the sync mark's, which passed when
+run alone, and the look count's, mended as above. Thirteen stills were looked at, in Chromium on the mini at 1100 by
+760: the dashes are there on every sheet at rest and under Play, the same count along a meridian.
+
+**Not tried.** The ratchet and the contact sheet at his screens on the joined tree; WebKit; any device, his iPad
+first, where he spoke the note.
+
+**Not live, so nothing waits for his look yet.** When it lands: `#k=532&chart=mercator&print=jets` and
+`#k=532&chart=lee&print=jets`, on the iPad.
+
+### The Drum
+
+The same typed ask of 09:28: *"… and "drum" pattern everywhere"*. The Drum is a name from the list he had been given
+that morning (the entry of 09:05): the surface's standing waves as Chladni lines, and a struck wave that is really
+solved, so that it meets itself coming round (Kac 1966; Buser, Conway, Doyle and Semmler 1994).
+
+**The class.** A print is one of a list, and "everywhere" names the rest: every surface (hyperbolic, flat, the
+friezes, the rosettes, the ball), every chart of each, at rest and in every motion, with the shutter, the address,
+the controls that apply, and every meter.
+
+**Built, on the branch.** A ninth print, Drum, at the foot of the list, on every surface and in every chart where the
+Jets are offered. One skin, solved on the fluid's own ground with the surface's identifications, so that a wave which
+leaves a place comes back round the surface and meets itself. Each voice is struck and rings for 7 s, then is bowed
+for 30 s through the surface's first ten standing waves, with sand along the lines where the standing wave is still
+(Chladni's figures). The N-th wave has the same pitch on every surface, by Weyl's count from the surface's area. A
+cusp and a funnel take the wave in; a rosette's rim is held. A stopped Drum opens in its bowed part, and its address
+carries the moment (`time=`). The files: `src/drum.js` (the programme and its numbers), `src/drum-gl.js` and
+`src/drum-shaders.js` (the skin, in the plane and on the ball), and the fluid's loop, which runs it in the Jets'
+place.
+
+**Choices of the session's, his to overrule.** The marks are off when the Drum opens, as with the Jets. It is not
+offered where the Jets are not: on a rosette of more than twelve symmetries and on a bad orbifold. Under zoom its
+grid is not made finer.
+
+**Checks.** `test/drum.test.js`, 15 of 15: every surface has a drum; the areas and Weyl's count; the rule the step is
+stable by, from the growth of one step, and the engine's steps on every surface; nothing changes at a stroke between
+one voice and the next; the address there and back. The three unit files that list the prints, 47 of 47. Looked at in
+stills, in Chromium on the mini, over the kinds of surface, their charts, both themes and a zoom, with the page's own
+probe (`orbiflow.drum(true)`) read beside them.
+
+**Not tried.** The whole units. Any browser check: its sections are not written, and the places of `tools/check.mjs`
+that count eight prints still count eight. The meters while it plays (a pop at a strike, sharpness under zoom). The
+shutter's figure. The contact sheet. A frame count from his phone. WebKit, a graphics chip without 32-bit float
+targets, and every device.
+
+**Not live, so nothing waits for his look yet.** When it lands: `#k=*237&print=drum`.
+
+### Six patterns for the Klein disc
+
+Typed at 10:25, with a text attached:
+
+> add the following views. (attached with extra background) -- 3. Design rule specific to the Klein disk
+> Unlike the Poincaré disk (conformal), the Klein disk has strong anisotropic foreshortening near the rim: radial
+> scale blows up as $\frac{1}{1-r^2}$ while tangential scale grows only as $\frac{1}{\sqrt{1-r^2}}$.
+>
+> * What breaks down near the rim: small circles/dots, fine orthogonal grids, and conformal motifs squash into flat
+>   tangential slits and lose readability quickly.
+> * What shines in Klein: straight-edged polygons, chords, incidence structures, and anything that reads naturally
+>   like a flat tiled floor viewed in perspective toward a horizon circle.
+>
+> 4. Pattern directions to brainstorm
+>
+> 1. Stained-glass / beveled canonical Voronoi + subtle dual Delaunay
+>    * Fill Voronoi cells with distinct hues (by cone order, Weierstrass point index, or cuff ID) and subtly bevel
+>      or darken toward the edges so cells read as foreshortened architectural flagstones.
+>    * Optionally overlay the dual Delaunay chords as hairline lines: in Klein, both meshes are straight-line, and
+>      watching a Delaunay diagonal flip while deforming the surface is immediately legible.
+> 2. Nested-polygon ("ziggurat") Voronoi cells (great if the disk pans/animates)
+>    * Instead of putting circles or isotropic glyphs inside Voronoi cells (which squash near the rim), draw
+>      geodesically scaled copies of each cell's own polygon (shrunk toward the cell center along straight
+>      geodesics, or subdivided from the center to vertices/edge midpoints).
+>    * Every line stays a straight chord, so interior detail compresses coherently in perspective without looking
+>      distorted.
+> 3. Right-angled hexagon "brickwork" (for Fenchel–Nielsen surfaces)
+>    * Every pair of pants splits along its 3 seams into two congruent right-angled hyperbolic hexagons (e.g. light
+>      vs. dark, or warm vs. cool).
+>    * In Klein, the whole cover becomes a crisp two-tone straight-edged hexagon tiling. Cuff lengths scale the
+>      hexagon sides, and Fenchel–Nielsen twists literally look like courses of bricks sliding along straight
+>      mortar lines (the cuffs).
+> 4. Cuff-Voronoi collars + projective pencil ticks
+>    * Color each cuff's Voronoi collar with contour bands of distance to the cuff (which appear as ellipses
+>      osculating the rim at the cuff's endpoints), crossed by straight perpendicular tick marks (which all converge
+>      to the cuff's projective pole outside the disk).
+>    * This makes both the hyperbolic collar geometry and the projective structure of the Klein disk visible at
+>      once.
+> 5. Minimalist spine / "subway map" (edges forward, cells quiet)
+>    * Render the Voronoi edges (the spine) as bold straight corridors and keep cell interiors low-contrast.
+>    * Ideal if the Klein disk is a backdrop for overlaying geodesic trajectories, flows, curves, or holonomy paths.
+> 6. Ideal chord web / spun seams
+>    * For cusped surfaces (or seams spun around cuffs), fill alternating regions of an ideal triangulation with
+>      high-contrast flat tones. Inscribed straight chords stay razor-sharp all the way to the boundary circle.
+>
+> Quick guide by goal
+>
+> * Most canonical / choice-free: Cone-point Voronoi (orbifolds), 6-Weierstrass-point Voronoi (genus 2), or
+>   Epstein–Penner (cusped).
+
+**The reading taken, and the question** (also under "His to decide" in `DESIGN_PRINCIPLES.md`). He says "views", and
+what the text lists are six patterns for a chart the page has, the Klein disc. They are built as six **prints**, in
+his order: Glass, Steps, Bricks, Collars, Spine, Web. Each opens by its address (`print=glass` and so on) in every
+chart of a hyperbolic surface, not in Klein's alone; choosing one does not change the chart (principle 7); none has a
+key in the list. Which of the six go on the list, and whether they should stand in the Klein disc alone, is his to
+say.
+
+**The class.** Each print times every hyperbolic surface (cone points, cuffs, cusps, funnels, mirrors; an elementary
+surface has no pairs of pants), every chart of it, rest and every motion, the sliders (a dual flips, a cuff twists)
+and both themes; and, for a print of the list, the flat surfaces and the ball, where none of the six is built and
+none is offered.
+
+**Built, on the branch.** All six draw on a hyperbolic surface, in each of its charts, through the WebGL painter of
+strands, as layers of the collar it draws (`src/layers.js`, `src/klein-prints.js`, `src/klein-tiles.js`):
+
+- **Glass**: each feature's cell in three tones bevelled towards its walls, the walls as hairlines, and the chords of
+  the dual.
+- **Steps**: five copies of each cell one inside the other, made smaller towards its feature by the map that keeps
+  its walls straight.
+- **Bricks**: the two right-angled hexagons of each pair of pants in two tones, with the ground's colour along their
+  sides; a funnel beyond its cuff stays the ground's colour.
+- **Collars**: bands of distance in two tones, crossed by perpendicular ticks.
+- **Spine**: bold walls over quiet cells.
+- **Web**: the seams spun round the cuffs into triangles whose corners are cone points or points at infinity, in two
+  tones in turn.
+
+**Known faults.** A fill that reaches far turns over away from the middle of the picture: by the measure of
+`test/fill-mesh.test.js`, the share of a figure that is wrongly covered is none on `237`, and with a cusp 0.02 to
+0.26 for Glass and 0.05 to 0.40 for Spine in the half-plane, 0.15 in the disc and 1.1 in the half-plane for Bricks and
+Web, and for Web's thin pieces along a cuff 3.0 on `o2` and 3.7 on `oo` in the half-plane; Steps and Collars stay
+under 0.002. A wall between a cone point's cell and a cuff's or a cusp's is no geodesic, and is curved in the Klein
+disc (walls between features of one kind are straight to 1e-11). Glass's chords come and go at once where the dual
+flips, and a tick of Collars appears when it is 0.02 long: both are changes he did not make (principle 7).
+
+**Checks.** None in the repository. Runs in Node: the four prints of cells threw nothing on 23 surfaces; the Web is
+one picture on 35 (its pieces do not overlap, cover at least 99.3 % of each hexagon, share their sides, and are their
+own image across a mirror). Looked at in stills, in Chromium at the laptop's size, the light theme, at rest: five of
+them on `237`, the Web and Bricks on `oo`, the Web on `o2`, on `o*23` and on a surface with a cusp, a cone point and
+a funnel, Collars on `o2`, Steps on `23∞`, all in the Klein disc; the Web on `23∞` in the half-plane.
+
+**Not tried.** The units; any browser check; any motion (Play, a drag, a slider); the dark theme; the phone's and the
+iPad's sizes; the 2D painter that stands in where WebGL is not there (written last, never run); the shutter's figure
+(the six take the Voronoi's); WebKit; any device.
+
+**Not live, so nothing waits for his look yet.** When it lands: `#k=237&chart=klein&print=glass`, and the same with
+`steps`, `collars`, `spine`; `#k=oo&chart=klein&print=bricks` and `print=web`.
