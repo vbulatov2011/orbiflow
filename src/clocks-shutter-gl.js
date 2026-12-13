@@ -37,9 +37,15 @@ uniform vec2 uSlide;     // the slide over that time (css pixels)
 uniform float uTaps;
 varying vec2 vUv;
 vec3 turned(vec3 p, float a) { float c = cos(a), s = sin(a); return p * c + cross(uAxis, p) * s + uAxis * dot(uAxis, p) * (1.0 - c); }
-// (light for the average, and back: the other shutters' curve, sphere-gl.js and waves-gl.js)
-vec4 light(vec4 c) { return vec4(pow(max(c.rgb, vec3(0.0)), vec3(2.2)), c.a); }
-vec4 stored(vec4 c) { return vec4(pow(max(c.rgb, vec3(0.0)), vec3(1.0 / 2.2)), c.a); }
+// (light for the average, and back: fast IEC polynomial inside the loop, exact gamma once on output)
+vec4 light(vec4 c) {
+  vec3 x = max(c.rgb, vec3(0.0));
+  return vec4(x * (x * (0.305306011 * x + 0.682171111) + 0.012522878), c.a);
+}
+vec4 stored(vec4 c) {
+  vec3 x = max(c.rgb, vec3(0.0));
+  return vec4(max(1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055, vec3(0.0)), c.a);
+}
 void main() {
   vec2 s = vUv * uSize;
   vec4 acc = vec4(0.0);
@@ -64,15 +70,25 @@ void main() {
   // the farther the place is from the turn's axis, and in the stereographic chart the farther out it lies)
   float here = uAngle * length(cross(uAxis, p)) * (uMode == 0 ? uGeom.z : uGeom.z / max(0.02, 1.0 + p.z));
   float taps = clamp(ceil(here / 0.75), 4.0, uTaps);
+  float dA = uAngle / taps;
+  float cStep = cos(dA), sStep = sin(dA), oneMc = 1.0 - cStep;
+  // (from the frame's own moment back to the frame before: step w incrementally so zero trig executes inside the loop)
+  vec3 w = turned(p, 0.5 * dA);
   for (int j = 0; j < 96; j++) {
     if (float(j) >= taps) break;
-    // (from the frame's own moment back to the frame before: the place's point as it stood (j + 1/2) / taps of the way back)
-    vec3 w = turned(p, ((float(j) + 0.5) / taps) * uAngle);
     vec2 o;
-    if (uMode == 0) { if (w.z < 0.0) continue; o = uGeom.xy + uGeom.z * vec2(w.x, -w.y); }
-    else { if (w.z < -0.98) continue; o = uGeom.xy + (uGeom.z / (1.0 + w.z)) * vec2(w.x, -w.y); }
-    acc += light(texture2D(uTex, o / uSize));
-    n += 1.0;
+    if (uMode == 0) {
+      if (w.z >= 0.0) {
+        o = uGeom.xy + uGeom.z * vec2(w.x, -w.y);
+        acc += light(texture2D(uTex, o / uSize));
+        n += 1.0;
+      }
+    } else if (w.z >= -0.98) {
+      o = uGeom.xy + (uGeom.z / (1.0 + w.z)) * vec2(w.x, -w.y);
+      acc += light(texture2D(uTex, o / uSize));
+      n += 1.0;
+    }
+    w = w * cStep + cross(uAxis, w) * sStep + uAxis * (dot(uAxis, w) * oneMc);
   }
   gl_FragColor = n > 0.0 ? stored(acc / n) : texture2D(uTex, vUv);
 }`;

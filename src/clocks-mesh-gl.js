@@ -50,6 +50,12 @@ function makeRenderer(gl) {
   }
   gl.bindVertexArray(null);
   const identity = new Float32Array([1, 0, 0, 0, 1, 0]);
+  let poseScratch = new Float32Array(128 * 6);
+  const packPoses = (arr) => {
+    if (arr.length > poseScratch.length) poseScratch = new Float32Array(Math.max(arr.length, poseScratch.length * 2));
+    poseScratch.set(arr);
+    return poseScratch.subarray(0, arr.length);
+  };
   const rb = gl.createRenderbuffer(), ms = gl.createFramebuffer();
   let w = 0, h = 0, ready = false, drawn = false;
   const mesh = createClockMesh();
@@ -78,13 +84,22 @@ function makeRenderer(gl) {
     gl.bindVertexArray(vao);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    // The flat plane has one template per phase. Curved projections
-    // and dots are already in screen coordinates, all in one batch.
     const repeat = layout.instances && layout.drawn > 0;
-    for (let i = 0; i < (repeat ? classes.length : 1); ++i) {
+    const count = repeat ? classes.length : 1;
+    const a = pr.dark ? 0.10 : 0.09, tr = pr.dark ? 255 : 20, tg = pr.dark ? 255 : 30, tb = pr.dark ? 255 : 45;
+    // Pre-blend empty ground over bg at alpha=1 so overlapping Peirce branch-point cells
+    // overwrite once in a single draw call without stacking alpha.
+    const emptyColor = pack(
+      Math.round(bg[0] * (1 - a) + tr * a),
+      Math.round(bg[1] * (1 - a) + tg * a),
+      Math.round(bg[2] * (1 - a) + tb * a),
+      1
+    );
+    const opts = { emptyFirst: true, emptyColor };
+    for (let i = 0; i < count; ++i) {
       if (repeat && !layout.instances[i].length) continue;
-      const bytes = mesh.build(layout, classes, pr.dark, repeat ? i : -1);
-      const poses = repeat ? new Float32Array(layout.instances[i]) : identity;
+      const bytes = mesh.build(layout, classes, pr.dark, repeat ? i : -1, opts);
+      const poses = repeat ? packPoses(layout.instances[i]) : identity;
       gl.bindBuffer(gl.ARRAY_BUFFER, transforms);
       gl.bufferData(gl.ARRAY_BUFFER, poses, gl.STREAM_DRAW);
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -195,6 +210,7 @@ export function createClockMesh() {
   const sL = [0, 0, 0], sR = [0, 0, 0], sA = [0, 0, 0], sB = [0, 0, 0], sC = [0, 0, 0], sD = [0, 0, 0];
   const clipA = Array.from({ length: 6 }, () => [0, 0, 0]);
   const clipB = Array.from({ length: 8 }, () => [0, 0, 0]);
+  const clipTri = [null, null, null];
   const chainX = [], chainY = [];
   function flushChain(xs, ys, len, closed, half, c) {
     if (len < 2) return;
@@ -204,13 +220,13 @@ export function createClockMesh() {
       const prev = closed ? (idx ? idx - 1 : len - 1) : (idx ? idx - 1 : 0);
       const next = closed ? (idx + 1 === len ? 0 : idx + 1) : (idx + 1 < len ? idx + 1 : len - 1);
       const dx = xs[next] - xs[prev], dy = ys[next] - ys[prev];
-      const d = half / (Math.hypot(dx, dy) || 1), x = xs[idx], y = ys[idx];
+      const d = half / (Math.sqrt(dx * dx + dy * dy) || 1), x = xs[idx], y = ys[idx];
       (k ? vertex : begin)(x - dy * d, y + dx * d, c);
       vertex(x + dy * d, y - dx * d, c);
     }
   }
   function strokeSeg(ax, ay, bx, by, half, c) {
-    const dx = bx - ax, dy = by - ay, d = half / (Math.hypot(dx, dy) || 1);
+    const dx = bx - ax, dy = by - ay, d = half / (Math.sqrt(dx * dx + dy * dy) || 1);
     const nx = -dy * d, ny = dx * d;
     begin(ax + nx, ay + ny, c);
     vertex(ax - nx, ay - ny, c);
@@ -218,7 +234,7 @@ export function createClockMesh() {
     vertex(bx - nx, by - ny, c);
   }
   function normVec(o, x, y, z) {
-    const l = Math.hypot(x, y, z) || 1;
+    const l = Math.sqrt(x * x + y * y + z * z) || 1;
     o[0] = x / l; o[1] = y / l; o[2] = z / l;
   }
   function ptSphere(p3, n, tip, last, k, u, o) {
@@ -235,14 +251,14 @@ export function createClockMesh() {
     normVec(o, (1 - u) * sL[0] + u * sR[0], (1 - u) * sL[1] + u * sR[1], (1 - u) * sL[2] + u * sR[2]);
   }
   function emitClippedTri(P0, P1, P2, c, cx, cy, R) {
-    const tri = [P0, P1, P2];
+    clipTri[0] = P0; clipTri[1] = P1; clipTri[2] = P2;
     let m = 0;
     for (let e = 0; e < 3; ++e) {
-      const P = tri[e], Q = tri[(e + 1) % 3], pIn = P[2] >= 0, qIn = Q[2] >= 0;
+      const P = clipTri[e], Q = clipTri[e === 2 ? 0 : e + 1], pIn = P[2] >= 0, qIn = Q[2] >= 0;
       if (pIn) { clipA[m][0] = P[0]; clipA[m][1] = P[1]; clipA[m][2] = P[2]; m++; }
       if (pIn !== qIn) {
         const s = P[2] / (P[2] - Q[2]);
-        const x = P[0] + s * (Q[0] - P[0]), y = P[1] + s * (Q[1] - P[1]), l = Math.hypot(x, y) || 1;
+        const x = P[0] + s * (Q[0] - P[0]), y = P[1] + s * (Q[1] - P[1]), l = Math.sqrt(x * x + y * y) || 1;
         clipA[m][0] = x / l; clipA[m][1] = y / l; clipA[m][2] = 0; m++;
       }
     }
@@ -250,10 +266,10 @@ export function createClockMesh() {
     // Refine limb edges where clipped chords span an arc so the globe limb stays circular.
     let nOut = 0;
     for (let i = 0; i < m; ++i) {
-      const A = clipA[i], B = clipA[(i + 1) % m];
+      const A = clipA[i], B = clipA[i + 1 === m ? 0 : i + 1];
       clipB[nOut][0] = A[0]; clipB[nOut][1] = A[1]; clipB[nOut][2] = A[2]; nOut++;
       if (A[2] === 0 && B[2] === 0 && ((A[0] - B[0]) * (A[0] - B[0]) + (A[1] - B[1]) * (A[1] - B[1]) > 0.001)) {
-        const x = A[0] + B[0], y = A[1] + B[1], l = Math.hypot(x, y) || 1;
+        const x = A[0] + B[0], y = A[1] + B[1], l = Math.sqrt(x * x + y * y) || 1;
         clipB[nOut][0] = x / l; clipB[nOut][1] = y / l; clipB[nOut][2] = 0; nOut++;
       }
     }
@@ -314,14 +330,14 @@ export function createClockMesh() {
       }
       if (az < 0) {
         const s = az / (az - bz);
-        const mx = ax + s * (bx - ax), my = ay + s * (by - ay), l = Math.hypot(mx, my) || 1;
+        const mx = ax + s * (bx - ax), my = ay + s * (by - ay), l = Math.sqrt(mx * mx + my * my) || 1;
         chainX.length = 0; chainY.length = 0;
         pushPt(mx / l, my / l, 0);
         pushPt(bx, by, bz);
       } else if (bz < 0) {
         if (!chainX.length) pushPt(ax, ay, az);
         const s = az / (az - bz);
-        const mx = ax + s * (bx - ax), my = ay + s * (by - ay), l = Math.hypot(mx, my) || 1;
+        const mx = ax + s * (bx - ax), my = ay + s * (by - ay), l = Math.sqrt(mx * mx + my * my) || 1;
         pushPt(mx / l, my / l, 0);
         flushChain(chainX, chainY, chainX.length, false, half, c);
         chainX.length = 0; chainY.length = 0;
@@ -337,7 +353,7 @@ export function createClockMesh() {
         const bx = p3[3 * j], by = p3[3 * j + 1], bz = p3[3 * j + 2];
         pushPt(ax, ay, az);
         if (ax * bx + ay * by + az * bz < 0.9985) {
-          const mx = ax + bx, my = ay + by, mz = az + bz, ml = Math.hypot(mx, my, mz) || 1;
+          const mx = ax + bx, my = ay + by, mz = az + bz, ml = Math.sqrt(mx * mx + my * my + mz * mz) || 1;
           pushPt(mx / ml, my / ml, mz / ml);
         }
       }
@@ -356,7 +372,7 @@ export function createClockMesh() {
       const ax = p3[3 * i], ay = p3[3 * i + 1], az = p3[3 * i + 2];
       const bx = p3[3 * j], by = p3[3 * j + 1], bz = p3[3 * j + 2];
       if (subEdge && ax * bx + ay * by + az * bz < 0.9985 && (az >= -0.05 || bz >= -0.05)) {
-        const mx = ax + bx, my = ay + by, mz = az + bz, ml = Math.hypot(mx, my, mz) || 1;
+        const mx = ax + bx, my = ay + by, mz = az + bz, ml = Math.sqrt(mx * mx + my * my + mz * mz) || 1;
         const nx = mx / ml, ny = my / ml, nz = mz / ml;
         pushSeg(ax, ay, az, nx, ny, nz);
         pushSeg(nx, ny, nz, bx, by, bz);
@@ -389,89 +405,99 @@ export function createClockMesh() {
     }
   }
   const own = new Float32Array(2 * SCROLLS[0].n);
-  const build = (layout, cls, dark, phase = -1) => {
+  const build = (layout, cls, dark, phase = -1, opts = null) => {
     used = 0;
+    const pass = opts?.pass || 'all';
+    const emptyFirst = !!opts?.emptyFirst;
+    const stages = emptyFirst ? ['empty', 'rest'] : [pass];
     const tint = (a) => dark ? pack(255, 255, 255, a) : pack(20, 30, 45, a);
-    const empty = tint(dark ? 0.10 : 0.09), line = tint(dark ? 0.42 : 0.50), fine = tint(dark ? 0.26 : 0.32);
-    for (let v = 0; v < cls.length; ++v) {
-      if (phase >= 0 && phase !== v) continue;
-      const { part, span, ink } = cls[v];
-      const r = Math.round(255 * ink[0]), g = Math.round(255 * ink[1]), b = Math.round(255 * ink[2]);
-      const fill = pack(r, g, b, 1);
-      for (const list of [layout.items[v], layout.flats[v], layout.slid[v]]) for (const it of list) {
-        const M = SCROLLS[it.lod], range = span[it.lod];
-        if (it.cells) {
-          const cs = it.cells;
-          for (let q = 0; q < cs.length; q += 12) {
-            if (!(cs[q + 9] > cs[q + 8])) continue;
-            begin(cs[q], cs[q + 1], empty); vertex(cs[q + 2], cs[q + 3], empty);
-            vertex(cs[q + 6], cs[q + 7], empty); vertex(cs[q + 4], cs[q + 5], empty);
+    const empty = opts?.emptyColor || tint(dark ? 0.10 : 0.09), line = tint(dark ? 0.42 : 0.50), fine = tint(dark ? 0.26 : 0.32);
+    for (const stage of stages) {
+      const doEmpty = stage !== 'rest', doRest = stage !== 'empty';
+      for (let v = 0; v < cls.length; ++v) {
+        if (phase >= 0 && phase !== v) continue;
+        const { part, span, ink } = cls[v];
+        const r = Math.round(255 * ink[0]), g = Math.round(255 * ink[1]), b = Math.round(255 * ink[2]);
+        const fill = pack(r, g, b, 1);
+        for (const list of [layout.items[v], layout.flats[v], layout.slid[v]]) for (const it of list) {
+          const M = SCROLLS[it.lod], range = span[it.lod];
+          if (it.cells) {
+            const cs = it.cells;
+            if (doEmpty) {
+              for (let q = 0; q < cs.length; q += 12) {
+                if (!(cs[q + 9] > cs[q + 8])) continue;
+                begin(cs[q], cs[q + 1], empty); vertex(cs[q + 2], cs[q + 3], empty);
+                vertex(cs[q + 6], cs[q + 7], empty); vertex(cs[q + 4], cs[q + 5], empty);
+              }
+            }
+            if (doRest && range) {
+              for (let q = 0; q < cs.length; q += 12) {
+                const s0 = cs[q + 8], s1 = cs[q + 9], lo = Math.max(range[0], s0), hi = Math.min(range[1], s1);
+                if (!(s1 > s0) || !(hi > lo)) continue;
+                const fa = (lo - s0) / (s1 - s0), fb = (hi - s0) / (s1 - s0);
+                const ax = cs[q], ay = cs[q + 1], bx = cs[q + 2], by = cs[q + 3], cx = cs[q + 4], cy = cs[q + 5], dx = cs[q + 6], dy = cs[q + 7];
+                begin(ax + fa * (bx - ax), ay + fa * (by - ay), fill);
+                vertex(ax + fb * (bx - ax), ay + fb * (by - ay), fill);
+                vertex(dx + fa * (cx - dx), dy + fa * (cy - dy), fill);
+                vertex(dx + fb * (cx - dx), dy + fb * (cy - dy), fill);
+              }
+            }
+            if (doRest && (it.px === undefined || it.px >= 6)) {
+              const small = it.px !== undefined && it.px < 8, half = small ? 0.375 : 0.5, ec = small ? fine : line;
+              for (let q = 0; q < cs.length; q += 12) {
+                if (!(cs[q + 9] > cs[q + 8])) continue;
+                if (cs[q + 10]) strokeSeg(cs[q], cs[q + 1], cs[q + 2], cs[q + 3], half, ec);
+                if (cs[q + 11]) strokeSeg(cs[q + 6], cs[q + 7], cs[q + 4], cs[q + 5], half, ec);
+              }
+            }
+            continue;
           }
-          if (range) {
-            for (let q = 0; q < cs.length; q += 12) {
-              const s0 = cs[q + 8], s1 = cs[q + 9], lo = Math.max(range[0], s0), hi = Math.min(range[1], s1);
-              if (!(s1 > s0) || !(hi > lo)) continue;
-              const fa = (lo - s0) / (s1 - s0), fb = (hi - s0) / (s1 - s0);
-              const ax = cs[q], ay = cs[q + 1], bx = cs[q + 2], by = cs[q + 3], cx = cs[q + 4], cy = cs[q + 5], dx = cs[q + 6], dy = cs[q + 7];
-              begin(ax + fa * (bx - ax), ay + fa * (by - ay), fill);
-              vertex(ax + fb * (bx - ax), ay + fb * (by - ay), fill);
-              vertex(dx + fa * (cx - dx), dy + fa * (cy - dy), fill);
-              vertex(dx + fb * (cx - dx), dy + fb * (cy - dy), fill);
+          if (it.pts3 && it.limb) {
+            const cols = it.cols || (it.px > 160 ? 6 : it.px > 96 ? 4 : it.px > 24 ? 2 : 1);
+            const last = M.rl.length - 1;
+            if (doEmpty) band3D(it.pts3, M, 0, last, empty, it.limb, cols);
+            if (doRest && range) band3D(it.pts3, M, range[0], range[1], fill, it.limb, cols);
+            if (!doRest || (!it.limb && it.px < 6)) continue;
+            const small = !it.limb && it.px < 8;
+            edge3D(it.pts3, M.n, small ? 0.375 : 0.5, small ? fine : line, it.limb, it.px || 0);
+            continue;
+          }
+          const pts = it.pts || own;
+          if (it.mat) {
+            const m = it.mat;
+            for (let j = 0; j < M.n; ++j) {
+              const x = M.poly[j][0], y = M.poly[j][1];
+              pts[2*j] = m.a*x + m.c*y + m.e; pts[2*j+1] = m.b*x + m.d*y + m.f;
             }
           }
-          if (it.px === undefined || it.px >= 6) {
-            const small = it.px !== undefined && it.px < 8, half = small ? 0.375 : 0.5, ec = small ? fine : line;
-            for (let q = 0; q < cs.length; q += 12) {
-              if (!(cs[q + 9] > cs[q + 8])) continue;
-              if (cs[q + 10]) strokeSeg(cs[q], cs[q + 1], cs[q + 2], cs[q + 3], half, ec);
-              if (cs[q + 11]) strokeSeg(cs[q + 6], cs[q + 7], cs[q + 4], cs[q + 5], half, ec);
+          const runs = it.runs;
+          if (runs && (runs.length !== 2 || runs[0] !== 0 || runs[1] !== M.rl.length - 1)) {
+            if (doEmpty) for (let r0 = 0; r0 < runs.length; r0 += 2) band(pts, M.n, M.tip, runs[r0], runs[r0 + 1], empty, it.back);
+            if (doRest && range) for (let r0 = 0; r0 < runs.length; r0 += 2) {
+              const lo = Math.max(range[0], runs[r0]), hi = Math.min(range[1], runs[r0 + 1]);
+              if (hi > lo) band(pts, M.n, M.tip, lo, hi, fill, it.back);
+            }
+            if (!doRest || (!it.limb && it.px < 6)) continue;
+            const small = !it.limb && it.px < 8;
+            edgeRuns(pts, M.n, M.tip, M.rl.length - 1, runs, it.back, small ? 0.375 : 0.5, small ? fine : line);
+          } else {
+            if (doEmpty) band(pts, M.n, M.tip, 0, M.rl.length - 1, empty, it.back);
+            if (doRest && range) band(pts, M.n, M.tip, range[0], range[1], fill, it.back);
+            if (!doRest || (!it.limb && it.px < 6)) continue;
+            const small = !it.limb && it.px < 8;
+            edge(pts, M.n, it.back, small ? 0.375 : 0.5, small ? fine : line);
+          }
+        }
+        if (doRest) {
+          const dots = layout.dotList[v];
+          for (let j = 0; j < dots.length; j += 4) {
+            const c = pack(r, g, b, (0.25 + 0.75 * part) * dots[j+3]);
+            for (let i = 0; i <= 8; ++i) {
+              const x = dots[j] + disk[i][0] * dots[j+2], y = disk[i][1] * dots[j+2];
+              (i ? vertex : begin)(x, dots[j+1] + y, c);
+              vertex(x, dots[j+1] - y, c);
             }
           }
-          continue;
-        }
-        if (it.pts3 && it.limb) {
-          const cols = it.cols || (it.px > 120 ? 6 : it.px > 40 ? 4 : it.px > 14 ? 2 : 1);
-          const last = M.rl.length - 1;
-          band3D(it.pts3, M, 0, last, empty, it.limb, cols);
-          if (range) band3D(it.pts3, M, range[0], range[1], fill, it.limb, cols);
-          if (!it.limb && it.px < 6) continue;
-          const small = !it.limb && it.px < 8;
-          edge3D(it.pts3, M.n, small ? 0.375 : 0.5, small ? fine : line, it.limb, it.px || 0);
-          continue;
-        }
-        const pts = it.pts || own;
-        if (it.mat) {
-          const m = it.mat;
-          for (let j = 0; j < M.n; ++j) {
-            const x = M.poly[j][0], y = M.poly[j][1];
-            pts[2*j] = m.a*x + m.c*y + m.e; pts[2*j+1] = m.b*x + m.d*y + m.f;
-          }
-        }
-        const runs = it.runs;
-        if (runs && (runs.length !== 2 || runs[0] !== 0 || runs[1] !== M.rl.length - 1)) {
-          for (let r0 = 0; r0 < runs.length; r0 += 2) band(pts, M.n, M.tip, runs[r0], runs[r0 + 1], empty, it.back);
-          if (range) for (let r0 = 0; r0 < runs.length; r0 += 2) {
-            const lo = Math.max(range[0], runs[r0]), hi = Math.min(range[1], runs[r0 + 1]);
-            if (hi > lo) band(pts, M.n, M.tip, lo, hi, fill, it.back);
-          }
-          if (!it.limb && it.px < 6) continue;
-          const small = !it.limb && it.px < 8;
-          edgeRuns(pts, M.n, M.tip, M.rl.length - 1, runs, it.back, small ? 0.375 : 0.5, small ? fine : line);
-        } else {
-          band(pts, M.n, M.tip, 0, M.rl.length - 1, empty, it.back);
-          if (range) band(pts, M.n, M.tip, range[0], range[1], fill, it.back);
-          if (!it.limb && it.px < 6) continue;
-          const small = !it.limb && it.px < 8;
-          edge(pts, M.n, it.back, small ? 0.375 : 0.5, small ? fine : line);
-        }
-      }
-      const dots = layout.dotList[v];
-      for (let j = 0; j < dots.length; j += 4) {
-        const c = pack(r, g, b, (0.25 + 0.75 * part) * dots[j+3]);
-        for (let i = 0; i <= 8; ++i) {
-          const x = dots[j] + disk[i][0] * dots[j+2], y = disk[i][1] * dots[j+2];
-          (i ? vertex : begin)(x, dots[j+1] + y, c);
-          vertex(x, dots[j+1] - y, c);
         }
       }
     }

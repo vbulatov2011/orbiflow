@@ -798,9 +798,22 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // In H, names are painted by paintOverlay *after* the shutter on
     // either path. They need no full-size canvas upload of the bands.
     // Keep the composite path for ink in the shutter or a missing target.
-    if (underPaint && o.underMesh && marksOff && !chosen && !funnels && !o.preview &&
-        (o.kind === 'H' || (!o.names?.some(Boolean) && !tags.list.length)) && o.motion?.open > 0 && chainGL?.isReady()) {
-      usedGL = chainGL.blurCanvas2D({ paintMesh: o.underMesh, W, H, dpr, cx, cy, Rpx,
+    const hasRingOrder = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
+    const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
+    // In H/E, marks (cones, lines, segs, glides, ideal) render directly into the shutter's
+    // target after paintMesh so WebKit avoids 2D canvas rasterization and synchronous gl.texSubImage2D.
+    // Names, rings, rungs, funnels, and selection highlights remain on #c2 / 2D fallback.
+    const canMeshMarks = marksOff
+      ? (!chosen && (o.kind === 'H' || (!o.names?.some(Boolean) && !tags.list.length)))
+      : (!hasRingOrder && !showRungs && !hasSelOverlay && (o.kind === 'H' || o.kind === 'E'));
+    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {
+      const marksOpts = marksOff ? null : {
+        ground, edge, dark, ribbon: RIB, byF, colors: o.colors, selC, selK, n,
+        cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
+        orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
+        lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown, lod, sceneR: o.sceneR || 0,
+      };
+      usedGL = chainGL.blurCanvas2D({ paintMesh: o.underMesh, marks: marksOpts, W, H, dpr, cx, cy, Rpx,
         scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, chart, uhpAngle, motion: o.motion });
       if (usedGL) lastRenderPath = '2d-blur';
     }
@@ -875,7 +888,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
     }
 
-    const hasRingOrder = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
     if (usedGL && glDrewCones) {
       pendingMarkStats = {
         conesShown,

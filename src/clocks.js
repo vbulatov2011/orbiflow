@@ -220,10 +220,10 @@ export function alongScroll(x, y, M = SCROLL) {
 // The three geometries: a point of the model, the two directions at it, and the way out from it.
 const mink = (a, b) => a[0] * b[0] + a[1] * b[1] - a[2] * b[2];
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const fixOf = (kind) => (kind === 'H' ? (x) => [x[0], x[1], Math.hypot(1, x[0], x[1])]
-  : kind === 'S' ? (x) => { const l = Math.hypot(x[0], x[1], x[2]) || 1; return [x[0] / l, x[1] / l, x[2] / l]; } : (x) => [x[0], x[1], 1]);
+const fixOf = (kind) => (kind === 'H' ? (x) => [x[0], x[1], Math.sqrt(1 + x[0] * x[0] + x[1] * x[1])]
+  : kind === 'S' ? (x) => { const l = Math.sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]) || 1; return [x[0] / l, x[1] / l, x[2] / l]; } : (x) => [x[0], x[1], 1]);
 export const clockDist = (kind, a, b) => (kind === 'H' ? Math.acosh(Math.max(1, -mink(a, b)))
-  : kind === 'S' ? Math.acos(Math.max(-1, Math.min(1, dot3(a, b)))) : Math.hypot(a[0] - b[0], a[1] - b[1]));
+  : kind === 'S' ? Math.acos(Math.max(-1, Math.min(1, dot3(a, b)))) : Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])));
 
 /** Two unit directions at the point x, at right angles: [a, b] (as vectors of the model's own space). */
 export function frameAt(kind, x) {
@@ -244,7 +244,7 @@ export function frameAt(kind, x) {
 export function outFrom(kind, x, fr, u, v) {
   const [a, b] = fr;
   if (kind === 'E') return [x[0] + u * a[0] + v * b[0], x[1] + u * a[1] + v * b[1], 1];
-  const rho = Math.hypot(u, v);
+  const rho = Math.sqrt(u * u + v * v);
   if (!(rho > 1e-12)) return x.slice();
   const d = [(u * a[0] + v * b[0]) / rho, (u * a[1] + v * b[1]) / rho, (u * a[2] + v * b[2]) / rho];
   const c = kind === 'H' ? Math.cosh(rho) : Math.cos(rho), s = kind === 'H' ? Math.sinh(rho) : Math.sin(rho);
@@ -268,9 +268,9 @@ export function seenFrom(kind, x, fr, y) {
  */
 export function wallDist(kind, p0, w, x) {
   const ax = p0[0] - w[0], ay = p0[1] - w[1];
-  if (kind === 'E') { const l = Math.hypot(ax, ay) || 1e-300; return ((x[0] - 0.5 * (p0[0] + w[0])) * ax + (x[1] - 0.5 * (p0[1] + w[1])) * ay) / l; }
+  if (kind === 'E') { const l = Math.sqrt(ax * ax + ay * ay) || 1e-300; return ((x[0] - 0.5 * (p0[0] + w[0])) * ax + (x[1] - 0.5 * (p0[1] + w[1])) * ay) / l; }
   const az = p0[2] - w[2];
-  if (kind === 'S') { const l = Math.hypot(ax, ay, az) || 1e-300; return Math.asin(Math.max(-1, Math.min(1, (x[0] * ax + x[1] * ay + x[2] * az) / l))); }
+  if (kind === 'S') { const l = Math.sqrt(ax * ax + ay * ay + az * az) || 1e-300; return Math.asin(Math.max(-1, Math.min(1, (x[0] * ax + x[1] * ay + x[2] * az) / l))); }
   return Math.asinh((x[0] * ax + x[1] * ay - x[2] * az) / Math.sqrt(Math.max(1e-300, ax * ax + ay * ay - az * az)));
 }
 
@@ -399,7 +399,7 @@ export function roomiest(kind, p0, walls, edge = null, most = Infinity, open = f
   const s = far / ROOM_GRID, bell = -1 / (2 * ROOM_NEAR * ROOM_NEAR * far * far);
   let su = 0, sv = 0, sw = 0;
   for (let i = -ROOM_GRID; i <= ROOM_GRID; i++) for (let j = -ROOM_GRID; j <= ROOM_GRID; j++) {
-    const u = i * s, v = j * s, rho = Math.hypot(u, v) / far;
+    const u = i * s, v = j * s, rho = Math.sqrt(u * u + v * v) / far;
     if (rho >= 1) continue;
     const r = Math.min(most, room(fix(outFrom(kind, p0, fr, u, v))));
     if (!(r > 0)) continue;
@@ -598,7 +598,7 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
       if (!e) {
         const b = beyond[w];
         let x = C[0] * b[0] + C[1] * b[1] + C[2] * b[2], y = C[3] * b[0] + C[4] * b[1] + C[5] * b[2], z = C[6] * b[0] + C[7] * b[1] + C[8] * b[2];
-        if (hyp) z = Math.hypot(1, x, y); else if (flat) z = 1; else { const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; }
+        if (hyp) z = Math.sqrt(1 + x * x + y * y); else if (flat) z = 1; else { const l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l; }
         if (!Number.isFinite(x)) continue;
         e = look(x, y, z, true) || added;
         if (links) links[w] = e;
@@ -647,7 +647,7 @@ export function clockAt(set, locate, x, t) {
   // (back into the scroll's own frame: out of the model's two directions, y turned down, and the scroll's turn undone)
   const uv = seenFrom(set.kind, set.q, set.fr, home), ux = uv[0] / set.r, uy = -uv[1] / set.r, tc = Math.cos(set.turn || 0), ts = Math.sin(set.turn || 0);
   const cx = tc * ux + ts * uy, cy = -ts * ux + tc * uy;
-  const inside = Math.hypot(cx, cy) <= 1 && inScroll(cx, cy), ph = clockPhase(set, vi, t);
+  const inside = cx * cx + cy * cy <= 1 && inScroll(cx, cy), ph = clockPhase(set, vi, t);
   let full = false;
   if (inside) { const [f0, f1] = fillSpan(ph), f = alongScroll(cx, cy); full = f1 - f0 > 1e-6 && f >= f0 && f <= f1; }
   return { vi, colour: clockColour(set, vi), phase: ph, inside, full, at: [cx, cy] };

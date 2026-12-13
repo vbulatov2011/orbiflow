@@ -53,7 +53,7 @@ const CUT_ROOM = 1.4;       // where the walk stopped at MOST, dots are gone by 
 const AUDIT_PX = 2.5;       // a copy this large that one walk has and the next has not, in the picture, is counted (state().pops)
 const TAU = 2 * Math.PI;
 const css = (c, a = 1) => `rgba(${Math.round(255 * c[0])},${Math.round(255 * c[1])},${Math.round(255 * c[2])},${a})`;
-const onH = (q) => [q[0], q[1], Math.hypot(1, q[0], q[1])];
+const onH = (q) => [q[0], q[1], Math.sqrt(1 + q[0] * q[0] + q[1] * q[1])];
 const fix0 = (kind, q) => (kind === 'H' ? onH(q) : q);
 
 /** Which of the scroll's outlines a scroll of this reach (css pixels) is drawn with: SCROLLS[1] (72 points along its line) down to SCROLLS[4] (12). */
@@ -81,10 +81,10 @@ function carrier(disc, kind) {
   const space = (P, x, o) => { at(P, x); o[0] = t[0]; o[1] = t[1]; o[2] = t[2]; };
   const base = { put: null, space, pieces: false, limb: null, peirce: null, period: 0 };
   // (a point behind a limb: the point of the limb it is hidden behind)
-  const hide = (out, cx, cy, R, x, y) => { const r = Math.hypot(x, y); if (r > 1e-6) { out[0] = cx + (R * x) / r; out[1] = cy - (R * y) / r; } else { out[0] = cx + R; out[1] = cy; } return 2; };
+  const hide = (out, cx, cy, R, x, y) => { const r = Math.sqrt(x * x + y * y); if (r > 1e-6) { out[0] = cx + (R * x) / r; out[1] = cy - (R * y) / r; } else { out[0] = cx + R; out[1] = cy; } return 2; };
   if (kind === 'H' && typeof disc.hypGeom === 'function') {
     const G = disc.hypGeom();
-    return { ...base, put: (P, x, out) => { at(P, x); t[2] = Math.hypot(1, t[0], t[1]); projectInto(G, t, out); out[3] = 1; return fine(out) ? 1 : 0; } };
+    return { ...base, put: (P, x, out) => { at(P, x); t[2] = Math.sqrt(1 + t[0] * t[0] + t[1] * t[1]); projectInto(G, t, out); out[3] = 1; return fine(out) ? 1 : 0; } };
   }
   if (kind === 'S' && typeof disc.sphereGeom === 'function') {
     const G = disc.sphereGeom(), chart = disc.sphereChart;
@@ -406,7 +406,7 @@ export function createClocksView(deps) {
       let again = !walked || walked.stand !== stand || walked.set !== set;
       if (!again && walked.ref) {
         const s0 = disc.toScreen(fix0(kind, F.toPic(walked.ref)));
-        again = !s0 || Math.hypot(s0[0] - W / 2, s0[1] - H / 2) > REWALK_PX;
+        again = !s0 || ((s0[0] - W / 2) * (s0[0] - W / 2) + (s0[1] - H / 2) * (s0[1] - H / 2)) > REWALK_PX * REWALK_PX;
       }
       // A small mirrored tile can fold back to the centre repeatedly. Its
       // position then says little about the motion of the visible copies.
@@ -414,7 +414,7 @@ export function createClocksView(deps) {
       if (!again && kind === 'H' && walked.ref && deps.cameraTravel) {
         const at = apply3(walked.toPic, walked.ref);
         const screen = disc.toScreen(onH(apply3(deps.cameraTravel(), at)));
-        again = !screen || Math.hypot(screen[0] - W / 2, screen[1] - H / 2) >= WALK_PAD;
+        again = !screen || ((screen[0] - W / 2) * (screen[0] - W / 2) + (screen[1] - H / 2) * (screen[1] - H / 2)) >= WALK_PAD * WALK_PAD;
       }
       if (again) {
         const taken = new Set();
@@ -605,7 +605,7 @@ export function createClocksView(deps) {
             // the chart puts it, the outline goes by that map (a fifth to a twentieth of the points to carry), and
             // where it is not, point by point. On the flat plane the map is the chart itself.
             for (let k = 0; k < 7 && ok; k++) {
-              if (C.put(P, set.nodes[k], o4) !== 1 || (k && Math.hypot(o4[0] - f[0], o4[1] - f[1]) > 0.25 * rim)) ok = false;
+              if (C.put(P, set.nodes[k], o4) !== 1 || (k && Math.sqrt((o4[0] - f[0]) * (o4[0] - f[0]) + (o4[1] - f[1]) * (o4[1] - f[1])) > 0.25 * rim)) ok = false;
               else { f[2 * k] = o4[0]; f[2 * k + 1] = o4[1]; }
             }
             if (ok) {
@@ -647,7 +647,7 @@ export function createClocksView(deps) {
             for (let i = 0; i < n && ok; i++) {
               if (C.put(P, src[i], o4) !== 1) { ok = false; break; }
               if (i && C.period) { const d = o4[0] - pts[2 * i - 2]; if (d > 0.5 * C.period) o4[0] -= C.period * Math.round(d / C.period); else if (d < -0.5 * C.period) o4[0] += C.period * Math.round(-d / C.period); }
-              if (i && Math.hypot(o4[0] - pts[2 * i - 2], o4[1] - pts[2 * i - 1]) > 0.5 * rim) ok = false;
+              if (i && Math.sqrt((o4[0] - pts[2 * i - 2]) * (o4[0] - pts[2 * i - 2]) + (o4[1] - pts[2 * i - 1]) * (o4[1] - pts[2 * i - 1])) > 0.5 * rim) ok = false;
               else { pts[2 * i] = o4[0]; pts[2 * i + 1] = o4[1]; }
             }
           }
@@ -719,18 +719,23 @@ export function createClocksView(deps) {
             const inPiece = (ia, ib, ic, id, sg, tt, o) => {
               const wa = (1 - sg) * (1 - tt), wb = sg * (1 - tt), wc = sg * tt, wd = (1 - sg) * tt;
               let x = wa * X[3 * ia] + wb * X[3 * ib] + wc * X[3 * ic] + wd * X[3 * id], y = wa * X[3 * ia + 1] + wb * X[3 * ib + 1] + wc * X[3 * ic + 1] + wd * X[3 * id + 1], z = wa * X[3 * ia + 2] + wb * X[3 * ib + 2] + wc * X[3 * ic + 2] + wd * X[3 * id + 2];
-              const l = Math.hypot(x, y, z) || 1;
+              const l = Math.sqrt(x * x + y * y + z * z) || 1;
               o[0] = x / l; o[1] = y / l; o[2] = z / l;
             };
             const cut = (k, ia, ib, ic, id, s0, s1, t0, t1, depth, edge) => {
               inPiece(ia, ib, ic, id, s0, t0, pa); inPiece(ia, ib, ic, id, s1, t0, pb); inPiece(ia, ib, ic, id, s1, t1, pc); inPiece(ia, ib, ic, id, s0, t1, pd);
-              const mx = pa[0] + pb[0] + pc[0] + pd[0], my = pa[1] + pb[1] + pc[1] + pd[1], mz = pa[2] + pb[2] + pc[2] + pd[2], ml = Math.hypot(mx, my, mz) || 1;
-              const size = Math.max(Math.hypot(pa[0] - pc[0], pa[1] - pc[1], pa[2] - pc[2]), Math.hypot(pb[0] - pd[0], pb[1] - pd[1], pb[2] - pd[2]));
+              const mx = pa[0] + pb[0] + pc[0] + pd[0], my = pa[1] + pb[1] + pc[1] + pd[1], mz = pa[2] + pb[2] + pc[2] + pd[2], ml = Math.sqrt(mx * mx + my * my + mz * mz) || 1;
+              const size = Math.max(
+                Math.sqrt((pa[0] - pc[0]) * (pa[0] - pc[0]) + (pa[1] - pc[1]) * (pa[1] - pc[1]) + (pa[2] - pc[2]) * (pa[2] - pc[2])),
+                Math.sqrt((pb[0] - pd[0]) * (pb[0] - pd[0]) + (pb[1] - pd[1]) * (pb[1] - pd[1]) + (pb[2] - pd[2]) * (pb[2] - pd[2]))
+              );
               const gap = toBranch(mx / ml, my / ml, mz / ml);
               if (depth < 22 && gap < 2.2 * size) {
                 // (in two, across its longer way: the pieces of a band are long across it and short along it)
-                const along = Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]) + Math.hypot(pd[0] - pc[0], pd[1] - pc[1], pd[2] - pc[2]);
-                const across = Math.hypot(pa[0] - pd[0], pa[1] - pd[1], pa[2] - pd[2]) + Math.hypot(pb[0] - pc[0], pb[1] - pc[1], pb[2] - pc[2]);
+                const along = Math.sqrt((pa[0] - pb[0]) * (pa[0] - pb[0]) + (pa[1] - pb[1]) * (pa[1] - pb[1]) + (pa[2] - pb[2]) * (pa[2] - pb[2]))
+                  + Math.sqrt((pd[0] - pc[0]) * (pd[0] - pc[0]) + (pd[1] - pc[1]) * (pd[1] - pc[1]) + (pd[2] - pc[2]) * (pd[2] - pc[2]));
+                const across = Math.sqrt((pa[0] - pd[0]) * (pa[0] - pd[0]) + (pa[1] - pd[1]) * (pa[1] - pd[1]) + (pa[2] - pd[2]) * (pa[2] - pd[2]))
+                  + Math.sqrt((pb[0] - pc[0]) * (pb[0] - pc[0]) + (pb[1] - pc[1]) * (pb[1] - pc[1]) + (pb[2] - pc[2]) * (pb[2] - pc[2]));
                 if (along > across) { const sm = 0.5 * (s0 + s1); cut(k, ia, ib, ic, id, s0, sm, t0, t1, depth + 1, edge); cut(k, ia, ib, ic, id, sm, s1, t0, t1, depth + 1, edge); } else { const tm = 0.5 * (t0 + t1); cut(k, ia, ib, ic, id, s0, s1, t0, tm, depth + 1, edge); cut(k, ia, ib, ic, id, s0, s1, tm, t1, depth + 1, edge); }
                 return;
               }
@@ -754,8 +759,11 @@ export function createClocksView(deps) {
             };
             for (let k = 0; k + 1 < rungs; k++) {
               const ia = at(M.tip + k), ib = at(M.tip + k + 1), ic = at(M.tip - k - 1), id = at(M.tip - k);
-              const mx = X[3 * ia] + X[3 * ib] + X[3 * ic] + X[3 * id], my = X[3 * ia + 1] + X[3 * ib + 1] + X[3 * ic + 1] + X[3 * id + 1], mz = X[3 * ia + 2] + X[3 * ib + 2] + X[3 * ic + 2] + X[3 * id + 2], ml = Math.hypot(mx, my, mz) || 1;
-              const size = Math.max(Math.hypot(X[3 * ia] - X[3 * ic], X[3 * ia + 1] - X[3 * ic + 1], X[3 * ia + 2] - X[3 * ic + 2]), Math.hypot(X[3 * ib] - X[3 * id], X[3 * ib + 1] - X[3 * id + 1], X[3 * ib + 2] - X[3 * id + 2]));
+              const mx = X[3 * ia] + X[3 * ib] + X[3 * ic] + X[3 * id], my = X[3 * ia + 1] + X[3 * ib + 1] + X[3 * ic + 1] + X[3 * id + 1], mz = X[3 * ia + 2] + X[3 * ib + 2] + X[3 * ic + 2] + X[3 * id + 2], ml = Math.sqrt(mx * mx + my * my + mz * mz) || 1;
+              const size = Math.max(
+                Math.sqrt((X[3 * ia] - X[3 * ic]) ** 2 + (X[3 * ia + 1] - X[3 * ic + 1]) ** 2 + (X[3 * ia + 2] - X[3 * ic + 2]) ** 2),
+                Math.sqrt((X[3 * ib] - X[3 * id]) ** 2 + (X[3 * ib + 1] - X[3 * id + 1]) ** 2 + (X[3 * ib + 2] - X[3 * id + 2]) ** 2)
+              );
               if (toBranch(mx / ml, my / ml, mz / ml) < 1.7 * size) near[k] = 1;
             }
             // (the pieces next to those are drawn both ways, as stretches of the band and in cells, so that the two
@@ -797,7 +805,7 @@ export function createClocksView(deps) {
               // (each corner most of a pixel out from the cell's middle: neighbouring cells, which the chart bends a
               // little differently, then overlap by a hair instead of leaving a hairline between them)
               const mx = 0.25 * (cs[q] + cs[q + 2] + cs[q + 4] + cs[q + 6]), my = 0.25 * (cs[q + 1] + cs[q + 3] + cs[q + 5] + cs[q + 7]);
-              for (let v = 0; v < 8; v += 2) { const dx = cs[q + v] - mx, dy = cs[q + v + 1] - my, l = Math.hypot(dx, dy) || 1; cs[q + v] += (0.8 * dx) / l; cs[q + v + 1] += (0.8 * dy) / l; }
+              for (let v = 0; v < 8; v += 2) { const dx = cs[q + v] - mx, dy = cs[q + v + 1] - my, l = Math.sqrt(dx * dx + dy * dy) || 1; cs[q + v] += (0.8 * dx) / l; cs[q + v + 1] += (0.8 * dy) / l; }
               if (g) { g.moveTo(cs[q], cs[q + 1]); g.lineTo(cs[q + 2], cs[q + 3]); g.lineTo(cs[q + 4], cs[q + 5]); g.lineTo(cs[q + 6], cs[q + 7]); }
             }
             laid.items[c.vi].push({ lod, px, cells: cs, kept: null });
@@ -1184,7 +1192,7 @@ export function createClocksView(deps) {
       // (the sphere itself turning in Peirce's square: no shutter here for that)
       if (w * open * G.S > 0.75 || !motion.peirceVel) { why = 'the sphere turns in the square'; return false; }
       slide = [G.S * motion.peirceVel[0] * open, -G.S * motion.peirceVel[1] * open];
-      travel = Math.hypot(slide[0], slide[1]);
+      travel = Math.sqrt(slide[0] * slide[0] + slide[1] * slide[1]);
     } else {
       if (!(w > 1e-9)) { why = 'no turn'; return false; }
       mode = chart === 'globe' ? 0 : 1; angle = w * open; axis = [om.wx / w, om.wy / w, om.wz / w];

@@ -398,7 +398,8 @@ uniform vec2 uCenter;
 uniform float uRpx;
 out vec4 o;
 vec3 srgbToLin(vec3 c) {
-  return pow(max(c, vec3(0.0)), vec3(2.2));
+  vec3 x = max(c, vec3(0.0));
+  return x * (x * (0.305306011 * x + 0.682171111) + 0.012522878);
 }
 vec3 linToSrgb(vec3 c) {
   return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
@@ -417,7 +418,7 @@ vec4 sampleShutAt(vec2 posAt, out float valid) {
 
 const SAMPLE_SHUT_ACC_GLSL = `float v;
     vec4 s = ok > 0.5 ? sampleShutAt(posAt, v) : vec4(0.0);
-    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { accLin += srgbToLin(s.rgb / s.a); wSum += 1.0; }`;
+    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { accLin += srgbToLin(s.a < 0.996 ? (s.rgb / s.a) : s.rgb); wSum += 1.0; }`;
 
 const BLUR_H = BLUR_HEAD + `
 uniform int uChart;
@@ -651,8 +652,8 @@ export function createWavesGL(overlayCanvas) {
   if (overlayCanvas.parentElement) overlayCanvas.parentElement.insertBefore(canvas, overlayCanvas);
 
   let gl = null, tried = false, ready = false, lost = false, active = false;
-  let vao = null, wallUbo = null, srcUbo = null, frameUbo = null, last = null, wallsOf = null, wallCount = 0, inradiusCosh = 1;
-  let shutFbo = null, shutTmpFbo = null, shutTurn = 0, parallelExt = null, warmTimer = 0, frameCompiles = 0, frameFboAllocs = 0;
+  let vao = null, wallUbo = null, srcUbo = null, frameUbo = null, last = null, wallsOf = null, wallCount = 0, inradiusCosh = 1, maxFoldSteps = 96;
+  let shutFbo = null, shutTmpFbo = null, shutTurn = 0, parallelExt = null, warmTimer = 0, frameCompiles = 0, frameFboAllocs = 0, inkDark = null;
   const progs = {}, blurProgs = {}, stagedBlur = {}, shutPool = [], shutTmpPool = [];
   const A = new Float32Array(4 * WAVE_ROOM), B = new Float32Array(4 * WAVE_ROOM), src = new Float32Array(8 * WAVE_ROOM);
   const C = new Float32Array(4 * WAVE_ROOM), D = new Float32Array(4 * WAVE_ROOM), srcFrame = new Float32Array(8 * WAVE_ROOM);
@@ -715,7 +716,7 @@ export function createWavesGL(overlayCanvas) {
       pool.push(found);
       return found;
     }
-    if (pool.length >= 3) {
+    if (pool.length >= 4) {
       const old = pool.shift();
       gl.deleteFramebuffer(old.fbo);
       gl.deleteTexture(old.tex);
@@ -764,7 +765,7 @@ export function createWavesGL(overlayCanvas) {
   function init() {
     if (tried) return ready;
     tried = true;
-    gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
+    gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
     if (!gl) { log.failed = 'no WebGL2'; return false; }
     parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
     vao = gl.createVertexArray();
@@ -773,6 +774,7 @@ export function createWavesGL(overlayCanvas) {
     frameUbo = createGlBuffer(gl, gl.UNIFORM_BUFFER, srcFrame.byteLength, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
     wallsOf = null;
+    inkDark = null;
     ready = true;
     return true;
   }
@@ -806,6 +808,11 @@ export function createWavesGL(overlayCanvas) {
     }
     // (within the circle that touches the nearest wall, a point is on the ground and is not folded at all)
     inradiusCosh = wallCount > 0 && least < Infinity ? Math.max(1, Math.sqrt(0.5 * (least + 1)) * (1 - 1e-4)) : 1;
+    const inrad = inradiusCosh > 1.002 ? Math.acosh(inradiusCosh) : 0;
+    const rDom = domain && domain.rMaxP > 0 && domain.rMaxP < 0.99 ? 2 * Math.atanh(domain.rMaxP) : 2.5;
+    maxFoldSteps = (!domain || domain.hasIdeal || domain.hasFunnel || !(inrad > 0.08))
+      ? 96
+      : Math.max(24, Math.min(96, Math.ceil(((15.0 + rDom) / inrad) * 1.25) + 8));
     gl.bindBuffer(gl.UNIFORM_BUFFER, wallUbo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, wallBuf);
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
@@ -834,6 +841,10 @@ export function createWavesGL(overlayCanvas) {
       active = !!on && init();
       canvas.style.visibility = active ? '' : 'hidden';
       if (!active) cancelWarm();
+      else if (parallelExt) {
+        if (last && last.domain) stageBlur(last.domain.kind);
+        else { stageBlur('H'); stageBlur('E'); stageBlur('S'); }
+      }
       return active;
     },
     prewarm,
@@ -842,23 +853,37 @@ export function createWavesGL(overlayCanvas) {
       if (!active || !ready || lost || !args || !args.set || !args.domain || !args.view) return false;
       const { W, H, dpr = 1, dark = true, set, domain, picToDom, view } = args;
       if (!(W > 0) || !(H > 0) || !set.waves) return false;
+      const K = domain.kind;
+      // Validate geometry before resizing canvas or clearing targets so incomplete state never emits a blank frame.
+      if (K === 'H') {
+        if (!view.geom || !picToDom || !picToDom.M) return false;
+      } else if (K === 'E') {
+        if (!picToDom || !picToDom.Vi) return false;
+      } else if (!view.sphereGeom || !picToDom || !picToDom.view) {
+        return false;
+      }
       frameCompiles = 0; frameFboAllocs = 0;
-      const K = domain.kind, p = programFor(K);
+      const p = programFor(K);
       if (!p) return false;
       last = args;
       const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
       const raw = W * H * dpr * dpr, most = areaMost();
-      // (where the page's governor has found the device slow, the picture is drawn at fewer pixels, as the fluid's is)
-      const tier = Number.isFinite(args.tier) ? args.tier : 0, slow = tier >= 2 ? 0.62 : tier >= 1 ? 0.8 : 1;
-      const eff = dpr * (raw > most ? Math.sqrt(most / raw) : 1) * clampScale(WAVE_TUNE.scale) * slow;
+      // Keep the canvas swapchain size fixed across governor tier changes so WebKit/Android never reallocates or clears it mid-drag; scale the blur FBO when slow.
+      const tier = Number.isFinite(args.tier) ? args.tier : 0;
+      const shutSlow = tier >= 2 ? 0.72 : tier >= 1 ? 0.84 : 1;
+      const eff = dpr * (raw > most ? Math.sqrt(most / raw) : 1) * clampScale(WAVE_TUNE.scale);
       const wPx = Math.max(2, Math.round(W * eff)), hPx = Math.max(2, Math.round(H * eff));
       if (canvas.width !== wPx || canvas.height !== hPx) { canvas.width = wPx; canvas.height = hPx; }
       const u = p.u;
       const shut = args.shut;
-      const useShut = !!(shut && shut.open > 0 && shut.taps > 1 && shut.before && blurProgramFor(K));
-      const fbo = useShut ? ensureShutFbo(wPx, hPx) : null;
+      const canShut = !!(shut && shut.open > 0 && shut.taps > 1 && shut.before);
+      const useShut = !!(canShut && blurProgramFor(K));
+      const bwPx = useShut ? Math.max(2, Math.round(wPx * shutSlow)) : wPx;
+      const bhPx = useShut ? Math.max(2, Math.round(hPx * shutSlow)) : hPx;
+      const fbo = useShut ? ensureShutFbo(bwPx, bhPx) : null;
+      const drawW = fbo ? bwPx : wPx, drawH = fbo ? bhPx : hPx;
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo ? fbo.fbo : null);
-      gl.viewport(0, 0, wPx, hPx);
+      gl.viewport(0, 0, drawW, drawH);
       gl.disable(gl.BLEND);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -874,29 +899,37 @@ export function createWavesGL(overlayCanvas) {
         srcFrame[o] = C[o]; srcFrame[o + 1] = C[o + 1]; srcFrame[o + 2] = C[o + 2]; srcFrame[o + 3] = C[o + 3];
         srcFrame[b] = D[o]; srcFrame[b + 1] = D[o + 1]; srcFrame[b + 2] = D[o + 2]; srcFrame[b + 3] = D[o + 3];
       }
-      gl.bindBuffer(gl.UNIFORM_BUFFER, srcUbo);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, src);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, frameUbo);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, srcFrame);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+      if (count > 0) {
+        const n4 = 4 * count, halfOff = 4 * WAVE_ROOM;
+        gl.bindBuffer(gl.UNIFORM_BUFFER, srcUbo);
+        gl.bufferSubData(gl.UNIFORM_BUFFER, 0, src.subarray(0, n4));
+        gl.bufferSubData(gl.UNIFORM_BUFFER, halfOff * 4, src.subarray(halfOff, halfOff + n4));
+        gl.bindBuffer(gl.UNIFORM_BUFFER, frameUbo);
+        gl.bufferSubData(gl.UNIFORM_BUFFER, 0, srcFrame.subarray(0, n4));
+        gl.bufferSubData(gl.UNIFORM_BUFFER, halfOff * 4, srcFrame.subarray(halfOff, halfOff + n4));
+        gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+      }
       gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, srcUbo);
       gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, frameUbo);
       gl.uniform1i(u.uCount, count);
       gl.uniform4f(u.uRing, set.gap, set.width, Math.max(1, Math.round(WAVE_TUNE.crests)), WAVE_TUNE.fall);
       // (on a dark ground the brighter of an ink's two tones, on a light one the deeper)
-      for (let i = 0; i < INKS; i++) { const c = dark ? JET_INKS[i].b : JET_INKS[i].a; inkBuf[3 * i] = c[0]; inkBuf[3 * i + 1] = c[1]; inkBuf[3 * i + 2] = c[2]; }
+      if (inkDark !== dark) {
+        inkDark = dark;
+        for (let i = 0; i < INKS; i++) { const c = dark ? JET_INKS[i].b : JET_INKS[i].a; inkBuf[3 * i] = c[0]; inkBuf[3 * i + 1] = c[1]; inkBuf[3 * i + 2] = c[2]; }
+      }
       gl.uniform3fv(u.uInk, inkBuf);
       gl.uniform1f(u.uDark, dark ? 1 : 0);
-      gl.uniform4f(u.uLook, Math.max(0.5, Number(WAVE_TUNE.px) || 3.2) * (wPx / W), Math.max(0, Number(WAVE_TUNE.wake) || 0), Number.isFinite(WAVE_TUNE.gain) ? WAVE_TUNE.gain : 1, WAVE_TUNE.spiral > 0.5 ? 1 : 0);
-      gl.uniform1f(u.uDpr, wPx / W);
+      const drawDpr = drawW / W;
+      gl.uniform4f(u.uLook, Math.max(0.5, Number(WAVE_TUNE.px) || 3.2) * drawDpr, Math.max(0, Number(WAVE_TUNE.wake) || 0), Number.isFinite(WAVE_TUNE.gain) ? WAVE_TUNE.gain : 1, WAVE_TUNE.spiral > 0.5 ? 1 : 0);
+      gl.uniform1f(u.uDpr, drawDpr);
       gl.uniform2f(u.uSize, W, H);
-      gl.uniform2f(u.uInvPxScale, W / wPx, H / hPx);
+      gl.uniform2f(u.uInvPxScale, W / drawW, H / drawH);
 
       // ---- where a pixel is on the surface: the chart, and the ground
       let chart = view.chart || '';
       if (K === 'H') {
         const G = view.geom;
-        if (!G || !picToDom || !picToDom.M) return false;
         packWalls(domain);
         gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, wallUbo);
         gl.uniform2f(u.uCenter, G.cx, G.cy);
@@ -905,7 +938,7 @@ export function createWavesGL(overlayCanvas) {
         gl.uniform4f(u.uUhp, G.y0, G.S, G.cosA, G.sinA);
         gl.uniformMatrix3fv(u.uPicToDom, false, colMajor(picToDom.M));
         gl.uniform1i(u.uWallCount, wallCount);
-        gl.uniform1i(u.uMaxFoldSteps, 96);
+        gl.uniform1i(u.uMaxFoldSteps, maxFoldSteps);
         gl.uniform1f(u.uInradiusCosh, inradiusCosh);
       } else if (K === 'E') {
         const Ge = view.euclidGeom, Vi = picToDom && picToDom.Vi;
@@ -948,9 +981,9 @@ export function createWavesGL(overlayCanvas) {
         gl.useProgram(bp.prog);
         gl.uniform1i(bu.uShutTex, 0);
         gl.uniform1f(bu.uTurn, shutTurn);
-        gl.uniform1f(bu.uDpr, wPx / W);
+        gl.uniform1f(bu.uDpr, drawDpr);
         gl.uniform2f(bu.uSize, W, H);
-        gl.uniform2f(bu.uInvPxScale, W / wPx, H / hPx);
+        gl.uniform2f(bu.uInvPxScale, W / drawW, H / drawH);
         if (K === 'H') {
           const G = view.geom;
           gl.uniform2f(bu.uCenter, G.cx, G.cy);
@@ -1013,13 +1046,12 @@ export function createWavesGL(overlayCanvas) {
         let n1, n2;
         if (useTwoPass) {
           if (tier >= 2) {
-            n1 = effTravel <= 18 ? 5 : effTravel <= 40 ? 7 : 9;
-          } else if (effTravel <= 8) n1 = 5;
-          else if (effTravel <= 18) n1 = 7;
-          else if (effTravel <= 32) n1 = 9;
-          else if (effTravel <= 52) n1 = 11;
-          else if (effTravel <= 78) n1 = 13;
-          else n1 = 15;
+            n1 = effTravel <= 24 ? 5 : effTravel <= 54 ? 7 : 9;
+          } else if (effTravel <= 12) n1 = 5;
+          else if (effTravel <= 28) n1 = 7;
+          else if (effTravel <= 52) n1 = 9;
+          else if (effTravel <= 84) n1 = 11;
+          else n1 = 13;
           n2 = n1 + 1;
         } else {
           n1 = Math.max(2, Math.min(16, Math.ceil(effTravel / 2)));
@@ -1034,9 +1066,11 @@ export function createWavesGL(overlayCanvas) {
         const open1 = tentT;
         const open2 = useTwoPass ? tentT / n1 : 0;
 
-        const runBlurDraw = (srcTex, dstFbo, passOpen, passTaps, passJitter) => {
+        const runBlurDraw = (srcTex, dstFbo, dstW, dstH, passOpen, passTaps, passJitter) => {
           gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
-          gl.viewport(0, 0, wPx, hPx);
+          gl.viewport(0, 0, dstW, dstH);
+          gl.uniform1f(bu.uDpr, dstW / W);
+          gl.uniform2f(bu.uInvPxScale, W / dstW, H / dstH);
           gl.clearColor(0, 0, 0, 0);
           gl.clear(gl.COLOR_BUFFER_BIT);
           gl.activeTexture(gl.TEXTURE0);
@@ -1048,15 +1082,15 @@ export function createWavesGL(overlayCanvas) {
         };
 
         if (useTwoPass) {
-          runBlurDraw(fbo.tex, shutTmpFbo.fbo, open1, n1, 0);
-          runBlurDraw(shutTmpFbo.tex, null, open2, n2, 0);
+          runBlurDraw(fbo.tex, shutTmpFbo.fbo, bwPx, bhPx, open1, n1, 0);
+          runBlurDraw(shutTmpFbo.tex, null, wPx, hPx, open2, n2, 0);
           shutTaps = n1 * n2; shutN1 = n1; shutN2 = n2; blurPasses = 2; blurJitter = false;
         } else {
-          runBlurDraw(fbo.tex, null, open1, n1, 1);
+          runBlurDraw(fbo.tex, null, wPx, hPx, open1, n1, 1);
           shutTaps = n1; shutN1 = n1; shutN2 = 0; blurPasses = 1; blurJitter = true;
         }
       } else {
-        scheduleWarm(K, wPx, hPx);
+        scheduleWarm(K, bwPx, bhPx);
       }
       gl.bindVertexArray(null);
       // (for measuring: a pixel read back makes the frame's time the time the graphics card took over it)

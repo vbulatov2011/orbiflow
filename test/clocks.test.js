@@ -25,6 +25,7 @@ import {
   SCROLL, SCROLLS, fillSpan, fillShare, fillRungs, fillPoly, outlineAt, inScroll, alongScroll, buildClocks, clockCopies, clockPhase, clockColour, clockAt, clockDist,
   frameAt, outFrom, seenFrom, roomAt, roomiest, wallDist, pieceRays, openAngle, ROOM_RAYS, ROOM_OPEN, CLOCK_PERIOD, CLOCK_FILL, CLOCK_SPHERE_MOST, CLOCK_HYP_MOST,
 } from '../src/clocks.js';
+import { createClockMesh } from '../src/clocks-mesh-gl.js';
 
 tcSetRetryMs(0);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -794,4 +795,34 @@ test('on a frieze the scroll stands on the middle line of the strip where it has
   const w = lay('*632');
   assert.ok(!w.base.frieze, '∗632 is no frieze');
 });
+
+test('createClockMesh two-pass split separates empty scroll cells from fill/edge/dots cleanly', () => {
+  const mesh = createClockMesh();
+  const cs = Float32Array.from([
+    0, 0, 10, 0, 10, 10, 0, 10, 0, 1, 1, 1,
+    2, 2, 12, 2, 12, 12, 2, 12, 1, 2, 0, 0,
+  ]);
+  const layout = {
+    items: [[{ lod: 4, cells: cs, px: 30 }]],
+    flats: [[]],
+    slid: [[]],
+    dotList: [[50, 50, 4, 1]],
+  };
+  const cls = [{ part: 1, span: SCROLLS.map(() => [0, 0.5]), ink: [0.2, 0.6, 1.0] }];
+  const full = mesh.build(layout, cls, true).slice();
+  const emptyCol = (255 << 24) | (40 << 16) | (35 << 8) | 30;
+  const emptyFirst = mesh.build(layout, cls, true, -1, { emptyFirst: true, emptyColor: emptyCol }).slice();
+  const emptyWords = mesh.build(layout, cls, true, -1, { pass: 'empty', emptyColor: emptyCol }).slice();
+  const restWords = mesh.build(layout, cls, true, -1, { pass: 'rest' }).slice();
+  assert.ok(full.length > 0 && emptyWords.length > 0 && restWords.length > 0);
+  // Empty pass has 2 quads (4 + 2 join + 4 = 10 vertices * 3 uint32 = 30 uint32 words), all stamped with opaque emptyCol.
+  assert.equal(emptyWords.length, 30);
+  for (let i = 2; i < emptyWords.length; i += 3) assert.equal(emptyWords[i], emptyCol >>> 0);
+  // Single-draw emptyFirst emits all opaque emptyCol vertices before fill/edge/dots.
+  assert.equal(emptyFirst.length, full.length);
+  for (let i = 2; i < 30; i += 3) assert.equal(emptyFirst[i], emptyCol >>> 0);
+  // Rest pass omits empty quads so full > rest > empty.
+  assert.ok(restWords.length < full.length);
+});
+
 

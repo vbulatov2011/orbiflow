@@ -1681,6 +1681,8 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         motion: blurMotion,
         srcFlipY: 0,
         srcLinear: sharpSlot.sharpSrgb ? 1 : 0,
+        srcW: sharpSlot.w,
+        srcH: sharpSlot.h,
         dstLinear: 0,
         tmpFbo: sharpSlot.tmpFbo,
         tmpTex: sharpSlot.tmpTex,
