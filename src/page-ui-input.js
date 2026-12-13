@@ -4,6 +4,7 @@ import { loop, later } from './loop.js';
 import { makeModel, parseSignature, sigOf, sigText } from './model.js';
 import { PATH } from './play-path.js';
 import { createPathPop } from './path-pop.js';
+import { afterTap, createDrawer, keysInSight, noteSpot, onKey, roomOf } from './float-place.js';
 import { PAD_ROWS, padKey, padPress } from './sig-pad.js';
 import { chartOf } from './chart.js';
 import { sphereChartOf } from './sphere-chart.js';
@@ -151,12 +152,17 @@ export function createViewportChrome(deps) {
   } = deps;
 
   let lastHostFoot = null;
+  // (Spacesheep's line is clear until the page is scrolled to its end. Where the picture is fixed to the window nothing
+  // scrolls the page, so a clear line covers nothing there, and the picture keeps its foot when a list is opened)
+  const isClear = (el) => el.children.length > 0 && [...el.children].every((k) => { const c = getComputedStyle(k); return c.visibility === 'hidden' || Number(c.opacity) === 0; });
   function hostFoot() {
     let h = 0;
     try {
+      const fixed = !!slotMain && getComputedStyle(slotMain).position === 'fixed';
       for (const el of document.querySelectorAll('body > [data-ss-colophon], body > [data-ss-chrome]')) {
         const cs = getComputedStyle(el);
         if (cs.display === 'none' || cs.visibility === 'hidden' || (cs.position !== 'sticky' && cs.position !== 'fixed')) continue;
+        if (fixed && isClear(el)) continue;
         const r = el.getBoundingClientRect(), H = window.innerHeight;
         if (r.height > 0 && r.height <= 140 && r.top > H * 0.6 && r.top < H) h = Math.max(h, H - r.top);
       }
@@ -274,14 +280,20 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
   };
 
   const pad = $('sig-pad'), coarse = typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)') : null;
-  let armed = false, sysKeys = false, passing = false, padDown = 0;
+  let armed = false, sysKeys = false, passing = false, padDown = -Infinity;
   const touchy = () => !!pad && !!coarse && coarse.matches;
   const setArmed = (on) => { armed = !!on; if (armed) field.dataset.armed = '1'; else delete field.dataset.armed; };
   const syncKeys = () => { if (pad) field.setAttribute('inputmode', touchy() && !sysKeys ? 'none' : 'text'); };
   const showPad = (on) => { if (!pad || pad.hidden === !on) return; if (on) hostFoot(); pad.hidden = !on; };
   const refocus = () => { passing = true; try { field.focus({ preventScroll: true }); } catch { field.focus(); } passing = false; };
   const endPad = () => { showPad(false); setArmed(false); if (sysKeys) { sysKeys = false; syncKeys(); } };
-  const leaveField = () => { padDown = 0; if (document.activeElement === field) field.blur(); else endPad(); };
+  const leaveField = () => { padDown = -Infinity; if (document.activeElement === field) field.blur(); else endPad(); };
+  // Where the pad stands in the column the bar of tabs is under it, and goes up by the pad's height as the pad shuts. So
+  // a press that shuts it is let reach its key first: shut as the finger lifted, the pad took the tabs, the prints and
+  // the (i) from under it, and the press was lost. (`padWaits`: such a press is on its way; `padOwed`: the pad is to shut
+  // at its end.)
+  let padWaits = 0, padOwed = false;
+  const padGoes = () => { clearTimeout(padWaits); padWaits = 0; if (padOwed) { padOwed = false; leaveField(); } };
 
   if (pad) {
     const svg = (d) => `<svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -329,12 +341,17 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
       if (pad.hidden || !(ev.target instanceof Element)) return;
       if (ev.target.closest('#sig-pad') || ev.target.closest('.custom-field')) return;
       padTap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+      if (onKey(ev.target) && getComputedStyle(pad).position === 'static') { clearTimeout(padWaits); padWaits = setTimeout(padGoes, 4000); }
     }, true);
     document.addEventListener('pointerup', (ev) => {
       const t = padTap; padTap = null;
-      if (t && !pad.hidden && ev.pointerId === t.id && Math.hypot(ev.clientX - t.x, ev.clientY - t.y) < 8) leaveField();
+      const tap = !!t && !pad.hidden && ev.pointerId === t.id && Math.hypot(ev.clientX - t.x, ev.clientY - t.y) < 8;
+      if (tap) padOwed = true;
+      if (!padWaits) { if (tap) padGoes(); return; }
+      clearTimeout(padWaits); padWaits = setTimeout(padGoes, 400);   // (its click comes after this, and may not come)
     }, true);
-    document.addEventListener('pointercancel', () => { padTap = null; }, true);
+    document.addEventListener('click', () => { if (padWaits) { clearTimeout(padWaits); padWaits = setTimeout(padGoes, 0); } }, true);
+    document.addEventListener('pointercancel', () => { padTap = null; if (padWaits) padGoes(); }, true);
     if (coarse) { try { coarse.addEventListener('change', () => { if (!touchy()) { showPad(false); setArmed(false); } syncKeys(); }); } catch { /* an older browser */ } }
     syncKeys();
   }
@@ -389,8 +406,7 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
     if (passing) return;
     if (pad && !pad.hidden && performance.now() - padDown < 600 && (!ev.relatedTarget || pad.contains(ev.relatedTarget))) { setTimeout(() => { if (!pad.hidden && document.activeElement !== field) refocus(); }, 0); return; }
     fresh = false;
-    if (pad) endPad();
-    playCtrl.setPausedForBad(false);
+    if (pad) { if (padWaits) padOwed = true; else endPad(); }
     if (typed) { typed = false; surfaceForBad(); }
     const m = getModel();
     if (field.value.trim() || !m) return;
@@ -594,7 +610,7 @@ export function createCatalogAndBook(deps) {
   };
 }
 
-export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, hush }) {
+export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL }) {
   function shareLink() {
     const parts = fullAddress().split('&').filter((w) => w && w !== 'play=1' && w !== 'paused=1' && !w.startsWith('time='));
     parts.push('play=1');
@@ -612,7 +628,7 @@ export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, 
   if (key) {
     key.hidden = still;
     let holdTimer = 0, heldOpen = false;
-    const openPath = () => { clearTimeout(holdTimer); holdTimer = 0; if (pathPop.isOpen()) return; hush(); pathPop.open(); };
+    const openPath = () => { clearTimeout(holdTimer); holdTimer = 0; if (pathPop.isOpen()) return; pathPop.open(); };
     key.addEventListener('pointerdown', (ev) => {
       heldOpen = false;
       if (ev.button !== 0 || pathPop.isOpen()) return;
@@ -624,9 +640,10 @@ export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, 
     key.addEventListener('contextmenu', (ev) => { ev.preventDefault(); heldOpen = ev.button === 0 || heldOpen; openPath(); });
     key.addEventListener('click', (ev) => {
       if (heldOpen) { heldOpen = false; ev.preventDefault(); return; }
-      const wasPlaying = !!(playCtrl.getPlay && playCtrl.getPlay());
-      hush(); playCtrl.toggleByHand();
-      const nowPlaying = !!(playCtrl.getPlay && playCtrl.getPlay());
+      const isPlaying = () => !!playCtrl.getPlay() || playCtrl.isOn();
+      const wasPlaying = isPlaying();
+      playCtrl.toggleByHand();
+      const nowPlaying = isPlaying();
       if (!wasPlaying && !nowPlaying) {
         let sig = '';
         try {
@@ -765,6 +782,8 @@ export function createPrintMenuUI(deps) {
 
   let printMenuOpen = false;
   let printTuning = false;
+  // (on a phone the list is a drawer of the page, under the bar, as the views' list is)
+  const printDrawer = printMenuEl ? createDrawer(printMenuEl) : null;
   const printOverPicture = () => {
     const slot = $('slot-main');
     if (!slot || !printMenuEl) return false;
@@ -823,6 +842,7 @@ export function createPrintMenuUI(deps) {
     if (typeof hostFoot === 'function') hostFoot();
     printMenuEl.style.maxHeight = '';
     delete printMenuEl.dataset.compact;
+    if (printDrawer.inPage()) return;                        // (a drawer has the height of its rows)
     const cs = typeof getComputedStyle === 'function' ? getComputedStyle(printMenuEl) : null;
     const hostFootPx = typeof getComputedStyle === 'function' && typeof document !== 'undefined'
       ? (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--host-foot')) || 0)
@@ -868,10 +888,13 @@ export function createPrintMenuUI(deps) {
     listed(getPrint().kind);
     syncPrintUI();
     printMenuOpen = true;
+    const begun = printDrawer.onWay();
     printMenuEl.hidden = false;
-    // Clamp upward-opening phone menus at the top edge and downward-opening landscape iPad menus at the bottom edge
-    // (switching downward landscape touch menus to 2 columns when tight so the entries at the foot are never clipped).
+    // Clamp an upward-opening list at the top edge and a downward-opening one at the bottom edge (2 columns when tight,
+    // so the entries at the foot are never clipped).
+    printDrawer.plain(); printMenuEl.style.marginBottom = '';
     placePrintMenu();
+    if (printDrawer.inPage()) printDrawer.open(begun);
     printPickBtn.setAttribute('aria-expanded', 'true');
     const skipLog = getSkipLog();
     if (skipLog) skipLog.recordEvent('print-menu', { to: 'open' });
@@ -885,7 +908,8 @@ export function createPrintMenuUI(deps) {
     if (!printMenuOpen) return;
     setPrintTuning(false);
     printMenuOpen = false;
-    if (printMenuEl) { printMenuEl.hidden = true; printMenuEl.style.maxHeight = ''; delete printMenuEl.dataset.compact; }
+    if (printMenuEl && printDrawer.inPage()) printDrawer.shut();
+    else if (printMenuEl) { printMenuEl.hidden = true; printMenuEl.style.maxHeight = ''; delete printMenuEl.dataset.compact; }
     if (printPickBtn) printPickBtn.setAttribute('aria-expanded', 'false');
     const skipLog = getSkipLog();
     if (skipLog) skipLog.recordEvent('print-menu', { to: 'close' });
@@ -971,10 +995,26 @@ export function createPrintMenuUI(deps) {
       viscRangeEl.addEventListener('change', () => onVisc(true));
     }
   }
+  // (a press anywhere else puts the list away. Where the list floats it goes as the press comes down. Where it is a
+  //  drawer of the page it goes after a tap, as the views' does (page-views.js), and a drag leaves it: the page moves
+  //  as the drawer shuts, by 100 px in Spacesheep's frame on the phone, and a key pressed there must still be under the
+  //  finger: the Surface's tab, the views and the (i) lost their press.)
+  let listTap = null;
   document.addEventListener('pointerdown', (ev) => {
-    if (!(ev.target instanceof Element)) return;
-    if (printMenuOpen && !ev.target.closest('#print-menu') && !ev.target.closest('#print-pick')) closePrintMenu(false);
+    listTap = null;
+    if (!printMenuOpen || !(ev.target instanceof Element) || ev.target.closest('#print-menu') || ev.target.closest('#print-pick')) return;
+    if (printDrawer.inPage()) listTap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, key: onKey(ev.target) };
+    else closePrintMenu(false);
   }, true);
+  const listTapEnd = (ev) => {
+    const t = listTap;
+    if (!t || ev.pointerId !== t.id) return;
+    listTap = null;
+    if (ev.type !== 'pointerup' || Math.hypot(ev.clientX - t.x, ev.clientY - t.y) >= 8) return;
+    if (t.key) afterTap(() => closePrintMenu(false)); else closePrintMenu(false);
+  };
+  document.addEventListener('pointerup', listTapEnd, true);
+  document.addEventListener('pointercancel', listTapEnd, true);
   if (typeof window !== 'undefined') window.addEventListener('resize', placePrintMenu, { passive: true });
 
   return {
@@ -1094,6 +1134,8 @@ export function installPageInputListeners(deps) {
     marksOn,
     load,
     centre,
+    figureAlone,
+    resetFigure,
     movePattern,
     settleAll,
     panePush,
@@ -1238,19 +1280,17 @@ export function installPageInputListeners(deps) {
   };
   const emitNoop = (control, reason) => dispatchUiNoop(control, curSigText(), reason);
 
-  // A few words over a key of the bar, for the two seconds they take to read: why a press did nothing.
+  // A few words beside a key, for the two seconds they take to read: why a press did nothing. Over the key where there
+  // is room, and never on another one (float-place.js: they stood on the catalogue's key on the iPad, on Unfold's on
+  // the phone).
   let noteEl = null, noteTimer = 0;
   const keyNote = (btn, text, ms = 2200) => {
-    // (a key of the bar under a window; or a key that stands on the Surface's own box, as Unfold's does)
-    const bar = btn && btn.closest ? btn.closest('.win-foot') : null, foot = bar || (btn && btn.closest ? btn.closest('.stage') : null);
-    if (!foot) return;
-    if (!noteEl) { noteEl = document.createElement('div'); noteEl.className = 'key-note'; noteEl.id = 'key-note'; noteEl.setAttribute('role', 'status'); noteEl.setAttribute('aria-live', 'polite'); }
-    if (noteEl.parentNode !== foot) foot.appendChild(noteEl);
+    if (!btn) return;
+    if (!noteEl) { noteEl = document.createElement('div'); noteEl.className = 'key-note'; noteEl.id = 'key-note'; noteEl.setAttribute('role', 'status'); noteEl.setAttribute('aria-live', 'polite'); document.body.append(noteEl); }
     noteEl.textContent = text;
-    const f = foot.getBoundingClientRect(), b = btn.getBoundingClientRect();
-    // (over the key, its right edge on the key's, and inside the bar)
-    noteEl.style.right = `${Math.max(6, Math.round(f.right - b.right))}px`;
-    noteEl.style.bottom = bar ? '' : `${Math.round(f.bottom - b.top + 6)}px`;
+    const b = btn.getBoundingClientRect(), at = noteSpot({ key: { l: b.left, t: b.top, r: b.right, b: b.bottom }, w: noteEl.offsetWidth, h: noteEl.offsetHeight, win: roomOf(document), keys: keysInSight(document) });
+    noteEl.style.left = `${Math.round(at.left)}px`;
+    noteEl.style.top = `${Math.round(at.top)}px`;
     noteEl.dataset.on = '0';
     void noteEl.offsetWidth;
     noteEl.dataset.on = '1';
@@ -1292,8 +1332,9 @@ export function installPageInputListeners(deps) {
     if (res === false || fullAddress() === beforeAddr) emitNoop('cut', 'cannot-cut');
   });
   $('startover').addEventListener('click', () => load(makeModel(sigOf(getModel()))));
-  $('reset3').addEventListener('click', () => { const z = getZipView(); if (z && z.isOpen()) z.resetView(); else stage.resetView(); });
-  $('reset2').addEventListener('click', centre);
+  // (the round arrow puts back what is in front: the pattern to the middle, the figure to the view it opens with)
+  $('reset3').addEventListener('click', resetFigure);
+  $('reset2').addEventListener('click', () => { if (figureAlone()) resetFigure(); else centre(); });
   if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => {
     const z = getZipView();
     if (z && z.isOpen()) { z.close(); return; }
@@ -1417,7 +1458,7 @@ export function installPageInputListeners(deps) {
       else return;
       ev.preventDefault();
     } else if (ev.key === '0' || ev.key === 'Home') {
-      if (surfActive) stage.resetView();
+      if (surfActive) resetFigure();
       else if (isShown2()) centre();
       else return;
       ev.preventDefault();

@@ -66,13 +66,13 @@ const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
 if (IS_IOS_WK_THIRD_PARTY && typeof document !== 'undefined' && document.documentElement) {
   document.documentElement.classList.add('ios-wk-120');
 }
-// The picture on the whole window, the controls over its top right corner: an option of the address,
-// opt=layout.bleed, on a wide touch screen (page.css, `html.bleed`). His notes of Fri 11 Dec 2026, 16:38: "I want
-// to redesign the layout on, horizontal surfaces like iPad to use the whole space ... the OrbiFlow, control can be
-// on the top right, maybe with the opacity similar to the opacity of the current catalog card", and 18:24: "this
-// huge empty space underneath the Orbiflow controls on the right, they should really be used". An option until
-// he has seen it: the layout of the page is his to judge, and without the option it is as it was.
-defineFlag('layout.bleed', false, { desc: 'On a wide touch screen the picture takes the whole window and the controls stand over its top right corner' });
+// The picture on the whole window, the controls over its top right corner, on every window that is wider than it is
+// tall (page.css, `html.bleed`, which the template has from the start, so that no other layout shows first). His
+// notes of Fri 11 Dec 2026, 16:38: "I want to redesign the layout on, horizontal surfaces like iPad to use the whole
+// space ... the OrbiFlow, control can be on the top right, maybe with the opacity similar to the opacity of the
+// current catalog card", and 18:24: "this huge empty space underneath the Orbiflow controls on the right, they should
+// really be used". opt=layout.bleed:0 in the address gives the layouts of before.
+defineFlag('layout.bleed', true, { desc: 'On a wide window the picture takes all of it and the controls stand over its top right corner' });
 if (typeof document !== 'undefined' && document.documentElement) {
   const syncBleed = () => document.documentElement.classList.toggle('bleed', !!flag('layout.bleed'));
   syncBleed();
@@ -168,7 +168,7 @@ const patZoomMax = (kind = (m ? m.kind : 'H')) => (kind === 'H' ? PAT_ZOOM_MAX_H
 const clampPatZoom = (z, kind) => (Number.isFinite(z) && z > 0 ? Math.max(PAT_ZOOM_MIN, Math.min(patZoomMax(kind), z)) : 1);
 let patZoom = 1, zKeyHeld = false;
 const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable));
-const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
+const unslide = () => { if (slid !== null) { slid = null; sayAnew(); } };
 
 const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
 const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'waves', 'clocks'];
@@ -303,7 +303,7 @@ const activeTouchPtrs = new Set(), activeAllPtrs = new Set();
 
 const stage = createStage3($('c3'), $('labels3'), {
   sideKeysShift: () => bookWalks(),
-  onTap: (end) => { hush(); if (!decomposing) return; choose(end ? promote(endOf(end)) : null); },
+  onTap: (end) => { if (!decomposing) return; choose(end ? promote(endOf(end)) : null); },
   onChange: () => {
     const veiledNow = !!(guestOpaque3 || (stage.veiled && stage.veiled().on));
     if (pageLoop && !veiledNow) pageLoop.fstate.drewSurface3 = true;
@@ -342,7 +342,6 @@ fluid = createFluidLoop({
   isShown2: () => shown2(),
   isDecomposing: () => decomposing,
   getDisc: () => disc,
-  hush: () => hush(),
   hitAt: (p, unit) => hitAt(p, unit),
   choose: (item) => choose(item),
   promote: (item) => promote(item),
@@ -545,7 +544,7 @@ const syncLockY = () => { disc.lockY = isFrieze(m) && activeEuclidChart() === 'p
 const barEl = $('ctrl-bar');
 const viewsUI = createViewsUI({
   stage2, barEl, chartBtn: $('chart-btn'),
-  viewsKey: $('views-key'), viewsNote: $('views-note'), viewsHeadEl: $('views-head'), viewsRowsEl: $('views-rows'), viewsNowName: $('views-now-name'), viewsNowSays: $('views-now-says'),
+  viewsKey: $('views-key'), viewsNote: $('views-note'), viewsHeadEl: $('views-head'), viewsRowsEl: $('views-rows'), viewsNowName: $('views-now-name'),
   still, getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => activeSphereChart(), activeEuclidChart, marksOn,
   getWorkEl: () => $('work'), getC2El: () => $('c2'), getTabPatternEl: () => $('tab-pattern'),
   setChart: (kind) => setChart(kind), closePrintMenu: (r) => closePrintMenu(r), hostFoot: () => chromeUI.hostFoot(),
@@ -585,9 +584,7 @@ function setChart(kind, quiet = false) {
   const sSub = isSphere && m && m.kind === 'S' ? sphereSubtype(m) : null;
   const nc = isSphere ? normSphereChart(kind, sSub) : isEuclid ? normEuclidChart(kind, sub) : kind;
   const changed = isSphere ? nc !== activeSphereChart() : isEuclid ? nc !== activeEuclidChart() : kind !== chartKind;
-  const keepGo = !quiet && !!playCtrl.getPlay() && playCtrl.getPlay().kind === 'go';
-  const keepUntil = keepGo ? playCtrl.getPlay().until : Infinity;
-  const keepSpeed = keepGo && playCtrl.getPlay().customV ? playCtrl.getPlay().v : 0;
+  const keepGo = quiet ? null : playCtrl.asked();
   const upWas = aimTilt(), sure = !!m && aims() && aim.top && !aim.loose;
   if (isSphere) {
     sphereChart = nc;
@@ -632,8 +629,7 @@ function setChart(kind, quiet = false) {
   if (isSphere && m && m.kind === 'S') say();
   fluid.markDirty();
   dirty2 = true;
-  if (keepGo) goOn(true, keepUntil, keepSpeed);
-  else { request(); if (!quiet) address(); }
+  if (!(keepGo && playCtrl.takeUp(keepGo))) { request(); if (!quiet) address(); }
   const skipLog = pageFidelity.getSkipLog();
   if (skipLog) skipLog.onViewChange('chart');
   if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
@@ -664,6 +660,15 @@ const both = () => !workEl || !wideMq || (wideMq.matches && decomposing && !shor
 const shown2 = () => both() || mainTab === 'pattern';
 const shown3 = () => both() || mainTab === 'surface';
 const defaultTabOf = (model) => (model && model.kind === 'B' ? 'surface' : 'pattern');
+/** The famous orbifolds' sheet lies over the pattern, as it does on a phone: a strip at its edge is no sight of it.
+ *  (The ⓘ's card lets the pattern through, by his word of Sat 5 Dec 2026, 23:40, and hides nothing.) */
+function bookOver() {
+  const d = $('famous');
+  if (!d || !d.open) return false;
+  const p = stage2.getBoundingClientRect(), s = d.firstElementChild.getBoundingClientRect();
+  const w = Math.min(p.right, s.right) - Math.max(p.left, s.left), h = Math.min(p.bottom, s.bottom) - Math.max(p.top, s.top);
+  return w > 0 && h > 0 && w * h > 0.9 * p.width * p.height;
+}
 let tabForBad = false;
 function surfaceForBad() {
   if (!m || m.kind !== 'B' || mainTab !== 'pattern') return;
@@ -687,6 +692,18 @@ const invalidateLayouts = () => { disc.invalidateSize(); disc.invalidateRect(); 
 const redrawAll = () => { fluid.markDirty(); dirty2 = dirty3 = true; request(); };
 const onMq = (el, fn) => { if (el) (el.addEventListener ? el.addEventListener('change', fn) : el.addListener?.(fn)); };
 
+/** The pattern's round arrow stands in the row of keys; with both pictures up it stands on the pattern, as the figure's
+ *  stands on the figure: the two, equal and one over the other, could not be told apart there. */
+const resetEl = $('reset2'), patKeysEl = $('pat-keys');
+function standReset() {
+  const on = !!workEl && both(), home = on ? stage2 : patKeysEl;
+  if (!resetEl || !home || resetEl.parentElement === home) return;
+  const held = document.activeElement === resetEl;
+  home.append(resetEl);
+  resetEl.classList.toggle('on-stage', on); resetEl.classList.toggle('bar-key', !on);
+  if (held) resetEl.focus({ preventScroll: true });
+}
+
 function setMain(tab, quiet = false) {
   ensureGeoFresh();
   if (!workEl || (tab !== 'pattern' && tab !== 'surface')) return;
@@ -703,6 +720,7 @@ function setMain(tab, quiet = false) {
   if (barEl) barEl.dataset.main = tab;
   for (const b of document.querySelectorAll('.tab')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   slotMain.setAttribute('aria-labelledby', 'tab-' + tab);
+  rowKeys();
   if (!changed) return;
   const skipLog = pageFidelity.getSkipLog();
   if (skipLog && !quiet) { skipLog.onViewChange('tab'); skipLog.recordEvent('tab', { from: prevTab, to: tab }); }
@@ -713,8 +731,34 @@ function setMain(tab, quiet = false) {
   if (!shown3()) stage.stop();
   invalidateLayouts();
   if (shown2() && paneBridge.stale) { paneBridge.stale = false; paneBuild(false, true); }
+  playCtrl.sightChanged();                                        // (Play waits while the pattern is away, and goes on when it is back)
   redrawAll();
   if (!quiet) address();
+}
+
+/** The Surface alone is in front: its figure, Unfold or Zip it up. */
+const figureAlone = () => !both() && mainTab === 'surface';
+/** The figure, or the patch of Zip it up, as it stands when it is opened. (Unfold is seen through the figure's camera.) */
+const resetFigure = () => { if (zipView && zipView.isOpen()) zipView.resetView(); else stage.resetView(); };
+/**
+ * The keys beside the field are those of the picture in front, each in its one place. His words of Fri 11 Dec 2026,
+ * 16:40, of the Surface: "The pattern visualization has a play, reload, and full screen. I think I should still have
+ * the same, three buttons. the reload one just puts it in the standard location." So over the figure the round arrow
+ * stands where the pattern's stands and puts the figure back; the one in the figure's corner, which it was until then,
+ * is there only while both pictures are up and each has its own. What Play is to do over a figure is his to say: it
+ * is not there, and its place is kept, so that no key moves.
+ */
+const rowSays = {};
+function rowKeys() {
+  const keys = $('pat-keys'), back = $('reset2'), own = $('reset3'), fig = figureAlone();
+  if (!keys || !back || !own) return;
+  if (!rowSays.pattern) { rowSays.pattern = [back.getAttribute('aria-label'), back.title, keys.getAttribute('aria-label')]; rowSays.surface = [own.getAttribute('aria-label'), own.title, 'The surface']; }
+  keys.style.display = fig ? 'inline-flex' : ''; keys.style.visibility = fig ? 'hidden' : '';
+  back.style.visibility = fig ? 'visible' : '';
+  const [label, title, group] = rowSays[fig ? 'surface' : 'pattern'];
+  back.setAttribute('aria-label', label); back.title = title;
+  keys.setAttribute('aria-label', group);                                    // (the keys' group, as a reader of the screen is told it)
+  own.hidden = !both();
 }
 
 let cuffSet = false;
@@ -729,6 +773,7 @@ function setDecompose(on, quiet = false) {
   if (!changed) return;
   if (on && workEl) closeGuests();
   setToy(toyDue(), { quiet: true });
+  standReset();
   fidelity.suppress(450);
   const skipLog = pageFidelity.getSkipLog();
   if (skipLog && !quiet) skipLog.recordEvent('decompose', { to: on ? 'on' : 'off' });
@@ -736,6 +781,7 @@ function setDecompose(on, quiet = false) {
   if (on) stopPlay();
   tagsSeeded = false;
   disc.resetNames();
+  rowKeys();
   if (about) about.refresh();
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
   invalidateLayouts();
@@ -795,7 +841,7 @@ function zipUp(at = 0, quiet = false) {
   closePrintMenu(false); closeViewsNote(false);
   if (unfView && unfView.isOpen()) hushed(() => unfView.close({ focus: false, now: true }));
   guestStage(quiet);
-  if (!zipView) zipView = createZipView({ root, host: stage3El, stageEl: $('zip-stage'), canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), back: $('zip-back'), next: $('zip-next'), backDot: $('zip-back-dot'), nextDot: $('zip-next-dot'), scrub: $('zip-scrub'), range: $('zip-range'), ticks: $('zip-ticks'), count: $('zip-count'), help: $('zip-help'), pop: $('zip-pop'), more: $('zip-more'), key: zipOpenBtn, under: [$('c3'), $('labels3')] }, { isDark, onChange: () => { syncZipKey(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
+  if (!zipView) zipView = createZipView({ root, host: stage3El, bar: decBtn ? decBtn.parentElement : null, stageEl: $('zip-stage'), canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), back: $('zip-back'), next: $('zip-next'), backDot: $('zip-back-dot'), nextDot: $('zip-next-dot'), scrub: $('zip-scrub'), range: $('zip-range'), ticks: $('zip-ticks'), count: $('zip-count'), help: $('zip-help'), pop: $('zip-pop'), more: $('zip-more'), key: zipOpenBtn, under: [$('c3'), $('labels3')] }, { isDark, onChange: () => { syncZipKey(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
   const patch = patchOf(feats);
   zipView.open(patch, { name: describe(sigOf(m)).name, at, link: linkOf(patch), from: zipOpenBtn });
   const skipLog = pageFidelity.getSkipLog();
@@ -908,7 +954,6 @@ function setInfo(on, quiet = false, token = null) {
   if (infoBtn) infoBtn.setAttribute('aria-expanded', String(about.isOpen()));
 }
 
-function hush() { $('hint3').dataset.off = '1'; }
 const hitAt = (p, unit) => { ensureScene(); const scNow = activeSphereChart(); const h = sc ? pick(m, { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit), m.kind === 'S' && scNow !== 'globe' && scNow !== 'projdisc') : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
 function fenceFlat() {
   if (isRosette(m)) { const h = disc.halfE(); return fence(m, h[0], h[1]); }
@@ -1212,22 +1257,22 @@ function cutName(id) {
   const c = cutsOf(m).find((q) => q.id === id), n = cutNo(id);
   return !c ? 'that cut' : c.o !== undefined ? `the handle's waist ${n}` : c.halfFunnel !== undefined ? `the half-funnel ${n}` : c.open ? `the funnel's cuff ${n}` : c.mir !== undefined ? `the mirror ${n}` : c.cross !== undefined ? `the crosscap ${n}` : c.arc !== undefined ? `the arc ${n}` : c.crown !== undefined || c.twoCrown ? `the crown's neck ${n}` : `cut ${n}`;
 }
-function showCut(id, auto = false) {
-  if (m.kind !== 'H' || (auto && playCtrl.getPlay() && playCtrl.getPlay().kind === 'go')) return;
+function showCut(id) {
+  if (m.kind !== 'H') return;
   finishMoves(); glide = null; stopPlay();
-  if (!auto) slid = null;
+  slid = null;
   ensureScene();
   const of = (list) => list.filter((l) => String(l.c) === String(id));
   let lines = sc ? of(sc.lines) : [];
   if (!lines.length) lines = of(scene(m, 7, { cache: false }).lines);
-  if (!lines.length) { say(auto ? `What <b>${cutName(id)}</b> moves is out of sight, and too far off to bring here: drag the pattern towards it.` : `No line of ${cutName(id)} is within reach of the picture here: drag the pattern towards it.`, 'warn'); return; }
+  if (!lines.length) { say(`No line of ${cutName(id)} is within reach of the picture here: drag the pattern towards it.`, 'warn'); return; }
   let best = lines[0];
   for (const l of lines) if (Math.abs(l.n[2]) < Math.abs(best.n[2])) best = l;
   const foot = footOn(ORIGIN, best.n), d = dist(ORIGIN, foot) - 0.002;
   const name = cutName(id), Name = name[0].toUpperCase() + name.slice(1);
-  if (!(d > 1e-3)) { if (!auto) say(`<b>${Name}</b> runs through the middle of the pattern already.`); return; }
-  glide = { id, auto, p: foot, b: pointOn(frameToward(foot, ORIGIN), d), e: 0, t0: 0 };
-  if (auto) { slid = id; say(''); say(); } else { slid = null; say(`<b>${Name}</b> runs through the middle of the pattern now: its sliders move the side across it.`); }
+  if (!(d > 1e-3)) { say(`<b>${Name}</b> runs through the middle of the pattern already.`); return; }
+  glide = { id, p: foot, b: pointOn(frameToward(foot, ORIGIN), d), e: 0, t0: 0 };
+  say(`<b>${Name}</b> runs through the middle of the pattern now: its sliders move the side across it.`);
   if (still) stepGlide(Infinity);
   request();
 }
@@ -1314,7 +1359,7 @@ function playable(p, unit) {
 const playCtrl = createPlayController({
   deferPlay: (fn) => later('play.steps', fn, 0.35),
   getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => activeSphereChart(), activeEuclidChart, getUhpAngle: () => uhpAngle,
-  getWeave: () => wv, getWeaveOpts: () => WEAVE, isFluidy: fluidy, isRosette, isFrieze, isShown2: shown2,
+  getWeave: () => wv, getWeaveOpts: () => WEAVE, isFluidy: fluidy, isRosette, isFrieze, isShown2: shown2, isCovered: bookOver,
   isDecomposing: () => decomposing, isStill: () => still, isInTick: () => inTick, getDisc: () => disc,
   getPaneState: () => ({ paneOn: paneBridge.on, paneB: paneBridge.B, setPaneB: (v) => { paneBridge.B = v; } }),
   getSlideUntil: () => slideUntil, getGone: () => gone, resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; clocksCamAnew(); }, resetHome: () => { home = ORIGIN.slice(); },
@@ -1377,13 +1422,14 @@ function movedInSight(before, cones) {
   return false;
 }
 // A slider of a cut whose line is at the rim of the pattern shows nothing there. The page used to slide the pattern
-// to the cut by itself; since his note of Fri 11 Dec 2026, 21:59, it leaves the pattern where he put it and says
-// where the cut is: "when they start moving the twist of an angle, the pattern view automatically rotates the
-// center around it. Actually, don't do it automatically. I already have a centering button in there. So I want to
-// be able to twist different handles without moving the pattern location." (`slid`: the cut the line is about.)
+// to the cut by itself, with a line of words about it; since his notes of Fri 11 Dec 2026 it does neither. 21:59:
+// "when they start moving the twist of an angle, the pattern view automatically rotates the center around it.
+// Actually, don't do it automatically. I already have a centering button in there. So I want to be able to twist
+// different handles without moving the pattern location." 22:00: "removed the need to have this message ... so we can
+// get rid of that message." The centering button, the target on that cut's card, is lit (`slid`: the cut; syncFar).
 function hint(id, moved) {
   if (moved || glide || (sc && sc.lines.some((l) => String(l.c) === String(id) && Math.abs(l.n[2]) < 0.3))) return;
-  if (slid !== id) { slid = id; say(''); say(); }
+  if (slid !== id) { slid = id; sayAnew(); }
 }
 function ensureScene() {
   if (!m) return null;
@@ -1466,7 +1512,6 @@ function say(text = null, tone = '') {
     }
     syncDecOff();
   }
-  { const h3 = $('hint3'); if (h3 && stage.ok && h3.dataset.none !== (none ? '1' : '0')) h3.dataset.none = none ? '1' : '0'; }
   let nextSub;
   if (m.kind === 'B') nextSub = 'Bad orbifold: no constant-curvature tiling';
   else if (m.kind === 'S') {
@@ -1483,6 +1528,9 @@ function say(text = null, tone = '') {
   }
   else if (m.kind === 'E' && m.euclid) nextSub = m.st.rosette ? 'Rosette: rigid' : m.st.frieze ? 'Frieze strip: rigid' : cutsOf(m).length ? 'Flat orbifold: adjust its shape on the card' : 'Flat orbifold: rigid';
   else if (m.kind === 'H' && (m.st.mirrorDouble || m.st.elementary)) nextSub = cutsOf(m).length ? 'Adjust the shape on the cards' : 'Rigid mirror polygon: nothing to cut';
+  // (what to tap is said here and nowhere else: beside the features' own buttons, in both panes, and it goes on to the
+  //  next step. A line on the figure, the status line's tail, the empty place of the cards and the scissors' own name
+  //  said it as well)
   else if (sel.length === 0) nextSub = made >= total ? (total ? '' : 'One pair of pants: nothing to cut') : 'Tap two features';
   else if (sel.length === 1) nextSub = `<b>${label(sel[0])}</b> · ${made >= total ? 'nothing is left to cut' : 'tap another'}`;
   else if (pv && pv.ok) nextSub = `<b>${label(sel[0])}</b> + <b>${label(sel[1])}</b> · the cut round them is ${pv.len.toFixed(2)} long`;
@@ -1513,11 +1561,9 @@ function say(text = null, tone = '') {
       const F = m.st.F || 0, Bm = B - F;
       const list = [H ? (H > 1 ? H + ' handles' : 'a handle') : '', points, F ? (F > 1 ? F + ' open funnels' : 'an open funnel') : '', Bm ? (Bm > 1 ? Bm + ' mirrors' : 'a mirror') : '', X ? (X > 1 ? X + ' crosscaps' : 'a crosscap') : ''].filter(Boolean).join(', ');
       const what = H || B || X ? `${list[0].toUpperCase() + list.slice(1)}: ${feats.length} features${H ? ', each handle open at its waist' : ''}` : `A sphere with ${points}`;
-      const slidName = slid !== null ? cutName(slid) : '';
-      nextStatus = (slid !== null ? `<b>${slidName[0].toUpperCase() + slidName.slice(1)}</b> is at the rim of the pattern, where its sliders show nothing: the target on its card brings it to the middle.`
-        : total === 0 ? (H || B || X ? 'Three features make a single pair of pants: there is nothing to cut. The numbers on the cards belong to the features themselves.' : nCusp ? `A sphere with ${points}: three features make a single pair of pants. It is rigid, and there is nothing to cut.` : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
-          : made === total ? ''
-            : what + (m.kind === 'E' ? ' — flat torus: Length scales one handle, Twist shears it' : made ? ` — ${made} of ${total} cuts made` : ' — tap two features and Cut')) + printNote;
+      nextStatus = (total === 0 ? (H || B || X ? 'Three features make a single pair of pants: there is nothing to cut. The numbers on the cards belong to the features themselves.' : nCusp ? `A sphere with ${points}: three features make a single pair of pants. It is rigid, and there is nothing to cut.` : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
+        : made === total ? ''
+          : what + (m.kind === 'E' ? ' — flat torus: Length scales one handle, Twist shears it' : made ? ` — ${made} of ${total} cuts made` : '')) + printNote;
     }
     if (statusHtml !== nextStatus) {
       statusHtml = nextStatus;
@@ -1529,10 +1575,13 @@ function say(text = null, tone = '') {
   if (statusAuto !== nextAuto) { statusAuto = nextAuto; st.dataset.auto = nextAuto; }
   syncFar();
 }
+/** What the page says by itself, said anew: a line about one cut (showCut) goes with it. */
+function sayAnew() { if (statusAuto === '0') say(''); say(); }
 /**
  * The target on the card of the cut whose sliders show nothing here (`slid`) is lit while that is so, and flashes
- * when it begins: the eye is led to the key that brings the cut to the middle. (When the page first only said so,
- * he read the still picture as a fault: Mon 30 Nov 2026, "moving the 2 controls doesn't seem to do anything".)
+ * when it begins: the eye is led to the key that brings the cut to the middle. It is the page's whole word on it: he
+ * read the still picture as a fault (Mon 30 Nov 2026, "moving the 2 controls doesn't seem to do anything"), and
+ * took the sentence away that then said where the cut is (Fri 11 Dec 2026, 22:00).
  */
 function syncFar() {
   if (typeof document === 'undefined') return;
@@ -1568,7 +1617,7 @@ function slide(change, id = null) {
   const sl = pageFidelity.getSkipLog();
   if (sl) sl.recordAction('slide');
   finishMoves();
-  if (glide && !(glide.auto && glide.id === id)) glide = null;
+  glide = null;
   if (slid !== null && slid !== id) slid = null;
   const had = pendingSlide;
   const needProbe = id !== null && m.kind === 'H' && probedSlideId !== id;
@@ -1673,7 +1722,7 @@ function fullAddress() {
     decomposing, aboutToken: about ? about.token() : '', toyAsked, toy,
     zipPos: zipView && zipView.isOpen() ? zipView.pos() : null,
     unfPos: unfView && unfView.isOpen() ? unfView.pos() : null,
-    playPath: playCtrl.getPath(), isPlayingGo: !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go'),
+    playPath: playCtrl.getPath(), isPlayingGo: playCtrl.isOn(),
     printPaused: playCtrl.isPrintPaused(),
     printTime: print.kind === 'clocks' ? clocksView.pausedAt() : fluid.getWaveTime(),
   });
@@ -1695,7 +1744,7 @@ function address() {
 }
 function touch() { if (!addrTimer) addrTimer = setTimeout(address, 350); }
 function lookOf(hash, model) { return parseLookOf(hash, model, { prints: PRINTS, eye0: EYE0, flatChartOf, clampPatZoom, defaultTabOf }); }
-function openLook(model, hash) { const look = lookOf(hash, model); load(model, { look }); if (look.go) goOn(true); }
+function openLook(model, hash) { const look = lookOf(hash, model); load(model, { look }); if (look.go && !playCtrl.takeUp({})) address(); }
 
 const commaSizeCache = new Map();
 let commasBuiltFor = null, commasBuiltStyle = '';
@@ -1737,10 +1786,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   fidelity.suppress(450);
   pageFidelity.resetFidelityZoom(look && Number.isFinite(look.zoom) && look.zoom > 0 ? look.zoom : 1);
   const jetsWere = marksHis !== null && !marksDefault();
-  const curPlay = playCtrl.getPlay();
-  const keepGo = !look && ((!!curPlay && curPlay.kind === 'go') || (keepField && playCtrl.isPausedForBad()));
-  const keepUntil = !look && curPlay && curPlay.kind === 'go' ? curPlay.until : Infinity;
-  const keepSpeed = !look && curPlay && curPlay.kind === 'go' && curPlay.customV ? curPlay.v : 0;
+  const keepGo = look ? null : playCtrl.asked();
   endStreak();
   if (typeof governor.resetForSwitch === 'function') governor.resetForSwitch();
   governor.resetWindow();
@@ -1839,8 +1885,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   say(); syncCards(); paneBuild(false, true);
   if (look && look.zip !== null) zipUp(look.zip, true); else if (zipView && zipView.isOpen()) hushed(() => zipView.close({ focus: false }));
   if (!(look && look.unf !== null && unfoldUp(look.unf, true)) && unfView && unfView.isOpen()) hushed(() => unfView.close({ focus: false }));
-  if (keepGo && m.kind !== 'B' && shown2() && !decomposing && !still) { playCtrl.setPausedForBad(false); goOn(true, keepUntil, keepSpeed); }
-  else { playCtrl.setPausedForBad(!!(keepGo && keepField && m.kind === 'B')); address(); dirty2 = dirty3 = true; request(); }
+  if (!(keepGo && playCtrl.takeUp(keepGo))) { address(); dirty2 = dirty3 = true; request(); }
   const skipLog = pageFidelity.getSkipLog();
   if (skipLog) skipLog.onViewChange('orbifold');
   if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
@@ -1994,6 +2039,15 @@ catalogUI = createCatalogAndBook({
   getSkipLog: () => pageFidelity.getSkipLog(), load, surfaceForBad, closePrintMenu, closeViewsNote, hostFoot,
 });
 bookWalks = catalogUI.bookWalks;
+{
+  // (Play asks what is in sight when the book has come up, when it is put away, and when the window changes under it)
+  const book = $('famous'), look = () => playCtrl.sightChanged();
+  if (book) {
+    book.addEventListener('animationend', (ev) => { if (ev.target === book.firstElementChild) look(); });
+    book.addEventListener('close', look);
+    window.addEventListener('resize', () => { if (book.open) look(); }, { passive: true });
+  }
+}
 
 about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about-back'), close: $('about-close'), body: $('about-body') }, {
   current: aboutNow, canShow: (id) => !!sigOfCard(id),
@@ -2010,7 +2064,7 @@ about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about
 }) : null;
 
 installSigFieldAndPad({ $, getModel: () => m, load, surfaceForBad, playCtrl, hostFoot });
-const pathUI = installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, hush });
+const pathUI = installPathPop({ $, still, playCtrl, fullAddress, framed, FULL });
 const getPenHover = installPenHover({ $, rootEl, stage2, p2El });
 
 function theme() {
@@ -2040,7 +2094,7 @@ const inputUI = installPageInputListeners({
   getPaneBridge: () => paneBridge, getPlayCtrl: () => playCtrl, getGovernor: () => governor,
   getZipView: () => zipView, getUnfView: () => unfView, getAbout: () => about, getFamous: () => catalogUI.famous,
   isDecomposing: () => decomposing, isBoth: both, isShown2: shown2, isShown3: shown3, getMainTab: () => mainTab,
-  isToy: () => toy, cardsAreTabs, setOpenCut: (v) => { openCut = v; }, syncOpen, hitAt, playable, choose, cutNow, setMarks, marksOn, load, centre,
+  isToy: () => toy, cardsAreTabs, setOpenCut: (v) => { openCut = v; }, syncOpen, hitAt, playable, choose, cutNow, setMarks, marksOn, load, centre, figureAlone, resetFigure,
   movePattern, settleAll, panePush, refreshPreview, address, handOnPlay, unslide, clearGlide: () => { glide = null; },
   setGoCaught: (v) => { goCaught = v; }, setMain, setDecompose, setInfo, zipUp, unfoldUp,
   bookWalks: () => bookWalks(), bookGo: catalogUI.bookGo, infoUp, fullAddress, flatChartOf, activeChart, setChart,
@@ -2070,6 +2124,8 @@ loop.bindVisibility(document, {
 pageFidelity.initScreenWatch();
 { const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); toyAsked = asked === true; setToy(toyDue(), { quiet: true }); }
 onMq(phoneMq, () => setToy(toyDue(), { quiet: true }));
+rowKeys();
+for (const q of [wideMq, shortSideMq]) onMq(q, () => { standReset(); rowKeys(); });
 if (jetsLike(printWant) && !chainGl) printWant = 'chain';
 {
   let d = null;
@@ -2079,7 +2135,7 @@ if (jetsLike(printWant) && !chainGl) printWant = 'chain';
   if (!loaded) load(makeModel([3, 3, 3, 3]));
 }
 sizeLatencyCanvas(); fitMain(); theme(); coiCtrl.init();
-if (!stage.ok) { $('hint3').classList.remove('dec-only'); $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.'; }
+if (!stage.ok) { $('hint3').hidden = false; $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.'; }
 
 // (This page reports as a page of its own. His words, Fri 11 Dec 2026: "Yes, the report Orbiflow has a page of its
 //  own, so the collector can link to it." The Fenchel–Nielsen page of animated-groups-fable reports as 'cut'; a
@@ -2091,6 +2147,9 @@ pageFidelity.initTelemetry({
   perf,
   loop,
   cardsEl: $('cards'),
+  newBuildBtn: $('new-build'),
+  beforeLeave: () => { flushSlide(false); address(); },
+  handAt: () => (activeAllPtrs.size > 0 ? performance.now() : lastInputAt),
   getCatalogOpenSnap: () => (catalogUI.famous && catalogUI.famous.isOpen() && typeof catalogUI.famous.summary === 'function' ? catalogUI.famous.summary() : null),
   getUiFlags: () => ({
     mainTab, framedElsewhere: FRAMED_ELSEWHERE, marksOn: marksOn(), full: chromeUI.isFull(),

@@ -249,7 +249,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         pattern = true;
         const T = mapTiling(scene, state.tile);
         setPaper(0, look, 1);
-        if (loaded !== T) { R.setSurface({ positions: T.pos, indices: T.tri, uv: T.uv, fade: T.fade || null }); loaded = T; } else R.updatePositions(T.pos);
+        if (loaded !== T) { R.setSurface({ positions: T.pos, indices: T.tri, uv: T.uv, fade: T.fade || null, round: T.round || null }); loaded = T; } else R.updatePositions(T.pos);
         R.setLines(tilingLines(scene, state.tile, k, look));
         pos = T.pos; n = T.pos.length / 3; own = T.frame;
       } else {

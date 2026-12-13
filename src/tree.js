@@ -40,6 +40,8 @@ export function isHyperbolic(orders, H = 0, B = 0, F = 0, X = 0, halfFunnels = 0
   return false;
 }
 export const areaOf = (orders, H = 0, B = 0, X = 0, halfFunnels = 0) => 2 * Math.PI * deficit(orders, H, B, X, halfFunnels);
+/** The area of one copy of a surface, the plane's own unit: the smaller it is, the more of them a picture holds. */
+export const areaOfState = (st) => areaOf(st.orders || [], st.H || 0, Array.from({ length: st.B || 0 }, (_, k) => ((st.crowns || [])[k] ? st.crowns[k].corners.map((j) => st.corners[j]) : [])), st.X || 0, st.halfFunnels || 0);
 export const WAIST0 = 2.0, HIDDEN0 = 3.6;
 export const MIRROR0 = 2.4, NECK0 = 2.4, ARC0 = 2.4, CROSS0 = 2.4;
 export const FUNNEL0 = 2.4;
@@ -1273,6 +1275,9 @@ export function createIncrementalTiler() {
   let prevEpoch = 0;
   let prevFrustum = null;
   let travelDist = 0;
+  // (the number of the anchor the tiles are laid from: whoever keeps anything in its coordinates, as the scene keeps
+  // its marks (pattern.js), asks this before using them, because the walk that moved the anchor may have been another's)
+  let anchorNo = 0;
   let maxHexR = 0;
   const relView = new Float64Array(9);
   const stepMat = new Float64Array(9);
@@ -1372,6 +1377,7 @@ export function createIncrementalTiler() {
     const start = tileHere(geo) || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
     walk(geo, start, R, max, needM, activeSet, active, uf);
     if (!geo.cam) geo.cam = I3.slice();
+    anchorNo++;
     anchorCam = geo.cam.slice();
     prevCam = anchorCam.slice();
     anchorRel = relViewIn ? relViewIn.slice() : I3.slice();
@@ -1561,6 +1567,7 @@ export function createIncrementalTiler() {
     spareSet = activeSet;
     activeSet = job.set;
     active = job.list;
+    anchorNo++;
     anchorCam = job.cam;
     RRef = job.R;
     relView.set(rel);
@@ -2001,7 +2008,7 @@ export function createIncrementalTiler() {
     return { tiles: out, rebuilt: false, swapped, reused: reusedCount, added: addedCount, evicted: evictedCount, relView };
   }
 
-  return { update, reset, fullRebuild, makeAhead, dropAhead };
+  return { update, reset, fullRebuild, makeAhead, dropAhead, get anchorNo() { return anchorNo; } };
 }
 
 /**

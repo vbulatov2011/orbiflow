@@ -43,6 +43,8 @@ defineFlag('commas.glRest', true, { desc: 'Render Commas/Scrolls/Pinwheels in We
 
 defineKnob('chain.blurTaps', [12, 8, 6], 12);
 defineKnob('chain.blurPasses', [2, 1], 2);
+/** Whether the governor has taken the quality down: the globe then holds its picture at a smaller size (sphere-gl.js). */
+const lowTierNow = () => (knob('chain.blurTaps') || 12) < 12;
 
 /** Lightweight async WebGL2 GPU timer + compile/FBO counter tracker for non-fluid WebGL2 renderers. */
 export function createChainGpuTimer(gl, opts = {}) {
@@ -421,7 +423,7 @@ export function createChainGL(overlayCanvas) {
     lastPreparedW = wPx; lastPreparedH = hPx; lastPreparedDpr = dpr;
     clearAnchor();
     poolDpr = dpr;
-    const maxSide = Math.max(1, wPx, hPx), blurCap = blurCapOf(wPx, hPx), tier0Cap = tier0BlurCapOf(wPx, hPx);
+    const maxSide = Math.max(1, wPx, hPx), blurCap = blurCapOf(wPx, hPx, dpr), tier0Cap = tier0BlurCapOf(wPx, hPx);
     blurScales = DRS_TIERS.map((_, i) => tierScaleOf(i, dpr, i === 0 ? tier0Cap : blurCap));
     sharpScales = DRS_TIERS.map((_, i) => tierScaleOf(i, dpr));
     if (flowBlur && flowBlur.prepareTiers) flowBlur.prepareTiers(wPx, hPx, blurScales, Math.round(tier0Cap * maxSide));
@@ -1284,7 +1286,7 @@ export function createChainGL(overlayCanvas) {
     const fboDpr = dpr * (targetW / wPx), chartRpx = isEuclid ? scaleE : G.Rpx;
     Object.assign(sceneParams, {
       W, H, targetW, targetH, fboDpr, G, isEuclid, sharpLinear: false,
-      ground, edge, dark, ribbon, collar, byF, rims, colors, selC, selK, n,
+      ground, edge, dark, ribbon, collar, byF, rims, colors, selC, selK, litBands: null, n,
       cones, mark, ink, mirrorInk, funnels, orders, frames, markUnit,
       lines, segs, glides, ideal, weave, woven, gap, levelGap, commas,
       scaleE, zoom, lod, sceneR, useBlur, travel,
@@ -1384,7 +1386,7 @@ export function createChainGL(overlayCanvas) {
       edge: opts.edge || (opts.dark ? '#111817' : '#1d1d24'),
       dark: !!opts.dark, ribbon: opts.ribbon || 0.075, collar, byF,
       rims: opts.rims !== undefined ? opts.rims : (scOpt && scOpt.rims) || null,
-      colors, selC: opts.selC || EMPTY_SET, selK: opts.selK || null, n,
+      colors, selC: opts.selC || EMPTY_SET, selK: opts.selK || null, litBands: opts.litBands || null, n,
       cones: opts.cones !== undefined ? opts.cones : (scOpt && scOpt.cones) || null,
       mark: opts.mark || null, ink: opts.ink || null, mirrorInk: opts.mirrorInk || null,
       funnels: opts.funnels !== undefined ? opts.funnels : (scOpt && scOpt.funnels) || null,
@@ -1727,7 +1729,7 @@ export function createChainGL(overlayCanvas) {
       if (!spherePass) return false;
       const { W, H, dpr } = args;
       ensureCanvasActive(Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)));
-      const lowTier = (knob('chain.blurPasses') || 2) === 1;
+      const lowTier = lowTierNow();
       gpuTimer.beginFrame(Boolean(args && args.motion && args.motion.open > 0));
       let info = null;
       try { info = spherePass.render({ ...args, lowTier }); } finally { gpuTimer.endFrame(); }
@@ -1790,7 +1792,7 @@ export function createChainGL(overlayCanvas) {
     endGpuFrame: () => gpuTimer.endFrame(),
     getGpuMetrics: () => gpuTimer.getMetrics(),
     resetGpuMonitor: () => gpuTimer.resetTimer(),
-    warmSphereMarks: (args) => (spherePass && spherePass.warmMarks ? spherePass.warmMarks({ ...args, lowTier: (knob('chain.blurPasses') || 2) === 1 }) : false),
+    warmSphereMarks: (args) => (spherePass && spherePass.warmMarks ? spherePass.warmMarks({ ...args, lowTier: lowTierNow() }) : false),
     kickPixelProbe,
     pollPixelProbe,
     hasPixelProbePending: () => Boolean(probePending[0] || probePending[1]),
@@ -1801,7 +1803,7 @@ export function createChainGL(overlayCanvas) {
     redraw() {
       if (!active) return;
       if (lastSphereArgs && spherePass) {
-        if (spherePass.render({ ...lastSphereArgs, motion: null, lowTier: (knob('chain.blurPasses') || 2) === 1 })) drewDefaultFboThisFrame = true;
+        if (spherePass.render({ ...lastSphereArgs, motion: null, lowTier: lowTierNow() })) drewDefaultFboThisFrame = true;
         return;
       }
       if (lastArgs) drawFrame({ ...lastArgs, motion: null, lod: 0, drsTier: 0 });

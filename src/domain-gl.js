@@ -457,6 +457,20 @@ function computeHypBakeZoom(domain) {
   return Math.round(Math.min(5.5, Math.max(1.0, 0.94 / r)) * 4) / 4;
 }
 
+/** The fewest pixels the cell's picture may have for one of the screen's at the far end of the cell (farTexels). */
+export const FAR_TEXELS = 0.6;
+/**
+ * How many pixels of the cell's picture stand for one of the screen's at the cell's farthest finite corner, with that
+ * corner in the middle of the screen. The picture is the disc about the cell's own middle, and a disc makes things small
+ * toward its rim, by 1 − r². So a large cell is sharp about its middle and coarse at its ends: on seventeen 2s a
+ * sixteenth of a pixel, and the bands in the middle of his iPad were blocks and blurs (his note and picture of Sat 12 Dec
+ * 2026, 17:49: "The Voronoi diagram is super pixelated right now in the middle"). physRpx: the disc's radius, device px.
+ */
+export function farTexels(domain, bakeSize, physRpx) {
+  const r = domain && Number.isFinite(domain.rMaxP) ? Math.min(0.9999, Math.max(0, domain.rMaxP)) : 0;
+  return (0.5 * bakeSize * computeHypBakeZoom(domain) * (1 - r * r)) / Math.max(1, physRpx);
+}
+
 function resolveHypTargetRpx(opts, domain = null) {
   const hasColorSym = Boolean(
     (domain && domain.colorSym)
@@ -598,6 +612,13 @@ export function symCollarColors(domain, opts) {
   });
 }
 
+/**
+ * The chosen features whose bands have the yellow line round them, or null: where the picture has bands, the line lies
+ * under them (chain-gl-layers.js, drawRibbonsLayer), so it is painted into the picture of one cell with them. What else
+ * shows that a feature is chosen (its point, its cuff, its line) lies on top and is the pane's (disc-paint-2d.js).
+ */
+export const litBandsOf = (opts) => (opts && opts.collar && opts.collar.length && opts.selC && opts.selC.size ? opts.selC : null);
+
 export function buildDomainBakeKey(opts, domain, bakeSize, bakeZoom = 1.0) {
   const domKey = (domain && domain.key)
     || opts.domainKey
@@ -606,13 +627,14 @@ export function buildDomainBakeKey(opts, domain, bakeSize, bakeZoom = 1.0) {
   const orders = Array.isArray(opts.orders) ? opts.orders.map((v) => (Number.isFinite(v) ? v : 'inf')).join(',') : '';
   const markSet = opts.mark && opts.mark.size ? Array.from(opts.mark).sort((a, b) => a - b).join(',') : '';
   const markUnits = Array.isArray(opts.markUnit) ? opts.markUnit.map((v) => Number(v).toFixed(3)).join(',') : '';
+  const litBands = litBandsOf(opts), litTag = litBands ? '|lit=' + Array.from(litBands).sort((a, b) => a - b).join(',') : '';
   const theme = `${opts.dark ? 1 : 0}|${opts.ground || ''}|${opts.edge || ''}|${opts.ink || ''}|${opts.mirrorInk || ''}|${opts.marks === false ? 0 : 1}`;
   const pat = patternFingerprint(opts);
   const canonTag = opts.canonicalKey ? '|' + opts.canonicalKey : '';
   const rTag = ((opts.kind || 'H') === 'H' && opts && Number.isFinite(opts.Rpx) && opts.Rpx > 0)
     ? '|r=' + resolveHypTargetRpx(opts, domain)
     : '';
-  return `${domKey}|${opts.kind || 'H'}|sz=${bakeSize}|z=${Number(bakeZoom).toFixed(3)}|${theme}|c=${colors}|o=${orders}|m=${markSet}|mu=${markUnits}|${pat}${canonTag}${rTag}`;
+  return `${domKey}|${opts.kind || 'H'}|sz=${bakeSize}|z=${Number(bakeZoom).toFixed(3)}|${theme}|c=${colors}|o=${orders}|m=${markSet}|mu=${markUnits}${litTag}|${pat}${canonTag}${rTag}`;
 }
 
 /**
@@ -932,6 +954,7 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
       woven: false,
       selC: new Set(),
       selK: new Set(),
+      litBands: litBandsOf(opts),
       cones: opts.marks === false ? [] : raw.cones,
       lines: opts.marks === false ? [] : raw.lines,
       segs: opts.marks === false ? [] : raw.segs,
@@ -1084,6 +1107,7 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
     woven: false,
     selC: new Set(),
     selK: new Set(),
+    litBands: litBandsOf(opts),
     cones: conesShown,
     lines: linesShown,
     segs: segsShown,
@@ -1382,7 +1406,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       const dom = resolveDomain(opts);
       const bz = computeHypBakeZoom(dom);
       const physRpx = G.Rpx * dpr;
-      return 0.5 * bakeSize * bz >= 0.94 * physRpx;
+      return 0.5 * bakeSize * bz >= 0.94 * physRpx && farTexels(dom, bakeSize, physRpx) >= FAR_TEXELS;
     }
     if (opts.kind === 'E') {
       const dom = resolveDomain(opts);
@@ -1392,6 +1416,14 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       return bakeScaleE >= 0.94 * scaleE * dpr;
     }
     return true;
+  }
+
+  /** Whether the cell is so large that its picture is too coarse at its ends already at zoom 1, in any chart. */
+  function isCoarse(opts) {
+    if (!opts || opts.kind !== 'H' || !(opts.Rpx > 0)) return false;
+    const dpr = opts.dpr || (typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1);
+    const z = Number.isFinite(opts.zoom) && opts.zoom > 0 ? opts.zoom : 1, dom = resolveDomain(opts);
+    return !!dom && farTexels(dom, resolvedBakeSize(opts), (opts.Rpx / z) * dpr) < FAR_TEXELS;
   }
 
   function beginDomainDrawState(fbo, w, h, clearTarget, tex) {
@@ -1819,6 +1851,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     isReady: () => ready && !lost,
     canRender,
     isCrisp,
+    isCoarse,
     warm,
     render,
     invalidateCache: () => { cache.clear(); domainMemo.clear(); wallDomain = null; },

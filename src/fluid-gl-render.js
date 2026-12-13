@@ -17,6 +17,7 @@ import {
   computeHypChildPlan,
   computeSphereChildPlan,
   computeViewportPptGrid,
+  movingScale,
 } from './fluid-quality.js';
 import { so21StepToPSU, genLog, psuMaxTravel, eLog, eMaxTravelPx, buildPlaneLattice } from './vendor/motion/motion-60hz.js';
 import { FLOW_MAX_TAPS } from './chain-gl-shaders.js';
@@ -610,14 +611,16 @@ function bindInkBasis(gl, u, basis) {
   if (u.uInkInv != null) gl.uniformMatrix3fv(u.uInkInv, false, basis.Minv);
 }
 
-function bindCuspDisplay(gl, cuspGL, u, hasCusps, show = true) {
+function bindCuspDisplay(ctx, u, hasCusps, show = true) {
+  const { gl, veil } = ctx;
   if (hasCusps && show) {
-    cuspGL.bindForDisplay(u, 0);
+    ctx.cuspGL.bindForDisplay(u, 0);
   } else {
-    if (u.uCuspCount != null) gl.uniform1i(u.uCuspCount, 0);
+    const veiled = veil.on();
+    if (u.uCuspCount != null) gl.uniform1i(u.uCuspCount, veiled ? -1 : 0);
     for (let i = 0; i < CUSP_DYE_UNIFORMS.length; i++) {
       const name = CUSP_DYE_UNIFORMS[i];
-      if (u[name] != null) gl.uniform1i(u[name], 0);
+      if (u[name] != null) gl.uniform1i(u[name], veiled && i === 0 ? veil.attach(gl, 1) : 0);
     }
   }
 }
@@ -1590,7 +1593,7 @@ function bindCommonDisplayHUniforms(ctx, frame, u, shownDyeFbo, meshMode, meshR,
   if (u.uMsCascade != null) gl.uniform1f(u.uMsCascade, ctx.multiscale ? 1.0 : 0.0);
   if (u.uSimTime != null) gl.uniform1f(u.uSimTime, ctx.simTime);
   if (u.uDyeOnly != null) gl.uniform1i(u.uDyeOnly, ctx.dyeOnly ? 1 : 0);
-  bindCuspDisplay(gl, ctx.cuspGL, u, hasCusps, showCusps);
+  bindCuspDisplay(ctx, u, hasCusps, showCusps);
   bindHypChildDisplay(ctx, u, hypChildOn, nTaps, mAlphaR, activePlay);
 }
 
@@ -1659,6 +1662,9 @@ export function renderHyperbolicShutterComposite(
   // and smooth restoration at rest without any pixel-intensity discontinuity.
   const baseW = Math.max(64, Math.round(wPx * baseShutScale));
   const baseH = Math.max(64, Math.round(hPx * baseShutScale));
+  if (frame.leastShutScale < 1 && flowX) {
+    ctx.curShutScale = movingScale(flowTravelPx * (stepOpen / Math.max(1e-6, shutOpen)) * curDpr, frame.leastShutScale);
+  }
   const curShutScale = ctx.curShutScale;
   const shutW = Math.max(64, Math.min(baseW, Math.round(wPx * curShutScale)));
   const shutH = Math.max(64, Math.min(baseH, Math.round(hPx * curShutScale)));
@@ -1856,6 +1862,8 @@ export function finishTwoDRender(ctx, frame, out) {
     if (ctx.renderCount >= 1 && (!shutSharpFbo || !shutTmpFbo || shutSharpFbo.w < wPx || shutSharpFbo.h < hPx)) {
       ctx.ensureShutFbos(Math.max(64, wPx), Math.max(64, hPx));
     }
+  } else if (ctx.renderCount >= 3 && typeof ctx.stageOnePending === 'function') {
+    ctx.stageOnePending();
   }
   const filterName = useBilinear ? 'bilinear' : 'catmull';
   const effBloom = out.bloomActive ? bloomLevels : 0;

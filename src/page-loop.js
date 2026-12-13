@@ -12,7 +12,7 @@ import { pose, capOf, retarget, mix } from './figure.js';
 import { PEIRCE_TILE, PEIRCE_PERIOD, isSphereDiscChart } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { I3, apply } from './hyp.js';
-import { keyOf } from './tree.js';
+import { keyOf, areaOfState } from './tree.js';
 import { genLog, genIsZero, psuMaxTravel, buildPlaneLattice, eI, eMul, eLog, eIsId } from './vendor/motion/motion-60hz.js';
 import { psuI, psuMul, psuInv } from './vendor/psu.js';
 import { rampedMotion } from './chain-gl-geom.js';
@@ -346,8 +346,9 @@ export function createPageLoop(deps) {
   }
   function tilerNeedsSync() {
     const m = getModel();
-    if (!m || m !== tilerSync.model || m.kind !== 'H' || m.st.elementary || !m.geo || !m.geo.cam || !m._tiler) return false;
-    if ((m.geo.camEpoch || 0) !== tilerSync.epoch) return true;
+    if (!m || m !== tilerSync.model || m.kind !== 'H' || m.st.elementary || !m.geo || !m._tiler) return false;
+    if ((m.geo.camEpoch || 0) !== tilerSync.epoch) return true;                   // (Centre too, which lets the camera go: the list is made again at rest, before the next motion wants it)
+    if (!m.geo.cam) return false;
     const p = tilerSync.cam, c = m.geo.cam;
     if (!p) return true;
     return (p[8] * c[8] - p[6] * c[6] - p[7] * c[7]) > TILER_SYNC_COSH;
@@ -833,8 +834,11 @@ export function createPageLoop(deps) {
     } : null;
     const domainGLSupported = !!(domProbeOpts && disc.canUseDomainGL(domProbeOpts));
     const isDomainGLCrisp = !!(domainGLSupported && disc.isDomainGLCrisp && disc.isDomainGLCrisp(domProbeOpts));
-    const hasRingOrderRest = !!(marksOn() && feats.some((x) => (x.kind === 'cone' || x.kind === 'corner') && isRingOrder(x.order)));
-    const hasElemRungsRest = !!(m.kind === 'H' && m.st && m.st.elementary && marksOn());
+    // (the number in the ring of an order of 10 or more, and the ticks across the waist of a surface with two ends:
+    // the pane lays them over the picture at rest, and the folding painter has neither in its picture of one cell. So
+    // the pane needs the list of their places, at every rest)
+    const ringsAtRest = !!(rest && marksOn() && feats.some((x) => (x.kind === 'cone' || x.kind === 'corner') && isRingOrder(x.order)));
+    const ticksAtRest = !!(rest && m.kind === 'H' && m.st && m.st.elementary && marksOn() && print.kind === 'chain');
     const allowFiguredRest = !(rest && figured(print.kind) && !flag('commas.glRest'));
     // (a colour symmetry, color-sym.js: the folding painter is the one that knows which triangle shows which
     // permutation of the inks. So it paints the pattern at every zoom and at rest too: where its picture of the
@@ -842,17 +846,35 @@ export function createPageLoop(deps) {
     // painter took over there, and the colouring went out as the zoom came in.)
     const symPainted = !!(m.kind === 'H' && m.st && m.st.colorSym);
     const zoomStretchedDom = !isDomainGLCrisp && !symPainted && ((m.kind === 'H' && chartNow !== 'uhp') || (m.kind === 'E' && activeEuclidChart() === 'plane'));
-    // On the half-plane the folded texture magnifies the lines near
-    // the top, while direct drawing caps them at a fixed screen width.
-    // Keep one painter across Play, its last exposure and the idle draw.
-    // Half-plane marks are not baked, so draw those views directly.
+    // ONE PAINTER FOR THE PICTURE AT REST AND IN MOTION: the two do not draw one thickness (a band is held to 11 px on
+    // the screen by the one, and in the cell's own picture by the other), so wherever one took over from the other the
+    // bands, the marks and the outlines changed. Until Sat 12 Dec 2026 the folding one drew every motion and the other
+    // one the rest: with the scissors on (since Thu 10 Dec: 4 to 28 % of the picture changed as a hand came down and
+    // again when it let go, and the chosen features lost their yellow line meanwhile), and with them off where an
+    // order is 10 or more (5 to 10 %) and on the surfaces with two ends (1 %). Now the folding one draws both wherever
+    // it is sharp enough for rest.
+    // Except with the scissors on where there is a cut, seen or not yet: a slider makes a new surface at every step, too
+    // fast for an atlas of its cell, so the other painter draws a slider's way, and with it the rest before and after
+    // and every drag. It costs no more there (the copies are walked at each frame for their names), but for the prints
+    // with figures on the few smallest mirror surfaces (*2223, 2*23 and their like), where it draws so many that the
+    // folding one keeps them, in the charts where that one draws the rest too.
+    // And except where the cell is so large that its picture is coarse at the cell's ends (domain-gl.js, farTexels): the
+    // other painter draws such a surface always. It has few copies in the picture.
+    const cellTooLarge = !!(domainGLSupported && m.kind === 'H' && !symPainted && disc.isDomainGLCoarse && disc.isDomainGLCoarse(domProbeOpts));
+    const manyFigures = () => { const area = figured(print.kind) && chartNow !== 'uhp' ? areaOfState(m.st) : 0; return area > 0 && area < 1; };
+    const strandsOnly = cellTooLarge || (decomposing && (m.kind === 'E'
+      ? isWallpaper && activeEuclidChart() === 'plane'
+      : m.kind === 'H' && !symPainted && !!m.st.cuts && Object.keys(m.st.cuts).length > 0 && !manyFigures()));
+    // The Voronoi of the hyperbolic plane and of the flat one goes by one rule under Play, in its last exposure and at
+    // rest (n-1208-141348: "3333's Voronoi animation pops when paused"). On the half-plane the folding painter magnifies
+    // the lines near the top, where the other one caps them at a fixed width on the screen, and it has no marks there: so
+    // it draws the half-plane without marks, and the other one the half-plane with them.
     const steadyVoronoi = print.kind === 'chain' && (m.kind === 'H' || chartNow === 'plane');
-    const useDomainGLNow = domainGLSupported && (symPainted || (steadyVoronoi
-      ? !decomposing && !hasRingOrderRest && !hasElemRungsRest &&
-        (isDomainGLCrisp || (chartNow === 'uhp' && !marksOn()))
+    const useDomainGLNow = domainGLSupported && !strandsOnly && (symPainted || (steadyVoronoi
+      ? isDomainGLCrisp || (chartNow === 'uhp' && !marksOn())
       : (!rest && !zoomStretchedDom)
       || (movingOverlay && !zoomStretchedDom)
-      || (!decomposing && allowFiguredRest && isDomainGLCrisp && !hasRingOrderRest && !hasElemRungsRest)
+      || (allowFiguredRest && isDomainGLCrisp)
       || (m.kind === 'E' && activeEuclidChart() !== 'plane')
     ));
     const sharpAnchor = getSharpAnchor();
@@ -940,7 +962,7 @@ export function createPageLoop(deps) {
     for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
     for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);
     const needMarkUnitsNow = marksOn() || cones.size > 0 || active !== null;
-    const needOverlayScene = !!(decomposing || cones.size > 0 || cuts.size > 0 || active !== null || (sel.length === 2 && pv) || disc.fading());
+    const needOverlayScene = !!(decomposing || cones.size > 0 || cuts.size > 0 || active !== null || (sel.length === 2 && pv) || disc.fading() || ringsAtRest || ticksAtRest);
     const skippedSceneForDomain = useDomainGLNow && !needOverlayScene && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached));
     // Clocks walks its own tiles. An unmarked view needs no second walk
     // while its only labels are settled points already moved by disc.carry.
@@ -1131,7 +1153,7 @@ export function createPageLoop(deps) {
       const warmKey = anchorKey;
       if (draw2.warmedKey !== warmKey) {
         draw2.warmedKey = warmKey;
-        const warmOpts = domainGLSupported && !useDomainGLNow ? { ...drawOptsBase, motion: null, useDomainGL: true } : null;
+        const warmOpts = domainGLSupported && !useDomainGLNow && !strandsOnly ? { ...drawOptsBase, motion: null, useDomainGL: true } : null;
         setTimeout(() => {
           if (getModel() && draw2.warmedKey === warmKey && !disc.moving() && !getGlide() && !playCtrl.getPlay()) {
             try { if (disc.prepareGLTargets) disc.prepareGLTargets(); } catch { /* ignore */ }
@@ -1167,7 +1189,7 @@ export function createPageLoop(deps) {
       }
       const F = getFeats(), FA = getFeatAt(), decomposing = isDecomposing(), now3 = getNow3();
       stage.setCuff(decomposing, still || !getCuffSet()); setCuffSet(true);
-      stage.setPose(P, { color: (f) => RGB[f % RGB.length], name: (f) => (decomposing && F[f] ? F[f].name : ''), order: (f) => (F[f] ? F[f].order : 0), port: (key) => { const x = FA.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length] } : null; }, twisting: getTwisting(), selected, loop: loopCap, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1), guest: !!getGuestFrame() }, { defer: true });
+      stage.setPose(P, { color: (f) => RGB[f % RGB.length], name: (f) => (decomposing && F[f] ? F[f].name : ''), order: (f) => (F[f] ? F[f].order : 0), port: (key) => { const x = FA.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length], order: x.order } : null; }, twisting: getTwisting(), selected, loop: loopCap, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1), guest: !!getGuestFrame() }, { defer: true });
       const guestFrame = getGuestFrame();
       if (guestFrame) stage.frame(guestFrame.c, guestFrame.r, true, { defer: true, cut: true });
       else stage.frame(P.centre, P.radius, draw3First, { defer: true });

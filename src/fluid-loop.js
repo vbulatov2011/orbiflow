@@ -170,7 +170,7 @@ function paintPtDist(kind, a, b) {
  *   getProgramme()?   what the Jets' engine is fed while getPrintKind() says `jets`: `jets` (where there is none),
  *                     or `waves`, the Ripples print (waves.js), which has the Jets' place on the page and a renderer
  *                     of its own (waves-gl.js): the engine rests
- *   getDisc(), hush(), hitAt(p, unit), choose(item), promote(item)
+ *   getDisc(), hitAt(p, unit), choose(item), promote(item)
  *   onSetPrint(kind), onPaneOff(), request(reason?), perf?
  */
 export function createFluidLoop(deps) {
@@ -547,6 +547,8 @@ export function createFluidLoop(deps) {
   /** The copies and the returns of strokes that fall due by the Jets' clock are laid now (a few a step: stroke-round.js). */
   const feedBrushEchoes = dt => strokeRound.feed(jetClock, (s) => fluidGL.queueSplat(s), dt);
 
+  /** Two pieces of one surface in one shape, whatever assignment each is for (domainShapeKey has the assignment's number in it). */
+  const sameShapeH = (a, b) => !!(a && b && a.kind === 'H' && b.kind === 'H' && String(a.key).replace(/#tc\d+/, '') === String(b.key).replace(/#tc\d+/, ''));
   const computeRemapH = (prevDom, nextDom, oldPic, newPic = null, m = null) => {
     if (!prevDom || prevDom.kind !== 'H' || !nextDom || nextDom.kind !== 'H' || !oldPic || !oldPic.M) return null;
     const np = newPic || (m ? picToDomMatrix(m, nextDom) : null);
@@ -711,7 +713,11 @@ export function createFluidLoop(deps) {
       const prev = fluidDomain;
       const next = buildFluidDomain(m);
       if (!next) return resetDomainEmpty(nextKey);
-      const remapM = preserve ? computeRemapH(prev, next, effectiveOldPicToDom, null, m) : null;
+      // (another assignment on the same surface, "Time + Color": its piece may have a middle of its own, fluid-domain.js,
+      // openDomainH, and the view may stand on another of the last piece's copies. So the ink goes over through the picture
+      // as it stands. Taken over in the pieces' own coordinates, a press on fff or o∞ put another picture up in one frame)
+      const stood = effectiveOldPicToDom || (preserve && sameShapeH(prev, next) ? picToDomMatrix(m, prev) : null);
+      const remapM = preserve ? computeRemapH(prev, next, stood, null, m) : null;
       if (!engineLive()) showEngine(true);
       commitDomain(m, next, nextKey, nextTopo, preserve, remapM);
       syncFluidUI();
@@ -1411,7 +1417,6 @@ export function createFluidLoop(deps) {
   }
 
   function onPaintStart(at, pointerId, localXY, t) {
-    if (deps.hush) deps.hush();
     // (a stroke of this pointer whose colour has not come yet will not wait for it behind a new one)
     const before = paintHue.get(pointerId);
     if (before && before.pick) pickDone(pointerId, before, null);

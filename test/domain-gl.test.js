@@ -16,12 +16,15 @@ import {
   DOMAIN_E_FS,
   DomainBakeCache,
   buildDomainBakeKey,
+  litBandsOf,
   packDomainWalls,
   computeEuclidBakeMetrics,
   computeHypSampleAndJacobian,
   computeEuclidSampleAndJacobian,
   canRenderDomainGL,
   createDomainGLPass,
+  FAR_TEXELS,
+  farTexels,
 } from '../src/domain-gl.js';
 
 function relDiff2(a, b) {
@@ -316,6 +319,33 @@ test('DomainBakeCache enforces 8-slot LRU eviction and cleanup callbacks', () =>
   cache.clear();
   assert.equal(cache.size, 0);
   assert.equal(evicted.length, 9);
+});
+
+// (the yellow line round a chosen feature's bands lies under them, so the folding painter has it in its picture of one
+// cell: until Sat 12 Dec 2026 it was left out there, and went as the picture began to move)
+test('the line round the chosen bands is in the picture of one cell, and a choice without bands makes no new one', () => {
+  const m = makeModel(parseSignature('237')), dom = buildFluidDomain(m), bands = [[1], [1], [1]];
+  const key = (more) => buildDomainBakeKey({ kind: 'H', model: m, dark: true, colors: ['#111', '#222', '#333'], marks: true, ...more }, dom, 1024, 1.0);
+  assert.equal(litBandsOf({ collar: bands, selC: new Set([2]) }).has(2), true);
+  for (const none of [{}, { collar: bands }, { collar: bands, selC: new Set() }, { collar: [], selC: new Set([2]) }, null]) assert.equal(litBandsOf(none), null);
+  const plain = key({ collar: bands });
+  assert.equal(key({ collar: bands, selC: new Set() }), plain, 'nothing chosen: the picture there is');
+  assert.notEqual(key({ collar: bands, selC: new Set([0]) }), plain, 'one chosen: another picture');
+  assert.notEqual(key({ collar: bands, selC: new Set([0]) }), key({ collar: bands, selC: new Set([1]) }), 'another one chosen: another again');
+  assert.equal(key({ collar: bands, selC: new Set([1, 0]) }), key({ collar: bands, selC: new Set([0, 1]) }), 'in whichever order');
+  assert.equal(key({ collar: [], selC: new Set([0]) }), key({ collar: [] }), 'a print without bands has no such line');
+});
+
+// His note of Sat 12 Dec 2026, 17:49, on seventeen 2s: "The Voronoi diagram is super pixelated right now in the middle".
+test('a cell that is tiny at its ends in its own picture is told from one that is sharp all over', () => {
+  const cell = (k) => buildFluidDomain(makeModel(parseSignature(k))), far = (k, physRpx) => farTexels(cell(k), 2048, physRpx);
+  const ipad = 0.94 * 894;   // device px: the disc's radius on his iPad with the picture in the whole window
+  for (const k of ['2'.repeat(17), '2'.repeat(12), 'ooo', 'oo']) assert.ok(far(k, ipad) < FAR_TEXELS, `${k}: ${far(k, ipad).toFixed(2)} of its picture's pixels to one of the screen's at its ends`);
+  assert.ok(far('2'.repeat(17), ipad) < 0.1, 'on seventeen 2s a sixteenth of one, which is what he saw');
+  for (const k of ['237', '2345', '3333', '*2223', '23i']) assert.ok(far(k, ipad) >= FAR_TEXELS, `${k}: ${far(k, ipad).toFixed(2)}, sharp all over`);
+  // the same cell on a small picture has enough of them, and it is the picture's size that counts, not the zoom
+  assert.ok(far('oo', ipad / 2) > FAR_TEXELS && Math.abs(far('oo', ipad / 2) - 2 * far('oo', ipad)) < 1e-9);
+  assert.equal(farTexels(null, 2048, 0), 1024, 'and without a cell it is the middle that is asked about');
 });
 
 test('buildDomainBakeKey is view-invariant across pan/chart/zoom but tracks theme and parameters', () => {
