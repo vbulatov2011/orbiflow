@@ -13,7 +13,7 @@
 // the centre of the fixed cell: x = xc + hx xi, y = yc + hy eta, z = hz zeta, with |xi|, |eta| <= 1 and
 // zeta^2 = (1 - xi^2)(1 - eta^2) (zeta < 0 on the sheet of the fixed piece). The antipodal map is P -> -P.
 //
-// The even map (design 'cleft', the one used; see notes/crosscap.md for the two it was compared with):
+// The even map (design 'cleft'; notes/crosscap.md has the two it was compared with, gone from here since 13 Dec 2026):
 //
 //     x = xc + hx · xi · L(eta)                     L odd, L(1) = 1
 //     y = yc + hy · ( D(eta) + mu · zeta^2 )        D even, D(0) = 0, D(1) = 1,   0 < mu < 1
@@ -34,11 +34,11 @@
 // line, each point of the upper lip meeting the point of the lower lip diagonally opposite. Nothing passes
 // through anything until the rim closes at the very end.
 //
-// THE NEAR PART (stage 2 design 'acts', the default; 'twist' is round 1's). Any other cut gives another half of the
-// same pillow and ends in the same shape; whatever lies in the NEAR half (eta < 0) ends at the image of its antipode,
-// C(P) = C(-P): it has to be turned over (P -> -P is a point reflection: no rigid motion does it). The near part of
-// a point P = (xi, eta, zeta) ends where its MIRROR point P* = (xi, -eta, zeta) ends, turned half a circle about the
-// double line: C(P) = R(pi) C(P*), R = rotation about the line x = xc, z = 0. Stage 2 is played as three acts:
+// THE NEAR PART (stage 2 design 'acts'; round 1's 'twist' is gone since 13 Dec 2026). Any other cut gives another
+// half of the same pillow and ends in the same shape; whatever lies in the NEAR half (eta < 0) ends at the image of its
+// antipode, C(P) = C(-P): it has to be turned over (P -> -P is a point reflection: no rigid motion does it). The near
+// part of a point P = (xi, eta, zeta) ends where its MIRROR point P* = (xi, -eta, zeta) ends, turned half a circle about
+// the double line: C(P) = R(pi) C(P*), R = rotation about the line x = xc, z = 0. Stage 2 is played as three acts:
 //   1 pinch      the great circle eta = 0 closes onto the double line, from both sides: the far part zips as the
 //                Pocket does, the near part (shrinking like the far part's mirror image) is drawn into a front
 //                pouch that hangs from the double line, IN FRONT of the tip: only a neck next to the double line
@@ -56,8 +56,6 @@
 // the Pocket and the Hexagon, no triangle of the near part passes through the far part outside a band next to the
 // double line, at any time of stage 2 (drags of the Bowl toward the camera graze for an instant while landing: their
 // near part lies on both sheets).
-// 'twist' (opts.stage2 = 'twist'): the near part is twisted about the depth axis like a sweet wrapper while it slides
-// back THROUGH the far part (round 1; hard to read with "Bowl" and "Hexagon": notes/crosscap-round2.md).
 //
 // THE ANCHOR (SPEC 7). opts.anchor = [x, y] (straight coordinates; the app passes the seed of the preset last chosen):
 // the closed shape then sits on one kaleidoscope cell C0 that depends on the anchor alone (anchorCell): the cell that
@@ -181,19 +179,6 @@ export function crosscapTimes(k = 1) {
   return { hingeEnd: mix(T0.hingeEnd, HINGE_END), puffStart: mix(T0.puffStart, PUFF_START), halfEnd, zipStart: mix(T0.zipStart, ZIP_START), halfStop: halfEnd, work: k };
 }
 
-/** Round 2's timing (a pause from 0.44 to 0.5, a long landing), kept for comparison: opts.timing = 'round2'. */
-export const TIMES_ROUND2 = Object.freeze({ hingeEnd: 0.36, puffStart: 0.19, halfEnd: 0.44, zipStart: 0.5, halfStop: 0.47, work: 1 });
-const round2Puff = ramp(0.3, 0.4), round2Zip = ramp(0.3, 0.5);
-function round2Schedule(t, out) {
-  const T = TIMES_ROUND2;
-  if (!(t > 0)) { out[0] = 0; out[1] = 0; out[2] = 0; return out; }
-  if (t >= T.halfEnd) { out[0] = PI; out[1] = 1; out[2] = t >= 1 ? 1 : round2Zip((t - T.zipStart) / (1 - T.zipStart)); return out; }
-  out[0] = t >= T.hingeEnd ? PI : PI * hingeRamp(t / T.hingeEnd);
-  out[1] = round2Puff((t - T.puffStart) / (T.halfEnd - T.puffStart));
-  out[2] = 0;
-  return out;
-}
-
 /**
  * out = [theta, beta, s]: hinge angle in [0, pi], puff in [0, 1], progress of the zip in [0, 1], for stage-1 work k
  * (default 1). C1 in t on (0, 1), with bounded acceleration for every k. The puff is a blend: (1 - k) x a puff that
@@ -286,15 +271,13 @@ function actsParams(o) {
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * Parameters of the designs. eps shapes the two profiles: L(eta) = eta sqrt(1 + eps^2) / sqrt(eta^2 + eps^2) and
+ * Parameters of the design. eps shapes the two profiles: L(eta) = eta sqrt(1 + eps^2) / sqrt(eta^2 + eps^2) and
  * D(eta) = (sqrt(eta^2 + eps^2) - eps) / (sqrt(1 + eps^2) - eps); eps = Infinity gives L = eta, D = eta^2.
- * mu: length of the double line as a fraction of the depth hy (negative: it sticks out in front, design 'stem').
+ * mu: length of the double line as a fraction of the depth hy.
  * gamma: the greatest height of the closed shape is about gamma / 2 of the pillow's.
  */
 export const DESIGN = {
   cleft: { mu: 0.58, eps: 0.8, gamma: 1.9, plump: 0.6 },
-  stem: { mu: -0.45, eps: Infinity, gamma: 1.9, plump: 0.6 },
-  spec: { plump: 0.56 },
 };
 
 /**
@@ -303,21 +286,6 @@ export const DESIGN = {
  */
 export function crosscapMap(design = 'cleft', params = {}) {
   const P = { ...(DESIGN[design] || DESIGN.cleft), ...params };
-  if (design === 'spec') {
-    // SPEC 5.6 as written: q(X, Y, Z) = (XY, 2ZX, Z^2 - X^2) on the pillow with |Z| = |zeta| / 4 <= 1/4, then a
-    // linear map: a quarter turn about the vertical (the keel, the image of the two sides xi = ±1, stays parallel
-    // to them, on the centre line), the keel lifted to the plane of the rim, and the height stretched by k.
-    const k = P.k === undefined ? 2.5 : P.k;
-    return {
-      design, ...P, mu: 1 / 16,
-      L: (e) => e, D: (e) => e * e,
-      final(xi, eta, zeta, out) {
-        const Z = zeta / 4, qx = xi * eta, qy = 2 * Z * xi, qz = Z * Z - xi * xi;
-        out[0] = -2 * qy; out[1] = qx; out[2] = k * (qz + 1);
-        return out;
-      },
-    };
-  }
   const eps = P.eps, mu = P.mu, gamma = P.gamma;
   const fin = Number.isFinite(eps);
   const nL = fin ? Math.sqrt(1 + eps * eps) : 1, nD = fin ? 1 / (Math.sqrt(1 + eps * eps) - eps) : 1;
@@ -534,10 +502,9 @@ export function refineNearRim(mesh, yc, hy, bands = REFINE) {
 
 export default function createFold(group, domain, mesh, opts = {}) {
   opts = opts || {};
-  const design = DESIGN[opts.design] ? opts.design : 'cleft';
-  const stage2 = opts.stage2 === 'twist' || design === 'spec' ? (design === 'spec' ? 'spec' : 'twist') : 'acts';
+  const design = 'cleft', stage2 = 'acts';
   const params = {};
-  for (const k of ['mu', 'eps', 'gamma', 'plump', 'k']) if (Number.isFinite(opts[k]) || opts[k] === Infinity) params[k] = opts[k];
+  for (const k of ['mu', 'eps', 'gamma', 'plump']) if (Number.isFinite(opts[k]) || opts[k] === Infinity) params[k] = opts[k];
   const map = crosscapMap(design, params);
   const root = Number.isInteger(opts.root) ? opts.root : pickRoot(group, mesh);
   // SPEC 7: with an anchor, the closed shape sits on the anchor's cell C0; the hinge kinematics walk from a point of C0
@@ -547,10 +514,9 @@ export default function createFold(group, domain, mesh, opts = {}) {
   // the work of stage 1 (round 3): how much of the anchor's own tile (the seed's, without an anchor) lies outside its
   // cell and has to be folded over. It depends on the anchor alone, so dragging the cut does not change the timing.
   const own = c0 || (dom.seed ? anchorCell(group, dom.seed, dom.metric) : null);
-  const legacy = opts.timing === 'round2';          // round 2's timing, for comparison (TIMES_ROUND2)
-  const work = legacy ? 1 : opts.work >= 0 && opts.work <= 1 ? opts.work : own ? smooth((own.outside - WORK[0]) / (WORK[1] - WORK[0])) : 1;
-  const TM = legacy ? TIMES_ROUND2 : crosscapTimes(work);
-  const schedule = legacy ? (t, out) => round2Schedule(t, out) : (t, out) => crosscapSchedule(t, out, work, TM);
+  const work = opts.work >= 0 && opts.work <= 1 ? opts.work : own ? smooth((own.outside - WORK[0]) / (WORK[1] - WORK[0])) : 1;
+  const TM = crosscapTimes(work);
+  const schedule = (t, out) => crosscapSchedule(t, out, work, TM);
 
   // the frame of the fixed cell (C0 with an anchor): centre, half sizes, and the signs that turn pillow coordinates
   // into world directions
@@ -571,7 +537,7 @@ export default function createFold(group, domain, mesh, opts = {}) {
   };
 
   const step = opts.boundaryStep === undefined ? BOUNDARY_STEP * Math.sqrt(group.domainArea) : opts.boundaryStep;
-  const bands = opts.refine === false ? null : Array.isArray(opts.refine) ? opts.refine : design === 'spec' ? null : REFINE;
+  const bands = opts.refine === false ? null : Array.isArray(opts.refine) ? opts.refine : REFINE;
   const drawn = refineBoundary(domain || mesh.domain, refineNearRim(mesh, yc, hy, bands), step);
 
   // how far the tile reaches into the near half (the part that is turned over in stage 2), and which way that part
@@ -580,7 +546,7 @@ export default function createFold(group, domain, mesh, opts = {}) {
   // with the cut; round 2 averaged over the mesh's vertices, and a wavy cut's vertex set changes from one drag step to
   // the next: the lift jumped by up to 0.09)
   let nearReach = 0, liftNum = 0, liftDen = 0;
-  if (stage2 === 'acts') {
+  {
     const nv = drawn.n, wz = new Float64Array(nv), wa = new Float64Array(nv);
     const visit = (x, y, cell) => {
       kin.pillow(x, y, cell, p);
@@ -605,41 +571,11 @@ export default function createFold(group, domain, mesh, opts = {}) {
   // (a tile whose near part lies mostly on one sheet swings all the way to that side; an even mix does not swing)
   const lift = liftDen > 0 ? Math.max(-1, Math.min(1, (LIFT_GAIN * liftNum) / liftDen)) : 1;
   const tm = [0, 0, 0, 0, 0], AP = actsParams(opts.acts);
-  // the time of stage 2 at the middle stop: until then every tile zips alike (actsTiming); round 2: none
-  const FREE = legacy ? 0 : (TM.halfStop - TM.zipStart) / (1 - TM.zipStart);
+  // the time of stage 2 at the middle stop: until then every tile zips alike (actsTiming)
+  const FREE = (TM.halfStop - TM.zipStart) / (1 - TM.zipStart);
 
-  /** Stage 2 at time u in (0, 1) of it; s = the zip's progress (crosscapSchedule). */
+  /** Stage 2 at time u in (0, 1) of it (s = the zip's progress, crosscapSchedule's: the acts time their own). */
   function zipAt(s, u) {
-    const w = 1 - s;
-    if (stage2 === 'spec') {
-      return (x, y, cell, out) => {
-        kin.pillow(x, y, cell, p);
-        const xi = sx * p[0], eta = sy * p[1], zeta = p[2] * iz;
-        final(xi, eta, zeta, c3);
-        out[0] = xc + hx * (w * xi + s * c3[0]); out[1] = yc + hy * (w * eta + s * c3[1]); out[2] = hz * (w * zeta + s * c3[2]);
-        return out;
-      };
-    }
-    if (stage2 === 'twist') {
-      const rr = 1 + s * (gamma - 1);
-      return (x, y, cell, out) => {
-        kin.pillow(x, y, cell, p);
-        const xi = sx * p[0], eta = sy * p[1], zeta = p[2] * iz;
-        final(xi, eta, zeta, c3);
-        const l = L(eta), a = hx * xi, b = hz * zeta * rr;
-        if (l >= 0) {
-          const f = w + s * l;
-          out[0] = xc + f * a; out[2] = f * b;
-        } else {
-          // the near half: the factor goes from 1 to L(eta) < 0 around the origin of the complex plane, not through it
-          const rho = w - s * l, ang = PI * smooth((-s * l) / rho) * twist;
-          const fr = rho * Math.cos(ang), fi = rho * Math.sin(ang);
-          out[0] = xc + fr * a - fi * b; out[2] = fi * a + fr * b;
-        }
-        out[1] = yc + hy * (w * eta + s * c3[1]);
-        return out;
-      };
-    }
     // design 'acts': the pinch (sigma) for every point; the near part also rolls (kappa) and folds back (delta)
     actsTiming(u, nearReach, tm, AP, FREE);
     const sig = tm[0], kap = tm[1], del = tm[2], ws = 1 - sig, rr = 1 + sig * (gamma - 1);
@@ -673,12 +609,12 @@ export default function createFold(group, domain, mesh, opts = {}) {
     };
   }
 
-  // the double line: the image of the great circle eta = 0 (design 'spec': of xi = 0), as a polyline
+  // the double line: the image of the great circle eta = 0, as a polyline
   const DL = 9;
   const lineClosed = new Float32Array(3 * DL);
   for (let i = 0; i < DL; i++) {
     const u = i / (DL - 1);
-    if (design === 'spec') final(0, Math.sqrt(1 - u * u), u, c3); else final(Math.sqrt(1 - u), 0, Math.sqrt(u), c3);
+    final(Math.sqrt(1 - u), 0, Math.sqrt(u), c3);
     lineClosed[3 * i] = xc + hx * c3[0]; lineClosed[3 * i + 1] = yc + hy * c3[1]; lineClosed[3 * i + 2] = hz * c3[2];
   }
   const sched = [0, 0, 0], zq = [0, 0, 0], zh = [0, 0, 0];
@@ -720,8 +656,7 @@ export default function createFold(group, domain, mesh, opts = {}) {
     doubleLine(t) {
       if (!(t > TM.zipStart)) return new Float32Array(0);
       if (t >= 1) return lineClosed.slice();
-      let s = schedule(t, sched)[2];
-      if (stage2 === 'acts') s = actsTiming((t - TM.zipStart) / (1 - TM.zipStart), nearReach, tm, AP, FREE)[0];
+      const s = actsTiming((t - TM.zipStart) / (1 - TM.zipStart), nearReach, tm, AP, FREE)[0];
       const k = lineShare(s);
       if (!(k > 0)) return new Float32Array(0);
       const out = new Float32Array(3 * DL);
@@ -740,7 +675,7 @@ export default function createFold(group, domain, mesh, opts = {}) {
     halfPillow: closedPillow,
     kinematics: kin,
     design,
-    /** 'acts' (the default), 'twist' (round 1) or 'spec': how stage 2 moves the part of the tile in the near half. */
+    /** 'acts': how stage 2 moves the part of the tile in the near half (round 1's 'twist' and 'spec' are gone). */
     stage2,
     /** |L(eta)| at the point of the tile nearest the camera at the pause (0: the tile is the far half, the Pocket). */
     nearReach,
@@ -761,7 +696,7 @@ export default function createFold(group, domain, mesh, opts = {}) {
     const over = fold.at, overLine = fold.doubleLine;
     fold.at = (t) => { const F = over(t); return F === IDENTITY ? F : mirror(F); };
     fold.halfPillow = mirror(fold.halfPillow);
-    // (the double line lies in z = 0 for the default design; 'spec' lifts it)
+    // (the double line lies in z = 0)
     fold.doubleLine = (t) => { const L = overLine(t); for (let i = 2; i < L.length; i += 3) L[i] = -L[i]; return L; };
   }
   return fold;

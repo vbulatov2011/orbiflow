@@ -1,11 +1,11 @@
-// folds/roll.js — the four folds that roll, bend and twist the tile shut instead of folding it flat (SPEC 5.3, 5.5, 7):
-//   'torus' (o)   'cylinder' (**)   'mobius' (*x)   'klein' (xx)
+// folds/roll.js — the three folds that roll, bend and twist the tile shut instead of folding it flat (SPEC 5.3, 5.5, 7):
+//   'torus' (o)   'cylinder' (**)   'mobius' (*x)
 // One module; the default export dispatches on group.fold.
-// (14 Nov 2026: the app folds xx into the classic bottle, src/folds/bottle.js, chosen by src/folds/index.js. The klein
-// fold here, the figure-8 bottle, is kept with its tests and used by no group; this module's own createFold still
-// gives it for a group whose fold is 'klein'.)
+// (14 Nov 2026: the app folds xx into the classic bottle, src/folds/bottle.js, chosen by src/folds/index.js. The
+// figure-8 bottle that was the klein fold here, used by no group since, left this file on Sun 13 Dec 2026; TUNE.klein
+// keeps xx's mesh density, which bottle.js and folds/index.js ask of rollDensity.)
 //
-// Every map here is "bend with growing curvature". Three building blocks, each analytic in its parameters and equal
+// Every map here is "bend with growing curvature". Two building blocks, each analytic in its parameters and equal
 // to the flat plane when they are 0 (sinc-type functions carry the limit, there is no division by a curvature):
 //
 //   roll      a coordinate x is wound onto a circle of curvature k that rests on the plane and opens upward:
@@ -19,12 +19,6 @@
 //             period A. sigma = 1 + (sigma_f - 1) w is a gentle area-preserving change of proportions (longer by sigma,
 //             thinner by sigma): it makes the ring sigma_f^2 times slimmer than the lattice alone would (sigma_f 1.10-1.14;
 //             *x's band, from a 2 : 1 strip since 13 Nov 2026, 1.53).
-//   figure 8  the curve whose tangent angle is z cos(tau), tau = 2 pi s / b (s = arclength). Its drift over one period
-//             is b J0(z): the straight line at z = 0, a wave that steepens and overhangs in between, and a CLOSED
-//             figure 8 exactly when z is the first zero j01 of the Bessel function J0. By Jacobi-Anger
-//                 x(s) = s J0(z) + (b / 2 pi) sum_{n even >= 2} c_n sin(n tau),     c_n = 2 (-1)^floor(n/2) J_n(z) / n,
-//                 y(s) =           (b / 2 pi) sum_{n odd}       c_n sin(n tau),
-//             so the 8 is an odd, b-periodic function of s and the whole homotopy is isometric along s.
 //
 //   cylinder  roll along the mirror direction (period b). The two mirror edges of the strip become the rims.
 //   torus     roll along e1 (the tube), then ring along the tube, while the tube is twisted by -2 pi s/L per turn
@@ -33,28 +27,6 @@
 //   mobius    the strip between two mirrors, c = distance from its centre line (a glide axis): ring along the strip
 //             with the cross-section (c, 0) turned by Th / 2. Final: (R + c cos(Th/2)) (cos Th, sin Th), c sin(Th/2),
 //             invariant under the glide (c, y) -> (-c, y + T).
-//   klein     figure 8 across the glide axes (s = distance from a glide axis, so that the glide s -> -s is the half-turn
-//             of the 8 about its crossing), then ring along the glide axis with the 8 turned by Th / 2 about its
-//             crossing. Final: the figure-8 Klein bottle, invariant under the glide (y, s) -> (y + A, -s) and under
-//             s -> s + b. The two classes of glide axes land on the double circle. Three turns make the motion legible
-//             from the default camera (round 4; TUNE.klein; the judge's design of 9 Nov kept: qa/klein-judge.md):
-//               flat   the 8 lies down while it closes: a quarter turn about its crossing on a cosine ramp in time
-//                      (t 0.12 -> 0.6, 62 degrees at the inner stop), so the tube shows two scrolls side by side
-//                      meeting along the dashed glide axis, each half of the tile in its own lobe, and the flat 8 at
-//                      its near end, instead of an 8 seen edge-on, a needle (round-3 finding 28);
-//               phase  during the ring stage a further turn that grows with the ring: with 0.5 the end of the tile at
-//                      +A/2 (the head of the comma that straddles the glide seam, motif.js) keeps its 8 and the end at
-//                      -A/2 (the comma's other part) makes the whole half turn, so one end visibly turns over to meet
-//                      the other;
-//               spin   the whole ring turns about the vertical through its centre while it closes (half a quarter
-//                      turn, eased in), so the seam, which would close at the far left of the default view, closes at
-//                      the front left, 45 degrees from the front: the tube's surface there, with the two parts of the
-//                      comma, faces the camera, and the 8s at the two ends, which a seam in front would show edge-on,
-//                      are seen at 0.41 of face-on when they join.
-//             flat -1/2 + phase 1/2 give at t = 1 exactly the bottle of v1, turned about the vertical by the spin; its 8
-//             lies flat at the seam, the joined comma on the two lobes. The lowest point of the cross-sections stays
-//             on the plane: the lift is the 8's support in the downward direction over the turns present along the
-//             tube (exactly the lobe's half-length once one of them is upright, from the middle of the ring stage on).
 //
 // Nothing here assumes how the group sits in the plane: directions, periods and axes are read from group.e1, e2, reps
 // (test: the group turned by 37 and 90 degrees). A line direction (mirror, glide axis) is taken pointing right or
@@ -62,8 +34,8 @@
 // the default 3D view, az 0 el 55 from the -y side, then sees). All folds go toward +z; the folded shape stays on or
 // above the plane z = 0. The comma (motif.js, one big comma per tile since round 4) lies on the side of each closed roll
 // that faces the default camera: share of it in the front layer, with the ported table of 10 Nov (src/groupdata/motif.js,
-// 02:28): the band 100 %, the tube 96 %, the torus 86 %, the bottle 54 % (it wraps both lobes in front); the same for
-// every cut, since the closed shape depends on the anchor alone; dev/roll4/commaview.mjs measures it (round-3 finding 27).
+// 02:28): the band 100 %, the tube 96 %, the torus 86 %; the same for every cut, since the closed shape depends on the
+// anchor alone; dev/roll4/commaview.mjs measures it (round-3 finding 27).
 //
 // THE ANCHOR (SPEC 7, the anchor contract; round-3 finding 4, the fix-up of the round-4 verification). opts.anchor =
 // [x, y] is the plane point the app sets when a group or a preset is chosen (preset.anchor ?? preset.seed) and keeps
@@ -72,23 +44,18 @@
 // invariant under the strip's own symmetries, and the plane is folded into one strip by the group). With p the warped
 // seed (domain.seedActual), the tile is pulled back next to the anchor, rolled there, and carried back:
 //     F_t(x) = M_t( R_t^{c(t)}( g^-1 x ) ),   g in G,  M_0 = g on the plane,  M_1 = the identity,  c: g^-1 p -> a.
-// (o, *x, xx write it with the translation part of g alone: R_t^{c(t)}(x - v), the cross-section turned a further
+// (o and *x write it with the translation part of g alone: R_t^{c(t)}(x - v), the cross-section turned a further
 // beta(t): 0 -> pi when g reverses orientation; at t = 1 that is R_1^a(g^-1 x) exactly.)
 // R_t^c is the roll centred on c (everything above). As the centre moves from g^-1 p (the symmetric curl of v1 near
 // t = 0) to the anchor, the sheet slides round the shape by the material offset a - g^-1 p: g is chosen to keep that
 // slide within HALF A TURN in every direction where it is a slide (the verifier's "whirl": with translations only,
 // *x slid up to a full turn while it closed and xx up to 286 degrees; now <= 180 for every group), using
 // orientation-reversing elements too; the reflection they need is done without turning the tile over where the roll
-// itself can do it (*x, xx):
+// itself can do it (*x):
 //   o    g = tau_v, v the lattice vector that rounds the lattice coordinates of p - a: the slides round the tube and
 //        along the ring are at most half a turn (2 pi times the rounded-off coordinate at t = 1). Both slides, and the
 //        travel to the anchor (M_t = tau_{(1-w) v}), go with the ring (w): stage 1 is v1's tube at the seed, closing on
 //        top (SPEC 5.3); the closed tube then rolls round its own core while it bends.
-//   xx   v = k b across + m A along, k and m rounded. m even: g = tau_v. m odd: g = tau_v o (the reflection in a glide
-//        axis), and the reflection is the 8's half turn about its crossing (s -> -s): the 8 turns a further half turn
-//        with the ring, against the phase, so the OTHER end of the tube holds and its partner turns over. Across, the
-//        centre stays on p - v (the 8's phase is the material's own, nothing slides) and the shape travels to the
-//        anchor rigidly at constant speed; along, the centre slides with the ring and the way back is tau_{(1-w) v}.
 //   *x   v = j T along (j rounded) + the offset of the seed's strip from the anchor's across. tau_v in G: g = tau_v;
 //        else g = tau_v o (the reflection in the anchor strip's centre line), a glide or a mirror image of the anchor,
 //        and the band's segment turns over about its centre line (the reflection c -> -c) in the first `flap` of the
@@ -110,19 +77,19 @@
 // every seed and every wave, so the folded shape and its comma stay put while the coloured seams slide over it.
 // For 0 < t < 1, F_t is continuous in the seed, except where g changes (fold.anchorImage, the image a + v of the anchor
 // the tile is rolled onto, changes) while a slide is under way. Such a switch is unavoidable if the slide is to stay
-// bounded (the seed half a turn from the anchor either way) and remains for the slides of the ring stage (o, xx, *x:
-// along the ring; o, **: round the tube); it is gone where nothing slides: o and xx in stage 1, xx across the glide
-// axes at every t, *x and ** across any mirror once the turn over is done (t >= flap: 0.6 and 0.5). dev/roll5/switch.mjs
-// measures it. Without opts.anchor (or with a malformed one) g is the identity and the centre is p throughout: exactly
-// the v1 fold (anchor = seed). While the cross-section of *x or xx makes its further half turn, the lift that keeps the
-// lowest point on the plane is rounded where the end that rests on the plane changes (liftShare, liftFor: eps; never
-// lower than exact; for *x in step with the turn's speed, so nothing is left once it is done).
+// bounded (the seed half a turn from the anchor either way) and remains for the slides of the ring stage (o, *x:
+// along the ring; o, **: round the tube); it is gone where nothing slides: o in stage 1, *x and ** across any mirror
+// once the turn over is done (t >= flap: 0.6 and 0.5). dev/roll5/switch.mjs measures it. Without opts.anchor (or with
+// a malformed one) g is the identity and the centre is p throughout: exactly the v1 fold (anchor = seed). While the
+// cross-section of *x makes its further half turn, the lift that keeps the lowest point on the plane is rounded where
+// the end that rests on the plane changes (liftShare: eps; never lower than exact; in step with the turn's speed, so
+// nothing is left once it is done).
 //
 // Timing. The timeline eases a whole play at both ends, so at(t) itself runs at constant speed: the scrubber answers
-// at once at t = 0 and the steps are of one order throughout. Only the inner junction of the two-stage folds is shaped
-// (rollSchedule): the first stage brakes into the inner stop while the ring is already picking up speed, so the motion
-// slows there (to about a tenth of its mean speed, for a moment) but never rests, and at the stop the ring has turned
-// only 6 degrees: the stop still shows a tube.
+// at once at t = 0 and the steps are of one order throughout. Only the inner junction of the two-stage fold (the
+// torus) is shaped (schedule): the first stage brakes into the inner stop while the ring is already picking up speed,
+// so the motion slows there (to about a tenth of its mean speed, for a moment) but never rests, and at the stop the
+// ring has turned only 6 degrees: the stop still shows a tube.
 //
 // The sheet never meets itself on the way (test "embedded"; no spiral offset is needed): a line across the tube's
 // axis meets the tile in a chord no longer than the period, because the tile and its translate do not overlap, and
@@ -131,22 +98,20 @@
 // Exports
 //   default createFold(group, domain, mesh, opts) -> Fold             (SPEC 5.3; opts.anchor, SPEC 7)
 //       opts.anchor    [x, y]: see THE ANCHOR. fold.anchor = the anchor used (or null); fold.anchorImage = the copy of
-//                      the anchor the tile is rolled onto (** : g a; o, *x, xx: a + v), or null; fold.mirrored (** and
+//                      the anchor the tile is rolled onto (** : g a; o, *x: a + v), or null; fold.mirrored (** and
 //                      *x: true when the tile lies an odd number of mirrors from the anchor's strip, so its closed
 //                      shape shows its other side) and fold.mirroredAt(t) (** and *x: 0 -> 1 across the edge-on moment
 //                      of the turn over, for *x without one with its slide across; 0 throughout for other tiles);
-//                      params.flip (*x, xx: the cross-section turns a further half turn: a glide or mirror image of the
+//                      params.flip (*x: the cross-section turns a further half turn: a glide or mirror image of the
 //                      anchor is nearest); params.strips (*x: the seed's strip minus the anchor's).
 //       opts.density   grid steps wanted for the tile mesh (default: rollDensity(group)); `false` keeps the mesh as given.
 //       If the mesh that is passed in is coarser than that, the fold builds its own (buildMesh with that density) and
 //       returns it as fold.mesh — pass { density: rollDensity(group) } to buildMesh and nothing is built twice.
 //       opts.tune      overrides of TUNE[type] (experiments: dev/roll4/, dev/roll5/).
-//       Fold has, beyond the SPEC: type, params (the numbers of the shape), schedule(t) (the stage parameters) and,
-//       for klein, doubleLine(t): the two glide-axis lines of the tile, mapped (they become the double circle).
-//   rollDensity(group)          the buildMesh density this fold wants (the tube / the 8 must not look faceted)
-//   rollSchedule(type, t)       { a, w }: stage parameters of the two-stage folds (a: tube / 8, w: ring), C2 in t
-//   STAGE                       { torus: { t1, t2 }, klein: { t1, t2 } }: the inner stop t1; the ring starts at t2 < t1
-//   sinc, cosc, figure8, J01, easeIn, easeOut      the building blocks (for the tests)
+//       Fold has, beyond the SPEC: type, params (the numbers of the shape) and schedule(t) (the stage parameters).
+//   rollDensity(group)          the buildMesh density this fold wants (the tube must not look faceted), and xx's for
+//                               bottle.js (TUNE.klein)
+//   sinc, cosc, easeIn, easeOut      the building blocks (bottle.js takes sinc and cosc)
 
 import { classify, det } from '../geom.js';
 import { elementsNear, latticeCoords } from '../groups.js';
@@ -155,22 +120,19 @@ import { VIEW0, SWAP_HALF, edgeOnWindow } from './hinge.js';
 
 const PI = Math.PI, TAU = 2 * Math.PI;
 
-/** First zero of the Bessel function J0: the wave with tangent angle z cos(tau) closes into a figure 8 at z = J01. */
-export const J01 = 2.404825557695773;
-const N8 = 22;                       // harmonics of the 8 that are kept (J_n(2.4) / n < 1e-20 beyond)
-
 // ---------------------------------------------------------------------------------------------------------------
 // Tuning. Proportions come from the lattices in src/groupdata/roll.js; these are the targets and the timing.
 // ---------------------------------------------------------------------------------------------------------------
 
 const TUNE = {
-  // t1: the inner stop (the tube / the 8 is closed). The first stage brakes over the last `brake` of t before it;
+  // t1: the inner stop (the tube is closed). The first stage brakes over the last `brake` of t before it;
   // the ring starts `overlap` before it and reaches its constant speed `accel` later: the motion never rests,
   // and at the stop the ring has only just begun (a few degrees).
   // ratio: wanted ring radius / tube radius. The ring stage makes the shape longer by sigma and thinner by sigma
   // (sigma: 1 -> sigma_f, area kept); sigma_f = sqrt(ratio / the lattice's own ratio), between 1 and maxStretch.
-  // side: -1 puts the ring's centre on the other side of the seed. spin: as for klein (0: the ring closes at the far
-  // left of the default view; the big comma wraps the top of the tube near that seam, whichever way the ring turns).
+  // side: -1 puts the ring's centre on the other side of the seed. spin, in quarter turns: a turn of the whole ring
+  // about the vertical through its centre while it closes (not set, 0: the ring closes at the far left of the default
+  // view; the big comma wraps the top of the tube near that seam, whichever way the ring turns).
   // (An anchored tile's slides round the tube and along the ring, and its way to the anchor, go with the ring: THE ANCHOR.)
   torus: { duration: 6, t1: 0.45, brake: 0.13, overlap: 0.06, accel: 0.13, ratio: 2.6, maxStretch: 1.2, side: 1, density: 88 },
   // flap: the share of the fold over which a tile an odd number of mirrors from the anchor turns over (THE ANCHOR).
@@ -184,31 +146,8 @@ const TUNE = {
   // flipped tile above the unflipped ones' 0.0015; dev/roll5/sweep.mjs). On the 2 : 1 strip (13 Nov 2026) flap 0.6 gave
   // 0.00216, flipEps 0.6 0.00206, flap 0.7 0.00170 (dev/sx-balance/drag-sweep.mjs; test/roll-drag.test.js: 0.002).
   mobius: { duration: 5.5, ratio: 1.5, maxStretch: 1.6, twist: 1, side: 1, density: 80, flap: 0.7, flipEps: 0.4 },
-  // ratio: wanted ring radius / half-length of the 8. twist: the sense in which the 8 turns along the ring.
-  // phase (designer A, 9 Nov 2026), in half turns: an extra turn of the 8 about its crossing that grows with the
-  // ring stage, the same all along the tube: with 0.5 the end of the tile at +A/2 keeps its 8 as the tube had it
-  // and the end at -A/2 makes the whole half turn (one sees one end turn over to meet the other).
-  // flat (round 4), in quarter turns: the turn of the 8 about its crossing while it closes, on a cosine ramp in time
-  // from flatFrom to flatTo: -1 lays it on the plane with each half of the tile in its own lobe (finding 28). It ends
-  // early in the ring stage, when the chord of the tile has shrunk (turned faster while the sheet is still wide, its far
-  // edge would sweep a long arc: steps of 0.028 and second differences of 0.0046 tile sizes against the 0.025 and
-  // 0.0012 of test/folds.test.js); at the inner stop it has turned 62 of the 90 degrees.
-  // spin (round 4), in quarter turns: a turn of the whole ring about the vertical through its centre during the ring
-  // stage, eased in over the first spinEase of it: the seam, which would close at the far left of the default view,
-  // closes at the front left. 0.5: 45 degrees from the front (fix-up of the round-4 verification, finding 2): the
-  // tube's surface there, with the two parts of the comma, faces the camera, and the 8s at the two ends are seen at
-  // 0.41 of face-on when they join (0.574 sin 45 degrees; 0.75 put the seam 22.5 degrees from the front, where the
-  // end that turns over was an edge-on sliver from t = 0.8 to 0.97 and the joined 8 two thin ellipses, 0.22).
-  // With flat -1 and phase 0.5 the closed bottle is v1's point for point, turned about the vertical by the spin.
-  // flipEps: the rounding of the lift while an anchored tile turns its 8 a further half turn (liftFor; THE ANCHOR).
-  klein: { duration: 7, t1: 0.42, brake: 0.13, overlap: 0.06, accel: 0.13, ratio: 2.1, maxStretch: 1.2, twist: -1, side: 1, density: 104,
-    phase: 0.5, flat: -1, flatFrom: 0.12, flatTo: 0.6, spin: 0.5, spinEase: 0.3, flipEps: 0.25 },
-};
-
-/** The inner stop of the two-stage folds: stage 1 ends at t1, stage 2 starts at t2 < t1. */
-export const STAGE = {
-  torus: { t1: TUNE.torus.t1, t2: TUNE.torus.t1 - TUNE.torus.overlap },
-  klein: { t1: TUNE.klein.t1, t2: TUNE.klein.t1 - TUNE.klein.overlap },
+  // xx folds into the classic bottle (src/folds/bottle.js), whose mesh is asked of rollDensity: its density alone.
+  klein: { density: 104 },
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -241,12 +180,10 @@ export function easeOut(x, f) { return 1 - easeIn(1 - x, f); }
 const smoother = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (10 + x * (6 * x - 15)));
 
 /**
- * Stage parameters at time t, both C2 in t: a (stage 1: the tube / the 8 closes, done at t1) and w (stage 2: the ring).
+ * Stage parameters at time t, both C2 in t: a (stage 1: the tube closes, done at t1) and w (stage 2: the ring).
  * The play of the whole motion is eased by the timeline, so the stages run at constant speed and only the inner
  * junction is shaped: stage 1 brakes into t1 while stage 2 is already picking up speed.
  */
-export function rollSchedule(type, t, out = { a: 0, w: 0 }) { return schedule(TUNE[type] || {}, t, out); }
-
 function schedule(T, t, out) {
   t = t <= 0 ? 0 : t >= 1 ? 1 : t;
   if (!(T.t1 > 0)) { out.a = t; out.w = t; return out; }        // one stage: constant speed
@@ -258,41 +195,6 @@ function schedule(T, t, out) {
 
 /** The tuning of a fold type, with the overrides of opts.tune (for experiments: dev/roll4/). */
 const tuned = (type, opts) => (opts && opts.tune ? { ...TUNE[type], ...opts.tune } : TUNE[type]);
-
-/** Bessel functions J_0 .. J_N of z (power series; meant for |z| <= 3), into out. */
-function besselJ(z, N, out) {
-  const h = z / 2, h2 = h * h;
-  let lead = 1;                                  // h^n / n!
-  for (let n = 0; n <= N; n++) {
-    if (n > 0) lead *= h / n;
-    let term = lead, sum = lead;
-    for (let m = 1; m < 60; m++) {
-      term *= -h2 / (m * (m + n));
-      sum += term;
-      if (Math.abs(term) < 1e-19) break;
-    }
-    out[n] = sum;
-  }
-  return out;
-}
-
-/**
- * The figure-8 homotopy at stage z in [0, J01], for a period b = 2 pi (scale the result by b / 2 pi):
- *   returns { j0, c: Float64Array(N8 + 1), n, reach } with
- *   wave(tau) = (sum_{n even} c[n] sin(n tau), sum_{n odd} c[n] sin(n tau)),  position = (s J0, 0) + wave,
- *   reach = wave_y(pi / 2): the height of a crest (at z = J01: the half-length of the 8).
- */
-export function figure8(z) {
-  const J = besselJ(z, N8, new Float64Array(N8 + 1));
-  const c = new Float64Array(N8 + 1);
-  let n = 0, reach = 0;
-  for (let k = 1; k <= N8; k++) {
-    c[k] = ((k >> 1) & 1 ? -2 : 2) * J[k] / k;
-    if (Math.abs(c[k]) > 1e-18) n = k;
-    if (k & 1) reach += (2 * J[k]) / k;        // sin(k pi / 2) = (-1)^((k-1)/2) cancels the sign of c[k]
-  }
-  return { j0: z === J01 ? 0 : J[0], c, n, reach };
-}
 
 function identityMap(x, y, cell, out) { out[0] = x; out[1] = y; out[2] = 0; return out; }
 
@@ -719,208 +621,8 @@ function mobiusFold(group, domain, mesh, opts) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// klein (xx)
-// ---------------------------------------------------------------------------------------------------------------
 
-const NS8 = 96;                      // samples of the 8 over one period, for its support (the lift)
-
-function kleinFold(group, domain, mesh, opts) {
-  const T = tuned('klein', opts), side = T.side < 0 ? -1 : 1;
-  const gl = findRep(group, 'glide');
-  const [ax, ay] = lineDir(gl.dir[0], gl.dir[1]);                // along the glide axes: the tube axis
-  const sx = side * ay, sy = -side * ax;                         // across them: bent into the 8; the seed's part of the ring ends up on this side
-  const A = Math.abs(gl.dist);                                   // the glide's translation
-  const b = latticePeriod(group, sx, sy);                        // translation across the axes = length of the 8
-  const sRef = gl.point[0] * sx + gl.point[1] * sy;              // glide axes: s = sRef + k b / 2
-  // THE ANCHOR: v = k b across + m A along, both rounded, so the tile slides along the ring by at most half a turn.
-  // m odd (tau_v is not in G: a glide image of the anchor is nearest): the 8 turns a further half turn about its
-  // crossing with the ring, against the phase, so that the OTHER end holds (the glide's reflection, s -> -s, is the
-  // half turn of the 8). Across, nothing slides: the 8's phase is the material's own (tau), so the centre stays on
-  // the pulled-back seed and the shape travels across to the anchor rigidly, at constant speed.
-  const p = domain.seedActual || domain.seed, an = anchorOf(opts && opts.anchor);
-  let AN = null;
-  if (an) {
-    const k = Math.round(((p[0] - an[0]) * sx + (p[1] - an[1]) * sy) / b), m = Math.round(((p[0] - an[0]) * ax + (p[1] - an[1]) * ay) / A);
-    const v = [k * b * sx + m * A * ax, k * b * sy + m * A * ay];
-    AN = pullBy(an, p, v, !isLattice(group, v[0], v[1]));
-  }
-  const v0x = AN ? AN.v[0] : 0, v0y = AN ? AN.v[1] : 0;
-  const scale = b / TAU, ks = TAU / b;
-  const reach0 = scale * figure8(J01).reach;                     // half-length of the closed 8 before the ring stage thins it
-  const sigF = clamp(Math.sqrt((T.ratio * reach0 * TAU) / A), 1, T.maxStretch), R = (sigF * A) / TAU, reach1 = reach0 / sigF;
-  const ktf = TAU / A, chi = T.twist < 0 ? -0.5 : 0.5;
-  const phase = PI * (Number(T.phase) || 0);
-  const rhoF = (PI / 2) * (Number(T.flat) || 0), flatA = clamp(Number(T.flatFrom) || 0, 0, 0.98), flatB = clamp(Number(T.flatTo) || 1, flatA + 0.01, 1);   // times
-  const spinF = (PI / 2) * (Number(T.spin) || 0), spinEase = clamp(Number(T.spinEase) || 0, 0, 0.9);
-  // the centre: across, fixed on the pulled-back seed; along, from it to the anchor with the ring (THE ANCHOR)
-  const st = AN ? AN.start : p;
-  const ss = st[0] * sx + st[1] * sy, sa = st[0] * ax + st[1] * ay;
-  const dA = AN ? AN.end[0] * ax + AN.end[1] * ay - sa : 0;
-  const vS = AN ? AN.v[0] * sx + AN.v[1] * sy : 0, vA = AN ? AN.v[0] * ax + AN.v[1] * ay : 0;
-  const travelS = AN ? (an[0] - p[0]) * sx + (an[1] - p[1]) * sy : 0;
-  const flipSign = phase > 0 ? -1 : 1;                           // the extra half turn goes against the phase
-  const flipEps = clamp(Number(T.flipEps) || 0, 0, 0.6);
-  // the pulled-back tile's extent across and along the axes (for the lift)
-  const extS = extent(mesh, sx, sy), extA = extent(mesh, ax, ay);
-  extS[0] -= vS; extS[1] -= vS; extA[0] -= vA; extA[1] -= vA;
-  const sch = { a: 0, w: 0 }, ws = new Float64Array(2 * NS8);
-
-  /**
-   * How high the tube must be lifted so that no cross-section dips below the plane: the 8's support in the downward
-   * direction, max over the turns `al` present along the tube (an interval), plus what the drift (s J0, the open
-   * wave) can add. Exact (the lobe's half-length) when the 8 is closed and the turns include an upright one.
-   * eps > 0 (an anchored tile that turns its 8 a further half turn): the support is even and pi-periodic in al and
-   * falls from upright to flat (dev/roll5/support-check.mjs), so its max over the range is its value at the turn
-   * nearest upright, u - h from it (u: the middle's distance from upright, h: the half-width); u is rounded where it
-   * peaks (the middle passing a flat 8, where the nearest end changes) to pi/2 - sqrt((pi/2 - u)^2 + eps^2): never
-   * more than u, so never too low, and the lift has no kink there while the 8 turns fast.
-   */
-  const liftFor = (F, Cs, n8, j0, alLo, alHi, dsMax, reachNow, eps = 0) => {
-    let best = -Infinity;
-    const support = (al) => {
-      const sn = Math.sin(al), cs = Math.cos(al);
-      if (Math.abs(sn) < 1e-15) return reachNow;               // upright (or upside down): the crest, exactly
-      let m = -Infinity, km = 0;
-      for (let k = 0; k < NS8; k++) { const v = -(ws[2 * k] * sn + ws[2 * k + 1] * cs); if (v > m) { m = v; km = k; } }
-      // a parabola through the best sample and its neighbours, then the wave at its top
-      const at = (tau) => {
-        let wx = 0, wy = 0;
-        for (let n = 1; n <= n8; n++) { const v = Cs[n] * Math.sin(n * tau); if (n & 1) wy += v; else wx += v; }
-        return -(wx * sn + wy * cs);
-      };
-      const h = TAU / NS8, f0 = at((km - 1) * h), f2 = at((km + 1) * h), den = f0 - 2 * m + f2;
-      if (den < 0) { const off = (0.5 * (f0 - f2)) / den; if (Math.abs(off) < 1) m = Math.max(m, at((km + off) * h)); }
-      return m;
-    };
-    if (eps > 0) {
-      const c = 0.5 * (alLo + alHi), h = 0.5 * (alHi - alLo), u = Math.abs(c - PI * Math.round(c / PI)), r = PI / 2 - u;
-      best = support(Math.max(0, PI / 2 - Math.sqrt(r * r + eps * eps) - h));
-    } else {
-      for (let k = Math.ceil(alLo / PI - 1e-12); k * PI <= alHi + 1e-12; k++) best = Math.max(best, reachNow);
-      if (best < reachNow) {
-        const nA = Math.min(24, 1 + Math.ceil((alHi - alLo) / (PI / 24)));
-        for (let i = 0; i <= nA; i++) best = Math.max(best, support(alLo + ((alHi - alLo) * i) / nA));
-      }
-    }
-    let sMax = 0;
-    if (dsMax > 0 && j0 !== 0) {
-      for (let i = 0; i <= 8; i++) sMax = Math.max(sMax, Math.abs(Math.sin(alLo + ((alHi - alLo) * i) / 8)));
-      if (Math.ceil((alLo - PI / 2) / PI - 1e-12) * PI + PI / 2 <= alHi + 1e-12) sMax = 1;
-    }
-    return best + dsMax * Math.abs(j0) * sMax;
-  };
-
-  /** The map at time t (stage parameters a, w), centred on (x0, y0), moved by (ox, oy) at the end; beta: the extra turn
-   *  (eps: the rounding of the lift while it turns, see liftFor). */
-  const mapFor = (t, a, w, x0, y0, ox, oy, beta, eps = 0) => {
-    const F = figure8(a >= 1 ? J01 : a * J01);
-    const kt = w * ktf, sig = 1 + (sigF - 1) * w, del = 0.5 * sig * A * gsinc(PI * w), thin = 1 / sig, ph = phase * w + beta;
-    const xf = (t - flatA) / (flatB - flatA);
-    const rho = rhoF * (xf <= 0 ? 0 : xf >= 1 ? 1 : 0.5 - 0.5 * Math.cos(PI * xf));
-    const n8 = F.n, j0 = thin * F.j0, reachNow = thin * scale * F.reach;
-    const C = new Float64Array(n8 + 1);
-    for (let k = 1; k <= n8; k++) C[k] = thin * scale * F.c[k];
-    const s0 = x0 * sx + y0 * sy - sRef;
-    // the lift: a crest stays on the plane (v1: the 8 upright all along); with the 8 turned, its support
-    let lift = reachNow;
-    if (rho !== 0 || ph !== 0) {
-      for (let k = 0; k < NS8; k++) {
-        const tau = (TAU * k) / NS8;
-        let wx = 0, wy = 0;
-        for (let n = 1; n <= n8; n++) { const v = C[n] * Math.sin(n * tau); if (n & 1) wy += v; else wx += v; }
-        ws[2 * k] = wx; ws[2 * k + 1] = wy;
-      }
-      const c0a = x0 * ax + y0 * ay, c0s = x0 * sx + y0 * sy;
-      const t1 = rho + ph + chi * kt * (extA[0] - c0a), t2 = rho + ph + chi * kt * (extA[1] - c0a);
-      const dsMax = Math.max(Math.abs(extS[0] - c0s), Math.abs(extS[1] - c0s));
-      lift = liftFor(F, C, n8, j0, Math.min(t1, t2), Math.max(t1, t2), dsMax, reachNow, eps);
-    }
-    const psi = spinF * (spinEase > 0 ? easeIn(w, spinEase) : w), cps = Math.cos(psi), sps = Math.sin(psi);
-    return (x, y, cell, out) => {
-      let qx = x, qy = y;
-      if (AN) { qx = x - v0x; qy = y - v0y; }
-      const px = qx - x0, py = qy - y0;
-      const xi = px * ax + py * ay, ds = px * sx + py * sy;       // along the tube; across, from the centre
-      const tau = ks * (ds + s0);
-      // the wave: (sum over even n, sum over odd n) of C[n] sin(n tau), by the three-term recurrence
-      const s1 = Math.sin(tau), c2 = 2 * Math.cos(tau);
-      let sm = 0, sn = s1, q1 = ds * j0, q2 = 0;
-      for (let k = 1; k <= n8; k++) {
-        if (k & 1) q2 += C[k] * sn; else q1 += C[k] * sn;
-        const nx = c2 * sn - sm; sm = sn; sn = nx;
-      }
-      // the ring, the cross-section turned by half the ring angle about its centre (and by rho, phase: see TUNE)
-      const th = kt * xi, al = rho + chi * th + ph, ca = Math.cos(al), sa = Math.sin(al), se = sig * xi;
-      const r1 = q1 * ca - q2 * sa, r2 = q1 * sa + q2 * ca;
-      let X = del - se * cosc(th) + r1 * Math.cos(th), Y = se * sinc(th) + r1 * Math.sin(th);
-      if (psi !== 0) { const X2 = X * cps - Y * sps; Y = X * sps + Y * cps; X = X2; }
-      out[0] = x0 + X * sx + Y * ax + ox; out[1] = y0 + X * sy + Y * ay + oy; out[2] = lift + r2;
-      return out;
-    };
-  };
-
-  // the two classes of glide axes inside the tile: at the end both lie on the double circle
-  let axisLines = null;
-  const findAxisLines = () => {
-    const size = domain.size || Math.sqrt(group.domainArea), warp = domain.warp, tmp = [0, 0];
-    const inside = (x, y) => { warp.inv(x, y, tmp); return domain.contains(tmp[0], tmp[1], 1e-9); };
-    const lines = [];
-    const x0 = p[0], y0 = p[1], s0 = x0 * sx + y0 * sy - sRef;
-    const k0 = Math.round(s0 / (b / 2)), reach = A + b, N = Math.ceil((2 * reach * 48) / size);
-    for (let k = k0 - 2; k <= k0 + 2; k++) {
-      const off = (k * b) / 2 - s0;                               // the axis s = sRef + k b / 2, measured from the seed
-      const px = (xi) => x0 + xi * ax + off * sx, py = (xi) => y0 + xi * ay + off * sy;
-      const edge = (xiIn, xiOut) => {                            // where the axis leaves the tile, by bisection
-        for (let it = 0; it < 30; it++) { const m = (xiIn + xiOut) / 2; if (inside(px(m), py(m))) xiIn = m; else xiOut = m; }
-        return xiIn;
-      };
-      let run = [], prevIn = false, prevXi = -reach;
-      for (let i = 0; i <= N + 1; i++) {
-        const xi = -reach + (2 * reach * i) / N, isIn = i <= N && inside(px(xi), py(xi));
-        if (isIn && !prevIn && i > 0) { const e = edge(xi, prevXi); run.push(px(e), py(e)); }
-        if (isIn) run.push(px(xi), py(xi));
-        if (!isIn && prevIn) {
-          const e = edge(prevXi, xi); run.push(px(e), py(e));
-          if (run.length >= 4) lines.push(Float64Array.from(run));
-          run = [];
-        }
-        prevIn = isIn; prevXi = xi;
-      }
-    }
-    return lines;
-  };
-
-  const Cn = AN ? AN.end : p;
-  return {
-    mesh, type: 'klein', duration: T.duration, anchor: AN ? AN.anchor : null, anchorImage: AN ? AN.image : null,
-    stops: [{ t: 0, label: 'flat' }, { t: T.t1, label: 'figure-8 tube' }, { t: 1, label: 'Klein bottle' }],
-    params: { axis: [ax, ay], across: [sx, sy], glide: A, period: b, reach: reach1, ringRadius: R, stretch: sigF, twist: 2 * chi, flat: rhoF, flatTimes: [flatA, flatB], spin: spinF, flip: !!(AN && AN.flip), center: [Cn[0], Cn[1], reach1] },
-    schedule(t) { return schedule(T, t, { a: 0, w: 0 }); },
-    at(t) {
-      if (!(t > 0)) return identityMap;
-      const { a, w } = schedule(T, t, sch);
-      const tt = t >= 1 ? 1 : t;
-      if (!AN) return mapFor(tt, a, w, p[0], p[1], 0, 0, 0);
-      const ca = sa + w * dA, os = vS + tt * travelS, oa = (1 - w) * vA;
-      const beta = AN.flip ? flipSign * PI * w : 0, eps = AN.flip ? flipEps * Math.sin(0.5 * PI * w) : 0;
-      return mapFor(tt, a, w, ss * sx + ca * ax, ss * sy + ca * ay, os * sx + oa * ax, os * sy + oa * ay, beta, eps);
-    },
-    /** The glide-axis lines of the tile at time t (3D polylines): the double circle of the bottle once the 8 is closed. */
-    doubleLine(t) {
-      if (!axisLines) axisLines = findAxisLines();
-      const F = this.at(t), o = [0, 0, 0];
-      return axisLines.map((ln) => {
-        const pts = new Float32Array((ln.length / 2) * 3);
-        for (let i = 0, j = 0; i < ln.length; i += 2, j += 3) { F(ln[i], ln[i + 1], 0, o); pts[j] = o[0]; pts[j + 1] = o[1]; pts[j + 2] = o[2]; }
-        return pts;
-      });
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-
-const MAKERS = { torus: torusFold, cylinder: cylinderFold, mobius: mobiusFold, klein: kleinFold };
+const MAKERS = { torus: torusFold, cylinder: cylinderFold, mobius: mobiusFold };
 
 export default function createFold(group, domain, mesh, opts = {}) {
   const make = MAKERS[group.fold];

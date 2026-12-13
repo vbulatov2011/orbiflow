@@ -23,8 +23,7 @@
 // Which module folds what:
 //   hinge                              src/folds/hinge.js      2222, 22*, 2*22, 442, 4*2, 333, 3*3, 632
 //   torus | cylinder | mobius          src/folds/roll.js       o, **, *x
-//   klein                              src/folds/bottle.js     xx   (the classic bottle, 14 Nov 2026; roll.js still holds
-//                                                               the figure-8 bottle it replaced, used by no group)
+//   klein                              src/folds/bottle.js     xx   (the classic bottle, 14 Nov 2026)
 //   crosscap                           src/folds/crosscap.js   22x
 //   disc                               src/folds/disc.js       *2222, *442, *333, *632   (15 Nov 2026: the tile of a
 //                                                               kaleidoscope has no zipper, so it IS the surface and
@@ -57,7 +56,7 @@ export { canRecut };
 const MAKERS = {
   hinge: createHinge,
   torus: createRoll, cylinder: createRoll, mobius: createRoll,
-  klein: createBottle,           // the classic bottle (folds/bottle.js); roll.js keeps the figure-8 one, used by no group
+  klein: createBottle,           // the classic bottle (folds/bottle.js)
   crosscap: createCrosscap,
   disc: createDisc,
 };
