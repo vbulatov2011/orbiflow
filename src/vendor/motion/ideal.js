@@ -5,10 +5,11 @@
 // the numbers it gave before.
 
 import { apply } from '../sym/geom.js';
+import { psuNorm, psuInv, psuMul } from '../psu.js';
 
 const PI = Math.PI;
 
-// ---- Lorentz & PSU(1,1) x Z2 primitives (self-contained so ideal.js has zero circular imports)
+// ---- Lorentz & PSU(1,1) x Z2 primitives (the spinor's product, inverse and norm are psu.js's, the same bits)
 export const ldot = (a, b) => a[0] * b[0] + a[1] * b[1] - a[2] * b[2];
 export const lcross = (a, b) => [
   a[1] * b[2] - a[2] * b[1],
@@ -60,23 +61,6 @@ export function pointTowardIdeal(p, X, d) {
 const boostTo0 = (p) => {
   const [x, y, z] = p, k = 1 / (z + 1);
   return [1 + x * x * k, x * y * k, -x, x * y * k, 1 + y * y * k, -y, -x, -y, z];
-};
-const psuNorm = (g) => {
-  const s = 1 / Math.sqrt(Math.max(1e-30, g[0] * g[0] + g[1] * g[1] - g[2] * g[2] - g[3] * g[3]));
-  return [g[0] * s, g[1] * s, g[2] * s, g[3] * s, g[4]];
-};
-const psuInv = (g) => (g[4] ? [g[0], g[1], -g[2], g[3], 1] : [g[0], -g[1], -g[2], -g[3], 0]);
-const psuMul = (g1, g2) => {
-  const ar1 = g1[0], ai1 = g1[1], br1 = g1[2], bi1 = g1[3];
-  const ar2 = g2[0], ai2 = g1[4] ? -g2[1] : g2[1];
-  const br2 = g2[2], bi2 = g1[4] ? -g2[3] : g2[3];
-  return psuNorm([
-    (ar1 * ar2 - ai1 * ai2) + (br1 * br2 + bi1 * bi2),
-    (ar1 * ai2 + ai1 * ar2) + (bi1 * br2 - br1 * bi2),
-    (ar1 * br2 - ai1 * bi2) + (br1 * ar2 + bi1 * ai2),
-    (ar1 * bi2 + ai1 * br2) + (bi1 * ar2 - br1 * ai2),
-    g1[4] ^ g2[4],
-  ]);
 };
 const psuRot = (th) => [Math.cos(th / 2), Math.sin(th / 2), 0, 0, 0];
 const psuBoostFrom0 = (p) => { const s = Math.sqrt(2 * (p[2] + 1)); return [s / 2, 0, p[0] / s, p[1] / s, 0]; };
