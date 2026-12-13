@@ -115,9 +115,6 @@ export function eMul(g, h) {
     g[1] * h[2] + g[0] * h[3] + g[3],
   ];
 }
-export function eInv(g) {
-  return [g[0], -g[1], -(g[0] * g[2] + g[1] * g[3]), -(-g[1] * g[2] + g[0] * g[3])];
-}
 export const eApply = (g, w) => [g[0] * w[0] - g[1] * w[1] + g[2], g[1] * w[0] + g[0] * w[1] + g[3]];
 export const eIsId = (g) => !g || (Math.abs(g[0] - 1) < 1e-13 && Math.abs(g[1]) < 1e-13 && Math.hypot(g[2], g[3]) < 1e-13);
 
@@ -779,20 +776,12 @@ void main() {
   o = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
 }`;
 
-/**
- * Where, in each stretch of its way, a pixel of the one-pass blur takes its moment: a fraction 0..1, for the pixel
- * at (x, y) of the frame (gl_FragCoord: pixel centres, so halves) on the given turn (0..63). The shaders above work
- * out the same number (interleaved gradient noise; a turn shifts the pattern by 5.588238 px each way). Any
- * three-by-three pixels have nine values spread over the whole stretch, which is what turns a comb of copies into an
- * even smear. Here for the tests, and for whoever wants to know what a pixel was given.
- */
-export function tapPhase(x, y, turn = 0) {
-  const fr = (v) => v - Math.floor(v);
-  const px = x + 5.588238 * turn, py = y + 5.588238 * turn;
-  return fr(52.9829189 * fr(0.06711056 * px + 0.00583715 * py));
-}
-/** The blur's fragment shaders, as they are compiled (for the tests). */
-export const FLOW_FS = Object.freeze({ get hyp() { return FLOW_HYP_FS; }, get plane() { return FLOW_PLANE_FS; }, get sphere() { return FLOW_SPHERE_FS; } });
+// tapPhase (the shaders above name it): where, in each stretch of its way, a pixel of the one-pass blur takes its
+// moment, a fraction 0..1 for the pixel at (x, y) of the frame (gl_FragCoord: pixel centres, so halves) on the given
+// turn (0..63). The shaders work it out as interleaved gradient noise, fract(52.9829189 * fract(0.06711056 * px +
+// 0.00583715 * py)) with px = x + 5.588238 * turn and py = y + 5.588238 * turn: a turn shifts the pattern by 5.588238
+// px each way. Any three-by-three pixels have nine values spread over the whole stretch, which is what turns a comb of
+// copies into an even smear. (Its JavaScript twin, for tests that were never written, went on Sun 13 Dec 2026, lm-03.)
 
 function compileFlowProgram(gl, fsSrc) {
   const vs = gl.createShader(gl.VERTEX_SHADER);
@@ -998,9 +987,6 @@ export function createFlowBlurPass(gl) {
 
   return {
     isReady: () => ok,
-    restore() {
-      try { init(); } catch { ok = false; }
-    },
     prepareTargets(w, h) {
       if (ok && w >= 2 && h >= 2) ensureTargets(w, h);
     },
@@ -1049,15 +1035,6 @@ export function createFlowBlurPass(gl) {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       return { w: s.w, h: s.h };
-    },
-    blitSharp(dstW, dstH) {
-      if (!ok || !activeSlot) return false;
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, activeSlot.sharpFbo);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-      gl.viewport(0, 0, dstW, dstH);
-      gl.blitFramebuffer(0, 0, activeSlot.w, activeSlot.h, 0, 0, dstW, dstH, gl.COLOR_BUFFER_BIT, gl.LINEAR);
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-      return true;
     },
     beginSharp(w, h) {
       if (!ok) return false;
