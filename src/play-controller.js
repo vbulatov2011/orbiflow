@@ -1137,6 +1137,7 @@ export function createPlayController(deps) {
     }
     const m = deps.getModel();
     if (!canPlay(m)) return false;
+    const startedAt = performance.now();
     playPausedForBad = false;
     setPrintPaused(false);
     stopPlay();
@@ -1223,7 +1224,7 @@ export function createPlayController(deps) {
     }
     lastPlayHeading = { viewKey: nextViewKey, viewSigAtStop: null, dirDeg, hadDrag: false };
     if (sl && typeof sl.recordEvent === 'function') {
-      sl.recordEvent('play', { to: 'on', v: Number(play.v.toFixed(3)), ...(dirDeg !== null ? { dirDeg } : {}) });
+      sl.recordEvent('play', { to: 'on', startedAt, v: Number(play.v.toFixed(3)), ...(dirDeg !== null ? { dirDeg } : {}) });
     } else if (sl) sl.recordAction('play');
     syncGo();
     deps.address();
