@@ -46,7 +46,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   let serial = -1, lastT = 0, inStreak = false, hz = 60, div = 1;
   let clockT = 0, clockPrev = 0, streakFrom = 0;
   let n = 0, shown = 0, skips = 0, slow = 0, clockSkips = 0, lastSkipAt = -Infinity, lastSlowAt = -Infinity, worstWork = 0;
-  let inTime = 0, gpuShown = 0, lastSkipScreen = false;
+  let inTime = 0, gpuShown = 0, lastSkipScreen = false, screenReset = -1;
   let gpuOverrunStreak = 0, gpuQueueStreak = 0, lastGpuSkipFrame = -1e9;
   let dragLastDrawT = 0, dragLastMoveT = 0, dragActiveFrames = 0, dragZeroMoveDraws = 0, lastCadenceSkipFrame = -1e9;
   let usualN = 0, usualHead = 0, usual = 0, latN = 0, latHead = 0;
@@ -199,13 +199,14 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   function counted(e, at) {
     const newest = at >= lastSkipAt;
     lastSkipAt = Math.max(lastSkipAt, at);
-    if (newest) lastSkipScreen = e.kinds.includes('screen') && !e.kinds.includes('late') && !e.kinds.includes('gpu');
+    if (newest) lastSkipScreen = e.kinds.includes('screen') && inTimeEvent(e);
   }
+  const inTimeEvent = e => !e.kinds.includes('late') && !e.kinds.includes('gpu') && !e.kinds.includes('cadence');
   function commitNewSkip(e, at) {
     events.push(e);
     if (events.length > log) events.shift();
     skips++;
-    if (!e.kinds.includes('late') && !e.kinds.includes('gpu') && !e.kinds.includes('cadence')) inTime++;
+    if (inTimeEvent(e)) inTime++;
     syncGpuShown(e);
     if (!trusted()) markClockSkip(e, serial - lastHanded > 90);
     counted(e, at);
@@ -216,7 +217,10 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     const counting = kind === 'screen' || kind === 'gpu' || (kind === 'late' ? !trusted() : trust);
     let e = find(events, s);
     if (e) {
-      if ((kind === 'late' || kind === 'gpu') && !e.kinds.includes('late') && !e.kinds.includes('gpu')) inTime--;
+      if ((kind === 'late' || kind === 'gpu') && inTimeEvent(e)) inTime--;
+      // A held and a lost notification can describe the same scanout.
+      // Keep both explanations without charging its refresh twice.
+      if (kind === 'screen' && e.kinds.includes(kind) && s === e.anchor) slots = Math.max(0, slots - e.refreshes);
       add(e, kind, s, slots, info, counting);
       if (counting) {
         unmarkClockSkipIfHanded(e);
@@ -255,7 +259,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       b.open = false;
       const e = find(events, b.anchor);
       if (e) {
-        if (!e.kinds.includes('late') && !e.kinds.includes('gpu') && (b.kinds.includes('late') || b.kinds.includes('gpu'))) inTime--;
+        if (inTimeEvent(e) && (b.kinds.includes('late') || b.kinds.includes('gpu'))) inTime--;
         merge(e, b); unmarkClockSkipIfHanded(e); syncGpuShown(e); continue;
       }
       commitNewSkip(b, b.at);
@@ -519,7 +523,9 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     lastCadenceSkipFrame = s;
     const lastEv = events.length > 0 ? events[events.length - 1] : null;
     if (lastEv && lastEv.last >= s - 1) {
+      if (inTimeEvent(lastEv)) inTime--;
       add(lastEv, 'cadence', s, 0, info, true);
+      counted(lastEv, at);
       return false;
     }
     const e = blank(s);
@@ -530,12 +536,19 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     return true;
   }
 
-  function noteDragFrame(t, { holding = false, moving = false, drew = true, stepPx = null, jerk = false } = {}) {
+  function noteDragFrame(t, { holding = false, moving = false, drew = true, stepPx = null, jerk = false, stall = null } = {}) {
+    const PAUSE_MS = 180;
     if (!holding || !(t > 0)) {
       resetDragState();
-      return false;
+      // A camera can stay put on timely frames, even while the fluid moves.
+      // Only a measured freeze followed by catch-up qualifies, never a pop alone.
+      if (!stall || !drew || !moving || !inStreak || serial < 0 ||
+          tRaf[serial % ring] !== t || pos[serial % ring] <= GRACE_FRAMES) return false;
+      const ms = stall.gapMs, period = Math.max(floorMs, 1000 * div / hz);
+      if (!(ms >= 1.55 * period && ms <= PAUSE_MS)) return false;
+      return commitCadenceSkip(serial, t, Math.max(1, Math.round(ms / period) - 1),
+        { why: `${stall.mode}-cadence (${ms.toFixed(1)} ms between camera steps)` });
     }
-    const PAUSE_MS = 180;
     const stepOk = stepPx === null || (Number.isFinite(stepPx) && stepPx >= 0.75) || jerk;
     const movedNow = Boolean(moving && stepOk);
     if (!drew) {
@@ -583,16 +596,18 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     return false;
   }
 
-  function screen(t, refreshes = 1, how = 'held') {
+  function screen(t, refreshes = 1, how = 'held', displayHz = 0) {
     if (!(t > 0) || serial < 0) return false;
-    const T = 1000 / hz, when = t - SCREEN_LAG * T;
-    let best = -1, bd = Infinity;
+    // After a display change the pacer can still be running on the old
+    // clock. Use the witness display's beat, or the beat at the frame.
+    const known = displayHz > 0 ? 1000 / displayHz : 0;
+    let best = -1, bd = Infinity, bestBeat = 0;
     for (let s = serial; s >= 0 && s > serial - ring; s--) {
-      const d = Math.abs(tRaf[s % ring] - when);
-      if (d < bd) { bd = d; best = s; }
-      if (tRaf[s % ring] < when - bd) break;
+      const T = known || beat[s % ring];
+      const d = Math.abs(tRaf[s % ring] - (t - SCREEN_LAG * T));
+      if (d < bd) { bd = d; best = s; bestBeat = T; }
     }
-    if (best < 0 || bd > SCREEN_REACH * T) return false;
+    if (best <= screenReset || bd > SCREEN_REACH * bestBeat) return false;
     const i = best % ring;
     if (!linked[i] || pos[i] <= GRACE_FRAMES) return false;
     const k = Math.max(1, Math.round(refreshes) || 1);
@@ -637,7 +652,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     n = 0; shown = 0; skips = 0; slow = 0; clockSkips = 0; lastSkipAt = -Infinity; lastSlowAt = -Infinity; worstWork = 0;
     events = []; beside = []; besideN = 0; slowFrames = []; notes.clear(); heavy.fill(0);
     coldStartHitches = 0; coldStartEvents = [];
-    inTime = 0; gpuShown = 0; lastSkipScreen = false;
+    inTime = 0; gpuShown = 0; lastSkipScreen = false; screenReset = serial;
     gpuOverrunStreak = 0; gpuQueueStreak = 0; lastGpuSkipFrame = -1e9;
     resetDragState(); lastCadenceSkipFrame = -1e9;
     latN = 0; latHead = 0; answerN = 0; answerHead = 0; answerWorst = 0;
@@ -722,7 +737,7 @@ export function syncMark(st, now = 0) {
   };
 }
 
-const KIND = { late: 'the page was late for the frame', held: 'the browser says shown late', lost: 'the browser says never shown', screen: 'the screen did not show a frame handed over in time', gpu: 'the GPU missed the frame budget', cadence: 'pointer drag dropped below 60 Hz cadence' };
+const KIND = { late: 'the page was late for the frame', held: 'the browser says shown late', lost: 'the browser says never shown', screen: 'the screen did not show a frame handed over in time', gpu: 'the GPU missed the frame budget', cadence: 'motion paused and caught up' };
 const KIND_SHOWN = { ...KIND, held: 'the picture came late to the screen', lost: 'a picture never reached the screen' };
 
 function screenSentence(sc) {
@@ -735,11 +750,24 @@ function screenSentence(sc) {
   return 'A frame that was handed over in time and still not shown cannot be seen from a page (on a Mac a helper can count those: sync=screen).';
 }
 
+// Browser presentation and an active display helper supply evidence beyond
+// handover. A requested, disconnected or covered helper supplies none.
+// Trust starts with a grace period to let a browser respond. Only an
+// actual presentation report lifts the qualification on the visible count.
+const hasPresentation = st => st.by === 'shown' && st.shown > 0;
+export function pageTimingOnly(st) {
+  return !hasPresentation(st) && st.screen?.state !== 'watching';
+}
+
 export function syncTitle(st, { ahead = true } = {}) {
-  const out = [], byShown = st.by === 'shown', kind = byShown ? KIND_SHOWN : KIND;
+  const out = [], byShown = hasPresentation(st), kind = byShown ? KIND_SHOWN : KIND;
   const rate = `${hzText(st.drawHz || 60)} Hz` + (st.every > 1 ? ` (every ${st.every === 2 ? 'second' : st.every === 3 ? 'third' : st.every + 'th'} refresh of a ${hzText(st.displayHz)} Hz screen)` : '');
+  if (pageTimingOnly(st)) {
+    out.push('This display can miss a frame after the page hands it over.');
+    if (st.screenSkips > 0) out.push('Earlier screen misses are still included.');
+  }
   if (!st.frames && !st.skips) out.push(`Sync: nothing has moved yet. Drawn at ${rate}.`);
-  else if (!st.skips) out.push(`Sync: ${plural(st.frames, 'frame')} at ${rate}, none skipped.`);
+  else if (!st.skips) out.push(`Sync: ${plural(st.frames, 'frame')} at ${rate}, none skipped${pageTimingOnly(st) ? ' by the page’s count' : ''}.`);
   else {
     const last = st.events[st.events.length - 1];
     const how = last ? `${last.kinds.map((k) => kind[k] || k).join(', ')}${last.cause ? `; ${last.cause}` : ''}` : '';

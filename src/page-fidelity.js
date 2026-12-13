@@ -697,6 +697,7 @@ export function createPageFidelity(deps) {
         drew: !!activeDraw,
         stepPx: camMotion ? stepPxCombined : null,
         jerk: !!dragCadRes?.jerk,
+        stall: dragCadRes?.stall,
       });
     }
 
