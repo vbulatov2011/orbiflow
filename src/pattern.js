@@ -616,6 +616,7 @@ export function setUhpCollarForTiles(tiles, info) {
     is2D: !!info.is2D,
     hasWeave: !!info.hasWeave,
     cullMaxDen: geo._lastUhpCullMaxDen || Infinity,
+    cullS: geo._lastUhpCullS || 0,
   };
 }
 
@@ -1149,6 +1150,7 @@ export function scene(model, R, opts = null) {
       uCos = uhpCull.cosA;
       uSin = uhpCull.sinA;
       geo._lastUhpCullMaxDen = uhpCull.maxDen;
+      geo._lastUhpCullS = 0;
       const vp = pruneOn && _uhpViewport
         && Math.abs(_uhpViewport.cosA - uCos) < 1e-4
         && Math.abs(_uhpViewport.sinA - uSin) < 1e-4
@@ -1158,7 +1160,11 @@ export function scene(model, R, opts = null) {
         uXMin = -(vp.cx + padPx) / S;
         uXMax = (vp.W - vp.cx + padPx) / S;
         const ci = geo._uhpCollarR;
-        const ciValid = !!(ci && !uhpCull.marksOnly && !(uhpCull.maxDen > ci.cullMaxDen * 1.01));
+        geo._lastUhpCullS = S;
+        // (what was measured holds until a longer reach is asked for. The least scale asked for goes with the zoom, and so
+        // it is set beside the zoom it was measured at: until Sun 13 Dec 2026 a zoom in by more than a hundredth in a frame
+        // took the estimate below instead, for that frame)
+        const ciValid = !!(ci && !uhpCull.marksOnly && !(uhpCull.maxDen > ci.cullMaxDen * (ci.cullS > 0 ? S / ci.cullS : 1) * 1.01));
         if (uhpCull.marksOnly) {
           // Fluid/Jets with marks overlay (no collars/ribbons): marks vanish below k = 11.25 px,
           // so prune tile walks, mirror segments, and features cleanly below ~8 px above the real axis.
@@ -1196,7 +1202,13 @@ export function scene(model, R, opts = null) {
           uTileMaxDen = (S / kMin) * Math.exp(tileSlackR);
           uTileSh = Math.sinh(tileSlackR);
         } else {
-          const estReach = Math.max(0.8, Math.min(2.2, Math.log(Math.max(1, uhpCull.maxDen / Math.max(1, S))) - 0.5));
+          // (the reach the page asked by, page-scene.js: the farthest band's, or 1.6 for a print without bands. It ended at
+          // 2.2, and on the surface of seven handles, whose bands reach 3.2, the first still picture went without those
+          // that come in from outside it, until something had it drawn again. And read off the least scale asked for it came
+          // out 0.8 short in a moving picture, whose least scale is larger: on oo a band a hundred pixels out went from the
+          // picture's side for a frame of a zoom, and came back. So the page names it)
+          const asked = uhpCull.reach > 0 ? uhpCull.reach + 0.1 : Math.log(Math.max(1, uhpCull.maxDen / Math.max(1, S))) - 0.5;
+          const estReach = Math.max(0.8, Math.min(3.6, asked));
           const kMin = 0.92, featPad = 0.12;
           uMaxDen = Math.min(uhpCull.maxDen, (S / kMin) * Math.exp(estReach + featPad));
           uFeatSh = Math.sinh(estReach + featPad);
@@ -1250,14 +1262,18 @@ export function scene(model, R, opts = null) {
   const shmax = Math.sinh(rSegEff);
   const useCache = !opts || opts.cache !== false;
   let tiles, rv, tilerReset = false, tilerEvicted = 0;
+  // (the copies walked and what was found in them are kept from frame to frame. A walk for the marks alone over another
+  // painter's moving picture, page-scene.js, keeps its few apart: narrowed to them, the whole picture's thousands were
+  // thrown out one by one in the first frame of a drag, and walked again when it stopped)
+  const kept = uhpCull && uhpCull.apart ? (model._apart || (model._apart = {})) : model;
   if (useCache) {
-    if (!model._tiler) model._tiler = createIncrementalTiler();
+    if (!kept._tiler) kept._tiler = createIncrementalTiler();
     // Keep tiler cached at stable base R so velocity/LOD ramps preserve 96%+ tile reuse.
     TILER_OPTS.uhpFrustum = tileFrustum;
     TILER_OPTS.warm = onlyLines ? null : defaultWarmTile;
     let res;
     try {
-      res = model._tiler.update(geo, rWalk, null, null, TILER_OPTS);
+      res = kept._tiler.update(geo, rWalk, null, null, TILER_OPTS);
     } finally {
       TILER_OPTS.uhpFrustum = null;
       TILER_OPTS.warm = defaultWarmTile;
@@ -1267,8 +1283,8 @@ export function scene(model, R, opts = null) {
     // (the marks kept below are in the coordinates of the tiles' anchor. The page walks the tiles at rest too
     // (page-loop.js, tiler.epochSync), and where that walk moved the anchor this one says neither rebuilt nor swapped:
     // the marks stood where the old anchor had them, until Sat 12 Dec 2026)
-    tilerReset = !!(res.rebuilt || res.swapped) || model._anchorNo !== model._tiler.anchorNo;
-    model._anchorNo = model._tiler.anchorNo;
+    tilerReset = !!(res.rebuilt || res.swapped) || kept._anchorNo !== kept._tiler.anchorNo;
+    kept._anchorNo = kept._tiler.anchorNo;
     tilerEvicted = res.evicted || 0;
     protoStats.frames++;
     if (res.rebuilt) { protoStats.fullRebuilds++; protoStats.lastRebuildWhy = res.why || ''; }
@@ -1277,11 +1293,11 @@ export function scene(model, R, opts = null) {
     protoStats.addedTiles += res.added;
     protoStats.evictedTiles += tilerEvicted;
     if (tilerReset) {
-      if (model._featCache) model._featCache.needsCompact = true;
-      if (model._lineCache) model._lineCache.needsCompact = true;
+      if (kept._featCache) kept._featCache.needsCompact = true;
+      if (kept._lineCache) kept._lineCache.needsCompact = true;
     } else if (tilerEvicted > 0) {
-      if (model._featCache) model._featCache.evictedSinceCompact += tilerEvicted;
-      if (model._lineCache) model._lineCache.evictedSinceCompact += tilerEvicted;
+      if (kept._featCache) kept._featCache.evictedSinceCompact += tilerEvicted;
+      if (kept._lineCache) kept._lineCache.evictedSinceCompact += tilerEvicted;
     }
   } else {
     tiles = tilesNear(geo, rWalk, { from: tileHere(geo) || undefined, dirCull, uhpFrustum: tileFrustum });
@@ -1492,8 +1508,8 @@ export function scene(model, R, opts = null) {
       _scenePool.push(sc);
     }
   } else {
-    let fc = model._featCache;
-    if (!fc) fc = model._featCache = createAnchorFeatureCache();
+    let fc = kept._featCache;
+    if (!fc) fc = kept._featCache = createAnchorFeatureCache();
     const evictLimit = Math.max(256, tiles.length * 2);
     if (tilerReset || fc.geo !== geo || fc.needsCompact || rWalk < fc.lastR || (fc.evictedSinceCompact >= evictLimit)) {
       resetAnchorFeatureCache(fc, geo, rWalk);

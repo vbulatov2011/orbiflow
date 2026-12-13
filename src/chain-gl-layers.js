@@ -2,11 +2,11 @@
 
 import { isOutlineOnlyCollar } from './prints.js';
 import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE, mirrorInk4 } from './marks.js';
-import { projectInto, scaleMax, markAngleChart, projectIdeal } from './chart.js';
+import { projectInto, scaleMax, markAngleChart, projectIdeal, uhpReachSeen } from './chart.js';
 import { discLine } from './arcs.js';
 import {
   rgbToLin,
-  rgbaOverGroundToLin,
+  rgbaOverGroundToLin, inkAsInLight,
   parseHexRgb,
   safeHexRgb,
   parseCssColor,
@@ -36,6 +36,13 @@ const CROSS_COL_H_DARK = [235 / 255, 196 / 255, 136 / 255, 0.78];
 const CROSS_COL_H_LIGHT = [130 / 255, 78 / 255, 38 / 255, 0.70];
 const ARC_COL_H_DARK = [190 / 255, 206 / 255, 214 / 255, 0.48];
 const ARC_COL_H_LIGHT = [60 / 255, 76 / 255, 92 / 255, 0.42];
+/** How strong the faint outline of a piece is under the prints of figures. */
+const OUTLINE_STRENGTH = 0.42;
+/**
+ * How far apart, in the plane's unit, two lines may lie and be taken for one: two neighbours' outlines lie on each other to
+ * a hundred-thousandth along the edge they share, and part at its ends, where each is a line by itself and no darker.
+ */
+const LINE_NEAR = 0.0008;
 const KAG_PC1 = { side: 1, ends: 1 };
 const WEAVE_BAND_MIN = 0.6;
 const ZERO4 = [0, 0, 0, 0];
@@ -247,6 +254,7 @@ function drawCommasLayer(ctx, frame) {
     if (!entry.hi) continue;
     const underPolys = commas.under && commas.under[f];
     const underEntry = underPolys && underPolys.length ? ctx.getCommaEntry(underPolys, C, !isEuclid) : null;
+    const far = Math.max(entry.maxR || 0, (underEntry && underEntry.maxR) || 0);
     ctx.ensureInstCap(list.length);
     const { instBuf, loInstBuf } = ctx;
     let hiCount = 0, loCount = 0;
@@ -265,10 +273,9 @@ function drawCommasLayer(ctx, frame) {
       } else {
         projectInto(G, c.p, _p3);
         k = _p3[2];
-        if (isUhp) {
-          const pad = Math.min(320, Math.max(40, k * size * 2));
-          if (_p3[0] < -pad || _p3[0] > W + pad || _p3[1] < -pad || _p3[1] > G.y0 + pad) continue;
-        }
+        // (left out by how far it reaches. Until Sun 13 Dec 2026 by its middle, 320 px outside the picture at most: zoomed
+        // to 2.5 a scroll of 3333 stood in the corner while the hand moved the picture, and was gone when it stopped)
+        if (isUhp && !uhpReachSeen(G, _p3[0], k, far, 4)) continue;
       }
       if (k * size * Math.max(1, fboDpr) < 1.4) continue;
       const useHi = !entry.lo || k * size * Math.max(1, fboDpr) >= 3.5;
@@ -827,7 +834,7 @@ function drawRibbonBatchPass(ctx, frame, poly, entry, geom, instCount, vbo, byte
     const cp = entry.centerPt || DEFAULT_CENTER_PT;
     gl.uniform3f(progObj.u.uCenterPt, cp[0], cp[1], cp[2]);
   }
-  gl.uniform2f(progObj.u.uPass, minAdd, mulAdd);
+  gl.uniform2f(progObj.u.uPass, minAdd * (frame.pen || 1), mulAdd);
   if (progObj.u.uThin) gl.uniform1f(progObj.u.uThin, thin === 3 ? 3 : (poly.fine ? thin : 0));
   gl.uniform4f(progObj.u.uColor, r, g, b, a);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, entry.collapsed ? 4 : geom.vertCount, instCount);
@@ -941,7 +948,7 @@ function runRibbonPassList(ctx, frame, batches, wantLook, minAdd, mulAdd, r, g, 
 }
 
 export function drawRibbonsLayer(ctx, frame) {
-  const { collar, n, byF, rimByF, isEuclid, lod, useBlur, colors, sharpLinear, edgeRgb, selC, litBands = selC, hiCol } = frame;
+  const { collar, n, byF, rimByF, isEuclid, lod, useBlur, colors, sharpLinear, edgeRgb, gRgb, dark, selC, litBands = selC, hiCol } = frame;
   if (!collar || !collar.length) return;
   const { gl, instVbo, loInstVbo, midInstVbo, tinyInstVbo, _strandCounts } = ctx;
   const cullPxMin = 0.9, hiPxMin = 1.8 + 2.4 * lod, allowStripLod = !isEuclid && (useBlur || lod > 0);
@@ -968,6 +975,7 @@ export function drawRibbonsLayer(ctx, frame) {
       const minLen = got.strands && poly && poly.open ? 2 : 3;
       if (!poly || poly.length < minLen) continue;
       const look = poly.look || 'mail';
+      if (look === 'edge' && frame.noLines) continue;   // (they are in a field of their own: drawLineField)
       if (look === 'fill') {
         const entry = ctx.getFillPolyEntry(poly, isEuclid);
         if (!entry.slot) continue;
@@ -987,9 +995,12 @@ export function drawRibbonsLayer(ctx, frame) {
     const colRgb = parseHexRgb(colors[f]);
     const colLin = toColor3(colRgb, sharpLinear);
     const borderLin = toColor3(mixRgb(colRgb, edgeRgb, 0.62), sharpLinear);
+    // (the faint outline of each piece, under the prints of figures, is as bright here as in the atlas of domain-gl.js,
+    // which mixes light: by the stored values its colour changed at once wherever the one painter gave way to the other)
+    const outlineInk = (rgb) => (sharpLinear ? [...toColor3(rgb, true), OUTLINE_STRENGTH] : inkAsInLight(rgb, OUTLINE_STRENGTH, gRgb, dark));
     const flipHex = isEuclid && got.flipColor ? got.flipColor : null;
 
-    const runOrientation = (flipFilter, cLin, bLin) => {
+    const runOrientation = (flipFilter, cLin, bLin, rgb) => {
       if (!activeStrands.length) {
         drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
         return;
@@ -1025,19 +1036,81 @@ export function drawRibbonsLayer(ctx, frame) {
       }
       if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter, tierTotals[3]);
       runRibbonPassList(ctx, frame, batches, 'mail', 1.1, 0.34, bLin[0], bLin[1], bLin[2], 1.0, 1);
-      runRibbonPassList(ctx, frame, batches, 'edge', 0.0, 0.0, bLin[0], bLin[1], bLin[2], got.outlineOnly ? 0.42 : 1.0, 3);
+      const eInk = got.outlineOnly ? outlineInk(mixRgb(rgb, edgeRgb, 0.62)) : [bLin[0], bLin[1], bLin[2], 1.0];
+      runRibbonPassList(ctx, frame, batches, 'edge', 0.0, 0.0, eInk[0], eInk[1], eInk[2], eInk[3], 3);
       runRibbonPassList(ctx, frame, batches, 'mail', 0.0, 0.0, cLin[0], cLin[1], cLin[2], 1.0, 2);
       runRibbonPassList(ctx, frame, batches, 'plain', 0.0, 0.0, cLin[0], cLin[1], cLin[2], 1.0, 0);
     };
 
     if (!flipHex) {
-      runOrientation(0, colLin, borderLin);
+      runOrientation(0, colLin, borderLin, colRgb);
     } else {
       const flipRgb = parseHexRgb(flipHex);
-      runOrientation(1, colLin, borderLin);
-      runOrientation(-1, toColor3(flipRgb, sharpLinear), toColor3(mixRgb(flipRgb, edgeRgb, 0.62), sharpLinear));
+      runOrientation(1, colLin, borderLin, colRgb);
+      runOrientation(-1, toColor3(flipRgb, sharpLinear), toColor3(mixRgb(flipRgb, edgeRgb, 0.62), sharpLinear), flipRgb);
     }
   }
+}
+
+/** One strand's strips for a field, as fine as there are, whatever the size: the field is laid once, and looked at from every distance. */
+function layFieldStrips(ctx, frame, progObj, f, poly, reach) {
+  const { gl, instVbo, _strandCounts } = ctx, baseList = frame.byF[f] || [], extraList = frame.rimByF ? frame.rimByF[f] : null;
+  const total = baseList.length + (extraList ? extraList.length : 0), entry = ctx.getPolyEntry(poly, false);
+  if (!total || (entry.collapsed && !progObj.dot)) return;
+  ctx.ensureInstCap(total);
+  packStrandInstances(ctx, frame, { entry, poly, cullReach: 0 }, baseList, extraList, 0, 0, 0, 0, false, 0, 0, _strandCounts);
+  const fine = _strandCounts.hiCount > 0, count = fine ? _strandCounts.hiCount : _strandCounts.loCount;
+  if (!count) return;
+  const prog = entry.collapsed ? progObj.dot : progObj.strip, geom = fine ? entry.hi : entry.lo;
+  uploadSubBuf(gl, instVbo, fine ? ctx.instBuf : ctx.loInstBuf, count * 9);
+  if (entry.collapsed) ctx.bindDotInstAttrib(instVbo, 0); else ctx.bindInstAttrib(geom, instVbo, 0);
+  bindChartProgram(ctx, frame, prog, null, false, frame.chartRpx, true);
+  gl.uniform1f(prog.u.uReach, reach);
+  if (entry.collapsed) gl.uniform3f(prog.u.uPt, entry.pt[0], entry.pt[1], entry.pt[2]);
+  if (progObj.tell) progObj.tell(prog);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, entry.collapsed ? 4 : geom.vertCount, count);
+}
+const strandsOf = (got) => (got.strands ? got : [got]);
+
+/**
+ * The bands as a field, in place of a picture: for each of `feats` (four at most), in a channel of its own, how far
+ * every place lies from the nearest band of that feature, in the plane's own unit (BAND_FIELD_FS). The picture it goes
+ * into has been cleared to a distance nothing is at.
+ */
+export function drawBandField(ctx, frame, feats) {
+  const { gl, bandFieldP, bandDotP } = ctx, progs = { strip: bandFieldP, dot: bandDotP };
+  gl.enable(gl.BLEND);
+  gl.blendEquation(gl.MIN);
+  for (let ch = 0; ch < Math.min(4, feats.length); ch++) {
+    const { f, reach } = feats[ch];
+    gl.colorMask(ch === 0, ch === 1, ch === 2, ch === 3);
+    for (const poly of strandsOf(frame.collar[f])) layFieldStrips(ctx, frame, progs, f, poly, reach);
+  }
+  gl.colorMask(true, true, true, true);
+  gl.blendEquation(gl.FUNC_ADD);
+}
+
+/**
+ * The thin lines of a print (the pieces' faint outlines, the pebbles' rims) as a field: the way to the nearest of them
+ * (LINE_FIELD_FS), or with `ink` the colour they have there, laid in the order and at the strength drawRibbonsLayer has.
+ * Into a picture with a depth buffer, which the first of the two passes leaves for the second.
+ */
+export function drawLineField(ctx, frame, { reach, ink }) {
+  const { gl, lineFieldP } = ctx, { collar, n, colors, edgeRgb, sharpLinear } = frame;
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(ink ? gl.LEQUAL : gl.LESS);
+  gl.depthMask(!ink);
+  if (ink) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
+  for (let f = n - 1; f >= 0; f--) {
+    const got = collar[f];
+    if (!got) continue;
+    const a = got.outlineOnly ? OUTLINE_STRENGTH : 1, c = ink ? toColor3(mixRgb(parseHexRgb(colors[f]), edgeRgb, 0.62), sharpLinear) : [0, 0, 0];
+    const progs = { strip: lineFieldP, tell: ({ u }) => { gl.uniform4f(u.uInk, a * c[0], a * c[1], a * c[2], ink ? a : 0); gl.uniform1f(u.uNear, ink ? LINE_NEAR : 0); } };
+    for (const poly of strandsOf(got)) if (poly && poly.look === 'edge') layFieldStrips(ctx, frame, progs, f, poly, reach);
+  }
+  gl.depthMask(true);
+  gl.depthFunc(gl.LESS);
+  gl.disable(gl.DEPTH_TEST);
 }
 
 // ---- 7. Open funnel cuffs ----
@@ -1070,7 +1143,7 @@ function drawLinesAndIdealLayer(ctx, frame) {
   const {
     W, H, G, isEuclid, isUhp, isKlein, scaleE, chartScale,
     dark, sharpLinear, gRgb, gCol, hiCol, mirrorInk, inkLin,
-    lines, segs, glides, ideal, selC, selK, useCull,
+    lines, segs, glides, ideal, selC, selK, useCull, pen,
   } = frame;
   const { gl, lineP, lineVbo, lineVao, lineStripVao, coneP, coneVbo, coneVao, _pA, _pB } = ctx;
 
@@ -1103,18 +1176,18 @@ function drawLinesAndIdealLayer(ctx, frame) {
     if (lines) for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
       if (!l.p || !l.t) continue;
-      if (l.mirror) pushInfE(l, 0.65, mirrorCol, 0, 0);
-      else if (l.cross) pushInfE(l, 0.625, crossColE, 7, 5);
+      if (l.mirror) pushInfE(l, 0.65 * pen, mirrorCol, 0, 0);
+      else if (l.cross) pushInfE(l, 0.625 * pen, crossColE, 7 * pen, 5 * pen);
     }
     if (segs) for (let i = 0; i < segs.length; i++) {
       const seg = segs[i];
       if (Array.isArray(seg) && seg.length >= 2) {
-        pushLineInst(0, 0, 0, 0.65, G.cx + scaleE * seg[0][0], G.cy - scaleE * seg[0][1], G.cx + scaleE * seg[1][0], G.cy - scaleE * seg[1][1], mirrorCol, 0, 0, 1, 0);
+        pushLineInst(0, 0, 0, 0.65 * pen, G.cx + scaleE * seg[0][0], G.cy - scaleE * seg[0][1], G.cx + scaleE * seg[1][0], G.cy - scaleE * seg[1][1], mirrorCol, 0, 0, 1, 0);
       }
     }
     if (glides) for (let i = 0; i < glides.length; i++) {
       const g = glides[i];
-      if (g && g.p && g.t) pushInfE(g, 0.625, crossColE, 7, 5);
+      if (g && g.p && g.t) pushInfE(g, 0.625 * pen, crossColE, 7 * pen, 5 * pen);
     }
   } else {
     const crossColH = toColor4Over(dark ? CROSS_COL_H_DARK : CROSS_COL_H_LIGHT, sharpLinear, gRgb, gCol);
@@ -1262,7 +1335,7 @@ function drawLinesAndIdealLayer(ctx, frame) {
 // ---- 9. Cone-point & corner marks ----
 
 function drawConesLayer(ctx, frame) {
-  const { drawCones, cones, inkRgb, inkLin, sharpLinear, gRgb, gCol, orders, frames, mark, markUnit, colors, isEuclid, G } = frame;
+  const { drawCones, cones, inkRgb, inkLin, sharpLinear, gRgb, gCol, orders, frames, mark, markUnit, colors, isEuclid, G, pen } = frame;
   if (!drawCones) return false;
   if (!cones || !cones.length) return true;
   const { gl, coneP, coneVbo, coneVao, _p3 } = ctx;
@@ -1285,16 +1358,16 @@ function drawConesLayer(ctx, frame) {
     if ((c.port && !c.corner) || (c.corner && !(orders && marked(orders[c.f])))) continue;
     if (mark && mark.has(c.f)) { bigList.push(c); continue; }
     if (!projectPointCulled(ctx, frame, c.p, 20, 24, _p3)) continue;
-    const r = markRadius(_p3[2], (markUnit && markUnit[c.f]) || MARK_UNIT);
+    const r = markRadius(_p3[2] / pen, (markUnit && markUnit[c.f]) || MARK_UNIT);
     if (r < 0.9) continue;
-    const rad = mark ? r * 0.8 : r;
+    const rad = (mark ? r * 0.8 : r) * pen;
     const [nn, ang] = shapeOf(c, rad);
     writeConeInst(coneBuf, count++, _p3[0], _p3[1], rad, 0, coneMarkCol, ZERO4, nn, ang);
   }
   for (let i = 0; i < bigList.length; i++) {
     const c = bigList[i];
     if (!projectPointCulled(ctx, frame, c.p, 20, 24, _p3)) continue;
-    const r2 = Math.max(1.6, Math.min(8.5, 1.3 * ((markUnit && markUnit[c.f]) || MARK_UNIT) * _p3[2]));
+    const r2 = pen * Math.max(1.6, Math.min(8.5, 1.3 * ((markUnit && markUnit[c.f]) || MARK_UNIT) * _p3[2] / pen));
     const fc = toColor3(safeHexRgb(colors[c.f], inkRgb), sharpLinear);
     const [nn, ang] = shapeOf(c, r2);
     writeConeInst(coneBuf, count++, _p3[0], _p3[1], r2, Math.max(0.6, r2 * 0.22), [fc[0], fc[1], fc[2], 1], ink4, nn, ang);
@@ -1339,7 +1412,11 @@ export function renderSceneContent(ctx, params) {
     W: params.W, H: params.H, targetW: params.targetW, targetH: params.targetH,
     fboDpr: params.fboDpr, G, isEuclid,
     isDisc: !isEuclid && G.chartId === 0, isUhp: !isEuclid && G.chartId === 1, isKlein: !isEuclid && G.chartId === 2,
-    sharpLinear, zWmax: Math.max(1, Number.isFinite(zoom) && zoom > 0 ? zoom : 1),
+    // (pen: what a pixel of the picture at zoom 1 is here. A wallpaper's zoom is a magnifying glass: at zoom 2 a band,
+    // a mark and a mirror are twice as wide, and at a half, half, as they are in the atlas the other painter lays out,
+    // so that nothing changes its size where a zoom goes from one painter to the other. Elsewhere a mark and a mirror
+    // keep their pixels, and the widest band grows with the zoom and does not shrink with it)
+    sharpLinear, pen: params.magnify && zoom > 0 ? zoom : 1, zWmax: params.wholeBands ? 1e4 : params.magnify && zoom > 0 ? zoom : Math.max(1, Number.isFinite(zoom) && zoom > 0 ? zoom : 1),
     chartScale: isEuclid ? scaleE : (G.chartId === 1 ? G.S : G.Rpx), chartRpx: isEuclid ? scaleE : G.Rpx,
     gRgb, gCol, edgeRgb, hiCol, inkRgb, inkLin, rimByF,
     dark: params.dark, ribbon: params.ribbon, collar: params.collar, byF: params.byF,
@@ -1351,11 +1428,13 @@ export function renderSceneContent(ctx, params) {
     scaleE, lod: params.lod || 0, sceneR: params.sceneR || 0,
     useBlur: !!params.useBlur, travel: params.travel || 0,
     drawGround: params.drawGround !== false, drawCones: !!params.drawCones,
-    drawLines, useCull: params.useCull !== false,
+    drawLines, useCull: params.useCull !== false, noLines: !!params.noLines,
   });
 
   gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
+  if (params.bandField) { drawBandField(ctx, frame, params.bandField); return ctx._sceneRes; }
+  if (params.lineField) { drawLineField(ctx, frame, params.lineField); return ctx._sceneRes; }
   drawGroundLayer(ctx, frame);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

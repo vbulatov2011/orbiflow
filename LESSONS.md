@@ -68,6 +68,9 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
   version").
 - **A misheard name makes another surface.** On 11 Dec, 23:00, "the OFF" was read as `ff`; the episode of that minute had
   `off` in front. Take the surface from the episode, and where two recognizers differ read both.
+- **Where he was is in the record, not in his words.** "When I spin the sphere, I see the unevenness" (11 Dec, 20:35) was
+  taken for the ball an unfolding starts as. One read of the telemetry showed two other balls up in those minutes, both
+  uneven, and the first answer had touched neither.
 
 ## 2. Checking a change
 
@@ -178,6 +181,31 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
   every start and stop with the scissors on. The checks that did notice were about something else (a pattern that comes
   back, a slider's even steps) and were filed as failures of `main`. Photograph the same place at rest, as a motion ends,
   and at rest again; the section "the picture at rest and in motion is one picture" does it over the lists.
+  And compare them where they change places in a zoom as well, on every surface, for that zoom is each surface's own (1.3 to
+  6 at the iPad's size), and look at the stills along the way: one mend passed on either side of the change and left a dark
+  line inside a band at the zooms between.
+- **A flicker is found in the pixels, not in the page's counter.** `tools/lib/frames.mjs` turns the page's clock a frame at a
+  time, so the pictures are the same on every run whatever else the machine does. A zoom by hundredths, a drag of one pixel
+  a frame, and the forty frames after a stop found every fault of the night of 12 Dec; the counter read 0 for all of them.
+- **A share of white is blind to a faint line on a dark ground.** A net of outlines that went at every stop was a percent or
+  two of white, and plain to see. Read the same squares in CIELAB (`apart`, the same file): that is nearer to his eye.
+- **The state of a thing belongs to its class.** What he can do to a figure before he presses (cut it, twist it, join it
+  again) counts as much as which figure it is. 87 of 95 cut states still faded after the whole catalogue had passed.
+- **A limit in a search is a place where a list ends without a word.** The unfoldings' search stopped at six cone points.
+  Try one past every limit.
+- **A ball's light is mended by exact normals, not by finer triangles.** One line of shading did what four times the mesh did
+  not. Its outline does need the finer mesh.
+- **Look at the frame after a press.** Time + Color on the cusps had its law, its address and its card checked, and a press on
+  `fff` still replaced the whole picture in one frame. Set the frame before a press beside the one after it.
+- **Read the thing he presses, and open it twice.** Three sections read a hidden element that only stores a key's drawing. And
+  a list's form was measured where the list had stood the last time: the first press was right and every later one wrong.
+- **A check that presses and then looks is too late on a busy machine.** Begin the look inside the page before the press, and
+  read it afterwards. Give events the check makes a time of their own: by the machine's clock a quick hand was a slow one.
+- **The browser can give two frames one time.** After a slow first drawing Chrome called the page twice with the same time. A
+  guard that says "drawn at this time already" must leave what was asked for, or the motion stops there (`S.tick`,
+  `src/gl3.js`).
+- **A stand-in lacks the names added after it.** In a browser without WebGL the Surface's stage is a list of empty answers, and
+  twice a name was added to the real stage alone. `test/stage-none.test.js` reads the names off the page's own lines.
 - **Before you move a frame from one painter to another for speed, time it in the state you move.** The scissors' frames
   were given to the folding painter because it is ten times cheaper. With the scissors on it is not: the copies are walked
   anyway for the names. The cost was the same before and after, and the picture was not.
@@ -318,6 +346,20 @@ What the ghosting investigation of Sat 12 Dec 2026 cost
   script in every picture read 48 where 57 came. Two numbers that agree with each other can both be wrong.
 - **WebKit's time of a frame is when the browser began with it; Chrome's is the screen's.** A picture that stood 25 ms reads
   22 to 23 on his iPad. And a page that its GPU holds back to 20 ms a picture beats there as evenly as a screen of 50 Hz.
+  So a rule in milliseconds between two frames reads a late frame and the one on time after it as "too close", and no
+  headless browser shows it. Drive such a rule with each engine's beats: `tools/pacer-beats.mjs`.
+- **A harness that leaves out the beginning passes a rule that fails at every beginning.** The first table of the pacer left
+  out six pictures of each run and had no rests. 34 of 40 motions lost their second picture, and every row read 0.
+- **A count that is right in the sum can still leap.** Where each drawing is longer than a refresh, one step in nine under a
+  hand was half as long again, and no picture was lost. Read the steps, not only the sum.
+- **What the record puts down to the graphics card is a guess.** An episode books a late picture there whenever the page's own
+  script took under 4 ms, which is also what a picture refused by the pacer looks like. His scroll of 12 Dec, 08:30, was read
+  as the card's for a day.
+- **A rule for when to draw, written twice, draws in two sets of frames.** Unfold, Zip it up and the Clocks each had their own,
+  and at 120 Hz Unfold's sheet and the figure under it changed by turns. `pictureDue(t)` is the one to ask.
+- **What is free in Chrome may wait for the card in Safari.** The globe's first pass told the card to forget the frame before
+  it drew (`invalidateFramebuffer`): nothing in Chrome, 36 ms a frame in the laptop's Safari, 26 pictures a second for 60.
+  Found by taking commits out, one half at a time, in the Safari itself.
 - **Late pictures at an even spacing are a steady load.** One refresh of 120 Hz lost in every seven pictures is a picture of
   17.9 ms, one after another: there is no spike to look for, there is 1.2 ms a picture to save.
 - **Chrome's `gl.finish()` is only a flush.** A graphics time not ended by reading a pixel back measures nothing. On a shared
@@ -472,6 +514,10 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   and take it away afterwards.
 - **A large change is landed early.** A branch of eight builders waited a day for its reviews while another swarm released
   every twenty minutes; each release cost a join by hand in the same files. Land what is reviewed, and let the rest follow.
+- **Do not mend a branch while its review runs.** On 13 Dec the one who joined the branches and the one who reviewed them found
+  the same three faults in the same hour and mended each twice, in two ways. Write to the other, or wait.
+- **Two agents can claim one note ten minutes apart.** Read the board's discussion again just before the work begins, not only
+  before the claim; the one that is further along keeps it, and the other says so there.
 - Tell him when `main` itself was broken. He may not have seen it.
 - When `main` gains a commit a minute, rebase early and often, and with one commit. A change of twenty files
   left for an evening met a rewrite of the Clocks' shutter in six places and of the globe's in two (Sat 12 Dec

@@ -1,11 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { makeModel, parseSignature, pan, shift } from '../src/model.js';
+import { makeModel, parseSignature, pan, shift, featuresOf } from '../src/model.js';
 import { flag, setFlags, resetFlags } from '../src/flags.js';
 import { chartGeom } from '../src/chart.js';
 import { apply, det, inv, rot, mul, tx } from '../src/hyp.js';
 import { buildFluidDomain, picToDomMatrix, foldPoint } from '../src/fluid-domain.js';
+import { EUCLID_WALLPAPERS } from '../src/euclidean.js';
+import { CARDS } from '../src/cards-data.js';
+import { rims } from '../src/pattern.js';
+import { printOf, voronoiOutlineOf } from '../src/prints.js';
+import { rimsMapToCollar } from '../src/page-scene.js';
+import { pick } from '../tools/lib/devices.mjs';
 import {
   DOMAIN_MAX_WALLS,
   DOMAIN_CACHE_SLOTS,
@@ -25,6 +31,10 @@ import {
   createDomainGLPass,
   FAR_TEXELS,
   farTexels,
+  fieldBandsOf,
+  fieldLinesOf,
+  bandLaw,
+  BAND_MOST,
 } from '../src/domain-gl.js';
 
 function relDiff2(a, b) {
@@ -555,6 +565,192 @@ test('createDomainGLPass bakes once, hits LRU cache across pan/charts, blurs wit
   assert.equal(gl._stats().deletedFbos.length, 3);
   assert.equal(gl._stats().deletedProgs.length, 2);
   assert.equal(gl._stats().deletedBufs.length, 1);
+});
+
+test('a wallpaper is baked at the screen\'s own scale: one bake for every zoom, and its bands, marks and mirrors as wide in it as the other painter draws them', () => {
+  // His note of Fri 11 Dec 2026, 22:04: "If I zoom out, the outline of the thing just appears and disappears". A pixel of
+  // the atlas counted for a CSS pixel, so a band was half as wide in it as outside it, and changed in one frame where a
+  // zoom passed from one painter to the other (0.6 and 2.1 on 632).
+  resetFlags();
+  let baked = [];
+  const chain = { isReady: () => true, setVisible() {}, noteSharpFrame() {}, renderToFbo: (_fbo, w, _h, opts) => { baked.push({ w, ...opts }); return true; } };
+  for (const sig of ['2222', ...EUCLID_WALLPAPERS]) {
+    const pass = createDomainGLPass(createMockGL(), { id: 5 }, chain), m = makeModel(parseSignature(sig));
+    const at = (unit, zoom) => assert.equal(pass.render({ kind: 'E', model: m, W: 800, H: 800, dpr: 2, scaleE: unit * zoom, zoom, dark: true, colors: ['#e06040', '#40a0e0', '#60c060', '#c0a040'] }).rendered, true);
+    for (const unit of [90, 140, 210]) {
+      baked = []; for (const zoom of [1, 0.4, 0.6, 2.1, 4, 1]) at(unit, zoom);
+      assert.equal(baked.length, 1, `${sig}: one bake for every zoom at ${unit} px to the unit`);
+      const b = baked[0], own = computeEuclidBakeMetrics(buildFluidDomain(m), b.w).bakeScaleE;
+      assert.equal(b.scaleE, unit, `${sig}: a pixel of the picture is a CSS pixel`);
+      assert.equal(b.zoom, 1);
+      assert.ok(Math.abs(b.scaleE * b.dpr / own - 1) < 1e-9 && Math.abs(b.W * b.dpr / b.w - 1) < 1e-9 && b.H === b.W, `${sig}: and the atlas is as fine as it was`);
+    }
+    pass.destroy();
+  }
+});
+
+// His note of Tue 8 Dec 2026, 12:40: "When it stops scrolling ... the thickness jumps". In the half-plane the moving
+// picture's bands come from a field of distances, so that they are as wide as the still picture's (domain-gl.js, bakeField).
+const voronoiOf = (sig) => { const m = makeModel(parseSignature(sig)), fs = featuresOf(m); return { m, collar: rimsMapToCollar(rims(m, Object.fromEntries(fs.map((f) => [f.key, 0]))), fs) }; };
+
+test('fieldBandsOf takes the bands of every hyperbolic surface in the gallery, and no other picture', () => {
+  const sigs = [...new Set(Object.values(CARDS).map((c) => c.ascii || c.sig))].filter((sig) => makeModel(parseSignature(sig)).kind === 'H');
+  assert.ok(sigs.length >= 80, `${sigs.length} hyperbolic surfaces`);
+  for (const sig of sigs) {
+    const { collar } = voronoiOf(sig), n = collar.filter(Boolean).length, colors = collar.map(() => '#40a0e0'), got = fieldBandsOf({ collar, colors, commas: {}, cones: null });
+    assert.ok(n > 0 && n <= BAND_MOST, `${sig}: ${n} features with a band`);
+    assert.equal(got.length, n, `${sig}: all ${n} of its features`);
+    assert.ok(got.every((b) => b.rib > 0.01 && b.rib < 0.2 && b.wmax >= 8 && b.wmax <= 14 && b.ink.length === 3 && b.edge.length === 3), `${sig}: ${JSON.stringify(got[0])}`);
+    assert.deepEqual(got.map((b) => b.f), collar.map((c, f) => (c ? f : -1)).filter((f) => f >= 0), `${sig}: in the features' order, which is who lies over whom`);
+  }
+  const { collar } = voronoiOf('3333'), o = { collar, colors: collar.map(() => '#40a0e0') };
+  assert.equal(fieldBandsOf(o).length, 4);
+  for (const [what, with_] of Object.entries({
+    'a print of figures': { commas: { polys: [[[0, 0, 1], [0.1, 0, 1], [0, 0.1, 1]]] } }, 'the Weave': { weave: [{}] }, 'a funnel\'s tint': { funnels: [{}] }, 'marks': { cones: [{}] }, 'a lit mark': { mark: new Set([1]) },
+    'an outline alone': { collar: [Object.assign([...collar[0]], collar[0], { outlineOnly: true })] }, 'a level': { collar: [Object.assign([...collar[0]], collar[0], { level: 1 })] }, 'no bands': { collar: [] },
+  })) assert.equal(fieldBandsOf({ ...o, ...with_ }), null, what);
+  assert.equal(fieldBandsOf({ ...o, funnels: [{}] }, true).length, 4, 'on the disc they are laid over a funnel\'s tint');
+});
+
+test('the bands\' field: the half-plane has it beside an atlas of its own, the disc and Klein\'s chart beside theirs; baked once, for every pan and zoom, freed with it, and done without where the card cannot draw it', () => {
+  const { m, collar } = voronoiOf('3333'), eight = voronoiOf('22222222'), colors = ['#e06040', '#40a0e0', '#60c060', '#c0a040'];
+  const bench = ({ floats = true, fails = false } = {}) => {
+    resetFlags();
+    const gl = createMockGL(), baked = [], ints = [], laws = [], made = { n: 0 }, chain = { isReady: () => true, setVisible() {}, noteSharpFrame() {}, renderToFbo: (_fbo, w, _h, opts) => { if (opts.clear === false) return true; baked.push({ w, field: opts.bandField ? opts.bandField.length : 0, whole: !!opts.wholeBands, reach: opts.bandField ? opts.bandField[0].reach : 0 }); return !(fails && opts.bandField); } };
+    Object.assign(gl, { MIN: 0x8007, RGBA16F: 0x881a, HALF_FLOAT: 0x140b, uniform2fv() {}, uniform3fv() {}, uniform4fv: (loc, v) => { if (loc && loc.name === 'uBandLaw') laws.push(v.map((x) => +x.toFixed(2))); }, uniform1i: (loc, v) => { if (loc && loc.name === 'uBands') ints.push(v); } });
+    const ext = gl.getExtension, link = gl.linkProgram, tex = gl.createTexture; gl.createTexture = () => { made.n++; return tex(); }; gl.getExtension = (name) => (floats && name === 'EXT_color_buffer_float' ? {} : ext(name));
+    gl.linkProgram = (p) => { link(p); p.uniformNames.push('uBands', 'uField', 'uField2', 'uBand', 'uBandInk', 'uBandLeast', 'uBandLaw', 'uBandOver'); };
+    const pass = createDomainGLPass(gl, { id: 9 }, chain), draw = (o) => assert.equal(pass.render({ kind: 'H', model: m, W: 900, H: 700, dpr: 2, dark: true, colors, collar, commas: {}, marks: false, ...o }).rendered, true);
+    return { gl, baked, ints, laws, made, pass, draw };
+  };
+  const a = bench();
+  a.draw({ chart: 'uhp' });
+  assert.deepEqual(a.baked, [{ w: 1024, field: 4, whole: false, reach: a.baked[0].reach }, { w: 2048, field: 0, whole: true, reach: 0 }], 'the field, then the atlas with the bands as wide as the plane has them');
+  assert.ok(a.baked[0].reach > 0.1 && a.baked[0].reach < 0.5);
+  pan(m, [0, 0], [0.2, 0.1]); a.draw({ chart: 'uhp', zoom: 3 }); a.draw({ chart: 'uhp', marks: true, cones: [{}] });
+  assert.equal(a.baked.length, 2);
+  assert.deepEqual(a.laws.map((l) => l.slice(0, 3)), [[1, 1, 1], [1, 1, 3], [1, 1, 1]], 'as wide as the still picture, whose widest band grows with the zoom');
+  a.draw({ chart: 'disc' }); a.draw({ chart: 'klein' });
+  assert.deepEqual(a.baked.slice(2), [{ w: 1024, field: 4, whole: false, reach: a.baked[0].reach }, { w: 2048, field: 0, whole: false, reach: 0 }], 'the disc and Klein\'s chart have one atlas, as it was, and the field beside it');
+  a.draw({ chart: 'uhp' });
+  assert.equal(a.baked.length, 4);
+  assert.deepEqual(a.ints, [4, 4, 4, 0, 0, 4], 'at zoom 1 the disc and Klein\'s chart show the atlas, and nothing of the field');
+  a.draw({ chart: 'disc', zoom: 2 }); a.draw({ chart: 'klein', zoom: 2 });
+  assert.equal(a.baked.length, 4);
+  assert.deepEqual(a.ints.slice(6), [4, 4], 'and the bands from the field on the way to the other painter');
+  assert.ok(a.laws[4][0] > 0.3 && a.laws[4][0] < 0.9 && a.laws[4][1] === 1 && a.laws[4][2] === 2, `half way there: ${a.laws[4]}`);
+  a.draw({ chart: 'disc', zoom: 2, marks: true });
+  assert.deepEqual([a.baked.slice(4).map((b) => b.field), a.ints.slice(8)], [[0], [0]], 'with the marks on, which are in the disc\'s atlas over the bands, the atlas alone');
+  a.draw({ chart: 'uhp', model: eight.m, collar: eight.collar, colors: eight.collar.map(() => '#40a0e0') });
+  assert.deepEqual(a.baked.slice(5).map((b) => b.field), [4, 4, 0], 'eight features take two textures');
+  const fff = voronoiOf('fff'), tinted = { model: fff.m, collar: fff.collar, colors: fff.collar.map(() => '#40a0e0') }; a.draw({ chart: 'uhp', ...tinted });
+  assert.deepEqual(a.baked.slice(8).map((b) => [b.field, b.whole]), [[0, false]], 'a surface with a funnel has the atlas alone in the half-plane (its moving picture is the other painter\'s, page-loop.js, onePainter)');
+  a.draw({ chart: 'disc', ...tinted });
+  assert.deepEqual(a.baked.slice(9).map((b) => [b.field, b.whole]), [[3, false], [0, false]], 'and the field on the disc');
+  const n = a.ints.length; a.draw({ chart: 'disc', zoom: 1.3, ...tinted }); a.draw({ chart: 'klein', zoom: 1.3, ...tinted });
+  assert.deepEqual(a.ints.slice(n), [3, 0], 'laid over the tint on the way on the disc; on Klein\'s chart, where the atlas\'s bands are the wider ones, not');
+  a.pass.destroy();
+  assert.ok(a.made.n >= 6 + 5, `the six atlases and the five fields: ${a.made.n}`);
+  assert.equal(new Set(a.gl._stats().deletedTextures).size, a.made.n, 'every texture made is freed');
+  const b = bench({ floats: false }); b.draw({ chart: 'uhp' });
+  assert.deepEqual([b.baked.map((x) => [x.field, x.whole]), b.ints], [[[0, false]], [0]], 'a card that cannot draw into floats has the atlas alone, as before');
+  const c = bench({ fails: true }); c.draw({ chart: 'uhp' });
+  assert.deepEqual([c.baked.map((x) => [x.field, x.whole]), c.ints], [[[4, false], [0, false]], [0]], 'nor is a field used that was not drawn');
+  setFlags({ 'domain.gl.bands': false }); const d = bench(); setFlags({ 'domain.gl.bands': false }); d.draw({ chart: 'uhp' }); assert.deepEqual(d.ints, [0]); resetFlags();
+});
+
+// His notes of Thu 3 Dec 2026, 18:38 (the mirror line), Fri 4 Dec, 08:48, and Wed 9 Dec, 11:11 (the generators: "exhibiting
+// significant ghosting"): everything drawn on the picture moves through the picture's exposure (DESIGN_PRINCIPLES.md, 3).
+test('the half-plane\'s marks and mirrors are laid over the folded picture before the shutter, by the still picture\'s painter; with no marks nothing is laid; and on the disc, whose atlas has them, neither', () => {
+  resetFlags();
+  const { m, collar } = voronoiOf('*2345'), did = [], sharp = { id: 'sharp' };
+  const chain = {
+    isReady: () => true, setVisible() {}, noteSharpFrame() {}, markDefaultFboDrawn() {},
+    renderToFbo: (fbo, w, h, o) => { did.push(o.clear === false ? { lay: fbo && fbo.id, at: [w, h], ground: o.drawGround, light: o.srgb, cones: o.cones.length, lines: o.lines.length, collar: o.collar.length, figures: o.commas, lit: [o.selC, o.mark] } : 'bake'); return true; },
+    getBlurTarget: (w, h) => ({ sharpFbo: sharp, sharpTex: {}, tmpFbo: {}, tmpTex: {}, w, h, sharpSrgb: true, tmpSrgb: true }),
+    applyBlurToFbo: () => { did.push('shutter'); return { blurred: true, passes: 2, taps: 12 }; },
+  };
+  const pass = createDomainGLPass(createMockGL(), { id: 4 }, chain), marks = { cones: [{}, {}], lines: [{}], segs: [], ideal: [] };
+  const draw = (o) => { did.length = 0; return pass.render({ kind: 'H', chart: 'uhp', model: m, W: 900, H: 700, dpr: 2, dark: true, colors: collar.map(() => '#40a0e0'), collar, commas: {}, marks: true, selC: new Set([1]), ...marks, ...o }); };
+  const motion = { kind: 'H', X: { k: 0, br: 0.6, bi: 0 }, open: 1 / 60, frameT: 1 / 60 };
+  const still = draw({});
+  assert.deepEqual(did.filter((x) => x !== 'bake'), [{ lay: null, at: [1800, 1400], ground: false, light: false, cones: 2, lines: 1, collar: 0, figures: null, lit: [null, null] }], 'a picture too slow for the shutter has them on it, sharp as it is');
+  const moved = draw({ motion });
+  assert.deepEqual(did, [{ lay: 'sharp', at: [1800, 1400], ground: false, light: true, cones: 2, lines: 1, collar: 0, figures: null, lit: [null, null] }, 'shutter'], 'into the picture the shutter reads, and before it');
+  for (const r of [still, moved]) assert.deepEqual([r.drewCones, r.drewLines, r.drewSegs, r.drewIdeal], [true, true, true, true], 'so that the canvas over it draws none of them again, and the meter of ghosts hears of none left sharp');
+  const bare = draw({ motion, marks: false, cones: [], lines: [], segs: [], ideal: [] });
+  assert.deepEqual([did, bare.drewCones], [['shutter'], false]);
+  const disc = draw({ motion, chart: 'disc' });
+  assert.deepEqual([did.filter((x) => x !== 'bake'), disc.drewCones], [['shutter'], true]);
+  pass.destroy();
+});
+
+// His note of Fri 11 Dec 2026, 22:04: "the outline of the thing just appears and disappears". In the moving half-plane the
+// faint outlines of the pieces, and the Pebbles' rims, were drawn up to five times as wide as in the still one.
+const lined = (sig, kind) => { const m = makeModel(parseSignature(sig)), fs = featuresOf(m), no = Object.fromEntries(fs.map((f) => [f.key, 0])), made = kind === 'pebbles' ? printOf(m, no, 'pebbles') : voronoiOutlineOf(m, no); return { m, collar: fs.map((f) => made[f.key] || null), colors: fs.map(() => '#40a0e0') }; };
+
+test('fieldLinesOf takes the faint outlines and the pebbles\' rims of every hyperbolic surface in the gallery, and no other picture', () => {
+  for (const sig of new Set(Object.values(CARDS).map((c) => c.ascii || c.sig))) {
+    if (makeModel(parseSignature(sig)).kind !== 'H') continue;
+    assert.deepEqual(fieldLinesOf(lined(sig, 'outlines')), { rib: 0.011, wmax: 1.25, under: true }, sig);
+    assert.deepEqual(fieldLinesOf(lined(sig, 'pebbles')), { rib: 0.014, wmax: 1.5, under: false }, `${sig}, the pebbles`);
+    assert.equal(fieldLinesOf(voronoiOf(sig)), null, `${sig}, Voronoi's bands`);
+  }
+  const o = lined('3333', 'outlines'), wide = Object.assign(o.collar.map((c) => c && Object.assign(c.slice(), { strands: true, outlineOnly: true })), {});
+  wide[1] = Object.assign([Object.assign(wide[1][0].slice(), wide[1][0], { wmax: 3 })], { strands: true, outlineOnly: true });
+  for (const [what, with_] of Object.entries({ 'the Weave': { weave: [{}] }, 'two widths': { collar: wide }, 'nothing': { collar: [] } })) assert.equal(fieldLinesOf({ ...o, ...with_ }), null, what);
+});
+
+test('the thin lines\' field: beside the half-plane\'s atlas, which then goes without them, and without its ground where they lie under the figures; baked once, as wide as the still picture has them at every zoom, freed with it, and done without where the card cannot draw it', () => {
+  const bench = ({ floats = true, whole = true } = {}) => {
+    resetFlags();
+    const gl = createMockGL(), baked = [], told = [], made = { tex: 0, deep: [] };
+    const chain = { isReady: () => true, setVisible() {}, noteSharpFrame() {}, renderToFbo: (_fbo, w, _h, o) => { baked.push(o.lineField ? `${w} ${o.lineField.ink ? 'ink' : 'way'}` : `${w}${o.noLines ? ' bare' : ''}${o.drawGround === false ? ' no ground' : ''}`); return true; } };
+    Object.assign(gl, { MIN: 0x8007, RGBA16F: 0x881a, RG16F: 0x822f, RG: 0x8227, HALF_FLOAT: 0x140b, RENDERBUFFER: 0x8d41, DEPTH_ATTACHMENT: 0x8d00, DEPTH_COMPONENT24: 0x81a6, bindRenderbuffer() {}, renderbufferStorage() {}, framebufferRenderbuffer() {}, createRenderbuffer: () => { const r = {}; made.deep.push(r); return r; }, deleteRenderbuffer: (r) => { made.deep = made.deep.filter((x) => x !== r); }, uniform2f: (at, ...v) => { if (at && at.name === 'uLineLaw') told.push(v.map((x) => +x.toFixed(3))); }, uniform1i: (at, v) => { if (at && at.name === 'uLines') told.push(v); } });
+    const ext = gl.getExtension, link = gl.linkProgram, tex = gl.createTexture, status = gl.checkFramebufferStatus; let last = 0;
+    gl.createTexture = () => { made.tex++; return tex(); }; gl.getExtension = (name) => (floats && name === 'EXT_color_buffer_half_float' ? {} : ext(name));
+    const image = gl.texImage2D; gl.texImage2D = (...a) => { last = a[2]; return image(...a); }; gl.checkFramebufferStatus = (t) => (!whole && last === gl.RG16F ? 0 : status(t));
+    gl.linkProgram = (p) => { link(p); p.uniformNames.push('uLines', 'uLineWay', 'uLineInk', 'uLineLaw'); };
+    const pass = createDomainGLPass(gl, { id: 9 }, chain), draw = (o) => assert.equal(pass.render({ kind: 'H', W: 900, H: 700, dpr: 2, dark: true, chart: 'uhp', commas: {}, marks: false, ...o }).rendered, true);
+    return { gl, baked, told, made, pass, draw };
+  };
+  const outlines = lined('3333', 'outlines'), figures = { model: outlines.m, collar: outlines.collar, colors: outlines.colors }, p = lined('3333', 'pebbles'), pebbles = { model: p.m, collar: p.collar, colors: p.colors };
+  const a = bench();
+  a.draw(figures);
+  assert.deepEqual([a.baked, a.told], [['1024 way', '1024 ink', '2048 bare no ground'], [1, [0.022, 1.25]]]);
+  a.draw({ ...figures, zoom: 3 }); a.draw({ ...figures, zoom: 0.5 });
+  assert.deepEqual([a.baked.length, a.told.slice(2)], [3, [1, [0.022, 3.75], 1, [0.022, 1.25]]], 'one bake, and the widest grows with the zoom, as the still picture\'s');
+  a.draw(pebbles);
+  assert.deepEqual([a.baked.slice(3), a.told.slice(6)], [['1024 way', '1024 ink', '2048 bare'], [2, [0.028, 1.5]]], 'the rims lie over their pebbles');
+  a.draw({ ...figures, chart: 'disc' });
+  assert.deepEqual([a.baked.slice(6), a.told.slice(8)], [['2048'], [0]], 'the disc\'s atlas is the still picture too, and has them as it had');
+  a.pass.destroy();
+  assert.equal(new Set(a.gl._stats().deletedTextures).size, a.made.tex, 'every texture is freed'); assert.equal(a.made.deep.length, 0, 'and the depth buffer, at once');
+  for (const [what, o] of [['no half floats', { floats: false }], ['a card that refuses the two channels', { whole: false }]]) { const b = bench(o); b.draw(figures); assert.deepEqual([b.baked, b.told], [['2048'], [0]], `${what}: the atlas alone, as before`); }
+  resetFlags();
+});
+
+// His note of Fri 11 Dec 2026, 22:04: "If I zoom out, the, the outline of the thing just appears and disappears". On the
+// disc the folding painter gives way to the other at a zoom of each surface's own, and the bands changed their width there
+// in one frame. They go from the one width to the other on the way (bandLaw).
+test('bandLaw carries the bands\' width from one painter\'s to the other\'s, at every pane: nothing at zoom 1 and below, all of it where the other takes over, and no step between', () => {
+  for (const { id, viewport: v, dpr } of pick('ipad-chrome,laptop,pixel-10,laptop-frame-wide')) for (const [bakeZoom, what] of [[1, 'the largest domains'], [1.5, '3333'], [4.5, '237']]) for (const chart of ['disc', 'klein']) {
+    const pane = v.width > 900 ? v.width / 2 : v.width, at = (zoom) => { const G = chartGeom(chart, pane, v.height, 0, zoom); return { zoom, ...G, law: bandLaw({ chartId: G.chartId, Rpx: G.Rpx, zoom, dpr: Math.min(2, dpr), bakeSize: 2048, bakeZoom, atlasRpx: 300 }) }; };
+    const over = (1024 * bakeZoom) / (0.94 * at(1).Rpx * Math.min(2, dpr)), where = `${id}, ${what}, ${chart} (the painters change at ${over.toFixed(2)})`;
+    assert.equal(at(1).law, null, `${where}: zoom 1`); assert.equal(at(0.5).law, null, `${where}: zoom 0.5`);
+    assert.deepEqual(at(over).law.slice(0, 2), [1, 1], `${where}: there`);
+    let was = [0, 0], first = null;
+    for (let z = 0.7 * Math.min(1, over); z < over; z *= 1.01) {
+      const law = at(z).law; if (!law) { assert.equal(first, null, `${where}: the field goes again at ${z}`); continue; }
+      if (first === null) { first = z; assert.ok(z >= 1, `${where}: it begins at ${z}`); }
+      assert.ok(law[0] >= was[0] && law[0] - was[0] < 0.09 && law[1] >= was[1], `${where}: from ${was} to ${law} at ${z.toFixed(3)}`);
+      was = law;
+    }
+    assert.ok(first && over / first > 1.15, `${where}: from ${first}`);
+  }
+  const G = chartGeom('uhp', 688, 894, 0, 2.5);
+  assert.deepEqual(bandLaw({ chartId: G.chartId, Rpx: G.Rpx, zoom: 2.5, dpr: 2, bakeSize: 2048, bakeZoom: 1, atlasRpx: 300 }), [1, 1, 2.5, 300], 'the half-plane has the still picture\'s width at every zoom');
+  assert.equal(bandLaw({ chartId: 0, Rpx: 530, zoom: 1, dpr: 2, bakeSize: 2048, bakeZoom: 1, atlasRpx: 530 }), null, 'a pane whose painters change just above zoom 1 leaves no way to go: it keeps its step');
 });
 
 test('colorSym (*238c) keeps canonical bake targetRpx >= 380 and zoom-invariant across z=1..24', () => {

@@ -319,9 +319,12 @@ export function createClocksShutter(under) {
     if (!shown) { cv.hidden = false; shown = true; }
     return true;
   }
-  function warm(w, h, mesh) {
+  function warm(w, h, mesh, globe = false) {
     if (shown || !prepare(w, h, mesh)) return false;
+    if (globe) prepareShort(w, h);   // (the target between a long turn's two passes: where a mesh is laid, rehearse() makes it)
     return !mesh || warmClockMesh(gl, target, w, h);
   }
-  return { blur, warm, hide, passes: () => passes, moments: () => moments, isShown: () => shown, canvas: () => cv };
+  /** The moving picture once, onto the shutter's own source, while nothing of it shows; on a globe with the target between a long turn's two passes. */
+  const rehearse = (w, h, paintMesh, globe = false) => !shown && prepare(w, h, true) && (!globe || prepareShort(w, h)) && paintMesh(gl, target, w, h);
+  return { blur, warm, rehearse, hide, passes: () => passes, moments: () => moments, isShown: () => shown, canvas: () => cv };
 }

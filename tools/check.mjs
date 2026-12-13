@@ -18,6 +18,7 @@ import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { TELEMETRY_TRACES } from './perf/traces.mjs';
 import { contextOf, pick as pickDevices } from './lib/devices.mjs';
 import { steppedInit, pictureOf, picturesApart, sharpnessOf } from './lib/stepped-page.mjs';
+import * as FRAMES from './lib/frames.mjs';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..', 'docs');
@@ -4155,18 +4156,24 @@ section('surface visualizer rotation and blur', async () => {
   ok(near3(turnBy(k0, k1), [3.6 - 2 * Math.PI, 0, 0], 1e-6), 'the arrow keys turn it over the top too (forty steps up: 3.6 radians)', `(it stands ${Math.hypot(...turnBy(k0, k1)).toFixed(3)} from where it began: 2π less 3.6)`);
   await R.click('#reset3'); await rest(R);
   const c0 = await viewQ(R);
-  await R.mouse.move(rx + 50, ry); await R.mouse.down();
+  // (each move says when it was made, a sixtieth of a second after the one before, whatever the machine makes of the time
+  //  between them. A hand that stands for REST ms begins a stroke anew (src/turn.js), and on a busy machine two of these
+  //  moves came that far apart: the circle did not close, and this check failed by turns)
+  const cdp = await R.context().newCDPSession(R);
+  let when = Date.now() / 1000 - 3;
+  const led = (type, x, y, dt = 1 / 60) => { when += dt; return cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, timestamp: when }); };
+  await R.mouse.move(rx + 50, ry); await led('mousePressed', rx + 50, ry);
   let half = null, lap1 = null;
   for (let lap = 0; lap < 2; lap++) for (let i = 1; i <= 48; i++) {
     const a = (2 * Math.PI * i) / 48;
-    await R.mouse.move(rx + Math.round(50 * Math.cos(a)), ry + Math.round(50 * Math.sin(a)));
+    await led('mouseMoved', rx + Math.round(50 * Math.cos(a)), ry + Math.round(50 * Math.sin(a)));
     // (the page makes the hand's moves once a frame: the figure is asked how it stands when that frame has been)
     if (lap === 0 && i === 24) { await waitFrames(R, 2); half = await viewQ(R); }
     if (lap === 0 && i === 48) { await waitFrames(R, 2); lap1 = await viewQ(R); }
   }
   await waitFrames(R, 2);
   const lap2 = await viewQ(R);
-  await R.waitForTimeout(150); await R.mouse.up(); await rest(R);
+  await led('mouseReleased', rx + 50, ry, 0.15); await rest(R);
   const c1 = await viewQ(R);
   ok(near3(turnBy(c0, half), [0, -0.8, 0], 1e-6) && Math.hypot(...turnBy(c0, lap1)) < 1e-9 && Math.hypot(...turnBy(c0, lap2)) < 1e-9 && Math.hypot(...turnBy(c0, c1)) < 1e-9, 'a mouse led round a circle brings the figure back as it stood: after one lap, after two, and when the hand, at rest, lets go (half way round the figure is turned by as far as the hand is from where it began)', `(half way: ${Math.hypot(...turnBy(c0, half)).toFixed(3)}; after one lap ${Math.hypot(...turnBy(c0, lap1)).toExponential(1)}, after two ${Math.hypot(...turnBy(c0, lap2)).toExponential(1)})`);
   await R.mouse.move(rx - 60, ry + 40); await R.mouse.down(); await R.mouse.move(rx + 40, ry + 40, { steps: 10 }); await R.waitForTimeout(150); await R.mouse.up();
@@ -15194,6 +15201,11 @@ section('his note of Sat 5 Dec 2026, 00:02: a handle is a smooth tube until the 
   await R.waitForFunction(() => window.orbiflow.stage.cuff().at === 1, null, { timeout: 8000 }).catch(() => null);
   const then = await R.evaluate(() => window.orbiflow.stage.cuff());
   ok(twice.asked && twice.kept && twice.at < 1 && then.to === 1 && then.at === 1, 'two turns of the page\'s loop at one time: the frame that was asked for is drawn in the next, and the cuffs come all the way', `(asked: ${twice.asked}, kept: ${twice.kept}; the cuffs at ${then.at.toFixed(2)})`);
+  // (after the last frame of a motion the stage asks for a few turns more with nothing to draw, and ends the motion in the
+  //  last of them: the meter is told there. Such a turn is kept as well, and the loop still comes to rest by itself)
+  const quiet = await R.evaluate(() => { const S = window.orbiflow.stage, t = performance.now(); S.setCuff(false, true); S.view = { ...S.view }; S.render(t); const a = S.loopState(t); S.tick(t); return { asked: a.wantTick && !a.dirty, kept: S.loopState(t).wantTick }; });
+  const rests = await R.waitForFunction(() => !window.orbiflow.stage.loopState(performance.now()).wantTick, null, { timeout: 8000 }).then(() => true, () => false);
+  ok(quiet.asked && quiet.kept && rests, 'and a turn that was asked for with nothing to draw, after the last frame of a motion, is kept too; the loop then comes to rest by itself', `(asked: ${quiet.asked}, kept: ${quiet.kept}, at rest: ${rests})`);
   await ctx.close();
   // an address with the scissors on opens with the cuffs out, at once; and where motion is not wanted they come at once
   const { ctx: c2, page: D } = await open({ viewport: { width: 1100, height: 800 } }, 'k=o33&tab=surface&dec=1&theme=light', true, true);
@@ -15206,6 +15218,28 @@ section('his note of Sat 5 Dec 2026, 00:02: a handle is a smooth tube until the 
   const calm = await Q.evaluate(() => window.orbiflow.stage.cuff());
   await c3.close();
   ok(at1.at === 1 && at1.to === 1 && lit.rim > 0.05 * lit.of && lit.bare > 0.05 * lit.of && lit.dark < 70 && calm.at === 1, 'an address with the scissors on opens with the cuffs out, on the light page too, with rims of its dark ink; where motion is not wanted a press brings them at once', `(${says(lit)}, the darkest ${lit.dark})`);
+  // a browser that gives no WebGL draws no figure and has no cuffs; the scissors go on and off there all the same. (Until Sat
+  // 12 Dec 2026 each press threw there, before the pattern was drawn anew, and an address with a cut as the page opened:
+  // the page never came to rest)
+  {
+    const said = [];
+    for (const [hash, on0] of [['k=o33&tab=surface&print=chain', false], ['k=3333&p=01a.a23&c=2.63392_0_1&tab=surface&print=chain', true]]) {
+      const nctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+      await nctx.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' ? null : g.call(this, kind, ...a); }; });
+      const N = await nctx.newPage(), threw = [];
+      N.on('pageerror', (e) => threw.push(e.message));
+      await N.goto(base + '#' + hash, { waitUntil: 'load' });
+      const still = () => N.waitForFunction(() => { const s = window.orbiflow && window.orbiflow.state && window.orbiflow.state(); return !!s && !!s.sig && !s.moving && !s.settling; }, null, { timeout: 8000 }).then(() => true, () => false);
+      // (an address that says nothing of the scissors has them on where it has a cut, and off where it has none)
+      const read = () => N.evaluate((on0) => { const s = window.orbiflow.state(), d = /(?:^|&)dec=([01])/.exec(s.address); return { on: s.dec, key: document.getElementById('dec').getAttribute('aria-pressed') === 'true', says: d ? d[1] === '1' : on0 }; }, on0);
+      const seen = [];
+      let rests = await still();
+      for (let i = 0; rests && i < 3; i++) { if (i) { await N.click('#dec'); await waitFrames(N, 3); rests = await still(); } seen.push(await read()); }
+      said.push({ hash, rests, threw, right: rests && threw.length === 0 && seen.length === 3 && seen.every((q, i) => q.on === (i % 2 ? !on0 : on0) && q.key === q.on && q.says === q.on), seen });
+      await nctx.close();
+    }
+    ok(said.every((x) => x.right), 'a browser that gives no WebGL, with no figure and no cuffs to it: the scissors go on and off at a press, the address says so, and an address with a cut opens with them on', `(${said.map((x) => `${x.hash.split('&')[0]}: ${x.seen.map((q) => (q.on ? 'on' : 'off')).join(', ')}${x.rests ? '' : ', and the page does not come to rest'}${x.threw.length ? `; it threw "${x.threw[0]}"` : ''}`).join('; ')})`);
+  }
 }, 8);
 
 // ---- Unfold and Zip it up in the Surface's own box (his notes of Sun 6 Dec 2026)
@@ -16313,6 +16347,10 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
   const asStrip = (g) => g.form === '' && g.nowPainted && !g.headPainted && Math.max(...g.rows.map((r) => r.box[1])) - Math.min(...g.rows.map((r) => r.box[1])) < 1 && g.rows.every((r, i) => r.box[2] - r.box[0] >= 43.5 && r.box[3] - r.box[1] >= 43.5 && !r.namePainted && r.words === r.name && r.pic && (i === 0 || r.box[0] >= g.rows[i - 1].box[2])) && g.nowName === (g.rows.find((r) => r.on === 'true') || {}).name;
   /** A drawer: right under the bar, as wide as it is, inside the picture's window, with nothing to scroll in it. */
   const asDrawer = (g) => g.flip === 'flow' && g.drop === '' && Math.abs(g.note[1] - g.bar[3]) <= 1 && Math.abs(g.note[0] - g.bar[0]) <= 1 && Math.abs(g.note[2] - g.bar[2]) <= 1 && g.note[3] <= g.win[3] + 0.5 && g.note[1] >= g.slot[3] && g.inner[0] <= g.inner[1] + 1 && g.sw <= g.vw + 1;
+  /** The note put away and opened again by its key; and is it the same note to look at, list or strip, in the same place? */
+  const reopened = async (pg) => { await pg.tap('#views-key'); await closed(pg); await pg.tap('#views-key'); await opened(pg); return look(pg); };
+  const sameNote = (a, b) => a.open && b.open && a.drop === b.drop && a.flip === b.flip && a.nowPainted === b.nowPainted && a.note.every((x, i) => Math.abs(x - b.note[i]) < 0.6);
+  const noteSays = (g) => (g.note ? `${g.nowPainted ? 'the strip' : 'the list'} ${boxSays(g.note)}${g.drop === 'up' ? ', over the bar' : ''}` : 'away');
   /** What the list takes of the screen here, or would, laid out and measured as the page does it: px from the top of the picture, or of the screen. */
   const listNeeds = (pg) => pg.evaluate(() => { const nn = document.getElementById('views-note'), flow = getComputedStyle(nn).position === 'static', was = nn.dataset.form, h = nn.style.maxHeight; nn.dataset.form = 'list'; nn.style.maxHeight = ''; const need = nn.getBoundingClientRect().bottom - (flow ? document.getElementById('slot-main').getBoundingClientRect().top : 0) + 6; if (was) nn.dataset.form = was; else delete nn.dataset.form; nn.style.maxHeight = h; void nn.offsetHeight; return need; });
   for (const [what, c, list] of [[NINE.name, contextOf(NINE), true], [TEN.name, contextOf(TEN), true], [FRAMED.name, contextOf(FRAMED), true], ['a small phone', SMALL(375, 553), false], ['a screen shorter than the page', SMALL(375, 489), false]]) {
@@ -16431,11 +16469,12 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
       const right = g.flip === 'down' && g.drop === '' && (need <= g.vh ? asList(g) : asStrip(g)) && inWindow(g) && n[1] >= g.foot[3] && n[1] - g.foot[3] < 12 && g.inner[0] <= g.inner[1] + 1 && g.scrollY === 0 && ['slot', 'foot', 'win'].every((k) => g[k].every((x, i) => Math.abs(x - g0[k][i]) < 0.6));
       await P.tap(`.views-row[data-view="${other}"]`); await rest(P); await calm(P);
       const q = await look(P), went = q.open && q.chart === other && ticked(q) === other && q.form === g.form && q.note.every((x, i) => Math.abs(x - n[i]) < 0.6);
+      const again = await reopened(P), same = sameNote(again, g);
       forms.push(`${d.id}, ${state1}: ${g.form || 'strip'}`);
-      if (!right || !went || (!/toy/.test(hash) && g.form !== 'list')) bad.push(`${d.id}, ${state1}: ${g.form || 'strip'} (${need.toFixed(0)} of ${g.vh} px), ${boxSays(n)} under ${r1(g.foot[3])}${went ? '' : `; a tap on ${other} gave ${q.chart}`}`);
+      if (!right || !went || !same || (!/toy/.test(hash) && g.form !== 'list')) bad.push(`${d.id}, ${state1}: ${g.form || 'strip'} (${need.toFixed(0)} of ${g.vh} px), ${boxSays(n)} under ${r1(g.foot[3])}${went ? '' : `; a tap on ${other} gave ${q.chart}`}${same ? '' : `; put away and opened again, ${noteSays(again)}`}`);
       await ctx.close();
     }
-    ok(bad.length === 0 && forms.length === 15, 'on both his phones, and in Spacesheep\'s frame, with the scissors on and nothing cut, and three cuts, and on the page of one screen (toy=1): the views are the list under the bar wherever it ends inside the screen, with the scissors on always; it covers nothing of the picture, the page does not move, and a tap on a row puts its view in front with the list where it was',
+    ok(bad.length === 0 && forms.length === 15, 'on both his phones, and in Spacesheep\'s frame, with the scissors on and nothing cut, and three cuts, and on the page of one screen (toy=1): the views are the list under the bar wherever it ends inside the screen, with the scissors on always; it covers nothing of the picture, the page does not move, a tap on a row puts its view in front with the list where it was, and put away and opened again it is as it was the first time',
       bad.length ? `${bad.length} wrong: ${bad.slice(0, 5).join('; ')}` : `(the strip: ${forms.filter((f) => /strip/.test(f)).join('; ') || 'nowhere'})`);
   }
   // (the scissors go on, and off, with the list up: the page goes over to one screen and back, and the note with it)
@@ -16552,15 +16591,45 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     await ctx.close();
   }
 
+  // (and turned with the note up, from upright to its side and from its side to upright, on the page as it opens, at toy=1
+  //  and with the scissors on: the note is the one the phone opens where it stands now. The form was chosen as the note
+  //  opened and never again, so a list that was turned on its side and back came back a strip)
+  {
+    const bad = [], up = contextOf(TEN), side = { ...up, viewport: { width: up.viewport.height, height: up.viewport.width } };
+    const turned = async (pg, to) => { await pg.setViewportSize(to.viewport); await waitFrames(pg, 6); await rest(pg); await calm(pg); return look(pg); };
+    for (const hash of ['k=333', 'k=333&toy=1', 'k=3333&dec=1']) {
+      const at = {}, then = {};
+      for (const [how, from, to] of [['upright', up, side], ['on its side', side, up]]) {
+        const { ctx, page: P } = await openBare(from, hash + '&print=chain');
+        await rest(P); await P.tap('#views-key'); await opened(P);
+        at[how] = await look(P); then[how] = [await turned(P, to), await turned(P, from)];
+        await ctx.close();
+      }
+      for (const [how, other] of [['upright', 'on its side'], ['on its side', 'upright']]) {
+        if (!sameNote(then[how][0], at[other])) bad.push(`${hash}, opened ${how} and turned: ${noteSays(then[how][0])}, where ${other} it opens as ${noteSays(at[other])}`);
+        if (!sameNote(then[how][1], at[how])) bad.push(`${hash}, opened ${how}, turned and turned back: ${noteSays(then[how][1])}, where it was ${noteSays(at[how])}`);
+      }
+      if (!asList(at.upright)) bad.push(`${hash}, upright: ${noteSays(at.upright)}, not the list`);
+    }
+    ok(bad.length === 0, 'the Pixel 10 turned with the note up, from upright to its side and back, and from its side to upright and back, on the page as it opens, at toy=1 and with the scissors on: the note is the one that opens where the phone stands now, the list upright too', bad.length ? `${bad.length} wrong: ${bad.slice(0, 4).join('; ')}` : '');
+  }
+
   // 6. where there is no room under the bar the note opens over it, and is never out of the screen
   {
     const c = shorter(TEN, 120), { ctx, page: P } = await openBare(c, 'k=333&toy=1');
     await rest(P);
     await P.tap('#views-key'); await opened(P);
+    const g0 = await look(P);
     await P.tap('.views-row[data-view="proj"]'); await rest(P);
     const g = await look(P), n = g.note;
     ok(g.open && g.flip === 'down' && g.drop === 'up' && asStrip(g) && g.nowName === 'Projective disc' && inWindow(g) && n[3] <= g.foot[1] + 0.5 && g.vh - g.foot[3] < 100 && g.scrollY === 0 && g.slot[1] >= 0,
       `the page that keeps to one screen (toy=1) on a short one (${sizeSays(c)}), which ends right under the bar: the strip stands over the bar, inside the screen`, `(the strip ${boxSays(n)} of ${g.vw} by ${g.vh}; the bar from ${r1(g.foot[1])})`);
+    // (put away and opened again, and with another surface's views in it: measured where it stood the last time, over the
+    //  bar, the list always fitted, and the second press laid it over the picture where the first had shown the strip)
+    const g1 = await reopened(P);
+    await P.evaluate(() => { location.hash = 'k=532&toy=1&print=chain'; }); await P.waitForFunction(() => window.orbiflow.state().kind === 'S'); await rest(P); await calm(P);
+    const g2 = await look(P);
+    ok(sameNote(g, g0) && sameNote(g1, g0) && /^S/.test(g2.family) && sameNote(g2, g0) && asStrip(g2), 'put away and opened again there, and with the sphere\'s views in it, it is the same strip in the same place: which form it has does not hang on where it stood before', `(${noteSays(g0)}; again, ${noteSays(g1)}; the sphere\'s, ${noteSays(g2)})`);
     await ctx.close();
   }
   // (a low window on a desk: the list, and no room under the bar: over it)
@@ -16573,7 +16642,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
       'a low window on a desk (1000 by 520), where the screen ends right under the bar: the list opens over the bar, inside the screen', `(the list ${boxSays(n)}; the bar ${r1(g.foot[1])} to ${r1(g.foot[3])} of ${g.vh})`);
     await ctx.close();
   }
-}, 24);
+}, 30);
 
 // ---- the page's own keypad for a signature (his note of Sun 6 Dec 2026, 16:48)
 // "Couple of times, I clicked something, and it selected the text in the Orbifold editor and allowed me to do copy
@@ -21925,7 +21994,9 @@ section('his notes of Fri 11 Dec 2026, 21:55 to 23:02, from the iPad: a permutat
   // ---- 22:15: the pebbles of ∗632. Two pebbles that lie one over the other show as two strong colours side by
   // side with no ground between them: on ∗632 there were 3596 such pixels at the iPad's size (the 3-fold corners'
   // triangles all stood one way, half of them over their neighbours), and there are a few dozen at the corners of
-  // the anti-aliased edges. The other prints at that corner are as the group asks too: the sites' own test holds
+  // the anti-aliased edges. (Two colours by their hue, and as far apart as a rim is wide: since Sun 13 Dec 2026 a rim at
+  // zoom 1 is as thick as at every other zoom, two pixels of the iPad's, and a dark rim beside its own fill is no second
+  // pebble. Counted so, the build before the mend has 8086 such pixels, and the mended ones none.) The other prints at that corner are as the group asks too: the sites' own test holds
   // it (test/euclid-sites.test.js).
   {
     const { ctx: xc, page: P } = await open(ipad, 'k=*632&print=pebbles&marks=0&theme=light', true, true);
@@ -21933,12 +22004,14 @@ section('his notes of Fri 11 Dec 2026, 21:55 to 23:02, from the iPad: a permutat
     const r = await read(P, '.stage-disc', `
       const far = (i, j) => Math.abs(d[4 * i] - d[4 * j]) + Math.abs(d[4 * i + 1] - d[4 * j + 1]) + Math.abs(d[4 * i + 2] - d[4 * j + 2]);
       const strong = (i) => Math.max(d[4 * i], d[4 * i + 1], d[4 * i + 2]) - Math.min(d[4 * i], d[4 * i + 1], d[4 * i + 2]) > 90;
+      const hue = (i) => { const r = d[4 * i], g = d[4 * i + 1], b = d[4 * i + 2], M = Math.max(r, g, b), m = Math.min(r, g, b); return 60 * (M === r ? (g - b) / (M - m) : M === g ? 2 + (b - r) / (M - m) : 4 + (r - g) / (M - m)); };
+      const apart = (i, j) => { const h = Math.abs(hue(i) - hue(j)) % 360; return Math.min(h, 360 - h); };
       let touch = 0, ink = 0;
-      for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 4; x++) {
+      for (let y = 2; y < H - 6; y++) for (let x = 2; x < W - 6; x++) {
         const i = y * W + x;
         if (!strong(i)) continue;
         ink++;
-        for (const j of [i + 2, i + 3, i + 2 * W, i + 3 * W]) if (strong(j) && far(i, j) > 150) { touch++; break; }
+        for (let n = 2; n < 6; n++) if ([i + n, i + n * W].some((j) => strong(j) && far(i, j) > 150 && apart(i, j) > 30)) { touch++; break; }
       }
       return { touch, ink };`);
     const turned = await P.evaluate(() => window.orbiflow.state().sig);
@@ -25214,8 +25287,8 @@ for (const host of ['pages', 'frame']) {
         }
       }
       await xc.close();
-      const { ctx: xt, page: T } = await openBare({ ...contextOf(device), colorScheme: 'light' }, THREE);
-      // (three cuts, the light page: the column is as full as it gets)
+      const { ctx: xt, page: T } = await openBare({ ...contextOf(device), colorScheme: 'light' }, THREE + '&theme=light');
+      // (three cuts, the light page, which an address asks for: the column is as full as it gets)
       if (host === 'frame') await addLine(T);
       await T.evaluate(() => window.orbiflow.setDecompose(true)); await rest(T); await still(T);
       const g3 = await look(T), press3 = pressWith(T, touch);
@@ -25395,7 +25468,7 @@ section('the survey of the live page, Sat 12 Dec 2026, 3, 5, 6 and 8, on his pho
     }
     await xc.close();
     // (three cuts: the compact page, the pattern up, so that both lists are there)
-    const { ctx: xt, page: T } = await openBare({ ...contextOf(device), colorScheme: 'light' }, THREE);
+    const { ctx: xt, page: T } = await openBare({ ...contextOf(device), colorScheme: 'light' }, THREE + '&theme=light');
     if (framed) await addLine(T);
     await T.evaluate(() => window.orbiflow.setDecompose(true)); await rest(T);
     await pane(T, 'three cuts');
@@ -25476,13 +25549,13 @@ section('his notes of Fri 11 Dec 2026, 16:38 and 18:24: on a wide window why a n
  * loops of the page wait for it to. What the GPU says of its own time is this machine's, and is not asked.
  */
 const ownScreen = () => {
-  let now = 0, looks = 0, next = 1, rafs = [], drew = false, at = 0, dice = 1;
+  let now = 0, looks = 0, next = 1, rafs = [], drew = false, at = 0, dice = 1, frameT = 0;
   const S = (window.__screen = { errs: [] }), timers = new Map(), epoch = 1796000000000, RawMC = window.MessageChannel;
   const spent = () => 0.005 * Math.min(1200, looks);
   performance.now = () => { looks++; return now + spent(); };
   const go = (t) => { now = Math.max(t, now + spent()); looks = 0; };
   Date.now = () => epoch + now;
-  try { Object.defineProperty(document.timeline, 'currentTime', { get: () => at, configurable: true }); } catch { /* an engine without it */ }
+  try { Object.defineProperty(document.timeline, 'currentTime', { get: () => frameT, configurable: true }); } catch { /* an engine without it */ }
   window.requestAnimationFrame = (cb) => { rafs.push({ id: next, cb }); return next++; };
   window.cancelAnimationFrame = (id) => { rafs = rafs.filter((r) => r.id !== id); };
   window.setTimeout = (cb, ms, ...a) => { timers.set(next, { at: now + Math.max(0, Number(ms) || 0), cb, a }); return next++; };
@@ -25527,7 +25600,8 @@ const ownScreen = () => {
     drew = false;
     if (hand) run(hand, at);
     const due = rafs; rafs = [];
-    for (const r of due) run(r.cb, webkit ? begin : at);
+    frameT = webkit ? begin : at;
+    for (const r of due) run(r.cb, frameT);
     await tasks(); await tasks();
     for (const gl of gls) { try { if (!gl.isContextLost()) { gl.finish(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } } catch { /* a lost context */ } }
     return drew;
@@ -25540,30 +25614,35 @@ const ownScreen = () => {
   /**
    * So many ms of the screen: picture k of them stays `stay[k]` refreshes longer than its time, the browser asking for no
    * frame meanwhile, and the frame that takes it begins `late[k]` ms after its time, more than a third of a picture's, so
-   * that it misses a refresh; every frame begins up to `jitter` ms late. Says what the line reads at the end, how many skips
-   * it has more, how many pictures the canvases were given, and how many pictures' time this screen took away (`lost`).
+   * that it misses a refresh; every frame begins up to `jitter` ms late, and each `tardy[0]`-th `tardy[1]` ms. Says what
+   * the line reads at the end, how many skips it has more, how many pictures the canvases were given and at which
+   * refreshes (`at`), how many pictures' time this screen took away (`lost`), and what S.where(), if there is one, said at
+   * each picture (`way`).
    */
-  S.go = async ({ P, every = 1, ms = 1000, stay = {}, late = {}, jitter = 0, webkit = false, hold = false }) => {
+  S.go = async ({ P, every = 1, ms = 1000, stay = {}, late = {}, jitter = 0, tardy = null, webkit = false, hold = false }) => {
     const read = () => { const m = /^(\S+) fps · (\d+) Hz · (\d+) skips?/.exec(window.orbiflow.sync.get().mark.face) || []; return { fps: Number(m[1]), hz: Number(m[2]), skips: Number(m[3]) }; };
     const was = read(), until = at + ms - P / 2, move = (t) => { hand.x += hand.dir * 0.36 * (t - hand.last); hand.last = t; if (Math.abs(hand.x - hand.x0) > 90) hand.dir = -Math.sign(hand.x - hand.x0); point('pointermove', hand.on, 1); };
-    let k = 0, since = 0, gone = 0;
+    let k = 0, since = 0, gone = 0, beat = 0;
+    const seen = [], way = [];
     while (at < until) {
-      const held = since + 1 === every && stay[k] ? stay[k] : 0, lag = jitter * ((dice = (dice * 48271) % 2147483647) / 2147483647);
+      const held = since + 1 === every && stay[k] ? stay[k] : 0, lag = tardy && beat++ % tardy[0] === tardy[0] - 1 ? tardy[1] : jitter * ((dice = (dice * 48271) % 2147483647) / 2147483647);
       const behind = since === 0 && late[k] ? late[k] : 0;
       gone += held + (behind ? 1 : 0);
       const drawn = await S.refresh((1 + held) * P, { late: Math.max(lag, behind), webkit, hand: hand.on && !hold ? move : null });
       if (hold) hand.last = at;
-      if (drawn) { k++; since = 0; } else since += 1 + held;
+      if (drawn) { k++; since = 0; seen.push(at); if (S.where) way.push(S.where()); } else since += 1 + held;
     }
     const is = read();
-    return { fps: is.fps, hz: is.hz, skips: is.skips - was.skips, pictures: k, lost: gone / every, every: window.orbiflow.sync.get().every, errs: S.errs.splice(0) };
+    return { fps: is.fps, hz: is.hz, skips: is.skips - was.skips, pictures: k, at: seen, way, lost: gone / every, every: window.orbiflow.sync.get().every, errs: S.errs.splice(0) };
   };
 };
+/** `vendor`: APPLE where the page is to take itself to be in WebKit, whose frames have the time they were begun at (src/rhythm.js). */
+const APPLE = 'Apple Computer, Inc.';
 async function onOwnScreen(device, hash, { hz, shipped = false, rate = '', vendor = '' }) {
   const ctx = await browser.newContext(contextOf(device));
   await ctx.addInitScript(ownScreen);
   // (the engine's maker, where the page asks for it: a profile at the iPad's size is Chromium by its name)
-  if (vendor) await ctx.addInitScript((v) => { Object.defineProperty(navigator, 'vendor', { get: () => v }); }, vendor);
+  if (vendor) await ctx.addInitScript((v) => { Object.defineProperty(Navigator.prototype, 'vendor', { get: () => v, configurable: true }); }, vendor);
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -25627,8 +25706,10 @@ section('one account: at 59 frames a second there is one skip in that second, at
     { name: 'the Pixel 9, 60 Hz, the pattern under a finger', device: phone, hz: 60, hash: 'k=3333&print=jets', start: down('c2') },
   ];
   for (const r of RUNS) {
-    const full = r.full || 60, every = r.hz === 120 && !r.rate ? 2 : 1, jitter = r.webkit ? 2.5 : 0;
-    const { ctx, page, go } = await onOwnScreen(r.device, r.hash, { hz: r.hz, rate: r.rate });
+    // (WebKit's frames began up to 2.5 ms late here until Sat 12 Dec 2026, for the page itself lost a picture after one that
+    // was later still: the section "a frame that WebKit began late" has that)
+    const full = r.full || 60, every = r.hz === 120 && !r.rate ? 2 : 1, jitter = r.webkit ? 5 : 0;
+    const { ctx, page, go } = await onOwnScreen(r.device, r.hash, { hz: r.hz, rate: r.rate, vendor: r.webkit ? APPLE : '' });
     await r.start(page);
     await go({ ms: 1200, webkit: !!r.webkit, jitter });
     const bad = [], said = [];
@@ -26085,7 +26166,7 @@ section('his notes of Fri 11 Dec 2026, 20:54 ("The transition is clunky. I need 
   // -- the ball itself, turned. A place of a round ball is seen in one light however the ball is turned, off its
   // spikes: the light is the eye's. So at each place of its round (by the eye's axes, about its own middle) the
   // colour of twelve turns is set against the middle one of them, first on the page's own ball and then on the sheet
-  // that stands on it. On 532 and 432 (532 is where he spoke), and on a ball with four cone points, with cusps and
+  // that stands on it. On 532 and 432 (532 is the note's; the two balls he had up then are in the next section), and on a ball with four cone points, with cusps and
   // with two spikes (every ball there is, by its points: test/unfold-ball.test.js). Of 255 steps of light, on the
   // mini: the page's ball is within 0.8 of its middle value at 95 places of a hundred, the sheet within 1.3, and off
   // by over 2 at 1.8 to 3 in a hundred (its seams are lines drawn on it); on the code before, within 5.5 on 532 and
@@ -26130,7 +26211,7 @@ section('his notes of Fri 11 Dec 2026, 20:54 ("The transition is clunky. I need 
     evenSaid.push(`${sig}: the page's ${r.page.most95.toFixed(1)}, ${pc(r.page.over2)} %; the sheet ${r.sheet.most95.toFixed(1)}, ${pc(r.sheet.over2)} %`);
     if (!(r.page.n > 20000 && r.sheet.n > 0.95 * r.page.n && r.page.most95 < 1.2 && r.page.over2 < 0.01 && r.sheet.most95 < 2 && r.sheet.over2 < 0.045)) uneven.push(`${sig}: of ${r.page.n} and ${r.sheet.n} places, the page's ball is within ${r.page.most95.toFixed(1)} of 255 at 95 in a hundred and off by over 2 at ${pc(r.page.over2)} %, the sheet within ${r.sheet.most95.toFixed(1)} and off at ${pc(r.sheet.over2)} %`);
   }
-  ok(uneven.length === 0 && evenSaid.length === 5, 'the ball that the sheet is at the start is as even as the page\'s own: turned twelve ways, the light at a place of its round stays within 2 of 255 at 95 places of a hundred, and it is off by more at under 4.5 in a hundred, its seams\' lines among them (532, where he saw the unevenness, 432, and a ball with four cone points, with cusps and with two spikes)', uneven.length ? uneven.join('; ') : `(within, and off by over 2: ${evenSaid.join('; ')})`);
+  ok(uneven.length === 0 && evenSaid.length === 5, 'the ball that the sheet is at the start is as even as the page\'s own: turned twelve ways, the light at a place of its round stays within 2 of 255 at 95 places of a hundred, and it is off by more at under 4.5 in a hundred, its seams\' lines among them (532, the surface of his note, 432, and a ball with four cone points, with cusps and with two spikes)', uneven.length ? uneven.join('; ') : `(within, and off by over 2: ${evenSaid.join('; ')})`);
   await xc.close();
 
   // -- and the kinds that were mended that day at the size of the phone he spoke from and at the laptop's, by day
@@ -26151,6 +26232,119 @@ section('his notes of Fri 11 Dec 2026, 20:54 ("The transition is clunky. I need 
   ok(sizes.length === 0, 'and so it is by day at the size of the Pixel 10, where he spoke, and of the laptop: the eight that faded, the two plates of mirrors that stood beside their figure, two typed plates with a corner at infinity, and ∗642', sizes.length ? sizes.join('; ') : `(${sizeSaid.join(', ')})`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 60);
+
+// ---- where he was when he spoke of the unevenness, and the figures that were cut. (By the telemetry his iPad had 532 up
+// in Unfold at unf=0.973 until 20:34:18 and on the last step of Zip it up from 20:34:39 to 20:35:29, and the note is of
+// 20:35:11. Of the ball at the start of Unfold, which is even too since that day, the section above. And "smooth
+// transitions for all examples" is meant for a surface that he has cut with the scissors as well.)
+section('his note of Fri 11 Dec 2026, 20:35, where he was ("When I spin the sphere, I see the unevenness, so I need a better rendering of the sphere there"): the closed ball of Zip it up and the globe of copies near the end of Unfold are even and whole, whichever way they are turned; and a surface cut with the scissors comes together before it unfolds, with no fade of two shapes', async () => {
+  const err0 = errors.length, safari = pickDevices('ipad-safari')[0];
+  const { ctx: xc, page: P } = await open({ ...contextOf(safari), hasTouch: false, colorScheme: 'dark' }, 'k=532&print=jets&tab=surface&zip=4', true, true);
+  const up = async (hash) => { await P.evaluate((h) => { window.__figure = window.orbiflow.stage.pose; window.location.hash = h; }, '#' + hash); await waitFrames(P, 3); await rest(P); await waitFrames(P, 3); };
+  await P.evaluate(() => {
+    const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
+    window.__read = (id, W = 0) => { const c = document.getElementById(id), w = W || c.width, h = Math.round((w * c.height) / c.width); cv.width = w; cv.height = h; g.clearRect(0, 0, w, h); g.drawImage(c, 0, 0, w, h); return { w, h, d: g.getImageData(0, 0, w, h).data }; };
+  });
+  // -- the ball of Zip it up, every pair zipped, spun by a hand. A round ball shows the same light at the same place of its
+  // round however it is turned, so each place is set against the middle of what it showed at eight turns. On the code
+  // before, its light came from flat triangles: the highlight was cut off along the edges of the mesh, and they turned with it.
+  const uneven = [], said = [];
+  for (const sig of ['532', '432', '2222', '23i']) {
+    await up(`k=${sig}&print=jets&tab=surface&zip=9`);
+    await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && z.pos === z.steps && !z.busy; }, null, { timeout: 30000 });
+    await P.waitForTimeout(300);
+    const b = await P.locator('#zipc').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await P.evaluate(() => { window.__light = []; window.__ballAt = null; });
+    for (const [dx, dy] of [[0, 0], [160, 20], [-40, 170], [130, -90], [-190, 60], [30, -200], [150, 130], [-120, -110]]) {
+      if (dx || dy) {
+        await P.mouse.move(x - dx / 2, y - dy / 2); await P.mouse.down();
+        for (let k = 1; k <= 6; k++) await P.mouse.move(x - dx / 2 + (dx * k) / 6, y - dy / 2 + (dy * k) / 6);
+        await P.waitForTimeout(160); await P.mouse.up();                        // (held still before it is let go: no fling)
+        await P.waitForFunction(() => !window.orbiflow.zip.state().spinning, null, { timeout: 10000 });
+      }
+      await waitFrames(P, 3);
+      await P.evaluate(() => {
+        // (the still is drawn again in the task that reads it: the step set to itself)
+        const Z = window.orbiflow.zip; Z.to(Z.state().pos); const { w, h, d } = window.__read('zipc');
+        let x0 = w, x1 = 0, y0 = h, y1 = 0; for (let j = 0; j < h; j += 2) for (let i = 0; i < w; i += 2) if (d[4 * (j * w + i) + 3] > 150) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+        window.__ballAt = window.__ballAt || [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2]; const [cx, cy, r] = window.__ballAt, G = 60, L = new Float32Array((2 * G + 1) ** 2).fill(-1);
+        for (let i = -G; i <= G; i++) for (let j = -G; j <= G; j++) { if (i * i + j * j > 0.88 * G * G) continue; let s = 0; for (let a = 0; a < 2; a++) for (let c = 0; c < 2; c++) { const q = 4 * ((Math.round(cy + (j * r) / G) + c) * w + Math.round(cx + (i * r) / G) + a); s += 0.2126 * d[q] + 0.7152 * d[q + 1] + 0.0722 * d[q + 2]; } L[(i + G) * (2 * G + 1) + j + G] = s / 4; }
+        window.__light.push(L); window.__ballPx = r;
+      });
+    }
+    const r = await P.evaluate(() => { const A = window.__light, off = []; for (let i = 0; i < A[0].length; i++) { const v = A.map((L) => L[i]).filter((q) => q >= 0).sort((p, q) => p - q); if (v.length < A.length) continue; const m = (v[3] + v[4]) / 2; for (const q of v) off.push(Math.abs(q - m)); } off.sort((p, q) => p - q); return { n: off.length, most99: off[Math.floor(0.99 * off.length)], over2: off.filter((q) => q > 2).length / Math.max(1, off.length), px: window.__ballPx }; });
+    said.push(`${sig} ${r.most99.toFixed(1)}, ${(100 * r.over2).toFixed(1)} %`);
+    if (!(r.n > 50000 && r.px > 200 && r.most99 < 2.5 && r.over2 < 0.011)) uneven.push(`${sig}: of ${r.n} places on a ball of ${Math.round(r.px)} px, the light is within ${r.most99.toFixed(1)} of 255 at 99 in a hundred, and off by over 2 at ${(100 * r.over2).toFixed(1)} %`);
+  }
+  ok(uneven.length === 0 && said.length === 4, 'at the iPad\'s size the closed ball of Zip it up shows one light at one place of its round, whichever way a hand has turned it: on 532, where he spoke, 432, 2222 and 23∞', uneven.length ? uneven.join('; ') : `(of 255, at 99 places in a hundred; places off by over 2, its points among them: ${said.join('; ')})`);
+
+  // -- the globe of copies, at his place of the journey and at its end. Through a crack in a copy the far side of the globe
+  // shows, in the sheet's other colour: a speck of teal with sand all round it. (The copies were made piece by piece, each
+  // with points of its own along their common edge: hundreds of specks in dashed lines, which came and went as it turned.)
+  const specks = [], seen = [];
+  for (const [sig, unf] of [['532', 0.973], ['532', 1], ['432', 0.973], ['332', 1], ['3*2', 1]]) {
+    await up(`k=${encodeURIComponent(sig)}&print=jets&tab=surface&unf=${unf}`);
+    await P.waitForFunction(() => { const u = window.orbiflow.unfold.state(); return u.open && u.drawn && u.tile > 0; }, null, { timeout: 30000 });
+    const n = await P.evaluate(async () => {
+      const O = window.orbiflow, home = O.stage.view; let all = 0, sheet = 0;
+      for (const [az, el] of [[-2.689, -0.439], [0.239, -0.145], [1.4, 0.5], [2.9, 0.1], [-1.1, -0.7]]) {
+        O.stage.view = { az, el }; await new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go)));
+        O.unfold.to(O.unfold.state().j); const { w, h, d } = window.__read('unfc');
+        const teal = (i) => d[i + 1] - d[i] > 24 && d[i + 2] - d[i] > 12, sand = (i) => d[i + 3] > 250 && d[i] - d[i + 2] > 30, R = 6;
+        for (let y = R; y < h - R; y++) for (let x = R; x < w - R; x++) {
+          const i = 4 * (y * w + x); if (sand(i)) { sheet++; continue; } if (!teal(i)) continue;
+          if ([[R, 0], [-R, 0], [0, R], [0, -R], [5, 5], [-5, 5], [5, -5], [-5, -5]].every(([a, b]) => sand(i + 4 * (b * w + a)))) all++;
+        }
+      }
+      O.stage.view = home;
+      return { all, sheet };
+    });
+    seen.push(`${sig} at ${unf}: ${n.all}`);
+    if (!(n.all <= 3 && n.sheet > 300000)) specks.push(`${sig} at unf=${unf}: ${n.all} specks of the far side in ${n.sheet} px of the near one`);
+  }
+  ok(specks.length === 0, 'and the globe of copies has no crack, from five sides, at unf=0.973, where he spun 532, and at the end: 532, 432, 332 and 3∗2', specks.length ? specks.join('; ') : `(specks: ${seen.join('; ')})`);
+
+  // -- a surface that was cut. Cut and Unfold are pressed as he presses them; the other states are put up by their address.
+  // At every step of the first leg where two pictures are in sight, the page's figure and the sheet, they are one shape.
+  const cut = [], legs = [];
+  const leg = (name) => P.evaluate(async (name) => {
+    const O = window.orbiflow, U = O.unfold, s = U.state(), end = s.a * s.lam, W = 420, ink = ({ d }) => { const m = new Uint8Array(d.length / 4); for (let i = 0; i < m.length; i++) m[i] = d[4 * i + 3] > 127 ? 1 : 0; return m; };
+    let was = null, most = 0, least = 1, both = 0, pieces = 0;
+    for (let k = 0; k <= 40; k++) {
+      U.to((end * k) / 40); await new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go)));
+      const u = U.state(); O.stage.render(performance.now()); const A = ink(window.__read('c3', W)); U.to((end * k) / 40); const B = ink(window.__read('unfc', W)), M = new Uint8Array(A.length);
+      if (!k) pieces = O.stage.pose.pieces.length;
+      let one = 0, all = 0, diff = 0, sum = 0;
+      for (let i = 0; i < M.length; i++) { const a = u.page > 0.05 && A[i], b = u.guest > 0.05 && B[i]; M[i] = a || b ? 1 : 0; if (a || b) { all++; if (a && b) one++; } if (was && (M[i] || was[i])) { sum++; if (M[i] !== was[i]) diff++; } }
+      if (u.page > 0.15 && u.guest > 0.15) { both++; least = Math.min(least, one / Math.max(1, all)); }
+      if (was) most = Math.max(most, diff / Math.max(1, sum));
+      was = M;
+    }
+    const z = U.state();
+    return { name, lead: s.lead, secs: s.leadSeconds, gather: s.gatherSeconds || 0, pieces, most, least, both, bad: z.nonFinite, alone: z.page === 0 && z.guest === 1 };
+  }, name);
+  const judge = (r, parted) => { legs.push(`${r.name} ${r.gather.toFixed(1)} s`); if (!(r.lead !== 'fade' && Math.abs(r.secs - 2.4) < 1e-9 && r.gather > 0.4 && r.pieces === parted && r.both > 0 && r.least > 0.88 && r.most < 0.3 && r.bad === 0 && r.alone)) cut.push(`${r.name}: ${r.lead}, gathered in ${r.gather} s from ${r.pieces} pieces; where both are in sight they share ${(100 * r.least).toFixed(0)} % (${r.both} steps), and ${(100 * r.most).toFixed(0)} % of the outline changes at a step${r.alone ? '' : '; the sheet is not alone at the end'}`); };
+  await up('k=3333&print=jets&tab=surface');
+  await P.evaluate(() => window.orbiflow.setDecompose(true)); await waitFrames(P, 3);
+  await P.click('.feat[data-key="f0"]'); await P.click('.feat[data-key="f1"]'); await P.click('#cut'); await P.waitForTimeout(300); await rest(P);
+  const two = await P.evaluate(() => ({ pieces: window.orbiflow.stage.pose.pieces.length, cuts: window.orbiflow.state().cuts.map((c) => [c.len, c.tw].join()).join(' ') }));
+  await P.evaluate(() => window.orbiflow.unfold.open(0)); await P.waitForFunction(() => window.orbiflow.unfold.state().drawn, null, { timeout: 30000 });
+  judge(await leg('3333 cut in two'), 2);
+  await P.evaluate(() => window.orbiflow.unfold.close()); await P.waitForTimeout(500); await waitFrames(P, 3);
+  const back = await P.evaluate(() => ({ pieces: window.orbiflow.stage.pose.pieces.length, cuts: window.orbiflow.state().cuts.map((c) => [c.len, c.tw].join()).join(' ') }));
+  if (!(two.pieces === 2 && back.pieces === 2 && back.cuts === two.cuts)) cut.push(`shut, 3333 stands in ${back.pieces} pieces (${two.pieces} before), its cuts ${back.cuts} (${two.cuts})`);
+  for (const [name, hash, parted, rejoin] of [['twisted', 'k=3333&p=01a.a23&c=2.63392_0.3_1', 2], ['twisted and joined', 'k=3333&p=01a.a23&c=2.63392_0.3_1', 1, true], ['22222 in three', 'k=22222&p=01a.23b.ab4&c=2.12255_0_1/2.12255_0_2', 3], ['222f cut', 'k=222f', 2, 'cut']]) {
+    await up(hash + '&print=jets&tab=surface');
+    if (rejoin === true) { await P.evaluate(() => window.orbiflow.join(window.orbiflow.state().cuts[0].id)); await P.waitForTimeout(300); await rest(P); }
+    if (rejoin === 'cut') { await P.evaluate(() => window.orbiflow.setDecompose(true)); await waitFrames(P, 3); await P.click('.feat[data-key="f0"]'); await P.click('.feat[data-key="f1"]'); await P.click('#cut'); await P.waitForTimeout(300); await rest(P); }
+    await P.evaluate(() => window.orbiflow.unfold.open(0)); await P.waitForFunction(() => window.orbiflow.unfold.state().drawn, null, { timeout: 30000 });
+    judge(await leg(name), parted);
+    await P.evaluate(() => window.orbiflow.unfold.close()); await waitFrames(P, 2);
+  }
+  ok(cut.length === 0 && legs.length === 5, 'a surface that was cut comes together before its sheet opens, and nothing fades through another shape: 3333 cut with the scissors, twisted, and joined again after the Twist; 22222 in three; 222f cut. Shut, it stands cut as it was', cut.length ? cut.join('; ') : `(together in: ${legs.join('; ')})`);
+  await xc.close();
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+}, 30);
 
 // (the Surface of one figure after another on a page that is open: by the address, as a step to the next surface goes)
 const toFigure = async (P, sig, more = '') => {
@@ -26506,6 +26700,7 @@ section('his note of Fri 11 Dec 2026, 17:57 ("When the quality setting drops, an
     const at = [];
     for (let k = 0; k < 2; k++) {
       const a = await pictureOf(pages[0].page, { hand: true }), b = await pictureOf(pages[1].page, { hand: true });
+      if (!before || !a || !b) { rows.push(`${name}${k ? ', the frame after it' : ''}: no picture was drawn in ${!before ? 'the frame before the step' : !a ? 'the frame as it was' : 'the frame of the step'}`); before = a; continue; }
       at.push({ step: picturesApart(a, b).mean, motion: picturesApart(before, a).mean, sharper: sharpnessOf(b) / sharpnessOf(a) - 1 });
       before = a;
     }
@@ -26751,6 +26946,357 @@ section('his notes of Thu 10 Dec 2026, 12:44 ("I don\'t need explanation for the
     bad.length ? `${bad.length} of ${n} wrong: ${bad.slice(0, 4).join('; ')}` : `(${n} lists; all that is told: ${[...told].join(', ')})`);
   ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
 }, 30);
+
+// ---- which of the browser's frames are drawn in. His notes: "I'm seeing a lot of skips when I'm scrolling" (Fri 11 Dec 2026,
+// 10:23), "It's jerky. It's like showing at 50-45 frames per second on my Chrome iPad" (Sat 12 Dec, 08:30). WebKit gives a
+// frame the time it began with it, and after one begun 3.7 ms late or more the page let the next go by, for coming too soon:
+// one picture for two refreshes, with no work late (src/rhythm.js; the numbers of every clock: tools/pacer-beats.mjs). The
+// class: whatever draws on the page by a rule of its own for when: the pattern, the surface, the Clocks at rest, a
+// generator drawn over the pattern, Unfold, Zip it up; under Play, a hand, a throw, a step; on his iPad at 120 Hz and in
+// Spacesheep's frame at 60, and on a phone whose clock goes from 60 to 120 under a finger and back. Sixty a second in all
+// of them ("It's fine to lock to 60 Hz", Wed 9 Dec, 10:13): until then Zip it up drew 120 on such a screen, and Unfold's
+// sheet and the figure under it changed by turns.
+section('his notes of Fri 11 Dec 2026, 10:23, and Sat 12 Dec, 08:30: a frame that WebKit began late costs no picture, and every view draws in the same sixty frames a second', async () => {
+  const [ipad, ipadFrame, phone] = ['ipad-chrome', 'ipad-frame', 'pixel-9'].map((id) => pickDevices(id)[0]);
+  const HIS_JETS = 'k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=jets&tc=t3.1.0.0&v=1_2.3777428721_1.2552782168_-1.2252192117&eye=-1.708_0.032_1_-0.41';
+  const press = (id) => (page) => page.evaluate((id) => document.getElementById(id).click(), id);
+  const down = (id) => (page) => page.evaluate((id) => window.__screen.down(id), id);
+  const wait = (page, ms, P) => page.evaluate(async ({ ms, P }) => { for (let t = 0; t < ms; t += P) await window.__screen.refresh(P); }, { ms, P });
+  const zipOpen = async (page, P) => { await press('zip-open')(page); await wait(page, 900, P); };
+  const thrown = (id) => (page, P) => page.evaluate(async ({ id, P }) => { const S = window.__screen; S.down(id); await S.go({ P, ms: 160 }); S.up(); }, { id, P });
+  const VIEWS = [
+    { name: 'the pattern, a hand (his drag)', hash: HIS_JETS, start: down('c2') },
+    { name: 'the pattern, Play', hash: 'k=oo&print=scrolls', start: press('go2') },
+    { name: 'the pattern, thrown', hash: 'k=3333&print=chain&marks=0', start: thrown('c2'), ms: 700 },
+    { name: 'the surface, a hand', hash: 'k=3333&print=jets&tab=surface', start: down('c3') },
+    { name: 'the Clocks at rest', hash: 'k=3333&print=clocks&marks=0', start: async () => {}, line: false },
+    { name: 'a generator drawn over the pattern', hash: 'k=*632&print=clocks', start: async (page, P) => { await page.evaluate(() => window.orbiflow.tcCard('time')); await wait(page, 300, P); await page.evaluate(() => document.querySelector('.tc-gen[data-gen="0"] .tc-name').click()); }, line: false },
+    { name: 'Unfold', hash: 'k=2222&print=chain&tab=surface', start: async (page, P) => { await press('unf-open')(page); await wait(page, 700, P); } },
+    { name: 'Zip it up, a step', hash: 'k=33o&tab=surface', start: async (page, P) => { await zipOpen(page, P); await press('zip-next')(page); }, ms: 600 },
+    { name: 'Zip it up, a hand', hash: 'k=33o&tab=surface', start: async (page, P) => { await zipOpen(page, P); await down('zipc')(page); } },
+    { name: 'Zip it up, thrown', hash: 'k=33o&tab=surface', start: async (page, P) => { await zipOpen(page, P); await thrown('zipc')(page, P); }, ms: 400 },
+  ];
+  // how long each picture stood, in refreshes of `P` ms: all of them for `every`, but where nothing had moved (a hand that turns back)
+  const standsOf = (at, P) => at.slice(1).map((t, i) => Math.round((t - at[i]) / P));
+  for (const [screen, device, hz] of [['the iPad, 120 Hz', ipad, 120], ['the iPad in Spacesheep\'s frame, 60 Hz', ipadFrame, 60]]) {
+    const every = hz / 60, P = 1000 / hz, bad = [], said = [];
+    for (const v of VIEWS) {
+      const { ctx, page, go } = await onOwnScreen(device, v.hash, { hz, vendor: APPLE });
+      await v.start(page, P);
+      const s = await go({ jitter: 5, tardy: [9, 7], ms: v.ms || 1000, webkit: true }), stood = standsOf(s.at, P), sooner = stood.filter((n) => n < every).length, longer = stood.filter((n) => n > every).length;
+      said.push(`${v.name} ${s.pictures}`);
+      if (sooner || longer > 2 || s.pictures < (v.ms || 1000) / 18 || s.skips || (v.line !== false && s.fps !== 60) || s.errs.length) bad.push(`${v.name}: ${s.pictures} pictures in ${((v.ms || 1000) / 1000).toFixed(1)} s, ${longer} stood too long and ${sooner} too short, the line reads ${s.fps} fps with ${s.skips} skips${s.errs.length ? ` (${s.errs[0]})` : ''}`);
+      await ctx.close();
+    }
+    ok(bad.length === 0, `${screen}, every frame begun 0 to 5 ms late and each ninth by 7: each view gives every picture a sixtieth of a second, and the line says 60 with no skip`, bad.length ? bad.join('; ') : `(pictures drawn: ${said.join(', ')})`);
+  }
+  // a finger on the phone: its clock is at 60 Hz, at 120 from the first beat under the finger, and at 60 again: never two pictures 8 ms apart
+  {
+    const bad = [], said = [], slow = 1000 / 60, fast = 1000 / 120;
+    for (const v of VIEWS.filter((x) => /a hand|^Unfold|a step|at rest|a generator/.test(x.name))) {
+      const { ctx, page, go } = await onOwnScreen(phone, v.hash, { hz: 60 });
+      await v.start(page, slow);
+      const at = [];
+      for (let k = 0; k < (v.ms ? 2 : 4); k++) { at.push(...(await go({ P: slow, every: 1, ms: 150 })).at); at.push(...(await go({ P: fast, every: 2, ms: 150 + fast })).at); }
+      const gaps = at.slice(1).map((t, i) => t - at[i]), near = Math.min(...gaps), long = gaps.filter((g) => g > 26).length;
+      said.push(`${v.name}: ${at.length}, the nearest ${near.toFixed(1)} ms`);
+      if (!(near >= 13) || long > 2 || at.length < (v.ms ? 30 : 60)) bad.push(`${v.name}: ${at.length} pictures, the nearest two ${near.toFixed(1)} ms apart, ${long} of more than 26 ms`);
+      await ctx.close();
+    }
+    ok(bad.length === 0, 'the Pixel 9, whose clock goes from 60 to 120 Hz under a finger and back: never two pictures nearer than 13 ms, from the first beat on', bad.length ? bad.join('; ') : `(${said.join(', ')})`);
+  }
+  // a motion that begins: how late its first frame was begun nobody knows, and the second, on time, came "too soon" after it
+  {
+    const bad = [], said = [], P = 1000 / 60;
+    for (const v of VIEWS.filter((x) => /Play|a hand \(|the surface, a hand/.test(x.name))) {
+      const { ctx, page, go } = await onOwnScreen(ipadFrame, v.hash, { hz: 60, vendor: APPLE });
+      await wait(page, 600, P);
+      await v.start(page, P);
+      const s = await go({ ms: 200, late: { 0: 5 }, jitter: 0.5, webkit: true });
+      said.push(`${v.name} ${s.pictures}`);
+      if (s.pictures !== 12) bad.push(`${v.name}: ${s.pictures} pictures`);
+      await ctx.close();
+    }
+    ok(bad.length === 0, 'the iPad at 60 Hz, a motion whose first frame was begun 5 ms late: twelve refreshes, twelve pictures', bad.length ? bad.join('; ') : `(${said.join(', ')})`);
+  }
+  // a page that is full: each frame begins when the last picture is done, every 18 to 20 ms (his iPad, Fri 11 Dec, 21:40 to 23:15, the
+  // Clocks under a finger: the middle one 18.1 and 18.9 ms after the one before). The hand goes 6.8 px from frame to frame, and so does the pattern
+  {
+    const { ctx, page, go } = await onOwnScreen(ipadFrame, 'k=2222&print=chain&marks=0', { hz: 60, vendor: APPLE });
+    await down('c2')(page);
+    await page.evaluate(() => { window.__screen.where = () => { const v = window.orbiflow.model().st.view, s = window.orbiflow.disc.scaleE; return [v[2] * s, v[5] * s]; }; });
+    const s = await go({ P: 18.9, ms: 3000, jitter: 1.5, webkit: true }), way = s.way.slice(12), steps = way.slice(1).map((p, i) => Math.hypot(p[0] - way[i][0], p[1] - way[i][1]));
+    const usual = steps.slice().sort((a, b) => a - b)[Math.floor(0.6 * steps.length)], leaps = steps.filter((x) => x > 1.2 * usual).length;
+    ok(steps.length > 120 && usual > 5.5 && usual < 8 && leaps === 0, 'the iPad at 60 Hz, each frame begun when the last picture is done, 18.9 ms after it: the pattern goes with the hand in even steps, and none leaps', `(${steps.length} steps, the usual ${usual.toFixed(1)} px, the longest ${Math.max(...steps).toFixed(1)}; ${leaps} over a fifth longer than the usual)`);
+    await ctx.close();
+  }
+}, 46);
+
+// ---- The page read frame by frame (tools/lib/frames.mjs): its clock stands until the check turns it, 1/60 s a frame,
+// so a stroke or a pinch gives the same pictures on every run, whatever else the machine does.
+const stepped = async (hash, device = 'pixel-10') => {
+  const ctx = await browser.newContext(contextOf(pickDevices(device)[0]));
+  for (const f of [FRAMES.steppedClock, FRAMES.frameInk, FRAMES.cardLog]) await ctx.addInitScript(f);
+  const page = await ctx.newPage();
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(baseFor({ shipped: true }) + '#' + hash, { waitUntil: 'load' });
+  await page.evaluate(FRAMES.frameDrives);
+  // (the Clocks turn by themselves: they are held at one time, so that what changes is the zoom's or the hand's)
+  await page.evaluate(async () => { const S = window.__step; await S.frames(150); await S.breathe(); if (window.orbiflow.state().print === 'clocks') { window.orbiflow.clocks(1.5); await S.frames(30); } });
+  return { ctx, page };
+};
+// (the prints of figures and of lines that this file's classes are swept over; the surfaces: his own view of 22:04, the
+// closed surface of two handles, in the three pictures of the hyperbolic plane, the wallpaper 632, and ∗532 on the globe)
+const FIGURES = ['chain', 'scrolls', 'drops', 'pinwheels', 'weave', 'pebbles', 'clocks'];
+const HIS_OO = 'k=oo&p=aAc.cbB&c=2_-0.004_1_o0/2_0_2_o1/3.6_-0.159_3&v=1_0.187341982_0.5078688975_2.1931158656';
+const pct = (v) => (100 * v).toFixed(1) + '%';
+
+for (const [where, views] of [
+  // (his own address has cuts in it, and opens with Decompose on, as he had it: one painter draws every zoom then. With it
+  // off the folding painter draws up to some zoom, and gives way to the other there)
+  ['the disc and Klein\'s chart', { 'disc, his own': HIS_OO + '&chart=disc', disc: HIS_OO + '&chart=disc&dec=0', klein: HIS_OO + '&chart=klein&dec=0' }],
+  ['the half-plane', { 'half-plane, his own': HIS_OO + '&chart=uhp', 'half-plane': HIS_OO + '&chart=uhp&dec=0' }],
+  ['the plane and the globe', { 632: 'k=632', '∗532': 'k=*532' }],
+]) {
+  section(`his note of Fri 11 Dec 2026, 22:04, from the iPad ("If I zoom out, the, the outline of the thing just appears and disappears"): zoomed by hundredths from 0.4 to 4 and back, no figure, outline, filling or line comes, goes or changes its thickness in one frame, in any print of figures or lines: ${where}`, async () => {
+    const err0 = errors.length, rows = [], said = [];
+    for (const [name, hash] of Object.entries(views)) {
+      for (const print of FIGURES) {
+        const { ctx, page } = await stepped(`${hash}&print=${print}&marks=0`);
+        const z = await page.evaluate(async () => ({ in: await window.__drive.zoom(0.4, 4), out: await window.__drive.zoom(4, 0.4), state: [window.orbiflow.state().print, window.orbiflow.state().chart] }));
+        await ctx.close();
+        said.push(`${name} ${print} ${pct(z.in.max)}/${pct(z.out.max)}`);
+        for (const way of ['in', 'out']) {
+          const w = z[way];
+          if (!(w.max <= 0.05 && w.frames > 100)) rows.push(`${name}, ${print}, zooming ${way}: ${pct(w.max)} of white in the cell at (${w.x}, ${w.y}) as the zoom came to ${w.at} (${w.was} → ${w.is}), and ${w.over} cells in all above 5% in ${w.frames} frames, to ${w.end}`);
+        }
+      }
+    }
+    ok(rows.length === 0 && said.length === FIGURES.length * Object.keys(views).length, `${where}: from one frame of the zoom to the next no cell of 8 px changes its light by more than 5% beyond the zoom itself: Voronoi, Scrolls, Commas, Pinwheels, the Weave, Pebbles and the Clocks, in and out`,
+      rows.length ? rows.join('; ') : `(the worst cell, in/out: ${said.join('; ')})`);
+    ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
+  }, 45);
+}
+
+section('his note of Fri 11 Dec 2026, 22:04, from the iPad ("the outline of the thing just appears and disappears"), at the iPad\'s size: the disc and Klein\'s chart change their painter at a zoom of each surface\'s own, and Voronoi\'s bands are as thick after it as before', async () => {
+  const err0 = errors.length, rows = [], said = [];
+  // (the folding painter's atlas bears a zoom by the size of the surface's domain: 1.25 for 222222, 3.3 for 335, at this
+  // size. The zooms here go by it on either side; the section says so if one no longer does. A domain of each size, a
+  // mirror, handles. Where funnels' tint lies beside the bands they are laid over the atlas's own and never narrower, so
+  // where the atlas has them wider, in the middle of `of` and of ffff, a small step stays: 13% in 79 cells, of 20% in 1151.
+  // Since Sat 12 Dec 2026 a surface with a still larger domain, oo and off here, has one painter at every zoom: domain-gl.js,
+  // farTexels. With the scissors on every surface that has been cut has one painter too, so they are off here)
+  const { ctx, page } = await stepped('k=oo&print=chain&marks=0', 'ipad-chrome');
+  for (const [sig, at, chart, many = 2] of [['222222', 1.25, 'disc'], ['o33', 1.28, 'disc'], ['o22', 1.4, 'disc'], ['3333', 1.83, 'disc'], ['22222', 2, 'disc'], ['*22222', 2.61, 'disc'], ['335', 3.31, 'disc'], ['o22', 1.4, 'klein'], ['3333', 1.83, 'klein'], ['oo', 1.32, 'disc', 1], ['off', 1.32, 'disc', 1]]) {
+    const z = await page.evaluate(async ({ hash, at }) => {
+      const S = window.__step; location.hash = hash; await S.breathe(); await S.frames(60); await S.breathe();
+      return { in: await window.__drive.zoom(0.85 * at, 1.15 * at, 24, 5), out: await window.__drive.zoom(1.15 * at, 0.85 * at, 24, 5), shown: [window.orbiflow.state().sig, window.orbiflow.state().chart].join(' ') };
+    }, { hash: `k=${sig}&chart=${chart}&print=chain&marks=0&dec=0`, at });
+    said.push(`${sig} ${chart} ${pct(z.in.max)}/${pct(z.out.max)}`);
+    for (const way of ['in', 'out']) {
+      const w = z[way];
+      // (on Klein's chart a band's sharp bend at the rim is a little fuller in the one painter than in the other: a cell or
+      // two; and 222222 has the most copies at the rim of the disc, whose last five pixels the strand painter leaves a
+      // little darker: ten cells)
+      if (!(w.max <= (chart === 'klein' ? 0.08 : sig === '222222' ? 0.07 : 0.05) && w.frames > 15)) rows.push(`${z.shown}, zooming ${way}: ${pct(w.max)} of white in the cell at (${w.x}, ${w.y}) as the zoom came to ${w.at} (${w.was} → ${w.is}), and ${w.over} cells in all above 5% in ${w.frames} frames`);
+      if (w.painters.length !== many) rows.push(`${z.shown}, zooming ${way} from ${((way === 'in' ? 0.85 : 1.15) * at).toFixed(2)}: ${w.painters.join(' and ')} painted, where ${many === 1 ? 'one painter has every zoom' : 'the painters were to change'}`);
+    }
+  }
+  await ctx.close();
+  ok(rows.length === 0 && said.length === 11, 'on seven surfaces on the disc and two on Klein\'s chart, by hundredths past the zoom where the painters change, in and out, and on two that have one painter at every zoom: no cell of 8 px changes its light by more than 5% beyond the zoom itself (8% on Klein\'s chart, 7% at the rim of 222222)',
+    rows.length ? rows.join('; ') : `(the worst cell, in/out: ${said.join('; ')})`);
+  ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
+}, 25);
+
+section('his note of Fri 11 Dec 2026, 10:14, from the laptop ("I\'m scrolling Pebbles at 632, and I ... have some jerks"): in a slow drag over a wallpaper nothing but the place of the picture changes from frame to frame, at the zooms he had, in any print of figures or lines', async () => {
+  const err0 = errors.length, rows = [], said = [];
+  // (his view of that minute, zoom 0.47, and the zooms of the same minutes; a pixel a frame, so that a pebble's fill
+  // and its rim come into the picture one by one at its edges. And ∗442, whose mirrors turn half of the copies over)
+  for (const [sig, zooms] of [['632', [0.467, 1, 1.55]], ['*442', [0.467]]]) {
+    for (const print of FIGURES) {
+      const { ctx, page } = await stepped(`k=${sig}&print=${print}&marks=0`);
+      const got = await page.evaluate(async (zooms) => {
+        const out = [];
+        for (const z of zooms) { window.orbiflow.setZoom(z, true); await window.__step.frames(40); out.push({ z, ...(await window.__drive.drag(40, 1)) }); }
+        return out;
+      }, zooms);
+      await ctx.close();
+      for (const w of got) {
+        said.push(`${sig} ${print} ${w.z}: ${pct(w.max)}`);
+        if (!(w.max <= 0.015 && w.frames === 40)) rows.push(`${sig}, ${print} at zoom ${w.z}: ${pct(w.max)} of white in the cell at (${w.x}, ${w.y}), ${w.at}`);
+      }
+    }
+  }
+  ok(rows.length === 0 && said.length === 4 * FIGURES.length, 'over 632 at zoom 0.467, 1 and 1.55, and over ∗442, dragged by one pixel a frame: no cell of 8 px changes its light by more than 1.5% beyond the shift itself in any of 40 frames (no pebble\'s rim comes and goes), in each of the seven prints',
+    rows.length ? rows.join('; ') : `(the worst cell: ${said.join('; ')})`);
+  ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
+}, 30);
+
+section('his note of Tue 8 Dec 2026, 12:40 ("When it stops scrolling ... the thickness jumps"), in the half-plane: the picture a hand leaves is the picture it had: no band, figure, mark or mirror changes its thickness, comes or goes where the painter of motion gives way to the painter of rest', async () => {
+  const err0 = errors.length, rows = [], said = [];
+  // (the half-plane changes its painter at every start and every stop, at every zoom. Voronoi on each kind of surface: cone points, a
+  // cusp, mirrors, handles, a funnel, features enough for two and for four textures of the field, three inks that the
+  // mirrors exchange; with the marks shown, which went for as long as the hand was down; and the other prints on two.
+  // Two have a line of their own: a pebble's rim is as wide in motion as the plane has it, near the top; and the few
+  // pixels where the mirrors of a corner meet are lighter in the still picture, which strokes them one by one)
+  for (const [print, marks, sigs, zoom = 1] of [['chain', 0, ['237', '3333', '23i', '*2345', 'oo', 'fff', '22222', 'ooooooo', '*238c']], ['chain', 0, ['237', '3333', 'oo'], 2.5], ['chain', 1, ['237', '*2345', '2f*']], ['scrolls', 1, ['237']],
+    ...FIGURES.filter((p) => p !== 'chain').map((p) => [p, 0, ['237', '3333']])]) {
+    const { ctx, page } = await stepped(`k=${sigs[0]}&chart=uhp&print=${print}&marks=${marks}`, 'ipad-chrome');
+    for (const sig of sigs) {
+      const w = await page.evaluate(async ({ hash, zoom }) => {
+        const S = window.__step, fn = window.orbiflow; location.hash = hash; await S.breathe(); await S.frames(60); await S.breathe(); if (fn.state().print === 'clocks') { fn.clocks(1.5); await S.frames(10); }
+        if (zoom !== 1) { fn.setZoom(zoom, true); await S.frames(50); }
+        return { ...(await window.__drive.stop()), shown: [fn.state().print, fn.state().chart].join(' ') };
+      }, { hash: `k=${sig}&chart=uhp&print=${print}&marks=${marks}`, zoom });
+      const line = print === 'pebbles' || (marks && sig[0] === '*') ? 0.08 : 0.05, name = `${sig} ${print}${marks ? ' with its marks' : ''}${zoom === 1 ? '' : ' at zoom ' + zoom}`;
+      said.push(`${name} ${pct(w.max)}`);
+      if (!(w.max <= line && w.frames === 40)) rows.push(`${name}: ${pct(w.max)} of white in the cell at (${w.x}, ${w.y}) ${w.at} frames after the hand stopped (${w.was} → ${w.is}), and ${w.over} cells in all above 5%`);
+    }
+    await ctx.close();
+  }
+  // (the picture's own foot, which the cells leave out: there the mirrors' lines crowd into a band of their ink, his note
+  // of Sat 5 Dec 2026, 12:12. The light of each row of pixels from the eighth over the rim to the second, at rest and in
+  // the middle of a drag. The walk for the marks alone ends above them: without the folding painter's own lines, domain-gl.js,
+  // uMirror, ∗642's last rows by day are 45 % of white lighter for as long as the hand is down)
+  const foot = [], feet = [];
+  for (const [sig, theme] of [['*642', 'light'], ['*642', 'dark'], ['*237', 'light'], ['23*', 'dark']]) {
+    const { ctx, page } = await stepped(`k=${sig}&chart=uhp&print=chain&theme=${theme}`, 'ipad-chrome');
+    const r = await page.evaluate(async () => {
+      const S = window.__step, K = window.__ink, fn = window.orbiflow, c = document.getElementById('c2'), box = c.getBoundingClientRect();
+      const hand = (type, x, y, down) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: down, pressure: down ? 0.5 : 0 }));
+      const look = () => { const A = K.grab(), o = []; for (let y = A.h - 8; y < A.h - 1; y++) { let t = 0; for (let x = 0; x < A.w; x++) { const q = 3 * (y * A.w + x); t += (A.o[q] + A.o[q + 1] + A.o[q + 2]) / 3; } o.push(t / A.w); } return { o, by: fn.disc.renderPath() }; };
+      const still = look(), y = box.top + box.height * 0.5; let x = box.left + box.width * 0.4;
+      await S.frame(() => hand('pointerdown', x, y, 1)); for (let i = 0; i < 14; i++) { x += 2; await S.frame(() => hand('pointermove', x, y, 1)); }
+      return { still, moving: look() };
+    });
+    await ctx.close();
+    const most = Math.max(...r.still.o.map((v, i) => Math.abs(v - r.moving.o[i])));
+    feet.push(`${sig} ${theme} ${pct(most)} (${r.still.by} → ${r.moving.by})`);
+    if (!(most <= 0.14 && r.still.by !== r.moving.by)) foot.push(feet[feet.length - 1]);
+  }
+  ok(foot.length === 0 && feet.length === 4, 'and at the very foot of the half-plane, where the mirrors crowd into a band, no row of pixels is more than 14% of white lighter or darker while the hand is down', foot.length ? foot.join('; ') : `(the worst row: ${feet.join('; ')})`);
+  ok(rows.length === 0 && said.length === 28, 'the hand stops, stays and lets go, and no cell of 8 px changes its light by more than 5% in any frame (8% for Pebbles, and for mirrors with their marks): Voronoi on nine kinds of surface, at zoom 2.5 on three and with the marks shown on three, and the other prints on 237 and 3333',
+    rows.length ? rows.join('; ') : `(the worst cell: ${said.join('; ')})`);
+  ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
+}, 30);
+
+// (a view's address, and its picture at rest at a zoom, with a feature chosen or none, on a page that is up)
+const standAt = (page, hash, { zoom = 1, pick = null } = {}) => page.evaluate(async ({ hash, zoom, pick }) => {
+  const S = window.__step, fn = window.orbiflow;
+  location.hash = hash; await S.breathe(); await S.frames(60); await S.breathe(); fn.choose(null);
+  if (fn.state().zoom !== zoom) { fn.setZoom(zoom, true); await S.frames(50); }
+  if (pick !== null) { const k = fn.state().feats[pick]; fn.choose(k[0] === 'f' ? { f: Number(k.slice(1)) } : { c: Number(k.slice(1, -1)), s: k.endsWith('-') ? 0 : 1 }); await S.frames(50); }
+  return [fn.state().sig, fn.state().print, fn.state().chart].join(' ');
+}, { hash, zoom, pick });
+
+section('his note of Fri 11 Dec 2026, 22:04, from the iPad, with Decompose on ("If I zoom out, the, the outline of the thing just appears and disappears"), and of Tue 8 Dec, 12:40 ("When it stops scrolling ... the thickness jumps"): with the scissors out, with something chosen, and with rungs or a ring\'s number among the marks, the picture a hand leaves is the picture it had', async () => {
+  const err0 = errors.length, rows = [], said = [];
+  // (his episode of that minute says Decompose was on, as it is on every address with cuts in it. The still picture is then
+  // the other painter's at every zoom; until Sun 13 Dec 2026 the folding painter drew the moving one, so that every start
+  // and every stop changed the bands' thickness, the faint outlines and the copies at the rim, and what was chosen had its
+  // lit outline only while nothing moved. A name that comes in at rest is all that may change: a label's squares)
+  const { ctx, page } = await stepped('k=3333&print=chain&marks=0', 'ipad-chrome'), views = [
+    ['his own view', `${HIS_OO}&chart=disc&print=scrolls&marks=0`], ['his own view, zoomed out to 1.2', `${HIS_OO}&chart=disc&print=scrolls&marks=0`, { zoom: 1.2 }], ['his own view, a handle\'s end chosen', `${HIS_OO}&chart=disc&print=scrolls&marks=0`, { pick: 0 }]];
+  for (const print of ['chain', 'drops', 'pebbles']) for (const chart of ['disc', 'klein', 'uhp']) views.push([`Decompose on`, `k=3333&chart=${chart}&print=${print}&marks=0&dec=1`]);
+  views.push(['a cone point chosen', 'k=3333&chart=disc&print=chain&marks=0&dec=1', { pick: 0 }], ['a cone point chosen', 'k=3333&chart=uhp&print=pinwheels&marks=0&dec=1', { pick: 1 }], ['Decompose on, with the marks', 'k=*2345&chart=disc&print=chain&marks=1&dec=1'],
+    ['Decompose on', 'k=632&print=chain&marks=1&dec=1'], ['a waist\'s rungs', 'k=ff&chart=disc&print=chain&marks=1&dec=0'], ['a ring\'s number', 'k=2(13)(13)&chart=disc&print=chain&marks=1&dec=0'], ['a funnel, in the half-plane', 'k=fff&chart=uhp&print=scrolls&marks=0&dec=0']);
+  // (a check written ahead of its mend, so it stands by itself: the ring of an order of 10 or more is a small gray one while
+  // the hand moves the picture, and a white one twice as large with the number in it when it stops. The folding painter,
+  // which draws both pictures there, has the small one in its picture of one piece, and the pane lays the other over it at
+  // rest alone: page-loop.js, ringsAtRest)
+  const ahead = [];
+  for (const [what, hash, o] of views) {
+    const shown = await standAt(page, hash, o), w = await page.evaluate(() => window.__drive.stop());
+    said.push(`${shown}, ${what}: ${w.cells}`);
+    if (!(w.cells <= 40 && w.frames === 40)) (what === 'a ring\'s number' ? ahead : rows).push(`${shown}, ${what}: ${w.cells} cells, the worst (${w.eye.max.toFixed(0)} apart) at (${w.eye.x}, ${w.eye.y}) ${w.eye.at} frames after the hand stopped; by the painters ${w.was} → ${w.is}`);
+  }
+  await ctx.close();
+  ok(rows.length === 0 && said.length === views.length, `the hand stops, stays and lets go, in ${views.length - 1} views, with Decompose on, something chosen or rungs among the marks: in no frame do more than 40 cells of 8 px, a name's label, change to an eye (4 in CIELAB)`,
+    rows.length ? rows.join('; ') : `(the most cells in a frame: ${said.join('; ')})`);
+  ok(ahead.length === 0, 'the same where the ring of a mark has a number in it: the ring stands while the hand moves the picture as it does at rest', ahead.join('; '));
+  ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
+}, 25);
+
+section('his note of Fri 11 Dec 2026, 22:04 ("the outline of the thing just appears and disappears"), in the half-plane, as an eye takes it: the pieces\' faint outlines, the pebbles\' rims, every figure and every mark are there while a hand moves the picture and when it stops, as wide; and the marks go through the shutter with the print', async () => {
+  const err0 = errors.length, rows = [], said = [], sharp = [];
+  // (what the section above on this stop measures in shares of white is blind to a faint line on a dark ground: in the
+  // Scrolls the net of outlines stood out in motion and was gone at rest, under its line of 5%. The last fifth of the
+  // picture, over the rim, is left out: there the copies are a few pixels large, and the atlas has the mean of them)
+  for (const theme of ['dark', 'light']) {
+    const { ctx, page } = await stepped('k=3333&chart=uhp&print=scrolls&marks=0&dec=0', 'ipad-chrome'); if (theme === 'light') await page.evaluate(async () => { window.orbiflow.theme('light'); await window.__step.frames(40); });
+    for (const [sig, print, marks, zoom] of theme === 'light' ? [['237', 'scrolls', 0, 1], ['oo', 'pebbles', 0, 1]] : [['237', 'scrolls', 0, 1], ['oo', 'drops', 0, 1], ['3333', 'pinwheels', 0, 1], ['3333', 'scrolls', 0, 2.5], ['3333', 'drops', 0, 2.5], ['237', 'pebbles', 0, 1], ['3333', 'pebbles', 0, 4], ['*237', 'chain', 1, 1], ['*2345', 'scrolls', 1, 1], ['237', 'scrolls', 1, 1]]) {
+      const shown = `${await standAt(page, `k=${sig}&chart=uhp&print=${print}&marks=${marks}&dec=0`, { zoom })}${marks ? ' with its marks' : ''}${zoom === 1 ? '' : ' at zoom ' + zoom}${theme === 'light' ? ', light' : ''}`;
+      const w = await page.evaluate(() => window.__drive.stop(2, 0.8)); said.push(`${shown} ${w.cells}`);
+      // (on the light ground the dark edge of a figure under some 25 px is fainter in the atlas, which averages light: 217
+      // cells on 237, 551 until the outlines were mended)
+      if (!(w.cells <= (theme === 'light' ? 250 : 20) && w.frames === 40)) rows.push(`${shown}: ${w.cells} cells, the worst (${w.eye.max.toFixed(0)} apart) at (${w.eye.x}, ${w.eye.y}); by the painters ${w.was} → ${w.is}`);
+      if (marks) {
+        // (at 20 px a frame: the painter says that it has the marks, in a picture that went through the shutter, and the canvas above it, where they rode sharp, is bare)
+        const at = await page.evaluate(async () => { const fn = window.orbiflow; await window.__step.frames(30); for (let i = 0; i < 14; i++) await window.__drive.turn(i); const b = fn.motion.blurInfo(), c = document.getElementById('c2'), y0 = fn.paintView().geom.y0, h = Math.floor((0.9 * y0 * c.height) / c.getBoundingClientRect().height), d = c.getContext('2d').getImageData(0, 0, c.width, h).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 8) n++; for (let i = 14; i < 28; i++) await window.__drive.turn(i); await window.__step.frames(60); return { blur: !!b.blurActive, marks: !!b.drewCones, over: n }; });
+        if (!(at.blur && at.marks && at.over === 0)) sharp.push(`${shown}: ${at.marks ? '' : 'the moving picture has no marks in it; '}${at.blur ? '' : 'no shutter; '}${at.over} pixels drawn over it`);
+      }
+    }
+    await ctx.close();
+  }
+  ok(rows.length === 0 && said.length === 12, 'the hand stops, stays and lets go: in no frame do more than 20 cells of 8 px (250 in the light theme), of 10 000 over the last fifth, change to an eye (4 in CIELAB), in the Scrolls, the Commas, the Pinwheels and the Pebbles, at zoom 1, 2.5 and 4, with the marks and without, dark and light',
+    rows.length ? rows.join('; ') : `(the most cells in a frame: ${said.join('; ')})`);
+  ok(sharp.length === 0, 'the marks and mirrors are in the moving picture, and the shutter has them: none rides sharp on the canvas over it', sharp.join('; '));
+  ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
+}, 25);
+
+section('his notes of Fri 11 Dec 2026, 11:24 and 11:25, from the iPad ("I just switched to star 532, and I, rotated and there was some jitteriness in the beginning"): the first turn is warm after a switch of surface, of print and of chart: it makes no texture and no program, and no frame of it has 8 ms of work that the second turn\'s has not', async () => {
+  const err0 = errors.length, rows = [], said = [];
+  // (for each print a page that goes round the surfaces and their charts, the hand turning the pattern once after every
+  // switch; a second one that comes to the print from Voronoi on each of the three; and the Jets on the point he turned
+  // at 11:25 and on the globe. `alone`: the address from which the same switch is made by itself)
+  const tours = [];
+  const round = [
+    { to: '*532', alone: '632' }, { chart: 'stereo', alone: '*532' }, { chart: 'peirce', alone: '*532' },
+    { to: '3333', alone: '632' }, { chart: 'uhp', alone: '3333' }, { chart: 'klein', alone: '3333' },
+    { to: '632', alone: '3333' }, { chart: 'riemann', alone: '632' }, { chart: 'proj', alone: '632' }];
+  for (const print of [...FIGURES, 'waves']) {
+    tours.push({ print, open: `k=632&print=${print}`, steps: round });
+    if (print !== 'chain') tours.push({ print, open: 'k=632&print=chain', steps: [{ to: '*532', was: 'chain', alone: '632' }, { to: '3333', was: 'chain', alone: '632' }, { to: '632', was: 'chain', alone: '3333' }] });
+  }
+  tours.push({ print: 'jets', open: 'k=632&print=jets', steps: [{ to: '.', alone: '632' }, { to: '*532', alone: '632' }] });
+  // (the Clocks at a phone's size too: under a million points their moving picture is the flat canvas, sent up as textures)
+  tours.push({ print: 'clocks', size: 'pixel-10', open: 'k=632&print=clocks', steps: round });
+  const visit = async (open, size = 'ipad-chrome') => { const { ctx, page } = await stepped(open + '&marks=0', size), cdp = await ctx.newCDPSession(page); await cdp.send('Performance.enable', { timeDomain: 'threadTicks' }); return { ctx, page, cdp }; };
+  const turned = async ({ page, cdp }, c, print) => {
+    const at = await page.evaluate(async (c) => {
+      const S = window.__step, fn = window.orbiflow;
+      if (c.to) { location.hash = `k=${c.to}&print=${c.was || c.print}&marks=0`; await S.breathe(); }
+      if (c.was) { await S.frames(20); fn.setPrint(c.print); }
+      if (c.chart) fn.setChart(c.chart);
+      await S.breathe(); await S.frames(36); await S.breathe(); await S.frames(12);   // (eight tenths of a second after the switch the hand comes)
+      const st = fn.state(); return `${st.sig} ${st.print} ${st.chart}`;
+    }, { ...c, print });
+    const a = await FRAMES.turnRead(page, cdp), top = Math.max(...a.ms); let calm = 0;
+    // (a frame of 8 ms and more is set beside the second turn's dearest: what every turn costs is not one-time work)
+    if (top > 8) { await page.evaluate(() => window.__step.frames(90)); calm = Math.max(...(await FRAMES.turnRead(page, cdp)).ms); }
+    return { at, textures: a.textures, mb: a.mb, programs: a.programs, top, calm, over: top - calm, frame: a.ms.indexOf(top) + 1 };
+  };
+  for (const t of tours) {
+    const tour = await visit(t.open, t.size);
+    for (const c of t.steps) {
+      let r = await turned(tour, c, t.print);
+      // (what is made is counted, and needs no second look. The milliseconds are this machine's: a switch that fails by
+      // them alone is made again by itself on a fresh page, twice at most, and the least is taken)
+      for (let k = 0; k < 2 && !r.textures && !r.programs && r.over > 8; k++) {
+        const again = await visit(`k=${c.alone}&print=${t.print}`, t.size), q = await turned(again, c, t.print); await again.ctx.close();
+        if (q.textures || q.programs || q.over < r.over) r = q;
+      }
+      said.push(r);
+      if (r.textures || r.programs || !(r.over <= 8)) rows.push(`${r.at}${t.size ? ' at ' + t.size : ''}, ${c.was ? 'from Voronoi' : 'after the switch'}: the first turn made ${r.textures} textures (${r.mb.toFixed(0)} MB) and ${r.programs} programs; its dearest frame, number ${r.frame}, took ${r.top.toFixed(1)} ms${r.calm ? `, the second turn's ${r.calm.toFixed(1)}` : ''}`);
+    }
+    await tour.ctx.close();
+  }
+  const all = tours.reduce((n, t) => n + t.steps.length, 0), dear = said.filter((r) => r.calm);
+  ok(rows.length === 0 && said.length === all, `after each of ${all} switches (eight prints round the globe, the disc and the plane and their charts, and from Voronoi on each of the three; the Jets to the point • and to the globe; the Clocks once more at a phone's size) the first turn makes nothing on the card, and has no frame 8 ms dearer than the second turn's dearest`,
+    rows.length ? rows.join('; ') : `(${all - dear.length} first turns have no frame above 8 ms at all; of the other ${dear.length} the dearest is ${Math.max(0, ...dear.map((r) => r.over)).toFixed(1)} ms over the second turn's)`);
+  ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
+}, 60);
 
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');

@@ -214,7 +214,8 @@ The number is the principle that asks for it.
 | a slider | two fingers on a trackpad over it and over the keys of its line, with no press first (2: `wheelSlide` in `src/wheel-slide.js`); where it plays a motion, every place between the steps too (7) |
 | a gesture | all panes and all pointers, in the same commit (2) |
 | a piece of state | an owner, a default, an address key, and the list of what may change it (5) |
-| a level of detail, a cache, a second method | a crossing nobody can see (7); meters that stay true across it (10) |
+| a loop that draws | `pictureDue(t)` for when (8); its view in the browser section "a frame that WebKit began late" (1); its frames in the meter (10) |
+| a level of detail, a cache, a second method | a crossing nobody can see, in a zoom and at the start and the stop of a motion, read in the pixels (7: the sections on his note of 11 Dec, 22:04); meters that stay true across it (10) |
 | a meter | a trial against his eye on a device, misses and false alarms both (10) |
 
 In your report, give one line for each principle the change touches: how it was checked, or that it was not.

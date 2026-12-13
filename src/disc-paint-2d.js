@@ -9,7 +9,7 @@
 
 import { mcross, mdot, unitPt } from './hyp.js';
 import { arcOn, traceDiscLine } from './arcs.js';
-import { projectInto, scaleMax, projectIdeal, markAngleChart } from './chart.js';
+import { projectInto, scaleMax, projectIdeal, markAngleChart, uhpReachSeen } from './chart.js';
 import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 
@@ -487,7 +487,7 @@ export function createDiscPaint2D() {
         if (!list.length) break;
         const C0 = C[0], C1 = C[1], C2 = C[2], C3 = C[3], C4 = C[4], C5 = C[5], C6 = C[6], C7 = C[7], C8 = C[8];
         const pre = new Array(polys.length);
-        let euMaxR = 0;
+        let euMaxR = 0, hypZ = 1;
         for (let pi = 0; pi < polys.length; pi++) {
           const poly = polys[pi], mAll = poly.length;
           const allPts = new Float64Array(mAll * 3);
@@ -495,7 +495,7 @@ export function createDiscPaint2D() {
             const q = poly[j], q0 = q[0], q1 = q[1], q2 = q[2];
             const rx = C0 * q0 + C1 * q1 + C2 * q2, ry = C3 * q0 + C4 * q1 + C5 * q2, rz = C6 * q0 + C7 * q1 + C8 * q2;
             allPts[3 * j] = rx; allPts[3 * j + 1] = ry; allPts[3 * j + 2] = rz;
-            if (!isHypC) { const rr = Math.hypot(rx, ry); if (rr > euMaxR) euMaxR = rr; }
+            if (!isHypC) { const rr = Math.hypot(rx, ry); if (rr > euMaxR) euMaxR = rr; } else if (rz > hypZ) hypZ = rz;
           }
           const keep = roundKeep(poly, isHypC), mKeep = keep.length;
           const keepPts = new Float64Array(mKeep * 3);
@@ -505,16 +505,15 @@ export function createDiscPaint2D() {
           }
           pre[pi] = { allPts, mAll, keepPts, mKeep };
         }
-        const euPad = isHypC ? 0 : scaleE * euMaxR + 12;
+        const euPad = isHypC ? 0 : scaleE * euMaxR + 12, hypR = Math.acosh(hypZ);   // (how far the figures go from their place)
         for (const c of list) {
           let k;
           if (isHypC) {
             projectInto(G, c.p, _proj);
-            const cx0 = _proj[0], cy0 = _proj[1];
+            const cx0 = _proj[0];
             k = _proj[2];
             if (isUhp) {
-              const pad = Math.min(320, Math.max(40, k * size * 2));
-              if (cx0 < -pad || cx0 > W + pad || cy0 < -pad || cy0 > G.y0 + pad) continue;
+              if (!uhpReachSeen(G, cx0, k, hypR, 4)) continue;
             }
           } else {
             k = scaleE;

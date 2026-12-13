@@ -14,6 +14,7 @@
 
 import { apply3, mul3, invIso, describeIso, cellOutline } from './tc-group.js';
 import { markShape, marked, turnTails } from './marks.js';
+import { pictureDue } from './loop.js';
 import { walkOf, fewCopies, copiesInView, figureOf, figureCopies, flatCopies, lineCurve, horoCurve, wayCurve, traceCurve } from './tc-copies.js';
 
 const TAU = 2 * Math.PI;
@@ -405,7 +406,8 @@ export function createTcOverlay(deps) {
     last = { at: o, to: e, type: shapes.what.type, t: now - t0, long, copies: tally, mark: mark ? { order: n, sense: mark.sense, tails: mark.tails.length, x: mark.x, y: mark.y } : null };
   }
 
-  const tick = (now) => { raf = 0; if (!shown) return; draw(now); raf = requestAnimationFrame(tick); };
+  // (in the frames that are pictures by the page's pacer, as the pattern under it)
+  const tick = (now) => { raf = 0; if (!shown) return; if (pictureDue(now)) draw(now); raf = requestAnimationFrame(tick); };
   function show(M, look = {}) {
     if (!M) { hide(); return; }
     if (shown && shown.M.length === M.length && shown.M.every((x, i) => x === M[i]) && shown.fillHome === look.fillHome && shown.fillImage === look.fillImage) return;

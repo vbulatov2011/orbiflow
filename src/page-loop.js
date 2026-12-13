@@ -169,6 +169,7 @@ export function createPageLoop(deps) {
     getEyeAt,
     setEyeAt,
     getGuestFrame,
+    getGuestFigure,
     getCuffSet,
     setCuffSet,
     getCutInkCached,
@@ -778,7 +779,8 @@ export function createPageLoop(deps) {
       if (restS && !fluidOn && marksOn() && disc.warmSphereMarks) {
         const box2S = disc.rect();
         const dprS = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
-        const warmKeyS = `${encKey}|${print.kind}|${sphereChart}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box2S.width)}|${Math.round(box2S.height)}|${dprS}`;
+        // (the zoom by halves: the marks of a zoomed globe are cut anew at each, sphere-gl.js)
+        const warmKeyS = `${encKey}|${print.kind}|${sphereChart}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box2S.width)}|${Math.round(box2S.height)}|${dprS}|${Math.round(patZoom * 2)}`;
         if (draw2.warmedKey !== warmKeyS) {
           draw2.warmedKey = warmKeyS;
           setTimeout(() => {
@@ -845,6 +847,11 @@ export function createPageLoop(deps) {
     // ground is stretched it is a little soft, and still in the right colours. Until Wed 9 Dec 2026 the other
     // painter took over there, and the colouring went out as the zoom came in.)
     const symPainted = !!(m.kind === 'H' && m.st && m.st.colorSym);
+    // (the half-plane moves by the folding painter, whose bands and thin lines come out as wide there as in the still
+    // picture, domain-gl.js, bakeField and bakeLines. A funnel's tint and the line at its edge are in no such field: they
+    // swelled as a hand came down. Where a surface has one, the painter of the still picture draws the moving one too, in
+    // every print: there are few copies to draw.)
+    const onePainter = m.kind === 'H' && chartNow === 'uhp' && !symPainted && !!m.st && ((m.st.F || 0) > 0 || (m.st.halfFunnels || 0) > 0);
     const zoomStretchedDom = !isDomainGLCrisp && !symPainted && ((m.kind === 'H' && chartNow !== 'uhp') || (m.kind === 'E' && activeEuclidChart() === 'plane'));
     // ONE PAINTER FOR THE PICTURE AT REST AND IN MOTION: the two do not draw one thickness (a band is held to 11 px on
     // the screen by the one, and in the cell's own picture by the other), so wherever one took over from the other the
@@ -866,12 +873,13 @@ export function createPageLoop(deps) {
       ? isWallpaper && activeEuclidChart() === 'plane'
       : m.kind === 'H' && !symPainted && !!m.st.cuts && Object.keys(m.st.cuts).length > 0 && !manyFigures()));
     // The Voronoi of the hyperbolic plane and of the flat one goes by one rule under Play, in its last exposure and at
-    // rest (n-1208-141348: "3333's Voronoi animation pops when paused"). On the half-plane the folding painter magnifies
-    // the lines near the top, where the other one caps them at a fixed width on the screen, and it has no marks there: so
-    // it draws the half-plane without marks, and the other one the half-plane with them.
+    // rest (n-1208-141348: "3333's Voronoi animation pops when paused"). On the half-plane too the folding painter draws
+    // it at rest and in motion where no mark is shown, with the bands as wide as the other painter has them (domain-gl.js,
+    // bakeField). With the marks shown it draws the motion, the marks over it (marksOverUhp), and the other one the rest:
+    // that one takes four times as long for a frame of a drag there.
     const steadyVoronoi = print.kind === 'chain' && (m.kind === 'H' || chartNow === 'plane');
-    const useDomainGLNow = domainGLSupported && !strandsOnly && (symPainted || (steadyVoronoi
-      ? isDomainGLCrisp || (chartNow === 'uhp' && !marksOn())
+    const useDomainGLNow = domainGLSupported && !strandsOnly && !onePainter && (symPainted || (steadyVoronoi
+      ? isDomainGLCrisp || (chartNow === 'uhp' && (!marksOn() || !rest || movingOverlay))
       : (!rest && !zoomStretchedDom)
       || (movingOverlay && !zoomStretchedDom)
       || (allowFiguredRest && isDomainGLCrisp)
@@ -920,7 +928,8 @@ export function createPageLoop(deps) {
             chart: chartKind,
             uhpAngle,
             dark: isDark(),
-            motion: pureRot || fastDragAlt ? motion : null,
+            // (a pinch that also drags has its own drag, as the drawn frames on either side of this one have)
+            motion,
             zoom: patZoom,
             reprojPsu,
           });
@@ -962,7 +971,13 @@ export function createPageLoop(deps) {
     for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
     for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);
     const needMarkUnitsNow = marksOn() || cones.size > 0 || active !== null;
-    const needOverlayScene = !!(decomposing || cones.size > 0 || cuts.size > 0 || active !== null || (sel.length === 2 && pv) || disc.fading() || ringsAtRest || ticksAtRest);
+    // (the half-plane's marks are never in the folding painter's picture: they are drawn over it, from a scene of the
+    // marks alone. Until Sat 12 Dec 2026 it moved without one, and the marks went as a hand came down and came back when
+    // it let go.)
+    const marksOverUhp = marksOn() && m.kind === 'H' && chartNow === 'uhp';
+    const needSceneForMore = !!(decomposing || cones.size > 0 || cuts.size > 0 || active !== null || (sel.length === 2 && pv) || disc.fading() || ringsAtRest || ticksAtRest);
+    const needOverlayScene = marksOverUhp || needSceneForMore;
+    const marksAlone = useDomainGLNow && marksOverUhp && !needSceneForMore && !preRaw && !rest;
     const skippedSceneForDomain = useDomainGLNow && !needOverlayScene && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached));
     // Clocks walks its own tiles. An unmarked view needs no second walk
     // while its only labels are settled points already moved by disc.carry.
@@ -987,14 +1002,14 @@ export function createPageLoop(deps) {
     } else {
       perf.startSpan(spanScene);
       try {
-        const built = buildSceneForCurrent(preRaw, sliding, movingOverlay, useOnlyLines);
+        const built = buildSceneForCurrent(preRaw, sliding, movingOverlay, useOnlyLines, marksAlone);
         raw = built.raw;
         frames = built.frames;
         euclidCommas = built.euclidCommas;
         onlyLinesUsed = !!built.onlyLines;
         sceneR = built.rBase || 0;
         if (onlyLinesUsed) scheduleTilerEpochSyncIfNeeded(chartNow);
-        else noteTilerSceneBuilt(built.rBase);
+        else if (!marksAlone) noteTilerSceneBuilt(built.rBase);
         recordConesTiming(getSc(), t1);
       } finally {
         perf.endSpan(spanScene, NOOP_GPU);
@@ -1153,11 +1168,13 @@ export function createPageLoop(deps) {
       const warmKey = anchorKey;
       if (draw2.warmedKey !== warmKey) {
         draw2.warmedKey = warmKey;
-        const warmOpts = domainGLSupported && !useDomainGLNow && !strandsOnly ? { ...drawOptsBase, motion: null, useDomainGL: true } : null;
+        // (what the folding painter will move: nothing, where the painter of the still picture moves it too)
+        const warmOpts = domainGLSupported && !useDomainGLNow && !strandsOnly && !onePainter ? { ...drawOptsBase, motion: null, useDomainGL: true } : null;
         setTimeout(() => {
           if (getModel() && draw2.warmedKey === warmKey && !disc.moving() && !getGlide() && !playCtrl.getPlay()) {
             try { if (disc.prepareGLTargets) disc.prepareGLTargets(); } catch { /* ignore */ }
             try { if (warmOpts && disc.warmDomainGL) disc.warmDomainGL(warmOpts); } catch { /* ignore */ }
+            try { if (warmOpts && marksOverUhp) buildSceneForCurrent(null, false, true, false, 'ahead'); } catch { /* ignore */ }
           }
         }, 16);
       }
@@ -1169,14 +1186,14 @@ export function createPageLoop(deps) {
     ensureLayoutFresh();
     perf.startSpan(spanGl3Pose);
     try {
-      const view = viewOf(), P = pose(getNow3(), view), sel = getSel(), selected = new Set(sel.map(keyOf));
+      // (guest: the figure as Unfold has it come together, where it was cut: unfold-gather.js)
+      const guest = getGuestFigure(), view = guest ? guest.view : viewOf(), now3 = guest ? guest.layout : getNow3(), P = pose(now3, view), sel = guest ? [] : getSel(), selected = new Set(sel.map(keyOf));
       const active = getActive();
       if (active !== null) selected.add('c' + active);
       let loopCap = null;
       if (sel.length === 2) {
         const eyeAt = stage.eye ? stage.eye() : null;
         setEyeAt(eyeAt);
-        const now3 = getNow3();
         const ka = keyOf(sel[0]), kb = keyOf(sel[1]), cap = capOf(now3, view, ka, kb, eyeAt), p = cap && P.byId[cap.piece];
         if (p) {
           const a = p.ends.find((e) => e.key === ka).dir, b = p.ends.find((e) => e.key === kb).dir;
@@ -1187,7 +1204,7 @@ export function createPageLoop(deps) {
           loopCap = { piece: p.id, a, b, n: [n[0] / nl, n[1] / nl, n[2] / nl], total: Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), cap: cap.still ? [cap.u[0], cap.u[1], cap.u[2], cap.alpha] : null };
         }
       }
-      const F = getFeats(), FA = getFeatAt(), decomposing = isDecomposing(), now3 = getNow3();
+      const F = getFeats(), FA = getFeatAt(), decomposing = isDecomposing();
       stage.setCuff(decomposing, still || !getCuffSet()); setCuffSet(true);
       stage.setPose(P, { color: (f) => RGB[f % RGB.length], name: (f) => (decomposing && F[f] ? F[f].name : ''), order: (f) => (F[f] ? F[f].order : 0), port: (key) => { const x = FA.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length], order: x.order } : null; }, twisting: getTwisting(), selected, loop: loopCap, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1), guest: !!getGuestFrame() }, { defer: true });
       const guestFrame = getGuestFrame();
@@ -1295,13 +1312,9 @@ export function createPageLoop(deps) {
       const st3 = shown3() ? stage.loopState(t) : null;
       const surfActive = !!(st3 && st3.wantTick && (st3.dirty || st3.animating || st3.smeared));
       const surfWant = !!(st3 && st3.wantTick);
-      const animating = patAnim || !!(st3 && st3.wantTick && st3.animating);
       const isAutonomous = !getPendingSlide() && (!!getGlide() || !!playCtrl.getPlay() || disc.isAutonomous() || (surfActive && st3.autonomous)) && !disc.hasHand();
       const hasRealWork = patAnim || patDirty || needRestSnap || surfActive;
-      const p = motionPacer.step(t, {
-        force: !animating && (dirty2 || fluidDirty || dirty3 || !!(st3 && st3.dirty)) && !needRestSnap && !(st3 && st3.smeared),
-        policy: isAutonomous ? 'step' : 'catch',
-      });
+      const p = motionPacer.step(t, { policy: isAutonomous ? 'step' : 'catch' });
       const lastActiveAt = pageFidelity.getLastActiveAt();
       if (!p.draw) {
         const patGrace = lastActiveAt > 0 && t - lastActiveAt < 45;

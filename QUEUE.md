@@ -37,6 +37,9 @@ wants is rewritten to what he wants now.
 views' list, the chainmail's drags and sliders are mended or brought to his later word. What is left is the prints
 (the Kagome and the Weave on mirrors, the commas drawn round, the funnels' tint, the Jets' strokes and specks).
 
+*Sun 13 Dec 2026:* 36 names, one of them a new check ahead of its mend (the ring of a mark with a number in it). The whole
+suite, 2677 checks in 213 sections, takes a quarter of an hour on the idle laptop.
+
 **Done when** `node tools/ratchet.mjs --jobs 4` ends with "0 fail" and `test/check-baseline.json` names
 nothing. After each group: `node tools/ratchet.mjs --filter '<section>' --tighten`.
 
@@ -359,12 +362,42 @@ the rim open: `openKernelPiece` (`src/fluid-domain.js`) finds such walls and cou
 - On the laptop's whole window the Jets of `oo` and `oof` read "soft" (2.0 device pixels to a texel, where it was 1.5).
   1536 texels mend `oo` and cost half as much again on the M4.
 - One drawer for both lists of the phone: `src/page-views.js` has its own beside `createDrawer` in `src/float-place.js`.
-- `src/gl3.js`: the stand-in for a browser with no WebGL2 has no `S.setCuff`, so the page throws there when the Surface
-  is in front or the scissors are on.
 - The sheet's collar pales to gray where its funnel is a bell in its own colour (`FUNNEL_FADE`, `src/unfold-hyp.js`), so
   the colour changes at the start of `fff`, `f∗` and `∗|∗|∗`.
 - `2∗|∗`, `3∗|∗`, `22∗|∗` throw in `conePoint` (`src/tree.js`); `f∗|∗` is made without its funnel; `o∗|∗|∗` is drawn
   as a plate with no handle.
+
+- The press that opens Unfold: since the finer sheets it takes 15 to 80 ms more (`22×` 85 to 152 ms, `22∗∞` 124 to 203, on the
+  mini under load). Done when it is measured on the Pixel and is no longer than before.
+- `∗22∗`: the folding painter exchanges the colours of its two corners (`src/fluid-domain.js`), so they change where the other
+  painter takes over. And the closed surface of seven handles needs more than the 48 walls a domain holds: small copies near
+  the rim are read from the wrong place.
+- With the marks shown and Decompose off, Voronoi's bands still change their width at the change of painter, on the disc and on
+  Klein's chart: the marks are in the picture of one piece, over the bands.
+- A fast flick of the Clocks lets a few dots of 2.5 to 4 px in at once (`222×` at the Pixel 9's size, 3 of 15 flicks).
+- The throws and the steps of Unfold and Zip it up go by a frame's own time: in WebKit they move unevenly after a late frame.
+- A phone going from 60 to 90 Hz under a finger: the motion's step and the count of skips are wrong until the rate is learnt.
+- `tools/jitter-120hz-check.mjs` stops at its tenth case, for the slider it drags is not in sight in today's layout; and
+  `tools/perf/stepped-cost.mjs` does not repeat itself on 9 of its 14 traces (the Jets, the drags, the wheel): events given the
+  virtual clock's time may be the cure.
+- The browser check of the zoom past the change of painter failed once in four runs, on a busy laptop: one square in the corner
+  of `22222` at zoom 2.27, 5.7 % for 5. A copy comes in there a frame later than it might: the walk, or the check's limit.
+- Two unit tests fail by turns on a busy machine, by its clock: `test/famous-desktop-swipe.test.js`, and "how long no loop had
+  waited" in `test/ahead.test.js` at a load over 130.
+
+### 24. The page counts what his eye sees in a picture that flickers
+
+Principle 10. Two cases to write its test from, both on a build before 13 Dec: his Scrolls of `oo` zoomed out past 1.32 (a wedge,
+10 % of white in 18 squares, 0 pops; the note of Fri 11 Dec, 22:04), and the Pebbles of `632` at zoom 0.467 dragged a pixel a
+frame (488 squares, 0 pops; the note of 10:14). And what it counts and nobody can see: `lod-switch` on the Pebbles at zoom 1 and
+1.55 (0.023 over a line of 0.022), and the flat disc of a rosette that darkens as it turns edge-on in the Surface.
+
+Two more of the meter's. `runNonFluidProbe` (`src/page-meter.js`) reads the Surface's and the Clocks' picture back every 183 ms
+and waits for the card, 10 to 17 ms of script on an M4 while a surface is turned: the meter makes the jerk it looks for. And
+`skipBreakdown` (`src/skip-log-format.js`) should say "not known" for a late picture whose time on the card nobody measured,
+and not "the graphics card's".
+
+**Done when** both cases count, the false ones do not, and a turn of the Surface has no read-back in it.
 
 ## Waits on his word
 

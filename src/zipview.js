@@ -12,7 +12,8 @@ import { addCornerPoly } from './vendor/zipper/zipper/parts.js';
 import { wordLines } from './vendor/zipper/zipper/draw.js';
 import { sayStart, sayZip, sayDone, whatOf } from './zipword.js';
 import { piecesOf, layoutOf, centreOf, sayPieces, sayJoin, whatJoin } from './zippieces.js';
-import { requestFrame, cancelFrame } from './ahead.js';
+import { requestFrame, requestBeat, cancelFrame } from './ahead.js';
+import { pictureDue } from './loop.js';
 import { enhanceRange } from './vendor/folding/timeline.js';
 import { holdOf, zipAt, thumbOf, phaseAt, partAt } from './ziprail.js';
 import { wheelSlide, railTrack } from './wheel-slide.js';
@@ -130,7 +131,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     const tick = (t) => {
       spinRaf = 0;
       if (!open || !stage || !spin.active()) { stopSpin(true); return; }
-      if (spinLastT > 0 && t - spinLastT < 13.0) { spinRaf = requestFrame(tick); return; }
+      if (!pictureDue(t)) { spinRaf = requestFrame(tick); return; }
       const dtMs = spinLastT > 0 ? Math.min(50, Math.max(2, t - spinLastT)) : 16.6667;
       spinLastT = t;
       const st = spin.step(t, dtMs);
@@ -172,6 +173,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     //  key's whole step and the first view are jumps, drawn sharp; a step of the zipping changes the shape, and is
     //  drawn sharp too: render3d.js, "The shutter")
     if (stage.R && typeof stage.R.setShutter === 'function') stage.R.setShutter(pageShutter);
+    if (stage.R && typeof stage.R.setTurn === 'function') stage.R.setTurn(pictureDue);
     // (the stage follows the device's light or dark setting by itself; the page may be set the other way: say so after it)
     const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     if (mq && mq.addEventListener) mq.addEventListener('change', () => { syncTheme(); if (open && !busy) show(false); });
@@ -299,24 +301,26 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   // The frames a hand draws when it turns the patch. The steps report theirs as they play (routed through
   // ahead.js requestFrame with the exact rAF timestamp `t`); a turn, a pinch or the wheel is drawn by the
   // stage itself (turning.js, the renderer). While the view is being moved, every animation frame in which
-  // it has changed is reported as a frame, and one in which it has not as a frame with nothing to draw.
+  // it has changed is reported as a frame, and one in which it has not as a frame with nothing to draw. (The
+  // frames that are pictures, by the page's pacer: the stage draws in no other.)
   let watchId = 0, watchKey = '', watchStill = 0, watchLive = false;
   const viewKey = () => { try { return JSON.stringify(stage.R.getView()); } catch { return ''; } };
   function watchTick(t) {
     watchId = 0;
     if (!open || !stage) { watchLive = false; return; }
+    if (!pictureDue(t)) { watchId = requestBeat(watchTick); return; }
     const k = viewKey();
     if (k !== watchKey) { watchKey = k; watchStill = 0; watchLive = true; if (onFrame && !busy) onFrame(t); }
     else if (watchLive) { watchStill++; if (watchStill <= 2) { if (onStill && !busy) onStill(t); } else { watchLive = false; if (onIdle && !busy) onIdle(); } }
     else watchStill++;
-    if (watchStill < 45) watchId = requestAnimationFrame(watchTick);
+    if (watchStill < 45) watchId = requestBeat(watchTick);
   }
   function watchView() {
     if (!stage || !(onFrame || onIdle)) return;
     watchStill = 0;
-    if (!watchId) { if (!watchLive) watchKey = viewKey(); watchId = requestAnimationFrame(watchTick); }
+    if (!watchId) { if (!watchLive) watchKey = viewKey(); watchId = requestBeat(watchTick); }
   }
-  /** Run one animation phase on ahead.js requestFrame(), passing exact rAF timestamp `t` to step(u, t). */
+  /** Run one animation phase on ahead.js requestFrame(), in the frames that are pictures, passing their exact timestamp `t` to step(u, t). */
   function animatePhase(seconds, step, done) {
     if (!stage || stage.R.reducedMotion || !(seconds > 0)) {
       step(1, NaN);
@@ -329,6 +333,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     const tick = (t) => {
       id = 0;
       if (stopped) return;
+      if (!pictureDue(t)) { id = requestFrame(tick); return; }
       if (t0 < 0) t0 = t - 1000 / 60;
       const u = Math.max(0, Math.min(1, (t - t0) / durMs));
       step(u, t);
@@ -566,7 +571,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   const settle = () => { if (busy) busy.finish(); };
 
   // ---- the hand on the rail: a finger, a pencil or the mouse on the strip, or two fingers on a trackpad over it
-  let held = false, hold = holdOf(0), want = null, handRaf = 0, handT = -Infinity, handStill = 0, handLive = false;
+  let held = false, hold = holdOf(0), want = null, handRaf = 0, handStill = 0, handLive = false;
   /** How much of the rail holds a whole step: a few px, whatever the rail's length and the number of steps. */
   const measure = () => { if (els.scrub) hold = holdOf(railTrack(els.scrub) / Math.max(1, N())); };
   /** The hand has come down: what plays stops where it is, and the thumb stands exactly there. */
@@ -579,12 +584,12 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     rail();
     held = true;
   }
-  /** One picture a frame, for the last place the hand asked for. */
+  /** One picture a frame, in the frames that are pictures by the page's pacer, for the last place the hand asked for. */
   function handTick(t) {
     handRaf = 0;
     if (!open || !stage) { handLive = false; return; }
-    if (want !== null && t - handT < 13.0) { handRaf = requestFrame(handTick); return; }
-    if (want !== null) { handTo(); handT = t; handStill = 0; handLive = true; if (onFrame) onFrame(t); }
+    if (!pictureDue(t)) { handRaf = requestFrame(handTick); return; }
+    if (want !== null) { handTo(); handStill = 0; handLive = true; if (onFrame) onFrame(t); }
     else if (handLive && ++handStill <= 2) { if (onStill) onStill(t); }
     else { if (handLive && onIdle) onIdle(); handLive = false; return; }
     handRaf = requestFrame(handTick);

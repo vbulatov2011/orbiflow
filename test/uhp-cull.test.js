@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeModel, parseSignature, shift, fence, settle } from '../src/model.js';
+import { makeModel, parseSignature, shift, fence, settle, featuresOf } from '../src/model.js';
 import { tilesWithin, tilesNear, tilesAroundPoint, createIncrementalTiler, tileHere } from '../src/tree.js';
-import { scene, playableNearH, setUhpViewport, setUhpCollarForTiles, rims } from '../src/pattern.js';
+import { scene, playableNearH, setUhpViewport, setUhpCollarForTiles, rims, protoStats } from '../src/pattern.js';
 import { chartGeom, defaultUhpAngle, viewRadius, uhpBorelMotion, projectInto, projectIdeal } from '../src/chart.js';
 import { tx, rot, mul, apply, mdot, dist, horoDist } from '../src/hyp.js';
 import { flag, setFlags } from '../src/flags.js';
+import { frameReach, rimsMapToCollar } from '../src/page-scene.js';
+import { pick } from '../tools/lib/devices.mjs';
 
 function tileKey(t) {
   const cx = t.Mc ? t.Mc[2] : (t.cx || 0);
@@ -215,6 +217,128 @@ test('scene() with UHP viewport / collar radii prunes off-screen elements withou
   setUhpViewport(null);
 });
 
+test('the first still picture of the half-plane has every band that comes into it, however far its bands reach', () => {
+  // (the first scene of a surface is walked before anything was measured on the screen: what it lacks stays away until
+  // the next one. ooooooo has the farthest bands of the gallery, 3.2. A band is in the picture where a point of it is in
+  // the pane and the plane has it 3 px wide there)
+  const { viewport } = pick('ipad-chrome')[0], at = [0, 0, 0];
+  for (const sig of ['ooooooo', 'oooo', '3333']) {
+    const missing = []; let seen = 0, reach = 0;
+    for (let k = 0; k < 8; k++) {
+      const there = () => { const m = makeModel(parseSignature(sig)); shift(m, mul(rot(0.7 * k), tx(0.35 * k))); fence(m); return m; };
+      const m = there(), feats = featuresOf(m), collar = rimsMapToCollar(rims(m, Object.fromEntries(feats.map((f) => [f.key, 0]))), feats), of = new Map(feats.map((f, i) => [f.key, i]));
+      const G = chartGeom('uhp', viewport.width / 2, viewport.height, defaultUhpAngle(m)), R = viewRadius(G); reach = Math.max(...collar.map((c) => (c && c.reach) || 0)); const er = Math.exp(reach + 0.6);
+      const copies = (sc) => [...sc.cones.map((c) => [c.f, c.T]), ...sc.rows.map((r) => [of.get('c' + r.c + (r.s === 0 ? '-' : r.s === 1 ? '+' : '')), r.F])].filter(([f, T]) => T && collar[f]), key = ([f, T]) => f + '|' + T.map((v) => Math.round(v * 100)).join();
+      const shows = ([f, T]) => collar[f].some((q, i) => { if (i % 2) return false; projectInto(G, apply(T, q), at); return at[0] > 4 && at[0] < G.W - 4 && at[1] > 4 && at[1] < G.y0 - 4 && 2 * (collar[f].rib || 0.075) * at[2] >= 3; });
+      setUhpViewport(null);
+      const inIt = copies(scene(there(), Math.min(R, 5.5), { cache: false })).filter(shows);
+      setUhpViewport({ W: G.W, H: G.H, cx: G.cx, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA });
+      try {
+        const have = new Set(copies(scene(m, R, { uhpCull: { cosA: G.cosA, sinA: G.sinA, maxDen: Math.max(10, G.S * er), uMax: G.W / (2 * G.S) + er * 0.65 + 1.5 } })).map(key));
+        seen += inIt.length; for (const c of inIt) if (!have.has(key(c))) missing.push(k);
+      } finally { setUhpViewport(null); }
+    }
+    assert.ok(seen > 150, `${sig}: ${seen} bands in eight views`);
+    assert.equal(missing.length, 0, `${sig}, whose bands reach ${reach.toFixed(1)}: ${missing.length} of the ${seen} bands in eight views are not in the scene (views ${missing.join(', ')})`);
+  }
+});
+
+test('in every frame of a zoom the half-plane\'s walk has every band that stands in the picture, whatever the zoom went by in one frame', () => {
+  // (what the pane measured of each band's reach was set aside in a frame that zoomed in by more than a hundredth, and the
+  // estimate in its place, read off the least scale asked for, came out 0.8 short in a moving picture. So a copy whose
+  // middle stood a hundred pixels out of the picture, with a band in it, went for that frame and came back: 16 % of white
+  // on oo at his own view of Fri 11 Dec 2026, 22:04. The sweep of the zoom in tools/check.mjs found it)
+  const { viewport: { width: W } } = pick('pixel-10')[0], at = [0, 0, 0];
+  for (const sig of ['oo', 'ooo', 'oof', '3333']) {
+    let seen = 0; const missing = [];
+    for (let k = 0; k < 12; k++) {
+      const there = () => { const m = makeModel(parseSignature(sig)); shift(m, mul(rot(0.7 * k), tx(0.22 * (k % 7)))); fence(m); return m; };
+      const m = there(), feats = featuresOf(m), collar = rimsMapToCollar(rims(m, Object.fromEntries(feats.map((f) => [f.key, 0]))), feats), of = new Map(feats.map((f, i) => [f.key, i]));
+      const reach = Math.max(...collar.map((c) => (c && c.reach) || 0)), from = Math.max(reach, ...collar.map((c) => (c ? frameReach(c) : 0))), er = Math.exp(reach + 0.6);
+      const copies = (sc) => [...sc.cones.map((c) => [c.f, c.T]), ...sc.rows.map((r) => [of.get('c' + r.c + (r.s === 0 ? '-' : r.s === 1 ? '+' : '')), r.F])].filter(([f, T]) => T && collar[f]), key = ([f, T]) => f + '|' + T.map((v) => Math.round(v * 100)).join();
+      for (const zoom of [1, 1.004, 1.02, 1.1, 1.3]) {
+        const G = chartGeom('uhp', W, W, defaultUhpAngle(m), zoom), R = Math.min(7.4, viewRadius(G) + Math.max(0, reach - 0.65));
+        const shows = ([f, T]) => collar[f].some((q, i) => { if (i % 2) return false; projectInto(G, apply(T, q), at); return at[0] > 4 && at[0] < G.W - 4 && at[1] > 4 && at[1] < Math.min(G.H, G.y0) - 4 && 2 * (collar[f].rib || 0.075) * at[2] >= 3; });
+        setUhpViewport(null);
+        const inIt = copies(scene(there(), R, { cache: false })).filter(shows);
+        setUhpViewport({ W: G.W, H: G.H, cx: G.cx, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA });
+        try {
+          // (as the page asks while the picture moves: page-scene.js)
+          const sc = scene(m, R, { uhpCull: { cosA: G.cosA, sinA: G.sinA, maxDen: Math.max(10, (G.S * er) / 2.5), uMax: G.W / (2 * G.S) + er * 0.65 + 1.5, reach: from } }), have = new Set(copies(sc).map(key));
+          seen += inIt.length; for (const c of inIt) if (!have.has(key(c))) missing.push(`${k} at ${zoom}`);
+          const r = new Float64Array(feats.length).fill(from); setUhpCollarForTiles(sc.tiles, { maxR: from, coneR: r, originR: r, is2D: false });
+        } finally { setUhpViewport(null); }
+      }
+    }
+    assert.ok(seen > 300, `${sig}: ${seen} bands in sixty views`);
+    assert.equal(missing.length, 0, `${sig}: ${missing.length} of the ${seen} bands in sight are not in the scene (views ${missing.slice(0, 6).join(', ')})`);
+  }
+});
+
+// (Found on Sun 13 Dec 2026 in the sweep for his note of Fri 11 Dec, 22:04: 3333 in the Scrolls at zoom 2.5. The still painter
+// left a figure out by its middle, 320 px outside the picture at most: a scroll that stood in the corner while the hand moved
+// the picture was gone when it stopped.)
+test('every figure that comes into the half-plane\'s still picture is drawn, at every zoom, however far outside its middle lies', async () => {
+  const { uhpReachSeen } = await import('../src/chart.js'), { figuresFor, sizesFor } = await import('../src/commas.js');
+  const { viewport } = pick('ipad-chrome')[0], at = [0, 0, 0]; let far = 0, seen = 0;
+  for (const sig of ['3333', 'oo', '22222']) for (let k = 0; k < 4; k++) {
+    const m = makeModel(parseSignature(sig)); shift(m, mul(rot(0.9 * k), tx(0.3 * k))); fence(m);
+    const sc = scene(m, 4.2, { cache: false });
+    for (const style of ['scrolls', 'drops']) {
+      const figures = figuresFor(m, sizesFor(m, style), style).polys;
+      for (const zoom of [1, 2.5, 4]) {
+        const G = chartGeom('uhp', viewport.width / 2, viewport.height, defaultUhpAngle(m), zoom);
+        for (const c of sc.cones) {
+          const polys = figures[c.f]; if (!polys || !c.T) continue;
+          if (!polys.some((poly) => poly.some((q) => { projectInto(G, apply(c.T, q), at); return at[0] > 2 && at[0] < G.W - 2 && at[1] > 2 && at[1] < G.y0 - 2; }))) continue;
+          seen++; projectInto(G, apply(c.T, [0, 0, 1]), at); if (at[0] < -320 || at[0] > G.W + 320 || at[1] < -320) far++;
+          assert.ok(uhpReachSeen(G, at[0], at[2], Math.acosh(Math.max(1, ...polys.flat().map((q) => q[2])))), `${sig}, ${style}, zoom ${zoom}: a figure whose middle is at (${at[0].toFixed(0)}, ${at[1].toFixed(0)})`);
+        }
+      }
+    }
+  }
+  assert.ok(seen > 300 && far > 10, `${far} of the ${seen} figures in sight have their middle more than 320 px outside`);
+  // (the painter of the still picture itself, with one figure that reaches 0.7: how many copies it draws)
+  const { renderSceneContent } = await import('../src/chain-gl-layers.js'), { buildCommaMeshData } = await import('../src/chain-gl-geom.js'), { lone, lift } = await import('../src/motifs.js');
+  assert.ok(buildCommaMeshData);
+  const G = chartGeom('uhp', 900, 900, 0, 2.5), polys = lone('scrolls', 0.7).fill.map((poly) => lift(poly, 'H')), reach = Math.acosh(Math.max(...polys.flat().map((q) => q[2])));
+  const drawn = (x, up) => {
+    // (the copy whose middle stands at x px across and `up` px over the rim)
+    const u = (x - G.cx) / G.S, v = up / G.S, r2 = u * u + v * v, p = [u / v, (r2 - 1) / (2 * v), (r2 + 1) / (2 * v)], d = Math.hypot(p[0], p[1]), a = Math.atan2(p[1], p[0]), T = mul(rot(a), tx(Math.asinh(d)));
+    projectInto(G, apply(T, [0, 0, 1]), at); assert.ok(Math.abs(at[0] - x) < 0.1 && Math.abs(at[2] - up) < 0.1);
+    let n = 0; const gl = new Proxy({}, { get: (_t, k) => (k === 'drawArraysInstanced' ? (_m, _f, _c, count) => { n += count; } : typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? 1 : () => {}) });
+    renderSceneContent({ gl, _frame: {}, _sceneRes: {}, _rimByF: [], _p3: [0, 0, 0], instVbo: {}, loInstVbo: {}, instBuf: new Float32Array(90), loInstBuf: new Float32Array(90), ensureInstCap() {}, setChartUniforms() {}, bindCommaInstAttrib() {}, commaP: { prog: {}, u: {} }, getCommaEntry: () => ({ hi: { vertCount: 3 }, lo: null, maxR: reach }) },
+      { W: 900, H: 900, targetW: 900, targetH: 900, fboDpr: 1, G, isEuclid: false, ground: '#172220', edge: '#0c1211', dark: true, collar: [], byF: [[{ f: 0, T, p: apply(T, [0, 0, 1]) }]], colors: ['#0072b2'], selC: new Set(), n: 1, commas: { polys: [polys], frames: [[1, 0, 0, 0, 1, 0, 0, 0, 1]], size: [0.7] }, drawGround: false, drawCones: false, drawLines: false });
+    return n;
+  };
+  const side = 850 * Math.sinh(reach);
+  assert.deepEqual([drawn(-0.95 * side, 850), drawn(-1.05 * side, 850), drawn(400, 0.9 * G.y0 * Math.exp(reach)), drawn(400, 1.1 * G.y0 * Math.exp(reach))], [1, 0, 1, 0], `to ${side.toFixed(0)} px beside the picture, and as far over it as its foot still comes in`);
+});
+
+// (Found on Sun 13 Dec 2026, the zoom sweep with Decompose on: a band of oo ended in the middle of the picture, 16 % of white
+// in a square, as a pinch came to 1.105, and was whole again at rest. A moving picture leaves out copies two and a half times
+// as large as a still one does, and the reach of the bands was worked out of that limit.)
+test('the half-plane\'s moving scene has every band in sight, as the still one has: the reach the page names is the reach it goes by', () => {
+  const { viewport } = pick('ipad-chrome')[0], at = [0, 0, 0];
+  for (const sig of ['oo', 'ooo', '3333']) {
+    const missing = []; let seen = 0, lost = 0;
+    for (let k = 0; k < 6; k++) for (const zoom of [1, 1.4]) {
+      const m = makeModel(parseSignature(sig)); shift(m, mul(rot(0.7 * k), tx(0.35 * k))); fence(m);
+      const feats = featuresOf(m), collar = rimsMapToCollar(rims(m, Object.fromEntries(feats.map((f) => [f.key, 0]))), feats), of = new Map(feats.map((f, i) => [f.key, i]));
+      const G = chartGeom('uhp', viewport.width / 2, viewport.height, defaultUhpAngle(m), zoom), R = viewRadius(G), reach = Math.max(...collar.map((c) => (c && c.reach) || 0)), er = Math.exp(reach + 0.6);
+      const copies = (sc) => [...sc.cones.map((c) => [c.f, c.T]), ...sc.rows.map((r) => [of.get('c' + r.c + (r.s === 0 ? '-' : r.s === 1 ? '+' : '')), r.F])].filter(([f, T]) => T && collar[f]), key = ([f, T]) => f + '|' + T.map((v) => Math.round(v * 100)).join();
+      const shows = ([f, T]) => collar[f].some((q, i) => { if (i % 2) return false; projectInto(G, apply(T, q), at); return at[0] > 4 && at[0] < G.W - 4 && at[1] > 4 && at[1] < G.y0 - 4 && 2 * (collar[f].rib || 0.075) * at[2] >= 3; });
+      const walk = (more) => new Set(copies(scene(m, R, { cache: false, uhpCull: { cosA: G.cosA, sinA: G.sinA, maxDen: Math.max(10, (G.S * er) / 2.5), uMax: G.W / (2 * G.S) + er * 0.65 + 1.5, ...more } })).map(key));
+      setUhpViewport(null); const inIt = copies(scene(m, Math.min(R, 4.8), { cache: false })).filter(shows);
+      setUhpViewport({ W: G.W, H: G.H, cx: G.cx, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA });
+      try { const told = walk({ reach }), untold = walk({}); for (const c of inIt) { seen++; if (!told.has(key(c))) missing.push(`view ${k}, zoom ${zoom}`); if (!untold.has(key(c))) lost++; } } finally { setUhpViewport(null); }
+    }
+    assert.ok(seen > 60, `${sig}: ${seen} bands in twelve views`);
+    assert.equal(missing.length, 0, `${sig}: ${missing.length} of the ${seen} bands in sight are not in the moving scene (${missing.slice(0, 4).join('; ')})`);
+    if (sig === 'oo') assert.ok(lost > 0, 'worked out of the limit of size, some were left out');
+  }
+});
+
 test('UHP frustum pruning preserves the full central core (r < 2.6) under 30° rotation on 23i', () => {
   const m = makeModel(parseSignature('23i'));
   const G = chartGeom('uhp', 798, 725, defaultUhpAngle(m));
@@ -296,6 +420,34 @@ test('uhpCull.marksOnly prunes sub-pixel UHP dust on *642 while keeping all visi
     assert.ok(checked >= 15, `expected >=15 visible corners checked, got ${checked}`);
   } finally {
     setUhpViewport(null);
+  }
+});
+
+test('a walk for the marks alone, over another painter\'s moving half-plane, has every mark that shows and throws out none of the whole picture\'s copies', () => {
+  // (page-scene.js, marksAlone: without a set of its own the first frame of a drag over 237 threw out thousands of copies
+  // one by one, and the picture that stood when the hand let go walked them all again)
+  const { viewport } = pick('ipad-chrome')[0], at = [0, 0, 0];
+  for (const sig of ['237', '*237', '3333', '23i']) {
+    const m = makeModel(parseSignature(sig)), G = chartGeom('uhp', viewport.width / 2, viewport.height, defaultUhpAngle(m)), R = viewRadius(G);
+    const cull = (reach, over, more) => { const er = Math.exp(reach); return { uhpCull: { cosA: G.cosA, sinA: G.sinA, maxDen: Math.max(10, (G.S * er) / over), uMax: G.W / (2 * G.S) + er * 0.65 + 1.5, ...more } }; };
+    const whole = () => scene(m, R, cull(2.2, 1)), marks = () => scene(m, R, cull(0.27, 8, { marksOnly: true, apart: true })), spent = (f) => { const was = { ...protoStats }, sc = f(); return { sc, out: protoStats.evictedTiles - was.evictedTiles, again: protoStats.reusedTiles - was.reusedTiles, anew: protoStats.fullRebuilds - was.fullRebuilds }; };
+    setUhpViewport({ W: G.W, H: G.H, cx: G.cx, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA });
+    try {
+      const all = whole().tiles.length, first = spent(marks);
+      assert.equal(first.out, 0, `${sig}: ${first.out} of ${all} copies thrown out by the first walk for the marks`);
+      assert.ok(first.sc.tiles.length < all * 0.5, `${sig}: ${first.sc.tiles.length} copies walked for the marks, ${all} for the picture`);
+      for (let i = 0; i < 10; i++) { shift(m, tx(0.02)); const step = spent(marks); assert.equal(step.anew, 0, `${sig}: frame ${i} walks them afresh`); }
+      const got = marks(), back = spent(whole);
+      assert.equal(back.anew, 0, `${sig}: the picture that stands again is walked from nothing`);
+      assert.ok(back.again > all * 0.6, `${sig}: ${back.again} of its ${all} copies were still there`);
+      let seen = 0;
+      for (const [name, same] of [['cones', (a, b) => a.f === b.f], ['corners', (a, b) => a.k === b.k]]) for (const c of back.sc[name]) {
+        projectInto(G, c.p, at);
+        if (!(at[2] >= 11.25 && at[0] >= 0 && at[0] <= G.W && at[1] >= 0 && at[1] <= G.y0)) continue;
+        seen++; assert.ok(got[name].some((q) => same(q, c) && dist(q.p, c.p) < 1e-4), `${sig}: a mark at (${at[0].toFixed(0)}, ${at[1].toFixed(0)}) is missing`);
+      }
+      assert.ok(seen >= 20, `${sig}: ${seen} marks in sight`);
+    } finally { setUhpViewport(null); }
   }
 });
 

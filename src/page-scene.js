@@ -58,6 +58,18 @@ export function rimsMapToCollar(got, targetFeats) {
   });
 }
 
+/** How far the points of a feature's strands go from the middle of the frame they are given in (hyperbolic), worked out once for each. */
+const frameReaches = new WeakMap();
+export function frameReach(got) {
+  let r = frameReaches.get(got);
+  if (r === undefined) {
+    let z = 1;
+    for (const s of got.strands ? got : [got]) if (s) for (const q of s) if (q && q[2] > z) z = q[2];
+    frameReaches.set(got, (r = Math.acosh(z)));
+  }
+  return r;
+}
+
 export function createSceneHelper(deps) {
   const wv = { W: null, at: null, memo: new Map(), born: new Map(), loose: false, timer: 0, moved: 0, pointAt: new Map(), cornerAt: new Map(), nF: 0, colors: [], last: null };
   const kgProbe = { W: null, at: '' };
@@ -170,7 +182,14 @@ export function createSceneHelper(deps) {
     // Use static capability (hasChainGL) + print kind rather than transient isActive() so sceneRadius
     // never toggles ±0.35 between rest and motion on 2D-rest prints (Kagome/Weave/Pebbles/Commas).
     const glPad = print.kind === 'chain' && disc.hasChainGL() && deps.getChartKind() !== 'uhp' ? 0.35 : 0;
-    return Math.min(7.4, disc.radius() + Math.max(glPad, reach - 0.65));
+    // (a band, or a figure, comes into a corner of the picture from a copy whose middle is further out by its reach; and
+    // the copies fade over the scene's last 0.65, chain-gl-layers.js, setFadeZUniform. While the corners lie outside the
+    // disc all that happens at its rim. Zoomed in until they lie inside, it happened in the picture: on 3333 at zoom 2.5,
+    // at the iPad's size, 6 of the 82 bands in sight were gone and 28 pale, until Sat 12 Dec 2026)
+    if (deps.figured(print.kind)) reach = 0.83 * [...print.size, ...print.cornerSize].reduce((most, size) => (size > most ? size : most), 0);
+    const corner = reach > 0 && disc.cornerAt ? disc.cornerAt() : Infinity;
+    const whole = Number.isFinite(corner) ? corner + reach + 0.65 : 0;
+    return Math.min(7.4, Math.max(whole, disc.radius() + Math.max(glPad, deps.strandy() ? reach - 0.65 : 0)));
   }
 
   function weaveOf(raw, lit) {
@@ -274,7 +293,10 @@ export function createSceneHelper(deps) {
     return rimsMapToCollar(got, feats);
   }
 
-  function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, allowOnlyLines = false) {
+  // (marksAlone: over the folding painter's half-plane only the marks are drawn from the scene, page-loop.js, so only
+  // the copies large enough to have one are walked, as for the Jets. Such a scene answers nothing else. 'ahead': they are
+  // walked while nothing moves, so that the first frame of a drag finds them, and nothing that stands is touched.)
+  function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, allowOnlyLines = false, marksAlone = false) {
     deps.ensureGeoFresh();
     const m = deps.getModel();
     const moves = deps.getMoves();
@@ -339,9 +361,9 @@ export function createSceneHelper(deps) {
       const box = disc.rect();
       if (box && box.width > 0 && box.height > 0) {
         const G = chartGeom('uhp', box.width, box.height, uhpAngle, patZoom);
-        let maxReach = 0;
-        if (deps.strandy() && collar) for (let i = 0; i < collar.length; i++) if (collar[i] && collar[i].reach > maxReach) maxReach = collar[i].reach;
-        const marksOnly = deps.fluidy() && !deps.strandy();
+        let maxReach = 0, fromFrame = 0;
+        if (!marksAlone && deps.strandy() && collar) for (let i = 0; i < collar.length; i++) if (collar[i]) { if (collar[i].reach > maxReach) maxReach = collar[i].reach; fromFrame = Math.max(fromFrame, frameReach(collar[i])); }
+        const marksOnly = !!marksAlone || (deps.fluidy() && !deps.strandy());
         const reach = maxReach > 0 ? maxReach : marksOnly ? 0.12 : 1.6;
         const er = Math.exp(reach + (marksOnly ? 0.15 : 0.6));
         uhpCull = {
@@ -349,7 +371,9 @@ export function createSceneHelper(deps) {
           sinA: G.sinA,
           maxDen: Math.max(10, (G.S * er) / (marksOnly ? 8.0 : (moving ? 2.5 : 1.0))),
           uMax: G.W / (2 * G.S) + er * 0.65 + 1.5,
-          ...(marksOnly ? { marksOnly: true } : null),
+          // (how far a band goes from the place its copy is told by, for the walk until the pane has measured it)
+          reach: Math.max(reach, fromFrame),
+          ...(marksOnly ? { marksOnly: true, apart: !!marksAlone } : null),
         };
       }
     }
@@ -373,6 +397,7 @@ export function createSceneHelper(deps) {
       else if (deps.isRosette(m) && ec === 'logpolar') rBase = Math.max(rBase, 3.6);
     }
     const raw = preRaw || scene(m, rBase, sceneOpts);
+    if (marksAlone === 'ahead') return null;
     let frames = [], euclidCommas = null;
     if (onlyLines) {
       const sc = {
@@ -458,7 +483,7 @@ export function createSceneHelper(deps) {
       deps.ensureCommas();
       if (print.corner.length !== extraCorners.length) deps.layCorners(extraCorners);
     }
-    deps.setSceneState(sc, false, false, moves, encode(m));
+    deps.setSceneState(sc, !!marksAlone, false, moves, encode(m));
     return { raw, frames, euclidCommas, onlyLines: false, rBase };
   }
 

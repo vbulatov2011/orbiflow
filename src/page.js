@@ -5,7 +5,7 @@ import './frame-clock.js'; // first: full-rate requestAnimationFrame inside spac
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { loop, request, later } from './loop.js';
+import { loop, request, later, pictureDue } from './loop.js';
 import { perf } from './perf.js';
 import { getFlags, onFlagsChange, defineFlag, flag } from './flags.js';
 import { getKnobs, onKnobsChange } from './knobs.js';
@@ -36,6 +36,7 @@ import { CARDS, sigOfCard } from './cards.js';
 import { patchOf, linkOf } from './zipword.js';
 import { createZipView, stepCountOf } from './zipview.js';
 import { createUnfoldView } from './unfoldview.js';
+import { gatherOf } from './unfold-gather.js';
 import { canUnfold } from './unfold.js';
 import { hypUnfoldKey } from './unfold-hyp.js';
 import { sphUnfoldKey } from './unfold-sph.js';
@@ -298,7 +299,7 @@ setSoftSizes(parseSoftSizes(INITIAL_SEARCH, INITIAL_HASH));
 loop.setPacer(motionPacer);
 motionPacer.probeDisplayHz(14);
 
-let eyeAt = null, guestEye = null, guestFrame = null, guestOpaque3 = false, eyeSeen = null;
+let eyeAt = null, guestEye = null, guestFrame = null, guestFigure = null, guestOpaque3 = false, eyeSeen = null;
 let inTick = false, lastPanAddrAt = -Infinity, lastWheelAt = -Infinity, lastInputAt = 0, lastGestureTouch = false;
 const activeTouchPtrs = new Set(), activeAllPtrs = new Set();
 
@@ -911,6 +912,9 @@ function unfoldUp(at = null, quiet = false) {
       isDark,
       host: {
         figure: () => ({ pose: now3 ? pose(now3, viewOf()) : null, feats }),
+        // (a figure that was cut comes together before its sheet opens: unfold-gather.js. The surface and its layout stay as they are)
+        gather: () => (m && L ? gatherOf(m, L) : null),
+        figureAt: (g) => { if (g === guestFigure) return; guestFigure = g; dirty3 = true; request(); },
         camera: () => (stage.camera ? stage.camera() : null),
         // (the sheet is seen through the stage's camera, so the camera is given the frame at every place: drawn
         // at once where the page's figure shows, and only held where the sheet stands over it, opaque. There the
@@ -1458,7 +1462,7 @@ pageLoop = createPageLoop({
   getTagsSeeded: () => tagsSeeded, setTagsSeeded: (v) => { tagsSeeded = v; },
   getDirty2: () => dirty2, setDirty2: (v) => { dirty2 = v; }, getDirty3: () => dirty3, setDirty3: (v) => { dirty3 = v; },
   getTwisting: () => twisting, getEyeAt: () => eyeAt, setEyeAt: (v) => { eyeAt = v; },
-  getGuestFrame: () => guestFrame, isGuestOpaque3: () => guestOpaque3, getCuffSet: () => cuffSet, setCuffSet: (v) => { cuffSet = v; },
+  getGuestFrame: () => guestFrame, getGuestFigure: () => guestFigure, isGuestOpaque3: () => guestOpaque3, getCuffSet: () => cuffSet, setCuffSet: (v) => { cuffSet = v; },
   getCutInkCached: () => cutInkCached, getActiveTouchPtrs: () => activeTouchPtrs, getLastGestureTouch: () => lastGestureTouch,
   getFlagsSnap: () => flagsSnap, getKnobsSnap: () => knobsSnap,
   ensureGeoFresh, ensureLayoutFresh, ensureCommas, layCorners, figureTheta, viewOf,
@@ -1966,7 +1970,7 @@ function scrollBase() {
   return scrollMemo.base;
 }
 const clocksView = createClocksView({
-  isShown: shown2, getMotionRate: () => motionPacer.getConfig().rate,
+  isShown: shown2, pictureDue,
   paneAnimating: () => disc.moving() || !!glide || !!playCtrl.getPlay(),
   canvas: $('clocks'), getModel: () => m, getBase: scrollBase, getPlan: clocksPlan, getDisc: () => disc,
   rawToPiece: picToPieceRaw, foldedToPiece: scrollToPiece,

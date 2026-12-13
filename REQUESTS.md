@@ -3668,19 +3668,21 @@ Taken by nobody on Sat 12 Dec 2026 at 07:20; the session that recorded it had ru
 - the record:
   `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797057720000&bucketTo=1797058260000&compact=1&limit=200`
 
-**The class.** Time + Color in the Jets on every surface with a cusp or a funnel: the catalogue's 31 (`23∞`, `∗23∞`, `24∞`, `22∞∞`, `∗∞∞∞`, `o∞` and the like; `23f`, `222f`, `fff`, `∗|∗|∗` and the like) and the typed ones, under every count of times from 2 to 6 and of colours from 2 to 4. The Clocks had it there already, since they need no fluid.
+**The class.** Time + Color in the Jets on every surface with a cusp or a funnel: the catalogue's 31 (`23∞`, `∗23∞`, `24∞`, `22∞∞`, `∗∞∞∞`, `o∞` and the like; `23f`, `222f`, `fff`, `∗|∗|∗` and the like) and the typed ones, under every offset in time and of the colours that the card offers, any permutation of the colours, and the two together. The Clocks had it there already, since they need no fluid.
 
 **Found.** With an assignment the fluid runs on the piece of the symmetries that cost nothing. Where the surface has a cusp that piece has corners on the rim, and its cusps are as many times as wide as the order of what the turn round them costs (`23∞` with half a period on the half turn: one cusp, twice as wide). The page could judge a piece only by a finite area with every corner inside. Three more things stood in the way. A grid for each cusp would have ended the ink at a height of its own on every copy. In a funnel the ink ended at a round edge about the middle of the picture, nearer to the cuff on one copy than on the next. And round the surface's own point the pieces of `fff`, `o∞` and much of `∞∞∞` run out of the fluid's grid.
 
-**Built.** The piece is found from the subgroup's generators and judged by its corners (`src/fluid-domain.js`). The ink ends at one height in every copy of a cusp, the height at which it ends in the plain picture, and at one distance beyond the cuff in every copy of a funnel (`src/fluid-veil.js`). A piece that does not fit round the surface's own point is laid round a better one. The jets, the hand that holds the flow, the pencil's copies and its returns, the card's drawing of a generator and the address all go by it. Of 2661 settings tried 932 are built (none before), every one of them on `23∞`, `∗23∞`, `24∞`, `25∞`, `26∞`, `33∞`, `2∞∞`, `3∞∞`, `222∞`, `22∗∞`, `∗∞∞∞`, `22f`, `23f`, `222f` and `∗|∗|∗`.
+**Built.** The piece is found from the subgroup's generators and judged by its corners (`src/fluid-domain.js`). The ink ends at one height in every copy of a cusp, the height at which it ends in the plain picture, and at one distance beyond the cuff in every copy of a funnel (`src/fluid-veil.js`). A piece that does not fit round the surface's own point is laid round a better one. The jets, the hand that holds the flow, the pencil's copies and its returns, the card's drawing of a generator and the address all go by it. Of 2661 settings tried (times 2 to 6, colours 2 to 4) 932 are made, none before; every one of them on `23∞`, `∗23∞`, `24∞`, `25∞`, `26∞`, `33∞`, `2∞∞`, `3∞∞`, `222∞`, `22∗∞`, `∗∞∞∞`, `22f`, `23f`, `222f` and `∗|∗|∗`.
 
-The film has the law. On his view of `23∞` with half a period on the half turn, the picture where the symmetry carries a place differs from the picture there half a period earlier by 12 of 255, where two moments half a period apart differ by 52. With thirds on the same surface 14 against 58, `∗23∞` 10 against 42, `23f` 12 against 57, `fff` 11 against 43. The dark disc at a cusp ends at the same height with a setting as without, and the picture is as quiet there: travelled up to the cusp it flickers by 0.18 at rest, where the plain picture does by 0.10, and by 4.7 under Play in both. A press takes 10 to 45 ms. No plain picture changed.
+The film has the law. On his view of `23∞` with half a period on the half turn, the picture turned by 180° about its middle differs from the picture three seconds earlier by 3 to 8 of 255, where the two unturned differ by 28. Place by place through the card's own map: 9 against 52 there, 10 against 59 with thirds, 9 against 39 on a mirror of `∗23∞`, 13 against 57 on `23f`, 11 against 43 on `fff`. It holds for a permutation of the colours, and for colours and times together. The dark disc at a cusp ends where it ends in the plain picture, and under Play no more pixels blink than there. No plain picture changed.
 
-**Not built.** A setting whose piece is too large for the fluid's one grid is refused by itself: "The piece of surface that 3 copies make is too large for the fluid." That is so for thirds on most of `fff`, for fifths on most of the large surfaces, for nearly all of `ffff`, `off`, `o∗∞` and `333∗∞`, and for all of `oof`. A typed surface whose plain piece already lacks a wall (`23∗∞∞∞` and its like) is refused too.
+A second reading found a fault before it shipped: on a surface whose piece has a middle of its own (`fff`, `o∞`) a press put another picture up in one frame (a mean change of 26 and 31 of 255). The ink now goes over to the new piece through the picture as it stands, and a press changes it by 1 (`src/fluid-loop.js`). The same was so on every hyperbolic surface, closed ones too, once the view had gone over to another copy, and is mended with it. His note of that morning, 10:30, on adding offsets: "find a way to make it so that visually there is no change".
 
-**Not tried.** His iPad and a hand on it. WebKit, the engine of his iPad, was tried on the mini alone, off the screen: the same numbers, and no error. Skips and frames a second were not read, since the machine was too busy.
+**Not built.** A setting whose piece is too large for the fluid's one grid is refused by itself: "The piece of surface that 3 copies make is too large for the fluid." That is so for thirds on most of `fff`, for fifths on most of the large surfaces, for nearly all of `ffff`, `off`, `o∗∞` and `333∗∞`, and for all of `oof`. Near that limit a slider can take a setting off and put it on again (`∞∞∞∞` with a half, between Lengths 1.9 and 2.6). A typed surface whose plain piece already lacks a wall (`23∗∞∞∞` and its like) is refused too.
 
-**Waiting for his look**, on the iPad in Chrome: his own view with half a period on the half turn, https://yaroslavvb.github.io/orbiflow/#k=23i&p=012&c=&print=jets&eye=0.08_-0.357_1_-2.993&tc=t2.0.1 , and with a third on the turn of three, https://yaroslavvb.github.io/orbiflow/#k=23i&p=012&c=&print=jets&eye=0.08_-0.357_1_-2.993&tc=t3.1.0 ; a mirror of `∗23∞`, https://yaroslavvb.github.io/orbiflow/#k=*23i&print=jets&tc=t2.1.0.0 ; a funnel, https://yaroslavvb.github.io/orbiflow/#k=23f&print=jets&tc=t2.0.1 ; three funnels, https://yaroslavvb.github.io/orbiflow/#k=fff&print=jets&tc=t2.1.0 .
+**Not tried.** His iPad and a hand on it. WebKit, the engine of his iPad, was tried on the mini alone, off the screen: the same law, the same quiet press, no error. Skips and frames a second were not read, since the machine was too busy.
+
+**Waiting for his look**, on the iPad in Chrome: his own view with half a period on the half turn, https://yaroslavvb.github.io/orbiflow/#k=23i&p=012&c=&print=jets&eye=0.08_-0.357_1_-2.993&tc=t2.0.1 , and with a third on the turn of three, https://yaroslavvb.github.io/orbiflow/#k=23i&p=012&c=&print=jets&eye=0.08_-0.357_1_-2.993&tc=t3.1.0 ; a mirror of `∗23∞`, https://yaroslavvb.github.io/orbiflow/#k=*23i&print=jets&tc=t2.1.0.0 ; a funnel, https://yaroslavvb.github.io/orbiflow/#k=23f&print=jets&tc=t2.0.1 ; three funnels with nothing on yet, https://yaroslavvb.github.io/orbiflow/#k=fff&print=jets , then Time + Color, ½ on the first slide: the picture should stay as it is, and the two kinds of copy part from there.
 
 ## Fri 11 Dec 2026, 20:30, typed in a session and run overnight: a deep investigation of the ghosting, and a blur that makes 60 Hz look natural
 
@@ -6518,6 +6520,14 @@ The unchanged auditor went from 2, 23 and 1 missing copies to zero on 3333, ∗2
 
 **Waiting for his look** on iPad Chrome, [dot rosette Jets](https://spacesheep.dev/@yaroslavvb/orbiflow#k=.&print=jets&v=-3.5892335_-3.614719_0&eye=-3.065_-0.097_1_0.054).
 
+**A second look, Sun 13 Dec 2026.** The iPad's episodes of those minutes have 51 skips in 3452 pictures of the Jets on `•`:
+41 of them put down to the graphics card, 9 to the page's script and 1 to a program being compiled. On the mini the card
+takes 2 to 3 ms more for a picture in a drag than at rest, nothing is made in any frame, and an even turn turns the picture
+by the same angle in every frame. So what was left there was the fluid's cost while the picture moves and the pacer's own
+(the entry of Sat 12 Dec, 08:30), and no fault of the gesture. Both are mended: the ink is laid by tiles since `8d8a255`,
+on the rosettes too. Some of those minutes were on the Surface tab, where the pops it counted are false: the flat disc
+darkens as it turns edge-on (`QUEUE.md`, item 24).
+
 ## Mon 7 Dec 2026, 18:18, spoken · n-1207-181840
 
 > right now I'm looking at the 642 and there's visible jerks. This needs to be fixed
@@ -7406,6 +7416,57 @@ rate of the last second of motion. A browser check holds both: Play in his Scrol
 **Waiting for his look** on the iPad in Chrome: [oo, the Scrolls, zoom 1.5](https://yaroslavvb.github.io/orbiflow/#k=oo&print=scrolls&z=1.5).
 Play, then stop: the line says what is missing while it moves, and 60 at rest.
 
+### The note's other half, "the outline of the thing just appears and disappears" (built Sun 13 Dec 2026)
+
+**The class.** Every print of figures or lines (Voronoi, Scrolls, Commas, Pinwheels, the Weave, Pebbles, the Clocks) on
+the disc, Klein's chart, the half-plane, the plane and the globe, in two ways. Zoomed from 0.4 to 4 and back by
+hundredths: no square of 8 px changes its light by more than 5 % of white beyond what the zoom accounts for, and the same
+on all 85 hyperbolic surfaces at the zoom where each changes its painter. And at the start and the stop of a motion, as
+an eye reads it: with Decompose on, with something chosen, with the marks, in the half-plane.
+
+**Found.** Two painters draw the pattern, and they change places.
+
+- *With Decompose on*, as the page opens an address with cuts in it and as the iPad had it that minute (episode 12640),
+  one painter drew the picture that stands and the other, since Thu 10 Dec, the one that moves. So every start and every
+  stop changed the picture: the pieces' faint outlines, the bands' thickness, the small copies at the rim, and the lit
+  outline of what is chosen, which went for as long as the hand was down. On his view 2097 of 12 312 squares changed, the
+  worst by 14.7 % of white.
+- *With Decompose off* they change places at a zoom that depends on the surface, 1.32 on his view; he was at 1.52 and
+  zooming out. Above it a straight dark wedge lay across the inside of every coil of the Scrolls, and one frame later it
+  was gone: some triangles of the coil were turned over by the chart and fell out.
+- The page's own counter reads 0 pops for all of it.
+
+The sweep found more of the kind. Voronoi's bands changed their width at that zoom on 66 of the 85 surfaces on the disc,
+and on 76 on Klein's chart (up to 46 % of white). The wallpapers' bands and marks changed at 0.6 and at 2.1. The Clocks'
+scrolls went out at a threshold. The Weave was sharp and soft by turns as a zoom began. Zoomed in on the disc until the
+corners lie inside it, bands were pale or missing (34 of 82 on `3333` at 2.5). And a piece's outline had one colour in
+the one painter and another in the other.
+
+**Built.** With Decompose on one painter draws both pictures (live since `8d8a255`, Sun 01:11): on his view no square changes
+at a stop, but for a name that comes in. The coils are cut into triangles that no chart turns over. A band goes from the one painter's width to the
+other's over the last third of the zoom, on the disc and on Klein's chart. The wallpapers have one thickness at every
+zoom. The Clocks' small scrolls and their outlines come and go with their size. A zoomed picture has its corners whole.
+The outlines have one colour in both painters. His view zoomed by hundredths: 1.5 % at most in a frame. Five browser
+sections hold the class, each seen to fail on the code before.
+
+**What changes to the eye**, beside the build before (fifteen views at rest, pixel by pixel). Between zoom 0.6 and 2.1 a
+wallpaper's marks, its mirrors and its pebbles' rims are as wide as they were outside that range: the marks three to six
+times what they were, the mirrors a line and no hair. (Its bands had that since `8d8a255`.) In the half-plane Voronoi's bands
+are even, at rest too: the green ones of `237` swelled to twice the others. Zoomed in, the faint outlines are a little
+brighter on the dark page and fainter on the light one. Everything else is the same to the pixel.
+
+**Not built.** `∗22∗`, whose two corners the folding painter gives each other's colours. The surface of seven handles near
+its rim. With the marks shown and Decompose off, Voronoi's bands still change their width at the change of painter on the
+disc and on Klein's chart. A small step for the funnels on Klein's chart, and on `of` and `ffff`. The ring of an order of
+ten or more is small and gray while the hand moves the picture, and a white one with its number when it stops: that check
+stands in `test/check-baseline.json`, ahead of its mend.
+
+**Not tried.** His iPad; a real pinch (the zoom was wheel events, 1 % a frame); the stereographic, Riemann, projective and
+Peirce charts, the friezes and the rosettes.
+
+**Waiting for his look** on the iPad in Chrome: [his view of that minute](https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_-0.004_1_o0/2_0_2_o1/3.6_-0.159_3&print=scrolls&marks=0&v=1_0.187341982_0.5078688975_2.1931158656&z=1.517): pinch between 1.5 and 1.1, then drag
+and let go. The same with [Voronoi](https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_-0.004_1_o0/2_0_2_o1/3.6_-0.159_3&print=chain&marks=0&v=1_0.187341982_0.5078688975_2.1931158656&z=1.517).
+
 ## Sat 12 Dec 2026, 08:30, spoken from the iPad · n-1212-083004 · "It's jerky", 50 to 45 frames a second: the counter's part
 
 (His words and their telemetry are in the entry of Sat 12 Dec 2026, 08:30, above.)
@@ -7431,12 +7492,54 @@ second, where it read 55 and 0; and a view that runs at 50 from its first frame 
 says how long each picture stood, in refreshes (`stood`: none, 1, 2, 3, 4 and more), the pictures lost, and the older
 count beside the new one (`skipRuns`), so this can be checked later.
 
-**Not built.** The pacer is as it was; the numbers and a proposal are in `QUEUE.md`.
+**Not built** in that release: the pacer. It is below.
 
 **Not tried.** Any device.
 
 **Waiting for his look** on the iPad in Chrome: [3333, the Jets, the half-plane, his view](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=jets&tc=t3.1.0.0&v=1_2.3777428721_1.2552782168_-1.2252192117&eye=-1.708_0.032_1_-0.41).
 A drag: every jerk he sees is in the count.
+
+### The pacer: no picture is let go that the screen had time for (built Sun 13 Dec 2026)
+
+**The class.** Every picture the page lets go by itself with no work late, and every picture that moves on by another time
+than it stood: on every screen (48 to 240 Hz), in every engine (Chrome's times, WebKit's, a clock in steps of 4 ms), at
+the beginning of a motion too, and in every view that draws by a rule of its own.
+
+**Found.** WebKit, and so every browser on an iPad, gives a frame the moment it was begun, and not the time of the
+screen's refresh. After a frame begun 3.7 ms late or more the next one, which was on time, came under 13.0 ms later, and
+the page refused it: one picture for two refreshes at 60 Hz, for three at 120. On Fri 11 Dec, 21:40 to 23:15 (161 000
+pictures, a clock of 60 Hz) 690 of the 1001 pictures that came late by the clock were of this kind.
+
+In this scroll the iPad's clock ran at 120 Hz: 1798 pictures in 31.9 s, 56 a second, the middle one 16.7 ms after the one
+before, one in twenty 22.7 ms or more. Frames of which one in four is begun 2 to 6 ms late give the old rule these figures
+in the harness (57.5 a second; 16.8 and 21.9 ms). One picture in six also moved there by another time than had gone by, a
+jerk that no count shows. With the new rule that clock gives 60, and no such picture. So this is probably the greater part
+of what he saw. The record cannot prove it, since no time of the graphics card was measured in it: a late picture is put
+down to the card whenever the page's own script took under 4 ms, which is also what a refused picture looks like.
+
+Three more of the kind came up on the way. After every load and every return to the tab the page held all motion for 0.2 s
+while it measured the screen. A motion whose first frame was begun late lost its second picture. And at 120 Hz Zip it up
+drew 120 pictures a second, while Unfold's sheet and the figure under it changed by turns.
+
+**Built.** The pacer counts by the screen's refreshes (`src/rhythm.js`, `src/vendor/motion/motion-60hz.js`). Every loop
+that draws asks it (`pictureDue`, `src/loop.js`): the pattern, the surface, the Clocks at rest, a generator over the
+pattern, Unfold, Zip it up and its rail. The count of skips goes by the same refreshes. `node tools/pacer-beats.mjs` prints
+the table of 72 clocks: WebKit's at 60 Hz with frames begun up to 5 ms late go from 57.5 to 60.0 pictures a second, and
+Chrome's draw in the same beats as before. The browser section "a frame that WebKit began late" holds ten views on his
+iPad's two screens and the Pixel 9, a motion that begins, and a page whose drawings are longer than a refresh.
+
+Found on the laptop's own Safari before this shipped: there the times come in whole milliseconds (8, 9, 8), and in one load of
+twelve the first beats, while the page is still busy, read as a screen of 144 Hz. The page then stayed on that grid and drew 63
+to 67 pictures a second, unevenly. It finds its way back to 120 now (2850 loads over three screens in the unit test).
+
+**Not built.** A 90 Hz screen still shows 45 pictures a second. The throws of Unfold and Zip it up go by the frame's own
+time, as before. What the Jets cost to draw is the entry after this one.
+
+**Not tried.** The iPad itself. This Mac's own WebKit, off the screen, opens the page with no error and times a frame by
+its beginning, but gives 25 frames a second there and says nothing of the rate.
+
+**Waiting for his look** on the iPad in Chrome: [3333, Jets, the half-plane, Time + Color](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=jets&tc=t3.1.0.0&v=0_-0.1091707908_0.7676390342_-0.8044632018&eye=-1.708_0.032_1_-0.41), under a finger. Once he
+has used it, set the pictures a second and the skips per thousand of this build beside the one before, at the same view.
 
 ## Sat 12 Dec 2026, 08:30, spoken from the iPad · n-1212-083004 · Scrolling `3333` in the half-plane with a third of a period: the Jets' part, a second look
 
@@ -7498,6 +7601,12 @@ and a minute later:
 **Not tried.** His iPad, WebKit. Whether the skips are gone there is not known.
 
 **Waiting for his look.** The iPad, Chrome: https://yaroslavvb.github.io/orbiflow/#k=632&print=jets&tc=t6.1.2&v=0.4396901_-3.6510726_-0.0594437&z=0.545&eye=-0.431_-0.275_0.707_0.628 (several drags, with a rest of some seconds between them).
+
+**And the pacer's part, Sun 13 Dec 2026.** On the iPad, where this was spoken, the page refused a frame that was on time
+whenever the one before had begun 3.7 ms late or more, and counted each as a skip (the entry of Sat 12 Dec 2026, 08:30,
+"The pacer"). In Chrome on a computer or a phone the pacer lost none at 60 or 120 Hz; at 60 Hz the page counted one too
+many there, for a drawing of 20 ms goes over 4 ms after its refresh, in time, and was called a skip. Both the pacer and the
+count go by the refresh a frame is for now. His look is the one above.
 
 ## Fri 11 Dec 2026, 17:57, spoken · n-1211-175720 · "The ghosting for quality drops is a thing to be fixed"
 
@@ -7649,15 +7758,15 @@ and a minute later:
 - the record:
   `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797042224000&bucketTo=1797042704000&compact=1&limit=200`
 
-**The class.** Every first leg of Unfold: the catalogue's 131 unfoldings, and by the kind of their figure the typed ones (56 in the unit tests, 16 in the browser's). `QUEUE.md`, item 14, had counted eight that began with a plain fade of two shapes (`22`, `33`, `2∗`, `××`, `22∗∞`, `333∗∞`, `∗22∗`, `∗|∗|∗`) and two typed (`3∗∞`, `2∗∞∞`). Measured over the whole list there was more of the same fault. `∗∞∞∞` and `∗23∞` had a motion by name while their sheet stood over half of the figure. The horns of the balls with cusps were bare (`2∞∞`: 21 % of the figure). And a typed tube with corners on both its mirrors (`∗2∗2`) faded again once its Twist was past about .3, so the sliders belong to the class: 735 states of Twist and Length over the 35 surfaces with cuts were swept.
+**The class.** Every first leg of Unfold: the catalogue's 131 unfoldings, and by the kind of their figure the typed ones (56 in the unit tests, 16 in the browser's). `QUEUE.md`, item 14, had counted eight that began with a plain fade of two shapes (`22`, `33`, `2∗`, `××`, `22∗∞`, `333∗∞`, `∗22∗`, `∗|∗|∗`) and two typed (`3∗∞`, `2∗∞∞`). Measured over the whole list there was more of the same fault. `∗∞∞∞` and `∗23∞` had a motion by name while their sheet stood over half of the figure. The horns of the balls with cusps were bare (`2∞∞`: 21 % of the figure). And a typed tube with corners on both its mirrors (`∗2∗2`) faded again once its Twist was past about .3, so the sliders belong to the class: 735 states of Twist and Length over the 35 surfaces with cuts were swept. A second look, Sun 13 Dec 2026, took what he can do to a figure before he presses Unfold, and what can be typed. 19 surfaces of the catalogue come apart under the scissors; in five states each (cut once, cut elsewhere, cut up, twisted, joined again after a Twist) 87 of 95 still began with a fade: `3333` in two balls went through the pillow. So did more than six cone points or corners (`2222222`, `∗2222222`), and the Möbius bands `∗×` and `∞×` came up with the sheet's second colour over a figure that has one. (The build of Sun 13 Dec, 01:11, `8d8a255`, had the catalogue's and not these.)
 
-**Built.** The sheet comes up on the figure the page draws, covers it, and becomes the tile, in 2.4 s. `22` and `33`: its two leaves are the two halves of the ball. `2∗`: the domed plate closes by a turn, as every plate with a cone point does now. `22∗∞`, `333∗∞`: the sheet goes along the neck, up the cup, and up the open end at the corner at infinity. `∗22∗`: the front and the back of the tube, its mirrors on the rims. `∗|∗|∗`: mirror on mirror, each collar on its skirt. `3∗∞`, `2∗∞∞`: the plate closes about its cone point. (On straight chords the plates pinched their triangles flat on the way, on `3∗` 270 of them under a tenth of their size. The turn that keeps them whole came to `4∗2` and its like that evening, with his note of Tue 8 Dec, 14:30; `fittedTurn` in `src/unfold.js` finds it for the rest: 2∗ keeps 19 % at the least, where it was 0.9, 3∗ 52 and 5∗2 75.) `××`: the bottle closes along the two pinched lines of the page's caps, and keeps its clear sheet. `∗∞∞∞`, `∗23∞` and every plate of mirrors: each mirror on the plate's own, a needle up each open end. An end that stands twisted goes round with the sheet as it opens. Of what figure and sheet ink between them at the start they share 94 to 99.8 % on the eight (36 to 81 % before), 91 and 88 % on `∗∞∞∞` and `∗23∞` (46 and 56 %). What is missing there is the outer half of the red rail. The starts read the page's own figure, so they follow its shape (`src/unfold-lead.js`, `src/unfold-lead-hyp.js`, `src/unfold-cell.js`). `test/unfold-starts.test.js` and a section of `tools/check.mjs` sweep the whole catalogue.
+**Built.** The sheet comes up on the figure the page draws, covers it, and becomes the tile, in 2.4 s. `22` and `33`: its two leaves are the two halves of the ball. `2∗`: the domed plate closes by a turn, as every plate with a cone point does now. `22∗∞`, `333∗∞`: the sheet goes along the neck, up the cup, and up the open end at the corner at infinity. `∗22∗`: the front and the back of the tube, its mirrors on the rims. `∗|∗|∗`: mirror on mirror, each collar on its skirt. `3∗∞`, `2∗∞∞`: the plate closes about its cone point. (On straight chords the plates pinched their triangles flat on the way, on `3∗` 270 of them under a tenth of their size. The turn that keeps them whole came to `4∗2` and its like that evening, with his note of Tue 8 Dec, 14:30; `fittedTurn` in `src/unfold.js` finds it for the rest: 2∗ keeps 19 % at the least, where it was 0.9, 3∗ 52 and 5∗2 75.) `××`: the bottle closes along the two pinched lines of the page's caps, and keeps its clear sheet. `∗∞∞∞`, `∗23∞` and every plate of mirrors: each mirror on the plate's own, a needle up each open end. An end that stands twisted goes round with the sheet as it opens. Of what figure and sheet ink between them at the start they share 94 to 99.8 % on the eight (36 to 81 % before), 91 and 88 % on `∗∞∞∞` and `∗23∞` (46 and 56 %). What is missing there is the outer half of the red rail. The starts read the page's own figure, so they follow its shape (`src/unfold-lead.js`, `src/unfold-lead-hyp.js`, `src/unfold-cell.js`). `test/unfold-starts.test.js` and a section of `tools/check.mjs` sweep the whole catalogue. A figure that was cut comes together first, one cut after another as Join closes them, and its points go to where the surface opens with them, in 2.2 s at the most; then the sheet comes up on it (`src/unfold-gather.js`). The surface, its cuts and its address stay as they are, and so does the picture when the view is shut. Past six points the sheet takes the ways that keep their order round. The bands begin in the figure's one colour. The hold before Play is counted from the press, because the finer sheets take longer to make. A sweep of 3065 typed signatures, 2799 of which unfold, finds no fade now; `test/unfold-gather.test.js` sweeps the cut figures, and a section of `tools/check.mjs` looks at five of them.
 
-**Not built.** The thick red rail of a plate and the beads on it still pale to the sheet's thin line. A funnel's bell is in its own colour on the page, and the sheet's collar pales to gray. The seven with handles keep the start they had, near the figure and not on it. The eleven surfaces with no unfolding are item 13.
+**Not built.** The thick red rail of a plate and the beads on it still pale to the sheet's thin line. A funnel's bell is in its own colour on the page, and the sheet's collar pales to gray. The seven with handles keep the start they had, near the figure and not on it. The eleven surfaces with no unfolding are item 13. The press that opens the view takes longer than it did (`22×` 85 to 152 ms, `532` 44 to 59, on the mini under load: `QUEUE.md`, item 24).
 
-**Not tried.** His devices; WebKit, which the iPad's Chrome is; the leg at 60 frames a second with a hand on the slider; any print but Shapes in the sweep.
+**Not tried.** His devices. (This Mac's own WebKit, at the iPad's size: 17 surfaces start on their figure.) The leg timed at 60 frames a second; any print but Shapes in the sweeps.
 
-**Waiting for his look** on the Pixel 10 Pro XL, where he spoke at 20:54: [∗642](https://yaroslavvb.github.io/orbiflow/#k=*642&tab=surface&unf=0), and the ones that faded: [22](https://yaroslavvb.github.io/orbiflow/#k=22&tab=surface&unf=0), [33](https://yaroslavvb.github.io/orbiflow/#k=33&tab=surface&unf=0), [2∗](https://yaroslavvb.github.io/orbiflow/#k=2*&tab=surface&unf=0), [××](https://yaroslavvb.github.io/orbiflow/#k=xx&tab=surface&unf=0), [22∗∞](https://yaroslavvb.github.io/orbiflow/#k=22*i&tab=surface&unf=0), [333∗∞](https://yaroslavvb.github.io/orbiflow/#k=333*i&tab=surface&unf=0), [∗22∗](https://yaroslavvb.github.io/orbiflow/#k=*22*&tab=surface&unf=0), [∗|∗|∗](https://yaroslavvb.github.io/orbiflow/#k=*%7C*%7C*&tab=surface&unf=0), [∗∞∞∞](https://yaroslavvb.github.io/orbiflow/#k=*iii&tab=surface&unf=0). On the iPad, where he spoke at 18:27: [22×](https://yaroslavvb.github.io/orbiflow/#k=22x&tab=surface&unf=0).
+**Waiting for his look** on the Pixel 10 Pro XL, where he spoke at 20:54: [∗642](https://yaroslavvb.github.io/orbiflow/#k=*642&tab=surface&unf=0), and the ones that faded: [22](https://yaroslavvb.github.io/orbiflow/#k=22&tab=surface&unf=0), [33](https://yaroslavvb.github.io/orbiflow/#k=33&tab=surface&unf=0), [2∗](https://yaroslavvb.github.io/orbiflow/#k=2*&tab=surface&unf=0), [××](https://yaroslavvb.github.io/orbiflow/#k=xx&tab=surface&unf=0), [22∗∞](https://yaroslavvb.github.io/orbiflow/#k=22*i&tab=surface&unf=0), [333∗∞](https://yaroslavvb.github.io/orbiflow/#k=333*i&tab=surface&unf=0), [∗22∗](https://yaroslavvb.github.io/orbiflow/#k=*22*&tab=surface&unf=0), [∗|∗|∗](https://yaroslavvb.github.io/orbiflow/#k=*%7C*%7C*&tab=surface&unf=0), [∗∞∞∞](https://yaroslavvb.github.io/orbiflow/#k=*iii&tab=surface&unf=0). On the iPad, where he spoke at 18:27: [22×](https://yaroslavvb.github.io/orbiflow/#k=22x&tab=surface&unf=0). And a surface that was cut, on either: [3333 in two, twisted](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0.3_1&tab=surface&unf=0), and press Play; [seven 2s](https://yaroslavvb.github.io/orbiflow/#k=2222222&tab=surface&unf=0); [∗×](https://yaroslavvb.github.io/orbiflow/#k=*x&tab=surface&unf=0).
 
 His note of Sat 12 Dec, 17:20, on `22` (n-1212-172032: *"the transition in the very beginning. The surfaces is uneven … I need the generic solution where the surface, the round thing I'm showing, and the surface that folds, they gradually morph into each other"*) was spoken over the build before this one and asks for the same: on `22` the two leaves are the halves of the page's ball, and go over from it.
 
@@ -7665,15 +7774,25 @@ His note of Sat 12 Dec, 17:20, on `22` (n-1212-172032: *"the transition in the v
 
 (His words are in the entry of Fri 11 Dec 2026, 22:06, with those on the solid sheet.)
 
-**The class.** Every unfolding whose sheet is a ball at its start (the pillows `532`, `432`, `2222`, `2∞∞`; the balls with necks; `22`, `33`), and the pieces of the sphere (`∗532` and its like).
+**Where he was.** By the telemetry of those minutes the iPad, in Safari at build `23d8473`, had `532` up in Unfold near its end, the globe of copies at `unf=0.973`, until 20:34:18, and then Zip it up, at its last step until 20:35:29. The note is stamped 20:35:11. So the sphere he spun was Zip it up's ball, or the globe just before it, and not the ball that an unfolding starts as, which the first answer to this note mended.
 
-**Built.** The solid sheet of that evening (22:06) had not cured it. A round ball shows the same light at the same place of its round however it is turned, which makes the unevenness a number: over twelve turns the page's own ball of `532` stays within .8 of 255 at 95 places in a hundred, and the sheet stayed within 5.5, with 17 places in a hundred off by more than 2. Four causes, all mended. The sheet was laid on the ball by the bowed picture of the paper and not by its straight sides. Its triangles crowded toward the sides, so that those in the middle were half the ball's radius long and its outline was a polygon. The pieces of the sphere were each divided on its own, which left cracks between them. And a notch stood in the middle of a leaf, where the rings of two sectors met. Now the sheet of `532` is within 1.3, with 2.5 places in a hundred off by more than 2, the seams' own lines among them; `2∞∞` went from 21 and 50 to 1.1 and 3.0. Its longest edge is .14 of the radius (it was .50). `test/unfold-ball.test.js` holds every ball of the catalogue to it, and the browser's section of 20:54 turns five of them beside the page's own.
+**The class.** Every ball that these views draw: the last step of Zip it up and the round parts on its way (16 patches, every step); the globe of copies, for every spherical surface of the catalogue; the ball that a sheet is at its start (`532`, `432`, `2222`, `2∞∞`, the balls with necks, `22`, `33`); and the pieces of the sphere (`∗532` and its like).
 
-**Not built.** The outermost ring of the narrowest pieces of the sphere, under their red line, is no better.
+**Built.** A round ball shows the same light at the same place of its round however it is turned, which makes the unevenness a number.
 
-**Not tried.** The iPad itself, and WebKit.
+*Zip it up's ball.* Its light was the mean of flat triangles, so it broke in lines where the parts of the mesh meet, and the lines turned with the ball: within 3.4 of 255 at 99 places in a hundred, 3.2 in a hundred off by more than 2. Now a point that stands on a ball is shaded as the ball is (`roundNormals`, `src/vendor/zipper/render3d.js`): within .2, and .1 in a hundred. Its outline had corners; it is now within a quarter of one of the iPad's pixels of a circle.
 
-**Waiting for his look** on the iPad: [532, the sheet as a ball](https://yaroslavvb.github.io/orbiflow/#k=532&tab=surface&unf=0.05), spun by hand.
+*The globe of copies.* Each copy had a mesh for each of its pieces. On `532` 2827 sides of triangles stood alone, cracks through which the far side showed as specks, some 1300 in five views, and the light was up to 5 degrees off a globe's. Now one mesh is carried by the group, whole from copy to copy: no crack, and the light exact (`src/unfold-sph.js`).
+
+*The ball at the start of an unfolding.* The solid sheet of that evening (22:06) had not cured it. Over twelve turns the page's own ball of `532` stays within .8 of 255 at 95 places in a hundred; the sheet stayed within 5.5, with 17 places in a hundred off by more than 2. The sheet was laid on the ball by the bowed picture of the paper and not by its straight sides; its triangles crowded toward the sides; the pieces of the sphere were each divided on its own; and a notch stood in the middle of a leaf. Now it is within 1.3, with 2.5 places in a hundred off, the seams' own lines among them; `2∞∞` went from 21 and 50 to 1.1 and 3.0.
+
+`test/unfold-ball.test.js` holds all three, and two sections of `tools/check.mjs` turn them.
+
+**Not built.** Zip it up's finished ball is not solid: it is drawn at .8, and the light of its far wall shows as a second, soft spot (a question for him). The outermost ring of the narrowest pieces of the sphere, under their red line, is no better.
+
+**Not tried.** The iPad itself. In this Mac's own WebKit, at the iPad's size and pixels, both balls are even and whole.
+
+**Waiting for his look** on the iPad in Safari, each spun by hand: [532, the last step of Zip it up](https://yaroslavvb.github.io/orbiflow/#k=532&tab=surface&zip=4), [532, the globe of copies](https://yaroslavvb.github.io/orbiflow/#k=532&tab=surface&unf=0.973), [532, the sheet as a ball](https://yaroslavvb.github.io/orbiflow/#k=532&tab=surface&unf=0.05).
 
 ## Sat 12 Dec 2026, 17:49, spoken · n-1212-174915 · The Voronoi on seventeen 2s is pixelated in the middle of the disc
 
@@ -8545,3 +8664,266 @@ been asked. 11: below.
 - the Clocks of `532` at ×16: https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&rate=16&play=1
 - the Jets of `532` at ×16, not mended: the count should now rise there, where it said "none":
   https://yaroslavvb.github.io/orbiflow/#k=532&print=jets&marks=0&rate=16&play=1
+
+## Fri 11 Dec 2026, 10:14, spoken at the laptop · n-1211-101433 · Jerks while scrolling the Pebbles of `632`
+
+> Feedback to Fenchil Nielsen. I'm scrolling Pebbles at 632, and I got... I have some jerks.
+
+**Telemetry**, 10:10 to 10:18 (83 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `3b3bf1b` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub
+  Pages: `632` · pebbles · plane, zoom 0.47 to 1.55, picture 1596x1574 and 1596x930; 5 episodes, 3 skips, 28 pops;
+  drag
+- macOS 26 · Chrome 158 · M5 Max, build `3b3bf1b` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub
+  Pages: `632` · waves · plane, zoom 1 to 1.55, picture 1596x930; 3 episodes, 5 skips, 12 pops, ghost 0.9;
+  print-menu, catalog
+- macOS 26 · Chrome 158 · M5 Max, build `3b3bf1b` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub
+  Pages: `fff` · pebbles · disc, zoom 1, picture 1596x1574; 1 episode, 0 skips, 8 pops; print-menu
+- macOS 26 · Chrome 158 · M5 Max, build `3b3bf1b` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub
+  Pages: `fff` · jets · disc, zoom 1, picture 1596x1574; 5 episodes, 2 skips, 0 pops, soft; catalog, print-menu,
+  ambient
+- macOS 26 · Chrome 158 · M5 Max, build `3b3bf1b` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub
+  Pages: `3*3` · waves · plane, zoom 1, picture 1596x930; 1 episode, 5 skips, 3 pops, ghost 0.9; catalog
+- macOS 26 · Chrome 158 · M5 Max, build `3b3bf1b` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub
+  Pages: `333` · waves · plane, zoom 0.89, picture 1374x822; 1 episode, 1 skip, 0 pops; print-menu
+- and 10 more views
+- nearest to the note: episode 10302 on macOS 26 · Chrome 158 · M5 Max, ended 10:14:32, `632` · pebbles · plane, 0
+  skips and 10 pops in 682 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=632&print=pebbles&marks=0&v=-359.8476088_-435.0140158_0&z=0.467 . Replay:
+  `node tools/repro-episode.mjs 10302`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797012633000&bucketTo=1797013113000&compact=1&limit=200`
+
+**The class.** A slow drag over a wallpaper in each of the seven prints of figures or lines, at the zooms of those minutes
+(0.47, 1, 1.55), on `632` and on `∗442`, whose mirrors turn half of the copies over: from frame to frame nothing changes but
+the place of the picture.
+
+**Found.** The rims of the pebbles blinked. The fills and the rims of a colour went up to the card by one buffer, and the two
+lists are not the same at the picture's edge: a pebble just outside it had a fill and no rim. So every pebble that came in or
+went out took the rim off another, anywhere in the picture, and gave it back some frames later. At his zoom 488 squares
+flickered in 6 of 90 frames. The fault was in the old page's code since at least Mon 7 Dec, so in the build he had (read in the
+code; that build was not replayed). The page's own counter read 0 for it, and the pops it did count at zoom 1 and 1.55 were
+false: nothing changes there in the pixels.
+
+**Built.** Each list has its own part of the buffer. That mend reached the page first by another way, in `7dba8eb` of Sat
+12 Dec, 20:40, for the Pebbles after a change of chart, so it has been live since that night. Built here: the sweep that shows
+it holds. 71 of 197 pictures had rims at another pebble, none has now; no square flickers by more than 0.34 %; a browser section
+drags all seven prints a pixel a frame.
+
+**Not built.** The page's counter still misses a flicker of this size, and still counts the false ones (`QUEUE.md`, item 24).
+
+**Not tried.** His laptop; a trackpad's own scroll.
+
+**Waiting for his look** on the laptop in Chrome: [632, Pebbles, at his zoom](https://yaroslavvb.github.io/orbiflow/#k=632&print=pebbles&marks=0&v=-359.8476088_-435.0140158_0&z=0.467), scrolled slowly.
+
+## Fri 11 Dec 2026, 11:24, spoken at the iPad · n-1211-112423 · Jitter at the beginning of a turn just after a switch to `∗532`
+
+> Feedback for [Finchel|Finchell|Finshaw] Nielsen. I switched, I just switched to star 532, and I, rotated and there
+> was some jitteriness in the beginning
+
+**Telemetry**, 11:20 to 11:28 (79 episodes):
+
+- iPad · Chrome 158 · GPU, build `15f06a2` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep:
+  `*532` · drops · globe, zoom 1, picture 1872x1636; 4 episodes, 27 skips, 0 pops; unfold, drag
+- iPad · Chrome 158 · GPU, build `15f06a2` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep:
+  `*532` · jets · globe, zoom 1, picture 1872x1636; 1 episode, 12 skips, 0 pops, ghost 1.02; print-menu
+- iPad · Chrome 158 · GPU, build `15f06a2` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep:
+  `23∞` · jets · disc, zoom 1, picture 1872x1636; 5 episodes, 20 skips, 1 pop, ghost 0.44, blurry; ambient, drag,
+  catalog
+- iPad · Chrome 158 · GPU, build `15f06a2` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep: `•`
+  · drops · plane, zoom 1, picture 1872x1636; 5 episodes, 2 skips, 8 pops; print-menu, surface-turn, catalog
+- iPad · Chrome 158 · GPU, build `15f06a2` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep: `•`
+  · jets · plane, zoom 0.5 to 0.51, picture 1872x1636; 9 episodes, 51 skips, 0 pops, ghost 0.9, blurry; info,
+  surface-turn, ambient, turn, drag
+- iPad · Chrome 158 · GPU, build `15f06a2` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep:
+  `*6•` · jets · plane, zoom 1, picture 1872x1636; 5 episodes, 17 skips, 0 pops; tab, ambient, drag
+- and 6 more views
+- nearest to the note: episode 10860 on iPad · Chrome 158 · GPU, ended 11:24:17, `*532` · drops · globe, 1 skip and
+  0 pops in 62 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*532&print=drops&marks=0&v=0.4656901_-0.3822712_-0.0250168_0.7977315&eye=0.046_0.175_1_0.343
+  . Replay: `node tools/repro-episode.mjs 10860`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797016823000&bucketTo=1797017303000&compact=1&limit=200`
+
+**The class.** The first turn after a switch of surface, of print or of chart, for eight prints on the three kinds of surface
+and their charts: 104 switches. The turn makes no texture and no program, and no frame of it has 8 ms of work that the second
+turn's has not.
+
+**Found.** Every frame of a turn of the globe made a texture some 3800 points wide and let it go again: 19 to 26 in one turn,
+1.1 to 1.5 GB. A map far larger than what is seen was painted, and the marks were cut at the first frame. The Clocks made their
+upload textures in the first frame after 8 of 17 switches, and laid their moving picture there for the first time (3 to 10 ms).
+
+**Built.** The globe keeps its texture, paints a map a third the size, and finds its marks ready. The Clocks' textures keep the
+size they are used at, and their moving picture is laid once at rest, unseen. Commas on `∗532`: the first turn's dearest frame
+took 14 ms of script, and takes 6; the turn makes nothing. A browser section makes the 104 switches.
+
+**Not built.** Past zoom 2.1 the globe still makes its patch for the zoom in the gesture (125 MB of buffers). The switch to the
+Jets compiles its programs in frames of 11 to 41 ms; their first turn makes nothing.
+
+**Not tried.** The iPad: the milliseconds are the mini's, in the thread's own time.
+
+**Waiting for his look** on the iPad in Chrome: open [632, the Commas](https://yaroslavvb.github.io/orbiflow/#k=632&print=drops), switch to `∗532` and turn it at once.
+
+## Fri 11 Dec 2026, 11:43, spoken at the iPad · n-1211-114336 · "Generally, I want to avoid this kind of sharp angles": the Scrolls and the Pinwheels
+
+> Feedback to Fenchil Nielsen the two-star comma view, the commas are quite blocky. I think I'm removing them,
+> replacing them with swirls. But generally, I want to avoid this kind of sharp angles in my visualization.
+
+**Telemetry**, 11:39 to 11:47 (61 episodes):
+
+- iPad · Chrome 158 · GPU, build `15f06a2` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep:
+  `2*` · clocks · globe, zoom 0.92 to 1, picture 1872x1636; 3 episodes, 7 skips, 2 pops, ghost 1.2; drag, views-note
+- iPad · Chrome 158 · GPU, build `15f06a2` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep:
+  `4*2` · clocks · plane, zoom 1, picture 1872x1636; 2 episodes, 0 skips, 0 pops; print-menu, view
+- iPad · Chrome 158 · GPU, build `15f06a2` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep:
+  `4*2` · jets · plane, zoom 1, picture 1872x1636; 5 episodes, 26 skips, 0 pops, blurry; print-menu, drag, catalog
+- iPad · Chrome 158 · GPU, build `15f06a2` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep:
+  `*∞∞` · jets · plane, zoom 1, picture 1872x1636; 1 episode, 7 skips, 0 pops, blurry; paint
+- iPad · Chrome 158 · GPU, build `15f06a2` (the Fenchel–Nielsen page, or a build made elsewhere), on Spacesheep:
+  `oo` · jets · disc, zoom 1, picture 1872x1636; 3 episodes, 4 skips, 2 pops; tab, surface-turn, unfold
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `5a467dc` (the Fenchel–Nielsen page, or a build
+  made elsewhere), on GitHub Pages: `3333` · jets · disc, zoom 1, picture 843x843; 2 episodes, 31 skips, 9 pops,
+  ghost 1.93, blurry; drag
+- and 4 more views
+- nearest to the note: episode 11029 on iPad · Chrome 158 · GPU, ended 11:43:39, `2*` · clocks · globe, 0 skips and
+  0 pops in 57 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=2*&print=clocks&marks=0&v=0.1855513_-0.451485_-0.3934867_0.779038&eye=3.084_0.206_1_0.224
+  . Replay: `node tools/repro-episode.mjs 11029`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797017976000&bucketTo=1797018456000&compact=1&limit=200`
+
+(The swirls in place of the Clocks' commas are `8c36efe`, the entry of Fri 11 Dec 2026, 18:09; the Commas without flat sides
+are `cfb7762`, the entry of 15:38. This is the rest of his general word.)
+
+**The class.** Every filled figure, as it is cut into triangles for the card: Scrolls, Pinwheels and Commas, alone, at cone
+points of order 1 to 12 and at corners of order 1 to 8, the fill and the dark figure under it, on the disc, the half-plane and
+Klein's chart, at rest and in motion.
+
+**Found.** A dark facet with straight sides stood across the inside of every coil of the Scrolls and the Pinwheels: 5.6 % of a
+scroll on the disc and 6.0 % in the half-plane, 8.7 and 10.3 % of a pinwheel. The long triangles of the cut were turned over by
+the chart wherever a copy stood.
+
+**Built.** The cut is evened out so that no chart and no motion turns a triangle over (`evenTris`): 0 % now. The figures'
+outlines are the same, point for point. Cutting a lone scroll takes 0.3 to 0.6 ms where it took 1.0.
+
+**Not built.** Nothing left that was found. A rule on sharp corners for a print to come is not written in
+`DESIGN_PRINCIPLES.md`: whether he wants one there is his to say.
+
+**Not tried.** His devices.
+
+**Waiting for his look** on the iPad in Chrome: [oo, the Scrolls, zoomed in](https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_-0.004_1_o0/2_0_2_o1/3.6_-0.159_3&print=scrolls&marks=0&v=1_0.187341982_0.5078688975_2.1931158656&z=1.517) and
+[3333, the Pinwheels](https://yaroslavvb.github.io/orbiflow/#k=3333&print=pinwheels&z=2).
+
+## Sat 12 Dec 2026, 16:49, spoken at the iPad · n-1212-164957 · The generators' marks on `442`: tiny, still tiny, then big
+
+> Feedback for OrbiFlow. I just, turned on generators G in one level of zoom at 442, and they were tiny, and I
+> zoomed out a little bit. They're still tiny. I zoom out again, and now they're big. So the generator overlay
+> sizing needs to be better debugged.
+
+**Telemetry**, 16:45 to 16:53 (18 episodes):
+
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `442` · drops · plane, zoom 0.35 to 1.2,
+  picture 1872x1728; 6 episodes, 15 skips, 30 pops, ghost 0.9; print-menu, marks, turn, view
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `442` · scrolls · plane, zoom 1, picture
+  1872x1728; 4 episodes, 7 skips, 2 pops; print-menu, play
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `442` · jets · plane, zoom 0.35 to 0.9,
+  picture 1872x1728; 8 episodes, 47 skips, 11 pops, ghost 1.2, soft; play, paint, turn
+- nearest to the note: episode 13225 on iPad · Chrome 159 · GPU, ended 16:49:55, `442` · drops · plane, 3 skips and
+  8 pops in 179 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=442&print=drops&marks=0&v=-4.0464231_2.1220584_-1.5779039&z=0.35&eye=-0.443_0.316_1_0.468&rate=16&dir=225
+  . Replay: `node tools/repro-episode.mjs 13225`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797122757000&bucketTo=1797123237000&compact=1&limit=200`
+
+**The class.** The marks and mirrors of every wallpaper, at every zoom.
+
+**Found.** The plane's two painters, again (the entry of Fri 11 Dec 2026, 22:04): between zoom 0.6 and 2.1 the marks were in the
+picture of one cell, where a mark was a speck of a pixel, and outside that range they were drawn by the other painter at their
+own size. On `442` in the Commas, at the iPad's size, the middle mark in CSS px:
+
+| zoom | 2.4 | 2.1 | 1.8 | 1.4 | 1 | 0.85 | 0.7 | 0.6 | 0.5 | 0.42 | 0.35 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| before | 5.5 | 5 | 4.5 | 3.5 | 2.5 | 2 | 2 | 2 | **12** | 10 | 8 |
+| now | 30.5 | 23 | 20 | 17.5 | 11.5 | 10 | 8.5 | 7 | 6 | 5 | 4.5 |
+
+**Built.** The marks grow and shrink with the picture, at one share of it, through the change of painter. All 17 wallpapers are
+held in the unit tests, at six zooms and three scales of the screen.
+
+**Not built.** Nothing left that was found. At 0.35 a mark is 4.5 px wide: whether it should stop shrinking at some size is for
+his eye.
+
+**Not tried.** His iPad.
+
+**Waiting for his look** on the iPad in Chrome: [442, the Commas, the marks on](https://yaroslavvb.github.io/orbiflow/#k=442&print=drops&v=-7.3539105_-7.0389105_0&eye=-0.443_0.316_1_0.468&z=1), pinched out to 0.35 and back.
+
+## Tue 8 Dec 2026, 12:40, spoken · n-1208-124054 · "When it stops scrolling … the thickness jumps": the half-plane, swept
+
+> Actually, even bigger effect, is when I'm scrolling the Voronoi diagram of 442. When it stops scrolling, things
+> just, things just when it's... Yeah, basically just the thickness jumps, and it's a noticeable jump, but it's not
+> recorded under pops. So improve the metric pops where these things are registered.
+
+(His words are from [The making of Orbiflow](docs/making-of/); the wallpapers were answered that day on the old page. The
+telemetry of that minute was not looked up again.)
+
+**The class.** The stop of a drag in the half-plane, on every hyperbolic surface of the gallery (85), at zoom 1 and 2.5, in
+every print of figures or lines, with and without the marks, dark and light.
+
+**Found.** The half-plane changes its painter at every start and stop. The moving one read its bands from a picture with one
+width for each place of the surface, so near the top a band swelled up to six times as a hand came down and fell back when it
+stopped: 17 to 38 % of white in one frame, on all 85. The pieces' outlines, a pixel wide in the still picture, were up to five
+times as wide in the moving one. With the marks on, marks and mirrors went for as long as the hand was down or Play ran. And
+zoomed in, a figure in the corner of the picture was there while the hand moved it and gone when it stopped.
+
+**Built.** The moving bands and thin lines are drawn from fields of distances, as wide as the still picture has them, at every
+zoom (`src/domain-gl.js`, `bakeField` and `bakeLines`). The marks stay, and go through the shutter with the print. A figure is
+in the picture as long as any part of it is. After: 84 of the 85 within 3.4 % at zoom 1 and all within 1.6 % at 2.5; the Pebbles
+on `237` 2118 squares before and 157 after. Three browser sections hold it.
+
+**Not built.** `∗22∗` (its colours). In the Scrolls the last rows over the rim still change a little.
+
+**Not tried.** His iPad.
+
+**Waiting for his look** on the iPad in Chrome: [237 in the half-plane, Voronoi](https://yaroslavvb.github.io/orbiflow/#k=237&chart=uhp&print=chain&marks=0),
+dragged and stopped, then zoomed to 2 and dragged again.
+
+## Sat 12 Dec 2026: on a phone with the scissors on the views are a list too (his notes of Tue 8 Dec, 14:53, and Thu 10 Dec, 12:44)
+
+**The class.** The selector of the views on a phone, in every state of the page. His note of Tue 8 Dec, 14:53: *"when selecting the view type. I think they can all fit vertically. yeah, there's enough space to do a vertical selection. Right now, they're arranged horizontally"*.
+
+**Found.** The page as it opens had the list since that day. With the scissors on, when a phone's page keeps to one screen, the views were still three keys in a row with the name of the one in front, because a row had two lines of words then and three rows did not fit. Since his note of Thu 10 Dec, 12:44, a row is one name, and a list of three is 148 px: there are 288 px under the bar on the Pixel 9 and 249 on the Pixel 10.
+
+**Built.** The list wherever it ends inside the screen, with the scissors on and off. It lies over the features and the top of the cut's card while it is open, and leaves the Length and the Twist free. The strip stays for a screen too short for the list. The note is the same one every time it is opened, and when the phone is turned under it, it is the one that opens where the phone stands. Held on both his phones and in Spacesheep's frame, in five states each, and over eight heights of the window.
+
+**Not built.** At `toy=1` in Spacesheep's frame on the Pixel 10 a surface with three views keeps the strip: 139 px are free and the list needs 154.
+
+**Not tried.** The phones themselves.
+
+**Waiting for his look** on the Pixel 9 or the Pixel 10: [3333 with one cut](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_1&print=chain), then the key left of the scissors.
+
+## Sat 12 Dec 2026: a handle's cuffs sometimes stopped at their first step when the scissors were pressed (his note of Sat 5 Dec, 00:02)
+
+**The class.** Every surface with a handle, at a press of the scissors. His note of Sat 5 Dec, 00:02: *"when I press the cut mode, they should animate ... smoothly go to what they currently are"*.
+
+**Found.** The check of that note stood in the list of known failures. It was old, since it looked for dark rims on a page that is dark; and behind it the page had a fault, by turns. When the first drawing after a press is slow, the browser gives two frames one time. At the second the Surface drew nothing, and dropped the frame that had been asked for. The cuffs stayed at their first step, and the handle looked like a smooth tube with the scissors on until something else was drawn: at the first press after the page was opened, 3 of 18 times on `o33` in a headless Chrome on a busy machine. A later press never did it, in 48.
+
+**Built.** What was asked for stays asked for, and has the next turn (`S.tick`, `src/gl3.js`): 0 of 18. A check makes the two turns by hand, and fails on the code before every time. The check also reads the rims by the page's own ink now, on the dark page and on the light one.
+
+**Not built.** Nothing left.
+
+**Not tried.** Whether it happened on his devices, and how often: nothing in the telemetry would name it.
+
+**Waiting for his look** on the laptop or the iPad: [o33 on the Surface](https://yaroslavvb.github.io/orbiflow/#k=o33&tab=surface), then the scissors, right after the page has opened.
+
+## Sat 12 Dec 2026: the checks of the views and the keys (`QUEUE.md`, item 1: 38 of the 77 known failures)
+
+**The class.** The names in `test/check-baseline.json` about the views' selector, the charts' switchers, the book's colours and the handle's cuffs: 38 in eleven sections. Each was taken to the picture first, then to the note or the commit that parted it from the page.
+
+**Found.** Three things had parted most of them. His notes of Thu 10 Dec 2026, 12:44 (*"I just need the, labels, like Poincaré disk. Drop the description"*) and 14:20 (*"I just need the name"*): the page did it, and the checks still asked for the sentences. The dark page for everyone (his words of Fri 11 Dec, 14:26): checks that got their light page from a light device had the dark one. His ask of Thu 10 Dec, 10:39, which made the rosettes sixteen. The page's own faults were two: the rows of the views' list had shrunk to 40 px under a mouse, and a handle's cuffs sometimes stopped part way (an entry of its own). A second pair of eyes found one more, on the page since Sat 5 Dec: in a browser without WebGL a press of the scissors threw, and an address with a cut opened without its cut.
+
+**Built.** The checks ask for what he wants now and are as sharp as they were: the key is called `View: Flat plane`, the list has the names alone, the book and the info sheet are held on the dark page and on the light one that `theme=light` gives. The sections on the charts read the key he presses. The rows are 44 px under a mouse again (his note of Fri 4 Dec, 10:50: *"kind of hard to click"*). A new section sweeps the selector for any other word, on every kind of surface at his five screens and in Spacesheep's frame, by sight, in the tooltips and in what the browser tells a reader of the screen. The scissors work without WebGL, and a unit test takes everything the page asks of the Surface's stage from the page's own lines. Five checks that failed by turns on a busy machine no longer time it. Gone from the code: the empty descriptions, and the names and titles nobody saw.
+
+**Not built.** Nothing left of this group.
+
+**Not tried.** His devices; Safari and WebKit; VoiceOver.
+
+**Waiting for his look.** The list's rows, 4 px taller under the mouse: [532](https://yaroslavvb.github.io/orbiflow/#k=532), the key right of the layers, on the laptop.

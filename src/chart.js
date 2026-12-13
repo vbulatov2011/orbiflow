@@ -291,6 +291,23 @@ export function markAngleChart(chart, uhpAngle, T, C, p) {
 }
 
 /**
+ * Whether what reaches `r` (the plane's unit) from a place may stand in the half-plane's picture, or within `pad` px of it:
+ * the place at `x` px across, where the plane's unit has `k` px, which is also how high it stands over the rim. All that is
+ * r from it is a circle there, from k e^-r to k e^r over the rim and k sinh r to either side.
+ */
+export function uhpReachSeen(G, x, k, r, pad = 0) {
+  const side = k * Math.sinh(r) + pad;
+  return x + side >= 0 && x - side <= G.W && G.y0 - k * Math.exp(-r) + pad >= 0;
+}
+
+/** How far the picture's farthest corner lies from the middle, on the disc and on Klein's chart: Infinity where it lies outside them. */
+export function cornerRadius(G) {
+  if (G.chartId === 1) return Infinity;
+  const r = Math.hypot(Math.max(G.cx, G.W - G.cx), Math.max(G.cy, G.H - G.cy)) / G.Rpx;
+  return r < 0.99 ? (G.chartId === 2 ? 1 : 2) * Math.atanh(r) : Infinity;
+}
+
+/**
  * Hyperbolic scene radius needed to cover the chart viewport.
  */
 export function viewRadius(G) {

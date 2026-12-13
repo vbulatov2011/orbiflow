@@ -10,7 +10,7 @@ import { createSphereCubemapPass } from './sphere-gl.js';
 import { createChainGpuTimer as createMonitorChainGpuTimer } from './gpu-monitor.js';
 import { SRGB_GLSL, QUAD_VS, compileProgramBatch, createGlBuffer, createTex2D, probeFormat } from './gl-utils.js';
 import {
-  GROUND_VS, GROUND_FS, RIBBON_VS, RIBBON_FS, DOT_VS, DOT_FS,
+  GROUND_VS, GROUND_FS, RIBBON_VS, RIBBON_FS, DOT_VS, DOT_FS, BAND_FIELD_VS, BAND_FIELD_DOT_VS, BAND_FIELD_FS, LINE_FIELD_FS,
   CONE_VS, CONE_FS, FUNNEL_VS, FUNNEL_FS, FUNNEL_CUFF_FS,
   LINE_VS, LINE_FS, FLAT_VS, FLAT_FS, WEAVE_VS, WEAVE_FS,
   COMMA_VS, COMMA_FS, KAGOME_POLY_VS, KAGOME_POLY_FS,
@@ -20,7 +20,7 @@ import {
   resolveBlurPlan, exposureSpan, rampedMotion, rgbaOverGroundToLin, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx,
   decimateClosedPoly, ID3, buildCommaMeshData, buildHypFillMeshData, isCollapsedPoly, buildStripData,
   clampPatZoom, DRS_TIERS, BLUR_MAX_SIDE, PX_PER_CSS_MIN,
-  blurCapOf, tier0BlurCapOf, blurOnsetRamp, euclidBakeZoomOf, tierScaleOf,
+  blurCapOf, tier0BlurCapOf, blurOnsetRamp, tierScaleOf,
 } from './chain-gl-geom.js';
 import {
   CONE_FLOATS, LINE_FLOATS, WEAVE_FLOATS, WEAVE_SEGS, WEAVE_VERTS,
@@ -30,7 +30,7 @@ import {
 export {
   FLOW_CHART_SHADER, resolveBlurPlan, exposureSpan, rampedMotion, rgbaOverGroundToLin,
   DRS_TIERS, BLUR_MAX_SIDE, PX_PER_CSS_MIN,
-  blurCapOf, tier0BlurCapOf, euclidBakeZoomOf, tierScaleOf,
+  blurCapOf, tier0BlurCapOf, tierScaleOf,
 };
 
 const NONE = Object.freeze([]);
@@ -262,6 +262,7 @@ export function createChainGL(overlayCanvas) {
   };
 
   let poolDpr = 1, blurScales = DRS_TIERS.slice(), sharpScales = DRS_TIERS.slice();
+  let bandFieldP = null, bandDotP = null, lineFieldP = null;   // (made when a field is first asked for: renderToFbo, opts.bandField and opts.lineField)
   let groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, lineP, flatP, weaveP, commaP, kagomePolyP, flowChartP, flowDiscFastP, flowPlaneFastP;
   let emptyVao, instVbo, loInstVbo, midInstVbo, tinyInstVbo, dotVbo, dotVao, coneVbo, coneVao, funnelVbo, funnelVao, lineVbo, lineVao, lineStripVbo, lineStripVao, flatVbo, flatVao;
   let weaveStripVbo, weaveInstVbo, weaveVao, kagomeVbo, kagomeVao;
@@ -760,6 +761,7 @@ export function createChainGL(overlayCanvas) {
   }
 
   function initResources() {
+    bandFieldP = bandDotP = lineFieldP = null;
     [
       groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, lineP, flatP,
       weaveP, commaP, kagomePolyP, flowChartP, flowDiscFastP, flowPlaneFastP,
@@ -1118,7 +1120,10 @@ export function createChainGL(overlayCanvas) {
     const hi = hiMesh.vertCount > 0 ? createCommaMeshVao(hiMesh.data, hiMesh.vertCount) : null;
     const loMesh = isHyp ? buildCommaMeshData(polys, C, isHyp, false) : null;
     const lo = loMesh && loMesh.vertCount > 0 ? createCommaMeshVao(loMesh.data, loMesh.vertCount) : null;
-    entry = { frameKey, hi, lo };
+    // (how far the figures go from their own place, for the half-plane: chain-gl-layers.js, drawCommasLayer)
+    let maxZ = 1;
+    if (isHyp) for (const poly of polys) if (poly) for (const q of poly) maxZ = Math.max(maxZ, C[6] * q[0] + C[7] * q[1] + C[8] * q[2]);
+    entry = { frameKey, hi, lo, maxR: Math.acosh(maxZ) };
     commaCache.set(polys, entry);
     return entry;
   }
@@ -1231,7 +1236,7 @@ export function createChainGL(overlayCanvas) {
       motion = null, cones = null, mark = null, ink = null, mirrorInk = null, funnels = null, orders = null, frames = null, markUnit = null,
       lines = null, segs = null, glides = null, ideal = null,
       weave = null, woven = false, gap = 0.5, levelGap = 0, commas = null,
-      chart = 'disc', uhpAngle = 0, zoom = 1, lod = 0, drsTier = 0, sceneR = 0,
+      chart = 'disc', uhpAngle = 0, zoom = 1, magnify = false, lod = 0, drsTier = 0, sceneR = 0,
     } = args;
     const isEuclid = kind === 'E';
     const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
@@ -1291,8 +1296,8 @@ export function createChainGL(overlayCanvas) {
       ground, edge, dark, ribbon, collar, byF, rims, colors, selC, selK, litBands: null, n,
       cones, mark, ink, mirrorInk, funnels, orders, frames, markUnit,
       lines, segs, glides, ideal, weave, woven, gap, levelGap, commas,
-      scaleE, zoom, lod, sceneR, useBlur, travel,
-      drawGround: true, drawCones: true, drawLines: true, useCull: true,
+      scaleE, zoom, magnify, lod, sceneR, useBlur, travel,
+      drawGround: true, drawCones: true, drawLines: true, useCull: true, wholeBands: false, bandField: null, lineField: null, noLines: false,
     });
     const sceneRes = renderSceneContent(layerCtx, sceneParams);
     lastDrewCones = sceneRes.drewCones; lastDrewLines = sceneRes.drewLines;
@@ -1380,7 +1385,17 @@ export function createChainGL(overlayCanvas) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo || null);
     gl.viewport(0, 0, rw, rh);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
-    if (opts.clear !== false) { gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    // (bandField: the features whose bands go into it as a field of distances, and not as a picture; wholeBands: a band
+    // as wide as the plane has it, however many pixels that is)
+    // (lineField, with noLines for the picture that then goes without them: the thin lines, drawLineField)
+    const field = opts.bandField || null, lines = opts.lineField || null, way = !!lines && !lines.ink, far = field || way ? 9 : 0;
+    if (field && !bandFieldP) {
+      [bandFieldP, bandDotP] = compileProgramBatch(gl, [[BAND_FIELD_VS, BAND_FIELD_FS], [BAND_FIELD_DOT_VS, BAND_FIELD_FS]]);
+      Object.assign(layerCtx, { bandFieldP, bandDotP });
+    }
+    if (lines && !lineFieldP) { [lineFieldP] = compileProgramBatch(gl, [[BAND_FIELD_VS, LINE_FIELD_FS]]); Object.assign(layerCtx, { lineFieldP }); }
+    if (way) { gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); }
+    if (opts.clear !== false) { gl.disable(gl.BLEND); gl.clearColor(far, far, far, far); gl.clear(gl.COLOR_BUFFER_BIT); }
 
     Object.assign(sceneParams, {
       W, H, targetW: rw, targetH: rh, fboDpr, G, isEuclid, sharpLinear: !!opts.srgb,
@@ -1398,10 +1413,11 @@ export function createChainGL(overlayCanvas) {
       glides: opts.glides !== undefined ? opts.glides : (scOpt && scOpt.glides) || null,
       ideal: opts.ideal !== undefined ? opts.ideal : (scOpt && scOpt.ideal) || null,
       weave: opts.weave || null, woven: !!opts.woven, gap: opts.gap ?? 0.5, levelGap: opts.levelGap || 0, commas: opts.commas || null,
-      scaleE, zoom: isEuclid ? euclidBakeZoomOf(zoom, scaleE, opts.srgb, opts.clear, opts.ribbonBaseScale) : zoom,
+      scaleE, zoom, magnify: false,
       lod: opts.lod || 0, sceneR: opts.sceneR || 0, useBlur: false, travel: 0,
       drawGround: opts.drawGround !== false, drawCones: !!opts.drawCones,
       drawLines: opts.drawLines !== false, useCull: opts.useCull !== false,
+      wholeBands: !!opts.wholeBands, bandField: field, lineField: lines, noLines: !!opts.noLines,
     });
     renderSceneContent(layerCtx, sceneParams);
 
@@ -1690,7 +1706,7 @@ export function createChainGL(overlayCanvas) {
       chartSrcFlipped = !!meta.flipped;
       const srcRect = [meta.cx, H - meta.cy, meta.Rpx, 1.0];
       const useBlur = !!(motion && motion.open > 0 && (!motion.gate || motion.gate <= 0));
-      const travel = useBlur ? psuMaxTravel(motion.X, motion.open) * G.Rpx : 0;
+      const travel = useBlur ? computeMotionTravel('H', G, W, H, G.Rpx, motion) : 0;
       gpuTimer.beginFrame(true);
       try {
         if (useBlur && travel >= 1.5) {
@@ -1766,7 +1782,12 @@ export function createChainGL(overlayCanvas) {
     },
     prepare2DTargets(w, h, fullW = w, fullH = h, dpr = poolDpr, patSizes = null) {
       if (!ready || lost) return;
-      if (fullW >= 2 && fullH >= 2) ensureDrsPools(fullW, fullH, dpr);
+      if (fullW >= 2 && fullH >= 2) {
+        ensureDrsPools(fullW, fullH, dpr);
+        // (the copy of the picture that the shutter reads in linear light, 19 MB at the iPad's size: here, and not in the
+        // first frame of a drag)
+        ensureSrgbLinSlot(fullW, fullH);
+      }
       if (Array.isArray(patSizes) && patSizes.length) {
         if (flowBlur && flowBlur.prepareUploadSizes) flowBlur.prepareUploadSizes(patSizes);
         else if (flowBlur && flowBlur.prepareTargets && w >= 2 && h >= 2) flowBlur.prepareTargets(w, h);
@@ -1795,6 +1816,8 @@ export function createChainGL(overlayCanvas) {
     getGpuMetrics: () => gpuTimer.getMetrics(),
     resetGpuMonitor: () => gpuTimer.resetTimer(),
     warmSphereMarks: (args) => (spherePass && spherePass.warmMarks ? spherePass.warmMarks({ ...args, lowTier: lowTierNow() }) : false),
+    /** The small targets the page reads its own picture by, made at rest and not in the first moving frame (1.6 ms). */
+    warmPixelProbe: () => ensurePixelProbe(),
     kickPixelProbe,
     pollPixelProbe,
     hasPixelProbePending: () => Boolean(probePending[0] || probePending[1]),

@@ -26,6 +26,8 @@ import {
   frameAt, outFrom, seenFrom, roomAt, roomiest, wallDist, pieceRays, openAngle, ROOM_RAYS, ROOM_OPEN, CLOCK_PERIOD, CLOCK_FILL, CLOCK_SPHERE_MOST, CLOCK_HYP_MOST,
 } from '../src/clocks.js';
 import { createClockMesh } from '../src/clocks-mesh-gl.js';
+import { attachFastStepUpPacer } from '../src/loop.js';
+import { createMotionPacer } from '../src/vendor/motion/motion-60hz.js';
 import { takesTc } from '../src/motifs.js';
 
 tcSetRetryMs(0);
@@ -612,7 +614,8 @@ test('a retained neighbourhood follows the camera, keeps the phase, and leaves p
 test('autonomous Clocks follow the display setting and leave motion, hidden panes and held time alone', async (t) => {
   const { createClocksView } = await import('../src/clocks-view.js');
   const timeline = { currentTime: 100 };
-  let tick, clears = 0, rate = '60hz', moving = false, visible = true;
+  let tick, clears = 0, moving = false, visible = true;
+  const pacer = attachFastStepUpPacer(createMotionPacer({ rate: '60hz' }));
   const ctx = { save() {}, restore() {}, setTransform() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {},
     closePath() {}, arc() {}, bezierCurveTo() {}, stroke() {}, drawImage() {}, clearRect() { clears++; } };
   const layer = () => ({ getContext: () => ({ ...ctx, clearRect() {} }) });
@@ -630,7 +633,8 @@ test('autonomous Clocks follow the display setting and leave motion, hidden pane
   };
   const view = createClocksView({
     canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null,
-    getDisc: () => disc, isShown: () => visible, paneAnimating: () => moving, getMotionRate: () => rate,
+    // (the page's one pacer says which frames are pictures, since Sat 12 Dec 2026; until then the Clocks had a rule of their own by the rate)
+    getDisc: () => disc, isShown: () => visible, paneAnimating: () => moving, pictureDue: (at) => pacer.step(at).draw,
   });
   view.setOn(true);
   const run = (hz, n, pane = '') => {
@@ -638,7 +642,7 @@ test('autonomous Clocks follow the display setting and leave motion, hidden pane
     for (let i = 0; i < n; i++) {
       timeline.currentTime += 1000 / hz;
       if (pane === 'first' && i % 2 === 0) view.sync();
-      tick();
+      tick(timeline.currentTime);
       if (pane === 'last' && i % 2 === 0) view.sync();
     }
     return clears - before;
@@ -646,9 +650,9 @@ test('autonomous Clocks follow the display setting and leave motion, hidden pane
   assert.equal(run(120, 120), 60);
   assert.equal(run(60, 60), 60);
   assert.equal(run(30, 30), 30);
-  rate = 'native';
+  pacer.setConfig({ rate: 'native' });
   assert.equal(run(120, 120), 120);
-  rate = '60hz';
+  pacer.setConfig({ rate: '60hz' });
   moving = true;
   for (const order of ['first', 'last']) assert.equal(run(120, 120, order), 60, order);
   moving = false;
@@ -930,5 +934,38 @@ test('an upper half-plane swipe keeps the approaching edge inside the previous C
       for (let i = 0; i < 12; i++) move(uhpBorelMotion(angle, [0, 1], [1 / G.S, 1]).S);
       assert.ok(walks - before <= 1, label + ' reuses the walk on slow pans');
     }
+  }
+});
+
+// His note of Fri 11 Dec 2026, 22:04, on the iPad: "If I zoom out, the, the, the outline of the thing just appears and
+// disappears." The zoom sweep made for it found a scroll of the Clocks that stood 14 px inside the picture's edge, went
+// out in one frame, and came in likewise: it was left out by the size things have at its middle, which lay outside, and
+// the hyperbolic charts show things larger towards the picture's middle.
+test('a scroll is drawn while any part of it may stand in the picture, in every chart that draws it whole', async () => {
+  const { carrier } = await import('../src/clocks-view.js'), { chartGeom } = await import('../src/chart.js'), { euclidChartGeom } = await import('../src/euclid-chart.js');
+  const one = [1, 0, 0, 0, 1, 0, 0, 0, 1], W = 421, H = 421, o = [0, 0, 0, 0], q = [0, 0, 0, 0];
+  const charts = [
+    ...['disc', 'uhp', 'klein'].map((chart) => ['H', chart, carrier({ hypGeom: () => chartGeom(chart, W, H, 0, 2) }, 'H')]),
+    ...[['proj', 'wallpaper'], ['ring', 'frieze']].map(([chart, subtype]) => ['E', chart, carrier({ euclidChart: chart, euclidGeom: () => euclidChartGeom(chart, W, H, { subtype, zoom: 2 }) }, 'E')]),
+  ];
+  for (const [kind, chart, C] of charts) {
+    let looked = 0, short = 0;
+    for (const far of [0.1, 0.5, 1, 2, 3, 4]) for (let i = 0; i < 16; i++) for (const r of [0.2, 0.6, 1]) {
+      const home = [0, 0, 1], p = outFrom(kind, home, frameAt(kind, home), far * Math.cos(i * Math.PI / 8), far * Math.sin(i * Math.PI / 8));
+      if (C.put(one, p, o) !== 1) continue;
+      const reach = C.reach(one, p, r, o[2]), fr = frameAt(kind, p), out = Math.hypot(o[0] - W / 2, o[1] - H / 2);
+      for (let k = 0; k < 24; k++) {
+        if (C.put(one, outFrom(kind, p, fr, r * Math.cos(k * Math.PI / 12), r * Math.sin(k * Math.PI / 12)), q) !== 1) continue;
+        // (away from the middle of a round picture it leaves the picture the more)
+        if (chart !== 'uhp' && Math.hypot(q[0] - W / 2, q[1] - H / 2) > out) continue;
+        const goes = Math.hypot(q[0] - o[0], q[1] - o[1]);
+        looked++;
+        if (goes > r * o[2] + 0.5) short++;
+        assert.ok(goes <= reach * (1 + 1e-9) + 1e-6, `${chart}: a scroll of reach ${r}, ${far} out, goes ${goes.toFixed(1)} px and is given ${reach.toFixed(1)}`);
+      }
+    }
+    assert.ok(looked > 500, `${chart}: ${looked} places looked at`);
+    // (what was asked until then, the size at its middle, was too little in these)
+    if (chart !== 'ring') assert.ok(short > 20, `${chart}: ${short} of ${looked} places lay beyond the size at the middle`);
   }
 });
