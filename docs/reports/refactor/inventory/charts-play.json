@@ -1,0 +1,5273 @@
+{
+ "group": "charts-play",
+ "commit": "df5c945",
+ "files": [
+  "src/clocks-view.js",
+  "src/play-controller.js",
+  "src/pattern-gestures.js",
+  "src/sphere-chart.js",
+  "src/euclid-chart.js",
+  "src/chart.js",
+  "src/clocks-ball-gl.js",
+  "src/clocks-mesh-gl.js"
+ ],
+ "counts": {
+  "census": {
+   "print": 0,
+   "device": 0,
+   "chart": 51
+  },
+  "sites": 156,
+  "plumbing": 53,
+  "censusBySite": 51,
+  "byNature": {
+   "geometry": 88,
+   "capability": 13,
+   "policy": 34,
+   "ui": 18,
+   "meter": 3
+  },
+  "by": {
+   "chart": 111,
+   "capability": 8,
+   "pixels": 14,
+   "device": 6,
+   "print": 4,
+   "pointer": 6,
+   "subtype": 4,
+   "flag": 1,
+   "tier": 2
+  },
+  "byWhen": {
+   "frame": 77,
+   "event": 50,
+   "load": 9,
+   "view": 20
+  }
+ },
+ "sites": [
+  {
+   "file": "src/clocks-view.js",
+   "line": 107,
+   "lines": [
+    107
+   ],
+   "expr": "G.chartId === 2 ? far * sqrt(z) : far",
+   "decides": "how far a scroll may reach on the screen beyond its own place, in Klein's disc (its larger scale grows by √z) against the disc and half-plane",
+   "when": "frame",
+   "inputs": [
+    "hyp chartId",
+    "copy matrix",
+    "scroll reach"
+   ],
+   "nature": "geometry",
+   "lever": "copyReachPx",
+   "predicate": "isKlein",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 113,
+   "lines": [
+    113
+   ],
+   "expr": "kind === 'S' && chart === 'globe'",
+   "decides": "the globe carrier: orthographic put, a limb at Rpx, scrolls drawn in pieces, far side hidden on the limb",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "sphereChart",
+    "sphereGeom"
+   ],
+   "nature": "geometry",
+   "lever": "chartCarrier",
+   "predicate": "isGlobe",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 120,
+   "lines": [
+    120
+   ],
+   "expr": "chart === 'peirce'",
+   "decides": "Peirce's square carrier: pieces, the tile geometry kept as C.peirce (every later peirce branch reads that field)",
+   "when": "frame",
+   "inputs": [
+    "sphereChart",
+    "sphereGeom"
+   ],
+   "nature": "geometry",
+   "lever": "chartCarrier",
+   "predicate": "isPeirce",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 123,
+   "lines": [
+    123
+   ],
+   "expr": "chart === 'projdisc'",
+   "decides": "projective-disc carrier: front hemisphere stereographic, back half hidden on the limb",
+   "when": "frame",
+   "inputs": [
+    "sphereChart",
+    "sphereGeom"
+   ],
+   "nature": "geometry",
+   "lever": "chartCarrier",
+   "predicate": "isProjdisc",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 136,
+   "lines": [
+    136,
+    142
+   ],
+   "expr": "chart === 'lambert' … if (t[2] < -0.995) return 0",
+   "decides": "equal-area disc carrier: a limb circle for clipping only, nothing behind it; the antipode cut at z < -0.995",
+   "when": "frame",
+   "inputs": [
+    "sphereChart",
+    "sphereGeom"
+   ],
+   "nature": "geometry",
+   "lever": "chartCarrier",
+   "predicate": "isLambert",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 150,
+   "lines": [
+    150
+   ],
+   "expr": "(else: stereo) if (t[2] < -0.9995) return 0",
+   "decides": "stereographic carrier, the fall-through of the sphere chain: far pole cut at z < -0.9995, no limb",
+   "when": "frame",
+   "inputs": [
+    "sphereChart (by elimination)"
+   ],
+   "nature": "geometry",
+   "lever": "chartCarrier",
+   "predicate": "isStereo",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 152,
+   "lines": [
+    152
+   ],
+   "expr": "kind === 'E' && disc.euclidChart !== 'plane' && typeof disc.euclidGeom === 'function'",
+   "decides": "a flat surface in any chart but the plane goes through euclidGeom/projectEuclidInto",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "euclidChart",
+    "disc.euclidGeom present"
+   ],
+   "nature": "geometry",
+   "lever": "chartCarrier",
+   "predicate": "isEuclidNonPlane",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 154,
+   "lines": [
+    154
+   ],
+   "expr": "G.chartId === 2 (riemann)",
+   "decides": "Riemann-sphere carrier for a flat surface: pieces, limb, far side told apart; scale 0.82+0.18·max(0,s2)",
+   "when": "frame",
+   "inputs": [
+    "euclid chartId",
+    "riemannView",
+    "stereoR"
+   ],
+   "nature": "geometry",
+   "lever": "chartCarrier",
+   "predicate": "isRiemann",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 170,
+   "lines": [
+    170
+   ],
+   "expr": "G.chartId === 4 ? TAU * G.lpScale : 0",
+   "decides": "the log-polar strip repeats along x: the period in px that every copy is laid again at",
+   "when": "frame",
+   "inputs": [
+    "euclid chartId",
+    "lpScale"
+   ],
+   "nature": "geometry",
+   "lever": "chartCarrier",
+   "predicate": "isLogpolar",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 172,
+   "lines": [
+    172
+   ],
+   "expr": "G.chartId === 1 ? (P,x,r) => r·Rpx/hypot(projR, …) : base.reach",
+   "decides": "the flat plane's projective disc shows things larger towards the middle: its own reach margin",
+   "when": "frame",
+   "inputs": [
+    "euclid chartId",
+    "projR",
+    "Rpx"
+   ],
+   "nature": "geometry",
+   "lever": "copyReachPx",
+   "predicate": "isProjE",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 178,
+   "lines": [
+    178,
+    183
+   ],
+   "expr": "kind === 'E' (plane as it lies) → { rigid: true }",
+   "decides": "the flat plane carrier is a place and one scale; rigid is what later allows GPU instancing and forbids the dots cut-off",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "euclidChart (by elimination)"
+   ],
+   "nature": "geometry",
+   "lever": "chartCarrier",
+   "predicate": "isEuclidPlane",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 474,
+   "lines": [
+    474
+   ],
+   "expr": "mesh && C.pieces && kind !== 'S' → return null",
+   "decides": "the mesh painter refuses a torn chart of a non-sphere (the Riemann sphere of a flat surface): it stays on the 2D path painter",
+   "when": "frame",
+   "inputs": [
+    "mesh (painter asked)",
+    "C.pieces",
+    "kind"
+   ],
+   "nature": "capability",
+   "lever": "clocksPainter",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 480,
+   "lines": [
+    480
+   ],
+   "expr": "kind === 'H' && disc.chart === 'uhp' ? disc.uhpAngle",
+   "decides": "which camera value changes the projection without the model matrix, for the key of the walk and the layout: the half-plane angle",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "chart",
+    "uhpAngle"
+   ],
+   "nature": "geometry",
+   "lever": "walkCacheKey",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 481,
+   "lines": [
+    481
+   ],
+   "expr": "kind === 'E' && disc.euclidChart === 'riemann' ? disc.riemannView",
+   "decides": "the same key: the Riemann sphere's own turn",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "euclidChart",
+    "riemannView"
+   ],
+   "nature": "geometry",
+   "lever": "walkCacheKey",
+   "predicate": "isRiemann",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 482,
+   "lines": [
+    482
+   ],
+   "expr": "kind === 'E' && disc.euclidChart === 'logpolar' ? disc.lpPanY : ''",
+   "decides": "the same key: the log-polar strip's vertical pan",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "euclidChart",
+    "lpPanY"
+   ],
+   "nature": "geometry",
+   "lever": "walkCacheKey",
+   "predicate": "isLogpolar",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 501,
+   "lines": [
+    501
+   ],
+   "expr": "again = disc.chart === 'disc' && travel[8] >= DISC_REWALK_Z",
+   "decides": "on the Poincaré disc the walk of copies is made again once the camera has travelled cosh⁻¹(DISC_REWALK_Z) (scale can grow e^d): the anti-pop margin",
+   "when": "frame",
+   "inputs": [
+    "kind H",
+    "chart",
+    "camera travel since the walk",
+    "AUDIT_PX, WALK_LEAST, LEAST_PX"
+   ],
+   "nature": "geometry",
+   "lever": "rewalkRule",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 569,
+   "lines": [
+    569,
+    506
+   ],
+   "expr": "kind === 'H' && disc.chart === 'uhp' → walked.corners",
+   "decides": "in the half-plane the walk keeps the four corners of its viewport; a later frame rewalks when a corner mapped back leaves half the margin (line 506 reads walked.corners)",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "chart",
+    "hypGeom y0, S",
+    "W, H"
+   ],
+   "nature": "geometry",
+   "lever": "rewalkRule",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 568,
+   "lines": [
+    568
+   ],
+   "expr": "cut: list.cut && !C.rigid ? CUT_ROOM * list.least : 0",
+   "decides": "where the walk stopped at MOST (2400) copies, dots fade out by 1.4× the largest size left out, except on the flat plane (every copy one size)",
+   "when": "frame",
+   "inputs": [
+    "C.rigid",
+    "walk cut",
+    "MOST"
+   ],
+   "nature": "policy",
+   "lever": "copyBudget",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 644,
+   "lines": [
+    644
+   ],
+   "expr": "P2 = !mesh && typeof Path2D === 'function'",
+   "decides": "Path2D objects are made only for the 2D painter and only where the browser has Path2D",
+   "when": "frame",
+   "inputs": [
+    "mesh",
+    "Path2D present"
+   ],
+   "nature": "capability",
+   "lever": "clocksPainter",
+   "predicate": "meshPainter",
+   "by": "capability",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 656,
+   "lines": [
+    656
+   ],
+   "expr": "instances: mesh && C.rigid ? per-kind lists : null",
+   "decides": "on the flat plane under the mesh painter every copy of a kind is one GPU instance of one scroll (a pose each), not its own outline",
+   "when": "frame",
+   "inputs": [
+    "mesh",
+    "C.rigid"
+   ],
+   "nature": "policy",
+   "lever": "clockInstancing",
+   "predicate": "meshPainter",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 668,
+   "lines": [
+    668,
+    673
+   ],
+   "expr": "if (px >= CLOCK_EDGED || mesh) return laid; … if (mesh || px >= CLOCK_WHOLE) return laid.items[vi]",
+   "decides": "the 24 size bins for small scrolls (one fill strength a path) are a 2D-canvas need; the mesh painter lays everything in one list",
+   "when": "frame",
+   "inputs": [
+    "mesh",
+    "scroll px"
+   ],
+   "nature": "capability",
+   "lever": "clocksPainter",
+   "predicate": "meshPainter",
+   "by": "capability",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 731,
+   "lines": [
+    731
+   ],
+   "expr": "lod = mesh && px > 240 ? 0 : lodOf(px)",
+   "decides": "outline fineness of a scroll drawn whole: the finest (lod 0) only under the mesh painter and over 240 px; else 72/…/12 points by size",
+   "when": "frame",
+   "inputs": [
+    "mesh",
+    "scroll px"
+   ],
+   "nature": "policy",
+   "lever": "scrollLod",
+   "predicate": "meshPainter",
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 733,
+   "lines": [
+    733
+   ],
+   "expr": "px <= FIT_PX && !C.period",
+   "decides": "a scroll under 48 px is carried by a second-order map through six places instead of point by point, except in the log-polar strip",
+   "when": "frame",
+   "inputs": [
+    "scroll px",
+    "C.period"
+   ],
+   "nature": "policy",
+   "lever": "scrollFit",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 807,
+   "lines": [
+    807
+   ],
+   "expr": "lod = (px > 240 || (mesh && kind === 'S' && set.r >= 0.45 && px > 80)) ? 0 : lodOf(px)",
+   "decides": "outline fineness of a scroll drawn in pieces: finest over 240 px, and already over 80 px for a large scroll on a sphere under the mesh painter",
+   "when": "frame",
+   "inputs": [
+    "mesh",
+    "kind",
+    "set.r",
+    "scroll px"
+   ],
+   "nature": "policy",
+   "lever": "scrollLod",
+   "predicate": "meshPainter",
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 946,
+   "lines": [
+    946,
+    964
+   ],
+   "expr": "pts3 = mesh && kind === 'S' && chart === 'globe' ? take(3n) : null; use3d = pts3 && (!whole || set.r >= 0.45)",
+   "decides": "on the globe under the mesh painter the outline is also kept in 3D, so the limb cuts triangles exactly; used when part is hidden or the scroll is large",
+   "when": "frame",
+   "inputs": [
+    "mesh",
+    "kind",
+    "sphereChart",
+    "set.r",
+    "shown count"
+   ],
+   "nature": "geometry",
+   "lever": "limbGeometry3d",
+   "predicate": "isGlobe",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 961,
+   "lines": [
+    961
+   ],
+   "expr": "limb && chart !== 'lambert'",
+   "decides": "charts with a hidden side (globe, projdisc, Riemann) lay a scroll as one ladder with its hidden stretch along the limb; lambert has a limb circle but hides nothing, so it goes by pieces",
+   "when": "frame",
+   "inputs": [
+    "C.limb",
+    "sphereChart"
+   ],
+   "nature": "geometry",
+   "lever": "limbLadder",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 981,
+   "lines": [
+    981
+   ],
+   "expr": "far = chart === 'lambert' ? 0.65 * limb.R : 4 * rim",
+   "decides": "the side length over which a piece counts as torn by the chart and is left out",
+   "when": "frame",
+   "inputs": [
+    "sphereChart",
+    "limb.R",
+    "max(W,H)"
+   ],
+   "nature": "geometry",
+   "lever": "tearLimitPx",
+   "predicate": "isLambert",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 987,
+   "lines": [
+    987
+   ],
+   "expr": "discClip: (chart === 'projdisc' || chart === 'lambert') ? limb : null",
+   "decides": "the two flat disc charts of the sphere clip the painting to their circle",
+   "when": "frame",
+   "inputs": [
+    "sphereChart",
+    "C.limb"
+   ],
+   "nature": "geometry",
+   "lever": "discClip",
+   "predicate": "isSphereFlatDisc",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 2
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1145,
+   "lines": [
+    1145
+   ],
+   "expr": "!still && layers && laid.frames > 0 && laid.both && under && over",
+   "decides": "while the picture stands, the empty scrolls and the outlines are drawn once into two kept canvases and laid down each frame (his note of the Clocks jerking on his phone)",
+   "when": "frame",
+   "inputs": [
+    "still",
+    "layers (own canvas)",
+    "frames since layout",
+    "layout stamp",
+    "dark",
+    "canvas size"
+   ],
+   "nature": "policy",
+   "lever": "keptLayers",
+   "predicate": null,
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1260,
+   "lines": [
+    1260
+   ],
+   "expr": "layers && (pr.chart === 'projdisc' || pr.chart === 'lambert')",
+   "decides": "the rim of the disc is drawn over the scrolls in the two flat disc charts (not when painted into the pane or a shutter)",
+   "when": "frame",
+   "inputs": [
+    "layers",
+    "sphereChart"
+   ],
+   "nature": "geometry",
+   "lever": "discRim",
+   "predicate": "isSphereFlatDisc",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 2
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1261,
+   "lines": [
+    1261
+   ],
+   "expr": "drawSphereDiscRim(…, pr.chart === 'projdisc')",
+   "decides": "which rim: the projective disc gets the antipodal-gluing rim, lambert the plain one",
+   "when": "frame",
+   "inputs": [
+    "sphereChart"
+   ],
+   "nature": "ui",
+   "lever": "discRim",
+   "predicate": "isProjdisc",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1323,
+   "lines": [
+    1323,
+    1339
+   ],
+   "expr": "dpr = Math.min(2, window.devicePixelRatio || 1)",
+   "decides": "the Clocks canvas's backing scale: the screen's, capped at 2 (a 3× phone draws at 2×); read at every clear and every ball frame",
+   "when": "frame",
+   "inputs": [
+    "devicePixelRatio"
+   ],
+   "nature": "policy",
+   "lever": "canvasDprCap",
+   "predicate": "dprCap2",
+   "by": "device",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1335,
+   "lines": [
+    1335
+   ],
+   "expr": "m.kind !== 'E' || disc.euclidChart !== 'riemann' → return false",
+   "decides": "the per-pixel ball painter (clocks-ball-gl) takes a flat surface on the Riemann sphere, and nothing else",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "euclidChart",
+    "disc.euclidGeom present"
+   ],
+   "nature": "policy",
+   "lever": "clocksPainter",
+   "predicate": "isRiemann",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1390,
+   "lines": [
+    1390,
+    1392
+   ],
+   "expr": "chart === 'peirce' → slide blur; refused if w·open·S > 0.75 || !motion.peirceVel",
+   "decides": "Peirce's square has a shutter for its slide only; a frame where the sphere itself turns in the square gets none",
+   "when": "frame",
+   "inputs": [
+    "sphereChart",
+    "motion.omega",
+    "motion.peirceVel",
+    "exposure span",
+    "G.S"
+   ],
+   "nature": "geometry",
+   "lever": "sphereShutterMode",
+   "predicate": "isPeirce",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1397,
+   "lines": [
+    1397
+   ],
+   "expr": "mode = chart === 'globe' ? 0 : chart === 'projdisc' ? 3 : chart === 'lambert' ? 4 : 1",
+   "decides": "the sphere shutter's mode number by chart: the same numbers as G.chartId (sphere-chart.js) derived again from the names",
+   "when": "frame",
+   "inputs": [
+    "sphereChart"
+   ],
+   "nature": "geometry",
+   "lever": "sphereShutterMode",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 3
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1400,
+   "lines": [
+    1400,
+    1413
+   ],
+   "expr": "travel = angle * (mode === 0 ? Rpx : mode === 3 || mode === 4 ? Rpx * 0.5 : S); scale = (mode 0|3|4) ? Rpx : S",
+   "decides": "px a radian of turn at the middle of each chart: the travel that gates and sizes the blur",
+   "when": "frame",
+   "inputs": [
+    "shutter mode",
+    "Rpx",
+    "S"
+   ],
+   "nature": "geometry",
+   "lever": "shutterTravelScale",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1411,
+   "lines": [
+    1411,
+    1412
+   ],
+   "expr": "most = mode === 1 ? travel·0.5·(1+rVis²) : mode === 3 ? 2·travel : travel; taps = clamp(ceil(most·ramp·(1+soft)/0.75), 6, 96)",
+   "decides": "how many taps the shutter takes: by the largest travel in the chart (stereographic grows to the rim, the projective disc doubles), 0.75 px apart, 6 to 96",
+   "when": "frame",
+   "inputs": [
+    "shutter mode",
+    "travel px",
+    "rVis",
+    "soft end",
+    "ramp"
+   ],
+   "nature": "policy",
+   "lever": "shutterTaps",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1402,
+   "lines": [
+    1402,
+    1405
+   ],
+   "expr": "travel >= 1.5 px or no shutter; ramp = min(1, (travel − 1.5)/1.5)",
+   "decides": "the blur begins at a pixel and a half of travel and is whole from three",
+   "when": "frame",
+   "inputs": [
+    "travel px"
+   ],
+   "nature": "policy",
+   "lever": "shutterGate",
+   "predicate": null,
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1421,
+   "lines": [
+    1421
+   ],
+   "expr": "canvas.width * canvas.height >= 1_000_000 && shutter.blur({ src: canvas, paintMesh })",
+   "decides": "the shutter's source: from 1 MP of backing canvas (the iPads) the mesh is drawn natively into the shutter; under it (phones) the 2D canvas is painted and uploaded. A device split made by pixel count",
+   "when": "frame",
+   "inputs": [
+    "backing canvas pixels (W·H·dpr²)"
+   ],
+   "nature": "policy",
+   "lever": "shutterSource",
+   "predicate": "megapixel",
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1465,
+   "lines": [
+    1465
+   ],
+   "expr": "!sphere && ((o.kind !== 'H' && o.chart !== 'plane') || o.over || o.marks || o.preview || names || selections || funnels) → return",
+   "decides": "which views get their moving picture rehearsed at rest: spheres, hyperbolic charts and the flat plane, and only a bare picture",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "chart of the draw request",
+    "overlays, marks, preview, names, selection, funnels"
+   ],
+   "nature": "policy",
+   "lever": "warmAtRest",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1469,
+   "lines": [
+    1469
+   ],
+   "expr": "mesh = !sphere || width * height >= 1_000_000",
+   "decides": "whether the rest-time warm-up goes on to rehearse the mesh: always off the sphere, on the sphere only from 1 MP (the same split as line 1421)",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "source canvas pixels"
+   ],
+   "nature": "policy",
+   "lever": "warmAtRest",
+   "predicate": "megapixel",
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1478,
+   "lines": [
+    1478
+   ],
+   "expr": "shutter.rehearse(width, height, rehearse, disc.sphereChart === 'globe')",
+   "decides": "the rehearsal tells the sphere's shutter whether the chart is the globe (its own program)",
+   "when": "event",
+   "inputs": [
+    "sphereChart"
+   ],
+   "nature": "capability",
+   "lever": "warmAtRest",
+   "predicate": "isGlobe",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1483,
+   "lines": [
+    1483
+   ],
+   "expr": "shutter.warm(width, height, step > 0, !mesh && disc.sphereChart === 'globe')",
+   "decides": "under 1 MP on the globe the warm-up prepares the upload path instead of the mesh one (WebKit: linking two programs on the first drag cost two frames)",
+   "when": "event",
+   "inputs": [
+    "mesh",
+    "sphereChart",
+    "warm step"
+   ],
+   "nature": "capability",
+   "lever": "warmAtRest",
+   "predicate": "isGlobe",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 1485,
+   "lines": [
+    1485
+   ],
+   "expr": "warmDots = set.N === 1 && last.dots >= CLOCK_DOT_BATCH",
+   "decides": "the dots pipeline is warmed only where a frame would use it: one kind of copy and 256 dots or more",
+   "when": "event",
+   "inputs": [
+    "kinds of copy",
+    "dots last drawn"
+   ],
+   "nature": "policy",
+   "lever": "dotBatch",
+   "predicate": null,
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-view.js",
+   "line": 40,
+   "lines": [
+    40,
+    44
+   ],
+   "expr": "MOST = 2400; LEAST_PX = 0.5; WALK_PAD = 140; SIZES = 24; FADES = 16",
+   "decides": "the copy budget and the size floors of the Clocks: constants, the same on every device and level",
+   "when": "load",
+   "inputs": [],
+   "nature": "policy",
+   "lever": "copyBudget",
+   "predicate": null,
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 355,
+   "lines": [
+    355
+   ],
+   "expr": "a = m.kind === 'H' && chartKind === 'uhp' ? round9(uhpAngle) : 0",
+   "decides": "Play's line cache key carries the half-plane angle only in the half-plane",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "hyp chart",
+    "uhpAngle"
+   ],
+   "nature": "geometry",
+   "lever": "playCacheKey",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 395,
+   "lines": [
+    395
+   ],
+   "expr": "ua = m.kind === 'H' && ck === 'uhp' ? round9(getUhpAngle()) : 0",
+   "decides": "the same rule again in the view key that says whether Play's heading may be kept",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "hyp chart",
+    "uhpAngle"
+   ],
+   "nature": "geometry",
+   "lever": "playCacheKey",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 429,
+   "lines": [
+    429,
+    428
+   ],
+   "expr": "m.kind === 'E' && isFrieze(m) && activeEuclidChart() === 'ring'",
+   "decides": "whether Play runs a frieze on its conformal ring (then the pace is × RING_KAPPA·0.5: his 'rotate twice as slow')",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "frieze",
+    "euclidChart"
+   ],
+   "nature": "policy",
+   "lever": "playSpeedFactor",
+   "predicate": "isRing",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 439,
+   "lines": [
+    439,
+    440
+   ],
+   "expr": "m.kind === 'H' && chartKind === 'uhp' ? PLAY.UHP (0.45)",
+   "decides": "Play is slower in the half-plane",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "hyp chart"
+   ],
+   "nature": "policy",
+   "lever": "playSpeedFactor",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 441,
+   "lines": [
+    441,
+    442
+   ],
+   "expr": "m.kind === 'S' && sphereChart === 'peirce' ? (fluidy ? 1.6 : 0.9)",
+   "decides": "the slide of Peirce's square under Play: faster under a fluid print than under the others",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "sphereChart",
+    "isFluidy() (print)"
+   ],
+   "nature": "policy",
+   "lever": "playSpeedFactor",
+   "predicate": "isPeirce",
+   "by": "print",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 445,
+   "lines": [
+    445,
+    446
+   ],
+   "expr": "fluidy && m.kind === 'E' ? PLAY.INK_FLAT (2) : 1",
+   "decides": "a flat surface under a fluid print plays twice as fast (rosettes excepted)",
+   "when": "frame",
+   "inputs": [
+    "isFluidy() (print)",
+    "kind",
+    "rosette"
+   ],
+   "nature": "policy",
+   "lever": "playSpeedFactor",
+   "predicate": null,
+   "by": "print",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 453,
+   "lines": [
+    453
+   ],
+   "expr": "m.kind === 'S' && chartKey === 'peirce' → { t: [-1, 0], len: PEIRCE_PERIOD, pan: true }",
+   "decides": "in Peirce's square Play is a slide of the map by one period, not a turn of the sphere (cached-line path)",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "sphereChart"
+   ],
+   "nature": "geometry",
+   "lever": "playLine",
+   "predicate": "isPeirce",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 459,
+   "lines": [
+    459,
+    460
+   ],
+   "expr": "sub = chartKey === 'uhp' ? staticEntry.uhp : staticEntry.disc; valid if chartKey !== 'uhp' || |sub.ang − uhpAngle| < 1e-6",
+   "decides": "which precomputed line serves: the half-plane's own (at its angle) or the disc's, which Klein's disc shares",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "hyp chart",
+    "uhpAngle",
+    "PLAY_CACHE"
+   ],
+   "nature": "geometry",
+   "lever": "playLine",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 2
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 487,
+   "lines": [
+    487
+   ],
+   "expr": "ctx.uhp = m.kind === 'H' && getChartKind() === 'uhp'",
+   "decides": "what Play's path may offer (pace, sense, direction: pathCan in play-path.js) is told whether the view is the half-plane",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "hyp chart",
+    "rosette",
+    "frieze"
+   ],
+   "nature": "ui",
+   "lever": "playPathCan",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 579,
+   "lines": [
+    579
+   ],
+   "expr": "chartKeyFor = m.kind === 'S' ? getSphereChart() : m.kind === 'E' ? 'plane' : getChartKind()",
+   "decides": "the chart name Play's line is cached under: every flat chart counts as the plane (the line is the same), while playViewKey (395) tells them apart",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "sphereChart",
+    "hyp chart"
+   ],
+   "nature": "geometry",
+   "lever": "playCacheKey",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 592,
+   "lines": [
+    592
+   ],
+   "expr": "sphereChart === 'peirce' → pan line",
+   "decides": "the same Peirce rule as line 453, on the uncached path",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "sphereChart"
+   ],
+   "nature": "geometry",
+   "lever": "playLine",
+   "predicate": "isPeirce",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 603,
+   "lines": [
+    603,
+    606
+   ],
+   "expr": "m.kind === 'H' && chartKind === 'uhp' → cusp descent if cuspDepth > CUSP_DEPTH_MAX, else the vertical period at the origin",
+   "decides": "the half-plane looks first for an upright closed line through the middle, and comes down a cusp before anything else",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "hyp chart",
+    "cusped",
+    "cuspDepth",
+    "uhpAngle"
+   ],
+   "nature": "geometry",
+   "lever": "playLine",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 636,
+   "lines": [
+    636
+   ],
+   "expr": "chartKind === 'uhp' → uprightLine(…) || uhpHighCuspLine(…)",
+   "decides": "the half-plane takes the most upright closed line; the disc and Klein's disc the shortest cusp-safe one nearest the middle",
+   "when": "event",
+   "inputs": [
+    "hyp chart (kind is H here)",
+    "weave",
+    "tiles",
+    "uhpAngle"
+   ],
+   "nature": "geometry",
+   "lever": "playLine",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 842,
+   "lines": [
+    842,
+    843
+   ],
+   "expr": "map = m.kind === 'S' && sphereChart === 'peirce'",
+   "decides": "the Play button's label and title: map slides / globe turns / rosette turns / pattern slides",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "sphereChart",
+    "rosette",
+    "playing"
+   ],
+   "nature": "ui",
+   "lever": "goButtonLabel",
+   "predicate": "isPeirce",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 909,
+   "lines": [
+    909
+   ],
+   "expr": "play.lead && getChartKind() === 'uhp'",
+   "decides": "a hand that comes down during the half-plane's approach drops the approach and coasts into the upright slide",
+   "when": "event",
+   "inputs": [
+    "kind H",
+    "hyp chart",
+    "play.lead"
+   ],
+   "nature": "geometry",
+   "lever": "uhpLead",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 975,
+   "lines": [
+    975
+   ],
+   "expr": "lead = chartKind === 'uhp' && len > 0 ? leadUpright(lineF, up) : null",
+   "decides": "only the half-plane leads the picture round to stand a closed line upright before sliding along it",
+   "when": "event",
+   "inputs": [
+    "hyp chart",
+    "line length",
+    "uhpAngle"
+   ],
+   "nature": "geometry",
+   "lever": "uhpLead",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 995,
+   "lines": [
+    995
+   ],
+   "expr": "!len && chartKind === 'uhp' && cusped(m.st) && cuspDepth(m) > UPRIGHT.DEEP",
+   "decides": "an open line high in a cusp of the half-plane is marked a descent",
+   "when": "event",
+   "inputs": [
+    "hyp chart",
+    "cusped",
+    "cuspDepth",
+    "line length"
+   ],
+   "nature": "geometry",
+   "lever": "uhpLead",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 1197,
+   "lines": [
+    1197
+   ],
+   "expr": "!m || m.kind !== 'H' || getChartKind() === 'uhp' → return",
+   "decides": "the slide's line rides along with the hand only in the disc and Klein's disc",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "hyp chart",
+    "play state"
+   ],
+   "nature": "geometry",
+   "lever": "rideWithHand",
+   "predicate": "isHypDiscLike",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 1258,
+   "lines": [
+    1258
+   ],
+   "expr": "watchMotion(play, 'start', getChartKind() === 'uhp' ? getUhpAngle() : 0)",
+   "decides": "the play-motion record is given the half-plane's angle; no check of the surface's kind, and chartKind is the hyperbolic setting that stays while a flat surface or a sphere is up",
+   "when": "event",
+   "inputs": [
+    "hyp chart setting",
+    "uhpAngle"
+   ],
+   "nature": "meter",
+   "lever": "motionWatchAngle",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 1389,
+   "lines": [
+    1389
+   ],
+   "expr": "watchMotion(play, 'start', chartKind === 'uhp' ? uhpAngle : 0)",
+   "decides": "the same, at a start by the button (no kind check)",
+   "when": "event",
+   "inputs": [
+    "hyp chart setting",
+    "uhpAngle"
+   ],
+   "nature": "meter",
+   "lever": "motionWatchAngle",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 1472,
+   "lines": [
+    1472
+   ],
+   "expr": "watchMotion(q, why, chartKind === 'uhp' ? uhpAngle : 0, q.motion.last())",
+   "decides": "the same, when a slide takes up again after a hand or a descent (no kind check)",
+   "when": "frame",
+   "inputs": [
+    "hyp chart setting",
+    "uhpAngle"
+   ],
+   "nature": "meter",
+   "lever": "motionWatchAngle",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 1306,
+   "lines": [
+    1306
+   ],
+   "expr": "printPaused || !deps.isAnimatedPrint?.() → return",
+   "decides": "Space pauses the print itself only where the print is animated (Clocks, or a running fluid: page.js 1372 decides)",
+   "when": "event",
+   "inputs": [
+    "print (through isAnimatedPrint)",
+    "printPaused"
+   ],
+   "nature": "ui",
+   "lever": "printPause",
+   "predicate": null,
+   "by": "print",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 1353,
+   "lines": [
+    1353
+   ],
+   "expr": "m.kind === 'H' && chartKind !== 'uhp' && cusped(m.st) && line.F",
+   "decides": "at a start in the disc or Klein's disc a line that would run up a cusp is exchanged for a cusp-safe one",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "hyp chart",
+    "cusped",
+    "cuspDepth",
+    "line distance"
+   ],
+   "nature": "geometry",
+   "lever": "cuspAvoid",
+   "predicate": "isHypDiscLike",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 1480,
+   "lines": [
+    1480
+   ],
+   "expr": "flat = m.kind === 'H' && chartKind !== 'uhp'",
+   "decides": "after a hand, the disc and Klein's disc keep the line the slide was on (his note: zoom should not change direction) and re-check it against cusps",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "hyp chart",
+    "why",
+    "slipped",
+    "lead"
+   ],
+   "nature": "geometry",
+   "lever": "keepLineAfterHand",
+   "predicate": "isHypDiscLike",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 1490,
+   "lines": [
+    1490
+   ],
+   "expr": "why !== 'path' && chartKind !== 'uhp' → line = inSenseOf(line, q.F)",
+   "decides": "a line chosen anew goes the way the picture was going, except in the half-plane; no kind check, so on a flat surface or a sphere this follows whatever the hyperbolic chart setting was left at",
+   "when": "frame",
+   "inputs": [
+    "hyp chart setting",
+    "why"
+   ],
+   "nature": "geometry",
+   "lever": "keepSense",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 1540,
+   "lines": [
+    1540
+   ],
+   "expr": "m.kind === 'H' && chartKind !== 'uhp' && !q.blend && q.F && cusped(m.st)",
+   "decides": "while sliding in the disc or Klein's disc the line is probed for a cusp ahead and redirected",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "hyp chart",
+    "cusped",
+    "cuspDepth",
+    "probe skip"
+   ],
+   "nature": "geometry",
+   "lever": "cuspAvoid",
+   "predicate": "isHypDiscLike",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/play-controller.js",
+   "line": 1582,
+   "lines": [
+    1582
+   ],
+   "expr": "(chartKind === 'uhp' && cusped(m.st) && uhpHighCuspLine(m, uhpAngle, true)) || lineNow()",
+   "decides": "a blocked step in the half-plane tries the descent of the cusp before any other line",
+   "when": "frame",
+   "inputs": [
+    "hyp chart",
+    "cusped",
+    "uhpAngle"
+   ],
+   "nature": "geometry",
+   "lever": "playLine",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 43,
+   "lines": [
+    43,
+    72,
+    432
+   ],
+   "expr": "calm = matchMedia('(prefers-reduced-motion: reduce)').matches",
+   "decides": "under the system's reduced-motion setting a release leaves no run and two fingers no run either; read once when the gestures are attached",
+   "when": "load",
+   "inputs": [
+    "prefers-reduced-motion"
+   ],
+   "nature": "ui",
+   "lever": "flingAllowed",
+   "predicate": null,
+   "by": "device",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 181,
+   "lines": [
+    181
+   ],
+   "expr": "D.kind === 'H' && D.chart === 'uhp' → hypot(Δu/v0, log(v1/v0))",
+   "decides": "the length of a mouse drag's pending step is measured in the half-plane's own metric",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "hyp chart"
+   ],
+   "nature": "geometry",
+   "lever": "dragCoord",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 200,
+   "lines": [
+    200
+   ],
+   "expr": "D.kind === 'H' && D.chart === 'uhp' → v interpolated geometrically",
+   "decides": "a drag's step is interpolated along the half-plane's height by ratio, not by difference",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "hyp chart",
+    "lockY"
+   ],
+   "nature": "geometry",
+   "lever": "dragCoord",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 238,
+   "lines": [
+    238,
+    237,
+    240
+   ],
+   "expr": "chartId = sc === 'stereo' ? 1 : sc === 'peirce' ? 2 : sc === 'projdisc' ? 3 : sc === 'lambert' ? 4 : 0; originScale = chartId 3|4 ? 0.5R : R",
+   "decides": "a stand-in sphere geometry where none was passed in: the id table of sphere-chart.js written again, with other scales (stereo R, not 0.325 R). disc.js always passes sphereGeom, so only the unit tests reach it",
+   "when": "event",
+   "inputs": [
+    "sphereChart",
+    "Rpx"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeomFallback",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 244,
+   "lines": [
+    244,
+    243
+   ],
+   "expr": "chartId: euclidChart === 'proj' ? 1 : 'riemann' ? 2 : 'ring' ? 3 : 'logpolar' ? 4 : 0",
+   "decides": "the same stand-in for the flat charts: euclid-chart.js's id table again, lpScale fixed at 100. Not reached from the page",
+   "when": "event",
+   "inputs": [
+    "euclidChart",
+    "Rpx",
+    "scaleE"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeomFallback",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 250,
+   "lines": [
+    250
+   ],
+   "expr": "activeChart = D.kind === 'S' ? sphereChart || 'globe' : D.kind === 'E' ? euclidChart || 'plane' : D.chart",
+   "decides": "the chart that is up, whichever of the three fields holds it, with each default",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "chart",
+    "sphereChart",
+    "euclidChart"
+   ],
+   "nature": "geometry",
+   "lever": "activeChart",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 253,
+   "lines": [
+    253
+   ],
+   "expr": "D.kind === 'H' && D.chart === 'uhp' → [(x−cx)/S, (y0−y)/S]",
+   "decides": "what a pointer position is to a drag: half-plane coordinates",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "hyp chart",
+    "hypGeom"
+   ],
+   "nature": "geometry",
+   "lever": "dragCoord",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 255,
+   "lines": [
+    255
+   ],
+   "expr": "sphereChart === 'stereo' || 'projdisc' || 'lambert' → at.p",
+   "decides": "on the three flat charts of the sphere a drag holds the sphere's own point",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "sphereChart"
+   ],
+   "nature": "geometry",
+   "lever": "dragCoord",
+   "predicate": "isSpherePointChart",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 256,
+   "lines": [
+    256
+   ],
+   "expr": "sphereChart === 'peirce' → at.pq || at.z",
+   "decides": "in Peirce's square a drag holds the square's plane",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "sphereChart"
+   ],
+   "nature": "geometry",
+   "lever": "dragCoord",
+   "predicate": "isPeirce",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 258,
+   "lines": [
+    258,
+    260,
+    269,
+    276,
+    279
+   ],
+   "expr": "D.kind === 'E' && euclidChart && euclidChart !== 'plane' → by Ge.chartId: 1 clamp to 0.96 R; 2 point of the ball; 3 angle on the ring; 4 log-polar pair",
+   "decides": "what a pointer position is to a drag in each flat chart but the plane",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "euclidChart",
+    "euclid chartId",
+    "Rpx",
+    "lpScale"
+   ],
+   "nature": "geometry",
+   "lever": "dragCoord",
+   "predicate": "isEuclidNonPlane",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 289,
+   "lines": [
+    289,
+    562
+   ],
+   "expr": "D.kind === 'B' && ev.pointerType !== 'touch' → return",
+   "decides": "on a surface of kind 'B' only a finger's touch is taken (a mouse and a pen are left to the page)",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "pointerType"
+   ],
+   "nature": "ui",
+   "lever": "pointerAccepted",
+   "predicate": null,
+   "by": "pointer",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 298,
+   "lines": [
+    298
+   ],
+   "expr": "D.kind !== 'B' && isPainting() && !sliding && !(pointerType === 'mouse' && button !== 0)",
+   "decides": "whether a pointer coming down paints (the Fluid print's Draw) or holds the picture",
+   "when": "event",
+   "inputs": [
+    "isPainting() (print and its Draw mode)",
+    "kind",
+    "pointerType",
+    "button",
+    "fingers already down"
+   ],
+   "nature": "ui",
+   "lever": "pointerPaints",
+   "predicate": null,
+   "by": "print",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 300,
+   "lines": [
+    300
+   ],
+   "expr": "pointerType === 'touch' && the one pointer down paints by touch",
+   "decides": "a second finger ends the stroke and the two slide the picture; a pen or a mouse goes on drawing",
+   "when": "event",
+   "inputs": [
+    "pointerType",
+    "painting pointer"
+   ],
+   "nature": "ui",
+   "lever": "pointerPaints",
+   "predicate": null,
+   "by": "pointer",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 317,
+   "lines": [
+    317,
+    305,
+    380,
+    552
+   ],
+   "expr": "soft = pointerType === 'touch' || pointerType === 'pen'",
+   "decides": "a finger or a pen is played out through the swipe's filter and flings as a swipe; a mouse goes by frame-coalesced exact steps (stepHardDrag) and its own fling",
+   "when": "event",
+   "inputs": [
+    "pointerType"
+   ],
+   "nature": "ui",
+   "lever": "dragFilter",
+   "predicate": "softPointer",
+   "by": "pointer",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 361,
+   "lines": [
+    361,
+    363,
+    371,
+    311,
+    335
+   ],
+   "expr": "p.pen ? distance from where it came down : path length",
+   "decides": "a pen's tap tolerance goes by displacement, a finger's and a mouse's by the way gone (the pen trembles)",
+   "when": "event",
+   "inputs": [
+    "pointerType pen"
+   ],
+   "nature": "ui",
+   "lever": "tapTolerance",
+   "predicate": null,
+   "by": "pointer",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 321,
+   "lines": [
+    321,
+    318,
+    322
+   ],
+   "expr": "originScale = H: geom().originScale; S: peirce ? S : originScale; E non-plane: euclid originScale; else scaleE",
+   "decides": "px to a unit at the middle, for the test whether a press catches a picture still running (panLeft·originScale > 12 px)",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "sphereChart",
+    "euclidChart",
+    "chart geometry"
+   ],
+   "nature": "geometry",
+   "lever": "originScale",
+   "predicate": "isPeirce",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 390,
+   "lines": [
+    390,
+    408
+   ],
+   "expr": "D.kind === 'E' && D.euclidChart === 'ring'",
+   "decides": "on a frieze's ring a drag is its turn about the middle (least radius 0.25 Rpx), and the held angle is unwrapped",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "euclidChart",
+    "pointer place",
+    "Rpx",
+    "ringMid"
+   ],
+   "nature": "geometry",
+   "lever": "dragCoord",
+   "predicate": "isRing",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 467,
+   "lines": [
+    467
+   ],
+   "expr": "gain = max(D.chart === 'uhp' ? 0.4 : 1, min(2.5, dHyp / dScr))",
+   "decides": "a mouse fling's speed is scaled by how far the picture really went under the pointer; the half-plane lets it fall to 0.4, the discs never under 1",
+   "when": "event",
+   "inputs": [
+    "kind H",
+    "hyp chart",
+    "drag ends on screen and in the plane"
+   ],
+   "nature": "policy",
+   "lever": "flingGain",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 471,
+   "lines": [
+    471,
+    476
+   ],
+   "expr": "direct && D.kind === 'S' && (stereo || projdisc || lambert) → gain clamp(dS/dScr, 0.35, 2.5)",
+   "decides": "the same fling gain on the sphere's three flat charts",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "sphereChart",
+    "drag ends"
+   ],
+   "nature": "policy",
+   "lever": "flingGain",
+   "predicate": "isSpherePointChart",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 587,
+   "lines": [
+    587,
+    594,
+    596
+   ],
+   "expr": "frameMs = 8.3333 (seed), then a running mean of frames of 3 to 35 ms",
+   "decides": "the frame time a wheel or a run assumes before it has measured one: a 120 Hz screen",
+   "when": "load",
+   "inputs": [
+    "measured rAF intervals"
+   ],
+   "nature": "policy",
+   "lever": "frameMsSeed",
+   "predicate": null,
+   "by": "device",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 711,
+   "lines": [
+    711,
+    713,
+    719
+   ],
+   "expr": "uhp: v = d / S; klein: d / Rpx; disc: 2d / Rpx; cap |v| ≤ 12",
+   "decides": "px of a two-finger slide to model units in each hyperbolic chart, with one cap",
+   "when": "event",
+   "inputs": [
+    "kind H",
+    "hyp chart",
+    "S",
+    "Rpx"
+   ],
+   "nature": "geometry",
+   "lever": "swipeScale",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 2
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 722,
+   "lines": [
+    722,
+    728
+   ],
+   "expr": "Gs.chartId === 2 ? d / S (no cap) : d / originScale, cap 6",
+   "decides": "the same on the sphere: Peirce's square by its own scale and uncapped, the others capped at 6",
+   "when": "event",
+   "inputs": [
+    "sphere chartId",
+    "S",
+    "originScale"
+   ],
+   "nature": "geometry",
+   "lever": "swipeScale",
+   "predicate": "isPeirce",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 732,
+   "lines": [
+    732,
+    737,
+    742,
+    745
+   ],
+   "expr": "Ge.chartId: 1 → /originScale cap 12; 2 → /originScale cap 6; 3 → /ringMid, x only; 4 → /lpScale; 0 → /scaleE",
+   "decides": "the same for each flat chart",
+   "when": "event",
+   "inputs": [
+    "euclid chartId",
+    "originScale",
+    "ringMid",
+    "lpScale",
+    "scaleE"
+   ],
+   "nature": "geometry",
+   "lever": "swipeScale",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 782,
+   "lines": [
+    782,
+    784,
+    816,
+    817
+   ],
+   "expr": "lastWheelKind === 'mouse' (wheel-kind.js tells a mouse's notches from a trackpad)",
+   "decides": "a mouse's wheel zooms with no key held and is smoothed whole; two fingers on a trackpad slide, and keep to what the slide began as",
+   "when": "event",
+   "inputs": [
+    "wheel kind (mouse | pad)",
+    "pinch",
+    "ctrl, alt, meta, shift held",
+    "zoom key",
+    "route of the stream"
+   ],
+   "nature": "ui",
+   "lever": "wheelRoute",
+   "predicate": "mouseWheel",
+   "by": "pointer",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 803,
+   "lines": [
+    803,
+    824,
+    849
+   ],
+   "expr": "unit = deltaMode 1 ? 16 : 2 ? 120 : 1 (turn, zoom); 30 : 300 : 1 (slide)",
+   "decides": "px for a wheel's line and page units: two different pairs in the one handler",
+   "when": "event",
+   "inputs": [
+    "WheelEvent.deltaMode"
+   ],
+   "nature": "capability",
+   "lever": "wheelUnit",
+   "predicate": null,
+   "by": "device",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 827,
+   "lines": [
+    827,
+    828
+   ],
+   "expr": "isPinch = pinch && no alt/meta/zoom key && deltaMode 0 && |dy| < 40; dLogZ = mouse ? wheelZoom(ev) : isPinch ? −0.01 dy : clamp(−0.0025 dy, ±0.28)",
+   "decides": "how much a wheel event zooms, by what made it",
+   "when": "event",
+   "inputs": [
+    "wheel kind",
+    "pinch",
+    "modifiers",
+    "deltaY"
+   ],
+   "nature": "ui",
+   "lever": "wheelZoomGain",
+   "predicate": null,
+   "by": "pointer",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 837,
+   "lines": [
+    837
+   ],
+   "expr": "rolls = mouse && ((H && chart !== 'uhp') || (S && sphereChart !== 'peirce') || (E && (proj || riemann)))",
+   "decides": "a mouse's wheel zooms about the middle of the pane where a zoom about the pointer would roll the pattern (his note: 'simultaneously zoom and turn'); elsewhere about the pointer",
+   "when": "event",
+   "inputs": [
+    "wheel kind mouse",
+    "kind",
+    "hyp chart",
+    "sphereChart",
+    "euclidChart"
+   ],
+   "nature": "ui",
+   "lever": "zoomAnchor",
+   "predicate": "rollsUnderZoom",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 860,
+   "lines": [
+    860
+   ],
+   "expr": "D.kind === 'E' && D.euclidChart === 'ring' → swipe(−w·ringMid, 0)",
+   "decides": "two fingers on a trackpad turn a frieze's ring by the part of their way that goes round the middle",
+   "when": "event",
+   "inputs": [
+    "kind",
+    "euclidChart",
+    "pointer place",
+    "Rpx",
+    "ringMid"
+   ],
+   "nature": "geometry",
+   "lever": "dragCoord",
+   "predicate": "isRing",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 898,
+   "lines": [
+    898,
+    1279
+   ],
+   "expr": "gesturestart / gesturechange / gestureend listeners (Safari alone sends them)",
+   "decides": "a trackpad's twist and pinch as Safari tells them; other browsers get Shift + slide for a turn. Decided by which events arrive, with no test of the browser's name",
+   "when": "event",
+   "inputs": [
+    "GestureEvent arriving"
+   ],
+   "nature": "capability",
+   "lever": "trackpadTwist",
+   "predicate": null,
+   "by": "device",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1015,
+   "lines": [
+    1015
+   ],
+   "expr": "run.direct || (D.kind === 'E' && euclidChart === 'ring')",
+   "decides": "a run after release is stepped straight (not through the swipe's filter) for a mouse's fling, and always on the ring",
+   "when": "frame",
+   "inputs": [
+    "run.direct",
+    "kind",
+    "euclidChart"
+   ],
+   "nature": "geometry",
+   "lever": "coastStep",
+   "predicate": "isRing",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1023,
+   "lines": [
+    1023
+   ],
+   "expr": "D.chart === 'uhp' ? onPan([0,1],[sx, e^sy]) : steps of at most one unit through fingerAt",
+   "decides": "one frame of a run in the hyperbolic plane: one Borel step in the half-plane, whole-unit parts in the discs; a blocked step quarters the speed",
+   "when": "frame",
+   "inputs": [
+    "kind H",
+    "hyp chart",
+    "run velocity"
+   ],
+   "nature": "geometry",
+   "lever": "coastStep",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1033,
+   "lines": [
+    1033,
+    1037
+   ],
+   "expr": "S || (E && riemann) → panMultiStep; but !isE && Gs.chartId === 2 (peirce) → one onPan in the square",
+   "decides": "a run on a ball is stepped as a turn in small parts; in Peirce it is a slide of the square",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "euclidChart",
+    "sphere chartId"
+   ],
+   "nature": "geometry",
+   "lever": "coastStep",
+   "predicate": "turnsAsBall",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1046,
+   "lines": [
+    1046
+   ],
+   "expr": "D.kind === 'E' && euclidChart === 'ring' → ringTangentW",
+   "decides": "a run on the ring is the turn its velocity makes about the middle",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "euclidChart",
+    "last pointer place"
+   ],
+   "nature": "geometry",
+   "lever": "coastStep",
+   "predicate": "isRing",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1055,
+   "lines": [
+    1055,
+    1056,
+    1115,
+    1120
+   ],
+   "expr": "Ge = E non-plane ? euclidGeom : null; sc = Ge ? (chartId === 4 ? lpScale : originScale) : scaleE",
+   "decides": "px to a unit for a run and for a two-finger slide in the flat charts",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "euclidChart",
+    "euclid chartId"
+   ],
+   "nature": "geometry",
+   "lever": "originScale",
+   "predicate": "isEuclidNonPlane",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1110,
+   "lines": [
+    1110
+   ],
+   "expr": "sc = Gs.chartId === 2 ? Gs.S : originScale",
+   "decides": "px to a unit for a two-finger slide on the sphere",
+   "when": "frame",
+   "inputs": [
+    "sphere chartId"
+   ],
+   "nature": "geometry",
+   "lever": "originScale",
+   "predicate": "isPeirce",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1116,
+   "lines": [
+    1116
+   ],
+   "expr": "Ge && Ge.chartId === 3 → onPan([0,0],[dx/ringMid, 0])",
+   "decides": "a two-finger slide on the ring moves along it only",
+   "when": "frame",
+   "inputs": [
+    "euclid chartId"
+   ],
+   "nature": "geometry",
+   "lever": "slideStep",
+   "predicate": "isRing",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1126,
+   "lines": [
+    1126
+   ],
+   "expr": "D.chart === 'uhp' → onPan([0,1],[dx/S, e^(−dy/S)])",
+   "decides": "a two-finger slide in the half-plane is one Borel step",
+   "when": "frame",
+   "inputs": [
+    "kind H",
+    "hyp chart"
+   ],
+   "nature": "geometry",
+   "lever": "slideStep",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1127,
+   "lines": [
+    1127,
+    1130
+   ],
+   "expr": "k = (D.chart === 'klein' ? 1 : 2) / Rpx; cap 3 units a frame",
+   "decides": "the same in the two discs: Klein's has half the Poincaré disc's factor",
+   "when": "frame",
+   "inputs": [
+    "hyp chart",
+    "Rpx"
+   ],
+   "nature": "geometry",
+   "lever": "slideStep",
+   "predicate": "isKlein",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1155,
+   "lines": [
+    1155,
+    1159
+   ],
+   "expr": "D.kind === 'E' && (!euclidChart || euclidChart === 'plane')",
+   "decides": "only on the flat plane is the hand told less what is still to be played of its way (so a rosette turns by exactly the angle the finger went)",
+   "when": "frame",
+   "inputs": [
+    "kind",
+    "euclidChart",
+    "pointer soft or hard",
+    "pending way"
+   ],
+   "nature": "geometry",
+   "lever": "handLag",
+   "predicate": "isEuclidPlane",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1239,
+   "lines": [
+    1239,
+    1238
+   ],
+   "expr": "wheelKind === 'H': wheelChart === 'uhp' ? one Borel step : whole-unit parts with the finger kept (acc)",
+   "decides": "one frame of a swipe being played out in the hyperbolic plane",
+   "when": "frame",
+   "inputs": [
+    "kind of the stream",
+    "chart of the stream",
+    "way fresh or straight"
+   ],
+   "nature": "geometry",
+   "lever": "wheelStep",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "line": 1254,
+   "lines": [
+    1254
+   ],
+   "expr": "(wheelKind === 'S' && wheelChart !== 'peirce') || (wheelKind === 'E' && wheelChart === 'riemann') → panMultiStep",
+   "decides": "the same on a ball: in small turns; everything else is one plain step",
+   "when": "frame",
+   "inputs": [
+    "kind of the stream",
+    "chart of the stream"
+   ],
+   "nature": "geometry",
+   "lever": "wheelStep",
+   "predicate": "turnsAsBall",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/sphere-chart.js",
+   "line": 99,
+   "lines": [
+    99,
+    100,
+    25,
+    26
+   ],
+   "expr": "subtype === 'centro' → [globe, stereo, peirce, projdisc]; 'noncentro' → [globe, stereo, peirce, lambert]",
+   "decides": "which charts a sphere offers: the projective disc only where −I is in the group, the equal-area disc only where it is not",
+   "when": "view",
+   "inputs": [
+    "sphere subtype (centro | noncentro)"
+   ],
+   "nature": "geometry",
+   "lever": "chartsAllowed",
+   "predicate": null,
+   "by": "subtype",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/sphere-chart.js",
+   "line": 105,
+   "lines": [
+    105,
+    121,
+    129,
+    138
+   ],
+   "expr": "default 'globe'",
+   "decides": "the chart a sphere opens in, and what an unknown or disallowed name becomes",
+   "when": "view",
+   "inputs": [
+    "chart name",
+    "subtype"
+   ],
+   "nature": "ui",
+   "lever": "chartDefault",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/sphere-chart.js",
+   "line": 109,
+   "lines": [
+    109
+   ],
+   "expr": "isSphereDiscChart = chart === 'globe' || chart === 'projdisc' || chart === 'lambert'",
+   "decides": "the sphere charts whose picture is a round disc. Not used in this group: page-loop.js, page-fidelity.js and fidelity-math.js ask it",
+   "when": "view",
+   "inputs": [
+    "sphereChart"
+   ],
+   "nature": "geometry",
+   "lever": "circularChart",
+   "predicate": "isSphereDiscChart",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 3
+   }
+  },
+  {
+   "file": "src/sphere-chart.js",
+   "line": 293,
+   "lines": [
+    293,
+    300,
+    304,
+    309
+   ],
+   "expr": "chartId 1 stereo: S = 0.65 Rpx, originScale S/2, rVis, zCut; 2 peirce: S = 0.39·min(W,H)/K·zoom, originScale S/√2; 3 projdisc: originScale Rpx/2, zCut 0; 4 lambert: Rpx/2, zCut −0.995; 0 globe: Rpx",
+   "decides": "each sphere chart's scale, origin scale, visible radius and cut-off",
+   "when": "view",
+   "inputs": [
+    "sphere chartId",
+    "W, H",
+    "zoom",
+    "peircePan"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/sphere-chart.js",
+   "line": 327,
+   "lines": [
+    327,
+    330,
+    333,
+    336
+   ],
+   "expr": "sphereScaleAt by G.chartId",
+   "decides": "px to a radian at a point in each sphere chart",
+   "when": "frame",
+   "inputs": [
+    "sphere chartId",
+    "point"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/sphere-chart.js",
+   "line": 349,
+   "lines": [
+    349,
+    357,
+    364,
+    372
+   ],
+   "expr": "projectSphereInto by G.chartId",
+   "decides": "a point of the sphere to the screen in each chart",
+   "when": "frame",
+   "inputs": [
+    "sphere chartId",
+    "point"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/sphere-chart.js",
+   "line": 394,
+   "lines": [
+    394,
+    401,
+    407,
+    415
+   ],
+   "expr": "unprojectSphere by G.chartId",
+   "decides": "a screen place back to the sphere in each chart",
+   "when": "event",
+   "inputs": [
+    "sphere chartId",
+    "x, y"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/sphere-chart.js",
+   "line": 436,
+   "lines": [
+    436,
+    440,
+    444
+   ],
+   "expr": "markAngleSphere: chartId 1 || 3 conformal; 4 equal-area; 2 by finite difference; 0 falls through",
+   "decides": "the screen heading of a mark in each sphere chart",
+   "when": "frame",
+   "inputs": [
+    "sphere chartId",
+    "point",
+    "frame"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/sphere-chart.js",
+   "line": 744,
+   "lines": [
+    744
+   ],
+   "expr": "useLut: () => (flag('peirce.lut') ? 1 : 0)",
+   "decides": "whether shaders read the inverse Peirce map from the baked table or work it out: a flag, asked at each use",
+   "when": "frame",
+   "inputs": [
+    "flag peirce.lut"
+   ],
+   "nature": "policy",
+   "lever": "peirceLut",
+   "predicate": null,
+   "by": "flag",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/sphere-chart.js",
+   "line": 765,
+   "lines": [
+    765,
+    786,
+    791
+   ],
+   "expr": "no EXT_color_buffer_float and no …half_float → null; RGBA16F tried first, RGBA32F (needs float + float_linear) second; incomplete → null",
+   "decides": "the format of the Peirce table's 512² render target, by what this GPU can render to",
+   "when": "load",
+   "inputs": [
+    "EXT_color_buffer_float",
+    "EXT_color_buffer_half_float",
+    "OES_texture_float_linear",
+    "framebuffer status"
+   ],
+   "nature": "capability",
+   "lever": "peirceLutFormat",
+   "predicate": null,
+   "by": "capability",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/euclid-chart.js",
+   "line": 56,
+   "lines": [
+    56,
+    57,
+    5,
+    9,
+    10
+   ],
+   "expr": "rosette → [plane, logpolar, riemann]; frieze → [plane, ring]; wallpaper → [plane, proj, riemann]",
+   "decides": "which charts a flat surface offers, and (first of the list) which it opens in",
+   "when": "view",
+   "inputs": [
+    "euclid subtype"
+   ],
+   "nature": "geometry",
+   "lever": "chartsAllowed",
+   "predicate": null,
+   "by": "subtype",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/euclid-chart.js",
+   "line": 118,
+   "lines": [
+    118,
+    119,
+    120,
+    121,
+    130,
+    131,
+    132,
+    133
+   ],
+   "expr": "name by chart; 'plane' is 'Flat strip' for a frieze",
+   "decides": "a flat chart's name in the interface, at a sentence's head and in its middle",
+   "when": "view",
+   "inputs": [
+    "euclidChart",
+    "subtype"
+   ],
+   "nature": "ui",
+   "lever": "chartName",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/euclid-chart.js",
+   "line": 215,
+   "lines": [
+    215
+   ],
+   "expr": "deg = subtype === 'rosette' ? 22 : subtype === 'frieze' ? 35 : 32",
+   "decides": "the Riemann sphere's opening tilt by kind of flat surface",
+   "when": "view",
+   "inputs": [
+    "euclid subtype"
+   ],
+   "nature": "ui",
+   "lever": "riemannDefaults",
+   "predicate": null,
+   "by": "subtype",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/euclid-chart.js",
+   "line": 277,
+   "lines": [
+    277
+   ],
+   "expr": "stereoR = subtype === 'rosette' ? 1.65 : subtype === 'frieze' ? 1.8 : 2.1 / cellScale",
+   "decides": "how much of the plane the Riemann sphere's near side holds, by kind of flat surface",
+   "when": "view",
+   "inputs": [
+    "euclid subtype",
+    "cellScale"
+   ],
+   "nature": "geometry",
+   "lever": "riemannDefaults",
+   "predicate": null,
+   "by": "subtype",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/euclid-chart.js",
+   "line": 290,
+   "lines": [
+    290,
+    291,
+    292,
+    293
+   ],
+   "expr": "originScale by chartId: scaleE | Rpx/projR | Rpx | ringMid | lpScale",
+   "decides": "px to a unit at the middle of each flat chart",
+   "when": "view",
+   "inputs": [
+    "euclid chartId",
+    "Rpx",
+    "projR",
+    "lpScale"
+   ],
+   "nature": "geometry",
+   "lever": "originScale",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/euclid-chart.js",
+   "line": 330,
+   "lines": [
+    330,
+    403,
+    490
+   ],
+   "expr": "projectEuclidInto, unprojectEuclid, mark angle: by id = G.chartId (0 to 4)",
+   "decides": "a point of the plane to the screen and back, and a heading, in each flat chart",
+   "when": "frame",
+   "inputs": [
+    "euclid chartId",
+    "point"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/euclid-chart.js",
+   "line": 537,
+   "lines": [
+    537,
+    538,
+    539,
+    540,
+    541
+   ],
+   "expr": "euclidViewRadius: 1 → min(18, 4.5 projR); 2 → min(18, 4.5 stereoR); 3 → 8.5; 4 → 3.5; 0 → half the diagonal / scaleE + 0.5",
+   "decides": "how far out the scene is built in each flat chart: caps that bound what a frame draws",
+   "when": "view",
+   "inputs": [
+    "euclid chartId",
+    "projR",
+    "stereoR",
+    "W, H",
+    "scaleE"
+   ],
+   "nature": "policy",
+   "lever": "sceneRadiusCap",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 22,
+   "lines": [
+    22
+   ],
+   "expr": "chartZoomMin = normChart(chart) === 'uhp' ? 1 : 0.35",
+   "decides": "the least zoom: 1 in the half-plane, so that its rim stays at the foot of the picture",
+   "when": "event",
+   "inputs": [
+    "hyp chart"
+   ],
+   "nature": "ui",
+   "lever": "zoomMin",
+   "predicate": "isUhp",
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 24,
+   "lines": [
+    24
+   ],
+   "expr": "normChart: 'uhp' | 1 → 'uhp'; 'klein' | 2 → 'klein'; else 'disc'",
+   "decides": "a chart name or number to one of the three names; anything unknown is the disc",
+   "when": "view",
+   "inputs": [
+    "chart name or id"
+   ],
+   "nature": "geometry",
+   "lever": "chartName",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 2
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 38,
+   "lines": [
+    38
+   ],
+   "expr": "chartOf: v === 'uhp' || 'klein' || 'disc', else 'disc'",
+   "decides": "the chart an address asks for",
+   "when": "load",
+   "inputs": [
+    "address text"
+   ],
+   "nature": "ui",
+   "lever": "chartDefault",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 126,
+   "lines": [
+    126,
+    143
+   ],
+   "expr": "chartId = uhp 1 | klein 2 | disc 0; originScale = uhp S | klein Rpx | disc Rpx/2",
+   "decides": "each hyperbolic chart's number and its px to a unit at the middle",
+   "when": "view",
+   "inputs": [
+    "hyp chart",
+    "W, H",
+    "zoom"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 151,
+   "lines": [
+    151,
+    160
+   ],
+   "expr": "projectInto by G.chartId",
+   "decides": "a point of the hyperbolic plane to the screen in each chart",
+   "when": "frame",
+   "inputs": [
+    "hyp chartId",
+    "point"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 186,
+   "lines": [
+    186,
+    189
+   ],
+   "expr": "scaleMax by G.chartId",
+   "decides": "the larger screen scale at a point in each chart",
+   "when": "frame",
+   "inputs": [
+    "hyp chartId",
+    "point"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 216,
+   "lines": [
+    216,
+    219,
+    227,
+    231,
+    238
+   ],
+   "expr": "unproject by G.chartId; outside at v ≤ 0.004 (uhp), r² ≥ 0.9998 (klein), r² ≥ 0.9985 (disc)",
+   "decides": "a screen place back to the plane, and where each chart ends",
+   "when": "event",
+   "inputs": [
+    "hyp chartId",
+    "x, y"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 246,
+   "lines": [
+    246,
+    257
+   ],
+   "expr": "projectIdeal by G.chartId",
+   "decides": "an ideal point's place and horocycle radius in each chart",
+   "when": "frame",
+   "inputs": [
+    "hyp chartId",
+    "null vector"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 275,
+   "lines": [
+    275,
+    285
+   ],
+   "expr": "markAngleChart: c === 'uhp' | 'klein' | disc",
+   "decides": "the screen heading of a mark in each chart",
+   "when": "frame",
+   "inputs": [
+    "hyp chart",
+    "uhpAngle",
+    "point"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 305,
+   "lines": [
+    305,
+    307
+   ],
+   "expr": "cornerRadius: uhp → Infinity; (klein ? 1 : 2)·atanh(r)",
+   "decides": "how far the picture's corner lies from the middle",
+   "when": "view",
+   "inputs": [
+    "hyp chartId",
+    "W, H",
+    "Rpx"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 314,
+   "lines": [
+    314,
+    322,
+    324,
+    330,
+    332,
+    338,
+    340
+   ],
+   "expr": "viewRadius: uhp min(6.6, …) at 3.2 px resolution; klein min(5.2, …); disc min(6.6, max(1.8, …))",
+   "decides": "how far out the hyperbolic scene is built: 3.2 px of resolution, capped at 6.6 (disc, half-plane) and 5.2 (Klein). The cost of every hyperbolic frame hangs on it",
+   "when": "view",
+   "inputs": [
+    "hyp chartId",
+    "W, H",
+    "S",
+    "Rpx",
+    "y0"
+   ],
+   "nature": "policy",
+   "lever": "sceneRadiusCap",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/chart.js",
+   "line": 347,
+   "lines": [
+    347,
+    351
+   ],
+   "expr": "sightOf by G.chartId",
+   "decides": "how far a weave band stays 0.6 px wide in each chart",
+   "when": "view",
+   "inputs": [
+    "hyp chartId",
+    "band half-width",
+    "S",
+    "Rpx",
+    "W"
+   ],
+   "nature": "geometry",
+   "lever": "chartGeom",
+   "predicate": null,
+   "by": "chart",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-ball-gl.js",
+   "line": 43,
+   "lines": [
+    43,
+    47,
+    48,
+    49
+   ],
+   "expr": "part = sqrt(WORK[tier] / (n·w·h)); ≥ 1 → 1; else clamp(part, 1/dpr, 0.82)",
+   "decides": "the share of the screen's resolution a moving ball picture is drawn at: a budget of pixels × moments by the page's quality level, never under one pixel to the css pixel",
+   "when": "frame",
+   "inputs": [
+    "tier (governor)",
+    "backing w·h",
+    "moments n",
+    "dpr"
+   ],
+   "nature": "policy",
+   "lever": "ballRenderScale",
+   "predicate": null,
+   "by": "tier",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-ball-gl.js",
+   "line": 37,
+   "lines": [
+    37,
+    38
+   ],
+   "expr": "TAPS = 7; MOMENT_PX = 6",
+   "decides": "the most moments an exposure of the ball is cut into, set from one device's cost (0.7 ms of an M4's card at the iPad's size): one value for all",
+   "when": "load",
+   "inputs": [],
+   "nature": "policy",
+   "lever": "ballMoments",
+   "predicate": null,
+   "by": "device",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-ball-gl.js",
+   "line": 36,
+   "lines": [
+    36
+   ],
+   "expr": "SMALL = 7, LARGE = 12 css px",
+   "decides": "from which size a scroll on the ball is read off itself and under which it is the cell’s averaged picture",
+   "when": "load",
+   "inputs": [],
+   "nature": "policy",
+   "lever": "ballScrollLod",
+   "predicate": null,
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-ball-gl.js",
+   "line": 408,
+   "lines": [
+    408,
+    454
+   ],
+   "expr": "e = getExtension('EXT_texture_filter_anisotropic'); n = min(8, MAX_TEXTURE_MAX_ANISOTROPY)",
+   "decides": "anisotropic filtering of the cell's picture where the GPU has it, at 8 at most",
+   "when": "view",
+   "inputs": [
+    "EXT_texture_filter_anisotropic",
+    "MAX_TEXTURE_MAX_ANISOTROPY_EXT"
+   ],
+   "nature": "capability",
+   "lever": "cellAnisotropy",
+   "predicate": null,
+   "by": "capability",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-ball-gl.js",
+   "line": 415,
+   "lines": [
+    415,
+    416,
+    427
+   ],
+   "expr": "getContext('webgl2', { antialias: false, preserveDrawingBuffer: true }) || return false; a program that does not link → false",
+   "decides": "no WebGL2 or no program: the ball is not drawn and clocks-view falls back to its 2D pieces",
+   "when": "load",
+   "inputs": [
+    "WebGL2 context",
+    "link status"
+   ],
+   "nature": "capability",
+   "lever": "clocksPainter",
+   "predicate": null,
+   "by": "capability",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-ball-gl.js",
+   "line": 449,
+   "lines": [
+    449,
+    450
+   ],
+   "expr": "s = 128 doubled while s < 40·cell span / reach and s < 1024",
+   "decides": "the side of the cell's picture: forty points to a scroll's reach, 128 to 1024",
+   "when": "view",
+   "inputs": [
+    "cell size",
+    "scroll reach"
+   ],
+   "nature": "policy",
+   "lever": "cellTextureSide",
+   "predicate": null,
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-ball-gl.js",
+   "line": 455,
+   "lines": [
+    455,
+    459
+   ],
+   "expr": "SRGB8_ALPHA8 tried as a render target, RGBA8 if it is not complete",
+   "decides": "the cell picture's format, by what this GPU can render to",
+   "when": "view",
+   "inputs": [
+    "framebuffer status"
+   ],
+   "nature": "capability",
+   "lever": "cellSrgbTarget",
+   "predicate": null,
+   "by": "capability",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-ball-gl.js",
+   "line": 483,
+   "lines": [
+    483,
+    484,
+    489
+   ],
+   "expr": "few = scaleOf(w, h, TAPS, dpr, 2) < 1 → make the smaller target (0.82); incomplete → never used",
+   "decides": "whether this canvas can ever need the smaller picture (asked at the lowest level, with the most moments), so that it is made with the canvas and not in a stroke",
+   "when": "view",
+   "inputs": [
+    "backing w·h",
+    "dpr",
+    "TAPS",
+    "lowest tier budget",
+    "framebuffer status"
+   ],
+   "nature": "policy",
+   "lever": "ballRenderScale",
+   "predicate": null,
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-ball-gl.js",
+   "line": 533,
+   "lines": [
+    533
+   ],
+   "expr": "part = far && small target fits ? scaleOf(w, h, n, dpr, o.tier) : 1",
+   "decides": "this frame at full or reduced resolution: only while moving, by the level and the moments of this exposure",
+   "when": "frame",
+   "inputs": [
+    "far (motion px)",
+    "tier",
+    "moments n",
+    "backing w·h",
+    "dpr"
+   ],
+   "nature": "policy",
+   "lever": "ballRenderScale",
+   "predicate": null,
+   "by": "tier",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-ball-gl.js",
+   "line": 510,
+   "lines": [
+    510,
+    516,
+    520
+   ],
+   "expr": "shutter > 0 && same size and sense; far > 1.5 px && turn < 0.7 && |log zoom| < 0.4, else no motion",
+   "decides": "whether the ball is exposed over its way: the motion setting on, a real step and not a leap",
+   "when": "frame",
+   "inputs": [
+    "shutter setting (frames)",
+    "last pose",
+    "travel px"
+   ],
+   "nature": "policy",
+   "lever": "shutterGate",
+   "predicate": null,
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-mesh-gl.js",
+   "line": 110,
+   "lines": [
+    110,
+    113
+   ],
+   "expr": "renderbufferStorageMultisample(…, 4, RGBA8, w, h); not complete → the mesh is not drawn",
+   "decides": "the mesh is drawn 4× multisampled on every device; where that buffer cannot be made the 2D painter stays",
+   "when": "view",
+   "inputs": [
+    "framebuffer status"
+   ],
+   "nature": "capability",
+   "lever": "meshMsaa",
+   "predicate": null,
+   "by": "capability",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-mesh-gl.js",
+   "line": 144,
+   "lines": [
+    144,
+    9
+   ],
+   "expr": "separateDots = !repeat && classes.length === 1 && dotList[0].length >= 4 * CLOCK_DOT_BATCH",
+   "decides": "dots go in an instanced draw of their own from 256 of them (one kind of copy, no instanced scrolls): the count his phone has in a swipe of 3333",
+   "when": "frame",
+   "inputs": [
+    "instancing on",
+    "kinds of copy",
+    "dots"
+   ],
+   "nature": "policy",
+   "lever": "dotBatch",
+   "predicate": null,
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-mesh-gl.js",
+   "line": 181,
+   "lines": [
+    181
+   ],
+   "expr": "!gl?.createVertexArray → null",
+   "decides": "no vertex arrays (not WebGL2): no mesh painter",
+   "when": "load",
+   "inputs": [
+    "WebGL2"
+   ],
+   "nature": "capability",
+   "lever": "clocksPainter",
+   "predicate": null,
+   "by": "capability",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  },
+  {
+   "file": "src/clocks-mesh-gl.js",
+   "line": 513,
+   "lines": [
+    513
+   ],
+   "expr": "cols = it.cols || (px > 160 ? 6 : px > 96 ? 4 : px > 24 ? 2 : 1)",
+   "decides": "how many strips across a band on the globe is cut into, by its size on the screen",
+   "when": "frame",
+   "inputs": [
+    "scroll px"
+   ],
+   "nature": "policy",
+   "lever": "limbBandCols",
+   "predicate": null,
+   "by": "pixels",
+   "census": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   }
+  }
+ ],
+ "plumbing": [
+  {
+   "file": "src/clocks-view.js",
+   "lines": [
+    469
+   ],
+   "what": "chart = kind === 'S' ? disc.sphereChart : '' (the name carried into prepare and its record)"
+  },
+  {
+   "file": "src/clocks-view.js",
+   "lines": [
+    483,
+    485
+   ],
+   "what": "chartKey: the three chart fields and the projection value joined into the key of the walk"
+  },
+  {
+   "file": "src/clocks-view.js",
+   "lines": [
+    1146,
+    1430
+   ],
+   "what": "dpr = canvas.width / W (the scale the canvas already has, for the kept layers and the shutter source)"
+  },
+  {
+   "file": "src/clocks-view.js",
+   "lines": [
+    1340
+   ],
+   "what": "tier: deps.getTier(), shutter: deps.shutterFrames() handed to ball.draw (page.js 1975: governor.tier, motionPacer's shutter)"
+  },
+  {
+   "file": "src/clocks-view.js",
+   "lines": [
+    1470
+   ],
+   "what": "scene: canvas size and the three chart fields joined, the key of what was rehearsed"
+  },
+  {
+   "file": "src/clocks-view.js",
+   "lines": [
+    1604
+   ],
+   "what": "state(): set.kind === 'H' picks the lift of a point for the checks"
+  },
+  {
+   "file": "src/play-controller.js",
+   "lines": [
+    392,
+    393,
+    394,
+    396
+   ],
+   "what": "playViewKey reads the three chart getters into a key"
+  },
+  {
+   "file": "src/play-controller.js",
+   "lines": [
+    434,
+    435,
+    436,
+    437
+   ],
+   "what": "goSpeed reads chartKind, sphereChart, isFluidy(), isRosette() (the decisions are lines 438 to 447)"
+  },
+  {
+   "file": "src/play-controller.js",
+   "lines": [
+    356
+   ],
+   "what": "chartKind written into playCacheKey"
+  },
+  {
+   "file": "src/play-controller.js",
+   "lines": [
+    584,
+    585,
+    656
+   ],
+   "what": "goLine and hasWarmLine read the charts and build the key"
+  },
+  {
+   "file": "src/play-controller.js",
+   "lines": [
+    837
+   ],
+   "what": "syncGo reads sphereChart"
+  },
+  {
+   "file": "src/play-controller.js",
+   "lines": [
+    1351,
+    1352,
+    1454,
+    1455
+   ],
+   "what": "chartKind and uhpAngle read at a start and at a step"
+  },
+  {
+   "file": "src/play-controller.js",
+   "lines": [
+    1388,
+    1524
+   ],
+   "what": "chartKind and uhpAngle passed to applyUhpLeadToPlay"
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "lines": [
+    19,
+    29
+   ],
+   "what": "geom, sphereGeom, euclidGeom and isPainting come in as arguments"
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "lines": [
+    704
+   ],
+   "what": "the kind and chart of a wheel stream are kept; a change of either clears the filter"
+  },
+  {
+   "file": "src/pattern-gestures.js",
+   "lines": [
+    760,
+    761,
+    768
+   ],
+   "what": "lastWheelKind = pinch ? 'pad' : wheelOf.kind(ev) (wheel-kind.js decides), shown as D.wheelKind()"
+  },
+  {
+   "file": "src/sphere-chart.js",
+   "lines": [
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    37,
+    41,
+    286,
+    320
+   ],
+   "what": "the id and name tables of the sphere charts, and the id copied into the geometry record"
+  },
+  {
+   "file": "src/euclid-chart.js",
+   "lines": [
+    13,
+    21,
+    267,
+    298
+   ],
+   "what": "the id tables of the flat charts, and the id copied into the geometry record"
+  },
+  {
+   "file": "src/chart.js",
+   "lines": [
+    8,
+    9,
+    144
+   ],
+   "what": "CHARTS, CHART_NAMES, and the id copied into the geometry record"
+  },
+  {
+   "file": "src/clocks-ball-gl.js",
+   "lines": [
+    399,
+    479,
+    535
+   ],
+   "what": "dpr and tier documented and destructured; uDpr set from the drawn scale"
+  }
+ ],
+ "predicates": [
+  {
+   "name": "isUhp",
+   "form": "kind === 'H' && chart === 'uhp' (also chartKind === 'uhp', ck === 'uhp', wheelChart === 'uhp', G.chartId === 1 of a hyperbolic geometry)",
+   "count": 22,
+   "lines": [
+    "src/clocks-view.js:480",
+    "src/clocks-view.js:569,506",
+    "src/play-controller.js:355",
+    "src/play-controller.js:395",
+    "src/play-controller.js:439,440",
+    "src/play-controller.js:459,460",
+    "src/play-controller.js:487",
+    "src/play-controller.js:603,606",
+    "src/play-controller.js:636",
+    "src/play-controller.js:909",
+    "src/play-controller.js:975",
+    "src/play-controller.js:995",
+    "src/play-controller.js:1582",
+    "src/pattern-gestures.js:181",
+    "src/pattern-gestures.js:200",
+    "src/pattern-gestures.js:253",
+    "src/pattern-gestures.js:467",
+    "src/pattern-gestures.js:711,713,719",
+    "src/pattern-gestures.js:1023",
+    "src/pattern-gestures.js:1126",
+    "src/pattern-gestures.js:1239,1238",
+    "src/chart.js:22"
+   ]
+  },
+  {
+   "name": "isPeirce",
+   "form": "kind === 'S' && sphereChart === 'peirce' (Gs.chartId === 2)",
+   "count": 10,
+   "lines": [
+    "src/clocks-view.js:120",
+    "src/clocks-view.js:1390,1392",
+    "src/play-controller.js:441,442",
+    "src/play-controller.js:453",
+    "src/play-controller.js:592",
+    "src/play-controller.js:842,843",
+    "src/pattern-gestures.js:256",
+    "src/pattern-gestures.js:321,318,322",
+    "src/pattern-gestures.js:722,728",
+    "src/pattern-gestures.js:1110"
+   ]
+  },
+  {
+   "name": "isRing",
+   "form": "kind === 'E' && euclidChart === 'ring' (Ge.chartId === 3)",
+   "count": 6,
+   "lines": [
+    "src/play-controller.js:429,428",
+    "src/pattern-gestures.js:390,408",
+    "src/pattern-gestures.js:860",
+    "src/pattern-gestures.js:1015",
+    "src/pattern-gestures.js:1046",
+    "src/pattern-gestures.js:1116"
+   ]
+  },
+  {
+   "name": "meshPainter",
+   "form": "mesh (prepare was asked for the GPU mesh painter, not the 2D one)",
+   "count": 5,
+   "lines": [
+    "src/clocks-view.js:644",
+    "src/clocks-view.js:656",
+    "src/clocks-view.js:668,673",
+    "src/clocks-view.js:731",
+    "src/clocks-view.js:807"
+   ]
+  },
+  {
+   "name": "isHypDiscLike",
+   "form": "kind === 'H' && chart !== 'uhp' (the Poincaré disc or Klein's)",
+   "count": 4,
+   "lines": [
+    "src/play-controller.js:1197",
+    "src/play-controller.js:1353",
+    "src/play-controller.js:1480",
+    "src/play-controller.js:1540"
+   ]
+  },
+  {
+   "name": "isGlobe",
+   "form": "kind === 'S' && sphereChart === 'globe'",
+   "count": 4,
+   "lines": [
+    "src/clocks-view.js:113",
+    "src/clocks-view.js:946,964",
+    "src/clocks-view.js:1478",
+    "src/clocks-view.js:1483"
+   ]
+  },
+  {
+   "name": "isEuclidNonPlane",
+   "form": "kind === 'E' && euclidChart && euclidChart !== 'plane'",
+   "count": 3,
+   "lines": [
+    "src/clocks-view.js:152",
+    "src/pattern-gestures.js:258,260,269,276,279",
+    "src/pattern-gestures.js:1055,1056,1115,1120"
+   ]
+  },
+  {
+   "name": "isRiemann",
+   "form": "kind === 'E' && euclidChart === 'riemann' (Ge.chartId === 2)",
+   "count": 3,
+   "lines": [
+    "src/clocks-view.js:154",
+    "src/clocks-view.js:481",
+    "src/clocks-view.js:1335"
+   ]
+  },
+  {
+   "name": "isKlein",
+   "form": "chart === 'klein' (G.chartId === 2 of a hyperbolic geometry)",
+   "count": 2,
+   "lines": [
+    "src/clocks-view.js:107",
+    "src/pattern-gestures.js:1127,1130"
+   ]
+  },
+  {
+   "name": "isProjdisc",
+   "form": "sphereChart === 'projdisc'",
+   "count": 2,
+   "lines": [
+    "src/clocks-view.js:123",
+    "src/clocks-view.js:1261"
+   ]
+  },
+  {
+   "name": "isLambert",
+   "form": "sphereChart === 'lambert'",
+   "count": 2,
+   "lines": [
+    "src/clocks-view.js:136,142",
+    "src/clocks-view.js:981"
+   ]
+  },
+  {
+   "name": "isSphereFlatDisc",
+   "form": "sphereChart === 'projdisc' || sphereChart === 'lambert' (clocks-view: the disc that is clipped and rimmed)",
+   "count": 2,
+   "lines": [
+    "src/clocks-view.js:987",
+    "src/clocks-view.js:1260"
+   ]
+  },
+  {
+   "name": "isSpherePointChart",
+   "form": "sphereChart === 'stereo' || 'projdisc' || 'lambert' (pattern-gestures: a drag holds the sphere's point)",
+   "count": 2,
+   "lines": [
+    "src/pattern-gestures.js:255",
+    "src/pattern-gestures.js:471,476"
+   ]
+  },
+  {
+   "name": "isEuclidPlane",
+   "form": "kind === 'E' && (!euclidChart || euclidChart === 'plane')",
+   "count": 2,
+   "lines": [
+    "src/clocks-view.js:178,183",
+    "src/pattern-gestures.js:1155,1159"
+   ]
+  },
+  {
+   "name": "isLogpolar",
+   "form": "kind === 'E' && euclidChart === 'logpolar' (Ge.chartId === 4)",
+   "count": 2,
+   "lines": [
+    "src/clocks-view.js:170",
+    "src/clocks-view.js:482"
+   ]
+  },
+  {
+   "name": "turnsAsBall",
+   "form": "(kind === 'S' && sphereChart !== 'peirce') || (kind === 'E' && euclidChart === 'riemann')",
+   "count": 2,
+   "lines": [
+    "src/pattern-gestures.js:1033,1037",
+    "src/pattern-gestures.js:1254"
+   ]
+  },
+  {
+   "name": "megapixel",
+   "form": "backing canvas width * height >= 1_000_000",
+   "count": 2,
+   "lines": [
+    "src/clocks-view.js:1421",
+    "src/clocks-view.js:1469"
+   ]
+  },
+  {
+   "name": "isStereo",
+   "form": "sphereChart === 'stereo' (in clocks-view only by elimination)",
+   "count": 1,
+   "lines": [
+    "src/clocks-view.js:150"
+   ]
+  },
+  {
+   "name": "isSphereDiscChart",
+   "form": "chart === 'globe' || 'projdisc' || 'lambert' (sphere-chart.js's export: a round picture)",
+   "count": 1,
+   "lines": [
+    "src/sphere-chart.js:109"
+   ]
+  },
+  {
+   "name": "isProjE",
+   "form": "kind === 'E' && euclidChart === 'proj' (Ge.chartId === 1)",
+   "count": 1,
+   "lines": [
+    "src/clocks-view.js:172"
+   ]
+  },
+  {
+   "name": "rollsUnderZoom",
+   "form": "(H && chart !== 'uhp') || (S && sphereChart !== 'peirce') || (E && (proj || riemann))",
+   "count": 1,
+   "lines": [
+    "src/pattern-gestures.js:837"
+   ]
+  },
+  {
+   "name": "softPointer",
+   "form": "pointerType === 'touch' || pointerType === 'pen'",
+   "count": 1,
+   "lines": [
+    "src/pattern-gestures.js:317,305,380,552"
+   ]
+  },
+  {
+   "name": "mouseWheel",
+   "form": "lastWheelKind === 'mouse'",
+   "count": 1,
+   "lines": [
+    "src/pattern-gestures.js:782,784,816,817"
+   ]
+  },
+  {
+   "name": "dprCap2",
+   "form": "Math.min(2, window.devicePixelRatio || 1)",
+   "count": 1,
+   "lines": [
+    "src/clocks-view.js:1323,1339"
+   ]
+  }
+ ],
+ "levers": [
+  {
+   "name": "chartGeom",
+   "decides": "how each chart puts a point on the screen and takes it back: project, unproject, scale, mark heading, corner and sight",
+   "scope": "view",
+   "sites": 14,
+   "where": [
+    "src/sphere-chart.js:293",
+    "src/sphere-chart.js:327",
+    "src/sphere-chart.js:349",
+    "src/sphere-chart.js:394",
+    "src/sphere-chart.js:436",
+    "src/euclid-chart.js:330",
+    "src/chart.js:126",
+    "src/chart.js:151",
+    "src/chart.js:186",
+    "src/chart.js:216",
+    "src/chart.js:246",
+    "src/chart.js:275",
+    "src/chart.js:305",
+    "src/chart.js:347"
+   ]
+  },
+  {
+   "name": "chartCarrier",
+   "decides": "the Clocks' own record of a chart: put(), pieces, limb, peirce, period, rigid, reach. Every later branch of clocks-view reads these fields, not the chart's name",
+   "scope": "view",
+   "sites": 9,
+   "where": [
+    "src/clocks-view.js:113",
+    "src/clocks-view.js:120",
+    "src/clocks-view.js:123",
+    "src/clocks-view.js:136",
+    "src/clocks-view.js:150",
+    "src/clocks-view.js:152",
+    "src/clocks-view.js:154",
+    "src/clocks-view.js:170",
+    "src/clocks-view.js:178"
+   ],
+   "valuesByClass": {
+    "globe": "pieces, limb",
+    "peirce": "pieces, tiles",
+    "projdisc": "pieces, limb",
+    "lambert": "pieces, limb (clip only)",
+    "stereo": "pieces",
+    "riemann": "pieces, limb",
+    "logpolar": "period",
+    "proj": "own reach",
+    "plane": "rigid",
+    "disc, uhp, klein": "whole"
+   }
+  },
+  {
+   "name": "dragCoord",
+   "decides": "what a pointer position is to a drag in each chart (a chart coordinate, a point of the sphere, an angle)",
+   "scope": "view",
+   "sites": 8,
+   "where": [
+    "src/pattern-gestures.js:181",
+    "src/pattern-gestures.js:200",
+    "src/pattern-gestures.js:253",
+    "src/pattern-gestures.js:255",
+    "src/pattern-gestures.js:256",
+    "src/pattern-gestures.js:258",
+    "src/pattern-gestures.js:390",
+    "src/pattern-gestures.js:860"
+   ]
+  },
+  {
+   "name": "clocksPainter",
+   "decides": "which of four painters draws the Clocks: 2D paths, the GPU mesh, GPU instances, the per-pixel ball",
+   "scope": "frame",
+   "sites": 6,
+   "where": [
+    "src/clocks-view.js:474",
+    "src/clocks-view.js:644",
+    "src/clocks-view.js:668",
+    "src/clocks-view.js:1335",
+    "src/clocks-ball-gl.js:415",
+    "src/clocks-mesh-gl.js:181"
+   ],
+   "valuesByClass": {
+    "E riemann + WebGL2": "ball",
+    "flat plane + mesh": "instances",
+    "sphere, H, plane, in a shutter": "mesh",
+    "else": "2D paths"
+   }
+  },
+  {
+   "name": "playLine",
+   "decides": "which line Play takes: Peirce's slide, the half-plane's upright line or cusp descent, the discs' shortest cusp-safe line",
+   "scope": "view",
+   "sites": 6,
+   "where": [
+    "src/play-controller.js:453",
+    "src/play-controller.js:459",
+    "src/play-controller.js:592",
+    "src/play-controller.js:603",
+    "src/play-controller.js:636",
+    "src/play-controller.js:1582"
+   ]
+  },
+  {
+   "name": "warmAtRest",
+   "decides": "which views rehearse their moving picture while at rest, and by which path",
+   "scope": "view",
+   "sites": 4,
+   "where": [
+    "src/clocks-view.js:1465",
+    "src/clocks-view.js:1469",
+    "src/clocks-view.js:1478",
+    "src/clocks-view.js:1483"
+   ],
+   "valuesByClass": {
+    "sphere under 1 MP": "shutter programs only (upload path on the globe)",
+    "sphere from 1 MP": "shutter + mesh rehearsal",
+    "H, flat plane, bare picture": "mesh target + rehearsal",
+    "else": "none"
+   }
+  },
+  {
+   "name": "playSpeedFactor",
+   "decides": "Play's pace as a multiple of PLAY.V, by chart and by print",
+   "scope": "view",
+   "sites": 4,
+   "where": [
+    "src/play-controller.js:429",
+    "src/play-controller.js:439",
+    "src/play-controller.js:441",
+    "src/play-controller.js:445"
+   ],
+   "valuesByClass": {
+    "uhp": 0.45,
+    "peirce, fluid print": 1.6,
+    "peirce, other prints": 0.9,
+    "rosette": 1,
+    "flat surface, fluid print": 2,
+    "else": 1,
+    "frieze on its ring": "× RING_KAPPA·0.5"
+   }
+  },
+  {
+   "name": "originScale",
+   "decides": "px to a model unit at the middle of each chart",
+   "scope": "view",
+   "sites": 4,
+   "where": [
+    "src/pattern-gestures.js:321",
+    "src/pattern-gestures.js:1055",
+    "src/pattern-gestures.js:1110",
+    "src/euclid-chart.js:290"
+   ],
+   "valuesByClass": {
+    "disc": "Rpx/2",
+    "klein": "Rpx",
+    "uhp": "S",
+    "globe": "Rpx",
+    "stereo": "S/2",
+    "peirce": "S/√2 (gestures use S)",
+    "projdisc": "Rpx/2",
+    "lambert": "Rpx/2",
+    "plane": "scaleE",
+    "proj": "Rpx/projR",
+    "riemann": "Rpx",
+    "ring": "ringMid",
+    "logpolar": "lpScale"
+   }
+  },
+  {
+   "name": "coastStep",
+   "decides": "how one frame of a run after release is carried out in each chart",
+   "scope": "frame",
+   "sites": 4,
+   "where": [
+    "src/pattern-gestures.js:1015",
+    "src/pattern-gestures.js:1023",
+    "src/pattern-gestures.js:1033",
+    "src/pattern-gestures.js:1046"
+   ]
+  },
+  {
+   "name": "walkCacheKey",
+   "decides": "which camera value besides the model matrix makes the walk of copies stale",
+   "scope": "view",
+   "sites": 3,
+   "where": [
+    "src/clocks-view.js:480",
+    "src/clocks-view.js:481",
+    "src/clocks-view.js:482"
+   ],
+   "valuesByClass": {
+    "uhp": "uhpAngle",
+    "riemann": "riemannView",
+    "logpolar": "lpPanY",
+    "else": "none"
+   }
+  },
+  {
+   "name": "playCacheKey",
+   "decides": "what Play's cached line is keyed by",
+   "scope": "view",
+   "sites": 3,
+   "where": [
+    "src/play-controller.js:355",
+    "src/play-controller.js:395",
+    "src/play-controller.js:579"
+   ]
+  },
+  {
+   "name": "uhpLead",
+   "decides": "the half-plane's approach before a slide, and its cusp descent",
+   "scope": "event",
+   "sites": 3,
+   "where": [
+    "src/play-controller.js:909",
+    "src/play-controller.js:975",
+    "src/play-controller.js:995"
+   ]
+  },
+  {
+   "name": "motionWatchAngle",
+   "decides": "the angle the play-motion record is given",
+   "scope": "event",
+   "sites": 3,
+   "where": [
+    "src/play-controller.js:1258",
+    "src/play-controller.js:1389",
+    "src/play-controller.js:1472"
+   ]
+  },
+  {
+   "name": "swipeScale",
+   "decides": "px of a two-finger slide to model units, and the cap on one event",
+   "scope": "view",
+   "sites": 3,
+   "where": [
+    "src/pattern-gestures.js:711",
+    "src/pattern-gestures.js:722",
+    "src/pattern-gestures.js:732"
+   ],
+   "valuesByClass": {
+    "disc": "2/Rpx, cap 12",
+    "klein": "1/Rpx, cap 12",
+    "uhp": "1/S, cap 12",
+    "peirce": "1/S, no cap",
+    "other sphere": "1/originScale, cap 6",
+    "proj": "1/originScale, cap 12",
+    "riemann": "1/originScale, cap 6",
+    "ring": "1/ringMid, x only",
+    "logpolar": "1/lpScale",
+    "plane": "1/scaleE"
+   }
+  },
+  {
+   "name": "slideStep",
+   "decides": "how a two-finger slide is carried out in each chart",
+   "scope": "frame",
+   "sites": 3,
+   "where": [
+    "src/pattern-gestures.js:1116",
+    "src/pattern-gestures.js:1126",
+    "src/pattern-gestures.js:1127"
+   ],
+   "valuesByClass": {
+    "uhp": "one Borel step",
+    "disc": "2/Rpx, 3 units a frame at most",
+    "klein": "1/Rpx, 3 units at most",
+    "ring": "along the ring only"
+   }
+  },
+  {
+   "name": "ballRenderScale",
+   "decides": "the resolution of a moving ball picture",
+   "scope": "frame",
+   "sites": 3,
+   "where": [
+    "src/clocks-ball-gl.js:43",
+    "src/clocks-ball-gl.js:483",
+    "src/clocks-ball-gl.js:533"
+   ],
+   "valuesByClass": {
+    "tier 0": "16e6 px·moments",
+    "tier 1": "9.6e6",
+    "tier 2": "5.6e6",
+    "floor": "1/dpr",
+    "first step down": 0.82
+   }
+  },
+  {
+   "name": "copyReachPx",
+   "decides": "how far a scroll may reach on the screen beyond its own place, in Klein's disc (its larger scale grows by √z) against the disc and half-plane",
+   "scope": "frame",
+   "sites": 2,
+   "where": [
+    "src/clocks-view.js:107",
+    "src/clocks-view.js:172"
+   ]
+  },
+  {
+   "name": "rewalkRule",
+   "decides": "when the walk of copies is made again while the picture moves",
+   "scope": "frame",
+   "sites": 2,
+   "where": [
+    "src/clocks-view.js:501",
+    "src/clocks-view.js:569"
+   ],
+   "valuesByClass": {
+    "disc": "camera travel ≥ acosh(DISC_REWALK_Z), or 140 px",
+    "uhp": "a viewport corner within half the margin",
+    "else": "the middle moved 70 px"
+   }
+  },
+  {
+   "name": "copyBudget",
+   "decides": "how many copies the Clocks walk and the least size drawn",
+   "scope": "load",
+   "sites": 2,
+   "where": [
+    "src/clocks-view.js:568",
+    "src/clocks-view.js:40"
+   ],
+   "valuesByClass": {
+    "all": "MOST 2400, LEAST_PX 0.5, WALK_PAD 140"
+   }
+  },
+  {
+   "name": "scrollLod",
+   "decides": "a scroll's outline fineness",
+   "scope": "frame",
+   "sites": 2,
+   "where": [
+    "src/clocks-view.js:731",
+    "src/clocks-view.js:807"
+   ],
+   "valuesByClass": {
+    "2D whole": "by size (72 to 12 points)",
+    "mesh whole, over 240 px": "finest",
+    "pieces, over 240 px": "finest",
+    "mesh, sphere, reach ≥ 0.45, over 80 px": "finest"
+   }
+  },
+  {
+   "name": "discRim",
+   "decides": "the disc's rim over the scrolls",
+   "scope": "view",
+   "sites": 2,
+   "where": [
+    "src/clocks-view.js:1260",
+    "src/clocks-view.js:1261"
+   ],
+   "valuesByClass": {
+    "projdisc": "antipodal rim",
+    "lambert": "plain rim"
+   }
+  },
+  {
+   "name": "sphereShutterMode",
+   "decides": "the sphere shutter's mode by chart",
+   "scope": "view",
+   "sites": 2,
+   "where": [
+    "src/clocks-view.js:1390",
+    "src/clocks-view.js:1397"
+   ],
+   "valuesByClass": {
+    "globe": 0,
+    "stereo": 1,
+    "peirce": "2 (slide only)",
+    "projdisc": 3,
+    "lambert": 4
+   }
+  },
+  {
+   "name": "shutterGate",
+   "decides": "from how much travel a frame is blurred",
+   "scope": "frame",
+   "sites": 2,
+   "where": [
+    "src/clocks-view.js:1402",
+    "src/clocks-ball-gl.js:510"
+   ],
+   "valuesByClass": {
+    "no blur under": "1.5 px",
+    "whole blur from": "3 px"
+   }
+  },
+  {
+   "name": "dotBatch",
+   "decides": "from how many dots they get a draw of their own",
+   "scope": "frame",
+   "sites": 2,
+   "where": [
+    "src/clocks-view.js:1485",
+    "src/clocks-mesh-gl.js:144"
+   ],
+   "valuesByClass": {
+    "all": 256
+   }
+  },
+  {
+   "name": "cuspAvoid",
+   "decides": "turning a slide away from a cusp in the disc and Klein's disc",
+   "scope": "frame",
+   "sites": 2,
+   "where": [
+    "src/play-controller.js:1353",
+    "src/play-controller.js:1540"
+   ]
+  },
+  {
+   "name": "chartGeomFallback",
+   "decides": "the gestures' stand-in chart geometry",
+   "scope": "event",
+   "sites": 2,
+   "where": [
+    "src/pattern-gestures.js:238",
+    "src/pattern-gestures.js:244"
+   ]
+  },
+  {
+   "name": "pointerPaints",
+   "decides": "whether a pointer paints or holds the picture",
+   "scope": "event",
+   "sites": 2,
+   "where": [
+    "src/pattern-gestures.js:298",
+    "src/pattern-gestures.js:300"
+   ]
+  },
+  {
+   "name": "flingGain",
+   "decides": "the gain on a mouse fling's speed",
+   "scope": "view",
+   "sites": 2,
+   "where": [
+    "src/pattern-gestures.js:467",
+    "src/pattern-gestures.js:471"
+   ],
+   "valuesByClass": {
+    "uhp": "clamp(dHyp/dScr, 0.4, 2.5)",
+    "disc, klein": "clamp(…, 1, 2.5)",
+    "stereo, projdisc, lambert": "clamp(dS/dScr, 0.35, 2.5)",
+    "else": 1
+   }
+  },
+  {
+   "name": "wheelStep",
+   "decides": "how one frame of a swipe being played out is carried out in each chart",
+   "scope": "frame",
+   "sites": 2,
+   "where": [
+    "src/pattern-gestures.js:1239",
+    "src/pattern-gestures.js:1254"
+   ]
+  },
+  {
+   "name": "chartsAllowed",
+   "decides": "which charts a surface offers",
+   "scope": "view",
+   "sites": 2,
+   "where": [
+    "src/sphere-chart.js:99",
+    "src/euclid-chart.js:56"
+   ],
+   "valuesByClass": {
+    "sphere, centro": "globe, stereo, peirce, projdisc",
+    "sphere, noncentro": "globe, stereo, peirce, lambert",
+    "wallpaper": "plane, proj, riemann",
+    "frieze": "plane, ring",
+    "rosette": "plane, logpolar, riemann",
+    "hyperbolic": "disc, uhp, klein"
+   }
+  },
+  {
+   "name": "chartDefault",
+   "decides": "the chart a surface opens in",
+   "scope": "view",
+   "sites": 2,
+   "where": [
+    "src/sphere-chart.js:105",
+    "src/chart.js:38"
+   ],
+   "valuesByClass": {
+    "hyperbolic": "disc",
+    "sphere": "globe",
+    "flat": "plane"
+   }
+  },
+  {
+   "name": "chartName",
+   "decides": "a chart's name, in code and in the interface",
+   "scope": "view",
+   "sites": 2,
+   "where": [
+    "src/euclid-chart.js:118",
+    "src/chart.js:24"
+   ]
+  },
+  {
+   "name": "riemannDefaults",
+   "decides": "the Riemann sphere's opening tilt and reach, by kind of flat surface",
+   "scope": "view",
+   "sites": 2,
+   "where": [
+    "src/euclid-chart.js:215",
+    "src/euclid-chart.js:277"
+   ],
+   "valuesByClass": {
+    "rosette": "22°, stereoR 1.65",
+    "frieze": "35°, 1.8",
+    "wallpaper": "32°, 2.1/cellScale"
+   }
+  },
+  {
+   "name": "sceneRadiusCap",
+   "decides": "how far out the scene is built in each chart",
+   "scope": "view",
+   "sites": 2,
+   "where": [
+    "src/euclid-chart.js:537",
+    "src/chart.js:314"
+   ],
+   "valuesByClass": {
+    "disc": 6.6,
+    "uhp": 6.6,
+    "klein": 5.2,
+    "proj": "min(18, 4.5 projR)",
+    "riemann": "min(18, 4.5 stereoR)",
+    "ring": 8.5,
+    "logpolar": 3.5,
+    "plane": "the picture’s half diagonal"
+   }
+  },
+  {
+   "name": "clockInstancing",
+   "decides": "on the flat plane under the mesh painter every copy of a kind is one GPU instance of one scroll (a pose each), not its own outline",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/clocks-view.js:656"
+   ]
+  },
+  {
+   "name": "scrollFit",
+   "decides": "a scroll under 48 px is carried by a second-order map through six places instead of point by point, except in the log-polar strip",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/clocks-view.js:733"
+   ]
+  },
+  {
+   "name": "limbGeometry3d",
+   "decides": "on the globe under the mesh painter the outline is also kept in 3D, so the limb cuts triangles exactly; used when part is hidden or the scroll is large",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/clocks-view.js:946"
+   ]
+  },
+  {
+   "name": "limbLadder",
+   "decides": "charts with a hidden side (globe, projdisc, Riemann) lay a scroll as one ladder with its hidden stretch along the limb; lambert has a limb circle but hides nothing, so it goes by pieces",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/clocks-view.js:961"
+   ]
+  },
+  {
+   "name": "tearLimitPx",
+   "decides": "the side over which a piece counts as torn",
+   "scope": "view",
+   "sites": 1,
+   "where": [
+    "src/clocks-view.js:981"
+   ],
+   "valuesByClass": {
+    "lambert": "0.65 limb.R",
+    "else": "4·max(W, H)"
+   }
+  },
+  {
+   "name": "discClip",
+   "decides": "clipping the painting to a disc",
+   "scope": "view",
+   "sites": 1,
+   "where": [
+    "src/clocks-view.js:987"
+   ],
+   "valuesByClass": {
+    "projdisc, lambert": "clipped",
+    "else": "not"
+   }
+  },
+  {
+   "name": "keptLayers",
+   "decides": "while the picture stands, the empty scrolls and the outlines are drawn once into two kept canvases and laid down each frame (his note of the Clocks jerking on his phone)",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/clocks-view.js:1145"
+   ]
+  },
+  {
+   "name": "canvasDprCap",
+   "decides": "the Clocks canvases' backing scale",
+   "scope": "load",
+   "sites": 1,
+   "where": [
+    "src/clocks-view.js:1323"
+   ],
+   "valuesByClass": {
+    "all": "min(2, devicePixelRatio)"
+   }
+  },
+  {
+   "name": "shutterTravelScale",
+   "decides": "px a radian of turn, for the shutter",
+   "scope": "view",
+   "sites": 1,
+   "where": [
+    "src/clocks-view.js:1400"
+   ],
+   "valuesByClass": {
+    "globe": "Rpx",
+    "projdisc, lambert": "Rpx/2",
+    "stereo": "S",
+    "peirce": "S · slide"
+   }
+  },
+  {
+   "name": "shutterTaps",
+   "decides": "the sphere shutter's taps",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/clocks-view.js:1411"
+   ],
+   "valuesByClass": {
+    "stereo": "travel·(1+rVis²)/2",
+    "projdisc": "2·travel",
+    "else": "travel",
+    "spacing": "0.75 px",
+    "range": "6 to 96"
+   }
+  },
+  {
+   "name": "shutterSource",
+   "decides": "where the sphere shutter's picture comes from",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/clocks-view.js:1421"
+   ],
+   "valuesByClass": {
+    "backing canvas ≥ 1 MP": "mesh drawn into the shutter",
+    "under 1 MP": "2D canvas painted and uploaded"
+   }
+  },
+  {
+   "name": "playPathCan",
+   "decides": "what Play's path may offer (pace, sense, direction: pathCan in play-path.js) is told whether the view is the half-plane",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "src/play-controller.js:487"
+   ]
+  },
+  {
+   "name": "goButtonLabel",
+   "decides": "the Play button's label and title: map slides / globe turns / rosette turns / pattern slides",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "src/play-controller.js:842"
+   ]
+  },
+  {
+   "name": "rideWithHand",
+   "decides": "the slide's line rides along with the hand only in the disc and Klein's disc",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/play-controller.js:1197"
+   ]
+  },
+  {
+   "name": "printPause",
+   "decides": "Space pauses the print itself only where the print is animated (Clocks, or a running fluid: page.js 1372 decides)",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "src/play-controller.js:1306"
+   ]
+  },
+  {
+   "name": "keepLineAfterHand",
+   "decides": "after a hand, the disc and Klein's disc keep the line the slide was on (his note: zoom should not change direction) and re-check it against cusps",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/play-controller.js:1480"
+   ]
+  },
+  {
+   "name": "keepSense",
+   "decides": "a line chosen anew goes the way the picture was going, except in the half-plane; no kind check, so on a flat surface or a sphere this follows whatever the hyperbolic chart setting was left at",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/play-controller.js:1490"
+   ]
+  },
+  {
+   "name": "flingAllowed",
+   "decides": "under the system's reduced-motion setting a release leaves no run and two fingers no run either; read once when the gestures are attached",
+   "scope": "load",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:43"
+   ]
+  },
+  {
+   "name": "activeChart",
+   "decides": "the chart that is up, whichever of the three fields holds it, with each default",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:250"
+   ]
+  },
+  {
+   "name": "pointerAccepted",
+   "decides": "on a surface of kind 'B' only a finger's touch is taken (a mouse and a pen are left to the page)",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:289"
+   ]
+  },
+  {
+   "name": "dragFilter",
+   "decides": "whether a drag goes through the swipe's filter",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:317"
+   ],
+   "valuesByClass": {
+    "touch, pen": "filtered (soft)",
+    "mouse": "exact steps, coalesced by frame"
+   }
+  },
+  {
+   "name": "tapTolerance",
+   "decides": "a pen's tap tolerance goes by displacement, a finger's and a mouse's by the way gone (the pen trembles)",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:361"
+   ]
+  },
+  {
+   "name": "frameMsSeed",
+   "decides": "the frame time assumed before one is measured",
+   "scope": "load",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:587"
+   ],
+   "valuesByClass": {
+    "all": "8.3333 ms"
+   }
+  },
+  {
+   "name": "wheelRoute",
+   "decides": "what a wheel event does",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:782"
+   ],
+   "valuesByClass": {
+    "mouse": "zoom",
+    "trackpad slide": "slide",
+    "pinch, ctrl/alt/meta": "zoom",
+    "shift": "turn"
+   }
+  },
+  {
+   "name": "wheelUnit",
+   "decides": "px for a wheel's line and page units",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:803"
+   ],
+   "valuesByClass": {
+    "turn, zoom": "line 16, page 120",
+    "slide": "line 30, page 300"
+   }
+  },
+  {
+   "name": "wheelZoomGain",
+   "decides": "how much a wheel event zooms, by what made it",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:827"
+   ]
+  },
+  {
+   "name": "zoomAnchor",
+   "decides": "where a mouse wheel's zoom is anchored",
+   "scope": "view",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:837"
+   ],
+   "valuesByClass": {
+    "disc, klein, sphere but peirce, proj, riemann": "the middle of the pane",
+    "else": "the pointer"
+   }
+  },
+  {
+   "name": "trackpadTwist",
+   "decides": "a trackpad's twist and pinch as Safari tells them; other browsers get Shift + slide for a turn. Decided by which events arrive, with no test of the browser's name",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:898"
+   ]
+  },
+  {
+   "name": "handLag",
+   "decides": "only on the flat plane is the hand told less what is still to be played of its way (so a rosette turns by exactly the angle the finger went)",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/pattern-gestures.js:1155"
+   ]
+  },
+  {
+   "name": "circularChart",
+   "decides": "the sphere charts whose picture is a round disc. Not used in this group: page-loop.js, page-fidelity.js and fidelity-math.js ask it",
+   "scope": "view",
+   "sites": 1,
+   "where": [
+    "src/sphere-chart.js:109"
+   ]
+  },
+  {
+   "name": "peirceLut",
+   "decides": "whether shaders read the inverse Peirce map from the baked table or work it out: a flag, asked at each use",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/sphere-chart.js:744"
+   ]
+  },
+  {
+   "name": "peirceLutFormat",
+   "decides": "the format of the Peirce table's 512² render target, by what this GPU can render to",
+   "scope": "load",
+   "sites": 1,
+   "where": [
+    "src/sphere-chart.js:765"
+   ]
+  },
+  {
+   "name": "zoomMin",
+   "decides": "the least zoom",
+   "scope": "view",
+   "sites": 1,
+   "where": [
+    "src/chart.js:22"
+   ],
+   "valuesByClass": {
+    "uhp": 1,
+    "disc, klein": 0.35
+   }
+  },
+  {
+   "name": "ballMoments",
+   "decides": "the ball exposure's moments",
+   "scope": "load",
+   "sites": 1,
+   "where": [
+    "src/clocks-ball-gl.js:37"
+   ],
+   "valuesByClass": {
+    "all": "TAPS 7, MOMENT_PX 6"
+   }
+  },
+  {
+   "name": "ballScrollLod",
+   "decides": "from which size a scroll on the ball is read off itself and under which it is the cell’s averaged picture",
+   "scope": "load",
+   "sites": 1,
+   "where": [
+    "src/clocks-ball-gl.js:36"
+   ]
+  },
+  {
+   "name": "cellAnisotropy",
+   "decides": "anisotropic filtering of the cell's picture where the GPU has it, at 8 at most",
+   "scope": "view",
+   "sites": 1,
+   "where": [
+    "src/clocks-ball-gl.js:408"
+   ]
+  },
+  {
+   "name": "cellTextureSide",
+   "decides": "the side of the cell's picture: forty points to a scroll's reach, 128 to 1024",
+   "scope": "view",
+   "sites": 1,
+   "where": [
+    "src/clocks-ball-gl.js:449"
+   ]
+  },
+  {
+   "name": "cellSrgbTarget",
+   "decides": "the cell picture's format, by what this GPU can render to",
+   "scope": "view",
+   "sites": 1,
+   "where": [
+    "src/clocks-ball-gl.js:455"
+   ]
+  },
+  {
+   "name": "meshMsaa",
+   "decides": "the mesh painter's multisampling",
+   "scope": "load",
+   "sites": 1,
+   "where": [
+    "src/clocks-mesh-gl.js:110"
+   ],
+   "valuesByClass": {
+    "all": 4
+   }
+  },
+  {
+   "name": "limbBandCols",
+   "decides": "strips across a band on the globe",
+   "scope": "frame",
+   "sites": 1,
+   "where": [
+    "src/clocks-mesh-gl.js:513"
+   ],
+   "valuesByClass": {
+    "over 160 px": 6,
+    "over 96": 4,
+    "over 24": 2,
+    "else": 1
+   }
+  }
+ ],
+ "notes": [
+  "Read at commit df5c945 (main). The census patterns find 51 hits in these eight files, all by chart: clocks-view 20, play-controller 16, pattern-gestures 10, sphere-chart 3, chart 2, the other three 0. No hit by print and none by device.",
+  "The census under-counts this group. The same decisions are written in forms its pattern does not see: sphereChart and euclidChart compared with a name (capital C), G.chartId (or id) compared with a number (77 such compares: euclid-chart 23, sphere-chart 20, pattern-gestures 16, chart 14, clocks-view 4), ck / c / sc / v compared with a name, and shutter mode numbers. Each site's `census` field says how many census hits fall on its lines.",
+  "Decisions by the surface's kind alone (kind === 'H' | 'E' | 'S' | 'B') are not listed as sites unless they choose between charts: clocks-view.js 36, play-controller.js 64, pattern-gestures.js 49, sphere-chart.js 1, euclid-chart.js 1, chart.js 1, clocks-ball-gl.js 1, clocks-mesh-gl.js 0.",
+  "clocks-view.js already has the shape the plan asks for, in small: carrier() turns the chart into a record (pieces, limb, peirce, period, rigid, reach), and lines 474 to 990 read those fields 36 times (C.period 18, peirce 6, limb 4, C.pieces 3, laid.instances 3, C.rigid 2) without naming a chart. The names come back only at 946, 961, 981, 987, 1260, 1261 and in the shutter (1390 to 1413).",
+  "Print decisions here go through three predicates the page hands in: deps.isFluidy() (play-controller 436: Play's pace), deps.isAnimatedPrint() (1306: Space pauses the print) and isPainting() (pattern-gestures 298: a pointer paints). clocks-view is itself the Clocks and Scrolls print and never asks which.",
+  "Device decisions here name no device. They are a pixel count (1 MP of backing canvas: clocks-view 1421, 1469), the pixel ratio capped at 2 (1323, 1339), the governor's level (clocks-ball-gl 48, 533), the pointer's type, the wheel's kind, reduced motion, and what the GPU answers (float targets, sRGB target, anisotropy, 4× multisample, WebGL2).",
+  "Contradictory, by reading (nothing was run): (1) three predicates for 'a disc chart of the sphere' with three memberships: sphere-chart 109 globe|projdisc|lambert, clocks-view 987 and 1260 projdisc|lambert, pattern-gestures 255 and 471 stereo|projdisc|lambert. (2) play-controller 1258, 1389, 1472 and 1490 test chartKind against 'uhp' with no test of the surface's kind; chartKind is the hyperbolic chart setting (page.js 520, 604) and stays while a flat surface or a sphere is up, so there the choice follows a setting that is not in view. (3) pattern-gestures uses 16/120 px for a wheel's line and page units when turning or zooming and 30/300 when sliding. (4) peirce's originScale is S/√2 in sphere-chart 303, and the gestures use S (318 to 321, 722, 1110).",
+  "Redundant or not reached: clocks-view 1397 derives the shutter's mode from chart names and gets exactly G.chartId; pattern-gestures 237 to 249 writes both chart id tables again as a stand-in that the page never reaches (disc.js 1081 and 1082 always pass the real geometry; the unit tests reach it); chart.js 24 accepts the numbers 1 and 2 as chart names (callers found pass names; not traced further); the megapixel split and the dpr cap are each written twice.",
+  "Not tried: no test, build or browser was run for this inventory; whether the kind-less chartKind tests change anything a user sees was not reproduced."
+ ]
+}

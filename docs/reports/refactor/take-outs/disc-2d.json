@@ -1,0 +1,266 @@
+{
+ "part": "The disc, its tiler and 2D painting",
+ "file": "scratchpad/takeout/disc-2d.json",
+ "items": [
+  {
+   "id": "disc-01-draw-split",
+   "title": "D.draw (560 lines) writes about 20 of createDisc's 27 let statements; split it along eight seams, the pure one first",
+   "kind": "split",
+   "where": "src/disc.js:509-1068 (D.draw); the closure's lets at src/disc.js:63-88, 171-172, 391, 442-462",
+   "files": [
+    "src/disc.js",
+    "src/disc-paint-sphere.js",
+    "src/euclid-draw.js",
+    "test/zoom-render.test.js"
+   ],
+   "lines": 0,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Read on main df5c945: D.draw is 509-1068, unchanged in shape since the audit. Seams of today: (a) 509-545 the chart options and a frame record (G, chart, uhpAngle, isUhp/isKlein/isDisc, palette, marksOff, lod, drsTier, effMotion); (b) 547-558 kind B; (c) 561-638 kind S, 78 lines, already ends in spherePainter calls; (d) 671-782 the projected Euclidean charts, 112 lines; (e) 784-881 the choice of GL painter (domain-gl, chain-gl, the under-mesh blur), returns usedGL/glWeave/glCommas/glInfo; (f) 883-946 the half-plane's collar radii: reads o, sc, byF, n, RIB, usedGL and writes only a WeakMap and setUhpCollarForTiles, so it is a pure helper today (64 lines, the safest first cut); (g) 948-1009 mark stats and the rim-only fast path; (h) 1010-1067 the 2D path and its blur. What each branch writes is the same small set: lastRenderPath, lastPatScale, c2RimKey, lastDomainOpts/Info, lastUsedRimOnly, lastUnblurredMarks, shownRef, markStats, pendingMarkStats, commaStats, tags, ctx: one state object.",
+   "risk": "The order of chainGL.setVisible, resetBaseCtx and the c2RimKey writes decides whether #c2 is cleared in a frame: keep it line for line. test/zoom-render.test.js:444-456 asserts six literal strings of disc.js ('D.zoom.toFixed(4)', 'G.SBase || G.S', '(poly.wmax || 11) * Math.max(1, D.zoom)' ...): it fails on any move of those lines and checks no behaviour, so it is replaced first (item disc-14). To check after each cut: test/zoom-render, test/chain-gl, test/scrolls-and-black, and the ratchet sections that count #c2 clears and render paths, at H disc/uhp/klein, E plane/ring/proj, S globe/projdisc."
+  },
+  {
+   "id": "disc-02-dead-api",
+   "title": "Four disc members nothing calls: setDomainGLPass (with customDomainGL), invalidateDomainGL, renderDomainGL, D.apply; then the pass's invalidateCache",
+   "kind": "delete",
+   "where": "src/disc.js:86, 90, 1087-1091, 1163-1165, 1168, 1292; src/domain-gl.js:2210",
+   "files": [
+    "src/disc.js",
+    "src/domain-gl.js"
+   ],
+   "lines": 12,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "grep -rn 'setDomainGLPass|invalidateDomainGL|renderDomainGL|customDomainGL' over src, tools, test, cards, data, collector: only their definitions in src/disc.js. A scan of every '.apply' member access outside vendor (src, tools, test) finds Function.apply calls and HY.apply/HYP.apply, where HY is the hyp.js module (tools/check.mjs:39, tools/fluid-faithfulness.mjs:423): none on a disc. customDomainGL is only ever set by setDomainGLPass, so '!customDomainGL' at :90 is always true. Once invalidateDomainGL is gone, invalidateCache at domain-gl.js:2210 has no caller either (grep: only disc.js:1164). The import of apply stays (disc.js:426, 914). The names are in docs/index.html today (object members are not tree-shaken).",
+   "risk": "None found. window.orbiflow.disc loses four names nobody reads."
+  },
+  {
+   "id": "disc-03-dead-helpers",
+   "title": "Dead helpers and exports that only their own module uses: tree sameEnd, hyp lineGap, carve nameOf alias and standOn, carve's export list, twelve internal-only exports",
+   "kind": "delete",
+   "where": "src/tree.js:16; src/hyp.js:226-227; src/carve.js:38, 192-197, 686; un-export at src/tree.js:9 (TW_HALF), :45 (HIDDEN0), :422 (isCrown), ARC0, NECK0; src/domain-gl.js:27 (DOMAIN_MAX_FOLD_STEPS); src/collars-h.js (deepCuts); src/figure.js (EAR_DIR, EAR_LEN, TUBE_LEAN, neckOf)",
+   "files": [
+    "src/tree.js",
+    "src/hyp.js",
+    "src/carve.js",
+    "src/domain-gl.js",
+    "src/collars-h.js",
+    "src/figure.js"
+   ],
+   "lines": 10,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "grep -rnw 'sameEnd|lineGap' src tools test cards: definitions only. carve.js: nameOf( is called 0 times in the file, and no file imports nameOf, same or _tilesAlong from carve.js (every import of carve.js listed: collars-h, unfold-gather, model, pattern and nine tests take gapTo, _segStart, Heap, join, cut, canCut, findArc, SLIP_MAX, CUT_LEN_MAX, landmarks; no namespace or dynamic import of carve.js). standOn (carve.js:193) is not exported and is named once in the file. Each un-export name: grep -rlw over src, tools, test, cards, collector returns only its own file (neckOf also appears in test/crown-cells.test.js:20 as that test's own local). Not in the bundle: esbuild drops them (lineGap's body is absent from docs/index.html).",
+   "risk": "None: no runtime change. carve's 'same' is the same one-liner as tree's sameEnd; keep carve's, since it has 11 uses."
+  },
+  {
+   "id": "disc-04-unused-imports",
+   "title": "Unused imports and three scratch arrays in this part's files",
+   "kind": "delete",
+   "where": "src/tree.js:3 (tidyInto), :4 (glue), :1286-1288 (_mca, _mc, _v3); src/carve.js:34 (tilesWithin); src/collars-h.js:5 (mulInto, applyInto, footOn, horoMark)",
+   "files": [
+    "src/tree.js",
+    "src/carve.js",
+    "src/collars-h.js"
+   ],
+   "lines": 3,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "A scan of each file with comments stripped: each of these names occurs once, in its import (or, for _mca/_mc/_v3, in its own const line inside createIncrementalTiler). Overlaps the sweeps' rows on unused imports and on tidyInto: whoever takes those rows takes these. The three Float64Arrays are allocated once per tiler, so they do ship (a few bytes).",
+   "risk": "None."
+  },
+  {
+   "id": "disc-05-funnel-view",
+   "title": "Which funnel copies show, and which show their level lines, is written twice with the same thresholds (1.5 px, 30 px)",
+   "kind": "merge",
+   "where": "src/disc-paint-2d.js:393-410; src/chain-gl-layers.js:204-218",
+   "files": [
+    "src/disc-paint-2d.js",
+    "src/chain-gl-layers.js",
+    "src/chart.js"
+   ],
+   "lines": 15,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Read both today. 2D: uhp a = nz - ny after uhpRotN, rho = G.S/|a|, skip = a < 0 && rho < 1.5, levels = rho >= 30 || a >= 0; Klein rho = Rpx/hypot(n0, n1); disc rho = Rpx/|n2|; skip = rho < 1.5 && n2 < 0. GL: the same three cases by G.chartId, the rotation written out, G.Rpx for Rpx. grep '>= 30 ||' over src: these five lines only. Keep one funnelView(G, n) -> { skip, showLevels, rho } in chart.js (it has the chart geometry), used by both; the 2D painter also needs rho for its curves.",
+   "risk": "The 2D copy divides by p.Rpx and the GL copy by G.Rpx; disc.js passes Rpx = RpxBase * zoom and chartGeom the same product, but assert their equality in the unit test of the helper. Runs once per funnel copy per frame: return the three values without allocating (write into an out array) or it adds garbage on o-funnel surfaces."
+  },
+  {
+   "id": "disc-06-rim",
+   "title": "The rim's stroke and colours are written in 8 places and its #c2 cache key in 5 formats, two of which must agree by hand; mixHex has a second, different copy",
+   "kind": "merge",
+   "where": "strokes: src/disc.js:729-730, 998-1000, 1202-1204; src/disc-paint-2d.js:1917-1921; src/disc-paint-sphere.js:660-661; src/sphere-draw.js:31-35; src/euclid-draw.js:1587-1591; src/sphere-gl.js:2869. keys: src/disc.js:599, 621-622, 725, 994, 1199. mixHex: src/disc-paint-2d.js:99-104 and src/sphere-gl.js:245-251",
+   "files": [
+    "src/disc.js",
+    "src/disc-paint-2d.js",
+    "src/disc-paint-sphere.js",
+    "src/sphere-draw.js",
+    "src/euclid-draw.js",
+    "src/sphere-gl.js"
+   ],
+   "lines": 20,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "grep -rn '5d6b68|7d8a87' src: the eight sites above, all dark ? '#5d6b68' : '#7d8a87'. Widths differ: 1.2 for the hyperbolic rim (disc.js:1000, 1204, disc-paint-2d.js:1920), 1.3 for the sphere's and the projected Euclidean ones: keep both as an argument of strokeRim(ctx, { cx, cy, Rpx, y0, W, isUhp, width, dark }) and export RIM_INK from disc-paint-2d.js. The draw key at disc.js:994 and the reproject key at :1199 are the same string built twice: one rimKeyOf(kind, chart, W, H, dpr, dark, uhpAngle, over, zoom). The keep for mixHex is disc-paint-2d.js:99 (integer arithmetic, 30 callers); sphere-gl's goes through parseHexRgb.",
+   "risk": "The two mixHex differ on a colour that is not '#rrggbb': the 2D one returns it unchanged, sphere-gl's falls back to grey, and their rounding can differ by one level; switching sphere-gl to the shared one needs the globe's stills compared in both themes (it is the globe part's file). disc.js:599 and :622 build the same key for the sphere's GL rim and for the fluid's 2D rim: when the key is shared, give each path its own tag, and check a switch of print on projdisc/lambert with the marks off. 'D.zoom.toFixed(4)' is one of the strings test/zoom-render.test.js:451 asserts (item disc-14)."
+  },
+  {
+   "id": "disc-07-domain-mirrors",
+   "title": "216 lines of CPU mirrors of the domain shaders live in the shipped module and only one test calls them, against themselves",
+   "kind": "delete-with-tests",
+   "where": "src/domain-gl.js:760-975 (computeHypSampleAndJacobian 764-927, computeEuclidSampleAndJacobian 933-974)",
+   "files": [
+    "src/domain-gl.js",
+    "test/domain-gl.test.js"
+   ],
+   "lines": 216,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "grep -rn 'computeHypSampleAndJacobian|computeEuclidSampleAndJacobian' src tools test: the two definitions and test/domain-gl.test.js:28-29, 213-217, 256-257, 299-303, 803-805. Those tests compare the mirror's analytic Jacobian with the mirror's own finite differences; nothing samples the shader. Not in the bundle (docs/index.html holds 'wFolded' only inside the GLSL). Move the two functions to test/support/domain-gl-reference.js with a comment naming DOMAIN_H_FS (domain-gl.js:62-362) and DOMAIN_E_FS (:363-463); the three tests at test/domain-gl.test.js:190, 244, 277 and the lines 803-805 import them from there.",
+   "risk": "The functions import helpers of domain-gl.js (foldStepsForDomain, the chart geometry): the test support file imports those, which are exported already. No runtime change. The oracle stays untied to the shader until a browser check samples the shader at a few points; say so in the file."
+  },
+  {
+   "id": "disc-08-tile-walk",
+   "title": "The tile-walk step is written by hand in about 14 loops; share the rule of sameness and add the parity test the comments promise, leave the loops",
+   "kind": "merge",
+   "where": "src/tree.js:951-980 (tilesWithin), 1120-1185 (tilesNear), 1218-1240 (tilesAroundPoint), 1417 and 1440-1480 (the tiler's BFS), 1844, 1939-1990, 2058-2116 (locate); src/collars-h.js:482, 585-632; src/jets.js:475-500; src/weave.js:329, 473; src/carve.js:150, 177, 626; src/fluid-domain.js:992-1001, 1054, 1149-1155, 1437-1482, 1758-1764; src/pattern.js:1689, 1701",
+   "files": [
+    "src/tree.js",
+    "src/pattern.js",
+    "src/collars-h.js",
+    "src/jets.js",
+    "src/weave.js",
+    "src/fluid-domain.js",
+    "test/tree.test.js"
+   ],
+   "lines": 8,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Read today. TileSet.slack(z) = max(1e-6, 4e-13 z^2) (tree.js:651). It is hand-inlined as 'const sl = 4e-13 * cz * cz; ... sl > 1e-6 ? sl : 1e-6' at tree.js:1161, 1231, 1417, 1462, 1844, 1939-1940 and pattern.js:1689, 1701: replace those eight with TileSet.slack(cz), the same number bit for bit. collars-h.js and jets.js call TileSet.slack already. Kept as they are, on purpose: tilesWithin (tree.js:951, 977) and carve's three walks use the flat 1e-6; weave takes max(slack, eps) (weave.js:329, 473); the fluid's walks dedupe in their own Seen set with a flip bit (fluid-domain.js, fluid-domain-splats.js:170). jets.js:409 and :475 and fluid-domain.js:1492 say 'identically to tilesNear / tilesWithin'; grep of test/jets*.test.js and test/fluid-domain.test.js finds one wall comparison (fluid-domain.test.js:712-729) and no tile-set parity for jets or collars: add that test over a signature sweep.",
+   "risk": "These loops are the per-frame hot path of every pan: do not fold them into a shared generator or callback. A static method call in the inner loop is inlined by V8 but check it with tools/perf/bench-kernels.mjs before and after (CPU time, on the mini). Do not make tilesWithin use the slack without a test that shows it wrong: LESSONS.md section 4 keeps numeric differences that are there on purpose."
+  },
+  {
+   "id": "disc-09-mat3",
+   "title": "3 x 3 products, applies, determinants and transposes are private copies in 10 files beside hyp.js and gl-math.js; all are the same expressions",
+   "kind": "merge",
+   "where": "keep: src/hyp.js:30-66 (mul, apply, inv = the Lorentz inverse, det) and src/gl-math.js:12, 54, 64 (det3, mul3, inv3 with out). copies: src/euclid-chart.js:153-165; src/fluid-domain-splats.js:29-33, 214-220, 439-445; src/fluid-sphere-gl.js:59-65; src/fluid-sphere-zoom-gl.js:421-423; src/unfold-sph.js:60-71; src/waves.js:96-112; src/weaving.js:381-390; src/pattern.js:495-502; src/tc-group.js:20-27; src/color-sym.js:53-61",
+   "files": [
+    "src/hyp.js",
+    "src/gl-math.js",
+    "src/euclid-chart.js",
+    "src/fluid-domain-splats.js",
+    "src/fluid-sphere-gl.js",
+    "src/fluid-sphere-zoom-gl.js",
+    "src/unfold-sph.js",
+    "src/waves.js",
+    "src/weaving.js",
+    "src/pattern.js",
+    "src/tc-group.js"
+   ],
+   "lines": 90,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Each copy printed and read: every mul3/mul3Local is A[0]*B[0] + A[1]*B[3] + A[2]*B[6] ... in hyp.mul's operand order (unfold-sph's is the same sum in a loop), every apply3 is hyp.apply, every det3 is hyp.det, waves' invH is hyp.inv and its mdot hyp.mdot: the results are bit-identical. fluid-domain-splats.js:5 and pattern.js:17 already import mul, apply and det from hyp.js beside their private copies; waves.js:10 imports mul from hyp.js. transpose3 (three copies) has no shared home: add it to gl-math.js. Not the same, keep: color-sym.js inv3 is column-major and returns null on a singular matrix; gl-math inv3 falls back to 1 for a zero determinant. The row's numerics claim (the vendored acosh distance) is not a defect in use: leave src/vendor as vendored.",
+   "risk": "Low: same arithmetic. Each file belongs to another part (fluid, Unfold, Waves, Time + Color): do it file by file with that file's unit tests (test/jets, test/waves, test/unfold*, test/tc-*). tc-group.js exports its copies to other tc-* files: re-export from hyp.js there instead of changing every importer. Saves a few hundred bytes minified."
+  },
+  {
+   "id": "disc-10-long-closures",
+   "title": "Other long closures: rims 608 lines, createIncrementalTiler 756 (its update 427), buildPlatePose 398, frameOf 280, cutRaw 184",
+   "kind": "split",
+   "where": "src/collars-h.js:695-1302 (rims; feel 748-960, along 1139-1270); src/tree.js:1257-2012 (update 1583-2009); src/figure.js:811-1208, 1536-1815; src/carve.js:397-580",
+   "files": [
+    "src/collars-h.js",
+    "src/tree.js",
+    "src/figure.js",
+    "src/carve.js"
+   ],
+   "lines": 0,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Measured today with a brace matcher: the numbers are those of the audit's second reading; none of the four files changed since 7a829dd (git diff --stat 7a829dd..HEAD lists none of them). rims has clean seams by kind of feature: the elementary case (717-747), feel (748-960), cone points (feelCone and the loop at 1131), handles/mirrors/necks (along, 1139-1270), cusps (feelCusp and 1271), mirror corners (1278-1290), the cuts' loop (1291-1302); they share ringFor, soften, binOfVec and the model, which is one context object.",
+   "risk": "Only rims is worth cutting now, and only with the shared walk's parity test in place (item disc-08). Leave createIncrementalTiler's closure: it runs on every pan frame, its 34 scratch buffers are the reason it allocates nothing, and test/tree.test.js compares it with fullRebuild; write down its state instead. buildPlatePose, frameOf and cutRaw are not hot and not in his notes: leave until something has to change there."
+  },
+  {
+   "id": "disc-11-paint-2d",
+   "title": "disc-paint-2d.js (1,981 lines) is three things in one file: shared drawing helpers, the overlay every frame may use, and the fallback pattern layers",
+   "kind": "split",
+   "where": "src/disc-paint-2d.js:1-255 (helpers that 4 other painters import), 256-1981 (createDiscPaint2D: paintFunnels 308, paintWeave 580, paintKagomeWeave 739-1192, paintCollars 1197-1410, paintCones 1414, paintLinesAndRungs 1568, paintPreview, paintNames 1794, paintRimAndCusps 1914, paintPattern 1947, paintOverlay 1973)",
+   "files": [
+    "src/disc-paint-2d.js",
+    "src/disc.js",
+    "src/euclid-draw.js",
+    "src/sphere-draw.js",
+    "src/disc-paint-sphere.js",
+    "test/pebbles-3star3.test.js"
+   ],
+   "lines": 0,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Nothing here can be deleted: paintOverlay (names, the chosen features, the preview of a cut, the rim) runs beside WebGL2, and the pattern layers run whenever disc.js:792-850 finds no GL painter (a collar look chain-gl cannot draw, disc.js:95-112; a print over the fluid; a lost context). Seam: lines 1-255 (mixHex, roundKeep, roundOutline, drawNamePill, recordMarkStat, bucketInMap, paintCollarTierPaths, computeMarkStatsFromArgs, the half-plane's line helpers) become a module of their own, imported today by disc.js:32, euclid-draw.js:11, sphere-draw.js:12, disc-paint-sphere.js:8; the closure's own state is six caches and four scratch buffers (lines 257-266), so each paint* can take them as an argument and move to a file per layer. Of the row's three asks: (a) a forced-2D run needs no new flag, tools/check.mjs:12190, 15228, 18342, 25183 already withhold webgl2; (b) the render path '2d' already reaches the fidelity log (page-fidelity.js:500, 563, disc.renderPath()); (c) is item disc-05.",
+   "risk": "Only test/pebbles-3star3.test.js:81 drives the painter. Before moving a layer, make the stills of each print with WebGL2 withheld at his sizes (tools/contact-sheet.mjs with the same init script) and compare after. The Kagome layer (454 lines) is the 2D twin of chain-gl-layers' and belongs to the weave's merge, not here."
+  },
+  {
+   "id": "disc-12-reexport-injected",
+   "title": "disc.js re-exports three names for one test and injects four helpers into the Euclidean drawer that it already imports",
+   "kind": "delete-with-tests",
+   "where": "src/disc.js:26, 32, 35, 688; src/euclid-draw.js:361-363; test/commas-round.test.js:5",
+   "files": [
+    "src/disc.js",
+    "src/euclid-draw.js",
+    "test/commas-round.test.js"
+   ],
+   "lines": 6,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "grep of every import of COMMA_ROUND_PX, roundKeep, roundOutline: euclid-draw.js:11, disc-paint-sphere.js:8 and disc.js:32 take them from disc-paint-2d.js; only test/commas-round.test.js:5 takes them from disc.js. Point the test at disc-paint-2d.js and drop disc.js:35. disc.js:688 passes 'subdivideE2, roundKeep, roundOutline, COMMA_ROUND_PX' in euclidBaseOpts: euclid-draw.js never reads o.subdivideE2 (it imports subdivideE2 at :12), and reads the other three as 'o.roundKeep || roundKeep' at :361-363, where both sides are the same function of the same module. The only other caller of the drawer, test/euclid-ring.test.js:71, 82, passes none. With :688 gone, disc.js:26 (subdivideE2) and three names of :32 are unused imports.",
+   "risk": "None: the same functions are called."
+  },
+  {
+   "id": "disc-13-createdisc-repeats",
+   "title": "Small repeats inside createDisc, and one rule that differs between warming and drawing",
+   "kind": "merge",
+   "where": "src/disc.js:548, 563, 672 (tags cleared, the same four writes); :549, 562, 748, 820-821, 824-825, 852-853, 1090 (lastDomainOpts/Info nulled, 8 times); :313, 1024, 1144 (prepare2DTargets with the same six arguments); :357, 385, 397, 1288 (the projdisc/lambert compat test); :573-576 against :1159 (isPhone); :1096-1134 against :793-809 (warmDomainGL builds its options apart from draw's)",
+   "files": [
+    "src/disc.js"
+   ],
+   "lines": 15,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Read today. clearTags(), forgetDomain(), prepPools() and isCompatSphere(Gs) are one-line helpers of the closure. The phone rule: draw asks screen's shorter side <= 500, or a coarse pointer with a window <= 500 (573-576); warmSphereMarks asks the window's shorter side alone (1159). On a desktop window under 500 px with a mouse, warm says phone and draw says not: the globe is warmed for one variant and drawn with the other. One isPhone() for both.",
+   "risk": "The isPhone merge does change which variant is warmed in that one case (never the picture): choose draw's rule, and check with the globe part's owner what isPhone selects in sphere-gl before calling it harmless. The rest is textual."
+  },
+  {
+   "id": "disc-14-source-text-tests",
+   "title": "Two tests assert literal source text of this part's files and block items 01, 06 and the chart-geometry merge",
+   "kind": "delete-with-tests",
+   "where": "test/zoom-render.test.js:444-468 (six strings of disc.js, four of chain-gl.js, one of fluid-gl.js, two of fluid-loop.js); test/pebbles-3star3.test.js:262, 277 (one string of domain-gl.js)",
+   "files": [
+    "test/zoom-render.test.js",
+    "test/pebbles-3star3.test.js"
+   ],
+   "lines": 25,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "grep -nE \"readFileSync\\([^)]*(disc|disc-paint-2d|tree|hyp|carve|domain-gl|collars-h|figure)\\.js\" test tools: these two. The disc.js strings are 'onZoom = () => {}', 'yMin: Math.max(0, (G.y0 - G.H) / G.S)', 'D.zoom.toFixed(4)', '(poly.wmax || 11) * Math.max(1, D.zoom)', 'G.SBase || G.S', 'G.RpxBase || Rpx', 'zoom: D.zoom'. They pass while the behaviour is broken and fail when a line moves.",
+   "risk": "Each string stands for a behaviour that needs a real test before the string goes: the rim is redrawn when the zoom changes (a mock canvas counts clearRect, as the test at zoom-render.test.js:470 does for the globe), a collar's widest width grows with the zoom, the half-plane's viewport handed to setUhpViewport. The same file's earlier tests (stepForShot at :436-438) already cover the zoomed Rpx."
+  },
+  {
+   "id": "disc-15-resolve-chart-geom",
+   "title": "resolveChartGeom exists twice under one name with different bodies; chain-gl's has a branch that cannot run",
+   "kind": "merge",
+   "where": "src/domain-gl.js:467-473; src/chain-gl.js:1204-1216",
+   "files": [
+    "src/domain-gl.js",
+    "src/chain-gl.js",
+    "src/chart.js",
+    "test/zoom-render.test.js"
+   ],
+   "lines": 14,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Read both. domain-gl's calls chartGeom and overwrites cx, cy, Rpx where given. chain-gl's does the same by a spread, after 'if (G.zoom === undefined) { ... }', which rebuilds the zoomed geometry by hand; chartGeom (src/chart.js:124-144) always returns zoom: zm, so that branch (7 lines) is dead. Keep one chartGeomAt(chart, W, H, uhpAngle, cx, cy, Rpx, zoom) in chart.js.",
+   "risk": "test/zoom-render.test.js:459 asserts the literal 'function resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1)' in chain-gl.js (item disc-14 first). domain-gl's copy defaults chart to 'disc' and zoom to 1 for falsy values; keep those defaults in the shared one. chain-gl.js is the chain part's file."
+  }
+ ],
+ "summary": "Fifteen items for the disc, its tiler and 2D painting, each read at main df5c945. Can go now with no change to the page: about 250 lines. The largest is the 216 lines of test-only CPU mirrors in domain-gl.js, moved to test/support; then four dead disc members and the pass's invalidateCache (12 lines, shipped), sameEnd, lineGap, carve's nameOf alias and standOn, a re-export and four injected helpers, unused imports, and twelve exports to un-export. Merges worth most: one 3 x 3 kit (about 90 lines in 10 files, bit-identical expressions); TileSet.slack in place of eight hand-inlined copies, with the tile-set parity test the comments promise; one rim stroke and one rim key; one funnelView for the 2D and GL painters. Splits: D.draw along eight seams, the half-plane's collar radii first; rims by kind of feature. Would not touch: the walk loops themselves and createIncrementalTiler's closure (per-frame hot path), tilesWithin's flat tolerance and weave's (numeric differences kept on purpose), the vendored hyperbolic library, and disc-paint-2d's fallback layers, which still draw. First of all, replace the two source-text tests: they block the D.draw split and the rim merge."
+}

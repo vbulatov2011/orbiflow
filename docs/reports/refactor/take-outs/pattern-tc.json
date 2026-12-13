@@ -1,0 +1,357 @@
+{
+  "part": "Pattern, Euclidean chart, Time + Color and the model",
+  "file": "scratchpad/takeout/pattern-tc.json",
+  "items": [
+    {
+      "id": "pt-01a",
+      "title": "Dead bindings in the Time + Color store and kernel, the model, the flat model, describe.js and the worker client",
+      "kind": "delete",
+      "where": "src/tc-store.js:14,19-20,34,46 (rev, tcRev); src/tc-kernel.js:902 (tcPhaseOf); src/tc-group.js:288 (permOk); src/model.js:50-51 (CUT_INK), 116 (ordersOf), 163 (nameOf), 630-634 (coneAt); src/flat.js:39-40 (conePointFlat); src/describe.js:20 (gcd); src/geo-worker-client.js:47,146,225,239,269 (emitStale, notifySync, requestFast)",
+      "files": [
+        "src/tc-store.js",
+        "src/tc-kernel.js",
+        "src/tc-group.js",
+        "src/model.js",
+        "src/flat.js",
+        "src/describe.js",
+        "src/geo-worker-client.js"
+      ],
+      "lines": 21,
+      "proof": "Word search of each name over src, tools, test, cards, data, collector (scratchpad takeout/pt-uses.sh): tcRev, tcPhaseOf, permOk, CUT_INK, ordersOf, coneAt occur only on their own definition line; conePointFlat only in flat.js:40 and in coneAt; describe.js gcd only on line 20; requestFast, emitStale, notifySync only inside geo-worker-client.js (the page calls geoWorker.submit, warmUp, setOnResult, stats and nothing else; test/geo-worker.test.js passes none of the three). model.js nameOf has no importer: every other nameOf in the repository is describe.js's or a local. rev is only incremented and read by tcRev. With coneAt gone the imports conePoint (tree.js) and conePointFlat (flat.js) of model.js go too.",
+      "risk": "None for the page: nothing reaches them. emitStale removed turns (!stale || emitStale) into !stale, which is what it is today (no caller sets the option). Check: npm test (tc-*.test.js, model.test.js, geo-worker.test.js).",
+      "ships": false,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-01b",
+      "title": "model.js: 10 imports never used and 16 names re-exported that nobody imports through it",
+      "kind": "delete",
+      "where": "src/model.js:13-48",
+      "files": [
+        "src/model.js",
+        "test/ideal-corners.test.js",
+        "test/famous-103-e2e.test.js"
+      ],
+      "lines": 8,
+      "proof": "Unused imports (a word search of model.js finds each only on its import line): tidy; isHyperbolic, areaOf, isArc, isHalfFunnel, isElementary, isMirrorDouble (tree.js); euclidKey; sphereKey; badSpec. Re-export list 42-48 has 23 names: 4 are imported through model.js by src (parseSignature, orderText, COLORS, badDiagram), 3 by tests only (friezeOf, FRIEZES in test/ideal-corners.test.js:12; sigTextOf in test/famous-103-e2e.test.js:10), 16 by nobody (classifySignature, FRIEZE_INFO, WALLPAPERS, WALLPAPER_INFO, wallpaperOf, costOf, chiOf, deficitOf, sigTokenOf, LETTERS, MAX_ORDER, MAX_CONES, MAX_FEATURES, MAX_CORNERS, stepSphere, fenceEuclid). Search: scratchpad takeout/pt-exports.mjs (import statements of every file in src, tools, test, cards resolved by path).",
+      "risk": "None for the page (esbuild drops these already). The two tests would import friezeOf, FRIEZES and sigTextOf from signature.js. classifySignature, LETTERS, sigTextOf, sigTokenOf, fenceEuclid stay imported: model.js uses them itself.",
+      "ships": false,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-01c",
+      "title": "Two pass-through wrappers of signature.js: famous.js sigTextOf and describe.js deficitOf",
+      "kind": "merge",
+      "where": "src/famous.js:6,55-62; src/describe.js:3,148-151",
+      "files": [
+        "src/famous.js",
+        "src/describe.js",
+        "src/page-ui-input.js",
+        "test/famous.test.js",
+        "test/famous-desktop-swipe.test.js",
+        "test/describe.test.js"
+      ],
+      "lines": 12,
+      "proof": "famous.js:60-62 is \"return canonicalSigTextOf(r)\"; its users are src/page-ui-input.js:17,478, test/famous.test.js:25,41,141 (which asserts it equals signature.js's), test/famous-desktop-swipe.test.js:4. describe.js:149-151 is \"return exactDeficitOf(sig)\"; its only user is test/describe.test.js:4,60-64. Keep signature.js's sigTextOf and deficitOf; no helper is needed, the callers import them from signature.js.",
+      "risk": "None: the same function is called. test/famous.test.js:141 (wrapper equals canonical) becomes empty and goes.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-01d",
+      "title": "tc-kernel tcWallWords and the export keyword on names used only inside their file",
+      "kind": "leave",
+      "where": "src/tc-kernel.js:138 (tcWallWords), 738, 765 (tcHoldOf, tcHoldCurved); src/tc-group.js:26,162 (det3, exponentSums); src/tc-copies.js:26,71; src/tc-over.js:23,25; src/pattern-gestures.js:14; src/famous.js:566",
+      "files": [
+        "src/tc-kernel.js",
+        "src/tc-group.js",
+        "src/tc-copies.js",
+        "src/tc-over.js"
+      ],
+      "lines": 0,
+      "proof": "tcWallWords is used by test/tc-carry.test.js:13,277 and is one line over the private wallWords: a test of what the code does, so it stays. The others are used inside their own file; only the word \"export\" would go.",
+      "risk": "Nothing to gain but a smaller surface; do it when the files are next touched.",
+      "ships": false,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-02",
+      "title": "The catalogue ships aka (alternate names) on 146 entries, and nothing reads it",
+      "kind": "delete-with-tests",
+      "where": "tools/build-famous.mjs:98; src/famous-data.js (generated, every entry line); test/famous.test.js:56,93",
+      "files": [
+        "tools/build-famous.mjs",
+        "src/famous-data.js",
+        "test/famous.test.js"
+      ],
+      "lines": 2,
+      "proof": "Search for \"aka\" over src finds famous-data.js only (no .aka, no 'aka' anywhere in famous.js, about.js, cards.js, page-*.js); the entry keys read in src are id, sig, ascii, name, cat, sub, tf, why, story, local (scratchpad takeout/pt-aka.mjs). The built page has it: \"aka:[\" occurs 146 times in docs/index.html. Raw size counted from the data: about 6.5 KB of the 35.4 KB famous-data.js. The same holds for the families' \"about\" sentences (about 2.0 KB: famousTree spreads them into subs and no src file reads .about; test/famous.test.js:119 only).",
+      "risk": "The generator drops the field and the file is generated again (npm run build does); the two assertions read data/famous-orbifolds.json and data/famous-own.json instead. Nothing on the page changes. Not measured here: the minified and gzipped gain.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-03",
+      "title": "planOf is 199 lines; its last 92 are the flat lattice, a block with no way back into the rest",
+      "kind": "split",
+      "where": "src/tc-kernel.js:529-727 (planOf); 635-726 (the flat lattice); 616-622 (sphere) and 624-633 (rosette) are the two shorter exits",
+      "files": [
+        "src/tc-kernel.js"
+      ],
+      "lines": 0,
+      "proof": "Read today: everything up to line 614 is common (group, carry, check, value table, walls, reps). After it come three exits that share only tc, base, N, mulTab, valOf, p0, gens, images, m, uid, carry, prev and fail. Seam: planFlat(base, tc, { N, mulTab, valOf, p0, gens, images, m, uid, carry, prev, fail }) for 635-726, returning the plan or fail(...).",
+      "risk": "A move of code, no line fewer. test/tc-carry.test.js, tc-open, tc-ui and fluid-domain tests cover the flat plans; the numbers (1e-9, 1e-8, 1e-12 tolerances) move unchanged.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-04",
+      "title": "Doc blocks on the wrong declaration, and a remark that points at a head that is not there",
+      "kind": "delete",
+      "where": "src/describe.js:50-54 (nameOf's doc sits on FRIEZE_NAME), 155 (\"No area: see head of file\": the head is one line and says nothing of area); src/model.js:83-91 (makeModel's doc sits on samePants, makeModel is at 98)",
+      "files": [
+        "src/describe.js",
+        "src/model.js"
+      ],
+      "lines": 1,
+      "proof": "Read today: two stacked doc blocks (describe.js:53-54, model.js:90-91), found by searching both files for a \"*/\" followed by \"/**\". The audit says four blocks; I find two. Its \"worker comments\" are in src/geo-worker.js:1,12 and src/geo-worker-client.js:9, which describe a fluid-domain path the page never asks for (page-loop.js:662 always sends wantDomain: false): that path is the finding of another part (the fluid and the Jets, \"The geo worker bundles the fluid-domain path\"), and the comments go with it.",
+      "risk": "Comments only.",
+      "ships": false,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-05",
+      "title": "The vendored pane pair writes the Klein helpers twice and the mark scales three times",
+      "kind": "merge",
+      "where": "src/vendor/motion/pattern-ext.js:217-232 (discToKlein, kleinToDisc, buildKleinNorms), 1064-1065 (hScale, markScale); src/vendor/motion/pattern-gl.js:690-693, 722-739, 917, 1473-1474",
+      "files": [
+        "src/vendor/motion/pattern-ext.js",
+        "src/vendor/motion/pattern-gl.js"
+      ],
+      "lines": 25,
+      "proof": "Both files unchanged since the audit's commit (git diff 7a829dd HEAD is empty for them). Keep pattern-gl.js's buildKleinNorms: its first three components are the same expressions as pattern-ext's, the fourth (el / ml) is extra; the two cache on different fields (D._minkNorms, D._kleinNorms). discToKlein: 2*w*(1/(1+r2)) against w*(2/(1+r2)) round the same (a factor of two is exact); pattern-ext's returns [x, y, 1], pattern-gl's [x, y], so the shared one returns two numbers and locateTilePSU adds N[2]. One scalesOf(area) -> { hScale, markScale } for the three places.",
+      "risk": "Do it in the same change as pt-13a, not before: half of what calls these goes there. Check: the pane's pixels on a commas surface with a handle (the pane is on) before and after, GL and the 2D fall-back.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-06a",
+      "title": "euclid-chart.js: three exports only its test uses (euclidVisible, projJacobian, riemannJacobian)",
+      "kind": "delete-with-tests",
+      "where": "src/euclid-chart.js:475-480, 545-560, 562-595; test/euclid-chart.test.js:27,33-34,188,213-217,226,229-275",
+      "files": [
+        "src/euclid-chart.js",
+        "test/euclid-chart.test.js"
+      ],
+      "lines": 110,
+      "proof": "Word search over src, tools, test, cards: the three names occur in euclid-chart.js (their definitions) and test/euclid-chart.test.js only. About 56 lines of source and 54 of test. The Jacobians are a finished piece of mathematics with a finite-difference test; if a mip level of detail is wanted later they can live in the test file.",
+      "risk": "None for the page: esbuild leaves them out already.",
+      "ships": false,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-06b",
+      "title": "euclidChartSays, the chart description principle 9 took off",
+      "kind": "already-done",
+      "where": "src/euclid-chart.js (gone)",
+      "files": [
+        "src/euclid-chart.js"
+      ],
+      "lines": 0,
+      "proof": "Search for euclidChartSays and CHART_SAYS over src, test, tools: no match today.",
+      "ships": false,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-07a",
+      "title": "pattern.js: names imported only to be re-exported to nobody, one unused import",
+      "kind": "delete",
+      "where": "src/pattern.js:17 (mulInto, unitPt), 25-26 and 32-35 (RING, BAND, SOFT; the re-export of ROUND, around), 31 (export on SAMPLES), 257 (export on spreadOf), 1721 (export { unitPt })",
+      "files": [
+        "src/pattern.js"
+      ],
+      "lines": 3,
+      "proof": "Every import of pattern.js in src, tools and test listed (52 statements): the names taken are scene, rims, collars, OVERLAP, pick, cornerFrame, RMAX, ribOf, setUhpViewport, OWN, FUNNEL_DEEP, setUhpCollarForTiles, setSceneDefer, protoStats, playableNearH, neckDepth, NECK_SHARE, CUSP_DEEP, RIB_*, FAR, extractTileFeats. Nobody takes RING, ROUND, BAND, SOFT, around, unitPt, SAMPLES or spreadOf from it. mulInto occurs on the import line only. ROUND and around are used inside pattern.js and stay imported.",
+      "risk": "None: esbuild drops these already.",
+      "ships": false,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-07b",
+      "title": "3 x 3 products and 3-vector helpers written again in pattern.js, tc-group.js, tc-over.js, tc-copies.js and euclid-chart.js",
+      "kind": "merge",
+      "where": "src/pattern.js:485-502 (mul9, apply3: 21 and 17 calls); src/tc-group.js:19-30 (I3, mul3, apply3, det3, transpose3, cross, dot, norm); src/tc-over.js:28-32 and src/tc-copies.js:20-24 (the same five lines: mink, dot3, cross3, unit3, onH); src/euclid-chart.js:139-165 (I3, dot3, cross3, norm3, mul3)",
+      "files": [
+        "src/pattern.js",
+        "src/tc-group.js",
+        "src/tc-over.js",
+        "src/tc-copies.js",
+        "src/euclid-chart.js",
+        "src/hyp.js"
+      ],
+      "lines": 55,
+      "proof": "Keep hyp.js (I3, mul, apply, det, mdot) as the one copy. Read side by side: tc-group mul3/apply3/det3, euclid-chart mul3 and pattern.js mul9/apply3 add the same products in the same order as hyp.js mul/apply/det, so every result is the same to the last bit. tc-group keeps mul3 and apply3 as re-exports of hyp.js's (13 src files outside tc-* define or take those names). The five vector lines go to one place (tc-group exports them, or hyp.js gains dot3, cross3, unit3).",
+      "risk": "Numbers do not change. Speed might: mul9 and apply3 read their arguments into locals first and sit in the tile walk (scene, extractTileFeats); time tools/perf/bench-kernels.mjs before and after on the mini, and keep the local form as the body of hyp.js mul if it is the faster. Not run here.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-08",
+      "title": "scene() is one function of 638 lines; the direct and the cached path each write out the per-feature extraction",
+      "kind": "split",
+      "where": "src/pattern.js:1025-1662 (scene); 1093-1241 (the half-plane cull's parameters, 150 lines of arithmetic); 1348-1509 (direct path); 1510-1650 (cached path)",
+      "files": [
+        "src/pattern.js"
+      ],
+      "lines": 0,
+      "proof": "Read today (it grew from 612 to 638 lines since the audit; sceneOnlyLinesH, emitCachedIdeal, emitDirectIdeal, ingestCachedLinesAndFunnels are already out, so the \"one ingestion routine\" is partly done). Seams: (1) uhpCullParams(opts, geo, maxHexR) for 1093-1241, pure, returns the 20 numbers now held in lets; (2) the direct path and extractTileFeats (506-588) share one emit per feature kind with the cull as a parameter; (3) the six cached loops 1567-1641 (cones, cusps, corners, rows, edges) differ in the field names only.",
+      "risk": "This is the hottest function of the Pattern: a split must be timed (tools/perf/bench-kernels.mjs, protoStats) and land behind an equality test of cached against direct output, which should come first. test/uhp-cull.test.js, scene-anchor, tree, cusps, funnels cover the output. Worth doing for the performance work, since every culling change now has to be made twice.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-09",
+      "title": "Time + Color: \"the point on the model\" and \"how far apart\" written three times, the fresh assignment twice, \"which half is on\" five times",
+      "kind": "merge",
+      "where": "src/tc-kernel.js:413-418 (fixOf, gapOf), 742 and 769 (the same \"costs nothing\" test); src/tc-copies.js:26 (fixOf); src/tc-over.js:50 (gapOf); src/tc-group.js:43-48 (moveOf: the same three branches); src/tc-ui.js:33 and src/tc-store.js:14 (fresh); src/tc-store.js:91,105,109 and src/tc-ui.js:134-135 (a.n > 1 && some image moves a colour; a.m > 1 && some image costs time)",
+      "files": [
+        "src/tc-kernel.js",
+        "src/tc-copies.js",
+        "src/tc-over.js",
+        "src/tc-group.js",
+        "src/tc-ui.js",
+        "src/tc-store.js"
+      ],
+      "lines": 20,
+      "proof": "Read today. Keep in tc-group.js: fixOf(kind) (tc-copies' is the same function as tc-kernel's) and gapOf(kind, a, b), with moveOf(kind, M, p) = gapOf(kind, apply3(M, p), p). Keep in tc-store.js: export tcFresh, and tcHalves(a) -> { colored, timed } used by tcEffective, tcText and tc-ui. The three \"which half\" lines appeared after the audit (tcEffective, 12 Dec).",
+      "risk": "Two numeric points. (1) The hyperbolic gap is acosh(max(1, ...)) in all three; tc-kernel and tc-group subtract in the order z - x - y, tc-over as -(x + y - z): the last bit can differ, and all are compared with loose bounds (0.7 of a depth), so one order is safe, but it is not bit for bit. (2) Do NOT move it onto hyp.js dist (the asinh form) in the same change, as the audit proposed: it is the better formula (LESSONS.md, section 4) and it changes every value near zero; that is a change of numbers with its own check (test/tc-carry.test.js, tc-copies, tc-over).",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-10a",
+      "title": "collarsH: the hyperbolic branch of collars() is never taken by the page, and ships",
+      "kind": "delete-with-tests",
+      "where": "src/pattern.js:107-145 (collarsH), 200 (its call), 17 and 20 (toOrigin, Heap, gapTo imported for it alone)",
+      "files": [
+        "src/pattern.js",
+        "test/model.test.js",
+        "test/smooth.test.js",
+        "test/high-genus.test.js",
+        "test/half-funnels.test.js",
+        "test/all-patterns-wired.test.js",
+        "test/famous-103-e2e.test.js"
+      ],
+      "lines": 41,
+      "proof": "collars is imported by src/page-scene.js and src/prints.js only. page-scene.js:278-284 calls it for S and for E and goes on to rims for H; prints.js:123-125 and 303 send H to rims. tools: no caller. Tests that hand it a hyperbolic model: model.test.js:34,56,103; smooth.test.js:137; high-genus.test.js:133; half-funnels.test.js:112,221 (expects []); all-patterns-wired.test.js:62; famous-103-e2e.test.js:152 (six files, not the audit's three). esbuild cannot drop it: collars() names it.",
+      "risk": "Nothing on the page changes. The six tests assert on a ring the page never draws; they are ported to rims() (what is drawn), or collarsH moves whole into a test helper. clip, smooth, countFrom, collarIn, raysTo stay: collarsE (2222) uses them.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-10b",
+      "title": "pattern.js clip is sphere.js clipHalfPlane with eps 0; raysTo and raysFromPolyE are near copies with different tolerances",
+      "kind": "merge",
+      "where": "src/pattern.js:62-70 (clip), 147-162 (raysTo); src/sphere.js:63-74 (clipHalfPlane); src/euclidean.js:1122-1136 (raysFromPolyE)",
+      "files": [
+        "src/pattern.js",
+        "src/sphere.js",
+        "src/euclidean.js"
+      ],
+      "lines": 9,
+      "proof": "clip(poly, nx, ny, rhs) and clipHalfPlane(poly, nx, ny, rhs, 0) are the same statements with eps = 0: replace clip by the import (euclidean.js already imports clipHalfPlane). raysTo and raysFromPolyE: keep them apart, or one helper with the two differences as arguments: the edge tolerance (1e-9 against 1e-7) and what a miss gives (0 against RMAX), and raysTo's guard for fewer than 3 points.",
+      "risk": "clip: none, bit for bit. The rays: the tolerances differ and nothing says whether on purpose, so they are kept as they are (LESSONS.md, section 4); merging them to one value would move 2222's rings.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-11",
+      "title": "drawEuclidProjected is one closure of 1,283 lines",
+      "kind": "split",
+      "where": "src/euclid-draw.js:314-1596; its own section comments mark the parts: 401 tint, 472-620 band tracing, 621-754 weave, 755-960 commas, 961-1143 collars, 1153-1313 mirrors and lines, 1314-1493 marks, 1494 cut preview, 1521 name pills, 1585 border",
+      "files": [
+        "src/euclid-draw.js"
+      ],
+      "lines": 0,
+      "proof": "Read today (+22 lines since the audit, same shape). Seam: a projector made once a draw from G ({ visible, scaleAt, tracePolyline, traceLine, eachCopy }) and the ten numbered sections as functions of (ctx, projector, o). The unused import EDGE_MIN (line 11) goes now (1 line, search: the name occurs on its import line only).",
+      "risk": "Large, and it buys no frame time: do it after the performance work, not before. test/commas.test.js, euclid-ring, euclidean-weave-slider and the contact sheet (five charts, both themes) are the check.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-12",
+      "title": "createFamous is one closure of 1,187 lines; its gestures are 460 of them",
+      "kind": "split",
+      "where": "src/famous.js:567-1753; gestures 1187-1650 (pen, mouse, touch, wheel, the up and down swipe)",
+      "files": [
+        "src/famous.js"
+      ],
+      "lines": 0,
+      "proof": "Unchanged since the audit's commit. Seam: createSheetGestures({ board, dlg, onSlide, onStep, onClose }) with sliding, dragOn, dragX, suppressClickUntil in one shared object, as the audit says. noMotion (826) and calm (1489) are the same matchMedia line twice.",
+      "risk": "Large; the sheet is not on a frame path. test/famous.test.js and famous-desktop-swipe.test.js cover the gestures through the DOM board. I would leave it until someone has to change the sheet.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-13a",
+      "title": "Vendored pane: the parts that cannot run in Orbiflow (plane and sphere branches, the outline and its note, the trace, the auto-play and timing API, pixel read-back)",
+      "kind": "delete",
+      "where": "src/vendor/motion/pattern-ext.js:93-116 (psuPow), 190-211 (poincareArc), 456-487 (recordTrace), 536-565 (computeEuclideanLatticeBase), 578-589, 594-595, 625, 631-632, 639-645, 653, 665-680, 689-692, 697-702, 710, 724-726 (E and S branches), 869-908 and 1309-1369 (the outlined tile and its annotations), 1424-1452 (the note on a glued edge), 1949-1960, 2012-2020, 2036-2037, 2048, 2069-2083, 2085, 2087-2295 (select, getZoom, projectTile, readPatch, redraw, stepAuto, stepAutoPaced, clearMotionBlur, get/setMotionConfig, setInteractiveScale, isUserInteracting, setGpuTiming, gpuTimerSupported, consumeGpuSamples, startTrace, stopTrace, isTracing, point); src/vendor/motion/pattern-gl.js:1294-1316 and the GPU queries 1073-1125, 1866-1927 (readPatch)",
+      "files": [
+        "src/vendor/motion/pattern-ext.js",
+        "src/vendor/motion/pattern-gl.js"
+      ],
+      "lines": 700,
+      "proof": "One importer: src/page-pane.js:19, createPattern(canvas, { canWheel: () => true, externalPacer: true }) (no tip, pacer, motion). The model it is handed (page-pane.js:127) is always hyperbolic (pane.js tileOf returns null unless m.kind === \"H\" and refuses cusps, so no ideal corner), with outline: false, tileEdges: false, lines: [], dots: [], its own design, no binding, marks, fence, area or reach. The page calls set, setZoom, setView, getView, draw and state and no other member (search for \"pane.\" over src/page*.js; getPane is passed to page-ui-input, page-fidelity, page-loop, page-api, which call only draw, state, setZoom); a search of src, tools and test for each of the other API names finds the vendored pair alone. By range I count 413 lines of pattern-ext outside draw() and about 100 inside it, against the audit's 519; pattern-gl's 180 is the audit's count, the file is unchanged since. psuPow and poincareArc are already out of the bundle; the rest ships (object members and closure code are not shaken): the audit measured 11.5 KB + 4 KB minified.",
+      "risk": "Old page frozen (AGENTS.md), so nothing is kept in step. With these gone, pattern-ext no longer imports design (vendor/sym/motifs.js, Paisley's search), makeTiles (sym/orbifold.js), pairStyle (sym/pairs.js) and four names of ideal.js: that is what lets another part's 46 KB of vendored code leave the bundle. Keep: the hyperbolic 2D fall-back (n > 32 or no WebGL2) and its blur, stopMotion, markGlInteractive, state() (page-api and the checks read it). Check: node tools/ratchet.mjs --filter for the pane's sections, the contact sheet on a surface with a handle, and state() unchanged.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-13b",
+      "title": "Vendored pane: its own drag, release and coast can never start",
+      "kind": "delete",
+      "where": "src/vendor/motion/pattern-ext.js:1629-1737 (release, stepDrag, scheduleDrag), 1745-1828 (the drag half of pointerdown, pointermove and up), 1470-1478 (drag accumulators)",
+      "files": [
+        "src/vendor/motion/pattern-ext.js"
+      ],
+      "lines": 190,
+      "proof": "The vendored drag begins only in its pointerdown with a primary button (1741-1748). The page listens first, in capture, on the canvas's parent (src/page-ui-input.js:1227) and stops the event whenever disc.pointer(ev) is true; for a pointerdown on a hyperbolic picture that is every case but a mouse button other than the first (src/pattern-gestures.js:562), and for that case the vendored handler itself returns at 1741. So drag stays null, and everything behind \"if (!drag) return\" is unreachable.",
+      "risk": "Holds as long as the capture listener of page-ui-input.js:1227 stands; a check that dispatches a pointerdown on #p2 and reads pane.state() (V unchanged unless the page moved) would pin it. No change of behaviour.",
+      "ships": true,
+      "changesBehaviour": false
+    },
+    {
+      "id": "pt-13c",
+      "title": "Vendored pane: its wheel, arrow-key and page-scroll listeners still run where the page declines an event",
+      "kind": "leave",
+      "where": "src/vendor/motion/pattern-ext.js:1479-1506 (window scroll, document wheel and pointermove in capture), 1537-1628 (applyWheelStep, stepWheel), 1835-1890 (wheel), 1891-1911 (pointerleave, keydown); 70-91 (wheelPanTransform, psuBoostVec)",
+      "files": [
+        "src/vendor/motion/pattern-ext.js",
+        "src/page-ui-input.js",
+        "src/pattern-gestures.js"
+      ],
+      "lines": 230,
+      "proof": "Read today, not run. The page's wheel handler returns false for two fingers sliding with the pointer on the pane's canvas but off the disc (pattern-gestures.js:847, D.toPoint null in the corners); the event then reaches the vendored wheel (1835), which prevents the default and slides the pane's own view, which the page's model knows nothing of. The page's key handler (page-ui-input.js:1263) steps aside when Meta, Ctrl or Alt is held, and the vendored keydown then moves the pane alone on an arrow, or resets it on 0 (so Ctrl+0 on the focused pane does not reset the browser's zoom). The document-level pointermove listener runs on every pointer move anywhere on the page, to serve that wheel handler only.",
+      "risk": "Taking these out changes what happens in those cases (nothing would move), which is what principle 2 (one hand) asks, but it is a change of behaviour and I could not try it on this Mac. Needs: a browser check of a two-finger slide begun in a corner of the pane and of Alt+arrow on the focused pane, before and after, and then it is a delete of about 230 lines with the per-move listener. Until then leave it.",
+      "ships": true,
+      "changesBehaviour": true
+    },
+    {
+      "id": "pt-14",
+      "title": "The Pattern has its own fling rule beside turn.js flingVelocity",
+      "kind": "merge",
+      "where": "src/pattern-gestures.js:38, 431-461; src/turn.js:8, 136-158",
+      "files": [
+        "src/pattern-gestures.js",
+        "src/turn.js"
+      ],
+      "lines": 25,
+      "proof": "Read today: both take the 90 ms window, the same \"one before the last\" rule, dt < 4, releaseKeep. They differ: the Pattern has the tail-peak rule (35 ms, 12 ms least, 1.25 times, cosine 0.85), lockY, a top speed of 12 against 3, and no pen rule (turn.js: stepFloor 12 and penThrowFrom when keep < 0.25). Keep turn.js's, with { lockY, tailPeak, max } as options; the chart gains (462-480) stay in pattern-gestures.",
+      "risk": "Changes behaviour on purpose: a Pencil flick lifted late would coast on the Pattern as it does on the Surface. That is a request of principle 2 with a device check on the iPad (not reachable through the Intel now), not a refactor: it belongs to the row of the loop part that names it, and I would not fold it into a clean-up.",
+      "ships": true,
+      "changesBehaviour": true
+    }
+  ],
+  "summary": "Read at df5c945; nothing was run (no tests, no build: this Mac runs no batch), so sizes are counted bytes or the audit's measurements. Can go now with no change of behaviour: about 1,075 lines. Dead bindings, unused imports and re-exports in the Time + Color files, model.js, describe.js and pattern.js (32 lines); euclid-chart's three test-only exports (110, with their tests); collarsH (41 lines that ship, six tests to port); the aka field (6.5 KB raw in every load); and the vendored pane: about 700 lines that cannot run (about 15 KB minified, the audit's figure) and 190 of a drag that cannot start. Merges worth most: the pane trim with its Klein helpers, which also frees Paisley's search from the bundle; scene()'s cached and direct extraction, the one that serves the performance work; the Time + Color geometry helpers. Not without a check or his word: the pane's wheel and key listeners (they still act where the page declines an event), the fling merge (device behaviour), the ray tolerances, moving gaps onto hyp.js dist, and the splits of drawEuclidProjected and createFamous before the performance work."
+}

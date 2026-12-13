@@ -1,0 +1,292 @@
+{
+  "part": "Unfold, Zip and the vendored folding code",
+  "readAt": "main df5c945 (Sun 13 Dec 2026); the audit read 9cdee77 and 7a829dd",
+  "how": "Every row read again in today's code. Searches ran over src, src/vendor, tools, test and cards. Two small scripts of this folder back the counts: reach.mjs (a regex-level tree-shake from src/page.js, and from test/ and tools/) and pinned.mjs (printFor for the 17 groups). 'Ships' was checked by looking for a string of the code in docs/index.html. Nothing was built and no test was run.",
+  "items": [
+    {
+      "id": "uv-01",
+      "title": "Paisley's motif search never runs: all 17 groups draw the GROWN table",
+      "kind": "delete",
+      "where": "src/vendor/folding/patterns/paisley.js:616-1114 (the search), 554-585 (the 'hole' tile), 345-525 (clip, dirichlet, halfPlanes, selfDistance, inscribe, edt, stamp, pointIn, vertsToOutline), 534-547 (localEls), 257-268 (resetShapes, tqFor), 82-137 and 141-142 (the search's knobs and the table/pinned switches)",
+      "files": [
+        "src/vendor/folding/patterns/paisley.js",
+        "src/vendor/folding/pattern.js",
+        "test/motifs.test.js"
+      ],
+      "lines": 780,
+      "ships": true,
+      "changesBehaviour": false,
+      "proof": "src/unfoldview.js:622 is the only call of buildUnfold in src and passes no option, so src/unfold.js:125 asks printFor(group, 'paisley') alone. pinned.mjs asked printFor for every member of GROUPS today: 17 of 17 come back with info.pinned === true and info.seated === 'tile', so find() returns at paisley.js:614 each time. Each helper named above is used only below line 616 or in the 'hole' branch (line numbers listed by uses.sh). docs/index.html holds the search's knobs (startCurls, fourthNeed, bareGoal, coverStop), so it ships. ONE CORRECTION to the audit: glyph() must stay. src/motifs.js:5 and :161 draw the Commas with it since 6f4c476, and test/motifs.test.js:171 reads it; shapeOf, decimate, place, WINNERS, GROWN, infoOf and KNOBS.shape/.stout/.seg/.segAngle stay too. test/motifs.test.js:170 reads find(BY_ID['*x']).info.grown, which the pinned branch gives.",
+      "risk": "A tile that is not in the table would then get no print (null, and printFor's one warning) where today it would be searched; BY_ID holds only the 17, so no address reaches one. Add the unit test the audit asks for: every group of GROUPS gives info.pinned === true. The header comment cites test/patterns-engines.test.js, which is not in this repository."
+    },
+    {
+      "id": "uv-02",
+      "title": "Unfold's own drag, fling and spin code: its canvas takes no pointer events",
+      "kind": "delete",
+      "where": "src/unfoldview.js:98-103 (turner, spin, drag state), 114-148 (stopSpin, startSpin), 517-585 (the canvas's pointer and wheel listeners), and the stopSpin/dragPts lines at 367, 434, 625-626, 672-673; the imports of line 10 (all but none are then used) and line 11 (stampOf)",
+      "files": [
+        "src/unfoldview.js"
+      ],
+      "lines": 118,
+      "ships": true,
+      "changesBehaviour": false,
+      "proof": "src/page.css:825 gives .guest pointer-events: none and :836 gives '.unfview > canvas, .unfview > .labels' pointer-events: none; the listeners of 519-584 are all on els.canvas (#unfc). startSpin is called from onDragEnd alone (line 579), so spin never starts and every stopSpin is a no-op. grep 'unfc' over tools and test: tools/check.mjs reads its opacity, box and pixels and dispatches nothing on it; no test drives it.",
+      "risk": "test/pacer-beats.test.js wants unfoldview.js to ask pictureDue( and call .setTurn(pictureDue): both stay (the timeline's raf, line 469, and line 448). test/wheel-slide.test.js:79 pins one line of this file as text; it is not among those that go. The view that has no place (place === null) stays unturnable, as it is today."
+    },
+    {
+      "id": "uv-03",
+      "title": "Code of vendor/zipper that Orbiflow never reaches",
+      "kind": "delete",
+      "where": "src/vendor/zipper/stage.js:61-76 (stage.animate) and 77-102 (lookFrom and its pointerdown hook); geo/features.js:49-71 (addHole, addCap); geo/layouts.js:29-67 (flatPatch) and 144-149 (neighbourPairs); render3d.js:669-722 (sdfTone, sdfFootprint, sdfRead, the shader's twins in JavaScript); zipper/moves.js:91-97 (dryRun); zipper/view.js:17-20 (TAU, PALETTE, cssColor); zipper/engine.js:53 and 119-129 (zipIds, chiOf, normalForm); turning.js:29-31 and 39-43 (rightOf, twistOf); geo/vec.js:30 (clamp01)",
+      "files": [
+        "src/vendor/zipper/stage.js",
+        "src/vendor/zipper/geo/features.js",
+        "src/vendor/zipper/geo/layouts.js",
+        "src/vendor/zipper/render3d.js",
+        "src/vendor/zipper/zipper/moves.js",
+        "src/vendor/zipper/zipper/view.js",
+        "src/vendor/zipper/zipper/engine.js",
+        "src/vendor/zipper/turning.js",
+        "src/vendor/zipper/geo/vec.js",
+        "src/zipview.js"
+      ],
+      "lines": 190,
+      "ships": true,
+      "changesBehaviour": false,
+      "proof": "Only stage.js's 43 lines ship (they are members of createStage's closure); esbuild already drops the other 150. playZip is called once, src/zipview.js:88, with the stand-in stage 'quiet' that has an animate of its own, so the real stage.animate is never called (zipview plays its phases with animatePhase, line 324). grep 'lookFrom' and '.animate(' in src: moves.js:77 (on the stage it is handed) and a DOM animate in famous.js. reach.mjs and a grep of each name find only the definitions of the rest; test/render3d.test.js, which the twins' comments cite, does not exist (the folder has render3d-shutter.test.js alone).",
+      "risk": "stage.stopAll (stage.js:105) is called at src/zipview.js:742: keep it as it is, or take both away together. The two theme listeners (stage.js:106 by the device's setting, zipview.js:179 by the page's) are NOT the same thing and are left: taking the stage's away changes what a change of theme in the middle of a step draws."
+    },
+    {
+      "id": "uv-04",
+      "title": "The wavy cut is never built: every warp is the identity",
+      "kind": "delete",
+      "where": "src/vendor/folding/domain.js:20-557 (the field, the waves, evalField, evalBend) and 584-633 (the warp that bends); src/vendor/folding/mesh.js: estimateBend 278-302 and every '!ident' path (373-389, 401-414, 423, 476, 540-556, 609-736, 760-830, 834, 849)",
+      "files": [
+        "src/vendor/folding/domain.js",
+        "src/vendor/folding/mesh.js"
+      ],
+      "lines": 885,
+      "ships": true,
+      "changesBehaviour": false,
+      "proof": "makeWarp has two callers, src/unfold.js:117 and src/vendor/folding/folds/recut.js:86, both with amp 0; buildDomain takes 'warp || makeWarp(group, 0)' (domain.js:839) and its other callers (patterns/paisley.js:552, folds/crosscap.js:436) pass none. makeWarp returns at line 576-582 for amp 0, so fieldOf and all it reaches never run; they ship because makeWarp names them. 585 of the lines are domain.js, counted today; the 300 of mesh.js are the audit's count, not counted again.",
+      "risk": "Keep the identity object (amp, identity, peak, bend, fwd, inv, vec, jac): mesh.js, folds/bottle.js:429, folds/recut.js:436, folds/roll.js:865, folds/hinge.js:657 and unfold.js:425 read it. domain.js is a plain cut. mesh.js is the tile's mesher: before and after, compare buildMesh's output (positions, triangles, boundary runs, creases, cuts) for the 17 groups byte for byte in a node test, and do it as a second commit."
+    },
+    {
+      "id": "uv-05",
+      "title": "pattern.js: the checkerboard, the rings, the registry and the canvas fill are unreachable",
+      "kind": "delete",
+      "where": "src/vendor/folding/pattern.js:1-68 (a header for six patterns that are gone), 76-80 (PATTERNS), 82-136 (SHEET_PATTERN, registerPattern, allPatterns, the aliases of resolvePattern), 139-495 (linear and ring prints, the invariance checks, findChecker, findRings), 540 (their branch of printFor), 545-557 (printCached), 563-566 and 574-577 (printUniforms' modes 1 and 2), 582-671 (fillPrint)",
+      "files": [
+        "src/vendor/folding/pattern.js",
+        "src/vendor/folding/shapes.js",
+        "src/vendor/zipper/render3d.js"
+      ],
+      "lines": 550,
+      "ships": true,
+      "changesBehaviour": false,
+      "proof": "The one importer is src/unfold.js:8 (printFor, printUniforms, DEFAULT_PATTERN), and the page asks for 'paisley' alone (uv-01). What ships is what printFor names: findChecker, findRings, their helpers and resolvePattern's aliases (docs/index.html holds the label 'Checkerboard'; the audit measured 7.9 KB). registerPattern, allPatterns, printCached and fillPrint are dropped already (the bundle has no 'registerPattern: a key'). Keep: printFor for 'paisley' through findShapes, null for any other key (test/unfold.test.js:222 asks for 'none'), printUniforms' mode 3.",
+      "risk": "A second step that does ship: the renderer's modes 1 and 2 then have no source (render3d.js:1185-1188 and 1196-1200 in SURF_FS, sqw at 1163-1166, setStyle's branch at 2463-2464, the uPatL uniforms), since every other print is mode 3 too (hyperbolic/print.js:229, unfold-handle.js:750). That changes the shader's text: compare Unfold's frames on one flat and one hyperbolic surface before taking it."
+    },
+    {
+      "id": "uv-06",
+      "title": "Lab-only folds ship: the figure-8 Klein bottle of roll.js and the cross-cap's round2, spec, twist and stem",
+      "kind": "delete",
+      "where": "src/vendor/folding/folds/roll.js:158-160 (J01, N8), 262-295 (besselJ, figure8), 722-921 (NS8, kleinFold), 923 (the klein entry of MAKERS), 209-218 and 248-249 (STAGE, rollSchedule: unused exports); src/vendor/folding/folds/crosscap.js:184-193 (TIMES_ROUND2, round2Schedule), 294-310 (DESIGN.stem and .spec), 537-553 (the option parsing), 574, 614-640 (the spec and twist closures of stage 2), 676-681",
+      "files": [
+        "src/vendor/folding/folds/roll.js",
+        "src/vendor/folding/folds/crosscap.js",
+        "src/vendor/folding/folds/index.js"
+      ],
+      "lines": 300,
+      "ships": true,
+      "changesBehaviour": false,
+      "proof": "folds/index.js:60 sends 'klein' to bottle.js, and bottle.js:65 takes only rollDensity, sinc and cosc from roll.js, so roll.js's own MAKERS.klein is never looked up. createFold's options come from src/unfold.js:121 alone: { anchor, recut } and, for the Möbius band, tune; none of design, stage2, timing, refine or twist is ever set, so crosscap.js takes 'cleft', 'acts' and its own timing every time. docs/index.html holds the Bessel zero 2.404825557695773 and 'round2'. The roll lines were counted today (about 240); the cross-cap's 60 are the audit's.",
+      "risk": "Keep TUNE.klein: rollDensity reads its density for xx. These are the folds of xx and 22x: compare fold.at(t) over a grid of t for both, before and after, in node (test/unfold.test.js walks all 17)."
+    },
+    {
+      "id": "uv-07",
+      "title": "bakePrint repeats bakeDiscs line for line",
+      "kind": "merge",
+      "where": "src/vendor/folding/hyperbolic/print.js:202-233 and src/unfold-handle.js:723-753",
+      "files": [
+        "src/vendor/folding/hyperbolic/print.js",
+        "src/unfold-handle.js",
+        "src/unfold-hyp.js",
+        "src/unfold-open.js",
+        "src/unfold-sph.js"
+      ],
+      "lines": 30,
+      "ships": true,
+      "changesBehaviour": false,
+      "proof": "A diff of the two bodies today: they differ in the loop variable's name (k, q), in touches() written on one line, and in one field: bakeDiscs returns kind: 'shapes', which src/unfold-hyp.js:151 sets by hand after bakePrint. Keep bakeDiscs, moved into hyperbolic/print.js and exported from there (unfold-handle.js:767, unfold-open.js:526 and unfold-sph.js:585 call it); bakePrint becomes bakeDiscs(printDiscs(O, box, range, marks, near), box, size) and line 151 of unfold-hyp.js goes.",
+      "risk": "The texture must come out byte for byte: hash tex.data for the keys of test/unfold-hyp.test.js before and after. The bucket grid (G = 48 does not divide the texture's size, so a texel on a bucket's edge is filed one bucket off) is a fault of both copies; mending it changes texels, so it is a change of its own after the merge."
+    },
+    {
+      "id": "uv-08",
+      "title": "The page-shutter reader and smooth are written twice in the guest views; the drag block is not a shared thing any more",
+      "kind": "merge",
+      "where": "src/unfoldview.js:57-59 and src/zipview.js:28-30 (pageShutter, identical); src/unfoldview.js:66 (smooth, the same as src/unfold-handle.js:14); src/unfoldview.js:67 and src/zipview.js:32 (two hex parsers)",
+      "files": [
+        "src/unfoldview.js",
+        "src/zipview.js",
+        "src/api.js"
+      ],
+      "lines": 7,
+      "ships": true,
+      "changesBehaviour": false,
+      "proof": "pageShutter is the same five lines in both files: one copy, exported beside getApi in src/api.js under the same name. unfoldview.js can take smooth from ./unfold.js's own source, unfold-handle.js. The hex parsers differ on purpose and stay: hexRgb takes six digits and returns null, which unfoldview.js:206 uses for its fallback; rgbOf takes three digits too and falls back to gray. The drag, fling and spin block of the audit's row is live in zipview.js (185-255) and dead in unfoldview.js (uv-02): delete that copy, do not share it.",
+      "risk": "Small gain. The audit's 120 lines counted uv-02's twice."
+    },
+    {
+      "id": "uv-09",
+      "title": "Four hyperboloid toolkits side by side (hyp.js, h2.js, sym/geom.js, psu.js)",
+      "kind": "leave",
+      "where": "src/vendor/folding/hyperbolic/h2.js:12-108; src/hyp.js:15-113 and 223-274; src/vendor/sym/geom.js:20-40",
+      "files": [
+        "src/vendor/folding/hyperbolic/h2.js",
+        "src/hyp.js",
+        "src/vendor/sym/geom.js",
+        "src/unfold.js",
+        "src/unfold-hyp.js",
+        "src/unfold-handle.js",
+        "src/unfold-lead.js",
+        "src/unfold-lead-hyp.js",
+        "src/unfold-cell.js"
+      ],
+      "lines": 50,
+      "ships": true,
+      "changesBehaviour": true,
+      "proof": "Still true: form/mdot, mul, apply, inv, det, rotation/rot, reflection/reflect, boost/fromOrigin, toDisc, fromDisc, lineThrough, meet and footOn are each written in both hyp.js and h2.js, with footOn's arguments swapped (h2: (n, p); hyp: (p, n)). The two dist differ in kind: h2.js:41 is acosh of the product, hyp.js:109 the chord formula. Six src files and two tests import h2.js, and dist( is called about 40 times in the unfold and hyperbolic files, most against a tolerance.",
+      "risk": "Left for this round. LESSONS.md, section 4: acosh of a product cannot tell a distance from 0 below 2e-8, so the swap to the chord formula is right, and it changes which points count as one; boost and fromOrigin are different formulas for one motion, so an adapter moves last bits in every hyperbolic Unfold. If it is done: first the re-exports that are the same expression (form, mul, apply, inv, det, rotation, toDisc) with the unit tests of unfold-hyp, unfold-handle, unfold-cusp and unfold-rim green and a hash of a built scene unchanged; h2.dist as a change of its own, with its own check."
+    },
+    {
+      "id": "uv-10",
+      "title": "The sphere's and the open surface's pattern are two copies of one algorithm, and the eye's root loop is written three times",
+      "kind": "merge",
+      "where": "src/unfold-sph.js:687-943 and src/unfold-open.js:622-840 (plan, placer, tilingOf, mapTiling, tilingLines, wordsAt, eyeOverPattern); the loop 'for i = 1 .. EYE_STEPS' at src/unfold.js:1532-1542, src/unfold-open.js:827-837 and src/unfold-sph.js:929-939",
+      "files": [
+        "src/unfold-sph.js",
+        "src/unfold-open.js",
+        "src/unfold.js",
+        "src/unfold-handle.js",
+        "src/unfold-hyp.js"
+      ],
+      "lines": 120,
+      "ships": true,
+      "changesBehaviour": false,
+      "proof": "With Sph and Open renamed alike and comments dropped, the blocks are 229 and 208 lines today; 84 lines are the sphere's own and 63 the open surface's, about 145 are the same, 112 of them more than a brace. A module of the copies of a tile (say src/unfold-copies.js: tilingOf, mapTiling, tilingLines, wordsAt, eyeOverPattern, given { plan, placer, hull, frame }) would take those; growEyeWay(eye, at, F0, A) goes in unfold-handle.js beside finalizeEyeWay and smoothEyeWay, which are shared already. The sphere keeps its differences: its cross-cap and round tweaks, a frame that goes to the globe's middle instead of finalizeEyeWay's nest (unfold-sph.js:920), and g[EYE_STEPS] = 1.",
+      "risk": "The audit's 250 lines was too many; 110 to 140. test/unfold-sph.test.js and test/unfold-open.test.js pin both; the frames to look at are one s: and one e: surface from the tile to the pattern. The Map of edges made each frame (unfold-sph.js:866, unfold-hyp.js:221) holds a few dozen entries: no cost worth a cache."
+    },
+    {
+      "id": "uv-11",
+      "title": "fitOnFigure is one function of 589 lines",
+      "kind": "split",
+      "where": "src/unfold.js:806-1394 (placeOnFigure, 792-804, is its thin wrapper since cdc6781)",
+      "files": [
+        "src/unfold.js"
+      ],
+      "lines": 0,
+      "ships": true,
+      "changesBehaviour": false,
+      "proof": "Read today: one closure that begins with the shared tools (planar, orderOf, cornerFeatsOf, makeXform) and then tries one kind of figure after another, each returning its own place or falling through. The seam is the kind: the shared tools into a small context object, then fitMorph, fitPlate, fitHandle, fitCrosscap and so on in a file of their own (say src/unfold-fit.js), a dispatcher that tries them in today's order, and one written answer for 'no place'.",
+      "risk": "It has grown since the audit (509, then 569, now 589 lines). No line goes; the order of the tries is behaviour. test/unfold-lead.test.js, unfold-starts, unfold-alignment and 3d-inertia-pick pin the places for every surface: run them before and after each kind is moved."
+    },
+    {
+      "id": "uv-12",
+      "title": "Unfold's marks API: the page draws its own marks, and only tests call these",
+      "kind": "delete-with-tests",
+      "where": "src/unfold.js:41-44 (PATTERN_LABELS, ZWSP, PATTERN_TAG, tagOf), 329-341 (unfoldMarkers), 473-490 (tilingMarkers)",
+      "files": [
+        "src/unfold.js",
+        "test/unfold.test.js",
+        "test/unfold-hyp.test.js"
+      ],
+      "lines": 37,
+      "ships": false,
+      "changesBehaviour": false,
+      "proof": "grep in src: the names appear in unfold.js alone. src/unfoldview.js draws the marks from unfoldPoints (line 298, placeMarks) and hands the renderer R.setMarkers([]) (line 659), with labelLayer: null (line 447). The users are test/unfold.test.js (unfoldMarkers, tilingMarkers, tagOf: lines 132-144 and the tiling's) and test/unfold-hyp.test.js:196 and :265. labelFade, LABEL_FADE and visibleCones stay: unfoldPoints uses them.",
+      "risk": "The tests that go checked the labels' tags and fading of markers nothing shows; what unfoldPoints gives (order, class, alpha) is what the page shows, and has its own assertions at test/unfold-hyp.test.js:196."
+    },
+    {
+      "id": "uv-13",
+      "title": "Exports of vendor/folding that nothing reaches (beyond uv-01, 04, 05, 06)",
+      "kind": "delete",
+      "where": "src/vendor/folding/shapes.js:602-680 and 935-1081 (simplerOf, simplifiedPolys, fillShapes, thinParts, parabolas, distanceTransform, measureShapes: 227 lines); geom.js:5, 19-21, 68-78, 109-112, 122-135 (EPS, rotN, isIdentity, cross2, dist2, polyCentroid); hyperbolic/print.js:237-269 (printSd, darkShare); palette.js:7-21, 32-43 (eleven colours of The Folding's own page); replicate.js:86-88, 429-446 (liftShare, cardState); sdf.js:257-273 (sdfSample, sdfDistance); groups.js:57-70 (surfaceFacts); mesh.js:70-83 (inConvex); hyperbolic/h3.js:25-33, 71-74 (apply4, toBall, form4, dist4); hyperbolic/tiling.js:203-214 (copyState) and LIMITS; folds/index.js:67, 111 (FOLD_TYPES, buildFold); timeline.js:58, 95 (DETENT_MAX_SLOPE, stopTimes); hyperbolic/orbifolds.js:73 (DEFAULT_ID)",
+      "files": [
+        "src/vendor/folding/shapes.js",
+        "src/vendor/folding/geom.js",
+        "src/vendor/folding/hyperbolic/print.js",
+        "src/vendor/folding/palette.js",
+        "src/vendor/folding/replicate.js",
+        "src/vendor/folding/sdf.js",
+        "src/vendor/folding/groups.js",
+        "src/vendor/folding/mesh.js",
+        "src/vendor/folding/hyperbolic/h3.js",
+        "src/vendor/folding/hyperbolic/tiling.js",
+        "src/vendor/folding/folds/index.js",
+        "src/vendor/folding/timeline.js",
+        "src/vendor/folding/hyperbolic/orbifolds.js"
+      ],
+      "lines": 430,
+      "ships": false,
+      "changesBehaviour": false,
+      "proof": "reach.mjs: none of these top-level declarations is named by anything that src/page.js reaches, nor by any file of test/ or tools/; a grep of each name over src, test, tools and cards finds its definition and comments only (the other hits are other functions of the same name: isIdentityStep, a local toBall in unfold-lead.js). fillShapes and simplifiedPolys are held by pattern.js's fillPrint alone, which nothing calls (uv-05). esbuild drops all of it already: the gain is in reading.",
+      "risk": "The line ranges include each declaration's comment. About 110 more names of these folders carry an 'export' that only their own file uses (exports.mjs lists them): harmless, and not lines."
+    },
+    {
+      "id": "uv-14",
+      "title": "unfold.js has a qmul of its own, the same as turn.js's",
+      "kind": "merge",
+      "where": "src/unfold.js:665-673; src/turn.js:10-15",
+      "files": [
+        "src/unfold.js",
+        "src/turn.js"
+      ],
+      "lines": 9,
+      "ships": true,
+      "changesBehaviour": false,
+      "proof": "The four components are the same expressions term for term (Hamilton's product, [x, y, z, w]), so the result is the same to the last bit. unfold.js already imports axesOf, qconj, qpow, rollQ and viewOf from ./turn.js (line 22); nothing imports qmul from unfold.js (test/unfold-alignment.test.js takes it from turn.js). Keep turn.js's.",
+      "risk": "None seen. The 'one 3 x 3 and vector helper' of the audit's head is wider than this part: dot, cross and unit of three numbers are written again in src/unfold-lead.js:55-58, src/unfold-sph.js:54-56, src/round-plate.js:5-7 and src/turn.js:33-34, one line each; that waits for the shared module the other parts decide on."
+    },
+    {
+      "id": "uv-15",
+      "title": "Zip it up turns its picture through three stacked hands, and Unfold's renderer listens to a canvas nobody can touch",
+      "kind": "merge",
+      "where": "src/vendor/zipper/render3d.js:2594-2706 and 2752-2774 (the renderer's own rolling ball, momentum, wheel, keys; tabIndex and role); src/vendor/zipper/turning.js:78-152 (the turntable laid over it); src/zipview.js:185-298 (the page's trackball and fling laid over both); src/unfoldview.js:447 and 516",
+      "files": [
+        "src/vendor/zipper/render3d.js",
+        "src/vendor/zipper/turning.js",
+        "src/vendor/zipper/stage.js",
+        "src/zipview.js",
+        "src/unfoldview.js",
+        "src/turn.js",
+        "src/gl3.js"
+      ],
+      "lines": 150,
+      "ships": true,
+      "changesBehaviour": true,
+      "proof": "Read today. On each pointermove over the Zip canvas the renderer turns its rolling ball and asks for a draw (2612-2626), turning.js then sets the turntable's view (97-103), and zipview.js then sets the trackball's (201-231, registered last 'so Zip It Up uses the same free quaternion trackball'); only the last is seen. On pointerup the renderer starts its momentum, turning.js stops it, zipview starts its own spin. What is still the renderer's: the pinch's zoom, the double tap, + - 0; what is turning.js's: the arrow keys. For Unfold the renderer is made with the same listeners on #unfc (unfoldview.js:447), which takes no pointer; it sets tabIndex 0 and role 'application' on a canvas marked aria-hidden (2758-2762), so Tab reaches it and ArrowUp, ArrowDown and Home, which the view's own key handler (587-598) does not take, turn the sheet away from the Surface under it. The shared rule already exists as pure parts in src/turn.js (createTurner, flingVelocity, createSpinStepper), which gl3.js and zipview.js each bind by hand.",
+      "risk": "This is the audit's 'one hand' for this part, and it is a change, not a takeout: createRenderer takes { input: false } (Unfold: no listeners, no tabIndex, one ResizeObserver instead of the two of render3d.js:2781 and unfoldview.js:516), and one binding of turn.js's parts serves Zip and the Surface. It must be tried by hand on a touch screen (pinch, twist, fling, double tap) and with the keys; with the M5 away the iPads are 'not tried'. Do it after uv-02, and not in the same commit as any delete."
+    },
+    {
+      "id": "uv-16",
+      "title": "Small helpers only tests call",
+      "kind": "delete-with-tests",
+      "where": "src/vendor/folding/journey.js:51-70 (normalizeState, journeyOf, stateOf, re-exported at src/unfold.js:26); src/zipword.js:216-227 (countsFor); src/unfold-sph.js:945 (__test)",
+      "files": [
+        "src/vendor/folding/journey.js",
+        "src/unfold.js",
+        "src/zipword.js",
+        "src/unfold-sph.js",
+        "test/unfold.test.js",
+        "test/figure-ext.test.js"
+      ],
+      "lines": 34,
+      "ships": false,
+      "changesBehaviour": false,
+      "proof": "reach.mjs: reached from test/ alone. stateOf and journeyOf are called at test/unfold.test.js:118-122 (the page goes through stateWithLead, src/unfold.js:525); countsFor at test/figure-ext.test.js:662 alone; unfold-sph.js's __test by nothing. UNFOLD_IDS (src/unfold.js:30) is tests-only too but is the list three tests sweep: keep it.",
+      "risk": "Low gain; stateOf is cited by a comment as what stateWithLead reduces to with no lead (src/unfold.js:523). Take these last, or leave them."
+    }
+  ],
+  "summary": "All 11 rows of the audit still hold on main today, with two corrections: Paisley's glyph() is now live (the Commas draw with it) and must stay, and the drag block is not something to share: Unfold's copy is dead, Zip's is live. Lines that can go now with no change to the page: about 3,290 (uv-01 to 06, 12, 13). Of these the four vendored features that ship are about 2,500 lines (the audit's 46 KB minified) and Unfold's dead drag code 118; some 620 are source only, dropped by esbuild already. Merges worth most: the sphere's and the open surface's pattern into one module (110 to 140 lines), bakePrint onto bakeDiscs (30, byte-identical), and one input binding for the guest panes, which changes behaviour and needs a hand on a touch screen. Split: fitOnFigure, now 589 lines. Not to touch this round: the four hyperboloid toolkits (h2.dist and boost move last bits in every hyperbolic Unfold), mesh.js's warp paths without a byte-for-byte mesh test first, and the two hex parsers and two theme listeners, which differ on purpose."
+}

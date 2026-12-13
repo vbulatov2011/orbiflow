@@ -1,0 +1,2379 @@
+{
+ "lanes": [
+  {
+   "wave": 1,
+   "name": "vendor-folding",
+   "frames": true,
+   "views": "Unfold of each of the 17 flat groups from the tile to the pattern (the mesh); xx and 22x, *x and the Möbius band (the folds); the Commas print (glyph). In node first: buildMesh byte for byte for the 17 groups, fold.at(t) over a grid of t.",
+   "items": [
+    [
+     "uv-01",
+     780,
+     "same",
+     [
+      "src/vendor/folding/patterns/paisley.js",
+      "src/vendor/folding/pattern.js"
+     ],
+     "Paisley's search, the hole tile and their helpers; glyph, shapeOf, decimate, place, WINNERS, GROWN stay. 20.9 KB minified."
+    ],
+    [
+     "uv-05",
+     550,
+     "same",
+     [
+      "src/vendor/folding/pattern.js"
+     ],
+     "checkerboard, rings, registry, fillPrint; printFor keeps paisley and null. 7.9 KB. (The renderer's modes 1 and 2 are wave 2, lane hands.)"
+    ],
+    [
+     "uv-06",
+     300,
+     "same",
+     [
+      "src/vendor/folding/folds/roll.js",
+      "src/vendor/folding/folds/crosscap.js",
+      "src/vendor/folding/folds/index.js"
+     ],
+     "= sw-07. Figure-8 Klein fold, round2, spec, twist, stem; TUNE.klein.density stays. 5.5 to 6.3 KB."
+    ],
+    [
+     "uv-04",
+     885,
+     "same",
+     [
+      "src/vendor/folding/domain.js",
+      "src/vendor/folding/mesh.js"
+     ],
+     "the wavy cut: domain.js first (a plain cut, 585 lines), mesh.js as a second commit behind the byte-for-byte mesh test. 12.0 KB measured and about 6 more."
+    ],
+    [
+     "uv-13",
+     397,
+     "bundle",
+     [
+      "src/vendor/folding/shapes.js",
+      "src/vendor/folding/geom.js",
+      "src/vendor/folding/palette.js",
+      "src/vendor/folding/replicate.js",
+      "src/vendor/folding/sdf.js",
+      "src/vendor/folding/groups.js",
+      "src/vendor/folding/mesh.js",
+      "src/vendor/folding/hyperbolic/h3.js",
+      "src/vendor/folding/hyperbolic/tiling.js",
+      "src/vendor/folding/folds/index.js",
+      "src/vendor/folding/timeline.js",
+      "src/vendor/folding/hyperbolic/orbifolds.js"
+     ],
+     "= the folding part of sw-10, sw-09 (groups.js' eight geom names) and sw-14 (tiling.js dist)."
+    ]
+   ],
+   "new": [
+    "test/paisley-pinned.test.js",
+    "test/folding-mesh-ident.test.js",
+    "test/folds-golden.test.js"
+   ],
+   "note": "",
+   "meets": "nothing",
+   "files": [
+    "src/vendor/folding/domain.js",
+    "src/vendor/folding/folds/crosscap.js",
+    "src/vendor/folding/folds/index.js",
+    "src/vendor/folding/folds/roll.js",
+    "src/vendor/folding/geom.js",
+    "src/vendor/folding/groups.js",
+    "src/vendor/folding/hyperbolic/h3.js",
+    "src/vendor/folding/hyperbolic/orbifolds.js",
+    "src/vendor/folding/hyperbolic/tiling.js",
+    "src/vendor/folding/mesh.js",
+    "src/vendor/folding/palette.js",
+    "src/vendor/folding/pattern.js",
+    "src/vendor/folding/patterns/paisley.js",
+    "src/vendor/folding/replicate.js",
+    "src/vendor/folding/sdf.js",
+    "src/vendor/folding/shapes.js",
+    "src/vendor/folding/timeline.js",
+    "test/folding-mesh-ident.test.js",
+    "test/folds-golden.test.js",
+    "test/paisley-pinned.test.js"
+   ],
+   "lines": 2912
+  },
+  {
+   "wave": 1,
+   "name": "vendor-pane",
+   "frames": true,
+   "views": "The Pattern pane on a hyperbolic surface with a handle, Commas print: its pixels in GL and in the 2D fall-back (more than 32 tiles, or WebGL2 withheld), before and after; pane.state() unchanged; a pointerdown on #p2 leaves the pane's V alone.",
+   "items": [
+    [
+     "pt-13a",
+     700,
+     "same",
+     [
+      "src/vendor/motion/pattern-ext.js",
+      "src/vendor/motion/pattern-gl.js"
+     ],
+     "plane and sphere branches, outline and note, trace, auto-play and timing API, read-back. About 15.5 KB with pt-13b. Then read again what nothing reaches: vendor/sym/motifs.js and pairs.js have no other importer."
+    ],
+    [
+     "pt-13b",
+     190,
+     "same",
+     [
+      "src/vendor/motion/pattern-ext.js"
+     ],
+     "the pane's own drag, release and coast, which the page's capture listener keeps from starting."
+    ],
+    [
+     "pt-05",
+     25,
+     "same",
+     [
+      "src/vendor/motion/pattern-ext.js",
+      "src/vendor/motion/pattern-gl.js"
+     ],
+     "merge, in the same change as pt-13a: one buildKleinNorms and discToKlein (keep pattern-gl.js's), one scalesOf(area)."
+    ],
+    [
+     "lm-02",
+     599,
+     "same",
+     [
+      "src/vendor/motion/ideal.js"
+     ],
+     "= sw-08. After pt-13a (four of its nine live names lose their caller). All source but one call at load (GH_BASE)."
+    ],
+    [
+     "lm-03",
+     31,
+     "same",
+     [
+      "src/vendor/motion/motion-60hz.js"
+     ],
+     "eInv, tapPhase, FLOW_FS, restore, blitSharp; the three shader comments that name tapPhase stay as they are (shader text)."
+    ],
+    [
+     "sw-10",
+     80,
+     "bundle",
+     [
+      "src/vendor/psu.js",
+      "src/vendor/sym/domains.js",
+      "src/vendor/sym/orbifold.js",
+      "src/vendor/sym/pairs.js"
+     ],
+     "the motion, psu and sym part: psuBoostTo0, psuRotate, psuRotAtX, psuAxisOfTrans; seven domains; fval; pairCss."
+    ],
+    [
+     "sw-29",
+     8,
+     "same",
+     [
+      "src/vendor/motion/ios-120hz.js",
+      "src/vendor/motion/motion-60hz.js"
+     ],
+     "setAutoRelock, dismissBanner, stopProbe. Not setAuto120Ready: the auto120 mode is his to decide."
+    ],
+    [
+     "sw-34",
+     20,
+     "same",
+     [
+      "src/vendor/motion/ideal.js",
+      "src/vendor/psu.js"
+     ],
+     "merge: ideal.js takes psuNorm, psuInv, psuMul from psu.js, where the bodies are the same (LESSONS 4)."
+    ]
+   ],
+   "new": [
+    "test/ideal-live.test.js"
+   ],
+   "note": "plan/pattern, as it stands, is src/plan-pattern.js and page-loop.js: it does not touch the vendored pane.",
+   "meets": "nothing",
+   "files": [
+    "src/vendor/motion/ideal.js",
+    "src/vendor/motion/ios-120hz.js",
+    "src/vendor/motion/motion-60hz.js",
+    "src/vendor/motion/pattern-ext.js",
+    "src/vendor/motion/pattern-gl.js",
+    "src/vendor/psu.js",
+    "src/vendor/sym/domains.js",
+    "src/vendor/sym/orbifold.js",
+    "src/vendor/sym/pairs.js",
+    "test/ideal-live.test.js"
+   ],
+   "lines": 1653
+  },
+  {
+   "wave": 1,
+   "name": "guest-views",
+   "frames": false,
+   "views": "The browser sections on Unfold and on Zip it up; test/pacer-beats and test/wheel-slide (which pins one line of unfoldview.js that stays). What goes is code no pointer reaches.",
+   "items": [
+    [
+     "uv-02",
+     118,
+     "same",
+     [
+      "src/unfoldview.js"
+     ],
+     "= sw-01b. Unfold's own drag, fling and spin; 11 listeners."
+    ],
+    [
+     "uv-03",
+     190,
+     "same",
+     [
+      "src/vendor/zipper/stage.js",
+      "src/vendor/zipper/geo/features.js",
+      "src/vendor/zipper/geo/layouts.js",
+      "src/vendor/zipper/render3d.js",
+      "src/vendor/zipper/zipper/moves.js",
+      "src/vendor/zipper/zipper/view.js",
+      "src/vendor/zipper/zipper/engine.js",
+      "src/vendor/zipper/turning.js",
+      "src/vendor/zipper/geo/vec.js"
+     ],
+     "= the zipper part of sw-10, sw-09, sw-14. Only stage.js's 43 lines ship. stage.stopAll and both theme listeners stay."
+    ],
+    [
+     "uv-08",
+     7,
+     "same",
+     [
+      "src/unfoldview.js",
+      "src/zipview.js",
+      "src/api.js"
+     ],
+     "merge: one pageShutter, exported from api.js (owner: this lane); smooth from unfold-handle.js. The two hex parsers stay."
+    ]
+   ],
+   "new": [],
+   "note": "",
+   "meets": "nothing",
+   "files": [
+    "src/api.js",
+    "src/unfoldview.js",
+    "src/vendor/zipper/geo/features.js",
+    "src/vendor/zipper/geo/layouts.js",
+    "src/vendor/zipper/geo/vec.js",
+    "src/vendor/zipper/render3d.js",
+    "src/vendor/zipper/stage.js",
+    "src/vendor/zipper/turning.js",
+    "src/vendor/zipper/zipper/engine.js",
+    "src/vendor/zipper/zipper/moves.js",
+    "src/vendor/zipper/zipper/view.js",
+    "src/zipview.js"
+   ],
+   "lines": 315
+  },
+  {
+   "wave": 1,
+   "name": "unfold",
+   "frames": true,
+   "views": "Unfold on one s: and one e: surface from the tile to the pattern (uv-10); the hyperbolic print's texture byte for byte, by a hash of tex.data for the keys of test/unfold-hyp.test.js (uv-07).",
+   "items": [
+    [
+     "uv-13",
+     33,
+     "bundle",
+     [
+      "src/vendor/folding/hyperbolic/print.js"
+     ],
+     "printSd, darkShare."
+    ],
+    [
+     "uv-16",
+     1,
+     "bundle",
+     [
+      "src/unfold-sph.js"
+     ],
+     "__test only; journey.js and countsFor are left (tests use them)."
+    ],
+    [
+     "sw-14",
+     1,
+     "bundle",
+     [
+      "src/unfold.js"
+     ],
+     "the unused import EDGE_XRAY."
+    ],
+    [
+     "uv-14",
+     9,
+     "same",
+     [
+      "src/unfold.js"
+     ],
+     "merge: qmul from turn.js (bit-identical)."
+    ],
+    [
+     "uv-07",
+     30,
+     "same",
+     [
+      "src/vendor/folding/hyperbolic/print.js",
+      "src/unfold-handle.js",
+      "src/unfold-hyp.js",
+      "src/unfold-open.js",
+      "src/unfold-sph.js"
+     ],
+     "merge: bakeDiscs moves into hyperbolic/print.js (helper's file; owner: this lane), bakePrint calls it. The bucket grid's fault stays in it: mending it changes texels."
+    ],
+    [
+     "disc-09",
+     12,
+     "same",
+     [
+      "src/unfold-sph.js"
+     ],
+     "merge, this file's share: its mul3 loop is hyp.js mul."
+    ],
+    [
+     "uv-10",
+     120,
+     "same",
+     [
+      "src/unfold-sph.js",
+      "src/unfold-open.js",
+      "src/unfold.js",
+      "src/unfold-handle.js",
+      "src/unfold-hyp.js"
+     ],
+     "= sw-26. Merge, last: src/unfold-copies.js (new; owner: this lane) and growEyeWay in unfold-handle.js."
+    ]
+   ],
+   "new": [
+    "src/unfold-copies.js",
+    "test/unfold-print-hash.test.js"
+   ],
+   "note": "",
+   "meets": "nothing",
+   "files": [
+    "src/unfold-copies.js",
+    "src/unfold-handle.js",
+    "src/unfold-hyp.js",
+    "src/unfold-open.js",
+    "src/unfold-sph.js",
+    "src/unfold.js",
+    "src/vendor/folding/hyperbolic/print.js",
+    "test/unfold-print-hash.test.js"
+   ],
+   "lines": 206
+  },
+  {
+   "wave": 1,
+   "name": "model-tc-pattern",
+   "frames": false,
+   "views": "test/tc-carry, tc-copies, tc-over, tc-kernel, model, pattern and the six tests ported from collarsH to rims(). Every merge here is the same arithmetic in the same order; time scene() with tools/perf/bench-kernels.mjs (CPU time), before and after pt-07b and disc-08.",
+   "items": [
+    [
+     "pt-01a",
+     16,
+     "bundle",
+     [
+      "src/tc-store.js",
+      "src/tc-kernel.js",
+      "src/tc-group.js",
+      "src/model.js",
+      "src/flat.js",
+      "src/describe.js"
+     ],
+     "tcRev, tcPhaseOf, permOk, CUT_INK, ordersOf, nameOf, coneAt, conePointFlat, gcd."
+    ],
+    [
+     "pt-01b",
+     8,
+     "bundle",
+     [
+      "src/model.js",
+      "test/ideal-corners.test.js",
+      "test/famous-103-e2e.test.js"
+     ],
+     "ten unused imports, sixteen unused re-exports."
+    ],
+    [
+     "sw-22",
+     3,
+     "bundle",
+     [
+      "src/tc-copies.js",
+      "src/bad.js",
+      "src/pane.js"
+     ],
+     "dot3, TAU, TAU."
+    ],
+    [
+     "shell-06",
+     0,
+     "bundle",
+     [
+      "src/pane.js"
+     ],
+     "the word export on lastFail."
+    ],
+    [
+     "pt-07a",
+     3,
+     "bundle",
+     [
+      "src/pattern.js"
+     ],
+     "unused import and re-exports."
+    ],
+    [
+     "pt-04",
+     1,
+     "bundle",
+     [
+      "src/describe.js",
+      "src/model.js"
+     ],
+     "two doc blocks onto their declarations."
+    ],
+    [
+     "pt-06a",
+     110,
+     "bundle",
+     [
+      "src/euclid-chart.js",
+      "test/euclid-chart.test.js"
+     ],
+     "euclidVisible, projJacobian, riemannJacobian with their tests."
+    ],
+    [
+     "pt-01c",
+     5,
+     "bundle",
+     [
+      "src/describe.js",
+      "test/describe.test.js"
+     ],
+     "the describe.js half: its test takes deficitOf from signature.js. (famous.js's half is wave 2.)"
+    ],
+    [
+     "pt-02",
+     2,
+     "same",
+     [
+      "tools/build-famous.mjs",
+      "src/famous-data.js",
+      "test/famous.test.js"
+     ],
+     "the aka field (6.5 KB raw in every load) and the families' about sentences (2.0 KB): shipped, read by nothing."
+    ],
+    [
+     "pt-10a",
+     41,
+     "same",
+     [
+      "src/pattern.js",
+      "test/model.test.js",
+      "test/smooth.test.js",
+      "test/high-genus.test.js",
+      "test/half-funnels.test.js",
+      "test/all-patterns-wired.test.js",
+      "test/famous-103-e2e.test.js"
+     ],
+     "collarsH; six tests ported to rims()."
+    ],
+    [
+     "pt-10b",
+     9,
+     "same",
+     [
+      "src/pattern.js"
+     ],
+     "merge: clip is sphere.js clipHalfPlane with eps 0 (pattern.js imports sphere.js already). The two ray helpers stay apart."
+    ],
+    [
+     "disc-08",
+     2,
+     "same",
+     [
+      "src/pattern.js"
+     ],
+     "merge, this file's share: TileSet.slack at the two hand-inlined sites."
+    ],
+    [
+     "pt-07b",
+     55,
+     "same",
+     [
+      "src/pattern.js",
+      "src/tc-group.js",
+      "src/tc-over.js",
+      "src/tc-copies.js",
+      "src/euclid-chart.js"
+     ],
+     "= this part of disc-09 and sw-35. Merge onto hyp.js mul, apply, det (not edited); the five vector lines live in tc-group.js (owner: this lane)."
+    ],
+    [
+     "pt-09",
+     17,
+     "same",
+     [
+      "src/tc-kernel.js",
+      "src/tc-copies.js",
+      "src/tc-over.js",
+      "src/tc-group.js",
+      "src/tc-store.js"
+     ],
+     "merge: fixOf and gapOf in tc-group.js, tcFresh and tcHalves in tc-store.js (owner: this lane). tc-over's gap subtracts in another order and keeps its own, so no last bit moves; not onto hyp.js dist. (tc-ui.js's share is wave 2.)"
+    ]
+   ],
+   "new": [],
+   "note": "src/famous-data.js is generated: this lane alone regenerates it (node tools/build-famous.mjs). signature.js and kinds.js are device code: not touched.",
+   "meets": "nothing",
+   "files": [
+    "src/bad.js",
+    "src/describe.js",
+    "src/euclid-chart.js",
+    "src/famous-data.js",
+    "src/flat.js",
+    "src/model.js",
+    "src/pane.js",
+    "src/pattern.js",
+    "src/tc-copies.js",
+    "src/tc-group.js",
+    "src/tc-kernel.js",
+    "src/tc-over.js",
+    "src/tc-store.js",
+    "test/all-patterns-wired.test.js",
+    "test/describe.test.js",
+    "test/euclid-chart.test.js",
+    "test/famous-103-e2e.test.js",
+    "test/famous.test.js",
+    "test/half-funnels.test.js",
+    "test/high-genus.test.js",
+    "test/ideal-corners.test.js",
+    "test/model.test.js",
+    "test/smooth.test.js",
+    "tools/build-famous.mjs"
+   ],
+   "lines": 272
+  },
+  {
+   "wave": 1,
+   "name": "tiler",
+   "frames": false,
+   "views": "The unit suite, and the walks timed with tools/perf/bench-kernels.mjs (CPU time), before and after. What changes is names, imports, where test code lives, and TileSet.slack, which is the same number bit for bit.",
+   "items": [
+    [
+     "disc-03",
+     10,
+     "bundle",
+     [
+      "src/tree.js",
+      "src/hyp.js",
+      "src/carve.js",
+      "src/domain-gl.js",
+      "src/collars-h.js",
+      "src/figure.js"
+     ],
+     "sameEnd, lineGap, carve's nameOf and standOn, eleven un-exports. DOMAIN_MAX_FOLD_STEPS keeps its export: the mirrors of disc-07 take it as a default, and once in test/support they import it."
+    ],
+    [
+     "disc-04",
+     3,
+     "same",
+     [
+      "src/tree.js",
+      "src/carve.js",
+      "src/collars-h.js"
+     ],
+     "= this part of sw-14: unused imports, three scratch arrays (they ship: a few bytes)."
+    ],
+    [
+     "sw-22",
+     1,
+     "bundle",
+     [
+      "src/tree.js"
+     ],
+     "sameView. (isMirrorDouble waits for wave 2: model.js, another lane's, still names it in an import.)"
+    ],
+    [
+     "sw-14",
+     1,
+     "bundle",
+     [
+      "src/pants.js"
+     ],
+     "unused imports unitLn, horo."
+    ],
+    [
+     "disc-07",
+     216,
+     "bundle",
+     [
+      "src/domain-gl.js",
+      "test/domain-gl.test.js"
+     ],
+     "the CPU mirrors of the domain shaders move to test/support/domain-gl-reference.js: out of the shipped module, not out of the repository."
+    ],
+    [
+     "sw-04",
+     0,
+     "bundle",
+     [
+      "src/hyp.js",
+      "src/tree.js"
+     ],
+     "= sw-12. Merge, first half: hyp.js tidyInto gets the bit-exact body (helper's file hyp.js; owner: this lane). fluid-domain.js drops its copy in wave 2."
+    ],
+    [
+     "disc-08",
+     6,
+     "same",
+     [
+      "src/tree.js"
+     ],
+     "merge: TileSet.slack(cz) at the six hand-inlined sites; the parity test the comments promise, over a signature sweep. The loops stay."
+    ]
+   ],
+   "new": [
+    "test/support/domain-gl-reference.js",
+    "test/tile-walk-parity.test.js"
+   ],
+   "note": "",
+   "meets": "nothing",
+   "files": [
+    "src/carve.js",
+    "src/collars-h.js",
+    "src/domain-gl.js",
+    "src/figure.js",
+    "src/hyp.js",
+    "src/pants.js",
+    "src/tree.js",
+    "test/domain-gl.test.js",
+    "test/support/domain-gl-reference.js",
+    "test/tile-walk-parity.test.js"
+   ],
+   "lines": 237
+  },
+  {
+   "wave": 1,
+   "name": "chain-weave",
+   "frames": true,
+   "views": "A moving frame of a collar print on the Poincaré disc (fast disc), the half-plane and Klein (chart pass), a Euclidean print (plane) and Time + Color's reprojected frame (CC-5, R2-06); funnels of an o-surface in GL and with WebGL2 withheld, disc, half-plane and Klein (disc-05); a weave and its clearances (R2-08).",
+   "items": [
+    [
+     "CC-3",
+     0,
+     "bundle",
+     [
+      "src/commas.js",
+      "src/chain-gl-layers.js"
+     ],
+     "the word export on twelve names."
+    ],
+    [
+     "CC-3b",
+     2,
+     "bundle",
+     [
+      "src/commas.js",
+      "src/chain-gl.js"
+     ],
+     "commas.js:580 and chain-gl.js's exposureSpan, rampedMotion. NOT chain-gl-geom.js's colour re-export as CC-3b has it: chain-gl-layers.js and three tests import through it (R2-08 mends that)."
+    ],
+    [
+     "sw-14",
+     2,
+     "bundle",
+     [
+      "src/euclid-draw.js",
+      "src/euclidean.js"
+     ],
+     "unused imports EDGE_MIN, invMove."
+    ],
+    [
+     "shell-06",
+     1,
+     "bundle",
+     [
+      "src/chart.js",
+      "test/chart.test.js"
+     ],
+     "the uhpBorelStep alias."
+    ],
+    [
+     "CC-H2",
+     8,
+     "bundle",
+     [
+      "src/chain-gl.js",
+      "src/chain-gl-shaders.js",
+      "test/arcs.test.js",
+      "test/scrolls-and-black.test.js",
+      "test/voronoi-scroll.test.js",
+      "test/tiers.test.js",
+      "test/vsync.test.js"
+     ],
+     "the re-export list and FLOW_CHART_SHADER; tests point at chain-gl-geom.js and chain-gl-shaders.js. (The createChainGpuTimer wrapper is wave 2: test/fidelity.test.js is another lane's.)"
+    ],
+    [
+     "disc-12",
+     0,
+     "same",
+     [
+      "src/euclid-draw.js",
+      "test/commas-round.test.js"
+     ],
+     "first half: the test imports from disc-paint-2d.js; euclid-draw.js reads its own imports, not o.roundKeep."
+    ],
+    [
+     "R2-08",
+     22,
+     "same",
+     [
+      "src/weaving.js",
+      "src/weave.js",
+      "src/euclidean.js",
+      "src/chain-gl-geom.js",
+      "src/chain-gl-layers.js",
+      "test/pebble-rims.test.js",
+      "test/pebbles-3star3.test.js",
+      "test/outline-ink.test.js"
+     ],
+     "merge: weaving.js on hyp.js's products and weave.js kitOf (exported; owner: this lane); three gcds onto tc-group.js's; Feet.add; the colour shim. euclidean.js is in the worker's bundle: mind what a new import pulls in."
+    ],
+    [
+     "R2-06",
+     8,
+     "same",
+     [
+      "src/chain-gl.js",
+      "src/chain-gl-geom.js"
+     ],
+     "merge, first half: fillPlaneTapMats in chain-gl-geom.js (helper's file; owner: this lane), used by chain-gl.js. The fluid adopts it in wave 2."
+    ],
+    [
+     "disc-05",
+     15,
+     "same",
+     [
+      "src/disc-paint-2d.js",
+      "src/chain-gl-layers.js",
+      "src/chart.js"
+     ],
+     "merge: funnelView(G, n, out) in chart.js (helper's file; owner: this lane), no allocation."
+    ],
+    [
+     "CC-5",
+     25,
+     "same",
+     [
+      "src/chain-gl.js"
+     ],
+     "merge: setDiscBlurUniforms and applyPlannedBlur, the uniform calls in today's order; the plane pass stays."
+    ]
+   ],
+   "new": [
+    "test/funnel-view.test.js",
+    "test/tap-mats.test.js"
+   ],
+   "note": "The by-device inventory marks chain-gl.js:499, :644, :650 and :720, inside the passes that CC-5 and R2-06 rework: if the levers wave reaches chain-gl.js, those two steps wait for it.",
+   "meets": "step 7 (painters): chain-gl.js, chain-gl-layers.js, disc-paint-2d.js, euclid-draw.js",
+   "files": [
+    "src/chain-gl-geom.js",
+    "src/chain-gl-layers.js",
+    "src/chain-gl-shaders.js",
+    "src/chain-gl.js",
+    "src/chart.js",
+    "src/commas.js",
+    "src/disc-paint-2d.js",
+    "src/euclid-draw.js",
+    "src/euclidean.js",
+    "src/weave.js",
+    "src/weaving.js",
+    "test/arcs.test.js",
+    "test/chart.test.js",
+    "test/commas-round.test.js",
+    "test/funnel-view.test.js",
+    "test/outline-ink.test.js",
+    "test/pebble-rims.test.js",
+    "test/pebbles-3star3.test.js",
+    "test/scrolls-and-black.test.js",
+    "test/tap-mats.test.js",
+    "test/tiers.test.js",
+    "test/voronoi-scroll.test.js",
+    "test/vsync.test.js"
+   ],
+   "lines": 83
+  },
+  {
+   "wave": 1,
+   "name": "clocks-waves",
+   "frames": true,
+   "views": "Clocks and Scrolls on the disc, the globe and Riemann's sphere (the limb): the frames, and the time to build a frame's paths (CC-1). Ripples moving on each chart: CC-6a changes no pixel (a division by 1.0, a uniform with no location), but its three shader texts and two uniform calls a frame leave the GL tape.",
+   "items": [
+    [
+     "CC-3",
+     0,
+     "bundle",
+     [
+      "src/clocks.js",
+      "src/clocks-view.js",
+      "src/clocks-ball-gl.js"
+     ],
+     "the word export on eight names."
+    ],
+    [
+     "CC-6a",
+     6,
+     "tape",
+     [
+      "src/waves-gl.js",
+      "test/waves.test.js"
+     ],
+     "dead arithmetic at the three blur outputs, the unread uDpr."
+    ],
+    [
+     "disc-09",
+     17,
+     "same",
+     [
+      "src/waves.js"
+     ],
+     "merge, this file's share: invH and mdot are hyp.js's."
+    ],
+    [
+     "CC-1",
+     12,
+     "same",
+     [
+      "src/clocks-view.js"
+     ],
+     "merge: one cubicPiece for smoothRun and limbRun; a hot path."
+    ]
+   ],
+   "new": [],
+   "note": "None of the by-device inventory's 45 sites in clocks-view.js is in CC-1's lines (265 to 346).",
+   "meets": "step 7 (painters): clocks-view.js, waves-gl.js",
+   "files": [
+    "src/clocks-ball-gl.js",
+    "src/clocks-view.js",
+    "src/clocks.js",
+    "src/waves-gl.js",
+    "src/waves.js",
+    "test/waves.test.js"
+   ],
+   "lines": 35
+  },
+  {
+   "wave": 1,
+   "name": "loop-meters",
+   "frames": false,
+   "views": "test/loop, perf, skip-log, fidelity, ahead, vsync, smooth and pebble-edge, whole. What goes is unread members, wrappers and a doubled test; the two merged readers keep their cases.",
+   "items": [
+    [
+     "sw-20",
+     92,
+     "units",
+     [
+      "test/fidelity.test.js"
+     ],
+     "the test that runs twice."
+    ],
+    [
+     "lm-08a",
+     13,
+     "bundle",
+     [
+      "src/perf.js"
+     ],
+     "= sw-13 with lm-04."
+    ],
+    [
+     "lm-04",
+     14,
+     "same",
+     [
+      "src/loop.js"
+     ],
+     "getSharedPacer, two wrappers, lastHandover, unread ctx fields, two deferral alternatives."
+    ],
+    [
+     "lm-08b",
+     42,
+     "same",
+     [
+      "src/perf.js",
+      "test/skip-log.test.js",
+      "test/perf.test.js"
+     ],
+     "span, lastFrame, gpuStats, totalCount (and countTotal's writes), stageId, summarizeValues."
+    ],
+    [
+     "lm-08e",
+     2,
+     "same",
+     [
+      "src/page-fidelity.js",
+      "src/perf.js",
+      "src/skip-log.js"
+     ],
+     "= the fallbacks of shell-03f and sw-23: __FN_BUILD__, the window.fn alternative in perf.js, the second read of the build time. window.fn itself stays."
+    ],
+    [
+     "lm-08f",
+     2,
+     "bundle",
+     [
+      "src/skip-log-format.js",
+      "src/skip-log.js",
+      "test/skip-log.test.js"
+     ],
+     "DEFAULT_DASHBOARD_URL and the unused second door; the keys' values unchanged."
+    ],
+    [
+     "lm-08c",
+     8,
+     "same",
+     [
+      "src/fidelity.js",
+      "src/fidelity-gl.js",
+      "test/fidelity.test.js"
+     ],
+     "recentPops and frameRing, read by two test lines. fidelity.get() has one field fewer in the console: say so."
+    ],
+    [
+     "lm-05",
+     1,
+     "same",
+     [
+      "src/ahead.js",
+      "src/vsync.js"
+     ],
+     "merge: RESCUE_INPUT_TYPES exported from ahead.js (owner: this lane); both flushes stay."
+    ],
+    [
+     "lm-10d",
+     9,
+     "same",
+     [
+      "src/perf.js",
+      "src/loop.js"
+     ],
+     "merge, first half: perf.js exports readRealNow and readLocationPart (owner: this lane); fluid-loop.js and governor.js adopt them in wave 2."
+    ],
+    [
+     "lm-06",
+     8,
+     "same",
+     [
+      "src/smooth.js"
+     ],
+     "merge: prevOf and nextOf, scalar, no allocation."
+    ],
+    [
+     "lm-09",
+     15,
+     "same",
+     [
+      "src/page-fidelity.js",
+      "test/fidelity.test.js"
+     ],
+     "merge: one resolver; the veiled and opaque cases kept."
+    ]
+   ],
+   "new": [],
+   "note": "The meters are the measure of these refactors: the episode's shape is not touched (lm-11). Branch telemetry-audit (2 commits not on main) changes page-fidelity.js, skip-log.js and test/skip-log.test.js.",
+   "meets": "step 5 (meters and telemetry): fidelity.js, page-fidelity.js, skip-log.js, skip-log-format.js, vsync.js, perf.js",
+   "files": [
+    "src/ahead.js",
+    "src/fidelity-gl.js",
+    "src/fidelity.js",
+    "src/loop.js",
+    "src/page-fidelity.js",
+    "src/perf.js",
+    "src/skip-log-format.js",
+    "src/skip-log.js",
+    "src/smooth.js",
+    "src/vsync.js",
+    "test/fidelity.test.js",
+    "test/perf.test.js",
+    "test/skip-log.test.js"
+   ],
+   "lines": 206
+  },
+  {
+   "wave": 1,
+   "name": "shell",
+   "frames": true,
+   "views": "The contact sheet at his sizes in both themes, and ?theme=light on a dark system (shell-04, shell-07); the print list as a drawer on the phone, the views note, the path card, the Time + Color card (shell-09).",
+   "items": [
+    [
+     "shell-03a",
+     3,
+     "bundle",
+     [
+      "src/wheel-route.js"
+     ],
+     "altHeld, metaHeld, shiftHeld."
+    ],
+    [
+     "shell-03b",
+     27,
+     "bundle",
+     [
+      "src/slide.js",
+      "test/slide.test.js"
+     ],
+     "slideThrough and its test."
+    ],
+    [
+     "shell-06",
+     5,
+     "bundle",
+     [
+      "src/prints.js"
+     ],
+     "the orphaned and the doubled doc comment, four un-exports."
+    ],
+    [
+     "shell-12",
+     0,
+     "bundle",
+     [
+      "src/page-cards.js",
+      "src/page-views.js",
+      "src/page-ui-input.js",
+      "src/about.js",
+      "src/emblem.js"
+     ],
+     "the word export, in the files this lane opens anyway."
+    ],
+    [
+     "shell-11",
+     3,
+     "same",
+     [
+      "src/page.js",
+      "src/page-ui-input.js"
+     ],
+     "NAME_REST, NOOP_GPU, four names never read, ORIGIN."
+    ],
+    [
+     "shell-03c",
+     11,
+     "same",
+     [
+      "src/page.js",
+      "src/page-ui-input.js"
+     ],
+     "eleven dependencies nobody reads: page.js stops handing them over; page-loop.js's six names go in wave 2."
+    ],
+    [
+     "sw-29",
+     2,
+     "same",
+     [
+      "src/page-views.js",
+      "src/page-cards.js"
+     ],
+     "return keys nothing reads (count them again: tests read some)."
+    ],
+    [
+     "shell-04",
+     20,
+     "same",
+     [
+      "src/page.css",
+      "src/page.js"
+     ],
+     "three prefers-color-scheme blocks no state reaches, mq and onMq: the redraw on a change of the system's scheme, which changes nothing, goes with them."
+    ],
+    [
+     "shell-07",
+     25,
+     "same",
+     [
+      "src/page.css",
+      "test/tc-ui.test.js"
+     ],
+     "dead classes, fifteen [hidden] rules; in :450 only the two [hidden] selectors."
+    ],
+    [
+     "shell-09",
+     25,
+     "same",
+     [
+      "src/page-ui-input.js",
+      "src/page-views.js",
+      "src/path-pop.js",
+      "src/tc-ui.js",
+      "src/float-place.js"
+     ],
+     "merge, last: dismissOutside in float-place.js (owner: this lane), each popup's rule kept; the sign pad's copy left out."
+    ]
+   ],
+   "new": [],
+   "note": "Branches not on main change these files: claude/ui-notes (a draft: page.css, page.js, page-ui-input.js, page-views.js, tc-ui.js) and origin/claude/phone-notes (page.css, page-ui-input.js). 18 unit tests read page.js as text and 13 page.css: a pinned line that moves is that test's to mend, in the same commit.",
+   "meets": "step 6 (page state): page.js, page-ui-input.js",
+   "files": [
+    "src/about.js",
+    "src/emblem.js",
+    "src/float-place.js",
+    "src/page-cards.js",
+    "src/page-ui-input.js",
+    "src/page-views.js",
+    "src/page.css",
+    "src/page.js",
+    "src/path-pop.js",
+    "src/prints.js",
+    "src/slide.js",
+    "src/tc-ui.js",
+    "src/wheel-route.js",
+    "test/slide.test.js",
+    "test/tc-ui.test.js"
+   ],
+   "lines": 121
+  },
+  {
+   "wave": 1,
+   "name": "globe-and-surface",
+   "frames": true,
+   "views": "The Surface: drag, wheel, Play on the globe, Unfold and Zip over it (lm-10b makes pacer and loop required options of the stage). The vector helpers are the same bits: test/sphere, sphere-chart, sphere-dashes, play-controller.",
+   "items": [
+    [
+     "g3d-05",
+     4,
+     "bundle",
+     [
+      "src/sphere.js",
+      "test/sphere.test.js"
+     ],
+     "encodeSphere."
+    ],
+    [
+     "g3d-08",
+     4,
+     "bundle",
+     [
+      "src/sphere-chart.js",
+      "test/sphere-chart.test.js"
+     ],
+     "defaultSphereChart."
+    ],
+    [
+     "g3d-07",
+     9,
+     "bundle",
+     [
+      "src/sphere-draw.js"
+     ],
+     "markAngleSphereCompat."
+    ],
+    [
+     "new-01",
+     20,
+     "bundle",
+     [
+      "src/sphere-draw.js"
+     ],
+     "stampPeirceStroke (1023-1042): left without a caller by b20385d, after the readers read."
+    ],
+    [
+     "g3d-09",
+     3,
+     "bundle",
+     [
+      "src/sphere-draw.js",
+      "src/gl3.js",
+      "src/gl3-mesh.js",
+      "src/disc-paint-sphere.js",
+      "src/sphere-marks.js",
+      "test/clocks-warm.test.js"
+     ],
+     "unused imports (peirceLiftNext, qangle, sub, and since b20385d norm3 in disc-paint-sphere.js), un-exports, the re-export one test used, two doc comments."
+    ],
+    [
+     "lm-10b",
+     16,
+     "same",
+     [
+      "src/gl3.js"
+     ],
+     "gl3's own pacer, frame request and reset listener. loop.js's onPacerReset goes in wave 2."
+    ],
+    [
+     "g3d-01",
+     30,
+     "same",
+     [
+      "src/gl-math.js",
+      "src/sphere.js",
+      "src/sphere-draw.js",
+      "src/sphere-dashes.js",
+      "src/disc-paint-sphere.js",
+      "src/gl3-mesh.js",
+      "src/play-controller.js"
+     ],
+     "merge: gl-math.js is the one home for dot3, cross3, norm3, apply3, transpose3, rodrigues (helper's file; owner: this lane). sphere-dashes.js is a fifth copy since b20385d. sphere-draw.js keeps xform3 as a re-export until wave 2 (euclid-draw.js imports it), and gl3-mesh.js goes on exporting dot, cross and norm (sphere-gl.js and unfold-projective.js import them). sphere-gl.js adopts in wave 2."
+    ],
+    [
+     "R2-04",
+     2,
+     "same",
+     [
+      "src/sphere-chart.js",
+      "src/fidelity-math.js"
+     ],
+     "merge, first half: wrapPeirceDelta(d) in sphere-chart.js (owner: this lane), used in fidelity-math.js."
+    ]
+   ],
+   "new": [
+    "test/gl-math.test.js"
+   ],
+   "note": "None of the by-device inventory's sites in gl3.js (13) or play-controller.js (27) is in the lines this lane edits.",
+   "meets": "step 7 (painters): disc-paint-sphere.js, sphere-draw.js",
+   "files": [
+    "src/disc-paint-sphere.js",
+    "src/fidelity-math.js",
+    "src/gl-math.js",
+    "src/gl3-mesh.js",
+    "src/gl3.js",
+    "src/play-controller.js",
+    "src/sphere-chart.js",
+    "src/sphere-dashes.js",
+    "src/sphere-draw.js",
+    "src/sphere-marks.js",
+    "src/sphere.js",
+    "test/clocks-warm.test.js",
+    "test/gl-math.test.js",
+    "test/sphere-chart.test.js",
+    "test/sphere.test.js"
+   ],
+   "lines": 88
+  },
+  {
+   "wave": 1,
+   "name": "worker-and-build",
+   "frames": false,
+   "views": "test/geo-worker.test.js rewritten to rims; node tools/build-geo-worker.mjs --check; the built page's size before and after. The worker's domain path is never asked for.",
+   "items": [
+    [
+     "fluid-01",
+     14,
+     "same",
+     [
+      "src/geo-worker.js",
+      "src/geo-worker-client.js",
+      "src/geo-worker-data.js",
+      "test/geo-worker.test.js"
+     ],
+     "142.6 KB out of the page (72 % of the worker's string; 3.4 % of today's docs/index.html), measured by the reader at df5c945 with one esbuild run each. The key wantDomain: false at page-loop.js:666 goes in wave 2."
+    ],
+    [
+     "pt-01a",
+     5,
+     "same",
+     [
+      "src/geo-worker-client.js"
+     ],
+     "= this part of fluid-11 and sw-29: emitStale, notifySync, requestFast."
+    ],
+    [
+     "sw-21",
+     34,
+     "units",
+     [
+      "tools/check-part.mjs",
+      "tools/perf/scenarios.mjs",
+      "tools/perf/report-gen.mjs"
+     ],
+     "check-part.mjs, SCENARIO_BY_ID, fmtSignedDelta. Not the two by-hand harnesses, not the jerk-daily exports."
+    ],
+    [
+     "audit-LB1",
+     2,
+     "bundle",
+     [
+      "tools/build.mjs"
+     ],
+     "the MATH_CACHE slot no template holds (build.mjs:33, :249 today): a row of the audit no reader took."
+    ]
+   ],
+   "new": [],
+   "note": "",
+   "meets": "nothing",
+   "files": [
+    "src/geo-worker-client.js",
+    "src/geo-worker-data.js",
+    "src/geo-worker.js",
+    "test/geo-worker.test.js",
+    "tools/build.mjs",
+    "tools/check-part.mjs",
+    "tools/perf/report-gen.mjs",
+    "tools/perf/scenarios.mjs"
+   ],
+   "lines": 55
+  },
+  {
+   "wave": 2,
+   "name": "fluid",
+   "frames": true,
+   "views": "Jets on every geometry. By item: a cusped view (*23i, 2*i3) for fluid-02; the Euclidean charts still and moving for fluid-06 and sw-38 (first a hash of both shader strings, before and after); globe, stereographic, projective disc and Lambert with the child window on for R2-10; the hyperbolic and the sphere child for fluid-09c; the first frames after a load and after a change of view for fluid-13 (the section 'nothing is made in the hand').",
+   "items": [
+    [
+     "fluid-99",
+     0,
+     "units",
+     [
+      "test/tc-hold.test.js",
+      "test/pen-width.test.js",
+      "test/one-scale.test.js",
+      "test/stroke-echo.test.js",
+      "test/paint-pick.test.js",
+      "test/fluid-sphere-gl.test.js",
+      "test/fluid-gl.test.js"
+     ],
+     "FIRST, unless the levers wave has done it: 37 assertions on source text become tests of what the code does (= the fluid part of R2-H1)."
+    ],
+    [
+     "sw-37",
+     0,
+     "units",
+     [
+      "test/fluid-zoom-gl.test.js",
+      "test/fluid-cusp-gl.test.js",
+      "test/fluid-hyp-zoom-gl.test.js",
+      "test/fluid-gl.test.js",
+      "test/fluid-sphere-gl.test.js",
+      "test/fluid-sphere-zoom-gl.test.js"
+     ],
+     "one mock WebGL2 in test/_gl-mock.js (new; owner: this lane): 800 to 1,000 test lines; before fluid-13."
+    ],
+    [
+     "fluid-10",
+     24,
+     "bundle",
+     [
+      "src/fluid-gl-programs.js",
+      "src/fluid-gl.js",
+      "src/fluid-sphere-gl.js",
+      "src/fluid-sphere-shaders.js",
+      "src/fluid-zoom-core.js"
+     ],
+     "28 re-exports nobody imports through."
+    ],
+    [
+     "sw-22",
+     15,
+     "bundle",
+     [
+      "src/gl-utils.js"
+     ],
+     "compileShader and createProgram, in the same commit as fluid-10: fluid-gl-programs.js re-exports them, so they cannot go before its list does."
+    ],
+    [
+     "fluid-03b",
+     0,
+     "bundle",
+     [
+      "src/fluid-zoom-core.js",
+      "src/fluid-cusp-gl.js",
+      "src/fluid-domain.js",
+      "src/fluid-gl-cusps.js",
+      "src/fluid-gl-render.js",
+      "src/fluid-hyp-zoom-gl.js",
+      "src/fluid-shaders-common.js",
+      "src/fluid-shaders-display.js",
+      "src/fluid-shaders-sim.js",
+      "src/fluid-sparks-gl.js",
+      "src/fluid-sphere-shaders.js",
+      "src/fluid-sphere-zoom-gl.js",
+      "src/fluid-veil.js",
+      "src/jets.js",
+      "src/fluid-bloom-gl.js",
+      "src/fluid-gl-ink.js"
+     ],
+     "the word export on 40 names; the four defineFlag calls stay. SCREEN_TO_QPIC_GLSL (fluid-shaders-display.js:582) keeps its export: lane waves-shaders imports it (sw-33)."
+    ],
+    [
+     "fluid-11",
+     14,
+     "same",
+     [
+      "src/fluid-gl.js",
+      "src/fluid-shaders-display.js",
+      "src/fluid-shaders-sim.js",
+      "src/fluid-gl-render.js",
+      "src/fluid-quality.js",
+      "src/fluid-sphere-gl.js",
+      "src/fluid-cusp-gl.js",
+      "src/fluid-sphere-zoom-gl.js",
+      "src/fluid-sparks-gl.js"
+     ],
+     "unused imports, bindings named once, members nobody reads."
+    ],
+    [
+     "R2-03b",
+     12,
+     "same",
+     [
+      "src/fluid-hyp-zoom-gl.js",
+      "src/fluid-zoom-gl.js",
+      "src/fluid-sphere-zoom-gl.js",
+      "test/fluid-hyp-zoom-gl.test.js",
+      "test/fluid-zoom-gl.test.js",
+      "test/fluid-sphere-zoom-gl.test.js"
+     ],
+     "effectivePpt on the three children."
+    ],
+    [
+     "R2-01",
+     2,
+     "same",
+     [
+      "src/fluid-hyp-zoom-gl.js"
+     ],
+     "the hyp child's maxDyeRes."
+    ],
+    [
+     "fluid-02",
+     29,
+     "tape",
+     [
+      "src/fluid-cusp-gl.js",
+      "src/fluid-gl.js",
+      "test/fluid-cusp-gl.test.js"
+     ],
+     "the cusp's seep. The tape loses a program on the first cusped view and three uniform calls a dye pass; two shaders lose a block that never ran."
+    ],
+    [
+     "fluid-03a",
+     1,
+     "tape",
+     [
+      "src/fluid-sphere-shaders.js"
+     ],
+     "the unreachable return (one shader's text)."
+    ],
+    [
+     "R2-03a",
+     11,
+     "tape",
+     [
+      "src/fluid-sphere-shaders.js",
+      "src/fluid-sphere-gl.js",
+      "src/fluid-sphere-zoom-gl.js"
+     ],
+     "cubeUnit, cubeDir, uSimTime, bakedMrtKey, shutFade (the sphere's sim and dye shaders lose 12 lines of text)."
+    ],
+    [
+     "fluid-09b",
+     3,
+     "same",
+     [
+      "src/fluid-gl.js",
+      "src/fluid-cusp-gl.js",
+      "src/fluid-sphere-gl.js"
+     ],
+     "= R2-07 and the three lines of sw-15. Merge: src/fluid-flags.js (new; owner: this lane)."
+    ],
+    [
+     "sw-05",
+     12,
+     "same",
+     [
+      "src/fluid-zoom-gl.js",
+      "src/fluid-hyp-zoom-gl.js",
+      "src/fluid-sphere-zoom-gl.js",
+      "src/fluid-zoom-core.js"
+     ],
+     "merge: the three setTuning wrappers read st.multiscale."
+    ],
+    [
+     "fluid-09a",
+     8,
+     "same",
+     [
+      "src/fluid-gl-render.js",
+      "src/fluid-sphere-zoom-gl.js",
+      "src/fluid-zoom-core.js"
+     ],
+     "merge: stepShutFade in fluid-zoom-core.js; per frame as today, not per second."
+    ],
+    [
+     "fluid-09c",
+     40,
+     "same",
+     [
+      "src/fluid-hyp-zoom-gl.js",
+      "src/fluid-sphere-zoom-gl.js",
+      "src/fluid-zoom-core.js"
+     ],
+     "merge: runSplatChunks in fluid-zoom-core.js; caps and flush order kept."
+    ],
+    [
+     "sw-04",
+     25,
+     "same",
+     [
+      "src/fluid-domain.js"
+     ],
+     "merge, second half: hyp.js tidyInto (exact since wave 1) and invInto replace the private copies."
+    ],
+    [
+     "lm-10d",
+     5,
+     "same",
+     [
+      "src/fluid-loop.js"
+     ],
+     "merge, second half: readRealNow from perf.js."
+    ],
+    [
+     "fluid-14",
+     30,
+     "same",
+     [
+      "src/fluid-quality.js",
+      "src/fluid-domain-splats.js",
+      "src/fluid-sphere-gl.js",
+      "src/fluid-hyp-zoom-gl.js",
+      "src/fluid-sphere-zoom-gl.js",
+      "src/fluid-gl-programs.js"
+     ],
+     "merge onto gl-math.js (wave 1's home)."
+    ],
+    [
+     "R2-04",
+     15,
+     "same",
+     [
+      "src/fluid-sphere-gl.js",
+      "src/fluid-domain-splats.js"
+     ],
+     "merge, second half: gl-math.js mul3 into scratch, wrapPeirceDelta. The axis-angle rotation stays fluid-sphere-gl's own: euclid-chart's differs in the last bit."
+    ],
+    [
+     "sw-34",
+     25,
+     "same",
+     [
+      "src/fidelity-math.js",
+      "src/fluid-domain-splats.js"
+     ],
+     "merge, second half: psuToSO21 from vendor/psu.js, if the bodies are the same."
+    ],
+    [
+     "fluid-06",
+     120,
+     "same",
+     [
+      "src/fluid-gl-render.js",
+      "src/fluid-shaders-display.js",
+      "test/fluid-gl.test.js"
+     ],
+     "= sw-02. Merge: E_CHART_SHUT_FS built from one block with DISPLAY_E_FS, in fluid-shaders-display.js, both strings character for character as today; 4.9 KB of shader text."
+    ],
+    [
+     "R2-06",
+     17,
+     "same",
+     [
+      "src/fluid-gl-render.js",
+      "src/fluid-gl-programs.js"
+     ],
+     "merge, second half: chain-gl-geom.js fillPlaneTapMats (wave 1); fillFlowTapMatsH takes an offset."
+    ],
+    [
+     "R2-10",
+     54,
+     "tape",
+     [
+      "src/fluid-sphere-shaders.js",
+      "src/fluid-sphere-zoom-gl.js",
+      "test/fluid-sphere-gl.test.js"
+     ],
+     "merge: the globe's screen setup exported from fluid-sphere-shaders.js; the child keeps its exact Peirce branch. The child's shader text changes in its white space only."
+    ],
+    [
+     "sw-38",
+     40,
+     "tape",
+     [
+      "src/fluid-gl-render.js",
+      "src/fluid-sphere-shaders.js",
+      "src/fluid-shaders-display.js",
+      "src/fluid-shaders-common.js"
+     ],
+     "merge: INK_SHADE_GLSL in fluid-shaders-common.js; mag and lod stay arguments (shader text)."
+    ],
+    [
+     "R2-05",
+     10,
+     "same",
+     [
+      "src/fluid-gl.js",
+      "src/fluid-zoom-core.js",
+      "src/fluid-cusp-gl.js",
+      "src/gl-utils.js"
+     ],
+     "merge, low: drawFullscreen in gl-utils.js without a shared viewport cache."
+    ],
+    [
+     "fluid-12",
+     30,
+     "same",
+     [
+      "src/fluid-gl.js",
+      "src/fluid-hold-gl.js",
+      "src/fluid-sphere-gl.js",
+      "src/gl-utils.js"
+     ],
+     "merge: createLruPool in gl-utils.js; each pool keeps its own cap."
+    ],
+    [
+     "fluid-13",
+     60,
+     "same",
+     [
+      "src/fluid-gl.js",
+      "src/fluid-gl-render.js",
+      "src/fluid-bloom-gl.js",
+      "src/fluid-sphere-gl.js",
+      "src/fluid-zoom-core.js",
+      "src/fluid-hyp-zoom-gl.js",
+      "src/gl-utils.js"
+     ],
+     "= sw-27 and the audit's row p1. Merge, LAST, one pump a commit: createProgramQueue in gl-utils.js; when each program is begun and taken as today, so the tape is the same."
+    ]
+   ],
+   "new": [
+    "src/fluid-flags.js",
+    "test/_gl-mock.js"
+   ],
+   "note": "One lane, because seven of its merges put a helper in one fluid file and use it in another. Its deletions split cleanly by file if two builders are wanted (the 2D files; the sphere and the zoom children). origin/claude/phone-notes (not on main) changes fluid-sphere-gl.js, fluid-sphere-shaders.js, fluid-sphere-zoom-gl.js, fluid-zoom-core.js. fluid-04 (the UHP child plan by device) and fluid-07, R2-02 (the step and render policy) are the levers wave's own work.",
+   "meets": "nothing",
+   "files": [
+    "src/fidelity-math.js",
+    "src/fluid-bloom-gl.js",
+    "src/fluid-cusp-gl.js",
+    "src/fluid-domain-splats.js",
+    "src/fluid-domain.js",
+    "src/fluid-flags.js",
+    "src/fluid-gl-cusps.js",
+    "src/fluid-gl-ink.js",
+    "src/fluid-gl-programs.js",
+    "src/fluid-gl-render.js",
+    "src/fluid-gl.js",
+    "src/fluid-hold-gl.js",
+    "src/fluid-hyp-zoom-gl.js",
+    "src/fluid-loop.js",
+    "src/fluid-quality.js",
+    "src/fluid-shaders-common.js",
+    "src/fluid-shaders-display.js",
+    "src/fluid-shaders-sim.js",
+    "src/fluid-sparks-gl.js",
+    "src/fluid-sphere-gl.js",
+    "src/fluid-sphere-shaders.js",
+    "src/fluid-sphere-zoom-gl.js",
+    "src/fluid-veil.js",
+    "src/fluid-zoom-core.js",
+    "src/fluid-zoom-gl.js",
+    "src/gl-utils.js",
+    "src/jets.js",
+    "test/_gl-mock.js",
+    "test/fluid-cusp-gl.test.js",
+    "test/fluid-gl.test.js",
+    "test/fluid-hyp-zoom-gl.test.js",
+    "test/fluid-sphere-gl.test.js",
+    "test/fluid-sphere-zoom-gl.test.js",
+    "test/fluid-zoom-gl.test.js",
+    "test/one-scale.test.js",
+    "test/paint-pick.test.js",
+    "test/pen-width.test.js",
+    "test/stroke-echo.test.js",
+    "test/tc-hold.test.js"
+   ],
+   "lines": 602
+  },
+  {
+   "wave": 2,
+   "name": "globe-gl",
+   "frames": true,
+   "views": "A spherical figure in the stereographic, Peirce, projective and equal-area charts, still and turning, with the path still sphere-gl (g3d-04: a wrong edit drops the charts to the 2D painter and retries the compile every frame).",
+   "items": [
+    [
+     "g3d-14",
+     0,
+     "units",
+     [
+      "test/sphere-gl.test.js",
+      "src/sphere-gl.js"
+     ],
+     "FIRST: 37 text assertions become tests of numbers (the sizes lifted out of render() are by-device rules: the levers wave may have done this)."
+    ],
+    [
+     "g3d-10",
+     20,
+     "same",
+     [
+      "src/sphere-gl.js"
+     ],
+     "bakeCount, cacheHits, cacheSize, which nothing reads."
+    ],
+    [
+     "g3d-04",
+     1,
+     "tape",
+     [
+      "src/sphere-gl.js"
+     ],
+     "SRGB_GLSL in place of GLOBE_SHADE_GLSL in the two chart shaders (40 lines of GLSL fewer in each as compiled), the unread uInvSpan."
+    ],
+    [
+     "g3d-13",
+     9,
+     "same",
+     [
+      "src/sphere-gl.js"
+     ],
+     "sampleArc is sphere-draw.js sampleArcS2 with N = 8; the two walks and the marks' lists wait for the split."
+    ],
+    [
+     "g3d-01",
+     25,
+     "same",
+     [
+      "src/sphere-gl.js",
+      "test/sphere-gl.test.js",
+      "tools/globe-detail.mjs"
+     ],
+     "merge, second half: transpSO3, rodriguesSO3, xform3 from gl-math.js."
+    ]
+   ],
+   "new": [],
+   "note": "",
+   "meets": "nothing",
+   "files": [
+    "src/sphere-gl.js",
+    "test/sphere-gl.test.js",
+    "tools/globe-detail.mjs"
+   ],
+   "lines": 55
+  },
+  {
+   "wave": 2,
+   "name": "disc-painters",
+   "frames": true,
+   "views": "#c2's clears and the render path at H disc, half-plane and Klein, E plane, ring and projected, S globe and projdisc; the rim on each, and a switch of print on projdisc and lambert with the marks off (disc-06); Kagome on the disc, the half-plane, Klein and the Euclidean charts in GL and with WebGL2 withheld, at his sizes (CC-H1).",
+   "items": [
+    [
+     "disc-14",
+     0,
+     "units",
+     [
+      "test/zoom-render.test.js",
+      "test/pebbles-3star3.test.js"
+     ],
+     "FIRST: the two tests that pin source text become tests of behaviour (25 test lines)."
+    ],
+    [
+     "g3d-01",
+     3,
+     "bundle",
+     [
+      "src/sphere-draw.js",
+      "src/euclid-draw.js"
+     ],
+     "the xform3 re-export left for euclid-draw.js in wave 1."
+    ],
+    [
+     "disc-02",
+     12,
+     "same",
+     [
+      "src/disc.js",
+      "src/domain-gl.js"
+     ],
+     "four disc members nothing calls, then the pass's invalidateCache."
+    ],
+    [
+     "disc-12",
+     6,
+     "same",
+     [
+      "src/disc.js"
+     ],
+     "second half: the re-export and the four injected helpers."
+    ],
+    [
+     "CC-H2",
+     3,
+     "same",
+     [
+      "src/chain-gl.js",
+      "test/fidelity.test.js",
+      "test/gpu-monitor.test.js"
+     ],
+     "second half: the createChainGpuTimer wrapper."
+    ],
+    [
+     "disc-13",
+     15,
+     "same",
+     [
+      "src/disc.js"
+     ],
+     "merge: clearTags, forgetDomain, prepPools, isCompatSphere. NOT the one isPhone for warm and draw: it changes which variant is warmed in one case, so it waits with the fixes."
+    ],
+    [
+     "disc-15",
+     14,
+     "same",
+     [
+      "src/domain-gl.js",
+      "src/chain-gl.js",
+      "src/chart.js",
+      "test/zoom-render.test.js"
+     ],
+     "merge: chartGeomAt in chart.js (owner: this lane); chain-gl's dead branch goes."
+    ],
+    [
+     "disc-06",
+     20,
+     "same",
+     [
+      "src/disc.js",
+      "src/disc-paint-2d.js",
+      "src/disc-paint-sphere.js",
+      "src/sphere-draw.js",
+      "src/euclid-draw.js"
+     ],
+     "merge: RIM_INK and strokeRim in disc-paint-2d.js, rimKeyOf in disc.js (owner: this lane). mixHex is left (two rules, one level apart). sphere-gl.js's one rim literal is left over."
+    ],
+    [
+     "CC-H1",
+     130,
+     "same",
+     [
+      "src/chain-gl-layers.js",
+      "src/disc-paint-2d.js",
+      "src/euclid-draw.js"
+     ],
+     "= sw-25. Merge, LAST, behind golden stills of the weave in both paths: src/kagome-geom.js (new; owner: this lane), writing into the callers' buffers; the GL copy's travel LOD stays an option the 2D path does not take."
+    ]
+   ],
+   "new": [
+    "src/kagome-geom.js"
+   ],
+   "note": "disc.draw's own split (disc-01) is the levers wave's and step 7's ground.",
+   "meets": "nothing",
+   "files": [
+    "src/chain-gl-layers.js",
+    "src/chain-gl.js",
+    "src/chart.js",
+    "src/disc-paint-2d.js",
+    "src/disc-paint-sphere.js",
+    "src/disc.js",
+    "src/domain-gl.js",
+    "src/euclid-draw.js",
+    "src/kagome-geom.js",
+    "src/sphere-draw.js",
+    "test/fidelity.test.js",
+    "test/gpu-monitor.test.js",
+    "test/pebbles-3star3.test.js",
+    "test/zoom-render.test.js"
+   ],
+   "lines": 203
+  },
+  {
+   "wave": 2,
+   "name": "page-loop-governor-leftovers",
+   "frames": false,
+   "views": "test/governor.test.js whole, and the units that read page-loop.js and page.js as text. Nothing the page does changes.",
+   "items": [
+    [
+     "lm-01",
+     5,
+     "same",
+     [
+      "src/governor.js",
+      "test/governor.test.js"
+     ],
+     "= R2-01. The Play guards nobody passes, deleted with playing: true in three test calls. (Wiring them instead changes tiers during Play: that waits with the fixes.)"
+    ],
+    [
+     "shell-03c",
+     6,
+     "same",
+     [
+      "src/page-loop.js"
+     ],
+     "second half: the six names page.js no longer hands over."
+    ],
+    [
+     "lm-08f",
+     1,
+     "bundle",
+     [
+      "src/page-loop.js"
+     ],
+     "the unused import apply."
+    ],
+    [
+     "fluid-01",
+     1,
+     "same",
+     [
+      "src/page-loop.js"
+     ],
+     "the key wantDomain: false."
+    ],
+    [
+     "sw-29",
+     10,
+     "same",
+     [
+      "src/page-loop.js"
+     ],
+     "createPageLoop's return keys nothing reads (count them again)."
+    ],
+    [
+     "sw-22",
+     1,
+     "bundle",
+     [
+      "src/tree.js"
+     ],
+     "isMirrorDouble, once model.js no longer imports it (wave 1, pt-01b)."
+    ],
+    [
+     "R2-H1",
+     0,
+     "units",
+     [
+      "test/round-plate.test.js",
+      "src/gl3.js"
+     ],
+     "EYE0 imported, not matched as text; the coarse-mesh choice by GPU class as an exported pure function with its own test."
+    ],
+    [
+     "g3d-03",
+     3,
+     "same",
+     [
+      "src/gl3.js",
+      "src/page.js",
+      "test/famous-103-e2e.test.js",
+      "test/figure-ext.test.js",
+      "test/round-plate.test.js"
+     ],
+     "hex3 is gl-math.js parseHexRgb for the page's colours; buildExtendedMesh from gl3-mesh.js."
+    ],
+    [
+     "R2-04",
+     2,
+     "same",
+     [
+      "src/page-loop.js"
+     ],
+     "merge, second half: wrapPeirceDelta."
+    ],
+    [
+     "sw-06",
+     5,
+     "same",
+     [
+      "src/governor.js"
+     ],
+     "merge: readLocationPart from perf.js."
+    ],
+    [
+     "pt-01c",
+     7,
+     "same",
+     [
+      "src/famous.js",
+      "src/page-ui-input.js",
+      "test/famous.test.js",
+      "test/famous-desktop-swipe.test.js"
+     ],
+     "merge, second half: sigTextOf from signature.js."
+    ],
+    [
+     "pt-09",
+     3,
+     "same",
+     [
+      "src/tc-ui.js"
+     ],
+     "merge, second half: tcFresh and tcHalves from tc-store.js."
+    ]
+   ],
+   "new": [],
+   "note": "R2-12a (one device classification) is done in plan/device (src/device-profile.js). page-loop.js's own split and the page.js state object (shell-08, lm-x1) are steps 5 and 6 of the refactor, not take-outs.",
+   "meets": "nothing",
+   "files": [
+    "src/famous.js",
+    "src/gl3.js",
+    "src/governor.js",
+    "src/page-loop.js",
+    "src/page-ui-input.js",
+    "src/page.js",
+    "src/tc-ui.js",
+    "src/tree.js",
+    "test/famous-103-e2e.test.js",
+    "test/famous-desktop-swipe.test.js",
+    "test/famous.test.js",
+    "test/figure-ext.test.js",
+    "test/governor.test.js",
+    "test/round-plate.test.js"
+   ],
+   "lines": 44
+  },
+  {
+   "wave": 2,
+   "name": "pacer",
+   "frames": true,
+   "views": "Pacing on every surface: node tools/pacer-beats.mjs --beside <the old tree>, test/pacer-beats, loop, vsync, clocks, skip-account, stepped-cost-timing, and the browser section 'a frame that WebKit began late'. No device tried: the iPads and the Pixel by name.",
+   "items": [
+    [
+     "lm-10b",
+     10,
+     "same",
+     [
+      "src/loop.js",
+      "test/loop.test.js"
+     ],
+     "second half: onPacerReset, which only gl3's dead branch used."
+    ],
+    [
+     "lm-10c",
+     45,
+     "same",
+     [
+      "src/loop.js",
+      "src/vendor/motion/motion-60hz.js",
+      "test/pacer-beats.test.js",
+      "test/loop.test.js",
+      "test/vsync.test.js",
+      "test/clocks.test.js",
+      "test/skip-account.test.js",
+      "test/stepped-cost-timing.test.js",
+      "tools/pacer-beats.mjs"
+     ],
+     "merge, alone: the fast step-up becomes an option of createMotionPacer; the numbers stay exactly (6.5-10.5 ms, 14-20 ms, 3 beats up, 24 down)."
+    ]
+   ],
+   "new": [],
+   "note": "Waits for wave 1's loop-meters and vendor-pane, which hold these two files, not for the levers wave.",
+   "meets": "nothing",
+   "files": [
+    "src/loop.js",
+    "src/vendor/motion/motion-60hz.js",
+    "test/clocks.test.js",
+    "test/loop.test.js",
+    "test/pacer-beats.test.js",
+    "test/skip-account.test.js",
+    "test/stepped-cost-timing.test.js",
+    "test/vsync.test.js",
+    "tools/pacer-beats.mjs"
+   ],
+   "lines": 55
+  },
+  {
+   "wave": 2,
+   "name": "hands",
+   "frames": true,
+   "views": "Unfold on one flat and one hyperbolic surface (the renderer's shader loses modes 1 and 2: its text changes, its pixels must not); a flick on each chart of the Pattern and in the 3D views, by test/pattern-gestures, turn, release, 3d-inertia-pick and motion-naturalness.",
+   "items": [
+    [
+     "uv-05",
+     20,
+     "tape",
+     [
+      "src/vendor/zipper/render3d.js"
+     ],
+     "second half, about 20 lines: the surface shader's modes 1 and 2 and their uniforms, which no print sets since wave 1."
+    ],
+    [
+     "shell-01",
+     25,
+     "same",
+     [
+      "src/pattern-gestures.js",
+      "src/turn.js",
+      "src/release.js",
+      "test/pattern-gestures.test.js",
+      "test/turn.test.js",
+      "test/release.test.js"
+     ],
+     "= sw-03 and pt-14. Merge, step A only: flingVelocity in release.js (owner: this lane) with tailPeak, lockY, max as options, each caller passing today's rule. Step B (the Pencil coasts on the Pattern) changes what a hand does: it waits with the fixes."
+    ]
+   ],
+   "new": [],
+   "note": "Waits for wave 1's guest-views (render3d.js) and vendor-folding (uv-05), not for the levers wave.",
+   "meets": "nothing",
+   "files": [
+    "src/pattern-gestures.js",
+    "src/release.js",
+    "src/turn.js",
+    "src/vendor/zipper/render3d.js",
+    "test/pattern-gestures.test.js",
+    "test/release.test.js",
+    "test/turn.test.js"
+   ],
+   "lines": 45
+  },
+  {
+   "wave": 2,
+   "name": "waves-shaders",
+   "frames": true,
+   "views": "Ripples moving on each chart of H, E and S, and the globe: the three built blur shaders character for character as today (CC-6b); each shared snippet against the copy it replaces before it is folded (sw-33: the Ripples cap the walls at 48, the fluid at 72).",
+   "items": [
+    [
+     "fluid-99",
+     0,
+     "units",
+     [
+      "test/waves.test.js"
+     ],
+     "the six text assertions of test/waves.test.js:407."
+    ],
+    [
+     "CC-6b",
+     28,
+     "same",
+     [
+      "src/waves-gl.js",
+      "test/waves.test.js"
+     ],
+     "merge: one blurShader for the three charts, each chart's own output kept as it is (the light pairs, CC-4, wait with the fixes)."
+    ],
+    [
+     "sw-33",
+     30,
+     "tape",
+     [
+      "src/waves-gl.js"
+     ],
+     "merge, this file's share: worstWallGLSL, overWallXYGLSL and SCREEN_TO_QPIC_GLSL, which the fluid's shader modules export today, where the text is the same."
+    ]
+   ],
+   "new": [],
+   "note": "Waits for wave 1's clocks-waves (waves-gl.js) and, for sw-33, for the fluid's shader modules to stand still.",
+   "meets": "nothing",
+   "files": [
+    "src/waves-gl.js",
+    "test/waves.test.js"
+   ],
+   "lines": 58
+  },
+  {
+   "wave": 2,
+   "name": "tools",
+   "frames": false,
+   "views": "The numbers the tools give: run each tool once before and after. bench-ios needs an iPad: not tried.",
+   "items": [
+    [
+     "sw-19",
+     170,
+     "units",
+     [
+      "tools/lib/png.mjs",
+      "tools/perf/stepped-cost.mjs",
+      "tools/perceptual-audit.mjs",
+      "tools/perf/play-all-views-gate.mjs"
+     ],
+     "merge: one PNG decoder in tools/lib/png.mjs (owner: this lane)."
+    ],
+    [
+     "sw-18",
+     40,
+     "units",
+     [
+      "tools/perf/bench-ios.mjs",
+      "tools/perf/probe.mjs"
+     ],
+     "merge: probe.mjs exports the iOS detectBackend and summarizeSubsystems. Six WebGL2 labels in desktop and Android reports change (they become right): say so."
+    ],
+    [
+     "sw-36",
+     400,
+     "units",
+     [
+      "tools/lib/playwright.mjs",
+      "tools/check.mjs",
+      "tools/contact-sheet.mjs",
+      "tools/jitter-120hz-check.mjs",
+      "tools/clocks-sweep.mjs",
+      "tools/paint-continuity.mjs",
+      "tools/perf/bench-safari.mjs",
+      "tools/perf/eval-fleet.mjs",
+      "tools/perf/ghosting-metric.mjs",
+      "tools/perf/jets-fidelity-audit.mjs",
+      "tools/perf/motion-naturalness.mjs",
+      "tools/perf/verify-telemetry-pops.mjs",
+      "tools/repro-episode.mjs",
+      "tools/skip-log-server.mjs",
+      "tools/tc-period.mjs",
+      "tools/webkit-sweep.mjs"
+     ],
+     "merge: tools/lib/serve.mjs (new; owner: this lane) and launchChrome in tools/lib/playwright.mjs, each tool keeping its flags. Not the device code: sync-android.mjs, perf/bench-android.mjs, jerk-daily."
+    ],
+    [
+     "sw-17",
+     350,
+     "units",
+     [
+      "tools/lib/stepped-page.mjs",
+      "tools/lib/frames.mjs",
+      "tools/perf/stepped-cost.mjs",
+      "tools/perf/bench-safari.mjs",
+      "tools/perf/ghosting-metric.mjs",
+      "tools/perf/motion-naturalness.mjs",
+      "test/motion-naturalness.test.js"
+     ],
+     "merge, read again: main got a clock with unit tests inside stepped-cost.mjs on Sun 13 Dec (T1, 260eaea) and plan/ruler rewrote tools/lib/stepped-page.mjs and stepped-cost.mjs the same day (the integrator keeps of it what T1 lacks). Which clock is kept is no longer the readers' answer."
+    ]
+   ],
+   "new": [
+    "tools/lib/serve.mjs"
+   ],
+   "note": "Waits for the foundations' tools (the ruler, golden frames, the GL tape) to land. tools/check.mjs's split (sw-28: 29,354 lines, 215 sections today) comes after this lane, alone, when no branch holds an edit of it (origin/claude/phone-notes adds 141 lines).",
+   "meets": "nothing",
+   "files": [
+    "test/motion-naturalness.test.js",
+    "tools/check.mjs",
+    "tools/clocks-sweep.mjs",
+    "tools/contact-sheet.mjs",
+    "tools/jitter-120hz-check.mjs",
+    "tools/lib/frames.mjs",
+    "tools/lib/playwright.mjs",
+    "tools/lib/png.mjs",
+    "tools/lib/serve.mjs",
+    "tools/lib/stepped-page.mjs",
+    "tools/paint-continuity.mjs",
+    "tools/perceptual-audit.mjs",
+    "tools/perf/bench-ios.mjs",
+    "tools/perf/bench-safari.mjs",
+    "tools/perf/eval-fleet.mjs",
+    "tools/perf/ghosting-metric.mjs",
+    "tools/perf/jets-fidelity-audit.mjs",
+    "tools/perf/motion-naturalness.mjs",
+    "tools/perf/play-all-views-gate.mjs",
+    "tools/perf/probe.mjs",
+    "tools/perf/stepped-cost.mjs",
+    "tools/perf/verify-telemetry-pops.mjs",
+    "tools/repro-episode.mjs",
+    "tools/skip-log-server.mjs",
+    "tools/tc-period.mjs",
+    "tools/webkit-sweep.mjs"
+   ],
+   "lines": 960
+  }
+ ],
+ "out": {
+  "already done": [
+   "lm-10a",
+   "sw-30",
+   "pt-06b",
+   "shell-03d",
+   "shell-10"
+  ],
+  "not true": [
+   "fluid-09d"
+  ],
+  "the levers wave's own work": [
+   "fluid-04",
+   "fluid-07",
+   "R2-02",
+   "R2-12a",
+   "disc-01-draw-split"
+  ],
+  "splits, which are other steps of the refactor": [
+   "fluid-08",
+   "g3d-12",
+   "disc-10-long-closures",
+   "disc-11-paint-2d",
+   "CC-X1",
+   "CC-X2",
+   "lm-x1",
+   "shell-02",
+   "shell-08",
+   "uv-11",
+   "pt-03",
+   "pt-08",
+   "pt-11",
+   "pt-12",
+   "sw-28",
+   "R2-14",
+   "R2-15"
+  ],
+  "waits with the fixes": [
+   "CC-4",
+   "CC-2",
+   "fluid-05",
+   "g3d-11",
+   "shell-05",
+   "uv-15",
+   "lm-07",
+   "lm-h2",
+   "CC-H6",
+   "pt-13c",
+   "R2-13",
+   "R2-16",
+   "R2-09",
+   "R2-12b",
+   "lm-h1",
+   "sw-16",
+   "fluid-03c"
+  ],
+  "his word first": [
+   "uv-12",
+   "sw-11",
+   "shell-03e",
+   "shell-03f",
+   "sw-23",
+   "fluid-05b",
+   "sw-15",
+   "g3d-02"
+  ],
+  "left, with the reader's reason": [
+   "fluid-15",
+   "g3d-06",
+   "g3d-15",
+   "CC-H3",
+   "CC-H4",
+   "CC-H5",
+   "lm-04b",
+   "lm-08d",
+   "lm-11",
+   "pt-01d",
+   "uv-09",
+   "sw-24",
+   "sw-32",
+   "sw-39",
+   "sw-40",
+   "R2-17"
+  ],
+  "the same finding as another row": {
+   "sw-01b": "uv-02",
+   "sw-02": "fluid-06",
+   "sw-03": "shell-01",
+   "sw-07": "uv-06",
+   "sw-08": "lm-02",
+   "sw-12": "sw-04",
+   "sw-13": "lm-08a",
+   "sw-25": "CC-H1",
+   "sw-26": "uv-10",
+   "sw-27": "fluid-13",
+   "sw-09": "fluid-10, pt-01b, pt-07a, CC-3b, uv-13, uv-03, lm-08f",
+   "sw-35": "g3d-01, pt-07b, disc-09, fluid-14, R2-04, R2-08",
+   "sw-31": "left until those shaders are open (8 lines)",
+   "pt-14": "shell-01",
+   "R2-07": "fluid-09b",
+   "R2-11": "fluid-05",
+   "sw-01": "uv-15"
+  }
+ }
+}

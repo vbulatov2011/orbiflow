@@ -1,0 +1,3084 @@
+{
+  "group": "fluid-sphere",
+  "commit": "df5c945",
+  "files": [
+    "src/fluid-sphere-gl.js",
+    "src/fluid-sphere-zoom-gl.js",
+    "src/sphere-gl.js"
+  ],
+  "census": {
+    "note": "The census's three patterns over these files. No line names a print or a chart by its string: the chart reaches these engines as a number (chartId: 0 globe, 1 stereo, 2 peirce, 3 projdisc, 4 lambert, from sphere-chart.js) and the print as fields of the options (sphereWeave, woven, sphereCommas, collar). So the census sees 63 of this group's places and all of them as \"device\"; the chart and print decisions listed here are beside its count.",
+    "hits": {
+      "src/fluid-sphere-gl.js": {
+        "device": 49
+      },
+      "src/fluid-sphere-zoom-gl.js": {
+        "device": 4
+      },
+      "src/sphere-gl.js": {
+        "device": 10
+      }
+    },
+    "total": 63,
+    "linesWithAHit": 40,
+    "linesInSites": 31,
+    "linesInPlumbing": 9
+  },
+  "counts": {
+    "sites": 75,
+    "plumbing": 37,
+    "byNature": {
+      "policy": 48,
+      "capability": 9,
+      "geometry": 18,
+      "meter": 0,
+      "ui": 0
+    },
+    "byWhen": {
+      "frame": 49,
+      "load": 15,
+      "view": 10,
+      "event": 1
+    },
+    "byAxis": {
+      "device": 42,
+      "chart": 20,
+      "print": 2,
+      "other": 14
+    },
+    "predicates": 20,
+    "levers": 47
+  },
+  "sites": [
+    {
+      "id": "F80",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 80,
+      "lines": [
+        80,
+        83
+      ],
+      "expr": "if (lowBlur) { if (travelPx >= 14) n1 = 7 } else if (travelPx >= 18) n1 = 9; else if (>= 9) 8; else if (>= 4) 6   (n1 = 5 otherwise; n2 = n1 + 1; none under 0.35 px)",
+      "decides": "how many moments the moving sphere fluid's two-pass shutter lays over a step: 30 to 90, and 30 or 56 where lowBlur is set",
+      "when": "frame",
+      "inputs": [
+        "travelPx",
+        "lowBlur = isPhone || tier >= 1 (from line 1561)"
+      ],
+      "nature": "policy",
+      "lever": "sphereFluidShutterMoments",
+      "predicate": "phoneOrLowered",
+      "census": {},
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F100",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 100,
+      "lines": [
+        100
+      ],
+      "expr": "BASE_SIM_RES = isPhone ? 64 : 96",
+      "decides": "the base side of a face of the sphere fluid's velocity cube",
+      "when": "load",
+      "inputs": [
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "sphereSimFaceRes",
+      "predicate": "isPhone",
+      "census": {
+        "device": 1
+      },
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F102",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 102,
+      "lines": [
+        102
+      ],
+      "expr": "BASE_DYE_RES = isPhone ? 256 : 512",
+      "decides": "the base side of a face of the sphere fluid's dye cube",
+      "when": "load",
+      "inputs": [
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "sphereDyeFaceRes",
+      "predicate": "isPhone",
+      "census": {
+        "device": 1
+      },
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F107",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 107,
+      "lines": [
+        107
+      ],
+      "expr": "glGpuClass = gpuClass || classifyGpu(readGlRenderer(gl), { isPhone, isTouch: isTouch || isPhone, maxTextureSize }).gpuClass",
+      "decides": "which GPU class this engine believes it runs on: the one handed in, or one it works out itself",
+      "when": "load",
+      "inputs": [
+        "gpuClass (argument)",
+        "GL renderer string",
+        "isPhone",
+        "isTouch",
+        "MAX_TEXTURE_SIZE"
+      ],
+      "nature": "policy",
+      "lever": "gpuClass",
+      "predicate": null,
+      "census": {
+        "device": 4
+      },
+      "note": "The page always hands a class (fluid-gl.js:1272), so the engine's own classification runs only for a caller that names none (tests, tools). One of the \"four modules that classify the chip\" of r7.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F110",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 110,
+      "lines": [
+        110,
+        112
+      ],
+      "expr": "isHighResTouch = highResTouch ?? (isTouch && !isPhone && window.innerWidth * innerHeight * min(2, devicePixelRatio)^2 > 2e6)",
+      "decides": "whether the device is a touch screen of more than two million pixels (a tablet), which costs it four pressure iterations",
+      "when": "load",
+      "inputs": [
+        "highResTouch (argument)",
+        "isTouch",
+        "isPhone",
+        "window size",
+        "devicePixelRatio"
+      ],
+      "nature": "policy",
+      "lever": "spherePressureIters",
+      "predicate": null,
+      "census": {
+        "device": 1
+      },
+      "note": "No caller in src/ passes highResTouch. The engine reads window and devicePixelRatio itself: a second, private definition of \"tablet\" beside gpuClass === tablet_high.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F116",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 116,
+      "lines": [
+        116
+      ],
+      "expr": "PRESSURE_ITERS = isPhone ? 12 : (isHighResTouch ? 10 : 14)",
+      "decides": "the sphere fluid's pressure iterations when the caller names none",
+      "when": "load",
+      "inputs": [
+        "isPhone",
+        "isHighResTouch"
+      ],
+      "nature": "policy",
+      "lever": "spherePressureIters",
+      "predicate": "isPhone",
+      "census": {
+        "device": 1
+      },
+      "note": "Through the page the caller names a count on every device but a phone at the knob's default (fluid-gl-step.js:594-603), so 10 and 14 are read only as the stats' pressureIters (fluid-gl.js:252).",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F109",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 109,
+      "lines": [
+        109,
+        149,
+        573,
+        790,
+        809,
+        833
+      ],
+      "expr": "hasParallelCompile = !!KHR_parallel_shader_compile; if (!hasParallelCompile) compile at once; else stage, poll COMPLETION_STATUS_KHR, link later",
+      "decides": "whether shader programs are compiled in the background and linked when ready, or at once in the frame that asks",
+      "when": "load",
+      "inputs": [
+        "KHR_parallel_shader_compile"
+      ],
+      "nature": "capability",
+      "lever": "asyncShaderCompile",
+      "predicate": "hasParallelCompile",
+      "census": {},
+      "note": "Without the extension the tent programs are compiled inside the first moving frame (line 836).",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F214",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 214,
+      "lines": [
+        214,
+        217,
+        220,
+        225,
+        230
+      ],
+      "expr": "vecFmt = RGBA16F cube renderable ? RGBA16F : RGBA8; scalarFmt = R16F ? R16F : vecFmt; foldSimFmt = RGBA32F ? : RGBA16F ? : RGBA8; foldDyeFmt = R16F ? R16F : foldSimFmt",
+      "decides": "the texture formats of the velocity, dye, pressure and fold tables, by what the GPU can render to",
+      "when": "load",
+      "inputs": [
+        "framebuffer completeness probes of RGBA16F, R16F, RGBA32F"
+      ],
+      "nature": "capability",
+      "lever": "sphereTextureFormats",
+      "predicate": null,
+      "census": {},
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F257",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 257,
+      "lines": [
+        257,
+        240,
+        258
+      ],
+      "expr": "hwMrtWidth = first w of [6, 3] with min(MAX_DRAW_BUFFERS, MAX_COLOR_ATTACHMENTS) >= w and complete cube MRT in vecFmt and scalarFmt; the fold tables' own widths probed apart (6, 3 or 1)",
+      "decides": "how many cube faces one pass writes (6, 3 or 1), and with how many the fold tables are baked",
+      "when": "load",
+      "inputs": [
+        "MAX_DRAW_BUFFERS",
+        "MAX_COLOR_ATTACHMENTS",
+        "MRT completeness probes"
+      ],
+      "nature": "capability",
+      "lever": "sphereMrtWidth",
+      "predicate": null,
+      "census": {},
+      "note": "The way round the 64 B/px tile limit of Apple7/M1 that AGENTS.md records: RGBA32F x 6 fails, so the bake width is probed apart from the simulation's.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F271",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 271,
+      "lines": [
+        271
+      ],
+      "expr": "currentMrtWidth = (hwMrtWidth > 1 && flag('fluid.sphereMrt') !== false) ? hwMrtWidth : 1",
+      "decides": "whether the passes use the multi-target width the GPU allows, or one face at a time",
+      "when": "frame",
+      "inputs": [
+        "hwMrtWidth",
+        "flag fluid.sphereMrt"
+      ],
+      "nature": "capability",
+      "lever": "sphereMrtWidth",
+      "predicate": null,
+      "census": {},
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F282",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 282,
+      "lines": [
+        282,
+        280,
+        276
+      ],
+      "expr": "currentDyeMrtWidth = flag('fluid.sphereDyeMrt') override (1, 3, 6), else (simMrtW === 6 ? 3 : simMrtW)",
+      "decides": "that the dye passes write three faces at a time where the simulation writes six",
+      "when": "frame",
+      "inputs": [
+        "simMrtW",
+        "flag fluid.sphereDyeMrt"
+      ],
+      "nature": "capability",
+      "lever": "sphereDyeMrtWidth",
+      "predicate": null,
+      "census": {
+        "device": 1
+      },
+      "note": "The comment gives a tile-based GPU as the reason (Apple Metal, Mali, PowerVR), and the rule holds for every GPU: no class is asked. The census counts the comment's \"PowerVR\" (line 280).",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F714",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 714,
+      "lines": [
+        714
+      ],
+      "expr": "MAX_FOLD_CACHE = isPhone ? 2 : 4",
+      "decides": "how many surfaces' baked fold tables are kept (about 4 MB each)",
+      "when": "load",
+      "inputs": [
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "foldLutCacheSize",
+      "predicate": "isPhone",
+      "census": {
+        "device": 1
+      },
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F817",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 817,
+      "lines": [
+        817,
+        1565
+      ],
+      "expr": "tmpSide = isPhone ? 512 : 1024   (twice: at warm, line 817, and in the frame, line 1565)",
+      "decides": "the side of the map the moving sphere fluid's first shutter pass paints into",
+      "when": "load",
+      "inputs": [
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "sphereFluidShutterMapSide",
+      "predicate": "isPhone",
+      "census": {
+        "device": 2
+      },
+      "note": "The same value is written twice; the warm step makes the texture the frame will ask for only as long as the two lines agree.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1208",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1208,
+      "lines": [
+        1208
+      ],
+      "expr": "hiDesk = !lowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high'",
+      "decides": "whether this is a strong desktop with no touch, at full quality (for the size of the velocity grid)",
+      "when": "view",
+      "inputs": [
+        "lowTier (knobs fluid.stepRate, fluid.displayFilter, read by the caller)",
+        "isPhone",
+        "isTouch",
+        "glGpuClass"
+      ],
+      "nature": "policy",
+      "lever": "sphereSimFaceRes",
+      "predicate": "hiDesk",
+      "census": {
+        "device": 2
+      },
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1209",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1209,
+      "lines": [
+        1209
+      ],
+      "expr": "hiTabSim = !lowTier && !isPhone && glGpuClass === 'tablet_high'",
+      "decides": "whether this is a strong tablet at full quality (for the size of the velocity grid)",
+      "when": "view",
+      "inputs": [
+        "lowTier",
+        "isPhone",
+        "glGpuClass"
+      ],
+      "nature": "policy",
+      "lever": "sphereSimFaceRes",
+      "predicate": "hiTablet",
+      "census": {
+        "device": 2
+      },
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1210",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1210,
+      "lines": [
+        1210,
+        1211,
+        1212
+      ],
+      "expr": "!lowTier && G >= 24 ? (isPhone ? 96 : hiDesk ? 208 : (hiTabSim && G >= 60 ? 144 : 160)) : (!lowTier && G >= 4 ? (isPhone ? 80 : hiDesk ? 160 : 128) : BASE_SIM_RES)",
+      "decides": "the side of a face of the velocity cube for this surface: larger for a larger symmetry group, by device class",
+      "when": "view",
+      "inputs": [
+        "lowTier",
+        "G = order of the group",
+        "isPhone",
+        "hiDesk",
+        "hiTabSim"
+      ],
+      "nature": "policy",
+      "lever": "sphereSimFaceRes",
+      "predicate": "isPhone",
+      "census": {
+        "device": 2
+      },
+      "note": "lowTier is latched here (curLowTier, line 1203) until the next change of surface: a quality that falls afterwards does not shrink this grid, and one that rises does not grow it.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1276",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1276,
+      "lines": [
+        1276
+      ],
+      "expr": "mAlpha = flag('fluid.motionSurrogate') && !(playing || painting) ? clamp01(motionAlpha) : 0",
+      "decides": "how fast the view counts as moving, for the rules that thin the simulation under motion (none under Play or while he paints)",
+      "when": "frame",
+      "inputs": [
+        "flag fluid.motionSurrogate",
+        "playing",
+        "painting",
+        "motionAlpha"
+      ],
+      "nature": "policy",
+      "lever": "sphereStepCadence",
+      "predicate": "playOrPaint",
+      "census": {},
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "F1281",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1281,
+      "lines": [
+        1281,
+        1282
+      ],
+      "expr": "strong = gpuClassNow === 'desktop_high' || gpuClassNow === 'tablet_high'; disableTier0Surrogate = strong && tierNow === 0",
+      "decides": "that a strong desktop or tablet at full quality never thins its simulation under motion",
+      "when": "frame",
+      "inputs": [
+        "gpuClass (step argument, else the constructor's)",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "sphereStepCadence",
+      "predicate": "strongGpu",
+      "census": {
+        "device": 4
+      },
+      "note": "This frame's class comes from the step's argument (line 1278); hiDesk and hiTablet (lines 1208, 1491) read the constructor's. Two sources for one fact.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1286",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1286,
+      "lines": [
+        1286,
+        1288,
+        1290
+      ],
+      "expr": "surrogateActive = surrogateOn && !zooming && !playOrPaint && ((!disableTier0Surrogate && (mAlpha > 0.28 || (swipeFast && mAlpha > 0.15))) || tierNow >= (strong ? 2 : 1)); then every second step is left out",
+      "decides": "whether the fluid takes a step only every other frame (with the time and the splats carried over)",
+      "when": "frame",
+      "inputs": [
+        "flag",
+        "zooming",
+        "playing",
+        "painting",
+        "motionAlpha",
+        "swipeFast",
+        "tier",
+        "gpuClass"
+      ],
+      "nature": "policy",
+      "lever": "sphereStepCadence",
+      "predicate": "strongGpu",
+      "census": {},
+      "note": "A rule that needs the frame's state. Carries his note of Fri 11 Dec 17:57 (\"the quality should drop gradually\").",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1309",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1309,
+      "lines": [
+        1309
+      ],
+      "expr": "surrogateActive && pressureIters === undefined -> iters <= 6",
+      "decides": "fewer pressure iterations while the simulation is thinned under motion",
+      "when": "frame",
+      "inputs": [
+        "surrogateActive",
+        "pressureIters (argument)"
+      ],
+      "nature": "policy",
+      "lever": "spherePressureIters",
+      "predicate": "callerDidNotSay",
+      "census": {},
+      "note": "Looks dead through the page off a phone: the caller always names a count there.",
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "F1310",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1310,
+      "lines": [
+        1310,
+        1311
+      ],
+      "expr": "isPhone && pressureIters === undefined && (tier >= 1 || gpuClass === 'mobile_low' || playOrPaint) -> iters <= (tier >= 2 ? 5 : (tier >= 1 || mobile_low ? 6 : 8))",
+      "decides": "a phone's pressure iterations by quality level, by its GPU class and under Play or painting",
+      "when": "frame",
+      "inputs": [
+        "isPhone",
+        "pressureIters (argument)",
+        "tier",
+        "gpuClass",
+        "playing",
+        "painting"
+      ],
+      "nature": "policy",
+      "lever": "spherePressureIters",
+      "predicate": "phoneLowered",
+      "census": {
+        "device": 5
+      },
+      "note": "Applies only while the knob fluid.pressureIters stands at its default on a phone; once the governor moves the knob the caller names the count and this clamp is skipped. Two controllers of one lever.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1313",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1313,
+      "lines": [
+        1313,
+        1314,
+        1315
+      ],
+      "expr": "gpuClass in {tablet_high, desktop_igpu, mobile_mid, mobile_low} && tier >= 1 && pressureIters === undefined -> iters <= (tier >= 2 ? 6 : 8)",
+      "decides": "pressure iterations of every class but the strong desktop once the quality has fallen",
+      "when": "frame",
+      "inputs": [
+        "gpuClass",
+        "tier",
+        "pressureIters (argument)"
+      ],
+      "nature": "policy",
+      "lever": "spherePressureIters",
+      "predicate": "weakGpuLowered",
+      "census": {
+        "device": 7
+      },
+      "note": "Looks dead for tablet_high and desktop_igpu through the page: off a phone the caller always names a count (fluid-gl-step.js:594-603), so pressureIters is never undefined. Read from the code, not run.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1317",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1317,
+      "lines": [
+        1317
+      ],
+      "expr": "phoneSemilag = isPhone && !dyeAdvect && (tier >= 1 || mobile_low || mAlpha > 0.20 || SIM_RES >= 96 || playOrPaint)",
+      "decides": "that a phone carries its dye by the cheaper one-pass method when lowered, moving, playing, or on a large group",
+      "when": "frame",
+      "inputs": [
+        "isPhone",
+        "dyeAdvect (argument)",
+        "tier",
+        "gpuClass",
+        "motionAlpha",
+        "SIM_RES",
+        "playing",
+        "painting"
+      ],
+      "nature": "policy",
+      "lever": "sphereDyeAdvect",
+      "predicate": "phoneLowered",
+      "census": {
+        "device": 3
+      },
+      "note": "Looks dead through the page: the caller always names a method (fluid-gl-step.js:604-608, 621), so !dyeAdvect is never true. Read from the code, not run.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1318",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1318,
+      "lines": [
+        1318
+      ],
+      "expr": "advMode = dyeAdvect === 'semilag' || phoneSemilag || (DYE_RES >= 768 && !dyeAdvect) || (surrogateOn && !disableTier0Surrogate && mAlpha > 0.35 && !dyeAdvect) ? 'semilag' : 'maccormack'",
+      "decides": "which of the two ways the dye is carried: one pass (semi-Lagrangian) or the sharper two (MacCormack)",
+      "when": "frame",
+      "inputs": [
+        "dyeAdvect (argument)",
+        "phoneSemilag",
+        "DYE_RES",
+        "surrogate flag",
+        "tier",
+        "gpuClass",
+        "motionAlpha"
+      ],
+      "nature": "policy",
+      "lever": "sphereDyeAdvect",
+      "predicate": "callerDidNotSay",
+      "census": {},
+      "note": "Three of its four arms need !dyeAdvect and so look dead through the page. The rule \"768 means semilag\" is written again in the caller (fluid-gl-step.js:608), which is the copy that acts.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1320",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1320,
+      "lines": [
+        1320
+      ],
+      "expr": "skipSyncVel = surrogateOn && !disableTier0Surrogate && mAlpha > 0.28",
+      "decides": "that the velocity is not made symmetric again each step while the view turns fast (restored at rest)",
+      "when": "frame",
+      "inputs": [
+        "flag",
+        "gpuClass",
+        "tier",
+        "motionAlpha"
+      ],
+      "nature": "policy",
+      "lever": "sphereSyncVelUnderMotion",
+      "predicate": "strongGpu",
+      "census": {},
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1491",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1491,
+      "lines": [
+        1491
+      ],
+      "expr": "hiDesk = !curLowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high' && tier <= 1",
+      "decides": "whether a strong desktop keeps the large dye (up to quality level 1)",
+      "when": "frame",
+      "inputs": [
+        "curLowTier (latched at setDomain)",
+        "isPhone",
+        "isTouch",
+        "glGpuClass",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "sphereDyeFaceRes",
+      "predicate": "hiDesk",
+      "census": {
+        "device": 2
+      },
+      "note": "The same name as line 1208 with one more term (tier <= 1): two predicates called hiDesk.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1493",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1493,
+      "lines": [
+        1493
+      ],
+      "expr": "hiTablet = !curLowTier && !isPhone && glGpuClass === 'tablet_high' && tier === 0 && G < 60",
+      "decides": "whether a strong tablet keeps the large dye (only at full quality, and not for the largest groups)",
+      "when": "frame",
+      "inputs": [
+        "curLowTier",
+        "isPhone",
+        "glGpuClass",
+        "tier",
+        "G"
+      ],
+      "nature": "policy",
+      "lever": "sphereDyeFaceRes",
+      "predicate": "hiTablet",
+      "census": {
+        "device": 2
+      },
+      "note": "Line 1209 is the same fact without the tier and with G >= 60 on the other side.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1494",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1494,
+      "lines": [
+        1494,
+        1495
+      ],
+      "expr": "(hiDesk || hiTablet) && chart is not Peirce && G >= 2 && wPx >= 900 ? 768 : BASE_DYE_RES; a change calls setDyeRes in this frame",
+      "decides": "the side of a face of the dye cube, asked again in every drawn frame",
+      "when": "frame",
+      "inputs": [
+        "hiDesk",
+        "hiTablet",
+        "chart (Peirce)",
+        "G",
+        "canvas width in px",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "sphereDyeFaceRes",
+      "predicate": "isPeirce",
+      "census": {},
+      "note": "When the level, the chart or the canvas width crosses a border, the frame that draws makes new cubes, bakes the fold tables again and resamples the dye (setDyeRes, line 669): a change of quality and its cost inside one moving frame, told to no meter. A candidate for r7's one rule of a switch.",
+      "axis": [
+        "device",
+        "chart"
+      ]
+    },
+    {
+      "id": "F1498",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1498,
+      "lines": [
+        1498
+      ],
+      "expr": "lut = chartId === 2 ? ensurePeirceLut() : null",
+      "decides": "that Peirce's chart reads its table (made on first use, in the frame)",
+      "when": "frame",
+      "inputs": [
+        "chart"
+      ],
+      "nature": "geometry",
+      "lever": "peirceLut",
+      "predicate": "isPeirce",
+      "census": {},
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "F1513",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1513,
+      "lines": [
+        1513,
+        1617,
+        1674
+      ],
+      "expr": "uMeshMode = chartId === 0 ? 1 : 0; drawArrays(TRIANGLES, 0, chartId === 0 ? 30 : 3)",
+      "decides": "that the globe is drawn as a 12-gon about the ball and the other charts as one triangle over the screen",
+      "when": "frame",
+      "inputs": [
+        "chart"
+      ],
+      "nature": "geometry",
+      "lever": "globeMeshMode",
+      "predicate": "isGlobe",
+      "census": {},
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "F1529",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1529,
+      "lines": [
+        1529
+      ],
+      "expr": "uLinearLight = (isPhone || !dark) ? 0 : 1",
+      "decides": "whether a moving frame's moments are averaged in linear light: only on the dark ground, and not on a phone",
+      "when": "frame",
+      "inputs": [
+        "isPhone",
+        "dark"
+      ],
+      "nature": "policy",
+      "lever": "linearLightAverage",
+      "predicate": "isPhone",
+      "census": {
+        "device": 1
+      },
+      "note": "The comment says the phone is left out because it was not measured there.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1534",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1534,
+      "lines": [
+        1534
+      ],
+      "expr": "(chartId === 0 || 3 || 4) && !outFbo -> clear to transparent",
+      "decides": "that the charts shaped like a disc clear what lies outside it",
+      "when": "frame",
+      "inputs": [
+        "chart",
+        "target"
+      ],
+      "nature": "geometry",
+      "lever": "chartClear",
+      "predicate": "isDiscShapedChart",
+      "census": {},
+      "note": "sphere-gl.js:3009 clears for 3 and 4 only, and clears for the globe in its own branch: the same fact in two lists.",
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "F1550",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1550,
+      "lines": [
+        1550
+      ],
+      "expr": "spScale = globe ? Rpx : (projective or equal-area disc ? originScale : S)",
+      "decides": "how many pixels a radian of turn moves the picture, by chart",
+      "when": "frame",
+      "inputs": [
+        "chart",
+        "chart geometry"
+      ],
+      "nature": "geometry",
+      "lever": "travelScalePx",
+      "predicate": "isGlobe",
+      "census": {},
+      "note": "sphere-gl.js:2691-2693 works the same number out again with originScale for stereo and Peirce too, where this takes S: the two engines measure one turn differently on those charts.",
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "F1552",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1552,
+      "lines": [
+        1552,
+        1631,
+        1636
+      ],
+      "expr": "chartId === 2 -> peircePanDelta, peirceTravelPx (wrapped by the tile period)",
+      "decides": "that Peirce's chart adds its slide to the travel",
+      "when": "frame",
+      "inputs": [
+        "chart",
+        "peircePan before and now"
+      ],
+      "nature": "geometry",
+      "lever": "travelScalePx",
+      "predicate": "isPeirce",
+      "census": {},
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "F1560",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1560,
+      "lines": [
+        1560
+      ],
+      "expr": "canTentChart = chart in {globe, stereo, projdisc, lambert} || (peirce && peircePanDelta < 0.25)",
+      "decides": "whether the two-pass shutter may draw this frame: every chart, but Peirce only while it does not slide",
+      "when": "frame",
+      "inputs": [
+        "chart",
+        "peircePanDelta"
+      ],
+      "nature": "geometry",
+      "lever": "sphereFluidShutterPath",
+      "predicate": "isPeirce",
+      "census": {},
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "F1561",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1561,
+      "lines": [
+        1561
+      ],
+      "expr": "lowBlur = isPhone || tier >= 1",
+      "decides": "that a phone, and any device below full quality, takes the smaller count of shutter moments",
+      "when": "frame",
+      "inputs": [
+        "isPhone",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "sphereFluidShutterMoments",
+      "predicate": "phoneOrLowered",
+      "census": {
+        "device": 1
+      },
+      "note": "For the cubemap pass the same question was answered the other way on Fri 11 Dec (sphere-gl.js:202-209: \"the same at every quality\", because a lower count showed as copies). Here a lower level still takes fewer moments.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "F1563",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1563,
+      "lines": [
+        1563,
+        1564
+      ],
+      "expr": "rMax = globe ? globeSheetRadius(turn) : chartId === 3 ? 1.35 : (chartId === 2 || 4 ? 2.5 : 2.0)",
+      "decides": "how far the first pass's map reaches, by chart",
+      "when": "frame",
+      "inputs": [
+        "chart",
+        "turn"
+      ],
+      "nature": "geometry",
+      "lever": "shutterMapReach",
+      "predicate": "isGlobe",
+      "census": {},
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "F1569",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1569,
+      "lines": [
+        1569,
+        1575
+      ],
+      "expr": "plan && globe && travelPx <= 6 -> one direct pass of max(4, ceil(travelPx / 0.75)) moments; else if plan && ensureTentResources(tmpSide) -> two passes; else the one pass with nTaps",
+      "decides": "which of three ways the moving sphere fluid is exposed: a short turn of the globe directly, the two-pass shutter, or the display pass with the caller's taps",
+      "when": "frame",
+      "inputs": [
+        "chart",
+        "travelPx",
+        "whether the tent programs and map are ready"
+      ],
+      "nature": "policy",
+      "lever": "sphereFluidShutterPath",
+      "predicate": "isGlobe",
+      "census": {},
+      "note": "The third way is found by trying: ensureTentResources answers false while the programs are still compiling, and the frame falls through to another exposure. Only lastBlurStats tells which drew.",
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "F1632",
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1632,
+      "lines": [
+        1632
+      ],
+      "expr": "cap = isPhone ? 24 : 64; dispTaps = max(nTaps, min(cap, ceil(peirceTravelPx / 1.35))); no jitter when the pitch is <= 1.8 px",
+      "decides": "the most moments of the one-pass shutter when Peirce's chart slides",
+      "when": "frame",
+      "inputs": [
+        "isPhone",
+        "peirceTravelPx",
+        "nTaps"
+      ],
+      "nature": "policy",
+      "lever": "peirceShutterTapCap",
+      "predicate": "isPhone",
+      "census": {
+        "device": 1
+      },
+      "axis": [
+        "device",
+        "chart"
+      ]
+    },
+    {
+      "id": "Z432",
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 432,
+      "lines": [
+        432
+      ],
+      "expr": "SIM_RES = simRes >= 96 ? simRes : (isPhone ? 128 : 192)",
+      "decides": "the velocity grid of the zoomed sphere's finer window",
+      "when": "load",
+      "inputs": [
+        "simRes (argument)",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "sphereZoomSimRes",
+      "predicate": "isPhone",
+      "census": {
+        "device": 1
+      },
+      "note": "The caller adds a third class from outside: simRes 128 for a strong tablet or any touch device that is no phone (fluid-gl.js:1244-1248). The table is in two files.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "Z433",
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 433,
+      "lines": [
+        433
+      ],
+      "expr": "DYE_RES = dyeRes >= 256 ? dyeRes : (isPhone ? 512 : 1024)",
+      "decides": "the dye grid of the zoomed sphere's finer window",
+      "when": "load",
+      "inputs": [
+        "dyeRes (argument)",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "sphereZoomDyeRes",
+      "predicate": "isPhone",
+      "census": {
+        "device": 1
+      },
+      "note": "The caller hands 1280 on a strong desktop with no touch and 768 on a tablet (fluid-gl.js:1245-1247); only the rest falls to this line.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "Z434",
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 434,
+      "lines": [
+        434
+      ],
+      "expr": "PRESSURE_ITERS = isPhone ? 8 : 10",
+      "decides": "the most pressure iterations of the finer window",
+      "when": "load",
+      "inputs": [
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "sphereZoomPressureIters",
+      "predicate": "isPhone",
+      "census": {
+        "device": 1
+      },
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "Z685",
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 685,
+      "lines": [
+        685
+      ],
+      "expr": "!flag('fluid.sphereZoom') || domain.kind !== 'S' -> no finer window",
+      "decides": "whether the finer window exists at all",
+      "when": "frame",
+      "inputs": [
+        "flag fluid.sphereZoom",
+        "the surface's kind"
+      ],
+      "nature": "policy",
+      "lever": "sphereZoomChildGate",
+      "predicate": "surfaceIsSphere",
+      "census": {},
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "Z693",
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 693,
+      "lines": [
+        693,
+        694,
+        695,
+        436
+      ],
+      "expr": "enter at zoom >= 1.48 or parent pixels-per-texel > 1.85; stay at zoom >= 1.24 or > 1.50 or younger than 0.35 s; at once at zoom >= 2.1 or > 2.2",
+      "decides": "when the finer window of ink comes in and goes out as he zooms",
+      "when": "frame",
+      "inputs": [
+        "zoom",
+        "parentPpt",
+        "age of the state",
+        "forceFadeOut"
+      ],
+      "nature": "policy",
+      "lever": "sphereZoomChildGate",
+      "predicate": null,
+      "census": {},
+      "note": "A level-of-detail border with its own hysteresis. The caller holds a second copy of the entry rule (fluid-gl-render.js:769: zoom >= 1.48 || ppt > max(threshold, 1.85)) and decides lowTier there; both must agree for the window to come in.",
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "Z740",
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 740,
+      "lines": [
+        740,
+        788
+      ],
+      "expr": "!coldInit && suppress -> keep the old window, remember to resync; step() returns without stepping while suppressed",
+      "decides": "that the finer window neither moves nor steps while the caller says the view is in fast motion",
+      "when": "frame",
+      "inputs": [
+        "suppress (the caller's word for motion)",
+        "coldInit"
+      ],
+      "nature": "policy",
+      "lever": "sphereZoomChildUnderMotion",
+      "predicate": null,
+      "census": {},
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "Z850",
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 850,
+      "lines": [
+        850,
+        851,
+        854,
+        862
+      ],
+      "expr": "activePlay ? fade from motionAlpha 0.78 to 1 : (nTaps >= 6 || motionAlpha > 0.45 || travel > 2.5 px ? fade by taps, motion, travel); else open > 1.35 fades; snaps at nTaps >= 8 or motionAlpha >= 0.85, else eases (0.60 in, 0.25 out)",
+      "decides": "how much of the finer window is shown while the view moves: it fades out under a fast turn and back at rest",
+      "when": "frame",
+      "inputs": [
+        "activePlay",
+        "nTaps",
+        "motionAlpha",
+        "travelPx",
+        "open"
+      ],
+      "nature": "policy",
+      "lever": "sphereZoomChildUnderMotion",
+      "predicate": null,
+      "census": {},
+      "note": "A change of level of detail made by the engine from five signs of motion, with thresholds of its own for Play. One of the eleven controllers of r7; its fade is seen (class B).",
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "Z258",
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 258,
+      "lines": [
+        258,
+        272,
+        276,
+        290
+      ],
+      "expr": "GLSL: uSphereChart == 0 | 1 | 3 | 4 | else (Peirce): screen point to sphere, rim cover, globe shading",
+      "decides": "how a pixel of each chart is turned into a point of the sphere in the composite of the finer window",
+      "when": "frame",
+      "inputs": [
+        "chart"
+      ],
+      "nature": "geometry",
+      "lever": "chartScreenToSphere",
+      "predicate": "chartScreenToSphere",
+      "census": {},
+      "note": "The third copy of this branch in the group's shaders (sphere-gl.js:1326, 1494; fluid-sphere-shaders.js:731, 824).",
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "S117",
+      "file": "src/sphere-gl.js",
+      "line": 117,
+      "lines": [
+        117,
+        119
+      ],
+      "expr": "lowTier ? (reach >= 14 ? 7 : 5; with a soft end, off a phone: reach > 56 pitches ? 9, > 90 pitches ? 11) : by reach 5, 7 (>= 4), 9 (>= 9), 11 (>= 18), 13 (>= 150), 15 (>= 220)",
+      "decides": "how many moments the turning globe's two-pass shutter takes (n1 by n1 + 1), by quality and by phone",
+      "when": "frame",
+      "inputs": [
+        "travelPx",
+        "soft",
+        "lowTier (knob chain.blurTaps < 12, from chain-gl.js)",
+        "phone"
+      ],
+      "nature": "policy",
+      "lever": "globeShutterMoments",
+      "predicate": "lowTier",
+      "census": {},
+      "note": "Pure and exported already. Carries his notes of Sat 12 Dec (the iPad at Play x16). \"lowTier\" here is the chain's knob; in fluid-sphere-gl.js the same word is two fluid knobs.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "S136",
+      "file": "src/sphere-gl.js",
+      "line": 136,
+      "lines": [
+        136,
+        2897
+      ],
+      "expr": "travelPx >= 0.75 && travelPx * dpr <= 12 ? max(8, 4 * ceil(0.5 * pixels)) : 0",
+      "decides": "whether a short turn of the globe is exposed in one pass at full sharpness instead of the two-pass shutter",
+      "when": "frame",
+      "inputs": [
+        "travelPx",
+        "dpr"
+      ],
+      "nature": "policy",
+      "lever": "globeShutterPath",
+      "predicate": null,
+      "census": {},
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "S202",
+      "file": "src/sphere-gl.js",
+      "line": 202,
+      "lines": [
+        202,
+        207
+      ],
+      "expr": "base = travelPx >= 16 ? 10 : travelPx >= 6 ? 8 : 6; taps = min(20, ceil(base * (1 + soft)))   (lowTier taken and not used)",
+      "decides": "how many moments the one-pass shutter of the four flat sphere charts takes: the same at every quality",
+      "when": "frame",
+      "inputs": [
+        "travelPx",
+        "soft"
+      ],
+      "nature": "policy",
+      "lever": "chartShutterTaps",
+      "predicate": null,
+      "census": {},
+      "note": "A lever taken away on purpose (his note of Fri 11 Dec 17:57); the dead parameter is still passed at lines 3016 and 3032.",
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "S1680",
+      "file": "src/sphere-gl.js",
+      "line": 1680,
+      "lines": [
+        1680,
+        1691,
+        1822
+      ],
+      "expr": "maxAniso = extension ? min(4, MAX_TEXTURE_MAX_ANISOTROPY) : 1",
+      "decides": "whether the baked cubemap and the zoom patch are read with anisotropic filtering",
+      "when": "load",
+      "inputs": [
+        "EXT_texture_filter_anisotropic"
+      ],
+      "nature": "capability",
+      "lever": "cubemapAnisotropy",
+      "predicate": null,
+      "census": {},
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "S1679",
+      "file": "src/sphere-gl.js",
+      "line": 1679,
+      "lines": [
+        1679,
+        1769,
+        1805,
+        2667
+      ],
+      "expr": "maxTexSize = max(512, MAX_TEXTURE_SIZE || 2048); every size below is min(wanted, maxTexSize)",
+      "decides": "the ceiling of every texture this pass makes",
+      "when": "load",
+      "inputs": [
+        "MAX_TEXTURE_SIZE"
+      ],
+      "nature": "capability",
+      "lever": "maxTextureSize",
+      "predicate": null,
+      "census": {},
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "S1777",
+      "file": "src/sphere-gl.js",
+      "line": 1777,
+      "lines": [
+        1777,
+        1782,
+        1813,
+        1834
+      ],
+      "expr": "srgbFboCap = first SRGB8_ALPHA8 framebuffer complete ? true : false; false -> RGBA8 and the shaders encode (uDstSrgb, uSrcSrgb, uZoomSrgb)",
+      "decides": "whether the shutter's map and the zoom patch are sRGB render targets or plain ones with the conversion in the shader",
+      "when": "frame",
+      "inputs": [
+        "framebuffer completeness of SRGB8_ALPHA8"
+      ],
+      "nature": "capability",
+      "lever": "srgbRenderTarget",
+      "predicate": null,
+      "census": {},
+      "note": "Found by trying, in the first frame that makes one of the two textures.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "S1844",
+      "file": "src/sphere-gl.js",
+      "line": 1844,
+      "lines": [
+        1844
+      ],
+      "expr": "MAX_SAMPLES >= 2 && the API is there ? multisampled renderbuffer of min(4, MAX_SAMPLES) : none",
+      "decides": "whether the zoom patch is drawn with multisampling",
+      "when": "view",
+      "inputs": [
+        "MAX_SAMPLES",
+        "renderbufferStorageMultisample"
+      ],
+      "nature": "capability",
+      "lever": "zoomPatchMsaaSamples",
+      "predicate": null,
+      "census": {},
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "S2117",
+      "file": "src/sphere-gl.js",
+      "line": 2117,
+      "lines": [
+        2117,
+        2119,
+        2359,
+        2543
+      ],
+      "expr": "o.sphereWeave.bands ? (o.woven ? bands with halos and patches at the crossings : plain bands) : none",
+      "decides": "that the Weave and the Kagome are baked as bands, woven or not (the print is told by which field the options carry)",
+      "when": "view",
+      "inputs": [
+        "o.sphereWeave",
+        "o.woven"
+      ],
+      "nature": "geometry",
+      "lever": "bakeLayers",
+      "predicate": "printByFeature",
+      "census": {},
+      "note": "No print is named in this file: the print reaches it as the presence of sphereWeave, sphereCommas or collar. The same four layers are walked twice, for the canvas (2359-2500) and for the zoom patch's triangles (2543-2619).",
+      "axis": [
+        "print"
+      ]
+    },
+    {
+      "id": "S2219",
+      "file": "src/sphere-gl.js",
+      "line": 2219,
+      "lines": [
+        2219,
+        2396,
+        2437,
+        2499,
+        2559,
+        2594,
+        2618
+      ],
+      "expr": "o.collar ? collars by strand, by look (fill | edge | plain | other) : none; o.sphereCommas.polys ? figures : none; an outline-only collar paints before the commas",
+      "decides": "which of the collars and the figures are baked, with which look and in what order",
+      "when": "view",
+      "inputs": [
+        "o.collar",
+        "o.sphereCommas",
+        "collar.look",
+        "collar.outlineOnly",
+        "o.sel"
+      ],
+      "nature": "geometry",
+      "lever": "bakeLayers",
+      "predicate": "printByFeature",
+      "census": {},
+      "axis": [
+        "print"
+      ]
+    },
+    {
+      "id": "S2305",
+      "file": "src/sphere-gl.js",
+      "line": 2305,
+      "lines": [
+        2305,
+        2106
+      ],
+      "expr": "marksInTex && o.marks !== false -> mirrors, glides and cone marks are baked into the cubemap",
+      "decides": "that the marks are part of the texture, and so go through the shutter, in the cubemap made for motion",
+      "when": "view",
+      "inputs": [
+        "marksInTex",
+        "o.marks"
+      ],
+      "nature": "policy",
+      "lever": "marksThroughShutter",
+      "predicate": "marksOn",
+      "census": {},
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "S2666",
+      "file": "src/sphere-gl.js",
+      "line": 2666,
+      "lines": [
+        2666
+      ],
+      "expr": "wantFace = isPhone ? 512 : (2 * max(Rpx, refBase) * dpr > 960 ? 1536 : 1024)",
+      "decides": "the side of a face of the baked pattern's cubemap",
+      "when": "view",
+      "inputs": [
+        "isPhone",
+        "the ball's diameter in px",
+        "dpr"
+      ],
+      "nature": "policy",
+      "lever": "cubemapFaceSize",
+      "predicate": "isPhone",
+      "census": {
+        "device": 1
+      },
+      "note": "isPhone is worked out by the callers, each its own way: disc.js:573 (screen or coarse pointer, 500 px) for a drawn frame, disc.js:1159 (window 500 px alone) for the warm step. In a desktop window under 500 px the warm step bakes a 512 cubemap that no frame asks for.",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "S2670",
+      "file": "src/sphere-gl.js",
+      "line": 2670,
+      "lines": [
+        2670
+      ],
+      "expr": "maxCache = isPhone ? 3 : 6",
+      "decides": "how many baked cubemaps are kept",
+      "when": "view",
+      "inputs": [
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "cubemapCacheSize",
+      "predicate": "isPhone",
+      "census": {
+        "device": 1
+      },
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "S2683",
+      "file": "src/sphere-gl.js",
+      "line": 2683,
+      "lines": [
+        2683
+      ],
+      "expr": "hasMotion = motion.kind === 'S' && (motion.omega || motion.peirceVel) && motion.open > 0",
+      "decides": "whether this frame counts as moving, for this pass",
+      "when": "frame",
+      "inputs": [
+        "motion record"
+      ],
+      "nature": "policy",
+      "lever": "exposureOn",
+      "predicate": null,
+      "census": {},
+      "note": "One more answer to \"is the picture moving?\" (report, section 4), beside the caller's motion.open > 0 for the GPU timer (chain-gl.js:1751).",
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "S2691",
+      "file": "src/sphere-gl.js",
+      "line": 2691,
+      "lines": [
+        2691,
+        2692,
+        2693,
+        2695
+      ],
+      "expr": "globe: omega * T * Rpx; other charts: omega * T * originScale (+ Peirce's slide * S)",
+      "decides": "how far the picture travels in a step, in px, by chart",
+      "when": "frame",
+      "inputs": [
+        "chart",
+        "omega",
+        "peirceVel",
+        "exposure span",
+        "chart geometry"
+      ],
+      "nature": "geometry",
+      "lever": "travelScalePx",
+      "predicate": "isGlobe",
+      "census": {},
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "S2702",
+      "file": "src/sphere-gl.js",
+      "line": 2702,
+      "lines": [
+        2702
+      ],
+      "expr": "prevTravelPx = performance.now() - lastTravelAt <= 60 ? lastTravelPx : 0",
+      "decides": "that a frame drawn more than 60 ms after the last counts as after rest, and gets no soft end",
+      "when": "frame",
+      "inputs": [
+        "performance.now()",
+        "the frame before"
+      ],
+      "nature": "policy",
+      "lever": "softEndAfterRest",
+      "predicate": null,
+      "census": {},
+      "note": "The painter reads the wall clock: under the stepped clock of the golden frames (r1, r11) this answer does not follow the frame count.",
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "S2706",
+      "file": "src/sphere-gl.js",
+      "line": 2706,
+      "lines": [
+        2706,
+        2707,
+        2708,
+        2714
+      ],
+      "expr": "chartId === 0 ? two-pass plan : (chartId !== 0 && chartTravel >= 0.75 ? one-pass chart blur : none); blurRamp from 0.75 to 2.5 px",
+      "decides": "which shutter a moving frame uses by chart: the two-pass SO(3) one on the globe, the one-pass one on the flat charts, and that it comes in over the first 2.5 px of travel",
+      "when": "frame",
+      "inputs": [
+        "chart",
+        "hasMotion",
+        "travel",
+        "lowTier",
+        "isPhone",
+        "soft end"
+      ],
+      "nature": "geometry",
+      "lever": "globeShutterPath",
+      "predicate": "isGlobe",
+      "census": {
+        "device": 1
+      },
+      "axis": [
+        "device",
+        "chart"
+      ]
+    },
+    {
+      "id": "S2725",
+      "file": "src/sphere-gl.js",
+      "line": 2725,
+      "lines": [
+        2725,
+        2747,
+        2755,
+        2764,
+        2789
+      ],
+      "expr": "chartId === 0 | 1 | 3 | 4 | else (Peirce): the centre of the view on the sphere, the local scale, the angle to the corner",
+      "decides": "where on the sphere the view looks and how large a texel is there, by chart (for the zoom patch and the reported pixels per texel)",
+      "when": "frame",
+      "inputs": [
+        "chart",
+        "canvas size",
+        "centre",
+        "Rpx",
+        "chart geometry"
+      ],
+      "nature": "geometry",
+      "lever": "zoomPatchReach",
+      "predicate": "chartScreenToSphere",
+      "census": {},
+      "note": "Looks partly dead: pCenterSc and tanCorner are read only where wantZoomPatch holds, which needs the globe (line 2791). For the four other charts these branches feed localScaleCss alone, that is the reported ppt.",
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "S2790",
+      "file": "src/sphere-gl.js",
+      "line": 2790,
+      "lines": [
+        2790
+      ],
+      "expr": "wantZoomSize = (lowTier || isPhone) ? 1536 : 2560",
+      "decides": "the side of the sharp patch drawn for a deep zoom of the globe",
+      "when": "frame",
+      "inputs": [
+        "lowTier",
+        "isPhone",
+        "MAX_TEXTURE_SIZE"
+      ],
+      "nature": "policy",
+      "lever": "zoomPatchSize",
+      "predicate": "phoneOrLowered",
+      "census": {
+        "device": 1
+      },
+      "note": "A change of lowTier in mid-view changes the size and so bakes the patch again in that frame (needsRebake, line 2834).",
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "S2791",
+      "file": "src/sphere-gl.js",
+      "line": 2791,
+      "lines": [
+        2791,
+        2833
+      ],
+      "expr": "wantZoomPatch = chartId === 0 && pxDiam > 1.05 * faceSize && tanCorner < 1.15; baked again when stale by eight conditions (lines 2833-2840)",
+      "decides": "whether a deep zoom gets a sharp patch drawn from triangles: on the globe only",
+      "when": "frame",
+      "inputs": [
+        "chart",
+        "the ball's diameter in px",
+        "faceSize",
+        "angle to the corner",
+        "the patch's state"
+      ],
+      "nature": "policy",
+      "lever": "zoomPatchOn",
+      "predicate": "isGlobe",
+      "census": {},
+      "note": "The four flat charts have no patch: zoomed in, they read the cubemap of 1024 or 1536 alone.",
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "S2798",
+      "file": "src/sphere-gl.js",
+      "line": 2798,
+      "lines": [
+        2798,
+        2802,
+        2830
+      ],
+      "expr": "marksInTex = o.marks !== false && blurActiveNow; key = marksInTex && !wantZoomPatch ? the marked cubemap : the bare one; not cached -> baked in this frame",
+      "decides": "whether this frame draws from the cubemap with the marks in it (a moving frame) or the bare one (at rest, where the marks are drawn sharp on top)",
+      "when": "frame",
+      "inputs": [
+        "o.marks",
+        "blurActiveNow",
+        "wantZoomPatch",
+        "the cache"
+      ],
+      "nature": "policy",
+      "lever": "marksThroughShutter",
+      "predicate": "marksOn",
+      "census": {},
+      "note": "A border between two pictures at the first moving frame (class B), and a bake of six faces inside it when the warm step did not come first (class E). r6's matter: which layers go through the shutter.",
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "S2871",
+      "file": "src/sphere-gl.js",
+      "line": 2871,
+      "lines": [
+        2871,
+        2872,
+        2873
+      ],
+      "expr": "maxTmpSide = isPhone ? 1536 : (lowTier ? 3072 : 4096)",
+      "decides": "the largest side of the map the turning globe's first pass paints into",
+      "when": "frame",
+      "inputs": [
+        "isPhone",
+        "lowTier",
+        "MAX_TEXTURE_SIZE"
+      ],
+      "nature": "policy",
+      "lever": "globeShutterMapMaxSide",
+      "predicate": "phoneOrLowered",
+      "census": {
+        "device": 1
+      },
+      "axis": [
+        "device"
+      ]
+    },
+    {
+      "id": "S2881",
+      "file": "src/sphere-gl.js",
+      "line": 2881,
+      "lines": [
+        2881,
+        2948
+      ],
+      "expr": "!warmed -> warm the two shutter programs with a map of (globe ? the size a fast turn asks : 384); a still globe keeps that map ready (line 2948)",
+      "decides": "what is made ahead of the first turn, by chart",
+      "when": "view",
+      "inputs": [
+        "chart",
+        "view size",
+        "hasMotion"
+      ],
+      "nature": "policy",
+      "lever": "warmShutter",
+      "predicate": "isGlobe",
+      "census": {},
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "S2890",
+      "file": "src/sphere-gl.js",
+      "line": 2890,
+      "lines": [
+        2890,
+        3000
+      ],
+      "expr": "chartId === 0 ? the globe's programs (rest, pass 1, pass 2) : the chart programs, compiled on first use in the frame (ensureChartProgs)",
+      "decides": "which programs draw: the globe's, made at the start, or the flat charts', made in the first frame that shows one",
+      "when": "frame",
+      "inputs": [
+        "chart"
+      ],
+      "nature": "geometry",
+      "lever": "chartPainter",
+      "predicate": "isGlobe",
+      "census": {},
+      "note": "The first frame of stereo, Peirce, the projective or the equal-area disc compiles two programs at once (class E: a cold start nobody listed).",
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "S2894",
+      "file": "src/sphere-gl.js",
+      "line": 2894,
+      "lines": [
+        2894
+      ],
+      "expr": "useMesh = meshR < 0.88 * hypot(W, H)",
+      "decides": "that the globe is a 12-gon unless the ball is larger than the screen",
+      "when": "frame",
+      "inputs": [
+        "Rpx",
+        "canvas size"
+      ],
+      "nature": "geometry",
+      "lever": "globeMeshMode",
+      "predicate": null,
+      "census": {},
+      "axis": [
+        "other"
+      ]
+    },
+    {
+      "id": "S2999",
+      "file": "src/sphere-gl.js",
+      "line": 2999,
+      "lines": [
+        2999
+      ],
+      "expr": "lut = chartId === 2 ? ensurePeirceLut() : null",
+      "decides": "that Peirce's chart reads its table (made on first use, in the frame)",
+      "when": "frame",
+      "inputs": [
+        "chart"
+      ],
+      "nature": "geometry",
+      "lever": "peirceLut",
+      "predicate": "isPeirce",
+      "census": {},
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "S3009",
+      "file": "src/sphere-gl.js",
+      "line": 3009,
+      "lines": [
+        3009
+      ],
+      "expr": "chartId === 3 || chartId === 4 -> clear to transparent",
+      "decides": "that the two disc charts clear what lies outside the disc",
+      "when": "frame",
+      "inputs": [
+        "chart"
+      ],
+      "nature": "geometry",
+      "lever": "chartClear",
+      "predicate": "isDiscShapedChart",
+      "census": {},
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "S1326",
+      "file": "src/sphere-gl.js",
+      "line": 1326,
+      "lines": [
+        1326,
+        1331,
+        1335,
+        1494,
+        1505,
+        1521
+      ],
+      "expr": "GLSL (rest and blur programs): uSphereChart == 3 || 4 | == 1 | else Peirce: which sampler a pixel uses",
+      "decides": "how a pixel of each flat chart reads the cubemap, at rest and in motion",
+      "when": "frame",
+      "inputs": [
+        "chart"
+      ],
+      "nature": "geometry",
+      "lever": "chartScreenToSphere",
+      "predicate": "chartScreenToSphere",
+      "census": {},
+      "axis": [
+        "chart"
+      ]
+    },
+    {
+      "id": "S3054",
+      "file": "src/sphere-gl.js",
+      "line": 3054,
+      "lines": [
+        3054,
+        3051
+      ],
+      "expr": "o.marks === false ? nothing : (patchMarksR > 0 ? make the marks' triangles for the zoom patch : bake the marked cubemap)",
+      "decides": "what the idle step makes ready for the next turn",
+      "when": "event",
+      "inputs": [
+        "o.marks",
+        "whether the last frame used the zoom patch"
+      ],
+      "nature": "policy",
+      "lever": "warmShutter",
+      "predicate": "marksOn",
+      "census": {},
+      "axis": [
+        "other"
+      ]
+    }
+  ],
+  "plumbing": [
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 99,
+      "what": "constructor parameters: isPhone, isTouch, gpuClass, highResTouch",
+      "census": {
+        "device": 2
+      }
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1263,
+      "what": "step() parameter gpuClass",
+      "census": {
+        "device": 1
+      }
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1278,
+      "what": "the frame's class: the step's argument, else the constructor's",
+      "census": {
+        "device": 2
+      }
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1262,
+      "what": "step() parameter tier",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1277,
+      "what": "tier rounded",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1203,
+      "what": "lowTier latched for render()",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1483,
+      "what": "render() parameters chart and tier",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1489,
+      "what": "the chart turned into its geometry and number",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1515,
+      "what": "chart number handed to the shader",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1562,
+      "what": "the name \"globe\" for chartId === 0",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1597,
+      "what": "globe handed to the first pass",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1192,
+      "what": "stats: MRT width",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1189,
+      "what": "stats: pressure iterations",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 319,
+      "what": "framebuffers laid out by the MRT width (carries out the probe)",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 348,
+      "what": "framebuffers laid out by the MRT width",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 349,
+      "what": "framebuffers laid out by the MRT width",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 561,
+      "what": "bake programs chosen by the MRT width",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 855,
+      "what": "framebuffer list by the MRT width",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1307,
+      "what": "flag fluid.fusePasses, or the caller's word",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 1202,
+      "what": "guard: the surface is a sphere",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-gl.js",
+      "line": 616,
+      "what": "guard: the hold is a sphere's",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 430,
+      "what": "constructor parameters: isPhone, simRes, dyeRes",
+      "census": {
+        "device": 1
+      }
+    },
+    {
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 590,
+      "what": "stats: pressure iterations",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 655,
+      "what": "guard: the splat is a sphere's",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 843,
+      "what": "composite() parameter chart",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 880,
+      "what": "the chart turned into its geometry and number",
+      "census": {}
+    },
+    {
+      "file": "src/fluid-sphere-zoom-gl.js",
+      "line": 892,
+      "what": "chart number handed to the shader",
+      "census": {}
+    },
+    {
+      "file": "src/sphere-gl.js",
+      "line": 1627,
+      "what": "chart number handed to the shader",
+      "census": {}
+    },
+    {
+      "file": "src/sphere-gl.js",
+      "line": 2661,
+      "what": "parameters; lowTier is taken and never read in the function",
+      "census": {
+        "device": 1
+      }
+    },
+    {
+      "file": "src/sphere-gl.js",
+      "line": 2677,
+      "what": "render() parameters lowTier, isPhone",
+      "census": {
+        "device": 1
+      }
+    },
+    {
+      "file": "src/sphere-gl.js",
+      "line": 2682,
+      "what": "the chart's number",
+      "census": {}
+    },
+    {
+      "file": "src/sphere-gl.js",
+      "line": 2787,
+      "what": "arguments passed on",
+      "census": {
+        "device": 1
+      }
+    },
+    {
+      "file": "src/sphere-gl.js",
+      "line": 3016,
+      "what": "lowTier passed to a function that does not read it",
+      "census": {}
+    },
+    {
+      "file": "src/sphere-gl.js",
+      "line": 3032,
+      "what": "lowTier passed to a function that does not read it; the result reported to the meter",
+      "census": {}
+    },
+    {
+      "file": "src/sphere-gl.js",
+      "line": 2942,
+      "what": "report: the chart's number",
+      "census": {}
+    },
+    {
+      "file": "src/sphere-gl.js",
+      "line": 3049,
+      "what": "warmMarks() parameters",
+      "census": {
+        "device": 1
+      }
+    },
+    {
+      "file": "src/sphere-gl.js",
+      "line": 3060,
+      "what": "arguments passed on",
+      "census": {
+        "device": 1
+      }
+    }
+  ],
+  "predicates": [
+    {
+      "name": "mrtWide",
+      "form": "mrtW > 1 / hwMrtWidth > 1 / === 6 / === 3 / === 1  (carrying out the probed width)",
+      "count": 31,
+      "lines": [
+        "fluid-sphere-gl.js:258",
+        "fluid-sphere-gl.js:271",
+        "fluid-sphere-gl.js:275",
+        "fluid-sphere-gl.js:278",
+        "fluid-sphere-gl.js:279",
+        "fluid-sphere-gl.js:282",
+        "fluid-sphere-gl.js:319",
+        "fluid-sphere-gl.js:348",
+        "fluid-sphere-gl.js:349",
+        "fluid-sphere-gl.js:692",
+        "fluid-sphere-gl.js:854",
+        "fluid-sphere-gl.js:855",
+        "fluid-sphere-gl.js:856",
+        "fluid-sphere-gl.js:857",
+        "fluid-sphere-gl.js:863",
+        "fluid-sphere-gl.js:929",
+        "fluid-sphere-gl.js:958",
+        "fluid-sphere-gl.js:1053",
+        "fluid-sphere-gl.js:1086",
+        "fluid-sphere-gl.js:1097",
+        "fluid-sphere-gl.js:1111",
+        "fluid-sphere-gl.js:1112",
+        "fluid-sphere-gl.js:1224",
+        "fluid-sphere-gl.js:1235",
+        "fluid-sphere-gl.js:1325",
+        "fluid-sphere-gl.js:1330",
+        "fluid-sphere-gl.js:1331",
+        "fluid-sphere-gl.js:1479"
+      ]
+    },
+    {
+      "name": "printByFeature",
+      "form": "o.sphereWeave / o.woven / o.sphereCommas / o.collar present",
+      "count": 30,
+      "lines": [
+        "sphere-gl.js:2108",
+        "sphere-gl.js:2117",
+        "sphere-gl.js:2118",
+        "sphere-gl.js:2119",
+        "sphere-gl.js:2139",
+        "sphere-gl.js:2219",
+        "sphere-gl.js:2225",
+        "sphere-gl.js:2396",
+        "sphere-gl.js:2398",
+        "sphere-gl.js:2559",
+        "sphere-gl.js:2566",
+        "sphere-gl.js:2634",
+        "sphere-gl.js:2640",
+        "sphere-gl.js:2641"
+      ]
+    },
+    {
+      "name": "isGlobe",
+      "form": "chartId === 0 / chartId !== 0 / uSphereChart == 0",
+      "count": 21,
+      "lines": [
+        "fluid-sphere-gl.js:1513",
+        "fluid-sphere-gl.js:1534",
+        "fluid-sphere-gl.js:1550",
+        "fluid-sphere-gl.js:1560",
+        "fluid-sphere-gl.js:1562",
+        "fluid-sphere-gl.js:1617",
+        "fluid-sphere-gl.js:1674",
+        "fluid-sphere-zoom-gl.js:258",
+        "sphere-gl.js:2691",
+        "sphere-gl.js:2692",
+        "sphere-gl.js:2695",
+        "sphere-gl.js:2706",
+        "sphere-gl.js:2707",
+        "sphere-gl.js:2708",
+        "sphere-gl.js:2714",
+        "sphere-gl.js:2725",
+        "sphere-gl.js:2789",
+        "sphere-gl.js:2791",
+        "sphere-gl.js:2881",
+        "sphere-gl.js:2889",
+        "sphere-gl.js:2890"
+      ]
+    },
+    {
+      "name": "isPhone",
+      "form": "isPhone ? a : b   (a plain value by phone or not)",
+      "count": 15,
+      "lines": [
+        "fluid-sphere-gl.js:100",
+        "fluid-sphere-gl.js:102",
+        "fluid-sphere-gl.js:116",
+        "fluid-sphere-gl.js:714",
+        "fluid-sphere-gl.js:817",
+        "fluid-sphere-gl.js:1211",
+        "fluid-sphere-gl.js:1212",
+        "fluid-sphere-gl.js:1565",
+        "fluid-sphere-gl.js:1632",
+        "fluid-sphere-zoom-gl.js:432",
+        "fluid-sphere-zoom-gl.js:433",
+        "fluid-sphere-zoom-gl.js:434",
+        "sphere-gl.js:2666",
+        "sphere-gl.js:2670",
+        "sphere-gl.js:2871"
+      ]
+    },
+    {
+      "name": "isPeirce",
+      "form": "chartId === 2 / chartId !== 2",
+      "count": 10,
+      "lines": [
+        "fluid-sphere-gl.js:1494",
+        "fluid-sphere-gl.js:1498",
+        "fluid-sphere-gl.js:1552",
+        "fluid-sphere-gl.js:1560",
+        "fluid-sphere-gl.js:1564",
+        "fluid-sphere-gl.js:1631",
+        "fluid-sphere-gl.js:1636",
+        "sphere-gl.js:2693",
+        "sphere-gl.js:2998",
+        "sphere-gl.js:2999"
+      ]
+    },
+    {
+      "name": "chartScreenToSphere",
+      "form": "a branch over all five charts by number (JS or GLSL)",
+      "count": 10,
+      "lines": [
+        "fluid-sphere-zoom-gl.js:258",
+        "fluid-sphere-zoom-gl.js:272",
+        "fluid-sphere-zoom-gl.js:276",
+        "fluid-sphere-zoom-gl.js:290",
+        "sphere-gl.js:1521",
+        "sphere-gl.js:2725",
+        "sphere-gl.js:2747",
+        "sphere-gl.js:2755",
+        "sphere-gl.js:2764",
+        "sphere-gl.js:2890"
+      ]
+    },
+    {
+      "name": "lowTier",
+      "form": "lowTier / curLowTier read in a condition (two meanings: the fluid's knobs, the chain's knob)",
+      "count": 10,
+      "lines": [
+        "fluid-sphere-gl.js:1203",
+        "fluid-sphere-gl.js:1208",
+        "fluid-sphere-gl.js:1209",
+        "fluid-sphere-gl.js:1210",
+        "fluid-sphere-gl.js:1212",
+        "fluid-sphere-gl.js:1491",
+        "fluid-sphere-gl.js:1493",
+        "sphere-gl.js:117",
+        "sphere-gl.js:2790",
+        "sphere-gl.js:2873"
+      ]
+    },
+    {
+      "name": "tierAtLeast",
+      "form": "tierNow >= n / tier >= 1 / (tier || 0) <= 1 / === 0",
+      "count": 10,
+      "lines": [
+        "fluid-sphere-gl.js:1288",
+        "fluid-sphere-gl.js:1310",
+        "fluid-sphere-gl.js:1311",
+        "fluid-sphere-gl.js:1314",
+        "fluid-sphere-gl.js:1315",
+        "fluid-sphere-gl.js:1317",
+        "fluid-sphere-gl.js:1491",
+        "fluid-sphere-gl.js:1493",
+        "fluid-sphere-gl.js:1561"
+      ]
+    },
+    {
+      "name": "strongGpu",
+      "form": "gpuClassNow === 'desktop_high' || gpuClassNow === 'tablet_high'  (read as strong, disableTier0Surrogate)",
+      "count": 8,
+      "lines": [
+        "fluid-sphere-gl.js:1281",
+        "fluid-sphere-gl.js:1282",
+        "fluid-sphere-gl.js:1283",
+        "fluid-sphere-gl.js:1287",
+        "fluid-sphere-gl.js:1288",
+        "fluid-sphere-gl.js:1318",
+        "fluid-sphere-gl.js:1320"
+      ]
+    },
+    {
+      "name": "marksOn",
+      "form": "o.marks !== false / o.marks === false / marksInTex",
+      "count": 8,
+      "lines": [
+        "sphere-gl.js:2106",
+        "sphere-gl.js:2305",
+        "sphere-gl.js:2798",
+        "sphere-gl.js:2801",
+        "sphere-gl.js:2802",
+        "sphere-gl.js:2830",
+        "sphere-gl.js:3051"
+      ]
+    },
+    {
+      "name": "isDiscShapedChart",
+      "form": "chartId === 3 || chartId === 4  (with or without the globe)",
+      "count": 6,
+      "lines": [
+        "fluid-sphere-gl.js:1534",
+        "fluid-sphere-gl.js:1550",
+        "fluid-sphere-gl.js:1560",
+        "sphere-gl.js:1326",
+        "sphere-gl.js:1494",
+        "sphere-gl.js:3009"
+      ]
+    },
+    {
+      "name": "callerDidNotSay",
+      "form": "pressureIters === undefined / !dyeAdvect  (the engine's own rule holds only when the caller names nothing)",
+      "count": 6,
+      "lines": [
+        "fluid-sphere-gl.js:1309",
+        "fluid-sphere-gl.js:1310",
+        "fluid-sphere-gl.js:1314",
+        "fluid-sphere-gl.js:1317",
+        "fluid-sphere-gl.js:1318"
+      ]
+    },
+    {
+      "name": "playOrPaint",
+      "form": "playing || painting",
+      "count": 6,
+      "lines": [
+        "fluid-sphere-gl.js:1274",
+        "fluid-sphere-gl.js:1276",
+        "fluid-sphere-gl.js:1280",
+        "fluid-sphere-gl.js:1286",
+        "fluid-sphere-gl.js:1310",
+        "fluid-sphere-gl.js:1317"
+      ]
+    },
+    {
+      "name": "hasParallelCompile",
+      "form": "hasParallelCompile",
+      "count": 6,
+      "lines": [
+        "fluid-sphere-gl.js:109",
+        "fluid-sphere-gl.js:149",
+        "fluid-sphere-gl.js:573",
+        "fluid-sphere-gl.js:790",
+        "fluid-sphere-gl.js:809",
+        "fluid-sphere-gl.js:833"
+      ]
+    },
+    {
+      "name": "surfaceIsSphere",
+      "form": "kind === 'S' / kind !== 'S'",
+      "count": 6,
+      "lines": [
+        "fluid-sphere-gl.js:616",
+        "fluid-sphere-gl.js:1118",
+        "fluid-sphere-gl.js:1202",
+        "fluid-sphere-zoom-gl.js:655",
+        "fluid-sphere-zoom-gl.js:685",
+        "sphere-gl.js:2683"
+      ]
+    },
+    {
+      "name": "phoneLowered",
+      "form": "tierNow >= 1 || gpuClassNow === 'mobile_low'",
+      "count": 3,
+      "lines": [
+        "fluid-sphere-gl.js:1310",
+        "fluid-sphere-gl.js:1311",
+        "fluid-sphere-gl.js:1317"
+      ]
+    },
+    {
+      "name": "phoneOrLowered",
+      "form": "isPhone || tier >= 1   and   lowTier || isPhone   (a phone, or a lowered quality)",
+      "count": 2,
+      "lines": [
+        "fluid-sphere-gl.js:1561",
+        "sphere-gl.js:2790"
+      ]
+    },
+    {
+      "name": "hiDesk",
+      "form": "!lowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high'  (line 1491 adds tier <= 1)",
+      "count": 2,
+      "lines": [
+        "fluid-sphere-gl.js:1208",
+        "fluid-sphere-gl.js:1491"
+      ]
+    },
+    {
+      "name": "hiTablet",
+      "form": "!lowTier && !isPhone && glGpuClass === 'tablet_high'  (line 1493 adds tier === 0 && G < 60)",
+      "count": 2,
+      "lines": [
+        "fluid-sphere-gl.js:1209",
+        "fluid-sphere-gl.js:1493"
+      ]
+    },
+    {
+      "name": "weakGpuLowered",
+      "form": "gpuClass in {tablet_high, desktop_igpu, mobile_mid, mobile_low} && tier >= 1",
+      "count": 1,
+      "lines": [
+        "fluid-sphere-gl.js:1313"
+      ]
+    }
+  ],
+  "levers": [
+    {
+      "name": "spherePressureIters",
+      "decides": "the sphere fluid's pressure iterations in a step",
+      "scope": "frame",
+      "valuesByClass": {
+        "base, when the caller names none": {
+          "phone": 12,
+          "touch of more than 2 Mpx, no phone": 10,
+          "other": 14
+        },
+        "phone, caller names none": {
+          "tier 0, mobile_mid, at rest": 12,
+          "Play or painting": 8,
+          "tier 1, or mobile_low": 6,
+          "tier >= 2": 5
+        },
+        "tablet_high, desktop_igpu, mobile_mid, mobile_low, caller names none": {
+          "tier 1": 8,
+          "tier >= 2": 6
+        },
+        "simulation thinned under motion, caller names none": 6
+      },
+      "sites": [
+        "F110",
+        "F116",
+        "F1309",
+        "F1310",
+        "F1313"
+      ],
+      "siteCount": 5
+    },
+    {
+      "name": "sphereSimFaceRes",
+      "decides": "the side of a face of the sphere fluid's velocity cube",
+      "scope": "view",
+      "valuesByClass": {
+        "phone": {
+          "G < 4 or lowTier": 64,
+          "G 4..23": 80,
+          "G >= 24": 96
+        },
+        "tablet_high": {
+          "G < 4 or lowTier": 96,
+          "G 4..23": 128,
+          "G 24..59": 160,
+          "G >= 60": 144
+        },
+        "desktop_high, no touch": {
+          "G < 4 or lowTier": 96,
+          "G 4..23": 160,
+          "G >= 24": 208
+        },
+        "any other (desktop_igpu, a touch desktop, mobile_mid off a phone)": {
+          "G < 4 or lowTier": 96,
+          "G 4..23": 128,
+          "G >= 24": 160
+        }
+      },
+      "sites": [
+        "F100",
+        "F1208",
+        "F1209",
+        "F1210"
+      ],
+      "siteCount": 4
+    },
+    {
+      "name": "sphereDyeFaceRes",
+      "decides": "the side of a face of the sphere fluid's dye cube",
+      "scope": "frame (asked in every render)",
+      "valuesByClass": {
+        "phone": 256,
+        "desktop_high, no touch, not lowTier, tier <= 1": "768 when the chart is not Peirce, G >= 2 and the canvas is >= 900 px wide; else 512",
+        "tablet_high, not lowTier, tier 0, G < 60": "768 under the same three conditions; else 512",
+        "any other": 512
+      },
+      "sites": [
+        "F102",
+        "F1491",
+        "F1493",
+        "F1494"
+      ],
+      "siteCount": 4
+    },
+    {
+      "name": "sphereStepCadence",
+      "decides": "whether the sphere fluid steps every frame or every other one",
+      "scope": "frame",
+      "valuesByClass": {
+        "desktop_high, tablet_high": "every other from tier 2; at tier 1 only under fast motion; at tier 0 never",
+        "any other": "every other from tier 1, or under fast motion (motionAlpha > 0.28, or > 0.15 in a fast swipe)",
+        "Play, painting, zooming": "every frame"
+      },
+      "sites": [
+        "F1276",
+        "F1281",
+        "F1286"
+      ],
+      "siteCount": 3
+    },
+    {
+      "name": "travelScalePx",
+      "decides": "pixels of travel for a turn, by chart",
+      "scope": "frame",
+      "sites": [
+        "F1550",
+        "F1552",
+        "S2691"
+      ],
+      "siteCount": 3
+    },
+    {
+      "name": "sphereFluidShutterMoments",
+      "decides": "the moments of the moving sphere fluid's two-pass shutter",
+      "scope": "frame",
+      "valuesByClass": {
+        "phone, or tier >= 1": "30 (5 x 6), 56 (7 x 8) from 14 px of travel",
+        "tier 0 off a phone": "30, 42 (>= 4 px), 72 (>= 9 px), 90 (>= 18 px)"
+      },
+      "sites": [
+        "F80",
+        "F1561"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "sphereMrtWidth",
+      "decides": "cube faces written by one pass",
+      "scope": "load (probed), frame (flag)",
+      "sites": [
+        "F257",
+        "F271"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "sphereDyeAdvect",
+      "decides": "semi-Lagrangian or MacCormack carrying of the dye",
+      "scope": "frame",
+      "sites": [
+        "F1317",
+        "F1318"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "peirceLut",
+      "decides": "Peirce's table, made on first use",
+      "scope": "frame",
+      "sites": [
+        "F1498",
+        "S2999"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "globeMeshMode",
+      "decides": "12-gon or full-screen triangle",
+      "scope": "frame",
+      "sites": [
+        "F1513",
+        "S2894"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "chartClear",
+      "decides": "clearing outside a disc-shaped chart",
+      "scope": "frame",
+      "sites": [
+        "F1534",
+        "S3009"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "sphereFluidShutterPath",
+      "decides": "direct pass, two-pass shutter or display pass for a moving sphere fluid",
+      "scope": "frame",
+      "sites": [
+        "F1560",
+        "F1569"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "sphereZoomChildGate",
+      "decides": "when the finer window comes in and goes out",
+      "scope": "frame",
+      "sites": [
+        "Z685",
+        "Z693"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "sphereZoomChildUnderMotion",
+      "decides": "the finer window held, not stepped and faded out under motion",
+      "scope": "frame",
+      "sites": [
+        "Z740",
+        "Z850"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "chartScreenToSphere",
+      "decides": "a pixel of each chart to a point of the sphere",
+      "scope": "frame (shader)",
+      "sites": [
+        "Z258",
+        "S1326"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "globeShutterPath",
+      "decides": "direct pass or two-pass shutter on the globe; one-pass blur on the flat charts",
+      "scope": "frame",
+      "sites": [
+        "S136",
+        "S2706"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "bakeLayers",
+      "decides": "which layers of the print are baked into the cubemap",
+      "scope": "view",
+      "sites": [
+        "S2117",
+        "S2219"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "marksThroughShutter",
+      "decides": "whether the marks are in the texture and so exposed with the picture",
+      "scope": "frame",
+      "sites": [
+        "S2305",
+        "S2798"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "warmShutter",
+      "decides": "what is made ahead of the first turn",
+      "scope": "view, idle",
+      "sites": [
+        "S2881",
+        "S3054"
+      ],
+      "siteCount": 2
+    },
+    {
+      "name": "gpuClass",
+      "decides": "the class of the GPU as this engine knows it",
+      "scope": "load",
+      "sites": [
+        "F107"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "asyncShaderCompile",
+      "decides": "background compile and late link, or compile in the frame",
+      "scope": "load",
+      "sites": [
+        "F109"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "sphereTextureFormats",
+      "decides": "formats of the fluid's textures",
+      "scope": "load",
+      "sites": [
+        "F214"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "sphereDyeMrtWidth",
+      "decides": "cube faces written by one dye pass",
+      "scope": "frame",
+      "valuesByClass": {
+        "simulation width 6": 3,
+        "simulation width 3": 3,
+        "simulation width 1": 1
+      },
+      "sites": [
+        "F282"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "foldLutCacheSize",
+      "decides": "surfaces whose fold tables are kept",
+      "scope": "load",
+      "valuesByClass": {
+        "phone": 2,
+        "other": 4
+      },
+      "sites": [
+        "F714"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "sphereFluidShutterMapSide",
+      "decides": "the side of the first shutter pass's map",
+      "scope": "load",
+      "valuesByClass": {
+        "phone": 512,
+        "other": 1024
+      },
+      "sites": [
+        "F817"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "sphereSyncVelUnderMotion",
+      "decides": "whether the velocity is made symmetric each step during a fast turn",
+      "scope": "frame",
+      "sites": [
+        "F1320"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "linearLightAverage",
+      "decides": "moments averaged in linear light",
+      "scope": "frame",
+      "valuesByClass": {
+        "phone": "off",
+        "other, dark ground": "on",
+        "other, light ground": "off"
+      },
+      "sites": [
+        "F1529"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "shutterMapReach",
+      "decides": "how far the first pass's map reaches, by chart",
+      "scope": "frame",
+      "sites": [
+        "F1563"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "peirceShutterTapCap",
+      "decides": "the most moments when Peirce's chart slides",
+      "scope": "frame",
+      "valuesByClass": {
+        "phone": 24,
+        "other": 64
+      },
+      "sites": [
+        "F1632"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "sphereZoomSimRes",
+      "decides": "the finer window's velocity grid",
+      "scope": "load",
+      "valuesByClass": {
+        "phone": 128,
+        "tablet_high or touch, no phone (the caller's argument)": 128,
+        "other": 192
+      },
+      "sites": [
+        "Z432"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "sphereZoomDyeRes",
+      "decides": "the finer window's dye grid",
+      "scope": "load",
+      "valuesByClass": {
+        "phone": 512,
+        "tablet_high or touch, no phone (the caller's argument)": 768,
+        "desktop_high, no touch (the caller's argument)": 1280,
+        "other": 1024
+      },
+      "sites": [
+        "Z433"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "sphereZoomPressureIters",
+      "decides": "the finer window's most pressure iterations",
+      "scope": "load",
+      "valuesByClass": {
+        "phone": 8,
+        "other": 10
+      },
+      "sites": [
+        "Z434"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "globeShutterMoments",
+      "decides": "the moments of the turning globe's two-pass shutter",
+      "scope": "frame",
+      "valuesByClass": {
+        "lowTier, phone": "30, 56 from a reach of 14 px",
+        "lowTier, no phone, with a soft end": "30, 56, 90 (reach > 56 pitches), 132 (> 90 pitches)",
+        "full quality": "30, 56 (>= 4), 90 (>= 9), 132 (>= 18), 182 (>= 150), 240 (>= 220)"
+      },
+      "sites": [
+        "S117"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "chartShutterTaps",
+      "decides": "moments of the flat charts' one-pass shutter",
+      "scope": "frame",
+      "valuesByClass": {
+        "every class and level": "6, 8 (>= 6 px), 10 (>= 16 px), times (1 + soft), at most 20"
+      },
+      "sites": [
+        "S202"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "cubemapAnisotropy",
+      "decides": "anisotropic filtering of the cubemap",
+      "scope": "load",
+      "sites": [
+        "S1680"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "maxTextureSize",
+      "decides": "the ceiling of every texture",
+      "scope": "load",
+      "sites": [
+        "S1679"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "srgbRenderTarget",
+      "decides": "sRGB render targets or conversion in the shader",
+      "scope": "first frame that needs one",
+      "sites": [
+        "S1777"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "zoomPatchMsaaSamples",
+      "decides": "multisampling of the zoom patch",
+      "scope": "view",
+      "sites": [
+        "S1844"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "cubemapFaceSize",
+      "decides": "the side of a face of the pattern's cubemap",
+      "scope": "view",
+      "valuesByClass": {
+        "phone": 512,
+        "other, ball <= 960 px across": 1024,
+        "other, ball > 960 px across": 1536
+      },
+      "sites": [
+        "S2666"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "cubemapCacheSize",
+      "decides": "baked cubemaps kept",
+      "scope": "view",
+      "valuesByClass": {
+        "phone": 3,
+        "other": 6
+      },
+      "sites": [
+        "S2670"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "exposureOn",
+      "decides": "whether this frame is a moving one for the pass",
+      "scope": "frame",
+      "sites": [
+        "S2683"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "softEndAfterRest",
+      "decides": "no soft end after 60 ms without a frame",
+      "scope": "frame",
+      "sites": [
+        "S2702"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "zoomPatchReach",
+      "decides": "the centre and reach of the view on the sphere, by chart",
+      "scope": "frame",
+      "sites": [
+        "S2725"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "zoomPatchSize",
+      "decides": "the side of the deep zoom's sharp patch",
+      "scope": "frame",
+      "valuesByClass": {
+        "phone, or lowTier": 1536,
+        "other": 2560
+      },
+      "sites": [
+        "S2790"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "zoomPatchOn",
+      "decides": "whether a deep zoom of the globe gets the sharp patch",
+      "scope": "frame",
+      "sites": [
+        "S2791"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "globeShutterMapMaxSide",
+      "decides": "the largest side of the globe's first-pass map",
+      "scope": "frame",
+      "valuesByClass": {
+        "phone": 1536,
+        "lowTier, no phone": 3072,
+        "other": 4096
+      },
+      "sites": [
+        "S2871"
+      ],
+      "siteCount": 1
+    },
+    {
+      "name": "chartPainter",
+      "decides": "which programs draw a chart, and when they are compiled",
+      "scope": "frame",
+      "sites": [
+        "S2890"
+      ],
+      "siteCount": 1
+    }
+  ],
+  "notes": [
+    "How it was read: a script of my own ran the census's three patterns and wider ones (isTouch, tier, lowTier, chartId, the options' print fields, GL probes) over the three files; every site and every line of plumbing was then read in the source, with the callers in fluid-gl.js, fluid-gl-step.js, fluid-gl-render.js, chain-gl.js and disc.js where a parameter's meaning depended on them. Nothing was run but that script: no unit test, no build, no browser, nothing on the M5.",
+    "Not read line by line: the canvas tracing helpers of sphere-gl.js (lines 245 to 1190) and the shader text of both fluid files apart from the chart branches; a search found no device, level, chart or print condition in them. src/fluid-sphere-shaders.js holds more chart branches (lines 731, 824, 986) and is not in this group.",
+    "A plain table by device class and level would hold 19 of the 47 levers: every one with valuesByClass above. Three sites decide by two axes at once, so the axis counts add to 78 for 75 sites. Fifteen places are one form, \"isPhone ? a : b\".",
+    "Rules that need the frame's state: sphereStepCadence, sphereSyncVelUnderMotion, sphereDyeAdvect, sphereFluidShutterPath and Moments, globeShutterPath and Moments, sphereZoomChildGate, sphereZoomChildUnderMotion, marksThroughShutter, zoomPatchOn, sphereDyeFaceRes (it reads the level, the chart and the canvas width in every frame).",
+    "Looks dead through the page (read, not run): in step() the engine's own rules for pressure iterations and for the dye's method hold only when the caller names nothing (pressureIters === undefined, !dyeAdvect). The page's caller, stepSphereFrame, names a method always and a count always off a phone, so lines 1309 and 1313-1315 act only on a phone at the knob's default and lines 1317-1318 reduce to dyeAdvect === \"semilag\". The class fallback of line 107 and the highResTouch argument of line 110 have no caller in src/. In sphere-gl.js lowTier is taken and not read by chooseChartBlurTaps and resolveCubeTarget, and the corner arithmetic of lines 2747-2784 feeds only a reported number off the globe.",
+    "Contradictory: (1) \"lowTier\" is three things: the knobs fluid.stepRate and fluid.displayFilter latched at a change of surface (fluid-sphere-gl.js), the knob chain.blurTaps < 12 (sphere-gl.js, from chain-gl.js:47), and beside both the governor's tier, handed in each frame. (2) hiDesk and hiTablet are each defined twice with different terms. (3) A lowered quality takes fewer shutter moments in the sphere fluid (line 1561) and the same number in the cubemap pass's flat charts (line 202), where the lower count was taken out as a visible fault. (4) The class is read from two places in one engine (constructor, step argument). (5) isPhone for the cubemap pass is worked out by its callers in two ways (disc.js:573 and disc.js:1159). (6) The dye MRT rule names tile-based GPUs and holds for all. (7) The turn's travel in px is measured with S on stereo and Peirce in the fluid and with originScale in the cubemap pass.",
+    "Decided in the drawing frame with a cost nobody listed: setDyeRes at a change of level, chart or width (fluid-sphere-gl.js:1495); a bake of the marked cubemap in the first moving frame (sphere-gl.js:2810); the chart programs compiled on the first frame of a flat chart (sphere-gl.js:3000); Peirce's table on first use; the sRGB capability found by the first framebuffer."
+  ]
+}

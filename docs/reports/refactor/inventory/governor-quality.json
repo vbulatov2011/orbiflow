@@ -1,0 +1,3534 @@
+{
+  "group": "governor-quality",
+  "commit": "df5c945",
+  "files": [
+    "src/governor.js",
+    "src/fluid-quality.js",
+    "src/knobs.js"
+  ],
+  "patterns": {
+    "print": "/(?:print(?:Kind)?|\\.kind|kind)\\s*[!=]==?\\s*'(jets|fluid|waves|clocks|scrolls|chain|pebbles|commas|weave|kagome|drops|pinwheels|rings|ripples)'/g",
+    "device": "/(isPhone|isTablet|tablet_high|mobile_low|mobile_mid|desktop_high|gpuClass|isIOS|isSafari|isWebKit|isAndroid|SYNC_ANDROID|PowerVR)/g",
+    "chart": "/chart\\w*\\s*[!=]==?\\s*'(disc|uhp|klein|globe|stereo|peirce|projdisc|lambert|plane|proj|riemann|ring|logpolar)'/g"
+  },
+  "counts": {
+    "sites": 80,
+    "sitesWithCensusMatch": 32,
+    "byAxis": {
+      "print": 4,
+      "chart": 19,
+      "device": 49,
+      "levelOnly": 14,
+      "kindOnly": 3
+    },
+    "byNature": {
+      "policy": 52,
+      "capability": 8,
+      "geometry": 12,
+      "meter": 6,
+      "ui": 2
+    },
+    "byWhen": {
+      "load": 10,
+      "view": 1,
+      "frame": 41,
+      "event": 28
+    },
+    "byFile": {
+      "src/governor.js": 50,
+      "src/fluid-quality.js": 29,
+      "src/knobs.js": 1
+    },
+    "plumbing": 29,
+    "censusMatches": {
+      "files": {
+        "src/governor.js": {
+          "print": 0,
+          "device": 56,
+          "chart": 0,
+          "lines": 689
+        },
+        "src/fluid-quality.js": {
+          "print": 0,
+          "device": 14,
+          "chart": 14,
+          "lines": 579
+        },
+        "src/knobs.js": {
+          "print": 0,
+          "device": 0,
+          "chart": 0,
+          "lines": 216
+        }
+      },
+      "total": {
+        "print": 0,
+        "device": 70,
+        "chart": 14
+      },
+      "inSites": {
+        "print": 0,
+        "device": 45,
+        "chart": 14
+      },
+      "inPlumbing": {
+        "print": 0,
+        "device": 25,
+        "chart": 0
+      }
+    }
+  },
+  "sites": [
+    {
+      "file": "src/governor.js",
+      "line": 14,
+      "lines": [
+        14,
+        15,
+        11,
+        12,
+        13
+      ],
+      "expr": "APPLE_M_RE=/Apple M\\d/i; APPLE_GPU_RE=/^Apple GPU$/i; DESKTOP_IGPU_RE=/Intel.*(UHD|HD|Iris)|Mesa Intel|SwiftShader|llvmpipe/i; MOBILE_LOW_RE=/Mali-G78|Mali-G7[0-7]|Mali-G6\\d|Mali-G5\\d|Adreno.* [56]\\d\\d|PowerVR Rogue/i; POWERVR_D_RE=/PowerVR D-Series/i",
+      "decides": "which renderer strings name which class of graphics chip (five lists of names)",
+      "when": "load",
+      "inputs": [
+        "renderer string"
+      ],
+      "nature": "capability",
+      "lever": "gpuClass",
+      "predicate": null,
+      "by": [
+        "device"
+      ],
+      "note": "POWERVR_D_RE is declared a second time in src/fluid-gl-programs.js:35, where it also sets a pixel budget and a dye cap.",
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 63,
+      "lines": [
+        63
+      ],
+      "expr": "ipadOs = /\\biPad\\b/i.test(ua) || (/Macintosh/i.test(ua) && maxTouchPoints > 1)",
+      "decides": "whether the device is an iPad (iPadOS calls itself a Macintosh)",
+      "when": "load",
+      "inputs": [
+        "user agent",
+        "maxTouchPoints"
+      ],
+      "nature": "capability",
+      "lever": "isIpad",
+      "predicate": "ipadOs",
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 67,
+      "lines": [
+        67,
+        64,
+        65,
+        66
+      ],
+      "expr": "isPhone = minScreen <= 500 || (coarse && !ipadOs && minViewport <= 500)",
+      "decides": "whether the device is a phone: a screen 500 CSS px or less on its short side, or a coarse pointer in a window that small (an iPad excepted)",
+      "when": "load",
+      "inputs": [
+        "screen.width/height",
+        "pointer: coarse",
+        "ipadOs",
+        "innerWidth/innerHeight"
+      ],
+      "nature": "capability",
+      "lever": "isPhone",
+      "predicate": "isPhone",
+      "by": [
+        "device"
+      ],
+      "note": "The fluid engine's detectDevice() (src/fluid-gl-programs.js:26) has no iPad exception: an iPad in a window 500 px or narrower is a phone there and not here. The comment on line 57 says the two match.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 68,
+      "lines": [
+        68
+      ],
+      "expr": "isTouch = coarse || isPhone || ipadOs",
+      "decides": "whether the device is a touch device",
+      "when": "load",
+      "inputs": [
+        "pointer: coarse",
+        "isPhone",
+        "ipadOs"
+      ],
+      "nature": "capability",
+      "lever": "isTouch",
+      "predicate": "phoneImpliesTouch",
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 71,
+      "lines": [
+        71
+      ],
+      "expr": "highResTablet = !isPhone && isTouch && (ipadOs || (minScreen >= 820 && dpr >= 2) || maxTextureSize >= 16384)",
+      "decides": "whether a tablet counts as a high-resolution one (the condition for the class tablet_high)",
+      "when": "load",
+      "inputs": [
+        "isPhone",
+        "isTouch",
+        "ipadOs",
+        "screen short side",
+        "devicePixelRatio",
+        "MAX_TEXTURE_SIZE"
+      ],
+      "nature": "capability",
+      "lever": "highResTablet",
+      "predicate": "highResTablet",
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 121,
+      "lines": [
+        121,
+        203
+      ],
+      "expr": "isTouch = !!(device?.isTouch || device?.isPhone)   /   isTouch = opts.isTouch !== undefined ? (!!opts.isTouch || isPhone) : (detected.isTouch || isPhone)",
+      "decides": "that a phone is always a touch device (said three times: lines 68, 121, 203)",
+      "when": "load",
+      "inputs": [
+        "isPhone",
+        "isTouch"
+      ],
+      "nature": "capability",
+      "lever": "isTouch",
+      "predicate": "phoneImpliesTouch",
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 3,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 123,
+      "lines": [
+        123
+      ],
+      "expr": "highResTablet = !!(device?.highResTablet || maxTextureSize >= 16384)",
+      "decides": "a second definition of the high-resolution tablet inside classifyGpu: any device with 16384-texel textures",
+      "when": "event",
+      "inputs": [
+        "highResTablet",
+        "MAX_TEXTURE_SIZE"
+      ],
+      "nature": "capability",
+      "lever": "highResTablet",
+      "predicate": "highResTablet",
+      "by": [
+        "device"
+      ],
+      "note": "Differs from line 71 (no !isPhone && isTouch here); the only reader, line 130, adds !isPhone and comes after the !isTouch return, so the two agree in effect. Callers that pass no highResTablet (src/fluid-gl.js:1020,1028; src/fluid-sphere-gl.js:107) get the texture-size rule alone.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 199,
+      "lines": [
+        199,
+        200,
+        201
+      ],
+      "expr": "detected = (opts.isPhone === undefined || opts.isTouch === undefined) ? detectGovernorDevice() : { isPhone, isTouch, maxTextureSize: 0, highResTablet: false }",
+      "decides": "whose description of the device the governor believes: the caller's, or its own detector",
+      "when": "load",
+      "inputs": [
+        "opts.isPhone",
+        "opts.isTouch"
+      ],
+      "nature": "capability",
+      "lever": "deviceFactsSource",
+      "predicate": null,
+      "by": [
+        "device"
+      ],
+      "note": "src/page-fidelity.js:344 passes true or undefined from the fluid engine's detectDevice(): a 'phone' is taken from that detector, a 'not phone' is detected again by this one. Two detectors, mixed.",
+      "census": {
+        "print": 0,
+        "device": 3,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 125,
+      "lines": [
+        125
+      ],
+      "expr": "if (APPLE_M_RE.test(r)) return gpuProfile('desktop_high', 0, 0, 0, 0, 0, true, true)",
+      "decides": "an Apple M chip is always at full quality: start, floor and ceiling 0, governor locked",
+      "when": "event",
+      "inputs": [
+        "renderer"
+      ],
+      "nature": "policy",
+      "lever": "tierRange",
+      "predicate": null,
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 126,
+      "lines": [
+        126
+      ],
+      "expr": "if (!isPhone && DESKTOP_IGPU_RE.test(r)) return gpuProfile('desktop_igpu', 1, 1, 2, 2, 2, false, false)",
+      "decides": "an Intel integrated or software GPU starts at level 1, never returns to 0, may fall to 2",
+      "when": "event",
+      "inputs": [
+        "renderer",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "tierRange",
+      "predicate": null,
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 127,
+      "lines": [
+        127
+      ],
+      "expr": "if (!isTouch) return gpuProfile('desktop_high', 0, 0, 0, 0, 0, true, true)",
+      "decides": "any other GPU with no touch is a high desktop: full quality, governor locked, whatever the meter says",
+      "when": "event",
+      "inputs": [
+        "isTouch"
+      ],
+      "nature": "policy",
+      "lever": "tierRange",
+      "predicate": null,
+      "by": [
+        "device"
+      ],
+      "note": "An unknown weak desktop GPU (AMD integrated, an old discrete one) can never be stepped down.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 128,
+      "lines": [
+        128
+      ],
+      "expr": "if (MOBILE_LOW_RE.test(r)) return gpuProfile('mobile_low', 2, 2, 2, 2, 2, false, true)",
+      "decides": "an older Mali, Adreno 5xx/6xx or PowerVR Rogue is fixed at level 2, governor locked",
+      "when": "event",
+      "inputs": [
+        "renderer",
+        "isTouch"
+      ],
+      "nature": "policy",
+      "lever": "tierRange",
+      "predicate": null,
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 129,
+      "lines": [
+        129
+      ],
+      "expr": "if (POWERVR_D_RE.test(r)) return gpuProfile('mobile_mid', 1, 1, 2, 2, 1, false, false)",
+      "decides": "a PowerVR D-Series (the Pixel 10's chip) starts at level 1 and never returns to 0; the pattern stays at 1, the fluid may fall to 2",
+      "when": "event",
+      "inputs": [
+        "renderer",
+        "isTouch"
+      ],
+      "nature": "policy",
+      "lever": "tierRange",
+      "predicate": null,
+      "by": [
+        "device"
+      ],
+      "note": "Named 'mobile_mid' like the default of line 132 but with other numbers: the class name does not determine the profile, and readers that compare gpuClass cannot tell the two apart.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 130,
+      "lines": [
+        130
+      ],
+      "expr": "if (!isPhone && APPLE_GPU_RE.test(r) && highResTablet) return gpuProfile('tablet_high', 0, 0, 1, 2, 1, true, false)",
+      "decides": "an iPad starts at full quality, may fall to level 1 (to 2 only under extreme skips), the pattern to 1",
+      "when": "event",
+      "inputs": [
+        "renderer",
+        "isPhone",
+        "highResTablet"
+      ],
+      "nature": "policy",
+      "lever": "tierRange",
+      "predicate": "highResTablet",
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 131,
+      "lines": [
+        131,
+        132
+      ],
+      "expr": "const cap = isPhone ? 2 : 1; return gpuProfile('mobile_mid', 0, 0, cap, 2, cap, false, false)",
+      "decides": "every other touch device starts at full quality; a phone may fall to level 2, a tablet to 1 (2 under extreme skips)",
+      "when": "event",
+      "inputs": [
+        "isPhone",
+        "isTouch"
+      ],
+      "nature": "policy",
+      "lever": "tierRange",
+      "predicate": "isPhone",
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 327,
+      "lines": [
+        327,
+        328,
+        329,
+        330
+      ],
+      "expr": "flag('perf.governor') !== true ? { tier: 0, mode: 'locked' } : { tier: gpuInfo.startTier, mode: gpuInfo.locked ? 'locked' : 'auto' }",
+      "decides": "the level and the governor's mode at the start and after each reset, from the class's profile (level 0 and locked when the flag is off)",
+      "when": "load",
+      "inputs": [
+        "gpuInfo.startTier",
+        "gpuInfo.locked",
+        "flag perf.governor"
+      ],
+      "nature": "policy",
+      "lever": "startTier",
+      "predicate": "governorOff",
+      "by": [
+        "device",
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 674,
+      "lines": [
+        674,
+        675,
+        676,
+        677,
+        678,
+        679
+      ],
+      "expr": "noteTouchActive(active): touchActive = !!active; applyClassTransition(classifyGpu(renderer, deviceCtx()), active ? 'touch-active' : null)",
+      "decides": "that the class of the device follows the pointer in use: a finger or pen down makes a non-touch device a touch one, a mouse or wheel takes it back",
+      "when": "event",
+      "inputs": [
+        "pointer type",
+        "touchActive",
+        "renderer"
+      ],
+      "nature": "policy",
+      "lever": "gpuClass",
+      "predicate": null,
+      "by": [
+        "device"
+      ],
+      "note": "On his devices it changes nothing: an iPad and a phone are touch already, an Apple M returns at line 125 and an Intel iGPU at 126 before isTouch is read. It can only move a non-Apple desktop GPU with a touch screen from 'desktop_high' (locked) to 'mobile_mid'.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 346,
+      "lines": [
+        346,
+        348
+      ],
+      "expr": "changedClass = nextInfo.gpuClass !== gpuInfo.gpuClass || nextInfo.maxTier !== gpuInfo.maxTier; if (changedClass && mode !== 'manual' && transitions === 0) re-seat",
+      "decides": "whether a late reading of the GPU name re-seats the level (only while no change of level has happened yet)",
+      "when": "event",
+      "inputs": [
+        "gpuClass",
+        "maxTier",
+        "mode",
+        "transitions"
+      ],
+      "nature": "policy",
+      "lever": "startTier",
+      "predicate": "classChanged",
+      "by": [
+        "device",
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 637,
+      "lines": [
+        637,
+        640,
+        641
+      ],
+      "expr": "changedClass = nextInfo.gpuClass !== gpuInfo.gpuClass || nextInfo.maxTier !== gpuInfo.maxTier; if (!changedClass || mode === 'manual' || flag off) keep; else resolveAutoState(nextReason)",
+      "decides": "whether a new classification (reclassify, a touch going down or up) re-seats the level, at any time",
+      "when": "event",
+      "inputs": [
+        "gpuClass",
+        "maxTier",
+        "mode",
+        "flag perf.governor"
+      ],
+      "nature": "policy",
+      "lever": "startTier",
+      "predicate": "classChanged",
+      "by": [
+        "device",
+        "level"
+      ],
+      "note": "The same test as line 346 with another guard: this one re-seats after transitions too.",
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 137,
+      "lines": [
+        137
+      ],
+      "expr": "iters0 = Number.isFinite(baseIters) && baseIters > 0 ? baseIters : (isPhone ? 10 : 14)",
+      "decides": "the pressure solver's turns at level 0 when no base is given: 10 on a phone, 14 elsewhere",
+      "when": "event",
+      "inputs": [
+        "baseIters",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "pressureIters",
+      "predicate": "phonePressureIters",
+      "by": [
+        "device",
+        "level"
+      ],
+      "note": "Not reached from the page: applyKnobsForTier always passes resolveBaseIters(), which is positive.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 216,
+      "lines": [
+        216
+      ],
+      "expr": "return isPhone ? 10 : 14",
+      "decides": "the same fallback again, when neither the caller nor the knob's definition gives a base",
+      "when": "event",
+      "inputs": [
+        "opts.baseIters",
+        "knobDefs()['fluid.pressureIters'].def",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "pressureIters",
+      "predicate": "phonePressureIters",
+      "by": [
+        "device",
+        "level"
+      ],
+      "note": "The real value comes from the fluid engine's own init (src/fluid-loop.js:317,320), a third place.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 141,
+      "lines": [
+        141,
+        158
+      ],
+      "expr": "'fluid.pressureIters': t2 ? 5 : 6   (level 0: iters0)",
+      "decides": "the pressure solver's turns by level",
+      "when": "event",
+      "inputs": [
+        "tier",
+        "baseIters"
+      ],
+      "nature": "policy",
+      "lever": "pressureIters",
+      "predicate": "tierIsReduced",
+      "by": [
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 142,
+      "lines": [
+        142,
+        159
+      ],
+      "expr": "'fluid.dyeAdvect': 'semilag'   (level 0: 'maccormack')",
+      "decides": "the ink's advection scheme by level (the second half left out below level 0)",
+      "when": "event",
+      "inputs": [
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "dyeAdvect",
+      "predicate": "tierIsReduced",
+      "by": [
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 143,
+      "lines": [
+        143,
+        160
+      ],
+      "expr": "'fluid.shutterTaps': 4   (level 0: 8)",
+      "decides": "the fluid shutter's moments by level",
+      "when": "event",
+      "inputs": [
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "shutterTaps",
+      "predicate": "tierIsReduced",
+      "by": [
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 144,
+      "lines": [
+        144,
+        161
+      ],
+      "expr": "'fluid.stepRate': 1   (every level)",
+      "decides": "the fluid step rate: 1 at every level, so no lever of the governor",
+      "when": "event",
+      "inputs": [
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "stepRate",
+      "predicate": null,
+      "by": [
+        "level"
+      ],
+      "note": "Constant. Readers still branch on stepRate === 2 (src/fluid-quality.js:54,85; src/fluid-gl.js; src/fluid-gl-render.js:747,933,1782; src/fluid-gl-step.js:837; src/fluid-loop.js:1138): reachable only through ?q=fluid.stepRate:2.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 145,
+      "lines": [
+        145,
+        162
+      ],
+      "expr": "'fluid.drsScale': 1   (every level)",
+      "decides": "the dynamic-resolution scale: 1 at every level, so no lever of the governor",
+      "when": "event",
+      "inputs": [
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "drsScale",
+      "predicate": null,
+      "by": [
+        "level"
+      ],
+      "note": "Constant; the knob has five levels (src/fluid-loop.js:325) that only ?q= can reach.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 146,
+      "lines": [
+        146,
+        163
+      ],
+      "expr": "'fluid.displayFilter': t2 ? 'bilinear' : 'catmull'",
+      "decides": "the display filter of the fluid by level: bilinear at level 2 only",
+      "when": "event",
+      "inputs": [
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "displayFilter",
+      "predicate": "tierIsReduced",
+      "by": [
+        "level"
+      ],
+      "note": "src/fluid-gl.js:846 overrides it back to 'catmull' for the grid sizes unless the class is mobile_low.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 147,
+      "lines": [
+        147,
+        164,
+        314
+      ],
+      "expr": "'fluid.cuspCadence': t2 ? 'zoom' : 'half'   (level 0: 'auto'); skipped when the knob is not defined",
+      "decides": "how often the cusp solver runs, by level",
+      "when": "event",
+      "inputs": [
+        "tier",
+        "knob defined?"
+      ],
+      "nature": "policy",
+      "lever": "cuspCadence",
+      "predicate": "tierIsReduced",
+      "by": [
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 152,
+      "lines": [
+        152,
+        165
+      ],
+      "expr": "'chain.blurPasses': 2   (every level)",
+      "decides": "the pattern shutter's passes: 2 at every level, so no lever",
+      "when": "event",
+      "inputs": [
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "chainBlurPasses",
+      "predicate": null,
+      "by": [
+        "level"
+      ],
+      "note": "Constant since Fri 11 Dec (the comment of lines 148 to 151). src/page-loop.js:1469 sets motion.passes = 1 by its own rule beside it.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 153,
+      "lines": [
+        153,
+        166
+      ],
+      "expr": "'chain.blurTaps': t2 ? 6 : 8   (level 0: 12)",
+      "decides": "the pattern shutter's taps by level",
+      "when": "event",
+      "inputs": [
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "chainBlurTaps",
+      "predicate": "tierIsReduced",
+      "by": [
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 154,
+      "lines": [
+        154,
+        167
+      ],
+      "expr": "'gl3.meshLod': 'coarse'   (level 0: 'full')",
+      "decides": "the 3D surface's mesh detail by level",
+      "when": "event",
+      "inputs": [
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "meshLod",
+      "predicate": "tierIsReduced",
+      "by": [
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 413,
+      "lines": [
+        413,
+        563,
+        600
+      ],
+      "expr": "if (mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true) return false",
+      "decides": "that a locked class (Apple M, a desktop without touch, mobile_low), a held level or the flag off stops every rule: sample, noteMotion, noteRest",
+      "when": "frame",
+      "inputs": [
+        "mode (from the class or the URL)",
+        "flag perf.governor"
+      ],
+      "nature": "policy",
+      "lever": "governorActive",
+      "predicate": "governorOff",
+      "by": [
+        "device",
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 459,
+      "lines": [
+        459,
+        460,
+        461,
+        462,
+        463,
+        465
+      ],
+      "expr": "allowClock = !byShown && (touchNow || isDesktopIgpu); bucketClockSkips = allowClock ? dClockSkips : 0",
+      "decides": "whether late frames of the page's own clock count as evidence: only where the shown-frame meter is absent, and only on touch devices and Intel iGPUs",
+      "when": "frame",
+      "inputs": [
+        "syncMon.by (shown | handover | clock)",
+        "isTouch",
+        "touchActive",
+        "gpuClass"
+      ],
+      "nature": "meter",
+      "lever": "skipEvidence",
+      "predicate": "touchOrIgpu",
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 464,
+      "lines": [
+        464
+      ],
+      "expr": "bucketDenom = byShown ? Math.max(dShown, dFrames) : dFrames",
+      "decides": "what the skips are divided by, by which meter is reporting",
+      "when": "frame",
+      "inputs": [
+        "syncMon.by",
+        "frames",
+        "shown"
+      ],
+      "nature": "meter",
+      "lever": "skipEvidence",
+      "predicate": "skipClockIsShown",
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 466,
+      "lines": [
+        466,
+        467,
+        468
+      ],
+      "expr": "bucketGpuSkips = byShown ? dGpuShownSkips : ((touchNow || isDesktopIgpu) ? (byHandover ? Math.max(dSkips, dClockSkips) : dClockSkips) : 0)",
+      "decides": "which count stands for GPU skips: shown-late pictures where the browser reports them; handover or clock skips on touch devices and iGPUs; nothing on a desktop",
+      "when": "frame",
+      "inputs": [
+        "syncMon.by",
+        "isTouch",
+        "touchActive",
+        "gpuClass",
+        "skips",
+        "clockSkips",
+        "gpuShownSkips"
+      ],
+      "nature": "meter",
+      "lever": "skipEvidence",
+      "predicate": "touchOrIgpu",
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 486,
+      "lines": [
+        486
+      ],
+      "expr": "canTrigger = byShown || ((touchNow || isDesktopIgpu) && (byHandover || winClockSkips > 0))",
+      "decides": "whether the window may step the level down at all on this device with this meter",
+      "when": "frame",
+      "inputs": [
+        "syncMon.by",
+        "isTouch",
+        "touchActive",
+        "gpuClass",
+        "window clock skips"
+      ],
+      "nature": "meter",
+      "lever": "skipEvidence",
+      "predicate": "touchOrIgpu",
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 491,
+      "lines": [
+        491
+      ],
+      "expr": "stepDownThresh = byShown ? 0.06 : (isDesktopIgpu ? 0.06 : 0.15)",
+      "decides": "the share of skipped frames that steps the level down: 6% by shown frames or on an iGPU, 15% by handover",
+      "when": "frame",
+      "inputs": [
+        "syncMon.by",
+        "gpuClass"
+      ],
+      "nature": "policy",
+      "lever": "stepDownRate",
+      "predicate": "skipClockIsShown",
+      "by": [
+        "device"
+      ],
+      "note": "STEP_DOWN_SHOWN_RATE, STEP_DOWN_IGPU_RATE and STEP_DOWN_CLOCK_RATE are three names for 0.06.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 492,
+      "lines": [
+        492
+      ],
+      "expr": "baseMaxTier = gpuSkipRate >= 0.18 ? gpuInfo.extremeMaxTier : gpuInfo.maxTier",
+      "decides": "the lowest level the class may reach now: its extreme ceiling at 18% skips, else its ordinary one",
+      "when": "frame",
+      "inputs": [
+        "gpuSkipRate",
+        "gpuInfo.extremeMaxTier",
+        "gpuInfo.maxTier"
+      ],
+      "nature": "policy",
+      "lever": "tierCeiling",
+      "predicate": null,
+      "by": [
+        "device",
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 493,
+      "lines": [
+        493
+      ],
+      "expr": "effMaxTier = !isFluid && Number.isFinite(gpuInfo.nonFluidMaxTier) ? Math.min(baseMaxTier, gpuInfo.nonFluidMaxTier) : baseMaxTier",
+      "decides": "that a print other than Fluid or Jets has a higher floor of quality on an iPad, a tablet and the PowerVR D",
+      "when": "frame",
+      "inputs": [
+        "isFluid (the print is Fluid or Jets)",
+        "gpuInfo.nonFluidMaxTier",
+        "baseMaxTier"
+      ],
+      "nature": "policy",
+      "lever": "tierCeiling",
+      "predicate": "nonFluidTierCap",
+      "by": [
+        "print",
+        "device",
+        "level"
+      ],
+      "note": "A decision by print in disguise: the caller passes isFluid: fluidy().",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 499,
+      "lines": [
+        499,
+        501,
+        505,
+        506,
+        507,
+        508
+      ],
+      "expr": "if (canTrigger && tier < effMaxTier && winFrames >= 20 && (gpuTriggered || clockTriggered)) { tier++; extreme = nextTier > gpuInfo.maxTier; latch after 2 drops or one extreme }",
+      "decides": "when the level steps down, and when it latches there (cool-down 20 s after one drop, 60 s after two)",
+      "when": "frame",
+      "inputs": [
+        "tier",
+        "effMaxTier",
+        "window frames and skips",
+        "gpuInfo.maxTier",
+        "dropCount"
+      ],
+      "nature": "policy",
+      "lever": "tierStepDown",
+      "predicate": null,
+      "by": [
+        "device",
+        "level"
+      ],
+      "note": "It steps in the frame the window trips, at rest or in motion alike: nothing asks whether the picture is moving (r7, build 5).",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 518,
+      "lines": [
+        518,
+        520,
+        526
+      ],
+      "expr": "if (tier > gpuInfo.floorTier) { ... if (!latched && ts >= cooldownUntil && calmFrames >= 900 && gpuSkipRate < 0.008 && recent transitions < 2) tier -= 1 }",
+      "decides": "when the level steps back up: 900 calm frames above the class's floor",
+      "when": "frame",
+      "inputs": [
+        "tier",
+        "gpuInfo.floorTier",
+        "calmFrames",
+        "gpuSkipRate",
+        "latched",
+        "cooldownUntil"
+      ],
+      "nature": "policy",
+      "lever": "tierStepUp",
+      "predicate": "aboveFloorTier",
+      "by": [
+        "device",
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 295,
+      "lines": [
+        295
+      ],
+      "expr": "nextLearned = Math.min(tier, Math.min(1, gpuInfo.maxTier))",
+      "decides": "how low a view that was hard before starts its next motion: never below level 1",
+      "when": "event",
+      "inputs": [
+        "tier",
+        "gpuInfo.maxTier",
+        "workloadKey"
+      ],
+      "nature": "policy",
+      "lever": "learnedWorkloadTier",
+      "predicate": null,
+      "by": [
+        "device",
+        "level"
+      ],
+      "note": "The key is 'signature|chart|print' (src/page-loop.js:1473): a memory by print and chart, kept for the life of the page.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 575,
+      "lines": [
+        575,
+        576
+      ],
+      "expr": "maxTierNow = (ctx?.isFluid === false && Number.isFinite(gpuInfo.nonFluidMaxTier)) ? Math.min(gpuInfo.maxTier, gpuInfo.nonFluidMaxTier) : gpuInfo.maxTier",
+      "decides": "the same ceiling by print, for a level taken ahead of motion",
+      "when": "frame",
+      "inputs": [
+        "isFluid",
+        "gpuInfo.maxTier",
+        "gpuInfo.nonFluidMaxTier"
+      ],
+      "nature": "policy",
+      "lever": "tierCeiling",
+      "predicate": "nonFluidTierCap",
+      "by": [
+        "print",
+        "device",
+        "level"
+      ],
+      "note": "Unlike line 493 it never uses extremeMaxTier, and it tests isFluid === false where 493 tests !isFluid.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 578,
+      "lines": [
+        578,
+        579,
+        580
+      ],
+      "expr": "predicted = (hardHint && (isPhone || effectiveIsTouch() || gpuInfo.gpuClass === 'desktop_igpu')) ? Math.min(maxTierNow, Math.max(1, ctx.hardTier || 1)) : 0; wantTier = min(maxTierNow, max(learned, predicted))",
+      "decides": "that a motion the page calls hard lowers the level before any skip, on phones, touch devices and Intel iGPUs",
+      "when": "frame",
+      "inputs": [
+        "ctx.hardMotion (half-plane or Klein at speed, by surface kind and print: src/page-loop.js:1474)",
+        "isPhone",
+        "isTouch",
+        "touchActive",
+        "gpuClass",
+        "learned tier"
+      ],
+      "nature": "policy",
+      "lever": "motionAnticipateTier",
+      "predicate": "touchOrIgpu",
+      "by": [
+        "device",
+        "chart",
+        "print",
+        "level"
+      ],
+      "note": "'isPhone ||' is redundant (isTouch already holds it, line 203). ctx.hardTier is never passed: always 1.",
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 582,
+      "lines": [
+        582
+      ],
+      "expr": "if (tier === gpuInfo.floorTier && dropCount === 0) motionOnlyDrop = true",
+      "decides": "that a level taken only ahead of motion may be given back at rest without waiting for the cool-down",
+      "when": "frame",
+      "inputs": [
+        "tier",
+        "gpuInfo.floorTier",
+        "dropCount"
+      ],
+      "nature": "policy",
+      "lever": "tierRestRecovery",
+      "predicate": "aboveFloorTier",
+      "by": [
+        "device",
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 602,
+      "lines": [
+        602,
+        604,
+        605,
+        608
+      ],
+      "expr": "noteRest: if (latched || (!motionOnlyDrop && ts < cooldownUntil)) stay; after 4 s of rest (12 s after two flips) tier = gpuInfo.floorTier",
+      "decides": "when a rest gives the class's best level back, in one step from any level",
+      "when": "event",
+      "inputs": [
+        "tier",
+        "gpuInfo.floorTier",
+        "latched",
+        "cooldownUntil",
+        "lastMotionAt",
+        "motionFlipCount"
+      ],
+      "nature": "policy",
+      "lever": "tierRestRecovery",
+      "predicate": "aboveFloorTier",
+      "by": [
+        "device",
+        "level"
+      ],
+      "note": "It changes the level at rest, under his eye: the switch r7 forbids. The caller asks once, 680 ms after the last motion (src/page-loop.js:396), which is before the 4 s have gone by.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 627,
+      "lines": [
+        627,
+        628
+      ],
+      "expr": "resetForSwitch: if (mode !== 'auto' || flag off || tier <= gpuInfo.floorTier) return false; tier = gpuInfo.floorTier",
+      "decides": "that a change of print or surface returns to the class's best level and forgets the latch",
+      "when": "view",
+      "inputs": [
+        "mode",
+        "tier",
+        "gpuInfo.floorTier"
+      ],
+      "nature": "policy",
+      "lever": "tierSwitchReset",
+      "predicate": "aboveFloorTier",
+      "by": [
+        "device",
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/governor.js",
+      "line": 172,
+      "lines": [
+        172,
+        174,
+        331,
+        171,
+        173
+      ],
+      "expr": "INITIAL_AUTO_REASONS = { desktop_high: 'gpu-desktop-high', desktop_igpu: 'gpu-desktop-igpu', mobile_low: 'gpu-mobile-low' }; reason = autoReason || INITIAL_AUTO_REASONS[gpuClass] || 'init'",
+      "decides": "the reason the telemetry is given for the starting level, by class ('init' for tablet_high and mobile_mid)",
+      "when": "load",
+      "inputs": [
+        "gpuClass"
+      ],
+      "nature": "meter",
+      "lever": "tierReasonLabel",
+      "predicate": null,
+      "by": [
+        "device"
+      ],
+      "census": {
+        "print": 0,
+        "device": 3,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 386,
+      "lines": [
+        386
+      ],
+      "expr": "autoReason = (gpuInfo.gpuClass === 'mobile_mid' || gpuInfo.gpuClass === 'desktop_igpu') ? 'auto-reset' : null",
+      "decides": "the reason given when a held level is released, by class",
+      "when": "event",
+      "inputs": [
+        "gpuClass"
+      ],
+      "nature": "meter",
+      "lever": "tierReasonLabel",
+      "predicate": null,
+      "by": [
+        "device"
+      ],
+      "note": "tablet_high is an unlocked class too and gets 'init' here, not 'auto-reset'.",
+      "census": {
+        "print": 0,
+        "device": 3,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/governor.js",
+      "line": 81,
+      "lines": [
+        81,
+        83,
+        84,
+        178,
+        181,
+        182,
+        335,
+        336
+      ],
+      "expr": "?tier=auto|0|1|2 in the address (parseTierConfig) and setTier(0|1|2|'auto') (parseLiveTierArg) -> mode 'manual'",
+      "decides": "that the address or the debug bar can hold a level, which stops the governor",
+      "when": "load",
+      "inputs": [
+        "location.search",
+        "location.hash",
+        "setTier argument"
+      ],
+      "nature": "ui",
+      "lever": "tierOverride",
+      "predicate": "validTierValue",
+      "by": [
+        "level"
+      ],
+      "note": "The same three values are parsed by two functions.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 43,
+      "lines": [
+        43
+      ],
+      "expr": "isEuclid3ViewChart(chart) = chart === 'proj' || chart === 'ring' || chart === 'logpolar' || chart === 'riemann'",
+      "decides": "which charts of a flat surface count as its wide views (every one but the plane)",
+      "when": "frame",
+      "inputs": [
+        "chart"
+      ],
+      "nature": "policy",
+      "lever": "gridResChartGroup",
+      "predicate": "isEuclid3ViewChart",
+      "by": [
+        "chart"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 4
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 52,
+      "lines": [
+        52
+      ],
+      "expr": "baseSimRes = opts.baseSimRes > 0 ? opts.baseSimRes : (opts.isPhone ? 128 : 160)",
+      "decides": "the flow grid's base size when the caller gives none: 128 on a phone, 160 elsewhere",
+      "when": "frame",
+      "inputs": [
+        "opts.baseSimRes",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "simGridRes",
+      "predicate": "isPhone",
+      "by": [
+        "device"
+      ],
+      "note": "A copy of src/fluid-gl.js:89, which always passes its own: not reached from the page.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 53,
+      "lines": [
+        53
+      ],
+      "expr": "if (!domain || domain.kind === 'S') return baseSimRes",
+      "decides": "that a sphere's flow grid is not sized here (src/fluid-sphere-gl.js sizes its own)",
+      "when": "frame",
+      "inputs": [
+        "surface kind"
+      ],
+      "nature": "policy",
+      "lever": "simGridRes",
+      "predicate": "sphereKeepsBaseGrid",
+      "by": [
+        "kind"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 54,
+      "lines": [
+        54
+      ],
+      "expr": "if (opts.displayFilter === 'bilinear' || opts.stepRate === 2) return baseSimRes",
+      "decides": "that the lowest level keeps the base flow grid whatever the view",
+      "when": "frame",
+      "inputs": [
+        "fluid.displayFilter (level 2)",
+        "fluid.stepRate"
+      ],
+      "nature": "policy",
+      "lever": "simGridRes",
+      "predicate": "lowTierGrids",
+      "by": [
+        "level"
+      ],
+      "note": "src/fluid-gl.js:846 hands in 'catmull' unless the class is mobile_low or the governor is off, so this is in effect a rule for mobile_low.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 60,
+      "lines": [
+        60,
+        61
+      ],
+      "expr": "if (domain.kind === 'E' && domain.rosette) return isPhone ? 160 : 256",
+      "decides": "the flow grid of a rosette: 160 on a phone, 256 elsewhere",
+      "when": "frame",
+      "inputs": [
+        "surface kind",
+        "rosette",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "simGridRes",
+      "predicate": "isPhone",
+      "by": [
+        "device",
+        "kind"
+      ],
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 63,
+      "lines": [
+        63,
+        64,
+        65
+      ],
+      "expr": "if (domain.kind === 'E' && isEuclid3ViewChart(chart)) { if (chart === 'riemann') return isPhone ? 160 : 256; return isPhone ? 160 : 224; }",
+      "decides": "the flow grid of a flat surface in its wide charts: 160 on a phone; 256 on the Riemann sphere, 224 in proj, ring and logpolar elsewhere",
+      "when": "frame",
+      "inputs": [
+        "surface kind",
+        "chart",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "simGridRes",
+      "predicate": "isEuclid3ViewChart",
+      "by": [
+        "device",
+        "chart",
+        "kind"
+      ],
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 1
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 71,
+      "lines": [
+        71,
+        72
+      ],
+      "expr": "if (domain.kind === 'H' && ((chart === 'klein' && maxH >= 0.36) || maxH >= 0.88)) return isPhone ? 160 : 224",
+      "decides": "the flow grid of a wide hyperbolic piece (half-width 0.88, or 0.36 in Klein): 160 on a phone, 224 elsewhere",
+      "when": "frame",
+      "inputs": [
+        "surface kind",
+        "chart",
+        "domain half-width",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "simGridRes",
+      "predicate": "kleinWidePiece",
+      "by": [
+        "device",
+        "chart",
+        "kind"
+      ],
+      "note": "Wide is 0.88 here and 0.85 (WIDE_PIECE) for the ink at line 109.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 1
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 83,
+      "lines": [
+        83
+      ],
+      "expr": "dyeResFlat = opts.dyeResFlat > 0 ? opts.dyeResFlat : (opts.isPhone ? 256 : 512)",
+      "decides": "the ink grid's base size when the caller gives none: 256 on a phone, 512 elsewhere",
+      "when": "frame",
+      "inputs": [
+        "opts.dyeResFlat",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "dyeGridRes",
+      "predicate": "isPhone",
+      "by": [
+        "device"
+      ],
+      "note": "A copy of src/fluid-gl.js:91: not reached from the page.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 84,
+      "lines": [
+        84
+      ],
+      "expr": "if (!domain || domain.kind === 'S') return dyeResFlat",
+      "decides": "that a sphere's ink grid is not sized here",
+      "when": "frame",
+      "inputs": [
+        "surface kind"
+      ],
+      "nature": "policy",
+      "lever": "dyeGridRes",
+      "predicate": "sphereKeepsBaseGrid",
+      "by": [
+        "kind"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 85,
+      "lines": [
+        85
+      ],
+      "expr": "if (opts.displayFilter === 'bilinear' || opts.stepRate === 2) return dyeResFlat",
+      "decides": "that the lowest level keeps the base ink grid whatever the view",
+      "when": "frame",
+      "inputs": [
+        "fluid.displayFilter (level 2)",
+        "fluid.stepRate"
+      ],
+      "nature": "policy",
+      "lever": "dyeGridRes",
+      "predicate": "lowTierGrids",
+      "by": [
+        "level"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 91,
+      "lines": [
+        91,
+        92
+      ],
+      "expr": "if (domain.kind === 'E' && domain.rosette) return isPhone ? 768 : 1024",
+      "decides": "the ink grid of a rosette: 768 on a phone, 1024 elsewhere",
+      "when": "frame",
+      "inputs": [
+        "surface kind",
+        "rosette",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "dyeGridRes",
+      "predicate": "isPhone",
+      "by": [
+        "device",
+        "kind"
+      ],
+      "note": "src/fluid-gl.js:887 raises it to 1536 on a large desktop window, and line 912 cuts it to 512 on the PowerVR D.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 94,
+      "lines": [
+        94,
+        95
+      ],
+      "expr": "if (domain.kind === 'E' && isEuclid3ViewChart(chart) && !(chart === 'ring' && domain.frieze && !isPhone)) return isPhone ? 512 : 1024",
+      "decides": "the ink grid of a flat surface in its wide charts: 512 on a phone, 1024 elsewhere; a frieze in the ring off a phone is left to the zoom rule",
+      "when": "frame",
+      "inputs": [
+        "surface kind",
+        "chart",
+        "frieze",
+        "isPhone"
+      ],
+      "nature": "policy",
+      "lever": "dyeGridRes",
+      "predicate": "isEuclid3ViewChart",
+      "by": [
+        "device",
+        "chart",
+        "kind"
+      ],
+      "note": "The exception it carves out is filled in again at src/fluid-gl.js:899 for a large desktop window.",
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 1
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 101,
+      "lines": [
+        101,
+        102,
+        103,
+        104
+      ],
+      "expr": "if (isPhone) { if (opts.dyeOnly) return 512; if (domain.kind === 'H' && chart === 'klein' && maxH >= 0.36) return 512; return (domain.kind === 'E' && !domain.frieze) ? 384 : dyeResFlat; }",
+      "decides": "the ink grid on a phone: 512 for ink without flow and for a wide piece in Klein, 384 for a wallpaper, else 256; and no zoom rule",
+      "when": "frame",
+      "inputs": [
+        "isPhone",
+        "dyeOnly",
+        "surface kind",
+        "chart",
+        "domain half-width",
+        "frieze"
+      ],
+      "nature": "policy",
+      "lever": "dyeGridRes",
+      "predicate": "kleinWidePiece",
+      "by": [
+        "device",
+        "chart",
+        "kind"
+      ],
+      "note": "dyeOnly is false everywhere it is set in src/fluid-loop.js: that arm looks dead.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 1
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 106,
+      "lines": [
+        106,
+        107
+      ],
+      "expr": "wantZoomHi = curDyeRes >= 1024 ? (zoom >= 1.55) : (zoom >= 1.75)",
+      "decides": "that a zoom of 1.75 (held down to 1.55) takes the ink grid to 1024 off a phone",
+      "when": "frame",
+      "inputs": [
+        "zoom",
+        "current ink grid",
+        "isPhone (not)"
+      ],
+      "nature": "policy",
+      "lever": "dyeGridRes",
+      "predicate": null,
+      "by": [
+        "device"
+      ],
+      "note": "A grid resized inside a zoom is a quality switch under the eye; the hysteresis is state read from the engine.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 108,
+      "lines": [
+        108,
+        109,
+        110
+      ],
+      "expr": "wantWideChartHi = domain.kind === 'H' && ((chart === 'klein' && maxH >= 0.36) || ((chart === 'uhp' || chart === 'disc') && maxH >= WIDE_PIECE)); return (wantZoomHi || wantWideChartHi) ? 1024 : dyeResFlat",
+      "decides": "that a wide hyperbolic piece has a 1024 ink grid off a phone, in each of its three charts",
+      "when": "frame",
+      "inputs": [
+        "surface kind",
+        "chart",
+        "domain half-width",
+        "isPhone (not)"
+      ],
+      "nature": "policy",
+      "lever": "dyeGridRes",
+      "predicate": "kleinWidePiece",
+      "by": [
+        "device",
+        "chart",
+        "kind"
+      ],
+      "note": "The three charts named are all the hyperbolic charts: the test by chart only picks the threshold (0.36 or 0.85).",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 3
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 155,
+      "lines": [
+        155
+      ],
+      "expr": "if (g.chartId === 1) { ... vCenter = max(1, sqrt(vBot * vTop), 0.72 * vTop); six probes ... }",
+      "decides": "where the zoom child's frame sits in the half-plane: biased to the upper part of what is seen",
+      "when": "frame",
+      "inputs": [
+        "chart id (uhp)",
+        "W",
+        "H",
+        "zoom",
+        "uhpAngle"
+      ],
+      "nature": "geometry",
+      "lever": "hypChildFrame",
+      "predicate": "hypChartIsUhp",
+      "by": [
+        "chart"
+      ],
+      "note": "The bias (0.72, the 0.48 cut of the lower probes) is a choice of quality inside the mathematics.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 187,
+      "lines": [
+        187,
+        188,
+        189,
+        190
+      ],
+      "expr": "if (g.chartId === 2 || g.chartId === 0) { kMax = ... (chartId === 2 ? 0.96 : 0.92) ...; want = chartId === 2 ? kMax / (1 + sqrt(1 - kMax^2)) : kMax; discPxScale = (chartId === 2 ? 2 : 1) * g.Rpx }",
+      "decides": "the zoom child's half-extent in the disc and in Klein (Klein's radius turned into the disc's)",
+      "when": "frame",
+      "inputs": [
+        "chart id (disc, klein)",
+        "W",
+        "H",
+        "Rpx"
+      ],
+      "nature": "geometry",
+      "lever": "hypChildFrame",
+      "predicate": "hypChartIsKlein",
+      "by": [
+        "chart"
+      ],
+      "note": "No return after the two ifs: a fourth hyperbolic chart would get undefined.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 202,
+      "lines": [
+        202
+      ],
+      "expr": "if (g.chartId === 2) { Lscr = peirceToS2(-g.ox, -g.oy); ... } else { Lscr = [0, 0, 1]; ... }",
+      "decides": "the look direction and basis of the sphere's zoom child: by the pan in Peirce, the pole elsewhere",
+      "when": "frame",
+      "inputs": [
+        "chart id (peirce)",
+        "peircePan",
+        "view"
+      ],
+      "nature": "geometry",
+      "lever": "sphereChildFrame",
+      "predicate": "sphereChartById",
+      "by": [
+        "chart"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 231,
+      "lines": [
+        231,
+        236,
+        238,
+        240,
+        243
+      ],
+      "expr": "wantHalfR by g.chartId: 0 globe, 1 stereo, 3 projdisc, 4 lambert, else peirce",
+      "decides": "the half-extent of the sphere's zoom child, by the projection's formula",
+      "when": "frame",
+      "inputs": [
+        "chart id",
+        "W",
+        "H",
+        "Rpx",
+        "S"
+      ],
+      "nature": "geometry",
+      "lever": "sphereChildFrame",
+      "predicate": "sphereChartById",
+      "by": [
+        "chart"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 250,
+      "lines": [
+        250,
+        252,
+        254
+      ],
+      "expr": "originScale = chartId === 0 ? Rpx : (chartId === 1 ? S * 0.5 : ((chartId === 3 || chartId === 4) ? 0.5 * Rpx : S * peirceConformalScale(Lscr)))",
+      "decides": "the picture's scale at the centre of each sphere chart",
+      "when": "frame",
+      "inputs": [
+        "chart id",
+        "Rpx",
+        "S"
+      ],
+      "nature": "geometry",
+      "lever": "sphereChildFrame",
+      "predicate": "sphereChartById",
+      "by": [
+        "chart"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 288,
+      "lines": [
+        288,
+        298,
+        307
+      ],
+      "expr": "sampleHyperbolicPptAt: if (G.chartId === 1) {...uhp...} else if (G.chartId === 2) {...klein...} else {...disc...}",
+      "decides": "screen pixels per hyperbolic unit at a point, by chart",
+      "when": "frame",
+      "inputs": [
+        "chart id",
+        "screen point"
+      ],
+      "nature": "geometry",
+      "lever": "pptSample",
+      "predicate": "hypChartIsUhp",
+      "by": [
+        "chart"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 325,
+      "lines": [
+        325
+      ],
+      "expr": "else if (G.chartId === 0) { oneMinusZDom2 = 1 - |z|^2 from the screen point }",
+      "decides": "the conformal factor in the disc when no fold matrix is given",
+      "when": "frame",
+      "inputs": [
+        "chart id (disc)",
+        "M",
+        "walls"
+      ],
+      "nature": "geometry",
+      "lever": "pptSample",
+      "predicate": null,
+      "by": [
+        "chart"
+      ],
+      "note": "In the half-plane and Klein with no matrix the factor stays 1: an approximation by chart.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 368,
+      "lines": [
+        368,
+        432,
+        477
+      ],
+      "expr": "if (kind === 'S') {...} if (kind === 'E') {...} // 'H'",
+      "decides": "which of three samplers measures the sharpness, by the kind of surface",
+      "when": "frame",
+      "inputs": [
+        "surface kind"
+      ],
+      "nature": "geometry",
+      "lever": "pptSample",
+      "predicate": null,
+      "by": [
+        "kind"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 397,
+      "lines": [
+        397
+      ],
+      "expr": "centerPScr = Gs.chartId === 2 ? peirceToS2(-Gs.ox, -Gs.oy) : [0, 0, 1]",
+      "decides": "the point of the sphere at the picture's centre",
+      "when": "frame",
+      "inputs": [
+        "chart id (peirce)"
+      ],
+      "nature": "geometry",
+      "lever": "pptSample",
+      "predicate": "sphereChartById",
+      "by": [
+        "chart"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 402,
+      "lines": [
+        402,
+        408,
+        410,
+        419
+      ],
+      "expr": "sample lattice: chartId 0|3|4 on the unit disc (inverse by chart), 1 stereo and 2 peirce over the whole window",
+      "decides": "where on the sphere the sharpness is sampled, and the inverse projection used",
+      "when": "frame",
+      "inputs": [
+        "chart id",
+        "W",
+        "H"
+      ],
+      "nature": "geometry",
+      "lever": "pptSample",
+      "predicate": "sphereChartById",
+      "by": [
+        "chart"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 459,
+      "lines": [
+        459,
+        461
+      ],
+      "expr": "centerPpt = Ge.chartId === 3 ? ringMid / ringKappa : Ge.chartId === 4 ? lpScale / exp(lpLogCenter) : euclidScaleAt(...)",
+      "decides": "the scale at the centre of a flat chart: its own formula in the ring and in logpolar",
+      "when": "frame",
+      "inputs": [
+        "chart id (ring, logpolar)"
+      ],
+      "nature": "geometry",
+      "lever": "pptSample",
+      "predicate": null,
+      "by": [
+        "chart"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 486,
+      "lines": [
+        486,
+        489,
+        493
+      ],
+      "expr": "G.chartId === 1 ? (G.y0 - G.S) : G.cy;  yBot = chartId === 1 ? ... : 0;  lattice: uhp over the window down to the boundary, disc and klein on the unit disc",
+      "decides": "where in a hyperbolic chart the sharpness is sampled",
+      "when": "frame",
+      "inputs": [
+        "chart id (uhp)",
+        "W",
+        "H"
+      ],
+      "nature": "geometry",
+      "lever": "pptSample",
+      "predicate": "hypChartIsUhp",
+      "by": [
+        "chart"
+      ],
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 520,
+      "lines": [
+        520
+      ],
+      "expr": "chartBoost = kind === 'H' ? (chart === 'klein' ? 0.85 : chart === 'uhp' ? 0.92 : 1) : (kind === 'S' && chart === 'peirce' ? 0.9 : 1)",
+      "decides": "the brush's size by chart: 0.85 in Klein, 0.92 in the half-plane, 0.9 in Peirce",
+      "when": "event",
+      "inputs": [
+        "surface kind",
+        "chart"
+      ],
+      "nature": "policy",
+      "lever": "brushChartBoost",
+      "predicate": null,
+      "by": [
+        "chart",
+        "kind"
+      ],
+      "note": "Three tuned constants, not a formula of the chart.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 3
+      },
+      "inCensus": true
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 568,
+      "lines": [
+        568
+      ],
+      "expr": "cascadeScale = (baseCurl <= 12 || effCurl <= 12) ? 0 : clamp(((effCurl - 12) / 16) * 0.28, 0, 0.45)",
+      "decides": "that the Jets get no synthetic small eddies in the zoom child: the print is recognised by its curl being 12 or less",
+      "when": "frame",
+      "inputs": [
+        "curl (the print, by its value)",
+        "viscosity"
+      ],
+      "nature": "policy",
+      "lever": "childCascadeScale",
+      "predicate": null,
+      "by": [
+        "print"
+      ],
+      "note": "A decision by print with no print's name in it (the comment of line 547 names the Jets).",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    },
+    {
+      "file": "src/knobs.js",
+      "line": 67,
+      "lines": [
+        67
+      ],
+      "expr": "next = (name in forced) ? forced[name] : (name in active) ? active[name] : entry.def",
+      "decides": "that a lever forced from the address (?q=) or by forceKnobs beats the governor's level, which beats the default",
+      "when": "event",
+      "inputs": [
+        "forced",
+        "active",
+        "def"
+      ],
+      "nature": "ui",
+      "lever": "knobPrecedence",
+      "predicate": null,
+      "by": [
+        "level"
+      ],
+      "note": "The only rule in knobs.js; the file asks nothing of print, chart or device.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      },
+      "inCensus": false
+    }
+  ],
+  "plumbing": [
+    {
+      "file": "src/governor.js",
+      "line": 72,
+      "what": "detectGovernorDevice returns its four facts"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 114,
+      "what": "gpuProfile: the constructor of a profile record"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 115,
+      "what": "gpuProfile: its fields"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 117,
+      "what": "comment naming the five classes"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 120,
+      "what": "isPhone read from the device record"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 122,
+      "what": "maxTextureSize read from the device record"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 136,
+      "what": "tierPreset: isPhone as a parameter"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 202,
+      "what": "isPhone taken from opts or the detector"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 204,
+      "what": "maxTextureSize taken from opts or the detector"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 205,
+      "what": "highResTablet taken from opts or the detector"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 207,
+      "what": "effectiveIsTouch = isTouch || touchActive (read by the sites of lines 461 and 578)"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 208,
+      "what": "deviceCtx: the record handed to classifyGpu"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 225,
+      "what": "maxTextureSize read from the GL context once"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 309,
+      "what": "isPhone handed to tierPreset"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 340,
+      "what": "the knobs are not set at level 0 unless the address named a level"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 363,
+      "what": "snapshot: gpuClass copied out"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 364,
+      "what": "snapshot: floorTier, maxTier copied out"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 366,
+      "what": "snapshot: touchActive, isTouch copied out"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 552,
+      "what": "comment"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 660,
+      "what": "maxTextureSize read on reclassify"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 662,
+      "what": "maxTextureSize patched on reclassify"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 663,
+      "what": "highResTablet patched on reclassify"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 667,
+      "what": "the class before a reclassify, kept for the label"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 669,
+      "what": "label 'reclassify' when the class changed"
+    },
+    {
+      "file": "src/governor.js",
+      "line": 670,
+      "what": "return value (both arms of the ternary give changedClass)"
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 57,
+      "what": "isPhone read from opts (flow grid)"
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 88,
+      "what": "isPhone read from opts (ink grid)"
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 362,
+      "what": "dpr read from opts"
+    },
+    {
+      "file": "src/fluid-quality.js",
+      "line": 525,
+      "what": "the default chart written into the brush record, by kind"
+    }
+  ],
+  "predicates": [
+    {
+      "name": "isPhone",
+      "form": "minScreen <= 500 || (coarse && !ipadOs && minViewport <= 500)   (read as isPhone ? a : b, !isPhone && ...)",
+      "count": 17,
+      "lines": [
+        "governor.js:71",
+        "governor.js:126",
+        "governor.js:130",
+        "governor.js:131",
+        "governor.js:137",
+        "governor.js:216",
+        "governor.js:578",
+        "fluid-quality.js:52",
+        "fluid-quality.js:61",
+        "fluid-quality.js:64",
+        "fluid-quality.js:65",
+        "fluid-quality.js:72",
+        "fluid-quality.js:83",
+        "fluid-quality.js:92",
+        "fluid-quality.js:94",
+        "fluid-quality.js:95",
+        "fluid-quality.js:101"
+      ]
+    },
+    {
+      "name": "sphereChartById",
+      "form": "Gs.chartId === 0|1|2|3|4   (globe, stereo, peirce, projdisc, lambert, by number)",
+      "count": 16,
+      "lines": [
+        "fluid-quality.js:202",
+        "fluid-quality.js:231",
+        "fluid-quality.js:236",
+        "fluid-quality.js:238",
+        "fluid-quality.js:240",
+        "fluid-quality.js:250",
+        "fluid-quality.js:252",
+        "fluid-quality.js:254",
+        "fluid-quality.js:254",
+        "fluid-quality.js:397",
+        "fluid-quality.js:402",
+        "fluid-quality.js:402",
+        "fluid-quality.js:402",
+        "fluid-quality.js:408",
+        "fluid-quality.js:410",
+        "fluid-quality.js:419"
+      ]
+    },
+    {
+      "name": "governorOff",
+      "form": "mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true   (variants at 327, 627, 640, 670)",
+      "count": 7,
+      "lines": [
+        "governor.js:327",
+        "governor.js:413",
+        "governor.js:563",
+        "governor.js:600",
+        "governor.js:627",
+        "governor.js:640",
+        "governor.js:670"
+      ]
+    },
+    {
+      "name": "skipClockIsShown",
+      "form": "curBy === 'shown'   (the browser reports shown frames; else 'handover' or the clock)",
+      "count": 6,
+      "lines": [
+        "governor.js:459",
+        "governor.js:463",
+        "governor.js:464",
+        "governor.js:466",
+        "governor.js:486",
+        "governor.js:491"
+      ]
+    },
+    {
+      "name": "hypChartIsKlein",
+      "form": "g.chartId === 2   (klein, by number)",
+      "count": 6,
+      "lines": [
+        "fluid-quality.js:187",
+        "fluid-quality.js:188",
+        "fluid-quality.js:188",
+        "fluid-quality.js:189",
+        "fluid-quality.js:190",
+        "fluid-quality.js:298"
+      ]
+    },
+    {
+      "name": "tierIsReduced",
+      "form": "tier === 2 || tier === 1; t2 = tier === 2   (t2 ? a : b)",
+      "count": 6,
+      "lines": [
+        "governor.js:138",
+        "governor.js:139",
+        "governor.js:141",
+        "governor.js:146",
+        "governor.js:147",
+        "governor.js:153"
+      ]
+    },
+    {
+      "name": "aboveFloorTier",
+      "form": "tier > gpuInfo.floorTier   (or tier <= floorTier, tier === floorTier)",
+      "count": 5,
+      "lines": [
+        "governor.js:518",
+        "governor.js:526",
+        "governor.js:582",
+        "governor.js:600",
+        "governor.js:627"
+      ]
+    },
+    {
+      "name": "hypChartIsUhp",
+      "form": "G.chartId === 1   (uhp, by number)",
+      "count": 5,
+      "lines": [
+        "fluid-quality.js:155",
+        "fluid-quality.js:288",
+        "fluid-quality.js:486",
+        "fluid-quality.js:489",
+        "fluid-quality.js:493"
+      ]
+    },
+    {
+      "name": "touchOrIgpu",
+      "form": "effectiveIsTouch() || gpuInfo.gpuClass === 'desktop_igpu'",
+      "count": 4,
+      "lines": [
+        "governor.js:463",
+        "governor.js:468",
+        "governor.js:486",
+        "governor.js:578"
+      ]
+    },
+    {
+      "name": "kleinWidePiece",
+      "form": "chart === 'klein' && maxH >= 0.36",
+      "count": 3,
+      "lines": [
+        "fluid-quality.js:71",
+        "fluid-quality.js:103",
+        "fluid-quality.js:109"
+      ]
+    },
+    {
+      "name": "phoneImpliesTouch",
+      "form": "isTouch = isTouch || isPhone",
+      "count": 3,
+      "lines": [
+        "governor.js:68",
+        "governor.js:121",
+        "governor.js:203"
+      ]
+    },
+    {
+      "name": "highResTablet",
+      "form": "!isPhone && isTouch && (ipadOs || (minScreen >= 820 && dpr >= 2) || maxTextureSize >= 16384)   (line 123: highResTablet || maxTextureSize >= 16384)",
+      "count": 3,
+      "lines": [
+        "governor.js:71",
+        "governor.js:123",
+        "governor.js:130"
+      ]
+    },
+    {
+      "name": "ipadOs",
+      "form": "/\\biPad\\b/i.test(ua) || (/Macintosh/i.test(ua) && maxTouchPoints > 1)",
+      "count": 3,
+      "lines": [
+        "governor.js:67",
+        "governor.js:68",
+        "governor.js:71"
+      ]
+    },
+    {
+      "name": "isDesktopIgpu",
+      "form": "gpuInfo.gpuClass === 'desktop_igpu'",
+      "count": 3,
+      "lines": [
+        "governor.js:386",
+        "governor.js:462",
+        "governor.js:578"
+      ]
+    },
+    {
+      "name": "isEuclid3ViewChart",
+      "form": "chart === 'proj' || chart === 'ring' || chart === 'logpolar' || chart === 'riemann'",
+      "count": 2,
+      "lines": [
+        "fluid-quality.js:63",
+        "fluid-quality.js:94"
+      ]
+    },
+    {
+      "name": "lowTierGrids",
+      "form": "opts.displayFilter === 'bilinear' || opts.stepRate === 2",
+      "count": 2,
+      "lines": [
+        "fluid-quality.js:54",
+        "fluid-quality.js:85"
+      ]
+    },
+    {
+      "name": "sphereKeepsBaseGrid",
+      "form": "!domain || domain.kind === 'S'",
+      "count": 2,
+      "lines": [
+        "fluid-quality.js:53",
+        "fluid-quality.js:84"
+      ]
+    },
+    {
+      "name": "isRosette",
+      "form": "domain.kind === 'E' && domain.rosette",
+      "count": 2,
+      "lines": [
+        "fluid-quality.js:60",
+        "fluid-quality.js:91"
+      ]
+    },
+    {
+      "name": "widePiece",
+      "form": "maxH >= 0.88 (flow grid)   /   maxH >= WIDE_PIECE = 0.85 (ink grid)",
+      "count": 2,
+      "lines": [
+        "fluid-quality.js:71",
+        "fluid-quality.js:109"
+      ]
+    },
+    {
+      "name": "nonFluidTierCap",
+      "form": "!isFluid && Number.isFinite(gpuInfo.nonFluidMaxTier) ? Math.min(max, gpuInfo.nonFluidMaxTier) : max",
+      "count": 2,
+      "lines": [
+        "governor.js:493",
+        "governor.js:575"
+      ]
+    },
+    {
+      "name": "classChanged",
+      "form": "nextInfo.gpuClass !== gpuInfo.gpuClass || nextInfo.maxTier !== gpuInfo.maxTier",
+      "count": 2,
+      "lines": [
+        "governor.js:346",
+        "governor.js:637"
+      ]
+    },
+    {
+      "name": "phonePressureIters",
+      "form": "isPhone ? 10 : 14",
+      "count": 2,
+      "lines": [
+        "governor.js:137",
+        "governor.js:216"
+      ]
+    },
+    {
+      "name": "validTierValue",
+      "form": "'auto' | '0' | '1' | '2'",
+      "count": 2,
+      "lines": [
+        "governor.js:81",
+        "governor.js:178"
+      ]
+    },
+    {
+      "name": "hypChartIsDisc",
+      "form": "g.chartId === 0   (disc, by number)",
+      "count": 2,
+      "lines": [
+        "fluid-quality.js:187",
+        "fluid-quality.js:325"
+      ]
+    }
+  ],
+  "levers": [
+    {
+      "name": "startTier",
+      "decides": "the level at load and after a reset or a new classification",
+      "scope": "load",
+      "valuesByClass": {
+        "desktop_high (Apple M, or no touch)": 0,
+        "desktop_igpu": 1,
+        "mobile_low": 2,
+        "mobile_mid (PowerVR D)": 1,
+        "tablet_high": 0,
+        "mobile_mid (phone)": 0,
+        "mobile_mid (tablet)": 0
+      },
+      "sites": 10,
+      "siteLines": [
+        "governor.js:327",
+        "governor.js:346",
+        "governor.js:637",
+        "governor.js:125",
+        "governor.js:126",
+        "governor.js:127",
+        "governor.js:128",
+        "governor.js:129",
+        "governor.js:130",
+        "governor.js:131"
+      ]
+    },
+    {
+      "name": "dyeGridRes",
+      "decides": "the ink grid's size (wantAdaptiveDyeRes)",
+      "scope": "view",
+      "valuesByClass": {
+        "base": {
+          "phone": 256,
+          "other": 512
+        },
+        "sphere": "base",
+        "level 2 (bilinear or stepRate 2)": "base",
+        "rosette": {
+          "phone": 768,
+          "other": 1024
+        },
+        "E in proj, riemann, logpolar, ring": {
+          "phone": 512,
+          "other": "1024 (a frieze in the ring: by the zoom rule)"
+        },
+        "H in klein, half-width >= 0.36": {
+          "phone": 512,
+          "other": 1024
+        },
+        "H in uhp or disc, half-width >= 0.85": {
+          "phone": "base",
+          "other": 1024
+        },
+        "E wallpaper in the plane": {
+          "phone": 384,
+          "other": "base, 1024 from zoom 1.75"
+        },
+        "ink without flow": {
+          "phone": 512,
+          "other": "by the rules above"
+        },
+        "zoom >= 1.75 (1.55 once at 1024)": {
+          "phone": "no rule",
+          "other": 1024
+        }
+      },
+      "sites": 8,
+      "siteLines": [
+        "fluid-quality.js:83",
+        "fluid-quality.js:84",
+        "fluid-quality.js:85",
+        "fluid-quality.js:91",
+        "fluid-quality.js:94",
+        "fluid-quality.js:101",
+        "fluid-quality.js:106",
+        "fluid-quality.js:108"
+      ]
+    },
+    {
+      "name": "tierRange",
+      "decides": "the class's start, floor and ceiling of level, in one record (classifyGpu)",
+      "scope": "load",
+      "valuesByClass": {
+        "desktop_high (Apple M, or no touch)": "start 0, floor 0, max 0, locked",
+        "desktop_igpu": "start 1, floor 1, max 2",
+        "mobile_low": "start 2, floor 2, max 2, locked",
+        "mobile_mid (PowerVR D)": "start 1, floor 1, max 2",
+        "tablet_high": "start 0, floor 0, max 1",
+        "mobile_mid (phone)": "start 0, floor 0, max 2",
+        "mobile_mid (tablet)": "start 0, floor 0, max 1"
+      },
+      "sites": 7,
+      "siteLines": [
+        "governor.js:125",
+        "governor.js:126",
+        "governor.js:127",
+        "governor.js:128",
+        "governor.js:129",
+        "governor.js:130",
+        "governor.js:131"
+      ]
+    },
+    {
+      "name": "floorTier",
+      "decides": "the class's best level, which rest and a switch of view return to (read at 518, 582, 600, 608, 627, 628)",
+      "scope": "load",
+      "valuesByClass": {
+        "desktop_high (Apple M, or no touch)": 0,
+        "desktop_igpu": 1,
+        "mobile_low": 2,
+        "mobile_mid (PowerVR D)": 1,
+        "tablet_high": 0,
+        "mobile_mid (phone)": 0,
+        "mobile_mid (tablet)": 0
+      },
+      "sites": 7,
+      "siteLines": [
+        "governor.js:125",
+        "governor.js:126",
+        "governor.js:127",
+        "governor.js:128",
+        "governor.js:129",
+        "governor.js:130",
+        "governor.js:131"
+      ]
+    },
+    {
+      "name": "maxTier",
+      "decides": "the class's ordinary worst level",
+      "scope": "load",
+      "valuesByClass": {
+        "desktop_high (Apple M, or no touch)": 0,
+        "desktop_igpu": 2,
+        "mobile_low": 2,
+        "mobile_mid (PowerVR D)": 2,
+        "tablet_high": 1,
+        "mobile_mid (phone)": 2,
+        "mobile_mid (tablet)": 1
+      },
+      "sites": 7,
+      "siteLines": [
+        "governor.js:125",
+        "governor.js:126",
+        "governor.js:127",
+        "governor.js:128",
+        "governor.js:129",
+        "governor.js:130",
+        "governor.js:131"
+      ]
+    },
+    {
+      "name": "extremeMaxTier",
+      "decides": "the worst level at 18% skips",
+      "scope": "load",
+      "valuesByClass": {
+        "desktop_high (Apple M, or no touch)": 0,
+        "desktop_igpu": 2,
+        "mobile_low": 2,
+        "mobile_mid (PowerVR D)": 2,
+        "tablet_high": 2,
+        "mobile_mid (phone)": 2,
+        "mobile_mid (tablet)": 2
+      },
+      "sites": 7,
+      "siteLines": [
+        "governor.js:125",
+        "governor.js:126",
+        "governor.js:127",
+        "governor.js:128",
+        "governor.js:129",
+        "governor.js:130",
+        "governor.js:131"
+      ]
+    },
+    {
+      "name": "nonFluidMaxTier",
+      "decides": "the worst level for a print that is neither Fluid nor Jets",
+      "scope": "load",
+      "valuesByClass": {
+        "desktop_high (Apple M, or no touch)": 0,
+        "desktop_igpu": 2,
+        "mobile_low": 2,
+        "mobile_mid (PowerVR D)": 1,
+        "tablet_high": 1,
+        "mobile_mid (phone)": 2,
+        "mobile_mid (tablet)": 1
+      },
+      "sites": 7,
+      "siteLines": [
+        "governor.js:125",
+        "governor.js:126",
+        "governor.js:127",
+        "governor.js:128",
+        "governor.js:129",
+        "governor.js:130",
+        "governor.js:131"
+      ]
+    },
+    {
+      "name": "governorLocked",
+      "decides": "whether the governor never acts on this class",
+      "scope": "load",
+      "valuesByClass": {
+        "desktop_high (Apple M, or no touch)": true,
+        "desktop_igpu": false,
+        "mobile_low": true,
+        "mobile_mid (PowerVR D)": false,
+        "tablet_high": false,
+        "mobile_mid (phone)": false,
+        "mobile_mid (tablet)": false
+      },
+      "sites": 7,
+      "siteLines": [
+        "governor.js:125",
+        "governor.js:126",
+        "governor.js:127",
+        "governor.js:128",
+        "governor.js:129",
+        "governor.js:130",
+        "governor.js:131"
+      ]
+    },
+    {
+      "name": "lockDrsTier0",
+      "decides": "never read: src/page-loop.js:1462 works the same thing out again from the class names",
+      "scope": "load",
+      "valuesByClass": {
+        "desktop_high (Apple M, or no touch)": true,
+        "desktop_igpu": false,
+        "mobile_low": false,
+        "mobile_mid (PowerVR D)": false,
+        "tablet_high": true,
+        "mobile_mid (phone)": false,
+        "mobile_mid (tablet)": false
+      },
+      "sites": 7,
+      "siteLines": [
+        "governor.js:125",
+        "governor.js:126",
+        "governor.js:127",
+        "governor.js:128",
+        "governor.js:129",
+        "governor.js:130",
+        "governor.js:131"
+      ]
+    },
+    {
+      "name": "pptSample",
+      "decides": "where and how the sharpness (pixels to a texel) is sampled",
+      "scope": "frame",
+      "sites": 7,
+      "siteLines": [
+        "fluid-quality.js:288",
+        "fluid-quality.js:325",
+        "fluid-quality.js:368",
+        "fluid-quality.js:397",
+        "fluid-quality.js:402",
+        "fluid-quality.js:459",
+        "fluid-quality.js:486"
+      ]
+    },
+    {
+      "name": "simGridRes",
+      "decides": "the flow grid's size (wantAdaptiveSimRes)",
+      "scope": "view",
+      "valuesByClass": {
+        "base": {
+          "phone": 128,
+          "other": 160
+        },
+        "sphere": "base",
+        "level 2 (bilinear or stepRate 2)": "base",
+        "rosette": {
+          "phone": 160,
+          "other": 256
+        },
+        "E in riemann": {
+          "phone": 160,
+          "other": 256
+        },
+        "E in proj, ring, logpolar": {
+          "phone": 160,
+          "other": 224
+        },
+        "H wide (klein and half-width >= 0.36, or >= 0.88)": {
+          "phone": 160,
+          "other": 224
+        }
+      },
+      "sites": 6,
+      "siteLines": [
+        "fluid-quality.js:52",
+        "fluid-quality.js:53",
+        "fluid-quality.js:54",
+        "fluid-quality.js:60",
+        "fluid-quality.js:63",
+        "fluid-quality.js:71"
+      ]
+    },
+    {
+      "name": "skipEvidence",
+      "decides": "which of the meter's counts the governor believes on this device",
+      "scope": "frame",
+      "valuesByClass": {
+        "shown frames reported (Chrome)": "gpuShownSkips over max(shown, frames)",
+        "handover, touch or iGPU": "max(skips, clockSkips) over frames",
+        "clock only, touch or iGPU": "clockSkips over frames",
+        "no shown frames, desktop without touch": "nothing: cannot step"
+      },
+      "sites": 4,
+      "siteLines": [
+        "governor.js:459",
+        "governor.js:464",
+        "governor.js:466",
+        "governor.js:486"
+      ]
+    },
+    {
+      "name": "tierCeiling",
+      "decides": "the worst level allowed in this frame (extreme or not, fluid or not)",
+      "scope": "frame",
+      "sites": 3,
+      "siteLines": [
+        "governor.js:492",
+        "governor.js:493",
+        "governor.js:575"
+      ]
+    },
+    {
+      "name": "pressureIters",
+      "decides": "fluid.pressureIters: the pressure solver's turns",
+      "scope": "level",
+      "valuesByClass": {
+        "level0": "base: 10 on a phone, 14 elsewhere (from the fluid engine)",
+        "level1": 6,
+        "level2": 5
+      },
+      "sites": 3,
+      "siteLines": [
+        "governor.js:137",
+        "governor.js:216",
+        "governor.js:141"
+      ]
+    },
+    {
+      "name": "sphereChildFrame",
+      "decides": "the sphere zoom child's basis, half-extent and scale",
+      "scope": "frame",
+      "sites": 3,
+      "siteLines": [
+        "fluid-quality.js:202",
+        "fluid-quality.js:231",
+        "fluid-quality.js:250"
+      ]
+    },
+    {
+      "name": "tierRestRecovery",
+      "decides": "the rule for the return to the best level at rest",
+      "scope": "event",
+      "sites": 2,
+      "siteLines": [
+        "governor.js:582",
+        "governor.js:602"
+      ]
+    },
+    {
+      "name": "gpuClass",
+      "decides": "the name of the class",
+      "scope": "load",
+      "sites": 2,
+      "siteLines": [
+        "governor.js:14",
+        "governor.js:674"
+      ]
+    },
+    {
+      "name": "isTouch",
+      "decides": "the touch test",
+      "scope": "load",
+      "sites": 2,
+      "siteLines": [
+        "governor.js:68",
+        "governor.js:121"
+      ]
+    },
+    {
+      "name": "highResTablet",
+      "decides": "the high-resolution tablet test",
+      "scope": "load",
+      "sites": 2,
+      "siteLines": [
+        "governor.js:71",
+        "governor.js:123"
+      ]
+    },
+    {
+      "name": "hypChildFrame",
+      "decides": "the hyperbolic zoom child's frame and half-extent",
+      "scope": "frame",
+      "sites": 2,
+      "siteLines": [
+        "fluid-quality.js:155",
+        "fluid-quality.js:187"
+      ]
+    },
+    {
+      "name": "tierReasonLabel",
+      "decides": "the reason given to the telemetry for a level",
+      "scope": "event",
+      "sites": 2,
+      "siteLines": [
+        "governor.js:172",
+        "governor.js:386"
+      ]
+    },
+    {
+      "name": "stepDownRate",
+      "decides": "the share of skipped frames that steps a level down",
+      "scope": "load",
+      "valuesByClass": {
+        "shown": 0.06,
+        "handover (touch)": 0.15,
+        "handover (desktop_igpu)": 0.06,
+        "clock": 0.06
+      },
+      "sites": 1,
+      "siteLines": [
+        "governor.js:491"
+      ]
+    },
+    {
+      "name": "tierStepDown",
+      "decides": "the rule for a step down and its latch",
+      "scope": "frame",
+      "sites": 1,
+      "siteLines": [
+        "governor.js:499"
+      ]
+    },
+    {
+      "name": "tierStepUp",
+      "decides": "the rule for a step back up in motion",
+      "scope": "frame",
+      "sites": 1,
+      "siteLines": [
+        "governor.js:518"
+      ]
+    },
+    {
+      "name": "tierSwitchReset",
+      "decides": "the return to the best level on a change of print or surface",
+      "scope": "view",
+      "sites": 1,
+      "siteLines": [
+        "governor.js:627"
+      ]
+    },
+    {
+      "name": "motionAnticipateTier",
+      "decides": "the level taken ahead of a hard motion",
+      "scope": "frame",
+      "valuesByClass": {
+        "touch, phone, desktop_igpu": "min(ceiling, 1)",
+        "desktop_high": "none"
+      },
+      "sites": 1,
+      "siteLines": [
+        "governor.js:578"
+      ]
+    },
+    {
+      "name": "learnedWorkloadTier",
+      "decides": "the level a view that was hard starts its motion at",
+      "scope": "event",
+      "sites": 1,
+      "siteLines": [
+        "governor.js:295"
+      ]
+    },
+    {
+      "name": "governorActive",
+      "decides": "whether any rule runs",
+      "scope": "frame",
+      "sites": 1,
+      "siteLines": [
+        "governor.js:413"
+      ]
+    },
+    {
+      "name": "isPhone",
+      "decides": "the phone test",
+      "scope": "load",
+      "sites": 1,
+      "siteLines": [
+        "governor.js:67"
+      ]
+    },
+    {
+      "name": "isIpad",
+      "decides": "the iPad test",
+      "scope": "load",
+      "sites": 1,
+      "siteLines": [
+        "governor.js:63"
+      ]
+    },
+    {
+      "name": "deviceFactsSource",
+      "decides": "whose detector is believed",
+      "scope": "load",
+      "sites": 1,
+      "siteLines": [
+        "governor.js:199"
+      ]
+    },
+    {
+      "name": "dyeAdvect",
+      "decides": "fluid.dyeAdvect",
+      "scope": "level",
+      "valuesByClass": {
+        "level0": "maccormack",
+        "level1": "semilag",
+        "level2": "semilag"
+      },
+      "sites": 1,
+      "siteLines": [
+        "governor.js:142"
+      ]
+    },
+    {
+      "name": "shutterTaps",
+      "decides": "fluid.shutterTaps",
+      "scope": "level",
+      "valuesByClass": {
+        "level0": 8,
+        "level1": 4,
+        "level2": 4
+      },
+      "sites": 1,
+      "siteLines": [
+        "governor.js:143"
+      ]
+    },
+    {
+      "name": "stepRate",
+      "decides": "fluid.stepRate (constant)",
+      "scope": "level",
+      "valuesByClass": {
+        "level0": 1,
+        "level1": 1,
+        "level2": 1
+      },
+      "sites": 1,
+      "siteLines": [
+        "governor.js:144"
+      ]
+    },
+    {
+      "name": "drsScale",
+      "decides": "fluid.drsScale (constant)",
+      "scope": "level",
+      "valuesByClass": {
+        "level0": 1,
+        "level1": 1,
+        "level2": 1
+      },
+      "sites": 1,
+      "siteLines": [
+        "governor.js:145"
+      ]
+    },
+    {
+      "name": "displayFilter",
+      "decides": "fluid.displayFilter",
+      "scope": "level",
+      "valuesByClass": {
+        "level0": "catmull",
+        "level1": "catmull",
+        "level2": "bilinear"
+      },
+      "sites": 1,
+      "siteLines": [
+        "governor.js:146"
+      ]
+    },
+    {
+      "name": "cuspCadence",
+      "decides": "fluid.cuspCadence",
+      "scope": "level",
+      "valuesByClass": {
+        "level0": "auto",
+        "level1": "half",
+        "level2": "zoom"
+      },
+      "sites": 1,
+      "siteLines": [
+        "governor.js:147"
+      ]
+    },
+    {
+      "name": "chainBlurPasses",
+      "decides": "chain.blurPasses (constant)",
+      "scope": "level",
+      "valuesByClass": {
+        "level0": 2,
+        "level1": 2,
+        "level2": 2
+      },
+      "sites": 1,
+      "siteLines": [
+        "governor.js:152"
+      ]
+    },
+    {
+      "name": "chainBlurTaps",
+      "decides": "chain.blurTaps",
+      "scope": "level",
+      "valuesByClass": {
+        "level0": 12,
+        "level1": 8,
+        "level2": 6
+      },
+      "sites": 1,
+      "siteLines": [
+        "governor.js:153"
+      ]
+    },
+    {
+      "name": "meshLod",
+      "decides": "gl3.meshLod",
+      "scope": "level",
+      "valuesByClass": {
+        "level0": "full",
+        "level1": "coarse",
+        "level2": "coarse"
+      },
+      "sites": 1,
+      "siteLines": [
+        "governor.js:154"
+      ]
+    },
+    {
+      "name": "gridResChartGroup",
+      "decides": "the group of wide flat charts",
+      "scope": "view",
+      "sites": 1,
+      "siteLines": [
+        "fluid-quality.js:43"
+      ]
+    },
+    {
+      "name": "brushChartBoost",
+      "decides": "the brush's size by chart",
+      "scope": "event",
+      "valuesByClass": {
+        "klein": 0.85,
+        "uhp": 0.92,
+        "peirce": 0.9,
+        "other": 1
+      },
+      "sites": 1,
+      "siteLines": [
+        "fluid-quality.js:520"
+      ]
+    },
+    {
+      "name": "childCascadeScale",
+      "decides": "the zoom child's synthetic eddies",
+      "scope": "frame",
+      "valuesByClass": {
+        "curl <= 12 (Jets)": 0,
+        "other": "up to 0.45 by curl"
+      },
+      "sites": 1,
+      "siteLines": [
+        "fluid-quality.js:568"
+      ]
+    },
+    {
+      "name": "tierOverride",
+      "decides": "a level held from the address or the debug bar",
+      "scope": "load",
+      "sites": 1,
+      "siteLines": [
+        "governor.js:81"
+      ]
+    },
+    {
+      "name": "knobPrecedence",
+      "decides": "forced over active over default",
+      "scope": "event",
+      "sites": 1,
+      "siteLines": [
+        "knobs.js:67"
+      ]
+    }
+  ],
+  "notes": [
+    "Read at commit df5c945 (main), from git, not from the working tree. Nothing was run but this script and two greps; no test, no build, no browser.",
+    "Census patterns: 84 matches in the group (device 70: governor.js 56, fluid-quality.js 14; chart 14, all in fluid-quality.js; print 0). knobs.js has none: it is the registry its header says it is.",
+    "Beside the census: 31 comparisons of a chart by number (chartId === n) in fluid-quality.js, all geometry; and the governor's decisions by level, by touch and by 'isFluid', which the three patterns do not see.",
+    "A site may cover several lines of one decision; 'lines' lists them and 'census' says how many pattern matches they hold.",
+    "DEAD: gpuProfile.lockDrsTier0 is set for every class and read nowhere in src/ (src/page-loop.js:1462 rebuilds it from the class names desktop_high and tablet_high).",
+    "DEAD: fluid.stepRate, fluid.drsScale and chain.blurPasses have the same value at all three levels of tierPreset; the engines' branches on stepRate === 2 answer only to a forced ?q=.",
+    "DEAD: noteMotion's ctx.playing and ctx.hardTier are never passed (src/page-loop.js:1478 passes workloadKey, hardMotion, isFluid): the two 'isSteadyPlay' guards (lines 568, 573) never fire and hardTier is always 1.",
+    "DEAD: tierPreset's own 'isPhone ? 10 : 14' (line 137) and fluid-quality's base sizes (lines 52, 83) are fallbacks for values the page always passes; governor.js:670 has a ternary whose two arms are the same.",
+    "DEAD on his devices: noteTouchActive (line 674) re-classifies on every pointer, and no device of his can change class by it.",
+    "DEAD in effect: snapshot().learnedMotionTier and .motionAnticipated are read by nothing but the governor and its test; opts.dyeOnly (fluid-quality.js:102) is false wherever src/fluid-loop.js sets it.",
+    "CONTRADICTION: two device detectors. detectGovernorDevice (governor.js:58) excepts the iPad from the phone test and counts it as touch by its user agent; detectDevice (src/fluid-gl-programs.js:26) does neither. The governor takes 'phone' from the second and 'not phone' from the first (src/page-fidelity.js:344).",
+    "CONTRADICTION: 'mobile_mid' names two profiles (PowerVR D: start 1, floor 1, pattern never below 1; the default: start 0, ceiling by phone or tablet). The lines outside governor.js that compare gpuClass with a name (22 of them in src/) cannot tell the two apart, and the fluid engine tests the renderer again for the PowerVR D.",
+    "CONTRADICTION: classifyGpu is called from four modules with four device records (governor.js; src/fluid-gl.js:1020 and 1028; src/fluid-sphere-gl.js:107; src/gl3.js:419). Only the governor follows touchActive and the caller's highResTablet.",
+    "CONTRADICTION: 'wide piece' is half-width 0.88 for the flow grid (fluid-quality.js:71) and 0.85 for the ink grid (line 109).",
+    "CONTRADICTION: fluid-quality.js calls itself the single source of the grid sizes; src/fluid-gl.js:858-915 wraps both functions in eleven more rules by class, level, chart, touch and window size, and line 846 replaces the level's display filter before asking.",
+    "CONTRADICTION: SPHERE_CHILD_PPT_THRESHOLD is 1.60 here and is used once, as Math.max(1.60, 1.85) (src/fluid-gl-render.js:769): the constant never decides.",
+    "CONTRADICTION with r7: the governor steps down in whatever frame its window trips, and returns to the floor at rest (noteRest), which is the switch at rest that r7's build 5 forbids. Its own rule of line 605 needs 4 s of rest, and the only caller asks once after 680 ms.",
+    "CONTRADICTION: the ceiling by print is min(extreme-or-max, nonFluidMax) in sample() and min(max, nonFluidMax) in noteMotion(); one tests !isFluid (default true), the other isFluid === false.",
+    "INCONSISTENT LABELS: the starting reason is 'init' for tablet_high and mobile_mid and a class name for the other three; a released level reads 'auto-reset' for mobile_mid and desktop_igpu and 'init' for tablet_high.",
+    "NOT TRIED: no caller outside these three files was inventoried (they are quoted only where they bear on a site here); no check of what a real device reports as its renderer; the unit tests were not run."
+  ]
+}

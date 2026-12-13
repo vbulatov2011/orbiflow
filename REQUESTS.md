@@ -9775,3 +9775,95 @@ accounting with webgl-memory and matrix multiplication with the existing helper.
 **Limits.** The input schedules were checked for coverage without running their frames. Mesh comparisons checked
 indices and counts. No projected-image verdict, new device telemetry, physical-device run or speedup claim.
 No library was added and no app behavior was changed.
+
+## Sun 13 Dec 2026, 12:06, typed in a session (six more messages by 14:21): the refactor begins, with no change of functionality
+
+> start the refactoring to simplify future work. The 706 places to decide how to draw frame is too much. It needs to
+> be centralized, and the contexting needs to be reduced significantly.
+
+Then, in the same session: *"Run this in ultracode for increased parallelism"* (12:08); *"I'm pausing all work on the
+session while refactors land, continue refactoring this to make the code much simpler, make the future changes more
+modular, and fix my performance issues. Make use of suggestions found above"* (12:10); *"M5 is available for batch
+work"* (12:12); and at 13:07, after the session had begun on some of the performance fixes beside the refactor:
+
+> Now that the main purpose of this session is to do a major refactoring so that the future changes are easier to do.
+> Major refactoring to simplify the logic; it said that there's 700 checks on what device it is, spread over the
+> database. You need to meet the code base much, much simpler centralized so that work on— So that the work on
+> performance can be done much easier. Both performance work and the telemetry logging. […] the main focus here is to
+> refactor things without changing functionality.
+
+> The focus here is to refactor things for performance without changing functionality. Anything that can be done
+> after refactoring should be put away, should be paused. For now, just focus on the major refactoring steps here.
+
+At 13:13: *"In the process, feel free to simplify the testing: the test set has grown significantly, some of it may be
+testing functionality that's no longer needed, and maybe the test can be consolidated. I want testing to be more
+modular so that I can do more work while running a smaller part of the test suite."* At 14:10, after he had moved the
+session to another account and machine: *"continue this session, the focus is on the refactoring, feature work will
+come later"*; and at 14:21: *"make sure you leave things in nice state before Fable limit runs out (it's 40% now)"*.
+
+**How they were read.** "Contexting": what a change has to hold in its head, and what a module is handed (the page's
+loop takes 107 pieces of the page's state; `disc.draw` 35 options). "Pausing all work": the other sessions stop while
+this one owns the frame path, which answers the first question under "His to decide" of the entry of 10:46 (their
+branches end in commits named "paused at his word"; the Hub's Log has each one's notes). "Fix my performance issues"
+(12:10) was taken as a second job beside the refactor for an hour, and his word of 13:07 put that right: the fixes
+wait, and nothing the page does may change.
+
+**The class.** Not one module: every place where the source asks which print, which chart or which device it is
+(706 by the morning's count; ten readers then found 1,102 sites that decide something, 493 of them policy), the way
+those decisions are proven unchanged when they move, what a module of the page is handed, how the meters and an
+episode are told what was drawn, and the test suite itself (262 unit files and 215 browser sections).
+
+**Built, and on main.**
+
+- **The hand-over: [`docs/reports/refactor/`](docs/reports/refactor/README.md).** What he asked, the idea, the proofs
+  with their commands, a table of the thirteen steps with where each stands, and how a later session goes on. With it
+  the levers' spec (`design/levers-spec.md`: step 0, then seven lanes side by side), the take-outs' plan
+  (`take-outs/lanes.md`: twenty lanes, about 8,400 lines, every item read against main), the proposals written so far
+  and the ten inventories of the decision sites.
+- **The census and its ratchet** (`tools/by-case.mjs`, `test/by-case.test.js`): the places in `src/` that ask which
+  print, chart or device it is, by file; a file may not hold more than `test/by-case-baseline.json` allows, and the
+  plan's own files (`src/plan-*.js`, `src/device-profile.js`) are judged against no one. 706 at df5c945; the engines
+  hold 678 now.
+- **One device profile** (`src/device-profile.js`): the fluid's detector, the governor's, the reading of the card's
+  name and the classifier, word for word, in one module; `src/governor.js` and `src/fluid-gl-programs.js` give them out
+  under the names they had. Held to copies of the old functions over 13,720 browsers and 12 renderer names; its
+  reviewer ran the real old modules against the new over 160,000 random browsers: none differs. Its head lists the
+  201 places in 21 modules that ask the device, by the form they are written in, and the three cases where the two
+  detectors part (all an iPad's), kept as they are.
+- **Golden frames** (`tools/golden-frames.mjs`): cells played on a stepped clock in headless Chrome, every frame
+  kept; `--against <commit>` builds that commit and the tree and compares. The full set (382 cells, 25,488 frames)
+  recorded twice on the M5 is the same in every pixel. Used on this landing: the sample in each of the four classes
+  (desktop, tablet, phone, phone-low), 36 cells and 2,442 frames each, main against the tree: no frame differs.
+- **Put away, at his word:** [`docs/reports/fixes-that-wait/`](docs/reports/fixes-that-wait/README.md), the 78
+  performance and meter fixes six readers ranked that morning, with the session's own probes (791c7f8); the four fix
+  lanes that had begun were stopped with nothing committed, and their claims on the board let go.
+- A mend of main's own gate on the way (e5c5ecf): two unit tests had failed since 12:18, when two sessions' landings
+  met (`test/served-build.test.js`'s fixture now stands in for every module `tools/check.mjs` imports at its top).
+
+**Beside it.** Another session of his reviewed this one that afternoon (the entry of "What to refactor and what to reuse",
+just above; `docs/reports/refactor-and-reuse/`): its finding that the GL tape's first sample of cells reached 59% of the
+valid pairs of its inputs went into that lane's brief, and its advice on a registry of browser sections into the tests'.
+
+**In flight, on branches** (the hand-over's table has each): the pattern's frame plan (every condition of `draw2` as
+pure stages of `src/plan-pattern.js`, its twin passing), step 0 of the levers, the GL tape; the designs for telemetry
+and the meters, the page's state and the painters; the inventory of the tests.
+
+**Checks.** On the M5 (Node 26, Chrome for Testing), at 7c72383, whose `src/`, `tools/` and `test/` are this landing's (main's
+3f82262 has added two documents since): the unit suite, 2,811 of 2,814 (the two that fail are `tools/jerk-daily`'s lab
+tests that look for the mini's timeout command, as on main); golden frames against main 791c7f8, the sample in each of
+the four classes, as above; the whole browser ratchet, 2,721 checks in 220 sections with six workers while the machine
+stood at a load of 27 to 35: 33 fail that `test/check-baseline.json` names, and one that it does not ("as WebKit the
+meter has as many looks as it has as Chromium, but for the last": 67 looks for 70 on the Weave in the disc), which then
+passed alone twice on this tree and twice on main's own: a count of timed looks, taken under that load.
+
+**Nothing to look at.** The page must be as it was on every device: that is the proof. What a mistake would look
+like: a picture, a count or a quality word that differs from the build before on the same view.
+
+**Found on the way, and left** (in `docs/reports/fixes-that-wait/` and the reviewers' notes): the device is asked in
+ten more places through neither detector (`src/disc.js` twice by two rules for one draw, `src/page.js`,
+`src/page-ui-input.js`, `src/vsync.js`); the two detectors part on an iPad in a narrow window, with a mouse, or with a
+small texture limit; `lockDrsTier0` is set and never read.
+
+**Not tried.** Nothing ran on his iPads or phones, in WebKit or in Safari: golden frames are Chromium with a card that
+says a class's name, each class at the level it starts at. The whole ratchet was run on the M5 only. The reviews of
+the census and of golden frames (how many kinds of mistake each catches) were still running when this landed.

@@ -1,0 +1,2489 @@
+{
+  "group": "fluid-gl",
+  "files": [
+    "src/fluid-gl.js"
+  ],
+  "commit": "df5c945",
+  "census": {
+    "matches": {
+      "print": 0,
+      "device": 120,
+      "chart": 11
+    },
+    "inSites": {
+      "print": 0,
+      "device": 102,
+      "chart": 11
+    },
+    "inPlumbing": {
+      "print": 0,
+      "device": 18,
+      "chart": 0
+    },
+    "linesWithMatch": 66
+  },
+  "counts": {
+    "sites": 57,
+    "sitesCensus": 43,
+    "sitesBeyondCensus": 14,
+    "byNature": {
+      "policy": 47,
+      "capability": 8,
+      "meter": 2
+    },
+    "plumbing": 37
+  },
+  "sites": [
+    {
+      "file": "src/fluid-gl.js",
+      "line": 89,
+      "lines": [
+        89
+      ],
+      "expr": "BASE_SIM_RES = isPhone ? 128 : 160",
+      "decides": "the flow grid's base size (cells a side) for flat and hyperbolic pieces",
+      "when": "load",
+      "inputs": [
+        "device.isPhone"
+      ],
+      "nature": "policy",
+      "lever": "baseSimRes",
+      "predicate": "isPhone",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 91,
+      "lines": [
+        91
+      ],
+      "expr": "DYE_RES_FLAT = isPhone ? 256 : 512",
+      "decides": "the ink grid's base size",
+      "when": "load",
+      "inputs": [
+        "device.isPhone"
+      ],
+      "nature": "policy",
+      "lever": "baseDyeRes",
+      "predicate": "isPhone",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 93,
+      "lines": [
+        93
+      ],
+      "expr": "SPHERE_SIM_FACE_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP",
+      "decides": "the sphere's flow grid, cells a cube face (used here only for the numbers reported before the sphere engine exists)",
+      "when": "load",
+      "inputs": [
+        "device.isPhone"
+      ],
+      "nature": "policy",
+      "lever": "sphereSimFaceRes",
+      "predicate": "isPhone",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 94,
+      "lines": [
+        94
+      ],
+      "expr": "SPHERE_DYE_FACE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP",
+      "decides": "the sphere's ink grid, texels a cube face (reported numbers only, as line 93)",
+      "when": "load",
+      "inputs": [
+        "device.isPhone"
+      ],
+      "nature": "policy",
+      "lever": "sphereDyeFaceRes",
+      "predicate": "isPhone",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 95,
+      "lines": [
+        95
+      ],
+      "expr": "PRESSURE_ITERS = isPhone ? 10 : 14",
+      "decides": "the pressure solver's turns a step, before the tier's cap (fluid-gl-step.js)",
+      "when": "load",
+      "inputs": [
+        "device.isPhone"
+      ],
+      "nature": "policy",
+      "lever": "pressureIters",
+      "predicate": "isPhone",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 96,
+      "lines": [
+        96
+      ],
+      "expr": "MAX_FOLD_STEPS = isPhone ? 28 : 40",
+      "decides": "how many reflections the fold into the domain may take (the fold LUT, the sparks, the cusp solver)",
+      "when": "load",
+      "inputs": [
+        "device.isPhone"
+      ],
+      "nature": "policy",
+      "lever": "maxFoldSteps",
+      "predicate": "isPhone",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 184,
+      "lines": [
+        184
+      ],
+      "expr": "gpuClass = opts.gpuClass ? opts.gpuClass : (isTouch ? 'mobile_mid' : 'desktop_high')",
+      "decides": "the device class assumed until the GL context has been read: the caller's, else mobile_mid on touch and desktop_high otherwise",
+      "when": "load",
+      "inputs": [
+        "opts.gpuClass (tests only: the page passes none)",
+        "device.isTouch"
+      ],
+      "nature": "capability",
+      "lever": "gpuClass",
+      "predicate": "",
+      "censusMatches": {
+        "print": 0,
+        "device": 5,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 252,
+      "lines": [
+        252
+      ],
+      "expr": "pressureIters: isSphere ? (sphereGL ? sphereGL.pressureIters : (isPhone ? 12 : 14)) : PRESSURE_ITERS",
+      "decides": "the solver turns stats() reports for a sphere whose engine is not made yet: a second copy of fluid-sphere-gl.js's number",
+      "when": "event: stats() is read",
+      "inputs": [
+        "device.isPhone",
+        "domain.kind",
+        "sphereGL"
+      ],
+      "nature": "meter",
+      "lever": "pressureIters",
+      "predicate": "isPhone",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 389,
+      "lines": [
+        389
+      ],
+      "expr": "let glGpuClass = 'desktop_high'",
+      "decides": "the second class variable's value until the context is read: desktop_high on every device (line 184 says mobile_mid on touch for the first)",
+      "when": "load",
+      "inputs": [],
+      "nature": "capability",
+      "lever": "gpuClass",
+      "predicate": "",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 822,
+      "lines": [
+        818,
+        819,
+        820,
+        821,
+        822
+      ],
+      "expr": "isWideEuclidPlane(domain) = max(|e1|,|e2|) >= 2.5 || min(lastCanvasW, lastCanvasH) >= 900",
+      "decides": "whether a wallpaper's cell or the picture is wide enough to want finer grids",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "domain.e1",
+        "domain.e2",
+        "canvas px"
+      ],
+      "nature": "policy",
+      "lever": "simRes, dyeRes",
+      "predicate": "isWideEuclidPlane",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 835,
+      "lines": [
+        835,
+        836,
+        837
+      ],
+      "expr": "dprGuess = min(2, window.devicePixelRatio)",
+      "decides": "the canvas size guessed before the first render, for the grid sizes of the first piece: device pixels, at most 2 a CSS px",
+      "when": "view: setDomain before any render",
+      "inputs": [
+        "window.devicePixelRatio",
+        "overlay canvas size"
+      ],
+      "nature": "policy",
+      "lever": "seedDprCap",
+      "predicate": "",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 847,
+      "lines": [
+        846,
+        847,
+        848,
+        849
+      ],
+      "expr": "(flag('perf.governor') === true && stepRate !== 2 && gpuClass !== 'mobile_low' && glGpuClass !== 'mobile_low') ? 'catmull' : readKnob('fluid.displayFilter')",
+      "decides": "which display filter the grid sizes are chosen for: always the sharp one unless the class is mobile_low",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "flag perf.governor",
+        "knob fluid.stepRate",
+        "gpuClass",
+        "glGpuClass",
+        "knob fluid.displayFilter (set by the tier)"
+      ],
+      "nature": "policy",
+      "lever": "displayFilter",
+      "predicate": "mobileLowUnderGovernor (negated)",
+      "censusMatches": {
+        "print": 0,
+        "device": 3,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 856,
+      "lines": [
+        856
+      ],
+      "expr": "fullGrids = (tier) => tier <= (gpuClass === 'desktop_high' ? 0 : 1)",
+      "decides": "up to which quality tier the grids keep their full size: tier 0 on desktop_high, tier 1 on every other class",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "gpuClass",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "fullGridsMaxTier",
+      "predicate": "fullGrids",
+      "censusMatches": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 862,
+      "lines": [
+        862
+      ],
+      "expr": "if (!domain || displayFilter === 'bilinear' || stepRate === 2 || isPhone || !fullGrids(lastRenderTier)) return baseSim",
+      "decides": "no finer flow grid on a phone, at a lowered tier, or under the cheap filter or half step rate",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "device.isPhone",
+        "lastRenderTier",
+        "gpuClass (through fullGrids)",
+        "displayFilter",
+        "knob fluid.stepRate"
+      ],
+      "nature": "policy",
+      "lever": "simRes",
+      "predicate": "isPhone; fullGrids; loweredLevel",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 864,
+      "lines": [
+        863,
+        864
+      ],
+      "expr": "domain.kind === 'H' && domain.colorSym: if (!isTouch && gpuClass === 'desktop_high') return max(256, baseSim)",
+      "decides": "the flow grid of a colour-symmetric hyperbolic piece on a desktop: 256",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "domain.kind",
+        "domain.colorSym",
+        "device.isTouch",
+        "gpuClass"
+      ],
+      "nature": "policy",
+      "lever": "simRes",
+      "predicate": "desktopHighNoTouch",
+      "censusMatches": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 865,
+      "lines": [
+        865
+      ],
+      "expr": "…colorSym: if (gpuClass === 'tablet_high') return max(192, baseSim)",
+      "decides": "the same on the strongest tablets: 192",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "domain.kind",
+        "domain.colorSym",
+        "gpuClass"
+      ],
+      "nature": "policy",
+      "lever": "simRes",
+      "predicate": "tabletHighOnly",
+      "censusMatches": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 867,
+      "lines": [
+        867,
+        868,
+        869,
+        870
+      ],
+      "expr": "domain.kind === 'E' && !frieze && !rosette && chart === 'plane': if (!isTouch && gpuClass === 'desktop_high') return max(isWideEuclidPlane ? 448 : 256, baseSim)",
+      "decides": "the flow grid of a wallpaper in the plane chart on a desktop: 256, or 448 when wide",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "domain.kind",
+        "domain.frieze",
+        "domain.rosette",
+        "chart",
+        "device.isTouch",
+        "gpuClass",
+        "isWideEuclidPlane"
+      ],
+      "nature": "policy",
+      "lever": "simRes",
+      "predicate": "wallpaperInPlane; desktopHighNoTouch; isWideEuclidPlane",
+      "censusMatches": {
+        "print": 0,
+        "device": 2,
+        "chart": 1
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 871,
+      "lines": [
+        871,
+        872,
+        873
+      ],
+      "expr": "…chart === 'plane': if (gpuClass === 'tablet_high' && isWideEuclidPlane(domain)) return max(224, baseSim)",
+      "decides": "the same on the strongest tablets when wide: 224",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "domain",
+        "chart",
+        "gpuClass",
+        "isWideEuclidPlane"
+      ],
+      "nature": "policy",
+      "lever": "simRes",
+      "predicate": "wallpaperInPlane; tabletHighOnly; isWideEuclidPlane",
+      "censusMatches": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 884,
+      "lines": [
+        884
+      ],
+      "expr": "if (!domain || displayFilter === 'bilinear' || stepRate === 2) return base",
+      "decides": "no finer ink grid under the cheap filter or half step rate (unlike line 862, a phone and a lowered tier pass on)",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "displayFilter (line 847)",
+        "knob fluid.stepRate"
+      ],
+      "nature": "policy",
+      "lever": "dyeRes",
+      "predicate": "loweredLevel",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 889,
+      "lines": [
+        888,
+        889,
+        890,
+        891
+      ],
+      "expr": "domain.rosette && !isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0 && min(canvasW, canvasH) >= 1800 → max(1536, base)",
+      "decides": "a rosette's ink grid in a large desktop window at the full tier: 1536",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "domain.rosette",
+        "device.isPhone",
+        "device.isTouch",
+        "gpuClass",
+        "tier",
+        "canvas px"
+      ],
+      "nature": "policy",
+      "lever": "dyeRes",
+      "predicate": "desktopHighNoTouch; desktopHighAtFullTier",
+      "censusMatches": {
+        "print": 0,
+        "device": 3,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 894,
+      "lines": [
+        892,
+        893,
+        894,
+        895,
+        896
+      ],
+      "expr": "domain.kind === 'H' && domain.colorSym && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high') && fullGrids(tier) → max(1024, base)",
+      "decides": "a colour-symmetric hyperbolic piece's ink grid on the two strong classes: 1024",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "domain.kind",
+        "domain.colorSym",
+        "device.isPhone",
+        "gpuClass",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "dyeRes",
+      "predicate": "highClassNotPhone; fullGrids",
+      "censusMatches": {
+        "print": 0,
+        "device": 5,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 898,
+      "lines": [
+        897,
+        898,
+        899,
+        900,
+        901
+      ],
+      "expr": "((H && ((chart === 'uhp' && canvas >= 1200x1000) || (chart === 'disc' && ((dyeOnly && min >= 1000) || canvas >= 2500x1900)))) || (E && frieze && chart === 'ring' && canvas >= 1200x1000)) && !isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0 → max(1024, base)",
+      "decides": "the ink grid in a large desktop window at the full tier: 1024 for the half-plane, for the disc (sooner under dye-only), and for a frieze in the ring chart",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "domain.kind",
+        "domain.frieze",
+        "chart",
+        "dyeOnly",
+        "canvas px",
+        "device.isPhone",
+        "device.isTouch",
+        "gpuClass",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "dyeRes",
+      "predicate": "hUhp; hDisc; friezeRing; desktopHighNoTouch; desktopHighAtFullTier",
+      "censusMatches": {
+        "print": 0,
+        "device": 3,
+        "chart": 3
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 903,
+      "lines": [
+        902,
+        903,
+        904,
+        905
+      ],
+      "expr": "domain.kind === 'H' && chart === 'disc' && !isPhone && isTouch && tier <= 1 && min(canvas) >= 950 && max(domHx, domHy) >= 0.55 → max(1024, base)",
+      "decides": "the ink grid of a wide hyperbolic piece in the disc on any tablet, at tiers 0 and 1: 1024",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "domain.kind",
+        "chart",
+        "device.isPhone",
+        "device.isTouch",
+        "tier",
+        "canvas px",
+        "domain box half-widths"
+      ],
+      "nature": "policy",
+      "lever": "dyeRes",
+      "predicate": "hDisc; tabletLike",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 1
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 906,
+      "lines": [
+        906
+      ],
+      "expr": "domain.kind === 'H' && chart === 'klein' && isPhone && fullGrids(tier) → max(512, base)",
+      "decides": "the ink grid in the Klein chart on a phone: 512",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "domain.kind",
+        "chart",
+        "device.isPhone",
+        "gpuClass",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "dyeRes",
+      "predicate": "hKlein; isPhone; fullGrids",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 1
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 908,
+      "lines": [
+        907,
+        908,
+        909,
+        910,
+        911
+      ],
+      "expr": "domain.kind === 'E' && !frieze && !rosette && chart === 'plane' && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high') && tier <= 1 && isWideEuclidPlane(domain) → max(1024, base)",
+      "decides": "a wide wallpaper's ink grid in the plane chart on the two strong classes, at tiers 0 and 1: 1024",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "domain",
+        "chart",
+        "device.isPhone",
+        "gpuClass",
+        "tier",
+        "isWideEuclidPlane"
+      ],
+      "nature": "policy",
+      "lever": "dyeRes",
+      "predicate": "wallpaperInPlane; highClassNotPhone; isWideEuclidPlane",
+      "censusMatches": {
+        "print": 0,
+        "device": 5,
+        "chart": 1
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 912,
+      "lines": [
+        391,
+        912,
+        913,
+        914
+      ],
+      "expr": "if (isPowerVrD() && !dyeOnlyNow) return min(base, domain.kind === 'E' ? (domain.rosette ? 512 : 256) : 384)",
+      "decides": "a ceiling on the ink grid for PowerVR D-Series GPUs: 256 flat, 512 rosette, 384 hyperbolic (reached only when no rule above has returned)",
+      "when": "view and frame: at setDomain, and in every render that is not zooming or moving (deferGridResizeMotion, line 1897)",
+      "inputs": [
+        "GL renderer string",
+        "dyeOnly",
+        "domain.kind",
+        "domain.rosette"
+      ],
+      "nature": "capability",
+      "lever": "dyeResCap",
+      "predicate": "isPowerVrD",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1019,
+      "lines": [
+        1019,
+        1020,
+        1021
+      ],
+      "expr": "if (!(opts && opts.gpuClass)) gpuClass = classifyGpu(rendererNow, { isPhone, isTouch, maxTextureSize }).gpuClass",
+      "decides": "the device class, from the renderer string, the phone and touch bits and the largest texture (governor.js), unless a caller named one",
+      "when": "load: GL init, and again when a lost context comes back",
+      "inputs": [
+        "GL renderer string",
+        "device.isPhone",
+        "device.isTouch",
+        "MAX_TEXTURE_SIZE",
+        "opts.gpuClass"
+      ],
+      "nature": "capability",
+      "lever": "gpuClass",
+      "predicate": "",
+      "censusMatches": {
+        "print": 0,
+        "device": 4,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1028,
+      "lines": [
+        1028
+      ],
+      "expr": "glGpuClass = classifyGpu(rendererNow, { isPhone, isTouch, maxTextureSize }).gpuClass",
+      "decides": "the same classification a second time, into a second variable that ignores the caller's override",
+      "when": "load: GL init",
+      "inputs": [
+        "GL renderer string",
+        "device.isPhone",
+        "device.isTouch",
+        "MAX_TEXTURE_SIZE"
+      ],
+      "nature": "capability",
+      "lever": "gpuClass",
+      "predicate": "",
+      "censusMatches": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1026,
+      "lines": [
+        392,
+        459,
+        520,
+        527,
+        553,
+        601,
+        613,
+        620,
+        1026,
+        1027,
+        1118,
+        1660
+      ],
+      "expr": "hasParallelCompile = !!(KHR_parallel_shader_compile …)",
+      "decides": "how programs are made: staged and polled a few a frame, with the other geometry's put off, or compiled at once in one batch",
+      "when": "load, then frame (the warm steps)",
+      "inputs": [
+        "GL extension KHR_parallel_shader_compile"
+      ],
+      "nature": "capability",
+      "lever": "programCompileMode",
+      "predicate": "hasParallelCompile",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1031,
+      "lines": [
+        633,
+        644,
+        1031,
+        1032,
+        1033,
+        1034,
+        1035,
+        1036,
+        1037,
+        1041,
+        1044,
+        1045,
+        1046,
+        1051,
+        1054,
+        1055,
+        1057
+      ],
+      "expr": "rgba16f ? RGBA16F : RGBA8; rg16f ? RG16F : dyeFmt; r16f ? R16F : velFmt; rgba32fNearest ? RGBA32F : rgba16fNearest ? RGBA16F : RGBA8; displayUvFmt; displayUvCuspFmt; srgbFboCap ? SRGB8_ALPHA8 : RGBA8",
+      "decides": "the texture formats of the ink, the flow, the scalars, the fold table, the cached display coordinates and the shutter's pictures, each by what the GPU will render to",
+      "when": "load: GL init",
+      "inputs": [
+        "probeFormat results"
+      ],
+      "nature": "capability",
+      "lever": "textureFormats",
+      "predicate": "",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1136,
+      "lines": [
+        1136,
+        1137
+      ],
+      "expr": "skipLowExtras = (gpuClass === 'mobile_low' || glGpuClass === 'mobile_low') && flag('perf.governor') === true; if (flag('fluid.bloom') && !skipLowExtras) ensureBloomPass()",
+      "decides": "the bloom pass is not made ahead on mobile_low (and never ahead at all where programs compile at once: the line is inside the parallel-compile branch)",
+      "when": "view: the first flat or hyperbolic piece",
+      "inputs": [
+        "gpuClass",
+        "glGpuClass",
+        "flag perf.governor",
+        "flag fluid.bloom",
+        "hasParallelCompile"
+      ],
+      "nature": "policy",
+      "lever": "bloomPrewarm",
+      "predicate": "mobileLowUnderGovernor",
+      "censusMatches": {
+        "print": 0,
+        "device": 3,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1144,
+      "lines": [
+        1144,
+        1145,
+        1146,
+        1147,
+        1157,
+        1158,
+        1159
+      ],
+      "expr": "skipSparks = (gpuClass === 'mobile_low' || glGpuClass === 'mobile_low') && flag('perf.governor') === true",
+      "decides": "no sparks and specks at all on mobile_low: neither their programs nor their textures are made",
+      "when": "view: the first flat or hyperbolic piece",
+      "inputs": [
+        "gpuClass",
+        "glGpuClass",
+        "flag perf.governor"
+      ],
+      "nature": "policy",
+      "lever": "sparksEnabled",
+      "predicate": "mobileLowUnderGovernor",
+      "censusMatches": {
+        "print": 0,
+        "device": 3,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1223,
+      "lines": [
+        1223,
+        1267
+      ],
+      "expr": "childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch) ? desktopRes : undefined   // desktopRes: 2048 flat (line 1267), wantDeskHypRes hyperbolic",
+      "decides": "the finer ink window's size on a desktop: 2048 flat, 2560 hyperbolic; every other device takes the window engine's own default",
+      "when": "event: the first zoom that opens a window",
+      "inputs": [
+        "glGpuClass",
+        "device.isPhone",
+        "device.isTouch"
+      ],
+      "nature": "policy",
+      "lever": "zoomChildDyeRes",
+      "predicate": "desktopHighNoTouch",
+      "censusMatches": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1230,
+      "lines": [
+        1230
+      ],
+      "expr": "wantDeskHypRes = (glMaxTextureSize >= 256 && glMaxTextureSize < 2560) ? glMaxTextureSize : 2560",
+      "decides": "the hyperbolic window's 2560 texels brought down to the GPU's largest texture",
+      "when": "event: the first hyperbolic zoom",
+      "inputs": [
+        "MAX_TEXTURE_SIZE"
+      ],
+      "nature": "capability",
+      "lever": "zoomChildDyeRes",
+      "predicate": "",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1231,
+      "lines": [
+        1231,
+        1238
+      ],
+      "expr": "tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch); tabletHigh ? { tabletHigh: true, gpuClass: glGpuClass, simRes: 144 } : { gpuClass: glGpuClass }",
+      "decides": "the hyperbolic window's flow grid on any tablet: 144 (the window engine has the same 144 by the same bit, fluid-hyp-zoom-gl.js line 500)",
+      "when": "event: the first hyperbolic zoom",
+      "inputs": [
+        "device.isPhone",
+        "device.isTouch",
+        "glGpuClass"
+      ],
+      "nature": "policy",
+      "lever": "zoomChildSimRes",
+      "predicate": "tabletLike",
+      "censusMatches": {
+        "print": 0,
+        "device": 4,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1244,
+      "lines": [
+        1244,
+        1245,
+        1246,
+        1247,
+        1248
+      ],
+      "expr": "tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch); childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch) ? 1280 : (tabletHigh ? 768 : undefined); simRes: tabletHigh ? 128 : default",
+      "decides": "the sphere window's grids: ink 1280 on a desktop, 768 on a tablet, the engine's default on a phone; flow 128 on a tablet",
+      "when": "event: the first zoom on a sphere",
+      "inputs": [
+        "device.isPhone",
+        "device.isTouch",
+        "glGpuClass"
+      ],
+      "nature": "policy",
+      "lever": "zoomChildDyeRes, zoomChildSimRes",
+      "predicate": "tabletLike; desktopHighNoTouch",
+      "censusMatches": {
+        "print": 0,
+        "device": 4,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1349,
+      "lines": [
+        1346,
+        1347,
+        1348,
+        1349
+      ],
+      "expr": "playing || painting → false; else activeMovingTouch = !!(isTouch && optsObj.movingTouch)",
+      "decides": "whether a finger is moving the picture: only on a touch device, never under Play or the brush",
+      "when": "frame (render and step)",
+      "inputs": [
+        "device.isTouch",
+        "args.movingTouch",
+        "args.playing",
+        "args.painting"
+      ],
+      "nature": "policy",
+      "lever": "movingTouchActive",
+      "predicate": "movingTouchOnTouch; playOrPaint",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1355,
+      "lines": [
+        1355,
+        1356,
+        1357,
+        1358,
+        1363,
+        1366,
+        1368
+      ],
+      "expr": "if ((glGpuClass !== 'desktop_high' && glGpuClass !== 'tablet_high') || isPhone) gpuHot = false; else hot when gpuMs > 13.0 || queueMs > 14.5, cool after 30 frames under 10.5 and 10.0",
+      "decides": "whether the GPU counts as hot (which halves the cusps' cadence and lets the step's surrogate in): only the two strong classes are ever watched",
+      "when": "frame: after every render",
+      "inputs": [
+        "glGpuClass",
+        "device.isPhone",
+        "gpuMonitor gpuMs and gpuQueueMs"
+      ],
+      "nature": "meter",
+      "lever": "gpuHotEligible",
+      "predicate": "highClassNotPhone (negated)",
+      "censusMatches": {
+        "print": 0,
+        "device": 3,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1467,
+      "lines": [
+        1467,
+        1468,
+        1471,
+        1479,
+        1480,
+        1483,
+        1484,
+        1489,
+        1491,
+        1492
+      ],
+      "expr": "if (stepRate > 1 || governorOn) { … if (governorOn) drsScale = 1.0; return; } … if (isMobile) { 8 frames over 18.5 ms → 0.75 then 0.62; 30 fast frames → back }",
+      "decides": "the engine's own dynamic resolution scale: touch devices only, and only with the governor off (with it on, the default, the scale is held at 1)",
+      "when": "frame: every step",
+      "inputs": [
+        "flag perf.governor",
+        "knob fluid.stepRate",
+        "device.isTouch (as isMobile)",
+        "frame time"
+      ],
+      "nature": "policy",
+      "lever": "drsScale",
+      "predicate": "governorOn",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1717,
+      "lines": [
+        1717,
+        1718
+      ],
+      "expr": "lowTier = readKnob('fluid.stepRate') === 2 || readKnob('fluid.displayFilter') === 'bilinear'",
+      "decides": "whether a sphere opens with its low-tier setup",
+      "when": "view: setDomain on a sphere",
+      "inputs": [
+        "knob fluid.stepRate",
+        "knob fluid.displayFilter (tier 2 sets bilinear)"
+      ],
+      "nature": "policy",
+      "lever": "sphereLowTier",
+      "predicate": "loweredLevel",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1838,
+      "lines": [
+        1832,
+        1833,
+        1834,
+        1838,
+        1839,
+        1840
+      ],
+      "expr": "keepSharpStatic = flag('perf.governor') === true && gpuClassNow !== 'mobile_low' && !filterForced; kFilter = args.displayFilter || (keepSharpStatic ? 'catmull' : rawFilterKnob); useBilinear = kFilter === 'bilinear'",
+      "decides": "the display filter of the picture at rest: always the sharp one unless the class is mobile_low or the filter was forced",
+      "when": "frame",
+      "inputs": [
+        "flag perf.governor",
+        "gpuClassNow",
+        "knob fluid.displayFilter and whether it is forced",
+        "args.displayFilter"
+      ],
+      "nature": "policy",
+      "lever": "displayFilter",
+      "predicate": "mobileLowUnderGovernor (negated)",
+      "censusMatches": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1846,
+      "lines": [
+        1846,
+        1848,
+        1849,
+        1850,
+        1851,
+        1852
+      ],
+      "expr": "maxArea = resolveMaxRenderArea(gpuClassNow, tierR, { renderer }); areaScale = rawArea > maxArea ? sqrt(maxArea / rawArea) : 1; effDpr = dpr * areaScale * activeDrs",
+      "decides": "the picture's size in device pixels: the class's and tier's pixel budget (the table is in fluid-gl-programs.js), times the resolution scale",
+      "when": "frame",
+      "inputs": [
+        "gpuClassNow",
+        "tier",
+        "GL renderer string",
+        "W, H, dpr",
+        "drsScale or its override"
+      ],
+      "nature": "policy",
+      "lever": "maxRenderArea",
+      "predicate": "",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1896,
+      "lines": [
+        1896
+      ],
+      "expr": "fastTouchShut = !playOrPaintR && !isPhone && isTouch && (activeMovingTouch || mAlphaR >= 0.40)",
+      "decides": "whether a tablet is in fast motion: 6 shutter taps instead of 8 here, and shorter blur passes in fluid-gl-render.js",
+      "when": "frame",
+      "inputs": [
+        "args.playing",
+        "args.painting",
+        "device.isPhone",
+        "device.isTouch",
+        "activeMovingTouch",
+        "motionAlpha"
+      ],
+      "nature": "policy",
+      "lever": "fastTouchShut",
+      "predicate": "tabletLike; handOrMotionOver; playOrPaint",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1910,
+      "lines": [
+        1906,
+        1907,
+        1908,
+        1909,
+        1910,
+        1911,
+        1912
+      ],
+      "expr": "if (childActiveNow && chart !== 'klein' && !(tierR >= 1 && wantDyeRes < DYE_RES)) wantDyeRes = DYE_RES",
+      "decides": "the ink grid is not changed while a zoom window is shown, except in the Klein chart, and except to shrink at a lowered tier",
+      "when": "frame",
+      "inputs": [
+        "zoom window active and its blend weight",
+        "chart",
+        "tier",
+        "wanted and current dyeRes"
+      ],
+      "nature": "policy",
+      "lever": "dyeRes",
+      "predicate": "hKlein",
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 1
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1934,
+      "lines": [
+        1932,
+        1933,
+        1934
+      ],
+      "expr": "tapCap = min(rawTapCap, isPhone ? 4 : (fastTouchShut ? 6 : 8))",
+      "decides": "the most exposures the shutter may take: 4 on a phone, 6 on a tablet in fast motion, 8 otherwise, under the knob the tier sets (4 at tiers 1 and 2)",
+      "when": "frame",
+      "inputs": [
+        "device.isPhone",
+        "fastTouchShut",
+        "knob fluid.shutterTaps"
+      ],
+      "nature": "policy",
+      "lever": "shutterTapCap",
+      "predicate": "isPhone",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1942,
+      "lines": [
+        1942,
+        1947,
+        1948
+      ],
+      "expr": "if (shut && kindNow === 'S' && tapCap >= 8) { sMaxTaps = (wPx * hPx > 1.8e6 || zoom >= 2) ? 8 : 10; if (travelPx > 12) nTaps = max(nTaps, min(sMaxTaps, ceil(travelPx * 0.45))) }",
+      "decides": "more exposures for a sphere that turns far in a frame: up to 10, or 8 in a large picture or zoomed in (a phone or a moving tablet never, their cap is under 8)",
+      "when": "frame",
+      "inputs": [
+        "domain.kind",
+        "tapCap",
+        "picture px",
+        "zoom",
+        "the turn since the last frame"
+      ],
+      "nature": "policy",
+      "lever": "shutterTapCap",
+      "predicate": "pixelCountOver",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1956,
+      "lines": [
+        1956
+      ],
+      "expr": "tierBilinearShut = tierR >= 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35)",
+      "decides": "the cheap filter under the shutter at a lowered tier, when the picture moves fast",
+      "when": "frame",
+      "inputs": [
+        "tier",
+        "activeMovingTouch",
+        "motionAlpha",
+        "nTaps",
+        "shutOpen"
+      ],
+      "nature": "policy",
+      "lever": "shutterFilter",
+      "predicate": "handOrMotionOver",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1957,
+      "lines": [
+        1957
+      ],
+      "expr": "deskBilinearShut = nTaps >= 6 && (wPx * hPx > 1.35e6 || kindNow === 'S') && (mAlphaR >= 0.25 || kindNow === 'S')",
+      "decides": "the cheap filter under a shutter of 6 taps or more in a large picture, or on any sphere (its name says desktop; it asks no device)",
+      "when": "frame",
+      "inputs": [
+        "nTaps",
+        "picture px",
+        "domain.kind",
+        "motionAlpha"
+      ],
+      "nature": "policy",
+      "lever": "shutterFilter",
+      "predicate": "pixelCountOver",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1958,
+      "lines": [
+        1958
+      ],
+      "expr": "tabletUhpShut = shut && useFastShutter && kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 1.2e6",
+      "decides": "the cheap filter under the shutter in the half-plane on a tablet over 1.2 Mpx",
+      "when": "frame",
+      "inputs": [
+        "shut",
+        "flag fluid.fastShutter",
+        "domain.kind",
+        "chart",
+        "device.isPhone",
+        "device.isTouch",
+        "gpuClassNow",
+        "picture px"
+      ],
+      "nature": "policy",
+      "lever": "shutterFilter",
+      "predicate": "hUhp; tabletLike; pixelCountOver",
+      "censusMatches": {
+        "print": 0,
+        "device": 3,
+        "chart": 1
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1959,
+      "lines": [
+        1959
+      ],
+      "expr": "wideDeskUhpShut = shut && useFastShutter && kind === 'H' && chart === 'uhp' && wPx * hPx > 3.2e6",
+      "decides": "the same in the half-plane on any device over 3.2 Mpx (its name says desktop; it asks no device)",
+      "when": "frame",
+      "inputs": [
+        "shut",
+        "flag fluid.fastShutter",
+        "domain.kind",
+        "chart",
+        "picture px"
+      ],
+      "nature": "policy",
+      "lever": "shutterFilter",
+      "predicate": "hUhp; pixelCountOver",
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 1
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1960,
+      "lines": [
+        1960,
+        1994
+      ],
+      "expr": "wideTabletUhpShut = shut && kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 2.2e6   → shutFilter 1, and least = 0.68 (line 1994)",
+      "decides": "in the half-plane on a tablet over 2.2 Mpx: the cheap filter under the shutter, and the moving picture drawn at 0.68 of its size",
+      "when": "frame",
+      "inputs": [
+        "shut",
+        "domain.kind",
+        "chart",
+        "device.isPhone",
+        "device.isTouch",
+        "gpuClassNow",
+        "picture px"
+      ],
+      "nature": "policy",
+      "lever": "shutterFilter, movingPictureScale",
+      "predicate": "hUhp; tabletLike; pixelCountOver",
+      "censusMatches": {
+        "print": 0,
+        "device": 3,
+        "chart": 1
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1961,
+      "lines": [
+        1961
+      ],
+      "expr": "shutFilter = (useBilinear || wideTabletUhpShut || tabletUhpShut || wideDeskUhpShut || (shut && useFastShutter && (tierBilinearShut || deskBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0",
+      "decides": "the filter the shutter samples with: the cheap one on a phone in fast motion, and by the six rules above",
+      "when": "frame",
+      "inputs": [
+        "useBilinear",
+        "the five shut rules",
+        "flag fluid.fastShutter",
+        "device.isPhone",
+        "activeMovingTouch",
+        "motionAlpha"
+      ],
+      "nature": "policy",
+      "lever": "shutterFilter",
+      "predicate": "isPhone; handOrMotionOver",
+      "censusMatches": {
+        "print": 0,
+        "device": 1,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1962,
+      "lines": [
+        1962,
+        1963,
+        1964,
+        1965
+      ],
+      "expr": "tabletHeavyR = (gpuClassNow === 'tablet_high' || (!isPhone && isTouch)) && ((cuspGL && cuspGL.count() > 0 && ctx.lastCuspCadence !== 'off') || kind === 'S' || tierR >= 1)",
+      "decides": "whether a tablet's frame is heavy (cusps, a sphere, a lowered tier): 2 levels of bloom",
+      "when": "frame",
+      "inputs": [
+        "gpuClassNow",
+        "device.isPhone",
+        "device.isTouch",
+        "cusp count",
+        "last cusp cadence",
+        "domain.kind",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "bloomLevels",
+      "predicate": "tabletLike; cuspsLive",
+      "censusMatches": {
+        "print": 0,
+        "device": 3,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1966,
+      "lines": [
+        1966,
+        1967,
+        1968,
+        1969,
+        1970,
+        1971
+      ],
+      "expr": "deskHeavyR = gpuClassNow === 'desktop_high' && (wPx * hPx > 1.85e6 || (frieze && wPx * hPx > 1.2e6) || kind === 'S' || (cusps live) || tierR >= 1)",
+      "decides": "whether a desktop's frame is heavy (a large picture, a frieze, a sphere, cusps, a lowered tier): 2 levels of bloom instead of 3",
+      "when": "frame",
+      "inputs": [
+        "gpuClassNow",
+        "picture px",
+        "domain.frieze",
+        "domain.kind",
+        "cusp count",
+        "last cusp cadence",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "bloomLevels",
+      "predicate": "cuspsLive; pixelCountOver",
+      "censusMatches": {
+        "print": 0,
+        "device": 2,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1975,
+      "lines": [
+        1972,
+        1975,
+        1976,
+        1977,
+        1978,
+        1979,
+        1980,
+        1981
+      ],
+      "expr": "bloomLevels = ((tierR >= 2 && gpuClassNow === 'mobile_low') || wPx * hPx > (gpuClassNow === 'desktop_high' ? 12.0e6 : 6.0e6)) ? 0 : (powerVrDR ? 1 : ((isPhone || mobile_low || mobile_mid || desktop_igpu || tabletHeavyR || deskHeavyR) ? 2 : (gpuClassNow === 'desktop_high' && !deskHeavyR ? 3 : 2)))",
+      "decides": "how many levels the bloom has: none on mobile_low at tier 2 or over the pixel limit (12 Mpx desktop_high, 6 Mpx others), 1 on PowerVR D-Series, 3 on a desktop_high frame that is not heavy, 2 everywhere else",
+      "when": "frame",
+      "inputs": [
+        "tier",
+        "gpuClassNow",
+        "picture px",
+        "GL renderer string",
+        "device.isPhone",
+        "tabletHeavyR",
+        "deskHeavyR"
+      ],
+      "nature": "policy",
+      "lever": "bloomLevels",
+      "predicate": "isPhone; isPowerVrD; pixelCountOver",
+      "censusMatches": {
+        "print": 0,
+        "device": 12,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1996,
+      "lines": [
+        1990,
+        1991,
+        1992,
+        1993,
+        1995,
+        1996,
+        1997,
+        1998,
+        1999,
+        2000
+      ],
+      "expr": "if (!shut || !hyp) 1.0; else if (wideTabletUhpShut) 0.68; else if (activeMovingTouch) { if (isPhone) least = mAlphaR <= 0.15 ? 1.0 : max(0.67, 1 - 0.33 * …); else if (tierR >= 1 && gpuClassNow !== 'tablet_high') least = 0.75 } else if (wPx * hPx > 1.35e6 && mAlphaR > 0.20) least = max(0.78, …)",
+      "decides": "the least part of its size a moving hyperbolic picture may be drawn at: a phone under a finger down to 0.67 by speed; another touch device at a lowered tier 0.75, except tablet_high; any large picture moving without a finger down to 0.78; and it grows back 35 % of the way a frame",
+      "when": "frame",
+      "inputs": [
+        "shut",
+        "domain.kind",
+        "activeMovingTouch",
+        "device.isPhone",
+        "motionAlpha",
+        "tier",
+        "gpuClassNow",
+        "picture px",
+        "last frame's least scale"
+      ],
+      "nature": "policy",
+      "lever": "movingPictureScale",
+      "predicate": "isPhone; tabletHighOnly (negated); pixelCountOver",
+      "censusMatches": {
+        "print": 0,
+        "device": 3,
+        "chart": 0
+      },
+      "census": true
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 2031,
+      "lines": [
+        2031
+      ],
+      "expr": "renderFrame.movingTouch = !!(isTouch && args.movingTouch)",
+      "decides": "the moving-touch bit handed to the branch renderers: the caller's, on a touch device only (a second copy of line 1349's rule, without its Play and brush exception)",
+      "when": "frame",
+      "inputs": [
+        "device.isTouch",
+        "args.movingTouch"
+      ],
+      "nature": "policy",
+      "lever": "movingTouchActive",
+      "predicate": "movingTouchOnTouch",
+      "census": false,
+      "censusMatches": {
+        "print": 0,
+        "device": 0,
+        "chart": 0
+      }
+    }
+  ],
+  "plumbing": [
+    {
+      "file": "src/fluid-gl.js",
+      "line": 59,
+      "what": "import { detectDevice, resolveMaxRenderArea, …, POWERVR_D_RE }"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 87,
+      "what": "const { isPhone, isTouch } = detectDevice()   (where the device's two bits are read)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 88,
+      "what": "const isMobile = isTouch   (a second name for the touch bit; used at 267 and 1479)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 134,
+      "what": "ctx.isPhone"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 135,
+      "what": "ctx.isTouch"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 262,
+      "what": "stats(): drsScale, isPhone, gpuClass, multiscale"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 267,
+      "what": "stats(): isMobile, emaFrameMs"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 367,
+      "what": "lastRenderChart = 'disc'   (the chart assumed before the first render)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 858,
+      "what": "wantAdaptiveSimRes(domain, chart = 'disc')   (default chart)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 861,
+      "what": "isPhone handed to fluid-quality.js wantAdaptiveSimRes"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 878,
+      "what": "wantAdaptiveDyeRes(domain, chart = 'disc', …)   (default chart)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 882,
+      "what": "isPhone handed to fluid-quality.js wantAdaptiveDyeRes"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1013,
+      "what": "maxTextureSize read from the context, handed to classifyGpu"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1209,
+      "what": "isPhone handed to the zoom window's factory"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1256,
+      "what": "isPhone, isTouch handed to createFluidBloomPass"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1272,
+      "what": "isPhone, isTouch, gpuClass: glGpuClass handed to createSphereFluidGL"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1281,
+      "what": "isPhone handed to createFluidCuspGL"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1282,
+      "what": "gpuClass: glGpuClass handed to createFluidCuspGL"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1377,
+      "what": "isTouch, isPhone, activeMovingTouch, gpuHot handed to fluid-gl-cusps.js readCuspCadence"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1508,
+      "what": "renderFrame.chart: 'disc'   (initial value)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1530,
+      "what": "ctx.glGpuClass getter (read by fluid-gl-step.js and fluid-gl-render.js)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1635,
+      "what": "setDomain's chart option kept as lastRenderChart"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1651,
+      "what": "lastRenderChart handed to wantAdaptiveSimRes"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1652,
+      "what": "lastRenderChart, lastRenderZoom handed to wantAdaptiveDyeRes"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1826,
+      "what": "render args: chart = 'disc' default"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1835,
+      "what": "tierR read from args.tier, kept as lastRenderTier (1836)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1837,
+      "what": "gpuClassNow = args.gpuClass || gpuClass   (a third name for the class; the page passes no args.gpuClass, tests do)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1845,
+      "what": "rendererArg = args.renderer || glRenderer"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1861,
+      "what": "lastRenderChart = chart"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1863,
+      "what": "chartGeom(chart, …)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1873,
+      "what": "euclidChartGeom(chart, …)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1904,
+      "what": "chart handed to wantAdaptiveSimRes"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1905,
+      "what": "chart, zoom, tierR, dyeOnlyR handed to wantAdaptiveDyeRes"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 1982,
+      "what": "cuspCadenceR = readCuspCadence(args)"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 2014,
+      "what": "renderFrame.chart = chart"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 2025,
+      "what": "renderFrame.tierR = tierR"
+    },
+    {
+      "file": "src/fluid-gl.js",
+      "line": 2026,
+      "what": "renderFrame.gpuClassNow = gpuClassNow"
+    }
+  ],
+  "predicates": [
+    {
+      "name": "isPhone",
+      "form": "isPhone, alone as the condition (detectDevice: a screen side <= 500 px, or a coarse pointer in a viewport that small)",
+      "lines": [
+        89,
+        91,
+        93,
+        94,
+        95,
+        96,
+        252,
+        862,
+        906,
+        1934,
+        1961,
+        1979,
+        1996
+      ],
+      "count": 13
+    },
+    {
+      "name": "pixelCountOver",
+      "form": "wPx * hPx > N, with N one of 1.2e6 (twice), 1.35e6 (twice), 1.8e6, 1.85e6, 2.2e6, 3.2e6, 6.0e6, 12.0e6",
+      "lines": [
+        1947,
+        1957,
+        1958,
+        1959,
+        1960,
+        1967,
+        1968,
+        1975,
+        1998
+      ],
+      "count": 9
+    },
+    {
+      "name": "hasParallelCompile",
+      "form": "the KHR_parallel_shader_compile extension is there",
+      "lines": [
+        459,
+        520,
+        527,
+        553,
+        601,
+        613,
+        620,
+        1118,
+        1660
+      ],
+      "count": 9
+    },
+    {
+      "name": "fullGrids",
+      "form": "tier <= (gpuClass === 'desktop_high' ? 0 : 1); defined at 856, called at 862, 895, 906; written out as 'tier === 0' beside desktop_high at 889, 900 and as 'tier <= 1' at 903, 910",
+      "lines": [
+        856,
+        862,
+        889,
+        895,
+        900,
+        903,
+        906,
+        910
+      ],
+      "count": 8
+    },
+    {
+      "name": "tabletLike",
+      "form": "!isPhone && isTouch, written four ways: '!isPhone && isTouch' (903, 1896); '!isPhone && (glGpuClass === 'tablet_high' || isTouch)' (1231, 1244); '!isPhone && (isTouch || gpuClassNow === 'tablet_high')' (1958, 1960); 'gpuClassNow === 'tablet_high' || (!isPhone && isTouch)' (1962). classifyGpu gives tablet_high only to a touch device that is no phone, so the class adds nothing unless a test overrides it",
+      "lines": [
+        903,
+        1231,
+        1244,
+        1896,
+        1958,
+        1960,
+        1962
+      ],
+      "count": 7
+    },
+    {
+      "name": "desktopHighNoTouch",
+      "form": "class === 'desktop_high' && !isTouch (&& !isPhone), on gpuClass at 864, 868, 889, 900 and on glGpuClass at 1223, 1245",
+      "lines": [
+        864,
+        868,
+        889,
+        900,
+        1223,
+        1245
+      ],
+      "count": 6
+    },
+    {
+      "name": "governorOn",
+      "form": "flag('perf.governor') === true",
+      "lines": [
+        847,
+        1136,
+        1144,
+        1467,
+        1838
+      ],
+      "count": 5
+    },
+    {
+      "name": "canvasAtLeast",
+      "form": "lastCanvasW >= 1200 && lastCanvasH >= 1000 (898, 899); also min >= 1800 (890), min >= 1000 and 2500x1900 (898), min >= 950 (904), min >= 900 (822)",
+      "lines": [
+        822,
+        890,
+        898,
+        899,
+        904
+      ],
+      "count": 5
+    },
+    {
+      "name": "mobileLowUnderGovernor",
+      "form": "(gpuClass === 'mobile_low' || glGpuClass === 'mobile_low') && flag('perf.governor') === true (1136, 1144); negated at 847 (with stepRate !== 2) and at 1838 (on gpuClassNow, with !filterForced)",
+      "lines": [
+        847,
+        1136,
+        1144,
+        1838
+      ],
+      "count": 4
+    },
+    {
+      "name": "hUhp",
+      "form": "domain.kind === 'H' && chart === 'uhp'",
+      "lines": [
+        898,
+        1958,
+        1959,
+        1960
+      ],
+      "count": 4
+    },
+    {
+      "name": "handOrMotionOver",
+      "form": "activeMovingTouch || mAlphaR >= x, with x 0.40 (1896, 1961), 0.35 (1956), and '> 0.15' (1897)",
+      "lines": [
+        1896,
+        1897,
+        1956,
+        1961
+      ],
+      "count": 4
+    },
+    {
+      "name": "highClassNotPhone",
+      "form": "!isPhone && (class === 'desktop_high' || class === 'tablet_high'): gpuClass at 894, 909; negated on glGpuClass at 1355",
+      "lines": [
+        894,
+        909,
+        1355
+      ],
+      "count": 3
+    },
+    {
+      "name": "tabletHighOnly",
+      "form": "gpuClass === 'tablet_high' alone (865, 871), gpuClassNow !== 'tablet_high' (1997)",
+      "lines": [
+        865,
+        871,
+        1997
+      ],
+      "count": 3
+    },
+    {
+      "name": "loweredLevel",
+      "form": "displayFilter === 'bilinear' || stepRate === 2 (862, 884 on the governed filter; 1717 on the raw knobs)",
+      "lines": [
+        862,
+        884,
+        1717
+      ],
+      "count": 3
+    },
+    {
+      "name": "isWideEuclidPlane",
+      "form": "max(|e1|, |e2|) >= 2.5 || min(lastCanvasW, lastCanvasH) >= 900; defined at 818",
+      "lines": [
+        869,
+        871,
+        910
+      ],
+      "count": 3
+    },
+    {
+      "name": "wallpaperInPlane",
+      "form": "domain.kind === 'E' && !domain.frieze && !domain.rosette && chart === 'plane'",
+      "lines": [
+        867,
+        908
+      ],
+      "count": 2
+    },
+    {
+      "name": "desktopHighAtFullTier",
+      "form": "!isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0",
+      "lines": [
+        889,
+        900
+      ],
+      "count": 2
+    },
+    {
+      "name": "hDisc",
+      "form": "domain.kind === 'H' && chart === 'disc'",
+      "lines": [
+        898,
+        903
+      ],
+      "count": 2
+    },
+    {
+      "name": "hKlein",
+      "form": "chart === 'klein' (906, with kind H and isPhone), chart !== 'klein' (1910)",
+      "lines": [
+        906,
+        1910
+      ],
+      "count": 2
+    },
+    {
+      "name": "cuspsLive",
+      "form": "cuspGL && cuspGL.count() > 0 && ctx.lastCuspCadence !== 'off'",
+      "lines": [
+        1963,
+        1970
+      ],
+      "count": 2
+    },
+    {
+      "name": "isPowerVrD",
+      "form": "POWERVR_D_RE.test(renderer), defined at 391 (the census's 'PowerVR' does not match this spelling)",
+      "lines": [
+        912,
+        1972
+      ],
+      "count": 2
+    },
+    {
+      "name": "movingTouchOnTouch",
+      "form": "isTouch && <args>.movingTouch",
+      "lines": [
+        1349,
+        2031
+      ],
+      "count": 2
+    },
+    {
+      "name": "playOrPaint",
+      "form": "args.playing || args.painting",
+      "lines": [
+        1346,
+        1894
+      ],
+      "count": 2
+    },
+    {
+      "name": "friezeRing",
+      "form": "domain.kind === 'E' && domain.frieze && chart === 'ring'",
+      "lines": [
+        899
+      ],
+      "count": 1
+    }
+  ],
+  "levers": [
+    {
+      "name": "dyeRes",
+      "decides": "the ink grid's size for flat and hyperbolic pieces: a floor over fluid-quality.js's own answer, by geometry, chart, class, tier, window size and the piece's width",
+      "scope": "view and frame",
+      "valuesByClass": {
+        "note": "not a plain table: seven rules in order, first match wins",
+        "floors": {
+          "desktop_high, no touch, tier 0": "rosette in a window >= 1800 px: 1536; H uhp or E frieze ring in >= 1200x1000: 1024; H disc in >= 2500x1900 (or dye-only, >= 1000): 1024",
+          "desktop_high or tablet_high, not a phone": "H colour-symmetric, full grids: 1024; wide wallpaper in the plane chart, tier <= 1: 1024",
+          "any tablet, tier <= 1": "wide H piece in the disc, window >= 950 px: 1024",
+          "phone": "H in Klein, full grids: 512"
+        }
+      },
+      "sites": 9,
+      "lines": [
+        822,
+        884,
+        889,
+        894,
+        898,
+        903,
+        906,
+        908,
+        1910
+      ]
+    },
+    {
+      "name": "simRes",
+      "decides": "the flow grid's size for flat and hyperbolic pieces: a floor over fluid-quality.js's answer",
+      "scope": "view and frame",
+      "valuesByClass": {
+        "phone": "no floor",
+        "lowered tier (past fullGrids)": "no floor",
+        "desktop_high, no touch": "H colour-symmetric 256; wallpaper in plane 256, wide 448",
+        "tablet_high": "H colour-symmetric 192; wide wallpaper in plane 224",
+        "other": "no floor"
+      },
+      "sites": 6,
+      "lines": [
+        822,
+        862,
+        864,
+        865,
+        867,
+        871
+      ]
+    },
+    {
+      "name": "shutterFilter",
+      "decides": "the filter the shutter's exposures sample with (1: bilinear)",
+      "scope": "frame",
+      "sites": 6,
+      "lines": [
+        1956,
+        1957,
+        1958,
+        1959,
+        1960,
+        1961
+      ]
+    },
+    {
+      "name": "gpuClass",
+      "decides": "the device class itself, held under three names: gpuClass (a caller's override, else classified), glGpuClass (always classified), gpuClassNow (a frame's override, else gpuClass)",
+      "scope": "load",
+      "valuesByClass": {
+        "before the context": "gpuClass: touch 'mobile_mid', else 'desktop_high'; glGpuClass: 'desktop_high'"
+      },
+      "sites": 4,
+      "lines": [
+        184,
+        389,
+        1019,
+        1028
+      ]
+    },
+    {
+      "name": "bloomLevels",
+      "decides": "how many levels the bloom has, 0 to 3",
+      "scope": "frame",
+      "valuesByClass": {
+        "mobile_low": "2; 0 at tier 2",
+        "mobile_mid": "2",
+        "desktop_igpu": "2",
+        "tablet_high": "2",
+        "desktop_high": "3; 2 when heavy (over 1.85 Mpx, frieze over 1.2 Mpx, sphere, live cusps, tier >= 1)",
+        "phone": "2",
+        "PowerVR D-Series": "1",
+        "over the pixel limit": "0 (12 Mpx desktop_high, 6 Mpx others)"
+      },
+      "sites": 3,
+      "lines": [
+        1962,
+        1966,
+        1975
+      ]
+    },
+    {
+      "name": "zoomChildDyeRes",
+      "decides": "the finer ink window's grid, when a zoom opens one",
+      "scope": "event",
+      "valuesByClass": {
+        "desktop_high, no touch": "flat 2048; hyperbolic min(2560, MAX_TEXTURE_SIZE); sphere 1280",
+        "tablet": "sphere 768; flat and hyperbolic: the window engine's default",
+        "phone": "the window engine's default"
+      },
+      "sites": 3,
+      "lines": [
+        1223,
+        1230,
+        1244
+      ]
+    },
+    {
+      "name": "movingPictureScale",
+      "decides": "the least part of its size a moving hyperbolic picture may be drawn at (leastShutScale)",
+      "scope": "frame",
+      "valuesByClass": {
+        "note": "needs the frame: shutter, finger, speed, pixels",
+        "phone": "1.0 to 0.67 by speed, under a finger",
+        "tablet, half-plane over 2.2 Mpx": "0.68",
+        "touch, not phone, not tablet_high, tier >= 1, under a finger": "0.75",
+        "any, over 1.35 Mpx, moving with no finger": "1.0 to 0.78 by speed"
+      },
+      "sites": 2,
+      "lines": [
+        1960,
+        1996
+      ]
+    },
+    {
+      "name": "shutterTapCap",
+      "decides": "the most exposures the shutter may take",
+      "scope": "frame",
+      "valuesByClass": {
+        "phone": 4,
+        "tablet in fast motion": 6,
+        "other": 8,
+        "sphere turning far": "up to 10; 8 over 1.8 Mpx or zoom >= 2"
+      },
+      "sites": 2,
+      "lines": [
+        1934,
+        1942
+      ]
+    },
+    {
+      "name": "displayFilter",
+      "decides": "the display filter, catmull or bilinear: for the picture at rest (1838) and, separately, the one the grid sizes assume (847)",
+      "scope": "frame",
+      "valuesByClass": {
+        "mobile_low": "the knob (the tier's: bilinear at tier 2)",
+        "other": "catmull, with the governor on"
+      },
+      "sites": 2,
+      "lines": [
+        847,
+        1838
+      ]
+    },
+    {
+      "name": "pressureIters",
+      "decides": "the pressure solver's turns a step, before the tier's cap",
+      "scope": "load",
+      "valuesByClass": {
+        "phone": 10,
+        "other": 14,
+        "sphere, as stats() reports it before its engine exists": "phone 12, other 14"
+      },
+      "sites": 2,
+      "lines": [
+        95,
+        252
+      ]
+    },
+    {
+      "name": "zoomChildSimRes",
+      "decides": "the zoom window's flow grid",
+      "scope": "event",
+      "valuesByClass": {
+        "tablet": "hyperbolic 144; sphere 128",
+        "other": "the window engine's default"
+      },
+      "sites": 2,
+      "lines": [
+        1231,
+        1244
+      ]
+    },
+    {
+      "name": "movingTouchActive",
+      "decides": "whether a finger is moving the picture",
+      "scope": "frame",
+      "sites": 2,
+      "lines": [
+        1349,
+        2031
+      ]
+    },
+    {
+      "name": "baseSimRes",
+      "decides": "the flow grid's base size",
+      "scope": "load",
+      "valuesByClass": {
+        "phone": 128,
+        "other": 160
+      },
+      "sites": 1,
+      "lines": [
+        89
+      ]
+    },
+    {
+      "name": "baseDyeRes",
+      "decides": "the ink grid's base size",
+      "scope": "load",
+      "valuesByClass": {
+        "phone": 256,
+        "other": 512
+      },
+      "sites": 1,
+      "lines": [
+        91
+      ]
+    },
+    {
+      "name": "sphereSimFaceRes",
+      "decides": "the sphere's flow grid, a cube face",
+      "scope": "load",
+      "valuesByClass": {
+        "phone": "SPHERE_SIM_RES_PHONE",
+        "other": "SPHERE_SIM_RES_DESKTOP"
+      },
+      "sites": 1,
+      "lines": [
+        93
+      ]
+    },
+    {
+      "name": "sphereDyeFaceRes",
+      "decides": "the sphere's ink grid, a cube face",
+      "scope": "load",
+      "valuesByClass": {
+        "phone": "SPHERE_DYE_RES_PHONE",
+        "other": "SPHERE_DYE_RES_DESKTOP"
+      },
+      "sites": 1,
+      "lines": [
+        94
+      ]
+    },
+    {
+      "name": "maxFoldSteps",
+      "decides": "how many reflections a fold into the domain may take",
+      "scope": "load",
+      "valuesByClass": {
+        "phone": 28,
+        "other": 40
+      },
+      "sites": 1,
+      "lines": [
+        96
+      ]
+    },
+    {
+      "name": "fullGridsMaxTier",
+      "decides": "the last tier at which the grids keep their full size",
+      "scope": "view and frame",
+      "valuesByClass": {
+        "desktop_high": 0,
+        "other": 1
+      },
+      "sites": 1,
+      "lines": [
+        856
+      ]
+    },
+    {
+      "name": "maxRenderArea",
+      "decides": "the picture's pixel budget (table in fluid-gl-programs.js resolveMaxRenderArea)",
+      "scope": "frame",
+      "valuesByClass": {
+        "PowerVR D-Series": "0.60e6",
+        "desktop_high": "tier 0: 12.0e6; else 1.0e6",
+        "tablet_high": "tier <= 1: 3.25e6; tier 2: 1.65e6",
+        "desktop_igpu": "tier 0: 1.65e6; else 1.0e6",
+        "mobile_mid": "1.45e6",
+        "mobile_low": "tier 0: 1.45e6; else 0.60e6"
+      },
+      "sites": 1,
+      "lines": [
+        1846
+      ]
+    },
+    {
+      "name": "dyeResCap",
+      "decides": "a ceiling on the ink grid for one GPU family",
+      "scope": "view and frame",
+      "valuesByClass": {
+        "PowerVR D-Series": "flat 256, rosette 512, hyperbolic 384"
+      },
+      "sites": 1,
+      "lines": [
+        912
+      ]
+    },
+    {
+      "name": "sparksEnabled",
+      "decides": "whether sparks and specks exist",
+      "scope": "view",
+      "valuesByClass": {
+        "mobile_low": false,
+        "other": true
+      },
+      "sites": 1,
+      "lines": [
+        1144
+      ]
+    },
+    {
+      "name": "bloomPrewarm",
+      "decides": "whether the bloom pass is made ahead of its first use",
+      "scope": "view",
+      "valuesByClass": {
+        "mobile_low": false,
+        "other": "true where programs compile in parallel"
+      },
+      "sites": 1,
+      "lines": [
+        1136
+      ]
+    },
+    {
+      "name": "fastTouchShut",
+      "decides": "a tablet in fast motion (shorter shutter work)",
+      "scope": "frame",
+      "sites": 1,
+      "lines": [
+        1896
+      ]
+    },
+    {
+      "name": "gpuHotEligible",
+      "decides": "whether the GPU's time is watched for heat",
+      "scope": "frame",
+      "valuesByClass": {
+        "desktop_high": true,
+        "tablet_high": true,
+        "other": false,
+        "phone": false
+      },
+      "sites": 1,
+      "lines": [
+        1355
+      ]
+    },
+    {
+      "name": "drsScale",
+      "decides": "the engine's own resolution scale (held at 1 with the governor on)",
+      "scope": "frame",
+      "valuesByClass": {
+        "touch": "1, 0.75, 0.62 by frame time, governor off only",
+        "other": 1
+      },
+      "sites": 1,
+      "lines": [
+        1467
+      ]
+    },
+    {
+      "name": "sphereLowTier",
+      "decides": "whether a sphere opens in its low-tier setup",
+      "scope": "view",
+      "sites": 1,
+      "lines": [
+        1717
+      ]
+    },
+    {
+      "name": "seedDprCap",
+      "decides": "the device pixel ratio assumed before the first render",
+      "scope": "view",
+      "valuesByClass": {
+        "all": "min(2, devicePixelRatio)"
+      },
+      "sites": 1,
+      "lines": [
+        835
+      ]
+    },
+    {
+      "name": "programCompileMode",
+      "decides": "staged and polled, or all at once",
+      "scope": "load",
+      "sites": 1,
+      "lines": [
+        1026
+      ]
+    },
+    {
+      "name": "textureFormats",
+      "decides": "the formats of every grid and target",
+      "scope": "load",
+      "sites": 1,
+      "lines": [
+        1031
+      ]
+    }
+  ],
+  "notes": [
+    "Read at commit df5c945, src/fluid-gl.js, 2077 lines. Census matches in the file: device 120 on 60 lines, chart 11 on 10 lines, print 0. Every matching line is in a site's `lines` or in `plumbing` (the script that wrote this file refuses otherwise). `census: false` marks a decision the three patterns do not see: by isTouch or isMobile, by tier or the tier's knobs, by pixel count, by the renderer string (isPowerVrD, POWERVR_D_RE: the census's 'PowerVR' is another spelling), or by what the GL context offers.",
+    "The file never compares a print's name. The Jets print reaches it only through setTuning and setDomain's `burst: false` (comments at 177 and 1632).",
+    "Not listed as sites: 54 lines that branch on the geometry, domain.kind 'H' | 'E' | 'S' (lines 226, 244, 245, 270, 410, 411, 423, 439, 440, 480, 577, 733, 863, 867, 893, 898, 899, 903, 906, 908, 913, 1121, 1396, 1643, 1644, 1645, 1646, 1660, 1694, 1696, 1697, 1713, 1790, 1812, 1814, 1869, 1872, 1899, 1901, 1907, 1908, 1936, 1937, 1938, 1942, 1957, 1958, 1959, 1960, 1964, 1969, 1990, 2038, 2043). They choose programs, wrap modes, remaps and the branch renderer: dispatch by necessity. Where one is a condition of a policy (863, 867, 893, 898-913, 1942-1998) it is in that site's inputs.",
+    "THE CLASS HAS THREE NAMES. gpuClass (184, 1020): the caller's opts.gpuClass, else classified. glGpuClass (389, 1028): always classified, by the same call two lines later. gpuClassNow (1837): args.gpuClass, else gpuClass. The page (fluid-loop.js 301, 1007-1019) passes neither opts.gpuClass nor args.gpuClass nor args.renderer nor args.displayFilter; only test/fluid-gl.test.js does. So on the page the three are one value after init, and '(gpuClass === 'mobile_low' || glGpuClass === 'mobile_low')' (847, 1136, 1144) says one thing twice. Which name a rule reads is by accident: the grids read gpuClass, the zoom windows and gpuHot read glGpuClass, the frame's rules read gpuClassNow, and fluid-gl-step.js reads stepOpts.gpuClass || ctx.glGpuClass. A test that overrides one does not move the others.",
+    "Before the context is read the two variables disagree on a touch device: gpuClass 'mobile_mid' (184), glGpuClass 'desktop_high' (389). setDomain before init returns early (1636), so the grids are not sized by it on the page.",
+    "tabletHeavyR (1962) hardly changes anything. In the bloom chain (1979-1981) tablet_high and mobile_mid get 2 levels whether it is true or false; it matters only for a touch device classified desktop_high (renderer 'Apple M<n>' with a coarse pointer). Likewise '&& !deskHeavyR' at 1981 is always true where it is reached.",
+    "wideTabletUhpShut (1960) implies tabletUhpShut (1958) whenever the fastShutter flag is on (2.2 Mpx > 1.2 Mpx), so in shutFilter it adds nothing by default; its own effect is the 0.68 at 1994. wideDeskUhpShut (1959) and deskBilinearShut (1957) are named for a desktop and ask no device.",
+    "baseShutScale (1984) is the constant 1.0, copied into curShutScale each frame (2002) and into the frame record: a lever with one value. The comment in fluid-gl-render.js 1660-1661 still describes it as a device baseline.",
+    "Two rules for one filter. adaptiveGridDisplayFilter (847) asks 'stepRate !== 2' and both class variables; keepSharpStatic (1838) asks '!filterForced' and gpuClassNow. With a forced bilinear filter the picture is drawn bilinear while the grids are sized for catmull. And the sphere's lowTier (1717) reads the raw knob: at tier 2 the knob says bilinear, so a sphere opens low-tier on a class whose flat and hyperbolic pictures ignore that knob.",
+    "The PowerVR ceiling on the ink grid (912) comes after six rules that return first. A PowerVR D-Series device is classified mobile_mid (governor.js 129), so the desktop_high and tablet_high rules cannot fire. 'Phone, Klein' (906) can: it returns 512 past the ceiling of 384. 'Any tablet, H disc' (903) asks a canvas side of 950 px, which that GPU's 0.60 Mpx budget rules out after the first render (before it the size is guessed from the overlay, 825-843).",
+    "THE TIER'S RANGE DEPENDS ON THE CLASS (read in governor.js, gpuProfile at 125-132 and the clamps at 492-580; not run): under the automatic governor desktop_high stays at tier 0, desktop_igpu is 1 to 2, mobile_low is always 2, PowerVR D-Series 1 to 2, tablet_high 0 to 1 (2 in an extreme), other touch 0 to 2 on a phone and 0 to 1 (2 in an extreme) on a tablet. So in this file, unless a tier is set by hand: 'tier === 0' beside desktop_high (889, 900) and fullGrids on desktop_high (856) are always true; 'tierR >= 1' in deskHeavyR (1971) is never true; mobile_low never has full grids, always draws bilinear (1838 leaves it to the knob) and never has bloom (1975: 'tierR >= 2 && mobile_low'). A table by class and tier has cells that never occur.",
+    "Likely dead with the defaults: every 'stepRate === 2' (847, 862, 884, 1717; both tier presets set fluid.stepRate 1, governor.js 144 and 161, so only a knob set by hand reaches it); the engine's own DRS (1467-1499: with perf.governor on, the default, drsScale is held at 1, and its only device test is isMobile); the non-parallel-compile branch never makes the bloom pass ahead (1136 sits inside the parallel branch).",
+    "Numbers kept in two places: the hyperbolic window's 144 (here 1238, and fluid-hyp-zoom-gl.js 500 by the same tabletHigh bit this file passes); the sphere's solver turns for stats (252: phone 12, against fluid-sphere-gl.js's own); the base grids 128/160 and 256/512 (89, 91, and again as defaults in fluid-quality.js 52 and 83); fullGrids' tiers written out by hand at 889, 900 ('tier === 0') and 903, 910 ('tier <= 1': a desktop_high window then keeps a wide wallpaper's 1024 at tier 1, where fullGrids would say tier 0 only).",
+    "A PLAIN TABLE by class (and tier) would hold: baseSimRes, baseDyeRes, the sphere's face grids, pressureIters, maxFoldSteps, fullGridsMaxTier, maxRenderArea, sparksEnabled, bloomPrewarm, gpuHotEligible, the zoom windows' grids, shutterTapCap's ceiling, displayFilter, dyeResCap, and bloomLevels' ceiling and pixel limit. RULES THAT NEED MORE THAN THE CLASS: dyeRes and simRes floors (geometry, chart, the piece's width, the window's pixels, tier, dye-only, a zoom window being shown); shutterFilter, movingPictureScale, fastTouchShut, the sphere's extra taps, bloomLevels' 'heavy' (this frame's motion, finger, taps, pixels, cusps, tier); gpuHot (the GPU's measured time).",
+    "The chart is compared 11 times and each is a policy of cost, none is the chart's mathematics: the geometry of a chart is in chartGeom and euclidChartGeom (1863, 1873) and in the branch renderers."
+  ]
+}

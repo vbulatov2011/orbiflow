@@ -1,0 +1,3121 @@
+{
+ "group": "fluid-render",
+ "commit": "df5c945",
+ "files": [
+  "src/fluid-gl-render.js",
+  "src/fluid-shaders-display.js"
+ ],
+ "counts": {
+  "print": 0,
+  "chart": 37,
+  "device": 36,
+  "policy": 39,
+  "capability": 6,
+  "geometry": 19,
+  "meter": 2,
+  "other": 4
+ },
+ "countsDetail": {
+  "sites": 66,
+  "linesInSites": 154,
+  "plumbingLines": 57,
+  "byDeviceClass": 23,
+  "byTouchWithoutDeviceClass": 1,
+  "byLevelOnly": 12,
+  "byPrintProxyDyeOnly": 4,
+  "byGeometryKind": 1,
+  "byFile": {
+   "src/fluid-gl-render.js": 54,
+   "src/fluid-shaders-display.js": 12
+  },
+  "censusPatternHits": {
+   "src/fluid-gl-render.js": {
+    "print": 0,
+    "device": 45,
+    "chart": 5,
+    "touch": 21,
+    "level": 76,
+    "chartId": 62,
+    "kind": 3,
+    "dyeOnly": 8
+   },
+   "src/fluid-shaders-display.js": {
+    "print": 0,
+    "device": 0,
+    "chart": 0,
+    "touch": 0,
+    "level": 0,
+    "chartId": 25,
+    "kind": 0,
+    "dyeOnly": 1
+   }
+  },
+  "censusHitsInSites": {
+   "print": 0,
+   "device": 36,
+   "chart": 5
+  }
+ },
+ "sites": [
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 183,
+   "lines": [
+    183
+   ],
+   "expr": "reliefOn = uDyeOnly != 0 ? 0.0 : 1.0",
+   "decides": "whether ink gets its relief and glint in the projected flat charts' shutter (none in ink-only mode)",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "dyeOnly (uniform)"
+   ],
+   "by": [
+    "print-proxy"
+   ],
+   "nature": "policy",
+   "lever": "inkRelief",
+   "predicate": "dyeOnly",
+   "note": "dyeOnly is false at every caller in src/ (fluid-loop.js): the branch never runs on the page",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "uDyeOnly != 0"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 201,
+   "lines": [
+    201,
+    209,
+    225,
+    242,
+    243,
+    252,
+    279
+   ],
+   "expr": "uEuclidChart == 1|2|3|4 (E_CHART_SHUT_FS main)",
+   "decides": "how a screen point maps to the plane in each projected flat chart (proj, riemann, ring, logpolar), its rim, and how the shutter's moments are interpolated (slerp on the sphere, the pan and spin of log-polar, a straight mix otherwise)",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "euclid chart id (uniform)"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "euclidChartProjection",
+   "predicate": "euclidChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "uEuclidChart == 1 || uEuclidChart == 2"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 348,
+   "lines": [
+    348,
+    359,
+    375,
+    390
+   ],
+   "expr": "euclidChartId === 2 | === 4 | === 3 ? ringMid*1.4 : Rpx | === 4 (euclidChartTravelPx)",
+   "decides": "how far the picture travels in pixels over the exposure in each projected flat chart (rotation of the sphere; spin and pan of log-polar; probes over the ring's own span)",
+   "when": "frame (while the shutter is open on a non-plane chart)",
+   "inputs": [
+    "euclid chart id",
+    "before",
+    "Vi",
+    "chart geometry"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "shutterTravelPx",
+   "predicate": "euclidChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "euclidChartId === 2"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 438,
+   "lines": [
+    438,
+    439
+   ],
+   "expr": "(isPhone && (tierR >= 1 || mAlphaR > 0.25)) || (gpuClassNow === 'tablet_high' && (childActive || shut || mAlphaR > 0.20 || (mAlphaR > 0.35 && wPx*hPx > 2.0e6)))",
+   "decides": "whether the glow is composed the cheap way this frame",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "gpuClassNow",
+    "tierR",
+    "mAlphaR (motion)",
+    "childActive",
+    "shut",
+    "wPx*hPx"
+   ],
+   "by": [
+    "device",
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "bloomFast",
+   "predicate": "isPhone; tabletClass",
+   "note": "the last clause (mAlphaR > 0.35 && area > 2.0e6) is implied by mAlphaR > 0.20: dead. The tablet here is gpuClass alone, elsewhere touch counts too",
+   "censusHits": {
+    "print": 0,
+    "device": 3,
+    "chart": 0
+   },
+   "match": "ctx.isPhone && (frame.tierR >= 1 || frame.mAlphaR > 0.25)"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 500,
+   "lines": [
+    500
+   ],
+   "expr": "!ready && (zooming || activeMovingTouch || (!activePlayOrPaint && (shut || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))))",
+   "decides": "whether a fine window whose programs are not built yet is put off this frame (on touch: for the first six frames; on a phone: on every odd frame as well)",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "isTouch",
+    "renderCount",
+    "hasParallelCompile",
+    "zooming",
+    "activeMovingTouch",
+    "playing/painting",
+    "shut"
+   ],
+   "by": [
+    "device",
+    "touch"
+   ],
+   "nature": "capability",
+   "lever": "childColdDefer",
+   "predicate": "touchLike; phoneOddFrame",
+   "censusHits": {
+    "print": 0,
+    "device": 2,
+    "chart": 0
+   },
+   "match": "(isPhone || isTouch) && (renderCount < 6"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 504,
+   "lines": [
+    504
+   ],
+   "expr": "!existing && hasParallelCompile && !(isPhone || isTouch)",
+   "decides": "whether a put-off fine window starts compiling in the background (desktop with parallel compile only)",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "isTouch",
+    "hasParallelCompile"
+   ],
+   "by": [
+    "device",
+    "touch"
+   ],
+   "nature": "capability",
+   "lever": "childBackgroundCompile",
+   "predicate": "warmPollable",
+   "censusHits": {
+    "print": 0,
+    "device": 1,
+    "chart": 0
+   },
+   "match": "!(ctx.isPhone || ctx.isTouch)"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 511,
+   "lines": [
+    511,
+    557
+   ],
+   "expr": "staggered: isPhone || isTouch || hasParallelCompile  (and the default of idleStagger, line 557)",
+   "decides": "whether a fine window's programs are built a few at a time",
+   "when": "frame (at the window's creation)",
+   "inputs": [
+    "isPhone",
+    "isTouch",
+    "hasParallelCompile"
+   ],
+   "by": [
+    "device",
+    "touch"
+   ],
+   "nature": "capability",
+   "lever": "childStaggeredBuild",
+   "predicate": "touchLike",
+   "note": "the flat branch passes idleStagger = true whatever the device (line 981); the sphere and the hyperbolic plane take this default",
+   "censusHits": {
+    "print": 0,
+    "device": 2,
+    "chart": 0
+   },
+   "match": "staggered: ctx.isPhone || ctx.isTouch || ctx.hasParallelCompile"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 513,
+   "lines": [
+    513,
+    551
+   ],
+   "expr": "hasParallelCompile && !isPhone && !isTouch ? pollReady() : warmStep(1)",
+   "decides": "how an unfinished fine window is advanced: by asking the driver (desktop with parallel compile) or by building one step on the main thread",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "isTouch",
+    "hasParallelCompile"
+   ],
+   "by": [
+    "device",
+    "touch"
+   ],
+   "nature": "capability",
+   "lever": "childWarmMode",
+   "predicate": "warmPollable",
+   "censusHits": {
+    "print": 0,
+    "device": 2,
+    "chart": 0
+   },
+   "match": "if (ctx.hasParallelCompile && !ctx.isPhone && !ctx.isTouch) z.pollReady();"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 538,
+   "lines": [
+    538
+   ],
+   "expr": "abrupt: prevBlend >= 0.45 && lowTier",
+   "decides": "whether dropping a fine window is reported as an abrupt change (only at the low level)",
+   "when": "event (the window is switched off)",
+   "inputs": [
+    "lowTier",
+    "child blend"
+   ],
+   "by": [
+    "level"
+   ],
+   "nature": "meter",
+   "lever": "transitionAbrupt",
+   "predicate": "lowTier",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "abrupt: prevBlend >= 0.45 && lowTier"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 548,
+   "lines": [
+    548
+   ],
+   "expr": "renderCount >= (hasParallelCompile ? 1 : 6) && !zooming && allowShut && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)",
+   "decides": "on which idle frames a fine window is warmed ahead of need (from frame 1 with parallel compile, else 6; a phone on even frames only)",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "hasParallelCompile",
+    "renderCount",
+    "zooming",
+    "shut",
+    "activeMovingTouch"
+   ],
+   "by": [
+    "device"
+   ],
+   "nature": "capability",
+   "lever": "childIdleWarmCadence",
+   "predicate": "phoneOddFrame",
+   "censusHits": {
+    "print": 0,
+    "device": 1,
+    "chart": 0
+   },
+   "match": "(!isPhone || (renderCount & 1) === 0)"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 573,
+   "lines": [
+    573
+   ],
+   "expr": "canWarm = !lowTier && flagOn && needChild",
+   "decides": "whether a fine window is warmed at all while idle (never at the low level)",
+   "when": "frame",
+   "inputs": [
+    "lowTier",
+    "flag",
+    "needChild"
+   ],
+   "by": [
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "childIdleWarm",
+   "predicate": "lowTier",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "!lowTier && flagOn && needChild"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 638,
+   "lines": [
+    638,
+    639,
+    640,
+    641
+   ],
+   "expr": "euclidChartId === 1 ? projR : === 2 ? stereoR : === 3 ? (ringKappa, ringMid) : === 4 ? (lpScale, lpLogCenter) : 0",
+   "decides": "which of the chart's own numbers go to the shader",
+   "when": "frame",
+   "inputs": [
+    "euclid chart id",
+    "chart geometry"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "euclidChartParams",
+   "predicate": "euclidChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "if (euclidChartId === 1)"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 747,
+   "lines": [
+    747,
+    933,
+    1782
+   ],
+   "expr": "lowTier = readKnob('fluid.stepRate') === 2 || (flag('perf.governor') !== true && useBilinear === 1)",
+   "decides": "whether this frame is drawn at the low level: no fine window, fewer blur taps",
+   "when": "frame (written out three times: sphere, flat, hyperbolic)",
+   "inputs": [
+    "knob fluid.stepRate",
+    "flag perf.governor",
+    "useBilinear (from the level and the filter knob)"
+   ],
+   "by": [
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "lowTier",
+   "predicate": "lowTier",
+   "note": "a fourth reading of \"low\" in fluid-gl.js (line 1717) is stepRate === 2 || displayFilter === bilinear; line 1659 here uses stepRate === 2 alone",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "ctx.readKnob('fluid.stepRate') === 2"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 766,
+   "lines": [
+    766
+   ],
+   "expr": "enterPptS = (chart === 'peirce' && zoom < 1.35) ? min(worstPpt, centerPpt * 1.35) : worstPpt",
+   "decides": "which sharpness figure opens the sphere's fine window: on Peirce near 1x the worst point is capped by the centre, so the chart's corners do not open it",
+   "when": "frame",
+   "inputs": [
+    "chart",
+    "zoom",
+    "parent grid ppt"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "sphereChildEnterPpt",
+   "predicate": null,
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   },
+   "match": "chart === 'peirce' && zoom < 1.35"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 769,
+   "lines": [
+    769,
+    772
+   ],
+   "expr": "wantSphereEnter = !lowTierS && flag(fluid.sphereZoom) && (zoom >= 1.48 || enterPptS > max(SPHERE_CHILD_PPT_THRESHOLD, 1.85)); stay while active and !lowTierS",
+   "decides": "whether the sphere gets a fine window",
+   "when": "frame",
+   "inputs": [
+    "lowTier",
+    "flag fluid.sphereZoom",
+    "zoom",
+    "ppt"
+   ],
+   "by": [
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "sphereChildEnter",
+   "predicate": "lowTier",
+   "note": "SPHERE_CHILD_PPT_THRESHOLD is 1.60 (fluid-quality.js): max(1.60, 1.85) is always 1.85, the constant decides nothing here",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "!lowTierS && sphereFlagOn && (zoom >= 1.48"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 798,
+   "lines": [
+    798
+   ],
+   "expr": "renderCount >= (hasParallelCompile ? 1 : (isPhone || isTouch ? 6 : 2))",
+   "decides": "after how many frames the sphere's own programs are warmed while idle",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "isTouch",
+    "hasParallelCompile",
+    "renderCount",
+    "zooming",
+    "shut",
+    "activeMovingTouch"
+   ],
+   "by": [
+    "device",
+    "touch"
+   ],
+   "nature": "capability",
+   "lever": "warmAfterFrames",
+   "predicate": "touchLike",
+   "note": "other waits in the same file: 6 for a fine window without parallel compile on any device (548), 6 for splats (521), 6 for lazy programs (1857), 2 for the tent (874), 3 for staging (1865)",
+   "censusHits": {
+    "print": 0,
+    "device": 1,
+    "chart": 0
+   },
+   "match": "isPhone || isTouch ? 6 : 2"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 809,
+   "lines": [
+    809,
+    811,
+    812
+   ],
+   "expr": "tabletSphereCovered = !isPhone && (gpuClassNow === 'tablet_high' || isTouch) && child on && blend > 0.25; tier = max(tierR, 1); filter = blend > 0.85 ? bilinear : shutFilter",
+   "decides": "on a tablet, the level and the filter of the sphere's parent picture while the fine window covers it",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "isTouch",
+    "gpuClassNow",
+    "tierR",
+    "child blend",
+    "shutFilter"
+   ],
+   "by": [
+    "device",
+    "touch",
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "sphereParentUnderChild",
+   "predicate": "tabletLike",
+   "censusHits": {
+    "print": 0,
+    "device": 3,
+    "chart": 0
+   },
+   "match": "!isPhone && (frame.gpuClassNow === 'tablet_high' || isTouch)"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 941,
+   "lines": [
+    941
+   ],
+   "expr": "euclidChartId === 2 && Ge",
+   "decides": "where the flat fine window is centred and how wide it is on the Riemann sphere (from the point under the screen's centre, not from the camera matrix)",
+   "when": "frame",
+   "inputs": [
+    "euclid chart id",
+    "chart geometry",
+    "Vi"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "euclidChildWindow",
+   "predicate": "euclidChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "if (euclidChartId === 2 && Ge) {"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 958,
+   "lines": [
+    958
+   ],
+   "expr": "wantSpan = euclidChartId === 0 ? (rosette ? min(eMax*0.91, raw) : raw) : clamp(0.75*diag / originScale, 0.25, eMax*0.92)",
+   "decides": "how wide the flat fine window wants to be: the screen's span on the plane, or a fixed part of the screen at the chart's origin scale",
+   "when": "frame",
+   "inputs": [
+    "euclid chart id",
+    "rosette",
+    "scaleE",
+    "W, H"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "euclidChildWindow",
+   "predicate": "euclidChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "wantSpan = euclidChartId === 0"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 968,
+   "lines": [
+    968,
+    969
+   ],
+   "expr": "ringOffscreen = euclidChartId === 3 && ringR0 > 0.5 * hypot(W, H)",
+   "decides": "that the ring chart gets no fine window once its inner edge is beyond the screen",
+   "when": "frame",
+   "inputs": [
+    "euclid chart id",
+    "ring geometry",
+    "W, H"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "euclidChildAllowed",
+   "predicate": "euclidChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "euclidChartId === 3 && Ge"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 970,
+   "lines": [
+    970
+   ],
+   "expr": "enterChildPptE = euclidChartId === 2 ? 1.25 : CHILD_PPT_THRESHOLD (1.45)",
+   "decides": "the sharpness at which the flat fine window opens: sooner on the Riemann sphere",
+   "when": "frame",
+   "inputs": [
+    "euclid chart id"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "euclidChildEnterPpt",
+   "predicate": "euclidChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "euclidChartId === 2 ? 1.25 : CHILD_PPT_THRESHOLD"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 971,
+   "lines": [
+    971,
+    972
+   ],
+   "expr": "canChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.25 || (!rosette ? wantSpan < eMax*0.92 : worstPpt > enter)); canStay: 1.08, 1.12, 1.35",
+   "decides": "whether a flat fine window may open, and may stay: always on a projected chart, on the plane only when zoomed or when it would be narrower than the pattern's cell",
+   "when": "frame",
+   "inputs": [
+    "euclid chart id",
+    "zoom",
+    "rosette",
+    "wantSpan",
+    "ppt"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "euclidChildAllowed",
+   "predicate": "nonPlaneEuclid",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "euclidChartId !== 0 || zoom > 1.25"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 975,
+   "lines": [
+    975,
+    979
+   ],
+   "expr": "wantChildE = !lowTierE && canChildE && (zoom > 1.25 || worstPpt > enterChildPptE); stay while active and !lowTierE",
+   "decides": "whether the flat picture gets a fine window",
+   "when": "frame",
+   "inputs": [
+    "lowTier",
+    "zoom",
+    "ppt"
+   ],
+   "by": [
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "euclidChildEnter",
+   "predicate": "lowTier",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "!lowTierE && canChildE"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1001,
+   "lines": [
+    1001,
+    1216
+   ],
+   "expr": "clear = frieze || rosette || euclidChartId !== 0",
+   "decides": "whether the target is cleared before the flat picture is drawn (a wallpaper on the plane covers every pixel; the others leave ground showing)",
+   "when": "frame",
+   "inputs": [
+    "euclid chart id",
+    "frieze",
+    "rosette"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "clearBeforeDraw",
+   "predicate": "nonPlaneEuclid",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "currentDomain.frieze || currentDomain.rosette || euclidChartId !== 0"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1025,
+   "lines": [
+    1025,
+    1063,
+    1078
+   ],
+   "expr": "euclidChartId === 0 | === 3 | === 4, each with shut && useFastShutter && before.Vi",
+   "decides": "which flat charts get the two-pass flow shutter and how its flow is found: the plane always; the ring for a turn at unchanged scale; log-polar for a spin at unchanged pan whose period fits the screen; the others never",
+   "when": "frame (while the shutter is open)",
+   "inputs": [
+    "euclid chart id",
+    "flag fluid.fastShutter",
+    "before",
+    "Vi",
+    "chart geometry"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "euclidShutterPath",
+   "predicate": "euclidChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "if (euclidChartId === 0 && shut && frame.useFastShutter"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1107,
+   "lines": [
+    1107
+   ],
+   "expr": "canMipE = euclidChartId === 2 && !zoomChildOn && gl has mipmaps && frame.tierR < 2",
+   "decides": "whether the ink is read through mipmaps in the flat picture: on the Riemann sphere only, never at level 2, never under a fine window",
+   "when": "frame",
+   "inputs": [
+    "euclid chart id",
+    "tierR",
+    "child on",
+    "gl.generateMipmap"
+   ],
+   "by": [
+    "chart",
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "dyeMipmaps",
+   "predicate": "euclidChartIs",
+   "note": "the hyperbolic picture mipmaps at every level (line 1803): the two branches disagree on whether level 2 pays for mipmaps",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "euclidChartId === 2 && !zoomChildOn"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1168,
+   "lines": [
+    1168
+   ],
+   "expr": "rosetteTouchSpin = isTouch && rosette && |flowXE.k| > 1e-4",
+   "decides": "that a rosette being turned on a touch device keeps more blur taps than other touch motion",
+   "when": "frame (two-pass flat shutter)",
+   "inputs": [
+    "isTouch",
+    "rosette",
+    "flow"
+   ],
+   "by": [
+    "touch"
+   ],
+   "nature": "policy",
+   "lever": "flowPassTaps",
+   "predicate": null,
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "isTouch && currentDomain.rosette"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1169,
+   "lines": [
+    1169,
+    1184
+   ],
+   "expr": "lowBlurE = isPhone || tapCap <= 4 || tierR >= 1 || readKnob('fluid.displayFilter') === 'bilinear' || lowTierE; kTaps: lowBlurE ? 8 : 12",
+   "decides": "the tap budget handed to the blur plan of the flat two-pass shutter",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "tapCap",
+    "tierR",
+    "knob fluid.displayFilter",
+    "lowTier"
+   ],
+   "by": [
+    "device",
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "flowBlurBudget",
+   "predicate": "lowBlur",
+   "note": "tapCap is min(knob, 4) on a phone already (fluid-gl.js 1934): \"isPhone ||\" adds nothing. gpuHot is not asked here, though the hyperbolic twin (1659) asks it",
+   "censusHits": {
+    "print": 0,
+    "device": 1,
+    "chart": 0
+   },
+   "match": "const lowBlurE = isPhone || frame.tapCap <= 4"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1195,
+   "lines": [
+    1195,
+    1196,
+    1197,
+    1198,
+    1199,
+    1200,
+    1205
+   ],
+   "expr": "n1 = isPhone ? clamp(plan.taps1, 2, phoneMax1) : rosetteTouchSpin ? clamp(plan.taps1, 4, 10) : touchCap ? clamp(plan.taps1, 2, touchMax1) : plan.taps1; n2 likewise with +1",
+   "decides": "the taps of each pass of the flat flow shutter, by device and by how far the picture travels",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "fastTouchShut (tablet touch in motion)",
+    "rosetteTouchSpin",
+    "tentTravel",
+    "blur plan"
+   ],
+   "by": [
+    "device",
+    "touch",
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "flowPassTaps",
+   "predicate": "isPhone",
+   "censusHits": {
+    "print": 0,
+    "device": 2,
+    "chart": 0
+   },
+   "match": "const phoneMax1 = tentTravelE > 65 ? 7"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1301,
+   "lines": [
+    1301,
+    1309
+   ],
+   "expr": "shutChartP = euclidChartId !== 0 && useFastShutter && tapCap > 1 ? ensureEuclidChartShutP(...) : null",
+   "decides": "whether the projected flat charts get their own one-pass shutter program (and its travel estimate)",
+   "when": "frame",
+   "inputs": [
+    "euclid chart id",
+    "flag fluid.fastShutter",
+    "tapCap"
+   ],
+   "by": [
+    "chart",
+    "level"
+   ],
+   "nature": "geometry",
+   "lever": "euclidShutterPath",
+   "predicate": "nonPlaneEuclid",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "frame.useFastShutter && before && euclidChartId !== 0"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1314,
+   "lines": [
+    1314,
+    1315
+   ],
+   "expr": "lowBlurC = (same words as lowBlurE); cCap = isPhone ? 28 : (lowBlurC ? 48 : 72)",
+   "decides": "the most moments the projected charts' one-pass shutter may take",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "tapCap",
+    "tierR",
+    "knob fluid.displayFilter",
+    "lowTier",
+    "travel"
+   ],
+   "by": [
+    "device",
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "chartShutterTapCap",
+   "predicate": "lowBlur",
+   "censusHits": {
+    "print": 0,
+    "device": 2,
+    "chart": 0
+   },
+   "match": "const lowBlurC = isPhone || frame.tapCap <= 4"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1339,
+   "lines": [
+    1339
+   ],
+   "expr": "uLinearLight = (isPhone || !dark) ? 0 : 1",
+   "decides": "whether the chart shutter averages its moments in linear light (dark theme, not on a phone)",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "dark"
+   ],
+   "by": [
+    "device"
+   ],
+   "nature": "policy",
+   "lever": "shutterLinearLight",
+   "predicate": "isPhone",
+   "censusHits": {
+    "print": 0,
+    "device": 1,
+    "chart": 0
+   },
+   "match": "(isPhone || !dark) ? 0.0 : 1.0"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1392,
+   "lines": [
+    1392
+   ],
+   "expr": "G.chartId === 1",
+   "decides": "that the half-plane places its fine window by its own rule (a centre height and probes of the screen's edges) instead of the disc's plan",
+   "when": "frame",
+   "inputs": [
+    "chart id",
+    "G",
+    "W, H"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "hypChildWindow",
+   "predicate": "isUhp",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "if (G.chartId === 1) {"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1395,
+   "lines": [
+    1395,
+    1396
+   ],
+   "expr": "vCenter factor = (!isPhone && !isTouch && zoom <= 1.25) ? 1.0 : (!isPhone && zoom <= 1.25 ? 0.76 : 0.72)",
+   "decides": "how high in the half-plane the fine window is centred: at the top on a desktop at 1x, lower on a tablet, lowest on a phone or when zoomed",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "isTouch",
+    "zoom"
+   ],
+   "by": [
+    "device",
+    "touch"
+   ],
+   "nature": "policy",
+   "lever": "uhpChildCentre",
+   "predicate": "touchLike; atOneX",
+   "censusHits": {
+    "print": 0,
+    "device": 2,
+    "chart": 0
+   },
+   "match": "const deskUhp1x = !isPhone && !isTouch && zoom <= 1.25;"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1399,
+   "lines": [
+    1399
+   ],
+   "expr": "extraMid = !isPhone && zoom <= 1.25  → 8 probes instead of 6",
+   "decides": "whether two more points at mid height are measured to size the half-plane's fine window",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "zoom"
+   ],
+   "by": [
+    "device"
+   ],
+   "nature": "policy",
+   "lever": "uhpChildProbes",
+   "predicate": "isPhone; atOneX",
+   "censusHits": {
+    "print": 0,
+    "device": 1,
+    "chart": 0
+   },
+   "match": "const extraMid = !isPhone && zoom <= 1.25;"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1448,
+   "lines": [
+    1448
+   ],
+   "expr": "isUhpH = chart === 'uhp'  (used at 1452, 1454, 1466, 1467, 1468, 1469)",
+   "decides": "the half-plane's own thresholds for the fine window: cusps at the horizon open it at CHILD_PPT_THRESHOLD and hold it at 1.22, whatever the general figure",
+   "when": "frame",
+   "inputs": [
+    "chart"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "hypChildEnterPpt",
+   "predicate": "isUhp",
+   "note": "the same question is asked as G.chartId === 1 at 1392, 1647, 1655, 1659, 1718, 1785: two spellings of one predicate in one file",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   },
+   "match": "const isUhpH = chart === 'uhp';"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1449,
+   "lines": [
+    1449
+   ],
+   "expr": "isDyeOnlyH = frame.args.dyeOnly",
+   "decides": "ink-only mode for the thresholds below",
+   "when": "frame",
+   "inputs": [
+    "args.dyeOnly"
+   ],
+   "by": [
+    "print-proxy"
+   ],
+   "nature": "policy",
+   "lever": "hypChildEnterPpt",
+   "predicate": "dyeOnly",
+   "note": "read from frame.args here and from ctx.dyeOnly everywhere else in the file; false at every caller in src/",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "const isDyeOnlyH = !!(frame.args && frame.args.dyeOnly);"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1452,
+   "lines": [
+    1452
+   ],
+   "expr": "highCuspTabletUhp = isTouch && !isPhone && isUhpH && cuspCount >= 1 && zoom <= 1.1",
+   "decides": "a tablet's thresholds in the half-plane of a surface with cusps at 1x (enter 1.95, stay 1.65)",
+   "when": "frame",
+   "inputs": [
+    "isTouch",
+    "isPhone",
+    "chart",
+    "cusp count",
+    "zoom"
+   ],
+   "by": [
+    "device",
+    "touch",
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "hypChildEnterPpt",
+   "predicate": "tabletTouch; isUhp",
+   "censusHits": {
+    "print": 0,
+    "device": 1,
+    "chart": 0
+   },
+   "match": "const highCuspTabletUhp = isTouch && !isPhone && isUhpH && cuspCount >= 1 && zoom <= 1.1;"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1453,
+   "lines": [
+    1453
+   ],
+   "expr": "deferDyeOnlyDiscH = isDyeOnlyH && chart !== 'uhp' && zoom <= 1.25",
+   "decides": "ink-only discs at 1x wait longer for the fine window (enter 3.5, stay 3.0)",
+   "when": "frame",
+   "inputs": [
+    "dyeOnly",
+    "chart",
+    "zoom"
+   ],
+   "by": [
+    "chart",
+    "print-proxy"
+   ],
+   "nature": "policy",
+   "lever": "hypChildEnterPpt",
+   "predicate": "dyeOnly; isUhp; atOneX",
+   "note": "never true on the page: dyeOnly is always false",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 1
+   },
+   "match": "isDyeOnlyH && chart !== 'uhp' && zoom <= 1.25"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1454,
+   "lines": [
+    1454
+   ],
+   "expr": "highWall1xH = wallCountH >= 12 && !isUhpH && !isDyeOnlyH && zoom <= 1.38 && DYE_RES >= 1024",
+   "decides": "surfaces of many walls on a disc near 1x, whose parent grid is already 1024, wait longest (enter 4.5, stay 3.6)",
+   "when": "frame",
+   "inputs": [
+    "wall count",
+    "chart",
+    "dyeOnly",
+    "zoom",
+    "DYE_RES"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "hypChildEnterPpt",
+   "predicate": "isUhp",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "const highWall1xH = wallCountH >= 12 && !isUhpH"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1455,
+   "lines": [
+    1455
+   ],
+   "expr": "phoneKleinTier2 = isPhone && tierR >= 2 && chart === 'klein' && zoom <= 1.25",
+   "decides": "a phone at level 2 on Klein at 1x all but gives up the fine window (enter 4.0, stay 3.5)",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "tierR",
+    "chart",
+    "zoom"
+   ],
+   "by": [
+    "device",
+    "level",
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "hypChildEnterPpt",
+   "predicate": "isPhone; atOneX",
+   "censusHits": {
+    "print": 0,
+    "device": 1,
+    "chart": 1
+   },
+   "match": "const phoneKleinTier2 = isPhone && tierR >= 2 && chart === 'klein' && zoom <= 1.25;"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1458,
+   "lines": [
+    1458,
+    1459
+   ],
+   "expr": "refineDisc = chart === 'disc' && !isDyeOnlyH && DYE_RES === 512 && wallCountH < 12 && gpuClassNow === 'desktop_high' && tierR === 0",
+   "decides": "a strong desktop at level 0 on a simple disc with a 512 grid opens the fine window sooner (enter 1.65)",
+   "when": "frame",
+   "inputs": [
+    "chart",
+    "dyeOnly",
+    "DYE_RES",
+    "wall count",
+    "gpuClassNow",
+    "tierR"
+   ],
+   "by": [
+    "device",
+    "level",
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "hypChildEnterPpt",
+   "predicate": null,
+   "note": "in the chain of line 1461 isTouch is asked before refineDisc: a desktop_high machine with a touch screen gets 2.05, never 1.65",
+   "censusHits": {
+    "print": 0,
+    "device": 2,
+    "chart": 1
+   },
+   "match": "const refineDisc = chart === 'disc' && !isDyeOnlyH && DYE_RES === 512"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1460,
+   "lines": [
+    1460,
+    1461,
+    1462
+   ],
+   "expr": "enterPptH = phoneKleinTier2 ? 4.0 : deferDyeOnlyDiscH ? 3.5 : highWall1xH ? 4.5 : highCuspTabletUhp ? 1.95 : isPhone ? (zoom <= 1.2 ? 2.75 : 2.50) : isTouch ? 2.05 : refineDisc ? 1.65 : 2.15; stayPptH = 3.5 | 3.0 | 3.6 | 1.65 | enter - 0.30",
+   "decides": "the sharpness at which the hyperbolic fine window opens and the one at which it closes",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "isTouch",
+    "gpuClassNow",
+    "tierR",
+    "chart",
+    "zoom",
+    "wall count",
+    "cusp count",
+    "DYE_RES",
+    "dyeOnly"
+   ],
+   "by": [
+    "device",
+    "touch",
+    "level",
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "hypChildEnterPpt",
+   "predicate": "isPhone",
+   "censusHits": {
+    "print": 0,
+    "device": 1,
+    "chart": 0
+   },
+   "match": "const enterPptH = phoneKleinTier2 ? 4.0"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1464,
+   "lines": [
+    1464,
+    1465,
+    1466,
+    1467
+   ],
+   "expr": "hypCuspMinPpt = highCuspTabletUhp ? 1.95 : 1.45; hypCuspStayPpt = highCuspTabletUhp ? 1.65 : 1.22; syncEnter/Exit = isUhpH ? min(general, cusp) : general",
+   "decides": "the half-plane's lower pair of thresholds, and which pair the fine window itself is told",
+   "when": "frame",
+   "inputs": [
+    "chart",
+    "isTouch",
+    "isPhone",
+    "cusp count",
+    "zoom"
+   ],
+   "by": [
+    "chart",
+    "device",
+    "touch"
+   ],
+   "nature": "policy",
+   "lever": "hypChildEnterPpt",
+   "predicate": "isUhp",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "const hypCuspMinPpt = highCuspTabletUhp ? 1.95 : CHILD_PPT_THRESHOLD;"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1468,
+   "lines": [
+    1468,
+    1469,
+    1473
+   ],
+   "expr": "wantHypEnter = !lowTierH && flag && !deferSwipeEnterH && (zoom > 1.38 || (isUhpH && worstPpt > hypCuspMinPpt) || worstPpt > enterPptH); wantHypStay: 1.18, stay figures",
+   "decides": "whether the hyperbolic picture gets a fine window",
+   "when": "frame",
+   "inputs": [
+    "lowTier",
+    "flag fluid.hypZoom",
+    "colorSym",
+    "zoom",
+    "ppt",
+    "chart",
+    "shut",
+    "playing/painting"
+   ],
+   "by": [
+    "level",
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "hypChildEnter",
+   "predicate": "lowTier; isUhp",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "const wantHypEnter = !lowTierH && hypFlagOn"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1524,
+   "lines": [
+    1524
+   ],
+   "expr": "showCusps = hasCusps && cuspCadenceR !== 'off' && (cuspCadenceR !== 'zoom' || anyCuspZoomed(...))",
+   "decides": "whether the cusps' own grids are drawn this frame (the cadence itself is chosen in fluid-gl.js from touch, phone, motion, heat)",
+   "when": "frame",
+   "inputs": [
+    "cuspCadenceR (level)",
+    "cusp count",
+    "cusp visibility"
+   ],
+   "by": [
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "cuspCadence",
+   "predicate": null,
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "cuspCadenceR !== 'off'"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1647,
+   "lines": [
+    1647,
+    1648,
+    1649
+   ],
+   "expr": "tabletUhpFlow = !isPhone && (isTouch || gpuClassNow === 'tablet_high') && G.chartId === 1; shortPasses = isPhone || fastTouchShut || tabletUhpFlow; travelTime = shortPasses ? stepOpen : shutOpen",
+   "decides": "which devices run the hyperbolic flow shutter with short passes, and over which stretch its travel is measured",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "isTouch",
+    "gpuClassNow",
+    "chart id",
+    "fastTouchShut"
+   ],
+   "by": [
+    "device",
+    "touch",
+    "chart",
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "flowShortPasses",
+   "predicate": "tabletLike; isUhp",
+   "censusHits": {
+    "print": 0,
+    "device": 4,
+    "chart": 0
+   },
+   "match": "const tabletUhpFlow = !isPhone && (ctx.isTouch || frame.gpuClassNow === 'tablet_high') && G.chartId === 1;"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1655,
+   "lines": [
+    1655,
+    1657
+   ],
+   "expr": "flowTravelPx = G.chartId === 1 ? uhpFlowTravelPx(...) : (G.chartId === 2 ? 2.0 : 1.0) * psuMaxTravel(...) * Rpx",
+   "decides": "how far the hyperbolic picture travels in pixels over the exposure: the half-plane's own measure, and Klein counted double the disc",
+   "when": "frame",
+   "inputs": [
+    "chart id",
+    "flow",
+    "Rpx"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "shutterTravelPx",
+   "predicate": "isUhp",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "flowTravelPx = G.chartId === 1"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1659,
+   "lines": [
+    1659
+   ],
+   "expr": "lowBlur = isPhone || tapCap <= 4 || tierR >= 1 || gpuHot || (isTouch && !isPhone && G.chartId === 1 && wPx*hPx > 2.2e6) || readKnob('fluid.displayFilter') === 'bilinear' || readKnob('fluid.stepRate') === 2",
+   "decides": "whether the hyperbolic flow shutter takes the smaller tap budget",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "isTouch",
+    "tapCap",
+    "tierR",
+    "gpuHot",
+    "chart id",
+    "wPx*hPx",
+    "knob fluid.displayFilter",
+    "knob fluid.stepRate"
+   ],
+   "by": [
+    "device",
+    "touch",
+    "level",
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "flowBlurBudget",
+   "predicate": "lowBlur; tabletTouch; isUhp",
+   "note": "not the same rule as lowBlurE (1169): this one adds gpuHot and the big tablet half-plane, and leaves out \"governor off and bilinear\"",
+   "censusHits": {
+    "print": 0,
+    "device": 2,
+    "chart": 0
+   },
+   "match": "const lowBlur = isPhone || tapCap <= 4 || tierR >= 1 || ctx.gpuHot"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1698,
+   "lines": [
+    1698,
+    1701,
+    1704,
+    1705,
+    1708,
+    1709
+   ],
+   "expr": "phone: n1 in 2..3, 1.5 + 1.0*sqrt(t); fastTouchShut: 3..5, 1.5 + 1.05*sqrt(t); tabletUhpFlow: 3..(lowBlur ? 6 : 8); else 5..(lowBlur ? 13 : 20), 4 + (lowBlur ? 1.18 : 2.10)*sqrt(t)",
+   "decides": "the taps of the first pass of the hyperbolic flow shutter (the second is one more)",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "fastTouchShut",
+    "tabletUhpFlow",
+    "lowBlur",
+    "tentTravel"
+   ],
+   "by": [
+    "device",
+    "touch",
+    "level",
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "flowPassTaps",
+   "predicate": "isPhone",
+   "censusHits": {
+    "print": 0,
+    "device": 1,
+    "chart": 0
+   },
+   "match": "if (ctx.isPhone) {"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1715,
+   "lines": [
+    1715
+   ],
+   "expr": "n0 = shortPasses ? clamp(ceil(tentTravel / (n1*n2)), 1, 10) : 1",
+   "decides": "whether a third pass is added when the short passes would leave moments over a pixel apart",
+   "when": "frame",
+   "inputs": [
+    "shortPasses (phone, tablet in motion, tablet half-plane)",
+    "tentTravel"
+   ],
+   "by": [
+    "device",
+    "touch",
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "flowThirdPass",
+   "predicate": null,
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "const n0 = shortPasses ?"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1718,
+   "lines": [
+    1718
+   ],
+   "expr": "isUhpF = G.chartId === 1 (to fillFlowTapMatsH)",
+   "decides": "in which group the taps' motions are written: of the half-plane or of the disc",
+   "when": "frame",
+   "inputs": [
+    "chart id"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "flowTapMatrices",
+   "predicate": "isUhp",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "isUhpF = G.chartId === 1"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1785,
+   "lines": [
+    1785,
+    1786,
+    1787,
+    1788,
+    1789,
+    1798
+   ],
+   "expr": "isUhp = G.chartId === 1; meshMode = isUhp ? 2 : 1; meshR, meshYMax, drawVerts = isUhp ? 6 : 30; draw only if !isUhp || meshYMax > 0",
+   "decides": "the shape that is rasterized: a 12-gon round the disc, or the rectangle under the half-plane's horizon (nothing when the horizon is off the top)",
+   "when": "frame",
+   "inputs": [
+    "chart id",
+    "Rpx",
+    "G.y0",
+    "dpr"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "displayMesh",
+   "predicate": "isUhp",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "const isUhp = G.chartId === 1;"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1873,
+   "lines": [
+    1873,
+    1875,
+    1890
+   ],
+   "expr": "kindNow === 'H' ? hyperbolic window's blend : kindNow === 'E' ? flat window's : 0; source = kindNow === 'H' ? 'fluid-h' : 'fluid-e'",
+   "decides": "whose fine window is reported to the meter, and under which name",
+   "when": "frame",
+   "inputs": [
+    "kindNow (geometry)"
+   ],
+   "by": [
+    "kind"
+   ],
+   "nature": "meter",
+   "lever": "fidelitySource",
+   "predicate": null,
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "kindNow === 'H' && hypZoomGL"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 77,
+   "lines": [
+    77,
+    79
+   ],
+   "expr": "lod <= 0 && uFilter == 0 → five-tap crisp read; uFilter == 1 || lod >= 0.75 → plain mip",
+   "decides": "how a cusp's grid is read: crisp only under the sharp filter",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "filter (uniform, from the level)",
+    "lod"
+   ],
+   "by": [
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "displayFilter",
+   "predicate": "sharpFilter",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "uFilter == 0"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 368,
+   "lines": [
+    368,
+    378
+   ],
+   "expr": "uMeshMode == 1 (12-gon) | == 2 (rectangle under the horizon) | else full-screen triangle",
+   "decides": "the vertices of the display mesh",
+   "when": "frame (per vertex)",
+   "inputs": [
+    "mesh mode (uniform, from the chart)"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "displayMesh",
+   "predicate": null,
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "uMeshMode == 1"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 472,
+   "lines": [
+    472
+   ],
+   "expr": "reliefOn = uDyeOnly != 0 ? 0.0 : 1.0",
+   "decides": "whether ink gets its relief, glint and micro-contrast (none in ink-only mode)",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "dyeOnly (uniform)"
+   ],
+   "by": [
+    "print-proxy"
+   ],
+   "nature": "policy",
+   "lever": "inkRelief",
+   "predicate": "dyeOnly",
+   "note": "never taken on the page: dyeOnly is false at every caller in src/",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "uDyeOnly != 0"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 510,
+   "lines": [
+    510,
+    575,
+    1144,
+    1189
+   ],
+   "expr": "filt == 1 → one bilinear read; else five-tap Catmull–Rom",
+   "decides": "the ink's reconstruction filter in every sampler (hyperbolic, cached, flat, the flat window)",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "filter (uniform, from the level)"
+   ],
+   "by": [
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "displayFilter",
+   "predicate": "sharpFilter",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "if (filt == 1) return"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 533,
+   "lines": [
+    533,
+    538
+   ],
+   "expr": "hypPixelLength: chart == 1 ? 1 / (horizon - y) : (chart == 2 ? 1.0 : 2.0) / ((1 - r2) * rpx)",
+   "decides": "the length of a pixel in the hyperbolic metric, by chart (for the mip level)",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "chart id (uniform)"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "hypPixelMetric",
+   "predicate": "shaderChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "if (chart == 1) {"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 584,
+   "lines": [
+    584,
+    592
+   ],
+   "expr": "chart == 1 (half-plane) | chart == 2 (Klein) | else Poincaré disc  (screenToQPic)",
+   "decides": "how a screen point becomes a point of the hyperboloid",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "chart id (uniform)"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "hypChartProjection",
+   "predicate": "shaderChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "if (chart == 1) {"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 653,
+   "lines": [
+    653,
+    654,
+    755,
+    756,
+    1069,
+    1070,
+    1304,
+    1305,
+    1347,
+    1348,
+    1395,
+    1396
+   ],
+   "expr": "mag, ppt = uFilter == 0 ? measured : 0",
+   "decides": "that the magnification extras (sharper relief, the fine cascade of detail) exist only under the sharp filter: bilinear switches them off as a side effect",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "filter (uniform, from the level)",
+    "taps"
+   ],
+   "by": [
+    "level"
+   ],
+   "nature": "policy",
+   "lever": "magnifiedDetail",
+   "predicate": "sharpFilter",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "uFilter == 0 ? viewMagFromUv"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 744,
+   "lines": [
+    744,
+    969
+   ],
+   "expr": "distRim = uChart == 1 ? distance to the horizon : distance to the circle",
+   "decides": "where the picture's rim is",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "chart id (uniform)"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "rimDistance",
+   "predicate": "shaderChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "float distRim = uChart == 1 ?"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 818,
+   "lines": [
+    818,
+    919
+   ],
+   "expr": "shutLod = uChart == 1 ? clamp(log2(24 / (horizon - y)), 0, 8) : 0",
+   "decides": "that the relief fades toward the half-plane's horizon while the shutter is open (no such fade toward the disc's rim)",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "chart id (uniform)",
+    "distance to the horizon"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "shutterReliefFade",
+   "predicate": "shaderChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "float shutLod = uChart == 1 ?"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 980,
+   "lines": [
+    980,
+    1009,
+    1017
+   ],
+   "expr": "uChart == 1 → Möbius taps in the half-plane; uChart == 2 → Klein to Poincaré and back round each tap; else the disc",
+   "decides": "how each moment of the flow shutter is carried to its screen point",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "chart id (uniform)"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "flowTapMatrices",
+   "predicate": "shaderChartIs",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "if (uChart == 1) {"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 1198,
+   "lines": [
+    1198
+   ],
+   "expr": "uUseMip > 0.5 && uEuclidChart == 2 && ppt < 0.78 → blend toward the mip level",
+   "decides": "that minified ink is read through mipmaps on the Riemann sphere only",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "euclid chart id (uniform)",
+    "useMip (uniform)",
+    "ppt"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "policy",
+   "lever": "dyeMipmaps",
+   "predicate": "euclidChartIs",
+   "note": "the JS side sets uUseMip only for chart 2 already (fluid-gl-render.js 1107): the chart is asked twice",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "uUseMip > 0.5 && uEuclidChart == 2"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 1254,
+   "lines": [
+    1254,
+    1259,
+    1267,
+    1283,
+    1300,
+    1301,
+    1307,
+    1319
+   ],
+   "expr": "uEuclidChart != 0; == 1 || == 2; == 1; == 3; == 4; != 2 (DISPLAY_E_FS main)",
+   "decides": "how a screen point maps to the plane in each flat chart, its rim and fade toward infinity, and how the in-shader shutter's moments are interpolated",
+   "when": "frame (per pixel)",
+   "inputs": [
+    "euclid chart id (uniform)"
+   ],
+   "by": [
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "euclidChartProjection",
+   "predicate": "euclidChartIs",
+   "note": "the same projection code stands a second time in E_CHART_SHUT_FS (fluid-gl-render.js 201–243)",
+   "censusHits": {
+    "print": 0,
+    "device": 0,
+    "chart": 0
+   },
+   "match": "if (uEuclidChart != 0) {"
+  }
+ ],
+ "plumbing": [
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 499,
+   "what": "destructures isPhone, isTouch"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 531,
+   "what": "lowTier, tierR as parameters"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 537,
+   "what": "tier into a transition record"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 547,
+   "what": "destructures isPhone, isTouch"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 568,
+   "what": "lowTier, tierR passed to dropDisabledChild"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 598,
+   "what": "uChart uniform"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 633,
+   "what": "uEuclidChart uniform"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 680,
+   "what": "destructures tierR"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 686,
+   "what": "tier into a transition record"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 689,
+   "what": "tier into a transition record"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 692,
+   "what": "tier into a transition record"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 696,
+   "what": "tier into a transition record"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 700,
+   "what": "tier into prevRenderInfo"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 721,
+   "what": "tier into the fidelity metrics"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 734,
+   "what": "destructures tierR"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 737,
+   "what": "destructures isPhone, isTouch"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 773,
+   "what": "lowTierS, tierR passed to stepChildLifecycle"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 793,
+   "what": "dyeOnly passed to the sphere window"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 833,
+   "what": "tier passed to the sphere painter"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 860,
+   "what": "dyeOnly passed to the sphere window"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 871,
+   "what": "isFastBloom called (sphere)"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 926,
+   "what": "destructures isPhone, isTouch"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 980,
+   "what": "lowTierE, tierR passed to stepChildLifecycle"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1123,
+   "what": "uDyeOnly uniform"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1188,
+   "what": "isTouch: isPhone || isTouch passed to resolveBlurPlan (chain-gl-geom.js decides with it)"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1302,
+   "what": "euclidChartId passed to euclidChartTravelPx"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1327,
+   "what": "uDyeOnly uniform"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1380,
+   "what": "lowTierH as parameter"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1381,
+   "what": "destructures tierR"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1382,
+   "what": "destructures isPhone, isTouch"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1474,
+   "what": "lowTierH, tierR passed to stepChildLifecycle"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1484,
+   "what": "isUhp into the window's view state"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1485,
+   "what": "isUhp, dyeOnly into the window's sync options"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1496,
+   "what": "isUhp as parameter"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1497,
+   "what": "destructures cuspCadenceR"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1507,
+   "what": "chartId into the static-UV cache key"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1538,
+   "what": "isUhp: no bake when the horizon is off the top (see the site at 1785)"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1595,
+   "what": "uDyeOnly uniform"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1638,
+   "what": "destructures tierR"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1639,
+   "what": "destructures tapCap"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1642,
+   "what": "isPhone = ctx.isPhone"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1665,
+   "what": "leastShutScale, baseShutScale: the moving picture's size, chosen in fluid-gl.js, carried out here"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1720,
+   "what": "uChart uniform"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1737,
+   "what": "isUhpF passed to fillFlowTapMatsH"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1783,
+   "what": "lowTierH passed to syncHyperbolicChild"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1792,
+   "what": "isUhp passed to maybeBakeStaticDisplayUv"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1845,
+   "what": "destructures tierR, gpuClassNow: neither is used in finishTwoDRender (isFastBloom reads the frame itself)"
+  },
+  {
+   "file": "src/fluid-gl-render.js",
+   "line": 1849,
+   "what": "isFastBloom called (2D)"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 86,
+   "what": "uChart passed to hypPixelLength"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 647,
+   "what": "uChart passed to screenToZPicH"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 727,
+   "what": "uChart passed to hypConformalLod"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 753,
+   "what": "uChart passed to foldHypQColor"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 757,
+   "what": "uChart passed to hypConformalLod"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 785,
+   "what": "uChart passed to screenToQPic"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 849,
+   "what": "uChart passed to screenToQPic"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 1042,
+   "what": "uChart passed to foldHypQ"
+  },
+  {
+   "file": "src/fluid-shaders-display.js",
+   "line": 1071,
+   "what": "uChart passed to hypConformalLod"
+  }
+ ],
+ "predicates": [
+  {
+   "name": "euclidChartIs",
+   "form": "euclidChartId === n  |  uEuclidChart == n",
+   "count": 39,
+   "lines": [
+    "fluid-gl-render.js:201",
+    "fluid-gl-render.js:209",
+    "fluid-gl-render.js:225",
+    "fluid-gl-render.js:242",
+    "fluid-gl-render.js:243",
+    "fluid-gl-render.js:252",
+    "fluid-gl-render.js:279",
+    "fluid-gl-render.js:348",
+    "fluid-gl-render.js:359",
+    "fluid-gl-render.js:375",
+    "fluid-gl-render.js:390",
+    "fluid-gl-render.js:638",
+    "fluid-gl-render.js:639",
+    "fluid-gl-render.js:640",
+    "fluid-gl-render.js:641",
+    "fluid-gl-render.js:941",
+    "fluid-gl-render.js:958",
+    "fluid-gl-render.js:968",
+    "fluid-gl-render.js:969",
+    "fluid-gl-render.js:970",
+    "fluid-gl-render.js:1025",
+    "fluid-gl-render.js:1063",
+    "fluid-gl-render.js:1078",
+    "fluid-gl-render.js:1107",
+    "fluid-shaders-display.js:1198",
+    "fluid-shaders-display.js:1254",
+    "fluid-shaders-display.js:1259",
+    "fluid-shaders-display.js:1267",
+    "fluid-shaders-display.js:1283",
+    "fluid-shaders-display.js:1300",
+    "fluid-shaders-display.js:1301",
+    "fluid-shaders-display.js:1307",
+    "fluid-shaders-display.js:1319"
+   ]
+  },
+  {
+   "name": "sharpFilter",
+   "form": "uFilter == 0  |  filt == 1   (in GLSL)",
+   "count": 18,
+   "lines": [
+    "fluid-shaders-display.js:77",
+    "fluid-shaders-display.js:79",
+    "fluid-shaders-display.js:510",
+    "fluid-shaders-display.js:575",
+    "fluid-shaders-display.js:653",
+    "fluid-shaders-display.js:654",
+    "fluid-shaders-display.js:755",
+    "fluid-shaders-display.js:756",
+    "fluid-shaders-display.js:1069",
+    "fluid-shaders-display.js:1070",
+    "fluid-shaders-display.js:1144",
+    "fluid-shaders-display.js:1189",
+    "fluid-shaders-display.js:1304",
+    "fluid-shaders-display.js:1305",
+    "fluid-shaders-display.js:1347",
+    "fluid-shaders-display.js:1348",
+    "fluid-shaders-display.js:1395",
+    "fluid-shaders-display.js:1396"
+   ]
+  },
+  {
+   "name": "isPhone",
+   "form": "isPhone   (asked alone: not inside touchLike, warmPollable, tabletLike or tabletTouch)",
+   "count": 16,
+   "lines": [
+    "fluid-gl-render.js:438",
+    "fluid-gl-render.js:500",
+    "fluid-gl-render.js:548",
+    "fluid-gl-render.js:1169",
+    "fluid-gl-render.js:1200",
+    "fluid-gl-render.js:1205",
+    "fluid-gl-render.js:1314",
+    "fluid-gl-render.js:1315",
+    "fluid-gl-render.js:1339",
+    "fluid-gl-render.js:1396",
+    "fluid-gl-render.js:1399",
+    "fluid-gl-render.js:1455",
+    "fluid-gl-render.js:1461",
+    "fluid-gl-render.js:1648",
+    "fluid-gl-render.js:1659",
+    "fluid-gl-render.js:1698"
+   ]
+  },
+  {
+   "name": "shaderChartIs",
+   "form": "uChart == n  |  chart == n   (in GLSL)",
+   "count": 11,
+   "lines": [
+    "fluid-shaders-display.js:533",
+    "fluid-shaders-display.js:538",
+    "fluid-shaders-display.js:584",
+    "fluid-shaders-display.js:592",
+    "fluid-shaders-display.js:744",
+    "fluid-shaders-display.js:818",
+    "fluid-shaders-display.js:919",
+    "fluid-shaders-display.js:969",
+    "fluid-shaders-display.js:980",
+    "fluid-shaders-display.js:1009",
+    "fluid-shaders-display.js:1017"
+   ]
+  },
+  {
+   "name": "touchLike",
+   "form": "isPhone || isTouch   (negated: !isPhone && !isTouch, !(isPhone || isTouch))",
+   "count": 9,
+   "lines": [
+    "fluid-gl-render.js:500",
+    "fluid-gl-render.js:504",
+    "fluid-gl-render.js:511",
+    "fluid-gl-render.js:513",
+    "fluid-gl-render.js:551",
+    "fluid-gl-render.js:557",
+    "fluid-gl-render.js:798",
+    "fluid-gl-render.js:1188",
+    "fluid-gl-render.js:1395"
+   ]
+  },
+  {
+   "name": "dyeOnly",
+   "form": "isDyeOnlyH  |  uDyeOnly != 0  |  ctx.dyeOnly",
+   "count": 9,
+   "lines": [
+    "fluid-gl-render.js:183",
+    "fluid-gl-render.js:1123",
+    "fluid-gl-render.js:1327",
+    "fluid-gl-render.js:1449",
+    "fluid-gl-render.js:1453",
+    "fluid-gl-render.js:1454",
+    "fluid-gl-render.js:1458",
+    "fluid-gl-render.js:1595",
+    "fluid-shaders-display.js:472"
+   ]
+  },
+  {
+   "name": "isUhp",
+   "form": "chart === 'uhp'  |  G.chartId === 1   (two spellings)",
+   "count": 8,
+   "lines": [
+    "fluid-gl-render.js:1392",
+    "fluid-gl-render.js:1448",
+    "fluid-gl-render.js:1453",
+    "fluid-gl-render.js:1647",
+    "fluid-gl-render.js:1655",
+    "fluid-gl-render.js:1659",
+    "fluid-gl-render.js:1718",
+    "fluid-gl-render.js:1785"
+   ]
+  },
+  {
+   "name": "atOneX",
+   "form": "zoom <= 1.25   (the picture near its first size, beside a device or chart term)",
+   "count": 6,
+   "lines": [
+    "fluid-gl-render.js:1395",
+    "fluid-gl-render.js:1396",
+    "fluid-gl-render.js:1399",
+    "fluid-gl-render.js:1453",
+    "fluid-gl-render.js:1455",
+    "fluid-gl-render.js:1463"
+   ]
+  },
+  {
+   "name": "nonPlaneEuclid",
+   "form": "euclidChartId !== 0",
+   "count": 6,
+   "lines": [
+    "fluid-gl-render.js:971",
+    "fluid-gl-render.js:972",
+    "fluid-gl-render.js:1001",
+    "fluid-gl-render.js:1216",
+    "fluid-gl-render.js:1301",
+    "fluid-gl-render.js:1309"
+   ]
+  },
+  {
+   "name": "tierAtLeast1",
+   "form": "tierR >= 1",
+   "count": 4,
+   "lines": [
+    "fluid-gl-render.js:438",
+    "fluid-gl-render.js:1169",
+    "fluid-gl-render.js:1314",
+    "fluid-gl-render.js:1659"
+   ]
+  },
+  {
+   "name": "warmPollable",
+   "form": "hasParallelCompile && !isPhone && !isTouch",
+   "count": 3,
+   "lines": [
+    "fluid-gl-render.js:504",
+    "fluid-gl-render.js:513",
+    "fluid-gl-render.js:551"
+   ]
+  },
+  {
+   "name": "lowTier",
+   "form": "readKnob('fluid.stepRate') === 2 || (flag('perf.governor') !== true && useBilinear === 1)",
+   "count": 3,
+   "lines": [
+    "fluid-gl-render.js:747",
+    "fluid-gl-render.js:933",
+    "fluid-gl-render.js:1782"
+   ]
+  },
+  {
+   "name": "lowBlur",
+   "form": "isPhone || tapCap <= 4 || tierR >= 1 || … || readKnob('fluid.displayFilter') === 'bilinear' || …",
+   "count": 3,
+   "lines": [
+    "fluid-gl-render.js:1169",
+    "fluid-gl-render.js:1314",
+    "fluid-gl-render.js:1659"
+   ]
+  },
+  {
+   "name": "rosetteSweepCap",
+   "form": "min(0.95, max(0.42, 0.45 * 2π / nRos))   (not by device: a rule of the pattern, written out three times)",
+   "count": 3,
+   "lines": [
+    "fluid-gl-render.js:1042",
+    "fluid-gl-render.js:1092",
+    "fluid-gl-render.js:1298"
+   ]
+  },
+  {
+   "name": "tabletLike",
+   "form": "!isPhone && (isTouch || gpuClassNow === 'tablet_high')",
+   "count": 2,
+   "lines": [
+    "fluid-gl-render.js:809",
+    "fluid-gl-render.js:1647"
+   ]
+  },
+  {
+   "name": "tabletTouch",
+   "form": "isTouch && !isPhone   (a tablet by touch alone)",
+   "count": 2,
+   "lines": [
+    "fluid-gl-render.js:1452",
+    "fluid-gl-render.js:1659"
+   ]
+  },
+  {
+   "name": "phoneOddFrame",
+   "form": "(renderCount & 1)   (a phone works on alternate frames)",
+   "count": 2,
+   "lines": [
+    "fluid-gl-render.js:500",
+    "fluid-gl-render.js:548"
+   ]
+  },
+  {
+   "name": "bloomOn",
+   "form": "bloomLevels > 0 && flag('fluid.bloom')",
+   "count": 2,
+   "lines": [
+    "fluid-gl-render.js:414",
+    "fluid-gl-render.js:802"
+   ]
+  },
+  {
+   "name": "tabletClass",
+   "form": "gpuClassNow === 'tablet_high'   (a tablet by class alone)",
+   "count": 1,
+   "lines": [
+    "fluid-gl-render.js:439"
+   ]
+  }
+ ],
+ "levers": [
+  {
+   "name": "hypChildEnterPpt",
+   "decides": "the sharpness (screen pixels per texel) at which the hyperbolic fine window opens and closes",
+   "scope": "frame rule: device class × level × chart × zoom × the surface (walls, cusps) × the grid",
+   "valuesByClass": {
+    "phone": "enter 2.75 (zoom <= 1.2) or 2.50; stay enter - 0.30",
+    "phone, level 2, Klein, 1x": "enter 4.0, stay 3.5",
+    "tablet (touch)": "enter 2.05",
+    "tablet, half-plane with cusps, 1x": "enter 1.95, stay 1.65",
+    "desktop": "enter 2.15",
+    "desktop_high, level 0, simple disc, 512 grid": "enter 1.65",
+    "many walls, disc, 1x, 1024 grid": "enter 4.5, stay 3.6",
+    "half-plane (any)": "also opens at 1.45, holds at 1.22"
+   },
+   "sites": 9,
+   "at": [
+    "fluid-gl-render.js:1448",
+    "fluid-gl-render.js:1449",
+    "fluid-gl-render.js:1452",
+    "fluid-gl-render.js:1453",
+    "fluid-gl-render.js:1454",
+    "fluid-gl-render.js:1455",
+    "fluid-gl-render.js:1458",
+    "fluid-gl-render.js:1460",
+    "fluid-gl-render.js:1464"
+   ]
+  },
+  {
+   "name": "flowPassTaps",
+   "decides": "the taps of each pass of the flow shutter, flat and hyperbolic",
+   "scope": "table by device class, then a rule of travel",
+   "valuesByClass": {
+    "phone, hyperbolic": "n1 2..3",
+    "tablet in motion, hyperbolic": "n1 3..5",
+    "tablet, half-plane": "n1 3..6 (low blur) or 3..8",
+    "desktop, hyperbolic": "n1 5..13 (low blur) or 5..20",
+    "phone, flat": "n1 2..4|5|6|7 by travel 12|32|65 px, n2 one more",
+    "tablet in motion, flat": "n1 2..6|7 by travel 40 px",
+    "touch, rosette turning": "n1 4..10, n2 5..11",
+    "desktop, flat": "the blur plan's own"
+   },
+   "sites": 3,
+   "at": [
+    "fluid-gl-render.js:1168",
+    "fluid-gl-render.js:1195",
+    "fluid-gl-render.js:1698"
+   ]
+  },
+  {
+   "name": "displayFilter",
+   "decides": "the ink's reconstruction filter, carried out in GLSL",
+   "scope": "the lever itself is set in fluid-gl.js; here it is obeyed",
+   "sites": 2,
+   "at": [
+    "fluid-shaders-display.js:77",
+    "fluid-shaders-display.js:510"
+   ]
+  },
+  {
+   "name": "displayMesh",
+   "decides": "the rasterized shape",
+   "scope": "geometry by chart",
+   "sites": 2,
+   "at": [
+    "fluid-gl-render.js:1785",
+    "fluid-shaders-display.js:368"
+   ]
+  },
+  {
+   "name": "dyeMipmaps",
+   "decides": "read minified ink through mipmaps",
+   "scope": "chart × level × capability (flat); capability alone (hyperbolic)",
+   "valuesByClass": {
+    "flat, Riemann, level < 2": true,
+    "flat, other": false,
+    "hyperbolic": "always, where the driver has them"
+   },
+   "sites": 2,
+   "at": [
+    "fluid-gl-render.js:1107",
+    "fluid-shaders-display.js:1198"
+   ]
+  },
+  {
+   "name": "euclidChartProjection",
+   "decides": "the map from the screen to the plane in each flat chart, in GLSL (written twice)",
+   "scope": "geometry, per pixel",
+   "sites": 2,
+   "at": [
+    "fluid-gl-render.js:201",
+    "fluid-shaders-display.js:1254"
+   ]
+  },
+  {
+   "name": "euclidChildAllowed",
+   "decides": "whether a flat fine window may open or stay",
+   "scope": "by chart, zoom, pattern",
+   "sites": 2,
+   "at": [
+    "fluid-gl-render.js:968",
+    "fluid-gl-render.js:971"
+   ]
+  },
+  {
+   "name": "euclidChildWindow",
+   "decides": "centre and width of the flat fine window",
+   "scope": "geometry by chart",
+   "sites": 2,
+   "at": [
+    "fluid-gl-render.js:941",
+    "fluid-gl-render.js:958"
+   ]
+  },
+  {
+   "name": "euclidShutterPath",
+   "decides": "which shutter a flat chart gets: two-pass flow, its own one-pass program, or the display shader's",
+   "scope": "geometry by chart, behind the fastShutter flag",
+   "sites": 2,
+   "at": [
+    "fluid-gl-render.js:1025",
+    "fluid-gl-render.js:1301"
+   ]
+  },
+  {
+   "name": "flowBlurBudget",
+   "decides": "the smaller or larger tap budget of the flow shutter",
+   "scope": "rule: device, level, heat, pixels (two different rules, flat and hyperbolic)",
+   "valuesByClass": {
+    "flat, low": "kTaps 8",
+    "flat, full": "kTaps 12",
+    "hyperbolic": "feeds flowPassTaps"
+   },
+   "sites": 2,
+   "at": [
+    "fluid-gl-render.js:1169",
+    "fluid-gl-render.js:1659"
+   ]
+  },
+  {
+   "name": "flowTapMatrices",
+   "decides": "the group in which the shutter's moments are written",
+   "scope": "geometry by chart",
+   "sites": 2,
+   "at": [
+    "fluid-gl-render.js:1718",
+    "fluid-shaders-display.js:980"
+   ]
+  },
+  {
+   "name": "inkRelief",
+   "decides": "relief and glint on ink",
+   "scope": "ink-only mode: never on the page",
+   "sites": 2,
+   "at": [
+    "fluid-gl-render.js:183",
+    "fluid-shaders-display.js:472"
+   ]
+  },
+  {
+   "name": "shutterTravelPx",
+   "decides": "the picture's travel over the exposure, in pixels",
+   "scope": "geometry by chart",
+   "sites": 2,
+   "at": [
+    "fluid-gl-render.js:348",
+    "fluid-gl-render.js:1655"
+   ]
+  },
+  {
+   "name": "bloomFast",
+   "decides": "the cheap glow composite",
+   "scope": "frame rule: device × level × motion × child × pixels",
+   "valuesByClass": {
+    "phone": "level >= 1 or motion > 0.25",
+    "tablet_high": "child, shutter, or motion > 0.20",
+    "desktop": "never"
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:438"
+   ]
+  },
+  {
+   "name": "chartShutterTapCap",
+   "decides": "the most moments of the projected charts' shutter",
+   "scope": "table by class and level",
+   "valuesByClass": {
+    "phone": 28,
+    "low blur": 48,
+    "full": 72
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:1314"
+   ]
+  },
+  {
+   "name": "childBackgroundCompile",
+   "decides": "start a put-off window's compile in the background",
+   "scope": "load-time fact",
+   "valuesByClass": {
+    "desktop with parallel compile": true,
+    "other": false
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:504"
+   ]
+  },
+  {
+   "name": "childColdDefer",
+   "decides": "put off a fine window that is not built",
+   "scope": "frame rule: device × frame count × motion",
+   "valuesByClass": {
+    "touch": "first 6 frames",
+    "phone": "and odd frames",
+    "any": "while zooming, shut or a finger moves"
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:500"
+   ]
+  },
+  {
+   "name": "childIdleWarm",
+   "decides": "warm a window while idle at all",
+   "scope": "level",
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:573"
+   ]
+  },
+  {
+   "name": "childIdleWarmCadence",
+   "decides": "on which idle frames a window is warmed",
+   "scope": "load-time fact × frame count",
+   "valuesByClass": {
+    "parallel compile": "from frame 1",
+    "other": "from frame 6",
+    "phone": "even frames only"
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:548"
+   ]
+  },
+  {
+   "name": "childStaggeredBuild",
+   "decides": "build a fine window's programs a few at a time",
+   "scope": "load-time fact",
+   "valuesByClass": {
+    "touch or parallel compile": true,
+    "desktop without": false,
+    "flat branch": "always true"
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:511"
+   ]
+  },
+  {
+   "name": "childWarmMode",
+   "decides": "poll the driver or build a step on the main thread",
+   "scope": "load-time fact: device class × parallel compile",
+   "valuesByClass": {
+    "desktop with parallel compile": "poll",
+    "touch, or no parallel compile": "warmStep(1)"
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:513"
+   ]
+  },
+  {
+   "name": "clearBeforeDraw",
+   "decides": "clear the target first",
+   "scope": "geometry by chart and pattern",
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:1001"
+   ]
+  },
+  {
+   "name": "cuspCadence",
+   "decides": "draw the cusps' grids this frame",
+   "scope": "the lever is set in fluid-gl.js; obeyed here",
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:1524"
+   ]
+  },
+  {
+   "name": "euclidChartParams",
+   "decides": "the chart's numbers for the shader",
+   "scope": "geometry by chart",
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:638"
+   ]
+  },
+  {
+   "name": "euclidChildEnter",
+   "decides": "whether the flat picture gets a fine window",
+   "scope": "level, zoom, sharpness",
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:975"
+   ]
+  },
+  {
+   "name": "euclidChildEnterPpt",
+   "decides": "the sharpness that opens the flat window",
+   "scope": "table by chart",
+   "valuesByClass": {
+    "riemann": 1.25,
+    "other": 1.45
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:970"
+   ]
+  },
+  {
+   "name": "fidelitySource",
+   "decides": "whose window the meter is told of",
+   "scope": "geometry kind, for the meter",
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:1873"
+   ]
+  },
+  {
+   "name": "flowShortPasses",
+   "decides": "short passes (and travel measured over the step)",
+   "scope": "device × chart × motion",
+   "valuesByClass": {
+    "phone": true,
+    "tablet in motion": true,
+    "tablet, half-plane": true,
+    "desktop": false
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:1647"
+   ]
+  },
+  {
+   "name": "flowThirdPass",
+   "decides": "a third flow pass when moments would be over a pixel apart",
+   "scope": "only with short passes",
+   "valuesByClass": {
+    "short passes": "up to 10 taps",
+    "other": "none"
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:1715"
+   ]
+  },
+  {
+   "name": "hypChartProjection",
+   "decides": "the map from the screen to the hyperboloid, in GLSL",
+   "scope": "geometry, per pixel",
+   "sites": 1,
+   "at": [
+    "fluid-shaders-display.js:584"
+   ]
+  },
+  {
+   "name": "hypChildEnter",
+   "decides": "whether the hyperbolic picture gets a fine window",
+   "scope": "level, zoom, sharpness, chart, motion",
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:1468"
+   ]
+  },
+  {
+   "name": "hypChildWindow",
+   "decides": "how the hyperbolic window is placed",
+   "scope": "geometry by chart",
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:1392"
+   ]
+  },
+  {
+   "name": "hypPixelMetric",
+   "decides": "a pixel's hyperbolic length, in GLSL",
+   "scope": "geometry, per pixel",
+   "sites": 1,
+   "at": [
+    "fluid-shaders-display.js:533"
+   ]
+  },
+  {
+   "name": "lowTier",
+   "decides": "the low level of drawing: no fine window, a smaller blur budget",
+   "scope": "frame, from two knobs and a flag",
+   "valuesByClass": {
+    "low": "stepRate knob 2, or governor off with the bilinear filter"
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:747"
+   ]
+  },
+  {
+   "name": "magnifiedDetail",
+   "decides": "relief sharpening and the detail cascade under magnification",
+   "scope": "tied to displayFilter in GLSL: no lever of its own",
+   "sites": 1,
+   "at": [
+    "fluid-shaders-display.js:653"
+   ]
+  },
+  {
+   "name": "rimDistance",
+   "decides": "the distance to the picture's rim, in GLSL",
+   "scope": "geometry, per pixel",
+   "sites": 1,
+   "at": [
+    "fluid-shaders-display.js:744"
+   ]
+  },
+  {
+   "name": "shutterLinearLight",
+   "decides": "average the chart shutter in linear light",
+   "scope": "table by class and theme",
+   "valuesByClass": {
+    "phone": false,
+    "light theme": false,
+    "other, dark": true
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:1339"
+   ]
+  },
+  {
+   "name": "shutterReliefFade",
+   "decides": "fade the relief toward the half-plane's horizon under the shutter",
+   "scope": "by chart, per pixel",
+   "sites": 1,
+   "at": [
+    "fluid-shaders-display.js:818"
+   ]
+  },
+  {
+   "name": "sphereChildEnter",
+   "decides": "whether the sphere gets a fine window",
+   "scope": "level, zoom, sharpness",
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:769"
+   ]
+  },
+  {
+   "name": "sphereChildEnterPpt",
+   "decides": "the figure that opens the sphere's window",
+   "scope": "by chart (Peirce) and zoom",
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:766"
+   ]
+  },
+  {
+   "name": "sphereParentUnderChild",
+   "decides": "the sphere parent's level and filter under its fine window",
+   "scope": "frame rule: tablet × child blend",
+   "valuesByClass": {
+    "tablet": "level >= 1 past blend 0.25; bilinear past 0.85",
+    "other": "unchanged"
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:809"
+   ]
+  },
+  {
+   "name": "transitionAbrupt",
+   "decides": "report a dropped window as abrupt",
+   "scope": "level, for the meter",
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:538"
+   ]
+  },
+  {
+   "name": "uhpChildCentre",
+   "decides": "the height of the half-plane window's centre, as a part of the top",
+   "scope": "table by class at 1x",
+   "valuesByClass": {
+    "desktop, 1x": 1,
+    "tablet, 1x": 0.76,
+    "phone, or zoomed": 0.72
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:1395"
+   ]
+  },
+  {
+   "name": "uhpChildProbes",
+   "decides": "points measured to size the half-plane window",
+   "scope": "table by class at 1x",
+   "valuesByClass": {
+    "not a phone, 1x": 8,
+    "other": 6
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:1399"
+   ]
+  },
+  {
+   "name": "warmAfterFrames",
+   "decides": "frames before the sphere's programs are warmed",
+   "scope": "table by class",
+   "valuesByClass": {
+    "parallel compile": 1,
+    "touch": 6,
+    "desktop": 2
+   },
+   "sites": 1,
+   "at": [
+    "fluid-gl-render.js:798"
+   ]
+  }
+ ],
+ "notes": [
+  "Read at commit df5c945 (main). Nothing in the repository was changed.",
+  "counts: print, chart and device say what a site decides BY (a site can stand under more than one; device takes in touch and level); policy, capability, geometry and meter are its nature and add up to the number of sites; other is the sites that decide by none of the three (the ink-only mode, the geometry kind).",
+  "The census patterns hit: print 0 in both files; device 45 in fluid-gl-render.js and 0 in fluid-shaders-display.js (an occurrence each, destructuring lines included: see plumbing); chart 5 and 0.",
+  "No print is named in either file. The one print-like switch is dyeOnly (\"Geodesics\" in a comment): fluid-loop.js passes dyeOnly: false at each of its calls, and nothing else in src/ sets it, so its five sites here are dead on the page (not checked: tools/ and test/ callers).",
+  "fluid-shaders-display.js holds no decision by device or print at all: it is GLSL. Its chart branches are on uniforms (uChart, uEuclidChart, uMeshMode), per pixel, which the census does not see; its level decisions are the filter uniform obeyed.",
+  "Chart is asked numerically (G.chartId === 1, euclidChartId === 2, uChart == 1) far more often than by name: 5 hits of the census pattern against 87 of the other forms (comparisons of chartId and euclidChartId with a number, the isUhp flags made from them, uChart, uEuclidChart and uMeshMode in GLSL).",
+  "Three definitions of a tablet in one file: by class alone (439), by touch alone (1452, 1659), by either (809, 1647).",
+  "The low level is one expression written out three times (747, 933, 1782); \"low blur\" is two different rules (1169 = 1314, and 1659).",
+  "Fixed loop bounds in GLSL act as caps no table can raise: min(uTaps, 8) in DISPLAY_H_FS and DISPLAY_E_FS, 24 in FLOW_FLUID_H_FS, 72 in E_CHART_SHUT_FS, 48 fold steps.",
+  "Rules by motion alone were left out as out of scope (bindHypChildDisplay 466–477, the sphere window's suppress rule 781–785, the cusp search depth 1521, the warm-up waits): they are frame-state policy with constants of their own and belong beside these levers."
+ ]
+}

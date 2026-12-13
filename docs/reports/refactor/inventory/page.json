@@ -1,0 +1,5694 @@
+{
+ "group": "page",
+ "commit": "df5c945",
+ "files": [
+  "src/page.js",
+  "src/page-scene.js",
+  "src/page-address.js",
+  "src/page-ui-input.js",
+  "src/page-api.js",
+  "src/page-views.js",
+  "src/motifs.js",
+  "src/prints.js"
+ ],
+ "counts": {
+  "sites": 184,
+  "byNature": {
+   "policy": 34,
+   "capability": 10,
+   "geometry": 77,
+   "meter": 5,
+   "ui": 58
+  },
+  "byWhat": {
+   "print": 98,
+   "chart": 45,
+   "device": 20,
+   "touch": 6,
+   "level": 14,
+   "layout": 5,
+   "host": 2,
+   "rate": 2
+  },
+  "byWhen": {
+   "frame": 67,
+   "frameOnly": 57,
+   "view": 31,
+   "load": 23,
+   "event": 101
+  },
+  "counted": 51,
+  "uncounted": 133,
+  "census": {
+   "total": {
+    "print": 60,
+    "chart": 8,
+    "device": 0
+   },
+   "perFile": {
+    "src/page.js": {
+     "print": 31,
+     "chart": 6,
+     "device": 0
+    },
+    "src/page-scene.js": {
+     "print": 11,
+     "chart": 1,
+     "device": 0
+    },
+    "src/page-address.js": {
+     "print": 5,
+     "chart": 1,
+     "device": 0
+    },
+    "src/page-ui-input.js": {
+     "print": 5,
+     "chart": 0,
+     "device": 0
+    },
+    "src/page-api.js": {
+     "print": 2,
+     "chart": 0,
+     "device": 0
+    },
+    "src/page-views.js": {
+     "print": 0,
+     "chart": 0,
+     "device": 0
+    },
+    "src/motifs.js": {
+     "print": 3,
+     "chart": 0,
+     "device": 0
+    },
+    "src/prints.js": {
+     "print": 3,
+     "chart": 0,
+     "device": 0
+    }
+   },
+   "inSites": {
+    "print": 60,
+    "chart": 8,
+    "device": 0
+   },
+   "inPlumbing": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   }
+  },
+  "plumbingLines": 80,
+  "predicates": 38,
+  "levers": 69
+ },
+ "sites": [
+  {
+   "file": "src/page.js",
+   "line": 68,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "IS_IOS_WK_THIRD_PARTY → html.classList.add('ios-wk-120')",
+   "decides": "marks the page as running in a third-party WebKit on iOS (Chrome on the iPad), for the styles and the 120 Hz unlock",
+   "when": "load",
+   "inputs": "isIosThirdPartyWebKit() (the user agent)",
+   "nature": "capability",
+   "lever": "iosWk120Class",
+   "predicate": "isIosThirdPartyWebKit"
+  },
+  {
+   "file": "src/page.js",
+   "line": 110,
+   "by": [
+    "host"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "urlTheme ? urlTheme : FRAMED_ELSEWHERE ? 'dark' : stored === 'light' ? 'light' : 'dark'",
+   "decides": "the theme the page opens in: dark inside another origin's frame, where the kept choice is not read",
+   "when": "load",
+   "inputs": "cross-origin parent, theme= in the address, localStorage",
+   "nature": "ui",
+   "lever": "initialTheme",
+   "predicate": "framedElsewhere"
+  },
+  {
+   "file": "src/page.js",
+   "line": 124,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "still = matchMedia('(prefers-reduced-motion: reduce)').matches",
+   "decides": "whether the page animates anything of its own accord (read once, never listened to)",
+   "when": "load",
+   "inputs": "the system's reduced-motion setting",
+   "nature": "ui",
+   "lever": "reducedMotion",
+   "predicate": "still"
+  },
+  {
+   "file": "src/page.js",
+   "line": 402,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "chainGl = canvas.chain-gl.getContext('webgl2')",
+   "decides": "whether the pattern has a WebGL2 context at all (the probe behind line 2146)",
+   "when": "load",
+   "inputs": "the browser's WebGL2",
+   "nature": "capability",
+   "lever": "hasWebGL2",
+   "predicate": "hasWebGL2"
+  },
+  {
+   "file": "src/page.js",
+   "line": 506,
+   "by": [
+    "rate"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "syncMon.setTargetHz(cfg.rate === 'native' ? 0 : 60)",
+   "decides": "the rate the skip meter judges against: 60, or the screen's own under rate=native",
+   "when": "load, and on each change of the motion config",
+   "inputs": "the pacer's config (the address's rate)",
+   "nature": "meter",
+   "lever": "syncTargetHz",
+   "predicate": "rateNative"
+  },
+  {
+   "file": "src/page.js",
+   "line": 645,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "shortSide = shortSideMq.matches && !html.classList.contains('toy')",
+   "decides": "a phone held sideways (coarse pointer, ≥640 wide, ≤560 tall, 5:4 or wider) never has both pictures up",
+   "when": "event and frame (through both())",
+   "inputs": "media query (width, height, aspect, pointer: coarse), the toy class",
+   "nature": "ui",
+   "lever": "twoPicturesAtOnce",
+   "predicate": "both"
+  },
+  {
+   "file": "src/page.js",
+   "line": 661,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "both = !workEl || !wideMq || (wideMq.matches && decomposing && !shortSide())",
+   "decides": "whether pattern and surface are drawn side by side (so both loops run) or one at a time behind tabs",
+   "when": "frame (shown2(), shown3(), the scene's radius) and event",
+   "inputs": "window ≥ 900 px wide, the scissors on, shortSide",
+   "nature": "ui",
+   "lever": "twoPicturesAtOnce",
+   "predicate": "both",
+   "note": "a layout rule that sets cost: with both up the scene is cut to 3.6 (page-scene.js:330) and two canvases draw"
+  },
+  {
+   "file": "src/page.js",
+   "line": 798,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "toyDue = toyAsked || (phoneMq.matches && decomposing)",
+   "decides": "the compact one-screen page (toy) on a window ≤ 600 px wide while the scissors are on, or where the address asks",
+   "when": "event (media change, scissors, load)",
+   "inputs": "window ≤ 600 px, decomposing, toy= in the address",
+   "nature": "ui",
+   "lever": "compactPage",
+   "predicate": "toyDue"
+  },
+  {
+   "file": "src/page.js",
+   "line": 808,
+   "by": [
+    "layout"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "tabs = !toy && cards.length >= 2",
+   "decides": "the cuts' cards shown as tabs on every page that is not the phone's compact one and has two cuts or more",
+   "when": "event (cards rebuilt)",
+   "inputs": "toy, number of cuts",
+   "nature": "ui",
+   "lever": "cutCardsAsTabs"
+  },
+  {
+   "file": "src/page.js",
+   "line": 791,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "stage.setCuff(on, still || !cuffSet)",
+   "decides": "the cuffs of the figure appear at once, without their animation",
+   "when": "event (scissors)",
+   "inputs": "reduced motion, first time",
+   "nature": "ui",
+   "lever": "reducedMotion",
+   "predicate": "still"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1281,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (still) stepGlide(Infinity)",
+   "decides": "a glide to a cut's line jumps to its end",
+   "when": "event (showCut)",
+   "inputs": "reduced motion",
+   "nature": "ui",
+   "lever": "reducedMotion",
+   "predicate": "still"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1322,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (still || !p || !m || decomposing || m.kind === 'B' || !marksOn()) return null",
+   "decides": "no mark is playable: a tap on a mark starts no turn",
+   "when": "event (tap, hover)",
+   "inputs": "reduced motion, scissors, marks shown",
+   "nature": "ui",
+   "lever": "reducedMotion",
+   "predicate": "still"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1502,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!IS_IOS_WK_THIRD_PARTY) { cutBtn.classList.remove('flash'); void cutBtn.offsetWidth; cutBtn.classList.add('flash') }",
+   "decides": "the Cut key's flash (a forced layout read to restart its animation) is left out in a third-party WebKit on iOS",
+   "when": "event (say(), as often as a selection changes)",
+   "inputs": "the user agent",
+   "nature": "capability",
+   "lever": "cutKeyFlash",
+   "predicate": "isIosThirdPartyWebKit"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1748,
+   "by": [
+    "host"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (framed) window.parent.postMessage({ type: 'ss-hash', hash })",
+   "decides": "the address is also told to the page that frames this one",
+   "when": "event (address())",
+   "inputs": "window.parent !== window",
+   "nature": "ui",
+   "lever": "postHashToHost",
+   "predicate": "framed"
+  },
+  {
+   "file": "src/page.js",
+   "line": 2096,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "onMq(matchMedia('(prefers-color-scheme: dark)'), theme)",
+   "decides": "the theme is drawn again when the system's colour scheme changes (the scheme itself no longer chooses the theme: lines 106 to 115)",
+   "when": "event",
+   "inputs": "the system's colour scheme",
+   "nature": "ui",
+   "lever": "themeRepaintOnSystemChange",
+   "note": "looks vestigial: the page is dark unless the address or the kept choice says light"
+  },
+  {
+   "file": "src/page.js",
+   "line": 2134,
+   "by": [
+    "rate"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "allowAutoRelock: () => motionPacer.getConfig().rate === 'native'",
+   "decides": "the iOS 120 Hz lock may re-arm itself only at the native rate",
+   "when": "event (asked by the iOS controller)",
+   "inputs": "the pacer's rate",
+   "nature": "capability",
+   "lever": "ios120AutoRelock",
+   "predicate": "rateNative"
+  },
+  {
+   "file": "src/page.js",
+   "line": 2146,
+   "by": [
+    "device",
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (jetsLike(printWant) && !chainGl) printWant = 'chain'",
+   "decides": "the print the page opens with where the browser has no WebGL2: the chainmail in place of the Jets",
+   "when": "load",
+   "inputs": "WebGL2, the wanted print (always HOME_PRINT here)",
+   "nature": "capability",
+   "lever": "homePrint",
+   "predicate": "hasWebGL2",
+   "note": "the print half is vacuous: printWant is still HOME_PRINT ('jets') when this line runs"
+  },
+  {
+   "file": "src/page.js",
+   "line": 2155,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!stage.ok) hint3.textContent = 'This browser has no WebGL2…'",
+   "decides": "the line that says the surface cannot be drawn",
+   "when": "load",
+   "inputs": "the figure's WebGL2",
+   "nature": "capability",
+   "lever": "noWebGL2Hint",
+   "predicate": "hasWebGL2"
+  },
+  {
+   "file": "src/page.js",
+   "line": 623,
+   "lines": [
+    623,
+    624
+   ],
+   "by": [
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "governor.resetWindow(); governor.suppressMotionAdaptation(1500)",
+   "decides": "after a change of chart the governor forgets its window and holds its level 1.5 s (no resetForSwitch here)",
+   "when": "event (setChart)",
+   "inputs": "none: a constant",
+   "nature": "policy",
+   "lever": "adaptationHoldMs",
+   "predicate": "governorHold"
+  },
+  {
+   "file": "src/page.js",
+   "line": 731,
+   "lines": [
+    731,
+    732
+   ],
+   "by": [
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "governor.suppressMotionAdaptation(1200); governor.resetWindow()",
+   "decides": "after a change of tab: 1.2 s",
+   "when": "event (setMain)",
+   "inputs": "none: a constant",
+   "nature": "policy",
+   "lever": "adaptationHoldMs",
+   "predicate": "governorHold"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1180,
+   "by": [
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "governor.suppressMotionAdaptation(1500)",
+   "decides": "every step of a zoom holds the level 1.5 s more, so a pinch never adapts",
+   "when": "frame while zooming (zoomPattern)",
+   "inputs": "none: a constant",
+   "nature": "policy",
+   "lever": "adaptationHoldMs",
+   "predicate": "governorHold"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1218,
+   "by": [
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "governor.suppressMotionAdaptation(1500)",
+   "decides": "a zoom that is set: 1.5 s",
+   "when": "event (setZoom)",
+   "inputs": "none: a constant",
+   "nature": "policy",
+   "lever": "adaptationHoldMs",
+   "predicate": "governorHold"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1234,
+   "by": [
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "governor.suppressMotionAdaptation(1500)",
+   "decides": "the picture put back to its middle: 1.5 s",
+   "when": "event (centre)",
+   "inputs": "none: a constant",
+   "nature": "policy",
+   "lever": "adaptationHoldMs",
+   "predicate": "governorHold"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1796,
+   "lines": [
+    1796,
+    1797,
+    1798
+   ],
+   "by": [
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (typeof governor.resetForSwitch === 'function') governor.resetForSwitch(); governor.resetWindow(); governor.suppressMotionAdaptation(1500)",
+   "decides": "a new surface: the level reset for a switch, the window forgotten, 1.5 s",
+   "when": "view (load)",
+   "inputs": "none: a constant",
+   "nature": "policy",
+   "lever": "adaptationHoldMs",
+   "predicate": "governorHold"
+  },
+  {
+   "file": "src/page.js",
+   "line": 2138,
+   "by": [
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "onShow: … governor.resetWindow()",
+   "decides": "the tab comes back into sight: the governor's window is forgotten",
+   "when": "event (visibility)",
+   "inputs": "none",
+   "nature": "policy",
+   "lever": "adaptationHoldMs",
+   "predicate": "governorHold"
+  },
+  {
+   "file": "src/page.js",
+   "line": 176,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'waves', 'clocks']",
+   "decides": "the fourteen names an address or the API may open (the list of the menu has eight of them)",
+   "when": "load",
+   "inputs": "none: a list",
+   "nature": "ui",
+   "lever": "printRegistry"
+  },
+  {
+   "file": "src/page.js",
+   "line": 187,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "isWavesPrint = (kind) => kind === 'waves'",
+   "decides": "is this the Ripples print",
+   "when": "frame and event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "isWaves"
+  },
+  {
+   "file": "src/page.js",
+   "line": 193,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "isClocksPrint = (kind) => kind === 'clocks'",
+   "decides": "is this the Clocks print",
+   "when": "frame and event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "isClocks"
+  },
+  {
+   "file": "src/page.js",
+   "line": 194,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "jetsLike = (kind) => kind === 'jets' || isWavesPrint(kind)",
+   "decides": "the prints that have the Jets' place on the page",
+   "when": "frame and event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "jetsLike"
+  },
+  {
+   "file": "src/page.js",
+   "line": 195,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "enginePrint = (kind) => (isWavesPrint(kind) ? 'jets' : kind)",
+   "decides": "the name the fluid's engine is given for a print: the Ripples run as the Jets",
+   "when": "frame (the fluid loop asks)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "isWaves"
+  },
+  {
+   "file": "src/page.js",
+   "line": 197,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "figured = (kind) => kind === 'commas' || (isMotif(kind) && !usesScrollLayout(kind))",
+   "decides": "the prints made of a figure fitted to each feature (commas, pinwheels, drops)",
+   "when": "frame and event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "figured"
+  },
+  {
+   "file": "src/page.js",
+   "line": 198,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "styleOf = (kind) => (isMotif(kind) && figured(kind) ? kind : 'commas')",
+   "decides": "which figure is drawn at a feature",
+   "when": "view",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "figureStyle",
+   "predicate": "figured"
+  },
+  {
+   "file": "src/page.js",
+   "line": 200,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 2,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "isWoven = (kind) => kind === 'weave' || kind === 'kagome'",
+   "decides": "the woven prints, of a kind that is handed in",
+   "when": "view",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "woven"
+  },
+  {
+   "file": "src/page.js",
+   "line": 201,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 2,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "entryOf = (kind) => (kind === 'kagome' ? 'weave' : kind === 'commas' ? 'drops' : kind)",
+   "decides": "under which entry of the menu a print stands",
+   "when": "view",
+   "inputs": "the print",
+   "nature": "ui",
+   "lever": "menuEntry"
+  },
+  {
+   "file": "src/page.js",
+   "line": 213,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "defaultPrintOf = (model) => isRosette ? (rosetteFlows ? 'jets' : FIGURE_PRINT) : isFrieze ? FIGURE_PRINT : 'chain'",
+   "decides": "the print a rosette gets when the wanted one cannot stand on it",
+   "when": "view",
+   "inputs": "the surface's family",
+   "nature": "policy",
+   "lever": "fallbackPrint",
+   "note": "every caller asks only after noPrintOn(), which is true on a rosette alone: the frieze and the 'chain' branches are never reached"
+  },
+  {
+   "file": "src/page.js",
+   "line": 216,
+   "lines": [
+    216,
+    217
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 2,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "noPrintOn = (model, kind) => isRosette(model) && kind !== 'scrolls' && !figured(kind) && (!(kind === 'fluid' || jetsLike(kind) || isClocksPrint(kind)) || !rosetteFlows(model))",
+   "decides": "the prints that cannot stand on a rosette (hidden in the menu, replaced on load)",
+   "when": "view",
+   "inputs": "the print, the surface (rosette, its streams)",
+   "nature": "geometry",
+   "lever": "printAllowed",
+   "predicate": "noPrintOn",
+   "note": "writes fluidy's three names out by hand for a kind that is handed in"
+  },
+  {
+   "file": "src/page.js",
+   "line": 218,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "HOME_PRINT = 'jets'",
+   "decides": "the print a bare address opens with",
+   "when": "load",
+   "inputs": "none: a constant",
+   "nature": "policy",
+   "lever": "homePrint"
+  },
+  {
+   "file": "src/page.js",
+   "line": 220,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && !jetsLike(kind) && !usesScrollLayout(kind)",
+   "decides": "the prints that a frieze opens without (the figures stand in for them unless the address names one)",
+   "when": "view",
+   "inputs": "the print",
+   "nature": "policy",
+   "lever": "fallbackPrint",
+   "predicate": "poorOnFrieze",
+   "note": "strandy() of line 221 is this with the woven prints taken out, written again in full"
+  },
+  {
+   "file": "src/page.js",
+   "line": 221,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 3,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "strandy = () => !figured(print.kind) && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && !jetsLike(print.kind) && !usesScrollLayout(print.kind)",
+   "decides": "the prints made of strands about each feature (chain, pebbles, rings, ripples): they set how far the scene reaches",
+   "when": "frame (the scene's radius)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "strandy"
+  },
+  {
+   "file": "src/page.js",
+   "line": 222,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "fluidy = () => print.kind === 'fluid' || jetsLike(print.kind)",
+   "decides": "the prints the fluid's engine draws (fluid, jets, waves)",
+   "when": "frame and event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page.js",
+   "line": 224,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "marksDefault = () => !(print.kind === 'jets' && fluid.hasDomain())",
+   "decides": "whether the group's marks are shown before he has said: off over the Jets where they run, on elsewhere",
+   "when": "view and event",
+   "inputs": "the print, whether the fluid has a piece of this surface",
+   "nature": "ui",
+   "lever": "marksDefault",
+   "predicate": "isJets"
+  },
+  {
+   "file": "src/page.js",
+   "line": 226,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 2,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "woven = () => print.kind === 'weave' || print.kind === 'kagome'",
+   "decides": "the woven prints, of the print that is on (isWoven of line 200 again)",
+   "when": "frame and event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "woven"
+  },
+  {
+   "file": "src/page.js",
+   "line": 146,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (fluidy() && fluid) fluid.ensureDomain(true, oldPicToDom)",
+   "decides": "the fluid's piece of the surface is made again when the geometry was stale",
+   "when": "event (before a frame, after a slider)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page.js",
+   "line": 290,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (fluid && fluidy()) { fluid.setOverlayDirty(true); dirty2 = true }",
+   "decides": "a change of flags redraws the fluid's overlay",
+   "when": "event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page.js",
+   "line": 334,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : 'jets')",
+   "decides": "which programme the fluid's engine runs",
+   "when": "frame (the fluid loop asks)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "fluidProgramme",
+   "predicate": "isWaves"
+  },
+  {
+   "file": "src/page.js",
+   "line": 357,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "tcSetLiveTest(() => takesTc(print.kind))",
+   "decides": "whether a \"Time + Color\" assignment counts under the print that is on",
+   "when": "frame and event (tc-store asks)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "takesTimeColor",
+   "predicate": "takesTc"
+  },
+  {
+   "file": "src/page.js",
+   "line": 442,
+   "by": [
+    "print",
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 1,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (!pane || !paneBridge.want || !m || m.kind !== 'H' || m.st.elementary || chartKind !== 'disc' || print.kind !== 'commas' || cusped(m.st) || funnelled(m.st)) { paneOff(); return null }",
+   "decides": "whether the pane (the second canvas, with its own painter and shutter) draws the picture: the commas only, on the disc only, a closed hyperbolic surface only",
+   "when": "event and frame (a slider, a change of print, chart, tab or marks)",
+   "inputs": "the print, the chart, the geometry, cusps, funnels",
+   "nature": "policy",
+   "lever": "usePane",
+   "predicate": "isCommas",
+   "note": "a whole painter kept for one print that the menu does not list (entryOf sends commas to drops): only an address or the API reaches it"
+  },
+  {
+   "file": "src/page.js",
+   "line": 497,
+   "by": [
+    "print",
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "onTierInvalidate: () => { if (fluid && fluidy()) fluid.markDirty(); dirty2 = true; request() }",
+   "decides": "a change of the quality level draws the fluid again",
+   "when": "event (the governor changes level)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page.js",
+   "line": 567,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!fluidy()) paneBuild(false, false)",
+   "decides": "the marks shown or hidden: the pane is built again unless a fluid print is on",
+   "when": "event (setMarks)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "usePane",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1372,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "isAnimatedPrint: () => isClocksPrint(print.kind) || (fluidy() && fluid.hasDomain() && fluid.isActive())",
+   "decides": "whether the print has a clock of its own for Play's key to stop",
+   "when": "event and frame (Play asks)",
+   "inputs": "the print, the fluid's state",
+   "nature": "geometry",
+   "lever": "printHasClock",
+   "predicate": "hasPrintClock"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1417,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "wovenKind = () => (evalKagomeStatus(true).ok ? 'kagome' : 'weave')",
+   "decides": "the weave is the kagome where its bands can be laid, else the plain weave",
+   "when": "view",
+   "inputs": "the kagome's status on this surface",
+   "nature": "geometry",
+   "lever": "wovenKind",
+   "predicate": "isKagome"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1551,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? `(${isWavesPrint(print.kind) ? 'Ripples' : print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)` : ''",
+   "decides": "the status line says the fluid print cannot run here, by its name",
+   "when": "event (say())",
+   "inputs": "the print, the fluid's piece",
+   "nature": "ui",
+   "lever": "printNote",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1552,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B' ? … : ''",
+   "decides": "the status line says why the kagome has no bands here",
+   "when": "event (say())",
+   "inputs": "the print, the kagome's status",
+   "nature": "ui",
+   "lever": "printNote",
+   "predicate": "isKagome"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1612,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "shown2() ? paneBuild(false) : (paneBridge.want && print.kind === 'commas' && (paneBridge.stale = true), null)",
+   "decides": "a slider let go while the pattern is away: the pane is marked stale, under the commas",
+   "when": "event",
+   "inputs": "the print, whether the pattern is in sight",
+   "nature": "policy",
+   "lever": "usePane",
+   "predicate": "isCommas"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1650,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (shown2() && paneBridge.want && print.kind === 'commas') paneBuild(false)",
+   "decides": "a slider at rest 150 ms: the pane is built again, under the commas",
+   "when": "event (timer)",
+   "inputs": "the print",
+   "nature": "policy",
+   "lever": "usePane",
+   "predicate": "isCommas"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1667,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (paneBridge.want && print.kind === 'commas') paneBridge.stale = true",
+   "decides": "a slide while the pattern is away marks the pane stale",
+   "when": "event",
+   "inputs": "the print",
+   "nature": "policy",
+   "lever": "usePane",
+   "predicate": "isCommas"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1679,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (!shown2()) { if (paneBridge.want && print.kind === 'commas') paneBridge.stale = true; return null }",
+   "decides": "the same, on the other path of flushSlide",
+   "when": "event",
+   "inputs": "the print",
+   "nature": "policy",
+   "lever": "usePane",
+   "predicate": "isCommas"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1672,
+   "lines": [
+    1672,
+    1697,
+    1708
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (fluidy()) fluid.ensureDomain(true, oldPicToDom)",
+   "decides": "after a slide, a cut or a join the fluid's piece is made again",
+   "when": "event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1692,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "oldBase = usesScrollLayout(print.kind) || print.scrollFrame ? scrollBase() : null",
+   "decides": "the scrolls' frame is carried through a cut",
+   "when": "event (cutNow)",
+   "inputs": "the print, a kept frame",
+   "nature": "geometry",
+   "lever": "scrollFrameKept",
+   "predicate": "usesScrollLayout"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1732,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "printTime: print.kind === 'clocks' ? clocksView.pausedAt() : fluid.getWaveTime()",
+   "decides": "whose clock the address reads the stopped time from",
+   "when": "event (address())",
+   "inputs": "the print",
+   "nature": "ui",
+   "lever": "printClockSource",
+   "predicate": "hasPrintClock"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1758,
+   "lines": [
+    1758,
+    1760,
+    1765,
+    1766,
+    1774,
+    1779
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "isMotif(style) ? figuresFor(m, size, style) : polysFor(m, size); cornerFigure(style, …) : kaleidoPolys(…); placesFor(…) on a hyperbolic surface",
+   "decides": "how the figures at the features and corners are made and placed, by the figure's style",
+   "when": "view (a new surface or print), lazily at the first scene",
+   "inputs": "the print's style, the geometry",
+   "nature": "geometry",
+   "lever": "figureStyle",
+   "predicate": "figured"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1786,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!isMotif(print.kind) || !figured(print.kind) || !print.shift.some((s) => s)) return print.theta",
+   "decides": "whether the figures' own shifts are added to the angles",
+   "when": "frame (each scene built)",
+   "inputs": "the print, the shifts",
+   "nature": "geometry",
+   "lever": "figureStyle",
+   "predicate": "figured"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1793,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "jetsWere = marksHis !== null && !marksDefault()",
+   "decides": "remembers that the marks were off because the Jets ran (for line 1877)",
+   "when": "view (load)",
+   "inputs": "the print, the fluid's piece",
+   "nature": "ui",
+   "lever": "marksDefault",
+   "predicate": "isJets",
+   "note": "page-ui-input.js:968 keeps a second copy without the `marksHis !== null`"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1805,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "playCtrl.setPrintPaused(look.printPaused, look.print === 'clocks' ? look.printTime : null)",
+   "decides": "an address's stopped time is the Clocks' only under the Clocks",
+   "when": "view (load with an address)",
+   "inputs": "the address's print",
+   "nature": "ui",
+   "lever": "printClockSource",
+   "predicate": "hasPrintClock"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1855,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "print.kind = noPrintOn(m, look.print) ? defaultPrintOf(m) : look.print; printWant = entryOf(look.print)",
+   "decides": "the print an address names, or the rosette's own where that one cannot stand",
+   "when": "view (load)",
+   "inputs": "the address's print, the surface",
+   "nature": "policy",
+   "lever": "fallbackPrint",
+   "predicate": "noPrintOn"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1856,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "print.kind = noPrintOn(m, printWant) ? defaultPrintOf(m) : isFrieze(m) && poorOnFrieze(printWant) ? FIGURE_PRINT : printWant",
+   "decides": "the print a surface opens with when no address names one: on a frieze the figures in place of the strands and the weaves",
+   "when": "view (load)",
+   "inputs": "the wanted print, the surface's family",
+   "nature": "policy",
+   "lever": "fallbackPrint",
+   "predicate": "poorOnFrieze",
+   "note": "the menu's path (page-ui-input.js:969) has no such rule for a frieze"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1860,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!(look && look.named) && isWoven(print.kind)) print.kind = wovenKind()",
+   "decides": "a weave not named by the address becomes the kagome where it can",
+   "when": "view (load)",
+   "inputs": "the print, the kagome's status",
+   "nature": "geometry",
+   "lever": "wovenKind",
+   "predicate": "woven"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1867,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (look && (look.jets || (look.named && look.print === 'jets'))) fluid.setJetsLook(look.jets || 'glow', true)",
+   "decides": "an address that names the Jets opens them in their own look",
+   "when": "view (load)",
+   "inputs": "the address",
+   "nature": "ui",
+   "lever": "jetsLook",
+   "predicate": "isJets"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1869,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "fluid.applyOnLoad(look?.print === 'waves' ? look.printTime : null)",
+   "decides": "an address's stopped time is the Ripples' only under the Ripples",
+   "when": "view (load)",
+   "inputs": "the address's print",
+   "nature": "ui",
+   "lever": "printClockSource",
+   "predicate": "hasPrintClock"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1873,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (m.kind === 'B' || !takesTc(print.kind)) tcDialog.close(false); else tcDialog.sync()",
+   "decides": "the card \"Time + Color\" shuts under a print that takes no assignment",
+   "when": "view (load)",
+   "inputs": "the print",
+   "nature": "ui",
+   "lever": "takesTimeColor",
+   "predicate": "takesTc"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1875,
+   "lines": [
+    1875,
+    1876,
+    1877
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "marksHis = look ? (bool(look.marks) ?? marksDefault()) : marksHis === null ? marksDefault() : (marksHis && !jetsWere && !marksDefault()) ? false : marksHis",
+   "decides": "the marks follow the print's own default from surface to surface unless he set them",
+   "when": "view (load)",
+   "inputs": "the print, his choice, the address",
+   "nature": "ui",
+   "lever": "marksDefault",
+   "predicate": "isJets",
+   "note": "second copy of this rule: page-ui-input.js:978"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1935,
+   "lines": [
+    1935,
+    1938
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "tcBase() || (usesScrollLayout(print.kind) ? scrollBase() : null)",
+   "decides": "the piece whose generators the card and the overlay show: the scrolls' own where the fluid has none",
+   "when": "event and frame (the overlay)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "takesTimeColor",
+   "predicate": "usesScrollLayout"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1943,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "noFluid: () => usesScrollLayout(print.kind)",
+   "decides": "the card speaks of no fluid under the Scrolls and the Clocks",
+   "when": "event",
+   "inputs": "the print",
+   "nature": "ui",
+   "lever": "takesTimeColor",
+   "predicate": "usesScrollLayout"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1946,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "still: () => print.kind === 'scrolls'",
+   "decides": "the card offers colours and no times under the Scrolls",
+   "when": "event",
+   "inputs": "the print",
+   "nature": "ui",
+   "lever": "takesTimeColor",
+   "predicate": "isScrolls"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1987,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "clocksView.setOn(usesScrollLayout(print.kind) && !!m && m.kind !== 'B', print.kind === 'scrolls')",
+   "decides": "whether the Clocks' canvas draws, and whether it stands still (the Scrolls)",
+   "when": "frame (clocksSync() runs in every disc.draw, line 2002) and view",
+   "inputs": "the print, the geometry",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "usesScrollLayout"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1994,
+   "lines": [
+    1994,
+    2001
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (o && clocksView.isOn()) { o.underPaint = under; o.underMesh = clocksView.paintMesh }; if (o?.kind === 'S' && o.underPaint && (o.marks || names)) o.sphereOverlay = c2",
+   "decides": "disc.draw is wrapped: under the Clocks and the Scrolls the pane takes their picture under its own, and on the sphere shows its marks over them",
+   "when": "frame",
+   "inputs": "the print (through the Clocks' canvas being on), the geometry, the marks",
+   "nature": "geometry",
+   "lever": "underPaint",
+   "predicate": "usesScrollLayout",
+   "note": "a painter's plan patched from outside the painter"
+  },
+  {
+   "file": "src/page.js",
+   "line": 2008,
+   "lines": [
+    2008,
+    2016
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "disc.blurInfo = () => (clocksView.shuttered() ? { ...b, blurActive: true, blurTaps, … } : b); disc.renderPath = () => (clocksView.shuttered() ? '2d-blur' : way())",
+   "decides": "what the pane tells the meters of its blur and its path while the Clocks' own shutter is on",
+   "when": "frame",
+   "inputs": "the print (the Clocks on a sphere), their shutter",
+   "nature": "meter",
+   "lever": "reportedRenderPath",
+   "predicate": "isClocks",
+   "note": "the meter is told by an override of two of the pane's methods, in page.js"
+  },
+  {
+   "file": "src/page.js",
+   "line": 2027,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!(how && how.rewrite)) { dirty2 = true; if (fluid && fluidy()) fluid.markDirty() }",
+   "decides": "a change of the assignment draws the fluid again",
+   "when": "event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page.js",
+   "line": 2032,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!takesTc(print.kind)) tcDialog.close(false); else tcDialog.sync(true)",
+   "decides": "the card shuts when a print that takes no assignment is chosen",
+   "when": "event (setPrint)",
+   "inputs": "the print",
+   "nature": "ui",
+   "lever": "takesTimeColor",
+   "predicate": "takesTc"
+  },
+  {
+   "file": "src/page.js",
+   "line": 2180,
+   "lines": [
+    2180,
+    2187
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (fluidy()) fluid.markDirty()",
+   "decides": "a wake or a return to sight draws the fluid again",
+   "when": "event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page.js",
+   "line": 169,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "patZoomMax = kind === 'H' ? 32 : (kind === 'E' && typeof activeEuclidChart === 'function' && activeEuclidChart() === 'ring' ? 3.2 : 8)",
+   "decides": "how far in the pattern may be zoomed",
+   "when": "event (each zoom) and load",
+   "inputs": "the geometry, the flat chart",
+   "nature": "policy",
+   "lever": "patZoomMax",
+   "predicate": "isRing",
+   "note": "the `typeof activeEuclidChart === 'function'` guard cannot help: the const is declared at line 530 and a typeof inside its dead zone throws"
+  },
+  {
+   "file": "src/page.js",
+   "line": 204,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "patZoomMin = isRosette(m) ? max(0.35, ROSETTE_ZOOM_MIN) : m.kind === 'H' ? max(0.35, chartZoomMin(chartKind)) : 0.35",
+   "decides": "how far out the pattern may be zoomed",
+   "when": "event (each zoom), view",
+   "inputs": "the surface's family, the hyperbolic chart (chart.js has the table)",
+   "nature": "geometry",
+   "lever": "patZoomMin"
+  },
+  {
+   "file": "src/page.js",
+   "line": 205,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "lockedRosette = () => isRosette(m) && activeEuclidChart() === 'plane' && rosetteLocked(m.st.rosette)",
+   "decides": "a rosette in its flat view that cannot be slid: a drag turns it",
+   "when": "event (drag, turn, zoom)",
+   "inputs": "the surface, the flat chart",
+   "nature": "geometry",
+   "lever": "dragRule",
+   "predicate": "lockedRosette"
+  },
+  {
+   "file": "src/page.js",
+   "line": 523,
+   "lines": [
+    523,
+    524
+   ],
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "sub === 'centro' && sphereChart === 'lambert' → 'projdisc'; sub === 'noncentro' && sphereChart === 'projdisc' → 'lambert'",
+   "decides": "which disc view a spherical surface has: the projective one where the group has the antipodal map, the equal-area one where not",
+   "when": "frame and event (activeSphereChart() is asked everywhere)",
+   "inputs": "the sphere's subtype, the chart asked for",
+   "nature": "geometry",
+   "lever": "sphereChartForSubtype"
+  },
+  {
+   "file": "src/page.js",
+   "line": 544,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "disc.lockY = isFrieze(m) && activeEuclidChart() === 'plane'",
+   "decides": "a frieze in its strip slides along the strip only",
+   "when": "view",
+   "inputs": "the surface, the flat chart",
+   "nature": "geometry",
+   "lever": "dragRule",
+   "predicate": "friezeInPlane"
+  },
+  {
+   "file": "src/page.js",
+   "line": 581,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "isSphere = SPHERE_CHARTS.includes(kind), isHyp = CHARTS.includes(kind), isEuclid = EUCLID_CHARTS.includes(kind)",
+   "decides": "which family a chart's name belongs to, and so which of setChart's three branches runs",
+   "when": "event (setChart)",
+   "inputs": "the chart's name",
+   "nature": "geometry",
+   "lever": "chartFamily"
+  },
+  {
+   "file": "src/page.js",
+   "line": 606,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (kind !== 'uhp' && m && m.kind === 'H') { fence ×3; forgetCam(m) }",
+   "decides": "going to a disc the picture is stood back in the surface's own piece and its camera forgotten",
+   "when": "event (setChart)",
+   "inputs": "the chart, the geometry",
+   "nature": "geometry",
+   "lever": "chartSwitchRecentre",
+   "predicate": "isUhp"
+  },
+  {
+   "file": "src/page.js",
+   "line": 615,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "uhpAngle = m.kind === 'H' ? (sure && kind === 'uhp' && upWas === 0 ? 0 : uhpAngleFor(m, chartKind)) : 0",
+   "decides": "the half-plane's tilt when it is opened",
+   "when": "event (setChart)",
+   "inputs": "the chart, the aim, the surface",
+   "nature": "geometry",
+   "lever": "uhpAngle",
+   "predicate": "isUhp"
+  },
+  {
+   "file": "src/page.js",
+   "line": 630,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!isSphere && !isEuclid && m && m.kind === 'H') paneBuild(false, true)",
+   "decides": "a change of hyperbolic chart builds or drops the pane",
+   "when": "event (setChart)",
+   "inputs": "the chart's family",
+   "nature": "policy",
+   "lever": "usePane"
+  },
+  {
+   "file": "src/page.js",
+   "line": 962,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "pick(…, m.kind === 'S' && scNow !== 'globe' && scNow !== 'projdisc')",
+   "decides": "a tap finds features on the whole sphere in the views that show all of it",
+   "when": "event (tap, hover)",
+   "inputs": "the sphere's chart",
+   "nature": "geometry",
+   "lever": "sphereBackSide",
+   "predicate": "sphereShowsFrontOnly"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1005,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (activeSphereChart() === 'peirce') panPeirce(…) else pan(m, from, to)",
+   "decides": "a drag on the Peirce map slides the map, elsewhere it turns the sphere",
+   "when": "frame while dragging (movePattern)",
+   "inputs": "the sphere's chart",
+   "nature": "geometry",
+   "lever": "dragRule",
+   "predicate": "isPeirce"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1013,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (ec === 'riemann') { riemannView = stepRiemannView(…) }",
+   "decides": "a drag on the Riemann sphere turns the ball",
+   "when": "frame while dragging",
+   "inputs": "the flat chart",
+   "nature": "geometry",
+   "lever": "dragRule",
+   "predicate": "flatChartOwnMotion"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1020,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (ec === 'ring') stepRingX(ringKappa * dTh, true)",
+   "decides": "a drag on the ring turns it",
+   "when": "frame while dragging",
+   "inputs": "the flat chart",
+   "nature": "geometry",
+   "lever": "dragRule",
+   "predicate": "flatChartOwnMotion"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1025,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (ec === 'logpolar') { rotateFlatAbout(-dTh); lpPanY = clampLpPanY(lpPanY - dLogR) }",
+   "decides": "a drag in the log-polar view turns and slides along the radius",
+   "when": "frame while dragging",
+   "inputs": "the flat chart",
+   "nature": "geometry",
+   "lever": "dragRule",
+   "predicate": "flatChartOwnMotion"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1034,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (lockedRosette()) turnPattern(P, rosetteTurn(…), false, true)",
+   "decides": "a drag turns a locked rosette about its point",
+   "when": "frame while dragging",
+   "inputs": "the surface, the flat chart, the hand",
+   "nature": "geometry",
+   "lever": "dragRule",
+   "predicate": "lockedRosette"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1054,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 1,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (chartKind === 'uhp') { step = uhpBorelMotion(uhpAngle, from, railUhp(from, to)) … }",
+   "decides": "a drag in the half-plane is a slide and a scaling that keep its point at infinity",
+   "when": "frame while dragging",
+   "inputs": "the chart, the tilt",
+   "nature": "geometry",
+   "lever": "dragRule",
+   "predicate": "isUhp"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1085,
+   "lines": [
+    1085,
+    1090,
+    1091
+   ],
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "ec === 'riemann' → spinRiemannView; ec === 'ring' → stepRingX; ec === 'logpolar' → rotateFlatAbout",
+   "decides": "what a turn of two fingers does in each flat chart",
+   "when": "frame while turning (turnPattern)",
+   "inputs": "the flat chart",
+   "nature": "geometry",
+   "lever": "turnRule",
+   "predicate": "flatChartOwnMotion"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1093,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!free && !own && lockedRosette()) { a *= rosetteShare(…); p = P }",
+   "decides": "a turn of a locked rosette goes about its own point",
+   "when": "frame while turning",
+   "inputs": "the surface, the flat chart, the hand",
+   "nature": "geometry",
+   "lever": "turnRule",
+   "predicate": "lockedRosette"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1124,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 1,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "cuspCap = chartKind === 'uhp' ? CUSP_DEPTH_MAX_UHP : CUSP_DEPTH_MAX",
+   "decides": "how deep into a cusp a step may carry the picture before it is refused or halved",
+   "when": "frame (every step of a motion: moveStep)",
+   "inputs": "the chart",
+   "nature": "capability",
+   "lever": "cuspDepthMax",
+   "predicate": "isUhp",
+   "note": "a limit of the numerics, by chart: LESSONS.md has the hyperbolic numerics"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1165,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!isPlaying && !lockedRosette() && finite(x, y) && m.kind !== 'B') { … }",
+   "decides": "a zoom keeps the point under the hand, except while Play runs and on a locked rosette",
+   "when": "frame while zooming",
+   "inputs": "Play, the surface, the flat chart",
+   "nature": "geometry",
+   "lever": "zoomAnchor",
+   "predicate": "lockedRosette"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1166,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 1,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (m.kind === 'H' && chartKind === 'uhp') beforeUhp = [(x - G1.cx) / G1.S, (G1.y0 - y) / G1.S]",
+   "decides": "the point under the hand before a zoom, in the half-plane's own coordinates",
+   "when": "frame while zooming",
+   "inputs": "the chart",
+   "nature": "geometry",
+   "lever": "zoomAnchor",
+   "predicate": "isUhp"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1172,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "else if (m.kind === 'E' && isFrieze(m) && ec === 'plane') beforePt = disc.toPoint(x, box.height * 0.5)",
+   "decides": "a frieze in its strip zooms about the strip's middle line",
+   "when": "frame while zooming",
+   "inputs": "the surface, the flat chart",
+   "nature": "geometry",
+   "lever": "zoomAnchor",
+   "predicate": "friezeInPlane"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1175,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "else if (!(m.kind === 'E' && (ec === 'riemann' || ec === 'ring'))) beforePt = disc.toPoint(x, y)",
+   "decides": "the ball and the ring zoom about their middle, with no point kept",
+   "when": "frame while zooming",
+   "inputs": "the flat chart",
+   "nature": "geometry",
+   "lever": "zoomAnchor",
+   "predicate": "flatChartOwnMotion"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1185,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (ec === 'logpolar') { … movePattern(beforePt.lp, afterPt.lp, true, true) }",
+   "decides": "the log-polar view keeps the point in its own coordinates",
+   "when": "frame while zooming",
+   "inputs": "the flat chart",
+   "nature": "geometry",
+   "lever": "zoomAnchor",
+   "predicate": "flatChartOwnMotion"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1188,
+   "lines": [
+    1188,
+    1189
+   ],
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "else if (ec !== 'riemann' && ec !== 'ring') { afterPt = disc.toPoint(x, isFrieze(m) && ec === 'plane' && box ? box.height * 0.5 : y) … }",
+   "decides": "the same two rules, asked again after the zoom is set",
+   "when": "frame while zooming",
+   "inputs": "the flat chart, the surface",
+   "nature": "geometry",
+   "lever": "zoomAnchor",
+   "predicate": "flatChartOwnMotion"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1190,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (afterPt && (ec !== 'proj' || hypot(after - before) < 10)) movePattern(…)",
+   "decides": "in the projective view a point near the horizon is not chased: a jump of 10 or more is dropped",
+   "when": "frame while zooming",
+   "inputs": "the flat chart, the jump's length",
+   "nature": "capability",
+   "lever": "zoomAnchor",
+   "note": "a guard of the numerics"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1195,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 1,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "else if (m.kind === 'H' && chartKind === 'uhp' && beforeUhp && box…) { G2 = chartGeom('uhp', …, nextZoom); if (beforeUhp[1] > 0.004 && v2 > 0.01) movePattern(…) }",
+   "decides": "the half-plane keeps the point under the hand, unless it is at the boundary",
+   "when": "frame while zooming",
+   "inputs": "the chart, the point's height",
+   "nature": "geometry",
+   "lever": "zoomAnchor",
+   "predicate": "isUhp"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1204,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (activeSphereChart() === 'peirce' && afterPt && beforePt.pq && afterPt.pq) movePattern(beforePt.pq, afterPt.pq, true, true)",
+   "decides": "the Peirce map keeps the point in the map's own coordinates",
+   "when": "frame while zooming",
+   "inputs": "the sphere's chart",
+   "nature": "geometry",
+   "lever": "zoomAnchor",
+   "predicate": "isPeirce"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1295,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 1,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (chartKind === 'uhp') { G = chartGeom('uhp', 2, 2, uhpAngle); left = uhpBorelMotion(…) } else { aimed or straight step }",
+   "decides": "a glide to a cut's line goes by the half-plane's own motion there",
+   "when": "frame while a glide runs",
+   "inputs": "the chart",
+   "nature": "geometry",
+   "lever": "glideRule",
+   "predicate": "isUhp"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1347,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (sph && (activeSphereChart() === 'globe' || activeSphereChart() === 'projdisc') && !(c.p[2] > -0.05)) continue",
+   "decides": "a mark on the far side of the globe cannot be played",
+   "when": "event (tap, hover)",
+   "inputs": "the sphere's chart, the point's side",
+   "nature": "geometry",
+   "lever": "sphereBackSide",
+   "predicate": "sphereShowsFrontOnly"
+  },
+  {
+   "file": "src/page.js",
+   "line": 1524,
+   "lines": [
+    1524,
+    1526,
+    1528,
+    1530
+   ],
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "nextSub = scNow === 'peirce' ? '… (drag to pan infinitely)' : scNow === 'stereo' ? … : scNow === 'projdisc' ? … : scNow === 'lambert' ? … : '… (drag the globe to rotate)'",
+   "decides": "the line under the figure that says what a drag does, by the sphere's chart",
+   "when": "event (say())",
+   "inputs": "the sphere's chart",
+   "nature": "ui",
+   "lever": "chartHelpText",
+   "note": "a table of five strings written as a chain"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 118,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (quiet || deps.getPrint().kind !== 'kagome') return",
+   "decides": "the status line is said again when the kagome's state changes, under the kagome only",
+   "when": "frame (the weave built) and view",
+   "inputs": "the print",
+   "nature": "ui",
+   "lever": "printNote",
+   "predicate": "isKagome"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 133,
+   "lines": [
+    133,
+    134,
+    135
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 3,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (print.kind === 'kagome') setKagomeState(st, key, false); wv.picked = print.kind === 'kagome' ? [] : null; wv.pile = …",
+   "decides": "what the weave leaves for the checks where it has no bands: empty lists under the kagome, nothing under the weave",
+   "when": "frame (the weave built)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "wovenKind",
+   "predicate": "isKagome"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 179,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (deps.strandy() && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach",
+   "decides": "the scene reaches further by the longest strand's reach",
+   "when": "frame (each scene built)",
+   "inputs": "the print, the strands made",
+   "nature": "policy",
+   "lever": "sceneRadius",
+   "predicate": "strandy"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 184,
+   "by": [
+    "print",
+    "chart",
+    "device"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "glPad = print.kind === 'chain' && disc.hasChainGL() && deps.getChartKind() !== 'uhp' ? 0.35 : 0",
+   "decides": "the chainmail on WebGL2, on a disc, has 0.35 more of scene so that its fade stands at the rim",
+   "when": "frame (each scene built)",
+   "inputs": "the print, WebGL2 for the chain, the chart",
+   "nature": "policy",
+   "lever": "sceneRadius",
+   "predicate": "isChain",
+   "note": "the chainmail that a fluid print falls back to (print.kind is then jets, fluid or waves) gets neither this pad nor the strands' reach of line 192"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 189,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (deps.figured(print.kind)) reach = 0.83 * max(...print.size, ...print.cornerSize)",
+   "decides": "the figures' reach, for the scene's radius when the picture's corners lie inside the disc",
+   "when": "frame (each scene built)",
+   "inputs": "the print, the figures' sizes",
+   "nature": "policy",
+   "lever": "sceneRadius",
+   "predicate": "figured"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 192,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "return min(7.4, max(whole, disc.radius() + max(glPad, deps.strandy() ? reach - 0.65 : 0)))",
+   "decides": "the scene's radius, capped at 7.4",
+   "when": "frame (each scene built)",
+   "inputs": "the print, the disc's radius, the zoom (cornerAt)",
+   "nature": "policy",
+   "lever": "sceneRadius",
+   "predicate": "strandy"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 243,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "setTimeout(() => { if (deps.woven()) deps.markDirty2AndRequest() }, 170)",
+   "decides": "a stale weave is searched again 170 ms later, if a woven print is still on",
+   "when": "event (timer)",
+   "inputs": "the print",
+   "nature": "policy",
+   "lever": "weaveResearchDelay",
+   "predicate": "woven"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 246,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "k0 = print.kind === 'kagome' ? (hyp0(W) ? min(KAGOME.W0, KAGOME.NARROW * W.lmin) : KAGOME.W0) : 0",
+   "decides": "the bands' half-width under the kagome, and so how far the weave looks (disc.sightOf)",
+   "when": "frame (the weave built)",
+   "inputs": "the print, the weave's shortest line",
+   "nature": "geometry",
+   "lever": "wovenKind",
+   "predicate": "isKagome"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 254,
+   "lines": [
+    254,
+    257
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 2,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "print.kind === 'kagome' && wv.loose ? no groups : print.kind === 'kagome' ? kagomeOf(…) : groupsOf(…)",
+   "decides": "which weave is laid: the kagome's, none where it is loose, or the plain bands",
+   "when": "frame (the weave built)",
+   "inputs": "the print, the weave's state",
+   "nature": "geometry",
+   "lever": "wovenKind",
+   "predicate": "isKagome"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 278,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "kind = opts.outlines ? 'outlines' : (deps.fluidy() ? 'chain' : print.kind)",
+   "decides": "which strands are made: the chainmail's under a fluid print, the Voronoi's outline where asked",
+   "when": "event and frame (the strands built: page-loop.js:654)",
+   "inputs": "the print, the caller's ask",
+   "nature": "geometry",
+   "lever": "strandKind",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 280,
+   "lines": [
+    280,
+    281
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "S: kind === 'outlines' → voronoiOutlineOf; kind !== 'chain' → printOf(m, theta, kind); else collars(…)",
+   "decides": "on a sphere: the outline, a cell print, or the chainmail's collars",
+   "when": "event and frame (the strands built)",
+   "inputs": "the strand kind, the geometry",
+   "nature": "geometry",
+   "lever": "strandKind",
+   "predicate": "isChain"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 284,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "E: outlines → voronoiOutlineOf; kind !== 'chain' → printOf; else collars with ribs",
+   "decides": "on a flat surface the same three",
+   "when": "event and frame (the strands built)",
+   "inputs": "the strand kind, the geometry",
+   "nature": "geometry",
+   "lever": "strandKind",
+   "predicate": "isChain"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 288,
+   "lines": [
+    288,
+    289
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "H: outlines → voronoiOutlineOf(m, starts); kind !== 'chain' → printOf(m, starts, kind); else rims(…)",
+   "decides": "on a hyperbolic surface the same three",
+   "when": "event and frame (the strands built)",
+   "inputs": "the strand kind, the geometry",
+   "nature": "geometry",
+   "lever": "strandKind",
+   "predicate": "isChain",
+   "note": "printOf throws for any kind but rings, pebbles and ripples: chainOf trusts its caller never to ask under a weave or a figure"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 330,
+   "by": [
+    "layout"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (deps.both() && deps.getMainTab() === 'surface') rBase = min(rBase, 3.6)",
+   "decides": "the pattern as the small picture of two has a scene of 3.6 at most",
+   "when": "frame (each scene built)",
+   "inputs": "the layout (both pictures up), the tab",
+   "nature": "policy",
+   "lever": "sceneRadius",
+   "predicate": "both"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 331,
+   "lines": [
+    331,
+    332
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "slimFluid = !inLodStill && fluidOn && !marksOn() && no selection && no preview && no funnels, not elementary, not a frieze or rosette → rBase = min(rBase, hasArcs ? 3.8 : 3.4); onlyLines",
+   "decides": "under a running fluid with the marks off the scene is cut to 3.4 (3.8 with arcs), and may hold lines alone",
+   "when": "frame (each scene built)",
+   "inputs": "the print, the fluid's piece, the marks, the selection, the surface's kind",
+   "nature": "policy",
+   "lever": "sceneRadius",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 346,
+   "by": [
+    "level",
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "else if (sliding && (!disc.chainGL() || lodGov.jsEma >= 6 || (governor && governor.tier >= 2))) rBase = rBase <= 4.6 ? rBase : 4.6 + 0.65 * tanh((rBase - 4.6) / 0.65)",
+   "decides": "while a slider moves the scene is bent in toward 4.6 on the 2D path, at a slow scene (6 ms) or at level 2",
+   "when": "frame while a slider moves",
+   "inputs": "WebGL2 for the chain, the scene's own time (jsEma), the governor's level",
+   "nature": "policy",
+   "lever": "sceneRadius",
+   "note": "reads the level directly, beside the governor; jsEma is a second controller"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 351,
+   "lines": [
+    351,
+    354,
+    357
+   ],
+   "by": [
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "useDirCull = m.kind === 'H' && !elementary && !preRaw && !paneOn && lodGov.jsEma > 4.5 && lodGov.lod >= 0.25 && lodGov.hasDir; rBack = max(min(rBase, 4.4), rBase - 0.55 * jsLod)",
+   "decides": "behind the direction of motion the scene is cut back by up to 0.55, when the scene costs over 4.5 ms and the motion's level is 0.25 or more",
+   "when": "frame while moving",
+   "inputs": "the scene's own time, the motion's level and direction, the pane",
+   "nature": "policy",
+   "lever": "sceneDirCull"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 360,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 1,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (m.kind === 'H' && !preRaw && !paneOn && chartKind === 'uhp' && !inLodStill) uhpCull = { … }",
+   "decides": "in the half-plane the scene is walked by what the window shows, not by a radius",
+   "when": "frame (each scene built)",
+   "inputs": "the chart, the pane, the window's box, the tilt, the zoom",
+   "nature": "geometry",
+   "lever": "sceneCull",
+   "predicate": "isUhp"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 365,
+   "lines": [
+    365,
+    366,
+    367,
+    368,
+    372
+   ],
+   "by": [
+    "print",
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "marksOnly = !!marksAlone || (deps.fluidy() && !deps.strandy()); reach = maxReach || (marksOnly ? 0.12 : 1.6); maxDen = max(10, G.S * er / (marksOnly ? 8 : moving ? 2.5 : 1))",
+   "decides": "how small a copy the half-plane's walk still takes: 8 times coarser under a fluid print, 2.5 times while moving",
+   "when": "frame (each scene built in the half-plane)",
+   "inputs": "the print, the motion, the strands' reach",
+   "nature": "policy",
+   "lever": "sceneCullDensity",
+   "predicate": "fluidy",
+   "note": "`fluidy() && !strandy()` is fluidy(): the two never hold together"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 388,
+   "lines": [
+    388,
+    389
+   ],
+   "by": [
+    "chart",
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "scaleCull = m.kind === 'H' && !uhpCull && !preRaw && !paneOn && !inLodStill && Rpx > 0 ? { Rpx, kMin: moving ? 0.65 : 0.25, segKMin: moving ? 0.85 : 0.35 } : null",
+   "decides": "on the discs, copies under 0.25 px (0.65 while moving) are left out of the scene",
+   "when": "frame (each scene built)",
+   "inputs": "the chart (not the half-plane), the motion, the picture's radius in px",
+   "nature": "policy",
+   "lever": "sceneCullDensity"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 396,
+   "lines": [
+    396,
+    397
+   ],
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (isFrieze(m) && ec === 'ring') rBase = max(rBase, 9); else if (isRosette(m) && ec === 'logpolar') rBase = max(rBase, 3.6)",
+   "decides": "a frieze on the ring and a rosette in the log-polar view need a wider scene",
+   "when": "frame (each scene built)",
+   "inputs": "the surface's family, the flat chart",
+   "nature": "geometry",
+   "lever": "sceneRadius",
+   "predicate": "flatChartOwnMotion"
+  },
+  {
+   "file": "src/page-scene.js",
+   "line": 482,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (deps.figured(print.kind)) { deps.ensureCommas(); if (print.corner.length !== extraCorners.length) deps.layCorners(extraCorners) }",
+   "decides": "the figures are made with the scene under a figured print",
+   "when": "frame (each scene built)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "figureStyle",
+   "predicate": "figured"
+  },
+  {
+   "file": "src/page-address.js",
+   "line": 109,
+   "lines": [
+    109,
+    110,
+    112
+   ],
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 1,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "H: chartKind !== 'disc' → chart=; S: sphereChart !== 'globe' → chart=; E: activeEuclidChart !== opensIn(subtype) → chart=",
+   "decides": "an address names the chart only where it is not the one the surface opens in",
+   "when": "event (address())",
+   "inputs": "the geometry, the chart",
+   "nature": "ui",
+   "lever": "addressDefaults"
+  },
+  {
+   "file": "src/page-address.js",
+   "line": 115,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (marksOn !== marksDefault) parts.push('marks=' + (marksOn ? 1 : 0))",
+   "decides": "an address names the marks only where they are not as the print has them",
+   "when": "event (address())",
+   "inputs": "the marks, the print's default",
+   "nature": "ui",
+   "lever": "addressDefaults",
+   "predicate": "isJets"
+  },
+  {
+   "file": "src/page-address.js",
+   "line": 116,
+   "lines": [
+    116,
+    117
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 2,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "print.kind === 'jets' && jetsLook === 'fill' → jets=fill; print.kind === 'jets' && |visc − JETS_VISCOSITY| > 5e-4 → visc=",
+   "decides": "the Jets' look and viscosity are said under the Jets only",
+   "when": "event (address())",
+   "inputs": "the print, the Jets' settings",
+   "nature": "ui",
+   "lever": "addressDefaults",
+   "predicate": "isJets"
+  },
+  {
+   "file": "src/page-address.js",
+   "line": 120,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (takesTc(print.kind) && tc) parts.push('tc=' + tc)",
+   "decides": "the assignment is said under the prints that take one",
+   "when": "event (address())",
+   "inputs": "the print, the assignment",
+   "nature": "ui",
+   "lever": "addressDefaults",
+   "predicate": "takesTc"
+  },
+  {
+   "file": "src/page-address.js",
+   "line": 122,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (print.kind === 'waves' && waveInks === 'own') parts.push('inks=own')",
+   "decides": "the Ripples' colours are said under the Ripples only",
+   "when": "event (address())",
+   "inputs": "the print, the inks",
+   "nature": "ui",
+   "lever": "addressDefaults",
+   "predicate": "isWaves"
+  },
+  {
+   "file": "src/page-address.js",
+   "line": 128,
+   "lines": [
+    128,
+    130
+   ],
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "E && activeEuclidChart === 'riemann' → ball=; E && activeEuclidChart === 'logpolar' && |lpPanY| > 5e-4 → lp=",
+   "decides": "what the ball and the log-polar view have besides the surface's view",
+   "when": "event (address())",
+   "inputs": "the flat chart, its own state",
+   "nature": "ui",
+   "lever": "addressDefaults",
+   "predicate": "flatChartOwnMotion"
+  },
+  {
+   "file": "src/page-address.js",
+   "line": 151,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 2,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if ((print.kind === 'clocks' || print.kind === 'waves') && Number.isFinite(printTime)) parts.push('time=' + printTime)",
+   "decides": "a stopped print's time is said for the Clocks and the Ripples (not the Jets, not the Fluid)",
+   "when": "event (address())",
+   "inputs": "the print, the stopped time",
+   "nature": "ui",
+   "lever": "printClockSource",
+   "predicate": "hasPrintClock"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 69,
+   "by": [
+    "touch"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!ev.isPrimary || ev.pointerType !== 'pen' || ev.button > 0) return",
+   "decides": "a pen's press on a key is made a tap by the page itself (the Pencil's own clicks are lost)",
+   "when": "event (pointerdown)",
+   "inputs": "the pointer's type",
+   "nature": "capability",
+   "lever": "penTapNormaliser",
+   "predicate": "isPen"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 217,
+   "lines": [
+    217,
+    218
+   ],
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "ask = el.requestFullscreen || el.webkitRequestFullscreen; if (screen && ask && (document.fullscreenEnabled || document.webkitFullscreenEnabled) && !screenEl()) fullOwnsScreen = true",
+   "decides": "whether the full picture takes the screen itself or only the window (where the browser has no such call)",
+   "when": "event (the full-screen key)",
+   "inputs": "the browser's fullscreen API, prefixed or not",
+   "nature": "capability",
+   "lever": "fullOwnsScreen"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 201,
+   "by": [
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "getGovernor().suppressMotionAdaptation(1200)",
+   "decides": "into or out of the full picture: the level is held 1.2 s",
+   "when": "event (setFull)",
+   "inputs": "none: a constant",
+   "nature": "policy",
+   "lever": "adaptationHoldMs",
+   "predicate": "governorHold"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 243,
+   "by": [
+    "touch"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (full && ev.pointerType === 'mouse' && !ev.buttons) fullSeen()",
+   "decides": "a mouse that moves over the full picture shows the key that leaves it",
+   "when": "event (pointermove)",
+   "inputs": "the pointer's type",
+   "nature": "ui",
+   "lever": "fullExitReveal",
+   "predicate": "isMouse"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 292,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "touchy = () => !!pad && !!coarse && coarse.matches   // matchMedia('(pointer: coarse)')",
+   "decides": "whether the signature field uses the page's own keypad in place of the system's keyboard",
+   "when": "event (focus, click, media change)",
+   "inputs": "pointer: coarse",
+   "nature": "ui",
+   "lever": "ownKeypad",
+   "predicate": "touchy"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 294,
+   "lines": [
+    294,
+    345,
+    363,
+    384
+   ],
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "inputmode = touchy() && !sysKeys ? 'none' : 'text'; a click shows the pad; a media change hides it; on focus the caret goes to the end (elsewhere the whole text is selected)",
+   "decides": "the field's keyboard, its pad and what entering it selects, on a touch screen",
+   "when": "event",
+   "inputs": "pointer: coarse, his choice of the system keys",
+   "nature": "ui",
+   "lever": "ownKeypad",
+   "predicate": "touchy"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 528,
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (still || !slot || !win || !width || document.hidden || !w || …) return bookStep(dir)",
+   "decides": "the catalogue steps to the next card without its slide",
+   "when": "event",
+   "inputs": "reduced motion, the book's state",
+   "nature": "ui",
+   "lever": "reducedMotion",
+   "predicate": "still"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 817,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "still = kind === 'scrolls'; name = (still ? 'Color' : 'Time + Color') + …",
+   "decides": "the key's name: \"Color\" under the Scrolls",
+   "when": "event (syncTimeColorKey)",
+   "inputs": "the print",
+   "nature": "ui",
+   "lever": "takesTimeColor",
+   "predicate": "isScrolls"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 818,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind)",
+   "decides": "the key \"Time + Color\" is there under the prints that take an assignment",
+   "when": "event",
+   "inputs": "the print, the geometry",
+   "nature": "ui",
+   "lever": "takesTimeColor",
+   "predicate": "takesTc"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 826,
+   "lines": [
+    826,
+    881,
+    933,
+    947,
+    1041
+   ],
+   "by": [
+    "layout"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "printDrawer.inPage()   // getComputedStyle(list).position === 'static' (float-place.js)",
+   "decides": "the list of prints is a drawer of the page (a phone) or a floating list",
+   "when": "event (open, place, shut, tap)",
+   "inputs": "the stylesheet's media rules, read back from the element",
+   "nature": "ui",
+   "lever": "printListAsDrawer",
+   "predicate": "drawerInPage"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 845,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "nameOfPrint = (k) => (k === 'ripples' ? 'Still ripples' : k === 'waves' ? 'Ripples' : capitalised(k))",
+   "decides": "the name a print has in the list",
+   "when": "event (a print listed)",
+   "inputs": "the print",
+   "nature": "ui",
+   "lever": "printName"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 869,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "b.ariaChecked = b.dataset.print === entryOf(print.kind); b.hidden = noPrintOn(m, b.dataset.print)",
+   "decides": "which entry is checked, and which are hidden on this surface",
+   "when": "view (syncPrintUI)",
+   "inputs": "the print, the surface",
+   "nature": "ui",
+   "lever": "printAllowed",
+   "predicate": "noPrintOn"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 871,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "printViscEl.hidden = isBad || print.kind !== 'jets'",
+   "decides": "the viscosity slider is there under the Jets only",
+   "when": "view (syncPrintUI)",
+   "inputs": "the print",
+   "nature": "ui",
+   "lever": "viscosityControl",
+   "predicate": "isJets"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 900,
+   "by": [
+    "layout"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "canCompact: opensDown && parent.clientWidth >= 260",
+   "decides": "the list may go to two columns where it is 260 px wide or more",
+   "when": "event (the list placed)",
+   "inputs": "the bar's width",
+   "nature": "ui",
+   "lever": "printListCompact"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 965,
+   "lines": [
+    965,
+    966,
+    967
+   ],
+   "by": [
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (typeof governor.resetForSwitch === 'function') governor.resetForSwitch(); governor.resetWindow(); governor.suppressMotionAdaptation(1500)",
+   "decides": "a new print: the level reset, the window forgotten, 1.5 s",
+   "when": "event (applyPrint)",
+   "inputs": "none: a constant",
+   "nature": "policy",
+   "lever": "adaptationHoldMs",
+   "predicate": "governorHold"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 968,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "wasFluid = fluidy(), jetsWere = !marksDefault()",
+   "decides": "what the print was, for the fluid's hand-over and the marks' default",
+   "when": "event (applyPrint)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 969,
+   "lines": [
+    969,
+    970
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (noPrintOn(m, kind)) kind = defaultPrintOf(m); else if (isWoven(kind) && !exact) kind = wovenKind()",
+   "decides": "the print that is set for the one that is asked: the rosette's own, the kagome for the weave",
+   "when": "event (applyPrint)",
+   "inputs": "the print, the surface, the kagome's status",
+   "nature": "policy",
+   "lever": "fallbackPrint",
+   "predicate": "noPrintOn"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 972,
+   "lines": [
+    972,
+    973
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "if (figured(kind)) sizeFigures(true); if (kind === 'kagome') evalKagomeStatus(true)",
+   "decides": "what a print needs made before it is drawn: the figures' sizes, the kagome's status",
+   "when": "event (applyPrint)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "figured"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 977,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "isNowFluid = fluid.applyOnPrintChange(enginePrint(kind), wasFluid); … if (!isNowFluid) paneBuild(false, true)",
+   "decides": "the fluid's engine is handed the print, and the pane built where no fluid runs",
+   "when": "event (applyPrint)",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "fluidy"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 978,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!jetsWere && !marksDefault() && marksOn()) { setMarksHis(false); setScStale(true) }",
+   "decides": "the marks go off when the Jets come on (the second copy of page.js:1877)",
+   "when": "event (applyPrint)",
+   "inputs": "the print, the marks",
+   "nature": "ui",
+   "lever": "marksDefault",
+   "predicate": "isJets"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 1113,
+   "lines": [
+    1113,
+    1125,
+    1126
+   ],
+   "by": [
+    "touch"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "pointermove: pen only → the ring; pointerdown: touch → setPen(false); pointerout: pen",
+   "decides": "the ring under a hovering pen, and the wider keys while a pen is in use",
+   "when": "event",
+   "inputs": "the pointer's type",
+   "nature": "ui",
+   "lever": "penHover",
+   "predicate": "isPen"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 1119,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 2,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "draws = t !== c3 && (stage2.dataset.print === 'fluid' || stage2.dataset.print === 'jets') && stage2.dataset.fluidMode === 'draw'",
+   "decides": "the pen's ring says \"draw\" over a fluid print in its drawing mode",
+   "when": "event (pointermove of a pen)",
+   "inputs": "the engine's print as the stage's attribute says it (fluid-loop.js:345), the mode",
+   "nature": "ui",
+   "lever": "penHover",
+   "predicate": "fluidy",
+   "note": "a third way of asking \"is a fluid print on\": the DOM attribute, which has the engine's name (the Ripples read as jets)"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 1237,
+   "lines": [
+    1237,
+    1240,
+    1241,
+    1243,
+    1250,
+    1258
+   ],
+   "by": [
+    "touch"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "touch or pen down → governor.noteTouchActive(true); mouse down, wheel, last touch up → noteTouchActive(false)",
+   "decides": "the governor is told that a finger or a pen is on the screen",
+   "when": "event (every pointer down, up, cancel, wheel)",
+   "inputs": "the pointer's type",
+   "nature": "policy",
+   "lever": "touchActive",
+   "predicate": "isTouchPointer"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 1279,
+   "lines": [
+    1279,
+    1292
+   ],
+   "by": [
+    "touch"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (ev.buttons || ev.pointerType === 'touch' …) return",
+   "decides": "no hover cursor is worked out under a finger",
+   "when": "event (pointermove)",
+   "inputs": "the pointer's type",
+   "nature": "ui",
+   "lever": "hoverCursor",
+   "predicate": "isTouchPointer"
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "line": 1300,
+   "lines": [
+    1300,
+    1342
+   ],
+   "by": [
+    "touch"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "!(ev.pointerType === 'mouse' && ev.button !== 0)",
+   "decides": "a mouse's other buttons neither draw nor count as a press on a key",
+   "when": "event (pointerdown)",
+   "inputs": "the pointer's type and button",
+   "nature": "ui",
+   "lever": "primaryPress",
+   "predicate": "isMouse"
+  },
+  {
+   "file": "src/page-api.js",
+   "line": 48,
+   "lines": [
+    48,
+    49,
+    50,
+    51,
+    56
+   ],
+   "by": [
+    "level"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "lodGov.lod = clamp(lod); lodGov.drsTier = tier; lodGov.hasDir = false; draw2(); then put back",
+   "decides": "a still drawn at a level the check names (fn.lodStill): the levers are written from outside the governor",
+   "when": "event (the checks only)",
+   "inputs": "the check's arguments",
+   "nature": "meter",
+   "lever": "lodStill",
+   "note": "r7 asks that only governor.js sets a lever: this hook writes three"
+  },
+  {
+   "file": "src/page-api.js",
+   "line": 149,
+   "lines": [
+    149,
+    153
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 2,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "print.kind === 'kagome' && wv.picked ? … : null; print.kind === 'kagome' && wv.pile ? … : null",
+   "decides": "what the checks are told of the kagome: nothing under another print",
+   "when": "event (the checks only)",
+   "inputs": "the print",
+   "nature": "meter",
+   "lever": "apiPrintState",
+   "predicate": "isKagome"
+  },
+  {
+   "file": "src/page-api.js",
+   "line": 385,
+   "lines": [
+    385,
+    389
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (!m || !figured(print.kind)) return null; … shift: isMotif(print.kind) && print.shift[i]",
+   "decides": "what the checks are told of the figures",
+   "when": "event (the checks only)",
+   "inputs": "the print",
+   "nature": "meter",
+   "lever": "apiPrintState",
+   "predicate": "figured"
+  },
+  {
+   "file": "src/page-views.js",
+   "line": 46,
+   "lines": [
+    46,
+    48,
+    111,
+    112
+   ],
+   "by": [
+    "layout"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "viewsFlip = css(--views-flip): up | down | flow | none; viewsStrip = css(--views-strip) === '1'",
+   "decides": "the form of the views' note: a list over or under its key, a drawer of the page, or a strip on a phone held upright",
+   "when": "event (the note opened or placed)",
+   "inputs": "the stylesheet's media rules, read back from the element (page.css:169, 189, 196, 207, 299)",
+   "nature": "ui",
+   "lever": "viewsNoteForm",
+   "predicate": "drawerInPage"
+  },
+  {
+   "file": "src/page-views.js",
+   "line": 66,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "'.ic-' + (family === 'frieze' && id === 'plane' ? 'strip' : id)",
+   "decides": "a frieze's flat view has the strip's drawing on its key",
+   "when": "event",
+   "inputs": "the surface's family, the chart",
+   "nature": "ui",
+   "lever": "chartIcon",
+   "predicate": "friezeInPlane"
+  },
+  {
+   "file": "src/page-views.js",
+   "line": 132,
+   "lines": [
+    132,
+    145
+   ],
+   "by": [
+    "device"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "behavior: still ? 'auto' : 'smooth'; if (still || |to − from| < 1) done()",
+   "decides": "the views' note scrolls and slides at once",
+   "when": "event",
+   "inputs": "reduced motion",
+   "nature": "ui",
+   "lever": "reducedMotion",
+   "predicate": "still"
+  },
+  {
+   "file": "src/page-views.js",
+   "line": 302,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "curE === 'riemann' ? 'Drag to turn the sphere; ' : 'Drag to slide it; '",
+   "decides": "the picture's spoken label says what a drag does",
+   "when": "view",
+   "inputs": "the flat chart",
+   "nature": "ui",
+   "lever": "chartHelpText",
+   "predicate": "flatChartOwnMotion"
+  },
+  {
+   "file": "src/page-views.js",
+   "line": 314,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "sphereChart === 'peirce' ? … : sphereChart === 'stereo' ? … : sphereChart === 'projdisc' ? … : sphereChart === 'lambert' ? … : 'The pattern, on the 3D globe'",
+   "decides": "the Pattern tab's title, by the sphere's chart",
+   "when": "view",
+   "inputs": "the sphere's chart",
+   "nature": "ui",
+   "lever": "chartHelpText",
+   "note": "SPHERE_CHART_NAMES of sphere-chart.js is the table for this; the hyperbolic and flat branches beside it use theirs (CHART_NEXT, euclidChartNext)"
+  },
+  {
+   "file": "src/page-views.js",
+   "line": 384,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "aimTilt = () => (deps.getChartKind() === 'uhp' ? deps.getUhpAngle() : 0)",
+   "decides": "by how much the aimed point is off straight up",
+   "when": "frame while moving (the aim)",
+   "inputs": "the chart, the tilt",
+   "nature": "geometry",
+   "lever": "uhpAngle",
+   "predicate": "isUhp"
+  },
+  {
+   "file": "src/page-views.js",
+   "line": 457,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (deps.getChartKind() === 'uhp' || !aims()) return null",
+   "decides": "a disc of a funnelled surface moves about a point of its rim; the half-plane by its own rule",
+   "when": "frame while dragging",
+   "inputs": "the chart, the surface",
+   "nature": "geometry",
+   "lever": "dragRule",
+   "predicate": "isUhp"
+  },
+  {
+   "file": "src/page-views.js",
+   "line": 497,
+   "by": [
+    "chart"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "if (kind !== 'uhp' || !model.geo || cusped(model.st) || !funnelled(model.st)) return base",
+   "decides": "the half-plane's tilt is searched for on a funnelled surface without cusps only",
+   "when": "view and event (a chart or a surface opened)",
+   "inputs": "the chart, cusps, funnels",
+   "nature": "geometry",
+   "lever": "uhpAngle",
+   "predicate": "isUhp"
+  },
+  {
+   "file": "src/motifs.js",
+   "line": 10,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "MOTIFS = ['scrolls', 'pinwheels', 'drops']",
+   "decides": "the figure prints, in the list's order; the first stands where the commas stood",
+   "when": "load",
+   "inputs": "none: a list",
+   "nature": "ui",
+   "lever": "printRegistry"
+  },
+  {
+   "file": "src/motifs.js",
+   "line": 13,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 2,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "usesScrollLayout = (kind) => kind === 'scrolls' || kind === 'clocks'",
+   "decides": "the prints laid as a scroll in every copy of the surface's piece, on the Clocks' canvas",
+   "when": "frame and event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "printEngine",
+   "predicate": "usesScrollLayout"
+  },
+  {
+   "file": "src/motifs.js",
+   "line": 15,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 1,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "takesTc = (kind) => kind === 'jets' || usesScrollLayout(kind)",
+   "decides": "the prints a \"Time + Color\" assignment is live for",
+   "when": "frame and event",
+   "inputs": "the print",
+   "nature": "geometry",
+   "lever": "takesTimeColor",
+   "predicate": "takesTc",
+   "note": "the Ripples have a clock and inks of their own and take none"
+  },
+  {
+   "file": "src/motifs.js",
+   "line": 293,
+   "lines": [
+    293,
+    298
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "style === 'scrolls' → a coil and its stem; 'pinwheels' → an L of two planks; else a paisley",
+   "decides": "a lone figure's shape",
+   "when": "view (figures made)",
+   "inputs": "the figure's style",
+   "nature": "geometry",
+   "lever": "figureStyle"
+  },
+  {
+   "file": "src/motifs.js",
+   "line": 350,
+   "lines": [
+    350,
+    351
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "style === 'scrolls' → scrollIn(W, R − e), lead W/2; 'pinwheels' → planksIn(p, R − e); else paisleyIn(p, R)",
+   "decides": "the figures round a cone point",
+   "when": "view (figures made)",
+   "inputs": "the figure's style, the order",
+   "nature": "geometry",
+   "lever": "figureStyle"
+  },
+  {
+   "file": "src/motifs.js",
+   "line": 371,
+   "lines": [
+    371,
+    372
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "style === 'scrolls' → scrollIn(keep·w, …); 'pinwheels' → slantIn(w, …); else paisleyIn(2p, R)",
+   "decides": "the figures round a corner",
+   "when": "view (figures made)",
+   "inputs": "the figure's style, the order",
+   "nature": "geometry",
+   "lever": "figureStyle"
+  },
+  {
+   "file": "src/prints.js",
+   "line": 183,
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 0,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": false,
+   "expr": "CELL_PRINTS = ['pebbles', 'rings', 'ripples']",
+   "decides": "the prints made of the cells, in the list's order (only pebbles is in the menu)",
+   "when": "load",
+   "inputs": "none: a list",
+   "nature": "ui",
+   "lever": "printRegistry"
+  },
+  {
+   "file": "src/prints.js",
+   "line": 304,
+   "lines": [
+    304,
+    305,
+    320
+   ],
+   "by": [
+    "print"
+   ],
+   "censusCounts": {
+    "print": 3,
+    "chart": 0,
+    "device": 0
+   },
+   "counted": true,
+   "expr": "kind === 'rings' → run(OVERLAP, ringOf); 'pebbles' → spherePebbles or run(PEBBLE, pebbleOf / bandPebbles) and the flip colours; 'ripples' → run(1, rippleOf); else throw",
+   "decides": "which cell print is made",
+   "when": "event and frame (the strands built)",
+   "inputs": "the print, the geometry",
+   "nature": "geometry",
+   "lever": "strandKind"
+  }
+ ],
+ "plumbing": [
+  {
+   "file": "src/page.js",
+   "lines": [
+    27,
+    67,
+    97,
+    175,
+    225,
+    333,
+    343,
+    403,
+    417,
+    460,
+    483,
+    484,
+    485,
+    530,
+    537,
+    550,
+    574,
+    1366,
+    1367,
+    1379,
+    1405,
+    1408,
+    1409,
+    1723,
+    1724,
+    1735,
+    1751,
+    1808,
+    1809,
+    1812,
+    1829,
+    1902,
+    1904,
+    1975,
+    1980,
+    1981,
+    2109,
+    2118,
+    2129,
+    2143,
+    2145,
+    2172,
+    2193,
+    2200
+   ]
+  },
+  {
+   "file": "src/page-scene.js",
+   "lines": [
+    319,
+    322,
+    395,
+    415
+   ]
+  },
+  {
+   "file": "src/page-address.js",
+   "lines": [
+    114,
+    168,
+    169,
+    171,
+    174,
+    175,
+    193
+   ]
+  },
+  {
+   "file": "src/page-ui-input.js",
+   "lines": [
+    21,
+    729,
+    848,
+    963,
+    1142,
+    1143,
+    1197,
+    1418,
+    1520,
+    1522
+   ]
+  },
+  {
+   "file": "src/page-api.js",
+   "lines": [
+    35,
+    71,
+    272,
+    282,
+    293
+   ]
+  },
+  {
+   "file": "src/page-views.js",
+   "lines": [
+    40,
+    58,
+    60,
+    61,
+    284,
+    285,
+    291,
+    292,
+    294
+   ]
+  },
+  {
+   "file": "src/motifs.js",
+   "lines": [
+    11
+   ]
+  },
+  {
+   "file": "src/prints.js",
+   "lines": []
+  }
+ ],
+ "predicates": [
+  {
+   "name": "fluidy",
+   "form": "print.kind === 'fluid' || jetsLike(print.kind)   (fluid | jets | waves; also written out in noPrintOn, and read from stage2.dataset.print)",
+   "count": 15,
+   "lines": [
+    "page.js:222",
+    "page.js:146",
+    "page.js:290",
+    "page.js:497",
+    "page.js:567",
+    "page.js:1551",
+    "page.js:1672",
+    "page.js:2027",
+    "page.js:2180",
+    "page-scene.js:278",
+    "page-scene.js:331",
+    "page-scene.js:365",
+    "page-ui-input.js:968",
+    "page-ui-input.js:977",
+    "page-ui-input.js:1119"
+   ]
+  },
+  {
+   "name": "isUhp",
+   "form": "chartKind === 'uhp'   (also deps.getChartKind() === 'uhp', kind !== 'uhp')",
+   "count": 11,
+   "lines": [
+    "page.js:606",
+    "page.js:615",
+    "page.js:1054",
+    "page.js:1124",
+    "page.js:1166",
+    "page.js:1195",
+    "page.js:1295",
+    "page-scene.js:360",
+    "page-views.js:384",
+    "page-views.js:457",
+    "page-views.js:497"
+   ]
+  },
+  {
+   "name": "flatChartOwnMotion",
+   "form": "ec === 'riemann' | 'ring' | 'logpolar'   (the flat charts with a motion and a state of their own)",
+   "count": 10,
+   "lines": [
+    "page.js:1013",
+    "page.js:1020",
+    "page.js:1025",
+    "page.js:1085",
+    "page.js:1175",
+    "page.js:1185",
+    "page.js:1188",
+    "page-scene.js:396",
+    "page-address.js:128",
+    "page-views.js:302"
+   ]
+  },
+  {
+   "name": "governorHold",
+   "form": "governor.resetWindow(); governor.suppressMotionAdaptation(1500 | 1200)   (with resetForSwitch at two of nine)",
+   "count": 9,
+   "lines": [
+    "page.js:623",
+    "page.js:731",
+    "page.js:1180",
+    "page.js:1218",
+    "page.js:1234",
+    "page.js:1796",
+    "page.js:2138",
+    "page-ui-input.js:201",
+    "page-ui-input.js:965"
+   ]
+  },
+  {
+   "name": "figured",
+   "form": "kind === 'commas' || (isMotif(kind) && !usesScrollLayout(kind))   (commas | pinwheels | drops)",
+   "count": 8,
+   "lines": [
+    "page.js:197",
+    "page.js:198",
+    "page.js:1758",
+    "page.js:1786",
+    "page-scene.js:189",
+    "page-scene.js:482",
+    "page-ui-input.js:972",
+    "page-api.js:385"
+   ]
+  },
+  {
+   "name": "isJets",
+   "form": "print.kind === 'jets'   (alone, and inside marksDefault())",
+   "count": 8,
+   "lines": [
+    "page.js:224",
+    "page.js:1793",
+    "page.js:1867",
+    "page.js:1875",
+    "page-address.js:115",
+    "page-address.js:116",
+    "page-ui-input.js:871",
+    "page-ui-input.js:978"
+   ]
+  },
+  {
+   "name": "isKagome",
+   "form": "print.kind === 'kagome'",
+   "count": 7,
+   "lines": [
+    "page.js:1417",
+    "page.js:1552",
+    "page-scene.js:118",
+    "page-scene.js:133",
+    "page-scene.js:246",
+    "page-scene.js:254",
+    "page-api.js:149"
+   ]
+  },
+  {
+   "name": "still",
+   "form": "matchMedia('(prefers-reduced-motion: reduce)').matches, read once at load",
+   "count": 6,
+   "lines": [
+    "page.js:124",
+    "page.js:791",
+    "page.js:1281",
+    "page.js:1322",
+    "page-ui-input.js:528",
+    "page-views.js:132"
+   ]
+  },
+  {
+   "name": "takesTc",
+   "form": "kind === 'jets' || usesScrollLayout(kind)   (jets | scrolls | clocks)",
+   "count": 6,
+   "lines": [
+    "page.js:357",
+    "page.js:1873",
+    "page.js:2032",
+    "page-address.js:120",
+    "page-ui-input.js:818",
+    "motifs.js:15"
+   ]
+  },
+  {
+   "name": "usesScrollLayout",
+   "form": "kind === 'scrolls' || kind === 'clocks'",
+   "count": 6,
+   "lines": [
+    "page.js:1692",
+    "page.js:1935",
+    "page.js:1943",
+    "page.js:1987",
+    "page.js:1994",
+    "motifs.js:13"
+   ]
+  },
+  {
+   "name": "hasPrintClock",
+   "form": "print.kind === 'clocks' | 'waves', in four spellings (page.js:1372, 1732, 1805, 1869; page-address.js:151)",
+   "count": 5,
+   "lines": [
+    "page.js:1372",
+    "page.js:1732",
+    "page.js:1805",
+    "page.js:1869",
+    "page-address.js:151"
+   ]
+  },
+  {
+   "name": "isCommas",
+   "form": "paneBridge.want && print.kind === 'commas'   (the pane's print)",
+   "count": 5,
+   "lines": [
+    "page.js:442",
+    "page.js:1612",
+    "page.js:1650",
+    "page.js:1667",
+    "page.js:1679"
+   ]
+  },
+  {
+   "name": "isChain",
+   "form": "print.kind === 'chain'   (and kind !== 'chain' in chainOf, three times, once a geometry)",
+   "count": 4,
+   "lines": [
+    "page-scene.js:184",
+    "page-scene.js:280",
+    "page-scene.js:284",
+    "page-scene.js:288"
+   ]
+  },
+  {
+   "name": "isWaves",
+   "form": "kind === 'waves'",
+   "count": 4,
+   "lines": [
+    "page.js:187",
+    "page.js:195",
+    "page.js:334",
+    "page-address.js:122"
+   ]
+  },
+  {
+   "name": "lockedRosette",
+   "form": "isRosette(m) && activeEuclidChart() === 'plane' && rosetteLocked(m.st.rosette)",
+   "count": 4,
+   "lines": [
+    "page.js:205",
+    "page.js:1034",
+    "page.js:1093",
+    "page.js:1165"
+   ]
+  },
+  {
+   "name": "noPrintOn",
+   "form": "isRosette(model) && kind !== 'scrolls' && !figured(kind) && (!(fluid | jets | waves | clocks) || !rosetteFlows(model))",
+   "count": 4,
+   "lines": [
+    "page.js:216",
+    "page.js:1855",
+    "page-ui-input.js:869",
+    "page-ui-input.js:969"
+   ]
+  },
+  {
+   "name": "woven",
+   "form": "print.kind === 'weave' || print.kind === 'kagome'   (woven() and isWoven(kind): the same words twice)",
+   "count": 4,
+   "lines": [
+    "page.js:200",
+    "page.js:226",
+    "page.js:1860",
+    "page-scene.js:243"
+   ]
+  },
+  {
+   "name": "both",
+   "form": "wideMq.matches && decomposing && !shortSide()   (both pictures up)",
+   "count": 3,
+   "lines": [
+    "page.js:645",
+    "page.js:661",
+    "page-scene.js:330"
+   ]
+  },
+  {
+   "name": "friezeInPlane",
+   "form": "isFrieze(m) && activeEuclidChart() === 'plane'",
+   "count": 3,
+   "lines": [
+    "page.js:544",
+    "page.js:1172",
+    "page-views.js:66"
+   ]
+  },
+  {
+   "name": "hasWebGL2",
+   "form": "canvas.getContext('webgl2') (the chain's), stage.ok (the figure's), disc.hasChainGL()",
+   "count": 3,
+   "lines": [
+    "page.js:402",
+    "page.js:2146",
+    "page.js:2155"
+   ]
+  },
+  {
+   "name": "strandy",
+   "form": "!figured && !woven && !fluidy && !usesScrollLayout   (chain | pebbles | rings | ripples)",
+   "count": 3,
+   "lines": [
+    "page.js:221",
+    "page-scene.js:179",
+    "page-scene.js:192"
+   ]
+  },
+  {
+   "name": "drawerInPage",
+   "form": "getComputedStyle(el).position === 'static' or a custom property: the stylesheet's media rule read back",
+   "count": 2,
+   "lines": [
+    "page-ui-input.js:826",
+    "page-views.js:46"
+   ]
+  },
+  {
+   "name": "isClocks",
+   "form": "kind === 'clocks'",
+   "count": 2,
+   "lines": [
+    "page.js:193",
+    "page.js:2008"
+   ]
+  },
+  {
+   "name": "isIosThirdPartyWebKit",
+   "form": "isIosThirdPartyWebKit()   (vendor/motion/ios-120hz.js, from the user agent)",
+   "count": 2,
+   "lines": [
+    "page.js:68",
+    "page.js:1502"
+   ]
+  },
+  {
+   "name": "isMouse",
+   "form": "ev.pointerType === 'mouse'",
+   "count": 2,
+   "lines": [
+    "page-ui-input.js:243",
+    "page-ui-input.js:1300"
+   ]
+  },
+  {
+   "name": "isPeirce",
+   "form": "activeSphereChart() === 'peirce'",
+   "count": 2,
+   "lines": [
+    "page.js:1005",
+    "page.js:1204"
+   ]
+  },
+  {
+   "name": "isPen",
+   "form": "ev.pointerType === 'pen'",
+   "count": 2,
+   "lines": [
+    "page-ui-input.js:69",
+    "page-ui-input.js:1113"
+   ]
+  },
+  {
+   "name": "isScrolls",
+   "form": "print.kind === 'scrolls'   (the Clocks standing still)",
+   "count": 2,
+   "lines": [
+    "page.js:1946",
+    "page-ui-input.js:817"
+   ]
+  },
+  {
+   "name": "isTouchPointer",
+   "form": "ev.pointerType === 'touch' (|| 'pen')",
+   "count": 2,
+   "lines": [
+    "page-ui-input.js:1237",
+    "page-ui-input.js:1279"
+   ]
+  },
+  {
+   "name": "poorOnFrieze",
+   "form": "!figured(kind) && kind !== 'fluid' && !jetsLike(kind) && !usesScrollLayout(kind)   (strandy plus the weaves)",
+   "count": 2,
+   "lines": [
+    "page.js:220",
+    "page.js:1856"
+   ]
+  },
+  {
+   "name": "rateNative",
+   "form": "motionPacer.getConfig().rate === 'native'",
+   "count": 2,
+   "lines": [
+    "page.js:506",
+    "page.js:2134"
+   ]
+  },
+  {
+   "name": "sphereShowsFrontOnly",
+   "form": "activeSphereChart() === 'globe' || 'projdisc'   (and its negation in hitAt)",
+   "count": 2,
+   "lines": [
+    "page.js:962",
+    "page.js:1347"
+   ]
+  },
+  {
+   "name": "touchy",
+   "form": "matchMedia('(pointer: coarse)').matches && the pad exists",
+   "count": 2,
+   "lines": [
+    "page-ui-input.js:292",
+    "page-ui-input.js:294"
+   ]
+  },
+  {
+   "name": "framed",
+   "form": "window.parent !== window   (framed, line 1735; FRAMED_ELSEWHERE, line 97, is the cross-origin case)",
+   "count": 1,
+   "lines": [
+    "page.js:1748"
+   ]
+  },
+  {
+   "name": "framedElsewhere",
+   "form": "window.parent.location.href throws",
+   "count": 1,
+   "lines": [
+    "page.js:110"
+   ]
+  },
+  {
+   "name": "isRing",
+   "form": "activeEuclidChart() === 'ring'",
+   "count": 1,
+   "lines": [
+    "page.js:169"
+   ]
+  },
+  {
+   "name": "jetsLike",
+   "form": "kind === 'jets' || isWavesPrint(kind)",
+   "count": 1,
+   "lines": [
+    "page.js:194"
+   ]
+  },
+  {
+   "name": "toyDue",
+   "form": "toyAsked || (phoneMq.matches && decomposing)",
+   "count": 1,
+   "lines": [
+    "page.js:798"
+   ]
+  }
+ ],
+ "levers": [
+  {
+   "name": "printEngine",
+   "decides": "which engine carries a print, and what that engine is told when anything changes (the fluid's domain and dirt, the Clocks' canvas, the figures)",
+   "scope": "print",
+   "valuesByClass": {
+    "chain": "chain-gl / 2d strands",
+    "pebbles": "strands",
+    "rings": "strands",
+    "ripples": "strands",
+    "commas": "figures (+ the pane)",
+    "pinwheels": "figures",
+    "drops": "figures",
+    "weave": "weave",
+    "kagome": "weave",
+    "fluid": "fluid",
+    "jets": "fluid",
+    "waves": "fluid, programme 'waves'",
+    "scrolls": "clocks canvas, still",
+    "clocks": "clocks canvas"
+   },
+   "sites": 20,
+   "where": [
+    "page.js:187",
+    "page.js:193",
+    "page.js:194",
+    "page.js:195",
+    "page.js:197",
+    "page.js:200",
+    "page.js:221",
+    "page.js:222",
+    "page.js:226",
+    "page.js:146",
+    "page.js:290",
+    "page.js:497",
+    "page.js:1672",
+    "page.js:1987",
+    "page.js:2027",
+    "page.js:2180",
+    "page-ui-input.js:968",
+    "page-ui-input.js:972",
+    "page-ui-input.js:977",
+    "motifs.js:13"
+   ],
+   "natures": {
+    "geometry": 20
+   }
+  },
+  {
+   "name": "adaptationHoldMs",
+   "decides": "how long the governor holds its level after a switch, said by each caller",
+   "scope": "event",
+   "valuesByClass": {
+    "chart": 1500,
+    "tab": 1200,
+    "zoomStep": 1500,
+    "setZoom": 1500,
+    "centre": 1500,
+    "load": "1500 + resetForSwitch",
+    "print": "1500 + resetForSwitch",
+    "full": 1200,
+    "show": "resetWindow only"
+   },
+   "sites": 9,
+   "where": [
+    "page.js:623",
+    "page.js:731",
+    "page.js:1180",
+    "page.js:1218",
+    "page.js:1234",
+    "page.js:1796",
+    "page.js:2138",
+    "page-ui-input.js:201",
+    "page-ui-input.js:965"
+   ],
+   "natures": {
+    "policy": 9
+   }
+  },
+  {
+   "name": "dragRule",
+   "decides": "what a drag does",
+   "scope": "chart × surface",
+   "valuesByClass": {
+    "peirce": "slides the map",
+    "riemann": "turns the ball",
+    "ring": "turns the ring",
+    "logpolar": "turns and slides along the radius",
+    "uhp": "Borel motion",
+    "lockedRosette": "turns about its point",
+    "friezeInPlane": "along the strip only",
+    "disc": "straight step, or about the aimed rim point on a funnelled surface"
+   },
+   "sites": 9,
+   "where": [
+    "page.js:205",
+    "page.js:544",
+    "page.js:1005",
+    "page.js:1013",
+    "page.js:1020",
+    "page.js:1025",
+    "page.js:1034",
+    "page.js:1054",
+    "page-views.js:457"
+   ],
+   "natures": {
+    "geometry": 9
+   }
+  },
+  {
+   "name": "takesTimeColor",
+   "decides": "whether \"Time + Color\" is offered and live, and in what words",
+   "scope": "print",
+   "valuesByClass": {
+    "jets": "time + colour",
+    "clocks": "time + colour",
+    "scrolls": "colour",
+    "else": "none"
+   },
+   "sites": 9,
+   "where": [
+    "page.js:357",
+    "page.js:1873",
+    "page.js:1935",
+    "page.js:1943",
+    "page.js:1946",
+    "page.js:2032",
+    "page-ui-input.js:817",
+    "page-ui-input.js:818",
+    "motifs.js:15"
+   ],
+   "natures": {
+    "geometry": 3,
+    "ui": 6
+   }
+  },
+  {
+   "name": "zoomAnchor",
+   "decides": "which point a zoom keeps under the hand",
+   "scope": "chart × surface",
+   "valuesByClass": {
+    "uhp": "in the half-plane's coordinates, not at the boundary",
+    "friezeInPlane": "the strip's middle line",
+    "riemann": "none",
+    "ring": "none",
+    "logpolar": "in (θ, log r)",
+    "proj": "dropped if it jumps 10 or more",
+    "peirce": "in the map's coordinates",
+    "lockedRosette": "none",
+    "playing": "none"
+   },
+   "sites": 9,
+   "where": [
+    "page.js:1165",
+    "page.js:1166",
+    "page.js:1172",
+    "page.js:1175",
+    "page.js:1185",
+    "page.js:1188",
+    "page.js:1190",
+    "page.js:1195",
+    "page.js:1204"
+   ],
+   "natures": {
+    "geometry": 8,
+    "capability": 1
+   }
+  },
+  {
+   "name": "sceneRadius",
+   "decides": "how far out the scene of copies is listed",
+   "scope": "frame: print × chart × layout × level × motion",
+   "valuesByClass": {
+    "cap": 7.4,
+    "euclid": "min(20 / cellScale, disc.radius())",
+    "chainOnWebGL2OnDisc": "+0.35",
+    "strandy": "+ reach − 0.65",
+    "smallPictureOfTwo": "≤ 3.6",
+    "fluidRunningMarksOff": "≤ 3.4 (3.8 with arcs)",
+    "sliderOn2dOrSlowOrLevel2": "bent toward 4.6",
+    "friezeOnRing": "≥ 9",
+    "rosetteLogPolar": "≥ 3.6"
+   },
+   "sites": 8,
+   "where": [
+    "page-scene.js:179",
+    "page-scene.js:184",
+    "page-scene.js:189",
+    "page-scene.js:192",
+    "page-scene.js:330",
+    "page-scene.js:331",
+    "page-scene.js:346",
+    "page-scene.js:396"
+   ],
+   "natures": {
+    "policy": 7,
+    "geometry": 1
+   }
+  },
+  {
+   "name": "figureStyle",
+   "decides": "which figure stands at a feature, and how it is made",
+   "scope": "print",
+   "valuesByClass": {
+    "commas": "commas",
+    "scrolls": "scroll layout (no figure)",
+    "pinwheels": "planks",
+    "drops": "paisley"
+   },
+   "sites": 7,
+   "where": [
+    "page.js:198",
+    "page.js:1758",
+    "page.js:1786",
+    "page-scene.js:482",
+    "motifs.js:293",
+    "motifs.js:350",
+    "motifs.js:371"
+   ],
+   "natures": {
+    "geometry": 7
+   }
+  },
+  {
+   "name": "usePane",
+   "decides": "whether the pane, a second canvas with its own painter, draws",
+   "scope": "print × chart × surface",
+   "valuesByClass": {
+    "rule": "print commas && chart disc && hyperbolic, not elementary, no cusp, no funnel"
+   },
+   "sites": 7,
+   "where": [
+    "page.js:442",
+    "page.js:567",
+    "page.js:1612",
+    "page.js:1650",
+    "page.js:1667",
+    "page.js:1679",
+    "page.js:630"
+   ],
+   "natures": {
+    "policy": 6,
+    "geometry": 1
+   }
+  },
+  {
+   "name": "addressDefaults",
+   "decides": "what an address leaves unsaid",
+   "scope": "print × chart",
+   "valuesByClass": {
+    "H": "disc",
+    "S": "globe",
+    "E": "the subtype's own",
+    "marks": "the print's default"
+   },
+   "sites": 6,
+   "where": [
+    "page-address.js:109",
+    "page-address.js:115",
+    "page-address.js:116",
+    "page-address.js:120",
+    "page-address.js:122",
+    "page-address.js:128"
+   ],
+   "natures": {
+    "ui": 6
+   }
+  },
+  {
+   "name": "reducedMotion",
+   "decides": "what the page leaves still under the system's reduced-motion setting",
+   "scope": "device setting, read at load",
+   "sites": 6,
+   "where": [
+    "page.js:124",
+    "page.js:791",
+    "page.js:1281",
+    "page.js:1322",
+    "page-ui-input.js:528",
+    "page-views.js:132"
+   ],
+   "natures": {
+    "ui": 6
+   }
+  },
+  {
+   "name": "fallbackPrint",
+   "decides": "the print that is set for the one that is wanted",
+   "scope": "print × surface",
+   "valuesByClass": {
+    "rosetteThatFlows": "jets",
+    "rosette": "scrolls (FIGURE_PRINT)",
+    "friezeOnLoadForStrandsAndWeaves": "scrolls",
+    "weaveNotNamed": "kagome where it can be laid"
+   },
+   "sites": 5,
+   "where": [
+    "page.js:213",
+    "page.js:220",
+    "page.js:1855",
+    "page.js:1856",
+    "page-ui-input.js:969"
+   ],
+   "natures": {
+    "policy": 5
+   }
+  },
+  {
+   "name": "strandKind",
+   "decides": "which strands are made about the features",
+   "scope": "print × geometry",
+   "valuesByClass": {
+    "fluidPrints": "chain",
+    "outlinesAsked": "outlines",
+    "chain": "chain",
+    "pebbles": "pebbles",
+    "rings": "rings",
+    "ripples": "ripples"
+   },
+   "sites": 5,
+   "where": [
+    "page-scene.js:278",
+    "page-scene.js:280",
+    "page-scene.js:284",
+    "page-scene.js:288",
+    "prints.js:304"
+   ],
+   "natures": {
+    "geometry": 5
+   }
+  },
+  {
+   "name": "wovenKind",
+   "decides": "which weave is laid",
+   "scope": "print × surface",
+   "sites": 5,
+   "where": [
+    "page.js:1417",
+    "page.js:1860",
+    "page-scene.js:133",
+    "page-scene.js:246",
+    "page-scene.js:254"
+   ],
+   "natures": {
+    "geometry": 5
+   }
+  },
+  {
+   "name": "marksDefault",
+   "decides": "whether the group's marks are shown before he says",
+   "scope": "print",
+   "valuesByClass": {
+    "jetsWhereTheyRun": false,
+    "else": true
+   },
+   "sites": 4,
+   "where": [
+    "page.js:224",
+    "page.js:1793",
+    "page.js:1875",
+    "page-ui-input.js:978"
+   ],
+   "natures": {
+    "ui": 4
+   }
+  },
+  {
+   "name": "printClockSource",
+   "decides": "whose stopped time the address keeps",
+   "scope": "print",
+   "valuesByClass": {
+    "clocks": "the Clocks' view",
+    "waves": "the fluid's wave time",
+    "else": "none"
+   },
+   "sites": 4,
+   "where": [
+    "page.js:1732",
+    "page.js:1805",
+    "page.js:1869",
+    "page-address.js:151"
+   ],
+   "natures": {
+    "ui": 4
+   }
+  },
+  {
+   "name": "chartHelpText",
+   "decides": "the words that say what a drag does, by chart",
+   "scope": "chart",
+   "sites": 3,
+   "where": [
+    "page.js:1524",
+    "page-views.js:302",
+    "page-views.js:314"
+   ],
+   "natures": {
+    "ui": 3
+   }
+  },
+  {
+   "name": "printNote",
+   "decides": "the status line says the fluid print cannot run here, by its name",
+   "scope": "event (say())",
+   "sites": 3,
+   "where": [
+    "page.js:1551",
+    "page.js:1552",
+    "page-scene.js:118"
+   ],
+   "natures": {
+    "ui": 3
+   }
+  },
+  {
+   "name": "printRegistry",
+   "decides": "the fourteen names an address or the API may open (the list of the menu has eight of them)",
+   "scope": "load",
+   "sites": 3,
+   "where": [
+    "page.js:176",
+    "motifs.js:10",
+    "prints.js:183"
+   ],
+   "natures": {
+    "ui": 3
+   }
+  },
+  {
+   "name": "uhpAngle",
+   "decides": "the half-plane's tilt",
+   "scope": "chart × surface",
+   "sites": 3,
+   "where": [
+    "page.js:615",
+    "page-views.js:384",
+    "page-views.js:497"
+   ],
+   "natures": {
+    "geometry": 3
+   }
+  },
+  {
+   "name": "apiPrintState",
+   "decides": "what the checks are told of the kagome: nothing under another print",
+   "scope": "event (the checks only)",
+   "sites": 2,
+   "where": [
+    "page-api.js:149",
+    "page-api.js:385"
+   ],
+   "natures": {
+    "meter": 2
+   }
+  },
+  {
+   "name": "homePrint",
+   "decides": "the print a bare address opens with",
+   "scope": "load",
+   "valuesByClass": {
+    "webgl2": "jets",
+    "noWebgl2": "chain"
+   },
+   "sites": 2,
+   "where": [
+    "page.js:2146",
+    "page.js:218"
+   ],
+   "natures": {
+    "capability": 1,
+    "policy": 1
+   }
+  },
+  {
+   "name": "ownKeypad",
+   "decides": "the page's own keypad for the signature field",
+   "scope": "device (pointer: coarse)",
+   "sites": 2,
+   "where": [
+    "page-ui-input.js:292",
+    "page-ui-input.js:294"
+   ],
+   "natures": {
+    "ui": 2
+   }
+  },
+  {
+   "name": "penHover",
+   "decides": "the ring under a hovering pen, and the wider keys while a pen is in use",
+   "scope": "event",
+   "sites": 2,
+   "where": [
+    "page-ui-input.js:1113",
+    "page-ui-input.js:1119"
+   ],
+   "natures": {
+    "ui": 2
+   }
+  },
+  {
+   "name": "printAllowed",
+   "decides": "the prints a surface offers",
+   "scope": "print × surface",
+   "sites": 2,
+   "where": [
+    "page.js:216",
+    "page-ui-input.js:869"
+   ],
+   "natures": {
+    "geometry": 1,
+    "ui": 1
+   }
+  },
+  {
+   "name": "sceneCullDensity",
+   "decides": "how small a copy is still listed",
+   "scope": "frame: chart × print × motion",
+   "valuesByClass": {
+    "uhp": {
+     "rest": 1,
+     "moving": 2.5,
+     "fluidPrint": 8
+    },
+    "disc": {
+     "kMinRest": 0.25,
+     "kMinMoving": 0.65,
+     "segRest": 0.35,
+     "segMoving": 0.85
+    }
+   },
+   "sites": 2,
+   "where": [
+    "page-scene.js:365",
+    "page-scene.js:388"
+   ],
+   "natures": {
+    "policy": 2
+   }
+  },
+  {
+   "name": "sphereBackSide",
+   "decides": "whether the far side of the sphere can be tapped",
+   "scope": "chart",
+   "valuesByClass": {
+    "globe": false,
+    "projdisc": false,
+    "stereo": true,
+    "peirce": true,
+    "lambert": true
+   },
+   "sites": 2,
+   "where": [
+    "page.js:962",
+    "page.js:1347"
+   ],
+   "natures": {
+    "geometry": 2
+   }
+  },
+  {
+   "name": "turnRule",
+   "decides": "what a turn of two fingers does",
+   "scope": "chart × surface",
+   "valuesByClass": {
+    "riemann": "spins the ball",
+    "ring": "steps the ring",
+    "logpolar": "rotates",
+    "frieze": "nothing",
+    "lockedRosette": "about its point"
+   },
+   "sites": 2,
+   "where": [
+    "page.js:1085",
+    "page.js:1093"
+   ],
+   "natures": {
+    "geometry": 2
+   }
+  },
+  {
+   "name": "twoPicturesAtOnce",
+   "decides": "pattern and surface side by side",
+   "scope": "device (window) × scissors",
+   "valuesByClass": {
+    "rule": "width ≥ 900 && scissors on && not a short landscape touch screen"
+   },
+   "sites": 2,
+   "where": [
+    "page.js:645",
+    "page.js:661"
+   ],
+   "natures": {
+    "ui": 2
+   }
+  },
+  {
+   "name": "chartFamily",
+   "decides": "which family a chart's name belongs to, and so which of setChart's three branches runs",
+   "scope": "event (setChart)",
+   "sites": 1,
+   "where": [
+    "page.js:581"
+   ],
+   "natures": {
+    "geometry": 1
+   }
+  },
+  {
+   "name": "chartIcon",
+   "decides": "a frieze's flat view has the strip's drawing on its key",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "page-views.js:66"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "chartSwitchRecentre",
+   "decides": "going to a disc the picture is stood back in the surface's own piece and its camera forgotten",
+   "scope": "event (setChart)",
+   "sites": 1,
+   "where": [
+    "page.js:606"
+   ],
+   "natures": {
+    "geometry": 1
+   }
+  },
+  {
+   "name": "compactPage",
+   "decides": "the one-screen page",
+   "scope": "device (window) × scissors",
+   "valuesByClass": {
+    "rule": "width ≤ 600 && scissors on, or toy=1"
+   },
+   "sites": 1,
+   "where": [
+    "page.js:798"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "cuspDepthMax",
+   "decides": "how deep into a cusp a step may go",
+   "scope": "chart",
+   "valuesByClass": {
+    "uhp": "CUSP_DEPTH_MAX_UHP",
+    "disc": "CUSP_DEPTH_MAX",
+    "klein": "CUSP_DEPTH_MAX"
+   },
+   "sites": 1,
+   "where": [
+    "page.js:1124"
+   ],
+   "natures": {
+    "capability": 1
+   }
+  },
+  {
+   "name": "cutCardsAsTabs",
+   "decides": "the cuts' cards shown as tabs on every page that is not the phone's compact one and has two cuts or more",
+   "scope": "event (cards rebuilt)",
+   "sites": 1,
+   "where": [
+    "page.js:808"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "cutKeyFlash",
+   "decides": "the Cut key's flash (a forced layout read to restart its animation) is left out in a third-party WebKit on iOS",
+   "scope": "event (say(), as often as a selection changes)",
+   "sites": 1,
+   "where": [
+    "page.js:1502"
+   ],
+   "natures": {
+    "capability": 1
+   }
+  },
+  {
+   "name": "fluidProgramme",
+   "decides": "the fluid engine's programme",
+   "scope": "print",
+   "valuesByClass": {
+    "waves": "waves",
+    "else": "jets"
+   },
+   "sites": 1,
+   "where": [
+    "page.js:334"
+   ],
+   "natures": {
+    "geometry": 1
+   }
+  },
+  {
+   "name": "fullExitReveal",
+   "decides": "a mouse that moves over the full picture shows the key that leaves it",
+   "scope": "event (pointermove)",
+   "sites": 1,
+   "where": [
+    "page-ui-input.js:243"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "fullOwnsScreen",
+   "decides": "whether the full picture takes the screen itself or only the window (where the browser has no such call)",
+   "scope": "event (the full-screen key)",
+   "sites": 1,
+   "where": [
+    "page-ui-input.js:217"
+   ],
+   "natures": {
+    "capability": 1
+   }
+  },
+  {
+   "name": "glideRule",
+   "decides": "a glide to a cut's line goes by the half-plane's own motion there",
+   "scope": "frame while a glide runs",
+   "sites": 1,
+   "where": [
+    "page.js:1295"
+   ],
+   "natures": {
+    "geometry": 1
+   }
+  },
+  {
+   "name": "hasWebGL2",
+   "decides": "whether the pattern has a WebGL2 context at all (the probe behind line 2146)",
+   "scope": "load",
+   "sites": 1,
+   "where": [
+    "page.js:402"
+   ],
+   "natures": {
+    "capability": 1
+   }
+  },
+  {
+   "name": "hoverCursor",
+   "decides": "no hover cursor is worked out under a finger",
+   "scope": "event (pointermove)",
+   "sites": 1,
+   "where": [
+    "page-ui-input.js:1279"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "initialTheme",
+   "decides": "the theme the page opens in: dark inside another origin's frame, where the kept choice is not read",
+   "scope": "load",
+   "sites": 1,
+   "where": [
+    "page.js:110"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "ios120AutoRelock",
+   "decides": "the iOS 120 Hz lock may re-arm itself only at the native rate",
+   "scope": "event (asked by the iOS controller)",
+   "sites": 1,
+   "where": [
+    "page.js:2134"
+   ],
+   "natures": {
+    "capability": 1
+   }
+  },
+  {
+   "name": "iosWk120Class",
+   "decides": "marks the page as running in a third-party WebKit on iOS (Chrome on the iPad), for the styles and the 120 Hz unlock",
+   "scope": "load",
+   "sites": 1,
+   "where": [
+    "page.js:68"
+   ],
+   "natures": {
+    "capability": 1
+   }
+  },
+  {
+   "name": "jetsLook",
+   "decides": "an address that names the Jets opens them in their own look",
+   "scope": "view (load)",
+   "sites": 1,
+   "where": [
+    "page.js:1867"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "lodStill",
+   "decides": "a still drawn at a level the check names (fn.lodStill): the levers are written from outside the governor",
+   "scope": "event (the checks only)",
+   "sites": 1,
+   "where": [
+    "page-api.js:48"
+   ],
+   "natures": {
+    "meter": 1
+   }
+  },
+  {
+   "name": "menuEntry",
+   "decides": "under which entry of the menu a print stands",
+   "scope": "view",
+   "sites": 1,
+   "where": [
+    "page.js:201"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "noWebGL2Hint",
+   "decides": "the line that says the surface cannot be drawn",
+   "scope": "load",
+   "sites": 1,
+   "where": [
+    "page.js:2155"
+   ],
+   "natures": {
+    "capability": 1
+   }
+  },
+  {
+   "name": "patZoomMax",
+   "decides": "how far in the pattern zooms",
+   "scope": "geometry × chart",
+   "valuesByClass": {
+    "H": 32,
+    "ring": 3.2,
+    "else": 8
+   },
+   "sites": 1,
+   "where": [
+    "page.js:169"
+   ],
+   "natures": {
+    "policy": 1
+   }
+  },
+  {
+   "name": "patZoomMin",
+   "decides": "how far out the pattern zooms",
+   "scope": "geometry × chart",
+   "valuesByClass": {
+    "rosette": "max(0.35, ROSETTE_ZOOM_MIN)",
+    "H": "max(0.35, chartZoomMin(chart))",
+    "else": 0.35
+   },
+   "sites": 1,
+   "where": [
+    "page.js:204"
+   ],
+   "natures": {
+    "geometry": 1
+   }
+  },
+  {
+   "name": "penTapNormaliser",
+   "decides": "a pen's press on a key is made a tap by the page itself (the Pencil's own clicks are lost)",
+   "scope": "event (pointerdown)",
+   "sites": 1,
+   "where": [
+    "page-ui-input.js:69"
+   ],
+   "natures": {
+    "capability": 1
+   }
+  },
+  {
+   "name": "postHashToHost",
+   "decides": "the address is also told to the page that frames this one",
+   "scope": "event (address())",
+   "sites": 1,
+   "where": [
+    "page.js:1748"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "primaryPress",
+   "decides": "a mouse's other buttons neither draw nor count as a press on a key",
+   "scope": "event (pointerdown)",
+   "sites": 1,
+   "where": [
+    "page-ui-input.js:1300"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "printHasClock",
+   "decides": "whether Play's key can stop the print",
+   "scope": "print",
+   "valuesByClass": {
+    "clocks": true,
+    "fluidJetsWaves": "while the fluid has a piece and runs",
+    "else": false
+   },
+   "sites": 1,
+   "where": [
+    "page.js:1372"
+   ],
+   "natures": {
+    "geometry": 1
+   }
+  },
+  {
+   "name": "printListAsDrawer",
+   "decides": "the list of prints is a drawer of the page (a phone) or a floating list",
+   "scope": "event (open, place, shut, tap)",
+   "sites": 1,
+   "where": [
+    "page-ui-input.js:826"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "printListCompact",
+   "decides": "the list may go to two columns where it is 260 px wide or more",
+   "scope": "event (the list placed)",
+   "sites": 1,
+   "where": [
+    "page-ui-input.js:900"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "printName",
+   "decides": "the name a print has in the list",
+   "scope": "event (a print listed)",
+   "sites": 1,
+   "where": [
+    "page-ui-input.js:845"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "reportedRenderPath",
+   "decides": "what the pane tells the meters while the Clocks' shutter is on",
+   "scope": "print",
+   "sites": 1,
+   "where": [
+    "page.js:2008"
+   ],
+   "natures": {
+    "meter": 1
+   }
+  },
+  {
+   "name": "sceneCull",
+   "decides": "by which rule the scene is walked",
+   "scope": "chart",
+   "valuesByClass": {
+    "uhp": "by the window",
+    "disc": "by radius and scale"
+   },
+   "sites": 1,
+   "where": [
+    "page-scene.js:360"
+   ],
+   "natures": {
+    "geometry": 1
+   }
+  },
+  {
+   "name": "sceneDirCull",
+   "decides": "the scene cut back behind the motion",
+   "scope": "frame: level (the scene's own time, the motion's level)",
+   "valuesByClass": {
+    "on": "jsEma > 4.5 ms && lod ≥ 0.25",
+    "back": "up to 0.55, never under 4.4"
+   },
+   "sites": 1,
+   "where": [
+    "page-scene.js:351"
+   ],
+   "natures": {
+    "policy": 1
+   }
+  },
+  {
+   "name": "scrollFrameKept",
+   "decides": "the scrolls' frame is carried through a cut",
+   "scope": "event (cutNow)",
+   "sites": 1,
+   "where": [
+    "page.js:1692"
+   ],
+   "natures": {
+    "geometry": 1
+   }
+  },
+  {
+   "name": "sphereChartForSubtype",
+   "decides": "the disc view a spherical surface gets",
+   "scope": "surface × chart",
+   "valuesByClass": {
+    "centro": "projdisc",
+    "noncentro": "lambert"
+   },
+   "sites": 1,
+   "where": [
+    "page.js:523"
+   ],
+   "natures": {
+    "geometry": 1
+   }
+  },
+  {
+   "name": "syncTargetHz",
+   "decides": "the rate the skip meter judges against: 60, or the screen's own under rate=native",
+   "scope": "load, and on each change of the motion config",
+   "sites": 1,
+   "where": [
+    "page.js:506"
+   ],
+   "natures": {
+    "meter": 1
+   }
+  },
+  {
+   "name": "themeRepaintOnSystemChange",
+   "decides": "the theme is drawn again when the system's colour scheme changes (the scheme itself no longer chooses the theme: lines 106 to 115)",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "page.js:2096"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "touchActive",
+   "decides": "the governor is told a finger or pen is down",
+   "scope": "event",
+   "sites": 1,
+   "where": [
+    "page-ui-input.js:1237"
+   ],
+   "natures": {
+    "policy": 1
+   }
+  },
+  {
+   "name": "underPaint",
+   "decides": "the Clocks' picture taken under the pane's",
+   "scope": "print",
+   "sites": 1,
+   "where": [
+    "page.js:1994"
+   ],
+   "natures": {
+    "geometry": 1
+   }
+  },
+  {
+   "name": "viewsNoteForm",
+   "decides": "the form of the views' note: a list over or under its key, a drawer of the page, or a strip on a phone held upright",
+   "scope": "event (the note opened or placed)",
+   "sites": 1,
+   "where": [
+    "page-views.js:46"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "viscosityControl",
+   "decides": "the viscosity slider is there under the Jets only",
+   "scope": "view (syncPrintUI)",
+   "sites": 1,
+   "where": [
+    "page-ui-input.js:871"
+   ],
+   "natures": {
+    "ui": 1
+   }
+  },
+  {
+   "name": "weaveResearchDelay",
+   "decides": "a stale weave is searched again 170 ms later, if a woven print is still on",
+   "scope": "event (timer)",
+   "sites": 1,
+   "where": [
+    "page-scene.js:243"
+   ],
+   "natures": {
+    "policy": 1
+   }
+  }
+ ],
+ "notes": [
+  "Read at commit df5c945, the tree as it stands on main; nothing was run but two finders of my own and this builder. No browser, no unit test.",
+  "The census counts 60 by print, 8 by chart and 0 by device in these eight files (page.js 31 + 6, page-scene.js 11 + 1, page-address.js 5 + 1, page-ui-input.js 5, page-api.js 2, motifs.js 3, prints.js 3, page-views.js 0). The builder checks that every line the census matches is a site here or a line of plumbing.",
+  "The census misses most of this group. Its chart pattern needs a lower-case `chart…` right before the comparison, so `activeEuclidChart() === 'plane'`, `activeSphereChart() === 'peirce'`, `sphereChart === 'lambert'`, `ec === 'ring'`, `scNow === 'stereo'`, `kind !== 'uhp'` and `deps.getChartKind() === 'uhp'` are not counted: the 45 sites by chart hold 54 comparisons with a chart's name and the census sees 8 of them, at 8 sites. Its print pattern cannot see a call of a predicate (`fluidy()`, `takesTc(…)`, `usesScrollLayout(…)`, `figured(…)`, `strandy()`: 85 calls on the lines of these sites), nor `style === 'scrolls'` in motifs.js: 54 of the 98 sites by print are not counted. Its device pattern matches nothing here: the 35 sites by device, pointer, layout, host or rate decide by media queries, by the pointer's type, by reduced motion and by probes of WebGL2 and of the browser, none of which the pattern names.",
+  "Counts: 184 sites (51 that the census counts, 133 that it does not) and 80 lines of plumbing. By nature: 77 geometry, 58 ui, 34 policy, 10 capability, 5 meter. 67 are asked in a frame (49 of them geometry, 12 policy). By device class or level there is almost nothing to tabulate in this group: page-scene.js:346 (governor.tier ≥ 2, the scene's own time, WebGL2) and :351 (the scene's own time, the motion's level) are the only two reads of a level, and nine callers each tell the governor how long to hold (1500 ms seven times, 1200 ms twice; resetForSwitch at load and at a change of print, not at a change of chart).",
+  "Plain tables by print, written as code: which engine carries a print (fluidy, strandy, figured, woven, usesScrollLayout: five predicates over fourteen names, with poorOnFrieze, isWoven and noPrintOn spelling parts of them again); takesTc; the print's clock; the marks' default; the name in the menu and the entry it stands under; the fallback print by surface family. Plain tables by chart: the zoom's limits, the cusp's depth, what a drag, a turn and a zoom do, the back side of the sphere, the help texts (two chains of five strings: page.js:1524, page-views.js:314, the second beside a table that already has the names).",
+  "Rules that need the frame's state: the scene's radius and its three culls (page-scene.js:172 to 192 and 329 to 398: print, chart, layout, level, motion, the marks, the selection, the surface's kind, the zoom), the pane (page.js:442 and its four stale marks), and the wrap of disc.draw, disc.blurInfo and disc.renderPath for the Clocks (page.js:1991 to 2017).",
+  "Dead or vacuous: defaultPrintOf's frieze and 'chain' branches (page.js:213: every caller asks after noPrintOn, true on a rosette alone); the print half of page.js:2146 (printWant is HOME_PRINT there); the typeof guard of page.js:169; `deps.fluidy() && !deps.strandy()` (page-scene.js:366: the second half is always true); the listener of the system's colour scheme (page.js:2096) since the page is dark by default.",
+  "Contradictory or doubled: woven() and isWoven(kind); strandy() written out beside poorOnFrieze(kind); \"a fluid print is on\" asked three ways (fluidy(), the three names in noPrintOn, stage2.dataset.print in page-ui-input.js:1119, which has the engine's name); the marks-follow-the-print rule twice with two conditions (page.js:1793 and 1877, page-ui-input.js:968 and 978); a frieze swaps the strands for the figures on load and not from the menu (page.js:1856 against page-ui-input.js:969); the chainmail a fluid print falls back to gets a smaller scene than the chain print's own (page-scene.js:184 and 192 ask print.kind, chainOf asks fluidy()): read from the code, not seen in a browser.",
+  "Six of the fourteen prints are not in the menu as the page opens (commas, pinwheels, rings, ripples, fluid; kagome comes through weave): the template lists chain, clocks, drops, jets, pebbles, scrolls, waves, weave, and listed() adds an entry only once an address has opened such a print. The pane, a painter of its own, serves commas alone, and commas has no entry at all (entryOf sends it to drops).",
+  "Not counted as sites: comparisons with the geometry (m.kind === 'H' | 'E' | 'S' | 'B'), with a feature's kind (info.kind === 'band' in prints.js:88 and 308, x.kind === 'cone'), and with Play's kind; they are not a print, a chart or a device. page-loop.js, page-fidelity.js and page-pane.js belong to other readers."
+ ]
+}

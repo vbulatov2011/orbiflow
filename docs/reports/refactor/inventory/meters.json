@@ -1,0 +1,2774 @@
+{
+ "group": "meters",
+ "files": [
+  "src/page-fidelity.js",
+  "src/fidelity-math.js",
+  "src/fidelity.js",
+  "src/page-meter.js",
+  "src/skip-log-format.js",
+  "src/skip-log.js",
+  "src/vsync.js"
+ ],
+ "counts": {
+  "sites": 83,
+  "byAxis": {
+   "device": 30,
+   "print": 26,
+   "chart": 27
+  },
+  "byNature": {
+   "meter": 56,
+   "geometry": 10,
+   "policy": 4,
+   "ui": 8,
+   "capability": 5
+  },
+  "censusMatches": {
+   "device": 33,
+   "chart": 27,
+   "print": 1
+  }
+ },
+ "sites": [
+  {
+   "file": "src/page-fidelity.js",
+   "line": 163,
+   "lines": [
+    161,
+    163,
+    165,
+    170,
+    171
+   ],
+   "axis": "device",
+   "census": {
+    "device": 8
+   },
+   "expr": "fi.isMobile || fi.isPhone || gov.isTouch || gov.isPhone || gov.gpuClass in {tablet_high, mobile_mid, mobile_low} || /Android|iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 1)",
+   "decides": "whether the meters treat this device as a mobile one; exported, and page-loop.js:919 uses it to let a fast drag be drawn by reprojection",
+   "when": "frame (worked out anew at every call, never kept: a governor snapshot and two UA tests each time)",
+   "inputs": [
+    "fluid init stats: isMobile, isPhone",
+    "governor snapshot: isTouch, isPhone, gpuClass",
+    "navigator.userAgent",
+    "navigator.maxTouchPoints"
+   ],
+   "nature": "meter",
+   "lever": "isMobileMeterDevice",
+   "predicate": "isMobileDevice",
+   "note": "gov.isPhone is dead: governor.snapshot() (governor.js:362) has no isPhone field. Five sources of one answer."
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 256,
+   "axis": "device",
+   "census": {},
+   "expr": "Math.min(2, window.devicePixelRatio || 1)",
+   "decides": "the device's ratio used to turn a 3D pane's buffer size into CSS px for the ghost step",
+   "when": "frame",
+   "inputs": [
+    "devicePixelRatio"
+   ],
+   "nature": "meter",
+   "lever": "meterDprCap",
+   "predicate": "dprCap2"
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 388,
+   "lines": [
+    388,
+    389,
+    404,
+    407,
+    411,
+    421
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "fluidy() && fluid.hasDomain() && fluid.isActive() ? (fluid.isWaves() ? waves-gl stats : fluid.getGpuMetrics()) : isShown2() ? disc.getGpuMetrics() : gl3 / 2d zeros",
+   "decides": "which engine's GPU figures stand for the frame in the meter and in the episode",
+   "when": "frame",
+   "inputs": [
+    "print family (fluidy)",
+    "fluid engine state",
+    "which pane is shown"
+   ],
+   "nature": "meter",
+   "lever": "gpuMetricsSource",
+   "predicate": "isFluidEngineLive"
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 513,
+   "lines": [
+    504,
+    510,
+    513
+   ],
+   "axis": "chart",
+   "census": {},
+   "expr": "pathNow === 'domain-gl' ? 1 / atlasPpt : (m.kind === 'S' && pathNow === 'sphere-gl') ? 2 * Rpx * min(2, dpr) / sphereFaceSize",
+   "decides": "how the picture's px to a texel is worked out when the painter gave none: from the folding atlas, or from the sphere painter's cube face",
+   "when": "frame",
+   "inputs": [
+    "geometry kind",
+    "render path",
+    "atlasPpt",
+    "sphereFaceSize",
+    "Rpx",
+    "devicePixelRatio"
+   ],
+   "nature": "meter",
+   "lever": "pptFromPainter",
+   "predicate": "dprCap2",
+   "note": "a rule about painters kept in the meter: the painter knows its own ppt."
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 598,
+   "lines": [
+    598,
+    735,
+    736,
+    737,
+    739,
+    741,
+    742,
+    751,
+    784,
+    798,
+    802
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "isFluidNow = fluidy() && fluid.hasDomain() && fluid.isActive() && shown2; then isWaves ? sampleWavesFidelity + canvas probe : fluid.getFidelityMetrics + scene-texture readback; else 2D sampler; else surface",
+   "decides": "which sharpness sampler and which pop probe look at this frame: the fluid's scene texture on the GPU, the Ripples' canvas, the 2D/GL canvas, or the surface",
+   "when": "frame",
+   "inputs": [
+    "print family",
+    "fluid engine state",
+    "fluid.isWaves()",
+    "panes shown",
+    "activeDraw"
+   ],
+   "nature": "meter",
+   "lever": "sharpnessSampler",
+   "predicate": "isFluidEngineLive",
+   "note": "line 742: inside the fluid branch, a fluid frame with no fidelity metrics falls to sampleNonFluidFidelity."
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 618,
+   "lines": [
+    618,
+    619,
+    620,
+    621,
+    622,
+    623,
+    624,
+    625,
+    653,
+    654,
+    655,
+    658
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "isWavesFrame ? readWavesGl(fluid).blur : fstate.fluidShutNow ? fluid.stats().flowTaps : pane glInfo || disc.blurInfo()",
+   "decides": "which shutter's taps, passes, jitter and steps describe the frame for the ghost model",
+   "when": "frame",
+   "inputs": [
+    "print family",
+    "fluid.isWaves()",
+    "fstate.fluidShutNow",
+    "pane bridge",
+    "disc.blurInfo"
+   ],
+   "nature": "meter",
+   "lever": "ghostShutterSource",
+   "predicate": "isWavesEngine",
+   "note": "four shapes of one record (wBlur, flStats.flowTaps, pane.glInfo, disc.blurInfo) read with different field names and defaults (taps default 8)."
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 628,
+   "axis": "chart",
+   "census": {},
+   "expr": "shown2Now && m.kind === 'S' && activeChart() === 'globe' && blurActiveNow ? exposurePx = ghostStepPx",
+   "decides": "whether motion under the shutter lowers the sharpness grade to soft: on the globe of a sphere only",
+   "when": "frame",
+   "inputs": [
+    "geometry kind",
+    "chart",
+    "shutter active",
+    "camera step px"
+   ],
+   "nature": "meter",
+   "lever": "motionSoftGrade",
+   "note": "the census misses it (activeChart() has a capital C). No other chart can read motion-soft."
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 639,
+   "lines": [
+    639,
+    640,
+    641,
+    642,
+    643,
+    644
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "isFluidNow ? marks || names : bInfo.unblurredMarks || names || (marks && (!blurNow || (path !== 'sphere-gl' && !bInfo.drewCones)))",
+   "decides": "whether the generator marks and names are counted as layers left sharp outside the shutter (ghost source \"generators\")",
+   "when": "frame",
+   "inputs": [
+    "print family",
+    "render path",
+    "blurNow",
+    "marks shown",
+    "names shown",
+    "blurInfo.unblurredMarks, drewCones"
+   ],
+   "nature": "meter",
+   "lever": "marksOutsideShutter",
+   "predicate": "isFluidEngineLive",
+   "note": "the meter guesses which layers the painter blurred; the painter knows."
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 662,
+   "lines": [
+    321,
+    662
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "edges: printEdges(print.kind)   // ghost-model.js PRINT_EDGES",
+   "decides": "how much of the Voronoi's hard edges a print has, as a weight on the exposure ghost",
+   "when": "frame",
+   "inputs": [
+    "print kind"
+   ],
+   "nature": "meter",
+   "lever": "ghostEdgeWeight",
+   "note": "already a table by print, outside this group: chain 1, clocks 0.9, jets 0.8, fluid 0.37, pebbles 0.28, waves 0.25, commas 0.08; the other seven prints read 1."
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 674,
+   "axis": "chart",
+   "census": {
+    "chart": 1
+   },
+   "expr": "isHyperbolicDisc = m.kind === 'H' && chartNow === 'disc'",
+   "decides": "that the picture is a Poincare disc: the meter then raises no partial-blank and no centre-blur anomaly and compares the rim",
+   "when": "frame",
+   "inputs": [
+    "geometry kind",
+    "chart"
+   ],
+   "nature": "meter",
+   "lever": "meterDiscRules",
+   "predicate": "isHyperbolicDisc"
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 675,
+   "axis": "chart",
+   "census": {
+    "chart": 1
+   },
+   "expr": "isUhPlane = m.kind === 'H' && chartNow === 'uhp'",
+   "decides": "that the picture is the half-plane: turns on the strip pops and the top-blur anomaly",
+   "when": "frame",
+   "inputs": [
+    "geometry kind",
+    "chart"
+   ],
+   "nature": "meter",
+   "lever": "uhpStripRules",
+   "predicate": "isUhPlane"
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 679,
+   "lines": [
+    679,
+    680,
+    681
+   ],
+   "axis": "chart",
+   "census": {
+    "chart": 4
+   },
+   "expr": "isCircular = (H && (disc || klein)) || (S && isSphereDiscChart(chart)) || (E && (riemann || proj))",
+   "decides": "whether the probe masks the picture to a disc, when no camera step gave a mask",
+   "when": "frame",
+   "inputs": [
+    "geometry kind",
+    "chart",
+    "Rpx",
+    "pane box"
+   ],
+   "nature": "meter",
+   "lever": "meterDiscMask",
+   "predicate": "isCircularChart",
+   "note": "a second copy of fidelity-math.js:532; runs only when camMotion is null, since that one answers [0,0,0] (truthy) where this answers null."
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 682,
+   "axis": "chart",
+   "census": {
+    "chart": 1
+   },
+   "expr": "(m.kind === 'S' || chartNow === 'riemann') ? 0.5 : 1.0",
+   "decides": "the mask's third number: the flow compensation falls off as a square root toward a sphere's limb",
+   "when": "frame",
+   "inputs": [
+    "geometry kind",
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "meterDiscMask",
+   "predicate": "softRimMask"
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 761,
+   "lines": [
+    761,
+    762
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "!mobileFid || activeFidCapture || t - lastIdleFidelitySampleAt >= 1200",
+   "decides": "how often the fluid's pop detector samples a frame at rest: every frame, or every 1.2 s on a mobile device",
+   "when": "frame",
+   "inputs": [
+    "isMobileDevice",
+    "motion state (play, paint, drag, zoom, slide, glide)",
+    "quality transition"
+   ],
+   "nature": "policy",
+   "lever": "fidelityIdleSampleMs",
+   "predicate": "isMobileDevice"
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 776,
+   "lines": [
+    776,
+    777,
+    779,
+    780
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "deferKick: mobile && !active && !transition; flushPbo: transition || !(mobile && active); skipStats: mobile && active && !transition && hasValidSpatial && kickIdx % 3 !== 0; maxBatchFrames: transition ? 1 : mobile ? (active ? 24 : 16) : 8",
+   "decides": "the cost of the fluid's pop detector: how many frames one readback covers, when it is flushed, and how often the spatial statistics are made",
+   "when": "frame",
+   "inputs": [
+    "isMobileDevice",
+    "motion state",
+    "quality transition",
+    "spatial stats valid",
+    "kick index"
+   ],
+   "nature": "policy",
+   "lever": "fidelityReadbackBatch",
+   "predicate": "isMobileDevice"
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 791,
+   "axis": "chart",
+   "census": {
+    "chart": 4
+   },
+   "expr": "isCircularOrRosette = isCircular || (E && isRosette(m))",
+   "decides": "whether ink at the picture's border is an anomaly (border-stray-ink), for the Ripples' probe",
+   "when": "frame",
+   "inputs": [
+    "geometry kind",
+    "chart",
+    "rosette"
+   ],
+   "nature": "meter",
+   "lever": "borderStrayInkRule",
+   "predicate": "isCircularChart",
+   "note": "third copy of the circular test, written out in the call."
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 856,
+   "axis": "chart",
+   "census": {
+    "chart": 4
+   },
+   "expr": "isCircularOrRosette = isCircular || (E && isRosette(m))",
+   "decides": "whether ink at the picture's border is an anomaly, for the 2D/GL canvas probe",
+   "when": "frame",
+   "inputs": [
+    "geometry kind",
+    "chart",
+    "rosette"
+   ],
+   "nature": "meter",
+   "lever": "borderStrayInkRule",
+   "predicate": "isCircularChart",
+   "note": "fourth copy, the same text as line 791."
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 891,
+   "lines": [
+    889,
+    891,
+    893,
+    895,
+    896,
+    898
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "isShown3 && !isShown2 ? surface : fluidy() ? (!isWaves ? fluid.getFidelityMetrics : sampleWavesFidelity : ppt 1) : sampleNonFluidFidelity()",
+   "decides": "which sampler gives the first sharpness reading at load",
+   "when": "load",
+   "inputs": [
+    "print family",
+    "fluid.isWaves()",
+    "panes shown"
+   ],
+   "nature": "meter",
+   "lever": "sharpnessSampler",
+   "predicate": "isWavesEngine"
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 955,
+   "axis": "print",
+   "census": {},
+   "expr": "!fluidy() && !disc.isGlActive() ? triggerImmediateProbe()",
+   "decides": "whether a return to the tab asks for a canvas probe at once: only a 2D print not on a GL painter",
+   "when": "event",
+   "inputs": [
+    "print family",
+    "painter is GL"
+   ],
+   "nature": "meter",
+   "lever": "probeKind"
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 974,
+   "lines": [
+    974,
+    975,
+    976,
+    977,
+    978
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "fluidy() && fl.isPainting() ? 'paint' : play ? 'play' : glide : zoom : drag : swipe : slide : surface : (fluidy() && fl.isRunning()) ? 'fluid' : 'rest'",
+   "decides": "the name of the frame's phase written beside a skip",
+   "when": "frame",
+   "inputs": [
+    "print family",
+    "fluid painting/running",
+    "play",
+    "glide",
+    "fstate",
+    "disc holding/moving",
+    "stage"
+   ],
+   "nature": "meter",
+   "lever": "phaseLabel",
+   "predicate": "selfMovingPrint",
+   "note": "a ninth answer to \"is the picture moving\", beside the eight of page-loop.js."
+  },
+  {
+   "file": "src/page-fidelity.js",
+   "line": 1014,
+   "lines": [
+    1010,
+    1012,
+    1013,
+    1014,
+    1015
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "!fluidy() || !fluid.isRunning() ? false : guest ? surface idle > STILL_MS : !(isShown3 && stage animating)",
+   "decides": "when the page counts as still, for the new-build watch: a print that flows by itself never stops drawing, so there stillness is that only the flow moves",
+   "when": "event",
+   "inputs": [
+    "print family",
+    "fluid running",
+    "hand time",
+    "last frame time",
+    "guest pane",
+    "stage animating"
+   ],
+   "nature": "ui",
+   "lever": "stillForReload",
+   "predicate": "selfMovingPrint"
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 150,
+   "axis": "device",
+   "census": {
+    "device": 1
+   },
+   "expr": "ppd = isPhone ? 38 : 45",
+   "decides": "CSS px to a degree of the eye, for the ghost model: a phone is held nearer",
+   "when": "frame",
+   "inputs": [
+    "isPhone"
+   ],
+   "nature": "meter",
+   "lever": "ghostPxPerDegree",
+   "predicate": "isPhone",
+   "note": "isPhone here is the fluid engine's init stat (page-fidelity.js:317, 650), not the governor's."
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 196,
+   "axis": "device",
+   "census": {
+    "device": 1
+   },
+   "expr": "spanPx > 0 ? spanPx : (isPhone ? 400 : 800)",
+   "decides": "the picture's shorter side when the caller gave none, for how far the eye follows",
+   "when": "frame",
+   "inputs": [
+    "isPhone",
+    "spanPx"
+   ],
+   "nature": "meter",
+   "lever": "ghostSpanFallbackPx",
+   "predicate": "isPhone",
+   "note": "both callers always give a span (min(800, 600) at worst): the fallback is never reached from the page."
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 455,
+   "lines": [
+    455,
+    481,
+    504
+   ],
+   "axis": "chart",
+   "census": {},
+   "expr": "kind === 'H' ... else kind === 'E' ... else kind === 'S'",
+   "decides": "how a camera step becomes a shift, a turn and a travel in px on the screen, by geometry",
+   "when": "frame",
+   "inputs": [
+    "geometry kind",
+    "chart",
+    "camera accumulators"
+   ],
+   "nature": "geometry",
+   "lever": "cameraStepOnScreen"
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 459,
+   "lines": [
+    459,
+    463,
+    476
+   ],
+   "axis": "chart",
+   "census": {},
+   "expr": "G.chartId === 1 ? unproject the centre, local scale and turn by a finite difference : rotRad = X.k * dt",
+   "decides": "in the half-plane the step is measured at the screen's centre with the chart's local stretch; in the disc by the generator's turn",
+   "when": "frame",
+   "inputs": [
+    "chart id (uhp)",
+    "frameAccH"
+   ],
+   "nature": "geometry",
+   "lever": "cameraStepOnScreen"
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 483,
+   "axis": "chart",
+   "census": {
+    "chart": 1
+   },
+   "expr": "chart === 'riemann' ? so3StepCenter(riemannView, prevRiemannView)",
+   "decides": "the step on Riemann's sphere is a rotation of the view",
+   "when": "frame",
+   "inputs": [
+    "chart",
+    "riemannView"
+   ],
+   "nature": "geometry",
+   "lever": "cameraStepOnScreen"
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 489,
+   "axis": "chart",
+   "census": {
+    "chart": 1
+   },
+   "expr": "chart === 'logpolar' ? dx = -angle * lpScale, dy = dPanY * lpScale",
+   "decides": "the step in the log-polar chart is a slide along its two axes",
+   "when": "frame",
+   "inputs": [
+    "chart",
+    "frameAccE",
+    "lpPanY"
+   ],
+   "nature": "geometry",
+   "lever": "cameraStepOnScreen"
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 493,
+   "axis": "chart",
+   "census": {
+    "chart": 1
+   },
+   "expr": "chart === 'ring' ? rotRad = -frameAccE[2] / ringKappa; flowPx = |dTh| * ringOuterPx",
+   "decides": "the step on the ring is a turn, measured at its outer edge",
+   "when": "frame",
+   "inputs": [
+    "chart",
+    "frameAccE",
+    "ringY"
+   ],
+   "nature": "geometry",
+   "lever": "cameraStepOnScreen"
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 499,
+   "axis": "chart",
+   "census": {
+    "chart": 1
+   },
+   "expr": "sc = chart === 'proj' ? Ge.originScale : scaleE",
+   "decides": "px to a unit at the origin for the flat charts",
+   "when": "frame",
+   "inputs": [
+    "chart",
+    "scaleE"
+   ],
+   "nature": "geometry",
+   "lever": "cameraStepOnScreen"
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 507,
+   "axis": "chart",
+   "census": {
+    "chart": 1
+   },
+   "expr": "chart === 'peirce' && peircePan && prevPeircePan ? wrapped pan * Gs.S",
+   "decides": "Peirce's chart also slides, with a period",
+   "when": "frame",
+   "inputs": [
+    "chart",
+    "peircePan"
+   ],
+   "nature": "geometry",
+   "lever": "cameraStepOnScreen"
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 515,
+   "lines": [
+    515,
+    517,
+    519
+   ],
+   "axis": "chart",
+   "census": {},
+   "expr": "Gs.chartId === 1 ? S / (1 + pz) : === 3 ? Rpx / (1 + pz) : (2 || 4) ? originScale : Rpx",
+   "decides": "px to a radian at the centre for each chart of the sphere",
+   "when": "frame",
+   "inputs": [
+    "sphere chart id",
+    "view step"
+   ],
+   "nature": "geometry",
+   "lever": "cameraStepOnScreen"
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 532,
+   "lines": [
+    532,
+    533,
+    534
+   ],
+   "axis": "chart",
+   "census": {
+    "chart": 4
+   },
+   "expr": "isCircular = (H && (disc || klein)) || (S && isSphereDiscChart(chart)) || (E && (riemann || proj))",
+   "decides": "whether the pop detector masks the picture to a disc",
+   "when": "frame",
+   "inputs": [
+    "geometry kind",
+    "chart"
+   ],
+   "nature": "meter",
+   "lever": "meterDiscMask",
+   "predicate": "isCircularChart",
+   "note": "the pure copy; the other three are in page-fidelity.js."
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "line": 538,
+   "axis": "chart",
+   "census": {
+    "chart": 1
+   },
+   "expr": "(kind === 'S' || chart === 'riemann') ? 0.5 : 1.0",
+   "decides": "the mask's third number, as page-fidelity.js:682",
+   "when": "frame",
+   "inputs": [
+    "geometry kind",
+    "chart"
+   ],
+   "nature": "geometry",
+   "lever": "meterDiscMask",
+   "predicate": "softRimMask"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 193,
+   "axis": "chart",
+   "census": {},
+   "expr": "meta.isUhPlane ? strip rule: two adjacent blocks changed the same way, threshold 0.52",
+   "decides": "the half-plane has pops of its own (uhp-top-pop, uhp-bottom-pop), judged before the general score",
+   "when": "event",
+   "inputs": [
+    "isUhPlane",
+    "readback bytes"
+   ],
+   "nature": "meter",
+   "lever": "uhpStripRules",
+   "predicate": "isUhPlane"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 246,
+   "axis": "chart",
+   "census": {},
+   "expr": "hasDiscMaskNow = meta.isHyperbolicDisc || discMask[0] > 0 && discMask[1] > 0; !hasDiscMaskNow ? partial-blank",
+   "decides": "a black band at the top or the bottom is an anomaly only where the picture is not a disc",
+   "when": "event",
+   "inputs": [
+    "isHyperbolicDisc",
+    "discMask"
+   ],
+   "nature": "meter",
+   "lever": "meterDiscRules",
+   "predicate": "hasDiscMask"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 254,
+   "lines": [
+    253,
+    254
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "isFluidSrc = source.startsWith('fluid'); isFluidSrc && whiteFrac >= 0.35 && flatFrac >= 0.70 ? white-swath",
+   "decides": "the white-swath anomaly is the fluid's alone",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "spatial stats"
+   ],
+   "nature": "meter",
+   "lever": "fluidSharpnessRules",
+   "predicate": "isFluidSource"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 258,
+   "lines": [
+    258,
+    271,
+    287,
+    301
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "isSphereSrcNow = source === 'fluid-s'; simPpt > (sphere ? 3.0 : 3.2); minMeanEdge = sphere && simMismatch ? 0.022; fastBlur streak 2",
+   "decides": "the fluid on the sphere has its own limits for a coarse simulation and is called blurry sooner",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "simPpt",
+    "imgSharpness"
+   ],
+   "nature": "meter",
+   "lever": "simMismatchPptLimit",
+   "predicate": "isSphereFluidSource"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 265,
+   "axis": "device",
+   "census": {},
+   "expr": "larger = max(1, min(canvasW, canvasH) / 1600)",
+   "decides": "the limit on fine detail is scaled by how many device px high the picture is",
+   "when": "event",
+   "inputs": [
+    "canvas pixel size"
+   ],
+   "nature": "meter",
+   "lever": "fineLimitScale"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 278,
+   "axis": "chart",
+   "census": {},
+   "expr": "(opts.isUhPlane || meta.isUhPlane) && botSharpness >= 0.05 && topBlurRatio < 0.42 ? uhp-top-blur",
+   "decides": "a soft top over a sharp bottom is an anomaly in the half-plane only",
+   "when": "event",
+   "inputs": [
+    "isUhPlane",
+    "shutter",
+    "spatial stats"
+   ],
+   "nature": "meter",
+   "lever": "uhpStripRules",
+   "predicate": "isUhPlane"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 284,
+   "lines": [
+    284,
+    285,
+    286
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "nativeFluidSharp = isFluidSrc && physPpt <= 1.65 && no mismatch; threshold nativeFluidSharp ? 0.34 : mismatch ? 0.55 : 0.45",
+   "decides": "how soft a picture may read before it is called blurry: a fluid at its native grid may be softer",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "ppt",
+    "simPpt"
+   ],
+   "nature": "meter",
+   "lever": "fluidSharpnessRules",
+   "predicate": "isFluidSource"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 293,
+   "axis": "print",
+   "census": {},
+   "expr": "crispAnalytical = (source === 'waves' || source === 'surface') && physPpt <= 1.05",
+   "decides": "the Ripples and the surface are drawn analytically: at one px to a texel they are never called pixelated",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "ppt"
+   ],
+   "nature": "meter",
+   "lever": "analyticCrispRule"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 299,
+   "lines": [
+    299,
+    303
+   ],
+   "axis": "chart",
+   "census": {},
+   "expr": "!meta.isHyperbolicDisc && ... (centerPixelated || globalBlurry); fluidEmpiricalBlur = isFluidSrc && !isHyperbolicDisc && ...",
+   "decides": "the centre-blur test and the empirical grade are not applied in the Poincare disc, whose rim is finer than its centre by nature",
+   "when": "event",
+   "inputs": [
+    "isHyperbolicDisc",
+    "source name",
+    "spatial stats",
+    "ppt"
+   ],
+   "nature": "meter",
+   "lever": "meterDiscRules",
+   "predicate": "isHyperbolicDisc"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 327,
+   "lines": [
+    327,
+    328,
+    329
+   ],
+   "axis": "chart",
+   "census": {},
+   "expr": "circularOrRosette = meta.isCircularOrRosette || hasDiscMaskNow; && discFitsInside && borderFgFrac > 0.08 ? border-stray-ink",
+   "decides": "ink at the border of a picture that should be round is an anomaly",
+   "when": "event",
+   "inputs": [
+    "isCircularOrRosette",
+    "discMask"
+   ],
+   "nature": "meter",
+   "lever": "borderStrayInkRule",
+   "predicate": "hasDiscMask"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 335,
+   "lines": [
+    335,
+    360,
+    543
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "clocksShutterTurn = usesScrollLayout(source) && from !== to && (from === '2d-blur' || to === '2d-blur')",
+   "decides": "the Scrolls' and the Clocks' picture going into the pane's shutter or out of it is no pop: the look is kept and not compared",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "render path before and after"
+   ],
+   "nature": "meter",
+   "lever": "scrollShutterNoPop",
+   "predicate": "usesScrollLayout",
+   "note": "named for the Clocks, true of the Scrolls too."
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 352,
+   "lines": [
+    349,
+    352,
+    353
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "selfMoving = isFluid || source === 'clocks'; selfMoving && dtMs > 250 ? do not compare",
+   "decides": "a print that changes by itself: a look older than a quarter second is no measure of a pop",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "time since the last look"
+   ],
+   "nature": "meter",
+   "lever": "selfMovingPrintRule",
+   "predicate": "selfMovingPrint",
+   "note": "the Ripples ('waves') are in `drifts` at line 398 and not here."
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 398,
+   "lines": [
+    398,
+    401,
+    402,
+    452,
+    453
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "drifts = (isFluid && !hasFluidHint) || source === 'clocks' || source === 'waves'",
+   "decides": "for a print that drifts, a step that goes on as the step before is its motion and no pop; and the rim limits are 0.45 while it moves",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "cause hint",
+    "the look before the last"
+   ],
+   "nature": "meter",
+   "lever": "selfMovingPrintRule",
+   "predicate": "selfMovingPrint"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 409,
+   "axis": "print",
+   "census": {},
+   "expr": "(!isFluid || !meta.zooming) && ... blank-pop",
+   "decides": "a fluid that goes blank while zooming is not a blank-pop",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "zooming"
+   ],
+   "nature": "meter",
+   "lever": "fluidPopChannels",
+   "predicate": "isFluidSource"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 411,
+   "lines": [
+    411,
+    450,
+    451
+   ],
+   "axis": "chart",
+   "census": {},
+   "expr": "!hasDiscMask ? partial-blank-pop; hasDiscMask && rimVisible ? rim-intensity-pop",
+   "decides": "a disc chart has no partial-blank pop and has the rim pop; any other chart the reverse",
+   "when": "event",
+   "inputs": [
+    "isHyperbolicDisc",
+    "discMask"
+   ],
+   "nature": "meter",
+   "lever": "meterDiscRules",
+   "predicate": "hasDiscMask"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 422,
+   "axis": "print",
+   "census": {},
+   "expr": "blurToBlur = usesScrollLayout(source) && prev path === '2d-blur' && cur path === '2d-blur'",
+   "decides": "from one blurred look of the Scrolls or the Clocks to the next, a change of thickness is the shutter's length and no pop",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "render path"
+   ],
+   "nature": "meter",
+   "lever": "scrollShutterNoPop",
+   "predicate": "usesScrollLayout"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 423,
+   "lines": [
+    423,
+    436,
+    464,
+    472,
+    480
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "!isFluid && allowScalePop ? thickness, chroma, luma, sharpness, structure pops : luma-pop only at |dL| >= 0.12",
+   "decides": "which channels of appearance can pop: all five for a drawn print, the brightness alone for a fluid",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "zooming",
+    "hints"
+   ],
+   "nature": "meter",
+   "lever": "fluidPopChannels",
+   "predicate": "isFluidSource"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 424,
+   "axis": "print",
+   "census": {},
+   "expr": "denseFullBleed = source === 'pebbles' || (fgCov >= 0.85 before and after)",
+   "decides": "the Pebbles fill the picture: a thickness pop there also needs a change of colour",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "foreground cover"
+   ],
+   "nature": "meter",
+   "lever": "denseFullBleedRule"
+  },
+  {
+   "file": "src/fidelity.js",
+   "line": 541,
+   "axis": "print",
+   "census": {},
+   "expr": "shutterSaid = usesScrollLayout(source) && meta.causeHint === 'render-path-switch'",
+   "decides": "for the Scrolls and the Clocks a render-path switch is the shutter, and a step of fine detail after it is not judged as a zoom pop",
+   "when": "event",
+   "inputs": [
+    "source name",
+    "cause hint"
+   ],
+   "nature": "meter",
+   "lever": "scrollShutterNoPop",
+   "predicate": "usesScrollLayout"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 67,
+   "axis": "device",
+   "census": {},
+   "expr": "OWNER_DEVICE_ID_SET.has(deviceId) || isLocalDevHost(host)",
+   "decides": "whether the meter's line is on by default: on his own devices and on a local host",
+   "when": "load",
+   "inputs": [
+    "stored device id",
+    "host",
+    "address",
+    "stored choice"
+   ],
+   "nature": "ui",
+   "lever": "toplineDefault"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 71,
+   "lines": [
+    71,
+    72,
+    1019
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "APPLE_KEYS = /Mac|iPhone|iPad|iPod/.test(navigator.platform || userAgent); chord = APPLE_KEYS ? metaKey : ctrlKey",
+   "decides": "which chord puts the line away, and what the hint says",
+   "when": "load",
+   "inputs": [
+    "navigator.platform",
+    "userAgent"
+   ],
+   "nature": "ui",
+   "lever": "toplineChord",
+   "predicate": "isApplePlatform"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 115,
+   "lines": [
+    80,
+    115
+   ],
+   "axis": "device",
+   "census": {
+    "device": 2
+   },
+   "expr": "SYNC_ANDROID = /Android/i.test(userAgent); syncProbeOn = cfg.probe || (SYNC_ANDROID && !cfg.noprobe)",
+   "decides": "whether the browser is asked when each frame was shown (the element-timing probe)",
+   "when": "load",
+   "inputs": [
+    "userAgent",
+    "address (sync=)"
+   ],
+   "nature": "capability",
+   "lever": "syncProbeOn",
+   "predicate": "isAndroid"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 116,
+   "axis": "device",
+   "census": {
+    "device": 1
+   },
+   "expr": "syncTrust = cfg.shown || SYNC_ANDROID",
+   "decides": "whether the browser's shown times are the skip count itself, or a word beside it",
+   "when": "load",
+   "inputs": [
+    "userAgent",
+    "address (sync=shown)"
+   ],
+   "nature": "meter",
+   "lever": "syncTrustShown",
+   "predicate": "isAndroid"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 112,
+   "lines": [
+    75,
+    112,
+    781,
+    902,
+    903
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "QUALITY_NAMES[q.tier]; tone = tier > 0 ? 'ink' : 'muted'; who = mode === 'manual' | 'locked' | auto",
+   "decides": "what the line and its note say of the level of detail",
+   "when": "event",
+   "inputs": [
+    "governor level",
+    "governor mode"
+   ],
+   "nature": "ui",
+   "lever": "qualityMark",
+   "predicate": "qualityLowered"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 227,
+   "lines": [
+    227,
+    229
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "!loop.isActive() && !fluidy() && isShown2() && !disc.isGlActive() ? probe at rest",
+   "decides": "after a switch of view, whether a canvas probe is asked at rest: a 2D print not on a GL painter",
+   "when": "event",
+   "inputs": [
+    "print family",
+    "painter is GL",
+    "loop active"
+   ],
+   "nature": "meter",
+   "lever": "probeKind"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 286,
+   "lines": [
+    286,
+    287
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "isWavesNow = fluidy() && fluid.isWaves(); fluidy() && !isWavesNow && fluid live && isShown2() ? no canvas probe",
+   "decides": "a live fluid is not looked at by the canvas probe (its scene texture is read on the GPU); the Ripples are",
+   "when": "event",
+   "inputs": [
+    "print family",
+    "fluid.isWaves()",
+    "fluid engine state"
+   ],
+   "nature": "meter",
+   "lever": "probeKind",
+   "predicate": "isFluidEngineLive"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 290,
+   "axis": "chart",
+   "census": {},
+   "expr": "isHypDisc = m.kind === 'H' && deps.activeChart() === 'disc'",
+   "decides": "the disc flag for the canvas probe",
+   "when": "event",
+   "inputs": [
+    "geometry kind",
+    "chart"
+   ],
+   "nature": "meter",
+   "lever": "meterDiscRules",
+   "predicate": "isHyperbolicDisc",
+   "note": "the census misses it (deps.activeChart()). By reading, not by a run: the value is overwritten at lines 305 and 358, where the probe's own record is spread after it, and that record always has isHyperbolicDisc (line 407), false when the caller gave none (markViewSwitch, line 229)."
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 322,
+   "lines": [
+    322,
+    324,
+    327,
+    328,
+    329,
+    334
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "wavesEl = isWavesNow ? canvas.waves-gl; clocksEl = usesScrollLayout(source) ? canvas.clocks; shutter = canvas.clocks-gl; baseEl = wavesEl || shutter || clocksEl || c2",
+   "decides": "which canvas the probe looks at under the marks: the Ripples', the Clocks' shutter, the Clocks' own, or the pattern's; and whether the stage's ground is painted first",
+   "when": "event",
+   "inputs": [
+    "print kind",
+    "fluid.isWaves()",
+    "DOM canvases present"
+   ],
+   "nature": "meter",
+   "lever": "probeBaseCanvas",
+   "predicate": "usesScrollLayout",
+   "note": "the meter finds the painter's layers by CSS selectors."
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 383,
+   "axis": "device",
+   "census": {
+    "device": 1
+   },
+   "expr": "isMobileDevice = deps.getIsMobile ? deps.getIsMobile() : SYNC_ANDROID",
+   "decides": "the meter's own \"mobile\"",
+   "when": "event",
+   "inputs": [
+    "isMobileDevice (page-fidelity)",
+    "userAgent"
+   ],
+   "nature": "meter",
+   "lever": "isMobileMeterDevice",
+   "predicate": "isMobileDevice",
+   "note": "the fallback (Android alone) is another definition and is never reached on the page."
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 390,
+   "lines": [
+    390,
+    391,
+    392
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "probeMinMs = moving ? (mobile ? 500 : 90) : (mobile && steadyIdle ? 1500 : 480)",
+   "decides": "how often the canvas probe may look at a drawn print",
+   "when": "frame",
+   "inputs": [
+    "isMobileDevice",
+    "moving",
+    "steady idle"
+   ],
+   "nature": "policy",
+   "lever": "canvasProbeMinMs",
+   "predicate": "isMobileDevice"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 481,
+   "axis": "print",
+   "census": {},
+   "expr": "fluidy() && fluid.hasDomain() && fluid.isActive() ? readback : !loop.isActive() ? canvas probe",
+   "decides": "an immediate look: the fluid's pending readback, or a canvas probe",
+   "when": "event",
+   "inputs": [
+    "print family",
+    "fluid engine state",
+    "loop active"
+   ],
+   "nature": "meter",
+   "lever": "probeKind",
+   "predicate": "isFluidEngineLive"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 488,
+   "axis": "chart",
+   "census": {
+    "chart": 1
+   },
+   "expr": "isHyperbolicDisc: m.kind === 'H' && chartNow === 'disc'",
+   "decides": "the disc flag for an immediate probe",
+   "when": "event",
+   "inputs": [
+    "geometry kind",
+    "chart"
+   ],
+   "nature": "meter",
+   "lever": "meterDiscRules",
+   "predicate": "isHyperbolicDisc"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 489,
+   "axis": "chart",
+   "census": {
+    "chart": 1
+   },
+   "expr": "isUhPlane: m.kind === 'H' && chartNow === 'uhp'",
+   "decides": "the half-plane flag for an immediate probe",
+   "when": "event",
+   "inputs": [
+    "geometry kind",
+    "chart"
+   ],
+   "nature": "meter",
+   "lever": "uhpStripRules",
+   "predicate": "isUhPlane",
+   "note": "the scheduled probe at line 290 passes no isUhPlane of its own: it comes from the caller's context or not at all."
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 586,
+   "lines": [
+    586,
+    587,
+    591,
+    597
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "throttle = !urgent && mobile && steadyIdle; pollMinMs = throttle ? 1000 : 120; delay = throttle ? (loop ? 1000 : 240) : (loop ? 180 : 16)",
+   "decides": "how often the fluid's readback is polled",
+   "when": "frame",
+   "inputs": [
+    "isMobileDevice",
+    "steady idle",
+    "urgent",
+    "loop active"
+   ],
+   "nature": "policy",
+   "lever": "fidelityPollMinMs",
+   "predicate": "isMobileDevice"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 730,
+   "axis": "device",
+   "census": {},
+   "expr": "dpr = Math.min(2, devicePixelRatio)",
+   "decides": "the pixel ratio of the meter's own line",
+   "when": "event",
+   "inputs": [
+    "devicePixelRatio"
+   ],
+   "nature": "ui",
+   "lever": "meterDprCap",
+   "predicate": "dprCap2"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 913,
+   "axis": "device",
+   "census": {},
+   "expr": "screen.isExtended ? 'Multiple displays are connected.'",
+   "decides": "a note that the timing is the page's only, with several screens",
+   "when": "event",
+   "inputs": [
+    "screen.isExtended",
+    "sync stats"
+   ],
+   "nature": "ui",
+   "lever": "screenNote"
+  },
+  {
+   "file": "src/page-meter.js",
+   "line": 915,
+   "axis": "device",
+   "census": {
+    "device": 1
+   },
+   "expr": "screenRateNote(hz, { phone: SYNC_ANDROID })",
+   "decides": "whether the note says that a phone's browser may run its clock slower than the panel",
+   "when": "event",
+   "inputs": [
+    "userAgent"
+   ],
+   "nature": "ui",
+   "lever": "screenNote",
+   "predicate": "isAndroid",
+   "note": "\"phone\" is any Android, a tablet too, and no iPhone."
+  },
+  {
+   "file": "src/skip-log-format.js",
+   "line": 134,
+   "lines": [
+    134,
+    139,
+    144,
+    151,
+    152,
+    158,
+    159,
+    160,
+    164,
+    169
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "UA and client hints -> os, model, browser, formFactor: iPad | Macintosh && maxTouch > 1 -> tablet; iPhone | iPod -> phone; Android -> /Mobile/ ? phone : tablet; else desktop",
+   "decides": "the device's name and form in an episode",
+   "when": "load",
+   "inputs": [
+    "userAgent",
+    "userAgentData hints",
+    "maxTouchPoints"
+   ],
+   "nature": "meter",
+   "lever": "telemetryFormFactor",
+   "predicate": "isIosLike"
+  },
+  {
+   "file": "src/skip-log-format.js",
+   "line": 232,
+   "axis": "device",
+   "census": {
+    "device": 1
+   },
+   "expr": "dev = r.device.gpuClass || r.device.deviceClass || r.deviceClass || 'unknown'",
+   "decides": "which field names the class a summary groups episodes by",
+   "when": "event",
+   "inputs": [
+    "episode record"
+   ],
+   "nature": "meter",
+   "lever": "telemetryDeviceClass"
+  },
+  {
+   "file": "src/skip-log-format.js",
+   "line": 275,
+   "axis": "device",
+   "census": {},
+   "expr": "touch && formFactor === 'desktop' ? (minSide > 0 && minSide < 600 ? 'phone' : 'tablet')",
+   "decides": "a touch device whose UA says desktop is a phone under 600 px of screen, else a tablet",
+   "when": "load",
+   "inputs": [
+    "pointer: coarse",
+    "screen size"
+   ],
+   "nature": "meter",
+   "lever": "telemetryFormFactor",
+   "note": "the governor draws the same line at 500 px (governor.js:67)."
+  },
+  {
+   "file": "src/skip-log-format.js",
+   "line": 277,
+   "lines": [
+    276,
+    277,
+    281
+   ],
+   "axis": "device",
+   "census": {
+    "device": 1
+   },
+   "expr": "deviceClass = deps.getDeviceClass() || formFactor; gpuClass: deviceClass",
+   "decides": "the class written in an episode: the governor's GPU class when it has one, else the form factor, under both names",
+   "when": "load",
+   "inputs": [
+    "governor gpuClass",
+    "formFactor"
+   ],
+   "nature": "meter",
+   "lever": "telemetryDeviceClass",
+   "note": "one field holds two vocabularies ('tablet' and 'tablet_high'); skip-log.js:279 changes it later in the visit."
+  },
+  {
+   "file": "src/skip-log-format.js",
+   "line": 383,
+   "lines": [
+    366,
+    383
+   ],
+   "axis": "print",
+   "census": {},
+   "expr": "ph === 'fluid' || /^(fluid|jets|waves|geodesics)$/i.test(view.print) || fid.source.startsWith('fluid') || fid.source === 'waves' ? 'ambient'",
+   "decides": "an episode with frames and no gesture is named 'ambient' for a print that moves by itself",
+   "when": "event",
+   "inputs": [
+    "print kind",
+    "frame phase",
+    "fidelity source"
+   ],
+   "nature": "meter",
+   "lever": "ambientAction",
+   "predicate": "selfMovingPrint",
+   "note": "'geodesics' left the page on Fri 11 Dec (page.js:178): dead. The Clocks move by themselves and are not here."
+  },
+  {
+   "file": "src/skip-log-format.js",
+   "line": 678,
+   "axis": "device",
+   "census": {},
+   "expr": "tierEventsOut.length >= 4 && durationMs <= 6000 ? drs-thrash",
+   "decides": "four changes of level in six seconds are an anomaly",
+   "when": "event",
+   "inputs": [
+    "level events of the episode",
+    "duration"
+   ],
+   "nature": "meter",
+   "lever": "drsThrashRule"
+  },
+  {
+   "file": "src/vsync.js",
+   "line": 41,
+   "lines": [
+    41,
+    42,
+    63,
+    440,
+    443,
+    448
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 1) ? 120 : Infinity",
+   "decides": "the highest rate the frame clock is believed to have: an iPhone's or iPad's screen stops at 120 Hz",
+   "when": "load",
+   "inputs": [
+    "userAgent",
+    "maxTouchPoints"
+   ],
+   "nature": "capability",
+   "lever": "maxClockHz",
+   "predicate": "isIosLike",
+   "note": "loop.js:60 asks the same function for the pacer."
+  },
+  {
+   "file": "src/vsync.js",
+   "line": 53,
+   "lines": [
+    53,
+    551
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "!(defaultMaxClockHz(nav) < Infinity || /Android/i.test(ua) || /Apple/.test(nav.vendor))",
+   "decides": "whether a steady beat of 48 or 50 Hz may be taken for the screen and not for a slow page: on a computer in Chrome or Firefox only",
+   "when": "load",
+   "inputs": [
+    "userAgent",
+    "vendor",
+    "maxTouchPoints"
+   ],
+   "nature": "meter",
+   "lever": "slowScreensKnown",
+   "predicate": "isWebKit"
+  },
+  {
+   "file": "src/vsync.js",
+   "line": 79,
+   "lines": [
+    79,
+    769
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "byBeginning = late ?? begunLate()   // rhythm.js:40, /Apple/.test(navigator.vendor); ... || (byBeginning && div > 1) ? lose('late')",
+   "decides": "whether a frame's time is when the browser began it (WebKit) and not its refresh's: the rhythm places beats by it, and at half rate the work alone counts a late picture",
+   "when": "load",
+   "inputs": [
+    "navigator.vendor",
+    "pacer divisor"
+   ],
+   "nature": "capability",
+   "lever": "frameTimeIsBeginning",
+   "predicate": "isWebKit"
+  },
+  {
+   "file": "src/vsync.js",
+   "line": 151,
+   "lines": [
+    151,
+    240,
+    259,
+    319,
+    357,
+    362,
+    366,
+    401,
+    760,
+    833,
+    845,
+    853,
+    854,
+    855,
+    856
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "trust (set from page-meter.js:116): trusted() ? count by shown times : count by the clock, the handover and the work",
+   "decides": "which of the two accounts is the skip count, in every branch of the monitor",
+   "when": "frame",
+   "inputs": [
+    "syncTrustShown",
+    "whether shown times are coming"
+   ],
+   "nature": "meter",
+   "lever": "syncTrustShown",
+   "predicate": "trustShownTimes",
+   "note": "downstream of one device flag: fifteen lines."
+  },
+  {
+   "file": "src/vsync.js",
+   "line": 957,
+   "axis": "device",
+   "census": {},
+   "expr": "phone ? ' On a phone the browser may run that clock slower ...'",
+   "decides": "a sentence of the note",
+   "when": "event",
+   "inputs": [
+    "phone flag from page-meter"
+   ],
+   "nature": "ui",
+   "lever": "screenNote",
+   "predicate": "isAndroid"
+  },
+  {
+   "file": "src/vsync.js",
+   "line": 969,
+   "axis": "device",
+   "census": {},
+   "expr": "!PerformanceObserver || !supportedEntryTypes.includes('element') ? null",
+   "decides": "whether this browser can say when a frame was shown at all",
+   "when": "load",
+   "inputs": [
+    "PerformanceObserver.supportedEntryTypes"
+   ],
+   "nature": "capability",
+   "lever": "syncProbeOn"
+  },
+  {
+   "file": "src/vsync.js",
+   "line": 1013,
+   "lines": [
+    1013,
+    1014
+   ],
+   "axis": "device",
+   "census": {},
+   "expr": "scheduler.postTask ? user-blocking task : MessageChannel ? message : setTimeout",
+   "decides": "what tells the end of a frame's work",
+   "when": "load",
+   "inputs": [
+    "scheduler.postTask",
+    "MessageChannel"
+   ],
+   "nature": "capability",
+   "lever": "frameEndClock"
+  }
+ ],
+ "plumbing": [
+  {
+   "file": "src/page-fidelity.js",
+   "lines": [
+    317,
+    344,
+    345,
+    346,
+    350,
+    352,
+    354,
+    355,
+    368,
+    486,
+    500,
+    520,
+    596,
+    605,
+    609,
+    610,
+    650,
+    731,
+    770,
+    787,
+    790,
+    821,
+    830,
+    851,
+    855,
+    896,
+    915,
+    934,
+    935,
+    936,
+    937,
+    941,
+    950,
+    965,
+    981
+   ],
+   "note": "317, 650: isPhone handed to the ghost model; 344-345: isPhone / isTouch handed to the governor as true or undefined, never false; 355, 941: gpuClass into records; 596: fluidy() handed to governor.sample; 936: jetsLook written for the Jets only (the group's one print match of the census)"
+  },
+  {
+   "file": "src/fidelity-math.js",
+   "lines": [
+    142,
+    204,
+    205
+   ],
+   "note": "isPhone as a parameter; dpr and screenHz are returned as given and enter no score"
+  },
+  {
+   "file": "src/fidelity.js",
+   "lines": [
+    16,
+    232,
+    237,
+    239,
+    249,
+    255,
+    279,
+    314,
+    324,
+    330,
+    623,
+    625,
+    928,
+    931,
+    940,
+    947,
+    957
+   ],
+   "note": "the source name and the chart flags carried into anomalies and the next look"
+  },
+  {
+   "file": "src/page-meter.js",
+   "lines": [
+    83,
+    128,
+    242,
+    280,
+    289,
+    305,
+    358,
+    360,
+    399,
+    407,
+    408,
+    454,
+    486,
+    507,
+    1182,
+    1183
+   ],
+   "note": "print.kind as the source of an anomaly or a probe; chart flags copied into the probe's record; 360 drops a look whose print has changed"
+  },
+  {
+   "file": "src/skip-log-format.js",
+   "lines": [
+    208,
+    236,
+    281,
+    283,
+    290,
+    292,
+    343,
+    344,
+    345,
+    362,
+    451,
+    568,
+    603,
+    647,
+    741,
+    757
+   ],
+   "note": "print, chart, level and class as fields of an episode"
+  },
+  {
+   "file": "src/skip-log.js",
+   "lines": [
+    160,
+    265,
+    273,
+    279,
+    286,
+    674,
+    772,
+    791,
+    813,
+    880,
+    881,
+    964,
+    1005,
+    1126,
+    1152,
+    1242
+   ],
+   "note": "no decision in this file: view, level and device class are recorded; 279 fills the class in once the renderer is known"
+  },
+  {
+   "file": "src/vsync.js",
+   "lines": [
+    57,
+    64,
+    65,
+    795,
+    796
+   ],
+   "note": "targetHz and floorMs come from page.js's rate (60 unless native): a policy by rate, not by device"
+  }
+ ],
+ "predicates": [
+  {
+   "name": "isFluidSource",
+   "form": "source.startsWith('fluid')",
+   "count": 13,
+   "lines": [
+    "fidelity.js:253 (def), 254, 284, 303",
+    "fidelity.js:349 (def), 352, 398, 409, 423, 436, 464, 472, 480"
+   ]
+  },
+  {
+   "name": "trustShownTimes",
+   "form": "trust / trusted() in the sync monitor",
+   "count": 15,
+   "lines": [
+    "vsync.js:151, 240, 259, 319, 357, 362, 366, 401, 760, 833, 845, 853, 854, 855, 856"
+   ]
+  },
+  {
+   "name": "isMobileDevice",
+   "form": "isMobileFidelityDevice(): fluid stats isMobile|isPhone || governor isTouch|isPhone|gpuClass in {tablet_high, mobile_mid, mobile_low} || UA Android|iPhone|iPad|iPod || Macintosh && maxTouchPoints > 1",
+   "count": 11,
+   "lines": [
+    "page-fidelity.js:161 (def), 236, 761, 762, 776, 777, 779, 780",
+    "page-meter.js:383 (other def: Android), 391, 392, 586, 591",
+    "outside the group: page-loop.js:919"
+   ]
+  },
+  {
+   "name": "isHyperbolicDisc",
+   "form": "m.kind === 'H' && chart === 'disc'",
+   "count": 7,
+   "lines": [
+    "page-fidelity.js:674",
+    "page-meter.js:290, 488",
+    "used: fidelity.js:246, 299, 303, 365"
+   ]
+  },
+  {
+   "name": "isPhone",
+   "form": "fluid init stats .isPhone (fluid-gl.js detectDevice)",
+   "count": 6,
+   "lines": [
+    "page-fidelity.js:163, 317, 344, 650",
+    "fidelity-math.js:150, 196"
+   ]
+  },
+  {
+   "name": "isWavesEngine",
+   "form": "fluidy() && fluid.isWaves()",
+   "count": 6,
+   "lines": [
+    "page-fidelity.js:389, 618, 736, 893, 895",
+    "page-meter.js:286"
+   ]
+  },
+  {
+   "name": "isAndroid",
+   "form": "/Android/i.test(navigator.userAgent)  (SYNC_ANDROID)",
+   "count": 6,
+   "lines": [
+    "page-meter.js:80 (def), 115, 116, 383, 915",
+    "vsync.js:53 (written out again)"
+   ]
+  },
+  {
+   "name": "isCircularChart",
+   "form": "(H && (disc || klein)) || (S && isSphereDiscChart(chart)) || (E && (riemann || proj)) [|| E && isRosette]",
+   "count": 4,
+   "lines": [
+    "fidelity-math.js:532",
+    "page-fidelity.js:679, 791 (+rosette), 856 (+rosette)",
+    "used: fidelity.js:327"
+   ]
+  },
+  {
+   "name": "isFluidEngineLive",
+   "form": "fluidy() && fluid.hasDomain() && fluid.isActive() [&& isShown2()]",
+   "count": 4,
+   "lines": [
+    "page-fidelity.js:388, 598",
+    "page-meter.js:287, 481"
+   ]
+  },
+  {
+   "name": "usesScrollLayout",
+   "form": "kind === 'scrolls' || kind === 'clocks'  (motifs.js:13)",
+   "count": 4,
+   "lines": [
+    "fidelity.js:335, 422, 541",
+    "page-meter.js:324"
+   ]
+  },
+  {
+   "name": "selfMovingPrint",
+   "form": "four forms: isFluid || 'clocks'; (isFluid && !hint) || 'clocks' || 'waves'; /^(fluid|jets|waves|geodesics)$/; fluidy() && fluid.isRunning()",
+   "count": 5,
+   "lines": [
+    "fidelity.js:352, 398",
+    "skip-log-format.js:366/383",
+    "page-fidelity.js:978, 1014"
+   ]
+  },
+  {
+   "name": "hasDiscMask",
+   "form": "meta.isHyperbolicDisc || (discMask[0] > 0 && discMask[1] > 0); rim visible: !(discMask[0] >= 0.49 || discMask[1] >= 0.49)",
+   "count": 4,
+   "lines": [
+    "fidelity.js:246, 365 (same text)",
+    "fidelity.js:328, 450 (same text)"
+   ]
+  },
+  {
+   "name": "isUhPlane",
+   "form": "m.kind === 'H' && chart === 'uhp'",
+   "count": 4,
+   "lines": [
+    "page-fidelity.js:675",
+    "page-meter.js:489",
+    "used: fidelity.js:193, 278"
+   ]
+  },
+  {
+   "name": "isSphereFluidSource",
+   "form": "source === 'fluid-s'",
+   "count": 4,
+   "lines": [
+    "fidelity.js:258 (def), 271, 287, 301"
+   ]
+  },
+  {
+   "name": "isIosLike",
+   "form": "/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 1)",
+   "count": 3,
+   "lines": [
+    "page-fidelity.js:170-171",
+    "vsync.js:41-42",
+    "skip-log-format.js:134, 139"
+   ]
+  },
+  {
+   "name": "isApplePlatform",
+   "form": "/Mac|iPhone|iPad|iPod/.test(navigator.platform || userAgent)  (APPLE_KEYS)",
+   "count": 3,
+   "lines": [
+    "page-meter.js:71 (def), 72, 1019"
+   ]
+  },
+  {
+   "name": "dprCap2",
+   "form": "Math.min(2, window.devicePixelRatio || 1)",
+   "count": 3,
+   "lines": [
+    "page-fidelity.js:256, 504",
+    "page-meter.js:730"
+   ]
+  },
+  {
+   "name": "isWebKit",
+   "form": "/Apple/.test(navigator.vendor)  (rhythm.js begunLate)",
+   "count": 2,
+   "lines": [
+    "vsync.js:53 (written out), 79 (begunLate())"
+   ]
+  },
+  {
+   "name": "softRimMask",
+   "form": "(kind === 'S' || chart === 'riemann') ? 0.5 : 1.0",
+   "count": 2,
+   "lines": [
+    "page-fidelity.js:682",
+    "fidelity-math.js:538"
+   ]
+  },
+  {
+   "name": "qualityLowered",
+   "form": "qualityNow.tier > 0; QUALITY_NAMES[tier]",
+   "count": 2,
+   "lines": [
+    "page-meter.js:112, 781"
+   ]
+  }
+ ],
+ "levers": [
+  {
+   "name": "cameraStepOnScreen",
+   "decides": "how a camera step becomes px of shift, turn and travel on the screen, chart by chart",
+   "scope": "geometry: a pure function of kind and chart already (computeCameraFidelityMotion)",
+   "sites": 8,
+   "at": [
+    "fidelity-math.js:455",
+    "fidelity-math.js:459",
+    "fidelity-math.js:483",
+    "fidelity-math.js:489",
+    "fidelity-math.js:493",
+    "fidelity-math.js:499",
+    "fidelity-math.js:507",
+    "fidelity-math.js:515"
+   ]
+  },
+  {
+   "name": "meterDiscRules",
+   "decides": "what the pop and sharpness detectors skip or add where the picture is a Poincare disc",
+   "scope": "chart",
+   "sites": 6,
+   "at": [
+    "page-fidelity.js:674",
+    "fidelity.js:246",
+    "fidelity.js:299",
+    "fidelity.js:411",
+    "page-meter.js:290",
+    "page-meter.js:488"
+   ]
+  },
+  {
+   "name": "meterDiscMask",
+   "decides": "whether the probes mask the picture to a disc, and how the flow falls off to its rim",
+   "scope": "chart",
+   "valuesByClass": {
+    "H disc, H klein, S globe|projdisc|lambert, E riemann|proj": "mask [Rpx/W, Rpx/H]",
+    "S or E riemann": "third number 0.5",
+    "other circular": "third number 1.0",
+    "any other chart": "no mask"
+   },
+   "sites": 4,
+   "at": [
+    "page-fidelity.js:679",
+    "page-fidelity.js:682",
+    "fidelity-math.js:532",
+    "fidelity-math.js:538"
+   ]
+  },
+  {
+   "name": "uhpStripRules",
+   "decides": "the half-plane's own pops and its top-blur anomaly",
+   "scope": "chart",
+   "sites": 4,
+   "at": [
+    "page-fidelity.js:675",
+    "fidelity.js:193",
+    "fidelity.js:278",
+    "page-meter.js:489"
+   ]
+  },
+  {
+   "name": "probeKind",
+   "decides": "whether a look at the picture is the fluid's GPU readback or a canvas probe, and when one is asked at rest",
+   "scope": "print family and painter",
+   "sites": 4,
+   "at": [
+    "page-fidelity.js:955",
+    "page-meter.js:227",
+    "page-meter.js:286",
+    "page-meter.js:481"
+   ]
+  },
+  {
+   "name": "scrollShutterNoPop",
+   "decides": "a change of the Scrolls' or the Clocks' picture at their shutter is not a pop",
+   "scope": "print",
+   "valuesByClass": {
+    "scrolls, clocks": "not compared across a 2d-blur switch; no thickness pop blur to blur; no zoom pop after a path switch",
+    "other": "compared"
+   },
+   "sites": 3,
+   "at": [
+    "fidelity.js:335",
+    "fidelity.js:422",
+    "fidelity.js:541"
+   ]
+  },
+  {
+   "name": "borderStrayInkRule",
+   "decides": "ink at the border is an anomaly where the picture should be round",
+   "scope": "chart",
+   "sites": 3,
+   "at": [
+    "page-fidelity.js:791",
+    "page-fidelity.js:856",
+    "fidelity.js:327"
+   ]
+  },
+  {
+   "name": "screenNote",
+   "decides": "what the meter's note says of the screen",
+   "scope": "device class (ui)",
+   "sites": 3,
+   "at": [
+    "page-meter.js:913",
+    "page-meter.js:915",
+    "vsync.js:957"
+   ]
+  },
+  {
+   "name": "sharpnessSampler",
+   "decides": "which sampler grades the frame's sharpness",
+   "scope": "print family and pane",
+   "valuesByClass": {
+    "fluid, jets": "fluid.getFidelityMetrics + scene-texture readback",
+    "waves": "sampleWavesFidelity + canvas probe of canvas.waves-gl",
+    "every other print": "sampleNonFluidFidelity + canvas or GL probe",
+    "surface pane": "ppt 1, canvas probe of #c3"
+   },
+   "sites": 2,
+   "at": [
+    "page-fidelity.js:598",
+    "page-fidelity.js:891"
+   ]
+  },
+  {
+   "name": "selfMovingPrintRule",
+   "decides": "a print that changes by itself is judged by a change of its step, and a stale look is not compared",
+   "scope": "print",
+   "valuesByClass": {
+    "fluid*, clocks": "stale after 250 ms",
+    "fluid* without a hint, clocks, waves": "drift rule; rim limits 0.45 while moving",
+    "other": "every step judged"
+   },
+   "sites": 2,
+   "at": [
+    "fidelity.js:352",
+    "fidelity.js:398"
+   ]
+  },
+  {
+   "name": "fluidSharpnessRules",
+   "decides": "the limits by which a fluid's picture is called blurry, and its white-swath anomaly",
+   "scope": "print family",
+   "sites": 2,
+   "at": [
+    "fidelity.js:254",
+    "fidelity.js:284"
+   ]
+  },
+  {
+   "name": "fluidPopChannels",
+   "decides": "which channels of appearance can pop for a fluid",
+   "scope": "print family",
+   "valuesByClass": {
+    "fluid*": "luma at 0.12, blank outside a zoom",
+    "other": "thickness, chroma, luma, sharpness, structure"
+   },
+   "sites": 2,
+   "at": [
+    "fidelity.js:409",
+    "fidelity.js:423"
+   ]
+  },
+  {
+   "name": "syncTrustShown",
+   "decides": "whether the browser's shown times are the skip count",
+   "scope": "device class (browser)",
+   "valuesByClass": {
+    "android": true,
+    "other": "false unless sync=shown"
+   },
+   "sites": 2,
+   "at": [
+    "page-meter.js:116",
+    "vsync.js:151"
+   ]
+  },
+  {
+   "name": "syncProbeOn",
+   "decides": "whether the browser is asked when each frame was shown",
+   "scope": "device class (browser)",
+   "valuesByClass": {
+    "android": "on unless sync=noprobe",
+    "other": "off unless sync=probe|shown",
+    "no element timing": "never"
+   },
+   "sites": 2,
+   "at": [
+    "page-meter.js:115",
+    "vsync.js:969"
+   ]
+  },
+  {
+   "name": "isMobileMeterDevice",
+   "decides": "the meters' own answer to \"is this a mobile device\"",
+   "scope": "device class",
+   "sites": 2,
+   "at": [
+    "page-fidelity.js:163",
+    "page-meter.js:383"
+   ]
+  },
+  {
+   "name": "telemetryFormFactor",
+   "decides": "the device's form in an episode: phone, tablet, desktop",
+   "scope": "device class",
+   "valuesByClass": {
+    "iPad, Macintosh with touch": "tablet",
+    "iPhone, iPod": "phone",
+    "Android Mobile": "phone",
+    "Android": "tablet",
+    "touch with a desktop UA": "phone under 600 px of screen, else tablet",
+    "other": "desktop"
+   },
+   "sites": 2,
+   "at": [
+    "skip-log-format.js:134",
+    "skip-log-format.js:275"
+   ]
+  },
+  {
+   "name": "telemetryDeviceClass",
+   "decides": "the class an episode is filed and grouped under",
+   "scope": "device class",
+   "sites": 2,
+   "at": [
+    "skip-log-format.js:232",
+    "skip-log-format.js:277"
+   ]
+  },
+  {
+   "name": "meterDprCap",
+   "decides": "the pixel ratio the meters reckon with",
+   "scope": "device",
+   "valuesByClass": {
+    "any": "min(2, devicePixelRatio)"
+   },
+   "sites": 2,
+   "at": [
+    "page-fidelity.js:256",
+    "page-meter.js:730"
+   ]
+  },
+  {
+   "name": "fidelityIdleSampleMs",
+   "decides": "how often the fluid's pop detector samples at rest",
+   "scope": "device class",
+   "valuesByClass": {
+    "mobile": 1200,
+    "other": 0
+   },
+   "sites": 1,
+   "at": [
+    "page-fidelity.js:761"
+   ]
+  },
+  {
+   "name": "fidelityReadbackBatch",
+   "decides": "frames to a readback of the fluid's pop detector, and how often its statistics are made",
+   "scope": "device class and motion",
+   "valuesByClass": {
+    "quality transition": "1 frame, flushed",
+    "mobile, moving": "24 frames, statistics every third kick, not flushed",
+    "mobile, at rest": "16 frames, kick deferred",
+    "other": "8 frames, flushed"
+   },
+   "sites": 1,
+   "at": [
+    "page-fidelity.js:776"
+   ]
+  },
+  {
+   "name": "canvasProbeMinMs",
+   "decides": "how often the canvas probe may look at a drawn print",
+   "scope": "device class and motion",
+   "valuesByClass": {
+    "mobile, moving": 500,
+    "other, moving": 90,
+    "mobile, steady idle": 1500,
+    "other, at rest": 480
+   },
+   "sites": 1,
+   "at": [
+    "page-meter.js:390"
+   ]
+  },
+  {
+   "name": "fidelityPollMinMs",
+   "decides": "how often the fluid's readback is polled",
+   "scope": "device class and motion",
+   "valuesByClass": {
+    "mobile, steady idle": "1000 (timer 1000 in the loop, 240 out of it)",
+    "other": "120 (timer 180 in the loop, 16 out of it)"
+   },
+   "sites": 1,
+   "at": [
+    "page-meter.js:586"
+   ]
+  },
+  {
+   "name": "ghostPxPerDegree",
+   "decides": "CSS px to a degree of the eye in the ghost model",
+   "scope": "device class",
+   "valuesByClass": {
+    "phone": 38,
+    "other": 45
+   },
+   "sites": 1,
+   "at": [
+    "fidelity-math.js:150"
+   ]
+  },
+  {
+   "name": "ghostSpanFallbackPx",
+   "decides": "the picture's shorter side when none is given",
+   "scope": "device class",
+   "valuesByClass": {
+    "phone": 400,
+    "other": 800
+   },
+   "sites": 1,
+   "at": [
+    "fidelity-math.js:196"
+   ]
+  },
+  {
+   "name": "ghostEdgeWeight",
+   "decides": "a print's share of hard edges in the ghost model",
+   "scope": "print",
+   "valuesByClass": {
+    "chain": 1,
+    "clocks": 0.9,
+    "jets": 0.8,
+    "fluid": 0.37,
+    "pebbles": 0.28,
+    "waves": 0.25,
+    "commas": 0.08,
+    "scrolls, pinwheels, drops, weave, kagome, rings, ripples": "1 (not listed)"
+   },
+   "sites": 1,
+   "at": [
+    "page-fidelity.js:662"
+   ]
+  },
+  {
+   "name": "ghostShutterSource",
+   "decides": "which shutter's record describes the frame for the ghost model",
+   "scope": "print family and pane",
+   "sites": 1,
+   "at": [
+    "page-fidelity.js:618"
+   ]
+  },
+  {
+   "name": "marksOutsideShutter",
+   "decides": "whether marks and names count as layers left sharp",
+   "scope": "print family and painter",
+   "sites": 1,
+   "at": [
+    "page-fidelity.js:639"
+   ]
+  },
+  {
+   "name": "motionSoftGrade",
+   "decides": "whether motion under the shutter lowers the sharpness grade",
+   "scope": "chart",
+   "valuesByClass": {
+    "S globe": "soft from 2.5 px of exposure",
+    "any other": "never"
+   },
+   "sites": 1,
+   "at": [
+    "page-fidelity.js:628"
+   ]
+  },
+  {
+   "name": "gpuMetricsSource",
+   "decides": "which engine's GPU figures stand for the frame",
+   "scope": "print family and pane",
+   "sites": 1,
+   "at": [
+    "page-fidelity.js:388"
+   ]
+  },
+  {
+   "name": "pptFromPainter",
+   "decides": "px to a texel where the painter gave none",
+   "scope": "painter and geometry",
+   "sites": 1,
+   "at": [
+    "page-fidelity.js:513"
+   ]
+  },
+  {
+   "name": "probeBaseCanvas",
+   "decides": "which canvas the probe reads under the marks",
+   "scope": "print",
+   "valuesByClass": {
+    "waves": "canvas.waves-gl",
+    "scrolls, clocks": "canvas.clocks-gl if shown, else canvas.clocks on the stage's ground",
+    "other": "#c2"
+   },
+   "sites": 1,
+   "at": [
+    "page-meter.js:322"
+   ]
+  },
+  {
+   "name": "simMismatchPptLimit",
+   "decides": "how coarse a simulation may be before the picture is called soft",
+   "scope": "print (engine)",
+   "valuesByClass": {
+    "fluid-s": 3,
+    "other": 3.2
+   },
+   "sites": 1,
+   "at": [
+    "fidelity.js:258"
+   ]
+  },
+  {
+   "name": "maxClockHz",
+   "decides": "the highest rate the frame clock is believed to have",
+   "scope": "device class",
+   "valuesByClass": {
+    "iPhone, iPad": 120,
+    "other": "no limit"
+   },
+   "sites": 1,
+   "at": [
+    "vsync.js:41"
+   ]
+  },
+  {
+   "name": "slowScreensKnown",
+   "decides": "whether a steady 48 or 50 Hz may be the screen",
+   "scope": "device class (browser)",
+   "valuesByClass": {
+    "Chrome or Firefox on a computer": true,
+    "iOS, iPadOS, Android, any WebKit": false
+   },
+   "sites": 1,
+   "at": [
+    "vsync.js:53"
+   ]
+  },
+  {
+   "name": "frameTimeIsBeginning",
+   "decides": "whether a frame's time is when the browser began it",
+   "scope": "browser",
+   "valuesByClass": {
+    "WebKit": true,
+    "other": false
+   },
+   "sites": 1,
+   "at": [
+    "vsync.js:79"
+   ]
+  },
+  {
+   "name": "frameEndClock",
+   "decides": "what tells the end of a frame's work",
+   "scope": "browser feature",
+   "valuesByClass": {
+    "scheduler.postTask": "user-blocking task",
+    "MessageChannel": "message",
+    "neither": "setTimeout 0"
+   },
+   "sites": 1,
+   "at": [
+    "vsync.js:1013"
+   ]
+  },
+  {
+   "name": "phaseLabel",
+   "decides": "the name of a frame's phase in an episode",
+   "scope": "print family and motion",
+   "sites": 1,
+   "at": [
+    "page-fidelity.js:974"
+   ]
+  },
+  {
+   "name": "stillForReload",
+   "decides": "when the page counts as still for the new-build watch",
+   "scope": "print family and motion",
+   "sites": 1,
+   "at": [
+    "page-fidelity.js:1014"
+   ]
+  },
+  {
+   "name": "ambientAction",
+   "decides": "an episode with no gesture is 'ambient' for a print that moves by itself",
+   "scope": "print",
+   "valuesByClass": {
+    "fluid, jets, waves": "ambient",
+    "geodesics": "ambient (the print is gone)",
+    "other": "view"
+   },
+   "sites": 1,
+   "at": [
+    "skip-log-format.js:383"
+   ]
+  },
+  {
+   "name": "analyticCrispRule",
+   "decides": "analytic pictures at one px to a texel are never pixelated",
+   "scope": "print",
+   "valuesByClass": {
+    "waves, surface": "exempt at ppt <= 1.05",
+    "other": "judged"
+   },
+   "sites": 1,
+   "at": [
+    "fidelity.js:293"
+   ]
+  },
+  {
+   "name": "denseFullBleedRule",
+   "decides": "a print that fills the picture needs a change of colour for a thickness pop",
+   "scope": "print",
+   "valuesByClass": {
+    "pebbles": "always dense",
+    "other": "dense when cover >= 0.85 before and after"
+   },
+   "sites": 1,
+   "at": [
+    "fidelity.js:424"
+   ]
+  },
+  {
+   "name": "fineLimitScale",
+   "decides": "the limit on fine detail scaled by the picture's height in device px",
+   "scope": "device (pixel count)",
+   "valuesByClass": {
+    "any": "max(1, min(W, H) / 1600)"
+   },
+   "sites": 1,
+   "at": [
+    "fidelity.js:265"
+   ]
+  },
+  {
+   "name": "qualityMark",
+   "decides": "what the line says of the level of detail",
+   "scope": "level (ui)",
+   "valuesByClass": {
+    "0": "high, muted",
+    "1": "medium, ink",
+    "2": "low, ink"
+   },
+   "sites": 1,
+   "at": [
+    "page-meter.js:112"
+   ]
+  },
+  {
+   "name": "toplineChord",
+   "decides": "which chord puts the line away",
+   "scope": "device class (ui)",
+   "valuesByClass": {
+    "Mac, iPhone, iPad": "Cmd+D",
+    "other": "Ctrl+D"
+   },
+   "sites": 1,
+   "at": [
+    "page-meter.js:71"
+   ]
+  },
+  {
+   "name": "toplineDefault",
+   "decides": "whether the meter's line is on by default",
+   "scope": "device identity and host (ui)",
+   "sites": 1,
+   "at": [
+    "page-meter.js:67"
+   ]
+  },
+  {
+   "name": "drsThrashRule",
+   "decides": "four changes of level in six seconds are an anomaly",
+   "scope": "level",
+   "sites": 1,
+   "at": [
+    "skip-log-format.js:678"
+   ]
+  }
+ ],
+ "notes": {
+  "readAt": "main df5c945, Sun 13 Dec 2026; nothing was run but the scan (meters_scan.mjs) and this file's builder; no test, no build, no browser, no device.",
+  "census": {
+   "matchesInGroup": {
+    "device": 33,
+    "chart": 27,
+    "print": 1
+   },
+   "matchesThatAreDecisions": {
+    "device": 17,
+    "chart": 27
+   },
+   "matchesThatArePlumbing": {
+    "device": 16,
+    "chart": 0,
+    "print": 1
+   },
+   "zeroMatchFiles": [
+    "src/fidelity.js (19 decision sites)",
+    "src/vsync.js (7)"
+   ]
+  },
+  "axisCounts": {
+   "device": 30,
+   "print": 26,
+   "chart": 27
+  },
+  "natureCounts": {
+   "meter": 56,
+   "geometry": 10,
+   "policy": 4,
+   "ui": 8,
+   "capability": 5
+  },
+  "sitesByFile": {
+   "src/page-fidelity.js": 21,
+   "src/fidelity-math.js": 12,
+   "src/fidelity.js": 19,
+   "src/page-meter.js": 18,
+   "src/skip-log-format.js": 6,
+   "src/vsync.js": 7
+  },
+  "whatTheCensusMisses": [
+   "fidelity.js decides by print through the meter's source name (source.startsWith('fluid'), === 'fluid-s', 'clocks', 'waves', 'pebbles', 'surface', usesScrollLayout): 12 sites, no census match.",
+   "activeChart() === '...' (capital C): page-fidelity.js:628, page-meter.js:290.",
+   "print family through fluidy() and fluid.isWaves(): 12 sites in page-fidelity.js and page-meter.js.",
+   "the device through navigator tests written in place: vsync.js:41, 53, 79; page-meter.js:71; skip-log-format.js:134-171, 275.",
+   "the geometry kind and numeric chart ids (G.chartId === 1): fidelity-math.js:455-521."
+  ],
+  "deadOrContradictory": [
+   "page-fidelity.js:165 gov.isPhone: governor.snapshot() has no such field; the clause is never true.",
+   "fidelity-math.js:196 the phone's span of 400: both callers give a span, so it is not reached from the page.",
+   "skip-log-format.js:366 'geodesics': the print left the page on Fri 11 Dec 2026.",
+   "page-meter.js:383 the fallback to Android alone: getIsMobile is always given.",
+   "fidelity-math.js:204-205 dpr and screenHz enter no score; page-fidelity.js:316, 649 pass an uncapped dpr for nothing.",
+   "Four answers to \"phone or mobile\": governor.js detectDevice (screen <= 500 px), isMobileFidelityDevice (five sources), collectDeviceInfo (UA, then under 600 px), SYNC_ANDROID (any Android, called \"phone\" in the note).",
+   "Five answers to \"a print that moves by itself\": fidelity.js:352 (fluid, clocks), :398 (fluid, clocks, waves), skip-log-format.js:366 (fluid, jets, waves, geodesics), page-fidelity.js:978 and :1014 (fluidy and running). The Clocks are self-moving to the pop detector and not ambient to the telemetry.",
+   "The circular-chart test stands four times (fidelity-math.js:532; page-fidelity.js:679, 791, 856), twice with the rosette and twice without; where there is no disc one copy answers [0,0,0] and the other null.",
+   "isHyperbolicDisc stands three times, isUhPlane twice. By reading, not by a run: page-meter.js:290 is overwritten by the probe's own record (lines 305, 358, 407), so a probe asked with no flags (markViewSwitch's, line 229) judges a Poincare disc as if it were no disc.",
+   "An episode's deviceClass is the form factor ('tablet') until the governor has a GPU class ('tablet_high'), then that, under both names (deviceClass and gpuClass): summarizeSkipReports can file one device under two classes.",
+   "page-fidelity.js:742: a live fluid frame with no metrics is graded by the sampler of the drawn prints.",
+   "page-fidelity.js:628: motion-softness exists for the globe of a sphere only.",
+   "isMobileFidelityDevice, a predicate of the meter, picks a painter in page-loop.js:919 (reprojection on a fast drag).",
+   "ghost-model.js PRINT_EDGES lists 7 of the 14 prints; the other seven weigh 1, as the Voronoi."
+  ],
+  "forThePlan": {
+   "plainTableByDeviceClass": [
+    "fidelityIdleSampleMs",
+    "fidelityReadbackBatch",
+    "canvasProbeMinMs",
+    "fidelityPollMinMs",
+    "ghostPxPerDegree",
+    "ghostSpanFallbackPx",
+    "maxClockHz",
+    "slowScreensKnown",
+    "frameTimeIsBeginning",
+    "syncProbeOn",
+    "syncTrustShown",
+    "toplineChord",
+    "meterDprCap",
+    "telemetryFormFactor"
+   ],
+   "plainTableByPrint": [
+    "ghostEdgeWeight",
+    "selfMovingPrintRule",
+    "scrollShutterNoPop",
+    "fluidPopChannels",
+    "fluidSharpnessRules",
+    "analyticCrispRule",
+    "denseFullBleedRule",
+    "ambientAction",
+    "probeBaseCanvas",
+    "sharpnessSampler",
+    "simMismatchPptLimit"
+   ],
+   "plainTableByChart": [
+    "meterDiscMask",
+    "meterDiscRules",
+    "uhpStripRules",
+    "borderStrayInkRule",
+    "motionSoftGrade"
+   ],
+   "needsFrameState": [
+    "ghostShutterSource",
+    "marksOutsideShutter",
+    "gpuMetricsSource",
+    "pptFromPainter",
+    "phaseLabel",
+    "stillForReload",
+    "probeKind"
+   ],
+   "whatAFramePlanWouldRemove": "ghostShutterSource, marksOutsideShutter, gpuMetricsSource, pptFromPainter and probeBaseCanvas are the meter guessing what the painter did. A plan that says which painter drew, with which shutter, over which layers, at what px to a texel, and on which canvas, makes them one read of a record.",
+   "byNecessity": "cameraStepOnScreen (fidelity-math.js:455-525) is the chart mathematics, pure already; it stays where it is."
+  }
+ }
+}

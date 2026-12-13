@@ -1,0 +1,4124 @@
+{
+ "group": "fluid-parts",
+ "files": [
+  "src/fluid-hyp-zoom-gl.js",
+  "src/fluid-zoom-gl.js",
+  "src/fluid-zoom-core.js",
+  "src/fluid-cusp-gl.js",
+  "src/fluid-gl-cusps.js",
+  "src/fluid-bloom-gl.js",
+  "src/fluid-gl-programs.js",
+  "src/fluid-loop.js",
+  "src/fluid-gl-ink.js",
+  "src/fluid-sparks-gl.js"
+ ],
+ "sites": [
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 499,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "hypTabletProfile",
+   "predicate": "isTouchTablet",
+   "expr": "isTabletHigh = !isPhone && (tabletHigh || gpuClass === 'tablet_high')",
+   "decides": "whether the hyperbolic zoom window takes the tablet sizes",
+   "inputs": [
+    "isPhone",
+    "tabletHigh (from the caller)",
+    "gpuClass"
+   ],
+   "note": "The one caller (fluid-gl.js:1231) sets tabletHigh = !isPhone && (gpuClass === 'tablet_high' || isTouch): the same rule made twice, and its name says a GPU class while its test is any touch device that is not a phone.",
+   "source": "const isTabletHigh = !isPhone && (tabletHigh || gpuClass === 'tablet_high');",
+   "census": {
+    "device": 4
+   },
+   "censusHits": 4
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 500,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "childSimRes",
+   "predicate": "isPhone",
+   "expr": "simRes >= 64 ? simRes : (isPhone ? 128 : (isTabletHigh ? 144 : 192))",
+   "decides": "the velocity grid of the hyperbolic zoom window",
+   "inputs": [
+    "simRes (caller override)",
+    "isPhone",
+    "isTabletHigh"
+   ],
+   "valuesByClass": {
+    "phone": 128,
+    "tablet": 144,
+    "desktop": 192,
+    "desktop_high": 192
+   },
+   "note": "The caller passes simRes: 144 for a tablet, which is the default here for a tablet: the same number in two files.",
+   "source": "const SIM_RES = Number.isFinite(simRes) && simRes >= 64 ? Math.round(simRes) : (isPhone ? 128 : (isTabletHigh ? 144 : 192));",
+   "census": {
+    "device": 2
+   },
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 501,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "childDyeRes",
+   "predicate": "isPhone",
+   "expr": "dyeRes >= 256 ? dyeRes : (isPhone ? 512 : (isTabletHigh ? 768 : 1024))",
+   "decides": "the ink grid of the hyperbolic zoom window, before the per-frame caps",
+   "inputs": [
+    "dyeRes (caller: 2560, or MAX_TEXTURE_SIZE below that, on desktop_high without touch)",
+    "isPhone",
+    "isTabletHigh"
+   ],
+   "valuesByClass": {
+    "phone": 512,
+    "tablet": 768,
+    "desktop": 1024,
+    "desktop_high": 2560
+   },
+   "source": "const BASE_DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : (isTabletHigh ? 768 : 1024));",
+   "census": {
+    "device": 2
+   },
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 503,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "childPressureItersMax",
+   "predicate": "isPhone",
+   "expr": "PRESSURE_ITERS = isPhone ? 8 : 10",
+   "decides": "the most pressure iterations of the hyperbolic zoom window (the level's knob can only lower it)",
+   "inputs": [
+    "isPhone"
+   ],
+   "valuesByClass": {
+    "phone": 8,
+    "tablet": 10,
+    "desktop": 10,
+    "desktop_high": 10
+   },
+   "note": "The Euclidean window has 6 and 8 (fluid-zoom-gl.js:363), the cusp solver 6 and 8.",
+   "source": "const PRESSURE_ITERS = isPhone ? 8 : 10;",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 504,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "maxFoldSteps",
+   "predicate": "isPhone",
+   "expr": "MAX_FOLD_STEPS = isPhone ? 28 : 40",
+   "decides": "how many times a point is folded home in the window's shaders",
+   "inputs": [
+    "isPhone"
+   ],
+   "valuesByClass": {
+    "phone": 28,
+    "tablet": 40,
+    "desktop": 40,
+    "desktop_high": 40
+   },
+   "note": "The same line stands in fluid-gl.js:96; the cusp solver is handed that one as a parameter (default 40).",
+   "source": "const MAX_FOLD_STEPS = isPhone ? 28 : 40;",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 512,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "hypAnchorRes",
+   "predicate": "isPhone",
+   "expr": "anchorRes = isPhone ? SIM_RES : Math.min(isTabletHigh ? 256 : 512, BASE_DYE_RES)",
+   "decides": "the size of the copy of the parent's ink that the window's ink is anchored to",
+   "inputs": [
+    "isPhone",
+    "isTabletHigh",
+    "SIM_RES",
+    "BASE_DYE_RES"
+   ],
+   "valuesByClass": {
+    "phone": 128,
+    "tablet": 256,
+    "desktop": 512,
+    "desktop_high": 512
+   },
+   "source": "const anchorRes = isPhone ? SIM_RES : Math.min(isTabletHigh ? 256 : 512, BASE_DYE_RES);",
+   "census": {
+    "device": 2
+   },
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 519,
+   "alsoLines": [
+    538
+   ],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "hypSplatBlitUpFront",
+   "predicate": null,
+   "expr": "passes: BASE_DYE_RES > 1024 ? [vel, dye, SPLAT_BLIT_FS] : [vel, dye]",
+   "decides": "whether the coarse-splat helper (a third program, a 512 buffer) is made with the window or on first use",
+   "inputs": [
+    "BASE_DYE_RES (over 1024 on desktop_high only)"
+   ],
+   "note": "A device decision in disguise: it follows the ink grid, which follows the class.",
+   "source": "passes: BASE_DYE_RES > 1024 ? [HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS, SPLAT_BLIT_FS] : [HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS],",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 553,
+   "alsoLines": [
+    571
+   ],
+   "by": "capability",
+   "nature": "capability",
+   "when": "load",
+   "lever": "shaderCompileMode",
+   "predicate": "hasParallelCompile",
+   "expr": "gl.getExtension('KHR_parallel_shader_compile')",
+   "decides": "the helper program is linked when the driver says its compile is done, or at once",
+   "inputs": [
+    "the GL extension"
+   ],
+   "source": "const parallelBlitExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 702,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "hypCoarseSplat",
+   "predicate": null,
+   "expr": "useCoarseSplat = multiscale && !dyeOnly && DYE_RES >= 1024 && ensureHiResSplatHelper()",
+   "decides": "ink is laid in a 512 buffer and blitted up, where the window's ink grid is 1024 or more",
+   "inputs": [
+    "multiscale",
+    "dyeOnly",
+    "DYE_RES (this frame)"
+   ],
+   "note": "By the sizes of line 501: on a desktop unless the caller's maxDyeRes lowers the grid, on a tablet only while deepRest1024 holds, never on a phone.",
+   "source": "const useCoarseSplat = multiscale && !dyeOnly && DYE_RES >= 1024 && ensureHiResSplatHelper();",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 781,
+   "alsoLines": [
+    784,
+    785,
+    794,
+    831,
+    836,
+    846
+   ],
+   "by": "surface",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "hypHighWallCaps",
+   "predicate": "highWall",
+   "expr": "highWall = wallCountDom >= 12",
+   "decides": "a piece with twelve walls or more: a dwell of 2.0 s, a cooldown of 2.5 s, 3.2 px a texel to force its way in, an ink grid of 1280 at most, no deep-rest step",
+   "inputs": [
+    "domain.walls.length"
+   ],
+   "note": "By surface, not by print, chart or device; listed because it is the second axis of every device rule in syncWindow.",
+   "source": "const highWall = wallCountDom >= 12;",
+   "census": null,
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 822,
+   "alsoLines": [
+    823
+   ],
+   "by": "chart",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "hypWindowShrink",
+   "predicate": "isUhp",
+   "expr": "resizedUhp = isUhp && wantHalfR < curHalfR * 2 ** (-2 / 6)",
+   "decides": "in the half-plane the window may shrink after two scale steps without its hysteresis (a portrait phone going full screen)",
+   "inputs": [
+    "isUhp (caller)",
+    "wantHalfR",
+    "curHalfR"
+   ],
+   "source": "const resizedUhp = isUhp && wantHalfR < curHalfR * 2 ** (-2 / 6);",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 831,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "hypDeepRestDyeRes",
+   "predicate": "isTouchTablet",
+   "expr": "isTabletHigh && !dyeOnly && !highWall && !forceFadeOut && zoom >= 2.0 && cameraStill ? stillFrames++ : stillFrames = 0",
+   "decides": "counts the still frames of a tablet zoomed in twice or more",
+   "inputs": [
+    "isTabletHigh",
+    "dyeOnly",
+    "highWall",
+    "forceFadeOut",
+    "zoom",
+    "cameraStill (shift under half a texel, same octave)"
+   ],
+   "source": "if (isTabletHigh && !dyeOnly && !highWall && !forceFadeOut && zoom >= 2.0 && cameraStill) {",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 836,
+   "alsoLines": [
+    838
+   ],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "hypDeepRestDyeRes",
+   "predicate": "isTouchTablet",
+   "expr": "!isTabletHigh || dyeOnly || highWall || forceFadeOut || zoom < 1.75 || !(sameDomain || sameFamily) ? deepRest1024 = false : (stillFrames >= 8 && zoom >= 2.0 → true)",
+   "decides": "the tablet's ink grid goes from 768 to 1024 after eight still frames at zoom 2 or more, and back to 768 when the zoom falls under 1.75, the window fades out, or dyeOnly is asked (motion alone does not take it back)",
+   "inputs": [
+    "isTabletHigh",
+    "dyeOnly",
+    "highWall",
+    "forceFadeOut",
+    "zoom",
+    "stillFrames",
+    "sameDomain",
+    "sameFamily"
+   ],
+   "note": "A change of quality at rest, made inside the engine: it reallocates the ink textures (rt.resizeDye, 852) and, since preserveFamily is then false (855), starts the window cold: its blend goes to 0 and its ink is made again from the parent's. Read, not run: on a tablet that would be a soft-then-sharp step about eight frames after the hand lets go. Nothing outside is told of it.",
+   "source": "if (!isTabletHigh || dyeOnly || highWall || forceFadeOut || zoom < 1.75 || !(sameDomain || sameFamily)) {",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 844,
+   "alsoLines": [
+    845
+   ],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "childDyeRes",
+   "predicate": "isTouchTablet",
+   "expr": "targetDyeRes = isTabletHigh ? (deepRest1024 ? Math.max(BASE_DYE_RES, 1024) : BASE_DYE_RES) : BASE_DYE_RES; then Math.min(targetDyeRes, maxDyeRes)",
+   "decides": "the ink grid the window wants this frame",
+   "inputs": [
+    "isTabletHigh",
+    "deepRest1024",
+    "BASE_DYE_RES",
+    "maxDyeRes (caller)"
+   ],
+   "source": "let targetDyeRes = isTabletHigh ? (deepRest1024 ? Math.max(BASE_DYE_RES, 1024) : BASE_DYE_RES) : BASE_DYE_RES;",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 848,
+   "alsoLines": [
+    849,
+    850
+   ],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "hypDyeResCap",
+   "predicate": "isUhp",
+   "expr": "!isPhone && !isUhp && !dyeOnly && BASE_DYE_RES > 1536 ? (zoom < 1.45 ? min(1536) : zoom < 1.60 ? keep DYE_RES : full)",
+   "decides": "on a strong desktop, outside the half-plane, the 2560 grid is held to 1536 until zoom 1.45, with hysteresis to 1.60",
+   "inputs": [
+    "isPhone",
+    "isUhp",
+    "dyeOnly",
+    "BASE_DYE_RES",
+    "zoom",
+    "DYE_RES"
+   ],
+   "note": "!isPhone can never matter here: BASE_DYE_RES is over 1536 on desktop_high alone.",
+   "source": "} else if (!isPhone && !isUhp && !dyeOnly && BASE_DYE_RES > 1536) {",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 863,
+   "alsoLines": [
+    865,
+    884
+   ],
+   "by": "chart",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "hypKeepGrid",
+   "predicate": "isUhp",
+   "expr": "keepGrid = isUhp && sameDomain && !coldInit && !octaveChanged && maxDiscTravel(shiftM) < 0.016 * curHalfR",
+   "decides": "in the half-plane the window keeps its grid while the camera drifts under 1.6% of its half-width: the lookup moves, the ink is not filtered again",
+   "inputs": [
+    "isUhp",
+    "sameDomain",
+    "coldInit",
+    "octaveChanged",
+    "shiftM",
+    "curHalfR"
+   ],
+   "source": "const keepGrid = isUhp && sameDomain && !coldInit && !octaveChanged",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 951,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "hypAnchorCadence",
+   "predicate": "isTouchTablet",
+   "expr": "anchorDirty || (!isTabletHigh && iters > 4) || (anchorTick & 1) === 0",
+   "decides": "the anchor copy of the parent's ink is made anew every step, or every other step on a tablet and wherever the level gives four pressure iterations or fewer",
+   "inputs": [
+    "isTabletHigh",
+    "iters (the level's fluid.pressureIters, capped)",
+    "anchorDirty",
+    "anchorTick"
+   ],
+   "note": "Reads the quality level through a side door: the count of pressure iterations stands for \"a low level\".",
+   "source": "if (anchorDirty || (!isTabletHigh && iters > 4) || (anchorTick & 1) === 0) {",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-zoom-gl.js",
+   "line": 360,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "childSimRes",
+   "predicate": "isPhone",
+   "expr": "SIM_RES = isPhone ? 128 : 256",
+   "decides": "the velocity grid of the Euclidean zoom window",
+   "inputs": [
+    "isPhone"
+   ],
+   "valuesByClass": {
+    "phone": 128,
+    "tablet": 256,
+    "desktop": 256,
+    "desktop_high": 256
+   },
+   "note": "A tablet has 256 here and 144 in the hyperbolic window.",
+   "source": "const SIM_RES = isPhone ? 128 : 256;",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-zoom-gl.js",
+   "line": 361,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "childDyeRes",
+   "predicate": null,
+   "expr": "DYE_RES = dyeRes >= 256 ? dyeRes : 1024",
+   "decides": "the ink grid of the Euclidean zoom window",
+   "inputs": [
+    "dyeRes (caller: 2048 on desktop_high without touch, else none)"
+   ],
+   "valuesByClass": {
+    "phone": 1024,
+    "tablet": 1024,
+    "desktop": 1024,
+    "desktop_high": 2048
+   },
+   "note": "No census hit: the class is tested in fluid-gl.js:1267. A phone has 1024 here and 512 in the hyperbolic window; a tablet 1024 here, 768 there.",
+   "source": "const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : 1024;",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-zoom-gl.js",
+   "line": 363,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "childPressureItersMax",
+   "predicate": "isPhone",
+   "expr": "PRESSURE_ITERS = isPhone ? 6 : 8",
+   "decides": "the most pressure iterations of the Euclidean zoom window",
+   "inputs": [
+    "isPhone"
+   ],
+   "valuesByClass": {
+    "phone": 6,
+    "tablet": 8,
+    "desktop": 8,
+    "desktop_high": 8
+   },
+   "source": "const PRESSURE_ITERS = isPhone ? 6 : 8;",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-zoom-core.js",
+   "line": 269,
+   "alsoLines": [
+    268,
+    275,
+    276,
+    349,
+    392,
+    400,
+    424,
+    427,
+    428,
+    435,
+    438,
+    440,
+    449,
+    458
+   ],
+   "by": "capability",
+   "nature": "capability",
+   "when": "load",
+   "lever": "shaderCompileMode",
+   "predicate": "hasParallelCompile",
+   "expr": "hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number'); pendingBatch = staggered ? [] : startBatch(coreFsList); if (!hasParallelCompile && !staggered) finalizeBatch(false)",
+   "decides": "whether a zoom window's nine programs are compiled in the background and polled a few a frame, or linked at once when it is made",
+   "inputs": [
+    "the GL extension",
+    "staggered (caller)",
+    "splatBudget",
+    "queueSplatEarly"
+   ],
+   "source": "const hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number');",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-cusp-gl.js",
+   "line": 472,
+   "alsoLines": [
+    473
+   ],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "cuspSimSize",
+   "predicate": "isPhone",
+   "expr": "SIM_W = isPhone ? 32 : 64; SIM_H = isPhone ? 128 : 256",
+   "decides": "the velocity grid of each cusp's solver",
+   "inputs": [
+    "isPhone"
+   ],
+   "valuesByClass": {
+    "phone": "32x128",
+    "tablet": "64x256",
+    "desktop": "64x256",
+    "desktop_high": "64x256"
+   },
+   "source": "const SIM_W = isPhone ? 32 : 64;",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-cusp-gl.js",
+   "line": 474,
+   "alsoLines": [
+    475
+   ],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "cuspDyeSize",
+   "predicate": "isDesktopHigh",
+   "expr": "DYE_W = isPhone ? 128 : (gpuClass === 'desktop_high' ? 512 : 256); DYE_H = isPhone ? 256 : (gpuClass === 'desktop_high' ? 1024 : 512)",
+   "decides": "the ink grid of each cusp's solver",
+   "inputs": [
+    "isPhone",
+    "gpuClass"
+   ],
+   "valuesByClass": {
+    "phone": "128x256",
+    "tablet": "256x512",
+    "desktop": "256x512",
+    "desktop_high": "512x1024"
+   },
+   "source": "const DYE_W = isPhone ? 128 : (gpuClass === 'desktop_high' ? 512 : 256);",
+   "census": {
+    "device": 3
+   },
+   "censusHits": 6
+  },
+  {
+   "file": "src/fluid-cusp-gl.js",
+   "line": 476,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "cuspPressureItersMax",
+   "predicate": "isPhone",
+   "expr": "PRESSURE_ITERS = isPhone ? 6 : 8",
+   "decides": "the most pressure iterations of a cusp's solver",
+   "inputs": [
+    "isPhone"
+   ],
+   "valuesByClass": {
+    "phone": 6,
+    "tablet": 8,
+    "desktop": 8,
+    "desktop_high": 8
+   },
+   "source": "const PRESSURE_ITERS = isPhone ? 6 : 8;",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-gl-cusps.js",
+   "line": 84,
+   "alsoLines": [
+    80,
+    93,
+    180,
+    190
+   ],
+   "by": "chart",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "cuspProbeChart",
+   "predicate": "isUhp",
+   "expr": "chartId === 1 ? half-plane : chartId === 2 ? Klein : Poincaré disc",
+   "decides": "how a pixel of the screen becomes a point of the hyperbolic plane when the cusps' visibility is probed, and how a cusp's inner point goes back to the screen",
+   "inputs": [
+    "G.chartId",
+    "G.S",
+    "G.y0",
+    "G.cosA",
+    "G.sinA",
+    "Rpx"
+   ],
+   "note": "By chart number, so the census does not count it. The same three-way map is surely written elsewhere (the render path): one function per chart would serve.",
+   "source": "if (chartId === 1) {",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-gl-cusps.js",
+   "line": 209,
+   "alsoLines": [
+    208,
+    210
+   ],
+   "by": "touch",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "cuspCadence",
+   "predicate": "playOrPaint",
+   "expr": "touchOn = !playOrPaint && ('movingTouch' in opts ? isTouch && opts.movingTouch : activeMovingTouch); touchOn && base === 'auto' → 'half'",
+   "decides": "the cusps' solvers go at half rate while a finger moves the picture, not under Play or the pencil",
+   "inputs": [
+    "isTouch",
+    "opts.movingTouch",
+    "activeMovingTouch (engine state)",
+    "opts.playing",
+    "opts.painting",
+    "knob fluid.cuspCadence"
+   ],
+   "source": "const touchOn = !playOrPaint && (optsObj && 'movingTouch' in optsObj ? !!(isTouch && optsObj.movingTouch) : activeMovingTouch);",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-gl-cusps.js",
+   "line": 212,
+   "alsoLines": [
+    211
+   ],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "cuspCadence",
+   "predicate": "isPhone",
+   "expr": "base === 'auto' && cuspCount >= 2 && (isPhone || fastPan || (gpuHot && !playOrPaint)) → 'half'",
+   "decides": "with two cusps or more: half rate always on a phone, on any device in a fast pan (motion 0.35 or a swipe), or while the GPU is hot",
+   "inputs": [
+    "isPhone",
+    "cuspCount",
+    "opts.swipeFast",
+    "opts.motionAlpha",
+    "gpuHot",
+    "playing",
+    "painting",
+    "knob fluid.cuspCadence"
+   ],
+   "source": "if (base === 'auto' && cuspCount >= 2 && (isPhone || fastPan || (gpuHot && !playOrPaint))) return 'half';",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-gl-cusps.js",
+   "line": 220,
+   "alsoLines": [
+    221
+   ],
+   "by": "view",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "cuspZoomed",
+   "predicate": null,
+   "expr": "prev ? (visCov60 >= 0.40 && visMaxS >= 2.6) : (visCov60 >= 0.55 && visMaxS >= 3.2)",
+   "decides": "whether a cusp fills the picture, and so is stepped whole every frame",
+   "inputs": [
+    "the probe of updateCuspVisibility",
+    "its own last answer"
+   ],
+   "source": "? (state.visCov60[ci] >= 0.40 && state.visMaxS[ci] >= 2.6)",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-gl-cusps.js",
+   "line": 263,
+   "alsoLines": [
+    261,
+    262
+   ],
+   "by": "touch",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "cuspPacing",
+   "predicate": null,
+   "expr": "!useLazy && !highMotion && !holdCusps && !sliderActive && cuspCadence === 'auto' && !(lazyEnabled && (nC >= 2 || preferStagger || hasLastViewH)) → no pacing",
+   "decides": "whether the cusps are paced at all this step",
+   "inputs": [
+    "flag fluid.lazyCusp",
+    "visValid",
+    "warmupFrames",
+    "highMotion",
+    "holdCusps",
+    "sliderActive",
+    "cuspCadence",
+    "cuspCount",
+    "preferStagger",
+    "hasLastViewH"
+   ],
+   "note": "Two of its inputs are the device under another name: the one caller (fluid-gl-step.js:860) passes preferStagger = isTouch and holdCusps = holdChildPde && isPhone.",
+   "source": "if (!useLazy && !highMotion && !holdCusps && !sliderActive && cuspCadence === 'auto' && !(lazyEnabled && (nC >= 2 || preferStagger || hasLastViewH))) return null;",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-gl-cusps.js",
+   "line": 276,
+   "alsoLines": [
+    281,
+    287,
+    290,
+    293,
+    294,
+    295,
+    297,
+    298,
+    300,
+    303,
+    308,
+    309,
+    310,
+    311,
+    312
+   ],
+   "by": "motion",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "cuspPacing",
+   "predicate": null,
+   "expr": "per cusp: sliderActive / zoomed / cadence zoom / cadence half / lazy stagger / plain, each by holdCusps, highMotion, visMaxS (0.45, 0.55), visCov60 (0.025, 0.06)",
+   "decides": "for each cusp: whether its velocity and its ink are stepped this frame, with what time step and which advection",
+   "inputs": [
+    "cuspCadence",
+    "zoomed",
+    "sliderActive",
+    "holdCusps",
+    "highMotion",
+    "visMaxS",
+    "visCov60",
+    "tick",
+    "cuspCount",
+    "useLazy"
+   ],
+   "note": "A table of about twenty cells written as nested ifs: the candidate for a pure planCuspPacing with its cells listed.",
+   "source": "if (sliderActive && lazyEnabled) {",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-gl-cusps.js",
+   "line": 301,
+   "alsoLines": [],
+   "by": "touch",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "cuspStride",
+   "predicate": null,
+   "expr": "stride = nC >= 2 ? (hasLastViewH ? nC * 2 : nC) : ((hasLastViewH && preferStagger) ? 4 : 2)",
+   "decides": "how many frames lie between two steps of a cusp's velocity: with one cusp, 4 on a touch device after a hyperbolic view, else 2",
+   "inputs": [
+    "cuspCount",
+    "hasLastViewH",
+    "preferStagger (isTouch at the caller)"
+   ],
+   "source": "const stride = nC >= 2 ? (hasLastViewH ? nC * 2 : nC) : ((hasLastViewH && preferStagger) ? 4 : 2);",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-bloom-gl.js",
+   "line": 121,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "view",
+   "lever": "bloomMip0Max",
+   "predicate": "isPhone",
+   "expr": "maxMip0 = isPhone ? 256 : (isTouch ? 512 : 0)",
+   "decides": "the longest side of the bloom's first mip (0: half the picture)",
+   "inputs": [
+    "isPhone",
+    "isTouch",
+    "the picture's size"
+   ],
+   "valuesByClass": {
+    "phone": 256,
+    "tablet": 512,
+    "desktop": "half the picture",
+    "desktop_high": "half the picture"
+   },
+   "source": "const maxMip0 = isPhone ? 256 : (isTouch ? 512 : 0);",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-bloom-gl.js",
+   "line": 150,
+   "alsoLines": [
+    149,
+    177,
+    203
+   ],
+   "by": "capability",
+   "nature": "capability",
+   "when": "load",
+   "lever": "shaderCompileMode",
+   "predicate": "hasParallelCompile",
+   "expr": "hasParallelCompile → pollReady waits for COMPLETION_STATUS_KHR; else linked at creation",
+   "decides": "the bloom's four programs are polled until compiled, or linked at once",
+   "inputs": [
+    "the GL extension"
+   ],
+   "source": "const hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number');",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-bloom-gl.js",
+   "line": 287,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "bloomLevels",
+   "predicate": "isPhone",
+   "expr": "singleMip = fast || (isPhone && mAlpha > 0.25) || (!isPhone && isTouch && mAlpha > 0.35 && outW * outH > 2.0e6)",
+   "decides": "the bloom is made of one mip only: when the caller asks, on a phone above motion 0.25, on a tablet above 0.35 with more than 2.0 Mpx out",
+   "inputs": [
+    "fast (caller)",
+    "isPhone",
+    "isTouch",
+    "motionAlpha",
+    "output pixels"
+   ],
+   "source": "const singleMip = Boolean(fast) || (isPhone && mAlpha > 0.25) || (!isPhone && isTouch && mAlpha > 0.35 && outW * outH > 2.0e6);",
+   "census": {
+    "device": 2
+   },
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-bloom-gl.js",
+   "line": 288,
+   "alsoLines": [
+    286,
+    330
+   ],
+   "by": "motion",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "bloomLevels",
+   "predicate": null,
+   "expr": "activeLevels = singleMip ? 1 : (mAlpha > 0.35 ? Math.min(2, baseLevels) : baseLevels)",
+   "decides": "two mips above motion 0.35 on every device, else the caller's count (4); the glow also dims by 0.65 of the motion (line 330)",
+   "inputs": [
+    "motionAlpha",
+    "levels (caller)"
+   ],
+   "source": "const activeLevels = singleMip ? 1 : (mAlpha > 0.35 ? Math.min(2, baseLevels) : baseLevels);",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-bloom-gl.js",
+   "line": 289,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "bloomStartMip",
+   "predicate": null,
+   "expr": "startIdx = (mips[0].w > 640 || mips[0].h > 640) ? 1 : 0",
+   "decides": "the first mip is skipped when it is wider than 640",
+   "inputs": [
+    "the first mip's size"
+   ],
+   "note": "Given line 121 only a desktop reaches it: a device rule written as a pixel count.",
+   "source": "const startIdx = (mips[0].w > 640 || mips[0].h > 640) ? 1 : 0;",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 30,
+   "alsoLines": [
+    27,
+    28,
+    29
+   ],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "deviceClass",
+   "predicate": "isPhone",
+   "expr": "isPhone = smallScreen || (coarse && smallViewport)   // each: shorter side <= 500",
+   "decides": "what a phone is, for the fluid: a screen 500 px or less on its shorter side, or a coarse pointer in such a window",
+   "inputs": [
+    "screen.width/height",
+    "matchMedia(pointer: coarse)",
+    "window.innerWidth/innerHeight"
+   ],
+   "note": "Read once per engine; a phone turned, or a window resized, keeps its first answer.",
+   "source": "const isPhone = smallScreen || (coarse && smallViewport);",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 31,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "deviceClass",
+   "predicate": "isTouch",
+   "expr": "isTouch = coarse || isPhone",
+   "decides": "what a touch device is, for the fluid",
+   "inputs": [
+    "matchMedia(pointer: coarse)",
+    "isPhone"
+   ],
+   "source": "const isTouch = coarse || isPhone;",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 40,
+   "alsoLines": [
+    35
+   ],
+   "by": "device",
+   "nature": "capability",
+   "when": "frame",
+   "lever": "maxRenderArea",
+   "predicate": "isPowerVrD",
+   "expr": "POWERVR_D_RE.test(renderer) → 0.60e6",
+   "decides": "the picture's pixel budget on a PowerVR D-Series GPU, whatever its class and level",
+   "inputs": [
+    "the GL renderer string"
+   ],
+   "note": "The same expression is defined again in governor.js:15.",
+   "source": "if (POWERVR_D_RE.test(renderer)) return 0.60e6;",
+   "census": null,
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 41,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "maxRenderArea",
+   "predicate": "gpuClassIs",
+   "expr": "gpuClass === 'desktop_high' → tier === 0 ? 12.0e6 : 1.0e6",
+   "decides": "the picture's pixel budget on a strong desktop",
+   "inputs": [
+    "gpuClass",
+    "tier"
+   ],
+   "source": "if (gpuClass === 'desktop_high') return tier === 0 ? 12.0e6 : 1.0e6;",
+   "census": {
+    "device": 2
+   },
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 42,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "maxRenderArea",
+   "predicate": "gpuClassIs",
+   "expr": "gpuClass === 'tablet_high' → tier >= 2 ? 1.65e6 : 3.25e6",
+   "decides": "the picture's pixel budget on a tablet",
+   "inputs": [
+    "gpuClass",
+    "tier"
+   ],
+   "source": "if (gpuClass === 'tablet_high') return tier >= 2 ? 1.65e6 : 3.25e6;",
+   "census": {
+    "device": 2
+   },
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 43,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "maxRenderArea",
+   "predicate": "gpuClassIs",
+   "expr": "gpuClass === 'desktop_igpu' → tier === 0 ? 1.65e6 : 1.0e6",
+   "decides": "the picture's pixel budget on an integrated desktop GPU",
+   "inputs": [
+    "gpuClass",
+    "tier"
+   ],
+   "note": "desktop_igpu is not among the census's device words: only gpuClass is counted on this line.",
+   "source": "if (gpuClass === 'desktop_igpu') return tier === 0 ? 1.65e6 : 1.0e6;",
+   "census": {
+    "device": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 44,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "maxRenderArea",
+   "predicate": "gpuClassIs",
+   "expr": "gpuClass === 'mobile_mid' → 1.45e6",
+   "decides": "the picture's pixel budget on a middling phone, the same at every level",
+   "inputs": [
+    "gpuClass"
+   ],
+   "source": "if (gpuClass === 'mobile_mid') return 1.45e6;",
+   "census": {
+    "device": 2
+   },
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 45,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "maxRenderArea",
+   "predicate": "tierIsTop",
+   "expr": "else → tier === 0 ? 1.45e6 : 0.60e6",
+   "decides": "the picture's pixel budget on mobile_low and on any class not named",
+   "inputs": [
+    "tier"
+   ],
+   "note": "No census hit. The fall-through also takes a class misspelt or added later.",
+   "source": "return tier === 0 ? 1.45e6 : 0.60e6;",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 164,
+   "alsoLines": [],
+   "by": "chart",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "flowTapMatrix",
+   "predicate": "isUhp",
+   "expr": "if (isUhp) { 2x2 Möbius, turned by the half-plane's angle } else { g0, g1, g2, g3 }",
+   "decides": "the form in which the shutter's flow taps are handed to the shader: the half-plane's or the disc's",
+   "inputs": [
+    "isUhp",
+    "cosA",
+    "sinA"
+   ],
+   "source": "if (isUhp) {",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 199,
+   "alsoLines": [],
+   "by": "chart",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "flowTravelPx",
+   "predicate": "isUhp",
+   "expr": "export function uhpFlowTravelPx(G, W, H, X, open)",
+   "decides": "how far the flow carries six probe points on the screen, in the half-plane: a function for one chart, chosen by its caller (fluid-gl-render.js:1656)",
+   "inputs": [
+    "G (the half-plane's geometry)",
+    "W",
+    "H",
+    "the flow",
+    "open"
+   ],
+   "source": "export function uhpFlowTravelPx(G, W, H, X, open) {",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 193,
+   "alsoLines": [
+    448,
+    1226,
+    1227
+   ],
+   "by": "print",
+   "nature": "ui",
+   "when": "event",
+   "lever": "pencilMode",
+   "predicate": "isJetsPrint",
+   "expr": "inkMode = () => (deps.getPrintKind() === 'jets' ? jetsMode : fluidMode)",
+   "decides": "which of two remembered modes the pencil is in: the Jets open in pan, the Fluid in draw",
+   "inputs": [
+    "print",
+    "jetsMode",
+    "fluidMode"
+   ],
+   "source": "const inkMode = () => (deps.getPrintKind() === 'jets' ? jetsMode : fluidMode);",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 194,
+   "alsoLines": [
+    1548
+   ],
+   "by": "print",
+   "nature": "ui",
+   "when": "event",
+   "lever": "pencilWidth",
+   "predicate": "isJetsPrint",
+   "expr": "penScale = () => (deps.getPrintKind() === 'jets' ? JETS_PEN : 1)",
+   "decides": "a tap's splash is 0.7 as wide in the Jets",
+   "inputs": [
+    "print"
+   ],
+   "source": "const penScale = () => (deps.getPrintKind() === 'jets' ? JETS_PEN : 1);",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 196,
+   "alsoLines": [
+    197,
+    198
+   ],
+   "by": "print",
+   "nature": "ui",
+   "when": "event",
+   "lever": "pencilLook",
+   "predicate": "isJetsPrint",
+   "expr": "penOf = (push) => (deps.getPrintKind() === 'jets' ? { radiusScale: JETS_PEN * PEN.reach, forceScale: push * PEN.push, inkScale, inkLeastPx: 3 } : { radiusScale: 1, forceScale: push })",
+   "decides": "the pencil's reach, push and ink width: the Jets' own, or the Fluid's",
+   "inputs": [
+    "print",
+    "PEN",
+    "flag pen.ink"
+   ],
+   "source": "const penOf = (push = 1) => (deps.getPrintKind() === 'jets'",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 236,
+   "alsoLines": [],
+   "by": "print",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "engineChoice",
+   "predicate": "isWaves",
+   "expr": "isWaves = () => deps.getProgramme() === 'waves'",
+   "decides": "whether the Jets' place is the Ripples' (their own renderer, no fluid)",
+   "inputs": [
+    "deps.getProgramme (page.js: isWavesPrint(print.kind))"
+   ],
+   "note": "The print's name comes in twice, as getPrintKind() and as getProgramme(): under the Ripples getPrintKind() says 'jets'. Every branch on isWaves below is a branch by print that the census cannot see.",
+   "source": "const isWaves = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'waves';",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 238,
+   "alsoLines": [
+    350,
+    446,
+    1258
+   ],
+   "by": "print",
+   "nature": "ui",
+   "when": "event",
+   "lever": "pencilHere",
+   "predicate": "isWaves",
+   "expr": "pencilHere = () => !isWaves()",
+   "decides": "the Ripples have no pencil: no bar, no draw mode, no painting",
+   "inputs": [
+    "programme"
+   ],
+   "source": "const pencilHere = () => !isWaves();",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 241,
+   "alsoLines": [
+    242,
+    245,
+    426,
+    1603
+   ],
+   "by": "print",
+   "nature": "geometry",
+   "when": "view",
+   "lever": "jetSetBuild",
+   "predicate": "isWaves",
+   "expr": "buildSet = isWaves() ? buildWaves(m, domain, null, prev) : buildJets(m, domain); carrySet = next.waves ? carryWaves : carryJets",
+   "decides": "which programme's sources are built on the piece, and how the old set is carried over",
+   "inputs": [
+    "programme",
+    "jetSet.waves"
+   ],
+   "source": "const buildSet = (m, domain) => (isWaves()",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 307,
+   "alsoLines": [
+    310,
+    311,
+    312
+   ],
+   "by": "print",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "engineChoice",
+   "predicate": "isWaves",
+   "expr": "engineLive = () => (isWaves() ? wavesGL.isActive() : fluidGL.isActive()); showEngine: wavesGL.setVisible(waves), fluidGL.setVisible(on && !waves)",
+   "decides": "which of the two canvases is up and which engine must be live",
+   "inputs": [
+    "programme"
+   ],
+   "source": "const engineLive = () => (isWaves() ? wavesGL.isActive() : fluidGL.isActive());",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 319,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "load",
+   "lever": "deviceClass",
+   "predicate": "isTouchTablet",
+   "expr": "isTabletGl = !isPhoneGl && (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1)",
+   "decides": "what a tablet is, for the shutter's taps",
+   "inputs": [
+    "isPhoneGl (the engine's isPhone)",
+    "matchMedia(pointer: coarse)",
+    "navigator.maxTouchPoints"
+   ],
+   "note": "A third rule for \"touch, not a phone\" in this group, and the only one that takes maxTouchPoints: a laptop with a touch screen is a tablet here and a desktop in fluid-gl-programs.js.",
+   "source": "const isTabletGl = !isPhoneGl && ((typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1));",
+   "census": {
+    "device": 2
+   },
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 333,
+   "alsoLines": [
+    340,
+    391,
+    460,
+    561,
+    662,
+    1053,
+    1164,
+    1237,
+    1258,
+    1373,
+    1407,
+    1447,
+    1468,
+    1501,
+    1515,
+    1688
+   ],
+   "by": "print",
+   "nature": "geometry",
+   "when": "event",
+   "lever": "fluidController",
+   "predicate": "isFluidPrint",
+   "expr": "isFluidPrint = () => { const k = deps.getPrintKind(); return k === 'fluid' || k === 'jets'; }",
+   "decides": "whether this controller acts at all (seventeen guards ask it)",
+   "inputs": [
+    "print"
+   ],
+   "note": "No census hit (the variable is k). Spelt out again at 1242.",
+   "source": "return k === 'fluid' || k === 'jets';",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 336,
+   "alsoLines": [
+    538,
+    722,
+    740,
+    818,
+    820,
+    1030,
+    1614,
+    1689
+   ],
+   "by": "print",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "jetsFeeding",
+   "predicate": "isJetsOn",
+   "expr": "isJetsOn = () => deps.getPrintKind() === 'jets' && !!fluidDomain && !!jetSet && (jets or wells or rays or the Ripples' sites)",
+   "decides": "whether the jets, or the Ripples, have anything to feed on this surface",
+   "inputs": [
+    "print",
+    "fluidDomain",
+    "jetSet"
+   ],
+   "source": "const isJetsOn = () => deps.getPrintKind() === 'jets' && !!fluidDomain && !!jetSet && (jetSet.jets.length > 0 || (jetSet.wells && jetSet.wells.length > 0) || (!!jetSet.rays && jetSet.rays.length > 0) || (!!jetSet.waves && jetSet.sites.lengt",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 341,
+   "alsoLines": [
+    348,
+    362,
+    364,
+    365,
+    368,
+    369
+   ],
+   "by": "print",
+   "nature": "ui",
+   "when": "event",
+   "lever": "printLabels",
+   "predicate": "isJetsPrint",
+   "expr": "isJets = isFluid && printKind === 'jets'",
+   "decides": "the stage's data-programme and the canvas's spoken label, by print, programme and pencil mode",
+   "inputs": [
+    "print",
+    "programme",
+    "jetsMode",
+    "fluidMode"
+   ],
+   "source": "const isJets = isFluid && printKind === 'jets';",
+   "census": {
+    "print": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 392,
+   "alsoLines": [
+    437,
+    545,
+    1598,
+    1600,
+    1605,
+    1606
+   ],
+   "by": "print",
+   "nature": "policy",
+   "when": "event",
+   "lever": "engineTuning",
+   "predicate": "isJetsPrint",
+   "expr": "fluidGL.setTuning(deps.getPrintKind() === 'jets' ? jetEngineFor(fluidDomain) : fluidTuning())",
+   "decides": "the engine's numbers: the Jets' own (seep, fade, viscosity, multiscale) or the Fluid's (viscosity and multiscale only)",
+   "inputs": [
+    "print",
+    "JET_ENGINE",
+    "domain.rosette",
+    "domain.hasFunnel",
+    "strokeRound"
+   ],
+   "note": "Written five times (392, 437, 495, 545, 1600): one function engineTuningFor(print, domain) would do.",
+   "source": "fluidGL.setTuning(deps.getPrintKind() === 'jets' ? jetEngineFor(fluidDomain) : fluidTuning());",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 494,
+   "alsoLines": [],
+   "by": "print",
+   "nature": "geometry",
+   "when": "view",
+   "lever": "engineChoice",
+   "predicate": "isWaves",
+   "expr": "if (!isWaves()) { fluidGL.setTuning(...); fluidGL.setDomain(next, {...}); if (!preserve) needsSeed = true; }",
+   "decides": "the fluid engine is given the new piece only when the Ripples are not up",
+   "inputs": [
+    "programme",
+    "preserve"
+   ],
+   "source": "if (!isWaves()) {",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 495,
+   "alsoLines": [],
+   "by": "print",
+   "nature": "policy",
+   "when": "view",
+   "lever": "engineTuning",
+   "predicate": "isJetsPrint",
+   "expr": "fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : fluidTuning())",
+   "decides": "the engine's numbers on a new piece",
+   "inputs": [
+    "print",
+    "the new domain"
+   ],
+   "source": "fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : fluidTuning());",
+   "census": {
+    "print": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 499,
+   "alsoLines": [],
+   "by": "print",
+   "nature": "policy",
+   "when": "view",
+   "lever": "startBurst",
+   "predicate": "isFluidOnly",
+   "expr": "burst: printKind === 'fluid'",
+   "decides": "the engine's own starting ink on a new piece: in the Fluid print only (the Jets bring their own)",
+   "inputs": [
+    "print"
+   ],
+   "source": "burst: printKind === 'fluid',",
+   "census": {
+    "print": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 504,
+   "alsoLines": [],
+   "by": "print",
+   "nature": "geometry",
+   "when": "view",
+   "lever": "jetSetBuild",
+   "predicate": "isJetsPrint",
+   "expr": "jetSet = printKind === 'jets' ? carrySet(jetSet, prebuiltJets || buildSet(m, next)) : null",
+   "decides": "a set of jets is kept only in the Jets",
+   "inputs": [
+    "print"
+   ],
+   "source": "jetSet = printKind === 'jets' ? carrySet(jetSet, prebuiltJets || buildSet(m, next)) : null;",
+   "census": {
+    "print": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 599,
+   "alsoLines": [
+    606,
+    608
+   ],
+   "by": "print",
+   "nature": "policy",
+   "when": "event",
+   "lever": "domainRebuildSlices",
+   "predicate": "isJetsPrint",
+   "expr": "needsJets: printKind === 'jets'   // and at 608: if (deps.getPrintKind() === 'jets') stagedRebuild.jets = buildSet(...)",
+   "decides": "under a slider the Jets get a slice of their own between the piece and its upload, so the two builds never stack",
+   "inputs": [
+    "print"
+   ],
+   "source": "needsJets: printKind === 'jets',",
+   "census": {
+    "print": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 681,
+   "alsoLines": [
+    685,
+    700
+   ],
+   "by": "print",
+   "nature": "policy",
+   "when": "event",
+   "lever": "domainRebuildPacing",
+   "predicate": "isWaves",
+   "expr": "directWaves = isWaves() && (m.kind === 'E' || (m.kind === 'H' && m.st.elementary))",
+   "decides": "under a slider the Ripples on a lattice or a tube rebuild at once; every other case is paced over frames or slack slices",
+   "inputs": [
+    "programme",
+    "surface kind",
+    "m.st.elementary",
+    "flags fluid.deferSliderDomain, fluid.sliderDomainSlack"
+   ],
+   "source": "const directWaves = isWaves() && (m.kind === 'E' || (m.kind === 'H' && m.st.elementary));",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 722,
+   "alsoLines": [],
+   "by": "print",
+   "nature": "policy",
+   "when": "view",
+   "lever": "preserveInk",
+   "predicate": "isJetsOn",
+   "expr": "keep = preserve && !(isPrintPaused() && isJetsOn() && !isWaves() && otherLaw(prev, next))",
+   "decides": "the ink is not carried into a piece under another assignment while the Jets are stopped: the picture is made anew",
+   "inputs": [
+    "preserve",
+    "paused",
+    "print",
+    "programme",
+    "the two assignments"
+   ],
+   "source": "const keep = preserve && !(isPrintPaused() && isJetsOn() && !isWaves() && otherLaw(prev, next));",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 740,
+   "alsoLines": [],
+   "by": "tier",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "specksOn",
+   "predicate": "tierAtLowest",
+   "expr": "on = isJetsOn() && JET_TUNE.specks > 0 && !(deps.getTier && deps.getTier() >= 2)",
+   "decides": "the specks: in the Jets only, and none at the lowest level",
+   "inputs": [
+    "print",
+    "JET_TUNE.specks",
+    "tier"
+   ],
+   "valuesByClass": {
+    "tier0": "on",
+    "tier1": "on",
+    "tier2": "off"
+   },
+   "source": "const on = isJetsOn() && JET_TUNE.specks > 0 && !(deps.getTier && deps.getTier() >= 2);",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 745,
+   "alsoLines": [
+    748,
+    749,
+    750
+   ],
+   "by": "chart",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "speckRadius",
+   "predicate": "isKleinH",
+   "expr": "isKleinH = fluidDomain.kind === 'H' && deps.getChartKind() === 'klein'; size = isKleinH ? clamp(0.5 * speckSize * nozzle, 0.0038, 0.00625) : clamp(speckSize * nozzle, 0.006, 0.0125)",
+   "decides": "a speck is half as large in the Klein disc, which magnifies the middle by two",
+   "inputs": [
+    "surface kind",
+    "chart",
+    "nozzle radius"
+   ],
+   "note": "No census hit (getChartKind() ===).",
+   "source": "const isKleinH = !!(fluidDomain && fluidDomain.kind === 'H' && deps.getChartKind && deps.getChartKind() === 'klein');",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 818,
+   "alsoLines": [
+    1617
+   ],
+   "by": "print",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "jetsFeed",
+   "predicate": "isWaves",
+   "expr": "if (isWaves()) { if (isJetsOn()) { jetClock += dt; if (!wavesHeld) stepWaves(jetSet, dt); } return; }",
+   "decides": "the Ripples' step: the clock goes on and nothing is laid in the fluid",
+   "inputs": [
+    "programme",
+    "wavesHeld"
+   ],
+   "source": "if (isWaves()) { if (isJetsOn()) { jetClock += dt; if (!wavesHeld) stepWaves(jetSet, dt); } return; }",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 830,
+   "alsoLines": [],
+   "by": "tier",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "sparksOn",
+   "predicate": "tierAtLowest",
+   "expr": "JET_TUNE.sparkOff = deps.getTier && deps.getTier() >= 2 ? 1 : 0",
+   "decides": "no sparks from the jets at the lowest level",
+   "inputs": [
+    "tier"
+   ],
+   "valuesByClass": {
+    "tier0": "on",
+    "tier1": "on",
+    "tier2": "off"
+   },
+   "note": "The decision is carried by writing a field of a shared module object (jets.js TUNE) every frame, with hot and sparkDay beside it (828, 829, by theme).",
+   "source": "JET_TUNE.sparkOff = deps.getTier && deps.getTier() >= 2 ? 1 : 0;   // (none at the lowest level of quality: there every pass counts)",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 855,
+   "alsoLines": [],
+   "by": "print",
+   "nature": "ui",
+   "when": "event",
+   "lever": "burstSetsPrint",
+   "predicate": "isFluidOnly",
+   "expr": "if (deps.getPrintKind() !== 'fluid' && deps.onSetPrint) deps.onSetPrint('fluid')",
+   "decides": "the burst of the page's API puts the Fluid print up first",
+   "inputs": [
+    "print"
+   ],
+   "source": "if (deps.getPrintKind() !== 'fluid' && deps.onSetPrint) deps.onSetPrint('fluid');",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 898,
+   "alsoLines": [
+    895,
+    896,
+    900,
+    901,
+    902,
+    905,
+    908
+   ],
+   "by": "frame-state",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "shutterTapsMost",
+   "predicate": null,
+   "expr": "was.shut && p.gap > p.div twice → most = max(3, most - 2), wait doubles (to 14400); 240 frames on time → most++ up to 8",
+   "decides": "the most taps of the fluid's shutter: a governor of its own, which lowers them when shuttered frames come late and gives them back slowly",
+   "inputs": [
+    "pace.gap",
+    "pace.div",
+    "pace.fresh",
+    "was.shut"
+   ],
+   "note": "One of the controllers of quality outside the governor (the report's r7). It never tells the governor or the telemetry beyond fluidShutter().most.",
+   "source": "if (++SHUT_MOST.late >= 2) {",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 913,
+   "alsoLines": [
+    912,
+    914
+   ],
+   "by": "tier",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "shutterOn",
+   "predicate": null,
+   "expr": "Number.isFinite(knobCap) && knobCap < 2 → no shutter; shutterCfg <= 0 → no shutter",
+   "decides": "no shutter where the knob fluid.shutterTaps is under 2, or the page's shutter is off",
+   "inputs": [
+    "knob fluid.shutterTaps (governor: 8 at tier 0, 4 at tiers 1 and 2)",
+    "deps.getMotionShutter"
+   ],
+   "note": "No level sets the knob under 2: only an address can.",
+   "source": "if (Number.isFinite(knobCap) && knobCap < 2) { lastShutHold = null; return null; }",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 921,
+   "alsoLines": [
+    919,
+    923,
+    977
+   ],
+   "by": "chart",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "shutterStateKey",
+   "predicate": "sameChart",
+   "expr": "sameShutState = obj.key === fluidDomainKey && obj.chart === chartKind && obj.uhp === uhpAngle && obj.W === W && obj.H === H && (obj.zoom === zoom || allowZoom)",
+   "decides": "the blur is cut across a change of piece, chart, half-plane angle, size or zoom (a zoom drift under 0.12 with an exact step is let through)",
+   "inputs": [
+    "domain key",
+    "chart",
+    "uhpAngle",
+    "W",
+    "H",
+    "zoom",
+    "exactStep"
+   ],
+   "source": "&& obj.key === fluidDomainKey && obj.chart === chartKind && obj.uhp === uhpAngle",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 933,
+   "alsoLines": [],
+   "by": "chart",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "shutterCameraTravel",
+   "predicate": null,
+   "expr": "pic.kind === 'E' && chartKind === 'riemann' && rvCopy && was.riemannView → camPx = angle between the two views * Rpx",
+   "decides": "how far the Riemann sphere's own turn moved the picture, for the blur",
+   "inputs": [
+    "surface kind",
+    "chart",
+    "riemannView now and before",
+    "Rpx"
+   ],
+   "source": "if (chartKind === 'riemann' && rvCopy && was.riemannView) {",
+   "census": {
+    "chart": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 941,
+   "alsoLines": [],
+   "by": "chart",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "shutterCameraTravel",
+   "predicate": null,
+   "expr": "chartKind === 'logpolar' && Number.isFinite(was.lpPanY) → camPx = |lpPanY - was.lpPanY| * max(W / 2π, H / 4.4) * zoom",
+   "decides": "how far the log-polar chart's pan moved the picture, for the blur",
+   "inputs": [
+    "chart",
+    "lpPanY now and before",
+    "W",
+    "H",
+    "zoom"
+   ],
+   "source": "} else if (chartKind === 'logpolar' && Number.isFinite(was.lpPanY)) {",
+   "census": {
+    "chart": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 962,
+   "alsoLines": [],
+   "by": "chart",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "shutterTravelScale",
+   "predicate": "isKleinH",
+   "expr": "chartScale = (pic.kind === 'H' && chartKind === 'klein') ? 2.0 : 1.0",
+   "decides": "travel on the screen is twice the disc's in the Klein chart",
+   "inputs": [
+    "surface kind",
+    "chart"
+   ],
+   "source": "const chartScale = (pic.kind === 'H' && chartKind === 'klein') ? 2.0 : 1.0;",
+   "census": {
+    "chart": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 964,
+   "alsoLines": [
+    965,
+    966,
+    967,
+    968,
+    969,
+    971
+   ],
+   "by": "chart",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "shutterTravelScale",
+   "predicate": null,
+   "expr": "pic.kind === 'E' && chartKind === 'ring' → px = (travel / ringKappa) * rMid * exp(stripHalf / ringKappa) * open",
+   "decides": "travel on the screen in the ring chart, at the ring's outer edge",
+   "inputs": [
+    "surface kind",
+    "chart",
+    "disc.euclidGeom()",
+    "domain.stripHalf",
+    "Rpx"
+   ],
+   "source": "if (pic.kind === 'E' && chartKind === 'ring') {",
+   "census": {
+    "chart": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 993,
+   "alsoLines": [],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "shutterTapsMax",
+   "predicate": "isPhone",
+   "expr": "fastCap = isPhoneGl ? Math.min(cap, 6) : (isTabletGl ? Math.min(cap, 8) : cap)",
+   "decides": "the most taps of the fluid's shutter by device, under the fast shutter",
+   "inputs": [
+    "isPhoneGl",
+    "isTabletGl",
+    "cap (the adaptive most and the knob)"
+   ],
+   "valuesByClass": {
+    "phone": 6,
+    "tablet": 8,
+    "desktop": 8,
+    "desktop_high": 8
+   },
+   "note": "The tablet branch does nothing: cap is never over 8 (SHUT_MOST.top is 8 and the knob's largest value is 8). isTabletGl has no other reader.",
+   "source": "const fastCap = isPhoneGl ? Math.min(cap, 6) : (isTabletGl ? Math.min(cap, 8) : cap);",
+   "census": {
+    "device": 2
+   },
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 994,
+   "alsoLines": [
+    974,
+    976,
+    992,
+    995,
+    996
+   ],
+   "by": "frame-state",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "shutterTaps",
+   "predicate": null,
+   "expr": "taps = fastShut ? clamp(ceil(px / 2.2), 2, fastCap) : clamp(max(3, ceil(px / 3)), 2, cap); no shutter under px 1.0 (0.75 without the flag)",
+   "decides": "how many taps this frame's blur has, by how far the picture moved",
+   "inputs": [
+    "flag fluid.fastShutter",
+    "px",
+    "fastCap",
+    "cap"
+   ],
+   "source": "const taps = fastShut",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1030,
+   "alsoLines": [
+    1021,
+    1032,
+    1034,
+    1036
+   ],
+   "by": "print",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "seedHeadStart",
+   "predicate": "isJetsOn",
+   "expr": "seed = paused && needsSeed && isJetsOn() → 24 steps of 1/20 s before the first picture",
+   "decides": "a stopped Jets print is given 1.2 s of flow before its first picture",
+   "inputs": [
+    "paused",
+    "needsSeed",
+    "print"
+   ],
+   "source": "const seed = paused && needsSeed && isJetsOn();",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1061,
+   "alsoLines": [
+    1063,
+    1166,
+    1168
+   ],
+   "by": "print",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "engineChoice",
+   "predicate": "isWaves",
+   "expr": "if (isWaves()) { shut = fluidShutter(...); feedJets(stepSec); wavesGL.render(wavesFrame(...)); return true; }",
+   "decides": "the Ripples' frame: their own renderer with the same shutter; nothing of the fluid's step",
+   "inputs": [
+    "programme",
+    "paused"
+   ],
+   "source": "if (isWaves()) {",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1082,
+   "alsoLines": [
+    1069
+   ],
+   "by": "device",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "dprCap",
+   "predicate": "dprCap2",
+   "expr": "Math.min(2, window.devicePixelRatio || 1)",
+   "decides": "the picture is never worked out above two device pixels to a CSS pixel",
+   "inputs": [
+    "window.devicePixelRatio"
+   ],
+   "note": "Written twice here; no census hit.",
+   "source": "const dpr2 = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1105,
+   "alsoLines": [
+    1103,
+    1104,
+    1106,
+    1107,
+    1108,
+    1110,
+    1114,
+    1123
+   ],
+   "by": "motion",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "motionAlpha",
+   "predicate": null,
+   "expr": "velAlpha = clamp((px60 - 1.5) / 8.5); zoomAlpha = clamp((zoomRate - 0.35) / 1.8); touchFloor = movingTouch && px60 >= 2.5 ? min(0.45, 0.20 + (px60 - 2.5) * 0.04) : 0; envelope: up at once, down over 220 ms",
+   "decides": "how much the picture is moving, 0 to 1: the number every saving in motion downstream is keyed on (bloom, cusps, child windows)",
+   "inputs": [
+    "lastFramePx (the shutter's)",
+    "stepSec",
+    "zoom now and before",
+    "frameMotion.movingTouch",
+    "playing",
+    "painting",
+    "flag fluid.motionSurrogate"
+   ],
+   "note": "The thresholds of its readers (0.25, 0.35) are in other files; it is fed by a side effect of fluidShutter (lastFramePx), so it reads 0 wherever the shutter returns early.",
+   "source": "const velAlpha = Math.max(0, Math.min(1, (px60 - 1.5) / 8.5));",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1125,
+   "alsoLines": [
+    1096,
+    1100,
+    1101,
+    1102,
+    1127
+   ],
+   "by": "motion",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "frameMotionFlags",
+   "predicate": null,
+   "expr": "playing; painting = frameMotion.painting || heldPaint.size > 0 || pendingPaintMoves.size > 0; movingTouch = !playing && !painting && frameMotion.movingTouch; swipeFast = !zooming && !playing && !painting && (movingTouch || swiping); zooming = within 160 ms of a zoom change; sliderActive = a rebuild pending or a key change within 8 frames",
+   "decides": "seven answers to \"is the picture moving\", made here and handed to the engine",
+   "inputs": [
+    "frameMotion",
+    "heldPaint",
+    "pendingPaintMoves",
+    "zoom history",
+    "domain rebuild state"
+   ],
+   "source": "const swipeFast = !zooming && !playing && !painting && !!(frameMotion && (frameMotion.movingTouch || frameMotion.swiping));",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1141,
+   "alsoLines": [
+    1138,
+    1142,
+    1147
+   ],
+   "by": "tier",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "fluidStepRate",
+   "predicate": null,
+   "expr": "rate = knob('fluid.stepRate') === 2 ? 2 : 1; rate 2 and not paused → the engine steps every other frame with the summed dt",
+   "decides": "whether the fluid is stepped every frame or every other",
+   "inputs": [
+    "knob fluid.stepRate",
+    "paused"
+   ],
+   "note": "Every level of the governor sets the knob to 1: the half-rate path is reached from an address only.",
+   "source": "const rate = knob('fluid.stepRate') === 2 ? 2 : 1;",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1224,
+   "alsoLines": [],
+   "by": "print",
+   "nature": "ui",
+   "when": "event",
+   "lever": "stopGlideOnEnter",
+   "predicate": "isFluidOnly",
+   "expr": "disc = resetState && kind === 'fluid' && deps.getDisc ? deps.getDisc() : null; if (disc) disc.stop()",
+   "decides": "the picture's glide is stopped when the Fluid print comes up, not the Jets",
+   "inputs": [
+    "print",
+    "resetState"
+   ],
+   "source": "const disc = resetState && kind === 'fluid' && deps.getDisc ? deps.getDisc() : null;",
+   "census": {
+    "print": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1232,
+   "alsoLines": [],
+   "by": "print",
+   "nature": "policy",
+   "when": "event",
+   "lever": "startBurst",
+   "predicate": "isFluidOnly",
+   "expr": "if (dom && kind === 'fluid') seedFluidBurst(4)",
+   "decides": "four starter splats when the Fluid print comes up",
+   "inputs": [
+    "print",
+    "domain"
+   ],
+   "note": "With line 499 the Fluid print's first ink has two sources: the engine's own burst on setDomain and these splats.",
+   "source": "if (dom && kind === 'fluid') seedFluidBurst(4);",
+   "census": {
+    "print": 1
+   },
+   "censusHits": 1
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1242,
+   "alsoLines": [],
+   "by": "print",
+   "nature": "geometry",
+   "when": "event",
+   "lever": "fluidController",
+   "predicate": "isFluidPrint",
+   "expr": "if (kind === 'fluid' || kind === 'jets') { enterFluidMode(kind, true); ... }",
+   "decides": "a change of print brings the controller up or takes it down",
+   "inputs": [
+    "print",
+    "wasFluid"
+   ],
+   "source": "if (kind === 'fluid' || kind === 'jets') {",
+   "census": {
+    "print": 2
+   },
+   "censusHits": 2
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1265,
+   "alsoLines": [],
+   "by": "tier",
+   "nature": "policy",
+   "when": "event",
+   "lever": "brushSparksOn",
+   "predicate": "tierAtLowest",
+   "expr": "if (deps.getTier && deps.getTier() >= 2) return",
+   "decides": "no sparks from the pencil at the lowest level",
+   "inputs": [
+    "tier"
+   ],
+   "valuesByClass": {
+    "tier0": "on",
+    "tier1": "on",
+    "tier2": "off"
+   },
+   "source": "if (deps.getTier && deps.getTier() >= 2) return;",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1324,
+   "alsoLines": [],
+   "by": "print",
+   "nature": "ui",
+   "when": "event",
+   "lever": "inkPick",
+   "predicate": "isJetsPrint",
+   "expr": "if (deps.getPrintKind() !== 'jets' || !entry || !canPick(fluidGL.gl)) return",
+   "decides": "a stroke takes its colour from the picture where it begins: in the Jets only, and where the GL can read a pixel back",
+   "inputs": [
+    "print",
+    "canPick(gl): a capability"
+   ],
+   "source": "if (deps.getPrintKind() !== 'jets' || !entry || !canPick(fluidGL.gl)) return;",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1415,
+   "alsoLines": [
+    1411,
+    1414,
+    1455
+   ],
+   "by": "chart",
+   "nature": "geometry",
+   "when": "frame",
+   "lever": "heldPaintKey",
+   "predicate": "sameChart",
+   "expr": "h.domKey !== fluidDomainKey || h.chart !== chart → resetHold()",
+   "decides": "a held pencil forgets its last point when the piece or the chart changes",
+   "inputs": [
+    "domain key",
+    "chart"
+   ],
+   "source": "if (!toPt || !h.picPt || !h.pic || h.domKey !== fluidDomainKey || h.chart !== chart) { resetHold(h.trailed); continue; }",
+   "census": null,
+   "censusHits": 0
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1689,
+   "alsoLines": [
+    1688,
+    1690
+   ],
+   "by": "print",
+   "nature": "policy",
+   "when": "frame",
+   "lever": "loopKeepsGoing",
+   "predicate": "isJetsOn",
+   "expr": "isRunning = isFluidPrint() && isShown2() && engineLive() && ((!paused && (isJetsOn() || fluidGL.isAwake())) || needsSeed || brushPending || pendingPaintMoves.size > 0 || deferredDomainPending || slackQueued || !!stagedRebuild)",
+   "decides": "whether the loop goes on drawing for this print",
+   "inputs": [
+    "print",
+    "programme",
+    "paused",
+    "engine awake",
+    "pending work"
+   ],
+   "source": "((!isPrintPaused() && (isJetsOn() || fluidGL.isAwake())) || needsSeed || brushPending ||",
+   "census": null,
+   "censusHits": 0
+  }
+ ],
+ "plumbing": [
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 497,
+   "what": "parameters isPhone, tabletHigh, gpuClass, simRes, dyeRes"
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 842,
+   "what": "comment"
+  },
+  {
+   "file": "src/fluid-hyp-zoom-gl.js",
+   "line": 770,
+   "what": "parameter isUhp"
+  },
+  {
+   "file": "src/fluid-zoom-gl.js",
+   "line": 359,
+   "what": "parameter isPhone"
+  },
+  {
+   "file": "src/fluid-zoom-core.js",
+   "line": 178,
+   "what": "the level's pressureIters capped by the window's most"
+  },
+  {
+   "file": "src/fluid-cusp-gl.js",
+   "line": 470,
+   "what": "parameters isPhone, gpuClass, maxFoldSteps"
+  },
+  {
+   "file": "src/fluid-cusp-gl.js",
+   "line": 564,
+   "what": "maxFoldSteps to the shader"
+  },
+  {
+   "file": "src/fluid-gl-cusps.js",
+   "line": 74,
+   "what": "chartId read from G"
+  },
+  {
+   "file": "src/fluid-gl-cusps.js",
+   "line": 205,
+   "what": "parameters isTouch, isPhone"
+  },
+  {
+   "file": "src/fluid-bloom-gl.js",
+   "line": 118,
+   "what": "parameters isPhone, isTouch"
+  },
+  {
+   "file": "src/fluid-bloom-gl.js",
+   "line": 143,
+   "what": "parameters isPhone, isTouch"
+  },
+  {
+   "file": "src/fluid-bloom-gl.js",
+   "line": 227,
+   "what": "isPhone, isTouch passed on"
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 32,
+   "what": "return { isPhone, isTouch }"
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 38,
+   "what": "parameters gpuClass, tier"
+  },
+  {
+   "file": "src/fluid-gl-programs.js",
+   "line": 150,
+   "what": "parameter isUhp"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 318,
+   "what": "isPhoneGl copied from the engine's stats"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 339,
+   "what": "printKind read"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 343,
+   "what": "printKind in a UI key"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 345,
+   "what": "data-print"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 493,
+   "what": "printKind read"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 500,
+   "what": "chart passed to setDomain"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 588,
+   "what": "printKind read"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 624,
+   "what": "printKind read"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 625,
+   "what": "printKind in a UI key"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 888,
+   "what": "chart and uhpAngle read"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 894,
+   "what": "chart copied into fluidWas"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1000,
+   "what": "chart copied into lastShutHold"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1009,
+   "what": "chart and uhpAngle in the render options"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1047,
+   "what": "tier in the Ripples' frame"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1124,
+   "what": "tier read"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1137,
+   "what": "tier in the step options"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1154,
+   "what": "tier in the render options"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1564,
+   "what": "state for tools"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1565,
+   "what": "programme in the state for tools"
+  },
+  {
+   "file": "src/fluid-loop.js",
+   "line": 1646,
+   "what": "state for tools"
+  }
+ ],
+ "predicates": [
+  {
+   "name": "hasParallelCompile",
+   "form": "gl.getExtension('KHR_parallel_shader_compile') with COMPLETION_STATUS_KHR",
+   "count": 23,
+   "lines": [
+    "fluid-hyp-zoom-gl.js:553",
+    "fluid-hyp-zoom-gl.js:571",
+    "fluid-zoom-core.js:268",
+    "fluid-zoom-core.js:269",
+    "fluid-zoom-core.js:349",
+    "fluid-zoom-core.js:375",
+    "fluid-zoom-core.js:392",
+    "fluid-zoom-core.js:400",
+    "fluid-zoom-core.js:424",
+    "fluid-zoom-core.js:427",
+    "fluid-zoom-core.js:428",
+    "fluid-zoom-core.js:430",
+    "fluid-zoom-core.js:435",
+    "fluid-zoom-core.js:438",
+    "fluid-zoom-core.js:440",
+    "fluid-zoom-core.js:442",
+    "fluid-zoom-core.js:449",
+    "fluid-zoom-core.js:458",
+    "fluid-zoom-core.js:462",
+    "fluid-bloom-gl.js:149",
+    "fluid-bloom-gl.js:150",
+    "fluid-bloom-gl.js:177",
+    "fluid-bloom-gl.js:203"
+   ]
+  },
+  {
+   "name": "isPhone",
+   "form": "isPhone (fluid-gl-programs.js:30: shorter side of the screen <= 500, or a coarse pointer in a window that small); isPhoneGl in fluid-loop.js",
+   "count": 21,
+   "lines": [
+    "fluid-hyp-zoom-gl.js:499",
+    "fluid-hyp-zoom-gl.js:500",
+    "fluid-hyp-zoom-gl.js:501",
+    "fluid-hyp-zoom-gl.js:503",
+    "fluid-hyp-zoom-gl.js:504",
+    "fluid-hyp-zoom-gl.js:512",
+    "fluid-hyp-zoom-gl.js:848",
+    "fluid-zoom-gl.js:360",
+    "fluid-zoom-gl.js:363",
+    "fluid-cusp-gl.js:472",
+    "fluid-cusp-gl.js:473",
+    "fluid-cusp-gl.js:474",
+    "fluid-cusp-gl.js:475",
+    "fluid-cusp-gl.js:476",
+    "fluid-gl-cusps.js:212",
+    "fluid-bloom-gl.js:121",
+    "fluid-bloom-gl.js:287",
+    "fluid-gl-programs.js:30",
+    "fluid-gl-programs.js:31",
+    "fluid-loop.js:319",
+    "fluid-loop.js:993"
+   ]
+  },
+  {
+   "name": "isFluidPrint",
+   "form": "k === 'fluid' || k === 'jets'",
+   "count": 18,
+   "lines": [
+    "fluid-loop.js:333",
+    "fluid-loop.js:340",
+    "fluid-loop.js:391",
+    "fluid-loop.js:460",
+    "fluid-loop.js:561",
+    "fluid-loop.js:662",
+    "fluid-loop.js:1053",
+    "fluid-loop.js:1164",
+    "fluid-loop.js:1237",
+    "fluid-loop.js:1242",
+    "fluid-loop.js:1258",
+    "fluid-loop.js:1373",
+    "fluid-loop.js:1407",
+    "fluid-loop.js:1447",
+    "fluid-loop.js:1468",
+    "fluid-loop.js:1501",
+    "fluid-loop.js:1515",
+    "fluid-loop.js:1688"
+   ]
+  },
+  {
+   "name": "isWaves",
+   "form": "deps.getProgramme() === 'waves'",
+   "count": 18,
+   "lines": [
+    "fluid-loop.js:236",
+    "fluid-loop.js:238",
+    "fluid-loop.js:241",
+    "fluid-loop.js:307",
+    "fluid-loop.js:310",
+    "fluid-loop.js:362",
+    "fluid-loop.js:426",
+    "fluid-loop.js:494",
+    "fluid-loop.js:681",
+    "fluid-loop.js:700",
+    "fluid-loop.js:722",
+    "fluid-loop.js:818",
+    "fluid-loop.js:1061",
+    "fluid-loop.js:1166",
+    "fluid-loop.js:1258",
+    "fluid-loop.js:1599",
+    "fluid-loop.js:1604",
+    "fluid-loop.js:1617"
+   ]
+  },
+  {
+   "name": "isJetsPrint",
+   "form": "deps.getPrintKind() === 'jets'  |  printKind === 'jets'",
+   "count": 14,
+   "lines": [
+    "fluid-loop.js:193",
+    "fluid-loop.js:194",
+    "fluid-loop.js:196",
+    "fluid-loop.js:336",
+    "fluid-loop.js:341",
+    "fluid-loop.js:392",
+    "fluid-loop.js:437",
+    "fluid-loop.js:448",
+    "fluid-loop.js:495",
+    "fluid-loop.js:504",
+    "fluid-loop.js:599",
+    "fluid-loop.js:608",
+    "fluid-loop.js:1324",
+    "fluid-loop.js:1598"
+   ]
+  },
+  {
+   "name": "isTouchTablet",
+   "form": "three forms of 'touch, not a phone': isTabletHigh = !isPhone && (tabletHigh || gpuClass === 'tablet_high') with tabletHigh = isTouch at the caller; !isPhone && isTouch; isTabletGl = !isPhoneGl && (coarse || maxTouchPoints > 1)",
+   "count": 12,
+   "lines": [
+    "fluid-hyp-zoom-gl.js:499",
+    "fluid-hyp-zoom-gl.js:500",
+    "fluid-hyp-zoom-gl.js:501",
+    "fluid-hyp-zoom-gl.js:512",
+    "fluid-hyp-zoom-gl.js:831",
+    "fluid-hyp-zoom-gl.js:836",
+    "fluid-hyp-zoom-gl.js:844",
+    "fluid-hyp-zoom-gl.js:951",
+    "fluid-bloom-gl.js:121",
+    "fluid-bloom-gl.js:287",
+    "fluid-loop.js:319",
+    "fluid-loop.js:993"
+   ]
+  },
+  {
+   "name": "isJetsOn",
+   "form": "getPrintKind() === 'jets' && fluidDomain && jetSet && (it has sources)",
+   "count": 9,
+   "lines": [
+    "fluid-loop.js:336",
+    "fluid-loop.js:538",
+    "fluid-loop.js:722",
+    "fluid-loop.js:740",
+    "fluid-loop.js:818",
+    "fluid-loop.js:820",
+    "fluid-loop.js:1030",
+    "fluid-loop.js:1614",
+    "fluid-loop.js:1689"
+   ]
+  },
+  {
+   "name": "gpuClassIs",
+   "form": "gpuClass === '<class>' (desktop_high, tablet_high, desktop_igpu, mobile_mid; the rest falls through)",
+   "count": 7,
+   "lines": [
+    "fluid-hyp-zoom-gl.js:499",
+    "fluid-cusp-gl.js:474",
+    "fluid-cusp-gl.js:475",
+    "fluid-gl-programs.js:41",
+    "fluid-gl-programs.js:42",
+    "fluid-gl-programs.js:43",
+    "fluid-gl-programs.js:44"
+   ]
+  },
+  {
+   "name": "isUhp",
+   "form": "isUhp (a parameter)  |  chartId === 1",
+   "count": 7,
+   "lines": [
+    "fluid-hyp-zoom-gl.js:822",
+    "fluid-hyp-zoom-gl.js:848",
+    "fluid-hyp-zoom-gl.js:863",
+    "fluid-gl-cusps.js:80",
+    "fluid-gl-cusps.js:84",
+    "fluid-gl-cusps.js:180",
+    "fluid-gl-programs.js:164"
+   ]
+  },
+  {
+   "name": "highWall",
+   "form": "domain.walls.length >= 12",
+   "count": 7,
+   "lines": [
+    "fluid-hyp-zoom-gl.js:781",
+    "fluid-hyp-zoom-gl.js:784",
+    "fluid-hyp-zoom-gl.js:785",
+    "fluid-hyp-zoom-gl.js:794",
+    "fluid-hyp-zoom-gl.js:831",
+    "fluid-hyp-zoom-gl.js:836",
+    "fluid-hyp-zoom-gl.js:846"
+   ]
+  },
+  {
+   "name": "isKleinH",
+   "form": "kind === 'H' && chart === 'klein'  |  chartId === 2",
+   "count": 5,
+   "lines": [
+    "fluid-gl-cusps.js:93",
+    "fluid-gl-cusps.js:190",
+    "fluid-loop.js:745",
+    "fluid-loop.js:748",
+    "fluid-loop.js:962"
+   ]
+  },
+  {
+   "name": "isTouch",
+   "form": "isTouch = coarse || isPhone (fluid-gl-programs.js:31)",
+   "count": 4,
+   "lines": [
+    "fluid-gl-cusps.js:209",
+    "fluid-bloom-gl.js:121",
+    "fluid-bloom-gl.js:287",
+    "fluid-gl-programs.js:31"
+   ]
+  },
+  {
+   "name": "tierAtLowest",
+   "form": "deps.getTier && deps.getTier() >= 2",
+   "count": 4,
+   "lines": [
+    "fluid-gl-programs.js:42",
+    "fluid-loop.js:740",
+    "fluid-loop.js:830",
+    "fluid-loop.js:1265"
+   ]
+  },
+  {
+   "name": "isFluidOnly",
+   "form": "printKind === 'fluid'  |  kind === 'fluid'  |  getPrintKind() !== 'fluid'",
+   "count": 4,
+   "lines": [
+    "fluid-loop.js:499",
+    "fluid-loop.js:855",
+    "fluid-loop.js:1224",
+    "fluid-loop.js:1232"
+   ]
+  },
+  {
+   "name": "playOrPaint",
+   "form": "opts.playing || opts.painting",
+   "count": 4,
+   "lines": [
+    "fluid-gl-cusps.js:208",
+    "fluid-gl-cusps.js:209",
+    "fluid-gl-cusps.js:211",
+    "fluid-gl-cusps.js:212"
+   ]
+  },
+  {
+   "name": "isDesktopHigh",
+   "form": "gpuClass === 'desktop_high'",
+   "count": 3,
+   "lines": [
+    "fluid-cusp-gl.js:474",
+    "fluid-cusp-gl.js:475",
+    "fluid-gl-programs.js:41"
+   ]
+  },
+  {
+   "name": "tierIsTop",
+   "form": "tier === 0",
+   "count": 3,
+   "lines": [
+    "fluid-gl-programs.js:41",
+    "fluid-gl-programs.js:43",
+    "fluid-gl-programs.js:45"
+   ]
+  },
+  {
+   "name": "sameChart",
+   "form": "obj.chart === chartKind (the chart as a key of state)",
+   "count": 2,
+   "lines": [
+    "fluid-loop.js:921",
+    "fluid-loop.js:1415"
+   ]
+  },
+  {
+   "name": "dprCap2",
+   "form": "Math.min(2, window.devicePixelRatio || 1)",
+   "count": 2,
+   "lines": [
+    "fluid-loop.js:1069",
+    "fluid-loop.js:1082"
+   ]
+  },
+  {
+   "name": "isPowerVrD",
+   "form": "/PowerVR D-Series/i.test(renderer) (also governor.js:15)",
+   "count": 1,
+   "lines": [
+    "fluid-gl-programs.js:40"
+   ]
+  }
+ ],
+ "levers": [
+  {
+   "name": "maxRenderArea",
+   "decides": "the picture's pixel budget, by GPU class and level",
+   "scope": "frame (asked in the render path)",
+   "sites": 6,
+   "lines": [
+    "src/fluid-gl-programs.js:40",
+    "src/fluid-gl-programs.js:41",
+    "src/fluid-gl-programs.js:42",
+    "src/fluid-gl-programs.js:43",
+    "src/fluid-gl-programs.js:44",
+    "src/fluid-gl-programs.js:45"
+   ],
+   "natures": [
+    "capability",
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ],
+   "valuesByClass": {
+    "PowerVR D": "0.60 Mpx",
+    "desktop_high": {
+     "tier0": "12.0 Mpx",
+     "tier1": "1.0",
+     "tier2": "1.0"
+    },
+    "tablet_high": {
+     "tier0": "3.25",
+     "tier1": "3.25",
+     "tier2": "1.65"
+    },
+    "desktop_igpu": {
+     "tier0": "1.65",
+     "tier1": "1.0",
+     "tier2": "1.0"
+    },
+    "mobile_mid": {
+     "tier0": "1.45",
+     "tier1": "1.45",
+     "tier2": "1.45"
+    },
+    "mobile_low or unnamed": {
+     "tier0": "1.45",
+     "tier1": "0.60",
+     "tier2": "0.60"
+    }
+   }
+  },
+  {
+   "name": "engineChoice",
+   "decides": "the fluid's engine or the Ripples' renderer",
+   "scope": "view and frame",
+   "sites": 4,
+   "lines": [
+    "src/fluid-loop.js:236",
+    "src/fluid-loop.js:307",
+    "src/fluid-loop.js:494",
+    "src/fluid-loop.js:1061"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "childDyeRes",
+   "decides": "the ink grid of a zoom window (the hyperbolic one changes it by the frame)",
+   "scope": "load, and frame in the hyperbolic window",
+   "sites": 3,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:501",
+    "src/fluid-hyp-zoom-gl.js:844",
+    "src/fluid-zoom-gl.js:361"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ],
+   "valuesByClass": {
+    "fluid-hyp-zoom-gl.js:501": {
+     "phone": 512,
+     "tablet": 768,
+     "desktop": 1024,
+     "desktop_high": 2560
+    },
+    "fluid-zoom-gl.js:361": {
+     "phone": 1024,
+     "tablet": 1024,
+     "desktop": 1024,
+     "desktop_high": 2048
+    }
+   }
+  },
+  {
+   "name": "deviceClass",
+   "decides": "what a phone, a touch device and a tablet are",
+   "scope": "load",
+   "sites": 3,
+   "lines": [
+    "src/fluid-gl-programs.js:30",
+    "src/fluid-gl-programs.js:31",
+    "src/fluid-loop.js:319"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ]
+  },
+  {
+   "name": "shaderCompileMode",
+   "decides": "programs polled in the background, or linked at once",
+   "scope": "load",
+   "sites": 3,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:553",
+    "src/fluid-zoom-core.js:269",
+    "src/fluid-bloom-gl.js:150"
+   ],
+   "natures": [
+    "capability"
+   ],
+   "axes": [
+    "capability"
+   ]
+  },
+  {
+   "name": "bloomLevels",
+   "decides": "how many mips the bloom is made of",
+   "scope": "frame",
+   "sites": 2,
+   "lines": [
+    "src/fluid-bloom-gl.js:287",
+    "src/fluid-bloom-gl.js:288"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device",
+    "motion"
+   ]
+  },
+  {
+   "name": "childPressureItersMax",
+   "decides": "the most pressure iterations of a zoom window",
+   "scope": "load",
+   "sites": 2,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:503",
+    "src/fluid-zoom-gl.js:363"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ],
+   "valuesByClass": {
+    "fluid-hyp-zoom-gl.js:503": {
+     "phone": 8,
+     "tablet": 10,
+     "desktop": 10,
+     "desktop_high": 10
+    },
+    "fluid-zoom-gl.js:363": {
+     "phone": 6,
+     "tablet": 8,
+     "desktop": 8,
+     "desktop_high": 8
+    }
+   }
+  },
+  {
+   "name": "childSimRes",
+   "decides": "the velocity grid of a zoom window",
+   "scope": "load: when the window is first made",
+   "sites": 2,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:500",
+    "src/fluid-zoom-gl.js:360"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ],
+   "valuesByClass": {
+    "fluid-hyp-zoom-gl.js:500": {
+     "phone": 128,
+     "tablet": 144,
+     "desktop": 192,
+     "desktop_high": 192
+    },
+    "fluid-zoom-gl.js:360": {
+     "phone": 128,
+     "tablet": 256,
+     "desktop": 256,
+     "desktop_high": 256
+    }
+   }
+  },
+  {
+   "name": "cuspCadence",
+   "decides": "the rate of the cusps' solvers: auto, half, zoom, off",
+   "scope": "frame",
+   "sites": 2,
+   "lines": [
+    "src/fluid-gl-cusps.js:209",
+    "src/fluid-gl-cusps.js:212"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "touch",
+    "device"
+   ]
+  },
+  {
+   "name": "cuspPacing",
+   "decides": "per cusp: step velocity, step ink, time step, advection",
+   "scope": "frame",
+   "sites": 2,
+   "lines": [
+    "src/fluid-gl-cusps.js:263",
+    "src/fluid-gl-cusps.js:276"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "touch",
+    "motion"
+   ]
+  },
+  {
+   "name": "engineTuning",
+   "decides": "the engine's numbers, the Jets' or the Fluid's",
+   "scope": "view and event",
+   "sites": 2,
+   "lines": [
+    "src/fluid-loop.js:392",
+    "src/fluid-loop.js:495"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "fluidController",
+   "decides": "whether the fluid controller acts",
+   "scope": "event",
+   "sites": 2,
+   "lines": [
+    "src/fluid-loop.js:333",
+    "src/fluid-loop.js:1242"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "hypDeepRestDyeRes",
+   "decides": "a tablet's ink grid of 1024 at rest, zoomed in",
+   "scope": "frame",
+   "sites": 2,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:831",
+    "src/fluid-hyp-zoom-gl.js:836"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ]
+  },
+  {
+   "name": "jetSetBuild",
+   "decides": "which programme's sources stand on the piece",
+   "scope": "view",
+   "sites": 2,
+   "lines": [
+    "src/fluid-loop.js:241",
+    "src/fluid-loop.js:504"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "shutterCameraTravel",
+   "decides": "the travel of a chart's own camera (Riemann, log-polar)",
+   "scope": "frame",
+   "sites": 2,
+   "lines": [
+    "src/fluid-loop.js:933",
+    "src/fluid-loop.js:941"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "chart"
+   ]
+  },
+  {
+   "name": "shutterTravelScale",
+   "decides": "how far a step moves the picture on the screen, by chart",
+   "scope": "frame",
+   "sites": 2,
+   "lines": [
+    "src/fluid-loop.js:962",
+    "src/fluid-loop.js:964"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "chart"
+   ]
+  },
+  {
+   "name": "startBurst",
+   "decides": "the Fluid print's first ink",
+   "scope": "view and event",
+   "sites": 2,
+   "lines": [
+    "src/fluid-loop.js:499",
+    "src/fluid-loop.js:1232"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "bloomMip0Max",
+   "decides": "the longest side of the bloom's first mip (0: half the picture)",
+   "scope": "view",
+   "sites": 1,
+   "lines": [
+    "src/fluid-bloom-gl.js:121"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ],
+   "valuesByClass": {
+    "fluid-bloom-gl.js:121": {
+     "phone": 256,
+     "tablet": 512,
+     "desktop": "half the picture",
+     "desktop_high": "half the picture"
+    }
+   }
+  },
+  {
+   "name": "bloomStartMip",
+   "decides": "the first mip is skipped when it is wider than 640",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-bloom-gl.js:289"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ]
+  },
+  {
+   "name": "brushSparksOn",
+   "decides": "no sparks from the pencil at the lowest level",
+   "scope": "event",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:1265"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "tier"
+   ],
+   "valuesByClass": {
+    "fluid-loop.js:1265": {
+     "tier0": "on",
+     "tier1": "on",
+     "tier2": "off"
+    }
+   }
+  },
+  {
+   "name": "burstSetsPrint",
+   "decides": "the burst of the page's API puts the Fluid print up first",
+   "scope": "event",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:855"
+   ],
+   "natures": [
+    "ui"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "cuspDyeSize",
+   "decides": "the ink grid of each cusp's solver",
+   "scope": "load",
+   "sites": 1,
+   "lines": [
+    "src/fluid-cusp-gl.js:474"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ],
+   "valuesByClass": {
+    "fluid-cusp-gl.js:474": {
+     "phone": "128x256",
+     "tablet": "256x512",
+     "desktop": "256x512",
+     "desktop_high": "512x1024"
+    }
+   }
+  },
+  {
+   "name": "cuspPressureItersMax",
+   "decides": "the most pressure iterations of a cusp's solver",
+   "scope": "load",
+   "sites": 1,
+   "lines": [
+    "src/fluid-cusp-gl.js:476"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ],
+   "valuesByClass": {
+    "fluid-cusp-gl.js:476": {
+     "phone": 6,
+     "tablet": 8,
+     "desktop": 8,
+     "desktop_high": 8
+    }
+   }
+  },
+  {
+   "name": "cuspProbeChart",
+   "decides": "how a pixel of the screen becomes a point of the hyperbolic plane when the cusps' visibility is probed, and how a cusp's inner point goes back to the screen",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-gl-cusps.js:84"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "chart"
+   ]
+  },
+  {
+   "name": "cuspSimSize",
+   "decides": "the velocity grid of each cusp's solver",
+   "scope": "load",
+   "sites": 1,
+   "lines": [
+    "src/fluid-cusp-gl.js:472"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ],
+   "valuesByClass": {
+    "fluid-cusp-gl.js:472": {
+     "phone": "32x128",
+     "tablet": "64x256",
+     "desktop": "64x256",
+     "desktop_high": "64x256"
+    }
+   }
+  },
+  {
+   "name": "cuspStride",
+   "decides": "how many frames lie between two steps of a cusp's velocity: with one cusp, 4 on a touch device after a hyperbolic view, else 2",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-gl-cusps.js:301"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "touch"
+   ]
+  },
+  {
+   "name": "cuspZoomed",
+   "decides": "whether a cusp fills the picture, and so is stepped whole every frame",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-gl-cusps.js:220"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "view"
+   ]
+  },
+  {
+   "name": "domainRebuildPacing",
+   "decides": "under a slider the Ripples on a lattice or a tube rebuild at once; every other case is paced over frames or slack slices",
+   "scope": "event",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:681"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "domainRebuildSlices",
+   "decides": "under a slider the Jets get a slice of their own between the piece and its upload, so the two builds never stack",
+   "scope": "event",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:599"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "dprCap",
+   "decides": "the picture is never worked out above two device pixels to a CSS pixel",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:1082"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ]
+  },
+  {
+   "name": "flowTapMatrix",
+   "decides": "the form in which the shutter's flow taps are handed to the shader: the half-plane's or the disc's",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-gl-programs.js:164"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "chart"
+   ]
+  },
+  {
+   "name": "flowTravelPx",
+   "decides": "how far the flow carries six probe points on the screen, in the half-plane: a function for one chart, chosen by its caller (fluid-gl-render.js:1656)",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-gl-programs.js:199"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "chart"
+   ]
+  },
+  {
+   "name": "fluidStepRate",
+   "decides": "whether the fluid is stepped every frame or every other",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:1141"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "tier"
+   ]
+  },
+  {
+   "name": "frameMotionFlags",
+   "decides": "seven answers to \"is the picture moving\", made here and handed to the engine",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:1125"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "motion"
+   ]
+  },
+  {
+   "name": "heldPaintKey",
+   "decides": "a held pencil forgets its last point when the piece or the chart changes",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:1415"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "chart"
+   ]
+  },
+  {
+   "name": "hypAnchorCadence",
+   "decides": "the anchor copy of the parent's ink is made anew every step, or every other step on a tablet and wherever the level gives four pressure iterations or fewer",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:951"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ]
+  },
+  {
+   "name": "hypAnchorRes",
+   "decides": "the size of the copy of the parent's ink that the window's ink is anchored to",
+   "scope": "load",
+   "sites": 1,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:512"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ],
+   "valuesByClass": {
+    "fluid-hyp-zoom-gl.js:512": {
+     "phone": 128,
+     "tablet": 256,
+     "desktop": 512,
+     "desktop_high": 512
+    }
+   }
+  },
+  {
+   "name": "hypCoarseSplat",
+   "decides": "ink is laid in a 512 buffer and blitted up, where the window's ink grid is 1024 or more",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:702"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ]
+  },
+  {
+   "name": "hypDyeResCap",
+   "decides": "on a strong desktop, outside the half-plane, the 2560 grid is held to 1536 until zoom 1.45, with hysteresis to 1.60",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:848"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ]
+  },
+  {
+   "name": "hypHighWallCaps",
+   "decides": "a piece with twelve walls or more: a dwell of 2.0 s, a cooldown of 2.5 s, 3.2 px a texel to force its way in, an ink grid of 1280 at most, no deep-rest step",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:781"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "surface"
+   ]
+  },
+  {
+   "name": "hypKeepGrid",
+   "decides": "in the half-plane the window keeps its grid while the camera drifts under 1.6% of its half-width: the lookup moves, the ink is not filtered again",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:863"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "chart"
+   ]
+  },
+  {
+   "name": "hypSplatBlitUpFront",
+   "decides": "whether the coarse-splat helper (a third program, a 512 buffer) is made with the window or on first use",
+   "scope": "load",
+   "sites": 1,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:519"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ]
+  },
+  {
+   "name": "hypTabletProfile",
+   "decides": "whether the hyperbolic zoom window takes the tablet sizes",
+   "scope": "load",
+   "sites": 1,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:499"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ]
+  },
+  {
+   "name": "hypWindowShrink",
+   "decides": "in the half-plane the window may shrink after two scale steps without its hysteresis (a portrait phone going full screen)",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:822"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "chart"
+   ]
+  },
+  {
+   "name": "inkPick",
+   "decides": "a stroke takes its colour from the picture where it begins: in the Jets only, and where the GL can read a pixel back",
+   "scope": "event",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:1324"
+   ],
+   "natures": [
+    "ui"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "jetsFeed",
+   "decides": "the Ripples' step: the clock goes on and nothing is laid in the fluid",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:818"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "jetsFeeding",
+   "decides": "whether the jets, or the Ripples, have anything to feed on this surface",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:336"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "loopKeepsGoing",
+   "decides": "whether the loop goes on drawing for this print",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:1689"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "maxFoldSteps",
+   "decides": "how many folds bring a point home",
+   "scope": "load",
+   "sites": 1,
+   "lines": [
+    "src/fluid-hyp-zoom-gl.js:504"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ],
+   "valuesByClass": {
+    "fluid-hyp-zoom-gl.js:504": {
+     "phone": 28,
+     "tablet": 40,
+     "desktop": 40,
+     "desktop_high": 40
+    }
+   }
+  },
+  {
+   "name": "motionAlpha",
+   "decides": "how much the picture is moving, 0 to 1: the number every saving in motion downstream is keyed on (bloom, cusps, child windows)",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:1105"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "motion"
+   ]
+  },
+  {
+   "name": "pencilHere",
+   "decides": "the Ripples have no pencil: no bar, no draw mode, no painting",
+   "scope": "event",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:238"
+   ],
+   "natures": [
+    "ui"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "pencilLook",
+   "decides": "the pencil's reach, push and ink width: the Jets' own, or the Fluid's",
+   "scope": "event",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:196"
+   ],
+   "natures": [
+    "ui"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "pencilMode",
+   "decides": "which of two remembered modes the pencil is in: the Jets open in pan, the Fluid in draw",
+   "scope": "event",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:193"
+   ],
+   "natures": [
+    "ui"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "pencilWidth",
+   "decides": "a tap's splash is 0.7 as wide in the Jets",
+   "scope": "event",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:194"
+   ],
+   "natures": [
+    "ui"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "preserveInk",
+   "decides": "the ink is not carried into a piece under another assignment while the Jets are stopped: the picture is made anew",
+   "scope": "view",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:722"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "printLabels",
+   "decides": "the stage's data-programme and the canvas's spoken label, by print, programme and pencil mode",
+   "scope": "event",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:341"
+   ],
+   "natures": [
+    "ui"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "seedHeadStart",
+   "decides": "a stopped Jets print is given 1.2 s of flow before its first picture",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:1030"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "print"
+   ]
+  },
+  {
+   "name": "shutterOn",
+   "decides": "no shutter where the knob fluid.shutterTaps is under 2, or the page's shutter is off",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:913"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "tier"
+   ]
+  },
+  {
+   "name": "shutterStateKey",
+   "decides": "the blur is cut across a change of piece, chart, half-plane angle, size or zoom (a zoom drift under 0.12 with an exact step is let through)",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:921"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "chart"
+   ]
+  },
+  {
+   "name": "shutterTaps",
+   "decides": "how many taps this frame's blur has, by how far the picture moved",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:994"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "frame-state"
+   ]
+  },
+  {
+   "name": "shutterTapsMax",
+   "decides": "the most taps of the fluid's shutter by device, under the fast shutter",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:993"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "device"
+   ],
+   "valuesByClass": {
+    "fluid-loop.js:993": {
+     "phone": 6,
+     "tablet": 8,
+     "desktop": 8,
+     "desktop_high": 8
+    }
+   }
+  },
+  {
+   "name": "shutterTapsMost",
+   "decides": "the most taps of the fluid's shutter: a governor of its own, which lowers them when shuttered frames come late and gives them back slowly",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:898"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "frame-state"
+   ]
+  },
+  {
+   "name": "sparksOn",
+   "decides": "no sparks from the jets at the lowest level",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:830"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "tier"
+   ],
+   "valuesByClass": {
+    "fluid-loop.js:830": {
+     "tier0": "on",
+     "tier1": "on",
+     "tier2": "off"
+    }
+   }
+  },
+  {
+   "name": "speckRadius",
+   "decides": "a speck is half as large in the Klein disc, which magnifies the middle by two",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:745"
+   ],
+   "natures": [
+    "geometry"
+   ],
+   "axes": [
+    "chart"
+   ]
+  },
+  {
+   "name": "specksOn",
+   "decides": "the specks: in the Jets only, and none at the lowest level",
+   "scope": "frame",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:740"
+   ],
+   "natures": [
+    "policy"
+   ],
+   "axes": [
+    "tier"
+   ],
+   "valuesByClass": {
+    "fluid-loop.js:740": {
+     "tier0": "on",
+     "tier1": "on",
+     "tier2": "off"
+    }
+   }
+  },
+  {
+   "name": "stopGlideOnEnter",
+   "decides": "the picture's glide is stopped when the Fluid print comes up, not the Jets",
+   "scope": "event",
+   "sites": 1,
+   "lines": [
+    "src/fluid-loop.js:1224"
+   ],
+   "natures": [
+    "ui"
+   ],
+   "axes": [
+    "print"
+   ]
+  }
+ ],
+ "notes": {
+  "readAt": "main at df5c945, Sun 13 Dec 2026; nothing was run but these two scripts (no test, no build, no browser)",
+  "census": {
+   "hits": {
+    "print": 9,
+    "device": 60,
+    "chart": 4
+   },
+   "hitsOnDecisionLines": 59,
+   "hitsOnPlumbingLines": 14,
+   "byFile": {
+    "src/fluid-hyp-zoom-gl.js": {
+     "device": 20
+    },
+    "src/fluid-zoom-gl.js": {
+     "device": 3
+    },
+    "src/fluid-zoom-core.js": {},
+    "src/fluid-cusp-gl.js": {
+     "device": 11
+    },
+    "src/fluid-gl-cusps.js": {
+     "device": 2
+    },
+    "src/fluid-bloom-gl.js": {
+     "device": 6
+    },
+    "src/fluid-gl-programs.js": {
+     "device": 12
+    },
+    "src/fluid-loop.js": {
+     "device": 6,
+     "print": 9,
+     "chart": 4
+    },
+    "src/fluid-gl-ink.js": {},
+    "src/fluid-sparks-gl.js": {}
+   }
+  },
+  "countsByAxis": {
+   "device": 34,
+   "capability": 3,
+   "surface": 1,
+   "chart": 12,
+   "touch": 3,
+   "view": 1,
+   "motion": 4,
+   "print": 27,
+   "tier": 5,
+   "frame-state": 2
+  },
+  "countsByNature": {
+   "policy": 60,
+   "capability": 4,
+   "geometry": 20,
+   "ui": 8
+  },
+  "countsByWhen": {
+   "load": 19,
+   "frame": 51,
+   "view": 7,
+   "event": 15
+  },
+  "countsByFile": {
+   "src/fluid-hyp-zoom-gl.js": 17,
+   "src/fluid-zoom-gl.js": 3,
+   "src/fluid-zoom-core.js": 1,
+   "src/fluid-cusp-gl.js": 3,
+   "src/fluid-gl-cusps.js": 7,
+   "src/fluid-bloom-gl.js": 5,
+   "src/fluid-gl-programs.js": 10,
+   "src/fluid-loop.js": 46
+  },
+  "axes": "by: print, chart, device are the census's three; tier (the governor's level, or a knob it sets), touch (isTouch or a moving finger), motion, frame-state, view, surface and capability are the same kind of decision that the census does not count",
+  "uncountedByCensus": [
+   "fluid-loop.js asks the print as deps.getPrintKind() === or !== a name (11 lines), as k === 'fluid' || k === 'jets', and through isWaves(), isFluidPrint(), isJetsOn(), pencilHere() (47 mentions, their definitions among them): none matches the print pattern, which needs a lower-case print or kind just before the comparison",
+   "deps.getChartKind() === 'klein' (fluid-loop.js:745), chartId === 1 and === 2 (fluid-gl-cusps.js, five lines) and isUhp (fluid-hyp-zoom-gl.js three lines, fluid-gl-programs.js one) are chart decisions the chart pattern does not see",
+   "desktop_igpu is not among the device words; isTouch, tier, devicePixelRatio and maxTouchPoints are not counted"
+  ],
+  "surfaceKindBranches": {
+   "what": "branches on the surface's kind (E, H, S), which the census does not count and this inventory does not analyse: the mathematics of each kind, by necessity",
+   "lines": {
+    "src/fluid-hyp-zoom-gl.js": [
+     739,
+     772
+    ],
+    "src/fluid-zoom-gl.js": [
+     551,
+     574
+    ],
+    "src/fluid-cusp-gl.js": [
+     711,
+     790,
+     813
+    ],
+    "src/fluid-gl-programs.js": [
+     69,
+     77
+    ],
+    "src/fluid-loop.js": [
+     78,
+     81,
+     83,
+     99,
+     103,
+     121,
+     130,
+     138,
+     159,
+     160,
+     460,
+     551,
+     553,
+     590,
+     681,
+     745,
+     761,
+     787,
+     813,
+     841,
+     875,
+     876,
+     877,
+     932,
+     951,
+     962,
+     964,
+     971,
+     1275,
+     1279,
+     1280,
+     1532,
+     1538,
+     1576,
+     1636,
+     1637,
+     1641
+    ],
+    "src/fluid-gl-ink.js": [
+     293,
+     294,
+     325,
+     343
+    ],
+    "src/fluid-sparks-gl.js": [
+     142,
+     152,
+     270,
+     288,
+     539
+    ]
+   },
+   "policyAmongThem": [
+    "fluid-loop.js:384 no seep on a rosette or a funnel",
+    "fluid-loop.js:78 and fluid-sparks-gl.js:142, 539 no specks and no sparks on a sphere",
+    "fluid-loop.js:841 a smaller starter splat on a small hyperbolic piece"
+   ]
+  },
+  "deadOrContradictory": [
+   "fluid-cusp-gl.js:924 const seepRateStep = 0.0: the cusps never seep. seepRate (527, set at 700 from the Jets' engine numbers) is never read, the branch 962 to 969 never runs, CUSP_SEEP_DYE_FS (485) is compiled and never used, and uSeepRate is 0 at both of its calls (951, 956). Whether the cusps were meant to stop seeping the code does not say.",
+   "fluid-loop.js:993 the tablet branch of fastCap is Math.min(cap, 8) where cap is never over 8: it changes nothing, and isTabletGl (319) has no other reader.",
+   "Three rules for a tablet: isTabletHigh in fluid-hyp-zoom-gl.js:499 (made again by its caller, fluid-gl.js:1231, as isTouch or tablet_high), !isPhone && isTouch in fluid-bloom-gl.js, isTabletGl in fluid-loop.js:319 (with maxTouchPoints). A touch laptop is a tablet to the third and a desktop to the others.",
+   "Sizes that disagree between the two zoom windows with no reason given: ink grid on a phone 512 (hyperbolic) and 1024 (Euclidean); on a tablet 768 and 1024; velocity grid on a tablet 144 and 256; pressure iterations 8/10 and 6/8.",
+   "fluid-gl-programs.js:41: a strong desktop at level 1 or 2 has 1.0 Mpx, less than a middling phone (1.45 at every level) and less than a tablet at level 1 (3.25). Either meant, as a hard fall for a desktop that has shown it cannot keep up, or the rows were never set beside each other.",
+   "MAX_FOLD_STEPS = isPhone ? 28 : 40 in fluid-hyp-zoom-gl.js:504 and in fluid-gl.js:96; POWERVR_D_RE in fluid-gl-programs.js:35 and governor.js:15; the caller's simRes: 144 and the default 144 at fluid-hyp-zoom-gl.js:500.",
+   "fluid-hyp-zoom-gl.js:848 tests !isPhone beside BASE_DYE_RES > 1536, which only desktop_high has.",
+   "fluid-loop.js:1141 the half-rate step and 913 the shutter off under 2 taps: no level of the governor sets those knob values, so both paths run from an address only.",
+   "fluid-loop.js:830 carries a level decision by writing JET_TUNE.sparkOff, a field of a shared module object, every frame; 1265 and 740 ask the same tier test again for the pencil's sparks and the specks.",
+   "The header of fluid-loop.js says 'policy-free quality knobs'; the file holds the shutter's own governor (895 to 910), the motion envelope with its thresholds (1103 to 1123) and three tests of the level."
+  ],
+  "plainTables": [
+   "deviceProfile by class (phone, tablet, desktop, desktop_high): childSimRes{E,H}, childDyeRes{E,H}, childPressureItersMax{E,H}, maxFoldSteps, hypAnchorRes, cuspSimSize, cuspDyeSize, cuspPressureItersMax, bloomMip0Max, shutterTapsMax, dprCap: all read once, all plain values",
+   "maxRenderArea by GPU class and level, with the PowerVR D row: already a pure function, only its home is wrong",
+   "by level alone: specksOn, sparksOn, brushSparksOn (off at level 2)",
+   "by print: engineChoice, engineTuning, startBurst, jetSetBuild, pencilHere, pencilWidth, pencilLook, pencilMode default, inkPick, seedHeadStart: one row for each of fluid, jets, ripples"
+  ],
+  "rulesThatNeedTheFramesState": [
+   "cuspCadence and cuspPacing (device, touch, motion, play, paint, GPU heat, visibility, slider)",
+   "bloomLevels (device, motion, output pixels)",
+   "hypDeepRestDyeRes, hypDyeResCap, hypAnchorCadence, hypCoarseSplat, hypKeepGrid, hypWindowShrink (device or chart with zoom, stillness, walls, the level's iterations)",
+   "shutterTaps, shutterTapsMost (px moved, late frames), motionAlpha and the frame motion flags",
+   "the shutter's travel by chart (geometry: stays by case, but could be one function per chart)"
+  ]
+ }
+}

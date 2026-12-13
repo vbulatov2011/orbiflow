@@ -1,0 +1,781 @@
+{
+ "part": "Found by the sweeps",
+ "file": "scratchpad/takeout/sweeps.json",
+ "readAt": "main df5c945, Sun 13 Dec 2026",
+ "items": [
+  {
+   "id": "sw-01",
+   "title": "One trackball for the 3D views: Zip's drag, catch and fling code moves to turn.js",
+   "kind": "merge",
+   "where": "src/zipview.js:110-150, 183-260; src/gl3.js:1838-1957; src/vendor/zipper/render3d.js:2764-2774; src/vendor/zipper/stage.js:104",
+   "files": [
+    "src/zipview.js",
+    "src/turn.js",
+    "src/gl3.js",
+    "src/vendor/zipper/render3d.js",
+    "src/vendor/zipper/stage.js"
+   ],
+   "lines": 40,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Read today: zipview.js keeps the copy that receives pointers (turnTarget listeners at 185-255); render3d.js still listens on the canvas unconditionally (listen() at 2764-2774) and stage.js:104 still makes turning.js, so a move in Zip runs three handlers. Keep zipview's copy as attachTrackball(target, { getView, setView, render, onIdle, still }) in turn.js. Unfold's copy is not a second user: see sw-01b.",
+   "risk": "Feel of the turn and the fling in Zip and on the figure. Skipping the vendored listeners (input:false) changes which handler sets the view: check Zip turn, pinch and wheel frames, test/3d-inertia-pick.test.js, test/turn.test.js, the ratchet sections on Zip it up."
+  },
+  {
+   "id": "sw-01b",
+   "title": "Unfold's own trackball and fling never receive a pointer",
+   "kind": "delete",
+   "where": "src/unfoldview.js:98-103, 114-148, 517-585 (and the stopSpin calls at 367, 434, 625-626, 672-673; imports at 10-11)",
+   "files": [
+    "src/unfoldview.js"
+   ],
+   "lines": 110,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "src/page.css:836 `.unfview > canvas, .unfview > .labels { pointer-events: none; }` is unconditional and #unfc is a direct child of #unfview (page.template.html:110-111), so the pointerdown/move/up listeners on els.canvas (518-583) cannot fire; startSpin is called only from them (579). The file says so itself (104, 586: \"every pointer is the Surface's own\"). No test builds createUnfoldView; tools/check.mjs only reads #unfc (21335 presses at its place, which lands on #c3). pictureDue stays used at 448 and 469, so test/pacer-beats.test.js keeps passing.",
+   "risk": "Belongs also to the part on Unfold and Zip: one agent should take it. A script that dispatches synthetic pointer events on #unfc would still reach the code; none exists in tools or test."
+  },
+  {
+   "id": "sw-02",
+   "title": "E_CHART_SHUT_FS copies DISPLAY_E_FS: 158 identical lines",
+   "kind": "merge",
+   "where": "src/fluid-gl-render.js:62-313; src/fluid-shaders-display.js:1101-1400; src/waves-gl.js:253-300, 503-527; src/domain-gl.js:384-432",
+   "files": [
+    "src/fluid-gl-render.js",
+    "src/fluid-shaders-display.js",
+    "src/waves-gl.js",
+    "src/domain-gl.js"
+   ],
+   "lines": 125,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "common.mjs on the two template strings today: 158 identical lines, 128 of them 14 characters or longer. Keep the text of DISPLAY_E_FS in fluid-shaders-display.js and export it in blocks (E_DISPLAY_UNIFORMS_GLSL, E_SEAM_FOLD_GLSL, E_CHART_UNPROJECT_GLSL); the shutter composes them. waves-gl and domain-gl repeat the uRiemannT unprojection too.",
+   "risk": "Shader text changes: the Euclidean charts, still and moving, must give the same pixels (ratchet sections on the Euclidean chart, test/euclid-gl.test.js, the tests that read FLUID_SHADERS text). Do fluid-gl-render first, waves-gl and domain-gl apart."
+  },
+  {
+   "id": "sw-03",
+   "title": "Two rules for the fling velocity: the Pattern's own and turn.js",
+   "kind": "merge",
+   "where": "src/pattern-gestures.js:38-39, 431-482; src/turn.js:136-155; src/gl3.js:1853, 1930-1957",
+   "files": [
+    "src/pattern-gestures.js",
+    "src/turn.js",
+    "src/gl3.js"
+   ],
+   "lines": 30,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Read today: pattern-gestures fling() repeats the 90 ms window, the dt < 4 guard and releaseKeep of turn.js flingVelocity, then adds a 35 ms tail rule and lockY; turn.js adds the pen rule (stepFloor 12, penThrowFrom) that the Pattern lacks. gl3.js:1853 renames the SPIN_* constants to RUN_* and 1938-1957 repeats createSpinStepper's decay. Keep turn.js flingVelocity, with tailMs, lockY and max as options.",
+   "risk": "The two rules differ on purpose in two places (tail whip on the Pattern, pen rule in 3D): each caller must pass its own, or the feel changes. test/pattern-gestures.test.js and test/turn.test.js; a flick on each chart. Low gain: do it last, or leave."
+  },
+  {
+   "id": "sw-04",
+   "title": "hyp.js tidyInto is unused and not bit-exact; fluid-domain keeps the exact copy and a second invInto",
+   "kind": "merge",
+   "where": "src/hyp.js:291-308; src/fluid-domain.js:43-61, 129-134; src/tree.js:3-4",
+   "files": [
+    "src/hyp.js",
+    "src/fluid-domain.js",
+    "src/tree.js"
+   ],
+   "lines": 25,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "refs.mjs: tidyInto is named in hyp.js (definition) and tree.js (import) only; tidyExactInto and invertO21Into only in fluid-domain.js (3 each). The two tidy bodies differ in one line (pq = m8*m8 - m2*m2 - m5*m5 against -(m2*m2 + m5*m5 - m8*m8)); invertO21Into is invInto (hyp.js:59) word for word. Keep fluid-domain's body under the name hyp.js tidyInto; drop tree.js's unused imports tidyInto and glue.",
+   "risk": "None for the page if the exact body is the one kept (LESSONS 4). The audit lists this twice (rows 4 and 12)."
+  },
+  {
+   "id": "sw-05",
+   "title": "The three zoom modules repeat setTuning and the splat-batch skeleton",
+   "kind": "merge",
+   "where": "src/fluid-zoom-gl.js:494-497, 505-572; src/fluid-hyp-zoom-gl.js:653-656, 667-760; src/fluid-sphere-zoom-gl.js:595-598, 608-680; src/fluid-zoom-core.js:557-569",
+   "files": [
+    "src/fluid-zoom-gl.js",
+    "src/fluid-hyp-zoom-gl.js",
+    "src/fluid-sphere-zoom-gl.js",
+    "src/fluid-zoom-core.js"
+   ],
+   "lines": 12,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Read today: the three setTuning wrappers are identical (4 lines each) and exist only to copy t.multiscale into a local; fluid-zoom-core.js:567 already keeps st.multiscale. The applySplatBatch bodies share the count/flush frame but bind different uniforms and chunk limits (16 packets in E; copies and packets in H).",
+   "risk": "Take setTuning now (read st.multiscale). The skeleton is worth sharing only after the word on multiscale (sw-15): with it retired, half of each flush goes anyway."
+  },
+  {
+   "id": "sw-06",
+   "title": "Small helpers repeated: chart= parser, readRealNow, readLocationPart, GL finish",
+   "kind": "merge",
+   "where": "src/chart.js:29-41; src/sphere-chart.js:127-139; src/euclid-chart.js:98; src/perf.js:6, 12; src/fluid-loop.js:91; src/loop.js:172; src/governor.js:43; src/page.js:408; src/gl3.js:482",
+   "files": [
+    "src/chart.js",
+    "src/sphere-chart.js",
+    "src/euclid-chart.js",
+    "src/perf.js",
+    "src/fluid-loop.js",
+    "src/loop.js",
+    "src/governor.js",
+    "src/page.js",
+    "src/gl3.js"
+   ],
+   "lines": 35,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "grep today: readRealNow is defined in perf.js:6, fluid-loop.js:91 and loop.js:172; readLocationPart in perf.js:12 and governor.js:43; chartOf and sphereChartOf share 10 of 12 lines. Shared: chartParamOf(text) beside chartOf; export readRealNow and readLocationPart from perf.js.",
+   "risk": "Low. perf.finishGl (perf.js:129) is a different variant (optional readback): do not fold the page's and gl3's into it without keeping their framebuffer restore."
+  },
+  {
+   "id": "sw-07",
+   "title": "roll.js ships the figure-8 Klein fold no group uses; crosscap.js a round-2 timing no caller asks for",
+   "kind": "delete",
+   "where": "src/vendor/folding/folds/roll.js:158-160, 209-212, 248, 263-295, 722-919, 923; src/vendor/folding/folds/crosscap.js:184-194, 550-553, 609",
+   "files": [
+    "src/vendor/folding/folds/roll.js",
+    "src/vendor/folding/folds/crosscap.js",
+    "src/vendor/folding/folds/index.js"
+   ],
+   "lines": 255,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "folds/index.js:60 sends klein to createBottle; roll.js MAKERS.klein is reached only through createRoll, which index.js calls for torus, cylinder and mobius. refs.mjs: kleinFold, figure8, besselJ, J01, NS8, STAGE, rollSchedule are named in roll.js alone, TIMES_ROUND2 and round2* in crosscap.js alone; no test or tool names them. The one caller, unfold.js:121, passes { anchor, recut, tune } and never timing. kleinFold and TIMES_ROUND2 are in today's unminified bundle (2 and 3 mentions). Keep TUNE.klein.density: rollDensity reads it for xx.",
+   "risk": "None to the page. The audit measured 5.5 KB minified. Rewrite the headers of roll.js:1-6, 36-40 and index.js:25-32, 60 in the same change."
+  },
+  {
+   "id": "sw-08",
+   "title": "vendor/motion/ideal.js: 26 bindings nothing reaches, 545 of 858 lines",
+   "kind": "delete",
+   "where": "src/vendor/motion/ideal.js:5-7, 9, 11, 29-32, 42-45, 81-88, 94, 114-129, 147-165, 168-220, 242-662, 750-797",
+   "files": [
+    "src/vendor/motion/ideal.js"
+   ],
+   "lines": 545,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "Only pattern-gl.js:10 and pattern-ext.js:58-61 import from it: isIdealPt, toDiscAny, pointTowardIdeal, psuFrameAny, footOnAny, domainAreaH, designIdeal, parabolicJumpDisc, maxCuspDepthDisc. dead3.mjs (liveness through resolved imports, tests and tools as roots) leaves 26 top-level bindings unreached; with them gone the imports geometry, mul, I3, census, nameOf, frac, fadd, fsub, fval and PRICE have no user (ideal-live.mjs). None of analyseIdeal, bindIdeal, canonicalIdeal, parseIdeal, makeDomainIdeal, psuFitEdge is in the bundle.",
+   "risk": "None to the page: esbuild already drops them. The local psuNorm, psuInv, psuMul, psuRot, psuBoostFrom0 and boostTo0 stay (they copy vendor/psu.js: sw-34)."
+  },
+  {
+   "id": "sw-09",
+   "title": "Re-exported names nobody imports through the re-export: 47 certain of 199, up to 82",
+   "kind": "delete",
+   "where": "src/fluid-gl-programs.js:4-24; src/model.js:42-48; src/vendor/folding/groups.js:198; src/pattern.js; src/chain-gl.js:31; src/fluid-sphere-gl.js; src/vendor/zipper/zipper/view.js; src/gl-utils.js:82-93, 138-140",
+   "files": [
+    "src/fluid-gl-programs.js",
+    "src/model.js",
+    "src/vendor/folding/groups.js",
+    "src/pattern.js",
+    "src/chain-gl.js",
+    "src/fluid-sphere-gl.js",
+    "src/fluid-sphere-shaders.js",
+    "src/fluid-zoom-core.js",
+    "src/skip-log.js",
+    "src/unfold-hyp.js",
+    "src/unfold.js",
+    "src/vendor/zipper/zipper/view.js",
+    "src/gl-utils.js"
+   ],
+   "lines": 45,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "dead3.mjs: 199 names are re-exported in src; 47 have no importer by that path when a test's `await import()` is read generously, 82 when it is not (the audit said 74). Certain: fluid-gl-programs.js 14 gl-utils names and det3 (its importers take packHypWallBuf, applyMat3H, toColMajor3, invO21Mul, fillFlowTapMatsH, uhpFlowTravelPx, DEFAULT_E_SYMS, detectDevice, resolveMaxRenderArea, buildFallbackBurst, POWERVR_D_RE and nothing else); model.js FRIEZE_INFO, WALLPAPER_INFO, wallpaperOf, costOf, chiOf, LETTERS; groups.js 8 geom names; pattern.js BAND, SOFT, around. gl-utils compileShader and createProgram have no import line anywhere (grep \"import.*compileShader|createProgram\": nothing).",
+   "risk": "None to the page. For the 35 uncertain names read the test that loads the module by `await import()` before deleting; `node --test` says the rest."
+  },
+  {
+   "id": "sw-10",
+   "title": "Other vendored bindings nothing reaches: 82 in 29 files, about 630 lines",
+   "kind": "delete",
+   "where": "src/vendor/folding/shapes.js:602-673, 935-1081; src/vendor/folding/pattern.js:82, 89, 103-117, 545-550, 582, 595-671; src/vendor/sym/domains.js:88-177; src/vendor/zipper/geo/layouts.js:29-66, 144-148; src/vendor/motion/pattern-ext.js:94-116, 192-211; src/vendor/folding/hyperbolic/print.js:237-269; src/vendor/psu.js:57, 64-66, 71-82; and 22 more files",
+   "files": [
+    "src/vendor/folding/shapes.js",
+    "src/vendor/folding/pattern.js",
+    "src/vendor/sym/domains.js",
+    "src/vendor/zipper/geo/layouts.js",
+    "src/vendor/motion/pattern-ext.js",
+    "src/vendor/folding/hyperbolic/print.js",
+    "src/vendor/zipper/geo/features.js",
+    "src/vendor/psu.js",
+    "src/vendor/folding/sdf.js",
+    "src/vendor/folding/replicate.js",
+    "src/vendor/folding/geom.js",
+    "src/vendor/folding/groups.js",
+    "src/vendor/folding/palette.js",
+    "src/vendor/folding/hyperbolic/h3.js",
+    "src/vendor/motion/motion-60hz.js",
+    "src/vendor/folding/mesh.js",
+    "src/vendor/zipper/render3d.js",
+    "src/vendor/zipper/zipper/engine.js",
+    "src/vendor/folding/hyperbolic/tiling.js",
+    "src/vendor/zipper/zipper/moves.js",
+    "src/vendor/zipper/turning.js",
+    "src/vendor/zipper/zipper/view.js",
+    "src/vendor/folding/timeline.js",
+    "src/vendor/folding/folds/index.js",
+    "src/vendor/zipper/geo/vec.js",
+    "src/vendor/sym/pairs.js",
+    "src/vendor/folding/hyperbolic/orbifolds.js",
+    "src/vendor/sym/orbifold.js"
+   ],
+   "lines": 630,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "dead3.mjs, vendor files without ideal.js and roll.js: 82 bindings, 632 lines, each unreached from page.js, geo-worker.js, every test and every tool; the list with line spans is takeout/dead-all.json. Largest: shapes.js fillShapes, simplifiedPolys, thinParts, parabolas, distanceTransform, measureShapes; pattern.js fillPrint (77 lines), registerPattern, allPatterns; domains.js regular, canonical and five more; layouts.js flatPatch; print.js darkShare. Sampled names (fillPrint, thinParts, measureShapes, registerPattern, flatPatch, darkShare, psuAxisOfTrans) are absent from the bundle. The scan is a lower bound: render3d.js sdfTone and sdfFootprint (JS twins, 680-707) are also imported nowhere, and it kept them because the GLSL beside them uses the same names.",
+   "risk": "None to the page. LESSONS 7: the copies and their originals have parted, so nothing is lost for a sync. One commit per folder, `node --test` after each."
+  },
+  {
+   "id": "sw-11",
+   "title": "Unfold's marks API lives only in its tests",
+   "kind": "delete-with-tests",
+   "where": "src/unfold.js:41-44, 329-340, 473-485",
+   "files": [
+    "src/unfold.js",
+    "test/unfold.test.js",
+    "test/unfold-hyp.test.js",
+    "test/unfold-sph.test.js"
+   ],
+   "lines": 29,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "dead3.mjs: unfoldMarkers, tilingMarkers and tagOf are reached only from test/unfold.test.js (11 mentions), unfold-hyp.test.js (4) and unfold-sph.test.js (4); PATTERN_LABELS, ZWSP and PATTERN_TAG only through them. unfoldview.js:659 calls R.setMarkers([]) and nothing else. PATTERN_LABELS (Object.freeze) is in the bundle once, as a side effect.",
+   "risk": "If the marks are meant to come back this is his to decide: ask before deleting the tests. The marks the view does draw (unfoldview.js:190-224) are another thing and stay."
+  },
+  {
+   "id": "sw-12",
+   "title": "hyp.js tidyInto dead and not bit-exact (the audit's second row for it)",
+   "kind": "merge",
+   "where": "src/hyp.js:291-308; src/fluid-domain.js:43-61",
+   "files": [
+    "src/hyp.js",
+    "src/fluid-domain.js",
+    "src/tree.js"
+   ],
+   "lines": 0,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "The same finding as sw-04; its lines are counted there. fluid-domain.js also imports in three places (5-14, 76-78, 93-94): move them to the top in that change.",
+   "risk": "As sw-04."
+  },
+  {
+   "id": "sw-13",
+   "title": "16 one-line wrappers round the perf and loop singletons that nobody imports",
+   "kind": "delete",
+   "where": "src/perf.js:576-588; src/loop.js:749-751",
+   "files": [
+    "src/perf.js",
+    "src/loop.js"
+   ],
+   "lines": 16,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "Every import of perf.js today takes perf, playTrace, createDomTraceDrivers, createPerf, DEFAULT_RING, parsePerfConfig or summarizeValues (grep \"perf.js\"); the two tools that load it as /__perf.js use mod.playTrace and mod.createDomTraceDrivers only (stepped-cost.mjs:531-532, bench-safari.mjs:654-655, 792-793). Imports of loop.js take loop, request, later, cancelLater, pictureDue, onPacerReset, attachFastStepUpPacer, createFrameLoop, DEFAULT_SLACK_BUDGET_MS: never registerStage, unregisterStage, getSharedPacer.",
+   "risk": "None: pure arrows, already dropped by esbuild."
+  },
+  {
+   "id": "sw-14",
+   "title": "Lint leftovers: 37 unused imports in 20 files, three scratch arrays never read",
+   "kind": "delete",
+   "where": "src/model.js:13-40 (10 names); src/collars-h.js:5 (4); src/tree.js:3-4, 1286-1288; src/fluid-gl.js; src/gl3.js:19; src/pants.js; and 14 more files",
+   "files": [
+    "src/model.js",
+    "src/collars-h.js",
+    "src/tree.js",
+    "src/fluid-gl.js",
+    "src/gl3.js",
+    "src/pants.js",
+    "src/carve.js",
+    "src/euclid-draw.js",
+    "src/euclidean.js",
+    "src/fluid-shaders-display.js",
+    "src/fluid-shaders-sim.js",
+    "src/page-loop.js",
+    "src/page-ui-input.js",
+    "src/pattern.js",
+    "src/sphere-draw.js",
+    "src/unfold.js",
+    "src/vendor/folding/hyperbolic/tiling.js",
+    "src/vendor/motion/ideal.js",
+    "src/vendor/motion/pattern-ext.js",
+    "src/vendor/zipper/geo/features.js"
+   ],
+   "lines": 20,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "unused-imports.mjs (an imported name the file never mentions again, comments stripped): 37 in 20 files, 5 of them vendored; the audit had 39 in 22. tree.js:1286-1288 _mca, _mc, _v3 are allocated in createIncrementalTiler and never read (grep: the three definitions only).",
+   "risk": "The other three counts of the row (12 injected dependencies never read, 79 trailing parameters, unused locals in the fluid render paths) were not counted again: no linter is installed. Leave those until one runs locally."
+  },
+  {
+   "id": "sw-15",
+   "title": "Flags and address words: two flags defined in 2-3 places; multiscale and the gate words are his to decide",
+   "kind": "leave",
+   "where": "src/fluid-gl.js:75-76; src/fluid-cusp-gl.js:25-26; src/fluid-sphere-gl.js:35; src/gl3.js:36, 1602; src/fluid-quality.js:535; src/page-api.js:104; src/vendor/motion/motion-60hz.js:227-236",
+   "files": [
+    "src/fluid-gl.js",
+    "src/fluid-cusp-gl.js",
+    "src/fluid-sphere-gl.js",
+    "src/gl3.js",
+    "src/fluid-hyp-zoom-gl.js",
+    "src/fluid-zoom-gl.js",
+    "src/fluid-sphere-zoom-gl.js",
+    "src/vendor/motion/motion-60hz.js"
+   ],
+   "lines": 3,
+   "ships": true,
+   "changesBehaviour": true,
+   "proof": "grep defineFlag: fluid.fusePasses is defined three times with the same words, fluid.batchSplat twice: those 3 lines can go now (define once, in fluid-gl.js). The multiscale path is reachable: orbiflow.fluid.multiscale(true) (page-api.js:104), and tools/check.mjs, tools/jerk-daily and five tests name it. mrate, mgate, rate and gate are read from the address (motion-60hz.js:227, 236). gl3.fastSliderMesh is never set off in any test.",
+   "risk": "Retiring multiscale (about 60 lines, a compiled program, a 512 px target and a wait in the hyperbolic zoom child) and the address words changes what an address or his console can do: put it under \"His to decide\" first. His note on record: \"replace multiscale checkbox (should be fixed to off by default)\" (page-ui-input.js:791)."
+  },
+  {
+   "id": "sw-16",
+   "title": "A note he can read and several comments name files that are not here",
+   "kind": "leave",
+   "where": "src/vsync.js:903; src/screen.js:1; src/vendor/motion/motion-60hz.js:2; src/vendor/folding/**: \"src/folds/…\" in 11 headers",
+   "files": [
+    "src/vsync.js",
+    "src/screen.js",
+    "src/vendor/motion/motion-60hz.js"
+   ],
+   "lines": 0,
+   "ships": true,
+   "changesBehaviour": true,
+   "proof": "grep today: vsync.js:903 still tells the reader to run node tools/frame-truth/present-live.mjs; ls tools has no frame-truth. The vendored headers name the originals' paths (src/folds/hinge.js and so on).",
+   "risk": "Not a take-out: a sentence to reword, and it is a sentence the page shows (sync=screen), so the words are a change of the page. One line in each vendored header saying the paths are the originals' (LESSONS 7) is enough."
+  },
+  {
+   "id": "sw-17",
+   "title": "Six stepped virtual clocks and three virtual 120 Hz pacers in the tools",
+   "kind": "merge",
+   "where": "tools/lib/stepped-page.mjs:18-170; tools/lib/frames.mjs:35; tools/perf/stepped-cost.mjs:293-420; tools/perf/bench-safari.mjs:255-372; tools/perf/ghosting-metric.mjs:488; tools/perf/motion-naturalness.mjs:779-783",
+   "files": [
+    "tools/lib/stepped-page.mjs",
+    "tools/lib/frames.mjs",
+    "tools/perf/stepped-cost.mjs",
+    "tools/perf/bench-safari.mjs",
+    "tools/perf/ghosting-metric.mjs",
+    "tools/perf/motion-naturalness.mjs",
+    "tools/jitter-120hz-check.mjs",
+    "test/motion-naturalness.test.js"
+   ],
+   "lines": 350,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "grep \"performance.now = () => now\": six files today (the audit counted five). tools/lib/stepped-page.mjs is the shared one (used by check.mjs and frame-passes.mjs); keep it and give it the options the others need (timeline, cssAnimations, preserveDrawingBuffer, a string form for Safari).",
+   "risk": "Tools only. stepped-cost and bench-safari advance an interval's due time before setting now: keep that as an option or their ledger numbers shift. Run each tool once before and after on the mini."
+  },
+  {
+   "id": "sw-18",
+   "title": "bench-ios.mjs copies probe.mjs's summarizeSubsystems and detectBackend, drifted",
+   "kind": "merge",
+   "where": "tools/perf/bench-ios.mjs:691-730; tools/perf/probe.mjs:322-355, 700",
+   "files": [
+    "tools/perf/bench-ios.mjs",
+    "tools/perf/probe.mjs"
+   ],
+   "lines": 40,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "grep: both files define both functions; bench-ios's detectBackend takes flags (708) and probe's does not (342). Keep bench-ios's, export it from probe.mjs.",
+   "risk": "Tools only; the backend label of six WebGL2 scenarios changes on desktop and Android reports (it becomes right). bench-ios needs an iPad to run: say \"not tried\" for it."
+  },
+  {
+   "id": "sw-19",
+   "title": "Three PNG decoders, three Paeth predictors, a test-only encoder beside tools/lib/png.mjs",
+   "kind": "merge",
+   "where": "tools/perf/stepped-cost.mjs:96-195; tools/perceptual-audit.mjs:1054-1110; tools/perf/play-all-views-gate.mjs:107-182; test/perf.test.js:80; tools/lib/png.mjs:24",
+   "files": [
+    "tools/lib/png.mjs",
+    "tools/perf/stepped-cost.mjs",
+    "tools/perceptual-audit.mjs",
+    "tools/perf/play-all-views-gate.mjs",
+    "test/perf.test.js"
+   ],
+   "lines": 170,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "grep decodePng|paeth: decodePng in stepped-cost.mjs:107 and play-all-views-gate.mjs:107, decodePngRgba in perceptual-audit.mjs:1064; png.mjs only encodes grey. Keep stepped-cost's decodePng and comparePngBuffers, moved to tools/lib/png.mjs.",
+   "risk": "Tools and one test. Colour types and bit depths each decoder accepts differ: test/perf.test.js covers stepped-cost's."
+  },
+  {
+   "id": "sw-20",
+   "title": "test/fidelity.test.js runs one 92-line test twice",
+   "kind": "delete",
+   "where": "test/fidelity.test.js:1451-1542 (the copy of 507-598)",
+   "files": [
+    "test/fidelity.test.js"
+   ],
+   "lines": 92,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "samerange.mjs: 92 of 92 lines identical between 507.. and 1451..; the next test starts at 599 and at 1543. It is the only test name that occurs twice in the file.",
+   "risk": "None."
+  },
+  {
+   "id": "sw-21",
+   "title": "Tools and tool exports nothing references",
+   "kind": "delete",
+   "where": "tools/check-part.mjs:1-30; tools/perf/scenarios.mjs:606; tools/perf/report-gen.mjs (fmtSignedDelta); tools/fluid-faithfulness.mjs (1,968 lines); tools/perf/swipe-corpus.mjs (438 lines); 9 exports in tools/jerk-daily",
+   "files": [
+    "tools/check-part.mjs",
+    "tools/perf/scenarios.mjs",
+    "tools/perf/report-gen.mjs"
+   ],
+   "lines": 34,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "grep over the repository without docs: check-part, fluid-faithfulness(.mjs) and swipe-corpus are named only inside themselves; check-part.mjs is a wrapper for `check.mjs --filter`, which ratchet.mjs now gives. tool-exports.mjs: 11 exports in tools/ are named exactly once anywhere (SCENARIO_BY_ID, buildIdOfHtml, ANDROID_READS, busyPixel9Cmd, pixel9Result, todaysLab, _test, REFUSED_TERMS, SPLITS, COUNTED_RULE, ATTENDED_RULE); fmtSignedDelta once.",
+   "risk": "Delete now: check-part.mjs, SCENARIO_BY_ID, fmtSignedDelta. Leave: the two by-hand harnesses (2,406 lines; they are commands, so \"nothing imports them\" proves nothing: his word, or a line in the README), and the nine jerk-daily exports, which are device code (DEVICE_PATHSPEC): a change there runs on no device until he approves again."
+  },
+  {
+   "id": "sw-22",
+   "title": "Dead top-level bindings in the app's own modules: 27 in 16 files",
+   "kind": "delete",
+   "where": "src/model.js:51, 116, 163, 630-634; src/tree.js:16, 420, 2452; src/wheel-route.js:76-78; src/carve.js:38, 193-197; src/sphere-draw.js:82-89; src/gl-math.js:28-33; src/gl-utils.js:82-93, 138-140; src/page.js:166, 277; src/bad.js:13; src/pane.js:9; src/describe.js:20; src/flat.js:40; src/tc-copies.js:20; src/tc-group.js:288; src/tc-kernel.js:902; src/tc-store.js:20",
+   "files": [
+    "src/model.js",
+    "src/tree.js",
+    "src/wheel-route.js",
+    "src/carve.js",
+    "src/sphere-draw.js",
+    "src/gl-math.js",
+    "src/gl-utils.js",
+    "src/page.js",
+    "src/bad.js",
+    "src/pane.js",
+    "src/describe.js",
+    "src/flat.js",
+    "src/tc-copies.js",
+    "src/tc-group.js",
+    "src/tc-kernel.js",
+    "src/tc-store.js"
+   ],
+   "lines": 65,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "dead3.mjs, app modules: CUT_INK, ordersOf, coneAt, nameOf (model.js), sameEnd, isMirrorDouble, sameView, altHeld, metaHeld, shiftHeld, standOn, nameOf (carve.js), markAngleSphereCompat, lightOut, compileShader, createProgram, NAME_REST and NOOP_GPU (page.js: page-loop.js has its own), TAU twice, gcd (describe.js), conePointFlat, dot3, permOk, tcPhaseOf, tcRev. refs.mjs shows each named at its definition only, or as another file's own local of the same name. The audit had 43: FLIP_X and others have gained users, and CHART_SAYS and its kin are gone.",
+   "risk": "Four more look dead and are not: BLOOM_FLAG, INK_TILES_FLAG, HYP_ZOOM_FLAG, SPHERE_ZOOM_FLAG are never read, but each is a defineFlag(...) call that registers the flag. Keep the call, drop only `export const NAME =`. gl-math.js lightOut is the JS twin of the GLSL in gl-utils.js:44: mend the comment at gl-utils.js:37 with it. describe.js keeps exactDeficitOf (deficitOf uses it). page.js NAME_REST and NOOP_GPU are bundled today: 2 lines of the bundle go."
+  },
+  {
+   "id": "sw-23",
+   "title": "window.orbiflow members no tool reads; window.fn and __FN_BUILD__ from the old page",
+   "kind": "leave",
+   "where": "src/page-api.js:426; src/page-fidelity.js:927; src/perf.js:442",
+   "files": [
+    "src/page-api.js",
+    "src/page-fidelity.js",
+    "src/perf.js"
+   ],
+   "lines": 2,
+   "ships": true,
+   "changesBehaviour": true,
+   "proof": "grep: tools/build.mjs stamps __ORBIFLOW_BUILD__ only, so the __FN_BUILD__ half of page-fidelity.js:927 never holds a value; perf.js:442 `|| window.fn` is the same object as window.orbiflow (page-api.js:426). No tool or test reads window.fn alone (jerk-daily/lab/m5-run.mjs:211 reads `window.orbiflow || window.fn`, for builds before the rename).",
+   "risk": "The API is also his console, and comments still teach fn.fluid.multiscale(true): which of the 15 unread members and whether window.fn stays is his to decide. The two fallbacks can go without his word (under 1 KB)."
+  },
+  {
+   "id": "sw-24",
+   "title": "src exports only tests or tools reach: 102 bindings, 748 lines",
+   "kind": "leave",
+   "where": "src/domain-gl.js:764-974 (206 lines); src/clocks.js:179-273, 690-699; src/euclid-chart.js:478-595; src/fluid-shaders-display.js:1402-1438; src/fluid-cusp-gl.js:393-412; src/hyp.js:118-249; src/chart.js:16-18, 78; list in takeout/dead-all.json",
+   "files": [
+    "src/domain-gl.js",
+    "src/clocks.js",
+    "src/euclid-chart.js",
+    "src/chart.js",
+    "src/hyp.js",
+    "src/fluid-shaders-display.js"
+   ],
+   "lines": 5,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "dead3.mjs with tests and tools as roots against the app alone: 102 bindings, 748 lines (the audit: 87, about 600). Most are oracles the tests compare the GPU against (computeHypSampleAndJacobian, 164 lines) or shader tables the tests read (FLUID_SHADERS, CUSP_SHADERS, BLOOM_SHADERS, HYP_ZOOM_SHADERS: these Object.freeze tables are in the bundle). Aliases that can go with their test lines: chart.js uhpBorelStep (= uhpBorelMotion), clampZoom and ZOOM_MAX, unfold-sph.js __test, chain-gl-shaders.js FLOW_CHART_SHADER (= FLOW_CHART_FS).",
+   "risk": "Leave the oracles: they are what the unit tests check the page against. signature.js (FRIEZES, WALLPAPERS, costOf, deficitOf, friezeOf) and kinds.js are loaded by a device run: no change there without his approval. Unfold's marks are sw-11."
+  },
+  {
+   "id": "sw-25",
+   "title": "The Kagome weave is written three times: 211 identical lines between GL and 2D",
+   "kind": "merge",
+   "where": "src/chain-gl-layers.js:400-806; src/disc-paint-2d.js:739-1197; src/euclid-draw.js:606-752",
+   "files": [
+    "src/chain-gl-layers.js",
+    "src/disc-paint-2d.js",
+    "src/euclid-draw.js"
+   ],
+   "lines": 180,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "common.mjs today: chain-gl-layers 400-806 against disc-paint-2d 740-1197: 211 identical lines, 137 of them 14 characters or longer, 103 of them 30 or longer; euclid-draw shares 43 short lines with the 2D painter (a third, simpler writing). Keep chain-gl-layers' geometry (the path that draws by default, weave.gl) as src/kagome-geom.js buildKagomeCells(weave, frame, { hyp, project, travel }); the two painters trace or pack what it returns.",
+   "risk": "Every frame of the weave: allocation in the shared builder would cost frames, so it must write into the callers' buffers. Pixels of the 2D fallback and of the projected charts must stay (ratchet sections on the weave, both backends; test/weave.test.js). The GL copy has a travel LOD the 2D one lacks: pass it as an option, do not give it to 2D in the same change."
+  },
+  {
+   "id": "sw-26",
+   "title": "Unfold's plan, tiling and eye framing copied between unfold-open and unfold-sph",
+   "kind": "merge",
+   "where": "src/unfold-open.js:613-860; src/unfold-sph.js:680-945",
+   "files": [
+    "src/unfold-open.js",
+    "src/unfold-sph.js",
+    "src/unfold-hyp.js",
+    "src/unfold.js",
+    "src/unfold-handle.js"
+   ],
+   "lines": 130,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "common.mjs today: 133 identical lines between the two ranges, 74 of them 20 characters or longer. Keep unfold-open's; shared module src/unfold-plan.js with phasesOf, tilingMesh, wordsAtPlan, eyeOverPlan.",
+   "risk": "Built when Unfold opens, not each frame: no frame cost either way. The frames of Unfold on a flat, a spherical and a hyperbolic surface, and test/unfold-open.test.js, unfold-sph.test.js, unfold-starts.test.js."
+  },
+  {
+   "id": "sw-27",
+   "title": "Seven modules poll KHR_parallel_shader_compile by hand; three more compile and link by hand",
+   "kind": "merge",
+   "where": "src/fluid-gl.js (6 poll sites); src/fluid-zoom-core.js (4); src/fluid-sphere-gl.js (4); src/fluid-bloom-gl.js (2); src/fluid-hyp-zoom-gl.js (2); src/fluid-gl-render.js (1); src/waves-gl.js (1); src/clocks-ball-gl.js:418; src/clocks-mesh-gl.js; src/clocks-shutter-gl.js; src/gl-utils.js:98-245",
+   "files": [
+    "src/gl-utils.js",
+    "src/fluid-gl.js",
+    "src/fluid-zoom-core.js",
+    "src/fluid-sphere-gl.js",
+    "src/fluid-bloom-gl.js",
+    "src/fluid-hyp-zoom-gl.js",
+    "src/fluid-gl-render.js",
+    "src/waves-gl.js",
+    "src/clocks-ball-gl.js",
+    "src/clocks-mesh-gl.js",
+    "src/clocks-shutter-gl.js"
+   ],
+   "lines": 150,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "grep COMPLETION_STATUS_KHR: 20 sites in 7 modules; gl.createShader outside gl-utils in clocks-ball-gl, clocks-mesh-gl, clocks-shutter-gl, motion-60hz, pattern-gl and render3d. Keep gl-utils' stageProgramSpec/finalizeStagedProgram as the base of createProgramWarmer(gl) { register, poll(budget), take, get, reset }.",
+   "risk": "When a program becomes ready decides the first frames after a load or a view change (a cold compile is a skip he sees): port one module per commit, and compare /agent.md skips on load for the build before and after. The GL unit tests assert on the order of mock GL calls."
+  },
+  {
+   "id": "sw-28",
+   "title": "tools/check.mjs: 28,087 lines, 2.70 MB, 215 sections in one file",
+   "kind": "split",
+   "where": "tools/check.mjs:57 (section), 1-28087",
+   "files": [
+    "tools/check.mjs"
+   ],
+   "lines": 0,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "wc today: 28,087 lines, 2,702,494 bytes (23,315 at the audit); grep -c \"^section(\": 213, and two more inside blocks. Seam: tools/check/harness.mjs (helpers, ok/emit, the shared mutable context for counts and errors, the page wiring) and tools/check/sections/<topic>.mjs registering in today's order; tools/check.mjs keeps the CLI and the runner.",
+   "risk": "Section names and check words are the keys of test/check-baseline.json and of ratchet.mjs: they must not change by a character. Prove it with a whole run saved before and after and `ratchet --log` on both (on the mini or the M5, not here). Other sessions add sections daily: split while work is paused, as now."
+  },
+  {
+   "id": "sw-29",
+   "title": "Members of factory return objects that nothing reads",
+   "kind": "delete",
+   "where": "src/geo-worker-client.js (requestFast); src/vendor/motion/ios-120hz.js (setAutoRelock, dismissBanner); src/vendor/motion/motion-60hz.js:284, 304, 506 (stopProbe, setAuto120Ready); src/page-loop.js return; src/page-views.js; src/page-cards.js",
+   "files": [
+    "src/geo-worker-client.js",
+    "src/vendor/motion/ios-120hz.js",
+    "src/vendor/motion/motion-60hz.js",
+    "src/page-loop.js",
+    "src/page-views.js",
+    "src/page-cards.js"
+   ],
+   "lines": 20,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "refs.mjs: requestFast, setAutoRelock, dismissBanner, stopProbe are each named twice, in their own file only (definition and return key); setAuto120Ready once. The count of 78 was not made again (it needs a scope-aware tool); the five sampled are still unread.",
+   "risk": "Closures ship, so these are real bytes. Do not touch the auto120 mode with them: rate=auto and mrate=auto reach it from the address (motion-60hz.js:230, 499), it runs without the 60 Hz spacing guard, and dropping or wiring it changes the page on that address: his to decide."
+  },
+  {
+   "id": "sw-30",
+   "title": "The pacer's draw decision written three times, the 60 Hz guard seven",
+   "kind": "already-done",
+   "where": "src/vendor/motion/motion-60hz.js:251-261, 413; src/loop.js:130-135, 758; src/rhythm.js",
+   "files": [
+    "src/loop.js",
+    "src/vendor/motion/motion-60hz.js",
+    "src/unfoldview.js",
+    "src/zipview.js",
+    "src/clocks-view.js"
+   ],
+   "lines": 0,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "Commit 9e61abe (Sun 13 Dec): attachFastStepUpPacer's step now calls baseStep with told (loop.js:130-135) and only says the rate; SOONEST = 0.78 stands once (motion-60hz.js:251); unfoldview, zipview, clocks-view and tc-over ask pictureDue(t) (loop.js:758). grep \"13\\.0|0\\.78\" finds no literal in any of them, and test/pacer-beats.test.js:319-336 refuses a file that counts the ms itself.",
+   "risk": "Nothing left to do. The head's \"One pacer\" is this."
+  },
+  {
+   "id": "sw-31",
+   "title": "The tap-phase hash is written 10 times in 6 files",
+   "kind": "merge",
+   "where": "src/fluid-shaders-common.js:50-53; src/sphere-gl.js:1469-1471; src/waves-gl.js:434-437; src/chain-gl-shaders.js:898, 1043, 1098; src/vendor/motion/motion-60hz.js:634, 706, 768, 789-793",
+   "files": [
+    "src/fluid-shaders-common.js",
+    "src/sphere-gl.js",
+    "src/waves-gl.js",
+    "src/chain-gl-shaders.js",
+    "src/vendor/motion/motion-60hz.js"
+   ],
+   "lines": 8,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "grep 52.9829189: one shared TAP_PHASE_GLSL and nine more copies of the same expression (uTurn in three, uJit.y in six), plus a JS twin motion-60hz.js tapPhase that nothing imports (dead3.mjs). Share the expression only: tapPhaseGLSL(turnExpr).",
+   "risk": "Leave the rules for when to jitter (uJit.x > 0.5 ? … : 0.5, 0.0 or uTapPhase; uNoJit) as they are: they were tuned for each pass, and one rule would change the look. Small gain: do it when those shaders are open for sw-33."
+  },
+  {
+   "id": "sw-32",
+   "title": "Four generation hash sets repeat hash, clear and grow",
+   "kind": "leave",
+   "where": "src/tree.js:633-700 (TileSet); src/pattern.js:623-667 (NormKeySet); src/fluid-domain-splats.js:70-127 (Seen); src/weave.js:803-830 (Feet)",
+   "files": [
+    "src/tree.js",
+    "src/pattern.js",
+    "src/fluid-domain-splats.js",
+    "src/weave.js"
+   ],
+   "lines": 0,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "grep \"0.625\": the same load limit in tree.js:639, 671, pattern.js:629, 656, fluid-domain-splats.js:76, 107, weave.js:815. NormKeySet hashes four integers, the others three; each has its own payload columns and match test.",
+   "risk": "These are the inner loops of the tile walk and of the splats. A base class with an overridden match makes the probe polymorphic, which can cost what the walk was tuned for; the gain is about 100 lines. Leave until the tile-walk kernels are merged (another part), then measure on the mini with CPU time."
+  },
+  {
+   "id": "sw-33",
+   "title": "Shared GLSL snippets declared again: worstWall, overWall, screenToQPic, the SU(1,1) flow, SRGB_LINEAR_GLSL",
+   "kind": "merge",
+   "where": "src/fluid-shaders-common.js:160-176; src/waves-gl.js:151, 190-206; src/domain-gl.js:156, 214; src/chain-gl-shaders.js:851-866; src/vendor/motion/motion-60hz.js:536, 597-612; src/fluid-shaders-display.js:583, 835",
+   "files": [
+    "src/fluid-shaders-common.js",
+    "src/waves-gl.js",
+    "src/domain-gl.js",
+    "src/chain-gl-shaders.js",
+    "src/vendor/motion/motion-60hz.js",
+    "src/fluid-shaders-display.js"
+   ],
+   "lines": 80,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "grep today: worstWallGLSL and overWallXYGLSL are exported (fluid-shaders-common.js:160, 173) and waves-gl.js:190, 204 and domain-gl.js:214 still write their own; screenToQPic is in fluid-shaders-display.js:583 and again in waves-gl.js:151; labExp and labApply in chain-gl-shaders.js:851-866 and motion-60hz.js:597-612, flowExpH in fluid-shaders-display.js:835.",
+   "risk": "Shader text: compare each pair before folding (a wall tolerance that differs on purpose stays, LESSONS 4), and check the Ripples, the domain bake and the chain layers by their ratchet sections. Tests that read shader text must be moved to what the shader does first."
+  },
+  {
+   "id": "sw-34",
+   "title": "PSU(1,1) helpers copied: ideal.js, fidelity-math, fluid-domain-splats beside vendor/psu.js",
+   "kind": "merge",
+   "where": "src/vendor/psu.js:16-66; src/vendor/motion/ideal.js:90-113; src/fidelity-math.js:415; src/fluid-domain-splats.js:425",
+   "files": [
+    "src/vendor/psu.js",
+    "src/vendor/motion/ideal.js",
+    "src/fidelity-math.js",
+    "src/fluid-domain-splats.js"
+   ],
+   "lines": 45,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "grep psuToSO21: psu.js:41 (exported), ideal.js:121 (dead: sw-08), fidelity-math.js:415 psuToSO21Mat, fluid-domain-splats.js:425 psuToSO21Local. ideal.js:95-113 repeats psuNorm, psuInv, psuMul, psuRot and psuBoostFrom0 of psu.js:17-58; psu.js does not export psuRot or psuBoostFrom0 yet.",
+   "risk": "Compare the bodies first: a copy that normalises differently is a numeric difference to keep (LESSONS 4). After sw-08 the ideal.js part is 20 lines. The audit's larger half (analyseIdeal and canonicalIdeal calling sym/orbifold) falls away with sw-08: that code is dead."
+  },
+  {
+   "id": "sw-35",
+   "title": "3×3 and vec3 helpers declared in 33 files; 11 gcds with two meanings",
+   "kind": "merge",
+   "where": "src/euclid-chart.js:141-160; src/fluid-domain-splats.js:18-37; src/tc-copies.js:20; src/weave.js:1004; src/describe.js:20; src/bad.js:15; src/waves.js:216; src/chain-gl-geom.js:91; src/euclidean.js:133; src/tc-group.js:223; and about 25 more files",
+   "files": [
+    "src/hyp.js",
+    "src/gl-math.js",
+    "src/euclid-chart.js",
+    "src/fluid-domain-splats.js",
+    "src/weave.js",
+    "src/bad.js",
+    "src/waves.js",
+    "src/chain-gl-geom.js",
+    "src/euclidean.js",
+    "src/tc-group.js"
+   ],
+   "lines": 120,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "grep at column 0 for dot3, cross3, cross, mul3, norm3, sub3, det3, clamp01, clamp: 54 definitions in 33 files. gcd: 11 definitions and gcdBig; describe.js, waves.js and bad.js return 1 for gcd(0,0), the others 0, and chain-gl-geom.js:91 takes no absolute value.",
+   "risk": "One file per commit. A shared gcd must keep each caller's gcd(0,0) and sign, or a pattern count changes. Helpers in per-frame code (fluid-domain-splats, euclid-chart) are inlined by the engine as local consts; an import is as fast, but measure the tile walk once."
+  },
+  {
+   "id": "sw-36",
+   "title": "29 hand-made HTTP servers in 26 tools, 16 that force the Metal backend each in their own words",
+   "kind": "merge",
+   "where": "tools/check.mjs; tools/contact-sheet.mjs; tools/jitter-120hz-check.mjs; tools/perf/*.mjs; tools/lib/playwright.mjs:58-86",
+   "files": [
+    "tools/lib/playwright.mjs",
+    "tools/check.mjs",
+    "tools/contact-sheet.mjs",
+    "tools/jitter-120hz-check.mjs"
+   ],
+   "lines": 400,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "grep createServer( in tools: 29 calls in 26 files (24 at the audit, 30 at its second reading); grep use-angle=metal: 16 files; ls tools/lib: no serve or launch helper. New module tools/lib/serve.mjs serve({ html | dir, sw, headers, extra }); launchChrome({ gpu, headless }) in tools/lib/playwright.mjs, through resolveChromeBin().",
+   "risk": "Tools only. tools/sync-android.mjs and tools/jerk-daily/lab/m5-run.mjs are device code: leave them, or he approves again. Which GPU path a tool launches decides its numbers: keep each tool's flags when it moves."
+  },
+  {
+   "id": "sw-37",
+   "title": "About 15 hand-built mock WebGL2 contexts and copied helpers in the tests",
+   "kind": "merge",
+   "where": "test/fluid-zoom-gl.test.js:62-187; test/fluid-cusp-gl.test.js:139-253; test/fluid-hyp-zoom-gl.test.js:91-192; test/fluid-gl.test.js:222; 19 test files mock getExtension",
+   "files": [
+    "test/fluid-zoom-gl.test.js",
+    "test/fluid-cusp-gl.test.js",
+    "test/fluid-hyp-zoom-gl.test.js",
+    "test/fluid-gl.test.js",
+    "test/fluid-sphere-gl.test.js"
+   ],
+   "lines": 900,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "grep today: checkBalanced is defined in 8 test files, 0x8cd5 is spelled out in 13, getExtension is mocked in 19; test/ has three shared helper files (_chain-steady-helpers, _unfold-start-helpers, _weave-helpers) and no _gl-mock.js.",
+   "risk": "Tests only. The mocks differ in substance (domain, euclid, chain, fidelity): 800 to 1,000 lines is what can go, not 1,500. Do it before sw-27, so the compile helper is mocked once."
+  },
+  {
+   "id": "sw-38",
+   "title": "Linear-light ink shading in three GLSL copies; the ground colours hard-coded",
+   "kind": "merge",
+   "where": "src/fluid-gl-render.js:162-194; src/fluid-sphere-shaders.js:640-680; src/fluid-shaders-display.js:457-479",
+   "files": [
+    "src/fluid-gl-render.js",
+    "src/fluid-sphere-shaders.js",
+    "src/fluid-shaders-display.js",
+    "src/fluid-shaders-common.js"
+   ],
+   "lines": 40,
+   "ships": true,
+   "changesBehaviour": false,
+   "proof": "grep: euclidInkBase and shadeEuclidInkOver (fluid-gl-render.js:162, 174) against sphereInkBase and shadeSphereInkOver (fluid-sphere-shaders.js:640, 657): common.mjs counts 30 identical lines of 41. shadeFluidLod (fluid-shaders-display.js:457) is the third. Keep the sphere's pair as INK_SHADE_GLSL in fluid-shaders-common.js.",
+   "risk": "Shader text of the Jets on every surface. The audit's own check: the relief terms differ only for still frames, by design: keep mag and lod as arguments. Falls out of sw-02 for the Euclidean shutter."
+  },
+  {
+   "id": "sw-39",
+   "title": "About 330 exports no other module imports",
+   "kind": "leave",
+   "where": "src/vendor/folding/folds/crosscap.js (24); src/vendor/folding/hyperbolic/tiling.js (14); src/vendor/motion/motion-60hz.js (12); src/vendor/motion/ios-120hz.js (12); src/vendor/folding/shapes.js (10); and about 90 more files",
+   "files": [
+    "src/vendor/folding/folds/crosscap.js",
+    "src/vendor/folding/hyperbolic/tiling.js",
+    "src/vendor/motion/motion-60hz.js",
+    "src/vendor/motion/ios-120hz.js",
+    "src/fluid-zoom-core.js"
+   ],
+   "lines": 0,
+   "ships": false,
+   "changesBehaviour": false,
+   "proof": "dead3.mjs: 332 to 340 exported bindings are live and imported by no other module, test or tool (the audit: 386 in 101 files). Dropping the keyword removes no line and no byte.",
+   "risk": "Worth nothing as a change of its own and it touches a hundred files other agents are in. Drop the keyword when a file is open for another reason; a new export should come with its importer."
+  },
+  {
+   "id": "sw-40",
+   "title": "Folding a hyperboloid point into the domain is written four times in JS",
+   "kind": "leave",
+   "where": "src/fluid-domain-splats.js:239-290; src/fluid-quality.js:258-300; src/fluid-gl-cusps.js:115-133; src/domain-gl.js:764-927",
+   "files": [
+    "src/fluid-domain-splats.js",
+    "src/fluid-quality.js",
+    "src/fluid-gl-cusps.js",
+    "src/domain-gl.js"
+   ],
+   "lines": 0,
+   "ships": true,
+   "changesBehaviour": true,
+   "proof": "Read today: bestFoldWall accepts a wall below q2 - 1e-9*q2 (fluid-domain-splats.js:246); fluid-quality.js:265 and fluid-gl-cusps.js:117 use qz*(1 - 1e-5); the cusps loop and domain-gl also stop at inradiusCosh, and domain-gl carries tangents and parity.",
+   "risk": "Not one rule: the tolerances and the stop differ, and choosing one changes which copy a point folds to (LESSONS 4). A shared foldQInto with every difference as a parameter saves about 40 lines and adds a branch to a loop run for each pointer event and each sample. Leave."
+  }
+ ],
+ "summary": "Read on main df5c945. Can go now with no change to the page, about 1,850 lines: the rest of vendor/motion/ideal.js (545), other unreached vendored bindings (630), the figure-8 Klein fold and round-2 timing (255, shipped: 5.5 KB), Unfold's own trackball, which CSS keeps every pointer from (110, shipped), a test run twice (92), app-level dead bindings (65), unused re-exports (45), check-part.mjs and two exports (34), tidyInto (25), unused imports (20), 16 wrappers. Unfold's marks API (29) goes with its tests, on his word. Merges worth most: E_CHART_SHUT_FS onto DISPLAY_E_FS (158 identical lines, shader bytes); the Kagome weave (211); the compile-poll registries (20 sites in 7 modules; decides first frames); Unfold's plans (133); in tools, one stepped clock, one server, one GL mock. tools/check.mjs is 28,087 lines now: split it while work is paused. Already done: the one pacer (9e61abe). Not to touch: test oracles; the four *_FLAG constants (defineFlag registers them); multiscale, auto120, window.fn and the gate words (his to decide); the fold loops and hash sets (tolerances differ on purpose, hot loops); jerk-daily exports (device code)."
+}

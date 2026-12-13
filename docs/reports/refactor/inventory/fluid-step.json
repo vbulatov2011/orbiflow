@@ -1,0 +1,2452 @@
+{
+  "group": "fluid-step",
+  "files": [
+    "src/fluid-gl-step.js"
+  ],
+  "readAt": "df5c945",
+  "counts": {
+    "print": 0,
+    "chart": 5,
+    "device": 43,
+    "policy": 44,
+    "capability": 0,
+    "geometry": 0,
+    "meter": 0,
+    "other": 0
+  },
+  "countsDetail": {
+    "sites": 44,
+    "byDeviceClassOrPhone": 32,
+    "byTouch": 23,
+    "byLevel": 14,
+    "byHeat": 10,
+    "byGridOnly": 1,
+    "earliest": {
+      "load": 3,
+      "level": 10,
+      "view": 5,
+      "frame": 26
+    },
+    "plumbingRows": 18,
+    "surfaceKindDispatchLines": 27
+  },
+  "sites": [
+    {
+      "id": "S1",
+      "file": "src/fluid-gl-step.js",
+      "line": 593,
+      "lineEnd": 593,
+      "expr": "tabletTouchS = !isPhone && (gpuClassS === 'tablet_high' || isTouch)",
+      "decides": "names the class \"a tablet or a touch laptop\" for the sphere's step",
+      "when": "frame",
+      "earliest": "load",
+      "inputs": [
+        "device.isPhone",
+        "device.gpuClass",
+        "device.isTouch"
+      ],
+      "by": [
+        "device",
+        "touch"
+      ],
+      "nature": "policy",
+      "lever": "(predicate)",
+      "predicates": [
+        "isTabletTouch"
+      ],
+      "note": "A definition, used at 614, 703, 707. The 2D step writes the same class another way (816).",
+      "census": {
+        "print": 0,
+        "device": 3,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "S2",
+      "file": "src/fluid-gl-step.js",
+      "line": 600,
+      "lineEnd": 601,
+      "expr": "unchangedPhoneDef = isPhone && kd && !kd.isForced && rawK === kd.def && rawK === ctx.PRESSURE_ITERS; if (!unchangedPhoneDef) kItersS = (sg.simFaceRes >= 160 && unforced) ? Math.min(rawK, 10) : rawK",
+      "decides": "on a phone, whether the sphere takes the pressure knob or keeps its own count (12): the knob's default there is the flat surfaces' 10, so an untouched knob is not obeyed; and a cap of 10 where a face of the sphere's grid is 160 or more",
+      "when": "frame",
+      "earliest": "level",
+      "inputs": [
+        "device.isPhone",
+        "knob fluid.pressureIters (value, default, forced)",
+        "ctx.PRESSURE_ITERS",
+        "sphere simFaceRes"
+      ],
+      "by": [
+        "device",
+        "grid"
+      ],
+      "nature": "policy",
+      "lever": "spherePressureIters",
+      "predicates": [
+        "isPhone",
+        "gridAtLeast"
+      ],
+      "note": "A way round one knob shared by two geometries with different defaults; reads the knob table (knobDefs) every frame.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "S3",
+      "file": "src/fluid-gl-step.js",
+      "line": 605,
+      "lineEnd": 608,
+      "expr": "kAdvS = stepOpts.dyeAdvect || ((advUnforcedS && (sg.dyeFaceRes || 512) >= 768) ? 'semilag' : readKnob('fluid.dyeAdvect'))",
+      "decides": "the sphere parent's dye advection: the cheaper one where a face of the dye grid is 768 or more",
+      "when": "frame",
+      "earliest": "view",
+      "inputs": [
+        "sphere dyeFaceRes",
+        "knob fluid.dyeAdvect (forced?)",
+        "stepOpts.dyeAdvect"
+      ],
+      "by": [
+        "grid"
+      ],
+      "nature": "policy",
+      "lever": "sphereParentDyeAdvect",
+      "predicates": [
+        "gridAtLeast",
+        "advectUnforced"
+      ],
+      "note": "By grid size, which the device class chose upstream: a device decision at one remove. Not in the census.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "S4",
+      "file": "src/fluid-gl-step.js",
+      "line": 614,
+      "lineEnd": 617,
+      "expr": "tabletSphereCadence = tabletTouchS && childCoveredS; parentStepPeriod = tabletSphereCadence ? ((sphereChildDeep || ctx.gpuHot) ? 6 : 4) : (sphereChildDeep ? 4 : (childCoveredS ? 2 : 1))",
+      "decides": "how often the sphere's whole-surface grid steps while the zoomed window covers the view: every 4th frame on a tablet (6th when deep or the GPU is hot), every 2nd elsewhere (4th when deep)",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "isTabletTouch",
+        "zoom child blend weight (> 0.25, > 0.70)",
+        "painting",
+        "gpuHot",
+        "stepCount",
+        "forceStep"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "hot"
+      ],
+      "nature": "policy",
+      "lever": "sphereParentStepPeriod",
+      "predicates": [
+        "isTabletTouch",
+        "gpuHot"
+      ],
+      "note": "A phone falls in \"elsewhere\": it steps the parent twice as often as an iPad does.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "S5",
+      "file": "src/fluid-gl-step.js",
+      "line": 619,
+      "lineEnd": 621,
+      "expr": "parentSphereIters = (sphereChildDeep || tabletSphereCadence) ? Math.min(finite(kItersS) ? kItersS : 10, 4) : (childCoveredS ? Math.min(finite(kItersS) ? kItersS : 10, 6) : kItersS)",
+      "decides": "the sphere parent's pressure iterations while the zoomed window covers it: 4 on a tablet or when deep, 6 otherwise",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "isTabletTouch",
+        "zoom child blend weight",
+        "knob fluid.pressureIters"
+      ],
+      "by": [
+        "device",
+        "touch"
+      ],
+      "nature": "policy",
+      "lever": "sphereParentIters",
+      "predicates": [
+        "isTabletTouch"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "S6",
+      "file": "src/fluid-gl-step.js",
+      "line": 623,
+      "lineEnd": 623,
+      "expr": "parentAdvS = (tabletSphereCadence || (childCoveredS && ctx.gpuHot)) && !(stepOpts && stepOpts.dyeAdvect) ? 'semilag' : kAdvS",
+      "decides": "the sphere parent's dye advection under a covering window: the cheaper one on a tablet, or anywhere when the GPU is hot",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "isTabletTouch",
+        "zoom child blend weight",
+        "gpuHot",
+        "stepOpts.dyeAdvect"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "hot"
+      ],
+      "nature": "policy",
+      "lever": "sphereParentDyeAdvect",
+      "predicates": [
+        "isTabletTouch",
+        "gpuHot",
+        "advectUnforcedByCall"
+      ],
+      "note": "Honours an advection asked in the call, not one forced by the knob (605 honours both).",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "S7",
+      "file": "src/fluid-gl-step.js",
+      "line": 667,
+      "lineEnd": 667,
+      "expr": "capPending = tabletSphereCadence ? 8 : 16",
+      "decides": "how many splats are kept for the parent's next step when this frame skips it: 8 on a tablet, 16 elsewhere",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "isTabletTouch",
+        "zoom child blend weight"
+      ],
+      "by": [
+        "device",
+        "touch"
+      ],
+      "nature": "policy",
+      "lever": "sphereHeldSplatCap",
+      "predicates": [
+        "isTabletTouch"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "S8",
+      "file": "src/fluid-gl-step.js",
+      "line": 693,
+      "lineEnd": 693,
+      "expr": "staggerSkipChild = sphereChildDeep && runParentSphereStep && ctx.stepCount > 0 && !forceStep && !(playOrPaint && !ctx.gpuHot) && !sphereMustStep",
+      "decides": "whether the zoomed window skips the frame in which the parent steps: while playing or painting only when the GPU is hot",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "zoom child blend weight",
+        "gpuHot",
+        "playing",
+        "painting",
+        "forceStep",
+        "child needsStep"
+      ],
+      "by": [
+        "hot"
+      ],
+      "nature": "policy",
+      "lever": "sphereChildStagger",
+      "predicates": [
+        "gpuHot"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "S9",
+      "file": "src/fluid-gl-step.js",
+      "line": 699,
+      "lineEnd": 706,
+      "expr": "childItersS = Math.min(finite(kItersS) ? kItersS : 10, tierNow >= 2 ? 4 : (tabletTouchS ? ((ctx.lastShut || mAlpha > 0.25 || ctx.gpuHot) ? 4 : 5) : (gpuClassS === 'desktop_igpu' || gpuClassS === 'mobile_mid' || gpuClassS === 'mobile_low' || tierNow >= 1 ? 6 : 8)))",
+      "decides": "the sphere zoom window's pressure iterations: 4 at the lowest level; 5 on a tablet (4 in motion or hot); 6 on a phone, an integrated GPU or at level 1; 8 on a fast desktop",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "level (tier)",
+        "isTabletTouch",
+        "device.gpuClass",
+        "shutter open",
+        "motionAlpha",
+        "gpuHot",
+        "knob fluid.pressureIters"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "tier",
+        "hot",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "sphereChildIters",
+      "predicates": [
+        "tierAtLeast2",
+        "isTabletTouch",
+        "isConstrainedOrThrottled",
+        "shutOrMoving",
+        "gpuHot"
+      ],
+      "note": "A phone (mobile_mid) gets 6, more than a tablet's 5 or 4.",
+      "census": {
+        "print": 0,
+        "device": 5,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "S10",
+      "file": "src/fluid-gl-step.js",
+      "line": 707,
+      "lineEnd": 707,
+      "expr": "childAdvectS = (isTouch || tabletTouchS || tierNow >= 1 || sphereZoomGL.dyeRes >= 1024) ? 'semilag' : kAdvS",
+      "decides": "the sphere zoom window's dye advection: the cheaper one on any touch device, below full quality, or on a 1024 window",
+      "when": "frame",
+      "earliest": "level",
+      "inputs": [
+        "device.isTouch",
+        "isTabletTouch",
+        "level (tier)",
+        "child dyeRes"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "tier",
+        "grid"
+      ],
+      "nature": "policy",
+      "lever": "sphereChildDyeAdvect",
+      "predicates": [
+        "isTouch",
+        "isTabletTouch",
+        "tierAtLeast1",
+        "gridAtLeast"
+      ],
+      "note": "tabletTouchS adds nothing to isTouch here. Overrides an advection forced by the knob or the call.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T1",
+      "file": "src/fluid-gl-step.js",
+      "line": 745,
+      "lineEnd": 745,
+      "expr": "isTouchOrPhone = !playOrPaint && (isPhone || !!(stepOpts && stepOpts.movingTouch))",
+      "decides": "names \"a phone, or a finger moving, while nothing plays or paints\"",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "device.isPhone",
+        "motion.movingTouch",
+        "playing",
+        "painting"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "(predicate)",
+      "predicates": [
+        "isPhone"
+      ],
+      "note": "Misnamed: isTouch is not in it. Used once, at 748.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T2",
+      "file": "src/fluid-gl-step.js",
+      "line": 748,
+      "lineEnd": 748,
+      "expr": "disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0 && !isTouchOrPhone && !gpuHot",
+      "decides": "on a fast desktop at full quality and not hot, the motion surrogate is off: motion costs no pressure iterations and keeps the better advection",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "device.gpuClass",
+        "level (tier)",
+        "device.isPhone",
+        "motion.movingTouch",
+        "playing",
+        "painting",
+        "gpuHot"
+      ],
+      "by": [
+        "device",
+        "tier",
+        "touch",
+        "hot"
+      ],
+      "nature": "policy",
+      "lever": "motionSurrogateAllowed",
+      "predicates": [
+        "isDesktopHigh",
+        "tierIs0",
+        "gpuHot"
+      ],
+      "note": "Feeds highMotion (796) and swipeSurrogateActive (765). The governor locks desktop_high at level 0, so the tier clause only speaks under a level set by hand.",
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T3",
+      "file": "src/fluid-gl-step.js",
+      "line": 751,
+      "lineEnd": 751,
+      "expr": "allowHalfCadence2D = isPhone || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || gpuClassNow === 'desktop_igpu' || tierNow >= 1",
+      "decides": "which devices may step the flow every other frame during a fast swipe: phones, mid and low mobile GPUs, integrated GPUs, and any device below full quality",
+      "when": "frame",
+      "earliest": "level",
+      "inputs": [
+        "device.isPhone",
+        "device.gpuClass",
+        "level (tier)"
+      ],
+      "by": [
+        "device",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "parentHalfCadenceAllowed",
+      "predicates": [
+        "isPhone",
+        "isConstrainedOrThrottled"
+      ],
+      "note": "The comment above it (749-750) holds 2 of the census's matches.",
+      "census": {
+        "print": 0,
+        "device": 6,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T4",
+      "file": "src/fluid-gl-step.js",
+      "line": 756,
+      "lineEnd": 763,
+      "expr": "fastTouchDragActive: on at px60 >= 5.5 (or no px60 given), off at px60 <= 3.8, off when neither movingTouch nor swipeFast",
+      "decides": "a latch: the finger is dragging fast (5.5 px a frame on, 3.8 off)",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "motion.movingTouch",
+        "motion.swipeFast",
+        "motion.px60"
+      ],
+      "by": [
+        "touch",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "fastDragLatch",
+      "predicates": [],
+      "note": "State kept on ctx between frames; a rule of motion, not of the device class.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T5",
+      "file": "src/fluid-gl-step.js",
+      "line": 764,
+      "lineEnd": 766,
+      "expr": "swipeSurrogateOn = flag('fluid.swipeSurrogate') !== false && surrogateOn && !isZooming && !playOrPaint && allowHalfCadence2D; swipeSurrogateActive = swipeSurrogateOn && !disableTier0Surrogate && fastTouchDrag && (mAlpha > 0.42 || (swipeFast && mAlpha > 0.18) || (gpuHot && mAlpha > 0.22))",
+      "decides": "whether this frame is in the half-cadence regime: the flow steps every other frame, cusps and zoom windows hold",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "flag fluid.swipeSurrogate",
+        "flag fluid.motionSurrogate",
+        "zooming",
+        "playing",
+        "painting",
+        "parentHalfCadenceAllowed",
+        "motionSurrogateAllowed",
+        "fastDragLatch",
+        "motionAlpha",
+        "swipeFast",
+        "gpuHot"
+      ],
+      "by": [
+        "device",
+        "tier",
+        "hot",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "parentHalfCadence",
+      "predicates": [
+        "gpuHot"
+      ],
+      "note": "!disableTier0Surrogate cannot change the answer here (allowHalfCadence2D already excludes a cool desktop_high at level 0). The gpuHot arm is reachable only on tablet_high at level 1 or a level set by hand: gpuHot is never true on the classes that allowHalfCadence2D admits at level 0.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T6",
+      "file": "src/fluid-gl-step.js",
+      "line": 780,
+      "lineEnd": 780,
+      "expr": "(gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low') && tierNow >= 1 ? (tierNow >= 2 ? 6 : 8) : undefined",
+      "decides": "the zoom window's pressure iterations in a frame where the parent is held: 8 at level 1 and 6 at level 2 on constrained GPUs, the window's own default elsewhere",
+      "when": "frame",
+      "earliest": "level",
+      "inputs": [
+        "device.gpuClass",
+        "level (tier)"
+      ],
+      "by": [
+        "device",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "zoomChildItersWhileParentHeld",
+      "predicates": [
+        "isConstrainedGpu",
+        "tierAtLeast1",
+        "tierAtLeast2"
+      ],
+      "note": "Contradicts childIters2D (830): in a full step the same device and level get 6 and 4, and a phone or tablet 4; here they get 8 and 6, or the window's default.",
+      "census": {
+        "print": 0,
+        "device": 5,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T7",
+      "file": "src/fluid-gl-step.js",
+      "line": 796,
+      "lineEnd": 800,
+      "expr": "highMotion = !playOrPaint && surrogateOn && !disableTier0Surrogate && mAlpha > 0.35; holdChildPde = !playOrPaint && swipeSurrogateActive && mAlpha > 0.35; if (highMotion && no iters in the call) pressureIters = Math.min(pressureIters, 5)",
+      "decides": "names \"the view is moving fast\" (not on a cool fast desktop at full quality), and caps the parent's pressure iterations at 5 then",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "motionAlpha",
+        "playing",
+        "painting",
+        "flag fluid.motionSurrogate",
+        "motionSurrogateAllowed",
+        "stepOpts.pressureIters"
+      ],
+      "by": [
+        "device",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "highMotion",
+        "itersUnforcedByCall"
+      ],
+      "note": "highMotion is used nine more times (837, 840, 842, 847, 860, 1071, 1116, 1134 and the cap here).",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T8",
+      "file": "src/fluid-gl-step.js",
+      "line": 806,
+      "lineEnd": 806,
+      "expr": "if (isPhone) capIters(tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (tierNow >= 1 ? 5 : 8))",
+      "decides": "a phone's cap on pressure iterations by level: 8, 5, 4 (3 on a low mobile GPU)",
+      "when": "frame",
+      "earliest": "level",
+      "inputs": [
+        "device.isPhone",
+        "level (tier)",
+        "device.gpuClass"
+      ],
+      "by": [
+        "device",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "isPhone",
+        "tierAtLeast2",
+        "tierAtLeast1",
+        "isMobileLow",
+        "itersUnforced"
+      ],
+      "note": "A plain table by class and level.",
+      "census": {
+        "print": 0,
+        "device": 3,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T9",
+      "file": "src/fluid-gl-step.js",
+      "line": 807,
+      "lineEnd": 810,
+      "expr": "if ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low') && tierNow >= 1 && no iters in the call) pressureIters = Math.min(pressureIters, tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (isPhone ? 5 : 6))",
+      "decides": "constrained GPUs below full quality: 6 at level 1 (5 on a phone), 4 at level 2 (3 on a low mobile GPU)",
+      "when": "frame",
+      "earliest": "level",
+      "inputs": [
+        "device.gpuClass",
+        "level (tier)",
+        "device.isPhone",
+        "stepOpts.pressureIters"
+      ],
+      "by": [
+        "device",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "isConstrainedGpu",
+        "tierAtLeast1",
+        "tierAtLeast2",
+        "isMobileLow",
+        "isPhone",
+        "itersUnforcedByCall"
+      ],
+      "note": "For a phone it repeats 806 number for number; it adds only the non-phone rows (6 and 4). It overrides a knob forced by hand, which capIters at 806 does not. The governor's own table (governor.js tierPreset) has already set the knob to 6 and 5 at these levels.",
+      "census": {
+        "print": 0,
+        "device": 8,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T10",
+      "file": "src/fluid-gl-step.js",
+      "line": 815,
+      "lineEnd": 815,
+      "expr": "tabletWideUhpShut = gpuClassNow === 'tablet_high' && !isPhone && currentDomain.kind === 'H' && ctx.lastRenderChart === 'uhp' && !!ctx.lastShut && (ctx.lastCanvasW * ctx.lastCanvasH) > 1.8e6",
+      "decides": "names one hard case: an iPad, a hyperbolic surface in the half-plane chart, the shutter open, a canvas over 1.8 million pixels",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "device.gpuClass",
+        "device.isPhone",
+        "surface kind",
+        "chart",
+        "shutter open",
+        "canvas pixels"
+      ],
+      "by": [
+        "device",
+        "chart",
+        "surface",
+        "motion",
+        "pixels"
+      ],
+      "nature": "policy",
+      "lever": "(predicate)",
+      "predicates": [
+        "isTabletHigh",
+        "isUhpChart"
+      ],
+      "note": "A pinned case (one device, one chart). !isPhone is redundant: the classifier gives tablet_high to no phone. The census misses this chart test (lastRenderChart has a capital C). Used at 823 and 844.",
+      "census": {
+        "print": 0,
+        "device": 3,
+        "chart": 0,
+        "chartMissedByCase": 1
+      }
+    },
+    {
+      "id": "T11",
+      "file": "src/fluid-gl-step.js",
+      "line": 816,
+      "lineEnd": 816,
+      "expr": "tabletTouch = gpuClassNow === 'tablet_high' || (!isPhone && isTouch)",
+      "decides": "names the class \"a tablet or a touch laptop\" for the 2D step",
+      "when": "frame",
+      "earliest": "load",
+      "inputs": [
+        "device.gpuClass",
+        "device.isPhone",
+        "device.isTouch"
+      ],
+      "by": [
+        "device",
+        "touch"
+      ],
+      "nature": "policy",
+      "lever": "(predicate)",
+      "predicates": [
+        "isTabletTouch"
+      ],
+      "note": "The second wording of 593; used at 828, 832, 841, 843, 847, 1111, five of them as (isPhone || tabletTouch), which is isTouch in practice.",
+      "census": {
+        "print": 0,
+        "device": 3,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T12",
+      "file": "src/fluid-gl-step.js",
+      "line": 817,
+      "lineEnd": 820,
+      "expr": "if (gpuClassNow === 'tablet_high') { capIters(8); if (ctx.lastShut || mAlpha > 0.25 || (currentDomain.kind === 'E' && currentDomain.rosette)) capIters(6); }",
+      "decides": "an iPad's cap on pressure iterations: 8, and 6 with the shutter open, in motion, or on a flat rosette",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "device.gpuClass",
+        "shutter open",
+        "motionAlpha",
+        "surface kind",
+        "domain.rosette"
+      ],
+      "by": [
+        "device",
+        "surface",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "isTabletHigh",
+        "shutOrMoving",
+        "isFlatRosette",
+        "itersUnforced"
+      ],
+      "note": "By tablet_high alone, not tabletTouch: a touch laptop or a tablet classed mobile_mid gets no such cap.",
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T13",
+      "file": "src/fluid-gl-step.js",
+      "line": 821,
+      "lineEnd": 821,
+      "expr": "if (gpuClassNow === 'desktop_high' && cuspCount >= 2 && (ctx.SIM_RES >= 224 || ctx.DYE_RES >= 1024)) capIters(10)",
+      "decides": "a fast desktop's cap of 10 with two or more cusps on a large grid",
+      "when": "frame",
+      "earliest": "view",
+      "inputs": [
+        "device.gpuClass",
+        "cusp count",
+        "SIM_RES",
+        "DYE_RES"
+      ],
+      "by": [
+        "device",
+        "surface",
+        "grid"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "isDesktopHigh",
+        "gridAtLeast",
+        "itersUnforced"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T14",
+      "file": "src/fluid-gl-step.js",
+      "line": 822,
+      "lineEnd": 822,
+      "expr": "if (gpuClassNow === 'desktop_high' && currentDomain.kind === 'E' && currentDomain.frieze) capIters(10)",
+      "decides": "a fast desktop's cap of 10 on a frieze",
+      "when": "frame",
+      "earliest": "view",
+      "inputs": [
+        "device.gpuClass",
+        "surface kind",
+        "domain.frieze"
+      ],
+      "by": [
+        "device",
+        "surface"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "isDesktopHigh",
+        "itersUnforced"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T15",
+      "file": "src/fluid-gl-step.js",
+      "line": 823,
+      "lineEnd": 823,
+      "expr": "if (tabletWideUhpShut) capIters(6)",
+      "decides": "the cap of 6 in the pinned iPad half-plane case",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "tabletWideUhpShut (815)"
+      ],
+      "by": [
+        "device",
+        "chart",
+        "motion",
+        "pixels"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "itersUnforced"
+      ],
+      "note": "No effect of its own: 819 already caps a tablet_high at 6 whenever the shutter is open.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T16",
+      "file": "src/fluid-gl-step.js",
+      "line": 824,
+      "lineEnd": 824,
+      "expr": "if (gpuHot) capIters(6)",
+      "decides": "the cap of 6 while the GPU is hot (a fast desktop or an iPad only)",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "gpuHot"
+      ],
+      "by": [
+        "hot"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "gpuHot",
+        "itersUnforced"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T17",
+      "file": "src/fluid-gl-step.js",
+      "line": 825,
+      "lineEnd": 825,
+      "expr": "if (isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut) capIters(6)",
+      "decides": "a phone's cap of 6 with the shutter open on a dye grid of 384 or more",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "device.isPhone",
+        "DYE_RES",
+        "shutter open"
+      ],
+      "by": [
+        "device",
+        "grid",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "isPhone",
+        "gridAtLeast",
+        "itersUnforced"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T18",
+      "file": "src/fluid-gl-step.js",
+      "line": 826,
+      "lineEnd": 829,
+      "expr": "if (activeZoomChild && no iters in the call) { heavyHypChild = cuspCount >= 1 || ctx.lastRenderChart === 'klein' || wallCount2D >= 12; pressureIters = Math.min(pressureIters, (isPhone || tabletTouch) ? (heavyHypChild ? 3 : 4) : ((heavyHypChild || ctx.SIM_RES >= 224) ? 6 : 8)); }",
+      "decides": "the parent's cap while a zoom window is up: 4 on touch devices (3 with cusps, the Klein chart or 12 walls), 8 elsewhere (6 in those cases or on a large grid)",
+      "when": "frame",
+      "earliest": "view",
+      "inputs": [
+        "zoom child active",
+        "device.isPhone",
+        "isTabletTouch",
+        "cusp count",
+        "chart",
+        "wall count",
+        "SIM_RES",
+        "stepOpts.pressureIters"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "chart",
+        "surface",
+        "grid"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "isPhoneOrTabletTouch",
+        "isKleinChart",
+        "heavyHypChild",
+        "gridAtLeast",
+        "itersUnforcedByCall"
+      ],
+      "note": "The census misses the chart test at 827. \"heavyHypChild\" is asked of the flat zoom window too. Overrides a knob forced by hand.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0,
+        "chartMissedByCase": 1
+      }
+    },
+    {
+      "id": "T19",
+      "file": "src/fluid-gl-step.js",
+      "line": 830,
+      "lineEnd": 835,
+      "expr": "childIters2D = Math.min(finite(kIters) ? kIters : 10, (isPhone || tabletTouch || tierNow >= 2) ? 4 : ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || tierNow >= 1) ? 6 : 8))",
+      "decides": "the zoom window's pressure iterations: 4 on touch devices or at level 2, 6 on constrained GPUs or at level 1, 8 on a fast desktop",
+      "when": "frame",
+      "earliest": "level",
+      "inputs": [
+        "device.isPhone",
+        "isTabletTouch",
+        "device.gpuClass",
+        "level (tier)",
+        "knob fluid.pressureIters"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "zoomChildIters",
+      "predicates": [
+        "isPhoneOrTabletTouch",
+        "tierAtLeast2",
+        "isConstrainedOrThrottled"
+      ],
+      "note": "A plain table by class and level. The 6 and 8 reach only the flat window (1135): the hyperbolic one is cut to 5 or less at 1111-1113.",
+      "census": {
+        "print": 0,
+        "device": 6,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T20",
+      "file": "src/fluid-gl-step.js",
+      "line": 836,
+      "lineEnd": 839,
+      "expr": "if (isPhone && currentDomain.kind === 'E' && currentDomain.rosette && ctx.SIM_RES > ctx.BASE_SIM_RES && no iters in the call && ctx.readKnob('fluid.stepRate') !== 2 && !highMotion) pressureIters = Math.max(pressureIters, 16)",
+      "decides": "on a phone, a flat rosette on its enlarged grid gets at least 16 pressure iterations when not moving fast",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "device.isPhone",
+        "surface kind",
+        "domain.rosette",
+        "SIM_RES vs BASE_SIM_RES",
+        "knob fluid.stepRate",
+        "highMotion",
+        "stepOpts.pressureIters"
+      ],
+      "by": [
+        "device",
+        "surface",
+        "grid",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "isPhone",
+        "isFlatRosette",
+        "highMotion",
+        "itersUnforcedByCall"
+      ],
+      "note": "Contradicts the caps above it: the phone was capped at 8 (806), 6 (825) or 4 (828), and at level 1 the governor set 6 and 806 set 5; this line then raises it to 16, more than the phone's default of 10. The only place the step raises a count. Live at levels 0 and 1 (at level 2 the grid goes back to its base).",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T21",
+      "file": "src/fluid-gl-step.js",
+      "line": 840,
+      "lineEnd": 841,
+      "expr": "activeMotion1024 = ctx.DYE_RES >= 1024 && (!!ctx.lastShut || mAlpha > 0.05 || highMotion); if (activeMotion1024) capIters(tabletTouch ? 6 : 10)",
+      "decides": "a 1024 dye grid in motion: a cap of 6 on a tablet, 10 elsewhere",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "DYE_RES",
+        "shutter open",
+        "motionAlpha",
+        "highMotion",
+        "isTabletTouch"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "grid",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "parentPressureIters",
+      "predicates": [
+        "gridAtLeast",
+        "shutOrMoving",
+        "isTabletTouch",
+        "itersUnforced"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T22",
+      "file": "src/fluid-gl-step.js",
+      "line": 842,
+      "lineEnd": 846,
+      "expr": "forceParentSemilag = highMotion || (activeZoomChild && (ctx.DYE_RES >= 512 || isPhone || tabletTouch) && !stepOpts.dyeAdvect) || (unforcedAdv2D && (activeMotion1024 || tabletWideUhpShut || gpuHot || (isPhone && ctx.DYE_RES >= 256 && !!ctx.lastShut)))",
+      "decides": "when the parent's dye takes the cheaper advection: fast motion; a zoom window up on a touch device or a 512 grid; a 1024 grid in motion; the pinned iPad half-plane case; a hot GPU; a phone with the shutter open",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "highMotion",
+        "zoom child active",
+        "DYE_RES",
+        "device.isPhone",
+        "isTabletTouch",
+        "activeMotion1024",
+        "tabletWideUhpShut",
+        "gpuHot",
+        "shutter open",
+        "knob fluid.dyeAdvect (forced?)",
+        "stepOpts.dyeAdvect"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "chart",
+        "hot",
+        "grid",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "parentDyeAdvect",
+      "predicates": [
+        "highMotion",
+        "isPhoneOrTabletTouch",
+        "gridAtLeast",
+        "gpuHot",
+        "isPhone",
+        "advectUnforced",
+        "advectUnforcedByCall"
+      ],
+      "note": "Two notions of \"he fixed the advection\" in one expression: the zoom-window arm honours the call only, the last arm the call and the knob; highMotion honours neither (845 lets the call win, the forced knob not).",
+      "census": {
+        "print": 0,
+        "device": 2,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T23",
+      "file": "src/fluid-gl-step.js",
+      "line": 847,
+      "lineEnd": 849,
+      "expr": "forceChildSemilag = highMotion || (unforcedAdv2D && (isPhone || tabletTouch) && (!!ctx.lastShut || mAlpha > 0.25))",
+      "decides": "when a zoom window's dye takes the cheaper advection: fast motion, or a touch device in motion",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "highMotion",
+        "device.isPhone",
+        "isTabletTouch",
+        "shutter open",
+        "motionAlpha",
+        "knob fluid.dyeAdvect (forced?)"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "zoomChildDyeAdvect",
+      "predicates": [
+        "highMotion",
+        "isPhoneOrTabletTouch",
+        "shutOrMoving",
+        "advectUnforced"
+      ],
+      "note": "Its device arm changes nothing: 1134 already gives every touch device the cheaper advection, and 1116 gives it to a touch device whenever the shutter is open or mAlpha > 0.10.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T24",
+      "file": "src/fluid-gl-step.js",
+      "line": 860,
+      "lineEnd": 860,
+      "expr": "buildCuspPacing(cuspState, effDt2D, cuspCount, cuspCadence, highMotion, /* holdCusps */ holdChildPde && isPhone, !!ctx.lastViewH, sliderActive, /* preferStagger */ isTouch)",
+      "decides": "two choices handed to the cusps' pacing: on a phone the cusp windows hold during a fast swipe; on any touch device their steps are staggered",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "device.isPhone",
+        "device.isTouch",
+        "holdChildPde (797)",
+        "highMotion"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "cuspHoldDuringSwipe, cuspStagger",
+      "predicates": [
+        "isPhone",
+        "isTouch",
+        "highMotion"
+      ],
+      "note": "Two levers in one call. The cadence itself is read at 850 from fluid-gl-cusps.js readCuspCadence, which decides by isTouch, isPhone and gpuHot again.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T25",
+      "file": "src/fluid-gl-step.js",
+      "line": 884,
+      "lineEnd": 884,
+      "expr": "if (tierNow < 2 && sparks.isOk()) spawn the splats' sparks",
+      "decides": "no new sparks at the lowest level",
+      "when": "frame",
+      "earliest": "level",
+      "inputs": [
+        "level (tier)"
+      ],
+      "by": [
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "sparksOn",
+      "predicates": [
+        "tierAtLeast2"
+      ],
+      "note": "The same choice is made again in fluid-loop.js (740, 830) and in fluid-gl.js (1144, by mobile_low).",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T26",
+      "file": "src/fluid-gl-step.js",
+      "line": 1060,
+      "lineEnd": 1061,
+      "expr": "if (tierNow < 2) sparks.step(effDt2D); else sparks.leave(effDt2D)",
+      "decides": "the sparks are stepped at levels 0 and 1 and let go at level 2",
+      "when": "frame",
+      "earliest": "level",
+      "inputs": [
+        "level (tier)"
+      ],
+      "by": [
+        "tier"
+      ],
+      "nature": "policy",
+      "lever": "sparksOn",
+      "predicates": [
+        "tierAtLeast2"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T27",
+      "file": "src/fluid-gl-step.js",
+      "line": 1065,
+      "lineEnd": 1065,
+      "expr": "baseCuspIters = Number.isFinite(kIters) ? kIters : (isPhone ? 6 : 10)",
+      "decides": "the cusp windows' base pressure count where the knob gives none: 6 on a phone, 10 elsewhere",
+      "when": "frame",
+      "earliest": "load",
+      "inputs": [
+        "knob fluid.pressureIters",
+        "device.isPhone"
+      ],
+      "by": [
+        "device"
+      ],
+      "nature": "policy",
+      "lever": "cuspIters",
+      "predicates": [
+        "isPhone"
+      ],
+      "note": "Dead once the loop has defined the knob (fluid-loop.js 320). And the base is the raw knob, not the parent's capped count: none of the caps of 806 to 841 reaches a zoomed cusp.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T28",
+      "file": "src/fluid-gl-step.js",
+      "line": 1066,
+      "lineEnd": 1066,
+      "expr": "cuspIters = anyCuspZoomed ? baseCuspIters : Math.min(baseCuspIters, isTouch ? 4 : 8)",
+      "decides": "the cusp windows' cap while none is zoomed into: 4 on touch devices, 8 elsewhere",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "device.isTouch",
+        "cusp zoomed state",
+        "knob fluid.pressureIters"
+      ],
+      "by": [
+        "touch"
+      ],
+      "nature": "policy",
+      "lever": "cuspIters",
+      "predicates": [
+        "isTouch"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T29",
+      "file": "src/fluid-gl-step.js",
+      "line": 1067,
+      "lineEnd": 1069,
+      "expr": "multiCuspIters = (cuspCount >= 2 && !anyCuspZoomed && no iters in the call) ? Math.min(cuspIters, isTouch ? 4 : 6) : cuspIters",
+      "decides": "with two or more cusps and none zoomed: 6 on a desktop (4 on touch)",
+      "when": "frame",
+      "earliest": "view",
+      "inputs": [
+        "cusp count",
+        "cusp zoomed state",
+        "device.isTouch",
+        "stepOpts.pressureIters"
+      ],
+      "by": [
+        "touch",
+        "surface"
+      ],
+      "nature": "policy",
+      "lever": "cuspIters",
+      "predicates": [
+        "isTouch",
+        "itersUnforcedByCall"
+      ],
+      "note": "The touch arm does nothing: 1066 has already cut a touch device to 4.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T30",
+      "file": "src/fluid-gl-step.js",
+      "line": 1071,
+      "lineEnd": 1071,
+      "expr": "cuspAdvect = dyeOnly ? 'semilag' : ((anyCuspZoomed || (!highMotion && !isTouch && tierNow === 0)) ? dyeAdvect : 'semilag')",
+      "decides": "the cusp windows' dye advection: the parent's when zoomed in, or on a desktop at full quality at rest; the cheaper one otherwise",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "dyeOnly",
+        "cusp zoomed state",
+        "highMotion",
+        "device.isTouch",
+        "level (tier)"
+      ],
+      "by": [
+        "touch",
+        "tier",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "cuspDyeAdvect",
+      "predicates": [
+        "highMotion",
+        "isTouch",
+        "tierIs0"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T31",
+      "file": "src/fluid-gl-step.js",
+      "line": 1102,
+      "lineEnd": 1104,
+      "expr": "hypHotMotion = gpuHot && !playOrPaint && (mAlpha > 0.15 || !!ctx.lastShut); hypSkipHotStep = (hypHotMotion && !hypMustStep && (ctx.stepCount & 1) === 1) || (swipeSurrogateActive && !playOrPaint)",
+      "decides": "the hyperbolic zoom window steps every other frame while the GPU is hot and the view moves, and not at all during the half-cadence regime",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "gpuHot",
+        "playing",
+        "painting",
+        "motionAlpha",
+        "shutter open",
+        "child needsStep",
+        "stepCount",
+        "parentHalfCadence"
+      ],
+      "by": [
+        "hot",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "hypChildHalfCadence",
+      "predicates": [
+        "gpuHot",
+        "shutOrMoving"
+      ],
+      "note": "",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T32",
+      "file": "src/fluid-gl-step.js",
+      "line": 1110,
+      "lineEnd": 1113,
+      "expr": "hypIters = (gpuHot || highWallH || ((isPhone || tabletTouch) && (cuspCount >= 1 || ctx.lastRenderChart === 'klein'))) ? Math.min(childIters2D, 3) : Math.min(childIters2D, cuspCount >= 1 ? 4 : 5)",
+      "decides": "the hyperbolic zoom window's pressure iterations: 3 when hot, with 12 walls, or on a touch device with cusps or in the Klein chart; else 4 with cusps, 5 without",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "gpuHot",
+        "wall count",
+        "device.isPhone",
+        "isTabletTouch",
+        "cusp count",
+        "chart",
+        "zoomChildIters (830)"
+      ],
+      "by": [
+        "device",
+        "touch",
+        "chart",
+        "hot",
+        "surface"
+      ],
+      "nature": "policy",
+      "lever": "zoomChildIters",
+      "predicates": [
+        "gpuHot",
+        "isPhoneOrTabletTouch",
+        "isKleinChart",
+        "heavyHypChild"
+      ],
+      "note": "The census misses the chart test. The condition repeats heavyHypChild of 827 in other words.",
+      "census": {
+        "print": 0,
+        "device": 1,
+        "chart": 0,
+        "chartMissedByCase": 1
+      }
+    },
+    {
+      "id": "T33",
+      "file": "src/fluid-gl-step.js",
+      "line": 1116,
+      "lineEnd": 1116,
+      "expr": "(dyeOnly || highMotion || highWallH || tierNow >= 1 || (isTouch && (ctx.multiscale || !!ctx.lastShut || mAlpha > 0.10)) || (ctx.multiscale && hypZoomGL.dyeRes >= 1536)) ? 'semilag' : childDyeAdvect",
+      "decides": "the hyperbolic zoom window's dye advection: the cheaper one in fast motion, with 12 walls, below full quality, on a touch device (with multiscale on, always), or on a 1536 window",
+      "when": "frame",
+      "earliest": "frame",
+      "inputs": [
+        "dyeOnly",
+        "highMotion",
+        "wall count",
+        "level (tier)",
+        "device.isTouch",
+        "tuning.multiscale",
+        "shutter open",
+        "motionAlpha",
+        "child dyeRes"
+      ],
+      "by": [
+        "touch",
+        "tier",
+        "grid",
+        "motion",
+        "surface"
+      ],
+      "nature": "policy",
+      "lever": "zoomChildDyeAdvect",
+      "predicates": [
+        "highMotion",
+        "tierAtLeast1",
+        "isTouch",
+        "shutOrMoving",
+        "gridAtLeast"
+      ],
+      "note": "Overrides an advection forced by the knob or the call, which 847 took care to honour. multiscale is on by default, so on touch the answer is constant.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    },
+    {
+      "id": "T34",
+      "file": "src/fluid-gl-step.js",
+      "line": 1134,
+      "lineEnd": 1134,
+      "expr": "(dyeOnly || highMotion || isTouch || tierNow >= 1) ? 'semilag' : childDyeAdvect",
+      "decides": "the flat zoom window's dye advection: the cheaper one in fast motion, on any touch device, or below full quality",
+      "when": "frame",
+      "earliest": "level",
+      "inputs": [
+        "dyeOnly",
+        "highMotion",
+        "device.isTouch",
+        "level (tier)"
+      ],
+      "by": [
+        "touch",
+        "tier",
+        "motion"
+      ],
+      "nature": "policy",
+      "lever": "zoomChildDyeAdvect",
+      "predicates": [
+        "highMotion",
+        "isTouch",
+        "tierAtLeast1"
+      ],
+      "note": "Overrides a forced advection too.",
+      "census": {
+        "print": 0,
+        "device": 0,
+        "chart": 0,
+        "chartMissedByCase": 0
+      }
+    }
+  ],
+  "plumbing": [
+    {
+      "line": 588,
+      "what": "tierNow, mAlpha, playOrPaint taken from the frame's state (sphere step)"
+    },
+    {
+      "line": 589,
+      "what": "isPhone and isTouch taken from ctx (sphere step)",
+      "census": 1
+    },
+    {
+      "line": 590,
+      "what": "gpuClassS = stepOpts.gpuClass || ctx.glGpuClass: the class from the call, else the one read from the renderer. The page's loop never passes one (fluid-loop.js 1128-1140); only tests do.",
+      "census": 2
+    },
+    {
+      "line": 649,
+      "what": "tier passed to the sphere solver's step"
+    },
+    {
+      "line": 650,
+      "what": "gpuClass passed to the sphere solver's step (it decides by both, in fluid-sphere-gl.js)",
+      "census": 2
+    },
+    {
+      "line": 651,
+      "what": "swipeFast, zooming, playing, painting, forceStep passed to the sphere solver"
+    },
+    {
+      "line": 742,
+      "what": "isPhone and isTouch taken from ctx (2D step)",
+      "census": 1
+    },
+    {
+      "line": 743,
+      "what": "tierNow, mAlpha, playOrPaint taken from the frame's state"
+    },
+    {
+      "line": 744,
+      "what": "gpuClassNow = stepOpts.gpuClass || ctx.glGpuClass (as 590)",
+      "census": 2
+    },
+    {
+      "line": 747,
+      "what": "gpuHot read from ctx (set by fluid-gl.js updateGpuHot: only desktop_high and tablet_high, never a phone)"
+    },
+    {
+      "line": 749,
+      "what": "a comment that names desktop_high and tablet_high",
+      "census": 2
+    },
+    {
+      "line": 755,
+      "what": "movingTouchNow read from the call"
+    },
+    {
+      "line": 767,
+      "what": "lastSwipeSurrogateActive and swipeSurrogateFrames written for the telemetry"
+    },
+    {
+      "line": 850,
+      "what": "cuspCadence read through ctx.readCuspCadence (the rule is in fluid-gl-cusps.js 205-214, by isTouch, isPhone and gpuHot)"
+    },
+    {
+      "line": 1135,
+      "what": "childIters2D handed to the flat zoom window"
+    },
+    {
+      "line": 1154,
+      "what": "tierNow: 0 in the scratch record"
+    },
+    {
+      "line": 1173,
+      "what": "tierNow = the call's tier, rounded, 0 when absent"
+    },
+    {
+      "line": 1185,
+      "what": "tierNow copied into the scratch record"
+    }
+  ],
+  "surfaceKindDispatch": [
+    {
+      "lines": [
+        94,
+        107,
+        123,
+        156,
+        171
+      ],
+      "what": "warmProgramPso: which programs get a warming draw, by kindKey ('all', 'H', 'E' or one program's name)"
+    },
+    {
+      "lines": [
+        210
+      ],
+      "what": "warmInitial2DPso: kindHint === 'E' ? 'E' : 'H'"
+    },
+    {
+      "lines": [
+        228,
+        229
+      ],
+      "what": "bakeFold: a flat surface has no walls"
+    },
+    {
+      "lines": [
+        341
+      ],
+      "what": "applySplatPacket: a packet of another kind than the surface's is dropped"
+    },
+    {
+      "lines": [
+        358
+      ],
+      "what": "applySplatPacket: the flat branch (torus coordinates) against the hyperbolic one (copies)"
+    },
+    {
+      "lines": [
+        409,
+        410,
+        411
+      ],
+      "what": "layInk: the least ink radius is asked only of a hyperbolic piece"
+    },
+    {
+      "lines": [
+        472,
+        481
+      ],
+      "what": "applySplatBatch: the flat branch, by the group's symmetries"
+    },
+    {
+      "lines": [
+        502
+      ],
+      "what": "applySplatBatch: a frieze does not wrap in y"
+    },
+    {
+      "lines": [
+        530
+      ],
+      "what": "applySplatBatch: cusps to cull by, hyperbolic only"
+    },
+    {
+      "lines": [
+        776,
+        786,
+        855,
+        864,
+        921,
+        928,
+        1081,
+        1122,
+        1145
+      ],
+      "what": "stepTwoDFrame: mode 0 (hyperbolic) has cusps and the hyperbolic zoom window, mode 1 (flat) the flat one"
+    },
+    {
+      "lines": [
+        1189
+      ],
+      "what": "stepFluidFrame: kind === 'S' goes to the sphere's step"
+    }
+  ],
+  "predicates": [
+    {
+      "name": "isTabletTouch",
+      "form": "!isPhone && (gpuClass === 'tablet_high' || isTouch)  [593]  /  gpuClass === 'tablet_high' || (!isPhone && isTouch)  [816]",
+      "lines": [
+        593,
+        614,
+        703,
+        707,
+        816,
+        828,
+        832,
+        841,
+        843,
+        847,
+        1111
+      ],
+      "count": 11
+    },
+    {
+      "name": "gpuHot",
+      "form": "ctx.gpuHot (set in fluid-gl.js: GPU time over 13 ms or queue over 14.5 ms, on desktop_high and tablet_high only)",
+      "lines": [
+        616,
+        623,
+        693,
+        704,
+        748,
+        766,
+        824,
+        844,
+        1102,
+        1111
+      ],
+      "count": 10
+    },
+    {
+      "name": "highMotion",
+      "form": "!playOrPaint && surrogateOn && !disableTier0Surrogate && mAlpha > 0.35",
+      "lines": [
+        796,
+        798,
+        837,
+        840,
+        842,
+        847,
+        860,
+        1071,
+        1116,
+        1134
+      ],
+      "count": 10
+    },
+    {
+      "name": "isPhone",
+      "form": "isPhone alone decides (detectDevice: a short side of 500 px or less)",
+      "lines": [
+        600,
+        745,
+        751,
+        806,
+        809,
+        825,
+        836,
+        844,
+        860,
+        1065
+      ],
+      "count": 10
+    },
+    {
+      "name": "gridAtLeast",
+      "form": "a grid size against a constant, nine different ones: simFaceRes >= 160, dyeFaceRes >= 768, child dyeRes >= 1024 and >= 1536, SIM_RES >= 224, DYE_RES >= 256, 384, 512, 1024",
+      "lines": [
+        601,
+        608,
+        707,
+        821,
+        825,
+        828,
+        840,
+        843,
+        844,
+        1116
+      ],
+      "count": 10
+    },
+    {
+      "name": "tierAtLeast1",
+      "form": "tierNow >= 1",
+      "lines": [
+        705,
+        707,
+        751,
+        780,
+        806,
+        808,
+        834,
+        1116,
+        1134
+      ],
+      "count": 9
+    },
+    {
+      "name": "itersUnforced",
+      "form": "unforcedIters2D (no iters in the call and the knob not forced), through capIters(n)",
+      "lines": [
+        806,
+        818,
+        819,
+        821,
+        822,
+        823,
+        824,
+        825,
+        841
+      ],
+      "count": 9
+    },
+    {
+      "name": "isTouch",
+      "form": "isTouch alone decides (a coarse pointer, or a phone)",
+      "lines": [
+        707,
+        860,
+        1066,
+        1068,
+        1071,
+        1116,
+        1134
+      ],
+      "count": 7
+    },
+    {
+      "name": "tierAtLeast2",
+      "form": "tierNow >= 2 (and tierNow < 2)",
+      "lines": [
+        701,
+        780,
+        806,
+        809,
+        832,
+        884,
+        1060
+      ],
+      "count": 7
+    },
+    {
+      "name": "shutOrMoving",
+      "form": "ctx.lastShut || mAlpha > t, with t = 0.25 (704, 819, 847, 1101), 0.05 (840), 0.10 (1116), 0.15 (1102)",
+      "lines": [
+        704,
+        819,
+        840,
+        847,
+        1101,
+        1102,
+        1116
+      ],
+      "count": 7
+    },
+    {
+      "name": "itersUnforcedByCall",
+      "form": "!(stepOpts && Number.isFinite(stepOpts.pressureIters)): the call alone, a forced knob is overridden",
+      "lines": [
+        798,
+        808,
+        826,
+        837,
+        865,
+        1067
+      ],
+      "count": 6
+    },
+    {
+      "name": "isConstrainedGpu",
+      "form": "gpuClass === 'desktop_igpu' || gpuClass === 'mobile_mid' || gpuClass === 'mobile_low'",
+      "lines": [
+        705,
+        751,
+        780,
+        807,
+        834
+      ],
+      "count": 5
+    },
+    {
+      "name": "isPhoneOrTabletTouch",
+      "form": "isPhone || tabletTouch (in practice: isTouch)",
+      "lines": [
+        828,
+        832,
+        843,
+        847,
+        1111
+      ],
+      "count": 5
+    },
+    {
+      "name": "isConstrainedOrThrottled",
+      "form": "isConstrainedGpu || tierNow >= 1",
+      "lines": [
+        705,
+        751,
+        834
+      ],
+      "count": 3
+    },
+    {
+      "name": "isDesktopHigh",
+      "form": "gpuClass === 'desktop_high'",
+      "lines": [
+        748,
+        821,
+        822
+      ],
+      "count": 3
+    },
+    {
+      "name": "advectUnforced",
+      "form": "no dyeAdvect in the call and the knob not forced (advUnforcedS, unforcedAdv2D)",
+      "lines": [
+        608,
+        844,
+        847
+      ],
+      "count": 3
+    },
+    {
+      "name": "heavyHypChild",
+      "form": "cuspCount >= 1 || lastRenderChart === 'klein' (and wallCount2D >= 12)",
+      "lines": [
+        827,
+        1110,
+        1111
+      ],
+      "count": 3
+    },
+    {
+      "name": "advectUnforcedByCall",
+      "form": "!(stepOpts && stepOpts.dyeAdvect): the call alone",
+      "lines": [
+        623,
+        843
+      ],
+      "count": 2
+    },
+    {
+      "name": "isTabletHigh",
+      "form": "gpuClass === 'tablet_high' alone",
+      "lines": [
+        815,
+        817
+      ],
+      "count": 2
+    },
+    {
+      "name": "isMobileLow",
+      "form": "gpuClass === 'mobile_low' picks 3 over 4",
+      "lines": [
+        806,
+        809
+      ],
+      "count": 2
+    },
+    {
+      "name": "tierIs0",
+      "form": "tierNow === 0",
+      "lines": [
+        748,
+        1071
+      ],
+      "count": 2
+    },
+    {
+      "name": "isKleinChart",
+      "form": "ctx.lastRenderChart === 'klein'",
+      "lines": [
+        827,
+        1111
+      ],
+      "count": 2
+    },
+    {
+      "name": "isFlatRosette",
+      "form": "currentDomain.kind === 'E' && currentDomain.rosette",
+      "lines": [
+        819,
+        836
+      ],
+      "count": 2
+    },
+    {
+      "name": "isUhpChart",
+      "form": "ctx.lastRenderChart === 'uhp'",
+      "lines": [
+        815
+      ],
+      "count": 1
+    }
+  ],
+  "levers": [
+    {
+      "name": "parentPressureIters",
+      "decides": "pressure iterations of the flat or hyperbolic parent grid this step",
+      "scope": "frame rule over a table by class and level",
+      "valuesByClass": {
+        "phone": {
+          "tier0": 8,
+          "tier1": 5,
+          "tier2": "4 (3 on mobile_low)",
+          "shutOpenOnDye384": 6,
+          "zoomWindowUp": "4 (3 heavy)",
+          "flatRosette": "at least 16 (contradiction)"
+        },
+        "tablet_high": {
+          "atRest": 8,
+          "shut, moving or flat rosette": 6,
+          "dye1024InMotion": 6,
+          "zoomWindowUp": "4 (3 heavy)",
+          "hot": 6
+        },
+        "desktop_igpu / mobile_mid, not a phone": {
+          "tier0": "the knob",
+          "tier1": 6,
+          "tier2": "4 (3 on mobile_low)"
+        },
+        "desktop_high": {
+          "atRest": "the knob (14)",
+          "two cusps on a large grid, or a frieze": 10,
+          "dye1024InMotion": 10,
+          "zoomWindowUp": "8 (6 heavy or SIM_RES >= 224)",
+          "hot": 6
+        },
+        "any": {
+          "highMotion": 5
+        }
+      },
+      "siteIds": [
+        "T7",
+        "T8",
+        "T9",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T20",
+        "T21"
+      ],
+      "sites": 12
+    },
+    {
+      "name": "zoomChildDyeAdvect",
+      "decides": "dye advection of a 2D zoom window (hyperbolic or flat): MacCormack or semi-Lagrangian",
+      "scope": "frame rule; on touch devices a constant",
+      "valuesByClass": {
+        "touch": "semilag",
+        "tier >= 1": "semilag",
+        "desktop at tier 0": "the knob, semilag in fast motion, with 12 walls or on a 1536 window"
+      },
+      "siteIds": [
+        "T23",
+        "T33",
+        "T34"
+      ],
+      "sites": 3
+    },
+    {
+      "name": "cuspIters",
+      "decides": "pressure iterations of the cusp windows",
+      "scope": "table by touch, then the frame's cusp state",
+      "valuesByClass": {
+        "touch": 4,
+        "desktop": "8 (6 with two or more cusps)",
+        "zoomedIn": "the raw knob, no cap",
+        "deferredUnderZoomWindow": 2
+      },
+      "siteIds": [
+        "T27",
+        "T28",
+        "T29"
+      ],
+      "sites": 3
+    },
+    {
+      "name": "zoomChildIters",
+      "decides": "pressure iterations of a 2D zoom window",
+      "scope": "table by class and level, then a frame rule for the hyperbolic window",
+      "valuesByClass": {
+        "phone, tablet, touch laptop": 4,
+        "tier 2": 4,
+        "desktop_igpu, mobile_mid, mobile_low, or tier 1": 6,
+        "desktop_high tier 0": 8,
+        "hyperbolicWindow": "5, 4 with cusps, 3 when hot, with 12 walls, or on touch with cusps or the Klein chart"
+      },
+      "siteIds": [
+        "T19",
+        "T32"
+      ],
+      "sites": 2
+    },
+    {
+      "name": "sparksOn",
+      "decides": "whether splats throw sparks and the sparks are stepped",
+      "scope": "table by level",
+      "valuesByClass": {
+        "tier0": true,
+        "tier1": true,
+        "tier2": false
+      },
+      "siteIds": [
+        "T25",
+        "T26"
+      ],
+      "sites": 2
+    },
+    {
+      "name": "sphereParentDyeAdvect",
+      "decides": "dye advection of the sphere's whole-surface grid",
+      "scope": "frame rule",
+      "valuesByClass": {
+        "tablet under a covering window": "semilag",
+        "hot under a covering window": "semilag",
+        "dye face >= 768": "semilag",
+        "otherwise": "the knob"
+      },
+      "siteIds": [
+        "S3",
+        "S6"
+      ],
+      "sites": 2
+    },
+    {
+      "name": "parentDyeAdvect",
+      "decides": "dye advection of the flat or hyperbolic parent grid",
+      "scope": "frame rule",
+      "siteIds": [
+        "T22"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "parentHalfCadence",
+      "decides": "whether the parent grid steps every other frame during a fast swipe",
+      "scope": "frame rule over a table of who may",
+      "siteIds": [
+        "T5"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "parentHalfCadenceAllowed",
+      "decides": "which devices may use the half cadence at all",
+      "scope": "table by class and level",
+      "valuesByClass": {
+        "phone": true,
+        "mobile_mid": true,
+        "mobile_low": true,
+        "desktop_igpu": true,
+        "tablet_high": "tier >= 1",
+        "desktop_high": "tier >= 1 (never, unless the level is set by hand)"
+      },
+      "siteIds": [
+        "T3"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "motionSurrogateAllowed",
+      "decides": "whether motion may cheapen the step (the cap of 5, the cheaper advection, held windows)",
+      "scope": "table by class and level, less a frame's heat",
+      "valuesByClass": {
+        "desktop_high, tier 0, not hot, no finger": false,
+        "otherwise": true
+      },
+      "siteIds": [
+        "T2"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "fastDragLatch",
+      "decides": "the finger is dragging fast (on at 5.5 px a frame, off at 3.8)",
+      "scope": "frame state",
+      "siteIds": [
+        "T4"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "zoomChildItersWhileParentHeld",
+      "decides": "a zoom window's pressure iterations in a frame where the parent is held",
+      "scope": "table by class and level",
+      "valuesByClass": {
+        "constrained, tier 1": 8,
+        "constrained, tier 2": 6,
+        "otherwise": "the window's own default"
+      },
+      "siteIds": [
+        "T6"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "cuspHoldDuringSwipe",
+      "decides": "cusp windows hold their step during a fast swipe",
+      "scope": "table by class (phone only), then the frame's motion",
+      "valuesByClass": {
+        "phone": true,
+        "otherwise": false
+      },
+      "siteIds": [
+        "T24"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "cuspStagger",
+      "decides": "cusp windows step in turn",
+      "scope": "table by touch",
+      "valuesByClass": {
+        "touch": true,
+        "desktop": false
+      },
+      "siteIds": [
+        "T24"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "cuspDyeAdvect",
+      "decides": "dye advection of the cusp windows",
+      "scope": "frame rule",
+      "valuesByClass": {
+        "touch": "semilag unless zoomed in",
+        "tier >= 1": "semilag unless zoomed in",
+        "desktop tier 0": "the parent's, semilag in fast motion"
+      },
+      "siteIds": [
+        "T30"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "hypChildHalfCadence",
+      "decides": "the hyperbolic zoom window steps every other frame when hot and moving, and holds in the half-cadence regime",
+      "scope": "frame rule",
+      "siteIds": [
+        "T31"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "spherePressureIters",
+      "decides": "whether the sphere obeys the pressure knob, and its cap of 10 on large faces",
+      "scope": "table by class, with the knob's state",
+      "valuesByClass": {
+        "phone": "12 while the knob is untouched, else the knob",
+        "otherwise": "the knob",
+        "face >= 160": "at most 10"
+      },
+      "siteIds": [
+        "S2"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "sphereParentStepPeriod",
+      "decides": "every how many frames the sphere's parent grid steps under a covering window",
+      "scope": "table by class, then the frame's cover and heat",
+      "valuesByClass": {
+        "tablet or touch laptop": "4 (6 deep or hot)",
+        "otherwise": "2 (4 deep)",
+        "uncovered": 1
+      },
+      "siteIds": [
+        "S4"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "sphereParentIters",
+      "decides": "the sphere parent's pressure iterations under a covering window",
+      "scope": "table by class, then the frame's cover",
+      "valuesByClass": {
+        "tablet or touch laptop": 4,
+        "otherwise": "6 (4 deep)",
+        "uncovered": "the knob"
+      },
+      "siteIds": [
+        "S5"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "sphereHeldSplatCap",
+      "decides": "splats kept for the parent's next step",
+      "scope": "table by class",
+      "valuesByClass": {
+        "tablet or touch laptop under a covering window": 8,
+        "otherwise": 16
+      },
+      "siteIds": [
+        "S7"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "sphereChildStagger",
+      "decides": "the sphere zoom window skips the frame in which the parent steps",
+      "scope": "frame rule",
+      "siteIds": [
+        "S8"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "sphereChildIters",
+      "decides": "the sphere zoom window's pressure iterations",
+      "scope": "table by class and level, then motion and heat",
+      "valuesByClass": {
+        "tier 2": 4,
+        "tablet or touch laptop": "5 (4 shut, moving or hot)",
+        "desktop_igpu, mobile_mid, mobile_low, or tier 1": 6,
+        "desktop_high tier 0": 8
+      },
+      "siteIds": [
+        "S9"
+      ],
+      "sites": 1
+    },
+    {
+      "name": "sphereChildDyeAdvect",
+      "decides": "the sphere zoom window's dye advection",
+      "scope": "table by touch and level",
+      "valuesByClass": {
+        "touch": "semilag",
+        "tier >= 1": "semilag",
+        "window of 1024": "semilag",
+        "desktop tier 0": "the knob"
+      },
+      "siteIds": [
+        "S10"
+      ],
+      "sites": 1
+    }
+  ],
+  "notes": {
+    "readAt": "src/fluid-gl-step.js at df5c945 (the work tree's copy is the same)",
+    "census": {
+      "matches": {
+        "print": 0,
+        "device": 71,
+        "chart": 0
+      },
+      "deviceMatchesInDecisions": 61,
+      "deviceMatchesInPlumbing": "10 (of them 2 in a comment, line 749)",
+      "missedByTheCensus": [
+        "3 chart tests: ctx.lastRenderChart === 'uhp' (815) and === 'klein' (827, 1111). The pattern is /chart\\w*/ in lower case, and the field has a capital C.",
+        "5 tests of gpuClass === 'desktop_igpu' (705, 751, 780, 807, 834): the class is not in the pattern's list, though the lines are counted for their other classes.",
+        "28 mentions of touch (isTouch, tabletTouch, movingTouch) on 23 lines, 28 of the level (tier) on 22, 12 of gpuHot on 11."
+      ],
+      "print": "No decision by print in this file: the step does not know which print is shown."
+    },
+    "fields": {
+      "when": "Every site is asked each simulation step (frame): all of them stand inside stepSphereFrame or stepTwoDFrame.",
+      "earliest": "The earliest moment its answer could be known from its inputs: load (the device), level (the device and the quality level), view (also the surface, chart and grids), frame (also motion, heat, or the windows' state).",
+      "by": "device = isPhone or a GPU class; touch = isTouch, tabletTouch or a moving finger; tier = the quality level; hot = gpuHot; chart; surface = the surface's kind or its features (cusps, walls, rosette, frieze); grid = a grid size; pixels = the canvas; motion = mAlpha, the shutter, swipes."
+    },
+    "whatTheGroupDecides": "One thing, many times: how much of the fluid step to pay for. Three quantities for each of five grids (the parent, the hyperbolic and flat zoom windows, the cusp windows, the sphere's parent and its window): pressure iterations, the dye's advection scheme, and the cadence (every frame, every other, held). 11 sites cut the parent's pressure count in sequence, each by Math.min, so the answer is the least of whatever rules fired; a twelfth (836) then raises it.",
+    "plainTables": [
+      "parentPressureIters base cap by class and level (806, 807-810, 817-818, 821-822)",
+      "zoomChildIters (830-835), zoomChildItersWhileParentHeld (780), sphereChildIters base (701-705)",
+      "parentHalfCadenceAllowed (751), motionSurrogateAllowed less its heat term (748)",
+      "sparksOn by level (884, 1060)",
+      "cuspIters cap, cuspStagger, cuspHoldDuringSwipe by touch or phone (860, 1066, 1068)",
+      "sphereParentStepPeriod, sphereParentIters, sphereHeldSplatCap by class (614-621, 667), each then multiplied by the frame's cover",
+      "sphereChildDyeAdvect and the flat window's advection by touch and level (707, 1134)"
+    ],
+    "frameRules": [
+      "everything in motion: highMotion (mAlpha > 0.35), shutOrMoving at four thresholds (0.05, 0.10, 0.15, 0.25), the half-cadence regime (0.42, 0.18 with a fast swipe, 0.22 when hot), the fast-drag latch (5.5 and 3.8 px a frame)",
+      "gpuHot (10 sites): a measured state, on desktop_high and tablet_high only",
+      "the windows' state: a zoom window up or covering the sphere (blend 0.25, 0.70), a cusp zoomed into, the window's needsStep",
+      "the pinned case tabletWideUhpShut (815): device, chart, shutter and canvas pixels together"
+    ],
+    "deadOrRedundant": [
+      "590, 744: stepOpts.gpuClass is never passed by the page's loop; only tests pass it. Upstream there are two class variables (gpuClass by option, glGpuClass by the renderer); the step reads the second.",
+      "815: !isPhone is redundant (no phone is tablet_high).",
+      "823: capIters(6) for tabletWideUhpShut adds nothing: 819 caps a tablet_high at 6 whenever the shutter is open.",
+      "765: !disableTier0Surrogate cannot change swipeSurrogateActive.",
+      "766: the gpuHot arm is reachable only on tablet_high at level 1, or a level set by hand.",
+      "807-810 repeat 806 for a phone, number for number.",
+      "847: the device arm of forceChildSemilag has no effect (1116 and 1134 decide the same first).",
+      "707: tabletTouchS adds nothing to isTouch. 828, 832, 843, 847, 1111: (isPhone || tabletTouch) is isTouch.",
+      "1065: (isPhone ? 6 : 10) is dead once the loop has defined the knob (fluid-loop.js 320), and so is the fallback 10 at 831. At 620, 621 and 700 the same fallback is live in one case only: a phone whose knob is untouched (600), where kItersS stays undefined.",
+      "1068: the touch arm does nothing after 1066.",
+      "830-835: the 6 and 8 of childIters2D never reach the hyperbolic window (1111-1113 cut it to 5 or less).",
+      "By the governor's table (governor.js classifyGpu) desktop_high is locked at level 0, mobile_low at level 2 and desktop_igpu never goes below level 1: so \"desktop_high && tierNow === 0\" (748), \"mobile_low ? 3 : 4\" under tier >= 2 (806, 809) and \"desktop_igpu && tierNow >= 1\" (780, 807) each test a level the class always has, unless the level is set by hand or the governor is off (then every class is at level 0 and every tier branch is idle)."
+    ],
+    "contradictions": [
+      "836-839 raises a phone's flat rosette to 16 iterations after 806 to 829 had cut the phone to 8, 6, 5 or 4, and at level 1 after the governor asked for 6: the lower level gets more work than the phone's default of 10.",
+      "780 against 830: a zoom window gets more iterations in a frame where its parent is held (8, 6, or its own default) than in a full step (6, 4, and 4 on any phone or tablet).",
+      "The sphere treats the phone as the stronger device: under a covering window a phone steps the parent every 2nd frame with 6 iterations and gives the window 6, a tablet every 4th with 4 and gives it 5 or 4 (614-621, 699-706). In the 2D step the phone is the weaker (806).",
+      "The level is decided twice: governor.js tierPreset sets the knob to 6 and 5 and the advection to semilag at levels 1 and 2, and the step cuts again by tierNow (806, 809, 832, 834, 701) to other numbers (5, 4, 3).",
+      "Three meanings of \"he fixed this value\": the call and the forced knob (capIters; 844, 847), the call alone (798, 808, 826, 837, 1067; 623, 843), and neither (707, 1116, 1134 override a forced advection). A knob forced with ?q= is honoured by some caps and overridden by others in the same step.",
+      "tablet_high alone (815, 817) against tabletTouch (816 and its six uses): a touch laptop or a tablet classed mobile_mid gets the window caps of a tablet and not its parent caps.",
+      "Two wordings of tabletTouch (593, 816), and a third in fluid-gl.js (1231, 1244).",
+      "The cusp windows take the raw knob, not the parent's capped count (1065): a zoomed cusp runs 14 or 10 iterations on a device whose parent was cut to 4."
+    ],
+    "notDecidedHere": "warmProgramPso (78-207) is a way round Metal's first-use compile on Safari and the iPad, by its comment; it runs on every device and tests none. No decision in this file is a capability, a meter's limit or the interface."
+  }
+}

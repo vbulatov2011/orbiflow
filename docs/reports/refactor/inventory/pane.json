@@ -1,0 +1,5068 @@
+{
+ "group": "pane",
+ "commit": "df5c945",
+ "files": [
+  "src/page-loop.js",
+  "src/disc.js",
+  "src/domain-gl.js",
+  "src/chain-gl.js",
+  "src/chain-gl-geom.js",
+  "src/gl3.js",
+  "src/waves-gl.js"
+ ],
+ "counts": {
+  "sites": 265,
+  "byAxis": {
+   "print": 70,
+   "chart": 106,
+   "device": 56,
+   "level": 68
+  },
+  "byNature": {
+   "policy": 131,
+   "capability": 42,
+   "geometry": 78,
+   "meter": 9,
+   "ui": 5
+  },
+  "byWhen": {
+   "load": 17,
+   "view": 19,
+   "frame": 214,
+   "event": 15
+  },
+  "byFile": {
+   "src/page-loop.js": 85,
+   "src/disc.js": 59,
+   "src/domain-gl.js": 50,
+   "src/chain-gl.js": 32,
+   "src/chain-gl-geom.js": 15,
+   "src/gl3.js": 13,
+   "src/waves-gl.js": 11
+  },
+  "plumbingLines": 107,
+  "censusMatches": {
+   "print": 10,
+   "chart": 31,
+   "device": 11,
+   "note": "matches of the census's three patterns in these seven files at df5c945 (pane_find.mjs)"
+  }
+ },
+ "sites": [
+  {
+   "file": "src/page-loop.js",
+   "line": 250,
+   "expr": "const curKey = (fluidy() && !fluid.hasDomain() ? 'chain' : print.kind) + '|' + encode(m);",
+   "decides": "a fluid print whose domain is not ready is keyed (and drawn) as the Voronoi",
+   "when": "event",
+   "inputs": "print family (fluidy), fluid.hasDomain",
+   "nature": "capability",
+   "lever": "collarKind",
+   "predicate": "fluidFallsBackToChain",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 358,
+   "expr": "if (chartNow === 'uhp' || !tilerNeedsSync()) return;",
+   "decides": "the list of tiles is not made again at rest in the half-plane",
+   "when": "frame",
+   "inputs": "chart, tiler epoch, camera distance",
+   "nature": "geometry",
+   "lever": "tilerEpochSync",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 361,
+   "expr": "if (activeChart() === 'uhp' || !tilerNeedsSync()) return;",
+   "decides": "the same, asked again inside the deferred task",
+   "when": "event",
+   "inputs": "chart, tiler epoch",
+   "nature": "geometry",
+   "lever": "tilerEpochSync",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 426,
+   "expr": "if (lodGov.jsEma > 13.5 || (!lockDesktopDrs && !skipVelDrop && lodGov.velEma >= 0.65)) want = 2;",
+   "decides": "the pane's own resolution step goes to 2 (JS over 13.5 ms, or speed 0.65 unless locked)",
+   "when": "frame",
+   "inputs": "jsEma, velEma, lockDrs, skipVelDrop, dwell 260 ms",
+   "nature": "policy",
+   "lever": "drsTier",
+   "predicate": "drsStepRule",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 427,
+   "expr": "else if (lodGov.jsEma > 10.5 || (!lockDesktopDrs && !skipVelDrop && lodGov.velEma >= 0.25)) want = 1;",
+   "decides": "the resolution step goes to 1 (JS over 10.5 ms, or speed 0.25 unless locked)",
+   "when": "frame",
+   "inputs": "jsEma, velEma, lockDrs, skipVelDrop",
+   "nature": "policy",
+   "lever": "drsTier",
+   "predicate": "drsStepRule",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 440,
+   "expr": "const dropFrom2 = lodGov.jsEma < 11.5 && (lockDesktopDrs || skipVelDrop || lodGov.velEma < 0.42);",
+   "decides": "when the step comes back down (JS under 11.5 / 8.5 ms, speed under 0.42 / 0.14; never while a finger is down)",
+   "when": "frame",
+   "inputs": "jsEma, velEma, holding, dwell",
+   "nature": "policy",
+   "lever": "drsTier",
+   "predicate": "drsStepRule",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 485,
+   "expr": "fluidy() &&",
+   "decides": "a fluid print with nothing over it: the pane draws its rim once and no scene",
+   "when": "frame",
+   "inputs": "print family, fluid active, marks, scissors, selection, preview, probe, names fading, structural overlay",
+   "nature": "policy",
+   "lever": "bareFluid",
+   "predicate": "fluidy",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 505,
+   "expr": "const dpr = Math.min(2, window.devicePixelRatio || 1);",
+   "decides": "device pixels to the CSS pixel are held to 2 (key of the bare fluid's rim)",
+   "when": "frame",
+   "inputs": "devicePixelRatio",
+   "nature": "policy",
+   "lever": "dprCap",
+   "predicate": "dprCap2",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 509,
+   "expr": "|| (m.kind === 'E' && chartNow !== 'proj' && chartNow !== 'riemann')",
+   "decides": "which charts have a rim to draw under a bare fluid print",
+   "when": "frame",
+   "inputs": "surface kind, chart",
+   "nature": "geometry",
+   "lever": "rimKey",
+   "predicate": "chartHasRim",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 514,
+   "expr": "} else if ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && isSphereDiscChart(chartNow))) {",
+   "decides": "a disc's rim zoomed past the corners is not drawn",
+   "when": "frame",
+   "inputs": "surface kind, chart, Rpx, box",
+   "nature": "geometry",
+   "lever": "rimKey",
+   "predicate": "isDiscOrKlein",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 527,
+   "expr": "peircePan: m && m.kind === 'S' && getSphereChart() === 'peirce' && m.st && m.st.peircePan ? m.st.peircePan : null,",
+   "decides": "Peirce's chart keeps a pan in the camera record",
+   "when": "frame",
+   "inputs": "surface kind, sphere chart",
+   "nature": "geometry",
+   "lever": "cameraSnapshot",
+   "predicate": "isPeirce",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 528,
+   "expr": "riemannView: m && m.kind === 'E' && ec === 'riemann' ? getRiemannView() : null,",
+   "decides": "Riemann's chart keeps its view in the camera record",
+   "when": "frame",
+   "inputs": "surface kind, flat chart",
+   "nature": "geometry",
+   "lever": "cameraSnapshot",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 529,
+   "expr": "lpPanY: m && m.kind === 'E' && ec === 'logpolar' ? getLpPanY() : 0,",
+   "decides": "the log-polar chart keeps its pan in the camera record",
+   "when": "frame",
+   "inputs": "surface kind, flat chart",
+   "nature": "geometry",
+   "lever": "cameraSnapshot",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 620,
+   "expr": "const scrollLayout = usesScrollLayout(print.kind);",
+   "decides": "Clocks and Scrolls are on a canvas of their own under the marks",
+   "when": "frame",
+   "inputs": "print",
+   "nature": "geometry",
+   "lever": "printLayer",
+   "predicate": "usesScrollLayout",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 621,
+   "expr": "const fluidOn = (fluidy() && fluid.hasDomain()) || scrollLayout;",
+   "decides": "the print is on its own canvas: the pane draws only what lies over it",
+   "when": "frame",
+   "inputs": "print family, fluid.hasDomain, scrollLayout",
+   "nature": "geometry",
+   "lever": "printLayer",
+   "predicate": "printOnOwnCanvas",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 622,
+   "expr": "const effectiveStrands = strandy() || (fluidy() && !fluidOn);",
+   "decides": "strands are wanted: a strand print, or a fluid print that has no domain yet",
+   "when": "frame",
+   "inputs": "print family, fluidOn",
+   "nature": "capability",
+   "lever": "collarKind",
+   "predicate": "fluidFallsBackToChain",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 623,
+   "expr": "const outlineStrands = !effectiveStrands && figured(print.kind) && !fluidOn && m.kind !== 'B';",
+   "decides": "a print of figures gets outline strands",
+   "when": "frame",
+   "inputs": "print (figured), fluidOn, surface kind",
+   "nature": "geometry",
+   "lever": "collarKind",
+   "predicate": "figured",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 629,
+   "expr": "const fastCollar = effectiveStrands && sliding && m.kind === 'H' && (fluidy() || print.kind === 'chain');",
+   "decides": "the shorter neighbour search during a slider: hyperbolic Voronoi only",
+   "when": "frame",
+   "inputs": "print, surface kind, sliding, inLodStill",
+   "nature": "policy",
+   "lever": "collarFast",
+   "predicate": "isChainPrint",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 658,
+   "expr": "if (fastCollar && flag('slider.worker')) {",
+   "decides": "the fast collar is refined in the worker",
+   "when": "frame",
+   "inputs": "flag slider.worker, fastCollar",
+   "nature": "policy",
+   "lever": "collarWorkerRefine",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 691,
+   "expr": "const useSphereGL = !fluidOn && disc.chainGL() && flag('sphere.gl');",
+   "decides": "the globe is drawn by the sphere painter",
+   "when": "frame",
+   "inputs": "fluidOn, chain-gl active, flag sphere.gl",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "print",
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 692,
+   "expr": "const skipViewScene = (useSphereGL || (fluidOn && !marksOn() && !decomposing)) && !!(motion || disc.moving() || glide || playCtrl.getPlay());",
+   "decides": "a moving globe builds no scene of the view (GL painter, or a fluid print with no marks)",
+   "when": "frame",
+   "inputs": "useSphereGL, fluidOn, marks, scissors, motion, Play, glide",
+   "nature": "policy",
+   "lever": "sceneBuildSkip",
+   "predicate": null,
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 721,
+   "expr": "if (figured(print.kind) && !fluidOn) {",
+   "decides": "the globe's figures are made for a print of figures",
+   "when": "frame",
+   "inputs": "print (figured), fluidOn, style",
+   "nature": "geometry",
+   "lever": "commasLayer",
+   "predicate": "figured",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 726,
+   "expr": "if (woven() && !fluidOn) {",
+   "decides": "the globe's bands are made for a woven print",
+   "when": "frame",
+   "inputs": "print (woven), fluidOn",
+   "nature": "geometry",
+   "lever": "weaveLayer",
+   "predicate": "woven",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 740,
+   "expr": "if (print.kind === 'kagome') {",
+   "decides": "Kagome groups the globe's bands by colour and piles them",
+   "when": "frame",
+   "inputs": "print",
+   "nature": "geometry",
+   "lever": "wovenPile",
+   "predicate": "isKagome",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 760,
+   "expr": "woven: print.kind === 'kagome',",
+   "decides": "the weave is drawn as Kagome",
+   "when": "frame",
+   "inputs": "print",
+   "nature": "geometry",
+   "lever": "wovenLook",
+   "predicate": "isKagome",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 779,
+   "expr": "if (restS && !fluidOn && marksOn() && disc.warmSphereMarks) {",
+   "decides": "the globe's marks are warmed at rest, 16 ms later (key of print, chart, theme, size, dpr, zoom by halves)",
+   "when": "frame",
+   "inputs": "rest, fluidOn, marks",
+   "nature": "policy",
+   "lever": "warmTargets",
+   "predicate": null,
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 781,
+   "expr": "const dprS = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);",
+   "decides": "dpr held to 2 in the globe's warm key",
+   "when": "frame",
+   "inputs": "devicePixelRatio",
+   "nature": "policy",
+   "lever": "dprCap",
+   "predicate": "dprCap2",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 808,
+   "expr": "const dpr2 = Math.min(2, window.devicePixelRatio || 1);",
+   "decides": "dpr held to 2 in the anchor and warm key",
+   "when": "frame",
+   "inputs": "devicePixelRatio",
+   "nature": "policy",
+   "lever": "dprCap",
+   "predicate": "dprCap2",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 813,
+   "expr": "flag('domain.gl') &&",
+   "decides": "whether the folding painter is asked at all: not for a fluid or woven print, a guest pane, a slider, or the plain plane zoomed under 0.6",
+   "when": "frame",
+   "inputs": "flag domain.gl, fluidOn, woven, paneBridge, probe, sliding, surface kind, wallpaper, flat chart, zoom",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "euclidPlane",
+   "by": [
+    "print",
+    "chart",
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 837,
+   "expr": "const domainGLSupported = !!(domProbeOpts && disc.canUseDomainGL(domProbeOpts));",
+   "decides": "the folding painter says whether it can draw this view (its own rule)",
+   "when": "frame",
+   "inputs": "domProbeOpts -> canRenderDomainGL",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "domainGLCan",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 838,
+   "expr": "const isDomainGLCrisp = !!(domainGLSupported && disc.isDomainGLCrisp && disc.isDomainGLCrisp(domProbeOpts));",
+   "decides": "whether its atlas is sharp enough for rest at this zoom",
+   "when": "frame",
+   "inputs": "Rpx, dpr, bake size, zoom, chart, cell",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "domainGLCrisp",
+   "by": [
+    "chart",
+    "device"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 843,
+   "expr": "const ticksAtRest = !!(rest && m.kind === 'H' && m.st && m.st.elementary && marksOn() && print.kind === 'chain');",
+   "decides": "the Voronoi of a surface with two ends needs a scene at rest for its ticks",
+   "when": "frame",
+   "inputs": "rest, surface kind, elementary, marks, print",
+   "nature": "geometry",
+   "lever": "overlayScene",
+   "predicate": "isChainPrint",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 844,
+   "expr": "const allowFiguredRest = !(rest && figured(print.kind) && !flag('commas.glRest'));",
+   "decides": "a print of figures at rest may be the folding painter's only with the flag",
+   "when": "frame",
+   "inputs": "rest, print (figured), flag commas.glRest",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "figured",
+   "by": [
+    "print",
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 854,
+   "expr": "const onePainter = m.kind === 'H' && chartNow === 'uhp' && !symPainted && !!m.st && ((m.st.F || 0) > 0 || (m.st.halfFunnels || 0) > 0);",
+   "decides": "a surface with a funnel in the half-plane is moved by the still picture's painter",
+   "when": "frame",
+   "inputs": "surface kind, chart, colour symmetry, funnels",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 855,
+   "expr": "const zoomStretchedDom = !isDomainGLCrisp && !symPainted && ((m.kind === 'H' && chartNow !== 'uhp') || (m.kind === 'E' && activeEuclidChart() === 'plane'));",
+   "decides": "the atlas is stretched in a chart where the other painter draws the rest (disc, Klein, plain plane)",
+   "when": "frame",
+   "inputs": "crisp, colour symmetry, surface kind, chart",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 870,
+   "expr": "const cellTooLarge = !!(domainGLSupported && m.kind === 'H' && !symPainted && disc.isDomainGLCoarse && disc.isDomainGLCoarse(domProbeOpts));",
+   "decides": "a cell too large for the atlas is always the other painter's",
+   "when": "frame",
+   "inputs": "supported, surface kind, colour symmetry, farTexels (Rpx, dpr, bake size)",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "domainGLCoarse",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 871,
+   "expr": "const manyFigures = () => { const area = figured(print.kind) && chartNow !== 'uhp' ? areaOfState(m.st) : 0; return area > 0 && area < 1; };",
+   "decides": "the smallest mirror surfaces with figures stay with the folding painter under the scissors (not in the half-plane)",
+   "when": "frame",
+   "inputs": "print (figured), chart, area of the surface",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "figured",
+   "by": [
+    "print",
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 872,
+   "expr": "const strandsOnly = cellTooLarge || (decomposing && (m.kind === 'E'",
+   "decides": "with the scissors on where there is a cut, the other painter draws (flat: plain plane only)",
+   "when": "frame",
+   "inputs": "cellTooLarge, scissors, surface kind, flat chart, cuts, manyFigures",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "euclidPlane",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 880,
+   "expr": "const steadyVoronoi = print.kind === 'chain' && (m.kind === 'H' || chartNow === 'plane');",
+   "decides": "the Voronoi goes by one rule at rest, in motion and under Play",
+   "when": "frame",
+   "inputs": "print, surface kind, chart",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "isChainPrint",
+   "by": [
+    "print",
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 881,
+   "expr": "const useDomainGLNow = domainGLSupported && !strandsOnly && !onePainter && (symPainted || (steadyVoronoi",
+   "decides": "THE choice of painter for this frame: folding or not",
+   "when": "frame",
+   "inputs": "supported, strandsOnly, onePainter, symPainted, steadyVoronoi, crisp, chart, marks, rest, movingOverlay, zoomStretched, allowFiguredRest, flat chart",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "print",
+    "chart",
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 882,
+   "expr": "? isDomainGLCrisp || (chartNow === 'uhp' && (!marksOn() || !rest || movingOverlay))",
+   "decides": "the half-plane's Voronoi: folding painter in motion, and at rest only with the marks off",
+   "when": "frame",
+   "inputs": "chart, marks, rest, movingOverlay",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 886,
+   "expr": "|| (m.kind === 'E' && activeEuclidChart() !== 'plane')",
+   "decides": "a flat surface in any chart but the plain plane is always the folding painter's",
+   "when": "frame",
+   "inputs": "surface kind, flat chart",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "euclidPlane",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 892,
+   "expr": "(chartKind === 'disc' || chartKind === 'klein') &&",
+   "decides": "a frame may be the last sharp picture moved (reprojection): disc and Klein only, nothing over the picture",
+   "when": "frame",
+   "inputs": "painter, surface kind, chart (getChartKind, not activeChart), fluidOn, guest pane, scissors, selection, rest, slider, anchor",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "isDiscOrKlein",
+   "by": [
+    "print",
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 919,
+   "expr": "const slowOrTouchReproj = (lodGov && lodGov.jsEma > 4.5) || pageFidelity.isMobileFidelityDevice();",
+   "decides": "a fast drag is reprojected on a slow or a touch device (JS over 4.5 ms, or mobile)",
+   "when": "frame",
+   "inputs": "jsEma, isMobileFidelityDevice",
+   "nature": "policy",
+   "lever": "reprojOnFastDrag",
+   "predicate": "isMobileFidelityDevice",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 920,
+   "expr": "const fastDragAlt = slowOrTouchReproj && !!motion && travelPx >= 1.5 && patZoom <= 1.05 && Math.abs(zRatio - 1) < 1e-4 && dCum <= 0.35 && sharpAnchor.reused < 2;",
+   "decides": "its limits: 1.5 px of travel, zoom at most 1.05, 0.35 from the anchor, twice in a row at most",
+   "when": "frame",
+   "inputs": "slowOrTouch, motion, travel, zoom, distance from anchor, reused",
+   "nature": "policy",
+   "lever": "reprojOnFastDrag",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 960,
+   "expr": "fluidOn &&",
+   "decides": "under a moving fluid print with no marks the scene is lines only",
+   "when": "frame",
+   "inputs": "allowOnlyLines, fluidOn, marks, selection, rest, scissors",
+   "nature": "policy",
+   "lever": "sceneLinesOnly",
+   "predicate": "printOnOwnCanvas",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 977,
+   "expr": "const marksOverUhp = marksOn() && m.kind === 'H' && chartNow === 'uhp';",
+   "decides": "the half-plane's marks are never in the atlas: drawn over it from a scene of the marks alone",
+   "when": "frame",
+   "inputs": "marks, surface kind, chart",
+   "nature": "geometry",
+   "lever": "marksLayer",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 981,
+   "expr": "const skippedSceneForDomain = useDomainGLNow && !needOverlayScene && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached));",
+   "decides": "no scene is built where the folding painter draws and nothing needs one",
+   "when": "frame",
+   "inputs": "painter, overlay scene, rest, mark units",
+   "nature": "policy",
+   "lever": "sceneBuildSkip",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 985,
+   "expr": "const simpleMovingScrolls = scrollLayout && movingOverlay && !rest &&",
+   "decides": "Clocks and Scrolls in motion with no marks build no second scene",
+   "when": "frame",
+   "inputs": "scrollLayout, motion, rest, guest pane, slider, marks, selection",
+   "nature": "policy",
+   "lever": "sceneBuildSkip",
+   "predicate": "usesScrollLayout",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 988,
+   "expr": "const carryNames = simpleMovingScrolls && decomposing && m.kind === 'H' && !!motion &&",
+   "decides": "their names ride with the copies instead of a new walk (hyperbolic only)",
+   "when": "frame",
+   "inputs": "simpleMovingScrolls, scissors, surface kind, motion, zoom",
+   "nature": "policy",
+   "lever": "namesCarried",
+   "predicate": null,
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 995,
+   "expr": "euclidCommas = (m.kind === 'E' && m.euclid && figured(print.kind)) ? fixedEuclidFigures(m.st, styleOf()) : null;",
+   "decides": "flat figures are made although the scene was skipped",
+   "when": "frame",
+   "inputs": "surface kind, print (figured)",
+   "nature": "geometry",
+   "lever": "commasLayer",
+   "predicate": "figured",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1021,
+   "expr": "const weaving = woven(), bare = effectiveStrands || weaving || fluidOn;",
+   "decides": "strand, woven and own-canvas prints carry no figures",
+   "when": "frame",
+   "inputs": "print family",
+   "nature": "geometry",
+   "lever": "commasLayer",
+   "predicate": "printHasNoFigures",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1031,
+   "expr": "under: bare || !isMotif(print.kind) ? null : euclidCommas.under,",
+   "decides": "only a motif print has an under layer of figures",
+   "when": "frame",
+   "inputs": "print (motif)",
+   "nature": "geometry",
+   "lever": "commasLayer",
+   "predicate": "isMotif",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1069,
+   "expr": "(chartKind === 'disc' || chartKind === 'klein') &&",
+   "decides": "a zoom step in disc or Klein captures a sharp anchor (zoom at most 1.05)",
+   "when": "frame",
+   "inputs": "zoomChanged, surface kind, chart, fluidOn, guest pane, scissors, selection, zoom",
+   "nature": "policy",
+   "lever": "sharpAnchor",
+   "predicate": "isDiscOrKlein",
+   "by": [
+    "print",
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1081,
+   "expr": "const fullOverlay = scrollLayout;",
+   "decides": "Clocks and Scrolls keep their overlay at full detail throughout the shutter",
+   "when": "frame",
+   "inputs": "print (scroll layout)",
+   "nature": "policy",
+   "lever": "overlayDetail",
+   "predicate": "usesScrollLayout",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1083,
+   "expr": "kind: m.kind, chart: chartNow, uhpAngle, scene: scNow, weave: wovenGroups, woven: print.kind === 'kagome',",
+   "decides": "the weave is drawn as Kagome",
+   "when": "frame",
+   "inputs": "print",
+   "nature": "geometry",
+   "lever": "wovenLook",
+   "predicate": "isKagome",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1086,
+   "expr": "levelGap: print.kind === 'ripples' ? rippleStep(m) : 0,",
+   "decides": "the Ripples have a gap between levels",
+   "when": "frame",
+   "inputs": "print, model",
+   "nature": "geometry",
+   "lever": "levelGap",
+   "predicate": "isRipples",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1095,
+   "expr": "motion: fullOverlay && motion ? { ...motion, keepTent: true } : motion,",
+   "decides": "Clocks and Scrolls keep two passes of the shutter (no jittered single pass)",
+   "when": "frame",
+   "inputs": "fullOverlay, motion",
+   "nature": "policy",
+   "lever": "blurPasses",
+   "predicate": "usesScrollLayout",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1096,
+   "expr": "lod: fullOverlay ? 0 : onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod,",
+   "decides": "the detail the pane is asked for: 0 for Clocks/Scrolls, at least 0.3 with lines only, else the speed's",
+   "when": "frame",
+   "inputs": "fullOverlay, onlyLines, lodGov.lod",
+   "nature": "policy",
+   "lever": "lod",
+   "predicate": null,
+   "by": [
+    "print",
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1097,
+   "expr": "drsTier: fullOverlay ? 0 : lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,",
+   "decides": "no resolution step for Clocks and Scrolls",
+   "when": "frame",
+   "inputs": "fullOverlay, lodGov.drsTier",
+   "nature": "policy",
+   "lever": "drsTier",
+   "predicate": null,
+   "by": [
+    "print",
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1105,
+   "expr": "if (skippedSceneForDomain && !disc.chainGL()) {",
+   "decides": "the folding painter was planned and did not draw: the scene is built after all and the frame drawn again by the other",
+   "when": "frame",
+   "inputs": "planned painter, what disc.draw did",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "painterByTrying",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1124,
+   "expr": "(chartKind === 'disc' || chartKind === 'klein') &&",
+   "decides": "which frames leave an anchor for reprojection (disc, Klein, nothing over the picture)",
+   "when": "frame",
+   "inputs": "surface kind, chart, fluidOn, guest pane, scissors, selection, canReprojectGL",
+   "nature": "policy",
+   "lever": "sharpAnchor",
+   "predicate": "isDiscOrKlein",
+   "by": [
+    "print",
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1172,
+   "expr": "const warmOpts = domainGLSupported && !useDomainGLNow && !strandsOnly && !onePainter ? { ...drawOptsBase, motion: null, useDomainGL: true } : null;",
+   "decides": "at rest the folding painter's atlas is warmed where it will draw the motion and did not draw this frame",
+   "when": "frame",
+   "inputs": "supported, painter now, strandsOnly, onePainter",
+   "nature": "policy",
+   "lever": "warmTargets",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1177,
+   "expr": "try { if (warmOpts && marksOverUhp) buildSceneForCurrent(null, false, true, false, 'ahead'); } catch { /* ignore */ }",
+   "decides": "and the half-plane's scene of marks is built ahead",
+   "when": "event",
+   "inputs": "warmOpts, marksOverUhp",
+   "nature": "policy",
+   "lever": "warmTargets",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1229,
+   "expr": "const box = stage2.getBoundingClientRect(), k = Math.min(2, window.devicePixelRatio || 1), o = document.createElement('canvas');",
+   "decides": "a shot is taken at dpr 2 at most",
+   "when": "event",
+   "inputs": "devicePixelRatio",
+   "nature": "policy",
+   "lever": "dprCap",
+   "predicate": "dprCap2",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1237,
+   "expr": "if (getDirty2() || preScene || lastFrameBlurred || lastFrameReproj || lastDrawnDark !== isDark() || (fluidy() && fluid.getOverlayDirty())) {",
+   "decides": "a shot redraws the overlay of a fluid print when it is dirty",
+   "when": "event",
+   "inputs": "print family, dirty flags",
+   "nature": "policy",
+   "lever": "overlayDrawSkip",
+   "predicate": "fluidy",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1240,
+   "expr": "if (!isFluidBare() && !fluidy()) pageFidelity.sampleNonFluidFidelity();",
+   "decides": "the sharpness meter is sampled for a shot unless the print is a fluid",
+   "when": "event",
+   "inputs": "bare fluid, print family",
+   "nature": "meter",
+   "lever": "fidelitySampler",
+   "predicate": "fluidy",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1243,
+   "expr": "} else if (!paneBridge.on && !fluidy()) { disc.redrawGL(); }",
+   "decides": "a clean shot redraws the GL picture unless a guest pane or a fluid has it",
+   "when": "event",
+   "inputs": "guest pane, print family",
+   "nature": "policy",
+   "lever": "overlayDrawSkip",
+   "predicate": "fluidy",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1263,
+   "expr": "if (getSphereChart() === 'peirce' && fr.prevPeircePan && m.st && m.st.peircePan) {",
+   "decides": "Peirce's chart has a pan velocity in the frame's motion",
+   "when": "frame",
+   "inputs": "sphere chart, pan before and now",
+   "nature": "geometry",
+   "lever": "frameMotion",
+   "predicate": "isPeirce",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1286,
+   "expr": "if (activeEuclidChart() === 'ring') {",
+   "decides": "the ring chart's motion is a turn (k from the slide and the ring's kappa)",
+   "when": "frame",
+   "inputs": "flat chart, ring kappa",
+   "nature": "geometry",
+   "lever": "frameMotion",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1307,
+   "expr": "const fluidDirty = fluidy() && fluid.getNeedsRender();",
+   "decides": "a fluid print that needs a render makes the frame run",
+   "when": "frame",
+   "inputs": "print family, fluid.getNeedsRender",
+   "nature": "policy",
+   "lever": "frameRuns",
+   "predicate": "fluidy",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1361,
+   "expr": "else if (!still && shown2() && playCtrl.getPlay()?.kind === 'go' && getPrint().kind === 'chain' && fstate.motion) {",
+   "decides": "the Voronoi under Play remembers its last exposure",
+   "when": "frame",
+   "inputs": "blur, shown, Play, print, motion",
+   "nature": "policy",
+   "lever": "playExposure",
+   "predicate": "isChainPrint",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1462,
+   "expr": "const lockDesktopDrs = !!(govSnap && govSnap.tier === 0 && (govSnap.gpuClass === 'desktop_high' || govSnap.mode === 'manual'));",
+   "decides": "speed alone may not lower the resolution at quality 0 on a desktop, or in manual mode",
+   "when": "frame",
+   "inputs": "governor tier, gpuClass, mode",
+   "nature": "policy",
+   "lever": "drsVelocityLock",
+   "predicate": "gpuClassAtTier0",
+   "by": [
+    "device",
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1463,
+   "expr": "const lockDrs = lockDesktopDrs || !!(govSnap && govSnap.tier === 0 && govSnap.gpuClass === 'tablet_high');",
+   "decides": "nor at quality 0 on a tablet_high",
+   "when": "frame",
+   "inputs": "governor tier, gpuClass",
+   "nature": "policy",
+   "lever": "drsVelocityLock",
+   "predicate": "gpuClassAtTier0",
+   "by": [
+    "device",
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1464,
+   "expr": "const skipVelDrop = !!(disc.renderPath && disc.renderPath() === 'domain-gl');",
+   "decides": "nor where the last frame was the folding painter's",
+   "when": "frame",
+   "inputs": "disc.renderPath() of the frame before",
+   "nature": "policy",
+   "lever": "drsVelocityLock",
+   "predicate": "painterWasDomainGL",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1466,
+   "expr": "const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;",
+   "decides": "detail falls with JS time over 10.5 ms (full at 15.5) and with speed",
+   "when": "frame",
+   "inputs": "jsEma, velEma",
+   "nature": "policy",
+   "lever": "lod",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1468,
+   "expr": "if (motion && lodGov.jsEma > (lockDrs ? 15.0 : 13.5)) {",
+   "decides": "a costly frame gets one pass of 8 taps: over 15 ms where locked, 13.5 ms elsewhere",
+   "when": "frame",
+   "inputs": "jsEma, lockDrs (gpuClass, tier)",
+   "nature": "policy",
+   "lever": "blurPasses",
+   "predicate": "gpuClassAtTier0",
+   "by": [
+    "device",
+    "level"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1475,
+   "expr": "(m.kind === 'H' && chartKind === 'uhp' && (lodGov.velEma >= 0.20 || (m.st && (m.st.B || 0) > 0 && lodGov.velEma >= 0.14)))",
+   "decides": "the governor is told the motion is hard: half-plane at speed 0.20 (0.14 with mirrors)",
+   "when": "frame",
+   "inputs": "surface kind, chart, velEma, mirrors",
+   "nature": "policy",
+   "lever": "governorHardMotion",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1476,
+   "expr": "|| (m.kind === 'H' && fluidy() && (chartKind === 'uhp' || chartKind === 'klein') && lodGov.velEma >= 0.28)",
+   "decides": "or a fluid print in half-plane or Klein at speed 0.28",
+   "when": "frame",
+   "inputs": "surface kind, print family, chart, velEma",
+   "nature": "policy",
+   "lever": "governorHardMotion",
+   "predicate": "fluidy",
+   "by": [
+    "print",
+    "chart"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1494,
+   "expr": "!disc.hasHand() && !fstate.hadSlide && !fstate.hadPhase && shown2() && getPrint().kind === 'chain' &&",
+   "decides": "the paused Voronoi shortens that exposure over 100 ms",
+   "when": "frame",
+   "inputs": "playExposure age, rest snap, blur, hand, print, model, chart",
+   "nature": "policy",
+   "lever": "playExposure",
+   "predicate": "isChainPrint",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1521,
+   "expr": "if (!pageFidelity.getLastGlRendererSeen()) pageFidelity.syncLateGlDevice();",
+   "decides": "the device is classified late, once a GL renderer is seen",
+   "when": "frame",
+   "inputs": "pageFidelity.getLastGlRendererSeen",
+   "nature": "meter",
+   "lever": "deviceDetect",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1526,
+   "expr": "if (fluidy() && fluid.hasDomain() && fluid.isActive() && shown2()) {",
+   "decides": "the fluid stage steps and renders for a fluid print",
+   "when": "frame",
+   "inputs": "print family, domain, active, shown",
+   "nature": "geometry",
+   "lever": "fluidStage",
+   "predicate": "fluidy",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1544,
+   "expr": "if (fluid.isWaves && fluid.isWaves()) {",
+   "decides": "the Waves are timed under a span of their own",
+   "when": "frame",
+   "inputs": "fluid.isWaves",
+   "nature": "meter",
+   "lever": "perfSpan",
+   "predicate": null,
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1560,
+   "expr": "if (fluidy() && fluid.hasDomain() && fluid.isActive()) {",
+   "decides": "over a fluid print the pane is drawn only when the overlay is dirty or the view moved",
+   "when": "frame",
+   "inputs": "print family, bare fluid, dirty flags, motion",
+   "nature": "policy",
+   "lever": "overlayDrawSkip",
+   "predicate": "fluidy",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/page-loop.js",
+   "line": 1573,
+   "expr": "const canSkipFluidDraw2 = !!(",
+   "decides": "during a slider over a fluid print the overlay waits for rest",
+   "when": "frame",
+   "inputs": "inLodStill, structural overlay, marks, selection, scissors, slider, motion, rest",
+   "nature": "policy",
+   "lever": "overlayDrawSkip",
+   "predicate": null,
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 48,
+   "expr": "export function patDprOf(i, dpr, W, H) {",
+   "decides": "pixels to the CSS pixel of the moving 2D picture: by step (1, 0.85, 0.74), longer side 1200 at most, never under 1.1",
+   "when": "view",
+   "inputs": "step, dpr, W, H",
+   "nature": "policy",
+   "lever": "pat2dScale",
+   "predicate": null,
+   "by": [
+    "device",
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 60,
+   "expr": "const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(0.35, Math.min(D.kind === 'H' ? 32.0 : 8.0, z)) : 1);",
+   "decides": "the zoom's limit: 32 in the hyperbolic plane, 8 elsewhere",
+   "when": "event",
+   "inputs": "surface kind",
+   "nature": "ui",
+   "lever": "maxZoom",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 95,
+   "expr": "const canUseChainGL = (collar) => {",
+   "decides": "the GL painters draw only strands of the looks plain, mail, fill, edge",
+   "when": "frame",
+   "inputs": "the collar's looks (a print's output)",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "canUseChainGL",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 157,
+   "expr": "const patTier = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : (lod >= 0.65 ? 2 : lod >= 0.25 ? 1 : 0);",
+   "decides": "which of the three 2D canvases a moving frame is painted on",
+   "when": "frame",
+   "inputs": "drsTier, lod (0.25, 0.65)",
+   "nature": "policy",
+   "lever": "pat2dScale",
+   "predicate": "drsTierIndex",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 215,
+   "expr": "const hypChart = () => (D.kind === 'H' ? D.chart : 'disc');",
+   "decides": "whatever is not hyperbolic is drawn as if the chart were the disc",
+   "when": "frame",
+   "inputs": "surface kind, chart",
+   "nature": "geometry",
+   "lever": "chartFamily",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 221,
+   "expr": "if (G.chartId === 0 && (D.sphereChart === 'projdisc' || D.sphereChart === 'lambert')) {",
+   "decides": "the projective and Lambert discs get chart ids 3 and 4 and their own cut",
+   "when": "frame",
+   "inputs": "sphere chart",
+   "nature": "geometry",
+   "lever": "chartFamily",
+   "predicate": "isProjOrLambert",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 260,
+   "expr": "if (hypChart() === 'uhp' && W > 2 && H > 2) {",
+   "decides": "the half-plane's viewport is told to the tiler",
+   "when": "view",
+   "inputs": "chart, size",
+   "nature": "geometry",
+   "lever": "uhpViewport",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 288,
+   "expr": "D.chart = chart === 'uhp' || chart === 'klein' ? chart : 'disc';",
+   "decides": "a chart's name is sorted into round, flat or hyperbolic, and the unknown is the disc",
+   "when": "view",
+   "inputs": "chart name",
+   "nature": "geometry",
+   "lever": "chartFamily",
+   "predicate": "chartFamilyOf",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 298,
+   "expr": "dpr = Math.min(2, window.devicePixelRatio || 1);",
+   "decides": "the pane's canvas is at dpr 2 at most",
+   "when": "view",
+   "inputs": "devicePixelRatio",
+   "nature": "policy",
+   "lever": "dprCap",
+   "predicate": "dprCap2",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 313,
+   "expr": "if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, w, h, dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));",
+   "decides": "the GL targets and programs are made at a resize, for all three steps",
+   "when": "view",
+   "inputs": "canvas size, dpr, pool sizes",
+   "nature": "policy",
+   "lever": "warmTargets",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 344,
+   "expr": "if (D.kind === 'H') return viewRadius(geom());",
+   "decides": "radius, project, unproject and scale go by surface kind and by whether a flat chart is the plain plane (lines 344 to 399)",
+   "when": "event",
+   "inputs": "surface kind, flat chart",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": "euclidPlane",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 482,
+   "expr": ": Math.min(chartKey === 'uhp' ? Math.hypot(0.5 * W, H) : Rpx, 0.46 * Math.hypot(W, H));",
+   "decides": "how far a zoom step moves the picture: by the chart's visible radius",
+   "when": "frame",
+   "inputs": "surface kind, chart, W, H, Rpx",
+   "nature": "geometry",
+   "lever": "zoomShutter",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 484,
+   "expr": "if (zoomTravelPx >= 1.5) {",
+   "decides": "a zoom step of 1.5 px or more has a shutter (2 frames open, 2 passes, 12 taps when alone)",
+   "when": "frame",
+   "inputs": "zoom before and now, 90 ms",
+   "nature": "policy",
+   "lever": "zoomShutter",
+   "predicate": "blurOnset1p5",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 520,
+   "expr": "else D.chart = o.chart === 'uhp' || o.chart === 'klein' ? o.chart : 'disc';",
+   "decides": "the same sorting of the chart's name, again, inside the draw",
+   "when": "frame",
+   "inputs": "surface kind, chart name",
+   "nature": "geometry",
+   "lever": "chartFamily",
+   "predicate": "chartFamilyOf",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 523,
+   "expr": "if (o.sphereChart !== undefined) D.sphereChart = (o.sphereChart === 'projdisc' || o.sphereChart === 'lambert') ? o.sphereChart : normSphereChart(o.sphereChart);",
+   "decides": "the sphere chart's name, normalised",
+   "when": "frame",
+   "inputs": "sphere chart",
+   "nature": "geometry",
+   "lever": "chartFamily",
+   "predicate": "isProjOrLambert",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 533,
+   "expr": "const fastLod = lod >= 0.25;",
+   "decides": "from detail 0.25 the 2D painter draws its fast forms",
+   "when": "frame",
+   "inputs": "lod",
+   "nature": "policy",
+   "lever": "lod",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 538,
+   "expr": "const chart = hypChart(), uhpAngle = hypAngle(), isUhp = chart === 'uhp', isKlein = chart === 'klein', isDisc = !isUhp && !isKlein;",
+   "decides": "the three hyperbolic charts as flags for all that follows",
+   "when": "frame",
+   "inputs": "chart",
+   "nature": "geometry",
+   "lever": "chartFamily",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 543,
+   "expr": "const zoomShuts = !isFluid && !o.over && !o.captureSharp && (o.kind === 'H' || (o.kind === 'E' && D.euclidChart === 'plane'));",
+   "decides": "a zoom has a shutter in the hyperbolic plane and the plain plane, not for a fluid print, a guest pane or a capture",
+   "when": "frame",
+   "inputs": "isFluid, over, captureSharp, surface kind, flat chart",
+   "nature": "policy",
+   "lever": "zoomShutter",
+   "predicate": "euclidPlane",
+   "by": [
+    "print",
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 547,
+   "expr": "if (o.kind === 'B') {",
+   "decides": "a bad orbifold is a 2D diagram",
+   "when": "frame",
+   "inputs": "surface kind",
+   "nature": "geometry",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 561,
+   "expr": "if (o.kind === 'S') {",
+   "decides": "a round surface has its own branch of the draw",
+   "when": "frame",
+   "inputs": "surface kind",
+   "nature": "geometry",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 572,
+   "expr": "if (!isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {",
+   "decides": "the sphere painter is tried when the print is no fluid and GL is ready",
+   "when": "frame",
+   "inputs": "isFluid, canonical scene, chain-gl ready",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 573,
+   "expr": "const isPhoneS = typeof window !== 'undefined' && (",
+   "decides": "the globe on a phone (cube face 512, smaller caches): screen under 500, or a coarse pointer and a window under 500, asked every frame",
+   "when": "frame",
+   "inputs": "screen size, (pointer: coarse), window size",
+   "nature": "policy",
+   "lever": "spherePhone",
+   "predicate": "isPhoneByScreen",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 583,
+   "expr": "if (drewSphereGL) {",
+   "decides": "the sphere painter drew, or else the 2D painters do: found by trying",
+   "when": "frame",
+   "inputs": "what renderSphere returned",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "painterByTrying",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 594,
+   "expr": "const sphereBlurActive = !!(sphereInfo && sphereInfo.blurActive && sphereInfo.marksInTex !== false);",
+   "decides": "the globe's marks are drawn in 2D unless they went through the shutter in the texture",
+   "when": "frame",
+   "inputs": "blur info, marksInTex, marks",
+   "nature": "policy",
+   "lever": "marksLayer",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 598,
+   "expr": "const needRim = D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';",
+   "decides": "the projective and Lambert discs have a rim",
+   "when": "frame",
+   "inputs": "sphere chart",
+   "nature": "geometry",
+   "lever": "rimKey",
+   "predicate": "chartHasRim",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 620,
+   "expr": "const isDiscRimChart = D.sphereChart === 'globe' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';",
+   "decides": "under a fluid print with no marks the globe's rim is kept from frame to frame",
+   "when": "frame",
+   "inputs": "sphere chart, isFluid, marks, names",
+   "nature": "geometry",
+   "lever": "rimKey",
+   "predicate": "chartHasRim",
+   "by": [
+    "print",
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 627,
+   "expr": "if (D.sphereChart !== 'globe') {",
+   "decides": "the globe and the other round charts have two 2D painters",
+   "when": "frame",
+   "inputs": "sphere chart",
+   "nature": "geometry",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 644,
+   "expr": "const underPaint = isFluid && !o.over && typeof o.underPaint === 'function' ? o.underPaint : null;",
+   "decides": "a print on its own canvas with no fluid (the Clocks) is painted here while it moves, to go through the shutter",
+   "when": "frame",
+   "inputs": "isFluid, over, o.underPaint",
+   "nature": "policy",
+   "lever": "underPaintShutter",
+   "predicate": "printOnOwnCanvas",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 645,
+   "expr": "if (isFluid) {",
+   "decides": "over a fluid print the GL canvas is hidden and the overlay is 2D",
+   "when": "frame",
+   "inputs": "isFluid, underPaint, fluidOverlaySkip",
+   "nature": "geometry",
+   "lever": "painter",
+   "predicate": "printOnOwnCanvas",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 671,
+   "expr": "if (o.kind === 'E' && D.euclidChart !== 'plane') {",
+   "decides": "a flat surface in a projected chart has its own branch",
+   "when": "frame",
+   "inputs": "surface kind, flat chart",
+   "nature": "geometry",
+   "lever": "painter",
+   "predicate": "euclidPlane",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 692,
+   "expr": "if (!isFluid && !over && !hasAnyWeaveE && (!hasAnyCollarE || canUseChainGL(o.collar)) && o.useDomainGL !== false) {",
+   "decides": "there the folding painter is tried unless told not to (undefined means try)",
+   "when": "frame",
+   "inputs": "isFluid, over, weave, collar looks, o.useDomainGL",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "painterByTrying",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 723,
+   "expr": "const needRim = D.euclidChart === 'proj' || D.euclidChart === 'riemann';",
+   "decides": "the projective and Riemann charts of the plane have a rim",
+   "when": "frame",
+   "inputs": "flat chart",
+   "nature": "geometry",
+   "lever": "rimKey",
+   "predicate": "chartHasRim",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 753,
+   "expr": "const ringCanBlur = !!(D.euclidChart === 'ring' && (!isFluid || underPaint) && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());",
+   "decides": "the ring chart is blurred from a 2D canvas where the turn is 1.5 px or more",
+   "when": "frame",
+   "inputs": "flat chart, isFluid, underPaint, over, motion, chain-gl ready",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "blurOnset1p5",
+   "by": [
+    "print",
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 757,
+   "expr": "patScale = underPaint ? prep2DPool(0, 0) : prep2DPool(lod, drsTier);",
+   "decides": "the Clocks on the ring are painted at full size, others by step",
+   "when": "frame",
+   "inputs": "underPaint, lod, drsTier",
+   "nature": "policy",
+   "lever": "pat2dScale",
+   "predicate": null,
+   "by": [
+    "print",
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 791,
+   "expr": "const showRungs = !marksOff && !(o.weave && o.weave.length) && !(o.commas && o.commas.polys && o.commas.polys.some(Boolean)) && (!o.print || o.print === 'chain') && !!(o.kind === 'H' && !over && sc.rungs && sc.rungs.length);",
+   "decides": "the rungs are shown for the Voronoi alone",
+   "when": "frame",
+   "inputs": "marks, weave, figures, print, surface kind, over",
+   "nature": "ui",
+   "lever": "rungs",
+   "predicate": "isChainPrint",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 792,
+   "expr": "if (!isFluid && chainGL && chainGL.isReady() && (o.kind === 'H' || o.kind === 'E') && !over) {",
+   "decides": "the GL painters are open to hyperbolic and flat pictures with no fluid print and no guest pane",
+   "when": "frame",
+   "inputs": "isFluid, chain-gl ready, surface kind, over",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 807,
+   "expr": "if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {",
+   "decides": "the folding painter is tried: unless told not to, no weave, figures only with the flag, strands it can draw",
+   "when": "frame",
+   "inputs": "o.useDomainGL, weave, figures, flag commas.gl, collar looks, pass ready",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "painterByTrying",
+   "by": [
+    "print",
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 828,
+   "expr": "const glChain = !hasAnyWeave && canUseChainGL(o.collar);",
+   "decides": "else the chain painter, for strands it can draw",
+   "when": "frame",
+   "inputs": "weave, collar looks",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "canUseChainGL",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 830,
+   "expr": "const glPlainWeave = !glChain && hasAnyWeave && !o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl');",
+   "decides": "a plain weave is the chain painter's with the flag",
+   "when": "frame",
+   "inputs": "weave, woven, collar, figures, flag weave.gl",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "print",
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 831,
+   "expr": "const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas;",
+   "decides": "Kagome is the chain painter's",
+   "when": "frame",
+   "inputs": "weave, woven, collar, figures",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 833,
+   "expr": "const commasAtRest = !!flag('commas.glRest');",
+   "decides": "figures at rest are the chain painter's with the flag",
+   "when": "frame",
+   "inputs": "flag commas.glRest",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 834,
+   "expr": "const willMotionBlurCommas = !commasAtRest && !!(effMotion && effMotion.open > 0) && (",
+   "decides": "otherwise only where the motion is 1.5 px or more",
+   "when": "frame",
+   "inputs": "motion, zoom travel, surface kind, chart scale",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "blurOnset1p5",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 839,
+   "expr": "glCommas = !hasAnyWeave && (!glChain || outlineOnly) && hasAnyCommas && (!hasAnyCollar || outlineOnly) && !!flag('commas.gl') && (commasAtRest || willMotionBlurCommas);",
+   "decides": "figures in GL: no weave, outline strands at most, the flag, and rest or blur",
+   "when": "frame",
+   "inputs": "weave, collar, figures, flag commas.gl",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "print",
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 863,
+   "expr": "const canMeshMarks = marksOff",
+   "decides": "the marks can be drawn into the shutter's target (no rings, rungs or selection)",
+   "when": "frame",
+   "inputs": "marks, chosen, surface kind, names, ring orders, rungs, selection",
+   "nature": "capability",
+   "lever": "marksLayer",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 866,
+   "expr": "if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {",
+   "decides": "a print with a mesh of its own (the Clocks) is blurred from GL with the marks, with no canvas upload",
+   "when": "frame",
+   "inputs": "underPaint, underMesh, canMeshMarks, over, funnels, preview, motion",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 883,
+   "expr": "if (o.kind === 'H' && isUhp && !over && sc && sc.tiles) {",
+   "decides": "the half-plane's tiles are told how far a collar reaches",
+   "when": "frame",
+   "inputs": "surface kind, chart, over, tiles, collar or figures",
+   "nature": "geometry",
+   "lever": "uhpTileCull",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 975,
+   "expr": "if (usedGL && (glDrewCones || (marksOff && !conesShown.length && !!glInfo && (!!glInfo.blurActive || !!o.captureSharp)))) {",
+   "decides": "where GL drew everything the 2D canvas keeps only its rim, not cleared",
+   "when": "frame",
+   "inputs": "usedGL, what GL drew, marks, blur, captureSharp, overlays",
+   "nature": "policy",
+   "lever": "overlayRimOnly",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 999,
+   "expr": "if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx, 0, TAU);",
+   "decides": "the rim is a line in the half-plane and a circle in the discs",
+   "when": "frame",
+   "inputs": "chart",
+   "nature": "geometry",
+   "lever": "rimKey",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 1014,
+   "expr": "const chartScale = isUhp ? G.S : Rpx;",
+   "decides": "pixels to the unit: S in the half-plane, the radius in the discs",
+   "when": "frame",
+   "inputs": "chart",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 1015,
+   "expr": "const wants2DBlur = (!isFluid || !!underPaint) && !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (",
+   "decides": "a 2D picture is blurred through GL where it moves 1.5 px or more",
+   "when": "frame",
+   "inputs": "isFluid, underPaint, usedGL, over, motion, chain-gl ready, surface kind",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "blurOnset1p5",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 1031,
+   "expr": "patScale = underPaint ? prep2DPool(0, 0) : prep2DPool(lod, drsTier);",
+   "decides": "the Clocks at full size always, others by step",
+   "when": "frame",
+   "inputs": "underPaint, lod, drsTier",
+   "nature": "policy",
+   "lever": "pat2dScale",
+   "predicate": null,
+   "by": [
+    "print",
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 1054,
+   "expr": "if (blurred2D) {",
+   "decides": "the blur drew, or else the plain 2D picture is shown: found by trying",
+   "when": "frame",
+   "inputs": "what blurCanvas2D returned",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "painterByTrying",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 1112,
+   "expr": "if (hasAnyWeave || (hasAnyCollar && !canUseChainGL(o.collar))) return false;",
+   "decides": "no warming of the folding painter for a weave or strands it cannot draw",
+   "when": "event",
+   "inputs": "weave, collar looks",
+   "nature": "capability",
+   "lever": "warmTargets",
+   "predicate": "canUseChainGL",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 1159,
+   "expr": "isPhone: typeof window !== 'undefined' && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500,",
+   "decides": "the same lever when warming, by another rule: the window under 500 alone",
+   "when": "event",
+   "inputs": "window size",
+   "nature": "policy",
+   "lever": "spherePhone",
+   "predicate": "isPhoneByWindow",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 1220,
+   "expr": "if (path === '2d-blur' || path === '2d') {",
+   "decides": "what the meter is told of the picture's scale, by the painter's name",
+   "when": "frame",
+   "inputs": "last painter, patScale, drsScale",
+   "nature": "meter",
+   "lever": "lodReport",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 1224,
+   "expr": "if (path === 'sphere-gl' && Number.isFinite(bi.ppt) && bi.ppt > 0) {",
+   "decides": "the sphere and folding painters report their own stretch",
+   "when": "frame",
+   "inputs": "last painter, ppt, atlas",
+   "nature": "meter",
+   "lever": "lodReport",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 1234,
+   "expr": "const domainStretched = path === 'domain-gl' && ppt > 1.15;",
+   "decides": "a stretch over 1.15 counts as reduced",
+   "when": "frame",
+   "inputs": "last painter, ppt",
+   "nature": "meter",
+   "lever": "lodReport",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 1238,
+   "expr": "const drsActive = drsScale < 0.985 || (path !== 'domain-gl' && (lastDrsTier > 0 || lastLod >= 0.25));",
+   "decides": "a resolution step counts as reduced, but not for the folding painter",
+   "when": "frame",
+   "inputs": "drsScale, last painter, drsTier, lod",
+   "nature": "meter",
+   "lever": "lodReport",
+   "predicate": "painterWasDomainGL",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/disc.js",
+   "line": 1289,
+   "expr": "targetPx: Math.max(11, Math.min(20, 0.028 * Math.min(W, H))),",
+   "decides": "the size a feature aims at on the screen: 2.8% of the shorter side, 11 to 20 px",
+   "when": "frame",
+   "inputs": "W, H",
+   "nature": "policy",
+   "lever": "fluidTargetPx",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 38,
+   "expr": "const maxD = (chartId === 2 ? 4.6 : chartId === 1 ? 15.0 : 8.6) + rDom;",
+   "decides": "how many folding steps the shader may take: by the chart's reach (Klein 4.6, half-plane 15, disc 8.6) and the cell",
+   "when": "view",
+   "inputs": "cell (ideal, funnel, inradius, size), chart id",
+   "nature": "geometry",
+   "lever": "foldSteps",
+   "predicate": "chartIdOf",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 141,
+   "expr": "if (uChart == 2) kHere = acrossKlein(uv, i, qPic, dzDx, dzDy);",
+   "decides": "shader: Klein's chart has its own derivative across a band",
+   "when": "frame",
+   "inputs": "chart id (uniform)",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 230,
+   "expr": "float distRim = uChart == 1 ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);",
+   "decides": "shader: the rim is a line in the half-plane, a circle else (also lines 232, 360)",
+   "when": "frame",
+   "inputs": "chart id",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": "isUhpId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 302,
+   "expr": "float k = max(1e-3, uChart == 1 ? uUhp.x - pos.y : uRpx / (uChart == 2 ? qPic.z * qPic.z : 1.0 + qPic.z));",
+   "decides": "shader: a band's scale and when it is seen, by chart (also line 303)",
+   "when": "frame",
+   "inputs": "chart id, band law",
+   "nature": "geometry",
+   "lever": "bandWidthLaw",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 565,
+   "expr": "if (!domain || domain.kind !== 'H' || domain.hasIdeal) return 1.0;",
+   "decides": "the atlas is zoomed onto the cell: 1 to 5.5 by quarters",
+   "when": "view",
+   "inputs": "cell (kind, ideal, size)",
+   "nature": "policy",
+   "lever": "bakeZoom",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 574,
+   "expr": "export const FAR_TEXELS = 0.6;",
+   "decides": "the fewest atlas pixels to a screen pixel at the cell's far end: 0.6",
+   "when": "load",
+   "inputs": "constant",
+   "nature": "capability",
+   "lever": "atlasCoarseLimit",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 595,
+   "expr": "const minRpx = hasColorSym ? 380 : 80;",
+   "decides": "the radius the atlas is baked for: the screen's, at least 80 (380 with a colour symmetry)",
+   "when": "view",
+   "inputs": "Rpx, zoom, colour symmetry",
+   "nature": "policy",
+   "lever": "bakeTargetRpx",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 613,
+   "expr": "return s > 4 ? Math.round(2 * s) / 2 : 0;",
+   "decides": "the flat scale the atlas is baked at: the screen's, in steps of half a pixel",
+   "when": "view",
+   "inputs": "scaleE, zoom",
+   "nature": "policy",
+   "lever": "bakeTargetRpx",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 776,
+   "expr": ": (chartParams.chart === 'uhp' ? 1 : chartParams.chart === 'klein' ? 2 : 0);",
+   "decides": "a chart's name to its id (reference implementation; branches at 783, 807)",
+   "when": "frame",
+   "inputs": "chart name",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": "chartIdOf",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 980,
+   "expr": "if (checkFlags && !flag('domain.gl')) return false;",
+   "decides": "the folding painter's own rule begins with its flag",
+   "when": "frame",
+   "inputs": "flag domain.gl",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": "domainGLCan",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 981,
+   "expr": "if (!opts || opts.fluid || opts.over) return false;",
+   "decides": "not for a fluid print or a guest pane",
+   "when": "frame",
+   "inputs": "fluid, over, surface kind",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "domainGLCan",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 990,
+   "expr": "if (opts.weave && opts.weave.length && !opts.canonicalOpts) {",
+   "decides": "not for a weave",
+   "when": "frame",
+   "inputs": "weave",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "domainGLCan",
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1000,
+   "expr": "if (!Array.isArray(dom.walls) || dom.walls.length === 0 || dom.walls.length > MAX_FLUID_WALLS) return false;",
+   "decides": "hyperbolic: a cell of at most MAX_FLUID_WALLS walls",
+   "when": "frame",
+   "inputs": "cell",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "domainGLCan",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1007,
+   "expr": "if (dom.frieze || dom.rosette) return false;",
+   "decides": "flat: wallpapers only",
+   "when": "frame",
+   "inputs": "cell",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "domainGLCan",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1009,
+   "expr": "if (ec !== 'plane' && ec !== 'proj' && ec !== 'riemann' && ec !== 'disc') return false;",
+   "decides": "flat: the charts plane, proj, riemann, disc (not ring, not logpolar)",
+   "when": "frame",
+   "inputs": "flat chart",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "domainGLCan",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1247,
+   "expr": "const atlasStretch = (Rpx, dpr, bakeSize, bakeZoom, domain = null) => Math.max(",
+   "decides": "how far the atlas is stretched on this screen (past 1 it is not crisp)",
+   "when": "frame",
+   "inputs": "Rpx, dpr, bake size, bake zoom, cell",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "domainGLCrisp",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1265,
+   "expr": "if (chartId === 1) return [1, 1, most, atlasRpx];",
+   "decides": "a band's width: the still picture's in the half-plane; in the discs it goes over to it in the last third of the zoom",
+   "when": "frame",
+   "inputs": "chart id, stretch, zoom",
+   "nature": "geometry",
+   "lever": "bandWidthLaw",
+   "predicate": "isUhpId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1289,
+   "expr": "export function fieldBandsOf(o, tinted = false) {",
+   "decides": "which pictures are bands alone (no figures, weave, marks, funnel) and can be a field of distances",
+   "when": "view",
+   "inputs": "collar looks, figures, weave, funnels, cones, mark",
+   "nature": "capability",
+   "lever": "bandField",
+   "predicate": null,
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1349,
+   "expr": "const defaultIsTouch = (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)",
+   "decides": "a touch device: coarse pointer, or touch points and no fine pointer",
+   "when": "load",
+   "inputs": "(pointer: coarse), maxTouchPoints, (pointer: fine)",
+   "nature": "policy",
+   "lever": "touchDevice",
+   "predicate": "isTouchPointer",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1353,
+   "expr": "if (srgbFboCap === null) srgbFboCap = probeFormat(gl, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE);",
+   "decides": "whether the card draws into sRGB targets",
+   "when": "load",
+   "inputs": "GL probe",
+   "nature": "capability",
+   "lever": "srgbTargets",
+   "predicate": "srgbFboSupported",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1389,
+   "expr": "maxTexSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;",
+   "decides": "the largest texture the card has (2048 if it does not say)",
+   "when": "load",
+   "inputs": "GL parameter",
+   "nature": "capability",
+   "lever": "bakeSize",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1390,
+   "expr": "anisoExt = gl.getExtension('EXT_texture_filter_anisotropic')",
+   "decides": "anisotropic filtering, 8 at most",
+   "when": "load",
+   "inputs": "GL extension, its maximum",
+   "nature": "capability",
+   "lever": "atlasAniso",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1429,
+   "expr": "const req = (opts && Number.isFinite(opts.bakeSize) ? opts.bakeSize : flag('domain.gl.bakeSize')) | 0;",
+   "decides": "the atlas's side: the flag's (2048), between 256 and the card's limit",
+   "when": "frame",
+   "inputs": "flag domain.gl.bakeSize, opts.bakeSize, MAX_TEXTURE_SIZE",
+   "nature": "policy",
+   "lever": "bakeSize",
+   "predicate": null,
+   "by": [
+    "device",
+    "level"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1436,
+   "expr": "const want = flag('domain.gl.aniso') ? (isTouch ? Math.min(4, maxAniso) : maxAniso) : 1;",
+   "decides": "anisotropy: 4 on touch, the card's (to 8) elsewhere, 1 with the flag off",
+   "when": "frame",
+   "inputs": "flag domain.gl.aniso, isTouch, card's maximum",
+   "nature": "policy",
+   "lever": "atlasAniso",
+   "predicate": "isTouchPointer",
+   "by": [
+    "device",
+    "level"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1535,
+   "expr": "const ext = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');",
+   "decides": "the band field needs RGBA16F targets",
+   "when": "view",
+   "inputs": "GL extension, format probe",
+   "nature": "capability",
+   "lever": "bandField",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1611,
+   "expr": "let bakeInputOpts = (domain.kind === 'H' && opts && opts.chart === 'uhp' && opts.marks !== false)",
+   "decides": "the half-plane's atlas is baked without the marks",
+   "when": "frame",
+   "inputs": "surface kind, chart, marks",
+   "nature": "geometry",
+   "lever": "marksLayer",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1617,
+   "expr": "const isTouch = bakeInputOpts && bakeInputOpts.isTouch !== undefined ? !!bakeInputOpts.isTouch : defaultIsTouch;",
+   "decides": "the caller may say whether the device is touch (no caller in this group does)",
+   "when": "frame",
+   "inputs": "opts.isTouch, default",
+   "nature": "policy",
+   "lever": "touchDevice",
+   "predicate": "isTouchPointer",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1623,
+   "expr": "const uhp = bakeInputOpts.chart === 'uhp';",
+   "decides": "the half-plane as a flag for the bake: its bands are whole, its atlas has its own entry",
+   "when": "frame",
+   "inputs": "chart",
+   "nature": "geometry",
+   "lever": "bandField",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1624,
+   "expr": "const mayField = domain.kind === 'H' && (uhp ? !domain.hasFunnel : bakeInputOpts.marks === false) && !domain.colorSym && !bakeInputOpts.canonicalOpts && !bakeInputOpts.getCanonicalOpts && flag('domain.gl.bands');",
+   "decides": "bands from a field: half-plane with no funnel, discs with the marks off; no colour symmetry; the flag",
+   "when": "frame",
+   "inputs": "surface kind, chart, funnel, marks, colour symmetry, flag domain.gl.bands",
+   "nature": "geometry",
+   "lever": "bandField",
+   "predicate": "isUhp",
+   "by": [
+    "chart",
+    "level"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1627,
+   "expr": "const wantLines = mayField && uhp && !wantBands && !!fieldLinesOf(bakeInputOpts) && canRenderField();",
+   "decides": "the half-plane's thin lines from a field when there are no bands",
+   "when": "frame",
+   "inputs": "mayField, chart, lines, RGBA16F",
+   "nature": "geometry",
+   "lever": "lineField",
+   "predicate": "isUhp",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1688,
+   "expr": "if (isTouch && bakeSize >= 2048) {",
+   "decides": "a touch device keeps 4 atlases of 2048, others 8",
+   "when": "view",
+   "inputs": "isTouch, bake size",
+   "nature": "policy",
+   "lever": "atlasCacheSlots",
+   "predicate": "isTouchPointer",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1707,
+   "expr": "const dpr = opts.dpr || (typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1);",
+   "decides": "dpr 2 at most where the caller gives none (isCrisp)",
+   "when": "frame",
+   "inputs": "opts.dpr, devicePixelRatio",
+   "nature": "policy",
+   "lever": "dprCap",
+   "predicate": "dprCap2",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1711,
+   "expr": "if (G.chartId === 1) return false; // UHP top can magnify arbitrarily",
+   "decides": "the atlas is never crisp in the half-plane",
+   "when": "frame",
+   "inputs": "chart id",
+   "nature": "geometry",
+   "lever": "painter",
+   "predicate": "isUhpId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1721,
+   "expr": "return bakeScaleE >= 0.94 * scaleE * dpr;",
+   "decides": "flat: crisp while the atlas has 0.94 of the screen's pixels",
+   "when": "frame",
+   "inputs": "bake scale, scaleE, dpr",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "domainGLCrisp",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1729,
+   "expr": "const dpr = opts.dpr || (typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1);",
+   "decides": "dpr 2 at most where the caller gives none (isCoarse)",
+   "when": "frame",
+   "inputs": "opts.dpr, devicePixelRatio",
+   "nature": "policy",
+   "lever": "dprCap",
+   "predicate": "dprCap2",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1731,
+   "expr": "return !!dom && farTexels(dom, resolvedBakeSize(opts), (opts.Rpx / z) * dpr) < FAR_TEXELS;",
+   "decides": "the cell is too large for the atlas at zoom 1",
+   "when": "frame",
+   "inputs": "cell, bake size, Rpx, dpr",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "domainGLCoarse",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1809,
+   "expr": "const lines = p.chartId === 1 ? entry.lines : null, held = bands ? entry.fields : lines ? [lines.way, lines.ink] : [];",
+   "decides": "the line field is used in the half-plane alone",
+   "when": "frame",
+   "inputs": "chart id",
+   "nature": "geometry",
+   "lever": "lineField",
+   "predicate": "isUhpId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1830,
+   "expr": "if (p.chartId === 1) gl.uniform4f(u.uEuclidParam, p.projR, 0, 0, 0);",
+   "decides": "the flat charts' own parameter (proj, riemann)",
+   "when": "frame",
+   "inputs": "flat chart id",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1867,
+   "expr": "if (domain.kind !== 'H' || G.chartId !== 1 || opts.marks === false || !chainGL || typeof chainGL.renderToFbo !== 'function') return false;",
+   "decides": "the half-plane's marks are laid over the folded picture before the shutter",
+   "when": "frame",
+   "inputs": "surface kind, chart id, marks",
+   "nature": "geometry",
+   "lever": "marksLayer",
+   "predicate": "isUhpId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1882,
+   "expr": "if (opts.kind === 'S') {",
+   "decides": "a round surface is handed to the sphere painter",
+   "when": "frame",
+   "inputs": "surface kind",
+   "nature": "geometry",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1951,
+   "expr": "if (Ge.chartId === 0) {",
+   "decides": "a flat surface has a shutter here in the plain plane only: proj, riemann and disc are drawn sharp",
+   "when": "frame",
+   "inputs": "flat chart id, motion",
+   "nature": "policy",
+   "lever": "shutter",
+   "predicate": "euclidPlane",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1954,
+   "expr": "useBlur = travel >= 0.75;",
+   "decides": "the shutter comes on at 0.75 px here (1.5 px in the other painters); also line 1960",
+   "when": "frame",
+   "inputs": "travel, zoom travel",
+   "nature": "policy",
+   "lever": "shutter",
+   "predicate": "blurOnset0p75",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1957,
+   "expr": "const rawT = psuMaxTravel(motion.X, motion.open) * (G.chartId === 1 ? G.S : G.Rpx);",
+   "decides": "travel on the screen: by S in the half-plane, with its own measure of the top",
+   "when": "frame",
+   "inputs": "chart id, motion",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": "uhpTravel",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 1983,
+   "expr": "sharpSlot = chainGL.getBlurTarget(wPx, hPx, opts.drsTier || 0, dpr, travel);",
+   "decides": "the shutter's target is the resolution step's (a fifth argument, the travel, is not read)",
+   "when": "frame",
+   "inputs": "drsTier, size, dpr",
+   "nature": "policy",
+   "lever": "drsTargetScale",
+   "predicate": "drsTierIndex",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 2043,
+   "expr": "opaqueRim: (useBlur && G.chartId !== 1) ? 1.0 : 0.0,",
+   "decides": "under the shutter the rim is opaque, but in the half-plane",
+   "when": "frame",
+   "inputs": "useBlur, chart id",
+   "nature": "geometry",
+   "lever": "rimKey",
+   "predicate": "isUhpId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 2046,
+   "expr": "mirrorInk: G.chartId === 1 && opts.marks !== false ? parseCssColor(opts.mirrorInk || null, mirrorInk4(!!opts.dark)) : null,",
+   "decides": "mirror lines from the line field in the half-plane with the marks on",
+   "when": "frame",
+   "inputs": "chart id, marks",
+   "nature": "geometry",
+   "lever": "marksLayer",
+   "predicate": "isUhpId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 2049,
+   "expr": "bandLaw: entry.fields && !(entry.tinted && G.chartId === 2) ? bandLaw({ chartId: G.chartId, Rpx: G.Rpx, zoom: G.zoom, dpr, bakeSize, bakeZoom: entry.bakeZoom, atlasRpx: entry.atlasRpx, domain }) : null,",
+   "decides": "no band law over a funnel's tint in Klein's chart",
+   "when": "frame",
+   "inputs": "fields, tinted, chart id",
+   "nature": "geometry",
+   "lever": "bandWidthLaw",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 2123,
+   "expr": "const marksBaked = opts.marks !== false && (marksLaid || !(domain.kind === 'H' && G.chartId === 1));",
+   "decides": "what the frame reports as drawn: the marks, unless half-plane and none laid",
+   "when": "frame",
+   "inputs": "marks, laid, surface kind, chart id",
+   "nature": "meter",
+   "lever": "drawnReport",
+   "predicate": "isUhpId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 2125,
+   "expr": "? (G.chartId === 1 ? 0 : (0.5 * entry.size * (entry.bakeZoom || 1)) / Math.max(1, G.Rpx * dpr))",
+   "decides": "the atlas's pixels to the screen's, reported: none in the half-plane or a projected flat chart",
+   "when": "frame",
+   "inputs": "surface kind, chart id, bake size, Rpx, dpr",
+   "nature": "meter",
+   "lever": "lodReport",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/domain-gl.js",
+   "line": 2199,
+   "expr": "warmScreenPso(domain, entry, emptyVao);",
+   "decides": "DEAD: warm() hands the wrapper { entry, cacheHit } on, whose .tex is undefined, so the screen program is never warmed here",
+   "when": "event",
+   "inputs": "getOrBakeEntry's result",
+   "nature": "policy",
+   "lever": "warmTargets",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 39,
+   "expr": "defineFlag('sphere.gl', true, { desc: 'Hardware WebGL2 spherical cubemap renderer with exact SO(3) coprime 2-pass tent motion blur' });",
+   "decides": "four flags of painters: sphere.gl, weave.gl, commas.gl, commas.glRest (all on)",
+   "when": "load",
+   "inputs": "flags",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 44,
+   "expr": "defineKnob('chain.blurTaps', [12, 8, 6], 12);",
+   "decides": "the two levers the governor turns here: taps 12, 8, 6 and passes 2, 1",
+   "when": "load",
+   "inputs": "knobs",
+   "nature": "policy",
+   "lever": "blurTaps",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 47,
+   "expr": "const lowTierNow = () => (knob('chain.blurTaps') || 12) < 12;",
+   "decides": "the quality is read back from a lever: fewer than 12 taps means the governor has gone down (used at 1750, 1818, 1831)",
+   "when": "frame",
+   "inputs": "knob chain.blurTaps",
+   "nature": "policy",
+   "lever": "sphereLowTier",
+   "predicate": "lowTierFromKnob",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 64,
+   "expr": "gl = glCanvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, depth: false, stencil: false });",
+   "decides": "the pane's GL context: no antialias, no depth",
+   "when": "load",
+   "inputs": "browser",
+   "nature": "capability",
+   "lever": "glContext",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 260,
+   "expr": "if (srgbFboCap === null) srgbFboCap = probeFormat(gl, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE);",
+   "decides": "whether the card draws into sRGB targets (asked at 409, 851, 1007, 1359, 1525, 1542)",
+   "when": "load",
+   "inputs": "GL probe",
+   "nature": "capability",
+   "lever": "srgbTargets",
+   "predicate": "srgbFboSupported",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 427,
+   "expr": "const maxSide = Math.max(1, wPx, hPx), blurCap = blurCapOf(wPx, hPx, dpr), tier0Cap = tier0BlurCapOf(wPx, hPx);",
+   "decides": "the three targets of a moving picture, by step, dpr and size",
+   "when": "view",
+   "inputs": "size, dpr, DRS_TIERS, caps",
+   "nature": "policy",
+   "lever": "drsTargetScale",
+   "predicate": null,
+   "by": [
+    "device",
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 434,
+   "expr": "if (i > 0 && sharpScales[i] < 1) {",
+   "decides": "a smaller sharp target exists only where a step is under 1",
+   "when": "view",
+   "inputs": "step, sharpScales",
+   "nature": "policy",
+   "lever": "drsTargetScale",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 499,
+   "expr": "let m = isUhp ? uhpMob4(X, tau, cosA, sinA) : genExp4(X, tau);",
+   "decides": "the shutter's moments are Möbius maps in the half-plane (flag made at 565)",
+   "when": "frame",
+   "inputs": "chart id, motion",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": "isUhpId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 644,
+   "expr": "const isTouchDevice = (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)",
+   "decides": "a touch device, by the same words as domain-gl.js",
+   "when": "load",
+   "inputs": "(pointer: coarse), maxTouchPoints, (pointer: fine)",
+   "nature": "policy",
+   "lever": "touchDevice",
+   "predicate": "isTouchPointer",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 650,
+   "expr": "kTaps: knob('chain.blurTaps') || 12,",
+   "decides": "the exposure plan is asked with the governor's taps and passes and the touch flag",
+   "when": "frame",
+   "inputs": "knobs chain.blurTaps, chain.blurPasses, isTouch, travel, step before",
+   "nature": "policy",
+   "lever": "blurTaps",
+   "predicate": null,
+   "by": [
+    "device",
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 720,
+   "expr": "if (!isEuclid && G.chartId !== 0) return applyChartBlur({ G, gW, gH, dstW, dstH, dpr, motion, travelPx, reprojPsu, srcRect });",
+   "decides": "half-plane and Klein use the chart's shutter; disc and plane the fast one",
+   "when": "frame",
+   "inputs": "surface kind, chart id",
+   "nature": "geometry",
+   "lever": "shutterPass",
+   "predicate": "useChartBlur",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1210,
+   "expr": "G = { ...G, Rpx: zRpx, RpxBase, y0, y0Base, S, SBase, originScale: G.chartId === 1 ? S : G.chartId === 2 ? zRpx : zRpx / 2, zoom: zm };",
+   "decides": "the scale at the origin by chart",
+   "when": "frame",
+   "inputs": "chart id, zoom",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1222,
+   "expr": "const raw = (!isEuclid && G.chartId === 1) ? Math.max(raw0, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : raw0;",
+   "decides": "travel in the half-plane counts its top",
+   "when": "frame",
+   "inputs": "surface kind, chart id, motion",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": "uhpTravel",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1248,
+   "expr": "const tierIdx = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : 0;",
+   "decides": "the step as an index",
+   "when": "frame",
+   "inputs": "drsTier",
+   "nature": "policy",
+   "lever": "drsTargetScale",
+   "predicate": "drsTierIndex",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1251,
+   "expr": "const useChartBlur = !isEuclid && G.chartId !== 0;",
+   "decides": "which shutter program",
+   "when": "frame",
+   "inputs": "surface kind, chart id",
+   "nature": "geometry",
+   "lever": "shutterPass",
+   "predicate": "useChartBlur",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1252,
+   "expr": "const blurCapable = useChartBlur ? !!flowChartP : (useFastBlur ? !!(flowDiscFastP && flowPlaneFastP) : !!(flowBlur && flowBlur.isReady()));",
+   "decides": "whether that program compiled",
+   "when": "frame",
+   "inputs": "programs",
+   "nature": "capability",
+   "lever": "shutter",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1258,
+   "expr": "let useBlur = !!(motion && motion.open > 0 && blurCapable && rawTravel >= 1.5);",
+   "decides": "the shutter comes on at 1.5 px",
+   "when": "frame",
+   "inputs": "motion, travel",
+   "nature": "policy",
+   "lever": "shutter",
+   "predicate": "blurOnset1p5",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1259,
+   "expr": "const travel = useBlur && !isEuclid && G.chartId === 1 ? Math.max(rawTravel, Math.hypot(uhpMaxTravelPx(G, W, H, motion.X, motion.open), zoomTravel)) : rawTravel;",
+   "decides": "travel in the half-plane",
+   "when": "frame",
+   "inputs": "chart id, motion, zoom travel",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": "uhpTravel",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1265,
+   "expr": "const useCaptureSharp = !!(",
+   "decides": "a sharp anchor is captured in disc and Klein alone",
+   "when": "frame",
+   "inputs": "useBlur, captureSharp, surface kind, chart id, programs",
+   "nature": "capability",
+   "lever": "sharpAnchor",
+   "predicate": "isDiscOrKleinId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1282,
+   "expr": "} else if (tierIdx > 0 && sharpScales[tierIdx] < 1 && sharpDrsSlots[tierIdx]) {",
+   "decides": "an unblurred frame at a step is drawn small and stretched",
+   "when": "frame",
+   "inputs": "step, sharpScales",
+   "nature": "policy",
+   "lever": "drsTargetScale",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1312,
+   "expr": "if (useSlotBlur && !isEuclid && (G.chartId === 0 || G.chartId === 2) && activeChartSlot && activeChartSlot.sharpTex) savedAnchor = true;",
+   "decides": "a blurred frame leaves an anchor in disc and Klein",
+   "when": "frame",
+   "inputs": "slot blur, surface kind, chart id",
+   "nature": "capability",
+   "lever": "sharpAnchor",
+   "predicate": "isDiscOrKleinId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1316,
+   "expr": "const runPass = G.chartId === 0 ? runFastDiscBlurPass : runChartBlurPass;",
+   "decides": "which pass shows a captured anchor",
+   "when": "frame",
+   "inputs": "chart id",
+   "nature": "geometry",
+   "lever": "shutterPass",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1438,
+   "expr": "const useChartBlur = !isEuclid && G.chartId !== 0;",
+   "decides": "which shutter program (applyBlurToFbo)",
+   "when": "frame",
+   "inputs": "surface kind, chart id",
+   "nature": "geometry",
+   "lever": "shutterPass",
+   "predicate": "useChartBlur",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1443,
+   "expr": "if (rawTravel < (Number.isFinite(opts.travelPx) ? 0.01 : 1.5)) { noteRest(); return false; }",
+   "decides": "the onset: 0.01 px when the caller gives the travel, 1.5 px otherwise",
+   "when": "frame",
+   "inputs": "travel, who gave it",
+   "nature": "policy",
+   "lever": "shutter",
+   "predicate": "blurOnset1p5",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1444,
+   "expr": "const travel = !isEuclid && G.chartId === 1 ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawTravel;",
+   "decides": "travel in the half-plane",
+   "when": "frame",
+   "inputs": "chart id, motion",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": "uhpTravel",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1587,
+   "expr": "const useFastBlur = !motion || !(motion.gate > 0), useChartBlur = kind === 'H' && G.chartId !== 0;",
+   "decides": "which shutter program (blurCanvas2D)",
+   "when": "frame",
+   "inputs": "surface kind, chart id",
+   "nature": "geometry",
+   "lever": "shutterPass",
+   "predicate": "useChartBlur",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1593,
+   "expr": "if (rawTravel < 1.5) return failBlur2D();",
+   "decides": "the onset again: 1.5 px",
+   "when": "frame",
+   "inputs": "travel",
+   "nature": "policy",
+   "lever": "shutter",
+   "predicate": "blurOnset1p5",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1594,
+   "expr": "const travel = kind === 'H' && G.chartId === 1 ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawTravel;",
+   "decides": "travel in the half-plane",
+   "when": "frame",
+   "inputs": "chart id, motion",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": "uhpTravel",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1667,
+   "expr": "return chartSlots[drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : 0] || chartSlots[0] || null;",
+   "decides": "the step as an index, for the folding painter",
+   "when": "frame",
+   "inputs": "drsTier",
+   "nature": "policy",
+   "lever": "drsTargetScale",
+   "predicate": "drsTierIndex",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1700,
+   "expr": "if (G.chartId !== meta.chartId || (G.chartId !== 0 && G.chartId !== 2)) return false;",
+   "decides": "reprojection in disc and Klein alone",
+   "when": "frame",
+   "inputs": "chart id, anchor",
+   "nature": "capability",
+   "lever": "painter",
+   "predicate": "isDiscOrKleinId",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1745,
+   "expr": "if (!ready || lost || !flag('sphere.gl') || !args || !args.W || !args.H) return false;",
+   "decides": "the sphere painter's flag",
+   "when": "frame",
+   "inputs": "flag sphere.gl",
+   "nature": "policy",
+   "lever": "painter",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl.js",
+   "line": 1750,
+   "expr": "const lowTier = lowTierNow();",
+   "decides": "the globe is told the quality is low",
+   "when": "frame",
+   "inputs": "knob chain.blurTaps",
+   "nature": "policy",
+   "lever": "sphereLowTier",
+   "predicate": "lowTierFromKnob",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 174,
+   "expr": "const onePass = motion.passes === 1 || kPasses === 1;",
+   "decides": "one pass where the motion or the governor asks",
+   "when": "frame",
+   "inputs": "motion.passes, knob passes",
+   "nature": "policy",
+   "lever": "blurPasses",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 179,
+   "expr": "const keepTwo = onePass && allowTent && motion.tent && motion.keepTent;",
+   "decides": "a print on its own canvas (keepTent, the Clocks) keeps two passes on a smaller budget",
+   "when": "frame",
+   "inputs": "onePass, tent, keepTent",
+   "nature": "policy",
+   "lever": "blurPasses",
+   "predicate": null,
+   "by": [
+    "print"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 183,
+   "expr": "const flatBudget = onePass && adaptive && allowTent && motion.tent && motion.kind === 'E';",
+   "decides": "a flat slide in one pass over 8 px is spread over two short passes (16 by 16 at most)",
+   "when": "frame",
+   "inputs": "onePass, adaptive, tent, surface kind, travel",
+   "nature": "policy",
+   "lever": "blurTaps",
+   "predicate": null,
+   "by": [
+    "chart",
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 190,
+   "expr": "const cap = Math.max(4, Math.min(12, Math.min(kTaps, motion.taps || 8)));",
+   "decides": "one pass: 4 to 12 taps by the knob, the motion and the travel",
+   "when": "frame",
+   "inputs": "kTaps, motion.taps, travel",
+   "nature": "policy",
+   "lever": "blurTaps",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 205,
+   "expr": "const dense = !!(adaptive && !(motion.taps > 0 && motion.taps < 8));",
+   "decides": "the dense plan unless the motion asks for fewer than 8 taps",
+   "when": "frame",
+   "inputs": "adaptive, motion.taps",
+   "nature": "policy",
+   "lever": "blurTaps",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 206,
+   "expr": "const allowDense = dense && kTaps >= 12;",
+   "decides": "full quality is 12 taps of the knob",
+   "when": "frame",
+   "inputs": "knob taps",
+   "nature": "policy",
+   "lever": "blurTaps",
+   "predicate": "lowTierFromKnob",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 219,
+   "expr": "const topN1 = Math.min(isTouch ? 24 : (FLOW_MAX_TAPS - 1), FLOW_MAX_TAPS - 1), topN2 = Math.min(FLOW_MAX_TAPS, topN1 + 1);",
+   "decides": "the most taps of the first pass: 24 on touch, the shader's limit less one elsewhere",
+   "when": "frame",
+   "inputs": "isTouch, FLOW_MAX_TAPS",
+   "nature": "policy",
+   "lever": "blurTaps",
+   "predicate": "isTouchPointer",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 221,
+   "expr": "if (spanTravel >= 10) want1 = Math.max(9, Math.ceil(spanTravel / TAP_PITCH_PX));",
+   "decides": "full quality: taps by travel (5, 7, 9, then a tap every 1.35 px)",
+   "when": "frame",
+   "inputs": "travel",
+   "nature": "policy",
+   "lever": "blurTaps",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 240,
+   "expr": "if (spanTravel >= 18) want1 = 11;",
+   "decides": "lower quality: 5, 7, 9, 11 by travel, with the full quality's soft end",
+   "when": "frame",
+   "inputs": "travel, knob taps",
+   "nature": "policy",
+   "lever": "blurTaps",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 982,
+   "expr": "export const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(0.35, Math.min(32.0, z)) : 1);",
+   "decides": "the zoom's limit again, 32 for every kind (disc.js has 8 for flat and round)",
+   "when": "event",
+   "inputs": "zoom",
+   "nature": "ui",
+   "lever": "maxZoom",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 993,
+   "expr": "export const DRS_TIERS = [1.0, 0.75, 0.55];",
+   "decides": "the GL picture's scale by step: 1, 0.75, 0.55; the blur 800 px at most; never under 1 px to the CSS px",
+   "when": "load",
+   "inputs": "constants",
+   "nature": "policy",
+   "lever": "drsTargetScale",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 1004,
+   "expr": "export const blurCapOf = (wPx, hPx, dpr = 0) => {",
+   "decides": "the blur's own scale by the canvas's size and dpr",
+   "when": "view",
+   "inputs": "size, dpr",
+   "nature": "policy",
+   "lever": "drsTargetScale",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 1010,
+   "expr": "export const tier0BlurCapOf = (wPx, hPx) => {",
+   "decides": "at step 0 the blur is at full size up to 4096 px",
+   "when": "view",
+   "inputs": "size",
+   "nature": "policy",
+   "lever": "drsTargetScale",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 1016,
+   "expr": "export function blurOnsetRamp(travelPx, minPx = 1.5, spanPx = 1.75) {",
+   "decides": "the shutter comes on between 1.5 and 3.25 px",
+   "when": "frame",
+   "inputs": "travel",
+   "nature": "policy",
+   "lever": "shutter",
+   "predicate": "blurOnset1p5",
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "line": 1028,
+   "expr": "export function tierScaleOf(i, dpr, cap = 1) {",
+   "decides": "a step's scale, held to 1 px to the CSS px",
+   "when": "view",
+   "inputs": "step, dpr, cap",
+   "nature": "policy",
+   "lever": "drsTargetScale",
+   "predicate": null,
+   "by": [
+    "device",
+    "level"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 36,
+   "expr": "defineFlag('gl3.fastSliderMesh', true, {",
+   "decides": "the flag and the knob of the figure's coarse mesh",
+   "when": "load",
+   "inputs": "flag, knob",
+   "nature": "policy",
+   "lever": "meshLod",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 418,
+   "expr": "const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });",
+   "decides": "the figure's GL context: antialiased",
+   "when": "load",
+   "inputs": "browser",
+   "nature": "capability",
+   "lever": "glContext",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 419,
+   "expr": "const stage3GpuClass = gl ? classifyGpu(readGlRenderer(gl), detectGovernorDevice(typeof window !== 'undefined' ? window : undefined, gl)).gpuClass : 'desktop_high';",
+   "decides": "the stage classifies the device for itself, once, apart from the governor",
+   "when": "load",
+   "inputs": "GL renderer, window",
+   "nature": "policy",
+   "lever": "deviceClass",
+   "predicate": "gpuClass",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 583,
+   "expr": "const m = coarseMesh ? 16 : 30, buf = coarseMesh ? _hornBufCoarse : _hornBuf, T0 = 0.05, L = Math.log(1 / T0);",
+   "decides": "the mesh's counts, full and coarse (also 596, 608, 635, 1191 to 1193)",
+   "when": "event",
+   "inputs": "coarseMesh",
+   "nature": "policy",
+   "lever": "meshSegments",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 772,
+   "expr": "const dpr = Math.min(2, window.devicePixelRatio || 1);",
+   "decides": "the figure's canvas at dpr 2 at most",
+   "when": "view",
+   "inputs": "devicePixelRatio",
+   "nature": "policy",
+   "lever": "dprCap",
+   "predicate": "dprCap2",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 1601,
+   "expr": "const allowFastSlider = stage3GpuClass !== 'desktop_high';",
+   "decides": "a slider may coarsen the mesh on every class but desktop_high",
+   "when": "frame",
+   "inputs": "gpuClass",
+   "nature": "policy",
+   "lever": "meshLod",
+   "predicate": "gpuClass",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 1602,
+   "expr": "const wantCoarse = knobCoarse || (allowFastSlider && !!flag('gl3.fastSliderMesh') && meshDirty && (fromRaf || !!extPace) && lastPoseChangeAt > 0 && at >= lastPoseChangeAt && (at - lastPoseChangeAt) < 120);",
+   "decides": "coarse while a slider moved the figure in the last 120 ms, or by the knob; full again 150 ms later",
+   "when": "frame",
+   "inputs": "knob gl3.meshLod, allowFastSlider, flag, mesh dirty, time",
+   "nature": "policy",
+   "lever": "meshLod",
+   "predicate": null,
+   "by": [
+    "device",
+    "level"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 1631,
+   "expr": "const isThumb = Math.min(rectW, rectH) < 350;",
+   "decides": "a stage under 350 px is a thumbnail: nothing is warmed for it",
+   "when": "frame",
+   "inputs": "size",
+   "nature": "policy",
+   "lever": "warmTargets",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 1649,
+   "expr": "else { const n = Math.round((at - ref.t) / 1000 / fT); stepSec = (n >= 1 && n <= 6 ? n : 1) * fT; openSec = Math.max(cfg.shutter * fT, stepSec); taps = openSec > 1.5 * fT ? 12 : 8; }",
+   "decides": "the figure's taps with no pacer: 12 or 8 by the open time",
+   "when": "frame",
+   "inputs": "open time, frame time",
+   "nature": "policy",
+   "lever": "blurTaps",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 1660,
+   "expr": "K = !usePosePrev && blur.many ? Math.max(1, Math.min(guard.most, Math.ceil(far / step))) : 1;",
+   "decides": "how many moments of the turn are drawn, limited by the stage's own guard (blur3.js)",
+   "when": "frame",
+   "inputs": "travel, guard.most, blur.many",
+   "nature": "policy",
+   "lever": "smearMoments",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 1661,
+   "expr": "small = coarse = !usePosePrev && blur.small && (K >= 2 || !guard.fine || (coarse && far >= 0.6 * step));",
+   "decides": "the turn is drawn small when smeared, or when the guard says so",
+   "when": "frame",
+   "inputs": "blur.small, moments, guard.fine, travel",
+   "nature": "policy",
+   "lever": "smearSmall",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 1854,
+   "expr": "const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;",
+   "decides": "no spin where motion is to be reduced",
+   "when": "load",
+   "inputs": "media query",
+   "nature": "ui",
+   "lever": "reducedMotion",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/gl3.js",
+   "line": 1980,
+   "expr": "const mouse = kind === 'mouse' && !keyed && !shiftTurn;",
+   "decides": "a wheel from a mouse zooms; from a trackpad it is routed",
+   "when": "event",
+   "inputs": "the wheel's kind, keys",
+   "nature": "ui",
+   "lever": "wheelRoute",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/waves-gl.js",
+   "line": 152,
+   "expr": "if (uChart == 1) {",
+   "decides": "shader: the screen to the plane by chart (also 160, 217, 223, 228, 474, 481)",
+   "when": "frame",
+   "inputs": "chart id",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/waves-gl.js",
+   "line": 697,
+   "expr": "const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;",
+   "decides": "the Waves' pixels: 2.2 million with a coarse pointer, 4.2 million else; asked every frame",
+   "when": "frame",
+   "inputs": "(pointer: coarse)",
+   "nature": "policy",
+   "lever": "wavesPixelBudget",
+   "predicate": "coarsePointer",
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/waves-gl.js",
+   "line": 759,
+   "expr": "const p = compileProgramWithUniforms(gl, VS, srcText, { wall: isMain && kind === 'H', label: 'waves-gl' });",
+   "decides": "the hyperbolic program has the walls' block",
+   "when": "view",
+   "inputs": "surface kind",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/waves-gl.js",
+   "line": 837,
+   "expr": "gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });",
+   "decides": "the Waves' GL context asks for the fast card",
+   "when": "load",
+   "inputs": "browser",
+   "nature": "capability",
+   "lever": "glContext",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/waves-gl.js",
+   "line": 839,
+   "expr": "parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;",
+   "decides": "programs are compiled beside the frame where the card can",
+   "when": "load",
+   "inputs": "GL extension",
+   "nature": "capability",
+   "lever": "shaderCompile",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/waves-gl.js",
+   "line": 942,
+   "expr": "const shutSlow = tier >= 2 ? 0.72 : tier >= 1 ? 0.84 : 1;",
+   "decides": "the Waves' shutter target by quality: 1, 0.84, 0.72",
+   "when": "frame",
+   "inputs": "governor tier (args.tier)",
+   "nature": "policy",
+   "lever": "wavesShutterScale",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  },
+  {
+   "file": "src/waves-gl.js",
+   "line": 943,
+   "expr": "const eff = dpr * (raw > most ? Math.sqrt(most / raw) : 1) * clampScale(WAVE_TUNE.scale);",
+   "decides": "the Waves are drawn at the pixel budget's scale",
+   "when": "frame",
+   "inputs": "W, H, dpr, budget, WAVE_TUNE.scale",
+   "nature": "policy",
+   "lever": "wavesPixelBudget",
+   "predicate": null,
+   "by": [
+    "device"
+   ]
+  },
+  {
+   "file": "src/waves-gl.js",
+   "line": 966,
+   "expr": "const globeView = K === 'S' && view.sphereGeom.chartId === 0 ? picToDom.view : null;",
+   "decides": "on the globe rings on the far side are left out",
+   "when": "frame",
+   "inputs": "surface kind, sphere chart id",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/waves-gl.js",
+   "line": 1081,
+   "expr": "travelPx = (d0 + dRot) * (G.chartId === 1 ? G.S : G.Rpx) * tentT;",
+   "decides": "travel by the chart's scale (also 1097 for Riemann, 1120 for the round charts)",
+   "when": "frame",
+   "inputs": "chart id",
+   "nature": "geometry",
+   "lever": "chartMath",
+   "predicate": "uhpTravel",
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/waves-gl.js",
+   "line": 1124,
+   "expr": "const shortTaps = globeView ? shortGlobeTaps(travelPx * drawDpr) : 0;",
+   "decides": "a short step on the globe takes one short pass",
+   "when": "frame",
+   "inputs": "globe, travel",
+   "nature": "policy",
+   "lever": "wavesShutterTaps",
+   "predicate": null,
+   "by": [
+    "chart"
+   ]
+  },
+  {
+   "file": "src/waves-gl.js",
+   "line": 1128,
+   "expr": "if (tier >= 2) {",
+   "decides": "the Waves' taps by travel: 5 to 13, or 5 to 9 at quality 2",
+   "when": "frame",
+   "inputs": "governor tier, travel",
+   "nature": "policy",
+   "lever": "wavesShutterTaps",
+   "predicate": null,
+   "by": [
+    "level"
+   ]
+  }
+ ],
+ "plumbing": [
+  {
+   "file": "src/page-loop.js",
+   "lines": [
+    519,
+    783,
+    810
+   ],
+   "what": "cache keys that hold the print, the chart and dpr"
+  },
+  {
+   "file": "src/page-loop.js",
+   "lines": [
+    537,
+    538,
+    547,
+    569,
+    576,
+    610,
+    611,
+    674,
+    758,
+    809,
+    825,
+    928,
+    1099,
+    1100,
+    1362,
+    1473,
+    1478,
+    1495
+   ],
+   "what": "the chart, the print and useDomainGL handed to disc.draw, the governor and the play record"
+  },
+  {
+   "file": "src/disc.js",
+   "lines": [
+    113,
+    121,
+    122,
+    513,
+    514,
+    517,
+    542,
+    579,
+    580,
+    581,
+    599,
+    622,
+    696,
+    702,
+    704,
+    725,
+    794,
+    800,
+    801,
+    953,
+    954,
+    955,
+    962,
+    994,
+    1039,
+    1040,
+    1046,
+    1101,
+    1116,
+    1129,
+    1130,
+    1155,
+    1196,
+    1199,
+    1276
+   ],
+   "what": "option records and rim keys that carry kind, chart, dpr, lod, drsTier"
+  },
+  {
+   "file": "src/domain-gl.js",
+   "lines": [
+    754,
+    756,
+    1042,
+    1194,
+    1642,
+    1653,
+    1772,
+    1908,
+    1921,
+    1922,
+    1923,
+    1998,
+    2061,
+    2132
+   ],
+   "what": "bake keys, dpr and chart ids copied into records and uniforms"
+  },
+  {
+   "file": "src/chain-gl.js",
+   "lines": [
+    535,
+    536,
+    574,
+    738,
+    1235,
+    1243,
+    1245,
+    1293,
+    1338,
+    1342,
+    1373,
+    1433,
+    1469,
+    1487,
+    1600,
+    1602,
+    1614,
+    1698,
+    1702,
+    1748,
+    1764,
+    1786,
+    1818,
+    1831
+   ],
+   "what": "dpr, chart id and lowTier copied into uniforms, records and calls"
+  },
+  {
+   "file": "src/chain-gl-geom.js",
+   "lines": [
+    169
+   ],
+   "what": "isTouch as a parameter"
+  },
+  {
+   "file": "src/gl3.js",
+   "lines": [
+    1491,
+    1619
+   ],
+   "what": "the guard's state reported; the knob read again in a timer"
+  },
+  {
+   "file": "src/waves-gl.js",
+   "lines": [
+    891,
+    923,
+    941,
+    1004,
+    1016,
+    1063,
+    1070,
+    1178,
+    1179,
+    1180
+   ],
+   "what": "tier, dpr and chart id read from the arguments and written to uniforms and the log"
+  }
+ ],
+ "predicates": [
+  {
+   "name": "isUhp",
+   "form": "chart === 'uhp' by name (chartNow, chartKind, chartKey, activeChart(), hypChart(), opts.chart)",
+   "count": 18,
+   "lines": [
+    "page-loop.js:358",
+    "page-loop.js:361",
+    "page-loop.js:854",
+    "page-loop.js:855",
+    "page-loop.js:882",
+    "page-loop.js:977",
+    "page-loop.js:1177",
+    "page-loop.js:1475",
+    "disc.js:260",
+    "disc.js:482",
+    "disc.js:538",
+    "disc.js:883",
+    "disc.js:999",
+    "disc.js:1014",
+    "domain-gl.js:1611",
+    "domain-gl.js:1623",
+    "domain-gl.js:1624",
+    "domain-gl.js:1627"
+   ]
+  },
+  {
+   "name": "isUhpId",
+   "form": "G.chartId === 1 / uChart == 1",
+   "count": 9,
+   "lines": [
+    "domain-gl.js:230",
+    "domain-gl.js:1265",
+    "domain-gl.js:1711",
+    "domain-gl.js:1809",
+    "domain-gl.js:1867",
+    "domain-gl.js:2043",
+    "domain-gl.js:2046",
+    "domain-gl.js:2123",
+    "chain-gl.js:499"
+   ]
+  },
+  {
+   "name": "blurOnset1p5",
+   "form": "travel >= 1.5 px",
+   "count": 8,
+   "lines": [
+    "disc.js:484",
+    "disc.js:753",
+    "disc.js:834",
+    "disc.js:1015",
+    "chain-gl.js:1258",
+    "chain-gl.js:1443",
+    "chain-gl.js:1593",
+    "chain-gl-geom.js:1016"
+   ]
+  },
+  {
+   "name": "dprCap2",
+   "form": "Math.min(2, window.devicePixelRatio || 1)",
+   "count": 8,
+   "lines": [
+    "page-loop.js:505",
+    "page-loop.js:781",
+    "page-loop.js:808",
+    "page-loop.js:1229",
+    "disc.js:298",
+    "domain-gl.js:1707",
+    "domain-gl.js:1729",
+    "gl3.js:772"
+   ]
+  },
+  {
+   "name": "fluidy",
+   "form": "fluidy() (the print is of the fluid family)",
+   "count": 8,
+   "lines": [
+    "page-loop.js:485",
+    "page-loop.js:1237",
+    "page-loop.js:1240",
+    "page-loop.js:1243",
+    "page-loop.js:1307",
+    "page-loop.js:1476",
+    "page-loop.js:1526",
+    "page-loop.js:1560"
+   ]
+  },
+  {
+   "name": "domainGLCan",
+   "form": "canRenderDomainGL(opts) (a pure rule already)",
+   "count": 7,
+   "lines": [
+    "page-loop.js:837",
+    "domain-gl.js:980",
+    "domain-gl.js:981",
+    "domain-gl.js:990",
+    "domain-gl.js:1000",
+    "domain-gl.js:1007",
+    "domain-gl.js:1009"
+   ]
+  },
+  {
+   "name": "euclidPlane",
+   "form": "activeEuclidChart() === 'plane' / D.euclidChart === 'plane' / Ge.chartId === 0",
+   "count": 7,
+   "lines": [
+    "page-loop.js:813",
+    "page-loop.js:872",
+    "page-loop.js:886",
+    "disc.js:344",
+    "disc.js:543",
+    "disc.js:671",
+    "domain-gl.js:1951"
+   ]
+  },
+  {
+   "name": "isChainPrint",
+   "form": "print.kind === 'chain' (getPrint().kind, o.print)",
+   "count": 6,
+   "lines": [
+    "page-loop.js:629",
+    "page-loop.js:843",
+    "page-loop.js:880",
+    "page-loop.js:1361",
+    "page-loop.js:1494",
+    "disc.js:791"
+   ]
+  },
+  {
+   "name": "isTouchPointer",
+   "form": "matchMedia('(pointer: coarse)') || (maxTouchPoints > 0 && !matchMedia('(pointer: fine)'))",
+   "count": 6,
+   "lines": [
+    "domain-gl.js:1349",
+    "domain-gl.js:1436",
+    "domain-gl.js:1617",
+    "domain-gl.js:1688",
+    "chain-gl.js:644",
+    "chain-gl-geom.js:219"
+   ]
+  },
+  {
+   "name": "uhpTravel",
+   "form": "G.chartId === 1 ? max(travel, uhpMaxTravelPx(...)) / ? G.S : G.Rpx",
+   "count": 6,
+   "lines": [
+    "domain-gl.js:1957",
+    "chain-gl.js:1222",
+    "chain-gl.js:1259",
+    "chain-gl.js:1444",
+    "chain-gl.js:1594",
+    "waves-gl.js:1081"
+   ]
+  },
+  {
+   "name": "figured",
+   "form": "figured(print.kind)",
+   "count": 5,
+   "lines": [
+    "page-loop.js:623",
+    "page-loop.js:721",
+    "page-loop.js:844",
+    "page-loop.js:871",
+    "page-loop.js:995"
+   ]
+  },
+  {
+   "name": "painterByTrying",
+   "form": "call a painter, look at what it returned, fall to the next",
+   "count": 5,
+   "lines": [
+    "page-loop.js:1105",
+    "disc.js:583",
+    "disc.js:692",
+    "disc.js:807",
+    "disc.js:1054"
+   ]
+  },
+  {
+   "name": "chartHasRim",
+   "form": "chart is proj|riemann (flat), projdisc|lambert|globe (round), disc|klein (hyperbolic)",
+   "count": 4,
+   "lines": [
+    "page-loop.js:509",
+    "disc.js:598",
+    "disc.js:620",
+    "disc.js:723"
+   ]
+  },
+  {
+   "name": "drsTierIndex",
+   "form": "drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : 0",
+   "count": 4,
+   "lines": [
+    "disc.js:157",
+    "domain-gl.js:1983",
+    "chain-gl.js:1248",
+    "chain-gl.js:1667"
+   ]
+  },
+  {
+   "name": "isDiscOrKlein",
+   "form": "chart === 'disc' || chart === 'klein' by name",
+   "count": 4,
+   "lines": [
+    "page-loop.js:514",
+    "page-loop.js:892",
+    "page-loop.js:1069",
+    "page-loop.js:1124"
+   ]
+  },
+  {
+   "name": "printOnOwnCanvas",
+   "form": "(fluidy() && fluid.hasDomain()) || usesScrollLayout(print.kind), handed on as o.fluid / isFluid",
+   "count": 4,
+   "lines": [
+    "page-loop.js:621",
+    "page-loop.js:960",
+    "disc.js:644",
+    "disc.js:645"
+   ]
+  },
+  {
+   "name": "useChartBlur",
+   "form": "!isEuclid && G.chartId !== 0",
+   "count": 4,
+   "lines": [
+    "chain-gl.js:720",
+    "chain-gl.js:1251",
+    "chain-gl.js:1438",
+    "chain-gl.js:1587"
+   ]
+  },
+  {
+   "name": "usesScrollLayout",
+   "form": "usesScrollLayout(print.kind)",
+   "count": 4,
+   "lines": [
+    "page-loop.js:620",
+    "page-loop.js:985",
+    "page-loop.js:1081",
+    "page-loop.js:1095"
+   ]
+  },
+  {
+   "name": "canUseChainGL",
+   "form": "every strand's look is plain, mail, fill or edge",
+   "count": 3,
+   "lines": [
+    "disc.js:95",
+    "disc.js:828",
+    "disc.js:1112"
+   ]
+  },
+  {
+   "name": "domainGLCrisp",
+   "form": "atlasStretch(...) <= 1 / isCrisp(opts)",
+   "count": 3,
+   "lines": [
+    "page-loop.js:838",
+    "domain-gl.js:1247",
+    "domain-gl.js:1721"
+   ]
+  },
+  {
+   "name": "drsStepRule",
+   "form": "jsEma over 10.5 / 13.5 ms, velEma over 0.25 / 0.65, dwell 260 ms",
+   "count": 3,
+   "lines": [
+    "page-loop.js:426",
+    "page-loop.js:427",
+    "page-loop.js:440"
+   ]
+  },
+  {
+   "name": "gpuClassAtTier0",
+   "form": "governor.snapshot(): tier === 0 && gpuClass === 'desktop_high' | 'tablet_high' (or mode === 'manual')",
+   "count": 3,
+   "lines": [
+    "page-loop.js:1462",
+    "page-loop.js:1463",
+    "page-loop.js:1468"
+   ]
+  },
+  {
+   "name": "isDiscOrKleinId",
+   "form": "G.chartId === 0 || G.chartId === 2",
+   "count": 3,
+   "lines": [
+    "chain-gl.js:1265",
+    "chain-gl.js:1312",
+    "chain-gl.js:1700"
+   ]
+  },
+  {
+   "name": "isKagome",
+   "form": "print.kind === 'kagome'",
+   "count": 3,
+   "lines": [
+    "page-loop.js:740",
+    "page-loop.js:760",
+    "page-loop.js:1083"
+   ]
+  },
+  {
+   "name": "lowTierFromKnob",
+   "form": "(knob('chain.blurTaps') || 12) < 12, kTaps >= 12",
+   "count": 3,
+   "lines": [
+    "chain-gl.js:47",
+    "chain-gl.js:1750",
+    "chain-gl-geom.js:206"
+   ]
+  },
+  {
+   "name": "chartFamilyOf",
+   "form": "chart === 'uhp' || chart === 'klein' ? chart : 'disc', after the round and flat names",
+   "count": 2,
+   "lines": [
+    "disc.js:288",
+    "disc.js:520"
+   ]
+  },
+  {
+   "name": "chartIdOf",
+   "form": "chart === 'uhp' ? 1 : chart === 'klein' ? 2 : 0",
+   "count": 2,
+   "lines": [
+    "domain-gl.js:38",
+    "domain-gl.js:776"
+   ]
+  },
+  {
+   "name": "domainGLCoarse",
+   "form": "farTexels(...) < FAR_TEXELS / isCoarse(opts)",
+   "count": 2,
+   "lines": [
+    "page-loop.js:870",
+    "domain-gl.js:1731"
+   ]
+  },
+  {
+   "name": "fluidFallsBackToChain",
+   "form": "fluidy() && !fluid.hasDomain()",
+   "count": 2,
+   "lines": [
+    "page-loop.js:250",
+    "page-loop.js:622"
+   ]
+  },
+  {
+   "name": "gpuClass",
+   "form": "gpuClass === / !== 'desktop_high' from the stage's own classifyGpu",
+   "count": 2,
+   "lines": [
+    "gl3.js:419",
+    "gl3.js:1601"
+   ]
+  },
+  {
+   "name": "isPeirce",
+   "form": "getSphereChart() === 'peirce'",
+   "count": 2,
+   "lines": [
+    "page-loop.js:527",
+    "page-loop.js:1263"
+   ]
+  },
+  {
+   "name": "isProjOrLambert",
+   "form": "sphereChart === 'projdisc' || sphereChart === 'lambert'",
+   "count": 2,
+   "lines": [
+    "disc.js:221",
+    "disc.js:523"
+   ]
+  },
+  {
+   "name": "painterWasDomainGL",
+   "form": "disc.renderPath() === 'domain-gl' / path !== 'domain-gl' (the frame before)",
+   "count": 2,
+   "lines": [
+    "page-loop.js:1464",
+    "disc.js:1238"
+   ]
+  },
+  {
+   "name": "srgbFboSupported",
+   "form": "probeFormat(gl, gl.SRGB8_ALPHA8, ...)",
+   "count": 2,
+   "lines": [
+    "domain-gl.js:1353",
+    "chain-gl.js:260"
+   ]
+  },
+  {
+   "name": "blurOnset0p75",
+   "form": "travel >= 0.75 px",
+   "count": 1,
+   "lines": [
+    "domain-gl.js:1954"
+   ]
+  },
+  {
+   "name": "coarsePointer",
+   "form": "matchMedia('(pointer: coarse)') alone",
+   "count": 1,
+   "lines": [
+    "waves-gl.js:697"
+   ]
+  },
+  {
+   "name": "isMobileFidelityDevice",
+   "form": "pageFidelity.isMobileFidelityDevice()",
+   "count": 1,
+   "lines": [
+    "page-loop.js:919"
+   ]
+  },
+  {
+   "name": "isMotif",
+   "form": "isMotif(print.kind)",
+   "count": 1,
+   "lines": [
+    "page-loop.js:1031"
+   ]
+  },
+  {
+   "name": "isPhoneByScreen",
+   "form": "min(screen.width, screen.height) <= 500 || (coarse pointer && min(innerWidth, innerHeight) <= 500)",
+   "count": 1,
+   "lines": [
+    "disc.js:573"
+   ]
+  },
+  {
+   "name": "isPhoneByWindow",
+   "form": "min(innerWidth, innerHeight) <= 500",
+   "count": 1,
+   "lines": [
+    "disc.js:1159"
+   ]
+  },
+  {
+   "name": "isRipples",
+   "form": "print.kind === 'ripples'",
+   "count": 1,
+   "lines": [
+    "page-loop.js:1086"
+   ]
+  },
+  {
+   "name": "printHasNoFigures",
+   "form": "effectiveStrands || woven() || fluidOn",
+   "count": 1,
+   "lines": [
+    "page-loop.js:1021"
+   ]
+  },
+  {
+   "name": "woven",
+   "form": "woven()",
+   "count": 1,
+   "lines": [
+    "page-loop.js:726"
+   ]
+  }
+ ],
+ "levers": [
+  {
+   "name": "painter",
+   "decides": "which painter draws the frame: folding (domain-gl), chain-gl, sphere-gl, 2D, 2D through the blur, or the last picture moved",
+   "scope": "frame",
+   "sites": 51
+  },
+  {
+   "name": "chartMath",
+   "decides": "the mathematics of a chart: projection, scale, travel, shader branches",
+   "scope": "frame",
+   "sites": 17
+  },
+  {
+   "name": "blurTaps",
+   "decides": "how many moments carry a frame's exposure",
+   "scope": "frame",
+   "sites": 10,
+   "valuesByClass": {
+    "governor knob chain.blurTaps": [
+     12,
+     8,
+     6
+    ],
+    "first pass most, touch": 24,
+    "first pass most, other": "FLOW_MAX_TAPS - 1",
+    "costly frame": 8
+   }
+  },
+  {
+   "name": "drsTargetScale",
+   "decides": "the size of the GL target a moving frame is drawn into",
+   "scope": "frame",
+   "sites": 10,
+   "valuesByClass": {
+    "step 0": 1,
+    "step 1": 0.75,
+    "step 2": 0.55,
+    "floor": "1 px to the CSS px",
+    "blurMaxSide": 800,
+    "step 0 blur": "full size to 4096 px"
+   }
+  },
+  {
+   "name": "dprCap",
+   "decides": "device pixels to the CSS pixel, held to 2",
+   "scope": "view",
+   "sites": 8,
+   "valuesByClass": {
+    "all": 2
+   }
+  },
+  {
+   "name": "rimKey",
+   "decides": "whether and how the rim is drawn and kept",
+   "scope": "frame",
+   "sites": 7
+  },
+  {
+   "name": "shutter",
+   "decides": "whether a frame has a shutter at all, and from what travel",
+   "scope": "frame",
+   "sites": 7,
+   "valuesByClass": {
+    "chain-gl, 2D blur, zoom step": "1.5 px",
+    "domain-gl": "0.75 px",
+    "applyBlurToFbo with a given travel": "0.01 px",
+    "domain-gl, flat proj / riemann / disc": "never"
+   }
+  },
+  {
+   "name": "warmTargets",
+   "decides": "what is made ahead at rest or at a resize",
+   "scope": "event",
+   "sites": 7
+  },
+  {
+   "name": "chartFamily",
+   "decides": "a chart's name sorted into its family and normalised",
+   "scope": "view",
+   "sites": 6
+  },
+  {
+   "name": "marksLayer",
+   "decides": "where the marks are drawn: in the atlas, over it before the shutter, in the shutter's target, or in 2D on top",
+   "scope": "frame",
+   "sites": 6
+  },
+  {
+   "name": "lodReport",
+   "decides": "what the meter is told of the picture's scale and why it is reduced",
+   "scope": "frame",
+   "sites": 5
+  },
+  {
+   "name": "shutterPass",
+   "decides": "which shutter program runs (chart, fast disc, fast plane)",
+   "scope": "frame",
+   "sites": 5
+  },
+  {
+   "name": "bandField",
+   "decides": "bands from a field of distances instead of the atlas",
+   "scope": "view",
+   "sites": 4
+  },
+  {
+   "name": "blurPasses",
+   "decides": "one pass or two of the shutter",
+   "scope": "frame",
+   "sites": 4,
+   "valuesByClass": {
+    "governor knob chain.blurPasses": [
+     2,
+     1
+    ],
+    "JS time that forces 1: desktop_high or tablet_high at quality 0, or manual": "15.0 ms",
+    "JS time that forces 1: others": "13.5 ms",
+    "Clocks and Scrolls": "always 2"
+   }
+  },
+  {
+   "name": "commasLayer",
+   "decides": "whether figures are made and which layers of them",
+   "scope": "frame",
+   "sites": 4
+  },
+  {
+   "name": "drsTier",
+   "decides": "the pane's own resolution step, 0 to 2, from JS time and speed",
+   "scope": "frame",
+   "sites": 4,
+   "valuesByClass": {
+    "up to 1": "JS > 10.5 ms or speed >= 0.25",
+    "up to 2": "JS > 13.5 ms or speed >= 0.65",
+    "down": "JS < 8.5 ms and speed < 0.14",
+    "dwell": "260 ms",
+    "Clocks and Scrolls": 0
+   }
+  },
+  {
+   "name": "overlayDrawSkip",
+   "decides": "whether the pane is drawn at all over a fluid print",
+   "scope": "frame",
+   "sites": 4
+  },
+  {
+   "name": "pat2dScale",
+   "decides": "the size of the 2D canvas a moving picture is painted on",
+   "scope": "frame",
+   "sites": 4,
+   "valuesByClass": {
+    "step 0": 1,
+    "step 1": 0.85,
+    "step 2": 0.74,
+    "maxSide": 1200,
+    "floor": "1.1 px to the CSS px",
+    "Clocks": "step 0 always"
+   }
+  },
+  {
+   "name": "sharpAnchor",
+   "decides": "whether a frame leaves a sharp picture to reproject",
+   "scope": "frame",
+   "sites": 4
+  },
+  {
+   "name": "bandWidthLaw",
+   "decides": "how wide a band is drawn from the field",
+   "scope": "frame",
+   "sites": 3
+  },
+  {
+   "name": "cameraSnapshot",
+   "decides": "which fields the camera record keeps",
+   "scope": "frame",
+   "sites": 3
+  },
+  {
+   "name": "collarKind",
+   "decides": "which strands are made: the print's, the Voronoi's as a fallback, outlines, none",
+   "scope": "frame",
+   "sites": 3
+  },
+  {
+   "name": "drsVelocityLock",
+   "decides": "whether speed alone may lower the resolution",
+   "scope": "frame",
+   "sites": 3,
+   "valuesByClass": {
+    "desktop_high, quality 0": "locked",
+    "tablet_high, quality 0": "locked",
+    "manual mode, quality 0": "locked",
+    "last frame by the folding painter": "locked",
+    "others": "free"
+   }
+  },
+  {
+   "name": "glContext",
+   "decides": "how a GL context is asked for",
+   "scope": "load",
+   "sites": 3
+  },
+  {
+   "name": "lod",
+   "decides": "the detail asked of the pane, 0 to 1",
+   "scope": "frame",
+   "sites": 3,
+   "valuesByClass": {
+    "from JS time": "0 at 10.5 ms to 1 at 15.5 ms",
+    "from speed": "velEma",
+    "lines only": "at least 0.3",
+    "fast forms from": 0.25,
+    "Clocks and Scrolls": 0
+   }
+  },
+  {
+   "name": "meshLod",
+   "decides": "the figure's mesh, full or coarse",
+   "scope": "frame",
+   "sites": 3,
+   "valuesByClass": {
+    "desktop_high": "full always",
+    "others": "coarse while a slider moves it, full 150 ms after",
+    "knob gl3.meshLod": [
+     "full",
+     "coarse"
+    ]
+   }
+  },
+  {
+   "name": "sceneBuildSkip",
+   "decides": "whether a scene of the view is built this frame",
+   "scope": "frame",
+   "sites": 3
+  },
+  {
+   "name": "touchDevice",
+   "decides": "whether the device counts as touch",
+   "scope": "load",
+   "sites": 3
+  },
+  {
+   "name": "zoomShutter",
+   "decides": "whether a zoom step has a shutter, and its travel",
+   "scope": "frame",
+   "sites": 3,
+   "valuesByClass": {
+    "onset": "1.5 px",
+    "alone": "2 frames open, 2 passes, 12 taps"
+   }
+  },
+  {
+   "name": "atlasAniso",
+   "decides": "the atlas's anisotropic filtering",
+   "scope": "view",
+   "sites": 2,
+   "valuesByClass": {
+    "touch": 4,
+    "other": "the card's, to 8",
+    "flag off": 1
+   }
+  },
+  {
+   "name": "bakeSize",
+   "decides": "the side of the folding painter's atlas",
+   "scope": "view",
+   "sites": 2,
+   "valuesByClass": {
+    "default": 2048,
+    "least": 256,
+    "most": "MAX_TEXTURE_SIZE"
+   }
+  },
+  {
+   "name": "bakeTargetRpx",
+   "decides": "the size the atlas is baked for",
+   "scope": "view",
+   "sites": 2
+  },
+  {
+   "name": "frameMotion",
+   "decides": "what a frame's motion is made of",
+   "scope": "frame",
+   "sites": 2
+  },
+  {
+   "name": "governorHardMotion",
+   "decides": "what the governor is told of the motion",
+   "scope": "frame",
+   "sites": 2,
+   "valuesByClass": {
+    "half-plane": "speed >= 0.20",
+    "half-plane with mirrors": "speed >= 0.14",
+    "fluid print, half-plane or Klein": "speed >= 0.28"
+   }
+  },
+  {
+   "name": "lineField",
+   "decides": "thin lines from a field",
+   "scope": "view",
+   "sites": 2
+  },
+  {
+   "name": "maxZoom",
+   "decides": "the zoom's limit",
+   "scope": "event",
+   "sites": 2,
+   "valuesByClass": {
+    "hyperbolic": 32,
+    "flat and round (disc.js)": 8,
+    "chain-gl-geom.js": 32
+   }
+  },
+  {
+   "name": "playExposure",
+   "decides": "the Voronoi's exposure as Play stops",
+   "scope": "frame",
+   "sites": 2
+  },
+  {
+   "name": "printLayer",
+   "decides": "Clocks and Scrolls are on a canvas of their own under the marks",
+   "scope": "frame",
+   "sites": 2
+  },
+  {
+   "name": "reprojOnFastDrag",
+   "decides": "a fast drag shown as the last picture moved",
+   "scope": "frame",
+   "sites": 2,
+   "valuesByClass": {
+    "mobile (isMobileFidelityDevice)": "yes",
+    "others": "when JS time is over 4.5 ms"
+   }
+  },
+  {
+   "name": "sphereLowTier",
+   "decides": "whether the globe is told the quality is low",
+   "scope": "frame",
+   "sites": 2
+  },
+  {
+   "name": "spherePhone",
+   "decides": "whether the globe is drawn as on a phone",
+   "scope": "frame",
+   "sites": 2,
+   "valuesByClass": {
+    "phone": "cube face 512, caches 3",
+    "other": "cube face 1024 or 1536, caches 6"
+   }
+  },
+  {
+   "name": "srgbTargets",
+   "decides": "whether targets are sRGB",
+   "scope": "load",
+   "sites": 2
+  },
+  {
+   "name": "tilerEpochSync",
+   "decides": "whether the list of tiles is made again at rest",
+   "scope": "frame",
+   "sites": 2
+  },
+  {
+   "name": "wavesPixelBudget",
+   "decides": "the Waves' pixels a frame",
+   "scope": "frame",
+   "sites": 2,
+   "valuesByClass": {
+    "coarse pointer": 2200000,
+    "other": 4200000
+   }
+  },
+  {
+   "name": "wavesShutterTaps",
+   "decides": "the Waves' taps",
+   "scope": "frame",
+   "sites": 2,
+   "valuesByClass": {
+    "quality 0-1 by travel 12/28/52/84 px": [
+     5,
+     7,
+     9,
+     11,
+     13
+    ],
+    "quality 2 by travel 24/54 px": [
+     5,
+     7,
+     9
+    ]
+   }
+  },
+  {
+   "name": "wovenLook",
+   "decides": "the weave drawn as Kagome",
+   "scope": "frame",
+   "sites": 2
+  },
+  {
+   "name": "atlasCacheSlots",
+   "decides": "how many atlases are kept",
+   "scope": "view",
+   "sites": 1,
+   "valuesByClass": {
+    "touch": 4,
+    "other": 8
+   }
+  },
+  {
+   "name": "atlasCoarseLimit",
+   "decides": "the limit under which a cell is too large for the atlas",
+   "scope": "load",
+   "sites": 1,
+   "valuesByClass": {
+    "all": 0.6
+   }
+  },
+  {
+   "name": "bakeZoom",
+   "decides": "how far the atlas is zoomed onto the cell",
+   "scope": "view",
+   "sites": 1
+  },
+  {
+   "name": "bareFluid",
+   "decides": "a fluid print with nothing over it: the pane draws its rim once and no scene",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "collarFast",
+   "decides": "the shorter neighbour search during a slider: hyperbolic Voronoi only",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "collarWorkerRefine",
+   "decides": "the fast collar is refined in the worker",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "deviceClass",
+   "decides": "the stage classifies the device for itself, once, apart from the governor",
+   "scope": "load",
+   "sites": 1
+  },
+  {
+   "name": "deviceDetect",
+   "decides": "the device is classified late, once a GL renderer is seen",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "drawnReport",
+   "decides": "what the frame reports as drawn: the marks, unless half-plane and none laid",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "fidelitySampler",
+   "decides": "the sharpness meter is sampled for a shot unless the print is a fluid",
+   "scope": "event",
+   "sites": 1
+  },
+  {
+   "name": "fluidStage",
+   "decides": "the fluid stage steps and renders for a fluid print",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "fluidTargetPx",
+   "decides": "the size a feature aims at on the screen: 2.8% of the shorter side, 11 to 20 px",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "foldSteps",
+   "decides": "the shader's folding steps",
+   "scope": "view",
+   "sites": 1,
+   "valuesByClass": {
+    "klein": "4.6 + cell",
+    "uhp": "15.0 + cell",
+    "disc": "8.6 + cell",
+    "most": 56
+   }
+  },
+  {
+   "name": "frameRuns",
+   "decides": "a fluid print that needs a render makes the frame run",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "levelGap",
+   "decides": "the Ripples have a gap between levels",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "meshSegments",
+   "decides": "the mesh's counts",
+   "scope": "event",
+   "sites": 1,
+   "valuesByClass": {
+    "full": "horn 30, spike 16, neck 18, tube 48 by 22, sections 40 / 48 / 40",
+    "coarse": "horn 16, spike 10, neck 10, tube 24 by 12, sections 24 / 24 / 20"
+   }
+  },
+  {
+   "name": "namesCarried",
+   "decides": "their names ride with the copies instead of a new walk (hyperbolic only)",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "overlayDetail",
+   "decides": "Clocks and Scrolls keep their overlay at full detail throughout the shutter",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "overlayRimOnly",
+   "decides": "where GL drew everything the 2D canvas keeps only its rim, not cleared",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "overlayScene",
+   "decides": "the Voronoi of a surface with two ends needs a scene at rest for its ticks",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "perfSpan",
+   "decides": "the Waves are timed under a span of their own",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "reducedMotion",
+   "decides": "no spin where motion is to be reduced",
+   "scope": "load",
+   "sites": 1
+  },
+  {
+   "name": "rungs",
+   "decides": "the rungs are shown for the Voronoi alone",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "sceneLinesOnly",
+   "decides": "under a moving fluid print with no marks the scene is lines only",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "shaderCompile",
+   "decides": "programs are compiled beside the frame where the card can",
+   "scope": "load",
+   "sites": 1
+  },
+  {
+   "name": "smearMoments",
+   "decides": "how many moments of the turn are drawn, limited by the stage's own guard (blur3.js)",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "smearSmall",
+   "decides": "the turn is drawn small when smeared, or when the guard says so",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "uhpTileCull",
+   "decides": "the half-plane's tiles are told how far a collar reaches",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "uhpViewport",
+   "decides": "the half-plane's viewport is told to the tiler",
+   "scope": "view",
+   "sites": 1
+  },
+  {
+   "name": "underPaintShutter",
+   "decides": "a print on its own canvas with no fluid (the Clocks) is painted here while it moves, to go through the shutter",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "wavesShutterScale",
+   "decides": "the Waves' shutter target",
+   "scope": "frame",
+   "sites": 1,
+   "valuesByClass": {
+    "quality 0": 1,
+    "quality 1": 0.84,
+    "quality 2+": 0.72
+   }
+  },
+  {
+   "name": "weaveLayer",
+   "decides": "the globe's bands are made for a woven print",
+   "scope": "frame",
+   "sites": 1
+  },
+  {
+   "name": "wheelRoute",
+   "decides": "a wheel from a mouse zooms; from a trackpad it is routed",
+   "scope": "event",
+   "sites": 1
+  },
+  {
+   "name": "wovenPile",
+   "decides": "Kagome groups the globe's bands by colour and piles them",
+   "scope": "frame",
+   "sites": 1
+  }
+ ],
+ "notes": [
+  "Read at main, df5c945; nothing in the repository was changed. Sites were found by inventory/pane_find.mjs (the census's three patterns, plus isTouch, tier, level, dpr, GL probes and looser forms) and by reading the code round each.",
+  "The census counts 52 matches here (10 print, 31 chart, 11 device). It misses most of this group's decisions: the print asked through fluidy(), figured(), woven(), usesScrollLayout(), isMotif() and the handed-on o.fluid; the chart asked as activeEuclidChart() === 'plane', D.euclidChart, D.sphereChart, getSphereChart() and above all as G.chartId === 1 in the painters; the device asked through matchMedia, devicePixelRatio, GL probes and the knobs the governor turns.",
+  "by: which of print, chart, device, level a site asks (a site may ask several). level: the governor's quality, the pane's own resolution step and detail, a flag or a knob.",
+  "Not listed, though they shape the same formulas: conditions on the motion alone (rest, restS, restNow, movingOverlay, patAnim, isAutonomous, activeDraw, keepGoing: r2's), on the marks, the scissors and the selection, and on the surface's kind alone where no chart is asked (m.kind === 'H' in 40-odd places of page-loop.js).",
+  "gl3.js lines 319 to 326 and 412 use \"tier\" for the rank of a label under a tap: not a quality.",
+  "CONTRADICTION spherePhone: disc.js:573 (screen <= 500, or coarse pointer and window <= 500) draws the globe; disc.js:1159 (window <= 500 alone) warms it. In a narrow window on a desktop the warm prepares the phone's 512 face and the draw wants 1024 or 1536.",
+  "CONTRADICTION touch: four forms for one fact. isTouchPointer (domain-gl.js:1349, chain-gl.js:644), coarse pointer alone (waves-gl.js:697, inside disc.js:575), isMobileFidelityDevice (page-loop.js:919), and the governor's gpuClass (page-loop.js:1462, gl3.js:419, which classifies again for itself).",
+  "CONTRADICTION shutter onset: 1.5 px in chain-gl.js (1258, 1593), disc.js (484, 756, 834, 1015) and blurOnsetRamp; 0.75 px in domain-gl.js (1954, 1960); 0.01 px in applyBlurToFbo when the caller gives the travel. The folding painter therefore blurs a frame the others would draw sharp.",
+  "GAP shutter: domain-gl.js:1951 gives a flat surface a shutter in the plain plane only. In the charts proj, riemann and disc, which page-loop.js:886 always hands to the folding painter, a moving frame has none.",
+  "CONTRADICTION two tables for one idea: the 2D picture's scale by step is 1 / 0.85 / 0.74, side 1200, floor 1.1 (disc.js:39); the GL picture's is 1 / 0.75 / 0.55, side 800, floor 1.0 (chain-gl-geom.js:992). The Waves have a third, 1 / 0.84 / 0.72, by the governor's quality and not the pane's step (waves-gl.js:942).",
+  "CONTRADICTION the chart read two ways in one function: draw2 uses chartNow = activeChart() for the painter and chartKind = getChartKind() for reprojection, the anchor and hardMotion (page-loop.js:892, 1069, 1124, 1475).",
+  "INDIRECT quality: chain-gl.js:47 infers \"the governor has gone down\" from a lever's value (blurTaps < 12) and chain-gl-geom.js:206 does the same (kTaps >= 12). The quality itself never reaches these files; waves-gl.js is the one painter handed it (args.tier).",
+  "PAINTER DECIDED TWICE: page-loop.js:881 works out useDomainGLNow, and disc.js:807 and 692 then test `o.useDomainGL !== false` with conditions of their own (weave, flag commas.gl, collar looks, pass ready), so a caller that passes nothing gets the folding painter tried; page-loop.js:1105 finds out afterwards that it did not draw and draws again.",
+  "DEAD: domain-gl.js warm() passes getOrBakeEntry's wrapper { entry, cacheHit } to warmScreenPso, which returns at once on `!entry.tex`: the screen program is never warmed at rest (the atlas is). chain-gl.js getBlurTarget takes four arguments; domain-gl.js:1983 passes a fifth (travel) that is not read. domain-gl.js:1617 reads opts.isTouch, which no caller in this group sets.",
+  "ASKED EVERY FRAME: matchMedia in disc.js:573 (each globe frame) and waves-gl.js:697 (each Waves frame); devicePixelRatio in page-loop.js:505, 781, 808.",
+  "maxZoom: disc.js:60 holds a flat or round picture to 8; chain-gl-geom.js:983 clamps every kind to 32."
+ ]
+}
