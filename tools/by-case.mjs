@@ -9,7 +9,8 @@
 //
 //   node tools/by-case.mjs                     the table by file and kind, the total, the plan's share, the verdict
 //   node tools/by-case.mjs --json              the same as JSON, for another tool
-//   node tools/by-case.mjs --why src/disc.js   each counted line of that file (it may be given again)
+//   node tools/by-case.mjs --why src/disc.js   each counted line of that file (it may be given again; --why all
+//                                              is every file that holds a place)
 //   node tools/by-case.mjs --tighten           lower the baseline to today's counts where they are lower; it never
 //                                              raises a number and never names a new file
 //   node tools/by-case.mjs --at <commit>       count that commit instead, read from git; nothing is judged
@@ -35,7 +36,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { RULES, isCounted, placesOf, census, compare, newPlaces, byLine, tighten, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
+import { RULES, isCounted, placesOf, countsOf, census, compare, newPlaces, byLine, tighten, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
 
 const self = fileURLToPath(import.meta.url);
 let root = path.join(path.dirname(self), '..'), baselineFile = '';
@@ -96,23 +97,23 @@ function readCommit(commit) {
 }
 
 const BACK = 40;   // how many versions of one file are asked of git, going back
+const versions = new Map();   // (a file's places at a commit, kept: a file that is over in two kinds is read once)
 
 /**
  * For a file and kind that is over: the lines that are new. They are the ones that the newest version of the file
  * which kept within the baseline does not hold: the committed one when the change is not committed yet, or else an
  * earlier one, and then the commit after it is the one that brought them.
  */
-const asked = new Map();   // (what git answered, kept: a file that is over in two kinds is asked for once)
-const once = (key, ask) => { if (!asked.has(key)) asked.set(key, ask()); return asked.get(key); };
 function newLines(o) {
   const every = () => ({ lines: byLine(o.places), told: o.allowed ? 'none' : 'all', since: null });
-  const log = once(`log ${o.file}`, () => git(['log', '-n', String(BACK), '--format=%H%x09%h%x09%s', '--', o.file]));
+  const log = git(['log', '-n', String(BACK), '--format=%H%x09%h%x09%s', '--', o.file]);
   if (log === null) return every();                              // no git, or no repository around this tree
   const commits = log.split('\n').filter(Boolean).map((l) => { const [sha, commit, ...s] = l.split('\t'); return { sha, commit, subject: s.join('\t') }; });
   let then = null, after = null;
   for (const c of commits) {
-    // (a commit that took the file away holds nothing of it)
-    const places = once(`${c.sha} ${o.file}`, () => placesOf(git(['show', `${c.sha}:./${o.file}`]) || ''));
+    const key = `${c.sha} ${o.file}`;
+    if (!versions.has(key)) versions.set(key, placesOf(git(['show', `${c.sha}:./${o.file}`]) || ''));   // (a commit that took the file away holds nothing of it)
+    const places = versions.get(key);
     if (places[o.kind].length <= o.allowed) { then = places; break; }
     after = c;
   }
@@ -134,11 +135,12 @@ function main() {
   const texts = opt.at ? readCommit(opt.at) : readTree();
   if (!texts.length) stop(`no src/*.js ${opt.at ? `in ${opt.at}` : `under ${root}`}: nothing was counted`);
   const c = census(texts);
-  const whyFiles = opt.why.map((w) => {
+  const whyFiles = [...new Set(opt.why.flatMap((w) => {
+    if (w === 'all') return Object.keys(c.files).filter((f) => countsOf(c.files[f]).all);
     const file = [w.replace(/^\.\//, ''), `src/${path.basename(w)}`, fromRoot(path.resolve(w))].find((t) => c.files[t]);
     if (!file) stop(`${w} is not one of the ${c.read} files that were read (src/*.js)`);
-    return file;
-  });
+    return [file];
+  }))];
 
   if (opt.init) {
     if (fs.existsSync(baselineFile)) stop(`${baselinePath} is there already, and a number in it is never raised: --tighten lowers it`);

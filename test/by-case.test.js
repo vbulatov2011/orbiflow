@@ -172,6 +172,13 @@ test('more than the baseline allows is over, fewer is under, a file it does not 
   assert.match(rows[4], /^src\/gone\.js .*gone/);
   assert.ok(rows.some((l) => /^the engines, 3 files of 5 +1 +3 +1 +5$/.test(l)) && rows.some((l) => /^the baseline allows +3 +1 +4 +8$/.test(l)), rows.join('\n'));
   assert.ok(rows.some((l) => /^src\/plan-frame\.js +1 +2 +1 +4$/.test(l)) && rows.includes('the plan\'s share: 4 of 9 places (44%)'), rows.join('\n'));
+  const byCount = table(compare(census({ 'src/a.js': 'isPhone', 'src/b.js': 'isPhone; isPhone; isPhone', 'src/c.js': 'isPhone', 'src/d.js': 'isPhone; isPhone' }), null));
+  assert.deepEqual(byCount.slice(1, 5).map((l) => l.split(/\s+/)[0]), ['src/b.js', 'src/d.js', 'src/a.js', 'src/c.js']);
+  assert.ok(byCount.includes('the plan (src/plan-*.js, src/device-profile.js): no such file holds a place yet') && !byCount.some((l) => l.startsWith('the baseline allows')), byCount.join('\n'));
+  // a long list is cut, and says where the rest is
+  const many = report(compare(census({ 'src/long.js': Array.from({ length: 15 }, (_, i) => `x${i}(isPhone);`).join('\n') }), { files: {} }));
+  assert.deepEqual(many.slice(2), ['  - src/long.js, device: 15 places, and the baseline does not name the file: it may hold none',
+    ...Array.from({ length: 12 }, (_, i) => `      line ${i + 1} (isPhone): x${i}(isPhone);`), '      and 3 more lines (node tools/by-case.mjs --why src/long.js)']);
 });
 
 test('as many as allowed, or fewer, passes; and a pass says how many can be tightened', () => {
@@ -219,6 +226,8 @@ test('two branches that tightened apart are put together by the lower number of 
   assert.deepEqual(lowerOf(b, a), both);
   assert.deepEqual([both.about, both.recorded], [start.about, start.recorded]);
   for (const side of [a, b]) for (const [file, row] of Object.entries(both.files)) for (const kind of KINDS) assert.ok(row[kind] <= side.files[file][kind], `${file} ${kind}`);
+  // (where the lower number of every kind is none, the file is named no more)
+  assert.deepEqual(lowerOf({ files: { 'src/a.js': { print: 0, device: 2, chart: 0 } } }, { files: { 'src/a.js': { print: 1, device: 0, chart: 0 } } }).files, {});
   // the merged tree holds what each took out, and nothing is over
   const merged = { 'src/a.js': mine['src/a.js'], 'src/b.js': theirs['src/b.js'], 'src/c.js': theirs['src/c.js'] };
   assert.deepEqual([compare(census(merged), both).over, compare(census(merged), both).slack], [[], 0]);
@@ -269,6 +278,12 @@ test('the new lines: what an earlier version of the file does not hold; a line t
   assert.deepEqual(newPlaces(now, now), []);
   assert.deepEqual(newPlaces(now, []).length, now.length);
   assert.deepEqual(newPlaces([], then), []);
+  // a new line that asks what an old line asks is told by its words, wherever it stands: before the old one, or between
+  const one = (text) => byLine(newPlaces(placesOf(text).device, then)).map((l) => [l.line, l.text]);
+  assert.deepEqual(one('z(isPhone);\na(isPhone);\nb(isPhone);\nc(gpuClass);\n'), [[1, 'z(isPhone);']]);
+  assert.deepEqual(one('a(isPhone);\nz(gpuClass);\nb(isPhone);\nc(gpuClass);\n'), [[2, 'z(gpuClass);']]);
+  // a line that was changed is new, and the line it was is no longer there to answer for it
+  assert.deepEqual(one('a(isPhone, 1);\nb(isPhone);\nc(gpuClass);\n'), [[1, 'a(isPhone, 1);']]);
   assert.deepEqual(why('src/a.js', placesOf("x;\nif (isPhone && chart === 'uhp' && isPhone) {}\n"), { allowed: { print: 0, device: 2, chart: 1 } }), [
     'src/a.js: 3 places on 1 line (print 0, device 2, chart 1); the baseline allows print 0, device 2, chart 1',
     "     2  device  isPhone ×2              if (isPhone && chart === 'uhp' && isPhone) {}",
@@ -414,12 +429,13 @@ test('the command on a small tree: the first baseline, the table, a place added,
   assert.deepEqual(JSON.parse(s.baseline()).files, { 'src/a.js': { print: 0, device: 2, chart: 0 } });
   assert.equal(baselineText(JSON.parse(s.baseline())), s.baseline());
 
-  // --why: each counted line of a file, by any of its names, and it may be given again
+  // --why: each counted line of a file, by any of its names (once, however often it is named), and it may be given again
   const w = s.tool('--why', 'src/a.js', '--why', 'a.js', '--why', path.join(s.dir, 'src', 'a.js'), '--why', 'plan-frame.js');
   const block = ['src/a.js: 2 places on 2 lines (print 0, device 2, chart 0); the baseline allows print 0, device 2, chart 0',
     '     1  device  isPhone                 const isPhone = innerWidth < 500;', '     2  device  isPhone                 export const dpr = isPhone ? 1 : 2;'];
   assert.equal(w.status, 0, w.stderr);
-  assert.deepEqual(w.stdout.split('\n').slice(0, 10), [...block, ...block, ...block, 'src/plan-frame.js: 4 places on 1 line (print 1, device 2, chart 1); the plan: counted against no one']);
+  assert.deepEqual(w.stdout.split('\n').slice(0, 4), [...block, 'src/plan-frame.js: 4 places on 1 line (print 1, device 2, chart 1); the plan: counted against no one']);
+  assert.match(w.stdout, /\n\nby-case: 2 places in 1 file of src\/ ask which print, chart or device it is: as many as test\/by-case-baseline\.json allows\n$/);
 
   // wrong calls end with 2 and say why; a tree with nothing to count is one of them, and not a pass
   for (const [args, said] of [[['--bogus'], /unknown argument --bogus/], [['--why', 'nothing.js'], /not one of the 4 files/], [['--at', 'HEAD', '--tighten'], /--at only counts/], [['--baseline', path.join(s.dir, 'none.json')], /--init makes the first one/]]) {
@@ -449,27 +465,32 @@ test('the command in a repository: the new lines are told from git, with the com
   // a place added and not committed: the one line that the committed file does not hold, though every line moved
   s.put('src/a.js', `// moved about\nexport const dpr = isPhone ? 1 : 2;\n${SPOIL}\nconst isPhone = innerWidth < 500;\n`);
   const fresh = [{ line: 3, n: 2, asks: ['gpuClass', 'tablet_high'], text: SPOIL }];
-  const one = s.json('--why', 'a.js');
+  const one = s.json('--why', 'all');
   assert.deepEqual([one.status, one.over], [1, [{ file: 'src/a.js', kind: 'device', now: 4, allowed: 2, named: true, lines: fresh, told: 'git', since: null }]]);
   assert.deepEqual(one.report.slice(2), ['  - src/a.js, device: 4 places, the baseline allows 2', `      line 3, 2 places (gpuClass, tablet_high): ${SPOIL}`, '      by a change that is not committed yet']);
+  // (--why all: every file that holds a place, the plan's too)
+  assert.deepEqual(Object.keys(one.places), ['src/a.js', 'src/b.js', 'src/device-profile.js', 'src/plan-frame.js']);
   assert.deepEqual(one.places['src/a.js'].device.map((p) => [p.line, p.asks]), [[2, 'isPhone'], [3, 'gpuClass'], [3, 'tablet_high'], [4, 'isPhone']]);
   // --at counts the commit and not the files here: nothing is judged, nothing is written
   const then = s.json('--at', 'HEAD');
   assert.deepEqual([then.status, then.tree, then.read, then.judged, then.total, then.planTotal.all, then.over, then.allowed], [0, 'HEAD', 5, false, { print: 1, device: 2, chart: 1, all: 4 }, 5, [], null]);
   assert.match(then.report[0], /^by-case: 4 places in 2 files .*nothing is judged$/);
 
-  // committed, and another commit to the file after it: still that line, and the commit that brought it
-  s.git('commit', '-q', '-a', '-m', 'a commit that adds a case');
-  const by = s.git('rev-parse', '--short', 'HEAD');
+  // committed, together with a new file that holds places of two kinds, and then another commit to a.js: still that
+  // line, every line of the new file, and for each of them the commit that brought it
+  s.put('src/c.js', "export const round = (chart) => chart === 'disc';\nexport const small = () => isPhone;\n");
+  s.git('add', '-A'); s.git('commit', '-q', '-m', 'a commit that adds a case and a file');
+  const by = { commit: s.git('rev-parse', '--short', 'HEAD'), subject: 'a commit that adds a case and a file' };
   s.put('src/a.js', `${s.read('src/a.js')}// a word after it\n`);
   s.git('commit', '-q', '-a', '-m', 'a commit after it');
-  // and a new file, committed with its place: every line of it, and its commit
-  s.put('src/c.js', "export const round = (chart) => chart === 'disc';\n");
-  s.git('add', '-A'); s.git('commit', '-q', '-m', 'a commit that adds a file');
   const two = s.json();
-  assert.deepEqual([two.status, two.over.length, two.over[0].lines, two.over[0].told, two.over[0].since], [1, 2, fresh, 'git', { commit: by, subject: 'a commit that adds a case' }]);
-  assert.ok(two.report.includes(`      brought by \`${by}\` a commit that adds a case`), two.report.join('\n'));
-  assert.deepEqual([two.over[1].file, two.over[1].lines.map((l) => l.line), two.over[1].told, two.over[1].since.subject], ['src/c.js', [1], 'git', 'a commit that adds a file']);
+  assert.deepEqual([two.status, two.over.map((o) => [o.file, o.kind, o.now, o.allowed, o.lines.map((l) => l.line), o.told, o.since])], [1, [
+    ['src/a.js', 'device', 4, 2, [3], 'git', by],
+    ['src/c.js', 'device', 1, 0, [2], 'git', by],
+    ['src/c.js', 'chart', 1, 0, [1], 'git', by],
+  ]]);
+  assert.deepEqual(two.over[0].lines, fresh);
+  assert.ok(two.report.includes(`      brought by \`${by.commit}\` a commit that adds a case and a file`), two.report.join('\n'));
   assert.deepEqual(s.json('--at', start).total, { print: 1, device: 2, chart: 1, all: 4 });
   assert.equal(s.tool('--at', 'no-such-commit').status, 2);
   assert.equal(s.git('status', '--porcelain'), '', 'the command left the tree as it was');

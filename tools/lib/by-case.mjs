@@ -114,13 +114,14 @@ export function compare(c, baseline) {
 }
 
 /**
- * The places of `now` that `then` does not hold. Each place of `then` answers for one of `now` that asks the same on
- * a line of the same words: a line that only moved is not new, and of two lines alike the later one is.
+ * The places of `now` that `then` does not hold, both of one kind. Each place of `then` answers for one of `now` on a
+ * line of the same words (which then asks the same): a line that only moved is not new, a line that was changed is,
+ * and of two lines alike the later one is.
  */
 export function newPlaces(now, then) {
-  const key = (p) => `${p.asks}\u0001${p.text}`, had = new Map();
-  for (const p of then || []) had.set(key(p), (had.get(key(p)) || 0) + 1);
-  return (now || []).filter((p) => { const k = key(p), n = had.get(k) || 0; if (n) had.set(k, n - 1); return !n; });
+  const had = new Map();
+  for (const p of then || []) had.set(p.text, (had.get(p.text) || 0) + 1);
+  return (now || []).filter((p) => { const n = had.get(p.text) || 0; if (n) had.set(p.text, n - 1); return !n; });
 }
 
 /** Places gathered by the line they stand on: [{ line, n, asks: [each place's name], text }]. */
