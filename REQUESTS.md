@@ -9754,3 +9754,24 @@ iPad's sizes; the 2D painter that stands in where WebGL is not there (written la
 
 **Not live, so nothing waits for his look yet.** When it lands: `#k=237&chart=klein&print=glass`, and the same with
 `steps`, `collars`, `spine`; `#k=oo&chart=klein&print=bricks` and `print=web`.
+
+## Sun 13 Dec 2026, typed · What to refactor and what to reuse
+
+He linked the session behind the fifteen requests on skips and ghosts and asked for a review of it and the code.
+
+> Give me a high-level description of the issues and what can be improved. Maybe there are external libraries I can
+> reuse? Find candidates for external libraries to incorporate that are known to be well-debugged. Basically, I want
+> to avoid having to rediscover the wheel. Link the report from the Orbiflow hub.
+
+**The class.** Where to keep Orbiflow's own decisions, where the same work is already done elsewhere in this
+repository, and where a maintained outside tool can replace a home-grown algorithm.
+
+**Built.** [What to refactor and what to reuse](docs/reports/refactor-and-reuse/index.html) for the Hub's Log
+and Pages. It separates main at `791c7f8` from local integration `7c72383` and the WebGL recorder at `8c2544b`.
+The two phone checks disagreed on a simulated narrow iPad window. Microsoft PICT covered the 656 valid pairs
+the first recorder sample missed. The report compares two stages of mesh construction with Earcut, texture
+accounting with webgl-memory and matrix multiplication with the existing helper. The trials ran outside the app.
+
+**Limits.** The input schedules were checked for coverage without running their frames. Mesh comparisons checked
+indices and counts. No projected-image verdict, new device telemetry, physical-device run or speedup claim.
+No library was added and no app behavior was changed.
