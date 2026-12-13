@@ -192,7 +192,7 @@ function drawEuclidOpenTintLayer(ctx, frame) {
 
 // ---- 3. Hyperbolic open funnel tint & level lines ----
 
-export function drawFunnelTintLayer(ctx, frame) {
+function drawFunnelTintLayer(ctx, frame) {
   const { isEuclid, funnels, dark, G, selC, colors, gRgb, gCol, sharpLinear } = frame;
   let funnelCount = 0;
   if (isEuclid || !funnels || !funnels.length) return 0;
@@ -1077,7 +1077,7 @@ const strandsOf = (got) => (got.strands ? got : [got]);
  * every place lies from the nearest band of that feature, in the plane's own unit (BAND_FIELD_FS). The picture it goes
  * into has been cleared to a distance nothing is at.
  */
-export function drawBandField(ctx, frame, feats) {
+function drawBandField(ctx, frame, feats) {
   const { gl, bandFieldP, bandDotP } = ctx, progs = { strip: bandFieldP, dot: bandDotP };
   gl.enable(gl.BLEND);
   gl.blendEquation(gl.MIN);
@@ -1095,7 +1095,7 @@ export function drawBandField(ctx, frame, feats) {
  * (LINE_FIELD_FS), or with `ink` the colour they have there, laid in the order and at the strength drawRibbonsLayer has.
  * Into a picture with a depth buffer, which the first of the two passes leaves for the second.
  */
-export function drawLineField(ctx, frame, { reach, ink }) {
+function drawLineField(ctx, frame, { reach, ink }) {
   const { gl, lineFieldP } = ctx, { collar, n, colors, edgeRgb, sharpLinear } = frame;
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(ink ? gl.LEQUAL : gl.LESS);

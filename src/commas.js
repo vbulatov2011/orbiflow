@@ -31,20 +31,20 @@ export function fixedEuclidFigures(st, style = 'commas') {
  * waist: as large as leaves it on its own side of the waist and clear of the other commas at the shapes the page opens
  * with (the nearest other comma's middle is then 1.35 away or more; a comma reaches 0.83 of its size from its middle).
  */
-export const PORT_SIZE = 0.7, PORT_OFF = 0.62;
+const PORT_SIZE = 0.7, PORT_OFF = 0.62;
 /**
  * A cusp is printed as one comma a turn: a pinwheel of infinitely many about a point infinitely far. The commas
  * stand a little INSIDE its horocycle of length 1 (CUSP_OFF is how far outside), where no other feature's print can
  * come (on 23∞ the cone point of order 2 lies on that horocycle); the turns are 0.74 apart there, so the comma is small.
  */
-export const CUSP_SIZE = 0.33, CUSP_OFF = -0.3;
+const CUSP_SIZE = 0.33, CUSP_OFF = -0.3;
 /**
  * ... and where the cusp has room (`room`: how far its horocycle of length 1 is from the nearest other feature, at
  * the shape the surface opens with), larger and farther out, up to the size of a handle's: the turns are e^off apart
  * at the distance off outside the horocycle, and the comma keeps to the cusp's own half of the room.
  */
-export const CUSP_SIZE_MAX = 0.7;
-export const cuspSize = (room) => Math.max(CUSP_SIZE, Math.min(CUSP_SIZE_MAX, CUSP_SIZE + 0.16 * room));
+const CUSP_SIZE_MAX = 0.7;
+const cuspSize = (room) => Math.max(CUSP_SIZE, Math.min(CUSP_SIZE_MAX, CUSP_SIZE + 0.16 * room));
 /** How far outside the horocycle of length 1 a cusp's comma of that size stands (inside it, when negative). */
 export const cuspOff = (size) => CUSP_OFF + ((size - CUSP_SIZE) / (CUSP_SIZE_MAX - CUSP_SIZE)) * 0.8;
 const up = (h) => [1, 0, 0, 0, Math.cosh(h), Math.sinh(h), 0, Math.sinh(h), Math.cosh(h)];
@@ -308,7 +308,7 @@ export const polysFor = (model, sizes) => {
  * horocycle, as large as leaves it clear of the strip's two sides, and its mirror image in the strip behind.
  * Returns { polys, under }: the figures and their edges.
  */
-export function idealFigure(style, size) {
+function idealFigure(style, size) {
   const off = idealOff(size), E = Math.exp(off), got = lone(style, 0.17 * E);
   // (s along the horocycle of length 1 and h outside it; at the height h a length x along it is x / e^h of s)
   const at = (q, hand) => { const h = off + q[1]; return apply(horo(hand * (0.25 + q[0] / Math.exp(h))), [0, Math.sinh(h), Math.cosh(h)]); };
@@ -351,7 +351,7 @@ export function figuresFor(model, sizes, style) {
  * theta: the angles the frames are made with. A corner at infinity and a crown have no disc. Each disc: { f: the
  * feature's index (a corner that is no feature: the count of features + its number), p, r }.
  */
-export function discsIn(model, sc, sizes, theta, cornerSize = null) {
+function discsIn(model, sc, sizes, theta, cornerSize = null) {
   if (!model || model.kind !== 'H' || model.st.elementary) return [];
   const feats = featuresOf(model), frames = framesOf(model, theta), out = [], O = [0, 0, 1];
   const at = new Map(feats.map((x) => [x.key, x])), boundaryOnly = isBoundaryOnly(feats);
@@ -402,7 +402,7 @@ export function discsMeeting(discs, near = 2.2) {
   return [...worst.values()].sort((p, q) => q.need / q.have - p.need / p.have);
 }
 /** In how many places along its waist an end's figure is tried (placesFor). */
-export const PLACE_STEPS = 24;
+const PLACE_STEPS = 24;
 /** A figure that still meets another is made smaller by what parts them, and this much more. */
 const PLACE_GAP = 0.985;
 /** No figure is made smaller than this (a size; the least a cone point's comma has is SIZE_MIN). */
