@@ -101,7 +101,8 @@ in the principles' "How to hold it".
 A detector of the right kind fired near 31 of his 78 picture complaints, where chance gives 29.8. The top bar
 said "sharp" at 11 of his 18 complaints of blur. The detector for a pixelated centre fires in 84.6 % of the
 laptop's interactive stretches; the ghosting detector is a formula on speed and reads no pixel. The telemetry now
-logs `topbarGrade`/`sharpnessGrade` matching the bar.
+logs `topbarGrade`/`sharpnessGrade` matching the bar, and the collector keeps them since the telemetry audit of
+Sat 12 Dec 2026 (it had dropped them); `tools/notes-telemetry.mjs` prints the grade the bar showed.
 
 **Done when** the telemetry logs the grade the bar shows (`topbarGrade` wired); the centre's detector is re-tuned
 against his notes; ghosting has a measure that reads pixels; and the three are tried against his complaints
@@ -452,6 +453,161 @@ the mini: 12 of 21 runs on Sun 13 Dec, on two builds alike. It has found two thi
 
 **Done when** that check passes twenty times running on the mini, and is out of `test/check-baseline.json`.
 
+### 27. A tab's bursts back off, and an episode is lighter
+
+Found by the telemetry audit of Sat 12 Dec 2026 (his ask that day: *"make sure it's efficient enough for wider
+logging"*; `REQUESTS.md`, the entry of that day). A tab left open on an animated print sends an episode about every
+14 s: his Pixel sent 264 in an hour, six times an hour of use, because a skip or a pop flushes after 12 s with no
+back-off (`src/skip-log.js`). An episode stores 5–7 KB, about half of it fields stored twice. The collector now thins
+other visitors' heavy tabs by its answer; his own are never thinned, and the cost stays in the page.
+
+**Done when** skip, pop and tier bursts back off (12, then 30, then 60 s) and an episode with no input in the last 10
+minutes goes at most once a minute, held by a unit test; an episode is at most 4 KB at the live mix; and the collector
+reads both the old shape and the new (old tabs stay open for days). The other session's change of `src/skip-log.js` and
+`src/skip-log-format.js` this waited for landed in `8d8a255` (Sun 13 Dec 2026, "one account for the rate and the
+skips"): build on it, and through the ratchet.
+
+### 28. Play says why it stopped
+
+21 of his notes are about Play stopping or misbehaving, and none of the 14 places in the page that stop Play records
+anything (the audit's row 26). **Done when** each place that stops Play gives a reason the episode carries (`play.stops`:
+the reason and the time, bounded), the notes reader prints it, and a unit test holds every call site. The other
+session's change of `src/play-controller.js` this waited for landed in `8d8a255` (Sun 13 Dec 2026: Play now waits while
+the pattern is out of sight), which adds one more place that holds Play to give its reason.
+
+### 29. A build is compared with the one before, view by view
+
+23 of his notes are about broken rendering, and nothing sets one build's picture beside the last's (the audit's row
+17). **Done when** a tool takes two builds and the views the telemetry flagged, and sets their probe statistics side by
+side (blank and partial frames, content that vanished, the grade, ghosts), failing on a view that got worse, and its
+first run is in `REQUESTS.md`.
+
+### 30. The week's summary is made from roll-ups before it outgrows a send
+
+D1 runs one statement at a time, and the week's summary is one statement whose time grows with the episodes in the
+week: about 2 s at 13,000. Past 29,000–67,000 (2–5 times today) it takes longer than the page's 8 s to send an
+episode, and every send that arrives meanwhile fails. **Done when** the summary reads hourly roll-ups kept up to date
+at ingest (or an `episode_facts` table), gives the same answers as today's query over an invented store, and takes
+under 0.5 s at 100,000 episodes in the week. Not needed while the week holds under about 25,000; `/api/summary?window=7d`
+gives the count (`kpis.totalEpisodes`).
+
+### 31. A run on his device says it is a run
+
+An episode is marked automated (`tx.auto`) when a driven browser sends it, or when the address holds `auto=1` or
+`lab=1`; the notes reader then leaves it out of his views. A tool that drives one of his real devices against the
+live page with no driver (`tools/sync-android.mjs --url`, for one) puts neither in the address, so its episodes read
+as his use. **Done when** every tool that opens the live page on one of his devices adds `lab=1` to the address,
+held by a test. `tools/sync-android.mjs` is device code (`DEVICE_PATHSPEC`): its change runs on no device until he
+approves the lab's commit again, so say so in the commit.
+
+### 32. A tab sends again what an outage cost it
+
+The page's transport now recovers from an outage by itself and says in each episode how many it dropped
+(`tx.dropped`), but what it dropped is gone: up to five episodes queued when the circuit opened, and every episode
+made while it was open. **Done when** the transport keeps up to about 20 episodes (or 100 KB) across a failure and
+sends them once when the circuit closes; the collector stores a resent episode once (`INSERT OR IGNORE` on a unique
+index of `(session_id, ts)`, which replaces `idx_episodes_session_ts` and so writes no more rows; a migration of the
+live database, tried first on a copy); and a test in each half holds it.
+
+### 33. One rule of attendance
+
+Three rules now say whether someone was at the page, and they differ (`AGENTS.md`, "Three rules say whether someone
+was at the page"): the notes reader's `presence()` (an input in the last five minutes is a hand, the tab shown or
+hidden; Play with no recent input is attended but no hand; with no stamp, the action decides), the collector's thinning
+(no input for five minutes, outside Play: with the clock, exactly what `presence()` calls nobody's), and During use
+(`tools/jerk-daily/lib/interaction.mjs`: a hand act in the episode or under a minute before it, the page in front of
+him). A Play he watched without touching is attended to the reader, kept by the thinning, and left out of During use.
+During use itself has two readings of driven runs: the agents' report (`/agent.md`) leaves them out, while the
+dashboard, the export and `includeAuto=1` count them by the earlier rule.
+**Done when** one module, free of Node and device dependencies, holds the rule with its windows named for what each
+measures, the three users import it, and one table of cases holds all three in a test. Which window, and whether a
+watched Play counts, are his to decide (the comment above `watched()` in that module already says so of an unfocused
+page he had just touched). `tools/jerk-daily/lib/interaction.mjs` is device code (`DEVICE_PATHSPEC`): a change runs on
+no device until he approves the lab's commit again, and it moves the daily score.
+
+### 34. The daily score's fix queue gives the reader his words
+
+`tools/jerk-daily/lib/score.mjs` (the step near line 1601) tells an agent to run `node tools/notes-telemetry.mjs --at
+"<time>"` for the collector's record of a note's minutes. Since Sat 12 Dec 2026 the reader also takes his words, with
+`--text "<his words>"` beside `--at`, and weighs them as a note's: the device, the view and the gesture he named come
+first. **Done when** the step passes his words, quoted for the shell, and a test holds it. `lib/score.mjs` is device
+code: say so in the commit, for no device runs it until he approves the lab's commit again.
+
+### 35. The compact list says which devices stand at his address
+
+The collector counts as his, for sampling and thinning, a device that posts from an address where one of his listed ids
+posted in the last 30 minutes (his new browsers, before their ids are listed). The notes reader cannot tell them: it
+knows the listed ids alone, and must not read addresses. **Done when** a compact row and the full record carry a mark
+for such a device (never the address), the reader groups those devices with his, below the listed ones, and a test in
+each half holds it.
+
+### 36. A pause loses nothing it could keep
+
+During a pause (a `Retry-After`, or the back-off after a failure) the transport keeps its queue but drops each episode
+that comes meanwhile (`tx.dropped`): a tab that skips sends about one every 14 s, so a two-minute pause for a busy
+database loses about eight. `test/skip-log.test.js` ("429 Retry-After and 500 trigger exponential backoff…") pins
+the drop, from before the queue was kept. **Done when** an episode that comes during a pause joins the queue within its
+caps (5 episodes, 28 KB) and goes when the pause ends, the pinned test changes with its reason, and round 2's fuzzer
+agrees. The same test pins that a refusal adds to the count that lengthens the next failure's back-off (a 503 after a
+429 waits 3 minutes, not 1); settle in the same change whether a refusal, which is not a failure, should.
+
+### 37. The daily score counts a zoom's cadence jerk
+
+The page reports `zoom-cadence-jerk` (`src/fidelity.js`, since `3678dec`), and since the telemetry audit the collector
+counts it with the other cadence jerks, in its SQL, its reports and the dashboard (`CADENCE_JERK_KINDS`). The daily
+score does not: `JERK_ANOMALIES` in `tools/jerk-daily/lib/baselines.mjs` lists the wheel's, the drag's and the motion's
+only, so a zoom that jerks is no "yes" there. **Done when** the list has it, its test (`baselines.test.mjs`, which pins
+the set at 7) holds the list to the page's `CADENCE_JERK_KINDS` so the two cannot drift apart again, and the commit says
+that device code changed: no device runs it until he approves the lab's commit again.
+
+### 38. A unit that fails on the Intel only
+
+`test/scroll-frame.test.js` ("both scroll layouts survive every possible first Cut and Join of 222222222222", a count of
+at least 62) fails 3 of 3 runs on the Intel (Node 25) on a clean copy of `579b9ad` and passes 8 of 8 on the mini
+(Node 26) (the telemetry audit's check, Sun 13 Dec 2026). **Done when** it is known what the count depends on (the
+Node version or the machine) and the test either holds on both or says why not, so that a run on the Intel is not read
+as a regression.
+
+### 39. The ratchet's last line counts what passed alone
+
+After the ratchet runs a new failure again alone and it passes, its report still says "<n> fail, each named in
+test/check-baseline.json" with the first pass's count, which then holds checks the baseline does not name (on Sun 13
+Dec 2026: "77 fail", of which 72 named and 5 that had passed alone). **Done when** the line gives the two apart
+("72 named; 5 failed once and passed alone"), held by a test of `tools/lib/ratchet.mjs`.
+
+### 40. An episode says only what it measured
+
+An episode that drew no frame still carries the view before's numbers. Its frame rate falls back to the latency
+ring's (`src/skip-log.js`, `fpsRaw`), its percentiles come from the rolling ring, and its ghost count from the meter's
+last value. The collector stores a value the page left out as 0 (`fps`, `intervalP95Ms`, `ghostMax` in
+`collector/src/stats-ingest.js`). The telemetry audit of Sat 12 Dec 2026 (its row 40) found that this confounded two
+of his notes, Fri 11 Dec 20:31 and 21:52. At 20:31 a ghost count of 1.93, carried onto episodes of no frames, made
+Unfold look metered. It also found episodes of another surface carrying the last one's 51.4 frames a second. The
+notes reader now takes the rate and the percentiles only from an episode that drew (`drew` in
+`tools/lib/notes-telemetry.mjs`), but the dashboard, the agents' report and the daily score still read them all.
+**Done when** an episode that drew nothing sends none of them, the collector keeps a missing value as missing (null,
+never 0), and its readers average only what was measured, held by a test for each.
+
+### 41. The tests that make a repository of their own leave git's variables out
+
+Nine unit files make git repositories of their own, and gave their git the environment they were run with. With
+`GIT_DIR` set, as a hook sets it or a run that reads old commits from a copy, their `git init` and commits go to that
+repository instead. On Sun 13 Dec 2026 a check of the telemetry audit ran the notes reader's tests with `GIT_DIR` naming
+the audit's worktree. They wrote their fixtures into `~/git/orbiflow`: `core.bare=true` for every worktree (so
+`git status` refused in his clone for about eight minutes), fixture commits on `main` and on the worktree's branch, and
+its index replaced. The reflogs gave the values back. The audit's three files now leave every `GIT_` variable out
+(`test/notes-telemetry.test.js`, whose test of it sets `GIT_DIR` to another repository and finds nothing written there;
+`test/pre-push-hook.test.js`; `test/commit-msg-hook.test.js`), and the notes reader's own git leaves out the seven that
+move a repository (`REPO_ENV` in `tools/notes-telemetry.mjs`; it only reads, and no test runs the reader with them
+set). Five still pass `GIT_DIR` on: `test/main-check.test.js` and `tools/jerk-daily/test/` `lab`, `no-private`, `night`
+and `mini` (their tests, not the device code; `mini`'s `env()` also feeds `mini-lab.sh`, which clones and fetches, so
+the filter goes in `env()`). `test/build-watch.test.js` already drops `GIT_DIR` and four more of the seven (and
+`GIT_PREFIX`) but keeps `GIT_ALTERNATE_OBJECT_DIRECTORIES` and `GIT_NAMESPACE`, and the code it tests (`buildNameOf` in
+`tools/build.mjs`, through its `git`) passes them all on to a git that only reads, which a filter in the test does not
+reach. **Done when** each gives its git
+`Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')))` (plus what it sets itself),
+one of them is held by a test like the reader's fixtures', and the reader's own filter by a test too.
+
 ## Waits on his word
 
 - **Targets** (the report's decision 1). His latest words set zero skips and pops except in the Jets, on the
@@ -487,11 +643,38 @@ the mini: 12 of 21 runs on Sun 13 Dec, on two builds alike. It has found two thi
   in the address shows it; `mblur=1` the even step at every pace); and whether "flip" in his ask of Fri 11 Dec
   2026 was a flick of the picture or a generator's click.
 
+- **The telemetry's own decisions** (the telemetry audit of Sat 12 Dec 2026; `REQUESTS.md`, its entry; the
+  report is on his private hub):
+  - how many days of other people's raw episodes to keep, and whether his are kept for ever (alone they reach the
+    database's 10 GB in about 2.3 years); nothing is deleted until he says, and until then other people's pages
+    are asked to send one session in ten from 60 % of the 10 GB, and nothing of theirs is stored from 90 %;
+  - who counts as him: his listed device ids are in the page's source, so anyone can post as him; an owner mark
+    set with the key, or a token signed for his browsers, would be exact (a page change);
+  - whether his own unattended tabs are thinned (they never are: a Pixel left open sent 264 episodes in an hour);
+  - how the dashboard is locked (the private report has the details, which a public file should not);
+  - an account-wide budget alert on Cloudflare's billing page (D1 has no spending cap; the plan is Workers Paid, on
+    his word of Sun 13 Dec, and nothing here can read billing);
+  - when an old tab's queue passes 10 episodes in one request, the collector keeps the newest 10 (by time, so the rates
+    per frame do not move) and counts the rest; it could keep the worst instead;
+  - whether a stranger's device is named in the notes block that goes into `REQUESTS.md` (a page can give its device
+    any name; the reader cuts it to 60 characters and strips Markdown and links), or written only as "a device";
+  - one reading of driven runs in During use (item 33): the agents' report leaves them out, the dashboard counts them.
+
 ## Done
 
+- **The telemetry holds a few dozen visitors, and degrades gently** (his ask of Sat 12 Dec 2026, `REQUESTS.md`):
+  the collector caps a request (and cuts an old tab's long queue to its newest 10 rather than refusing it), refuses
+  other sites, limits each device and address, sheds with 202 and `Retry-After` so that tabs pause, asks strangers'
+  pages to sample as storage fills, thins busy strangers' unattended episodes, guards its heavy reads, and keeps the
+  fields the page sent and it dropped (the build's time, the top bar's grade, the ghost count, Play's motion); the
+  page's transport recovers by itself, keeps its queue through a pause, asks again each hour when the sample left it
+  out, and says in every episode what it lost; the notes reader says who was at the page and prints what identifies
+  his complaints (`collector/README.md`, "Load, limits and fallback").
+- **Every session learns the Orbiflow Hub** (the same ask): `AGENTS.md`, `# The Orbiflow Hub`; flush-util's
+  `hub_entry`; `.githooks/pre-push`.
 - **A build says when it was made, and an old tab says that it is old** (item 3, 12 Dec): `tools/build.mjs` names a build
   by the tree it came from, `abc1234@dirty` (something it reads is in no commit) and `@behind` (origin/main has commits
-  to the page that it lacks); `unpushed` is told beside the name. An episode carries both. A tab on an older build shows
+  to the page that it lacks); `unpushed` is told beside the name. An episode carries both (`buildMark`, kept by the collector since `abc0b02`; `buildTs`, the build's time, kept since the telemetry audit of Sat 12 Dec 2026, where it had been dropped). A tab on an older build shows
   "New version" within a minute (`src/build-watch.js`; the section "an old tab says that it is old"). He has not seen its
   words and its place.
 - **No unfolding begins with a fade of two shapes** (item 14, 12 Dec): the catalogue's, the typed ones of each kind, and

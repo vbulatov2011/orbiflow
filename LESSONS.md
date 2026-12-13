@@ -552,6 +552,13 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   every twenty minutes; each release cost a join by hand in the same files. Land what is reviewed, and let the rest follow.
 - **Do not mend a branch while its review runs.** On 13 Dec the one who joined the branches and the one who reviewed them found
   the same three faults in the same hour and mended each twice, in two ways. Write to the other, or wait.
+- **A copy's tests run with `GIT_DIR` set write into the clone every session shares.** On 13 Dec, at 06:19, a check of the
+  telemetry audit ran its tests in a copy of the tree, with `GIT_DIR` naming the audit's worktree so that git would still
+  answer there. The notes reader's tests make a repository of their own, and their git took the variable: their `git init`
+  set `core.bare=true` in `~/git/orbiflow`, their commits moved `main` and the audit's branch, and the worktree's index was
+  replaced. Git refused in the clone for every session for eight minutes, until the values were set back from the reflogs.
+  Run a copy's tests with no `GIT_` variable set, and give the git of a test that makes a repository an environment
+  without them (`QUEUE.md`, item 41, names the six files that still pass them on).
 - **Two agents can claim one note ten minutes apart.** Read the board's discussion again just before the work begins, not only
   before the claim; the one that is further along keeps it, and the other says so there.
 - Tell him when `main` itself was broken. He may not have seen it.

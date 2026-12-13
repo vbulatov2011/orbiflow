@@ -16,8 +16,8 @@ first=$(grep -v '^#' "$msg" | sed -n '/[^[:space:]]/{p;q;}')
 case "$first" in
   Merge\ *|Revert\ *|fixup!\ *|squash!\ *|"Stamp built Orbiflow release artifacts ("*) exit 0 ;;
 esac
-# only a change of the page, its tools, its tests or its data is asked for the two lines
-if ! git diff --cached --name-only 2>/dev/null | grep -q -E '^(src|tools|test|cards|data)/'; then exit 0; fi
+# only a change of the page, its tools, its tests, its data or its telemetry collector is asked for the two lines
+if ! git diff --cached --name-only 2>/dev/null | grep -q -E '^(src|tools|test|cards|data|collector)/'; then exit 0; fi
 missing=""
 grep -v '^#' "$msg" | grep -q -E '^Checks:[[:space:]]*[^[:space:]]' || missing="Checks:"
 grep -v '^#' "$msg" | grep -q -E '^Answers:[[:space:]]*[^[:space:]]' || missing="$missing Answers:"
@@ -25,7 +25,7 @@ grep -v '^#' "$msg" | grep -q -E '^Answers:[[:space:]]*[^[:space:]]' || missing=
 cat >&2 <<EOF
 commit refused: the message has no line beginning ${missing# }
 
-A commit that changes src/, tools/, test/, cards/ or data/ says, each on a line of its own:
+A commit that changes src/, tools/, test/, cards/, data/ or collector/ says, each on a line of its own:
   Checks: what was run, with its count, and on which devices; what was not tried
           (e.g. "unit 1474 of 1474; ratchet --filter Clocks: 19 of 19, none new; his iPad not tried")
   Answers: the ask or the note it answers, by its time, or its entry in REQUESTS.md

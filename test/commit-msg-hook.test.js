@@ -9,7 +9,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HOOK = fileURLToPath(new URL('../.githooks/commit-msg', import.meta.url));
-const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+// git's own variables are left out: with GIT_DIR set (in a hook, or by hand), `git init` and the staging below would go
+// to that repository instead of this test's (on Sun 13 Dec 2026 another test's did, into ~/git/orbiflow)
+const ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', env: ENV });
 
 function repoWith(staged) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-hook-'));
@@ -24,7 +27,7 @@ function repoWith(staged) {
 function hook(dir, message) {
   const file = path.join(dir, 'MSG');
   fs.writeFileSync(file, message);
-  const r = spawnSync('sh', [HOOK, file], { cwd: dir, encoding: 'utf8' });
+  const r = spawnSync('sh', [HOOK, file], { cwd: dir, encoding: 'utf8', env: ENV });
   return { code: r.status, err: r.stderr || '' };
 }
 const done = (dir) => fs.rmSync(dir, { recursive: true, force: true });
@@ -49,6 +52,15 @@ test('a change of the page with neither line is refused, and the refusal says wh
     assert.match(hook(dir, 'x\n\nChecks:\nAnswers: his note of 15:13\n').err, /no line beginning Checks:/);
     // a line in a comment of the editor's does not count
     assert.equal(hook(dir, 'x\n\n# Checks: unit 3 of 3\n# Answers: none\n').code, 1);
+  } finally { done(dir); }
+});
+
+test('a change of the telemetry collector is asked for the two lines too', () => {
+  // the collector's source moved here on Sat 12 Dec 2026 (collector/); its changes reach every page's telemetry
+  const dir = repoWith(['collector/src/worker.js']);
+  try {
+    assert.equal(hook(dir, 'The collector: a guard\n').code, 1);
+    assert.equal(hook(dir, 'The collector: a guard\n\nChecks: collector 60 of 60\nAnswers: his ask of Sat 12 Dec 2026 (REQUESTS.md)\n').code, 0);
   } finally { done(dir); }
 });
 

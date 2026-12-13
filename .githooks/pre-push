@@ -1,0 +1,29 @@
+#!/bin/sh
+# pre-push — a reminder, never a gate: once the work is live, it gets its entry in the Orbiflow Hub.
+#
+# Why (AGENTS.md, "The Orbiflow Hub"): his ask, Sat 12 Dec 2026, "make sure that all the sessions working on this
+# code know to update Orbiflow Hub". Of the 20 pieces of work the hub's Log gained from Fri 11 Dec 20:36 to Sat 12 Dec
+# 13:58, 9 were written by a later session, 4.4 to 17.5 hours after they went live, because nothing a session here loaded
+# named the hub. A push is the moment work goes live, and git runs this for every agent alike (Claude Code, Codex,
+# Antigravity). It prints one line and always exits 0: it never stops a push and never waits.
+#
+# Silent when every commit pushed changes only docs/making-of/ (the daily record, not work on the app) or when the
+# push deletes a branch. Turned on with the commit hook, by `npm install` or `npm run hooks`.
+work=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -n "$local_sha" ] || continue
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac   # all zeros: a deleted ref, no work pushed
+  case "$remote_sha" in
+    *[!0]*)
+      if git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then range="$remote_sha..$local_sha"
+      else work=1; continue; fi ;;
+    *) range="$local_sha --not --remotes" ;;           # a new branch: what no remote holds yet
+  esac
+  # shellcheck disable=SC2086
+  changed=$(git log --format= --name-only $range 2>/dev/null | grep -v -E '^(docs/making-of/|$)' | sed -n 1p)
+  [ -n "$changed" ] && work=1
+done
+if [ "$work" = 1 ]; then
+  echo 'Orbiflow Hub: once this is live, give the work its entry: ~/git0/flush-util/hub_entry add orbiflow ... (AGENTS.md, "The Orbiflow Hub"); where the helper is missing, end your report with "Hub entry owed".' >&2
+fi
+exit 0
