@@ -4693,6 +4693,32 @@ away from it.
 
 **Design request.** Reserved for a designer. The brief covers choosing a color and tools and drawing on the pattern on iPad, phone and MacBook.
 
+### Sat 12 Dec 2026, 21:20, typed in a session: take the Draw layer on, with things that move and a Solve
+
+> After this is done, look at the requsts which require significant design and implement them. For instance, there
+> was a request to add a draw layer, which requires significant design, so take that request on. I want to add a new
+> draw layer and draw on the Orbiflow directly. I'm kind of inspired by the design of the IOrnament app by Jürgen
+> [Jürgen Richter-Gebert](https://www.google.com/search?kgmid=%2Fg%2F120sd7n7&q=iornament+jurgen+j%C3%BCrgen+richter-gebert),
+> so reuse those controls if possible. On the draw app, in addition to drawing, implement an
+> animation functionality. For instance, I should be able to deploy some common animating elements, like spinning
+> wheels, or also maybe cannons which shoot balls in some directions. Think of some interesting animating elements
+> and a way to visualize them. This draw layer should have similar time and color controls as the jet layer. This
+> may require integrating with the solver so that, if there's a time offset, some math may need to be done to
+> respect the time offset. Check out these results. https://spacesheep.dev/@yaroslavvb/clockwork-orbits For the
+> animation, I think the
+> solver should only kick in once I start adding animation constraints. Without constraints, the animation can just
+> continue symmetrically without looping, but once I start adding constraints, looping kicks in, and I may need an
+> interface for solving. Maybe it animates approximately, but there is an extra button called "Solve," which does
+> the Newton steps and solves for the orbit. Until then, it just shows something approximate.
+
+This takes the request out of "reserved for a designer": he asked this session to design it and build it.
+
+**Class.** A print he makes himself. Whatever he puts on the picture is part of the surface: it stands in every
+copy of the surface's piece, on every chart, and under Time + Color each copy shows it in the colour and at the
+time the assignment gives that copy, as the Jets and the Clocks do. That holds for a stroke, and for a thing that
+moves by itself.
+
+
 ## Sat 12 Dec 2026, typed, two requests on the Hub
 
 > Take two of the available requests under https://spacesheep.dev/@yaroslavvb/orbiflow-hub#requests , claim it and, if necessary and start working on it.
