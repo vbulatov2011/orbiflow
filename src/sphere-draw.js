@@ -11,7 +11,6 @@ import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_
 import { sphereMarkAxes, rotatedAxes, appendSphereMark } from './sphere-marks.js';
 import { sphereDashBucket, sphereDashSpec, traceSphereProjectedDashes, sliceLiftedPeirceDashes, stampPeirceDashes } from './sphere-dashes.js';
 import { mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
-import { ownLength } from './layers.js';
 
 /**
  * The colour a figure of the sphere's commas is painted in: its own, or darkened towards the theme's edge colour.
@@ -588,7 +587,7 @@ function drawStereo(ctx, G, o, helpers) {
   const zCut = G.chartId === 3 ? -0.02 : (G.chartId === 4 ? -0.992 : G.zCut);
   const scS = o.scene;
   const viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  const nS = o.colors.length && o.names ? o.names.length : ownLength(o.collar);
+  const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
   const byFS = Array.from({ length: nS }, () => []);
   for (const c of (scS && scS.cones) || []) if (c.f >= 0 && c.f < nS) byFS[c.f].push(c);
   const selCS = (o.sel && o.sel.cones) || new Set();
@@ -835,7 +834,7 @@ function precomputeLifted(sheet, pts, M, closed, wantFill, flip = false, half = 
 
 function buildPeirceCache(sheet, o, viewS, isFluid, marksOff, rpxBase = 200) {
   const scS = o.scene;
-  const nS = o.colors.length && o.names ? o.names.length : ownLength(o.collar);
+  const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
   const byFS = Array.from({ length: nS }, () => []);
   for (const c of (scS && scS.cones) || []) if (c.f >= 0 && c.f < nS) byFS[c.f].push(c);
 
@@ -1051,7 +1050,7 @@ function drawPeirce(ctx, G0, o, helpers, cache) {
   const { W, H, cx, cy, S, ox, oy } = G;
   const scS = o.scene;
   const viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  const nS = o.colors.length && o.names ? o.names.length : ownLength(o.collar);
+  const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
   const selCS = (o.sel && o.sel.cones) || new Set();
 
   if (isFluid && o.fluidOverlaySkip) return;

@@ -247,7 +247,7 @@ export function webOf(model, n) {
         while (c < WEB_CLASSES.length && piece.width < WEB_CLASSES[c]) c++;
         const key = piece.tone * 8 + c;
         if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(cornered(piece.pts, true));
+        groups.get(key).push(fill(cornered(piece.pts, true)));
       }
       for (const tone of [0, 1]) {
         const strands = [];
@@ -256,6 +256,7 @@ export function webOf(model, n) {
           if (!parts || !parts.length) continue;
           // (drawn where the widest of its class is some two pixels wide: chain-gl-layers.js leaves a copy out when
           // 2 e^reach of it is under a pixel)
+          // (each part is a filled strand of its own, for a painter that draws them one by one: disc-paint-2d.js)
           strands.push(fill(parts[0].slice(), { parts, ...(c > 0 ? { reach: Math.log(WEB_CLASSES[c - 1] / 4) } : {}) }));
         }
         if (strands.length) over.push(tileLayer(strands, geo, y, par, reach, { ink, ...WEB_TONES[tone] }));

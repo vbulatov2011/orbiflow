@@ -11,7 +11,7 @@ import { getFlags, onFlagsChange, defineFlag, flag } from './flags.js';
 import { getKnobs, onKnobsChange } from './knobs.js';
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, pan, shift, fence, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, cuspDepth, CUSP_DEPTH_MAX, CUSP_DEPTH_MAX_UHP, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
 import { scene, playableNearH, pick, setSceneDefer } from './pattern.js';
-import { CELL_PRINTS, TILE_PRINTS } from './prints.js';
+import { CELL_PRINTS, TILE_PRINTS, LAYER_PRINTS } from './prints.js';
 import { sizesFor, cornerSizes, placesFor, polysFor, figuresFor, cornerFigure, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { MOTIFS, isMotif, usesScrollLayout, takesTc } from './motifs.js';
 import { build, planCut, planJoin, retarget, layoutToken, layoutFrom, pose } from './figure.js';
@@ -217,9 +217,13 @@ const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rose
 const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : FIGURE_PRINT) : isFrieze(model) ? FIGURE_PRINT : 'chain');
 // (the Clocks stand on a rosette that has the fluid's piece, a scroll in each of its wedges: tc-kernel.js, tcGroup.
 // One of more than twelve symmetries has no such piece, and the Clocks would be a choice that draws nothing.)
-// (and a print of the pairs of pants stands on a surface that is cut into them: a hyperbolic one that is not elementary)
-const noTilesOn = (model, kind) => TILE_PRINTS.includes(kind) && !(!!model && model.kind === 'H' && !!model.st && !model.st.elementary);
-const noPrintOn = (model, kind) => noTilesOn(model, kind) || (isRosette(model) && kind !== 'scrolls' &&
+// (and the six prints of straight lines stand on a hyperbolic surface: the four of the cells' corners on every one,
+// the two of the pairs of pants on one that is cut into them, which an elementary one is not)
+const noLinesOn = (model, kind) => {
+  const hyp = !!model && model.kind === 'H' && !!model.st;
+  return (LAYER_PRINTS.includes(kind) && !hyp) || (TILE_PRINTS.includes(kind) && !(hyp && !model.st.elementary));
+};
+const noPrintOn = (model, kind) => noLinesOn(model, kind) || (isRosette(model) && kind !== 'scrolls' &&
   !figured(kind) && (!(kind === 'fluid' || jetsLike(kind) || isClocksPrint(kind)) || !rosetteFlows(model)));
 const HOME_PRINT = 'jets';
 let printWant = HOME_PRINT;
@@ -1559,8 +1563,8 @@ function say(text = null, tone = '') {
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean' ? ' <i>(The weave’s bands crowd one another here.)</i>' : kagomeState.reason === 'no-crossings' ? ' <i>(No two of this weave’s bands cross here.)</i>' : ' <i>(This weave has no band on this surface.)</i>')
       : '';
-    const tilesNote = noTilesOn(m, printWant) && m.kind !== 'B' ? ` <i>(${printWant[0].toUpperCase() + printWant.slice(1)} print is not available on this surface — showing ${print.kind === 'chain' ? 'chainmail' : 'its own print'}.)</i>` : '';
-    const printNote = fluidNote + kagomeNote + tilesNote;
+    const linesNote = noLinesOn(m, printWant) && m.kind !== 'B' ? ` <i>(${printWant[0].toUpperCase() + printWant.slice(1)} print is not available on this surface — showing ${print.kind === 'chain' ? 'chainmail' : 'its own print'}.)</i>` : '';
+    const printNote = fluidNote + kagomeNote + linesNote;
     let nextStatus;
     if (m.kind === 'B') {
       const sp = m.st.spec || {};

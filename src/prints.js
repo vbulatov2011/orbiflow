@@ -183,10 +183,13 @@ const rippleOf = (delta) => (info) => {
 export const RIPPLE_RIB = 0.016, RIPPLE_W = 3.2;
 
 /**
- * The prints made of the cells, in the order the page lists them. The last four (klein-prints.js: his ask of Sun 13
- * Dec 2026, "add the following views") are drawn by the cells' corners, in layers.
+ * The prints of the cells that are drawn by the cells' corners, in layers (klein-prints.js: his ask of Sun 13 Dec
+ * 2026, "add the following views"). They stand on a hyperbolic surface: the painters of a ball and of a flat
+ * surface's other charts draw no layers.
  */
-export const CELL_PRINTS = ['pebbles', 'rings', 'ripples', 'glass', 'steps', 'collars', 'spine'];
+export const LAYER_PRINTS = ['glass', 'steps', 'collars', 'spine'];
+/** The prints made of the cells, in the order the page lists them. */
+export const CELL_PRINTS = ['pebbles', 'rings', 'ripples', ...LAYER_PRINTS];
 /**
  * The prints made of the pairs of pants (klein-tiles.js; the same ask): a surface has them when it is cut into
  * pairs of pants, which a flat one, a ball and a hyperbolic one with a single cuff are not.

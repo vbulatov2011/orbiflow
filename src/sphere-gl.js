@@ -21,7 +21,6 @@ import { cross as cross3, dot as dot3, norm as norm3 } from './gl3-mesh.js';
 import { earClip2D, exposureSpan, TAP_PITCH_PX } from './chain-gl-geom.js';
 import { softEnd } from './exposure.js';
 import { sphereDashSpec, buildCircleDashArcs } from './sphere-dashes.js';
-import { ownLength } from './layers.js';
 
 const TAU = 2 * Math.PI;
 const EDGE_MIN = 0.85;
@@ -2243,7 +2242,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const ink = o.ink || (dark ? '#eef7f4' : '#0f1c19');
     const marksOff = o.marks === false;
     const colors = o.colors || [];
-    const nS = colors.length && o.names ? o.names.length : ownLength(o.collar);
+    const nS = colors.length && o.names ? o.names.length : (o.collar ? o.collar.length : 0);
     const selCS = (o.sel && o.sel.cones) || new Set();
     const RIB_S = o.ribbon || 0.075;
     const rRef = Math.max(80, RpxRef || 220);

@@ -2,7 +2,7 @@
 
 import { encode, cutsOf, COLORS } from './model.js';
 import { collars, rims, scene, ribOf } from './pattern.js';
-import { printOf, voronoiOutlineOf, TILE_PRINTS } from './prints.js';
+import { printOf, voronoiOutlineOf, TILE_PRINTS, LAYER_PRINTS } from './prints.js';
 import { flatLayers } from './klein-prints.js';
 import { tilesOf, hasTiles } from './klein-tiles.js';
 import { primeTiles } from './layers.js';
@@ -281,11 +281,12 @@ export function createSceneHelper(deps) {
     const kind = opts.outlines ? 'outlines' : (deps.fluidy() ? 'chain' : print.kind);
     if (m.kind === 'S') {
       if (kind === 'outlines') return voronoiOutlineOf(m, print.theta);
-      if (TILE_PRINTS.includes(kind)) return [];
-      if (kind !== 'chain') return flatLayers(printOf(m, print.theta, kind));
+      // (the six prints of straight lines stand on a hyperbolic surface: page.js, noLinesOn)
+      if (TILE_PRINTS.includes(kind) || LAYER_PRINTS.includes(kind)) return [];
+      if (kind !== 'chain') return printOf(m, print.theta, kind);
       return collars(m, undefined, null, opts);
     }
-    if (m.kind === 'E') { if (kind === 'outlines') return voronoiOutlineOf(m, print.theta); if (TILE_PRINTS.includes(kind)) return []; if (kind !== 'chain') return flatLayers(printOf(m, print.theta, kind)); const got = collars(m, undefined, print.theta, opts); for (const p of got) if (p && p.room) { p.rib = ribOf(p.room); p.fine = true; } return got; }
+    if (m.kind === 'E') { if (kind === 'outlines') return voronoiOutlineOf(m, print.theta); if (TILE_PRINTS.includes(kind) || LAYER_PRINTS.includes(kind)) return []; if (kind !== 'chain') return printOf(m, print.theta, kind); const got = collars(m, undefined, print.theta, opts); for (const p of got) if (p && p.room) { p.rib = ribOf(p.room); p.fine = true; } return got; }
     const starts = {};
     for (const x of feats) starts[x.key] = print.theta[x.i] || 0;
     // (another print of the same cells: a list of strands for every feature)

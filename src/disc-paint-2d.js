@@ -12,6 +12,7 @@ import { arcOn, traceDiscLine } from './arcs.js';
 import { projectInto, scaleMax, projectIdeal, markAngleChart, uhpReachSeen } from './chart.js';
 import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
+import { inkOf, layersTop, ownTop, tileCopies, palOf, partsOf } from './layers.js';
 
 /** The curves drawn in an open funnel: how far beyond its cuff each runs. And how far beyond the cuff its name stands. */
 const FUNNEL_LEVELS = [0.5, 1, 1.5, 2, 2.5, 3], FUNNEL_NAME_AT = 0.45;
@@ -1238,13 +1239,17 @@ export function createDiscPaint2D() {
     const pxStepTarget = 2.4 + 1.6 * lod, subThresh = 2.0 + 1.5 * lod;
     const viewE = o.kind !== 'H' && o.model && o.model.st && o.model.st.view;
     const viewFlipE = !!(viewE && (viewE[0] * viewE[4] - viewE[1] * viewE[3] < 0));
-    for (let f = n - 1; f >= 0; f--) {
+    // (a print laid in layers, layers.js: the entries after the features' own, each at the copies of the feature it
+    // names or at the tiles of its kind, in the colour it says; a strand of several shapes is drawn shape by shape)
+    const pal = palOf(p.ground, edge, p.ink, dark), nOwn = ownTop(o.collar, n);
+    for (let f = layersTop(o.collar, n) - 1; f >= 0; f--) {
       const got = o.collar ? o.collar[f] : null;
       if (!got) continue;
-      const strands = got.strands ? got : [got];
+      const tiled = got.tile !== undefined, of = got.of === undefined ? f : got.of;
+      const listed = got.strands ? got : [got], strands = listed.some((s) => s && s.parts) ? listed.flatMap(partsOf) : listed;
       const flipCol = o.kind !== 'H' && got.flipColor ? got.flipColor : null;
       // (a mirror's or a neck's rim is laid along its line turn by turn: where, the scene says in `rims`)
-      const at = sc.rims && sc.rims.length ? byF[f].concat(sc.rims.filter((c) => c.f === f)) : byF[f];
+      const at = tiled ? tileCopies(sc.tiles, got) : sc.rims && sc.rims.length ? (byF[of] || []).concat(sc.rims.filter((c) => c.f === of)) : (byF[of] || []);
       if (!at.length) continue;
       const buckets = new Map(), lines = new Map(), plains = new Map();
       let body = null;
@@ -1405,7 +1410,7 @@ export function createDiscPaint2D() {
           }
         }
       }
-      paintCollarTierPaths(ctx, { sel: selC.has(f), col: o.colors[f], flipCol, edge, dark, buckets, lines, linesFlip, plains, body, bodyFlip, fine: !!got.fine });
+      paintCollarTierPaths(ctx, { sel: f < nOwn && selC.has(f), col: inkOf(got, tiled ? pal.ink : o.colors[of], pal), flipCol, edge, dark, buckets, lines, linesFlip, plains, body, bodyFlip, fine: !!got.fine });
     }
   }
 

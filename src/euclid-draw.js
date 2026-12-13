@@ -10,7 +10,6 @@ import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_
 import { xform3, clipS2Runs } from './sphere-draw.js';
 import { mixHex, roundKeep, roundOutline, COMMA_ROUND_PX, drawNamePill, recordMarkStat, bucketInMap, paintCollarTierPaths, EDGE_MIN, EDGE_FLOOR } from './disc-paint-2d.js';
 import { subdivideE2 } from './smooth.js';
-import { ownLength } from './layers.js';
 
 const TAU = 2 * Math.PI;
 const PROJ_MAX_R = 18;
@@ -334,7 +333,7 @@ export function createEuclidDrawer() {
     const sc = o.scene || {};
     const view = o.view || (sc && sc.view) || null;
     const colors = o.colors || NONE;
-    const n = o.n !== undefined ? o.n : (colors.length && o.names ? o.names.length : ownLength(o.collar));
+    const n = o.n !== undefined ? o.n : (colors.length && o.names ? o.names.length : (o.collar ? o.collar.length : 0));
     const selC = o.selC || (o.sel && o.sel.cones) || new Set();
     const selK = o.selK || (o.sel && o.sel.cuts) || new Set();
     const lit = o.mark || null;
