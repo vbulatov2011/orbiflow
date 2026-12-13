@@ -4,6 +4,94 @@ export const DEFAULT_API_ORIGIN = 'https://fn-telemetry.mathornament.workers.dev
 
 const decodeParamStr = (raw) => { try { return decodeURIComponent(raw); } catch { return raw; } };
 const round2 = (v) => (Number.isFinite(v) ? +v.toFixed(2) : 0);
+const hasNum = (v) => v !== null && v !== undefined && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
+const normZero = (v) => (v === 0 ? 0 : v);
+
+const IDLE_OPS = new Set(['idle', 'rest', 'ambient', 'view', 'load']);
+export const SUPPORTED_REPRO_OPS = Object.freeze([
+  'drag', 'paint', 'surface-drag', 'surface-turn', 'wheel', 'zoom', 'zoom-pinch', 'slide', 'play', 'idle', 'rest', 'ambient',
+]);
+
+function defaultDtForOp(op) {
+  if (op === 'drag' || op === 'paint' || op === 'surface-drag' || op === 'surface-turn') return 380;
+  if (op === 'wheel' || op === 'zoom') return 260;
+  if (op === 'zoom-pinch') return 280;
+  if (op === 'slide') return 600;
+  if (op === 'play') return 2000;
+  if (IDLE_OPS.has(op)) return 1500;
+  return 0;
+}
+
+function resolveRecordedDurationMs(ep) {
+  if (!ep || typeof ep !== 'object') return null;
+  if (hasNum(ep.durationMs) && Number(ep.durationMs) > 0) return Math.round(Number(ep.durationMs));
+  if (hasNum(ep.frames) && Number(ep.frames) > 0) {
+    const hz = (hasNum(ep.drawHz) && Number(ep.drawHz) > 0) ? Number(ep.drawHz)
+      : ((hasNum(ep.hz) && Number(ep.hz) > 0) ? Number(ep.hz) : 60);
+    return Math.round((Number(ep.frames) / hz) * 1000);
+  }
+  return null;
+}
+
+function resolveRecordedFrames(ep, recordedDurationMs) {
+  if (!ep || typeof ep !== 'object') return null;
+  if (hasNum(ep.frames) && Number(ep.frames) > 0) return Math.round(Number(ep.frames));
+  if (hasNum(recordedDurationMs) && Number(recordedDurationMs) > 0) {
+    const hz = (hasNum(ep.drawHz) && Number(ep.drawHz) > 0) ? Number(ep.drawHz)
+      : ((hasNum(ep.hz) && Number(ep.hz) > 0) ? Number(ep.hz) : 60);
+    return Math.round((Number(recordedDurationMs) / 1000) * hz);
+  }
+  return null;
+}
+
+/** Extract Play duration, speed/rate, direction, and start phase from an episode and optional trace step. */
+export function resolvePlaySpec(ep = {}, step = null) {
+  const hashStr = String(ep?.startUrlHash || ep?.urlHash || ep?.url || '');
+  const hashRate = readRawParam('rate', '', hashStr);
+  const hashDir = readRawParam('dir', '', hashStr);
+  const hashPhase = readRawParam('phase', '', hashStr);
+  const pickNum = (...vals) => {
+    for (const v of vals) if (hasNum(v)) return Number(v);
+    return null;
+  };
+  const rateRaw = pickNum(step?.rate, ep?.rate, ep?.playRate, ep?.play?.rate, ep?.diagnostics?.play?.rate, ep?.diagnostics?.ui?.rate, hashRate);
+  const rate = rateRaw !== null && rateRaw !== 0 ? rateRaw : null;
+  const speedRaw = pickNum(step?.speed, step?.v, ep?.speed, ep?.play?.v, ep?.diagnostics?.play?.v);
+  const speed = speedRaw !== null && speedRaw > 0 ? speedRaw : null;
+  const dir = pickNum(step?.dir, step?.dirDeg, ep?.dir, ep?.dirDeg, ep?.play?.dirDeg, ep?.diagnostics?.play?.dirDeg, hashDir);
+  const startPhase = pickNum(step?.startPhase, step?.phase, ep?.startPhase, ep?.playPhase, ep?.play?.done, ep?.diagnostics?.play?.done, hashPhase);
+  const recordedDurationMs = hasNum(step?.dt) && Number(step.dt) > 0
+    ? Math.round(Number(step.dt))
+    : resolveRecordedDurationMs(ep);
+  const durationMs = recordedDurationMs !== null ? recordedDurationMs : 2000;
+  return { durationMs, recordedDurationMs, rate, speed, dir, startPhase };
+}
+
+/** Resolve a wheel replay step preserving exact 0, sign, unit, target, modifiers, and anchor. */
+export function resolveWheelSpec(step = {}, box = { left: 0, top: 0, w: 400, h: 400 }) {
+  const hasDx = hasNum(step.dx);
+  const hasDy = hasNum(step.dy);
+  const dx = hasDx ? normZero(Number(step.dx)) : 0;
+  const dy = hasDy ? normZero(Number(step.dy)) : (hasDx ? 0 : (step.op === 'zoom' ? -120 : 180));
+  const deltaMode = hasNum(step.deltaMode) ? Math.max(0, Math.round(Number(step.deltaMode))) : 0;
+  const mods = step.modifiers && typeof step.modifiers === 'object' ? step.modifiers : {};
+  const ctrlKey = step.ctrlKey !== undefined ? !!step.ctrlKey : (mods.ctrlKey !== undefined ? !!mods.ctrlKey : step.op === 'zoom');
+  const shiftKey = step.shiftKey !== undefined ? !!step.shiftKey : !!mods.shiftKey;
+  const altKey = step.altKey !== undefined ? !!step.altKey : !!mods.altKey;
+  const metaKey = step.metaKey !== undefined ? !!step.metaKey : !!mods.metaKey;
+  const xNorm = hasNum(step.x) ? Number(step.x) : 0.5;
+  const yNorm = hasNum(step.y) ? Number(step.y) : 0.5;
+  const clientX = hasNum(step.clientX) ? Number(step.clientX) : (box.left + xNorm * box.w);
+  const clientY = hasNum(step.clientY) ? Number(step.clientY) : (box.top + yNorm * box.h);
+  const durMs = hasNum(step.dt) ? Math.max(0, Number(step.dt)) : 260;
+  const explicitEvents = hasNum(step.events) && Number(step.events) >= 1 ? Math.round(Number(step.events)) : null;
+  const nSteps = explicitEvents ?? (durMs === 0 ? 1 : Math.max(1, Math.round(durMs / 16.6667)));
+  return {
+    target: step.target || 'pattern',
+    dx, dy, deltaMode, ctrlKey, shiftKey, altKey, metaKey,
+    clientX, clientY, durMs, explicitEvents, nSteps,
+  };
+}
 
 function readRawParam(name, search = '', hash = '') {
   const scan = (str) => {
@@ -88,8 +176,18 @@ function summarizeStages(perfSum) {
 
 function extractOriginalStats(ep) {
   if (!ep || typeof ep !== 'object') return null;
+  const recordedDurationMs = resolveRecordedDurationMs(ep);
+  const playSpec = resolvePlaySpec(ep, null);
   return {
     skips: Number(ep.skips) || 0, frames: Number(ep.frames) || 0, fps: Number(ep.fps) || 0, hz: Number(ep.hz) || 0,
+    ...(recordedDurationMs !== null ? { durationMs: recordedDurationMs } : {}),
+    ...(ep.buildId ? { buildId: String(ep.buildId) } : {}),
+    ...(ep.sig ? { sig: String(ep.sig) } : {}),
+    ...(ep.print ? { print: String(ep.print) } : {}),
+    ...(ep.chart ? { chart: String(ep.chart) } : {}),
+    ...(ep.mode ? { mode: String(ep.mode) } : {}),
+    ...(ep.primaryAction ? { primaryAction: String(ep.primaryAction) } : {}),
+    ...(playSpec.rate !== null ? { rate: playSpec.rate } : {}),
     handoverUsualMs: round2(ep.handoverUsualMs ?? 0), handoverMaxMs: round2(ep.handoverMaxMs ?? ep.maxHandoverMs ?? 0),
     frameWorkUsualMs: round2(ep.frameWorkUsualMs ?? 0), frameWorkMaxMs: round2(ep.frameWorkMaxMs ?? 0),
     intervalP95Ms: round2(ep.intervalP95Ms ?? 0), intervalWorstMs: round2(ep.intervalWorstMs ?? 0), maxShownLateMs: round2(ep.maxShownLateMs ?? 0),
@@ -112,15 +210,27 @@ export function createReproRunner(deps = {}) {
   const doc = deps.document !== undefined ? deps.document : (typeof document !== 'undefined' ? document : null);
   const win = deps.window !== undefined ? deps.window : (typeof window !== 'undefined' ? window : null);
   const fetchFn = deps.fetch !== undefined ? deps.fetch : (typeof fetch === 'function' ? fetch : null);
+  const clockNow = typeof deps.now === 'function'
+    ? deps.now
+    : (typeof deps.perfNow === 'function'
+      ? deps.perfNow
+      : (typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? () => performance.now()
+        : () => Date.now()));
   const rafFn = deps.requestAnimationFrame !== undefined
     ? deps.requestAnimationFrame
-    : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb) => setTimeout(() => cb(Date.now()), 16));
+    : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb) => setTimeout(() => cb(clockNow()), 16));
+  const cancelRafFn = deps.cancelAnimationFrame !== undefined
+    ? deps.cancelAnimationFrame
+    : (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
   const setTimer = deps.setTimeout || setTimeout;
   const clearTimer = deps.clearTimeout || clearTimeout;
 
   let active = false, running = false, looping = false, aborted = false, status = 'idle', errorMsg = '';
   let currentEpisode = null, currentId = null, lastResult = null, apiOrigin = DEFAULT_API_ORIGIN;
   let initTimer = null, loopTimer = null, barEl = null, els = null;
+  const pendingSleeps = new Set();
+  const pendingRafs = new Set();
 
   function makeEvent(kind, type, init) {
     const ctors = kind === 'pointer' ? ['PointerEvent', 'MouseEvent'] : kind === 'wheel' ? ['WheelEvent'] : ['Event'];
@@ -131,15 +241,66 @@ export function createReproRunner(deps = {}) {
     return { type, ...init };
   }
 
-  const nextRaf = () => new Promise((resolve) => rafFn(resolve));
-  const sleep = (ms) => (ms <= 0 ? Promise.resolve() : new Promise((resolve) => {
-    const id = setTimer(resolve, ms);
-    if (id && typeof id.unref === 'function') id.unref();
-  }));
+  const nextRaf = () => {
+    if (aborted) return Promise.resolve(clockNow());
+    return new Promise((resolve) => {
+      const entry = { id: null, done: null };
+      const done = (ts) => {
+        if (!pendingRafs.delete(entry)) return;
+        resolve(ts);
+      };
+      entry.done = () => {
+        if (!pendingRafs.delete(entry)) return;
+        if (entry.id != null && typeof cancelRafFn === 'function') {
+          try { cancelRafFn(entry.id); } catch { /* ignore */ }
+        }
+        resolve(clockNow());
+      };
+      pendingRafs.add(entry);
+      entry.id = rafFn(done);
+    });
+  };
+
+  const sleep = (ms) => {
+    if (!(ms > 0) || aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      const entry = { id: null, done: null };
+      const done = () => {
+        if (!pendingSleeps.delete(entry)) return;
+        if (entry.id !== null) { clearTimer(entry.id); entry.id = null; }
+        resolve();
+      };
+      entry.done = done;
+      pendingSleeps.add(entry);
+      entry.id = setTimer(done, ms);
+      if (entry.id && typeof entry.id.unref === 'function') entry.id.unref();
+    });
+  };
+
+  const cancelPendingWaits = () => {
+    for (const entry of [...pendingSleeps]) entry.done();
+    for (const entry of [...pendingRafs]) entry.done();
+  };
+
   const getBox = (el) => {
     const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : { left: 0, top: 0, width: 400, height: 400 };
     return { left: r.left, top: r.top, w: Math.max(1, r.width || 400), h: Math.max(1, r.height || 400) };
   };
+
+  function resolveTargetEl(target = 'pattern') {
+    const raw = String(target || 'pattern').trim();
+    const low = raw.toLowerCase();
+    if (low === 'surface' || low === '#c3' || low === '#stage3') {
+      return { target: 'surface', el: deps.getSurfaceEl?.() || null };
+    }
+    if (low === 'pattern' || low === '#c2' || low === '#stage2') {
+      return { target: 'pattern', el: deps.getPatternEl?.() || null };
+    }
+    if (doc && typeof doc.querySelector === 'function' && /^[#.\[]/.test(raw)) {
+      return { target: raw, el: doc.querySelector(raw) };
+    }
+    return { target: raw, el: null };
+  }
 
   function updateBar() {
     if (!barEl || !els) return;
@@ -149,12 +310,19 @@ export function createReproRunner(deps = {}) {
     const devLabel = ep ? (ep.device?.autoName || ep.device?.model || ep.device?.os || ep.device?.deviceClass || ep.deviceName || '') : '';
     els.title.textContent = [idLabel, viewLabel].filter(Boolean).join('  ');
     els.meta.textContent = [devLabel, ep ? `Orig: ${formatOrigSummary(ep)}` : ''].filter(Boolean).join(' · ');
-    const stMap = { loading: 'Loading episode…', ready: 'Ready', running: 'Replaying…', error: `Error: ${errorMsg || 'failed'}` };
+    const stMap = {
+      loading: 'Loading episode…',
+      ready: 'Ready',
+      running: 'Replaying…',
+      unsupported: `Unsupported: ${lastResult?.missingOp || 'unknown op'}`,
+      error: `Error: ${errorMsg || 'failed'}`,
+    };
     let stText = stMap[status] || '';
     if (status === 'done' && lastResult) {
       const r = lastResult.replay || {}, o = lastResult.original || {};
       const rPeak = Math.max(r.handoverMaxMs || 0, r.frameWorkMaxMs || 0, r.maxShownLateMs || 0);
-      stText = `Replay: ${r.skips} skip${r.skips === 1 ? '' : 's'} (${rPeak.toFixed(1)} ms) vs Orig: ${o.skips ?? 0}`;
+      const partTag = lastResult.partial ? ' [partial]' : '';
+      stText = `Replay: ${r.skips} skip${r.skips === 1 ? '' : 's'} (${rPeak.toFixed(1)} ms) vs Orig: ${o.skips ?? 0}${partTag}`;
     }
     els.status.textContent = stText;
     els.replayBtn.disabled = running || status === 'loading';
@@ -214,107 +382,602 @@ export function createReproRunner(deps = {}) {
     return ep;
   }
 
-  async function replayPointer(step) {
-    const el = step.op === 'surface-drag' ? deps.getSurfaceEl?.() : deps.getPatternEl?.();
-    if (!el || typeof el.dispatchEvent !== 'function') return;
-    const b = getBox(el);
-    const x0 = Number.isFinite(step.x0) ? step.x0 : 0.5, y0 = Number.isFinite(step.y0) ? step.y0 : 0.5;
-    const x1 = Number.isFinite(step.x1) ? step.x1 : x0 + 0.25, y1 = Number.isFinite(step.y1) ? step.y1 : y0;
-    const cx0 = b.left + x0 * b.w, cy0 = b.top + y0 * b.h, cx1 = b.left + x1 * b.w, cy1 = b.top + y1 * b.h;
-    const pointerType = step.ptr || 'mouse', nSteps = Math.max(6, Math.round(Math.max(120, Math.min(2500, Number(step.dt) || 380)) / 16.67));
-    const ptr = (type, x, y, buttons) => el.dispatchEvent(makeEvent('pointer', type, {
-      bubbles: true, cancelable: true, pointerId: 1, pointerType, isPrimary: true, button: 0, buttons, clientX: x, clientY: y,
-    }));
-    ptr('pointerdown', cx0, cy0, 1);
-    for (let i = 1; i <= nSteps && !aborted; i++) {
-      await nextRaf();
-      if (aborted) break;
-      const t = i / nSteps, u = step.flick ? t : (t * t * (3 - 2 * t));
-      ptr('pointermove', cx0 + (cx1 - cx0) * u, cy0 + (cy1 - cy0) * u, 1);
+  async function runTimedFrames(durMs, onStep, onCancel) {
+    const startT = clockNow();
+    const fallbackSteps = durMs === 0 ? 1 : Math.max(1, Math.round(durMs / 16.6667));
+    if (durMs === 0) {
+      onStep(1, true);
+      return { cancelled: false, steps: 1 };
     }
+    let i = 0;
+    let prevNow = startT;
+    let clockAdvancing = false;
+    while (!aborted) {
+      await nextRaf();
+      if (aborted) {
+        onCancel?.();
+        return { cancelled: true, steps: i };
+      }
+      i++;
+      const now = clockNow();
+      if (now > prevNow) clockAdvancing = true;
+      prevNow = now;
+      const frac = clockAdvancing
+        ? Math.min(1, Math.max(0, (now - startT) / durMs))
+        : Math.min(1, i / fallbackSteps);
+      const isLast = frac >= 1 - 1e-6
+        || (clockAdvancing && now >= startT + durMs - 0.5)
+        || (!clockAdvancing && i >= fallbackSteps);
+      onStep(isLast ? 1 : frac, isLast);
+      if (isLast) return { cancelled: false, steps: i };
+    }
+    onCancel?.();
+    return { cancelled: true, steps: i };
+  }
+
+  async function replayPointer(step, nextSchedStart = null) {
+    const defaultTarget = (step.op === 'surface-drag' || step.op === 'surface-turn') ? 'surface' : 'pattern';
+    const { target, el } = resolveTargetEl(step.target || defaultTarget);
+    if (!el || typeof el.dispatchEvent !== 'function') {
+      return { ok: false, unsupported: true, reason: `missing-target:${target}`, op: step.op, target };
+    }
+    const b = getBox(el);
+    const x0 = hasNum(step.x0) ? Number(step.x0) : 0.5, y0 = hasNum(step.y0) ? Number(step.y0) : 0.5;
+    const x1 = hasNum(step.x1) ? Number(step.x1) : x0 + 0.25, y1 = hasNum(step.y1) ? Number(step.y1) : y0;
+    const cx0 = b.left + x0 * b.w, cy0 = b.top + y0 * b.h, cx1 = b.left + x1 * b.w, cy1 = b.top + y1 * b.h;
+    const pointerType = step.ptr || 'mouse';
+    const pointerId = hasNum(step.pointerId) ? Number(step.pointerId) : 1;
+    const durMs = hasNum(step.dt) ? Math.max(0, Number(step.dt)) : 380;
+    let lastX = cx0, lastY = cy0;
+    const ptr = (type, x, y, buttons) => {
+      lastX = x; lastY = y;
+      el.dispatchEvent(makeEvent('pointer', type, {
+        bubbles: true, cancelable: true, pointerId, pointerType, isPrimary: true, button: 0, buttons, clientX: x, clientY: y,
+      }));
+    };
+    ptr('pointerdown', cx0, cy0, 1);
+    const loopRes = await runTimedFrames(
+      durMs,
+      (rawT) => {
+        const u = step.flick ? rawT : (rawT * rawT * (3 - 2 * rawT));
+        ptr('pointermove', cx0 + (cx1 - cx0) * u, cy0 + (cy1 - cy0) * u, 1);
+      },
+      () => ptr('pointercancel', lastX, lastY, 0),
+    );
+    if (loopRes.cancelled) return { ok: false, cancelled: true, op: step.op, target };
     ptr('pointerup', cx1, cy1, 0);
-    if (step.flick && !aborted) await sleep(450);
+    const coastMs = hasNum(step.coastMs) ? Math.max(0, Number(step.coastMs)) : (step.flick ? 450 : 0);
+    if (coastMs > 0 && !aborted) {
+      if (nextSchedStart !== null) {
+        const avail = Math.max(0, nextSchedStart - clockNow());
+        if (avail > 0) await sleep(Math.min(coastMs, avail));
+      } else {
+        await sleep(coastMs);
+      }
+    }
+    return { ok: !aborted, cancelled: aborted, op: step.op, target };
   }
 
   async function replayWheel(step) {
-    const el = step.target === 'surface' ? deps.getSurfaceEl?.() : deps.getPatternEl?.();
-    if (!el || typeof el.dispatchEvent !== 'function') return;
-    const b = getBox(el);
-    const cx = b.left + (Number.isFinite(step.x) ? step.x : 0.5) * b.w;
-    const cy = b.top + (Number.isFinite(step.y) ? step.y : 0.5) * b.h;
-    const dx = Number(step.dx) || 0, dy = Number(step.dy) || (step.op === 'zoom' ? -120 : 180);
-    const nSteps = Math.max(4, Math.round(Math.max(80, Math.min(1800, Number(step.dt) || 260)) / 16.67));
-    for (let i = 0; i < nSteps && !aborted; i++) {
-      await nextRaf();
-      if (aborted) break;
-      el.dispatchEvent(makeEvent('wheel', 'wheel', { bubbles: true, cancelable: true, clientX: cx, clientY: cy, deltaX: dx / nSteps, deltaY: dy / nSteps, deltaMode: 0, ctrlKey: step.op === 'zoom' }));
+    const { target, el } = resolveTargetEl(step.target || 'pattern');
+    if (!el || typeof el.dispatchEvent !== 'function') {
+      return { ok: false, unsupported: true, reason: `missing-target:${target}`, op: step.op, target };
     }
+    const b = getBox(el);
+    const spec = resolveWheelSpec(step, b);
+    let sentDx = 0, sentDy = 0;
+    const emitFrac = (targetFrac, isLast) => {
+      const nextDx = spec.dx === 0 ? 0 : (isLast ? spec.dx : spec.dx * targetFrac);
+      const nextDy = spec.dy === 0 ? 0 : (isLast ? spec.dy : spec.dy * targetFrac);
+      const stepDx = spec.dx === 0 ? 0 : normZero(nextDx - sentDx);
+      const stepDy = spec.dy === 0 ? 0 : normZero(nextDy - sentDy);
+      sentDx = nextDx; sentDy = nextDy;
+      el.dispatchEvent(makeEvent('wheel', 'wheel', {
+        bubbles: true,
+        cancelable: true,
+        clientX: spec.clientX,
+        clientY: spec.clientY,
+        deltaX: stepDx,
+        deltaY: stepDy,
+        deltaMode: spec.deltaMode,
+        ctrlKey: spec.ctrlKey,
+        shiftKey: spec.shiftKey,
+        altKey: spec.altKey,
+        metaKey: spec.metaKey,
+      }));
+    };
+
+    if (spec.durMs === 0) {
+      for (let i = 1; i <= spec.nSteps && !aborted; i++) emitFrac(i / spec.nSteps, i === spec.nSteps);
+      return { ok: !aborted, cancelled: aborted, op: step.op, target };
+    }
+
+    if (spec.explicitEvents !== null) {
+      const gStart = clockNow();
+      for (let i = 1; i <= spec.nSteps && !aborted; i++) {
+        const targetT = gStart + (spec.durMs * i) / spec.nSteps;
+        const waitMs = targetT - clockNow();
+        if (waitMs > 0) await sleep(waitMs);
+        else await nextRaf();
+        if (aborted) return { ok: false, cancelled: true, op: step.op, target };
+        emitFrac(i / spec.nSteps, i === spec.nSteps);
+      }
+      return { ok: !aborted, cancelled: aborted, op: step.op, target };
+    }
+
+    const loopRes = await runTimedFrames(spec.durMs, emitFrac);
+    if (loopRes.cancelled) return { ok: false, cancelled: true, op: step.op, target };
+    return { ok: true, op: step.op, target };
+  }
+
+  async function replayZoomPinch(step) {
+    const { target, el } = resolveTargetEl(step.target || 'pattern');
+    if (!el || typeof el.dispatchEvent !== 'function') {
+      return { ok: false, unsupported: true, reason: `missing-target:${target}`, op: 'zoom-pinch', target };
+    }
+    if (el.dataset?.pinchSupported === 'false' || (typeof deps.supportsPinch === 'function' && !deps.supportsPinch(target))) {
+      return { ok: false, unsupported: true, reason: `pinch-unsupported:${target}`, op: 'zoom-pinch', target };
+    }
+    const b = getBox(el);
+    const cx = hasNum(step.clientX) ? Number(step.clientX) : b.left + (hasNum(step.x) ? Number(step.x) : 0.5) * b.w;
+    const cy = hasNum(step.clientY) ? Number(step.clientY) : b.top + (hasNum(step.y) ? Number(step.y) : 0.5) * b.h;
+    const fromZ = hasNum(step.from) && Number(step.from) > 0 ? Number(step.from) : null;
+    const toZ = hasNum(step.to) && Number(step.to) > 0 ? Number(step.to) : null;
+    let scale = (fromZ !== null && toZ !== null)
+      ? (toZ / fromZ)
+      : (hasNum(step.scale) && Number(step.scale) > 0 ? Number(step.scale) : null);
+
+    let r0, r1;
+    const rawS0 = step.spread0 ?? step.distance0;
+    const rawS1 = step.spread1 ?? step.distance1;
+    if (hasNum(rawS0) && hasNum(rawS1) && Number(rawS0) > 0 && Number(rawS1) > 0) {
+      r0 = Number(rawS0) / 2;
+      r1 = Number(rawS1) / 2;
+      if (scale === null) scale = r1 / r0;
+    } else {
+      if (scale === null) scale = 1.5;
+      const maxR = Math.max(24, Math.min(b.w, b.h) * 0.42);
+      if (scale >= 1) {
+        r0 = Math.max(16, Math.min(maxR / scale, maxR * 0.45));
+        r1 = r0 * scale;
+      } else {
+        r1 = Math.max(16, Math.min(maxR * scale, maxR * 0.45));
+        r0 = Math.min(maxR, r1 / Math.max(0.05, scale));
+      }
+    }
+    const rot = hasNum(step.rotation) ? Number(step.rotation) : (hasNum(step.angleRad) ? Number(step.angleRad) : 0);
+    const durMs = hasNum(step.dt) ? Math.max(0, Number(step.dt)) : 280;
+    const ptsAt = (r, ang) => [
+      [cx - r * Math.cos(ang), cy - r * Math.sin(ang)],
+      [cx + r * Math.cos(ang), cy + r * Math.sin(ang)],
+    ];
+    let lastPts = ptsAt(r0, 0);
+    const sendTouch = (type, id, pt, buttons) => el.dispatchEvent(makeEvent('pointer', type, {
+      bubbles: true, cancelable: true, pointerId: id, pointerType: 'touch', isPrimary: id === 1, button: 0, buttons, clientX: pt[0], clientY: pt[1],
+    }));
+
+    sendTouch('pointerdown', 1, lastPts[0], 1);
+    sendTouch('pointerdown', 2, lastPts[1], 1);
+    const ratio = r1 / Math.max(1e-6, r0);
+    const loopRes = await runTimedFrames(
+      durMs,
+      (rawT) => {
+        const r = r0 * Math.pow(ratio, rawT);
+        const ang = rot * rawT;
+        lastPts = ptsAt(r, ang);
+        sendTouch('pointermove', 1, lastPts[0], 1);
+        sendTouch('pointermove', 2, lastPts[1], 1);
+      },
+      () => {
+        sendTouch('pointercancel', 1, lastPts[0], 0);
+        sendTouch('pointercancel', 2, lastPts[1], 0);
+      },
+    );
+    if (loopRes.cancelled) return { ok: false, cancelled: true, op: 'zoom-pinch', target };
+    lastPts = ptsAt(r1, rot);
+    sendTouch('pointerup', 1, lastPts[0], 0);
+    sendTouch('pointerup', 2, lastPts[1], 0);
+    return {
+      ok: true,
+      op: 'zoom-pinch',
+      target,
+      center: { x: round2(cx), y: round2(cy) },
+      scale: round2(ratio),
+      spread0: round2(2 * r0),
+      spread1: round2(2 * r1),
+    };
   }
 
   async function replaySlide(step) {
     deps.setDecompose?.(true);
     const cardsEl = deps.getCardsEl?.();
-    if (!cardsEl || typeof cardsEl.querySelector !== 'function') return;
+    if (!cardsEl || typeof cardsEl.querySelector !== 'function') {
+      return { ok: false, unsupported: true, reason: 'missing-target:cards', op: 'slide', target: 'cards' };
+    }
     const param = step.param === 'tw' ? 'tw' : 'len';
     let slider = step.cutId ? (cardsEl.querySelector(`#${param}${step.cutId}`) || cardsEl.querySelector(`.card[data-cut="${step.cutId}"] input[type="range"]`)) : null;
     if (!slider) slider = cardsEl.querySelector('input[type="range"]');
-    if (!slider) return;
+    if (!slider) {
+      return { ok: false, unsupported: true, reason: 'missing-slider', op: 'slide', target: 'cards' };
+    }
     const min = Number(slider.min), max = Number(slider.max), cur = Number(slider.value);
-    const from = Number.isFinite(step.from) ? step.from : (Number.isFinite(cur) ? cur : 1);
-    let to = Number.isFinite(step.to) ? step.to : from;
+    const from = hasNum(step.from) ? Number(step.from) : (Number.isFinite(cur) ? cur : 1);
+    let to = hasNum(step.to) ? Number(step.to) : from;
     if (Math.abs(to - from) < 1e-4 && Number.isFinite(min) && Number.isFinite(max)) {
       to = from + (max - min) * 0.25;
       if (to > max) to = from - (max - min) * 0.25;
     }
-    const nSteps = Math.max(8, Math.round(Math.max(150, Math.min(2500, Number(step.dt) || 600)) / 16.67));
-    for (let i = 1; i <= nSteps && !aborted; i++) {
-      await nextRaf();
-      if (aborted) break;
-      slider.value = String(from + (to - from) * (i / nSteps));
+    const durMs = hasNum(step.dt) ? Math.max(0, Number(step.dt)) : 600;
+    const loopRes = await runTimedFrames(durMs, (rawT) => {
+      slider.value = String(from + (to - from) * rawT);
       slider.dispatchEvent(makeEvent('event', 'input', { bubbles: true }));
-    }
+    });
+    if (loopRes.cancelled) return { ok: false, cancelled: true, op: 'slide', target: 'cards' };
     slider.dispatchEvent(makeEvent('event', 'change', { bubbles: true }));
+    return { ok: true, op: 'slide', target: 'cards' };
   }
 
-  async function replayPlay(durMs = 2200) {
+  async function replayIdle(durMs = 1500, op = 'idle', opts = {}) {
+    const targetDurMs = hasNum(durMs) && Number(durMs) >= 0 ? Number(durMs) : 1500;
+    const capMs = hasNum(opts.maxDurationMs) && Number(opts.maxDurationMs) > 0 ? Number(opts.maxDurationMs) : null;
+    const capped = capMs !== null && targetDurMs > capMs;
+    const effectiveDurMs = capped ? capMs : targetDurMs;
+    const startT = clockNow();
+    const tEnd = startT + effectiveDurMs;
+    while (!aborted && clockNow() < tEnd) {
+      await sleep(Math.min(250, Math.max(1, tEnd - clockNow())));
+    }
+    return {
+      ok: !aborted,
+      cancelled: aborted,
+      capped,
+      partialReason: capped ? `capped at ${capMs} ms (recorded ${Math.round(targetDurMs)} ms)` : null,
+      op,
+      target: 'page',
+      replayedDurationMs: round2(clockNow() - startT),
+    };
+  }
+
+  async function replayPlay(playSpec, opts = {}) {
+    const spec = (playSpec && typeof playSpec === 'object') ? playSpec : { durationMs: hasNum(playSpec) ? Number(playSpec) : 2000, recordedDurationMs: hasNum(playSpec) ? Number(playSpec) : null, rate: null, speed: null, dir: null, startPhase: null };
+    const targetDurMs = hasNum(spec.durationMs) && Number(spec.durationMs) > 0 ? Number(spec.durationMs) : 2000;
+    const capMs = hasNum(opts.maxPlayDurationMs) && Number(opts.maxPlayDurationMs) > 0
+      ? Number(opts.maxPlayDurationMs)
+      : (hasNum(opts.maxDurationMs) && Number(opts.maxDurationMs) > 0 ? Number(opts.maxDurationMs) : null);
+    const capped = capMs !== null && targetDurMs > capMs;
+    const effectiveDurMs = capped ? capMs : targetDurMs;
+
+    const hasCustomPath = spec.rate !== null || spec.dir !== null;
+    const hasCustomPlay = hasCustomPath || spec.speed !== null || spec.startPhase !== null;
+    if (hasCustomPath) {
+      const pathPatch = {
+        ...(spec.rate !== null ? { rate: spec.rate } : {}),
+        ...(spec.dir !== null ? { dir: spec.dir } : {}),
+      };
+      if (typeof deps.setPath === 'function') deps.setPath(pathPatch);
+      else if (win?.orbiflow?.path && typeof win.orbiflow.path.set === 'function') win.orbiflow.path.set(pathPatch);
+    }
+    if (hasCustomPlay && typeof deps.setPlayPhase === 'function') {
+      deps.setPlayPhase({ startPhase: spec.startPhase, dir: spec.dir, rate: spec.rate, speed: spec.speed });
+    }
+
+    const playOpts = {
+      rate: spec.rate,
+      speed: spec.speed,
+      dir: spec.dir,
+      startPhase: spec.startPhase,
+      durationMs: effectiveDurMs,
+    };
     const view = deps.getView?.();
     let startedHere = false;
-    if (!view || !view.playing) {
+    if (!view || !view.playing || hasCustomPlay) {
       const btn = deps.getPlayBtn?.();
-      if (btn && typeof btn.click === 'function') { btn.click(); startedHere = true; }
-      else if (typeof deps.setPlay === 'function') { deps.setPlay(true); startedHere = true; }
+      if (hasCustomPlay && typeof deps.goOn === 'function') {
+        deps.goOn(true, Infinity, spec.speed ?? 0);
+        startedHere = true;
+      } else if (hasCustomPlay && typeof deps.setPlay === 'function') {
+        deps.setPlay(true, playOpts);
+        startedHere = true;
+      } else if (!hasCustomPlay && btn && typeof btn.click === 'function') {
+        btn.click();
+        startedHere = true;
+      } else if (typeof deps.setPlay === 'function') {
+        deps.setPlay(true, playOpts);
+        startedHere = true;
+      } else if (win?.orbiflow && typeof win.orbiflow.goOn === 'function') {
+        win.orbiflow.goOn(true, Infinity, spec.speed ?? 0);
+        startedHere = true;
+      } else if (btn && typeof btn.click === 'function') {
+        btn.click();
+        startedHere = true;
+      }
     }
-    const tEnd = Date.now() + Math.max(300, Math.min(4000, Number(durMs) || 2200));
-    while (!aborted && Date.now() < tEnd) await sleep(Math.min(120, Math.max(16, tEnd - Date.now())));
-    if (startedHere) deps.setPlay?.(false);
+
+    const startT = clockNow();
+    const tEnd = startT + effectiveDurMs;
+    while (!aborted && clockNow() < tEnd) {
+      await sleep(Math.min(250, Math.max(1, tEnd - clockNow())));
+    }
+    if (startedHere) {
+      if (typeof deps.goOn === 'function') deps.goOn(false);
+      else if (typeof deps.setPlay === 'function') deps.setPlay(false, playOpts);
+      else if (win?.orbiflow && typeof win.orbiflow.goOn === 'function') win.orbiflow.goOn(false);
+    }
+    const actualMs = round2(clockNow() - startT);
+    const partialReason = capped
+      ? `capped at ${capMs} ms (recorded ${Math.round(spec.recordedDurationMs ?? targetDurMs)} ms)`
+      : (aborted && actualMs < targetDurMs ? `aborted at ${actualMs} ms (recorded ${Math.round(spec.recordedDurationMs ?? targetDurMs)} ms)` : null);
+    return {
+      ok: !aborted,
+      cancelled: aborted,
+      capped,
+      partialReason,
+      op: 'play',
+      target: 'pattern',
+      replayedDurationMs: actualMs,
+      playConfig: {
+        durationMs: effectiveDurMs,
+        recordedDurationMs: spec.recordedDurationMs ?? targetDurMs,
+        rate: spec.rate,
+        speed: spec.speed,
+        dir: spec.dir,
+        startPhase: spec.startPhase,
+      },
+    };
   }
 
-  async function executeTrace(ep) {
+  async function executeTrace(ep, opts = {}) {
     const trace = Array.isArray(ep.trace) ? ep.trace : [];
+    const t0 = clockNow();
+    const expectedActions = [];
+    const executedActions = [];
+    const unsupportedOps = [];
+    const unsupportedDetails = [];
+    const steps = [];
+    const overlaps = [];
+    let maxLatenessMs = 0;
+    let partial = false;
+    let partialReason = null;
+    let playConfig = null;
+    let recordedDurationMs = resolveRecordedDurationMs(ep);
+    const recordedFrames = resolveRecordedFrames(ep, recordedDurationMs);
+    const explicitCapMs = hasNum(opts.maxDurationMs) && Number(opts.maxDurationMs) > 0 ? Number(opts.maxDurationMs) : null;
+
     if (ep.decomposing) deps.setDecompose?.(true);
+
+    const recordUnsupported = (op, reason, idx = 0, target = null, timing = {}) => {
+      if (!unsupportedOps.includes(op)) unsupportedOps.push(op);
+      unsupportedDetails.push({ index: idx, op, target, reason });
+      steps.push({ index: idx, op, target, ...timing, status: 'unsupported', reason });
+    };
+
     if (trace.length > 0) {
-      let prevT = 0;
-      for (const step of trace) {
-        if (aborted) break;
+      let prevSchedEnd = 0;
+      let prevStepOp = null;
+      let prevStepIdx = -1;
+      let maxSchedEndRel = 0;
+
+      for (let i = 0; i < trace.length; i++) {
+        const step = trace[i];
         if (!step?.op) continue;
-        const gap = Math.max(0, Math.min(1200, (Number(step.t) || 0) - prevT));
-        prevT = Number(step.t) || prevT;
-        if (gap > 20) await sleep(gap);
-        if (aborted) break;
-        if (step.op === 'drag' || step.op === 'paint' || step.op === 'surface-drag') await replayPointer(step);
-        else if (step.op === 'wheel' || step.op === 'zoom') await replayWheel(step);
-        else if (step.op === 'slide') await replaySlide(step);
-        else if (step.op === 'play') await replayPlay(step.dt || 1600);
+        const op = String(step.op);
+        expectedActions.push(op);
+        const stepT = hasNum(step.t) ? Math.max(0, Number(step.t)) : Math.max(0, clockNow() - t0);
+        const stepDt = hasNum(step.dt) ? Math.max(0, Number(step.dt)) : defaultDtForOp(op);
+        const schedStart = t0 + stepT;
+        const schedEnd = schedStart + stepDt;
+        if (stepT + stepDt > maxSchedEndRel) maxSchedEndRel = stepT + stepDt;
+
+        const nextStep = trace.slice(i + 1).find((s) => s && s.op && hasNum(s.t));
+        const nextSchedStart = nextStep ? (t0 + Math.max(0, Number(nextStep.t))) : null;
+
+        const overlapMs = prevStepIdx >= 0 && prevSchedEnd > schedStart ? round2(prevSchedEnd - schedStart) : 0;
+        if (overlapMs > 0) {
+          overlaps.push({
+            stepIndex: i,
+            prevIndex: prevStepIdx,
+            op,
+            prevOp: prevStepOp,
+            scheduledStartMs: round2(stepT),
+            prevScheduledEndMs: round2(prevSchedEnd - t0),
+            overlapMs,
+          });
+        }
+
+        if (aborted) {
+          steps.push({ index: i, op, scheduledStartMs: round2(stepT), scheduledEndMs: round2(stepT + stepDt), overlapMs, status: 'cancelled' });
+          continue;
+        }
+
+        if (explicitCapMs !== null && stepT >= explicitCapMs) {
+          partial = true;
+          partialReason = partialReason || `capped at ${explicitCapMs} ms`;
+          steps.push({ index: i, op, scheduledStartMs: round2(stepT), scheduledEndMs: round2(stepT + stepDt), overlapMs, status: 'capped' });
+          continue;
+        }
+
+        const waitMs = schedStart - clockNow();
+        if (waitMs > 0) await sleep(waitMs);
+        if (aborted) {
+          steps.push({ index: i, op, scheduledStartMs: round2(stepT), scheduledEndMs: round2(stepT + stepDt), overlapMs, status: 'cancelled' });
+          continue;
+        }
+
+        const actualStart = clockNow();
+        const latenessMs = round2(Math.max(0, actualStart - schedStart));
+        if (latenessMs > maxLatenessMs) maxLatenessMs = latenessMs;
+
+        let stepRes;
+        if (op === 'drag' || op === 'paint' || op === 'surface-drag' || op === 'surface-turn') {
+          stepRes = await replayPointer(step, nextSchedStart);
+        } else if (op === 'wheel' || op === 'zoom') {
+          stepRes = await replayWheel(step);
+        } else if (op === 'zoom-pinch') {
+          stepRes = await replayZoomPinch(step);
+        } else if (op === 'slide') {
+          stepRes = await replaySlide(step);
+        } else if (op === 'play') {
+          stepRes = await replayPlay(resolvePlaySpec(ep, step), opts);
+          if (stepRes.playConfig) playConfig = stepRes.playConfig;
+          if (stepRes.capped) { partial = true; partialReason = stepRes.partialReason || partialReason; }
+        } else if (IDLE_OPS.has(op)) {
+          stepRes = await replayIdle(stepDt, op, opts);
+          if (stepRes.capped) { partial = true; partialReason = stepRes.partialReason || partialReason; }
+        } else {
+          stepRes = { ok: false, unsupported: true, reason: `unsupported op: ${op}`, op };
+        }
+
+        const actualEnd = clockNow();
+        const timing = {
+          scheduledStartMs: round2(stepT),
+          scheduledEndMs: round2(stepT + stepDt),
+          actualStartMs: round2(actualStart - t0),
+          actualEndMs: round2(actualEnd - t0),
+          latenessMs,
+          overlapMs,
+        };
+        if (stepRes.unsupported) {
+          recordUnsupported(op, stepRes.reason || `unsupported op: ${op}`, i, stepRes.target || step.target || null, timing);
+        } else if (stepRes.cancelled || aborted) {
+          steps.push({ index: i, op, target: stepRes.target || step.target || null, ...timing, status: 'cancelled' });
+        } else {
+          executedActions.push(op);
+          steps.push({ index: i, op, target: stepRes.target || step.target || null, ...timing, status: 'executed' });
+        }
+
+        if (schedEnd > prevSchedEnd) {
+          prevSchedEnd = schedEnd;
+          prevStepOp = op;
+          prevStepIdx = i;
+        }
       }
-      return;
+
+      if (recordedDurationMs === null && maxSchedEndRel > 0) recordedDurationMs = Math.round(maxSchedEndRel);
+      const totalElapsedMs = round2(clockNow() - t0);
+      if (aborted && recordedDurationMs !== null && totalElapsedMs < recordedDurationMs) {
+        partial = true;
+        partialReason = partialReason || `aborted at ${totalElapsedMs} ms (recorded ${recordedDurationMs} ms)`;
+      }
+      return {
+        expectedActions,
+        executedActions,
+        unsupportedOps,
+        unsupportedDetails,
+        partial,
+        partialReason,
+        recordedDurationMs,
+        replayedDurationMs: totalElapsedMs,
+        recordedFrames,
+        playConfig,
+        timeline: {
+          originMs: round2(t0),
+          totalElapsedMs,
+          maxLatenessMs,
+          overlaps,
+          cancelled: aborted,
+          ...(aborted ? { cancelledAtMs: totalElapsedMs } : {}),
+          steps,
+        },
+      };
     }
-    const actions = Array.isArray(ep.actions) ? ep.actions : [];
-    if (ep.playing || actions.includes('play')) return replayPlay(Math.min(3000, Math.max(1200, Number(ep.durationMs) || 2000)));
-    if (actions.includes('slide')) return replaySlide({ param: 'len', dt: 700 });
-    if (actions.includes('wheel') || actions.includes('zoom')) return replayWheel({ op: actions.includes('zoom') ? 'zoom' : 'wheel', dx: 0, dy: 220, dt: 360 });
-    if (actions.includes('surface-drag')) return replayPointer({ op: 'surface-drag', x0: 0.3, y0: 0.5, x1: 0.7, y1: 0.4, dt: 400, flick: false });
-    if (actions.includes('paint') || actions.includes('drag')) return replayPointer({ op: actions.includes('paint') ? 'paint' : 'drag', x0: 0.3, y0: 0.5, x1: 0.72, y1: 0.45, dt: 420, flick: true });
-    return replayPlay(1500);
+
+    // Trace-free fallback: faithfully preserve recorded action or idle duration, NEVER coerce idle/unknown into Play or Pattern pan.
+    const actions = Array.isArray(ep.actions) ? ep.actions.map((a) => String(a).toLowerCase().trim()).filter(Boolean) : [];
+    const primary = String(ep.primaryAction || '').toLowerCase().trim();
+    const activeActions = actions.filter((a) => !IDLE_OPS.has(a));
+    const isExplicitIdle = !ep.playing && activeActions.length === 0 && (
+      IDLE_OPS.has(primary)
+      || (actions.length > 0 && actions.every((a) => IDLE_OPS.has(a)))
+      || (!primary && actions.length === 0)
+    );
+
+    let fallbackOp = null;
+    let fallbackRes = null;
+
+    if (isExplicitIdle) {
+      fallbackOp = primary || actions[0] || 'idle';
+      expectedActions.push(fallbackOp);
+      fallbackRes = await replayIdle(recordedDurationMs ?? 1500, fallbackOp, opts);
+    } else if (ep.playing || primary === 'play' || actions.includes('play')) {
+      fallbackOp = 'play';
+      expectedActions.push('play');
+      fallbackRes = await replayPlay(resolvePlaySpec(ep, null), opts);
+      if (fallbackRes.playConfig) playConfig = fallbackRes.playConfig;
+    } else if (primary === 'zoom-pinch' || actions.includes('zoom-pinch')) {
+      fallbackOp = 'zoom-pinch';
+      expectedActions.push('zoom-pinch');
+      const z0 = hasNum(ep.diagnostics?.zoomRange?.start) ? Number(ep.diagnostics.zoomRange.start) : (hasNum(ep.zoom) ? Number(ep.zoom) : 1);
+      const z1 = hasNum(ep.diagnostics?.zoomRange?.end) && Math.abs(Number(ep.diagnostics.zoomRange.end) - z0) > 1e-3
+        ? Number(ep.diagnostics.zoomRange.end)
+        : z0 * 1.5;
+      fallbackRes = await replayZoomPinch({ op: 'zoom-pinch', from: z0, to: z1, dt: recordedDurationMs ? Math.min(recordedDurationMs, 2000) : 320, x: 0.5, y: 0.5 });
+    } else if (primary === 'slide' || actions.includes('slide')) {
+      fallbackOp = 'slide';
+      expectedActions.push('slide');
+      fallbackRes = await replaySlide({ op: 'slide', param: 'len', dt: 700 });
+    } else if (primary === 'wheel' || primary === 'zoom' || actions.includes('wheel') || actions.includes('zoom')) {
+      fallbackOp = (primary === 'zoom' || actions.includes('zoom')) ? 'zoom' : 'wheel';
+      expectedActions.push(fallbackOp);
+      fallbackRes = await replayWheel({ op: fallbackOp, dx: 0, dy: fallbackOp === 'zoom' ? -120 : 220, dt: 360 });
+    } else if (primary === 'surface-drag' || primary === 'surface-turn' || actions.includes('surface-drag') || actions.includes('surface-turn')) {
+      fallbackOp = (primary === 'surface-turn' || actions.includes('surface-turn')) ? 'surface-turn' : 'surface-drag';
+      expectedActions.push(fallbackOp);
+      fallbackRes = await replayPointer({ op: fallbackOp, target: 'surface', x0: 0.3, y0: 0.5, x1: 0.7, y1: 0.4, dt: 400, flick: false });
+    } else if (primary === 'paint' || primary === 'drag' || actions.includes('paint') || actions.includes('drag')) {
+      fallbackOp = (primary === 'paint' || actions.includes('paint')) ? 'paint' : 'drag';
+      expectedActions.push(fallbackOp);
+      fallbackRes = await replayPointer({ op: fallbackOp, target: 'pattern', x0: 0.3, y0: 0.5, x1: 0.72, y1: 0.45, dt: 420, flick: true });
+    } else {
+      fallbackOp = primary || activeActions[0] || 'unknown';
+      expectedActions.push(fallbackOp);
+      fallbackRes = { ok: false, unsupported: true, reason: `unsupported op: ${fallbackOp}`, op: fallbackOp };
+    }
+
+    const totalElapsedMs = round2(clockNow() - t0);
+    if (fallbackRes?.capped) {
+      partial = true;
+      partialReason = fallbackRes.partialReason || partialReason;
+    }
+    if (aborted && recordedDurationMs !== null && totalElapsedMs < recordedDurationMs) {
+      partial = true;
+      partialReason = partialReason || fallbackRes?.partialReason || `aborted at ${totalElapsedMs} ms (recorded ${recordedDurationMs} ms)`;
+    }
+    if (fallbackRes?.unsupported) {
+      recordUnsupported(fallbackOp, fallbackRes.reason || `unsupported op: ${fallbackOp}`, 0, fallbackRes.target || null, {
+        scheduledStartMs: 0,
+        actualStartMs: 0,
+        actualEndMs: totalElapsedMs,
+        latenessMs: 0,
+        overlapMs: 0,
+      });
+    } else if (fallbackRes?.cancelled || aborted) {
+      steps.push({ index: 0, op: fallbackOp, target: fallbackRes?.target || null, scheduledStartMs: 0, actualStartMs: 0, actualEndMs: totalElapsedMs, latenessMs: 0, overlapMs: 0, status: 'cancelled' });
+    } else {
+      executedActions.push(fallbackOp);
+      steps.push({ index: 0, op: fallbackOp, target: fallbackRes?.target || null, scheduledStartMs: 0, actualStartMs: 0, actualEndMs: totalElapsedMs, latenessMs: 0, overlapMs: 0, status: 'executed' });
+    }
+
+    return {
+      expectedActions,
+      executedActions,
+      unsupportedOps,
+      unsupportedDetails,
+      partial,
+      partialReason,
+      recordedDurationMs,
+      replayedDurationMs: totalElapsedMs,
+      recordedFrames,
+      playConfig,
+      timeline: {
+        originMs: round2(t0),
+        totalElapsedMs,
+        maxLatenessMs: 0,
+        overlaps,
+        cancelled: aborted,
+        ...(aborted ? { cancelledAtMs: totalElapsedMs } : {}),
+        steps,
+      },
+    };
   }
 
   const pauseSkipLogIfUnforced = (params) => {
@@ -339,8 +1002,10 @@ export function createReproRunner(deps = {}) {
       status = 'running'; updateBar();
       deps.resetMetrics?.();
       await nextRaf(); await nextRaf();
-      await executeTrace(ep);
-      if (!aborted) await sleep(Number.isFinite(opts.settleAfterMs) ? opts.settleAfterMs : 600);
+      const traceOutcome = await executeTrace(ep, opts);
+      if (!aborted && traceOutcome.unsupportedOps.length === 0) {
+        await sleep(Number.isFinite(opts.settleAfterMs) ? opts.settleAfterMs : 600);
+      }
 
       const st = deps.getSync ? deps.getSync() : {};
       const lat = deps.getLatency ? deps.getLatency() : {};
@@ -353,19 +1018,46 @@ export function createReproRunner(deps = {}) {
         if (Number.isFinite(sm) && sm > maxShownLateMs) maxShownLateMs = sm;
       }
       const fps = Number.isFinite(st.fps) && st.fps > 0 ? +st.fps.toFixed(1) : (Number.isFinite(lat?.recentFps) ? +lat.recentFps.toFixed(1) : 0);
+      const finalStatus = aborted
+        ? 'aborted'
+        : (traceOutcome.unsupportedOps.length > 0 ? 'unsupported' : 'done');
+      const replayedFrames = Number(st.frames) || 0;
       const result = {
-        id: currentId, status: aborted ? 'aborted' : 'done', ts: Date.now(), original: extractOriginalStats(ep),
+        id: currentId,
+        status: finalStatus,
+        ...(traceOutcome.unsupportedOps.length > 0 ? {
+          missingOp: traceOutcome.unsupportedOps[0],
+          unsupportedOps: traceOutcome.unsupportedOps,
+          unsupportedDetails: traceOutcome.unsupportedDetails,
+        } : {}),
+        partial: traceOutcome.partial,
+        ...(traceOutcome.partialReason ? { partialReason: traceOutcome.partialReason } : {}),
+        parity: finalStatus === 'unsupported' ? 'unsupported' : (aborted ? 'aborted' : (traceOutcome.partial ? 'partial' : 'full')),
+        cancelled: aborted,
+        recordedDurationMs: traceOutcome.recordedDurationMs,
+        replayedDurationMs: traceOutcome.replayedDurationMs,
+        recordedFrames: traceOutcome.recordedFrames,
+        replayedFrames,
+        expectedActions: traceOutcome.expectedActions,
+        executedActions: traceOutcome.executedActions,
+        ...(traceOutcome.playConfig ? { play: traceOutcome.playConfig } : {}),
+        timeline: traceOutcome.timeline,
+        ts: Date.now(),
+        original: extractOriginalStats(ep),
         replay: {
           // (skipRuns: runs of late frames, what an episode of a build before Sat 12 Dec 2026 has as its skips)
-          skips: Number(st.skips) || 0, ...(Number.isFinite(st.skipRuns) ? { skipRuns: st.skipRuns } : {}), frames: Number(st.frames) || 0, fps, hz: Math.round(Number(st.clockHz || st.displayHz || 0)), by: st.by || '',
+          skips: Number(st.skips) || 0, ...(Number.isFinite(st.skipRuns) ? { skipRuns: st.skipRuns } : {}), frames: replayedFrames, fps, hz: Math.round(Number(st.clockHz || st.displayHz || 0)), by: st.by || '',
           handoverUsualMs: typeof st.handoverMs === 'object' && st.handoverMs !== null ? round2(st.handoverMs.usual ?? 0) : 0,
           handoverMaxMs: round2(maxHandoverMs), frameWorkUsualMs: round2(st.usualMs ?? 0), frameWorkMaxMs: round2(st.worstMs ?? 0),
           intervalP95Ms: round2(lat?.p95Ms || 0), intervalWorstMs: round2(lat?.worstMs || 0), maxShownLateMs: round2(maxShownLateMs),
           slowFrames: Array.isArray(st.slowFrames) ? st.slowFrames.length : (Number(st.slowFrames) || 0), topStages: summarizeStages(perfSum),
         },
       };
-      lastResult = result; status = aborted ? 'ready' : 'done'; running = false; updateBar();
-      if (looping && !aborted) {
+      lastResult = result;
+      status = aborted ? 'ready' : (finalStatus === 'unsupported' ? 'unsupported' : 'done');
+      running = false;
+      updateBar();
+      if (looping && !aborted && finalStatus === 'done') {
         loopTimer = setTimer(() => { loopTimer = null; if (looping && !running && currentEpisode) run(currentEpisode); }, 700);
         if (loopTimer && typeof loopTimer.unref === 'function') loopTimer.unref();
       }
@@ -380,6 +1072,8 @@ export function createReproRunner(deps = {}) {
     aborted = true; running = false;
     if (initTimer !== null) { clearTimer(initTimer); initTimer = null; }
     if (loopTimer !== null) { clearTimer(loopTimer); loopTimer = null; }
+    cancelPendingWaits();
+    if (typeof deps.goOn === 'function') try { deps.goOn(false); } catch { /* ignore */ }
     if (typeof deps.setPlay === 'function') try { deps.setPlay(false); } catch { /* ignore */ }
     updateBar();
   }

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// repro-episode.mjs — fetch a logged telemetry episode and replay it in Chrome via Playwright.
+// repro-episode.mjs — fetch a logged telemetry episode (or local sanitized fixture) and replay it in Chrome via Playwright.
 //
 // Usage:
-//   node tools/repro-episode.mjs <episodeId> [--api https://fn-telemetry.mathornament.workers.dev] [--url <pageUrl>] [--live] [--headed] [--runs 1]
+//   node tools/repro-episode.mjs <episodeId> [--api https://fn-telemetry.mathornament.workers.dev] [--url <pageUrl>] [--live] [--headed] [--runs 1] [--max-duration <ms>] [--fixture <path>] [--save-fixture <path>] [--json]
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -10,15 +10,49 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 
-if (process.env.NODE_TEST_CONTEXT) process.exit(0);
-
 const here = path.dirname(fileURLToPath(import.meta.url));
 const docsDir = path.join(here, '..', 'docs');
 const DEFAULT_API = 'https://fn-telemetry.mathornament.workers.dev';
 const LIVE_CUT_URL = 'https://yaroslavvb.github.io/orbiflow/';
 
-function parseArgs(argv) {
-  const out = { episodeId: '', api: DEFAULT_API, url: '', live: false, headed: false, runs: 1 };
+const PII_KEYS = new Set([
+  'ip', 'iphash', 'clientip', 'remoteaddr', 'remoteip', 'cfip',
+  'geo', 'location', 'city', 'region', 'country', 'colo', 'asn', 'asorganization',
+  'lat', 'lon', 'latitude', 'longitude', 'postal', 'postalcode', 'timezone',
+  'deviceid', 'devid', 'sessionid', 'sess', 'userid', 'owner', 'email',
+  'devicename', 'customname', 'devicelabel', 'autoname', 'hostname', 'serial', 'udid',
+]);
+
+/** Strip personal identifiers, network addresses, and locations from an episode record or fixture. */
+export function sanitizeEpisodeFixture(ep) {
+  if (!ep || typeof ep !== 'object') return ep;
+  const scrub = (val, depth = 0) => {
+    if (depth > 8 || val === null || val === undefined) return val;
+    if (Array.isArray(val)) return val.map((item) => scrub(item, depth + 1));
+    if (typeof val !== 'object') return val;
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (PII_KEYS.has(k.toLowerCase())) continue;
+      out[k] = scrub(v, depth + 1);
+    }
+    return out;
+  };
+  return scrub(ep, 0);
+}
+
+export function parseArgs(argv) {
+  const out = {
+    episodeId: '',
+    api: DEFAULT_API,
+    url: '',
+    live: false,
+    headed: false,
+    runs: 1,
+    maxDurationMs: null,
+    fixture: '',
+    saveFixture: '',
+    json: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--api') out.api = (argv[++i] || DEFAULT_API).replace(/\/+$/, '');
@@ -26,8 +60,14 @@ function parseArgs(argv) {
     else if (a === '--live') out.live = true;
     else if (a === '--headed') out.headed = true;
     else if (a === '--runs') out.runs = Math.max(1, parseInt(argv[++i] || '1', 10) || 1);
+    else if (a === '--max-duration') {
+      const n = Number(argv[++i]);
+      out.maxDurationMs = Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+    } else if (a === '--fixture') out.fixture = argv[++i] || '';
+    else if (a === '--save-fixture') out.saveFixture = argv[++i] || '';
+    else if (a === '--json') out.json = true;
     else if (a === '-h' || a === '--help') {
-      console.log('Usage: node tools/repro-episode.mjs <episodeId> [--api URL] [--url PAGE_URL] [--live] [--headed] [--runs N]');
+      console.log('Usage: node tools/repro-episode.mjs <episodeId> [--api URL] [--url PAGE_URL] [--live] [--headed] [--runs N] [--max-duration MS] [--fixture FILE] [--save-fixture FILE] [--json]');
       process.exit(0);
     } else if (!a.startsWith('-') && !out.episodeId) {
       out.episodeId = a;
@@ -68,58 +108,130 @@ function startStaticServer(rootDir) {
   });
 }
 
-function buildTargetUrl(baseUrl, ep, episodeId, api) {
-  const cleanBase = baseUrl.split('#')[0];
-  let hash = String(ep.startUrlHash || ep.url || '').replace(/^#/, '');
+export function buildTargetUrl(baseUrl, ep, episodeId, api, { reproAuto = true } = {}) {
+  const cleanBase = String(baseUrl || '').split('#')[0];
+  let hash = String(ep?.startUrlHash || ep?.urlHash || ep?.url || '').replace(/^#/, '');
   const keptParts = hash
     .split('&')
-    .filter((p) => p && !/^repro=/i.test(p) && !/^api=/i.test(p));
+    .filter((p) => p && !/^repro=/i.test(p) && !/^api=/i.test(p) && !/^reproAuto=/i.test(p));
   if (keptParts.length === 0) {
-    if (ep.sig) keptParts.push(`k=${encodeURIComponent(ep.sig)}`);
-    if (ep.print) keptParts.push(`print=${encodeURIComponent(ep.print)}`);
-    if (ep.chart) keptParts.push(`chart=${encodeURIComponent(ep.chart)}`);
+    if (ep?.sig) keptParts.push(`k=${encodeURIComponent(ep.sig)}`);
+    if (ep?.print) keptParts.push(`print=${encodeURIComponent(ep.print)}`);
+    if (ep?.chart) keptParts.push(`chart=${encodeURIComponent(ep.chart)}`);
   }
-  keptParts.push(`repro=${encodeURIComponent(episodeId)}`);
-  keptParts.push(`api=${encodeURIComponent(api)}`);
+  const hasRate = keptParts.some((p) => /^rate=/i.test(p));
+  const epRate = ep?.rate ?? ep?.playRate ?? ep?.diagnostics?.play?.rate ?? ep?.diagnostics?.ui?.rate;
+  if (!hasRate && epRate != null && Number.isFinite(Number(epRate)) && Number(epRate) !== 0 && Number(epRate) !== 1) {
+    keptParts.push(`rate=${encodeURIComponent(String(epRate))}`);
+  }
+  const hasDir = keptParts.some((p) => /^dir=/i.test(p));
+  const epDir = ep?.dir ?? ep?.dirDeg ?? ep?.diagnostics?.play?.dirDeg;
+  if (!hasDir && epDir != null && Number.isFinite(Number(epDir))) {
+    keptParts.push(`dir=${encodeURIComponent(String(epDir))}`);
+  }
+  if (episodeId) keptParts.push(`repro=${encodeURIComponent(episodeId)}`);
+  if (api) keptParts.push(`api=${encodeURIComponent(api)}`);
+  if (!reproAuto) keptParts.push('reproAuto=0');
   return `${cleanBase}#${keptParts.join('&')}`;
 }
 
-function printResult(runIdx, totalRuns, ep, res) {
-  const o = res.original || {};
-  const r = res.replay || {};
-  const label = totalRuns > 1 ? `Run ${runIdx}/${totalRuns}` : 'Result';
-  console.log(`\n=== ${label} (episode #${res.id || '?'}) ===`);
-  console.log(`View:     ${ep.sig || '?'} · ${ep.print || '?'} · ${ep.chart || '?'}${ep.mode ? ` (${ep.mode})` : ''}`);
-  if (ep.device) {
-    console.log(`Orig Dev: ${ep.device.autoName || ep.device.model || ep.device.os || ep.device.deviceClass || '?'} (${ep.device.vp || ''} @${ep.device.dpr || 1}x)`);
+export function computeReplayTimeoutMs(ep, maxDurationMs = null) {
+  let targetMs = 2000;
+  if (Number.isFinite(Number(ep?.durationMs)) && Number(ep.durationMs) > 0) {
+    targetMs = Number(ep.durationMs);
+  } else if (Number.isFinite(Number(ep?.frames)) && Number(ep.frames) > 0) {
+    const hz = Number(ep?.drawHz || ep?.hz) || 60;
+    targetMs = (Number(ep.frames) / hz) * 1000;
   }
-  console.log(`Original: ${o.skips ?? 0} skips in ${o.frames ?? 0} frames | ${o.fps ?? 0} fps @ ${o.hz ?? 0} Hz | handover ${o.handoverUsualMs ?? 0}/${o.handoverMaxMs ?? 0} ms | work ${o.frameWorkMaxMs ?? 0} ms | shownLate ${o.maxShownLateMs ?? 0} ms`);
-  console.log(`Replay:   ${r.skips ?? 0} skips${Number.isFinite(r.skipRuns) ? ` (${r.skipRuns} by the count of the builds before Sat 12 Dec 2026)` : ''} in ${r.frames ?? 0} frames | ${r.fps ?? 0} fps @ ${r.hz ?? 0} Hz | handover ${r.handoverUsualMs ?? 0}/${r.handoverMaxMs ?? 0} ms | work ${r.frameWorkMaxMs ?? 0} ms | int p95/worst ${r.intervalP95Ms ?? 0}/${r.intervalWorstMs ?? 0} ms`);
+  if (Number.isFinite(Number(maxDurationMs)) && Number(maxDurationMs) > 0) {
+    targetMs = Math.min(targetMs, Number(maxDurationMs));
+  }
+  return Math.max(45000, Math.round(targetMs + 30000));
+}
+
+function formatSanitizedDevice(ep) {
+  const d = ep?.device && typeof ep.device === 'object' ? ep.device : null;
+  if (!d) return '';
+  const desc = [d.deviceClass || d.formFactor, d.os, d.browser, d.gpuLabel].filter(Boolean).join(' · ') || 'unknown';
+  const vp = d.vp || '';
+  const dpr = d.dpr || 1;
+  return `${desc}${vp ? ` (${vp} @${dpr}x)` : ''}`;
+}
+
+export function formatReproReport(runIdx, totalRuns, ep, res, { replayBuildId = null } = {}) {
+  const o = res?.original || {};
+  const r = res?.replay || {};
+  const lines = [];
+  const label = totalRuns > 1 ? `Run ${runIdx}/${totalRuns}` : 'Result';
+  const statusTag = res?.status ? ` [${res.status}${res.parity ? `/${res.parity}` : ''}]` : '';
+  lines.push(`\n=== ${label} (episode #${res?.id || ep?.id || '?'})${statusTag} ===`);
+  const origBuild = ep?.buildId || o.buildId || '?';
+  const repBuild = replayBuildId || res?.replayBuildId || '?';
+  const buildMismatch = origBuild !== '?' && repBuild !== '?' && origBuild !== repBuild;
+  lines.push(`Build:    orig=${origBuild} · replay=${repBuild}${buildMismatch ? '  [BUILD MISMATCH — evidence gap]' : ''}`);
+  lines.push(`View:     ${ep?.sig || o.sig || '?'} · ${ep?.print || o.print || '?'} · ${ep?.chart || o.chart || '?'}${ep?.mode ? ` (${ep.mode})` : ''}`);
+  const expected = Array.isArray(res?.expectedActions) && res.expectedActions.length
+    ? res.expectedActions.join(', ')
+    : (ep?.primaryAction || (Array.isArray(ep?.actions) && ep.actions.length ? ep.actions.join(', ') : 'idle'));
+  const executed = Array.isArray(res?.executedActions) && res.executedActions.length
+    ? res.executedActions.join(', ')
+    : '(none)';
+  lines.push(`Action:   primary=${ep?.primaryAction || o.primaryAction || '?'} · expected=[${expected}] · executed=[${executed}]`);
+  const devStr = formatSanitizedDevice(ep);
+  if (devStr) lines.push(`Orig Dev: ${devStr}`);
+  const origDur = res?.recordedDurationMs ?? o.durationMs ?? ep?.durationMs ?? null;
+  const repDur = res?.replayedDurationMs ?? null;
+  const origFrames = res?.recordedFrames ?? o.frames ?? ep?.frames ?? 0;
+  const repFrames = res?.replayedFrames ?? r.frames ?? 0;
+  lines.push(`Original: ${o.skips ?? 0} skips in ${origFrames} frames${origDur != null ? ` (${origDur} ms)` : ''} | ${o.fps ?? 0} fps @ ${o.hz ?? 0} Hz | handover ${o.handoverUsualMs ?? 0}/${o.handoverMaxMs ?? 0} ms | work ${o.frameWorkMaxMs ?? 0} ms | shownLate ${o.maxShownLateMs ?? 0} ms`);
+  lines.push(`Replay:   ${r.skips ?? 0} skips${Number.isFinite(r.skipRuns) ? ` (${r.skipRuns} by the count of the builds before Sat 12 Dec 2026)` : ''} in ${repFrames} frames${repDur != null ? ` (${repDur} ms)` : ''} | ${r.fps ?? 0} fps @ ${r.hz ?? 0} Hz | handover ${r.handoverUsualMs ?? 0}/${r.handoverMaxMs ?? 0} ms | work ${r.frameWorkMaxMs ?? 0} ms | int p95/worst ${r.intervalP95Ms ?? 0}/${r.intervalWorstMs ?? 0} ms`);
+  if (res?.status === 'unsupported') {
+    lines.push(`UNSUPPORTED: missingOp=${res.missingOp || '?'} (${(res.unsupportedOps || []).join(', ')}) — evidence gap, does NOT pass`);
+  }
+  if (res?.partial) {
+    lines.push(`PARTIAL REPLAY: replayed ${repDur ?? '?'} ms (${repFrames} frames) of recorded ${origDur ?? '?'} ms (${origFrames} frames) — ${res.partialReason || 'shortened'} (does NOT clear device report)`);
+  }
   if (Array.isArray(r.topStages) && r.topStages.length > 0) {
-    console.log('Top perf stages:');
+    lines.push('Top perf stages:');
     for (const s of r.topStages) {
-      console.log(`  - ${s.name.padEnd(20)} mean=${s.meanMs.toFixed(2)} ms  p95=${s.p95Ms.toFixed(2)} ms  max=${s.maxMs.toFixed(2)} ms`);
+      lines.push(`  - ${s.name.padEnd(20)} mean=${s.meanMs.toFixed(2)} ms  p95=${s.p95Ms.toFixed(2)} ms  max=${s.maxMs.toFixed(2)} ms`);
     }
   }
+  return lines.join('\n');
+}
+
+function printResult(runIdx, totalRuns, ep, res, meta) {
+  console.log(formatReproReport(runIdx, totalRuns, ep, res, meta));
 }
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  if (!opts.episodeId) {
-    console.error('Error: missing <episodeId>. Usage: node tools/repro-episode.mjs <episodeId> [--api URL] [--url PAGE_URL] [--live] [--headed] [--runs N]');
+  if (!opts.episodeId && !opts.fixture) {
+    console.error('Error: missing <episodeId> or --fixture <path>. Usage: node tools/repro-episode.mjs <episodeId> [--api URL] [--url PAGE_URL] [--live] [--headed] [--runs N] [--max-duration MS] [--fixture FILE] [--save-fixture FILE] [--json]');
     process.exit(1);
   }
 
-  const epRes = await fetch(`${opts.api}/api/episodes/${encodeURIComponent(opts.episodeId)}`);
-  if (!epRes.ok) {
-    console.error(`Failed to fetch episode ${opts.episodeId} from ${opts.api}: HTTP ${epRes.status}`);
+  let rawEp = null;
+  if (opts.fixture) {
+    const rawJson = JSON.parse(fs.readFileSync(path.resolve(opts.fixture), 'utf8'));
+    rawEp = (rawJson && rawJson.episode) || rawJson;
+  } else {
+    const epRes = await fetch(`${opts.api}/api/episodes/${encodeURIComponent(opts.episodeId)}`);
+    if (!epRes.ok) {
+      console.error(`Failed to fetch episode ${opts.episodeId} from ${opts.api}: HTTP ${epRes.status}`);
+      process.exit(1);
+    }
+    const epJson = await epRes.json();
+    rawEp = (epJson && epJson.episode) || epJson;
+  }
+  if (!rawEp || typeof rawEp !== 'object') {
+    console.error('Invalid episode JSON');
     process.exit(1);
   }
-  const epJson = await epRes.json();
-  const ep = (epJson && epJson.episode) || epJson;
-  if (!ep || typeof ep !== 'object') {
-    console.error('Invalid episode JSON returned by API');
-    process.exit(1);
+  const ep = sanitizeEpisodeFixture(rawEp);
+  if (opts.saveFixture) {
+    fs.mkdirSync(path.dirname(path.resolve(opts.saveFixture)), { recursive: true });
+    fs.writeFileSync(path.resolve(opts.saveFixture), JSON.stringify(ep, null, 2));
   }
 
   const { chromium } = await loadPlaywright();
@@ -139,8 +251,9 @@ async function main() {
     }
   }
 
-  const targetUrl = buildTargetUrl(pageBaseUrl, ep, opts.episodeId, opts.api);
-  console.log(`Opening ${targetUrl}`);
+  const epIdLabel = opts.episodeId || String(ep.id ?? 'fixture');
+  const targetUrl = buildTargetUrl(pageBaseUrl, ep, epIdLabel, opts.api, { reproAuto: false });
+  if (!opts.json) console.log(`Opening ${targetUrl}`);
 
   const browser = await chromium.launch({
     executablePath: resolveChromeBin(),
@@ -148,37 +261,58 @@ async function main() {
     args: ['--use-gl=angle', '--use-angle=metal', '--enable-webgl', '--ignore-gpu-blocklist'],
   });
 
+  const runResults = [];
+  let hadGapOrError = false;
   try {
     const vpParts = ep.device && typeof ep.device.vp === 'string' ? ep.device.vp.split('x').map(Number) : [];
     const viewport = (vpParts[0] >= 320 && vpParts[1] >= 320)
       ? { width: Math.min(1600, vpParts[0]), height: Math.min(1200, vpParts[1]) }
       : { width: 1280, height: 860 };
 
-    const ctx = await browser.newContext({ viewport });
+    const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
+    // Intercept outbound telemetry posts so local/CI replays never pollute the collector store.
+    await ctx.route('**/api/ingest*', (route) => route.fulfill({ status: 204, body: '' }));
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
     await page.goto(targetUrl, { waitUntil: 'load' });
+    const timeoutMs = computeReplayTimeoutMs(ep, opts.maxDurationMs);
     await page.waitForFunction(
-      () => {
-        const res = window.orbiflow && window.orbiflow.repro && window.orbiflow.repro.lastResult();
-        return res && (res.status === 'done' || res.status === 'error');
-      },
+      () => !!(window.orbiflow && window.orbiflow.repro && typeof window.orbiflow.repro.run === 'function'),
       null,
-      { timeout: 45000 },
+      { timeout: 20000 },
     );
 
-    const firstRes = await page.evaluate(() => window.orbiflow.repro.lastResult());
-    printResult(1, opts.runs, ep, firstRes);
+    const replayBuildId = await page.evaluate(() => (
+      window.orbiflow?.build?.id
+      || window.orbiflow?.state?.()?.buildId
+      || document.querySelector('meta[name="orbiflow-build"]')?.content
+      || null
+    ));
+    const runOpts = opts.maxDurationMs ? { maxDurationMs: opts.maxDurationMs } : {};
 
-    for (let i = 2; i <= opts.runs; i++) {
-      const nextRes = await page.evaluate((episode) => window.orbiflow.repro.run(episode), ep);
-      printResult(i, opts.runs, ep, nextRes);
+    for (let i = 1; i <= opts.runs; i++) {
+      const res = await Promise.race([
+        page.evaluate(({ episode, runOpts: ro }) => window.orbiflow.repro.run(episode, ro), { episode: ep, runOpts }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error(`Replay timed out after ${timeoutMs} ms`)), timeoutMs)),
+      ]);
+      const annotated = { ...res, replayBuildId };
+      runResults.push(annotated);
+      if (res?.status === 'unsupported' || res?.status === 'error') hadGapOrError = true;
+      if (!opts.json) printResult(i, opts.runs, ep, annotated, { replayBuildId });
     }
 
-    if (errors.length) {
+    if (opts.json) {
+      console.log(JSON.stringify({
+        episodeId: epIdLabel,
+        replayBuildId,
+        originalBuildId: ep.buildId || null,
+        runs: runResults,
+        errors,
+      }, null, 2));
+    } else if (errors.length) {
       console.warn(`\nPage errors (${errors.length}):`);
       for (const err of errors) console.warn(`  ! ${err}`);
     }
@@ -189,9 +323,13 @@ async function main() {
       await new Promise((resolve) => srv.server.close(resolve));
     }
   }
+  if (hadGapOrError) process.exit(2);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain && !process.env.NODE_TEST_CONTEXT) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

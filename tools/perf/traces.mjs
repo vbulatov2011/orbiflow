@@ -1221,24 +1221,298 @@ export function episodeHashFromRecord(ep) {
   return parts.join('&');
 }
 
-const isAttendedHotspot = (ep) => {
+const IDLE_HOTSPOT_ACTIONS = new Set(['idle', 'rest', 'ambient', 'view', 'load']);
+const AMBIENT_PRINTS = new Set(['jets', 'fluid', 'waves', 'clocks', 'geodesics']);
+
+const hasFiniteNum = (v) => v !== null && v !== undefined && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
+
+function readHashParam(hash, name) {
+  if (!hash || typeof hash !== 'string') return null;
+  const clean = hash.replace(/^#/, '');
+  for (const part of clean.split('&')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    let k = part.slice(0, eq);
+    try { k = decodeURIComponent(k); } catch {}
+    if (k !== name) continue;
+    const raw = part.slice(eq + 1);
+    try { return decodeURIComponent(raw).trim(); } catch { return raw.trim(); }
+  }
+  return null;
+}
+
+function normalizeDeviceClass(ep) {
+  const direct = String(ep?.device?.deviceClass || ep?.device?.formFactor || ep?.deviceClass || '').toLowerCase().trim();
+  if (direct) return direct;
+  const hint = String(ep?.device?.os || ep?.device?.model || ep?.deviceLabel || ep?.deviceName || '').toLowerCase();
+  if (/ipad|tablet/.test(hint)) return 'tablet';
+  if (/iphone|pixel|android|phone|mobile/.test(hint)) return 'phone';
+  if (/mac|windows|linux|desktop|chromeos/.test(hint)) return 'desktop';
+  return 'any';
+}
+
+function extractMotionSettings(ep, hash) {
+  const parts = [];
+  const rateRaw = ep?.rate ?? ep?.playRate ?? ep?.diagnostics?.play?.rate ?? ep?.diagnostics?.ui?.rate ?? readHashParam(hash, 'rate');
+  if (hasFiniteNum(rateRaw) && Number(rateRaw) !== 0 && Number(rateRaw) !== 1) parts.push(`rate=${Number(rateRaw)}`);
+  const dirRaw = ep?.dir ?? ep?.dirDeg ?? ep?.diagnostics?.play?.dirDeg ?? readHashParam(hash, 'dir');
+  if (hasFiniteNum(dirRaw)) parts.push(`dir=${Math.round(Number(dirRaw))}`);
+  const drawHzRaw = ep?.drawHz ?? ep?.diagnostics?.drawHz ?? ep?.motionRate ?? readHashParam(hash, 'drawHz');
+  if (hasFiniteNum(drawHzRaw) && Number(drawHzRaw) > 0) parts.push(`drawHz=${Math.round(Number(drawHzRaw))}`);
+  const targetRateRaw = ep?.targetRate ?? ep?.motion?.rate;
+  if (targetRateRaw) parts.push(`targetRate=${String(targetRateRaw).toLowerCase()}`);
+  const blurRaw = ep?.blur ?? ep?.motion?.blur ?? readHashParam(hash, 'blur');
+  if (blurRaw != null && blurRaw !== '') parts.push(`blur=${String(blurRaw).toLowerCase()}`);
+  const viscRaw = ep?.visc ?? ep?.diagnostics?.ui?.visc ?? readHashParam(hash, 'visc');
+  if (hasFiniteNum(viscRaw)) parts.push(`visc=${Number(viscRaw)}`);
+  return parts.length ? parts.join(';') : 'default';
+}
+
+function inferPrimaryTarget(ep, hash, actionSeqList) {
+  if (ep?.target) return String(ep.target).toLowerCase().trim();
+  if (Array.isArray(ep?.trace) && ep.trace.length > 0) {
+    const t = ep.trace.find((s) => s?.target)?.target;
+    if (t) return String(t).toLowerCase().trim();
+  }
+  const tab = String(ep?.tab || ep?.diagnostics?.ui?.mainTab || readHashParam(hash, 'tab') || '').toLowerCase();
+  if (tab === 'surface') return 'surface';
+  if (actionSeqList.some((a) => a === 'surface-drag' || a === 'surface-turn')) return 'surface';
+  if (actionSeqList.length > 0 && actionSeqList.every((a) => a === 'slide')) return 'cards';
+  if (actionSeqList.length > 0 && actionSeqList.every((a) => IDLE_HOTSPOT_ACTIONS.has(a))) return 'page';
+  return 'pattern';
+}
+
+function extractActionSequence(ep) {
+  if (Array.isArray(ep?.trace) && ep.trace.length > 0) {
+    const seq = ep.trace
+      .filter((s) => s && s.op)
+      .map((s) => {
+        const op = String(s.op).toLowerCase().trim();
+        const tgt = s.target ? String(s.target).toLowerCase().trim() : '';
+        return tgt && tgt !== 'pattern' ? `${op}@${tgt}` : op;
+      });
+    if (seq.length) return seq;
+  }
+  if (Array.isArray(ep?.actions) && ep.actions.length > 0) {
+    const seq = ep.actions.map((a) => String(a).toLowerCase().trim()).filter(Boolean);
+    if (seq.length) return seq;
+  }
+  const primary = String(ep?.primaryAction || '').toLowerCase().trim();
+  if (primary) return [primary];
+  if (ep?.playing) return ['play'];
+  return ['idle'];
+}
+
+/**
+ * Compute a multi-dimensional experiment deduplication key:
+ * `(view/hash, action sequence, target, device class, motion settings)`.
+ */
+export function hotspotExperimentKey(ep, hashOverride = null) {
+  const hash = hashOverride != null ? String(hashOverride).replace(/^#/, '') : episodeHashFromRecord(ep);
+  const rawSeq = extractActionSequence(ep);
+  const normSeq = rawSeq.map((a) => a.split('@')[0]);
+  const target = inferPrimaryTarget(ep, hash, normSeq);
+  const deviceClass = normalizeDeviceClass(ep);
+  const motionSettings = extractMotionSettings(ep, hash);
+  return `${hash}|act:${rawSeq.join('>')}|tgt:${target}|dev:${deviceClass}|motion:${motionSettings}`;
+}
+
+const isAttendedHotspot = (ep, { includeIdle = false } = {}) => {
   if (!ep || typeof ep !== 'object') return false;
   if (ep.page && ep.page !== 'orbiflow') return false;
-  const act = String(ep.primaryAction || '').toLowerCase();
-  if (act === 'rest' || act === 'idle') return false;
+  const act = String(ep.primaryAction || '').toLowerCase().trim();
+  const print = String(ep.print || '').toLowerCase().trim();
+  const hasExplicitTrace = Array.isArray(ep.trace) && ep.trace.length > 0;
+  const hasExplicitActions = Array.isArray(ep.actions) && ep.actions.length > 0;
+  // Exclude bare unattended static `rest` rows by default (preserving QUEUE #7 attended filtering),
+  // while keeping `idle`/`ambient` hotspots and any `rest` row that is attended, ambient-print, traced, or requested via `includeIdle`.
+  if (act === 'rest' && !includeIdle && ep.attended !== true && !AMBIENT_PRINTS.has(print) && !hasExplicitTrace && !hasExplicitActions) {
+    return false;
+  }
   const skips = Number(ep.skips) || 0;
   const pops = Number(ep.pops) || 0;
   const ghostMax = Number(ep.ghostMax) || 0;
   return skips > 0 || pops > 0 || ghostMax >= 0.4;
 };
 
+function buildFaithfulHotspotActions(ep, hash, target, frames) {
+  const traceSteps = Array.isArray(ep?.trace) && ep.trace.length > 0 ? ep.trace.filter((s) => s && s.op) : null;
+  const expectedActions = [];
+  const executedActions = [];
+  const unsupportedOps = [];
+  const actions = [];
+  let tab = target === 'surface' ? 'surface' : 'pattern';
+  let dec = ep?.decomposing ? 1 : 0;
+
+  const rateRaw = ep?.rate ?? ep?.playRate ?? ep?.diagnostics?.play?.rate ?? ep?.diagnostics?.ui?.rate ?? readHashParam(hash, 'rate');
+  const rate = hasFiniteNum(rateRaw) && Number(rateRaw) !== 0 ? Number(rateRaw) : null;
+  const dirRaw = ep?.dir ?? ep?.dirDeg ?? ep?.diagnostics?.play?.dirDeg ?? readHashParam(hash, 'dir');
+  const dir = hasFiniteNum(dirRaw) ? Number(dirRaw) : null;
+  const startPhaseRaw = ep?.startPhase ?? ep?.playPhase ?? ep?.play?.done ?? ep?.diagnostics?.play?.done ?? readHashParam(hash, 'phase');
+  const startPhase = hasFiniteNum(startPhaseRaw) ? Number(startPhaseRaw) : null;
+
+  const translateSingle = (opRaw, step = null) => {
+    const op = String(opRaw || '').toLowerCase().trim();
+    if (!op) return;
+    expectedActions.push(op);
+    const stepTarget = String(step?.target || ((op === 'surface-drag' || op === 'surface-turn') ? 'surface' : target) || 'pattern').toLowerCase();
+
+    if (IDLE_HOTSPOT_ACTIONS.has(op)) {
+      executedActions.push(op);
+      return; // True idle: zero added motion!
+    }
+    if (op === 'play' || op === 'go') {
+      const sRate = hasFiniteNum(step?.rate) && Number(step.rate) !== 0 ? Number(step.rate) : rate;
+      const sSpeed = hasFiniteNum(step?.speed) && Number(step.speed) > 0 ? Number(step.speed) : (sRate !== null ? sRate : null);
+      const sDir = hasFiniteNum(step?.dir ?? step?.dirDeg) ? Number(step.dir ?? step.dirDeg) : dir;
+      const sPhase = hasFiniteNum(step?.startPhase ?? step?.phase) ? Number(step.startPhase ?? step.phase) : startPhase;
+      actions.push({
+        kind: 'play',
+        startFrame: step && hasFiniteNum(step.t) ? Math.max(0, Math.round((Number(step.t) / 1000) * 60)) : 0,
+        ...(sRate !== null ? { rate: sRate } : {}),
+        ...(sSpeed !== null ? { speed: sSpeed } : {}),
+        ...(sDir !== null ? { dir: sDir } : {}),
+        ...(sPhase !== null ? { startPhase: sPhase } : {}),
+      });
+      executedActions.push(op);
+      return;
+    }
+    if (op === 'surface-drag' || op === 'surface-turn') {
+      tab = 'surface';
+      const strokes = step
+        ? [{
+            startFrame: hasFiniteNum(step.t) ? Math.max(0, Math.round((Number(step.t) / 1000) * 60)) : 4,
+            endFrame: hasFiniteNum(step.t) && hasFiniteNum(step.dt)
+              ? Math.max(1, Math.round(((Number(step.t) + Number(step.dt)) / 1000) * 60))
+              : 24,
+            from: [hasFiniteNum(step.x0) ? Number(step.x0) : 0.34, hasFiniteNum(step.y0) ? Number(step.y0) : 0.56],
+            to: [hasFiniteNum(step.x1) ? Number(step.x1) : 0.68, hasFiniteNum(step.y1) ? Number(step.y1) : 0.36],
+            ease: step.flick ? 'linear' : 'smooth',
+            lift: true,
+          }]
+        : PAN_STROKES_2;
+      actions.push({ kind: 'pointer', target: 'surface', mode: 'turn', strokes });
+      executedActions.push(op);
+      return;
+    }
+    if (op === 'drag' || op === 'pan' || op === 'paint' || op === 'coast') {
+      const mode = op === 'paint' ? 'draw' : 'pan';
+      const strokes = step
+        ? [{
+            startFrame: hasFiniteNum(step.t) ? Math.max(0, Math.round((Number(step.t) / 1000) * 60)) : 4,
+            endFrame: hasFiniteNum(step.t) && hasFiniteNum(step.dt)
+              ? Math.max(1, Math.round(((Number(step.t) + Number(step.dt)) / 1000) * 60))
+              : 24,
+            from: [hasFiniteNum(step.x0) ? Number(step.x0) : 0.34, hasFiniteNum(step.y0) ? Number(step.y0) : 0.58],
+            to: [hasFiniteNum(step.x1) ? Number(step.x1) : 0.68, hasFiniteNum(step.y1) ? Number(step.y1) : 0.34],
+            ease: step.flick ? 'linear' : 'smooth',
+            lift: true,
+          }]
+        : (op === 'paint' ? FLUID_DRAW_STROKES : PAN_STROKES_2);
+      actions.push({ kind: 'pointer', target: stepTarget === 'surface' ? 'surface' : 'pattern', mode, strokes });
+      executedActions.push(op);
+      return;
+    }
+    if (op === 'wheel' || op === 'zoom') {
+      const hasDx = step && hasFiniteNum(step.dx);
+      const hasDy = step && hasFiniteNum(step.dy);
+      const dx = hasDx ? (Number(step.dx) === 0 ? 0 : Number(step.dx)) : 0;
+      const dy = hasDy ? (Number(step.dy) === 0 ? 0 : Number(step.dy)) : (hasDx ? 0 : (op === 'zoom' ? -120 : 180));
+      const deltaMode = step && hasFiniteNum(step.deltaMode) ? Math.max(0, Math.round(Number(step.deltaMode))) : 0;
+      const sf = step && hasFiniteNum(step.t) ? Math.max(0, Math.round((Number(step.t) / 1000) * 60)) : 4;
+      const dt = step && hasFiniteNum(step.dt) ? Math.max(0, Number(step.dt)) : 260;
+      const ef = Math.max(sf + 1, sf + Math.max(1, Math.round((dt / 1000) * 60)));
+      actions.push({
+        kind: 'wheel',
+        op,
+        target: stepTarget === 'surface' ? 'surface' : 'pattern',
+        dx,
+        dy,
+        deltaMode,
+        ctrlKey: step?.ctrlKey !== undefined ? !!step.ctrlKey : op === 'zoom',
+        shiftKey: !!step?.shiftKey,
+        altKey: !!step?.altKey,
+        metaKey: !!step?.metaKey,
+        x: step && hasFiniteNum(step.x) ? Number(step.x) : 0.5,
+        y: step && hasFiniteNum(step.y) ? Number(step.y) : 0.5,
+        startFrame: sf,
+        endFrame: Math.min(frames - 1, ef),
+      });
+      executedActions.push(op);
+      return;
+    }
+    if (op === 'zoom-pinch') {
+      const fromZ = step && hasFiniteNum(step.from) ? Number(step.from) : (hasFiniteNum(ep?.diagnostics?.zoomRange?.start) ? Number(ep.diagnostics.zoomRange.start) : 1);
+      const toZ = step && hasFiniteNum(step.to) ? Number(step.to) : (hasFiniteNum(ep?.diagnostics?.zoomRange?.end) ? Number(ep.diagnostics.zoomRange.end) : fromZ * 1.6);
+      const sf = step && hasFiniteNum(step.t) ? Math.max(0, Math.round((Number(step.t) / 1000) * 60)) : 4;
+      const dt = step && hasFiniteNum(step.dt) ? Math.max(0, Number(step.dt)) : 280;
+      const ef = Math.max(sf + 1, sf + Math.max(1, Math.round((dt / 1000) * 60)));
+      actions.push({
+        kind: 'zoom-pinch',
+        target: stepTarget === 'surface' ? 'surface' : 'pattern',
+        from: fromZ,
+        to: toZ,
+        scale: fromZ > 0 ? +(toZ / fromZ).toFixed(4) : 1.5,
+        x: step && hasFiniteNum(step.x) ? Number(step.x) : 0.5,
+        y: step && hasFiniteNum(step.y) ? Number(step.y) : 0.5,
+        startFrame: sf,
+        endFrame: Math.min(frames - 1, ef),
+      });
+      executedActions.push(op);
+      return;
+    }
+    if (op === 'slide') {
+      dec = 1;
+      const param = step?.param === 'tw' ? 'tw' : 'len';
+      const lo = step && hasFiniteNum(step.from) && hasFiniteNum(step.to) ? Math.min(Number(step.from), Number(step.to)) : (param === 'tw' ? -0.45 : 0.9);
+      const hi = step && hasFiniteNum(step.from) && hasFiniteNum(step.to) ? Math.max(Number(step.from), Number(step.to)) : (param === 'tw' ? 0.45 : 3.6);
+      const origin = step && hasFiniteNum(step.from) ? Number(step.from) : 0.5 * (lo + hi);
+      actions.push({
+        kind: 'slider',
+        selector: step?.cutId ? `#${param}${step.cutId}` : `#cards input[id^="${param}"]`,
+        lo,
+        hi: Math.abs(hi - lo) > 1e-4 ? hi : lo + 0.5,
+        origin,
+        cycles: 1.5,
+        startFrame: 0,
+        endFrame: Math.max(1, frames - 1),
+        wave: 'sin',
+      });
+      executedActions.push(op);
+      return;
+    }
+
+    // Genuinely unsupported action — NEVER silently replace with Pattern pan!
+    if (!unsupportedOps.includes(op)) unsupportedOps.push(op);
+  };
+
+  if (traceSteps) {
+    for (const step of traceSteps) translateSingle(step.op, step);
+  } else {
+    const seq = extractActionSequence(ep);
+    for (const act of seq) translateSingle(act, null);
+  }
+
+  return {
+    actions,
+    expectedActions,
+    executedActions,
+    unsupportedOps,
+    unsupported: unsupportedOps.length > 0,
+    unsupportedReason: unsupportedOps.length > 0 ? `unsupported action(s): ${unsupportedOps.join(', ')}` : null,
+    tab,
+    dec,
+  };
+}
+
 /**
  * Convert recent attended Orbiflow telemetry episodes (`?app=orbiflow`) into deduplicated trace specs,
- * sorted by severity (skips + pops + ghosting).
+ * sorted by severity (skips + pops + ghosting). Deduplicates by `(view/hash, action sequence, target,
+ * device class, motion settings)` and preserves recorded actions faithfully without substituting Pattern pan.
  */
-export function buildAttendedHotspotTraces(episodes, { limit = 6 } = {}) {
+export function buildAttendedHotspotTraces(episodes, { limit = 6, includeIdle = false, maxFrames = null } = {}) {
   const ranked = (episodes || [])
-    .filter(isAttendedHotspot)
+    .filter((ep) => isAttendedHotspot(ep, { includeIdle }))
     .map((ep) => ({
       ep,
       hash: episodeHashFromRecord(ep),
@@ -1247,35 +1521,79 @@ export function buildAttendedHotspotTraces(episodes, { limit = 6 } = {}) {
     .filter((x) => x.hash && x.hash.includes('k='))
     .sort((a, b) => b.score - a.score);
 
-  const seenHash = new Set();
+  const seenKey = new Set();
   const out = [];
   for (const { ep, hash } of ranked) {
-    if (seenHash.has(hash)) continue;
-    seenHash.add(hash);
-    const act = String(ep.primaryAction || '').toLowerCase();
-    const isPlay = /play|go/.test(act);
+    const experimentKey = hotspotExperimentKey(ep, hash);
+    if (seenKey.has(experimentKey)) continue;
+    seenKey.add(experimentKey);
+
+    const rawSeq = extractActionSequence(ep);
+    const normSeq = rawSeq.map((a) => a.split('@')[0]);
+    const primaryAction = String(ep.primaryAction || normSeq[0] || 'idle').toLowerCase().trim();
+    const isPlay = primaryAction === 'play' || primaryAction === 'go' || normSeq.includes('play');
+    const isIdle = !isPlay && normSeq.every((a) => IDLE_HOTSPOT_ACTIONS.has(a));
+    const target = inferPrimaryTarget(ep, hash, normSeq);
+    const deviceClass = normalizeDeviceClass(ep);
+    const motionSettings = extractMotionSettings(ep, hash);
+
+    const hz = (hasFiniteNum(ep.drawHz) && Number(ep.drawHz) > 0) ? Number(ep.drawHz)
+      : ((hasFiniteNum(ep.hz) && Number(ep.hz) > 0) ? Number(ep.hz) : 60);
+    const recordedDurationMs = hasFiniteNum(ep.durationMs) && Number(ep.durationMs) > 0
+      ? Math.round(Number(ep.durationMs))
+      : (hasFiniteNum(ep.frames) && Number(ep.frames) > 0 ? Math.round((Number(ep.frames) / hz) * 1000) : null);
+    const recordedFrames = hasFiniteNum(ep.frames) && Number(ep.frames) > 0
+      ? Math.round(Number(ep.frames))
+      : (recordedDurationMs !== null ? Math.max(1, Math.round((recordedDurationMs / 1000) * hz)) : null);
+
+    const baseFrames = recordedFrames !== null ? recordedFrames : (isPlay ? 360 : 180);
+    const capFrames = hasFiniteNum(maxFrames) && Number(maxFrames) > 0 ? Math.round(Number(maxFrames)) : null;
+    const partial = capFrames !== null && baseFrames > capFrames;
+    const frames = partial ? capFrames : baseFrames;
+    const replayedDurationMs = Math.round((frames / hz) * 1000);
+
+    const built = buildFaithfulHotspotActions(ep, hash, target, frames);
     const chart = String(ep.chart || 'disc').toLowerCase();
     const print = String(ep.print || 'chain').toLowerCase();
     const sig = String(ep.sig || '3333');
-    const slug = `${sig}-${chart}-${print}-${out.length + 1}`.replace(/[^a-z0-9_-]+/gi, '_').toLowerCase();
+    const actTag = normSeq.join('-').replace(/[^a-z0-9_-]+/gi, '_').slice(0, 32) || 'idle';
+    const slug = `${sig}-${chart}-${print}-${actTag}-${out.length + 1}`.replace(/[^a-z0-9_-]+/gi, '_').toLowerCase();
+
+    const oracleFrames = frames <= 2 ? [0, Math.max(0, frames - 1)] : [0, Math.floor((frames - 1) / 2), frames - 1];
     out.push({
       id: `live-hotspot-${slug}`,
       priority: 1,
-      group: 'telemetry',
+      group: isIdle ? 'idle' : 'telemetry',
       liveHotspot: true,
       episodeId: ep.id ?? null,
-      device: ep.deviceLabel || ep.deviceName || '',
-      label: `Live hotspot ${sig} · ${chart} · ${print} (skips=${ep.skips || 0}, pops=${ep.pops || 0})`,
+      buildId: ep.buildId || null,
+      deviceClass,
+      motionSettings,
+      target,
+      primaryAction,
+      experimentKey,
+      status: built.unsupported ? 'unsupported' : 'ready',
+      unsupported: built.unsupported,
+      ...(built.unsupported ? { missingOp: built.unsupportedOps[0], unsupportedOps: built.unsupportedOps, unsupportedReason: built.unsupportedReason } : {}),
+      partial,
+      ...(partial ? { partialReason: `capped at ${capFrames} frames (recorded ${baseFrames} frames)` } : {}),
+      recordedDurationMs,
+      replayedDurationMs,
+      recordedFrames,
+      replayedFrames: frames,
+      expectedActions: built.expectedActions,
+      executedActions: built.executedActions,
+      label: `Live hotspot ${sig} · ${chart} · ${print} · ${primaryAction} (skips=${ep.skips || 0}, pops=${ep.pops || 0})`,
       sig,
       chart,
       print,
-      tab: 'pattern',
-      dec: 0,
+      tab: built.tab,
+      dec: built.dec,
       hash,
-      frames: isPlay ? 360 : 180,
+      frames,
       warmup: 60,
-      oracleFrames: [0, 90, 179],
-      actions: [isPlay ? { kind: 'play', startFrame: 0 } : { kind: 'pointer', target: 'pattern', mode: 'pan', strokes: PAN_STROKES_2 }],
+      oracleFrames,
+      actions: built.actions,
     });
     if (out.length >= limit) break;
   }
@@ -1290,6 +1608,8 @@ export async function fetchAttendedHotspots({
   api = DEFAULT_TELEMETRY_API,
   window = '24h',
   limit = 6,
+  includeIdle = false,
+  maxFrames = null,
   fetchFn = globalThis.fetch,
   timeoutMs = 3500,
 } = {}) {
@@ -1305,7 +1625,7 @@ export async function fetchAttendedHotspots({
     if (!res || !res.ok) return [];
     const data = await res.json();
     const rows = Array.isArray(data) ? data : (Array.isArray(data?.episodes) ? data.episodes : []);
-    return buildAttendedHotspotTraces(rows, { limit });
+    return buildAttendedHotspotTraces(rows, { limit, includeIdle, maxFrames });
   } catch {
     return [];
   } finally {

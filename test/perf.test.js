@@ -594,10 +594,17 @@ test('overnight/lab traces & eval-fleet cover zoomed views, 4x ghosting, 8x/16x 
   assert.equal(matchFleetSuite({ suite: 'overnight', telemetry: true }, 'lab'), true);
   assert.ok(selectFleetScenarios(cliQuick).every((s) => !s.long), '--no-long omits 30s/60s runs');
 
-  // Note episode #4 matches existing FLEET_SCENARIOS hash 'k=4*2&print=jets&z=2.28', so only unique #3 adds
+  // Episode #4 is a `drag` on 'k=4*2&print=jets&z=2.28' whereas FLEET_SCENARIOS only runs `play` on that hash,
+  // so both #3 and #4 are kept as distinct experiments; a same-hash+same-action (`play`) duplicate IS deduplicated.
   const extraScenarios = liveHotspotsToScenarios(fetched);
-  assert.equal(extraScenarios.length, 1);
+  assert.equal(extraScenarios.length, 2);
   assert.equal(extraScenarios[0].hash, 'k=*432&chart=globe&print=pebbles&z=1.9');
+  assert.equal(extraScenarios[1].hash, 'k=4*2&print=jets&z=2.28');
+  assert.equal(extraScenarios[1].act.kind, 'drag');
+  const dupPlay = liveHotspotsToScenarios([
+    { id: 5, page: 'orbiflow', sig: '4*2', chart: 'disc', print: 'jets', skips: 12, primaryAction: 'play', urlHash: 'k=4*2&print=jets&z=2.28' },
+  ]);
+  assert.equal(dupPlay.length, 0);
 });
 
 // ---- QUEUE #8: Device tools refuse locked or unknown devices with mocked device responses ----

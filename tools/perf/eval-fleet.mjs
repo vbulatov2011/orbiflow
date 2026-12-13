@@ -14,6 +14,7 @@
 //     [--headed] [--safari] [--device-label "M5 Max Chrome"] [--compact]
 //     [--vp 1280x960] [--filter <regex>] [--cdp-trace-dir /tmp/traces] [--out report.json]
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -22,7 +23,7 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from '../lib/playwright.mjs';
-import { DEFAULT_TELEMETRY_API, buildAttendedHotspotTraces, fetchAttendedHotspots } from './traces.mjs';
+import { DEFAULT_TELEMETRY_API, buildAttendedHotspotTraces, fetchAttendedHotspots, hotspotExperimentKey } from './traces.mjs';
 import { scrubText } from './privacy.mjs';
 import { extractBuildInfo } from './soj-schema.mjs';
 
@@ -331,21 +332,42 @@ async function measureBlankRafLagChrome(page, blankUrl) {
   };
 }
 
-async function waitForAppReady(evalFn, cold) {
+/** Browser eval adapter for Playwright Chrome: forwards optional argument cleanly (never drops `cold` or options). */
+function createChromeEvalAdapter(page) {
+  return (fn, arg) => (arg === undefined ? page.evaluate(fn) : page.evaluate(fn, arg));
+}
+
+/** Browser eval adapter for Safari WebDriver: forwards all arguments cleanly (never drops `cold` or options). */
+function createSafariEvalAdapter(safari) {
+  return (fn, ...args) => safari.evalSync(fn, ...args);
+}
+
+async function waitForAppReady(evalFn, coldOrOpts = false) {
+  const opts = (coldOrOpts && typeof coldOrOpts === 'object') ? coldOrOpts : { cold: !!coldOrOpts };
+  const isCold = !!opts.cold;
+  const coldWaitMs = Number.isFinite(Number(opts.settleColdMs)) ? Math.max(0, Number(opts.settleColdMs)) : 60;
+  const warmWaitMs = Number.isFinite(Number(opts.settleWarmMs)) ? Math.max(0, Number(opts.settleWarmMs)) : 700;
+  const readyTimeoutMs = Number.isFinite(Number(opts.readyTimeoutMs)) ? Math.max(100, Number(opts.readyTimeoutMs)) : 20000;
+
   const t0 = Date.now();
-  while (Date.now() - t0 < 20000) {
+  while (Date.now() - t0 < readyTimeoutMs) {
     const ready = await evalFn(() => !!(window.orbiflow && window.orbiflow.state && window.orbiflow.sync && window.orbiflow.fidelity && window.orbiflow.perf));
     if (ready) break;
     await sleep(60);
   }
-  await evalFn((isCold) => {
+  await evalFn((cfg) => {
+    const coldFlag = typeof cfg === 'object' && cfg !== null ? !!cfg.cold : !!cfg;
     if (window.orbiflow.skipLog && typeof window.orbiflow.skipLog.setPaused === 'function') {
       window.orbiflow.skipLog.setPaused(true);
     }
-    if (isCold && window.__evalObs) {
-      const fid0 = window.orbiflow.fidelity.get();
-      const anoms = (fid0 && Array.isArray(fid0.anomalies)) ? fid0.anomalies : [];
-      window.__evalObs.bootColdStartHitches = anoms.filter((a) => a && a.kind === 'cold-start-hitch').length;
+    if (window.__evalObs) {
+      if (coldFlag) {
+        const fid0 = window.orbiflow.fidelity.get();
+        const anoms = (fid0 && Array.isArray(fid0.anomalies)) ? fid0.anomalies : [];
+        window.__evalObs.bootColdStartHitches = anoms.filter((a) => a && a.kind === 'cold-start-hitch').length;
+      } else {
+        window.__evalObs.bootColdStartHitches = 0;
+      }
     }
     window.orbiflow.sync.reset();
     window.orbiflow.fidelity.reset();
@@ -353,13 +375,21 @@ async function waitForAppReady(evalFn, cold) {
     if (window.orbiflow.skipLog && typeof window.orbiflow.skipLog.flush === 'function') {
       try { window.orbiflow.skipLog.flush('manual'); } catch {}
     }
-  }, !!cold);
-  await sleep(cold ? 60 : 700);
-  await evalFn((isCold) => {
-    if (isCold && window.__evalObs) {
-      const fid1 = window.orbiflow.fidelity.get();
-      const anoms = (fid1 && Array.isArray(fid1.anomalies)) ? fid1.anomalies : [];
-      window.__evalObs.bootColdStartHitches += anoms.filter((a) => a && a.kind === 'cold-start-hitch').length;
+  }, { cold: isCold });
+  const settleMs = isCold ? coldWaitMs : warmWaitMs;
+  if (settleMs > 0) await sleep(settleMs);
+  await evalFn((cfg) => {
+    const coldFlag = typeof cfg === 'object' && cfg !== null ? !!cfg.cold : !!cfg;
+    if (window.__evalObs) {
+      if (coldFlag) {
+        const fid1 = window.orbiflow.fidelity.get();
+        const anoms = (fid1 && Array.isArray(fid1.anomalies)) ? fid1.anomalies : [];
+        window.__evalObs.bootColdStartHitches = (window.__evalObs.bootColdStartHitches || 0)
+          + anoms.filter((a) => a && a.kind === 'cold-start-hitch').length;
+      } else {
+        window.__evalObs.bootColdStartHitches = 0;
+      }
+      window.__evalObs.longTasks.length = 0;
     }
     window.orbiflow.sync.reset();
     window.orbiflow.fidelity.reset();
@@ -367,8 +397,7 @@ async function waitForAppReady(evalFn, cold) {
     if (window.orbiflow.skipLog && typeof window.orbiflow.skipLog.flush === 'function') {
       try { window.orbiflow.skipLog.flush('manual'); } catch {}
     }
-    if (window.__evalObs) { window.__evalObs.longTasks.length = 0; }
-  }, !!cold);
+  }, { cold: isCold });
 }
 
 async function performChromeAction(page, cdp, sc) {
@@ -397,7 +426,12 @@ async function performChromeAction(page, cdp, sc) {
   };
 
   if (a.kind === 'play') {
-    await page.evaluate((sp) => window.orbiflow.goOn(true, Infinity, sp || 0), a.speed || 0);
+    await page.evaluate((cfg) => {
+      if ((cfg.rate != null || cfg.dir != null) && window.orbiflow.path && typeof window.orbiflow.path.set === 'function') {
+        window.orbiflow.path.set({ ...(cfg.rate != null ? { rate: cfg.rate } : {}), ...(cfg.dir != null ? { dir: cfg.dir } : {}) });
+      }
+      window.orbiflow.goOn(true, Infinity, cfg.speed || 0);
+    }, { speed: a.speed || 0, rate: a.rate ?? null, dir: a.dir ?? null });
     await sleep(a.ms || 2500);
     await page.evaluate(() => window.orbiflow.goOn(false));
     await sleep(80);
@@ -577,6 +611,30 @@ async function performChromeAction(page, cdp, sc) {
     await sleep(450);
     await swipe(b, 0.64, 0.40, 0.34, 0.58, 16, 12);
     await sleep(450);
+  } else if (a.kind === 'wheel-exact') {
+    const b = await stageBox(a.target || '#stage2');
+    const mx = Math.round(b.x + b.w * (Number.isFinite(a.x) ? a.x : 0.5));
+    const my = Math.round(b.y + b.h * (Number.isFinite(a.y) ? a.y : 0.5));
+    const modifiers = (a.alt ? 1 : 0) | (a.ctrl ? 2 : 0) | (a.meta ? 4 : 0) | (a.shift ? 8 : 0);
+    const dx = Number.isFinite(a.dx) ? a.dx : 0;
+    const dy = Number.isFinite(a.dy) ? a.dy : 0;
+    const steps = Math.max(1, Math.round((Number.isFinite(a.ms) ? a.ms : 260) / 16.67));
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mx, y: my });
+    let sentDx = 0, sentDy = 0;
+    for (let i = 1; i <= steps; i++) {
+      const nextDx = dx === 0 ? 0 : (i === steps ? dx : dx * (i / steps));
+      const nextDy = dy === 0 ? 0 : (i === steps ? dy : dy * (i / steps));
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel', x: mx, y: my, deltaX: nextDx - sentDx, deltaY: nextDy - sentDy, modifiers,
+      });
+      sentDx = nextDx; sentDy = nextDy;
+      await sleep(16);
+    }
+    await sleep(250);
+  } else if (a.kind === 'idle') {
+    await sleep(Number.isFinite(a.ms) ? Math.max(0, a.ms) : 1500);
+  } else if (a.kind === 'unsupported') {
+    return { unsupported: true, missingOp: a.op || 'unknown' };
   }
 }
 
@@ -604,7 +662,12 @@ async function performSafariAction(safari, sc) {
   };
 
   if (a.kind === 'play') {
-    await safari.evalSync((sp) => window.orbiflow.goOn(true, Infinity, sp || 0), a.speed || 0);
+    await safari.evalSync((cfg) => {
+      if ((cfg.rate != null || cfg.dir != null) && window.orbiflow.path && typeof window.orbiflow.path.set === 'function') {
+        window.orbiflow.path.set({ ...(cfg.rate != null ? { rate: cfg.rate } : {}), ...(cfg.dir != null ? { dir: cfg.dir } : {}) });
+      }
+      window.orbiflow.goOn(true, Infinity, cfg.speed || 0);
+    }, { speed: a.speed || 0, rate: a.rate ?? null, dir: a.dir ?? null });
     await sleep(a.ms || 2500);
     await safari.evalSync(() => window.orbiflow.goOn(false));
     await sleep(80);
@@ -749,6 +812,26 @@ async function performSafariAction(safari, sc) {
     await sleep(450);
     await w3cDrag(b, 0.64, 0.40, 0.34, 0.58, 14);
     await sleep(400);
+  } else if (a.kind === 'wheel-exact') {
+    const b = await stageBox(a.target || '#stage2');
+    const mx = Math.round(b.x + b.w * (Number.isFinite(a.x) ? a.x : 0.5));
+    const my = Math.round(b.y + b.h * (Number.isFinite(a.y) ? a.y : 0.5));
+    const dx = Number.isFinite(a.dx) ? a.dx : 0;
+    const dy = Number.isFinite(a.dy) ? a.dy : 0;
+    const steps = Math.max(1, Math.round((Number.isFinite(a.ms) ? a.ms : 260) / 32));
+    let sentDx = 0, sentDy = 0;
+    for (let i = 1; i <= steps; i++) {
+      const nextDx = dx === 0 ? 0 : (i === steps ? dx : dx * (i / steps));
+      const nextDy = dy === 0 ? 0 : (i === steps ? dy : dy * (i / steps));
+      await safari.actions([{ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x: mx, y: my, deltaX: Math.round(nextDx - sentDx), deltaY: Math.round(nextDy - sentDy), duration: 16, origin: 'viewport' }] }]);
+      sentDx = nextDx; sentDy = nextDy;
+      await sleep(24);
+    }
+    await sleep(250);
+  } else if (a.kind === 'idle') {
+    await sleep(Number.isFinite(a.ms) ? Math.max(0, a.ms) : 1500);
+  } else if (a.kind === 'unsupported') {
+    return { unsupported: true, missingOp: a.op || 'unknown' };
   }
 }
 
@@ -830,7 +913,7 @@ async function collectState(evalFn) {
       slowN: (sync.slowFrames || []).length,
       slowNotes: (sync.slowFrames || []).slice(0, 4).map((x) => x.note || x.cause || ''),
       markFace: sync.mark ? sync.mark.face : '',
-      skipEvents: (sync.events || []).slice(0, 8),
+      skipEvents: (sync.events || []).slice(0, 64),
       pops: fid.pops || 0,
       popsByKind,
       popEvents: (fid.events || []).slice(0, 6),
@@ -896,17 +979,242 @@ function detectHostProfile(deviceLabel = '') {
   };
 }
 
-function summarizeCdpTrace(traceJson, skipEvents) {
-  const evs = Array.isArray(traceJson.traceEvents) ? traceJson.traceEvents : [];
-  const mainThread = evs.filter((e) => e.ph === 'X' && (e.dur || 0) >= 1500);
-  if (!mainThread.length) return [];
-  mainThread.sort((a, b) => (b.dur || 0) - (a.dur || 0));
-  return mainThread.slice(0, 10).map((e) => ({
-    name: e.name,
-    cat: e.cat,
-    durMs: round2((e.dur || 0) / 1000),
-    tsMs: round2((e.ts || 0) / 1000),
-  }));
+function extractSliceFrameId(ev) {
+  return ev?.args?.data?.frame ?? ev?.args?.frame ?? ev?.args?.frameId ?? null;
+}
+
+function extractSliceNavId(ev) {
+  return ev?.args?.data?.navigationId ?? ev?.args?.navigationId ?? null;
+}
+
+/**
+ * Align a CDP trace's microsecond clock to the page's `performance.now()` millisecond clock
+ * via a shared `performance.mark` event, extracting processId, threadId, frameId, and navigationId.
+ */
+function alignCdpTraceToMark(traceJson, context = {}) {
+  const meta = {
+    ...(traceJson?.meta && typeof traceJson.meta === 'object' ? traceJson.meta : {}),
+    ...(traceJson?.alignment && typeof traceJson.alignment === 'object' ? traceJson.alignment : {}),
+    ...(context && typeof context === 'object' ? context : {}),
+  };
+  const evs = Array.isArray(traceJson?.traceEvents) ? traceJson.traceEvents : [];
+  const markName = meta.markName || meta.alignMarkName || null;
+  const markPerfMs = Number.isFinite(Number(meta.markPerfMs)) ? Number(meta.markPerfMs) : null;
+
+  let markEv = null;
+  if (markName) {
+    markEv = evs.find((e) => e && e.name === markName && Number.isFinite(Number(e.ts))) || null;
+  } else {
+    markEv = evs.find((e) => e && typeof e.name === 'string' && e.name.startsWith('orbiflow:eval-align:') && Number.isFinite(Number(e.ts))) || null;
+  }
+
+  const resolvedMarkName = markName || markEv?.name || null;
+  const markTraceUs = markEv && Number.isFinite(Number(markEv.ts))
+    ? Number(markEv.ts)
+    : (Number.isFinite(Number(meta.markTraceUs)) ? Number(meta.markTraceUs) : null);
+  const processId = markEv?.pid ?? meta.processId ?? null;
+  const threadId = markEv?.tid ?? meta.threadId ?? null;
+  const frameId = extractSliceFrameId(markEv) ?? meta.frameId ?? null;
+  const navigationId = extractSliceNavId(markEv) ?? meta.navigationId ?? null;
+  const runId = meta.runId ?? null;
+
+  if (markTraceUs === null || markPerfMs === null) {
+    return {
+      aligned: false,
+      reason: markTraceUs === null ? 'missing-trace-mark' : 'missing-mark-perf-ms',
+      markName: resolvedMarkName,
+      markPerfMs,
+      markTraceUs,
+      offsetMs: null,
+      runId,
+      navigationId,
+      processId,
+      threadId,
+      frameId,
+    };
+  }
+
+  return {
+    aligned: true,
+    reason: null,
+    markName: resolvedMarkName,
+    markPerfMs,
+    markTraceUs,
+    offsetMs: markPerfMs - markTraceUs / 1000,
+    runId,
+    navigationId,
+    processId,
+    threadId,
+    frameId,
+  };
+}
+
+function collectDurationSlices(evs, minSliceUs, excludeMarkName) {
+  const slices = [];
+  const openStack = new Map();
+  for (const e of evs) {
+    if (!e || typeof e !== 'object') continue;
+    if (excludeMarkName && e.name === excludeMarkName) continue;
+    if (e.ph === 'X') {
+      const dur = Number(e.dur);
+      const ts = Number(e.ts);
+      if (Number.isFinite(ts) && Number.isFinite(dur) && dur >= minSliceUs) {
+        slices.push({
+          name: e.name,
+          cat: e.cat,
+          ts,
+          dur,
+          pid: e.pid ?? null,
+          tid: e.tid ?? null,
+          frameId: extractSliceFrameId(e),
+          navigationId: extractSliceNavId(e),
+        });
+      }
+    } else if (e.ph === 'B' && Number.isFinite(Number(e.ts))) {
+      const k = `${e.pid ?? ''}:${e.tid ?? ''}:${e.name ?? ''}`;
+      if (!openStack.has(k)) openStack.set(k, []);
+      openStack.get(k).push(e);
+    } else if (e.ph === 'E' && Number.isFinite(Number(e.ts))) {
+      const k = `${e.pid ?? ''}:${e.tid ?? ''}:${e.name ?? ''}`;
+      const st = openStack.get(k);
+      if (st && st.length) {
+        const b = st.pop();
+        const dur = Number(e.ts) - Number(b.ts);
+        if (dur >= minSliceUs) {
+          slices.push({
+            name: b.name,
+            cat: b.cat || e.cat,
+            ts: Number(b.ts),
+            dur,
+            pid: b.pid ?? e.pid ?? null,
+            tid: b.tid ?? e.tid ?? null,
+            frameId: extractSliceFrameId(b) ?? extractSliceFrameId(e),
+            navigationId: extractSliceNavId(b) ?? extractSliceNavId(e),
+          });
+        }
+      }
+    }
+  }
+  return slices;
+}
+
+function buildSkipWindows(skipEvents, markPerfMs, { padMs = 2, defaultHalfWindowMs = 16.67 } = {}) {
+  const out = [];
+  if (!Array.isArray(skipEvents)) return out;
+  for (let i = 0; i < skipEvents.length; i++) {
+    const sk = skipEvents[i];
+    if (!sk || typeof sk !== 'object') continue;
+    let atMs = null;
+    if (Number.isFinite(Number(sk.at))) atMs = Number(sk.at);
+    else if (Number.isFinite(Number(sk.tsMs))) atMs = Number(sk.tsMs);
+    else if (Number.isFinite(Number(sk.tRelMs)) && Number.isFinite(markPerfMs)) atMs = markPerfMs + Number(sk.tRelMs);
+    if (atMs === null) continue;
+
+    let winStart, winEnd;
+    if (Number.isFinite(Number(sk.startMs)) && Number.isFinite(Number(sk.endMs))) {
+      winStart = Number(sk.startMs) - padMs;
+      winEnd = Number(sk.endMs) + padMs;
+    } else {
+      const handed = Math.max(0, Number(sk.handedMs ?? sk.handoverMs ?? 0) || 0);
+      const clock = Math.max(0, Number(sk.clockMs ?? 0) || 0);
+      const shown = Math.max(0, Number(sk.shownMs ?? 0) || 0);
+      const dur = Math.max(0, Number(sk.durMs ?? sk.ms ?? 0) || 0);
+      if (handed > 0 || clock > 0 || shown > 0 || dur > 0) {
+        const pre = clock > 0 ? clock : 0;
+        const post = Math.max(handed, dur, shown, clock > 0 ? 0 : defaultHalfWindowMs);
+        winStart = atMs - pre - padMs;
+        winEnd = atMs + post + padMs;
+      } else {
+        winStart = atMs - defaultHalfWindowMs;
+        winEnd = atMs + defaultHalfWindowMs;
+      }
+    }
+    out.push({ skipIndex: i, atMs, winStart, winEnd });
+  }
+  return out;
+}
+
+/**
+ * Attribute CDP trace slices to supplied `skipEvents` by aligning trace timestamps to `performance.now()`
+ * via the shared `performance.mark`, matching renderer process/thread/frame IDs, and returning ONLY slices
+ * that temporally overlap a skip window.
+ */
+function attributeCdpTrace(traceJson, skipEvents, context = {}) {
+  const alignment = alignCdpTraceToMark(traceJson, context);
+  const meta = {
+    ...(traceJson?.alignment && typeof traceJson.alignment === 'object' ? traceJson.alignment : {}),
+    ...(context && typeof context === 'object' ? context : {}),
+  };
+  const rerun = Boolean(meta.rerun);
+  const capturedOnEvaluatedPass = meta.capturedOnEvaluatedPass !== undefined ? Boolean(meta.capturedOnEvaluatedPass) : !rerun;
+  const companionActive = Boolean(meta.companionActive);
+  const minSliceUs = Number.isFinite(Number(meta.minSliceUs)) ? Math.max(0, Number(meta.minSliceUs)) : 500;
+  const limit = Number.isFinite(Number(meta.limit)) && Number(meta.limit) > 0 ? Math.round(Number(meta.limit)) : 10;
+
+  const base = {
+    ...alignment,
+    rerun,
+    capturedOnEvaluatedPass,
+    ...(rerun && meta.rerunReason ? { rerunReason: meta.rerunReason } : {}),
+    ...(rerun && meta.evaluatedNavigationId ? { evaluatedNavigationId: meta.evaluatedNavigationId } : {}),
+    companionActive,
+  };
+
+  if (!alignment.aligned) return { ...base, candidates: [] };
+  const windows = buildSkipWindows(skipEvents, alignment.markPerfMs, {
+    padMs: Number.isFinite(Number(meta.padMs)) ? Number(meta.padMs) : 2,
+    defaultHalfWindowMs: Number.isFinite(Number(meta.defaultHalfWindowMs)) ? Number(meta.defaultHalfWindowMs) : 16.67,
+  });
+  if (!windows.length) return { ...base, candidates: [] };
+
+  const evs = Array.isArray(traceJson?.traceEvents) ? traceJson.traceEvents : [];
+  const slices = collectDurationSlices(evs, minSliceUs, alignment.markName);
+  const matches = [];
+
+  for (const s of slices) {
+    if (alignment.processId !== null && s.pid !== null && s.pid !== alignment.processId) continue;
+    if (alignment.threadId !== null && s.tid !== null && s.tid !== alignment.threadId) continue;
+    if (alignment.frameId !== null && s.frameId !== null && s.frameId !== alignment.frameId) continue;
+
+    const evStartMs = alignment.offsetMs + s.ts / 1000;
+    const evEndMs = evStartMs + s.dur / 1000;
+    let bestOverlap = 0;
+    let bestWin = null;
+    for (const w of windows) {
+      const ov = Math.min(evEndMs, w.winEnd) - Math.max(evStartMs, w.winStart);
+      if (ov > bestOverlap) {
+        bestOverlap = ov;
+        bestWin = w;
+      }
+    }
+    if (!(bestOverlap > 0) || !bestWin) continue;
+    matches.push({
+      name: s.name,
+      cat: s.cat,
+      durMs: round2(s.dur / 1000),
+      tsMs: round2(s.ts / 1000),
+      alignedStartMs: round2(evStartMs),
+      alignedEndMs: round2(evEndMs),
+      overlapMs: round2(bestOverlap),
+      skipIndex: bestWin.skipIndex,
+      skipAtMs: round2(bestWin.atMs),
+      runId: alignment.runId,
+      navigationId: s.navigationId ?? alignment.navigationId,
+      processId: s.pid ?? alignment.processId,
+      threadId: s.tid ?? alignment.threadId,
+      frameId: s.frameId ?? alignment.frameId,
+      rerun,
+      capturedOnEvaluatedPass,
+      companionActive,
+    });
+  }
+
+  matches.sort((a, b) => (b.overlapMs - a.overlapMs) || (b.durMs - a.durMs));
+  return { ...base, candidates: matches.slice(0, limit) };
+}
+
+function summarizeCdpTrace(traceJson, skipEvents, context = {}) {
+  return attributeCdpTrace(traceJson, skipEvents, context).candidates;
 }
 
 function parseCli(argv) {
@@ -920,6 +1228,7 @@ function parseCli(argv) {
     suite: 'all',
     filter: '',
     cdpTraceDir: '',
+    traceRerun: false,
     out: '',
     failOnError: false,
     liveHotspots: null,
@@ -941,6 +1250,7 @@ function parseCli(argv) {
     else if (a === '--suite') out.suite = argv[++i] || 'all';
     else if (a === '--filter') out.filter = argv[++i];
     else if (a === '--cdp-trace-dir') out.cdpTraceDir = argv[++i];
+    else if (a === '--trace-rerun') out.traceRerun = true;
     else if (a === '--out') out.out = argv[++i];
     else if (a === '--fail-on-error') out.failOnError = true;
     else if (a === '--compact') out.compact = true;
@@ -972,18 +1282,109 @@ function matchSuite(sc, suiteSpec) {
   return false;
 }
 
-/** Convert attended `?app=orbiflow` telemetry traces or raw episodes into eval-fleet scenario entries. */
-function liveHotspotsToScenarios(items, { limit = 6 } = {}) {
-  const existingHashes = new Set(FLEET_SCENARIOS.map((s) => s.hash));
+function fleetScenarioExperimentKey(sc) {
+  const a = sc?.act || {};
+  const kind = String(a.kind || 'idle').toLowerCase();
+  const isSurface = a.target === '#stage3' || a.target === 'surface' || /(?:^|&)tab=surface(?:&|$)/i.test(sc?.hash || '');
+  let primaryAction = 'drag';
+  if (kind === 'play') primaryAction = 'play';
+  else if (kind === 'idle') primaryAction = 'idle';
+  else if (kind === 'unsupported') primaryAction = a.op || 'unsupported';
+  else if (kind === 'paint') primaryAction = 'paint';
+  else if (kind === 'slider') primaryAction = 'slide';
+  else if (kind === 'pinch' || kind === 'zoom-ramp') primaryAction = 'zoom-pinch';
+  else if (kind === 'wheel-exact' || kind === 'wheel-pan' || kind === 'wheel-burst' || kind === 'wheel-stepped' || kind === 'wheel-stepped-burst') {
+    primaryAction = a.ctrl ? 'zoom' : 'wheel';
+  } else if (kind === 'drag-and-play') primaryAction = 'drag';
+  else if (kind === 'wheel-and-drag') primaryAction = 'wheel';
+  else if (kind === 'zip') primaryAction = 'zip';
+  else if (isSurface) primaryAction = 'surface-drag';
+  return hotspotExperimentKey({
+    urlHash: sc.hash,
+    primaryAction,
+    actions: kind === 'drag-and-play' ? ['drag', 'play'] : kind === 'wheel-and-drag' ? ['wheel', 'drag'] : [primaryAction],
+    target: isSurface ? 'surface' : (kind === 'slider' ? 'cards' : (kind === 'idle' ? 'page' : 'pattern')),
+    deviceClass: sc.deviceClass || 'any',
+    rate: a.rate ?? a.speed ?? null,
+    dir: a.dir ?? null,
+  }, sc.hash);
+}
+
+function hotspotTraceToFleetAct(tr) {
+  if (tr.unsupported) {
+    return { kind: 'unsupported', op: tr.missingOp || (tr.unsupportedOps && tr.unsupportedOps[0]) || 'unknown' };
+  }
+  const acts = Array.isArray(tr.actions) ? tr.actions : [];
+  const durMs = Number.isFinite(Number(tr.replayedDurationMs)) && Number(tr.replayedDurationMs) > 0
+    ? Number(tr.replayedDurationMs)
+    : Math.round(((Number(tr.frames) || 180) / 60) * 1000);
+  if (acts.length === 0 || tr.group === 'idle') {
+    return { kind: 'idle', ms: durMs };
+  }
+  const a0 = acts[0];
+  if (a0.kind === 'play') {
+    return {
+      kind: 'play',
+      ms: durMs,
+      ...(Number.isFinite(Number(a0.speed ?? a0.rate)) ? { speed: Number(a0.speed ?? a0.rate), rate: Number(a0.rate ?? a0.speed) } : {}),
+      ...(Number.isFinite(Number(a0.dir)) ? { dir: Number(a0.dir) } : {}),
+      ...(Number.isFinite(Number(a0.startPhase)) ? { startPhase: Number(a0.startPhase) } : {}),
+    };
+  }
+  if (a0.kind === 'wheel') {
+    return {
+      kind: 'wheel-exact',
+      target: a0.target === 'surface' ? '#stage3' : '#stage2',
+      dx: Number.isFinite(Number(a0.dx)) ? Number(a0.dx) : 0,
+      dy: Number.isFinite(Number(a0.dy)) ? Number(a0.dy) : 0,
+      deltaMode: Number.isFinite(Number(a0.deltaMode)) ? Number(a0.deltaMode) : 0,
+      ctrl: !!a0.ctrlKey,
+      shift: !!a0.shiftKey,
+      alt: !!a0.altKey,
+      meta: !!a0.metaKey,
+      x: Number.isFinite(Number(a0.x)) ? Number(a0.x) : 0.5,
+      y: Number.isFinite(Number(a0.y)) ? Number(a0.y) : 0.5,
+      ms: Math.max(80, Math.round((((a0.endFrame ?? 20) - (a0.startFrame ?? 4)) / 60) * 1000)),
+    };
+  }
+  if (a0.kind === 'zoom-pinch') {
+    return {
+      kind: 'pinch',
+      target: a0.target === 'surface' ? '#stage3' : '#stage2',
+      fromZ: Number.isFinite(Number(a0.from)) ? Number(a0.from) : 1,
+      toZ: Number.isFinite(Number(a0.to)) ? Number(a0.to) : 2,
+      x: Number.isFinite(Number(a0.x)) ? Number(a0.x) : 0.5,
+      y: Number.isFinite(Number(a0.y)) ? Number(a0.y) : 0.5,
+      ms: Math.max(200, Math.round((((a0.endFrame ?? 24) - (a0.startFrame ?? 4)) / 60) * 1000)),
+    };
+  }
+  if (a0.kind === 'slider') {
+    return { kind: 'slider', sel: a0.selector || '#cards input[id^="len"]', lo: a0.lo ?? 0.7, hi: a0.hi ?? 2.2, steps: 90 };
+  }
+  if (a0.kind === 'pointer') {
+    if (a0.mode === 'draw') return { kind: 'paint', ms: 1300 };
+    return { kind: 'drag', flings: 2, restMs: 1200, target: a0.target === 'surface' ? '#stage3' : '#stage2' };
+  }
+  return { kind: 'unsupported', op: String(a0.kind || 'unknown') };
+}
+
+/**
+ * Convert attended `?app=orbiflow` telemetry traces or raw episodes into eval-fleet scenario entries.
+ * Deduplicates by full experiment key `(hash, action sequence, target, device class, motion settings)`
+ * against both `FLEET_SCENARIOS` and intra-list items, preserving recorded actions faithfully.
+ */
+function liveHotspotsToScenarios(items, { limit = 6, includeIdle = false, maxFrames = null } = {}) {
+  const existingKeys = new Set(FLEET_SCENARIOS.map(fleetScenarioExperimentKey));
   const arr = Array.isArray(items) ? items : [];
   const traces = arr.length && arr[0]?.liveHotspot && typeof arr[0]?.hash === 'string'
     ? arr
-    : buildAttendedHotspotTraces(arr, { limit: limit * 2 });
+    : buildAttendedHotspotTraces(arr, { limit: limit * 2, includeIdle, maxFrames });
   const out = [];
   for (const tr of traces) {
-    if (!tr.hash || existingHashes.has(tr.hash)) continue;
-    existingHashes.add(tr.hash);
-    const isPlay = Array.isArray(tr.actions) && tr.actions.some((a) => a.kind === 'play');
+    if (!tr.hash) continue;
+    const key = tr.experimentKey || hotspotExperimentKey(tr, tr.hash);
+    if (existingKeys.has(key)) continue;
+    existingKeys.add(key);
     out.push({
       id: tr.id,
       suite: 'telemetry',
@@ -992,7 +1393,21 @@ function liveHotspotsToScenarios(items, { limit = 6 } = {}) {
       part: 'Live Attended Hotspots (?app=orbiflow)',
       label: tr.label,
       hash: tr.hash,
-      act: isPlay ? { kind: 'play', ms: 3000 } : { kind: 'drag', flings: 2, restMs: 1200, target: '#stage2' },
+      experimentKey: key,
+      deviceClass: tr.deviceClass || 'any',
+      motionSettings: tr.motionSettings || 'default',
+      primaryAction: tr.primaryAction || null,
+      expectedActions: Array.isArray(tr.expectedActions) ? tr.expectedActions.slice() : [],
+      executedActions: Array.isArray(tr.executedActions) ? tr.executedActions.slice() : [],
+      unsupported: !!tr.unsupported,
+      ...(tr.unsupported ? { missingOp: tr.missingOp, unsupportedReason: tr.unsupportedReason } : {}),
+      partial: !!tr.partial,
+      ...(tr.partial ? { partialReason: tr.partialReason } : {}),
+      recordedDurationMs: tr.recordedDurationMs ?? null,
+      replayedDurationMs: tr.replayedDurationMs ?? null,
+      recordedFrames: tr.recordedFrames ?? null,
+      replayedFrames: tr.replayedFrames ?? tr.frames ?? null,
+      act: hotspotTraceToFleetAct(tr),
     });
     if (out.length >= limit) break;
   }
@@ -1008,6 +1423,185 @@ function selectScenarios(opt, extraLiveScenarios = []) {
     && (opt.includeOvernight !== false || s.suite !== 'overnight')
     && (!rx || rx.test(s.id) || rx.test(s.label) || rx.test(s.part))
   ));
+}
+
+async function emitTraceAlignmentMark(evalAdapter, { runId, navigationId, scenarioId }) {
+  const markName = `orbiflow:eval-align:${runId}:${navigationId}`;
+  const markInfo = await evalAdapter((cfg) => {
+    const t = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      try {
+        performance.mark(cfg.markName, { detail: { runId: cfg.runId, navigationId: cfg.navigationId, scenarioId: cfg.scenarioId } });
+      } catch {
+        performance.mark(cfg.markName);
+      }
+    }
+    return {
+      markName: cfg.markName,
+      markPerfMs: t,
+      timeOriginMs: typeof performance !== 'undefined' && Number.isFinite(performance.timeOrigin) ? performance.timeOrigin : 0,
+    };
+  }, { markName, runId, navigationId, scenarioId });
+  return {
+    runId,
+    navigationId,
+    markName: markInfo?.markName || markName,
+    markPerfMs: Number.isFinite(Number(markInfo?.markPerfMs)) ? Number(markInfo.markPerfMs) : 0,
+    timeOriginMs: Number.isFinite(Number(markInfo?.timeOriginMs)) ? Number(markInfo.timeOriginMs) : 0,
+  };
+}
+
+async function executeSafariScenario({
+  safari, sc, index = 0, cleanBase = 'http://127.0.0.1/index.html', readyOpts = {}, performAction = performSafariAction,
+}) {
+  const evalAdapter = createSafariEvalAdapter(safari);
+  await safari.goto(`${cleanBase}?s=${index}#${sc.hash}`);
+  await safari.evalSync(IN_PAGE_INSTALL);
+  await waitForAppReady(evalAdapter, { ...readyOpts, cold: !!sc.cold });
+  const actRes = await performAction(safari, sc);
+  const res = mergeScenarioErrors(await collectState(evalAdapter));
+  return {
+    id: sc.id,
+    suite: sc.suite,
+    part: sc.part,
+    label: sc.label,
+    hash: sc.hash,
+    cold: !!sc.cold,
+    ...(actRes?.unsupported ? { status: 'unsupported', unsupported: true, missingOp: actRes.missingOp } : {}),
+    ...res,
+  };
+}
+
+async function executeChromeScenario({
+  page,
+  cdp,
+  ctx,
+  sc,
+  index = 0,
+  cleanBase = 'http://127.0.0.1/index.html',
+  cdpTraceDir = '',
+  traceRerun = false,
+  pwErrors = [],
+  readyOpts = {},
+  runId = null,
+  performAction = performChromeAction,
+  writeTraceFile = (dir, id, obj) => fs.writeFileSync(path.join(dir, `${id}.trace.json`), JSON.stringify(obj)),
+}) {
+  const evalAdapter = createChromeEvalAdapter(page);
+  const effectiveRunId = runId || crypto.randomUUID().slice(0, 12);
+  const navId = `nav-${index}-p1-${effectiveRunId.slice(0, 6)}`;
+  let companionPage = null;
+  let companionOpenDuringTrace = false;
+
+  const startTrace = async () => {
+    const chunks = [];
+    const handler = (ev) => { if (Array.isArray(ev?.value)) chunks.push(...ev.value); };
+    cdp.on('Tracing.dataCollected', handler);
+    await cdp.send('Tracing.start', { categories: 'devtools.timeline,v8,blink.user_timing,gpu' });
+    return async () => {
+      await new Promise((resolve) => {
+        cdp.once('Tracing.tracingComplete', resolve);
+        cdp.send('Tracing.end').catch(resolve);
+      });
+      cdp.off('Tracing.dataCollected', handler);
+      return chunks;
+    };
+  };
+
+  try {
+    if (sc.twoWindows) {
+      companionPage = await ctx.newPage();
+      await companionPage.goto(`${cleanBase}?s=${index}w#${sc.twoWindowsHash || sc.hash}`, { waitUntil: 'load' });
+      await companionPage.evaluate(() => window.orbiflow?.goOn?.(true, Infinity, 4)).catch(() => {});
+    }
+
+    let frameId = null;
+    try {
+      const ft = typeof cdp.send === 'function' ? await cdp.send('Page.getFrameTree').catch(() => null) : null;
+      frameId = ft?.frameTree?.frame?.id ?? null;
+    } catch { frameId = null; }
+
+    await page.goto(`${cleanBase}?s=${index}#${sc.hash}`, { waitUntil: 'load' });
+    await waitForAppReady(evalAdapter, { ...readyOpts, cold: !!sc.cold });
+
+    const captureOnEvaluatedPass = Boolean(cdpTraceDir) && !traceRerun;
+    let stopTrace = null;
+    let alignInfo = null;
+    if (captureOnEvaluatedPass) {
+      companionOpenDuringTrace = Boolean(companionPage && !(typeof companionPage.isClosed === 'function' && companionPage.isClosed()));
+      stopTrace = await startTrace();
+      alignInfo = await emitTraceAlignmentMark(evalAdapter, { runId: effectiveRunId, navigationId: navId, scenarioId: sc.id });
+    }
+
+    const actRes = await performAction(page, cdp, sc);
+    const res = mergeScenarioErrors(await collectState(evalAdapter), pwErrors);
+
+    let topCdpSlices = null;
+    let cdpTraceMeta = null;
+
+    if (captureOnEvaluatedPass && stopTrace) {
+      const chunks = await stopTrace();
+      if (res.skips > 0 || res.pops > 0) {
+        const alignment = {
+          ...alignInfo,
+          frameId,
+          rerun: false,
+          capturedOnEvaluatedPass: true,
+          companionActive: companionOpenDuringTrace,
+        };
+        const traceObj = { traceEvents: chunks, alignment };
+        writeTraceFile(cdpTraceDir, sc.id, traceObj);
+        const attr = attributeCdpTrace(traceObj, res.skipEvents, alignment);
+        topCdpSlices = attr.candidates;
+        const { candidates: _drop, ...metaOnly } = attr;
+        cdpTraceMeta = { ...metaOnly, candidateCount: topCdpSlices.length };
+      }
+    } else if (cdpTraceDir && traceRerun && (res.skips > 0 || res.pops > 0)) {
+      // Explicit rerun mode: keep the EXACT SAME companion workload open, forward `cold`,
+      // align to pass 2's own performance.mark + skipEvents, and label `rerun: true`.
+      const rerunNavId = `nav-${index}-p2-${effectiveRunId.slice(0, 6)}`;
+      companionOpenDuringTrace = Boolean(companionPage && !(typeof companionPage.isClosed === 'function' && companionPage.isClosed()));
+      await page.goto(`${cleanBase}?s=${index}t#${sc.hash}`, { waitUntil: 'load' });
+      await waitForAppReady(evalAdapter, { ...readyOpts, cold: !!sc.cold });
+      const stopRerunTrace = await startTrace();
+      const rerunAlignInfo = await emitTraceAlignmentMark(evalAdapter, { runId: effectiveRunId, navigationId: rerunNavId, scenarioId: sc.id });
+      await performAction(page, cdp, sc);
+      const rerunRes = await collectState(evalAdapter);
+      const chunks = await stopRerunTrace();
+      const alignment = {
+        ...rerunAlignInfo,
+        frameId,
+        rerun: true,
+        capturedOnEvaluatedPass: false,
+        rerunReason: 'tracing-perturbation-isolation',
+        evaluatedNavigationId: navId,
+        companionActive: companionOpenDuringTrace,
+      };
+      const traceObj = { traceEvents: chunks, alignment };
+      writeTraceFile(cdpTraceDir, sc.id, traceObj);
+      const attr = attributeCdpTrace(traceObj, rerunRes.skipEvents, alignment);
+      topCdpSlices = attr.candidates;
+      const { candidates: _drop, ...metaOnly } = attr;
+      cdpTraceMeta = { ...metaOnly, rerunSkips: rerunRes.skips, candidateCount: topCdpSlices.length };
+    }
+
+    return {
+      id: sc.id,
+      suite: sc.suite,
+      part: sc.part,
+      label: sc.label,
+      hash: sc.hash,
+      cold: !!sc.cold,
+      runId: effectiveRunId,
+      navigationId: navId,
+      ...(actRes?.unsupported ? { status: 'unsupported', unsupported: true, missingOp: actRes.missingOp } : {}),
+      ...(topCdpSlices ? { topCdpSlices } : {}),
+      ...(cdpTraceMeta ? { cdpTraceMeta } : {}),
+      ...res,
+    };
+  } finally {
+    if (companionPage) await companionPage.close().catch(() => {});
+  }
 }
 
 async function main() {
@@ -1070,15 +1664,11 @@ async function main() {
       }
       for (let i = 0; i < list.length; i++) {
         const sc = list[i];
-        await safari.goto(`${cleanBase}?s=${i}#${sc.hash}`);
-        await safari.evalSync(IN_PAGE_INSTALL);
-        await waitForAppReady((fn) => safari.evalSync(fn), !!sc.cold);
+        const res = await executeSafariScenario({ safari, sc, index: i, cleanBase });
         if (!pageBuildId) {
           pageBuildId = await safari.evalSync(() => window.__ORBIFLOW_BUILD__ || window.__FN_BUILD__ || null).catch(() => null);
         }
-        await performSafariAction(safari, sc);
-        const res = mergeScenarioErrors(await collectState((fn) => safari.evalSync(fn)));
-        results.push({ id: sc.id, suite: sc.suite, part: sc.part, label: sc.label, hash: sc.hash, ...res });
+        results.push(res);
         const errTag = res.errorCount ? ` ERR=${res.errorCount}` : '';
         if (!opt.compact) {
           console.log(`[safari ${i + 1}/${list.length}] ${sc.id.padEnd(26)} skips=${res.skips}/${res.frames} pops=${res.pops} grade=${res.fidGrade}(${res.fidPpt}) ho=${res.hoP50}/${res.hoMax}${errTag}`);
@@ -1139,39 +1729,21 @@ async function main() {
           curVpKey = targetVp;
         }
         pwErrors.length = 0;
-        let companionPage = null;
-        if (sc.twoWindows) {
-          companionPage = await ctx.newPage();
-          await companionPage.goto(`${cleanBase}?s=${i}w#${sc.twoWindowsHash || sc.hash}`, { waitUntil: 'load' });
-          await companionPage.evaluate(() => window.orbiflow?.goOn?.(true, Infinity, 4)).catch(() => {});
-        }
-        await page.goto(`${cleanBase}?s=${i}#${sc.hash}`, { waitUntil: 'load' });
-        await waitForAppReady((fn) => page.evaluate(fn), !!sc.cold);
+        const res = await executeChromeScenario({
+          page,
+          cdp,
+          ctx,
+          sc,
+          index: i,
+          cleanBase,
+          cdpTraceDir: opt.cdpTraceDir,
+          traceRerun: opt.traceRerun,
+          pwErrors,
+        });
         if (!pageBuildId) {
           pageBuildId = await page.evaluate(() => window.__ORBIFLOW_BUILD__ || window.__FN_BUILD__ || null).catch(() => null);
         }
-        await performChromeAction(page, cdp, sc);
-        const res = mergeScenarioErrors(await collectState((fn) => page.evaluate(fn)), pwErrors);
-        if (companionPage) await companionPage.close().catch(() => {});
-        let topCdpSlices = null;
-        if (opt.cdpTraceDir && (res.skips > 0 || res.pops > 0)) {
-          await page.goto(`${cleanBase}?s=${i}t#${sc.hash}`, { waitUntil: 'load' });
-          await waitForAppReady((fn) => page.evaluate(fn), !!sc.cold);
-          const chunks = [];
-          const handler = (ev) => { if (Array.isArray(ev.value)) chunks.push(...ev.value); };
-          cdp.on('Tracing.dataCollected', handler);
-          await cdp.send('Tracing.start', { categories: 'devtools.timeline,v8,blink.user_timing,gpu' });
-          await performChromeAction(page, cdp, sc);
-          await new Promise((resolve) => {
-            cdp.once('Tracing.tracingComplete', resolve);
-            cdp.send('Tracing.end').catch(resolve);
-          });
-          cdp.off('Tracing.dataCollected', handler);
-          const traceObj = { traceEvents: chunks };
-          fs.writeFileSync(path.join(opt.cdpTraceDir, `${sc.id}.trace.json`), JSON.stringify(traceObj));
-          topCdpSlices = summarizeCdpTrace(traceObj, res.skipEvents);
-        }
-        results.push({ id: sc.id, suite: sc.suite, part: sc.part, label: sc.label, hash: sc.hash, ...(topCdpSlices ? { topCdpSlices } : {}), ...res });
+        results.push(res);
         const errTag = res.errorCount ? ` ERR=${res.errorCount}` : '';
         const ghostTag = (res.ghostFrames > 0 || res.ghostMax >= 0.4) ? ` ghost=${res.ghostFrames}(${res.ghostMax})` : '';
         if (!opt.compact) {
@@ -1354,6 +1926,15 @@ export {
   selectScenarios,
   liveHotspotsToScenarios,
   fetchAttendedHotspots,
+  createChromeEvalAdapter,
+  createSafariEvalAdapter,
+  waitForAppReady,
+  collectState,
+  alignCdpTraceToMark,
+  attributeCdpTrace,
+  summarizeCdpTrace,
+  executeChromeScenario,
+  executeSafariScenario,
 };
 
 const isMain = (() => {
