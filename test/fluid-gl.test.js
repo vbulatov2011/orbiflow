@@ -14,16 +14,16 @@ import {
 import { createFluidLoop } from '../src/fluid-loop.js';
 import { setFlags, resetFlags } from '../src/flags.js';
 import { defineKnob, setKnob, knob, forceKnobs, clearForcedKnobs } from '../src/knobs.js';
-import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats, unimodularLatticeRemap, viewSplatRadius } from '../src/fluid-domain.js';
+import { buildFluidDomain, domainShapeKey, picToDomMatrix, starterSplats, strokeSplats, unimodularLatticeRemap, viewSplatRadius } from '../src/fluid-domain.js';
 import { computeBrushNormalization } from '../src/fluid-quality.js';
-import { flatFit, modelOfEuclid } from '../src/euclidean.js';
+import { EUCLID_WALLPAPERS, flatFit, modelOfEuclid } from '../src/euclidean.js';
 import { euclidSubtype } from '../src/euclid-chart.js';
 import { createFluidSphereZoomGL } from '../src/fluid-sphere-zoom-gl.js';
 import { createFluidHypZoomGL, HYP_ZOOM_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
 import { readCuspCadence } from '../src/fluid-gl-cusps.js';
 import { createHoldGL, createSphereHoldGL } from '../src/fluid-hold-gl.js';
 import { resolveMaxRenderArea } from '../src/fluid-gl-programs.js';
-import { makeModel, parseSignature, cutsOf, setLen, refresh } from '../src/model.js';
+import { makeModel, parseSignature, cutsOf, setLen, setTw, refresh } from '../src/model.js';
 
 function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
@@ -823,6 +823,75 @@ test('batchSplat, fusePasses, and fastDisplay cut FBO passes and cache static hy
     drawVerts.length = 0;
     f.render({ W: 800, H: 600, dpr: 2, chart: 'uhp', picToDom: p2d, dark: false });
     assert.deepEqual(drawVerts, [6]); // frame 3: cached UHP bounding quad only
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+});
+
+test('each flat and elementary Ripples slider step reaches the picture, including while paused', () => {
+  const env = createMockWebGL2Env();
+  try {
+    for (const slack of [false, true]) {
+      setFlags({ 'fluid.deferSliderDomain': true, 'fluid.sliderDomainSlack': slack });
+      for (const sig of [...EUCLID_WALLPAPERS, '2222', 'ff', 'fx', 'f*']) {
+        const m = makeModel(parseSignature(sig));
+        if (m.euclid && !m.st.dim) continue;
+        const loop = createFluidLoop({
+          canvas: env.overlayCanvas,
+          getModel: () => m, getPrintKind: () => 'jets', getProgramme: () => 'waves',
+          getChartKind: () => m.kind === 'E' ? 'plane' : 'disc',
+          getUhpAngle: () => 0, isDark: () => false, isShown2: () => true,
+          isDecomposing: () => true, isPrintPaused: () => true,
+          getDisc: () => ({ stop() {} }), request() {}, later() {},
+        });
+        loop.applyOnLoad(0.25);
+        const base = m.kind === 'E' ? m.st.len : m.st.cuts[1].len;
+        for (let i = 1; i <= 12; i++) {
+          setLen(m, 1, base + i * 0.01);
+          if (sig === 'o' || sig === '2222') setTw(m, 1, i * 0.001);
+          const domain = loop.ensureDomain(true);
+          assert.equal(loop.getDomainKey(), domainShapeKey(m), sig + ' step ' + i);
+          assert.ok(Math.abs(loop.getWaveTime() - 0.25) < 1e-10, sig + ' moved the clock');
+          assert.equal(loop.ensureDomain(true), domain, 'an unchanged input reuses the domain');
+        }
+      }
+    }
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+});
+
+test('general hyperbolic Ripples queue the next search promptly while liquid simulations keep their stride', () => {
+  const env = createMockWebGL2Env();
+  try {
+    setFlags({ 'fluid.deferSliderDomain': true, 'fluid.sliderDomainSlack': true });
+    for (const [sig, print] of [['3333', 'waves'], ['oo', 'waves'], ['*2223', 'waves'], ['xx', 'jets'], ['ff', 'jets'], ['xx', 'fluid']]) {
+      const m = makeModel(parseSignature(sig));
+      let next;
+      const loop = createFluidLoop({
+        canvas: env.overlayCanvas,
+        getModel: () => m, getPrintKind: () => print === 'waves' ? 'jets' : print, getProgramme: () => print,
+        getChartKind: () => m.kind === 'E' ? 'plane' : 'disc',
+        getUhpAngle: () => 0, isDark: () => false, isShown2: () => true, isDecomposing: () => true,
+        getDisc: () => ({ stop() {}, paintView: () => ({ W: 800, H: 600, targetPx: 20, originScale: 200 }) }),
+        request() {},
+        later: (key, fn) => { if (key === 'fluid.domain') next = fn; },
+      });
+      loop.applyOnLoad();
+      for (let i = 1; i <= 2; i++) {
+        const old = loop.getDomain();
+        setLen(m, 1, 2 + 0.01 * i);
+        assert.equal(loop.ensureDomain(true), old, sig + ' stays off the input path');
+        assert.equal(!!next, print === 'waves', sig + ' ' + print);
+        if (next) {
+          for (let j = 0; j < 3; j++) if (!next()) break;
+          next = null;
+          assert.equal(loop.getDomainKey(), domainShapeKey(m));
+        }
+      }
+    }
   } finally {
     resetFlags();
     env.restore();
