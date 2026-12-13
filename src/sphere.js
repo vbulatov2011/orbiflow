@@ -987,7 +987,8 @@ export function encodeSphere() {
   return '';
 }
 
-function mat3ToQuat(M) {
+/** A turn as four numbers (x, y, z, w), w never below 0. */
+export function mat3ToQuat(M) {
   const m00 = M[0], m01 = M[1], m02 = M[2];
   const m10 = M[3], m11 = M[4], m12 = M[5];
   const m20 = M[6], m21 = M[7], m22 = M[8];
@@ -1011,7 +1012,8 @@ function mat3ToQuat(M) {
   return [(sgn * x) / l, (sgn * y) / l, (sgn * z) / l, (sgn * w) / l];
 }
 
-function quatToMat3(q) {
+/** The turn of four numbers of any length but 0, or null. */
+export function quatToMat3(q) {
   const l = Math.hypot(q[0], q[1], q[2], q[3]);
   if (!(l > 1e-12)) return null;
   const x = q[0] / l, y = q[1] / l, z = q[2] / l, w = q[3] / l;

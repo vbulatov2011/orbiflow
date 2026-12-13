@@ -22,6 +22,16 @@ export function srgbChanToLin(c) {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
+/** The light a shutter averages, of a stored value in [0, 1]: gl-utils.js, SHUTTER_LIGHT_GLSL. */
+export const lightIn = (c) => { const x = Math.max(c, 0); return x * (x * (0.305306011 * x + 0.682171111) + 0.012522878); };
+/** And the stored value of such a light: lightIn's own inverse. */
+export function lightOut(l) {
+  const y = Math.max(l, 0);
+  let x = (Math.sqrt(0.00015682247 + 2.728684444 * y) - 0.012522878) / 1.364342222;
+  for (let i = 0; i < 2; i++) x -= (lightIn(x) - y) / (x * (0.915918033 * x + 1.364342222) + 0.012522878);
+  return x;
+}
+
 /** Convert an sRGB `[r, g, b]` triple in [0, 1] to linear light. */
 export function rgbToLin(rgb) {
   return [srgbChanToLin(rgb[0]), srgbChanToLin(rgb[1]), srgbChanToLin(rgb[2])];

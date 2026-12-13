@@ -1,0 +1,552 @@
+// clocks-ball-gl.js — the Clocks and the Scrolls of a flat surface on Riemann's sphere, worked out at every pixel.
+//
+// His notes of Sat 12 Dec 2026 on ∗2222, from the iPad. 21:57: "I just zoomed in on Riemann sphere and, the rendering
+// quality is quite bad around the edges, so maybe I need a custom solution ... I should use appropriate approximations,
+// like when the clocks get small enough, they no longer need, to be animated. Maybe I can like precompute the smaller
+// animations". 21:59: "zooming out, it just disappears sometimes, so the whole Riemann sphere is rendered completely dark".
+//
+// The whole plane lies on that ball, and its copies crowd without end towards the far point. Until then they were walked
+// from the one under the middle of the picture and drawn one by one: where the far point stood in the middle and the
+// picture was small, that one was too small to draw and the walk ended with it, and the ball was dark; what came before
+// the far point was dots that came and went; and a scroll that passed round the limb was the straight sides between its
+// points. Here nothing is walked. A pixel of the ball is a point of the plane, and the plane is the same cell over and over:
+//
+//   flatCell     the cell of the slides that change no copy's colour or time, the scrolls that stand in it, and a grid that
+//                says of each place of it which scrolls can be there. (A rosette has no slides: its cell is a square about
+//                all of its scrolls, once.)
+//   bakeScroll   the scroll in its own frame, once for all surfaces: at each place how far its edge is, and how far along
+//                the band it lies. A scroll that is large is read off that at the pixel: its edge, its outline and its two
+//                fronts are sharp at any size, and the limb cuts them where it is.
+//   the cell's picture   at this moment, drawn small once a frame, and made smaller by halves down to one point (his
+//                "precompute the smaller animations"). Where the scrolls are small a pixel takes its part of that: what is
+//                too small to see is its own true mean, an even tint, and no scroll there is drawn or animated by itself.
+//
+// In motion the picture is exposed over the way it came since the one before, as light, and a fast one fades at both ends
+// of that way (src/exposure.js has the rule, momentsOf below how it is cut into moments).
+
+import { SCROLLS, SCROLL, clockCopies, fillSpan } from './clocks.js';
+import { apply3, invIso } from './tc-group.js';
+import { GLSL_HEAD, QUAD_VS, SRGB_GLSL, SHUTTER_LIGHT_GLSL } from './gl-utils.js';
+import { softEnd } from './exposure.js';
+import { lightIn } from './gl-math.js';
+
+/** The baked scroll lies on a square this far either way from its middle (it reaches 1), and has so many places a side. */
+export const BAKE_HALF = 1.16, BAKE_N = 256;
+const NEAR = 0.14;                // of the reach: a scroll this far from a place, or nearer, is told of there (its outline, and the width of a pixel)
+const SMALL = 7, LARGE = 12;      // css px of reach, across the way the picture shows it smallest: from the cell's picture to the scroll itself
+const TAPS = 7;                   // moments of an exposure at most: each is worked out at every pixel (0.7 ms of an M4's card at the iPad's size)
+const MOMENT_PX = 6;              // a moment is so long or shorter, css px, while there are enough of them
+// What a moving picture may cost: pixels of the screen times moments. Over it (from 12 px a step at the iPad's size) it is
+// drawn smaller and made larger again, never under one pixel to the css pixel, as the other moving pictures are
+// (chain-gl-geom.js, PX_PER_CSS_MIN). At rest and in a slow stroke every pixel of the screen is worked out. The second and
+// the third are for the page's two lower qualities, which it goes to by itself where frames come late.
+const WORK = [16e6, 9.6e6, 5.6e6], SMALLER = 0.82;
+const POSES = 64;                 // poses to a row of their texture
+
+/** The part of the screen's own resolution that a moving picture of w by h pixels in n moments is drawn at: 1, or SMALLER and less. */
+export function scaleOf(w, h, n, dpr = 1, tier = 0) {
+  const part = Math.sqrt(WORK[Math.max(0, Math.min(2, tier | 0))] / (n * w * h));
+  return part >= 1 ? 1 : Math.min(1, Math.max(1 / Math.max(1, dpr), Math.min(SMALLER, part)));
+}
+
+/**
+ * The moments an exposure is cut into: { at, light }. `at`: where one ends and the next begins, in steps of the picture
+ * back from the frame's own time, the farthest first (n + 1 of them). `light`: the share of the light of each of the n,
+ * 1 in all. Within a moment a thing is drawn as wide as it goes by, so a moment leaves no edge of its own.
+ *   far    how far the picture came in this step, css px
+ *   open   the exposure's length in steps, 1 or less
+ *   soft   its soft end, in steps (exposure.js, softEnd)
+ * With a soft end it is the mean of `m` even exposures of a whole step, each begun a little earlier than the one before.
+ * An even exposure of a whole step leaves nothing of the copies that would stand a step apart, and so their mean leaves
+ * nothing either, however few they are.
+ */
+export function momentsOf(far, open = 1, soft = 0, most = TAPS) {
+  const at = [], light = [];
+  // (n pieces of a way of so many px: each as long as a moment may be, and the last what is left of it. So one more of them
+  // begins at nothing as the way grows; n even pieces changed the ball's edge by 7 % of white in the frame that brought it)
+  const part = (px, n) => (n > 1 ? Math.max(1 / n, Math.min(1, MOMENT_PX / px)) : 1);
+  if (!(soft > 0)) {
+    const n = Math.max(1, Math.min(most, Math.ceil((far * open) / MOMENT_PX))), one = part(far * open, n);
+    for (let i = 0; i <= n; i++) at.push(i < n ? open * (1 - i * one) : 0);
+    for (let i = 0; i < n; i++) light.push(i < n - 1 ? one : 1 - (n - 1) * one);
+    return { at, light };
+  }
+  // (so many that one begins at most a sixth of a step and 4 px after the next; and fewer, where so many would leave the
+  // part that all of them share in pieces much longer than that)
+  let m = Math.max(2, Math.min(Math.floor((most + 1) / 2), Math.max(Math.ceil(6 * soft - 1e-6), 1 + Math.round((soft * far) / 4)))), flat = 0, k = 1;
+  for (;; m--) {
+    flat = 1 - (soft * (m - 1)) / m; k = Math.max(1, Math.min(most - 2 * (m - 1), Math.ceil((flat * far) / MOMENT_PX)));
+    if (m < 3 || (flat * far) / k <= 1.02 * MOMENT_PX || flat / k <= (1.35 * soft) / m) break;
+  }
+  const s = (i) => (soft * (i + 0.5)) / m, put = (u, share) => { if (at.length) light.push(share * (at[at.length - 1] - u)); at.push(u); };
+  for (let i = m - 1; i >= 0; i--) put(1 + s(i), (m - 1 - i) / m);
+  for (let i = 1; i < k; i++) put(1 + s(0) - i * flat * part(flat * far, k), 1);
+  for (let i = m - 1; i >= 0; i--) put(s(i), (i + 1) / m);
+  return { at, light };
+}
+
+let baked = null;
+/**
+ * [d, s, a, b] for each place: how far outside the edge (inside: less than 0); the part of the band's length it lies at;
+ * and (a, b), the way across the band: as long as the band is wide from its middle line to its edge, and at twice the
+ * angle. (On the two sides of the middle line the ways out are opposite, and half way between two such places of the bake
+ * there would be none. Twice their angles are the same.)
+ */
+export function bakeScroll(n = BAKE_N) {
+  if (baked && baked.n === n) return baked;
+  const M = SCROLLS[0], sp = M.spine, K = M.K, h0 = M.half[0], px = new Float32Array(4 * n * n), step = 6;
+  const end = (i, j) => { const a = sp[i], b = sp[j], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const d0 = end(0, 1), d1 = end(K - 2, K - 1);
+  for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o += 4) {
+    const X = BAKE_HALF * ((2 * (x + 0.5)) / n - 1), Y = BAKE_HALF * ((2 * (y + 0.5)) / n - 1);
+    // (the nearest of every sixth point of the middle line, then the nearest place on the line about it)
+    let near = 0, bd = Infinity;
+    for (let i = 0; i < K; i += step) { const a = sp[i], d = (X - a[0]) * (X - a[0]) + (Y - a[1]) * (Y - a[1]); if (d < bd) { bd = d; near = i; } }
+    let best = Infinity, seg = 0, part = 0, qx = 0, qy = 0;
+    for (let i = Math.max(0, near - step); i < Math.min(K - 1, near + step); i++) {
+      const a = sp[i], b = sp[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((X - a[0]) * dx + (Y - a[1]) * dy) / l2)) : 0, ax = a[0] + t * dx, ay = a[1] + t * dy;
+      const d = (X - ax) * (X - ax) + (Y - ay) * (Y - ay);
+      if (d < best) { best = d; seg = i; part = t; qx = ax; qy = ay; }
+    }
+    best = Math.sqrt(best);
+    let lam = h0 + M.long * (M.u[seg] + part * (M.u[seg + 1] - M.u[seg]));
+    if (seg === 0 && part <= 0) lam = h0 + Math.min(0, (X - sp[0][0]) * d0[0] + (Y - sp[0][1]) * d0[1]);
+    else if (seg === K - 2 && part >= 1) lam = h0 + M.long + Math.max(0, (X - sp[K - 1][0]) * d1[0] + (Y - sp[K - 1][1]) * d1[1]);
+    const half = M.half[seg] + part * (M.half[seg + 1] - M.half[seg]), l = best > 1e-9 ? half / (best * best) : 0, ex = X - qx, ey = Y - qy;
+    px[o] = best - half; px[o + 1] = lam / M.total; px[o + 2] = (ex * ex - ey * ey) * l; px[o + 3] = 2 * ex * ey * l;
+  }
+  return (baked = { n, px, total: M.total });
+}
+/** The baked scroll at a place of its frame: how far outside its edge (between the four places about it). */
+export function edgeAt(x, y, B = bakeScroll()) {
+  const n = B.n, u = Math.max(0, Math.min(n - 1.001, (0.5 * n * (x / BAKE_HALF + 1)) - 0.5)), v = Math.max(0, Math.min(n - 1.001, (0.5 * n * (y / BAKE_HALF + 1)) - 0.5));
+  const i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = 4 * (j * n + i), p = B.px;
+  return (1 - s) * (1 - t) * p[o] + s * (1 - t) * p[o + 4] + (1 - s) * t * p[o + 4 * n] + s * t * p[o + 4 * n + 4];
+}
+
+/**
+ * Where a front across the band stands, at the part `s` of its length: a place of the scroll's middle line (or on past an
+ * end of it) and the band's direction there, [x, y, dx, dy].
+ */
+export function frontAt(s, M = SCROLLS[0]) {
+  const sp = M.spine, K = M.K, at = ((s * M.total - M.half[0]) / M.long) * (K - 1), i = Math.max(0, Math.min(K - 2, Math.floor(at))), a = sp[i], b = sp[i + 1];
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = at - i;
+  return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), (b[0] - a[0]) / l, (b[1] - a[1]) / l];
+}
+
+/** The shortest two sides of the lattice that a and b span. */
+function shortest(a, b) {
+  const d = (u, v) => u[0] * v[0] + u[1] * v[1];
+  for (let k = 0; k < 60; k++) {
+    if (d(a, a) > d(b, b)) [a, b] = [b, a];
+    const m = Math.round(d(a, b) / (d(a, a) || 1));
+    if (!m) break;
+    b = [b[0] - m * a[0], b[1] - m * a[1]];
+  }
+  return [a, b];
+}
+/**
+ * The cell of a flat surface's scrolls (`set`: buildClocks).
+ *   periodic   false for a rosette, whose cell stands once
+ *   o, a, b    its corner, and its two sides; Li: the rows of the map from the plane to the cell, (0, 0) to (1, 1)
+ *   poses      for every scroll that reaches into it, [r0x, r0y, r0c, vi, r1x, r1y, r1c, 0]: the scroll's own frame
+ *              from a place x of the cell, (r0 · x + r0c, r1 · x + r1c), and the copy's value
+ *   n, grid    n by n places of the cell, four numbers each: which poses can be there (1 for the first, 0 for none)
+ *   copies     how many scrolls stand in it
+ * or null where the surface is not flat or has no such cell.
+ */
+export function flatCell(set) {
+  if (!set || set.kind !== 'E' || !(set.r > 0)) return null;
+  const lat = set.tc && set.tc.lat, N = set.N, mul = set.mul, rose = !lat;
+  if (lat && lat.frieze) return null;
+  let o, a, b, all;
+  const r = set.r, c = Math.cos(set.turn || 0), s = Math.sin(set.turn || 0);
+  if (rose) {
+    // (a rosette: all of its copies, and a square about them)
+    all = clockCopies(set, () => 1, null, 400);
+    let far = 0; for (const k of all) far = Math.max(far, Math.abs(k.p[0]) + r, Math.abs(k.p[1]) + r);
+    far *= 1.04; o = [-far, -far]; a = [2 * far, 0]; b = [0, 2 * far];
+  } else {
+    // the slides (i, j) whose value is the home copy's: their least steps along the first side, and the least along the second
+    const { e1, e2, pa, pb } = lat, oa = pa.length, ob = pb.length, home = (i, j) => mul[pa[i % oa] * N + pb[j % ob]] === 0;
+    let i0 = 1, j0 = 1, i1 = 0;
+    while (i0 < oa && !home(i0, 0)) i0++;
+    out: for (; j0 <= ob; j0++) for (i1 = 0; i1 < i0; i1++) if (home(i1, j0)) break out;
+    if (j0 > ob) return null;
+    [a, b] = shortest([i0 * e1[0], i0 * e1[1]], [i1 * e1[0] + j0 * e2[0], i1 * e1[1] + j0 * e2[1]]);
+    o = [set.p0[0] - 0.5 * (a[0] + b[0]), set.p0[1] - 0.5 * (a[1] + b[1])];
+  }
+  const det = a[0] * b[1] - a[1] * b[0];
+  if (!(Math.abs(det) > 1e-12)) return null;
+  const Li = [b[1] / det, -b[0] / det, -a[1] / det, a[0] / det], la = Math.hypot(a[0], a[1]), lb = Math.hypot(b[0], b[1]);
+  const uvOf = (x) => [Li[0] * (x[0] - o[0]) + Li[1] * (x[1] - o[1]), Li[2] * (x[0] - o[0]) + Li[3] * (x[1] - o[1])];
+  if (!rose) {
+    // (every copy near the cell, and of those that stand at one place of it the first)
+    const reach = la + lb + 2 * set.span, near = clockCopies(set, (M, p) => (Math.hypot(p[0] - set.p0[0], p[1] - set.p0[1]) < reach ? 1 : 0), null, 60000), seen = new Map();
+    const there = (fu, fv) => { for (const i of [Math.floor(fu), Math.ceil(fu)]) for (const j of [Math.floor(fv), Math.ceil(fv)]) if (seen.has(i * 65536 + j)) return true; return false; };
+    all = [];
+    for (const k of near) {
+      const [u, v] = uvOf(k.p), fu = 8192 * (u - Math.floor(u + 1e-6)) + 0.25, fv = 8192 * (v - Math.floor(v + 1e-6)) + 0.25;
+      if (there(fu, fv)) continue;
+      seen.set(Math.round(fu) * 65536 + Math.round(fv), k); all.push({ ...k, i: -Math.floor(u + 1e-6), j: -Math.floor(v + 1e-6) });
+    }
+  }
+  const n = Math.max(16, Math.min(512, Math.ceil(Math.max(la, lb) / (0.28 * r)))), grid = new Uint16Array(4 * n * n), poses = [];
+  const diag = 0.5 * Math.max(Math.hypot(a[0] + b[0], a[1] + b[1]), Math.hypot(a[0] - b[0], a[1] - b[1])) / n, told = NEAR + diag / r, B = bakeScroll();
+  let crowd = 0;
+  for (const k of all) {
+    // (the copy's own frame from the plane: back to the home copy, then as clocks.js, clockAt)
+    const I = invIso('E', k.M), own = (x) => { const h = apply3(I, [x[0], x[1], 1]), ux = (h[0] - set.q[0]) / r, uy = -(h[1] - set.q[1]) / r; return [c * ux + s * uy, -s * ux + c * uy]; };
+    const z = own([0, 0]), ex = own([1, 0]), ey = own([0, 1]), m = [ex[0] - z[0], ey[0] - z[0], ex[1] - z[1], ey[1] - z[1]];
+    for (let di = rose ? 0 : -1; di <= (rose ? 0 : 1); di++) for (let dj = rose ? 0 : -1; dj <= (rose ? 0 : 1); dj++) {
+      const si = (k.i || 0) + di, sj = (k.j || 0) + dj, sx = si * a[0] + sj * b[0], sy = si * a[1] + sj * b[1];   // (the copy slid by so much)
+      const p = [k.p[0] + sx, k.p[1] + sy], [pu, pv] = uvOf(p), ru = ((1 + told) * r * lb) / Math.abs(det), rv = ((1 + told) * r * la) / Math.abs(det);
+      const u0 = Math.max(0, Math.floor(n * (pu - ru))), u1 = Math.min(n - 1, Math.floor(n * (pu + ru))), v0 = Math.max(0, Math.floor(n * (pv - rv))), v1 = Math.min(n - 1, Math.floor(n * (pv + rv)));
+      let id = 0;
+      for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) {
+        const fu = (u + 0.5) / n, fv = (v + 0.5) / n, x = o[0] + fu * a[0] + fv * b[0] - sx, y = o[1] + fu * a[1] + fv * b[1] - sy;
+        const X = m[0] * x + m[1] * y + z[0], Y = m[2] * x + m[3] * y + z[1];
+        if (X * X + Y * Y > (1 + told) * (1 + told) || edgeAt(X, Y, B) > told) continue;
+        if (!id) { poses.push([m[0], m[1], z[0] - m[0] * sx - m[1] * sy, k.vi, m[2], m[3], z[1] - m[2] * sx - m[3] * sy, 0]); id = poses.length; }
+        let q = 4 * (v * n + u), w = 0;
+        while (w < 4 && grid[q + w]) w++;
+        if (w < 4) grid[q + w] = id; else crowd++;
+      }
+    }
+  }
+  return { periodic: !rose, o, a, b, Li, poses, n, grid, copies: all.length, crowd, r };
+}
+
+/** The scrolls of the cell at the place x of the plane (worked out here, for the tests): { inside, vi } or null where there is none. */
+export function cellAt(cell, x) {
+  let u = cell.Li[0] * (x[0] - cell.o[0]) + cell.Li[1] * (x[1] - cell.o[1]), v = cell.Li[2] * (x[0] - cell.o[0]) + cell.Li[3] * (x[1] - cell.o[1]);
+  if (!cell.periodic && (u < 0 || u >= 1 || v < 0 || v >= 1)) return null;
+  u -= Math.floor(u); v -= Math.floor(v);
+  const X = cell.o[0] + u * cell.a[0] + v * cell.b[0], Y = cell.o[1] + u * cell.a[1] + v * cell.b[1], at = 4 * (Math.floor(v * cell.n) * cell.n + Math.floor(u * cell.n));
+  let best = null;
+  for (let k = 0; k < 4 && cell.grid[at + k]; k++) { const p = cell.poses[cell.grid[at + k] - 1], d = edgeAt(p[0] * X + p[1] * Y + p[2], p[4] * X + p[5] * Y + p[6]); if (!best || d < best.d) best = { d, vi: p[3] }; }
+  return best && { inside: best.d < 0, d: best.d, vi: best.vi };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The colours are laid one over another as the canvas of the other charts lays them, as stored values: the empty scroll's
+// tint on the ground, the full part's ink, the outline over both (clocks-view.js, paint). What goes by a pixel in a moment
+// is averaged as light: as stored values a smear is darker than what is smeared, and the picture would lose light when it
+// begins to move, and again wherever its way grows long enough for one moment less or more.
+const SCROLLS_GLSL = `
+uniform sampler2D uScroll, uPose, uKind;
+uniform highp usampler2D uGrid;
+uniform vec2 uO, uA, uB;          // the cell: its corner and its sides
+uniform float uN;                 // the grid's places a side
+uniform float uTotal;             // the band's length, in reaches
+uniform vec3 uGround, uTint, uGroundL, uEmptyL;      // (the two with an L: the ground and the empty scroll on it, as light)
+uniform float uEmpty, uLineA;
+/**
+ * The picture at the place f of the cell (0 to 1 each way). gx, gy: how far a pixel goes there, as vectors of the plane;
+ * slid: how far the plane goes by in this moment; edge, wide: how strong and how wide (device px) the outline is.
+ * light: the same as light, its parts averaged as light; go: how much of the pixel's width there is what goes by.
+ */
+vec3 scrollsAt(vec2 f, vec2 gx, vec2 gy, vec2 slid, float edge, float wide, out vec3 light, out float go) {
+  light = uGroundL; go = 0.0;
+  uvec4 who = texelFetch(uGrid, ivec2(min(f * uN, vec2(uN - 1.0))), 0);
+  if (who.x == 0u) return uGround;
+  vec2 x = uO + f.x * uA + f.y * uB;
+  vec4 t = vec4(1e9, 0.0, 1.0, 0.0), r0 = vec4(0.0), r1 = vec4(0.0);
+  vec2 p = vec2(0.0);
+  for (int i = 0; i < 4; i++) {
+    uint w = i == 0 ? who.x : i == 1 ? who.y : i == 2 ? who.z : who.w;
+    if (w == 0u) break;
+    ivec2 at = ivec2(2 * (int(w - 1u) % ${POSES}), int(w - 1u) / ${POSES});
+    vec4 a0 = texelFetch(uPose, at, 0), a1 = texelFetch(uPose, at + ivec2(1, 0), 0);
+    vec2 q = vec2(dot(a0.xy, x) + a0.z, dot(a1.xy, x) + a1.z);
+    vec4 g = textureLod(uScroll, q * ${(0.5 / BAKE_HALF).toFixed(8)} + 0.5, 0.0);
+    if (g.x < t.x) { t = g; r0 = a0; r1 = a1; p = q; }
+  }
+  // (a pixel's width in the scroll's frame, along the way a thing goes across it)
+  vec2 ux = vec2(dot(r0.xy, gx), dot(r1.xy, gx)), uy = vec2(dot(r0.xy, gy), dot(r1.xy, gy)), us = vec2(dot(r0.xy, slid), dot(r1.xy, slid));
+  // (the way across the band, and from here to the edge on its other side)
+  float h = max(1e-4, length(t.zw)), far = max(2.0 * h + t.x, -t.x), e = t.z / h;
+  vec2 n = vec2(sqrt(max(0.0, 0.5 + 0.5 * e)), (t.w < 0.0 ? -1.0 : 1.0) * sqrt(max(0.0, 0.5 - 0.5 * e)));
+  float still = max(1e-6, length(vec2(dot(n, ux), dot(n, uy)))), px = still + abs(dot(n, us)), half_ = 0.5 * wide * still;
+  // (most of the ball is ground, and some of it inside a band with no front near: nothing more is asked there)
+  if (t.x > half_ + 0.5 * px) return uGround;
+  // (both of the band's edges: in a fast picture more goes by in a moment than the band is wide)
+  float body = clamp(0.5 - t.x / px, 0.0, 1.0) - clamp(0.5 - far / px, 0.0, 1.0);
+  int v = int(r0.w + 0.5);
+  vec4 k0 = texelFetch(uKind, ivec2(0, v), 0);
+  vec4 k1 = texelFetch(uKind, ivec2(1, v), 0);
+  float s1 = k1.x, full = 0.0;
+  if (s1 > k0.w) {
+    // (each front is a straight cut across the band: near it, how far from that cut; farther off, how far along the band)
+    float lo = (t.y - k0.w) * uTotal, hi = (s1 - t.y) * uTotal;
+    if (abs(lo) < 0.3) { vec4 f = texelFetch(uKind, ivec2(2, v), 0); lo = dot(p - f.xy, f.zw) / max(1e-6, length(vec2(dot(f.zw, ux), dot(f.zw, uy))) + abs(dot(f.zw, us))); } else lo *= 1e3;
+    if (abs(hi) < 0.3) { vec4 f = texelFetch(uKind, ivec2(3, v), 0); hi = dot(f.xy - p, f.zw) / max(1e-6, length(vec2(dot(f.zw, ux), dot(f.zw, uy))) + abs(dot(f.zw, us))); } else hi *= 1e3;
+    full = clamp(clamp(lo + 0.5, 0.0, 1.0) + clamp(hi + 0.5, 0.0, 1.0) - 1.0, 0.0, 1.0);
+  }
+  vec3 c = mix(mix(uGround, uTint, uEmpty * body), k0.rgb, full * body);
+  light = mix(light, mix(uEmptyL, k1.yzw, full), body);
+  // (a line narrower than it is blurred is as much fainter)
+  float most = min(1.0, 2.0 * half_ / px), line = wide > 0.0 ? clamp((half_ + 0.5 * px - abs(t.x)) / px, 0.0, most) + clamp((half_ + 0.5 * px - far) / px, 0.0, most) : 0.0;
+  go = 1.0 - still / px;
+  if (line > 0.0) { light = mix(light, lightIn(mix(c, uTint, uLineA * edge)), line); c = mix(c, uTint, uLineA * edge * line); }
+  return c;
+}
+`;
+// The cell at this moment, with no outline (a scroll so small has none), as light where the texture keeps light.
+const CELL_FS = `${GLSL_HEAD}${SHUTTER_LIGHT_GLSL}${SCROLLS_GLSL}${SRGB_GLSL}
+uniform float uSide, uSrgb;
+out vec4 o;
+void main() {
+  vec3 l; float go;
+  vec3 c = scrollsAt(gl_FragCoord.xy / uSide, uA / uSide, uB / uSide, vec2(0.0), 0.0, 0.0, l, go);
+  o = vec4(uSrgb > 0.5 ? srgbToLin(c) : c, 1.0);
+}`;
+const BALL_FS = `${GLSL_HEAD}${SHUTTER_LIGHT_GLSL}${SCROLLS_GLSL}${SRGB_GLSL}
+uniform sampler2D uCell;
+uniform vec4 uLi;
+uniform vec2 uMid;                // the ball's middle, css px from the picture's foot
+uniform float uDpr, uStereo, uReach, uPeriodic, uSrgb;
+uniform int uTaps;                // how many moments; 0: the picture stands
+uniform float uAt[${TAPS + 1}];       // where each begins, and the last one ends: -1 where the exposure begins, 1 where it ends
+uniform float uRim[${TAPS + 1}];      // and the ball's radius there, css px
+uniform float uLight[${TAPS}];     // each moment's share of the light
+// the picture's place where the exposure begins, in its middle and where it ends: the turn of the ball (its columns are the
+// rows of the view), its radius (css px), and the plane's own place on it (the turn and, turned back, the slide)
+uniform mat3 uR[3];
+uniform vec4 uV[3];               // (its cosine, its sine, 1 or -1 for a mirrored plane, the radius)
+uniform vec2 uS[3];
+out vec4 o;
+vec2 plane(vec4 v, vec2 t) { return vec2(v.x * t.x + v.y * t.y, v.z * (v.x * t.y - v.y * t.x)); }
+/** The point of the plane under the place u of the ball (1 at the limb), in the piece's frame; q: the place on the ball itself; z: how far in front of the limb. */
+vec2 under(int j, vec2 u, out vec3 q, out float z) {
+  z = sqrt(max(1e-6, 1.0 - dot(u, u)));
+  q = uR[j] * vec3(u, z);
+  return plane(uV[j], uStereo * q.xy / max(1e-5, 1.0 + q.z) - uS[j]);
+}
+void main() {
+  vec2 at = gl_FragCoord.xy / uDpr - uMid;
+  float r = length(at), Ra = uV[0].w, Rb = uV[2].w, z;
+  if (r > max(Ra, Rb) + 1.0) { o = vec4(uGround, 1.0); return; }
+  // The way of the plane under this pixel: where it begins, its middle, its end, and between them the curve through the
+  // three. (Each moment worked out for itself gave the same picture at a third more of the card's time: the way is that smooth.
+  // Where the ball grows or shrinks and the place is off it for a part of the way, it counts as on the limb.)
+  vec3 q;
+  vec2 xa = under(0, at / max(Ra, r), q, z), xb = under(2, at / max(Rb, r), q, z), x = under(1, at / max(uV[1].w, r), q, z);
+  vec2 way = 0.5 * (xb - xa), bend = 0.5 * (xa + xb) - x;
+  // how far the plane goes by in a device pixel to the right, and in one up: in the middle of that part of the way in which the place is on the ball
+  float R = 0.5 * (max(Ra, r) + max(Rb, r));
+  vec2 u = at / R, uv;
+  under(1, u, q, z);
+  float inv = 1.0 / max(1e-5, 1.0 + q.z), k = uStereo * inv / (R * uDpr);
+  vec3 d0 = uR[1] * vec3(1.0, 0.0, -u.x / z), d1 = uR[1] * vec3(0.0, 1.0, -u.y / z);
+  vec2 gx = plane(uV[1], k * (d0.xy - q.xy * inv * d0.z)), gy = plane(uV[1], k * (d1.xy - q.xy * inv * d1.z));
+  float size = uReach * R * (1.0 + q.z) / uStereo, large = smoothstep(${SMALL.toFixed(1)}, ${LARGE.toFixed(1)}, size * z);
+  // (the outline as the other charts have it: from nothing at a reach of 5 px to all of it at 8.5. clocks.js, clockEdge)
+  float edge = clamp((size - 5.0) / 3.5, 0.0, 1.0), wide = (0.75 + 0.25 * edge) * uDpr;
+  float xx = gx.x * gx.x + gy.x * gy.x, xy = gx.x * gx.y + gy.x * gy.y, yy = gx.y * gx.y + gy.y * gy.y, c1 = gx.x * gy.y - gx.y * gy.x;
+  vec3 sum = vec3(0.0), one = uGround;
+  vec2 x0 = x + uAt[0] * (way + uAt[0] * bend);
+  for (int j = 0; j < max(1, uTaps); j++) {
+    float s1 = uAt[j + 1], s = 0.5 * (uAt[j] + s1);
+    // (the ball's own edge is spread over its way in the moment, as everything on the ball is)
+    float rim = clamp((0.5 * (uRim[j] + uRim[j + 1]) - r) * uDpr / (1.0 + abs(uRim[j + 1] - uRim[j]) * uDpr) + 0.5, 0.0, 1.0);
+    vec2 x1 = x + s1 * (way + s1 * bend), mid = x + s * (way + s * bend), slid = x1 - x0;
+    vec3 c = uGround, light = uGroundL;
+    uv = vec2(dot(uLi.xy, mid - uO), dot(uLi.zw, mid - uO));
+    if (rim > 0.0 && (uPeriodic > 0.5 || (uv.x >= 0.0 && uv.x < 1.0 && uv.y >= 0.0 && uv.y < 1.0))) {
+      if (large < 1.0) {
+        // (what the pixel takes in is long and thin by the limb, and longer along its way: one ellipse, given to the card by
+        // its two axes. By the steps to the right and up the card takes it for a round one where both lie along it)
+        float sx = xx + slid.x * slid.x, sy = yy + slid.y * slid.y, so = xy + slid.x * slid.y, hd = 0.5 * (sx - sy), l = sqrt(hd * hd + so * so), l1 = 0.5 * (sx + sy) + l;
+        float c2 = gx.x * slid.y - gx.y * slid.x, c3 = gy.x * slid.y - gy.y * slid.x, l2 = (c1 * c1 + c2 * c2 + c3 * c3) / max(1e-30, l1);
+        vec2 a = hd >= 0.0 ? vec2(l + hd + 1e-30, so) : vec2(so, l - hd);
+        a /= max(1e-30, length(a));
+        vec2 b = sqrt(l2) * vec2(-a.y, a.x);
+        a *= sqrt(l1);
+        vec3 t = textureGrad(uCell, uv, vec2(dot(uLi.xy, a), dot(uLi.zw, a)), vec2(dot(uLi.xy, b), dot(uLi.zw, b))).rgb;
+        c = uSrgb > 0.5 ? linToSrgb(t) : t; light = lightIn(c);
+      }
+      if (large > 0.0) {
+        vec3 l; float go;
+        vec3 v = scrollsAt(uPeriodic > 0.5 ? fract(uv) : uv, gx, gy, slid, edge, wide, l, go);
+        c = mix(c, v, large); light = mix(light, mix(lightIn(v), l, go), large);
+      }
+      c = mix(uGround, c, rim); light = mix(uGroundL, light, rim);
+    }
+    one = c; sum += uLight[j] * light;
+    x0 = x1;
+  }
+  o = vec4(uTaps == 0 ? one : lightOut(sum), 1.0);
+}`;
+
+/** The way from one turn of the ball to the next, as a turn: [axis x, y, z, angle] with B = turn(axis, angle) · A (rows first, as disc.js has them). */
+function turnBetween(A, B) {
+  const D = new Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) D[3 * i + j] = B[3 * i] * A[3 * j] + B[3 * i + 1] * A[3 * j + 1] + B[3 * i + 2] * A[3 * j + 2];
+  const v = [D[7] - D[5], D[2] - D[6], D[3] - D[1]], s = 0.5 * Math.hypot(v[0], v[1], v[2]), c = 0.5 * (D[0] + D[4] + D[8] - 1), w = Math.atan2(s, c);
+  return s > 1e-9 ? [v[0] / (2 * s), v[1] / (2 * s), v[2] / (2 * s), w] : [0, 0, 1, 0];
+}
+function turned(R, [x, y, z], w) {
+  const c = Math.cos(w), s = Math.sin(w), t = 1 - c, T = [c + x * x * t, x * y * t - z * s, x * z * t + y * s, y * x * t + z * s, c + y * y * t, y * z * t - x * s, z * x * t - y * s, z * y * t + x * s, c + z * z * t], out = new Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) out[3 * i + j] = T[3 * i] * R[j] + T[3 * i + 1] * R[3 + j] + T[3 * i + 2] * R[6 + j];
+  return out;
+}
+
+/**
+ * `under`: the Clocks' own canvas; this one is laid right over it and shown only while the ball is on it.
+ *   draw({ set, W, H, dpr, G (the chart: euclidGeom), V (the plane's place: the piece's frame to the picture), kinds:
+ *          [{ ink, ph }], still, dark, ground: [r, g, b], shutter (the motion setting, in frames: exposure.js), at (the time, ms), tier (the page's quality, 0 the best) })
+ *          true if the ball was drawn
+ *   hide(), isShown(), stats(), forget() (the next picture has none before it)
+ *   taps(), steps()   of the last picture's exposure: how many sharp pictures would give the same smear, and its length in
+ *          steps of the picture, 1 for an even one and up to 2 with its soft end; 0 where it was sharp
+ */
+export function createBallPainter(under) {
+  let cv = null, gl = null, dead = false, shown = false, P = null, T = null, cellOf = null, cell = null, was = null, taps = 0, steps = 0, side = 0, srgb = true;
+  const stats = { frames: 0, cells: 0, programs: 0, moments: 0, scale: 1 };
+  const MAX = (g) => { const e = g.getExtension('EXT_texture_filter_anisotropic'); return e ? { e, n: Math.min(8, g.getParameter(e.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1) } : null; };
+  function init() {
+    if (gl || dead) return !!gl;
+    dead = true;
+    if (typeof document === 'undefined' || !under || !under.parentElement) return false;
+    cv = document.createElement('canvas');
+    cv.className = 'clocks clocks-gl clocks-ball'; cv.setAttribute('aria-hidden', 'true'); cv.hidden = true;
+    const g = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true });   // (kept between pictures: the page's probe of what is shown looks when it has time)
+    if (!g) return false;
+    const program = (fs) => {
+      const p = g.createProgram();
+      for (const [type, text] of [[g.VERTEX_SHADER, QUAD_VS], [g.FRAGMENT_SHADER, fs]]) { const sh = g.createShader(type); g.shaderSource(sh, text); g.compileShader(sh); g.attachShader(p, sh); g.deleteShader(sh); }
+      g.linkProgram(p); stats.programs++;
+      if (!g.getProgramParameter(p, g.LINK_STATUS)) { if (typeof console !== 'undefined') console.warn('The ball of the Clocks did not build:', g.getProgramInfoLog(p)); return null; }
+      const at = {}, n = g.getProgramParameter(p, g.ACTIVE_UNIFORMS);
+      for (let i = 0; i < n; i++) { const u = g.getActiveUniform(p, i); at[u.name.replace(/\[0\]$/, '')] = g.getUniformLocation(p, u.name); }
+      return { p, at };
+    };
+    P = { cell: program(CELL_FS), ball: program(BALL_FS) };
+    if (!P.cell || !P.ball) return false;
+    const tex = (min, mag, wrap) => { const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); for (const [k, v] of [[g.TEXTURE_MIN_FILTER, min], [g.TEXTURE_MAG_FILTER, mag], [g.TEXTURE_WRAP_S, wrap], [g.TEXTURE_WRAP_T, wrap]]) g.texParameteri(g.TEXTURE_2D, k, v); return t; };
+    T = { vao: g.createVertexArray(), fbo: g.createFramebuffer(), scroll: tex(g.LINEAR, g.LINEAR, g.CLAMP_TO_EDGE), pose: tex(g.NEAREST, g.NEAREST, g.CLAMP_TO_EDGE), kind: tex(g.NEAREST, g.NEAREST, g.CLAMP_TO_EDGE), grid: tex(g.NEAREST, g.NEAREST, g.CLAMP_TO_EDGE), cell: null, small: null, smallFbo: g.createFramebuffer(), smallW: 0, smallH: 0, tex };
+    const B = bakeScroll();
+    g.bindTexture(g.TEXTURE_2D, T.scroll); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA16F, B.n, B.n, 0, g.RGBA, g.FLOAT, B.px);
+    under.parentElement.insertBefore(cv, under.nextSibling);
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dead = true; gl = null; shown = false; cv.hidden = true; });
+    gl = g; dead = false;
+    return true;
+  }
+  /** The cell of this set of scrolls, on the card. */
+  function lay(set) {
+    if (cellOf === set) return !!cell;
+    cellOf = set; cell = flatCell(set); stats.cells++;
+    if (!cell) return false;
+    const rows = Math.max(1, Math.ceil(cell.poses.length / POSES)), px = new Float32Array(8 * POSES * rows);
+    cell.poses.forEach((p, i) => px.set(p, 8 * i));
+    gl.bindTexture(gl.TEXTURE_2D, T.pose); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 2 * POSES, rows, 0, gl.RGBA, gl.FLOAT, px);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2);
+    gl.bindTexture(gl.TEXTURE_2D, T.grid); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16UI, cell.n, cell.n, 0, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT, cell.grid);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    // the cell's picture: forty of its points to a scroll's reach, and never more than a thousand a side
+    let s = 128; const want = (40 * Math.max(Math.hypot(...cell.a), Math.hypot(...cell.b))) / cell.r;
+    while (s < want && s < 1024) s *= 2;
+    if (s !== side || !T.cell || T.periodic !== cell.periodic) {
+      if (T.cell) gl.deleteTexture(T.cell);
+      side = s; T.periodic = cell.periodic; T.cell = T.tex(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, cell.periodic ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      const a = MAX(gl); if (a) gl.texParameterf(gl.TEXTURE_2D, a.e.TEXTURE_MAX_ANISOTROPY_EXT, a.n);
+      for (const want of srgb ? [true, false] : [false]) {
+        gl.bindTexture(gl.TEXTURE_2D, T.cell); gl.texImage2D(gl.TEXTURE_2D, 0, want ? gl.SRGB8_ALPHA8 : gl.RGBA8, s, s, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.cell, 0);
+        const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        srgb = want; if (ok) break;
+      }
+    }
+    return true;
+  }
+  /** What both programs are told of the scrolls. */
+  function tell(p, o) {
+    gl.useProgram(p.p);
+    const at = p.at, set1 = (n, v) => gl.uniform1i(at[n], v);
+    [['uScroll', T.scroll], ['uPose', T.pose], ['uKind', T.kind], ['uGrid', T.grid]].forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); set1(n, i); });
+    gl.uniform2f(at.uO, cell.o[0], cell.o[1]); gl.uniform2f(at.uA, cell.a[0], cell.a[1]); gl.uniform2f(at.uB, cell.b[0], cell.b[1]);
+    gl.uniform1f(at.uN, cell.n); gl.uniform1f(at.uTotal, SCROLL.total);
+    gl.uniform3f(at.uGround, o.ground[0] / 255, o.ground[1] / 255, o.ground[2] / 255);
+    // (the strengths as a canvas keeps them, in 255ths: the same tint to the last bit as in the other charts)
+    const tint = o.dark ? [1, 1, 1] : [20 / 255, 30 / 255, 45 / 255], empty = (o.dark ? 26 : 23) / 255, g = o.ground.map((c) => c / 255);
+    gl.uniform3fv(at.uTint, tint); gl.uniform3fv(at.uGroundL, g.map(lightIn)); gl.uniform3fv(at.uEmptyL, g.map((c, i) => lightIn(c + empty * (tint[i] - c))));
+    gl.uniform1f(at.uEmpty, empty); gl.uniform1f(at.uLineA, (o.dark ? 107 : 128) / 255); gl.uniform1f(at.uSrgb, srgb ? 1 : 0);
+  }
+  const hide = () => { if (cv && shown) { cv.hidden = true; shown = false; } was = null; taps = steps = 0; };
+  function draw(o) {
+    const { W, H, dpr, G, V } = o, w = Math.round(W * dpr), h = Math.round(H * dpr);
+    if (!(w > 2 && h > 2) || !init() || gl.isContextLost() || !lay(o.set)) return false;
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    // (the smaller picture of a fast stroke: made here, with the canvas, and not in the stroke)
+    const sw = Math.ceil(SMALLER * w), sh = Math.ceil(SMALLER * h), few = scaleOf(w, h, TAPS, dpr, 2) < 1;
+    if (few && (T.smallW !== sw || T.smallH !== sh)) {
+      if (T.small) gl.deleteTexture(T.small);
+      T.small = T.tex(gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE); T.smallW = sw; T.smallH = sh;
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, sw, sh);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.smallFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.small, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) T.smallW = -1;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    gl.bindVertexArray(T.vao); gl.disable(gl.BLEND);
+    // -- what each kind of copy shows now: its ink, between which two parts of the band it is full, and the cuts there
+    const N = o.kinds.length, k = new Float32Array(16 * N);
+    o.kinds.forEach((c, v) => {
+      const [f0, f1] = o.still ? [0, 1] : fillSpan(c.ph), none = !(f1 - f0 > 1e-6);
+      k.set([...c.ink, f0 > 0 ? f0 : -1, none ? -2 : f1 < 1 ? f1 : 2, ...c.ink.map(lightIn), ...frontAt(f0), ...frontAt(f1)], 16 * v);
+    });
+    gl.bindTexture(gl.TEXTURE_2D, T.kind); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, N, 0, gl.RGBA, gl.FLOAT, k);
+    // -- the cell at this moment, and its halves down to one point
+    tell(P.cell, o); gl.uniform1f(P.cell.at.uSide, side);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.cell, 0);
+    gl.viewport(0, 0, side, side); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, T.cell); gl.generateMipmap(gl.TEXTURE_2D);
+    // -- the ball
+    const now = { R: G.riemannView, Rpx: G.Rpx, c: V[0], s: V[3], flip: V[0] * V[4] - V[1] * V[3] < 0 ? -1 : 1, x: V[2], y: V[5], sr: G.stereoR, w, h };
+    // (the way from the picture before: how far a place of the ball goes in it, css px. The blur comes on by degrees, as the
+    // sphere's does: none at a pixel and a half of it, all of it from three on)
+    let turn = null, spin = 0, far = 0, open = 0, soft = 0, cut = { at: [0, 0], light: [1] };
+    if (o.shutter > 0 && was && was.flip === now.flip && was.sr === now.sr && was.w === w && was.h === h) {
+      turn = turnBetween(was.R, now.R); spin = Math.atan2(now.s * was.c - now.c * was.s, now.c * was.c + now.s * was.s);
+      const slide = Math.hypot(now.x - was.x, now.y - was.y) + Math.abs(spin) * Math.min(now.sr, Math.hypot(now.x, now.y) + now.sr);
+      const seen = Math.min(1, (0.5 * Math.hypot(W, H)) / now.Rpx);       // (how much of the ball's radius the picture holds)
+      far = turn[3] * now.Rpx + (2 * slide * now.Rpx) / now.sr + Math.abs(now.Rpx - was.Rpx) * seen;
+      // (a leap is no motion: a new view, a reset)
+      if (!(far > 1.5 && turn[3] < 0.7 && Math.abs(Math.log(now.Rpx / was.Rpx)) < 0.4)) far = 0;
+    }
+    if (far) {
+      // (the soft end reaches no further back than the picture really came, and after a rest there is none)
+      open = Math.min(1, o.shutter, (far - 1.5) / 1.5); soft = softEnd(far, o.shutter, o.at - was.at <= 60 ? was.far : 0, Math.min(W, H));
+      cut = momentsOf(far, open, soft);
+    }
+    const n = cut.light.length, R = new Float32Array(27), Vs = new Float32Array(12), Ss = new Float32Array(6);
+    // (where it begins, its middle and its end; a picture that stands has all three here)
+    const from = cut.at[0], to = cut.at[n], radius = (back) => (back ? now.Rpx * Math.pow(was.Rpx / now.Rpx, back) : now.Rpx);
+    [from, 0.5 * (from + to), to].forEach((back, j) => {
+      const a = Math.atan2(now.s, now.c) - back * spin;
+      R.set(back ? turned(now.R, turn, -back * turn[3]) : now.R, 9 * j);
+      Vs.set([Math.cos(a), Math.sin(a), now.flip, radius(back)], 4 * j);
+      Ss.set(back ? [now.x + back * (was.x - now.x), now.y + back * (was.y - now.y)] : [now.x, now.y], 2 * j);
+    });
+    tell(P.ball, o);
+    const at = P.ball.at, part = far && T.smallW === sw && T.smallH === sh ? scaleOf(w, h, n, dpr, o.tier) : 1, pw = part < 1 ? Math.min(sw, Math.round(part * w)) : w, ph = part < 1 ? Math.min(sh, Math.round(part * h)) : h;
+    gl.uniform1i(at.uCell, 4); gl.uniform4f(at.uLi, cell.Li[0], cell.Li[1], cell.Li[2], cell.Li[3]); gl.uniform2f(at.uMid, G.cx, H - G.cy);
+    gl.uniform1f(at.uDpr, (dpr * pw) / w); gl.uniform1f(at.uStereo, G.stereoR); gl.uniform1f(at.uReach, cell.r); gl.uniform1f(at.uPeriodic, cell.periodic ? 1 : 0);
+    gl.uniform1i(at.uTaps, far ? n : 0); gl.uniform1fv(at.uLight, new Float32Array(cut.light)); gl.uniform1fv(at.uAt, new Float32Array(cut.at.map((v) => (from > to ? 1 - (2 * (v - to)) / (from - to) : 0)))); gl.uniform1fv(at.uRim, new Float32Array(cut.at.map(radius))); gl.uniformMatrix3fv(at.uR, false, R); gl.uniform4fv(at.uV, Vs); gl.uniform2fv(at.uS, Ss);
+    if (part < 1) gl.bindFramebuffer(gl.FRAMEBUFFER, T.smallFbo);
+    gl.viewport(0, 0, pw, ph); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
+    if (part < 1) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.smallFbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      gl.blitFramebuffer(0, 0, pw, ph, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    // (told as the number of sharp pictures, three quarters of a pixel apart, that would give the same smear: the meter of
+    // ghosts asks how far apart they stand. At any pace: a moment here is a smear itself and leaves no gap. Held to 96, as
+    // the shutters of separate pictures are, a glide of 80 px a step and more was counted as a comb, every frame a ghost)
+    was = { ...now, far, at: o.at }; steps = far ? 1 + soft : 0; taps = far ? Math.max(6, Math.ceil((far * open * steps) / 0.75)) : 0; stats.frames++; stats.moments = n; stats.scale = pw / w;
+    if (!shown) { cv.hidden = false; shown = true; }
+    return true;
+  }
+  return { draw, hide, forget: () => { was = null; }, isShown: () => shown, taps: () => taps, steps: () => steps, stats: () => ({ ...stats, side, copies: cell ? cell.copies : 0, poses: cell ? cell.poses.length : 0, n: cell ? cell.n : 0, crowd: cell ? cell.crowd : 0, srgb }) };
+}

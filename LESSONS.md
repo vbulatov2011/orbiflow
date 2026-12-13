@@ -40,6 +40,11 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
 - **He sends a state as an address. Open it.** Rebuild his view before you form a theory. On 8 Dec a first
   reading of a still he sent ("no flow at one scale") was wrong in what mattered, and stills of old against new
   showed it.
+- **Where the address opens something else than he describes, ask what the address leaves out.** On 12 Dec, 21:57 and
+  21:59, he saw Riemann's sphere broken off round the plane's infinity, and then black. The episode's address opened a
+  whole and bright ball, because it did not say how the ball was turned. Both faults were in sight as soon as the ball was
+  turned by hand, and the turn is in the address now (`ball=`). A piece of state that changes the picture and is not in the
+  address hides its faults from everyone but him.
 - **The same ask twice means the first answer was not a fix.** The rotation drift, twice on 1 Dec. A line of
   explanation is not a fix either. When he repeats an ask that has just shipped, try the real gesture (a held
   drag, at more than one width) before answering that it is done.
@@ -448,6 +453,21 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   list too tall for a phone held upright until its rows touched.
 - **The fluid has limits that live in more than one file**: packets in the queue, copies in a batch. See 9 Dec,
   above.
+- **A walk over the copies begins in more than one place.** It goes on from copies that are wanted, and one that begins
+  among copies too small to draw ends there: a black picture, with everything else in order (12 Dec, 21:59, Riemann's
+  sphere with infinity in the middle). Where a chart has a place at which the copies vanish, put that place in the middle
+  of the test's picture, and begin the walk at places one of which lies in every part of it (`walkPlaces`, `src/clocks.js`).
+- **A limit on the count is a hole in the picture, and says nothing.** The Clocks stopped at 2400 scrolls, the largest
+  first. Zoomed in on infinity, that cut off scrolls 18 pixels across (12 Dec, 21:57). Where copies crowd without end, ask
+  each pixel what is under it and read the small ones off one cell with its averages (`src/clocks-ball-gl.js`): no copy
+  comes or goes, and the cost does not grow.
+- **What a shutter tells the meter is how its smear is made.** A shutter of separate pictures says how many they are, and
+  the meter looks for the gaps between them. One whose moments are smears themselves has no gaps at any pace. The ball's
+  said "96 at most", as the others do, and a fast glide was counted as a ghost in every frame (13 Dec).
+- **Average a smear as light, and let a moment begin at nothing.** The ball's first shutter averaged the stored values: it
+  was 4 to 11 % too dark in a stroke, and nobody would have said so. Cut into even moments, its edge changed by 7 % of
+  white in the one frame that brought another moment. The moments have one length now, and the last is what is left over.
+  Both were found by setting a moving picture beside the mean of 64 sharp ones along its way.
 - **Sweep the sliders before the print ships.** The Clocks' scroll was turned about its place to the best of
   twelve turns. At a step of a slider another turn won, and every scroll of the picture turned over at once. No
   note of his said so; `tools/clocks-slide.mjs`, written a day late, found it in its first run (11 Dec). Whatever
@@ -508,10 +528,15 @@ Principle 1 says what a new print must pass. These bit each time one was added.
 - What worked under four pushes in forty minutes (8 Dec): a local commit without the built files, a rebase onto
   `origin/main`, the built files made again (never merged by hand), the affected sections and the unit suite,
   then the push at once.
-- **On a busy machine the suite does not end.** On 12 Dec, with three swarms on the mini (a load of 140), the units took 75
-  minutes and the browser checks over two hours; on the laptop, idle at night and on its charger, the same took 2 and 15. Ask
-  the laptop first (`pmset -g batt`, the idle time, the load), work there in a clone of your own under `~/Library/Caches`,
-  and take it away afterwards.
+- **On a busy machine the suite does not end, and his laptop is not the way out.** On 12 Dec, with three swarms on the mini
+  (a load of 140), the units took 75 minutes and the browser checks over two hours. Two sessions took the same runs to his
+  laptop, which stood idle, and this file told the next to do so. That is against a rule of his own of Sun 1 Nov 2026: tests
+  left behind there had once filled its memory and hung it, and a guard refuses such a call now. It sees the `ssh` of a
+  command and not the one inside a script of yours, so the rule is yours to keep. Run on the mini under a limit of memory
+  and of time (`AGENTS.md`, the verification commands, has the line), in parts where the whole does not end, and at a
+  quiet hour: at a load of 6 to 20 the browser checks took half an hour with four workers, and the units four minutes.
+- **Time the card with a dozen pictures in one query.** One picture by itself is timed while the card is still waking: the
+  same picture read 4 ms and 15 (13 Dec, the ball). Twelve in one query gave the same number three times over.
 - **A large change is landed early.** A branch of eight builders waited a day for its reviews while another swarm released
   every twenty minutes; each release cost a join by hand in the same files. Land what is reviewed, and let the rest follow.
 - **Do not mend a branch while its review runs.** On 13 Dec the one who joined the branches and the one who reviewed them found

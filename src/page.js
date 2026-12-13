@@ -1723,7 +1723,7 @@ function fullAddress() {
     m, viewOf, fresh, L, chartKind, sphereChart: activeSphereChart(), activeEuclidChart: activeEuclidChart(), opensIn,
     print, marksOn: marksOn(), marksDefault: marksDefault(),
     jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), tc: tcAddressText(m), waveInks: fluid.getWaveInks(),
-    patZoom, stageView: stage.view, eye0: EYE0, sel, mainTab, defaultTabOf,
+    patZoom, riemannView, lpPanY, stageView: stage.view, eye0: EYE0, sel, mainTab, defaultTabOf,
     decomposing, aboutToken: about ? about.token() : '', toyAsked, toy,
     zipPos: zipView && zipView.isOpen() ? zipView.pos() : null,
     unfPos: unfView && unfView.isOpen() ? unfView.pos() : null,
@@ -1810,10 +1810,10 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (m.kind === 'E') {
     const sub = euclidSubtype(m) || 'wallpaper';
     if (look && look.euclidChart) setActiveEuclidChart(look.euclidChart);
-    riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0;
+    riemannView = (look && look.ball) || defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = (look && look.lp) || 0;
     if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub);
     if (disc.setRiemannView) disc.setRiemannView(riemannView);
-    if (disc.setLpPanY) disc.setLpPanY(0);
+    if (disc.setLpPanY) disc.setLpPanY(lpPanY);
   }
   uhpAngle = m.kind === 'H' ? uhpAngleFor(m, chartKind) : 0;
   disc.kind = m.kind; syncLockY();
@@ -1972,6 +1972,7 @@ function scrollBase() {
 const clocksView = createClocksView({
   isShown: shown2, pictureDue,
   paneAnimating: () => disc.moving() || !!glide || !!playCtrl.getPlay(),
+  shutterFrames: () => motionPacer.getConfig().shutter, getTier: () => (governor ? governor.tier : 0),
   canvas: $('clocks'), getModel: () => m, getBase: scrollBase, getPlan: clocksPlan, getDisc: () => disc,
   rawToPiece: picToPieceRaw, foldedToPiece: scrollToPiece,
   dark: isDark,

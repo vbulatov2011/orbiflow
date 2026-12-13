@@ -28,6 +28,26 @@ vec3 linToSrgb(vec3 c) {
   return clamp(mix(hi, lo, lessThanEqual(c, vec3(0.0031308))), 0.0, 1.0);
 }`;
 
+/**
+ * Light for the average of a shutter, and back to the values a picture keeps. The way in is a cubic, cheap enough for
+ * every moment of the loop. The way out, once a pixel, is that same cubic's inverse (the root of its first two terms, and
+ * two steps of Newton's; no power), so what does not move comes out as it went in, to the last bit. Two shutters had
+ * the cubic in and the exact curve, or a plain power, out: the ground of the Clocks went from 19 to 15 of 255 each time
+ * the globe turned, and the Ripples' dark water from 9 to 16 (his note of Sat 12 Dec 2026, 19:49: "when I'm moving ...
+ * the black areas get blacker"). GLSL of both versions; lightIn and lightOut in gl-math.js are the same in JavaScript.
+ */
+export const SHUTTER_LIGHT_GLSL = `
+vec3 lightIn(vec3 c) {
+  vec3 x = max(c, vec3(0.0));
+  return x * (x * (0.305306011 * x + 0.682171111) + 0.012522878);
+}
+vec3 lightOut(vec3 l) {
+  vec3 y = max(l, vec3(0.0)), x = (sqrt(0.00015682247 + 2.728684444 * y) - 0.012522878) / 1.364342222;
+  x -= (lightIn(x) - y) / (x * (0.915918033 * x + 1.364342222) + 0.012522878);
+  x -= (lightIn(x) - y) / (x * (0.915918033 * x + 1.364342222) + 0.012522878);
+  return x;
+}`;
+
 /** Smooth hyperbolic outer-boundary fade GLSL helper matching chain-gl-shaders.js. */
 export const HYP_EDGE_FADE_GLSL = `
 float hypEdgeFade() {

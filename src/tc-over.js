@@ -15,6 +15,7 @@
 import { apply3, mul3, invIso, describeIso, cellOutline } from './tc-group.js';
 import { markShape, marked, turnTails } from './marks.js';
 import { pictureDue } from './loop.js';
+import { walkPlaces } from './clocks.js';
 import { walkOf, fewCopies, copiesInView, figureOf, figureCopies, flatCopies, lineCurve, horoCurve, wayCurve, traceCurve } from './tc-copies.js';
 
 const TAU = 2 * Math.PI;
@@ -221,7 +222,7 @@ export function createTcOverlay(deps) {
     const pic = (s) => { const pt = disc.toPoint(s[0], s[1]); return pt && pt.p && Number.isFinite(pt.p[0]) && Number.isFinite(pt.p[1]) && Number.isFinite(pt.p[2]) ? pt.p : null; };
     // (of Riemann's sphere over a flat surface the pane's map gives the far side too: nothing is drawn through the ball)
     const ball = kind === 'E' && disc.euclidChart === 'riemann' && typeof disc.unitAt === 'function';
-    const mid = fromPic([0, 0, 1]);
+    const mid = fromPic([0, 0, 1]), globe = ball && typeof disc.euclidGeom === 'function' ? disc.euclidGeom() : null;
     return {
       at: (x) => { const q = toPic(kind === 'H' ? onH(h ? apply3(h, x) : x) : h ? apply3(h, x) : x); return ball && !(disc.unitAt(q) < 1e9) ? null : disc.toScreen(q); },
       /** The point of the model in the middle of the chart (E, H), and how far from it the picture shows anything. */
@@ -230,6 +231,8 @@ export function createTcOverlay(deps) {
       // (the projective disc and Riemann's sphere show the plane to its end; the chart of a rosette's radii has none of its centre)
       long: kind === 'E' && (disc.euclidChart === 'riemann' || disc.euclidChart === 'proj'),
       plane: kind !== 'E' || !disc.euclidChart || disc.euclidChart === 'plane',
+      // (the circle the ball ends at: whatever part of the plane is turned to the eye, the middle of the window is on it)
+      limb: globe ? { cx: globe.cx, cy: globe.cy, R: globe.Rpx } : null,
       back: (s) => { const q = pic(s); if (!q) return null; const x = fromPic(q); return hi ? apply3(hi, x) : x; },
       far: (s) => {
         if (kind === 'E') return 0;
@@ -283,11 +286,12 @@ export function createTcOverlay(deps) {
       const s = mp.at(was.mid), px = s ? stepPx(was.mid, s) : 0;
       if (s && Math.hypot(s[0] - was.at[0], s[1] - was.at[1]) < 0.3 * was.px && px > 0.9 * was.px && px < 1.1 * was.px) return was;
     }
-    const mid = kind === 'S' ? grp.p0 : (mp.plane && mp.back([W / 2, H / 2])) || mp.mid, at = mp.at(mid) || [W / 2, H / 2];
+    const mid = kind === 'S' ? grp.p0 : ((mp.plane || mp.limb) && mp.back([W / 2, H / 2])) || mp.mid, at = mp.at(mid) || [W / 2, H / 2];
     // (the lines of the plane are told outright, farther out than the picture shows; everything else by the walk)
     const flat = fig.line && kind === 'E' ? flatCopies(grp, fig.line, mp.mid, mp.reach * 1.3 + set.step) : [];
     const walked = fig.centre || fig.way || fig.horo || (fig.line && kind !== 'E');
-    const list = walked ? copiesInView(grp, mp.at, W, H, mid, MOST) : [], found = figureCopies(grp, fig, list);
+    const from = mp.limb ? walkPlaces(W, H, mp.limb).map(mp.back).filter(Boolean) : mid;
+    const list = walked ? copiesInView(grp, mp.at, W, H, from, MOST) : [], found = figureCopies(grp, fig, list);
     const own = fig.line && kind === 'E' ? fig.line : null;
     for (const l of flat) if (!own || Math.hypot(l.n[0] - own.n[0], l.n[1] - own.n[1]) > 1e-6 || Math.abs(l.c - own.c) > 1e-6 * set.scale) found.lines.push(l);
     return (shown.copies = { grp, W, H, chart: disc.euclidChart + '|' + disc.chart, mid, at, px: kind === 'S' ? 1 : stepPx(mid, at), least: list.cut ? list.least : 0, ...found });

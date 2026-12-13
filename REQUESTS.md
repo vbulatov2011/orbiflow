@@ -8927,3 +8927,154 @@ dragged and stopped, then zoomed to 2 and dragged again.
 **Not tried.** His devices; Safari and WebKit; VoiceOver.
 
 **Waiting for his look.** The list's rows, 4 px taller under the mouse: [532](https://yaroslavvb.github.io/orbiflow/#k=532), the key right of the layers, on the laptop.
+
+## Sat 12 Dec 2026, 21:57, spoken · n-1212-215750 · Riemann's sphere: the Clocks are sharp to the edge, and go right up to infinity
+
+> Feedback for OrbiFlow. I just zoomed in on Riemann sphere and, the rendering quality is quite bad around the
+> edges, so maybe I need a custom solution to, to allow better rendering of the Riemann sphere in the clocks
+> animation. I should use approx-- appropriate approximations, like when the clocks get small enough, they no longer
+> need, to be animated. Maybe, maybe I can like precompute the smaller animations, to do the Riemann sphere stuff.
+
+**Telemetry**, 21:53 to 22:01 (36 episodes):
+
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*2222` · clocks · riemann, zoom 0.35 to 8,
+  picture 1872x1728; 9 episodes, 181 skips, 15 pops, ghost 1.35; catalog, turn, drag, zoom-pinch
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*2222` · clocks · plane, zoom 0.5 to 1,
+  picture 1872x1728; 2 episodes, 6 skips, 1 pop, ghost 1.2; print-pause, tc
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `3*3` · clocks · riemann, zoom 1 to 1.42,
+  picture 1872x1728; 2 episodes, 17 skips, 1 pop, ghost 1.29; turn, drag
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `442` · clocks · riemann, zoom 1, picture
+  1872x1728; 1 episode, 1 skip, 0 pops, ghost 1.29; drag
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*3•` · clocks · plane, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `442` · clocks · plane, zoom 1, picture
+  1872x1728; 2 episodes, 2 skips, 0 pops, ghost 1.2; print-menu, views-note
+- and 7 more views
+- nearest to the note: episode 13924 on iPad · Chrome 159 · GPU, ended 21:57:43, `*2222` · clocks · riemann, 20
+  skips and 2 pops in 116 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&chart=riemann&print=clocks&marks=0&tc=c2.1.0.0.0&z=8&eye=3.113_-0.601_1_2.779&dec=0
+  . Replay: `node tools/repro-episode.mjs 13924`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797141230000&bucketTo=1797141710000&compact=1&limit=200`
+
+**The class.** A print made of scrolls, where Riemann's sphere shows the plane's infinity: there the copies grow small
+without end. Two prints (the Clocks and the Scrolls), all seventeen wallpapers and the rosettes, every zoom from 0.35 to
+8, with Time + Color and without, at rest and under the hand. (A frieze has no such chart.)
+
+**Reproduced.** The telemetry's address opened the sphere as it stands at first, with infinity behind it: the address left
+out how the ball was turned. With infinity turned to the front by the mouse, on the build that was live, `∗2222` had a black
+hole round it, with rows of scrolls broken off at its edge. At the zoom 8, his, the hole was about 950 pixels wide in a
+window of 1016, and the scrolls it cut off were 18 pixels across. At the ball's edge a scroll was the straight sides between
+its points.
+
+**Why.** Every scroll was drawn by itself, the largest first, and the page stops at 2400 of them. Round infinity there are
+more than that at any size, so the count ran out before the scrolls were too small to see.
+
+**Built.** His "custom solution", with his "precompute the smaller animations" in it (`src/clocks-ball-gl.js`, made by the
+session of the notes of 12 Dec, 16:49 to 20:27, and finished here). The graphics chip works out every pixel of the ball by itself.
+- A pixel is a point of the plane. Where the scrolls are large, the pixel looks up whether its point is inside one, and
+  which part is full. So their edges and outlines are sharp at any zoom, and end at the ball's edge.
+- Where they are small, the pixel takes its part of one cell of the pattern, drawn once a frame with its averages. What is
+  too small to see is its own mean color, so infinity is an even tint and not a hole.
+- Nothing is counted or left out, and the cost does not grow with the zoom. The small ones go on moving, each at its own
+  time: he offered to let them stand still, and it is not needed.
+- While the hand turns or zooms the ball, the picture is the mean, as light, of what goes by in a frame, with the same
+  soft end as the other prints have. This chart had no such blur at all.
+- The address has the ball's turn now (`ball=`), and the log-polar chart's slide (`lp=`). A copied link opens on what he
+  saw, and so does the address in an episode of the telemetry.
+- In the cut view the corners' names lay on one another near infinity. Each stands now at a corner that is drawn large
+  enough to carry it, and on no other name.
+
+**What it costs.** `∗2222` with infinity in the middle, at the iPad's size, on the mini (an M4) in Chromium:
+
+| | zoom 1 | zoom 2.8 | zoom 8 |
+|---|---|---|---|
+| The page's scripts, a frame of a turn | 0.3 ms, was 7 to 12 | 0.6, was 21 to 24 | 0.4, was 22 to 23 |
+
+The graphics chip takes about 2 ms for a picture at rest, 2 to 4 in a slow stroke and 4 to 7 in a fast one, by its own clock.
+His M1 iPad has not been timed. In a fast stroke the picture is worked out at a lower resolution and enlarged, never under
+one pixel to the page's own pixel, and lower still when the page finds that frames come late.
+
+**Checked.** Without a screen: the cell against the print's own law at 2100 places of each of 26 wallpapers and assignments
+and of six rosettes; the exposure against the rule at 108 paces. In Chromium on the mini, at the iPad's size, three new
+sections of `tools/check.mjs`: 118 pictures (all seventeen wallpapers, the Scrolls, seven other prints, two rosettes, zooms
+0.35 to 8), none dark, and as strong round infinity as anywhere; 64 785 pixels of 12 views, 22 398 of them where the ball
+turns away, each what the law says of the point under it; one tint at infinity, the true mean; the moving picture within 2 %
+of white of the mean of 64 sharp ones; zoomed by hundredths, no square of 8 pixels that changes by more than 4.4 %; every stop
+and every leap ends sharp; no ghost counted in strokes of 3 to 60 pixels a frame; the names apart on six views; four
+addresses opened again. In the mini's own WebKit six views, at rest and in a stroke, drew the same with nothing logged.
+The whole of both suites on the mini: 2687 of 2688 unit tests pass and one is skipped (one that times the collector passed when
+it ran alone), and 2677 browser checks in 216 sections, of which 30 fail, each named in `test/check-baseline.json`. Two of
+the 30 are new to that list and are `main`'s own: its build before this one fails them too (a corner cell of the Chain on
+`22222`, 5.5 % where 5 is allowed; and the first turn after a switch, in 5 of 10 runs, beside 7 of 11 here; `QUEUE.md`, item 26,
+has what is behind it). The contact sheet: 90 stills of the page's prints and 60 of six views of the ball, at his five screens
+in both themes. None runs off its screen, nothing was logged, and all were looked at.
+
+On his Pixel 9, through the Intel, in Chrome, with infinity in the middle, beside the build before and judged by Android's own
+record of the screen: Play at 60 pictures a second, 5 late of 541 at the zoom 1 and 3 of 540 at 2.8, where the build before
+had 20 of 543; and adb's finger across the ball at the zooms 0.35, 1 and 2.8, 8 to 13 late of 504 to 616, where it had 12
+to 20. The page had counted every one of them, and no ghost but two, at the zoom 0.35.
+
+**Not tried.** His iPad, the Pencil, and Safari itself.
+
+**Found, not built.** What is drawn line by line still ends badly at infinity (`QUEUE.md`, item 25): the Weave and the
+Kagome, and the mirror lines over the Clocks. He had the marks off, so his view shows none of it. With the marks on, the lines
+run together in a gray hourglass round infinity, and at the zoom 8 the ones that go across are missing. The other prints fade
+there.
+
+**Waiting for his look** on the iPad in Chrome: [his `∗2222` at the zoom 8, with infinity in the middle](https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&chart=riemann&print=clocks&marks=0&tc=c2.1.0.0.0&ball=0.9985_0.02_0.03_0.04&z=8), and
+[the whole ball](https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&chart=riemann&print=clocks&marks=0&tc=c2.1.0.0.0&ball=0.9985_0.02_0.03_0.04&z=1). Turn it, slowly and fast, and pinch.
+
+## Sat 12 Dec 2026, 21:59, spoken · n-1212-215900 · Zooming out on Riemann's sphere can turn it dark
+
+> Feedback for Orbi Flow. I just tried zooming out on the Riemann sphere on star two two two two, and, zooming out,
+> it just disappears sometimes, so the whole Riemann sphere is rendered completely dark.
+
+**Telemetry**, 21:55 to 22:03 (40 episodes):
+
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*2222` · clocks · riemann, zoom 0.35 to 8,
+  picture 1872x1728; 9 episodes, 181 skips, 15 pops, ghost 1.35; catalog, turn, drag, zoom-pinch
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `3*3` · clocks · riemann, zoom 1 to 1.42,
+  picture 1872x1728; 2 episodes, 17 skips, 1 pop, ghost 1.29; turn, drag
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `442` · clocks · riemann, zoom 1, picture
+  1872x1728; 1 episode, 1 skip, 0 pops, ghost 1.29; drag
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `442` · clocks · plane, zoom 1, picture
+  1872x1728; 2 episodes, 2 skips, 0 pops, ghost 1.2; print-menu, views-note
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `442` · scrolls · plane, zoom 1, picture
+  1872x1728; 3 episodes, 0 skips, 0 pops, ghost 0.9; surface-turn, print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*2222` · clocks · plane, zoom 0.5 to 1,
+  picture 1872x1728; 2 episodes, 6 skips, 1 pop, ghost 1.2; print-pause, tc
+- and 7 more views
+- nearest to the note: episode 13929 on iPad · Chrome 159 · GPU, ended 21:58:57, `*2222` · clocks · riemann, 15
+  skips and 6 pops in 367 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&chart=riemann&print=clocks&marks=0&tc=c2.1.0.0.0&z=0.35&eye=3.113_-0.601_1_2.779&dec=0
+  . Replay: `node tools/repro-episode.mjs 13929`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797141300000&bucketTo=1797141780000&compact=1&limit=200`
+
+**The class.** A picture whose middle shows nothing that is large enough to draw. On Riemann's sphere that is infinity in
+the middle, at any zoom, on every wallpaper; in three places of the page: the Clocks, the Scrolls, and the light on a
+chosen generator's copies.
+
+**Reproduced.** On the build that was live, with infinity in the middle of the picture and the zoom at 0.35, the page drew
+no scroll at all. Zoomed in again they came back. With infinity farther aside they were there all the while, which is his
+"sometimes".
+
+**Why.** The page looked for the scrolls by walking from copy to copy, and it began at the middle of the picture. Where all
+the copies about the middle are too small to draw, the walk ended where it began.
+
+**Built.** The Clocks and the Scrolls are not walked on this ball any more (the entry above). The light on a chosen
+generator's copies still is, and so are the Clocks in a browser without WebGL2. That walk begins at 45 places now: the middle,
+the window's corners and sides, and all round the ball's edge (`walkPlaces`, `src/clocks.js`). Whatever hole infinity leaves,
+each part of the picture round it holds one of those places.
+
+**Checked.** Without a screen: on all seventeen groups, with infinity in the middle, the walk finds every copy that shows,
+and the Clocks drawn copy by copy have their scrolls at every zoom. In Chromium on the mini, at the iPad's size: the 118
+pictures of the entry above, none dark; and zoomed out to 0.35 and in again to 5.9 by two fingers while the Clocks play, on
+`∗2222`, `632` and `o`: never under 4.8 % of white over the ground round infinity, and no frame more than 8 % brighter or darker
+than the one before. The whole run is the entry above's.
+
+**Not tried.** His iPad, and his own fingers.
+
+**Waiting for his look** on the iPad in Chrome: [his `∗2222` zoomed all the way out, with infinity in the middle](https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&chart=riemann&print=clocks&marks=0&tc=c2.1.0.0.0&ball=0.9985_0.02_0.03_0.04&z=0.35).
+It was black before. Pinch out and in from there.

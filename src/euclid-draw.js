@@ -14,6 +14,7 @@ import { subdivideE2 } from './smooth.js';
 const TAU = 2 * Math.PI;
 const PROJ_MAX_R = 18;
 const RING_HALF = 8; // Math.PI * (8 / Math.PI)
+const NAME_LEAST = 40;      // a feature's name stands only where a unit of the plane is drawn this many css pixels long or longer
 const NONE = Object.freeze([]);
 
 // Reusable scratch buffers
@@ -1523,10 +1524,17 @@ export function createEuclidDrawer() {
       ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      const placed = [];
       for (let f = 0; f < n; f++) {
         const text = o.names[f];
         if (!text) continue;
+        const ringOff = ords && isRingOrder(ords[f]) ? 22 : (over ? 19 : 14), wide = (textWidths.get(text) ?? ctx.measureText(text).width) + 8;
         let best = null, bestD2 = Infinity;
+        // (the copy nearest the middle, of those where the name lies on no other name)
+        const take = (px, py) => {
+          const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+          if (d2 < bestD2 && !placed.some((q) => Math.abs(q.x - px) < 0.5 * (q.wide + wide) + 2 && Math.abs(q.y - (py - ringOff)) < 20)) { bestD2 = d2; best = [px, py]; }
+        };
         for (const c of byF[f] || NONE) {
           if (!c || c.cusp || !c.p) continue;
           if (chartId === 3 && (c.p[0] < -RING_HALF - 1e-6 || c.p[0] >= RING_HALF - 1e-6)) continue;
@@ -1535,8 +1543,10 @@ export function createEuclidDrawer() {
             if (s2[2] < 0.15) continue;
             const px = cx + Rpx * s2[0], py = cy - Rpx * s2[1];
             if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
-            const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-            if (d2 < bestD2) { bestD2 = d2; best = [px, py]; }
+            // (round the plane's infinity the features are small and crowd together: a name there points at nothing)
+            projectEuclidInto(G, c.p, _proj);
+            if (_proj[2] < NAME_LEAST) continue;
+            take(px, py);
             continue;
           }
           if (chartId === 4) {
@@ -1551,8 +1561,7 @@ export function createEuclidDrawer() {
             for (let kc = kMin; kc <= kMax; kc++) {
               const px = G.cx + G.lpScale * (th0 + TAU * kc);
               if (px < 24 || px > W - 24) continue;
-              const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-              if (d2 < bestD2) { bestD2 = d2; best = [px, py]; }
+              take(px, py);
             }
             continue;
           }
@@ -1563,11 +1572,10 @@ export function createEuclidDrawer() {
             const r2 = ((px - cx) * (px - cx) + (py - cy) * (py - cy)) / (Rpx * Rpx);
             if (r2 > 0.88) continue;
           }
-          const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-          if (d2 < bestD2) { bestD2 = d2; best = [px, py]; }
+          take(px, py);
         }
         if (!best) continue;
-        const ringOff = ords && isRingOrder(ords[f]) ? 22 : (over ? 19 : 14);
+        placed.push({ x: best[0], y: best[1] - ringOff, wide });
         drawNamePill(ctx, text, best[0], best[1] - ringOff, plate, selC.has(f) ? ink : (colors[f] || ink), textWidths);
       }
     }

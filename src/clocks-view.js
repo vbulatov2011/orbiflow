@@ -27,9 +27,10 @@ import { projectInto } from './chart.js';
 import { projectSphereInto, s2ToPeirce, peirceVisibleTiles, PEIRCE_TILE, PEIRCE_K } from './sphere-chart.js';
 import { projectSphereCompat, drawSphereDiscRim } from './sphere-draw.js';
 import { projectEuclidInto } from './euclid-chart.js';
-import { buildClocks, clockCopies, clockPhase, clockColour, fillRungs, fillShare, SCROLLS, CLOCK_NODES, CLOCK_PERIOD, CLOCK_DOT, CLOCK_WHOLE, CLOCK_EDGED, clockBody, clockEdge } from './clocks.js';
+import { buildClocks, clockCopies, walkPlaces, clockPhase, clockColour, fillRungs, fillShare, SCROLLS, CLOCK_NODES, CLOCK_PERIOD, CLOCK_DOT, CLOCK_WHOLE, CLOCK_EDGED, clockBody, clockEdge } from './clocks.js';
 import { drawClockMesh, warmClockMesh, CLOCK_DOT_BATCH } from './clocks-mesh-gl.js';
 import { createClocksShutter } from './clocks-shutter-gl.js';
+import { createBallPainter } from './clocks-ball-gl.js';
 import { exposureSpan } from './chain-gl-geom.js';
 import { softEnd } from './exposure.js';
 
@@ -374,7 +375,7 @@ function flatAll(g, pts, n) {
  *   paintInto(g)  the pane asks for the scrolls on a canvas of its own, to pass them through the picture's shutter
  *                 with everything else that moves (disc.js): the canvas here stays empty until the pane draws again
  *   seek(t|null)  stand at the time t (seconds); null: run again
- *   state()       for the checks
+ *   state(most)   for the checks; `most`: how many of the copies' places at most (400)
  */
 export function createClocksView(deps) {
   const canvas = deps.canvas;
@@ -396,6 +397,8 @@ export function createClocksView(deps) {
   // (the shutter's last frame: its exposure's length in steps, its way in CSS px, and when it was drawn. The soft end
   // of the next frame's exposure reaches no further back than that way: exposure.js)
   let ownSteps = 1, shutTravelPx = 0, shutAt = -Infinity;
+  // (and the painter of a flat surface on Riemann's sphere, with a canvas and a shutter of its own: clocks-ball-gl.js)
+  const ball = createBallPainter(canvas);
   // (what does not change while the picture stands, kept as two pictures: the empty scrolls under the colour, their outlines over it)
   const layer = () => (typeof document !== 'undefined' ? document.createElement('canvas') : null);
   let under = null, over = null, keptFor = null;
@@ -432,14 +435,9 @@ export function createClocksView(deps) {
     }
   }
 
-  /**
-   * The copies and their places on the screen for the picture as it is now: { W, H, dark, kind } with `laid` set,
-   * or null where there is nothing to draw. The places are worked out once for a view and kept while it stands;
-   * while the picture is moved they are worked out at every frame, the same copies in the same way.
-   */
-  function prepare(size = paneSize(), mesh = false) {
-    const m = deps.getModel(), disc = deps.getDisc(), t1 = now();
-    const { W, H } = size;
+  /** What there is to draw: { m, disc, F (frames) } with `set` made for it; or null, and `last.problem` says why. */
+  function scene({ W, H }) {
+    const m = deps.getModel(), disc = deps.getDisc();
     last = { copies: 0, drawn: 0, dots: 0, ms: 0, classes: [], kind: m ? m.kind : null, problem: '', pops, baked: baked > 0 };
     if (!on || !m || !disc || m.kind === 'B' || !(W > 2) || !(H > 2)) return null;
     const base = deps.getBase();
@@ -455,7 +453,18 @@ export function createClocksView(deps) {
     }
     if (!set) { last.problem = 'no room'; return null; }
     const F = frames(m, base, tc);
-    if (!F) return null;
+    return F ? { m, disc, F } : null;
+  }
+
+  /**
+   * The copies and their places on the screen for the picture as it is now: { W, H, dark, kind } with `laid` set,
+   * or null where there is nothing to draw. The places are worked out once for a view and kept while it stands;
+   * while the picture is moved they are worked out at every frame, the same copies in the same way.
+   */
+  function prepare(size = paneSize(), mesh = false) {
+    const t1 = now(), { W, H } = size, at = scene(size);
+    if (!at) return null;
+    const { m, disc, F } = at;
     const kind = set.kind, dark = deps.dark ? !!deps.dark() : true;
     const chart = kind === 'S' ? disc.sphereChart : '';
     const C = carrier(disc, kind);
@@ -541,16 +550,18 @@ export function createClocksView(deps) {
           taken.add(spot);
           return px;
         };
-        let seed = null, ref = null;
-        if (kind !== 'S') {
-          const mid = disc.toPoint(W / 2, H / 2);
-          if (mid && mid.p) {
-            ref = F.toPiece(mid.p);
-            const loc = tcLocate(set.tc, ref);
-            seed = { M: loc.g, vi: loc.vi };
-          }
-        }
-        const was = walked, list = clockCopies(set, wanted, seed, MOST, kind === 'H' ? neighbourhood : null);
+        // (from the copy in the middle of the picture; on Riemann's sphere from more places, for the plane's infinity may
+        // stand in the middle, where every copy is too small to draw: walkPlaces, clocks.js)
+        const seeds = [];
+        let ref = null;
+        if (kind !== 'S') walkPlaces(W, H, limb).forEach(([x, y], i) => {
+          const mid = disc.toPoint(x, y);
+          if (!mid || !mid.p) return;
+          const p = F.toPiece(mid.p), loc = tcLocate(set.tc, p);
+          if (!i) ref = p;
+          seeds.push({ M: loc.g, vi: loc.vi });
+        });
+        const was = walked, list = clockCopies(set, wanted, seeds, MOST, kind === 'H' ? neighbourhood : null);
         const cam = kind === 'H' && deps.cameraMark ? deps.cameraMark() : null;
         // (on the plane as it lies every copy is one size, and a size to go by would leave out all of them at once: in a
         // picture under 370 px the finest wallpapers had no scroll at all at the least zoom. The walk stops at the farthest there)
@@ -1078,18 +1089,25 @@ export function createClocksView(deps) {
     }
   }
 
+  /**
+   * What each kind of copy shows at the time t: its part of the period, its colour, and (`spans`) between which two
+   * places on each ladder it is full. Halfway through its period a band is full, and every scroll of the still print
+   * stands there, whatever offset in time its copy has.
+   */
+  function kindsAt(t, spans = false) {
+    const cls = [];
+    for (let v = 0; v < set.N; v++) {
+      const ph = still ? 0.5 : clockPhase(set, v, t);
+      cls.push({ ph, ink: clockInk(set.n, clockColour(set, v)), part: fillShare(ph), colour: clockColour(set, v), span: spans ? SCROLLS.map((M) => fillRungs(ph, M)) : null });
+    }
+    return cls;
+  }
+
   /** The picture, from what `prepare` laid, onto the canvas g (css pixels). `layers`: the two kept pictures may be used. */
   function paint(g, pr, layers, target = null) {
     const { W, H, dark, kind } = pr, tLay = now();
     // -- what each kind of copy shows now: its colour, and between which two places on its ladder it is full
-    // Halfway through its period a band is full, including the small dots
-    // and the mesh used while the picture moves. Every scroll of the still
-    // print stands there, whatever offset in time its copy has.
-    const t = still ? CLOCK_PERIOD / 2 : time(), N = set.N, cls = [];
-    for (let v = 0; v < N; v++) {
-      const ph = still ? 0.5 : clockPhase(set, v, t);
-      cls.push({ ph, ink: clockInk(set.n, clockColour(set, v)), part: fillShare(ph), colour: clockColour(set, v), span: SCROLLS.map((M) => fillRungs(ph, M)) });
-    }
+    const t = still ? CLOCK_PERIOD / 2 : time(), N = set.N, cls = kindsAt(t, true);
     if (target) {
       const { gl, dst, w, h, flip, bg } = target;
       if (!drawClockMesh(gl, dst, w, h, flip, pr, laid, cls, bg)) return false;
@@ -1205,7 +1223,7 @@ export function createClocksView(deps) {
               const fa = (lo - s0) / (s1 - s0), fb = (hi - s0) / (s1 - s0);
               const ax = cs[q], ay = cs[q + 1], bx = cs[q + 2], by = cs[q + 3], cx = cs[q + 4], cy = cs[q + 5], dx = cs[q + 6], dy = cs[q + 7];
               g.moveTo(ax + fa * (bx - ax), ay + fa * (by - ay)); g.lineTo(ax + fb * (bx - ax), ay + fb * (by - ay));
-              g.lineTo(dx + fb * (cx - dx), dy + fb * (cy - dy)); g.lineTo(dx + fa * (cx - dx), dy + fb * (cy - dy));
+              g.lineTo(dx + fb * (cx - dx), dy + fb * (cy - dy)); g.lineTo(dx + fa * (cx - dx), dy + fa * (cy - dy));
             }
             continue;
           }
@@ -1289,7 +1307,7 @@ export function createClocksView(deps) {
     if (!meshOnto(size, gl, dst, w, h, flip)) return false;
     clear(size, true);
     if (!flip) {
-      shutter.hide();
+      shutter.hide(); ball.hide();
       baked = now(); bakedNow = true; own = false;
     }
     return true;
@@ -1311,10 +1329,34 @@ export function createClocksView(deps) {
     ctx.clearRect(0, 0, W, H);
   }
 
+  /** One frame of a flat surface on Riemann's sphere, on the ball's own canvas. true if it was drawn there. */
+  function drawBall(size) {
+    const m = deps.getModel(), disc = deps.getDisc();
+    if (!m || m.kind !== 'E' || !disc || disc.euclidChart !== 'riemann' || typeof disc.euclidGeom !== 'function') return false;
+    const t1 = now(), dark = deps.dark ? !!deps.dark() : true, bg = groundBehind(dark).match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/), at = bg && scene(size);
+    if (!at) return false;
+    const t = still ? CLOCK_PERIOD / 2 : time(), cls = kindsAt(t), tLay = now();
+    const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    if (!ball.draw({ set, W: size.W, H: size.H, dpr, G: disc.euclidGeom(), V: at.F.toPicM, kinds: cls, still, dark, ground: bg.slice(1).map(Number), shutter: deps.shutterFrames ? deps.shutterFrames() : 0, at: t1, tier: deps.getTier ? deps.getTier() : 0 })) return false;
+    const b = ball.stats();
+    last = {
+      ...last, mesh: true, ball: true, moments: b.moments, scale: b.scale, copies: b.copies, drawn: b.copies, fitted: 0, ms: now() - t1, t, period: CLOCK_PERIOD, n: set.n, m: set.m, index: set.N, reach: set.r, least: 0, cut: 0, popLast, lost, kept: false,
+      laidAs: [0, 0, 0], parts: [0, tLay - t1, now() - tLay], classes: cls.map((k, v) => ({ vi: v, colour: k.colour, phase: k.ph, ink: k.ink.map((x) => Math.round(255 * x)) })),
+    };
+    return true;
+  }
+
   /** One frame on the canvas here. */
   function draw() {
     lastDrawAt = clock();
-    const size = paneSize();
+    const size = paneSize(), had = ball.isShown();
+    if (drawBall(size)) {
+      if (!had) { clear(size); copies = []; copiesKey = ''; }          // (nothing stands under the ball's canvas)
+      baked = 0; own = false;
+      shutter.hide();
+      return;
+    }
+    ball.hide();
     clear(size);
     baked = 0; own = false;
     shutter.hide();
@@ -1362,7 +1404,7 @@ export function createClocksView(deps) {
     // (the blur comes on by degrees, as the pane's does: none at a pixel and a half of travel, all of it from three on)
     const ramp = Math.min(1, (travel - 1.5) / 1.5);
     const size = paneSize();
-    clear(size, true);
+    clear(size, true); ball.hide();
     // (the exposure's soft end, as the rule asks at this step, this shutter setting and this picture's size)
     const frames = motion.shutter >= 0 ? motion.shutter : motion.open / (motion.frameT > 0 ? motion.frameT : 1 / 60);
     const soft = softEnd(travel, frames, stepBefore, Math.min(size.W, size.H));
@@ -1480,7 +1522,7 @@ export function createClocksView(deps) {
     still = staticFill;
     canvas.hidden = !on;
     baked = 0; bakedNow = false; own = false;
-    shutter.hide();
+    shutter.hide(); ball.hide();
     if (on) {
       lastDrawAt = -Infinity;
       copiesKey = laidKey = '';
@@ -1514,11 +1556,12 @@ export function createClocksView(deps) {
       warmAtRest(o);
     },
     /** Whether the scrolls now stand on the sphere's shutter's canvas (the page tells its meters that a blur is on). */
-    shuttered: () => (on && own && baked > 0 ? ownTaps : 0),
-    shutterPasses: shutter.passes,
+    shuttered: () => (on && own && baked > 0 ? ownTaps : on && ball.isShown() ? ball.taps() : 0),
+    shutterPasses: () => (ball.isShown() ? 1 : shutter.passes()),
+    ballStats: ball.stats,
     exposedMarks: () => on && own && baked > 0 && ownMarks,
     /** The length of that shutter's exposure, in steps of the picture: 1 the even step, up to 2 with its soft end. */
-    shutterSteps: () => (on && own && baked > 0 ? ownSteps : 0),
+    shutterSteps: () => (on && own && baked > 0 ? ownSteps : on && ball.isShown() ? ball.steps() : 0),
     /**
      * The scrolls onto the pane's own canvas g (its transform set for css pixels), for the pane to blur with the
      * rest of the moving picture. true if they were drawn there: the canvas here is then left empty.
@@ -1536,7 +1579,7 @@ export function createClocksView(deps) {
       paint(g, pr, false);
       g.restore();
       clear(pr, true);
-      shutter.hide();
+      shutter.hide(); ball.hide();
       baked = now(); bakedNow = true; own = false;
       return true;
     },
@@ -1555,9 +1598,9 @@ export function createClocksView(deps) {
      */
     /** The colour behind the canvas, for whoever compares this canvas with the pane's own picture (the page's probe). */
     ground: () => groundBehind(deps.dark ? !!deps.dark() : true),
-    state: () => ({
+    state: (most = 400) => ({
       on, still, held: !still && held !== null, ...last, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why,
-      at: on && set ? copies.slice(0, 400).map((c) => {
+      at: on && set ? copies.slice(0, most).map((c) => {
         const disc = deps.getDisc(), p = (set.kind === 'H' ? onH : (x) => x)(apply3(mul3(copyView, c.M), set.q)), s = disc ? disc.toScreen(p) : null;
         return s ? { x: s[0], y: s[1], px: disc.unitAt ? set.r / disc.unitAt(p) : 0, vi: c.vi } : null;
       }).filter(Boolean) : [],

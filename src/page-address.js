@@ -4,7 +4,8 @@ import { cutsOf, encode, decode, viewToken, endTokens, featuresOf } from './mode
 import { build, layoutToken } from './figure.js';
 import { chartOf } from './chart.js';
 import { sphereChartOf, sphereSubtype } from './sphere-chart.js';
-import { euclidSubtype } from './euclid-chart.js';
+import { euclidSubtype, defaultRiemannView, clampLpPanY } from './euclid-chart.js';
+import { mat3ToQuat, quatToMat3, fine } from './sphere.js';
 import { JETS_VISCOSITY } from './viscosity.js';
 import { readScrollFrame } from './scroll-frame.js';
 import { takesTc } from './motifs.js';
@@ -40,6 +41,33 @@ export function sameView(a, b, kind) {
   return x.every((t, i) => t === y[i] || Math.abs(Number(t) - Number(y[i])) < 5e-5);
 }
 
+/**
+ * How Riemann's sphere is turned over a flat surface, as the address has it (`ball`): the turn's four numbers, or ''
+ * where it stands as the chart opens. And `lp`, how far the log-polar chart is slid along its radii. The surface's own
+ * view (`v`) is the plane's, and these two charts have one more. Until Sun 13 Dec 2026 no address had it: a copied one
+ * opened the sphere as it stands at first, and so did the address in an episode of the telemetry, so that what he saw
+ * round the plane's infinity (his notes of Sat 12 Dec 2026, 21:57 and 21:59) could not be opened from it.
+ */
+export function ballToken(R, subtype = 'wallpaper') {
+  if (!Array.isArray(R) || R.length !== 9 || !R.every(Number.isFinite)) return '';
+  let q = mat3ToQuat(R), text = '';
+  const q0 = mat3ToQuat(defaultRiemannView(subtype));
+  if (Math.abs(q.reduce((a, x, i) => a + x * q0[i], 0)) > 1 - 1e-9) return '';
+  // (the numbers as they are written have not quite the length 1, and read back and written again the last digit of one
+  // could be another: they are written so that they come back as they are)
+  for (let k = 0; k < 8; k++) {
+    const was = text, l = Math.hypot(...(q = (text = q.map(fine).join('_')).split('_').map(Number)));
+    if (text === was) break;
+    q = q.map((x) => x / l);
+  }
+  return text;
+}
+/** The turn a token says, or null. */
+export function ballOf(token) {
+  const q = String(token || '').split('_').map(Number);
+  return q.length === 4 && q.every(Number.isFinite) ? quatToMat3(q) : null;
+}
+
 /** Serialize the current page state into a hash address string. */
 export function fullAddress(state) {
   const {
@@ -59,6 +87,8 @@ export function fullAddress(state) {
     tc,
     waveInks,
     patZoom,
+    riemannView,
+    lpPanY,
     stageView,
     eye0,
     sel,
@@ -94,6 +124,10 @@ export function fullAddress(state) {
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
   if (v && !sameView(v, f.v, m.kind)) parts.push('v=' + v);
+  // (what those two charts have besides the surface's view)
+  const ball = m.kind === 'E' && activeEuclidChart === 'riemann' ? ballToken(riemannView, euclidSubtype(m) || 'wallpaper') : '';
+  if (ball) parts.push('ball=' + ball);
+  if (m.kind === 'E' && activeEuclidChart === 'logpolar' && Math.abs(lpPanY || 0) > 5e-4) parts.push('lp=' + r3(lpPanY));
   if (Math.abs(patZoom - 1) > 5e-4) parts.push('z=' + r3(patZoom));
   const e = stageView;
   // (where the eye is: its azimuth, its elevation, the zoom; and a fourth number when the picture is turned about the
@@ -135,6 +169,8 @@ export function lookOf(hash, model, opts) {
     euclidChart: eSub ? flatChartOf(hash, eSub) : null,
     zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv, model.kind) : 1,
     sphereChart: sphereChartOf(hash, sphereSubtype(model)),
+    ball: model.kind === 'E' ? ballOf(q.get('ball')) : null,
+    lp: model.kind === 'E' ? clampLpPanY(Number(q.get('lp') || 0)) : 0,
     named: prints.includes(q.get('print')),
     print: prints.includes(q.get('print')) ? q.get('print') : null,
     scrollFrame: model.kind === 'H' || (model.kind === 'E' && !model.euclid) ? readScrollFrame(q.get('sf')) : null,

@@ -57,7 +57,12 @@ test('a sheet\'s views are the page\'s own list of prints on its first surface, 
 test('a still\'s file name takes any view\'s words', () => {
   assert.equal(fileOf('pixel-10', 'dark', 'surface tab'), 'pixel-10/dark/surface_tab.jpg');
   assert.equal(fileOf('laptop', 'light', 'k=23i&chart=uhp&print=drops'), 'laptop/light/k_23i_chart_uhp_print_drops.jpg');
-  assert.equal(fileOf('laptop', 'light', '***'), 'laptop/light/view.jpg');
+  assert.match(fileOf('laptop', 'light', '***'), /^laptop\/light\/view-[a-z0-9]+\.jpg$/);
+  // (two views never share a still: zooms of one long view, and signatures that differ in a star alone)
+  const long = 'k=*2222&e=1.41421&chart=riemann&marks=0&tc=c2.1.0.0.0&ball=0.9985_0.02_0.03_0.04&print=clocks&z=';
+  const names = [`${long}8`, `${long}1`, `${long}0.35`, 'k=*5•', 'k=5•', 'k=5'].map((v) => fileOf('laptop', 'light', v));
+  assert.equal(new Set(names).size, names.length, names.join(' '));
+  assert.ok(names.every((f) => /^laptop\/light\/[\w.-]{1,90}\.jpg$/.test(f)), names.join(' '));
 });
 
 test('the sheet names each fault and says what it is not', () => {

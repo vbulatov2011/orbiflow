@@ -14,10 +14,16 @@ export function viewsOf(first) {
   return views;
 }
 
-/** A still's file under the sheet's folder: <device>/<theme>/<view>.jpg, in letters a file system takes. */
+/**
+ * A still's file under the sheet's folder: <device>/<theme>/<view>.jpg, in letters a file system takes. Where a name is
+ * too long for that, or loses a letter of a signature to it, it ends in a mark made of the whole of it: three zooms of one
+ * long view left one still, the last.
+ */
 export function fileOf(device, theme, label) {
-  const safe = String(label).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'view';
-  return `${device}/${theme}/${safe}.jpg`;
+  const said = String(label), whole = said.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, ''), safe = whole.slice(0, 80) || 'view';
+  let mark = 5381;
+  for (const c of said) mark = (mark * 33 + c.codePointAt(0)) >>> 0;
+  return `${device}/${theme}/${safe}${safe === whole && /^[\w. =&-]*$/.test(said) ? '' : `-${mark.toString(36)}`}.jpg`;
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

@@ -37,8 +37,9 @@ wants is rewritten to what he wants now.
 views' list, the chainmail's drags and sliders are mended or brought to his later word. What is left is the prints
 (the Kagome and the Weave on mirrors, the commas drawn round, the funnels' tint, the Jets' strokes and specks).
 
-*Sun 13 Dec 2026:* 36 names, one of them a new check ahead of its mend (the ring of a mark with a number in it). The whole
-suite, 2677 checks in 213 sections, takes a quarter of an hour on the idle laptop.
+*Sun 13 Dec 2026:* 38 names. One is a new check ahead of its mend (the ring of a mark with a number in it), and two pass on
+the laptop and fail on the mini (a corner cell of the Chain on `22222`; the first turn after a switch, item 26). The whole suite,
+2677 checks in 216 sections, takes half an hour on the mini with four workers.
 
 **Done when** `node tools/ratchet.mjs --jobs 4` ends with "0 fail" and `test/check-baseline.json` names
 nothing. After each group: `node tools/ratchet.mjs --filter '<section>' --tighten`.
@@ -398,6 +399,38 @@ and waits for the card, 10 to 17 ms of script on an M4 while a surface is turned
 and not "the graphics card's".
 
 **Done when** both cases count, the false ones do not, and a turn of the Surface has no read-back in it.
+
+### 25. The Weave, the Kagome and the mirror lines go up to infinity on Riemann's sphere
+
+With infinity before the eye the Clocks and the Scrolls go right up to it since Sun 13 Dec 2026 (the entry of Sat 12 Dec,
+21:57, in `REQUESTS.md`); the Chain, the Commas, the Pebbles and the Jets fade there. What is drawn line by line does
+neither: the Weave, the Kagome, and the mirror lines, the dashed lines and the marks over the Clocks and the Scrolls.
+- At the zoom 1 they end in a gray hourglass. Every line runs to infinity with the same width, and the Weave has dark
+  wedges beside it.
+- At the zoom 8 the lines that go across are missing, where the tiles are still some 20 pixels wide.
+
+Why: lines are asked for only within `euclidViewRadius`, about 9.5 units of the plane's middle (`linesOf` in
+`src/page-scene.js`, `linesWeaveEuclid` in `src/euclidean.js`, `traceLineInto` in `src/euclid-draw.js`). At the zoom 1 they
+would be needed to about 27 units, and to 76 at the zoom 8. The crossings grow with the square of that, so each pixel has to
+ask for its point of the plane, as it does for the scrolls (`src/clocks-ball-gl.js`) and for the Chain (`src/domain-gl.js`).
+
+**Done when** the light of all of them, in rings round infinity, is even on every wallpaper at the zooms 0.35 to 8, with the
+marks on and off, as the Clocks' section of `tools/check.mjs` asks of the scrolls ("as strong round the far point as
+anywhere"), and a frame of it fits its time on the iPad.
+
+### 26. The first turn after a switch is not warm in two places
+
+The check of his notes of Fri 11 Dec 2026, 11:24 and 11:25 (*"there was some jitteriness in the beginning"*) fails by turns on
+the mini: 12 of 21 runs on Sun 13 Dec, on two builds alike. It has found two things, both older than that day:
+- **The Jets.** The solver that a zoom needs is made at rest after a switch, by the clock and not by frames: between the 10th
+  frame and the 45th, and one time in six later still. A hand that turns the picture in that moment pays for it: nine
+  textures, 25 MB, on the plane, and one on the globe. Make it before the first frame that a hand can have, or hold it back
+  while one is on the picture.
+- **Peirce's chart on `∗532`, the Clocks and the Scrolls.** The third frame of the first turn takes 13 to 22 ms of the page's
+  scripts, where the dearest of the second turn takes 5 to 10. Nothing is made on the graphics chip there, so it is the page's
+  own work, done for the first time. The other charts have no such frame.
+
+**Done when** that check passes twenty times running on the mini, and is out of `test/check-baseline.json`.
 
 ## Waits on his word
 

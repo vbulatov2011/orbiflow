@@ -516,8 +516,9 @@ export const clockColour = (set, vi) => (set.n > 1 ? set.vals[vi].p[0] : 0);
 /**
  * The copies of the piece to draw, by walking over the walls from one copy: [{ M, vi, p, rank }], where M carries
  * the home copy onto the copy, vi is its value, and p is where it carries the scroll's place. `seed`: the copy to
- * start from ({ M, vi }; the home copy if left out). `keep(M, p)`: how large a copy is drawn, a number (0 or false: it
- * is not wanted; true counts as 1). It is asked once for each copy met; the walk goes on from wanted copies only,
+ * start from ({ M, vi }; the home copy if left out), or a list of them: the wanted copies may lie in parts of the
+ * picture with none between them (walkPlaces, below). `keep(M, p)`: how large a copy is drawn, a number (0 or
+ * false: it is not wanted; true counts as 1). It is asked once for each copy met; the walk goes on from wanted copies only,
  * and one step beyond them is looked at. At most `most` copies: the walk takes the largest copy it knows of next,
  * so that where `most` stops it, what is left out is no larger than anything taken (his note of Fri 11 Dec 2026,
  * 12:04: "the rim is blinking weirdly": a walk in the order of the steps left out whichever copies it came to
@@ -591,17 +592,19 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
     return top;
   };
   const rankOf = (r) => (r === true ? 1 : r > 0 ? r : 0);
-  const first = seed || { M: I3.slice(), vi: 0 }, p1 = fix(apply3(first.M, set.q));
-  const origin = look(p1[0], p1[1], p1[2], true) || added;
-  origin.visit = visit;
   const out = [];
   // (where each wall's symmetry carries the scroll's place: a copy's neighbour across a wall stands at the copy's
   // matrix times this, so that its place is known before its matrix is worked out)
   const beyond = set.walls.map((wl) => fix(apply3(wl.g, set.q)));
   let seq = 0, asked = 0;
-  // (the first copy is walked from whether it is wanted or not: the picture's middle may stand on a copy too small to draw)
-  const r1 = rankOf(keep(first.M, p1));
-  push({ M: first.M, vi: first.vi, p: p1, e: origin, rank: r1 > 0 ? r1 : Infinity, seq: seq++, left: !(r1 > 0) });
+  // (a copy to start from is walked from whether it is wanted or not: the picture's middle may stand on a copy too small to draw)
+  for (const first of Array.isArray(seed) && seed.length ? seed : [Array.isArray(seed) || !seed ? { M: I3.slice(), vi: 0 } : seed]) {
+    const p1 = fix(apply3(first.M, set.q)), e = look(p1[0], p1[1], p1[2], true) || added;
+    if (e.visit === visit) continue;
+    e.visit = visit;
+    const r1 = rankOf(keep(first.M, p1));
+    push({ M: first.M, vi: first.vi, p: p1, e, rank: r1 > 0 ? r1 : Infinity, seq: seq++, left: !(r1 > 0) });
+  }
   const walls = set.walls, hyp = kind === 'H', flat = kind === 'E';
   while (heap.length && out.length < most && asked < 6 * most) {
     const cur = pop(), C = cur.M;
@@ -631,6 +634,34 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
   // (whether the walk stopped at `most` with copies still waiting: what it left out is then no larger than `least`)
   out.cut = heap.length > 0 && out.length >= most;
   out.least = out.length ? out[out.length - 1].rank : 0;
+  return out;
+}
+
+/**
+ * The places of a picture W by H that a walk over its copies begins at, as points of the window. The middle; and where
+ * the chart shows the plane on a ball (`limb`: { cx, cy, R }, the circle it ends at), the window's corners and the
+ * middles of its sides too, each drawn in onto the ball where it falls outside it, and the places of the ball's rim,
+ * LIMB_PLACES of them all round, that the window holds.
+ *
+ * On Riemann's sphere the plane's infinity may stand in the middle of the picture. The copies there are too small to
+ * draw, and a walk that began there alone ended where it began: "the whole Riemann sphere is rendered completely dark"
+ * (his note of Sat 12 Dec 2026, 21:59). What the hole round infinity leaves of the picture may be in several parts.
+ * The hole is round and the picture has no dents, so each of those parts reaches a corner of the window or the ball's
+ * rim, and holds one of these places.
+ */
+export const LIMB_PLACES = 36;
+export function walkPlaces(W, H, limb = null) {
+  const out = [[W / 2, H / 2]];
+  if (!limb) return out;
+  const { cx, cy } = limb, R = 0.985 * limb.R;
+  for (const [x, y] of [[0, 0], [W / 2, 0], [W, 0], [W, H / 2], [W, H], [W / 2, H], [0, H], [0, H / 2]]) {
+    const dx = x - cx, dy = y - cy, far = Math.sqrt(dx * dx + dy * dy), k = far > R ? R / far : 1;
+    out.push([cx + k * dx, cy + k * dy]);
+  }
+  for (let k = 0; k < LIMB_PLACES; k++) {
+    const a = (2 * Math.PI * k) / LIMB_PLACES, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+    if (x >= 0 && x <= W && y >= 0 && y <= H) out.push([x, y]);
+  }
   return out;
 }
 

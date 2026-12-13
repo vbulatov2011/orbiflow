@@ -72,7 +72,8 @@ export const LEAST_COPY = 5;
 
 /**
  * The copies of the piece that the picture shows: [{ M }…], the largest first. `at(x)`: where a point of the model is
- * drawn (css px of the canvas, or null); `W`, `H`: the canvas; `from`: a point of the model in the picture's middle.
+ * drawn (css px of the canvas, or null); `W`, `H`: the canvas; `from`: a point of the model in the picture's middle, or
+ * a list of points to begin at, where the middle may show nothing large enough (walkPlaces, clocks.js).
  */
 export function copiesInView(grp, at, W, H, from = null, most = 900) {
   const set = walkOf(grp);
@@ -94,9 +95,8 @@ export function copiesInView(grp, at, W, H, from = null, most = 900) {
     taken.add(spot);
     return Math.min(px, 1e6);
   };
-  let seed = null;
-  if (from) { const loc = tcLocate(set, from); seed = { M: loc.g, vi: 0 }; }
-  return clockCopies(set, keep, seed, most);
+  const seeds = (!from || !from.length ? [] : Array.isArray(from[0]) ? from : [from]).map((x) => ({ M: tcLocate(set, x).g, vi: 0 }));
+  return clockCopies(set, keep, seeds, most);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
