@@ -749,6 +749,7 @@ export function createPeirceLut(gl, emptyVao = null) {
         if (entry.refs <= 0) {
           if (peirceLutCache.get(gl) === entry) peirceLutCache.delete(gl);
           gl.deleteTexture(entry.tex);
+          gl.deleteProgram(entry.prog);
         }
       },
     };
@@ -829,10 +830,12 @@ export function createPeirceLut(gl, emptyVao = null) {
   gl.useProgram(null);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.bindTexture(gl.TEXTURE_2D, null);
-  gl.deleteProgram(prog);
   gl.deleteFramebuffer(fbo);
 
-  const entry = { tex, refs: 0 };
+  // (the program goes with the table, not now: Chrome goes on asking how the linking of a program went for some frames after it is
+  // drawn with, and of one that is gone it got GL_INVALID_VALUE, a dozen times over, which the page's meter then told as a fault of
+  // the picture, `gl-error`; Sun 13 Dec 2026)
+  const entry = { tex, prog, refs: 0 };
   peirceLutCache.set(gl, entry);
   return makeHandle(entry);
 }

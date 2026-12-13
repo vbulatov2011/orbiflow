@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createProbeReader } from '../src/canvas-probe.js';
+import { createProbeReader, createPatientReader, createCardLook, createLooker, shrink, laid } from '../src/canvas-probe.js';
 import { createFidelityTracker } from '../src/fidelity.js';
 
 function setup(t) {
@@ -99,4 +99,244 @@ test('a parked measurement cannot mix new pixels with a previous view or reset',
   meter.maybeScheduleNonFluidProbe({ force: true, source });
   meter.runNonFluidProbe();
   assert.equal(reads, 1);
+});
+
+// ---- the looks that wait for the card (the reason for each way stands at the top of src/canvas-probe.js)
+
+/** A page that gives a frame when it is told to, and 2D canvases whose picture is one gray. */
+function screen(t) {
+  const S = { at: 0, made: [], reads: [], frames: [], locked: false };
+  for (const [name, value] of Object.entries({
+    document: { createElement: () => canvas() }, requestAnimationFrame: (f) => S.frames.push(f),
+  })) {
+    const had = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    t.after(() => { if (had) Object.defineProperty(globalThis, name, had); else delete globalThis[name]; });
+  }
+  t.mock.method(performance, 'now', () => S.at);
+  function canvas() {
+    const c = { width: 0, height: 0, gray: 0, scaled: 1 };
+    const ctx = {
+      canvas: c, scale(k) { c.scaled = k; }, drawImage(from) { c.gray = from.gray; },
+      getImageData(x, y, w, h) {
+        if (S.locked) throw new Error('not yours to read');
+        S.reads.push({ at: S.at, gray: c.gray });
+        const data = new Uint8ClampedArray(w * h * 4).fill(c.gray);
+        for (let i = 3; i < data.length; i += 4) data[i] = 255;
+        return { data };
+      },
+    };
+    c.getContext = (kind) => (kind === '2d' ? ctx : c.gl || null);
+    S.made.push(c);
+    return c;
+  }
+  S.canvas = canvas;
+  S.frame = (ms = 1000 / 60) => { S.at += ms; for (const f of S.frames.splice(0)) f(S.at); };
+  S.gray = (n) => (g) => { g.canvas.gray = n; };
+  return S;
+}
+
+test('with no worker a picture is read in the third frame after it, no sooner than 45 ms, and never two in one frame', (t) => {
+  for (const [hz, frames] of [[120, 6], [90, 5], [60, 3], [30, 3]]) {
+    const S = screen(t), reader = createPatientReader(), seen = [];
+    assert.deepEqual([reader.canvas.width, reader.canvas.height, reader.canvas.scaled], [128, 128, 4], 'drawn four times as fine, and painted on as 32 by 32');
+    S.gray(10)(reader.ctx); assert.ok(reader.read((p) => seen.push([p.length, p[0], p[3]])));
+    S.gray(20)(reader.ctx); assert.ok(reader.read((p) => seen.push([p.length, p[0], p[3]])));
+    S.gray(99)(reader.ctx);
+    for (let i = 1; i < frames; i++) { S.frame(1000 / hz); assert.equal(S.reads.length, 0, `${hz} Hz: nothing in frame ${i}`); }
+    S.frame(1000 / hz);
+    assert.deepEqual(seen, [[4096, 10, 255]], `${hz} Hz: the first in frame ${frames}, as it was when it was handed over`);
+    S.frame(1000 / hz);
+    assert.deepEqual(seen.map((x) => x[1]), [10, 20]);
+    S.frame(1000 / hz); S.frame(1000 / hz);
+    assert.equal(S.frames.length, 0, 'and then it asks for no more frames');
+  }
+});
+
+test('where no frame comes the oldest look gives way, and no canvas is made that is there already', (t) => {
+  const S = screen(t), reader = createPatientReader(), seen = [];
+  for (let n = 1; n <= 9; n++) { S.gray(n)(reader.ctx); reader.read((p) => seen.push(p[0])); }
+  assert.ok(S.made.length <= 5, `its own and four: ${S.made.length}`);
+  for (let i = 0; i < 12; i++) S.frame();
+  assert.deepEqual(seen, [6, 7, 8, 9]);
+  const made = S.made.length;
+  for (let n = 10; n < 30; n++) { S.gray(n)(reader.ctx); reader.read((p) => seen.push(p[0])); for (let i = 0; i < 4; i++) S.frame(); }
+  assert.equal(S.made.length, made);
+  assert.equal(seen.at(-1), 29);
+  // a picture that may not be read is let go, and the next is read
+  S.locked = true; reader.read(assert.fail); for (let i = 0; i < 5; i++) S.frame();
+  S.locked = false; S.gray(40)(reader.ctx); reader.read((p) => seen.push(p[0])); for (let i = 0; i < 5; i++) S.frame();
+  assert.equal(seen.at(-1), 40);
+});
+
+test('a picture is made small by the mean of what each pixel covers, as a 2D canvas says it', () => {
+  const px = (w, h, of) => { const b = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) b.set(of(x, y), (y * w + x) * 4); return b; };
+  const at = (p, x, y) => [...p.slice((y * 32 + x) * 4, (y * 32 + x) * 4 + 4)];
+  // stripes of one pixel are gray, where one pixel picked out of them would be black or white
+  assert.deepEqual(at(shrink(px(64, 64, (x) => (x % 2 ? [255, 255, 255, 255] : [0, 0, 0, 255])), 64, 64), 5, 5), [128, 128, 128, 255]);
+  // a size that is no multiple: every bit of it is counted once
+  for (const [w, h] of [[43, 59], [32, 32], [86, 64], [1376 >> 5, 1032 >> 5]]) {
+    let sum = 0; const b = px(w, h, (x, y) => { const v = (x * 37 + y * 91 + x * y * 5) % 256; sum += v; return [v, v, v, 255]; });
+    const out = shrink(b, w, h); let got = 0; for (let i = 0; i < out.length; i += 4) got += out[i];
+    assert.ok(Math.abs(got / 1024 - sum / (w * h)) < 0.6, `${w} by ${h}: ${got / 1024} for ${sum / (w * h)}`);
+  }
+  // WebGL's rows come from the foot, a 2D canvas' own from the top
+  const ramp = px(32, 32, (x, y) => [y * 8, 0, 0, 255]);
+  assert.equal(at(shrink(ramp, 32, 32), 0, 0)[0], 248); assert.equal(at(shrink(ramp, 32, 32, { straight: true }), 0, 0)[0], 0);
+  // half of it missing: the colour itself, or the colour on its ground
+  const half = px(32, 32, () => [60, 30, 0, 128]);
+  assert.deepEqual(at(shrink(half, 32, 32), 9, 9), [120, 60, 0, 128]);
+  assert.deepEqual(at(shrink(half, 32, 32, { ground: [100, 100, 100] }), 9, 9), [110, 80, 50, 255]);
+  assert.deepEqual(at(shrink(px(32, 32, () => [0, 0, 0, 0]), 32, 32), 9, 9), [0, 0, 0, 0]);
+  // and a colour that is not there does not count
+  assert.deepEqual(at(shrink(px(64, 64, (x) => (x % 2 ? [255, 0, 0, 255] : [0, 0, 255, 0])), 64, 64, { straight: true }), 3, 3), [255, 0, 0, 128]);
+});
+
+test('one small picture is laid over another as a canvas lays them', () => {
+  const on = (a, b) => [...laid(Uint8ClampedArray.from(a), Uint8ClampedArray.from(b))];
+  assert.deepEqual(on([9, 8, 7, 255], [50, 60, 70, 255]), [9, 8, 7, 255]);
+  assert.deepEqual(on([9, 8, 7, 0], [50, 60, 70, 99]), [50, 60, 70, 99]);
+  assert.deepEqual(on([200, 0, 0, 51], [0, 100, 0, 255]), [40, 80, 0, 255]);
+  assert.deepEqual(on([0, 0, 0, 0], [5, 5, 5, 0]), [0, 0, 0, 0]);
+});
+
+/** As much of WebGL2 as the card's look asks for. Its picture is one gray; nothing is copied before it is asked for. */
+function card(S, { w = 2048, h = 1536, alpha = true } = {}) {
+  const gl = {
+    TEXTURE_2D: 'tex', READ_FRAMEBUFFER: 'read', PIXEL_PACK_BUFFER: 'pack', TEXTURE_BINDING_2D: 'tex', READ_FRAMEBUFFER_BINDING: 'read', PIXEL_PACK_BUFFER_BINDING: 'pack',
+    NO_ERROR: 0, RGBA8: 'rgba8', RGB8: 'rgb8', TIMEOUT_EXPIRED: 'not yet', ALREADY_SIGNALED: 'was', CONDITION_SATISFIED: 'is', WAIT_FAILED: 'no',
+    drawingBufferWidth: w, drawingBufferHeight: h, gray: 0, bound: { tex: 'theirs', read: 'theirs too', pack: null }, asked: 0, errors: [], lost: false, ready: true, alive: new Set(), sizes: [],
+    canvas: { heard: {}, addEventListener(k, f) { this.heard[k] = f; } },
+    getContextAttributes: () => ({ alpha }), getParameter: (k) => gl.bound[k], isContextLost: () => gl.lost,
+    bindTexture: (k, v) => { gl.bound.tex = v; }, bindFramebuffer: (k, v) => { assert.equal(k, 'read', 'the painter\'s own target is left alone'); gl.bound.read = v; }, bindBuffer: (k, v) => { gl.bound.pack = v; },
+    texStorage2D: (k, levels, format, W, H) => { gl.sizes.push([levels, format, W, H]); }, texParameteri() {}, framebufferTexture2D: (a, b, c, tex, level) => { gl.bound.read.of = tex; gl.bound.read.level = level; },
+    getError: () => { gl.asked++; return gl.lost ? 'lost' : gl.errors.shift() || 0; },
+    copyTexSubImage2D() { assert.equal(gl.bound.read, null, 'what the canvas shows'); gl.bound.tex.gray = gl.gray; }, generateMipmap() {},
+    bufferData(k, size) { gl.bound.pack.size = size; },
+    readPixels(x, y, W, H, f, type, to) { assert.equal(typeof to, 'number', 'into a buffer, never to the page'); assert.equal(gl.bound.pack.size, W * H * 4); gl.bound.pack.gray = gl.bound.read.of.gray; },
+    fenceSync: () => made({}), clientWaitSync: (f, flags, wait) => { assert.equal(wait, 0); return gl.ready ? 'is' : 'not yet'; },
+    getBufferSubData(k, at, bytes) { S.reads.push({ at: S.at, gray: gl.bound.pack.gray }); bytes.fill(gl.bound.pack.gray); for (let i = 3; i < bytes.length; i += 4) bytes[i] = 255; },
+  };
+  const made = (o) => { gl.alive.add(o); return o; }, gone = (o) => gl.alive.delete(o);
+  Object.assign(gl, { createTexture: () => made({}), createFramebuffer: () => made({}), createBuffer: () => made({}), deleteTexture: gone, deleteFramebuffer: gone, deleteBuffer: gone, deleteSync: gone });
+  return gl;
+}
+
+test('the card\'s own copy of a WebGL picture comes some frames later, and leaves the painter\'s state as it was', (t) => {
+  const S = screen(t), gl = card(S), seen = [], look = createCardLook(gl), frames = (n) => { for (let i = 0; i < n; i++) { S.frame(); assert.deepEqual(gl.bound, { tex: 'theirs', read: 'theirs too', pack: null }); } };
+  gl.gray = 30; assert.ok(look.look((p) => seen.push([p.length, p[0]])));
+  assert.deepEqual(gl.bound, { tex: 'theirs', read: 'theirs too', pack: null });
+  gl.gray = 60; frames(2); assert.equal(S.reads.length, 0, 'not in the frame, nor in the two after it');
+  frames(1); assert.deepEqual(seen, [[4096, 30]], 'the picture of its own frame');
+  // the least of the mips that has 32 px each way: 1536 halved five times is 48
+  assert.deepEqual(gl.sizes, [[6, 'rgba8', 2048, 1536]]);
+  const asked = gl.asked;
+  for (let i = 0; i < 5; i++) { look.look((p) => seen.push(p[0])); frames(4); }
+  assert.equal(gl.asked, asked, 'getError waits for the card: once for a size');
+  assert.equal(gl.sizes.length, 1); assert.equal(seen.length, 6);
+  gl.drawingBufferWidth = 1376; gl.drawingBufferHeight = 1032; look.look((p) => seen.push(p[0])); frames(4);
+  assert.deepEqual(gl.sizes[1], [6, 'rgba8', 1376, 1032]); assert.ok(gl.asked > asked); assert.equal(seen.length, 7);
+  assert.equal(gl.alive.size, 3, 'one texture, one framebuffer and one buffer: what the old size had is given back');
+  assert.equal(createCardLook(card(S, { w: 31, h: 900 })).look(assert.fail), false, 'too small to look at');
+  const solid = card(S, { alpha: false }); createCardLook(solid).look(() => {}); assert.equal(solid.sizes[0][1], 'rgb8', 'a canvas with no alpha is copied to a texture with none');
+});
+
+test('a card that is behind is waited for, never by the page, and not for ever', (t) => {
+  const S = screen(t), gl = card(S), seen = [], look = createCardLook(gl);
+  gl.ready = false;
+  for (let n = 1; n <= 7; n++) { gl.gray = n; assert.ok(look.look((p) => seen.push(p[0])), 'the fifth and those after it are let go'); S.frame(); }
+  for (let i = 0; i < 60; i++) S.frame();
+  assert.deepEqual([S.reads.length, seen.length], [0, 0]);
+  gl.ready = true; for (let i = 0; i < 6; i++) S.frame();
+  assert.deepEqual(seen, [1, 2, 3, 4]);
+  gl.ready = false; gl.gray = 8; look.look(assert.fail); for (let i = 0; i < 130; i++) S.frame();
+  assert.equal(S.frames.length, 0, 'no fence in two seconds: the look is given up');
+  gl.ready = true; gl.gray = 9; look.look((p) => seen.push(p[0])); for (let i = 0; i < 4; i++) S.frame();
+  assert.equal(seen.at(-1), 9);
+});
+
+test('a card that is taken away and given back is looked at again; one that cannot do it is left alone', (t) => {
+  const S = screen(t), gl = card(S), seen = [], look = createCardLook(gl);
+  look.look(assert.fail); gl.lost = true; gl.canvas.heard.webglcontextlost(); S.frame(); S.frame(); S.frame(); S.frame();
+  assert.equal(look.look(assert.fail), false);
+  gl.lost = false; gl.gray = 12; assert.ok(look.look((p) => seen.push(p[0]))); for (let i = 0; i < 4; i++) S.frame();
+  assert.deepEqual(seen, [12]); assert.equal(gl.sizes.length, 2);
+  const no = card(S), refused = createCardLook(no);
+  no.errors = [0, 'INVALID_OPERATION'];      // (nothing left by others, then its own)
+  assert.equal(refused.look(assert.fail), false); assert.equal(no.alive.size, 0);
+  const asked = no.asked; assert.equal(refused.look(assert.fail), false); assert.equal(no.asked, asked);
+  for (let i = 0; i < 5; i++) S.frame();
+});
+
+test('each browser is looked at its own way: a worker, the card\'s own copy in WebKit, and patience where there is neither', (t) => {
+  const s = setup(t), S = screen(t), seen = [], frames = (n) => { for (let i = 0; i < n; i++) S.frame(); };
+  // WebKit: never a worker, and a WebGL canvas by its own card
+  const wk = createLooker({ webkit: true }), stage = S.canvas();
+  stage.gl = card(S); stage.gl.gray = 70;
+  wk.look(S.gray(5), (p) => seen.push(p[0])); assert.ok(wk.lookAt(stage, null, (p) => seen.push(p[0]))); frames(5);
+  assert.deepEqual(seen.sort((a, b) => a - b), [5, 70]); assert.equal(s.sent.length, 0);
+  assert.equal(wk.lookAt(S.canvas(), null, assert.fail), false, 'a canvas with no WebGL');
+  // what stands above it: both of one frame, and one answer, whichever comes first
+  for (const ready of [true, false]) {
+    seen.length = 0; stage.gl.ready = ready; stage.gl.gray = 80;
+    assert.ok(wk.lookAt(stage, null, (p) => seen.push(p[0]), S.gray(200))); frames(5); stage.gl.ready = true; frames(3);
+    assert.deepEqual(seen, [200], 'the marks are opaque here');
+  }
+  // Chromium: the worker, and no look at a canvas by its card
+  seen.length = 0; let failed = 0; const ch = createLooker({ webkit: false, onFailure: () => failed++ });
+  assert.equal(ch.lookAt(stage, null, assert.fail), false);
+  const worker = () => s.worker;
+  assert.ok(ch.look(() => {}, (p) => seen.push(p[0]))); worker().onmessage({ data: [33] }); assert.deepEqual(seen, [33]);
+  // it dies: the page is told, and the next look waits for the card instead
+  worker().onerror(); assert.equal(failed, 1);
+  assert.ok(ch.look(S.gray(6), (p) => seen.push(p[0]))); frames(5); assert.deepEqual(seen, [33, 6]);
+  // it cannot keep up: the same picture goes the other way, painted again
+  const slow = createLooker({ webkit: false }); let painted = 0;
+  for (let i = 0; i < 4; i++) assert.ok(slow.look(() => painted++, assert.fail));
+  assert.ok(slow.look((g) => { painted++; if (g.canvas) g.canvas.gray = 7; }, (p) => seen.push(p[0]))); frames(5);
+  assert.deepEqual([painted, seen.at(-1)], [6, 7]);
+  delete globalThis.Worker; delete globalThis.requestAnimationFrame;
+  assert.equal(createLooker({ webkit: false }).look(assert.fail, assert.fail), false, 'nobody waits: the caller reads it itself');
+});
+
+test('a look at the Surface that comes when its view has gone is dropped', async (t) => {
+  const { createPageMeter } = await import('../src/page-meter.js');
+  const S = screen(t); t.mock.method(globalThis, 'setTimeout', () => 0);
+  let shown2 = false, got = null;
+  const gray = new Uint8ClampedArray(4096).map((_, i) => (i % 4 === 3 ? 255 : (i * 7) % 256));
+  const meter = createPageMeter({
+    rootEl: { classList: { toggle() {}, add() {} } }, getFrameDrawCount: () => 0, looker: { lookAt: (c, ground, done) => { got = done; return true; }, look: assert.fail },
+    getModel: () => ({ kind: 'S' }), getDisc: () => null, getPrint: () => ({ kind: 'pebbles' }), getFluid: () => null,
+    isShown2: () => shown2, isShown3: () => true, isInTick: () => false, isDark: () => true, activeChart: () => 'globe', fluidy: () => false,
+    getC2El: () => null, getC3El: () => Object.assign(S.canvas(), { width: 900, height: 900 }),
+  });
+  const looks = () => meter.fidelity.get().readbacks, ask = () => { got = null; assert.ok(meter.maybeScheduleSurfaceProbe({ drawn: true, force: true })); assert.ok(got); return got; };
+  ask()(gray); assert.equal(looks(), 1, 'a look that comes in time counts');
+  const late = [['another view', () => meter.markViewSwitch()], ['a reset', () => meter.fidelity.reset()], ['the pattern\'s pane', () => { shown2 = true; }]];
+  for (const [what, change] of late) { shown2 = false; const done = ask(), n = looks(); change(); const m = looks(); done(gray); assert.equal(looks(), m, what); assert.ok(m <= n); }
+});
+
+test('looks are handed on in the order of their pictures, a late one is waited for, and none longer than a quarter of a second', async (t) => {
+  const { createPageMeter } = await import('../src/page-meter.js');
+  const S = screen(t), asked = [], told = []; t.mock.method(globalThis, 'setTimeout', () => 0);
+  let disc = 0;
+  const meter = createPageMeter({
+    rootEl: { classList: { toggle() {}, add() {} } }, getFrameDrawCount: () => 0, looker: { look: (paint, done) => asked.push(done) > 0, lookAt: assert.fail },
+    getModel: () => ({ kind: 'H' }), getPrint: () => ({ kind: 'clocks' }), getFluid: () => null,
+    getDisc: () => ({ isGlActive: () => disc > 0, hasGlProbePending: () => disc > 0, pollGlProbe: () => ({ results: [{ buf: [disc], w: 32, h: 32 }] }) }),
+    isShown2: () => true, isInTick: () => false, activeChart: () => 'disc', fluidy: () => false, getC2El: () => Object.assign(S.canvas(), { width: 900, height: 900 }),
+  });
+  meter.fidelity.sampleCanvasPixels = (pixels) => told.push(pixels[0]);
+  // the two roads of a picture to the meter: a look that waits for the card, and the disc's own probe, there at once
+  const look = () => { meter.maybeScheduleNonFluidProbe({ force: true, source: 'clocks' }); const n = asked.length; assert.ok(meter.runNonFluidProbe()); assert.equal(asked.length, n + 1); return asked.at(-1); };
+  const probe = (n) => { disc = n; assert.ok(meter.runNonFluidProbe()); disc = 0; };
+  // (the Clocks under a hand that turns back: one picture without the shutter, and the next through it again)
+  const one = look(); probe(2); assert.deepEqual(told, [], 'the later picture waits'); one([1]); assert.deepEqual(told, [1, 2]);
+  const three = look(), four = look(); four([4]); probe(5); assert.deepEqual(told, [1, 2]); three([3]); assert.deepEqual(told, [1, 2, 3, 4, 5]);
+  const never = look(); S.at += 251; probe(7); assert.deepEqual(told.splice(0), [1, 2, 3, 4, 5, 7], 'a look that does not come is not waited for');
+  never([6]); assert.deepEqual(told, [], 'and is not told when it comes after all');
+  for (const change of [meter.markViewSwitch, meter.fidelity.reset, meter.fidelity.suppress]) {
+    const gone = look(); change(); gone([8]); assert.deepEqual(told, []);
+    probe(9); assert.deepEqual(told.splice(0), [9], 'what comes after a change waits for nothing from before it');
+  }
 });

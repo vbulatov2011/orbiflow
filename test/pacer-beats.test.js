@@ -322,6 +322,7 @@ test('whoever asks the browser for frames is known: it draws in the pacer\'s fra
     'famous.js': 'moves boards that are drawn', 'slide.js': 'moves pictures that are drawn', 'guesthelp.js': 'fades a line of words',
     'vendor/folding/timeline.js': 'the frames that unfoldview.js gives it', 'vendor/zipper/render3d.js': 'setTurn: the stage is told whose turn it is',
     'vendor/zipper/stage.js': 'glides that the page plays itself (zipview.js, animatePhase)',
+    'canvas-probe.js': 'reads 32 px of a picture some frames after it was drawn, for the meter',
     'vendor/motion/motion-60hz.js': 'the pacer looks at the first frames', 'vendor/motion/pattern-ext.js': 'the commas\' pane, drawn by the page\'s loop (externalPacer)',
   };
   const src = new URL('../src/', import.meta.url), code = (f) => fs.readFileSync(new URL(f, src), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');

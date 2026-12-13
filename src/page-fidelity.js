@@ -154,7 +154,7 @@ export function createPageFidelity(deps) {
   let mobileFidBatchSeq = 0, lastActiveDragMoveAt = -1e9, getUiFlagsFn = null;
   let prev3dView = null, prevFidGrade = 'sharp';
   let prevCanvasDimsKey = '', lastWavesProbeFrame = -1, lastWavesProbeAt = -1e9;
-  let wavesProbeCanvas = null, wavesProbeCtx = null, wavesProbeEpoch = 0;
+  let wavesProbeCtx = null;
 
   const isPageHiddenNow = () => (typeof document !== 'undefined' && !!document.hidden) || !!idleSleepCtrl?.isSleeping();
 
@@ -440,39 +440,38 @@ export function createPageFidelity(deps) {
     if (nowMs - lastWavesProbeAt < minGap) return;
     const wavesEl = c2El.parentElement?.querySelector?.('canvas.waves-gl') || null;
     if (!wavesEl || wavesEl.width < 32 || wavesEl.height < 32) return;
-    if (!wavesProbeCanvas) {
-      wavesProbeCanvas = document.createElement('canvas');
-      wavesProbeCanvas.width = 32; wavesProbeCanvas.height = 32;
-      wavesProbeCtx = wavesProbeCanvas.getContext('2d', { willReadFrequently: true });
-      if (wavesProbeCtx) { wavesProbeCtx.imageSmoothingEnabled = true; wavesProbeCtx.imageSmoothingQuality = 'high'; }
-    }
-    if (!wavesProbeCtx) return;
+    const kind = getPrint()?.kind || '', here = meter.inTurn();
+    const take = (pixels) => here(() => {
+      if (isPageHiddenNow() || !isShown2() || (getPrint()?.kind || '') !== kind) return;
+      const popsBefore = fidelity.pops(), gradeBefore = fidelity.grade();
+      fidelity.sampleCanvasPixels(pixels, 32, 32, { ...opts, flipY: false });
+      if (fidelity.pops() !== popsBefore || fidelity.grade() !== gradeBefore) {
+        meter.markMetaDirty();
+        schedulePaintLatency(true);
+      }
+      if (fidelity.pops() > popsBefore) skipLog?.onPopsChanged?.();
+    });
+    // Look at waves-gl in this very frame: the compositor's swap clears its preserveDrawingBuffer:false backbuffer.
+    // (with no ground under it: where a piece of the picture is missing the meter finds black, and on the dark page's ground it would not)
+    const marks = (g) => { if (c2El.width >= 32 && c2El.height >= 32) g.drawImage(c2El, 0, 0, 32, 32); };
+    const paint = (g) => { g.clearRect(0, 0, 32, 32); g.drawImage(wavesEl, 0, 0, 32, 32); marks(g); };
+    let asked = false;
     try {
-      // Capture waves-gl synchronously before compositor swap clears its preserveDrawingBuffer:false backbuffer.
-      wavesProbeCtx.clearRect(0, 0, 32, 32);
-      wavesProbeCtx.drawImage(wavesEl, 0, 0, 32, 32);
-      if (c2El.width >= 32 && c2El.height >= 32) wavesProbeCtx.drawImage(c2El, 0, 0, 32, 32);
-    } catch { return; }
+      asked = meter.looker.lookAt(wavesEl, null, take, (g) => { g.clearRect(0, 0, 32, 32); marks(g); }) || meter.looker.look(paint, take);
+      if (!asked) {
+        if (!wavesProbeCtx) {
+          const c = document.createElement('canvas');
+          c.width = 32; c.height = 32;
+          wavesProbeCtx = c.getContext('2d', { willReadFrequently: true });
+          if (wavesProbeCtx) { wavesProbeCtx.imageSmoothingEnabled = true; wavesProbeCtx.imageSmoothingQuality = 'high'; }
+        }
+        if (!wavesProbeCtx) return here(() => {});
+        paint(wavesProbeCtx);
+      }
+    } catch { return here(() => {}); }
     lastWavesProbeFrame = framesNow;
     lastWavesProbeAt = nowMs;
-    const capEpoch = ++wavesProbeEpoch;
-    const capGen = fidelity.canvasGeneration();
-    const capPrint = getPrint()?.kind || '';
-    const sampleOpts = { ...opts, flipY: false };
-    later('fidelity.wavesProbe', () => {
-      if (capEpoch !== wavesProbeEpoch || capGen !== fidelity.canvasGeneration()) return;
-      if (isPageHiddenNow() || !isShown2() || (getPrint()?.kind || '') !== capPrint) return;
-      try {
-        const img = wavesProbeCtx.getImageData(0, 0, 32, 32);
-        const popsBefore = fidelity.pops(), gradeBefore = fidelity.grade();
-        fidelity.sampleCanvasPixels(img.data, 32, 32, sampleOpts);
-        if (fidelity.pops() !== popsBefore || fidelity.grade() !== gradeBefore) {
-          meter.markMetaDirty();
-          schedulePaintLatency(true);
-        }
-        if (fidelity.pops() > popsBefore) skipLog?.onPopsChanged?.();
-      } catch { /* ignore */ }
-    }, 1.5);
+    if (!asked) later('fidelity.wavesProbe', () => { try { take(wavesProbeCtx.getImageData(0, 0, 32, 32).data); } catch { /* ignore */ } }, 1.5);
   }
 
   function sampleWavesFidelity(exposurePx = 0) {
@@ -726,7 +725,6 @@ export function createPageFidelity(deps) {
     const canvasDimsKey = `${c2El ? c2El.width : 0}x${c2El ? c2El.height : 0}|${c3El ? c3El.width : 0}x${c3El ? c3El.height : 0}`;
     if (prevCanvasDimsKey !== '' && canvasDimsKey !== prevCanvasDimsKey) {
       fidelity.suppress(350);
-      wavesProbeEpoch++;
     }
     prevCanvasDimsKey = canvasDimsKey;
     const gpuMFrame = activeGpuMetrics();
@@ -947,7 +945,6 @@ export function createPageFidelity(deps) {
         if (!info) return;
         const print = getPrint();
         fidelity.suppress(450);
-        wavesProbeEpoch++;
         fidelity.recordAnomaly(info.kind || (info.reload ? 'tab-return-reload' : 'tab-return'), {
           tabReturnMs: Number.isFinite(info.hiddenMs) ? Math.round(info.hiddenMs) : 0,
           severity: info.reload ? 'high' : 'low', source: print ? print.kind : '',

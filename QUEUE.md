@@ -102,6 +102,14 @@ logs `topbarGrade`/`sharpnessGrade` matching the bar.
 against his notes; ghosting has a measure that reads pixels; and the three are tried against his complaints
 again, misses and false alarms both (principle 10). He judges the stills.
 
+*Sun 13 Dec 2026, found on the way:* in Chromium the 32 px that the meter judges are single pixels of the picture and not its
+means, so fine lines that move by a pixel change them. On the Ripples their edges read 0.056 where every pixel's mean has 0.031,
+and a hand that moves the Ripples for six seconds brings two to six pops of thickness that are probably this. In WebKit they
+are means now. A copy four times as fine, averaged in the worker, would do the same in Chromium; the limits were set on what is
+read today, so they have to be tried again with it. And on the light page the empty part round the Ripples' disc counts as
+black (edges 0.23 for 0.09): the ground under it would mend that, and would blind the search for a missing piece, which looks for
+black.
+
 *Sat 12 Dec 2026:* ghosting has its measure that reads pixels, `tools/perf/motion-naturalness.mjs` (the report:
 [Why 60 Hz ghosts, and what a natural blur is](docs/reports/ghosting-at-60hz/)). It is a tool for a change and for
 the night, not the top line's number: items 16 and 18 are what is left of this clause. The other clauses stand.
@@ -393,12 +401,19 @@ Principle 10. Two cases to write its test from, both on a build before 13 Dec: h
 frame (488 squares, 0 pops; the note of 10:14). And what it counts and nobody can see: `lod-switch` on the Pebbles at zoom 1 and
 1.55 (0.023 over a line of 0.022), and the flat disc of a rosette that darkens as it turns edge-on in the Surface.
 
-Two more of the meter's. `runNonFluidProbe` (`src/page-meter.js`) reads the Surface's and the Clocks' picture back every 183 ms
-and waits for the card, 10 to 17 ms of script on an M4 while a surface is turned: the meter makes the jerk it looks for. And
-`skipBreakdown` (`src/skip-log-format.js`) should say "not known" for a late picture whose time on the card nobody measured,
-and not "the graphics card's".
+One more of the meter's: `skipBreakdown` (`src/skip-log-format.js`) should say "not known" for a late picture whose time on the
+card nobody measured, and not "the graphics card's". The collector keeps a list of the causes it knows (`stats-ingest.js`,
+`sql-queries.js`, the dashboard), so it has to learn the new one first.
 
-**Done when** both cases count, the false ones do not, and a turn of the Surface has no read-back in it.
+*Sun 13 Dec 2026:* the page no longer waits for the meter's looks at the Surface, the Ripples and the Clocks
+(`src/canvas-probe.js`; the entry of that day in `REQUESTS.md`). What is left of it is the Surface on a phone, whose canvas has
+smoothed edges: each look makes the card take the picture off it once more. On the Pixel 9, eight seconds of a turn of `oo`, by
+Android's record: 11 late pictures with the looks and 7 without (ten rounds each); 10 when the picture is only drawn small and never
+read; 9 with a look every half second in place of every fifth of one, and then 9 false pops where there were 6; 19 with the way that
+is cheapest in WebKit. And those pops are false ones: nothing on a surface that turns changes at once.
+
+**Done when** both cases count, the false ones do not, the causes have a "not known", and a turn of the Surface on the Pixel 9 loses no
+more pictures with the meter's looks than without them.
 
 ### 25. The Weave, the Kagome and the mirror lines go up to infinity on Riemann's sphere
 

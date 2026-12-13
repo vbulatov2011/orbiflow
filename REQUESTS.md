@@ -9146,3 +9146,58 @@ card.
 **His to decide.** Which of them to build, and in what order. Geodesics left the page on Fri 11 Dec (*"looks kind
 of weird"*): the River is one line and its tiles, not travellers from every feature, and is his to refuse on the
 same ground.
+
+## Sun 13 Dec 2026: the page no longer waits for the meter's looks at the picture (`QUEUE.md`, item 24)
+
+**The class.** Every look of the meter at what is drawn: the prints with a canvas of their own (the Clocks, the Scrolls, the
+Ripples) and the Surface, as each of his browsers does it: WebKit on the iPads, Chrome on the phones and the laptop. The Jets,
+the Chain, the Weave and the rest were read without waiting before. Principle 10: what the line at the top counts is his
+instrument, and the instrument may not make what it counts.
+
+**Found.** To judge the picture the page read 32 by 32 px of it up to five times a second, and stood still until the graphics
+card had drawn the frame. In WebKit at his iPad's size, under a hand, on the mini:
+
+| | a look, usual and longest | of each second | now, of each second |
+|---|---|---|---|
+| The Ripples on `632` | 27 and 36 ms | 140 ms | 3 ms |
+| The Ripples on `23i` | 21 and 25 ms | 98 ms | 2 ms |
+| The Surface of `oo` | 18 and 22 ms | 91 ms | 3 ms |
+| The Surface of `∗532`, the Clocks | 16 and 20 ms | 80 ms | 3 ms |
+| The Clocks on the disc, `∗532` | 8 and 16 ms | 19 ms | 3 ms |
+| The Clocks on Riemann's sphere | 6 and 8 ms | 15 ms | 3 ms |
+
+A picture has 16.7 ms. How much of the jerk on his iPad this was, the telemetry does not say yet. On Sat 12 Dec, in the last 500
+episodes of the day, the Clocks had 41 skips in a thousand frames, the Ripples 36, the Scrolls 28 and the Clocks' Surface 18, and
+the Jets, which were never read so, 6; but the Chain, never read so either, had 37. So the looks are one cause among others.
+
+**Built.** The page hands the picture over and goes on, and the pixels come some frames later (`src/canvas-probe.js`, whose
+first lines say what each way costs in each browser). Chrome gives it to a worker. In WebKit the graphics card makes the
+small copy itself, or a small canvas is read three frames later. The looks are handed to the meter in the order of their
+pictures, so it still compares each with the one before: where the hand turns back the Clocks are drawn for one frame without
+their shutter, and that look would have been lost.
+
+**Checked.** The meter sees what it saw. In Chrome the pixels are the same ones. In WebKit, over nine views, the light agrees within
+7 % and the edges and the fine detail within 13 %; on the Ripples of the disc alone the edges read a fifth lower, and nearer the
+picture's own. There are as many looks but for the last one or two, and six strokes over the Ripples gave 9 pops before and 9
+after. A browser section asks it of every print and the Surface, 16 views, as Chromium and as WebKit: nothing is read by the page
+in the frame that drew it, nor in the two after it, and both have as many looks. On the build before it fails on ten of them.
+With the page no longer held up, the Ripples in WebKit dropped to a coarser drawing in two strokes of six, where they had in five.
+On the Pixel 9, by Android's own record of the screen, eight seconds of a swipe over the Ripples, five rounds by turns: 15
+late pictures before, 8 now, 10 with a meter that never looks.
+
+**A fault it told that was none.** Opening Peirce's square could leave an error on the drawing, and the meter sent it to the
+telemetry as a grave fault of the picture, `gl-error`. The small program that draws the square's table was deleted as soon as it
+had drawn, while Chrome still asked how its linking went. It now goes with its table (`src/sphere-chart.js`). On a tour of 336
+views (twelve surfaces, every chart and print, and the Surface) no other program goes so early. It had made the browser check fail
+by turns on `main` too; so had a check that asked for the frieze's sharp picture ten frames after a jump to four times, where on a
+busy computer it comes at the 14th.
+
+**Not built.** The Surface on a phone: there the looks still cost 4 or 5 late pictures in eight seconds of a turn (11 before and
+now, 7 with a meter that never looks, five to ten rounds each), because the card has to take the picture off a canvas with smoothed
+edges. It is in `QUEUE.md`, item 24, with what was tried.
+
+**Not tried.** The iPads themselves, and Safari on a Mac. The telemetry will say it: the skips above against the
+same prints on the new build, once he has used it.
+
+**Waiting for his look** on the iPad in Chrome, at the skips in the line at the top: [the Ripples on 632](https://yaroslavvb.github.io/orbiflow/#k=632&print=waves)
+moved by a finger, and [the Surface of oo](https://yaroslavvb.github.io/orbiflow/#k=oo&print=pebbles&tab=surface) turned.

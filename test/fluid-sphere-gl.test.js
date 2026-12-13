@@ -742,6 +742,9 @@ test('PEIRCE_LUT_GLSL, createPeirceLut caching/lazy Peirce init, and 512x512 FP1
   assert.equal(texAllocations.length, 1);
   assert.equal(texAllocations[0].internalFormat, gl.RGBA16F);
   assert.equal(uniformInts.get('uUsePeirceLut'), 1);
+  // (the program that drew the table stays until the table goes: deleted at once, while Chrome still asked how its linking went, it
+  // left GL_INVALID_VALUE on the drawing, and the meter told a fault of the picture; Sun 13 Dec 2026)
+  assert.equal(stats.deletedPrograms || 0, 0, 'no program is deleted as soon as it has drawn');
 
   // Second caller on same GL context shares cached WeakMap LUT (0 extra bakes!)
   const lut2 = createPeirceLut(gl);

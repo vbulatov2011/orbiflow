@@ -286,6 +286,17 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
   on the M5, or on a clock the tool owns (`tools/perf/stepped-cost.mjs`).
 - **A statistic of the picture may not tell two engines apart.** On 8 Dec the mean Laplacian did not separate
   one scale of eddies from many. The engine's own count of passes did.
+- **A meter that reads the picture makes the skips it counts.** Until Sun 13 Dec 2026 the page read 32 px of the
+  Ripples, the Surface and the Clocks five times a second, and stood still for 8 to 36 ms each time (WebKit, the
+  iPad's size). What costs the page nothing is not the same in each engine: the table at the top of
+  `src/canvas-probe.js`. Chromium hands the picture to a worker; in WebKit the handing over itself waits, and the
+  card makes the copy. `getError` waits for the card in both. And a look that comes later is told in its turn:
+  the first version let it go when a newer one was there, and so lost the one picture in which the Clocks change
+  painters, under a hand that turns back.
+- **A small copy of a picture is not its mean.** `drawImage` of 2752 px on 32 picks single pixels, in Chromium
+  and on any 2D canvas that the card keeps, whatever `imageSmoothingQuality` says: the edges of the Ripples read
+  0.056, where the mean of every pixel has 0.031. The card's mips are the mean, and so is a copy drawn four times
+  as fine and averaged by the page.
 - The tools that read the screen itself (`tools/frame-truth` at the old repository's root,
   `tools/sync-vs-screen.mjs` in its page folder) did not come with the move.
 
