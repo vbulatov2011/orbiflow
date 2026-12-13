@@ -2,7 +2,7 @@
 // rendering completes before the next BeginMainFrame deadline; setFramesAhead(false) reverts to direct rAF.
 
 let on = true;                    // false: a callback runs inside requestAnimationFrame, as the browser calls it
-let port = null, posted = false, queue = [], nextId = 1;
+let port = null, posted = false, postSeq = 0, queue = [], nextId = 1;
 const waiting = new Map();        // our id -> { id, cb, raf, t }
 let handover = null;              // (told of every frame the browser asked for: its time, and how long after it the page answered)
 let lastT = -1;
@@ -45,7 +45,7 @@ function flush() {
   queue = [];
   // (the frame the browser asked for is out of the way now: its callbacks, and what the browser itself did to hand
   // the picture over. How long that took, from the frame's own time, is what the page can know of being in time.)
-  if (handover && list.length && list[0].t !== lastT) { lastT = list[0].t; handover(lastT, performance.now() - lastT); }
+  if (handover && list.length && list[0].t !== lastT && list.some((e) => e.cb)) { lastT = list[0].t; handover(lastT, performance.now() - lastT); }
   for (let i = 0; i < list.length; i++) {
     const e = list[i], cb = e.cb;
     if (!cb) continue;
@@ -57,11 +57,12 @@ function flush() {
 function post() {
   if (posted) return;
   posted = true;
+  const gen = ++postSeq;
   bindInputRescue();
   // Prefer Prioritized Task Scheduling at user-blocking priority when available (Chrome/Edge),
   // falling back to MessageChannel on Safari/WebKit and older runtimes.
   if (hasPostTask()) {
-    scheduler.postTask(flush, { priority: 'user-blocking' }).catch(report);
+    scheduler.postTask(() => { if (posted && gen === postSeq) flush(); }, { priority: 'user-blocking' }).catch(report);
     return;
   }
   // (made at the first use, and never in a test under node: an open port keeps a process alive)

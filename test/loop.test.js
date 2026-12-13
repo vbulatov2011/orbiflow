@@ -930,3 +930,48 @@ test('servicing the last waiting task on a busy beat leaves the idle queue ready
     lp.close();
   }
 });
+
+test('LTPO 13.5 ms jittered beat at div=2 draws during overrideActive and after handback while <13.0 ms stays blocked', () => {
+  const T120 = 1000 / 120;
+  let nowMs = 1000;
+  const base = createMotionPacer({ rate: '60hz', now: () => nowMs });
+  const pacer = attachFastStepUpPacer(base, { now: () => nowMs });
+  for (let i = 0; i < 60; i++) {
+    pacer.step(nowMs, { tap: false });
+    nowMs += T120;
+  }
+  assert.equal(pacer.div(), 2, 'established div=2 on 120 Hz');
+
+  const tapRes = pacer.step(nowMs + 14.0, { tap: true });
+  assert.equal(tapRes.draw, true, 'tap wakes draw');
+  let lastDraw = nowMs + 14.0;
+  nowMs = lastDraw;
+
+  nowMs += 13.5;
+  const jitterOk = pacer.step(nowMs, { tap: false });
+  assert.equal(jitterOk.draw, true, '13.5 ms (>= 13.0 ms) LTPO beat at div=2 must draw during overrideActive');
+  lastDraw = nowMs;
+
+  nowMs += 10.0;
+  const tooFast = pacer.step(nowMs, { tap: false });
+  assert.equal(tooFast.draw, false, '<13.0 ms beat MUST stay blocked under 60hz policy');
+
+  let released = null;
+  let prev = lastDraw;
+  for (let i = 0; i < 30; i++) {
+    prev += 16.67;
+    nowMs = prev;
+    const r = pacer.step(prev, { tap: false });
+    if (i >= 24 && r.draw && !released) released = r;
+  }
+  assert.ok(released, 'draw occurred after SLOW_RELEASE_STREAK release');
+  assert.equal(released.fresh, false, 'handback to base pacer preserves fresh=false continuity');
+  assert.ok(released.stepSec > 0.01 && released.stepSec < 0.04, `continuous stepSec on handback, got ${released.stepSec}`);
+
+  nowMs = prev + 13.5;
+  const afterHandbackOk = pacer.step(nowMs, { tap: false });
+  assert.equal(afterHandbackOk.draw, true, '13.5 ms (>= 13.0 ms) beat draws after handback to baseDiv=2');
+  nowMs += 9.0;
+  const afterHandbackBlocked = pacer.step(nowMs, { tap: false });
+  assert.equal(afterHandbackBlocked.draw, false, '<13.0 ms beat stays blocked after handback to baseDiv=2');
+});

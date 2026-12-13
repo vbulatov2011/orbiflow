@@ -34,7 +34,7 @@ export function defaultMaxClockHz(nav = typeof navigator !== 'undefined' ? navig
 }
 
 /** Monitor frames drawn on rAF: handover lateness, presentation timing, clock beat, screen helper, GPU overruns. */
-export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false, absSlowShare = 0, maxClockHz, targetHz: targetHz0 = 0, onColdStartHitch = null } = {}) {
+export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false, absSlowShare = 0, maxClockHz, targetHz: targetHz0 = 0, onColdStartHitch = null } = {}) {
   const tRaf = new Float64Array(ring), tPres = new Float64Array(ring), work = new Float64Array(ring), beat = new Float64Array(ring), due = new Float64Array(ring);
   const handMs = new Float32Array(ring).fill(-1);
   const linked = new Uint8Array(ring), judged = new Uint8Array(ring), heavy = new Uint8Array(ring), pos = new Uint8Array(ring);
@@ -71,6 +71,20 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     coarseSum += q;
     coarseHead = (coarseHead + 1) % COARSE_WIN;
     coarseTimerMs = coarseN >= COARSE_MIN && coarseSum === coarseN ? 1.0 : 0;
+  };
+  const presCoarseFlags = new Uint8Array(COARSE_WIN);
+  let presCoarseHead = 0, presCoarseN = 0, presCoarseSum = 0, coarsePresMs = 0, lastPresSampleT = 0;
+  const isFourMs = (x) => Math.abs(x - 4 * Math.round(x / 4)) < 1e-4;
+  const recordPresCoarseSample = (t) => {
+    const is4 = isFourMs(t) || (lastPresSampleT > 0 && isFourMs(t - lastPresSampleT));
+    lastPresSampleT = t;
+    const q = is4 ? 1 : 0;
+    if (presCoarseN === COARSE_WIN) presCoarseSum -= presCoarseFlags[presCoarseHead];
+    else presCoarseN++;
+    presCoarseFlags[presCoarseHead] = q;
+    presCoarseSum += q;
+    presCoarseHead = (presCoarseHead + 1) % COARSE_WIN;
+    coarsePresMs = presCoarseN >= COARSE_MIN && presCoarseSum === presCoarseN ? 2.0 : 0;
   };
   const notes = new Map();
 
@@ -271,7 +285,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     if (dP <= 1) {
       if (floorMs > 0 && (tRaf[ib] - tRaf[a % ring]) < 0.75 * floorMs) return;
       slip('lost', a, 1, { handMs: handMs[a % ring] });
-    } else if (over > SHOWN_LATE_MS) {
+    } else if (over > SHOWN_LATE_MS + coarsePresMs) {
       slip('held', b, Math.max(1, Math.round(over / Math.max(beat[ib], floorMs))), { shownMs: over, handMs: handMs[ib] });
     }
   }
@@ -439,6 +453,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
 
   function presented(s, t) {
     if (!has(s) || !(t > 0)) return false;
+    recordPresCoarseSample(t);
     const i = s % ring, was = skips;
     tPres[i] = t;
     if (s > lastShown) lastShown = s;
@@ -663,7 +678,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       by: byShown ? 'shown' : serial - lastHanded <= 90 ? 'handover' : 'clock',
       handoverMs: answerN ? { usual: medianOf(answerBuf, answerSort, answerN), worst: answerWorst } : null,
       lateAfterMs: LATE_SHARE * Math.max(floorMs, (1000 * div) / hz) + coarseTimerMs,
-      coarseTimerMs, coldStartHitches, coldStartEvents: coldStartEvents.map((e) => ({ ...e })),
+      coarseTimerMs, coarsePresMs, coldStartHitches, coldStartEvents: coldStartEvents.map((e) => ({ ...e })),
       shownLateMs: SHOWN_LATE_MS, trust,
       inTimeSkips: trust ? inTime : 0,
       gpuShownSkips: trust ? gpuShown : 0,

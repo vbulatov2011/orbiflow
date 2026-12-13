@@ -78,10 +78,11 @@ export function createSkipLogger(deps = {}) {
   }
 
   let reports = transport.loadStoredReports();
-  let lastReportedFrames = 0, lastReportedSkips = 0, lastReportedSyncSerial = -1, lastReportedPops = 0;
+  let lastReportedFrames = 0, lastReportedSkips = 0, lastReportedSyncSerial = -1, lastReportedPops = 0, lastReportedBlankFrames = 0;
   let lastReportedGhostSerial = -1, lastReportedGhostMax = 0, lastReportedReadbacks = 0;
   const eventCursor = { idx: 0, serial: -1, key: 'first' }, slowCursor = { idx: 0, serial: -1, key: 'frame' };
   const popCursor = { idx: 0, serial: -1, key: 'seq' }, nearCursor = { idx: 0, serial: -1, key: 'seq' }, anomCursor = { idx: 0, serial: -1, key: 'seq' };
+  const epPendingSkipEvents = [], epPendingSlowFrames = [];
 
   let episodeStartMs = now(), episodeStartPerfMs = perfNow(), episodeStartHash = safeGetAddressHash();
   let currentView = null, currentUiState = null, flushTimer = null, idleTimer = null, visitTimer = null, periodicTimer = null;
@@ -97,12 +98,13 @@ export function createSkipLogger(deps = {}) {
   const entryTraceSteps = new WeakSet();
 
   const epGpuSamples = new Float64Array(GPU_SAMPLE_CAP), epGpuScratch = new Float64Array(GPU_SAMPLE_CAP);
-  let epGpuCount = 0, epGpuHead = 0, epGpuMax = 0, epGpuP95Hint = 0, epGpuQueueMsMax = 0, epGpuInFlightMax = 0, epGpuSource = '';
+  let epGpuCount = 0, epGpuHead = 0, epGpuMax = 0, epGpuP95Hint = 0, epGpuQueueMsMax = 0, epGpuInFlightMax = 0, epGpuSource = '', epGpuSourceKey = '';
   let epFboPassesMax = 0, epDrawCallsMax = 0, epSimRes = 0, epDyeRes = 0, epChildActive = false, epChildRes = 0;
   let epCuspCount = 0, epBloomLevels = 0, epShutTaps = 0, epRenderW = 0, epRenderH = 0, epHasGpuSample = false, epTimerSupported = false;
   let epStartTotalCompiles = null, epStartTotalFboAllocs = null, epLastTotalCompiles = null, epLastTotalFboAllocs = null;
-  let epCompileHits = 0, epFboAllocHits = 0, lastCapturedTotalCompiles = null, lastCapturedTotalFboAllocs = null;
-  let lastCapturedEventFirst = -1, lastCapturedEventIdx = 0;
+  let epCompileHits = 0, epFboAllocHits = 0, epCompilesAcc = 0, epFboAllocsAcc = 0, lastCapturedTotalCompiles = null, lastCapturedTotalFboAllocs = null;
+  let lastCapturedEventFirst = -1, lastCapturedEventIdx = 0, viewSwitchedSinceInit = false;
+  const prevTotalsBySource = new Map();
   const skipContextMap = new Map();
 
   let zoomBatch = null, zoomBatchTimer = null, viscBatch = null, viscBatchTimer = null;
@@ -361,8 +363,34 @@ export function createSkipLogger(deps = {}) {
   const snapshotGpuMetrics = () => tryCall(deps.getGpuMetrics);
   const snapshotFramePhase = () => tryCall(deps.getFramePhase);
 
+  function commitCurrentSourceTotals() {
+    if (!epGpuSourceKey) return;
+    const prev = prevTotalsBySource.get(epGpuSourceKey) || {};
+    let nextComp = prev.compiles, nextAlloc = prev.fboAllocs;
+    if (epLastTotalCompiles !== null) {
+      if (epStartTotalCompiles !== null) epCompilesAcc += Math.max(0, epLastTotalCompiles - epStartTotalCompiles);
+      nextComp = epLastTotalCompiles;
+    }
+    if (epLastTotalFboAllocs !== null) {
+      if (epStartTotalFboAllocs !== null) epFboAllocsAcc += Math.max(0, epLastTotalFboAllocs - epStartTotalFboAllocs);
+      nextAlloc = epLastTotalFboAllocs;
+    }
+    if (nextComp !== undefined || nextAlloc !== undefined) {
+      prevTotalsBySource.set(epGpuSourceKey, {
+        ...(nextComp !== undefined ? { compiles: nextComp } : {}),
+        ...(nextAlloc !== undefined ? { fboAllocs: nextAlloc } : {}),
+      });
+    }
+  }
+
   function sampleGpuMetrics(gm = snapshotGpuMetrics()) {
     if (!gm || typeof gm !== 'object') return null;
+    const srcKey = gm.source ? String(gm.source).slice(0, 24) : '_default';
+    if (epHasGpuSample && epGpuSourceKey && srcKey !== epGpuSourceKey) {
+      commitCurrentSourceTotals();
+      epStartTotalCompiles = epLastTotalCompiles = epStartTotalFboAllocs = epLastTotalFboAllocs = null;
+    }
+    epGpuSourceKey = srcKey;
     epHasGpuSample = true;
     const gms = Number(gm.gpuMs);
     if (Number.isFinite(gms) && gms >= 0) {
@@ -380,22 +408,31 @@ export function createSkipLogger(deps = {}) {
     const dc = Number(gm.drawCalls); if (Number.isFinite(dc) && dc > epDrawCallsMax) epDrawCallsMax = dc;
     if (Number.isFinite(Number(gm.simRes)) && Number(gm.simRes) > 0) epSimRes = Math.round(Number(gm.simRes));
     if (Number.isFinite(Number(gm.dyeRes)) && Number(gm.dyeRes) > 0) epDyeRes = Math.round(Number(gm.dyeRes));
-    if (gm.childActive !== undefined) epChildActive = !!gm.childActive;
+    if (gm.childActive) epChildActive = true;
     if (Number.isFinite(Number(gm.childRes)) && Number(gm.childRes) >= 0) epChildRes = Math.round(Number(gm.childRes));
     if (Number.isFinite(Number(gm.cuspCount)) && Number(gm.cuspCount) >= 0) epCuspCount = Math.round(Number(gm.cuspCount));
     if (Number.isFinite(Number(gm.bloomLevels)) && Number(gm.bloomLevels) >= 0) epBloomLevels = Math.round(Number(gm.bloomLevels));
-    if (Number.isFinite(Number(gm.shutTaps)) && Number(gm.shutTaps) >= 0) epShutTaps = Math.round(Number(gm.shutTaps));
+    if (Number.isFinite(Number(gm.shutTaps)) && Number(gm.shutTaps) >= 0) epShutTaps = Math.max(epShutTaps, Math.round(Number(gm.shutTaps)));
     if (gm.timerSupported !== undefined) epTimerSupported = Boolean(epTimerSupported || gm.timerSupported);
     else if ((Number(gm.gpuMs) || 0) > 0 || (Number(gm.gpuMsMax) || 0) > 0 || (Number(gm.gpuSampleSeq) || 0) > 0) epTimerSupported = true;
     if (Number.isFinite(Number(gm.renderW)) && Number(gm.renderW) > 0) epRenderW = Math.round(Number(gm.renderW));
     if (Number.isFinite(Number(gm.renderH)) && Number(gm.renderH) > 0) epRenderH = Math.round(Number(gm.renderH));
 
+    const prevTotals = prevTotalsBySource.get(srcKey);
     const compHit = gm.compiledThisFrame ? (typeof gm.compiledThisFrame === 'number' ? gm.compiledThisFrame : 1) : 0;
     if (compHit > 0) epCompileHits += compHit;
     const rawTotalCompiles = gm.totalCompiles !== undefined ? gm.totalCompiles : gm.compiles;
     if (Number.isFinite(Number(rawTotalCompiles))) {
       const tc = Math.max(0, Math.round(Number(rawTotalCompiles)));
-      if (epStartTotalCompiles === null) epStartTotalCompiles = Math.max(0, tc - compHit);
+      if (epStartTotalCompiles === null) {
+        if (prevTotals && Number.isFinite(prevTotals.compiles)) {
+          epStartTotalCompiles = tc >= prevTotals.compiles ? prevTotals.compiles : Math.max(0, tc - compHit);
+        } else {
+          epStartTotalCompiles = viewSwitchedSinceInit ? 0 : Math.max(0, tc - compHit);
+        }
+      } else if (tc < epStartTotalCompiles) {
+        epStartTotalCompiles = Math.max(0, tc - compHit);
+      }
       epLastTotalCompiles = tc;
     }
     const allocHit = gm.fboAllocThisFrame ? (typeof gm.fboAllocThisFrame === 'number' ? gm.fboAllocThisFrame : 1) : 0;
@@ -403,7 +440,15 @@ export function createSkipLogger(deps = {}) {
     const rawTotalFboAllocs = gm.totalFboAllocs !== undefined ? gm.totalFboAllocs : gm.fboAllocs;
     if (Number.isFinite(Number(rawTotalFboAllocs))) {
       const ta = Math.max(0, Math.round(Number(rawTotalFboAllocs)));
-      if (epStartTotalFboAllocs === null) epStartTotalFboAllocs = Math.max(0, ta - allocHit);
+      if (epStartTotalFboAllocs === null) {
+        if (prevTotals && Number.isFinite(prevTotals.fboAllocs)) {
+          epStartTotalFboAllocs = ta >= prevTotals.fboAllocs ? prevTotals.fboAllocs : Math.max(0, ta - allocHit);
+        } else {
+          epStartTotalFboAllocs = viewSwitchedSinceInit ? 0 : Math.max(0, ta - allocHit);
+        }
+      } else if (ta < epStartTotalFboAllocs) {
+        epStartTotalFboAllocs = Math.max(0, ta - allocHit);
+      }
       epLastTotalFboAllocs = ta;
     }
     return gm;
@@ -422,8 +467,8 @@ export function createSkipLogger(deps = {}) {
     } else if (epGpuP95Hint > 0) p95 = epGpuP95Hint;
     const fboPasses = Math.round(epFboPassesMax);
     const drawCalls = Math.round(epDrawCallsMax);
-    const compiles = (epLastTotalCompiles !== null && epStartTotalCompiles !== null) ? Math.max(0, epLastTotalCompiles - epStartTotalCompiles) : epCompileHits;
-    const fboAllocs = (epLastTotalFboAllocs !== null && epStartTotalFboAllocs !== null) ? Math.max(0, epLastTotalFboAllocs - epStartTotalFboAllocs) : epFboAllocHits;
+    const compiles = epCompilesAcc + ((epLastTotalCompiles !== null && epStartTotalCompiles !== null) ? Math.max(0, epLastTotalCompiles - epStartTotalCompiles) : epCompileHits);
+    const fboAllocs = epFboAllocsAcc + ((epLastTotalFboAllocs !== null && epStartTotalFboAllocs !== null) ? Math.max(0, epLastTotalFboAllocs - epStartTotalFboAllocs) : epFboAllocHits);
     return {
       ...(epGpuSource ? { source: epGpuSource } : {}),
       timerSupported: epTimerSupported,
@@ -441,11 +486,12 @@ export function createSkipLogger(deps = {}) {
   }
 
   function resetGpuEpisodeStats() {
-    epGpuCount = epGpuHead = epGpuMax = epGpuP95Hint = epGpuQueueMsMax = epGpuInFlightMax = 0; epGpuSource = '';
+    commitCurrentSourceTotals();
+    epGpuCount = epGpuHead = epGpuMax = epGpuP95Hint = epGpuQueueMsMax = epGpuInFlightMax = 0; epGpuSource = ''; epGpuSourceKey = '';
     epFboPassesMax = epDrawCallsMax = epSimRes = epDyeRes = epChildRes = epCuspCount = epBloomLevels = epShutTaps = epRenderW = epRenderH = 0;
     epChildActive = epHasGpuSample = epTimerSupported = false;
-    epStartTotalCompiles = epLastTotalCompiles; epStartTotalFboAllocs = epLastTotalFboAllocs;
-    epCompileHits = epFboAllocHits = 0;
+    epStartTotalCompiles = epLastTotalCompiles = epStartTotalFboAllocs = epLastTotalFboAllocs = null;
+    epCompileHits = epFboAllocHits = epCompilesAcc = epFboAllocsAcc = 0;
     skipContextMap.clear();
   }
 
@@ -606,9 +652,11 @@ export function createSkipLogger(deps = {}) {
     if (st) { lastReportedSkips = Number(st.skips) || 0; lastReportedFrames = Number(st.frames) || 0; syncRingCursor(eventCursor, st.events); syncRingCursor(slowCursor, st.slowFrames); }
     if (fid) {
       lastReportedPops = Number(fid.pops) || 0; lastReportedReadbacks = Number(fid.readbacks) || 0;
+      lastReportedBlankFrames = Number(fid.blankFrames) || 0;
       syncRingCursor(popCursor, fid.events); syncRingCursor(nearCursor, fid.nearMisses); syncRingCursor(anomCursor, fid.anomalies);
       lastReportedGhostMax = Number(fid.ghost?.maxScore) || Number(fid.ghostMax) || 0;
     }
+    epPendingSkipEvents.length = epPendingSlowFrames.length = 0;
     const gw = typeof deps.getGhostWindowMax === 'function' ? tryCall(() => deps.getGhostWindowMax(Infinity)) : null;
     if (gw && Number.isFinite(gw.serial)) lastReportedGhostSerial = gw.serial;
     epGhostLastSerial = lastReportedGhostSerial;
@@ -619,7 +667,7 @@ export function createSkipLogger(deps = {}) {
 
   function resetEpisodeWindow(nextHash = '') {
     episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
-    episodeTrace.length = episodeSwipes.length = recentActions.length = episodeTierEvents.length = episodeJsErrorMsgs.length = episodeExtraAnomalies.length = 0;
+    episodeTrace.length = episodeSwipes.length = recentActions.length = episodeTierEvents.length = episodeJsErrorMsgs.length = episodeExtraAnomalies.length = epPendingSkipEvents.length = epPendingSlowFrames.length = 0;
     openSwipe = null;
     const vNow = snapshotView();
     episodeTierMin = episodeTierMax = Number.isFinite(vNow.tier) ? vNow.tier : null;
@@ -680,6 +728,7 @@ export function createSkipLogger(deps = {}) {
     const totalSkips = Number(st.skips) || 0, totalFrames = Number(st.frames) || 0;
     if (totalSkips < lastReportedSkips || totalFrames < lastReportedFrames) {
       lastReportedSkips = lastReportedFrames = 0; resetRingCursor(eventCursor); resetRingCursor(slowCursor); lastReportedSyncSerial = -1;
+      epPendingSkipEvents.length = epPendingSlowFrames.length = 0;
     }
     const fid = snapshotFidelity();
     updateEpisodeFidelityExtremes(fid);
@@ -707,8 +756,14 @@ export function createSkipLogger(deps = {}) {
       return null;
     }
 
-    const gmFlush = sampleGpuMetrics(), fpFlush = snapshotFramePhase(), gpuMetricsSummary = summarizeGpuMetrics();
-    const newEvents = sliceNewRing(st.events, eventCursor), newSlowFrames = sliceNewRing(st.slowFrames, slowCursor), by = st.by || '';
+    const viewSwitched = !!(viewOverride && (viewOverride.sig !== liveView.sig || viewOverride.print !== liveView.print || viewOverride.chart !== liveView.chart || viewOverride.mode !== liveView.mode));
+    const gmFlush = viewSwitched ? null : sampleGpuMetrics();
+    const fpFlush = viewSwitched ? null : snapshotFramePhase();
+    const gpuMetricsSummary = summarizeGpuMetrics();
+    const tailEvents = sliceNewRing(st.events, eventCursor), tailSlow = sliceNewRing(st.slowFrames, slowCursor), by = st.by || '';
+    const newEvents = epPendingSkipEvents.length ? [...epPendingSkipEvents, ...tailEvents] : tailEvents;
+    const newSlowFrames = epPendingSlowFrames.length ? [...epPendingSlowFrames, ...tailSlow] : tailSlow;
+    epPendingSkipEvents.length = epPendingSlowFrames.length = 0;
     const { slowNotes, addSlowNote } = createSlowNotesCollector();
     const { causes, skipBreakdown, maxHandoverMs: rawMaxHandoverMs, maxShownLateMs, maxSlowFrameMs, skipEvents } = formatSkipEventsBatch(
       newEvents, newSlowFrames, by, episodeStartMs, episodeStartPerfMs, addSlowNote,
@@ -789,13 +844,20 @@ export function createSkipLogger(deps = {}) {
       && (Math.abs(episodeZoomMax - episodeZoomMin) > 0.01 || Math.abs(episodeZoomStart - 1) > 0.02 || Math.abs(episodeZoomEnd - 1) > 0.02))
       ? { start: round2(episodeZoomStart), min: round2(episodeZoomMin), max: round2(episodeZoomMax), end: round2(episodeZoomEnd) } : null;
 
+    const totalBlankFrames = Number(fid?.blankFrames) || 0;
+    if (totalBlankFrames < lastReportedBlankFrames) lastReportedBlankFrames = 0;
+    const deltaBlankFrames = Math.max(0, totalBlankFrames - lastReportedBlankFrames);
+    lastReportedBlankFrames = totalBlankFrames;
+    const fidForEpisode = fid ? { ...fid, blankFrames: deltaBlankFrames } : fid;
+
     const { fidelitySummary, diagnostics, ...fdFields } = formatFidelityAndDiagnostics({
-      fid, st, gw: gwEffective, gov, pacer, episodeWorstGrade, episodeWorstPpt, deltaReadbacks,
+      fid: fidForEpisode, st, gw: gwEffective, gov, pacer, episodeWorstGrade, episodeWorstPpt, deltaReadbacks,
       maxPopScore, maxPopDL, maxPopDHF, maxPopDFine, nearMissPops, tierEventsOut, tierMin, tierMax, deltaPops,
       anomaliesOut, episodeViewSwitchMs, episodeLongTasks, episodeMaxLongTaskMs, episodeJsErrors, jsErrorMsgs: episodeJsErrorMsgs,
       uiState: snapshotUiState(), prevView: prevViewSnapshot, zoomRange, playSummary: snapshotPlaySummary(view, actions),
       lastPaint: snapshotPaintState(actions.includes('paint')), addSlowNote, skipBreakdown, gpuMetrics: gpuMetricsSummary,
-      firstInteractionMs: episodeFirstInteractionMs, tabReturnMs: episodeTabReturnMs, surfaceDiag: snapshotSurfaceDiag(),
+      firstInteractionMs: episodeFirstInteractionMs, tabReturnMs: episodeTabReturnMs,
+      surfaceDiag: viewSwitched && (view.sig !== liveView.sig || view.mode !== liveView.mode) ? null : snapshotSurfaceDiag(),
     });
 
     const traceOut = episodeTrace.slice(0, MAX_TRACE_STEPS), swipesOut = episodeSwipes.slice(0, MAX_SWIPES_PER_EPISODE);
@@ -887,7 +949,7 @@ export function createSkipLogger(deps = {}) {
     if (gm && Number.isFinite(Number(gm.totalFboAllocs))) lastCapturedTotalFboAllocs = Number(gm.totalFboAllocs);
     if ((gm || fp || currentView) && typeof deps.getSync === 'function') {
       const st = tryCall(deps.getSync), events = Array.isArray(st?.events) ? st.events : [];
-      if (events.length > 0 && skipContextMap.size < 32) {
+      if (events.length > 0 && skipContextMap.size < 256) {
         const ctxSnapshot = {
           phase: fp?.phase ? String(fp.phase) : '', jsMs: Number.isFinite(Number(fp?.jsMs)) ? Number(fp.jsMs) : undefined,
           stage: fp?.stage ? String(fp.stage) : '', gpuMs: Number.isFinite(Number(gm?.gpuMs)) ? Number(gm.gpuMs) : undefined,
@@ -907,6 +969,14 @@ export function createSkipLogger(deps = {}) {
           }
           lastCapturedEventIdx = events.length;
         }
+      }
+      if (events.length > 8 && epPendingSkipEvents.length < 512) {
+        const oldEvents = sliceNewRing(events.slice(0, events.length - 8), eventCursor);
+        for (const ev of oldEvents) if (epPendingSkipEvents.length < 512) epPendingSkipEvents.push(ev);
+      }
+      if (Array.isArray(st?.slowFrames) && st.slowFrames.length > 8 && epPendingSlowFrames.length < 512) {
+        const oldSlow = sliceNewRing(st.slowFrames.slice(0, st.slowFrames.length - 8), slowCursor);
+        for (const sf of oldSlow) if (epPendingSlowFrames.length < 512) epPendingSlowFrames.push(sf);
       }
     }
     scheduleFlush(); armPeriodic();
@@ -1033,7 +1103,7 @@ export function createSkipLogger(deps = {}) {
         flush(reason, { ...currentView, tier: next.tier ?? currentView.tier });
       } else { clearTimers(); syncCursors(st, fid); }
       prevViewSnapshot = compactPrevView(leavingView, leavingUi, reason);
-      visitLoggedForView = false; firstInteractionPending = true; firstInteractionStartPerf = 0;
+      visitLoggedForView = false; firstInteractionPending = true; firstInteractionStartPerf = 0; viewSwitchedSinceInit = true;
       resetEpisodeWindow(safeGetAddressHash() || next.url || '');
       if (reason !== 'init' && reason !== 'tab') {
         const tSw = now();
@@ -1062,7 +1132,7 @@ export function createSkipLogger(deps = {}) {
 
   function onSyncReset() {
     flush('reset');
-    lastReportedSkips = lastReportedFrames = lastReportedPops = sameViewAnomOnlyBursts = sameViewGhostOnlyBursts = lastCapturedEventIdx = 0;
+    lastReportedSkips = lastReportedFrames = lastReportedPops = lastReportedBlankFrames = sameViewAnomOnlyBursts = sameViewGhostOnlyBursts = lastCapturedEventIdx = 0;
     lastReportedSyncSerial = lastReportedGhostSerial = lastCapturedEventFirst = -1;
     lastReportedGhostMax = 0;
     for (const c of [eventCursor, slowCursor, popCursor, nearCursor, anomCursor]) resetRingCursor(c);
@@ -1170,7 +1240,7 @@ export function createSkipLogger(deps = {}) {
   return {
     recordAction, recordEvent, noteNoopClick, recordZoom, recordViscosity, onSkipsChanged, onPopsChanged, onAnomalyChanged,
     recordGhosting, recordTierChange, recordViewSwitchMs, recordMarker, noteGrade, onMotionEnd, onViewChange, onSyncReset,
-    refreshDevice, tick, noteFrameRendered: () => samplePendingLatencies(), flush, clear,
+    refreshDevice, tick, sampleGpuMetrics, noteFrameRendered: (gm = null) => { samplePendingLatencies(); if (gm) sampleGpuMetrics(gm); }, flush, clear,
     setEndpoint: transport.setEndpoint, getEndpoint: transport.getEndpoint,
     hasExplicitEndpointParam: transport.hasExplicitEndpointParam, getTransportState: transport.getTransportState,
     setPaused, isPaused, setDeviceName, getDeviceName, getDeviceId, getSessionId, getHost: () => host,

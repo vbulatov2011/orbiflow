@@ -248,7 +248,29 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
           taps: 12,
         };
       }
-      const res = baseStep(ts, opts);
+      const wasDrawStarted = drawStarted;
+      const prevLastDrawTs = lastDrawTs;
+      let res = baseStep(ts, opts);
+      if (
+        res && !res.draw && !isNativeRate() && cfg.rate === '60hz' && !force && validTs &&
+        baseDiv() >= 2 && wasDrawStarted && lastCompletedDrawTs > 0 &&
+        (ts - lastCompletedDrawTs) >= baseFrameMs() * 0.78
+      ) {
+        res = baseStep(ts, { ...opts, force: true });
+      }
+      if (res && res.draw && releasedToBase && res.fresh && wasDrawStarted && prevLastDrawTs > 0 && validTs) {
+        const realGap = Math.max(1, Math.round((ts - prevLastDrawTs) / res.nominalMs));
+        if (realGap <= FRESH_GAP_FRAMES * res.div) {
+          res.fresh = false;
+          const policy = opts && opts.policy === 'step' ? 'step' : 'catch';
+          const shutterFrames = opts && Number.isFinite(opts.shutterFrames) ? opts.shutterFrames : cfg.shutter;
+          if (policy !== 'step') {
+            res.stepSec = (realGap * res.nominalMs) / 1000;
+            res.openSec = shutterFrames > 0 ? Math.max(shutterFrames * res.frameT, res.stepSec) : 0;
+            res.taps = res.openSec > 1.5 * res.frameT ? 12 : 8;
+          }
+        }
+      }
       lastStepRejected = !!(res && !res.draw);
       if (res && validTs && res.draw) { lastDrawTs = ts; lastCompletedDrawTs = ts; drawStarted = true; }
       return clampSnap(res);
@@ -293,7 +315,7 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
       if (cfg.rate === '60hz' && elapsed >= 0 && elapsed < targetMs * 0.78) {
         due = false;
       } else if (drawStarted && !phaseAligned && effDiv >= 2) {
-        if (elapsed >= targetMs * 0.85) due = true;
+        if (elapsed >= targetMs * (cfg.rate === '60hz' ? 0.78 : 0.85)) due = true;
         else if (elapsed > 0 && elapsed < targetMs * 0.65) due = false;
       }
     }

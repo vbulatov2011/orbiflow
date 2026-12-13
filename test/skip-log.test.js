@@ -21,6 +21,7 @@ import { createPerf } from '../src/perf.js';
 import { normalizeCause, compactReportForStorage } from '../src/skip-log-format.js';
 import { computePlayDirDeg, createPlayController } from '../src/play-controller.js';
 import { makeModel, parseSignature } from '../src/model.js';
+import { createPageFidelity } from '../src/page-fidelity.js';
 
 function makeMemoryStorage() {
   const m = new Map();
@@ -3064,5 +3065,323 @@ test('skip-log: buildTs, topbarGrade/sharpnessGrade, Pixel 10 Pro XL Spacesheep 
     globalThis.MutationObserver = prevMutObs;
     globalThis.__ORBIFLOW_BUILD__ = prevBuild;
     globalThis.__ORBIFLOW_BUILD_TS__ = prevBuildTs;
+  }
+});
+
+test('skip-log: 93-skip episode retains full skipBreakdown & causes attribution across incremental drains', () => {
+  let clock = 10000;
+  let viewState = { sig: '2222', kind: 'E', print: 'jets', chart: 'plane', zoom: 1, tier: 0, playing: true, url: '#k=2222&print=jets' };
+  const events = [];
+  const slowFrames = [];
+  const syncState = { frames: 0, skips: 0, fps: 60, clockHz: 60, by: 'handover', handoverMs: 0.4, events, slowFrames };
+  const gpuState = { source: 'fluid-gl', gpuMs: 0.3, fboPasses: 10, drawCalls: 12, totalCompiles: 0, totalFboAllocs: 0 };
+
+  const logger = createSkipLogger({
+    storage: makeMemoryStorage(),
+    now: () => clock,
+    flushDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getView: () => viewState,
+    getGpuMetrics: () => gpuState,
+    getFramePhase: () => ({ phase: 'play', jsMs: 0.7, stage: 'fluid.render', resChanged: false }),
+  });
+  logger.onViewChange('init');
+
+  for (let i = 0; i < 93; i++) {
+    clock += 50;
+    syncState.frames += 3;
+    syncState.skips += 1;
+    const kinds = i % 3 === 0 ? ['clock'] : i % 3 === 1 ? ['held'] : ['late'];
+    const cause = i % 3 === 0 ? 'clock' : i % 3 === 1 ? 'shown-held' : 'late';
+    events.push({
+      frame: syncState.frames,
+      t: clock,
+      want: 16.67,
+      clockMs: i % 3 === 0 ? 33.33 : 16.67,
+      workMs: i % 3 === 2 ? 19.5 : 0.7,
+      handedMs: 0.4,
+      shownMs: i % 3 === 1 ? 25.0 : 16.67,
+      kinds,
+      cause,
+      action: i < 40 ? 'play' : 'swipe',
+    });
+    logger.onSkipsChanged();
+  }
+
+  const ep = logger.flush('burst');
+  assert.ok(ep);
+  assert.equal(ep.skips, 93);
+  const breakdownSum = Object.values(ep.diagnostics?.skipBreakdown || {}).reduce((a, b) => a + b, 0);
+  assert.equal(breakdownSum, 93, `diagnostics.skipBreakdown must sum to 93, got ${breakdownSum}`);
+  const causesSum = Object.values(ep.causes || {}).reduce((a, b) => a + b, 0);
+  assert.equal(causesSum, 93, `causes must sum to 93, got ${causesSum}`);
+  logger.close();
+});
+
+test('skip-log: view switch attribution, shutTaps peak tracking, and per-episode blankFrames delta', () => {
+  let clock = 20000;
+  let viewState = { sig: '442', kind: 'S', print: 'clocks', chart: 'globe', zoom: 1, tier: 0, playing: false, url: '#k=442&print=clocks' };
+  let syncState = { frames: 60, skips: 1, fps: 60, clockHz: 60, by: 'handover', events: [{ frame: 60, t: clock, want: 16.67, kinds: ['clock'], cause: 'clock' }], slowFrames: [] };
+  let gpuState = {
+    source: '2d', gpuMs: 0, fboPasses: 0, drawCalls: 1,
+    totalCompiles: 0, totalFboAllocs: 0, timerSupported: false,
+    renderW: 800, renderH: 800, shutTaps: 0, childActive: false,
+  };
+  let fidState = { pops: 0, grade: 'sharp', drsScale: 1, source: '2d', blankFrames: 0, anomalies: [] };
+
+  const logger = createSkipLogger({
+    storage: makeMemoryStorage(),
+    now: () => clock,
+    flushDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getView: () => viewState,
+    getGpuMetrics: () => gpuState,
+    getFidelity: () => fidState,
+  });
+  logger.onViewChange('init');
+
+  // Peak shutTaps: 14 active during swipe, then drops to 0 when idle at flush
+  clock += 100;
+  logger.noteFrameRendered({ ...gpuState, shutTaps: 14, childActive: true });
+  clock += 100;
+  logger.noteFrameRendered({ ...gpuState, shutTaps: 0, childActive: false });
+  fidState = { ...fidState, blankFrames: 2 };
+
+  // Simulate page.setPrint(): applyPrint() mutates viewState & compiles fluid-gl for NEW view (jets) BEFORE calling onViewChange('print')
+  clock += 200;
+  viewState = { ...viewState, print: 'jets' };
+  gpuState = {
+    source: 'fluid-gl', gpuMs: 0.4, fboPasses: 18, drawCalls: 22,
+    totalCompiles: 39, totalFboAllocs: 36, compiledThisFrame: 39, fboAllocThisFrame: 36,
+    timerSupported: false, renderW: 512, renderH: 512, shutTaps: 0, childActive: false,
+  };
+  logger.onViewChange('print');
+  const leavingEp = logger.list().at(-1);
+  assert.ok(leavingEp, 'leaving clocks episode must flush on view change');
+  assert.equal(leavingEp.print, 'clocks');
+  assert.equal(leavingEp.gpuMetrics.source, '2d', 'leaving clocks episode must NOT be attributed fluid-gl');
+  assert.equal(leavingEp.gpuMetrics.compiles, 0, 'leaving clocks episode must have 0 fluid compiles');
+  assert.equal(leavingEp.gpuMetrics.fboAllocs, 0, 'leaving clocks episode must have 0 fluid fboAllocs');
+  assert.equal(leavingEp.gpuMetrics.shutTaps, 14, 'peak shutTaps=14 preserved after dropping to 0');
+  assert.equal(leavingEp.gpuMetrics.childActive, true, 'peak childActive preserved');
+  assert.equal(leavingEp.fidelity.blankFrames, 2, 'first episode reports delta blankFrames=2');
+
+  // Next episode is jets: inherits the 39 compiles / 36 fboAllocs without delta loss, and blankFrames delta resets to 0
+  clock += 300;
+  syncState = { ...syncState, frames: 120, skips: 2, events: [...syncState.events, { frame: 120, t: clock, want: 16.67, kinds: ['clock'], cause: 'clock' }] };
+  const jetsEp = logger.flush('manual');
+  assert.ok(jetsEp);
+  assert.equal(jetsEp.print, 'jets');
+  assert.equal(jetsEp.gpuMetrics.source, 'fluid-gl');
+  assert.equal(jetsEp.gpuMetrics.compiles, 39, 'new jets episode owns all 39 fluid-gl compiles');
+  assert.equal(jetsEp.gpuMetrics.fboAllocs, 36, 'new jets episode owns all 36 fluid-gl fboAllocs');
+  assert.equal(jetsEp.fidelity.blankFrames, 0, 'second episode delta blankFrames=0 when cumulative counter unchanged');
+
+  // Third episode sees +1 cumulative blankFrame -> delta 1
+  clock += 300;
+  fidState = { ...fidState, blankFrames: 3 };
+  syncState = { ...syncState, frames: 180, skips: 3, events: [...syncState.events, { frame: 180, t: clock, want: 16.67, kinds: ['clock'], cause: 'clock' }] };
+  const ep3 = logger.flush('manual');
+  assert.equal(ep3.fidelity.blankFrames, 1, 'third episode reports delta blankFrames=1');
+  logger.close();
+});
+
+test('page-fidelity: pre-swap waves-gl probe ignores post-swap clear, catches true black render, and suppresses on tab return', () => {
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevPerf = globalThis.performance;
+  const prevLS = globalThis.localStorage;
+  let hidden = false;
+  let nowMs = 1000;
+  const scheduledLater = [];
+  const docListeners = new Map();
+  let skipLogInstance = null;
+
+  const makeMockCanvas = (w = 400, h = 400, kind = 'main') => {
+    const ctx2d = {
+      fillStyle: '#fff',
+      clearRect() {},
+      drawImage(src) {
+        if (src && src._kind === 'waves') {
+          this._capturedFill = src._preSwapFill;
+        }
+      },
+      getImageData(_x, _y, cw, ch) {
+        const len = cw * ch * 4;
+        const data = new Uint8ClampedArray(len);
+        const v = this._capturedFill === 'black' ? 0 : 210;
+        for (let i = 0; i < len; i += 4) {
+          data[i] = v;
+          data[i + 1] = v;
+          data[i + 2] = v;
+          data[i + 3] = 255;
+        }
+        return { data };
+      },
+      fillRect() {},
+      setTransform() {},
+      save() {},
+      restore() {},
+      beginPath() {},
+      moveTo() {},
+      lineTo() {},
+      stroke() {},
+      arc() {},
+      fill() {},
+      fillText() {},
+      measureText: () => ({ width: 10 }),
+    };
+    return {
+      _kind: kind,
+      _preSwapFill: 'white',
+      width: w,
+      height: h,
+      style: {},
+      classList: { toggle() {}, add() {}, remove() {} },
+      getContext(type) {
+        return type === '2d' ? ctx2d : null;
+      },
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: w, height: h }),
+      addEventListener() {},
+      removeEventListener() {},
+      querySelector: () => null,
+      appendChild() {},
+    };
+  };
+
+  const c2El = makeMockCanvas(400, 400, 'main');
+  const c3El = makeMockCanvas(0, 0, '3d');
+  const wavesCanvas = makeMockCanvas(400, 400, 'waves');
+  const rootEl = {
+    querySelector: (sel) => (sel === 'canvas.waves-gl' ? wavesCanvas : null),
+    appendChild() {},
+    classList: { toggle() {}, add() {}, remove() {} },
+  };
+  const fpsCanvas = makeMockCanvas(120, 40, 'fps');
+  const noopBtn = { addEventListener() {}, style: { setProperty() {}, removeProperty() {} }, textContent: '', setAttribute() {}, classList: { toggle() {} } };
+
+  try {
+    globalThis.localStorage = makeMemoryStorage();
+    globalThis.performance = { ...prevPerf, now: () => nowMs };
+    globalThis.document = {
+      get hidden() { return hidden; },
+      get visibilityState() { return hidden ? 'hidden' : 'visible'; },
+      createElement: (tag) => (tag === 'canvas' ? makeMockCanvas(32, 32, 'probe') : { style: {}, appendChild() {}, addEventListener() {} }),
+      addEventListener: (t, fn) => {
+        if (!docListeners.has(t)) docListeners.set(t, []);
+        docListeners.get(t).push(fn);
+      },
+      removeEventListener() {},
+    };
+    globalThis.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      location: { search: '', hash: '', href: 'https://example.test/' },
+    };
+
+    const pf = createPageFidelity({
+      rootEl,
+      fpsBtn: noopBtn,
+      fpsHideBtn: noopBtn,
+      fpsCanvas,
+      c2El,
+      c3El,
+      isDark: () => false,
+      getModel: () => ({ sig: '442', kind: 'S' }),
+      getPrint: () => ({ kind: 'waves', base: 'solid' }),
+      getDisc: () => ({
+        isBlankRender: () => false,
+        getGpuMetrics: () => null,
+        holding: () => false,
+        moving: () => false,
+        rect: () => ({ R: 180, cx: 200, cy: 200 }),
+        Rpx: () => 180,
+        scaleE: 1,
+        cellScale: 1,
+        renderPath: () => 'waves',
+      }),
+      getFluid: () => ({ isRunning: () => false, hasDomain: () => false, isActive: () => false }),
+      getChainGl: () => null,
+      getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1, rate: '60hz', drawHz: 60 }) }),
+      getStage: () => null,
+      getPaneBridge: () => ({ on: false, getGl: () => null }),
+      getPane: () => 'pattern',
+      getPlayCtrl: () => ({ isPlaying: () => false, getPlay: () => null }),
+      getFluidInitStats: () => null,
+      getFstate: () => ({ didMove: false, zoomChanged: false }),
+      getLodGov: () => ({ justRestored: false, clearPending() {}, update() {} }),
+      getGlide: () => null,
+      getPendingSlide: () => null,
+      getSlideUntil: () => 0,
+      getSlideSettleFrames: () => 0,
+      decSlideSettleFrames: () => {},
+      getFrameDrawCount: () => 10,
+      getLastFrameBlurred: () => false,
+      getLastWheelAt: () => 0,
+      isInTick: () => false,
+      isShown2: () => true,
+      isShown3: () => false,
+      fluidy: () => false,
+      activeChart: () => 'globe',
+      isRosette: () => false,
+      getPatZoom: () => 1,
+      getUhpAngle: () => 0,
+      getRiemannView: () => null,
+      getLpPanY: () => 0,
+      getTimes: () => [],
+      fitMain: () => {},
+      request: (reason) => scheduledLater.push({ type: 'request', reason }),
+      onKnobsRefresh: () => {},
+      onTierInvalidate: () => {},
+    });
+
+    skipLogInstance = pf.initTelemetry({
+      currentView: () => ({ sig: '442', kind: 'S', print: 'waves', chart: 'globe', zoom: 1, tier: 0, playing: false, url: '#k=442&print=waves' }),
+      buildSnapshot: () => ({}),
+      buildFramePhase: () => ({}),
+      readFidelity: () => pf.fidelity.get(),
+    });
+    assert.ok(pf.fidelity);
+    assert.ok(skipLogInstance);
+    hidden = true;
+    for (const fn of (docListeners.get('visibilitychange') || [])) fn();
+    hidden = false;
+    nowMs = 1500;
+    for (const fn of (docListeners.get('visibilitychange') || [])) fn();
+    assert.ok(scheduledLater.some((e) => e.type === 'request'), 'tab return requests redraw');
+    // During 450 ms suppression window, blank-screen anomaly does NOT fire even across repeated blank samples
+    const zeroPixels = new Uint8ClampedArray(32 * 32 * 4);
+    for (let i = 0; i < 6; i++) {
+      pf.fidelity.sampleCanvasPixels(zeroPixels, 32, 32, { ts: 1600 + i, source: 'waves', viewKey: '442:waves:globe' });
+    }
+    assert.equal(pf.fidelity.get().anomalies.some((a) => a.kind === 'blank-screen'), false, 'tab-return 450ms window suppresses blank-screen anomaly');
+
+    // Past suppression window, solid black waves pixels MUST be caught as blank-screen!
+    nowMs = 2500;
+    const black = new Uint8ClampedArray(32 * 32 * 4);
+    for (let i = 3; i < black.length; i += 4) black[i] = 255;
+    const beforeBlankFrames = pf.fidelity.get().blankFrames;
+    for (let i = 0; i < 6; i++) {
+      nowMs = 2500 + i;
+      pf.fidelity.sampleCanvasPixels(black, 32, 32, { ts: nowMs, source: 'waves', viewKey: '442:waves:globe' });
+    }
+    assert.equal(pf.fidelity.get().blankFrames, beforeBlankFrames + 6, 'real solid black renders after suppression count as blankFrames');
+    assert.ok(pf.fidelity.get().anomalies.some((a) => a.kind === 'blank-screen'), 'real solid black render after suppression MUST trigger blank-screen anomaly');
+
+    wavesCanvas._preSwapFill = 'white';
+    pf.afterFrameFidelity(
+      { t: 2600, p: { draw: true, stepSec: 1 / 60, rate: '60hz', div: 1 }, force: false, resChanged: false },
+      { blurNow: false, activeDraw: true, camAcc: { fid: { slideDelta: 0 }, resetFidelity() {} }, cameraSnap: {} },
+    );
+    wavesCanvas._preSwapFill = 'black';
+    assert.equal(pf.fidelity.get().blankFrames, beforeBlankFrames + 6, 'post-swap canvas clear does not trigger synchronous blank frame');
+  } finally {
+    try { skipLogInstance?.close?.(); } catch {}
+    globalThis.window = prevWin;
+    globalThis.document = prevDoc;
+    globalThis.performance = prevPerf;
+    globalThis.localStorage = prevLS;
   }
 });

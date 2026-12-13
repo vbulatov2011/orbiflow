@@ -7,6 +7,7 @@ import { computeCameraFidelityMotion } from './fidelity.js';
 import { createSkipLogger, DEFAULT_TELEMETRY_ENDPOINT } from './skip-log.js';
 import { createUnfocusedIdleController, parseIdleSleepMs } from './idle-sleep.js';
 import { parseSyncConfig } from './vsync.js';
+import { later } from './loop.js';
 import { sigText } from './model.js';
 import { euclidSubtype } from './euclid-chart.js';
 
@@ -147,6 +148,10 @@ export function createPageFidelity(deps) {
   let prevProbeRenderPath = '', prevDomainAtlasPpt = 1, prevProbeMoving = false, prevProbeBlur = false, prevProbeDrs = 1.0;
   let mobileFidBatchSeq = 0, lastActiveDragMoveAt = -1e9, getUiFlagsFn = null;
   let prev3dView = null, prevFidGrade = 'sharp';
+  let prevCanvasDimsKey = '', lastWavesProbeFrame = -1, lastWavesProbeAt = -1e9;
+  let wavesProbeCanvas = null, wavesProbeCtx = null, wavesProbeEpoch = 0;
+
+  const isPageHiddenNow = () => (typeof document !== 'undefined' && !!document.hidden) || !!idleSleepCtrl?.isSleeping();
 
   const isMobileFidelityDevice = () => {
     const fi = getFluidInitStats();
@@ -388,8 +393,10 @@ export function createPageFidelity(deps) {
       const fGm = fluid.getGpuMetrics?.() || null;
       if (fGm) return fGm;
     }
-    const dGm = disc?.getGpuMetrics?.() || null;
-    if (dGm) return dGm;
+    if (isShown2()) {
+      const dGm = disc?.getGpuMetrics?.() || null;
+      if (dGm) return dGm;
+    }
     if (isShown3() && !isShown2()) {
       const surf = activeSurfaceCanvasNow();
       const surfEl = surf.canvas || c3El;
@@ -409,6 +416,52 @@ export function createPageFidelity(deps) {
       };
     }
     return null;
+  }
+
+  function captureWavesProbe(fluid, opts) {
+    if (isPageHiddenNow() || !isShown2() || typeof document === 'undefined') return;
+    if (!c2El || c2El.width < 32 || c2El.height < 32) return;
+    const { wGl } = readWavesGl(fluid);
+    const framesNow = Number(wGl?.frames) || 0;
+    if (!(framesNow > 0) || framesNow === lastWavesProbeFrame) return;
+    const nowMs = Number.isFinite(opts.t) ? opts.t : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const minGap = opts.moving ? 180 : 480;
+    if (nowMs - lastWavesProbeAt < minGap) return;
+    const wavesEl = c2El.parentElement?.querySelector?.('canvas.waves-gl') || null;
+    if (!wavesEl || wavesEl.width < 32 || wavesEl.height < 32) return;
+    if (!wavesProbeCanvas) {
+      wavesProbeCanvas = document.createElement('canvas');
+      wavesProbeCanvas.width = 32; wavesProbeCanvas.height = 32;
+      wavesProbeCtx = wavesProbeCanvas.getContext('2d', { willReadFrequently: true });
+      if (wavesProbeCtx) { wavesProbeCtx.imageSmoothingEnabled = true; wavesProbeCtx.imageSmoothingQuality = 'high'; }
+    }
+    if (!wavesProbeCtx) return;
+    try {
+      // Capture waves-gl synchronously before compositor swap clears its preserveDrawingBuffer:false backbuffer.
+      wavesProbeCtx.clearRect(0, 0, 32, 32);
+      wavesProbeCtx.drawImage(wavesEl, 0, 0, 32, 32);
+      if (c2El.width >= 32 && c2El.height >= 32) wavesProbeCtx.drawImage(c2El, 0, 0, 32, 32);
+    } catch { return; }
+    lastWavesProbeFrame = framesNow;
+    lastWavesProbeAt = nowMs;
+    const capEpoch = ++wavesProbeEpoch;
+    const capGen = fidelity.canvasGeneration();
+    const capPrint = getPrint()?.kind || '';
+    const sampleOpts = { ...opts, flipY: false };
+    later('fidelity.wavesProbe', () => {
+      if (capEpoch !== wavesProbeEpoch || capGen !== fidelity.canvasGeneration()) return;
+      if (isPageHiddenNow() || !isShown2() || (getPrint()?.kind || '') !== capPrint) return;
+      try {
+        const img = wavesProbeCtx.getImageData(0, 0, 32, 32);
+        const popsBefore = fidelity.pops(), gradeBefore = fidelity.grade();
+        fidelity.sampleCanvasPixels(img.data, 32, 32, sampleOpts);
+        if (fidelity.pops() !== popsBefore || fidelity.grade() !== gradeBefore) {
+          meter.markMetaDirty();
+          schedulePaintLatency(true);
+        }
+        if (fidelity.pops() > popsBefore) skipLog?.onPopsChanged?.();
+      } catch { /* ignore */ }
+    }, 1.5);
   }
 
   function sampleWavesFidelity() {
@@ -641,8 +694,14 @@ export function createPageFidelity(deps) {
       });
     }
 
+    const canvasDimsKey = `${c2El ? c2El.width : 0}x${c2El ? c2El.height : 0}|${c3El ? c3El.width : 0}x${c3El ? c3El.height : 0}`;
+    if (prevCanvasDimsKey !== '' && canvasDimsKey !== prevCanvasDimsKey) {
+      fidelity.suppress(350);
+      wavesProbeEpoch++;
+    }
+    prevCanvasDimsKey = canvasDimsKey;
     const gpuMFrame = activeGpuMetrics();
-    const resKeyNow = `${c2El ? c2El.width : 0}x${c2El ? c2El.height : 0}|${lodGov.drsTier}|${gpuMFrame ? `${gpuMFrame.renderW}x${gpuMFrame.renderH}|${gpuMFrame.simRes}|${gpuMFrame.dyeRes}|${gpuMFrame.childRes}` : ''}`;
+    const resKeyNow = `${canvasDimsKey}|${lodGov.drsTier}|${gpuMFrame ? `${gpuMFrame.renderW}x${gpuMFrame.renderH}|${gpuMFrame.simRes}|${gpuMFrame.dyeRes}|${gpuMFrame.childRes}` : ''}`;
     frameResChanged = (lastResKey !== '' && resKeyNow !== lastResKey) || !!gpuMFrame?.fboAllocThisFrame;
     lastResKey = resKeyNow;
 
@@ -697,7 +756,7 @@ export function createPageFidelity(deps) {
         } else skippedIdleFidelity = true;
       } else if (isWavesNow) {
         const { wStats: wStatsProbe, wBlur: wBlurProbe } = readWavesGl(fluid);
-        maybeScheduleNonFluidProbe({
+        captureWavesProbe(fluid, {
           source: print ? print.kind : 'waves', renderPath: 'waves-gl',
           moving: !!(fstate.didMove || fstate.zoomChanged || slidingNow || fstate.fluidRunning),
           blurActive: !!(fstate.fluidShutNow || blurNow || wBlurProbe?.blurActive || wStatsProbe?.blurActive), drsScale: fidelity.drsScale() || 1,
@@ -724,6 +783,9 @@ export function createPageFidelity(deps) {
     lodGov.justRestored = false;
     const drewNonFluid2ThisFrame = !!fstate.drewNonFluid2; fstate.drewNonFluid2 = false;
     const drewSurface3ThisFrame = !!fstate.drewSurface3; fstate.drewSurface3 = false;
+    if (gpuMFrame && (isFluidNow || (shown2Now && (activeDraw || drewNonFluid2ThisFrame)) || (shown3Now && !shown2Now && (activeDraw || drewSurface3ThisFrame)))) {
+      skipLog?.noteFrameRendered?.(gpuMFrame);
+    }
 
     if (!isFluidNow && shown2Now) {
       if (activeDraw || drewNonFluid2ThisFrame) {
@@ -757,22 +819,24 @@ export function createPageFidelity(deps) {
         const lodChangedNow = Boolean(lastNonFluidTransitionKind) || drsChanged || renderPathChanged;
         const probeHint = lastNonFluidTransitionKind || (nonFluidZoomSettled ? 'quality-switch' : '');
         lastNonFluidTransitionKind = '';
-        maybeScheduleNonFluidProbe({
-          source: print ? print.kind : '', renderPath: renderPathNow, renderPathChanged, motionOnset,
-          moving: movingNow, restSnap: !!fstate.restSnap, blurChanged, drsChanged,
-          lodChanged: lodChangedNow, zoomSettled: nonFluidZoomSettled, causeHint: probeHint,
-          blurActive: blurNow, drsScale: drsNow, ppt: fidelity.ppt() || (1 / drsNow),
-          discMask, isHyperbolicDisc, isUhPlane,
-          isCircularOrRosette: Boolean(m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && chartNow === 'globe') || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m))))),
-          stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
-          zooming: fidZoomingNow, sliding: slidingNow, t,
-        });
+        if (!isPageHiddenNow() && c2El && c2El.width >= 32 && c2El.height >= 32) {
+          maybeScheduleNonFluidProbe({
+            source: print ? print.kind : '', renderPath: renderPathNow, renderPathChanged, motionOnset,
+            moving: movingNow, restSnap: !!fstate.restSnap, blurChanged, drsChanged,
+            lodChanged: lodChangedNow, zoomSettled: nonFluidZoomSettled, causeHint: probeHint,
+            blurActive: blurNow, drsScale: drsNow, ppt: fidelity.ppt() || (1 / drsNow),
+            discMask, isHyperbolicDisc, isUhPlane,
+            isCircularOrRosette: Boolean(m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && chartNow === 'globe') || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m))))),
+            stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
+            zooming: fidZoomingNow, sliding: slidingNow, t,
+          });
+        }
       }
       disc.clearGlFrameDrawn?.();
     } else if (shown3Now && !shown2Now && drewSurface3ThisFrame) {
-      if (surfaceGuestActiveNow()) {
+      if (surfaceGuestActiveNow() || isPageHiddenNow()) {
         meter.clearSurfaceProbe?.();
-      } else {
+      } else if (c3El && c3El.width >= 32 && c3El.height >= 32) {
         const st3Now = stage?.loopState?.(t);
         maybeScheduleSurfaceProbe({ moving: !!st3Now?.animating, drawn: true, t });
       }
@@ -852,12 +916,17 @@ export function createPageFidelity(deps) {
       onTabReturn: (info) => {
         if (!info) return;
         const print = getPrint();
+        fidelity.suppress(450);
+        wavesProbeEpoch++;
         fidelity.recordAnomaly(info.kind || (info.reload ? 'tab-return-reload' : 'tab-return'), {
           tabReturnMs: Number.isFinite(info.hiddenMs) ? Math.round(info.hiddenMs) : 0,
           severity: info.reload ? 'high' : 'low', source: print ? print.kind : '',
         });
         if (isShown3() && !surfaceGuestActiveNow()) { deps.markDirty3?.(); getStage()?.request?.(); request('tab-return'); }
-        triggerImmediateProbe();
+        else if (isShown2()) {
+          request('tab-return');
+          if (!fluidy() && !(getDisc()?.isGlActive?.())) triggerImmediateProbe();
+        }
       },
       onNoopClick: (detail) => {
         const print = getPrint();

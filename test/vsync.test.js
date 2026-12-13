@@ -1546,3 +1546,111 @@ test('Safari/WebKit GPU queue single-frame 23 ms stall and non-trusted main-thre
   assert.equal(mon.stats().skips, skipsBeforeWork + 1, 'Safari/WebKit main-thread work overrun > 60 Hz budget must count as late skip');
   assert.ok(mon.stats().events.some((e) => e.kinds.includes('late')), 'Safari/WebKit work overrun emits late skip event');
 });
+
+test('4 ms coarsened tPres absorbs 4 ms rounding jitter (5 < over <= 7 ms) while strictly catching 1-tick (8.33 ms) & 1-frame (16.67 ms) drops', () => {
+  const T60 = 1000 / 60;
+  const monEdge = createSyncMonitor({ window: 120, targetHz: 60, trust: true });
+  let t = 4000;
+  for (let i = 0; i < 20; i++) {
+    monEdge.clock(t);
+    const sn = monEdge.frame('pattern', t, 60, 1);
+    monEdge.ended(sn, t + 0.6);
+    const tp = 4 * Math.ceil((t + 2) / 4);
+    monEdge.presented(sn, tp);
+    t += T60;
+  }
+  assert.equal(monEdge.stats().coarsePresMs, 2.0, '4 ms quantized tPres must set coarsePresMs = 2.0');
+
+  // Uncoarsened clock (coarsePresMs === 0) MUST still skip at over = 6.0 ms (want = 18 ms LTPO, dP = 24 ms)
+  const monUncoarse = createSyncMonitor({ window: 120, targetHz: 60, trust: true });
+  let tu = 4000.3;
+  for (let i = 0; i < 20; i++) {
+    monUncoarse.clock(tu);
+    const sn = monUncoarse.frame('pattern', tu, 60, 1);
+    monUncoarse.ended(sn, tu + 0.6);
+    monUncoarse.presented(sn, tu + 2.3);
+    tu += T60;
+  }
+  assert.equal(monUncoarse.stats().coarsePresMs, 0, 'uncoarsened tPres keeps coarsePresMs = 0');
+  monUncoarse.clock(tu + 1.33);
+  const snUnc = monUncoarse.frame('pattern', tu + 1.33, 55.56, 1);
+  monUncoarse.ended(snUnc, tu + 1.93);
+  monUncoarse.presented(snUnc, tu + 2.3 + 7.33); // 16.67 + 7.33 = 24.0 ms vs 18.0 ms want -> 6.0 ms over
+  assert.equal(monUncoarse.stats().skips, 1, 'uncoarsened 6.0 ms overrun still skips');
+
+  // On 4 ms coarsened monitor, 4 ms quantized dP=24 ms against 18.0 ms (55.56 Hz LTPO) = 6.0 ms over -> absorbed (0 false skips)
+  monEdge.clock(t + 1.33);
+  const snE1 = monEdge.frame('pattern', t + 1.33, 55.56, 1);
+  monEdge.ended(snE1, t + 1.93);
+  const baseTp = 4 * Math.ceil((t - T60 + 2) / 4);
+  monEdge.presented(snE1, baseTp + 24);
+  assert.equal(monEdge.stats().coarsePresMs, 2.0, '4 ms quantized tPres stays coarsePresMs = 2.0');
+  assert.equal(monEdge.stats().skips, 0, 'coarsened 6.0 ms rounding edge must not false-skip');
+
+  // Re-anchor cleanly on 4 ms grid, then test real 1-tick (8.33 ms -> 24 ms quantized = 7.33 ms over) & 1-frame (15.33 ms) drops
+  let ta = t + T60;
+  let lastTp = baseTp + 24;
+  for (let j = 0; j < 6; j++) {
+    monEdge.clock(ta);
+    const sn = monEdge.frame('pattern', ta, 60, 1);
+    monEdge.ended(sn, ta + 0.6);
+    lastTp = 4 * Math.round((lastTp + T60) / 4);
+    monEdge.presented(sn, lastTp);
+    ta += T60;
+  }
+  monEdge.clock(ta);
+  const snDrop1 = monEdge.frame('pattern', ta, 60, 1);
+  monEdge.ended(snDrop1, ta + 0.6);
+  monEdge.presented(snDrop1, lastTp + 24);
+  assert.equal(monEdge.stats().skips, 1, 'real 1-tick (8.33 ms -> 7.33 ms quantized) drop MUST still count as skip');
+  assert.ok(monEdge.stats().events.at(-1).kinds.includes('held'));
+
+  // Gap > MERGE_FRAMES so second drop records as distinct event
+  let tb = ta + T60;
+  let prevP2 = lastTp + 24;
+  for (let j = 0; j < 6; j++) {
+    monEdge.clock(tb);
+    const sn = monEdge.frame('pattern', tb, 60, 1);
+    monEdge.ended(sn, tb + 0.6);
+    prevP2 = 4 * Math.round((prevP2 + T60) / 4);
+    monEdge.presented(sn, prevP2);
+    tb += T60;
+  }
+  monEdge.clock(tb);
+  const snDrop2 = monEdge.frame('pattern', tb, 60, 1);
+  monEdge.ended(snDrop2, tb + 0.6);
+  monEdge.presented(snDrop2, prevP2 + 32);
+  assert.equal(monEdge.stats().skips, 2, 'real 1-frame (15.33 ms quantized) drop MUST still count as skip');
+});
+
+test('createSyncMonitor retains >24 skip events in default log ring (95 skips all retained)', () => {
+  const T60 = 1000 / 60;
+  const mon = createSyncMonitor({ targetHz: 60 });
+  let now = 2000;
+  // Warm up past initial calibration frame
+  for (let w = 0; w < 6; w++) {
+    mon.clock(now);
+    const sn = mon.frame('pattern', now, 60, 1);
+    mon.ended(sn, now + 1.0);
+    mon.presented(sn, now + 4.0);
+    now += T60;
+  }
+  for (let i = 0; i < 95; i++) {
+    mon.clock(now);
+    const sn = mon.frame('pattern', now, 60, 1);
+    mon.ended(sn, now + 22.0);
+    mon.presented(sn, now + 26.0);
+    now += T60;
+    // 6 healthy frames (> MERGE_FRAMES = 4) between skips so each skip is a separate event
+    for (let k = 0; k < 6; k++) {
+      mon.clock(now);
+      const snOk = mon.frame('pattern', now, 60, 1);
+      mon.ended(snOk, now + 1.0);
+      mon.presented(snOk, now + 4.0);
+      now += T60;
+    }
+  }
+  const st = mon.stats();
+  assert.equal(st.skips, 95, `expected 95 skips, got ${st.skips}`);
+  assert.equal(st.events.length, 95, 'default log ring (>= 256) must retain all 95 skip events without truncating at 24');
+});
