@@ -11,6 +11,7 @@
 //   pacer's beat, the step the camera made, what the hand does); the level is the governor's (src/governor.js
 //   createGovernor as page-fidelity.js makes it, `?tier=` for a level held, noteMotion and noteRest for its own moves).
 
+import fs from 'node:fs';
 import path from 'node:path';
 import module from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -37,8 +38,10 @@ function addressOf(c) {
  * the engine took the class (a tree whose loop makes the engine another way fails the cell instead of passing it).
  */
 function installDress(root, dress) {
-  const real = pathToFileURL(path.join(root, 'src', 'fluid-gl.js')).href;
-  const loop = pathToFileURL(path.join(root, 'src', 'fluid-loop.js')).href;
+  // (the loader names a module by its real path: a tree in a temporary folder is reached through a link on macOS)
+  const at = fs.realpathSync(path.join(root, 'src'));
+  const real = pathToFileURL(path.join(at, 'fluid-gl.js')).href;
+  const loop = pathToFileURL(path.join(at, 'fluid-loop.js')).href;
   const wrap = real + '?tape-dress';
   globalThis.__tapeDress = { ...dress };
   module.registerHooks({

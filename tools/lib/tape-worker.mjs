@@ -7,6 +7,7 @@
 
 import { parentPort, workerData } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const { cell, root, keep = false, coverage = false } = workerData;
@@ -29,7 +30,8 @@ async function startCoverage() {
  * another number of times).
  */
 function unrunRanges(result, rootDir) {
-  const prefix = pathToFileURL(path.join(rootDir, 'src')).href + '/';
+  // (the loader names a module by its real path: a tree in a temporary folder is reached through a link on macOS)
+  const prefix = pathToFileURL(fs.realpathSync(path.join(rootDir, 'src'))).href + '/';
   const out = {};
   for (const script of result) {
     if (!script.url.startsWith(prefix)) continue;
