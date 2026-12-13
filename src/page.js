@@ -2009,7 +2009,7 @@ about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about
 }) : null;
 
 installSigFieldAndPad({ $, getModel: () => m, load, surfaceForBad, playCtrl, hostFoot });
-const pathUI = installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, hush, goOn });
+const pathUI = installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, hush });
 const getPenHover = installPenHover({ $, rootEl, stage2, p2El });
 
 function theme() {

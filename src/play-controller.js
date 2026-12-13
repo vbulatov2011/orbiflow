@@ -1182,13 +1182,26 @@ export function createPlayController(deps) {
     deps.onPrintPause?.(printPaused, time);
   }
 
+  // Only the button (including Enter) and Space call this. A link and
+  // automatic restarts also use goOn, but have no hand on the control.
+  function toggleByHand() {
+    const before = play;
+    goOn();
+    if (before !== play) deps.getSkipLog()?.recordPlayControl?.();
+  }
+
   // Sat 12 Dec, 16:25 and 17:24. Space stops the ride first, like Pause.
   // Once at rest it can hold the animation too. Only Play starts them again.
   function pausePattern() {
     if (!canPlay(deps.getModel())) return;
     if (play) {
-      if (play.kind === 'go') goOn(false);
-      else stopPlay();
+      if (play.kind === 'go') toggleByHand();
+      else {
+        stopPlay();
+        const sl = deps.getSkipLog();
+        sl?.recordAction('play-gen');
+        sl?.recordPlayControl?.();
+      }
       return;
     }
     if (printPaused || !deps.isAnimatedPrint?.()) return;
@@ -1310,7 +1323,8 @@ export function createPlayController(deps) {
     const hit = deps.playable(p, unit);
     if (!hit) return false;
     const sl = deps.getSkipLog();
-    if (sl) sl.recordAction('play-gen');
+    sl?.recordAction('play-gen');
+    sl?.recordPlayControl?.();
     deps.clearGlide();
     deps.unslide();
     const disc = deps.getDisc();
@@ -1579,6 +1593,7 @@ export function createPlayController(deps) {
     prewarmPlay,
     goSpeed,
     goOn,
+    toggleByHand,
     playAt,
     lapFrom,
     relap,

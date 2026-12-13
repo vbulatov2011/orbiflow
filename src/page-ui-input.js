@@ -594,7 +594,7 @@ export function createCatalogAndBook(deps) {
   };
 }
 
-export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, hush, goOn }) {
+export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, hush }) {
   function shareLink() {
     const parts = fullAddress().split('&').filter((w) => w && w !== 'play=1' && w !== 'paused=1' && !w.startsWith('time='));
     parts.push('play=1');
@@ -625,7 +625,7 @@ export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL, 
     key.addEventListener('click', (ev) => {
       if (heldOpen) { heldOpen = false; ev.preventDefault(); return; }
       const wasPlaying = !!(playCtrl.getPlay && playCtrl.getPlay());
-      hush(); goOn();
+      hush(); playCtrl.toggleByHand();
       const nowPlaying = !!(playCtrl.getPlay && playCtrl.getPlay());
       if (!wasPlaying && !nowPlaying) {
         let sig = '';

@@ -22,6 +22,9 @@ import { UPRIGHT } from '../src/play-line.js';
 import { createPlayMotion } from '../src/play-motion.js';
 import { defaultUhpAngle } from '../src/chart.js';
 import { FAMOUS } from '../src/famous-data.js';
+import { installPathPop } from '../src/page-ui-input.js';
+import { createSkipLogger } from '../src/skip-log.js';
+import { annotateAttended, hasHand } from '../tools/jerk-daily/lib/interaction.mjs';
 import {
   PLAY,
   verticalPeriodAtOrigin,
@@ -172,7 +175,7 @@ test('goSpeed scales Peirce fluidy and flat ink prints per PLAY constants', () =
   assert.ok(Math.abs(cFlat.goSpeed() - PLAY.V * PLAY.INK_FLAT) < 1e-12);
 });
 
-function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOverride = null, onPlayDirFlip = null, skipLog = null, angle = 0 } = {}) {
+function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOverride = null, onPlayDirFlip = null, skipLog = null, angle = 0, playable = () => null, animated = false } = {}) {
   const m = makeModel(parseSignature(sig));
   let gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   let hand = false;
@@ -231,9 +234,10 @@ function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOver
     resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; },
     resetHome: () => {},
     getSkipLog: () => skipLog,
+    isAnimatedPrint: () => animated,
     getGoBtn: () => null,
     orderAt: (f) => (m.st && m.st.orders && m.st.orders[f]) || 0,
-    playable: () => null,
+    playable,
     moveStep,
     movePattern: () => {},
     turnPattern: () => {},
@@ -259,6 +263,86 @@ function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOver
     popLastS: () => { const s = lastS; lastS = null; return s; },
   };
 }
+
+// n-1207-100009. The same 'play' tag represents a press and every later
+// heartbeat. Exercise the control, actual episode logger and shared classifier.
+function playEpisodes(t, sig, chart, opts = {}) {
+  let now = 100_000, frames = 0, rig;
+  const skipLog = createSkipLogger({
+    now: () => now, perfNow: () => now, attachLifecycle: false, idleFlushDelayMs: 0,
+    send: () => {}, getSync: () => ({ frames, skips: 0 }),
+    getView: () => ({ sig, kind: rig?.m.kind, chart, print: 'jets', playing: rig?.ctrl.getPlay()?.kind === 'go' }),
+  });
+  t.after(() => skipLog.close());
+  rig = makePageRig(sig, { chartKind: chart, skipLog, ...opts });
+  skipLog.onViewChange('init');
+  const button = new EventTarget(), { ctrl } = rig;
+  installPathPop({ $: id => id === 'go2' ? button : null, playCtrl: ctrl, hush() {} });
+  const episodes = [];
+  function read(ms = 500) {
+    now += ms; frames += 30;
+    const ep = skipLog.flush('manual');
+    assert.ok(ep, sig);
+    const row = { id: episodes.length, ts: ep.ts, act: ep.primaryAction, acts: ep.actions };
+    episodes.push(row);
+    assert.equal(ep.primaryAction, ep.actions[0], sig);
+    assert.ok(!ep.trace.some(step => step.op === 'play-control'), 'input metadata is not a replay command');
+    return row;
+  }
+  return { ctrl, skipLog, press: () => button.dispatchEvent(new Event('click')), episodes, read };
+}
+
+test('Play and Pause count as input once, unlike automatic starts, stops and continued Play', t => {
+  for (const [sig, chart] of [['iif', 'disc'], ['3333', 'uhp'], ['442', 'plane'], ['532', 'globe']]) {
+    const { ctrl, press, read, episodes } = playEpisodes(t, sig, chart);
+    assert.equal(ctrl.goOn(true), true, sig);
+    assert.deepEqual(read().acts, ['play'], 'link or automatic restart');
+    ctrl.goOn(false);
+    assert.equal(hasHand(read()), false);
+    press();
+    const started = read(13_000); // even after recentActions has expired
+    assert.equal(started.act, 'play', sig);
+    assert.equal(hasHand(started), true, sig);
+    assert.deepEqual(read(59_999).acts, ['play']);
+    assert.deepEqual(read(1).acts, ['play']);
+    press();
+    const paused = read();
+    assert.equal(paused.act, 'play');
+    assert.equal(hasHand(paused), true);
+    annotateAttended(episodes);
+    assert.deepEqual(episodes.map(ep => ep.attended), [false, false, true, true, false, true], sig);
+    ctrl.goOn(true);
+    assert.equal(hasHand(read()), false);
+    ctrl.pausePattern();
+    assert.equal(hasHand(read()), true, 'Space pauses the ride');
+    ctrl.pausePattern();
+    assert.equal(hasHand(read()), false, 'no further action on a still print');
+  }
+});
+
+test('generator tap, Space to stop the turn, and Space to hold animation each qualify independently', t => {
+  const hit = { kind: 'turn', p: [0, 0, 1], total: Math.PI, swing: 0 };
+  for (const pointerType of ['touch', 'pen', 'mouse']) {
+    const { ctrl, skipLog, read } = playEpisodes(t, '532', 'globe', { playable: p => p && hit, animated: true });
+    const canvas = new EventTarget();
+    skipLog.attachGestureCapture({ patternEl: canvas });
+    const send = type => canvas.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, pointerType, clientX: 0, clientY: 0 }));
+    assert.equal(ctrl.playAt(null, 1), false);
+    assert.equal(hasHand(read()), false);
+    send('pointerdown'); send('pointerup');
+    assert.ok(ctrl.playAt(hit.p, 1));
+    const tap = read();
+    assert.equal(tap.act, 'play-gen');
+    assert.ok(tap.acts.includes('drag'), pointerType);
+    assert.equal(hasHand(tap), true);
+    ctrl.pausePattern();
+    assert.equal(hasHand(read()), true, 'Space stops the generator');
+    ctrl.pausePattern();
+    assert.equal(read().act, 'print-pause');
+    ctrl.pausePattern();
+    assert.equal(hasHand(read()), false, 'already held');
+  }
+});
 
 test('Play motion catches a sideways reversal even when the cadence and stride never change', () => {
   const m = createPlayMotion('start', 1);
