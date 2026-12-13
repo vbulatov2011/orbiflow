@@ -15,11 +15,11 @@
 //   createWavesGL(overlayCanvas) -> { canvas, isActive(), setVisible(on), render(args), redraw(), stats() }
 //   render({ W, H, dpr, dark, set, t, domain, picToDom, view, tier })   view: disc.js's paintView()
 
-import { PEIRCE_GLSL } from './sphere-chart.js';
+import { PEIRCE_GLSL, SHEET_GLSL, sheetStep } from './sphere-chart.js';
 import { WAVE_ROOM, WAVE_TUNE, packWaves } from './waves.js';
 import { JET_INKS } from './jets.js';
 import { inv3, mul3, toColMajor3 } from './gl-math.js';
-import { GLSL_HEAD, QUAD_VS, compileProgramWithUniforms, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms, createGlBuffer, createTex2D } from './gl-utils.js';
+import { GLSL_HEAD, QUAD_VS, SHUTTER_LIGHT_GLSL, compileProgramWithUniforms, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms, createGlBuffer, createTex2D } from './gl-utils.js';
 
 const MAX_WALLS = 48;
 const INKS = JET_INKS.length;
@@ -342,7 +342,7 @@ uniform int uSphereChart;
 uniform float uSphereScale;
 uniform vec2 uPeircePan;
 uniform mat3 uPicToDom;
-` + PEIRCE_GLSL + ringsOf(
+` + PEIRCE_GLSL + SHEET_GLSL + ringsOf(
     '0.5 * dot(x - A.xyz, x - A.xyz)',
     '2.0 * asin(min(1.0, sqrt(max(0.0, 0.5 * h))))',
     'dot(x, C.xyz)',
@@ -403,6 +403,10 @@ void main() {
     float s = sqrt(max(0.0, 1.0 - r2));
     pScreen = vec3(2.0 * s * uv, 1.0 - 2.0 * r2);
     upp = 2.0 / (uRpx * uDpr * max(0.08, s));
+  } else if (uSphereChart >= 5) {
+    vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+    pScreen = sheetToS2(uSphereChart, baseZ - uPeircePan);
+    upp = sheetReach(uSphereChart, pScreen) / (uSphereScale * uDpr);
   } else {
     vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
     pScreen = peirceToS2(baseZ - uPeircePan);
@@ -424,13 +428,7 @@ uniform vec2 uInvPxScale;
 uniform vec2 uCenter;
 uniform float uRpx;
 out vec4 o;
-vec3 srgbToLin(vec3 c) {
-  vec3 x = max(c, vec3(0.0));
-  return x * (x * (0.305306011 * x + 0.682171111) + 0.012522878);
-}
-vec3 linToSrgb(vec3 c) {
-  return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
-}
+${SHUTTER_LIGHT_GLSL}
 float tapPhase() {
   if (uJitter <= 0.5) return 0.5;
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
@@ -445,7 +443,7 @@ vec4 sampleShutAt(vec2 posAt, out float valid) {
 
 const SAMPLE_SHUT_ACC_GLSL = `float v;
     vec4 s = ok > 0.5 ? sampleShutAt(posAt, v) : vec4(0.0);
-    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { accLin += srgbToLin(s.a < 0.996 ? (s.rgb / s.a) : s.rgb); wSum += 1.0; }`;
+    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { accLin += lightIn(s.a < 0.996 ? (s.rgb / s.a) : s.rgb); wSum += 1.0; }`;
 
 const BLUR_H = BLUR_HEAD + `
 uniform int uChart;
@@ -489,7 +487,7 @@ void main() {
     }
     ${SAMPLE_SHUT_ACC_GLSL}
   }
-  vec3 acc = wSum > 0.0 ? linToSrgb(accLin / wSum) : baseCol;
+  vec3 acc = wSum > 0.0 ? lightOut(accLin / wSum) : baseCol;
   wSum = 1.0;
   o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
 }`;
@@ -570,7 +568,7 @@ void main() {
     }
     ${SAMPLE_SHUT_ACC_GLSL}
   }
-  vec3 acc = wSum > 0.0 ? linToSrgb(accLin / wSum) : baseCol;
+  vec3 acc = wSum > 0.0 ? lightOut(accLin / wSum) : baseCol;
   wSum = 1.0;
   o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
 }`;
@@ -581,7 +579,8 @@ uniform float uSphereScale;
 uniform vec2 uPeircePan;
 uniform vec2 uPrevPeircePan;
 uniform mat3 uPrevFromNow;
-` + PEIRCE_GLSL + `
+` + PEIRCE_GLSL + SHEET_GLSL + `
+vec3 sheetAt(vec2 Z) { return uSphereChart >= 5 ? sheetToS2(uSphereChart, Z) : peirceToS2(Z); }
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   vec4 base = texture(uShutTex, vec2(pos.x / uSize.x, 1.0 - pos.y / uSize.y));
@@ -611,12 +610,22 @@ void main() {
     pScreen = vec3(2.0 * sqrt(max(0.0, 1.0 - r2)) * uv, 1.0 - 2.0 * r2);
   } else {
     baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
-    pScreen = peirceToS2(baseZ - uPeircePan);
+    pScreen = sheetAt(baseZ - uPeircePan);
   }
   vec3 pPrev = normalize(uPrevFromNow * pScreen);
   float ph = tapPhase();
   vec3 accLin = vec3(0.0);
   float wSum = 0.0;
+  // (how the ball goes by the sheet here, for a step in which it turns: in a slide, which is every drag, every throw and
+  // Play on a sheet, nothing of it is worked out)
+  float eps = 0.002, a00 = 0.0, a01 = 0.0, a11 = 0.0, det = 0.0;
+  vec3 dpx = vec3(0.0), dpy = vec3(0.0);
+  if ((uSphereChart == 2 || uSphereChart >= 5) && distance(pPrev, pScreen) > 1e-6) {
+    dpx = sheetAt(baseZ - uPeircePan + vec2(eps, 0.0)) - pScreen;
+    dpy = sheetAt(baseZ - uPeircePan + vec2(0.0, eps)) - pScreen;
+    a00 = dot(dpx, dpx); a01 = dot(dpx, dpy); a11 = dot(dpy, dpy);
+    det = a00 * a11 - a01 * a01;
+  }
   for (int j = 0; j < 16; j++) {
     if (j >= taps) break;
     float tau = uOpen * (float(j) + ph) / float(taps);
@@ -642,12 +651,7 @@ void main() {
       posAt = uCenter + vec2(uv.x, -uv.y) * uRpx;
     } else {
       // Invert small 1-frame rotation + peircePan shift near baseZ
-      float eps = 0.002;
-      vec3 dpx = peirceToS2(baseZ - uPeircePan + vec2(eps, 0.0)) - pScreen;
-      vec3 dpy = peirceToS2(baseZ - uPeircePan + vec2(0.0, eps)) - pScreen;
       vec3 dp = ps - pScreen;
-      float a00 = dot(dpx, dpx), a01 = dot(dpx, dpy), a11 = dot(dpy, dpy);
-      float det = a00 * a11 - a01 * a01;
       vec2 dz = vec2(0.0);
       if (det > 1e-12) {
         float b0 = dot(dpx, dp), b1 = dot(dpy, dp);
@@ -659,16 +663,7 @@ void main() {
     }
     ${SAMPLE_SHUT_ACC_GLSL}
   }
-  vec3 linear = accLin / max(1.0, wSum);
-  vec3 acc = linToSrgb(linear);
-  // The fast cubic on the way in is not the inverse of pow(1/2.2).
-  // Refine its inverse so a switch between one and two passes does
-  // not brighten the dark water by several byte levels.
-  if (uSphereChart == 0) {
-    vec3 slope = acc * (0.915918033 * acc + 1.364342222) + 0.012522878;
-    acc -= (srgbToLin(acc) - linear) / slope;
-  }
-  if (wSum <= 0.0) acc = baseCol;
+  vec3 acc = wSum > 0.0 ? lightOut(accLin / wSum) : baseCol;
   wSum = 1.0;
   o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
 }`;
@@ -1108,15 +1103,17 @@ export function createWavesGL(overlayCanvas) {
           gl.uniform1i(bu.uSphereChart, Gs.chartId);
           gl.uniform1f(bu.uSphereScale, Gs.S);
           gl.uniform2f(bu.uPeircePan, Gs.ox, Gs.oy);
-          const prevPan = bef.peircePan || [Gs.ox, Gs.oy];
-          // (the step itself here too: the square's slide carried on by as much again, and the turn before -> now)
-          gl.uniform2f(bu.uPrevPeircePan, 2 * Gs.ox - prevPan[0], 2 * Gs.oy - prevPan[1]);
+          // (the step itself here too: the sheet's slide carried on by as much again, and the turn before -> now. The slide
+          // is brought back by whole periods, and the frame in which that happened is told from it by the nearest one:
+          // it was taken as it stood, and once a period the picture was smeared the whole period long)
+          const slid = sheetStep(Gs.chartId, bef.peircePan || [Gs.ox, Gs.oy], [Gs.ox, Gs.oy]);
+          gl.uniform2f(bu.uPrevPeircePan, Gs.ox + slid[0], Gs.oy + slid[1]);
           // mat = Vb * V^T so GLSL mat * pScreen computes V * Vb^T * pScreen: where what stood at pScreen a frame ago stands now
           mul3(Vb, toColMajor3(V, scratchA), mat);
           gl.uniformMatrix3fv(bu.uPrevFromNow, false, mat);
           const tr = V[0] * Vb[0] + V[1] * Vb[1] + V[2] * Vb[2] + V[3] * Vb[3] + V[4] * Vb[4] + V[5] * Vb[5] + V[6] * Vb[6] + V[7] * Vb[7] + V[8] * Vb[8];
           const ang = Math.acos(Math.max(-1, Math.min(1, 0.5 * (tr - 1))));
-          const panPx = Math.hypot(Gs.ox - prevPan[0], Gs.oy - prevPan[1]) * Gs.S;
+          const panPx = Math.hypot(slid[0], slid[1]) * Gs.S;
           travelPx = Math.max(ang * (Gs.chartId === 0 ? Gs.Rpx : (Gs.chartId === 3 || Gs.chartId === 4 ? 0.5 * Gs.Rpx : Gs.S)), panPx) * tentT;
         }
 

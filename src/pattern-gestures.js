@@ -2,6 +2,7 @@
 // extracted from disc.js. Attaches all input handlers and motion stepping methods directly onto the disc object `D`.
 
 import { dist } from './hyp.js';
+import { SPHERE_CHART_IDS, isSheetChart } from './sphere-chart.js';
 import { releaseKeep, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-route.js';
@@ -235,7 +236,7 @@ export function attachPatternGestures(
   const getSphereGeom = () => {
     if (sphereGeom) return sphereGeom();
     const sc = D.sphereChart || 'globe';
-    const chartId = sc === 'stereo' ? 1 : sc === 'peirce' ? 2 : sc === 'projdisc' ? 3 : sc === 'lambert' ? 4 : 0;
+    const chartId = SPHERE_CHART_IDS[sc] || 0;
     const R = getRpx();
     return { chart: sc, chartId, Rpx: R, S: R, originScale: chartId === 3 || chartId === 4 ? 0.5 * R : R };
   };
@@ -253,7 +254,7 @@ export function attachPatternGestures(
     if (D.kind === 'H' && D.chart === 'uhp') { const G = geom(); return [(x - G.cx) / G.S, (G.y0 - y) / G.S]; }
     if (D.kind === 'S') {
       if (D.sphereChart === 'stereo' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert') return at.p;
-      if (D.sphereChart === 'peirce') return at.pq || at.z;
+      if (isSheetChart(D.sphereChart)) return at.pq || at.z;
     }
     if (D.kind === 'E' && D.euclidChart && D.euclidChart !== 'plane') {
       const Ge = getEuclidGeom();
@@ -318,7 +319,7 @@ export function attachPatternGestures(
     const originScale = D.kind === 'H'
       ? geom().originScale
       : D.kind === 'S'
-      ? (D.sphereChart === 'peirce' ? getSphereGeom().S : getSphereGeom().originScale)
+      ? (isSheetChart(D.sphereChart) ? getSphereGeom().S : getSphereGeom().originScale)
       : D.kind === 'E' && D.euclidChart && D.euclidChart !== 'plane'
       ? getEuclidGeom().originScale
       : D.scaleE;
@@ -719,7 +720,7 @@ export function attachPatternGestures(
       if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
     } else if (D.kind === 'S') {
       const Gs = getSphereGeom();
-      if (Gs.chartId === 2) {
+      if (isSheetChart(Gs.chartId)) {
         vx = -dx / Gs.S; vy = dy / Gs.S;
       } else {
         const sc = Gs.originScale || getRpx();
@@ -834,7 +835,7 @@ export function attachPatternGestures(
       // 0.43 with the pointer where his was, a fifth of the pane under the middle; the README has the table). So a
       // mouse's wheel zooms those about the middle, where nothing has to slide. Fingers keep the point between them
       // as they did: a pinch on a trackpad, which holds the pointer still, and on the glass.
-      const rolls = mouse && ((D.kind === 'H' && D.chart !== 'uhp') || (D.kind === 'S' && D.sphereChart !== 'peirce') || (D.kind === 'E' && (D.euclidChart === 'proj' || D.euclidChart === 'riemann')));
+      const rolls = mouse && ((D.kind === 'H' && D.chart !== 'uhp') || (D.kind === 'S' && !isSheetChart(D.sphereChart)) || (D.kind === 'E' && (D.euclidChart === 'proj' || D.euclidChart === 'riemann')));
       const [ax, ay] = !rolls && D.toPoint(bx, by) ? [bx, D.lockY ? getCy() : by] : [getCx(), getCy()];
       if (mouse) gest.turn = 0;
       run = null;
@@ -1034,7 +1035,7 @@ export function attachPatternGestures(
         const isE = D.kind === 'E', Gs = isE ? getEuclidGeom() : getSphereGeom();
         const stepPxX = run.vx * far, stepPxY = run.vy * far;
         run.vx *= k; run.vy *= k;
-        if (!isE && Gs.chartId === 2) {
+        if (!isE && isSheetChart(Gs.chartId)) {
           const sx = stepPxX / Gs.S, sy = -stepPxY / Gs.S;
           if (sx || sy) onPan([0, 0], [sx, sy], false);
         } else {
@@ -1107,7 +1108,7 @@ export function attachPatternGestures(
     if (D.kind === 'B') return;
     if (D.kind === 'S') {
       const Gs = getSphereGeom();
-      const sc = Gs.chartId === 2 ? Gs.S : (Gs.originScale || getRpx());
+      const sc = isSheetChart(Gs.chartId) ? Gs.S : (Gs.originScale || getRpx());
       onPan([0, 0], [dx / sc, -dy / sc], true);
       return;
     }
@@ -1251,7 +1252,7 @@ export function attachPatternGestures(
           }
         }
       }
-    } else if ((wheelKind === 'S' && wheelChart !== 'peirce') || (wheelKind === 'E' && wheelChart === 'riemann')) {
+    } else if ((wheelKind === 'S' && !isSheetChart(wheelChart)) || (wheelKind === 'E' && wheelChart === 'riemann')) {
       panMultiStep(sx, sy);
     } else if (wheelKind !== 'B' && (sx || sy)) {
       onPan([0, 0], [sx, sy], false);

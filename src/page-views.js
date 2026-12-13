@@ -19,6 +19,8 @@ export const SPHERE_CHART_NEXT = {
   peirce: 'Peirce quincuncial map',
   projdisc: 'projective disc',
   lambert: 'equal-area disc',
+  lee: 'Lee tetrahedral map',
+  mercator: 'Mercator map',
 };
 export const nextChart = (kind) => CHARTS[(CHARTS.indexOf(kind) + 1) % CHARTS.length];
 export const nextSphereChart = (kind, subtype = 'noncentro') => {
@@ -107,7 +109,7 @@ export function createViewsUI(deps) {
    *  it stood on the last time: measured over the bar it always fits, and the second press gave another form than the
    *  first. */
   function chooseViewsForm() {
-    viewsNote.removeAttribute('data-form'); viewsNote.removeAttribute('data-drop');
+    viewsNote.removeAttribute('data-form'); viewsNote.removeAttribute('data-drop'); viewsNote.removeAttribute('data-cols');
     viewsAt = viewsFlip(); viewsCould = viewsStrip();
     if (!viewsCould) return;
     viewsNote.dataset.form = 'list';
@@ -119,7 +121,11 @@ export function createViewsUI(deps) {
     const top = viewsAt === 'flow' ? pic.getBoundingClientRect().top : 0;
     // (the prints' list is a drawer over this one in the page, and may be on its way out yet: its room is not counted)
     const going = document.getElementById('print-menu'), room = going && getComputedStyle(going).position === 'static' ? going.getBoundingClientRect().height : 0;
-    if (viewsNote.getBoundingClientRect().bottom - room - top + 6 > window.innerHeight - hostFoot()) viewsNote.removeAttribute('data-form');
+    const over = () => viewsNote.getBoundingClientRect().bottom - room - top + 6 > window.innerHeight - hostFoot();
+    // (a ball has six views since Sun 13 Dec 2026: where six rows have no room, two columns of three have, each view with
+    //  its name and a finger's height as before. His Pixel 10 in Spacesheep's frame is such a screen)
+    if (over() && viewsNote.dataset.many === '1') viewsNote.dataset.cols = '2';
+    if (over()) { viewsNote.removeAttribute('data-form'); viewsNote.removeAttribute('data-cols'); }
   }
 
   function viewsIntoSight() {
@@ -186,6 +192,7 @@ export function createViewsUI(deps) {
         viewsRowsEl.append(b);
       }
       if (had) focusQuiet(viewsRowsEl.querySelector('[data-view="' + v.now + '"]') || viewsRowsEl.firstElementChild);
+      viewsNote.dataset.many = rows.length > 4 ? '1' : '';
       viewsAt = '';                                          // (another surface's views: a list of another length)
     }
     if (viewsHeadEl) viewsHeadEl.textContent = viewsHead(rows.length);
@@ -311,7 +318,7 @@ export function createViewsUI(deps) {
       tabP.title = !m || m.kind === 'H'
         ? `The pattern, in the ${CHART_NEXT[chartKind]}`
         : m.kind === 'S'
-          ? (sphereChart === 'peirce' ? 'The pattern, on the Peirce quincuncial map' : sphereChart === 'stereo' ? 'The pattern, in stereographic projection' : sphereChart === 'projdisc' ? 'The pattern, in the projective disc' : sphereChart === 'lambert' ? 'The pattern, in the equal-area disc' : 'The pattern, on the 3D globe')
+          ? (sphereChart === 'peirce' ? 'The pattern, on the Peirce quincuncial map' : sphereChart === 'stereo' ? 'The pattern, in stereographic projection' : sphereChart === 'projdisc' ? 'The pattern, in the projective disc' : sphereChart === 'lambert' ? 'The pattern, in the equal-area disc' : sphereChart === 'lee' || sphereChart === 'mercator' ? `The pattern, on the ${SPHERE_CHART_NEXT[sphereChart]}` : 'The pattern, on the 3D globe')
           : m.kind === 'B' ? 'Holonomy obstruction diagram'
             : `The pattern, in the ${euclidChartNext(deps.activeEuclidChart(), euclidSubtype(m) || 'wallpaper')}`;
     }

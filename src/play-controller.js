@@ -1,7 +1,7 @@
 // play-controller.js — Continuous geodesic/axial Play animation (`goOn`, `goLine`, `stepPlay`,
 // `relap`, `handOnPlay`, `carryPlay`, `playAt`) extracted cleanly from `page.js`.
 
-import { PEIRCE_PERIOD } from './sphere-chart.js';
+import { sheetOf } from './sphere-chart.js';
 import { RING_KAPPA } from './euclid-chart.js';
 import { leadUpright, lapOf, PLAY_RISE_MS, slideTime, approachTime, approachFraction } from './play.js';
 import { createPlayMotion } from './play-motion.js';
@@ -438,7 +438,7 @@ export function createPlayController(deps) {
     return Math.abs(path.rate) * PLAY.V * (inRing() ? RING_KAPPA * PLAY.RING : 1) * (
       m && m.kind === 'H' && chartKind === 'uhp'
         ? PLAY.UHP
-        : (m && m.kind === 'S' && sphereChart === 'peirce')
+        : (m && m.kind === 'S' && sheetOf(sphereChart))
           ? (fluidy ? 1.6 : 0.9)
           : isRosette
             ? 1
@@ -450,7 +450,7 @@ export function createPlayController(deps) {
 
   function lookupCachedLine(m, chartKey, uhpAngle, vSig) {
     if (!m || m.kind === 'B') return null;
-    if (m.kind === 'S' && chartKey === 'peirce') return { t: [-1, 0], len: PEIRCE_PERIOD, pan: true };
+    if (m.kind === 'S' && sheetOf(chartKey)) return { t: [-1, 0], len: sheetOf(chartKey).play, pan: true };
     const ck = playCacheKey(m, chartKey, uhpAngle);
     if (ck && prewarmCache.has(ck)) return cloneCachedPlayLine(prewarmCache.get(ck));
     const staticEntry = PLAY_CACHE[encode(m)];
@@ -589,7 +589,7 @@ export function createPlayController(deps) {
     }
     const cacheRet = (v) => { storeWarmLine(ck, v); return v; };
     if (m.kind === 'S') {
-      if (sphereChart === 'peirce') return cacheRet({ t: [-1, 0], len: PEIRCE_PERIOD, pan: true });
+      if (sheetOf(sphereChart)) return cacheRet({ t: [-1, 0], len: sheetOf(sphereChart).play, pan: true });
       let top = null;
       for (const c of scene(m, 2).cones) {
         if (c.port && !c.corner) continue;
@@ -839,7 +839,7 @@ export function createPlayController(deps) {
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
     const globe = !!m && m.kind === 'S';
     const rosette = deps.isRosette(m);
-    const map = globe && sphereChart === 'peirce';
+    const map = globe && !!sheetOf(sphereChart);
     b.setAttribute('aria-label', on ? 'Stop the pattern' : map ? 'Let the map slide on' : globe ? 'Let the globe turn on' : rosette ? 'Let the rosette turn on' : 'Let the pattern slide on');
     b.title = on ? 'Stop the pattern' : map ? 'Let the map slide on, across the picture' : globe ? 'Let the globe turn on, about its axis' : rosette ? 'Let the rosette turn on, about its point' : 'Let the pattern slide on, along its shortest closed geodesic';
   }

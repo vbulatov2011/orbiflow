@@ -3,7 +3,7 @@
 
 import { defineFlag, flag } from './flags.js';
 import { SHADE_FLUID_GLSL, SAMPLE_CLAMPED_GLSL } from './fluid-shaders-display.js';
-import { sphereChartGeom, PEIRCE_GLSL } from './sphere-chart.js';
+import { sphereChartGeom, PEIRCE_GLSL, SHEET_GLSL } from './sphere-chart.js';
 import { toColMajor3, det3 } from './gl-math.js';
 import { ONE_SCALE } from './fluid-quality.js';
 import {
@@ -246,7 +246,7 @@ uniform float uChildDyeRes;
 uniform int uFilter;
 uniform float uSimTime;
 out vec4 o;
-` + PEIRCE_GLSL + SHADE_FLUID_GLSL + SAMPLE_CLAMPED_GLSL + `
+` + PEIRCE_GLSL + SHEET_GLSL + SHADE_FLUID_GLSL + SAMPLE_CLAMPED_GLSL + `
 void main() {
   if (uBlendWeight <= 0.002 || uHalfR <= 0.0) discard;
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
@@ -303,7 +303,7 @@ void main() {
     globeShade = 1.0;
   } else {
     vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
-    pScreen = peirceToS2(baseZ - uPeircePan);
+    pScreen = uSphereChart >= 5 ? sheetToS2(uSphereChart, baseZ - uPeircePan) : peirceToS2(baseZ - uPeircePan);
   }
   vec3 pWorld = normalize(uPicToDom * pScreen);
   vec3 qLocal = uBInv * pWorld;

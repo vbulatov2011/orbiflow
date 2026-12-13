@@ -19,7 +19,7 @@ import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';
 import { CHARTS, chartOf, uhpBorelMotion, toUhp, chartGeom, chartZoomMin } from './chart.js';
-import { SPHERE_CHARTS, sphereSubtype, normSphereChart, sphereChartOf } from './sphere-chart.js';
+import { SPHERE_CHARTS, sphereSubtype, normSphereChart, sphereChartOf, isSheetChart } from './sphere-chart.js';
 import { EUCLID_CHARTS, euclidSubtype, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
 import { JETS_VISCOSITY } from './viscosity.js';
 import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, horoDist, ORIGIN } from './hyp.js';
@@ -29,7 +29,7 @@ import { createMotionPacer, parseMotionConfig, so21StepToPSU } from './vendor/mo
 import { parseSoftSizes, setSoftSizes } from './exposure.js';
 import { psuMul } from './vendor/psu.js';
 import { modelOfEuclid, rosetteStreams, ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_WHOLE, ROSETTE_ZOOM_MIN, rosetteLocked, rosetteWhole, rosetteTurn, rosetteShare } from './euclidean.js';
-import { stepSphere, panPeirce } from './sphere.js';
+import { stepSphere, panPeirce, standSphere } from './sphere.js';
 import { describe, legendOf } from './describe.js';
 import { createAbout } from './about.js';
 import { CARDS, sigOfCard } from './cards.js';
@@ -591,7 +591,8 @@ function setChart(kind, quiet = false) {
   if (isSphere) {
     sphereChart = nc;
     disc.setChart(nc);
-    if (m && m.kind === 'S') disc.setPeircePan(m.st.peircePan);
+    // (Lee's triangle and Mercator's strip have the ball stand by its own axes; the others have it as the hand left it)
+    if (m && m.kind === 'S') { standSphere(m.st, nc); disc.setPeircePan(m.st.peircePan); }
   } else if (isEuclid) {
     setActiveEuclidChart(nc);
     if (lastRiemannSubtype !== sub) { riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; }
@@ -1002,7 +1003,7 @@ function movePattern(from, to, batch = false, anew = false) {
   if (m.kind === 'B') return;
   probedSlideId = null;
   if (m.kind === 'S') {
-    if (activeSphereChart() === 'peirce') { panPeirce(m.st, to[0] - from[0], to[1] - from[1]); disc.setPeircePan(m.st.peircePan); }
+    if (isSheetChart(activeSphereChart())) { panPeirce(m.st, to[0] - from[0], to[1] - from[1]); disc.setPeircePan(m.st.peircePan); }
     else pan(m, from, to);
     moves++; trip += Math.hypot(to[0] - from[0], to[1] - from[1]); movedAt = performance.now();
     markPatternDirty();
@@ -1201,7 +1202,7 @@ function zoomPattern(factor, x = NaN, y = NaN) {
       if (afterPt && r2(beforePt.z) < 0.96 && r2(afterPt.z) < 0.96) movePattern(beforePt.z, afterPt.z, true, true);
     } else if (m.kind === 'S' && beforePt) {
       const afterPt = disc.toPoint(x, y);
-      if (activeSphereChart() === 'peirce' && afterPt && beforePt.pq && afterPt.pq) movePattern(beforePt.pq, afterPt.pq, true, true);
+      if (isSheetChart(activeSphereChart()) && afterPt && beforePt.pq && afterPt.pq) movePattern(beforePt.pq, afterPt.pq, true, true);
       else if (afterPt && beforePt.p && afterPt.p) movePattern(beforePt.p, afterPt.p, true, true);
     }
   }
@@ -1521,7 +1522,7 @@ function say(text = null, tone = '') {
   if (m.kind === 'B') nextSub = 'Bad orbifold: no constant-curvature tiling';
   else if (m.kind === 'S') {
     const scNow = activeSphereChart();
-    nextSub = scNow === 'peirce'
+    nextSub = isSheetChart(scNow)
       ? 'Spherical orbifold: rigid (drag to pan infinitely)'
       : scNow === 'stereo'
         ? 'Spherical orbifold: rigid (drag to turn stereographically)'
@@ -1807,6 +1808,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   m = model;
   if (look && m.kind === 'H' && look.chart) chartKind = look.chart;
   if (look && m.kind === 'S' && look.sphereChart) sphereChart = look.sphereChart;
+  if (m.kind === 'S') standSphere(m.st, activeSphereChart());
   if (m.kind === 'E') {
     const sub = euclidSubtype(m) || 'wallpaper';
     if (look && look.euclidChart) setActiveEuclidChart(look.euclidChart);

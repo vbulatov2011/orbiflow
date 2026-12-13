@@ -1,7 +1,7 @@
 // fluid-sphere-shaders.js — GLSL ES 3.00 cubemap Navier-Stokes simulation, fold-LUT bake,
 // display, and 2-pass SO(3) shutter (TENT_PASS1_FS, TENT_PASS2_FS) shader sources & MRT builders for fluid-sphere-gl.js.
 
-import { PEIRCE_GLSL, PEIRCE_LUT_GLSL } from './sphere-chart.js';
+import { PEIRCE_GLSL, PEIRCE_LUT_GLSL, SHEET_GLSL } from './sphere-chart.js';
 import { QUAD_VS, SRGB_GLSL } from './gl-utils.js';
 import { GLSL_HDR, TAP_PHASE_GLSL, buildCatmull5TapGLSL, buildSeep8TapGLSL, blendInkIntoCurGLSL } from './fluid-shaders-common.js';
 
@@ -696,9 +696,18 @@ const SPHERE_STEREO_PROJ_GLSL = `
     float r2 = dot(uv, uv);
     pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);`;
 
+// The sheets that cover the plane with the ball: Peirce's (2), Lee's (5) and Mercator's (6).
+const SPHERE_SHEET_AT_GLSL = `${PEIRCE_GLSL}
+${PEIRCE_LUT_GLSL}
+${SHEET_GLSL}
+bool onSheet() { return uSphereChart == 2 || uSphereChart >= 5; }
+vec3 sheetAt(vec2 Z) {
+  return uSphereChart == 2 ? peirceToS2Fast(Z, uPeirceLut, uUsePeirceLut) : sheetToS2Fast(uSphereChart, Z, uPeirceLut, uUsePeirceLut);
+}`;
+
 const SPHERE_PEIRCE_PROJ_GLSL = `
     vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
-    pScreen = peirceToS2Fast(baseZ - uPeircePan, uPeirceLut, uUsePeirceLut);`;
+    pScreen = sheetAt(baseZ - uPeircePan);`;
 
 const SPHERE_PROJDISC_SETUP_GLSL = `
     float distRim = length(pos - uCenter) - uRpx;
@@ -770,8 +779,7 @@ uniform int uFilter;
 uniform float uSimTime;
 uniform float uNoJit;
 out vec4 o;
-${PEIRCE_GLSL}
-${PEIRCE_LUT_GLSL}
+${SPHERE_SHEET_AT_GLSL}
 ${TAP_PHASE_GLSL}
 ${cubeDirGLSL('cubeFaceDir')}
 void dominantCubeFaceUv(vec3 p, out int face, out vec2 uv) {
@@ -821,7 +829,7 @@ ${SPHERE_TENT_SCREEN_SETUP_GLSL}
   vec4 dye = vec4(0.0);
   vec3 light = vec3(0.0);
   bool lit = taps > 1 && uLinearLight > 0.5;
-  if (uSphereChart != 2) {
+  if (!onSheet()) {
     vec3 pScreen = vec3(0.0, 0.0, 1.0);
   if (uSphereChart == 0) {
 ` + SPHERE_GLOBE_SETUP_GLSL + `
@@ -876,7 +884,7 @@ ${SPHERE_TENT_SCREEN_SETUP_GLSL}
       for (int j = 0; j < 64; j++) {
         if (j >= taps) break;
         float f = (float(j) + ph) * invT * tentT;
-        vec3 pSc = peirceToS2Fast(baseZ - mix(uPeircePan, uPeircePanPrev, f), uPeirceLut, uUsePeirceLut);
+        vec3 pSc = sheetAt(baseZ - mix(uPeircePan, uPeircePanPrev, f));
         vec4 d = textureLod(uDyeCube, normalize(mix(uPicToDom * pSc, uPicToDomPrev * pSc, f)), 0.0);
         dye += d;
         if (lit) light += sphereInkLight(d, ground);
@@ -885,7 +893,7 @@ ${SPHERE_TENT_SCREEN_SETUP_GLSL}
       dye /= max(1e-5, wSum);
       light /= max(1e-5, wSum);
     } else {
-      vec3 pWorld = normalize(uPicToDom * peirceToS2Fast(baseZ - uPeircePan, uPeirceLut, uUsePeirceLut));
+      vec3 pWorld = normalize(uPicToDom * sheetAt(baseZ - uPeircePan));
       dye = sampleCubeCrisp(pWorld, spherePpt(pWorld));
     }
   }
@@ -961,8 +969,7 @@ uniform mat3 uStartRot;
 uniform mat3 uStepRot;
 uniform float uInvSpan;
 out vec4 o;
-${PEIRCE_GLSL}
-${PEIRCE_LUT_GLSL}
+${SPHERE_SHEET_AT_GLSL}
 ${SPHERE_SHADE_GLSL}
 void main() {
 ${SPHERE_TENT_SCREEN_SETUP_GLSL}

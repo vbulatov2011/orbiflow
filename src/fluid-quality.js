@@ -3,7 +3,7 @@
 // and brush normalization.
 
 import { chartGeom, unproject as unprojectHyp } from './chart.js';
-import { sphereChartGeom, sphereScaleAt, peirceToS2, peirceConformalScale } from './sphere-chart.js';
+import { sphereChartGeom, sphereScaleAt, sheetOf } from './sphere-chart.js';
 import {
   euclidChartGeom,
   euclidSubtype,
@@ -199,11 +199,12 @@ export function computeSphereChildPlan(chart, { W = 800, H = 600, zoom = 1, peir
   const g = Gs || sphereChartGeom(chart, W, H, peircePan, zoom);
   const V = Array.isArray(view) && view.length === 9 ? view : I3;
   let Lscr, e1Scr, e2Scr;
-  if (g.chartId === 2) {
-    Lscr = peirceToS2(-g.ox, -g.oy);
+  const sheet = sheetOf(g.chartId);
+  if (sheet) {
+    Lscr = sheet.toBall(-g.ox, -g.oy);
     const eps = 1e-3;
-    const px = peirceToS2(-g.ox + eps, -g.oy);
-    const py = peirceToS2(-g.ox, -g.oy + eps);
+    const px = sheet.toBall(-g.ox + eps, -g.oy);
+    const py = sheet.toBall(-g.ox, -g.oy + eps);
     const d1 = [px[0] - Lscr[0], px[1] - Lscr[1], px[2] - Lscr[2]];
     const d1p = [d1[0] - dot3(d1, Lscr) * Lscr[0], d1[1] - dot3(d1, Lscr) * Lscr[1], d1[2] - dot3(d1, Lscr) * Lscr[2]];
     e1Scr = norm3(d1p);
@@ -241,9 +242,9 @@ export function computeSphereChildPlan(chart, { W = 800, H = 600, zoom = 1, peir
     const uMax = Math.min(0.95, (0.52 * Math.max(W, H)) / Math.max(10, g.Rpx));
     wantHalfR = uMax / Math.sqrt(Math.max(1e-4, 1 - uMax * uMax));
   } else {
-    // Use Peirce's pole/bulk conformal scale (1/sqrt(2)) for child-window framing so the child grid
+    // Use the sheet's own even scale (Peirce's pole/bulk conformal scale, 1/sqrt(2)) for child-window framing so the child grid
     // covers the full viewport everywhere and never jumps octaves when panning past the 4 branch corners.
-    const sc = g.S * Math.SQRT1_2;
+    const sc = g.S * sheet.evenScale;
     wantHalfR = (0.52 * Math.max(W, H)) / Math.max(10, 2 * sc);
   }
   wantHalfR = Math.max(0.015, Math.min(0.92, wantHalfR));
@@ -251,7 +252,7 @@ export function computeSphereChildPlan(chart, { W = 800, H = 600, zoom = 1, peir
     ? g.Rpx
     : (g.chartId === 1
       ? g.S * 0.5
-      : ((g.chartId === 3 || g.chartId === 4) ? 0.5 * g.Rpx : g.S * peirceConformalScale(Lscr)));
+      : ((g.chartId === 3 || g.chartId === 4) ? 0.5 * g.Rpx : g.S * sheet.scaleAt(Lscr)));
   return { B, lookDir: L, e1, e2, wantHalfR, originScale, Gs: g };
 }
 
@@ -361,7 +362,9 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
   const zoom = Number.isFinite(opts.zoom) && opts.zoom > 0 ? opts.zoom : 1;
   const dpr = Number.isFinite(opts.dpr) && opts.dpr > 0 ? opts.dpr : 1;
   const dyeRes = Math.max(64, Number.isFinite(opts.dyeRes) && opts.dyeRes > 0 ? opts.dyeRes : 512);
-  const gridN = Math.max(3, Math.min(9, Math.round(opts.gridSize || 5)));
+  // (Lee's triangle and Mercator's strip are read at nine places by nine: by a knot of Lee's the ball is spread without
+  // bound, and where one of five by five places fell by one the page called the whole picture blurry for it)
+  const gridN = Math.max(3, Math.min(9, Math.round(opts.gridSize || (chart === 'lee' || chart === 'mercator' ? 9 : 5))));
   const kind = domain && domain.kind ? domain.kind : (opts.kind || 'H');
   const samples = [];
 
@@ -394,7 +397,8 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
       return parentPpt;
     };
 
-    const centerPScr = Gs.chartId === 2 ? peirceToS2(-Gs.ox, -Gs.oy) : [0, 0, 1];
+    const sheet = sheetOf(Gs.chartId);
+    const centerPScr = sheet ? sheet.toBall(-Gs.ox, -Gs.oy) : [0, 0, 1];
     const centerPpt = Math.max(texRad * 10 * dpr, evalSpherePt(centerPScr));
     for (let iy = 0; iy < gridN; iy++) {
       for (let ix = 0; ix < gridN; ix++) {
@@ -420,7 +424,7 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
             const u = (sx - Gs.cx) / Gs.S, v = -(sy - Gs.cy) / Gs.S, r2 = u * u + v * v, inv = 1 / (1 + r2);
             p = [2 * u * inv, 2 * v * inv, (1 - r2) * inv];
           } else {
-            p = peirceToS2((sx - Gs.cx) / Gs.S - Gs.ox, -(sy - Gs.cy) / Gs.S - Gs.oy);
+            p = sheet.toBall((sx - Gs.cx) / Gs.S - Gs.ox, -(sy - Gs.cy) / Gs.S - Gs.oy);
           }
         }
         samples.push({ sx, sy, ppt: evalSpherePt(p) });
@@ -517,7 +521,7 @@ export function computeBrushNormalization(zoom, domain, chart, opts = {}) {
     ? opts.baseRadius
     : (domain && Number.isFinite(domain.splatRadius) && domain.splatRadius > 0 ? domain.splatRadius : 0.12);
   const kind = domain && domain.kind ? domain.kind : 'H';
-  const chartBoost = kind === 'H' ? (chart === 'klein' ? 0.85 : chart === 'uhp' ? 0.92 : 1) : (kind === 'S' && chart === 'peirce' ? 0.9 : 1);
+  const chartBoost = kind === 'H' ? (chart === 'klein' ? 0.85 : chart === 'uhp' ? 0.92 : 1) : (kind === 'S' && sheetOf(chart) ? 0.9 : 1);
   const scaleFactor = Math.max(0.03, Math.min(2.5, (1 / Math.pow(z, 0.7)) * chartBoost));
   const splatRadius = Math.max(0.006, Math.min(0.45, baseRadius * scaleFactor));
   return {

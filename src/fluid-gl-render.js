@@ -3,7 +3,7 @@
 // Lie-group shutter composite (the even average along the step), and render telemetry.
 
 import { unproject as unprojectHyp } from './chart.js';
-import { sphereChartGeom } from './sphere-chart.js';
+import { sphereChartGeom, isSheetChart } from './sphere-chart.js';
 import { defaultRiemannView, clampLpPanY, unprojectEuclid, projectEuclidInto, euclidScaleAt } from './euclid-chart.js';
 import { flag } from './flags.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc } from './hyp.js';
@@ -763,7 +763,7 @@ export function renderSphericalBranch(ctx, frame) {
   const sphereFlagOn = !!flag('fluid.sphereZoom');
   const existingSphereZoom = ctx.sphereZoomGL;
   const sphereWasActive = !!(existingSphereZoom && existingSphereZoom.isActive());
-  const enterPptS = (chart === 'peirce' && zoom < 1.35)
+  const enterPptS = (isSheetChart(chart) && zoom < 1.35)
     ? Math.min(parentGridS.worstPpt, parentGridS.centerPpt * 1.35)
     : parentGridS.worstPpt;
   const wantSphereEnter = !lowTierS && sphereFlagOn && (zoom >= 1.48 || enterPptS > Math.max(SPHERE_CHILD_PPT_THRESHOLD, 1.85));

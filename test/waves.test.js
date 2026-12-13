@@ -447,7 +447,9 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
   assert.equal((gl.match(/if \(base\.a <= 0\.002\) discard;/g) || []).length, 3, 'all 3 blur shaders discard transparent background pixels');
   assert.equal((gl.match(/o = vec4\(\(acc \/ max\(1\.0, wSum\)\) \* base\.a, base\.a\);/g) || []).length, 3, 'all 3 blur shaders preserve disc/globe alpha');
   assert.doesNotMatch(gl, /2\.0 \* uUhp\.y/, 'UHP blur shader uses uhp.y instead of uUhp.y');
-  assert.ok(gl.includes('shutTmpFbo') && gl.includes('linToSrgb(accLin / wSum)'), 'waves-gl uses 2-pass linear-light tent shutter blur');
+  // (the way out of the light is the inverse of the way in, in all three, since his note of Sat 12 Dec 2026, 19:49, "the
+  // black areas get blacker": gl-utils.js, SHUTTER_LIGHT_GLSL. Until then it was a plain power, linToSrgb, in this file.)
+  assert.ok(gl.includes('shutTmpFbo') && (gl.match(/lightOut\(accLin \/ wSum\)/g) || []).length === 3, 'waves-gl uses 2-pass linear-light tent shutter blur');
   assert.ok(WAVE_TUNE.level.S <= 0.11, `spherical ripple wavelength is fine (${WAVE_TUNE.level.S})`);
   for (const sig of ['*432', '532', '2*2']) {
     const { set } = setOf(sig);

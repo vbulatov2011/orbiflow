@@ -3,7 +3,7 @@
 
 import { defineFlag, flag } from './flags.js';
 import { readGlRenderer, classifyGpu } from './governor.js';
-import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { sphereChartGeom, createPeirceLut, createSheetLut, isSheetChart, sheetStep } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
 import { createSphereHoldGL } from './fluid-hold-gl.js';
@@ -600,6 +600,12 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     peirceLutTried = true;
     peirceLut = createPeirceLut(gl, ownedVao);
     return peirceLut;
+  }
+  let leeLut = null;
+  let leeLutTried = false;
+  function ensureLeeLut() {
+    if (!leeLutTried) { leeLutTried = true; leeLut = createSheetLut(gl, 5, ownedVao); }
+    return leeLut;
   }
   let velCube = null;
   let dyeCube = createDoubleCubeFbo(DYE_RES, vecFmt, true);
@@ -1491,11 +1497,11 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const hiDesk = !curLowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high' && (tier || 0) <= 1;
       // (a tablet gives up a third of its ink's size at tier 1: 0.7 % of the picture's sharpness, and half of what it costs)
       const hiTablet = !curLowTier && !isPhone && glGpuClass === 'tablet_high' && (tier || 0) === 0 && G < 60;
-      const wantDyeRes = ((hiDesk || hiTablet) && Gs.chartId !== 2 && G >= 2 && (wPx || 0) >= 900) ? 768 : BASE_DYE_RES;
+      const wantDyeRes = ((hiDesk || hiTablet) && !isSheetChart(Gs.chartId) && G >= 2 && (wPx || 0) >= 900) ? 768 : BASE_DYE_RES;
       if (wantDyeRes !== DYE_RES) {
         setDyeRes(wantDyeRes, true);
       }
-      const lut = Gs.chartId === 2 ? ensurePeirceLut() : null;
+      const lut = Gs.chartId === 2 ? ensurePeirceLut() : Gs.chartId === 5 ? ensureLeeLut() : null, sheet = isSheetChart(Gs.chartId);
       const outFbo = targetFbo && targetFbo.fbo ? targetFbo.fbo : null;
       const curDpr = wPx / W;
       const meshR = (Rpx + 3.0 / curDpr) / 0.9659258262890683;
@@ -1549,19 +1555,16 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         const th = Math.atan2(0.5 * sLen, cosTh);
         const spScale = Gs.chartId === 0 ? Rpx : (Gs.chartId === 3 || Gs.chartId === 4 ? (Gs.originScale || 0.5 * Rpx) : Gs.S);
         travelPx = th * spScale * tentT;
-        if (Gs.chartId === 2) {
-          const bp = before.peircePan || [Gs.ox, Gs.oy];
-          let dux = bp[0] - Gs.ox, duy = bp[1] - Gs.oy;
-          if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
-          if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+        if (sheet) {
+          const [dux, duy] = sheetStep(Gs.chartId, [Gs.ox, Gs.oy], before.peircePan || [Gs.ox, Gs.oy]);
           peircePanDelta = Math.hypot(dux, duy) * Gs.S * tentT;
           peirceTravelPx = travelPx + peircePanDelta;
         }
-        const canTentChart = Gs.chartId === 0 || Gs.chartId === 1 || Gs.chartId === 3 || Gs.chartId === 4 || (Gs.chartId === 2 && peircePanDelta < 0.25);
+        const canTentChart = !sheet || peircePanDelta < 0.25;
         const plan = canTentChart ? chooseSphereFluidTentPlan(travelPx, isPhone || tier >= 1) : null;
         const globe = Gs.chartId === 0;
         const rMax = globe ? globeSheetRadius(th * tentT)
-          : Gs.chartId === 3 ? 1.35 : (Gs.chartId === 2 || Gs.chartId === 4 ? 2.5 : 2.0);
+          : Gs.chartId === 3 ? 1.35 : (sheet || Gs.chartId === 4 ? 2.5 : 2.0);
         const tmpSide = isPhone ? 512 : 1024;
         // The display program is already available on the first drag.
         // A short turn fits into it at <= 0.75 CSS px between moments,
@@ -1628,12 +1631,12 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       let dispTaps = directTaps || nTaps;
       let dispNoJit = directTaps > 0;
       if (nTaps > 1 && open > 0 && before) {
-        if (Gs.chartId === 2 && peirceTravelPx > 0.35) {
+        if (sheet && peirceTravelPx > 0.35) {
           const cap = isPhone ? 24 : 64;
           dispTaps = Math.max(nTaps, Math.min(cap, Math.ceil(peirceTravelPx / 1.35)));
           dispNoJit = (peirceTravelPx / dispTaps) <= 1.8;
         }
-        const fbTravel = Gs.chartId === 2 ? peirceTravelPx : travelPx;
+        const fbTravel = sheet ? peirceTravelPx : travelPx;
         lastBlurStats = { n1: dispTaps, n2: 0, total: dispTaps, effective: dispTaps, passes: 1, jitter: !dispNoJit, ...(fbTravel > 0 ? { tentTravel: fbTravel } : null) };
       }
 
@@ -1662,10 +1665,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         gl.uniformMatrix3fv(displayP.u.uStepRot, false, toColMajor3(directStep, mat3Scratch));
       } else if (nTaps > 1 && before && before.view) {
         gl.uniformMatrix3fv(displayP.u.uPicToDomPrev, false, transposeToCol3(before.view));
-        const bp = before.peircePan || [Gs.ox, Gs.oy];
-        let dux = bp[0] - Gs.ox, duy = bp[1] - Gs.oy;
-        if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
-        if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+        const [dux, duy] = sheetStep(Gs.chartId, [Gs.ox, Gs.oy], before.peircePan || [Gs.ox, Gs.oy]);
         gl.uniform2f(displayP.u.uPeircePanPrev, Gs.ox + dux, Gs.oy + duy);
       } else {
         gl.uniform2f(displayP.u.uPeircePanPrev, Gs.ox, Gs.oy);
@@ -1746,6 +1746,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       tentFboPool.clear();
       tentTmpFbo = null;
       if (peirceLut) { peirceLut.dispose(); peirceLut = null; }
+      if (leeLut) { leeLut.dispose(); leeLut = null; }
     },
   };
 }

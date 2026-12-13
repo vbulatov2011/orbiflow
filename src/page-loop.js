@@ -9,7 +9,7 @@ import { rippleStep } from './prints.js';
 import { weave } from './weave.js';
 import { fixedEuclidFigures, commasSphere, CORNER_SIZE, usesRimsFor } from './commas.js';
 import { pose, capOf, retarget, mix } from './figure.js';
-import { PEIRCE_TILE, PEIRCE_PERIOD, isSphereDiscChart } from './sphere-chart.js';
+import { isSphereDiscChart, isSheetChart, sheetStep } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { I3, apply } from './hyp.js';
 import { keyOf, areaOfState } from './tree.js';
@@ -528,7 +528,7 @@ export function createPageLoop(deps) {
     const ec = m && m.kind === 'E' ? activeEuclidChart() : '';
     return {
       sphereView: m && m.kind === 'S' && m.st && m.st.view ? m.st.view : null,
-      peircePan: m && m.kind === 'S' && getSphereChart() === 'peirce' && m.st && m.st.peircePan ? m.st.peircePan : null,
+      peircePan: m && m.kind === 'S' && isSheetChart(getSphereChart()) && m.st && m.st.peircePan ? m.st.peircePan : null,
       riemannView: m && m.kind === 'E' && ec === 'riemann' ? getRiemannView() : null,
       lpPanY: m && m.kind === 'E' && ec === 'logpolar' ? getLpPanY() : 0,
     };
@@ -784,7 +784,9 @@ export function createPageLoop(deps) {
         const box2S = disc.rect();
         const dprS = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
         // (the zoom by halves: the marks of a zoomed globe are cut anew at each, sphere-gl.js)
-        const warmKeyS = `${encKey}|${print.kind}|${sphereChart}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box2S.width)}|${Math.round(box2S.height)}|${dprS}|${Math.round(patZoom * 2)}`;
+        // (a sheet's marks have the size of the place they stand at: sphere-gl.js, sheetInk)
+        const standsS = isSheetChart(sphereChart) ? (sphereDrawOpts.sphereView || []).map((x) => x.toFixed(2)).join() + '|' + patZoom.toFixed(2) : '';
+        const warmKeyS = `${encKey}|${print.kind}|${sphereChart}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box2S.width)}|${Math.round(box2S.height)}|${dprS}|${Math.round(patZoom * 2)}${standsS}`;
         if (draw2.warmedKey !== warmKeyS) {
           draw2.warmedKey = warmKeyS;
           setTimeout(() => {
@@ -1264,13 +1266,8 @@ export function createPageLoop(deps) {
     if (m.kind === 'S') {
       const omega = fr.prevSphereView && m.st && m.st.view ? sphereDeltaOmega(fr.prevSphereView, m.st.view, p.stepSec) : null;
       let peirceVel = null;
-      if (getSphereChart() === 'peirce' && fr.prevPeircePan && m.st && m.st.peircePan) {
-        let dx = m.st.peircePan[0] - fr.prevPeircePan[0];
-        let dy = m.st.peircePan[1] - fr.prevPeircePan[1];
-        if (dx > PEIRCE_TILE) dx -= PEIRCE_PERIOD;
-        else if (dx < -PEIRCE_TILE) dx += PEIRCE_PERIOD;
-        if (dy > PEIRCE_TILE) dy -= PEIRCE_PERIOD;
-        else if (dy < -PEIRCE_TILE) dy += PEIRCE_PERIOD;
+      if (isSheetChart(getSphereChart()) && fr.prevPeircePan && m.st && m.st.peircePan) {
+        const [dx, dy] = sheetStep(getSphereChart(), fr.prevPeircePan, m.st.peircePan);
         if (Math.hypot(dx, dy) > 1e-7) peirceVel = [dx / p.stepSec, dy / p.stepSec];
       }
       if (!omega && !peirceVel) return null;

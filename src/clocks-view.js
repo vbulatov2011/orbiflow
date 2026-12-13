@@ -24,7 +24,7 @@ import { apply3, mul3, invIso } from './tc-group.js';
 import { tcGroup, tcLocate, tcViewInto } from './tc-kernel.js';
 import { tcInk } from './jets.js';
 import { projectInto } from './chart.js';
-import { projectSphereInto, s2ToPeirce, peirceVisibleTiles, PEIRCE_TILE, PEIRCE_K } from './sphere-chart.js';
+import { projectSphereInto, s2ToPeirce, isSheetChart, sheetOf, sheetCopies, sheetNear, PEIRCE_TILE, PEIRCE_K } from './sphere-chart.js';
 import { projectSphereCompat, drawSphereDiscRim } from './sphere-draw.js';
 import { projectEuclidInto } from './euclid-chart.js';
 import { buildClocks, clockCopies, walkPlaces, clockPhase, clockColour, fillRungs, fillShare, SCROLLS, CLOCK_NODES, CLOCK_PERIOD, CLOCK_DOT, CLOCK_WHOLE, CLOCK_EDGED, clockBody, clockEdge } from './clocks.js';
@@ -80,7 +80,8 @@ const sizePx = (b) => CLOCK_DOT + ((b + 0.5) * (CLOCK_EDGED - CLOCK_DOT)) / SIZE
  *   space(P, x, t)   the point itself, into t
  *   pieces           the chart hides or tears: scrolls are drawn in pieces (see the head of this file)
  *   limb             { cx, cy, R }: the circle a globe ends at, or null
- *   peirce           the chart's geometry where it is Peirce's square, or null
+ *   peirce           the chart's geometry where it is a sheet that covers the plane with the sphere (Peirce's square, and
+ *                    since Sun 13 Dec 2026 Lee's triangle and Mercator's strip: sphere-chart.js, sheetOf), or null
  *   period           where the chart shows the plane over and over along x (the unrolled rosette), that step in pixels; else 0
  *   reach(P, x, r, k) how far from its own place P x a scroll may reach on the screen, at most, where it reaches r in
  *                    the model and the chart has k pixels to a unit there. More than r k where the chart shows things
@@ -117,7 +118,7 @@ export function carrier(disc, kind) {
         put: (P, x, out) => { at(P, x); out[2] = R; out[3] = t[2]; if (t[2] < 0) return hide(out, cx, cy, R, t[0], t[1]); out[0] = cx + R * t[0]; out[1] = cy - R * t[1]; return 1; },
       };
     }
-    if (chart === 'peirce') {
+    if (isSheetChart(chart)) {
       return { ...base, pieces: true, peirce: G, put: (P, x, out) => { at(P, x); projectSphereInto(G, t, out); out[3] = 1; return fine(out) ? 1 : 0; } };
     }
     if (chart === 'projdisc') {
@@ -217,6 +218,41 @@ export function peirceOf(p, out) {
   if (z < 0) { const t = u; u = PEIRCE_K - v; v = PEIRCE_K - t; }
   out[0] = x < 0 ? -u : u; out[1] = y < 0 ? -v : v;
   return out;
+}
+
+/**
+ * The sheet in front, as the laying of scrolls asks for it: where a point of the sphere is on it (`of`), which of its
+ * places is nearest to another place (`place`, into zb), and how near it is to a knot, where the sheet has a full turn
+ * of the sphere in half a turn, or at an end of Mercator's strip nowhere (`toKnot`, a chord; `knot`, that point).
+ */
+function sheetHand(G, zb) {
+  const T = sheetOf(G.chartId), K = T.knots;
+  if (G.chartId === 2) {
+    return {
+      of: peirceOf, fine: 2.2, end: false,
+      toKnot: (x, y) => Math.sqrt(Math.min((1 - Math.abs(x)) * 2, (1 - Math.abs(y)) * 2)),
+      knot: (x, y) => { const bx = Math.abs(x) > Math.abs(y); return [bx ? Math.sign(x) : 0, bx ? 0 : Math.sign(y), 0]; },
+      place: (q, pu, pv) => {
+        peirceOf(q, zb);
+        const u0 = zb[0], v0 = zb[1], m0 = Math.round(pu / PEIRCE_TILE), n0 = Math.round(pv / PEIRCE_TILE);
+        let bd = Infinity;
+        for (let dm = -1; dm <= 1; dm++) for (let dn = -1; dn <= 1; dn++) {
+          const mm = m0 + dm, nn = n0 + dn, even = ((mm + nn) & 1) === 0;
+          const u = even ? mm * PEIRCE_TILE + u0 : mm * PEIRCE_TILE - u0, v = even ? nn * PEIRCE_TILE + v0 : nn * PEIRCE_TILE - v0;
+          const d = (u - pu) * (u - pu) + (v - pv) * (v - pv);
+          if (d < bd) { bd = d; zb[0] = u; zb[1] = v; }
+        }
+      },
+    };
+  }
+  const near = (x, y, z) => { let best = K[0], most = -2; for (const k of K) { const d = x * k[0] + y * k[1] + z * k[2]; if (d > most) { most = d; best = k; } } return [best, most]; };
+  // (round an end of the strip a piece goes by in a wide bend, where by a knot it has half a turn: cut finer there)
+  return {
+    of: T.quick, fine: T.half ? 2.2 : 6, end: !T.half,
+    toKnot: (x, y, z) => Math.sqrt(Math.max(0, 2 * (1 - near(x, y, z)[1]))),
+    knot: (x, y, z) => near(x, y, z)[0],
+    place: (q, pu, pv) => { const Z = sheetNear(G.chartId, [pu, pv], q, true); zb[0] = Z[0]; zb[1] = Z[1]; },
+  };
 }
 
 /** The colour a copy's scroll fills with: the Jets' ink of that number, between its two tones. */
@@ -659,9 +695,9 @@ export function createClocksView(deps) {
         frames: 0, stamp: ++stamps, leastPx,
       };
       const f = new Float64Array(14), o4 = [0, 0, 0, 0], q3 = [0, 0, 0], zb = [0, 0], canon = canonPaths(), co = new Float64Array(12);
-      const tiles = peirce ? peirceVisibleTiles(peirce, 3.2 * (PEIRCE_TILE / 2)) : null;
+      const tiles = peirce ? sheetCopies(peirce, sheetOf(peirce.chartId).span) : null, hand = peirce ? sheetHand(peirce, zb) : null;
       // (Peirce's square: the outlines in the square's own plane stay while the sphere is not turned; a drag there slides the tiles)
-      const liftKey = peirce ? F.toPicM.map((x) => x.toFixed(6)).join(',') : '';
+      const liftKey = peirce ? peirce.chartId + '|' + F.toPicM.map((x) => x.toFixed(6)).join(',') : '';
       if (peirce && (!lifts || lifts.key !== liftKey || lifts.set !== set)) lifts = { key: liftKey, set, of: new Map() };
       // (where a scroll of this size is laid: with all the others, or with those of its own step)
       const laidIn = (px) => {
@@ -699,9 +735,9 @@ export function createClocksView(deps) {
         if (dot > 0 && !(laid.instances && body > 0)) {
           if (peirce) {
             // (a dot in every tile that shows it: the tiles of one kind are slid copies, those of the other turned half round)
-            peirceOf((C.space(T, c.p, q3), q3), zb);
+            hand.of((C.space(T, c.p, q3), q3), zb);
             for (const tl of tiles) {
-              const x = peirce.cx + peirce.S * ((tl.even ? tl.m * PEIRCE_TILE + zb[0] : tl.m * PEIRCE_TILE - zb[0]) + peirce.ox), y = peirce.cy - peirce.S * ((tl.even ? tl.n * PEIRCE_TILE + zb[1] : tl.n * PEIRCE_TILE - zb[1]) + peirce.oy);
+              const x = peirce.cx + peirce.S * (tl.u + tl.s * zb[0] + peirce.ox), y = peirce.cy - peirce.S * (tl.v + tl.s * zb[1] + peirce.oy);
               if (x > -px && x < W + px && y > -px && y < H + px) dotAt(c.vi, x, y, px, dot);
             }
           } else if (C.period) {
@@ -821,20 +857,10 @@ export function createClocksView(deps) {
             for (let i = 0; i < n; i++) { C.space(P, src[i], q3); X[3 * i] = q3[0]; X[3 * i + 1] = q3[1]; X[3 * i + 2] = q3[2]; }
             const at = (i) => ((i % n) + n) % n;
             // (the nearest of a point's places in the plane to the place (pu, pv), into zb)
-            const place = (q, pu, pv) => {
-              peirceOf(q, zb);
-              const u0 = zb[0], v0 = zb[1], m0 = Math.round(pu / PEIRCE_TILE), n0 = Math.round(pv / PEIRCE_TILE);
-              let bd = Infinity;
-              for (let dm = -1; dm <= 1; dm++) for (let dn = -1; dn <= 1; dn++) {
-                const mm = m0 + dm, nn = n0 + dn, even = ((mm + nn) & 1) === 0;
-                const u = even ? mm * PEIRCE_TILE + u0 : mm * PEIRCE_TILE - u0, v = even ? nn * PEIRCE_TILE + v0 : nn * PEIRCE_TILE - v0;
-                const d = (u - pu) * (u - pu) + (v - pv) * (v - pv);
-                if (d < bd) { bd = d; zb[0] = u; zb[1] = v; }
-              }
-            };
+            const place = hand.place;
             const lift = (i, from) => {
               q3[0] = X[3 * i]; q3[1] = X[3 * i + 1]; q3[2] = X[3 * i + 2];
-              if (from < 0) peirceOf(q3, zb); else place(q3, L[2 * from], L[2 * from + 1]);
+              if (from < 0) hand.of(q3, zb); else place(q3, L[2 * from], L[2 * from + 1]);
               L[2 * i] = zb[0]; L[2 * i + 1] = zb[1];
             };
             lift(M.tip, -1);
@@ -844,7 +870,7 @@ export function createClocksView(deps) {
               if (ri !== li) lift(ri, li);
             }
             // how near a place of the sphere is to a branch point: the least of its distances to the four (as chords)
-            const toBranch = (x, y, z) => Math.sqrt(Math.min((1 - Math.abs(x)) * 2, (1 - Math.abs(y)) * 2));
+            const toBranch = hand.toKnot;
             const pa = [0, 0, 0], pb = [0, 0, 0], pc = [0, 0, 0], pd = [0, 0, 0], cz = [0, 0, 0, 0, 0, 0, 0, 0];
             // (the point of a piece at the part s along it and t across it, into o)
             const inPiece = (ia, ib, ic, id, sg, tt, o) => {
@@ -861,7 +887,7 @@ export function createClocksView(deps) {
                 Math.sqrt((pb[0] - pd[0]) * (pb[0] - pd[0]) + (pb[1] - pd[1]) * (pb[1] - pd[1]) + (pb[2] - pd[2]) * (pb[2] - pd[2]))
               );
               const gap = toBranch(mx / ml, my / ml, mz / ml);
-              if (depth < 22 && gap < 2.2 * size) {
+              if (depth < 22 && gap < hand.fine * size) {
                 // (in two, across its longer way: the pieces of a band are long across it and short along it)
                 const along = Math.sqrt((pa[0] - pb[0]) * (pa[0] - pb[0]) + (pa[1] - pb[1]) * (pa[1] - pb[1]) + (pa[2] - pb[2]) * (pa[2] - pb[2]))
                   + Math.sqrt((pd[0] - pc[0]) * (pd[0] - pc[0]) + (pd[1] - pc[1]) * (pd[1] - pc[1]) + (pd[2] - pc[2]) * (pd[2] - pc[2]));
@@ -870,11 +896,12 @@ export function createClocksView(deps) {
                 if (along > across) { const sm = 0.5 * (s0 + s1); cut(k, ia, ib, ic, id, s0, sm, t0, t1, depth + 1, edge); cut(k, ia, ib, ic, id, sm, s1, t0, t1, depth + 1, edge); } else { const tm = 0.5 * (t0 + t1); cut(k, ia, ib, ic, id, s0, s1, t0, tm, depth + 1, edge); cut(k, ia, ib, ic, id, s0, s1, tm, t1, depth + 1, edge); }
                 return;
               }
-              if (gap < 2.2 * size) {
+              if (gap < hand.fine * size) {
+                if (hand.end) return;
                 // (the last cell, on the branch point itself: a small square about the point's own place in the
                 // plane, as far out as the cell's corners stand from it. The band covers all round such a point.)
-                const bx = Math.abs(mx) > Math.abs(my), bp = [bx ? Math.sign(mx) : 0, bx ? 0 : Math.sign(my), 0];
-                s2ToPeirce(bp, zb);
+                const bp = hand.knot(mx / ml, my / ml, mz / ml);
+                if (peirce.chartId === 2) s2ToPeirce(bp, zb); else hand.of(bp, zb);
                 const zu = zb[0], zv = zb[1];
                 let far2 = 0;
                 for (const q of [pa, pb, pc, pd]) { place(q, zu, zv); far2 = Math.max(far2, Math.abs(zb[0] - zu), Math.abs(zb[1] - zv)); }
@@ -882,7 +909,7 @@ export function createClocksView(deps) {
                 return;
               }
               // (the cell's four corners in the plane: the first where the chart's own square has it, the others near it)
-              inPiece(ia, ib, ic, id, s0, t0, pa); peirceOf(pa, zb); cz[0] = zb[0]; cz[1] = zb[1];
+              inPiece(ia, ib, ic, id, s0, t0, pa); hand.of(pa, zb); cz[0] = zb[0]; cz[1] = zb[1];
               inPiece(ia, ib, ic, id, s1, t0, pb); place(pb, cz[0], cz[1]); cz[2] = zb[0]; cz[3] = zb[1];
               inPiece(ia, ib, ic, id, s1, t1, pc); place(pc, cz[2], cz[3]); cz[4] = zb[0]; cz[5] = zb[1];
               inPiece(ia, ib, ic, id, s0, t1, pd); place(pd, cz[0], cz[1]); cz[6] = zb[0]; cz[7] = zb[1];
@@ -909,7 +936,7 @@ export function createClocksView(deps) {
           for (let i = 0; i < n; i++) { u0 = Math.min(u0, L[2 * i]); u1 = Math.max(u1, L[2 * i]); v0 = Math.min(v0, L[2 * i + 1]); v1 = Math.max(v1, L[2 * i + 1]); }
           const cellsOn = [];
           for (const tl of tiles) {
-            const mu = tl.m * PEIRCE_TILE, nv = tl.n * PEIRCE_TILE, sg = tl.even ? 1 : -1;
+            const mu = tl.u, nv = tl.v, sg = tl.s;
             const bx = peirce.cx + peirce.S * (mu + peirce.ox), by = peirce.cy - peirce.S * (nv + peirce.oy), kx = peirce.S * sg, ky = -peirce.S * sg;
             // (the cells round the branch points, each where this tile shows it)
             const Cc = LL.cells;
@@ -1387,7 +1414,7 @@ export function createClocksView(deps) {
     // than a frame is shorter than the step. One reading for every shutter: exposureSpan, chain-gl-geom.js)
     const open = exposureSpan(motion);
     let mode = 2, travel = 0, axis = null, angle = 0, slide = null;
-    if (chart === 'peirce') {
+    if (isSheetChart(chart)) {
       // (the sphere itself turning in Peirce's square: no shutter here for that)
       if (w * open * G.S > 0.75 || !motion.peirceVel) { why = 'the sphere turns in the square'; return false; }
       slide = [G.S * motion.peirceVel[0] * open, -G.S * motion.peirceVel[1] * open];

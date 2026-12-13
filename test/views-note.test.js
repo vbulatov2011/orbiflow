@@ -55,7 +55,7 @@ test('the selector has the views\' names and no description, on any kind of surf
 
 // (found on Sat 12 Dec 2026: "3D Globe" and "Peirce Quincuncial" stood in one list's place and "Flat plane" in another's)
 test('a view\'s name has a capital for its first letter and for a person\'s name, and no other, in every family', () => {
-  const PERSONS = ['Poincaré', 'Klein', 'Riemann', 'Peirce'];
+  const PERSONS = ['Poincaré', 'Klein', 'Riemann', 'Peirce', 'Lee', 'Mercator'];
   const low = (w) => PERSONS.includes(w) || /^\d/.test(w) || (w === w.toLowerCase() && !PERSONS.some((p) => p.toLowerCase() === w));
   const words = (name) => name.split(/[\s-]+/);
   const alone = (name) => { const [w, ...rest] = words(name); return (/^\d/.test(w) || (w[0] === w[0].toUpperCase() && w.slice(1) === w.slice(1).toLowerCase())) && rest.every(low); };
@@ -67,8 +67,9 @@ test('a view\'s name has a capital for its first letter and for a person\'s name
     const inLine = f === 'H' ? CHART_NEXT[id] : f.startsWith('S_') ? SPHERE_CHART_NEXT[id] : euclidChartNext(id, f);
     assert.ok(words(inLine).every(low), `${f}/${id}, in a sentence: "${inLine}"`);
   }
-  assert.equal(said.length, 19);
+  assert.equal(said.length, 23);
   assert.deepEqual(said.slice(0, 6), ['Poincaré disc', 'Upper half-plane', 'Klein disc', '3D globe', 'Stereographic', 'Peirce quincuncial']);
+  assert.deepEqual(said.slice(6, 8), ['Lee tetrahedral', 'Mercator']);
 });
 
 test('viewRows: the page\'s order and the charts\' names, with one row in front', () => {
@@ -101,9 +102,11 @@ test('viewFamily: by the surface\'s kind, by whether a sphere\'s group turns it 
   assert.equal(viewFamily('E'), 'wallpaper');
   assert.equal(viewFamily('B'), null);
   assert.equal(viewFamily(undefined), null);
-  assert.equal(nextSphereChart('peirce', 'centro'), 'projdisc');
+  assert.equal(nextSphereChart('peirce', 'centro'), 'lee');
+  assert.equal(nextSphereChart('lee', 'centro'), 'mercator');
+  assert.equal(nextSphereChart('mercator', 'centro'), 'projdisc');
   assert.equal(nextSphereChart('projdisc', 'centro'), 'globe');
-  assert.equal(nextSphereChart('peirce', 'noncentro'), 'lambert');
+  assert.equal(nextSphereChart('mercator', 'noncentro'), 'lambert');
   assert.equal(nextSphereChart('lambert', 'noncentro'), 'globe');
   assert.equal(nextSphereChart('projdisc', 'noncentro'), 'stereo');
 });
@@ -113,7 +116,8 @@ test('viewsHead counts in words', () => {
   assert.equal(viewsHead(2), 'Two views of the pattern');
   assert.equal(viewsHead(1), 'One view of the pattern');
   assert.equal(viewsHead(0), 'No views of the pattern');
-  assert.equal(viewsHead(7), '7 views of the pattern');
+  assert.equal(viewsHead(6), 'Six views of the pattern');
+  assert.equal(viewsHead(9), '9 views of the pattern');
 });
 
 // ---- each name is true of the map the page draws under it (the flat ones were the note's occasion)

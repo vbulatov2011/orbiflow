@@ -1309,7 +1309,7 @@ test('fluid-sphere shaders, zoom composite, and fluid-sphere-gl support projdisc
   checkBalancedDelimiters(TENT_PASS2_FS, 'TENT_PASS2_FS');
   checkBalancedDelimiters(SPHERE_ZOOM_SHADERS.SPHERE_ZOOM_COMPOSITE_FS, 'SPHERE_ZOOM_COMPOSITE_FS');
 
-  assert.ok(disp.includes('if (uSphereChart != 2)'), 'DISPLAY_FS runs exact spherical slerp shutter for all non-Peirce charts (0, 1, 3, 4)');
+  assert.ok(disp.includes('if (!onSheet())') && disp.includes('bool onSheet() { return uSphereChart == 2 || uSphereChart >= 5; }'), 'DISPLAY_FS runs exact spherical slerp shutter for every chart that is no sheet (0, 1, 3, 4)');
   for (const [name, src] of [['DISPLAY_FS', disp], ['TENT_PASS2_FS', tent2], ['SPHERE_ZOOM_COMPOSITE_FS', zoomComp]]) {
     assert.ok(src.includes('uSphereChart == 3'), `${name} handles projdisc (chartId 3)`);
     assert.ok(src.includes('uSphereChart == 4'), `${name} handles lambert (chartId 4)`);
@@ -1317,6 +1317,6 @@ test('fluid-sphere shaders, zoom composite, and fluid-sphere-gl support projdisc
   }
 
   assert.ok(glSrc.includes('(Gs.chartId === 0 || Gs.chartId === 3 || Gs.chartId === 4) && !outFbo'), 'fluid-sphere-gl clears FBO for disc charts 0, 3, 4');
-  assert.ok(glSrc.includes('Gs.chartId === 0 || Gs.chartId === 1 || Gs.chartId === 3 || Gs.chartId === 4'), 'canTentChart includes projdisc (3) and lambert (4)');
-  assert.ok(glSrc.replace(/\s+/g, ' ').includes('globe ? globeSheetRadius(th * tentT) : Gs.chartId === 3 ? 1.35 : (Gs.chartId === 2 || Gs.chartId === 4 ? 2.5 : 2.0)'), 'only the globe narrows its sheet to the turn');
+  assert.ok(glSrc.includes('const canTentChart = !sheet || peircePanDelta < 0.25;') && glSrc.includes('sheet = isSheetChart(Gs.chartId);'), 'every chart that is no sheet takes the two passes, projdisc (3) and lambert (4) too');
+  assert.ok(glSrc.replace(/\s+/g, ' ').includes('globe ? globeSheetRadius(th * tentT) : Gs.chartId === 3 ? 1.35 : (sheet || Gs.chartId === 4 ? 2.5 : 2.0)'), 'only the globe narrows its sheet to the turn');
 });

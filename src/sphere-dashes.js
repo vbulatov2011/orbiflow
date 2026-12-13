@@ -327,8 +327,10 @@ export function traceSphereProjectedDashes(path, circles, G, zCut, spec, project
 /**
  * Slice a Peirce-lifted great circle into exact S^2-angle dash polylines in Peirce (u, v) coordinates.
  * Works identically regardless of which branch-point start vertex `peirceLiftCurve` picked.
+ * `near(from, q)`: the copy of the ball's point q nearest to a place of the sheet. Peirce's own by default; with
+ * sheetNear of Lee's triangle or of Mercator's strip, and a line that sheetLift carried onto it, the same cut for them.
  */
-export function sliceLiftedPeirceDashes(lifted, circle, spec) {
+export function sliceLiftedPeirceDashes(lifted, circle, spec, near = peirceLiftNext) {
   if (!lifted || !lifted.pts || lifted.pts.length < 2 || !lifted.s2 || !spec) return null;
   const frame = circleFrame(circle, null);
   if (!frame) return null;
@@ -402,7 +404,7 @@ export function sliceLiftedPeirceDashes(lifted, circle, spec) {
       else if (tA >= 1 - 1e-6) { x0 = ub; y0 = vb; }
       else {
         const c0 = Math.cos(ang0), s0 = Math.sin(ang0);
-        const z0 = peirceLiftNext([ua + tA * du, va + tA * dv], norm3([
+        const z0 = near([ua + tA * du, va + tA * dv], norm3([
           c0 * e1[0] + s0 * e2[0],
           c0 * e1[1] + s0 * e2[1],
           c0 * e1[2] + s0 * e2[2],
@@ -413,7 +415,7 @@ export function sliceLiftedPeirceDashes(lifted, circle, spec) {
       else if (tB >= 1 - 1e-6) { x1 = ub; y1 = vb; }
       else {
         const c1 = Math.cos(ang1), s1 = Math.sin(ang1);
-        const z1 = peirceLiftNext([ua + tB * du, va + tB * dv], norm3([
+        const z1 = near([ua + tB * du, va + tB * dv], norm3([
           c1 * e1[0] + s1 * e2[0],
           c1 * e1[1] + s1 * e2[1],
           c1 * e1[2] + s1 * e2[2],
@@ -456,7 +458,8 @@ export function sliceLiftedPeirceDashes(lifted, circle, spec) {
 }
 
 /**
- * Stamp sliced Peirce dashes across visible tiles onto `path`.
+ * Stamp sliced Peirce dashes across visible tiles onto `path`. A tile is a copy of the ball as sheetCopies gives it,
+ * { s, u, v, even } (what is at Z of the first copy is at s Z + [u, v] of this one), or Peirce's own { m, n, even }.
  */
 export function stampPeirceDashes(path, dashed, tiles, G, tileBBoxVisibleFn) {
   if (!dashed || !dashed.polylines || !dashed.polylines.length) return false;
@@ -467,9 +470,9 @@ export function stampPeirceDashes(path, dashed, tiles, G, tileBBoxVisibleFn) {
     const tile = tiles[ti];
     if (evenOnly && !tile.even) continue;
     if (tileBBoxVisibleFn && !tileBBoxVisibleFn(bbox, tile, G, 16)) continue;
-    const mu = tile.m * PEIRCE_TILE;
-    const nv = tile.n * PEIRCE_TILE;
-    const s = tile.even ? 1 : -1;
+    const mu = tile.u !== undefined ? tile.u : tile.m * PEIRCE_TILE;
+    const nv = tile.v !== undefined ? tile.v : tile.n * PEIRCE_TILE;
+    const s = tile.s !== undefined ? tile.s : tile.even ? 1 : -1;
     const tx = cx + S * (mu + ox);
     const ty = cy - S * (nv + oy);
     const sS = s * S;

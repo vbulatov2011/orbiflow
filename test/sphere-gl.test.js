@@ -279,14 +279,15 @@ test('sphere-gl: the flat sphere charts\' one pass takes the soft end too: weigh
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
   const fs = src.slice(src.indexOf('const SPHERE_CHART_BLUR_FS'), src.indexOf('// ---- WebGL2 Spherical Cubemap Pass Factory'));
-  assert.ok(fs.includes('uniform float uSoft;'));
-  assert.ok(fs.includes('float invT = (1.0 + uSoft) / float(uTaps);'), 'the moments lie over 1 + uSoft steps');
-  assert.ok(fs.includes('return uSoft > 1e-4 ? clamp(min(u, 1.0 + uSoft - u) / uSoft, 0.0, 1.0) : 1.0;'), 'weighed by the exposure\'s shape');
-  // every chart's loop: the stereographic, Peirce's, and the two discs (one loop for both)
-  assert.equal(fs.split('for (int j = 0; j < ${SPHERE_CHART_MAX_TAPS}; j++) {').length - 1, 3);
-  assert.equal(fs.split('float w = shutW(u);').length - 1, 3);
-  assert.equal(fs.split('acc += w * sampleSphere(uViewT * pRot);').length - 1, 3);
-  assert.equal(fs.split('wSum += w;').length - 1, 3);
+  assert.equal(fs.split('uniform float uSoft;').length - 1, 2);
+  assert.equal(fs.split('float invT = (1.0 + uSoft) / float(uTaps);').length - 1, 2, 'the moments lie over 1 + uSoft steps, in both shaders');
+  assert.equal(fs.split('return uSoft > 1e-4 ? clamp(min(u, 1.0 + uSoft - u) / uSoft, 0.0, 1.0) : 1.0;').length - 1, 2, 'weighed by the exposure\'s shape');
+  // every chart's loop: the stereographic, Peirce's, the two discs (one loop for both), and the sheets of Lee and
+  // Mercator (one for both, in a shader of their own: his note of Sat 12 Dec 2026, 21:42)
+  assert.equal(fs.split('for (int j = 0; j < ${SPHERE_CHART_MAX_TAPS}; j++) {').length - 1, 4);
+  assert.equal(fs.split('float w = shutW(u);').length - 1, 4);
+  assert.equal(fs.split('acc += w * sampleSphere(uViewT * pRot);').length - 1, 4);
+  assert.equal(fs.split('wSum += w;').length - 1, 4);
   assert.ok(!/for \(int j = 0; j < 12; j\+\+\)/.test(fs), 'no loop is left that stops at twelve');
   assert.ok(src.includes('chooseChartBlurTaps(chartTravel, { lowTier, soft: softNow }).taps'));
 });

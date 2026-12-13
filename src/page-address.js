@@ -5,7 +5,7 @@ import { build, layoutToken } from './figure.js';
 import { chartOf } from './chart.js';
 import { sphereChartOf, sphereSubtype } from './sphere-chart.js';
 import { euclidSubtype, defaultRiemannView, clampLpPanY } from './euclid-chart.js';
-import { mat3ToQuat, quatToMat3, fine } from './sphere.js';
+import { mat3ToQuat, quatToMat3, fine, homeTokenSphere } from './sphere.js';
 import { JETS_VISCOSITY } from './viscosity.js';
 import { readScrollFrame } from './scroll-frame.js';
 import { takesTc } from './motifs.js';
@@ -122,8 +122,9 @@ export function fullAddress(state) {
   if (print.kind === 'waves' && waveInks === 'own') parts.push('inks=own');
   if (print.scrollFrame) parts.push('sf=' + print.scrollFrame.map(t => +t.toFixed(10)).join('_'));
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
-  const v = viewToken(m);
-  if (v && !sameView(v, f.v, m.kind)) parts.push('v=' + v);
+  // (a ball opens on Lee's triangle and on Mercator's strip as it stands there, not as the globe opens)
+  const v = viewToken(m), home = m.kind === 'S' && m.st.stand && m.st.stand !== 'ball' ? homeTokenSphere(m.st) : f.v;
+  if (v && !sameView(v, home, m.kind)) parts.push('v=' + v);
   // (what those two charts have besides the surface's view)
   const ball = m.kind === 'E' && activeEuclidChart === 'riemann' ? ballToken(riemannView, euclidSubtype(m) || 'wallpaper') : '';
   if (ball) parts.push('ball=' + ball);

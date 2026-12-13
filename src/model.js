@@ -35,7 +35,7 @@ import {
 } from './euclidean.js';
 import {
   sphereKey, defaultSphere, featuresSphere, piecesSphere,
-  panSphere, stepSphere, recentreSphere, viewTokenSphere, applyViewSphere,
+  panSphere, stepSphere, recentreSphere, standSphere, viewTokenSphere, applyViewSphere,
 } from './sphere.js';
 import { badSpec, defaultBad, featuresBad, piecesBad, badDiagram } from './bad.js';
 
@@ -791,6 +791,8 @@ export function decode(text) {
     const m = makeModel(sig);
     if (m.kind === 'B') return m;
     if (m.kind === 'S') {
+      // (two of its charts have a stand of their own: the view an address gives is told from there)
+      standSphere(m.st, (q.get('chart') || '').trim().toLowerCase());
       if (q.get('v')) applyView(m, q.get('v'));
       return m;
     }

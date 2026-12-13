@@ -1,7 +1,7 @@
 // fidelity-math.js — Pure GLSL shader sources, CPU pixel/ghosting analysis, and camera motion math.
 
 import { chartGeom, projectInto, unproject } from './chart.js';
-import { sphereChartGeom, isSphereDiscChart, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { sphereChartGeom, isSphereDiscChart, isSheetChart, sheetStep } from './sphere-chart.js';
 import { euclidChartGeom } from './euclid-chart.js';
 import { ringOuterPx } from './euclidean.js';
 import { apply } from './hyp.js';
@@ -504,10 +504,8 @@ export function computeCameraFidelityMotion({
   } else if (kind === 'S') {
     const Gs = sphereChartGeom(chart, safeW, safeH, peircePan, safeZoom);
     let panDx = 0, panDy = 0, rotPx = 0;
-    if (chart === 'peirce' && peircePan && prevPeircePan) {
-      let dux = peircePan[0] - prevPeircePan[0], duy = peircePan[1] - prevPeircePan[1];
-      if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
-      if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+    if (isSheetChart(chart) && peircePan && prevPeircePan) {
+      const [dux, duy] = sheetStep(chart, prevPeircePan, peircePan);
       panDx = dux * Gs.S; panDy = -duy * Gs.S;
     }
     if (sphereView && prevSphereView) {
@@ -516,7 +514,7 @@ export function computeCameraFidelityMotion({
         ? (Gs.S / Math.max(0.25, 1 + step.pz))
         : Gs.chartId === 3
           ? (Gs.Rpx / Math.max(0.25, 1 + step.pz))
-          : (Gs.chartId === 2 || Gs.chartId === 4)
+          : (Gs.chartId === 4 || isSheetChart(chart))
             ? Gs.originScale
             : Gs.Rpx;
       dx = panDx + step.px * s; dy = panDy - step.py * s; rotRad = step.rotRad; rotPx = step.ang * effRpx;

@@ -1,7 +1,7 @@
 // disc-paint-sphere.js — Bad ('B') orbifold holonomy obstruction diagram and Spherical ('S')
 // globe / stereographic / Peirce 2D canvas painting extracted from disc.js.
 
-import { s2ToPeirce, peirceVisibleTiles, peirceConformalScale, PEIRCE_K, PEIRCE_TILE } from './sphere-chart.js';
+import { sheetOf, sheetCopies, onKnot } from './sphere-chart.js';
 import { createSphereDrawer, xform3, xformMat3, norm3, sampleArcS2, forEachSphereKagomePatch, paintSphereMarksFlush, drawSphereDiscRim, projectSphereCompat } from './sphere-draw.js';
 import { markRadius, marked, isRingOrder, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { sphereMarkAxes, appendSphereMark, globeMarkRadius } from './sphere-marks.js';
@@ -231,20 +231,21 @@ export function createSpherePainter() {
         recordSphereMark(markStats, null, null, c, ord, px, py, r, sphereMarkAxes(G, T, p));
       }
     } else {
-      const markTiles = peirceVisibleTiles(G, 1.2 * PEIRCE_K);
+      const sheet = sheetOf(G.chartId), markTiles = sheetCopies(G, sheet.reach);
       for (const c of refSc.cones) {
         if (!c.p) continue;
         const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
-        s2ToPeirce(p, _pq);
+        const onBranch = onKnot(G.chartId, p, 1e-5);
+        if (onBranch && !sheet.half) continue;             // (an end of Mercator's strip)
+        sheet.fromBall(p, _pq);
         const u0 = _pq[0], v0 = _pq[1];
-        const r = Math.max(1.8, Math.min(9.5, markRadius(G.S * peirceConformalScale(p) * 0.72, MARK_UNIT)));
+        const r = Math.max(1.8, Math.min(9.5, markRadius(G.S * sheet.scaleAt(p) * 0.72, MARK_UNIT)));
         const ord = ordsS ? ordsS[c.f] : (c.order || 0);
-        const onBranch = Math.abs(p[2]) < 1e-4 && (Math.abs(Math.abs(p[0]) - 1) < 1e-4 || Math.abs(Math.abs(p[1]) - 1) < 1e-4);
         for (let ti = 0; ti < markTiles.length; ti++) {
           const tile = markTiles[ti];
           if (onBranch && !tile.even) continue;
-          const s = tile.even ? 1 : -1;
-          const px = G.cx + G.S * (tile.m * PEIRCE_TILE + s * u0 + G.ox), py = G.cy - G.S * (tile.n * PEIRCE_TILE + s * v0 + G.oy);
+          const s = tile.s;
+          const px = G.cx + G.S * (tile.u + s * u0 + G.ox), py = G.cy - G.S * (tile.v + s * v0 + G.oy);
           if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
           recordSphereMark(markStats, null, null, c, ord, px, py, r, null);
         }
@@ -353,17 +354,17 @@ export function createSpherePainter() {
         if (best) drawNamePill(ctx, text, best[0], best[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
       }
     } else {
-      const markTiles = peirceVisibleTiles(G, 1.2 * PEIRCE_K);
+      const sheet = sheetOf(G.chartId), markTiles = sheetCopies(G, sheet.reach);
       const bestPerF = new Array(nS).fill(null);
       const bestD2 = new Float64Array(nS).fill(Infinity);
       for (const c of refSc.cones || []) {
         if (c.f < 0 || c.f >= nS || !o.names[c.f] || !c.p) continue;
         const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
-        s2ToPeirce(p, _pq);
+        sheet.fromBall(p, _pq);
         const u0 = _pq[0], v0 = _pq[1];
         for (let ti = 0; ti < markTiles.length; ti++) {
-          const tile = markTiles[ti], s = tile.even ? 1 : -1;
-          const px = G.cx + G.S * (tile.m * PEIRCE_TILE + s * u0 + G.ox), py = G.cy - G.S * (tile.n * PEIRCE_TILE + s * v0 + G.oy);
+          const tile = markTiles[ti], s = tile.s;
+          const px = G.cx + G.S * (tile.u + s * u0 + G.ox), py = G.cy - G.S * (tile.v + s * v0 + G.oy);
           if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
           const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
           if (d2 < bestD2[c.f]) { bestD2[c.f] = d2; bestPerF[c.f] = [px, py]; }

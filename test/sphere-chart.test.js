@@ -51,15 +51,17 @@ const norm3 = (v) => {
 const sdist = (a, b) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2));
 
 test('SPHERE_CHARTS, SPHERE_CENTRO_CHARTS, SPHERE_NONCENTRO_CHARTS, normSphereChart, and sphereChartOf parse URL parameters with subtype validation', () => {
-  assert.deepEqual(SPHERE_CENTRO_CHARTS, ['globe', 'stereo', 'peirce', 'projdisc']);
-  assert.deepEqual(SPHERE_NONCENTRO_CHARTS, ['globe', 'stereo', 'peirce', 'lambert']);
-  assert.deepEqual(SPHERE_CHARTS, ['globe', 'stereo', 'peirce', 'projdisc', 'lambert']);
-  assert.deepEqual(SPHERE_CHART_IDS, { globe: 0, stereo: 1, peirce: 2, projdisc: 3, lambert: 4 });
+  assert.deepEqual(SPHERE_CENTRO_CHARTS, ['globe', 'stereo', 'peirce', 'lee', 'mercator', 'projdisc']);
+  assert.deepEqual(SPHERE_NONCENTRO_CHARTS, ['globe', 'stereo', 'peirce', 'lee', 'mercator', 'lambert']);
+  assert.deepEqual(SPHERE_CHARTS, ['globe', 'stereo', 'peirce', 'lee', 'mercator', 'projdisc', 'lambert']);
+  assert.deepEqual(SPHERE_CHART_IDS, { globe: 0, stereo: 1, peirce: 2, projdisc: 3, lambert: 4, lee: 5, mercator: 6 });
   assert.equal(SPHERE_CHART_NAMES.globe, '3D globe');
   assert.equal(SPHERE_CHART_NAMES.stereo, 'Stereographic');
   assert.equal(SPHERE_CHART_NAMES.peirce, 'Peirce quincuncial');
   assert.equal(SPHERE_CHART_NAMES.projdisc, 'Projective disc');
   assert.equal(SPHERE_CHART_NAMES.lambert, 'Equal-area disc');
+  assert.equal(SPHERE_CHART_NAMES.lee, 'Lee tetrahedral');
+  assert.equal(SPHERE_CHART_NAMES.mercator, 'Mercator');
   assert.equal(defaultSphereChart(), 'globe');
   assert.equal(isSphereDiscChart('globe'), true);
   assert.equal(isSphereDiscChart('projdisc'), true);

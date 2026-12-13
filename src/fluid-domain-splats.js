@@ -5,7 +5,7 @@
 import { I3, ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, fromDisc, dist, tidy } from './hyp.js';
 import { geometry, applyColorSwap } from './tree.js';
 import { permCode, untwistRgb } from './color-sym.js';
-import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';
+import { sheetStep, sphereScaleAt } from './sphere-chart.js';
 import { scaleAt as chartScaleAt } from './chart.js';
 import { computeBrushNormalization } from './fluid-quality.js';
 import { euclidScaleAt, EUCLID_RING_COPIES } from './euclid-chart.js';
@@ -295,6 +295,7 @@ export function picToDomMatrix(model, domain) {
       kind: 'S',
       view: model.st.view.slice(),
       peircePan: model.st.peircePan ? model.st.peircePan.slice() : [0, 0],
+      sheet: model.st.stand === 'lee' || model.st.stand === 'mercator' ? model.st.stand : 'peirce',
     };
   }
   if (domain.kind === 'E') {
@@ -349,14 +350,11 @@ function travelS(A, B, lim) {
   return t;
 }
 
-function peircePanStep(nowPan, wasPan, maxPanD, travel) {
+function peircePanStep(nowPan, wasPan, maxPanD, travel, sheet = 'peirce') {
   let panBefore = wasPan ? wasPan.slice() : [0, 0];
   let bestTravel = travel;
   if (nowPan && wasPan) {
-    let dux = wasPan[0] - nowPan[0];
-    let duy = wasPan[1] - nowPan[1];
-    if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
-    if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+    const [dux, duy] = sheetStep(sheet, nowPan, wasPan);
     const panD = Math.hypot(dux, duy);
     if (maxPanD > 0 && panD > maxPanD) return null;
     panBefore = [nowPan[0] + dux, nowPan[1] + duy];
@@ -415,7 +413,7 @@ export function picToDomBefore(now, was, domain = null) {
     if (!now.view || !was.view) return null;
     const travel = travelS(now.view, was.view, 0.72);
     if (travel < 0) return null;
-    const pan = peircePanStep(now.peircePan, was.peircePan, 1.4, travel);
+    const pan = peircePanStep(now.peircePan, was.peircePan, 1.4, travel, now.sheet);
     if (!pan) return null;
     return { kind: 'S', view: was.view, peircePan: pan.panBefore, travel: pan.travel };
   }
@@ -532,7 +530,7 @@ export function picToDomBeforeExact(now, was, exactStepMat, domain = null) {
     for (let i = 0; i < 9; i++) if (!Number.isFinite(viewBefore[i])) return null;
     const travel = travelS(now.view, viewBefore, Infinity);
     if (travel < 0) return null;
-    const pan = peircePanStep(now.peircePan, peircePanSrc, 0, travel);
+    const pan = peircePanStep(now.peircePan, peircePanSrc, 0, travel, now.sheet);
     return { kind: 'S', view: viewBefore.slice(), peircePan: pan.panBefore, travel: pan.travel };
   }
   return null;
