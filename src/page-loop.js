@@ -7,7 +7,7 @@ import { encode, cutsOf, badDiagram, sigText } from './model.js';
 import { scene, ribOf, protoStats as sceneStats } from './pattern.js';
 import { rippleStep } from './prints.js';
 import { weave } from './weave.js';
-import { commasEuclid, commasSphere, CORNER_SIZE, usesRimsFor } from './commas.js';
+import { fixedEuclidFigures, commasSphere, CORNER_SIZE, usesRimsFor } from './commas.js';
 import { pose, capOf, retarget, mix } from './figure.js';
 import { PEIRCE_TILE, PEIRCE_PERIOD, isSphereDiscChart } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
@@ -953,7 +953,7 @@ export function createPageLoop(deps) {
       setSc(emptySc);
       raw = emptySc;
       frames = [];
-      euclidCommas = (m.kind === 'E' && m.euclid && figured(print.kind)) ? commasEuclid(m.st, styleOf()) : null;
+      euclidCommas = (m.kind === 'E' && m.euclid && figured(print.kind)) ? fixedEuclidFigures(m.st, styleOf()) : null;
       onlyLinesUsed = false;
       sceneR = 0;
       setScStale(true);
