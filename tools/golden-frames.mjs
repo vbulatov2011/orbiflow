@@ -229,15 +229,17 @@ const fileOf = (dir, id) => path.join(dir, `${id}.json`);
 const stillOf = (dir, id, frame, pane, tag = '') => path.join(dir, 'stills', id, `${tag}f${String(frame).padStart(3, '0')}-${pane}.png`);
 const panesOf = (rec) => (rec.panes.table[0] || []).map(([id, w, h]) => `${id} ${w}×${h}`).join(', ') || 'no pane';
 
-/** The records of a folder, by their cells' names. */
+/** The records of a folder, by their cells' names, in the order they were asked for (the folder's own list), then by name. */
 function readRecords(dir) {
-  const out = new Map();
+  const got = new Map(), out = new Map();
   if (!fs.existsSync(dir)) stop(2, `no such folder: ${dir}`);
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
-    let j = null;
-    try { j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { /* not a record */ }
-    if (j && j.golden === GOLD.RECORD_VERSION && j.id && typeof j.light === 'string') out.set(j.id, j);
+  const read = (f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } };
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json') && !x.startsWith('_')).sort()) {
+    const j = read(f);
+    if (j && j.golden === GOLD.RECORD_VERSION && j.id && typeof j.light === 'string') got.set(j.id, j);
   }
+  for (const c of (read('_record.json') || {}).cells || []) if (got.has(c.id)) out.set(c.id, got.get(c.id));
+  for (const [id, j] of got) if (!out.has(id)) out.set(id, j);
   return out;
 }
 

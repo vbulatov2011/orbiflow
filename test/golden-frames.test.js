@@ -150,6 +150,9 @@ test('a cell has a name a shell takes, which says its address', () => {
   assert.equal(hashOf({ sig: 'x', motion: 'rest' }), 'k=x');
   assert.equal(cellOf('x-any-any-rest').hash, 'k=x');
   assert.equal(hashOf({ sig: '3333', chart: 'uhp', print: 'scrolls', motion: 'slider' }), 'k=3333&chart=uhp&print=scrolls');
+  // Play does not start while the scissors are on, and ∗2222 opens with them on
+  for (const m of ['play', 'play1', 'play16']) assert.equal(hashOf({ sig: '*2222', chart: 'riemann', print: 'scrolls', motion: m }), 'k=*2222&chart=riemann&print=scrolls&dec=0');
+  assert.equal(cellOf('star2222-riemann-scrolls-play1').hash, 'k=*2222&chart=riemann&print=scrolls&dec=0');
   assert.throws(() => cellOf('3333-disc-chain'), /no such cell/);
   assert.throws(() => cellOf('3333-disc-chain-wobble'), /no such motion in 3333-disc-chain-wobble: wobble/);
   assert.throws(() => cellOf('33*3-disc-chain-rest'), /no such cell/);
@@ -158,15 +161,15 @@ test('a cell has a name a shell takes, which says its address', () => {
   assert.ok(HIS_VIEWS.every((v) => v.his && cellOf(v.id).hash === v.hash));
 });
 
-/** What the page said of the six surfaces on Sun 13 Dec 2026 (tools/golden-frames.mjs --list, at b4da6ea). */
+/** What the page said of the six surfaces on Sun 13 Dec 2026 (the _plan.json of a record of build b4da6ea, on the M5). */
 const PLAN = {
   prints: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'],
   surfaces: [
     { role: 'hyperbolic', sig: '3333', chart: 'disc', charts: ['disc', 'uhp', 'klein'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 2 },
     { role: 'wallpaper', sig: '632', chart: 'plane', charts: ['plane', 'proj', 'riemann'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
-    { role: 'sphere', sig: '*532', chart: 'globe', charts: ['globe', 'stereo', 'peirce', 'lambert'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
-    { role: 'frieze', sig: '22i', chart: 'ring', charts: ['ring', 'plane'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
-    { role: 'rosette', sig: '5.', chart: 'plane', charts: ['plane', 'logpolar', 'riemann'], offers: ['jets', 'scrolls', 'drops', 'clocks'], sliders: 0 },
+    { role: 'sphere', sig: '*532', chart: 'globe', charts: ['globe', 'stereo', 'peirce', 'projdisc'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
+    { role: 'frieze', sig: '22i', chart: 'plane', charts: ['plane', 'ring'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
+    { role: 'rosette', sig: '5.', chart: 'plane', charts: ['plane', 'logpolar', 'riemann'], offers: ['jets', 'scrolls', 'drops', 'waves', 'clocks'], sliders: 0 },
     { role: 'cusp', sig: '23i', chart: 'disc', charts: ['disc', 'uhp', 'klein'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
   ],
 };
@@ -192,6 +195,14 @@ test('the sample: every listed print on three kinds of surface, each motion on e
   }
   // the zoom through a change of painter: Voronoi on the hyperbolic surface, in the disc
   assert.ok(cells.some((c) => c.id === '3333-disc-chain-zoom'));
+  // as the tool listed them on the M5 that day
+  assert.deepEqual(cells.filter((c) => !c.his).map((c) => c.id).join(' '), [
+    '3333-uhp-jets-play 632-plane-jets-rest star532-stereo-jets-zoom 3333-disc-chain-zoom 632-proj-chain-drag star532-globe-chain-rest',
+    '3333-uhp-scrolls-slider 632-plane-scrolls-play star532-stereo-scrolls-drag 3333-disc-drops-rest 632-proj-drops-zoom star532-globe-drops-play',
+    '3333-uhp-weave-drag 632-plane-weave-rest star532-stereo-weave-zoom 3333-disc-pebbles-play 632-proj-pebbles-drag star532-globe-pebbles-rest',
+    '3333-uhp-waves-zoom 632-plane-waves-play star532-stereo-waves-drag 3333-disc-clocks-slider 632-proj-clocks-zoom star532-globe-clocks-play',
+    '22i-plane-scrolls-drag 22i-ring-jets-play 5dot-plane-scrolls-zoom 5dot-logpolar-waves-rest 23i-uhp-chain-drag 23i-disc-pebbles-zoom',
+  ].join(' '));
   // two cells each on the frieze, the rosette and the cusp, in prints they offer
   for (const s of PLAN.surfaces.slice(3)) {
     const mine = by((c) => c.sig === s.sig && !c.his);
@@ -214,8 +225,8 @@ test('the sample: every listed print on three kinds of surface, each motion on e
 test('the full set: every print a surface offers, in two charts, under every motion it has', () => {
   const cells = fullOf(PLAN);
   assert.equal(new Set(cells.map((c) => c.id)).size, cells.length);
-  // 3333: 8 prints, 2 charts, 5 motions; 632, ∗532, 22i, 23i: 8, 2, 4; the rosette: 4, 2, 4; and his six
-  assert.equal(cells.length, 80 + 4 * 64 + 32 + 6);
+  // 3333: 8 prints, 2 charts, 5 motions; 632, ∗532, 22i, 23i: 8, 2, 4; the rosette: 5, 2, 4; and his six
+  assert.equal(cells.length, 80 + 4 * 64 + 40 + 6);
   assert.ok(sampleOf(PLAN).every((c) => c.his || cells.some((d) => d.id === c.id)), 'the sample is part of it');
 });
 

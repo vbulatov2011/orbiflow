@@ -193,9 +193,12 @@ export function cellOf(id) {
 }
 const withId = (c) => ({ ...c, id: cellId(c), hash: hashOf(c) });
 
-/** The address a cell opens: its surface, and its chart and its print where it names them. */
-export function hashOf({ sig, chart = 'any', print = 'any' }) {
-  return [`k=${sig}`, ...(chart !== 'any' ? [`chart=${chart}`] : []), ...(print !== 'any' ? [`print=${print}`] : [])].join('&');
+/**
+ * The address a cell opens: its surface, and its chart and its print where it names them. Under Play the scissors are
+ * off: Play does not start while they are on, and a surface that has a cut of its own opens with them on (∗2222).
+ */
+export function hashOf({ sig, chart = 'any', print = 'any', motion = '' }) {
+  return [`k=${sig}`, ...(chart !== 'any' ? [`chart=${chart}`] : []), ...(print !== 'any' ? [`print=${print}`] : []), ...(/^play/.test(motion) ? ['dec=0'] : [])].join('&');
 }
 
 /**
