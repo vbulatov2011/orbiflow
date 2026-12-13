@@ -162,6 +162,16 @@ try {
     if (control.exposed || shown.steps !== control.steps || Math.abs(shown.step - control.step) > 0.05 || Math.abs(shown.pose - control.pose) > 1e-8 ||
         shown.width !== control.width || shown.height !== control.height) throw Error('Unmatched control for ' + hash);
     console.log(dev.id, hash, JSON.stringify({ ...shown, control: control.grade, retained: shown.detail / control.detail }));
+    if (args.includes('--check') && jets.includes(hash)) {
+      const direct = shown.turnPx <= 6;
+      // Check what was actually drawn. An unchanged Play path and a
+      // matching dye clock are necessary to interpret the detail ratio.
+      if (shown.exposed !== 6 || !(shown.dye > 0) || shown.dye !== control.dye ||
+          shown.blurPasses !== (direct ? 1 : 2) || !(shown.samples <= (direct ? 8 : 19)) ||
+          !(shown.effectiveTaps >= shown.turnPx / (direct ? 0.75 : 1))) {
+        throw Error('Unexpected globe shutter or dye resolution for ' + hash);
+      }
+    }
     if (args.includes('--check') && figures.includes(hash)) {
       const direct = shown.print === 'chain', active = shown.turnPx >= (direct ? 0.75 : 1.5);
       if (shown.exposed !== (active ? 6 : 0)) throw Error('Unexpected shutter state for ' + hash);
