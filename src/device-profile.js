@@ -3,8 +3,9 @@
 // His words, Sun 13 Dec 2026: "The 706 places to decide how to draw frame is too much. It needs to be centralized, and
 // the contexting needs to be reduced significantly." This module is the device's part of that (the board's request
 // p-2aaa7589-1213-1046-r7, its second step: "one device profile, made once and handed to all"). It reads the browser
-// and the graphics card and says what it found. It decides nothing about a frame: no size, no count and no tier is
-// chosen here.
+// and the graphics card and says what it found: two flags, the card's class, and with the class the tiers its governor
+// may move between (classifyGpu's profile carries them, as it did in src/governor.js: where a class starts, its floor,
+// its two ceilings, whether it is locked). Nothing else about a frame is decided here: no size and no count.
 //
 // WHAT IS HERE
 //   detectDevice()                  the fluid's detector, as src/fluid-gl-programs.js had it
@@ -35,6 +36,24 @@
 // And one more of form: the fluid's hands on what `matches` gave it, the governor's makes a boolean of it.
 // (The page hands the governor the fluid's "phone" and "touch" where they are true, and the governor asks its own
 // detector for the rest: createGovernor, and src/page-fidelity.js. That mix is the governor's own and stays there.)
+//
+// WHEN EACH ENGINE ASKS, AND OF WHAT. A named form below says what an engine's spelling says only of a view whose
+// flags and class are that engine's own: read at the moment it reads them today, of the window and of the GL context
+// it asks today. Nothing in this module makes that so, and the record of deviceProfile() is of one moment and one
+// context. A view made at another moment or of another context is another device:
+//   The fluid (src/fluid-gl.js) asks its detector once, when the engine is made, and never again: a window made
+//   narrower than 500 px later leaves it what it was. It classifies of its own GL context ("high-performance") when
+//   that context is made, and again when it comes back. Until then it holds two names that no context gave: the class
+//   it goes by is the one handed to it at its making, or else mobile_mid for touch and desktop_high for none; the
+//   class "of the context" is desktop_high. A class handed to it at its making stays (the context's own is still
+//   read, under the second name), and a render or a step may name a class of its own for that one call: tests do.
+//   The Surface (src/gl3.js) asks the governor's detector when it is made, of its own context, and says desktop_high
+//   where it has no context (the record says mobile_mid for a touch device there).
+//   The governor (createGovernor, src/page-fidelity.js) is handed the fluid's two flags where they are true, asks its
+//   own detector for the rest, and classifies again when a context comes late and while a touch lasts.
+//   src/disc.js asks, by the fluid's rule written out again, at every draw of the globe.
+// So step 0 of the levers' wave hands no engine the record. Each engine makes its views itself (deviceView, below),
+// from the flags and the class names it holds, at the moment it holds them: in the fluid three names, which stay three.
 //
 // THE FORMS THE ENGINES SPELL OUT. Counted at df5c945 (Sun 13 Dec 2026) by parsing every module of src/. A place is a
 // run of questions about the device (the phone flag, the touch flag, a class set against one of its five names) joined
@@ -71,14 +90,18 @@
 //   lockDrsTier0              nobody reads it. src/page-loop.js spells it out from two class names: it is highClass
 //   powerVrD (of the record)  POWERVR_D_RE.test(renderer): 2 places more (src/fluid-gl.js, resolveMaxRenderArea)
 //
-// ASKED AGAIN, THROUGH NEITHER DETECTOR. Ten more places read the browser themselves: one by the fluid's rule written
-// out again, the others by seven rules more. They are other modules' and were not moved. `signals` in the record has
-// what the first four lines of them read:
+// ASKED AGAIN, THROUGH NEITHER DETECTOR. Thirteen more places read the browser themselves: one by the fluid's rule
+// written out again, one by the governor's rule for an iPad's name written again, the others by eight rules more.
+// They are other modules' and were not moved. `signals` in the record has what the first four lines of them read:
 //   isPhoneS (src/disc.js, the globe's draw)          a phone, by the fluid's rule written out again
 //   D.warmSphereMarks (src/disc.js)                   a phone, by the window alone (500 px or less). It warms what the
 //                                                     line above draws: on a desk with a window that narrow the marks
 //                                                     are warmed at a phone's size and drawn at a desk's
 //   areaMost (src/waves-gl.js), ensure (src/unfoldview.js)     a coarse pointer
+//   touchy (src/page-ui-input.js, the signature pad)  a coarse pointer, asked again at every use: the query is kept,
+//                                                     and its answer follows a mouse that is attached later
+//   shortSide (src/page.js)                           a coarse pointer inside a layout query: a wide and short touch
+//                                                     screen (640 px wide or more, 5 to 4 or wider, 560 px high or less)
 //   isTabletGl (src/fluid-loop.js)                    a tablet: no phone, and a coarse pointer or more than one
 //                                                     touch point
 //   isTouchDevice (src/chain-gl.js), defaultIsTouch (src/domain-gl.js)   touch: a coarse pointer, or touch points
@@ -87,10 +110,15 @@
 //   isMobileFidelityDevice (src/page-fidelity.js)     "mobile": the fluid's flags, or the governor's, or the name
 //   collectDeviceInfo (src/skip-log-format.js)        the telemetry's own phone, tablet or desktop: by the name, and
 //                                                     a touch screen under 600 px
+//   defaultMaxClockHz (src/vsync.js)                  an iPhone or an iPad, by its name: "iPad", "iPhone" or "iPod", or
+//                                                     a Mac's name with more than one touch point. It is the governor's
+//                                                     rule for an iPad written again, and not word for word: the case
+//                                                     counts there, and "iPad" inside a longer word is an iPad to it
 // The texture limit is read in five places besides (src/fluid-gl.js, src/fluid-sphere-gl.js, src/sphere-gl.js,
 // src/domain-gl.js, the zipper's renderer), and the renderer's name belongs to a GL context: on a machine with two
 // graphics cards the fluid's context ("high-performance") and the Surface's may name different ones. Which browser
-// this is, is another question, asked in src/rhythm.js, src/vsync.js, src/page-meter.js and src/vendor/motion.
+// this is (WebKit or not, Android or not), is another question, asked in src/rhythm.js, src/vsync.js,
+// src/page-meter.js and src/vendor/motion.
 
 const APPLE_M_RE = /Apple M\d/i;
 const APPLE_GPU_RE = /^Apple GPU$/i;

@@ -15,6 +15,15 @@
 // wrong, were run through this file: a limit moved by one, a rule of one detector put into the other, a class's tiers,
 // a global read when the module loads, a named form, the record not frozen, a count of the table. Every one failed it,
 // and each of the twelve tests below failed on three of them or more. A copy with nothing wrong passed before and after.
+//
+// That was not every rule. The reviewer of that day spoiled the rules by name (an alternative of an expression, a word
+// boundary, the case, a `||` for a `??`) and nine of his copies passed, because no name and no browser of the matrix
+// stood on the far side of them. The matrix was widened for it the same day: browsers whose name holds "iPad" in
+// capitals, inside a longer word, at the head of one and at the end of one, and a Mac's name in capitals; screens of
+// no size, and with one side of none; names of cards on both sides of every alternative (MORE_NAMES, each with the
+// rule it falls under said by hand); browsers that are less than a browser in six ways more; and where both throw,
+// the same words. Then 56 copies spoiled in those ways were run through: 55 fail, and the one that passes changes
+// nothing (the integrated card's rule without "UHD", which its "HD" matches anyway).
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -147,9 +156,16 @@ const BROWSERS = [
   { id: 'an Android phone', ua: UA.android, touchPoints: 5, ipad: false },
   { id: 'a desktop', ua: UA.desktop, touchPoints: 0, ipad: false },
   { id: 'a desktop with a touch screen', ua: UA.desktop, touchPoints: 10, ipad: false },
+  // On both sides of the governor's two rules for the name: the case, and the word's two ends.
+  { id: 'an iPad named in capitals', ua: UA.ipad.replace('(iPad;', '(IPAD;'), touchPoints: 5, ipad: true },
+  { id: 'an iPad under a Mac\'s name in capitals (5 touch points)', ua: UA.mac.toUpperCase(), touchPoints: 5, ipad: true },
+  { id: 'a phone whose name holds "ipad" inside a longer word', ua: `${UA.android} Tripadvisor/55.1`, touchPoints: 5, ipad: false },
+  { id: 'a phone whose name holds a word that begins with "iPad"', ua: `${UA.android} iPadOSLike/1.0`, touchPoints: 5, ipad: false },
+  { id: 'a desktop whose name holds a word that ends in "iPad"', ua: `${UA.desktop} MyiPad/2.0`, touchPoints: 0, ipad: false },
 ];
 const POINTERS = [true, false];                                                     // coarse, or not
-const SCREENS = [null, [390, 844], [500, 1000], [501, 1000], [819, 1180], [820, 1180], [1440, 900]];
+// (a side of 0 is a side that is not said: 9999 stands in for it, in every one of the four lines that read a size)
+const SCREENS = [null, [390, 844], [500, 1000], [501, 1000], [819, 1180], [820, 1180], [1440, 900], [0, 0], [0, 900]];
 const WINDOWS = [[390, 844], [900, 500], [501, 900], [819, 1100], [820, 1100], [1440, 900], [0, 0]];
 const RATIOS = [undefined, 1, 1.99, 2, 3];
 const LIMITS = [null, 8192, 16383, 16384];                                          // null: no GL context at all
@@ -170,6 +186,43 @@ const RENDERERS = [
   { name: 'ANGLE (Intel, Intel(R) UHD Graphics 630, OpenGL 4.1)', kind: 'igpu' },
   { name: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', kind: 'igpu' },
   { name: '', kind: 'other' },
+];
+
+// More names, each on one side of one of the classifier's rules, with its neighbour on the other side: a boundary, the
+// case, an alternative of the expression, the blank before a number. [the name, the rule it falls under, said by hand]
+const MORE_NAMES = [
+  // the weak cards: four families of Mali, an Adreno by its number, a PowerVR by its family
+  ['Mali-G78', 'mobileLow'], ['Mali-G780', 'other'],
+  ['Mali-G70', 'mobileLow'], ['Mali-G77', 'mobileLow'], ['Mali-G79', 'other'], ['Mali-G710', 'other'],
+  ['Mali-G68', 'mobileLow'], ['Mali-G610', 'other'],
+  ['Mali-G52', 'mobileLow'], ['Mali-G510', 'other'], ['mali-g52', 'mobileLow'], ['MALI-G78', 'mobileLow'],
+  ['Adreno (TM) 540', 'mobileLow'], ['Adreno (TM) 699', 'mobileLow'], ['Adreno (TM) 499', 'other'], ['Adreno (TM) 700', 'other'], ['Adreno (TM) 830', 'other'],
+  ['Adreno650', 'other'], ['Adreno (TM) 6500', 'other'], ['Adreno (TM) 65', 'other'], ['adreno (tm) 650', 'mobileLow'],
+  ['ANGLE (Qualcomm, Adreno (TM) 750, OpenGL ES 3.2 V@0615.0)', 'other'],      // (a driver's number, with no blank before it)
+  ['powervr rogue ge8320', 'mobileLow'], ['PowerVR GE8320', 'other'],
+  // the Pixel 10's
+  ['PowerVR D-Series', 'powerVrD'], ['POWERVR D-SERIES DXT-48', 'powerVrD'], ['PowerVR DSeries', 'other'],
+  // Apple's: a Mac's chip by its number, a tablet's by its whole name
+  ['Apple M1', 'appleM'], ['APPLE M2 PRO', 'appleM'], ['apple m4 max', 'appleM'], ['Apple Mobile GPU', 'other'], ['Apple M', 'other'],
+  ['Apple GPU', 'appleGpu'], ['apple gpu', 'appleGpu'], ['  Apple GPU  ', 'appleGpu'], ['ANGLE Apple GPU', 'other'], ['Apple GPU (masked)', 'other'], ['Apple GPUs', 'other'],
+  // a desk's integrated card
+  ['Intel(R) UHD Graphics 630', 'igpu'], ['Intel(R) HD Graphics 4000', 'igpu'], ['Intel(R) Iris(TM) Plus Graphics', 'igpu'], ['INTEL(R) IRIS(R) XE GRAPHICS', 'igpu'],
+  ['Intel(R) Arc(TM) A770 Graphics', 'other'], ['UHD Graphics by Intel', 'other'],
+  ['Mesa Intel(R) Xe Graphics (TGL GT2)', 'igpu'], ['mesa intel(r) xe', 'igpu'], ['Mesa DRI Xe Graphics', 'other'],
+  ['SwiftShader', 'igpu'], ['swiftshader device', 'igpu'], ['llvmpipe (LLVM 15.0.7, 256 bits)', 'igpu'], ['LLVMPIPE', 'igpu'],
+];
+// The class a rule gives, by hand: [a desk, a small tablet, a large tablet, a phone].
+const CLASS_BY_RULE = {
+  appleM: ['desktop_high', 'desktop_high', 'desktop_high', 'desktop_high'],
+  igpu: ['desktop_igpu', 'desktop_igpu', 'desktop_igpu', 'mobile_mid'],
+  mobileLow: ['desktop_high', 'mobile_low', 'mobile_low', 'mobile_low'],
+  powerVrD: ['desktop_high', 'mobile_mid', 'mobile_mid', 'mobile_mid'],
+  appleGpu: ['desktop_high', 'mobile_mid', 'tablet_high', 'mobile_mid'],
+  other: ['desktop_high', 'mobile_mid', 'mobile_mid', 'mobile_mid'],
+};
+const FOUR_DEVICES = [
+  { isPhone: false, isTouch: false, maxTextureSize: 16384 }, { isPhone: false, isTouch: true, maxTextureSize: 8192 },
+  { isPhone: false, isTouch: true, maxTextureSize: 16384 }, { isPhone: true, isTouch: true, maxTextureSize: 16384 },
 ];
 
 const GL_MAX_TEXTURE_SIZE = 0x0D33, GL_RENDERER = 0x1F01, GL_UNMASKED_RENDERER = 0x9246;
@@ -235,6 +288,8 @@ function sameOrThrows(now, then, what) {
   if (ea || eb) {
     assert.ok(ea && eb, `${what}: one throws and the other does not (${ea || 'now: no error'}; ${eb || 'then: no error'})`);
     assert.equal(ea.constructor, eb.constructor, `${what}: ${ea} against ${eb}`);
+    // (and the same words: an error of the same kind thrown a line later, for another reason, is not the same answer)
+    assert.equal(ea.message, eb.message, `${what}: both throw, for different reasons`);
     return;
   }
   same(a, b, what);
@@ -278,6 +333,10 @@ test('the fluid\'s detector says of every browser of the matrix what it said', (
     ['a pointer that answers 0', { innerWidth: 390, innerHeight: 844, matchMedia: () => ({ matches: 0 }) }, { width: 1440, height: 900 }],
     ['a screen of no size', { innerWidth: 1440, innerHeight: 900, matchMedia: () => ({ matches: false }) }, { width: 0, height: 0 }],
     ['a screen that says its width alone', { innerWidth: 1440, innerHeight: 900, matchMedia: () => ({ matches: false }) }, { width: 390 }],
+    ['a screen that says nothing', { innerWidth: 1440, innerHeight: 900, matchMedia: () => ({ matches: false }) }, {}],
+    ['a screen with one side of none', { innerWidth: 1440, innerHeight: 900, matchMedia: () => ({ matches: false }) }, { width: 0, height: 900 }],
+    ['a window with one side of none', { innerWidth: 0, innerHeight: 900, matchMedia: () => ({ matches: true }) }, undefined],
+    ['a window that says its width alone', { innerWidth: 390, matchMedia: () => ({ matches: true }) }, undefined],
     ['a window that is null', null, undefined],
     ['a screen that is null', { innerWidth: 1440, innerHeight: 900 }, null],
     ['a pointer that throws', { matchMedia: () => { throw new RangeError('no media'); } }, undefined],
@@ -287,7 +346,13 @@ test('the fluid\'s detector says of every browser of the matrix what it said', (
     if (scr === undefined) delete globalThis.screen; else globalThis.screen = scr;
     sameOrThrows(() => detectDevice(), () => legacyPrograms.detectDevice(), `the fluid's detector, ${what}`);
   }
-  // (and three of those by their values, so that the copy above is not the only witness)
+  // (and some of those by their values, so that the copy above is not the only witness)
+  globalThis.window = null; delete globalThis.screen;
+  assert.throws(() => detectDevice(), /matchMedia/, 'a window that is null fails at the pointer\'s line, the first that reads it');
+  delete globalThis.window;
+  for (const scr of [{ width: 0, height: 0 }, { width: 0, height: 900 }, {}]) { globalThis.screen = scr; assert.deepEqual(detectDevice(), { isPhone: false, isTouch: false }, inspect(scr)); }
+  globalThis.screen = { width: 390 };
+  assert.deepEqual(detectDevice(), { isPhone: true, isTouch: true });
   delete globalThis.window; delete globalThis.screen;
   assert.deepEqual(detectDevice(), { isPhone: false, isTouch: false });
   globalThis.window = { innerWidth: 390, innerHeight: 844, matchMedia: () => ({}) };
@@ -333,6 +398,23 @@ test('the governor\'s detector says of every browser of the matrix what it said,
     ['a pointer that throws', { matchMedia: () => { throw new RangeError('no media'); } }, undefined, undefined, undefined, null],
     ['a window that carries a phone\'s screen of its own, which is not read', { ...wide, screen: { width: 390, height: 844 } }, undefined, undefined, undefined, null],
     ['the same, and the page\'s screen is a desk\'s', { ...wide, screen: { width: 390, height: 844 } }, undefined, { width: 1440, height: 900 }, undefined, null],
+    // The screen's line, on the far side of each `|| 9999`: a side that is 0, a side that is not said, and neither.
+    ['a screen of no size', wide, undefined, { width: 0, height: 0 }, undefined, null],
+    ['a screen that says its width alone', wide, undefined, { width: 390 }, undefined, null],
+    ['a screen that says its height alone', wide, undefined, { height: 390 }, undefined, null],
+    ['a screen that says nothing', wide, undefined, {}, undefined, null],
+    ['a screen with one side of none', wide, undefined, { width: 0, height: 900 }, undefined, null],
+    // The navigator's line: a window's navigator that is not null and still no navigator gives way to the page's.
+    ['a window whose navigator is 0, the page\'s is an iPad\'s', { ...wide, navigator: 0 }, undefined, undefined, { userAgent: UA.ipad, maxTouchPoints: 5 }, null],
+    ['a window whose navigator is an empty word, the page\'s is an iPad\'s', { ...wide, navigator: '' }, undefined, undefined, { userAgent: UA.ipad, maxTouchPoints: 5 }, null],
+    // The name's line: what is no string is no name, whatever it would read as.
+    ['a name that is an object which reads as an iPad\'s', { ...wide, navigator: { userAgent: { toString: () => UA.ipad }, maxTouchPoints: 5 } }, undefined, undefined, undefined, null],
+    // The two rules for the name, by browsers that are no iPad for one letter or one boundary (and one that is, in capitals).
+    ['an iPad named in capitals, a fine pointer', { ...wide, navigator: { userAgent: UA.ipad.replace('(iPad;', '(IPAD;'), maxTouchPoints: 5 } }, undefined, undefined, undefined, null],
+    ['a Mac\'s name in capitals with 5 touch points', { ...wide, navigator: { userAgent: UA.mac.toUpperCase(), maxTouchPoints: 5 } }, undefined, undefined, undefined, null],
+    ['"ipad" inside a longer word, a coarse pointer in a narrow window', { innerWidth: 390, innerHeight: 844, matchMedia: () => ({ matches: true }), navigator: { userAgent: `${UA.android} Tripadvisor/55.1`, maxTouchPoints: 5 } }, undefined, undefined, undefined, null],
+    ['a word that begins with "iPad", a fine pointer', { ...wide, navigator: { userAgent: `${UA.desktop} iPadOSLike/1.0`, maxTouchPoints: 0 } }, undefined, undefined, undefined, null],
+    ['a word that ends in "iPad", a fine pointer', { ...wide, navigator: { userAgent: `${UA.desktop} MyiPad/2.0`, maxTouchPoints: 0 } }, undefined, undefined, undefined, null],
   ];
   const nodesOwn = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   for (const [what, win, pageWin, scr, pageNav, gl] of odd) {
@@ -348,6 +430,20 @@ test('the governor\'s detector says of every browser of the matrix what it said,
   assert.deepEqual(detectGovernorDevice(), { isPhone: false, isTouch: false, maxTextureSize: 0, highResTablet: false });
   setNavigator({ userAgent: UA.ipad, maxTouchPoints: 5 });
   assert.deepEqual(detectGovernorDevice(wide, fakeGl({ limit: 16384 })), { isPhone: false, isTouch: true, maxTextureSize: 16384, highResTablet: true });
+  // (and the far sides by their values: a navigator of 0 gives way to the page's; a screen of no size is no phone's,
+  // and neither is one that says one side of 0; a name is an iPad's in any case and only as a word of its own)
+  const DESK = { isPhone: false, isTouch: false, maxTextureSize: 0, highResTablet: false }, IPAD = { isPhone: false, isTouch: true, maxTextureSize: 0, highResTablet: true };
+  assert.deepEqual(detectGovernorDevice({ ...wide, navigator: 0 }), IPAD);
+  if (nodesOwn) Object.defineProperty(globalThis, 'navigator', nodesOwn);
+  const named = (userAgent, maxTouchPoints) => detectGovernorDevice({ ...wide, navigator: { userAgent, maxTouchPoints } });
+  for (const scr of [{ width: 0, height: 0 }, { width: 0, height: 900 }, {}]) { globalThis.screen = scr; assert.deepEqual(named(UA.desktop, 0), DESK, inspect(scr)); }
+  globalThis.screen = { width: 390 };
+  assert.deepEqual(named(UA.desktop, 0), { isPhone: true, isTouch: true, maxTextureSize: 0, highResTablet: false });
+  delete globalThis.screen;
+  assert.deepEqual(named(UA.ipad.replace('(iPad;', '(IPAD;'), 5), IPAD);
+  assert.deepEqual(named(UA.mac.toUpperCase(), 5), IPAD);
+  assert.deepEqual(named(UA.mac.toUpperCase(), 1), DESK);
+  for (const ua of [`${UA.desktop} Tripadvisor/55.1`, `${UA.desktop} iPadOSLike/1.0`, `${UA.desktop} MyiPad/2.0`, { toString: () => UA.ipad }]) assert.deepEqual(named(ua, 0), DESK, inspect(ua));
 }));
 
 // ---- 3. what is read of a GL context ----------------------------------------------------------------------------------
@@ -392,6 +488,7 @@ test('the classifier gives every name and every device the class and the tiers i
     'llvmpipe (LLVM 15.0.7, 256 bits)', 'Intel(R) Iris(TM) Plus Graphics', 'Intel(R) HD Graphics 4000', 'AMD Radeon Pro 5500M', 'Mali-G52', 'Mali-G610',
     'Mali-G77', 'Mali-G710', 'Adreno (TM) 540', 'Adreno (TM) 830', 'PowerVR D-Series',
     'ANGLE (Imagination Technologies, PowerVR DXT-48-1536, OpenGL ES 3.2)',   // (no "D-Series" in it: not the Pixel 10's rule)
+    ...MORE_NAMES.map((m) => m[0]),
     undefined, null, 7,
   ];
   const devices = [undefined, null, {}];
@@ -419,6 +516,18 @@ test('the classifier gives every name and every device the class and the tiers i
     { gpuClass: 'mobile_mid', startTier: 1, floorTier: 1, maxTier: 2, extremeMaxTier: 2, nonFluidMaxTier: 1, lockDrsTier0: false, locked: false });
   assert.deepEqual(classifyGpu(APPLE_M5, { isPhone: false, isTouch: false }),
     { gpuClass: 'desktop_high', startTier: 0, floorTier: 0, maxTier: 0, extremeMaxTier: 0, nonFluidMaxTier: 0, lockDrsTier0: true, locked: true });
+  // Every name of the matrix and every name beside a rule falls under the rule said for it by hand, on four devices;
+  // and the Pixel 10's card starts a tier lower than another card of its class.
+  const sides = [...RENDERERS.map((r) => [r.name, r.kind]), ...MORE_NAMES];
+  for (const [name, rule] of sides) {
+    assert.ok(CLASS_BY_RULE[rule], `${inspect(name)} is said to fall under ${rule}, which is no rule`);
+    FOUR_DEVICES.forEach((device, i) => {
+      const cls = classifyGpu(name, device);
+      assert.equal(cls.gpuClass, CLASS_BY_RULE[rule][i], `${inspect(name)} (${rule}) on ${inspect(device)}`);
+      if (device.isTouch) assert.equal(cls.startTier, rule === 'mobileLow' ? 2 : (rule === 'powerVrD' ? 1 : (rule === 'igpu' && !device.isPhone ? 1 : 0)), `the first tier of ${inspect(name)} on ${inspect(device)}`);
+    });
+  }
+  for (const rule of Object.keys(CLASS_BY_RULE)) assert.ok(sides.filter((s) => s[1] === rule).length >= 2, `${rule} has a name on one side only`);
 });
 
 // ---- 5. the record ----------------------------------------------------------------------------------------------------
