@@ -12,7 +12,7 @@ import { journeyLayout, journeyStops, keptFirst } from './vendor/folding/journey
 import { classColor, hexToRgb, CREASE_COLOR, RECUT_COLOR, PRINT_FRONT, PRINT_BACK, PRINT_OPACITY, SURFACE_FRONT, SURFACE_BACK, SURFACE_OPACITY } from './vendor/folding/palette.js';
 import {
   clamp01, smooth, frameOf, UNFOLD_WIDTHS, CREASE_GONE,
-  EYE_PACE, EYE_STEPS, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame, handleLeadSets,
+  EYE_PACE, EYE_STEPS, pushBaseEdges, finalizeEyeWay, growEyeWay, smoothEyeWay, evalEyeFrame, handleLeadSets,
 } from './unfold-handle.js';
 import { leadPlan, leastTurn } from './unfold-lead.js';
 import { turnAbout } from './unfold-cell.js';
@@ -1517,22 +1517,10 @@ export function eyeOverPattern(scene, place, pad = 1) {
   };
   const F1 = frameIn(place, buf, at(1) / 3, k);
   const eye = { scene, k, F0: null, dc: null, dr: 0, rho: 1, g: new Float32Array(EYE_STEPS + 1) };
-  const { dr, rho, A, lg } = finalizeEyeWay(eye, F0, F1);
+  const { dr, A, lg } = finalizeEyeWay(eye, F0, F1);
   eyes.set(place, eye);
   if (!(dr > 1e-9 * F0.r)) return eye;
-  const { dc, g } = eye, c0 = F0.c, r0 = F0.r;
-  for (let i = 1; i <= EYE_STEPS; i++) {
-    const m = at(i / EYE_STEPS);
-    let x = 0;
-    for (let o = 0; o < m; o += 3) {
-      const px = buf[o] - c0[0], py = buf[o + 1] - c0[1], pz = buf[o + 2] - c0[2], C = px * px + py * py + pz * pz - r0 * r0;
-      if (C <= 0) continue;
-      const B = px * dc[0] + py * dc[1] + pz * dc[2] + r0 * dr, den = B + Math.sqrt(Math.max(0, B * B - A * C)), q = den > 0 ? C / den : 1;
-      if (q > x) x = q;
-    }
-    g[i] = Math.max(g[i - 1], Math.log(1 + Math.min(1, x) * (rho - 1)) / lg);
-  }
-  return smoothEyeWay(eye);
+  return smoothEyeWay(growEyeWay(eye, at, buf, A, lg));
 }
 
 export const frameOverPattern = (scene, place, pad, u) => (

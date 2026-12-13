@@ -76,6 +76,28 @@ export function finalizeEyeWay(eye, F0, F1) {
   return { dl, dr, rho, A: dl * dl - dr * dr, lg: Math.log(rho) };
 }
 
+/**
+ * The eye's way over the pattern, step by step (unfold.js eyeOverPattern, and the open surface's and the sphere's): at
+ * each of the scrubber's EYE_STEPS places, the least sphere of the eye's family (eye.F0 grown along eye.dc by eye.dr)
+ * that holds every point at(u) puts in buf ([x, y, z, …]: at returns how many numbers it put), and never a smaller
+ * one than the step before's. Fills eye.g from 1 to EYE_STEPS; A and lg as finalizeEyeWay gives them. -> eye
+ */
+export function growEyeWay(eye, at, buf, A, lg) {
+  const { dc, dr, rho, g } = eye, c0 = eye.F0.c, r0 = eye.F0.r;
+  for (let i = 1; i <= EYE_STEPS; i++) {
+    const m = at(i / EYE_STEPS);
+    let x = 0;
+    for (let o = 0; o < m; o += 3) {
+      const px = buf[o] - c0[0], py = buf[o + 1] - c0[1], pz = buf[o + 2] - c0[2], C = px * px + py * py + pz * pz - r0 * r0;
+      if (C <= 0) continue;
+      const B = px * dc[0] + py * dc[1] + pz * dc[2] + r0 * dr, den = B + Math.sqrt(Math.max(0, B * B - A * C)), q = den > 0 ? C / den : 1;
+      if (q > x) x = q;
+    }
+    g[i] = Math.max(g[i - 1], Math.log(1 + Math.min(1, x) * (rho - 1)) / lg);
+  }
+  return eye;
+}
+
 export function smoothEyeWay(eye) {
   const g = eye.g, raw = Float32Array.from(g);
   for (let i = EYE_STEPS - 1; i >= 0; i--) g[i] = Math.max(g[i], g[i + 1] - EYE_PACE / EYE_STEPS);

@@ -26,14 +26,14 @@
 
 import { hingeSchedule } from './vendor/folding/folds/hinge.js';
 import { SHAPE, bakeDiscs } from './vendor/folding/hyperbolic/print.js';
-import { TIMING, START_S } from './vendor/folding/hyperbolic/tiling.js';
 import { classColor, hexToRgb, CREASE_COLOR } from './vendor/folding/palette.js';
 import { fanOf, ringsFor, along } from './vendor/folding/fan.js';
 import { projectiveWorld, placeProjective, MERIDIAN_CUT } from './unfold-projective.js';
 import {
   clamp01, smooth, frameOf, PRINT_SIZE, UNFOLD_WIDTHS, CREASE_GONE, EYE_STEPS,
-  initHypScene, pushBaseEdges, smoothEyeWay, evalEyeFrame,
+  initHypScene, pushBaseEdges, growEyeWay, smoothEyeWay, evalEyeFrame,
 } from './unfold-handle.js';
+import { progress, planPhases, packCopies } from './unfold-copies.js';
 // (3 x 3 matrices, flat and row-major: the product and the determinant are the same sums whatever the geometry)
 import { mul as mul3, det as det3 } from './hyp.js';
 
@@ -674,7 +674,6 @@ export function mapUnfoldSph(scene, t) {
 }
 
 // ---- the pattern: the tile's copies over the globe --------------------------------------------------------------------
-const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 /**
  * The plan of the copies (tiling.js buildPlan): the tile's copies grow out of it across its own edges, breadth first;
  * the first layer seam by seam and mirror by mirror, the later layers each at once.
@@ -715,26 +714,7 @@ export function sphPlan(W) {
     }
     layer = next;
   }
-  const layers = copies.reduce((k, c) => Math.max(k, c.depth), 0), phases = [], firstKeys = [];
-  for (const c of copies) if (c.depth === 1 && !firstKeys.includes(pairs[c.pair].key)) firstKeys.push(pairs[c.pair].key);
-  let t = 0;
-  for (const key of firstKeys) {
-    const members = copies.filter((c) => c.depth === 1 && pairs[c.pair].key === key);
-    phases.push({ layer: 1, key, t0: t, t1: t + TIMING.first, copies: members.map((c) => c.index), pair: members[0].pair });
-    t += TIMING.first;
-  }
-  const later = [];
-  for (let k = 2; k <= layers; k++) later.push(Math.max(TIMING.min, TIMING.next * TIMING.decay ** (k - 2)));
-  const sum = later.reduce((s, v) => s + v, 0), squeeze = sum > TIMING.later ? TIMING.later / sum : 1;
-  for (let k = 2; k <= layers; k++) {
-    const d = later[k - 2] * squeeze;
-    phases.push({ layer: k, key: 'layer' + k, t0: t, t1: t + d, copies: copies.filter((c) => c.depth === k).map((c) => c.index), pair: -1 });
-    t += d;
-  }
-  phases.forEach((ph, i) => { for (const c of ph.copies) { copies[c].t0 = ph.t0; copies[c].t1 = ph.t1; copies[c].phase = i; } });
-  copies[0].t0 = copies[0].t1 = 0; copies[0].phase = -1;
-  const total = Math.max(t, 0.5);
-  W.plan = { copies, pairs, at, layers, phases, T: total, stops: phases.slice(0, -1).map((ph) => ({ t: ph.t1 / total, label: '' })) };
+  W.plan = { copies, pairs, at, ...planPhases(copies, pairs) };
   return W.plan;
 }
 /**
@@ -765,7 +745,6 @@ function placer(W, c, s) {
     out[o] = P[0] * px + P[1] * py + P[2] * pz; out[o + 1] = P[3] * px + P[4] * py + P[5] * pz; out[o + 2] = P[6] * px + P[7] * py + P[8] * pz - 1;
   };
 }
-const progress = (c, tau) => (c.index === 0 ? 1 : tau <= c.t0 ? 0 : tau < c.t1 ? ((s) => (s > START_S ? s : 0))(ease((tau - c.t0) / (c.t1 - c.t0))) : 1);
 
 /** The pattern of a scene, made at the first call (tiling.js buildTiling): one mesh for all the copies. */
 export function tilingOfSph(scene) {
@@ -775,16 +754,7 @@ export function tilingOfSph(scene) {
   // (a cross-cap's disc is a grid, whose longest chord is the diagonal of a square)
   const own = W.mesh, low = W.coarse ? W.coarse(SPH.copyStep / Math.SQRT2) : copyMesh(W);
   // the tile keeps the mesh it is folded with, so nothing moves where the fold hands over to the pattern
-  const off = new Uint32Array(K + 1);
-  for (let k = 0; k < K; k++) off[k + 1] = off[k] + (k ? low.n : own.n);
-  const n = off[K], m = own.tri.length + (K - 1) * low.tri.length;
-  const pos = new Float32Array(3 * n), tri = new Uint32Array(m), uv = new Float32Array(2 * n);
-  for (let k = 0, o = 0; k < K; k++) {
-    const L = k ? low : own;
-    uv.set(L.uv, 2 * off[k]);
-    for (let i = 0; i < L.tri.length; i++) tri[o + i] = L.tri[i] + off[k];
-    o += L.tri.length;
-  }
+  const { off, n, pos, tri, uv } = packCopies(own, low, K, 'uv');
   // the outlines: every copy's edges; one that two copies share is drawn by the earlier of the two once both lie
   const outlines = [], rims = W.coarse ? W.lines.rims : linesOf(W.pieces, W.G, SPH.edgeStep).rims;       // (a cross-cap's disc has its own: unfold-projective.js)
   for (const c of copies) {
@@ -921,19 +891,8 @@ function eyeOverPatternSph(scene, place, pad, frameIn) {
   const eye = { scene, k, F0, dc, dr, rho, g: new Float32Array(EYE_STEPS + 1) };
   eyes.set(place, eye);
   if (!(dl > 1e-9 * F0.r) && !(dr > 1e-5 * F0.r)) return eye;                 // (the figure's frame is the globe's already)
-  const g = eye.g, c0 = F0.c, r0 = F0.r;
-  for (let i = 1; i <= EYE_STEPS; i++) {
-    const m = at(i / EYE_STEPS);
-    let x = 0;
-    for (let o = 0; o < m; o += 3) {
-      const px = buf[o] - c0[0], py = buf[o + 1] - c0[1], pz = buf[o + 2] - c0[2], C = px * px + py * py + pz * pz - r0 * r0;
-      if (C <= 0) continue;
-      const B = px * dc[0] + py * dc[1] + pz * dc[2] + r0 * dr, den = B + Math.sqrt(Math.max(0, B * B - A * C)), q = den > 0 ? C / den : 1;
-      if (q > x) x = q;
-    }
-    g[i] = Math.max(g[i - 1], Math.log(1 + Math.min(1, x) * (rho - 1)) / lg);
-  }
-  g[EYE_STEPS] = 1;                                                            // (the whole pattern: the globe's own frame, wherever the last copy left the eye)
+  growEyeWay(eye, at, buf, A, lg);
+  eye.g[EYE_STEPS] = 1;                                                        // (the whole pattern: the globe's own frame, wherever the last copy left the eye)
   return smoothEyeWay(eye);
 }
 export const frameOverPatternSph = (scene, place, pad, u, frameIn) => evalEyeFrame(eyeOverPatternSph(scene, place, pad, frameIn), place, u);

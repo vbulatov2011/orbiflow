@@ -28,15 +28,15 @@
 //   openWorld(key)           the geometry alone, for tests
 
 import { SHAPE, bakeDiscs } from './vendor/folding/hyperbolic/print.js';
-import { TIMING, START_S } from './vendor/folding/hyperbolic/tiling.js';
 import { classColor, hexToRgb } from './vendor/folding/palette.js';
 import { MOBIUS_TILT } from './gl3-mesh.js';
 import { makeModel, parseSignature, piecesOf, cutsOf } from './model.js';
 import { build, pose as poseOf } from './figure.js';
 import {
   clamp01, smooth, frameOf, PRINT_SIZE, UNFOLD_WIDTHS, EYE_STEPS,
-  initHypScene, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame,
+  initHypScene, pushBaseEdges, finalizeEyeWay, growEyeWay, smoothEyeWay, evalEyeFrame,
 } from './unfold-handle.js';
+import { progress, planPhases, packCopies } from './unfold-copies.js';
 
 /**
  * seconds: the fold's length, by the way it opens. reach: a frieze's copies are made while their middle is no
@@ -610,7 +610,6 @@ function placeOpen(scene, pose, feats, H) {
 }
 
 // ---- the pattern: the tile's copies ---------------------------------------------------------------------------------------
-const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const spot = (p) => Math.round(p[0] * 1e4) + ',' + Math.round(p[1] * 1e4);
 const put = (g, x, y) => [g.a * x + g.b * y + g.tx, g.c * x + g.d * y + g.ty];
 /**
@@ -645,25 +644,7 @@ export function openPlan(W) {
     }
     layer = next;
   }
-  const layers = copies.reduce((k, c) => Math.max(k, c.depth), 0), phases = [], firstKeys = [];
-  for (const c of copies) if (c.depth === 1 && !firstKeys.includes(pairs[c.pair].key)) firstKeys.push(pairs[c.pair].key);
-  let t = 0;
-  for (const key of firstKeys) {
-    const members = copies.filter((c) => c.depth === 1 && pairs[c.pair].key === key);
-    phases.push({ layer: 1, key, t0: t, t1: t + TIMING.first, copies: members.map((c) => c.index), pair: members[0].pair });
-    t += TIMING.first;
-  }
-  const later = [];
-  for (let k = 2; k <= layers; k++) later.push(Math.max(TIMING.min, TIMING.next * TIMING.decay ** (k - 2)));
-  const sum = later.reduce((s, v) => s + v, 0), squeeze = sum > TIMING.later ? TIMING.later / sum : 1;
-  for (let k = 2; k <= layers; k++) {
-    const d = later[k - 2] * squeeze;
-    phases.push({ layer: k, key: 'layer' + k, t0: t, t1: t + d, copies: copies.filter((c) => c.depth === k).map((c) => c.index), pair: -1 });
-    t += d;
-  }
-  phases.forEach((ph, i) => { for (const c of ph.copies) { copies[c].t0 = ph.t0; copies[c].t1 = ph.t1; copies[c].phase = i; } });
-  copies[0].t0 = copies[0].t1 = 0; copies[0].phase = -1;
-  const total = Math.max(t, 0.5);
+  const phased = planPhases(copies, pairs);
   // (a glide's copy sinks by the tile's half width across its axis while it turns: tiling3d.js)
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const b of W.edges) for (let k = 0; k < b.pts.length; k += 2) { x0 = Math.min(x0, b.pts[k]); x1 = Math.max(x1, b.pts[k]); y0 = Math.min(y0, b.pts[k + 1]); y1 = Math.max(y1, b.pts[k + 1]); }
@@ -673,7 +654,7 @@ export function openPlan(W) {
     if (mo.kind !== 'glide') continue;
     for (const q of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) p.dip = Math.max(p.dip, Math.abs((q[0] - mo.p[0]) * -mo.u[1] + (q[1] - mo.p[1]) * mo.u[0]));
   }
-  W.plan = { copies, pairs, at, layers, phases, T: total, stops: phases.slice(0, -1).map((ph) => ({ t: ph.t1 / total, label: '' })) };
+  W.plan = { copies, pairs, at, ...phased };
   return W.plan;
 }
 /** Where a copy stands at s of its way (0 on its parent, 1 at rest): a function that puts the tile's point (x, y) into out. */
@@ -687,23 +668,13 @@ function placer(W, plan, c, s) {
     out[o] = h.a * X + h.b * Y + h.tx; out[o + 1] = h.c * X + h.d * Y + h.ty;
   };
 }
-const progress = (c, tau) => (c.index === 0 ? 1 : tau <= c.t0 ? 0 : tau < c.t1 ? ((s) => (s > START_S ? s : 0))(ease((tau - c.t0) / (c.t1 - c.t0))) : 1);
 
 /** The pattern of a scene, made at the first call: one mesh for all the copies (the tile keeps the mesh it is folded with). */
 export function tilingOfOpen(scene) {
   if (scene.tiling) return scene.tiling;
   const W = scene.hyp.W, plan = openPlan(W), copies = plan.copies, K = copies.length;
   const own = { n: scene.n, xy: scene.M.xy, tri: scene.M.tri }, low = W.mesh(false);
-  const off = new Uint32Array(K + 1);
-  for (let k = 0; k < K; k++) off[k + 1] = off[k] + (k ? low.n : own.n);
-  const n = off[K], m = own.tri.length + (K - 1) * low.tri.length;
-  const pos = new Float32Array(3 * n), tri = new Uint32Array(m), uv = new Float32Array(2 * n);
-  for (let k = 0, o = 0; k < K; k++) {
-    const L = k ? low : own;
-    uv.set(L.xy, 2 * off[k]);
-    for (let i = 0; i < L.tri.length; i++) tri[o + i] = L.tri[i] + off[k];
-    o += L.tri.length;
-  }
+  const { off, n, pos, tri, uv } = packCopies(own, low, K, 'xy');
   // the outlines: every copy's edges that are seams or mirrors; one that two copies share is drawn by the earlier of the two
   const outlines = [];
   for (const c of copies) {
@@ -820,21 +791,9 @@ function eyeOverPatternOpen(scene, place, pad, frameIn) {
   };
   const F1 = frameIn(place, buf, at(1) / 3, k);
   const eye = { scene, k, F0: null, dc: null, dr: 0, rho: 1, g: new Float32Array(EYE_STEPS + 1) };
-  const { dr, rho, A, lg } = finalizeEyeWay(eye, F0, F1);
+  const { dr, A, lg } = finalizeEyeWay(eye, F0, F1);
   eyes.set(place, eye);
   if (!(dr > 1e-9 * F0.r)) return eye;
-  const { dc, g } = eye, c0 = F0.c, r0 = F0.r;
-  for (let i = 1; i <= EYE_STEPS; i++) {
-    const m = at(i / EYE_STEPS);
-    let x = 0;
-    for (let o = 0; o < m; o += 3) {
-      const px = buf[o] - c0[0], py = buf[o + 1] - c0[1], pz = buf[o + 2] - c0[2], C = px * px + py * py + pz * pz - r0 * r0;
-      if (C <= 0) continue;
-      const B = px * dc[0] + py * dc[1] + pz * dc[2] + r0 * dr, den = B + Math.sqrt(Math.max(0, B * B - A * C)), q = den > 0 ? C / den : 1;
-      if (q > x) x = q;
-    }
-    g[i] = Math.max(g[i - 1], Math.log(1 + Math.min(1, x) * (rho - 1)) / lg);
-  }
-  return smoothEyeWay(eye);
+  return smoothEyeWay(growEyeWay(eye, at, buf, A, lg));
 }
 export const frameOverPatternOpen = (scene, place, pad, u, frameIn) => evalEyeFrame(eyeOverPatternOpen(scene, place, pad, frameIn), place, u);
