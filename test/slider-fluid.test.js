@@ -6,7 +6,7 @@ import { makeModel, parseSignature, setLen } from '../src/model.js';
 import { buildFluidDomain, foldPoint, picToDomMatrix } from '../src/fluid-domain.js';
 import { apply, inv, mul, dist } from '../src/hyp.js';
 import { buildJets } from '../src/jets.js';
-import { buildWaves } from '../src/waves.js';
+import { buildWaves, WAVE_TUNE } from '../src/waves.js';
 import { scene } from '../src/pattern.js';
 
 function checkStep(sig, id, end, fromScene = false) {
@@ -57,5 +57,24 @@ test('the reflected cuff keeps the same marked origin on both copies of a two-bo
 test('a short neck does not make a distant funnel or waist lose its row of ripples', () => {
   for (const [sig, id, ends] of [['ffff', 5, [1.72]], ['off', 4, [1.7]], ['oof', 4, [1.4]], ['oof', 5, [1.4, 1.42, 1.5]]]) {
     for (const end of ends) checkStep(sig, id, end);
+  }
+});
+
+test('roundoff in a length sweep moves rings by less than a gap across seven handles', () => {
+  const sig = 'ooooooo', cuts = makeModel(parseSignature(sig)).st.cuts;
+  for (const id of Object.keys(cuts)) {
+    // Decimal input and the same slider value reached by adding 0.02 repeatedly.
+    // Previously duplicate far copies exhausted the shared ring budget.
+    for (const [a, b] of [[0.92, 0.9200000000000003], [6.1, 6.099999999999958], [6.26, 6.2599999999999545]]) {
+      const [x, y] = [a, b].map(v => {
+        const m = makeModel(parseSignature(sig));
+        setLen(m, Number(id), v);
+        const d = buildFluidDomain(m);
+        assert.ok(d, `cut ${id} at ${v} lost its domain`);
+        return buildWaves(m, d);
+      });
+      const shift = Math.abs(x.speed - y.speed) * WAVE_TUNE.life / x.gap;
+      assert.ok(x.speed > 0 && shift < 1, `cut ${id} at ${a} shifted ${shift} ring gaps`);
+    }
   }
 });

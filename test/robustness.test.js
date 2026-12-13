@@ -40,8 +40,8 @@ test('S11: decode handles malformed hashes safely and buildFluidDomain refuses t
     assert.ok(res === null || typeof res.kind === 'string', `decode(${junk}) stays safe`);
   }
 
-  // Many cone points (> 72 walls) returns null cleanly rather than slicing walls
-  const mHuge = makeModel(parseSignature('333333333333333333'));
+  // With the cap lifted, 24 threes gave 88 walls. Eighteen gave exactly 72 and must fit.
+  const mHuge = makeModel(parseSignature('3'.repeat(24)));
   assert.equal(buildFluidDomain(mHuge), null, 'domain exceeding MAX_FLUID_WALLS returns null cleanly');
   assert.equal(MAX_FLUID_WALLS, 72);
 });

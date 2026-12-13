@@ -57,6 +57,20 @@ function tidyExactInto(out, M) {
   out[6] = t2; out[7] = n2; out[8] = p2;
   return out;
 }
+
+// A long walk can leave a small O(2,1) error on a far tile. Dividing the whole
+// position by sqrt(z² - x² - y²) magnifies it enough to split one image into
+// several. Keep the spatial column, with length sinh(d), and the directions
+// of travel in the two frames. The map is a boost along them, carrying the
+// perpendicular direction with the tile's parity.
+function tidyDistantInto(out, g, flip) {
+  const s = Math.hypot(g[2], g[5]), h = Math.hypot(1, s), t = Math.hypot(g[6], g[7]);
+  const u = g[2] / s, v = g[5] / s, a = g[6] / t, b = g[7] / t;
+  const k = flip ? -1 : 1;
+  out[0] = h * u * a + k * v * b; out[1] = h * u * b - k * v * a; out[2] = g[2];
+  out[3] = h * v * a - k * u * b; out[4] = h * v * b + k * u * a; out[5] = g[5];
+  out[6] = s * a; out[7] = s * b; out[8] = h;
+}
 import { sigText } from './model.js';
 import { AREA, modelOf } from './flat.js';
 import { modelOfEuclid, FRIEZE_STRIP_SCALE, ROSETTE_FLUID_MAX, ROSETTE_CELL, ROSETTE_VIEW } from './euclidean.js';
@@ -973,7 +987,8 @@ function buildBaseDomain(model, forScrolls = false, frame = null) {
       if (!(oe <= (hops === 0 ? 1e-4 * w2 : 1e-7 * w2))) return false;
       const totalErr = errBound > oe ? errBound : oe;
       if (hops > 0 && totalErr > 1e-6) return false;
-      tidyExactInto(_gTidy, g);
+      if (oe > 1e-6 && w2 > 2) tidyDistantInto(_gTidy, g, flipKnown ?? (det(g) < 0));
+      else tidyExactInto(_gTidy, g);
       const wm0 = _gTidy[2], wm1 = _gTidy[5], wm2 = _gTidy[8];
       const flm = flipKnown !== null ? flipKnown : det(_gTidy) < 0;
       if (!seen.addXYZ(wm0, wm1, wm2, flm)) return false;
