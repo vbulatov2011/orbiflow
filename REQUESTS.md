@@ -5692,3 +5692,67 @@ The display work above covers the same notes.
 - 9. Checked that “page” and the sharpness label both fit at phone widths.
 - 10. Checked with injected stalls, a missing strip of ink, and paired crops at identical poses.
 - 11. The addresses above are for his devices. Physical verification and a comparison after real use remain open.
+
+## Mon 7 Dec 2026, 10:00, spoken · n-1207-100009
+
+> [Professor Neilson,|Provincial|For] Nielsen. I only record, things, from my phone around the time of interactions.
+> So it's like a minute after the interactions. I don't really care about it. No, I can leave something running
+> overnight. I only care about the skips and blurriness around the time when I'm playing with it, so modify the
+> metric, the dashboard to kind of focus on that.
+
+**Telemetry**, 09:56 to 10:04 (182 episodes):
+
+- his words name the phone: its views come first
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `∞∞f` · jets · uhp, zoom 1, picture 852x852; 22 episodes, 175 skips, 2 pops, blurry;
+  drag
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `∞∞f` · jets · disc, zoom 1, picture 852x852; 6 episodes, 131 skips, 4 pops, blurry;
+  drag
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `22∞` · jets · ring, zoom 1, picture 852x852; 4 episodes, 24 skips, 14 pops; drag
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `4*2` · jets · plane, zoom 0.74 to 3.91, picture 852x852; 8 episodes, 36 skips, 5
+  pops, blurry; paint, drag, zoom
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `4*2` · jets · riemann, zoom 1, picture 852x852; 11 episodes, 36 skips, 5 pops; drag,
+  play-gen, surface-turn, surface-drag, unfold
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `oo` · jets · uhp, zoom 1, picture 852x852; 7 episodes, 74 skips, 2 pops, blurry;
+  drag
+- and 7 more views
+- nearest to the note: episode 1861 on Pixel 9 Pro XL · Chrome 158 · Mali-G715, ended 09:59:28, `∞∞f` · jets · disc,
+  19 skips and 1 pop in 162 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=iif&p=01a&c=2.4_0_1_m0&print=jets&marks=1&v=0_-2.982564843_0.039821605_1.9578193664&eye=-3.104_0.302_1_-3.09
+  . Replay: `node tools/repro-episode.mjs 1861`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1796666169000&bucketTo=1796666649000&compact=1&limit=200`
+
+**Discussion #45.** Episode 1861 replayed locally with 0 skips in 48 frames, against the original 19 skips in 162. The change concerns how to count them. The two runs cannot establish an improvement on the phone.
+
+**Class before checks.** The 7 Dec note asks to focus skip and blur metrics on interaction and omit activity once a minute has passed. Use hand-action episodes (primary or secondary action), plus later episodes ending under 60 seconds after one in the same session, in the foreground or frame. Running Play and ambient frames alone never renew the window. Count frames and grades with their own denominators, including ungraded and zero-frame cases. Keep all records, overall counts and the full diagnostic tables available. Cover single and simultaneous devices, different windows, old no-focus reports, background and framed pages, the exact time boundary, overnight runs, missing grades, empty selections, and the Pixel 9 iif scenario. The metric tests use local SQLite and synthetic fixtures. Daily telemetry and page files count as a change for the existing lab approval gate.
+
+**Built.** The collector dashboard, JSON summary and agent brief now lead with skips per 1,000 frames and blurry episodes during use. “During use” includes the episode with a hand action and episodes ending less than 60 s later on the same app, device and page session. Either the primary action or another action in that episode qualifies. Play alone never restarts the clock. Episode end times approximate the interaction time. Old devices without session IDs share a window within a device and app. Unknown focus counts. Unfocused windows qualify only if framed or being hidden, and sleep is excluded. Filtering happens first in the collector. No new D1 query, no changes to stored records, and the full totals and diagnostic tables are still available.
+
+The daily page uses the same minute, carries input across the day boundary and keeps its existing device-specific skip basis and exclusions. Its live tiles count blurry and soft episodes among graded episodes that drew frames. Both dashboards take the worst reported grade in the episode. The collector had been filling in “sharp” in the JSON for missing grades. New exports mark such rows with `fidGradeReported: false` so those defaults cannot dilute the percentage. An old export without this distinction cannot recover it. A zero denominator gives no rate. History records the window, compares like days for the chart, median and device and view regressions and labels earlier windows in the table.
+
+**Checks.** Local fixture data only. The mixed-session Pixel 9 iif Jets pan case includes the 19 skips in 162 frames, excludes the overnight 900 in 90,000 from During use and retains both in all totals. Seven qualifying episodes had 24 skips over 662 frames (36.25 per 1,000), one blurry and one soft among four graded episodes. SQL, the JavaScript reference and the agent report agree. The daily sample went from 10,752 to 3,912 attended frames and retained all 31,158 frames and 72 skips. The new focused tests caught the collector’s missing-grade fallback before it was corrected.
+
+- `node --test collector/test/worker.test.js` passed 34 tests including the 3,000-episode test and filtered SQL comparisons, on local in-memory SQLite. The Worker also bundled with esbuild into a temporary file.
+- `node collector/test/dashboard.test.js` passed using its mock server. Checked During use across all nine viewport profiles in both themes. No browser errors. On a filter with only sleeping and unattended episodes both rates are dashes and the original counts remain.
+- `node --test tools/jerk-daily/test/{telemetry,page,notes,score,recheck,pages,ghosts,baselines,no-private}.test.mjs` passed 247 and skipped one private-config scan because this machine lacks the file. `git diff --check` passed.
+- The rendered synthetic daily page fits at all 18 viewport and theme combinations. Visually inspected the two dashboard sections in laptop and Pixel 9 Chromium layouts. These are offline fixtures at those CSS sizes. No actual phone, iPad, lab, runner, D1 scan or deployment from this worker.
+
+**Approval.** Daily lib/interaction.mjs, lib/telemetry.mjs, lib/page.mjs and lib/score.mjs fall under DEVICE_PATHSPEC. The changed revision cannot run on his devices until he approves it. No runner jobs or approval settings were changed.
+
+**Principles.**
+- 0. Swept primary and secondary input, foreground, focus unknown, framed, sleep, closing, simultaneous devices, apps, sessions, Play, idle, zero-frame, ungraded, boundary, overnight and cross-day cases.
+- 1. Both pages use the same action and session rules.
+- 7. All totals, records and historic values remain accessible. Only the focused scope changed.
+- 9. Both dashboard sections were read at laptop and phone sizes with compact labels and denominators.
+- 10. Compared SQL to the reference and agent outputs. The missing-grade test exposed a real fallback. Verified that only comparable windows enter the trend and regressions.
+- 11. Awaiting his verdict on Pixel 9 Pro XL Chrome. Browser and fixture checks stand in for a physical device. After publication compare the same device, view and window. No new physical result claimed.
+
+The lab view selector now checks 59,999 and 60,000 ms separately. In the full suite a concurrent timing run exceeded the 10 ms swipe threshold. The 34 Worker tests passed again in isolation. The daily report will pick up the change on regeneration.
+
+**Waiting for his look** on Pixel 9 Pro XL in [∞∞f Jets](https://yaroslavvb.github.io/orbiflow/#k=iif&p=01a&c=2.4_0_1_m0&print=jets&marks=1&v=0_-2.982564843_0.039821605_1.9578193664&eye=-3.104_0.302_1_-3.09) and [During use](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&window=1h).
