@@ -600,7 +600,12 @@ export function createPageMeter(deps) {
     }, wantDelay);
   }
 
+  // A long busy run still coalesces its repaints. The first skip after a
+  // quiet stretch gets through on the handover that counted it, even if a
+  // routine fps refresh just painted the old count.
+  let lastSkipAt = performance.now(), isolatedSkip = false;
   const paintLatencyTask = () => {
+    isolatedSkip = false;
     const f = pendingLatencyForce;
     pendingLatencyForce = false;
     paintLatency(f);
@@ -615,6 +620,9 @@ export function createPageMeter(deps) {
     const skips = syncMon.skips();
     metaDirty = true;
     if (skips !== syncSkipsSeen) {
+      const at = performance.now();
+      if (at - lastSkipAt >= METER_MAX_AGE_MS) isolatedSkip = true;
+      lastSkipAt = at;
       syncSkipsSeen = skips;
       const skipLog = deps.getSkipLog();
       if (skipLog) skipLog.onSkipsChanged();
@@ -694,7 +702,7 @@ export function createPageMeter(deps) {
       // At 120 Hz the meter waits for a beat with no draw. During slow Play every
       // callback can need a draw, so that beat may never come. After timing the
       // frame, service just the overdue meter. Keep expensive probes deferred.
-      if (!toplineOff && at - lastMeterPaint >= METER_MAX_AGE_MS && loop.cancelLater('meter.paint')) paintLatencyTask();
+      if (!toplineOff && (isolatedSkip || at - lastMeterPaint >= METER_MAX_AGE_MS) && loop.cancelLater('meter.paint')) paintLatencyTask();
     },
   });
 
@@ -960,6 +968,7 @@ export function createPageMeter(deps) {
     screenLink.reset();
     if (resetPerf) perf.reset();
     syncSkipsSeen = 0;
+    lastSkipAt = performance.now(); isolatedSkip = false;
     perfSkipsSeen = 0;
     if (clearGpu) { lastGpuSource = ''; lastGpuSeq = 0; lastGpuFenceSeq = 0; }
     metaDirty = false;
