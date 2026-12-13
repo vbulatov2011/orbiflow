@@ -304,7 +304,8 @@ test('page.template.html and page.js expose print options compatible with all th
   // Ripples and its print is `waves`: `ripples` is the older print of rings drawn still, which an address still opens.)
   // (and the Geodesics left the list on Fri 11 Dec 2026, his note of 12:09: "I can get rid of the geodesics. Geodesics
   // looks kind of weird", and the page that afternoon, at his word: "remove geodesics".)
-  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], 'page.template.html lists the Jets first, no Fluid, two prints of figures where the commas stood (Scrolls, and the comma with an edge; no Pinwheels), one entry for the two weaves, and no Geodesics');
+  // (and the Drum came to the foot of the list on Sun 13 Dec 2026, his ask: "Implement ... "drum" pattern everywhere")
+  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks', 'drum'], 'page.template.html lists the Jets first, no Fluid, two prints of figures where the commas stood (Scrolls, and the comma with an edge; no Pinwheels), one entry for the two weaves, no Geodesics, and the Drum at its foot');
   assert.ok(!/pinwheels/i.test(pageHtml), 'the Pinwheels are named nowhere in the template');
   assert.match(pageHtml, /data-print="drops"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Commas</, 'the entry of the comma with an edge is named Commas');
   assert.ok(!/print-note|data-dim/.test(pageHtml), 'and no entry of it is tagged or grayed');
@@ -313,7 +314,8 @@ test('page.template.html and page.js expose print options compatible with all th
   const pageJs = ['../src/page.js', '../src/page-ui-input.js']
     .map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   assert.match(pageJs, /function listed\(kind\) \{\s*\n\s*if \(!PRINTS\.includes\(kind\)\) return;/, 'page.js still lists a print an address names');
-  assert.match(pageJs, /const PRINTS = \['chain', 'commas', \.\.\.MOTIFS, 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets', 'waves', 'clocks'\];/, 'and still knows the Fluid, the Ripples, and the old commas (and the Clocks, which came on Fri 11 Dec 2026), and no Geodesics');
+  assert.match(pageJs, /const PRINTS = \['chain', 'commas', \.\.\.MOTIFS, 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets', 'waves', 'drum', 'clocks'\];/, 'and still knows the Fluid, the Ripples, and the old commas (and the Clocks, which came on Fri 11 Dec 2026, and the Drum, on Sun 13 Dec), and no Geodesics');
+  assert.match(pageHtml, /data-print="drum"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Drum</, 'the entry of the print of the struck and bowed skin is named Drum');
   assert.match(pageHtml, /data-print="waves"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Ripples</, 'the entry of the print of pebbles and water is named Ripples');
   assert.match(pageJs, /const entryOf = \(kind\) => \(kind === 'kagome' \? 'weave' : kind === 'commas' \? 'drops' : kind\);/, 'the Kagome weave is listed under the Weave, the old commas under the Commas');
   assert.match(pageJs, /const FIGURE_PRINT = MOTIFS\[0\];/, 'a frieze, and a rosette without a fluid, open in the first print of figures');
