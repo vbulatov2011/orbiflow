@@ -58,7 +58,7 @@ function tidyExactInto(out, M) {
 }
 import { sigText } from './model.js';
 import { AREA, modelOf } from './flat.js';
-import { modelOfEuclid, ROSETTE_FLUID_MAX, ROSETTE_CELL, ROSETTE_VIEW } from './euclidean.js';
+import { modelOfEuclid, FRIEZE_STRIP_SCALE, ROSETTE_FLUID_MAX, ROSETTE_CELL, ROSETTE_VIEW } from './euclidean.js';
 
 /**
  * A rosette (n•, ∗n•; euclidean.js) in the fluid. The group keeps one point and has no translation, so its fluid has
@@ -87,7 +87,6 @@ const NUDGE_FLAT_Y = 0.15;
 const SQRT3 = Math.sqrt(3);
 const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
 const FLIP_Y = [1, 0, 0, 0, -1, 0, 0, 0, 1];
-const FRIEZE_STRIP_SCALE = 0.75;
 
 const wrap01Tol = (x) => {
   const r = x - Math.floor(x);
