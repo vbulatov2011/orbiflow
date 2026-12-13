@@ -1,0 +1,246 @@
+// by-case.mjs — the by-case census: the places in the page's source that ask which print, which chart or which
+// device it is, counted from each file's text, and the count set against the most each file may hold
+// (test/by-case-baseline.json). It is what tools/by-case.mjs works out apart from reading the files.
+//
+// Why (docs/reports/skips-ghosts-refactors, sections 3 to 5): each note that named a case left a case behind in the
+// code, and at commit df5c945 (Sun 13 Dec 2026) 706 places asked. A change to any one of them moves the picture of
+// views nobody named. His word that day: "The 706 places to decide how to draw frame is too much. It needs to be
+// centralized". So the count may only go down. A decision by case belongs to the plan (src/plan-*.js and
+// src/device-profile.js): pure modules that a tool can list. An engine carries a plan out and asks nothing.
+//
+// Everything here is text in, numbers out: nothing is read from the disk, and nothing is asked of git or the clock.
+
+export const KINDS = ['print', 'device', 'chart'];
+
+/**
+ * What counts, exactly. These three expressions gave 80, 473 and 153 places, 706 in all, over src/*.js at commit
+ * df5c945, and the baseline was recorded by them. A change to one of them changes every count: it comes with a
+ * baseline recorded anew, and the commit says so. They read the text and not the program, so a comment or a string
+ * that names a case is a place too; the 706 were counted that way.
+ */
+export const RULES = Object.freeze({
+  print: /(?:print(?:Kind)?|\.kind|kind)\s*[!=]==?\s*'(jets|fluid|waves|clocks|scrolls|chain|pebbles|commas|weave|kagome|drops|pinwheels|rings|ripples)'/g,
+  device: /(isPhone|isTablet|tablet_high|mobile_low|mobile_mid|desktop_high|gpuClass|isIOS|isSafari|isWebKit|isAndroid|SYNC_ANDROID|PowerVR)/g,
+  chart: /chart\w*\s*[!=]==?\s*'(disc|uhp|klein|globe|stereo|peirce|projdisc|lambert|plane|proj|riemann|ring|logpolar)'/g,
+});
+
+/** The files the census reads, by their path from the repository's root: src/*.js as a shell lists them, so nothing under src/vendor and no file whose name begins with a dot. */
+export const isCounted = (file) => /^src\/[^/.][^/]*\.js$/.test(file);
+
+/** The plan: the files where deciding by case is the job. They are counted apart, against no one. */
+export const isPlan = (file) => /^src\/(?:plan-[^/]*|device-profile)\.js$/.test(file);
+
+const CUT = 180;   // a longer line (one file's is 204,553 signs long) is kept as the stretch around the place
+
+/**
+ * One file's text, read: for each kind the places that count, in the order they stand.
+ * A place is { line, col, asks, text }: the line it begins on and the column, both from 1; the name it asks for
+ * (jets, uhp, isPhone); and that line without the space around it.
+ */
+export function placesOf(text) {
+  const s = String(text == null ? '' : text), starts = [0], out = {};
+  for (let i = s.indexOf('\n'); i >= 0; i = s.indexOf('\n', i + 1)) starts.push(i + 1);
+  for (const kind of KINDS) {
+    const places = [];
+    let li = 0;
+    // (a copy of the expression each time: one that .test() or .exec() has used remembers where it stopped)
+    for (const m of s.matchAll(new RegExp(RULES[kind].source, 'g'))) {
+      while (li + 1 < starts.length && starts[li + 1] <= m.index) li += 1;
+      const from = starts[li], to = li + 1 < starts.length ? starts[li + 1] - 1 : s.length;
+      let a = from, b = to;
+      if (to - from > CUT) { a = Math.max(from, m.index - 60); b = Math.min(to, a + CUT); }
+      places.push({ line: li + 1, col: m.index - from + 1, asks: m[1], text: `${a > from ? '…' : ''}${s.slice(a, b).trim()}${b < to ? '…' : ''}` });
+    }
+    out[kind] = places;
+  }
+  return out;
+}
+
+/** How many places of each kind, and in all: { print, device, chart, all }. */
+export function countsOf(places) {
+  const c = { print: 0, device: 0, chart: 0, all: 0 };
+  for (const kind of KINDS) { c[kind] = places && places[kind] ? places[kind].length : 0; c.all += c[kind]; }
+  return c;
+}
+
+/**
+ * Many files, read. `texts` is { file: text }, a Map, or pairs of [file, text], each file by its path from the
+ * repository's root; one that the census does not read (isCounted) is left out.
+ * Returns { read, files: { file: its places } }, the files in the order of their names.
+ */
+export function census(texts) {
+  const pairs = (texts instanceof Map ? [...texts] : Array.isArray(texts) ? [...texts] : Object.entries(texts || {})).filter(([file]) => isCounted(file));
+  pairs.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+  const files = {};
+  for (const [file, text] of pairs) files[file] = placesOf(text);
+  return { read: pairs.length, files };
+}
+
+/** What a line of the baseline allows of one kind: a whole number, and never less than none, whatever a hand wrote. */
+const most = (a, kind) => Math.max(0, Math.floor(Number(a && a[kind]) || 0));
+
+/**
+ * A census set against the baseline: test/by-case-baseline.json as it reads, { files: { file: { print, device,
+ * chart } } }, or null when nothing is to be judged (the count of another commit).
+ *   rows     every file that holds a place or is named: { file, plan, print, device, chart, all, allowed, gone }
+ *   over     a file and kind with more places than the baseline allows, and a file it does not name may hold none:
+ *            what the ratchet refuses. { file, kind, now, allowed, named, places }
+ *   under    a file and kind with fewer, or a named file that is gone or is the plan's now: what tightening takes
+ *            out. { file, kind, now, allowed, gone?, plan? }
+ *   now, allowed, plan     sums by kind and in all: the engines' places, what the baseline allows, the plan's places
+ *   files, planFiles       how many files hold a place
+ *   excess, slack          how many places are over, and how many can be tightened
+ *   share    the plan's places among all the places, from 0 to 1
+ */
+export function compare(c, baseline) {
+  const judged = !!baseline, named = (baseline && baseline.files) || {};
+  const zero = () => ({ print: 0, device: 0, chart: 0, all: 0 });
+  const v = { judged, read: c.read, rows: [], over: [], under: [], now: zero(), allowed: zero(), plan: zero(), files: 0, planFiles: 0, excess: 0, slack: 0, share: 0 };
+  for (const file of [...new Set([...Object.keys(c.files), ...Object.keys(named)])].sort()) {
+    const places = c.files[file] || null, plan = isPlan(file), n = countsOf(places), a = named[file] || null;
+    if (n.all || a) v.rows.push({ file, plan, ...n, allowed: a ? { print: most(a, 'print'), device: most(a, 'device'), chart: most(a, 'chart') } : null, gone: !places });
+    if (n.all) v[plan ? 'planFiles' : 'files'] += 1;
+    for (const kind of [...KINDS, 'all']) v[plan ? 'plan' : 'now'][kind] += n[kind];
+    if (!judged) continue;
+    for (const kind of KINDS) {
+      const now = plan ? 0 : n[kind], allowed = most(a, kind);
+      v.allowed[kind] += allowed; v.allowed.all += allowed;
+      if (now > allowed) { v.over.push({ file, kind, now, allowed, named: !!a, places: places[kind] }); v.excess += now - allowed; }
+      else if (now < allowed) { v.under.push({ file, kind, now, allowed, ...(places ? (plan ? { plan: true } : {}) : { gone: true }) }); v.slack += allowed - now; }
+    }
+  }
+  v.share = v.now.all + v.plan.all ? v.plan.all / (v.now.all + v.plan.all) : 0;
+  return v;
+}
+
+/**
+ * The places of `now` that `then` does not hold. Each place of `then` answers for one of `now` that asks the same on
+ * a line of the same words: a line that only moved is not new, and of two lines alike the later one is.
+ */
+export function newPlaces(now, then) {
+  const key = (p) => `${p.asks}\u0001${p.text}`, had = new Map();
+  for (const p of then || []) had.set(key(p), (had.get(key(p)) || 0) + 1);
+  return (now || []).filter((p) => { const k = key(p), n = had.get(k) || 0; if (n) had.set(k, n - 1); return !n; });
+}
+
+/** Places gathered by the line they stand on: [{ line, n, asks: [each place's name], text }]. */
+export function byLine(places) {
+  const out = [];
+  for (const p of places || []) {
+    const last = out[out.length - 1];
+    if (last && last.line === p.line) { last.n += 1; last.asks.push(p.asks); } else out.push({ line: p.line, n: 1, asks: [p.asks], text: p.text });
+  }
+  return out;
+}
+
+/** The baseline after a census: each number the lower of itself and today's count; a file left with none goes. Nothing is raised and no file is put in. */
+export function tighten(baseline, c) {
+  const files = {};
+  for (const [file, a] of Object.entries((baseline && baseline.files) || {})) {
+    const n = countsOf(isPlan(file) ? null : c.files[file]), row = {};
+    let any = 0;
+    for (const kind of KINDS) { row[kind] = Math.min(most(a, kind), n[kind]); any += row[kind]; }
+    if (any) files[file] = row;
+  }
+  return { ...baseline, files };
+}
+
+const ABOUT = 'The places in src/*.js (not src/vendor) that ask which print, which chart or which device it is, counted by the three expressions of tools/lib/by-case.mjs: the most each file may hold of each kind. test/by-case.test.js refuses a file that holds more, and a file not named here may hold none. src/plan-*.js and src/device-profile.js are the plan, where deciding by case is the job: they are not counted against anyone. A number here only goes down: node tools/by-case.mjs --tighten lowers it to the count of the day, and nothing raises one. "recorded" is the first count and stays as it is.';
+
+/** A first baseline: every engine file that holds a place, with today's counts. */
+export function firstBaseline(c, { at = '', build = '' } = {}) {
+  const files = {}, total = { print: 0, device: 0, chart: 0 };
+  for (const [file, places] of Object.entries(c.files)) {
+    const n = countsOf(places);
+    if (isPlan(file) || !n.all) continue;
+    files[file] = { print: n.print, device: n.device, chart: n.chart };
+    for (const kind of KINDS) total[kind] += n[kind];
+  }
+  return { about: ABOUT, recorded: { at, build, ...total, total: total.print + total.device + total.chart }, files };
+}
+
+const KEY = 36;   // the column the numbers begin at. It is fixed, so that a file that leaves moves no other line.
+
+/** The baseline as text: one file to a line, in the order of their names, so that a change to it reads in a diff. */
+export function baselineText(b) {
+  const files = (b && b.files) || {};
+  const row = (file) => `  ${`${JSON.stringify(file)}:`.padEnd(KEY)}{ ${KINDS.map((kind) => `${JSON.stringify(kind)}: ${String(most(files[file], kind)).padStart(3)}`).join(', ')} }`;
+  const rows = Object.keys(files).sort().map(row).join(',\n');
+  return `{\n "about": ${JSON.stringify((b && b.about) || '')},\n "recorded": ${JSON.stringify((b && b.recorded) || {})},\n "files": {${rows ? `\n${rows}\n ` : ''}}\n}\n`;
+}
+
+const count = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
+/** The names a line asks for, each once: "isPhone ×2, gpuClass". */
+const said = (asks) => [...new Set(asks)].map((a) => { const k = asks.filter((x) => x === a).length; return k > 1 ? `${a} ×${k}` : a; }).join(', ');
+
+/** The table by file and kind: the engines with the most places first, their sum, and the plan apart with its share. */
+export function table(v) {
+  const engines = v.rows.filter((r) => !r.plan).sort((x, y) => y.all - x.all || (x.file < y.file ? -1 : 1)), plans = v.rows.filter((r) => r.plan && r.all);
+  const W = Math.max(34, ...v.rows.map((r) => r.file.length + 4));
+  const cell = (x) => String(x || '.').padStart(8);
+  const line = (name, c, note = '') => `${name.padEnd(W)}${cell(c.print)}${cell(c.device)}${cell(c.chart)}${cell(c.all)}${note ? `   ${note}` : ''}`;
+  const note = (r) => {
+    if (!v.judged) return '';
+    if (r.gone) return 'gone: its line can be tightened away';
+    return KINDS.map((kind) => { const d = r[kind] - (r.allowed ? r.allowed[kind] : 0); return d > 0 ? `NEW: ${kind} +${d}` : d < 0 ? `${kind} ${d}, can be tightened` : ''; }).filter(Boolean).join('; ');
+  };
+  const lines = [`${''.padEnd(W)}${'print'.padStart(8)}${'device'.padStart(8)}${'chart'.padStart(8)}${'all'.padStart(8)}`];
+  for (const r of engines) lines.push(line(r.file, r, note(r)));
+  lines.push(line(`the engines, ${count(v.files, 'file')} of ${v.read}`, v.now));
+  if (v.judged) lines.push(line('the baseline allows', v.allowed));
+  lines.push('');
+  if (!plans.length) lines.push('the plan (src/plan-*.js, src/device-profile.js): no such file holds a place yet');
+  else {
+    lines.push('the plan (src/plan-*.js, src/device-profile.js), where deciding by case is the job: counted against no one');
+    for (const r of plans) lines.push(line(r.file, r));
+    lines.push(line(`the plan, ${count(v.planFiles, 'file')}`, v.plan));
+  }
+  lines.push(`the plan's share: ${v.plan.all} of ${count(v.now.all + v.plan.all, 'place')} (${Math.round(v.share * 100)}%)`);
+  return lines;
+}
+
+const LIST = 12;   // the lines shown for one file and kind; --why shows them all
+
+/**
+ * The verdict in words: the lines a person or an agent reads. The first says it all in one. For each file and kind
+ * that is over, the tool has put beside it the lines that are new (`lines`, as byLine gives them), how it told them
+ * (`told`: 'all' when the baseline allows none, 'git' against an earlier version, 'none' when it could not) and the
+ * commit that brought them (`since`); without those, every line of the kind is listed.
+ */
+export function report(v, { baselinePath = 'test/by-case-baseline.json', tool = 'node tools/by-case.mjs' } = {}) {
+  const head = `by-case: ${count(v.now.all, 'place')} in ${count(v.files, 'file')} of src/ ask which print, chart or device it is`;
+  if (!v.judged) return [`${head} (print ${v.now.print}, device ${v.now.device}, chart ${v.now.chart}); nothing is judged`];
+  const lines = [];
+  if (v.over.length) lines.push(`${head}: ${v.excess} of them NEW${v.slack ? `; ${v.slack} can be tightened` : ''}`);
+  else if (v.slack) lines.push(`${head}: ${v.slack} fewer than ${baselinePath} allows; ${tool} --tighten takes them out of it`);
+  else lines.push(`${head}: as many as ${baselinePath} allows`);
+  if (v.over.length) {
+    lines.push(`NEW (${count(v.excess, 'place')}): a place that asks which print, chart or device it is may not be added to a file. Take it out, or move the decision into the plan (src/plan-*.js, src/device-profile.js). The baseline is never raised. The count reads the text: a comment or a string that names a case counts too.`);
+    for (const o of v.over) {
+      const told = o.told || (o.allowed ? 'none' : 'all'), shown = o.lines || byLine(o.places);
+      lines.push(`  - ${o.file}, ${o.kind}: ${count(o.now, 'place')}, ${o.allowed ? `the baseline allows ${o.allowed}` : o.named ? 'the baseline allows none' : 'and the baseline does not name the file: it may hold none'}`);
+      if (told === 'none') lines.push(`      which of them are new could not be told (no earlier version of the file was found that holds as few):`);
+      for (const l of shown.slice(0, LIST)) lines.push(`      line ${l.line}${l.n > 1 ? `, ${l.n} places` : ''} (${said(l.asks)}): ${l.text}`);
+      if (shown.length > LIST) lines.push(`      and ${count(shown.length - LIST, 'more line')} (${tool} --why ${o.file})`);
+      if (told === 'git') lines.push(o.since ? `      brought by \`${o.since.commit}\` ${o.since.subject}` : '      by a change that is not committed yet');
+    }
+  }
+  if (v.under.length) {
+    lines.push(`can be tightened (${count(v.slack, 'place')}): ${tool} --tighten lowers ${baselinePath} to today's counts`);
+    for (const u of v.under) lines.push(`  - ${u.file}, ${u.kind}: ${u.gone ? 'the file is gone' : u.plan ? 'the file is the plan\'s now' : count(u.now, 'place')}, the baseline allows ${u.allowed}`);
+  }
+  return lines;
+}
+
+/**
+ * Each counted line of one file, for --why: a line to a line and kind, in the order they stand. `allowed` is the
+ * file's line of the baseline, or null when it has none; `judged: false` says that no baseline was read.
+ */
+export function why(file, places, { allowed = null, judged = true } = {}) {
+  const c = countsOf(places);
+  const rows = KINDS.flatMap((kind) => byLine(places && places[kind]).map((l) => ({ kind, ...l }))).sort((x, y) => x.line - y.line || KINDS.indexOf(x.kind) - KINDS.indexOf(y.kind));
+  const where = isPlan(file) ? 'the plan: counted against no one' : !judged ? '' : allowed ? `the baseline allows print ${allowed.print}, device ${allowed.device}, chart ${allowed.chart}` : c.all ? 'the baseline does not name it: it may hold none' : '';
+  const lines = [`${file}: ${count(c.all, 'place')} on ${count(new Set(rows.map((r) => r.line)).size, 'line')} (print ${c.print}, device ${c.device}, chart ${c.chart})${where ? `; ${where}` : ''}`];
+  for (const r of rows) lines.push(`${String(r.line).padStart(6)}  ${r.kind.padEnd(6)}  ${said(r.asks).padEnd(22)}  ${r.text}`);
+  return lines;
+}

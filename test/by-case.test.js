@@ -1,0 +1,442 @@
+// The by-case census and its ratchet (tools/by-case.mjs, tools/lib/by-case.mjs): the places in src/*.js that ask
+// which print, which chart or which device it is may only become fewer. His word, Sun 13 Dec 2026: "The 706 places
+// to decide how to draw frame is too much. It needs to be centralized". The first test is the ratchet; the rest see
+// that it counts what it says, and that it does refuse a place that is added.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { KINDS, RULES, isCounted, isPlan, placesOf, countsOf, census, compare, newPlaces, byLine, tighten, firstBaseline, baselineText, table, report, why } from '../tools/lib/by-case.mjs';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TOOL = path.join(root, 'tools', 'by-case.mjs'), BASELINE = path.join(root, 'test', 'by-case-baseline.json');
+/** Every src/*.js of this tree, as this file reads them (the tool reads them its own way). */
+const srcHere = () => fs.readdirSync(path.join(root, 'src')).filter((f) => /^[^.].*\.js$/.test(f) && (fs.statSync(path.join(root, 'src', f), { throwIfNoEntry: false }) || { isFile: () => false }).isFile()).map((f) => [`src/${f}`, fs.readFileSync(path.join(root, 'src', f), 'utf8')]);
+const three = (c) => [c.print, c.device, c.chart];
+
+// ------------------------------------------------------------------------------------------------- the ratchet
+test('no file of src/ asks which print, chart or device it is in more places than the baseline allows', (t) => {
+  const r = spawnSync(process.execPath, [TOOL, '--json'], { encoding: 'utf8' });
+  assert.ok((r.status === 0 || r.status === 1) && r.stdout, `node tools/by-case.mjs --json ended with ${r.status}: ${r.stderr}`);
+  const out = JSON.parse(r.stdout);
+  // it judged the files that are here: every src/*.js, counted as this file counts them
+  const texts = srcHere(), mine = compare(census(texts), JSON.parse(fs.readFileSync(BASELINE, 'utf8')));
+  assert.ok(texts.length > 0 && out.read === texts.length, `the tool read ${out.read} files, and src/ holds ${texts.length}`);
+  assert.equal(out.judged, true);
+  assert.deepEqual([out.total, out.planTotal, out.allowed], [mine.now, mine.plan, mine.allowed]);
+  // the rule: for every file and kind, today's count is at most the baseline's, and a file it does not name has none
+  assert.ok(out.over.length === 0 && mine.over.length === 0, `\n${out.report.join('\n')}\n`);
+  assert.equal(r.status, 0);
+  t.diagnostic(out.report[0]);
+  t.diagnostic(`the plan (src/plan-*.js, src/device-profile.js) holds ${out.planTotal.all} of ${out.total.all + out.planTotal.all} places (${Math.round(out.share * 100)}%)`);
+});
+
+test('the baseline in the repository: one file to a line as the tool writes it, engine files only, and never more than the first count', () => {
+  const text = fs.readFileSync(BASELINE, 'utf8'), b = JSON.parse(text);
+  // (a hand edit or a merge that breaks this, or names a file twice, is written again by --tighten, which raises nothing)
+  assert.equal(baselineText(b), text, 'test/by-case-baseline.json is not as the tool writes it: node tools/by-case.mjs --tighten writes it again');
+  const sum = { print: 0, device: 0, chart: 0 };
+  for (const [file, a] of Object.entries(b.files)) {
+    assert.ok(isCounted(file) && !isPlan(file), `${file} is named, and is not an engine file of src/`);
+    for (const kind of KINDS) { assert.ok(Number.isInteger(a[kind]) && a[kind] >= 0, `${file}, ${kind}: ${a[kind]}`); sum[kind] += a[kind]; }
+    assert.ok(a.print + a.device + a.chart > 0, `${file} is named with no place: --tighten takes its line out`);
+  }
+  for (const kind of KINDS) assert.ok(sum[kind] <= b.recorded[kind], `the baseline allows ${sum[kind]} ${kind} places, more than the ${b.recorded[kind]} first recorded: a number is never raised`);
+  assert.equal(b.recorded.total, b.recorded.print + b.recorded.device + b.recorded.chart);
+});
+
+// ---------------------------------------------------------------------------------------------- what is counted
+test('what counts: the three expressions the 706 were counted by', () => {
+  assert.deepEqual(KINDS, ['print', 'device', 'chart']);
+  // (a change here changes every count: it comes with a baseline recorded anew)
+  assert.equal(String(RULES.print), String.raw`/(?:print(?:Kind)?|\.kind|kind)\s*[!=]==?\s*'(jets|fluid|waves|clocks|scrolls|chain|pebbles|commas|weave|kagome|drops|pinwheels|rings|ripples)'/g`);
+  assert.equal(String(RULES.device), '/(isPhone|isTablet|tablet_high|mobile_low|mobile_mid|desktop_high|gpuClass|isIOS|isSafari|isWebKit|isAndroid|SYNC_ANDROID|PowerVR)/g');
+  assert.equal(String(RULES.chart), String.raw`/chart\w*\s*[!=]==?\s*'(disc|uhp|klein|globe|stereo|peirce|projdisc|lambert|plane|proj|riemann|ring|logpolar)'/g`);
+  for (const [text, want] of [
+    ["if (print === 'jets') go();", [1, 0, 0]],
+    ["o.kind !== 'kagome' && printKind == 'ripples' || S.print!='waves'", [3, 0, 0]],
+    ["chart === 'uhp' || chartKey !== 'klein' || o.chart == 'globe'", [0, 0, 3]],
+    ["isPhone && gpuClass === 'tablet_high'", [0, 3, 0]],
+    ["/PowerVR/.test(renderer) || SYNC_ANDROID || isIOS || isSafari || isWebKit || isAndroid || isTablet", [0, 7, 0]],
+    ["tier === 'mobile_low' ? 1 : tier === 'mobile_mid' ? 2 : tier === 'desktop_high' ? 4 : 3", [0, 3, 0]],
+    ["if (print === 'fluid' && chart === 'disc' && isPhone) {}", [1, 1, 1]],
+    // it reads the text, not the program: a comment counts, and so does a longer name that holds one of the words
+    ['// on a phone (mobile_low) the bloom is off', [0, 1, 0]],
+    ['const isPhoneS = innerWidth < 500;', [0, 1, 0]],
+    // what is not a place: another name's value, a name that is not listed, and the forms the expressions do not see
+    ["kind === 'H' || chart === 'mercator' || print === 'none'", [0, 0, 0]],
+    ['isMobile || isTouch || navigator.maxTouchPoints > 1', [0, 0, 0]],
+    ['print === "jets" || chart === "uhp"', [0, 0, 0]],
+    ["switch (print) { case 'jets': break; }", [0, 0, 0]],
+    ["sphereChart === 'stereo' || euclidChart === 'plane'", [0, 0, 0]],
+    ['', [0, 0, 0]],
+  ]) assert.deepEqual(three(countsOf(placesOf(text))), want, text);
+  assert.deepEqual(countsOf(placesOf("isPhone; print === 'jets'")), { print: 1, device: 1, chart: 0, all: 2 });
+  assert.deepEqual(countsOf(null), { print: 0, device: 0, chart: 0, all: 0 });
+});
+
+test('a place has its line, its column, the name it asks for and the line\'s words', () => {
+  const text = [
+    '// the pen',
+    "const w = print === 'jets' ? 2 : 1;",
+    '',
+    "  if (isPhone && gpuClass === 'mobile_low') w *= 0.5;",
+    'const far = chart ===',
+    "  'uhp';",
+  ].join('\n');
+  const p = placesOf(text);
+  assert.deepEqual(p.print, [{ line: 2, col: 11, asks: 'jets', text: "const w = print === 'jets' ? 2 : 1;" }]);
+  assert.deepEqual(p.device.map((x) => [x.line, x.col, x.asks]), [[4, 7, 'isPhone'], [4, 18, 'gpuClass'], [4, 32, 'mobile_low']]);
+  assert.equal(p.device[0].text, "if (isPhone && gpuClass === 'mobile_low') w *= 0.5;");
+  // a place that begins on one line and ends on the next stands on the line it begins on
+  assert.deepEqual(p.chart, [{ line: 5, col: 13, asks: 'uhp', text: 'const far = chart ===' }]);
+  assert.deepEqual(byLine(p.device), [{ line: 4, n: 3, asks: ['isPhone', 'gpuClass', 'mobile_low'], text: p.device[0].text }]);
+  // line ends of either kind, and a text with no line end at all
+  assert.deepEqual(placesOf('a;\r\nif (isPhone) {}\r\n').device, [{ line: 2, col: 5, asks: 'isPhone', text: 'if (isPhone) {}' }]);
+  assert.deepEqual(placesOf('isTablet').device, [{ line: 1, col: 1, asks: 'isTablet', text: 'isTablet' }]);
+  // a very long line (one file of src/ has a line of 204,553 signs) is kept as the stretch around the place
+  const long = `${'a'.repeat(3000)} isPhone ${'b'.repeat(3000)}`, cut = placesOf(`x\n${long}\ny`).device;
+  assert.equal(cut.length, 1);
+  assert.ok(cut[0].line === 2 && cut[0].col === 3002 && cut[0].text.length <= 182 && /^…a+ isPhone b+…$/.test(cut[0].text), cut[0].text);
+  // counted twice, the same; and an expression that something else has used is not left half way
+  assert.equal(RULES.device.test('isPhone isPhone'), true);
+  assert.equal(placesOf('isPhone').device.length, 1);
+  assert.deepEqual(placesOf(text), p);
+});
+
+test('the files that are read are src/*.js, and the plan is src/plan-*.js and src/device-profile.js', () => {
+  for (const f of ['src/page.js', 'src/fluid-gl-step.js', 'src/plan-frame.js', 'src/device-profile.js']) assert.equal(isCounted(f), true, f);
+  for (const f of ['src/vendor/motion/motion-60hz.js', 'src/vendor/x.js', 'src/page.css', 'src/page.template.html', 'src/a.mjs', 'src/.a.js', 'src/.js', 'tools/check.mjs', 'test/a.test.js', 'docs/src/a.js', 'xsrc/a.js', 'src/']) assert.equal(isCounted(f), false, f);
+  for (const f of ['src/plan-frame.js', 'src/plan-quality.js', 'src/plan-.js', 'src/device-profile.js']) assert.equal(isPlan(f), true, f);
+  // (the report's r3 says src/frame-plan.js: by that name it would be an engine)
+  for (const f of ['src/frame-plan.js', 'src/plane.js', 'src/planner.js', 'src/device-profile-gl.js', 'src/my-device-profile.js', 'src/plan/frame.js', 'src/vendor/plan-x.js', 'tools/plan-space.mjs']) assert.equal(isPlan(f), false, f);
+  const c = census({ 'src/b.js': 'isPhone', 'src/a.js': 'x', 'src/vendor/v.js': 'isPhone', 'src/notes.txt': 'isPhone', 'tools/t.mjs': 'isPhone' });
+  assert.deepEqual([c.read, Object.keys(c.files)], [2, ['src/a.js', 'src/b.js']]);
+  assert.deepEqual(census(new Map([['src/b.js', 'isPhone']])), census([['src/b.js', 'isPhone']]));
+});
+
+// ----------------------------------------------------------------------------------------------- the judgement
+const SOME = {
+  'src/a.js': "isPhone; isPhone;\nchart === 'uhp'",                                    // device 2, chart 1
+  'src/b.js': "print === 'jets'",                                                     // print 1
+  'src/fresh.js': 'isTablet',                                                         // a file the baseline does not name
+  'src/clean.js': 'const one = 1;',
+  'src/plan-frame.js': "isPhone; print === 'jets'; chart === 'uhp'; gpuClass",        // the plan: 4 places
+  'src/vendor/v.js': 'isPhone',                                                       // not read
+};
+const ALLOWS = { about: 'x', recorded: { total: 9 }, files: {
+  'src/a.js': { print: 0, device: 1, chart: 3 },                                      // device: one over; chart: two under
+  'src/b.js': { print: 1, device: 0, chart: 0 },                                      // as many as allowed
+  'src/gone.js': { print: 2, device: 0, chart: 1 },                                   // a file that is no longer there
+} };
+
+test('more than the baseline allows is over, fewer is under, a file it does not name may hold none, and the plan is counted apart', () => {
+  const v = compare(census(SOME), ALLOWS);
+  assert.deepEqual(v.over.map(({ places, ...o }) => o), [
+    { file: 'src/a.js', kind: 'device', now: 2, allowed: 1, named: true },
+    { file: 'src/fresh.js', kind: 'device', now: 1, allowed: 0, named: false },
+  ]);
+  assert.deepEqual(v.over[0].places.map((p) => p.line), [1, 1]);
+  assert.deepEqual(v.under, [
+    { file: 'src/a.js', kind: 'chart', now: 1, allowed: 3 },
+    { file: 'src/gone.js', kind: 'print', now: 0, allowed: 2, gone: true },
+    { file: 'src/gone.js', kind: 'chart', now: 0, allowed: 1, gone: true },
+  ]);
+  assert.deepEqual([v.now, v.allowed, v.plan], [{ print: 1, device: 3, chart: 1, all: 5 }, { print: 3, device: 1, chart: 4, all: 8 }, { print: 1, device: 2, chart: 1, all: 4 }]);
+  assert.deepEqual([v.judged, v.read, v.files, v.planFiles, v.excess, v.slack, v.share], [true, 5, 3, 1, 2, 5, 4 / 9]);
+  // the words: the first line says it all; then each file and kind with both numbers and its lines
+  const words = report(v);
+  assert.equal(words[0], 'by-case: 5 places in 3 files of src/ ask which print, chart or device it is: 2 of them NEW; 5 can be tightened');
+  assert.match(words[1], /^NEW \(2 places\): .*may not be added.*the plan \(src\/plan-\*\.js, src\/device-profile\.js\).*never raised/);
+  assert.ok(words.includes('  - src/a.js, device: 2 places, the baseline allows 1'), words.join('\n'));
+  assert.ok(words.includes('      which of them are new could not be told (no earlier version of the file was found that holds as few):'));
+  assert.ok(words.includes('      line 1, 2 places (isPhone ×2): isPhone; isPhone;'));
+  assert.ok(words.includes('  - src/fresh.js, device: 1 place, and the baseline does not name the file: it may hold none'));
+  assert.ok(words.includes('      line 1 (isTablet): isTablet'));
+  assert.ok(words.includes('  - src/a.js, chart: 1 place, the baseline allows 3') && words.includes('  - src/gone.js, print: the file is gone, the baseline allows 2'));
+  // with the lines the tool found beside it, those are the ones shown, and who brought them
+  const told = { ...v, over: [{ ...v.over[0], lines: [{ line: 7, n: 1, asks: ['isPhone'], text: 'x(isPhone)' }], told: 'git', since: { commit: 'abc1234', subject: 'a commit' } }, { ...v.over[1], lines: byLine(v.over[1].places), told: 'git', since: null }] };
+  const more = report(told);
+  assert.ok(more.includes('      line 7 (isPhone): x(isPhone)') && more.includes('      brought by `abc1234` a commit') && more.includes('      by a change that is not committed yet'), more.join('\n'));
+  assert.ok(!more.some((l) => l.includes('could not be told')));
+  // the table: the engines with the most places first, their sum, what is allowed, and the plan apart with its share
+  const rows = table(v);
+  assert.match(rows[0], /^ +print +device +chart +all$/);
+  assert.deepEqual(rows.slice(1, 5).map((l) => l.split(/\s+/)[0]), ['src/a.js', 'src/b.js', 'src/fresh.js', 'src/gone.js']);
+  assert.match(rows[1], /^src\/a\.js +\. +2 +1 +3 +NEW: device \+1; chart -2, can be tightened$/);
+  assert.match(rows[4], /^src\/gone\.js .*gone/);
+  assert.ok(rows.some((l) => /^the engines, 3 files of 5 +1 +3 +1 +5$/.test(l)) && rows.some((l) => /^the baseline allows +3 +1 +4 +8$/.test(l)), rows.join('\n'));
+  assert.ok(rows.some((l) => /^src\/plan-frame\.js +1 +2 +1 +4$/.test(l)) && rows.includes('the plan\'s share: 4 of 9 places (44%)'), rows.join('\n'));
+});
+
+test('as many as allowed, or fewer, passes; and a pass says how many can be tightened', () => {
+  const c = census(SOME), exact = firstBaseline(c, { at: '2026-12-13', build: 'abc1234' });
+  assert.deepEqual(exact.files, { 'src/a.js': { print: 0, device: 2, chart: 1 }, 'src/b.js': { print: 1, device: 0, chart: 0 }, 'src/fresh.js': { print: 0, device: 1, chart: 0 } });
+  assert.deepEqual(exact.recorded, { at: '2026-12-13', build: 'abc1234', print: 1, device: 3, chart: 1, total: 5 });
+  const even = compare(c, exact);
+  assert.deepEqual([even.over, even.under, even.excess, even.slack], [[], [], 0, 0]);
+  assert.deepEqual(report(even), ['by-case: 5 places in 3 files of src/ ask which print, chart or device it is: as many as test/by-case-baseline.json allows']);
+  const fewer = compare(census({ ...SOME, 'src/a.js': 'isPhone' }), exact);
+  assert.deepEqual([fewer.over, fewer.slack], [[], 2]);
+  assert.equal(report(fewer)[0], 'by-case: 3 places in 3 files of src/ ask which print, chart or device it is: 2 fewer than test/by-case-baseline.json allows; node tools/by-case.mjs --tighten takes them out of it');
+  // nothing to judge by (the count of another commit): the count alone
+  const bare = compare(c, null);
+  assert.deepEqual([bare.judged, bare.over, bare.under, bare.now.all, bare.plan.all], [false, [], [], 5, 4]);
+  assert.match(report(bare)[0], /^by-case: 5 places in 3 files .*nothing is judged$/);
+});
+
+test('tightening lowers a number to today\'s count, takes out a file left with none, and never raises one or names a new file', () => {
+  const t = tighten(ALLOWS, census(SOME));
+  assert.deepEqual(t.files, { 'src/a.js': { print: 0, device: 1, chart: 1 }, 'src/b.js': { print: 1, device: 0, chart: 0 } });
+  assert.deepEqual([t.about, t.recorded], [ALLOWS.about, ALLOWS.recorded]);
+  assert.deepEqual(tighten(t, census(SOME)), t, 'a second time changes nothing');
+  // a named file that became the plan's is no engine's any more
+  assert.deepEqual(tighten({ files: { 'src/plan-frame.js': { print: 1, device: 2, chart: 1 } } }, census(SOME)).files, {});
+  // whatever the counts are, no number of the result is above the one before, and no file is new
+  for (const texts of [SOME, {}, { 'src/a.js': 'isPhone '.repeat(50), 'src/zz.js': "chart === 'uhp'" }]) {
+    const next = tighten(ALLOWS, census(texts));
+    for (const [file, a] of Object.entries(next.files)) for (const kind of KINDS) assert.ok(ALLOWS.files[file] && a[kind] <= ALLOWS.files[file][kind], `${file} ${kind}`);
+  }
+  // a number that a hand wrote wrong (less than none, not whole, no number) allows nothing more for it, and is written whole
+  const odd = { files: { 'src/a.js': { print: -3, device: 1.9, chart: 'two' }, 'src/b.js': { print: 1 } } };
+  assert.deepEqual(compare(census(SOME), odd).over.map((o) => [o.file, o.kind, o.now, o.allowed]), [['src/a.js', 'device', 2, 1], ['src/a.js', 'chart', 1, 0], ['src/fresh.js', 'device', 1, 0]]);
+  assert.deepEqual(tighten(odd, census(SOME)).files, { 'src/a.js': { print: 0, device: 1, chart: 0 }, 'src/b.js': { print: 1, device: 0, chart: 0 } });
+  assert.match(baselineText(odd), /"src\/a\.js": +\{ "print": {3}0, "device": {3}1, "chart": {3}0 \},/);
+  // two branches that tightened apart: whichever side's baseline is taken, tightening on the merged tree gives the same
+  const start = firstBaseline(census({ 'src/a.js': 'isPhone; isPhone; isPhone', 'src/b.js': "print === 'jets'; print === 'fluid'", 'src/c.js': "chart === 'uhp'" }));
+  const mine = { 'src/a.js': 'isPhone', 'src/b.js': "print === 'jets'; print === 'fluid'", 'src/c.js': "chart === 'uhp'" };      // one branch took two places out of a.js
+  const theirs = { 'src/a.js': 'isPhone; isPhone; isPhone', 'src/b.js': "print === 'jets'", 'src/c.js': '' };                     // the other one out of b.js, and all of c.js
+  const merged = census({ 'src/a.js': mine['src/a.js'], 'src/b.js': theirs['src/b.js'], 'src/c.js': theirs['src/c.js'] });
+  const [a, b] = [tighten(tighten(start, census(mine)), merged), tighten(tighten(start, census(theirs)), merged)];
+  assert.deepEqual(a, b);
+  assert.deepEqual(a.files, { 'src/a.js': { print: 0, device: 1, chart: 0 }, 'src/b.js': { print: 1, device: 0, chart: 0 } });
+  assert.deepEqual(compare(merged, a).over, []);
+});
+
+test('the baseline as text: one file to a line in the order of their names, and a file that leaves moves no other line', () => {
+  const b = firstBaseline(census({ ...SOME, 'src/a-file-with-quite-a-long-name-of-its-own.js': 'isPhone' }), { at: '2026-12-13', build: 'abc1234' });
+  const text = baselineText(b), lines = text.split('\n');
+  assert.deepEqual(JSON.parse(text), b);
+  assert.deepEqual(lines.filter((l) => l.startsWith('  "src/')).map((l) => l.split('"')[1]), Object.keys(b.files).sort());
+  assert.ok(lines.includes('  "src/a.js":                         { "print":   0, "device":   2, "chart":   1 },'), text);
+  const less = { ...b, files: { ...b.files } };
+  delete less.files['src/a-file-with-quite-a-long-name-of-its-own.js'];
+  const kept = baselineText(less).split('\n');
+  for (const l of kept) assert.ok(lines.includes(l), `a line changed: ${l}`);
+  assert.equal(kept.length, lines.length - 1);
+  assert.deepEqual(JSON.parse(baselineText({ files: {} })), { about: '', recorded: {}, files: {} });
+});
+
+test('the new lines: what an earlier version of the file does not hold; a line that only moved is not new', () => {
+  const then = placesOf('a(isPhone);\nb(isPhone);\nc(gpuClass);\n').device;
+  const now = placesOf("// moved about\nb(isPhone);\nc(gpuClass);\n    a(isPhone);\nif (gpuClass === 'tablet_high') d();\nb(isPhone);\n").device;
+  assert.deepEqual(byLine(newPlaces(now, then)), [
+    { line: 5, n: 2, asks: ['gpuClass', 'tablet_high'], text: "if (gpuClass === 'tablet_high') d();" },
+    { line: 6, n: 1, asks: ['isPhone'], text: 'b(isPhone);' },                    // of two lines alike, the later one
+  ]);
+  assert.deepEqual(newPlaces(now, now), []);
+  assert.deepEqual(newPlaces(now, []).length, now.length);
+  assert.deepEqual(newPlaces([], then), []);
+  assert.deepEqual(why('src/a.js', placesOf("x;\nif (isPhone && chart === 'uhp' && isPhone) {}\n"), { allowed: { print: 0, device: 2, chart: 1 } }), [
+    'src/a.js: 3 places on 1 line (print 0, device 2, chart 1); the baseline allows print 0, device 2, chart 1',
+    "     2  device  isPhone ×2              if (isPhone && chart === 'uhp' && isPhone) {}",
+    "     2  chart   uhp                     if (isPhone && chart === 'uhp' && isPhone) {}",
+  ]);
+  // what stands beside the count: the plan's files are no one's, a file the baseline does not name may hold none, and with no baseline read nothing is said
+  assert.match(why('src/plan-frame.js', placesOf('isPhone'))[0], /^src\/plan-frame\.js: 1 place on 1 line \(print 0, device 1, chart 0\); the plan: counted against no one$/);
+  assert.match(why('src/a.js', placesOf('isPhone'))[0], /; the baseline does not name it: it may hold none$/);
+  assert.match(why('src/a.js', placesOf('isPhone'), { judged: false })[0], /^src\/a\.js: 1 place on 1 line \(print 0, device 1, chart 0\)$/);
+  assert.deepEqual(why('src/a.js', placesOf('x')), ['src/a.js: 0 places on 0 lines (print 0, device 0, chart 0)']);
+});
+
+// -------------------------------------------------------------------------- that it refuses: a place is planted
+const PLANT = { device: "if (gpuClass === 'tablet_high') {}", print: "if (print === 'jets') {}", chart: "if (chart === 'uhp') {}" };
+
+test('a place added to any file of src/, of any kind, is refused and named by its line; the same in the plan is not', () => {
+  const texts = srcHere(), today = census(texts), exact = firstBaseline(today);
+  assert.ok(texts.length > 100, `${texts.length} files`);
+  let refused = 0;
+  for (const [file, text] of texts) {
+    const spoiled = `${text}\n${PLANT.device}\n${PLANT.print}\n${PLANT.chart}\n`, at = (kind) => spoiled.split('\n').lastIndexOf(PLANT[kind]) + 1;
+    const c = { read: today.read, files: { ...today.files, [file]: placesOf(spoiled) } }, was = countsOf(today.files[file]);
+    const v = compare(c, exact);
+    if (isPlan(file)) { assert.deepEqual(v.over, [], file); continue; }
+    assert.deepEqual(v.over.map(({ places, ...o }) => o), KINDS.map((kind) => ({ file, kind, now: was[kind] + (kind === 'device' ? 2 : 1), allowed: was[kind], named: was.all > 0 })), file);
+    for (const o of v.over) {
+      const fresh = byLine(newPlaces(o.places, today.files[file][o.kind]));
+      assert.deepEqual(fresh.map((l) => [l.line, l.n, l.text]), [[at(o.kind), o.kind === 'device' ? 2 : 1, PLANT[o.kind]]], `${file}, ${o.kind}`);
+    }
+    assert.match(report(v).join('\n'), new RegExp(`  - ${file.replace(/[.]/g, '\\.')}, device: ${was.device + 2} places, `));
+    assert.deepEqual(tighten(exact, c), exact, `${file}: tightening raised a number`);
+    refused += 1;
+  }
+  assert.equal(refused, texts.filter(([file]) => !isPlan(file)).length);
+  // the plan: the same three lines in src/plan-*.js and in src/device-profile.js are counted apart and refuse nothing
+  for (const file of ['src/plan-frame.js', 'src/device-profile.js']) {
+    const v = compare({ read: today.read + 1, files: { ...today.files, [file]: placesOf(Object.values(PLANT).join('\n')) } }, exact);
+    assert.deepEqual([v.over.filter((o) => o.file === file), v.plan.all - compare(today, exact).plan.all], [[], 4], file);
+  }
+});
+
+// ---------------------------------------------------------------------------------------------- the command
+const TREE = {
+  'src/a.js': 'const isPhone = innerWidth < 500;\nexport const dpr = isPhone ? 1 : 2;\n',                                            // device 2
+  'src/b.js': "export const thick = (print) => (print === 'jets' ? 2 : 1);\nexport const flat = (chart) => chart !== 'uhp';\n",       // print 1, chart 1
+  'src/clean.js': 'export const one = 1;\n',
+  'src/plan-frame.js': "export const painter = (s) => (s.print === 'fluid' && s.gpuClass === 'mobile_low' ? 'reproj' : s.chart === 'klein' ? '2d' : 'domain-gl');\n",   // the plan: 4
+  'src/device-profile.js': 'export const profile = (ua) => ({ isTablet: /iPad/.test(ua) });\n',                                      // the plan: 1
+  'src/vendor/v.js': "export const v = isPhone && print === 'jets';\n",                                                              // not read
+  'src/odd.js/inner.js': 'isPhone\n',                                                                                                // a folder, whatever its name
+  'src/notes.txt': 'isPhone\n',
+  'src/.kept-by-an-editor.js': 'isPhone\n',
+  'src/page.template.html': '<script>if (isPhone) {}</script>\n',
+};
+const SPOIL = "if (gpuClass === 'tablet_high') scale = 0.5;";
+
+/** A small tree of its own in a folder that is no repository until `git init`, and the command run on it. */
+function scratch(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'by-case-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // (git is asked nothing of the repository this test runs in, nor of the person's own settings)
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_CEILING_DIRECTORIES: path.dirname(dir), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  const put = (f, s) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), s); };
+  for (const [f, s] of Object.entries(TREE)) put(f, s);
+  const tool = (...a) => spawnSync(process.execPath, [TOOL, '--root', dir, ...a], { encoding: 'utf8', env });
+  const json = (...a) => { const r = tool('--json', ...a); assert.ok(r.stdout, r.stderr); return { status: r.status, ...JSON.parse(r.stdout) }; };
+  const git = (...a) => { const r = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, `git ${a.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
+  const baseline = () => fs.readFileSync(path.join(dir, 'test', 'by-case-baseline.json'), 'utf8');
+  return { dir, env, put, tool, json, git, baseline, read: (f) => fs.readFileSync(path.join(dir, f), 'utf8'), rm: (f) => fs.rmSync(path.join(dir, f)) };
+}
+
+test('the command on a small tree: the first baseline, the table, a place added, a new file, and tightening', (t) => {
+  const s = scratch(t);
+  const init = s.tool('--init');
+  assert.equal(init.status, 0, init.stderr);
+  assert.match(init.stdout, /^test\/by-case-baseline\.json: 4 places in 2 files \(print 1, device 2, chart 1\)$/m);
+  const first = s.baseline();
+  // src/*.js only: not src/vendor, not a folder, not another kind of file, and not the plan
+  assert.deepEqual(JSON.parse(first).files, { 'src/a.js': { print: 0, device: 2, chart: 0 }, 'src/b.js': { print: 1, device: 0, chart: 1 } });
+  assert.equal(baselineText(JSON.parse(first)), first);
+  const again = s.tool('--init');
+  assert.ok(again.status === 2 && /never raised/.test(again.stderr) && s.baseline() === first, 'a second --init is refused and writes nothing');
+  const plain = s.tool();
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stdout, /^src\/a\.js +\. +2 +\. +2$/m);
+  assert.match(plain.stdout, /^the engines, 2 files of 5 +1 +2 +1 +4$/m);
+  assert.match(plain.stdout, /^the baseline allows +1 +2 +1 +4$/m);
+  assert.match(plain.stdout, /^src\/plan-frame\.js +1 +2 +1 +4$/m);
+  assert.match(plain.stdout, /^the plan's share: 5 of 9 places \(56%\)$/m);
+  assert.match(plain.stdout, /^by-case: 4 places in 2 files of src\/ ask which print, chart or device it is: as many as test\/by-case-baseline\.json allows$/m);
+
+  // a place is added. This folder is no repository, so which line is new cannot be told: each is listed
+  s.put('src/a.js', `${TREE['src/a.js']}${SPOIL}\n`);
+  const over = s.tool();
+  assert.equal(over.status, 1, over.stdout);
+  assert.match(over.stdout, /^src\/a\.js +\. +4 +\. +4 +NEW: device \+2$/m);
+  assert.match(over.stdout, /: 2 of them NEW$/m);
+  assert.match(over.stdout, /^ {2}- src\/a\.js, device: 4 places, the baseline allows 2$/m);
+  assert.match(over.stdout, /could not be told/);
+  assert.ok(over.stdout.includes(`      line 3, 2 places (gpuClass, tablet_high): ${SPOIL}`) && over.stdout.includes('      line 1 (isPhone): const isPhone = innerWidth < 500;'), over.stdout);
+  // the same where there is no git to ask at all
+  const bare = spawnSync(process.execPath, [TOOL, '--root', s.dir], { encoding: 'utf8', env: { ...s.env, PATH: s.dir } });
+  assert.ok(bare.status === 1 && bare.stdout === over.stdout, bare.stderr);
+  // a file the baseline does not name may hold none: every line of it is new
+  s.put('src/c.js', "// the disc\nexport const round = (chart) => chart === 'disc';\n");
+  const two = s.json();
+  assert.deepEqual([two.status, two.excess, two.over[1]], [1, 3, { file: 'src/c.js', kind: 'chart', now: 1, allowed: 0, named: false, lines: [{ line: 2, n: 1, asks: ['disc'], text: "export const round = (chart) => chart === 'disc';" }], told: 'all', since: null }]);
+  assert.ok(two.report.includes('  - src/c.js, chart: 1 place, and the baseline does not name the file: it may hold none'), two.report.join('\n'));
+  // tightening while a file is over raises nothing and names no file
+  const held = s.tool('--tighten');
+  assert.ok(held.status === 1 && s.baseline() === first && /nothing to tighten/.test(held.stdout), held.stdout);
+
+  // the places taken out again, and one more: a pass, and it says how many can be tightened
+  s.put('src/a.js', TREE['src/a.js']);
+  s.rm('src/c.js');
+  s.put('src/b.js', "export const thick = (print) => (print === 'jets' ? 2 : 1);\n");
+  const fewer = s.tool();
+  assert.equal(fewer.status, 0, fewer.stdout);
+  assert.match(fewer.stdout, /: 1 fewer than test\/by-case-baseline\.json allows; node tools\/by-case\.mjs --tighten takes them out of it$/m);
+  assert.match(fewer.stdout, /^ {2}- src\/b\.js, chart: 0 places, the baseline allows 1$/m);
+  assert.equal(s.baseline(), first, 'a run without --tighten writes nothing');
+  const tight = s.tool('--tighten');
+  assert.ok(tight.status === 0 && /1 place taken out in 1 file; it allows 3 now$/m.test(tight.stdout), tight.stdout);
+  assert.deepEqual(JSON.parse(s.baseline()).files, { 'src/a.js': { print: 0, device: 2, chart: 0 }, 'src/b.js': { print: 1, device: 0, chart: 0 } });
+  // a file that is gone loses its line; the other's line is as it was, and so is the first count
+  s.rm('src/b.js');
+  assert.equal(s.tool('--tighten').status, 0);
+  assert.deepEqual(JSON.parse(s.baseline()).files, { 'src/a.js': { print: 0, device: 2, chart: 0 } });
+  const line = (text) => text.split('\n').find((l) => l.includes('"src/a.js"')).replace(/,$/, '');
+  assert.equal(line(s.baseline()), line(first));
+  assert.deepEqual(JSON.parse(s.baseline()).recorded, JSON.parse(first).recorded);
+  // a baseline written by hand, with a file named twice, is written again and raised nowhere
+  fs.writeFileSync(path.join(s.dir, 'test', 'by-case-baseline.json'), '{"about":"","recorded":{},"files":{"src/a.js":{"print":0,"device":9,"chart":0},\n"src/a.js":{"device":7}}}');
+  const byHand = s.tool('--tighten');
+  assert.ok(byHand.status === 0 && /5 places taken out/.test(byHand.stdout), byHand.stdout);
+  assert.deepEqual(JSON.parse(s.baseline()).files, { 'src/a.js': { print: 0, device: 2, chart: 0 } });
+  assert.equal(baselineText(JSON.parse(s.baseline())), s.baseline());
+
+  // --why: each counted line of a file, by any of its names, and it may be given again
+  const w = s.tool('--why', 'src/a.js', '--why', 'a.js', '--why', path.join(s.dir, 'src', 'a.js'), '--why', 'plan-frame.js');
+  const block = ['src/a.js: 2 places on 2 lines (print 0, device 2, chart 0); the baseline allows print 0, device 2, chart 0',
+    '     1  device  isPhone                 const isPhone = innerWidth < 500;', '     2  device  isPhone                 export const dpr = isPhone ? 1 : 2;'];
+  assert.equal(w.status, 0, w.stderr);
+  assert.deepEqual(w.stdout.split('\n').slice(0, 10), [...block, ...block, ...block, 'src/plan-frame.js: 4 places on 1 line (print 1, device 2, chart 1); the plan: counted against no one']);
+
+  // wrong calls end with 2 and say why; a tree with nothing to count is one of them, and not a pass
+  for (const [args, said] of [[['--bogus'], /unknown argument --bogus/], [['--why', 'nothing.js'], /not one of the 4 files/], [['--at', 'HEAD', '--tighten'], /--at only counts/], [['--baseline', path.join(s.dir, 'none.json')], /--init makes the first one/]]) {
+    const r = s.tool(...args);
+    assert.ok(r.status === 2 && said.test(r.stderr) && !r.stdout, `${args.join(' ')}: ${r.status} ${r.stderr}`);
+  }
+  fs.rmSync(path.join(s.dir, 'src'), { recursive: true });
+  const none = s.tool();
+  assert.ok(none.status === 2 && /nothing was counted/.test(none.stderr), `${none.status} ${none.stderr}`);
+  assert.match(spawnSync(process.execPath, [TOOL, '--help'], { encoding: 'utf8' }).stdout, /--tighten +lower the baseline/);
+});
+
+test('the command in a repository: the new lines are told from git, with the commit that brought them; --at counts a commit', (t) => {
+  if (spawnSync('git', ['--version']).status !== 0) { t.skip('no git on this machine'); return; }
+  const s = scratch(t);
+  s.git('init', '-q', '-b', 'main');
+  assert.equal(s.tool('--init').status, 0);
+  s.git('add', '-A'); s.git('commit', '-q', '-m', 'the start');
+  const start = s.git('rev-parse', '--short', 'HEAD');
+  // the same as JSON, for another tool
+  const j = s.json();
+  assert.deepEqual([j.status, j.tree, j.read, j.judged, j.baseline, j.files, j.plan], [0, 'the files here', 5, true, 'test/by-case-baseline.json', JSON.parse(s.baseline()).files,
+    { 'src/device-profile.js': { print: 0, device: 1, chart: 0 }, 'src/plan-frame.js': { print: 1, device: 2, chart: 1 } }]);
+  assert.deepEqual([j.total, j.planTotal, j.allowed, j.share, j.over, j.under, j.excess, j.slack], [{ print: 1, device: 2, chart: 1, all: 4 }, { print: 1, device: 3, chart: 1, all: 5 }, { print: 1, device: 2, chart: 1, all: 4 }, 5 / 9, [], [], 0, 0]);
+  assert.deepEqual(j.rules, { print: RULES.print.source, device: RULES.device.source, chart: RULES.chart.source });
+
+  // a place added and not committed: the one line that the committed file does not hold, though every line moved
+  s.put('src/a.js', `// moved about\nexport const dpr = isPhone ? 1 : 2;\n${SPOIL}\nconst isPhone = innerWidth < 500;\n`);
+  const fresh = [{ line: 3, n: 2, asks: ['gpuClass', 'tablet_high'], text: SPOIL }];
+  const one = s.json('--why', 'a.js');
+  assert.deepEqual([one.status, one.over], [1, [{ file: 'src/a.js', kind: 'device', now: 4, allowed: 2, named: true, lines: fresh, told: 'git', since: null }]]);
+  assert.deepEqual(one.report.slice(2), ['  - src/a.js, device: 4 places, the baseline allows 2', `      line 3, 2 places (gpuClass, tablet_high): ${SPOIL}`, '      by a change that is not committed yet']);
+  assert.deepEqual(one.places['src/a.js'].device.map((p) => [p.line, p.asks]), [[2, 'isPhone'], [3, 'gpuClass'], [3, 'tablet_high'], [4, 'isPhone']]);
+  // --at counts the commit and not the files here: nothing is judged, nothing is written
+  const then = s.json('--at', 'HEAD');
+  assert.deepEqual([then.status, then.tree, then.read, then.judged, then.total, then.planTotal.all, then.over, then.allowed], [0, 'HEAD', 5, false, { print: 1, device: 2, chart: 1, all: 4 }, 5, [], null]);
+  assert.match(then.report[0], /^by-case: 4 places in 2 files .*nothing is judged$/);
+
+  // committed, and another commit to the file after it: still that line, and the commit that brought it
+  s.git('commit', '-q', '-a', '-m', 'a commit that adds a case');
+  const by = s.git('rev-parse', '--short', 'HEAD');
+  s.put('src/a.js', `${s.read('src/a.js')}// a word after it\n`);
+  s.git('commit', '-q', '-a', '-m', 'a commit after it');
+  // and a new file, committed with its place: every line of it, and its commit
+  s.put('src/c.js', "export const round = (chart) => chart === 'disc';\n");
+  s.git('add', '-A'); s.git('commit', '-q', '-m', 'a commit that adds a file');
+  const two = s.json();
+  assert.deepEqual([two.status, two.over.length, two.over[0].lines, two.over[0].told, two.over[0].since], [1, 2, fresh, 'git', { commit: by, subject: 'a commit that adds a case' }]);
+  assert.ok(two.report.includes(`      brought by \`${by}\` a commit that adds a case`), two.report.join('\n'));
+  assert.deepEqual([two.over[1].file, two.over[1].lines.map((l) => l.line), two.over[1].told, two.over[1].since.subject], ['src/c.js', [1], 'git', 'a commit that adds a file']);
+  assert.deepEqual(s.json('--at', start).total, { print: 1, device: 2, chart: 1, all: 4 });
+  assert.equal(s.tool('--at', 'no-such-commit').status, 2);
+  assert.equal(s.git('status', '--porcelain'), '', 'the command left the tree as it was');
+});
+

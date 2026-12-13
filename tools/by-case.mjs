@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+// by-case.mjs — the by-case census and its ratchet: how many places in src/*.js ask which print, which chart or
+// which device it is, by file and kind; and no file may hold more of them than test/by-case-baseline.json allows.
+//
+// The places are counted from the text by three expressions (tools/lib/by-case.mjs has them, and the reason). The
+// files where deciding by case is the job, src/plan-*.js and src/device-profile.js, are the plan: they are listed
+// apart and counted against no one. For every other file and each kind, today's count is at most the baseline's,
+// and a file the baseline does not name holds none. test/by-case.test.js asks this command on every run of the units.
+//
+//   node tools/by-case.mjs                     the table by file and kind, the total, the plan's share, the verdict
+//   node tools/by-case.mjs --json              the same as JSON, for another tool
+//   node tools/by-case.mjs --why src/disc.js   each counted line of that file (it may be given again)
+//   node tools/by-case.mjs --tighten           lower the baseline to today's counts where they are lower; it never
+//                                              raises a number and never names a new file
+//   node tools/by-case.mjs --at <commit>       count that commit instead, read from git; nothing is judged
+//   node tools/by-case.mjs --root <folder>     another tree than this one (a checkout, or a scratch copy)
+//   node tools/by-case.mjs --baseline <file>   another list than test/by-case-baseline.json (a trial)
+//   node tools/by-case.mjs --init              a first baseline from today's counts; refused when there is one
+//
+// When a file is over, the lines that are new are named: the ones that the newest version of the file in git which
+// kept within the baseline does not hold, with the commit that brought them. Where git has no such version, every
+// line of that kind is listed.
+//
+// The baseline is written by this command, which only lowers it. Two cases are for a hand:
+//   a file that is renamed: rename its line; --tighten then puts the lines in order;
+//   two branches that both tightened, and whose baselines do not merge: take either side's file, then --tighten on
+//   the merged tree. Either side gives the same.
+// A number raised by hand reads in the baseline's diff. The test stops it only where a kind's sum would pass the
+// first count, which "recorded" keeps.
+//
+// Exit 0: no file holds more than the baseline allows. 1: one does. 2: a wrong call.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { RULES, isCounted, placesOf, census, compare, newPlaces, byLine, tighten, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
+
+const self = fileURLToPath(import.meta.url);
+let root = path.join(path.dirname(self), '..'), baselineFile = '';
+const opt = { json: false, why: [], tighten: false, init: false, at: '' };
+const stop = (words) => { console.error(words); process.exit(2); };
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  const value = () => { const v = argv[++i]; if (v === undefined || v.startsWith('--')) stop(`${a} needs a value (node tools/by-case.mjs --help)`); return v; };
+  if (a === '--json') opt.json = true;
+  else if (a === '--why') opt.why.push(value());
+  else if (a === '--tighten') opt.tighten = true;
+  else if (a === '--init') opt.init = true;
+  else if (a === '--at') opt.at = value();
+  else if (a === '--root') root = path.resolve(value());
+  else if (a === '--baseline') baselineFile = path.resolve(value());
+  else if (a === '-h' || a === '--help') {
+    const head = fs.readFileSync(self, 'utf8').split('\n').slice(1);
+    console.log(head.slice(0, head.findIndex((l) => !l.startsWith('//'))).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+    process.exit(0);
+  } else stop(`unknown argument ${a} (node tools/by-case.mjs --help)`);
+}
+if (!baselineFile) baselineFile = path.join(root, 'test', 'by-case-baseline.json');
+if (opt.at && (opt.tighten || opt.init)) stop('--at only counts: a baseline is made and tightened from the files of a tree');
+if (opt.tighten && opt.init) stop('--init makes the first baseline and --tighten lowers one: not both');
+const fromRoot = (p) => { const r = path.relative(root, p); return r && !r.startsWith('..') && !path.isAbsolute(r) ? r.split(path.sep).join('/') : p; };
+const baselinePath = fromRoot(baselineFile);
+const git = (args) => { const r = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }); return r.status === 0 ? r.stdout : null; };
+const today = () => { const d = new Date(), two = (x) => String(x).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };   // (the day here, not in Greenwich)
+
+/** The files of the tree: src/*.js as they stand on the disk, committed or not. */
+function readTree() {
+  const dir = path.join(root, 'src');
+  if (!fs.existsSync(dir)) return [];
+  const isFile = (f) => { const s = fs.statSync(path.join(dir, f), { throwIfNoEntry: false }); return !!s && s.isFile(); };
+  return fs.readdirSync(dir).filter((f) => isCounted(`src/${f}`) && isFile(f)).map((f) => [`src/${f}`, fs.readFileSync(path.join(dir, f), 'utf8')]);
+}
+
+/** The same files as a commit holds them, out of git's own store: no checkout, and the tree here is not touched. */
+function readCommit(commit) {
+  const ls = git(['ls-tree', '-z', commit, 'src/']);
+  if (ls === null) stop(`git knows no commit "${commit}" in ${root}`);
+  const blobs = [];
+  for (const entry of ls.split('\0')) { const m = /^\d+ blob ([0-9a-f]+)\t(.+)$/s.exec(entry); if (m && isCounted(m[2])) blobs.push({ file: m[2], sha: m[1] }); }
+  if (!blobs.length) return [];
+  const r = spawnSync('git', ['-C', root, 'cat-file', '--batch'], { input: `${blobs.map((b) => b.sha).join('\n')}\n`, maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'ignore'] });
+  if (r.status !== 0) stop(`git did not give the files of ${commit}`);
+  const texts = [];
+  let at = 0;
+  for (const b of blobs) {
+    // (each answer: "<name> blob <bytes>", a line end, the bytes, a line end)
+    const end = r.stdout.indexOf(10, at), head = r.stdout.toString('utf8', at, end).split(' '), size = Number(head[2]);
+    if (end < 0 || head[0] !== b.sha || head[1] !== 'blob' || !Number.isInteger(size)) stop(`git did not give ${b.file} of ${commit}`);
+    texts.push([b.file, r.stdout.toString('utf8', end + 1, end + 1 + size)]);
+    at = end + 1 + size + 1;
+  }
+  return texts;
+}
+
+const BACK = 40;   // how many versions of one file are asked of git, going back
+
+/**
+ * For a file and kind that is over: the lines that are new. They are the ones that the newest version of the file
+ * which kept within the baseline does not hold: the committed one when the change is not committed yet, or else an
+ * earlier one, and then the commit after it is the one that brought them.
+ */
+function newLines(o) {
+  const every = () => ({ lines: byLine(o.places), told: o.allowed ? 'none' : 'all', since: null });
+  const log = git(['log', '-n', String(BACK), '--format=%H%x09%h%x09%s', '--', o.file]);
+  if (log === null) return every();                              // no git, or no repository around this tree
+  const commits = log.split('\n').filter(Boolean).map((l) => { const [sha, commit, ...s] = l.split('\t'); return { sha, commit, subject: s.join('\t') }; });
+  let then = null, after = null;
+  for (const c of commits) {
+    const text = git(['show', `${c.sha}:./${o.file}`]) || '';    // (a commit that took the file away holds nothing of it)
+    if (placesOf(text)[o.kind].length <= o.allowed) { then = text; break; }
+    after = c;
+  }
+  if (then === null) { if (commits.length >= BACK) return every(); then = ''; }   // (before its first commit the file held nothing)
+  return { lines: byLine(newPlaces(o.places, placesOf(then)[o.kind])), told: 'git', since: after ? { commit: after.commit, subject: after.subject } : null };
+}
+
+/** JSON that also reads: a key to a line, and each entry of a long list or table on a line of its own. */
+function jsonText(o) {
+  const one = (x) => JSON.stringify(x);
+  const value = (x) => {
+    if (!x || typeof x !== 'object' || one(x).length <= 110) return one(x);
+    return Array.isArray(x) ? `[\n${x.map((e) => `  ${one(e)}`).join(',\n')}\n ]` : `{\n${Object.entries(x).map(([k, e]) => `  ${one(k)}: ${one(e)}`).join(',\n')}\n }`;
+  };
+  return `{\n${Object.entries(o).map(([k, x]) => ` ${one(k)}: ${value(x)}`).join(',\n')}\n}`;
+}
+
+function main() {
+  const texts = opt.at ? readCommit(opt.at) : readTree();
+  if (!texts.length) stop(`no src/*.js ${opt.at ? `in ${opt.at}` : `under ${root}`}: nothing was counted`);
+  const c = census(texts);
+  const whyFiles = opt.why.map((w) => {
+    const file = [w.replace(/^\.\//, ''), `src/${path.basename(w)}`, fromRoot(path.resolve(w))].find((t) => c.files[t]);
+    if (!file) stop(`${w} is not one of the ${c.read} files that were read (src/*.js)`);
+    return file;
+  });
+
+  if (opt.init) {
+    if (fs.existsSync(baselineFile)) stop(`${baselinePath} is there already, and a number in it is never raised: --tighten lowers it`);
+    const b = firstBaseline(c, { at: today(), build: (git(['rev-parse', '--short', 'HEAD']) || '').trim() });
+    fs.mkdirSync(path.dirname(baselineFile), { recursive: true });
+    fs.writeFileSync(baselineFile, baselineText(b));
+    console.log(`${baselinePath}: ${b.recorded.total} places in ${Object.keys(b.files).length} files (print ${b.recorded.print}, device ${b.recorded.device}, chart ${b.recorded.chart})`);
+    return 0;
+  }
+
+  let baseline = null, tightened = '';
+  if (!opt.at) {
+    if (!fs.existsSync(baselineFile)) stop(`no ${baselinePath}: --init makes the first one`);
+    const text = fs.readFileSync(baselineFile, 'utf8');
+    try { baseline = JSON.parse(text); } catch (e) { stop(`${baselinePath} does not read as JSON: ${e.message}`); }
+    if (!baseline || typeof baseline.files !== 'object' || !baseline.files || Array.isArray(baseline.files)) stop(`${baselinePath} has no "files"`);
+    if (opt.tighten) {
+      const before = compare(c, baseline), next = tighten(baseline, c), nextText = baselineText(next), files = new Set(before.under.map((u) => u.file)).size;
+      if (nextText !== text) fs.writeFileSync(baselineFile, nextText);
+      baseline = next;
+      tightened = before.slack ? `${baselinePath}: ${before.slack} place${before.slack === 1 ? '' : 's'} taken out in ${files} file${files === 1 ? '' : 's'}; it allows ${compare(c, next).allowed.all} now`
+        : nextText !== text ? `${baselinePath}: no number changed; written again one file to a line, in order` : `${baselinePath}: nothing to tighten`;
+    }
+  }
+  const v = compare(c, baseline);
+  for (const o of v.over) Object.assign(o, newLines(o));
+  const words = report(v, { baselinePath });
+
+  if (opt.json) {
+    const counts = (plan) => Object.fromEntries(v.rows.filter((r) => r.plan === plan && r.all).map((r) => [r.file, { print: r.print, device: r.device, chart: r.chart }]));
+    console.log(jsonText({
+      tree: opt.at || 'the files here',
+      read: v.read,
+      rules: Object.fromEntries(Object.entries(RULES).map(([kind, rule]) => [kind, rule.source])),
+      files: counts(false),
+      plan: counts(true),
+      total: v.now,
+      planTotal: v.plan,
+      share: v.share,
+      judged: v.judged,
+      baseline: v.judged ? baselinePath : null,
+      allowed: v.judged ? v.allowed : null,
+      over: v.over.map(({ places, ...o }) => o),
+      under: v.under,
+      excess: v.excess,
+      slack: v.slack,
+      ...(tightened ? { tightened } : {}),
+      ...(whyFiles.length ? { places: Object.fromEntries(whyFiles.map((f) => [f, c.files[f]])) } : {}),
+      report: words,
+    }));
+  } else if (whyFiles.length) {
+    const allowedOf = (file) => (v.rows.find((r) => r.file === file) || {}).allowed || null;
+    for (const f of whyFiles) for (const l of why(f, c.files[f], { allowed: allowedOf(f), judged: v.judged })) console.log(l);
+    console.log(`\n${words[0]}`);
+  } else {
+    for (const l of table(v)) console.log(l);
+    console.log('');
+    for (const l of words) console.log(l);
+  }
+  if (tightened && !opt.json) console.log(tightened);
+  return v.over.length ? 1 : 0;
+}
+
+// (the code is set and the command left to end by itself, so that a long answer into a pipe is not cut short)
+process.exitCode = main();
