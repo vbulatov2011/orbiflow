@@ -1,4 +1,4 @@
-// node tools/globe-detail.mjs [index.html] [--device=laptop,ipad-chrome] [--all | --figures] [--light] [--check]
+// node tools/globe-detail.mjs [index.html] [--device=laptop,ipad-chrome] [--all | --figures | --jets] [--light] [--check]
 // n-1208-142309, n-1207-094703. Measure the picture on the moving frame,
 // not shot(), which deliberately restores a sharp picture. Compare with
 // the same poses at the same rate with only the shutter turned off.
@@ -20,13 +20,19 @@ const figures = [
   'k=532&print=scrolls&v=-0.1816217_0.1725413_-0.0105662_0.9680555&eye=-0.443_0.316_1_0.468&rate=16',
   'k=*532&print=clocks&rate=16',
 ];
-const views = args.includes('--figures') ? figures : [
+// n-1208-131814 and n-1212-171156. Same dye and pose at ordinary
+// speed and a fast sweep on sparse and dense mirrored groups.
+const jets = [
+  'k=2*2&print=jets&v=0.4269592_-0.4733074_0.6760642_0.3696258',
+  'k=*532&print=jets&v=0.6012411_-0.6331665_-0.1347401_0.4684597&eye=-0.443_0.316_1_0.468',
+].flatMap(h => [h, h + '&rate=16']);
+const views = args.includes('--jets') ? jets : args.includes('--figures') ? figures : [
   'k=*532&print=chain&marks=0',
   'k=532&print=chain&marks=0',
   'k=*225&print=jets&eye=-0.232_-0.909_1_-0.074',
   'k=237&p=012&c=&print=pebbles&marks=0&v=0_1.9676485491_0.3900257897_1.2108303249&eye=-0.151_-0.788_0.827_0.344',
 ];
-if (args.includes('--all')) views.push(...figures, 'k=*532&print=jets', 'k=*432&print=pebbles', 'k=442&print=chain',
+if (args.includes('--all')) views.push(...figures, ...jets, 'k=*532&print=jets', 'k=*432&print=pebbles', 'k=442&print=chain',
   'k=*225&print=jets&chart=peirce', 'k=*532&print=chain&rate=0.25');
 
 async function measure(open) {
@@ -78,6 +84,8 @@ async function measure(open) {
   if (!app.play() || !contrast || clock.errs.length) throw Error('Missing moving image ' + clock.errs);
   const { sig, print, chart } = app.state(), { grade, ppt } = app.fidelity.get();
   const { mark, skips } = app.sync.get(), { blurPasses, effectiveTaps, marksInTex } = app.motion.blurInfo();
+  const fluid = print === 'jets' ? app.fluid() : null;
+  const flow = fluid?.flowTaps;
   const pose = app.play().done;
   // Small motions can fall below the ghost meter's threshold. On these
   // constant-speed globe orbits Play gives the actual angle of a step.
@@ -85,7 +93,8 @@ async function measure(open) {
   await clock.step(2 * dt);
   await frames(8);
   return { sig, print, chart, grade, ppt, exposed, step, detail: curvature / contrast,
-    pose, turnPx, blurPasses, effectiveTaps, marksInTex, width, height, face: mark.face, skips, afterGap: app.sync.get().skips };
+    pose, turnPx, blurPasses: flow?.passes ?? blurPasses, effectiveTaps: flow?.effective ?? effectiveTaps,
+    samples: flow?.total, dye: fluid?.sphereDyeFaceRes, steps: fluid?.stepCount, marksInTex, width, height, face: mark.face, skips, afterGap: app.sync.get().skips };
 }
 
 // Sharpness alone rewards aliases. On unmarked rigid globes reconstruct
@@ -150,7 +159,7 @@ try {
       } finally { await page.close(); }
     };
     const shown = await pass(true), control = await pass(false);
-    if (control.exposed || Math.abs(shown.step - control.step) > 0.05 || Math.abs(shown.pose - control.pose) > 1e-8 ||
+    if (control.exposed || shown.steps !== control.steps || Math.abs(shown.step - control.step) > 0.05 || Math.abs(shown.pose - control.pose) > 1e-8 ||
         shown.width !== control.width || shown.height !== control.height) throw Error('Unmatched control for ' + hash);
     console.log(dev.id, hash, JSON.stringify({ ...shown, control: control.grade, retained: shown.detail / control.detail }));
     if (args.includes('--check') && figures.includes(hash)) {
