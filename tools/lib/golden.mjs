@@ -433,22 +433,28 @@ export function keptFrames(frames, keep) {
 
 // ---------------------------------------------------------------------------------------------- in the page
 
+/** What this tool owns besides the stepped clock, by name; `--without` leaves some of them to the machine. */
+export const OWNED = Object.freeze(['time', 'card', 'workers', 'frame']);
+
 /**
  * The clocks that the stepped clock of tools/lib/frames.mjs does not own, owned. Given to the page before that clock
- * and before the page's own scripts. With `raw`, nothing of it but the names: the page as frames.mjs alone leaves it,
- * to show what each of these is for.
- *   an event's time, and the document's timeline, are the page's clock. Until then the speed a hand lets go at
- *     (src/release.js, stampOf), a wheel's stream (src/pattern-gestures.js) and the pencil's strokes went by the
- *     machine's clock, and so did the Clocks' own time (src/clocks-view.js, document.timeline.currentTime)
- *   the card answers at once: no program is ready "some frames later" (KHR_parallel_shader_compile), nothing is timed
- *     (EXT_disjoint_timer_query), and a picture read back is there when it is asked for (fenceSync)
- *   a worker's answer is waited for: the clock stands while one is owed (the geometry's, src/geo-worker-client.js; the
- *     meter's look, src/canvas-probe.js)
- *   nothing is reported (the page reports nothing from a driven browser as it is; this is a second lock)
- *   `card`: what the graphics card says it is, by which the page picks its class
+ * and before the page's own scripts. `not`: those of OWNED left as the machine has them, to show what each is for (on
+ * the M5, Sun 13 Dec 2026, two records of one build made with none of them differed in 21 cells of 36).
+ *   time     an event's time, and the document's timeline, are the page's clock. Left to the machine, the speed a
+ *            hand lets go at (src/release.js, stampOf), a wheel's stream (src/pattern-gestures.js) and the pencil's
+ *            strokes go by the machine's clock, and so does the Clocks' own time (src/clocks-view.js)
+ *   card     the card answers at once: no program is ready "some frames later" (KHR_parallel_shader_compile), nothing
+ *            is timed (EXT_disjoint_timer_query), and a picture read back is there when it is asked for (fenceSync)
+ *   workers  a worker's answer is waited for, the page's clock standing while one is owed: the geometry's
+ *            (src/geo-worker-client.js), the meter's look (src/canvas-probe.js)
+ *   frame    after each frame of the page's clock the browser has one of its own: its styles, its layout and what
+ *            watches a size have run before the next
+ * And always: nothing is reported (the page reports nothing from a driven browser as it is; this is a second lock),
+ * and `card` is what the graphics card says it is, by which the page picks its class.
  */
-export function goldenOwn({ card = '', vendor = '', raw = false } = {}) {
-  const G = (window.__golden = { owes: 0, late: 0, noFrame: 0, raw });
+export function goldenOwn({ card = '', vendor = '', not = [] } = {}) {
+  const own = { time: !not.includes('time'), card: !not.includes('card'), workers: !not.includes('workers'), frame: !not.includes('frame') };
+  const G = (window.__golden = { owes: 0, late: 0, noFrame: 0, own });
   const rawFrame = window.requestAnimationFrame.bind(window), rawLater = window.setTimeout.bind(window);
   for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
     const P = C && C.prototype;
@@ -456,7 +462,7 @@ export function goldenOwn({ card = '', vendor = '', raw = false } = {}) {
     const get = P.getParameter, ext = P.getExtension, par = P.getSyncParameter;
     G.cardOwn = G.cardOwn || ((gl) => { try { const e = ext.call(gl, 'WEBGL_debug_renderer_info'); return String(get.call(gl, e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ''); } catch { return ''; } });
     if (card) P.getParameter = function (p) { return p === 0x9246 ? card : p === 0x9245 ? vendor || card : get.call(this, p); };
-    if (raw) continue;
+    if (!own.card) continue;
     P.getExtension = function (name) { return /parallel_shader_compile|disjoint_timer_query/i.test(String(name)) ? null : ext.call(this, name); };
     if (P.clientWaitSync) P.clientWaitSync = function () { return 0x911a; };                                    // (ALREADY_SIGNALED)
     if (par) P.getSyncParameter = function (sync, p) { return p === 0x9114 ? 0x9119 : par.call(this, sync, p); };   // (SYNC_STATUS: SIGNALED)
@@ -464,26 +470,27 @@ export function goldenOwn({ card = '', vendor = '', raw = false } = {}) {
   const ask = window.fetch;
   if (ask) window.fetch = (u, o) => (/workers\.dev/.test(String((u && u.url) || u)) ? Promise.resolve(new Response('{}')) : ask.call(window, u, o));
   try { Navigator.prototype.sendBeacon = () => true; } catch { /* as it is */ }
-  if (!raw) {
+  if (own.time) {
     Object.defineProperty(Event.prototype, 'timeStamp', { configurable: true, get: () => performance.now() });
     if (window.AnimationTimeline) Object.defineProperty(AnimationTimeline.prototype, 'currentTime', { configurable: true, get: () => performance.now() });
-    const RawWorker = window.Worker;
-    if (RawWorker) {
-      const W = function (...a) {
-        const w = new RawWorker(...a), post = w.postMessage, end = w.terminate;
-        let owes = 0;
-        const got = () => { if (owes > 0) { owes--; G.owes--; } }, lost = () => { G.owes -= owes; owes = 0; };
-        w.addEventListener('message', got); w.addEventListener('messageerror', got); w.addEventListener('error', lost);
-        w.postMessage = function (...m) { owes++; G.owes++; try { return post.apply(w, m); } catch (e) { got(); throw e; } };
-        w.terminate = function () { lost(); return end.call(w); };
-        return w;
-      };
-      W.prototype = RawWorker.prototype;
-      window.Worker = W;
-    }
+  }
+  const RawWorker = window.Worker;
+  if (own.workers && RawWorker) {
+    const W = function (...a) {
+      const w = new RawWorker(...a), post = w.postMessage, end = w.terminate;
+      let owes = 0;
+      const got = () => { if (owes > 0) { owes--; G.owes--; } }, lost = () => { G.owes -= owes; owes = 0; };
+      w.addEventListener('message', got); w.addEventListener('messageerror', got); w.addEventListener('error', lost);
+      w.postMessage = function (...m) { owes++; G.owes++; try { return post.apply(w, m); } catch (e) { got(); throw e; } };
+      w.terminate = function () { lost(); return end.call(w); };
+      return w;
+    };
+    W.prototype = RawWorker.prototype;
+    window.Worker = W;
   }
   /** Until no worker owes an answer; then what the answer set going has run too. The page's clock stands meanwhile. */
   G.quiet = async () => {
+    if (!own.workers) return;
     const S = window.__step, t0 = S.real();
     let waited = false;
     while (G.owes > 0) { waited = true; if (S.real() - t0 > 5000) { G.late++; break; } await S.tick(); }
@@ -491,6 +498,7 @@ export function goldenOwn({ card = '', vendor = '', raw = false } = {}) {
   };
   /** One frame of the browser's own: its styles, its layout and what watches a size (a ResizeObserver) have run. */
   G.realFrame = async () => {
+    if (!own.frame) return;
     await new Promise((done) => { let on = true; const go = (late) => { if (on) { on = false; if (late === true) G.noFrame++; done(); } }; rawFrame(() => go(false)); rawLater(() => go(true), 250); });
     await window.__step.tick();
   };
@@ -500,7 +508,7 @@ export function goldenOwn({ card = '', vendor = '', raw = false } = {}) {
  * The look at a frame, and the hand. Given to the page before its own scripts (it only adds names to window.__golden).
  * `eye`: makeEye(), made in the page from its own text.
  */
-export function goldenPage(eye, { gw, gh, q, touch = false, real = 'each' }) {
+export function goldenPage(eye, { gw, gh, q, touch = false }) {
   const G = window.__golden, fn = () => window.orbiflow, kept = new Map();
   const PANES = [['pattern', 'stage2'], ['surface', 'stage3']];
   let drawsWas = null, fluidWas = null, slider = null;
@@ -611,23 +619,21 @@ export function goldenPage(eye, { gw, gh, q, touch = false, real = 'each' }) {
 
   /** Before the first frame: the fonts are in, the browser has laid the page out, no worker owes an answer. */
   G.begin = async () => {
-    if (!G.raw) {
-      if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, G.realFrame().then(G.realFrame)]);
-      await G.realFrame(); await G.realFrame(); await G.quiet();
-    }
+    if (G.own.frame && document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, G.realFrame().then(G.realFrame)]);
+    await G.realFrame(); await G.realFrame(); await G.quiet();
     return { build: String(window.__ORBIFLOW_BUILD__ || ''), buildAt: String(window.__ORBIFLOW_BUILD_TS__ || ''), mark: String(window.__ORBIFLOW_BUILD_MARK__ || ''), vw: window.innerWidth, vh: window.innerHeight, dpr: window.devicePixelRatio, coarse: matchMedia('(pointer: coarse)').matches, touchPoints: navigator.maxTouchPoints };
   };
 
   /**
-   * Frames, one after another: the hand's act, the page's clock on by 1/60 s, then (unless `raw`) the browser's own
-   * frame and the workers' answers; and of a frame that is kept, the look and the facts.
+   * Frames, one after another: the hand's act, the page's clock on by 1/60 s, then the browser's own frame and the
+   * workers' answers (where they are owned); and of a frame that is kept, the look and the facts.
    */
   G.play = async (steps) => {
     const S = window.__step, out = [];
     for (const s of steps) {
       const act = s.a ? () => ACTS[s.a[0]](...s.a.slice(1)) : null;
       const ms = await S.frame(act);
-      if (!G.raw) { if (real === 'each' || (real === 'acts' && s.a && s.a[0] !== 'move' && s.a[0] !== 'pinch')) await G.realFrame(); await G.quiet(); }
+      await G.realFrame(); await G.quiet();
       const f = G.facts();
       if (s.rec) out.push({ ph: s.ph, ms, panes: G.look(!!s.png), f });
     }
@@ -653,7 +659,7 @@ export function goldenPage(eye, { gw, gh, q, touch = false, real = 'each' }) {
    */
   G.plan = async () => {
     const S = window.__step, o = fn();
-    const frames = async (n) => { for (let i = 0; i < n; i++) { await S.frame(); if (!G.raw) await G.quiet(); } };
+    const frames = async (n) => { for (let i = 0; i < n; i++) { await S.frame(); await G.quiet(); } };
     await frames(30);
     const st = o.state(), charts = [st.chart];
     for (let i = 0; i < 8; i++) { o.nextView(); await frames(2); const c = o.state().chart; if (charts.includes(c)) break; charts.push(c); }
@@ -665,8 +671,8 @@ export function goldenPage(eye, { gw, gh, q, touch = false, real = 'each' }) {
 }
 
 /** The text that makes the look and the hand in a page, to be given before the page's own scripts. */
-export function pageScript({ touch = false, real = 'each', grid = GRID, q = Q } = {}) {
-  return `(${goldenPage})((${makeEye})(), ${JSON.stringify({ gw: grid.w, gh: grid.h, q, touch, real })});`;
+export function pageScript({ touch = false, grid = GRID, q = Q } = {}) {
+  return `(${goldenPage})((${makeEye})(), ${JSON.stringify({ gw: grid.w, gh: grid.h, q, touch })});`;
 }
 
 export { EYE };

@@ -7,7 +7,7 @@ import {
   GRID, Q, DEFAULT_TOL, makeEye, gridsApart, packLight, unpackLight, gridOfText,
   SURFACES, MOTIONS, SAMPLE_MOTIONS, SETTLE, framesOf, safeSig, sigOfSafe, cellId, cellOf, hashOf, HIS_VIEWS, sampleOf, fullOf,
   CLASSES, flagsOf, classOf, recordOf, openRecord, compareCell, compareRecords, verdictOf, tableText, keptFrames,
-  goldenOwn, goldenPage, pageScript,
+  OWNED, goldenOwn, goldenPage, pageScript,
 } from '../tools/lib/golden.mjs';
 import { DEVICES } from '../tools/lib/devices.mjs';
 import { classifyGpu } from '../src/governor.js';
@@ -382,9 +382,11 @@ test('what goes into the page is text that stands by itself', () => {
   assert.deepEqual(again.grid(d, 60, 40, 7, 5, Q), EYE.grid(d, 60, 40, 7, 5, Q));
   assert.equal(again.hash(d), EYE.hash(d));
   // the two scripts parse as they are sent, and name nothing of this file
-  const script = pageScript({ touch: true, real: 'acts' });
+  const script = pageScript({ touch: true });
   assert.doesNotThrow(() => new Function(script));
-  assert.match(script, /"gw":48,"gh":32,"q":100,"touch":true,"real":"acts"/);
+  assert.match(script, /"gw":48,"gh":32,"q":100,"touch":true\}/);
+  assert.deepEqual([...OWNED], ['time', 'card', 'workers', 'frame']);
+  for (const what of OWNED) assert.match(String(goldenOwn), new RegExp(`own\\.${what}\\b`), `${what} can be left to the machine`);
   assert.doesNotThrow(() => new Function(`(${goldenOwn})({})`));
   for (const fn of [makeEye, goldenOwn, goldenPage]) for (const name of ['GRID', 'EYE', 'zlib', 'SETTLE', 'MOTIONS', 'Buffer']) assert.ok(!new RegExp(`\\b${name}\\b`).test(String(fn)), `${fn.name} names ${name}, which the page has not`);
 });

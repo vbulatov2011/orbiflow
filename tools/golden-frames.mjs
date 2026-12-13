@@ -37,9 +37,11 @@
 //   --keep <n>           with --record: PNG stills of n frames of every cell, evenly spread, in <dir>/stills/<cell>/
 //   --keep-frames 3,40   the same, of these frames
 //   --no-stills          with --against: no stills of the cells that differ
-//   --raw                the page as tools/lib/frames.mjs alone leaves it: none of the clocks this tool owns besides
-//                        (an event's time, the document's timeline, the workers, the card's answers). To show what
-//                        each is for; two such records of one build differ
+//   --without time,card  leave some of what this tool owns besides the stepped clock to the machine, to show what
+//                        each is for: time (an event's time and the document's timeline), card (the card's answers),
+//                        workers (their answers are waited for), frame (the browser's own frame after each of the
+//                        clock's). --raw: all four, the page as tools/lib/frames.mjs alone leaves it. Two such
+//                        records of one build differ (tools/lib/golden.mjs, goldenOwn)
 //
 // Exit 0: the same (or recorded). 1: a cell differs, is in one record only, or could not be played. 2: it could not run.
 //
@@ -72,7 +74,7 @@ const CHUNK = 40;                    // frames asked of the page at once
 const CELL_MS = 240000;              // a cell that takes longer than this has hung
 const ARGS = ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars'];   // (as tools/check.mjs launches it)
 
-const opt = { mode: '', dir: '', a: '', b: '', rev: '', set: 'sample', cells: [], device: '', klass: '', html: '', jobs: 4, tol: GOLD.DEFAULT_TOL, facts: true, keep: 0, keepFrames: [], out: '', raw: false, real: 'each', stills: true };
+const opt = { mode: '', dir: '', a: '', b: '', rev: '', set: 'sample', cells: [], device: '', klass: '', html: '', jobs: 4, tol: GOLD.DEFAULT_TOL, facts: true, keep: 0, keepFrames: [], out: '', not: [], stills: true };
 const usage = () => { const l = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n'); return l.slice(1, l.findIndex((s, i) => i && !s.startsWith('//'))).map((s) => s.replace(/^\/\/ ?/, '')).join('\n'); };
 const stop = (code, words) => { if (words) (code ? console.error : console.log)(words); process.exit(code); };
 {
@@ -95,8 +97,8 @@ const stop = (code, words) => { if (words) (code ? console.error : console.log)(
     else if (a === '--keep-frames') opt.keepFrames = next().split(',').map(Number).filter((n) => Number.isInteger(n) && n >= 0);
     else if (a === '--no-stills') opt.stills = false;
     else if (a === '--out') opt.out = path.resolve(next());
-    else if (a === '--raw') opt.raw = true;
-    else if (a === '--real') { opt.real = next(); if (!['each', 'acts', 'none'].includes(opt.real)) stop(2, '--real is each, acts or none'); }
+    else if (a === '--raw') opt.not = [...GOLD.OWNED];
+    else if (a === '--without') { opt.not = next().split(',').map((s) => s.trim()).filter(Boolean); const no = opt.not.find((w) => !GOLD.OWNED.includes(w)); if (no) stop(2, `--without takes ${GOLD.OWNED.join(', ')}: not ${no}`); }
     else if (a === '-h' || a === '--help') stop(0, usage());
     else stop(2, `unknown argument ${a} (node tools/golden-frames.mjs --help)`);
   }
@@ -109,7 +111,7 @@ function envOf() {
   let device;
   try { device = pick(opt.device || GOLD.CLASSES[opt.klass || 'desktop'].device)[0]; } catch (e) { stop(2, e.message); }
   const klass = opt.klass || GOLD.classOf(device), c = GOLD.CLASSES[klass];
-  return { device, klass, card: c.card, vendor: c.vendor, gpu: c.gpu, raw: opt.raw, real: opt.real };
+  return { device, klass, card: c.card, vendor: c.vendor, gpu: c.gpu, not: opt.not };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -151,9 +153,9 @@ async function openPage(browser, base, hash, env) {
     const origin = new URL(base).origin;
     // (nothing leaves this machine: the page asks for nothing but itself, and a driven browser reports nothing)
     await ctx.route('**/*', (route) => (route.request().url().startsWith(origin) ? route.continue() : route.abort()));
-    await ctx.addInitScript(GOLD.goldenOwn, { card: env.card, vendor: env.vendor, raw: env.raw });
+    await ctx.addInitScript(GOLD.goldenOwn, { card: env.card, vendor: env.vendor, not: env.not });
     await ctx.addInitScript(steppedClock);
-    await ctx.addInitScript({ content: GOLD.pageScript({ touch: env.device.touch, real: env.real }) });
+    await ctx.addInitScript({ content: GOLD.pageScript({ touch: env.device.touch }) });
     const page = await ctx.newPage(), errors = [];
     page.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 300)); });
     page.on('pageerror', (e) => errors.push(String((e && e.message) || e).slice(0, 300)));
@@ -216,7 +218,7 @@ async function playCell(browser, base, cell, env, stillsAt = []) {
     const meta = {
       tool: 'golden-frames', build: up.build, buildAt: up.buildAt, mark: up.mark, device: env.device.id, class: env.klass, gpuAsked: env.gpu, gpuSaid: view.gpuClass,
       viewport: [up.vw, up.vh], dpr: up.dpr, touch: !!env.device.touch, card: view.card, cardOwn: view.cardOwn, browser: browser.version(), on: `${os.platform()} ${os.arch()}`,
-      clock: env.raw ? 'frames.mjs alone (--raw)' : `owned, the browser's frame ${env.real}`, at: new Date().toISOString(),
+      clock: env.not.length ? `not owned: ${env.not.join(', ')}` : 'owned', at: new Date().toISOString(),
     };
     delete view.said;
     const record = GOLD.recordOf({ cell, meta, view, played, notes, errors: errors.slice(), took: +secs(Date.now() - t0) });
@@ -334,7 +336,7 @@ async function main() {
         console.log(`${cells.length} cells (${opt.set})${plan ? `; the page lists ${plan.prints.join(', ')}; ${plan.surfaces.map((s) => `${s.sig}: ${s.charts.join('/')}${s.sliders ? `, ${s.sliders} sliders` : ''}`).join('; ')}` : ''}`);
         return 0;
       }
-      console.log(`golden frames: ${cells.length} cells (${opt.set}) of ${path.relative(process.cwd(), html) || html}, ${env.klass} on ${env.device.id} (${env.device.viewport.width}×${env.device.viewport.height} at ${env.device.dpr}×), ${opt.jobs} browsers${env.raw ? ', --raw' : ''}`);
+      console.log(`golden frames: ${cells.length} cells (${opt.set}) of ${path.relative(process.cwd(), html) || html}, ${env.klass} on ${env.device.id} (${env.device.viewport.width}×${env.device.viewport.height} at ${env.device.dpr}×), ${opt.jobs} browsers${env.not.length ? `, without ${env.not.join(', ')}` : ''}`);
       const r = await recordInto(lab, opt.dir, cells, env, { clear: opt.set !== 'cells' });
       if (plan) fs.writeFileSync(path.join(opt.dir, '_plan.json'), `${JSON.stringify(plan, null, 1)}\n`);
       console.log(`${r.done.length - r.failed} of ${r.done.length} cells recorded of build ${r.build || '?'}, ${r.done.reduce((t, d) => t + (d.frames || 0), 0)} frames, in ${r.took} s: ${opt.dir}${r.failed ? `; ${r.failed} FAILED` : ''}`);
