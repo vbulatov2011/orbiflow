@@ -849,12 +849,16 @@ export function createFidelityTracker({
       // Use the projected centre, never the difference of tile addresses.
       const autonomous = kinMode === 'play' || kinMode === 'coast';
       const warm = autonomous && kinWarmFrames >= 8 && nowT >= suppressUntil;
+      // At ordinary Play speed a whole step on 642 can be only 1.35 CSS px.
+      // Keep the threshold above subpixel settling, and require a reversal
+      // or the matching catch-up after a brief hold.
+      const minTravel = 0.7;
       const headingJump = warm && !kinZeroRun && kinDx * dxPx + kinDy * dyPx < 0 &&
-        Math.hypot(kinDx, kinDy) >= 1.25 && Math.hypot(dxPx, dyPx) >= 1.25 &&
-        Math.hypot(kinDx - dxPx, kinDy - dyPx) >= 3;
+        Math.hypot(kinDx, kinDy) >= minTravel && Math.hypot(dxPx, dyPx) >= minTravel &&
+        Math.hypot(kinDx - dxPx, kinDy - dyPx) >= 2 * minTravel;
       kinDx = dxPx; kinDy = dyPx;
-      const shortCatch = warm && kinZeroRun >= 1 && kinZeroRun <= 3 && kinEma >= 1.5 &&
-        step >= 3 && Math.abs(step / (kinZeroRun + 1) - kinEma) <= 0.2 * kinEma;
+      const shortCatch = warm && kinZeroRun >= 1 && kinZeroRun <= 3 && kinEma >= minTravel &&
+        step >= 2 * minTravel && Math.abs(step / (kinZeroRun + 1) - kinEma) <= 0.2 * kinEma;
       const freezeJump = shortCatch || (kinWarmFrames >= 8 && kinEma >= 2.5 && kinZeroRun >= 1 && kinZeroRun <= 3 && step >= Math.max(8, 2.2 * kinEma));
       const impulseJump = kinWarmFrames >= 8 && kinEma >= 1.5 && step >= Math.max(12, 2.8 * kinEma) && Math.abs(step - prevStepForLog) >= Math.max(10, 2.0 * kinEma);
       const motionJerk = freezeJump || impulseJump || headingJump;

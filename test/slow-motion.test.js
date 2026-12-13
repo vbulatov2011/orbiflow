@@ -15,13 +15,14 @@ const stream = (options = {}) => {
 
 for (const mode of ['playing','coasting']) {
   test(mode+' detects a change of heading at unchanged speed and a short freeze below the old eight-pixel threshold', () => {
-    for (const hz of [60,120]) for (const rev of [false,true]) for (const sign of [-1,1]) {
+    // Include the projected pace of the recorded 642, 25∞ and rosette runs.
+    for (const speed of [0.72, 1.349, 2, 2.944, 5.755]) for (const hz of [60,120]) for (const rev of [false,true]) for (const sign of [-1,1]) {
       const {meter, step} = stream({[mode]:true});
       const dt = 1000/hz;
-      for (let i=0;i<14;i++) step(2*sign,0,dt);
+      for (let i=0;i<14;i++) step(speed*sign,0,dt);
       assert.equal(meter.pops(),0);
       if (!rev) step(0,0,dt);
-      const result = step((rev?-2:4)*sign,0,dt);
+      const result = step((rev?-1:2)*speed*sign,0,dt);
       assert.equal(result.jerk,true);
       assert.equal(meter.pops(),1);
       const event = meter.get().anomalies.find(a => a.kind === 'motion-cadence-jerk');
