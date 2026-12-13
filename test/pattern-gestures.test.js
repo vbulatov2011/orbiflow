@@ -896,8 +896,8 @@ test('spherical Stereographic coasting uses a C2 minimum-jerk tail so the final 
 // single-fingered scroll". Two fingers that let go while they turn leave the picture turning on, about the place
 // their motion left where it was, and it slows as a slide's run does. The clock is the test's own, as above.
 const SPIN_MAX_RAD_MS = (2 * Math.PI) / RUN_TAU_MS;
-/** How far a turn that begins at w rad a ms goes in frames of 16 ms, rad: until nothing within `reach` px of its centre goes faster than RUN_END. */
-const spinRad = (w, reach) => { let a = 0; const k = Math.exp(-16 / RUN_TAU_MS); for (let v = Math.abs(w); ;) { a += v * RUN_TAU_MS * (1 - k); v *= k; if (v * reach < RUN_END_PX_MS) return a; } };
+// Exact travel down to the old speed cutoff, independent of frame duration.
+const spinRad = (w, reach) => (Math.abs(w) - RUN_END_PX_MS/reach) * RUN_TAU_MS;
 /** Two fingers r px either side of (cx, cy), going round it by w rad a frame, counter-clockwise as the screen shows it; grow: px a frame more between each and the middle. */
 const goRound = (cx, cy, r, w, grow = 0) => (k, i) => [cx + (r + grow * i) * Math.cos(k * Math.PI + Math.PI + w * i), cy - (r + grow * i) * Math.sin(k * Math.PI + Math.PI + w * i)];
 /** One finger still at (px, py), the other going round it at r px, by w rad a frame. */
@@ -1031,7 +1031,7 @@ test('a turn that is let go stays when the hand rested, went slowly, was a pinch
 // was; where they turned as well the turn goes on with it, about the same place. The clock is the test's own.
 const ZOOM_TAU_MS = 250, ZOOM_MAX_MS = Math.LN2 / ZOOM_TAU_MS;
 /** The logarithm of what a zoom that begins at the rate z (a ms) makes of the picture in frames of 16 ms: until nothing within `reach` px of its place goes faster than RUN_END. A run's rate is ZOOM_MAX at the most. */
-const zoomLog = (z, reach) => { let a = 0; const k = Math.exp(-16 / ZOOM_TAU_MS); for (let v = Math.min(Math.abs(z), ZOOM_MAX_MS); ;) { a += v * ZOOM_TAU_MS * (1 - k); v *= k; if (v * reach < RUN_END_PX_MS) return Math.sign(z) * a; } };
+const zoomLog = (z, reach) => Math.sign(z) * (Math.min(Math.abs(z), ZOOM_MAX_MS) - RUN_END_PX_MS/reach) * ZOOM_TAU_MS;
 const runZooms = (h) => h.rig.zooms.slice(h.zoomsAtLift);
 const grownLog = (h) => runZooms(h).reduce((a, q) => a + Math.log(q.factor), 0);
 const zoomsAbout = (h, x, y) => runZooms(h).every((q) => Math.abs(q.x - x) < 1e-9 && Math.abs(q.y - y) < 1e-9);
@@ -1876,5 +1876,20 @@ test('mouse release reaches the endpoint without adding a whole coast step to th
     const first = travel() - before;
     assert.ok(first >= 7 && first <= Math.max(9, 80 - before + 0.01), kind + ' first step ' + first);
     assert.ok(D.moving());
+  }
+});
+
+test('a released spin and pinch also glide to rest on the plane, disc and sphere', t => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance,'now',()=>clock.now);
+  for (const kind of ['E','H','S']) for (const sign of [-1,1]) {
+    for (const turn of [true,false]) {
+      const h = twoFingerHand(t, {kind}, turn ? goRound(210,220,40,sign*.1) : [[-2*sign,0],[2*sign,0]], {clock});
+      const steps = turn ? runTurns(h).map(r=>Math.abs(r.angle)) : runZooms(h).map(r=>Math.abs(Math.log(r.factor)));
+      assert.ok(steps.length>8, kind+' has a coast');
+      const last = steps.at(-1) * reachOf(200,200);
+      assert.ok(last < .001, kind+' final '+(turn?'turn':'zoom')+' at the corner moves '+last+' px');
+      assert.ok(steps.every((s,i)=>!i || s<=steps[i-1]+1e-12));
+    }
   }
 });

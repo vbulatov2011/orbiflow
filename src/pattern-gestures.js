@@ -36,7 +36,7 @@ export function attachPatternGestures(
   // Hyperbolic mouse drags send frame-coalesced (from, to) through straightStep so closed loops avoid rotation drift;
   // touch/mouse release decays via RUN_TAU = 500 ms with a soft landing on every chart.
   const RUN_TAU = 500, RUN_MIN = 0.08, RUN_MAX = 12, RUN_END = 0.02, CATCH_SPEED = 0.15, CATCH_LEFT = 12;
-  const TAIL_V = 3 * RUN_END, TAIL_T = 2 * RUN_TAU;
+  const TAIL_V = 3 * RUN_END;
   const sTailInt = (u) => u - u * u + (u * u * u) / 3;
   const sTailVel = (u) => { const w = 1 - u; return w * w; };
   if (D.lockY === undefined) D.lockY = false;
@@ -964,6 +964,24 @@ export function attachPatternGestures(
     return (-ry * vx + rx * vy) / Math.max(rx * rx + ry * ry, rMin * rMin);
   };
 
+  // Integrate the exponential until 3 * RUN_END, then a quadratic
+  // matching velocity and acceleration at both joins. The tail lasts
+  // 2 tau and covers the remaining 2 * RUN_END * tau, ending at rest.
+  // Spin and pinch can finish on different frames of the same gesture.
+  function travel(speed, dt, tau, key) {
+    const k = Math.exp(-dt / tau);
+    if (!run[key] && speed * k > TAIL_V) return { k, far: tau * (1 - k) };
+    const first = !run[key] && speed > TAIL_V ? Math.min(dt, tau * Math.log(speed / TAIL_V)) : 0;
+    const u0 = run[key] || 0, duration = 2 * tau;
+    const u1 = Math.min(1, u0 + (dt - first) / duration);
+    const end = Math.exp(-first / tau), gain = end / sTailVel(u0);
+    run[key] = u1;
+    return {
+      far: tau * (1 - end) + gain * duration * (sTailInt(u1) - sTailInt(u0)),
+      k: gain * sTailVel(u1),
+    };
+  }
+
   /** One frame of a run (`direct` inertia glides along a geodesic without filter startup lag). */
   const stepRun = (now, dtOverrideMs = NaN) => {
     if (!run) return false;
@@ -977,36 +995,23 @@ export function attachPatternGestures(
       run.spent = 0;
       if (!dt) return true;
     }
-    let k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
     if (run.turn) {
       if (run.w) {
         const at = D.kind !== 'B' && !D.lockY ? D.toPoint(run.cx, run.cy) : null;
-        if (at) onTurn(at.p, -run.w * far);
-        run.w *= k;
-        if (!at || Math.abs(run.w) * run.reach < RUN_END) run.w = 0;
+        const spin = travel(Math.abs(run.w) * run.reach, dt, RUN_TAU, 'spinTail');
+        if (at) onTurn(at.p, -run.w * spin.far);
+        run.w = at ? run.w * spin.k : 0;
       }
       if (run.z) {
-        const kz = Math.exp(-dt / ZOOM_RUN_TAU), took = onZoom(Math.exp(run.z * ZOOM_RUN_TAU * (1 - kz)), run.zx, run.zy);
-        run.z *= kz;
-        if (took === false || Math.abs(run.z) * run.zreach < RUN_END) run.z = 0;
+        const zoom = travel(Math.abs(run.z) * run.zreach, dt, ZOOM_RUN_TAU, 'zoomTail');
+        const took = onZoom(Math.exp(run.z * zoom.far), run.zx, run.zy);
+        run.z = took === false ? 0 : run.z * zoom.k;
       }
       if (!run.w && !run.z) { run = null; onPanEnd(); return false; }
       return true;
     }
-    // Match both speed and acceleration where the exponential meets
-    // the quadratic tail, even when that point is inside this frame.
-    // From 3 * RUN_END the remaining integral is 2 * RUN_END * RUN_TAU,
-    // exactly the distance to the old cutoff, with zero final velocity.
     const speed = Math.hypot(run.vx, run.vy);
-    if (run.tail || speed * k <= TAIL_V) {
-      const first = !run.tail && speed > TAIL_V ? Math.min(dt, RUN_TAU * Math.log(speed / TAIL_V)) : 0;
-      const u0 = run.tail || 0, u1 = Math.min(1, u0 + (dt - first) / TAIL_T);
-      const end = Math.exp(-first / RUN_TAU);
-      const gain = end / sTailVel(u0);
-      far = RUN_TAU * (1 - end) + gain * TAIL_T * (sTailInt(u1) - sTailInt(u0));
-      k = gain * sTailVel(u1);
-      run.tail = u1;
-    }
+    const { k, far } = travel(speed, dt, RUN_TAU, 'tail');
     const finished = run.tail === 1 || !speed;
     if (run.direct || (D.kind === 'E' && D.euclidChart === 'ring')) {
       if (D.kind === 'H') {
