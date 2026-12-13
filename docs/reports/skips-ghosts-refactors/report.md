@@ -2,7 +2,7 @@
 
 How a frame is drawn is decided in about 700 scattered places, and every fix moves one of them without seeing the others. So the notes do not stop: four in ten are about a skip, a ghost, a pop or a meter that missed one, nine in ten of those are closed, and as many arrive each day as before. The cure is a structure, not more fixes: one explicit plan for every frame, which tools can list and compare, and frames kept as the proof of a refactor. This page shows the evidence and turns the work into fifteen requests that any session can claim.
 
-*Read on Sun 13 Dec 2026, 10:46 to 11:40, at `main` `b4da6ea`. Nothing on the page was changed and nothing ran on his devices.*
+*Read on Sun 13 Dec 2026, 10:46 to 11:20, at `main` `b4da6ea`. Nothing on the page was changed and nothing ran on his devices.*
 
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0">
 <div style="border:1px solid var(--rule);border-radius:10px;padding:12px 14px"><div style="font-size:clamp(26px,6vw,38px);font-weight:700;color:var(--accent)">254 of 609</div><div>notes of 2 to 12 Dec are about motion, ghosts, sharpness or the meter; 206 of their 232 requests are closed</div></div>
@@ -163,7 +163,7 @@ Each is a row of the board, under "Open: free to claim", with the id `p-2aaa7589
 
 **Why.** Sections 3 and 4. Which painter draws a frame, with what exposure and at what quality, is today the outcome of `draw2`'s forty-odd conditions, of `D.draw`'s trying, and of 706 places in the source that ask which print, chart or device it is.
 
-**Build.** `src/frame-plan.js`: `planFrame(state, caps)` gives `{ painter, scene, overlay, exposure, levers, warm }`. It is pure: no canvas, no GL, no clock. `caps` is what the device and each painter can do for this view, worked out when the view is chosen and not by trying in the frame. `draw2` and `D.draw` carry the plan out; a painter that cannot draw what was planned says so, the frame is counted and reported, and the one fallback the plan names draws.
+**Build.** `src/frame-plan.js`: `planFrame(state, caps)` gives `{ painter, scene, overlay, exposure, levers, warm }`. It is pure: no canvas, no GL, no clock. `caps` is what the device and each painter can do for this view (its surface, chart, size and zoom), by each painter's own pure rule and not by trying in the frame; `canRenderDomainGL` and `farTexels` in `src/domain-gl.js` are such rules already. `draw2` and `D.draw` carry the plan out; a painter that cannot draw what was planned says so, the frame is counted and reported, and the one fallback the plan names draws.
 
 Then `tools/plan-space.mjs`, in Node, with no browser:
 
