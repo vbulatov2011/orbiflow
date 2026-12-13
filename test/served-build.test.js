@@ -91,6 +91,13 @@ function makeDisposableRepo(t, { sentinel = 'FRESH_SRC_SENTINEL_V2', staleSentin
   put('src/hyp.js', 'export const ORIGIN = [0,0,1];\n');
   put('src/chart.js', 'export const chartGeom = () => ({ y0Base: 0, SBase: 1 });\n');
   put('src/play.js', 'export const noop = () => {};\n');
+  // Any other module of src/ that tools/check.mjs imports at its top gets an empty stand-in: the fixture's four
+  // sections call none of them, and a new check that brings a new import must not break this test (as
+  // src/sphere-chart.js did on Sun 13 Dec 2026, when b20385d's import met this fixture on main).
+  for (const m of fs.readFileSync(path.join(REPO, 'tools', 'check.mjs'), 'utf8')
+    .matchAll(/^const \w+ = await import\(path\.join\(here, '\.\.', 'src', '([\w.-]+)'\)\);/gm)) {
+    if (!fs.existsSync(path.join(dir, 'src', m[1]))) put(`src/${m[1]}`, 'export {};\n');
+  }
   put('tools/perf/traces.mjs', 'export const TELEMETRY_TRACES = [];\n');
   put('tools/lib/stepped-page.mjs', 'export const steppedInit = () => {}; export const pictureOf = () => null; export const picturesApart = () => 0; export const sharpnessOf = () => 0;\n');
   put('tools/lib/frames.mjs', 'export const noop = () => {};\n');
