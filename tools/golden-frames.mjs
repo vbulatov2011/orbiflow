@@ -1,0 +1,396 @@
+#!/usr/bin/env node
+// golden-frames.mjs — a refactor is proven by its frames: the same before and after, or the list of the cells it meant to change.
+//
+// Why (docs/reports/skips-ghosts-refactors, sections 3 to 5 and request r1): a change of the frame path was checked by
+// half an hour of browser checks and then by his eye. The "smooth drag" of Thu 10 Dec 2026 changed up to 28 % of the
+// picture at every start and stop and was found two days later. Here a cell (a surface in a chart in a print, under one
+// motion) is played on the stepped clock of tools/lib/frames.mjs, where the same strokes give the same pictures on
+// every run, and every frame of it is kept: the light of the picture on a grid, one number for all its pixels, and
+// what the page says of the frame (the painter, the shutter, the quality).
+//
+//   node tools/golden-frames.mjs --against <git rev>      builds that commit and the tree you stand in, each into a
+//                                                         folder of its own, plays the same cells on both and compares:
+//                                                         the proof a refactor is held to. --out <dir> (default
+//                                                         tmp/golden/against-<commit>); stills of what differs in <dir>/stills
+//   node tools/golden-frames.mjs --record <dir>           plays the cells on a built page and writes <dir>/<cell>.json
+//   node tools/golden-frames.mjs --compare <dirA> <dirB>  a table of the cells of two records, A before and B after
+//   node tools/golden-frames.mjs --list                   the cells, without playing them
+//
+//   --sample (default)   about 36 cells: every print the page lists on a hyperbolic surface, a wallpaper and a sphere,
+//                        each under another motion and in one of two charts, two cells each on a frieze, a rosette and
+//                        a cusp, and his views of Sun 13 Dec 2026 (tools/lib/golden.mjs, sampleOf)
+//   --full               every print a surface offers, in the chart it opens in and the page's next, under every motion
+//   --cells a,b          these cells: <surface>-<chart>-<print>-<motion>, as 3333-uhp-scrolls-drag or
+//                        star532-globe-jets-zoom (star is ∗, dot is •; any: as the page opens it). The motions: rest,
+//                        drag, dragfast, play, play1, play16, zoom, zoom8, slider
+//   --class desktop|tablet|phone|phone-low   one Chromium takes that class's path: the screen and the touch of its
+//                        device (tools/lib/devices.mjs: the laptop, the iPad, the Pixel 10, the Pixel 9) and a
+//                        graphics card that says the class's name. The page's own word for its class is recorded, and
+//                        a cell fails where it is not the one asked for. Default: desktop
+//   --device <id>        another screen of tools/lib/devices.mjs (its class, unless --class says another)
+//   --html <built page>  the page to play (default docs/index.html; build it first: node tools/build.mjs)
+//   --jobs <n>           browsers at once (default 4)
+//   --tol <ΔE>           how far the mean colour of a grid cell may move, in CIELAB, before a frame differs (default 0:
+//                        any change that reaches a hundredth)
+//   --no-facts           judge the light alone: a change of painter, shutter or quality that leaves the picture as it
+//                        was is shown and not counted
+//   --keep <n>           with --record: PNG stills of n frames of every cell, evenly spread, in <dir>/stills/<cell>/
+//   --keep-frames 3,40   the same, of these frames
+//   --no-stills          with --against: no stills of the cells that differ
+//   --raw                the page as tools/lib/frames.mjs alone leaves it: none of the clocks this tool owns besides
+//                        (an event's time, the document's timeline, the workers, the card's answers). To show what
+//                        each is for; two such records of one build differ
+//
+// Exit 0: the same (or recorded). 1: a cell differs, is in one record only, or could not be played. 2: it could not run.
+//
+// What a compare says of a cell: how many frames were compared; how many differ by more than the tolerance; the largest
+// distance and the first frame that differs, with the part of the motion it is in; how many frames have other pixels
+// (stricter than any tolerance); and the first fact that is not the same.
+//
+// What makes two records of one build the same, frame for frame (measured on the M5, Sun 13 Dec 2026: see the commit):
+// the stepped clock, and four things it does not own, owned here (tools/lib/golden.mjs, goldenOwn). A record is the
+// machine's and the browser's as well as the page's: compare records made on one machine with one browser.
+//
+// What it is not: his devices. It is Chromium at a device's size, with a card that says a class's name: the paths the
+// page takes by class, not an iPad's WebKit or a phone's card. Every frame costs nothing on this clock, so the
+// governor never lowers a quality because the machine is slow: the classes start at their own levels, and stay.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
+import { pick, contextOf } from './lib/devices.mjs';
+import { steppedClock } from './lib/frames.mjs';
+import { findEsbuildBin } from './lib/esbuild.mjs';
+import * as GOLD from './lib/golden.mjs';
+
+if (process.env.NODE_TEST_CONTEXT) process.exit(0);
+const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
+const CHUNK = 40;                    // frames asked of the page at once
+const CELL_MS = 240000;              // a cell that takes longer than this has hung
+const ARGS = ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars'];   // (as tools/check.mjs launches it)
+
+const opt = { mode: '', dir: '', a: '', b: '', rev: '', set: 'sample', cells: [], device: '', klass: '', html: '', jobs: 4, tol: GOLD.DEFAULT_TOL, facts: true, keep: 0, keepFrames: [], out: '', raw: false, real: 'each', stills: true };
+const usage = () => { const l = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n'); return l.slice(1, l.findIndex((s, i) => i && !s.startsWith('//'))).map((s) => s.replace(/^\/\/ ?/, '')).join('\n'); };
+const stop = (code, words) => { if (words) (code ? console.error : console.log)(words); process.exit(code); };
+{
+  const argv = process.argv.slice(2), mode = (m) => { if (opt.mode) stop(2, `--${opt.mode} and --${m}: one at a time`); opt.mode = m; };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i], next = () => { if (argv[i + 1] === undefined) stop(2, `${a} needs a value (node tools/golden-frames.mjs --help)`); return argv[++i]; };
+    if (a === '--record') { mode('record'); opt.dir = path.resolve(next()); }
+    else if (a === '--compare') { mode('compare'); opt.a = path.resolve(next()); opt.b = path.resolve(next()); }
+    else if (a === '--against') { mode('against'); opt.rev = next(); }
+    else if (a === '--list') mode('list');
+    else if (a === '--sample' || a === '--full') opt.set = a.slice(2);
+    else if (a === '--cells') { opt.set = 'cells'; opt.cells.push(...next().split(',').map((s) => s.trim()).filter(Boolean)); }
+    else if (a === '--device') opt.device = next();
+    else if (a === '--class') opt.klass = next();
+    else if (a === '--html') opt.html = path.resolve(next());
+    else if (a === '--jobs' || a === '-j') opt.jobs = Math.max(1, Math.floor(Number(next())) || 1);
+    else if (a === '--tol') { opt.tol = Number(next()); if (!(opt.tol >= 0)) stop(2, '--tol is a distance in CIELAB, 0 or more'); }
+    else if (a === '--no-facts') opt.facts = false;
+    else if (a === '--keep') opt.keep = Math.max(0, Math.floor(Number(next())) || 0);
+    else if (a === '--keep-frames') opt.keepFrames = next().split(',').map(Number).filter((n) => Number.isInteger(n) && n >= 0);
+    else if (a === '--no-stills') opt.stills = false;
+    else if (a === '--out') opt.out = path.resolve(next());
+    else if (a === '--raw') opt.raw = true;
+    else if (a === '--real') { opt.real = next(); if (!['each', 'acts', 'none'].includes(opt.real)) stop(2, '--real is each, acts or none'); }
+    else if (a === '-h' || a === '--help') stop(0, usage());
+    else stop(2, `unknown argument ${a} (node tools/golden-frames.mjs --help)`);
+  }
+  if (!opt.mode) stop(2, usage());
+}
+
+/** Whose screen, and which class's card. */
+function envOf() {
+  if (opt.klass && !GOLD.CLASSES[opt.klass]) stop(2, `no such class: ${opt.klass} (${Object.keys(GOLD.CLASSES).join(', ')})`);
+  let device;
+  try { device = pick(opt.device || GOLD.CLASSES[opt.klass || 'desktop'].device)[0]; } catch (e) { stop(2, e.message); }
+  const klass = opt.klass || GOLD.classOf(device), c = GOLD.CLASSES[klass];
+  return { device, klass, card: c.card, vendor: c.vendor, gpu: c.gpu, raw: opt.raw, real: opt.real };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const secs = (ms) => (ms / 1000).toFixed(1);
+
+/** A built page on an address of this machine, and browsers to play it in: `run` gives each item to one of `jobs` browsers. */
+async function openLab(html, jobs) {
+  if (!fs.existsSync(html)) stop(2, `no built page at ${html}: node tools/build.mjs, or --html <built page>`);
+  const page = fs.readFileSync(html);
+  const server = http.createServer((req, res) => {
+    const at = (req.url || '/').split('?')[0];
+    if (at === '/' || at === '/index.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(page); } else { res.writeHead(404); res.end(); }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { chromium } = await loadPlaywright(), browsers = [];
+  const launch = () => chromium.launch({ executablePath: resolveChromeBin(), headless: true, args: ARGS });
+  return {
+    base: `http://127.0.0.1:${server.address().port}/index.html`,
+    async run(items, work) {
+      let at = 0;
+      await Promise.all(Array.from({ length: Math.max(1, Math.min(jobs, items.length)) }, async (_, w) => {
+        for (;;) {
+          const i = at++;
+          if (i >= items.length) return;
+          if (!browsers[w] || !browsers[w].isConnected()) browsers[w] = await launch();
+          const lost = await work(items[i], browsers[w], i);
+          if (lost) { await browsers[w].close().catch(() => {}); browsers[w] = null; }     // (a browser that hung is not asked again)
+        }
+      }));
+    },
+    async close() { for (const b of browsers) if (b) await b.close().catch(() => {}); if (server.closeAllConnections) server.closeAllConnections(); await new Promise((r) => server.close(r)); },
+  };
+}
+
+/** A page of the lab at an address, on the stepped clock, with the look and the hand in it, before its first frame. */
+async function openPage(browser, base, hash, env) {
+  const ctx = await browser.newContext({ ...contextOf(env.device), serviceWorkers: 'block' });
+  try {
+    const origin = new URL(base).origin;
+    // (nothing leaves this machine: the page asks for nothing but itself, and a driven browser reports nothing)
+    await ctx.route('**/*', (route) => (route.request().url().startsWith(origin) ? route.continue() : route.abort()));
+    await ctx.addInitScript(GOLD.goldenOwn, { card: env.card, vendor: env.vendor, raw: env.raw });
+    await ctx.addInitScript(steppedClock);
+    await ctx.addInitScript({ content: GOLD.pageScript({ touch: env.device.touch, real: env.real }) });
+    const page = await ctx.newPage(), errors = [];
+    page.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 300)); });
+    page.on('pageerror', (e) => errors.push(String((e && e.message) || e).slice(0, 300)));
+    await page.goto(`${base}#${hash}`, { waitUntil: 'load', timeout: 60000 });
+    if (!(await page.evaluate(() => !!(window.orbiflow && typeof window.orbiflow.state === 'function' && window.__golden && window.__golden.play && window.__step)))) throw new Error('the page did not come up');
+    const up = await page.evaluate(() => window.__golden.begin());
+    return { ctx, page, errors, up };
+  } catch (e) { await ctx.close().catch(() => {}); throw e; }
+}
+
+/** Within `ms`, or an error that says what hung. */
+const within = (ms, what, work) => {
+  let t;
+  work.catch(() => {});                // (what hung fails later, when its browser is closed: nobody waits for it then)
+  return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error(`${what} did not end in ${secs(ms)} s`), { hung: true })), ms); })]).finally(() => clearTimeout(t));
+};
+
+/** What the page offers on each kind of surface, asked of the page itself. */
+async function planOf(lab, env) {
+  const surfaces = new Array(GOLD.SURFACES.length);
+  await lab.run(GOLD.SURFACES.map((s, i) => ({ ...s, i })), async (s, browser) => {
+    const { ctx, page } = await within(90000, `the page at ${s.sig}`, openPage(browser, lab.base, `k=${s.sig}`, env));
+    try { surfaces[s.i] = { role: s.role, ...(await within(90000, `the plan of ${s.sig}`, page.evaluate(() => window.__golden.plan()))), sig: s.sig }; } finally { await ctx.close().catch(() => {}); }
+  });
+  return { prints: surfaces[0].prints, surfaces };
+}
+
+/** The cells a command asks for. */
+async function cellsOf(lab, env) {
+  if (opt.set === 'cells') { try { return { cells: opt.cells.map(GOLD.cellOf), plan: null }; } catch (e) { stop(2, e.message); } }
+  const plan = await planOf(lab, env);
+  return { cells: opt.set === 'full' ? GOLD.fullOf(plan) : GOLD.sampleOf(plan), plan };
+}
+
+/** One cell played: its record, and the stills of the frames asked for, { frame, pane, png: Buffer }. */
+async function playCell(browser, base, cell, env, stillsAt = []) {
+  const t0 = Date.now(), steps = GOLD.framesOf(cell.motion), want = new Set(stillsAt);
+  let n = 0;
+  for (const s of steps) if (s.rec) { if (want.has(n)) s.png = true; n++; }
+  const { ctx, page, errors, up } = await openPage(browser, base, cell.hash, env);
+  try {
+    const played = [], stills = [];
+    for (let i = 0; i < steps.length; i += CHUNK) played.push(...(await page.evaluate((c) => window.__golden.play(c), steps.slice(i, i + CHUNK))));
+    const view = await page.evaluate(() => window.__golden.view());
+    played.forEach((p, frame) => {
+      for (const a of p.panes) {
+        if (a.png) { stills.push({ frame, pane: a.id, png: Buffer.from(a.png.slice(a.png.indexOf(',') + 1), 'base64') }); delete a.png; }
+        a.grid = GOLD.gridOfText(a.grid);
+      }
+    });
+    const last = played.length ? played[played.length - 1].f : {}, problems = [], notes = [...view.said];
+    if (!played.length) problems.push('no frame was kept');
+    if (view.gpuClass !== env.gpu) problems.push(`the page says its class is ${view.gpuClass || 'unknown'}, not ${env.gpu} (--class ${env.klass})`);
+    if (last.fluidClass && last.fluidClass !== env.gpu) problems.push(`the fluid's engine says its class is ${last.fluidClass}, not ${env.gpu} (--class ${env.klass})`);
+    if (view.late) problems.push(`a worker gave no answer within 5 s, ${view.late} time${view.late === 1 ? '' : 's'}: its answer may land in another frame on another run`);
+    if (view.noFrame) notes.push(`the browser gave no frame of its own within 250 ms, ${view.noFrame} time${view.noFrame === 1 ? '' : 's'}`);
+    if (up.vw !== env.device.viewport.width || up.vh !== env.device.viewport.height) notes.push(`the window was ${up.vw}×${up.vh}`);
+    if (cell.print !== 'any' && view.print !== cell.print) notes.push(`shows ${view.print}: ${cell.print} is not offered here`);
+    if (cell.chart !== 'any' && view.chart !== cell.chart) notes.push(`shows the chart ${view.chart}, not ${cell.chart}`);
+    const meta = {
+      tool: 'golden-frames', build: up.build, buildAt: up.buildAt, mark: up.mark, device: env.device.id, class: env.klass, gpuAsked: env.gpu, gpuSaid: view.gpuClass,
+      viewport: [up.vw, up.vh], dpr: up.dpr, touch: !!env.device.touch, card: view.card, cardOwn: view.cardOwn, browser: browser.version(), on: `${os.platform()} ${os.arch()}`,
+      clock: env.raw ? 'frames.mjs alone (--raw)' : `owned, the browser's frame ${env.real}`, at: new Date().toISOString(),
+    };
+    delete view.said;
+    const record = GOLD.recordOf({ cell, meta, view, played, notes, errors: errors.slice(), took: +secs(Date.now() - t0) });
+    record.problems = problems;
+    return { record, stills };
+  } finally { await ctx.close().catch(() => {}); }
+}
+
+const fileOf = (dir, id) => path.join(dir, `${id}.json`);
+const stillOf = (dir, id, frame, pane, tag = '') => path.join(dir, 'stills', id, `${tag}f${String(frame).padStart(3, '0')}-${pane}.png`);
+const panesOf = (rec) => (rec.panes.table[0] || []).map(([id, w, h]) => `${id} ${w}×${h}`).join(', ') || 'no pane';
+
+/** The records of a folder, by their cells' names. */
+function readRecords(dir) {
+  const out = new Map();
+  if (!fs.existsSync(dir)) stop(2, `no such folder: ${dir}`);
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
+    let j = null;
+    try { j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { /* not a record */ }
+    if (j && j.golden === GOLD.RECORD_VERSION && j.id && typeof j.light === 'string') out.set(j.id, j);
+  }
+  return out;
+}
+
+/** The cells played on one page and written into a folder: { done: [{ id, ok, … }], failed }. */
+async function recordInto(lab, dir, cells, env, { clear = false, say = console.log, label = '' } = {}) {
+  fs.mkdirSync(dir, { recursive: true });
+  if (clear) for (const [id] of readRecords(dir)) fs.rmSync(fileOf(dir, id), { force: true });
+  const t0 = Date.now(), done = new Array(cells.length);
+  let build = '';
+  await lab.run(cells, async (cell, browser, i) => {
+    const frames = GOLD.framesOf(cell.motion).filter((s) => s.rec).length;
+    const at = [...new Set([...GOLD.keptFrames(frames, opt.keep), ...opt.keepFrames.filter((f) => f < frames)])];
+    fs.rmSync(fileOf(dir, cell.id), { force: true });
+    try {
+      const { record, stills } = await within(CELL_MS, `the cell ${cell.id}`, playCell(browser, lab.base, cell, env, at));
+      fs.writeFileSync(fileOf(dir, cell.id), `${JSON.stringify(record)}\n`);
+      for (const s of stills) { const f = stillOf(dir, cell.id, s.frame, s.pane); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s.png); }
+      const ok = !record.problems.length;
+      build = build || record.meta.build;
+      done[i] = { id: cell.id, ok, frames: record.frames, panes: panesOf(record), painters: record.painters, took: record.took, problems: record.problems, notes: record.notes, errors: record.errors.length };
+      say(`${ok ? 'ok  ' : 'FAIL'} ${label}${cell.id}  ${record.frames} frames, ${panesOf(record)}${record.painters.length ? `, ${record.painters.join(' → ')}` : ''}, ${record.took} s`
+        + `${record.problems.length ? `\n     ${record.problems.join('\n     ')}` : ''}${record.notes.length ? `\n     note: ${record.notes.join('; ')}` : ''}${record.errors.length ? `\n     the page logged: ${record.errors[0]}${record.errors.length > 1 ? ` (and ${record.errors.length - 1} more)` : ''}` : ''}`);
+    } catch (e) {
+      const why = String((e && e.message) || e).split('\n')[0].slice(0, 300);
+      done[i] = { id: cell.id, ok: false, frames: 0, problems: [why] };
+      say(`FAIL ${label}${cell.id}  ${why}`);
+      return !!(e && e.hung) || /Target .*closed|browser has been closed|crash/i.test(why);
+    }
+    return false;
+  });
+  const failed = done.filter((d) => !d.ok).length;
+  const index = { golden: GOLD.RECORD_VERSION, what: 'the cells of one record', build, device: env.device.id, class: env.klass, set: opt.set, jobs: opt.jobs, took: +secs(Date.now() - t0), cells: done };
+  fs.writeFileSync(path.join(dir, '_record.json'), `${JSON.stringify(index, null, 1)}\n`);
+  return { done, failed, took: index.took, build: index.build };
+}
+
+/** Two folders compared: the table, the verdict, and the rows. A cell whose page logged an error that it had not is not the same. */
+function compareDirs(a, b) {
+  const before = readRecords(a), after = readRecords(b);
+  if (!before.size || !after.size) stop(2, `no record in ${!before.size ? a : b}`);
+  const rows = GOLD.compareRecords(before, after, { tol: opt.tol, facts: opt.facts });
+  for (const r of rows) {
+    if (r.only) continue;
+    const was = new Set(before.get(r.id).errors || []), fresh = (after.get(r.id).errors || []).filter((e) => !was.has(e));
+    if (fresh.length) { r.bad = true; r.notes.push(`the page logged an error it had not: ${fresh[0].slice(0, 140)}`); }
+    if (r.factsNot && r.factsNot.length) r.notes.push(`not compared: ${r.factsNot.join(', ')}`);
+  }
+  const one = (m) => { const r = [...m.values()][0].meta; return { build: r.build, device: r.device, class: r.class, browser: r.browser, on: r.on, card: r.cardOwn, clock: r.clock }; };
+  const A = one(before), B = one(after), unlike = ['device', 'class', 'browser', 'on', 'card', 'clock'].filter((k) => A[k] !== B[k]);
+  const head = [`before: ${a}  (build ${A.build || '?'}, ${A.class} on ${A.device})`, `after:  ${b}  (build ${B.build || '?'}, ${B.class} on ${B.device})`];
+  if (unlike.length) head.push(`NOT MADE ALIKE: ${unlike.map((k) => `${k} ${A[k]} / ${B[k]}`).join('; ')}. A record is its machine's and its browser's: what differs below may be theirs.`);
+  const verdict = GOLD.verdictOf(rows, { tol: opt.tol, facts: opt.facts });
+  return { rows, verdict, text: `${head.join('\n')}\n\n${GOLD.tableText(rows)}\n\n${verdict.text}` };
+}
+
+// ------------------------------------------------------------------------------------------------ the commands
+
+const git = (args, cwd = root) => {
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (/^GIT_/.test(k)) delete env[k];
+  const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env, maxBuffer: 1 << 26 });
+  if (r.status !== 0) throw new Error(`git ${args[0]}: ${(r.stderr || (r.error && r.error.message) || '').trim().split('\n')[0]}`);
+  return r.stdout.trim();
+};
+
+/** The page of a tree, built by that tree's own builder into `out`. */
+function build(tree, out) {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  for (const k of Object.keys(env)) if (/^GIT_/.test(k)) delete env[k];
+  const esbuild = env.ESBUILD_BIN || findEsbuildBin(root);       // (a tree checked out for this has no packages of its own)
+  if (esbuild) env.ESBUILD_BIN = esbuild;
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  const r = spawnSync(process.execPath, [path.join(tree, 'tools', 'build.mjs'), '--out', out], { cwd: tree, env, encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (r.status !== 0 || !fs.existsSync(out)) throw new Error(`the page of ${tree} does not build:\n${(r.stderr || r.stdout || '').trim().split('\n').slice(-6).join('\n')}`);
+  return (r.stdout.trim().split('\n').pop() || '').trim();
+}
+
+async function main() {
+  if (opt.mode === 'compare') {
+    const c = compareDirs(opt.a, opt.b);
+    console.log(c.text);
+    return c.verdict.bad ? 1 : 0;
+  }
+  const env = envOf();
+  if (opt.mode === 'list' || opt.mode === 'record') {
+    const html = opt.html || path.join(root, 'docs', 'index.html'), lab = await openLab(html, opt.jobs);
+    try {
+      const { cells, plan } = await cellsOf(lab, env);
+      if (opt.mode === 'list') {
+        for (const c of cells) console.log(`${c.id.padEnd(40)} #${c.hash}  ${GOLD.framesOf(c.motion).filter((s) => s.rec).length} frames${c.his ? '  (his view of Sun 13 Dec 2026)' : ''}`);
+        console.log(`${cells.length} cells (${opt.set})${plan ? `; the page lists ${plan.prints.join(', ')}; ${plan.surfaces.map((s) => `${s.sig}: ${s.charts.join('/')}${s.sliders ? `, ${s.sliders} sliders` : ''}`).join('; ')}` : ''}`);
+        return 0;
+      }
+      console.log(`golden frames: ${cells.length} cells (${opt.set}) of ${path.relative(process.cwd(), html) || html}, ${env.klass} on ${env.device.id} (${env.device.viewport.width}×${env.device.viewport.height} at ${env.device.dpr}×), ${opt.jobs} browsers${env.raw ? ', --raw' : ''}`);
+      const r = await recordInto(lab, opt.dir, cells, env, { clear: opt.set !== 'cells' });
+      if (plan) fs.writeFileSync(path.join(opt.dir, '_plan.json'), `${JSON.stringify(plan, null, 1)}\n`);
+      console.log(`${r.done.length - r.failed} of ${r.done.length} cells recorded of build ${r.build || '?'}, ${r.done.reduce((t, d) => t + (d.frames || 0), 0)} frames, in ${r.took} s: ${opt.dir}${r.failed ? `; ${r.failed} FAILED` : ''}`);
+      return r.failed ? 1 : 0;
+    } finally { await lab.close(); }
+  }
+  // --against: that commit's page and this tree's, the same cells on both
+  let sha, short;
+  try { sha = git(['rev-parse', '--verify', `${opt.rev}^{commit}`]); short = sha.slice(0, 7); } catch (e) { stop(2, `${opt.rev}: ${e.message}`); }
+  const out = opt.out || path.join(root, 'tmp', 'golden', `against-${short}`), dirA = path.join(out, 'before'), dirB = path.join(out, 'after');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-golden-')), tree = path.join(tmp, 'tree');
+  const away = () => { try { git(['worktree', 'remove', '--force', tree]); } catch { /* not made */ } fs.rmSync(tmp, { recursive: true, force: true }); try { git(['worktree', 'prune']); } catch { /* as it is */ } };
+  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { away(); process.exit(2); });
+  try {
+    git(['worktree', 'add', '--detach', tree, sha]);
+    console.log(`before: ${short} (${git(['log', '-1', '--format=%s', sha]).slice(0, 80)}): ${build(tree, path.join(dirA, 'index.html'))}`);
+  } catch (e) { away(); stop(2, e.message); }
+  away();
+  try { console.log(`after:  the tree at ${root}: ${build(root, path.join(dirB, 'index.html'))}`); } catch (e) { stop(2, e.message); }
+  const labB = await openLab(path.join(dirB, 'index.html'), opt.jobs);
+  let cells, failed = 0;
+  try {
+    ({ cells } = await cellsOf(labB, env));
+    console.log(`golden frames: ${cells.length} cells (${opt.set}), ${env.klass} on ${env.device.id}, ${opt.jobs} browsers`);
+    const labA = await openLab(path.join(dirA, 'index.html'), opt.jobs);
+    try { failed += (await recordInto(labA, dirA, cells, env, { clear: true, label: 'before  ' })).failed; } finally { await labA.close(); }
+    failed += (await recordInto(labB, dirB, cells, env, { clear: true, label: 'after   ' })).failed;
+  } finally { await labB.close(); }
+  const c = compareDirs(dirA, dirB);
+  console.log(`\n${c.text}`);
+  fs.writeFileSync(path.join(out, 'compare.txt'), `${c.text}\n`);
+  fs.writeFileSync(path.join(out, 'compare.json'), `${JSON.stringify({ before: sha, tol: opt.tol, facts: opt.facts, rows: c.rows }, null, 1)}\n`);
+  // a still of each cell that differs, before and after: the first frame that differs and the one furthest apart
+  const differ = c.rows.filter((r) => r.bad && !r.only && (r.first >= 0 || r.firstFact));
+  if (opt.stills && differ.length) {
+    const some = differ.slice(0, 12), byId = new Map(cells.map((x) => [x.id, x]));
+    for (const [dir, tag] of [[dirA, 'before-'], [dirB, 'after-']]) {
+      const lab = await openLab(path.join(dir, 'index.html'), opt.jobs), kept = readRecords(dir);
+      try {
+        await lab.run(some, async (r, browser) => {
+          const at = [...new Set([r.first, r.maxAt && Number.isFinite(r.max) ? r.maxAt.frame : -1, r.firstFact ? r.firstFact.frame : -1].filter((f) => f >= 0))];
+          try {
+            const { record, stills } = await within(CELL_MS, `the cell ${r.id}`, playCell(browser, lab.base, byId.get(r.id), env, at));
+            for (const s of stills) { const f = stillOf(out, r.id, s.frame, s.pane, tag); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s.png); }
+            // (the frames played again must be the frames that were compared)
+            const was = kept.get(r.id);
+            if (was && at.some((f) => record.pixels[f] !== was.pixels[f])) console.log(`note: ${r.id}, played again for its stills, gave other pixels than it had: its frames are not the same on every run`);
+          } catch (e) { console.log(`no still of ${r.id}: ${String((e && e.message) || e).split('\n')[0]}`); return !!(e && e.hung); }
+          return false;
+        });
+      } finally { await lab.close(); }
+    }
+    console.log(`stills of ${some.length} cell${some.length === 1 ? '' : 's'} that differ${some.length === 1 ? 's' : ''}, before and after: ${path.join(out, 'stills')}${differ.length > some.length ? ` (the first ${some.length} of ${differ.length})` : ''}`);
+  }
+  return c.verdict.bad || failed ? 1 : 0;
+}
+
+// (the process ends in the write's callback: a reader that is slow has every line. tools/check.mjs, leave)
+const code = await main().catch((e) => { console.error(String((e && e.stack) || e)); return 2; });
+process.exitCode = code;
+process.stdout.write('', () => process.exit(code));

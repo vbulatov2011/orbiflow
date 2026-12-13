@@ -1,0 +1,378 @@
+// Golden frames (tools/golden-frames.mjs), without a browser: the arithmetic of the grid, the pixels' number, the cells
+// and their motions as plain data, the classes against the page's own rule, a record written and read, and the compare
+// with its tolerance. The page's part is proven where a browser is: two records of one build, and a spoiled constant.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  GRID, Q, DEFAULT_TOL, makeEye, gridsApart, packLight, unpackLight, gridOfText,
+  SURFACES, MOTIONS, SAMPLE_MOTIONS, SETTLE, framesOf, safeSig, sigOfSafe, cellId, cellOf, hashOf, HIS_VIEWS, sampleOf, fullOf,
+  CLASSES, flagsOf, classOf, recordOf, openRecord, compareCell, compareRecords, verdictOf, tableText, keptFrames,
+  goldenOwn, goldenPage, pageScript,
+} from '../tools/lib/golden.mjs';
+import { DEVICES } from '../tools/lib/devices.mjs';
+import { classifyGpu } from '../src/governor.js';
+
+const EYE = makeEye();
+/** A picture w by h of one colour, or of what `at(x, y)` gives: RGBA bytes. */
+const picture = (w, h, at) => { const d = new Uint8ClampedArray(4 * w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = typeof at === 'function' ? at(x, y) : at; d.set([c[0], c[1], c[2], 255], 4 * (y * w + x)); } return d; };
+const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a}, expected ${b} within ${eps}`);
+
+test('the eye: white, black and the primaries have the CIELAB they are known by', () => {
+  const lab = (r, g, b) => EYE.lab(EYE.LIN[r], EYE.LIN[g], EYE.LIN[b]);
+  const is = (got, want, what) => got.forEach((v, i) => near(v, want[i], 0.15, `${what}[${i}]`));
+  is(lab(255, 255, 255), [100, 0, 0], 'white');
+  is(lab(0, 0, 0), [0, 0, 0], 'black');
+  is(lab(255, 0, 0), [53.24, 80.09, 67.2], 'red');
+  is(lab(0, 255, 0), [87.73, -86.18, 83.18], 'green');
+  is(lab(0, 0, 255), [32.3, 79.19, -107.86], 'blue');
+  is(lab(119, 119, 119), [50.03, 0, 0], 'the middle gray');
+  // the curve of sRGB: its two ends, the knee, and the light of the middle gray
+  assert.equal(EYE.LIN[0], 0); assert.equal(EYE.LIN[255], 1);
+  near(EYE.LIN[10], 10 / 255 / 12.92, 1e-12, 'below the knee'); near(EYE.LIN[188], 0.5029, 5e-4, '188 is half the light');
+});
+
+test('the grid: every pixel is in one cell, and a cell is the mean of its pixels in linear light', () => {
+  // the edges of 10 pixels on 4 cells, and of the grid's own sizes on a pane of the laptop's and of a phone's
+  assert.deepEqual([...EYE.edges(10, 4)], [0, 2, 5, 7, 10]);
+  for (const [px, n] of [[1705, GRID.w], [1082, GRID.h], [443, GRID.w], [771, GRID.h], [47, 48], [3, 48]]) {
+    const e = EYE.edges(px, n);
+    assert.equal(e[0], 0); assert.equal(e[n], px);
+    for (let i = 0; i < n; i++) assert.ok(e[i + 1] >= e[i] && e[i + 1] - e[i] <= Math.ceil(px / n), `${px} on ${n}, cell ${i}`);
+  }
+  // 4 by 2 pixels on 2 by 1 cells: the left half white, the right half black and white in turn
+  const d = picture(4, 2, (x, y) => (x < 2 ? [255, 255, 255] : (x + y) % 2 ? [255, 255, 255] : [0, 0, 0]));
+  const g = EYE.grid(d, 4, 2, 2, 1, Q);
+  assert.equal(g.length, 6);
+  assert.deepEqual([...g.subarray(0, 3)], [10000, 0, 0]);
+  // half the light is L 76.07: the mean is taken of the light, not of the bytes (the byte 128 is L 53.59)
+  near(g[3] / Q, 76.07, 0.02, 'half white');
+  near(g[4] / Q, 0, 0.02, 'a'); near(g[5] / Q, 0, 0.02, 'b');
+  // rows first: of 2 by 2 cells the second is the top right
+  const q = EYE.grid(picture(2, 2, (x, y) => (x === 1 && y === 0 ? [255, 0, 0] : [0, 0, 0])), 2, 2, 2, 2, Q);
+  assert.deepEqual([q[0], q[9]], [0, 0]);
+  near(q[3] / Q, 53.24, 0.02, 'the red cell'); near(q[4] / Q, 80.09, 0.05, 'its a');
+  // a cell that is not a whole number of pixels wide: 5 pixels on 2 cells are 2 and 3
+  const u = EYE.grid(picture(5, 1, (x) => (x < 2 ? [255, 255, 255] : x === 2 ? [255, 255, 255] : [0, 0, 0])), 5, 1, 2, 1, Q);
+  assert.equal(u[0], 10000);
+  near(u[3] / Q, EYE.lab(1 / 3, 1 / 3, 1 / 3)[0], 0.01, 'a third of the light');
+  // a picture narrower than its grid: the cells with no pixel are black, and nothing is divided by nothing
+  const thin = EYE.grid(picture(1, 1, [255, 255, 255]), 1, 1, 2, 1, Q);
+  assert.ok([...thin].every(Number.isFinite));
+  assert.deepEqual([...thin], [0, 0, 0, 10000, 0, 0]);
+  // kept to a hundredth: one level of one pixel in a cell of 660 does not show, a pixel gone white does
+  const flat = picture(22, 30, [40, 40, 40]), one = picture(22, 30, (x, y) => (x === 5 && y === 5 ? [41, 40, 40] : [40, 40, 40])), speck = picture(22, 30, (x, y) => (x === 5 && y === 5 ? [255, 255, 255] : [40, 40, 40]));
+  const cell = (p) => EYE.grid(p, 22, 30, 1, 1, Q);
+  assert.equal(gridsApart(cell(flat), cell(one)).max, 0);
+  assert.ok(gridsApart(cell(flat), cell(speck)).max > 0.5, `a white pixel in a dark cell: ${gridsApart(cell(flat), cell(speck)).max}`);
+});
+
+test('the pixels\' number: MurmurHash3 of the bytes, which one changed byte changes', () => {
+  // (the known answers of MurmurHash3 x86 32, seed 0)
+  assert.equal(EYE.hash(new Uint8Array(0)), '00000000');
+  assert.equal(EYE.hash(new Uint8Array([0, 0, 0, 0])), '2362f9de');
+  assert.equal(EYE.hash(new Uint8Array([0x21, 0x43, 0x65, 0x87])), 'f55b516b');
+  assert.equal(EYE.hash(new Uint8Array([0xff, 0xff, 0xff, 0xff])), '76293b50');
+  const a = picture(64, 48, (x, y) => [x * 3, y * 5, (x * y) % 251]), seen = new Set([EYE.hash(a)]);
+  for (const i of [0, 1, 2, 5000, 4 * 64 * 48 - 2]) { const b = a.slice(); b[i] ^= 1; seen.add(EYE.hash(b)); }
+  // two changes that a sum, or a number made word by word without mixing, would take for none
+  const c = a.slice(); c[3] ^= 0x80; c[7] ^= 0x80; seen.add(EYE.hash(c));
+  const s = a.slice(); [s[0], s[4]] = [s[4], s[0]]; seen.add(EYE.hash(s));
+  assert.equal(seen.size, 8);
+  // a view into a larger buffer is read from its own start
+  const big = new Uint8Array(24); big.set([0x21, 0x43, 0x65, 0x87], 8);
+  assert.equal(EYE.hash(big.subarray(8, 12)), 'f55b516b');
+});
+
+test('two grids apart: the largest distance of a cell, where it is, and how many are over the tolerance', () => {
+  const a = new Int16Array(3 * 6), b = a.slice();
+  assert.deepEqual(gridsApart(a, b), { max: 0, at: -1, over: 0 });
+  b[3 * 4] = 300; b[3 * 4 + 1] = 400;                       // cell 4: 3 in L and 4 in a, which is 5
+  b[3 * 1 + 2] = 1;                                         // cell 1: a hundredth in b
+  assert.deepEqual(gridsApart(a, b), { max: 5, at: 4, over: 2 });
+  assert.deepEqual(gridsApart(a, b, { tol: 0.01 }), { max: 5, at: 4, over: 1 });        // (a hundredth is not more than a hundredth)
+  assert.deepEqual(gridsApart(a, b, { tol: 5 }), { max: 5, at: 4, over: 0 });           // (nor five more than five)
+  assert.deepEqual(gridsApart(a, b, { tol: 4.99 }), { max: 5, at: 4, over: 1 });
+  assert.equal(gridsApart(a, new Int16Array(3)).max, Infinity);
+});
+
+test('grids go to text and come back as they were', () => {
+  const g1 = Int16Array.from({ length: 3 * GRID.w * GRID.h }, (_, i) => ((i * 7919) % 20001) - 10000), g2 = g1.map((v) => -v);
+  const back = unpackLight(packLight([g1, g2]));
+  assert.equal(back.length, g1.length + g2.length);
+  assert.deepEqual(back.subarray(0, g1.length), g1);
+  assert.deepEqual(back.subarray(g1.length), g2);
+  // as the page hands one over: the bytes of the numbers, the low one first
+  assert.deepEqual([...gridOfText(Buffer.from([0x10, 0x27, 0xff, 0xff, 0x00, 0x80]).toString('base64'))], [10000, -1, -32768]);
+  // a hundred frames at rest are little longer than one
+  assert.ok(packLight(Array.from({ length: 100 }, () => g1)).length < 3 * packLight([g1]).length);
+});
+
+test('a motion is its frames: which are kept, what the hand does, and where', () => {
+  const kept = (m) => framesOf(m).filter((s) => s.rec), acts = (m, name) => framesOf(m).filter((s) => s.a && s.a[0] === name);
+  const parts = (m) => { const out = []; for (const s of framesOf(m)) { const l = out[out.length - 1]; if (l && l[0] === s.ph && l[2] === !!s.rec) l[1]++; else out.push([s.ph, 1, !!s.rec]); } return out.map(([ph, n, rec]) => `${ph} ${n}${rec ? '' : ' unseen'}`).join(', '); };
+  assert.equal(parts('rest'), `load 20, settle ${SETTLE - 20} unseen, rest 20`);
+  assert.equal(parts('drag'), `settle ${SETTLE} unseen, rest 4, drag 42, coast 30`);
+  assert.equal(parts('dragfast'), `settle ${SETTLE} unseen, rest 4, drag 18, coast 44`);
+  assert.equal(parts('play'), `settle ${SETTLE} unseen, rest 4, play 60`);
+  assert.equal(parts('zoom'), `settle ${SETTLE} unseen, rest 4, zoom-in 36, zoom-out 36, rest 14`);
+  assert.equal(parts('zoom8'), `settle ${SETTLE} unseen, rest 4, zoom-in 70, rest 20`);
+  assert.equal(parts('slider'), `settle ${SETTLE} unseen, rest 6, slide 6, held 12, let-go 1, rest 24`);
+  // a drag: down, forty moves of one length along one line, up where the last move was
+  const d = framesOf('drag').filter((s) => s.a).map((s) => s.a);
+  assert.deepEqual(d[0], ['down', 0.25, 0.5]); assert.deepEqual(d[41], ['up', 0.75, 0.56]); assert.deepEqual(d[40], ['move', 0.75, 0.56]);
+  assert.equal(d.length, 42);
+  for (let i = 1; i <= 40; i++) { near(d[i][1], 0.25 + (0.5 * i) / 40, 1e-5, `x of move ${i}`); near(d[i][2], 0.5 + (0.06 * i) / 40, 1e-5, `y of move ${i}`); }
+  // the fast one is nearly four times as fast, and stays inside the pane
+  const f = acts('dragfast', 'move').map((s) => s.a);
+  near((f[15][1] - f[0][1]) / 15, 0.0475, 1e-5, 'a fast step'); assert.ok(f.every((m) => m[1] > 0 && m[1] < 1 && m[2] > 0 && m[2] < 1));
+  // Play is pressed once, at its pace
+  assert.deepEqual(acts('play', 'play').map((s) => s.a), [['play', 4]]);
+  assert.deepEqual(acts('play1', 'play').map((s) => s.a), [['play', 1]]);
+  assert.deepEqual(acts('play16', 'play').map((s) => s.a), [['play', 16]]);
+  // the zoom goes in and comes back to where it was; the long one ends at 8
+  const z = acts('zoom', 'pinch').map((s) => s.a[1]);
+  near(z.reduce((t, v) => t + v, 0), 0, 1e-9, 'in and out'); near(Math.exp(z.slice(0, 36).reduce((t, v) => t + v, 0)), 2.945, 0.001, 'how far in');
+  near(Math.exp(acts('zoom8', 'pinch').reduce((t, s) => t + s.a[1], 0)), 8, 0.001, 'to 8');
+  // a slider: six steps, one a frame, then let go
+  assert.deepEqual(framesOf('slider').filter((s) => s.a).map((s) => s.a), [...[1, 2, 3, 4, 5, 6].map((k) => ['slider', k]), ['slider-end']]);
+  // every motion's frames are fresh ones (a still asked of one cell is not asked of the next), and each keeps some
+  for (const m of Object.keys(MOTIONS)) { assert.notEqual(framesOf(m)[0], framesOf(m)[0]); assert.ok(kept(m).length >= 40, m); assert.ok(framesOf(m).every((s) => typeof s.ph === 'string' && s.ph)); }
+  assert.throws(() => framesOf('wobble'), /no such motion: wobble/);
+});
+
+test('a cell has a name a shell takes, which says its address', () => {
+  assert.equal(safeSig('*532'), 'star532'); assert.equal(safeSig('5.'), '5dot'); assert.equal(safeSig('*.'), 'stardot');
+  for (const sig of ['3333', '*532', '5.', '.', '*.', '23i', 'x', 'oo', '2*2', '*22i', 'ix']) { assert.equal(sigOfSafe(safeSig(sig)), sig); assert.match(safeSig(sig), /^[A-Za-z0-9]+$/); }
+  const c = cellOf('star532-stereo-jets-zoom');
+  assert.deepEqual(c, { sig: '*532', chart: 'stereo', print: 'jets', motion: 'zoom', id: 'star532-stereo-jets-zoom', hash: 'k=*532&chart=stereo&print=jets' });
+  assert.equal(cellId(c), c.id);
+  assert.equal(hashOf({ sig: 'x', motion: 'rest' }), 'k=x');
+  assert.equal(cellOf('x-any-any-rest').hash, 'k=x');
+  assert.equal(hashOf({ sig: '3333', chart: 'uhp', print: 'scrolls', motion: 'slider' }), 'k=3333&chart=uhp&print=scrolls&dec=1');
+  assert.throws(() => cellOf('3333-disc-chain'), /no such cell/);
+  assert.throws(() => cellOf('3333-disc-chain-wobble'), /no such motion in 3333-disc-chain-wobble: wobble/);
+  assert.throws(() => cellOf('33*3-disc-chain-rest'), /no such cell/);
+  // his views of the day
+  assert.deepEqual(HIS_VIEWS.map((v) => v.id), ['333-plane-scrolls-drag', '3333-uhp-scrolls-dragfast', '3333-disc-clocks-zoom8', 'star2222-riemann-scrolls-play1', 'x-any-any-rest', '237-disc-pebbles-play16']);
+  assert.ok(HIS_VIEWS.every((v) => v.his && cellOf(v.id).hash === v.hash));
+});
+
+/** What the page said of the six surfaces on Sun 13 Dec 2026 (tools/golden-frames.mjs --list, at b4da6ea). */
+const PLAN = {
+  prints: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'],
+  surfaces: [
+    { role: 'hyperbolic', sig: '3333', chart: 'disc', charts: ['disc', 'uhp', 'klein'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 2 },
+    { role: 'wallpaper', sig: '632', chart: 'plane', charts: ['plane', 'proj', 'riemann'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
+    { role: 'sphere', sig: '*532', chart: 'globe', charts: ['globe', 'stereo', 'peirce', 'lambert'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
+    { role: 'frieze', sig: '22i', chart: 'ring', charts: ['ring', 'plane'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
+    { role: 'rosette', sig: '5.', chart: 'plane', charts: ['plane', 'logpolar', 'riemann'], offers: ['jets', 'scrolls', 'drops', 'clocks'], sliders: 0 },
+    { role: 'cusp', sig: '23i', chart: 'disc', charts: ['disc', 'uhp', 'klein'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
+  ],
+};
+
+test('the sample: every listed print on three kinds of surface, each motion on each kind that has it, both charts, and his views', () => {
+  assert.deepEqual(SURFACES.map((s) => s.role), PLAN.surfaces.map((s) => s.role));
+  const cells = sampleOf(PLAN), by = (f) => cells.filter(f);
+  assert.ok(cells.length >= 30 && cells.length <= 40, `${cells.length} cells`);
+  assert.equal(new Set(cells.map((c) => c.id)).size, cells.length);
+  for (const c of cells) assert.deepEqual({ ...cellOf(c.id), ...(c.his ? { his: true } : null) }, c);
+  for (const v of HIS_VIEWS) assert.ok(cells.some((c) => c.id === v.id && c.his), v.id);
+  const main = by((c) => !c.his && ['3333', '632', '*532'].includes(c.sig));
+  assert.equal(main.length, 24);
+  for (const print of PLAN.prints) {
+    const mine = main.filter((c) => c.print === print);
+    assert.deepEqual(mine.map((c) => c.sig), ['3333', '632', '*532'], print);
+    assert.equal(new Set(mine.map((c) => c.motion)).size, 3, `${print} meets three motions: ${mine.map((c) => c.motion)}`);
+  }
+  for (const s of PLAN.surfaces.slice(0, 3)) {
+    const mine = main.filter((c) => c.sig === s.sig), next = s.charts[1];
+    assert.deepEqual([...new Set(mine.map((c) => c.chart))].sort(), [s.chart, next].sort(), `${s.sig} in both charts`);
+    for (const m of SAMPLE_MOTIONS) assert.equal(mine.some((c) => c.motion === m), m !== 'slider' || s.sliders > 0, `${m} on ${s.sig}`);
+  }
+  // the zoom through a change of painter: Voronoi on the hyperbolic surface, in the disc
+  assert.ok(cells.some((c) => c.id === '3333-disc-chain-zoom'));
+  // two cells each on the frieze, the rosette and the cusp, in prints they offer
+  for (const s of PLAN.surfaces.slice(3)) {
+    const mine = by((c) => c.sig === s.sig && !c.his);
+    assert.equal(mine.length, 2, s.sig);
+    assert.ok(mine.every((c) => s.offers.includes(c.print) && s.charts.includes(c.chart)), s.sig);
+    assert.equal(new Set(mine.map((c) => c.print)).size, 2); assert.equal(new Set(mine.map((c) => c.chart)).size, 2);
+  }
+  // a print the page no longer lists is in no cell; one it lists anew is in three
+  const fewer = sampleOf({ ...PLAN, prints: PLAN.prints.filter((p) => p !== 'weave') });
+  assert.ok(!fewer.some((c) => c.print === 'weave'));
+  const more = sampleOf({ prints: [...PLAN.prints, 'moire'], surfaces: PLAN.surfaces.map((s) => ({ ...s, offers: [...s.offers, 'moire'] })) });
+  assert.equal(more.filter((c) => c.print === 'moire' && !c.his).length >= 3, true);
+  // a surface that offers no slider gets another motion, never a slider
+  const none = sampleOf({ ...PLAN, surfaces: PLAN.surfaces.map((s) => ({ ...s, sliders: 0 })) });
+  assert.ok(!none.some((c) => c.motion === 'slider')); assert.equal(none.filter((c) => !c.his && c.sig === '3333').length, 8);
+  // a print the rosette does not offer is not played there
+  assert.ok(!cells.some((c) => c.sig === '5.' && !PLAN.surfaces[4].offers.includes(c.print)));
+});
+
+test('the full set: every print a surface offers, in two charts, under every motion it has', () => {
+  const cells = fullOf(PLAN);
+  assert.equal(new Set(cells.map((c) => c.id)).size, cells.length);
+  // 3333: 8 prints, 2 charts, 5 motions; 632, ∗532, 22i, 23i: 8, 2, 4; the rosette: 4, 2, 4; and his six
+  assert.equal(cells.length, 80 + 4 * 64 + 32 + 6);
+  assert.ok(sampleOf(PLAN).every((c) => c.his || cells.some((d) => d.id === c.id)), 'the sample is part of it');
+});
+
+test('a class is a screen of the table and a card\'s name, and the page\'s own rule puts it in the class asked for', () => {
+  assert.deepEqual(Object.keys(CLASSES), ['desktop', 'tablet', 'phone', 'phone-low']);
+  for (const [name, c] of Object.entries(CLASSES)) {
+    const device = DEVICES.find((d) => d.id === c.device);
+    assert.ok(device, `${name}: ${c.device} is in tools/lib/devices.mjs`);
+    assert.equal(classifyGpu(c.card, flagsOf(device)).gpuClass, c.gpu, name);
+    assert.equal(classOf(device), name === 'phone-low' ? 'phone' : name, `${c.device} is a ${name}'s screen`);
+  }
+  assert.deepEqual(Object.values(CLASSES).map((c) => c.gpu), ['desktop_high', 'tablet_high', 'mobile_mid', 'mobile_low']);
+  // the screen is part of it: the iPad's card on a phone's screen is no tablet, and no card makes the laptop a phone
+  assert.notEqual(classifyGpu(CLASSES.tablet.card, flagsOf(DEVICES.find((d) => d.id === 'pixel-10'))).gpuClass, 'tablet_high');
+  assert.equal(classifyGpu(CLASSES['phone-low'].card, flagsOf(DEVICES.find((d) => d.id === 'laptop'))).gpuClass, 'desktop_high');
+  assert.deepEqual(flagsOf(DEVICES.find((d) => d.id === 'ipad-frame')), { isPhone: false, isTouch: true, highResTablet: true });
+});
+
+/** A played cell, as the page gives it: `n` frames of one pane (two with `surface`), the light a ramp that `mark` may change. */
+function played(n, { mark = null, facts = () => ({ painter: 'domain-gl', tier: 0 }), surface = false, w = 96, h = 64 } = {}) {
+  return Array.from({ length: n }, (_, i) => {
+    const pane = (id) => {
+      const d = picture(w, h, (x, y) => { const v = (3 * x + 2 * y + 5 * i) % 200; return [v, v, 255 - v]; });
+      if (mark) mark(d, i, id, w, h);
+      return { id, w, h, hash: EYE.hash(d), grid: EYE.grid(d, w, h, GRID.w, GRID.h, Q) };
+    };
+    return { ph: i < 4 ? 'rest' : i < n - 3 ? 'drag' : 'coast', ms: 1.234 + i, panes: [pane('pattern'), ...(surface ? [pane('surface')] : [])], f: facts(i) };
+  });
+}
+const CELL = cellOf('3333-disc-chain-drag'), META = { build: 'abc1234', device: 'laptop', class: 'desktop' };
+const rec = (o = {}, cell = CELL) => JSON.parse(JSON.stringify(recordOf({ cell, meta: META, played: played(o.n || 12, o), ...o.rest })));
+/** One pixel of a frame set to white: the least a frame can differ by. */
+const speck = (frame, x = 10, y = 10, pane = 'pattern') => (d, i, id, w) => { if (i === frame && id === pane) d.set([255, 255, 255, 255], 4 * (y * w + x)); };
+
+test('a record keeps every frame, and reads back as it was written', () => {
+  const p = played(12, { surface: true }), r = JSON.parse(JSON.stringify(recordOf({ cell: CELL, meta: META, played: p, notes: ['a note'], took: 3.2 })));
+  assert.equal(r.golden, 1); assert.equal(r.id, '3333-disc-chain-drag'); assert.equal(r.frames, 12);
+  assert.deepEqual(r.phases, [['rest', 4], ['drag', 5], ['coast', 3]]);
+  assert.deepEqual(r.panes, { table: [[['pattern', 96, 64], ['surface', 96, 64]]], of: [[0, 12]] });
+  assert.deepEqual(r.facts, { table: [{ painter: 'domain-gl', tier: 0 }], of: [[0, 12]] });
+  assert.deepEqual(r.painters, ['domain-gl']);
+  assert.equal(r.ms[0], 1.2);
+  const o = openRecord(r);
+  assert.equal(o.frames.length, 12);
+  o.frames.forEach((f, i) => {
+    assert.equal(f.ph, p[i].ph); assert.deepEqual(f.f, p[i].f); assert.equal(f.pixels, p[i].panes.map((a) => a.hash).join('.'));
+    f.panes.forEach((a, j) => { assert.deepEqual([a.id, a.w, a.h], ['pattern surface'.split(' ')[j], 96, 64]); assert.deepEqual(a.grid, p[i].panes[j].grid); });
+  });
+  // the painters a cell met, in the order it met them
+  assert.deepEqual(recordOf({ cell: CELL, meta: META, played: played(9, { facts: (i) => ({ painter: i < 3 ? 'domain-gl' : i < 6 ? 'chain-gl' : 'domain-gl' }) }) }).painters, ['domain-gl', 'chain-gl', 'domain-gl']);
+  assert.throws(() => openRecord({ golden: 0, id: 'x' }), /not a golden frames record/);
+  assert.throws(() => openRecord({ ...r, frames: 11, pixels: r.pixels.slice(0, 11) }), /light is \d+ numbers long/);
+});
+
+test('the compare: the same record is the same, and one pixel of one frame is found, with its frame, its pane and its cell', () => {
+  const same = compareCell(openRecord(rec()), openRecord(rec()));
+  assert.deepEqual([same.bad, same.frames, same.differ, same.any, same.pixels, same.max, same.first, same.facts], [false, 12, 0, 0, 0, 0, -1, 0]);
+  const one = compareCell(openRecord(rec()), openRecord(rec({ mark: speck(7, 50, 40) })));
+  assert.deepEqual([one.bad, one.differ, one.any, one.pixels, one.first, one.firstPhase], [true, 1, 1, 1, 7, 'drag']);
+  // (96 by 64 pixels on 48 by 32 cells: a cell is 2 by 2 pixels, and the pixel (50, 40) is in cell (25, 20))
+  assert.deepEqual(one.maxAt, { frame: 7, pane: 'pattern', cell: [25, 20] });
+  assert.ok(one.max > 5, `one white pixel of four: ${one.max}`);
+  // in the second pane
+  const two = compareCell(openRecord(rec({ surface: true })), openRecord(rec({ surface: true, mark: speck(2, 3, 3, 'surface') })));
+  assert.deepEqual([two.bad, two.differ, two.first, two.maxAt.pane, two.maxAt.cell], [true, 1, 2, 'surface', [1, 1]]);
+});
+
+test('the tolerance: a frame differs when a cell is more than that far apart, and the pixels tell of less', () => {
+  // one level of one pixel in a cell of four: seen by the pixels' number; by the light only if it reaches a hundredth
+  const faint = (d, i, id, w) => { if (i === 5) d[4 * (10 * w + 10)] += 1; };
+  const a = openRecord(rec()), b = openRecord(rec({ mark: faint }));
+  const strict = compareCell(a, b), far = strict.max;
+  assert.equal(strict.pixels, 1);
+  assert.ok(far > 0 && far < 0.5, `one level of one pixel: ${far}`);
+  assert.deepEqual([strict.bad, strict.differ, strict.any, strict.first], [true, 1, 1, 5]);
+  assert.equal(DEFAULT_TOL, 0);
+  // exactly at the tolerance is within it; a hair under it is not
+  const at = compareCell(a, b, { tol: far });
+  assert.deepEqual([at.bad, at.differ, at.any, at.pixels, at.first], [false, 0, 1, 1, -1]);
+  assert.equal(at.max, far);
+  const under = compareCell(a, b, { tol: far - 0.005 });
+  assert.deepEqual([under.bad, under.differ, under.first], [true, 1, 5]);
+  // a tolerance forgives the faint frame and still finds the white pixel two frames on
+  const both = openRecord(rec({ mark: (d, i, id, w, h) => { faint(d, i, id, w); speck(7)(d, i, id, w, h); } }));
+  const mixed = compareCell(a, both, { tol: 1 });
+  assert.deepEqual([mixed.bad, mixed.differ, mixed.any, mixed.pixels, mixed.first], [true, 1, 2, 2, 7]);
+});
+
+test('the facts: another painter in a picture that is the same is found, unless the light alone is judged', () => {
+  const a = openRecord(rec()), b = openRecord(rec({ facts: (i) => ({ painter: i >= 9 ? 'chain-gl' : 'domain-gl', tier: 0 }) }));
+  const row = compareCell(a, b);
+  assert.deepEqual([row.bad, row.differ, row.pixels, row.facts], [true, 0, 0, 3]);
+  assert.deepEqual(row.firstFact, { frame: 9, key: 'painter', was: 'domain-gl', is: 'chain-gl' });
+  assert.equal(compareCell(a, b, { facts: false }).bad, false);
+  assert.equal(compareCell(a, b, { facts: false }).facts, 3);
+  // a fact that only one build tells is not compared, and is named
+  const more = compareCell(a, openRecord(rec({ facts: () => ({ painter: 'domain-gl', tier: 0, exposure: 'box' }) })));
+  assert.deepEqual([more.bad, more.facts, more.factsNot], [false, 0, ['exposure (after only)']]);
+  // a fact that comes and goes within a record is compared where it is: there in one frame, not in the other
+  const gone = compareCell(openRecord(rec({ facts: (i) => (i === 4 ? { painter: 'domain-gl', tier: 0, shutter: '8x2' } : { painter: 'domain-gl', tier: 0, shutter: 0 }) })), openRecord(rec({ facts: (i) => (i === 4 ? { painter: 'domain-gl', tier: 0 } : { painter: 'domain-gl', tier: 0, shutter: 0 }) })));
+  assert.deepEqual([gone.facts, gone.firstFact], [1, { frame: 4, key: 'shutter', was: '8x2', is: 'nothing' }]);
+});
+
+test('records that cannot be laid on each other are not the same: another count of frames, another pane, a cell in one only', () => {
+  const short = compareCell(openRecord(rec()), openRecord(rec({ n: 10 })));
+  assert.deepEqual([short.bad, short.frames, short.framesA, short.framesB], [true, 10, 12, 10]);
+  assert.match(short.notes.join(' '), /12 frames before, 10 after/);
+  const wider = compareCell(openRecord(rec()), openRecord(rec({ w: 98 })));
+  assert.deepEqual([wider.bad, wider.differ, wider.panes, wider.max, wider.first], [true, 12, 12, Infinity, 0]);
+  assert.match(wider.notes.join(' '), /pattern 96×64, then pattern 98×64/);
+  const pane = compareCell(openRecord(rec()), openRecord(rec({ surface: true })));
+  assert.deepEqual([pane.bad, pane.panes], [true, 12]);
+  // by their names: a cell in one record only
+  const other = cellOf('632-plane-jets-rest'), A = new Map([[CELL.id, rec()], [other.id, rec({}, other)]]), B = new Map([[CELL.id, rec()]]);
+  const rows = compareRecords(A, B);
+  assert.deepEqual(rows.map((r) => [r.id, r.bad, r.only || '']), [[CELL.id, false, ''], [other.id, true, 'before']]);
+  assert.deepEqual(compareRecords(B, A).map((r) => [r.id, r.only || '']), [[CELL.id, ''], [other.id, 'after']]);
+});
+
+test('the table and the verdict say which cells differ, and nothing else is named', () => {
+  const ids = ['3333-disc-chain-zoom', '632-plane-jets-rest', 'star532-globe-clocks-play'].map(cellOf);
+  const A = new Map(ids.map((c) => [c.id, rec({}, c)])), B = new Map([[ids[0].id, rec({}, ids[0])], [ids[1].id, rec({ mark: speck(6) }, ids[1])], [ids[2].id, rec({}, ids[2])]]);
+  const rows = compareRecords(A, B), v = verdictOf(rows), text = tableText(rows).split('\n');
+  assert.equal(v.bad, 1);
+  assert.match(v.text, /3 cells, 36 frames; 1 cell differs by more than 0 in CIELAB \(1 frame\); the pixels of 1 frame in 1 cell are not the same\. NOT THE SAME: 632-plane-jets-rest$/);
+  assert.equal(text.length, 4);
+  assert.match(text[0], /cell\s+frames\s+differ\s+max ΔE\s+first\s+pixels\s+facts/);
+  assert.match(text[1], /^same\s+3333-disc-chain-zoom\s+12\s+0\s+0\.00\s+-\s+same\s+0$/);
+  assert.match(text[2], /^DIFF\s+632-plane-jets-rest\s+12\s+1\s+\d+\.\d\d\s+f6 drag\s+1\s+0$/);
+  assert.match(text[3], /^same\s+star532-globe-clocks-play\s+12\s+0\s+0\.00\s+-\s+same\s+0$/);
+  const same = verdictOf(compareRecords(A, A));
+  assert.equal(same.bad, 0);
+  assert.match(same.text, /no frame differs by more than 0 in CIELAB; every frame has the same pixels\. The same\.$/);
+  // with a tolerance the verdict names it; a fact that differs, and a cell in one record only, are told
+  const F = new Map([[ids[0].id, rec({ facts: () => ({ painter: 'chain-gl', tier: 0 }) }, ids[0])]]);
+  const f = verdictOf(compareRecords(A, F, { tol: 0.5 }), { tol: 0.5 });
+  assert.match(f.text, /no frame differs by more than 0\.5 in CIELAB; every frame has the same pixels; 1 cell has other facts \(12 frames\); 2 cells are in one record only\. NOT THE SAME: /);
+  assert.equal(f.bad, 3);
+  assert.match(tableText(compareRecords(A, F)).split('\n')[1], /12: painter domain-gl → chain-gl at f0$/);
+});
+
+test('the stills kept of a cell: the first frame and the last, and the rest evenly between', () => {
+  assert.deepEqual(keptFrames(76, 0), []);
+  assert.deepEqual(keptFrames(76, 1), [75]);
+  assert.deepEqual(keptFrames(76, 2), [0, 75]);
+  assert.deepEqual(keptFrames(76, 4), [0, 25, 50, 75]);
+  assert.deepEqual(keptFrames(3, 10), [0, 1, 2]);
+});
+
+test('what goes into the page is text that stands by itself', () => {
+  // the eye made from its own text gives the numbers the eye here gives: the page runs these very lines
+  const again = new Function(`return (${makeEye})()`)(), d = picture(60, 40, (x, y) => [x * 4, y * 6, (x + y) % 256]);
+  assert.deepEqual(again.grid(d, 60, 40, 7, 5, Q), EYE.grid(d, 60, 40, 7, 5, Q));
+  assert.equal(again.hash(d), EYE.hash(d));
+  // the two scripts parse as they are sent, and name nothing of this file
+  const script = pageScript({ touch: true, real: 'acts' });
+  assert.doesNotThrow(() => new Function(script));
+  assert.match(script, /"gw":48,"gh":32,"q":100,"touch":true,"real":"acts"/);
+  assert.doesNotThrow(() => new Function(`(${goldenOwn})({})`));
+  for (const fn of [makeEye, goldenOwn, goldenPage]) for (const name of ['GRID', 'EYE', 'zlib', 'SETTLE', 'MOTIONS', 'Buffer']) assert.ok(!new RegExp(`\\b${name}\\b`).test(String(fn)), `${fn.name} names ${name}, which the page has not`);
+});
