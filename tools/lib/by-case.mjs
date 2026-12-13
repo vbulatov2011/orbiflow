@@ -134,6 +134,26 @@ export function newPlaces(now, then) {
   return (now || []).filter((p) => { const n = had.get(p.text) || 0; if (n) had.set(p.text, n - 1); return !n; });
 }
 
+/**
+ * Which of the places that are new to a file stand on a line that left another file: a move, told by the line's words.
+ * `fresh` is the new places of one file and kind; `left` is [{ file, places }], what each other file lost of that
+ * kind. A place of `left` that answers for one here is taken out of it, so that a line which left once answers once
+ * (for the next file asked, too). Returns { moved, from }: how many, and the files they left, by their names.
+ */
+export function movedOf(fresh, left) {
+  const from = new Set();
+  let moved = 0;
+  for (const p of fresh || []) {
+    for (const l of left || []) {
+      const i = l.places.findIndex((q) => q.text === p.text);
+      if (i < 0) continue;
+      l.places.splice(i, 1); from.add(l.file); moved += 1;
+      break;
+    }
+  }
+  return { moved, from: [...from].sort() };
+}
+
 /** Places gathered by the line they stand on: [{ line, n, asks: [each place's name], text }]. */
 export function byLine(places) {
   const out = [];
@@ -248,27 +268,53 @@ export function table(v) {
 const LIST = 12;   // the lines shown for one file and kind; --why shows them all
 
 /**
+ * Of the places a file holds over what it may: how many are new, and how many only moved in from another file.
+ * `o.moved` is how many of the lines listed for it (`o.lines`) left another file, where the tool could ask git; where
+ * it could not, every one counts as new. What is over is counted as new first: a file with room for two that took in
+ * two moved lines and a new one is over by the new one.
+ */
+function overParts(o) {
+  const over = o.now - o.allowed;
+  if (!Number.isInteger(o.moved)) return { fresh: over, moved: 0 };
+  const fresh = Math.min(over, Math.max(0, (o.lines || byLine(o.places)).reduce((n, l) => n + l.n, 0) - o.moved));
+  return { fresh, moved: over - fresh };
+}
+
+/**
  * The verdict in words: the lines a person or an agent reads. The first says it all in one. For each file and kind
- * that is over, the tool has put beside it the lines that are new (`lines`, as byLine gives them), how it told them
- * (`told`: 'all' when the baseline allows none, 'git' against an earlier version, 'none' when it could not) and the
- * commit that brought them (`since`); without those, every line of the kind is listed.
+ * that is over, the tool has put beside it the lines that are new to the file (`lines`, as byLine gives them), how it
+ * told them (`told`: 'all' when the baseline allows none, 'git' against an earlier version, 'none' when it could not),
+ * the commit that brought them (`since`), and how many of them stand on a line that left another file (`moved`, with
+ * `from`: places that moved are not new); without those, every line of the kind is listed and counts as new.
  */
 export function report(v, { baselinePath = 'test/by-case-baseline.json', tool = 'node tools/by-case.mjs' } = {}) {
   const head = `by-case: ${count(v.now.all, 'place')} in ${count(v.files, 'file')} of src/ ask which print, chart or device it is`;
   if (!v.judged) return [`${head} (print ${v.now.print}, device ${v.now.device}, chart ${v.now.chart}); nothing is judged`];
-  const lines = [];
-  if (v.over.length) lines.push(`${head}: ${v.excess} of them NEW${v.slack ? `; ${v.slack} can be tightened` : ''}`);
+  const lines = [], parts = v.over.map(overParts);
+  const fresh = parts.reduce((n, x) => n + x.fresh, 0), moved = v.excess - fresh;
+  if (v.over.length) lines.push(`${head}: ${[fresh ? `${fresh} of them NEW` : '', moved ? `${moved} moved into a file that may not hold them` : ''].filter(Boolean).join(' and ')}${v.slack ? `; ${v.slack} can be tightened` : ''}`);
   else if (v.slack) lines.push(`${head}: ${v.slack} fewer than ${baselinePath} allows; ${tool} --tighten takes them out of it`);
   else lines.push(`${head}: as many as ${baselinePath} allows`);
   if (v.over.length) {
-    lines.push(`NEW (${count(v.excess, 'place')}): a place that asks which print, chart or device it is may not be added to a file. Take it out, or move the decision into the plan (src/plan-*.js, src/device-profile.js). The baseline is never raised. The count reads the text: a comment or a string that names a case counts too.`);
+    const files = (list) => [...new Set(list.map((x) => x.file))].join(', ');
+    // (a kind in which one file is over while another holds fewer than it may: its places may only have moved)
+    const maybe = KINDS.map((kind) => {
+      const o = v.over.filter((x, i) => x.kind === kind && parts[i].fresh), u = v.under.filter((x) => x.kind === kind);
+      return o.length && u.length ? `${kind}: ${count(o.reduce((n, x) => n + parts[v.over.indexOf(x)].fresh, 0), 'place')} over in ${files(o)}, and ${u.reduce((n, x) => n + x.allowed - x.now, 0)} fewer than allowed in ${files(u)}` : '';
+    }).filter(Boolean);
+    const keeper = `The lines of ${baselinePath} are then renamed or dealt again by the one who keeps that file, and not by a lane: a lane says in its report which places moved, and from where. ${tool} --help has the steps.`;
+    if (fresh) lines.push(`NEW (${count(fresh, 'place')}): a place that asks which print, chart or device it is may not be added to a file. Take it out, or move the decision into the plan (src/plan-*.js, src/device-profile.js). The baseline is never raised for it. The count reads the text: a comment or a string that names a case counts too.`);
+    if (moved) lines.push(`MOVED (${count(moved, 'place')}): the lines they stand on left another file: a file renamed or split, or a helper put into another file. They are not new, and nothing is to be taken out for them. ${keeper}`);
+    if (maybe.length) lines.push(`OR MOVED? (${maybe.join('; ')}) Places that only moved between files, a file renamed or split or a helper put into another file, are not new, and nothing is to be taken out for them. Where git could be asked, each file below says how many of its lines left another file; a line reworded on its way reads as new. ${keeper}`);
     for (const o of v.over) {
-      const told = o.told || (o.allowed ? 'none' : 'all'), shown = o.lines || byLine(o.places);
+      const told = o.told || (o.allowed ? 'none' : 'all'), shown = o.lines || byLine(o.places), n = shown.reduce((k, l) => k + l.n, 0);
       lines.push(`  - ${o.file}, ${o.kind}: ${count(o.now, 'place')}, ${o.allowed ? `the baseline allows ${o.allowed}` : o.named ? 'the baseline allows none' : 'and the baseline does not name the file: it may hold none'}`);
       if (told === 'none') lines.push(`      which of them are new could not be told (no earlier version of the file was found that holds as few):`);
       for (const l of shown.slice(0, LIST)) lines.push(`      line ${l.line}${l.n > 1 ? `, ${l.n} places` : ''} (${said(l.asks)}): ${l.text}`);
       if (shown.length > LIST) lines.push(`      and ${count(shown.length - LIST, 'more line')} (${tool} --why ${o.file})`);
       if (told === 'git') lines.push(o.since ? `      brought by \`${o.since.commit}\` ${o.since.subject}` : '      by a change that is not committed yet');
+      if (o.moved) lines.push(`      ${o.moved === n ? (n === 1 ? 'it stands on a line that' : `all ${n} stand on lines that`) : o.moved === 1 ? `1 of these ${n} places stands on a line that` : `${o.moved} of these ${n} places stand on lines that`} left ${o.from.join(', ')}: moved, not new`);
+      else if (o.moved === 0 && v.under.some((u) => u.kind === o.kind)) lines.push('      git shows none of these lines leaving another file in the change that brought them');
     }
   }
   if (v.under.length) {

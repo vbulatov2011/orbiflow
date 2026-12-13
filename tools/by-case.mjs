@@ -20,16 +20,23 @@
 //   node tools/by-case.mjs --baseline <file>   another list than test/by-case-baseline.json (a trial)
 //   node tools/by-case.mjs --init              a first baseline from today's counts; refused when there is one
 //
-// When a file is over, the lines that are new are named: the ones that the newest version of the file in git which
-// kept within the baseline does not hold, with the commit that brought them. Where git has no such version, every
-// line of that kind is listed.
+// When a file is over, the lines that are new to it are named: the ones that the newest version of the file in git
+// which kept within the baseline does not hold, with the commit that brought them. Where git has no such version,
+// every line of that kind is listed. A line that is new to its file and left another file in the same change has
+// only moved: it is counted as MOVED and not as NEW, and the file it left is named.
 //
-// The baseline is written by this command, which only lowers it.
+// The baseline has one keeper (where several work at once, the one who lands their work), and a lane's change never
+// includes the file: a lane whose ratchet says MOVED, or NEW with OR MOVED?, says in its report which places moved
+// and from where. The keeper's cases:
+//   Places were taken out: --tighten.
 //   Two branches that both tightened, and whose baselines git could not merge: with the merged files in place,
 //   --tighten puts the two sides together, the lower number of each and today's count where that is lower still;
 //   then `git add` the file. A file that then comes out over held a place that one branch added where the other
 //   had taken places out.
-//   A file that is renamed: rename its line by hand; --tighten then puts the lines in order.
+//   Places moved between files and none was added. A file that is renamed: rename its line by hand; --tighten then
+//   puts the lines in order. A file split in two, or a helper put into another file: write by hand, for the file the
+//   places came to, its counts of today (--why <file> has them; a new file gets a line of its own), then --tighten
+//   lowers the line of the file they left. No kind's sum may be higher afterwards than before.
 // A number raised by hand reads in the baseline's diff. The test stops it only where a kind's sum would pass the
 // first count, which "recorded" keeps.
 //
@@ -38,7 +45,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { RULES, isCounted, isGenerated, placesOf, countsOf, census, compare, newPlaces, byLine, tighten, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
+import { RULES, isCounted, isGenerated, placesOf, countsOf, census, compare, newPlaces, movedOf, byLine, tighten, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
 
 const self = fileURLToPath(import.meta.url);
 let root = path.join(path.dirname(self), '..'), baselineFile = '';
@@ -101,10 +108,18 @@ function readCommit(commit) {
 const BACK = 40;   // how many versions of one file are asked of git, going back
 const versions = new Map();   // (a file's places at a commit, kept: a file that is over in two kinds is read once)
 
+/** A file's places as a commit holds it: none where the commit has no such file, or git has no such commit. */
+function placesAt(commit, file) {
+  const key = `${commit} ${file}`;
+  if (!versions.has(key)) versions.set(key, placesOf(git(['show', `${commit}:./${file}`]) || ''));
+  return versions.get(key);
+}
+
 /**
  * For a file and kind that is over: the lines that are new. They are the ones that the newest version of the file
  * which kept within the baseline does not hold: the committed one when the change is not committed yet, or else an
- * earlier one, and then the commit after it is the one that brought them.
+ * earlier one, and then the commit after it is the one that brought them. `fresh` is the same as places, and `before`
+ * the commit the tree stood at before they came; both are for moves() and are not printed.
  */
 function newLines(o) {
   const every = () => ({ lines: byLine(o.places), told: o.allowed ? 'none' : 'all', since: null });
@@ -113,14 +128,31 @@ function newLines(o) {
   const commits = log.split('\n').filter(Boolean).map((l) => { const [sha, commit, ...s] = l.split('\t'); return { sha, commit, subject: s.join('\t') }; });
   let then = null, after = null;
   for (const c of commits) {
-    const key = `${c.sha} ${o.file}`;
-    if (!versions.has(key)) versions.set(key, placesOf(git(['show', `${c.sha}:./${o.file}`]) || ''));   // (a commit that took the file away holds nothing of it)
-    const places = versions.get(key);
+    const places = placesAt(c.sha, o.file);                      // (a commit that took the file away holds nothing of it)
     if (places[o.kind].length <= o.allowed) { then = places; break; }
     after = c;
   }
   if (then === null) { if (commits.length >= BACK) return every(); then = placesOf(''); }   // (before its first commit the file held nothing)
-  return { lines: byLine(newPlaces(o.places, then[o.kind])), told: 'git', since: after ? { commit: after.commit, subject: after.subject } : null };
+  const fresh = newPlaces(o.places, then[o.kind]);
+  return { lines: byLine(fresh), told: 'git', since: after ? { commit: after.commit, subject: after.subject } : null, fresh, before: after ? `${after.sha}^` : 'HEAD' };
+}
+
+/**
+ * Which of the new lines only moved. For every file and kind that is over, and whose new lines git could tell: how
+ * many of them stand on a line that another file of the tree lost in the same change, by the line's words. The other
+ * file is one that holds fewer places of the kind than the baseline allows it, or is gone; what it lost is what it
+ * held at the commit before the new lines came (the last commit, when they are not committed yet) and holds no more.
+ * Sets `moved` and `from` on the entry. A line that left one commit earlier than it arrived is not found, nor is one
+ * that was reworded on its way: both read as new.
+ */
+function moves(v, c) {
+  const lost = new Map();   // (what the files of a kind lost since a commit: asked once, and a line answers once)
+  for (const o of v.over) {
+    if (!o.fresh) continue;
+    const key = `${o.before} ${o.kind}`;
+    if (!lost.has(key)) lost.set(key, v.under.filter((u) => u.kind === o.kind).map((u) => ({ file: u.file, places: newPlaces(placesAt(o.before, u.file)[o.kind], c.files[u.file] ? c.files[u.file][o.kind] : []) })));
+    Object.assign(o, movedOf(o.fresh, lost.get(key).filter((l) => l.file !== o.file)));
+  }
 }
 
 /** JSON that also reads: a key to a line, and each entry of a long list or table on a line of its own. */
@@ -177,6 +209,7 @@ function main() {
   }
   const v = compare(c, baseline);
   for (const o of v.over) Object.assign(o, newLines(o));
+  moves(v, c);
   const words = report(v, { baselinePath });
 
   if (opt.json) {
@@ -193,7 +226,7 @@ function main() {
       judged: v.judged,
       baseline: v.judged ? baselinePath : null,
       allowed: v.judged ? v.allowed : null,
-      over: v.over.map(({ places, ...o }) => o),
+      over: v.over.map(({ places, fresh, before, ...o }) => o),
       under: v.under,
       excess: v.excess,
       slack: v.slack,
