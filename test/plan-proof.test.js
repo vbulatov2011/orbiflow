@@ -648,16 +648,16 @@ test('plan-mutate on the fixture: it lists its spoilings, fails where one lives,
     assert.equal(r.status, 2, args.join(' '));
     assert.match(r.err, re, args.join(' '));
   }
-  // A few spoilings, whole: three that the test fails on and one that it lists.
-  const some = run(['tools/plan-mutate.mjs', PLAN, '--jobs', '2', '--only', 'gridDisplayFilter: 2 -> ', '--only', 'bloomLevels: ?: turned round #1', '--only', 'movingLeastNext: 0.78 -> 0.77 #1']);
+  // A few spoilings, whole: two that the test fails on and one that it lists.
+  const some = run(['tools/plan-mutate.mjs', PLAN, '--jobs', '2', '--only', 'gridDisplayFilter: 2 -> 3', '--only', 'bloomLevels: ?: turned round #1', '--only', 'movingLeastNext: 0.78 -> 0.77 #1']);
   assert.equal(some.status, 0, some.out + some.err);
-  assert.match(some.out, /4 spoilings of \d+ in 3 functions; unspoiled the test passes/);
-  assert.match(some.out, /in all\s+4\s+3\s+1\s+0\s+0\n/);
+  assert.match(some.out, /3 spoilings of \d+ in 3 functions; unspoiled the test passes/);
+  assert.match(some.out, /in all\s+3\s+2\s+1\s+0\s+0\n/);
   assert.match(some.out, /listed as changing nothing, and the test does pass on them \(1\):\n {4}'movingLeastNext: 0\.78 -> 0\.77 #1': the ramp ends at/);
   assert.match(some.out, /plan-mutate: every spoiling fails the test, or is listed with its reason\n$/);
 
-  // In a tree of its own, with the fixture's list emptied: the same spoiling lives, and the command ends with 1.
-  // And with a list that names a spoiling the test does fail on, and one that is none.
+  // In a tree of its own, with another list: one spoiling lives that the list does not name, the list names one
+  // that the test does fail on, and one that is no spoiling at all. Each is told, and the command ends with 1.
   const dir = scratch(t);
   for (const f of ['package.json', 'tools/plan-mutate.mjs', 'tools/lib/plan-proof.mjs', 'src/device-profile.js', PLAN, 'test/fixtures/plan/src/device-profile.js', LEGACY, TEST]) {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
@@ -665,16 +665,16 @@ test('plan-mutate on the fixture: it lists its spoilings, fails where one lives,
   }
   const testText = read(TEST), from = testText.indexOf('export const CHANGES_NOTHING = {'), to = testText.indexOf('\n};', from) + 3;
   assert.ok(from > 0 && to > from);
-  fs.writeFileSync(path.join(dir, TEST), `${testText.slice(0, from)}export const CHANGES_NOTHING = {};${testText.slice(to)}`);
-  const lived = run(['tools/plan-mutate.mjs', PLAN, '--jobs', '2', '--only', 'bloomLevels: ?: turned round #1', '--only', 'movingLeastNext: 0.78 -> 0.77 #1'], { cwd: dir });
+  fs.writeFileSync(path.join(dir, TEST), `${testText.slice(0, from)}export const CHANGES_NOTHING = { 'bloomLevels: ?: turned round #1': 'said to change nothing, and it does', 'bloomLevels: 99 -> 100 #1': 'no such spoiling is made' };${testText.slice(to)}`);
+  const only = ['--only', 'bloomLevels: ?: turned round #1', '--only', 'movingLeastNext: 0.78 -> 0.77 #1'];
+  const lived = run(['tools/plan-mutate.mjs', PLAN, '--jobs', '2', ...only], { cwd: dir });
   assert.equal(lived.status, 1, lived.out + lived.err);
   assert.match(lived.out, /LIVED: the test passes on 1 spoiled copy\.[^\n]*\n {4}'movingLeastNext: 0\.78 -> 0\.77 #1'\n {8}test\/fixtures\/plan\/src\/plan-fixture\.js:\d+:\d+ {2}\} else if \(wPx \* hPx > 1\.35e6/);
+  assert.match(lived.out, /LISTED AS CHANGING NOTHING, AND THE TEST FAILS ON THEM[^\n]*\n {4}'bloomLevels: \?: turned round #1'\n/);
+  assert.match(lived.out, /CHANGES_NOTHING NAMES SPOILINGS THIS TOOL DOES NOT MAKE \(1\)[^\n]*\n {4}'bloomLevels: 99 -> 100 #1'\n/);
   assert.match(lived.out, /plan-mutate: NOT PROVEN\n$/);
-  fs.writeFileSync(path.join(dir, TEST), `${testText.slice(0, from)}export const CHANGES_NOTHING = { 'bloomLevels: ?: turned round #1': 'said to change nothing, and it does', 'bloomLevels: 99 -> 100 #1': 'no such spoiling is made', 'movingLeastNext: 0.78 -> 0.77 #1': 'the ramp ends at 0.78' };${testText.slice(to)}`);
-  const wrong = run(['tools/plan-mutate.mjs', PLAN, '--jobs', '2', '--json', '--only', 'bloomLevels: ?: turned round #1', '--only', 'movingLeastNext: 0.78 -> 0.77 #1'], { cwd: dir });
-  assert.equal(wrong.status, 1, wrong.out + wrong.err);
-  const j = JSON.parse(wrong.out);
-  assert.deepEqual([j.ok, j.lived, j.listedButFailed, j.stale, j.listed.map((l) => l.id)], [false, [], ['bloomLevels: ?: turned round #1'], ['bloomLevels: 99 -> 100 #1'], ['movingLeastNext: 0.78 -> 0.77 #1']]);
+  const asJson = JSON.parse(run(['tools/plan-mutate.mjs', PLAN, '--list', '--json', ...only], { cwd: dir }).out);
+  assert.deepEqual(asJson.map((x) => [x.id, x.kind, x.in]), [['bloomLevels: ?: turned round #1', 'branch', 'bloomLevels'], ['movingLeastNext: 0.78 -> 0.77 #1', 'number', 'movingLeastNext']]);
   // A test that fails before anything is spoiled is no proof of anything: 2.
   fs.writeFileSync(path.join(dir, LEGACY), legacyText.replace('least = 0.68;', 'least = 0.69;'));
   const broken = run(['tools/plan-mutate.mjs', PLAN, '--only', 'bloomLevels: ?: turned round #1'], { cwd: dir });

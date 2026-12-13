@@ -41,7 +41,12 @@
 //    that binds the names and nothing else (`const { isPhone, isTouch } = dev, gpuClassNow = dev.gpuClass;` and
 //    `const { rawTapCap, fastTouchShut } = s;`), then the lines in their order with their comments, then the return.
 //    No operator, literal or parenthesis changes; nothing is merged, mended or dropped; a dead arm or a contradiction
-//    moves as it is and is told in `odd`.
+//    moves as it is and is told in `odd`. One change a line may see: where the old line calls for something that is
+//    no plain fact (`flag('perf.governor')`, `readKnob('fluid.displayFilter')`, `cuspGL.count()`), the plan's line
+//    has a name of `s` in the call's place (`perfGovernor`), and the engine puts the call's answer there. In the
+//    legacy file the line stands as it was, and `free` (step 5) gives the call its answer from the cell: the
+//    fixture's gridDisplayFilter does both. What was read in one arm only is then read at every call: if reading it
+//    does anything, the run ends before it.
 //      dev   the view whose class the old text read: ctx.dev for `gpuClass`, ctx.devGl for `glGpuClass`,
 //            frame.devNow for `gpuClassNow`; in fluid-gl-step.js, withClass(ctx.devGl, stepOpts && stepOpts.gpuClass)
 //            for `gpuClassS` and its `gpuClassNow`. Of a view a lever reads isPhone, isTouch and gpuClass, and no
@@ -102,8 +107,10 @@
 //    Each literal, comparison, `&&`, `||`, `!`, Math.min and Math.max, and each branch of the plan file is spoiled in
 //    turn in a scratch copy of the tree, and your test must fail on each. One that passes is a hole in your edges
 //    (add the value that tells the two apart) or changes nothing: then list it in the test's CHANGES_NOTHING by its
-//    id, with the reason a reader can check ("a phone is a touch device in every row"). Any other survivor, and any
-//    id listed that the tool does not make or that the test does fail on, ends the command with 1.
+//    id, with the reason a reader can check ("a phone is a touch device in every row"; "rawTapCap is at most 8: the
+//    line before this run caps it"). A spoiling that changes nothing is often an oddity of the old lines (an arm that
+//    names what the next arm gives anyway, a floor under a ramp's end): say it in the lever's `odd` too. Any other
+//    survivor, and any id listed that the tool does not make or that the test does fail on, ends the command with 1.
 //
 // 7. CALL IT FROM THE ENGINE, where the lines were: the same names are assigned from the lever's value, in the same
 //    place, and every effect stays where it was. Then, on the M5: the whole unit suite; node tools/build.mjs and the
@@ -114,9 +121,12 @@
 // WHAT THIS PROOF DOES NOT SEE. Whether the engine fills `s` with what the old lines read, at the moment they read
 // it, and uses the value as they did: that is the frames', the tape's and the engine's own unit tests'. Whether what
 // you wrote around the marked blocks of the legacy file is right: a legacy function and a plan function that are wrong
-// in the same way agree on every cell. And a phone with no touch: no row is one, since no detector makes one, but a
-// unit test that dresses a factory by hand does (`createSphereFluidGL(gl, { isPhone: true })`): a lane whose factory
-// is dressed so adds `rows: [...DEVICE_ROWS, ...DRESSED_ROWS]` to proveLevers.
+// in the same way agree on every cell. A draw (a lever of more than two million cells) reaches every value and every
+// pair of values, and says how often; three inputs that must meet at particular values may never meet in it: keep a
+// lever's edges few enough for a whole grid where you can, and cut a long run in two where you cannot. And a phone
+// with no touch: no row is one, since no detector makes one, but a unit test that dresses a factory by hand does
+// (`createSphereFluidGL(gl, { isPhone: true })`): a lane whose factory is dressed so adds
+// `rows: [...DEVICE_ROWS, ...DRESSED_ROWS]` to proveLevers.
 // ====================================================================================================================
 //
 // HOW THE TEXT IS READ (regionsOf, below), for the rules and for the spoilings. With no parser beyond what Node has:
