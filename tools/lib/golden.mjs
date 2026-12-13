@@ -454,7 +454,7 @@ export const OWNED = Object.freeze(['time', 'card', 'workers', 'frame']);
  */
 export function goldenOwn({ card = '', vendor = '', not = [] } = {}) {
   const own = { time: !not.includes('time'), card: !not.includes('card'), workers: !not.includes('workers'), frame: !not.includes('frame') };
-  const G = (window.__golden = { owes: 0, late: 0, noFrame: 0, own });
+  const G = (window.__golden = { owes: 0, asked: 0, late: 0, noFrame: 0, own });   // (owes: answers of workers still to come; asked: messages sent to them in all)
   const rawFrame = window.requestAnimationFrame.bind(window), rawLater = window.setTimeout.bind(window);
   for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
     const P = C && C.prototype;
@@ -481,7 +481,7 @@ export function goldenOwn({ card = '', vendor = '', not = [] } = {}) {
       let owes = 0;
       const got = () => { if (owes > 0) { owes--; G.owes--; } }, lost = () => { G.owes -= owes; owes = 0; };
       w.addEventListener('message', got); w.addEventListener('messageerror', got); w.addEventListener('error', lost);
-      w.postMessage = function (...m) { owes++; G.owes++; try { return post.apply(w, m); } catch (e) { got(); throw e; } };
+      w.postMessage = function (...m) { owes++; G.owes++; G.asked++; try { return post.apply(w, m); } catch (e) { got(); throw e; } };
       w.terminate = function () { lost(); return end.call(w); };
       return w;
     };
@@ -649,7 +649,7 @@ export function goldenPage(eye, { gw, gh, q, touch = false }) {
     return {
       sig: s.sig, kind: s.kind, chart: s.chart, print: s.print, zoom: s.zoom, main: s.main, dec: s.dec, dark: s.dark, pane: !!s.pane, quality: s.quality || '', fluid: !!s.fluidActive, moving: !!s.moving, address: s.address,
       gpuClass: gov ? gov.gpuClass : '', tier: gov ? gov.tier : null, card, cardOwn: gl && G.cardOwn ? G.cardOwn(gl) : '',
-      late: G.late, noFrame: G.noFrame, said: said.slice(),
+      workers: G.asked, late: G.late, noFrame: G.noFrame, said: said.slice(),
     };
   };
 

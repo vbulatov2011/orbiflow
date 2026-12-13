@@ -59,6 +59,13 @@ test('the grid: every pixel is in one cell, and a cell is the mean of its pixels
   const thin = EYE.grid(picture(1, 1, [255, 255, 255]), 1, 1, 2, 1, Q);
   assert.ok([...thin].every(Number.isFinite));
   assert.deepEqual([...thin], [0, 0, 0, 10000, 0, 0]);
+  // each number is rounded to its hundredth, up as well as down: colours whose three numbers end above and below a half
+  const ups = [0, 0, 0], downs = [0, 0, 0];
+  for (const c of [[200, 30, 90], [12, 160, 77], [250, 240, 20], [90, 90, 200], [33, 77, 11], [140, 20, 220], [5, 5, 60], [222, 111, 55]]) {
+    const got = EYE.grid(picture(3, 2, c), 3, 2, 1, 1, Q), want = EYE.lab(EYE.LIN[c[0]], EYE.LIN[c[1]], EYE.LIN[c[2]]).map((v) => v * Q);
+    want.forEach((v, k) => { assert.equal(got[k], Math.round(v), `${c} [${k}]`); const part = v - Math.floor(v); if (part > 0.5 && part < 0.99) ups[k]++; if (part > 0.01 && part < 0.5) downs[k]++; });
+  }
+  assert.ok(ups.every((n) => n > 0) && downs.every((n) => n > 0), `rounded up ${ups}, down ${downs}`);
   // kept to a hundredth: one level of one pixel in a cell of 660 does not show, a pixel gone white does
   const flat = picture(22, 30, [40, 40, 40]), one = picture(22, 30, (x, y) => (x === 5 && y === 5 ? [41, 40, 40] : [40, 40, 40])), speck = picture(22, 30, (x, y) => (x === 5 && y === 5 ? [255, 255, 255] : [40, 40, 40]));
   const cell = (p) => EYE.grid(p, 22, 30, 1, 1, Q);
@@ -218,6 +225,9 @@ test('the sample: every listed print on three kinds of surface, each motion on e
   // a surface that offers no slider gets another motion, never a slider
   const none = sampleOf({ ...PLAN, surfaces: PLAN.surfaces.map((s) => ({ ...s, sliders: 0 })) });
   assert.ok(!none.some((c) => c.motion === 'slider')); assert.equal(none.filter((c) => !c.his && c.sig === '3333').length, 8);
+  // a print the sphere does not offer is played on the other two alone
+  const shy = sampleOf({ ...PLAN, surfaces: PLAN.surfaces.map((s) => (s.sig === '*532' ? { ...s, offers: s.offers.filter((p) => p !== 'weave') } : s)) });
+  assert.deepEqual(shy.filter((c) => c.print === 'weave' && !c.his).map((c) => c.sig), ['3333', '632']);
   // a print the rosette does not offer is not played there
   assert.ok(!cells.some((c) => c.sig === '5.' && !PLAN.surfaces[4].offers.includes(c.print)));
 });
@@ -243,6 +253,11 @@ test('a class is a screen of the table and a card\'s name, and the page\'s own r
   assert.notEqual(classifyGpu(CLASSES.tablet.card, flagsOf(DEVICES.find((d) => d.id === 'pixel-10'))).gpuClass, 'tablet_high');
   assert.equal(classifyGpu(CLASSES['phone-low'].card, flagsOf(DEVICES.find((d) => d.id === 'laptop'))).gpuClass, 'desktop_high');
   assert.deepEqual(flagsOf(DEVICES.find((d) => d.id === 'ipad-frame')), { isPhone: false, isTouch: true, highResTablet: true });
+  // a touch screen that is neither large nor fine is no high tablet, whatever its card says
+  for (const small of [{ viewport: { width: 700, height: 1000 }, dpr: 2, touch: true }, { viewport: { width: 900, height: 1200 }, dpr: 1, touch: true }]) {
+    assert.deepEqual(flagsOf(small), { isPhone: false, isTouch: true, highResTablet: false });
+    assert.equal(classifyGpu(CLASSES.tablet.card, flagsOf(small)).gpuClass, 'mobile_mid');
+  }
 });
 
 /** A played cell, as the page gives it: `n` frames of one pane (two with `surface`), the light a ramp that `mark` may change. */
@@ -325,6 +340,8 @@ test('the facts: another painter in a picture that is the same is found, unless 
   // a fact that only one build tells is not compared, and is named
   const more = compareCell(a, openRecord(rec({ facts: () => ({ painter: 'domain-gl', tier: 0, exposure: 'box' }) })));
   assert.deepEqual([more.bad, more.facts, more.factsNot], [false, 0, ['exposure (after only)']]);
+  const less = compareCell(openRecord(rec({ facts: () => ({ painter: 'domain-gl', tier: 0, exposure: 'box' }) })), a);
+  assert.deepEqual([less.bad, less.facts, less.factsNot], [false, 0, ['exposure (before only)']]);
   // a fact that comes and goes within a record is compared where it is: there in one frame, not in the other
   const gone = compareCell(openRecord(rec({ facts: (i) => (i === 4 ? { painter: 'domain-gl', tier: 0, shutter: '8x2' } : { painter: 'domain-gl', tier: 0, shutter: 0 }) })), openRecord(rec({ facts: (i) => (i === 4 ? { painter: 'domain-gl', tier: 0 } : { painter: 'domain-gl', tier: 0, shutter: 0 }) })));
   assert.deepEqual([gone.facts, gone.firstFact], [1, { frame: 4, key: 'shutter', was: '8x2', is: 'nothing' }]);
@@ -344,6 +361,10 @@ test('records that cannot be laid on each other are not the same: another count 
   const rows = compareRecords(A, B);
   assert.deepEqual(rows.map((r) => [r.id, r.bad, r.only || '']), [[CELL.id, false, ''], [other.id, true, 'before']]);
   assert.deepEqual(compareRecords(B, A).map((r) => [r.id, r.only || '']), [[CELL.id, ''], [other.id, 'after']]);
+  // and with what a command asked: a tolerance, the light alone
+  const S = new Map([[CELL.id, rec({ mark: speck(7) })]]), P = new Map([[CELL.id, rec({ facts: () => ({ painter: 'chain-gl', tier: 0 }) })]]);
+  assert.deepEqual([compareRecords(B, S)[0].bad, compareRecords(B, S, { tol: 150 })[0].bad], [true, false]);
+  assert.deepEqual([compareRecords(B, P)[0].bad, compareRecords(B, P, { facts: false })[0].bad], [true, false]);
 });
 
 test('the table and the verdict say which cells differ, and nothing else is named', () => {
@@ -384,9 +405,132 @@ test('what goes into the page is text that stands by itself', () => {
   // the two scripts parse as they are sent, and name nothing of this file
   const script = pageScript({ touch: true });
   assert.doesNotThrow(() => new Function(script));
+  // and run, with nothing of this file in reach, it leaves the look and the hand on the page's own name
+  const page = { __golden: {} };
+  new Function('window', 'document', script)(page, null);
+  assert.deepEqual(Object.keys(page.__golden).sort(), ['begin', 'facts', 'look', 'plan', 'play', 'view']);
   assert.match(script, /"gw":48,"gh":32,"q":100,"touch":true\}/);
   assert.deepEqual([...OWNED], ['time', 'card', 'workers', 'frame']);
   for (const what of OWNED) assert.match(String(goldenOwn), new RegExp(`own\\.${what}\\b`), `${what} can be left to the machine`);
   assert.doesNotThrow(() => new Function(`(${goldenOwn})({})`));
   for (const fn of [makeEye, goldenOwn, goldenPage]) for (const name of ['GRID', 'EYE', 'zlib', 'SETTLE', 'MOTIONS', 'Buffer']) assert.ok(!new RegExp(`\\b${name}\\b`).test(String(fn)), `${fn.name} names ${name}, which the page has not`);
+});
+
+/** goldenOwn run in a page made of fakes: what it does to the card, to the times, to a worker, to the browser's frame. */
+function ownedPage({ card = 'the class\'s card', vendor = '', not = [] } = {}) {
+  class GL {
+    getParameter(p) { return p === 0x9246 ? 'the machine\'s card' : p === 0x9245 ? 'its maker' : `parameter ${p}`; }
+    getExtension(name) { return name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : { name }; }
+    clientWaitSync() { return 0x911b; }
+    getSyncParameter(sync, p) { return p === 0x9114 ? 0x9118 : `of the sync ${p}`; }
+  }
+  class Work {
+    constructor(url) { this.url = url; this.heard = {}; this.sent = []; this.ended = false; }
+    addEventListener(type, f) { (this.heard[type] ||= []).push(f); }
+    postMessage(m) { if (m === 'cannot be sent') throw new Error('DataCloneError'); this.sent.push(m); }
+    terminate() { this.ended = true; }
+    says(type) { for (const f of this.heard[type] || []) f({}); }
+  }
+  class Ev {}
+  class Timeline {}
+  const t = { page: 0, machine: 1000 }, due = [];
+  const window = {
+    frames: [], timers: [], asked: [],
+    requestAnimationFrame(f) { window.frames.push(f); }, setTimeout(f, ms) { window.timers.push([f, ms]); },
+    WebGL2RenderingContext: GL, Worker: Work, AnimationTimeline: Timeline,
+    fetch: async (u) => { window.asked.push(String(u)); return 'the answer'; },
+    // (the stepped clock's two names that goldenOwn uses: the machine's time, and one task later)
+    __step: { real: () => t.machine, tick: async () => { t.machine += 1; const f = due.shift(); if (f) f(); } },
+  };
+  class Nav {}
+  new Function('window', 'Navigator', 'Event', 'AnimationTimeline', 'performance', 'Response', `return (${goldenOwn})`)(window, Nav, Ev, Timeline, { now: () => t.page }, class { constructor(body) { this.body = body; } })({ card, vendor, not });
+  return { window, G: window.__golden, GL, Work, Ev, Timeline, Nav, t, due };
+}
+
+test('in the page, the card: it says the class\'s name, answers at once, and has no program ready later', () => {
+  const { G, GL } = ownedPage({ vendor: 'the maker' }), gl = new GL();
+  assert.equal(gl.getParameter(0x9246), 'the class\'s card');
+  assert.equal(gl.getParameter(0x9245), 'the maker');
+  assert.equal(gl.getParameter(0x0d33), 'parameter 3379');
+  assert.equal(G.cardOwn(gl), 'the machine\'s card');
+  assert.equal(gl.getExtension('KHR_parallel_shader_compile'), null);
+  assert.equal(gl.getExtension('EXT_disjoint_timer_query_webgl2'), null);
+  assert.deepEqual(gl.getExtension('EXT_color_buffer_float'), { name: 'EXT_color_buffer_float' });
+  assert.equal(gl.clientWaitSync(), 0x911a);                              // ALREADY_SIGNALED
+  assert.equal(gl.getSyncParameter({}, 0x9114), 0x9119);                  // SYNC_STATUS: SIGNALED
+  assert.equal(gl.getSyncParameter({}, 0x9112), 'of the sync 37138');     // (what else is asked of a sync is the card's own)
+  assert.deepEqual(G.own, { time: true, card: true, workers: true, frame: true });
+  // left to the machine: the card answers when it does; its name is the class's all the same
+  const raw = ownedPage({ not: ['card'] }), own = new raw.GL();
+  assert.deepEqual(own.getExtension('KHR_parallel_shader_compile'), { name: 'KHR_parallel_shader_compile' });
+  assert.equal(own.clientWaitSync(), 0x911b); assert.equal(own.getSyncParameter({}, 0x9114), 0x9118);
+  assert.equal(own.getParameter(0x9246), 'the class\'s card');
+  // with no card named, the machine's
+  assert.equal(new (ownedPage({ card: '' }).GL)().getParameter(0x9246), 'the machine\'s card');
+});
+
+test('in the page, the times: an event\'s and the document\'s timeline are the page\'s clock; and nothing is reported', async () => {
+  const p = ownedPage();
+  p.t.page = 216.667;
+  assert.equal(new p.Ev().timeStamp, 216.667); assert.equal(new p.Timeline().currentTime, 216.667);
+  p.t.page = 233.333;
+  assert.equal(new p.Ev().timeStamp, 233.333);
+  const raw = ownedPage({ not: ['time'] });
+  assert.equal(new raw.Ev().timeStamp, undefined); assert.equal(new raw.Timeline().currentTime, undefined);
+  // the collector is answered here; another address is asked as it was
+  assert.equal((await p.window.fetch('https://fn-telemetry.mathornament.workers.dev/api/ingest')).body, '{}');
+  assert.equal(await p.window.fetch('http://127.0.0.1:4000/index.html'), 'the answer');
+  assert.deepEqual(p.window.asked, ['http://127.0.0.1:4000/index.html']);
+  assert.equal(new p.Nav().sendBeacon('anything'), true);
+});
+
+test('in the page, a worker: every message sent is owed an answer, and the clock stands until none is owed', async () => {
+  const p = ownedPage(), w = new p.window.Worker('blob:geometry');
+  assert.ok(w instanceof p.Work && w instanceof p.window.Worker);
+  assert.equal(w.url, 'blob:geometry');
+  w.postMessage('a'); w.postMessage('b');
+  assert.deepEqual([p.G.owes, p.G.asked, w.sent], [2, 2, ['a', 'b']]);
+  w.says('message'); assert.equal(p.G.owes, 1);
+  w.says('message'); w.says('message'); assert.equal(p.G.owes, 0);       // (one that was not asked for is owed nothing)
+  assert.throws(() => w.postMessage('cannot be sent'), /DataCloneError/); assert.equal(p.G.owes, 0);
+  // a second worker; one that dies and one that is ended owe nothing more
+  const v = new p.window.Worker('blob:look');
+  w.postMessage('c'); v.postMessage('d'); v.postMessage('e'); assert.equal(p.G.owes, 3);
+  v.says('error'); assert.equal(p.G.owes, 1);
+  w.terminate(); assert.deepEqual([p.G.owes, w.ended, p.G.asked], [0, true, 6]);   // (six messages in all, the one that could not be sent among them)
+  // quiet: nothing owed, nothing waited for
+  let at = p.t.machine; await p.G.quiet(); assert.equal(p.t.machine, at);
+  // an answer three tasks on: it is waited for, and two tasks more for what it set going
+  const u = new p.window.Worker('blob:geometry'); u.postMessage('f');
+  p.due.push(null, null, () => u.says('message'));
+  at = p.t.machine; await p.G.quiet();
+  assert.deepEqual([p.G.owes, p.t.machine - at, p.G.late], [0, 5, 0]);
+  // one that never answers is given up after five seconds of the machine's time, and counted
+  u.postMessage('g'); at = p.t.machine; await p.G.quiet();
+  assert.equal(p.G.late, 1); assert.ok(p.t.machine - at > 5000 && p.t.machine - at < 5010, `${p.t.machine - at} ms`);
+  // left to the machine: a worker is the browser's own, and nothing is waited for
+  const raw = ownedPage({ not: ['workers'] });
+  assert.equal(raw.window.Worker, raw.Work);
+  raw.G.owes = 3; at = raw.t.machine; await raw.G.quiet(); assert.equal(raw.t.machine, at);
+});
+
+test('in the page, the browser\'s own frame: asked for after each of the clock\'s, and not waited for for ever', async () => {
+  const p = ownedPage();
+  let done = false;
+  const one = p.G.realFrame().then(() => { done = true; });
+  assert.deepEqual([p.window.frames.length, p.window.timers.length, p.window.timers[0][1]], [1, 1, 250]);
+  await Promise.resolve(); assert.equal(done, false);
+  p.window.frames[0](123.4);                       // the browser's frame comes
+  await one;
+  assert.deepEqual([done, p.G.noFrame, p.t.machine], [true, 0, 1001]);   // (and one task after it, when what watches a size has run)
+  p.window.timers[0][0]();                         // its guard, late: nothing more
+  assert.equal(p.G.noFrame, 0);
+  // a browser that gives no frame: the guard ends the wait, and it is counted
+  const two = p.G.realFrame();
+  p.window.timers[1][0](); await two;
+  assert.equal(p.G.noFrame, 1);
+  // left to the machine: no frame is asked for
+  const raw = ownedPage({ not: ['frame'] });
+  await raw.G.realFrame();
+  assert.deepEqual([raw.window.frames.length, raw.window.timers.length], [0, 0]);
 });
