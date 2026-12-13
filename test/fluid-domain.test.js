@@ -86,7 +86,7 @@ function assertInsideDomain(domain, q, tol = 1e-7, msg = 'inside Dirichlet domai
 }
 
 test('constants match contract', () => {
-  assert.equal(MAX_FLUID_WALLS, 48);
+  assert.equal(MAX_FLUID_WALLS, 72);
   assert.equal(MAX_SPLAT_COPIES, 12);
 });
 

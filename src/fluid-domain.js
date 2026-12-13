@@ -2,6 +2,7 @@
 // transport, hyperbolic tangent-vector pushforward, and symmetric multi-copy splat packet generation
 // for the Fluid print across all hyperbolic orbifolds and flat 2222. Pure ES module (zero DOM/WebGL).
 
+import { MAX_FLUID_WALLS } from './domain-capacity.js';
 import { ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, toOrigin, tidy, horo } from './hyp.js';
 import { geometry, TileSet, areaOf, inCollar, keyOf, cusped, tx, star238cWallSwapsFromMats, applyColorSwap } from './tree.js';
 import { Seen, acquireSeen, releaseSeen, norm3, foldPoint } from './fluid-domain-splats.js';
@@ -76,7 +77,7 @@ export const ROSETTE_SYMS = ROSETTE_FLUID_MAX;
 import * as sphereMod from './sphere.js';
 import { buildPlaneLattice } from './vendor/motion/motion-60hz.js';
 
-export const MAX_FLUID_WALLS = 48;
+export { MAX_FLUID_WALLS };
 export const MAX_FLUID_CUSPS = 4;
 
 const REACHES = [5.4, 6.8, 8.2];
