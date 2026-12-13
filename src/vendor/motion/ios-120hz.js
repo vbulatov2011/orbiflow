@@ -288,23 +288,6 @@ export function createIos120HzController({
     };
   }
 
-  function setAutoRelock(on) {
-    autoRelock = !!on;
-    if (autoRelock && meta.autoDisabled) {
-      meta.autoDisabled = false;
-      safeWriteJson(store, metaKey, meta);
-    }
-    if (local) {
-      try { local.setItem(autoRelockKey, autoRelock ? '1' : '0'); } catch {}
-    }
-    notify();
-  }
-
-  function dismissBanner() {
-    dismissed = true;
-    notify();
-  }
-
   async function flip(reason = 'manual') {
     if (flipping || !swSupported || inCrossOriginFrame || !isSecure || !hasSw) return false;
     if (typeof navigator === 'object' && navigator.onLine === false) return false;
@@ -432,8 +415,6 @@ export function createIos120HzController({
     init,
     flip,
     onVisibilityChange,
-    setAutoRelock,
-    dismissBanner,
     getState,
     getPendingRestore: () => pendingRestore,
     isIosWk: () => isIosWk,

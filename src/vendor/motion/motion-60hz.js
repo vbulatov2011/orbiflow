@@ -468,11 +468,6 @@ export function createMotionPacer(initialCfg = {}) {
     probeRaf = requestAnimationFrame(loop);
   }
 
-  function stopProbe() {
-    if (probeRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(probeRaf);
-    probeRaf = 0;
-  }
-
   return {
     step,
     observeTs,
@@ -481,7 +476,6 @@ export function createMotionPacer(initialCfg = {}) {
     resetCadence,
     resetDisplayRate,
     probeDisplayHz,
-    stopProbe,
     div: baseDiv,
     hz: () => hz,
     drawHz: () => hz / baseDiv(),
