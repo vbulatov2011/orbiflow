@@ -4,6 +4,7 @@
 import { PEIRCE_PERIOD } from './sphere-chart.js';
 import { RING_KAPPA } from './euclid-chart.js';
 import { leadUpright, lapOf } from './play.js';
+import { createPlayMotion } from './play-motion.js';
 import { uprightLine, UPRIGHT, frameOn } from './play-line.js';
 import { PLAY_CACHE } from './play-cache-data.js';
 import { PATH0, normPath, isOwnPath, pathCan, applyPath, dirTicks } from './play-path.js';
@@ -671,6 +672,25 @@ export function createPlayController(deps) {
     }
   }
 
+  function watchMotion(q, kind, angle, previous = null) {
+    q.motion = createPlayMotion(kind, q.v, angle, previous);
+    q.measuring = true;
+  }
+
+  function finishMotion(q) {
+    if (!q.measuring) return;
+    q.measuring = false;
+    const motion = q.motion.summary();
+    if (motion.frames) deps.getSkipLog()?.recordPlayMotion?.(motion);
+  }
+
+  function measureMotion(q, dt, leading, by = 0) {
+    if (!q.measuring) return;
+    const enough = q.motion.sample(dt, leading, q.motionStep, by);
+    q.motionStep = null;
+    if (enough) finishMotion(q);
+  }
+
   function stepLead(q, dt) {
     const L = q.lead;
     L.t += dt;
@@ -748,6 +768,7 @@ export function createPlayController(deps) {
     playPausedForBad = false;
     if (!play) return;
     const prevPlay = play;
+    finishMotion(prevPlay);
     const m = deps.getModel();
     play = null;
     if (m && m.kind === 'E' && m.euclid) deps.fenceFlat();
@@ -1061,6 +1082,7 @@ export function createPlayController(deps) {
    */
   function ride(S) {
     const q = play;
+    if (own && q?.measuring) q.motionStep = S;
     if (own || !q || q.kind !== 'go' || !q.F || q.lead || !(q.len > 0) || q.why !== 'hand' || q.slipped || !S) return;
     const m = deps.getModel();
     if (!m || m.kind !== 'H' || deps.getChartKind() === 'uhp') return;
@@ -1202,6 +1224,7 @@ export function createPlayController(deps) {
       blocked: 0,
     };
     if (m.kind === 'H') applyUhpLeadToPlay(play, line.F, line.len, chartKind, uhpAngle);
+    watchMotion(play, 'start', chartKind === 'uhp' ? uhpAngle : 0);
     const dirDeg = computePlayDirDeg(play, m.kind);
     play.dirDeg = dirDeg;
     const nextViewKey = playViewKey(m);
@@ -1279,6 +1302,10 @@ export function createPlayController(deps) {
       if (q.resync && !(deps.getSlideUntil() > performance.now()) && !(disc && disc.hasHand()) && !(disc && disc.moving())) {
         q.resync = false;
         const why = q.why || 'numbers';
+        if (why === 'hand') {
+          finishMotion(q);
+          watchMotion(q, why, chartKind === 'uhp' ? uhpAngle : 0, q.motion.last());
+        }
         q.why = null;
         q.blend = null;
         // His note of Mon 7 Dec 2026, 19:46: "the thing was rotating, but I just zoomed in, zoomed out, and then
@@ -1335,7 +1362,7 @@ export function createPlayController(deps) {
     const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 100) : 1000 / 60;
     if (q.kind === 'go') {
       carryPlay(q);
-      if (q.lead) { stepLead(q, dt); return true; }
+      if (q.lead) { stepLead(q, dt); measureMotion(q, dt, true); return true; }
       const by = Math.min((q.v * dt) / 1000, q.until - q.done);
       if (!(by > 0)) { stopPlay(); return false; }
       if (m.kind === 'H' && chartKind !== 'uhp' && !q.blend && q.F && cusped(m.st)) {
@@ -1391,6 +1418,7 @@ export function createPlayController(deps) {
       } else {
         q.blocked = 0;
       }
+      measureMotion(q, dt, false, m.kind === 'H' ? 0 : by);
       q.done += by;
       if (q.lap) relap(q, by);
       if (m.kind === 'S' && q.len > 0 && q.done >= (q.laps + 1) * q.len) {
@@ -1451,6 +1479,7 @@ export function createPlayController(deps) {
       len: play.len || 0,
       laps: play.laps || 0,
       lead: !!play.lead,
+      motion: play.motion?.summary() ?? null,
       // (the half-plane's lead before the slide as it now goes: the turn the screen showed, how far the line's foot
       // was from the middle, how long it took; null on another chart)
       led: play.led ? { turn: play.led.turn, h: play.led.h, ms: play.led.ms } : null,

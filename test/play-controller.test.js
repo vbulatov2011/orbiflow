@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   makeModel,
+  applyView,
   parseSignature,
   encode,
   shift,
@@ -18,6 +19,7 @@ import { scene } from '../src/pattern.js';
 import { weave, cuspReach } from '../src/weave.js';
 import { WEAVE, looseWeave } from '../src/page-scene.js';
 import { UPRIGHT } from '../src/play-line.js';
+import { createPlayMotion } from '../src/play-motion.js';
 import {
   PLAY,
   verticalPeriodAtOrigin,
@@ -168,7 +170,7 @@ test('goSpeed scales Peirce fluidy and flat ink prints per PLAY constants', () =
   assert.ok(Math.abs(cFlat.goSpeed() - PLAY.V * PLAY.INK_FLAT) < 1e-12);
 });
 
-function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOverride = null, onPlayDirFlip = null } = {}) {
+function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOverride = null, onPlayDirFlip = null, skipLog = null } = {}) {
   const m = makeModel(parseSignature(sig));
   let gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   let hand = false;
@@ -195,7 +197,7 @@ function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOver
     gone = tidy(mul(St, gone));
     if (!standing()) {
       back();
-    } else if (cuspDepth(m) > Math.max(CUSP_DEPTH_MAX, was.depth) + 1e-9) {
+    } else if (cuspDepth(m) > Math.max(chartKind === 'uhp' ? CUSP_DEPTH_MAX_UHP : CUSP_DEPTH_MAX, was.depth) + 1e-9) {
       back();
       if (halved < 3 && step.F) {
         moveStep(partStep(step, step.d / 2), halved + 1);
@@ -226,7 +228,7 @@ function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOver
     getGone: () => gone,
     resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; },
     resetHome: () => {},
-    getSkipLog: () => null,
+    getSkipLog: () => skipLog,
     getGoBtn: () => null,
     orderAt: (f) => (m.st && m.st.orders && m.st.orders[f]) || 0,
     playable: () => null,
@@ -255,6 +257,46 @@ function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOver
     popLastS: () => { const s = lastS; lastS = null; return s; },
   };
 }
+
+test('Play motion catches a sideways reversal even when the cadence and stride never change', () => {
+  const m = createPlayMotion('start', 1);
+  m.sample(20, true, tx(0.02));
+  m.sample(20, true, tx(0.02));
+  m.sample(20, true, tx(-0.02));
+  assert.ok(Math.abs(m.summary().maxSide - 1) < 1e-8);
+  assert.ok(Math.abs(m.summary().maxAccel - 100) < 1e-8);
+  assert.ok(Math.abs(m.summary().maxJerk - 5000) < 1e-8);
+  const steady = createPlayMotion('hand', 1, Math.PI / 2, { x: -1 });
+  for (const dt of [17, 8, 24, 10]) steady.sample(dt, false, tx(-dt / 1000));
+  assert.ok(steady.summary().maxSide < 1e-12 && steady.summary().maxJerk < 1e-8);
+});
+
+const uhpStarts = ['0_-0.458851268_2.4039744378_-1.1364214931', '0_1.3780400638_2.0027815196_-1.1368390351'];
+test('24∞ half-plane Play measures the approach, the join and the next approach after a hand', () => {
+  for (const view of uhpStarts) {
+    const log = [];
+    const rig = makePageRig('24i', { chartKind: 'uhp', skipLog: { recordEvent() {}, recordPlayMotion: (detail) => log.push(detail) } });
+    assert.ok(applyView(rig.m, view));
+    rig.ctrl.goOn();
+    let peak = 0;
+    for (let i = 0; i < 600; i++) {
+      if (i === 250) {
+        rig.setHand(true); rig.ctrl.handOnPlay(); rig.moveStep({ S: tx(0.42) }); rig.popLastS();
+      }
+      if (i === 256) rig.setHand(false);
+      assert.ok(rig.ctrl.stepPlay(i * 1000 / 60, 1000 / 60));
+      const S = rig.popLastS();
+      if (i < 250) {
+        const r = Math.hypot(S[2], S[5]);
+        peak = Math.max(peak, 60 * Math.abs(S[2]) * Math.asinh(r) / r);
+      }
+    }
+    assert.deepEqual(log.map(s => s.kind), ['start', 'hand']);
+    assert.deepEqual(log[1], rig.ctrl.playSummary().motion);
+    assert.ok(Math.abs(log[0].maxSide - peak) < 1e-8);
+    assert.ok(peak > 8 * log[0].v && log.every(s => s.maxJerk > 700), JSON.stringify(log));
+  }
+});
 
 test('goLine Disc & Klein filters candidate closed geodesics by cuspReach <= UPRIGHT.DEEP and falls back only when none qualify', () => {
   // Build a wider weave on 24i containing both deep (reach > 1.5) and safe (reach <= 1.5) classes
