@@ -427,7 +427,7 @@ test('skip-log: mouse, touch and pen share the pattern and Surface bounds after 
         : { patternEl: target, getPatternRect: rect });
       logger.onViewChange('init');
       for (left of [40, 80]) {
-        for (const [type, x] of [['pointerdown', 50], ['pointermove', 100], ['pointerup', 150]]) {
+        for (const [type, x] of [['pointerdown', 50], ['pointermove', 150], ['pointerup', 150]]) {
           target.dispatch(type, { pointerId: 1, pointerType: ptr, clientX: left + x, clientY: 90 });
           clock += 50;
         }
