@@ -3,17 +3,20 @@
 :root {
   --ink: #1a1a1f; --muted: #52514a; --faint: #8a8a93; --hairline: #e5e5ea; --card: #f7f7f8; --ground: #ffffff;
   --accent: #0f766e; --accent-soft: rgba(15,118,110,0.14); --warn: #c2500a; --hi: #ffc400; --on-accent: #ffffff;
+  --tc1: #1878c4; --tc2: #cf5d0c; --tc3: #1b8f4e;   /* (the colours of a colouring, for a drawing in the bar: jets.js, tcInk, darker on white) */
   --pad: 14px; --tap: 44px; --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --ink: #ececf0; --muted: #b4b4bd; --faint: #7c7c87; --hairline: #2f2f37; --card: #1e1e24; --ground: #131317;
     --accent: #3cb8ab; --accent-soft: rgba(60,184,171,0.18); --warn: #f08a4b; --hi: #ffd640; --on-accent: #06201d;
+    --tc1: #26abfb; --tc2: #fd8223; --tc3: #46cd7c;
   }
 }
 :root[data-theme="dark"] {
   --ink: #ececf0; --muted: #b4b4bd; --faint: #7c7c87; --hairline: #2f2f37; --card: #1e1e24; --ground: #131317;
   --accent: #3cb8ab; --accent-soft: rgba(60,184,171,0.18); --warn: #f08a4b; --hi: #ffd640; --on-accent: #06201d;
+  --tc1: #26abfb; --tc2: #fd8223; --tc3: #46cd7c;
   color-scheme: dark;
 }
 :root[data-theme="light"] { color-scheme: light; }
@@ -131,36 +134,29 @@ html.no-topline .fps-row { display: none; }
 .print-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
 .print-visc { display: flex; align-items: center; gap: 8px; min-height: 40px; margin-top: 4px; padding: 4px 10px 2px; border-top: 1px solid var(--hairline); }
 .print-visc[hidden] { display: none; }
-/* (a drawing stands for the word Viscosity, and two for Time + Color: his note of Fri 11 Dec 2026, 11:42, "Replace
-   the time plus color and viscosity words with appropriate icons in the jets selector". The words are there for a
-   reader of the screen, .jsr, and in each one's title.) */
+/* (a drawing stands for the word Viscosity: his note of Fri 11 Dec 2026, 11:42, "Replace the time plus color and
+   viscosity words with appropriate icons in the jets selector". The word is there for a reader of the screen, .jsr,
+   and in its title.) */
 .print-visc-lab { flex: none; display: inline-flex; align-items: center; color: var(--muted); font-size: 13px; font-weight: 500; }
 .print-visc-ico { display: block; }
 .print-visc input[type="range"] { flex: 1 1 auto; min-width: 84px; height: 36px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
 .print-visc input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
 .print-visc-out { flex: none; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
 @media (pointer: coarse) { .print-visc { min-height: 44px; } .print-visc input[type="range"] { height: 44px; } .print-visc-lab { font-size: 14px; } .print-visc-out { font-size: 13.5px; } }
-/* "Time + Color": the key in the list of prints (the Jets' own), where the Multiscale box stood */
-.print-tc { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; margin-top: 4px; padding: 6px 10px 4px; border: 0; border-top: 1px solid var(--hairline); border-radius: 0 0 7px 7px; background: transparent; color: var(--ink); font: inherit; font-size: 14.5px; font-weight: 500; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.print-tc[hidden] { display: none; }
-@media (hover: hover) { .print-tc:hover { background: var(--card); } }
-.print-tc:active { background: var(--card); }
-.print-tc:not([hidden]) + .print-visc { margin-top: 0; border-top-color: transparent; }
-.print-tc-lab { flex: none; white-space: nowrap; }
-.print-tc-ico { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
-.print-tc-ico svg { display: block; }
-.print-tc-plus { opacity: 0.8; }
-.print-tc-now { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--accent); font-size: 12.5px; font-weight: 600; }
-.print-tc-go { flex: none; color: var(--faint); }
-@media (pointer: coarse) { .print-tc { min-height: 44px; font-size: 15.5px; } }
+/* "Time + Color": a key of the bar, to the left of the list of prints, while the print takes an assignment. One drawing
+   (his note of Sat 12 Dec 2026, 21:31: "another button ... to the left of the layer and use a single icon"): the hands
+   of a clock, for the offsets in time, in a ring of the first three colours of a colouring. A dot stands on it while
+   an assignment is on. */
+.print-tc .tc-arc1 { stroke: var(--tc1); } .print-tc .tc-arc2 { stroke: var(--tc2); } .print-tc .tc-arc3 { stroke: var(--tc3); }
+.print-tc[data-on="1"]::before { content: ""; position: absolute; right: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--ground); }
 /* Keep only the viscosity slider visible while scrubbing over the canvas without shifting menu rows. */
 .print-menu.tuning { background: transparent; border-color: transparent; box-shadow: none; pointer-events: none; overflow: visible; }
-.print-menu.tuning .print-opt, .print-menu.tuning .print-tc { visibility: hidden; }
+.print-menu.tuning .print-opt { visibility: hidden; }
 .print-menu.tuning .print-visc { pointer-events: auto; position: relative; z-index: 0; border-top-color: transparent; }
 .print-menu.tuning .print-visc::after { content: ""; position: absolute; inset: -6px; z-index: -1; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 .print-menu :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.work[data-main="surface"] #print-pick { display: none; }
-@media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #print-pick { display: inline-grid; } }
+.work[data-main="surface"] #print-pick, .work[data-main="surface"] #print-tc { display: none; }
+@media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #print-pick, .work[data-main="surface"][data-dec="1"] #print-tc { display: inline-grid; } }
 
 /* The views' key and its list: a drawing and a name to a row, 44 px of it under a mouse too (of the key that stepped
    through the views he said "it's kind of hard to click": Fri 4 Dec 2026, 10:50) */
@@ -211,14 +207,13 @@ html.no-topline .fps-row { display: none; }
   html:not(.toy) .views-note { --views-flip: flow; position: static; width: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: hidden; overscroll-behavior: auto; }
   html:not(.toy) .views-in { padding: 8px 10px; border-top: 1px solid var(--hairline); }
   /* (the prints' list opens where the views' does, under the bar, and no more over the picture it is chosen for: a
-     drawer of the page, or on the compact page a list over what is below. Three names to a line, and the Jets' own two
-     on one, since a phone has room there for four rows and not for ten: in the window of his Pixel 10 the whole of it
+     drawer of the page, or on the compact page a list over what is below. Three names to a line, and the Jets' own one
+     under them, since a phone has room there for four rows and not for ten: in the window of his Pixel 10 the whole of it
      is in sight with nothing on the page having moved) */
   .print-menu { left: 0; right: 0; top: calc(100% + 6px); bottom: auto; min-width: 0; max-width: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: start; gap: 0 4px; padding: 4px 6px; }
   .print-menu .print-opt { grid-column: span 2; }
   @media (max-width: 359px) { .print-menu .print-opt { grid-column: span 3; } }
-  .print-menu .print-tc, .print-menu .print-visc { grid-column: span 3; margin-top: 2px; border-top-color: var(--hairline); }
-  .print-menu .print-tc:not([hidden]) + .print-visc { margin-top: 2px; border-top-color: var(--hairline); }
+  .print-menu .print-visc { grid-column: 1 / -1; margin-top: 2px; border-top-color: var(--hairline); }
   .print-menu .print-visc input[type="range"] { min-width: 48px; }
   html:not(.toy) .print-menu { position: static; max-height: none; border: 0; border-top: 1px solid var(--hairline); border-radius: 0; background: transparent; box-shadow: none; overflow: hidden; }
   html:not(.toy) .views-note[data-form="list"] .views-in { padding: 5px 6px 6px; }
@@ -288,8 +283,11 @@ html.no-topline .fps-row { display: none; }
   html:not(.toy):not(.full) .app .slot-main { grid-column: 1; grid-row: 1 / -1; position: sticky; top: var(--side-top); width: 100%; height: calc(100vh - var(--side-top) - var(--side-bot) - var(--host-foot, 0px)); max-height: none; aspect-ratio: auto; border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; background: var(--ground); }
   @supports (height: 100dvh) { html:not(.toy):not(.full) .app .slot-main { height: calc(100dvh - var(--side-top) - var(--side-bot) - var(--host-foot, 0px)); } }
   html:not(.toy):not(.full) .app .slot-main > .stage > canvas { border-radius: 7px; }
-  html:not(.toy) .app .win-bar { border-top: 0; }
-  html:not(.toy) .app .win-bar .tabs { display: flex; flex: 0 2 94px; min-width: 74px; }
+  /* (six gaps of 6 px, and of 3 where the column is too narrow for five keys) */
+  html:not(.toy) .app .win-bar { border-top: 0; gap: 6px clamp(3px, 100% - 241px, 6px); }
+  /* (the two tabs are as wide as the column lets them be, with room for five keys beside them, however many stand there
+     now: so they keep their place and their size from pane to pane) */
+  html:not(.toy) .app .win-bar .tabs { display: flex; flex: none; width: clamp(74px, 100% - 212px, 94px); }
   html:not(.toy) .app .win-bar .tab { flex: 1 1 44px; min-width: 34px; padding: 0 4px; }
   html:not(.toy) .app .win-bar .btn-icon { flex: 0 1 38px; min-width: 30px; }
   html:not(.toy) .app .custom-pop { position: static; max-width: none; margin: 6px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -297,7 +295,7 @@ html.no-topline .fps-row { display: none; }
   @supports (height: 100dvh) { html:not(.toy) .app .win-foot .print-menu { max-height: min(480px, calc(100dvh - 180px - var(--host-foot, 0px))); } }
   html:not(.toy) .app .win-foot .print-menu[data-compact="1"] { left: 6px; right: 6px; min-width: 0; max-width: calc(100% - 12px); display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; }
   html:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-opt { padding: 6px 8px; gap: 6px; }
-  html:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-tc, html:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-visc { grid-column: 1 / -1; }
+  html:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-visc { grid-column: 1 / -1; }
   html:not(.toy) .app .win-foot .views-note { --views-flip: none; top: calc(100% + 6px); bottom: auto; left: auto; right: 6px; width: min(224px, calc(100% - 12px)); max-height: calc(100vh - 190px - var(--host-foot, 0px)); }
   @supports (height: 100dvh) { html:not(.toy) .app .win-foot .views-note { max-height: calc(100dvh - 190px - var(--host-foot, 0px)); } }
   @media (max-height: 560px) {
@@ -305,11 +303,11 @@ html.no-topline .fps-row { display: none; }
     @supports (height: 100dvh) { html:not(.toy) .app .win-foot .print-menu { max-height: calc(100dvh - 16px - var(--host-foot, 0px)); } }
     @media (max-height: 440px) and (pointer: coarse) {
       html:not(.toy) .app .win-foot .print-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; max-width: 320px; }
-      html:not(.toy) .app .win-foot .print-menu .print-tc, html:not(.toy) .app .win-foot .print-menu .print-visc { grid-column: 1 / -1; }
+      html:not(.toy) .app .win-foot .print-menu .print-visc { grid-column: 1 / -1; }
     }
     html:not(.toy) .work[data-dec="1"] .slot-small { position: absolute; left: -200vw; top: 0; width: 340px; height: 320px; visibility: hidden; pointer-events: none; border: 0; margin: 0; }
     html:not(.toy) .ctrl-bar[data-main="surface"][data-dec="1"] .bar-keys { visibility: hidden; }
-    html:not(.toy) .work[data-main="surface"][data-dec="1"] #print-pick, html:not(.toy) .work[data-main="surface"][data-dec="1"] #views-key { display: none; }
+    html:not(.toy) .work[data-main="surface"][data-dec="1"] #print-pick, html:not(.toy) .work[data-main="surface"][data-dec="1"] #print-tc, html:not(.toy) .work[data-main="surface"][data-dec="1"] #views-key { display: none; }
   }
   html:not(.toy).full .app > .fps-row { position: fixed; left: max(var(--pad), env(safe-area-inset-left, 0px)); top: env(safe-area-inset-top, 0px); width: min(300px, 60vw); }
 }
@@ -1018,6 +1016,7 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .tc-pop.moving { user-select: none; -webkit-user-select: none; }
 @media (max-width: 700px) { .tc-grip { display: none; } .tc-pop { left: 8px !important; right: 8px !important; top: auto !important; } }
 .tc-tabs { flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; border-radius: 9px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
+.tc-tabs.one { grid-template-columns: 1fr; }
 .tc-on { display: inline-block; width: 6px; height: 6px; margin: 0 0 1px 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 .tc-tab { min-height: 32px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tc-tab[aria-selected="true"] { background: var(--ground); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 1px 3px rgba(0,0,0,0.14); }
@@ -1113,8 +1112,8 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
   /* the keys, and the lists under them: over the picture, and with the scissors on beside the column, never over it */
   html.bleed:not(.toy) .app > .ctrl-bar { margin-bottom: 8px; }
   html.bleed:not(.toy) .app .win-foot { border: 0; border-radius: 0; background: none; margin: 0; }
-  html.bleed:not(.toy) .app .win-bar { padding: 0; border-top: 0; }
-  html.bleed:not(.toy) .app .win-bar .tabs { display: flex; flex: 0 2 94px; min-width: 74px; }
+  html.bleed:not(.toy) .app .win-bar { padding: 0; border-top: 0; gap: 6px clamp(3px, 100% - 241px, 6px); }
+  html.bleed:not(.toy) .app .win-bar .tabs { display: flex; flex: none; width: clamp(74px, 100% - 212px, 94px); }
   html.bleed:not(.toy) .app .win-bar .tab { flex: 1 1 44px; min-width: 34px; padding: 0 4px; }
   html.bleed:not(.toy) .app .win-bar .btn-icon { flex: 0 1 38px; min-width: 30px; }
   /* (why a name was refused: beside the field, over the picture. In the column it pushed down the keys he types on, with
@@ -1125,7 +1124,7 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
   html.bleed:not(.toy) .app .win-foot .views-note { --views-flip: none; width: min(240px, 100%); }
   html.bleed:not(.toy) .app .win-foot .print-menu[data-compact="1"] { left: auto; right: -8px; width: calc(100% + 16px); min-width: 0; max-width: none; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; }
   html.bleed:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-opt { padding: 6px 8px; gap: 6px; }
-  html.bleed:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-tc, html.bleed:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-visc { grid-column: 1 / -1; }
+  html.bleed:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-visc { grid-column: 1 / -1; }
   html.bleed:not(.toy) .app .work[data-dec="1"] .win-foot .print-menu, html.bleed:not(.toy) .app .work[data-dec="1"] .win-foot .views-note, html.bleed:not(.toy) .app .work[data-dec="1"] .win-foot .print-menu[data-compact="1"] { top: 0; right: calc(100% + 16px); }
   html.bleed:not(.toy) .app .work > .win > .bench { margin: 8px 0 0; padding-top: 0; border-top: 0; }
   /* (the scissors: the features and what to do next, the other picture, the cuts' cards, and under them what the page

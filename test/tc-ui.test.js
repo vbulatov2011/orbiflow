@@ -149,37 +149,38 @@ test('a motion in two steps: the part a hand could make, then a mirror', () => {
   assert.ok(Math.abs(Math.hypot(half[0] - grp.p0[0], half[1] - grp.p0[1]) * 2 - Math.hypot(whole[0] - grp.p0[0], whole[1] - grp.p0[1])) < 1e-9, 'half of the slide is half as far');
 });
 
-test('the page: the key in the list of prints, the card, the canvas over the picture, and no Multiscale box', () => {
+test('the page: the key in the bar, to the left of the list of prints, the card, the canvas over the picture, and no Multiscale box', () => {
   const html = read('src/page.template.html'), css = read('src/page.css'), page = read('src/page.js'), ui = read('src/page-ui-input.js');
   assert.doesNotMatch(html, /print-multi|multi-check|Multiscale/, 'the Multiscale box is gone from the page');
-  assert.match(html, /<button class="print-tc" type="button" id="print-tc" role="menuitem" aria-haspopup="dialog" aria-expanded="false" aria-controls="tc-pop"[^>]*hidden>/);
-  // (the words are there for a reader of the screen, and a clock and three colours stand for them: his note of Fri
-  //  11 Dec 2026, 11:42, "Replace the time plus color and viscosity words with appropriate icons in the jets selector")
-  assert.match(html, /<span class="print-tc-ico" aria-hidden="true">(<svg[^>]*>.*?<\/svg>){3}<\/span><span class="print-tc-lab jsr">Time \+ Color<\/span>/);
+  // (a key of its own: his note of Sat 12 Dec 2026, 21:31, "right now the color and time is ... in the menu ... instead
+  //  it should show up, as another button. maybe show up to the left of the layer and use a single icon")
+  assert.match(html, /<button class="btn-icon print-tc" type="button" id="print-tc" aria-haspopup="dialog" aria-expanded="false" aria-controls="tc-pop" aria-label="Time \+ Color" title="Time \+ Color" hidden><svg [^>]*>(?:(?!<svg).)*<\/svg><\/button>\s*<button class="btn-icon" type="button" id="print-pick"/, 'one drawing, and next to it the list of prints');
   assert.match(html, /<label class="print-visc-lab" for="visc-range" title="Viscosity"><svg class="print-visc-ico"[^>]*>.*?<\/svg><span class="jsr">Viscosity<\/span><\/label>/);
   const at = (s) => html.indexOf(s);
-  assert.ok(at('id="print-tc"') > at('data-print="pebbles"'), 'after the prints');
-  assert.ok(at('id="print-tc"') < at('id="print-visc"'), 'and above the Viscosity line: where the box was');
+  assert.ok(at('id="print-tc"') > at('class="head-gap"') && at('id="print-tc"') < at('id="print-menu"'), 'in the bar, and not in the list');
   assert.match(html, /<canvas id="tc-over" class="tc-over" aria-hidden="true" hidden><\/canvas>/, 'the canvas a generator is drawn on');
   assert.ok(at('id="tc-over"') > at('id="c2"'), 'over the pattern');
   assert.match(html, /<div class="tc-pop" id="tc-pop" role="dialog" aria-label="Time \+ Color" hidden><\/div>/, 'the card, empty until it is opened');
-  assert.match(css, /\.print-tc\[hidden\] \{ display: none; \}/);
-  assert.match(css, /\.print-menu\.tuning \.print-opt, \.print-menu\.tuning \.print-tc \{ visibility: hidden; \}/, 'out of the way with the prints while the slider is held');
+  assert.match(css, /^\[hidden\] \{ display: none !important; \}/m, 'hidden is hidden, whatever the key is laid out as');
+  assert.match(css, /\.print-menu\.tuning \.print-opt \{ visibility: hidden; \}/, 'the prints are out of the way while the slider is held');
   assert.match(css, /\.tc-over \{[^}]*pointer-events: none;/, 'the drawing takes no touch from the picture under it');
   assert.match(css, /\.tc-pop\[hidden\] \{ display: none; \}/);
   assert.match(css, /@media \(max-width: 700px\) \{ \.tc-pop \{[^}]*bottom:/, 'a sheet at the foot of a phone');
-  // the list of prints: the key is the Jets' and the Clocks' own, opens the card, and is a stop of the keyboard's round
-  assert.ok(ui.includes("printTcEl.hidden = isBad || !(print.kind === 'jets' || print.kind === 'clocks');"));
-  assert.ok(ui.includes("closest('#print-tc')) { closePrintMenu(false); if (deps.openTimeColor) deps.openTimeColor(); return; }"));
-  assert.ok(ui.includes('...(tcStop ? [printTcEl] : []), ...(viscStop() ? [viscRangeEl] : [])'), 'the keyboard: the prints, the key, the slider');
+  // the key is there for a print that takes an assignment, and opens the card and shuts it
+  assert.ok(ui.includes("printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);"));
+  assert.ok(ui.includes("printTcEl.addEventListener('click', () => { closePrintMenu(false); closeViewsNote(false); if (deps.toggleTimeColor) deps.toggleTimeColor(); });"));
+  assert.ok(ui.includes('stops = [...opts, ...(viscStop() ? [viscRangeEl] : [])]'), 'the keyboard in the list: the prints, the slider');
+  assert.ok(page.includes("key: $('print-tc'), back: $('print-tc'),"), 'and the card gives the keyboard back to it');
   assert.ok(ui.includes("deps.isTimeColorOpen() ) { deps.closeTimeColor();") || ui.includes('deps.isTimeColorOpen()) { deps.closeTimeColor();'), 'Escape closes the card from outside it');
   // the page: the store's listener, the card, the overlay
-  assert.ok(page.includes('tcSetLiveTest(() => takesTc(print.kind));') && page.includes("const takesTc = (kind) => kind === 'jets' || isClocksPrint(kind);"), 'an assignment is looked at under the Jets and under the Clocks');
+  assert.ok(page.includes('tcSetLiveTest(() => takesTc(print.kind));'), 'an assignment is looked at under the prints that take one');
   assert.ok(page.includes('const tcOverlay = createTcOverlay({'));
   assert.ok(page.includes('const tcDialog = createTcDialog({'));
-  assert.ok(page.includes('openTimeColor: () => tcDialog.open(),'));
+  assert.ok(page.includes('toggleTimeColor: () => tcDialog.toggle(),'));
   assert.ok(page.includes('if (!takesTc(print.kind)) tcDialog.close(false);'), 'another print: the card closes');
-  assert.ok(page.includes('if (!(how && how.rewrite) && fluid && fluidy()) { fluid.markDirty(); dirty2 = true; }'), 'the same assignment said anew is no change of the picture');
+  // (a stopped print has no clock to draw it by, and has to be drawn for the change: his note of Sat 12 Dec 2026, 21:53,
+  //  "If my animation is stopped right now, if I change the generator offsets ... it doesn't actually update them")
+  assert.ok(page.includes('if (!(how && how.rewrite)) { dirty2 = true; if (fluid && fluidy()) fluid.markDirty(); }'), 'a change is drawn whatever the print, and the same assignment said anew is no change of the picture');
 });
 
 test('an address says tc= while an assignment is on under the Jets, and reads it back', () => {
@@ -228,9 +229,10 @@ test('a gray count of the card hears a press: aria-disabled and never disabled, 
 // His answers of Fri 11 Dec 2026, typed in the session, to what was his to judge: "1. I like the icons 2. yes" (the
 // second: what a gray count of the card says at a press, and for how long). Approved is pinned (DESIGN_PRINCIPLES.md,
 // rule 11): these are the drawings and the words as he saw them, and a change to either fails here first.
-test('approved on Fri 11 Dec 2026: the drawings for Time + Color and Viscosity, and what a gray count says, as he saw them', () => {
+// (The three drawings that stood for Time + Color in the list, approved with them, left the page with his note of Sat 12
+// Dec 2026, 21:31: "another button ... and use a single icon".)
+test('approved on Fri 11 Dec 2026: the drawing for Viscosity, and what a gray count says, as he saw them', () => {
   const html = read('src/page.template.html'), src = read('src/tc-ui.js');
-  assert.ok(html.includes('<span class="print-tc-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/></svg><svg class="print-tc-plus" viewBox="0 0 10 10" width="8" height="8" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 1.5v7M1.5 5h7"/></svg><svg viewBox="0 0 24 24" width="19" height="19" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="4.9"/><circle cx="7.9" cy="15.2" r="4.9"/><circle cx="16.1" cy="15.2" r="4.9"/></svg></span>'), 'a clock, a small plus and three circles for Time + Color, exactly');
   assert.ok(html.includes('<svg class="print-visc-ico" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2c3.4 4.3 6.2 7.5 6.2 11.3a6.2 6.2 0 0 1-12.4 0c0-3.8 2.8-7 6.2-11.3z"/><path d="M9.3 15.2a2.9 2.9 0 0 0 2.3 2.6"/></svg>'), 'a drop for Viscosity, exactly');
   assert.match(src, /const PART_WORDS = \{ 2: 'halves', 3: 'thirds', 4: 'quarters', 5: 'fifths', 6: 'sixths', 8: 'eighths', 12: 'twelfths' \};/);
   assert.match(src, /`No offsets in \$\{partWord\(x\)\} of the period on this surface`/, '"No offsets in thirds of the period on this surface."');

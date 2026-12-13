@@ -80,6 +80,20 @@ export function tcIsPlain(a = state) {
 }
 
 /**
+ * The assignment as the pictures take it: a half that changes nothing is off (its count 1). The card gives both of its
+ * counts to every assignment it puts on, the one on show in the other half too (halves of the period, as it opens),
+ * with no offset chosen there; an address leaves that half out. They are one assignment, so what asks a count "is there
+ * a colouring", "is there a timing" has to be told the same for both. His note of Sat 12 Dec 2026, 21:40, of one colour
+ * put on × with the card: "I'm just seeing one swipe going after another. but I ... didn't introduce any time symmetry".
+ * The store itself keeps both counts: they are what the card shows.
+ */
+export function tcEffective(a = state) {
+  const im = tcImages(a), colored = a.n > 1 && im.some((v) => v.p.some((x, i) => x !== i)), timed = a.m > 1 && im.some((v) => v.t !== 0);
+  if ((colored || a.n <= 1) && (timed || a.m <= 1)) return a;
+  return { ...a, ...(colored ? null : { n: 1, generic: false, col: a.col.map(() => 0), perms: [] }), ...(timed ? null : { m: 1, time: a.time.map(() => 0) }) };
+}
+
+/**
  * The assignment as a short text, for keys and for the address: "" if nothing is on. A half that changes nothing
  * (colours that no generator moves, a period that no generator shifts) is left out.
  */

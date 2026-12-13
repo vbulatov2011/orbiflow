@@ -15,7 +15,7 @@ import {
   I3, mul3, apply3, invIso, flipsIso, moveOf, cayleyBall, wordOf, mapBall, relationLattice, latticeAdd, dirichletFaces,
   standardGens, smallerSets, rankBound, describeIso, imageOf, valKey, valMul, valInv, valIsId, permId, wordText, reduceWord,
 } from './tc-group.js';
-import { tcGet, tcImages, tcIsPlain, tcText, tcSetInfo, tcLive, tcUid, tcRewrite, TC_PERIOD } from './tc-store.js';
+import { tcGet, tcImages, tcIsPlain, tcText, tcSetInfo, tcLive, tcUid, tcRewrite, tcEffective, TC_PERIOD } from './tc-store.js';
 
 /** At most this many values of φ (copies of the surface's piece in the fluid's). */
 export const TC_MAX_INDEX = 24;
@@ -484,7 +484,10 @@ function carryOver(prev, base, grp, link) {
   return { ...L, std };
 }
 
-/** The assignment said in the generators of the piece `base`, their values given for the standard ones: the store as it is, or rewritten. */
+/**
+ * The assignment `a` in force said in the generators of the piece `base`, their values given for the standard ones: as
+ * it is, or the store rewritten (a half that is off keeps there the count and the box that the card shows).
+ */
 function expressIn(base, a, stdVals) {
   let set = a.set, images = stdVals;
   if (set) {
@@ -493,11 +496,12 @@ function expressIn(base, a, stdVals) {
   }
   const k = images.length, len = Math.max(a.col.length, a.time.length, a.generic ? a.perms.length : 0), cur = tcImages(a, Math.max(k, len));
   if (set === a.set && cur.length === k && cur.every((v, i) => valKey(v) === valKey(images[i]))) return a;
-  const generic = a.generic || !images.every((v) => v.p.every((x, c) => x === (c + v.p[0]) % v.p.length));
-  return tcRewrite({
+  const held = tcGet(), idle = a.n < held.n, same = Array.from({ length: held.n }, (_, c) => c);
+  const generic = idle ? held.generic : a.generic || !images.every((v) => v.p.every((x, c) => x === (c + v.p[0]) % v.p.length));
+  return tcEffective(tcRewrite({
     set, generic, time: images.map((v) => v.t),
-    col: generic ? new Array(k).fill(0) : images.map((v) => v.p[0]), perms: generic ? images.map((v) => v.p.slice()) : [],
-  });
+    col: generic ? new Array(k).fill(0) : images.map((v) => v.p[0]), perms: generic ? images.map((v) => (idle ? same.slice() : v.p.slice())) : [],
+  }));
 }
 
 /**
@@ -505,7 +509,8 @@ function expressIn(base, a, stdVals) {
  * assignment, another surface's, one that fits no map, or one too large), and tcInfo says which. Else
  *   { kind, index, tc, domain (E, S: the kernel's domain, ready; H: fluid-domain.js builds it from tc.walls) }
  * `tc` is what the kernel's domain carries for the jets and the view:
- *   n, m, period   how many colours, how many parts of the period, the period (seconds)
+ *   n, m, period   how many colours, how many parts of the period, the period (seconds). 1 where no symmetry moves a
+ *                  colour, or costs time, whatever count the card shows: `m > 1` is "there is a timing"
  *   vals, N, mul, inv   the values φ takes ({ p, t } each), how many, and their table of products and inverses
  *   reps[v]        one symmetry of the surface with the value v (a near one)
  *   walls          the walls of the surface's own piece: { g, gInv, w (where g carries p0), vi (g's value) }
@@ -525,6 +530,7 @@ function planOf(base, sig, link, clocks) {
   let a = tcGet();
   if (!a.sig || a.sig !== sig) return null;
   if (tcIsPlain(a)) { tcSetInfo({ sig, problem: '', index: 1 }); return null; }
+  a = tcEffective(a);               // (a half that changes nothing is off: no colouring, or no timing)
   const fail = (problem) => { tcSetInfo({ sig, problem, index: 1 }); return null; };
   const grp = tcGroup(base);
   if (!grp) return fail('This surface has no generators to give offsets to yet.');

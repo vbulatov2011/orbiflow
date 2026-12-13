@@ -12,6 +12,7 @@ import { euclidSubtype } from './euclid-chart.js';
 import { ORIGIN } from './hyp.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 import { tcSummary } from './tc-ui.js';
+import { takesTc } from './motifs.js';
 import { toyOf } from './toy.js';
 import { createFamous, sigTextOf, SWIPE } from './famous.js';
 import { runBookSlide } from './slide.js';
@@ -19,6 +20,7 @@ import { parseToplineParam } from './page-meter.js';
 import { parseSyncConfig } from './vsync.js';
 import { parseTierConfig } from './governor.js';
 import { JETS_VISCOSITY } from './viscosity.js';
+import { wheelSlide } from './wheel-slide.js';
 
 const PEN_SLOP = 16;
 const PEN_LONG = 800;
@@ -731,7 +733,7 @@ export function createPrintMenuUI(deps) {
 
   const printPickBtn = $('print-pick'), printMenuEl = $('print-menu');
   const printViscEl = $('print-visc'), viscRangeEl = $('visc-range'), viscOutEl = $('visc-out');
-  const printTcEl = $('print-tc'), printTcNowEl = $('print-tc-now');
+  const printTcEl = $('print-tc');
 
   let jetsViscosity = JETS_VISCOSITY;
   const clampViscosity = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : JETS_VISCOSITY);
@@ -775,9 +777,19 @@ export function createPrintMenuUI(deps) {
     if (was !== next && skipLog) skipLog.recordEvent('multiscale', { to: next ? 'on' : 'off' });
     return next;
   }
-  /** What the key "Time + Color" says of the assignment that is on: "2 colors", "period ÷ 3", or nothing. */
+  /**
+   * The key "Time + Color", in the bar to the left of the list of prints. His note of Sat 12 Dec 2026, 21:31: "right
+   * now the color and time is ... in the menu ... instead it should show up, as another button. maybe show up to the
+   * left of the layer and use a single icon." There while the print takes an assignment; a mark on it while one is on,
+   * and what it is in its name: "Time + Color: 2 colors · period ÷ 3". (The Scrolls, which stand still, have the
+   * colours alone.)
+   */
   function syncTimeColorKey() {
-    if (printTcNowEl) { const t = tcSummary(); if (printTcNowEl.textContent !== t) printTcNowEl.textContent = t; }
+    if (!printTcEl) return;
+    const kind = getPrint().kind, m = getModel(), still = kind === 'scrolls', on = tcSummary(undefined, !still), name = (still ? 'Color' : 'Time + Color') + (on ? ': ' + on : '');
+    printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);
+    if (printTcEl.getAttribute('aria-label') !== name) { printTcEl.setAttribute('aria-label', name); printTcEl.title = name; }
+    if (on) printTcEl.dataset.on = '1'; else delete printTcEl.dataset.on;
   }
 
   let printMenuOpen = false;
@@ -813,8 +825,7 @@ export function createPrintMenuUI(deps) {
       const chk = document.createElement('span'); chk.className = 'print-chk'; chk.setAttribute('aria-hidden', 'true');
       const nm = document.createElement('span'); nm.className = 'print-name'; nm.textContent = nameOfPrint(entry);
       b.append(chk, nm);
-      const tune = [printTcEl, printViscEl].find((el) => el && el.parentElement === printMenuEl);
-      if (tune) printMenuEl.insertBefore(b, tune);
+      if (printViscEl && printViscEl.parentElement === printMenuEl) printMenuEl.insertBefore(b, printViscEl);
       else printMenuEl.appendChild(b);
     }
   }
@@ -832,10 +843,7 @@ export function createPrintMenuUI(deps) {
       printViscEl.hidden = isBad || print.kind !== 'jets';
       syncViscosityUI();
     }
-    if (printTcEl) {
-      printTcEl.hidden = isBad || !(print.kind === 'jets' || print.kind === 'clocks');
-      syncTimeColorKey();
-    }
+    syncTimeColorKey();
   }
   function placePrintMenu() {
     if (!printMenuOpen || !printMenuEl) return;
@@ -948,6 +956,7 @@ export function createPrintMenuUI(deps) {
   }
 
   const dispatchPrint = (k) => (onSetPrint ? onSetPrint(k) : applyPrint(k));
+  if (printTcEl) printTcEl.addEventListener('click', () => { closePrintMenu(false); closeViewsNote(false); if (deps.toggleTimeColor) deps.toggleTimeColor(); });
   if (printPickBtn && printMenuEl) {
     printPickBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -960,8 +969,6 @@ export function createPrintMenuUI(deps) {
       }
     });
     printMenuEl.addEventListener('click', (ev) => {
-      // (the key "Time + Color": the list goes, and the card opens)
-      if (ev.target instanceof Element && ev.target.closest('#print-tc')) { closePrintMenu(false); if (deps.openTimeColor) deps.openTimeColor(); return; }
       const b = ev.target instanceof Element ? ev.target.closest('.print-opt') : null;
       if (!b) return;
       const k = b.dataset.print;
@@ -971,8 +978,7 @@ export function createPrintMenuUI(deps) {
     const viscStop = () => !!viscRangeEl && !!printViscEl && !printViscEl.hidden;
     const toStop = (el) => { if (el !== viscRangeEl) setPrintTuning(false); el.focus(); };
     printMenuEl.addEventListener('keydown', (ev) => {
-      const tcStop = !!printTcEl && !printTcEl.hidden;
-      const opts = printOpts().filter((o) => !o.hidden), stops = [...opts, ...(tcStop ? [printTcEl] : []), ...(viscStop() ? [viscRangeEl] : [])], i = stops.indexOf(document.activeElement);
+      const opts = printOpts().filter((o) => !o.hidden), stops = [...opts, ...(viscStop() ? [viscRangeEl] : [])], i = stops.indexOf(document.activeElement);
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePrintMenu(true); }
       else if (ev.key === 'Tab') { closePrintMenu(false); }
       else if (ev.key === 'ArrowDown' && stops.length) { ev.preventDefault(); toStop(stops[(i + 1 + stops.length) % stops.length]); }
@@ -991,6 +997,7 @@ export function createPrintMenuUI(deps) {
         if (commit) address();
       };
       viscRangeEl.addEventListener('pointerdown', () => setPrintTuning(true));
+      wheelSlide(viscRangeEl, { over: printViscEl || viscRangeEl, onStart: () => setPrintTuning(true) });
       viscRangeEl.addEventListener('input', () => onVisc(false));
       viscRangeEl.addEventListener('change', () => onVisc(true));
     }

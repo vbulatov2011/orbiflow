@@ -1,0 +1,293 @@
+// tc-copies.js — every copy of a generator, for the drawing over the picture (tc-over.js).
+//
+// His note of Sat 12 Dec 2026, 21:50, of 332: "When I hover over, a generator in the color and time selector, right now
+// ... it highlights a single generator. ... I also want to highlight all the copies of the generators." And five
+// minutes later, of ∗3•: "when I'm hovering over ... the mirror generators, there's no mirrors being highlighted."
+//
+// A copy of the generator M is g M g⁻¹, for a symmetry g of the surface: g carries a mirror's line to its copy's
+// line, a turn's centre to its copy's centre. So the copies are found by walking over the copies of the surface's
+// piece, as the Clocks do (clocks.js, clockCopies), and carrying what the generator is drawn by along. A line runs
+// through many copies of the piece and is taken once. On the plane the lines need no walk: the parallel copies of a
+// line stand at whole steps of one length.
+//
+// All in the frame of the fluid's domain, as points of the model (the plane, the sphere, the hyperboloid). No canvas.
+
+import { apply3, invIso, moveOf } from './tc-group.js';
+import { clockCopies } from './clocks.js';
+import { tcLocate } from './tc-kernel.js';
+
+const TAU = 2 * Math.PI;
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const mink = (a, b) => a[0] * b[0] + a[1] * b[1] - a[2] * b[2];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const onH = (q) => [q[0], q[1], Math.hypot(1, q[0], q[1])];
+/** A point of the model, put back on it exactly. */
+export const fixOf = (kind) => (kind === 'H' ? onH : kind === 'S' ? unit3 : (x) => [x[0], x[1], 1]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// the walk
+
+const walks = new WeakMap();
+/**
+ * The surface's piece as clockCopies walks over it, for a drawing that keeps no count of colours or times; kept for
+ * each group. `step`: how far a neighbour's point stands from the piece's own, on the average of the walls.
+ */
+export function walkOf(grp) {
+  let s = walks.get(grp);
+  if (s) return s;
+  const kind = grp.kind, p0 = Array.from(grp.p0);
+  let step = 0;
+  for (const M of grp.faces) step += moveOf(kind, M, p0);
+  const walls = grp.faces.map((M) => { const g = Array.from(M); return { g, gInv: Array.from(invIso(kind, g)), w: apply3(g, p0), vi: 0 }; });
+  s = { kind, N: 1, q: p0, p0, walls, mul: [0], scale: grp.scale || 1, step: walls.length ? step / walls.length : 1 };
+  // (two points half a step from p0, at right angles as seen there: how large a copy is drawn is read off them)
+  const h = 0.5 * s.step;
+  if (kind === 'E') s.arms = [[p0[0] + h, p0[1], 1], [p0[0], p0[1] + h, 1]];
+  else if (kind === 'S') {
+    const u = unit3(Math.abs(p0[0]) < 0.9 ? cross3(p0, [1, 0, 0]) : cross3(p0, [0, 1, 0])), v = cross3(p0, u), c = Math.cos(Math.min(h, 1.2)), k = Math.sin(Math.min(h, 1.2));
+    s.arms = [u, v].map((d) => unit3([c * p0[0] + k * d[0], c * p0[1] + k * d[1], c * p0[2] + k * d[2]]));
+  } else {
+    const tangent = (e, off) => {
+      let t = e.slice();
+      const a = mink(t, p0);
+      t = [t[0] + a * p0[0], t[1] + a * p0[1], t[2] + a * p0[2]];
+      if (off) { const b = mink(t, off); t = [t[0] - b * off[0], t[1] - b * off[1], t[2] - b * off[2]]; }
+      const l = Math.sqrt(Math.max(1e-300, mink(t, t)));
+      return [t[0] / l, t[1] / l, t[2] / l];
+    };
+    const u = tangent([1, 0, 0]), v = tangent([0, 1, 0], u), c = Math.cosh(h), k = Math.sinh(h);
+    s.arms = [u, v].map((d) => onH([c * p0[0] + k * d[0], c * p0[1] + k * d[1]]));
+  }
+  walks.set(grp, s);
+  return s;
+}
+
+/** Whether the surface has finitely many copies of its piece (a sphere, a rosette): then all of them are taken, once. */
+export const fewCopies = (grp) => grp.kind === 'S' || (grp.kind === 'E' && !!grp.els && !grp.els.some((M) => isSlide(M)));
+const isSlide = (M) => Math.abs(M[0] - 1) < 1e-9 && Math.abs(M[1]) < 1e-9 && Math.abs(M[4] - 1) < 1e-9 && Math.hypot(M[2], M[5]) > 1e-9;
+
+/** The least a copy is drawn, px from its point to a neighbour's; a smaller one is not walked to. */
+export const LEAST_COPY = 5;
+
+/**
+ * The copies of the piece that the picture shows: [{ M }…], the largest first. `at(x)`: where a point of the model is
+ * drawn (css px of the canvas, or null); `W`, `H`: the canvas; `from`: a point of the model in the picture's middle.
+ */
+export function copiesInView(grp, at, W, H, from = null, most = 900) {
+  const set = walkOf(grp);
+  if (!set.walls.length) return [];
+  if (fewCopies(grp)) return clockCopies(set, () => 1, null, 600);
+  const taken = new Set(), [q1, q2] = set.arms;
+  const keep = (M, p) => {
+    const a = at(p);
+    if (!a) return 0;
+    const b = at(apply3(M, q1)), c = at(apply3(M, q2));
+    const px = 2 * Math.max(b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0, c ? Math.hypot(c[0] - a[0], c[1] - a[1]) : 0);
+    if (!(px >= LEAST_COPY)) return 0;
+    // (a line or a centre of a copy whose own point is outside the picture may still be in it)
+    const pad = 3 * px + 30;
+    if (!(a[0] > -pad && a[0] < W + pad && a[1] > -pad && a[1] < H + pad)) return 0;
+    // (a chart that winds the plane round, as a frieze's ring does, shows many copies at one place: one is enough)
+    const spot = Math.round(a[0]) * 65536 + Math.round(a[1]);
+    if (taken.has(spot)) return 0;
+    taken.add(spot);
+    return Math.min(px, 1e6);
+  };
+  let seed = null;
+  if (from) { const loc = tcLocate(set, from); seed = { M: loc.g, vi: 0 }; }
+  return clockCopies(set, keep, seed, most);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// what a generator is drawn by, and its copies
+
+/**
+ * What the generator is drawn by: { line, dashed, centre, near, way, horo }, each null where it has none.
+ *   line    E: { n, c }, the line { x : n·x = c } with n a unit vector; S, H: the unit normal of { x : ⟨x, n⟩ = 0 }
+ *   centre  a turn's centre; `near`: a point near it and where a quarter of the turn takes that point
+ *   way     [p0, M p0] of a slide of the plane, which has no line of its own
+ *   horo    H, a turn about a point at infinity: { n, p, A }, the curve s ↦ exp(s A) p it moves the piece's point p
+ *           along (n: that point at infinity, a lightlike vector)
+ * `shapes`: tcGenShapes' account of it (tc-over.js).
+ */
+export function figureOf(kind, p0, M, shapes) {
+  const what = shapes.what, out = { kind, type: what.type, order: what.order || 0, line: null, dashed: !!shapes.dashed, centre: null, near: null, way: null, horo: null };
+  if (kind === 'E' && what.type === 'slide') { out.way = [Array.from(p0), fixOf('E')(apply3(M, p0))]; return out; }
+  if (shapes.axis) out.line = kind === 'E' ? flatLine(shapes.axis.at, shapes.axis.dir) : upright(shapes.axis);
+  if (shapes.centre) { out.centre = shapes.centre.slice(); out.near = shapes.near ? shapes.near.map((x) => x.slice()) : null; }
+  if (kind === 'H' && what.type === 'limit') {
+    // (M is unipotent: its logarithm ends with the second term)
+    const D = M.map((x, i) => x - (i % 4 === 0 ? 1 : 0)), D2 = new Array(9);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) D2[3 * r + c] = D[3 * r] * D[c] + D[3 * r + 1] * D[3 + c] + D[3 * r + 2] * D[6 + c];
+    const A = D.map((x, i) => x - D2[i] / 2);
+    let n = what.at.slice();
+    const k = -mink(n, p0);
+    n = n.map((x) => x / (k || 1));
+    out.horo = { n, p: Array.from(p0), A };
+  }
+  return out;
+}
+
+/** A line of the plane by its unit normal, one of the two ways to say it. */
+function flatLine(at, dir) {
+  const l = Math.hypot(dir[0], dir[1]) || 1;
+  return canonE(-dir[1] / l, dir[0] / l, (-dir[1] * at[0] + dir[0] * at[1]) / l);
+}
+const canonE = (x, y, c) => (x < -1e-7 || (Math.abs(x) <= 1e-7 && y < 0) ? { n: [-x, -y], c: -c } : { n: [x, y], c });
+/** Of a normal and its opposite, the one whose first number that is not nought is positive. */
+const upright = (n) => { const s = Math.abs(n[0]) > 1e-6 ? n[0] : Math.abs(n[1]) > 1e-6 ? n[1] : n[2]; return s < 0 ? [-n[0], -n[1], -n[2]] : Array.from(n); };
+
+// (a thing is known by its numbers on a grid of no round size, so that none of those that turn up falls between two)
+const GRID = 1.3717e-4;
+const keyOf = (v, unit = GRID) => v.map((x) => Math.round(x / unit)).join(',');
+const lineKey = (kind, l, scale) => (kind === 'E' ? keyOf(l.n) + '|' + Math.round(l.c / (GRID * scale)) : keyOf(l));
+
+/** The greatest length that each of these is a whole number of times (0: they are all nought). */
+function commonStep(list, tol) {
+  let g = 0;
+  for (const x of list) {
+    let a = Math.abs(x), b = g;
+    while (a > tol) { const t = b - a * Math.round(b / a); b = a; a = Math.abs(t); }
+    g = b;
+  }
+  return g;
+}
+
+/**
+ * On the plane, every copy of the line within `reach` of the point `o`: [{ n, c, gap }…], gap the distance to the
+ * next parallel one that the surface's slides give (0: they give none).
+ */
+export function flatCopies(grp, line, o, reach) {
+  const scale = grp.scale || 1, tol = 1e-6 * scale, slides = grp.els.filter(isSlide), out = [], seen = new Set();
+  for (const C of grp.els) {
+    const n0 = line.n, at = [n0[0] * line.c, n0[1] * line.c, 1], p = apply3(C, at), d = [-n0[1], n0[0]];
+    const l = flatLine(p, [C[0] * d[0] + C[1] * d[1], C[3] * d[0] + C[4] * d[1]]);
+    const gap = commonStep(slides.map((T) => l.n[0] * T[2] + l.n[1] * T[5]), tol);
+    let c = l.c;
+    if (gap > 0) { c -= gap * Math.floor(c / gap); if (gap - c < tol) c = 0; }
+    const key = lineKey('E', { n: l.n, c }, scale);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const mid = l.n[0] * o[0] + l.n[1] * o[1];
+    if (!(gap > 0)) { if (Math.abs(c - mid) <= reach) out.push({ n: l.n, c, gap: 0 }); continue; }
+    const k0 = Math.ceil((mid - reach - c) / gap), k1 = Math.floor((mid + reach - c) / gap);
+    for (let k = k0; k <= k1 && out.length < 2000; k++) out.push({ n: l.n, c: c + k * gap, gap });
+  }
+  return out;
+}
+
+/**
+ * The generator's copies in the copies of the piece `list` ([{ M }…]): { lines, marks: [{ centre, near }…], ways, horos },
+ * the generator itself left out, each once. The lines of the plane are flatCopies' own.
+ */
+export function figureCopies(grp, fig, list) {
+  const kind = grp.kind, fix = fixOf(kind), scale = grp.scale || 1, out = { lines: [], marks: [], ways: [], horos: [] };
+  const seen = new Set(), unit = kind === 'E' ? GRID * scale : GRID;
+  const once = (tag, key) => { const k = tag + key; if (seen.has(k)) return false; seen.add(k); return true; };
+  if (fig.line) once('l', lineKey(kind, fig.line, scale));
+  if (fig.centre) once('c', keyOf(fig.centre, unit));
+  if (fig.way) once('w', keyOf(fig.way[0], unit));
+  if (fig.horo) once('h', keyOf(fig.horo.n));
+  for (const { M: C } of list) {
+    if (fig.line && kind !== 'E') { const n = upright(apply3(C, fig.line)); if (once('l', lineKey(kind, n, scale))) out.lines.push(n); }
+    if (fig.centre) {
+      const c = fix(apply3(C, fig.centre));
+      if (once('c', keyOf(c, unit))) out.marks.push({ centre: c, near: fig.near ? fig.near.map((x) => fix(apply3(C, x))) : null });
+    }
+    if (fig.way) { const a = fix(apply3(C, fig.way[0])); if (once('w', keyOf(a, unit))) out.ways.push([a, fix(apply3(C, fig.way[1]))]); }
+    if (fig.horo) { const n = apply3(C, fig.horo.n); if (once('h', keyOf(n))) out.horos.push({ n, C }); }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// curves, as the chart shows them
+
+/**
+ * A line as a curve: { f(t) → a point of the model, ts: the places it is looked at first }. `o`: the point of the
+ * model in the picture's middle; `reach`: how far from it the picture shows anything (E, H). Null: the line does not
+ * come that near. `long` (E): the chart shows the plane to its very end (the projective disc, Riemann's sphere), and
+ * the line is followed far out.
+ *
+ * The places stand close together near the picture's middle, whatever the surface's size: until Sat 12 Dec 2026 a
+ * line of the plane was 97 points spread over 40 times the farthest corner of the piece, and where a piece is open
+ * (a rosette's wedge, a frieze's strip) that corner is the edge of a square of two thousand: of a mirror of ∗3• one
+ * point fell in the picture, and nothing was drawn.
+ */
+export function lineCurve(kind, line, o, reach, long = false) {
+  if (kind === 'E') {
+    const n = line.n, u = [-n[1], n[0]], off = n[0] * o[0] + n[1] * o[1] - line.c, s0 = u[0] * o[0] + u[1] * o[1];
+    if (!(Math.abs(off) < reach)) return null;
+    const f = (s) => [n[0] * line.c + s * u[0], n[1] * line.c + s * u[1], 1];
+    const half = Math.sqrt(reach * reach - off * off), ts = [];
+    if (long) { const N = 24, top = Math.atan(60); for (let k = 0; k <= N; k++) ts.push(s0 + 0.3 * reach * Math.tan(top * (2 * k / N - 1))); }
+    else for (let k = 0; k <= 12; k++) ts.push(s0 + half * (k / 6 - 1));
+    return { f, ts };
+  }
+  if (kind === 'S') {
+    const n = line, u = unit3(Math.abs(n[0]) < 0.9 ? cross3(n, [1, 0, 0]) : cross3(n, [0, 1, 0])), v = cross3(n, u), ts = [];
+    for (let k = 0; k <= 24; k++) ts.push((TAU * k) / 24);
+    return { f: (t) => { const c = Math.cos(t), s = Math.sin(t); return [c * u[0] + s * v[0], c * u[1] + s * v[1], c * u[2] + s * v[2]]; }, ts };
+  }
+  // H: the foot of `o` on the line, and the line's direction there
+  const k = mink(o, line), g = [o[0] - k * line[0], o[1] - k * line[1], o[2] - k * line[2]], l = Math.sqrt(Math.max(1e-300, -mink(g, g)));
+  const c0 = [g[0] / l, g[1] / l, g[2] / l], w = cross3(c0, line), d0 = [w[0], w[1], -w[2]], dl = Math.sqrt(Math.max(1e-300, mink(d0, d0))), d = [d0[0] / dl, d0[1] / dl, d0[2] / dl];
+  const away = Math.asinh(Math.abs(k));
+  if (!(away < reach)) return null;
+  const top = Math.acosh(Math.max(1.05, Math.cosh(reach) / Math.cosh(away))), N = Math.max(3, Math.ceil(top / 1.1)), ts = [];
+  for (let i = -N; i <= N; i++) { if (i) ts.push((top * i) / N); else ts.push(-0.05, 0.05); }
+  return { f: (t) => { const ch = Math.cosh(t), sh = Math.sinh(t); return onH([ch * c0[0] + sh * d[0], ch * c0[1] + sh * d[1]]); }, ts };
+}
+
+/** The way a turn about a point at infinity moves the piece's point, all of it, as a curve like lineCurve's. `C`: the copy. */
+export function horoCurve(horo, C = null) {
+  const { p, A } = horo, a1 = apply3(A, p), a2 = apply3(A, a1), L = Math.sqrt(Math.max(1e-12, mink(a1, a1))), ts = [];
+  for (let k = 0; k <= 24; k++) ts.push((2 / L) * Math.tan(0.4985 * Math.PI * (k / 12 - 1)));
+  return { f: (s) => { const x = [p[0] + s * a1[0] + (s * s / 2) * a2[0], p[1] + s * a1[1] + (s * s / 2) * a2[1], p[2] + s * a1[2] + (s * s / 2) * a2[2]]; return onH(C ? apply3(C, x) : x); }, ts };
+}
+
+/** A short way from a to b (the plane). */
+export const wayCurve = ([a, b]) => ({ f: (t) => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 1], ts: [0, 0.5, 1] });
+
+const DEEP = 9, FLAT = 0.35;
+/**
+ * The curve on the canvas: { rows: [[[x, y]…]…], long, size }. The rows are cut where the chart does not show the
+ * curve or tears it apart; between two places the curve is followed until it is straight to a third of a pixel.
+ * `long`: how many px of it lie on the canvas; `size`: the largest number of px that a unit of the curve's own length
+ * takes between two of the places looked at first (`far(t0, t1)`: the curve's length between them, by default t1 − t0).
+ */
+export function traceCurve({ f, ts }, at, W, H) {
+  const rows = [];
+  let row = null, long = 0, size = 0;
+  const out = 40, off = (a, b, m) => (a[0] < -out && b[0] < -out && m[0] < -out) || (a[0] > W + out && b[0] > W + out && m[0] > W + out)
+    || (a[1] < -out && b[1] < -out && m[1] < -out) || (a[1] > H + out && b[1] > H + out && m[1] > H + out);
+  const inside = (p) => p[0] >= 0 && p[0] <= W && p[1] >= 0 && p[1] <= H;
+  const step = (a, b) => {
+    if (!row) { row = [a]; rows.push(row); }
+    row.push(b);
+    if (inside(a) || inside(b)) long += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  };
+  const seg = (ta, a, tb, b, d) => {
+    if (!a && !b) { row = null; return; }
+    const gap = a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : Infinity;
+    if (d >= DEEP) { if (gap < 12) step(a, b); else row = null; return; }
+    const tm = (ta + tb) / 2, m = at(f(tm));
+    if (a && b && m) {
+      if (off(a, b, m)) { row = null; return; }
+      const am = Math.hypot(m[0] - a[0], m[1] - a[1]), mb = Math.hypot(b[0] - m[0], b[1] - m[1]);
+      const bend = gap > 1e-9 ? Math.abs((m[0] - a[0]) * (b[1] - a[1]) - (m[1] - a[1]) * (b[0] - a[0])) / gap : am;
+      // (nearly straight, and the middle about midway between the two: a tear puts it beside one of them)
+      if (bend < FLAT && am + mb - gap < 1 && Math.max(am, mb) < 4 * Math.min(am, mb) + 2 && (d > 0 || gap < 400)) { step(a, m); step(m, b); return; }
+    }
+    seg(ta, a, tm, m, d + 1); seg(tm, m, tb, b, d + 1);
+  };
+  let ta = ts[0], a = at(f(ta));
+  for (let i = 1; i < ts.length; i++) {
+    const tb = ts[i], b = at(f(tb));
+    if (a && b && tb > ta && (inside(a) || inside(b))) size = Math.max(size, Math.hypot(b[0] - a[0], b[1] - a[1]) / (tb - ta));
+    seg(ta, a, tb, b, 0);
+    ta = tb; a = b;
+  }
+  return { rows, long, size };
+}

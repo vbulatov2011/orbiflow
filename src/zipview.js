@@ -14,6 +14,8 @@ import { sayStart, sayZip, sayDone, whatOf } from './zipword.js';
 import { piecesOf, layoutOf, centreOf, sayPieces, sayJoin, whatJoin } from './zippieces.js';
 import { requestFrame, cancelFrame } from './ahead.js';
 import { enhanceRange } from './vendor/folding/timeline.js';
+import { holdOf, zipAt, thumbOf, phaseAt, partAt } from './ziprail.js';
+import { wheelSlide, railTrack } from './wheel-slide.js';
 import { createHelp, fade } from './guesthelp.js';
 import { createTurner, createSpinStepper, flingVelocity, SPIN_TAU, SPIN_TURN, SPIN_CATCH, qmul, qunit } from './turn.js';
 import { stampOf } from './release.js';
@@ -69,8 +71,26 @@ export function stepCountOf(patch) {
 }
 
 /**
- * createZipView(els, opts) -> { open, close, isOpen, pos, go, to, settle, resetView, theme, state }
- *   els    { root, host, stageEl, canvas, labels, cap, back, next, backDot, nextDot, scrub, range, ticks, count,
+ * The motion of a step (one of stepsOf's), as a row of phases taken from moves.js on a stage that draws nothing:
+ * [{ scene, frame, seconds, step(u) }]. A phase draws any of its moments (u: 0 .. 1) whatever was drawn before it:
+ * its scene is a function of u alone. One with no scene is a rest on the picture before it.
+ */
+export function phasesOf(s, colorOf) {
+  const phases = [];
+  let cur = null;
+  const quiet = {
+    R: { reducedMotion: false },
+    setScene(scene, frame) { cur = { scene, frame }; },
+    refresh() {},
+    animate(seconds, step, done) { phases.push({ scene: cur ? cur.scene : null, frame: cur ? cur.frame : null, seconds, step }); cur = null; done(); return () => {}; },
+  };
+  try { playZip({ stage: quiet, before: s.before, looks: s.looks0, after: s.after, looksAfter: s.looksAfter, info: s.info, id: s.id, colorOf, done: () => {} }); } catch { return []; }
+  return phases;
+}
+
+/**
+ * createZipView(els, opts) -> { open, close, isOpen, pos, go, to, settle, resetView, theme, blurInfo, state }
+ *   els    { root, host, stageEl, canvas, labels, cap, nav, back, next, backDot, nextDot, scrub, range, ticks, count,
  *            help, pop, more, key, under }
  *          root: the layer in the Surface's box; host: the box; stageEl: what holds the canvas and its labels;
  *          key: the key on the Surface that opens and shuts the view; under: the Surface's own canvas and labels,
@@ -80,7 +100,8 @@ export function stepCountOf(patch) {
  *          and nothing had moved, the motion is over
  */
 export function createZipView(els, { isDark = () => false, onChange = () => {}, onFrame = null, onStill = null, onIdle = null } = {}) {
-  let stage = null, patch = null, all = null, pos = 0, busy = null, open = false, picks = [], name = '', back = null, plays = 0, zipZHeld = false, help = null, endFade = null;
+  // (pos: the steps that are done; part, 0 .. 1: how far the next one has come, where a hand or a key has left it)
+  let stage = null, patch = null, all = null, pos = 0, part = 0, busy = null, open = false, picks = [], name = '', back = null, plays = 0, zipZHeld = false, help = null, endFade = null;
   /** How long one picture takes to give way to the other in the box, ms. */
   const SWAP_MS = 180;
   const capturedPhases = new WeakMap();
@@ -132,6 +153,8 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   // together. pos counts those presses first and then the patch's own zips: pos - T of them are done.
   let pcs = null, lay = null, T = 0;
   const N = () => (all ? T + all.steps.length : 0);
+  const at = () => pos + part;
+  const place = (x) => { const q = Math.max(0, Math.min(N(), Number(x) || 0)), k = Math.floor(q + 1e-6); pos = k; part = q - k > 1e-6 ? q - k : 0; };
   const colorOf = (id) => { const z = patch && patch.zips.get(id); return z ? z.rgb : [0.4, 0.4, 0.45]; };
   const nextId = () => (all && pos >= T && pos - T < all.steps.length ? all.steps[pos - T].id : null);
   // (the frame of one flat patch of radius 1: view.js's slot for one piece, and the 0.8 it has for flat pictures)
@@ -365,16 +388,23 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   };
   /** The picture while the patch is still in pieces: the first `pos` steps have brought theirs in. */
   function showPieces(reframe) {
-    const live = { j: pcs.steps.map((_, s) => (s < pos ? 1 : 0)), v: 0 };
+    lie = { j: pcs.steps.map((_, s) => (s < pos ? 1 : 0)), v: 0 };
+    const live = lie;
     picks = [];
     stage.extraMarkers = pieceLabels(live);
     stage.setScene(piecesScene(live), { center: [0, 0, 0], radius: FLAT * lay.extent }, reframe);
     panel();
   }
 
-  /** The tidy picture of what is zipped so far: the next pair is drawn bolder. Nothing is named: a pair is two edges of one colour. */
+  /** The picture where it stands: a step on its way, or the tidy picture of what is zipped so far: the next pair is drawn bolder. Nothing is named: a pair is two edges of one colour. */
   function show(reframe) {
     if (!stage || !all) return;
+    if (part > 0) {
+      const row = rowOf(pos), to = phaseAt(row, part);
+      if (to) { picks = []; put(row[to.i], to.u, to.u, reframe); panel(); return; }
+      place(Math.round(at()));                              // (a step with no motion to show has no way to stop on)
+    }
+    shown = null;
     if (pos < T) { showPieces(reframe); return; }
     const { state, looks } = all.hist[pos - T];
     const built = buildScene(state, looks, { colorOf, hot: nextId, n: state.comps.length > 2 ? 30 : 40 });
@@ -397,50 +427,56 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     for (let k = 1; k <= n; k++) { const e = k - 1 - T; html += `<i style="left:${((100 * k) / n).toFixed(3)}%;background:${e >= 0 ? patch.zips.get(all.steps[e].id).color : GRAY}"></i>`; }
     els.ticks.innerHTML = html;
   }
+  /** What step k does, said as it begins (or while a hand holds it on its way), to be read while it runs. */
+  const sayStep = (k) => (k < T ? sayJoin(pcs, k) : sayZip(patch.zips.get(all.steps[k - T].id), k === T));
+  /** The thumb, where the zipping is: at the hand while one slides it, and evenly along while a step plays. */
+  function rail() {
+    if (!els.range) return;
+    const n = N();
+    if (!held) els.range.value = String(thumbOf(at(), n, busy ? 0 : hold));
+    if (els.scrub) els.scrub.style.setProperty('--p', n ? (Number(els.range.value) / n).toFixed(5) : '0');
+  }
+  let drawn = '';
   function panel() {
-    // e: how many of the patch's own pairs are zipped (below 0 while it is still in pieces)
-    const n = N(), e = pos - T, own = all.steps.length;
-    const z = e >= 0 && e < own ? patch.zips.get(all.steps[e].id) : null, zb = e > 0 ? patch.zips.get(all.steps[e - 1].id) : null;
-    const joinNext = pos < T, joinBack = pos > 0 && pos <= T;
-    els.count.textContent = n ? `${pos} of ${n}` : '';
-    els.back.disabled = pos <= 0; els.next.disabled = pos >= n;
-    setDot(els.backDot, zb ? zb.color : joinBack ? GRAY : null);
-    setDot(els.nextDot, z ? z.color : joinNext ? GRAY : null);
-    els.back.title = pos > 0 ? 'Unzip' : 'Nothing is zipped'; els.next.title = pos < n ? 'Zip' : 'All zipped';
-    if (els.range) {
-      els.range.max = String(Math.max(1, n)); els.range.value = String(pos); els.range.disabled = !n;
-      els.range.setAttribute('aria-valuetext', n ? `${pos} of ${n} steps zipped` : 'Nothing to zip');
-      if (els.scrub) els.scrub.style.setProperty('--p', n ? (pos / n).toFixed(5) : '0');
+    rail();
+    const n = N(), mid = part > 0, key = [pos, mid, n, !!busy, stage ? stage.R.ok : '', name].join();
+    if (key !== drawn || !mid) {
+      drawn = key;
+      // e: how many of the patch's own pairs are zipped (below 0 while it is still in pieces). On its way, a step is
+      // the one that either key goes on with: the key on ends it, the key back undoes it.
+      const e = pos - T, own = all.steps.length;
+      const z = e >= 0 && e < own ? patch.zips.get(all.steps[e].id) : null, zb = mid ? z : e > 0 ? patch.zips.get(all.steps[e - 1].id) : null;
+      const joinNext = pos < T, joinBack = mid ? pos < T : pos > 0 && pos <= T;
+      els.count.textContent = n ? `${pos} of ${n}` : '';
+      els.back.disabled = at() <= 0; els.next.disabled = pos >= n;
+      setDot(els.backDot, zb ? zb.color : joinBack ? GRAY : null);
+      setDot(els.nextDot, z ? z.color : joinNext ? GRAY : null);
+      els.back.title = at() > 0 ? 'Unzip' : 'Nothing is zipped'; els.next.title = pos < n ? 'Zip' : 'All zipped';
+      if (els.range) {
+        els.range.disabled = !n;
+        els.range.setAttribute('aria-valuetext', n ? `${pos} of ${n} steps zipped${mid ? ', the next on its way' : ''}` : 'Nothing to zip');
+      }
+      els.back.setAttribute('aria-label', zb ? 'Back: unzip ' + whatOf(zb) : joinBack ? 'Back: unzip ' + whatJoin(pcs, mid ? pos : pos - 1) : 'Back');
+      els.next.setAttribute('aria-label', z ? 'Forward: zip ' + whatOf(z) : joinNext ? 'Forward: zip ' + whatJoin(pcs, pos) : 'All zipped');
+      let say;
+      if (mid) say = sayStep(pos);
+      else if (pos < T) say = pos === 0 ? sayPieces(pcs) : sayJoin(pcs, pos - 1);
+      else if (e === 0) say = T ? sayJoin(pcs, T - 1) + ' ' + sayStart(patch, true) : sayStart(patch);
+      else say = sayZip(zb, e === 1);
+      if (pos >= n && n) say += ' ' + (all.done ? sayDone(patch, name) : all.tooBig ? 'What is left makes more holes and handles than this ball has room for.' : '');
+      if (stage && !stage.R.ok) say = 'This device does not draw it. ' + say;
+      els.cap.textContent = say;
+      els.root.dataset.pos = String(pos); els.root.dataset.busy = busy ? '1' : '0'; els.root.dataset.phase = pos < T ? 'pieces' : 'patch';
     }
-    els.back.setAttribute('aria-label', zb ? 'Back: unzip ' + whatOf(zb) : joinBack ? 'Back: unzip ' + whatJoin(pcs, pos - 1) : 'Back');
-    els.next.setAttribute('aria-label', z ? 'Forward: zip ' + whatOf(z) : joinNext ? 'Forward: zip ' + whatJoin(pcs, pos) : 'All zipped');
-    let say;
-    if (pos < T) say = pos === 0 ? sayPieces(pcs) : sayJoin(pcs, pos - 1);
-    else if (e === 0) say = T ? sayJoin(pcs, T - 1) + ' ' + sayStart(patch, true) : sayStart(patch);
-    else say = sayZip(zb, e === 1);
-    if (pos >= n && n) say += ' ' + (all.done ? sayDone(patch, name) : all.tooBig ? 'What is left makes more holes and handles than this ball has room for.' : '');
-    if (stage && !stage.R.ok) say = 'This device does not draw it. ' + say;
-    els.cap.textContent = say;
-    els.root.dataset.pos = String(pos); els.root.dataset.busy = busy ? '1' : '0'; els.root.dataset.phase = pos < T ? 'pieces' : 'patch';
-    onChange();
+    // (the address follows where it rests, and is not written for every place a hand passes)
+    if (!held) onChange();
   }
 
-  /** The phases of a step, taken from moves.js on a stage that draws nothing. [{ scene, frame, seconds, step(u) }] */
+  /** The phases of a step, worked out once. */
   function capture(s) {
     if (!s) return [];
-    const cached = capturedPhases.get(s);
-    if (cached) return cached;
-    const phases = [];
-    let cur = null;
-    const quiet = {
-      R: { reducedMotion: false },
-      setScene(scene, frame) { cur = { scene, frame }; },
-      refresh() {},
-      animate(seconds, step, done) { phases.push({ scene: cur ? cur.scene : null, frame: cur ? cur.frame : null, seconds, step }); cur = null; done(); return () => {}; },
-    };
-    try { playZip({ stage: quiet, before: s.before, looks: s.looks0, after: s.after, looksAfter: s.looksAfter, info: s.info, id: s.id, colorOf, done: () => {} }); } catch (e) { return []; }
-    capturedPhases.set(s, phases);
-    return phases;
+    if (!capturedPhases.has(s)) capturedPhases.set(s, phasesOf(s, colorOf));
+    return capturedPhases.get(s);
   }
 
   function cancelPreCapture() {
@@ -460,86 +496,158 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     }, 16);
   }
 
-  function runPhases(phases, dir, stepPhase, land) {
-    let i = dir > 0 ? 0 : phases.length - 1, stop = null, over = false;
-    const run = () => {
-      if (over) return;
-      if (i < 0 || i >= phases.length) { over = true; busy = null; if (onIdle) onIdle(); land(); return; }
-      const ph = phases[i]; i += dir;
-      stop = stepPhase(ph, run);
-    };
-    busy = { finish() { if (over) return; over = true; if (stop) stop(); busy = null; if (onIdle) onIdle(); land(); } };
-    els.root.dataset.busy = '1';
-    run();
+  /**
+   * What step k shows on its way, as a row of phases: [{ scene, marks, seconds, rest, set(u), frame | radius(u) }].
+   * The pieces come together first (one scene, its shape read from how they lie at every frame), then each zip has
+   * the phases of moves.js. A phase draws any moment u of itself, in any order: a play runs through them, and the
+   * hand on the rail stops wherever it likes.
+   */
+  let rows = new Map(), shown = null, lie = null;
+  function rowOf(k) {
+    if (!rows.has(k)) rows.set(k, k < T ? joinRow(k) : zipRow(k - T));
+    return rows.get(k);
+  }
+  function zipRow(e) {
+    const s = all.steps[e], dots = dotsFor(e, s.looks0), marks = dots.length ? () => dots : null;
+    return capture(s).map((ph) => ({ scene: ph.scene, frame: ph.frame, marks, seconds: ph.seconds, rest: !ph.scene, set: ph.step }));
+  }
+  /** Piece-assembly before the zips: a group joins the middle, and after the last of them the whole settles into the regular patch. */
+  function joinRow(k) {
+    const apart = FLAT * lay.extent, live = { j: pcs.steps.map((_, s) => (s < k ? 1 : 0)), v: 0 };
+    const scene = piecesScene(live), marks = pieceLabels(live);
+    const row = [{ scene, live, marks, seconds: 0.9, radius: () => apart, set: (u) => { live.j[k] = smooth(u); live.v = 0; } }];
+    if (k === T - 1) row.push({ scene, live, marks, seconds: 0.8, radius: (u) => apart + (FLAT - apart) * smooth(u), set: (u) => { live.j[k] = 1; live.v = smooth(u); } });
+    return row;
+  }
+  /** Phase ph at its moment u, on the stage. toward: the moment the camera's frame goes to (a play's: the phase's end). */
+  function put(ph, u, toward = u, cut = false) {
+    ph.set(u);
+    if (ph.live) lie = ph.live;
+    const frame = ph.radius ? { center: [0, 0, 0], radius: ph.radius(toward) } : ph.frame;
+    if (cut || !shown || shown.scene !== ph.scene) { stage.extraMarkers = ph.marks; stage.setScene(ph.scene, frame, cut); }
+    else { if (ph.radius) stage.R.setFrame(frame, false); stage.refresh(); }
+    shown = ph;
   }
 
-  /** Play a step's motion: dir +1 the zip, -1 the zip run backwards. land() when it is over, or cut short. */
-  function play(s, dir, land) {
+  /**
+   * Play step k from `from` (0 undone .. 1 done) to its end (dir +1) or back to its beginning (-1, the zip run
+   * backwards), and land there. The thumb goes along, and a hand on the rail takes over from where it is.
+   */
+  function play(k, dir, from) {
     stopSpin(false);
-    const phases = stage.R.ok && !stage.R.reducedMotion ? capture(s) : [];
-    if (!phases.length) { land(); return; }
+    const land = () => { pos = dir > 0 ? k + 1 : k; part = 0; show(false); schedulePreCapture(); };
+    const row = stage.R.ok && !stage.R.reducedMotion ? rowOf(k) : [], begin = phaseAt(row, from);
+    if (!begin) { land(); return; }
     plays++;
-    const dots = dotsFor(all.steps.indexOf(s), s.looks0);
-    stage.extraMarkers = dots.length ? () => dots : null;
-    runPhases(phases, dir, (ph, run) => {
-      if (!ph.scene && dir < 0) { run(); return null; }
-      if (ph.scene) { ph.step(dir > 0 ? 0 : 1); stage.setScene(ph.scene, ph.frame, false); }
-      return animatePhase(ph.seconds * (dir > 0 ? 1 : 0.85), (u, t) => { ph.step(dir > 0 ? u : 1 - u); if (onFrame && Number.isFinite(t)) onFrame(t); }, run);
-    }, land);
-  }
-  /** Piece-assembly animation before zipping (dir +1 joins a group to the middle; -1 reverses). */
-  function playPre(k, dir, land) {
-    stopSpin(false);
-    if (!stage.R.ok || stage.R.reducedMotion) { land(); return; }
-    plays++;
-    const last = k === T - 1, apart = FLAT * lay.extent;
-    const live = { j: pcs.steps.map((_, s) => (s < k ? 1 : 0)), v: 0 };
-    const phases = [{ seconds: 0.9, set: (u) => { live.j[k] = smooth(u); } }];
-    if (last) phases.push({ seconds: 0.8, set: (u) => { live.v = smooth(u); }, radius: [apart, FLAT] });
-    if (dir < 0) { live.j[k] = 1; if (last) live.v = 1; }
-    stage.extraMarkers = pieceLabels(live);
-    stage.setScene(piecesScene(live), { center: [0, 0, 0], radius: dir < 0 && last ? FLAT : apart }, false);
-    runPhases(phases, dir, (ph, run) => {
-      if (ph.radius) stage.R.setFrame({ center: [0, 0, 0], radius: ph.radius[dir > 0 ? 1 : 0] }, false);
-      return animatePhase(ph.seconds * (dir > 0 ? 1 : 0.85), (u, t) => { ph.set(dir > 0 ? u : 1 - u); if (onFrame && Number.isFinite(t)) onFrame(t); }, run);
-    }, land);
+    let { i, u: u0 } = begin, stop = null, over = false;
+    const quit = () => { if (over) return false; over = true; if (stop) stop(); busy = null; if (onIdle) onIdle(); return true; };
+    const next = () => {
+      if (over) return;
+      if (i < 0 || i >= row.length) { quit(); land(); return; }
+      const here = i, ph = row[here], a = u0, b = dir > 0 ? 1 : 0;
+      i += dir; u0 = 1 - b;
+      // (the moment the finished picture is left to be looked at: not on the way back)
+      if (ph.rest) { if (dir < 0) next(); else stop = animatePhase(ph.seconds, (x, t) => { if (onFrame && Number.isFinite(t)) onFrame(t); }, next); return; }
+      put(ph, a, b);
+      stop = animatePhase(ph.seconds * Math.abs(b - a) * (dir > 0 ? 1 : 0.85), (x, t) => {
+        const u = a + (b - a) * x;
+        ph.set(u);
+        pos = k; part = partAt(row, here, u);
+        rail();
+        if (onFrame && Number.isFinite(t)) onFrame(t);
+      }, next);
+    };
+    busy = { dir, finish() { if (quit()) land(); }, halt() { if (quit()) place(at()); } };
+    els.root.dataset.busy = '1';
+    els.back.disabled = els.next.disabled = false;           // (either key may be pressed on the way: one lands it, the other turns it round)
+    next();
   }
   /** Whatever is in motion lands at once. */
   const settle = () => { if (busy) busy.finish(); };
 
-  /** One step forward (+1) or back (-1). A press while a step is still in motion lands it first. */
+  // ---- the hand on the rail: a finger, a pencil or the mouse on the strip, or two fingers on a trackpad over it
+  let held = false, hold = holdOf(0), want = null, handRaf = 0, handT = -Infinity, handStill = 0, handLive = false;
+  /** How much of the rail holds a whole step: a few px, whatever the rail's length and the number of steps. */
+  const measure = () => { if (els.scrub) hold = holdOf(railTrack(els.scrub) / Math.max(1, N())); };
+  /** The hand has come down: what plays stops where it is, and the thumb stands exactly there. */
+  function grab() {
+    if (!open || !all || held) return;
+    stopSpin(false);
+    cancelPreCapture();
+    if (busy) busy.halt();
+    measure();
+    rail();
+    held = true;
+  }
+  /** One picture a frame, for the last place the hand asked for. */
+  function handTick(t) {
+    handRaf = 0;
+    if (!open || !stage) { handLive = false; return; }
+    if (want !== null && t - handT < 13.0) { handRaf = requestFrame(handTick); return; }
+    if (want !== null) { handTo(); handT = t; handStill = 0; handLive = true; if (onFrame) onFrame(t); }
+    else if (handLive && ++handStill <= 2) { if (onStill) onStill(t); }
+    else { if (handLive && onIdle) onIdle(); handLive = false; return; }
+    handRaf = requestFrame(handTick);
+  }
+  function handTo() {
+    const x = zipAt(want, N(), hold);
+    want = null;
+    if (Math.abs(x - at()) < 1e-6) { rail(); return; }
+    place(x);
+    show(false);
+  }
+  function handMoved() {
+    if (!open || !all) return;
+    if (!held) grab();
+    want = Number(els.range.value);
+    rail();
+    if (!handRaf) handRaf = requestFrame(handTick);
+  }
+  /** The hand is gone: the thumb settles on what is shown, and the address says it. */
+  function letGo() {
+    if (want !== null) handTo();
+    if (!held) return;
+    held = false;
+    if (open && all) { panel(); schedulePreCapture(); }
+  }
+
+  /** One step forward (+1) or back (-1). A press while a step is still in motion lands it first; the other key turns it round. */
   function go(dir) {
     if (!open || !all) return;
     stopSpin(false);
     cancelPreCapture();
-    settle();
-    if (dir > 0 && pos < N()) {
-      // (what this step does is said as it begins, to be read while it runs)
-      if (pos < T) { els.cap.textContent = sayJoin(pcs, pos); playPre(pos, 1, () => { pos++; show(false); schedulePreCapture(); }); return; }
-      const e = pos - T;
-      els.cap.textContent = sayZip(patch.zips.get(all.steps[e].id), e === 0);
-      play(all.steps[e], 1, () => { pos++; show(false); schedulePreCapture(); });
-    } else if (dir < 0 && pos > 0) {
-      if (pos <= T) playPre(pos - 1, -1, () => { pos--; show(false); schedulePreCapture(); });
-      else play(all.steps[pos - T - 1], -1, () => { pos--; show(false); schedulePreCapture(); });
-    }
+    letGo();
+    if (busy) { if (busy.dir === dir) busy.finish(); else busy.halt(); cancelPreCapture(); }
+    const x = at();
+    if (dir > 0 ? x >= N() : x <= 0) return;
+    const k = dir > 0 ? Math.floor(x) : Math.ceil(x) - 1;
+    if (dir > 0) els.cap.textContent = sayStep(k);
+    play(k, dir, x - k);
   }
-  /** Straight to k zips done, with no motion. */
-  function to(k) {
+  /** Straight to x steps done (part of the next one too), with no motion. */
+  function to(x) {
     if (!all) return;
     stopSpin(false);
     cancelPreCapture();
+    letGo();
     settle();
-    pos = Math.max(0, Math.min(N(), Math.round(Number(k)) || 0));
+    place(x);
     if (open) { show(true); schedulePreCapture(); }
   }
 
   els.next.addEventListener('click', () => go(1));
   els.back.addEventListener('click', () => go(-1));
-  // (the rail: dragged, or a press on it, straight to that step with no motion; the arrows step with the motion, below)
+  // (the rail: dragged, pressed, or slid with two fingers over the strip, to any place on the way, and the picture
+  //  with it; the arrows step with the motion, below)
   if (els.range) {
+    if (els.scrub) {
+      els.scrub.addEventListener('pointerdown', (ev) => { if (ev.pointerType !== 'mouse' || ev.button === 0) grab(); });      // (before the rail's own hand reads the thumb)
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) els.scrub.addEventListener(type, () => letGo());
+      wheelSlide(els.range, { over: els.nav || els.scrub, track: () => railTrack(els.scrub), onStart: grab });
+    }
     enhanceRange(els.range);
-    els.range.addEventListener('input', () => { const k = Math.round(Number(els.range.value)); if (Number.isFinite(k) && k !== pos) to(k); });
+    els.range.addEventListener('input', handMoved);
+    els.range.addEventListener('change', letGo);
   }
   help = createHelp(els.help, els.pop);
   els.root.addEventListener('keydown', (ev) => {
@@ -580,16 +688,17 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   const api = {
     /**
      * Open on a patch (zipword.js patchOf). name: the surface in words, said when nothing is left to zip;
-     * at: how many zips are already done; link: the same patch elsewhere; from: the element to give the keyboard
+     * at: how many steps are already done (2.4: and the third has come so far); link: the same patch elsewhere; from: the element to give the keyboard
      * back to on close.
      */
-    open(p, { name: nm = '', at = 0, link = '', from = null } = {}) {
+    open(p, { name: nm = '', at: from0 = 0, link = '', from = null } = {}) {
       const was = open;
       patch = p; name = nm; back = from;
       for (const z of patch.zips.values()) z.rgb = rgbOf(z.color);
       all = stepsOf(patch);
       pcs = piecesOf(patch); lay = pcs ? layoutOf(pcs, 1) : null; T = pcs ? pcs.steps.length : 0;
-      pos = Math.max(0, Math.min(N(), Math.round(Number(at)) || 0));
+      rows = new Map(); shown = null; held = false; want = null; drawn = '';
+      place(from0);
       if (els.more) { const row = els.more.parentElement; if (row) row.hidden = !link; if (link) els.more.href = link; }
       if (endFade) { endFade(); endFade = null; }
       els.root.hidden = false; open = true;
@@ -604,6 +713,8 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       stage.R.resize();
       stage.R.setView({ az: 0, el: 55, zoom: 1 }, 'cut');
       { const v0 = stage.R.getView(); if (v0 && v0.q) turner.set(v0.q); }
+      if (els.range) els.range.max = String(Math.max(1, N()));
+      measure();
       ticks();
       show(true);
       schedulePreCapture();
@@ -619,7 +730,9 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       stopSpin(false);
       dragPts.clear(); dragTrail = [];
       cancelPreCapture();
+      letGo();
       settle();
+      if (handRaf) { cancelFrame(handRaf); handRaf = 0; } handLive = false;
       if (watchId) { cancelAnimationFrame(watchId); watchId = 0; watchLive = false; }
       if (stage) stage.stopAll();
       if (onIdle) onIdle();
@@ -638,7 +751,8 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       if (focus && back && typeof back.focus === 'function') { try { back.focus({ preventScroll: true }); } catch { /* no matter */ } }
     },
     isOpen: () => open,
-    pos: () => pos,
+    /** How many steps are done, and how far the next one has come, to a thousandth (the address says it). */
+    pos: () => Math.round(1000 * at()) / 1000,
     go, to, settle,
     /** The eye as the view opens with it (the Surface's round arrow, while this view is up). */
     resetView() { if (!open || !stage) return; stopSpin(true); stage.R.setView({ az: 0, el: 55, zoom: 1 }, 'cut'); const v0 = stage.R.getView(); if (v0 && v0.q) turner.set(v0.q); stage.R.render(); watchView(); },
@@ -651,8 +765,8 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
      * pieces: how many pieces the patch opens in; apart: how many of them are not yet in place; names: what
      * stands on them now (the renderer keeps a label it no longer shows, hidden); shapes: each piece's corners on the screen, as they lie now (css px in the canvas).
      */
-    state: () => ({ open, pos, steps: N(), pre: T, phase: !all ? '' : pos < T ? 'pieces' : 'patch', pieces: pcs ? pcs.N + (pcs.middle ? 1 : 0) : 0, apart: pcs && pos < T ? pcs.parts.filter((p) => p.step >= pos).length : 0, pieceWords: pcs ? pcs.words.slice() : [], names: els.labels ? [...els.labels.children].filter((x) => x.style.display !== 'none').map((x) => x.textContent).filter(Boolean) : [],
-      shapes: pcs && stage && pos < T && !busy ? [...pcs.parts.map((p) => lay.placed(p.i, 0, p.step < pos ? 1 : 0)), ...(pcs.middle ? [lay.middle(0)] : [])].map((pts) => pts.map((q) => { const s = stage.R.project([q[0], q[1], 0]); return [Math.round(s[0]), Math.round(s[1])]; })) : [],
+    state: () => ({ open, pos: at(), part, held, steps: N(), pre: T, phase: !all ? '' : pos < T ? 'pieces' : 'patch', pieces: pcs ? pcs.N + (pcs.middle ? 1 : 0) : 0, apart: pcs && pos < T ? pcs.parts.filter((p) => p.step >= pos).length : 0, pieceWords: pcs ? pcs.words.slice() : [], lie: pcs && lie && pos < T ? { j: lie.j.slice(), v: lie.v } : null, names: els.labels ? [...els.labels.children].filter((x) => x.style.display !== 'none').map((x) => x.textContent).filter(Boolean) : [],
+      shapes: pcs && stage && lie && pos < T && !busy ? [...pcs.parts.map((p) => lay.placed(p.i, lie.v, lie.j[p.step])), ...(pcs.middle ? [lay.middle(lie.v)] : [])].map((pts) => pts.map((q) => { const s = stage.R.project([q[0], q[1], 0]); return [Math.round(s[0]), Math.round(s[1])]; })) : [],
       busy: !!busy, plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), zoom: stage && stage.R.getView ? stage.R.getView().zoom : 1, cap: els.cap.textContent,
       count: els.count ? els.count.textContent : '', rail: els.range ? { max: Number(els.range.max), value: Number(els.range.value), text: els.range.getAttribute('aria-valuetext') || '' } : null,
       ticks: els.ticks ? [...els.ticks.children].map((i) => i.style.background) : [], backDot: els.backDot && !els.backDot.hidden ? els.backDot.style.background : '', nextDot: els.nextDot && !els.nextDot.hidden ? els.nextDot.style.background : '',

@@ -3,6 +3,7 @@
 import { makeModel, parseSignature, cutsOf, piecesOf, setLen, setTw, rangeOf, orderText } from './model.js';
 import { keyOf } from './tree.js';
 import { tabDots } from './tab-dots.js';
+import { wheelSlide } from './wheel-slide.js';
 
 export const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
@@ -50,35 +51,6 @@ export function dotsHtml(c, featAt, used = null) {
   const xs = tabDots(a.map((x) => x.key), b.map((x) => x.key), { waist: c.o !== undefined, used }).map((k) => byKey.get(k));     // (tab-dots.js)
   if (!xs.length) return `<span class="parts">${escHtml(c.label || 'cut')}</span>`;
   return `<span class="dots" data-n="${xs.length}" aria-hidden="true">${xs.map((x) => `<i data-f="${x.i}" style="background:${x.color}"></i>`).join('')}</span>`;
-}
-
-/** Two-finger horizontal trackpad drag across a slider's row adjusts its value directly while leaving vertical scroll untouched. */
-export function wheelSlide(inp) {
-  const row = inp.closest('.row') || inp;
-  let lock = '', sx = 0, sy = 0, value = null, rest = 0, cachedW = 0;
-  row.addEventListener('wheel', (ev) => {
-    if (ev.ctrlKey || inp.disabled) return;                                 // (a pinch is no drag)
-    const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1, dx = ev.deltaX * unit, dy = ev.deltaY * unit;
-    clearTimeout(rest);
-    rest = setTimeout(() => { const moved = value !== null; lock = ''; sx = sy = 0; value = null; cachedW = 0; if (moved) inp.dispatchEvent(new Event('change', { bubbles: true })); }, 180);
-    if (!lock) { sx += dx; sy += dy; if (Math.abs(sx) + Math.abs(sy) >= 3) lock = Math.abs(sx) > Math.abs(sy) ? 'x' : 'y'; }
-    if (lock === 'y' || (!lock && Math.abs(dx) <= Math.abs(dy))) return;     // (the page scrolls)
-    ev.preventDefault();
-    if (!dx) return;
-    // (the knob follows the fingers: with macOS's natural scrolling they give a negative deltaX going right; WebKit says when it is the other way)
-    const dir = ev.webkitDirectionInvertedFromDevice === false ? 1 : -1, lo = Number(inp.min), hi = Number(inp.max);
-    if (value === null) { value = Number(inp.value); cachedW = inp.getBoundingClientRect().width || 200; }
-    const w = cachedW || 200;
-    value = Math.max(lo, Math.min(hi, value + (dir * dx * (hi - lo)) / w));
-    const before = inp.value;
-    inp.value = String(value);
-    if (inp.value !== before) {
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-      // (the slider now shows what the surface took: further than a step from what was asked, it was refused)
-      const got = Number(inp.value), step = Number(inp.step) || 0.01;
-      if (Math.abs(got - value) > step) value = got;
-    }
-  }, { passive: false });
 }
 
 export function syncCards(deps) {
@@ -231,7 +203,6 @@ export function createCardsUI(deps) {
     sidesOf: (c) => sidesOf(c, deps.getFeatAt()),
     partsText: (c) => partsText(c, deps.getFeatAt()),
     dotsHtml: (c, used = null) => dotsHtml(c, deps.getFeatAt(), used),
-    wheelSlide,
     buildCards: () => buildCards(deps),
     buildFeats: () => buildFeats(deps),
     syncCards: () => syncCards(deps),

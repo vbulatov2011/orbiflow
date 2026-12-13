@@ -2158,7 +2158,7 @@ section('Scrolls use the Clocks layout and stay full (Sat 12 Dec, 16:33)', async
       }
     }
     ok(!bad.length, `${device.id} – Scrolls match the filled Clocks in place, size and ink across ${count} views and stay still`, bad.join(', '));
-    // An assignment with both colours and time offsets is dormant in Scrolls.
+    // The Scrolls have an assignment's colours and not its times, which wait for the Clocks (his note of Sat 12 Dec 2026, 22:00).
     const tc = 'c2.0.1.0_t2.1.0.1';
     await p.evaluate(t => { location.hash = 'k=*632&print=clocks&marks=0&tc=' + t; }, tc);
     await p.waitForFunction(() => window.orbiflow.state().print === 'clocks' && window.orbiflow.clocks().index === 4);
@@ -2175,10 +2175,10 @@ section('Scrolls use the Clocks layout and stay full (Sat 12 Dec, 16:33)', async
     const after = await assignment();
     const assigned = a => a.print === 'clocks' && a.key && !a.still && a.link === tc && a.active === tc &&
       a.count === 4 && a.inks === 2 && a.phases.length === 2 && Math.abs(Math.abs(a.phases[0] - a.phases[1]) - 0.5) < 1e-6;
-    ok(assigned(before) && assigned(after) && plain.print === 'scrolls' && plain.still && !plain.key &&
-      !plain.link && !plain.active && plain.count === 1 && plain.phases[0] === 0.5,
-      `${device.id} – Scrolls stays full in one ink and Clocks recovers both inks and half-period offsets`,
-      `(${before.count} → ${plain.count} → ${after.count} kinds of copy)`);
+    ok(assigned(before) && assigned(after) && plain.print === 'scrolls' && plain.still && plain.key &&
+      plain.link === tc && plain.active === tc && plain.inks === 2 && plain.phases.length === 1 && plain.phases[0] === 0.5,
+      `${device.id} – Scrolls has both inks with every scroll full, and Clocks recovers both inks and half-period offsets`,
+      `(${before.count} → ${plain.count} → ${after.count} kinds of copy; in Scrolls ${plain.inks} inks, full at ${plain.phases.join(' ')})`);
     // These rosettes exceed the fluid shader's limit. Scrolls still has one copy per wedge.
     for (const sig of ['*7.', '.14.']) {
       await p.evaluate(h => { location.hash = h; }, 'k=' + sig + '&print=scrolls&marks=0');
@@ -3698,6 +3698,8 @@ section('the picture first: widths, desktop', async () => {
     const got = [];
     for (const w of [448, 430, 412, 393, 390, 375, 360, 320]) {
       ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
+      // (the key of Time + Color, beside the print's where the print takes an assignment, is left out of the order here and
+      // in the sections below: the section of his note of Sat 12 Dec 2026, 21:31, has it)
       // (the bar of the pattern: the print, the views' key (since Mon 7 Dec 2026) and the ⓘ; the bar of the Surface:
       // the scissors, pressed here, and the ⓘ; and the bar of the pattern again with the cutting on: the print, the
       // views' key, the scissors and the ⓘ. The marks' key stood after the print from Fri 4 Dec to Wed 9 Dec 2026:
@@ -3705,7 +3707,7 @@ section('the picture first: widths, desktop', async () => {
       for (const tab of ['pattern', 'surface', 'cutting']) {
       if (tab === 'surface') { await P.tap('#tab-surface'); await rest(P); await P.tap('#dec'); await P.waitForFunction(() => window.orbiflow.state().dec === true); await waitFrames(P, 2); }
       if (tab === 'cutting') { await P.tap('#tab-pattern'); await rest(P); }
-      got.push(await P.evaluate(([w, tab]) => { const bar = document.querySelector('.win-bar').getBoundingClientRect(), shown = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0), kids = shown.map((el) => el.getBoundingClientRect()); const tops = kids.map((k) => k.top + k.height / 2); const word = (b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), o = b.getBoundingClientRect(); return t.left >= o.left + 2 && t.right <= o.right - 2; }; return { w, tab, has: shown.map((el) => el.id || 'tabs').join(' '), line: Math.max(...tops) - Math.min(...tops) < 3, inside: kids.every((k) => k.left >= bar.left - 0.5 && k.right <= bar.right + 0.5 && k.top >= bar.top && k.bottom <= bar.bottom), flow: document.documentElement.scrollWidth <= window.innerWidth, least: Math.round(Math.min(...kids.map((k) => k.width))), words: [...document.querySelectorAll('.win-bar .tab')].every(word), end: Math.round(bar.right - kids[kids.length - 1].right) }; }, [w, tab]));
+      got.push(await P.evaluate(([w, tab]) => { const bar = document.querySelector('.win-bar').getBoundingClientRect(), shown = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0), kids = shown.map((el) => el.getBoundingClientRect()); const tops = kids.map((k) => k.top + k.height / 2); const word = (b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), o = b.getBoundingClientRect(); return t.left >= o.left + 2 && t.right <= o.right - 2; }; return { w, tab, has: shown.filter((el) => el.id !== 'print-tc').map((el) => el.id || 'tabs').join(' '), line: Math.max(...tops) - Math.min(...tops) < 3, inside: kids.every((k) => k.left >= bar.left - 0.5 && k.right <= bar.right + 0.5 && k.top >= bar.top && k.bottom <= bar.bottom), flow: document.documentElement.scrollWidth <= window.innerWidth, least: Math.round(Math.min(...kids.map((k) => k.width))), words: [...document.querySelectorAll('.win-bar .tab')].every(word), end: Math.round(bar.right - kids[kids.length - 1].right) }; }, [w, tab]));
       }
       await xc.close();
     }
@@ -3775,7 +3777,7 @@ section('the scissors and the names', async () => {
   const barOf = (pg) => pg.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), d = r('#dec'), bar = r('.win-bar'), tabs = r('.win-bar .tabs'), b = document.getElementById('dec'), kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0);
     const at = d.width > 0 ? document.elementFromPoint(d.left + d.width / 2, d.top + d.height / 2) : null;
     const inf = r('#info-btn');
-    return { end: inf.left - d.right, iEnd: bar.right - inf.right, after: tabs.right <= d.left + 1, last: kids[kids.length - 2] === b && kids[kids.length - 1].id === 'info-btn', order: kids.map((el) => el.id || 'tabs').join(' '), inBar: d.top >= bar.top && d.bottom <= bar.bottom + 0.5, size: [d.width, d.height], display: getComputedStyle(b).display, hit: !!at && !!at.closest('#dec'), svg: !!b.querySelector('svg'), text: b.textContent.trim(), label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), word: /Decompose/.test(document.querySelector('.win-bar').textContent), pairs: document.querySelectorAll('.btn-scissors').length, top: !!document.getElementById('dec-top'), head: [...document.querySelectorAll('.title-row > *')].filter((el) => !el.classList.contains('head-gap') && el.getBoundingClientRect().width > 0).map((el) => el.id || el.tagName.toLowerCase()).join(' '), flow: document.documentElement.scrollWidth <= window.innerWidth, main: window.orbiflow.state().main, dec: window.orbiflow.state().dec }; });
+    return { end: inf.left - d.right, iEnd: bar.right - inf.right, after: tabs.right <= d.left + 1, last: kids[kids.length - 2] === b && kids[kids.length - 1].id === 'info-btn', order: kids.filter((el) => el.id !== 'print-tc').map((el) => el.id || 'tabs').join(' '), inBar: d.top >= bar.top && d.bottom <= bar.bottom + 0.5, size: [d.width, d.height], display: getComputedStyle(b).display, hit: !!at && !!at.closest('#dec'), svg: !!b.querySelector('svg'), text: b.textContent.trim(), label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), word: /Decompose/.test(document.querySelector('.win-bar').textContent), pairs: document.querySelectorAll('.btn-scissors').length, top: !!document.getElementById('dec-top'), head: [...document.querySelectorAll('.title-row > *')].filter((el) => !el.classList.contains('head-gap') && el.getBoundingClientRect().width > 0).map((el) => el.id || el.tagName.toLowerCase()).join(' '), flow: document.documentElement.scrollWidth <= window.innerWidth, main: window.orbiflow.state().main, dec: window.orbiflow.state().dec }; });
   const twoUp = (pg) => pg.evaluate(() => ['c2', 'c3'].every((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 50 && r.right > 0 && r.left < window.innerWidth; }));
   const { ctx: xc, page: P } = await open(phone, 'k=33333', true, true);
   await rest(P);
@@ -5622,7 +5624,7 @@ section('sync mark', async () => {
 // area. Maybe instead of the area, mention some interesting facts about it, where it came up".
 section('his notes of the evening of Thu 3 Dec 2026: what stands where', async () => {
   const seen = (pg, sel) => pg.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; }, sel);
-  const bar = (pg) => pg.evaluate(() => [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.id || 'tabs').join(' '));
+  const bar = (pg) => pg.evaluate(() => [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0 && el.id !== 'print-tc').map((el) => el.id || 'tabs').join(' '));
   { const { ctx: xc, page: P } = await open({ viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=o33', true, true);
     await rest(P);
     const b0 = await bar(P), p0 = await seen(P, '#print-pick');
@@ -9791,7 +9793,7 @@ section('his notes of Fri 4 Dec and Tue 8 Dec 2026: the marks of the group, show
   /** The bar as it stands, and what the page says of the marks. */
   const key = (pg) => pg.evaluate(() => {
     const s = window.orbiflow.state();
-    const kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0), ids = kids.map((el) => el.id || 'tabs');
+    const kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0), ids = kids.filter((el) => el.id !== 'print-tc').map((el) => el.id || 'tabs');
     const mids = kids.map((el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; });
     return { on: s.marksOn, there: !!document.getElementById('marks-btn') || !!document.querySelector('.marks-art, .marks-strike'), order: ids.join(' '), line: Math.max(...mids) - Math.min(...mids) < 3,
       inside: kids.every((el) => { const q = el.getBoundingClientRect(); return q.left >= 0 && q.right <= window.innerWidth + 0.5; }), word: ((s.address.match(/[#&]marks=[01]/) || [''])[0]).slice(1), address: s.address,
@@ -11880,7 +11882,7 @@ section('his notes of Sat 5 Dec 2026, afternoon: the ⓘ in its corner, its shee
     const b = document.getElementById('info-btn'), r = b.getBoundingClientRect(), bar = document.querySelector('.win-bar').getBoundingClientRect();
     const kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0);
     const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2), s = window.orbiflow.state();
-    return { l: r.left - bar.left, t: r.top - bar.top, x: r.left, w: r.width, end: bar.right - r.right, last: kids[kids.length - 1] === b, order: kids.map((el) => el.id || 'tabs').join(' '), hit: !!at && !!at.closest('#info-btn'), main: s.main, dec: s.dec };
+    return { l: r.left - bar.left, t: r.top - bar.top, x: r.left, w: r.width, end: bar.right - r.right, last: kids[kids.length - 1] === b, order: kids.filter((el) => el.id !== 'print-tc').map((el) => el.id || 'tabs').join(' '), hit: !!at && !!at.closest('#info-btn'), main: s.main, dec: s.dec };
   });
   const apart = (p, q) => Math.hypot(p.l - q.l, p.t - q.t);
   for (const [name, opts, how] of [
@@ -19278,21 +19280,21 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const seen = [];
     const note = async (k) => { await key(D, k); const L = await look(D); seen.push(`${k}: ${L.focus}${L.tuning ? ' (alone)' : ''}${L.visc !== x.visc ? ' ' + L.visc : ''}`); return L; };
     await D.focus('#print-pick');
-    // (the key "Time + Color" stands between the last print and the slider, where the Multiscale box stood from Tue 8
-    // to Thu 10 Dec 2026: one stop more each way)
-    const k1 = await note('ArrowDown'), k2 = await note('End'), kb = await note('ArrowDown'), k3 = await note('ArrowDown'), k4 = await note('ArrowRight'), k5 = await note('ArrowUp'), kc = await note('ArrowUp'), k6 = await note('Home'), k7 = await note('ArrowUp'), k8 = await note('ArrowDown');
+    // (the key "Time + Color" stood between the last print and the slider from Thu 10 to Sat 12 Dec 2026; it is in the
+    // bar since, beside the list's own key)
+    const k1 = await note('ArrowDown'), k2 = await note('End'), k3 = await note('ArrowDown'), k4 = await note('ArrowRight'), k5 = await note('ArrowUp'), k6 = await note('Home'), k7 = await note('ArrowUp'), k8 = await note('ArrowDown');
     const want = Math.round(100 * Math.min(1, x.visc + 0.05)) / 100;
-    ok(k1.open && k1.focus === 'jets' && k2.focus === 'clocks' && kb.focus === 'print-tc' && !kb.tuning && seenRows(kb) === 8 && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 8
+    ok(k1.open && k1.focus === 'jets' && k2.focus === 'clocks' && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 8
         && k4.focus === 'visc-range' && k4.tuning && Math.abs(k4.visc - want) < 1e-9 && seenRows(k4) === 0
-        && k5.focus === 'print-tc' && !k5.tuning && seenRows(k5) === 8 && kc.focus === 'clocks' && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
-      'from the keyboard: the arrow down on the key opens the list on the print in use; End is the last print, one arrow down from it is the key Time + Color and one more the Viscosity slider, the list whole; an arrow to the right moves the slider a step and the line is alone; an arrow up is the box again, the list whole, and one more the last print; from the first print an arrow up is the slider, and an arrow down from the slider the first print',
+        && k5.focus === 'clocks' && !k5.tuning && seenRows(k5) === 8 && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
+      'from the keyboard: the arrow down on the key opens the list on the print in use; End is the last print and one arrow down from it the Viscosity slider, the list whole; an arrow to the right moves the slider a step and the line is alone; an arrow up is the last print again, the list whole; from the first print an arrow up is the slider, and an arrow down from the slider the first print',
       `(${seen.join('; ')})`);
     await key(D, 'Escape');
 
     // -- a window too short for the list: the list scrolls, and stays as it is under the slider
     await D.setViewportSize({ width: 1280, height: 330 }); await waitFrames(D, 4);
     await D.focus('#print-pick');
-    await key(D, 'ArrowDown'); await key(D, 'End'); await key(D, 'ArrowDown'); await key(D, 'ArrowDown');
+    await key(D, 'ArrowDown'); await key(D, 'End'); await key(D, 'ArrowDown');
     const short = (pg) => pg.evaluate(() => { const m = document.getElementById('print-menu'), r = m.getBoundingClientRect(), l = document.getElementById('visc-range').getBoundingClientRect(); return { room: m.clientHeight, tall: m.scrollHeight, top: m.scrollTop, inSight: l.top >= r.top - 0.5 && l.bottom <= r.bottom + 0.5 && l.bottom <= innerHeight + 0.5 }; });
     const h0 = await look(D), hs = await short(D);
     await D.mouse.move(h0.range.x + h0.range.w / 2, h0.range.y + h0.range.h / 2); await D.mouse.down(); await waitFrames(D, 2);
@@ -19327,9 +19329,9 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const r0 = await look(Q), stops = [r0.focus];
     for (let i = 0; i < r0.rows.length + 3; i++) { await key(Q, 'ArrowDown'); stops.push((await look(Q)).focus); }
     const has = r0.rows.map((r) => r.k), all = await Q.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].length);
-    const round = r0.print === 'jets' ? [...has, 'print-tc', 'visc-range'] : has, from = round.indexOf(stops[0]);
+    const round = r0.print === 'jets' ? [...has, 'visc-range'] : has, from = round.indexOf(stops[0]);
     ok(r0.open && has.length >= 1 && has.length < all && from >= 0 && stops.every((s, i) => s === round[(from + i) % round.length]),
-      'a rosette\'s list (∗5•) has fewer prints than the list holds, and the arrows go round those it has, and the key Time + Color and the slider where they are in the Jets: no stop is a print out of sight',
+      'a rosette\'s list (∗5•) has fewer prints than the list holds, and the arrows go round those it has, and the slider where it is in the Jets: no stop is a print out of sight',
       `(${r0.print}; ${has.length} of ${all} prints: ${has.join(' ')}; the round: ${stops.join(' → ')})`);
     await c3.close();
   }
@@ -19425,8 +19427,9 @@ section('his note of Tue 8 Dec 2026 ("when I uncheck the checkbox it uses a sing
 // instance *632 has a regular set of three mirrors, but there is also another generator set. Hovering over the
 // generator should help me visualize what the generator is doing geometrically." And, the same hour: "Note that it's
 // both time and color. The time should specify an offset". The key stands where the Multiscale box stood; the card is
-// tc-ui.js, the drawing over the picture tc-over.js, what an assignment means for the fluid tc-kernel.js.
-section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the Jets opens a card with two tabs, Time and Color: each generator of the surface\'s group is given an offset in time and an offset (or a permutation) of the colours, a smaller set of generators can be chosen, and a generator under the pointer is drawn over the picture', async () => {
+// tc-ui.js, the drawing over the picture tc-over.js, what an assignment means for the fluid tc-kernel.js. (Since Sat
+// 12 Dec 2026 the key is in the bar, at the left of the list's own: a section of its own, near the end.)
+section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card with two tabs, Time and Color: each generator of the surface\'s group is given an offset in time and an offset (or a permutation) of the colours, a smaller set of generators can be chosen, and a generator under the pointer is drawn over the picture', async () => {
   const err0 = errors.length;
   const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' };
   const desk = { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' };
@@ -19443,7 +19446,7 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
       print: s.print, address: s.address, text: t.text, index: t.index, problem: t.info.problem, jets: j ? j.jets.length : 0, hues, card: t.card, over: t.over, ink,
       open: !!menu && !menu.hidden, menu: box(menu), scrolls: !!menu && menu.scrollHeight > menu.clientHeight + 1,
       rows: [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => ({ k: b.dataset.print, ...box(b) })),
-      key: box(document.getElementById('print-tc')), word: (document.querySelector('.print-tc-lab') || {}).textContent || '', now: (document.getElementById('print-tc-now') || {}).textContent || '',
+      key: box(document.getElementById('print-tc')), pick: box(document.getElementById('print-pick')), name: document.getElementById('print-tc').getAttribute('aria-label') || '',
       line: box(document.getElementById('print-visc')), pop: box(pop), role: pop ? pop.getAttribute('role') : '', label: pop ? pop.getAttribute('aria-label') : '',
       tabs: [...document.querySelectorAll('#tc-pop [role="tab"]')].map((b) => ({ t: b.textContent.trim(), on: b.getAttribute('aria-selected') === 'true', ...box(b) })),
       chips: [...document.querySelectorAll('#tc-pop .tc-gen .tc-chip')].map((b) => ({ ...box(b), off: b.disabled })),
@@ -19455,14 +19458,15 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
   const hasTc = (L, text) => new RegExp('(^|&)tc=' + text.replace(/\./g, '\\.') + '(&|$)').test(L.address), noTc = (L) => !/(^|&)tc=/.test(L.address);
   const press = async (pg, sel, wait = 4) => { await pg.click(sel); await waitFrames(pg, wait); };
 
-  // -- a desk: the key in the list, and the card it opens
+  // -- a desk: the key in the bar, and the card it opens
   const { ctx, page: D } = await open(desk, JETS, true, true);
   await settled(D);
   await press(D, '#print-pick', 3);
   const a = await look(D);
-  ok(a.open && a.rows.length === 8 && a.key.seen && a.word === 'Time + Color' && a.now === '' && a.key.y >= a.rows[7].b - 0.5 && a.key.b <= a.line.y + 0.5 && a.line.seen && a.line.b <= a.menu.b + 0.5 && !a.scrolls,
-    'on a desk (1280 by 800) the list of prints of the Jets has, under its eight prints and above the Viscosity line, a key named Time + Color, where the Multiscale box stood; the list does not scroll',
-    `("${a.word}"; the key from ${R(a.key.y)} to ${R(a.key.b)} px, the last print to ${R(a.rows[7].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)})`);
+  ok(a.open && a.rows.length === 8 && a.line.seen && a.line.y >= a.rows[7].b - 0.5 && a.line.b <= a.menu.b + 0.5 && !a.scrolls
+      && a.key.seen && a.name === 'Time + Color' && Math.abs(a.key.y - a.pick.y) < 0.6 && a.key.r <= a.pick.x + 0.5 && a.pick.x - a.key.r < 12,
+    'on a desk (1280 by 800) a key named Time + Color stands in the bar under the Jets, at the left of the key of the list of prints and next to it; the list has its eight prints and the Viscosity line under them, and does not scroll',
+    `("${a.name}"; the key from ${R(a.key.x)} to ${R(a.key.r)} px, the list's own from ${R(a.pick.x)}; the last print to ${R(a.rows[7].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)})`);
   await press(D, '#print-tc', 6);
   const b = await look(D);
   const gensOf = (L) => (L.card.gens || []).map((g) => g.name + ':' + g.what).join(' ');
@@ -19553,8 +19557,8 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
   const h2 = await look(D);
   await D.keyboard.press('Escape'); await waitFrames(D, 3);
   const h3 = await look(D);
-  ok(h.text === 't2.1.0.1' && h2.text === '' && noTc(h2) && h2.index === 1 && h2.jets === 3 && h2.card.open && !h3.card.open && h3.focus === 'print-pick',
-    'Clear on the Color tab puts the colouring down and keeps the timing; Clear on the Time tab puts that down too, and the Jets are as the surface has them, the address without tc; Escape closes the card and the keyboard is back on the key of the prints',
+  ok(h.text === 't2.1.0.1' && h2.text === '' && noTc(h2) && h2.index === 1 && h2.jets === 3 && h2.card.open && !h3.card.open && h3.focus === 'print-tc',
+    'Clear on the Color tab puts the colouring down and keeps the timing; Clear on the Time tab puts that down too, and the Jets are as the surface has them, the address without tc; Escape closes the card and the keyboard is back on its key',
     `(after the first Clear ${h.text}; after the second "${h2.text}", ${h2.jets} jets, ${h2.address}; after Escape open ${h3.card.open}, the keyboard on ${h3.focus})`);
 
   // -- an address: what the page writes, a page opened on it reads; another print has no key; a cusp is as any other surface
@@ -19572,9 +19576,9 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
   const i3 = await look(D);
   await D.keyboard.press('Escape'); await waitFrames(D, 2);
   ok(i1.text === 'g1_c2.0.1_t2.1.1' && i1.index === 4 && i1.jets === 12 && i1.hues.azure === 6 && i2.print === 'chain' && !i2.key.seen && !i2.card.open && noTc(i2) && i2.index === 1
-      && i3.print === 'jets' && i3.key.seen && i3.now === '2 colors · period ÷ 2' && i3.index === 4 && hasTc(i3, 'g1_c2.0.1_t2.1.1'),
-    'a page opened on an address that says tc=g1_c2.0.1_t2.1.1 has that assignment on; in the Voronoi print the list has no key, an open card closes, and the address says nothing of it; the Jets again have the key, which says "2 colors · period ÷ 2", and the assignment as it was',
-    `(opened: ${i1.text}, index ${i1.index}, ${i1.jets} jets; Voronoi: the key in sight ${i2.key.seen}, card open ${i2.card.open}, ${i2.address}; the Jets again: "${i3.now}", index ${i3.index})`);
+      && i3.print === 'jets' && i3.key.seen && i3.name === 'Time + Color: 2 colors · period ÷ 2' && i3.index === 4 && hasTc(i3, 'g1_c2.0.1_t2.1.1'),
+    'a page opened on an address that says tc=g1_c2.0.1_t2.1.1 has that assignment on; in the Voronoi print there is no key, an open card closes, and the address says nothing of it; the Jets again have the key, whose name says "2 colors · period ÷ 2", and the assignment as it was',
+    `(opened: ${i1.text}, index ${i1.index}, ${i1.jets} jets; Voronoi: the key in sight ${i2.key.seen}, card open ${i2.card.open}, ${i2.address}; the Jets again: "${i3.name}", index ${i3.index})`);
   await D.fill('#custom-in', '23i'); await D.keyboard.press('Enter'); await settled(D);
   await D.evaluate(() => window.orbiflow.tcCard('time')); await waitFrames(D, 6);
   const j1 = await look(D);
@@ -19649,12 +19653,10 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
     await c3.close();
   }
 
-  // -- a phone: the key as high as a finger needs; the card is a sheet at the foot; a tap on a generator's name keeps its drawing
+  // -- a phone: the key as large as the bar's others; the card is a sheet at the foot; a tap on a generator's name keeps its drawing
   {
     const { ctx: c4, page: P } = await open(phone, JETS, true, true);
     await settled(P);
-    await P.tap('#print-pick'); await waitFrames(P, 3);
-    await P.waitForFunction(() => { const l = document.getElementById('print-menu'); return !l.hidden && !l.style.maxHeight; }, null, { timeout: 4000 }).catch(() => null);   // (the drawer has slid open)
     const p0 = await look(P);
     await P.tap('#print-tc'); await waitFrames(P, 6);
     const p1 = await look(P);
@@ -19665,13 +19667,10 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" in the list of prints of the
     const p2 = await look(P);
     await P.tap('.tc-gen[data-gen="1"] .tc-name'); await waitFrames(P, 6);
     const p3 = await look(P);
-    // (the list is a drawer under the bar there since the survey of the live page, Sat 12 Dec 2026, item 5: the prints
-    //  three to a line, and under them the Jets' own two on one, the key at the left and the Viscosity at the right)
-    const beside = p0.key.r <= p0.line.x + 0.5 && Math.abs(p0.key.y - p0.line.y) < 8;
-    ok(p0.open && p0.key.seen && p0.key.h >= 43.5 && !p0.scrolls && p0.rows.every((r) => p0.key.y >= r.b - 0.5) && (p0.key.b <= p0.line.y + 0.5 || beside)
+    ok(!p0.open && p0.key.seen && p0.key.h >= 37.5 && p0.key.w >= 37.5 && Math.abs(p0.key.h - p0.pick.h) < 0.6 && p0.key.r <= p0.pick.x + 0.5 && p0.key.x >= 0
         && p1.card.open && p1.pop.x >= 0 && p1.pop.r <= p1.vw + 0.5 && p1.pop.b <= p1.vh + 0.5 && p1.pop.y >= p1.stage.y + 0.5 * p1.stage.h && p1.tabs.every((t) => t.h >= 39.5) && p1.chips.every((x) => x.h >= 39.5)
         && p2.text === 'c2.1.0.1' && p2.index === 2 && p2.card.pinned === 1 && p2.over.on && p2.ink > 10 && p3.card.pinned === -1 && !p3.over.on,
-      'on a phone (390 by 844) the key is as high as a finger needs (44 px) and the list whole in its room; the card is a sheet at the foot of the screen, under the upper half of the picture, its tabs and offsets 40 px high or more; a finger on +1 colours the picture; a finger on a generator\'s name draws it and keeps it drawn, and a second one puts it away',
+      'on a phone (390 by 844) the key is in the bar, as large as its other keys (38 px); the card is a sheet at the foot of the screen, under the upper half of the picture, its tabs and offsets 40 px high or more; a finger on +1 colours the picture; a finger on a generator\'s name draws it and keeps it drawn, and a second one puts it away',
       `(the key ${R(p0.key.w)} by ${R(p0.key.h)} px; the sheet from ${R(p1.pop.y)} to ${R(p1.pop.b)} of ${p1.vh}, the picture from ${R(p1.stage.y)} to ${R(p1.stage.b)}; tabs ${R(Math.min(...p1.tabs.map((t) => t.h)))} px, offsets ${R(Math.min(...p1.chips.map((x) => x.h)))} px; ${p2.text}, index ${p2.index}; drawn ${p2.over.on} with ${p2.ink} inked samples, then ${p3.over.on})`);
     await c4.close();
   }
@@ -19755,7 +19754,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
   const a = await clk(D);
   ok(a0.listed[0] === 'jets:Jets' && a0.listed[a0.listed.length - 1] === 'clocks:Clocks' && a0.listed.length === 8 && a.print === 'clocks' && /(^|&)print=clocks(&|$)/.test(a.address) && a.on && a.canvas && !a.fluid
       && a.copies > 50 && a.drawn > 40 && a.index === 1 && a.classes.length === 1 && a.problem === '' && a.body > 200,
-    'the list of prints has "Clocks" at its foot, the last of its eight, above the key Time + Color; chosen, the page draws a scroll in every copy of the surface\'s piece on a canvas of its own (no fluid), all of one kind while no assignment is on, and the address says print=clocks',
+    'the list of prints has "Clocks" at its foot, the last of its eight; chosen, the page draws a scroll in every copy of the surface\'s piece on a canvas of its own (no fluid), all of one kind while no assignment is on, and the address says print=clocks',
     `(${a0.listed.slice(-3).join(', ')}; ${a.copies} copies, ${a.drawn} drawn; ${a.classes.length} kind; ${R(a.ms)} ms a frame; ${a.address})`);
 
   // -- the animation: the bucket fills from nothing in the first half of the period and empties in the second, and it runs
@@ -19768,8 +19767,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
     'a scroll is empty at the turn of the period, fills through its first half, is full at the half, and empties through the second (the full part of the picture at 0, ⅛, ¼, ½, ¾, ⅞ and 1 of the period); and the print runs by itself, one period in 6 s',
     `(full: ${fills.join(', ')}; the print's time went from ${R(r1.t)} to ${R(r2.t)} s in 0.7 s)`);
 
-  // -- an assignment: the key Time + Color is in the list for the Clocks too, and the card sets offsets as for the Jets
-  await press(D, '#print-pick', 3);
+  // -- an assignment: the key Time + Color is there for the Clocks too, and the card sets offsets as for the Jets
   const b0 = await clk(D);
   await press(D, '#print-tc', 8);
   await press(D, '[data-act="time"][data-gen="0"][data-val="1"]', 8);
@@ -19777,7 +19775,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
   const b = await clk(D);
   const dph = b.classes.length === 2 ? Math.abs(((b.classes[1].ph - b.classes[0].ph) % 1 + 1) % 1 - 0.5) : 9;
   ok(b0.key && b.text === 't2.1.0.1' && b.index === 2 && b.classes.length === 2 && dph < 1e-6 && /(^|&)tc=t2\.1\.0\.1(&|$)/.test(b.address) && /Index 2: 2 kinds of copy/.test(b.note) && !/fluid/.test(b.note) && b.tcProblem === '',
-    'the key Time + Color stands in the list under the Clocks as under the Jets; ½ for the mirror a (and c with it) gives two kinds of copy, half a period apart, and the card says so with no word of a fluid',
+    'the key Time + Color is in the bar under the Clocks as under the Jets; ½ for the mirror a (and c with it) gives two kinds of copy, half a period apart, and the card says so with no word of a fluid',
     `(${b.text}; ${b.classes.length} kinds, ${R(dph + 0.5)} of a period apart; "${b.note}"; ${b.address})`);
   await D.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(D, 6);
   const lawT = await lawOnScreen(D, 0, 9);
@@ -21697,13 +21695,16 @@ section('his notes of Fri 11 Dec 2026, 20:22 to 22:06, from the iPad and the Pix
     const pic = await P.locator('.stage-disc').boundingBox();
     await P.mouse.click(pic.x + 40, pic.y + pic.height - 40); await waitFrames(P, 4);
     const c2 = await card();
-    // (and the key that opens it does not shut it and open it again: the list of prints, then its key Time + Color)
-    await P.click('#print-pick'); await waitFrames(P, 4);
+    // (its own key opens it, and pressed again shuts it: not shut by the press outside and opened again by the key)
     await P.click('#print-tc'); await waitFrames(P, 6);
     const c3 = await card();
+    await P.click('#print-tc'); await waitFrames(P, 6);
+    const c3b = await card();
+    await P.click('#print-tc'); await waitFrames(P, 6);
+    const c3c = await card();
     await P.keyboard.press('Escape'); await waitFrames(P, 3);
     const c4 = await card();
-    ok(c0.open && c1.open && c1.tab === 'time' && !c2.open && c3.open && !c4.open, 'a press outside the card of Time + Color shuts it, as its cross and Escape do; a press inside it does not, and its own key in the list of prints opens it', `(open ${c0.open}; after a press on its Time tab ${c1.open}; after a press on the picture ${c2.open}; by its key ${c3.open}; after Escape ${c4.open})`);
+    ok(c0.open && c1.open && c1.tab === 'time' && !c2.open && c3.open && !c3b.open && c3c.open && !c4.open, 'a press outside the card of Time + Color shuts it, as its cross and Escape do; a press inside it does not, and its own key opens it and, pressed again, shuts it', `(open ${c0.open}; after a press on its Time tab ${c1.open}; after a press on the picture ${c2.open}; by its key ${c3.open}, again ${c3b.open}, again ${c3c.open}; after Escape ${c4.open})`);
 
     // (a wire begun below: three colours, any permutation; the lower colour is pressed first and stands armed, then the upper one goes to it)
     await P.evaluate(() => window.orbiflow.tcCard('color')); await waitFrames(P, 6);
@@ -22076,29 +22077,43 @@ section('his ask of Mon 7 Dec 2026, 20:54: "take another pass over the app and a
     });
     const fits = (g) => g.keys.every((k) => k.r <= g.bar.r - g.pad + 0.6 && k.l >= g.tabs.r - 0.6) && g.over <= 0 && g.tabs.l >= g.bar.l + g.pad - 0.6;
     const says = (g) => `the bar ${told(g.bar.w)} px, the tabs ${told(g.tabs.w)}, ${g.keys.length} keys of ${g.keys.map((k) => told(k.w)).join(', ')} px, the last ends ${told(g.bar.r - (g.keys.length ? g.keys[g.keys.length - 1].r : 0))} px before the bar does`;
+    // (Wed 9 Dec 2026: the marks' key is gone, the letter G shows and hides them. The bar held four keys with the
+    //  scissors on and three with them off, and four had room in the column's 300 px, where five were 34 px short. Sat
+    //  12 Dec 2026, 21:31: "another button ... to the left of the layer": Time + Color has a key of its own under the
+    //  Jets, the Clocks and the Scrolls, and there are five again. The tabs and the five give way together, and the tabs
+    //  are as wide beside three keys as beside five, so that they stay where they are from pane to pane and from print to
+    //  print.)
+    const tabsAs = (g, q) => Math.abs(g.tabs.w - q.tabs.w) < 0.6 && Math.abs(g.tabs.l - q.tabs.l) < 0.6 && g.tab.every((t) => t >= 34 - 0.6);
+    const own = (g) => g.keys.every((k) => Math.abs(k.w - 38) < 0.6);
     for (const [w, h] of [[880, 448], [667, 375]]) {
       const { ctx, page } = await openBare(phone(w, h), CUT);
       await page.evaluate(() => window.orbiflow.setDecompose(true)); await rest(page);
       const on = await bar(page);
-      // (Wed 9 Dec 2026: the marks' key is gone, the letter G shows and hides them. The bar holds four keys with the
-      //  scissors on and three with them off, and four have room in the column's 300 px, where five were 34 px short)
-      ok(on.side && on.dec && on.keys.length === 4 && fits(on) && on.tabIn && on.keys.every((k) => Math.abs(k.w - 38) < 0.6) && Math.abs(on.tabs.w - 94) < 1.1, `a phone on its side, ${w} by ${h}, the scissors on: the bar of the column holds its two tabs and all four keys, the ⓘ too (it was cut off at the screen's edge when there were five), each at its own size: the tabs 94 px, a key 38`, `(${says(on)}${on.tabIn ? '' : '; A TAB LEAVES THE TABS\' BOX'})`);
-      // (the rule by which five gave way together stays, for a bar with less room than its keys ask. No screen has such
-      //  a column now, so it is tried on one made narrower by hand)
+      ok(on.side && on.dec && on.keys.length === 5 && fits(on) && on.tabIn && on.tab.every((t) => t >= 34 - 0.6) && on.keys.every((k) => k.w >= 35 - 0.6), `a phone on its side, ${w} by ${h}, the scissors on: the bar of the column holds its two tabs and all five keys, Time + Color's and the ⓘ too (the ⓘ was cut off at the screen's edge when there were five before), no key narrower than 35 px and no tab than 34`, `(${says(on)}${on.tabIn ? '' : '; A TAB LEAVES THE TABS\' BOX'})`);
+      // (the rule by which they give way, where there is still less room. No screen has such a column now, so it is
+      //  tried on one made narrower by hand)
       await page.evaluate(() => document.querySelector('main.app').style.setProperty('--side-w', '258px')); await rest(page);
       const tight = await bar(page);
-      ok(tight.side && tight.dec && tight.keys.length === 4 && fits(tight) && tight.tabIn && tight.keys.every((k) => k.w >= 30 - 0.6 && k.w < 38 - 0.6) && tight.tab.every((t) => t >= 34 - 0.6) && tight.tabs.w < 94 - 1.1, `the column made 258 px wide by hand, less than the bar asks: the tabs and the keys give way together, no key narrower than 30 px and no tab than 34, the tabs in their box and no key cut off`, `(${says(tight)}${tight.tabIn ? '' : '; A TAB LEAVES THE TABS\' BOX'})`);
+      ok(tight.side && tight.dec && tight.keys.length === 5 && fits(tight) && tight.tabIn && tight.keys.every((k) => k.w >= 30 - 0.6 && k.w < 38 - 0.6) && tight.tab.every((t) => t >= 34 - 0.6) && tight.tabs.w < 94 - 1.1, `the column made 258 px wide by hand, less than the bar asks: the tabs, the keys and the gaps give way together, no key narrower than 30 px and no tab than 34, the tabs in their box and no key cut off`, `(${says(tight)}${tight.tabIn ? '' : '; A TAB LEAVES THE TABS\' BOX'})`);
       await page.evaluate(() => document.querySelector('main.app').style.removeProperty('--side-w')); await rest(page);
       await page.evaluate(() => window.orbiflow.setDecompose(false)); await rest(page);
       const off = await bar(page);
-      ok(off.side && !off.dec && off.keys.length === 3 && fits(off) && off.tabIn && off.keys.every((k) => Math.abs(k.w - 38) < 0.6) && Math.abs(off.tabs.w - 94) < 1.1, `${w} by ${h}, the scissors off: the tabs and the three keys are the size they had (94 px, and 38 a key)`, `(${says(off)})`);
+      ok(off.side && !off.dec && off.keys.length === 4 && fits(off) && off.tabIn && own(off) && tabsAs(off, on), `${w} by ${h}, the scissors off: the four keys are at their own size (38 px), and the tabs where they were and as wide`, `(${says(off)})`);
+      // (a print that takes no Time + Color has a key less, and the tabs stand still)
+      await page.evaluate(() => window.orbiflow.setPrint('chain')); await rest(page);
+      await page.evaluate(() => window.orbiflow.setDecompose(true)); await rest(page);
+      const bare = await bar(page);
+      ok(bare.side && bare.dec && bare.keys.length === 4 && fits(bare) && bare.tabIn && own(bare) && tabsAs(bare, on), `${w} by ${h}, under the Chains, which have no Time + Color, the scissors on: four keys at their own size, the ⓘ too, and the tabs where they were and as wide`, `(${says(bare)})`);
       await ctx.close();
     }
     {
       const { ctx, page } = await openBare(phone(1180, 820), CUT);
       await page.evaluate(() => window.orbiflow.setDecompose(true)); await rest(page);
       const on = await bar(page);
-      ok(on.side && on.dec && on.keys.length === 4 && fits(on) && on.keys.every((k) => Math.abs(k.w - 38) < 0.6) && Math.abs(on.tabs.w - 94) < 1.1, 'a tablet on its side, 1180 by 820, the scissors on: its column has room, and nothing in the bar gives way', `(${says(on)})`);
+      ok(on.side && on.dec && on.keys.length === 5 && fits(on) && on.tab.every((t) => t >= 34 - 0.6) && on.keys.every((k) => k.w >= 35 - 0.6), 'a tablet on its side, 1180 by 820, the scissors on: the two tabs and all five keys have room, no key narrower than 35 px', `(${says(on)})`);
+      await page.evaluate(() => window.orbiflow.setDecompose(false)); await rest(page);
+      const off = await bar(page);
+      ok(off.side && !off.dec && off.keys.length === 4 && fits(off) && own(off) && tabsAs(off, on), 'and with the scissors off its four keys are at their own size (38 px), and the tabs stand where they were, as wide', `(${says(off)})`);
       await ctx.close();
     }
   }
@@ -23062,23 +23077,40 @@ section('his notes of Thu 10 Dec 2026, 17:28 to 17:31, and of Fri 11 Dec, 10:15 
   await cdp.detach().catch(() => null);
   await xc.close();
 
-  // ---- Time + Color: a generator under the pointer is its own line, or its own centre, and no more
+  // ---- Time + Color: a generator under the pointer is its own line, or its own centre, and (since his note of Sat 12 Dec
+  // 2026, 21:50: "I also want to highlight all the copies of the generators") that line or centre's copies: nothing is
+  // filled, and no arrow goes from one place to another
   ({ ctx: xc, page: P } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=*632&print=jets', true, true));
   const drawn = () => P.evaluate(() => {
     const c = document.getElementById('tc-over'), o = window.orbiflow.tc().over;
     if (!c || c.hidden || !c.width) return { on: o.on, type: o.type, n: 0, box: null, total: 0 };
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-    let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
-    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[4 * (y * c.width + x) + 3] > 40) { n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    return { on: o.on, type: o.type, n, total: c.width * c.height, box: n ? [x1 - x0 + 1, y1 - y0 + 1] : null, dpr: c.width / c.clientWidth };
+    // (the inked places that hang together, each with its box in px of the page; and the widest square that is inked all
+    // over, which a line or a mark has none of beyond its own width)
+    const W = c.width, H = c.height, k = W / c.clientWidth, on = new Uint8Array(W * H), run = new Uint16Array(W * H), boxes = [];
+    let n = 0, solid = 0;
+    for (let i = 0; i < W * H; i++) if (d[4 * i + 3] > 40) { on[i] = 1; n++; }
+    for (let y = 1; y < H; y++) for (let x = 1; x < W; x++) { const i = y * W + x; if (on[i]) { run[i] = 1 + Math.min(run[i - 1], run[i - W], run[i - W - 1]); if (run[i] > solid) solid = run[i]; } }
+    const seen = new Uint8Array(W * H), todo = [];
+    for (let s = 0; s < W * H; s++) {
+      if (!on[s] || seen[s]) continue;
+      let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; todo.push(s); seen[s] = 1;
+      while (todo.length) {
+        const i = todo.pop(), x = i % W, y = (i - x) / W;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const j = Y * W + X; if (on[j] && !seen[j]) { seen[j] = 1; todo.push(j); } }
+      }
+      boxes.push([(x1 - x0 + 1) / k, (y1 - y0 + 1) / k]);
+    }
+    return { on: o.on, type: o.type, n, total: W * H, solid: solid / k, boxes, copies: o.copies, dpr: k };
   });
-  const openCard = async () => { await P.click('#print-pick'); await waitFrames(P, 3); await P.click('#print-tc'); await waitFrames(P, 6); };
+  const openCard = async () => { await P.click('#print-tc'); await waitFrames(P, 6); };
   await openCard();
   await P.hover('.tc-gen[data-gen="1"] .tc-name'); await waitFrames(P, 6);
   const g1 = await drawn();
-  // (a line three px wide with its halo, from side to side of the picture: under a hundredth of the canvas. The piece
-  // and its copy, filled, were several times that.)
-  ok(g1.on && g1.type === 'mirror' && g1.n > 400 && g1.n < 0.012 * g1.total, 'on ∗632 a mirror under the pointer is drawn as its own line across the picture and nothing else: no piece, no copy, no arrow', `(${g1.n} px of ${g1.total}: ${(100 * g1.n / g1.total).toFixed(2)} in a hundred; ${g1.box ? g1.box.join(' by ') : '-'})`);
+  // (lines three and one and a half px wide with their halos, six and three and a half px in all: where many of them
+  // cross at a corner of order six they ink a square a little larger. The piece and its copy, filled, were 60 px and more.)
+  ok(g1.on && g1.type === 'mirror' && g1.n > 400 && g1.copies && g1.copies.lines >= 5 && g1.solid < 24, 'on ∗632 a mirror under the pointer is drawn as its own line across the picture with its copies, and nothing is filled: no piece, no copy of it, no arrow', `(${g1.copies ? g1.copies.lines : '-'} copies; ${(100 * g1.n / g1.total).toFixed(2)} in a hundred of the canvas; the widest inked square ${g1.solid.toFixed(0)} px)`);
   await P.fill('#custom-in', '333').catch(() => null);
   await P.waitForFunction(() => window.orbiflow.state().sig === '333', null, { timeout: 8000 }).catch(() => null); await waitFrames(P, 4);
   if (!(await P.evaluate(() => window.orbiflow.tc().card.open))) await openCard();
@@ -23086,9 +23118,10 @@ section('his notes of Thu 10 Dec 2026, 17:28 to 17:31, and of Fri 11 Dec, 10:15 
   const g2 = await drawn();
   // (his notes of Fri 11 Dec 2026, 15:37 and 18:26, replaced the dot in a ring by the crystallographic mark of the
   // turn's order with tails that say which way it turns: 37 px across with its halo on 333, where the dot in its ring
-  // was within 34. What this check asks is what he asked on the 10th and still wants: the centre alone, nothing
-  // drawn across the picture. The mark's shape and the way its tails point are checked in the section of those notes.)
-  ok(g2.on && g2.type === 'turn' && g2.n > 100 && !!g2.box && g2.box[0] <= 44 * g2.dpr && g2.box[1] <= 44 * g2.dpr, 'on 333 a rotation under the pointer is drawn as its centre alone: the mark of its order with its tails, all of it within 44 px', `(${g2.n} px, in a box of ${g2.box ? g2.box.map((v) => Math.round(v / g2.dpr)).join(' by ') : '-'} px)`);
+  // was within 34. What this check asks is what he asked on the 10th and still wants: the centres alone, its own and
+  // since the 12th its copies', nothing drawn across the picture. The mark's shape and the way its tails point are
+  // checked in the section of those notes.)
+  ok(g2.on && g2.type === 'turn' && g2.n > 100 && g2.copies && g2.copies.marks >= 4 && g2.boxes.length === 1 + g2.copies.marks && g2.boxes.every((q) => q[0] <= 44 && q[1] <= 44), 'on 333 a rotation under the pointer is drawn as its centre and its copies\' centres alone: the mark of its order with its tails, each of them within 44 px', `(${g2.boxes.length} marks, the largest ${Math.round(Math.max(...g2.boxes.flat()))} px across; ${g2.copies ? g2.copies.marks : '-'} copies)`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 16);
@@ -23166,16 +23199,16 @@ section('his notes of Fri 11 Dec 2026, 11:36 to 11:47 ("in the Time and Color se
   await P.click('#print-pick'); await waitFrames(P, 3);
   const ico = await P.evaluate(() => {
     const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return { w: r.width, h: r.height, seen: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' }; };
-    const tc = document.getElementById('print-tc'), lab = tc.querySelector('.print-tc-lab'), vl = document.querySelector('.print-visc-lab'), vw = vl.querySelector('.jsr');
+    const tc = document.getElementById('print-tc'), vl = document.querySelector('.print-visc-lab'), vw = vl.querySelector('.jsr');
     // (the words a reader of the page sees in the two rows: what is left of their text when the words kept for a reader of the screen are taken out)
     const seenText = (el) => { const c = el.cloneNode(true); for (const x of c.querySelectorAll('.jsr, [aria-hidden="true"]')) x.remove(); return c.textContent.replace(/\s+/g, ' ').trim(); };
-    return { tcIcons: [...tc.querySelectorAll('.print-tc-ico svg')].map(box), tcWord: box(lab), tcText: lab.textContent, tcSeen: seenText(tc), tcName: tc.getAttribute('aria-label') || tc.title,
+    return { tcIcons: [...tc.querySelectorAll('svg')].map(box), tcSeen: seenText(tc), tcName: tc.getAttribute('aria-label'), tcTitle: tc.title,
       viIcon: box(vl.querySelector('svg')), viWord: box(vw), viText: vw.textContent, viSeen: seenText(vl), viTitle: vl.title, range: document.getElementById('visc-range').getAttribute('aria-label'), row: box(tc), line: box(document.getElementById('print-visc')) };
   });
-  ok(ico.tcIcons.length === 3 && ico.tcIcons[0].seen && ico.tcIcons[0].w >= 16 && ico.tcIcons[2].seen && ico.tcIcons[2].w >= 16 && ico.tcWord.w <= 1.5 && ico.tcWord.h <= 1.5 && ico.tcText === 'Time + Color' && ico.tcSeen === '' && /Time \+ Color/.test(ico.tcName || '')
+  ok(ico.tcIcons.length === 1 && ico.tcIcons[0].seen && ico.tcIcons[0].w >= 16 && ico.tcSeen === '' && ico.tcName === 'Time + Color' && ico.tcTitle === 'Time + Color'
       && ico.viIcon.seen && ico.viIcon.w >= 16 && ico.viWord.w <= 1.5 && ico.viText === 'Viscosity' && ico.viSeen === '' && ico.viTitle === 'Viscosity' && /viscosity/i.test(ico.range || ''),
-    'in the list of prints of the Jets a clock and three colours stand where the words Time + Color stood, and a drop where Viscosity stood: no word is in sight in either row, and each is still said to a reader of the screen and in the row\'s title',
-    `(Time + Color: ${ico.tcIcons.length} drawings of ${ico.tcIcons[0] ? Math.round(ico.tcIcons[0].w) : '?'} px, its words ${ico.tcWord.w} by ${ico.tcWord.h} px, in sight "${ico.tcSeen}"; Viscosity: a drawing of ${Math.round(ico.viIcon.w)} px, in sight "${ico.viSeen}", titled "${ico.viTitle}")`);
+    'in the Jets one drawing stands for the words Time + Color ("use a single icon", his note of Sat 12 Dec), and in the list of prints a drop where Viscosity stood: neither word is in sight, and each is still said to a reader of the screen and in a title',
+    `(Time + Color: ${ico.tcIcons.length} drawing of ${ico.tcIcons[0] ? Math.round(ico.tcIcons[0].w) : '?'} px, in sight "${ico.tcSeen}", named "${ico.tcName}"; Viscosity: a drawing of ${Math.round(ico.viIcon.w)} px, in sight "${ico.viSeen}", titled "${ico.viTitle}")`);
 
   const slide = async (val) => { await P.evaluate((val) => { const r = document.getElementById('visc-range'); r.value = String(val); r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); }, val); await waitFrames(P, 4); };
   await slide(0.5);
@@ -23195,7 +23228,7 @@ section('his notes of Fri 11 Dec 2026, 11:36 to 11:47 ("in the Time and Color se
   const at = (pg, val) => pg.evaluate((val) => { const r = document.querySelector(`#tc-pop .tc-chip[data-act="m"][data-val="${val}"]`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, val);
   const WHY = /^No offsets in (halves|thirds|quarters|fifths|sixths|eighths|twelfths) of the period on this surface$/;
   const cardH = (pg) => pg.evaluate(() => document.getElementById('tc-pop').getBoundingClientRect().height);
-  const openCard = async () => { if (!(await P.evaluate(() => !document.getElementById('print-menu').hidden))) { await P.click('#print-pick'); await waitFrames(P, 3); } await P.click('#print-tc'); await waitFrames(P, 8); };
+  const openCard = async () => { await P.click('#print-tc'); await waitFrames(P, 8); };
   const to = async (sig) => { await P.fill('#custom-in', sig); await P.waitForFunction((s) => window.orbiflow.state().sig.replace(/∗/g, '*') === s, sig, { timeout: 8000 }).catch(() => null); await rest(P); await P.waitForFunction(() => !window.orbiflow.tc().info.wait, null, { timeout: 8000 }).catch(() => null); await waitFrames(P, 6); };
   await to('*632'); await openCard();
   const m632 = await counts('m');
@@ -23240,7 +23273,6 @@ section('his notes of Fri 11 Dec 2026, 11:36 to 11:47 ("in the Time and Color se
     const { ctx, page: T } = await openBare(phone, 'k=*632&print=jets');
     await rest(T);
     await T.waitForFunction(() => !window.orbiflow.tc().info.wait, null, { timeout: 8000 }).catch(() => null);
-    await T.tap('#print-pick'); await waitFrames(T, 3);
     await T.tap('#print-tc'); await waitFrames(T, 8);
     const t0 = await counts('m', T), th0 = await cardH(T);
     await hear(T);
@@ -23491,7 +23523,6 @@ section('his notes of Fri 11 Dec 2026, 15:37 and 18:26 ("use the crystallographi
   for (const [sig, orders] of [['442', [4, 4]], ['632', [6, 3]], ['333', [3, 3]], ['2222', [2, 2, 2]], ['4*2', [0, 4]], ['3333', [3, 3, 3]], ['432', [4, 3]], ['4.', [4]], ['o', [0, 0]]]) {
     const { ctx, page } = await openBare(ipad, `k=${sig}&print=jets`);
     await page.waitForFunction(() => { const fl = window.orbiflow.fluid(); return fl && fl.ready; }, null, { timeout: 20000 }).catch(() => null);
-    await page.click('#print-pick'); await waitFrames(page, 3);
     await page.click('#print-tc'); await waitFrames(page, 8);
     const rows = await rowsOf(page);
     all.push({ sig, orders, rows });
@@ -23813,7 +23844,7 @@ section('his note of Sat 12 Dec 2026, 18:15: Pencil and mouse hover in Time + Co
     const opts = contextOf(pickDevices(device)[0]);
     const { ctx, page: P } = await openBare(opts, view.replace('print=clocks', 'print=' + print));
     const press = (sel) => opts.hasTouch ? P.tap(sel) : P.click(sel);
-    await press('#print-pick'); await press('#print-tc');
+    await press('#print-tc');
     await P.waitForSelector('.tc-gen');
     const cdp = await ctx.newCDPSession(P);
     const move = async (kind, selector) => {
@@ -23872,6 +23903,362 @@ section('his note of Sat 12 Dec 2026, 18:15: Pencil and mouse hover in Time + Co
   ok(errors.length === err0, 'no error on the page during hover', errors.slice(err0, err0 + 3).join(' | '));
 }, 6);
 
+// ---- his notes of the evening of Sat 12 Dec 2026, 19:50 and 21:31 to 22:00, from the iPad and the laptop: Time + Color
+// (its key, its card, what it highlights, a stopped picture, the Scrolls, a stroke under colours alone) and the sliders
+// (two fingers over any of them; the way of a zip). Each is checked over the list its case belongs to.
+
+/** The picture as it is on the screen, kept in the page under `name`; and the share of it in which two such stills differ. */
+const still = async (page, name, sel = '#stage2') => {
+  const b64 = (await page.locator(sel).screenshot()).toString('base64');
+  await page.evaluate(async ([b64, name]) => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+    const c = document.createElement('canvas'); c.width = 300; c.height = Math.max(1, Math.round((300 * img.height) / img.width));
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+    (window.__stills = window.__stills || {})[name] = g.getImageData(0, 0, c.width, c.height).data;
+  }, [b64, name]);
+};
+const stillsApart = (page, a, b) => page.evaluate(([a, b]) => {
+  const A = window.__stills[a], B = window.__stills[b];
+  if (!A || !B || A.length !== B.length) return 1;
+  let n = 0;
+  for (let i = 0; i < A.length; i += 4) if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 36) n++;
+  return n / (A.length / 4);
+}, [a, b]);
+
+section('his note of Sat 12 Dec 2026, 21:31 ("it should show up, as another button. maybe show up to the left of the layer and use a single icon"): the key of Time + Color stands in the bar, at the left of the key of the prints, under every print that takes an assignment and under no other, at each of his screens; its card lies over none of the bar\'s keys where the window is wide, and the key shuts it again', async () => {
+  const err0 = errors.length, { takesTc } = await import(path.join(here, '..', 'src', 'motifs.js'));
+  const look = (pg) => pg.evaluate(() => {
+    const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+    const up = (e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+    const top = (e) => { const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === e || e.contains(h)); };
+    const k = document.getElementById('print-tc'), p = document.getElementById('print-pick'), pop = document.getElementById('tc-pop');
+    const keys = [...document.querySelectorAll('.win-bar .btn-icon')].filter(up), all = [...document.querySelectorAll('.win-bar .tab, .win-bar .btn-icon')].filter(up), open = !pop.hidden, q = box(pop);
+    return { print: window.orbiflow.state().print, there: up(k), hit: up(k) && top(k), key: box(k), pick: box(p), next: keys[keys.indexOf(k) + 1] === p, drawings: k.querySelectorAll('svg').length, words: k.textContent.trim(), name: k.getAttribute('aria-label') || '', title: k.title,
+      over: document.documentElement.scrollWidth - window.innerWidth, open, said: k.getAttribute('aria-expanded'), inside: q.l >= 0 && q.t >= 0 && q.r <= innerWidth + 0.5 && q.b <= innerHeight + 0.5, pop: q,
+      covered: open ? all.filter((e) => { const a = box(e); return a.l < q.r && a.r > q.l && a.t < q.b && a.b > q.t; }).map((e) => e.id || 'tab') : [], wide: innerWidth > 700 };
+  });
+  const bad = [], cards = [], places = [];
+  let stood = 0, gone = 0, opened = 0;
+  for (const device of pickDevices('all')) {
+    const { ctx, page: P } = await openBare(contextOf(device), 'k=*632&print=jets');
+    await rest(P);
+    const prints = await P.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((b) => b.dataset.print));
+    for (const pr of prints) {
+      await P.evaluate((k) => window.orbiflow.setPrint(k), pr); await waitFrames(P, 3);
+      const g = await look(P), timed = pr !== 'scrolls';
+      const well = takesTc(pr)
+        ? g.there && g.hit && g.next && g.drawings === 1 && g.words === '' && g.name === (timed ? 'Time + Color' : 'Color') && g.title === g.name && Math.abs(g.key.t - g.pick.t) < 0.6 && Math.abs(g.key.h - g.pick.h) < 0.6 && g.key.w >= 37.5 && g.pick.l - g.key.r >= -0.5 && g.pick.l - g.key.r < 12
+        : !g.there;
+      if (!well || g.over > 0) bad.push(`${device.id} ${pr}: ${g.there ? `there, reached ${g.hit}, next to the prints' key ${g.next}, ${g.drawings} drawings, "${g.words}", named "${g.name}", ${Math.round(g.key.w)} by ${Math.round(g.key.h)} px, ${(g.pick.l - g.key.r).toFixed(1)} px from it` : 'not there'}${g.over > 0 ? `, the page ${g.over} px too wide` : ''}`);
+      if (takesTc(pr)) stood++; else gone++;
+      if (!takesTc(pr)) continue;
+      // (its card, by the key: whole in the window, over no key of the bar where the window is wide; shut by the key, or by its cross where the sheet of a phone lies over the bar)
+      await P.click('#print-tc'); await waitFrames(P, 4);
+      const c = await look(P);
+      await P.click(c.covered.includes('print-tc') ? '#tc-close' : '#print-tc'); await waitFrames(P, 4);
+      const d = await look(P);
+      opened++;
+      if (!(c.open && c.said === 'true' && c.inside && (!c.wide || c.covered.length === 0) && !d.open && d.said === 'false')) cards.push(`${device.id} ${pr}: open ${c.open}, inside ${c.inside}, over ${c.covered.join(' ') || 'no key'} (${Math.round(c.pop.l)}, ${Math.round(c.pop.t)} to ${Math.round(c.pop.r)}, ${Math.round(c.pop.b)}); then open ${d.open}`);
+      if (pr === 'jets') places.push(`${device.id} ${Math.round(c.pop.l)},${Math.round(c.pop.t)}`);
+    }
+    await ctx.close();
+  }
+  ok(bad.length === 0 && stood >= 27 && gone >= 36, 'under the Jets, the Clocks and the Scrolls one drawing with no words stands at the left of the key of the prints, next to it and as large, under the finger and inside the window; under the other prints there is none; on the laptop, the iPad and both phones, in their own windows and in Spacesheep\'s frame',
+    bad.length ? bad.slice(0, 6).join('; ') : `(${stood} views with it, ${gone} without)`);
+  ok(cards.length === 0 && opened >= 27, 'a press on it opens the card, whole in the window, and where the window is wide over none of the bar\'s keys; a second press shuts it (on a phone, where the sheet may lie over the bar, its cross)',
+    cards.length ? cards.slice(0, 6).join('; ') : `(${opened} times; the card's corner under the Jets: ${places.join('; ')})`);
+  // (the Surface has no such key, and the card goes with the pattern it is about)
+  {
+    const { ctx, page: P } = await openBare(contextOf(pickDevices('pixel-10')[0]), 'k=*632&print=clocks');
+    await rest(P);
+    await P.evaluate(() => window.orbiflow.tcCard('time')); await waitFrames(P, 4);
+    const a = await look(P);
+    await mainTab(P, 'surface'); await rest(P);
+    const b = await look(P);
+    await mainTab(P, 'pattern'); await rest(P);
+    const c = await look(P);
+    ok(a.open && !b.open && !b.there && !c.open && c.there, 'with the Surface in front on a phone there is neither the key nor the card; back on the Pattern the key is there again', `(the card open ${a.open}, then ${b.open}; the key ${b.there}, then ${c.there})`);
+    await ctx.close();
+  }
+  ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 3).join(' | '));
+}, 12);
+
+section('his note of Sat 12 Dec 2026, 21:53 ("if I change the generator offsets under time and color, it doesn\'t actually update them ... it needs to happen when my animation is stopped"): a stopped picture takes an offset at once and stands still again, in every print that takes one, on every kind of surface', async () => {
+  const err0 = errors.length, bad = [], said = [];
+  const iPad = { ...contextOf(pickDevices('ipad-chrome')[0]), deviceScaleFactor: 1 };
+  // [his view first; then each print with each half on a surface of each kind]
+  const cases = [
+    ['k=432&chart=lambert&print=clocks&marks=0', 'time'], ['k=432&chart=lambert&print=clocks&marks=0', 'col'],
+    ['k=442&print=jets', 'time'], ['k=*632&print=jets', 'col'], ['k=332&print=jets', 'time'], ['k=x&print=jets', 'col'], ['k=*2223&print=jets', 'col'], ['k=2223&print=jets', 'time'],
+    ['k=3333&print=clocks', 'time'], ['k=*3.&print=clocks', 'time'], ['k=*ii&print=clocks', 'col'], ['k=4*2&print=scrolls', 'col'], ['k=332&print=scrolls&chart=lambert', 'col'],
+  ];
+  for (const [view, act] of cases) {
+    const { ctx, page: P } = await openBare(iPad, view + '&paused=1');
+    await rest(P);
+    await P.waitForFunction(() => !window.orbiflow.tc().info.wait, null, { timeout: 15000 }).catch(() => null);
+    await P.waitForTimeout(900);
+    await P.evaluate((t) => window.orbiflow.tcCard(t), act === 'time' ? 'time' : 'color'); await waitFrames(P, 6);
+    const off = async () => { await P.mouse.move(3, 3); await P.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }); await waitFrames(P, 4); };   // (no generator is lit over the picture)
+    await off(); await still(P, 'a'); await P.waitForTimeout(300); await still(P, 'a2');
+    const key = await P.evaluate((act) => { const b = [...document.querySelectorAll(`#tc-pop [data-act="${act}"]`)].find((b) => !b.disabled && b.getAttribute('aria-checked') !== 'true' && b.dataset.val !== '0'); return b ? `#tc-pop [data-act="${act}"][data-gen="${b.dataset.gen}"][data-val="${b.dataset.val}"]` : null; }, act);
+    if (!key) { bad.push(`${view} ${act}: nothing to press`); await ctx.close(); continue; }
+    await P.click(key); await off(); await P.waitForTimeout(700); await still(P, 'b'); await P.waitForTimeout(400); await still(P, 'b2');
+    const r = { was: await stillsApart(P, 'a', 'a2'), change: await stillsApart(P, 'a', 'b'), then: await stillsApart(P, 'b', 'b2'), ...(await P.evaluate(() => ({ text: window.orbiflow.tc().text, problem: window.orbiflow.tc().info.problem || '', paused: window.orbiflow.state().printPaused, print: window.orbiflow.state().print }))) };
+    const line = `${view.replace(/&marks=0/, '')} ${r.text}: ${(100 * r.change).toFixed(1)} in a hundred`;
+    said.push(line);
+    if (!(r.text !== '' && !r.problem && (r.paused || r.print === 'scrolls') && r.was < 0.002 && r.change > 0.01 && r.then < 0.002)) bad.push(`${line} changed (before the press ${(100 * r.was).toFixed(2)}, after it ${(100 * r.then).toFixed(2)}; stopped ${r.paused}; "${r.problem}")`);
+    await ctx.close();
+  }
+  ok(bad.length === 0 && said.length === cases.length, 'stopped, the Clocks, the Jets and the Scrolls show an offset the moment it is pressed, in time and in colour, on the plane, the sphere, the hyperbolic plane, a rosette and a frieze, and then stand still again', bad.length ? bad.slice(0, 5).join('; ') : `(how much of the picture changed: ${said.join('; ')})`);
+  ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 3).join(' | '));
+}, 10);
+
+section('his notes of Sat 12 Dec 2026, 21:50 ("I also want to highlight all the copies of the generators") and 21:55 ("I just selected star three dot ... there\'s no mirrors being highlighted ... rosettes also need the generator highlighting implemented"): a generator under the pointer is lit with every copy of it in the picture, on every kind of surface', async () => {
+  const err0 = errors.length;
+  const desk = { ...contextOf(pickDevices('laptop')[0]), deviceScaleFactor: 1 };
+  const { EUCLID_FRIEZES, EUCLID_WALLPAPERS } = await import(path.join(here, '..', 'src', 'euclidean.js'));
+  /** Each row of the card with the pointer on it: what is drawn. */
+  const rows = async (hash) => {
+    const { ctx, page: P } = await openBare(desk, hash);
+    await rest(P);
+    await P.waitForFunction(() => !window.orbiflow.tc().info.wait, null, { timeout: 15000 }).catch(() => null);
+    await P.evaluate(() => window.orbiflow.tcCard('color')); await waitFrames(P, 8);
+    const out = [], n = await P.locator('#tc-pop .tc-gen').count();
+    for (let i = 0; i < n; i++) {
+      await P.hover(`#tc-pop .tc-gen[data-gen="${i}"] .tc-what`); await waitFrames(P, 5);
+      out.push(await P.evaluate((i) => {
+        const t = window.orbiflow.tc(), o = t.over, c = document.getElementById('tc-over'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let ink = 0;
+        for (let j = 3; j < d.length; j += 4) if (d[j] > 40) ink++;
+        const k = o.copies || {};
+        return { what: t.card.gens[i].what, on: o.on, ink, copies: (k.lines || 0) + (k.marks || 0) + (k.ways || 0) + (k.horos || 0), lines: k.lines || 0, marks: k.marks || 0 };
+      }, i));
+    }
+    await ctx.close();
+    return out;
+  };
+  const said = (r) => r.map((x) => `${x.what} ${x.copies}`).join(', ');
+
+  // ---- his two views
+  const his = await rows('k=332&chart=lambert&print=clocks&marks=0&tc=t3.1.2&v=-0.1875718_0.0362422_-0.0813594_0.9782045&paused=1');
+  ok(his.length === 2 && his.every((r) => r.on && r.what === '3-fold rotation' && r.marks === 3), 'on his 332, a third of a turn is lit with its three others: the four corners of the tetrahedron that the one generator turns about, and the four faces of the other', `(${said(his)})`);
+  const star = await rows('k=*3.&print=clocks&marks=0');
+  ok(star.length === 2 && star.every((r) => r.on && r.what === 'mirror' && r.lines === 2 && r.ink > 800), 'on ∗3• with the marks hidden, the mirror under the pointer is lit, and the two others with it', `(${said(star)}; ${star.map((r) => r.ink).join(' and ')} px of ink)`);
+
+  // ---- how many there are is known for the mirrors of a rosette and of the sphere: all of them cross the picture
+  // (∗n•: n mirrors, of one kind if n is odd and of two if it is even; ∗332: six of one kind; ∗432: three and six; ∗532:
+  //  fifteen of one kind; ∗22n: the n upright ones as a rosette's, and the level one alone)
+  const known = [['*2.', [0, 0]], ['*4.', [1, 1]], ['*5.', [4, 4]], ['*6.', [2, 2]], ['*332', [5, 5, 5]], ['*432', [2, 5, 5]], ['*532', [14, 14, 14]], ['*223', [0, 2, 2]], ['*224', [0, 1, 1]]];
+  const wrong = [], told = [];
+  for (const [sig, want] of known) {
+    const r = await rows(`k=${sig}&print=clocks&marks=0`), got = r.map((x) => x.lines).sort((a, b) => a - b);
+    told.push(`${sig}: ${got.join(' ')}`);
+    if (!(r.every((x) => x.on && x.ink > 300) && got.join() === want.join())) wrong.push(`${sig}: ${got.join(' ')} other mirrors, not ${want.join(' ')}`);
+  }
+  ok(wrong.length === 0, 'the mirrors lit with one mirror are as many as the group has of its kind: on ∗2•, ∗4•, ∗5•, ∗6•, ∗332, ∗432, ∗532, ∗223 and ∗224', wrong.length ? wrong.join('; ') : `(${told.join('; ')})`);
+
+  // ---- every frieze and every wallpaper group, and some of the hyperbolic plane: every generator is lit, with copies of
+  // it wherever the picture has any (one mirror or glide along a frieze is the only one of its kind)
+  const dark = [], alone = [], seen = [];
+  for (const sig of EUCLID_FRIEZES.concat(EUCLID_WALLPAPERS, ['2222'], ['3333', '2223', '*237', '*23i', '3*4', 'oo'])) {
+    const r = await rows(`k=${sig}&print=${sig.length % 2 ? 'clocks' : 'scrolls'}&marks=0`);
+    seen.push(sig);
+    if (!(r.length >= 1 && r.every((x) => x.on && x.ink > 60))) dark.push(`${sig}: ${said(r)}`);
+    const single = { '*22i': 1, 'i*': 1, ix: 1 }[sig] || 0, lone = r.filter((x) => x.copies === 0).length;
+    if (lone !== single) alone.push(`${sig}: ${lone} with no copy, not ${single} (${said(r)})`);
+  }
+  ok(dark.length === 0 && seen.length === 30, 'every generator of the seven friezes, the seventeen groups of the plane and six of the hyperbolic plane is lit over the picture', dark.length ? dark.join('; ') : `(${seen.length} surfaces)`);
+  ok(alone.length === 0, 'and has copies of itself lit with it, but for the mirror along ∗22∞ and ∞∗ and the glide of ∞×, which are the only ones of their kind', alone.slice(0, 6).join('; '));
+  ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 3).join(' | '));
+}, 14);
+
+section('his note of Sat 12 Dec 2026, 21:40, on × with one colour step ("I\'m just seeing one swipe going after another. but I ... didn\'t introduce any time symmetry, I only introduced the color symmetry"): under colours alone a stroke of the pencil is laid once, with its copies in the other colours at once, and nothing comes round', async () => {
+  const err0 = errors.length, bad = [], said = [];
+  const ipad = contextOf(pickDevices('ipad-chrome')[0]);
+  // (the card is worked as he worked it: it writes a count of parts of the period beside the colours, and no offset in time)
+  for (const [view, act] of [['k=x&print=jets&z=0.883', 1], ['k=*532&print=jets', 1], ['k=332&print=jets', 1], ['k=*632&print=jets', 1], ['k=333&print=jets', 1], ['k=*2223&print=jets', 1], ['k=x&print=jets&tc=t2.1', 0]]) {
+    const { ctx, page: P } = await openBare(ipad, view);
+    await P.waitForFunction(() => { const f = window.orbiflow.fluid(), j = window.orbiflow.jets(); return f && f.ready && j && j.on && !window.orbiflow.tc().info.wait; }, null, { timeout: 20000 }).catch(() => null);
+    await rest(P);
+    if (act) {
+      await P.click('#print-tc'); await waitFrames(P, 4); await P.click('#tc-tab-color'); await waitFrames(P, 4);
+      const key = await P.evaluate(() => { const b = [...document.querySelectorAll('#tc-pop [data-act="col"]')].find((b) => !b.disabled && b.dataset.val === '1'); return b ? `#tc-pop [data-act="col"][data-gen="${b.dataset.gen}"][data-val="1"]` : null; });
+      if (key) await P.click(key);
+      await P.waitForFunction(() => window.orbiflow.tc().index > 1, null, { timeout: 8000 }).catch(() => null);
+      await P.click('#tc-close'); await waitFrames(P, 4);
+    }
+    await inkTo(P, 'draw');
+    const say = () => P.evaluate(() => { const e = window.orbiflow.fluid().echoes; return { splats: window.orbiflow.painted().splats, laid: e.laid, going: e.going, waiting: e.waiting, rounds: e.rounds, clock: window.orbiflow.jets().clock, text: window.orbiflow.tc().text, kinds: window.orbiflow.tc().index }; });
+    const b = await P.locator('#stage2').boundingBox(), x = b.x + 0.4 * b.width, y = b.y + 0.45 * b.height, s0 = await say();
+    await P.mouse.move(x, y); await P.mouse.down();
+    for (let i = 1; i <= 12; i++) { await P.mouse.move(x + i * 10, y + i * 4); await P.waitForTimeout(16); }
+    await P.mouse.up(); await waitFrames(P, 4);
+    const s1 = await say(), n = s1.splats - s0.splats;
+    await P.evaluate((k) => window.orbiflow.jetsStep(k), 400); await waitFrames(P, 3);              // (more than a period of 6 s on)
+    const s2 = await say(), line = `${view} ${s1.text}: ${n} by the hand, ${s1.laid - s0.laid} copies at once, ${s2.laid - s0.laid} after ${(s2.clock - s1.clock).toFixed(1)} s, going round ${s1.going}, returns ${s2.rounds}`;
+    said.push(line);
+    const once = s1.laid - s0.laid === (s1.kinds - 1) * n && s1.going === 0 && s1.waiting === 0 && s2.laid === s1.laid && s2.rounds === 0;
+    if (!(n >= 8 && s1.kinds > 1 && s2.clock - s1.clock > 6 && (act ? once : s1.going === 2 * n && s2.rounds > 0))) bad.push(line);
+    await ctx.close();
+  }
+  ok(bad.length === 0 && said.length === 7, 'with a colour step set by the card on ×, ∗532, 332, ∗632, 333 and ∗2223 the stroke and its copies in the other colours are laid at once, and more than a period later nothing has been laid again; with an offset in time on × it does come round', bad.length ? bad.join('; ') : `(${said.join('; ')})`);
+  ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 3).join(' | '));
+}, 8);
+
+section('his note of Sat 12 Dec 2026, 22:00 ("the scrolls view should have the color offset editor, just like I have in Clockwork ... a single scroll, without animation, and it should support the color rings"): the Scrolls take the colours of Time + Color, and no time', async () => {
+  const err0 = errors.length, bad = [], said = [];
+  const desk = { ...contextOf(pickDevices('laptop')[0]), deviceScaleFactor: 1 };
+  for (const [sig, chart] of [['442', ''], ['*632', ''], ['332', 'lambert'], ['*532', ''], ['3333', ''], ['*23i', ''], ['*3.', ''], ['*8.', ''], ['ii', ''], ['2*i', 'ring']]) {
+    const { ctx, page: P } = await openBare(desk, `k=${sig}&print=scrolls&marks=0${chart ? '&chart=' + chart : ''}`);
+    await rest(P);
+    const say = () => P.evaluate(() => { const c = window.orbiflow.clocks(), t = window.orbiflow.tc(), s = window.orbiflow.state(); return { print: s.print, drawn: c.drawn, at: c.at.map((q) => [q.x, q.y, q.px]), inks: new Set(c.classes.map((k) => k.colour)).size, full: c.classes.every((k) => k.phase === 0.5), text: t.text, problem: t.info.problem || '', tabs: [...document.querySelectorAll('#tc-pop [role="tab"]')].map((b) => b.textContent.trim()).join(' '), name: document.getElementById('print-tc').getAttribute('aria-label'), link: (s.address.match(/tc=([^&]*)/) || [])[1] || '' }; });
+    const a = await say();
+    await P.click('#print-tc'); await waitFrames(P, 6);
+    const b = await say();
+    const key = await P.evaluate(() => { const b = [...document.querySelectorAll('#tc-pop [data-act="col"]')].find((b) => !b.disabled && b.dataset.val === '1'); return b ? `#tc-pop [data-act="col"][data-gen="${b.dataset.gen}"][data-val="1"]` : null; });
+    if (key) await P.click(key);
+    await waitFrames(P, 8);
+    const c = await say();
+    await P.mouse.move(3, 3); await P.evaluate(() => document.activeElement && document.activeElement.blur()); await waitFrames(P, 4);
+    await still(P, 'a'); await P.waitForTimeout(500); await still(P, 'b');
+    const drift = await stillsApart(P, 'a', 'b'), stayed = a.at.filter((q) => q[2] > 6).every((q) => c.at.some((r) => Math.hypot(q[0] - r[0], q[1] - r[1]) < 0.5)), n = Number((/^c(\d+)/.exec(c.text) || [])[1] || 0), line = `${sig}${chart ? ' ' + chart : ''}: ${c.text}, ${c.inks} inks on ${c.drawn} scrolls`;
+    said.push(line);
+    if (!(b.tabs === 'Color' && a.inks === 1 && a.name === 'Color' && n >= 2 && c.inks === n && c.full && stayed && c.drawn === a.drawn && !c.problem && c.link === c.text && c.name === `Color: ${n} colors` && drift === 0)) bad.push(`${line}; tabs "${b.tabs}", named "${c.name}", full ${c.full}, where they were ${stayed}, address "${c.link}", "${c.problem}", drift ${(100 * drift).toFixed(2)}`);
+    await ctx.close();
+  }
+  ok(bad.length === 0 && said.length === 10, 'under the Scrolls the card has the one tab Color; +1 for a generator colours the scrolls, each still full and where it stood, with nothing moving, on the plane, the sphere, the hyperbolic plane (a cusp too), two rosettes and two friezes; the address says the colouring', bad.length ? bad.slice(0, 4).join('; ') : `(${said.join('; ')})`);
+  ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 3).join(' | '));
+}, 8);
+
+section('his note of Sat 12 Dec 2026, 21:35, in the cut view of × ("the scroll bar doesn\'t work ... it only lets me select the first or the last one ... I can\'t scroll using my pencil"): the rail of Zip it up goes anywhere on the way of a zip, under a pencil, a finger and the keyboard, and the address keeps the place', async () => {
+  const err0 = errors.length, ipad = contextOf(pickDevices('ipad-chrome')[0]);
+  const zs = (pg) => pg.evaluate(() => { const z = window.orbiflow.zip.state(); return { pos: z.pos, part: z.part, held: z.held, busy: z.busy, steps: z.steps, value: Number(document.getElementById('zip-range').value), address: window.orbiflow.state().address }; });
+  const ready = (pg) => pg.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }, null, { timeout: 60000 }).catch(() => null);
+  const lands = (pg) => pg.waitForFunction(() => !window.orbiflow.zip.state().busy, null, { timeout: 30000 }).catch(() => null);
+  const railOf = (pg) => pg.evaluate(() => { const r = document.getElementById('zip-scrub').getBoundingClientRect(), t = parseFloat(getComputedStyle(document.getElementById('zip-scrub')).getPropertyValue('--thumb')) || 22; return { l: r.left + t / 2, w: r.width - t, y: r.top + r.height / 2 }; });
+  /** A pencil, as Chrome's own events. */
+  const penOf = async (ctx, pg) => { const c = await ctx.newCDPSession(pg), send = (type, x, y, buttons) => c.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1, pointerType: 'pen', force: 0.5 }); return { down: (x, y) => send('mousePressed', x, y, 1), move: (x, y) => send('mouseMoved', x, y, 1), up: (x, y) => send('mouseReleased', x, y, 0) }; };
+  const bad = [], said = [];
+  // (×: one step, the case he met, whose rail had two places; o33 and 2*: pieces and zips; o2: many steps)
+  for (const [view, stops] of [['k=x&chart=projdisc&print=clocks&marks=0&tc=c2.1&tab=surface&zip=0', [0.2, 0.5, 0.8, 0.35]], ['k=o33&tab=surface&zip=0', [0.11, 0.37, 0.62, 0.9, 0.45]], ['k=2*&tab=surface&zip=0', [0.3, 0.7]], ['k=o2&tab=surface&zip=0', [0.21, 0.55, 0.81]]]) {
+    const { ctx, page: P } = await openBare(ipad, view);
+    await ready(P); await rest(P);
+    const r = await railOf(P), pen = await penOf(ctx, P), z0 = await zs(P), places = [], far = [];
+    await still(P, 's0', '#stage3');
+    await pen.down(r.l + 2, r.y);
+    let at = 0, k = 0;
+    for (const f of stops) {
+      for (let i = 1; i <= 6; i++) { await pen.move(r.l + r.w * (at + ((f - at) * i) / 6), r.y); await waitFrames(P, 1); }
+      at = f; await waitFrames(P, 10);
+      const z = await zs(P); await still(P, 's' + (++k), '#stage3');
+      places.push(z.pos); far.push(await stillsApart(P, 's' + (k - 1), 's' + k));
+    }
+    const held = await zs(P);
+    await pen.up(r.l + r.w * at, r.y); await waitFrames(P, 4); await P.waitForTimeout(400);
+    const let0 = await zs(P);
+    // (opened again at its address: the same place, and the same picture)
+    await still(P, 'left', '#stage3');
+    const want = let0.address;
+    await P.goto(P.url().split('#')[0] + '#' + want.replace(/^#/, '')); await P.reload(); await ready(P); await rest(P); await waitFrames(P, 6);
+    const again = await zs(P);
+    const n = z0.steps, line = `${/k=([^&]*)/.exec(view)[1]} of ${n}: ${places.map((v) => v.toFixed(2)).join(', ')}`;
+    said.push(line);
+    // (a whole step is held for five px either way, so a place may be that far from where the thumb is)
+    const near = places.every((v, i) => Math.abs(v - stops[i] * n) <= (12 / r.w) * n + 0.02 && Math.abs(v - Math.round(v)) > 0.005);
+    if (!(z0.pos === 0 && near && far.every((d) => d > 0.0008) && held.held && !let0.held && let0.pos === held.pos && Math.abs(again.pos - let0.pos) < 0.002)) bad.push(`${line} for ${stops.map((f) => (f * n).toFixed(2)).join(', ')}; the picture changed by ${far.map((d) => (100 * d).toFixed(2)).join(', ')} in a hundred; held ${held.held}, let go at ${let0.pos}, opened again at ${again.pos}`);
+    await ctx.close();
+  }
+  ok(bad.length === 0 && said.length === 4, 'under the pencil the rail of Zip it up stops where the pencil does, between two steps as well as on one, with the picture on its way there; let go it stays, and its address opens at the same place: × (one step), o33, 2∗ and o2', bad.length ? bad.join('; ') : `(${said.join('; ')})`);
+
+  // ---- a step that plays is taken over by the hand where it is, and the keys go on from there
+  {
+    const { ctx, page: P } = await openBare(ipad, 'k=x&print=clocks&marks=0&tab=surface&zip=0');
+    await ready(P); await rest(P);
+    const r = await railOf(P), pen = await penOf(ctx, P);
+    await P.click('#zip-next');
+    await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.busy && z.part > 0.25; }, null, { timeout: 15000 }).catch(() => null);
+    const thumb = await P.evaluate(() => Number(document.getElementById('zip-range').value));
+    await pen.down(r.l + r.w * thumb, r.y); await waitFrames(P, 3);
+    const a = await zs(P); await P.waitForTimeout(500);
+    const b = await zs(P);
+    await pen.up(r.l + r.w * thumb, r.y); await waitFrames(P, 2);
+    await P.click('#zip-next'); await lands(P); await waitFrames(P, 2);
+    const c = await zs(P);
+    await P.click('#zip-back'); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.busy && z.pos < 0.8; }, null, { timeout: 15000 }).catch(() => null);
+    await P.click('#zip-next'); await lands(P); await waitFrames(P, 2);
+    const d = await zs(P);
+    ok(a.held && !a.busy && a.pos > 0.2 && a.pos < 1 && Math.abs(b.pos - a.pos) < 0.03 && c.pos === 1 && d.pos === 1, 'the pencil put on the thumb while a zip plays stops it there; Zip goes on from there to the end; and Back, pressed and then Zip again on the way, turns round where it is', `(caught at ${a.pos.toFixed(2)}, half a second on ${b.pos.toFixed(2)}; then ${c.pos}; turned round: ${d.pos})`);
+    // (the keyboard: the rail's own arrows go a whole step, Home and End to the ends)
+    await P.focus('#zip-range'); await P.keyboard.press('Home'); await lands(P); await waitFrames(P, 2);
+    const h = await zs(P);
+    await P.keyboard.press('ArrowRight'); await lands(P); await waitFrames(P, 2);
+    const e = await zs(P);
+    ok(h.pos === 0 && e.pos === 1, 'from the keyboard Home is the start, and an arrow goes a whole step', `(${h.pos}, then ${e.pos})`);
+    await ctx.close();
+  }
+  ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 3).join(' | '));
+}, 10);
+
+section('his note of Sat 12 Dec 2026, 19:50, in Unfold on the laptop ("the slider should support the two-fingered left and right ... I shouldn\'t need to click the button"): two fingers on a trackpad slide every slider of the page, with no press first', async () => {
+  const err0 = errors.length, desk = contextOf(pickDevices('laptop')[0]);
+  const middle = (pg, sel) => pg.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }, sel);
+  const wheel = async (pg, dx, dy, n) => { for (let i = 0; i < n; i++) { await pg.mouse.wheel(dx, dy); await pg.waitForTimeout(12); } await waitFrames(pg, 2); };
+  const trackOf = (pg, sel) => pg.evaluate((sel) => { const e = document.querySelector(sel), t = parseFloat(getComputedStyle(e).getPropertyValue('--thumb')) || 0; return e.getBoundingClientRect().width - t; }, sel);
+  const val = (pg, id) => pg.evaluate((id) => { const e = document.getElementById(id); return { v: Number(e.value), lo: Number(e.min), hi: Number(e.max), step: Number(e.step) || 0 }; }, id);
+  const bad = [], said = [];
+  // [what, the address, what opens it, the slider, where the fingers are, the box that is its way]
+  const list = [
+    ['Unfold (his view)', 'k=*532&print=clocks&marks=0&tab=surface&unf=0.5', null, 'unf-range', '#unf-scrub', '#unf-scrub'],
+    ['Unfold, over a key of its strip', 'k=442&tab=surface&unf=0.5', null, 'unf-range', '#unf-next', '#unf-scrub'],
+    ['Unfold, a hyperbolic surface', 'k=*2223&tab=surface&unf=0.5', null, 'unf-range', '#unf-scrub', '#unf-scrub'],
+    ['Zip it up', 'k=x&tab=surface&zip=0.5', null, 'zip-range', '#zip-scrub', '#zip-scrub'],
+    ['the viscosity', 'k=3333&print=jets', '#print-pick', 'visc-range', '#visc-range', '#visc-range'],
+    ['Play\'s pace', 'k=442&print=chain', 'pace', 'path-rate', '#path-rate', '#path-rate'],
+  ];
+  for (const [what, hash, opens, id, over, way] of list) {
+    const { ctx, page: P } = await openBare(desk, hash);
+    await rest(P);
+    if (opens === 'pace') await P.click('#go2', { button: 'right' }); else if (opens) await P.click(opens);
+    if (id === 'unf-range') await P.waitForFunction(() => { const u = window.orbiflow.unfold.state(); return u.open && u.drawn && !u.playing; }, null, { timeout: 60000 }).catch(() => null);
+    if (id === 'zip-range') await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }, null, { timeout: 60000 }).catch(() => null);
+    await waitFrames(P, 4);
+    const at = await middle(P, over), px = await trackOf(P, way), a = await val(P, id);
+    await P.evaluate(() => { window.__way = 0; window.addEventListener('wheel', (e) => { window.__way -= e.deltaX; }, { capture: true }); });
+    const went = () => P.evaluate(() => { const w = window.__way; window.__way = 0; return w; });
+    await P.mouse.move(at.x, at.y); await waitFrames(P, 2);
+    // (with macOS's own way of scrolling, fingers going right send a negative deltaX, and the knob goes right with them.
+    //  How far they went is what the events say: headless Chrome halves it where a css pixel is two of the screen's)
+    await wheel(P, -8, 0, 6); await P.waitForTimeout(260);
+    const b = await val(P, id), r = await went();
+    await wheel(P, 8, 0, 12); await P.waitForTimeout(260);
+    const c = await val(P, id), l = await went();
+    await wheel(P, 0, 20, 6); await P.waitForTimeout(260);
+    const d = await val(P, id), all = a.hi - a.lo, should = (from, way) => Math.max(a.lo, Math.min(a.hi, from + (way * all) / px));
+    const near = (v, w) => Math.abs(v - w) <= a.step / 2 + 0.004 * all;
+    const line = `${what}: ${a.v.toFixed(2)}, ${b.v.toFixed(2)}, ${c.v.toFixed(2)}`;
+    said.push(line);
+    if (!(r > 20 && l < -40 && near(b.v, should(a.v, r)) && b.v > a.v && near(c.v, should(b.v, l)) && c.v < a.v && Math.abs(d.v - c.v) < 1e-9)) bad.push(`${line}, for ${should(a.v, r).toFixed(3)} and ${should(b.v, l).toFixed(3)} (${r} px right and ${-l} px left on a way of ${Math.round(px)}); up and down ${d.v.toFixed(2)}`);
+    await ctx.close();
+  }
+  ok(bad.length === 0 && said.length === list.length, 'two fingers going right over Unfold\'s rail (and over the keys beside it), Zip it up\'s, the viscosity and Play\'s pace take the knob as far as they go, going left back, and up and down not at all; the cut cards\' Length and Twist had it', bad.length ? bad.join('; ') : `(${said.join('; ')})`);
+
+  // ---- they take over what plays, as a hand on the rail does: an unfolding on its way stops under them
+  {
+    const { ctx, page: P } = await openBare(desk, 'k=*532&print=clocks&marks=0&tab=surface');
+    await rest(P);
+    await P.click('#unf-open');
+    await P.waitForFunction(() => { const u = window.orbiflow.unfold.state(); return u.open && u.playing && Number(document.getElementById('unf-range').value) > 0.05; }, null, { timeout: 60000 }).catch(() => null);
+    const at = await middle(P, '#unf-scrub'); await P.mouse.move(at.x, at.y);
+    const a = await P.evaluate(() => window.orbiflow.unfold.state().playing);
+    await wheel(P, -3, 0, 5); await P.waitForTimeout(260);
+    const b = await val(P, 'unf-range'); await P.waitForTimeout(700);
+    const c = await val(P, 'unf-range'), s = await P.evaluate(() => window.orbiflow.unfold.state().playing);
+    ok(a && !s && Math.abs(c.v - b.v) < 1e-9, 'an unfolding that plays is taken over where it is by two fingers on its strip, and stays there', `(playing ${a}, then ${s}; at ${b.v.toFixed(3)}, 0.7 s on ${c.v.toFixed(3)})`);
+    await ctx.close();
+  }
+  ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 3).join(' | '));
+}, 8);
+
 section('his note of Fri 11 Dec 2026, 20:49 ("it leaves the mirror line hanging forever. I think it\'s a nice behavior for hover, but for clicking on the phone, it should maybe disappear after a bit"), the rest of its class: a pencil\'s tap goes as a finger\'s does, and a mouse that leaves the card at once after a click takes the generator with it', async () => {
   const err0 = errors.length;
   const ipad = contextOf(pickDevices('ipad-chrome')[0]), laptop = contextOf(pickDevices('laptop')[0]);
@@ -23885,7 +24272,7 @@ section('his note of Fri 11 Dec 2026, 20:49 ("it leaves the mirror line hanging 
   const goneAt = (w) => { const s = w.find((x) => !x[1]); return s ? s[0] : null; };
   const sec = (x) => (x === null ? 'never' : (x / 1000).toFixed(2) + ' s');
   const openCard = async (pg, finger) => {
-    if (finger) { await pg.tap('#print-pick'); await waitFrames(pg, 3); await pg.tap('#print-tc'); } else { await pg.click('#print-pick'); await waitFrames(pg, 3); await pg.click('#print-tc'); }
+    if (finger) await pg.tap('#print-tc'); else await pg.click('#print-tc');
     await pg.waitForFunction(() => window.orbiflow.tc().card.open, null, { timeout: 6000 }).catch(() => null);
     await waitFrames(pg, 8);
   };
@@ -24408,14 +24795,15 @@ section('his words of Fri 11 Dec 2026, 22:00, of the sentence on a waist at the 
   ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
 }, 60);
 
-section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 2026 (its group allows no offsets, and the card said "Each generator can play the picture later by a part of the period"), with his rule of Fri 11 Dec 2026, 11:36 ("if a period has no possible settings, gray it out"): on every surface of the catalogue, in the Clocks and in the Jets, each half of the card offers what the solver has and says no more, and where it has nothing it says "No offsets here", with the subgroups under Color and nothing else', async () => {
+section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 2026 (its group allows no offsets, and the card said "Each generator can play the picture later by a part of the period"), with his rule of Fri 11 Dec 2026, 11:36 ("if a period has no possible settings, gray it out"): on every surface of the catalogue, in the Clocks, in the Jets and in the Scrolls (which stand still, and have the Color half alone), each half of the card offers what the solver has and says no more, and where it has nothing it says "No offsets here", with the subgroups under Color and nothing else', async () => {
   const err0 = errors.length;
   const src = (f) => import(path.join(here, '..', 'src', f));
   const { precoded } = await import(path.join(here, 'jets-list.mjs'));
-  const [{ makeModel }, { baseFluidDomain }, { tcGroup, tcGenSets, tcRows }, { offsetsOpen }] = [await src('model.js'), await src('fluid-domain.js'), await src('tc-kernel.js'), await src('tc-group.js')];
+  const [{ makeModel }, { baseFluidDomain, scrollLayoutDomain }, { tcGroup, tcGenSets, tcRows }, { offsetsOpen }] = [await src('model.js'), await src('fluid-domain.js'), await src('tc-kernel.js'), await src('tc-group.js')];
   // (what the solver has, worked out here and not asked of the page: in which counts some generator has an offset)
-  const solved = (sig) => {
-    const m = makeModel(sig), base = m.kind === 'B' ? null : baseFluidDomain(m);
+  // (the Scrolls have a piece of their own on the rosettes of more mirrors than the fluid has room for, *7. and *8.)
+  const solved = (sig, print = '') => {
+    const m = makeModel(sig), base = m.kind === 'B' ? null : baseFluidDomain(m) || (print === 'scrolls' ? scrollLayoutDomain(m) : null);
     if (!base || !tcGroup(base)) return null;
     const gens = tcGenSets(base)[0], k = gens.length, rows = tcRows(base, 0), had = new Map();
     const open = (n) => { if (!had.has(n)) had.set(n, gens.some((_, i) => offsetsOpen(rows, k, n, i).length > 1)); return had.get(n); };
@@ -24427,10 +24815,10 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
     const tab = pop.querySelector('.tc-tab[aria-selected="true"]').dataset.tab, chips = [...pop.querySelectorAll(`.tc-row .tc-chip[data-act="${tab === 'time' ? 'm' : 'n'}"]`)];
     const key = pop.querySelector('[data-act="none"]'), r = pop.getBoundingClientRect();
     return {
-      open: true, tab, note: text(pop.querySelector('#tc-note')), panel: text(pop.querySelector('#tc-panel')), all: text(pop), gens: pop.querySelectorAll('.tc-gen').length, box: !!pop.querySelector('#tc-generic'), clear: key ? (key.disabled ? 'off' : 'on') : '',
+      open: true, tab, tabs: text(pop.querySelector('.tc-tabs')), note: text(pop.querySelector('#tc-note')), panel: text(pop.querySelector('#tc-panel')), all: text(pop), gens: pop.querySelectorAll('.tc-gen').length, box: !!pop.querySelector('#tc-generic'), clear: key ? (key.disabled ? 'off' : 'on') : '',
       counts: chips.map((c) => Number(c.dataset.val)), gray: chips.filter((c) => c.disabled || c.getAttribute('aria-disabled') === 'true').map((c) => Number(c.dataset.val)), on: Number((chips.find((c) => c.getAttribute('aria-checked') === 'true') || { dataset: {} }).dataset.val) || 0,
       values: [...pop.querySelectorAll('.tc-gen')].map((g) => g.querySelectorAll('.tc-chips .tc-chip').length), h: Math.round(r.height), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5,
-      index: window.orbiflow.state().print === 'clocks' ? window.orbiflow.clocks().index : window.orbiflow.tc().index, text: window.orbiflow.tc().text,
+      index: window.orbiflow.state().print === 'jets' ? window.orbiflow.tc().index : window.orbiflow.clocks().index, text: window.orbiflow.tc().text,
     };
   });
   const NONE = 'No offsets here';
@@ -24440,7 +24828,7 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
     // (under Color the subgroups are there all the same: the cosets of one can be colored with no offset among them, as the
     //  five cubes of 532 are; his note of Wed 9 Dec 2026, 17:18)
     const only = t.tab === 'time' ? t.panel === '' : /^GroupSubgroups of \S+…$/.test(t.panel);
-    if (!has) return t.note === NONE && only && !t.gens && !t.box && !t.clear && !t.counts.length && t.all === 'TimeColor' + t.panel + NONE ? '' : `the group has none, and the card says "${t.note}" over ${t.counts.length} counts (${t.gray.length} gray) and ${t.gens} generators${t.box ? ', with the box' : ''}`;
+    if (!has) return t.note === NONE && only && !t.gens && !t.box && !t.clear && !t.counts.length && t.all === t.tabs + t.panel + NONE ? '' : `the group has none, and the card says "${t.note}" over ${t.counts.length} counts (${t.gray.length} gray) and ${t.gens} generators${t.box ? ', with the box' : ''}`;
     const gray = t.counts.filter((n) => n !== t.on && (t.tab === 'time' ? !s.open(n) : n < 5 && ![2, 3, 4].some((c) => c <= n && s.open(c))));
     const why = [];
     if (!/^A generator can (play the picture later by a part of the period|move every color on by an offset)\.$/.test(t.note)) why.push(`it says "${t.note}"`);
@@ -24452,33 +24840,36 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
   };
   const flat = (s) => s.replace(/∗/g, '*').replace(/∞/g, 'i').replace(/×/g, 'x').replace(/•/g, '.');
   const tap = async (P, device, sel) => { await P.locator(sel).scrollIntoViewIfNeeded(); if (device.touch) await P.tap(sel); else await P.click(sel); await waitFrames(P, 6); };
-  const openCard = async (P, device) => { await tap(P, device, '#print-pick'); if (!(await P.locator('#print-tc').isVisible())) return false; await tap(P, device, '#print-tc'); return true; };
+  const openCard = async (P, device) => { if (!(await P.locator('#print-tc').isVisible())) return false; await tap(P, device, '#print-tc'); return true; };
 
   // ---- every surface of the catalogue, typed into the field with the card open, both halves read
   const ipad = pickDevices('ipad-chrome')[0], has = new Map(precoded().map((sig) => [sig, solved(sig)]));
-  for (const print of ['clocks', 'jets']) {
+  const hasStill = new Map(precoded().map((sig) => [sig, has.get(sig) || solved(sig, 'scrolls')]));
+  for (const print of ['clocks', 'jets', 'scrolls']) {
+    const halves = print === 'scrolls' ? ['color'] : ['time', 'color'], tabs = print === 'scrolls' ? 'Color' : 'TimeColor';
     const { ctx: xc, page: P } = await openBare(contextOf(ipad), 'k=632&marks=0&print=' + print);
     await rest(P);
     const up = await openCard(P, ipad), rows = [], told = { none: [], own: [], cusp: 0, away: [], set: 0 };
     for (const sig of precoded()) {
-      const s = has.get(sig), was = await P.evaluate(() => window.orbiflow.state().sig);
+      const s = (print === 'scrolls' ? hasStill : has).get(sig), was = await P.evaluate(() => window.orbiflow.state().sig);
       await P.fill('#custom-in', sig);
       await P.waitForFunction((was) => window.orbiflow.state().sig !== was, was, { timeout: 4000 }).catch(() => null);
       await waitFrames(P, 2);
       const st = await P.evaluate(() => ({ sig: window.orbiflow.state().sig, print: window.orbiflow.state().print, key: !document.getElementById('print-tc').hidden }));
-      if (!s) { told.away.push(sig); if (st.key || st.print === print) rows.push(`${sig}: no piece of it to run on, and the key is there under the ${st.print}`); continue; }
-      const half = {};
-      for (const tab of ['time', 'color']) { await P.evaluate((tab) => window.orbiflow.tcCard(tab), tab); await waitFrames(P, 1); half[tab] = await read(P); }
-      const notes = [half.time, half.color];
+      // (a print that has no piece gives way to another: where that is the Scrolls the key is theirs)
+      if (!s) { told.away.push(sig); if (st.print === print || (st.key && st.print !== 'scrolls')) rows.push(`${sig}: no piece of it to run on, and the key is there under the ${st.print}`); continue; }
+      const notes = [];
+      for (const tab of halves) { await P.evaluate((tab) => window.orbiflow.tcCard(tab), tab); await waitFrames(P, 1); notes.push(await read(P)); }
+      if (notes.some((t) => t.open && t.tabs !== tabs)) rows.push(`${sig}: the tabs are ${notes.map((t) => t.tabs).join(', ')}`);
       if (s.own) { told.own.push(sig); if (!notes.every((t) => t.note === 'This surface has a coloring of its own.')) rows.push(`${sig}: "${notes.map((t) => t.note).join('", "')}"`); continue; }
       // (the Jets' fluid does not run on several copies of a piece with a cusp or a funnel: where the card says so it says no more)
       if (s.cusp && print === 'jets' && notes.every((t) => t.note === 'Not yet on a surface with a cusp or a funnel.')) { told.cusp++; continue; }
       const why = notes.map((t) => { const w = t.open ? wrong(s, t) : 'the card is shut'; return w ? `${t.tab}: ${w}` : ''; }).filter(Boolean);
       if (why.length) rows.push(`${flat(st.sig)}: ${why.join(' / ')}`);
-      if (!s.time || !s.color) told.none.push(sig); else told.set++;
+      if (halves.some((h) => !s[h])) told.none.push(sig); else told.set++;
     }
     ok(up && rows.length === 0 && told.none.length >= 4 && told.none.includes('532') && told.set + told.cusp > 140,
-      `the ${print === 'jets' ? 'Jets' : 'Clocks'}: on each surface of the catalogue each half with nothing on it says what is true of it by the solver. Where no generator can take an offset it says "${NONE}", with no count, no generator, no box and no Clear (under Color the subgroups, which need no offset); on the others it opens at a count that has an offset, the counts that have nothing are gray, and it says what a generator can do, not what each can`,
+      `the ${{ jets: 'Jets', clocks: 'Clocks', scrolls: 'Scrolls, with the one half they have' }[print]}: on each surface of the catalogue each half with nothing on it says what is true of it by the solver. Where no generator can take an offset it says "${NONE}", with no count, no generator, no box and no Clear (under Color the subgroups, which need no offset); on the others it opens at a count that has an offset, the counts that have nothing are gray, and it says what a generator can do, not what each can`,
       rows.length ? `${rows.length} of ${precoded().length} wrong: ${rows.slice(0, 6).join(' | ')}` : `(${told.set} surfaces with offsets${told.cusp ? `, ${told.cusp} with a cusp or a funnel, which say that they wait` : ''}; nothing to set on ${told.none.join(', ')}; a coloring of its own: ${told.own.join(', ')}; no such card: ${told.away.join(', ')})`);
     await xc.close();
   }
@@ -24739,7 +25130,7 @@ function standHelpers() {
   const OPENS = [
     ['the prints', '#print-pick', (pg, press) => press('#print-pick'), '#print-menu'],
     ['the views', '#views-key', (pg, press) => press('#views-key'), '#views-note'],
-    ['Time + Color', '#print-pick', async (pg, press) => { await press('#print-pick'); await pg.waitForTimeout(260); await press('#print-tc'); }, '#tc-pop'],
+    ['Time + Color', '#print-tc', (pg, press) => press('#print-tc'), '#tc-pop'],
     ['Play\'s card', '#go2', (pg) => hold(pg, '#go2'), '#path-pop'],
     ['the question mark', '.guest:not([hidden]) .jask', (pg, press) => press('.guest:not([hidden]) .jask'), '.guest:not([hidden]) > .jpop'],
     ['the ⓘ', '#info-btn', (pg, press) => press('#info-btn'), '#about .about-sheet'],
@@ -26158,7 +26549,7 @@ section('no press is lost (principle 6) where what it shuts stands in the page: 
   // (the prints' list on a phone, a drawer of the page since the survey of Sat 12 Dec 2026, item 5, shut as the finger
   // came down, and in Spacesheep's frame the page went 100 px down from under it: the key pressed got nothing. The pad
   // of signs on the iPad shut as the finger lifted, before the click, and the bar under it went up by 142 px)
-  const KEYS = [['#tab-surface', () => window.orbiflow.state().main === 'surface'], ['#print-pick', () => !document.getElementById('print-menu').hidden], ['#views-key', () => window.orbiflow.views().open],
+  const KEYS = [['#tab-surface', () => window.orbiflow.state().main === 'surface'], ['#print-tc', () => !document.getElementById('tc-pop').hidden], ['#print-pick', () => !document.getElementById('print-menu').hidden], ['#views-key', () => window.orbiflow.views().open],
     // (Play, or its card where a slow machine held the finger down for longer than a press is: the key was pressed)
     ['#info-btn', () => !!window.orbiflow.state().info], ['#go2', () => !!window.orbiflow.play() || !document.getElementById('path-pop').hidden], ['#full-btn', () => !!window.orbiflow.state().full]];
   const UPS = [['the prints', '#print-pick', '#print-menu'], ['the views', '#views-key', '#views-note'], ['Time + Color', '#print-tc', '#tc-pop'], ['the pad of signs', '#custom-in', '#sig-pad']];
@@ -26177,8 +26568,7 @@ section('no press is lost (principle 6) where what it shuts stands in the page: 
     for (const [what, opener, sel] of UPS) {
       if (phone && (what === 'the pad of signs' || what === 'Time + Color')) continue;   // (over the page's foot there, and fixed to the window: nothing moves)
       for (const [key, did] of KEYS) {
-        if (key === opener || (what === 'Time + Color' && key === '#print-pick')) continue;
-        if (what === 'Time + Color') { await P.tap('#print-pick'); await calm(); }
+        if (key === opener) continue;
         await P.tap(opener); await P.waitForFunction((s) => !document.querySelector(s).hidden, sel, { timeout: 5000 }).catch(() => null); await calm();
         if (!(await up(P, sel))) { lost.push(`${device.id}: ${what} did not open`); continue; }
         if (await inSight(key)) {

@@ -209,6 +209,14 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
 - **After a join, open the page before you check it.** On 12 Dec a merge left one name undefined at the page's start: the
   whole browser suite then ran for a quarter of an hour on a page that never opened, and every section threw. A build, one
   load at six addresses and no error on the page come first.
+- **A driven Chromium gives a wheel event half its way at two pixels to the CSS pixel.** `page.mouse.wheel(24, 0)` in a
+  context of `deviceScaleFactor: 2` reaches the page as a `deltaX` of 12. A check of two fingers adds up what the events
+  themselves said and holds the page to that. And the pauses between them are the machine's: on a busy one they were longer
+  than the 180 ms that end a slide, and what lay between two steps of the slider was lost at each, as it would have been for
+  a slow hand. That was the page's fault and not the check's (13 Dec; `src/wheel-slide.js` keeps it now).
+- **What a print says it drew is a set, not a list.** `orbiflow.clocks().at` gives the copies in the order they were walked,
+  which changes with the assignment of Time + Color. A check that compared the first with the first said that the scrolls of
+  `∗23∞` had moved, and in ten views of it none had. Match them by place.
 - **Say in the first line what was not tried.** Principle 11 has why.
 
 ## 3. Measuring motion

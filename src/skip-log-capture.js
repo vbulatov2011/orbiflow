@@ -617,7 +617,7 @@ export function createGestureCaptureController({
         if (id === 'zip-back' || id === 'zip-next') return { op: 'zip-step', detail: { id, dir: id === 'zip-back' ? -1 : 1 } };
         if (id === 'cut') return { op: 'cut', detail: { id, label: rawLabel } };
         if (id === 'reset2' || id === 'reset3' || id === 'startover') return { op: 'reset', detail: { id, label: rawLabel } };
-        if (id === 'print-tc' || btn.closest?.('#tc-dialog')) return { op: 'tc', detail: { ...(id ? { id } : {}), label: rawLabel } };
+        if (id === 'print-tc' || btn.closest?.('#tc-pop')) return { op: 'tc', detail: { ...(id ? { id } : {}), label: rawLabel } };
         if (btn.closest?.('#path-pop')) return { op: 'play-path', detail: { ...(id ? { id } : {}), label: rawLabel } };
         return null;
       };

@@ -10,6 +10,7 @@
 // way, as before: a link is the address itself.
 import { PATH, RATE_SLIDER, rateOfSlider, sliderOfRate } from './play-path.js';
 import { placeUnderBar } from './float-place.js';
+import { wheelSlide } from './wheel-slide.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const rad = (d) => (d * Math.PI) / 180;
@@ -63,6 +64,7 @@ export function createPathPop(deps) {
 
   const set = (next) => { deps.setPath({ ...deps.getPath(), ...next }); sync(); };
   rate.addEventListener('input', () => { const p = deps.getPath(); set({ rate: Math.sign(p.rate) * rateOfSlider(rate.value) }); });
+  wheelSlide(rate, { over: rate.parentElement || rate });
   const dialTo = (ev) => {
     const b = dial.getBoundingClientRect(), x = ev.clientX - (b.left + b.width / 2), y = ev.clientY - (b.top + b.height / 2);
     if (Math.hypot(x, y) < 6 || !ticks.length) return;

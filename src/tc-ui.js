@@ -125,23 +125,26 @@ export function inkCss(n, c) {
   return `rgb(${mix(0)},${mix(1)},${mix(2)})`;
 }
 
-/** What the assignment that is on is, in a few words, for the key that opens the card: "2 colors · period ÷ 3", or "". */
-export function tcSummary(a = tcGet()) {
+/** What the assignment that is on is, in a few words, for the key that opens the card: "2 colors · period ÷ 3", or "".
+ *  `timed` false: for a print that stands still, which has the colours alone. */
+export function tcSummary(a = tcGet(), timed = true) {
   if (!a.sig || tcIsPlain(a)) return '';
   const k = Math.max(a.col.length, a.time.length, a.perms.length), im = tcImages(a, k);
   const out = [];
   if (a.n > 1 && im.some((v) => v.p.some((x, i) => x !== i))) out.push(a.n + ' colors');
-  if (a.m > 1 && im.some((v) => v.t)) out.push('period ÷ ' + a.m);
+  if (timed && a.m > 1 && im.some((v) => v.t)) out.push('period ÷ ' + a.m);
   return out.join(' · ');
 }
 
 /**
  * The card. deps:
  *   pop        the card's element (the page's template has it empty)
- *   key        the key that opens it (the row of the list of prints), for the focus on a close
+ *   key        the key that opens it and shuts it (in the bar), `back` where the focus goes on a close
  *   getModel() the surface that is up
  *   getBase()  the surface's own domain for the fluid (not a kernel's), or null while there is none
  *   overlay    tc-over.js's overlay: show(M), hide()
+ *   noFluid()  the print that is up has no fluid (the Clocks, the Scrolls)
+ *   still()    it stands still (the Scrolls): the card has the colours alone, and no tab for time
  *   onOpen(), onClose(), onChange()
  */
 export function createTcDialog(deps) {
@@ -158,6 +161,8 @@ export function createTcDialog(deps) {
   const mine = () => { const a = tcGet(), m = deps.getModel(); return m && a.sig && a.sig === tcSigOf(m) ? a : fresh(); };
   /** The print that is up draws an assignment with no fluid (the Clocks): nothing of the fluid's limits applies. */
   const noFluid = () => typeof deps.noFluid === 'function' && !!deps.noFluid();
+  /** It stands still (the Scrolls): there is nothing for an offset in time to do, and the card offers none. */
+  const still = () => typeof deps.still === 'function' && !!deps.still();
 
   /** The surface as the card needs it: its generators, their relations, the assignment that is on. */
   function look() {
@@ -316,11 +321,13 @@ export function createTcDialog(deps) {
       if (pressing || (ae instanceof Element && pop.contains(ae) && ae.matches('.tc-cyc, .tc-choice'))) { owed = true; return; }
     }
     owed = false;
+    const noTime = still();
+    if (noTime) tab = 'color';
     view = look();
     const v = view, a = v.a, info = tcInfo(), n = v.n, m = v.m;
     const shownPerms = draft && draft.sig === v.sig && draft.set === (v.set || 0) && draft.n === n ? draft.perms : (a.generic ? a.perms : null);
     if (draft && shownPerms !== draft.perms) draft = null;
-    const key = JSON.stringify([v.sig, tab, a, n, m, draft, v.off, !!v.wait, v.set, v.sets.map((s) => s.map((g) => g.what.type + (g.what.order || '') + wordText(g.word)).join(',')), info.sig === v.sig ? [info.problem, info.index] : 0, armed, pinned, whyNot]);
+    const key = JSON.stringify([v.sig, tab, noTime, a, n, m, draft, v.off, !!v.wait, v.set, v.sets.map((s) => s.map((g) => g.what.type + (g.what.order || '') + wordText(g.word)).join(',')), info.sig === v.sig ? [info.problem, info.index] : 0, armed, pinned, whyNot]);
     if (!force && key === lastKey) return;
     lastKey = key;
     const act = document.activeElement, keep = act && pop.contains(act) ? { act: act.dataset.act, gen: act.dataset.gen, val: act.dataset.val, top: act.dataset.top, id: act.id, sel: act.selectionStart } : null;
@@ -338,8 +345,8 @@ export function createTcDialog(deps) {
     const half = dis || !plainHere || waits ? null : plainHalf(tab, { ...v, here: hasSet(tab === 'time' ? m : n), generic: a.generic });
     const bare = !!half && half.bare;
     let h = '';
-    h += `<div class="tc-head"><span class="tc-grip" aria-hidden="true" title="Drag to move the card"></span><div class="tc-tabs" role="tablist" aria-label="Time or color">`
-      + `<button type="button" class="tc-tab" role="tab" id="tc-tab-time" data-act="tab" data-tab="time" aria-selected="${tab === 'time'}" aria-controls="tc-panel" tabindex="${tab === 'time' ? 0 : -1}">Time${plainTime ? '' : '<i class="tc-on" aria-hidden="true"></i>'}</button>`
+    h += `<div class="tc-head"><span class="tc-grip" aria-hidden="true" title="Drag to move the card"></span><div class="tc-tabs${noTime ? ' one' : ''}" role="tablist" aria-label="${noTime ? 'Color' : 'Time or color'}">`
+      + (noTime ? '' : `<button type="button" class="tc-tab" role="tab" id="tc-tab-time" data-act="tab" data-tab="time" aria-selected="${tab === 'time'}" aria-controls="tc-panel" tabindex="${tab === 'time' ? 0 : -1}">Time${plainTime ? '' : '<i class="tc-on" aria-hidden="true"></i>'}</button>`)
       + `<button type="button" class="tc-tab" role="tab" id="tc-tab-color" data-act="tab" data-tab="color" aria-selected="${tab === 'color'}" aria-controls="tc-panel" tabindex="${tab === 'color' ? 0 : -1}">Color${plainColor ? '' : '<i class="tc-on" aria-hidden="true"></i>'}</button></div>`
       + `<button class="btn-icon tc-shut" type="button" id="tc-close" data-act="close" aria-label="Close"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></div>`;
     h += `<div class="tc-panel" id="tc-panel" role="tabpanel" aria-labelledby="tc-tab-${tab}">`;
@@ -388,6 +395,7 @@ export function createTcDialog(deps) {
     else if (draft && tab === 'color') { note = 'Not on the picture yet: ' + draft.bad + '.'; tone = 'warn'; }
     else if (info.sig === v.sig && info.problem && !tcIsPlain(a)) { note = info.problem; tone = 'warn'; }
     else if (half) note = half.note;
+    else if (noTime) note = info.sig === v.sig && info.index > 1 && plainTime ? `Index ${info.index}: ${info.index} kinds of copy of the surface’s piece.` : '';
     else if (info.sig === v.sig && info.index > 1) {
       note = noFluid()
         ? `Index ${info.index}: ${info.index} kinds of copy of the surface’s piece. One period is ${TC_PERIOD} s.`
@@ -749,6 +757,7 @@ export function createTcDialog(deps) {
 
   function openPop(which) {
     if (which === 'time' || which === 'color') tab = which;
+    if (still()) tab = 'color';
     if (open) { render(true); return; }
     open = true; pop.hidden = false;
     lastKey = '';

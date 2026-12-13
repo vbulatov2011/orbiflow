@@ -201,6 +201,7 @@ The number is the principle that asks for it.
 | a new shape of a figure (`src/figure.js`, `src/rim.js`, `src/open-end.js`) | a start for Unfold's sheet: the shape given as a function that others can read, and `test/unfold-starts.test.js` run (7) |
 | a pane or a sheet | the whole hand: every pointer, inertia, tap outside, pull, Escape, arrows (2); its place in the address (5) and in the telemetry (10) |
 | a control | one predicate with a reason (6); an icon or a name (9); a key; a state key (5); room on his phone (9) |
+| a slider | two fingers on a trackpad over it and over the keys of its line, with no press first (2: `wheelSlide` in `src/wheel-slide.js`); where it plays a motion, every place between the steps too (7) |
 | a gesture | all panes and all pointers, in the same commit (2) |
 | a piece of state | an owner, a default, an address key, and the list of what may change it (5) |
 | a level of detail, a cache, a second method | a crossing nobody can see (7); meters that stay true across it (10) |
@@ -355,7 +356,9 @@ The code says why. At `bc93065` each pane reads the pointer for itself: `src/pat
 pen in `pattern-gestures.js` and leaves it out in `gl3.js`, `zipview.js` and `unfoldview.js`, each with a `pen`
 flag of its own. Escape is handled in nine modules. The shared pieces exist and are partial: `turn.js` (the
 Surface, Zip it up and Unfold, not the Pattern), `release.js`, `wheel-kind.js` and `wheel-route.js`,
-`sheet-pull.js` (the pull down: the ⓘ cards and the catalogue only), `slide.js`.
+`sheet-pull.js` (the pull down: the ⓘ cards and the catalogue only), `slide.js`. `wheel-slide.js` is whole: two
+fingers over a slider slide it, and all of the page's sliders take them from there (Length and Twist, Unfold, Zip
+it up, the Viscosity, Play's pace; 12 Dec, for his note of 19:50. Length and Twist alone had it since 4 Dec).
 
 **Would have prevented.** The 14 notes on inertia, the Pencil and two fingers (four of them are on two of the
 three), and most of the 19 on sheets: each says "it works there, not here".
@@ -833,7 +836,9 @@ stands and say so.
   surface's piece tinted in its colour under the print, or each figure of the print in its copy's colour? The
   figures of those prints stand on the special places, and a figure there cannot be whole in one colour when the
   symmetries of its place move the colours (his rule of 9 Dec for `∗238c`). The first would also answer the first
-  question of 18:22 above. (`REQUESTS.md`, the entry of 20:41.)
+  question of 18:22 above. (`REQUESTS.md`, the entry of 20:41.) For the Scrolls he has said it: 12 Dec 22:00, *"the
+  scrolls view should have the color offset editor, just like I have in Clockwork"*. Each scroll is whole in its
+  copy's colour, as a clock is. The other five wait.
 
 - **How long a fast frame is exposed.** His words, Fri 11 Dec 2026: *"maybe I just need the trailing motion
   [blur] and not the leading. I want things to look smooth at 60 Hz no matter what the speed is."* Built: every
@@ -872,6 +877,10 @@ Settled by a later note, and kept here because the earlier one is still in the r
   pace, a key "The other way", a dial and a link to copy; 11 Dec 20:22 and 20:42: *"I just need the speed …
   keep that selector. maybe get rid of the other way … it's too wordy."* It is a pace and the dial. The address
   still carries the path, and is the link.
+- Where Time + Color is opened: a line in the list of prints, and from 11 Dec 11:42 (*"Replace the time plus color
+  and viscosity words with appropriate icons"*) a line with three clock faces, which he approved; 12 Dec 21:31: *"it
+  should show up, as another button. maybe show up to the left of the layer and use a single icon"*. It is a key of
+  its own, left of the key of the prints, with one clock face, and the line in the list is gone.
 - Geodesics: 10 Dec 14:14 wants it in every picker (*"make parity between different places"*); 11 Dec 12:09: *"I
   can get rid of the geodesics."* It left the list then, and the page that afternoon, at his word, typed:
   *"remove geodesics"*.

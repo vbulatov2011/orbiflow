@@ -7712,3 +7712,454 @@ His note of Sat 12 Dec, 17:20, on `22` (n-1212-172032: *"the transition in the v
 **Not tried.** His iPad.
 
 **Waiting for his look** on the iPad in Chrome: [his view](https://yaroslavvb.github.io/orbiflow/#k=22222222222222222&p=f0-f1-c1.c1-f2-c2.f3-f4-c3.c2-c3-c4.f5-f6-c5.c5-f7-c6.f8-f9-c7.c7-f10-c8.c6-c8-c9.f11-f12-c10.c10-f13-c11.f14-f15-c12.c12-f16-c13.c11-c13-c14.c4-c9-c14&c=3.42749_0_0/5.32696_0_0/3.42749_0_0/7.15_0_0/3.42749_0_0/5.32696_0_0/3.42749_0_0/5.32696_0_0/7.63296_0_0/3.42749_0_0/5.32696_0_0/3.42749_0_0/5.32696_0_0/7.63296_0_0&print=chain&marks=0&v=14_0.5798946975_1.6817122167_-1.5897613113&eye=0.756_-0.16_1_0.478).
+
+## Sat 12 Dec 2026, 21:40, spoken · n-1212-214012 · A color put on × makes one stroke come round again and again
+
+> Feedback, feedback for Orbiflow. I think there is a bug in, There is a bug in the visualization of, X, the
+> projective plane. If I, select the colors and time menu and add a, color modification, then, there's some kind of
+> a timing correlation. So I just selected a, plus one color and, And I did a swipe with a, with a pen, and, the
+> turbulence just continues. So I did one swipe, and then I'm just seeing one swipe going after another. but I
+> don't, I didn't introduce any time symmetry, I only introduced the color symmetry. So this seems to be a bug in,
+> how the color solver is implemented.
+
+**Telemetry**, 21:36 to 21:44 (48 episodes):
+
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · jets · globe, zoom 0.42 to 1, picture
+  1872x1728; 6 episodes, 37 skips, 1 pop, ghost 0.94, blurry; drag, paint, zoom-pinch, print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · jets · peirce, zoom 0.88 to 1, picture
+  1872x1728; 24 episodes, 68 skips, 3 pops, ghost 0.66, blurry; paint, tc, print-menu, drag, ambient
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · clocks · peirce, zoom 1, picture
+  1872x1728; 5 episodes, 2 skips, 0 pops, ghost 0.41; print-menu, view
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `532` · jets · peirce, zoom 1, picture
+  1872x1728; 5 episodes, 11 skips, 1 pop, ghost 0.68, blurry; views-note, print-menu, drag, catalog, tc
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · jets · stereo, zoom 1, picture
+  1872x1728; 1 episode, 6 skips, 0 pops, ghost 0.65, blurry; views-note
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `532` · jets · lambert, zoom 1, picture
+  1872x1728; 6 episodes, 20 skips, 0 pops; paint, print-menu, drag, views-note
+- and 1 more view
+- nearest to the note: episode 13844 on iPad · Chrome 159 · GPU, ended 21:40:12, `×` · jets · globe, 3 skips and 0
+  pops in 749 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&print=jets&v=-0.175737_0.5953527_-0.174598_0.7643214_-3.0808777_0.0177628&z=0.883&eye=1.734_0.902_1_1.573
+  . Replay: `node tools/repro-episode.mjs 13844`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797140172000&bucketTo=1797140652000&compact=1&limit=200`
+
+**The class.** An assignment of Time + Color with one half that changes nothing: colors with no offset in time, or
+times with no color. It can be put on in two ways (with the card, or by an address), on every surface that takes an
+assignment, and three prints read it.
+
+**Reproduced.** On × with the card's "+1" for the one generator, one stroke and its copy were laid again once a period,
+every six seconds, for as long as the picture ran. The same colors opened from an address laid them once.
+
+**Why.** The card keeps two counts, the colors and the parts of the period, and gives both to every assignment it puts
+on. So "+1 color" also said "the period in halves", with no offset chosen in them. The solver asked only whether the
+count of the parts was above one, took that for a timing, and sent the stroke round with the period.
+
+**Built.** A half of the assignment that moves nothing counts as off for the solver (`tcEffective` in `src/tc-store.js`,
+used in `src/tc-kernel.js`). The card still shows both of its counts. A stroke and its copies in the other colors are
+laid at once, and nothing comes round.
+
+**Checked.** `test/tc-effective.test.js` on the plane, the sphere and the hyperbolic plane. In the browser, with the card
+and one stroke of the pen, on ×, ∗532, 332, ∗632, 333 and ∗2223: every copy was laid at once, and more than a period
+later nothing had been laid again. With an offset in time on × the stroke does come round, as it should.
+
+**Not tried.** His iPad and his Pencil.
+
+**Waiting for his look** on the iPad in Chrome, at
+[× with two colors](https://yaroslavvb.github.io/orbiflow/#k=x&print=jets&tc=c2.1&v=-0.175737_0.5953527_-0.174598_0.7643214_-3.0808777_0.0177628&z=0.883):
+one stroke of the Pencil should give one stroke and its copy in the other color.
+
+## Sat 12 Dec 2026, 21:44, spoken · n-1212-214432 · On `532` the colors offer two and allow none
+
+> Feedback for OrbiFlow. I selected the 532, and, I want the time and color periods to be grayed out if there's
+> nothing in there. So time periods are already grayed out, by the color period, there is a period with two colors,
+> but there's no choices, so it should be grayed out, like it is with, with time. Oh, I guess none of them are
+> available.
+
+**Telemetry**, 21:40 to 21:48 (36 episodes):
+
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `532` · jets · lambert, zoom 1, picture
+  1872x1728; 12 episodes, 58 skips, 0 pops; drag, noop-click, paint, print-menu, views-note
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*532` · jets · projdisc, zoom 1, picture
+  1872x1728; 11 episodes, 32 skips, 0 pops; drag, tc, print-menu, catalog
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `532` · jets · peirce, zoom 1, picture
+  1872x1728; 5 episodes, 11 skips, 1 pop, ghost 0.68, blurry; views-note, print-menu, drag, catalog, tc
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · jets · peirce, zoom 0.88, picture
+  1872x1728; 8 episodes, 22 skips, 2 pops, ghost 0.63, blurry; paint, tc, print-menu
+- nearest to the note: episode 13864 on iPad · Chrome 159 · GPU, ended 21:44:40, `532` · jets · lambert, 2 skips and
+  0 pops in 1714 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=532&chart=lambert&print=jets&v=0.5524431_0.0800482_0.5296531_0.6386443_1.7747577_-0.7074263&eye=1.734_0.902_1_1.573
+  . Replay: `node tools/repro-episode.mjs 13864`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797140432000&bucketTo=1797140912000&compact=1&limit=200`
+
+**Answered by** [`8d8a255`](https://github.com/yaroslavvb/orbiflow/commit/8d8a255), which landed the same night. Its entry
+above, "on `532` Time + Color offered what its group does not allow", has the class, what was built and what was not: on
+`532` both halves of the card say "No offsets here", with no count and no generator, and on every surface a count of
+colors that has no coloring is gray and says why.
+
+**Added here.** The Scrolls have the Color half since this batch (the note of 22:00, below). The check of that entry now
+reads them too, on every surface of the catalog, beside the Clocks and the Jets.
+
+**Not tried.** His iPad.
+
+**Waiting for his look** on the iPad in Chrome, at
+[his 532](https://yaroslavvb.github.io/orbiflow/#k=532&chart=lambert&print=jets&v=0.5524431_0.0800482_0.5296531_0.6386443_1.7747577_-0.7074263&eye=1.734_0.902_1_1.573):
+open Time + Color and look at both halves.
+
+## Sat 12 Dec 2026, 21:53, spoken · n-1212-215340 · A stopped picture does not take a new offset
+
+> Feedback for [Orbifold.|OrbiFlow:|Orbitflow] If my animation is stopped right now, if I change the generator
+> offsets under time and color, it doesn't actually update them. So it needs to handle-- it needs to happen when my
+> animation is stopped
+
+**Telemetry**, 21:49 to 21:57 (36 episodes):
+
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `432` · clocks · lambert, zoom 1, picture
+  1872x1728; 4 episodes, 1 skip, 0 pops, ghost 0.74; print-menu, views-note
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `432` · waves · lambert, zoom 1, picture
+  1544x1425; 2 episodes, 15 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `432` · scrolls · lambert, zoom 1, picture
+  1872x1728; 3 episodes, 12 skips, 9 pops, ghost 0.77; drag, play
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `222` · clocks · globe, zoom 1, picture
+  1872x1728; 4 episodes, 9 skips, 0 pops, ghost 0.97; drag, play, print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*225` · scrolls · lambert, zoom 1, picture
+  1872x1728; 2 episodes, 3 skips, 3 pops, ghost 0.77; catalog, drag
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*3•` · scrolls · plane, zoom 1, picture
+  1872x1728; 1 episode, 1 skip, 0 pops; print-menu
+- and 8 more views
+- nearest to the note: episode 13908 on iPad · Chrome 159 · GPU, ended 21:53:16, `432` · clocks · lambert, 1 skip
+  and 0 pops in 199 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=432&chart=lambert&print=clocks&marks=0&v=0.5192465_0.3104237_-0.7919567_0.0826128&eye=3.113_-0.601_1_2.779
+  . Replay: `node tools/repro-episode.mjs 13908`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797140980000&bucketTo=1797141460000&compact=1&limit=200`
+
+**The class.** Anything that changes the picture while it is stopped, here an offset in time or in color: the three
+prints that take one, on every kind of surface.
+
+**Reproduced.** On his 432 with the Clocks stopped, a press changed the card and the address, and the picture only when
+something else moved. The stopped Jets went on showing the old offsets too.
+
+**Why.** Only the prints drawn by the fluid asked for the picture to be drawn again. The Clocks have no fluid, and
+stopped they have no clock either. The stopped Jets carried the old picture over into the new piece and then waited for
+the streams to cover it, which a stopped print never does.
+
+**Built.** A change of the assignment draws the picture again whatever the print (`src/page.js`). Stopped Jets are made
+anew for the new offsets, at the moment they stopped at (`src/fluid-loop.js`).
+
+**Checked.** Stopped, at the iPad's size, in 13 views: the Clocks, the Jets and the Scrolls on the plane, the sphere, the
+hyperbolic plane, a rosette and a frieze, with an offset in time and in color. The picture changes at the press and then
+stands still again.
+
+**Not tried.** His iPad. Strokes of his that lie on stopped Jets go when an offset changes, because the picture is made
+anew; the streams stay.
+
+**Waiting for his look** on the iPad in Chrome, at
+[his 432, stopped](https://yaroslavvb.github.io/orbiflow/#k=432&chart=lambert&print=clocks&marks=0&v=0.5192465_0.3104237_-0.7919567_0.0826128&paused=1):
+open Time + Color and press an offset.
+
+## Sat 12 Dec 2026, 21:50, spoken · n-1212-215031 · All the copies of a generator are highlighted
+
+> Feedback for OrbiFlow. When I hover over, a generator in the color and time selector, right now it only selects--
+> it highlights a single generator. I want to highlight all the generators that are... I also want to highlight all
+> the copies of the generators. This was feedback for OrbiFlow.
+
+**Telemetry**, 21:46 to 21:54 (40 episodes):
+
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `332` · clocks · lambert, zoom 1, picture
+  1872x1728; 2 episodes, 1 skip, 0 pops, ghost 0.75; drag, print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `532` · clocks · lambert, zoom 0.95, picture
+  1872x1728 and 1544x1425; 2 episodes, 2 skips, 0 pops, ghost 0.7; print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `532` · waves · lambert, zoom 0.95, picture
+  1544x1425; 2 episodes, 0 skips, 0 pops; print-menu, view
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `532` · scrolls · lambert, zoom 0.95,
+  picture 1872x1728; 3 episodes, 4 skips, 1 pop, ghost 0.75; print-menu, drag
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `222` · clocks · lambert, zoom 1, picture
+  1872x1728; 6 episodes, 14 skips, 0 pops, ghost 0.97; drag, unfold, surface-turn, info
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `532` · chain · lambert, zoom 0.95, picture
+  1872x1728; 2 episodes, 3 skips, 2 pops, ghost 0.9; print-menu, drag
+- and 6 more views
+- nearest to the note: episode 13896 on iPad · Chrome 159 · GPU, ended 21:50:35, `332` · clocks · lambert, 1 skip
+  and 0 pops in 51 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=332&chart=lambert&print=clocks&marks=0&tc=t3.1.2&v=-0.1875718_0.0362422_-0.0813594_0.9782045&eye=1.734_0.902_1_1.573&paused=1&time=8.636959999999963
+  . Replay: `node tools/repro-episode.mjs 13896`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797140791000&bucketTo=1797141271000&compact=1&limit=200`
+
+**The class.** What the card highlights, for every kind of generator (a mirror, a turn, a glide, a slide, a turn about a
+point at infinity) on every kind of surface. The note of 21:55, five minutes later, is the same drawing on the
+rosettes, where nothing was highlighted at all. One change answers both.
+
+**Built.**
+- The generator under the pointer is drawn strong, and every copy of it in the picture is drawn with it, fainter
+  (`src/tc-copies.js`, `src/tc-over.js`). On his 332 a third of a turn is lit at four corners of the tetrahedron.
+- The copies are found by walking over the copies of the surface's piece, as the Clocks do. A copy too small to read is
+  left out.
+- The lines are followed in the part of the surface that the picture shows, so a mirror is found however large its
+  piece is.
+
+**Checked.**
+- The mirrors lit are as many as the group has of that kind on ∗2•, ∗4•, ∗5•, ∗6•, ∗332, ∗432, ∗532, ∗223 and ∗224.
+- Every generator of the seven friezes, the seventeen groups of the plane and six groups of the hyperbolic plane is lit.
+  All have copies lit with them, but for the mirror along ∗22∞ and ∞∗ and the glide of ∞×, which are the only ones of
+  their kind.
+- `test/tc-copies.test.js`, and stills of 26 views looked at.
+
+**Not tried.** His iPad, and the Pencil's hover there.
+
+**Waiting for his look** on the iPad in Chrome, at
+[his 332](https://yaroslavvb.github.io/orbiflow/#k=332&chart=lambert&print=clocks&marks=0&tc=t3.1.2&v=-0.1875718_0.0362422_-0.0813594_0.9782045&paused=1):
+open Time + Color and hold the Pencil over a generator.
+
+## Sat 12 Dec 2026, 21:55, spoken · n-1212-215531 · On ∗3• no mirror is highlighted
+
+> Feedback for OrbiFlow. I just selected star three dot, the [result|reset|rosette] view. And when I'm hovering over
+> the generators, the mirror generators, [there's|∅|there is] no mirrors being highlighted. So the
+> [results,|resets,|rosettes] the [results|resets|∅] also need the generator highlighting implemented.
+
+**Telemetry**, 21:51 to 21:59 (33 episodes):
+
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*3•` · clocks · plane, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*3•` · scrolls · plane, zoom 1, picture
+  1872x1728; 1 episode, 1 skip, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*225` · scrolls · lambert, zoom 1, picture
+  1872x1728; 2 episodes, 3 skips, 3 pops, ghost 0.77; catalog, drag
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `432` · scrolls · lambert, zoom 1, picture
+  1872x1728; 3 episodes, 12 skips, 9 pops, ghost 0.77; drag, play
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*2222` · clocks · plane, zoom 0.5 to 1,
+  picture 1872x1728; 2 episodes, 6 skips, 1 pop, ghost 1.2; print-pause, tc
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `432` · waves · lambert, zoom 1, picture
+  1544x1425; 2 episodes, 15 skips, 0 pops; print-menu
+- and 5 more views
+- nearest to the note: episode 13918 on iPad · Chrome 159 · GPU, ended 21:55:16, `*3•` · scrolls · plane, 1 skip and
+  0 pops in 104 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*3.&print=clocks&marks=0&eye=3.113_-0.601_1_2.779 . Replay: `node
+  tools/repro-episode.mjs 13918`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797141091000&bucketTo=1797141571000&compact=1&limit=200`
+
+**The class.** The same drawing as the note of 21:50: a generator lit over the picture. The case is a surface whose piece
+is open, so that it runs on without end: the rosettes, the friezes and the hyperbolic surfaces with a funnel.
+
+**Reproduced.** On ∗3• with the Clocks, with the pointer on a mirror of the card, nothing was drawn.
+
+**Why.** The mirror was drawn through 97 points spread over forty times the size of the piece. The piece of a rosette is a
+wedge without an end, kept as a square two thousand wide, so only one of those points fell in the picture, and one point
+makes no line.
+
+**Built.** With the note of 21:50: a line is followed only where the picture shows the surface (`lineCurve` in
+`src/tc-copies.js`).
+
+**Checked.** ∗3•: both of its mirrors are lit, each with the two others. ∗2•, ∗4•, ∗5• and ∗6•: as many as the group has.
+All seven friezes.
+
+**Not tried.** His iPad.
+
+**Waiting for his look** on the iPad in Chrome, at
+[∗3•](https://yaroslavvb.github.io/orbiflow/#k=*3.&print=clocks&marks=0): open Time + Color and hold the Pencil over a
+mirror.
+
+## Sat 12 Dec 2026, 21:31, spoken · n-1212-213100 · Time + Color is a button of its own, beside the list of patterns
+
+> Feedback for OrbiFlow. so right now the color and time is, the thing which shows up in the menu, which is a
+> pattern selection. I think instead it should show up, as another button. maybe show up to the left of the layer
+> and use a single icon. actually, yeah. Actually, this should [showed|show|∅] up, this should [showed|show|∅] up. I
+> think the color, the color symmetry should be applicable everywhere. So, yeah. So basically, so maybe for now
+> starts with Jets. So when I select the layer where the color and time, modification is available, you should, have
+> another icon to the left of the pattern menu and, that icon, then I can click on it to, to do this extra color
+> specifications.
+
+**Telemetry**, 21:27 to 21:35 (61 episodes):
+
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · jets · projdisc, zoom 1, picture
+  1872x1728; 17 episodes, 34 skips, 0 pops; print-menu, play, paint
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · chain · projdisc, zoom 1, picture
+  1872x1728; 4 episodes, 2 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · scrolls · projdisc, zoom 1, picture
+  1872x1728; 2 episodes, 2 skips, 1 pop; print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · drops · projdisc, zoom 1, picture
+  1872x1728; 3 episodes, 7 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · weave · projdisc, zoom 1, picture
+  1872x1728; 4 episodes, 3 skips, 0 pops; print-menu, play
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · waves · projdisc, zoom 1, picture
+  1544x1425; 2 episodes, 2 skips, 0 pops; print-menu, play
+- and 8 more views
+- nearest to the note: episode 13776 on iPad · Chrome 159 · GPU, ended 21:30:57, `×` · jets · projdisc, 3 skips and
+  0 pops in 767 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&v=0.3165333_0.1009515_-0.9010939_0.2786489&eye=-1.708_0.032_1_-0.41&play=1
+  . Replay: `node tools/repro-episode.mjs 13776`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797139620000&bucketTo=1797140100000&compact=1&limit=200`
+
+**The class.** Where the page keeps a thing he changes often: the key of Time + Color, at each of his screens, under every
+print of the list.
+
+**Built.**
+- A key with one drawing stands at the left of the key of the patterns, under the Jets, the Clocks and the Scrolls. Under
+  the other patterns there is none. The line in the list of patterns is gone.
+- A press opens the card, and a second press shuts it. A dot on the key says that something is on, and the key's name
+  says what: "Time + Color: 2 colors".
+- The card opens under the bar, clear of its keys, where the window is wide. On a phone it is the sheet at the foot that
+  it was, and the list of patterns, where its line stood, has the Viscosity alone at its foot.
+- The drawing is one clock face. It replaces the row of three he approved on Fri 11 Dec, because his newer word is "use
+  a single icon".
+- On the laptop, in Spacesheep's frame, the bar is narrow, and the two tabs beside the keys are 80 px wide instead of 94
+  to make room for one more key. They are as wide in every pane, so nothing moves from one to the next.
+- On a phone held sideways the bar is narrower still. Where it has five keys (the Jets, with the scissors) they are 35 px
+  wide instead of 38, and the two tabs are 74 px.
+
+**Checked.** At all nine of the page's recorded sizes, under every pattern of the list: the key is there where it should
+be and nowhere else, as large as its neighbour, and the page is not wider than the window. The card is whole in the
+window, and covers none of the bar's keys where the window is wide. On a phone held sideways, with the column narrower
+by hand too, the five keys stay whole and the two tabs stay where they are.
+
+**Not tried.** His iPad. His word was "for now starts with Jets"; "the color symmetry should be applicable everywhere" is
+not built for the other patterns, which have no second color to give yet.
+
+**Waiting for his look** on the iPad in Chrome, at
+[his × with the Jets](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&v=0.3165333_0.1009515_-0.9010939_0.2786489):
+the key left of the patterns' key.
+
+## Sat 12 Dec 2026, 22:00, spoken · n-1212-220024 · The Scrolls take the colors of Time + Color
+
+> Feedback for OrbiFlow: the scrolls view should have the color offset editor, just like I have in Clockwork.
+> Essentially it's the same symbol, but the scrolls— The scrolls is just a single scroll, without animation, and it
+> should support the color rings.
+
+**Telemetry**, 21:56 to 22:04 (44 episodes):
+
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `442` · scrolls · plane, zoom 1, picture
+  1872x1728; 3 episodes, 0 skips, 0 pops, ghost 0.9; surface-turn, print-menu
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `442` · clocks · plane, zoom 1, picture
+  1872x1728; 2 episodes, 2 skips, 0 pops, ghost 1.2; print-menu, views-note
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `442` · clocks · riemann, zoom 1, picture
+  1872x1728; 1 episode, 1 skip, 0 pops, ghost 1.29; drag
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `3*3` · clocks · riemann, zoom 1 to 1.42,
+  picture 1872x1728; 2 episodes, 17 skips, 1 pop, ghost 1.29; turn, drag
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*22∞` · scrolls · plane, zoom 1, picture
+  1872x1728; 6 episodes, 8 skips, 0 pops, ghost 1.07; drag, unfold, surface-drag, view
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `*2222` · clocks · riemann, zoom 0.35 to 8,
+  picture 1872x1728; 9 episodes, 181 skips, 15 pops, ghost 1.35; catalog, turn, drag, zoom-pinch
+- and 5 more views
+- nearest to the note: episode 13935 on iPad · Chrome 159 · GPU, ended 22:00:13, `442` · clocks · plane, 2 skips and
+  0 pops in 60 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=442&print=clocks&marks=0&v=-0.7841367_4.6298779_0&eye=3.113_-0.601_1_2.779
+  . Replay: `node tools/repro-episode.mjs 13935`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797141384000&bucketTo=1797141864000&compact=1&limit=200`
+
+**The class.** Which patterns take an assignment, and which half of it. ("Color rings" is how colorings was heard.) The
+Scrolls are the Clocks standing still, so they take the colors and no times.
+
+**Built.**
+- Under the Scrolls the key opens the card with one tab, Color, with everything the Clocks' color tab has.
+- The copies of the scroll take their colors. Every scroll stays full, stays where it was and does not move.
+- An assignment with times keeps them in the address, and the Clocks show them again. The Scrolls leave them alone.
+- On a rosette of seven or eight mirrors, where the Clocks and the Jets do not run, the Scrolls have a piece of their own.
+  The card is there for them too.
+
+**Checked.** With the card, on 442, ∗632, 332, ∗532, 3333, ∗23∞, ∗3•, ∗8•, ∞∞ and 2∗∞: "+1" colors the scrolls, none
+moves, and the address opens the same picture. `test/scrolls-color.test.js`.
+
+**Not tried.** His iPad.
+
+**Waiting for his look** on the iPad in Chrome, at
+[his 442 with two colors](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=-0.7841367_4.6298779_0).
+
+## Sat 12 Dec 2026, 21:35, spoken · n-1212-213513 · The cut view's scroll bar goes anywhere on the way
+
+> Feedback for OrbiFlow. I, selected the cut surface view, for the [XR|X-Orbi|XOrbi] fold and, the animation is
+> there, but the scroll bar doesn't work. Like, it only lets me select the first or the last one, but I can't, I
+> can't scroll using my pencil. This needs to be improved.
+
+**Telemetry**, 21:31 to 21:39 (63 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · clocks · projdisc, zoom 1, picture
+  1872x1728; 15 episodes, 81 skips, 7 pops, ghost 1.02; drag, tab, zip, surface-turn, tc
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · clocks · peirce, zoom 1, picture
+  1872x1728; 6 episodes, 5 skips, 0 pops, ghost 0.41; print-menu, view, drag
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · jets · peirce, zoom 1, picture
+  1872x1728; 15 episodes, 41 skips, 1 pop, ghost 0.66, blurry; paint, ambient, print-menu, drag
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · jets · stereo, zoom 1, picture
+  1872x1728; 1 episode, 6 skips, 0 pops, ghost 0.65, blurry; views-note
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · jets · projdisc, zoom 1, picture
+  1872x1728; 10 episodes, 8 skips, 0 pops; print-menu, play
+- iPad · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · drops · projdisc, zoom 1, picture
+  1872x1728; 3 episodes, 7 skips, 0 pops; print-menu
+- and 6 more views
+- nearest to the note: episode 13812 on iPad · Chrome 159 · GPU, ended 21:35:24, `×` · clocks · projdisc, 0 skips
+  and 0 pops in 391 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=clocks&marks=0&tc=c2.1&v=0.3952887_0.1306576_-0.6470027_0.638798&eye=1.734_0.902_1_1.573&tab=surface
+  . Replay: `node tools/repro-episode.mjs 13812`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797139873000&bucketTo=1797140353000&compact=1&limit=200`
+
+**The class.** The page's sliders that play a motion: Unfold's, which already went anywhere, and Zip it up's, the view he
+was in. Under a pencil, a finger, a mouse and the keyboard, on surfaces with one step and with many.
+
+**Reproduced.** The slider had a place for each finished zip and none between. × has one zip, so it had two places, the
+first and the last.
+
+**Built.**
+- The slider goes anywhere, with the picture on its way there (`src/ziprail.js`, `src/zipview.js`). Round each finished
+  zip it holds for a few pixels, so that the finished picture is easy to land on.
+- A zip that plays can be caught and taken back or on. Back and Zip go on from wherever it stands.
+- The address keeps the place: `zip=0.45`.
+
+**Checked.** At the iPad's size with a pencil, in Chromium: ×, o33, 2∗ and o2 stopped at 14 places between zips, and each
+address opened the same place again. Also a playing zip caught by the pencil, Back pressed on the way, and the arrow,
+Home and End keys. `test/ziprail.test.js`.
+
+**Not tried.** His iPad and his Pencil. The pencil here is Chromium's own.
+
+**Waiting for his look** on the iPad in Chrome, at
+[his ×, halfway zipped](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=clocks&marks=0&tc=c2.1&v=0.3952887_0.1306576_-0.6470027_0.638798&eye=1.734_0.902_1_1.573&tab=surface&zip=0.5):
+drag the slider with the Pencil.
+
+## Sat 12 Dec 2026, 19:50, spoken · n-1212-195049 · Two fingers slide every slider
+
+> Feedback to OrbiFlow. In the unfolding menu, the two-fingered left and right, so the slider should support the
+> two-fingered left and right. so I shouldn't need to click the button. I should be able to slide left and right
+> with two fingers, and it will advance the animation left and right
+
+**Telemetry**, 19:46 to 19:54 (42 episodes):
+
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `*532` · clocks · globe, zoom 0.92
+  to 1, picture 1596x1596; 11 episodes, 7 skips, 7 pops, ghost 1.06; print-menu, tab, unfold, surface-turn,
+  unfold-step
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `*532` · jets · globe, zoom 0.92,
+  picture 1596x1596; 6 episodes, 8 skips, 0 pops; print-menu, paint
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `*532` · scrolls · globe, zoom 0.92
+  to 1, picture 1596x1596; 8 episodes, 76 skips, 33 pops, ghost 0.9; drag, print-menu, wheel
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `*532` · chain · globe, zoom 0.92,
+  picture 1596x1596; 7 episodes, 7 skips, 2 pops, ghost 0.9; tab-return-reload, drag, print-menu, play
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `532` · clocks · globe, zoom 1,
+  picture 1596x1596; 1 episode, 0 skips, 2 pops; drag
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `532` · scrolls · globe, zoom 1,
+  picture 1596x1596; 3 episodes, 55 skips, 25 pops, ghost 0.9; catalog, drag
+- and 3 more views
+- nearest to the note: episode 13638 on macOS 10.15 · Safari 26.6 · GPU, ended 19:50:51, `*532` · clocks · globe, 0
+  skips and 0 pops in 105 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&marks=0&v=-0.1312169_-0.8225896_0.5106232_0.2130552&z=0.92&eye=-2.074_0.947_1_-1.988&tab=surface&unf=0.861&rate=8
+  . Replay: `node tools/repro-episode.mjs 13638`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797133609000&bucketTo=1797134089000&compact=1&limit=200`
+
+**The class.** Every slider of the page, and two fingers on a trackpad. Length and Twist had it since Fri 4 Dec (his note
+of that day: "the control should be uniform"). Unfold, Zip it up, the Jets' viscosity and Play's pace did not.
+
+**Built.** One way for all of them (`src/wheel-slide.js`). Two fingers going left or right over the slider, or over the
+keys beside it in Unfold and Zip it up, take the knob as far as they go. Up and down leaves it alone. An unfolding that
+plays is taken over where it is. A slow hand that stops and goes on takes the knob as far as a quick one.
+
+**Checked.** In Chromium at the laptop's size, with the wheel events a trackpad sends: Unfold on ∗532, 442 and ∗2223, Zip
+it up on ×, the viscosity, and Play's pace. `test/wheel-slide.test.js`.
+
+**Not tried.** Safari on the laptop, where he was, and a real trackpad.
+
+**Waiting for his look** in Safari on the laptop, at
+[his ∗532, part way unfolded](https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&marks=0&v=-0.1312169_-0.8225896_0.5106232_0.2130552&z=0.92&eye=-2.074_0.947_1_-1.988&tab=surface&unf=0.861):
+two fingers left and right over the slider, with no press first.

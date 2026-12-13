@@ -5,16 +5,24 @@
 // rotation generator"): the generator's own line or centre. Until then also the surface's own piece (the part of it
 // nearer to the fluid's point p0 than to any copy of p0), a small mark in it that is not its own mirror image, the
 // copy of both that the generator makes, and the way p0 goes to its copy. tcGenShapes still finds all of them.
+// And since his note of Sat 12 Dec 2026, 21:50 ("I also want to highlight all the copies of the generators"), every
+// copy of it, thinner and paler (tc-copies.js finds them): the same mirror wherever the surface repeats it, the same
+// centre of a turn, with the tails its copy turns by.
 //
 // The shapes are found in the frame of the fluid's domain, as rows of points of the model (the plane, the sphere, the
 // hyperboloid): tcGenShapes, pure. createTcOverlay puts them on a canvas over the picture.
 
 import { apply3, mul3, invIso, describeIso, cellOutline } from './tc-group.js';
 import { markShape, marked, turnTails } from './marks.js';
+import { walkOf, fewCopies, copiesInView, figureOf, figureCopies, flatCopies, lineCurve, horoCurve, wayCurve, traceCurve } from './tc-copies.js';
 
 const TAU = 2 * Math.PI;
 /** How large a turn's mark is drawn over the picture (the radius markShape takes, px): twice the pane's own marks, to be found on a busy picture. */
 export const TURN_MARK_PX = 9.5;
+/** Its copies: a line's width and a mark's radius (px; the generator's own line is 3 px), and how strong they are beside it. */
+export const COPY_LINE_PX = 1.5, COPY_MARK_PX = 5.6, COPY_ALPHA = 0.72;
+/** From 0 at `a` to 1 at `b`, smoothly: copies too small to tell apart are not drawn, and none comes or goes at once. */
+const ramp = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mink = (a, b) => a[0] * b[0] + a[1] * b[1] - a[2] * b[2];
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -35,6 +43,9 @@ function between(kind, a, b, t) {
   const ka = Math.sinh((1 - t) * D) / sh, kb = Math.sinh(t * D) / sh;
   return onH([ka * a[0] + kb * b[0], ka * a[1] + kb * b[1]]);
 }
+
+/** How far two points of the model are apart. */
+const gapOf = (kind, a, b) => (kind === 'E' ? Math.hypot(a[0] - b[0], a[1] - b[1]) : kind === 'S' ? Math.acos(Math.max(-1, Math.min(1, dot3(a, b)))) : Math.acosh(Math.max(1, -mink(a, b))));
 
 /** A turn of the model about the point c by the angle `a`, as a function of points. */
 function turnAbout(kind, c, a) {
@@ -124,7 +135,9 @@ export function motionSteps(kind, M, p0) {
  * The shapes that show the generator M of the surface whose piece round p0 has the walls `faces` (matrices):
  *   home, image   the piece and its copy (closed rows of points)
  *   flag, flagImage   the mark in each (three points)
- *   line          the generator's own line: a mirror's, a slide's or a glide's, or null; `dashed` for a glide's
+ *   line          the generator's own line: a mirror's, a slide's or a glide's, or null; `dashed` for a glide's. `axis`:
+ *                 the line itself (E: { at, dir }; S, H: its unit normal), which is what is drawn (tc-copies.js): the
+ *                 row of points is as long as the piece, and an open piece has no length
  *   centre        a turn's centre, or null
  *   path          the way p0 goes while the piece is turned or slid (a row of points; a single point for a mirror)
  *   hop           then, for a motion that turns the surface over, the straight way across the mirror to its copy
@@ -145,7 +158,7 @@ export function tcGenShapes(kind, p0, faces, M) {
   const far = kind === 'E' ? 40 * Math.max(1e-9, Math.hypot(to[0] - p0[0], to[1] - p0[1]), ...cell.corners.map((c) => Math.hypot(c[0] - p0[0], c[1] - p0[1]))) : 7;
   return {
     what: st.what, home: cell.pts, image: cell.pts.map(g), flag: cell.flag, flagImage: cell.flag.map(g),
-    line: st.line ? linePoints(kind, st.line.axis, st.line.near, far) : null, dashed: st.what.type === 'glide' || st.what.type === 'roto',
+    line: st.line ? linePoints(kind, st.line.axis, st.line.near, far) : null, axis: st.line ? st.line.axis : null, dashed: st.what.type === 'glide' || st.what.type === 'roto',
     centre: st.centre ? fix(st.centre) : null, path, hop, to,
     // (a turn: a point near its centre and where a quarter of the turn takes it. On the screen the two tell which
     // way the generator turns, wherever p0 and its copy are, and whichever of a sphere's two centres is shown.)
@@ -162,7 +175,8 @@ export function createTcOverlay(deps) {
   const canvas = deps.canvas;
   if (!canvas || typeof canvas.getContext !== 'function') return { show() {}, hide() {}, isOn: () => false, carry: () => null, state: () => ({ on: false }) };
   const ctx = canvas.getContext('2d');
-  let shown = null, raf = 0, last = null, t0 = 0;
+  let shown = null, raf = 0, last = null, t0 = 0, drawnKey = '';
+  const MOST = 900;                      // (how many copies of the piece are walked to, at the most)
 
   /** The symmetry (one that costs nothing) that brings the surface's own piece nearest the middle of the view. */
   function homeMotion(kind, d, grp, P, m) {
@@ -204,8 +218,17 @@ export function createTcOverlay(deps) {
     else if (kind === 'E') { const V = m.st.view, Vi = invIso('E', V); toPic = (x) => apply3(V, x); fromPic = (q) => apply3(Vi, q); }
     else { const V = P.view, Vi = invIso('S', V); toPic = (x) => apply3(V, x); fromPic = (q) => apply3(Vi, q); }
     const pic = (s) => { const pt = disc.toPoint(s[0], s[1]); return pt && pt.p && Number.isFinite(pt.p[0]) && Number.isFinite(pt.p[1]) && Number.isFinite(pt.p[2]) ? pt.p : null; };
+    // (of Riemann's sphere over a flat surface the pane's map gives the far side too: nothing is drawn through the ball)
+    const ball = kind === 'E' && disc.euclidChart === 'riemann' && typeof disc.unitAt === 'function';
+    const mid = fromPic([0, 0, 1]);
     return {
-      at: (x) => { const q = h ? apply3(h, x) : x; return disc.toScreen(toPic(kind === 'H' ? onH(q) : q)); },
+      at: (x) => { const q = toPic(kind === 'H' ? onH(h ? apply3(h, x) : x) : h ? apply3(h, x) : x); return ball && !(disc.unitAt(q) < 1e9) ? null : disc.toScreen(q); },
+      /** The point of the model in the middle of the chart (E, H), and how far from it the picture shows anything. */
+      mid: hi ? apply3(hi, mid) : mid,
+      reach: typeof disc.radius === 'function' ? disc.radius() : kind === 'E' ? 40 : 7,
+      // (the projective disc and Riemann's sphere show the plane to its end; the chart of a rosette's radii has none of its centre)
+      long: kind === 'E' && (disc.euclidChart === 'riemann' || disc.euclidChart === 'proj'),
+      plane: kind !== 'E' || !disc.euclidChart || disc.euclidChart === 'plane',
       back: (s) => { const q = pic(s); if (!q) return null; const x = fromPic(q); return hi ? apply3(hi, x) : x; },
       far: (s) => {
         if (kind === 'E') return 0;
@@ -236,96 +259,158 @@ export function createTcOverlay(deps) {
     });
   }
 
+  /** What tells one view from the next: the canvas, and where three points of the surface's piece stand on it. */
+  function viewKey(mp, grp, disc, W, H, dpr) {
+    const set = walkOf(grp), pts = [set.p0, ...set.arms, mp.mid].map((x) => { const q = mp.at(x); return q ? q[0].toFixed(2) + ',' + q[1].toFixed(2) : '-'; });
+    return [W, H, dpr, disc.chart, disc.sphereChart, disc.euclidChart, disc.zoom, ...pts].join('|');
+  }
+
+  /**
+   * The generator's copies in the picture. They are looked for anew when the picture has moved by a good part of a
+   * step or grown by a tenth, not at every frame of a drag: each stands at its place of the surface meanwhile.
+   */
+  function copiesFor(grp, mp, disc, W, H) {
+    const fig = shown.fig, set = walkOf(grp), kind = grp.kind, few = fewCopies(grp);
+    const stepPx = (x, s) => {
+      const d = kind === 'E' ? [x[0] + 0.1 * set.step, x[1], 1] : kind === 'H' ? between('H', x, gone(x), Math.min(1, 0.1 * set.step)) : x;
+      const e = mp.at(d);
+      return e ? 10 * Math.hypot(e[0] - s[0], e[1] - s[1]) : 0;
+    };
+    const was = shown.copies;
+    if (was && was.grp === grp && was.W === W && was.H === H && was.chart === disc.euclidChart + '|' + disc.chart) {
+      if (few) return was;
+      const s = mp.at(was.mid), px = s ? stepPx(was.mid, s) : 0;
+      if (s && Math.hypot(s[0] - was.at[0], s[1] - was.at[1]) < 0.3 * was.px && px > 0.9 * was.px && px < 1.1 * was.px) return was;
+    }
+    const mid = kind === 'S' ? grp.p0 : (mp.plane && mp.back([W / 2, H / 2])) || mp.mid, at = mp.at(mid) || [W / 2, H / 2];
+    // (the lines of the plane are told outright, farther out than the picture shows; everything else by the walk)
+    const flat = fig.line && kind === 'E' ? flatCopies(grp, fig.line, mp.mid, mp.reach * 1.3 + set.step) : [];
+    const walked = fig.centre || fig.way || fig.horo || (fig.line && kind !== 'E');
+    const list = walked ? copiesInView(grp, mp.at, W, H, mid, MOST) : [], found = figureCopies(grp, fig, list);
+    const own = fig.line && kind === 'E' ? fig.line : null;
+    for (const l of flat) if (!own || Math.hypot(l.n[0] - own.n[0], l.n[1] - own.n[1]) > 1e-6 || Math.abs(l.c - own.c) > 1e-6 * set.scale) found.lines.push(l);
+    return (shown.copies = { grp, W, H, chart: disc.euclidChart + '|' + disc.chart, mid, at, px: kind === 'S' ? 1 : stepPx(mid, at), least: list.cut ? list.least : 0, ...found });
+  }
+  /** A point of the hyperbolic plane one unit from x (any way). */
+  const gone = (x) => { const p = onH(x), l = Math.hypot(p[0], p[1]), u = l > 1e-9 ? [-p[1] / l, p[0] / l, 0] : [1, 0, 0], c = Math.cosh(1), k = Math.sinh(1); return onH([c * p[0] + k * u[0], c * p[1] + k * u[1]]); };
+
   function draw(now) {
     const m = deps.getModel(), d = deps.getDomain(), grp = deps.getGroup(), disc = deps.getDisc();
     const dpr = Math.min(2, window.devicePixelRatio || 1), W = canvas.clientWidth, H = canvas.clientHeight;
-    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+    const blank = () => { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); last = null; drawnKey = ''; };
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); drawnKey = ''; }
+    if (!shown || !m || !d || !grp || !disc || d.kind !== grp.kind || m.kind !== grp.kind) { blank(); return; }
+    const kind = grp.kind;
+    if (!shown.shapes || shown.grp !== grp) {
+      shown.shapes = tcGenShapes(kind, grp.p0, grp.faces, shown.M); shown.grp = grp; shown.copies = null; drawnKey = '';
+      shown.fig = shown.shapes ? figureOf(kind, grp.p0, shown.M, shown.shapes) : null;
+    }
+    const shapes = shown.shapes, fig = shown.fig, mp = shapes ? mapsOf(m, d, grp, disc) : null;
+    if (!mp) { blank(); return; }
+    // (the picture under it moves by itself; this one is drawn again only where the view has changed)
+    const key = viewKey(mp, grp, disc, W, H, dpr);
+    if (key === drawnKey) return;
+    drawnKey = key;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    last = null;
-    if (!shown || !m || !d || !grp || !disc || d.kind !== grp.kind || m.kind !== grp.kind) return;
-    const kind = grp.kind;
-    let shapes = shown.shapes;
-    if (!shapes || shown.grp !== grp) { shapes = shown.shapes = tcGenShapes(kind, grp.p0, grp.faces, shown.M); shown.grp = grp; }
-    if (!shapes) return;
-    const mp = mapsOf(m, d, grp, disc);
-    if (!mp) return;
-    const at = mp.at;
-    const jump = 0.6 * Math.max(W, H);
-    /** A row of points as a path on the canvas, broken where the chart does not show it or tears it apart. */
-    const trace = (pts, closed) => {
-      ctx.beginPath();
-      let prev = null, n = 0, first = null;
-      for (const x of pts) {
-        const s = at(x);
-        if (!s || !(Math.abs(s[0]) < 1e5) || !(Math.abs(s[1]) < 1e5)) { prev = null; continue; }
-        if (prev && Math.hypot(s[0] - prev[0], s[1] - prev[1]) < jump) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]);
-        if (!first) first = s;
-        prev = s; n++;
-      }
-      if (closed && prev && first && n === pts.length && Math.hypot(first[0] - prev[0], first[1] - prev[1]) < jump) ctx.closePath();
-      return n;
-    };
-    const ink = deps.ink ? deps.ink() : { home: '#ffffff', image: '#ffd640', halo: 'rgba(0,0,0,0.6)' };
-    const stroke = (pts, closed, color, width, dash = null) => {
-      if (!trace(pts, closed)) return;
-      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      ctx.setLineDash([]); ctx.strokeStyle = ink.halo; ctx.lineWidth = width + 3; ctx.stroke();
-      ctx.setLineDash(dash || []); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
-      ctx.setLineDash([]);
-    };
-    // The generator's own line, or its centre, and nothing else: his note of Fri 11 Dec 2026, 10:20, "it's too noisy
-    // so I should just highlight the mirror or the rotation generator. Don't draw the extra arrows showing ... the
-    // delay that's happening". Until then the surface's piece and its copy were drawn as well, filled, a mark in
-    // each, and the way the piece's point goes to its copy, with an arrow's head. (tcGenShapes still finds them:
-    // `carry` and the checks use where the piece's point goes.)
-    ctx.globalAlpha = 1;
-    const dot = (x, r) => { const c = at(x); if (!c) return; ctx.beginPath(); ctx.arc(c[0], c[1], r + 2, 0, TAU); ctx.fillStyle = ink.halo; ctx.fill(); ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, TAU); ctx.fillStyle = ink.image; ctx.fill(); };
-    if (kind === 'E' && shapes.what.type === 'slide' && shapes.path.length > 1) {
-      // (a slide of the plane has no line of its own: the step it takes is shown, from the piece's point to its copy)
-      stroke(shapes.path, false, ink.image, 3);
-      dot(shapes.path[0], 4.5); dot(shapes.path[shapes.path.length - 1], 4.5);
-    } else if (shapes.line) stroke(shapes.line, false, ink.image, 3, shapes.dashed ? [9, 7] : null);
-    let mark = null;
-    if (shapes.centre) {
-      const c = at(shapes.centre);
-      if (c) {
-        // A turn's centre is marked as crystallographers mark a point of its order (a lens, a triangle, a diamond,
-        // a hexagon: marks.js, the pane's own marks), with tails that point the way the generator turns: the screw
-        // axes' pinwheels of the International Tables, as his catalogue of polar groups draws them. His notes of
-        // Fri 11 Dec 2026: 15:37, "use the crystallographic symbol which shows the direction of rotation because
-        // I'm doing everything cyclically ... look at my polar groups catalog"; 18:26, "the four-fold rotation is
-        // just a yellow dot with a circle ... the symbols should indicate direction". (Until then: a dot in a ring.)
-        // A half turn goes neither way: a lens, no tails.
-        const n = shapes.what.order || 0, R = TURN_MARK_PX, ang = -Math.PI / 2;
-        let sense = 0;
-        if (shapes.near && n >= 3) {
-          const a = at(shapes.near[0]), b = at(shapes.near[1]);
-          if (a && b) { const z = (a[0] - c[0]) * (b[1] - c[1]) - (a[1] - c[1]) * (b[0] - c[0]); sense = z < 0 ? 1 : z > 0 ? -1 : 0; }
+    const at = mp.at, ink = deps.ink ? deps.ink() : { home: '#ffffff', image: '#ffd640', halo: 'rgba(0,0,0,0.6)' };
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
+    const trace = (curve) => (curve ? traceCurve(curve, at, W, H) : null);
+    const lineOf = (l) => trace(lineCurve(kind, l, mp.mid, kind === 'H' ? mp.reach + 1.5 : mp.reach, mp.long));
+    /** Rows of points stroked, under them a dark edge: `sets` = [{ rows, alpha }…], the edges of all of them first. */
+    const stroke = (sets, width, edge, dash) => {
+      const by = new Map();
+      for (const t of sets) { const a = Math.ceil(8 * t.alpha) / 8; if (!(a > 0)) continue; if (!by.has(a)) by.set(a, []); by.get(a).push(...t.rows); }
+      for (const [color, w, line] of [[ink.halo, width + edge, []], [ink.image, width, dash || []]]) {
+        ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(line);
+        for (const [a, rows] of by) {
+          ctx.globalAlpha = a;
+          ctx.beginPath();
+          for (const r of rows) { ctx.moveTo(r[0][0], r[0][1]); for (let i = 1; i < r.length; i++) ctx.lineTo(r[i][0], r[i][1]); }
+          ctx.stroke();
         }
-        const tails = turnTails(n, c[0], c[1], R, ang, sense);
-        const core = () => { ctx.beginPath(); if (marked(n)) markShape(ctx, n, c[0], c[1], R, ang); else { ctx.moveTo(c[0] + 5, c[1]); ctx.arc(c[0], c[1], 5, 0, TAU); } };
-        const tail = (q) => { ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(q[i][0], q[i][1]); ctx.closePath(); };
-        ctx.lineJoin = 'round'; ctx.setLineDash([]);
-        // (the dark edge under all of it, then the mark: each part filled by itself, so that no two cancel)
-        ctx.strokeStyle = ink.halo; ctx.lineWidth = 4.5;
-        core(); ctx.stroke();
-        for (const q of tails) { tail(q); ctx.stroke(); }
-        ctx.fillStyle = ink.image;
-        core(); ctx.fill();
-        for (const q of tails) { tail(q); ctx.fill(); }
-        mark = { order: n, sense, tails: tails.length, x: c[0], y: c[1] };
       }
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    };
+    // A turn's centre is marked as crystallographers mark a point of its order (a lens, a triangle, a diamond,
+    // a hexagon: marks.js, the pane's own marks), with tails that point the way the generator turns: the screw
+    // axes' pinwheels of the International Tables, as his catalogue of polar groups draws them. His notes of
+    // Fri 11 Dec 2026: 15:37, "use the crystallographic symbol which shows the direction of rotation because
+    // I'm doing everything cyclically ... look at my polar groups catalog"; 18:26, "the four-fold rotation is
+    // just a yellow dot with a circle ... the symbols should indicate direction". (Until then: a dot in a ring.)
+    // A half turn goes neither way: a lens, no tails.
+    const n = fig.order, ang = -Math.PI / 2;
+    const markAt = (centre, near, R) => {
+      const c = at(centre);
+      if (!c || !(c[0] > -20 && c[0] < W + 20 && c[1] > -20 && c[1] < H + 20)) return null;
+      const a = near ? at(near[0]) : null, b = near ? at(near[1]) : null;
+      let sense = 0;
+      if (a && b && n >= 3) { const z = (a[0] - c[0]) * (b[1] - c[1]) - (a[1] - c[1]) * (b[0] - c[0]); sense = z < 0 ? 1 : z > 0 ? -1 : 0; }
+      return { x: c[0], y: c[1], R, sense, tails: turnTails(n, c[0], c[1], R, ang, sense), alpha: 1 };
+    };
+    const marks = (list, edge) => {
+      const core = (k) => { ctx.beginPath(); if (marked(n)) markShape(ctx, n, k.x, k.y, k.R, ang); else { const r = k.R * 5 / TURN_MARK_PX; ctx.moveTo(k.x + r, k.y); ctx.arc(k.x, k.y, r, 0, TAU); } };
+      const tail = (q) => { ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(q[i][0], q[i][1]); ctx.closePath(); };
+      // (the dark edge under all of them, then the marks: each part filled by itself, so that no two cancel)
+      ctx.strokeStyle = ink.halo; ctx.lineWidth = edge; ctx.fillStyle = ink.image;
+      for (const k of list) { ctx.globalAlpha = k.alpha; core(k); ctx.stroke(); for (const q of k.tails) { tail(q); ctx.stroke(); } }
+      for (const k of list) { ctx.globalAlpha = k.alpha; core(k); ctx.fill(); for (const q of k.tails) { tail(q); ctx.fill(); } }
+      ctx.globalAlpha = 1;
+    };
+    const dot = (x, r, alpha = 1) => { const c = at(x); if (!c) return; ctx.globalAlpha = alpha; ctx.beginPath(); ctx.arc(c[0], c[1], r + 2, 0, TAU); ctx.fillStyle = ink.halo; ctx.fill(); ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, TAU); ctx.fillStyle = ink.image; ctx.fill(); ctx.globalAlpha = 1; };
+
+    // -- the copies, under the generator itself
+    const set = walkOf(grp), tally = { lines: 0, marks: 0, ways: 0, horos: 0 };
+    if (set.walls.length) {
+      const c = copiesFor(grp, mp, disc, W, H), sets = [];
+      const add = (t, px, what) => { const alpha = t && t.long > 0 ? COPY_ALPHA * ramp(px, 4, 13) : 0; if (alpha > 0.02) { sets.push({ rows: t.rows, alpha }); tally[what]++; } };
+      for (const l of c.lines) { const t = lineOf(l); if (t) add(t, (kind === 'E' ? l.gap || 1e9 : set.step) * t.size, 'lines'); }
+      for (const h of c.horos) { const t = trace(horoCurve(fig.horo, h.C)); add(t, t.long / 3, 'horos'); }
+      for (const w of c.ways) { const t = trace(wayCurve(w)); add(t, t.long, 'ways'); }
+      stroke(sets, COPY_LINE_PX, 2, fig.dashed ? [6, 5] : null);
+      // (marks closer together than this would cover the picture: the more of them, the smaller and the paler)
+      const list = [], crowd = Math.max(16, Math.sqrt((W * H) / (0.8 * MOST)), 1.1 * c.least);
+      for (const k of c.marks) {
+        const s = at(k.centre), q = s && k.near ? at(k.near[0]) : null;
+        if (!s) continue;
+        const px = q ? (set.step * Math.hypot(q[0] - s[0], q[1] - s[1])) / Math.max(1e-9, gapOf(kind, k.centre, k.near[0])) : 1e9;
+        const alpha = COPY_ALPHA * ramp(px, crowd, 1.8 * crowd);
+        if (!(alpha > 0.02)) continue;
+        const t = markAt(k.centre, k.near, Math.min(COPY_MARK_PX, 0.2 * px));
+        if (t) { t.alpha = alpha; list.push(t); tally.marks++; }
+      }
+      marks(list, 2.6);
     }
+
+    // The generator's own line, or its centre: his note of Fri 11 Dec 2026, 10:20, "it's too noisy so I should just
+    // highlight the mirror or the rotation generator. Don't draw the extra arrows showing ... the delay that's
+    // happening". Until then the surface's piece and its copy were drawn as well, filled, a mark in each, and the way
+    // the piece's point goes to its copy, with an arrow's head. (tcGenShapes still finds them: `carry` and the checks
+    // use where the piece's point goes.)
+    let long = 0;
+    const own = (t, dash = null) => { if (t) { long += t.long; stroke([{ rows: t.rows, alpha: 1 }], 3, 3, dash); } };
+    if (fig.way) {
+      // (a slide of the plane has no line of its own: the step it takes is shown, from the piece's point to its copy)
+      own(trace(wayCurve(fig.way)));
+      dot(fig.way[0], 4.5); dot(fig.way[1], 4.5);
+    } else if (fig.horo) {
+      // (a turn about a point at infinity: the curve round that point along which it moves the surface, the step it
+      // takes on it between two dots. Until Sat 12 Dec 2026 such a generator drew nothing.)
+      own(trace(horoCurve(fig.horo)));
+      dot(grp.p0, 4.5); dot(shapes.to, 4.5);
+    } else if (fig.line) own(lineOf(fig.line), fig.dashed ? [9, 7] : null);
+    const mark = fig.centre ? markAt(fig.centre, fig.near, TURN_MARK_PX) : null;
+    if (mark) marks([mark], 4.5);
     const o = at(grp.p0), e = at(shapes.to);
-    last = { at: o, to: e, type: shapes.what.type, t: now - t0, mark };
+    last = { at: o, to: e, type: shapes.what.type, t: now - t0, long, copies: tally, mark: mark ? { order: n, sense: mark.sense, tails: mark.tails.length, x: mark.x, y: mark.y } : null };
   }
 
   const tick = (now) => { raf = 0; if (!shown) return; draw(now); raf = requestAnimationFrame(tick); };
   function show(M, look = {}) {
     if (!M) { hide(); return; }
     if (shown && shown.M.length === M.length && shown.M.every((x, i) => x === M[i]) && shown.fillHome === look.fillHome && shown.fillImage === look.fillImage) return;
-    shown = { M: Array.from(M), shapes: null, grp: null, fillHome: look.fillHome, fillImage: look.fillImage };
+    shown = { M: Array.from(M), shapes: null, fig: null, copies: null, grp: null, fillHome: look.fillHome, fillImage: look.fillImage };
+    drawnKey = '';
     t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     canvas.hidden = false;
     if (!raf) raf = requestAnimationFrame(tick);
@@ -341,7 +426,14 @@ export function createTcOverlay(deps) {
   }
   return {
     show, hide, isOn: () => !!shown, carry,
-    /** For the checks: whether a generator is drawn, of what kind, and where its piece's point and that point's copy stand on the canvas. */
-    state: () => ({ on: !!shown, type: last ? last.type : null, at: last && last.at ? last.at.slice() : null, to: last && last.to ? last.to.slice() : null, mark: last && last.mark ? { ...last.mark } : null }),
+    /**
+     * For the checks: whether a generator is drawn, of what kind, and where its piece's point and that point's copy
+     * stand on the canvas; `long`: how many px of its own line are in the picture; `copies`: how many of its copies are
+     * drawn, by kind.
+     */
+    state: () => ({
+      on: !!shown, type: last ? last.type : null, at: last && last.at ? last.at.slice() : null, to: last && last.to ? last.to.slice() : null,
+      mark: last && last.mark ? { ...last.mark } : null, long: last ? last.long : 0, copies: last ? { ...last.copies } : null,
+    }),
   };
 }

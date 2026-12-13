@@ -651,6 +651,12 @@ export function createFluidLoop(deps) {
     scheduleLater('fluid.domain', runSliderSlackSlice, 0.01);
   }
 
+  // While the Jets run, a picture is carried into a piece under another assignment ("Time + Color") and the jets lay
+  // the new one over it within seconds. While they are stopped nothing would: the picture would go on showing the old
+  // offsets. It is then made anew, as a stopped print's first picture is (runFluidStep).
+  const otherLaw = (a, b) => ((a && a.tc && a.tc.uid) || 0) !== ((b && b.tc && b.tc.uid) || 0)
+    && ((a && a.tc && a.tc.text) || '') !== ((b && b.tc && b.tc.text) || '');
+
   function ensureFluidDomain(preserve = false, oldPicToDom = null, opts = null) {
     const m = deps.getModel();
     if (!isFluidPrint() || !m) return null;
@@ -713,13 +719,14 @@ export function createFluidLoop(deps) {
       const prev = fluidDomain;
       const next = buildFluidDomain(m);
       if (!next) return resetDomainEmpty(nextKey);
+      const keep = preserve && !(isPrintPaused() && isJetsOn() && !isWaves() && otherLaw(prev, next));
       // (another assignment on the same surface, "Time + Color": its piece may have a middle of its own, fluid-domain.js,
       // openDomainH, and the view may stand on another of the last piece's copies. So the ink goes over through the picture
       // as it stands. Taken over in the pieces' own coordinates, a press on fff or o∞ put another picture up in one frame)
-      const stood = effectiveOldPicToDom || (preserve && sameShapeH(prev, next) ? picToDomMatrix(m, prev) : null);
-      const remapM = preserve ? computeRemapH(prev, next, stood, null, m) : null;
+      const stood = effectiveOldPicToDom || (keep && sameShapeH(prev, next) ? picToDomMatrix(m, prev) : null);
+      const remapM = keep ? computeRemapH(prev, next, stood, null, m) : null;
       if (!engineLive()) showEngine(true);
-      commitDomain(m, next, nextKey, nextTopo, preserve, remapM);
+      commitDomain(m, next, nextKey, nextTopo, keep, remapM);
       syncFluidUI();
       return next;
     } finally {
@@ -1011,6 +1018,7 @@ export function createFluidLoop(deps) {
     };
   }
 
+  const SEED_STEPS = 24, SEED_RATE = 20;
   function runFluidStep(dt, stepOpts) {
     // A paused print can still be dragged, zoomed, redrawn or captured.
     // Seed an empty field once. A new brush stroke can lay down ink, but
@@ -1020,8 +1028,12 @@ export function createFluidLoop(deps) {
     // A fresh Jets field has no saved dye. Give the streams a short, fixed
     // head start before the very first render so they show beyond the nozzles.
     const seed = paused && needsSeed && isJetsOn();
-    if (seed) dt = 1 / 20;
-    for (let i = 0; i < (seed ? 24 : 1); i++) {
+    if (seed) {
+      dt = 1 / SEED_RATE;
+      // (a picture made anew while the print is stopped is the one of the moment it stopped at)
+      jetClock = Math.max(0, jetClock - SEED_STEPS * dt);
+    }
+    for (let i = 0; i < (seed ? SEED_STEPS : 1); i++) {
       if (!paused || needsSeed) feedJets(dt);
       fluidGL.setHoldClock(jetClock);                  // ("Time + Color": the period is counted on the jets' clock)
       fluidGL.step(dt, stepOpts);

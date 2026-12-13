@@ -13,7 +13,7 @@ import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, pa
 import { scene, playableNearH, pick, setSceneDefer } from './pattern.js';
 import { CELL_PRINTS } from './prints.js';
 import { sizesFor, cornerSizes, placesFor, polysFor, figuresFor, cornerFigure, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
-import { MOTIFS, isMotif, usesScrollLayout } from './motifs.js';
+import { MOTIFS, isMotif, usesScrollLayout, takesTc } from './motifs.js';
 import { build, planCut, planJoin, retarget, layoutToken, layoutFrom, pose } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
@@ -189,8 +189,6 @@ const isWavesPrint = (kind) => kind === 'waves';
  * its marks. It takes an assignment of "Time + Color", as the Jets do, and has it exactly.
  */
 const isClocksPrint = (kind) => kind === 'clocks';
-/** The prints an assignment of "Time + Color" is live for. */
-const takesTc = (kind) => kind === 'jets' || isClocksPrint(kind);
 const jetsLike = (kind) => kind === 'jets' || isWavesPrint(kind);
 const enginePrint = (kind) => (isWavesPrint(kind) ? 'jets' : kind);
 // Figures fitted to individual features. Scrolls now uses the Clocks layout.
@@ -351,7 +349,7 @@ fluid = createFluidLoop({
   perf,
 });
 knobsSnap = getKnobs();
-// ("Time + Color", tc-store.js: an assignment is looked at under the Jets alone)
+// ("Time + Color", tc-store.js: an assignment is looked at under the prints that take one alone: motifs.js, takesTc)
 tcSetLiveTest(() => takesTc(print.kind));
 
 let disc = null;
@@ -709,7 +707,7 @@ function setMain(tab, quiet = false) {
   if (!workEl || (tab !== 'pattern' && tab !== 'surface')) return;
   tabForBad = false;
   if (tab !== 'surface') closeGuests();
-  if (tab === 'surface') { closePrintMenu(false); if (!both()) closeViewsNote(false); }
+  if (tab === 'surface') { closePrintMenu(false); if (!both()) { closeViewsNote(false); tcDialog.close(false); } }
   const prevTab = mainTab;
   const big = tab === 'pattern' ? stage2 : stage3El, small = tab === 'pattern' ? stage3El : stage2;
   const changed = tab !== mainTab || big.parentElement !== slotMain;
@@ -841,7 +839,7 @@ function zipUp(at = 0, quiet = false) {
   closePrintMenu(false); closeViewsNote(false);
   if (unfView && unfView.isOpen()) hushed(() => unfView.close({ focus: false, now: true }));
   guestStage(quiet);
-  if (!zipView) zipView = createZipView({ root, host: stage3El, bar: decBtn ? decBtn.parentElement : null, stageEl: $('zip-stage'), canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), back: $('zip-back'), next: $('zip-next'), backDot: $('zip-back-dot'), nextDot: $('zip-next-dot'), scrub: $('zip-scrub'), range: $('zip-range'), ticks: $('zip-ticks'), count: $('zip-count'), help: $('zip-help'), pop: $('zip-pop'), more: $('zip-more'), key: zipOpenBtn, under: [$('c3'), $('labels3')] }, { isDark, onChange: () => { syncZipKey(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
+  if (!zipView) zipView = createZipView({ root, host: stage3El, bar: decBtn ? decBtn.parentElement : null, stageEl: $('zip-stage'), canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), nav: $('zip-nav'), back: $('zip-back'), next: $('zip-next'), backDot: $('zip-back-dot'), nextDot: $('zip-next-dot'), scrub: $('zip-scrub'), range: $('zip-range'), ticks: $('zip-ticks'), count: $('zip-count'), help: $('zip-help'), pop: $('zip-pop'), more: $('zip-more'), key: zipOpenBtn, under: [$('c3'), $('labels3')] }, { isDark, onChange: () => { syncZipKey(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
   const patch = patchOf(feats);
   zipView.open(patch, { name: describe(sigOf(m)).name, at, link: linkOf(patch), from: zipOpenBtn });
   const skipLog = pageFidelity.getSkipLog();
@@ -1863,7 +1861,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (look) fluid.setWaveInks(look.inks || 'kind', true);
   fluid.applyOnLoad(look?.print === 'waves' ? look.printTime : null);
   syncPrintUI();
-  // (the card "Time + Color" is the Jets' own; it stays open from one surface to the next)
+  // (the card "Time + Color" stays open from one surface to the next)
   printMenuUI.syncTimeColorKey();
   if (m.kind === 'B' || !takesTc(print.kind)) tcDialog.close(false); else tcDialog.sync();
   clocksSync();
@@ -1901,7 +1899,7 @@ const printMenuUI = createPrintMenuUI({
   getPlayCtrl: () => playCtrl, closeViewsNote, hostFoot: () => chromeUI.hostFoot(), sizeFigures, evalKagomeStatus, wovenKind, paneBuild, say, address, touch,
   setCollarFor: (v) => { collarFor = v; }, setScStale: (v) => { scStale = v; }, setDirty2: (v) => { dirty2 = v; }, request,
   onSetPrint: (kind, exact) => setPrint(kind, exact),
-  openTimeColor: () => tcDialog.open(),
+  toggleTimeColor: () => tcDialog.toggle(),
 });
 const { getViscosity, setViscosity, getMultiscale, setMultiscale, listed, syncPrintUI, openPrintMenu, closePrintMenu } = printMenuUI;
 
@@ -1925,14 +1923,20 @@ function tcBase() {
   if (tcBaseMemo.key !== key) { let base = null; try { base = baseFluidDomain(m); } catch { base = null; } tcBaseMemo = { key, base }; }
   return tcBaseMemo.base;
 }
+// (the piece whose generators the card lists. A rosette of more symmetries than the fluid has room for has a piece of
+// its own for the Scrolls alone.)
+const tcCardBase = () => tcBase() || (usesScrollLayout(print.kind) ? scrollBase() : null);
 const tcOverlay = createTcOverlay({
-  // (under the Clocks, which have no fluid, a generator is drawn on the surface's own piece)
-  canvas: $('tc-over'), getModel: () => m, getDomain: () => tcFluidDomain() || (isClocksPrint(print.kind) ? tcBase() : null), getDisc: () => disc, picToDom: picToDomMatrix,
-  getGroup: () => { const b = tcBase(); return b ? tcGroup(b) : null; },
+  // (under the Clocks and the Scrolls, which have no fluid, a generator is drawn on the surface's own piece)
+  canvas: $('tc-over'), getModel: () => m, getDomain: () => tcFluidDomain() || (usesScrollLayout(print.kind) ? tcCardBase() : null), getDisc: () => disc, picToDom: picToDomMatrix,
+  getGroup: () => { const b = tcCardBase(); return b ? tcGroup(b) : null; },
 });
 const tcDialog = createTcDialog({
-  pop: $('tc-pop'), key: $('print-tc'), back: $('print-pick'), getModel: () => m, getBase: tcBase, overlay: tcOverlay,
-  noFluid: () => isClocksPrint(print.kind),
+  pop: $('tc-pop'), key: $('print-tc'), back: $('print-tc'), getModel: () => m, getBase: tcCardBase, overlay: tcOverlay,
+  noFluid: () => usesScrollLayout(print.kind),
+  // (the Scrolls are the Clocks standing still: they take the colours and no times. His note of Sat 12 Dec 2026,
+  // 22:00, "the scrolls view should have the color offset editor, just like I have in Clockwork")
+  still: () => print.kind === 'scrolls',
 });
 // (the Clocks print, clocks-view.js: the assignment's plan on the surface's own piece. Where the Jets' fluid holds a
 // piece of this very assignment the plan is the fluid's own, so that both prints count the copies alike.)
@@ -2007,12 +2011,15 @@ tcListen((a, how) => {
   printMenuUI.syncTimeColorKey();
   if (!m) return;
   // (the same assignment said in the generators of a reshaped surface is no change of the picture: the address alone)
-  if (!(how && how.rewrite) && fluid && fluidy()) { fluid.markDirty(); dirty2 = true; }
+  // The pane is drawn again whatever the print: a stopped one has no clock to draw it by, and the Clocks stood with
+  // the old offsets until something else moved (his note of Sat 12 Dec 2026, 21:53: "If my animation is stopped ...
+  // if I change the generator offsets under time and color, it doesn't actually update them").
+  if (!(how && how.rewrite)) { dirty2 = true; if (fluid && fluidy()) fluid.markDirty(); }
   touch(); request('tc');
 });
 function setPrint(kind, exact = false) {
   if (!printMenuUI.applyPrint(kind, exact)) return;
-  if (!takesTc(print.kind)) tcDialog.close(false);                          // (the card is the Jets' and the Clocks' own)
+  if (!takesTc(print.kind)) tcDialog.close(false);                          // (a print that takes no assignment)
   else tcDialog.sync(true);                                                 // (and says what it says in the print's own words)
   clocksSync();
   const skipLog = pageFidelity.getSkipLog();

@@ -413,7 +413,9 @@ export function createClocksView(deps) {
     if (!base || base.kind !== m.kind) return null;
     const grp = tcGroup(base);
     if (!grp) { last.problem = 'no generators'; return null; }
-    const plan = still ? null : deps.getPlan(m, base), tc = plan && plan.tc ? plan.tc : null;
+    // (the Scrolls take the assignment's colours as the Clocks do: his note of Sat 12 Dec 2026, 22:00. Its times they
+    // leave alone: paint, below)
+    const plan = deps.getPlan(m, base), tc = plan && plan.tc ? plan.tc : null;
     if (!set || setFor !== base || set.tc !== (tc || set.tc) || (!!tc) !== set.on) {
       const flat = base.kind === 'E' && !base.rosette ? { e1: base.e1, e2: base.e2, inv: base.inv, frieze: !!base.frieze, stripHalf: base.stripHalf || 0, scrollAngle: base.scrollAngle } : null;
       set = buildClocks(grp, tc, flat, !!(base.rosette || base.hasFunnel)); setFor = base; copiesKey = '';
@@ -1031,11 +1033,12 @@ export function createClocksView(deps) {
   function paint(g, pr, layers, target = null) {
     const { W, H, dark, kind } = pr, tLay = now();
     // -- what each kind of copy shows now: its colour, and between which two places on its ladder it is full
-    // Halfway through an unassigned period every band is full, including
-    // the small dots and the mesh used while the picture moves.
+    // Halfway through its period a band is full, including the small dots
+    // and the mesh used while the picture moves. Every scroll of the still
+    // print stands there, whatever offset in time its copy has.
     const t = still ? CLOCK_PERIOD / 2 : time(), N = set.N, cls = [];
     for (let v = 0; v < N; v++) {
-      const ph = clockPhase(set, v, t);
+      const ph = still ? 0.5 : clockPhase(set, v, t);
       cls.push({ ph, ink: clockInk(set.n, clockColour(set, v)), part: fillShare(ph), colour: clockColour(set, v), span: SCROLLS.map((M) => fillRungs(ph, M)) });
     }
     if (target) {

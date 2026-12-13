@@ -26,6 +26,7 @@ import {
   frameAt, outFrom, seenFrom, roomAt, roomiest, wallDist, pieceRays, openAngle, ROOM_RAYS, ROOM_OPEN, CLOCK_PERIOD, CLOCK_FILL, CLOCK_SPHERE_MOST, CLOCK_HYP_MOST,
 } from '../src/clocks.js';
 import { createClockMesh } from '../src/clocks-mesh-gl.js';
+import { takesTc } from '../src/motifs.js';
 
 tcSetRetryMs(0);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -364,14 +365,14 @@ test('with no assignment every copy is the one kind: one colour, one time', () =
 test('the page is wired for the print: its entry in the list, its canvas under the marks, the assignment it takes', () => {
   const html = read('src/page.template.html'), page = read('src/page.js'), css = read('src/page.css'), loop = read('src/page-loop.js'), ui = read('src/page-ui-input.js'), api = read('src/page-api.js');
   assert.match(html, /data-print="clocks"[^>]*>.*<span class="print-name">Clocks<\/span>/, 'an entry in the list of prints');
-  assert.ok(html.indexOf('data-print="clocks"') > html.indexOf('data-print="waves"') && html.indexOf('data-print="clocks"') < html.indexOf('id="print-tc"'), 'at the foot of the list, above the key Time + Color, which is its own as it is the Jets\'');
+  assert.ok(html.indexOf('data-print="clocks"') > html.indexOf('data-print="waves"') && html.indexOf('data-print="clocks"') < html.indexOf('id="print-visc"'), 'at the foot of the list');
   assert.match(html, /<canvas id="clocks" class="clocks" aria-hidden="true" hidden><\/canvas>/);
   assert.match(css, /\.clocks \{ z-index: 1; pointer-events: none; \}/, 'under the marks (which are at 2), and it takes no touch');
   assert.ok(page.includes("'jets', 'waves', 'clocks'];"), 'a print of the page');
-  assert.ok(page.includes("const takesTc = (kind) => kind === 'jets' || isClocksPrint(kind);") && page.includes('tcSetLiveTest(() => takesTc(print.kind));'), 'an assignment is live for the Jets and for the Clocks');
+  assert.ok(takesTc('clocks') && page.includes('tcSetLiveTest(() => takesTc(print.kind));'), 'an assignment is live for it');
   assert.ok(page.includes('if (d && d.tc && d.tc.base === base && d.tc.uid === uid) return { tc: d.tc };'), 'where the Jets\' fluid holds this assignment, the Clocks count the copies by it');
   assert.ok(loop.includes('const fluidOn = (fluidy() && fluid.hasDomain()) || scrollLayout;'), 'Clocks and Scrolls leave only marks to the pane');
-  assert.ok(ui.includes("printTcEl.hidden = isBad || !(print.kind === 'jets' || print.kind === 'clocks');"), 'the key Time + Color is in the list for both');
+  assert.ok(ui.includes("printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);"), 'the key Time + Color is in the bar for it');
   assert.ok(api.includes('clocks: (t) => {'), 'orbiflow.clocks');
 });
 

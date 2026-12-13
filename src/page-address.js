@@ -7,6 +7,7 @@ import { sphereChartOf, sphereSubtype } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { JETS_VISCOSITY } from './viscosity.js';
 import { readScrollFrame } from './scroll-frame.js';
+import { takesTc } from './motifs.js';
 import { pathTokens, pathOf } from './play-path.js';
 
 /**
@@ -84,9 +85,9 @@ export function fullAddress(state) {
   if (marksOn !== marksDefault) parts.push('marks=' + (marksOn ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
   if (print.kind === 'jets' && jetsLook === 'fill') parts.push('jets=fill');   // (the Jets' even ink that stays: said only while it is on; flashes that fade are how they open)
   if (print.kind === 'jets' && Number.isFinite(jetsViscosity) && Math.abs(jetsViscosity - JETS_VISCOSITY) > 5e-4) parts.push('visc=' + r3(jetsViscosity));
-  // (the Jets' and the Clocks' colouring and timing, "Time + Color": said only while one is on for this surface.
-  // tc-store.js, tcText)
-  if ((print.kind === 'jets' || print.kind === 'clocks') && tc) parts.push('tc=' + tc);
+  // (the colouring and the timing of the Jets, the Clocks and the Scrolls, "Time + Color": said only while one is on
+  // for this surface. tc-store.js, tcText)
+  if (takesTc(print.kind) && tc) parts.push('tc=' + tc);
   // (the Ripples' colours: said only where every feature has its own. They open with one colour for each kind.)
   if (print.kind === 'waves' && waveInks === 'own') parts.push('inks=own');
   if (print.scrollFrame) parts.push('sf=' + print.scrollFrame.map(t => +t.toFixed(10)).join('_'));
@@ -107,7 +108,7 @@ export function fullAddress(state) {
   if (d) parts.push(d);
   if (aboutToken) parts.push('info=' + aboutToken);
   if (toyAsked && toy) parts.push('toy=1');                                // (the page on one screen, where an address asked for it)
-  if (zipPos !== null && zipPos !== undefined) parts.push('zip=' + zipPos);    // (Zip it up is open, with so many pairs zipped)
+  if (zipPos !== null && zipPos !== undefined) parts.push('zip=' + zipPos);    // (Zip it up is open, with so many steps done: 2.4, and the third has come so far)
   if (unfPos !== null && unfPos !== undefined) parts.push('unf=' + r3(unfPos));  // (Unfold is open: 0 the surface, 1 the pattern, the tile between)
   parts.push(...pathTokens(playPath));                                      // (Play's path, where it is not the page's own: play-path.js)
   if (isPlayingGo) parts.push('play=1');                                   // (the slide that goes on is going: a page opened on this sets it going)
@@ -146,7 +147,7 @@ export function lookOf(hash, model, opts) {
     dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')),
     info: q.has('info') && q.get('info') !== '0' && q.get('info') !== '',
     infoAt: q.get('info') && q.get('info') !== '1' ? q.get('info') : null,
-    zip: q.has('zip') && /^\d+$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
+    zip: q.has('zip') && /^\d+(\.\d+)?$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
     unf: q.has('unf') && q.get('unf') !== '' && Number.isFinite(Number(q.get('unf'))) ? lim(Number(q.get('unf')), 0, 1) : null,
     go: q.get('play') === '1',
     printPaused,

@@ -2,6 +2,7 @@
 
 import { createRenderer, __test as R3 } from './vendor/zipper/render3d.js';
 import { createTimeline } from './vendor/folding/timeline.js';
+import { wheelSlide, railTrack } from './wheel-slide.js';
 import { requestFrame, cancelFrame } from './ahead.js';
 import { markPath } from './marks.js';
 import { createHelp, fade } from './guesthelp.js';
@@ -462,7 +463,9 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     // (the thumb let go, or a key on the slider: the address follows where it rests)
     els.range.addEventListener('change', () => { if (!timeline.isPlaying()) rest(); });
     els.range.addEventListener('keyup', () => { if (!timeline.isPlaying()) rest(); });
-    els.scrub.addEventListener('pointerdown', () => { if (cancelHold()) { going = null; leg = null; syncTransport(); } });
+    const handOn = () => { if (cancelHold()) { going = null; leg = null; syncTransport(); } };
+    els.scrub.addEventListener('pointerdown', handOn);
+    wheelSlide(els.range, { over: els.nav || els.scrub, track: () => railTrack(els.scrub), onStart: handOn });
     if (els.nav) {
       const stopToStage = (ev) => { ev.stopPropagation(); };
       for (const type of ['pointerdown', 'mousedown', 'touchstart']) els.nav.addEventListener(type, stopToStage);
