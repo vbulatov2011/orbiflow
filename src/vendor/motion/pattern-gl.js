@@ -8,7 +8,7 @@ import { apply } from '../sym/geom.js';
 import { PRINT_FRONT, hexToRgb } from '../folding/palette.js';
 import { psuI, psuInv, psuMul, psuApplyDisc, psuToSO21, so21ToPSU, discDist } from '../psu.js';
 import { isIdealPt, toDiscAny, pointTowardIdeal, psuFrameAny } from './ideal.js';
-import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, rot3IsZero } from './motion-60hz.js';
+import { createFlowBlurPass, psuMaxTravel } from './motion-60hz.js';
 
 const FRONT = hexToRgb(PRINT_FRONT[0]);
 const FRONT_INK = hexToRgb(PRINT_FRONT[1]);
@@ -1060,42 +1060,11 @@ export function createHyperbolicGL(canvas2d) {
   if (!gl) { glCanvas.remove(); return null; }
 
   let lost = false;
-  let gpuTiming = false;
-  let gpuSampleStride = 1;
-  let gpuSampleCd = 0;
-  let tqExt = null;
-  const gpuQueryPool = [null, null, null, null];
-  const gpuQueryPending = [0, 0, 0, 0];
-  const gpuQueryAge = [0, 0, 0, 0];
-  let gpuQueryIdx = 0;
-  const gpuSamples = [];
 
-  const ensureGpuQueries = () => {
-    if (!tqExt || !gl || lost) return;
-    for (let i = 0; i < 4; i++) {
-      if (!gpuQueryPool[i]) gpuQueryPool[i] = gl.createQuery();
-    }
-  };
-
-  const clearGpuQueries = () => {
-    for (let i = 0; i < 4; i++) {
-      const q = gpuQueryPool[i];
-      gpuQueryPool[i] = null;
-      gpuQueryPending[i] = 0;
-      gpuQueryAge[i] = 0;
-      if (gl && !lost && q) try { gl.deleteQuery(q); } catch {}
-    }
-    gpuQueryIdx = 0;
-    gpuSampleCd = 0;
-    gpuSamples.length = 0;
-  };
-
-  glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; clearGpuQueries(); });
+  glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
   glCanvas.addEventListener('webglcontextrestored', () => {
     lost = false;
-    tqExt = gpuTiming ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
     initResources();
-    if (gpuTiming && tqExt) ensureGpuQueries();
   });
 
   let bakeProg = null, mainProg = null, emptyVao = null;
@@ -1290,30 +1259,6 @@ export function createHyperbolicGL(canvas2d) {
       blurActive: lastBlurActive,
       blurTaps: lastBlurTaps,
     }),
-
-    setGpuTiming(on, opts = {}) {
-      gpuTiming = !!on;
-      const nextStride = Math.max(1, (opts && opts.sampleStride) ? (opts.sampleStride | 0) : 1);
-      if (nextStride !== gpuSampleStride) {
-        gpuSampleStride = nextStride;
-        gpuSampleCd = 0;
-      }
-      if (gpuTiming) {
-        if (!tqExt && gl && !lost) tqExt = gl.getExtension('EXT_disjoint_timer_query_webgl2');
-        if (tqExt) ensureGpuQueries();
-      } else {
-        gpuSampleStride = 1;
-        clearGpuQueries();
-      }
-    },
-
-    gpuTimerSupported: () => {
-      if (!gl || lost) return false;
-      if (!tqExt) tqExt = gl.getExtension('EXT_disjoint_timer_query_webgl2');
-      return !!tqExt;
-    },
-
-    consumeGpuSamples: () => gpuSamples.splice(0),
 
     setVisible(vis) {
       const want = vis ? '' : 'hidden';
@@ -1725,56 +1670,6 @@ export function createHyperbolicGL(canvas2d) {
         gl.uniform4fv(mainLocs.uIdeal1, ideal1Data);
       }
 
-      let activeSlot = -1;
-      let activeQ = null;
-      if (gpuTiming && tqExt) {
-        // Poll completed queries before starting a new one; skip availability IPC until 3 frames in when sampled
-        let checkedDisjoint = false;
-        let isDisjoint = false;
-        for (let k = 0; k < 4; k++) {
-          const s = (gpuQueryIdx + k) & 3;
-          if (!gpuQueryPending[s]) continue;
-          gpuQueryAge[s]++;
-          if (gpuSampleStride > 1 && gpuQueryAge[s] < 3) continue;
-          const q = gpuQueryPool[s];
-          if (!q) {
-            gpuQueryPending[s] = 0;
-            gpuQueryAge[s] = 0;
-            continue;
-          }
-          try {
-            if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
-              if (!checkedDisjoint) {
-                checkedDisjoint = true;
-                isDisjoint = !!gl.getParameter(tqExt.GPU_DISJOINT_EXT);
-              }
-              if (!isDisjoint) {
-                const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
-                if (Number.isFinite(ms) && ms > 0) {
-                  gpuSamples.push(ms);
-                  if (gpuSamples.length > 64) gpuSamples.shift();
-                }
-              }
-              gpuQueryPending[s] = 0;
-              gpuQueryAge[s] = 0;
-            } else if (gpuQueryAge[s] > 32) {
-              gpuQueryPending[s] = 0;
-              gpuQueryAge[s] = 0;
-            }
-          } catch {
-            gpuQueryPending[s] = 0;
-            gpuQueryAge[s] = 0;
-          }
-        }
-        if (gpuSampleCd > 0) {
-          gpuSampleCd--;
-        } else if (!gpuQueryPending[gpuQueryIdx] && gpuQueryPool[gpuQueryIdx]) {
-          activeSlot = gpuQueryIdx;
-          activeQ = gpuQueryPool[gpuQueryIdx];
-          try { gl.beginQuery(tqExt.TIME_ELAPSED_EXT, activeQ); } catch { activeQ = null; activeSlot = -1; }
-        }
-      }
-
       gl.drawArrays(gl.TRIANGLES, 0, 96);
 
       if (useBlur) {
@@ -1795,19 +1690,9 @@ export function createHyperbolicGL(canvas2d) {
         gl.blitFramebuffer(0, 0, targetW, targetH, 0, 0, wPx, hPx, gl.COLOR_BUFFER_BIT, gl.LINEAR);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
       }
-
-      if (activeQ) {
-        try {
-          gl.endQuery(tqExt.TIME_ELAPSED_EXT);
-          gpuQueryPending[activeSlot] = 1;
-          gpuQueryAge[activeSlot] = 0;
-          gpuQueryIdx = (activeSlot + 1) & 3;
-          gpuSampleCd = gpuSampleStride - 1;
-        } catch {}
-      }
     },
 
-    /** Blur a sharp 2D canvas frame (Euclidean 2222/wallpapers/friezes, Spherical, or 2D Hyperbolic) in 2 light WebGL2 passes. */
+    /** Blur a sharp 2D canvas frame (the 2D hyperbolic fall-back) in 2 light WebGL2 passes. */
     blurCanvas2D({ sourceCanvas, W, H, dpr, cx, cy, R, kind = 'E', motion = null }) {
       if (!gl || lost || !flowBlur || !flowBlur.isReady() || !sourceCanvas || !motion || !(motion.open > 0) || !W || !H) {
         lastBlurActive = false;
@@ -1816,8 +1701,6 @@ export function createHyperbolicGL(canvas2d) {
       }
       let travelPx = 0;
       if (kind === 'H') travelPx = psuMaxTravel(motion.X, motion.open) * R;
-      else if (kind === 'E') travelPx = eMaxTravelPx(motion.X, motion.open, W, H, cx, cy, R);
-      else if (kind === 'S' && !rot3IsZero(motion.X)) travelPx = Math.hypot(motion.X.wx, motion.X.wy, motion.X.wz) * motion.open * R;
       if (!(travelPx >= 0.35)) {
         lastBlurActive = false;
         lastBlurTaps = 0;
@@ -1860,68 +1743,6 @@ export function createHyperbolicGL(canvas2d) {
       lastBlurActive = ok;
       lastBlurTaps = ok ? (motion.taps || (motion.open > 1.5 * (motion.frameT || (1 / 60)) ? 12 : 8)) : 0;
       return ok;
-    },
-
-    /** Render current native-resolution frame and return top-down RGBA Uint8ClampedArray patch (composited over white + 2D overlay). */
-    readPatch(xCss, yCss, rPx, overlayCanvas, frame) {
-      this.render({ ...frame, interactive: false, scaleOverride: 0, motion: null });
-      const dpr = frame.dpr;
-      const wPx = glCanvas.width, hPx = glCanvas.height;
-      const glCxPx = Math.round((xCss - lastBox.left) * dpr);
-      const glCyCssPx = Math.round((yCss - lastBox.top) * dpr);
-      const ovCxPx = Math.round(xCss * dpr);
-      const ovCyCssPx = Math.round(yCss * dpr);
-      const side = 2 * rPx + 1;
-      const out = new Uint8ClampedArray(side * side * 4);
-      out.fill(255);
-
-      const x0 = Math.max(0, glCxPx - rPx), x1 = Math.min(wPx, glCxPx + rPx + 1);
-      const yTop0 = Math.max(0, glCyCssPx - rPx), yTop1 = Math.min(hPx, glCyCssPx + rPx + 1);
-      const rw = x1 - x0, rh = yTop1 - yTop0;
-      if (rw > 0 && rh > 0) {
-        const yBot0 = hPx - yTop1;
-        const buf = new Uint8Array(rw * rh * 4);
-        gl.readPixels(x0, yBot0, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
-        for (let row = 0; row < rh; row++) {
-          const glRow = rh - 1 - row;
-          const outY = yTop0 + row - (glCyCssPx - rPx);
-          for (let col = 0; col < rw; col++) {
-            const gi = (glRow * rw + col) * 4;
-            const outX = x0 + col - (glCxPx - rPx);
-            const oi = (outY * side + outX) * 4;
-            const a = buf[gi + 3] / 255;
-            out[oi] = Math.round(buf[gi] + 255 * (1 - a));
-            out[oi + 1] = Math.round(buf[gi + 1] + 255 * (1 - a));
-            out[oi + 2] = Math.round(buf[gi + 2] + 255 * (1 - a));
-            out[oi + 3] = 255;
-          }
-        }
-      }
-      if (overlayCanvas) {
-        const owPx = overlayCanvas.width, ohPx = overlayCanvas.height;
-        const ox0 = Math.max(0, ovCxPx - rPx), ox1 = Math.min(owPx, ovCxPx + rPx + 1);
-        const oy0 = Math.max(0, ovCyCssPx - rPx), oy1 = Math.min(ohPx, ovCyCssPx + rPx + 1);
-        const orw = ox1 - ox0, orh = oy1 - oy0;
-        if (orw > 0 && orh > 0) {
-          const octx = overlayCanvas.getContext('2d');
-          const ov = octx.getImageData(ox0, oy0, orw, orh).data;
-          for (let row = 0; row < orh; row++) {
-            const outY = oy0 + row - (ovCyCssPx - rPx);
-            for (let col = 0; col < orw; col++) {
-              const vi = (row * orw + col) * 4;
-              const va = ov[vi + 3] / 255;
-              if (va > 0) {
-                const outX = ox0 + col - (ovCxPx - rPx);
-                const oi = (outY * side + outX) * 4;
-                out[oi] = Math.round(ov[vi] * va + out[oi] * (1 - va));
-                out[oi + 1] = Math.round(ov[vi + 1] * va + out[oi + 1] * (1 - va));
-                out[oi + 2] = Math.round(ov[vi + 2] * va + out[oi + 2] * (1 - va));
-              }
-            }
-          }
-        }
-      }
-      return out;
     },
   };
 }
