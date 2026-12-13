@@ -154,6 +154,10 @@ export function installPageApi(deps) {
       if (what === 'save') { ui.saveNow(); return true; }
       // ('tiles': which way the strokes are laid, 'auto', or 'on' and 'off' for a check: draw-view.js, setTiles)
       if (what === 'tiles') return deps.drawView ? deps.drawView.setTiles(String(arg)) : 'off';
+      // ('mesh': whether a moving frame is laid by the chip, 'auto', or 'off' for a check: draw-view.js, setMesh)
+      if (what === 'mesh') return deps.drawView ? deps.drawView.setMesh(String(arg)) : 'off';
+      // ('beside': this moment's frame laid by the canvas and by the chip, and how far apart the two are: draw-view.js, beside)
+      if (what === 'beside') return deps.drawView ? deps.drawView.beside(arg || {}) : null;
       return null;
     },
     // (the card itself: `tcCard('time')`, `tcCard('color')` open it at that tab, `tcCard(false)` closes it)

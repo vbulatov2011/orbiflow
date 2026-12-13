@@ -16,9 +16,15 @@
 //   a wheel, a cannon   each stood by a press and a drag
 //   Solve        the cannon's ball comes in at a copy of the cannon: the gap is closed, in how many steps; on a
 //                pattern round one centre, where no way closes, no Solve is offered and nothing is called open
+//   the chip     a moving frame of this drawing (a line, a wheel, and the cannon, which is the chosen thing: its
+//                ring is dashed) as the graphics chip lays it is the frame the canvas lays: "chip" with the mean
+//                difference of 255 and the largest of a block of 8 by 8 pixels
 //   a time       with a time offset in "Time + Color" the print loops; Solve leaves no seam and no open cannon
 //   Play         the page carries the picture along a generator: the drawing goes through a shutter where the chart
-//                has one, and the page's meters count no ghost and no pop
+//                has one, and the page's meters count no ghost and no pop; "by chip" or "by canvas", how many of
+//                the frames each laid. In the charts whose moving picture the pane itself makes on a canvas (a
+//                wallpaper in the projective plane and in Riemann's view, a frieze's ring, a rosette's log-polar
+//                strip) the canvas lays them, and elsewhere none is the canvas's
 //   an address   (the first chart) an address opened in the tab that is open: the drawing is there, and the view it
 //                set, with nothing moving, is no travel to the meter: the next chart's Play counts no ghost for it
 //   reload       (the first chart) the page loaded again: the drawing is there again
@@ -60,6 +66,8 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 
 let failed = 0, ran = 0;
 const fails = [];
+// (the charts whose moving picture the pane paints on its own canvas, whatever the print: disc.js, drawEuclidProjected)
+const PANE_CANVAS = new Set(['proj', 'riemann', 'ring', 'logpolar']);
 try {
   for (const sig of SIGS) {
     const ctx = await browser.newContext(contextOf(device));
@@ -147,6 +155,12 @@ try {
       const freeSolve = never ? 'no way closes here' : solved ? `${solved.closed}/${solved.closed + solved.failed} in ${solved.steps}` : 'none';
       want(solved && solved.failed === 0 && s.open === 0 && (never || solved.closed === 1), `Solve: ${solved ? `${solved.closed} closed, ${solved.failed} not, gap ${s.gap.toExponential(1)}` : 'nothing to stand on'}`);
       want(!s.solve, `after Solve its key still stands (${s.chip})`);
+      // The moving frame as the chip lays it, beside the canvas's frame of the same moment. This drawing's ink hides
+      // what is under it, so there is no chart where the chip may not be asked.
+      const bes = await page.evaluate(() => { const b = window.orbiflow.drawDo('beside'), u = window.orbiflow.draw().ui || {}; return b ? { ok: !!b.ok, why: b.why || '', mean: b.mean || 0, over: b.over || 0, block: b.block ? b.block.most : 0, tiles: !!(b.mesh && b.mesh.tiles), picked: !!u.picked } : null; });
+      want(bes && bes.ok && bes.block < 40 && bes.mean < 2.5 && bes.over < 0.03, `the chip's frame beside the canvas's: ${!bes ? 'no answer' : bes.ok ? `mean ${bes.mean.toFixed(2)} of 255, a block ${bes.block.toFixed(1)}, ${(100 * bes.over).toFixed(2)} % of the pixels apart` : `not laid (${bes.why})`}`);
+      want(bes && bes.picked, 'the cannon is not the chosen thing: no dashed ring was in the frames');
+      const chipSay = bes && bes.ok ? `chip ${bes.mean.toFixed(2)}/${bes.block.toFixed(0)}${bes.tiles ? 't' : ''}` : 'chip —';
       let loopSay = '', playSay = '';
       if (!quick) {
         // a time offset that fits this surface's group (the first of a few that the page takes): the print loops,
@@ -172,13 +186,20 @@ try {
           loopSay = `${tc.took} loop N=${s.N} ${again ? `${again.closed}c ${again.wheels}w` : ''}`;
         } else loopSay = `no time here (${tc.info.problem || 'm=1'})`;
         // Play: the drawing through the chart's shutter, with no ghost counted and no pop
+        const m0 = await page.evaluate(() => { const m = window.orbiflow.draw().mesh || {}; return { chip: m.frames || 0, canvas: m.byCanvas || 0 }; });
         await page.evaluate(() => { const o = window.orbiflow; try { o.fidelity.reset(); } catch { /* no meter */ } o.goOn(true); });
         await page.waitForTimeout(1300);
         const mid = await page.evaluate(() => { const o = window.orbiflow, d = o.draw(), q = (f) => { try { return f(); } catch { return null; } }; const g = q(() => o.fidelity.get().ghost) || {}, b = q(() => o.motion.blurInfo()) || {}; const p = q(() => o.play()); return { playing: !!(p && p.kind === 'go'), shutter: d.shutter || '', why: d.why || '', ghostFrames: g.ghostFrames || 0, ghost: +(g.maxScore || 0).toFixed(2), blur: !!b.blurActive, pops: q(() => o.fidelity.get().pops && o.fidelity.get().pops.count) || 0 }; });
         if (shots) await page.screenshot({ path: path.join(shots, `${sig}-${chart}-play.png`.replace(/\*/g, 's')) });
         await page.evaluate(() => window.orbiflow.goOn(false)); await page.waitForTimeout(500);
-        playSay = mid.playing ? `play ${mid.shutter || 'sharp'}${mid.why ? ` (${mid.why})` : ''} ghost ${mid.ghost}/${mid.ghostFrames}f` : 'no play';
+        const m1 = await page.evaluate(() => { const m = window.orbiflow.draw().mesh || {}; return { chip: m.frames || 0, canvas: m.byCanvas || 0, why: m.why || '' }; });
+        const byChip = m1.chip - m0.chip, byCanvas = m1.canvas - m0.canvas;
+        playSay = mid.playing ? `play ${mid.shutter || 'sharp'}${mid.why ? ` (${mid.why})` : ''} ghost ${mid.ghost}/${mid.ghostFrames}f${byChip + byCanvas ? ` by ${byChip ? `chip ${byChip}` : ''}${byChip && byCanvas ? ', ' : ''}${byCanvas ? `canvas ${byCanvas}` : ''}` : ''}` : 'no play';
         want(!mid.playing || mid.ghostFrames === 0, `Play: ${mid.ghostFrames} ghost frames (${mid.ghost})`);
+        // (a frame or two as Play begins are the pane's: while the picture moves a pixel and a half a frame or less
+        // it does not blur, and asks the canvas for the print, as it does for every print. At a rate where the
+        // whole of Play is that slow, ∗442 at 1 on a laptop, every frame is such a one, and nothing is blurred.)
+        want(!mid.playing || PANE_CANVAS.has(chart) || byCanvas <= 2 || (!mid.blur && !m1.why), `Play: ${byCanvas} frames laid by the canvas, ${byChip} by the chip${m1.why ? ` (${m1.why})` : ''}${mid.blur ? ', and the pane blurs' : ''}`);
         await page.evaluate(() => window.orbiflow.tc('')); await frames(6);
       }
       if (shots) { await frames(6); await page.screenshot({ path: path.join(shots, `${sig}-${chart}.png`.replace(/\*/g, 's')) }); }
@@ -202,7 +223,7 @@ try {
       }
       want(!logs.length, `logged: ${[...new Set(logs)].slice(0, 2).join(' | ')}`);
       if (bad.length) { failed++; fails.push(`${sig} ${chart}`); }
-      console.log(`${sig.padEnd(8)} ${chart.padEnd(9)} ${bad.length ? 'FAIL' : 'ok  '}${head.dec ? ' scissors' : ''} copies ${String(rest0.copies).padStart(4)} ${rest0.ms.toFixed(1).padStart(5)} ms  gap ${gap0.toFixed(2)} → ${freeSolve}  ${loopSay}  ${playSay}${bad.length ? `\n           ✗ ${bad.join('\n           ✗ ')}` : ''}`);
+      console.log(`${sig.padEnd(8)} ${chart.padEnd(9)} ${bad.length ? 'FAIL' : 'ok  '}${head.dec ? ' scissors' : ''} copies ${String(rest0.copies).padStart(4)} ${rest0.ms.toFixed(1).padStart(5)} ms  gap ${gap0.toFixed(2)} → ${freeSolve}  ${chipSay}  ${loopSay}  ${playSay}${bad.length ? `\n           ✗ ${bad.join('\n           ✗ ')}` : ''}`);
     }
     await ctx.close();
   }

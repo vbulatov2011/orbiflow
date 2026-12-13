@@ -2044,7 +2044,11 @@ function clocksSync() {
     if (o && clocksView.isOn()) {
       o.underPaint = under;
       o.underMesh = clocksView.paintMesh;
-    } else if (o && drawView.isOn()) o.underPaint = underDrawn;      // (what he drew goes through the pane's shutter as the scrolls do)
+    } else if (o && drawView.isOn()) {
+      // (what he drew goes through the pane's shutter as the scrolls do: laid by the chip where it can be, draw-prims-gl.js)
+      o.underPaint = underDrawn;
+      o.underMesh = drawView.paintMesh;
+    }
     const r = paneDraw.call(disc, o);
     // The sphere's canvas above the scrolls contains only the transparent
     // marks, names and rim. Expose them along with the scrolls.

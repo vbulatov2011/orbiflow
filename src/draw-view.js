@@ -42,14 +42,17 @@ import { reachFrom, reachOf, startPlace } from './draw-model.js';
 import { pieceRim, reachOfPoints, tileChart, tileWalls, tileNeighbours, tileTemplates, createTileList, layTile } from './draw-tile.js';
 import { createTileGl } from './draw-tile-gl.js';
 import { createOutline } from './draw-outline.js';
+import { createPrimFrame, primsFor } from './draw-prims-gl.js';
 
 export const DRAW_MOST = 1400;          // copies drawn at most
 const LEAST_PX = 1.5;                   // a copy whose reach is smaller than this is not drawn
 const THIN_PX = 0.5;                    // a stroke thinner than this is drawn this wide, and fainter
 const SUB_PX = 14;                      // a stretch longer than this on the screen is laid as two, where the chart bends
+const FLAT_PX = 0.2;                    // …unless its middle stands no farther than this from its chord's (see refine)
 const WALK_PAD = 90;
 const TAU = 2 * Math.PI;
 const WAY_PX = 1.25;                    // how wide a cannon's way is drawn, and the ring round the thing that is chosen
+const WAY_DASH = 3, WAY_GAP = 5;        // its dashes, px: so long drawn, so long left out
 /**
  * What of a moving thing is drawn, by how large the thing itself is in a copy (px): a wheel under WHEEL_LEAST_PX in
  * radius is not drawn, under WHEEL_SPOT_PX it is a spot, under WHEEL_SPOKES_PX its rim and the bob that goes round;
@@ -85,7 +88,7 @@ export function inkCss(ink, tc, src, dark = true) {
 export function createDrawView(deps) {
   const canvas = deps.canvas;
   const none = {
-    setOn() {}, sync() {}, seek() {}, pause() {}, pausedAt: () => null, paintInto: () => false, isOn: () => false, shuttered: () => 0, shutterPasses: () => 0,
+    setOn() {}, sync() {}, seek() {}, pause() {}, pausedAt: () => null, paintInto: () => false, paintMesh: () => false, setMesh: () => 'off', beside: () => null, isOn: () => false, shuttered: () => 0, shutterPasses: () => 0,
     shutterSteps: () => 0, exposedMarks: () => false, ground: () => '', state: () => ({ on: false }), frame: () => null, setLive() {}, touch() {}, time: () => 0,
     setTiles: () => 'off',
   };
@@ -105,8 +108,17 @@ export function createDrawView(deps) {
   // (the tiles: the chip's part; the copies' meshes of a frame; which way the strokes are laid, as asked for ('auto',
   // or 'on' and 'off' for a check) and as it stands; the piece's own geometry, kept; and the tiles' pictures' key)
   const tileGl = createTileGl(), tileList = createTileList();
-  let tilesWant = 'auto', tilesOn = false, tg = null, tgSeq = 0, atlasKey = '', atlasOk = false, layerCv = null, exactCv = null, lastTiles = null, statsKey = '', stats = null;
+  let tilesWant = 'auto', tilesOn = false, tg = null, tgSeq = 0, atlasKey = '', atlasOk = false, atlasFn = null, layerCv = null, exactCv = null, lastTiles = null, statsKey = '', stats = null;
   let srcCv = null, lastDrawAt = -Infinity, synced = false, prevT = null;
+  // (a moving frame laid by the chip, draw-prims-gl.js: the frame's stretches; `sink` is that frame while the
+  // painter lays into it and null while it paints a canvas; whether it is asked for; how the last frame went)
+  const prim = createPrimFrame();
+  let sink = null, meshWant = true, lastMesh = { on: false, why: '' };
+  // (a dash of the sink's lines, px on and off: the chip has no dashes of its own, see emitLineGl)
+  let dashOn = 0, dashOff = 0;
+  // (for the checks: the moving frames the chip laid and the ones the canvas did, and how often the shutter's tiles were made)
+  let chipFrames = 0, canvasFrames = 0, tileMakes = 0;
+  let RX = new Float32Array(1024), RY = new Float32Array(1024), RW = new Float32Array(1024);
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const clock = () => (typeof document !== 'undefined' && document.timeline && typeof document.timeline.currentTime === 'number' ? document.timeline.currentTime : now());
   const time = () => (held !== null ? held : (clock() - t0) / 1000);
@@ -272,7 +284,9 @@ export function createDrawView(deps) {
     const N = set.N || 1, loop = !!(tc && tc.m > 1);
     const tiles = peirce ? peirceVisibleTiles(peirce, 3.2 * (PEIRCE_TILE / 2)) : null;
     last.copies = copies.length; last.ms = now() - t1;
-    return { W, H, dark, kind, C, T, copies, tc: set.on ? set.tc : null, N, mul: set.mul, inv: set.tc.inv, loop, peirce, tiles, items, rev, toPieceM: F.toPieceM };
+    // (`arcs`: every chart of the hyperbolic plane here shows a stretch as an arc of half a circle at most, the disc
+    // and the half-plane, or straight, Klein's: what refine() goes by for a stretch that is off the picture or flat)
+    return { W, H, dark, kind, C, T, copies, tc: set.on ? set.tc : null, N, mul: set.mul, inv: set.tc.inv, loop, peirce, tiles, items, rev, toPieceM: F.toPieceM, arcs: kind === 'H' };
   }
 
   // ---- laying a run of points of the piece on the screen, through a copy -----------------------------------------
@@ -281,6 +295,9 @@ export function createDrawView(deps) {
   const grow = () => { const k = 2 * X.length, x = new Float32Array(k), y = new Float32Array(k), s = new Float32Array(k), o = new Uint8Array(k); x.set(X); y.set(Y); s.set(S); o.set(OK); X = x; Y = y; S = s; OK = o; };
   const o4 = [0, 0, 0, 0], q3 = [0, 0, 0], zb = [0, 0];
   let C = null, bend = true, peirceG = null;
+  // (the picture's width and height where a run's places are the picture's own and a stretch is an arc of half a
+  // circle at most, or straight: see refine. 0: not known to be so.)
+  let offW = 0, offH = 0;
   let wideNow = 0;                         // (the widest line or ball of the frame being drawn, as a length of the surface)
   const push = (x, y, s, ok) => { if (nRun >= X.length) grow(); X[nRun] = x; Y[nRun] = y; S[nRun] = s; OK[nRun] = ok; nRun++; };
   /** The point x of the piece as the copy PM shows it, into the run. In Peirce's square: its place in the square's own plane. */
@@ -300,17 +317,50 @@ export function createDrawView(deps) {
   }
   /** The stretch from the point a (already in the run, its last) to b: b, and where the chart bends the stretch, points between. */
   function stretch(PM, kind, a, b, depth) {
-    const i0 = nRun - 1, ax = X[i0], ay = Y[i0], aok = OK[i0];
     place(PM, b);
-    if (!bend || depth >= 4 || !aok || !OK[nRun - 1]) return;
+    if (bend) refine(PM, kind, a, b, depth);
+  }
+  /**
+   * The stretch from a to b, the run's last two places: where the chart bends it, places between them.
+   *
+   * A stretch longer than SUB_PX on the screen is laid as two, to four times over. In a chart of the hyperbolic
+   * plane whose places are the picture's own (`arcs`, see prepare) two kinds of stretch are left as they are:
+   *
+   * - one that lies off the picture. An arc of half a circle at most stands no farther from its chord than half the
+   *   chord, and d is the chord at least: with both ends farther beyond one side of the picture than d and the
+   *   widest ink there, nothing of it is in the picture.
+   * - one that is flat: its middle, as the chart shows it, within FLAT_PX of the middle of its chord (no place of an
+   *   arc is nearer the chord's middle than the arc's own middle, so the arc stands no farther from the chord than
+   *   that), and the line no wider or narrower there than half way between its ends by more than FLAT_PX.
+   *
+   * In the half-plane the copies at the top are many times as large as the picture, and their stretches, a seventh
+   * of a pixel from their chords at most, were cut in sixteen each, off the picture as on it: 62,000 stretches a
+   * frame for twenty copies, of which a quarter is left (Sun 13 Dec 2026).
+   */
+  function refine(PM, kind, a, b, depth) {
+    if (depth >= 4) return;
+    const i1 = nRun - 1, i0 = i1 - 1;
+    if (!OK[i0] || !OK[i1]) return;
+    const ax = X[i0], ay = Y[i0], as = S[i0], bx = X[i1], by = Y[i1], bs = S[i1];
     // (how long the stretch is on the screen; in Peirce's square the run holds places of the square's own plane.
     // A stretch the chart tears is long too, and is left as it is: emitLine leaves it out)
-    const k = peirceG ? peirceG.S : 1, d = k * (Math.abs(X[nRun - 1] - ax) + Math.abs(Y[nRun - 1] - ay));
+    const k = peirceG ? peirceG.S : 1, d = k * (Math.abs(bx - ax) + Math.abs(by - ay));
     if (!(d > SUB_PX && d < (peirceG ? 0.3 * peirceG.S * PEIRCE_TILE : 4000))) return;
-    nRun--;
+    if (offW > 0) {
+      const room = d + wideNow * Math.max(as, bs) + 2;
+      if ((ax < -room && bx < -room) || (ax > offW + room && bx > offW + room) || (ay < -room && by < -room) || (ay > offH + room && by > offH + room)) return;
+    }
     const mid = midPoint(kind, a, b);
-    stretch(PM, kind, a, mid, depth + 1);
-    stretch(PM, kind, mid, b, depth + 1);
+    // (the middle goes where b stood, and b after what lies between a and the middle)
+    nRun--;
+    place(PM, mid);
+    if (offW > 0 && OK[i1] === 1 && Math.abs(X[i1] - 0.5 * (ax + bx)) + Math.abs(Y[i1] - 0.5 * (ay + by)) < FLAT_PX && 0.25 * wideNow * Math.abs(S[i1] - 0.5 * (as + bs)) < FLAT_PX) {
+      X[i1] = bx; Y[i1] = by; S[i1] = bs; OK[i1] = 1;
+      return;
+    }
+    refine(PM, kind, a, mid, depth + 1);
+    push(bx, by, bs, 1);
+    refine(PM, kind, mid, b, depth + 1);
   }
   /** A run of points [x, y, z, …] of the piece through the copy PM, every `stride`-th (and the last). */
   function layRun(PM, kind, pts, stride, closed) {
@@ -333,6 +383,12 @@ export function createDrawView(deps) {
   // be many paths; a fiftieth for a tile's picture and for the copies set beside the tiles, which are few)
   const W_STEP = Math.log(1.05), W_STEP_FINE = Math.log(1.02);
   let wLn = W_STEP;
+  // (for the chip, which could lay every width as it is: from this width on, px, a stroked line is as wide as the
+  // canvas strokes it, a step at a time. Narrower, the step is under a sixth of a pixel at each edge and the width
+  // goes as it is, with no logarithm for each of a hundred thousand stretches. Without it the edge of a line a
+  // hundred pixels wide, in the one very large copy of a stereographic chart, stood two pixels from where the
+  // still picture has it, and moved there as the motion began.)
+  const WIDE_PX = 12;
   let lastB = null, lastCol = '', lastW = 0, lastA = 0, lastFill = false;
   const bucket = (col, wStep, alpha, fill, exactW = 0) => {
     // (the one asked for last is asked for again nine times in ten: no key is made for it)
@@ -345,6 +401,7 @@ export function createDrawView(deps) {
     return b;
   };
   function flush(g) {
+    if (sink) { sink.flush(); return; }
     // (where a thing's copies in two colours lie over each other, which colour is on top goes by the colours
     // themselves and not by which copy the walk came to first: that changes as the picture is moved, and a tile's
     // walk is another one again)
@@ -374,6 +431,7 @@ export function createDrawView(deps) {
    * copies lie over each other the ink is still nowhere stronger than it was mixed.
    */
   function emitLine(col, w, alpha, fade, ax, bx, ay, by, far, sScale = 1, fixedPx = 0) {
+    if (sink) { emitLineGl(col, w, alpha, fade, ax, bx, ay, by, far, sScale, fixedPx); return; }
     if (Math.round(16 * alpha) < 16 && !(fixedPx > 0)) {
       let have = false, px = 0, py = 0;
       outline.begin(bucket(col, -999, Math.max(1, Math.round(16 * alpha)), true).path);
@@ -417,14 +475,91 @@ export function createDrawView(deps) {
       px = x; py = y; pw = wp; pa = aStep; have = true;
     }
   }
+  /**
+   * emitLine for the chip (draw-prims-gl.js): the same places, widths and strengths, as stretches. Ink that hides
+   * what is under it: a stretch for each step of the line, as wide and as strong as the canvas strokes it (WIDE_PX). Ink that
+   * lets the ground through: the line's stretches, as thin as `fade` says and as strong as mixed, each as wide at
+   * its two ends as the line is there. Each strength of an ink is a list of its own, as it is a path of its own on
+   * the canvas, and what the canvas fills (this outline, a wedge, a dot and the stretch a moving one covered) a list
+   * apart from what it strokes (a line of ink that hides).
+   */
+  function emitLineGl(col, w, alpha, fade, ax, bx, ay, by, far, sScale, fixedPx) {
+    const per = dashOn + dashOff, steps = bend;
+    if (Math.round(16 * alpha) < 16 && !(fixedPx > 0)) {
+      const aStep = Math.max(1, Math.round(16 * alpha)), a = aStep / 16, G = sink.group(col, aStep, true);
+      let n = 0;
+      for (let i = 0; i < nRun; i++) {
+        if (OK[i] !== 1) { G.line(RX, RY, RW, n, a); n = 0; continue; }
+        const x = ax * X[i] + bx, y = ay * Y[i] + by;
+        if (n && Math.abs(x - RX[n - 1]) + Math.abs(y - RY[n - 1]) > far) { G.line(RX, RY, RW, n, a); n = 0; }
+        // (two places on each other are one)
+        if (n && Math.abs(x - RX[n - 1]) + Math.abs(y - RY[n - 1]) < 1e-3) continue;
+        if (n >= RX.length) { const k = 2 * RX.length, rx = new Float32Array(k), ry = new Float32Array(k), rw = new Float32Array(k); rx.set(RX); ry.set(RY); rw.set(RW); RX = rx; RY = ry; RW = rw; }
+        RX[n] = x; RY[n] = y; RW[n] = w * S[i] * sScale * fade; n++;
+      }
+      G.line(RX, RY, RW, n, a);
+      return;
+    }
+    // (`gone`: how far along the line this place is, for a dashed one: the canvas begins its dashes where a path begins)
+    let have = false, px = 0, py = 0, pw = 0, pa = 0, segs = 0, gone = 0;
+    const a0 = alpha * fade;
+    for (let i = 0; i <= nRun; i++) {
+      const ok = i < nRun && OK[i] === 1;
+      let x = 0, y = 0, wp = 0, aStep = 0, joined = false;
+      if (ok) {
+        x = ax * X[i] + bx; y = ay * Y[i] + by;
+        joined = have && Math.abs(x - px) + Math.abs(y - py) <= far;
+        wp = fixedPx > 0 ? fixedPx : w * S[i] * sScale;
+        let a = a0;
+        if (wp < THIN_PX) { a *= Math.max(0.12, wp / THIN_PX); wp = THIN_PX; }
+        else if (steps && wp > WIDE_PX) wp = Math.exp(wLn * Math.round(Math.log(wp) / wLn));
+        aStep = Math.max(1, Math.round(16 * a));
+      }
+      if (!joined) {
+        // (a point that stood alone: a dot)
+        if (have && !segs) sink.group(col, pa).cap(px, py, px, py, 0.5 * pw, pa / 16);
+        segs = 0; gone = 0;
+      } else if (per > 0) {
+        const G = sink.group(col, aStep);
+        // (a dashed line: of each stretch the parts that fall in a dash, each with its round ends as the canvas lays it)
+        const len = Math.hypot(x - px, y - py);
+        if (len > 0) {
+          const ux = (x - px) / len, uy = (y - py) / len;
+          let s = 0;
+          for (let guard = 0; s < len && guard < 4096; guard++) {
+            const at = gone + s, ph = at - per * Math.floor(at / per), on = ph < dashOn;
+            const e = Math.min(len, s + Math.max(1e-3, (on ? dashOn : per) - ph));
+            if (on) G.cap(px + ux * s, py + uy * s, px + ux * e, py + uy * e, 0.5 * wp, aStep / 16);
+            s = e;
+          }
+          gone += len;
+        }
+        segs++;
+      } else { sink.group(col, aStep).cap(px, py, x, y, 0.5 * wp, aStep / 16); segs++; }
+      if (!ok) { have = false; continue; }
+      px = x; py = y; pw = wp; pa = aStep; have = true;
+    }
+  }
   /** The same run as a filled shape (a wedge a spoke swept). */
   function emitFill(col, alpha, ax, bx, ay, by) {
     let any = 0;
     for (let i = 0; i < nRun; i++) if (OK[i]) any++;
     if (any < 3 || any < nRun) return;
+    if (sink) {
+      const aStep = Math.max(1, Math.round(16 * alpha)), G = sink.group(col, aStep, true), a = aStep / 16, x0 = ax * X[0] + bx, y0 = ay * Y[0] + by;
+      for (let i = 1; i + 1 < nRun; i++) G.tri(x0, y0, ax * X[i] + bx, ay * Y[i] + by, ax * X[i + 1] + bx, ay * Y[i + 1] + by, a);
+      return;
+    }
     const b = bucket(col, -999, Math.max(1, Math.round(16 * alpha)), true);
-    b.path.moveTo(ax * X[0] + bx, ay * Y[0] + by);
-    for (let i = 1; i < nRun; i++) b.path.lineTo(ax * X[i] + bx, ay * Y[i] + by);
+    // (round the way the canvas's own rounds go, as every piece of a line's outline does, draw-outline.js: under
+    // the canvas's rule a figure that went round the other way would cut a hole in what it lies over in this path,
+    // a dot or the smear of one, of the same ink and strength. A wedge goes round the way its wheel turns, and in
+    // a copy across a mirror that is the other way.)
+    const x0 = ax * X[0] + bx, y0 = ay * Y[0] + by;
+    const back = (ax * X[1] + bx - x0) * (ay * Y[2] + by - y0) - (ax * X[2] + bx - x0) * (ay * Y[1] + by - y0) < 0;
+    b.path.moveTo(x0, y0);
+    if (back) for (let i = nRun - 1; i >= 1; i--) b.path.lineTo(ax * X[i] + bx, ay * Y[i] + by);
+    else for (let i = 1; i < nRun; i++) b.path.lineTo(ax * X[i] + bx, ay * Y[i] + by);
     // (no closePath: a fill closes each figure by itself, and in Chrome closePath on a path that already holds
     // thousands of figures costs by the whole path's length: LESSONS.md, section 5)
   }
@@ -435,13 +570,20 @@ export function createDrawView(deps) {
     if (nRun > 1 && OK[1]) {
       const px = ax * X[1] + bx, py = ay * Y[1] + by, d = Math.hypot(x - px, y - py);
       if (d > 0.75 && d < far) {
-        // (a ball that flew d pixels in the frame: the stretch it covered, as much fainter as it is longer than the ball)
-        const a = alpha * ((Math.PI * rp) / (Math.PI * rp + 2 * d));
-        const b = bucket(col, Math.round(Math.log(2 * rp) / wLn), Math.max(1, Math.round(16 * Math.max(a, 0.08))), false);
-        b.path.moveTo(px, py); b.path.lineTo(x, y);
+        // (a ball that flew d pixels in the frame: the stretch it covered, as much fainter as it is longer than the
+        // ball. Filled, as a dot that stands is, and not stroked: all the dots of one ink and strength are then one
+        // path, laid once where they lie on each other, whether they move or stand. Stroked, each width's step was
+        // a path of its own: where the bobs of two large copies lay over each other the ink was stronger while the
+        // picture moved than when it stood, and the chip, which gathers an ink's strength in one list, showed it
+        // once. Seen Sun 13 Dec 2026 on ∗237 at the edge of the half-plane, the two pictures side by side.)
+        const a = alpha * ((Math.PI * rp) / (Math.PI * rp + 2 * d)), aStep = Math.max(1, Math.round(16 * Math.max(a, 0.08)));
+        if (sink) { sink.group(col, aStep, true).cap(px, py, x, y, rp, aStep / 16); return 1; }
+        outline.begin(bucket(col, -999, aStep, true).path);
+        outline.to(px, py, 2 * rp); outline.to(x, y, 2 * rp); outline.end();
         return 1;
       }
     }
+    if (sink) { const aStep = Math.max(1, Math.round(16 * alpha)); sink.group(col, aStep, true).cap(x, y, x, y, rp, aStep / 16); return 1; }
     const b = bucket(col, -999, Math.max(1, Math.round(16 * alpha)), true);
     b.path.moveTo(x + rp, y); b.path.arc(x, y, rp, 0, TAU);
     return 1;
@@ -506,7 +648,8 @@ export function createDrawView(deps) {
   function paint(g, pr, t, dt, what = 'all') {
     const t1 = now(), kind = pr.kind, N = pr.N, mulT = pr.mul, inv = pr.inv, tc = pr.tc, T = DRAW_PERIOD;
     C = pr.C; bend = !C.rigid; peirceG = pr.peirce || null; wLn = pr.fine ? W_STEP_FINE : W_STEP;
-    g.lineCap = 'round'; g.lineJoin = 'round';
+    offW = pr.arcs && !peirceG && !C.period ? pr.W : 0; offH = pr.H;
+    if (g) { g.lineCap = 'round'; g.lineJoin = 'round'; }
     wideNow = live && live.style ? live.style.w || 0 : 0;
     for (const it of pr.items) wideNow = Math.max(wideNow, 4 * (it.w || 0), it.type === 'wheel' ? 0 : 4 * (it.r || 0));
     if (live && live.items) for (const it of live.items) wideNow = Math.max(wideNow, 4 * (it.w || 0), it.type === 'wheel' ? 0 : 4 * (it.r || 0));
@@ -676,8 +819,9 @@ export function createDrawView(deps) {
     //    ring round the thing the bar's counts belong to
     const shown = live && live.ways ? live.ways : null, pickedId = deps.getPicked ? deps.getPicked() : null;
     const picked = pickedId ? moving.find((it) => it.id === pickedId && it.type !== 'stroke') : null;
-    if ((shown && shown.length) || picked) {
-      g.save(); g.setLineDash([3, 5]);
+    // (both are dashed: by the canvas's own dashes, and for the chip cut into them, see emitLineGl)
+    if ((g || sink) && ((shown && shown.length) || picked)) {
+      if (g) { g.save(); g.setLineDash([WAY_DASH, WAY_GAP]); } else { dashOn = WAY_DASH; dashOff = WAY_GAP; }
       for (const el of shown || []) {
         const way = wayOf(el);
         for (const c of cs) {
@@ -696,7 +840,8 @@ export function createDrawView(deps) {
         for (const c of cs) if (c.px >= 12 && !c.off) line(c.PM, c.px, ring, 0, pr.dark ? '#ffffff' : '#000000', 0.5, 1, true, 1, WAY_PX);
       }
       flush(g);
-      g.restore();
+      if (g) g.restore();
+      dashOn = 0; dashOff = 0;
     }
     let drawn = 0;
     for (const c of cs) if (c.px >= LEAST_PX && !c.off) drawn++;
@@ -765,10 +910,12 @@ export function createDrawView(deps) {
     const key = [G.id, spill, cell, N, pr.rev, pr.dark ? 1 : 0, pr.tc ? 1 : 0, hideKey()].join('|');
     if (key !== atlasKey) {
       const t1 = now(), keep = { ...last }, chart = G.chart, mulT = pr.mul;
-      atlasOk = tileGl.setTiles(cell, N, (v, g) => {
+      // (kept: the shutter's context has tiles of its own, made from this same painter, see meshFrame)
+      atlasFn = (v, g) => {
         const copies = G.nb.map((c) => ({ PM: mul3(chart.into, c.M), vi: N > 1 ? mulT[v * N + c.vi] : 0, px: 1e9 }));
-        paint(g, { ...pr, W: cell, H: cell, C: chart, copies, peirce: null, tiles: null, items: ss.items, fine: true }, 0, 0, 'still');
-      });
+        paint(g, { ...pr, W: cell, H: cell, C: chart, copies, peirce: null, tiles: null, items: ss.items, fine: true, arcs: false }, 0, 0, 'still');
+      };
+      atlasOk = tileGl.setTiles(cell, N, atlasFn);
       last = keep;
       atlasKey = key;
       G.made = (G.made || 0) + 1; G.madeMs = now() - t1;
@@ -822,10 +969,16 @@ export function createDrawView(deps) {
     return b;
   }
   /**
-   * For each copy a tile holds beside the piece's own: the parts of the strokes, as that copy has them, whose ink
-   * reaches into the piece (a Map from a stroke to those parts), or null where none does. A point that is farther
-   * beyond a wall than half the line's width is not in the piece, whichever wall. Kept with the tile's geometry
-   * while the strokes stay as they are.
+   * For each copy a tile holds beside the piece's own: of the strokes, as that copy has them, the runs whose ink
+   * reaches into the piece (a Map from a stroke to those runs, each a part of its own), or null where none does.
+   * A point that is farther beyond a wall than half the line's width is not in the piece, whichever wall. Kept with
+   * the tile's geometry while the strokes stay as they are.
+   *
+   * A run is the stretches with an end within reach, and no more of the part: a part that comes over a wall goes on
+   * across the whole of its own copy, and laid whole for every copy round each copy that is cut out it was six
+   * sevenths of all that a frame laid in the half-plane (78,000 stretches of 90,000, Sun 13 Dec 2026). A stretch
+   * with both ends out of reach cannot touch the piece, the reach being half the line's width and half the longest
+   * step; so a run ends at a point out of reach, and its round end lies past the rim, where the picture is cut.
    */
   function reachIn(G, ss) {
     const key = G.nbSpill + '|' + statsKey;
@@ -841,10 +994,18 @@ export function createDrawView(deps) {
         for (const part of st.parts) {
           const b = boundOf(part, kind);
           if (roomAt(kind, p0, walls, carried(M, b.c[0], b.c[1], b.c[2])) < -(b.r + half + 1e-9)) continue;
-          const pts = part.pts, pad = half + 0.5 * b.gap + 1e-9;
-          let reaches = false;
-          for (let i = 0; i + 2 < pts.length && !reaches; i += 3) reaches = roomAt(kind, p0, walls, carried(M, pts[i], pts[i + 1], pts[i + 2])) > -pad;
-          if (reaches) (list || (list = [])).push(part);
+          const pts = part.pts, n = pts.length / 3, pad = half + 0.5 * b.gap + 1e-9;
+          // (`from`: the first point of the run that is open, the point before the first within reach)
+          let from = -1, out = 2;
+          for (let i = 0; i <= n; i++) {
+            const within = i < n && roomAt(kind, p0, walls, carried(M, pts[3 * i], pts[3 * i + 1], pts[3 * i + 2])) > -pad;
+            if (within) { if (from < 0) from = Math.max(0, i - 1); out = 0; continue; }
+            // (one point out of reach ends a stretch that came from within; a second one ends the run)
+            if (from < 0 || (++out < 2 && i < n)) continue;
+            const to = Math.min(n - 1, i - 1);
+            (list || (list = [])).push(from === 0 && to === n - 1 ? part : { ...part, pts: pts.slice(3 * from, 3 * (to + 1)) });
+            from = -1;
+          }
         }
         if (list) m.set(st, list);
       }
@@ -956,6 +1117,204 @@ export function createDrawView(deps) {
     return paint(g, pr, t, dt, what);
   }
 
+  // ---- a moving frame laid by the chip ---------------------------------------------------------------------------
+  // (the tiles' pictures in a context that is not this module's own: the shutter's, where a moving frame is laid.
+  // A texture belongs to one context, so each has its own, made from the same painter when it is first asked for.)
+  const tilesIn = new WeakMap();
+  const tilesOf = (gl) => { let E = tilesIn.get(gl); if (!E) { E = { T: createTileGl(document, gl), key: '', ok: false, ms: 0 }; tilesIn.set(gl, E); } return E; };
+  /**
+   * One frame straight into `dst`, a framebuffer w by h of the shutter's own WebGL 2 context `gl`, with no canvas
+   * between (draw-prims-gl.js has what that spares). `flip`: the sphere's shutter keeps its source upside down.
+   *
+   * The strokes come from the tiles where a frame on the canvas would take them from there (tilePlan), laid by the
+   * shutter's own copy of them. The copies no tile serves are laid stroke by stroke over that, each kept to its own
+   * rim as on the canvas (tileStrokes): past the rim lies the neighbour's picture from its tile, with every line in
+   * its order, and for ink that lets the ground through the tiles' picture is cut out along the same rims, so that
+   * every pixel has the ink once. The rims are the frame's regions (draw-prims-gl.js). All that moves is laid over
+   * the whole.
+   *
+   * What is under the hand is in the frame as on the canvas: the stroke under the pen, a thing that is being moved,
+   * a cannon's way and the ring round the chosen thing, whose dashes are cut for the chip (emitLineGl).
+   *
+   * false, and the canvas goes as before, where the chip cannot (no WebGL 2, a picture it would not make) or is
+   * asked not to (setMesh).
+   */
+  function meshFrame(gl, dst, w, h, flip, pr, t, dt) {
+    const no = (why) => { lastMesh = { on: false, why }; return false; };
+    if (!meshWant) return no('off');
+    if (typeof document === 'undefined') return no('no page');
+    const R = primsFor(gl);
+    if (!R) return no('no WebGL 2');
+    const bg = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(groundBehind(pr.dark) || '');
+    if (!bg) return no('no ground');
+    const t1 = now(), ss = strokeStats(pr), tilesWere = lastTiles;
+    let plan = ss.parts ? tilePlan(pr) : null, E = null, exact = null, not = null;
+    if (plan) {
+      // (which copies the tiles serve and which are left, as tileStrokes finds them)
+      const k = w / Math.max(1, pr.W), most = plan.cell / (2 * k * TILE_OVER), put = pr.C.put, layered = pr.N > 1;
+      exact = []; not = { hidden: 0, odd: 0, large: 0, bent: 0 };
+      tileList.reset();
+      for (const c of pr.copies) {
+        if (c.px < LEAST_PX || c.off) continue;
+        const st = layTile(tileList, put, c.PM, plan.G.tpl, layered ? c.vi : 0, c.px < 6 ? c.px / 6 : 1, most);
+        if (st === 'laid') continue;
+        not[st]++;
+        if (st !== 'hidden') exact.push(c);
+      }
+      if (tilesWant !== 'on' && exact.length > tileList.copies) { lastTiles = { on: false, why: 'the tiles serve too few of the copies', ...not, laid: tileList.copies }; plan = null; }
+      else {
+        E = tilesOf(gl);
+        if (E.key !== atlasKey) {
+          const keep = { ...last }, t2 = now();
+          E.ok = !!atlasFn && E.T.setTiles(plan.cell, plan.N, atlasFn);
+          last = keep; E.key = atlasKey; E.ms = now() - t2; tileMakes++;
+        }
+        if (!E.ok) { lastTiles = tilesWere; return no('the tiles could not be made in the shutter'); }
+      }
+    }
+    R.begin(dst, w, h, [Number(bg[1]), Number(bg[2]), Number(bg[3])]);
+    prim.reset();
+    prim.box(pr.W, pr.H);
+    // (the copies no tile serves, as tileStrokes sorts them: `cuts`, each with its rim as a region; `rest`, the
+    // ones with no rim to cut along, laid over the whole; and the ones whose rim is off the picture, not at all)
+    const cuts = [], rest = [];
+    let regions = null, exactCaps = 0;
+    if (plan && exact.length) {
+      for (const c of exact) {
+        const line = rimLine(pr, c, plan.G.rim);
+        if (!line) { rest.push(c); continue; }
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (let i = 0; i < line.length; i += 2) { if (line[i] < x0) x0 = line[i]; if (line[i] > x1) x1 = line[i]; if (line[i + 1] < y0) y0 = line[i + 1]; if (line[i + 1] > y1) y1 = line[i + 1]; }
+        if (x1 < -2 || x0 > pr.W + 2 || y1 < -2 || y0 > pr.H + 2) { not.away = (not.away || 0) + 1; continue; }
+        prim.poly(line);
+        cuts.push(c);
+      }
+      if (cuts.length) {
+        regions = R.mask(prim, w, h, pr.W, pr.H, flip);
+        if (!regions) { lastTiles = tilesWere; return no('the chip would not cut the copies along their rims'); }
+      }
+    }
+    if (plan && !E.T.layOnto(tileList, { W: pr.W, H: pr.H, pxW: w, pxH: h, walls: plan.G.walls, flip, cut: plan.ss.sheer ? regions : null }, dst)) { E.key = ''; lastTiles = tilesWere; return no('the chip would not lay the tiles'); }
+    sink = prim;
+    try {
+      if (plan) {
+        if (cuts.length) {
+          prim.clip(true);
+          paint(null, { ...pr, copies: exactCopies(pr, cuts, plan.G, plan.ss), items: plan.items, fine: true }, 0, 0, 'still');
+          prim.clip(false);
+        }
+        if (rest.length) paint(null, { ...pr, copies: rest, items: plan.items, fine: true }, 0, 0, 'still');
+        exactCaps = prim.counts().caps;
+        paint(null, pr, t, dt, 'moving');
+      } else paint(null, pr, t, dt, 'all');
+    } finally { sink = null; prim.clip(false); }
+    if (!(R.lay(prim, dst, w, h, pr.W, pr.H, flip, regions) && R.end())) return no('the chip would not draw');
+    const ms = now() - t1;
+    if (plan) lastTiles = { on: true, chip: true, cell: plan.cell, layers: plan.N, laid: tileList.copies, formula: tileList.formula, rings: tileList.rings.slice(), verts: tileList.nv, cut: cuts.length, plain: rest.length, ...not, holds: plan.G.nb.length, made: plan.G.made || 0, madeMs: plan.G.madeMs || 0, ms };
+    // (`exact`: of the stretches, those of the copies no tile serves; the others are of what moves, or, with no tiles, of all)
+    lastMesh = { on: true, why: '', ...prim.counts(), exact: exactCaps, tiles: !!plan, tilesMs: E ? E.ms : 0, tilesIn: E ? E.T.counts().madeIn : null, ms };
+    return true;
+  }
+
+  // (the chip's part made ready while the picture stands, as the Clocks' is, clocks-view.js, warmAtRest: its
+  // programs, and the tiles' pictures in the shutter's context, are made 300 ms after the drawing last changed and
+  // not in the first frame of a motion, which would be late for it)
+  // (`wantKey`: what the picture at rest asks for now; `warmed`: what was last made ready)
+  let warmTimer = 0, warmKey = '', warmed = '', wantKey = '', restKind = '';
+  const cancelWarm = () => { if (warmTimer) { clearTimeout(warmTimer); warmTimer = 0; warmKey = ''; } };
+  /** The frame as it stands, onto a picture nobody sees. */
+  function rehearse(gl, dst, w, h) {
+    const pr = prepare();
+    if (!pr) return false;
+    const keep = { ...last }, km = lastMesh, kt = lastTiles;
+    try { return meshFrame(gl, dst, w, h, false, pr, time(), 0); } finally { last = keep; lastMesh = km; lastTiles = kt; }
+  }
+  function warmAtRest() {
+    if (!on || !meshWant || !restKind || live || baked > 0 || typeof document === 'undefined') return;
+    const disc = deps.getDisc(), sphere = restKind === 'S', chain = !sphere && disc && disc.getChainGL ? disc.getChainGL() : null;
+    const source = sphere ? canvas : disc && disc.canvas;
+    if (!source || (!sphere && !(chain && chain.isReady()))) return;
+    const key = [restKind, source.width, source.height, set ? set.kind : '', tilesOn ? atlasKey : ''].join('|');
+    wantKey = key;
+    if (key === warmed || (warmTimer && key === warmKey)) return;
+    cancelWarm();
+    warmKey = key;
+    warmTimer = setTimeout(() => {
+      warmTimer = 0; warmKey = '';
+      const moving = disc.moving && disc.moving(), holding = disc.holding && disc.holding();
+      if (!on || baked > 0 || live || moving || holding || (restKind === 'S') !== sphere) return;
+      try {
+        if (sphere) shutter.rehearse(source.width, source.height, rehearse, disc.sphereChart === 'globe');
+        else { chain.prepareMeshTarget(source.width, source.height, null); chain.prepareMeshTarget(source.width, source.height, rehearse); }
+        warmed = key;
+      } catch { /* (the first moving frame makes them then) */ }
+    }, 300);
+  }
+
+  /**
+   * For a check: this moment's frame laid by the canvas and by the chip, side by side, and how far apart the two
+   * pictures are. { ok, why, w, h, mean (of the largest difference of a pixel's three colours, of 255), over (the
+   * share of the pixels where that is more than 32), block (the same for the means of blocks of 8 by 8 pixels: the
+   * largest, and their mean), mesh } and, with `pictures`, the two as PNG addresses.
+   */
+  function beside(o = {}) {
+    if (!on || typeof document === 'undefined') return { ok: false, why: 'not on' };
+    const pr = prepare();
+    if (!pr) return { ok: false, why: 'nothing to draw' };
+    const k = canvas.width / Math.max(1, pr.W), w = Math.max(2, Math.round(pr.W * k)), h = Math.max(2, Math.round(pr.H * k));
+    const keep = { ...last }, km = lastMesh, kt = lastTiles, t = time(), dt = o.dt >= 0 ? o.dt : 1 / 60;
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.setTransform(k, 0, 0, k, 0, 0);
+    const bg = groundBehind(pr.dark);
+    if (bg) { g.fillStyle = bg; g.fillRect(0, 0, pr.W, pr.H); }
+    paintFrame(g, pr, t, dt);
+    const byCanvas = { ms: last.ms - keep.ms, tiles: !!(lastTiles && lastTiles.on), madeMs: lastTiles && lastTiles.madeMs, madeIn: tileGl.counts().madeIn };
+    last = { ...keep };
+    const gc = document.createElement('canvas');
+    gc.width = w; gc.height = h;
+    const gl = gc.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
+    let out = null;
+    try {
+      const laid = !!gl && meshFrame(gl, null, w, h, true, pr, t, dt);
+      const mesh = { ...lastMesh };
+      if (!laid) out = { ok: false, why: gl ? lastMesh.why : 'no WebGL 2', w, h, mesh, byCanvas };
+      else {
+        const A = g.getImageData(0, 0, w, h).data, B = new Uint8Array(4 * w * h);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, B);
+        const bw = Math.ceil(w / 8), bh = Math.ceil(h / 8), sa = new Float64Array(3 * bw * bh), sb = new Float64Array(3 * bw * bh), cnt = new Uint16Array(bw * bh);
+        let sum = 0, over = 0, most = 0;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const i = 4 * (y * w + x), j = (y >> 3) * bw + (x >> 3);
+          const d = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2]));
+          sum += d; if (d > 32) over++; if (d > most) most = d;
+          sa[3 * j] += A[i]; sa[3 * j + 1] += A[i + 1]; sa[3 * j + 2] += A[i + 2];
+          sb[3 * j] += B[i]; sb[3 * j + 1] += B[i + 1]; sb[3 * j + 2] += B[i + 2];
+          cnt[j]++;
+        }
+        let bMost = 0, bSum = 0, at = 0;
+        for (let j = 0; j < bw * bh; j++) {
+          const n = cnt[j] || 1, d = Math.max(Math.abs(sa[3 * j] - sb[3 * j]), Math.abs(sa[3 * j + 1] - sb[3 * j + 1]), Math.abs(sa[3 * j + 2] - sb[3 * j + 2])) / n;
+          bSum += d; if (d > bMost) { bMost = d; at = j; }
+        }
+        out = { ok: true, why: '', w, h, mean: sum / (w * h), most, over: over / (w * h), block: { most: bMost, mean: bSum / (bw * bh), at: [8 * (at % bw) / k, 8 * Math.floor(at / bw) / k] }, mesh, byCanvas };
+        if (o.pictures) {
+          const c2 = document.createElement('canvas');
+          c2.width = w; c2.height = h;
+          const im = new ImageData(new Uint8ClampedArray(B.buffer), w, h);
+          c2.getContext('2d').putImageData(im, 0, 0);
+          out.canvas = cv.toDataURL('image/png'); out.chip = c2.toDataURL('image/png');
+        }
+      }
+    } finally {
+      last = keep; lastMesh = km; lastTiles = kt;
+      const lose = gl && gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+    }
+    return out;
+  }
+
   function clear({ W, H }, forShutter = false) {
     const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); shownKey = ''; }
@@ -1006,6 +1365,7 @@ export function createDrawView(deps) {
       paint(ctx, pr, t, dt, 'moving');
     } else paintFrame(ctx, pr, t, dt, 'all');
     shownKey = key;
+    warmAtRest();
   }
 
   /**
@@ -1045,16 +1405,24 @@ export function createDrawView(deps) {
     const scale = (mode === 0 || mode === 3 || mode === 4) ? G.Rpx : G.S;
     const pr = prepare(size);
     if (!pr || typeof document === 'undefined') return false;
-    if (!srcCv) srcCv = document.createElement('canvas');
-    if (srcCv.width !== canvas.width || srcCv.height !== canvas.height) { srcCv.width = canvas.width; srcCv.height = canvas.height; }
-    const g = srcCv.getContext('2d'), dpr = canvas.width / Math.max(1, pr.W);
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const bg = groundBehind(pr.dark);
-    if (bg) { g.fillStyle = bg; g.fillRect(0, 0, pr.W, pr.H); } else g.clearRect(0, 0, pr.W, pr.H);
-    const t = time();
-    paintFrame(g, pr, t, frameSpan(t));
-    if (overlay) g.drawImage(overlay, 0, 0, pr.W, pr.H);
-    const done = shutter.blur({ W: size.W, H: size.H, mode, geom: [G.cx, G.cy, scale], axis, angle: angle * ramp, slide: slide ? [slide[0] * ramp, slide[1] * ramp] : null, taps, soft, src: srcCv });
+    const t = time(), dt = frameSpan(t);
+    const opts = { W: size.W, H: size.H, mode, geom: [G.cx, G.cy, scale], axis, angle: angle * ramp, slide: slide ? [slide[0] * ramp, slide[1] * ramp] : null, taps, soft };
+    // (laid by the chip straight into the shutter's own source where it can be, the pane's marks over it there:
+    // meshFrame. Else painted on a canvas first and handed over, as before.)
+    let done = shutter.blur({ ...opts, src: canvas, paintMesh: (gl, dst, w, h, flip) => meshFrame(gl, dst, w, h, flip, pr, t, dt), overlay });
+    if (done) chipFrames++;
+    else {
+      if (!srcCv) srcCv = document.createElement('canvas');
+      if (srcCv.width !== canvas.width || srcCv.height !== canvas.height) { srcCv.width = canvas.width; srcCv.height = canvas.height; }
+      const g = srcCv.getContext('2d'), dpr = canvas.width / Math.max(1, pr.W);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const bg = groundBehind(pr.dark);
+      if (bg) { g.fillStyle = bg; g.fillRect(0, 0, pr.W, pr.H); } else g.clearRect(0, 0, pr.W, pr.H);
+      paintFrame(g, pr, t, dt);
+      if (overlay) g.drawImage(overlay, 0, 0, pr.W, pr.H);
+      done = shutter.blur({ ...opts, src: srcCv });
+      if (done) canvasFrames++;
+    }
     if (!done) { why = 'the shutter\'s canvas would not draw'; return false; }
     baked = now(); own = true; ownMarks = !!overlay; why = ''; ownTaps = shutter.moments(); ownSteps = 1 + soft; shownKey = '';
     return true;
@@ -1086,7 +1454,7 @@ export function createDrawView(deps) {
       lastDrawAt = -Infinity; copiesKey = ''; prevT = null;
       if (!t0) t0 = clock();
       raf = requestAnimationFrame(tick);
-    } else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); stillCv = null; }
+    } else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); stillCv = null; cancelWarm(); restKind = ''; }
   }
 
   return {
@@ -1095,6 +1463,9 @@ export function createDrawView(deps) {
     sync: (o) => {
       if (!on) return;
       synced = true;
+      cancelWarm();
+      // (what the pane last drew at rest: which shutter a motion from here would go through)
+      restKind = o && o.rest && !o.motion ? o.kind || '' : '';
       if (baked > 0 && bakedNow) { bakedNow = false; return; }
       if (o && o.kind === 'S' && sphereShutter(o.motion, o.sphereOverlay)) {
         // (the marks went through the shutter with the drawing: the sharp ones are taken off the pane's canvas)
@@ -1124,9 +1495,28 @@ export function createDrawView(deps) {
       g.restore();
       clear(pr, true);
       shutter.hide();
-      baked = now(); bakedNow = true; own = false;
+      baked = now(); bakedNow = true; own = false; canvasFrames++;
       return true;
     },
+    /**
+     * The print straight into the pane's shutter source, a framebuffer of the pane's own context (disc.js,
+     * underMesh; see meshFrame). false: nothing was drawn, and the pane takes paintInto.
+     */
+    paintMesh: (gl, dst, w, h, flip = false) => {
+      if (!on) return false;
+      const pr = prepare();
+      if (!pr) return false;
+      // (where the chip is not asked, the canvas takes this same frame and reads the frame's span itself)
+      const t = time(), before = prevT;
+      if (!meshFrame(gl, dst, w, h, flip, pr, t, frameSpan(t))) { prevT = before; return false; }
+      clear(pr, true);
+      shutter.hide();
+      baked = now(); bakedNow = true; own = false; chipFrames++;
+      return true;
+    },
+    /** Whether a moving frame is laid by the chip where it can be: 'auto', or 'off' for a check. */
+    setMesh: (want) => { meshWant = want !== 'off'; return meshWant ? 'auto' : 'off'; },
+    beside,
     pause: (paused, at) => { if (at === undefined && on) at = last.t; holdAt(paused ? at ?? 0 : null); },
     pausedAt: () => held,
     seek: (t) => { holdAt(t); shownKey = ''; if (on && !(baked > 0)) draw(); else if (on && deps.redraw) deps.redraw(); return time(); },
@@ -1152,6 +1542,6 @@ export function createDrawView(deps) {
     },
     /** Which way the strokes are laid: 'auto' (from tiles where the drawing is heavy), or 'on' and 'off' for a check. */
     setTiles: (want) => { tilesWant = want === 'on' || want === 'off' ? want : 'auto'; tilesOn = false; atlasKey = ''; stillKey = ''; shownKey = ''; if (on && !(baked > 0)) draw(); return tilesWant; },
-    state: () => ({ on, held: held !== null, ...last, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why, reach, still: !!stillKey, tiles: lastTiles ? { want: tilesWant, ...lastTiles } : { want: tilesWant, on: false, why: '' } }),
+    state: () => ({ on, held: held !== null, ...last, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why, reach, still: !!stillKey, tiles: lastTiles ? { want: tilesWant, ...lastTiles } : { want: tilesWant, on: false, why: '' }, mesh: { want: meshWant ? 'auto' : 'off', ...lastMesh, frames: chipFrames, byCanvas: canvasFrames, tileMakes, warmed: warmed !== '' && warmed === wantKey } }),
   };
 }
