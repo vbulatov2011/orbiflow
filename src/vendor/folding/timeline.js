@@ -55,7 +55,6 @@
 
 export const DETENT = 0.035;        // half-width of a detent zone, as a fraction of the track
 export const DETENT_MIN_PX = 10;    // ... but never narrower than this many px
-export const DETENT_MAX_SLOPE = 1.25;   // the steepest dt/dp anywhere (F'(1/2))
 const DETENT_MAX = 0.08;            // a zone never takes more than 8 % of the track on each side, however short it is
 const ENDS = [0, 1];
 const END_EPS = 1e-4;               // "is at the end" for the button label
@@ -90,9 +89,6 @@ export function normalizeStops(stops) {
   }
   return out;
 }
-
-/** Sorted stop times, including 0 and 1 — the form positionToTime / timeToPosition expect. */
-export function stopTimes(stops) { return normalizeStops(stops).map((s) => s.t); }
 
 function nearestStop(x, ts) {
   let k = -1, best = Infinity;
@@ -153,7 +149,7 @@ export function detentZone(trackPx, minPx = DETENT_MIN_PX) {
   return Math.min(DETENT_MAX, Math.max(DETENT, minPx / trackPx));
 }
 
-/** Thumb position p (0..1 along the track) -> time t. `ts`: sorted stop times (see stopTimes); `w`: zone half-width. */
+/** Thumb position p (0..1 along the track) -> time t. `ts`: sorted stop times, 0 and 1 among them; `w`: zone half-width. */
 export function positionToTime(p, ts = ENDS, w = DETENT) { return detent(p, ts, w, false); }
 
 /** Time t -> thumb position p: the exact inverse of positionToTime. */

@@ -2,8 +2,6 @@
 // World plane: x to the right, y up. An isometry g is {a,b,c,d,tx,ty}:
 //   g(x, y) = (a*x + b*y + tx, c*x + d*y + ty),  with [[a,b],[c,d]] orthogonal.
 
-export const EPS = 1e-9;
-
 export function iso(a, b, c, d, tx = 0, ty = 0) { return { a, b, c, d, tx, ty }; }
 export const IDENT = Object.freeze(iso(1, 0, 0, 1, 0, 0));
 
@@ -14,9 +12,6 @@ export function rot(theta, cx = 0, cy = 0) {
   const a = Math.cos(theta), c = Math.sin(theta), b = -c, d = a;
   return iso(a, b, c, d, cx - a * cx - b * cy, cy - c * cx - d * cy);
 }
-
-/** Rotation by 2*pi/n about (cx, cy). */
-export function rotN(n, cx = 0, cy = 0) { return rot((2 * Math.PI) / n, cx, cy); }
 
 /** Reflection across the line through (px, py) whose direction makes angle ang (radians) with +x. */
 export function refl(px, py, ang) {
@@ -65,8 +60,6 @@ export function isoEquals(g, h, eps = 1e-7) {
     Math.abs(g.d - h.d) < eps && Math.abs(g.tx - h.tx) < eps && Math.abs(g.ty - h.ty) < eps;
 }
 
-export function isIdentity(g, eps = 1e-7) { return isoEquals(g, IDENT, eps); }
-
 /**
  * Classify an isometry.
  * Returns one of
@@ -106,9 +99,6 @@ export function classify(g, eps = 1e-7) {
 
 // ---- small vector helpers -------------------------------------------------
 
-export function cross2(ax, ay, bx, by) { return ax * by - ay * bx; }
-export function dist2(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
-
 /** Signed area of a polygon given as [[x,y],...] (positive when counter-clockwise). */
 export function polyArea(poly) {
   let s = 0;
@@ -117,16 +107,6 @@ export function polyArea(poly) {
     s += p[0] * q[1] - p[1] * q[0];
   }
   return s / 2;
-}
-
-export function polyCentroid(poly) {
-  let cx = 0, cy = 0, s = 0;
-  for (let i = 0, n = poly.length; i < n; i++) {
-    const p = poly[i], q = poly[(i + 1) % n];
-    const w = p[0] * q[1] - p[1] * q[0];
-    cx += (p[0] + q[0]) * w; cy += (p[1] + q[1]) * w; s += w;
-  }
-  return [cx / (3 * s), cy / (3 * s)];
 }
 
 /**

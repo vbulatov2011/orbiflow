@@ -19,12 +19,11 @@
 // On the paper each of them ends as the side pairing itself, so the copies at rest are exactly the tiles g(D).
 //
 //   buildPlan(O, D, limits)       -> plan: { copies, layers, phases, T (seconds), stops }
-//   copyState(plan, c, tau)       -> { phase: 'hidden' | 'moving' | 'landed', s }
 //   placement(plan, c, s, out16)  the 4 x 4 isometry of space that puts the tile where copy c is at s in [0, 1]
 //   buildTiling(O, D, plan, opts) -> T: one mesh for all the copies;  mapTiling(T, u) fills it for the progress u
 //   planCaption(plan, tau)        the words for what acts at tau
 
-import { apply, mul, onSheet, dist, toDisc, rotationAbout, translationAlong, det, form } from './h2.js';
+import { apply, mul, onSheet, toDisc, rotationAbout, translationAlong, det, form } from './h2.js';
 import { embed, mul4, rotLine, liftAt } from './h3.js';
 import { PointIndex } from './kaleido.js';
 import { buildMesh } from './mesh.js';
@@ -35,7 +34,7 @@ import { buildMesh } from './mesh.js';
  * middle of one may lie beyond the rim while half of it is in the picture. Such a copy is shown too while one of
  * its corners is within `reach` of the disc's radius.
  */
-export const LIMITS = Object.freeze({ rim: 0.99, copies: 9000, reach: 0.985 });
+const LIMITS = Object.freeze({ rim: 0.99, copies: 9000, reach: 0.985 });
 /**
  * A tile that reaches the rim (domain.js, D.cusped). Round a point of the rim where copies meet, they stand in a
  * row without end, each with a needle to that point; their middles near the rim fast, their needles stay long. Cut
@@ -198,13 +197,6 @@ export function buildPlan(O, D, limits = {}) {
   //  before the stops of the layers, journey.js)
   if (fill && stops.length) stops[stops.length - 1].keep = true;
   return { O, D, copies, layers, phases, T: total, rim, fill, over: lim.over > 0 ? lim.over : 0, stops };
-}
-
-export function copyState(plan, c, tau) {
-  if (c.index === 0) return { phase: 'landed', s: 1 };
-  if (tau <= c.t0) return { phase: 'hidden', s: 0 };
-  if (tau < c.t1) { const s = ease((tau - c.t0) / (c.t1 - c.t0)); return s > START_S ? { phase: 'moving', s } : { phase: 'hidden', s: 0 }; }
-  return { phase: 'landed', s: 1 };
 }
 
 /**

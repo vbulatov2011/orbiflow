@@ -70,7 +70,6 @@ export const ORBIFOLDS = [
   },
 ];
 export const BY_ID = new Map(ORBIFOLDS.map((d) => [d.id, d]));
-export const DEFAULT_ID = '237';
 
 // ---- any orbifold that is a kaleidoscope's cell doubled ------------------------------------------------------------
 // A sphere with cone points is the cell with every side glued (a pillow: front and back). A kaleidoscope is the cell

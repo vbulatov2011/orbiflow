@@ -55,17 +55,6 @@ const WELD = 1e-9;            // vertices of adjacent cells closer than this are
 const MIN_PIECE_AREA = 1e-13;
 const NUDGE = 1e-6;
 
-/** Is (x, y) in the convex polygon (either orientation), at most `eps` outside it? */
-function inConvex(poly, x, y, eps) {
-  let pos = false, neg = false;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const s = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / l;
-    if (s > eps) pos = true; else if (s < -eps) neg = true;
-  }
-  return !(pos && neg);
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // Fine triangulation of the kaleidoscope cell T, graded toward its sides (cached per kaleidoscope and density)
 // ---------------------------------------------------------------------------------------------------------------

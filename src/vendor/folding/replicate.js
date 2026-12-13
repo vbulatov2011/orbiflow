@@ -15,7 +15,7 @@
 //   reflection    turns over its mirror: a half-turn of space about the mirror line, seen from above (the copy narrows
 //                 to the line and opens on the other side, mirrored)
 //   glide         both at once: a half screw about the axis (turns over the axis while sliding s·dist along it)
-// A copy that turns over (reflection, glide) turns UNDER the paper (cardState.under; the owner's comments of 13 Nov
+// A copy that turns over (reflection, glide) turns UNDER the paper (the owner's comments of 13 Nov
 // 2026 on ** and 22*: "tiling should appear from below (away from camera) side to give the impression of yellow side
 // being the reverse side"): it leaves its parent downward, hidden by it, passes edge-on below the mirror and comes up
 // on the other side with its back up — the sand side, which is the reverse of the paper. Rotations and translations
@@ -26,7 +26,6 @@
 //   sidePairingMotion(group, g)                    -> { kind, key, order, angle, at(s) -> affine, pivot, axis, ... }
 //   replicationPlan(group, domain, opts)           -> Plan (see the function)
 //   copyState(plan, copy, tau)                     -> { phase: 'hidden'|'moving'|'settling'|'landed', A, x, s, sigma }
-//   cardState(plan, copy, state, keep)             -> how its card is drawn: { A, k, back, lift, under, quiet } or null
 //   planCaption(plan, tau, short)                  -> the words for what acts at tau ('' when nothing does)
 //   edgeKey(edges, i)                              -> the order of the side pairings that a drag does not change
 // Affine maps are { a, b, c, d, tx, ty } as geom.js's isometries (compose works for them; inverse does not).
@@ -37,7 +36,7 @@
 //     the first layer's turns swapped places mid-drag and the copies jumped to another centre;
 //   - opts.total keeps the length of a replication while the person changes the cut (plane.js: a drag or a wave keeps
 //     the timing of the cut that was chosen): the later layers share what the first leaves, so u keeps its moment;
-//   - from layer split + 1 on the cards are quiet (cardState.quiet): plain paper with a faint outline and the mirror
+//   - from layer split + 1 on the cards are quiet: plain paper with a faint outline and the mirror
 //     edges in ink, no seam colours — the first layer explains, the rest only grows (the 10-20 coloured cards in flight
 //     were "too much stuff");
 //   - the words end when the last copy has landed, not after its settle.
@@ -81,9 +80,6 @@ export function edgeKey(edges, i) {
   return [mirror ? 0 : 1, mirror ? -1 : (Number.isInteger(e.color) ? e.color : e.cls), a];
 }
 const cmpKeys = (p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2];
-
-/** The share of a copy's motion over which it fades in: `lift` seconds, at most half of it. */
-export function liftShare(plan, c) { return Math.min(0.5, plan.lift / Math.max(1e-6, c.t1 - c.t0)); }
 
 /** smoothstep */
 export const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -407,37 +403,6 @@ export function copyState(plan, c, tau) {
   }
   if (tau < c.t1 + plan.settle) return { phase: 'settling', A: c.g, sigma: smooth((tau - c.t1) / plan.settle) };
   return { phase: 'landed', A: c.g, sigma: 1 };
-}
-
-/**
- * How the card of a copy is drawn in the state st = copyState(plan, c, tau), `keep` the replay's fade (1 = none; it
- * scales every opacity): null when no card shows (the tile itself, a copy that is hidden or has landed), else
- *   { A, k, back, lift }   A: the map that carries the tile onto the card;
- *                          k: its opacity — it fades in over liftShare of its motion as it leaves its parent, is 1 while
- *                             it moves on, and fades out (1 − sigma) while it settles into the plain tiling under it;
- *                          back: how much of the paper's back is up (0 front, 1 back): the parent's face, turned over by
- *                             a flip (reflection, glide) as it passes edge-on;
- *                          lift: how far a flip stands out of the plane (sin π s), on the side `under` says;
- *                          under: 1 while a flip (reflection, glide) moves: it turns under the paper, so plane.js draws
- *                             it before the paper (the tile and the landed copies hide it) with the paper's shade on
- *                             it, deeper as lift grows; 0 for a rotation or a translation (over the paper, no lift) and
- *                             for every settling card (in the plane, over the tiling it fades into);
- *                          quiet: 1 for a copy of a later layer (deeper than the split), 0 in the first: a quiet card is
- *                             plain paper (no seam colours) — fixed for the card's whole life, so it never switches.
- * Every value is continuous in tau, also from phase to phase (test/replicate.test.js).
- */
-export function cardState(plan, c, st, keep = 1) {
-  if (!st || c.index === 0) return null;
-  const quiet = c.depth > (plan.timing ? plan.timing.split : REP_TIMING.split) ? 1 : 0;
-  if (st.phase === 'moving') {
-    const k = smooth(st.x / liftShare(plan, c)) * keep;
-    const flip = c.motion.kind === 'reflection' || c.motion.kind === 'glide';
-    const par = plan.copies[c.parent];
-    const turned = flip ? (1 - Math.cos(Math.PI * st.s)) / 2 : 0;
-    return { A: st.A, k, back: par.det < 0 ? 1 - turned : turned, lift: flip ? Math.sin(Math.PI * st.s) : 0, under: flip ? 1 : 0, quiet };
-  }
-  if (st.phase === 'settling') return { A: c.g, k: (1 - st.sigma) * keep, back: c.det < 0 ? 1 : 0, lift: 0, under: 0, quiet };
-  return null;
 }
 
 /**

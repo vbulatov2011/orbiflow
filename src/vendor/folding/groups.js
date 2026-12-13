@@ -17,7 +17,7 @@
 //   viewHalf  half-width of the square world window the plane view shows, centred on `center`
 //   center    [x,y] centre of that window (default: centroid of the lattice cell)
 
-import { IDENT, trans, compose, inverse, apply, det, classify, reflThrough, isoEquals } from './geom.js';
+import { apply, classify, reflThrough } from './geom.js';
 import hingeData from './groupdata/hinge.js';
 import rollData from './groupdata/roll.js';
 import crosscapData from './groupdata/crosscap.js';
@@ -45,26 +45,6 @@ function buildRaw(raw) {
   g.domainArea = g.cellArea / g.reps.length;
   g.center = raw.center ? raw.center.slice() : [(g.e1[0] + g.e2[0]) / 2, (g.e1[1] + g.e2[1]) / 2];
   return g;
-}
-
-/**
- * The surface under an orbifold symbol, as Conway's chapter 8 counts it (The Symmetries of Things, pp. 102-105): a
- * sphere with `handles` handles (o), `boundaries` holes punched (*) and `crosscaps` crosscaps (x). Its Euler
- * characteristic is chi = 2 - 2 handles - boundaries - crosscaps; it has one side exactly when it has a crosscap.
- * `cones`: the orders of its cone points (digits before the first *), `corners`: of the corner points on its
- * boundaries (digits after a *). `id`: the ASCII symbol ('3*3', '22x', 'o', ...).
- */
-export function surfaceFacts(id) {
-  const s = String(id);
-  let handles = 0, boundaries = 0, crosscaps = 0;
-  const cones = [], corners = [];
-  for (const ch of s) {
-    if (ch === 'o') handles++;
-    else if (ch === '*') boundaries++;
-    else if (ch === 'x') crosscaps++;
-    else if (ch >= '2' && ch <= '9') (boundaries > 0 ? corners : cones).push(Number(ch));
-  }
-  return { handles, boundaries, crosscaps, cones, corners, chi: 2 - 2 * handles - boundaries - crosscaps, sides: crosscaps > 0 ? 1 : 2 };
 }
 
 /** Lattice coordinates (s, t) of the vector (x, y): (x, y) = s*e1 + t*e2. */
@@ -194,5 +174,3 @@ export const GROUPS = ORDER.map((id) => {
 
 /** Map id -> Group. */
 export const BY_ID = Object.fromEntries(GROUPS.map((g) => [g.id, g]));
-
-export { IDENT, trans, compose, inverse, apply, det, classify, isoEquals };

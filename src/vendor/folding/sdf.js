@@ -4,14 +4,13 @@
 // any zoom, because a texel holds the DISTANCE to the outline, not coverage.
 //
 //   bakeSDF({ origin, e1, e2, size, range, polys })  -> Uint8Array(size * size)
-//   sdfSample(data, size, s, t)                      -> 0..255, the shader's fetch: bilinear between texel centres, repeating
-//   sdfDistance(value, range)                        -> world units, the shader's decode: (value - 128) / 127 * range
 //
 // The texture
 //   covers the parallelogram origin + s e1 + t e2, 0 <= s, t < 1. Texel (i, j) = column i, row j, index j * size + i;
 //   its CENTRE is the world point origin + ((i + 0.5) / size) e1 + ((j + 0.5) / size) e2. Row 0 comes first, which is
 //   what texImage2D takes without a flip (R8, RED, UNSIGNED_BYTE; UNPACK_ALIGNMENT 1 unless size is a multiple of 4):
-//   with LINEAR and REPEAT, texture(sdf, vec2(s, t)).r * 255.0 is sdfSample(data, size, s, t).
+//   with LINEAR and REPEAT, texture(sdf, vec2(s, t)).r * 255.0 is the texture bilinear between texel centres,
+//   repeating; the shader decodes a value as the distance (value - 128) / 127 * range.
 //   The lattice may be skew, its two vectors of different length, det(e1, e2) of either sign.
 // The polygons
 //   polys = [{ pts, hole }], pts = Float64Array [x0, y0, x1, y1, ...] or [[x, y], ...] in WORLD coordinates, closed
@@ -248,25 +247,4 @@ export function bakeSDF({ origin = [0, 0], e1, e2, size, range, polys } = {}) {
     }
   }
   return finish(dist, wind, size);
-}
-
-/**
- * The shader's fetch: the texture at the lattice coordinates (s, t), bilinear between texel centres, repeating in both
- * directions (LINEAR, REPEAT). A number in [0, 255]; at a texel centre ((i + 0.5) / size, (j + 0.5) / size) the texel itself.
- */
-export function sdfSample(data, size, s, t) {
-  const x = s * size - 0.5, y = t * size - 0.5;
-  const xf = Math.floor(x), yf = Math.floor(y), fx = x - xf, fy = y - yf;
-  let i0 = xf % size, j0 = yf % size;
-  if (i0 < 0) i0 += size;
-  if (j0 < 0) j0 += size;
-  const i1 = i0 + 1 < size ? i0 + 1 : 0, r0 = j0 * size, r1 = (j0 + 1 < size ? j0 + 1 : 0) * size;
-  const top = data[r0 + i0] + (data[r0 + i1] - data[r0 + i0]) * fx;
-  const bot = data[r1 + i0] + (data[r1 + i1] - data[r1 + i0]) * fx;
-  return top + (bot - top) * fy;
-}
-
-/** The shader's decode: the signed distance in world units of a texture value (128 -> 0, 255 -> +range, 1 -> -range). */
-export function sdfDistance(value, range) {
-  return ((value - 128) / 127) * range;
 }

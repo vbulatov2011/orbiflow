@@ -1,10 +1,8 @@
 // folds/index.js — one door to the four fold modules (SPEC 5.3, 5.12). OWNER: integrator.
 //
 //   createFold(group, domain, mesh?, opts?) -> Fold      the fold of group.fold; builds the tile mesh itself when none is given
-//   buildFold(group, domain, opts?)        -> Fold      = createFold(group, domain, null, opts)
 //   foldMeshOptions(group)                 -> options for buildMesh(group, domain, …) that suit the group's fold
 //   foldOptions(opts)                      -> the options handed to the fold module (the anchor checked, see below)
-//   FOLD_TYPES                             the seven values of group.fold
 //   canRecut(group)                        does the group have the motion "re-cut first" (xx, 22x)?
 //
 // Re-cut first (13 Nov 2026; src/folds/recut.js). opts.recut === true asks for the motion "re-cut first" where the
@@ -62,9 +60,6 @@ const MAKERS = {
 };
 const ROLLS = new Set(['torus', 'cylinder', 'mobius', 'klein']);
 
-/** The values group.fold can take. */
-export const FOLD_TYPES = Object.keys(MAKERS);
-
 /** Options for buildMesh(group, domain, options) that suit this group's fold ({} = the defaults of mesh.js). */
 export function foldMeshOptions(group) {
   // (the bottle starts on the page's ball with two pinched caps, its tile's narrow side, x, once round the ball over
@@ -105,8 +100,5 @@ export function createFold(group, domain, mesh = null, opts = {}) {
   if (!fold || typeof fold.at !== 'function' || !fold.mesh) throw new Error(`folds: the ${group.fold} module returned no fold for ${group.id}`);
   return fold;
 }
-
-/** createFold with the mesh built here. */
-export function buildFold(group, domain, opts = {}) { return createFold(group, domain, null, opts); }
 
 export default createFold;

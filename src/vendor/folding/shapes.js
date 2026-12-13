@@ -1,6 +1,6 @@
-// shapes.js — the "shape prints": the third kind of print (src/pattern.js has 'linear' and 'rings'). Pure: no DOM, no
-// WebGL; its one import is src/sdf.js (bakeShapes). The production form of dev/patterns/kit.js, the kit the designs of
-// the round were drawn with.
+// shapes.js — the "shape prints": the one kind of print left (src/pattern.js had 'linear' and 'rings' too until Sun 13
+// Dec 2026). Pure: no DOM, no WebGL; its one import is src/sdf.js (bakeShapes). The production form of
+// dev/patterns/kit.js, the kit the designs of the round were drawn with.
 //
 // Why (13 Nov 2026, the owner: "come up with some patterns which are more like a comma but they fill more of the space,
 // and they reuse the idea of the checkerboard by giving different tints to the two sides"): the checkerboard covers the
@@ -23,15 +23,13 @@
 //   * the polygons of one motif do not cross, touch or lie on each other (an outer polygon in a hole is an island: fine);
 //   * a polygon does not touch itself (a pinch, a slit, a spike without width) and has an area.
 // Under these rules W is 0 or the order of the motif's stabiliser everywhere, and every outline is a line between dark
-// and light, so the three places a print is drawn agree: tone() here, the canvas path of fillShapes (the NONZERO rule),
-// and the distance texture that src/sdf.js bakes from copiesIn (an outline INSIDE the dark would show there as a hairline).
+// and light, so the places a print is drawn agree: tone() here and the distance texture that src/sdf.js bakes from
+// copiesIn (an outline INSIDE the dark would show there as a hairline).
 //
 //   GAP_MIN = 0.02, MAX_VERTS = 2400
 //   makeShapePrint(group, { key, name, shapes, info })  -> Print (frozen; throws for a motif that cannot be used)
 //   shapeElements(print, box)                           -> [{ a, b, c, d, tx, ty, rep }]: every element g whose copy
 //                                                          g(motif) can touch the world box [x0, y0, x1, y1], each once
-//   fillShapes(c, print, map, box, fillStyle, tol?)     -> the dark tone over the box as ONE path, c.fill('nonzero');
-//                                                          tol > 0: the outline simplified to within tol (the plane)
 //   copiesIn(print, box)                                -> [{ pts, hole, box }]: the polygons of those copies, in world
 //                                                          coordinates (what src/sdf.js bakeSDF takes)
 //   bakeShapes(print, size = BAKE_SIZE)                 -> the print's distance texture for the 3D renderer: a frozen
@@ -42,10 +40,6 @@
 //   printable(print)                                    -> the same, with the gap the 3D texture holds (TEXELS_APART
 //                                                          texels): what src/pattern.js printFor asks before it shows a print
 //   texelPitch({ e1, e2 }, size = BAKE_SIZE)            -> the side of a texel of a print's texture, from the lattice alone
-//   thinParts(print, width)                             -> [{ length, width, at, dark }]: where the motif is thinner than
-//                                                          width (a needle, a slit): what the 3D texture cuts short
-//   measureShapes(print, { per, center })               -> { coverage, coverageExact, emptyDisc, darkDisc, overlap,
-//                                                            verts, stabilizer }
 //
 // A Print (the same kind of object as the prints of pattern.js):
 //   key, kind 'shapes', name, info
@@ -63,7 +57,7 @@
 //   size             sqrt(domainArea), the unit the rules are stated in;   netArea
 // A print keeps nothing else of the group: it works for any { e1, e2, reps } (a group moved about by a test).
 //
-// Speed. tone() is called hundreds of thousands of times (the tests, measureShapes, the checks of the rasteriser), so
+// Speed. tone() is called hundreds of thousands of times (the tests, the checks of the rasteriser), so
 // nothing is allocated per call: for each coset representative r the point is carried back by r^-1 in one affine map
 // straight into lattice coordinates (on a REDUCED basis of the lattice), reduced to the cell around the motif's centre,
 // and only the few lattice translates whose bounding circle can hold it are looked at; inside a polygon's box the
@@ -592,87 +586,6 @@ function elementsAbout(print, x, y, radius) {
 }
 
 /**
- * The motif's polygons simplified to within `tol` world units, for a picture whose pixel is much larger than the
- * motif's finest step (the plane's canvas, at a quarter of a device pixel: the stress design keeps 220 of its 1982
- * vertices at the plane's scale of *442, the paisley 154 of 485). Douglas-Peucker on each closed polygon, from its first
- * point and the point farthest from it; the points kept are points of the outline, so a copy stays inside the circle and
- * the boxes shapeElements culls by. A polygon left with fewer than three points (it is under 2 tol across) is left out.
- * [{ pts, hole, box }] as print.polys; cached per print and tolerance (rounded down to a power of two).
- */
-const simplerOf = new WeakMap();
-function simplifiedPolys(print, tol) {
-  const q = Math.pow(2, Math.floor(Math.log2(tol)));
-  if (!(q > 0) || !Number.isFinite(q)) return print.polys;
-  let m = simplerOf.get(print);
-  if (!m) { m = new Map(); simplerOf.set(print, m); }
-  let out = m.get(q);
-  if (out) return out;
-  out = [];
-  for (const P of print.polys) {
-    const p = P.pts, n = p.length >> 1;
-    if (n <= 3) { out.push(P); continue; }
-    let f = 0, far = -1;
-    for (let i = 1; i < n; i++) { const d = (p[2 * i] - p[0]) ** 2 + (p[2 * i + 1] - p[1]) ** 2; if (d > far) { far = d; f = i; } }
-    const keep = new Uint8Array(n), stack = [0, f, f, n], q2 = q * q;
-    keep[0] = 1; keep[f] = 1;
-    while (stack.length) {
-      const b = stack.pop(), a = stack.pop(), bb = b === n ? 0 : b;
-      const ax = p[2 * a], ay = p[2 * a + 1], bx = p[2 * bb], by = p[2 * bb + 1];
-      let worst = -1, at = -1;
-      for (let i = a + 1; i < b; i++) {
-        const d = pointSeg2(p[2 * i], p[2 * i + 1], ax, ay, bx, by);
-        if (d > worst) { worst = d; at = i; }
-      }
-      if (at >= 0 && worst > q2) { keep[at] = 1; stack.push(a, at, at, b); }
-    }
-    let k = 0;
-    for (let i = 0; i < n; i++) k += keep[i];
-    if (k === n) { out.push(P); continue; }
-    if (k < 3) continue;
-    const pts = new Float64Array(2 * k);
-    for (let i = 0, j = 0; i < n; i++) if (keep[i]) { pts[j++] = p[2 * i]; pts[j++] = p[2 * i + 1]; }
-    out.push(Object.freeze({ pts, hole: P.hole, box: P.box }));
-  }
-  out = Object.freeze(out);
-  m.set(q, out);
-  return out;
-}
-
-/**
- * Fill the DARK tone of the print over the world box [x0, y0, x1, y1] on the 2D context `c`, in `fillStyle`: every
- * copy of the motif that can touch the box, as ONE path, filled by the NONZERO rule.
- *   map(x, y, out) -> out   world point -> canvas point; any affine map (the plane's window, which flips y; a card of
- *                           the replication on its way, which also turns and flips)
- *   tol                     0 (the default): the motif's own outline; > 0: its outline simplified to within tol world
- *                           units (simplifiedPolys: the plane draws at a quarter of a device pixel)
- * A mirrored copy is walked backwards, so every outer polygon runs the same way round on the canvas and every hole the
- * other way: coincident copies add up to one shape, and a hole stays a hole. The caller clips (to the pane, to a tile).
- * Uses beginPath, moveTo, lineTo, closePath and fill of `c` and sets c.fillStyle, nothing else. Returns the number of
- * copies in the path.
- */
-export function fillShapes(c, print, map, box, fillStyle, tol = 0) {
-  if (!print) return 0;
-  const els = shapeElements(print, box), polys = tol > 0 ? simplifiedPolys(print, tol) : print.polys;
-  const o = [0, 0];
-  c.beginPath();
-  for (const g of els) {
-    const flip = g.a * g.d - g.b * g.c < 0;
-    for (const P of polys) {
-      const p = P.pts, n = p.length >> 1;
-      for (let k = 0; k < n; k++) {
-        const i = flip ? n - 1 - k : k, x = p[2 * i], y = p[2 * i + 1];
-        const q = map(g.a * x + g.b * y + g.tx, g.c * x + g.d * y + g.ty, o) || o;
-        if (k) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]);
-      }
-      c.closePath();
-    }
-  }
-  if (fillStyle != null) c.fillStyle = fillStyle;
-  c.fill('nonzero');
-  return els.length;
-}
-
-/**
  * The polygons of every copy of the motif that can touch the world box (the copies of shapeElements, in its order;
  * the polygons of a copy in the order of print.polys), in world coordinates: [{ pts: Float64Array, hole, box }], outer
  * polygons counter-clockwise and holes clockwise (a mirrored copy is listed backwards). What src/sdf.js bakeSDF takes:
@@ -915,167 +828,4 @@ export function texelPitch(lattice, size = BAKE_SIZE) {
  */
 export function printable(print) {
   return validateShapes(print, { gap: (TEXELS_APART * texelPitch(print)) / print.size });
-}
-
-/**
- * Where the motif is THINNER than `width` (world units): a needle's tip, a neck, a slit, a gap between two polygons of
- * one motif. A picture whose pixel is about width / 1.5 across cannot hold such a part: the 3D view's distance texture
- * (a texel is bakeShapes(print).pitch; the reviews of 13 Nov measured that it holds nothing under about 1.5 texels)
- * cuts a needle's tip short or breaks it into specks, while the plane draws it whole. Not a rule (validateShapes'
- * rules say nothing of it): a measurement for the designs, which app-sheet.mjs prints.
- * Along every outline of the motif, at steps of width / 4, the thickness at a point p is its distance to the nearest
- * point q of an outline ACROSS from it: of another polygon of the motif, or of its own outline farther along it than
- * 1.5 |p - q| (so a gentle bend is no thin part, and a round blob of diameter d is a part of width d). The points
- * thinner than `width` make runs: [{ length, width, at: [x, y], dark }], the longest first, in world units: `length`
- * the run's length along the outline (a needle: both of its sides, about twice what a texture with texels of
- * width / 1.5 loses of it), `width` the thinnest place and `at` where it is, `dark` whether the thin part is dark (a
- * needle, a neck) or light (a slit, the gap between an island and its hole). Copies of the motif are not looked at:
- * the gap between copies is validateShapes' rule.
- */
-export function thinParts(print, width) {
-  const polys = print.polys, np = polys.length, M = polys.map((P) => outlineOf(P.pts)), runs = [];
-  if (!(width > 0)) return runs;
-  const cum = M.map((O) => { const c = new Float64Array(O.n + 1); for (let i = 0; i < O.n; i++) c[i + 1] = c[i] + Math.hypot(O.X[i + 1] - O.X[i], O.Y[i + 1] - O.Y[i]); return c; });
-  const w2 = width * width, step = width / 4, ARC = 1.5;              // (a little under pi / 2: across a round blob, too)
-  const windingOfMotif = (x, y) => { let w = 0; for (const P of polys) if (insideFlat(P.pts, x, y)) w += P.hole ? -1 : 1; return w; };
-  for (let i = 0; i < np; i++) {
-    const O = M[i], C = cum[i], L = C[O.n], mine = [];
-    let cur = null, lastA = -Infinity;
-    for (let e = 0; e < O.n; e++) {
-      const len = C[e + 1] - C[e], k = Math.max(1, Math.ceil(len / step));
-      for (let s = 0; s < k; s++) {
-        const u = s / k, px = O.X[e] + u * (O.X[e + 1] - O.X[e]), py = O.Y[e] + u * (O.Y[e + 1] - O.Y[e]), a = C[e] + u * len;
-        let best = w2, bx = 0, by = 0;
-        for (let j = 0; j < np; j++) {
-          const Q = M[j], CQ = cum[j], LQ = CQ[Q.n], cb = Q.cb;
-          for (let c = 0, b = 0; c < Q.nc; c++, b += 4) {
-            const dx = px < cb[b] ? cb[b] - px : px > cb[b + 2] ? px - cb[b + 2] : 0, dy = py < cb[b + 1] ? cb[b + 1] - py : py > cb[b + 3] ? py - cb[b + 3] : 0;
-            if (dx * dx + dy * dy >= best) continue;
-            const end = Math.min(Q.n, (c + 1) * CHUNK);
-            for (let f = c * CHUNK; f < end; f++) {
-              const ax = Q.X[f], ay = Q.Y[f], ex = Q.X[f + 1] - ax, ey = Q.Y[f + 1] - ay, l2 = ex * ex + ey * ey;
-              let t = l2 > 0 ? ((px - ax) * ex + (py - ay) * ey) / l2 : 0;
-              if (t < 0) t = 0; else if (t > 1) t = 1;
-              const qx = ax + t * ex, qy = ay + t * ey, d2 = (px - qx) * (px - qx) + (py - qy) * (py - qy);
-              if (d2 >= best) continue;
-              if (j === i) {                                           // its own outline: only a point across from it
-                const sep0 = Math.abs(CQ[f] + t * Math.sqrt(l2) - a), sep = Math.min(sep0, LQ - sep0);
-                if (!(sep > ARC * Math.sqrt(d2) * (1 + 1e-9) + 1e-12 * L)) continue;
-              }
-              best = d2; bx = qx; by = qy;
-            }
-          }
-        }
-        // (a run goes on over one point that is not thin: the tip of a needle itself has no point across from it)
-        if (best < w2) {
-          const d = Math.sqrt(best);
-          if (!cur || a - lastA > 2.01 * step) { cur = { a0: a, a1: a, width: d, at: [px, py], mid: [(px + bx) / 2, (py + by) / 2] }; mine.push(cur); }
-          else { cur.a1 = a; if (d < cur.width) { cur.width = d; cur.at = [px, py]; cur.mid = [(px + bx) / 2, (py + by) / 2]; } }
-          lastA = a;
-        }
-      }
-    }
-    // a run through the outline's first point is one run
-    if (mine.length > 1 && mine[0].a0 <= 2.01 * step && mine[mine.length - 1].a1 >= L - 2.01 * step) {
-      const first = mine.shift(), last = mine[mine.length - 1];
-      last.a1 = L + first.a1;
-      if (first.width < last.width) { last.width = first.width; last.at = first.at; last.mid = first.mid; }
-    }
-    for (const r of mine) runs.push({ length: Math.min(L, r.a1 - r.a0 + step), width: r.width, at: r.at, dark: windingOfMotif(r.mid[0], r.mid[1]) > 0 });
-  }
-  return runs.sort((p, q) => q.length - p.length);
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// The numbers a design is judged by
-// ---------------------------------------------------------------------------------------------------------------
-
-/** One pass of the distance transform of Felzenszwalb and Huttenlocher: d[q] = min over p of (q - p)^2 + f[p]. */
-function parabolas(f, n, d, v, z) {
-  let k = -1;
-  for (let q = 0; q < n; q++) {
-    if (f[q] === Infinity) continue;
-    let s = -Infinity;
-    while (k >= 0) {
-      const p = v[k];
-      s = (f[q] + q * q - (f[p] + p * p)) / (2 * (q - p));
-      if (s <= z[k]) k--; else break;
-    }
-    if (k < 0) s = -Infinity;
-    k++; v[k] = q; z[k] = s; z[k + 1] = Infinity;
-  }
-  if (k < 0) { for (let q = 0; q < n; q++) d[q] = Infinity; return; }
-  for (let q = 0, j = 0; q < n; q++) { while (z[j + 1] < q) j++; const p = v[j]; d[q] = (q - p) * (q - p) + f[p]; }
-}
-/** The exact Euclidean distance, in cells, from every cell of a w x h grid to the nearest cell where on[] is not 0. */
-function distanceTransform(on, w, h) {
-  const n = Math.max(w, h), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1), out = new Float64Array(w * h);
-  for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h; y++) f[y] = on[y * w + x] ? 0 : Infinity;
-    parabolas(f, h, d, v, z);
-    for (let y = 0; y < h; y++) out[y * w + x] = d[y];
-  }
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) f[x] = out[y * w + x];
-    parabolas(f, w, d, v, z);
-    for (let x = 0; x < w; x++) out[y * w + x] = Math.sqrt(d[x]);
-  }
-  return out;
-}
-
-/**
- * The numbers a design is judged by (kit.js's measure), lengths in units of the tile's size sqrt(domainArea):
- *   coverage       the share of the plane that is dark, sampled over exactly ONE cell of the lattice (kit.js samples a
- *                  square window, which is no whole number of periods: its share is off by up to 8 % of itself)
- *   coverageExact  netArea / (stabilizer * domainArea): the same share from the polygons' areas, when the dark parts of
- *                  the copies are disjoint (no two cross, touch or lie inside each other); else null
- *   emptyDisc      the DIAMETER of the largest disc that holds no dark point (how big the largest bare patch is)
- *   darkDisc       the diameter of the largest disc that is all dark (how fat the fattest mark is)
- *   overlap        the share of the plane covered by two different copies at once (must be 0; coincident copies do not
- *                  count: W > stabilizer)
- *   verts          vertices of the motif;   stabilizer: how many elements of the group leave the motif as it is
- * Sampled on grids of `per` points per tile size: good to about 1 / per. The two discs are measured on a square window
- * round opts.center (default: the centre of the motif; with a group's own centre the samples are kit.js's).
- */
-export function measureShapes(print, { per = 56, center = null } = {}) {
-  const { size, e1, e2 } = print, h = size / per, E = examine(print, 0), stab = E.stabilizer;
-  // coverage and overlap: one cell of the lattice, on its reduced basis
-  const [ux, uy, vx, vy] = reducedBasis(e1, e2);
-  const ns = Math.max(4, Math.ceil(Math.hypot(ux, uy) / h)), nt = Math.max(4, Math.ceil(Math.hypot(vx, vy) / h));
-  let nd = 0, over = 0;
-  for (let j = 0; j < nt; j++) for (let i = 0; i < ns; i++) {
-    const s = (i + 0.5) / ns, t = (j + 0.5) / nt, W = print.winding(s * ux + t * vx, s * uy + t * vy);
-    if (W > 0) nd++;
-    if (W > stab) over++;
-  }
-  // the two discs: a square window that holds a whole tile's worth of every kind of place, and a rim so that the
-  // distances inside it are right
-  const L = Math.max(Math.hypot(e1[0], e1[1]), Math.hypot(e2[0], e2[1]));
-  const half = Math.min(1.1 * L + 1.2 * size, 3.4 * size), pad = 1.3 * size;
-  const mx = center ? center[0] : print.cx, my = center ? center[1] : print.cy;
-  const w = Math.ceil((2 * (half + pad)) / h), x0 = mx - half - pad, y0 = my - half - pad;
-  const dark = new Uint8Array(w * w), light = new Uint8Array(w * w);
-  let anyDark = false, anyLight = false;
-  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
-    const t = print.winding(x0 + (i + 0.5) * h, y0 + (j + 0.5) * h) > 0 ? 1 : 0;
-    dark[j * w + i] = t; light[j * w + i] = 1 - t;
-    if (t) anyDark = true; else anyLight = true;
-  }
-  let emptyR = 0, darkR = 0;
-  const toDark = distanceTransform(dark, w, w), toLight = distanceTransform(light, w, w);
-  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
-    if (Math.abs(x0 + (i + 0.5) * h - mx) > half || Math.abs(y0 + (j + 0.5) * h - my) > half) continue;
-    if (toDark[j * w + i] > emptyR) emptyR = toDark[j * w + i];
-    if (toLight[j * w + i] > darkR) darkR = toLight[j * w + i];
-  }
-  const r3 = (v) => Math.round(v * 1000) / 1000;
-  return {
-    coverage: r3(nd / (ns * nt)),
-    coverageExact: E.disjoint ? print.netArea / (stab * size * size) : null,
-    emptyDisc: anyDark ? r3((2 * emptyR * h) / size) : Infinity,
-    darkDisc: anyLight ? r3((2 * darkR * h) / size) : Infinity,
-    overlap: r3(over / (ns * nt)),
-    verts: print.verts,
-    stabilizer: stab,
-  };
 }

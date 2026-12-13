@@ -22,14 +22,6 @@ export function mul4(A, B, out = new Array(16)) {
   for (let i = 0; i < 16; i++) out[i] = r[i];
   return out;
 }
-export function apply4(A, p, out = [0, 0, 0, 0]) {
-  const x = p[0], y = p[1], z = p[2], w = p[3];
-  out[0] = A[0] * x + A[1] * y + A[2] * z + A[3] * w;
-  out[1] = A[4] * x + A[5] * y + A[6] * z + A[7] * w;
-  out[2] = A[8] * x + A[9] * y + A[10] * z + A[11] * w;
-  out[3] = A[12] * x + A[13] * y + A[14] * z + A[15] * w;
-  return out;
-}
 /** An isometry of the paper (3 x 3, h2.js) as the isometry of space that leaves z alone. */
 export function embed(g, out = new Array(16)) {
   out[0] = g[0]; out[1] = g[1]; out[2] = 0; out[3] = g[2];
@@ -67,7 +59,3 @@ export function liftAt(c, h, out = new Array(16)) {
   }
   return out;
 }
-/** The Poincaré ball's point of P. */
-export function toBall(P, out = [0, 0, 0]) { const k = 1 / (1 + P[3]); out[0] = P[0] * k; out[1] = P[1] * k; out[2] = P[2] * k; return out; }
-export const form4 = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2] - u[3] * v[3];
-export function dist4(p, q) { const c = -form4(p, q); return c > 1 ? Math.acosh(c) : 0; }
