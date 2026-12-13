@@ -28,6 +28,50 @@
 // yardstick and rightly sharp in the page, and one such patch can carry the whole reading. So the line also says
 // how many patches keep over one and a half times the camera's, and names the worst.
 //
+// Ghosts are read apart too ("ghosts:" in the print, `ghost` in the result; tools/lib/retina.mjs, ghostSeen, and
+// src/ghost-model.js for the reasons). His note of Sat 12 Dec 2026, on the Voronoi of *532 on the globe, Play at
+// x16: "I'm seeing ghosting there, but the ghosting detector isn't logging them". The scores above had that view
+// at 1.39 against 1.36 for an even step and 1.39 for a tent of two, and the copies line at 0.15: none of them
+// could tell his frames from better ones. They ask how far the eye's picture is from the motion's, point by
+// point, and a contrast the exposure took from the picture weighs in them like a pattern that should not be
+// there; the copies line looks under 4 CSS px. What an even exposure leaves of a thin line is a flat ribbon one
+// step long, and its two hard ends are neither. So the frames themselves are read, in windows several steps
+// wide: every wave of them that turns three quarters of a cycle or more in a frame, by how it really changes
+// from frame to frame, weighed by the eye's sensitivity to that wave at that pace (Kelly 1979, Daly 1998). In
+// the motion itself such a wave passes over 45 times a second and the eye does not see it; in the frames it
+// stands, crawls or pulses. The count is in just-noticeable differences, for an eye at rest. What stands still in
+// the window (the globe's outline) is taken off first, by the reference. The page's frames and each ideal
+// shutter get the same reading. An ideal that fades is its own heights at the reference's snapshots (fadingTaps),
+// each snapshot smeared by its own slot's flow: it follows the path the picture really took from snapshot to
+// snapshot, and has no steps of its own. On that view, as the page stood that day (Chromium at the iPad's size),
+// at Play x4, x8 and x16: the page 4.0, 7.6 and 12.6; with no exposure 38, 79 and 133; an even step 4.0, 7.6 and
+// 12.3; and, made the first way (below), a step and a half 2.8, 4.8 and 7.7 and a tent of two 0.7, 1.5 and 2.2.
+// And at x16 on the same globe, every print's frames an even step's: Clocks 11.6 (even step 11.1), Pebbles 3.8
+// (3.7), Ripples 2.8 (2.5), Commas 1.1 (1.1).
+//
+// Four things the reading needs, each of which gave a wrong number first. What stands still is the reference's
+// mean weighed by a Hann window in time, smeared for the page as its own flow smears it: a plain mean of sharp
+// snapshots keeps every wave that turns a whole number of times between two of them, and taken off the page's
+// frames it puts a standing pattern in. The windows are 256 CSS px or five steps wide: in a window of 64 px a
+// block match finds flows a whole period of the print off. A window's flow is kept only if it is no faster than
+// the fastest patch of the whole frame. And an ideal that fades follows the real path. The first ones were the
+// even frame smeared by one more whole step along the window's one flow. On the globe at x16 the flow turns about
+// 18 degrees from one window to the next; a straight smear a whole step long blurs lines the real motion leaves
+// standing, and in the centre window the tent read 2.5 where a tent along the real path reads 4.2 to 4.6. The
+// page's frames there, once the globe exposed a tent of two, read 5.2 and are that tent: rebuilt from the
+// reference's snapshots, their weights at the slots are 0.008, 0.063, 0.123, 0.189, 0.232, 0.190, 0.124, 0.063
+// and 0.008, with 0.5 % left over. The difference had been looked for in the globe's shutter for an hour and a
+// half (its twelve stairs, its margin, its rule of rest: each cleared), and it was the yardstick's.
+//
+// What the count still gets wrong. A window has one flow. Where the picture's flow bends inside it, a thin line
+// that runs along its own motion slides along itself: it is nearly still in the true motion too, the reading takes
+// it for a ghost that stands, and every shutter reads high there (the bottom right quarter of his view at x16:
+// the page 30.8, an even step 31.5, the tent 28.5; the top left: 7.8, 15.8 and 7.9). In the centre window that
+// floor is 3 to 4.5 of the jnd above, so the tent's own ghosts are nearer 2.5 than 4.2, which is what the model
+// says (2.1 to 2.4). Read a shutter against the ideals of the same window, never against a number from another
+// view. The mend is not made (QUEUE.md): take from each wave the power the motion itself has at that pace, as
+// the reference shows it.
+//
 // Where a patch does not slide as one piece. The motion between two of the reference's snapshots is filled in by
 // smearing along the patch's one flow, and the ideal shutters are made the same way. Where the picture turns
 // inside a patch, or part of it stands still (the globe's rim: the surface turns there, and the globe's outline
@@ -42,7 +86,7 @@
 // Usage:
 //   node tools/perf/motion-naturalness.mjs [--view <id>[,<id>…] | --hash '<hash>' [--drag vx,vy | --tap]]
 //        [--device <id>] [--html <path>] [--out <dir>] [--keep] [--json <file>] [--pictures]
-//        [--ideal none,box1,tent2,…] [--fingerprint] [--no-refine]
+//        [--ideal none,box1,tent2,…] [--fingerprint] [--no-refine] [--ghosts-only]
 //
 //   --view         views of VIEWS below, by id (default: all of them); --hash measures any address instead,
 //                  and --drag vx,vy drags it by that many CSS px a frame, or --tap clicks a generator on it
@@ -57,6 +101,8 @@
 //   --ideal        the ideal shutters to score: none, box<frames>, trap<frames>, tent<frames>
 //   --fingerprint  the exposure fit, in linear light and in sRGB values, for the three fastest patches
 //   --no-refine    fit each display's lag to a whole slot (a quarter frame) only
+//   --ghosts-only  the ghosts reading alone: the scores of the two eyes and the copies line are left out (they
+//                  take most of the time)
 //
 // What it is not: it is Chromium at a device's size, drawn on this machine with a clock that never skips. It says
 // how the page's frames look when every one of them is shown on time, and nothing of a device's own timing or of
@@ -86,7 +132,7 @@ import { DEVICES, contextOf } from '../lib/devices.mjs';
 import { loadPlaywright, resolveChromeBin, REPO_ROOT } from '../lib/playwright.mjs';
 import { encodeGreyPng } from '../lib/png.mjs';
 import {
-  blockMatch, exposureFit, eyeWeights, fineAlong, flickerError, flickerWeights, gaussian, lightnessError, lumaPlane,
+  blockMatch, exposureFit, eyeWeights, fineAlong, flickerError, flickerWeights, gaussian, ghostSeen, lightnessError, lumaPlane,
   perceptOf, planeWindow, shiftImage, smear, srgbEncode, toSrgbBytes,
 } from '../lib/retina.mjs';
 import { decodePng } from './stepped-cost.mjs';
@@ -164,6 +210,31 @@ export function idealTaps(kind, K = SLOTS_A_FRAME) {
   }
   if (!taps.length) throw new Error(`no such ideal shutter: ${kind} (none, box<frames>, trap<frames>, tent<frames>; for one, box1, trap1.5, tent2)`);
   const sum = taps.reduce((s, t) => s + t.weight, 0);
+  for (const t of taps) t.weight /= sum;
+  return taps;
+}
+
+/**
+ * The taps of an exposure that fades, for the ghost reading: an even frame averaged once more over `soft` frames
+ * behind it (exposure.js: a trapezoid, a tent of two at 1; over a whole frame at a time beyond that). Each tap is
+ * the shape's own height at a slot's moment, `back` slots before the frame's own, the weights summing to 1: joined
+ * by straight lines (each snapshot smeared twice by a slot's motion) they are the shape itself wherever its
+ * corners fall on slots.
+ */
+export function fadingTaps(soft, K = SLOTS_A_FRAME) {
+  // the shape by age u, in frames: the even frame is 1 from 0 to 1; averaged over p frames behind it, it is the
+  // part of [u - p, u] that the frame before held. The first average is exact, the later ones summed on a fine grid.
+  const fine = 64, top = 1 + soft, n = Math.round(top * K * fine), du = top / n;
+  const first = Math.min(1, soft), clamp01 = (v) => Math.max(0, Math.min(1, v));
+  let shape = Float64Array.from({ length: n + 1 }, (_, i) => (clamp01(i * du) - clamp01(i * du - first)) / first);
+  for (let left = soft - first; left > 1e-9; left -= 1) {
+    const p = Math.min(1, left), span = Math.max(1, Math.round(p / du)), area = new Float64Array(n + 1);
+    for (let i = 1; i <= n; i++) area[i] = area[i - 1] + 0.5 * (shape[i - 1] + shape[i]) * du;
+    shape = Float64Array.from({ length: n + 1 }, (_, i) => (area[i] - area[Math.max(0, i - span)]) / (span * du));
+  }
+  const taps = [];
+  for (let k = 0; k * fine <= n; k++) if (shape[k * fine] > 1e-9) taps.push({ back: k, weight: shape[k * fine] });
+  const sum = taps.reduce((q, t) => q + t.weight, 0);
   for (const t of taps) t.weight /= sum;
   return taps;
 }
@@ -263,7 +334,7 @@ export function checkReference(referenceInfo, K = SLOTS_A_FRAME) {
 export function analyzeSequences({
   display, reference, slotOfFrame0, K = SLOTS_A_FRAME, frameMs = FRAME_MS, dpr = 1, ppd = 45, patch = 96, margin = 8,
   stepPx = 0, ideals = IDEALS, maxPatches = 12, probes = 7, minLagFrames = -1, maxLagFrames = 3, maxTrackDeg = 60,
-  refine = true, pictures = false,
+  refine = true, pictures = false, ghosts = true, ghostsOnly = false, ghostWindows = 3,
 }) {
   const D = display, R = reference, N = D.length, A = slotOfFrame0;
   if (!N || !R.length) throw new Error('analyzeSequences: no frames');
@@ -487,8 +558,9 @@ export function analyzeSequences({
     return out;
   }
 
-  const displays = [scoreOf('page', pageTerms, false)];
-  for (const kind of ideals) displays.push(scoreOf(kind, idealTerms(idealTaps(kind, K)), kind !== 'none'));
+  // (with ghostsOnly the two eyes' scores are left out: they take most of the time)
+  const displays = ghostsOnly ? [] : [scoreOf('page', pageTerms, false)];
+  if (!ghostsOnly) for (const kind of ideals) displays.push(scoreOf(kind, idealTerms(idealTaps(kind, K)), kind !== 'none'));
 
   // ---- copies: the fine structure a frame keeps along its own motion (retina.mjs, fineAlong). The scores above
   // are of an eye that blurs 0.02 of a degree, which closes a comb finer than about 3 px: just what the taps of a
@@ -498,7 +570,7 @@ export function analyzeSequences({
   // 4 CSS px along it, and whose flow was found. Beside it the same reading of a one-frame camera's frame (the K
   // snapshots, each smeared along the flow by a slot's motion) and of the sharp picture.
   const fineSigma = 0.008 * ppd * dpr, fineSpan = 4 * dpr;
-  const finePatches = active.filter((p) => K * Math.hypot(p.flow[0], p.flow[1]) >= 3 * fineSpan && p.matchGain >= 0.5);
+  const finePatches = ghostsOnly ? [] : active.filter((p) => K * Math.hypot(p.flow[0], p.flow[1]) >= 3 * fineSpan && p.matchGain >= 0.5);
   let fine = null;
   if (finePatches.length) {
     const sums = { page: 0, box1: 0, none: 0 }, own = new Map(finePatches.map((p) => [p, { page: 0, box1: 0, none: 0, n: 0 }]));
@@ -522,6 +594,92 @@ export function analyzeSequences({
     };
   }
 
+  // ---- ghosts: what the frames show of detail that moves too fast for the frame rate (retina.mjs, ghostSeen; the
+  // head of this file). Read in windows at least five steps wide, where the picture moves as one piece: the
+  // fastest few. What stands still in a window is taken off: the mean of the reference over the capture, faded to
+  // its ends in time (an even mean of twelve frames keeps a thirtieth of every wave that moves, which read as 5
+  // jnd of standing ghost in each display), and smeared by a slot's motion as each display's snapshots are (the
+  // reference is K sharp snapshots a frame, so its plain mean keeps whole every wave that turns K times a frame:
+  // taken off the page's frames it put 4 jnd of standing ghost into them that no ideal got).
+  let ghost = null;
+  if (ghosts) {
+    // (a window holds five steps of the fastest patch or more, so that a wave's turns a frame are told apart to a
+    //  fifth; never under 256 px, where a window of the Voronoi held two lines and its flow was found a period off;
+    //  never over 512, where the globe's surface no longer goes one way)
+    const hz = 1000 / frameMs, topSpeed = Math.max(...active.map((p) => p.speed)), fastPx = topSpeed * dpr;
+    let side = 256;
+    while (side < 5 * fastPx && side < 512) side <<= 1;
+    while (side > 64 && (side > FW || side > FH)) side >>= 1;
+    const gcols = Math.max(1, Math.floor(FW / side)), grows = Math.max(1, Math.floor(FH / side));
+    const gx = Math.floor((FW - gcols * side) / 2), gy = Math.floor((FH - grows * side) / 2);
+    const sub = Math.min(P, side);
+    const found = [];
+    if (side <= FW && side <= FH) for (let r = 0; r < grows; r++) for (let c = 0; c < gcols; c++) {
+      const win = { x: gx + c * side, y: gy + r * side, w: side, h: side };
+      const mid = { x: win.x + ((side - sub) >> 1), y: win.y + ((side - sub) >> 1), w: sub, h: sub };
+      if (change(R[lastSlot], R[lastSlot - K], { x: mid.x, y: mid.y }) <= 0.02 && sub === P) continue;
+      const three = [lastSlot - 1, lastSlot - 1 - K, lastSlot - 1 - 2 * K].map((i) => blockMatch(R[i], R[i + 1], mid, radius));
+      three.sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+      const m = three[1], speed = Math.hypot(m.dx, m.dy) * K / dpr, matchGain = m.zero > 0 ? 1 - m.cost / m.zero : 0;
+      // (a flow faster than every patch's is a match a period off, or at the end of the search)
+      if (speed >= 2 && speed <= 1.15 * topSpeed + 1 && matchGain >= 0.5) found.push({ c, r, win, flow: [m.dx, m.dy], speed, matchGain });
+    }
+    // the fastest of those that slide as one piece; the others only when there are none
+    const whole = found.filter((g) => g.matchGain >= 0.9);
+    if (whole.length) found.splice(0, found.length, ...whole);
+    found.sort((a, b) => b.speed - a.speed);
+    const kinds = ideals.filter((k) => /^(none|(box|trap|tent)\d+(\.\d+)?)$/.test(k));
+    const wins = [];
+    for (const g of found.slice(0, ghostWindows)) {
+      const cut = new Map();
+      const at = (i) => { const k = clampI(i, R.length); if (!cut.has(k)) cut.set(k, planeWindow(R[k], g.win)); return cut.get(k); };
+      const still = new Float32Array(side * side);
+      {
+        const span = lastSlot - A + 1;
+        let sum = 0;
+        for (let i = A; i <= lastSlot; i++) { const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i - A + 0.5) / span), im = at(i); sum += w; for (let q = 0; q < still.length; q++) still[q] += w * im[q]; }
+        for (let q = 0; q < still.length; q++) still[q] /= sum;
+      }
+      const stillShown = smear(still, side, side, g.flow[0], g.flow[1]);
+      const step = [g.flow[0] * K, g.flow[1] * K], opts = { ppd: ppd * dpr, hz };
+      const read = (frames, stood) => { const v = ghostSeen(frames, side, step, { ...opts, still: stood }); return { jnd: v.jnd, slow: v.slow, flicker: v.flicker }; };
+      const row = { c: g.c, r: g.r, x: g.win.x, y: g.win.y, speed: g.speed, flow: g.flow, matchGain: g.matchGain, page: read(D.map((p) => planeWindow(p, g.win)), stillShown), ideals: {} };
+      for (const kind of kinds) {
+        // An ideal exposure of the window: `none` is the snapshot; a box is its snapshots, each smeared along the
+        // flow by a slot's motion. One that fades (a trapezoid, a tent: the page's own family, exposure.js) is
+        // the snapshots weighed by its shape (fadingTaps), each smeared twice by a slot's motion: straight lines
+        // from one snapshot's height to the next, so it has no steps and follows the path the picture really
+        // took, straight only for a slot at a time. (It was the even frame smeared again by a whole step along
+        // the window's one flow. On the globe at Play x16 the flow turns 18 degrees across two windows; that
+        // smear went across the lines that run along the motion and read 2.5 jnd where this reads 4.2 and the
+        // page's own frames, a tent of two by their fit, 5.2.)
+        const shape = /^(box|trap|tent)(\d+(?:\.\d+)?)$/.exec(kind);
+        const soft = shape && shape[1] !== 'box' ? Number(shape[2]) - 1 : 0;
+        const taps = kind === 'none' ? [{ back: 0, weight: 1 }] : soft > 0 ? fadingTaps(soft, K) : idealTaps(kind, K);
+        const finish = (im) => {
+          if (kind === 'none') return im;
+          const out = smear(im, side, side, g.flow[0], g.flow[1]);
+          return soft > 0 ? smear(out, side, side, g.flow[0], g.flow[1]) : out;
+        };
+        const frames = [];
+        for (let n = 0; n < N; n++) {
+          const end = A + n * K, acc = new Float32Array(side * side);
+          for (const t of taps) { const im = at(end - t.back); for (let q = 0; q < acc.length; q++) acc[q] += t.weight * im[q]; }
+          frames.push(finish(acc));
+        }
+        row.ideals[kind] = read(frames, kind === 'none' ? stillShown : finish(still));
+      }
+      wins.push(row);
+    }
+    if (wins.length) {
+      const rms = (pick) => Math.sqrt(wins.reduce((sum, w) => sum + pick(w) ** 2, 0) / wins.length);
+      ghost = {
+        windowPx: side, windows: wins, page: rms((w) => w.page.jnd), pageSlow: rms((w) => w.page.slow),
+        ideals: Object.fromEntries(kinds.map((k) => [k, rms((w) => w.ideals[k].jnd)])),
+      };
+    } else warnings.push('ghosts: no window of the picture moves as one piece (a step of 2 CSS px a frame or more, found again in the next snapshot)');
+  }
+
   const result = {
     K, frames: N, slots: R.length, size: [FW, FH], dpr, patchPx: P, slotOfFrame0: A,
     eye: { slots: M, ms: M * slotMs, meanAgeMs, blurPx: sigma },
@@ -529,6 +687,7 @@ export function analyzeSequences({
     patches: active.map((p) => ({ c: p.c, r: p.r, x: p.win.x, y: p.win.y, speed: p.speed, flow: p.flow, matchGain: p.matchGain, tracked: p.tracked })),
     displays,
     fine,
+    ghost,
     verdict: null,
     warnings,
   };
@@ -537,7 +696,7 @@ export function analyzeSequences({
     const bestIdeal = idealsScored.reduce((a, b) => (b.fix < a.fix ? b : a));
     result.verdict = { ratio: bestIdeal.fix > 0 ? displays[0].fix / bestIdeal.fix : null, page: displays[0].fix, best: bestIdeal.name, bestFix: bestIdeal.fix };
   }
-  if (pictures) {
+  if (pictures && displays.length) {
     // the tiles of a sheet: the motion as the page's lag sets it, then each display; each cut back to the patch
     const inner = (im) => { const o = new Float32Array(P * P), q = fastest; for (let y = 0; y < P; y++) for (let x = 0; x < P; x++) o[y * P + x] = im[(y + q.pad) * q.size + x + q.pad]; return o; };
     result.pictures = {
@@ -839,7 +998,7 @@ export async function captureView(browser, baseUrl, { view, device, dir, made })
  * scores (analysis), the page's own meter at the last display frame, and with `fingerprint` the exposure fit of
  * the three fastest patches.
  */
-export function analyzeCapture(dir, manifest, { ideals = IDEALS, refine = true, pictures = false, fingerprint = false } = {}) {
+export function analyzeCapture(dir, manifest, { ideals = IDEALS, refine = true, pictures = false, fingerprint = false, ghosts = true, ghostsOnly = false } = {}) {
   const K = manifest.K, shown = manifest.passes.display, ref = manifest.passes.reference;
   const reference = checkReference(ref.info, K);
   const load = (pass, i) => { const img = decodePng(fs.readFileSync(frameFile(dir, pass, i))); return lumaPlane(img.rgba, img.width, img.height); };
@@ -859,7 +1018,7 @@ export function analyzeCapture(dir, manifest, { ideals = IDEALS, refine = true, 
   }
   const sync = syncPasses(shown.info, ref.info, K, { shiftSlots });
   const stepPx = Math.max(0, ...shown.info.map((x) => (x.ghost && x.ghost.stepPx) || 0));
-  const analysis = analyzeSequences({ display: D, reference: R, slotOfFrame0: sync.slot0, K, frameMs: manifest.frameMs, dpr, stepPx, ideals, refine, pictures });
+  const analysis = analyzeSequences({ display: D, reference: R, slotOfFrame0: sync.slot0, K, frameMs: manifest.frameMs, dpr, stepPx, ideals, refine, pictures, ghosts, ghostsOnly });
   const last = shown.info.at(-1);
   const meter = {
     ghostScore: last.ghost ? last.ghost.score : null, grade: last.ghost ? last.ghost.grade : null, stepPx: last.ghost ? last.ghost.stepPx : null,
@@ -883,7 +1042,7 @@ export function analyzeCapture(dir, manifest, { ideals = IDEALS, refine = true, 
     pageErrors: [...new Set([...shown.info, ...ref.info].flatMap((x) => x.errs || []))].slice(0, 5),
     logs: [...(shown.logs || []), ...(ref.logs || [])].slice(0, 8),
   };
-  if (fingerprint) {
+  if (fingerprint && !ghostsOnly) {
     // a frame late in the capture that still has two frames of reference after it
     const n = Math.max(0, D.length - 4), slot = Math.round(sync.slots[n]), past = sync.slots[n] - slot;
     out.fingerprint = [...analysis.patches].sort((a, b) => b.speed - a.speed).slice(0, 3).map((p) => ({
@@ -901,13 +1060,13 @@ export function analyzeCapture(dir, manifest, { ideals = IDEALS, refine = true, 
 
 const USAGE = `usage: node tools/perf/motion-naturalness.mjs [--view <id>[,<id>…] | --hash '<hash>' [--drag vx,vy | --tap]]
          [--device <id>] [--html <path>] [--out <dir>] [--keep] [--json <file>] [--pictures]
-         [--ideal none,box1,tent2,…] [--fingerprint] [--no-refine]
+         [--ideal none,box1,tent2,…] [--fingerprint] [--no-refine] [--ghosts-only]
 views:   ${VIEWS.map((v) => `${v.id.padEnd(18)} ${v.about}`).join('\n         ')}
 devices: ${DEVICES.map((d) => d.id).join(', ')}`;
 
 /** The command line as options; throws with a sentence on anything it does not know. */
 export function parseArgs(argv) {
-  const o = { views: null, hash: null, drag: null, tap: false, device: 'ipad-chrome', html: path.join(REPO_ROOT, 'docs', 'index.html'), out: null, keep: false, json: null, pictures: false, ideals: [...IDEALS], fingerprint: false, refine: true, help: false };
+  const o = { views: null, hash: null, drag: null, tap: false, device: 'ipad-chrome', html: path.join(REPO_ROOT, 'docs', 'index.html'), out: null, keep: false, json: null, pictures: false, ideals: [...IDEALS], fingerprint: false, refine: true, ghostsOnly: false, help: false };
   const pair = (s) => { const v = String(s).split(',').map(Number); if (v.length !== 2 || !v.every(Number.isFinite)) throw new Error(`--drag takes two numbers, vx,vy: ${s}`); return v; };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -925,6 +1084,7 @@ export function parseArgs(argv) {
     else if (a === '--pictures') o.pictures = true;
     else if (a === '--fingerprint') o.fingerprint = true;
     else if (a === '--no-refine') o.refine = false;
+    else if (a === '--ghosts-only') o.ghostsOnly = true;
     else if (a === '--help' || a === '-h') o.help = true;
     else throw new Error(`unknown argument: ${a}`);
   }
@@ -973,7 +1133,7 @@ export function reportLines(res) {
   lines.push(`page's own step ${res.stepPx.toFixed(1)} CSS px/frame; search radius ${a.searchRadius} px/slot`);
   lines.push(`patches (col,row: CSS px/frame, match gain): ${a.patches.map((p) => `${p.c},${p.r}: ${p.speed.toFixed(1)} (${p.matchGain.toFixed(2)})`).join(' | ')}`);
   lines.push('');
-  lines.push('display      lag (frames)   fixating eye: rms dL* / worst patch   its flicker channel   tracking eye: rms dL* (patches)');
+  if (a.displays.length) lines.push('display      lag (frames)   fixating eye: rms dL* / worst patch   its flicker channel   tracking eye: rms dL* (patches)');
   for (const d of a.displays) lines.push(`${d.name.padEnd(12)} ${num(d.lagFrames)}          ${num(d.fix)} / ${num(d.fixWorst)}                       ${num(d.flick)}                ${num(d.track)} (${d.trackN})`);
   const slid = slidingScores(a);
   if (slid) lines.push(`where the picture slides as one piece (${slid.patches} of ${slid.of} patches, match gain ${slid.gain} or more), the fixating eye: ${slid.displays.map((d) => `${d.name} ${num(d.fix, 2, 0)}`).join(', ')}; in the other patches the yardsticks are a guess`);
@@ -982,6 +1142,11 @@ export function reportLines(res) {
     const over = (a.fine.byPatch || []).filter((b) => b.page > 1.5 * b.box1 + 0.05).sort((x, y) => y.page - x.page);
     const where = !a.fine.byPatch ? '' : over.length ? `; ${over.length} of ${a.fine.patches} patches ${over.length === 1 ? 'keeps' : 'keep'} over one and a half times the camera's (the worst, ${over[0].c},${over[0].r}: ${over[0].page.toFixed(2)} against ${over[0].box1.toFixed(2)})` : "; no patch keeps over one and a half times the camera's";
     lines.push(`copies: the fine structure left along the motion (rms dL*, a sharp eye, under 4 CSS px; ${a.fine.patches} patches): page ${num(a.fine.page, 2, 0)}, a one-frame camera ${num(a.fine.box1, 2, 0)}, a sharp frame ${num(a.fine.none, 2, 0)}${where}`);
+  }
+  if (a.ghost) {
+    const g = a.ghost, kinds = Object.keys(g.ideals);
+    lines.push(`ghosts: what an eye at rest sees of detail too fast for the frame rate (jnd; ${g.windows.length} window${g.windows.length === 1 ? '' : 's'} of ${Math.round(g.windowPx / a.dpr)} CSS px): page ${num(g.page, 1, 0)} (${num(g.pageSlow, 1, 0)} of it standing, crawling or pulsing up to 12 Hz)${kinds.length ? '; ' + kinds.map((k) => `${k} ${num(g.ideals[k], 1, 0)}`).join(', ') : ''}`);
+    for (const w of g.windows) lines.push(`  window ${w.c},${w.r} (${w.speed.toFixed(1)} CSS px/frame, match gain ${w.matchGain.toFixed(2)}): page ${num(w.page.jnd, 1, 0)}${kinds.length ? '; ' + kinds.map((k) => `${k} ${num(w.ideals[k].jnd, 1, 0)}`).join(', ') : ''}`);
   }
   const m = res.meter;
   lines.push(`page's meter at the last display frame: ghost score ${num(m.ghostScore, 3, 0)} (${m.grade ?? 'n/a'}), step ${num(m.stepPx, 1, 0)} px, the pane's blur ${m.blurActive === null ? 'n/a' : m.blurActive ? 'on' : 'off'}, ${m.taps ?? 'n/a'} taps`);
@@ -1044,7 +1209,7 @@ async function main() {
         made.folder(dir);
         const manifest = await captureView(browser, baseUrl, { view, device, dir, made });
         const t0 = Date.now();
-        const res = analyzeCapture(dir, manifest, { ideals: o.ideals, refine: o.refine, pictures: o.pictures, fingerprint: o.fingerprint });
+        const res = analyzeCapture(dir, manifest, { ideals: o.ideals, refine: o.refine, pictures: o.pictures, fingerprint: o.fingerprint, ghostsOnly: o.ghostsOnly });
         const sheet = res.analysis.pictures;
         delete res.analysis.pictures;   // pixels: for the sheet, never for the JSON
         Object.assign(entry, { build: manifest.build, box: manifest.passes.display.box, captureSec: manifest.captureSec, analyzeSec: (Date.now() - t0) / 1000, ...res, passes: { display: manifest.passes.display.info, reference: manifest.passes.reference.info } });

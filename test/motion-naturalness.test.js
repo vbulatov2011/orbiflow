@@ -19,7 +19,7 @@ import {
 } from '../tools/lib/retina.mjs';
 import {
   FRAME_MS, IDEALS, SLOTS_A_FRAME, TIMELINE, VIEWS, analyzeSequences, checkReference, clockInit, exposureFingerprint,
-  idealTaps, makeLedger, parseArgs, poseShift, reportLines, SLIDES, slidingScores, syncPasses,
+  fadingTaps, idealTaps, makeLedger, parseArgs, poseShift, reportLines, SLIDES, slidingScores, syncPasses,
 } from '../tools/perf/motion-naturalness.mjs';
 import { decodePng } from '../tools/perf/stepped-cost.mjs';
 
@@ -836,6 +836,69 @@ test('copies at 24 px a frame: none in an even exposure, more the fewer the taps
 test('copies: no reading where the step is too short for an even exposure to have smoothed 4 px', () => {
   assert.equal(analyze(sequenceAt(6), 'box').fine, null);
   assert.ok(analyze(sequenceAt(12), 'box').fine, 'at 12 px a frame there is one');
+});
+
+// The ghosts reading (the head of tools/perf/motion-naturalness.mjs, "Ghosts are read apart too"). His note of Sat
+// 12 Dec 2026, of frames exposed over an even step: "I'm seeing ghosting there, but the ghosting detector isn't
+// logging them". The scores of the two eyes could not tell those frames from a tent's; this reading has to.
+test('fadingTaps: an exposure that fades is its own heights at the slots, so the ideal follows the path from snapshot to snapshot', () => {
+  const w = (soft, k = 4) => fadingTaps(soft, k).map((x) => [x.back, +x.weight.toFixed(4)]);
+  // a tent of two frames; ramps of half a frame; ramps of a slot. None stands on the frame's own moment or beyond the end.
+  assert.deepEqual(w(1), [[1, 0.0625], [2, 0.125], [3, 0.1875], [4, 0.25], [5, 0.1875], [6, 0.125], [7, 0.0625]]);
+  assert.deepEqual(w(0.5), [[1, 0.125], [2, 0.25], [3, 0.25], [4, 0.25], [5, 0.125]]);
+  assert.deepEqual(w(0.25), [[1, 0.25], [2, 0.25], [3, 0.25], [4, 0.25]]);
+  // a frame more is the tent averaged once more: three frames long, even about its middle, no corner left
+  const three = fadingTaps(2);
+  assert.deepEqual(three.map((x) => x.back), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  for (let i = 0; i < 5; i++) assert.ok(Math.abs(three[i].weight - three[10 - i].weight) < 1e-6 && three[i].weight < three[i + 1].weight);
+  for (const soft of [0.25, 0.5, 0.75, 1, 1.5, 2]) {
+    const taps = fadingTaps(soft), sum = taps.reduce((q, x) => q + x.weight, 0), mid = taps.reduce((q, x) => q + x.weight * x.back, 0);
+    assert.ok(Math.abs(sum - 1) < 1e-9, `soft ${soft}: the weights sum to ${sum}`);
+    // its middle stands half its length back: (1 + soft) frames, 4 slots each
+    assert.ok(Math.abs(mid - 2 * (1 + soft)) < 0.02, `soft ${soft}: the middle is ${mid} slots back`);
+  }
+  // at another number of slots a frame the shape is the same
+  assert.deepEqual(w(1, 2), [[1, 0.25], [2, 0.5], [3, 0.25]]);
+});
+
+test('the ghosts of a strip: an even step reads as the ideal even step, far under no exposure, and a tent of two far under that', (t) => {
+  for (const v of [24, 12]) {
+    const seq = sequenceAt(v), ideals = ['none', 'box1', 'trap1.5', 'tent2'];
+    const even = analyze(seq, 'box', { ideals, ghostsOnly: true }), g = even.ghost;
+    assert.ok(g && g.windows.length >= 1, `${v} px a frame: a window of the strip moves as one piece`);
+    assert.deepEqual(Object.keys(g.ideals), ideals);
+    t.diagnostic(`${v} px a frame, window ${g.windowPx} px: an even step ${f(g.page, 2)}; ideals none ${f(g.ideals.none, 2)}, box1 ${f(g.ideals.box1, 2)}, trap1.5 ${f(g.ideals['trap1.5'], 2)}, tent2 ${f(g.ideals.tent2, 2)}`);
+    for (const w of g.windows) assert.ok(Math.abs(w.speed - v) < 0.5, `the window's flow is the strip's (${w.speed} px a frame)`);
+    // the display's frames are an even step: the reading is the ideal even step's, to a tenth
+    assert.ok(Math.abs(g.page / g.ideals.box1 - 1) < 0.1, `${v} px: an even step reads ${f(g.page, 2)}, the ideal ${f(g.ideals.box1, 2)}`);
+    // an even step takes most of the ghosts away and leaves its hard ends; each longer exposure leaves less
+    assert.ok(g.ideals.box1 < 0.3 * g.ideals.none, `${v} px: ${f(g.ideals.box1, 2)} of ${f(g.ideals.none, 2)}`);
+    assert.ok(g.ideals['trap1.5'] < 0.85 * g.ideals.box1, `${v} px: a step and a half leaves less (${f(g.ideals['trap1.5'], 2)})`);
+    assert.ok(g.ideals.tent2 < 0.4 * g.ideals.box1, `${v} px: a tent of two leaves well under half (${f(g.ideals.tent2, 2)})`);
+    // frames with no exposure read as the ideal with none, and worse than every exposure
+    const sharp = analyze(seq, 'none', { ideals, ghostsOnly: true }).ghost;
+    assert.ok(Math.abs(sharp.page / sharp.ideals.none - 1) < 0.1, `${v} px: no shutter reads ${f(sharp.page, 2)}, the ideal ${f(sharp.ideals.none, 2)}`);
+    assert.ok(sharp.page > 3 * g.page);
+    // a comb of four copies a slot apart stands between the two
+    const comb = analyze(seq, 'comb4', { ideals: ['box1'], ghostsOnly: true }).ghost;
+    assert.ok(comb.page > 1.1 * g.page && comb.page < sharp.page, `${v} px: four copies read ${f(comb.page, 2)}`);
+    // the reading alone: the two eyes' scores are left out, and the patches still say how the picture moves
+    assert.deepEqual(even.displays, []);
+    assert.ok(even.patches.length > 0);
+  }
+  // with the scores, the reading is the same and is printed
+  const seq = sequenceAt(24), both = analyze(seq, 'box', { ideals: ['box1', 'tent2'] }), alone = analyze(seq, 'box', { ideals: ['box1', 'tent2'], ghostsOnly: true });
+  assert.ok(both.displays.length === 3 && both.ghost);
+  assert.ok(Math.abs(both.ghost.page - alone.ghost.page) < 1e-9);
+  const playing = passes();
+  const text = reportLines({
+    sync: syncPasses(playing.displayInfo, playing.referenceInfo, K), reference: checkReference(playing.referenceInfo, K), stepPx: 24, analysis: both,
+    meter: { ghostScore: 0.125, grade: 'faint', stepPx: 24, blurActive: true, taps: 8, effectiveTaps: 8, clocks: null }, notes: [], pageErrors: [], logs: [],
+  }).join('\n');
+  assert.match(text, /ghosts: what an eye at rest sees of detail too fast for the frame rate \(jnd; 1 window of \d+ CSS px\): page \d+\.\d/);
+  assert.match(text, /box1 \d+\.\d, tent2 \d+\.\d/);
+  // and it can be left out
+  assert.equal(analyze(seq, 'box', { ghosts: false }).ghost, null);
 });
 
 test('slidingScores: the score over the patches that slide as one piece; nothing when all of them do, or none', () => {

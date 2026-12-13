@@ -9,6 +9,8 @@
 //
 // Light adds in linear light: every sum over frames, every smear and every blur here is of linear luminance.
 
+import { GHOST_FROM, seenWeight } from '../../src/ghost-model.js';
+
 const GAMMA = 2.2;                       // the planes' own encoding: a byte holds luminance ** (1 / 2.2)
 const SRGB = new Float32Array(256);      // an sRGB byte as linear light
 const DEC = new Float32Array(256);       // a plane's byte as linear luminance
@@ -411,4 +413,117 @@ export function exposureFit(display, basis, offsets, { sweeps = 4000 } = {}) {
     centre: sum > 0 ? mean / sum : 0,
     residual: dd > 0 ? Math.sqrt(Math.max(0, left) / dd) : 0,
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ghosts: what a sequence of frames shows of detail that moves too fast for its frame rate
+// ---------------------------------------------------------------------------------------------------------------
+
+// A transform of n points (a power of two) in place: re and im at off, off + stride, ...
+function fftLine(re, im, n, stride, off) {
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { const a = off + i * stride, b = off + j * stride; let t = re[a]; re[a] = re[b]; re[b] = t; t = im[a]; im[a] = im[b]; im[b] = t; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), halfLen = len >> 1;
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < halfLen; k++) {
+        const a = off + (i + k) * stride, b = a + halfLen * stride;
+        const xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+}
+
+/**
+ * The ghosts in a sequence of a display's frames, as an eye at rest sees them (src/ghost-model.js has the
+ * reasons, and the page's meter the same weights on a picture it takes for granted).
+ *
+ * A wave of the picture that turns phi times a frame along the motion is the motion's own to show up to half a
+ * turn. Past that the frames show it at a pace it does not have: standing, crawling or flickering, where in the
+ * motion itself it went by too fast to be seen. So every wave of the frames with |phi| of GHOST_FROM or more is
+ * read for how it changes from frame to frame, and each pace is weighed by the eye's sensitivity to that wave at
+ * that pace, held for a frame (seenWeight). A contrast times a sensitivity is a count of just-noticeable
+ * differences, and the counts add as squares. The pace is measured, not assumed: the frames are transformed in
+ * time as well, so the reading does not need the motion to be steady, only `step` to be about right.
+ *
+ *   frames  consecutive frames of one window of the screen: images (linear light) of size x size, size a power
+ *           of two. At least four; twelve give paces 5 Hz apart at 60 Hz.
+ *   step    [sx, sy]: how far the picture moves there in a frame, in pixels
+ *   ppd     pixels a degree
+ *   still   what stands still in that window (an image), taken off every frame first: a still thing is no ghost
+ *   floor   the least light the eye is taken to be adapted to, as a part of white
+ * Returns `jnd`, the whole count; `slow`, the part that stands or changes up to 12.5 times a second (copies that
+ * stand, crawl and pulse); `flicker`, the rest; `contrast`, the rms contrast of all that was read; `mean`, the
+ * window's light. The window is faded to its edges, so what is read is its middle.
+ */
+export function ghostSeen(frames, size, step, { ppd, hz = 60, from = GHOST_FROM, floor = 0.05, still = null } = {}) {
+  const M = size, N = frames.length;
+  if (!(M >= 8) || (M & (M - 1)) !== 0) throw new Error(`ghostSeen: the window's size is ${M}, not a power of two`);
+  if (N < 4) throw new Error(`ghostSeen: ${N} frames, and it takes four to tell a pace`);
+  if (!(ppd > 0)) throw new Error('ghostSeen: no pixels a degree');
+  const fade = Float64Array.from({ length: M }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / M));
+  let fade2 = 0;
+  for (let i = 0; i < M; i++) fade2 += fade[i] * fade[i];
+  fade2 *= fade2;   // the sum of the square of the two-way fade
+  const inTime = Float64Array.from({ length: N }, (_, k) => 0.5 - 0.5 * Math.cos(2 * Math.PI * (k + 0.5) / N));
+  let time2 = 0;
+  for (let k = 0; k < N; k++) time2 += inTime[k] * inTime[k];
+  // every frame's waves
+  const Xr = [], Xi = [];
+  let mean = 0;
+  for (const img of frames) {
+    let m = 0;
+    for (let i = 0; i < img.length; i++) m += img[i];
+    m /= img.length; mean += m / N;
+    let off = m;
+    if (still) { let sm = 0; for (let i = 0; i < still.length; i++) sm += still[i]; off = m - sm / still.length; }
+    const re = new Float64Array(M * M), im = new Float64Array(M * M);
+    for (let y = 0; y < M; y++) {
+      const fy = fade[y], r = y * M;
+      for (let x = 0; x < M; x++) re[r + x] = (img[r + x] - (still ? still[r + x] : 0) - off) * fade[x] * fy;
+    }
+    for (let y = 0; y < M; y++) fftLine(re, im, M, 1, y * M);
+    for (let x = 0; x < M; x++) fftLine(re, im, M, M, x);
+    Xr.push(re); Xi.push(im);
+  }
+  const adapt = Math.max(mean, floor);
+  // the eye's weight for each pace (N of them, -hz/2 up to hz/2) by the wave's cycles a degree, in steps of BIN
+  const BIN = 0.05, weights = [], cosT = [], sinT = [];
+  for (let j = 0; j < N; j++) {
+    const nu = (j - (N >> 1)) / N, row = new Float64Array(Math.ceil(60 / BIN) + 1);
+    for (let i = 0; i < row.length; i++) row[i] = seenWeight((i + 0.5) * BIN, nu, hz);
+    weights.push(row);
+    cosT.push(Float64Array.from({ length: N }, (_, k) => Math.cos(-2 * Math.PI * nu * k)));
+    sinT.push(Float64Array.from({ length: N }, (_, k) => Math.sin(-2 * Math.PI * nu * k)));
+  }
+  const norm = 1 / (M * M * fade2 * N * time2 * adapt * adapt);
+  let all = 0, slow = 0, light = 0;
+  const ar = new Float64Array(N), ai = new Float64Array(N);
+  for (let fy = 0; fy < M; fy++) {
+    const uy = (fy < M / 2 ? fy : fy - M) / M;
+    for (let fx = 0; fx < M; fx++) {
+      const ux = (fx < M / 2 ? fx : fx - M) / M;
+      if (Math.abs(ux * step[0] + uy * step[1]) < from) continue;
+      const rho = Math.hypot(ux, uy) * ppd;
+      if (rho >= 60) continue;
+      const o = fy * M + fx, bin = Math.floor(rho / BIN);
+      for (let k = 0; k < N; k++) { ar[k] = Xr[k][o] * inTime[k]; ai[k] = Xi[k][o] * inTime[k]; }
+      for (let j = 0; j < N; j++) {
+        const c = cosT[j], sn = sinT[j];
+        let yr = 0, yi = 0;
+        for (let k = 0; k < N; k++) { yr += ar[k] * c[k] - ai[k] * sn[k]; yi += ar[k] * sn[k] + ai[k] * c[k]; }
+        const e = 2 * (yr * yr + yi * yi) * norm, v = e * weights[j][bin];
+        light += e; all += v;
+        if (Math.abs((j - (N >> 1)) / N * hz) <= 12.5) slow += v;
+      }
+    }
+  }
+  return { jnd: Math.sqrt(all), slow: Math.sqrt(slow), flicker: Math.sqrt(Math.max(0, all - slow)), contrast: Math.sqrt(light), mean };
 }

@@ -10,17 +10,27 @@
 // Surface's eye, Zip; the Surface itself keeps its own shutter's word, test/fidelity.test.js); the renderer's words
 // (nothing said, drawn sharp, shutter off, one moment, moments 1 px apart, a cap binding at 2 to 6 px); the speeds
 // (3 to 120 css px a frame); the size of the pane (his: 921 x 876 css px, drawn 1588 x 1511).
+//
+// His words, Sat 12 Dec 2026, on the globe's Voronoi at Play x16, every frame exposed evenly over its whole step by
+// 132 moments: "I'm seeing ghosting there, but the ghosting detector isn't logging them". So moments 1 px apart are
+// no longer the end of the count. An even step turns each edge into a ribbon with two hard ends, and where no eye
+// can follow the picture the ends are counted (src/ghost-model.js): far under the frame left sharp, and over the
+// line. The renderer's word has one more part, `steps`: the exposure's length in steps of the view (1: even; 2: a
+// tent of two, which is not counted).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { computePerceptualGhosting } from '../src/fidelity-math.js';
 import { createPageFidelity, compute3dGhostStep, guestExposure, ghostExposureFields } from '../src/page-fidelity.js';
+import { GHOST_COUNT_JND } from '../src/ghost-model.js';
 
 // his pane on the iPad-sized page: 921 x 876 css px, a drawing buffer capped at 1588 x 1511
 const PANE = { cw: 921, ch: 876, bw: 1588, bh: 1511 };
 const RADIUS = 0.5 * PANE.ch / 1.02;      // css px: the figure's radius on the screen, as compute3dGhostStep has it
 
 const blurOf = (moments, gap, extra = {}) => ({ ok: true, on: true, blurActive: moments > 0, moments, gap, travel: moments * gap, capped: false, why: '', ...extra });
+// the same step exposed as a tent of two: as many moments again, as close, and the renderer says its length
+const softOf = (moments, gap, extra = {}) => blurOf(2 * moments, gap, { steps: 2, ...extra });
 const SHARP = { ok: true, on: true, blurActive: false, moments: 0, gap: 0, travel: 45.5, capped: false, why: 'cut' };
 const OFF = { ok: true, on: false, blurActive: false, moments: 0, gap: 0, travel: 45.5, capped: false, why: 'off' };
 
@@ -106,7 +116,7 @@ test('the step of a guest pane is in css px of its own box, not of a drawing buf
 });
 
 test('what the renderer says of a frame: exposed only with two moments or more and a gap between them', () => {
-  const none = { blurActive: false, blurTaps: 0, blurMoments: 0, blurGap: 0, blurCapped: false };
+  const none = { blurActive: false, blurTaps: 0, blurMoments: 0, blurGap: 0, blurCapped: false, blurSteps: 0 };
   assert.deepEqual(guestExposure(null), none);
   assert.deepEqual(guestExposure({}), none, 'a view with no blurInfo: the renderer of before the shutter');
   assert.deepEqual(guestExposure({ blurInfo: () => null }), none);
@@ -115,36 +125,57 @@ test('what the renderer says of a frame: exposed only with two moments or more a
   assert.deepEqual(guestExposure({ blurInfo: () => OFF }), none);
   assert.deepEqual(guestExposure({ blurInfo: () => blurOf(1, 45) }), none, 'one moment is one sharp picture');
   assert.deepEqual(guestExposure({ blurInfo: () => ({ blurActive: true, moments: 16, gap: 0 }) }), none, 'no gap said: not taken on trust');
-  assert.deepEqual(guestExposure({ blurInfo: () => blurOf(46, 0.99) }), { blurActive: true, blurTaps: 46, blurMoments: 46, blurGap: 0.99, blurCapped: false });
-  assert.deepEqual(guestExposure({ blurInfo: () => blurOf(16, 2.84, { capped: true }) }), { blurActive: true, blurTaps: 16, blurMoments: 16, blurGap: 2.84, blurCapped: true });
+  assert.deepEqual(guestExposure({ blurInfo: () => blurOf(46, 0.99) }), { blurActive: true, blurTaps: 46, blurMoments: 46, blurGap: 0.99, blurCapped: false, blurSteps: 1 }, 'a renderer that does not say how long it exposed: an even step');
+  assert.deepEqual(guestExposure({ blurInfo: () => blurOf(16, 2.84, { capped: true }) }), { blurActive: true, blurTaps: 16, blurMoments: 16, blurGap: 2.84, blurCapped: true, blurSteps: 1 });
+  assert.deepEqual(guestExposure({ blurInfo: () => softOf(46, 0.99) }), { blurActive: true, blurTaps: 92, blurMoments: 92, blurGap: 0.99, blurCapped: false, blurSteps: 2 });
+  assert.equal(guestExposure({ blurInfo: () => blurOf(46, 0.99, { steps: 1.5 }) }).blurSteps, 1.5);
+  for (const bad of [0, -1, NaN, 'long', null]) assert.equal(guestExposure({ blurInfo: () => blurOf(46, 0.99, { steps: bad }) }).blurSteps, 1, `a length of ${bad} is taken for an even step`);
 
   // the model's gap between taps is the renderer's own, whatever the meter's step
   const f = ghostExposureFields({ blurActive: true, blurGap: 2.84, blurMoments: 16, blurTaps: 16 }, 41);
   assert.equal(f.blurActive, true); assert.equal(f.blurPasses, 2); assert.equal(f.blurJitter, false);
   assert.ok(Math.abs(41 / f.blurTaps - 2.84) < 1e-9);
-  assert.deepEqual(ghostExposureFields({ blurActive: false, blurGap: 0 }, 41), { blurActive: false, blurTaps: 0, blurPasses: 0, blurJitter: false });
+  assert.equal(f.blurSteps, 1);
+  assert.equal(ghostExposureFields({ blurActive: true, blurGap: 0.99, blurMoments: 92, blurTaps: 92, blurSteps: 2 }, 41).blurSteps, 2, 'the exposure\'s length goes on to the model');
+  assert.deepEqual(ghostExposureFields({ blurActive: false, blurGap: 0 }, 41), { blurActive: false, blurTaps: 0, blurPasses: 0, blurJitter: false, blurSteps: 0 });
   // the Surface's own shutter says its taps: one jittered pass, as before
-  assert.deepEqual(ghostExposureFields({ blurActive: true, blurTaps: 8 }, 41), { blurActive: true, blurTaps: 8, blurPasses: 1, blurJitter: false });
+  assert.deepEqual(ghostExposureFields({ blurActive: true, blurTaps: 8 }, 41), { blurActive: true, blurTaps: 8, blurPasses: 1, blurJitter: false, blurSteps: 1 });
 });
 
 test('his case, 532 with Unfold open and a spin of 41 css px a frame: ghosting unless the frame was exposed', () => {
-  const grade = (stepPx, snap) => computePerceptualGhosting({ stepPx, dtMs: 1000 / 60, drawHz: 60, screenHz: 60, dpr: 2, edgeContrast: 0.85, unblurredMarks: false, ...ghostExposureFields(snap, stepPx) });
+  // (the pane's shorter side goes with the step: an eye follows a slow turn of it and not a fast one)
+  const grade = (stepPx, snap) => computePerceptualGhosting({ stepPx, dtMs: 1000 / 60, drawHz: 60, screenHz: 60, dpr: 2, edgeContrast: 0.85, unblurredMarks: false, spanPx: Math.min(PANE.cw, PANE.ch), ...ghostExposureFields(snap, stepPx) });
   const sharp = grade(41, guestExposure({ blurInfo: () => SHARP }));
   assert.equal(sharp.grade, 'severe', `one sharp picture a frame, 41 px apart: ${sharp.score}`);
   const off = grade(41, guestExposure({ blurInfo: () => OFF }));
   assert.equal(off.score, sharp.score, 'the shutter turned off covers nothing');
+  // moments 1 px apart over the whole step, evenly: no copies and no comb, and under half the sharp frame's score.
+  // What is left is the two hard ends of the step, and at 41 px a frame no eye follows the figure: counted.
   const full = grade(41, guestExposure({ blurInfo: () => blurOf(46, 0.99) }));
-  assert.equal(full.grade, 'none', `moments 1 px apart over the whole step: ${full.score}`);
-  assert.ok(full.score < 0.15);
+  assert.ok(full.score < 0.5 * sharp.score, `moments 1 px apart over the whole step: ${full.score} against ${sharp.score} sharp`);
+  assert.equal(full.combTerm, 0);
+  assert.ok(full.score >= 0.40 && full.leakJnd >= GHOST_COUNT_JND, `an even step's hard ends, where no eye follows: ${full.score} (${full.leakJnd.toFixed(1)} jnd, the eye on it ${full.follow.toFixed(2)} of the time)`);
+  assert.equal(full.grade, 'moderate');
+  // the same step as a tent of two: nothing to count
+  const soft = grade(41, guestExposure({ blurInfo: () => softOf(46, 0.99) }));
+  assert.equal(soft.grade, 'none', `a tent of two, moments 1 px apart: ${soft.score}`);
+  assert.ok(soft.score < 0.15);
   const capped = grade(41, guestExposure({ blurInfo: () => blurOf(16, 2.84, { capped: true }) }));
   assert.ok(capped.score >= 0.40, `a cap that left the moments 2.84 px apart leaves a comb, and it is counted: ${capped.score}`);
   assert.ok(capped.combTerm > 0);
+  assert.ok(capped.score >= full.score, 'a comb never reads better than the even step it is a part of');
 
-  // the speeds: a frame with moments 1 px apart is never counted; a frame drawn sharp is, from 6 px on
+  // the speeds: an even step with moments 1 px apart is not counted while an eye can follow the figure (to 24 px a
+  // frame in this pane) and is counted, far under the sharp frame, from 41; as a tent of two it is never counted;
+  // a frame drawn sharp is, from 6 px on
   for (const step of [3, 6, 9, 14, 24, 41, 60, 90, 120]) {
-    const e = grade(step, guestExposure({ blurInfo: () => blurOf(Math.max(4, Math.ceil(step)), Math.min(1, step / 4)) }));
-    assert.ok(e.score < 0.40, `exposed at ${step} px: ${e.score}`);
+    const moments = Math.max(4, Math.ceil(step)), gap = Math.min(1, step / 4);
+    const e = grade(step, guestExposure({ blurInfo: () => blurOf(moments, gap) }));
+    const t = grade(step, guestExposure({ blurInfo: () => softOf(moments, gap) }));
     const s = grade(step, guestExposure({ blurInfo: () => SHARP }));
+    if (step <= 24) assert.ok(e.score < 0.40, `an even step at ${step} px: ${e.score}`);
+    else assert.ok(e.score >= 0.40 && e.score < 0.6 * s.score, `an even step at ${step} px: ${e.score} against ${s.score} sharp`);
+    assert.ok(t.score < 0.40 && t.score <= e.score + 1e-9, `a tent of two at ${step} px: ${t.score}`);
     if (step >= 6) assert.ok(s.score >= 0.40, `sharp at ${step} px: ${s.score}`);
     assert.ok(e.score <= s.score + 1e-9, `an exposure 1 px fine never scores above the sharp frame (${step} px)`);
   }
@@ -170,11 +201,21 @@ test('the page counts the spin of each guest pane by what its renderer says of t
     assert.equal(off.ghostFrames, before.ghostFrames, `${pane}: the page's shutter off, counted as before`);
     assert.equal(off.shutterCoveredPct, 0);
 
+    // an even step with moments 1 px apart: at 41 px a frame its hard ends are counted, at under half the score
     const full = spin({ pane, info: blurOf(46, 0.99) });
-    assert.equal(full.ghostFrames, 0, `${pane}: moments 1 px apart, nothing to count (${full.maxScore})`);
+    assert.ok(full.ghostFrames >= 8, `${pane}: an even step at 41 px a frame, its ends counted (${full.ghostFrames} frames, ${full.maxScore})`);
+    assert.ok(full.maxScore >= 0.40 && full.maxScore < 0.5 * before.maxScore, `${pane}: ${full.maxScore} against ${before.maxScore} with no word`);
     assert.equal(full.shutterCoveredPct, 100);
-    assert.ok(full.movingFrames >= 8);
-    assert.ok(full.maxScore < 0.15);
+    // the same step as a tent of two: nothing to count
+    const soft = spin({ pane, info: softOf(46, 0.99) });
+    assert.equal(soft.ghostFrames, 0, `${pane}: a tent of two, moments 1 px apart, nothing to count (${soft.maxScore})`);
+    assert.equal(soft.shutterCoveredPct, 100);
+    assert.ok(soft.movingFrames >= 8);
+    assert.ok(soft.maxScore < 0.15);
+    // and an even step slow enough for an eye to follow: nothing to count either
+    const slow = spin({ pane, stepPx: 20, info: blurOf(22, 0.95) });
+    assert.equal(slow.ghostFrames, 0, `${pane}: an even step at 20 px a frame (${slow.maxScore})`);
+    assert.equal(slow.shutterCoveredPct, 100);
 
     const capped = spin({ pane, info: blurOf(16, 2.84, { capped: true }) });
     assert.ok(capped.ghostFrames >= 8, `${pane}: the comb of a cap that binds is counted (${capped.ghostFrames})`);
@@ -184,7 +225,7 @@ test('the page counts the spin of each guest pane by what its renderer says of t
 
 test('an exposure that stops is counted from the frame it stops at', () => {
   let n = 0;
-  const g = spin({ info: () => (++n <= 8 ? blurOf(46, 0.99) : SHARP), frames: 16 });
+  const g = spin({ info: () => (++n <= 8 ? softOf(46, 0.99) : SHARP), frames: 16 });
   assert.ok(g.ghostFrames >= 6 && g.ghostFrames <= 10, `${g.ghostFrames} of ${g.movingFrames}`);
   assert.ok(g.shutterCoveredPct > 30 && g.shutterCoveredPct < 70, `${g.shutterCoveredPct} %`);
 });
@@ -192,7 +233,9 @@ test('an exposure that stops is counted from the frame it stops at', () => {
 test('Unfold led by the Surface\'s eye: the picture in the pane is still the Unfold renderer\'s, and so is the exposure', () => {
   const before = spin({ led: true });
   assert.ok(before.ghostFrames >= 8, `led, nothing said: ${before.ghostFrames}`);
-  const full = spin({ led: true, info: blurOf(46, 0.99) });
+  const full = spin({ led: true, info: softOf(46, 0.99) });
   assert.equal(full.ghostFrames, 0);
   assert.equal(full.shutterCoveredPct, 100);
+  const even = spin({ led: true, info: blurOf(46, 0.99) });
+  assert.ok(even.ghostFrames >= 8 && even.maxScore < 0.5 * before.maxScore, `led, an even step: its ends counted, under half the sharp score (${even.maxScore})`);
 });

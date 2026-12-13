@@ -6,6 +6,7 @@ import { euclidChartGeom } from './euclid-chart.js';
 import { ringOuterPx } from './euclidean.js';
 import { apply } from './hyp.js';
 import { genLog, psuMaxTravel, eLog, eMaxTravelPx } from './vendor/motion/motion-60hz.js';
+import { exposureGhost } from './ghost-model.js';
 
 export const QUAD_VS = `#version 300 es
 precision highp float;
@@ -140,6 +141,7 @@ export function clampVal(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 export function computePerceptualGhosting({
   stepPx = 0, dtMs = 16.67, drawHz = 60, screenHz = 60, dpr = 1, isPhone = false,
   edgeContrast = 0.8, blurActive = false, unblurredMarks = false, blurTaps = 0, blurPasses = 0, blurJitter = false,
+  blurSteps = 1, spanPx = 0, edges = 1,
 } = {}) {
   const step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0;
   const safeDt = clampVal(Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 16.67, 4, 250);
@@ -166,7 +168,11 @@ export function computePerceptualGhosting({
   if (blurActive && step >= 6 && effHz <= 65 && effContrast >= 0.75) {
     const tapGap = effTaps >= 1 ? step / effTaps : step;
     const combGap = clampVal((tapGap - (effPasses === 1 ? 0.85 : 1.5)) / (effPasses === 1 ? 1.2 : 1.0), 0, 1) * 0.45;
-    const strobeWeight = effPasses >= 2 ? clampVal((tapGap - 1.0) / 0.5, 0, 1) : 1;
+    // (a comb strobes by how far apart its moments stand, whatever passes laid them. Until Sat 12 Dec 2026 a shutter
+    // of one pass had all of this weight at speed, from the days when one pass meant a dozen moments: the Clocks' own
+    // shutter on the sphere, 66 moments 0.75 px apart at Play x16, read 0.36 by it, and with its soft end, 96
+    // moments over two steps, 0.43: counted, where its frames had a fifth of the ghosts they had before.)
+    const strobeWeight = clampVal((tapGap - 1.0) / 0.5, 0, 1);
     combTerm = combGap + 0.28 * (60 / Math.max(20, effHz)) * clampVal((step - 11) / 8, 0, 1) * strobeWeight;
   }
   // A frame exposed over several moments is never graded worse than the same frame left sharp: each moment is a
@@ -176,11 +182,25 @@ export function computePerceptualGhosting({
   // tools/perf/motion-naturalness.mjs. The comb's own weight is still a guess: QUEUE.md.)
   const sharpScore = clampVal(sepVis * rateFactor * contrastW, 0, 2.0);
   const exposedScore = clampVal(sepVis * shutterAtten * rateFactor * contrastW + combTerm, 0, 2.0);
-  const score = blurActive && !unblurredMarks && effTaps >= 2 ? Math.min(exposedScore, sharpScore) : exposedScore;
+  // What the exposure's own shape leaves, however close its moments stand (ghost-model.js). His note of Sat 12 Dec
+  // 2026, on the Voronoi of *532 on the globe at x16: "I'm seeing ghosting there, but the ghosting detector isn't
+  // logging them". Those frames were exposed evenly over the whole step by 132 moments, and the attenuation above
+  // put any such frame at 0.06, at any speed. An even exposure turns a thin line into a flat ribbon with two hard
+  // ends; an eye at rest sees the ends. `blurSteps` is the exposure's length in steps as the shutter reports it
+  // (1: even over the step; 2: a tent of two), `spanPx` the picture's shorter side, `edges` what the print has of
+  // the edges the model was fitted to (ghost-model.js, PRINT_EDGES: 1 the Voronoi's, a quarter the Ripples').
+  const exposed = blurActive && !unblurredMarks && effTaps >= 2;
+  const effSteps = Number.isFinite(blurSteps) && blurSteps > 0 ? clampVal(blurSteps, 0.05, 3) : 1;
+  const effEdges = Number.isFinite(edges) && edges >= 0 ? Math.min(1.5, edges) : 1;
+  const leak = exposed
+    ? exposureGhost({ stepPx: step, steps: effSteps, ppd, hz: effHz, spanPx: Number.isFinite(spanPx) && spanPx > 0 ? spanPx : (isPhone ? 400 : 800), contrast: contrastW * effEdges })
+    : null;
+  const score = exposed ? Math.min(Math.max(exposedScore, leak.score), sharpScore) : exposedScore;
   const grade = score >= 0.70 ? 'severe' : score >= 0.40 ? 'moderate' : score >= 0.15 ? 'mild' : 'none';
   return {
     score, grade, stepPx: step, stepArcmin, copies, mprtBlurPx: step, velPxPerSec, velDegPerSec,
     shutterAtten, combTerm, drawHz: effHz,
+    leakScore: leak ? leak.score : 0, leakJnd: leak ? leak.jnd : 0, follow: leak ? leak.follow : null, exposureSteps: exposed ? effSteps : 0,
     screenHz: Number.isFinite(screenHz) && screenHz > 0 ? screenHz : effHz,
     dpr: Number.isFinite(dpr) && dpr > 0 ? dpr : 1,
   };

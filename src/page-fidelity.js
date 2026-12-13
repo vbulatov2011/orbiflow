@@ -12,6 +12,7 @@ import { later } from './loop.js';
 import { sigText } from './model.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { isSphereDiscChart } from './sphere-chart.js';
+import { printEdges } from './ghost-model.js';
 
 /**
  * True when an overlay 3D guest view (Unfold `#unfc` or Zip `#zipc`) owns `#stage3` and `#c3` is veiled/hidden.
@@ -109,9 +110,10 @@ export function guestExposure(view) {
   try { info = view && typeof view.blurInfo === 'function' ? view.blurInfo() : null; } catch { info = null; }
   const moments = Number(info?.moments), gap = Number(info?.gap);
   if (!info || !info.blurActive || !(moments >= 2) || !(gap > 0)) {
-    return { blurActive: false, blurTaps: 0, blurMoments: 0, blurGap: 0, blurCapped: false };
+    return { blurActive: false, blurTaps: 0, blurMoments: 0, blurGap: 0, blurCapped: false, blurSteps: 0 };
   }
-  return { blurActive: true, blurTaps: moments, blurMoments: moments, blurGap: gap, blurCapped: !!info.capped };
+  // (`steps`: the exposure's length in steps of the view, when the renderer says it; an even step is 1)
+  return { blurActive: true, blurTaps: moments, blurMoments: moments, blurGap: gap, blurCapped: !!info.capped, blurSteps: Number(info.steps) > 0 ? Number(info.steps) : 1 };
 }
 
 /**
@@ -123,12 +125,13 @@ export function guestExposure(view) {
  * two-pass case.
  */
 export function ghostExposureFields(snap, stepPx) {
-  if (!snap || !snap.blurActive) return { blurActive: false, blurTaps: 0, blurPasses: 0, blurJitter: false };
+  if (!snap || !snap.blurActive) return { blurActive: false, blurTaps: 0, blurPasses: 0, blurJitter: false, blurSteps: 0 };
+  const blurSteps = snap.blurSteps > 0 ? snap.blurSteps : 1;
   if (snap.blurGap > 0) {
     const step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0;
-    return { blurActive: true, blurTaps: Math.max(2, step / snap.blurGap), blurPasses: 2, blurJitter: false };
+    return { blurActive: true, blurTaps: Math.max(2, step / snap.blurGap), blurPasses: 2, blurJitter: false, blurSteps };
   }
-  return { blurActive: true, blurTaps: Number(snap.blurTaps) || 0, blurPasses: 1, blurJitter: false };
+  return { blurActive: true, blurTaps: Number(snap.blurTaps) || 0, blurPasses: 1, blurJitter: false, blurSteps };
 }
 
 export function createPageFidelity(deps) {
@@ -314,6 +317,8 @@ export function createPageFidelity(deps) {
       isPhone: !!fi?.isPhone,
       unblurredMarks: false,
       ...ghostExposureFields(snap, stepPx),
+      spanPx: Math.min(snap.w > 0 ? snap.w : 800, snap.h > 0 ? snap.h : 600),
+      edges: printEdges(getPrint()?.kind),
     });
     if (ghostRes?.counted) {
       meter.markMetaDirty();
@@ -649,6 +654,13 @@ export function createPageFidelity(deps) {
           blurTaps: (fstate.fluidShutNow || wBlur) ? fluidTaps : (bInfo ? (bInfo.effectiveTaps || bInfo.blurTaps || 0) : 0),
           blurPasses: (fstate.fluidShutNow || wBlur) ? fluidPasses : (bInfo?.blurPasses || 0),
           blurJitter: (fstate.fluidShutNow || wBlur) ? fluidJitter : !!bInfo?.blurJitter,
+          // the exposure's length in steps, as the shutter that drew the frame says it (1: even over the step; 2: a
+          // tent of two; ghost-model.js), and the picture's shorter side: what the eye has to follow a point across
+          blurSteps: (fstate.fluidShutNow || wBlur)
+            ? (wBlur?.blurSteps > 0 ? wBlur.blurSteps : (flStats?.flowTaps?.steps > 0 ? flStats.flowTaps.steps : 1))
+            : (bInfo?.blurSteps > 0 ? bInfo.blurSteps : 1),
+          spanPx: Math.min(box?.width > 0 ? box.width : 800, box?.height > 0 ? box.height : 600),
+          edges: printEdges(print?.kind),
         });
         if (ghostRes?.counted) {
           meter.markMetaDirty();
