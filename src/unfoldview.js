@@ -8,11 +8,12 @@ import { pictureDue } from './loop.js';
 import { markPath } from './marks.js';
 import { createHelp, fade } from './guesthelp.js';
 import { defineFlag, flag } from './flags.js';
-import { getApi } from './api.js';
+import { pageShutter } from './api.js';
 import {
   buildUnfold, mapUnfold, mapLead, unfoldLines, unfoldPoints, paperOf, pageLook, mapTiling, tilingLines, layoutOf, stateWithLead,
   placeOnFigure, sheetIsSolid, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor, wordsAt, lineScale, stopOf, nextTarget, segmentSeconds, AT_STOP,
 } from './unfold.js';
+import { smooth } from './unfold-handle.js';
 
 const GATHER = 3.2, KALEIDO_GATHER = 1.5, REPLAY_GATHER = 7;
 export const OPEN_HOLD_MS = 450;
@@ -50,18 +51,12 @@ export function routeToPattern(lay, j, through = true, cut = true) {
   return pts;
 }
 const ROOM_FOLDING = 1.1, ROOM_PAGE = 1.02;
-// The page's shutter in frames (orbiflow.motion.set({ shutter }); 0: off, as a measuring tool's sharp pass asks): the
-// renderer's exposure of a turn follows it (render3d.js, "The shutter"). Where no page answers, it is on.
-const pageShutter = () => {
-  try { const m = getApi().motion, v = m && typeof m.get === 'function' ? m.get().shutter : undefined; return Number.isFinite(v) ? v : true; } catch (e) { return true; }
-};
 const HAND_WHEEL_MS = 150;           // a wheel turned over the Surface no longer ago than this is a hand on the picture
 const MARK_PX = 20;
 /** A mark's own size along the way it is smeared over, css px: its figure (markPath's 6.2 of the 18 its box of MARK_PX holds, twice). */
 const MARK_GLYPH = 2 * 6.2 * MARK_PX / 18;
 const SHUT_MS = 220;
 const RN = { fovY: R3.FOV_Y, margin: R3.FIT_MARGIN, zoomMin: R3.ZOOM_MIN, zoomMax: R3.ZOOM_MAX };
-const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const hexRgb = (h) => { const v = String(h || '').replace('#', ''), n = parseInt(v, 16); return v.length === 6 && Number.isFinite(n) ? [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : null; };
 const css = (c) => `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
 const focusQuiet = (el) => { if (el && typeof el.focus === 'function') try { el.focus({ preventScroll: true }); } catch {} };

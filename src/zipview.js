@@ -21,13 +21,7 @@ import { createHelp, fade } from './guesthelp.js';
 import { createTurner, createSpinStepper, flingVelocity, SPIN_TAU, SPIN_TURN, SPIN_CATCH, qmul, qunit } from './turn.js';
 import { stampOf } from './release.js';
 import { watchModifiers, wheelIsPinch, wheelModHeld } from './wheel-route.js';
-import { getApi } from './api.js';
-
-// The page's shutter in frames (orbiflow.motion.set({ shutter }); 0: off, as a measuring tool's sharp pass asks): the
-// renderer's exposure of a turn follows it (render3d.js, "The shutter"). Where no page answers, it is on.
-const pageShutter = () => {
-  try { const m = getApi().motion, v = m && typeof m.get === 'function' ? m.get().shutter : undefined; return Number.isFinite(v) ? v : true; } catch (e) { return true; }
-};
+import { pageShutter } from './api.js';
 
 const rgbOf = (hex) => { const h = String(hex || '').replace('#', ''), v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h; const n = parseInt(v, 16); return Number.isFinite(n) && v.length === 6 ? [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : [0.4, 0.4, 0.45]; };
 
