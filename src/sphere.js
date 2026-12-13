@@ -552,6 +552,62 @@ function buildAxialData(spec) {
   };
 }
 
+function circleBasis(normal, pointSites = null) {
+  const n = norm3(normal);
+  if (Math.abs(n[2]) > 1 - 1e-6) {
+    const e1 = [1, 0, 0];
+    const e2 = norm3(cross3(n, e1));
+    return { n, e1, e2 };
+  }
+  if (Math.abs(n[2]) < 1e-6) {
+    const e1 = [0, 0, 1];
+    const e2 = norm3(cross3(n, e1));
+    return { n, e1, e2 };
+  }
+  let best = null;
+  if (Array.isArray(pointSites)) {
+    for (let i = 0; i < pointSites.length; i++) {
+      const s = pointSites[i];
+      if (!s || !s.p || Math.abs(dot3(s.p, n)) >= 1e-5) continue;
+      if (!best) { best = s; continue; }
+      const ordDiff = (s.order || 0) - (best.order || 0);
+      if (ordDiff !== 0) { if (ordDiff > 0) best = s; continue; }
+      const zDiff = s.p[2] - best.p[2];
+      if (Math.abs(zDiff) > 1e-6) { if (zDiff > 0) best = s; continue; }
+      const xDiff = s.p[0] - best.p[0];
+      if (Math.abs(xDiff) > 1e-6) { if (xDiff > 0) best = s; continue; }
+      if (s.p[1] > best.p[1]) best = s;
+    }
+  }
+  if (best) {
+    const d = dot3(best.p, n);
+    const v = [best.p[0] - d * n[0], best.p[1] - d * n[1], best.p[2] - d * n[2]];
+    if (Math.hypot(v[0], v[1], v[2]) > 1e-6) {
+      const e1 = norm3(v);
+      const e2 = norm3(cross3(n, e1));
+      return { n, e1, e2 };
+    }
+  }
+  const F = frameOnS2(n);
+  return { n, e1: [F[0], F[3], F[6]], e2: [F[1], F[4], F[7]] };
+}
+
+function sampleCircleFromBasis(e1, e2, segments = 64) {
+  const pts = new Array(segments);
+  for (let i = 0; i < segments; i++) {
+    const a = (TAU * i) / segments, c = Math.cos(a), s = Math.sin(a);
+    pts[i] = [c * e1[0] + s * e2[0], c * e1[1] + s * e2[1], c * e1[2] + s * e2[2]];
+  }
+  return pts;
+}
+
+function buildCanonicalCircles(normals, pointSites) {
+  return (normals || []).map((n0) => {
+    const { n, e1, e2 } = circleBasis(n0, pointSites);
+    return { n, e1, e2, pts: sampleCircleFromBasis(e1, e2, 64) };
+  });
+}
+
 function getGroupData(spec) {
   let cached = CACHE.get(spec.key);
   if (cached) return cached;
@@ -561,6 +617,8 @@ function getGroupData(spec) {
   if (cached.group.length !== spec.order) {
     throw new Error(`sphere: group ${spec.key} built order ${cached.group.length}, expected ${spec.order}`);
   }
+  cached.mirrorCircles = buildCanonicalCircles(cached.mirrorNormals, cached.pointSites);
+  cached.glideCircles = buildCanonicalCircles(cached.glideNormals, cached.pointSites);
   CACHE.set(spec.key, cached);
   return cached;
 }
@@ -686,13 +744,7 @@ export function recentreSphere(st) {
 
 function sampleGreatCircle(normal, segments = 64) {
   const F = frameOnS2(normal);
-  const e1 = [F[0], F[3], F[6]], e2 = [F[1], F[4], F[7]];
-  const pts = new Array(segments);
-  for (let i = 0; i < segments; i++) {
-    const a = (TAU * i) / segments, c = Math.cos(a), s = Math.sin(a);
-    pts[i] = [c * e1[0] + s * e2[0], c * e1[1] + s * e2[1], c * e1[2] + s * e2[2]];
-  }
-  return pts;
+  return sampleCircleFromBasis([F[0], F[3], F[6]], [F[1], F[4], F[7]], segments);
 }
 
 /**
@@ -704,8 +756,8 @@ function sampleGreatCircle(normal, segments = 64) {
  *   rims:    [{ f, T, p, flip, kind }]          — all equatorial band features transformed by st.view
  *   corners: subset of cones where corner === true
  *   segs:    [[a, b], ...]                      — view-space mirror segments (or great-circle samples)
- *   mirrors: [{ n, pts }]                       — view-space mirror great circles (unit normal n + sampled circle)
- *   glides:  [{ n, pts }]                       — view-space antipodal/glide seams (for x, nx)
+ *   mirrors: [{ n, e1, e2, pts }]               — view-space mirror great circles (body-fixed basis + sampled circle)
+ *   glides:  [{ n, e1, e2, pts }]               — view-space antipodal/glide seams (for x, nx)
  *   tiles:   [{ M, flip }]                      — group elements transformed by st.view
  */
 export function sceneSphere(st) {
@@ -726,9 +778,14 @@ export function sceneSphere(st) {
     rims.push({ f: b.f, T, p: [T[2], T[5], T[8]], flip: !!b.flip, kind: b.kind });
   }
 
-  const mapCircles = (norms) => norms.map((n0) => { const n = norm3(apply(V, n0)); return { n, pts: sampleGreatCircle(n, 64) }; });
-  const mirrors = mapCircles(data.mirrorNormals);
-  const glides = mapCircles(data.glideNormals);
+  const mapCircles = (circles) => circles.map((c0) => ({
+    n: norm3(apply(V, c0.n)),
+    e1: norm3(apply(V, c0.e1)),
+    e2: norm3(apply(V, c0.e2)),
+    pts: c0.pts.map((p) => norm3(apply(V, p))),
+  }));
+  const mirrors = mapCircles(data.mirrorCircles);
+  const glides = mapCircles(data.glideCircles);
   const segs = data.mirrorSegs.length
     ? data.mirrorSegs.map(([a, b]) => [norm3(apply(V, a)), norm3(apply(V, b))])
     : mirrors.map((m) => m.pts);

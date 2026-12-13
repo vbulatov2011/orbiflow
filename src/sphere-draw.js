@@ -9,6 +9,7 @@ import {
 } from './sphere-chart.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R } from './marks.js';
 import { sphereMarkAxes, rotatedAxes, appendSphereMark } from './sphere-marks.js';
+import { sphereDashBucket, sphereDashSpec, traceSphereProjectedDashes, sliceLiftedPeirceDashes, stampPeirceDashes } from './sphere-dashes.js';
 import { mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
 
 /**
@@ -713,39 +714,22 @@ function drawStereo(ctx, G, o, helpers) {
 
   // 4. Spherical mirror arcs & antipodal glides
   const mInkS = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)'));
-  const traceStereoStroke = (path, pts, closed) => {
-    const runs = clipStereoRuns(pts, null, closed, zCut);
-    for (const run of runs) {
-      if (!run.pts || run.pts.length < 2) continue;
-      forEachProjectedRun(run.pts, run.closed, G, (xs, ys, _ks, n, segClosed) => {
-        for (let i = 0; i < n; i++) {
-          if (i === 0) path.moveTo(xs[i], ys[i]); else path.lineTo(xs[i], ys[i]);
-        }
-        if (segClosed) path.closePath();
-      });
-    }
-  };
   if (!marksOff && scS) {
-    const mirrorList = (scS.mirrors && scS.mirrors.length) ? scS.mirrors : null;
-    if (mirrorList) {
+    const mCircles = (scS.mirrors && scS.mirrors.length) ? scS.mirrors : scS.segs;
+    if (mCircles && mCircles.length) {
       const mp = new Path2D();
-      for (const mObj of mirrorList) if (mObj && mObj.pts && mObj.pts.length >= 2) traceStereoStroke(mp, mObj.pts, true);
-      ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
-    } else if (scS.segs && scS.segs.length) {
-      const mp = new Path2D();
-      for (const seg of scS.segs) if (Array.isArray(seg) && seg.length >= 2) traceStereoStroke(mp, seg, false);
-      ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
+      if (traceSphereProjectedDashes(mp, mCircles, G, zCut, sphereDashSpec(G.RpxBase, 'mirror'), projectSphereCompat)) {
+        ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
+      }
     }
-  }
-  if (!marksOff && scS && scS.glides && scS.glides.length) {
-    const gp = new Path2D();
-    for (const g of scS.glides) {
-      const pts = g.pts || g;
-      if (Array.isArray(pts) && pts.length >= 2) traceStereoStroke(gp, pts, true);
+    if (scS.glides && scS.glides.length) {
+      const gp = new Path2D();
+      if (traceSphereProjectedDashes(gp, scS.glides, G, zCut, sphereDashSpec(G.RpxBase, 'glide'), projectSphereCompat)) {
+        ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25;
+        ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
+        ctx.stroke(gp); ctx.restore();
+      }
     }
-    ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.3;
-    ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
-    ctx.stroke(gp); ctx.restore();
   }
 
   // 5. Spherical cone & corner marks (full visible sphere!)
@@ -848,7 +832,7 @@ function precomputeLifted(pts, M, closed, wantFill, flip = false, half = 0) {
   return { us, vs, ks, n: L, kind: lifted.kind, evenOnly: lifted.evenOnly, bbox: bboxOf(lifted.pts) };
 }
 
-function buildPeirceCache(o, viewS, isFluid, marksOff) {
+function buildPeirceCache(o, viewS, isFluid, marksOff, rpxBase = 200) {
   const scS = o.scene;
   const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
   const byFS = Array.from({ length: nS }, () => []);
@@ -917,27 +901,32 @@ function buildPeirceCache(o, viewS, isFluid, marksOff) {
   // 4. Mirrors & Glides
   const mirrors = [], glides = [];
   if (!marksOff && scS) {
+    const mSpec = sphereDashSpec(rpxBase, 'mirror');
+    const gSpec = sphereDashSpec(rpxBase, 'glide');
     if (scS.mirrors && scS.mirrors.length) {
       for (const mObj of scS.mirrors) {
         if (mObj && mObj.pts && mObj.pts.length >= 2) {
-          const l = precomputeLifted(mObj.pts, null, true, false);
-          if (l) mirrors.push(l);
+          const l = peirceLiftCurve(mObj.pts, true, false);
+          const d = l && sliceLiftedPeirceDashes(l, mObj, mSpec);
+          if (d) mirrors.push(d);
         }
       }
     } else if (scS.segs && scS.segs.length) {
       for (const seg of scS.segs) {
         if (Array.isArray(seg) && seg.length >= 2) {
-          const l = precomputeLifted(refineS2(seg, null, false, 0.992), null, false, false);
-          if (l) mirrors.push(l);
+          const l = peirceLiftCurve(refineS2(seg, null, false, 0.992), false, false);
+          const d = l && sliceLiftedPeirceDashes(l, { pts: seg }, mSpec);
+          if (d) mirrors.push(d);
         }
       }
     }
     if (scS.glides && scS.glides.length) {
       for (const g of scS.glides) {
-        const pts = g.pts || g;
+        const pts = g && g.pts ? g.pts : g;
         if (Array.isArray(pts) && pts.length >= 2) {
-          const l = precomputeLifted(pts, null, true, false);
-          if (l) glides.push(l);
+          const l = peirceLiftCurve(pts, true, false);
+          const d = l && sliceLiftedPeirceDashes(l, g, gSpec);
+          if (d) glides.push(d);
         }
       }
     }
@@ -960,8 +949,8 @@ function buildPeirceCache(o, viewS, isFluid, marksOff) {
   return { weaveBands, kagomePatches, commas, collarTiers, mirrors, glides, cones };
 }
 
-function peirceViewKey(o, viewS, isFluid, marksOff) {
-  let vk = `${o.scene && o.scene.key}|${isFluid ? 1 : 0}|${marksOff ? 1 : 0}|${o.woven ? 1 : 0}|${o.sphereCommas ? o.sphereCommas.count : 0}|${o.sphereWeave ? o.sphereWeave.count : 0}`;
+function peirceViewKey(o, viewS, isFluid, marksOff, rBucket = 0) {
+  let vk = `${o.scene && o.scene.key}|${isFluid ? 1 : 0}|${marksOff ? 1 : 0}|${rBucket}|${o.woven ? 1 : 0}|${o.sphereCommas ? o.sphereCommas.count : 0}|${o.sphereWeave ? o.sphereWeave.count : 0}`;
   for (let i = 0; i < 9; i++) vk += '|' + Math.round(viewS[i] * 1e7);
   return vk;
 }
@@ -1063,9 +1052,10 @@ function drawPeirce(ctx, G, o, helpers, cache) {
   if (isFluid && o.fluidOverlaySkip) return;
 
   // Reuse cached Peirce lifts across infinite 2D panning (only rebuild when sphere view, print, or collar changes)
-  const vk = peirceViewKey(o, viewS, isFluid, marksOff);
+  const rBucket = sphereDashBucket(G.RpxBase);
+  const vk = peirceViewKey(o, viewS, isFluid, marksOff, rBucket);
   if (cache.key !== vk || cache.collar !== o.collar || cache.commas !== o.sphereCommas || cache.weave !== o.sphereWeave) {
-    cache.data = buildPeirceCache(o, viewS, isFluid, marksOff);
+    cache.data = buildPeirceCache(o, viewS, isFluid, marksOff, G.RpxBase);
     cache.key = vk;
     cache.collar = o.collar;
     cache.commas = o.sphereCommas;
@@ -1216,15 +1206,19 @@ function drawPeirce(ctx, G, o, helpers, cache) {
       const mInkS = o.mirrorInk || (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)');
       if (C.mirrors.length) {
         const mp = new Path2D();
-        for (const l of C.mirrors) stampPeirceStroke(mp, l, pTiles, tileG);
-        octx.save(); octx.setLineDash([6, 4]); octx.lineWidth = 1.15; octx.strokeStyle = mInkS; octx.stroke(mp); octx.restore();
+        let hasM = false;
+        for (const l of C.mirrors) if (stampPeirceDashes(mp, l, pTiles, tileG, tileBBoxVisible)) hasM = true;
+        if (hasM) { octx.save(); octx.lineCap = 'butt'; octx.setLineDash([]); octx.lineWidth = 1.15; octx.strokeStyle = mInkS; octx.stroke(mp); octx.restore(); }
       }
       if (C.glides.length) {
         const gp = new Path2D();
-        for (const l of C.glides) stampPeirceStroke(gp, l, pTiles, tileG);
-        octx.save(); octx.setLineDash([6, 4]); octx.lineWidth = 1.1;
-        octx.strokeStyle = dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)';
-        octx.stroke(gp); octx.restore();
+        let hasG = false;
+        for (const l of C.glides) if (stampPeirceDashes(gp, l, pTiles, tileG, tileBBoxVisible)) hasG = true;
+        if (hasG) {
+          octx.save(); octx.lineCap = 'butt'; octx.setLineDash([]); octx.lineWidth = 1.1;
+          octx.strokeStyle = dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)';
+          octx.stroke(gp); octx.restore();
+        }
       }
       paintPeirceCones(octx, pTiles, tileG, 16, true, false, o.colors, 0.78);
       cache.overlayKey = oKey;
@@ -1244,15 +1238,19 @@ function drawPeirce(ctx, G, o, helpers, cache) {
     const mInkS = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)'));
     if (!marksOff && C.mirrors.length) {
       const mp = new Path2D();
-      for (const l of C.mirrors) stampPeirceStroke(mp, l, tiles, G);
-      ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
+      let hasM = false;
+      for (const l of C.mirrors) if (stampPeirceDashes(mp, l, tiles, G, tileBBoxVisible)) hasM = true;
+      if (hasM) { ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore(); }
     }
     if (!marksOff && C.glides.length) {
       const gp = new Path2D();
-      for (const l of C.glides) stampPeirceStroke(gp, l, tiles, G);
-      ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.3;
-      ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
-      ctx.stroke(gp); ctx.restore();
+      let hasG = false;
+      for (const l of C.glides) if (stampPeirceDashes(gp, l, tiles, G, tileBBoxVisible)) hasG = true;
+      if (hasG) {
+        ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25;
+        ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
+        ctx.stroke(gp); ctx.restore();
+      }
     }
     if (!marksOff && C.cones.length) paintPeirceCones(ctx, markTiles, G, 20, true, true, isFluid ? o.colors : null, isFluid ? 0.78 : MARK_FADE);
   }

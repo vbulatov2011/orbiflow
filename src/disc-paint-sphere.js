@@ -5,11 +5,17 @@ import { s2ToPeirce, peirceVisibleTiles, peirceConformalScale, PEIRCE_K, PEIRCE_
 import { createSphereDrawer, xform3, xformMat3, norm3, sampleArcS2, forEachSphereKagomePatch, paintSphereMarksFlush, drawSphereDiscRim, projectSphereCompat } from './sphere-draw.js';
 import { markRadius, marked, isRingOrder, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { sphereMarkAxes, appendSphereMark, globeMarkRadius } from './sphere-marks.js';
+import { sphereDashSpec, traceSphereGlobeDashes } from './sphere-dashes.js';
 import { roundOutline, mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
 
 export { drawSphereDiscRim };
 
 const TAU = 2 * Math.PI;
+const rpxBaseOf = (W, H, Rpx, zoom) => (
+  W > 0 && H > 0
+    ? Math.max(10, (0.94 * Math.min(W, H)) / 2)
+    : (Rpx / (Number.isFinite(zoom) && zoom > 0 ? zoom : 1))
+);
 
 function traceS2ClippedZ0(path, w, closed, cx, cy, Rpx) {
   const m = w.length, total = closed ? m : m - 1;
@@ -256,37 +262,21 @@ export function createSpherePainter() {
         ctx.save();
         ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU); ctx.clip();
         ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-        const traceGlobeArc = (path, pts, closed = false) => {
-          if (!pts || pts.length < 2) return false;
-          const m = pts.length, sub = [], nSeg = closed ? m : m - 1;
-          for (let i = 0; i < nSeg; i++) {
-            const a0 = useViewOnRef ? xform3(viewS, pts[i]) : pts[i];
-            const b0 = useViewOnRef ? xform3(viewS, pts[(i + 1) % m]) : pts[(i + 1) % m];
-            const ch = Math.hypot(b0[0] - a0[0], b0[1] - a0[1], b0[2] - a0[2]);
-            const steps = ch > 0.16 ? Math.min(8, Math.ceil(ch / 0.16)) : 1;
-            for (let s = 0; s < steps; s++) {
-              if (s === 0) sub.push(a0);
-              else {
-                const t = s / steps;
-                sub.push(norm3([a0[0] + t * (b0[0] - a0[0]), a0[1] + t * (b0[1] - a0[1]), a0[2] + t * (b0[2] - a0[2])]));
-              }
-            }
-          }
-          if (!closed) { const last = pts[m - 1]; sub.push(useViewOnRef ? xform3(viewS, last) : last); }
-          return traceS2ClippedZ0(path, sub, closed, cx, cy, Rpx);
-        };
+        const rpxBase = rpxBaseOf(W, H, Rpx, o.zoom);
+        const mView = useViewOnRef ? viewS : null;
         const mInkS = o.mirrorInk || mirrorInk(dark, false);
-        if (refSc.segs && refSc.segs.length) {
+        const mCircles = (refSc.mirrors && refSc.mirrors.length) ? refSc.mirrors : refSc.segs;
+        if (mCircles && mCircles.length) {
           const mp = new Path2D();
-          let hasM = false;
-          for (const seg of refSc.segs) if (Array.isArray(seg) && seg.length >= 2 && traceGlobeArc(mp, seg, false)) hasM = true;
-          if (hasM) { ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore(); }
+          if (traceSphereGlobeDashes(mp, mCircles, mView, cx, cy, Rpx, sphereDashSpec(rpxBase, 'mirror'))) {
+            ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
+          }
         }
         if (refSc.glides && refSc.glides.length) {
           const gp = new Path2D();
-          let hasG = false;
-          for (const g of refSc.glides) { const pts = g.pts || g; if (Array.isArray(pts) && pts.length >= 2 && traceGlobeArc(gp, pts, true)) hasG = true; }
-          if (hasG) { ctx.save(); ctx.setLineDash([3, 4]); ctx.lineWidth = 1.25; ctx.strokeStyle = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)'; ctx.stroke(gp); ctx.restore(); }
+          if (traceSphereGlobeDashes(gp, refSc.glides, mView, cx, cy, Rpx, sphereDashSpec(rpxBase, 'glide'))) {
+            ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = 1.25; ctx.strokeStyle = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)'; ctx.stroke(gp); ctx.restore();
+          }
         }
         if (refSc.cones && refSc.cones.length) {
           const ringBadgesS = [];
@@ -298,13 +288,24 @@ export function createSpherePainter() {
       } else {
         let projSc = refSc;
         if (useViewOnRef) {
+          const rotCircle = (c) => {
+            if (!c) return c;
+            if (Array.isArray(c)) return c.map((pt) => xform3(viewS, pt));
+            return {
+              ...c,
+              n: c.n ? xform3(viewS, c.n) : c.n,
+              e1: c.e1 ? xform3(viewS, c.e1) : c.e1,
+              e2: c.e2 ? xform3(viewS, c.e2) : c.e2,
+              pts: c.pts ? c.pts.map((pt) => xform3(viewS, pt)) : c.pts,
+            };
+          };
           projSc = {
             ...refSc,
             view: viewS,
             cones: (refSc.cones || []).map((c) => ({ ...c, p: xform3(viewS, c.p), T: c.T ? xformMat3(viewS, c.T) : null })),
             segs: (refSc.segs || []).map((seg) => (Array.isArray(seg) ? seg.map((pt) => xform3(viewS, pt)) : seg)),
-            mirrors: refSc.mirrors ? refSc.mirrors.map((mObj) => (mObj && mObj.pts ? { ...mObj, pts: mObj.pts.map((pt) => xform3(viewS, pt)) } : mObj)) : undefined,
-            glides: (refSc.glides || []).map((g) => (g && g.pts ? { ...g, pts: g.pts.map((pt) => xform3(viewS, pt)) } : (Array.isArray(g) ? g.map((pt) => xform3(viewS, pt)) : g))),
+            mirrors: refSc.mirrors ? refSc.mirrors.map(rotCircle) : undefined,
+            glides: (refSc.glides || []).map(rotCircle),
           };
         }
         drawSphereProjected(ctx, G, { ...o, scene: projSc, sphereView: viewS, fluid: true, fluidOverlaySkip: false }, { ground, edge, ink, dark, isFluid: true, marksOff: false, roundOutline, commaStats, markStats });
@@ -610,23 +611,22 @@ export function createSpherePainter() {
     else { paintSphereCommas2D(); paintSphereCollars2D(); }
 
     // 4. Spherical mirror arcs & antipodal glides
+    const rpxBase = rpxBaseOf(W, H, Rpx, o.zoom);
     const mInkS = o.mirrorInk || mirrorInk(dark, isFluid);
-    if (!marksOff && scS && scS.segs && scS.segs.length) {
+    const mCircles = (!marksOff && scS) ? ((scS.mirrors && scS.mirrors.length) ? scS.mirrors : scS.segs) : null;
+    if (mCircles && mCircles.length) {
       const mp = new Path2D();
-      for (const seg of scS.segs) {
-        if (Array.isArray(seg) && seg.length >= 2) traceS2(mp, seg, null, false, false);
+      if (traceSphereGlobeDashes(mp, mCircles, null, cx, cy, Rpx, sphereDashSpec(rpxBase, 'mirror'))) {
+        ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
       }
-      ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
     }
     if (!marksOff && scS && scS.glides && scS.glides.length) {
       const gp = new Path2D();
-      for (const g of scS.glides) {
-        const pts = g.pts || g;
-        if (Array.isArray(pts) && pts.length >= 2) traceS2(gp, pts, null, false, false);
+      if (traceSphereGlobeDashes(gp, scS.glides, null, cx, cy, Rpx, sphereDashSpec(rpxBase, 'glide'))) {
+        ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25;
+        ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
+        ctx.stroke(gp); ctx.restore();
       }
-      ctx.save(); ctx.setLineDash([3, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.25;
-      ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
-      ctx.stroke(gp); ctx.restore();
     }
 
     // 5. Spherical cone & corner marks (front hemisphere)

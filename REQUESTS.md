@@ -5142,8 +5142,6 @@ attribute all of the gap in episode 13504 to the shader.
 
 **Waiting for his look** on [The State of Jerk](https://spacesheep.dev/@yaroslavvb/the-state-of-jerk) (Edition 6) and the P0–P2 Fix Queue (`waves-642` drag/swipe + spherical `waves` shutter blur, `ghost-s432-pebbles-4x` `rim-intensity-pop`, `*432 projdisc clocks` 4× ghosting).
 
-
-
 ## Sat 12 Dec 2026, 17:38, spoken · n-1212-173834
 
 > Feedback for OrbiFlow. This is a hard one. I need a much better unfolding view for X, the simple projective,
@@ -9377,3 +9375,21 @@ change of any frame is the first thing r3 has to show.
 **Not tried.** Physical iPad M1/M4 (`xcrun devicectl` unavailable on Intel/mini), M5 Safari, Pixel 10, and Pixel 9 Pro XL (preflight showed Pixel 9 ready via Intel, but another session's run held its ports during the test window, so it was left undisturbed per `AGENTS.md`).
 
 **Waiting for his look** on his iPad (Chrome, e.g. [Clocks UHP *237 Play](https://yaroslavvb.github.io/orbiflow/#k=*237&print=clocks&chart=uhp&play=1&marks=1) and [Voronoi UHP *237 Play](https://yaroslavvb.github.io/orbiflow/#k=*237&print=chain&chart=uhp&play=1&rate=4)) and on the [telemetry dashboard](https://fn-telemetry.mathornament.workers.dev/) once his refactoring pause resumes.
+
+## Sat 12 Dec 2026, 17:31 (`n-1212-173130`): dashed mirror and glide lines on the sphere are painted on $S^2$ and do not travel
+
+> Feedback for OrbiFlow. I'm looking at star [five|∅|532] Animation with the generator display turned on and the dashed lines of the generators of the mirror lines, they're moving. the dashed mass should be redone so that it looks like they're painted firmly on the sphere. I don't want the locations of dashes to be traveling
+
+- **Telemetry (`n-1212-173130`):** Episode `13413` (`iPad · Chrome 159 · GPU`, build `18d7f19`, `∗532`, Clocks, Globe, Play, `marks=1`): [view](https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&v=0.0010762_-0.948915_-0.1691789_0.2663413&eye=0.911_-0.206_1_0.686&play=1), replay `node tools/repro-episode.mjs 13413`.
+
+**The class.** All spherical orbifolds with mirror great circles (`∗532`, `∗432`, `∗332`, `3∗2`, `∗`, `∗nn`, `n∗`, `∗22n`, `2∗n`) and antipodal glide great circles (`×`, `n×`), across all five spherical charts (`globe`, `stereo`, `peirce`, `projdisc`, `lambert`), all prints (2D canvas / fluid overlays and WebGL2 `sphere-gl` overlays / cubemap textures at rest, zoomed, and under motion blur), and all camera/generator motions (Play, drag, fling, generator click, zoom, Peirce pan).
+
+**Built.**
+- **`src/sphere.js`:** Built canonical body-space circle bases (`n0, e1, e2, pts`) once per group in `buildCanonicalCircles()` (`getGroupData`) and rigidly transformed them by `st.view` in `sceneSphere()`, replacing per-frame `sampleGreatCircle(apply(V, n0))` whose tangent frame spun with $V$.
+- **`src/sphere-dashes.js`:** Pure module defining spherical dash specs in $S^2$ radians (`sphereDashBucket`, `sphereDashSpec` with `count % 4 === 0` so dashes are antipodally and rotationally symmetric on great circles), `buildCircleDashArcs()` for 3D GL ribbons, `traceSphereGlobeDashes()` for orthographic globe projection with butt caps, `traceSphereProjectedDashes()` for `stereo`/`projdisc`/`lambert` great-circle arcs, and `sliceLiftedPeirceDashes()` + `stampPeirceDashes()` using `peirceLiftNext` so Peirce quincuncial dashes keep their $S^2$ endpoints across fold cuts and period repeats.
+- **`src/disc-paint-sphere.js`, `src/sphere-draw.js`, `src/sphere-gl.js`:** Removed all screen-pixel `ctx.setLineDash` calls on mirror and glide circles (`paintSphereGLOverlay`, `paintSphereGlobe`, `drawStereo`, `drawPeirce` tile & direct paths) and updated both `ensureMarksZoomVbo` and `bakeCubemap` (`marksInTex`) in `src/sphere-gl.js` to paint continuous dash arcs on $S^2$ instead of closed triangle edges with phase drift or gaps.
+- **`test/sphere-dashes.test.js`, `tools/check.mjs`:** Added 4 unit suites covering body-space rigidity across 16 spherical families, dash spec antipodal/zoom invariants, Peirce $S^2$ slicing agreement, and 2D painter `setLineDash` absence across all 5 charts, plus a browser ratchet section sweeping `ipad-chrome` and `pixel-10` under Play, drag, generator click, `chain`, `∗22`, `×`, and all 5 spherical charts.
+
+**Not tried.** Physical iPad Chrome / WebKit (verified in Playwright Chromium at `ipad-chrome` and `pixel-10` dimensions and 60 fps timing, plus `node tools/contact-sheet.mjs`).
+
+**Waiting for his look** on iPad Chrome: [`∗532`, Clocks, Globe, Play, Marks on](https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&v=0.0010762_-0.948915_-0.1691789_0.2663413&eye=0.911_-0.206_1_0.686&play=1).
