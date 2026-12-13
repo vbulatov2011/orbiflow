@@ -41,7 +41,6 @@ export const DEFAULT_MOTION_CFG = Object.freeze({ rate: '60hz', shutter: 2, gate
 // 1. Hyperbolic PSU(1,1) Lie algebra (Poincaré disc automorphisms)
 // ============================================================================
 
-export const gen = (turn = 0, vx = 0, vy = 0) => ({ k: turn / 2, br: vx / 2, bi: vy / 2 });
 export const genZero = () => ({ k: 0, br: 0, bi: 0 });
 export const genDelta = (X) => X.br * X.br + X.bi * X.bi - X.k * X.k;
 export const genIsZero = (X) => !X || (Math.abs(X.k) + Math.abs(X.br) + Math.abs(X.bi) < 1e-12);
@@ -190,25 +189,8 @@ export function buildPlaneLattice(v1, v2) {
 }
 
 // ============================================================================
-// 3. Spherical SO(3) Lie algebra (Rodrigues axis-angle log)
+// 3. (The spherical SO(3) log, rot3Log and rot3IsZero, went with the Pattern pane's sphere on Sun 13 Dec 2026.)
 // ============================================================================
-
-/** Extract angular velocity vector { wx, wy, wz } (rad/s) from a proper 3x3 rotation matrix R over duration T > 0. */
-export function rot3Log(R, T) {
-  if (!R || !(T > 1e-9)) return { wx: 0, wy: 0, wz: 0 };
-  const tr = R[0] + R[4] + R[8];
-  const cosTh = Math.max(-1, Math.min(1, 0.5 * (tr - 1)));
-  const th = Math.acos(cosTh);
-  const rx = R[7] - R[5], ry = R[2] - R[6], rz = R[3] - R[1];
-  const rLen = Math.hypot(rx, ry, rz);
-  if (th < 1e-7 || rLen < 1e-10) {
-    return { wx: (0.5 * rx) / T, wy: (0.5 * ry) / T, wz: (0.5 * rz) / T };
-  }
-  const f = th / (rLen * T);
-  return { wx: rx * f, wy: ry * f, wz: rz * f };
-}
-
-export const rot3IsZero = (w) => !w || (Math.abs(w.wx) + Math.abs(w.wy) + Math.abs(w.wz) < 1e-9);
 
 // ============================================================================
 // 4. Refresh-counted 60 Hz grid pacer (skips.js / lab.js rules 1–5)
