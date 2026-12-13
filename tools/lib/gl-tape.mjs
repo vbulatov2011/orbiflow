@@ -17,9 +17,10 @@
 // tapes call for call. A refactor that only moves a decision leaves every tape as it was.
 //
 // What the stand-in is not. It is no card: it compiles no GLSL (every shader "compiles", and every uniform a source
-// declares counts as active), draws no pixel (readPixels gives zeros), loses no context, and knows no time but the
-// script's (performance.now is the script's clock, and a compile, a timer query and a fence answer after a number of
-// the script's milliseconds that the cell names). Nothing here is to be claimed of a real card.
+// declares counts as active), draws no pixel (readPixels gives zeros), loses a context only when the script says so
+// (gl.__tape.lose and restore), and knows no time but the script's (performance.now is the script's clock, and a
+// compile, a timer query and a fence answer after a number of the script's milliseconds that the cell names).
+// Nothing here is to be claimed of a real card.
 //
 // It refuses what it does not know: a WebGL2 method that is not in the table below throws when it is called, naming
 // itself, and so does a parameter, an extension's use or a media query nobody has taught it. A recorder that shrugs
@@ -968,12 +969,31 @@ export function createTapeGL({ tape, caps: capsIn = {}, clock = { now: () => 0 }
     if (known.has(name)) continue;
     gl[name] = function () { ISSUE(`the stand-in does not know WebGL2's ${name}(): teach tools/lib/gl-tape.mjs how to write it down before an engine may call it`); };
   }
+  // A lost context (the script's: gl.__tape.lose() and restore()). While it is lost every call does nothing and
+  // answers as WebGL's lost context does: an object asked for is null, a question is null or false, getError says
+  // CONTEXT_LOST_WEBGL once, a target is FRAMEBUFFER_UNSUPPORTED. The tape writes the call's name and "lost". On
+  // restore the card's state is new and every object made before is gone.
+  let lost = false, lostErrorSaid = false;
+  const made = [];
+  const lostAnswer = (name) => {
+    if (name === 'isContextLost') return true;
+    if (name === 'getError') { if (lostErrorSaid) return G.NO_ERROR; lostErrorSaid = true; return G.CONTEXT_LOST_WEBGL; }
+    if (name === 'checkFramebufferStatus') return G.FRAMEBUFFER_UNSUPPORTED;
+    if (name === 'getAttribLocation' || name === 'getFragDataLocation') return -1;
+    if (/^is[A-Z]/.test(name)) return false;
+    if (/^(?:create|get|fenceSync|clientWaitSync)/.test(name)) return name === 'clientWaitSync' ? G.WAIT_FAILED : null;
+    return undefined;
+  };
   // (what any method throws is the stand-in's own refusal, never the card's: a card sets an error and goes on)
   for (const name of Object.keys(gl)) {
     const f = gl[name];
     if (typeof f !== 'function') continue;
     const guarded = function () {
-      try { return f.apply(this, arguments); } catch (err) { tape.noteRefusal(`${label}.${name}: ${err && err.message ? err.message : err}`); throw err; }
+      if (lost) { rec(`${name} lost`); tape.noteCall(false); return lostAnswer(name); }
+      let out;
+      try { out = f.apply(this, arguments); } catch (err) { tape.noteRefusal(`${label}.${name}: ${err && err.message ? err.message : err}`); throw err; }
+      if (out && typeof out === 'object' && out.__k && out.__gl === gl) made.push(out);
+      return out;
     };
     if (f.raw) guarded.raw = f.raw;
     gl[name] = guarded;
@@ -991,6 +1011,21 @@ export function createTapeGL({ tape, caps: capsIn = {}, clock = { now: () => 0 }
     value: {
       label, caps,
       set: (patch) => Object.assign(caps, patch),
+      /** The card loses this context (the canvas's webglcontextlost is the page's to send). */
+      lose: () => { lost = true; lostErrorSaid = false; tape.push(`${label}|# the context is lost`); },
+      /** The context comes back with a new card state; what was made before it was lost is gone. */
+      restore: () => {
+        lost = false;
+        for (const o of made) o.__dead = true;
+        made.length = 0;
+        st.program = null; st.vao = null; st.drawFbo = null; st.readFbo = null; st.rbo = null; st.unit = 0;
+        for (const u of st.units) u.clear();
+        st.buffers.clear(); st.indexed.clear(); st.viewport = [0, 0, 0, 0]; st.scissor = [0, 0, 0, 0];
+        st.enabled.clear(); st.clearColor = [0, 0, 0, 0]; st.pixelStore.clear(); st.activeQuery.clear(); st.error = G.NO_ERROR;
+        st.canvasBuffers = [G.BACK];
+        tape.push(`${label}|# the context is restored`);
+      },
+      isLost: () => lost,
       live: () => ({ ...live }),
       asked: () => [...asked],
       state: st,

@@ -19,9 +19,14 @@
 //   card       what the card offers, taken away: float targets, half-float targets, float filtering, the parallel
 //              compile, the timer query, the renderer's name, draw buffers, the tile memory of Apple7, the texture
 //              limit, a format the card refuses, no WebGL2 at all
+//   zoom       a picture held at a zoom on each side of the windows' thresholds, standing and sliding
+//   sweep      a tablet's picture on the half-plane at ten sizes, with cusps and without
+//   lost       every context lost in a drag and restored in the next (the engines' webglcontextlost and restored)
 //
-// `quick` marks about forty cells for day-to-day edits (`--cells quick`): the first pair cell of each device row, and
-// one of each named family. The whole list is the proof; the quick set is only a first look.
+// The Clocks and the Scrolls (engine `clocks`) have a pair schedule of their own (CLOCKS_AXES).
+//
+// `quick` marks about forty cells for day-to-day edits (`--cells quick`): a pair cell of each device row on a view of
+// its own, and one of each named family. The whole list is the proof; the quick set is only a first look.
 //
 // A device row is a class of device, never a device: a made-up window, screen and pointer of that form, and a
 // renderer string of the kind src/governor.js classifyGpu reads. No id, serial or address of any real device is here.
@@ -152,6 +157,9 @@ export const VIEWS = Object.freeze({
   'H-funnel-uhp': { sig: '22f', chart: 'uhp', kind: 'H', what: 'a funnel, the half-plane' },
   'H-colour-disc': { sig: '*238c', chart: 'disc', kind: 'H', what: 'a colour symmetry, the disc' },
   'H-colour-uhp': { sig: '*238c', chart: 'uhp', kind: 'H', what: 'a colour symmetry, the half-plane' },
+  // (pieces whose larger half-width is between 0.8 and 0.88: src/fluid-quality.js sizes a wide hyperbolic piece's grid at 0.88)
+  'H-wide-disc': { sig: '2222∞', chart: 'disc', kind: 'H', what: 'a wide piece (half-widths 0.72 and 0.82), the disc' },
+  'H-wide-uhp': { sig: '2*∞∞', chart: 'uhp', kind: 'H', what: 'a wide piece (half-widths 0.85 and 0.40), the half-plane' },
   'E-narrow': { sig: '2222', chart: 'plane', kind: 'E', what: 'a wallpaper, a narrow torus' },
   'E-wide': { sig: '*632', chart: 'plane', kind: 'E', what: 'a wallpaper, a wide torus' },
   'E-wide-4s2': { sig: '4*2', chart: 'plane', kind: 'E', what: 'a wallpaper, a wide torus with mirrors' },
@@ -199,7 +207,11 @@ export const MOTIONS = Object.freeze({
   'level-auto': [{ n: 8 }, { n: 20, v: 1300, dir: 0.3, hand: 'touch', do: { noteMotion: true } }, { n: 14 }, { n: 10, do: { noteRest: true } }, { n: 8 }],
   paint: [{ n: 8 }, { n: 22, each: { paint: [0.012, 0.007] }, hand: 'paint' }, { n: 14 }, { n: 4, do: { tap: [0.62, 0.4] } }, { n: 12 }],
   resize: [{ n: 10 }, { n: 12, do: { resize: 0.82 } }, { n: 12, do: { resize: 1 / 0.82 } }, { n: 8 }],
+  // (a named family's, not the pairs': the card loses every context in a drag, and gives them back in the next)
+  lost: [{ n: 8 }, { n: 14, v: 480, dir: 0.5, hand: 'mouse' }, { n: 10, v: 480, dir: 0.5, hand: 'mouse', do: { lose: true } }, { n: 16, v: 480, dir: 0.5, hand: 'mouse', do: { restore: true } }, { n: 12 }],
 });
+/** The motions of the pair schedule: all but those a named family plays alone. */
+const PAIR_MOTIONS = Object.keys(MOTIONS).filter((k) => k !== 'lost');
 
 // ---- the pair schedule -----------------------------------------------------------------------------------------------
 
@@ -210,7 +222,7 @@ export const PAIR_AXES = Object.freeze({
   device: Object.freeze(Object.keys(DEVICE_ROWS)),
   level: Object.freeze([0, 1, 2, 'auto']),
   view: Object.freeze(Object.keys(VIEWS)),
-  motion: Object.freeze(Object.keys(MOTIONS)),
+  motion: Object.freeze(PAIR_MOTIONS),
   print: Object.freeze(['jets', 'fluid', 'waves']),
   theme: Object.freeze(['dark', 'light']),
 });
@@ -441,6 +453,65 @@ function fluidCells() {
   for (const device of ['desk-desktop_high', 'phone-mobile_mid']) {
     for (const view of ['H-disc', 'S-globe']) add({ device, view, motion: 'drag', noWebGL2: true, ...(device === 'desk-desktop_high' && view === 'H-disc' ? { quick: true } : null) }, 'card: no WebGL2 at all');
   }
+
+  // a picture held at a zoom on each side of the windows' thresholds (1.25, 1.38, 1.48, 1.75, 2.0 and their
+  // neighbours in src/fluid-gl-render.js, fluid-hyp-zoom-gl.js, fluid-sphere-zoom-gl.js), standing and sliding slowly
+  first = true;
+  for (const zoom of [1.2, 1.3, 1.42, 1.55, 1.8, 2.2, 3.0]) {
+    for (const device of ['desk-desktop_high', 'tablet-tablet_high', 'phone-mobile_mid']) {
+      for (const view of ['H-disc', 'H-uhp', 'S-globe', 'E-wide', 'E-frieze-ring']) {
+        add({ device, view, motion: 'rest', zoom, ...(first ? { quick: true } : null) }, `zoom: held at ${zoom}`); first = false;
+        if (zoom === 1.3 || zoom === 2.2) add({ device, view, motion: 'drag-slow', zoom }, `zoom: held at ${zoom}, sliding`);
+      }
+    }
+  }
+  for (const device of ['desk-desktop_high', 'phone-mobile_mid']) for (const print of ['jets', 'fluid']) add({ device, view: 'S-globe', motion: 'paint', zoom: 3.0, print }, 'zoom: a brush on the globe, zoomed in');
+
+  // the sizes of a tablet's picture on the half-plane, with cusps and without: where its grids' pixels per texel and
+  // the low blur by area turn (src/fluid-gl-render.js: the cusp window's 1.95, the half-plane's 2.2 Mpx)
+  for (const device of ['tablet-tablet_high', 'tablet-mobile_mid']) {
+    for (const mpx of [0.8, 1.1, 1.4, 1.7, 2.0, 2.3, 2.45, 2.55, 2.8, 3.1]) {
+      const size = pictureOfArea(DEVICE_ROWS[device], mpx * 1e6);
+      add({ device, view: 'H-cusp-uhp', motion: 'rest', size }, `sweep: a tablet's half-plane with cusps at ${mpx} Mpx`);
+      for (const motion of ['drag', 'drag-slow', 'finger']) add({ device, view: 'H-uhp', motion, size }, `sweep: a tablet's half-plane at ${mpx} Mpx`);
+    }
+  }
+
+  // a lost context, and its return, on the views whose parts are made anew (zoom windows, cusps, the sphere's faces)
+  first = true;
+  for (const device of ['desk-desktop_high', 'tablet-tablet_high', 'phone-mobile_mid', 'phone-mobile_low']) {
+    for (const view of ['H-disc', 'H-cusp-uhp', 'S-globe', 'E-wide', 'E-rosette']) {
+      for (const print of ['jets', 'fluid']) { add({ device, view, motion: 'lost', print, ...(first ? { quick: true } : null) }, 'lost: every context lost in a drag, and restored'); first = false; }
+    }
+  }
+  return cells;
+}
+
+/**
+ * The Clocks and the Scrolls (src/clocks-view.js, engine `clocks`): every pair of five device rows (the census finds
+ * no question of the device in the view; the rows vary the form, the pixel ratio and the refresh), the views, six
+ * motions, the two prints and the theme.
+ */
+export const CLOCKS_AXES = Object.freeze({
+  device: Object.freeze(['desk-desktop_high', 'tablet-tablet_high', 'phone-mobile_mid', 'desk-1x', 'phone-120']),
+  view: Object.freeze(Object.keys(VIEWS)),
+  motion: Object.freeze(['rest', 'drag', 'finger', 'play1', 'play16', 'zoom']),
+  print: Object.freeze(['clocks', 'scrolls']),
+  theme: Object.freeze(['dark', 'light']),
+});
+export const allowClocks = () => true;
+
+function clocksCells() {
+  const cells = [];
+  const schedule = pairSchedule(CLOCKS_AXES, allowClocks);
+  // (the quick set: one cell of each device row, on a sphere, the ball, the half-plane, a wallpaper and a frieze)
+  const want = ['S-globe', 'E-riemann', 'H-uhp', 'E-wide', 'E-frieze-ring'];
+  const quickAt = new Set();
+  CLOCKS_AXES.device.forEach((device, i) => {
+    const at = schedule.findIndex((r) => r.device === device && r.view === want[i] && r.motion !== 'rest');
+    quickAt.add(at >= 0 ? at : schedule.findIndex((r) => r.device === device));
+  });
+  schedule.forEach((r, i) => cells.push({ engine: 'clocks', level: 0, ...r, ...(quickAt.has(i) ? { quick: true } : null), why: 'clocks pairs: every pair of device row, view, motion, print and theme' }));
   return cells;
 }
 
@@ -449,7 +520,7 @@ let CELLS = null;
 export function allCells() {
   if (CELLS) return CELLS;
   const seen = new Map();
-  for (const c of [...fluidCells()]) {
+  for (const c of [...fluidCells(), ...clocksCells()]) {
     const r = { ...c, id: idOf(c) };
     if (!seen.has(r.id)) seen.set(r.id, r);
   }

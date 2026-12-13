@@ -20,10 +20,15 @@
 //
 // Exit: 0 the same (or done), 1 they differ, 2 it could not run (a cell threw, a tree could not be had).
 //
-// The cells are tools/lib/tape-cells.mjs, the stand-in tools/lib/gl-tape.mjs and tape-page.mjs, the players
-// tools/lib/tape-play.mjs. Under --base and --root the cells, the stand-in and the players are always this tree's:
+// The engines: `fluid` (the Fluid, the Jets and the Ripples through src/fluid-loop.js, with the page's disc and
+// governor) and `clocks` (the Clocks and the Scrolls through src/clocks-view.js). The cells are
+// tools/lib/tape-cells.mjs, the stand-in tools/lib/gl-tape.mjs and tape-page.mjs, the players tools/lib/tape-play.mjs
+// and tape-play-clocks.mjs. Under --base and --root the cells, the stand-in and the players are always this tree's:
 // only src/ is the other's. What a tape is not, and what must not be claimed from it, is said at the head of
-// gl-tape.mjs: no card, no compile, no pixel, no lost context.
+// gl-tape.mjs: no card, no compile, no pixel; a lost context only as the script loses it.
+//
+// A lane's proof, in one line: with its change in the working tree, `node tools/plan-tape.mjs --base <the commit it
+// started from> --jobs 8` on the M5 (one process on the mini); exit 0 is the same tape in every cell.
 
 import fs from 'node:fs';
 import os from 'node:os';

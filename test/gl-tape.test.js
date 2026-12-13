@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { fnum, inum, describeFloats, describeData, enumName, createTape, createTapeGL, digestOfLines, diffTapes, readShaderInterface } from '../tools/lib/gl-tape.mjs';
-import { DEVICE_ROWS, PAIR_AXES, allowPair, allCells, pickCells, resolveCell } from '../tools/lib/tape-cells.mjs';
+import { DEVICE_ROWS, PAIR_AXES, allowPair, CLOCKS_AXES, allowClocks, allCells, pickCells, resolveCell } from '../tools/lib/tape-cells.mjs';
 import { playAll } from '../tools/plan-tape.mjs';
 import { classifyGpu } from '../src/governor.js';
 
@@ -125,16 +125,16 @@ test('every device row the page can give is what the page\'s classifier says of 
  * The pair check, written here apart from tape-cells.mjs: the legal rows of the product (what allowPair lets stand),
  * projected onto every two columns, against the pairs the schedule's cells hold. Gives the pairs left out.
  */
-function missingPairs(rows) {
-  const names = Object.keys(PAIR_AXES);
+function missingPairs(rows, AXES = PAIR_AXES, allow = allowPair) {
+  const names = Object.keys(AXES);
   const key = (a, x, b, y) => `${a}:${x}/${b}:${y}`;
   const valid = new Set();
   const idx = new Array(names.length).fill(0), row = {};
   for (;;) {
-    for (let i = 0; i < names.length; i++) row[names[i]] = PAIR_AXES[names[i]][idx[i]];
-    if (allowPair(row)) for (let a = 0; a < names.length; a++) for (let b = a + 1; b < names.length; b++) valid.add(key(names[a], row[names[a]], names[b], row[names[b]]));
+    for (let i = 0; i < names.length; i++) row[names[i]] = AXES[names[i]][idx[i]];
+    if (allow(row)) for (let a = 0; a < names.length; a++) for (let b = a + 1; b < names.length; b++) valid.add(key(names[a], row[names[a]], names[b], row[names[b]]));
     let i = names.length - 1;
-    while (i >= 0 && ++idx[i] === PAIR_AXES[names[i]].length) { idx[i] = 0; i--; }
+    while (i >= 0 && ++idx[i] === AXES[names[i]].length) { idx[i] = 0; i--; }
     if (i < 0) break;
   }
   const held = new Set();
@@ -160,6 +160,15 @@ test('the pair schedule holds every valid pair of its six inputs, and the check 
   }
 });
 
+test('the Clocks\' pair schedule holds every valid pair of its five inputs', () => {
+  const rows = allCells().filter((c) => c.engine === 'clocks' && c.why.startsWith('clocks pairs:'));
+  assert.ok(rows.length >= CLOCKS_AXES.view.length * CLOCKS_AXES.motion.length);
+  const { valid, missing } = missingPairs(rows, CLOCKS_AXES, allowClocks);
+  assert.ok(valid.size > 500, `${valid.size} valid pairs`);
+  assert.deepEqual(missing, []);
+  assert.ok(missingPairs(rows.slice(1), CLOCKS_AXES, allowClocks).missing.length > 0 || missingPairs(rows.slice(0, -1), CLOCKS_AXES, allowClocks).missing.length > 0);
+});
+
 test('the quick set and every cell resolve; ids are unique', () => {
   const cells = allCells();
   assert.equal(new Set(cells.map((c) => c.id)).size, cells.length);
@@ -168,14 +177,15 @@ test('the quick set and every cell resolve; ids are unique', () => {
   assert.ok(quick.length >= 30 && quick.length <= 60, `${quick.length} quick cells`);
 });
 
-test('three cells play twice to the same tape, each in a thread of its own', async () => {
+test('four cells (three of the Fluid and the Jets, one of the Clocks) play twice to the same tape, each in a thread of its own', async () => {
   const cells = [
     { engine: 'fluid', device: 'tablet-tablet_high', level: 1, view: 'H-funnel-uhp', motion: 'finger', print: 'jets', theme: 'dark' },
     { engine: 'fluid', device: 'desk-desktop_high', level: 0, view: 'E-wide', motion: 'zoom', print: 'fluid', theme: 'light' },
     { engine: 'fluid', device: 'phone-mobile_mid', level: 'auto', view: 'S-globe', motion: 'play16', print: 'jets', theme: 'dark' },
+    { engine: 'clocks', device: 'tablet-tablet_high', level: 0, view: 'E-riemann', motion: 'drag', print: 'scrolls', theme: 'light' },
   ].map((c) => ({ ...c, id: resolveCell(c).id }));
-  const one = await playAll(cells, { root: ROOT, jobs: 3 });
-  const two = await playAll(cells, { root: ROOT, jobs: 3 });
+  const one = await playAll(cells, { root: ROOT, jobs: 4 });
+  const two = await playAll(cells, { root: ROOT, jobs: 4 });
   for (const c of cells) {
     const x = one.get(c.id), y = two.get(c.id);
     assert.ok(x.ok, `${c.id}: ${x.error}`);

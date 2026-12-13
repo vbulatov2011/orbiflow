@@ -18,6 +18,7 @@ import { pathToFileURL } from 'node:url';
 import { createTape, fnum } from './gl-tape.mjs';
 import { installPage } from './tape-page.mjs';
 import { resolveCell } from './tape-cells.mjs';
+import { playClocks } from './tape-play-clocks.mjs';
 
 const ISSUE = (msg) => { throw new Error('tape-play: ' + msg); };
 
@@ -121,13 +122,42 @@ function* beatsOf(script, hz) {
   }
 }
 
+// ---- a surface on the page's disc ------------------------------------------------------------------------------------
+
+/**
+ * A surface is loaded onto the page's disc as src/page.js load() sets it up: the chart (a frieze's, a rosette's or a
+ * wallpaper's own list), the default views of the ball and of log-polar, the rosette's whole or its cover, the cell's
+ * scale, the zoom. Gives what the players read back.
+ */
+function loadSurface(m, view, disc, c, { chartMod, euc, eucChart }) {
+  const isRosette = m.kind === 'E' && !!m.st && !!m.st.rosette, isFrieze = m.kind === 'E' && !!m.st && !!m.st.frieze;
+  const sub = m.kind === 'E' ? (eucChart.euclidSubtype(m) || 'wallpaper') : null;
+  const chart = m.kind === 'E' ? eucChart.normEuclidChart(view.chart, sub) : view.chart;
+  if (chart !== view.chart) ISSUE(`the chart ${view.chart} is not one of a ${sub}'s`);
+  const riemannView = m.kind === 'E' ? eucChart.defaultRiemannView(sub) : null, lpPanY = 0;
+  const uhpAngle = m.kind === 'H' ? chartMod.defaultUhpAngle(m) : 0;
+  if (m.kind === 'E') { disc.setEuclidSubtype(sub); disc.setRiemannView(riemannView); disc.setLpPanY(lpPanY); }
+  disc.kind = m.kind;
+  const opensWhole = isRosette && euc.rosetteWhole(m.st.rosette);
+  disc.setWhole(opensWhole ? euc.ROSETTE_WHOLE : 0);
+  disc.setCover(isRosette && !opensWhole ? euc.ROSETTE_VIEW : 0);
+  let cellScale = 1;
+  if (m.kind === 'E' && m.euclid && !isRosette && !isFrieze) { const em = euc.modelOfEuclid(m.st); if (em && em.det > 4.01) cellScale = 2 / Math.sqrt(em.det); }
+  disc.setCellScale(cellScale);
+  disc.setChart(chart, uhpAngle);
+  if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
+  const zoom = Number.isFinite(c.zoom) && c.zoom > 0 ? c.zoom : 1;
+  disc.setZoom(zoom);
+  return { isRosette, isFrieze, sub, chart, riemannView, lpPanY, uhpAngle, zoom, cellScale };
+}
+
 // ---- the Fluid and the Jets ------------------------------------------------------------------------------------------
 
 async function playFluid(c, { page, tape, src }) {
   const dev = c.dev, view = c.viewSpec;
-  const [modelMod, hyp, chartMod, euc, eucChart, motionMod, psuMod, govMod, loopMod, discMod, tcStore, domainMod] = await Promise.all([
+  const [modelMod, hyp, chartMod, euc, eucChart, motionMod, psuMod, govMod, loopMod, discMod, tcStore, domainMod, sphereMod] = await Promise.all([
     src('model.js'), src('hyp.js'), src('chart.js'), src('euclidean.js'), src('euclid-chart.js'), src('vendor/motion/motion-60hz.js'),
-    src('vendor/psu.js'), src('governor.js'), src('fluid-loop.js'), src('disc.js'), src('tc-store.js'), src('fluid-domain.js'),
+    src('vendor/psu.js'), src('governor.js'), src('fluid-loop.js'), src('disc.js'), src('tc-store.js'), src('fluid-domain.js'), src('sphere.js'),
   ]);
   const { makeModel, parseSignature, shift, pan, cutsOf, setLen } = modelMod;
   const m = makeModel(parseSignature(view.sig));
@@ -141,24 +171,9 @@ async function playFluid(c, { page, tape, src }) {
   const chainGl = page.contexts[0] || null;
 
   // a surface is loaded: src/page.js load()
-  const isRosette = m.kind === 'E' && !!m.st && !!m.st.rosette, isFrieze = m.kind === 'E' && !!m.st && !!m.st.frieze;
-  const sub = m.kind === 'E' ? (eucChart.euclidSubtype(m) || 'wallpaper') : null;
-  const chart = m.kind === 'E' ? eucChart.normEuclidChart(view.chart, sub) : view.chart;
-  if (chart !== view.chart) ISSUE(`the chart ${view.chart} is not one of a ${sub}'s`);
-  let riemannView = m.kind === 'E' ? eucChart.defaultRiemannView(sub) : null, lpPanY = 0;
-  const uhpAngle = m.kind === 'H' ? chartMod.defaultUhpAngle(m) : 0;
-  if (m.kind === 'E') { disc.setEuclidSubtype(sub); disc.setRiemannView(riemannView); disc.setLpPanY(lpPanY); }
-  disc.kind = m.kind;
-  const opensWhole = isRosette && euc.rosetteWhole(m.st.rosette);
-  disc.setWhole(opensWhole ? euc.ROSETTE_WHOLE : 0);
-  disc.setCover(isRosette && !opensWhole ? euc.ROSETTE_VIEW : 0);
-  let cellScale = 1;
-  if (m.kind === 'E' && m.euclid && !isRosette && !isFrieze) { const em = euc.modelOfEuclid(m.st); if (em && em.det > 4.01) cellScale = 2 / Math.sqrt(em.det); }
-  disc.setCellScale(cellScale);
-  disc.setChart(chart, uhpAngle);
-  if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
-  let zoom = Number.isFinite(c.zoom) && c.zoom > 0 ? c.zoom : 1;
-  disc.setZoom(zoom);
+  const surf = loadSurface(m, view, disc, c, { chartMod, euc, eucChart });
+  const { isFrieze, chart, uhpAngle } = surf;
+  let { riemannView, lpPanY, zoom } = surf;
 
   // the loop of the Fluid and the Jets, as src/page.js makes it
   const slack = [];
@@ -221,6 +236,17 @@ async function playFluid(c, { page, tape, src }) {
       if (d.tierUp) { const want = Math.max(0, Math.min(2, governor.tier + d.tierUp)); page.mark(`the level is set to ${want}`); governor.setTier(want); }
       if (d.noteMotion) { const went = governor.noteMotion(page.clock.now(), { workloadKey: `${view.sig}|${chart}|${printKind}`, hardMotion: true, isFluid: true }); page.mark(`the governor is told of a hard motion: ${went ? 'it moved to ' + governor.tier : 'it stays at ' + governor.tier}`); }
       if (d.noteRest) { const went = governor.noteRest(page.clock.now(), { force: true }); page.mark(`the governor is told of a rest: ${went ? 'it moved to ' + governor.tier : 'it stays at ' + governor.tier}`); }
+      if (d.lose) {
+        // (a reset of the card: every context of the page is lost, then each canvas hears of it, as a browser tells it)
+        for (const gl of page.contexts) if (!gl.__tape.isLost()) gl.__tape.lose();
+        for (const gl of page.contexts) if (gl.canvas && gl.canvas.dispatchEvent) gl.canvas.dispatchEvent({ type: 'webglcontextlost', statusMessage: '', preventDefault() {} });
+        page.mark('the contexts are lost');
+      }
+      if (d.restore) {
+        for (const gl of page.contexts) if (gl.__tape.isLost()) gl.__tape.restore();
+        for (const gl of page.contexts) if (gl.canvas && gl.canvas.dispatchEvent) gl.canvas.dispatchEvent({ type: 'webglcontextrestored' });
+        page.mark('the contexts are restored');
+      }
       if (d.resize) { picW = Math.round(picW * d.resize); picH = Math.round(picH * d.resize); page.setPicture([picW, picH]); disc.invalidateSize(); fluid.invalidateSize(); fluid.markDirty(); page.mark(`the picture is ${picW}x${picH}`); }
       if (d.tap) {
         const x = d.tap[0] * picW, y = d.tap[1] * picH, at = disc.toPoint(x, y);
@@ -255,8 +281,15 @@ async function playFluid(c, { page, tape, src }) {
           fm.deltaE = motionMod.eMul([1, 0, dx, dy], fm.deltaE);
         }
       } else if (m.kind === 'S') {
-        const ang = Math.min(0.9, px / R);
-        pan(m, [0, 0], [Math.sin(ang) * Math.cos(a), Math.sin(ang) * Math.sin(a)]);
+        if (chart === 'peirce') {
+          // (page.js movePattern: under Peirce's square a drag pans the square, in its own units, G.S pixels each)
+          const Gs = disc.sphereGeom ? disc.sphereGeom() : null, unit = Gs && Gs.S > 0 ? Gs.S : R;
+          sphereMod.panPeirce(m.st, (px * Math.cos(a)) / unit, (px * Math.sin(a)) / unit);
+          disc.setPeircePan(m.st.peircePan);
+        } else {
+          const ang = Math.min(0.9, px / R);
+          pan(m, [0, 0], [Math.sin(ang) * Math.cos(a), Math.sin(ang) * Math.sin(a)]);
+        }
       }
       moved++;
     }
@@ -306,4 +339,12 @@ async function playFluid(c, { page, tape, src }) {
   };
 }
 
-const PLAYERS = { fluid: playFluid };
+// ---- the Clocks and the Scrolls ---------------------------------------------------------------------------------------
+
+async function playClocksCell(c, ctx) {
+  const [chartMod, euc, eucChart] = await Promise.all([ctx.src('chart.js'), ctx.src('euclidean.js'), ctx.src('euclid-chart.js')]);
+  const setupView = async (m, view, disc, cell) => { const s = loadSurface(m, view, disc, cell, { chartMod, euc, eucChart }); return { chart: s.chart, zoom: s.zoom }; };
+  return playClocks(c, { ...ctx, setupView, beatsOf, fnum });
+}
+
+const PLAYERS = { fluid: playFluid, clocks: playClocksCell };
