@@ -152,6 +152,8 @@ export function installPageApi(deps) {
       if (what === 'items') return JSON.parse(JSON.stringify(ui.items()));
       if (what === 'folded') return JSON.parse(JSON.stringify(ui.folded().map((f) => ({ ...f, of: undefined }))));
       if (what === 'save') { ui.saveNow(); return true; }
+      // ('tiles': which way the strokes are laid, 'auto', or 'on' and 'off' for a check: draw-view.js, setTiles)
+      if (what === 'tiles') return deps.drawView ? deps.drawView.setTiles(String(arg)) : 'off';
       return null;
     },
     // (the card itself: `tcCard('time')`, `tcCard('color')` open it at that tab, `tcCard(false)` closes it)

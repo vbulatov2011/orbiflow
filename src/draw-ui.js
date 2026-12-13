@@ -15,6 +15,12 @@
 // clear. An ink of the first group is one of the colours of "Time + Color": a copy of another kind shows it as the
 // colour the assignment carries it to. An ink of the second group is the same in every copy.
 //
+// On a phone held upright the bar stands under the page's own keys, which keep their place, and is two rows: the
+// tools and what undoes them, then what the moving things say, and Solve. How wide and how opaque, and the counts
+// of the tool, stand behind a key there; the inks have a row of their own between the two where the page then
+// still fits its window, and stand behind a key where it does not (the Pixel 10 in Spacesheep's frame, 721 px tall:
+// as it was, four rows between the picture and the page's keys, those keys were below the window's foot).
+//
 // The hand: one finger draws and two move the picture, as where the Fluid is painted (pattern-gestures.js); a
 // pencil and a mouse draw. A wheel is stood by a press at its middle and a drag to its rim; a cannon by a press
 // where it stands and a drag along its aim, a quarter as far as a ball is to fly; a pulse by a press and a drag to
@@ -32,6 +38,7 @@ import {
 } from './draw-model.js';
 import { DRAW_PERIOD, solveCannon, closeWheel, gapsOf, restand, closesSomewhere } from './draw-motion.js';
 import { inkCss } from './draw-view.js';
+import { wheelSlide } from './wheel-slide.js';
 
 export const DRAW_STORE = 'orbiflow.draw.1.';
 export const DRAW_TOOL_STORE = 'orbiflow.draw.tool';
@@ -81,6 +88,7 @@ export const gapText = (g) => (!(g > 0) ? '0' : g >= 0.095 ? g.toFixed(2) : g >=
  */
 export function createDrawUi(deps) {
   const doc = deps.doc || (typeof document !== 'undefined' ? document : null), bar = deps.bar, view = deps.view;
+  const win = deps.win || (doc && doc.defaultView) || null;
   const none = {
     isPainting: () => false, onPaintStart() {}, onPaintMove() {}, onPaintEnd() {}, sync() {}, itemsFor: () => ({ items: [], rev: '' }), picked: () => null,
     onSet() {}, state: () => ({ on: false }), setTool() {}, setInk() {}, set() {}, solve: () => Promise.resolve(null), undo() {}, redo() {}, clear() {},
@@ -137,7 +145,11 @@ export function createDrawUi(deps) {
     let dr = drawings.get(curSig) || null;
     if (dr && dr.kind !== curKind) dr = null;
     if (!dr) dr = load(curSig, curKind);
-    if (!dr) dr = starterDrawing(fr.kind, fr.set.q || fr.set.p0, fr.set.room || 1);
+    if (!dr) {
+      // (where the picture shows it: the view says, which knows the picture)
+      const at = fr.start ? fr.start() : { c: fr.set.q || fr.set.p0, r: fr.set.room || 1 };
+      dr = starterDrawing(fr.kind, at.c, at.r);
+    }
     dr.kind = curKind;
     drawings.set(curSig, dr);
     cur = dr; pickedId = null; stroke = null; stand = null;
@@ -185,9 +197,64 @@ export function createDrawUi(deps) {
   const solveKey = el(doc, 'button', { class: 'draw-solve', type: 'button' }, 'Solve');
   rowActs.append(undoKey, redoKey, clearKey);
   rowState.append(chip, solveKey);
+  // (the two keys of a narrow window: the ink that is up, and the pen's point as wide and as opaque as it is; behind
+  // them the inks, and the sizes with the counts. In a wide window neither key is shown and all of it stands open)
+  const more = el(doc, 'div', { class: 'draw-more' });
+  more.append(rowSize, rowOpts);
+  const rowPops = el(doc, 'div', { class: 'draw-row draw-pops' });
+  const inkKey = el(doc, 'button', { class: 'draw-key draw-pop-key draw-ink-key', type: 'button', 'aria-label': 'Color', title: 'Color', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, '<span class="draw-ink-now" aria-hidden="true"></span>');
+  const moreKey = el(doc, 'button', { class: 'draw-key draw-pop-key draw-more-key', type: 'button', 'aria-label': 'Width, opacity and counts', title: 'Width, opacity and counts', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, '<span class="draw-dot" aria-hidden="true"></span>');
+  const inkNow = inkKey.firstChild, moreDot = moreKey.firstChild;
+  rowPops.append(inkKey, moreKey);
   // (the tools and what undoes them first: on a phone they are one row; then the inks, the sizes, the counts of the
   // tool that is up, and what the moving things say of themselves)
-  bar.append(rowTools, rowActs, rowInks, rowSize, rowOpts, rowState);
+  bar.append(rowTools, rowActs, rowInks, more, rowPops, rowState);
+  // (two fingers on a trackpad slide either slider, as they slide every slider of the page: wheel-slide.js)
+  wheelSlide(sizeIn, { over: sizeIn });
+  wheelSlide(alphaIn, { over: alphaIn });
+
+  /** What stands open behind one of the two keys: '' | 'inks' | 'more'. */
+  let pop = '';
+  function setPop(p) {
+    pop = p || '';
+    if (pop) bar.dataset.pop = pop; else delete bar.dataset.pop;
+    inkKey.setAttribute('aria-expanded', String(pop === 'inks'));
+    moreKey.setAttribute('aria-expanded', String(pop === 'more'));
+  }
+  inkKey.addEventListener('click', () => setPop(pop === 'inks' ? '' : 'inks'));
+  moreKey.addEventListener('click', () => setPop(pop === 'more' ? '' : 'more'));
+  // (a press anywhere else shuts it; on the picture that press is the first point of a line as well)
+  if (doc.addEventListener) {
+    doc.addEventListener('pointerdown', (ev) => {
+      const t = ev.target;
+      if (pop && !(t && t.closest && t.closest('.draw-more, .draw-inks, .draw-pop-key'))) setPop('');
+    }, true);
+  }
+  /**
+   * In a narrow window: whether the inks have their row, or stand behind their key. They have it where the page is
+   * then no taller than its window; the page is asked, so that a frame round it, or a bar of the browser's, counts.
+   */
+  const narrow = win && win.matchMedia ? win.matchMedia('(max-width: 639px)') : null;
+  function fit() {
+    if (!narrow || !narrow.matches || bar.hidden) {
+      if (bar.dataset.fit) delete bar.dataset.fit;
+      if (pop) setPop('');
+      return;
+    }
+    bar.dataset.fit = 'roomy';
+    const root = doc.documentElement;
+    // (where the bar lies on the picture, as it does with the picture alone on the screen, it takes no room of the
+    // page's and would only hide more of the picture: the inks stay behind their key)
+    const onPicture = win.getComputedStyle ? win.getComputedStyle(bar).position === 'fixed' : false;
+    if (onPicture || (root && root.scrollHeight > win.innerHeight + 1)) bar.dataset.fit = 'tight';
+    if (pop === 'inks' && bar.dataset.fit !== 'tight') setPop('');
+  }
+  if (win && win.addEventListener) win.addEventListener('resize', () => { if (isOn()) fit(); });
+  // (a page that is put away or left before the store's 400 ms are over keeps its last line too: on a phone the
+  // browser may not bring the page back)
+  const keepOnLeave = () => { if (saveTimer) saveNow(); };
+  if (win && win.addEventListener) win.addEventListener('pagehide', keepOnLeave);
+  if (doc.addEventListener) doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'hidden') keepOnLeave(); });
 
   /** A count with a key either side: { root, say() }. */
   function stepper(label, lo, hi, step, get, put, show = (v) => String(v)) {
@@ -227,7 +294,7 @@ export function createDrawUi(deps) {
     const add = (ink, label) => {
       const b = el(doc, 'button', { class: 'draw-ink', type: 'button', role: 'radio', 'data-ink': ink, 'aria-checked': String(chosen.ink === ink), 'aria-label': label, title: label });
       b.style.setProperty('--draw-ink', inkCss(ink, tc, 0, dark));
-      b.addEventListener('click', () => setInk(ink));
+      b.addEventListener('click', () => { setInk(ink); if (pop === 'inks') setPop(''); });
       rowInks.appendChild(b);
     };
     // (with colours in "Time + Color", as many inks as it has; else the eight of the page's palette)
@@ -258,15 +325,23 @@ export function createDrawUi(deps) {
       else { delete ownLab.dataset.on; ownLab.style.removeProperty('--draw-ink'); }
     }
     const tc = curSet && curSet.on ? curSet.tc : null, dark = deps.dark ? !!deps.dark() : true;
-    sizeDot.style.setProperty('--draw-ink', inkCss(chosen.ink, tc, 0, dark));
-    sizeDot.style.setProperty('--draw-d', `${clamp(chosen.sizePx, 2, 22)}px`);
-    sizeDot.style.opacity = String(chosen.alpha);
+    for (const dot of [sizeDot, moreDot]) {
+      dot.style.setProperty('--draw-ink', inkCss(chosen.ink, tc, 0, dark));
+      dot.style.setProperty('--draw-d', `${clamp(chosen.sizePx, 2, 22)}px`);
+      dot.style.opacity = String(chosen.alpha);
+    }
+    inkNow.style.setProperty('--draw-ink', inkCss(chosen.ink, tc, 0, dark));
+    inkKey.hidden = rowInks.hidden;
+    moreKey.hidden = rowSize.hidden && rowOpts.hidden;
+    rowPops.hidden = inkKey.hidden && moreKey.hidden;
+    if ((pop === 'inks' && inkKey.hidden) || (pop === 'more' && moreKey.hidden)) setPop('');
     undoKey.disabled = !cur || !canUndo(cur) || !!solving;
     redoKey.disabled = !cur || !canRedo(cur) || !!solving;
     clearKey.disabled = !cur || !cur.items.length || !!solving;
     bar.dataset.tool = chosen.tool;
     if (deps.stage) { if (isOn()) deps.stage.dataset.drawTool = chosen.tool; else delete deps.stage.dataset.drawTool; }
     sayState();
+    fit();
   }
   /** The bar brought up to date after the frame that found it out of date (the view asks in the middle of a frame). */
   function barSoon() {
@@ -304,6 +379,7 @@ export function createDrawUi(deps) {
   function setTool(t) {
     if (!DRAW_TOOLS.includes(t)) return;
     endStroke(false); stand = null; view.setLive(null);
+    if (pop) setPop('');
     chosen.tool = t; keepChosen();
     const it = pickedItem();
     if (it && it.type !== typeOfTool(t)) pickedId = null;
@@ -522,6 +598,8 @@ export function createDrawUi(deps) {
   // ---- keys -------------------------------------------------------------------------------------------------
   function onKey(ev) {
     if (!isOn()) return;
+    // (Escape shuts what stands open behind a key of the bar, and does nothing else that time)
+    if (ev.key === 'Escape' && pop) { setPop(''); ev.preventDefault(); ev.stopPropagation(); return; }
     const t = ev.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && (ev.key === 'z' || ev.key === 'Z')) { ev.preventDefault(); if (ev.shiftKey) doRedo(); else doUndo(); }
@@ -542,7 +620,7 @@ export function createDrawUi(deps) {
     sync: () => {
       const on = isOn();
       bar.hidden = !on;
-      if (!on) { endStroke(false); stand = null; view.setLive(null); saveNow(); if (deps.stage) delete deps.stage.dataset.drawTool; return; }
+      if (!on) { endStroke(false); stand = null; view.setLive(null); saveNow(); if (pop) setPop(''); if (deps.stage) delete deps.stage.dataset.drawTool; return; }
       frame(); inkRow(); syncBar();
     },
     /** The view has a new piece (another surface, another shape, another assignment). */
@@ -561,7 +639,7 @@ export function createDrawUi(deps) {
         items: cur ? cur.items.length : 0, strokes: n('stroke'), wheels: n('wheel'), cannons: n('cannon'), pulses: n('pulse'), starter: !!(cur && cur.starter),
         canUndo: !!(cur && canUndo(cur)), canRedo: !!(cur && canRedo(cur)), loop: !!(s && s.loop), solving: !!solving,
         gap: s ? s.g.worst : 0, open: s ? s.open : 0, closed: s ? s.closed : 0, seams: s ? s.seams : 0, never: s ? s.never : 0,
-        chip: chip.textContent, solveShown: !solveKey.hidden,
+        chip: chip.textContent, solveShown: !solveKey.hidden, fit: bar.dataset.fit || '', pop,
       };
     },
     /** For a check: the drawing's things as they are kept, and as the piece has them. */

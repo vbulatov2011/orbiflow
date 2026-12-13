@@ -2004,7 +2004,7 @@ const clocksView = createClocksView({
 // drawing at each frame, and the hand asks the view for the piece: each is handed the other through these closures.)
 const drawStore = (() => { try { const s = window.localStorage; s.getItem('orbiflow.draw.tool'); return s; } catch { return null; } })();
 const drawView = createDrawView({
-  isShown: shown2, getMotionRate: () => motionPacer.getConfig().rate,
+  isShown: shown2, pictureDue,
   paneAnimating: () => disc.moving() || !!glide || !!playCtrl.getPlay(),
   canvas: $('drawing'), getModel: () => m, getBase: scrollBase, getPlan: clocksPlan, getDisc: () => disc,
   rawToPiece: picToPieceRaw, foldedToPiece: scrollToPiece,

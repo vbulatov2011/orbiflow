@@ -19,7 +19,9 @@
 //   a time       with a time offset in "Time + Color" the print loops; Solve leaves no seam and no open cannon
 //   Play         the page carries the picture along a generator: the drawing goes through a shutter where the chart
 //                has one, and the page's meters count no ghost and no pop
-//   reload       (the first chart) the drawing is there again
+//   an address   (the first chart) an address opened in the tab that is open: the drawing is there, and the view it
+//                set, with nothing moving, is no travel to the meter: the next chart's Play counts no ghost for it
+//   reload       (the first chart) the page loaded again: the drawing is there again
 // A line for each chart, and at the end how many failed. --quick leaves out Play and the time.
 import fs from 'node:fs';
 import http from 'node:http';
@@ -179,11 +181,20 @@ try {
       }
       if (shots) { await frames(6); await page.screenshot({ path: path.join(shots, `${sig}-${chart}.png`.replace(/\*/g, 's')) }); }
       if (first) {
-        // the drawing is there again after a reload
         first = false;
         const before = (await st()).items;
         await act('save');
+        // An address opened in the tab that is open. The page is not loaded again (only what follows the # is
+        // new), and the address sets the view while nothing moves: until Sun 13 Dec 2026 the page's ghost meter
+        // charged that view, whole, to the first picture of the next Play (LESSONS.md), which the next chart's Play
+        // here would count.
         await open(`k=${encodeURIComponent(sig)}&print=draw&marks=0&chart=${chart}`);
+        const same = await st();
+        want(same.items === before && before > 0, `an address opened in the tab: ${before} things before, ${same.items} after`);
+        // The page loaded again: the drawing is what the browser kept.
+        await page.reload({ waitUntil: 'load' });
+        await page.waitForFunction(() => window.orbiflow && window.orbiflow.state && window.orbiflow.state().sig !== undefined && window.orbiflow.draw().on, null, { timeout: 60000 });
+        await page.waitForTimeout(700);
         const after = await st();
         want(after.items === before && before > 0, `reload: ${before} things before, ${after.items} after`);
       }

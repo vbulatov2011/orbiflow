@@ -439,14 +439,48 @@ html.no-topline .fps-row { display: none; }
 .draw-chip { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .draw-solve { flex: none; height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 650; font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .draw-solve:disabled { opacity: 0.5; cursor: default; }
+/* A wide window has all of the bar open: the sizes and the counts are rows of it, and the two keys that stand for them
+   and for the inks in a narrow window are not shown. */
+.draw-more { display: contents; }
+.draw-pops { display: none; }
+.draw-ink-now { display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--draw-ink, #888); box-shadow: inset 0 0 0 1px rgba(128,128,128,0.6); }
+.draw-pop-key[aria-expanded="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* A narrow window (a phone held upright): the bar is under the page's own keys, in two rows. The sizes and the counts
+   open over the bar from their key; so do the inks where a row of them would make the page taller than its window
+   (data-fit, set by draw-ui.js). Over the page's keys while open (.win-foot is at 12). */
+@media (max-width: 639px) {
+  .draw-bar { position: relative; }
+  .draw-pops:not([hidden]) { display: flex; gap: 4px; }
+  .draw-more, .draw-bar[data-fit="tight"] .draw-inks { display: none; position: absolute; left: 6px; right: 6px; bottom: calc(100% + 6px); z-index: 13; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.28); }
+  .draw-bar[data-pop="more"] .draw-more, .draw-bar[data-fit="tight"][data-pop="inks"] .draw-inks:not([hidden]) { display: flex; }
+  .draw-bar:not([data-fit="tight"]) .draw-ink-key { display: none; }
+  .draw-more .draw-sizes { flex: 1 1 100%; }
+  /* (the inks behind their key: as large as a finger wants them, the colours of "Time + Color" in a row and the three
+     that every copy shows alike, with any other colour, in the row under it) */
+  .draw-bar[data-fit="tight"] .draw-inks { gap: 8px; }
+  .draw-bar[data-fit="tight"] .draw-inks .draw-ink, .draw-bar[data-fit="tight"] .draw-inks .draw-own { width: 34px; height: 34px; }
+  .draw-bar[data-fit="tight"] .draw-inks .draw-own::before { inset: 9px; }
+  .draw-bar[data-fit="tight"] .draw-inks .draw-gap { flex: 0 0 100%; width: auto; height: 0; margin: 0; background: none; }
+  .draw-pop-key { box-shadow: inset 0 0 0 1px var(--hairline); }
+}
 @media (pointer: coarse) {
   .draw-key { width: 40px; height: 40px; }
-  .draw-ink, .draw-own { width: 28px; height: 28px; }
+  /* (an ink under a finger is as large as in the sheet of a narrow window) */
+  .draw-ink, .draw-own { width: 34px; height: 34px; }
+  .draw-own::before { inset: 9px; }
   .draw-range { height: 40px; }
   .draw-step-key { width: 34px; height: 38px; }
   .draw-step-val { font-size: 14px; }
   .draw-state { min-height: 38px; }
   .draw-solve { height: 38px; }
+}
+/* (a phone's row is too short for twelve inks a finger can tell apart: the colours of "Time + Color" in one row, the
+   three that every copy shows alike and the colour of his own in the next, as in the sheet) */
+@media (max-width: 639px) and (pointer: coarse) {
+  .draw-inks .draw-gap { flex: 0 0 100%; width: auto; height: 0; margin: 0; background: none; }
+  /* (and on a phone an ink is as large as a tool: eight of them are a row of the bar, and of the sheet) */
+  .draw-ink, .draw-own, .draw-bar[data-fit="tight"] .draw-inks .draw-ink, .draw-bar[data-fit="tight"] .draw-inks .draw-own { width: 40px; height: 40px; }
+  .draw-own::before, .draw-bar[data-fit="tight"] .draw-inks .draw-own::before { inset: 11px; }
 }
 /* (the pointer over the picture says what a press will do: a cross where it draws, the hand where it moves) */
 .stage-disc[data-print="draw"]:not([data-draw-tool="hand"]) > #c2, .stage-disc[data-print="draw"]:not([data-draw-tool="hand"]) > #c2:active { cursor: crosshair; }
@@ -532,6 +566,7 @@ html.full[data-full-seen="1"] .slot-main .full-exit, html.full .slot-main .full-
 html.full .win { position: static; }
 /* (Draw's bar stays with the picture when the picture is alone: without it a mouse could not move what it draws on) */
 html.full .draw-bar { position: fixed; left: max(8px, env(safe-area-inset-left, 0px)); bottom: calc(8px + max(var(--host-foot, 0px), env(safe-area-inset-bottom, 0px))); z-index: 91; width: min(412px, calc(100vw - 16px)); margin: 0; border: 1px solid var(--hairline); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+@media (pointer: coarse) { html.full .draw-bar { width: min(486px, calc(100vw - 16px)); } }
 html.full .fps-row { z-index: 92; opacity: 0; transition: opacity 0.3s; }
 html.full[data-full-seen="1"] .fps-row { opacity: 1; }
 html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
@@ -1170,6 +1205,8 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
   /* (Draw's bar: on the picture's lower left corner, as opaque as the card) */
   html.bleed:not(.toy) .app .draw-bar { position: fixed; left: max(8px, env(safe-area-inset-left, 0px)); bottom: calc(8px + var(--host-foot, 0px) + var(--lift)); z-index: 3; width: min(412px, calc(100vw - var(--side-w) - 32px)); margin: 0; border: 1px solid var(--hairline); border-radius: 12px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
   @supports (background: color-mix(in srgb, red 50%, blue)) { html.bleed:not(.toy) .app .draw-bar { background: color-mix(in srgb, var(--ground) 88%, transparent); } }
+  /* (under a finger the inks are larger: the panel is as wide as a row of twelve of them) */
+  @media (pointer: coarse) { html.bleed:not(.toy) .app .draw-bar { width: min(486px, calc(100vw - var(--side-w) - 32px)); } }
 
   /* the keys, and the lists under them: over the picture, and with the scissors on beside the column, never over it */
   html.bleed:not(.toy) .app > .ctrl-bar { margin-bottom: 8px; }

@@ -28,7 +28,8 @@
 // Pure: no DOM, no WebGL.
 
 import { apply3 } from './tc-group.js';
-import { fixPoint, fixDir, someDir, dist, step, turned, foldLine, runLength, distToStretch } from './draw-geom.js';
+import { fixPoint, fixDir, someDir, dist, step, turned, toward, foldLine, runLength, distToStretch } from './draw-geom.js';
+import { roomAt } from './clocks.js';
 import { closedOf } from './draw-motion.js';
 
 export const DRAW_VERSION = 1;
@@ -298,14 +299,49 @@ export function unpackDrawing(o, kind) {
   return dr;
 }
 
+/** The room a first drawing is made for, at most: on a plane and in the disc; on a sphere. */
+export const START_MOST = 1.2, START_MOST_SPHERE = 0.6;
+/** And no more than this part of the picture's smaller side (the drawing reaches three quarters of its room). */
+export const START_PART = 0.3;
+/** How many places are tried on the way from the middle of the picture to the piece's roomiest place. */
+export const START_STEPS = 48;
+
+/**
+ * Where a first drawing stands, and the room it is made for: { c (a point of the piece), r }.
+ *   set:    the piece as the Clocks have it (clocks.js, buildClocks: kind, p0, walls, q its roomiest place, room)
+ *   home:   the point of the piece whose copy is at the middle of the picture, or null where the picture is not known
+ *   unitPx: how many px a unit of the surface is there; side: the picture's smaller side, px
+ *   edge:   a frieze's strip, as roomAt takes it
+ *
+ * The piece's roomiest place is where the Clocks' scroll stands, and in most pictures a copy of it is near the
+ * middle. Where the piece is as large as the picture it may be at the rim of what is seen, or beyond it: on the
+ * sphere 22 it lies on the limb, edge on, and on 1•, the pattern with one centre and no turn, above the picture's
+ * top (Sun 13 Dec 2026: a wheel 500 px wide, half of it off the screen). So the place is looked for from the middle
+ * of the picture: the first one, on the straight way from there to the roomiest place, that has the room the
+ * drawing asks for. And the drawing asks for no more than a part of the picture.
+ */
+export function startPlace(set, home = null, unitPx = 0, side = 0, edge = null) {
+  const kind = set.kind, q = set.q || set.p0;
+  let r = Math.min(set.room > 0 ? set.room : 1, kind === 'S' ? START_MOST_SPHERE : START_MOST);
+  if (unitPx > 0 && side > 0) r = Math.min(r, (START_PART * side) / unitPx);
+  if (!home) return { c: q, r };
+  const way = toward(kind, home, q);
+  if (!way.d) return { c: q, r };
+  for (let i = 0; i < START_STEPS; i++) {
+    const x = fixPoint(kind, step(kind, home, way.d, (way.s * i) / START_STEPS));
+    if (roomAt(kind, set.p0, set.walls, x, edge) >= r) return { c: x, r };
+  }
+  return { c: q, r };
+}
+
 /**
  * A first drawing for a surface nobody has drawn on: a wheel, a cannon and a short stroke round the point c of the
- * piece, sized by the room the piece has there (`room`: how far its nearest wall is), so that the print shows what
- * it is before the first stroke. Not a step of undo.
+ * piece, sized by the room it has there (`room`: startPlace's), so that the print shows what it is before the first
+ * stroke. Not a step of undo.
  */
 export function starterDrawing(kind, c, room) {
   const dr = createDrawing();
-  const r = Math.max(1e-3, Math.min(room, kind === 'S' ? 0.6 : 1.2));
+  const r = Math.max(1e-3, Math.min(room, kind === 'S' ? START_MOST_SPHERE : START_MOST));
   const d0 = someDir(kind, c);
   const wheel = makeElement(kind, 'wheel', c, d0, { ink: 'c0', r: 0.42 * r, n: 5, speed: 1, w: 0.05 * r });
   const from = step(kind, c, turned(kind, c, d0, 2.2), 0.62 * r);

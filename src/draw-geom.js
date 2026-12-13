@@ -111,7 +111,7 @@ export function someDir(kind, p) {
  * How far along the line from x with the heading d the wall between p0 and its copy w is crossed outwards: the
  * length, or Infinity where the line does not leave by this wall. (A point on the wall, heading in, does not.)
  */
-function wallAhead(kind, p0, w, x, d) {
+export function wallAhead(kind, p0, w, x, d) {
   if (kind === 'E') {
     const nx = w[0] - p0[0], ny = w[1] - p0[1];
     const A = 2 * (x[0] * nx + x[1] * ny) - (w[0] * w[0] + w[1] * w[1] - p0[0] * p0[0] - p0[1] * p0[1]), B = 2 * (d[0] * nx + d[1] * ny);

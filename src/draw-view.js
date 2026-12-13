@@ -13,8 +13,15 @@
 // the copy that draws it reads the value v·w⁻¹.
 //
 // What is drawn, by size: a copy whose reach on the screen is under a pixel and a half is not drawn; a stroke
-// thinner than half a pixel is drawn half a pixel wide and fainter; a long stretch is laid as more than one, so
-// that it bends as the chart bends it; a stretch the chart tears (a limb, a seam of Peirce's square) is left out.
+// thinner than half a pixel is drawn half a pixel wide and fainter (of ink that lets the ground through: as thin
+// as it is, draw-outline.js); a long stretch is laid as more than one, so that it bends as the chart bends it; a
+// stretch the chart tears (a limb, a seam of Peirce's square) is left out.
+//
+// A drawing of many strokes in many copies is not laid stroke by stroke: the strokes round one piece are painted
+// once, as a tile for each value, and the graphics chip lays the tile into every copy (draw-tile.js has the reasons
+// and the geometry, draw-tile-gl.js the chip's part). The few copies a tile cannot serve, because the picture shows
+// them larger than the tile is fine, or cuts them at a limb, are painted here as before, and the two are joined
+// along those copies' rims.
 //
 // While the picture moves the pane takes this canvas's picture through its own shutter (disc.js, underPaint), as it
 // takes the Clocks'; on a sphere the Clocks' shutter is used (clocks-shutter-gl.js). A thing that moves by itself
@@ -23,15 +30,18 @@
 
 import { apply3, mul3, invIso } from './tc-group.js';
 import { tcGroup, tcLocate, tcViewInto } from './tc-kernel.js';
-import { buildClocks, clockCopies } from './clocks.js';
+import { buildClocks, clockCopies, roomAt } from './clocks.js';
 import { carrier, clockInk, peirceOf } from './clocks-view.js';
 import { createClocksShutter } from './clocks-shutter-gl.js';
-import { peirceVisibleTiles, PEIRCE_TILE } from './sphere-chart.js';
+import { peirceVisibleTiles, peirceConformalScale, PEIRCE_TILE } from './sphere-chart.js';
 import { exposureSpan } from './chain-gl-geom.js';
 import { softEnd } from './exposure.js';
 import { fixPoint, dist, step, turned, midPoint, alongFlight } from './draw-geom.js';
 import { DRAW_PERIOD, copyTime, wheelTurn, cannonWay, ballsAt, ringsAt, strokeWay, beadsAt, alongStroke } from './draw-motion.js';
-import { reachFrom, reachOf } from './draw-model.js';
+import { reachFrom, reachOf, startPlace } from './draw-model.js';
+import { pieceRim, reachOfPoints, tileChart, tileWalls, tileNeighbours, tileTemplates, createTileList, layTile } from './draw-tile.js';
+import { createTileGl } from './draw-tile-gl.js';
+import { createOutline } from './draw-outline.js';
 
 export const DRAW_MOST = 1400;          // copies drawn at most
 const LEAST_PX = 1.5;                   // a copy whose reach is smaller than this is not drawn
@@ -40,6 +50,25 @@ const SUB_PX = 14;                      // a stretch longer than this on the scr
 const WALK_PAD = 90;
 const TAU = 2 * Math.PI;
 const WAY_PX = 1.25;                    // how wide a cannon's way is drawn, and the ring round the thing that is chosen
+/**
+ * What of a moving thing is drawn, by how large the thing itself is in a copy (px): a wheel under WHEEL_LEAST_PX in
+ * radius is not drawn, under WHEEL_SPOT_PX it is a spot, under WHEEL_SPOKES_PX its rim and the bob that goes round;
+ * a ball or a bead under BALL_LEAST_PX is not drawn, and one under the least a dot is drawn at (DOT_LEAST_PX) is as
+ * much fainter as it is smaller; a cannon's barrel shorter than BARREL_LEAST_PX is left out.
+ */
+export const WHEEL_LEAST_PX = 0.75, WHEEL_SPOT_PX = 2.5, WHEEL_SPOKES_PX = 6, BALL_LEAST_PX = 0.2, DOT_LEAST_PX = 0.6, BARREL_LEAST_PX = 4;
+/**
+ * When the strokes are laid from tiles: where the copies that are drawn times the parts the strokes are kept in come
+ * to more than TILES_FROM, and from then on down to TILES_UNTIL (so that a picture at the mark does not change its
+ * way from frame to frame). Below it the painter lays them stroke by stroke, which is exact and, for so few, quick.
+ */
+export const TILES_FROM = 4000, TILES_UNTIL = 2800;
+/** A copy is laid from a tile that is at least this much finer than the screen shows the copy. */
+export const TILE_OVER = 1.25;
+/** How many pixels the tiles' pictures have together, at most. */
+export const TILE_TEXELS = 4.2e6;
+/** How wide a tile's picture is, px, for `n` values: as wide as TILE_TEXELS allows, in steps of 64, from 128 to 2048. */
+export const tileCellFor = (n) => Math.max(128, Math.min(2048, 64 * Math.floor(Math.sqrt(TILE_TEXELS / Math.max(1, n)) / 64)));
 const onH = (q) => [q[0], q[1], Math.sqrt(1 + q[0] * q[0] + q[1] * q[1])];
 const css = (c) => `rgb(${Math.round(255 * c[0])},${Math.round(255 * c[1])},${Math.round(255 * c[2])})`;
 
@@ -58,6 +87,7 @@ export function createDrawView(deps) {
   const none = {
     setOn() {}, sync() {}, seek() {}, pause() {}, pausedAt: () => null, paintInto: () => false, isOn: () => false, shuttered: () => 0, shutterPasses: () => 0,
     shutterSteps: () => 0, exposedMarks: () => false, ground: () => '', state: () => ({ on: false }), frame: () => null, setLive() {}, touch() {}, time: () => 0,
+    setTiles: () => 'off',
   };
   if (!canvas || typeof canvas.getContext !== 'function') return none;
   const ctx = canvas.getContext('2d');
@@ -72,6 +102,10 @@ export function createDrawView(deps) {
   let stillCv = null, stillKey = '', shownKey = '';
   let reachKey = '', reach = 0;
   const shutter = createClocksShutter(canvas);
+  // (the tiles: the chip's part; the copies' meshes of a frame; which way the strokes are laid, as asked for ('auto',
+  // or 'on' and 'off' for a check) and as it stands; the piece's own geometry, kept; and the tiles' pictures' key)
+  const tileGl = createTileGl(), tileList = createTileList();
+  let tilesWant = 'auto', tilesOn = false, tg = null, tgSeq = 0, atlasKey = '', atlasOk = false, layerCv = null, exactCv = null, lastTiles = null, statsKey = '', stats = null;
   let srcCv = null, lastDrawAt = -Infinity, synced = false, prevT = null;
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const clock = () => (typeof document !== 'undefined' && document.timeline && typeof document.timeline.currentTime === 'number' ? document.timeline.currentTime : now());
@@ -123,7 +157,7 @@ export function createDrawView(deps) {
     if (!set || setFor !== base || setTc !== tc) {
       const flat = base.kind === 'E' && !base.rosette ? { e1: base.e1, e2: base.e2, inv: base.inv, frieze: !!base.frieze, stripHalf: base.stripHalf || 0, scrollAngle: base.scrollAngle } : null;
       set = buildClocks(grp, tc, flat, !!(base.rosette || base.hasFunnel)); setFor = base; setTc = tc; copiesKey = '';
-      stillKey = ''; shownKey = '';
+      stillKey = ''; shownKey = ''; tg = null; atlasKey = ''; statsKey = '';
       if (set && deps.onSet) deps.onSet();
     }
     if (!set) return null;
@@ -132,15 +166,34 @@ export function createDrawView(deps) {
     return { m, disc, base, tc, F };
   }
 
-  /** What the hand and the drawing's keeper are told of the piece: { kind, set, locate, sig, base, tc, loop }. */
+  /**
+   * Where a first drawing stands on this piece in this picture (draw-model.js, startPlace): the middle of the
+   * picture is asked of the pane's own chart, and the scale there is read from two points of it 8 px apart, so
+   * that nothing here knows which chart is up.
+   */
+  function startHere(gr) {
+    const kind = set.kind, disc = gr.disc, { W, H } = paneSize();
+    const b = gr.base, edge = kind === 'E' && b.frieze && b.stripHalf > 0 ? (x) => b.stripHalf - Math.abs(x[1]) : null;
+    if (!(W > 2) || !(H > 2) || typeof disc.toPoint !== 'function') return startPlace(set, null, 0, 0, edge);
+    const mid = disc.toPoint(W / 2, H / 2), near = disc.toPoint(W / 2 + 8, H / 2);
+    if (!mid || !mid.p) return startPlace(set, null, 0, 0, edge);
+    const ref = fixPoint(kind, apply3(gr.F.toPieceM, mid.p)), home = fixPoint(kind, apply3(tcLocate(set.tc, ref).f, ref));
+    const span = near && near.p ? dist(kind, ref, fixPoint(kind, apply3(gr.F.toPieceM, near.p))) : 0;
+    return startPlace(set, home, span > 1e-12 ? 8 / span : 0, Math.min(W, H), edge);
+  }
+
+  /** What the hand and the drawing's keeper are told of the piece: { kind, set, locate, sig, base, tc, loop, start }. */
   const lite = (gr) => ({
     kind: set.kind, set, locate, sig: gr.base.tcSig || '', base: gr.base, tc: set.on ? set.tc : null, loop: !!(gr.tc && gr.tc.m > 1),
+    start: () => startHere(gr),
   });
   const locate = (x) => tcLocate(set.tc, x);
 
   /**
    * Everything a frame is drawn from: { W, H, dark, kind, C (the carrier), T (the piece's frame to the picture),
-   * copies: [{ PM, vi, px }], tc, N, mul, inv, loop, peirce, tiles }, or null.
+   * copies: [{ PM, vi, px (how far the drawing reaches from the copy's place, on the screen), off (walked and not
+   * drawn), k (pixels to a length of the surface at the copy's place; 0 on a sphere, where it is not asked) }], tc, N,
+   * mul, inv, loop, peirce, tiles }, or null.
    */
   function prepare(size = paneSize()) {
     const t1 = now(), { W, H } = size;
@@ -197,11 +250,21 @@ export function createDrawView(deps) {
       }
       const list = clockCopies(set, wanted, seed, DRAW_MOST, kind === 'H' ? neighbourhood : null);
       copies = new Array(list.length);
+      const once = !C.period && !peirce && typeof C.reach === 'function';
       for (let i = 0; i < list.length; i++) {
         const c = list[i], PM = mul3(T, c.M);
-        let px = 1e9;
-        if (kind !== 'S') { C.put(T, c.p, w3); px = span * w3[2]; }
-        copies[i] = { PM, vi: c.vi, px };
+        let px = 1e9, off = false, k = 0;
+        if (kind !== 'S') {
+          const st = C.put(T, c.p, w3);
+          px = span * w3[2]; k = w3[2];
+          // (a copy the walk went through to reach the picture, all of whose ink lies outside it: the chart's own
+          // measure of how far a reach goes on the screen, and a little, says so; it is walked and not drawn)
+          if (st === 1 && once) {
+            const rad = C.reach(T, c.p, 1.05 * reach, w3[2]) + 12;
+            off = w3[0] + rad < 0 || w3[0] - rad > W || w3[1] + rad < 0 || w3[1] - rad > H;
+          }
+        }
+        copies[i] = { PM, vi: c.vi, px, off, k };
       }
     }
     const N = set.N || 1, loop = !!(tc && tc.m > 1);
@@ -216,15 +279,18 @@ export function createDrawView(deps) {
   const grow = () => { const k = 2 * X.length, x = new Float32Array(k), y = new Float32Array(k), s = new Float32Array(k), o = new Uint8Array(k); x.set(X); y.set(Y); s.set(S); o.set(OK); X = x; Y = y; S = s; OK = o; };
   const o4 = [0, 0, 0, 0], q3 = [0, 0, 0], zb = [0, 0];
   let C = null, bend = true, peirceG = null;
+  let wideNow = 0;                         // (the widest line or ball of the frame being drawn, as a length of the surface)
   const push = (x, y, s, ok) => { if (nRun >= X.length) grow(); X[nRun] = x; Y[nRun] = y; S[nRun] = s; OK[nRun] = ok; nRun++; };
   /** The point x of the piece as the copy PM shows it, into the run. In Peirce's square: its place in the square's own plane. */
   function place(PM, x) {
     if (peirceG) {
+      // (its place from the Clocks' table of the square, and how large things are there from the chart's own
+      // formula: the map itself, an elliptic integral for every point, took a third of a frame's time)
       C.space(PM, x, q3);
-      const st = C.put(PM, x, o4);
       peirceOf(q3, zb);
-      push(zb[0], zb[1], st ? o4[2] : 0, st === 1 ? 1 : 0);
-      return st === 1;
+      const k = peirceG.S * peirceConformalScale(q3), ok = zb[0] === zb[0] && zb[1] === zb[1] && k === k ? 1 : 0;
+      push(zb[0], zb[1], ok ? k : 0, ok);
+      return ok === 1;
     }
     const st = C.put(PM, x, o4);
     push(o4[0], o4[1], o4[2], st === 1 ? 1 : 0);
@@ -233,20 +299,16 @@ export function createDrawView(deps) {
   /** The stretch from the point a (already in the run, its last) to b: b, and where the chart bends the stretch, points between. */
   function stretch(PM, kind, a, b, depth) {
     const i0 = nRun - 1, ax = X[i0], ay = Y[i0], aok = OK[i0];
-    if (bend && depth < 4 && aok) {
-      // (where b would stand, to see how long the stretch is on the screen)
-      const st = C.put(PM, b, o4);
-      if (st === 1 && !peirceG) {
-        const d = Math.abs(o4[0] - ax) + Math.abs(o4[1] - ay);
-        if (d > SUB_PX && d < 4000) {
-          const mid = midPoint(kind, a, b);
-          stretch(PM, kind, a, mid, depth + 1);
-          stretch(PM, kind, mid, b, depth + 1);
-          return;
-        }
-      }
-    }
     place(PM, b);
+    if (!bend || depth >= 4 || !aok || !OK[nRun - 1]) return;
+    // (how long the stretch is on the screen; in Peirce's square the run holds places of the square's own plane.
+    // A stretch the chart tears is long too, and is left as it is: emitLine leaves it out)
+    const k = peirceG ? peirceG.S : 1, d = k * (Math.abs(X[nRun - 1] - ax) + Math.abs(Y[nRun - 1] - ay));
+    if (!(d > SUB_PX && d < (peirceG ? 0.3 * peirceG.S * PEIRCE_TILE : 4000))) return;
+    nRun--;
+    const mid = midPoint(kind, a, b);
+    stretch(PM, kind, a, mid, depth + 1);
+    stretch(PM, kind, mid, b, depth + 1);
   }
   /** A run of points [x, y, z, …] of the piece through the copy PM, every `stride`-th (and the last). */
   function layRun(PM, kind, pts, stride, closed) {
@@ -264,46 +326,93 @@ export function createDrawView(deps) {
   }
 
   // ---- the paths of a frame, kept apart by ink and by width ------------------------------------------------------
-  const buckets = new Map();
-  const bucket = (col, wStep, alpha, fill) => {
+  const buckets = new Map(), outline = createOutline();
+  // (a line's width goes in steps: a twentieth at a time where every copy is laid by itself, and many widths would
+  // be many paths; a fiftieth for a tile's picture and for the copies set beside the tiles, which are few)
+  const W_STEP = Math.log(1.05), W_STEP_FINE = Math.log(1.02);
+  let wLn = W_STEP;
+  let lastB = null, lastCol = '', lastW = 0, lastA = 0, lastFill = false;
+  const bucket = (col, wStep, alpha, fill, exactW = 0) => {
+    // (the one asked for last is asked for again nine times in ten: no key is made for it)
+    if (lastB && col === lastCol && wStep === lastW && alpha === lastA && fill === lastFill) return lastB;
     const key = col + '|' + wStep + '|' + alpha + (fill ? 'f' : '');
     let b = buckets.get(key);
-    if (!b) { b = { path: new Path2D(), col, w: wStep < -900 ? 0 : Math.pow(1.1, wStep), alpha: alpha / 16, fill, dash: false }; buckets.set(key, b); }
+    // (`exactW`: the width itself, where the chart shows every copy at one size and a step's lines are all as wide)
+    if (!b) { b = { path: new Path2D(), col, w: wStep < -900 ? 0 : exactW > 0 ? exactW : Math.exp(wLn * wStep), alpha: alpha / 16, fill, dash: false }; buckets.set(key, b); }
+    lastB = b; lastCol = col; lastW = wStep; lastA = alpha; lastFill = fill;
     return b;
   };
   function flush(g) {
-    for (const b of buckets.values()) {
+    // (where a thing's copies in two colours lie over each other, which colour is on top goes by the colours
+    // themselves and not by which copy the walk came to first: that changes as the picture is moved, and a tile's
+    // walk is another one again)
+    const list = Array.from(buckets.values());
+    if (list.length > 1) list.sort((a, b) => (a.col < b.col ? -1 : a.col > b.col ? 1 : 0));
+    for (const b of list) {
       g.globalAlpha = b.alpha;
       if (b.fill) { g.fillStyle = b.col; g.fill(b.path); } else { g.strokeStyle = b.col; g.lineWidth = b.w; g.stroke(b.path); }
     }
-    buckets.clear();
+    buckets.clear(); lastB = null;
     g.globalAlpha = 1;
   }
   /**
    * The run as it stands in X, Y, S, OK into the paths: a line of the width `w` (a length of the surface) in the
    * colour `col`, `alpha` strong (0 to 1). `ax`, `bx`, `ay`, `by`: where a place of the run goes on the screen (x to
    * ax x + bx: the whole of it for most charts; a tile of Peirce's square; a step of a chart that winds). `far`: a
-   * stretch longer than this is torn by the chart.
+   * stretch longer than this is torn by the chart. `fade`: how much less of the line a small copy shows.
+   *
+   * The line is as wide at each point as the chart shows a length there. Ink that hides what is under it is
+   * stroked, in widths a step apart: each step is a path of its own, which begins where the one before ended, and
+   * where their round ends lie over each other nothing shows. A small copy's line is as much fainter as `fade`
+   * says, and a line under half a pixel is laid half a pixel wide and fainter again.
+   *
+   * Ink that lets the ground through is laid as its outline instead (draw-outline.js has what it showed when it
+   * was stroked): all that is of one colour and strength is one path, which the canvas fills once. A small copy's
+   * line is as much thinner as `fade` says and keeps its strength, so that it stays in that path, and where faded
+   * copies lie over each other the ink is still nowhere stronger than it was mixed.
    */
-  function emitLine(col, w, alpha, ax, bx, ay, by, far, sScale = 1, fixedPx = 0) {
-    let open = false, bkt = null, lastStep = 1e9;
-    for (let i = 0; i < nRun; i++) {
-      if (!OK[i]) { open = false; continue; }
-      const x = ax * X[i] + bx, y = ay * Y[i] + by;
-      if (open) {
-        const px = ax * X[i - 1] + bx, py = ay * Y[i - 1] + by;
-        if (Math.abs(x - px) + Math.abs(y - py) > far) open = false;
+  function emitLine(col, w, alpha, fade, ax, bx, ay, by, far, sScale = 1, fixedPx = 0) {
+    if (Math.round(16 * alpha) < 16 && !(fixedPx > 0)) {
+      let have = false, px = 0, py = 0;
+      outline.begin(bucket(col, -999, Math.max(1, Math.round(16 * alpha)), true).path);
+      for (let i = 0; i < nRun; i++) {
+        if (OK[i] !== 1) { outline.end(); have = false; continue; }
+        const x = ax * X[i] + bx, y = ay * Y[i] + by;
+        if (have && Math.abs(x - px) + Math.abs(y - py) > far) outline.end();
+        outline.to(x, y, w * S[i] * sScale * fade);
+        px = x; py = y; have = true;
       }
-      let wp = fixedPx > 0 ? fixedPx : w * S[i] * sScale, a = alpha;
-      if (wp < THIN_PX) { a *= Math.max(0.12, wp / THIN_PX); wp = THIN_PX; }
-      const stepW = Math.round(Math.log(wp) / 0.0953), aStep = Math.max(1, Math.round(16 * a));
-      if (!open || stepW !== lastStep) {
-        const nb = bucket(col, stepW, aStep, false);
-        if (open) { bkt.path.lineTo(x, y); }
-        nb.path.moveTo(open ? ax * X[i - 1] + bx : x, open ? ay * Y[i - 1] + by : y);
-        if (open) nb.path.lineTo(x, y); else nb.path.lineTo(x + 0.01, y);
-        bkt = nb; lastStep = stepW; open = true;
-      } else bkt.path.lineTo(x, y);
+      outline.end();
+      return;
+    }
+    // (the point before, if the line goes on from it: its place, its width in pixels, its strength's step; how many
+    // stretches were laid since the line last broke; the stroked path that is being gone on with)
+    let have = false, px = 0, py = 0, pw = 0, pa = 0, segs = 0;
+    let sb = null, sStep = 0, sA = 0;
+    const exact = bend ? 0 : 1, a0 = alpha * fade;
+    for (let i = 0; i <= nRun; i++) {
+      const ok = i < nRun && OK[i] === 1;
+      let x = 0, y = 0, wp = 0, aStep = 0, joined = false;
+      if (ok) {
+        x = ax * X[i] + bx; y = ay * Y[i] + by;
+        joined = have && Math.abs(x - px) + Math.abs(y - py) <= far;
+        wp = fixedPx > 0 ? fixedPx : w * S[i] * sScale;
+        let a = a0;
+        if (wp < THIN_PX) { a *= Math.max(0.12, wp / THIN_PX); wp = THIN_PX; }
+        aStep = Math.max(1, Math.round(16 * a));
+      }
+      if (!joined) {
+        // (a point that stood alone: a dot)
+        if (have && !segs) { const b = bucket(col, Math.round(Math.log(pw) / wLn), pa, false, exact * pw); b.path.moveTo(px, py); b.path.lineTo(px + 0.01, py); }
+        sb = null; segs = 0;
+      } else {
+        const stepW = Math.round(Math.log(wp) / wLn);
+        if (!sb || stepW !== sStep || aStep !== sA) { sb = bucket(col, stepW, aStep, false, exact * wp); sb.path.moveTo(px, py); sStep = stepW; sA = aStep; }
+        sb.path.lineTo(x, y);
+        segs++;
+      }
+      if (!ok) { have = false; continue; }
+      px = x; py = y; pw = wp; pa = aStep; have = true;
     }
   }
   /** The same run as a filled shape (a wedge a spoke swept). */
@@ -320,13 +429,13 @@ export function createDrawView(deps) {
   /** A round dot at the run's first place, `r` (a length of the surface) in radius; with a second place in the run, the stretch between as the frame saw it. */
   function emitDot(col, r, alpha, ax, bx, ay, by, far, sScale = 1) {
     if (!OK[0]) return;
-    const x = ax * X[0] + bx, y = ay * Y[0] + by, rp = Math.max(0.6, r * S[0] * sScale);
+    const x = ax * X[0] + bx, y = ay * Y[0] + by, rp = Math.max(DOT_LEAST_PX, r * S[0] * sScale);
     if (nRun > 1 && OK[1]) {
       const px = ax * X[1] + bx, py = ay * Y[1] + by, d = Math.hypot(x - px, y - py);
       if (d > 0.75 && d < far) {
         // (a ball that flew d pixels in the frame: the stretch it covered, as much fainter as it is longer than the ball)
         const a = alpha * ((Math.PI * rp) / (Math.PI * rp + 2 * d));
-        const b = bucket(col, Math.round(Math.log(2 * rp) / 0.0953), Math.max(1, Math.round(16 * Math.max(a, 0.08))), false);
+        const b = bucket(col, Math.round(Math.log(2 * rp) / wLn), Math.max(1, Math.round(16 * Math.max(a, 0.08))), false);
         b.path.moveTo(px, py); b.path.lineTo(x, y);
         return 1;
       }
@@ -338,14 +447,28 @@ export function createDrawView(deps) {
   /** Whatever is in the run, wherever the chart shows it: once, or once in every tile, or at every step of a chart that winds. */
   function everywhere(pr, f) {
     if (pr.peirce) {
+      // (the tiles of the square that show this run, and no others: the list of tiles is made with room to spare, three
+      // dozen at a laptop's size, and a run stands in one or two of them. Laid in all of them, 120 copies of three
+      // things took 36 ms a frame.)
       const G = pr.peirce, far = 0.3 * G.S * PEIRCE_TILE;
+      let lox = Infinity, hix = -Infinity, loy = Infinity, hiy = -Infinity, big = 0;
+      for (let i = 0; i < nRun; i++) if (OK[i]) {
+        if (X[i] < lox) lox = X[i]; if (X[i] > hix) hix = X[i];
+        if (Y[i] < loy) loy = Y[i]; if (Y[i] > hiy) hiy = Y[i];
+        if (S[i] > big) big = S[i];
+      }
+      if (!(hix >= lox)) return;
+      // (how far beyond its places a line's width or a ball reaches, in pixels)
+      const room = 3 + 0.5 * wideNow * big, x0 = G.S * lox - room, x1 = G.S * hix + room, y0 = G.S * loy - room, y1 = G.S * hiy + room;
       for (const tl of pr.tiles) {
-        const sg = tl.even ? 1 : -1;
-        f(sg * G.S, G.cx + G.S * (tl.m * PEIRCE_TILE + G.ox), -sg * G.S, G.cy - G.S * (tl.n * PEIRCE_TILE + G.oy), far, 1);
+        const sg = tl.even ? 1 : -1, bx = G.cx + G.S * (tl.m * PEIRCE_TILE + G.ox), by = G.cy - G.S * (tl.n * PEIRCE_TILE + G.oy);
+        // (x goes to sg x + bx, y to −sg y + by)
+        if (sg > 0 ? (bx + x1 < 0 || bx + x0 > pr.W || by - y0 < 0 || by - y1 > pr.H) : (bx - x0 < 0 || bx - x1 > pr.W || by + y1 < 0 || by + y0 > pr.H)) continue;
+        f(sg * G.S, bx, -sg * G.S, by, far, 1);
       }
       return;
     }
-    const far = pr.C.rigid ? 1e9 : 0.45 * Math.max(pr.W, pr.H) + 60;
+    const far = pr.C.rigid || pr.C.whole ? 1e9 : 0.45 * Math.max(pr.W, pr.H) + 60;
     if (pr.C.period) {
       let lo = Infinity, hi = -Infinity;
       for (let i = 0; i < nRun; i++) if (OK[i]) { if (X[i] < lo) lo = X[i]; if (X[i] > hi) hi = X[i]; }
@@ -380,22 +503,33 @@ export function createDrawView(deps) {
    */
   function paint(g, pr, t, dt, what = 'all') {
     const t1 = now(), kind = pr.kind, N = pr.N, mulT = pr.mul, inv = pr.inv, tc = pr.tc, T = DRAW_PERIOD;
-    C = pr.C; bend = !C.rigid; peirceG = pr.peirce || null;
+    C = pr.C; bend = !C.rigid; peirceG = pr.peirce || null; wLn = pr.fine ? W_STEP_FINE : W_STEP;
     g.lineCap = 'round'; g.lineJoin = 'round';
+    wideNow = live && live.style ? live.style.w || 0 : 0;
+    for (const it of pr.items) wideNow = Math.max(wideNow, 4 * (it.w || 0), it.type === 'wheel' ? 0 : 4 * (it.r || 0));
+    if (live && live.items) for (const it of live.items) wideNow = Math.max(wideNow, 4 * (it.w || 0), it.type === 'wheel' ? 0 : 4 * (it.r || 0));
     const hide = live && live.hide ? live.hide : null;
     const items = hide ? pr.items.filter((it) => !hide.has(it.id)) : pr.items, cs = pr.copies;
     const srcOf = (vi, hv) => (N > 1 ? mulT[vi * N + inv[hv]] : 0);
+    // (an ink's colour as css text for each value that reads it, made once: every copy of every part asks for it)
+    const inkRows = new Map();
+    const inkOf = (ink, src) => { let row = inkRows.get(ink); if (!row) { row = new Array(Math.max(1, N)).fill(''); inkRows.set(ink, row); } return row[src] || (row[src] = inkCss(ink, tc, src, pr.dark)); };
+    // (how large a length of the surface is at a copy, px: where the copy does not say, as large as can be, and nothing is left out)
+    const scaleOf = (c) => (c.k > 0 ? c.k : 1e9);
     let prims = 0, balls = 0;
-    const line = (PM, px, pts, w, col, alpha, closed = false, stride = 0, fixedPx = 0) => {
+    const line = (PM, px, pts, w, col, alpha, fade = 1, closed = false, stride = 0, fixedPx = 0) => {
       layRun(PM, kind, pts, stride || strideFor(pts, px, reach), closed);
-      everywhere(pr, (ax, bx, ay, by, far, ss) => emitLine(col, w, alpha, ax, bx, ay, by, far, ss, fixedPx));
+      everywhere(pr, (ax, bx, ay, by, far, ss) => emitLine(col, w, alpha, fade, ax, bx, ay, by, far, ss, fixedPx));
       prims++;
     };
     const strokeOf = (st, parts) => {
       for (const c of cs) {
-        if (c.px < LEAST_PX) continue;
+        if (c.px < LEAST_PX || c.off) continue;
+        // (a copy that is drawn for what of its ink reaches into another has the parts that do: `only`)
+        const ps = c.only ? c.only.get(st) : parts;
+        if (!ps) continue;
         const fade = c.px < 6 ? c.px / 6 : 1;
-        for (const part of parts) line(c.PM, c.px, part.pts, st.w, inkCss(st.ink, tc, srcOf(c.vi, part.hv), pr.dark), st.a * fade);
+        for (const part of ps) line(c.PM, c.px, part.pts, st.w, inkOf(st.ink, srcOf(c.vi, part.hv)), st.a, fade);
       }
       flush(g);
     };
@@ -432,11 +566,15 @@ export function createDrawView(deps) {
         }
         const r = it.r > 0 ? it.r : 1.6 * it.w;
         for (const c of cs) {
-          if (c.px < 3) continue;
+          if (c.px < 3 || c.off) continue;
+          // (a bead under a fifth of a pixel is not drawn; one that the dot's least size makes larger than it is, as much fainter)
+          const sz = r * scaleOf(c);
+          if (sz < BALL_LEAST_PX) continue;
+          const tiny = sz < DOT_LEAST_PX ? (sz / DOT_LEAST_PX) * (sz / DOT_LEAST_PX) : 1;
           for (let v = 0; v < N; v++) for (const b of by[v]) {
             if (srcOf(c.vi, b.hv) !== v) continue;
             const edge = Math.min(1, 8 * b.k, 8 * (1 - b.k));
-            dot(c.PM, b.x, b.xp, r, inkCss(it.ink, tc, v, pr.dark), it.a * edge);
+            dot(c.PM, b.x, b.xp, r, inkOf(it.ink, v), it.a * edge * tiny);
           }
         }
         flush(g);
@@ -455,11 +593,18 @@ export function createDrawView(deps) {
           return (spokes[v] = { tips, sweep: Math.abs(sweep) });
         };
         for (const c of cs) {
-          if (c.px < LEAST_PX) continue;
-          const src = srcOf(c.vi, it.hv), col = inkCss(it.ink, tc, src, pr.dark), fade = c.px < 6 ? c.px / 6 : 1;
-          line(c.PM, c.px, rim, lw, col, it.a * fade, true, c.px > 120 ? 1 : c.px > 40 ? 2 : 4);
-          if (c.px < 5) continue;
+          if (c.px < LEAST_PX || c.off) continue;
+          // (a wheel by how large it is here: under a pixel and a half across it is not drawn, and it comes in from
+          // there; of a few pixels it is a spot; then its rim, with the bob that goes round on it; from a dozen
+          // pixels across, its spokes. On ∗237 most of the 1400 copies show it a few pixels wide, and all of it
+          // drawn in each was most of a frame.)
+          const rp = it.r * scaleOf(c);
+          if (rp < WHEEL_LEAST_PX) continue;
+          const src = srcOf(c.vi, it.hv), col = inkOf(it.ink, src), fade = (c.px < 6 ? c.px / 6 : 1) * Math.min(1, (rp - WHEEL_LEAST_PX) / WHEEL_LEAST_PX + 0.15);
+          if (rp < WHEEL_SPOT_PX) { dot(c.PM, it.q, null, it.r, col, 0.6 * it.a * fade); continue; }
+          line(c.PM, c.px, rim, lw, col, it.a, fade, true, rp > 60 ? 1 : rp > 20 ? 2 : rp > 8 ? 4 : 5);
           const sp = spokesAt(src);
+          if (rp < WHEEL_SPOKES_PX) { dot(c.PM, sp.tips[0].tip, null, 1.9 * lw, col, it.a * fade); continue; }
           // (how far a spoke's tip went in the frame, on the screen)
           C.put(c.PM, it.q, o4);
           const sweepPx = sp.sweep * it.r * o4[2], wPx = Math.max(THIN_PX, lw * o4[2]);
@@ -469,7 +614,7 @@ export function createDrawView(deps) {
               // (a fast spoke: the wedge it swept, as much fainter as the wedge is wider than the spoke)
               nRun = 0; place(c.PM, it.q); place(c.PM, s.was); place(c.PM, s.half); place(c.PM, s.tip);
               everywhere(pr, (ax, bx, ay, by) => emitFill(col, it.a * fade * Math.min(1, (2 * wPx) / sweepPx), ax, bx, ay, by));
-            } else line(c.PM, c.px, [it.q[0], it.q[1], it.q[2], s.tip[0], s.tip[1], s.tip[2]], lw, col, it.a * fade, false, 1);
+            } else line(c.PM, c.px, [it.q[0], it.q[1], it.q[2], s.tip[0], s.tip[1], s.tip[2]], lw, col, it.a, fade, false, 1);
             // (one spoke carries a bob at its tip, so that a turn can be told from a spoke's step)
             if (j === 0) dot(c.PM, s.tip, sweepPx > 1.5 ? s.was : null, 1.9 * lw, col, it.a * fade);
           }
@@ -495,23 +640,32 @@ export function createDrawView(deps) {
         const tip = step(kind, it.q, it.dir, 3.2 * it.r);
         const barrel = [it.q[0], it.q[1], it.q[2], tip[0], tip[1], tip[2]], base = circle(kind, it.q, it.dir, 1.7 * it.r, 14);
         for (const c of cs) {
-          if (c.px < LEAST_PX) continue;
-          const fade = c.px < 6 ? c.px / 6 : 1;
-          for (const b of by[c.vi]) dot(c.PM, b.x, b.was, it.r, inkCss(it.ink, tc, b.src, pr.dark), it.a * fade * b.edge);
-          if (c.px < 5) continue;
-          const col = inkCss(it.ink, tc, srcOf(c.vi, it.hv), pr.dark);
-          line(c.PM, c.px, barrel, 1.5 * it.r, col, 0.9 * it.a * fade, false, 1);
-          line(c.PM, c.px, base, lw, col, it.a * fade, true, 1);
+          if (c.px < LEAST_PX || c.off) continue;
+          // (a ball under a fifth of a pixel is not drawn, and one that the dot's least size makes larger than it is,
+          // as much fainter; a barrel of under four pixels is left out)
+          const sz = it.r * scaleOf(c);
+          if (sz < BALL_LEAST_PX) continue;
+          const fade = (c.px < 6 ? c.px / 6 : 1), tiny = sz < DOT_LEAST_PX ? (sz / DOT_LEAST_PX) * (sz / DOT_LEAST_PX) : 1;
+          for (const b of by[c.vi]) dot(c.PM, b.x, b.was, it.r, inkOf(it.ink, b.src), it.a * fade * b.edge * tiny);
+          if (c.px < 5 || 3.2 * sz < BARREL_LEAST_PX) continue;
+          const col = inkOf(it.ink, srcOf(c.vi, it.hv));
+          line(c.PM, c.px, barrel, 1.5 * it.r, col, 0.9 * it.a, fade, false, 1);
+          line(c.PM, c.px, base, lw, col, it.a, fade, true, 1);
         }
         flush(g);
       } else if (it.type === 'pulse') {
         const ringsBy = new Array(N).fill(null);
-        const of = (v) => ringsBy[v] || (ringsBy[v] = ringsAt(it, times[v], T, []).map((r) => ({ pts: circle(kind, it.q, it.dir, Math.max(1e-4, r.rho), 48), k: r.k })));
+        const of = (v) => ringsBy[v] || (ringsBy[v] = ringsAt(it, times[v], T, []).map((r) => ({ pts: circle(kind, it.q, it.dir, Math.max(1e-4, r.rho), 48), k: r.k, rho: r.rho })));
         for (const c of cs) {
-          if (c.px < LEAST_PX) continue;
-          const src = srcOf(c.vi, it.hv), col = inkCss(it.ink, tc, src, pr.dark), fade = c.px < 6 ? c.px / 6 : 1;
-          for (const r of of(src)) line(c.PM, c.px, r.pts, lw, col, it.a * fade * (1 - r.k) * (1 - r.k), true, c.px > 120 ? 1 : c.px > 40 ? 2 : 4);
-          if (c.px >= 5) dot(c.PM, it.q, null, 1.6 * lw, col, it.a * fade);
+          if (c.px < LEAST_PX || c.off) continue;
+          const src = srcOf(c.vi, it.hv), col = inkOf(it.ink, src), fade = c.px < 6 ? c.px / 6 : 1, sc = scaleOf(c);
+          for (const r of of(src)) {
+            // (a ring by how wide it is here: under a pixel and a half across, or all but faded, it is not drawn)
+            const rr = r.rho * sc, a = it.a * (1 - r.k) * (1 - r.k);
+            if (rr < WHEEL_LEAST_PX || a * fade < 0.02) continue;
+            line(c.PM, c.px, r.pts, lw, col, a, fade, true, rr > 60 ? 1 : rr > 20 ? 2 : rr > 6 ? 4 : 6);
+          }
+          if (c.px >= 5 && 1.6 * lw * sc >= BALL_LEAST_PX) dot(c.PM, it.q, null, 1.6 * lw, col, it.a * fade);
         }
         flush(g);
       }
@@ -525,27 +679,279 @@ export function createDrawView(deps) {
       for (const el of shown || []) {
         const way = wayOf(el);
         for (const c of cs) {
-          if (c.px < 12) continue;
+          if (c.px < 12 || c.off) continue;
           for (const leg of way.legs) {
             if (!(leg.s1 > leg.s0)) continue;
             const e = step(kind, leg.x, leg.d, leg.s1 - leg.s0);
             // (the copy c draws this leg for the copy of the cannon whose ball is on it there)
             const src = N > 1 ? mulT[srcOf(c.vi, leg.hv) * N + inv[el.hv]] : 0;
-            line(c.PM, c.px, [leg.x[0], leg.x[1], leg.x[2], e[0], e[1], e[2]], 0, inkCss(el.ink, tc, src, pr.dark), 0.7, false, 1, WAY_PX);
+            line(c.PM, c.px, [leg.x[0], leg.x[1], leg.x[2], e[0], e[1], e[2]], 0, inkOf(el.ink, src), 0.7, 1, false, 1, WAY_PX);
           }
         }
       }
       if (picked) {
         const ring = circle(kind, picked.q, picked.dir, (picked.type === 'pulse' ? 2.5 * picked.w : reachOf(picked)) + 0.35 * picked.w, 40);
-        for (const c of cs) if (c.px >= 12) line(c.PM, c.px, ring, 0, pr.dark ? '#ffffff' : '#000000', 0.5, true, 1, WAY_PX);
+        for (const c of cs) if (c.px >= 12 && !c.off) line(c.PM, c.px, ring, 0, pr.dark ? '#ffffff' : '#000000', 0.5, 1, true, 1, WAY_PX);
       }
       flush(g);
       g.restore();
     }
     let drawn = 0;
-    for (const c of cs) if (c.px >= LEAST_PX) drawn++;
+    for (const c of cs) if (c.px >= LEAST_PX && !c.off) drawn++;
     last.drawn = drawn; last.prims += prims; last.balls = balls; last.ms += now() - t1; last.t = t; last.loop = pr.loop; last.N = N;
     return true;
+  }
+
+  // ---- the strokes from tiles ------------------------------------------------------------------------------------
+  const hideKey = () => (live && live.hide && live.hide.size ? Array.from(live.hide).sort().join(',') : '');
+  const sized = (cv, w, h) => { const c = cv || document.createElement('canvas'); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return c; };
+  /** The strokes of the drawing as they are drawn now: { items, parts (how many parts they are kept in), wide (half the widest, a length), sheer (whether any of their ink lets the ground through) }. */
+  function strokeStats(pr) {
+    const k = pr.rev + '|' + hideKey();
+    if (k === statsKey && stats) return stats;
+    const hide = live && live.hide ? live.hide : null, items = [];
+    let parts = 0, wide = 0, sheer = false;
+    for (const it of pr.items) {
+      if (it.type !== 'stroke' || (hide && hide.has(it.id))) continue;
+      items.push(it); parts += it.parts.length; wide = Math.max(wide, 0.5 * (it.w || 0));
+      if (it.a < 0.97) sheer = true;
+    }
+    statsKey = k; stats = { items, parts, wide, sheer };
+    return stats;
+  }
+  /** The piece's own geometry for the tiles (its rim, the tile's chart, its walls, the meshes), kept while the piece and the drawing's reach stay. */
+  function tileGeom(kind, cap) {
+    // (the reach in steps of a quarter, so that a drawing that grows does not ask for all of this at every stroke)
+    const capQ = Math.pow(1.25, Math.ceil(Math.log(Math.max(cap, 1e-6)) / Math.log(1.25)));
+    if (tg && tg.set === set && tg.cap === capQ) return tg;
+    const rim = pieceRim(set, capQ, 240), far = reachOfPoints(kind, set.q, rim), geo = tileChart(kind, set.q, far, 512);
+    tg = { id: ++tgSeq, set, cap: capQ, kind, rim, far, geo, ok: geo.ok, why: geo.ok ? '' : 'the piece reaches too far for a tile', tpl: null, walls: null, coarse: null, nb: null, nbSpill: -1, chart: null };
+    if (tg.ok) {
+      tg.walls = tileWalls(set, geo);
+      if (!tg.walls) { tg.ok = false; tg.why = 'the piece has too many walls'; } else { tg.tpl = tileTemplates(geo); tg.coarse = pieceRim(set, capQ, 72); }
+    }
+    return tg;
+  }
+  /**
+   * Whether this frame's strokes are laid from tiles, and what from: { cell, N, chart, items }, or null (the painter
+   * lays them). The tiles' pictures are painted here when the drawing, the inks or the piece have changed.
+   */
+  function tilePlan(pr) {
+    const no = (why) => { lastTiles = { on: false, why }; return null; };
+    if (tilesWant === 'off') return no('off');
+    if (pr.peirce || pr.C.period || typeof document === 'undefined') return no('a chart that shows a copy more than once');
+    // (a sphere's copies are few, and most of them large on the screen or cut by the limb: the tiles would serve a
+    // handful, and the painter is as quick. The same for the plane on Riemann's sphere.)
+    if (tilesWant !== 'on' && (pr.kind === 'S' || pr.C.limb)) return no('a sphere: few copies, and large');
+    const ss = strokeStats(pr);
+    if (!ss.parts) return no('no strokes');
+    let drawn = 0;
+    for (const c of pr.copies) if (c.px >= LEAST_PX && !c.off) drawn++;
+    if (tilesWant !== 'on') {
+      tilesOn = drawn * ss.parts > (tilesOn ? TILES_UNTIL : TILES_FROM);
+      if (!tilesOn) return no('few');
+    }
+    const kind = pr.kind, G = tileGeom(kind, reach + dist(kind, set.p0, set.q) + ss.wide);
+    if (!G.ok) return no(G.why);
+    // (how far ink goes beyond its own piece, in steps of a half: the copies a tile holds are found again when it grows)
+    const spill = ss.wide > 0 ? Math.pow(1.5, Math.ceil(Math.log(ss.wide) / Math.log(1.5))) : 0;
+    if (G.nbSpill !== spill) { G.nb = tileNeighbours(set, G.geo, G.coarse, spill); G.nbSpill = spill; }
+    if (G.nb.cut) return no('too many copies reach into the piece');
+    if (!tileGl.ok()) return no('no WebGL 2');
+    const N = pr.N > 1 ? pr.N : 1, cell = tileCellFor(N);
+    if (!G.chart || G.chart.cell !== cell) G.chart = tileChart(kind, set.q, G.far, cell);
+    const key = [G.id, spill, cell, N, pr.rev, pr.dark ? 1 : 0, pr.tc ? 1 : 0, hideKey()].join('|');
+    if (key !== atlasKey) {
+      const t1 = now(), keep = { ...last }, chart = G.chart, mulT = pr.mul;
+      atlasOk = tileGl.setTiles(cell, N, (v, g) => {
+        const copies = G.nb.map((c) => ({ PM: mul3(chart.into, c.M), vi: N > 1 ? mulT[v * N + c.vi] : 0, px: 1e9 }));
+        paint(g, { ...pr, W: cell, H: cell, C: chart, copies, peirce: null, tiles: null, items: ss.items, fine: true }, 0, 0, 'still');
+      });
+      last = keep;
+      atlasKey = key;
+      G.made = (G.made || 0) + 1; G.madeMs = now() - t1;
+    }
+    if (!atlasOk) return no('the tiles could not be made');
+    return { cell, N, chart: G.chart, items: ss.items, G, ss };
+  }
+  /** Whether the point (x, y) is inside the closed line [x, y, …]. */
+  function insideLine(poly, x, y) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+      const xi = poly[i], yi = poly[i + 1], xj = poly[j], yj = poly[j + 1];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  /**
+   * The rim of the copy c on the screen, as a closed line [x, y, …] that goes round the way every such line here
+   * does, or null where the chart gives none to rely on (a copy whose own place is hidden, or that holds the point
+   * the chart sends infinitely far off: the line would then go round the outside).
+   */
+  function rimLine(pr, c, rim) {
+    const put = pr.C.put, poly = [], x = [0, 0, 0];
+    for (let i = 0; i + 2 < rim.length; i += 3) {
+      x[0] = rim[i]; x[1] = rim[i + 1]; x[2] = rim[i + 2];
+      if (!put(c.PM, x, o4)) return null;
+      if (!(Math.abs(o4[0]) < 3e4 && Math.abs(o4[1]) < 3e4)) return null;
+      poly.push(o4[0], o4[1]);
+    }
+    if (poly.length < 6 || put(c.PM, set.q, o4) !== 1 || !insideLine(poly, o4[0], o4[1])) return null;
+    let area = 0;
+    for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) area += poly[j] * poly[i + 1] - poly[i] * poly[j + 1];
+    if (area < 0) for (let a = 0, b = poly.length - 2; a < b; a += 2, b -= 2) { const tx = poly[a], ty = poly[a + 1]; poly[a] = poly[b]; poly[a + 1] = poly[b + 1]; poly[b] = tx; poly[b + 1] = ty; }
+    return poly;
+  }
+  // (a part of a stroke: a point of it, how far the others are from that one at most, and the longest step between two)
+  const bounds = new WeakMap();
+  function boundOf(part, kind) {
+    let b = bounds.get(part);
+    if (b) return b;
+    const pts = part.pts, n = pts.length / 3, m = 3 * Math.floor(n / 2), c = [pts[m], pts[m + 1], pts[m + 2]], x = [0, 0, 0], was = [pts[0], pts[1], pts[2]];
+    let r = 0, gap = 0;
+    for (let i = 0; i < n; i++) {
+      x[0] = pts[3 * i]; x[1] = pts[3 * i + 1]; x[2] = pts[3 * i + 2];
+      r = Math.max(r, dist(kind, c, x));
+      if (i) gap = Math.max(gap, dist(kind, was, x));
+      was[0] = x[0]; was[1] = x[1]; was[2] = x[2];
+    }
+    b = { c, r, gap };
+    bounds.set(part, b);
+    return b;
+  }
+  /**
+   * For each copy a tile holds beside the piece's own: the parts of the strokes, as that copy has them, whose ink
+   * reaches into the piece (a Map from a stroke to those parts), or null where none does. A point that is farther
+   * beyond a wall than half the line's width is not in the piece, whichever wall. Kept with the tile's geometry
+   * while the strokes stay as they are.
+   */
+  function reachIn(G, ss) {
+    const key = G.nbSpill + '|' + statsKey;
+    if (G.inKey === key && G.into) return G.into;
+    const kind = G.kind, p0 = set.p0, walls = set.walls, y = [0, 0, 0];
+    const carried = (M, x0, x1, x2) => { y[0] = M[0] * x0 + M[1] * x1 + M[2] * x2; y[1] = M[3] * x0 + M[4] * x1 + M[5] * x2; y[2] = M[6] * x0 + M[7] * x1 + M[8] * x2; return y; };
+    G.into = G.nb.map((c, j) => {
+      if (j === 0) return null;
+      const M = c.M, m = new Map();
+      for (const st of ss.items) {
+        const half = 0.5 * (st.w || 0);
+        let list = null;
+        for (const part of st.parts) {
+          const b = boundOf(part, kind);
+          if (roomAt(kind, p0, walls, carried(M, b.c[0], b.c[1], b.c[2])) < -(b.r + half + 1e-9)) continue;
+          const pts = part.pts, pad = half + 0.5 * b.gap + 1e-9;
+          let reaches = false;
+          for (let i = 0; i + 2 < pts.length && !reaches; i += 3) reaches = roomAt(kind, p0, walls, carried(M, pts[i], pts[i + 1], pts[i + 2])) > -pad;
+          if (reaches) (list || (list = [])).push(part);
+        }
+        if (list) m.set(st, list);
+      }
+      return m.size ? m : null;
+    });
+    G.inKey = key;
+    return G.into;
+  }
+  /**
+   * What is painted for the copies `es` that no tile serves: each of them whole, and of the copies round each the
+   * parts whose ink reaches into it.
+   */
+  function exactCopies(pr, es, G, ss) {
+    const into = reachIn(G, ss), N = pr.N, mulT = pr.mul, out = [];
+    for (const e of es) {
+      out.push({ PM: e.PM, vi: e.vi, px: e.px, off: false, k: e.k });
+      for (let j = 1; j < G.nb.length; j++) if (into[j]) out.push({ PM: mul3(e.PM, G.nb[j].M), vi: N > 1 ? mulT[e.vi * N + G.nb[j].vi] : 0, px: e.px, off: false, k: e.k, only: into[j] });
+    }
+    return out;
+  }
+  /**
+   * The strokes of a frame into g from the tiles, if this frame's are laid that way (true), or nothing (false: the
+   * painter lays them stroke by stroke). A copy the tile serves is the chip's; the others are painted here, cut at
+   * their own rims, and put where the chip's picture has been cut out along the same rims, so that the two fit as
+   * two cuts along one line do.
+   */
+  function tileStrokes(g, pr) {
+    const t1 = now(), ms0 = last.ms, plan = tilePlan(pr);
+    if (!plan) return false;
+    const G = plan.G, m = typeof g.getTransform === 'function' ? g.getTransform() : null;
+    const k = m ? Math.hypot(m.a, m.b) : canvas.width / Math.max(1, pr.W);
+    const pxW = Math.max(1, Math.round(pr.W * k)), pxH = Math.max(1, Math.round(pr.H * k));
+    const most = plan.cell / (2 * k * TILE_OVER), put = pr.C.put, layered = pr.N > 1, exact = [];
+    tileList.reset();
+    const not = { hidden: 0, odd: 0, large: 0, bent: 0 };
+    for (const c of pr.copies) {
+      if (c.px < LEAST_PX || c.off) continue;
+      const st = layTile(tileList, put, c.PM, G.tpl, layered ? c.vi : 0, c.px < 6 ? c.px / 6 : 1, most);
+      if (st === 'laid') continue;
+      not[st]++;
+      if (st !== 'hidden') exact.push(c);
+    }
+    // (where the tiles serve fewer copies than are left to the painter, the painter lays them all: it is not slower)
+    if (tilesWant !== 'on' && exact.length > tileList.copies) { lastTiles = { on: false, why: 'the tiles serve too few of the copies', ...not, laid: tileList.copies }; return false; }
+    const glc = tileGl.draw(tileList, { W: pr.W, H: pr.H, pxW, pxH, walls: G.walls });
+    if (!glc) { lastTiles = { on: false, why: 'the chip would not draw' }; return false; }
+    let cut = 0, plain = 0;
+    if (!exact.length) g.drawImage(glc, 0, 0, pr.W, pr.H);
+    else {
+      const path = new Path2D(), cuts = [], rest = [];
+      for (const c of exact) {
+        const line = rimLine(pr, c, G.rim);
+        if (!line) { rest.push(c); continue; }
+        // (a copy whose rim lies off the picture altogether has nothing to show)
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (let i = 0; i < line.length; i += 2) { if (line[i] < x0) x0 = line[i]; if (line[i] > x1) x1 = line[i]; if (line[i + 1] < y0) y0 = line[i + 1]; if (line[i + 1] > y1) y1 = line[i + 1]; }
+        if (x1 < -2 || x0 > pr.W + 2 || y1 < -2 || y0 > pr.H + 2) { not.away = (not.away || 0) + 1; continue; }
+        path.moveTo(line[0], line[1]);
+        for (let i = 2; i < line.length; i += 2) path.lineTo(line[i], line[i + 1]);
+        path.closePath();
+        cuts.push(c);
+      }
+      const own = cuts.length ? { ...pr, copies: exactCopies(pr, cuts, G, plan.ss), items: plan.items, fine: true } : null;
+      if (!plan.ss.sheer) {
+        // (ink that hides what is under it: the painter's picture of those copies goes over the chip's, cut at
+        // their rims. Under it, a pixel and a half inside the rims, lies the same picture from the tiles round them.)
+        g.drawImage(glc, 0, 0, pr.W, pr.H);
+        if (own) { g.save(); g.clip(path); paint(g, own, 0, 0, 'still'); g.restore(); }
+        if (rest.length) paint(g, { ...pr, copies: rest, items: plan.items, fine: true }, 0, 0, 'still');
+      } else {
+        // (ink that lets the ground through would be twice as strong where the two pictures lie on each other: the
+        // chip's is cut out along those copies' rims, the painter's is cut at the same rims, and the two are added,
+        // so that along a rim the one has what the other lacks of each pixel)
+        layerCv = sized(layerCv, pxW, pxH);
+        const lg = layerCv.getContext('2d');
+        lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalAlpha = 1; lg.globalCompositeOperation = 'source-over';
+        lg.clearRect(0, 0, pxW, pxH);
+        lg.drawImage(glc, 0, 0);
+        lg.setTransform(k, 0, 0, k, 0, 0);
+        if (own) {
+          lg.globalCompositeOperation = 'destination-out'; lg.fillStyle = '#000'; lg.fill(path);
+          exactCv = sized(exactCv, pxW, pxH);
+          const xg = exactCv.getContext('2d');
+          xg.setTransform(1, 0, 0, 1, 0, 0); xg.globalAlpha = 1; xg.globalCompositeOperation = 'source-over';
+          xg.clearRect(0, 0, pxW, pxH);
+          xg.setTransform(k, 0, 0, k, 0, 0);
+          xg.save(); xg.clip(path);
+          paint(xg, own, 0, 0, 'still');
+          xg.restore();
+          lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalCompositeOperation = 'lighter';
+          lg.drawImage(exactCv, 0, 0);
+          lg.setTransform(k, 0, 0, k, 0, 0);
+        }
+        lg.globalCompositeOperation = 'source-over';
+        // (a copy with no rim to cut along: its own strokes, over the rest)
+        if (rest.length) paint(lg, { ...pr, copies: rest, items: plan.items, fine: true }, 0, 0, 'still');
+        g.drawImage(layerCv, 0, 0, pr.W, pr.H);
+      }
+      cut = cuts.length; plain = rest.length;
+    }
+    lastTiles = { on: true, cell: plan.cell, layers: plan.N, laid: tileList.copies, formula: tileList.formula, rings: tileList.rings.slice(), verts: tileList.nv, cut, plain, ...not, holds: G.nb.length, made: G.made || 0, madeMs: G.madeMs || 0, ms: now() - t1 };
+    // (the frame's time: all of this, the painting of the copies that are cut out counted once)
+    last.ms = ms0 + lastTiles.ms;
+    return true;
+  }
+  /** A frame into g (see paint): the strokes from the tiles where they are laid that way. */
+  function paintFrame(g, pr, t, dt, what = 'all') {
+    if (what !== 'moving' && tileStrokes(g, pr)) return what === 'still' ? true : paint(g, pr, t, dt, 'moving');
+    return paint(g, pr, t, dt, what);
   }
 
   function clear({ W, H }, forShutter = false) {
@@ -572,7 +978,7 @@ export function createDrawView(deps) {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, stillCv.width, stillCv.height);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paint(g, pr, 0, 0, 'still');
+      paintFrame(g, pr, 0, 0, 'still');
       stillKey = key;
     }
     return true;
@@ -589,14 +995,14 @@ export function createDrawView(deps) {
     const pr = prepare(size);
     if (!pr) { clear(size); return; }
     const t = time(), dt = frameSpan(t), going = moves(pr);
-    const key = [copiesKey, pr.rev, pr.dark ? 1 : 0, live && live.hide ? live.rev || 0 : ''].join('|');
+    const key = [copiesKey, pr.rev, pr.dark ? 1 : 0, hideKey(), tilesWant].join('|');
     const sized = canvas.width > 0 && Math.abs(canvas.width / Math.max(1, size.W) - Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)) < 0.01;
     if (!going && !wasBaked && sized && key === shownKey) { last.skipped = (last.skipped || 0) + 1; return; }
     clear(size);
     if (going && layStill(pr, key)) {
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(stillCv, 0, 0); ctx.restore();
       paint(ctx, pr, t, dt, 'moving');
-    } else paint(ctx, pr, t, dt, 'all');
+    } else paintFrame(ctx, pr, t, dt, 'all');
     shownKey = key;
   }
 
@@ -644,7 +1050,7 @@ export function createDrawView(deps) {
     const bg = groundBehind(pr.dark);
     if (bg) { g.fillStyle = bg; g.fillRect(0, 0, pr.W, pr.H); } else g.clearRect(0, 0, pr.W, pr.H);
     const t = time();
-    paint(g, pr, t, frameSpan(t));
+    paintFrame(g, pr, t, frameSpan(t));
     if (overlay) g.drawImage(overlay, 0, 0, pr.W, pr.H);
     const done = shutter.blur({ W: size.W, H: size.H, mode, geom: [G.cx, G.cy, scale], axis, angle: angle * ramp, slide: slide ? [slide[0] * ramp, slide[1] * ramp] : null, taps, soft, src: srcCv });
     if (!done) { why = 'the shutter\'s canvas would not draw'; return false; }
@@ -653,16 +1059,16 @@ export function createDrawView(deps) {
   }
 
   const BAKED_MOST = 220;
-  const tick = () => {
+  const tick = (t) => {
     raf = 0;
     if (!on) return;
     if (synced) synced = false;
     else if (baked > 0) {
       if (now() - baked > BAKED_MOST) { if (deps.redraw) deps.redraw(); if (now() - baked > 4 * BAKED_MOST) draw(); }
     } else if (deps.isShown?.() !== false && !deps.paneAnimating?.()) {
-      // (the things move by themselves while the pattern stands: a loop of its own, at the pane's own spacing)
-      const elapsed = clock() - lastDrawAt;
-      if (held === null && (elapsed < 0 || elapsed >= (1000 / 60) * 0.78 || deps.getMotionRate?.() !== '60hz')) draw();
+      // (the things move by themselves while the pattern stands: in the frames that are pictures by the page's own
+      // pacer, as the Clocks do, and by no count of its own)
+      if (held === null && (!deps.pictureDue || deps.pictureDue(t))) draw();
     }
     raf = requestAnimationFrame(tick);
   };
@@ -712,7 +1118,7 @@ export function createDrawView(deps) {
       const bg = groundBehind(pr.dark);
       if (bg) { g.fillStyle = bg; g.fillRect(0, 0, pr.W, pr.H); }
       const t = time();
-      paint(g, pr, t, frameSpan(t));
+      paintFrame(g, pr, t, frameSpan(t));
       g.restore();
       clear(pr, true);
       shutter.hide();
@@ -726,7 +1132,7 @@ export function createDrawView(deps) {
     /** What is under the hand, to draw with the rest (see `live` above), or null. */
     setLive: (l) => { live = l; shownKey = ''; if (on && !(baked > 0) && held !== null) draw(); },
     /** Something changed that the loop would not see by itself (a paused picture, a new drawing, the theme). */
-    touch: () => { copiesKey = ''; reachKey = ''; shownKey = ''; stillKey = ''; for (const k of Object.keys(grounds)) delete grounds[k]; if (on && !(baked > 0)) draw(); },
+    touch: () => { copiesKey = ''; reachKey = ''; shownKey = ''; stillKey = ''; atlasKey = ''; statsKey = ''; for (const k of Object.keys(grounds)) delete grounds[k]; if (on && !(baked > 0)) draw(); },
     /**
      * For the hand: the piece and its frames as they are now, { kind, set, locate, sig (the surface's name, whatever
      * its shape), base, tc, loop, toPiece(p) (a point of the picture as a point of the piece's frame), scaleAt(p)
@@ -742,6 +1148,8 @@ export function createDrawView(deps) {
         scaleAt: (p) => (Cc && Cc.put(I, kind === 'H' ? onH(p) : p, o) ? o[2] : 0),
       };
     },
-    state: () => ({ on, held: held !== null, ...last, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why, reach, still: !!stillKey }),
+    /** Which way the strokes are laid: 'auto' (from tiles where the drawing is heavy), or 'on' and 'off' for a check. */
+    setTiles: (want) => { tilesWant = want === 'on' || want === 'off' ? want : 'auto'; tilesOn = false; atlasKey = ''; stillKey = ''; shownKey = ''; if (on && !(baked > 0)) draw(); return tilesWant; },
+    state: () => ({ on, held: held !== null, ...last, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why, reach, still: !!stillKey, tiles: lastTiles ? { want: tilesWant, ...lastTiles } : { want: tilesWant, on: false, why: '' } }),
   };
 }
