@@ -1,4 +1,5 @@
-// sig-pad.js — Touch-only reduced Orbifold symbol keypad; opens with text armed so first key replaces the signature.
+// sig-pad.js — Touch-only reduced Orbifold symbol keypad; opens with text armed so first sign replaces the signature,
+// while Delete edits it from its end (his note of Sat 12 Dec 2026, 17:28: "it should let me edit the thing I've entered").
 
 /** The field's own limit (its maxlength). */
 export const PAD_MAX = 32;
@@ -34,6 +35,8 @@ export const padKey = (id) => KEYS.get(id) || null;
  *   id      the key
  * Returns { text, caret, armed, did }: did is false where the press changes nothing (a key that types nothing, a
  * sign that would pass the limit, Delete at the start of the text).
+ * Armed, a sign takes the whole text's place, and Delete takes one sign from its end: the text he typed is his to
+ * edit (his note of Sat 12 Dec 2026, 17:28), never erased by one press.
  */
 export function padPress(state, id, max = PAD_MAX) {
   const text = String(state.text ?? ''), len = text.length, armed = !!state.armed;
@@ -44,6 +47,7 @@ export function padPress(state, id, max = PAD_MAX) {
   const key = KEYS.get(id);
   if (!key) return same;
   if (key.kind === 'back') {
+    if (armed) a = b = len;
     if (a === b) {
       if (a === 0) return same;
       // (one character back: two units where a pair of them makes one, as in a sign pasted from elsewhere)

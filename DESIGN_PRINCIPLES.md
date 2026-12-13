@@ -825,6 +825,12 @@ stands and say so.
   be able to see them."* Built by those words as they stand: behind anything, its own ball too, a label is not
   drawn, and one that is drawn is never faint. Whether he wants a faint name through the ball, to pick a
   feature at the back without turning the figure, he has not said. (`REQUESTS.md`, the entry of 22:03.)
+- **Back in the signature field: is the text still offered?** 6 Dec 16:48 took away the selection on a touch
+  screen, and an agent kept its offer another way: the first sign typed takes the whole text's place. 12 Dec 17:28:
+  *"when I click back and press backspace, it deletes the whole thing. Instead, it should, let me edit the thing
+  I've entered."* Built by those words: Backspace takes one sign from the end; a sign typed first still replaces.
+  Whether a click back should only put the caret at the end, so that every key edits, he has not said.
+  (`REQUESTS.md`, the entry of Sat 12 Dec 17:28.)
 - **The dashes of a plate's cuts.** 11 Dec 23:02, at `∗22222` with Unfold open: *"two dashed lines in the
   unfolding view. I don't understand what they are. So this needs to be"* moved, or better: the recognition
   offers both. Built: while the Unfold view or Zip it up stands in the Surface's box the plate has no dashes;

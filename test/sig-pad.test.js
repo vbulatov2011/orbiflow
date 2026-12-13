@@ -44,12 +44,18 @@ test('armed, the first sign takes the whole text\'s place, wherever the caret is
   assert.deepEqual(padPress({ text: '', armed: true }, 'o'), { text: 'o', caret: 1, armed: false, did: true });
 });
 
-test('Delete: one sign back from the caret; a selection; armed, the whole text; nothing at the start', () => {
+test('Delete: one sign back from the caret; a selection; armed, one sign from the end (his note of Sat 12 Dec 17:28); nothing at the start', () => {
   assert.deepEqual(padPress({ text: '237', armed: false }, 'back'), { text: '23', caret: 2, armed: false, did: true });
   assert.deepEqual(padPress({ text: '237', armed: false, start: 1, end: 1 }, 'back'), { text: '37', caret: 0, armed: false, did: true });
   assert.deepEqual(padPress({ text: '237', armed: false, start: 0, end: 0 }, 'back'), { text: '237', caret: 0, armed: false, did: false });
   assert.deepEqual(padPress({ text: '2997', armed: false, start: 1, end: 3 }, 'back'), { text: '27', caret: 1, armed: false, did: true });
-  assert.deepEqual(padPress({ text: '3333', armed: true }, 'back'), { text: '', caret: 0, armed: false, did: true });
+  // (his words, Sat 12 Dec 2026, 17:28: "when I click back and press backspace, it deletes the whole thing. Instead, it
+  // should let me edit the thing I've entered")
+  assert.deepEqual(padPress({ text: '22222', armed: true }, 'back'), { text: '2222', caret: 4, armed: false, did: true });
+  assert.deepEqual(padPress({ text: '22222', armed: true, start: 1, end: 1 }, 'back'), { text: '2222', caret: 4, armed: false, did: true }, 'from the end, wherever the caret was');
+  assert.deepEqual(padPress({ text: '2\u{1F4A5}', armed: true }, 'back'), { text: '2', caret: 1, armed: false, did: true }, 'armed, a pasted sign of two units goes whole too');
+  assert.equal(run({ text: '3333', armed: true, caret: 4 }, ['back', 'back', 'back', 'back']).text, '', 'pressed again and again, it empties the text one sign at a time');
+  assert.equal(run({ text: '3333', armed: true, caret: 4 }, ['back', '2']).text, '3332', 'and what is typed next is added, not put in its place');
   assert.deepEqual(padPress({ text: '', armed: true }, 'back'), { text: '', caret: 0, armed: true, did: false });
   assert.deepEqual(padPress({ text: '', armed: false }, 'back'), { text: '', caret: 0, armed: false, did: false });
   assert.deepEqual(padPress({ text: '2∗∞', armed: false }, 'back'), { text: '2∗', caret: 2, armed: false, did: true }, 'a sign of the page is one character');

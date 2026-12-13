@@ -9201,3 +9201,66 @@ same prints on the new build, once he has used it.
 
 **Waiting for his look** on the iPad in Chrome, at the skips in the line at the top: [the Ripples on 632](https://yaroslavvb.github.io/orbiflow/#k=632&print=waves)
 moved by a finger, and [the Surface of oo](https://yaroslavvb.github.io/orbiflow/#k=oo&print=pebbles&tab=surface) turned.
+
+## Sat 12 Dec 2026, 17:28, spoken: back in the edit box, Backspace should edit what he typed, not erase it (n-1212-172844)
+
+> Feedback for OrbiFlow. In the edit box, I can type 22222 and click away. But then when I click back and press
+> backspace, it deletes the whole thing. Instead, it should, let me edit the thing I've entered. Right now, the text
+> box just erases everything.
+
+**Telemetry**, 17:24 to 17:33 (36 episodes):
+
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22222222222222` · clocks · disc, zoom 1,
+  picture 1872x1728; 1 episode, 19 skips, 1 pop, ghost 0.9; play-gen
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `2222222` · clocks · disc, zoom 1, picture
+  1872x1728; 1 episode, 1 skip, 0 pops, ghost 0.43; drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · clocks · globe, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · waves · globe, zoom 1, picture
+  1544x1425; 1 episode, 3 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · scrolls · globe, zoom 1, picture
+  1872x1728; 1 episode, 8 skips, 1 pop; print-menu
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `×` · scrolls · globe, zoom 1, picture
+  1872x1728; 3 episodes, 13 skips, 1 pop; drag, info
+- and 7 more views
+- nearest to the note: episode 13408 on iPad · Chrome 159 · GPU, ended 17:28:31, `22222222222222` · clocks · disc,
+  19 skips and 1 pop in 175 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=22222222222222&p=f0-f1-c1.f2-f3-c2.c1-c2-c3.f4-f5-c4.c4-f6-c5.f7-f8-c6.c5-c6-c7.f9-f10-c8.c8-f11-c9.f12-f13-c10.c9-c10-c11.c3-c7-c11&c=3.37995_0_0/3.37995_0_0/6.23992_0_0/3.37995_0_0/5.2243_0_0/3.37995_0_0/6.8521_0_0/3.37995_0_0/5.2243_0_0/3.37995_0_0/6.8521_0_0&print=clocks&v=11_-1.8219416815_2.061681023_1.6836436478&eye=0.911_-0.206_1_0.686
+  . Replay: `node tools/repro-episode.mjs 13408`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797125040000&bucketTo=1797125580000&compact=1&limit=200`
+
+The build at his hand was `18d7f19`; the field's behaviour there is the one on `main` at `084865d` (nothing had
+touched `src/page-ui-input.js` or `src/sig-pad.js` since). Claimed on the hub as Discussion #4 (session b086f818, mini).
+
+**Reproduced** on the live build's tree, Chromium at his sizes: on a desk a click back into the field selects its
+whole text, and Backspace erased all of it; on a touch screen the field comes back "armed" (the text dimmed, his note
+of Sun 6 Dec, 16:48), and the pad's Delete, or Backspace of a keyboard plugged in, cleared it whole ("Delete clears
+it" was the agent's reading of that note, not his word).
+
+**The class** (principle 0): every way back into the field that offers its text (a tap with the page's pad, a tap
+with a keyboard plugged in, a click on a desk, the Tab key on a desk; the Pencil taps the pad as a finger does,
+principle 2) times every key that deletes (the pad's Delete, Backspace, the forward Delete).
+
+**Built.** On text the page offered, Backspace and the pad's Delete take one sign from its end, and he goes on
+editing from there (`src/page-ui-input.js`, `src/sig-pad.js`). Only a key he pressed does it: an edit that comes
+with no key (a helper's fill, a script) is left as it was. Narrowed on purpose: the forward Delete on the offered
+text still takes it whole, as before, because his words name Backspace and the page's own checks (a helper's
+`fill('')` presses it) empty the field that way. What his earlier notes asked for stays: on a touch screen nothing is selected, and a sign typed
+first still takes the offered text's place, on the pad and on a desk. A selection he makes himself (a double click,
+Select All) goes whole as anywhere, and a second click puts his caret where he clicked. Cut (Command+X) on the offered
+selection is left to the browser and cuts it all (by the code; no check presses it).
+
+**His to decide (asked, nothing built on it):** should a sign typed first still replace the whole text, as since
+Sun 6 Dec, or should a click back into the field only put the caret at the end, so that every key edits? His words
+name only Backspace, so the offer for typing is kept. The question is also under "His to decide" in
+`DESIGN_PRINCIPLES.md`.
+
+**Checks.** `test/sig-pad.test.js`, 7 tests (the armed Delete now takes one sign). `tools/check.mjs`: a new section
+for this note, 19 checks (a phone, a tablet upright, a keyboard plugged in, a desk by click and by Tab, the forward
+Delete as it was, his own selection, a second click), and the section of Sun 6 Dec 16:48 brought to the new rule: 49 of 49.
+Run first against the build committed in `docs/` at `084865d`, the section's first version failed 8 of its checks, his case among them
+(selection 0–5, then ""). Not tried: his iPad and its keyboard, Safari, a real Pencil.
+
+**Waiting for his look** on the iPad in Chrome, and on the laptop: [22222](https://yaroslavvb.github.io/orbiflow/#k=22222);
+click or tap back into the field and press Backspace (on the iPad, the pad's ⌫): it should read 2222.

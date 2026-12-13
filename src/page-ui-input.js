@@ -272,7 +272,13 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
   if (!field) return;
   let fresh = false;
   let typed = false;
-  const whole = () => { try { field.setSelectionRange(0, field.value.length); } catch { /* a field that has no caret */ } };
+  // The page's offer on a desk: entering the field selects its whole text, so what is typed takes its place. That
+  // selection is the page's, not his: Backspace on it edits the text from its end, and does not erase it (his note
+  // of Sat 12 Dec 2026, 17:28: "when I click back and press backspace, it deletes the whole thing. Instead, it
+  // should let me edit the thing I've entered"). A selection he makes himself is his, and goes as ever.
+  let offered = false, deleting = '';
+  const whole = () => { offered = true; try { field.setSelectionRange(0, field.value.length); } catch { /* a field that has no caret */ } };
+  const isOffer = () => offered && field.value.length > 0 && field.selectionStart === 0 && field.selectionEnd === field.value.length;
   const typeInfinity = () => {
     const v = field.value, w = v.replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞').replace(/s/gi, '∗');
     if (w === v) return;
@@ -335,7 +341,7 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
       try { field.setSelectionRange(r.caret, r.caret); } catch { /* a field that has no caret */ }
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    field.addEventListener('pointerdown', () => { if (document.activeElement === field) setArmed(false); });
+    field.addEventListener('pointerdown', () => { if (document.activeElement === field) { setArmed(false); offered = false; } });
     field.addEventListener('click', () => { if (touchy() && !sysKeys && document.activeElement === field) showPad(true); });
     let padTap = null;
     document.addEventListener('pointerdown', (ev) => {
@@ -385,9 +391,27 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
     fresh = true; whole(); setTimeout(() => { if (fresh && document.activeElement === field) whole(); }, 0);
   });
   field.addEventListener('mouseup', (ev) => { if (!fresh) return; fresh = false; ev.preventDefault(); whole(); });
+  // (his own press in a field already entered is his caret or his selection: the offer is over)
+  if (!pad) field.addEventListener('pointerdown', () => { if (document.activeElement === field) offered = false; });
   field.addEventListener('beforeinput', (ev) => {
-    if (!armed || !ev.cancelable || ev.isComposing) return;
+    if (!ev.cancelable || ev.isComposing) return;
     const t = ev.inputType || '';
+    // (only a key he pressed: an edit that comes with no key, as a helper's fill or a script's, is not his Backspace;
+    // a phone's own keyboard names its keys 'Unidentified')
+    const key = deleting; deleting = '';
+    const offer = (armed || isOffer()) && key !== '' && key !== 'Delete';
+    // Backspace, or the pad's Delete through the system's keyboard, on text the page offered: one sign from its end.
+    if (offer && t === 'deleteContentBackward') {
+      ev.preventDefault();
+      const r = padPress({ text: field.value, armed: true }, 'back', field.maxLength > 0 ? field.maxLength : undefined);
+      offered = false; setArmed(false);
+      if (!r.did) return;
+      field.value = r.text;
+      try { field.setSelectionRange(r.caret, r.caret); } catch { /* a field that has no caret */ }
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    if (!armed) return;
     let text = null;
     if (/^insert(Text|ReplacementText|FromPaste|FromDrop|FromYank)$/.test(t)) text = ev.data !== null && ev.data !== undefined ? ev.data : (ev.dataTransfer ? ev.dataTransfer.getData('text/plain') : null);
     else if (/^delete/.test(t)) text = '';
@@ -400,14 +424,18 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
   });
   field.addEventListener('keydown', (ev) => {
     fresh = false;
+    deleting = /^(Backspace|Delete|Unidentified|Process)$/.test(ev.key) ? ev.key : '';
+    if (ev.key !== 'Backspace' && ev.key !== 'Delete') offered = false;
     if (ev.key === 'Enter') { ev.preventDefault(); field.blur(); return; }
     if (!armed) return;
     if (/^(Arrow|Home|End)/.test(ev.key)) setArmed(false);
   });
+  field.addEventListener('keyup', () => { deleting = ''; });
   field.addEventListener('blur', (ev) => {
     if (passing) return;
     if (pad && !pad.hidden && performance.now() - padDown < 600 && (!ev.relatedTarget || pad.contains(ev.relatedTarget))) { setTimeout(() => { if (!pad.hidden && document.activeElement !== field) refocus(); }, 0); return; }
     fresh = false;
+    offered = false;
     if (pad) { if (padWaits) padOwed = true; else endPad(); }
     if (typed) { typed = false; surfaceForBad(); }
     const m = getModel();
