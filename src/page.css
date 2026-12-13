@@ -369,6 +369,7 @@ html.no-topline .fps-row { display: none; }
 .stage-disc[data-print="fluid"][data-fluid-mode="draw"] > #c2:active,
 .stage-disc[data-print="jets"][data-fluid-mode="draw"] > #c2,
 .stage-disc[data-print="jets"][data-fluid-mode="draw"] > #c2:active { cursor: crosshair; }
+.stage-disc[data-draw-mode="draw"] > #c2, .stage-disc[data-draw-mode="draw"] > #c2:active { cursor: crosshair; }
 .stage-disc { height: auto; aspect-ratio: 1 / 1; max-height: clamp(320px, 56vh, 560px); }
 @media (min-width: 900px) { .stage-disc { aspect-ratio: auto; height: clamp(320px, 56vh, 560px); } }
 /* Keep both Play/Stop SVGs pre-rasterized (opacity 0.001) to avoid Skia/Dawn SVG raster stalls mid-coast. */
@@ -390,6 +391,42 @@ html.no-topline .fps-row { display: none; }
 .btn-icon.on-stage.draw-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .stage-disc:not([data-print="fluid"]):not([data-print="jets"]) .draw-toggle { display: none; }
 @media (pointer: coarse) { .btn-icon.on-stage.draw-toggle { width: 36px; height: 36px; } }
+/* The Draw print's bar (draw-ui.js): along the foot of the pattern's stage, its pencil where the fluid prints have theirs.
+   The bar itself takes no pointer: the picture under it between its keys is still the picture. */
+.dbar { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 3; display: flex; align-items: center; justify-content: flex-end; gap: 6px; pointer-events: none; container: dbar / inline-size; }
+.dbar[hidden] { display: none; }
+.dbar > * { pointer-events: auto; }
+.dtools { display: flex; gap: 6px; }
+.dbar .dkey { width: 36px; height: 36px; color: var(--ink); background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.dbar .dkey::after { inset: -5px -3px; }
+@media (hover: hover) { .dbar .dkey:not(:disabled):hover { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--faint); } }
+.dbar .dkey:disabled { color: var(--faint); cursor: default; }
+.dbar .dkey:disabled > svg { opacity: 0.5; }
+.dbar .dkey:disabled .dwell-dot { opacity: 0.35; }
+.dbar .dkey[aria-checked="true"], .dbar .dkey[aria-pressed="true"], .dbar .dkey[aria-expanded="true"] { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--ground); box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* (the pencil not pressed: a drag slides the picture, no tool applies, and the pencil alone is left) */
+.dbar[data-mode="pan"] > :not(.dmode) { display: none; }
+.dbar[data-mode="pan"] .dmode { color: var(--muted); }
+/* (an ink: its colour for the page as it is, dark or light) */
+.dwell-dot, .dink { background: var(--cd); }
+:root[data-theme="light"] .dwell-dot, :root[data-theme="light"] .dink { background: var(--cl); }
+.dwell-dot { display: block; width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 1px var(--faint); }
+.dink { position: relative; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; box-shadow: 0 0 0 1px var(--faint); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.dink::after { content: ""; position: absolute; inset: -6px -4px; }
+.dink[aria-checked="true"] { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink); }
+.dink:disabled { opacity: 0.35; cursor: default; }
+.dink:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+/* (the inks: a sheet over the bar that the well opens; in the bar itself where the stage is wide enough for them) */
+.dinks { position: absolute; right: 0; bottom: 44px; display: none; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 10px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline), 0 6px 18px rgba(0, 0, 0, 0.28); }
+.dbar[data-inks="1"] .dinks { display: flex; }
+@container dbar (min-width: 600px) {
+  .dbar .dwell { display: none; }
+  .dbar .dinks { position: static; display: flex; height: 36px; box-sizing: border-box; padding: 0 9px; gap: 9px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--hairline); }
+}
+/* (a stage too narrow for every key: Redo goes first, since Undo's keys redo too) */
+@container dbar (max-width: 330px) { .dbar .dredo { display: none; } }
+@media (pointer: coarse) { .dink { width: 28px; height: 28px; } }
+html.full .slot-main .dbar[data-mode="draw"] { bottom: max(6px, env(safe-area-inset-bottom, 0px)); }
 .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; -webkit-user-select: none; user-select: none; }
 .fig-label { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-size: 13.5px; line-height: 1; font-weight: 700; letter-spacing: 0.01em; text-shadow: 0 0 3px var(--ground), 0 0 6px var(--ground); transition: opacity 0.15s; will-change: transform; contain: layout style; }
 .fig-mark { flex: none; display: block; overflow: visible; fill: currentColor; stroke: var(--ground); stroke-width: 1.4; paint-order: stroke; stroke-linejoin: round; }

@@ -10,9 +10,10 @@ const TAU = 2 * Math.PI;
 export const MOTIFS = ['scrolls', 'pinwheels', 'drops'];
 export const isMotif = (kind) => MOTIFS.includes(kind);
 // A scroll in each copy of the surface's piece. Only Clocks animates the fill.
-export const usesScrollLayout = (kind) => kind === 'scrolls' || kind === 'clocks';
+// Draw has the same place on the page (a canvas of its own under the marks, in every copy of the piece) and draws no scroll.
+export const usesScrollLayout = (kind) => kind === 'scrolls' || kind === 'clocks' || kind === 'draw';
 /** The prints that an assignment of "Time + Color" is live for (the Scrolls stand still, and take its colours alone). */
-export const takesTc = (kind) => kind === 'jets' || usesScrollLayout(kind);
+export const takesTc = (kind) => kind === 'jets' || kind === 'scrolls' || kind === 'clocks';
 
 /** How far a figure of size 1 reaches from a cone point of order p (as the commas': commas.js, coneReach). */
 export const reachOf = (p) => 0.6 * (1 + Math.min(0.38, 1.9 / p));

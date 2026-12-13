@@ -1116,7 +1116,8 @@ export function installPenHover({ $, rootEl, stage2, p2El }) {
     const t = ev.target;
     if (!pictures.includes(t)) { hideRing(); return; }
     if (!ring) { ring = document.createElement('div'); ring.className = 'pen-ring'; ring.setAttribute('aria-hidden', 'true'); ring.hidden = true; document.body.appendChild(ring); }
-    const draws = t !== $('c3') && stage2 && (stage2.dataset.print === 'fluid' || stage2.dataset.print === 'jets') && stage2.dataset.fluidMode === 'draw';
+    // (a drag draws: under the fluid prints with their pencil pressed, and under Draw with its own, draw-ui.js)
+    const draws = t !== $('c3') && stage2 && (((stage2.dataset.print === 'fluid' || stage2.dataset.print === 'jets') && stage2.dataset.fluidMode === 'draw') || stage2.dataset.drawMode === 'draw');
     const act = t.style.cursor === 'pointer' ? 'tap' : draws ? 'draw' : '';
     if (ring.dataset.act !== act) ring.dataset.act = act;
     ring.style.transform = `translate(${ev.clientX}px, ${ev.clientY}px)`;
@@ -1280,7 +1281,9 @@ export function installPageInputListeners(deps) {
       let next = '';
       if (isDecomposing() || !disc.moving()) {
         const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top);
-        next = q && (isDecomposing() ? hitAt(q.p, disc.unitAt(q.p)) : (playable(q.p, disc.unitAt(q.p)) || {}).kind === 'turn') ? 'pointer' : '';
+        // (while Draw's pencil is pressed a tap draws a dot, and plays no mark's turn: the cursor does not promise one)
+        const drawing = !!stage2 && stage2.dataset.drawMode === 'draw';
+        next = q && (isDecomposing() ? hitAt(q.p, disc.unitAt(q.p)) : !drawing && (playable(q.p, disc.unitAt(q.p)) || {}).kind === 'turn') ? 'pointer' : '';
       }
       if (next !== last) { last = next; ev.currentTarget.style.cursor = next; }
     });
@@ -1297,7 +1300,7 @@ export function installPageInputListeners(deps) {
 
   stage2.addEventListener('pointerdown', (ev) => {
     if (ev.target !== $('c2') && ev.target !== p2El) return;
-    const draws = fluid.isPainting() && !(ev.pointerType === 'mouse' && ev.button !== 0);
+    const draws = (fluid.isPainting() || stage2.dataset.drawMode === 'draw') && !(ev.pointerType === 'mouse' && ev.button !== 0);
     const pl = playCtrl.getPlay();
     setGoCaught(!draws && !!pl && pl.kind === 'go');
   }, { capture: true });

@@ -1,6 +1,7 @@
 // page-address.js — Pure URL/hash serialization & look parsing extracted from page.js.
 
 import { cutsOf, encode, decode, viewToken, endTokens, featuresOf } from './model.js';
+import { isDrawTool, isDrawInk } from './draw.js';
 import { build, layoutToken } from './figure.js';
 import { chartOf } from './chart.js';
 import { sphereChartOf, sphereSubtype } from './sphere-chart.js';
@@ -104,6 +105,8 @@ export function fullAddress(state) {
     isPlayingGo,
     printPaused,
     printTime,
+    drawTool,
+    drawInk,
   } = state;
   const base = encode(m), tok = endTokens(m), f = freshOf(fresh, base, tok, viewOf), parts = [base];
   if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
@@ -120,6 +123,10 @@ export function fullAddress(state) {
   if (takesTc(print.kind) && tc) parts.push('tc=' + tc);
   // (the Ripples' colours: said only where every feature has its own. They open with one colour for each kind.)
   if (print.kind === 'waves' && waveInks === 'own') parts.push('inks=own');
+  // (Draw's tool and ink: said only where they are not the pen and the page's own ink. The drawing itself is kept in
+  // the browser, not here: an address is sent on with the telemetry)
+  if (print.kind === 'draw' && drawTool && drawTool !== 'pen') parts.push('tool=' + drawTool);
+  if (print.kind === 'draw' && drawInk && drawInk !== 'ink') parts.push('ink=' + drawInk);
   if (print.scrollFrame) parts.push('sf=' + print.scrollFrame.map(t => +t.toFixed(10)).join('_'));
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
@@ -194,5 +201,7 @@ export function lookOf(hash, model, opts) {
     visc: viscRaw !== null && Number.isFinite(viscRaw) ? lim(viscRaw, 0, 1) : null,
     tc: /^[a-z0-9._]{2,120}$/.test(q.get('tc') || '') ? q.get('tc') : '',
     inks: q.get('inks') === 'own' ? 'own' : q.get('inks') === 'kind' ? 'kind' : null,
+    drawTool: isDrawTool(q.get('tool')) ? q.get('tool') : q.get('print') === 'draw' ? 'pen' : null,
+    drawInk: isDrawInk(q.get('ink')) ? q.get('ink') : q.get('print') === 'draw' ? 'ink' : null,
   };
 }

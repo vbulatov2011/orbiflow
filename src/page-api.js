@@ -130,6 +130,20 @@ export function installPageApi(deps) {
       if (t !== undefined) deps.clocksView.seek(t);
       return deps.clocksView.state();
     },
+    // (the Draw print, draw-view.js and draw-ui.js: what is drawn and what its bar says. `draw({ tool, ink, mode })`
+    // chooses as the bar's keys do; `draw({ undo: 1 })`, `{ redo: 1 }`, `{ clear: 1 }` press those keys.)
+    draw: (o) => {
+      if (!deps.drawView || !deps.drawUI) return { on: false };
+      if (o && typeof o === 'object') {
+        if (o.tool !== undefined) deps.drawUI.setTool(o.tool);
+        if (o.ink !== undefined) deps.drawUI.setInk(o.ink);
+        if (o.mode !== undefined) deps.drawUI.setMode(o.mode);
+        if (o.undo) deps.drawUI.undo();
+        if (o.redo) deps.drawUI.redo();
+        if (o.clear) deps.drawUI.clear();
+      }
+      return { ...deps.drawView.state(), ...deps.drawUI.state() };
+    },
     // (the card itself: `tcCard('time')`, `tcCard('color')` open it at that tab, `tcCard(false)` closes it)
     tcCard: (tab) => {
       if (deps.tcDialog && tab !== undefined) { if (tab === false) deps.tcDialog.close(false); else deps.tcDialog.open(tab === 'color' ? 'color' : 'time'); }
