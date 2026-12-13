@@ -114,7 +114,6 @@ function envOf() {
   return { device, klass, card: c.card, vendor: c.vendor, gpu: c.gpu, not: opt.not };
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const secs = (ms) => (ms / 1000).toFixed(1);
 
 /** A built page on an address of this machine, and browsers to play it in: `run` gives each item to one of `jobs` browsers. */
@@ -248,7 +247,7 @@ function readRecords(dir) {
 /** The cells played on one page and written into a folder: { done: [{ id, ok, … }], failed }. */
 async function recordInto(lab, dir, cells, env, { clear = false, say = console.log, label = '' } = {}) {
   fs.mkdirSync(dir, { recursive: true });
-  if (clear) for (const [id] of readRecords(dir)) fs.rmSync(fileOf(dir, id), { force: true });
+  if (clear) { for (const [id] of readRecords(dir)) fs.rmSync(fileOf(dir, id), { force: true }); fs.rmSync(path.join(dir, 'stills'), { recursive: true, force: true }); }
   const t0 = Date.now(), done = new Array(cells.length);
   let build = '';
   await lab.run(cells, async (cell, browser, i) => {
@@ -373,6 +372,7 @@ async function main() {
   fs.writeFileSync(path.join(out, 'compare.json'), `${JSON.stringify({ before: sha, tol: opt.tol, facts: opt.facts, rows: c.rows }, null, 1)}\n`);
   // a still of each cell that differs, before and after: the first frame that differs and the one furthest apart
   const differ = c.rows.filter((r) => r.bad && !r.only && (r.first >= 0 || r.firstFact));
+  fs.rmSync(path.join(out, 'stills'), { recursive: true, force: true });
   if (opt.stills && differ.length) {
     const some = differ.slice(0, 12), byId = new Map(cells.map((x) => [x.id, x]));
     for (const [dir, tag] of [[dirA, 'before-'], [dirB, 'after-']]) {
