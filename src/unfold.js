@@ -11,7 +11,7 @@ import { buildTiling3D, mapTiling3D, copyPlace, placePoint } from './vendor/fold
 import { journeyLayout, journeyStops, keptFirst } from './vendor/folding/journey.js';
 import { classColor, hexToRgb, CREASE_COLOR, RECUT_COLOR, PRINT_FRONT, PRINT_BACK, PRINT_OPACITY, SURFACE_FRONT, SURFACE_BACK, SURFACE_OPACITY } from './vendor/folding/palette.js';
 import {
-  clamp01, smooth, frameOf, UNFOLD_WIDTHS, EDGE_XRAY, CREASE_GONE,
+  clamp01, smooth, frameOf, UNFOLD_WIDTHS, CREASE_GONE,
   EYE_PACE, EYE_STEPS, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame, handleLeadSets,
 } from './unfold-handle.js';
 import { leadPlan, leastTurn } from './unfold-lead.js';
