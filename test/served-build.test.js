@@ -91,6 +91,7 @@ function makeDisposableRepo(t, { sentinel = 'FRESH_SRC_SENTINEL_V2', staleSentin
   put('src/hyp.js', 'export const ORIGIN = [0,0,1];\n');
   put('src/chart.js', 'export const chartGeom = () => ({ y0Base: 0, SBase: 1 });\n');
   put('src/play.js', 'export const noop = () => {};\n');
+  put('src/sphere-chart.js', 'export const noop = () => {};\n');
   put('tools/perf/traces.mjs', 'export const TELEMETRY_TRACES = [];\n');
   put('tools/lib/stepped-page.mjs', 'export const steppedInit = () => {}; export const pictureOf = () => null; export const picturesApart = () => 0; export const sharpnessOf = () => 0;\n');
   put('tools/lib/frames.mjs', 'export const noop = () => {};\n');

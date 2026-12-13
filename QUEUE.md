@@ -241,9 +241,13 @@ resting eye sees of the page and of the motion; `REQUESTS.md`, the entry of Fri 
 - **The one-pass charts of the fluid are the dear ones, and Riemann's sphere has too few moments on a phone.** It
   folds every moment at every pixel: on the Pixel 9, 28 moments take 12.9 ms a frame (the projective disc 13.4),
   where the globe's two passes take 3.8 for 80. At 50 px a frame its moments stand 3.6 px apart and leave 3.5 jnd,
-  where the true exposure leaves 2.9, and at 70 px 5.0 apart, 6.0 and 3.2: past 76 the page counts them (8). A turn of Riemann's sphere is the globe's turn: wanted, the globe's way, a
-  sheet of the sphere that holds the light of the first pass's moments (`fluid-sphere-gl.js`, `TENT_PASS1_FS`), for
-  the drag and Play that turn it, with the one pass kept for a motion of the plane under it.
+  where the true exposure leaves 2.9, and at 70 px 5.0 apart, 6.0 and 3.2: past 76 the page counts them (8). In
+  quick strokes on the Pixel 9 (about 16 px a frame) the soft end took its late pictures from 10 in eight seconds to
+  18. Two ways, neither built. The small one: on a phone let the moments stand about 2 px apart and not 1.35 (`cTaps`
+  in `fluid-gl-render.js`), which brings their number back. The whole one: a turn of Riemann's sphere is the globe's
+  turn, so the globe's way, a sheet of the sphere that holds the light of the first pass's moments
+  (`fluid-sphere-gl.js`, `TENT_PASS1_FS`), for the drag and Play that turn it, with the one pass kept for a motion of
+  the plane under it.
 - **The lower tiers' soft end has not been timed on a device.** Since Sun 13 Dec 2026 a lower quality takes
   the full quality's soft end in the fewest moments that carry it, in the pane (`resolveBlurPlan` in
   `chain-gl-geom.js`: at his iPad's ×16 two passes of 14 and 11, 25 lookups a pixel where the even step took
@@ -433,6 +437,14 @@ more pictures with the meter's looks than without them.
 With infinity before the eye the Clocks and the Scrolls go right up to it since Sun 13 Dec 2026 (the entry of Sat 12 Dec,
 21:57, in `REQUESTS.md`); the Chain, the Commas, the Pebbles and the Jets fade there. What is drawn line by line does
 neither: the Weave, the Kagome, and the mirror lines, the dashed lines and the marks over the Clocks and the Scrolls.
+- **The Jets and the Fluid end in a black hole there** (his note of Sun 13 Dec 2026, 09:49, n-1213-094926: *"under
+  Jets, there's still this hole, so I need to apply the same lessons as in Clocks to the Jets"*). Not begun; this is
+  read from the source. Both of the plane's shaders fade the ink out round infinity on purpose: `infFade` in
+  `DISPLAY_E_FS` (`fluid-shaders-display.js`) and `infFade` and `fadeJ` in the shutter's (`fluid-gl-render.js`), where
+  1 + z is under 0.025, which is 13 degrees, some 90 px on a ball of 400. The projective disc fades at its rim the
+  same way. Wanted, as in the Clocks: one cell of the pattern as light, drawn small once a frame with its averages,
+  and read where a pixel holds more than a texel. The ink's own averages would come out too dark, because thin bright
+  jets lose their light in them.
 - At the zoom 1 they end in a gray hourglass. Every line runs to infinity with the same width, and the Weave has dark
   wedges beside it.
 - At the zoom 8 the lines that go across are missing, where the tiles are still some 20 pixels wide.
