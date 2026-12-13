@@ -50,7 +50,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spoilingsOf, spoiled, changesNothingOf } from './lib/plan-proof.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
@@ -96,7 +96,7 @@ if (opt.list) {
 let listed;
 try { listed = changesNothingOf(fs.readFileSync(path.join(root, testRel), 'utf8')); } catch (e) { stop(2, `${testRel}: ${e.message}`); }
 // (the levers by their names: the plan's own table, read where the tree stands)
-const levers = new Set(Object.keys((await import(path.join(root, planRel))).LEVERS || {}));
+const levers = new Set(Object.keys((await import(pathToFileURL(path.join(root, planRel)).href)).LEVERS || {}));
 
 const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'plan-mutate-'));
 const away = () => fs.rmSync(tmp, { recursive: true, force: true });

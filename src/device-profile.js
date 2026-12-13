@@ -406,8 +406,10 @@ function deviceRow(isPhone, isTouch, gpuClass) {
  *              limit of ROW_MAX_TEXTURE_SIZE; null where the row cannot be
  *   powerVrD   beside it, for mobile_mid alone: a PowerVR D-Series name, which is given the same class and is known
  *              to two rules by its name (POWERVR_D_RE); null elsewhere
- *   tiers      { floor, extreme }: the lowest and the highest tier the governor puts such a device at (the
- *              classifier's floorTier and extremeMaxTier, over the row's cards); null where the row cannot be
+ *   tiers      { floor, extreme }: the lowest and the highest tier the governor puts such a device at by itself
+ *              (the classifier's floorTier and extremeMaxTier, over the row's cards; src/governor.js goes no lower
+ *              than the first and no higher than the second); null where the row cannot be. A tier set by hand, in
+ *              the address or the debug bar, is 0, 1 or 2 on any class, and no tier is ever 3
  * A phone that is no touch device is no row: only a test that dresses a factory by hand makes one
  * (deviceView({ isPhone: true, isTouch: false }, …) is its view).
  */

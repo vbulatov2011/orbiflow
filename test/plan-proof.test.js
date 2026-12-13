@@ -221,6 +221,8 @@ test('the cut: a legacy file\'s blocks are found by their marks, each in the exp
   throwsWith(() => blocksOf('export function f() {\n  //<<< src/a.js:1\n  //<<< src/a.js:2\n  //>>>\n  //>>>\n}\n'), /opens inside the block of line 2/);
   throwsWith(() => blocksOf('export function f() {\n  /*\n  //<<< src/a.js:1\n  x;\n  //>>>\n  */\n}\n'), /no comment of its own/);
   throwsWith(() => blocksOf('export const t = `\n  //<<< src/a.js:1\n  //>>>\n`;\n'), /no comment of its own/);
+  // An exported arrow holds a block as an exported function does.
+  assert.deepEqual(blocksOf('export const f = ({ a }) => {\n  //<<< src/a.js:3\n  const b = a;\n  //>>>\n  return b;\n};\n').map((b) => [b.name, b.spec, b.text]), [['f', 'src/a.js:3', '  const b = a;']]);
   // A block outside every exported function has no name: cutFaults refuses it.
   assert.deepEqual(blocksOf('//<<< src/a.js:1\nx;\n//>>>\nfunction g() {\n  //<<< src/a.js:2\n  //>>>\n}\n').map((b) => b.name), ['', '']);
 });

@@ -57,7 +57,9 @@
 //            A rule with memory reads its last answer in s and returns the new one (its name ends in Next); the
 //            engine stores it where it stored it before.
 //      out   a lever of several values takes a third parameter, fills every field of it at every call, and returns
-//            it. In a frame the engine keeps one `s` and one `out` and fills them: the move adds no allocation.
+//            it (write it plainly, `(dev, s, out)`: a parameter with a default is not counted, and the lever would be
+//            taken for one of a single value). In a frame the engine keeps one `s` and one `out` and fills them: the
+//            move adds no allocation.
 //    The module imports './device-profile.js' and './plan-*.js' and nothing else, and names no window, document,
 //    navigator, clock, random, GL, `flag(` or `knob(` (rulesOf, below; test/plan-rules.test.js asks it of every
 //    src/plan-*.js).
@@ -463,7 +465,7 @@ export function cutOf(repo, commit, from) {
 
 /**
  * The marked blocks of a legacy file: [{ name, spec, text, from, to, markAt }] in order. `name` is the exported
- * function the block stands in ('' where it stands in none), `spec` what its opening mark says ('src/x.js:10-12'),
+ * function (or exported arrow) the block stands in ('' where it stands in none), `spec` what its opening mark says ('src/x.js:10-12'),
  * `text` the lines between the marks, `markAt` the line of the opening mark. Throws on a mark that is not closed, on
  * one inside another, and on marks that are no code (inside a block comment, a template).
  */
@@ -482,7 +484,7 @@ export function blocksOf(text) {
       open = { spec: o[1], markAt: i + 1, from: at + line.length + 1 };
     } else if (c) {
       if (!open) throw new Error(`line ${i + 1}: a block closes that was not opened`);
-      const s = statements.find((x) => x.kind === 'function' && x.exported && open.from > x.from && at <= x.to);
+      const s = statements.find((x) => (x.kind === 'function' || x.kind === 'binding') && x.exported && open.from > x.from && at <= x.to);
       out.push({ name: s ? s.name : '', spec: open.spec, text: text.slice(open.from, Math.max(open.from, at - 1)), from: open.from, to: at, markAt: open.markAt });
       open = null;
     }
@@ -518,7 +520,7 @@ export function cutFaults({ legacyText, levers, base, repo }) {
       faults.push(`${name}: its blocks say ${said.join(' and ')}, and LEVERS says ${entry.from} (one block a range, in order)`);
       continue;
     }
-    const s = statements.find((x) => x.kind === 'function' && x.exported && x.name === name), last = mine[mine.length - 1];
+    const s = statements.find((x) => (x.kind === 'function' || x.kind === 'binding') && x.exported && x.name === name), last = mine[mine.length - 1];
     let glue = code.slice(s.from, last.to);
     for (const b of [...mine].reverse()) glue = `${glue.slice(0, b.from - s.from)}${glue.slice(b.to - s.from)}`;
     if (/(?<![\w$.])return(?![\w$])/.test(glue)) faults.push(`${name}: a return stands before its last block ends: the old lines after it would not run`);
