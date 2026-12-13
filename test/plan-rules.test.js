@@ -19,7 +19,17 @@
 //    render. Both are put back in a `finally`. If the engine stops making `ctx` that way, or names the field in the
 //    record's first form, the test says that it reached nothing, and the reach must be written anew.
 //
-// 2. THE MODULES (src/plan-*.js): section 2 below.
+// 2. THE MODULES (src/plan-*.js). Each is pure: it imports './device-profile.js' and './plan-*.js' and nothing else,
+//    and names no window, document, navigator, screen, clock, random, GL, `flag(` or `knob(`. Where it has LEVERS,
+//    BASE is the commit the levers are cut from, and every function it exports is a lever with its `from`, `dev`,
+//    `when`, `reads` and `edges`, or a helper that a lever calls. A module with no LEVERS (src/plan-pattern.js) is
+//    held to purity alone.
+//    HOW IT IS CHECKED, with no parser beyond what Node has (tools/lib/plan-proof.mjs, rulesOf): the module's text is
+//    walked once and every comment, string, template and regular expression is blanked; what is left is searched for
+//    the import lines and the names. So a word in a comment or a string is not a name, and `glGpuClass` is no `gl`.
+//    What it exports is asked of the loaded module itself. Today no src/plan-*.js is on this branch: the test passes on
+//    none, passes on the fixture (test/fixtures/plan/src/plan-fixture.js), and fails on copies of the fixture spoiled
+//    in each of those ways.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,7 +37,12 @@ import assert from 'node:assert/strict';
 import { createFluidGL } from '../src/fluid-gl.js';
 import { classifyGpu } from '../src/governor.js';
 import { deviceView, GPU_CLASSES } from '../src/device-profile.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resetFlags } from '../src/flags.js';
+import { planFilesOf, loadPlan, rulesOf, purityFaults, LEVERS_BASE } from '../tools/lib/plan-proof.mjs';
 import { buildFluidDomain } from '../src/fluid-domain.js';
 import { makeModel, parseSignature } from '../src/model.js';
 
@@ -237,3 +252,76 @@ test('the seam: the cards of the stand-in reach every class, so each view was se
     assert.equal(f.render(FRAME), false);
   } finally { names.forEach((n, i) => { if (was[i]) Object.defineProperty(globalThis, n, was[i]); }); }
 });
+
+// ---- 2. the modules ----------------------------------------------------------------------------------------------------
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+test('every src/plan-*.js is pure, and where it has LEVERS they are whole and cut from the inventories\' commit', async (t) => {
+  const files = planFilesOf(path.join(ROOT, 'src'));
+  let levers = 0;
+  for (const file of files) {
+    const m = await loadPlan(file);
+    const faults = rulesOf({ text: m.text, module: m.module, base: LEVERS_BASE });
+    assert.equal(faults.length, 0, `${path.relative(ROOT, file)}:\n  ${faults.join('\n  ')}`);
+    if (m.levers) levers += Object.keys(m.levers).length;
+  }
+  t.diagnostic(`${files.length} plan module${files.length === 1 ? '' : 's'} in src/ (${files.map((f) => path.basename(f)).join(', ') || 'none yet'}), ${levers} levers`);
+  // A module that is found is one that is read: a name the search would miss is no plan module.
+  assert.deepEqual(planFilesOf(path.join(ROOT, 'test/fixtures/plan/src')).map((f) => path.basename(f)), ['plan-fixture.js']);
+  assert.deepEqual(planFilesOf(path.join(ROOT, 'no-such-folder')), []);
+});
+
+test('the rules pass on the fixture and fail on it spoiled: an impure import, a named global, a lever without edges, an export missing from LEVERS', async (t) => {
+  const file = path.join(ROOT, 'test/fixtures/plan/src/plan-fixture.js'), text = fs.readFileSync(file, 'utf8');
+  const whole = await loadPlan(file);
+  assert.deepEqual(rulesOf({ text, module: whole.module, base: LEVERS_BASE }), []);
+  assert.deepEqual(Object.keys(whole.levers), ['bloomLevels', 'gridDisplayFilter', 'movingLeastNext']);
+
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'plan-rules-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'package.json'), '{ "type": "module" }\n');
+  fs.writeFileSync(path.join(dir, 'device-profile.js'), `export * from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'src/device-profile.js')).href)};\n`);
+  let n = 0;
+  /** The fixture with one thing changed, loaded where it loads: what the rules say of it. */
+  const spoiledSays = async (from, to, { loads = true } = {}) => {
+    assert.ok(text.includes(from), `the fixture no longer has: ${from}`);
+    const now = text.replace(from, to), at = path.join(dir, `plan-spoiled-${n++}.js`);
+    fs.writeFileSync(at, now);
+    return rulesOf({ text: now, module: loads ? await import(pathToFileURL(at).href) : null, base: LEVERS_BASE });
+  };
+  const IMPORT = 'import { GPU_CLASSES } from \'./device-profile.js\';';
+  // an impure import: an engine, the flags, a module of Node's, one that is fetched when the function runs
+  for (const [line, re] of [
+    [`${IMPORT}\nimport { createFluidGL } from './fluid-gl.js';`, /imports '\.\/fluid-gl\.js'/],
+    [`${IMPORT}\nimport { flag } from './flags.js';`, /imports '\.\/flags\.js'/],
+    [`${IMPORT}\nimport fs from 'node:fs';`, /imports 'node:fs'/],
+    [`${IMPORT}\nexport { classifyGpu } from './governor.js';`, /imports '\.\/governor\.js'/],
+    [`${IMPORT}\nexport const later = () => import('./fluid-gl.js');`, /import\(/],
+  ]) {
+    const faults = await spoiledSays(IMPORT, line, { loads: false });
+    assert.ok(faults.some((f) => re.test(f)), `${line.split('\n')[1]} -> ${faults.join(' | ') || 'no fault'}`);
+  }
+  // a name of the browser, the clock or the flags inside a lever
+  for (const [from, to, re] of [
+    ['  return bloomLevels;\n', '  return typeof window === \'undefined\' ? bloomLevels : bloomLevels;\n', /names window/],
+    ['  let { leastShutScale } = s;\n', '  let { leastShutScale } = s; const t = () => performance.now(); void t;\n', /names performance/],
+    ['  return (perfGovernor === true', '  return (flag(\'perf.governor\') === true', /calls flag\(/],
+    ['  const { perfGovernor, stepRate, displayFilterKnob } = s;\n', '  const { perfGovernor, stepRate, displayFilterKnob } = s; void Math.random;\n', /names Math\.random/],
+  ]) {
+    const faults = await spoiledSays(from, to, { loads: false });
+    assert.ok(faults.some((f) => re.test(f)), `${to.trim()} -> ${faults.join(' | ') || 'no fault'}`);
+  }
+  // a lever without edges, and one whose edges miss a name it reads
+  assert.match((await spoiledSays('    edges: { perfGovernor: [true, false, 1, undefined], stepRate: [1, 2, 3], displayFilterKnob: [\'catmull\', \'bilinear\', undefined] },\n', '')).join('\n'), /gridDisplayFilter: it has no edges/);
+  assert.match((await spoiledSays('      hPx: [1000],\n      powerVrDR', '      powerVrDR')).join('\n'), /bloomLevels: it reads hPx and has no edge for it/);
+  // an export missing from LEVERS, and a lever that the module does not export
+  assert.match((await spoiledSays('export const CLASS_COUNT', 'export function extraLever(dev, s) { return dev.isPhone ? s.a : s.b; }\nexport const CLASS_COUNT')).join('\n'), /extraLever is exported, is no lever of LEVERS, and no lever calls it/);
+  assert.match((await spoiledSays('export function bloomLevels(dev, s) {', 'function bloomLevels(dev, s) {')).join('\n'), /bloomLevels is in LEVERS and the module exports no function of that name/);
+  // BASE is the inventories' commit
+  assert.match((await spoiledSays('export const BASE = \'df5c945\';', 'export const BASE = \'7c72383\';')).join('\n'), /BASE is 7c72383: the levers are cut from df5c945/);
+  // A word in a comment or in a string is no name: the fixture's own head says "window"-like words nowhere, so say them here.
+  assert.deepEqual(await spoiledSays('export const BASE', '// window, document, navigator, performance.now(), Date, Math.random, gl, flag(\'x\'), knob(\'y\'), import(\'z\')\nconst words = \'window.gl flag( knob(\'; void words;\nexport const BASE'), []);
+  assert.deepEqual(purityFaults('export function* planCanvas(f) { const useSphereGL = f.sphereGL, glGpuClass = f.c; return yield glGpuClass && useSphereGL; }\n'), []);
+});
+
