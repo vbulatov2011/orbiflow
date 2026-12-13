@@ -648,7 +648,9 @@ export function setLengthEuclid(st, len) {
 export function setTwistEuclid(st, tw) {
   const meta = metaOf(st.key);
   if (!meta || !meta.hasTwist || !Number.isFinite(tw)) return st;
-  st.tw = Math.max(-0.5, Math.min(0.5, wrapTwFlat(tw)));
+  // Both ends of the slider describe the same lattice, with different
+  // winding coordinates. Keep the chosen frame, including on reopening.
+  st.tw = tw >= -0.5 && tw <= 0.5 ? tw : wrapTwFlat(tw);
   return st;
 }
 
@@ -1325,6 +1327,23 @@ export function commasEuclid(st, style = 'commas') {
 // ---------------------------------------------------------------------------------------------------------------
 // Weave (shortest primitive lattice geodesics for wallpapers, periodic strip bands for friezes)
 
+// Keep a winding's colour and paint order when two lengths cross. The
+// eight directions modulo 7 fit the eight inks: (a,b) has direction (p,q)
+// when aq-bp is divisible by 7. Two different visible bands cannot share
+// one: their parallelogram has area at most (1.9 * shortest)^2, less than
+// seven lattice cells (each has area >= sqrt(3)/2 * shortest^2).
+// Order these directions once by the lengths on the starting wallpaper.
+const weaveDirections = new Map();
+function directionsOf(key) {
+  if (!weaveDirections.has(key)) {
+    const { v1, v2 } = modelOfEuclid(defaultEuclid(key));
+    const length = ([a, b]) => Math.hypot(a * v1[0] + b * v2[0], a * v1[1] + b * v2[1]);
+    const axes = [[0, 1], [1, 0], [1, -1], [1, 1], [1, -2], [1, 2], [2, -1], [2, 1]];
+    weaveDirections.set(key, axes.sort((a, b) => length(a) - length(b)));
+  }
+  return weaveDirections.get(key);
+}
+
 export function weaveEuclid(st, opts = {}) {
   const m = modelOfEuclid(st);
   const CUT = opts.CUT || 1.9, FADE0 = opts.FADE0 || 1.35, MARGIN = opts.MARGIN === undefined ? 0.2 : opts.MARGIN, W0 = opts.W0 || 0.055;
@@ -1357,6 +1376,7 @@ export function weaveEuclid(st, opts = {}) {
   }
 
   const v1 = m.v1, v2 = m.v2, D = m.det;
+  const axes = m.dim ? directionsOf(m.key) : null;
   const first = Math.min(Math.hypot(v1[0], v1[1]), Math.hypot(v2[0], v2[1]));
   const far = reach * first * (1 + 1e-9);
   const A = Math.min(12, Math.ceil((far * Math.hypot(v2[0], v2[1])) / D) + 1);
@@ -1372,6 +1392,7 @@ export function weaveEuclid(st, opts = {}) {
         const sub = m.pgOrder >= 6 ? 2 : m.pgOrder >= 4 ? 2 : 1;
         list.push({
           key: a + ',' + b, len, len0: len, simple: true, glide: false, mirror: false,
+          layer: axes ? axes.findIndex(([p, q]) => (a * q - b * p) % 7 === 0) : null,
           cut: st.key === 'o' && a === 1 && b === 0 ? 1 : undefined,
           v, step: D / (sub * len),
           born: false, lost: false,
@@ -1382,11 +1403,13 @@ export function weaveEuclid(st, opts = {}) {
   list.sort((p, q) => p.len - q.len);
   const lmin = list.length ? list[0].len : 1;
   const kept = list.filter((c) => c.len <= reach * lmin * (1 + 1e-9));
-  kept.forEach((c, idx) => { c.color = PARTS[idx % PARTS.length]; });
+  kept.forEach((c, idx) => { c.color = PARTS[c.layer ?? (idx % PARTS.length)]; });
+  // Keep the mathematical list shortest first, independent of the painter.
+  const drawOrder = axes && kept.map((_, i) => i).sort((i, j) => kept[i].layer - kept[j].layer);
   return {
     kind: 'E', key: st.key, frieze: null, opt: { CUT, FADE0, MARGIN, W0 },
     CUT, MARGIN, W0, cut: CUT, fade0: FADE0, stale: 0, capped: null, fresh: true,
-    lmin, D, classes: kept,
+    lmin, D, classes: kept, drawOrder,
     walk: { L: far, tiles: 0, round: 0, passes: 1, ms: 0, dropped: 0, rough: 0 },
   };
 }
@@ -1401,7 +1424,8 @@ export function linesWeaveEuclid(st, W, R = 4) {
   const smooth = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
   const out = [];
 
-  W.classes.forEach((cls, k) => {
+  W.classes.forEach((_, i) => {
+    const k = W.drawOrder ? W.drawOrder[i] : i, cls = W.classes[k];
     const x = cls.len / W.lmin;
     const half = W.W0 * (1 - smooth((x - W.fade0) / (W.cut - W.fade0)));
     if (!(half > 0)) return;
