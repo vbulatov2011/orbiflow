@@ -330,7 +330,15 @@ export function createPageFidelity(deps) {
 
   function recordFrame(stream, t, pace = null) {
     meterRecordFrame(stream, t, pace);
-    if (stream === 'surface') sampleSurface3dGhosting(t, pace);
+    if (stream === 'surface') {
+      sampleSurface3dGhosting(t, pace);
+      const fstate = typeof getFstate === 'function' ? getFstate() : null;
+      if (fstate) fstate.notifiedSurface3 = true;
+      skipLog?.noteFrameRendered?.(null, {
+        pane: 'surface',
+        ...(fstate?.hasConsumedInputSeq ? { consumedInputSeq: fstate.consumedInputSeq } : {}),
+      });
+    }
   }
 
   function endStreak(stream) {
@@ -809,9 +817,21 @@ export function createPageFidelity(deps) {
     }
     lodGov.justRestored = false;
     const drewNonFluid2ThisFrame = !!fstate.drewNonFluid2; fstate.drewNonFluid2 = false;
+    const drewPattern2ThisFrame = !!(fstate.drewPattern2 || drewNonFluid2ThisFrame || isFluidNow || (shown2Now && activeDraw)); fstate.drewPattern2 = false;
     const drewSurface3ThisFrame = !!fstate.drewSurface3; fstate.drewSurface3 = false;
-    if (gpuMFrame && (isFluidNow || (shown2Now && (activeDraw || drewNonFluid2ThisFrame)) || (shown3Now && !shown2Now && (activeDraw || drewSurface3ThisFrame)))) {
-      skipLog?.noteFrameRendered?.(gpuMFrame);
+    const notifiedSurface3ThisFrame = !!fstate.notifiedSurface3; fstate.notifiedSurface3 = false;
+    const seqMeta = fstate.hasConsumedInputSeq ? { consumedInputSeq: fstate.consumedInputSeq } : {};
+    if (drewPattern2ThisFrame) {
+      skipLog?.noteFrameRendered?.(gpuMFrame, { pane: 'pattern', ...seqMeta });
+    }
+    if (drewSurface3ThisFrame) {
+      if (notifiedSurface3ThisFrame) {
+        if (gpuMFrame && !drewPattern2ThisFrame) skipLog?.sampleGpuMetrics?.(gpuMFrame);
+      } else {
+        skipLog?.noteFrameRendered?.(!drewPattern2ThisFrame ? gpuMFrame : null, { pane: 'surface', ...seqMeta });
+      }
+    } else if (!drewPattern2ThisFrame && gpuMFrame && shown3Now && !shown2Now && activeDraw) {
+      skipLog?.noteFrameRendered?.(gpuMFrame, { pane: 'surface', ...seqMeta });
     }
 
     if (!isFluidNow && shown2Now) {
@@ -900,9 +920,10 @@ export function createPageFidelity(deps) {
     }
     skipLog = createSkipLogger({
       app, defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT, search, hash,
-      getSync: () => syncStats(), getSyncWindowMax: (sinceSerial) => syncMon.windowMax(sinceSerial),
+      getSync: () => syncStats(), getSyncCursor: () => syncMon.cursor(),
+      getSyncWindowMax: (since, opts) => syncMon.windowMax(since, opts),
       getLatency: () => latencyMeter.stats(), getPerfStages: () => perf.summary(180).stages,
-      getFidelity: () => fidelity.get(), getGhostWindowMax: (sinceSerial) => fidelity.ghostWindowMax(sinceSerial),
+      getFidelity: () => fidelity.get(), getGhostWindowMax: (since, opts) => fidelity.ghostWindowMax(since, opts),
       getGovernor: () => governor?.snapshot() || null, getMarkFace: () => meterFace().text,
       getPacer: () => getMotionPacer()?.snapshot() || null, getFluidStats: () => getFluid()?.stats?.() || null,
       getZoom: () => getPatZoom(), getWheelKind: () => getDisc()?.wheelKind?.() || '',

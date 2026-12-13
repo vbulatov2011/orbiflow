@@ -323,7 +323,11 @@ export function createPageLoop(deps) {
     keepMoving: false,
     restSnap: false,
     drewNonFluid2: false,
+    drewPattern2: false,
     drewSurface3: false,
+    notifiedSurface3: false,
+    consumedInputSeq: 0,
+    hasConsumedInputSeq: false,
     fastCollar: false,
     inLodStill: false,
   };
@@ -1301,6 +1305,8 @@ export function createPageLoop(deps) {
   loop.configure({
     beforeFrame(t) {
       fstate.drewSurface3 = false;
+      fstate.notifiedSurface3 = false;
+      fstate.hasConsumedInputSeq = false;
       meter.noteFrameLag(performance.now() - t, t);
       const fluidRunning = fluid.isRunning();
       const patAnim = getPhases().length > 0 || !!getGlide() || !!playCtrl.getPlay() || disc.moving() || disc.holding() || !!getPendingSlide() || fluidRunning;
@@ -1342,7 +1348,11 @@ export function createPageLoop(deps) {
       times.paint = 0;
       times.weave = 0;
       fstate.drewNonFluid2 = false;
+      fstate.drewPattern2 = false;
       fstate.drewSurface3 = false;
+      fstate.notifiedSurface3 = false;
+      fstate.consumedInputSeq = 0;
+      fstate.hasConsumedInputSeq = false;
       fstate.fluidRunning = fluidRunning;
       fstate.animating = patAnim;
       return { run: true, pace: p, keepGoing: false, resetCadence: true };
@@ -1353,8 +1363,6 @@ export function createPageLoop(deps) {
         ? !!pane.state().glInfo.blurActive
         : !!(disc.blurInfo && disc.blurInfo().blurActive);
       frameDrawCount++;
-      const skipLog = pageFidelity.getSkipLog();
-      if (skipLog && typeof skipLog.noteFrameRendered === 'function') skipLog.noteFrameRendered();
       if (blurNow) blurredDrawCount++;
       lastFrameBlurred = blurNow || fstate.fluidShutNow;
       if (!blurNow) playExposure = null;
@@ -1382,6 +1390,9 @@ export function createPageLoop(deps) {
 
   loop.registerStage('input.step', (ctx) => {
     const t = ctx.t, p = ctx.pace, dtMs = ctx.dtMs;
+    const slInput = pageFidelity.getSkipLog?.();
+    fstate.consumedInputSeq = slInput && typeof slInput.getInputSeq === 'function' ? slInput.getInputSeq() : 0;
+    fstate.hasConsumedInputSeq = true;
     const phases = getPhases();
     fstate.hadSlide = !!getPendingSlide();
     fstate.hadPhase = phases.length > 0;
@@ -1501,6 +1512,7 @@ export function createPageLoop(deps) {
   loop.registerStage('pane.sync', (ctx) => {
     if (paneBridge.on && shown2() && (fstate.didMove || fstate.zoomChanged || fstate.restSnap)) {
       panePush(fstate.didMove || !!fstate.motion, fstate.motion, ctx.t);
+      fstate.drewPattern2 = true;
     }
   }, { order: 20, perfSpan: false });
 
@@ -1509,11 +1521,12 @@ export function createPageLoop(deps) {
     // (under Unfold's opaque sheet the figure is not worked out anew, and waits, stale, until it is seen again; the
     // stage has its turn all the same, for the eye: a hand on the sheet turns the stage's camera)
     const veiled3 = !!(deps.isGuestOpaque3 && deps.isGuestOpaque3());
-    if (getDirty3() && !veiled3) { setDirty3(false); draw3(ctx.t, ctx.pace); }
+    if (getDirty3() && !veiled3) { setDirty3(false); draw3(ctx.t, ctx.pace); fstate.drewSurface3 = true; }
     else if (stage.loopState(ctx.t).wantTick) {
       perf.startSpan(spanGl3Draw);
       try {
         stage.tick(ctx.t, ctx.pace);
+        fstate.drewSurface3 = true;
       } finally {
         perf.endSpan(spanGl3Draw, NOOP_GPU);
       }
@@ -1551,6 +1564,7 @@ export function createPageLoop(deps) {
       } else {
         fluid.stepAndRender(ctx.dtSec, ctx.pace, stepOpts);
       }
+      fstate.drewPattern2 = true;
       fstate.fluidShutNow = fluid.wasShut();
       if (!pageFidelity.getLastGlRendererSeen()) pageFidelity.syncLateGlDevice();
     }
@@ -1562,7 +1576,7 @@ export function createPageLoop(deps) {
         setDirty2(false);
         if (shown2() && (fluid.getOverlayDirty() || fstate.zoomChanged)) {
           fluid.setOverlayDirty(false);
-          if (bareFluidRimKey !== bareFluidRimKeyFor()) draw2BareFluid();
+          if (bareFluidRimKey !== bareFluidRimKeyFor()) { draw2BareFluid(); fstate.drewPattern2 = true; }
           else getTimes().paint = 0;
         } else if (fstate.didMove || fstate.hadSlide) {
           setScStale(true);
@@ -1592,6 +1606,7 @@ export function createPageLoop(deps) {
           scheduleRestRedraw(Math.max(16, NAME_REST - (performance.now() - getMovedAt())) + 8, true);
         } else {
           draw2(getMoves() === fstate.moved0 ? fstate.preScene : null, fstate.motion, true);
+          fstate.drewPattern2 = true;
         }
       } else {
         setDirty2(false);
@@ -1599,6 +1614,7 @@ export function createPageLoop(deps) {
     } else if ((getDirty2() || fstate.restSnap) && shown2()) {
       setDirty2(false);
       draw2(getMoves() === fstate.moved0 ? fstate.preScene : null, fstate.motion);
+      fstate.drewPattern2 = true;
     }
   }, { order: 50, perfSpan: false });
 

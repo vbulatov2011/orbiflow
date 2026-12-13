@@ -1554,15 +1554,18 @@ test('Safari/WebKit GPU queue single-frame 23 ms stall and non-trusted main-thre
     mon.ended(snClean, now + 2.0);
   }
 
-  // 2. Non-trusted (!trusted()) main-thread work overrun (e.g., 21 ms fluid.render on WebKit) counts a 'late' skip
+  // 2. Non-trusted (!trusted()) main-thread work overrun (e.g., 21 ms fluid.render on WebKit) counts an explicit 'work' / 'work-overrun' skip
   const skipsBeforeWork = mon.stats().skips;
   now += T60;
   mon.clock(now);
   const snSlow = mon.frame('pattern', now, 60, 1);
   now += 21.0; // > max(16.67 * 1.05, 16.67 + 1) = 17.67 ms
   mon.ended(snSlow, now, () => 'fluid.render 21.0 ms');
-  assert.equal(mon.stats().skips, skipsBeforeWork + 1, 'Safari/WebKit main-thread work overrun > 60 Hz budget must count as late skip');
-  assert.ok(mon.stats().events.some((e) => e.kinds.includes('late')), 'Safari/WebKit work overrun emits late skip event');
+  assert.equal(mon.stats().skips, skipsBeforeWork + 1, 'Safari/WebKit main-thread work overrun > 60 Hz budget must count as a skip');
+  const workEv = mon.stats().events.find((e) => e.kinds.includes('work'));
+  assert.ok(workEv, 'Safari/WebKit work overrun emits explicit work skip event');
+  assert.equal(workEv.primaryCause, 'work-overrun');
+  assert.ok(workEv.workMs >= 21 && workEv.budgetMs > 0);
 });
 
 test('4 ms coarsened tPres absorbs 4 ms rounding jitter (5 < over <= 7 ms) while strictly catching 1-tick (8.33 ms) & 1-frame (16.67 ms) drops', () => {

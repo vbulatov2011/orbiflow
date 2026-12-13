@@ -75,7 +75,7 @@ export function createFidelityTracker({
   const onAnomalyCb = typeof onAnomaly === 'function' ? onAnomaly : null;
   const frameRing = new Uint16Array(ringCap);
 
-  let frameSerial = 0, pops = 0, popSeq = 0, nearSeq = 0, anomalySeq = 0, recentPops = 0, lastPopAt = -Infinity;
+  let frameSerial = 0, generation = 0, pops = 0, popSeq = 0, nearSeq = 0, anomalySeq = 0, recentPops = 0, lastPopAt = -Infinity;
   const events = [], nearMisses = [], anomalies = [], lastAnomalyAt = new Map();
 
   let grade = 'sharp', empiricalBlurGrade = null, ppt = null, pptEma = null, worstPpt = null, curWorstPpt = null, simPpt = null;
@@ -85,13 +85,13 @@ export function createFidelityTracker({
 
   const spatial = makeDefaultSpatial();
   let prevValidLumaStd = 0, hadValidFrame = false, prevLumaMean = 0, prevMeanEdge = 0;
-  let blankStreak = 0, partialBlankStreak = 0, uhpTopBlurStreak = 0, blankFrames = 0;
+  let blankStreak = 0, partialBlankStreak = 0, uhpTopBlurStreak = 0, blankFrames = 0, blankProbes = 0;
   let whiteSwathStreak = 0, centerBlurStreak = 0, seamStreak = 0, anomalyCount = 0, lastZoomAt = -Infinity;
   const fineHist = [0, 0, 0];
   let fineHistCount = 0, prevApp = null, prevApp2 = null, lastAppPop = null;
 
   let ghostScore = 0, ghostMax = 0, ghostGrade = 'none', ghostStepPx = 0, ghostCopies = 1, mprtBlurPx = 0, scrollVelPx = 0;
-  let ghostFrames = 0, totalGhostFrames = 0, movingFrames = 0, shutterCoveredFrames = 0;
+  let ghostFrames = 0, totalGhostFrames = 0, movingFrames = 0, shutterCoveredFrames = 0, ghostGeneration = 0;
   let prevGhostStep = 0, lastGhostSampleAt = -Infinity, lastGhostAt = -Infinity, ghostRingPos = 0, ghostSerial = 0;
   const gSerialBuf = new Int32Array(GHOST_RING).fill(-1);
   const gScoreBuf = new Float32Array(GHOST_RING), gStepBuf = new Float32Array(GHOST_RING);
@@ -231,6 +231,7 @@ export function createFidelityTracker({
   function evaluateVisualAnomalies(st, nowT, opts = {}, meta = null) {
     const srcOut = opts.source || source;
     const isBlank = st.lumaStd < 0.015 && (st.blackFrac >= 0.92 || st.flatFrac >= 0.97);
+    if (!opts.skipBlank) blankProbes += 1;
     if (!opts.skipBlank && isBlank) {
       blankStreak += 1; blankFrames += 1;
       if (blankStreak >= 2 && prevValidLumaStd >= 0.05) {
@@ -689,12 +690,14 @@ export function createFidelityTracker({
     }
     if (step >= 3.0) { movingFrames += 1; if (opts.blurActive) shutterCoveredFrames += 1; }
     for (const cp of ghostCheckpoints.values()) {
+      cp.samples += 1;
       if (activeGhost) {
         if (effScore > cp.maxScore) cp.maxScore = effScore;
         if (g.stepPx > cp.maxStep) cp.maxStep = g.stepPx;
         if (g.copies > cp.maxCopies) cp.maxCopies = g.copies;
         if (g.mprtBlurPx > cp.maxMprt) cp.maxMprt = g.mprtBlurPx;
         if (g.velPxPerSec > cp.maxVel) cp.maxVel = g.velPxPerSec;
+        if (counted) cp.ghostFrames += 1;
       }
       if (step >= 3.0) { cp.mvCnt += 1; if (opts.blurActive) cp.shCnt += 1; }
     }
@@ -726,13 +729,93 @@ export function createFidelityTracker({
     return activeGhost ? { ...g, counted, ghostFrames } : { ...g, score: effScore, grade: effGrade, counted: false, ghostFrames };
   }
 
-  function ghostWindowMax(sinceSerial = -1) {
+  function registerGhostCheckpoint(atSerial = ghostSerial) {
+    if (!ghostCheckpoints.has(atSerial)) {
+      ghostCheckpoints.set(atSerial, {
+        startSerial: atSerial, generation: ghostGeneration, cumFrames: totalGhostFrames,
+        samples: 0, ghostFrames: 0, maxScore: 0, maxStep: 0, maxCopies: 1, maxMprt: 0, maxVel: 0, mvCnt: 0, shCnt: 0,
+      });
+      if (ghostCheckpoints.size > 32) ghostCheckpoints.delete(ghostCheckpoints.keys().next().value);
+    }
+  }
+
+  function ghostWindowMax(since = -1, opts = null) {
+    const isObj = since && typeof since === 'object';
+    const rawSerial = isObj ? since.serial : since;
+    const sinceSerial = Number.isFinite(rawSerial) || rawSerial === Infinity ? rawSerial : -1;
+    const sinceGen = isObj && Number.isFinite(since.generation) ? since.generation : (typeof opts === 'number' ? opts : (opts && Number.isFinite(opts.generation) ? opts.generation : null));
+    const peek = Boolean((isObj && since.peek) || (opts && typeof opts === 'object' && opts.peek));
+    const resetDetected = sinceGen !== null && sinceGen !== ghostGeneration;
+    const effSince = resetDetected ? -1 : sinceSerial;
+
+    if (effSince === Infinity || (effSince >= 0 && effSince >= ghostSerial)) {
+      if (!peek) registerGhostCheckpoint(ghostSerial);
+      return {
+        serial: ghostSerial, generation: ghostGeneration, samples: 0, ghostFrames: 0,
+        maxScore: null, grade: 'none', stepPx: 0, copies: 1, mprtBlurPx: 0, scrollVelPx: 0,
+        shutterCoveredPct: 100, lostDetail: false, resetDetected,
+      };
+    }
+
+    if (effSince < 0) {
+      if (!peek) registerGhostCheckpoint(ghostSerial);
+      if (ghostSerial === 0) {
+        return {
+          serial: 0, generation: ghostGeneration, samples: 0, ghostFrames: 0,
+          maxScore: null, grade: 'none', stepPx: 0, copies: 1, mprtBlurPx: 0, scrollVelPx: 0,
+          shutterCoveredPct: 100, lostDetail: false, resetDetected,
+        };
+      }
+      let maxSc = ghostMax, maxSt = ghostStepPx, maxCp = ghostCopies, maxMp = mprtBlurPx, maxVl = scrollVelPx;
+      let mvCnt = movingFrames, shCnt = shutterCoveredFrames, gFrames = totalGhostFrames;
+      if (ghostSerial <= GHOST_RING) {
+        maxSc = 0; maxSt = 0; maxCp = 1; maxMp = 0; maxVl = 0; mvCnt = 0; shCnt = 0; gFrames = 0;
+        for (let i = 0; i < GHOST_RING; i++) {
+          const s = gSerialBuf[i];
+          if (s <= 0) continue;
+          if (gScoreBuf[i] >= 0.40) gFrames += 1;
+          if (gScoreBuf[i] > maxSc) maxSc = gScoreBuf[i];
+          if (gStepBuf[i] > maxSt) maxSt = gStepBuf[i];
+          if (gCopiesBuf[i] > maxCp) maxCp = gCopiesBuf[i];
+          if (gMprtBuf[i] > maxMp) maxMp = gMprtBuf[i];
+          if (gVelBuf[i] > maxVl) maxVl = gVelBuf[i];
+          if (gShutBuf[i] & 1) mvCnt += 1;
+          if (gShutBuf[i] & 2) shCnt += 1;
+        }
+        gFrames = Math.max(gFrames, totalGhostFrames);
+      }
+      return {
+        serial: ghostSerial, generation: ghostGeneration, samples: ghostSerial, ghostFrames: gFrames,
+        maxScore: maxSc, grade: ghostGradeOf(maxSc), stepPx: maxSt, copies: maxCp, mprtBlurPx: maxMp, scrollVelPx: maxVl,
+        shutterCoveredPct: mvCnt > 0 ? Math.round((shCnt * 100) / mvCnt) : 100,
+        lostDetail: ghostSerial > GHOST_RING, resetDetected,
+      };
+    }
+
+    const cp = ghostCheckpoints.get(effSince);
+    const wrapped = (ghostSerial - effSince) > GHOST_RING;
+    if (cp && cp.generation === ghostGeneration) {
+      const samples = cp.samples;
+      const gFrames = cp.ghostFrames;
+      const maxSc = samples > 0 ? cp.maxScore : null;
+      const out = {
+        serial: ghostSerial, generation: ghostGeneration, samples, ghostFrames: gFrames,
+        maxScore: maxSc, grade: maxSc !== null ? ghostGradeOf(maxSc) : 'none',
+        stepPx: samples > 0 ? cp.maxStep : 0, copies: samples > 0 ? cp.maxCopies : 1,
+        mprtBlurPx: samples > 0 ? cp.maxMprt : 0, scrollVelPx: samples > 0 ? cp.maxVel : 0,
+        shutterCoveredPct: cp.mvCnt > 0 ? Math.round((cp.shCnt * 100) / cp.mvCnt) : 100,
+        lostDetail: wrapped, resetDetected,
+      };
+      if (!peek) registerGhostCheckpoint(ghostSerial);
+      return out;
+    }
+
     let maxSc = 0, maxSt = 0, maxCp = 1, maxMp = 0, maxVl = 0, mvCnt = 0, shCnt = 0, gFrames = 0, samples = 0;
-    let foundSinceInRing = sinceSerial < 0, sinceCumFrames = 0;
+    let foundSinceInRing = false, sinceCumFrames = 0;
     for (let i = 0; i < GHOST_RING; i++) {
       const s = gSerialBuf[i];
-      if (s === sinceSerial && sinceSerial >= 0) { foundSinceInRing = true; sinceCumFrames = gCumFramesBuf[i]; }
-      if (s <= sinceSerial) continue;
+      if (s === effSince) { foundSinceInRing = true; sinceCumFrames = gCumFramesBuf[i]; }
+      if (s <= effSince) continue;
       samples += 1;
       if (gScoreBuf[i] >= 0.40) gFrames += 1;
       if (gScoreBuf[i] > maxSc) maxSc = gScoreBuf[i];
@@ -743,33 +826,15 @@ export function createFidelityTracker({
       if (gShutBuf[i] & 1) mvCnt += 1;
       if (gShutBuf[i] & 2) shCnt += 1;
     }
-    const cp = sinceSerial >= 0 ? ghostCheckpoints.get(sinceSerial) : null;
-    if (sinceSerial < 0 && ghostSerial > GHOST_RING) {
-      gFrames = totalGhostFrames; samples = ghostSerial;
-      maxSc = Math.max(maxSc, ghostMax); maxSt = Math.max(maxSt, ghostStepPx); maxCp = Math.max(maxCp, ghostCopies);
-      maxMp = Math.max(maxMp, mprtBlurPx); maxVl = Math.max(maxVl, scrollVelPx);
-      mvCnt = movingFrames; shCnt = shutterCoveredFrames;
-    } else if (cp && ghostSerial - sinceSerial >= GHOST_RING) {
-      gFrames = Math.max(gFrames, totalGhostFrames - cp.cumFrames); samples = ghostSerial - sinceSerial;
-      maxSc = Math.max(maxSc, cp.maxScore); maxSt = Math.max(maxSt, cp.maxStep); maxCp = Math.max(maxCp, cp.maxCopies);
-      maxMp = Math.max(maxMp, cp.maxMprt); maxVl = Math.max(maxVl, cp.maxVel);
-      mvCnt = cp.mvCnt; shCnt = cp.shCnt;
-    } else if (foundSinceInRing) gFrames = Math.max(gFrames, totalGhostFrames - sinceCumFrames);
-    else if (sinceSerial >= 0 && ghostSerial - sinceSerial >= GHOST_RING) {
-      gFrames = Math.max(gFrames, totalGhostFrames);
-      if (gFrames > 0 && maxSc < 0.40 && ghostMax >= 0.40) {
-        maxSc = ghostMax; maxSt = Math.max(maxSt, ghostStepPx); maxCp = Math.max(maxCp, ghostCopies);
-        maxMp = Math.max(maxMp, mprtBlurPx); maxVl = Math.max(maxVl, scrollVelPx);
-      }
-    }
-    if (!ghostCheckpoints.has(ghostSerial)) {
-      ghostCheckpoints.set(ghostSerial, { cumFrames: totalGhostFrames, maxScore: 0, maxStep: 0, maxCopies: 1, maxMprt: 0, maxVel: 0, mvCnt: 0, shCnt: 0 });
-      if (ghostCheckpoints.size > 16) ghostCheckpoints.delete(ghostCheckpoints.keys().next().value);
-    }
+    if (foundSinceInRing) gFrames = Math.max(gFrames, totalGhostFrames - sinceCumFrames);
+    if (!peek) registerGhostCheckpoint(ghostSerial);
     return {
-      serial: ghostSerial, samples, ghostFrames: gFrames, maxScore: maxSc, grade: ghostGradeOf(maxSc),
-      stepPx: maxSt, copies: maxCp, mprtBlurPx: maxMp, scrollVelPx: maxVl,
+      serial: ghostSerial, generation: ghostGeneration, samples, ghostFrames: gFrames,
+      maxScore: samples > 0 ? maxSc : null, grade: samples > 0 ? ghostGradeOf(maxSc) : 'none',
+      stepPx: samples > 0 ? maxSt : 0, copies: samples > 0 ? maxCp : 1,
+      mprtBlurPx: samples > 0 ? maxMp : 0, scrollVelPx: samples > 0 ? maxVl : 0,
       shutterCoveredPct: mvCnt > 0 ? Math.round((shCnt * 100) / mvCnt) : 100,
+      lostDetail: wrapped, resetDetected,
     };
   }
 
@@ -993,6 +1058,8 @@ export function createFidelityTracker({
   }
 
   function resetGhostState() {
+    ghostGeneration += 1;
+    ghostSerial = 0; ghostRingPos = 0;
     prevGhostStep = 0; lastGhostSampleAt = -Infinity; lastGhostAt = -Infinity;
     ghostScore = 0; ghostMax = 0; ghostGrade = 'none'; ghostStepPx = 0; ghostCopies = 1; mprtBlurPx = 0; scrollVelPx = 0;
     ghostFrames = 0; totalGhostFrames = 0; movingFrames = 0; shutterCoveredFrames = 0;
@@ -1001,10 +1068,11 @@ export function createFidelityTracker({
   }
 
   function reset() {
+    generation += 1;
     canvasGeneration++;
     pops = 0; recentPops = 0; lastPopAt = -Infinity;
     events.length = 0; nearMisses.length = 0; anomalies.length = 0; lastAnomalyAt.clear();
-    anomalyCount = blankFrames = blankStreak = partialBlankStreak = uhpTopBlurStreak = whiteSwathStreak = centerBlurStreak = seamStreak = 0;
+    anomalyCount = blankFrames = blankProbes = blankStreak = partialBlankStreak = uhpTopBlurStreak = whiteSwathStreak = centerBlurStreak = seamStreak = 0;
     empiricalBlurGrade = null; hadValidFrame = false;
     if (!spatial.valid) prevApp = null;
     prevApp2 = lastAppPop = null;
@@ -1029,13 +1097,15 @@ export function createFidelityTracker({
 
   function get() {
     return {
+      generation, ghostGeneration, ghostSerial,
       pops, recentPops, grade: effectiveGrade(), ppt, pptEma, worstPpt, simPpt, exposurePx, motionSoft,
       canvasUpscale, simRes, dyeRes, drsScale, canvasW, canvasH, displayFilter, bloomLevels,
       childActive, childSpan, childBlend, filamentSharpness, source, readbacks,
       lastScore, maxScore, maxDL, maxDHF, maxDFine,
       events: events.slice(), nearMisses: nearMisses.slice(), anomalies: anomalies.slice(),
-      anomalyCount, blankFrames,
+      anomalyCount, blankFrames, blankProbes,
       ghost: {
+        generation: ghostGeneration, serial: ghostSerial, samples: ghostSerial,
         score: ghostScore, maxScore: ghostMax, grade: ghostGrade, stepPx: ghostStepPx, copies: ghostCopies,
         mprtBlurPx, scrollVelPx, ghostFrames, movingFrames,
         shutterCoveredPct: movingFrames > 0 ? Math.round((shutterCoveredFrames * 100) / movingFrames) : 100, lastGhostAt,
@@ -1050,6 +1120,7 @@ export function createFidelityTracker({
       sampleMetrics, attachGL: (gl, emptyVao) => glPipe.attachGL(gl, emptyVao), sampleFrame, sampleGhosting,
       ghostWindowMax, sampleDragCadence, sampleCanvasPixels, pollReadback,
       canvasGeneration: () => canvasGeneration,
+      generation: () => generation, ghostGeneration: () => ghostGeneration, ghostSerial: () => ghostSerial,
       hasPendingReadback: () => glPipe.hasPendingReadback(), hasPendingPbo: () => glPipe.hasPendingPbo(),
       pboKicks: () => glPipe.getKickCount(),
       // Per-frame queries read the live values. Only a full report needs copies of the histories and spatial metrics.

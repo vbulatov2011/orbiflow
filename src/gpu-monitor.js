@@ -11,7 +11,7 @@ export function createGpuFenceTracker(targetGl, { maxInFlight = 12, staleMs = 10
   const cap = Math.max(2, Math.round(maxInFlight) || 12);
   const ring = Array.from({ length: cap }, () => ({ sync: null, submittedAt: 0 }));
   let gl = targetGl || null;
-  let head = 0, count = 0, fenceSeq = 0, lastInFlight = 0, lastQueueMs = 0, queueMsMax = 0;
+  let head = 0, count = 0, fenceSeq = 0, pollSeq = 0, generation = 0, lastInFlight = 0, lastQueueMs = 0, queueMsMax = 0;
 
   const canSync = (g = gl) => !!(g && typeof g.fenceSync === 'function' && typeof g.clientWaitSync === 'function' && typeof g.SYNC_GPU_COMMANDS_COMPLETE === 'number');
   const deleteSyncSafe = (g, sync) => { if (g && sync && typeof g.deleteSync === 'function') try { g.deleteSync(sync); } catch { /* ignore */ } };
@@ -26,6 +26,7 @@ export function createGpuFenceTracker(targetGl, { maxInFlight = 12, staleMs = 10
   }
 
   function poll(tNow = now()) {
+    pollSeq += 1;
     if (!canSync()) { lastInFlight = 0; lastQueueMs = 0; return { inFlight: 0, queueMs: 0 }; }
     while (count > 0) {
       const slot = ring[head];
@@ -61,46 +62,71 @@ export function createGpuFenceTracker(targetGl, { maxInFlight = 12, staleMs = 10
     return true;
   }
 
-  function reset() { clearSlots(true); fenceSeq = 0; }
-  function onContextLost() { clearSlots(false); gl = null; }
+  function reset() { clearSlots(true); fenceSeq = 0; pollSeq = 0; generation += 1; }
+  function onContextLost() { clearSlots(false); gl = null; generation += 1; }
   function reinit(newGl) {
     if (gl && gl !== newGl) reset();
     else onContextLost();
     gl = newGl || null;
-    fenceSeq = 0; queueMsMax = 0;
+    fenceSeq = 0; pollSeq = 0; queueMsMax = 0;
   }
 
-  return { poll, push, reset, onContextLost, reinit, stats: () => ({ inFlight: lastInFlight, queueMs: lastQueueMs, queueMsMax, fenceSeq }) };
+  return {
+    poll, push, reset, onContextLost, reinit,
+    stats: () => ({ inFlight: lastInFlight, queueMs: lastQueueMs, queueMsMax, lifetimeQueueMsMax: queueMsMax, fenceSeq, pollSeq, generation }),
+  };
 }
 
 /** Re-entrant WebGL2 frame GPU timer, GL call counter, and fence-queue monitor. */
 export function createGpuFrameMonitor(targetGl, {
   source = 'chain-gl', everyNthMoving = 1, ringSize = GPU_QUERY_RING_SIZE, historySize = GPU_MS_HISTORY_SIZE,
   getDims = null, getRenderSize = null, getMeta = null, now = defaultNow,
-  maxInFlight = 12, staleMs = 1000, installGlHooks = true, strictDrawCounts = false,
+  maxInFlight = 12, staleMs = 1000, maxQueryWaitFrames = 16, maxQueryWaitMs = 500,
+  installGlHooks = true, strictDrawCounts = false,
 } = {}) {
   const qSize = Math.max(1, ringSize | 0), hSize = Math.max(4, historySize | 0), stride = Math.max(1, everyNthMoving | 0);
+  const waitFramesLimit = Math.max(1, Math.round(maxQueryWaitFrames) || 16);
+  const waitMsLimit = Math.max(16, Number(maxQueryWaitMs) || 500);
   const resolveDims = typeof getDims === 'function' ? getDims : (typeof getRenderSize === 'function' ? getRenderSize : null);
 
   let gl = null, timerExt = null;
   const queries = new Array(qSize).fill(null), queryInFlight = new Array(qSize).fill(false);
-  let queryWriteIdx = 0, queryActive = false;
+  const queryIssuedFrame = new Int32Array(qSize), queryIssuedAt = new Float64Array(qSize);
+  const queryIssuedGen = new Int32Array(qSize), queryIssuedId = new Int32Array(qSize);
+  const queryIssuedSource = new Array(qSize).fill('');
+  let queryWriteIdx = 0, queryActive = false, activeQuerySlot = -1;
 
   const msRing = new Float64Array(hSize), msSort = new Float64Array(hSize);
+  const sampleLog = [];
+  let generation = 0, frameSeq = 0, queryIssueSeq = 0;
   let msCount = 0, msHead = 0, lastGpuMs = 0, lastGpuMsP95 = 0, lastGpuMsMax = 0, gpuSampleSeq = 0, movingQueryTick = 0;
+  let lastSampleFrame = 0, lastSampleSource = '';
+  let missingResultCount = 0, disjointCount = 0, timedOutResultCount = 0;
   let depth = 0, frameDrew = false, frameCountersActive = false, frameInFlight = 0, frameQueueMs = 0, renderW = 0, renderH = 0;
   let gpuBoundFbo = null, frameFboPasses = 0, frameDrawCalls = 0, frameCompiles = 0, frameFboAllocs = 0;
   let totalCompilesCount = 0, totalFboAllocsCount = 0;
 
   const fence = createGpuFenceTracker(targetGl, { maxInFlight, staleMs, now });
   const metricsScratch = {
-    source, gpuMs: 0, gpuMsP95: 0, gpuMsMax: 0, gpuSampleSeq: 0,
-    gpuInFlight: 0, gpuQueueMs: 0, gpuQueueMsMax: 0, gpuFenceSeq: 0,
+    source, gpuGeneration: 0, gpuFrameSeq: 0, gpuMs: 0, gpuMsP95: 0, gpuMsMax: 0,
+    lifetimeGpuMsMax: 0, gpuSampleSeq: 0, gpuSampleFrame: 0, gpuSampleSource: '',
+    gpuInFlight: 0, gpuQueueMs: 0, gpuQueueMsMax: 0, lifetimeGpuQueueMsMax: 0,
+    gpuFenceSeq: 0, gpuFencePollSeq: 0, gpuFenceGen: 0,
+    gpuMissingResults: 0, gpuDisjointCount: 0, gpuTimedOutResults: 0, gpuInFlightQueries: 0,
     fboPasses: 0, drawCalls: 0, renderW: 0, renderH: 0,
     simRes: 0, dyeRes: 0, childActive: false, childRes: 0, cuspCount: 0, bloomLevels: 0, shutTaps: 0,
     compiledThisFrame: 0, fboAllocThisFrame: 0, totalCompiles: 0, totalFboAllocs: 0,
     compiles: 0, fboAllocs: 0, timerSupported: false,
   };
+  function readSamplesSince(sinceSeq = 0, expectedGen = generation) {
+    const out = [];
+    for (let i = 0; i < sampleLog.length; i++) {
+      const s = sampleLog[i];
+      if (s.generation === expectedGen && s.seq > sinceSeq) out.push(s);
+    }
+    return out;
+  }
+  Object.defineProperty(metricsScratch, '_readSamplesSince', { value: readSamplesSince, enumerable: false, configurable: true });
 
   const hookSink = {
     onBindFbo: (fb) => { gpuBoundFbo = fb || null; },
@@ -164,18 +190,40 @@ export function createGpuFrameMonitor(targetGl, {
     }
   }
 
-  function poll() {
+  function countInFlightQueries() {
+    let c = 0;
+    for (let i = 0; i < qSize; i++) if (queryInFlight[i]) c += 1;
+    return c;
+  }
+
+  function poll(tNow = now()) {
     if (!gl || !timerExt || !gl.QUERY_RESULT_AVAILABLE || !gl.QUERY_RESULT) return false;
     if (typeof timerExt.GPU_DISJOINT_EXT === 'number' && gl.getParameter(timerExt.GPU_DISJOINT_EXT)) {
+      const dropped = countInFlightQueries();
+      if (dropped > 0) missingResultCount += dropped;
+      disjointCount += 1;
       queryInFlight.fill(false);
       return false;
     }
     let updated = false;
     for (let i = 0; i < qSize; i++) {
       if (!queryInFlight[i] || !queries[i]) continue;
+      if (queryIssuedGen[i] !== generation) {
+        queryInFlight[i] = false;
+        continue;
+      }
       let avail = false;
       try { avail = !!gl.getQueryParameter(queries[i], gl.QUERY_RESULT_AVAILABLE); } catch { avail = false; }
-      if (!avail) continue;
+      if (!avail) {
+        const ageFrames = frameSeq - queryIssuedFrame[i];
+        const ageMs = tNow - queryIssuedAt[i];
+        if (ageFrames > waitFramesLimit || ageMs > waitMsLimit) {
+          queryInFlight[i] = false;
+          missingResultCount += 1;
+          timedOutResultCount += 1;
+        }
+        continue;
+      }
       let ns = -1;
       try { ns = gl.getQueryParameter(queries[i], gl.QUERY_RESULT); } catch { ns = -1; }
       queryInFlight[i] = false;
@@ -183,10 +231,21 @@ export function createGpuFrameMonitor(targetGl, {
         const ms = ns * 1e-6;
         if (ms <= 5000) {
           lastGpuMs = ms; gpuSampleSeq += 1;
+          lastSampleFrame = queryIssuedFrame[i];
+          lastSampleSource = queryIssuedSource[i] || source;
+          sampleLog.push({
+            seq: gpuSampleSeq, queryId: queryIssuedId[i], sourceFrame: lastSampleFrame,
+            issuedAt: queryIssuedAt[i], completedAt: tNow, source: lastSampleSource, generation, ms,
+          });
+          if (sampleLog.length > hSize) sampleLog.shift();
           msRing[msHead] = ms; msHead = (msHead + 1) % hSize;
           if (msCount < hSize) msCount += 1;
           updated = true;
+        } else {
+          missingResultCount += 1;
         }
+      } else {
+        missingResultCount += 1;
       }
     }
     if (updated && msCount > 0) {
@@ -212,9 +271,17 @@ export function createGpuFrameMonitor(targetGl, {
     const useHookedDraws = strictDrawCounts || frameDrawCalls > 0 || frameFboPasses > 0;
     const m = metricsScratch;
     m.source = meta?.source || source;
+    m.gpuGeneration = generation;
+    m.gpuFrameSeq = frameSeq;
     m.gpuMs = +lastGpuMs.toFixed(3); m.gpuMsP95 = +lastGpuMsP95.toFixed(3); m.gpuMsMax = +lastGpuMsMax.toFixed(3);
-    m.gpuSampleSeq = gpuSampleSeq; m.gpuInFlight = frameInFlight;
-    m.gpuQueueMs = +frameQueueMs.toFixed(2); m.gpuQueueMsMax = +fst.queueMsMax.toFixed(2); m.gpuFenceSeq = fst.fenceSeq;
+    m.lifetimeGpuMsMax = +lastGpuMsMax.toFixed(3);
+    m.gpuSampleSeq = gpuSampleSeq; m.gpuSampleFrame = lastSampleFrame; m.gpuSampleSource = lastSampleSource;
+    m.gpuInFlight = frameInFlight;
+    m.gpuQueueMs = +frameQueueMs.toFixed(2); m.gpuQueueMsMax = +fst.queueMsMax.toFixed(2);
+    m.lifetimeGpuQueueMsMax = +fst.queueMsMax.toFixed(2);
+    m.gpuFenceSeq = fst.fenceSeq; m.gpuFencePollSeq = fst.pollSeq; m.gpuFenceGen = fst.generation;
+    m.gpuMissingResults = missingResultCount; m.gpuDisjointCount = disjointCount;
+    m.gpuTimedOutResults = timedOutResultCount; m.gpuInFlightQueries = countInFlightQueries();
     m.fboPasses = useHookedDraws ? frameFboPasses : (drew ? 1 : 0);
     m.drawCalls = useHookedDraws ? frameDrawCalls : (drew ? 1 : 0);
     m.renderW = dims?.w > 0 ? Math.round(dims.w) : (meta?.renderW > 0 ? Math.round(meta.renderW) : renderW);
@@ -229,21 +296,38 @@ export function createGpuFrameMonitor(targetGl, {
     return m;
   }
 
-  function startQuery() {
+  function startQuery(tNow = now()) {
     if (!gl || !timerExt || queryActive || queryInFlight[queryWriteIdx] || !queries[queryWriteIdx]) return false;
-    try { gl.beginQuery(timerExt.TIME_ELAPSED_EXT, queries[queryWriteIdx]); queryActive = true; return true; }
-    catch { queryActive = false; return false; }
+    const meta = typeof getMeta === 'function' ? getMeta() : null;
+    try {
+      gl.beginQuery(timerExt.TIME_ELAPSED_EXT, queries[queryWriteIdx]);
+      queryActive = true;
+      activeQuerySlot = queryWriteIdx;
+      queryIssuedFrame[activeQuerySlot] = frameSeq;
+      queryIssuedAt[activeQuerySlot] = tNow;
+      queryIssuedGen[activeQuerySlot] = generation;
+      queryIssuedId[activeQuerySlot] = ++queryIssueSeq;
+      queryIssuedSource[activeQuerySlot] = meta?.source || source;
+      return true;
+    } catch { queryActive = false; activeQuerySlot = -1; return false; }
   }
 
   function finishQuery() {
     if (!gl || !timerExt || !queryActive) return;
-    try { gl.endQuery(timerExt.TIME_ELAPSED_EXT); queryInFlight[queryWriteIdx] = true; queryWriteIdx = (queryWriteIdx + 1) % qSize; } catch { /* ignore */ }
+    try {
+      gl.endQuery(timerExt.TIME_ELAPSED_EXT);
+      const slot = activeQuerySlot >= 0 ? activeQuerySlot : queryWriteIdx;
+      queryInFlight[slot] = true;
+      queryWriteIdx = (slot + 1) % qSize;
+    } catch { /* ignore */ }
     queryActive = false;
+    activeQuerySlot = -1;
   }
 
   function resetFrameCounters(tNow) {
+    frameSeq += 1;
     frameFboPasses = 0; frameDrawCalls = 0; frameCompiles = 0; frameFboAllocs = 0;
-    poll();
+    poll(tNow);
     const fs = fence.poll(tNow);
     frameInFlight = fs.inFlight; frameQueueMs = fs.queueMs;
   }
@@ -261,7 +345,7 @@ export function createGpuFrameMonitor(targetGl, {
     resetFrameCounters(tNow);
     if (isMoving) {
       const sampleNow = (movingQueryTick++ % stride) === 0;
-      if (sampleNow) return startQuery();
+      if (sampleNow) return startQuery(tNow);
     }
     return false;
   }
@@ -269,7 +353,7 @@ export function createGpuFrameMonitor(targetGl, {
   function endFrame(drew = true, tNow = now()) {
     if (drew) frameDrew = true;
     if (depth <= 0 || --depth > 0) return metricsScratch;
-    finishQuery(); poll();
+    finishQuery(); poll(tNow);
     if (frameDrew) fence.push(tNow);
     return syncScratch(frameDrew);
   }
@@ -278,18 +362,21 @@ export function createGpuFrameMonitor(targetGl, {
     if (frameCountersActive) return false;
     frameCountersActive = true;
     resetFrameCounters(tNow);
-    return startQuery();
+    return startQuery(tNow);
   }
 
   function snapshot(fromRender = false, meta = null, tNow = now()) {
-    if (fromRender) { finishQuery(); poll(); fence.push(tNow); }
+    if (fromRender) { finishQuery(); poll(tNow); fence.push(tNow); }
     syncScratch(fromRender || frameDrawCalls > 0 || frameDrew, meta);
     if (fromRender) frameCountersActive = false;
     return metricsScratch;
   }
 
   function onContextLost() {
-    depth = 0; frameDrew = false; frameCountersActive = false; queryActive = false;
+    const dropped = countInFlightQueries() + (queryActive ? 1 : 0);
+    if (dropped > 0) missingResultCount += dropped;
+    generation += 1;
+    depth = 0; frameDrew = false; frameCountersActive = false; queryActive = false; activeQuerySlot = -1;
     timerExt = null; gpuBoundFbo = null;
     queries.fill(null); queryInFlight.fill(false);
     frameInFlight = 0; frameQueueMs = 0;
@@ -298,9 +385,12 @@ export function createGpuFrameMonitor(targetGl, {
   }
 
   function reset() {
-    depth = 0; frameDrew = false; frameCountersActive = false; queryActive = false; movingQueryTick = 0;
-    queryInFlight.fill(false);
+    generation += 1; frameSeq = 0;
+    depth = 0; frameDrew = false; frameCountersActive = false; queryActive = false; activeQuerySlot = -1; movingQueryTick = 0;
+    queryInFlight.fill(false); sampleLog.length = 0;
     msCount = 0; msHead = 0; lastGpuMs = 0; lastGpuMsP95 = 0; lastGpuMsMax = 0; gpuSampleSeq = 0;
+    lastSampleFrame = 0; lastSampleSource = '';
+    missingResultCount = 0; disjointCount = 0; timedOutResultCount = 0;
     frameInFlight = 0; frameQueueMs = 0; frameFboPasses = 0; frameDrawCalls = 0; frameCompiles = 0; frameFboAllocs = 0;
     fence.reset(); syncScratch(false);
   }
@@ -320,7 +410,7 @@ export function createGpuFrameMonitor(targetGl, {
   return {
     beginFrame, endFrame, beginGpuFrameCounters, poll, snapshot, onContextLost, reinit, reset,
     resetTimer() { reset(); if (gl) initTimer(gl); },
-    dispose, getMetrics, get metrics() { return getMetrics(); }, hasTimerExt: () => Boolean(timerExt), fence,
+    dispose, getMetrics, readSamplesSince, get metrics() { return getMetrics(); }, hasTimerExt: () => Boolean(timerExt), fence,
   };
 }
 
@@ -328,16 +418,17 @@ export function createGpuFrameMonitor(targetGl, {
 export function createChainGpuTimer(gl, {
   everyNthMoving = 4, ringSize = 2, historySize = 32,
   getDims = null, getRenderSize = null, getMeta = null, now = defaultNow, maxInFlight = 12, staleMs = 1000,
+  maxQueryWaitFrames = 16, maxQueryWaitMs = 500,
 } = {}) {
   const mon = createGpuFrameMonitor(gl, {
     source: 'chain-gl', everyNthMoving, ringSize, historySize,
     getDims: getDims || getRenderSize, getMeta, now, maxInFlight, staleMs,
-    installGlHooks: true, strictDrawCounts: true,
+    maxQueryWaitFrames, maxQueryWaitMs, installGlHooks: true, strictDrawCounts: true,
   });
   return {
     beginFrame: (isMoving = false) => mon.beginFrame(Boolean(isMoving)),
     endFrame: () => mon.endFrame(true),
-    poll: () => mon.poll(),
+    poll: (tNow) => mon.poll(tNow),
     snapshot: () => mon.snapshot(false),
     resetTimer: () => mon.resetTimer(),
     reset: () => mon.reset(),
@@ -345,6 +436,7 @@ export function createChainGpuTimer(gl, {
     reinit: (newGl) => mon.reinit(newGl),
     dispose: () => mon.dispose(),
     getMetrics: () => mon.getMetrics(),
+    readSamplesSince: (sinceSeq, expectedGen) => mon.readSamplesSince(sinceSeq, expectedGen),
     get metrics() { return mon.getMetrics(); },
     hasTimerExt: () => mon.hasTimerExt(),
   };

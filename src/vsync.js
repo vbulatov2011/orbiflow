@@ -53,6 +53,57 @@ export function defaultSlowScreens(nav = typeof navigator !== 'undefined' ? navi
   return !nav || !(defaultMaxClockHz(nav) < Infinity || /Android/i.test(String(nav.userAgent || '')) || /Apple/.test(String(nav.vendor || '')));
 }
 
+const PRIMARY_CAUSES = Object.freeze([
+  'shown-lost', 'shown-held', 'screen', 'gpu', 'work-overrun', 'handover', 'clock',
+  'drag-cadence', 'wheel-cadence', 'zoom-cadence', 'play-cadence', 'coast-cadence', 'unknown',
+]);
+const emptyCauseCounts = () => ({
+  'shown-lost': 0, 'shown-held': 0, screen: 0, gpu: 0, 'work-overrun': 0, handover: 0, clock: 0,
+  'drag-cadence': 0, 'wheel-cadence': 0, 'zoom-cadence': 0, 'play-cadence': 0, 'coast-cadence': 0, unknown: 0,
+});
+
+export function classifySyncCause(e) {
+  if (!e || typeof e !== 'object') return 'unknown';
+  const kinds = Array.isArray(e.kinds) ? e.kinds : null;
+  const rawCause = String(e.cause || e.why || e.kind || '').trim();
+  const motion = /^((?:wheel|zoom|play|coast)-cadence)\b/.exec(rawCause);
+  if (kinds && kinds.length) {
+    if (kinds.includes('lost')) return 'shown-lost';
+    if (kinds.includes('held')) return 'shown-held';
+    if (kinds.includes('gpu')) return 'gpu';
+    if (kinds.includes('work') || kinds.includes('work-overrun')) return 'work-overrun';
+    if (kinds.includes('clock')) return 'clock';
+    if (kinds.includes('handover')) return 'handover';
+    if (kinds.includes('late')) {
+      const workMs = Number(e.workMs), budgetMs = Number(e.budgetMs ?? e.want);
+      if ((Number.isFinite(workMs) && workMs > 0 && (!(Number.isFinite(budgetMs) && budgetMs > 0) || workMs > budgetMs)) || /frame work took/i.test(rawCause)) return 'work-overrun';
+      if ((Number(e.handedMs) > 0) || (Number(e.handoverMs) > 0) || /handed over/i.test(rawCause)) return 'handover';
+      if (e._fromClock || (Number(e.clockMs) > 0 && !kinds.includes('cadence')) || /frame clock|\bclock\b/i.test(rawCause)) return 'clock';
+      if (kinds.includes('cadence') || kinds.includes('drag-cadence')) return motion?.[1] || 'drag-cadence';
+      if (kinds.includes('screen')) return 'screen';
+      return 'unknown';
+    }
+    if (kinds.includes('cadence') || kinds.includes('drag-cadence')) return motion?.[1] || 'drag-cadence';
+    if (kinds.includes('screen')) return 'screen';
+  }
+  if (motion) return motion[1];
+  const low = rawCause.toLowerCase();
+  if (low === 'gpu' || /^gpu\b/.test(low)) return 'gpu';
+  if (low === 'work' || low === 'work-overrun' || low.includes('frame work took')) return 'work-overrun';
+  if (low === 'cadence' || low === 'drag-cadence' || low.startsWith('drag-cadence') || low.includes('below 60 hz cadence')) return 'drag-cadence';
+  if (low === 'shown-held' || low === 'held' || low.includes('picture came') || low.includes('shown late')) return 'shown-held';
+  if (low === 'shown-lost' || low === 'lost' || low.includes('never reached') || low.includes('never shown')) return 'shown-lost';
+  if (low === 'screen' || low.includes('old picture stayed') || low.includes('left out on its way')) return 'screen';
+  if (low === 'clock' || low.includes('frame clock')) return 'clock';
+  if (low === 'handover' || low.includes('handed over')) return 'handover';
+  if (Number(e.gpuMs) > 0 || Number(e.gpuQueueMs) > 0) return 'gpu';
+  const workMs = Number(e.workMs), budgetMs = Number(e.budgetMs ?? e.want);
+  if (Number.isFinite(workMs) && workMs > 0 && (!(Number.isFinite(budgetMs) && budgetMs > 0) || workMs > budgetMs)) return 'work-overrun';
+  if (Number(e.handedMs) > 0 || Number(e.handoverMs) > 0) return 'handover';
+  if (Number(e.clockMs) > 0) return 'clock';
+  return 'unknown';
+}
+
 /** Monitor frames drawn on rAF: handover lateness, presentation timing, clock beat, screen helper, GPU overruns. */
 export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false, absSlowShare = 0, maxClockHz, targetHz: targetHz0 = 0, slowScreens = defaultSlowScreens(), onColdStartHitch = null, late } = {}) {
   const tRaf = new Float64Array(ring), tPres = new Float64Array(ring), work = new Float64Array(ring), beat = new Float64Array(ring), due = new Float64Array(ring);
@@ -65,8 +116,14 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   let floorMs = targetHz > 0 ? 1000 / targetHz : 0;
   let serial = -1, lastT = 0, inStreak = false, hz = 60, div = 1;
   let clockT = 0, clockPrev = 0, streakFrom = 0;
+  let generation = 0, eventSeq = 0, lostRefreshes = 0;
   let n = 0, shown = 0, runs = 0, slow = 0, clockSkips = 0, lastSlowAt = -Infinity, worstWork = 0;
   let inTime = 0, gpuShown = 0, screenReset = -1;
+  let causeCounts = emptyCauseCounts();
+  let genHasHandover = false, genHandoverMaxMs = 0, genHasWork = false, genWorkMaxMs = 0;
+  let totalDraws = 0, lastStream = '';
+  const streamDraws = Object.create(null);
+  const windowCheckpoints = new Map();
   // the account, and what of it is written down: the log's entries of lost time too small for a run, the entry of the
   // newest loss, the lost time of the page that waits for the browser's word, and where the account's stretch began
   const acc = createSkipAccount({ ring }), wait = new Float64Array(ring);
@@ -151,15 +208,90 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   const trusted = () => trust && timesComing();
   const reaches = (e, s) => s >= e.anchor - MERGE_FRAMES && s <= e.anchor + MERGE_FRAMES;
   const find = (list, s) => { for (let i = list.length - 1; i >= 0; i--) if (reaches(list[i], s)) return list[i]; return null; };
-  const blank = (s) => ({ at: tRaf[s % ring], anchor: s, first: s, last: s, kinds: [], refreshes: 0, cause: '', note: '', whys: [], handedMs: 0, shownMs: 0, clockMs: 0, beatMs: 0, gpuMs: 0, gpuQueueMs: 0, handMs: -1, shown: false, open: false, n: 0, lost: 0, own: 0, nth: 0, between: '', _clockCounted: false, _gpuShown: false });
-  const isGpuShownEvent = (e) => !e.kinds.includes('gpu') && (e.kinds.includes('held') || e.kinds.includes('lost') || e.shown) && (!e.kinds.includes('late') || (has(e.anchor) && work[e.anchor % ring] < 4.5));
+  const blank = (s) => ({
+    id: 0, at: tRaf[s % ring], anchor: s, first: s, last: s, kinds: [], refreshes: 0, cause: '', note: '', whys: [],
+    handedMs: 0, shownMs: 0, clockMs: 0, beatMs: 0, workMs: 0, budgetMs: 0, gpuMs: 0, gpuQueueMs: 0, handMs: -1,
+    shown: false, open: false, n: 0, lost: 0, own: 0, nth: 0, between: '',
+    _fromClock: false, _isRun: false, _isSmall: false, _inTime: 0, _clockCounted: 0, _gpuShown: 0,
+    _primaryCause: null, _countedN: 0, _countedRefreshes: 0,
+  });
+  const ofPage = (e) => e.kinds.includes('late') || e.kinds.includes('work') || e.kinds.includes('gpu') || e.kinds.includes('cadence');
+  const computeRunInTime = (e) => (e._isRun && !ofPage(e)) ? 1 : 0;
+  const computeGpuShown = (e) => (e._isRun && !e.kinds.includes('gpu') && !e.kinds.includes('work') && (e.kinds.includes('held') || e.kinds.includes('lost') || e.shown) && (!e.kinds.includes('late') || (has(e.anchor) && work[e.anchor % ring] < 4.5))) ? 1 : 0;
+  const computeClockCounted = (e) => {
+    if (!e._isRun || trusted()) return 0;
+    if (!e.kinds.some((k) => k !== 'cadence')) return 0;
+    if (e.handedMs > 0 || e.workMs > 0 || e.kinds.includes('work')) return 0;
+    return (e._fromClock || (e.clockMs > 0 && !e.kinds.includes('cadence'))) ? 1 : 0;
+  };
 
-  function syncGpuShown(e) {
-    const next = isGpuShownEvent(e);
-    if (next !== e._gpuShown) {
-      e._gpuShown = next;
-      if (next) gpuShown++;
-      else if (gpuShown > 0) gpuShown--;
+  function registerWindowCheckpoint(cpSerial = serial, cpEventSeq = eventSeq) {
+    const key = `${generation}:${cpSerial}:${cpEventSeq}`;
+    if (!windowCheckpoints.has(key)) {
+      windowCheckpoints.set(key, {
+        generation, startSerial: cpSerial, startEventId: cpEventSeq,
+        frames: 0, skips: 0, lostRefreshes: 0, causeCounts: emptyCauseCounts(), straddle: new Map(),
+        hasHandover: false, handoverMaxMs: 0, hasWork: false, workMaxMs: 0,
+      });
+      if (windowCheckpoints.size > 24) windowCheckpoints.delete(windowCheckpoints.keys().next().value);
+    }
+    return windowCheckpoints.get(key);
+  }
+
+  function reconcileEventAccounting(e) {
+    if (!e || (!e._isRun && !e._isSmall)) return;
+    if (e._isRun) {
+      const nextInTime = computeRunInTime(e);
+      if (nextInTime !== e._inTime) { inTime += nextInTime - e._inTime; e._inTime = nextInTime; }
+      const nextGpuShown = computeGpuShown(e);
+      if (nextGpuShown !== e._gpuShown) { gpuShown += nextGpuShown - e._gpuShown; e._gpuShown = nextGpuShown; }
+      const nextClock = computeClockCounted(e);
+      if (nextClock !== e._clockCounted) { clockSkips += nextClock - e._clockCounted; e._clockCounted = nextClock; }
+    }
+    const nextN = Math.max(0, Math.round(e.n || 0));
+    const nextOwn = (nextN > 0 && !ofPage(e)) ? nextN : 0;
+    if (nextOwn !== e.own) {
+      onlyScreen += nextOwn - e.own;
+      e.own = nextOwn;
+    }
+    const nextCause = classifySyncCause(e);
+    const prevN = e._countedN || 0;
+    const prevCause = e._primaryCause;
+    if (nextN !== prevN || (nextN > 0 && nextCause !== prevCause)) {
+      if (prevN > 0 && prevCause !== null) causeCounts[prevCause] -= prevN;
+      if (nextN > 0) causeCounts[nextCause] = (causeCounts[nextCause] || 0) + nextN;
+      const dN = nextN - prevN;
+      for (const cp of windowCheckpoints.values()) {
+        if (cp.generation !== generation) continue;
+        if (e.id > cp.startEventId) {
+          if (prevN > 0 && prevCause !== null) cp.causeCounts[prevCause] -= prevN;
+          if (nextN > 0) cp.causeCounts[nextCause] = (cp.causeCounts[nextCause] || 0) + nextN;
+          cp.skips += dN;
+        } else if (e.id > 0) {
+          const prevStr = cp.straddle.get(e.id);
+          const prevStrN = prevStr ? prevStr.n : 0;
+          const nextStrN = Math.max(0, prevStrN + dN);
+          if (prevStrN > 0 && prevStr.cause !== null) cp.causeCounts[prevStr.cause] -= prevStrN;
+          if (nextStrN > 0) {
+            cp.causeCounts[nextCause] = (cp.causeCounts[nextCause] || 0) + nextStrN;
+            cp.straddle.set(e.id, { n: nextStrN, cause: nextCause });
+          } else if (prevStr) {
+            cp.straddle.delete(e.id);
+          }
+          if (nextStrN !== prevStrN) cp.skips += (nextStrN - prevStrN);
+        }
+      }
+      e._countedN = nextN;
+      e._primaryCause = nextN > 0 ? nextCause : null;
+    }
+    const nextRef = e.lost > 0 ? Math.max(0, Number(e.refreshes) || 0) : 0;
+    const dRef = nextRef - e._countedRefreshes;
+    if (dRef !== 0) {
+      lostRefreshes += dRef;
+      for (const cp of windowCheckpoints.values()) {
+        if (cp.generation === generation && e.id > cp.startEventId) cp.lostRefreshes += dRef;
+      }
+      e._countedRefreshes = nextRef;
     }
   }
 
@@ -173,8 +305,9 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     const parts = [];
     if (e.shown && e.shownMs > 0) parts.push(`${Math.round(e.shownMs)} ms late`);
     if (e.handedMs > 0) parts.push(`handed over ${e.handedMs.toFixed(1)} ms after the frame's time`);
-    else if (e.clockMs > 0) parts.push(`the frame clock came ${e.clockMs.toFixed(1)} ms after the frame before, where ${e.beatMs.toFixed(1)} is the beat${e.between}`);
-    else if (e.shown && !e.kinds.includes('late')) parts.push(e.handMs >= 0 ? `the page handed it over in time, ${e.handMs.toFixed(1)} ms after the frame's time` : 'the page was in time');
+    else if (e._fromClock && e.clockMs > 0) parts.push(`the frame clock came ${e.clockMs.toFixed(1)} ms after the frame before, where ${e.beatMs.toFixed(1)} is the beat${e.between || ''}`);
+    else if (e.shown && !e.kinds.includes('late') && !e.kinds.includes('work')) parts.push(e.handMs >= 0 ? `the page handed it over in time, ${e.handMs.toFixed(1)} ms after the frame's time` : 'the page was in time');
+    if (e.workMs > 0) parts.push(`frame work took ${e.workMs.toFixed(1)} ms${e.budgetMs > 0 ? ` (budget ${e.budgetMs.toFixed(1)} ms)` : ''}`);
     if (e.gpuMs > 0) parts.push(`GPU ${e.gpuMs.toFixed(1)} ms`);
     else if (e.gpuQueueMs > 0) parts.push(`GPU queue ${e.gpuQueueMs.toFixed(0)} ms`);
     const head = parts.join(', ');
@@ -186,6 +319,8 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (info.handedMs > e.handedMs) e.handedMs = info.handedMs;
     if (info.shownMs > e.shownMs) e.shownMs = info.shownMs;
     if (info.clockMs > e.clockMs) { e.clockMs = info.clockMs; e.beatMs = info.beatMs; e.between = info.between || ''; }
+    if (info.fromClock || info._fromClock) e._fromClock = true;
+    if (info.workMs > e.workMs) { e.workMs = info.workMs; if (info.budgetMs > 0) e.budgetMs = info.budgetMs; }
     if (info.gpuMs > e.gpuMs) e.gpuMs = info.gpuMs;
     if (info.gpuQueueMs > e.gpuQueueMs) e.gpuQueueMs = info.gpuQueueMs;
     if (info.handMs >= 0 && e.handMs < 0) e.handMs = info.handMs;
@@ -201,6 +336,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (kind !== 'screen' && !e.note) e.note = causeNear(e.first, e.last);
     if (counting && (kind === 'held' || kind === 'lost')) e.shown = true;
     describe(e);
+    if (e._isRun || e._isSmall) reconcileEventAccounting(e);
   }
 
   function merge(e, b) {
@@ -211,52 +347,32 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     for (const w of b.whys) if (!e.whys.includes(w)) e.whys.push(w);
     if (!e.note) e.note = b.note || causeNear(e.first, e.last);
     describe(e);
+    if (e._isRun || e._isSmall) reconcileEventAccounting(e);
   }
 
-  function markClockSkip(e, isClockBy) {
-    if (!e.kinds.some((k) => k !== 'cadence')) return;
-    if (!e._clockCounted && !(e.handedMs > 0) && (e.clockMs > 0 || (isClockBy && e.kinds.includes('late')))) {
-      e._clockCounted = true;
-      clockSkips++;
-    }
-  }
-  function unmarkClockSkipIfHanded(e) {
-    if (e._clockCounted && e.handedMs > 0) {
-      e._clockCounted = false;
-      if (clockSkips > 0) clockSkips--;
-    }
-  }
-  const inTimeEvent = (e) => !e.kinds.includes('late') && !e.kinds.includes('gpu') && !e.kinds.includes('cadence');
   function commitNewRun(e) {
-    events.push(e); e.nth = ++nth;
+    e._isRun = true;
+    events.push(e);
     if (events.length > log) events.shift();
     runs++;
-    if (inTimeEvent(e)) inTime++;
-    syncGpuShown(e);
-    if (!trusted()) markClockSkip(e, serial - lastHanded > 90);
+    reconcileEventAccounting(e);
   }
 
   function slip(kind, s, slots, info = null) {
-    const counting = kind === 'screen' || kind === 'gpu' || (kind === 'late' ? !trusted() : trust);
+    const counting = kind === 'screen' || kind === 'gpu' || kind === 'cadence' || ((kind === 'late' || kind === 'work') ? !trusted() : trust);
     let e = find(events, s);
     if (e) {
-      if ((kind === 'late' || kind === 'gpu') && inTimeEvent(e)) inTime--;
       // A held and a lost notification can describe the same scanout.
       // Keep both explanations without charging its refresh twice.
       if (kind === 'screen' && e.kinds.includes(kind) && s === e.anchor) slots = Math.max(0, slots - e.refreshes);
       add(e, kind, s, slots, info, counting);
-      if (counting) {
-        unmarkClockSkipIfHanded(e);
-        if (!trusted()) markClockSkip(e, serial - lastHanded > 90);
-        syncGpuShown(e);
-      }
       return false;
     }
     if (!counting) {
       let b = find(beside, s);
       if (!b) {
         b = blank(s);
-        b.open = trust && kind === 'late';
+        b.open = trust && (kind === 'late' || kind === 'work');
         beside.push(b); besideN++;
         if (beside.length > log) beside.shift();
       }
@@ -270,10 +386,9 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     return true;
   }
 
-  const ofPage = (e) => e.kinds.includes('late') || e.kinds.includes('gpu') || e.kinds.includes('cadence');
   /** The skips of an entry are in time (the page did its part) until a witness against the page joins it. */
   function tally(e) {
-    if (e.own > 0 && ofPage(e)) { onlyScreen -= e.own; e.own = 0; }
+    reconcileEventAccounting(e);
   }
 
   /**
@@ -284,17 +399,27 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
    */
   function lose(kind, s, ms, info = null, timed = true) {
     if (!(ms > 0) || !has(s) || !linked[s % ring] || pos[s % ring] <= GRACE_FRAMES || s - stretchFrom <= GRACE_FRAMES) return false;
-    if (kind === 'late' && trusted()) { if (timed) wait[s % ring] += ms; return false; }      // (the browser's own times are the count)
-    const was = acc.places(), begun = timed ? acc.take(s, ms) : acc.told(s, ms, kind === 'gpu' || kind === 'late'), more = acc.places() - was;
+    if ((kind === 'late' || kind === 'work') && trusted()) { if (timed) wait[s % ring] += ms; return false; }      // (the browser's own times are the count)
+    const was = acc.places(), begun = timed ? acc.take(s, ms) : acc.told(s, ms, kind === 'gpu' || kind === 'late' || kind === 'work'), more = acc.places() - was;
     if (!(more > 0)) return false;
     let e = find(events, s);
     if (!e) {
       e = find(small, s);
-      if (!e) { e = blank(s); e.nth = ++nth; small.push(e); if (small.length > log) small.shift(); }
+      if (!e) {
+        e = blank(s);
+        e.id = ++eventSeq;
+        e.nth = ++nth;
+        e._isSmall = true;
+        small.push(e);
+        if (small.length > log) small.shift();
+      }
       add(e, kind, s, Math.max(1, Math.round(ms / beat[s % ring])), info, true);
+    } else {
+      if (e.id === 0) { e.id = ++eventSeq; e.nth = ++nth; }
+      if (kind && (!e.kinds.includes(kind) || info)) add(e, kind, s, 0, info, false);
     }
     e.n += begun; e.lost += more;
-    if (ofPage(e)) tally(e); else { e.own += begun; onlyScreen += begun; }
+    reconcileEventAccounting(e);
     const over = Math.max(tRaf[s % ring], acc.till(s));
     if (over >= lostAt) { lostAt = over; newest = e; }
     return true;
@@ -305,14 +430,22 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     for (let s = Math.max(waited, lastShown, serial - ring) + 1; s <= serial; s++) {
       const i = s % ring, ms = wait[i];
       wait[i] = 0; waited = s;
-      if (ms > 0) lose('late', s, ms, handMs[i] > LATE_SHARE * acc.place() ? { handedMs: handMs[i] } : { clockMs: tRaf[i] - tRaf[(s - 1 + ring) % ring], beatMs: Math.max(floorMs, beat[i]) });
+      if (ms > 0) lose('late', s, ms, handMs[i] > LATE_SHARE * acc.place() ? { handedMs: handMs[i] } : { clockMs: tRaf[i] - tRaf[(s - 1 + ring) % ring], beatMs: Math.max(floorMs, beat[i]), fromClock: true });
     }
   }
 
   /** The account from nothing: a reset, or a screen whose beat turns out to be another than the one it was kept by. */
   function reopen() {
     acc.reset(); wait.fill(0); small = []; newest = null; lostAt = -Infinity; onlyScreen = 0;
-    for (const e of events) e.n = e.lost = e.own = 0;
+    causeCounts = emptyCauseCounts(); lostRefreshes = 0;
+    for (const e of events) {
+      e.n = 0; e.lost = 0; e.own = 0;
+      e._countedN = 0; e._primaryCause = null; e._countedRefreshes = 0;
+    }
+    for (const cp of windowCheckpoints.values()) {
+      cp.skips = 0; cp.lostRefreshes = 0; cp.causeCounts = emptyCauseCounts();
+      if (cp.straddle) cp.straddle.clear();
+    }
   }
 
   function settle() {
@@ -326,8 +459,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       b.open = false;
       const e = find(events, b.anchor);
       if (e) {
-        if (inTimeEvent(e) && (b.kinds.includes('late') || b.kinds.includes('gpu'))) inTime--;
-        merge(e, b); unmarkClockSkipIfHanded(e); syncGpuShown(e); continue;
+        merge(e, b); continue;
       }
       commitNewRun(b);
     }
@@ -370,6 +502,10 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   function frame(stream, t, displayHz = 60, everyNth = 1) {
     if (!(t > 0)) return serial;
     active.add(stream);
+    const streamName = typeof stream === 'string' && stream ? stream : 'pattern';
+    streamDraws[streamName] = (streamDraws[streamName] || 0) + 1;
+    totalDraws += 1;
+    lastStream = streamName;
     if (t === lastT) return serial;
     recordCoarseSample(isIntMs(t));
     const T = 1000 / (displayHz > 0 ? displayHz : 60), d = Math.max(1, Math.round(everyNth || 1));
@@ -392,10 +528,13 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (fresh) { acc.start(serial, refreshOf(t)); stretchFrom = serial; }
     if (follows) {
       n++;
+      for (const cp of windowCheckpoints.values()) {
+        if (cp.generation === generation && serial > cp.startSerial) cp.frames += 1;
+      }
       const clockGap = t - seen;
       const clockLimit = Math.max(1.4 * floorMs, (d + (d > 1 ? 0.55 : 0.4)) * T) + coarseTimerMs;
       if (pos[i] > GRACE_FRAMES) {
-        const info = { clockMs: clockGap, beatMs: effBeat, between: beatBetween(lastT, t) };
+        const info = { clockMs: clockGap, beatMs: effBeat, between: beatBetween(lastT, t), fromClock: true };
         if (clockGap >= clockLimit) slip('late', serial, Math.max(1, Math.round(clockGap / Math.max(T, floorMs)) - (floorMs > d * T ? 1 : d)), info);
         lose('late', serial, lostMs, info);
         if (!trust && pos[i] > GRACE_FRAMES + 1 && serial - stretchFrom > GRACE_FRAMES + 1) acc.stand(acc.stoodMs(serial - 1));
@@ -596,6 +735,12 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if ((div > 1 || floorMs > T) && handMs[i] >= 0 && lateMs <= 0.5 * effDrawBeat) return told();
     answerBuf[answerHead] = lateMs; answerHead = (answerHead + 1) % answerBuf.length; if (answerN < answerBuf.length) answerN++;
     if (lateMs > answerWorst) answerWorst = lateMs;
+    if (!genHasHandover || lateMs > genHandoverMaxMs) { genHasHandover = true; genHandoverMaxMs = lateMs; }
+    for (const cp of windowCheckpoints.values()) {
+      if (cp.generation === generation && serial > cp.startSerial) {
+        if (!cp.hasHandover || lateMs > cp.handoverMaxMs) { cp.hasHandover = true; cp.handoverMaxMs = lateMs; }
+      }
+    }
     handMs[i] = lateMs;
     lastHanded = serial;
     recordCoarseSample(isIntMs(t) && isIntMs(lateMs));
@@ -642,7 +787,6 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     lastCadenceSkipFrame = s;
     const lastEv = events.length > 0 ? events[events.length - 1] : null, owed = () => lose('cadence', s, acc.beyond(span) - acc.lostSince(refreshOf(at) - span + 0.01), info);
     if (lastEv && lastEv.last >= s - 1) {
-      if (inTimeEvent(lastEv)) inTime--;
       add(lastEv, 'cadence', s, 0, info, true);
       return owed();
     }
@@ -742,6 +886,12 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (!(w >= 0) || w > BREAK_MS) return false;
     work[i] = w;
     if (w > worstWork) worstWork = w;
+    if (!genHasWork || w > genWorkMaxMs) { genHasWork = true; genWorkMaxMs = w; }
+    for (const cp of windowCheckpoints.values()) {
+      if (cp.generation === generation && s > cp.startSerial) {
+        if (!cp.hasWork || w > cp.workMaxMs) { cp.hasWork = true; cp.workMaxMs = w; }
+      }
+    }
     let isSlow = false;
     const beatBudget = Math.max(floorMs, beat[i] * div);
     if ((pos[i] <= GRACE_FRAMES || usualN < 20) && w >= 35) {
@@ -761,12 +911,12 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       heavy[i] = 1;
       const what = notes.get(s) || (note ? String(note() || '') : '');
       if (what && !notes.has(s)) notes.set(s, what);
-      const info = { why: `frame work took ${w.toFixed(1)} ms (budget ${beatBudget.toFixed(1)} ms)` };
-      slip('late', s, Math.max(1, Math.floor(w / beatBudget)), info);
+      const info = { workMs: w, budgetMs: beatBudget, why: `frame work took ${w.toFixed(1)} ms (budget ${beatBudget.toFixed(1)} ms)` };
+      slip('work', s, Math.max(1, Math.floor(w / beatBudget)), info);
       // (the next frame says whether this picture came late, by its handover or by when it began: a drawing of 20 ms goes over
       // 4 ms after its refresh, and is in time. The work is asked where no handover is told, and in WebKit at 120 Hz: a frame
       // that waited there for the drawing begins when it is done and says so of itself, and not of the picture it takes over)
-      if (serial - lastHanded > 90 || (byBeginning && div > 1)) lose('late', s, acc.over(w), info, false);
+      if (serial - lastHanded > 90 || (byBeginning && div > 1)) lose('work', s, acc.over(w), info, false);
     }
     usualBuf[usualHead] = w; usualHead = (usualHead + 1) % usualBuf.length; if (usualN < usualBuf.length) usualN++;
     usualSort.set(usualBuf);
@@ -775,10 +925,14 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   }
 
   function reset() {
+    generation += 1; eventSeq = 0; lostRefreshes = 0;
     n = 0; shown = 0; runs = 0; slow = 0; clockSkips = 0; lastSlowAt = -Infinity; worstWork = 0;
     events = []; beside = []; besideN = 0; slowFrames = []; notes.clear(); heavy.fill(0);
     coldStartHitches = 0; coldStartEvents = [];
     inTime = 0; gpuShown = 0; screenReset = serial;
+    causeCounts = emptyCauseCounts();
+    genHasHandover = false; genHandoverMaxMs = 0; genHasWork = false; genWorkMaxMs = 0;
+    windowCheckpoints.clear();
     reopen();
     gpuOverrunStreak = 0; gpuQueueStreak = 0; lastGpuSkipFrame = -1e9;
     resetDragState(); lastCadenceSkipFrame = -1e9;
@@ -803,14 +957,28 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   }
   const medianOf = (buf, sortBuf, len) => { sortBuf.set(buf); return sortBuf.subarray(0, len).sort()[len >> 1]; };
   const told = (e) => {
-    const o = { at: e.at, first: e.first, last: e.last, kinds: e.kinds.slice(), refreshes: e.refreshes, n: e.n, lost: Math.round(100 * e.lost) / 100, cause: e.cause };
+    const o = {
+      ...(e.id > 0 ? { id: e.id } : {}),
+      at: e.at, first: e.first, last: e.last, kinds: e.kinds.slice(), refreshes: e.refreshes,
+      n: e.n, lost: Math.round(100 * e.lost) / 100, cause: e.cause,
+      ...(e._primaryCause ? { primaryCause: e._primaryCause } : {}),
+    };
     // (each by its name: the telemetry reads the whole log at every skip, and a loop over the names took twice as long)
     if (e.handedMs > 0) o.handedMs = e.handedMs;
     if (e.shownMs > 0) o.shownMs = e.shownMs;
     if (e.clockMs > 0) o.clockMs = e.clockMs;
+    if (e.workMs > 0) o.workMs = e.workMs;
+    if (e.budgetMs > 0) o.budgetMs = e.budgetMs;
     if (e.gpuMs > 0) o.gpuMs = e.gpuMs;
     if (e.gpuQueueMs > 0) o.gpuQueueMs = e.gpuQueueMs;
     return o;
+  };
+  const compactCauses = (counts) => {
+    const out = { clock: counts.clock || 0 };
+    for (const k of PRIMARY_CAUSES) {
+      if ((counts[k] || 0) > 0) out[k] = counts[k];
+    }
+    return out;
   };
 
   // A moving frame needs the current rates. Sorting latency samples and copying histories can wait for a report.
@@ -833,6 +1001,13 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     frames: n, shown, skips: runs, clockSkips, inTimeSkips: trust ? inTime : 0, gpuShownSkips: trust ? gpuShown : 0,
     by: trusted() ? 'shown' : serial - lastHanded <= 90 ? 'handover' : 'clock',
   });
+  const cursor = () => ({
+    generation, serial, eventSeq, frames: n, skips: acc.skips(), slow, lostRefreshes,
+    totalDraws, lastStream, lastHanded, lastShown,
+    handoverWorst: answerWorst,
+    streamDraws: { ...streamDraws },
+  });
+  const drawSerial = (stream = null) => (stream ? (streamDraws[stream] || 0) : totalDraws);
 
   function stats() {
     const latencyMs = latN > 0 ? medianOf(latBuf, latSort, latN) : 0;
@@ -840,10 +1015,11 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     for (const e of events) tally(e);
     for (const e of small) tally(e);
     return {
+      generation, serial, eventSeq, lostRefreshes,
       frames: n, shown, skips: acc.skips(), slow, lastSkipAt: lostAt, lastSlowAt,
       fpsLine: fpsLine(), fpsFull: acc.full(), fpsFrames: acc.drawnIn(known()), lostPictures: acc.places(), stood: acc.stood(), skipRule: 2, skipRuns: runs,
-      screenSkips: trust ? 0 : onlyScreen, lastSkipScreen: !!newest && newest.kinds.includes('screen') && inTimeEvent(newest),
-      clockSkips, causes: { clock: clockSkips },
+      screenSkips: trust ? 0 : onlyScreen, lastSkipScreen: !!newest && newest.kinds.includes('screen') && !ofPage(newest),
+      clockSkips, causes: { clock: clockSkips }, causeCounts: { ...causeCounts },
       displayHz: hz, every: div, drawHz: drawHz(), targetHz, clockHz: tickHz,
       by: byShown ? 'shown' : serial - lastHanded <= 90 ? 'handover' : 'clock',
       handoverMs: answerN ? { usual: medianOf(answerBuf, answerSort, answerN), worst: answerWorst } : null,
@@ -859,20 +1035,104 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     };
   }
 
-  function windowMax(sinceSerial = -1) {
-    let handoverMaxMs = 0, workMaxMs = 0, frames = 0;
-    const start = Math.max(0, serial - ring + 1, (Number.isFinite(sinceSerial) ? sinceSerial : -1) + 1);
+  function windowMax(since = -1, opts = null) {
+    const isObj = since && typeof since === 'object';
+    const rawSerial = isObj ? since.serial : since;
+    const sinceSerial = (Number.isFinite(rawSerial) || rawSerial === Infinity) ? rawSerial : -1;
+    const sinceEventId = isObj && Number.isFinite(since.eventSeq) ? since.eventSeq : (opts && Number.isFinite(opts.eventSeq) ? opts.eventSeq : null);
+    const sinceGen = isObj && Number.isFinite(since.generation) ? since.generation : (opts && Number.isFinite(opts.generation) ? opts.generation : null);
+    const genReset = sinceGen !== null && sinceGen !== generation;
+    const effectiveSerial = genReset ? -1 : sinceSerial;
+    const effectiveEventId = genReset ? 0 : sinceEventId;
+    const peek = Boolean((isObj && since.peek) || (opts && typeof opts === 'object' && opts.peek));
+
+    if (effectiveSerial === Infinity) {
+      if (!peek) registerWindowCheckpoint(serial, eventSeq);
+      return {
+        generation, serial, eventSeq, frames: 0, skips: 0, lostRefreshes: 0,
+        causeCounts: emptyCauseCounts(), causes: {},
+        handoverMaxMs: null, workMaxMs: null, hasHandover: false, hasWork: false,
+        lostDetail: false, resetDetected: genReset,
+      };
+    }
+
+    if (effectiveSerial < 0) {
+      if (!peek) registerWindowCheckpoint(serial, eventSeq);
+      const hasFrames = n > 0 || serial >= 0;
+      return {
+        generation, serial, eventSeq, frames: n, skips: acc.skips(), lostRefreshes,
+        causeCounts: { ...causeCounts }, causes: compactCauses(causeCounts),
+        handoverMaxMs: genHasHandover ? genHandoverMaxMs : (hasFrames ? 0 : null),
+        workMaxMs: genHasWork ? genWorkMaxMs : (hasFrames ? 0 : null),
+        hasHandover: genHasHandover, hasWork: genHasWork,
+        lostDetail: (serial + 1) > ring || eventSeq > log,
+        resetDetected: genReset,
+      };
+    }
+
+    let cp = null;
+    if (effectiveEventId !== null) {
+      cp = windowCheckpoints.get(`${generation}:${effectiveSerial}:${effectiveEventId}`) || null;
+    } else {
+      for (const candidate of windowCheckpoints.values()) {
+        if (candidate.generation === generation && candidate.startSerial === effectiveSerial) { cp = candidate; break; }
+      }
+    }
+
+    if (cp) {
+      const out = {
+        generation, serial, eventSeq,
+        frames: cp.frames, skips: cp.skips, lostRefreshes: cp.lostRefreshes,
+        causeCounts: { ...cp.causeCounts }, causes: compactCauses(cp.causeCounts),
+        handoverMaxMs: cp.hasHandover ? cp.handoverMaxMs : null,
+        workMaxMs: cp.hasWork ? cp.workMaxMs : null,
+        hasHandover: cp.hasHandover, hasWork: cp.hasWork,
+        lostDetail: (serial - cp.startSerial) > ring || (eventSeq - cp.startEventId) > log,
+        resetDetected: genReset,
+      };
+      if (!peek) registerWindowCheckpoint(serial, eventSeq);
+      return out;
+    }
+
+    let handoverMaxMs = 0, workMaxMs = 0, frames = 0, hasHandover = false, hasWork = false;
+    const start = Math.max(0, serial - ring + 1, effectiveSerial + 1);
     for (let s = start; s <= serial; s++) {
       if (!has(s)) continue;
       frames++;
       const i = s % ring;
-      if (handMs[i] > handoverMaxMs) handoverMaxMs = handMs[i];
-      if (work[i] > workMaxMs) workMaxMs = work[i];
+      if (handMs[i] >= 0) { hasHandover = true; if (handMs[i] > handoverMaxMs) handoverMaxMs = handMs[i]; }
+      if (work[i] > 0) { hasWork = true; if (work[i] > workMaxMs) workMaxMs = work[i]; }
     }
-    return { serial, frames, handoverMaxMs, workMaxMs };
+    const localCauses = emptyCauseCounts();
+    let localSkips = 0, localLostRef = 0;
+    for (const e of entries()) {
+      if (effectiveEventId !== null ? e.id > effectiveEventId : e.anchor > effectiveSerial) {
+        const w = Math.max(0, Math.round(e.n || 0));
+        localSkips += w;
+        localLostRef += Math.max(0, Number(e.refreshes) || 0);
+        if (w > 0) {
+          const pc = e._primaryCause || classifySyncCause(e);
+          localCauses[pc] = (localCauses[pc] || 0) + w;
+        }
+      }
+    }
+    if (!peek) registerWindowCheckpoint(serial, eventSeq);
+    return {
+      generation, serial, eventSeq, frames, skips: localSkips, lostRefreshes: localLostRef,
+      causeCounts: localCauses, causes: compactCauses(localCauses),
+      handoverMaxMs: hasHandover ? handoverMaxMs : null,
+      workMaxMs: hasWork ? workMaxMs : null,
+      hasHandover, hasWork,
+      lostDetail: (serial - effectiveSerial) > ring,
+      resetDetected: genReset,
+    };
   }
 
-  return { frame, idle, clock, clockHz: () => tickHz, drawHz, lastEvent, rest, presented, handed, away, noteGpuOverrun, noteGpuQueue, noteDragFrame, screen, ended, reset, setTrust, setTargetHz, trace, windowMax, stats, runStats, fpsLine, skips: acc.skips, lostAt: () => lostAt };
+  return {
+    frame, idle, clock, clockHz: () => tickHz, drawHz, drawSerial, cursor, lastEvent, rest, presented, handed, away,
+    noteGpuOverrun, noteGpuQueue, noteDragFrame, screen, ended, reset, setTrust, setTargetHz, trace, windowMax,
+    stats, runStats, fpsLine, skips: acc.skips, lostAt: () => lostAt, frames: () => n, generation: () => generation,
+  };
 }
 
 const plural = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
@@ -892,7 +1152,7 @@ export function syncMark(st, now = 0) {
   };
 }
 
-const KIND = { late: 'the page was late for the frame', held: 'the browser says shown late', lost: 'the browser says never shown', screen: 'the screen did not show a frame handed over in time', gpu: 'the GPU missed the frame budget', cadence: 'motion paused and caught up' };
+const KIND = { late: 'the page was late for the frame', work: 'frame work exceeded the frame budget', held: 'the browser says shown late', lost: 'the browser says never shown', screen: 'the screen did not show a frame handed over in time', gpu: 'the GPU missed the frame budget', cadence: 'motion paused and caught up' };
 const KIND_SHOWN = { ...KIND, held: 'the picture came late to the screen', lost: 'a picture never reached the screen' };
 
 function screenSentence(sc) {
