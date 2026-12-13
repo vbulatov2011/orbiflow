@@ -225,28 +225,28 @@ export function distToStretch(kind, x, a, b) {
 }
 
 /**
- * A stroke as it is drawn, folded point by point: `begin` stands its first point in the piece, and `extend` takes
- * the next one. `h0`, `hv0`: the symmetry and the value the stroke begins with.
+ * A stroke as it is drawn, folded point by point: `beginLine` stands its first point in the piece, and `extendLine`
+ * takes the next one. The line keeps both what is shown while the hand moves (`parts`, folded, as foldLine would
+ * give them) and what the drawing keeps (`raw`: the same points not folded, in the piece's frame).
  *
  * Which copy of the next point is meant? The hand went straight from the last point to this one, so it is the copy
- * the stroke's own unfolding has it at: `line.A` carries a point of the picture to where the stroke began, and with
- * the symmetry the stroke has come through since (`line.h`) to the piece as the stroke's end has it. That is the
- * copy taken when the way to it is as long as the hand's (`expect`, a length of the surface: the hand's way on the
- * screen by the chart's size there). It is not when the picture has been stood on another copy between the two
- * points, which the page does to a hyperbolic picture now and then: the way is then longer than the hand's by a
+ * the stroke's own unfolding has it at: `line.A` carries a point of the picture into the frame the stroke began in.
+ * That copy is taken when the way to it is as long as the hand's (`expect`, a length of the surface: the hand's way
+ * on the screen by the chart's size there). It is not when the picture has been stood on another copy between the
+ * two points, which the page does to a hyperbolic picture now and then: the way is then longer than the hand's by a
  * whole copy, and the point is taken as the copy of it that lies nearest the last one, in the piece or next door,
- * and the stroke's unfolding begins again from there. With no `expect` the nearest copy is always taken.
+ * and the stroke's unfolding goes on from there. With no `expect` the nearest copy is always taken.
  */
-export function beginLine(set, locate, P, h0 = I3, hv0 = null) {
-  const kind = set.kind, loc = locate(fixPoint(kind, P)), q = fixPoint(kind, apply3(loc.f, P));
-  const hv = hv0 === null ? loc.vi : hv0, first = { h: Array.from(h0), hv, pts: [q[0], q[1], q[2]] };
-  return { set, locate, q, h: first.h, hv, parts: [first], len: 0, vi0: loc.vi, A: mul3(first.h, loc.f) };
+export function beginLine(set, locate, P) {
+  const kind = set.kind, P0 = fixPoint(kind, P), loc = locate(P0), q = fixPoint(kind, apply3(loc.f, P0));
+  const first = { h: Array.from(loc.g), hv: loc.vi, pts: [q[0], q[1], q[2]] };
+  return { set, locate, q, h: first.h, hv: loc.vi, parts: [first], len: 0, A: I3.slice(), raw: [P0[0], P0[1], P0[2]] };
 }
 export function extendLine(line, P, expect = null) {
-  const set = line.set, kind = set.kind;
+  const set = line.set, kind = set.kind, hInv = invIso(kind, line.h);
   let t = null, best = Infinity;
-  if (expect !== null && line.A) {
-    const y = fixPoint(kind, apply3(mul3(invIso(kind, line.h), line.A), P)), d = dist(kind, line.q, y);
+  if (expect !== null) {
+    const y = fixPoint(kind, apply3(mul3(hInv, line.A), P)), d = dist(kind, line.q, y);
     if (d <= 3 * expect + 1e-9) { t = y; best = d; }
   }
   if (!t) {
@@ -261,6 +261,9 @@ export function extendLine(line, P, expect = null) {
   let cur = line.parts[line.parts.length - 1];
   const to = toward(kind, line.q, t);
   if (!to.d) return false;
+  // (the point not folded: where the part the stroke's end is in was drawn, and the point as that part has it)
+  const U = fixPoint(kind, apply3(line.h, t));
+  line.raw.push(U[0], U[1], U[2]);
   const legs = flight(set, line.q, to.d, to.s, { most: 64, h0: line.h, hv0: line.hv });
   for (let k = 0; k < legs.length; k++) {
     const leg = legs[k], end = step(kind, leg.x, leg.d, leg.s1 - leg.s0);

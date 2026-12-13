@@ -28,9 +28,9 @@ import { carrier, clockInk, peirceOf } from './clocks-view.js';
 import { createClocksShutter } from './clocks-shutter-gl.js';
 import { peirceVisibleTiles, PEIRCE_TILE } from './sphere-chart.js';
 import { exposureSpan } from './chain-gl-geom.js';
-import { fixPoint, dist, step, turned, heading, midPoint, alongFlight } from './draw-geom.js';
+import { fixPoint, dist, step, turned, midPoint, alongFlight } from './draw-geom.js';
 import { DRAW_PERIOD, copyTime, wheelTurn, cannonWay, ballsAt, ringsAt, strokeWay, beadsAt, alongStroke } from './draw-motion.js';
-import { reachFrom } from './draw-model.js';
+import { reachFrom, reachOf } from './draw-model.js';
 
 export const DRAW_MOST = 1400;          // copies drawn at most
 const LEAST_PX = 1.5;                   // a copy whose reach is smaller than this is not drawn
@@ -38,8 +38,8 @@ const THIN_PX = 0.5;                    // a stroke thinner than this is drawn t
 const SUB_PX = 14;                      // a stretch longer than this on the screen is laid as two, where the chart bends
 const WALK_PAD = 90;
 const TAU = 2 * Math.PI;
+const WAY_PX = 1.25;                    // how wide a cannon's way is drawn, and the ring round the thing that is chosen
 const onH = (q) => [q[0], q[1], Math.sqrt(1 + q[0] * q[0] + q[1] * q[1])];
-const hexRgb = (h) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 const css = (c) => `rgb(${Math.round(255 * c[0])},${Math.round(255 * c[1])},${Math.round(255 * c[2])})`;
 
 /** The colour an ink is drawn in by a copy that reads the value `src`: css text. `tc`: { n, vals } or null. */
@@ -64,7 +64,10 @@ export function createDrawView(deps) {
   let set = null, setFor = null, setTc = null, copies = [], copiesKey = '', last = { copies: 0, drawn: 0, prims: 0, balls: 0, ms: 0 };
   const neighbourhood = {};
   let baked = 0, bakedNow = false, own = false, ownTaps = 0, why = '';
-  let live = null;                       // (what is under the hand: { parts, style } a stroke being drawn, { item } a thing being stood, { way } a cannon's way shown)
+  // (what is under the hand, drawn over the rest: { parts, style } a stroke being drawn; { items } things being stood
+  // or moved, folded; { ways } cannons whose way is shown; { hide } ids of the drawing's things not to draw meanwhile)
+  let live = null;
+  let stillCv = null, stillKey = '', shownKey = '';
   let reachKey = '', reach = 0;
   const shutter = createClocksShutter(canvas);
   let srcCv = null, lastDrawAt = -Infinity, synced = false, prevT = null;
@@ -118,13 +121,20 @@ export function createDrawView(deps) {
     if (!set || setFor !== base || setTc !== tc) {
       const flat = base.kind === 'E' && !base.rosette ? { e1: base.e1, e2: base.e2, inv: base.inv, frieze: !!base.frieze, stripHalf: base.stripHalf || 0, scrollAngle: base.scrollAngle } : null;
       set = buildClocks(grp, tc, flat, !!(base.rosette || base.hasFunnel)); setFor = base; setTc = tc; copiesKey = '';
-      if (set && deps.onSet) deps.onSet(set, (x) => tcLocate(set.tc, x));
+      stillKey = ''; shownKey = '';
+      if (set && deps.onSet) deps.onSet();
     }
     if (!set) return null;
     const F = frames(m, base, tc);
     if (!F) return null;
     return { m, disc, base, tc, F };
   }
+
+  /** What the hand and the drawing's keeper are told of the piece: { kind, set, locate, sig, base, tc, loop }. */
+  const lite = (gr) => ({
+    kind: set.kind, set, locate, sig: gr.base.tcSig || '', base: gr.base, tc: set.on ? set.tc : null, loop: !!(gr.tc && gr.tc.m > 1),
+  });
+  const locate = (x) => tcLocate(set.tc, x);
 
   /**
    * Everything a frame is drawn from: { W, H, dark, kind, C (the carrier), T (the piece's frame to the picture),
@@ -139,14 +149,17 @@ export function createDrawView(deps) {
     const { disc, tc, F } = gr, kind = set.kind, dark = deps.dark ? !!deps.dark() : true;
     const C = carrier(disc, kind);
     if (!C) { last.problem = 'no chart'; return null; }
-    const dr = deps.getDrawing ? deps.getDrawing() : null;
+    const got = deps.getItems ? deps.getItems(lite(gr)) : null, items = got ? got.items : [], rev = got ? got.rev : -1;
     // (how far the drawing reaches from the place a copy is known by: a copy is as large as that, on the screen)
-    const rk = (dr ? dr.rev : -1) + '|' + (live ? live.rev || 0 : 0);
+    const rk = rev + '|' + (live ? live.rev || 0 : 0);
     if (rk !== reachKey || reach === 0) {
       reachKey = rk;
-      reach = Math.max(dr ? reachFrom(dr, kind, set.q) : 0, set.room || 0, 1e-6);
-      if (live && live.parts) for (const p of live.parts) for (let i = 0; i + 2 < p.pts.length; i += 3) reach = Math.max(reach, dist(kind, set.q, [p.pts[i], p.pts[i + 1], p.pts[i + 2]]));
-      copiesKey = '';
+      let far = Math.max(reachFrom(items, kind, set.q), set.room || 0, 1e-6);
+      if (live && live.parts) for (const p of live.parts) for (let i = 0; i + 2 < p.pts.length; i += 3) far = Math.max(far, dist(kind, set.q, [p.pts[i], p.pts[i + 1], p.pts[i + 2]]) + (live.style ? live.style.w : 0));
+      if (live && live.items) far = Math.max(far, reachFrom(live.items, kind, set.q));
+      // (a copy's size is asked for as the walk goes, and the walk is kept: it is made anew when the reach grows,
+      // or falls to under three quarters of what the walk was made for)
+      if (far > reach || far < 0.75 * reach) { reach = far; copiesKey = ''; }
     }
     const projection = kind === 'H' && disc.chart === 'uhp' ? disc.uhpAngle : kind === 'E' && disc.euclidChart === 'riemann' ? disc.riemannView : kind === 'E' && disc.euclidChart === 'logpolar' ? disc.lpPanY : '';
     const peirce = C.peirce;
@@ -192,7 +205,7 @@ export function createDrawView(deps) {
     const N = set.N || 1, loop = !!(tc && tc.m > 1);
     const tiles = peirce ? peirceVisibleTiles(peirce, 3.2 * (PEIRCE_TILE / 2)) : null;
     last.copies = copies.length; last.ms = now() - t1;
-    return { W, H, dark, kind, C, T, copies, tc: set.on ? set.tc : null, N, mul: set.mul, inv: set.tc.inv, loop, peirce, tiles, dr, toPieceM: F.toPieceM };
+    return { W, H, dark, kind, C, T, copies, tc: set.on ? set.tc : null, N, mul: set.mul, inv: set.tc.inv, loop, peirce, tiles, items, rev, toPieceM: F.toPieceM };
   }
 
   // ---- laying a run of points of the piece on the screen, through a copy -----------------------------------------
@@ -270,7 +283,7 @@ export function createDrawView(deps) {
    * ax x + bx: the whole of it for most charts; a tile of Peirce's square; a step of a chart that winds). `far`: a
    * stretch longer than this is torn by the chart.
    */
-  function emitLine(col, w, alpha, ax, bx, ay, by, far, sScale = 1) {
+  function emitLine(col, w, alpha, ax, bx, ay, by, far, sScale = 1, fixedPx = 0) {
     let open = false, bkt = null, lastStep = 1e9;
     for (let i = 0; i < nRun; i++) {
       if (!OK[i]) { open = false; continue; }
@@ -279,7 +292,7 @@ export function createDrawView(deps) {
         const px = ax * X[i - 1] + bx, py = ay * Y[i - 1] + by;
         if (Math.abs(x - px) + Math.abs(y - py) > far) open = false;
       }
-      let wp = w * S[i] * sScale, a = alpha;
+      let wp = fixedPx > 0 ? fixedPx : w * S[i] * sScale, a = alpha;
       if (wp < THIN_PX) { a *= Math.max(0.12, wp / THIN_PX); wp = THIN_PX; }
       const stepW = Math.round(Math.log(wp) / 0.0953), aStep = Math.max(1, Math.round(16 * a));
       if (!open || stepW !== lastStep) {
@@ -299,7 +312,8 @@ export function createDrawView(deps) {
     const b = bucket(col, -999, Math.max(1, Math.round(16 * alpha)), true);
     b.path.moveTo(ax * X[0] + bx, ay * Y[0] + by);
     for (let i = 1; i < nRun; i++) b.path.lineTo(ax * X[i] + bx, ay * Y[i] + by);
-    b.path.closePath();
+    // (no closePath: a fill closes each figure by itself, and in Chrome closePath on a path that already holds
+    // thousands of figures costs by the whole path's length: LESSONS.md, section 5)
   }
   /** A round dot at the run's first place, `r` (a length of the surface) in radius; with a second place in the run, the stretch between as the frame saw it. */
   function emitDot(col, r, alpha, ax, bx, ay, by, far, sScale = 1) {
@@ -354,27 +368,25 @@ export function createDrawView(deps) {
     const per = (px / Math.max(1e-9, reachHere)) * 0.02;        // (pixels to a fiftieth of a length: a guess of a stretch's size)
     return Math.max(1, Math.min(Math.floor(n / 3), Math.floor(2 / Math.max(per, 1e-6))));
   };
+  /** Whether a frame has anything that is not the same from one frame to the next while the picture stands. */
+  const moves = (pr) => !!live || !!(deps.getPicked && deps.getPicked()) || pr.items.some((it) => it.type !== 'stroke' || it.beads > 0);
 
   /**
    * One frame into the canvas g (its transform set for css pixels): the strokes, then the moving things, in every
-   * copy. `t`: the time (seconds); `dt`: how long the frame before lasted (what a moving thing's stretch is drawn for).
+   * copy. `t`: the time (seconds); `dt`: how long the frame before lasted (what a moving thing's stretch is drawn
+   * for). `what`: 'all'; 'still' (the strokes alone, which stand while the picture does); 'moving' (the rest).
    */
-  function paint(g, pr, t, dt) {
+  function paint(g, pr, t, dt, what = 'all') {
     const t1 = now(), kind = pr.kind, N = pr.N, mulT = pr.mul, inv = pr.inv, tc = pr.tc, T = DRAW_PERIOD;
     C = pr.C; bend = !C.rigid; peirceG = pr.peirce || null;
     g.lineCap = 'round'; g.lineJoin = 'round';
-    const items = pr.dr ? pr.dr.items : [], cs = pr.copies;
+    const hide = live && live.hide ? live.hide : null;
+    const items = hide ? pr.items.filter((it) => !hide.has(it.id)) : pr.items, cs = pr.copies;
     const srcOf = (vi, hv) => (N > 1 ? mulT[vi * N + inv[hv]] : 0);
-    let drawn = 0, prims = 0, balls = 0;
-    // (the time each value's copies show)
-    const times = new Float64Array(N), prev = new Float64Array(N);
-    for (let v = 0; v < N; v++) {
-      const tau = tc && tc.m > 1 ? tc.vals[v].t / tc.m : 0;
-      times[v] = copyTime(t, tau, T, pr.loop); prev[v] = times[v] - dt;
-    }
-    const line = (PM, px, pts, w, col, alpha, closed = false, stride = 0) => {
+    let prims = 0, balls = 0;
+    const line = (PM, px, pts, w, col, alpha, closed = false, stride = 0, fixedPx = 0) => {
       layRun(PM, kind, pts, stride || strideFor(pts, px, reach), closed);
-      everywhere(pr, (ax, bx, ay, by, far, ss) => emitLine(col, w, alpha, ax, bx, ay, by, far, ss));
+      everywhere(pr, (ax, bx, ay, by, far, ss) => emitLine(col, w, alpha, ax, bx, ay, by, far, ss, fixedPx));
       prims++;
     };
     const strokeOf = (st, parts) => {
@@ -385,12 +397,19 @@ export function createDrawView(deps) {
       }
       flush(g);
     };
-    for (const it of items) if (it.type === 'stroke') strokeOf(it, it.parts);
+    if (what !== 'moving') for (const it of items) if (it.type === 'stroke') strokeOf(it, it.parts);
+    if (what === 'still') { last.prims += prims; last.ms += now() - t1; return true; }
     if (live && live.parts && live.style) strokeOf(live.style, live.parts);
 
     // -- the moving things
+    // (the time each value's copies show)
+    const times = new Float64Array(N), prev = new Float64Array(N);
+    for (let v = 0; v < N; v++) {
+      const tau = tc && tc.m > 1 ? tc.vals[v].t / tc.m : 0;
+      times[v] = copyTime(t, tau, T, pr.loop); prev[v] = times[v] - dt;
+    }
     const moving = items.filter((it) => it.type !== 'stroke' || it.beads > 0);
-    if (live && live.item) moving.push(live.item);
+    if (live && live.items) for (const it of live.items) moving.push(it);
     const dot = (PM, x, xPrev, r, col, alpha) => {
       nRun = 0; place(PM, x); if (xPrev) place(PM, xPrev);
       everywhere(pr, (ax, bx, ay, by, far, ss) => { emitDot(col, r, alpha, ax, bx, ay, by, far, ss); });
@@ -400,9 +419,13 @@ export function createDrawView(deps) {
       if (it.type === 'stroke') {
         // (beads along a stroke: each part's beads are drawn by the copies that read the part's value)
         const way = strokeWayOf(it), by = [];
+        if (!(way.len > 0)) continue;
         for (let v = 0; v < N; v++) {
           const out = [];
-          for (const b of beadsAt(it, way, times[v], T)) { const at = alongStroke(kind, way, b.s), was = alongStroke(kind, way, Math.max(0, b.s - Math.abs(it.speed) * way.len * (dt / T))); out.push({ x: at.x, xp: was.part === at.part ? was.x : null, hv: at.part.hv, k: b.k }); }
+          for (const b of beadsAt(it, way, times[v], T)) {
+            const at = alongStroke(kind, way, b.s), was = alongStroke(kind, way, Math.max(0, b.s - Math.abs(it.speed) * way.len * (dt / T)));
+            out.push({ x: at.x, xp: dt > 0 && was.part === at.part ? was.x : null, hv: at.part.hv, k: b.k });
+          }
           by.push(out);
         }
         const r = it.r > 0 ? it.r : 1.6 * it.w;
@@ -422,7 +445,7 @@ export function createDrawView(deps) {
         const rim = rimOf(it, kind), spokes = new Array(N).fill(null);
         const spokesAt = (v) => {
           if (spokes[v]) return spokes[v];
-          const th = wheelTurn(it, times[v], T), sweep = wheelTurn(it, times[v], T) - wheelTurn(it, prev[v], T), tips = [];
+          const th = wheelTurn(it, times[v], T), sweep = th - wheelTurn(it, prev[v], T), tips = [];
           for (let j = 0; j < it.n; j++) {
             const a = th + (TAU * j) / it.n;
             tips.push({ tip: step(kind, it.q, turned(kind, it.q, it.dir, a), it.r), was: step(kind, it.q, turned(kind, it.q, it.dir, a - sweep), it.r), half: step(kind, it.q, turned(kind, it.q, it.dir, a - sweep / 2), it.r) });
@@ -445,6 +468,7 @@ export function createDrawView(deps) {
               nRun = 0; place(c.PM, it.q); place(c.PM, s.was); place(c.PM, s.half); place(c.PM, s.tip);
               everywhere(pr, (ax, bx, ay, by) => emitFill(col, it.a * fade * Math.min(1, (2 * wPx) / sweepPx), ax, bx, ay, by));
             } else line(c.PM, c.px, [it.q[0], it.q[1], it.q[2], s.tip[0], s.tip[1], s.tip[2]], lw, col, it.a * fade, false, 1);
+            // (one spoke carries a bob at its tip, so that a turn can be told from a spoke's step)
             if (j === 0) dot(c.PM, s.tip, sweepPx > 1.5 ? s.was : null, 1.9 * lw, col, it.a * fade);
           }
           dot(c.PM, it.q, null, 1.5 * lw, col, it.a * fade);
@@ -479,7 +503,7 @@ export function createDrawView(deps) {
         }
         flush(g);
       } else if (it.type === 'pulse') {
-        const tmp = [], ringsBy = new Array(N).fill(null);
+        const ringsBy = new Array(N).fill(null);
         const of = (v) => ringsBy[v] || (ringsBy[v] = ringsAt(it, times[v], T, []).map((r) => ({ pts: circle(kind, it.q, it.dir, Math.max(1e-4, r.rho), 48), k: r.k })));
         for (const c of cs) {
           if (c.px < LEAST_PX) continue;
@@ -487,37 +511,48 @@ export function createDrawView(deps) {
           for (const r of of(src)) line(c.PM, c.px, r.pts, lw, col, it.a * fade * (1 - r.k) * (1 - r.k), true, c.px > 120 ? 1 : c.px > 40 ? 2 : 4);
           if (c.px >= 5) dot(c.PM, it.q, null, 1.6 * lw, col, it.a * fade);
         }
-        void tmp;
         flush(g);
       }
     }
-    // -- a cannon's way, shown while it is aimed or solved: every leg in every copy, a thin line
-    if (live && live.way) {
-      const el = live.way, way = wayOf(el);
+    // -- what is shown of a thing while a hand is on it: a cannon's way (every leg in every copy, dashed), and a
+    //    ring round the thing the bar's counts belong to
+    const shown = live && live.ways ? live.ways : null, pickedId = deps.getPicked ? deps.getPicked() : null;
+    const picked = pickedId ? moving.find((it) => it.id === pickedId && it.type !== 'stroke') : null;
+    if ((shown && shown.length) || picked) {
       g.save(); g.setLineDash([3, 5]);
-      for (const c of cs) {
-        if (c.px < 12) continue;
-        for (const leg of way.legs) {
-          if (!(leg.s1 > leg.s0)) continue;
-          const e = step(kind, leg.x, leg.d, leg.s1 - leg.s0);
-          const vi = N > 1 ? mulT[mulT[srcOf(c.vi, leg.hv) * N + inv[el.hv]] * N + 0] : 0;
-          line(c.PM, c.px, [leg.x[0], leg.x[1], leg.x[2], e[0], e[1], e[2]], 0, inkCss(el.ink, tc, vi, pr.dark), 0.55, false, 1);
+      for (const el of shown || []) {
+        const way = wayOf(el);
+        for (const c of cs) {
+          if (c.px < 12) continue;
+          for (const leg of way.legs) {
+            if (!(leg.s1 > leg.s0)) continue;
+            const e = step(kind, leg.x, leg.d, leg.s1 - leg.s0);
+            // (the copy c draws this leg for the copy of the cannon whose ball is on it there)
+            const src = N > 1 ? mulT[srcOf(c.vi, leg.hv) * N + inv[el.hv]] : 0;
+            line(c.PM, c.px, [leg.x[0], leg.x[1], leg.x[2], e[0], e[1], e[2]], 0, inkCss(el.ink, tc, src, pr.dark), 0.7, false, 1, WAY_PX);
+          }
         }
+      }
+      if (picked) {
+        const ring = circle(kind, picked.q, picked.dir, (picked.type === 'pulse' ? 2.5 * picked.w : reachOf(picked)) + 0.35 * picked.w, 40);
+        for (const c of cs) if (c.px >= 12) line(c.PM, c.px, ring, 0, pr.dark ? '#ffffff' : '#000000', 0.5, true, 1, WAY_PX);
       }
       flush(g);
       g.restore();
     }
+    let drawn = 0;
     for (const c of cs) if (c.px >= LEAST_PX) drawn++;
-    last.drawn = drawn; last.prims = prims; last.balls = balls; last.ms += now() - t1; last.t = t; last.loop = pr.loop; last.N = N;
+    last.drawn = drawn; last.prims += prims; last.balls = balls; last.ms += now() - t1; last.t = t; last.loop = pr.loop; last.N = N;
     return true;
   }
 
   function clear({ W, H }, forShutter = false) {
     const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
-    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); shownKey = ''; }
     if (forShutter && baked > 0) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    shownKey = '';
   }
   /** How long the frame before this one lasted (seconds), for what moves by itself: a sixtieth where it is not known. */
   function frameSpan(t) {
@@ -525,15 +560,42 @@ export function createDrawView(deps) {
     prevT = t;
     return held !== null ? 0 : d > 0 && d < 0.1 ? d : 1 / 60;
   }
-  /** One frame on the canvas here. */
+  /** The strokes on a canvas of their own, made again only when they, the copies or the inks have changed. */
+  function layStill(pr, key) {
+    if (typeof document === 'undefined') return false;
+    if (!stillCv) stillCv = document.createElement('canvas');
+    if (stillCv.width !== canvas.width || stillCv.height !== canvas.height) { stillCv.width = canvas.width; stillCv.height = canvas.height; stillKey = ''; }
+    if (stillKey !== key) {
+      const g = stillCv.getContext('2d'), dpr = canvas.width / Math.max(1, pr.W);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, stillCv.width, stillCv.height);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      paint(g, pr, 0, 0, 'still');
+      stillKey = key;
+    }
+    return true;
+  }
+  /**
+   * One frame on the canvas here. A drawing in which nothing moves is drawn once and left; where things move, the
+   * strokes are kept on a canvas of their own and only what moves is drawn again each frame.
+   */
   function draw() {
     lastDrawAt = clock();
-    const size = paneSize();
-    clear(size);
+    const size = paneSize(), wasBaked = baked > 0;
     baked = 0; own = false;
     shutter.hide();
     const pr = prepare(size);
-    if (pr) { const t = time(); paint(ctx, pr, t, frameSpan(t)); }
+    if (!pr) { clear(size); return; }
+    const t = time(), dt = frameSpan(t), going = moves(pr);
+    const key = [copiesKey, pr.rev, pr.dark ? 1 : 0, live && live.hide ? live.rev || 0 : ''].join('|');
+    const sized = canvas.width > 0 && Math.abs(canvas.width / Math.max(1, size.W) - Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)) < 0.01;
+    if (!going && !wasBaked && sized && key === shownKey) { last.skipped = (last.skipped || 0) + 1; return; }
+    clear(size);
+    if (going && layStill(pr, key)) {
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(stillCv, 0, 0); ctx.restore();
+      paint(ctx, pr, t, dt, 'moving');
+    } else paint(ctx, pr, t, dt, 'all');
+    shownKey = key;
   }
 
   /** One frame through the Clocks' shutter for a turning sphere (clocks-view.js, sphereShutter: the same reading of the motion). */
@@ -573,7 +635,7 @@ export function createDrawView(deps) {
     paint(g, pr, t, frameSpan(t));
     const done = shutter.blur({ W: size.W, H: size.H, mode, geom: [G.cx, G.cy, scale], axis, angle: angle * ramp, slide: slide ? [slide[0] * ramp, slide[1] * ramp] : null, taps, src: srcCv });
     if (!done) { why = 'the shutter\'s canvas would not draw'; return false; }
-    baked = now(); own = true; why = ''; ownTaps = shutter.moments();
+    baked = now(); own = true; why = ''; ownTaps = shutter.moments(); shownKey = '';
     return true;
   }
 
@@ -597,13 +659,13 @@ export function createDrawView(deps) {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     on = want;
     canvas.hidden = !on;
-    baked = 0; bakedNow = false; own = false;
+    baked = 0; bakedNow = false; own = false; shownKey = ''; stillKey = '';
     shutter.hide();
     if (on) {
       lastDrawAt = -Infinity; copiesKey = ''; prevT = null;
       if (!t0) t0 = clock();
       raf = requestAnimationFrame(tick);
-    } else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); }
+    } else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); stillCv = null; }
   }
 
   return {
@@ -637,28 +699,27 @@ export function createDrawView(deps) {
     },
     pause: (paused, at) => { if (at === undefined && on) at = last.t; holdAt(paused ? at ?? 0 : null); },
     pausedAt: () => held,
-    seek: (t) => { holdAt(t); if (on && !(baked > 0)) draw(); else if (on && deps.redraw) deps.redraw(); return time(); },
+    seek: (t) => { holdAt(t); shownKey = ''; if (on && !(baked > 0)) draw(); else if (on && deps.redraw) deps.redraw(); return time(); },
     ground: () => groundBehind(deps.dark ? !!deps.dark() : true),
-    /** What is under the hand, to draw with the rest: null, or { parts, style, rev } / { item } / { way }. */
-    setLive: (l) => { live = l; if (on && !(baked > 0) && held !== null) draw(); },
-    /** Something changed that the loop would not see by itself (a paused picture, a new drawing). */
-    touch: () => { copiesKey = ''; reachKey = ''; if (on && !(baked > 0)) draw(); },
+    /** What is under the hand, to draw with the rest (see `live` above), or null. */
+    setLive: (l) => { live = l; shownKey = ''; if (on && !(baked > 0) && held !== null) draw(); },
+    /** Something changed that the loop would not see by itself (a paused picture, a new drawing, the theme). */
+    touch: () => { copiesKey = ''; reachKey = ''; shownKey = ''; stillKey = ''; for (const k of Object.keys(grounds)) delete grounds[k]; if (on && !(baked > 0)) draw(); },
     /**
-     * For the hand: the piece and its frames as they are now, { kind, set, locate, toPiece(p) (a point of the
-     * picture as a point of the piece's frame), scaleAt(P) (pixels to a length of the surface at a point of the
-     * picture), tc, loop }, or null.
+     * For the hand: the piece and its frames as they are now, { kind, set, locate, sig (the surface's name, whatever
+     * its shape), base, tc, loop, toPiece(p) (a point of the picture as a point of the piece's frame), scaleAt(p)
+     * (pixels to a length of the surface at a point of the picture) }, or null.
      */
     frame: () => {
       const gr = ground();
       if (!gr) return null;
       const kind = set.kind, Cc = carrier(gr.disc, kind), I = [1, 0, 0, 0, 1, 0, 0, 0, 1], o = [0, 0, 0, 0];
       return {
-        kind, set, locate: (x) => tcLocate(set.tc, x), tc: set.on ? set.tc : null, loop: !!(gr.tc && gr.tc.m > 1),
+        ...lite(gr),
         toPiece: (p) => fixPoint(kind, apply3(gr.F.toPieceM, kind === 'H' ? onH(p) : p)),
         scaleAt: (p) => (Cc && Cc.put(I, kind === 'H' ? onH(p) : p, o) ? o[2] : 0),
       };
     },
-    state: () => ({ on, held: held !== null, ...last, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why, reach }),
+    state: () => ({ on, held: held !== null, ...last, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why, reach, still: !!stillKey }),
   };
 }
-export { hexRgb as _hexRgb, heading as _heading };

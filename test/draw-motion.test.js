@@ -14,13 +14,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { apply3 } from '../src/tc-group.js';
+import { makeModel, parseSignature, setLen, rangeOf } from '../src/model.js';
+import { baseFluidDomain } from '../src/fluid-domain.js';
+import { tcGroup, tcLocate } from '../src/tc-kernel.js';
+import { buildClocks } from '../src/clocks.js';
 import { fixPoint, fixDir, dist, step, turned, someDir, inPiece, alongFlight, angleTo } from '../src/draw-geom.js';
 import {
   DRAW_PERIOD, copyTime, wheelTurn, wheelSeam, closeWheel, cannonWay, ballsAt, ringsAt, strokeWay, beadsAt, alongStroke, closing, solveCannon, gapsOf,
+  closedOf, restand,
 } from '../src/draw-motion.js';
 import {
-  createDrawing, makeStroke, makeElement, addItem, replaceItem, removeItems, undo, redo, canUndo, canRedo, clearDrawing, hitItems, revalue, reachFrom,
-  packDrawing, unpackDrawing, thinLine, starterDrawing, strokeLength,
+  createDrawing, makeStroke, makeElement, addItem, replaceItem, replaceItems, removeItems, undo, redo, canUndo, canRedo, clearDrawing, hitItems, reachFrom,
+  packDrawing, unpackDrawing, thinLine, starterDrawing, strokeLength, foldItem, foldedItems, unfolded,
 } from '../src/draw-model.js';
 import { lay, SURFACES, rnd } from './_draw-helpers.js';
 
@@ -72,6 +77,9 @@ test('a cannon\'s balls: one every n-th of a period, each for its life, the same
   assert.ok(rings.length >= 1 && rings.every((r) => r.rho >= 0 && r.rho <= 0.75 + 1e-9 && r.k < 1), 'a pulse\'s rings grow for their life');
 });
 
+/** A cannon stood at P with the heading D, as the piece has it. */
+const cannonAt = (set, locate, P, D, opts) => foldItem(makeElement(set.kind, 'cannon', P, D, opts), set, locate);
+
 test('Solve, on every kind of surface: the ball comes in at a copy of the cannon, along its aim, as that copy fires', () => {
   let solved = 0, tried = 0;
   const byKind = { H: 0, E: 0, S: 0 };
@@ -81,7 +89,8 @@ test('Solve, on every kind of surface: the ball comes in at a copy of the cannon
     for (let trial = 0; trial < 5; trial++) {
       const P = fixPoint(kind, step(kind, set.p0, turned(kind, set.p0, someDir(kind, set.p0), 6.3 * r()), 0.5 * (set.room || 0.3) * r()));
       const reach = kind === 'E' ? 2.5 * (set.scale || 1) : kind === 'S' ? 2.2 : 2.6;
-      const el0 = makeElement(set, locate, 'cannon', P, turned(kind, P, someDir(kind, P), 6.3 * r()), { n: 2, speed: reach * (0.6 + r()), life: 1 });
+      const el0 = cannonAt(set, locate, P, turned(kind, P, someDir(kind, P), 6.3 * r()), { n: 2, speed: reach * (0.6 + r()), life: 1 });
+      assert.equal(el0.closed, null, `${sig}: a cannon as he stood it is not closed`);
       const res = solveCannon(set, locate, el0, T);
       tried++;
       assert.ok(res.steps.length >= 1 && Number.isFinite(res.steps[0].gap), `${sig}: where it began is told`);
@@ -111,6 +120,16 @@ test('Solve, on every kind of surface: the ball comes in at a copy of the cannon
       // a ball at the end of its life and the next copy's ball at its beginning are one ball
       const b = ballsAt(el, way, 0.123);
       assert.ok(b.length === Math.round(el.life * el.n), `${sig}: as many balls in the air as its life holds (${b.length})`);
+      // the drawing keeps the cannon where it stands, not folded; folded again it is closed, and no thing says so but its way
+      const kept = unfolded(kind, el), again = foldItem(kept, set, locate);
+      assert.ok(!('closed' in kept) && !('q' in kept) && !('h' in kept), `${sig}: what is kept has no word of the piece`);
+      assert.ok(again.closed && again.closed.gap < 1e-5 * Math.max(1, again.closed.len), `${sig}: kept and folded again, the cannon is closed (${again.closed && again.closed.gap})`);
+      assert.ok(dist(kind, again.q, el.q) < 1e-7, `${sig}: and stands where Solve stood it`);
+      // stored as text and read back, closed still
+      const dr = createDrawing();
+      addItem(dr, kept);
+      const back = unpackDrawing(JSON.parse(JSON.stringify(packDrawing(dr, kind))), kind);
+      assert.ok(back && back.items.length === 1 && foldItem(back.items[0], set, locate).closed, `${sig}: read back from the store, the cannon is closed still`);
     }
     assert.ok(here >= 1, `${sig}: Solve closes at least one of five cannons (${here})`);
   }
@@ -119,17 +138,19 @@ test('Solve, on every kind of surface: the ball comes in at a copy of the cannon
 });
 
 test('Solve under an offset in time: the ball comes in when the copy it reaches fires, that copy\'s offset counted', () => {
+  let opened = 0;
   for (const [sig, text] of [['2222', 't2.1.0.0'], ['*442', 't2.1.0.0'], ['333', 't3.1.2'], ['433', 't3.0.1'], ['332', 't3.1.2'], ['*237', 't2.1.1.1']]) {
     let laid;
     try { laid = lay(sig, text); } catch (e) { assert.fail(`${sig} ${text}: ${e.message}`); }
     const { set, locate, tc } = laid, kind = set.kind, r = rnd(text.length * 31 + sig.length);
     assert.ok(tc && tc.m > 1, `${sig} ${text}: an offset in time is on`);
     const tauOf = (hv) => tc.vals[hv].t / tc.m;
-    let shifted = 0, done = 0;
+    const keptOnes = [];
+    let done = 0;
     for (let trial = 0; trial < 8; trial++) {
       const P = fixPoint(kind, step(kind, set.p0, turned(kind, set.p0, someDir(kind, set.p0), 6.3 * r()), 0.4 * (set.room || 0.3) * r()));
       const reach = kind === 'E' ? 2.5 * (set.scale || 1) : kind === 'S' ? 2.2 : 2.6;
-      const el0 = makeElement(set, locate, 'cannon', P, turned(kind, P, someDir(kind, P), 6.3 * r()), { n: 2, speed: reach * (0.6 + r()), life: 1 });
+      const el0 = cannonAt(set, locate, P, turned(kind, P, someDir(kind, P), 6.3 * r()), { n: 2, speed: reach * (0.6 + r()), life: 1 });
       const res = solveCannon(set, locate, el0, T, { tauOf });
       if (!res.ok) continue;
       done++;
@@ -138,22 +159,33 @@ test('Solve under an offset in time: the ball comes in when the copy it reaches 
       const whole = (el.life - tau) * el.n;
       close(whole, Math.round(whole), 1e-9, `${sig} ${text}: the life less the offset ${tau} is whole (${whole})`);
       assert.ok(el.life > 0, 'and it has a life');
-      if (tau > 0) shifted++;
       // the value Solve named is the value of the copy the way's last leg reaches, or of a piece next door to it
       const way = cannonWay(set, el, T), last = way.legs[way.legs.length - 1];
       const nextDoor = [last.hv, ...set.walls.map((w) => set.mul[last.hv * set.N + w.vi])];
       assert.ok(nextDoor.includes(el.closed.hv), `${sig} ${text}: the copy reached is the last leg's or one next door`);
+      // kept and folded again under the same assignment, it is closed, on the same copy
+      const kept = unfolded(kind, el), again = foldItem(kept, set, locate);
+      assert.ok(again.closed && again.closed.hv === el.closed.hv, `${sig} ${text}: kept and folded again, closed on the same copy`);
+      keptOnes.push({ kept, tau, n: el.n });
     }
     assert.ok(done >= 2, `${sig} ${text}: some cannons are solved (${done})`);
-    void shifted;
+    // with the offsets taken away the same cannon's ball still comes in at a copy, but no longer as it fires, where
+    // the offset was no whole number of the times between two balls: it is open again, and nothing had to be told
+    const plain = lay(sig);
+    for (const k of keptOnes) {
+      const f = foldItem(k.kept, plain.set, plain.locate), fits = Math.abs(k.tau * k.n - Math.round(k.tau * k.n)) < 1e-9;
+      assert.equal(!!f.closed, fits, `${sig} ${text}: without the offsets a cannon timed for the offset ${k.tau} is ${fits ? 'closed still' : 'open again'}`);
+      if (!fits) opened++;
+    }
   }
+  assert.ok(opened >= 1, `some cannon was opened by taking its offsets away (${opened})`);
 });
 
 test('how far from closing: a solved cannon has no gap, an unsolved one has, and a wheel\'s seam counts in a loop only', () => {
   const { set, locate } = lay('*442'), kind = 'E';
   const P = fixPoint(kind, [set.p0[0] + 0.03, set.p0[1] + 0.02, 1]);
-  const c0 = makeElement(set, locate, 'cannon', P, [Math.cos(0.5), Math.sin(0.5), 0], { n: 2, speed: 2.2 * (set.scale || 1), life: 1 });
-  const w0 = makeElement(set, locate, 'wheel', P, null, { n: 6, speed: 0.4, r: 0.1 });
+  const c0 = cannonAt(set, locate, P, [Math.cos(0.5), Math.sin(0.5), 0], { n: 2, speed: 2.2 * (set.scale || 1), life: 1 });
+  const w0 = foldItem(makeElement(kind, 'wheel', P, null, { n: 6, speed: 0.4, r: 0.1 }), set, locate);
   const free = gapsOf([c0, w0], set, locate, false), loop = gapsOf([c0, w0], set, locate, true);
   assert.ok(free.cannons[0].gap > 1e-3 && !free.cannons[0].closed, 'the cannon as he stood it does not close');
   assert.equal(free.wheels[0].seam, 0, 'free, a wheel of any speed has no seam');
@@ -164,51 +196,131 @@ test('how far from closing: a solved cannon has no gap, an unsolved one has, and
   assert.ok(after.cannons[0].closed && after.cannons[0].gap < 1e-6 && after.wheels[0].seam < 1e-12 && after.worst < 1e-6, `solved, nothing is left open (${after.worst})`);
   const cl = closing(set, locate, res.el.q, res.el.dir, res.el.speed * res.el.life, 1);
   assert.ok(cl.gap < 1e-6, 'and the way closes when it is flown again');
+  assert.ok(closedOf(set, locate, res.el) && !closedOf(set, locate, c0), 'closedOf says the same of both');
+  // a thing moved by a step of Solve is stood in the piece again, in the copy it has come to
+  const moved = restand(set, locate, c0, step(kind, c0.q, c0.dir, 3.7 * (set.scale || 1)), c0.dir);
+  assert.ok(inPiece(set, moved.q, 1e-9), 'restood in the piece');
+  assert.ok(dist(kind, fixPoint(kind, apply3(moved.h, moved.q)), fixPoint(kind, apply3(c0.h, step(kind, c0.q, c0.dir, 3.7 * (set.scale || 1))))) < 1e-9, 'where it was moved to');
+  assert.equal(moved.hv, locate(fixPoint(kind, apply3(moved.h, set.p0))).vi, 'with the value of the copy it is in');
 });
 
-test('the drawing: strokes and things are kept in the piece; undo, redo, the eraser, and the text it is stored as', () => {
+test('the drawing: things are kept as drawn and folded for the piece; undo, redo, the eraser, and the text it is stored as', () => {
   for (const sig of ['*532', '*442', '2222', '*237', '433', 'oo']) {
     const { set, locate } = lay(sig), kind = set.kind, dr = createDrawing();
     const c = fixPoint(kind, set.p0), d = someDir(kind, c), span = kind === 'E' ? 2 * (set.scale || 1) : 2, pts = [];
     for (let i = 0; i <= 40; i++) { const p = step(kind, c, turned(kind, c, d, 0.3), (span * i) / 40); pts.push(p[0], p[1], p[2]); }
-    const st = addItem(dr, makeStroke(set, locate, pts, { ink: '#ff0000', w: 0.03, a: 0.8 }));
-    assert.ok(st && st.parts.length >= 1 && st.ink === '#ff0000', `${sig}: a stroke is kept`);
-    close(strokeLength(kind, st), span, 1e-6 * Math.max(1, span), `${sig}: as long as it was drawn`);
-    const wheel = addItem(dr, makeElement(set, locate, 'wheel', step(kind, c, d, 0.9 * span), null, { ink: 'c1', r: 0.1 }));
-    assert.ok(inPiece(set, wheel.q, 1e-7), `${sig}: a wheel stood far off stands in the piece`);
-    assert.ok(dist(kind, fixPoint(kind, apply3(wheel.h, wheel.q)), step(kind, c, d, 0.9 * span)) < 1e-6, `${sig}: and its symmetry carries it back to where he stood it`);
-    const cannon = addItem(dr, makeElement(set, locate, 'cannon', c, d, { ink: 'c0' }));
+    const st = addItem(dr, makeStroke(kind, pts, { ink: '#ff0000', w: 0.03, a: 0.8 }));
+    assert.ok(st && st.raw.length === pts.length && st.ink === '#ff0000' && !('parts' in st), `${sig}: a stroke is kept as it was drawn`);
+    const fs = foldItem(st, set, locate);
+    assert.ok(fs.parts.length >= 1 && fs.of === st, `${sig}: and folded for the piece`);
+    close(strokeLength(kind, fs), span, 1e-6 * Math.max(1, span), `${sig}: as long as it was drawn`);
+    assert.equal(foldItem(st, set, locate), fs, `${sig}: folded once for a piece`);
+    const far = step(kind, c, d, 0.9 * span);
+    const wheel = addItem(dr, makeElement(kind, 'wheel', far, null, { ink: 'c1', r: 0.1 }));
+    const fw = foldItem(wheel, set, locate);
+    assert.ok(inPiece(set, fw.q, 1e-7), `${sig}: a wheel stood far off stands in the piece`);
+    assert.ok(dist(kind, fixPoint(kind, apply3(fw.h, fw.q)), far) < 1e-6, `${sig}: and its symmetry carries it back to where he stood it`);
+    assert.equal(fw.hv, locate(far).vi, `${sig}: with the value of the copy he stood it in`);
+    const cannon = addItem(dr, makeElement(kind, 'cannon', c, d, { ink: 'c0' }));
     assert.equal(dr.items.length, 3);
-    assert.ok(reachFrom(dr, kind, set.p0) > 0, 'the drawing reaches somewhere');
+    const items = () => foldedItems(dr, set, locate);
+    assert.equal(items(), items(), `${sig}: the folded list is kept while nothing changes`);
+    assert.ok(reachFrom(items(), kind, set.p0) > 0, 'the drawing reaches somewhere');
     // undo and redo
     assert.ok(canUndo(dr) && !canRedo(dr));
-    undo(dr); assert.equal(dr.items.length, 2); assert.ok(canRedo(dr));
+    const before = items();
+    undo(dr); assert.equal(dr.items.length, 2); assert.ok(canRedo(dr)); assert.equal(items().length, 2); assert.notEqual(items(), before);
     redo(dr); assert.equal(dr.items.length, 3); assert.equal(dr.items[2].id, cannon.id);
     // the eraser: at a point of the stroke, as the plane has it, anywhere along it (and from a copy of it)
     const onStroke = step(kind, c, turned(kind, c, d, 0.3), 0.6 * span);
     // (a small piece has a copy of the cannon near every point: what is asked is that the stroke is among what is found)
-    assert.ok(hitItems(dr, set, locate, onStroke, 0.01).includes(st.id), `${sig}: the eraser finds the stroke`);
-    if (set.walls.length) assert.ok(hitItems(dr, set, locate, fixPoint(kind, apply3(set.walls[0].g, onStroke)), 0.01).includes(st.id), `${sig}: and from a copy of it`);
-    assert.ok(hitItems(dr, set, locate, step(kind, c, d, 0.9 * span), 0.01).includes(wheel.id), `${sig}: and the wheel at its place`);
+    assert.ok(hitItems(items(), set, locate, onStroke, 0.01).includes(st.id), `${sig}: the eraser finds the stroke`);
+    if (set.walls.length) assert.ok(hitItems(items(), set, locate, fixPoint(kind, apply3(set.walls[0].g, onStroke)), 0.01).includes(st.id), `${sig}: and from a copy of it`);
+    assert.ok(hitItems(items(), set, locate, far, 0.01).includes(wheel.id), `${sig}: and the wheel at its place`);
     assert.equal(removeItems(dr, [st.id]), 1); assert.equal(dr.items.length, 2);
     undo(dr); assert.equal(dr.items.length, 3, 'the eraser is a step of undo');
     // a change of a thing is a step too
     assert.ok(replaceItem(dr, wheel.id, { ...wheel, speed: 3 }));
     assert.equal(dr.items.find((x) => x.id === wheel.id).speed, 3);
+    assert.ok(replaceItems(dr, [[wheel.id, { ...wheel, speed: 2 }], [cannon.id, { ...cannon, n: 4 }]]), 'several changes at once');
+    undo(dr); assert.equal(dr.items.find((x) => x.id === wheel.id).speed, 3, 'are one step');
     undo(dr); assert.equal(dr.items.find((x) => x.id === wheel.id).speed, 1);
     // stored and read back: the same drawing
     const text = JSON.stringify(packDrawing(dr, kind)), back = unpackDrawing(JSON.parse(text), kind);
     assert.ok(back && back.items.length === 3, `${sig}: read back`);
-    revalue(back, set, locate);
+    assert.ok(!/"h":|"hv":|"parts":/.test(text), `${sig}: the text has no word of the piece or its symmetries`);
     for (let i = 0; i < 3; i++) {
-      const a = dr.items[i], b = back.items[i];
+      const a = dr.items[i], b = back.items[i], fa = foldItem(a, set, locate), fb = foldItem(b, set, locate);
       assert.equal(b.type, a.type); assert.equal(b.ink, a.ink);
-      if (a.type === 'stroke') { assert.equal(b.parts.length, a.parts.length); close(strokeLength(kind, b), strokeLength(kind, a), 1e-4, 'the stroke'); assert.deepEqual(b.parts.map((p) => p.hv), a.parts.map((p) => p.hv)); }
-      else { assert.ok(dist(kind, a.q, b.q) < 1e-5, 'the thing\'s place'); assert.equal(b.hv, a.hv); assert.equal(b.n, a.n); }
+      if (a.type === 'stroke') { assert.equal(fb.parts.length, fa.parts.length); close(strokeLength(kind, fb), strokeLength(kind, fa), 1e-4, 'the stroke'); assert.deepEqual(fb.parts.map((p) => p.hv), fa.parts.map((p) => p.hv)); }
+      else { assert.ok(dist(kind, fa.q, fb.q) < 1e-7, 'the thing\'s place'); assert.equal(fb.hv, fa.hv); assert.equal(b.n, a.n); assert.equal(b.speed, a.speed); }
     }
     assert.equal(unpackDrawing(JSON.parse(text), kind === 'E' ? 'H' : 'E'), null, 'a drawing is for its own kind of surface');
     assert.ok(clearDrawing(dr) && dr.items.length === 0 && canUndo(dr), 'cleared, and undo brings it back');
     undo(dr); assert.equal(dr.items.length, 3);
+  }
+});
+
+test('THE LAW: the copy he drew in shows a thing as he drew it, under any assignment', () => {
+  for (const [sig, text] of [['*442', 'c2.1.0.0'], ['2222', 't2.1.0.0'], ['*532', 'c2.1.1.1'], ['433', 't3.0.1'], ['*237', 'c2.1.1.1'], ['333', 'c3.1.1_t3.1.2']]) {
+    const { set, locate } = lay(sig, text), kind = set.kind, N = set.N, inv = set.tc.inv, r = rnd(sig.length * 7 + text.length);
+    assert.ok(N > 1, `${sig} ${text}: more than one value`);
+    const srcOf = (vi, hv) => set.mul[vi * N + inv[hv]];
+    // a stroke a few pieces long, begun some way off: every part of it, where it was drawn, is read at the value 0
+    const c = step(kind, set.p0, turned(kind, set.p0, someDir(kind, set.p0), 6.3 * r()), kind === 'E' ? 2.2 * (set.scale || 1) : 1.9);
+    const d = turned(kind, c, someDir(kind, c), 6.3 * r()), span = kind === 'E' ? 3 * (set.scale || 1) : 2.5, pts = [];
+    for (let i = 0; i <= 60; i++) { const p = step(kind, c, d, (span * i) / 60); pts.push(p[0], p[1], p[2]); }
+    const fs = foldItem(makeStroke(kind, pts, {}), set, locate), seen = new Set();
+    for (const part of fs.parts) {
+      seen.add(part.hv);
+      if (part.pts.length < 6) continue;
+      // (a point inside the part, as the plane has it: the copy it lies in is the copy that shows it as drawn)
+      const mid = [0, 1, 2].map((k) => (part.pts[k] + part.pts[part.pts.length - 3 + k]) / 2), at = fixPoint(kind, apply3(part.h, fixPoint(kind, mid)));
+      const loc = locate(at);
+      assert.equal(srcOf(loc.vi, part.hv), 0, `${sig} ${text}: where it was drawn, a part is shown as drawn`);
+    }
+    assert.ok(seen.size > 1, `${sig} ${text}: the stroke runs through copies of more than one value`);
+    // a wheel: the copy he stood it in reads the value 0, and a copy next door reads that wall's value, turned about it
+    const fw = foldItem(makeElement(kind, 'wheel', c, d, {}), set, locate), vi = locate(c).vi;
+    assert.equal(srcOf(vi, fw.hv), 0, `${sig} ${text}: the wheel, where he stood it`);
+    for (const wl of set.walls) {
+      // the copy across the wall wl of the copy he stood it in
+      const there = fixPoint(kind, apply3(fw.h, apply3(wl.g, fw.q))), v2 = locate(there).vi;
+      assert.equal(v2, set.mul[fw.hv * N + wl.vi], `${sig} ${text}: the copy across a wall has the wall's value after the wheel's`);
+    }
+  }
+});
+
+test('a drawing is wrapped anew when a slider reshapes the surface: every part in the piece, nothing torn, as long as it was', () => {
+  for (const sig of ['3333', 'oo', 'o2', '22222', '2*33']) {
+    const m = makeModel(parseSignature(sig)), kind = 'H';
+    const fresh = () => { const base = baseFluidDomain(m), set = buildClocks(tcGroup(base), null, null, !!(base.rosette || base.hasFunnel)); return { set, locate: (x) => tcLocate(set.tc, x) }; };
+    const first = fresh(), c = fixPoint(kind, first.set.p0), d = turned(kind, c, someDir(kind, c), 0.9), pts = [];
+    for (let i = 0; i <= 90; i++) { const p = step(kind, c, turned(kind, c, d, 0.25 * Math.sin(i / 11)), (3.2 * i) / 90); pts.push(p[0], p[1], p[2]); }
+    const dr = createDrawing();
+    const st = addItem(dr, makeStroke(kind, pts, { w: 0.02 })), wheel = addItem(dr, makeElement(kind, 'wheel', step(kind, c, d, 2.1), d, { r: 0.2 }));
+    const long = strokeLength(kind, foldItem(st, first.set, first.locate));
+    const id = Object.keys(m.st.cuts)[0], R = rangeOf(m), v0 = m.st.cuts[id].len;
+    let shapes = 0;
+    for (const v of [R.lo + 0.02, 0.5 * (R.lo + v0), 0.5 * (v0 + R.hi), R.hi - 0.02]) {
+      setLen(m, Number(id), v);
+      const { set, locate } = fresh();
+      shapes++;
+      const items = foldedItems(dr, set, locate), fs = items[0], fw = items[1];
+      close(strokeLength(kind, fs), long, 1e-5, `${sig}: at the length ${v.toFixed(2)} the stroke is as long as it was drawn`);
+      for (let k = 0; k < fs.parts.length; k++) {
+        const part = fs.parts[k];
+        for (let i = 0; i < part.pts.length; i += 3) assert.ok(inPiece(set, part.pts.slice(i, i + 3), 1e-6), `${sig}: part ${k} lies in the piece as it is now`);
+        if (k) {
+          const a = fs.parts[k - 1], ea = fixPoint(kind, apply3(a.h, a.pts.slice(-3))), sb = fixPoint(kind, apply3(part.h, part.pts.slice(0, 3)));
+          assert.ok(dist(kind, ea, sb) < 1e-5, `${sig}: parts ${k - 1} and ${k} meet`);
+        }
+      }
+      assert.ok(inPiece(set, fw.q, 1e-6) && dist(kind, fixPoint(kind, apply3(fw.h, fw.q)), wheel.at) < 1e-6, `${sig}: the wheel stands in the piece, where he stood it`);
+    }
+    assert.equal(shapes, 4);
+    // (and what is kept did not change)
+    assert.equal(dr.items[0], st); assert.equal(dr.rev, 2);
   }
 });
 
@@ -218,15 +330,18 @@ test('a stroke thinned keeps its ends and stays within the tolerance; a first dr
   const thin = thinLine('E', pts, 0.002);
   assert.ok(thin.length < pts.length / 3 && thin.length >= 6, `thinned from ${pts.length / 3} points to ${thin.length / 3}`);
   assert.deepEqual(thin.slice(0, 3), pts.slice(0, 3)); assert.deepEqual(thin.slice(-3), pts.slice(-3));
+  assert.equal(makeStroke('E', [0.1, 0.2, 1], {}).raw.length, 3, 'one point is a dot');
+  assert.equal(makeStroke('E', [], {}), null, 'no point is nothing');
   for (const sig of SURFACES) {
     const { set, locate } = lay(sig), kind = set.kind;
-    const dr = starterDrawing(set, locate, set.room || 0.3);
-    assert.ok(dr.items.length === 3 && dr.starter, `${sig}: a wheel, a cannon and a stroke to begin with`);
-    for (const it of dr.items) {
+    const dr = starterDrawing(kind, set.q || set.p0, set.room || 0.3);
+    assert.ok(dr.items.length === 3 && dr.starter && !canUndo(dr), `${sig}: a wheel, a cannon and a stroke to begin with, and no step of undo`);
+    const items = foldedItems(dr, set, locate);
+    for (const it of items) {
       if (it.type === 'stroke') for (const p of it.parts) for (let i = 0; i < p.pts.length; i += 3) assert.ok(inPiece(set, [p.pts[i], p.pts[i + 1], p.pts[i + 2]], 1e-6), `${sig}: the stroke lies in the piece`);
       else assert.ok(inPiece(set, it.q, 1e-6), `${sig}: the ${it.type} stands in the piece`);
     }
-    const bead = makeStroke(set, locate, dr.items[0].parts[0].pts, { beads: 3, speed: 1 });
+    const bead = foldItem(makeStroke(kind, dr.items[0].raw, { beads: 3, speed: 1 }), set, locate);
     const way = strokeWay(kind, bead), b = beadsAt(bead, way, 1.3, T);
     assert.equal(b.length, 3);
     for (const x of b) { const at = alongStroke(kind, way, x.s); assert.ok(inPiece(set, fixPoint(kind, at.x), 1e-6), `${sig}: a bead runs on the stroke`); }

@@ -6,9 +6,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { apply3 } from '../src/tc-group.js';
+import { apply3, mul3 } from '../src/tc-group.js';
 import {
   mink, dot3, fixPoint, fixDir, dist, step, heading, toward, left, turned, angleTo, someDir, inPiece, flight, alongFlight, foldLine, runLength, distToStretch,
+  beginLine, extendLine,
 } from '../src/draw-geom.js';
 import { lay, SURFACES, rnd } from './_draw-helpers.js';
 
@@ -142,5 +143,79 @@ test('a stroke begun far from the piece is folded all the same', () => {
     const parts = foldLine(set, locate, pts);
     for (const part of parts) for (let i = 0; i < part.pts.length; i += 3) assert.ok(inPiece(set, [part.pts[i], part.pts[i + 1], part.pts[i + 2]], 1e-6), `${sig}: in the piece`);
     near(kind, fixPoint(kind, apply3(parts[0].h, parts[0].pts.slice(0, 3))), fixPoint(kind, far), 1e-5, `${sig}: its first point, carried back`);
+  }
+});
+
+/** A wavy way from near the piece's point, `span` long, in n steps: [x, y, z, …]. */
+function wavy(set, r, span, n) {
+  const kind = set.kind, c = fixPoint(kind, set.p0), pts = [];
+  let p = c, d = turned(kind, c, someDir(kind, c), 6.3 * r());
+  for (let i = 0; i <= n; i++) {
+    pts.push(p[0], p[1], p[2]);
+    const ds = span / n, q = fixPoint(kind, step(kind, p, d, ds));
+    d = turned(kind, q, fixDir(kind, q, heading(kind, p, d, ds)), 0.12 * Math.sin(i / 9));
+    p = q;
+  }
+  return pts;
+}
+
+test('a stroke as the hand draws it: what is shown under the hand is what the kept line folds to', () => {
+  for (const sig of SURFACES) {
+    const { set, locate } = lay(sig), kind = set.kind, r = rnd(sig.length * 29 + 1);
+    const span = kind === 'E' ? 3 * (set.scale || 1) : kind === 'S' ? 2.5 : 3, n = 160, pts = wavy(set, r, span, n);
+    const line = beginLine(set, locate, pts.slice(0, 3));
+    for (let i = 1; i <= n; i++) assert.ok(extendLine(line, pts.slice(3 * i, 3 * i + 3), span / n), `${sig}: point ${i} is taken`);
+    // what the drawing keeps is the line as he drew it, not folded
+    assert.equal(line.raw.length, pts.length, `${sig}: every point is kept`);
+    for (let i = 0; i < pts.length; i += 3) near(kind, line.raw.slice(i, i + 3), pts.slice(i, i + 3), kind === 'E' ? 1e-8 : 1e-6, `${sig}: point ${i / 3} is kept where he drew it`);
+    close(line.len, runLength(kind, pts), 1e-6 * Math.max(1, span), `${sig}: the line is as long as the hand's way`);
+    // what is shown meanwhile: parts of the piece, with the symmetries that carry them back
+    let total = 0;
+    for (let k = 0; k < line.parts.length; k++) {
+      const part = line.parts[k];
+      for (let i = 0; i < part.pts.length; i += 3) assert.ok(inPiece(set, part.pts.slice(i, i + 3), 1e-7), `${sig}: part ${k} lies in the piece`);
+      assert.equal(part.hv, locate(fixPoint(kind, apply3(part.h, set.p0))).vi, `${sig}: part ${k}'s value`);
+      total += runLength(kind, part.pts);
+    }
+    close(total, runLength(kind, pts), 1e-6 * Math.max(1, span), `${sig}: the parts together are as long`);
+    // and the kept line, folded, is those parts
+    const again = foldLine(set, locate, line.raw);
+    assert.equal(again.length, line.parts.length, `${sig}: as many parts when the kept line is folded (${again.length} against ${line.parts.length})`);
+    for (let k = 0; k < again.length; k++) {
+      assert.equal(again[k].hv, line.parts[k].hv, `${sig}: part ${k} has the same value`);
+      near(kind, again[k].pts.slice(0, 3), line.parts[k].pts.slice(0, 3), 1e-6, `${sig}: part ${k} begins at the same place`);
+      near(kind, again[k].pts.slice(-3), line.parts[k].pts.slice(-3), 1e-6, `${sig}: and ends at the same place`);
+    }
+  }
+});
+
+test('a stroke as the hand draws it: one move across several copies is one straight stretch, and a picture stood on another copy under the hand does not break the line', () => {
+  for (const sig of ['*442', '2222', '*237', '433', '3333', 'oo', '*532']) {
+    const { set, locate } = lay(sig), kind = set.kind;
+    const c = fixPoint(kind, set.p0), d = turned(kind, c, someDir(kind, c), 0.77);
+    // -- one move, several pieces long: the hand's way says which copy of the point is meant
+    const far = kind === 'E' ? 4.3 * (set.scale || 1) : kind === 'S' ? 2.1 : 3.4, P = fixPoint(kind, step(kind, c, d, far));
+    const long = beginLine(set, locate, c);
+    assert.ok(extendLine(long, P, far), `${sig}: a long move is taken`);
+    close(long.len, far, 1e-7 * Math.max(1, far), `${sig}: as long as the hand's way, not as far as the nearest copy of its end`);
+    assert.ok(long.parts.length >= 2, `${sig}: it crosses a wall (${long.parts.length} parts)`);
+    near(kind, long.raw.slice(-3), P, kind === 'E' ? 1e-8 : 1e-6, `${sig}: and ends where the hand ended`);
+    // (with nothing said of the hand's way, the nearest copy of the point is taken: a shorter line)
+    const near1 = beginLine(set, locate, c);
+    extendLine(near1, P);
+    assert.ok(near1.len <= far + 1e-9, `${sig}: the nearest copy is no farther`);
+    // -- the picture stood on another copy half way: the hand's points come carried by a symmetry from then on
+    if (set.walls.length < 2) continue;
+    const G = mul3(set.walls[0].g, set.walls[1].g), n = 80, ds = far / (4 * n), line = beginLine(set, locate, c);
+    const plain = beginLine(set, locate, c);
+    for (let i = 1; i <= n; i++) {
+      const Q = fixPoint(kind, step(kind, c, d, i * ds));
+      assert.ok(extendLine(plain, Q, ds));
+      assert.ok(extendLine(line, i > n / 2 ? fixPoint(kind, apply3(G, Q)) : Q, ds), `${sig}: point ${i} is taken`);
+    }
+    close(line.len, plain.len, 1e-6, `${sig}: the line is as long as if the picture had stood still (${line.len} against ${plain.len})`);
+    assert.equal(line.parts.length, plain.parts.length, `${sig}: with as many parts`);
+    for (let i = 3; i < line.raw.length; i += 3) assert.ok(dist(kind, line.raw.slice(i - 3, i), line.raw.slice(i, i + 3)) < 1.5 * ds + 1e-9, `${sig}: no stretch of the kept line is a copy long`);
+    for (let k = 0; k < line.parts.length; k++) assert.equal(line.parts[k].hv, plain.parts[k].hv, `${sig}: part ${k} has the same value`);
   }
 });

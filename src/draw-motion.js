@@ -258,16 +258,43 @@ export function solveCannon(set, locate, el, T = DRAW_PERIOD, { tauOf = () => 0,
   }
   if (!found) return { ok: false, steps: first ? [{ q: first.s.q, dir: first.s.d, len: first.s.len, gap: norm(first.r) }] : [], el, gap: first ? norm(first.r) : Infinity, why: 'no closed way near this aim' };
   // -- the cannon as solved: stood in the piece again, and timed
-  const s = found.f.s, loc = locate(fixPoint(kind, s.q)), N = set.N || 1;
-  const q = fixPoint(kind, apply3(loc.f, s.q)), dir = fixDir(kind, q, apply3(loc.f, s.d)) || someDir(kind, q);
-  const hNew = mul3x(el.h, loc.g), hvNew = set.mul ? set.mul[el.hv * N + loc.vi] : 0;
+  const s = found.f.s, stood = restand(set, locate, el, s.q, s.d);
   const tau = tauOf(found.f.c.hv), every = T / el.n, vWas = el.speed / T;
   // (the ball comes in as the copy fires: after a whole number of the times between two balls, and the copy's own offset)
   let j = Math.round((s.len / vWas - tau * T) / every);
   while (!((j * every + tau * T) > 1e-6 * T)) j++;
   const lifeS = j * every + tau * T, life = lifeS / T, speed = s.len / life;
-  const solved = { ...el, q, dir, h: hNew, hv: hvNew, life, speed, closed: { len: s.len, legs: found.f.c.legs.length, gap: norm(found.f.r), hv: found.f.c.hv, steps: found.steps.length - 1 } };
+  const solved = { ...stood, life, speed, closed: { len: s.len, legs: found.f.c.legs.length, gap: norm(found.f.r), hv: found.f.c.hv } };
   return { ok: true, steps: found.steps, el: solved, gap: norm(found.f.r), why: '' };
+}
+
+/**
+ * A folded thing stood at the point q with the heading d, both given as the copy it stands in has them (q need not
+ * lie in the piece): the thing in the piece again, with the symmetry and the value of the copy it is in now.
+ */
+export function restand(set, locate, el, q, d) {
+  const kind = set.kind, N = set.N || 1, loc = locate(fixPoint(kind, q));
+  const q1 = fixPoint(kind, apply3(loc.f, q)), dir = fixDir(kind, q1, apply3(loc.f, d)) || someDir(kind, q1);
+  return { ...el, q: q1, dir, h: mul3x(el.h, loc.g), hv: set.mul ? set.mul[el.hv * N + loc.vi] : 0 };
+}
+
+/** How near a ball must come in for its way to count as closed, by the length of the way (1 for a shorter one). */
+export const CLOSED_TOL = 1e-5;
+/**
+ * What the way of a folded cannon closes on, or null where it does not close: the ball comes in at a copy of the
+ * cannon along that copy's aim, and at a moment that copy fires. { len, legs, gap, hv }. Worked out from the cannon
+ * and the piece alone, so that a cannon is closed for as long as it is, and no longer: another shape of the surface
+ * or another assignment of "Time + Color" opens it again.
+ */
+export function closedOf(set, locate, el) {
+  const len = el.speed * el.life;
+  if (!(len > 0)) return null;
+  const c = closing(set, locate, el.q, el.dir, len, 1);
+  if (!(c.gap <= CLOSED_TOL * Math.max(1, len))) return null;
+  const tc = set.on ? set.tc : null, tau = tc && tc.m > 1 ? tc.vals[c.hv].t / tc.m : 0;
+  const k = (el.life - tau) * el.n, whole = Math.round(k);
+  if (whole < 0 || Math.abs(k - whole) > 1e-6 * Math.max(1, Math.abs(k))) return null;
+  return { len, legs: c.legs.length, gap: c.gap, hv: c.hv };
 }
 const mul3x = (A, B) => [
   A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
