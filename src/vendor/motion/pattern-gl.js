@@ -692,6 +692,10 @@ const discToKlein = (w) => {
   return [w[0] * s, w[1] * s];
 };
 
+/** How large a tile's lines (hScale) and its marks (markScale) are drawn, for a tile of the given area: both paths. */
+export const hScaleOf = (area) => Math.min(0.75, Math.max(0.45, 0.30 * Math.sqrt(area)));
+export const markScaleOf = (area) => Math.min(0.75, Math.max(0.20, 0.30 * Math.sqrt(area)));
+
 function pushDirDisc(g, p0, dir0) {
   const u = p0[0], v = g[4] ? -p0[1] : p0[1];
   const dr = g[2] * u + g[3] * v + g[0];
@@ -719,7 +723,11 @@ export function markLocalFrame(pg, ug) {
   ];
 }
 
-function buildKleinNorms(D) {
+/**
+ * The edges of the tile D as lines of the Klein disc, kept on D: each its inward unit normal (Nx, Ny, Nz) and a 4th
+ * component for the GL path's distances. The 2D path (pattern-ext.js, locateTilePSU) reads the first three.
+ */
+export function buildKleinNorms(D) {
   if (D._minkNorms) return D._minkNorms;
   const norms = [];
   for (let i = 0; i < D.n; i++) {
@@ -914,7 +922,7 @@ export function collectFeatureTiles(D, A, {
     return out;
   });
 
-  const hScale = Math.min(0.75, Math.max(0.45, 0.30 * Math.sqrt(area)));
+  const hScale = hScaleOf(area);
   const markMargin = Math.max(0.45, 0.72 * hScale);
   const markTiles = marked.map((mk) => {
     const out = [];
@@ -1415,8 +1423,8 @@ export function createHyperbolicGL(canvas2d) {
       }
 
       const markInst = [];
-      const hScale = Math.min(0.75, Math.max(0.45, 0.30 * Math.sqrt(area)));
-      const markScale = Math.min(0.75, Math.max(0.20, 0.30 * Math.sqrt(area)));
+      const hScale = hScaleOf(area);
+      const markScale = markScaleOf(area);
       for (let mi = 0; mi < marked.length; mi++) {
         const mk = marked[mi];
         const pH = D.verts[mk.v], p0 = toDisc(pH);

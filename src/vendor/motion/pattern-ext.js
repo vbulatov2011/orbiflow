@@ -42,7 +42,7 @@
 import { apply, det, I3 } from '../sym/geom.js';
 import { PRINT_FRONT, hexToRgb } from '../folding/palette.js';
 import { psuI, psuNorm, psuInv, psuMul, psuApplyDisc, psuToSO21, so21ToPSU, discDist } from '../psu.js';
-import { createHyperbolicGL, getLastGlInitError } from './pattern-gl.js';
+import { createHyperbolicGL, getLastGlInitError, buildKleinNorms, hScaleOf, markScaleOf } from './pattern-gl.js';
 import {
   isIdealPt, toDiscAny, pointTowardIdeal, footOnAny, domainAreaH,
   parabolicJumpDisc, maxCuspDepthDisc,
@@ -145,22 +145,10 @@ const clampDisc = (w) => {
   const r = Math.hypot(w[0], w[1]);
   return r >= 1 - 1e-12 ? [(w[0] * (1 - 1e-12)) / r, (w[1] * (1 - 1e-12)) / r] : w;
 };
+// (not pattern-gl.js's discToKlein: that one sums 1 + w0^2 + w1^2 in another order, and differs in the last bit at
+// about one point of the disc in seven)
 const discToKlein = (w) => { const r2 = w[0] * w[0] + w[1] * w[1], s = 1 / (1 + r2); return [2 * w[0] * s, 2 * w[1] * s, 1]; };
 const kleinToDisc = (k) => { const r2 = k[0] * k[0] + k[1] * k[1], s = 1 / (1 + Math.sqrt(Math.max(1e-15, 1 - r2))); return [k[0] * s, k[1] * s]; };
-const buildKleinNorms = (D) => {
-  if (D._kleinNorms) return D._kleinNorms;
-  const norms = [];
-  for (let i = 0; i < D.n; i++) {
-    const a = D.verts[i], b = D.verts[(i + 1) % D.n];
-    const N = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-    const l = Math.hypot(N[0], N[1], N[2]) || 1;
-    const u = [N[0] / l, N[1] / l, N[2] / l];
-    if (u[0] * D.at[0] + u[1] * D.at[1] + u[2] * D.at[2] < 0) { u[0] = -u[0]; u[1] = -u[1]; u[2] = -u[2]; }
-    norms.push(u);
-  }
-  D._kleinNorms = norms;
-  return norms;
-};
 
 /** Exact Cyrus-Beck geodesic ray-marcher in Klein disc + PSU(1,1) x Z2 returning tile g containing `targetDisc`. */
 export function locateTilePSU(D, A, targetDisc, maxSteps = 400) {
@@ -685,8 +673,8 @@ export function createPattern(canvas, opts = {}) {
     };
     const starOf = new Array(n).fill(-1);
     A.stars.forEach((s, k) => s.edges.forEach((e) => { starOf[e] = k; }));
-    const hScale = Math.min(0.75, Math.max(0.45, 0.30 * Math.sqrt(area)));
-    const markScale = Math.min(0.75, Math.max(0.20, 0.30 * Math.sqrt(area)));
+    const hScale = hScaleOf(area);
+    const markScale = markScaleOf(area);
     const segBucket = (a, q) => {
       const aInf = isIdealPt(a), qInf = isIdealPt(q);
       let minZSeg;
