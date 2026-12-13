@@ -7,6 +7,15 @@ What was read: section 7 of last night's audit (134 rows, `scratchpad/audit-7.tx
 file (207 items, each read by its reader at main `df5c945`); and the code of today, main at `791c7f8`.
 The lanes are also data: `lanes-work/plan.py` holds them and checks the rules of section 2 (`python3 lanes-work/plan.py`).
 
+**Handed over, Sun 13 Dec 2026, 15:50 (the integrator).** The tests' spec (`tests/spec-tests.md`, lane `pins-first`) takes
+three things out of this plan's second wave, because the lever lanes may not edit tests and these text tests would
+stop them: **fluid-99** in lane `fluid` (the 37 assertions on source text), **fluid-99's part in lane
+`waves-shaders`** (the six text assertions at `test/waves.test.js:407`), and **lane `disc-painters`' lines of
+`test/zoom-render.test.js`**. The lanes `fluid`, `waves-shaders` and `disc-painters` do not begin those items; they
+take the files as `tests/pins-first` leaves them. Also from that spec: sw-28 (the tools lane's part of
+`tools/check.mjs`) waits for the tests' lane `ids` and goes with its lane `split`; sw-37 (`test/_gl-mock.js`) stays
+with take-out lane `fluid`, and the tests' lane `stand-ins` adopts it after.
+
 His word since the readers read (13:10, quoted in commit `791c7f8`): "The focus here is to refactor things for
 performance without changing functionality. Anything that can be done after refactoring should be put away, should be
 paused." So a lane here holds dead code and exact duplicates only. What a reader listed that would change what the

@@ -224,10 +224,24 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
   stepped clock in headless Chrome, and compares every frame. <code>--sample</code> is 36 cells and 2,442 frames (about three
   minutes a class on the M5), <code>--full</code> 382 cells and 25,488 frames (about seven). "No frame differs", in all four
   classes, is what lets a change of <code>src/</code> onto main. It is Chromium with a card that says a class's name: not his
-  devices, and each class only at the level it starts at.</li>
+  devices, and each class only at the level it starts at.
+  <strong>Until its mending lands, read a DIFF twice.</strong> Its reviewer found that the tool on main can call one build "not
+  the same" on a busy machine: Chrome rasters the page's 2D canvases on the graphics card, and under load a path
+  comes out a fraction of a pixel off in some runs (the Scrolls, the Clocks, the Weave and the Voronoi by the 2D
+  painter; never yet a Jets cell). One cell of 382 differed between two records of one build at a load of 27, three
+  or four of 91 at a load near 200. So a DIFF of a frame or a few, with a ΔE of hundredths and no fact changed, is
+  played again on both sides (<code>--cells &lt;name&gt;</code>) before it is believed. The cure, being built on branch
+  <code>plan/golden-fix</code>: 2D canvases rastered in software (287 of 287 cells the same at a load of 450 to 630), and
+  <code>--against</code> asking BOTH pages what there is to play (today it asks only the page after, so a print or a slider the
+  change lost is in no cell). A fifth class goes in with it: his Pixel 9 as it reports itself, which plays a level
+  the four classes do not.</li>
 <li><strong>The device rows and the plan's own tools</strong> (step 0, below): <code>tools/plan-space.mjs</code> lists every lever over the
   eighteen device rows and the levels; <code>tools/lib/plan-proof.mjs</code> and <code>tools/plan-mutate.mjs</code> are the twin and the
   spoilings a move owes.</li>
+<li><strong>The tapes the designs ask for</strong> (steps 10 to 12), each a tool that changes no line of <code>src/</code>: the meters' tape
+  (every call into the meters and the logger, replayed in Node), the pane's tape (the real <code>createDisc</code> on recording
+  stand-ins), the page's tape (the loop in Node: every read and write of state, in order), and a mover of state with
+  a census that may only fall.</li>
 <li><strong>The gate</strong>, before a build is stamped: the unit suite (<code>node --test</code>) and the whole browser ratchet
   (<code>node tools/ratchet.mjs</code>), no failure that <code>test/check-baseline.json</code> does not name.</li>
 </ul>
@@ -263,13 +277,13 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-4">
 <td>4</td>
 <td>The pattern's frame plan: every condition of <code>draw2</code> as pure stages, and <code>draw2</code> carrying the plan out</td>
-<td>built, its twin passes; the wider proofs and a review are running</td>
+<td>built, its twin passes; its wider proofs are running; an independent review follows</td>
 <td>branch <code>plan/pattern</code> (on the mini)</td>
 </tr>
 <tr id="row-5">
 <td>5</td>
 <td>Step 0 of the levers: device views and rows, the seam <code>ctx.dev</code> in the fluid's engine, <code>plan-space</code>, <code>plan-proof</code>, <code>plan-mutate</code></td>
-<td>being built</td>
+<td>built; its report is being finished; an independent review follows</td>
 <td>branch <code>plan/step0</code></td>
 </tr>
 <tr id="row-6">
@@ -281,13 +295,13 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-7">
 <td>7</td>
 <td>The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out</td>
-<td>specified; waits for step 5</td>
+<td>specified; waits for step 5, and for the tests' lane <code>pins-first</code> (the text tests that read those engines' source would stop it)</td>
 <td><a href="design/levers-spec.md"><code>design/levers-spec.md</code></a></td>
 </tr>
 <tr id="row-8">
 <td>8</td>
 <td>Take-outs, first wave: twelve lanes, about 6,200 lines nothing reaches or written twice</td>
-<td>planned, every item verified against main; four lanes hold a first commit</td>
+<td>being built, four lanes at a time, one item to a commit, each lane reviewed</td>
 <td><a href="take-outs/lanes.md"><code>take-outs/lanes.md</code></a>; branches <code>takeout/&lt;lane&gt;</code></td>
 </tr>
 <tr id="row-9">
@@ -298,32 +312,39 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 </tr>
 <tr id="row-10">
 <td>10</td>
-<td>Telemetry and the meters: one report of each frame, one table of an episode's fields</td>
-<td>two proposals written; a judge's spec being written</td>
-<td><a href="design/proposal-meters-steps.md"><code>design/proposal-meters-steps.md</code></a>, <a href="design/proposal-meters-end.md"><code>-end.md</code></a></td>
+<td>Telemetry and the meters: one report of each frame (<code>frame-report.js</code>), the host's feed of the meters as a module that runs in Node (<code>meters.js</code>), one row for each field of an episode (<code>episode-fields.js</code>)</td>
+<td><strong>specified</strong>: ten lanes in five waves; the first wave changes no line of <code>src/</code> (the meters' tape; the episode pinned byte for byte, which is being built)</td>
+<td><a href="design/spec-meters.md"><code>design/spec-meters.md</code></a></td>
 </tr>
 <tr id="row-11">
 <td>11</td>
-<td>The page's state and the frame's state as records (what a module is handed)</td>
-<td>being designed</td>
-<td></td>
+<td>The page's state as six sealed records built from one table (<code>page-state.js</code>), the frame's state in <code>frame-state.js</code>; a module is handed a record, not 109 names</td>
+<td><strong>specified</strong>: a tape of the loop and a mover of state first, then a facade, the readers one file a lane, the bags, the storage last</td>
+<td><a href="design/spec-state.md"><code>design/spec-state.md</code></a></td>
 </tr>
 <tr id="row-12">
 <td>12</td>
-<td>The painters: one interface, and a <code>disc.draw</code> that carries a plan out</td>
-<td>one proposal written; being designed</td>
-<td><a href="design/proposal-painters-end.md"><code>design/proposal-painters-end.md</code></a></td>
+<td>The painters: <code>D.draw</code> cut into its four worlds, the painters as rows of one table, every choosing condition in <code>plan-pane.js</code></td>
+<td><strong>specified</strong>: the pane's tape first; no engine file is edited</td>
+<td><a href="design/spec-painters.md"><code>design/spec-painters.md</code></a></td>
 </tr>
 <tr id="row-13">
 <td>13</td>
-<td>The tests: an inventory of the 262 unit files and the 215 browser sections, then a smaller suite that runs in parts</td>
-<td>the facts are gathered; the inventory is being read</td>
-<td></td>
+<td>The tests: one map of areas, a selector that runs what a change touches (<code>npm run t</code>), <code>tools/check.mjs</code> split into area folders, then the cuts</td>
+<td><strong>inventoried and specified</strong>; the first wave is being built: the selector, permanent section ids, the text tests that would stop the levers, the slow files split, the free merges</td>
+<td><a href="tests/spec-tests.md"><code>tests/spec-tests.md</code></a></td>
 </tr>
 </tbody>
 </table></div>
 <p>The readers' inventories of every decision site (1,102 sites in ten groups: what each decides, when, from which
 inputs) are in <code>inventory/</code> beside this page (ten JSON files): a lane's sites are its files' rows there.</p>
+<p><strong>The tests, in numbers</strong> (the spec's estimates, from an inventory of every unit file and every browser section:
+<code>tests/unit-files.jsonl</code>, <code>tests/sections.jsonl</code>, <code>tests/harness.md</code> beside this page). Unit files 262 to 241, their
+run from 336 s of file time to about 285; browser sections 220 to 202, their time from 5,731 s to about 3,690; the
+whole gate on the batch machine from 18 minutes to about 12. The larger gain is the selector: in a replay of main's
+last 267 commits, 43 % needed no browser at all, and the median commit runs 21 % of today's section time. Its rules:
+a test never changes in the same window as the code it guards; the 17 sections named in the baseline are not
+touched; no set of cases is cut without his word; golden frames are not a lasting check of his rules.</p>
 <h2 id="how-to-go-on">How to go on</h2>
 <ol>
 <li>Read this page, then <code>AGENTS.md</code>. Fetch, and look at what moved on main.</li>
@@ -341,10 +362,19 @@ inputs) are in <code>inventory/</code> beside this page (ten JSON files): a lane
    they share no file (7 and 8; 10 to 13 are designs until their specs stand).</li>
 <li>An agent that does a step commits as it goes and writes its report as it goes: the first day's agents were all
    cut off at once when their account reached its limit, and only what was on disk survived.</li>
+<li>Which model does what. The strongest model is for the integrator and for a lane that rewrites the frame's own
+   code (steps 4 and 5 so far); readers, designs, tools, tests, take-outs and reviews run on the next one
+   (<code>model: 'opus'</code> in a workflow's agent options). On the first day five agents on the strongest model took its week
+   from 40 % to 67 % in eighty minutes.</li>
+<li>The batch machine takes six heavy jobs at a time (golden frames, the ratchet, a whole unit suite, a tape): the
+   helper that runs a command there makes the seventh wait its turn. With every lane's suites on it at once it stood
+   at a load of 560 on 18 cores, and a unit suite of one minute had not ended in seventeen.</li>
+<li>Land in batches: several proven lanes onto the integration branch, one gate, one build, one stamp.</li>
 </ol>
 <h2 id="last-true">Last true</h2>
-<p>Sun 13 Dec 2026, 14:42: steps 1 to 3 landed; 4 to 6 in flight on the mini (6 on another model since 14:33, to
-spare the first one's budget); 10 to 13 being designed; 7 to 9 wait.</p>
+<p>Sun 13 Dec 2026, 16:00: steps 1 to 3 on main (build dadbe22). 4 and 5 built on the mini, their proofs and reviews
+in flight; 6 and the mending of golden frames in flight; 8 running (four of twelve lanes at a time); 10 to 13
+specified, and the first wave of 13 with the first lane of 10 being built. 7 and 9 wait.</p>
 </main>
 </div>
 
