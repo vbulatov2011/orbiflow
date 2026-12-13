@@ -23,7 +23,8 @@
 //
 // 2. CUT THE OLD LINES, by the command and never by hand:
 //        node tools/lib/plan-proof.mjs cut src/fluid-gl.js:1934
-//        node tools/lib/plan-proof.mjs cut src/fluid-gl.js:1991-2001          (a range; a,b-c,d: several)
+//        node tools/lib/plan-proof.mjs cut src/fluid-gl.js:1990-2001          (a range of lines)
+//        node tools/lib/plan-proof.mjs cut src/fluid-gl.js:846-849,856        (two ranges: two blocks, one lever)
 //    It prints the lines of BASE between two marks. Paste marks and lines whole into test/legacy/plan-<lane>.mjs,
 //    inside an exported function of the lever's name, and write around them only what makes them a function of the
 //    names they left free: one parameter, destructured; a `let` for a name the lines assign; the `return`.
@@ -115,9 +116,18 @@
 //    survivor, and any id listed that the tool does not make or that the test does fail on, ends the command with 1.
 //
 // 7. CALL IT FROM THE ENGINE, where the lines were: the same names are assigned from the lever's value, in the same
-//    place, and every effect stays where it was. Then, on the M5: the whole unit suite; node tools/build.mjs and the
-//    golden frames of the four classes against step 0's records (--compare); node tools/by-case.mjs --why <file>
-//    for each engine file; node tools/plan-space.mjs --lever <name> to read what you moved. The commit's Checks: line
+//    place, and every effect stays where it was. Then, on the M5: the whole unit suite; and the frames. For each of
+//    the four classes (desktop, tablet, phone, phone-low), with the page built from your tree:
+//        node tools/build.mjs
+//        node tools/golden-frames.mjs --record tmp/golden/<lane>/<class> --class <class>
+//        node tools/golden-frames.mjs --record tmp/golden/<lane>/<class> --class <class> --cells <the 24 below>
+//        node tools/golden-frames.mjs --compare <step 0's records>/<class> tmp/golden/<lane>/<class>
+//    The first record is the sample (36 cells) and empties the folder; the second adds the lanes' extra cells to it:
+//    on each of the sample's six surfaces (3333, 632, star532, 22i, 5dot, 23i) the four cells
+//    <surface>-any-jets-dragfast, <surface>-any-jets-zoom8, <surface>-any-jets-play16 and <surface>-any-fluid-drag,
+//    joined by commas. The compare must say "The same" of 60 cells and 4242 frames, at its tolerance of 0 and with
+//    the facts counted. Where step 0's records are, your task says. Last: node tools/by-case.mjs --why <file> for each
+//    engine file, and node tools/plan-space.mjs --lever <name> to read what you moved. The commit's Checks: line
 //    carries each count: levers, cells, the seed where cells were drawn, spoilings made, failed and listed, frames.
 //
 // WHAT THIS PROOF DOES NOT SEE. Whether the engine fills `s` with what the old lines read, at the moment they read
@@ -533,7 +543,7 @@ export function cutFaults({ legacyText, levers, base, repo }) {
       if (b.text === git[i]) return;
       const a = b.text.split('\n'), g = git[i].split('\n'), k = a.findIndex((l, j) => l !== g[j]);
       const j = k < 0 ? Math.min(a.length, g.length) : k;
-      faults.push(`${name}: the block of line ${b.markAt} is not git's ${f.file}:${f.ranges[i].join('-')} at ${base}. Line ${f.ranges[i][0] + j}:\n    here: ${inspect(a[j])}\n    git:  ${inspect(g[j])}`);
+      faults.push(`${name}: the block of line ${b.markAt} is not git's ${f.file}:${f.ranges[i][0] === f.ranges[i][1] ? f.ranges[i][0] : f.ranges[i].join('-')} at ${base}. Line ${f.ranges[i][0] + j}:\n    here: ${inspect(a[j])}\n    git:  ${inspect(g[j])}`);
     });
   }
   return { faults, compared, skipped };

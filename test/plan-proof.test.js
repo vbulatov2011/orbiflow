@@ -254,6 +254,12 @@ test('the cut: each block is git\'s lines at BASE byte for byte, and every way i
   assert.equal(cutOf(repo, LEVERS_BASE, 'src/fluid-gl.js:846-847,849').length, 2);
   assert.equal(cutOf(repo, LEVERS_BASE, 'src/no-such-file.js:1'), null);
   throwsWith(() => cutOf(repo, LEVERS_BASE, 'src/fluid-gl.js:999999'), /beyond its end/);
+  // A lever of two ranges has two blocks in its function, in order: each is set against its own lines.
+  const twoRanges = `export function grids({ flag, readKnob, gpuClass, glGpuClass }) {\n${cutText(repo, LEVERS_BASE, 'src/fluid-gl.js:846-849,856')}\n  return [adaptiveGridDisplayFilter, fullGrids];\n}\n`;
+  const two = faultsOf(twoRanges, { grids: { from: 'src/fluid-gl.js:846-849,856' } });
+  assert.deepEqual([two.faults, two.compared], [[], 2]);
+  assert.match(faultsOf(twoRanges, { grids: { from: 'src/fluid-gl.js:846-849,857' } }).faults.join('\n'), /grids: its blocks say src\/fluid-gl\.js:846-849 and src\/fluid-gl\.js:856, and LEVERS says src\/fluid-gl\.js:846-849,857/);
+  assert.match(faultsOf(twoRanges.replace('tier <= (gpuClass', 'tier < (gpuClass'), { grids: { from: 'src/fluid-gl.js:846-849,856' } }).faults.join('\n'), /grids: the block of line 8 is not git's src\/fluid-gl\.js:856 at df5c945\. Line 856/);
   const against = (text, re, lv = levers, base = LEVERS_BASE) => { const f = faultsOf(text, lv, base).faults; assert.ok(f.some((x) => re.test(x)), f.join(' | ') || 'no fault'); };
   // a blank more, a blank less at a line's end, a tab for blanks
   against(swap('        const hyp = currentDomain.kind === \'H\';', '       const hyp = currentDomain.kind === \'H\';'), /movingLeastNext: the block of line \d+ is not git's src\/fluid-gl\.js:1990-2001 at df5c945\. Line 1990/);
