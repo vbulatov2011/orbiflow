@@ -1,5 +1,6 @@
-// mesh.js — triangle mesh of the (warped) tile, cut along the kaleidoscope's mirror lines into rigid "pieces"
-// that form a tree of hinges.  SPEC 5.2.  Plain ES module; depends only on geom.js, groups.js and fan.js.
+// mesh.js — triangle mesh of the tile, cut along the kaleidoscope's mirror lines into rigid "pieces" that form a tree
+// of hinges.  SPEC 5.2.  Plain ES module; depends only on geom.js, groups.js and fan.js. The tile is a plain cut (its
+// warp the identity, domain.js makeWarp): The Folding's paths for a wavy cut left this file on Sun 13 Dec 2026.
 //
 //   buildMesh(group, domain, { density, aspect, boundaryStep, draft } = {}) -> Mesh
 //     density       N of the fine triangulation of a kaleidoscope cell (default 22), or the number of grid steps
@@ -27,18 +28,9 @@
 //   * T-coordinates u = inverse(g)(x) of a mesh vertex or boundary sample can lie a rounding error OUTSIDE T
 //     (a vertex on a crease: ~1e-16; a boundary sample: up to ~1e-7, the samples are Float32). Clamp distances to
 //     the sides of T at 0 before taking square roots.
-//   * With a wavy cut the rim of the mesh is a polygon inscribed in the true boundary (its vertices are exact
-//     crossings of the fine edges with the warped tile edges). Between vertices it deviates from `boundary` by the
-//     sagitta; a chord farther than RIM_SAG (0.25 % of sqrt(domainArea)) from the boundary gets the boundary's points
-//     in between (final fix, 10 Nov: without that a draft mesh's rim strayed up to 1.6 %, a full one's up to 1.06 %),
-//     so the rim stays within 0.35 % of it (3,900 wavy tiles, drafts and full meshes, dev/final-fix/rim-probe.mjs).
-//     At amp 0 the rim is exact. At a corner of the tile the rim has a vertex on both tile edges (the true corner)
-//     where that lies in the fine triangle the corner of two chords would be in, else the corner of two chords, on
-//     one of the two tile edges and within the sagitta of the other.
+//   * The rim of the mesh is exact: its vertices are the crossings of the fine edges with the tile's edges.
 //   * The mesh is a disc: every edge has one or two triangles, the rim is one simple closed polygon (no T-junction,
-//     no hole), every piece is connected. A fine edge that the cut crosses twice (a lobe or a notch within one edge)
-//     gets a vertex in between, and a long fine edge that the cut crosses is halved, so with a wavy cut the mesh has
-//     vertices that the fine triangulation has not.
+//     no hole), every piece is connected.
 //   * A piece can be very small (a lobe a few 1e-7 wide when the cut is almost tangent to a crease). Its triangles
 //     may be degenerate in Float32 `xy` (zero area): guard normalisations.
 //   * hinge {ax, ay, bx, by} spans the shared crease segment; for a micro-lobe it is padded to 1e-3 sqrt(domainArea)
@@ -62,9 +54,6 @@ const WELD = 1e-9;            // vertices of adjacent cells closer than this are
 // points inside it without a piece in their own cell, so only true dust goes.)
 const MIN_PIECE_AREA = 1e-13;
 const NUDGE = 1e-6;
-// The rim's chords (buildMesh, "the rim's chords"): one farther than RIM_SAG tile sizes from the true boundary is split
-// at the boundary's own point, RIM_DEPTH times at most.
-const RIM_SAG = 2.5e-3, RIM_DEPTH = 4;
 
 /** Is (x, y) in the convex polygon (either orientation), at most `eps` outside it? */
 function inConvex(poly, x, y, eps) {
@@ -135,14 +124,7 @@ function fineTemplate(kaleido, N) {
   for (const p of T) { cx += p[0] / T.length; cy += p[1] / T.length; }
   let rad = 0;
   for (const p of T) rad = Math.max(rad, Math.hypot(p[0] - cx, p[1] - cy));
-  let maxEdge = 0;            // the longest edge of the fine mesh
-  for (let t = 0; t < tri.length; t += 3) {
-    for (let e = 0; e < 3; e++) {
-      const p = tri[t + e], q = tri[t + (e + 1) % 3];
-      maxEdge = Math.max(maxEdge, Math.hypot(uv[2 * p] - uv[2 * q], uv[2 * p + 1] - uv[2 * q + 1]));
-    }
-  }
-  tpl = { nv: uv.length / 2, uv: Float64Array.from(uv), tri: Uint32Array.from(tri), border: Uint8Array.from(border), cen: [cx, cy], rad, maxEdge };
+  tpl = { nv: uv.length / 2, uv: Float64Array.from(uv), tri: Uint32Array.from(tri), border: Uint8Array.from(border), cen: [cx, cy], rad };
   byN.set(N, tpl);
   return tpl;
 }
@@ -274,26 +256,6 @@ function makeLocate(cellInfo, xy64, tri, triCell, nPieces, tau) {
   };
 }
 
-/**
- * For a warp that does not say how strongly it bends (warp.bend, see makeWarp): the largest second difference of
- * warp.inv over a grid in the box, with a wide margin. An upper bound of |D²(psi^-1)[u, u]| for unit vectors u.
- */
-function estimateBend(warp, x0, y0, x1, y1, size) {
-  const h = 2e-3 * size, a = [0, 0], b = [0, 0], c = [0, 0];
-  let worst = 0;
-  for (let i = 0; i < 12; i++) {
-    for (let j = 0; j < 12; j++) {
-      const x = x0 + ((i + 0.37) / 12) * (x1 - x0), y = y0 + ((j + 0.61) / 12) * (y1 - y0);
-      warp.inv(x, y, b);
-      for (const [ux, uy] of [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]]) {
-        warp.inv(x + h * ux, y + h * uy, a); warp.inv(x - h * ux, y - h * uy, c);
-        worst = Math.max(worst, Math.hypot(a[0] - 2 * b[0] + c[0], a[1] - 2 * b[1] + c[1]) / (h * h));
-      }
-    }
-  }
-  return 2 * worst;
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // buildMesh
 // ---------------------------------------------------------------------------------------------------------------
@@ -303,14 +265,14 @@ export const DRAFT_DENSITY = 0.65;
 
 export function buildMesh(group, domain, { density, aspect = 1, boundaryStep, draft = false } = {}) {
   const thin = draft ? DRAFT_DENSITY : 1;
-  const warp = domain.warp, ident = warp.amp === 0;
+  const warp = domain.warp;
   const E = domain.edges, H = E.length;
   const hx = new Float64Array(H), hy = new Float64Array(H), hc = new Float64Array(H);
   for (let h = 0; h < H; h++) { hx[h] = E[h].nx; hy[h] = E[h].ny; hc[h] = E[h].c; }
   const size = Math.sqrt(group.domainArea);
   const outline = domain.outline(boundaryStep || size / 40);
 
-  // bounding box of the warped tile (padded: the piecewise-linear tile may stick out a hair between samples)
+  // bounding box of the tile (padded: the piecewise-linear tile may stick out a hair between samples)
   let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
   for (const o of outline) {
     for (let i = 0; i < o.pts.length; i += 2) {
@@ -324,23 +286,16 @@ export function buildMesh(group, domain, { density, aspect = 1, boundaryStep, dr
   // ---- vertex store: actual coordinates X, straight coordinates Y, signed distances S to the tile's edge lines
   let cap = 4096, nv = 0;
   let X = new Float64Array(2 * cap), Y = new Float64Array(2 * cap), S = new Float64Array(H * cap);
-  // om: the edge lines the vertex is outside of; oom: on or outside. For the edges that cross a cut twice (below):
-  // nm: the cuts (not mirrors) it is outside of, on, or less than nearD inside of — only an edge with both ends that
-  // near one cut can have a notch of it; fm: the edge lines it is more than nearD outside of — no edge from there to a
-  // vertex on or outside the same line comes back inside it
-  let st = new Uint8Array(cap), om = new Int32Array(cap), oom = new Int32Array(cap), nm = new Int32Array(cap), fm = new Int32Array(cap);
+  // om: the edge lines the vertex is outside of; oom: on or outside
+  let st = new Uint8Array(cap), om = new Int32Array(cap), oom = new Int32Array(cap);
   let oc = new Uint8Array(cap);
-  let orig = new Uint8Array(cap);   // 1: a vertex of the fine mesh (or a split point); 0: a cut point
-  let gen = new Uint8Array(cap);    // 0, or for a split point (see splitOf): one more than the higher of its edge's two ends
-  let nearD = 0, mir = 0;           // mir: the mirror edges of the tile
-  for (let h = 0; h < H; h++) if (E[h].kind === 'mirror') mir |= 1 << h;
+  let orig = new Uint8Array(cap);   // 1: a vertex of the fine mesh; 0: a cut point
   const grow = () => {
     cap *= 2;
     const cp = (A, B) => { B.set(A); return B; };
     X = cp(X, new Float64Array(2 * cap)); Y = cp(Y, new Float64Array(2 * cap)); S = cp(S, new Float64Array(H * cap));
-    st = cp(st, new Uint8Array(cap)); om = cp(om, new Int32Array(cap)); oom = cp(oom, new Int32Array(cap)); nm = cp(nm, new Int32Array(cap));
-    fm = cp(fm, new Int32Array(cap)); oc = cp(oc, new Uint8Array(cap)); orig = cp(orig, new Uint8Array(cap));
-    gen = cp(gen, new Uint8Array(cap));
+    st = cp(st, new Uint8Array(cap)); om = cp(om, new Int32Array(cap)); oom = cp(oom, new Int32Array(cap));
+    oc = cp(oc, new Uint8Array(cap)); orig = cp(orig, new Uint8Array(cap));
   };
   const addVertex = (x, y) => {
     if (nv === cap) grow();
@@ -352,84 +307,41 @@ export function buildMesh(group, domain, { density, aspect = 1, boundaryStep, dr
   const tmp = [0, 0];
   const classify = (v, y0, y1) => {
     Y[2 * v] = y0; Y[2 * v + 1] = y1;
-    let m1 = 0, m2 = 0, m3 = 0, m4 = 0;
+    let m1 = 0, m2 = 0;
     const o = v * H;
     for (let h = 0; h < H; h++) {
       const s = hx[h] * y0 + hy[h] * y1 - hc[h];
       S[o + h] = s;
       if (s > S_EPS) m1 |= 1 << h;
       if (s >= -S_EPS) m2 |= 1 << h;
-      if (s > -nearD) m3 |= 1 << h;
-      if (s > nearD) m4 |= 1 << h;
     }
-    om[v] = m1; oom[v] = m2; nm[v] = m3 & ~mir; fm[v] = m4 & m1; st[v] = 1;
-  };
-  // A vertex further inside every edge line than any point is displaced (deepBar, straight coordinates) is inside the
-  // tile whatever psi^-1 does to it: all its masks are 0 without warp.inv, and nothing else is read from it unless a cut
-  // or a halving takes it as an end, which first makes it exact (the same warp.inv call prep would have made, so the
-  // mesh is the same, bit for bit). Its signed distances meanwhile hold -Infinity, which every test in the clipping
-  // reads as "inside" (finding #12: most vertices of a wavy mesh are such, and their warp.inv was half the build).
-  let deepBar = -1;
-  const setDeep = () => {
-    const pk = warp.peak;
-    deepBar = ident || !(Number.isFinite(pk) && pk > 0) ? -1 : 1.25 * pk + nearD + S_EPS + 1e-9 * size;
+    om[v] = m1; oom[v] = m2; st[v] = 1;
   };
   const prep = (v) => {
     if (st[v]) return;
-    if (ident) { classify(v, X[2 * v], X[2 * v + 1]); return; }
-    const x = X[2 * v], y = X[2 * v + 1];
-    let deep = deepBar > 0;
-    for (let h = 0; deep && h < H; h++) if (hx[h] * x + hy[h] * y - hc[h] >= -deepBar) deep = false;
-    if (deep) {
-      om[v] = 0; oom[v] = 0; nm[v] = 0; fm[v] = 0; st[v] = 2;
-      for (let h = 0, o = v * H; h < H; h++) S[o + h] = -Infinity;
-    } else { warp.inv(x, y, tmp); classify(v, tmp[0], tmp[1]); }
+    classify(v, X[2 * v], X[2 * v + 1]);
   };
-  /** A deep vertex made exact (see prep). */
-  const exact = (v) => { if (st[v] === 2) { warp.inv(X[2 * v], X[2 * v + 1], tmp); classify(v, tmp[0], tmp[1]); } };
 
   // ---- cut points on edges, cached by (lower id, higher id, half-plane): both neighbours of an edge get the same vertex.
-  // The cut is the EXACT crossing of the segment with the warped tile edge (a bracketed secant iteration on
-  // s_h(psi^-1(x(t)))), so the rim of the mesh has its vertices on the true boundary and crosses every crease where the
-  // true boundary does. That holds for a chord too (a segment between two cut points, standing for the arc of a tile
-  // edge between them): its crossing with the NEXT tile edge is where the chord really meets that edge, not where a
-  // straight-coordinate interpolation along the chord would put it. The two differ along the chord by up to
-  // bend L² / 8, and when a line of the fine mesh runs a hair inside a tile edge (the default cut of 22x) the chord
-  // lies a hair beside a fine edge whose own crossing is exact: the rim turned back on itself there, a needle of no
-  // width past the corner of the tile. A point of a chord counts as ON the tile edge the chord stands for.
+  // The cut is the crossing of the segment with the tile edge, so the rim of the mesh has its vertices on the boundary
+  // and crosses every crease where the boundary does. A point of a chord (a segment between two cut points) counts as
+  // ON the tile edge the chord stands for.
   const cuts = new Map();
-  const exactCrossing = (lo, hi, h, t) => {
-    const x0 = X[2 * lo], y0 = X[2 * lo + 1], dx = X[2 * hi] - x0, dy = X[2 * hi + 1] - y0;
-    const u0 = Y[2 * lo], v0 = Y[2 * lo + 1], du = Y[2 * hi] - u0, dv = Y[2 * hi + 1] - v0;
-    let ta = 0, fa = S[lo * H + h], tb = 1, fb = S[hi * H + h], side = 0, te = t;
-    for (let it = 0; it < 16; it++) {
-      te = t;
-      warp.inv(x0 + t * dx, y0 + t * dy, tmp, u0 + t * du, v0 + t * dv);
-      const f = hx[h] * tmp[0] + hy[h] * tmp[1] - hc[h];
-      if (Math.abs(f) < 1e-12) break;
-      if ((f < 0) === (fa < 0)) { ta = t; fa = f; if (side === -1) fb /= 2; side = -1; } else { tb = t; fb = f; if (side === 1) fa /= 2; side = 1; }
-      t = ta - (fa * (tb - ta)) / (fb - fa);
-    }
-    return te;      // tmp holds psi^-1 of the point at te
-  };
   const cut = (p, q, h) => {
     const lo = p < q ? p : q, hi = p < q ? q : p;
     const key = (lo * 2097152 + hi) * 32 + h;
     let v = cuts.get(key);
     if (v !== undefined) return v;
-    exact(lo); exact(hi);
     const sl = S[lo * H + h];
-    let t = sl / (sl - S[hi * H + h]), y0, y1;
-    if (!ident) { t = exactCrossing(lo, hi, h, t); y0 = tmp[0]; y1 = tmp[1]; } else {
-      y0 = Y[2 * lo] + t * (Y[2 * hi] - Y[2 * lo]); y1 = Y[2 * lo + 1] + t * (Y[2 * hi + 1] - Y[2 * lo + 1]);
-    }
+    const t = sl / (sl - S[hi * H + h]);
+    const y0 = Y[2 * lo] + t * (Y[2 * hi] - Y[2 * lo]), y1 = Y[2 * lo + 1] + t * (Y[2 * hi + 1] - Y[2 * lo + 1]);
     v = addVertex(X[2 * lo] + t * (X[2 * hi] - X[2 * lo]), X[2 * lo + 1] + t * (X[2 * hi + 1] - X[2 * lo + 1]));
     orig[v] = 0;
     classify(v, y0, y1);
     let on = 1 << h;                                             // exactly ON the line that made it ...
     if (!orig[lo] && !orig[hi]) on |= oom[lo] & ~om[lo] & oom[hi] & ~om[hi];      // ... and a point of a chord on the chord's line
     if (on & (on - 1)) { for (let k = 0; k < H; k++) if ((on >> k) & 1) S[v * H + k] = 0; } else S[v * H + h] = 0;
-    om[v] &= ~on; oom[v] |= on; fm[v] &= ~on;
+    om[v] &= ~on; oom[v] |= on;
     cuts.set(key, v);
     return v;
   };
@@ -442,14 +354,11 @@ export function buildMesh(group, domain, { density, aspect = 1, boundaryStep, dr
     if (ar > minArea2) { triOut.push(a, b, c); triCellOut.push(cellId); }
   };
   // The polygon is clipped by every edge line that one of ITS OWN vertices lies outside of, round after round, until
-  // none does. The three corners of the triangle alone do not say which lines these are: with a wavy cut an exact
-  // crossing on one tile edge can lie outside another tile edge that no corner is outside of (the fine edge is a
-  // curve in straight coordinates and bulges across it, next to a corner of the tile), and a line can be crossed
-  // again after a later cut. Whatever happens to a fine edge is then decided by that edge alone — its two ends and the
-  // cut points made on it, taken in the same order — so the two triangles that share it agree on every vertex on it:
-  // no T-junction, no slit. A point of a chord counts as on the tile edge the chord stands for, so cutting a chord
-  // never puts a point back outside that edge, and every cut takes a part of the polygon away, so the rounds end (two
-  // or three at most; PASSES is a guard).
+  // none does. Whatever happens to a fine edge is decided by that edge alone — its two ends and the cut points made on
+  // it, taken in the same order — so the two triangles that share it agree on every vertex on it: no T-junction, no
+  // slit. A point of a chord counts as on the tile edge the chord stands for, so cutting a chord never puts a point
+  // back outside that edge, and every cut takes a part of the polygon away, so the rounds end (two or three at most;
+  // PASSES is a guard).
   const PASSES = 8, NMAX = 120;                        // far more than ever needed: a polygon has 3 to 7 vertices
   let P = new Int32Array(2 * NMAX), Q = new Int32Array(2 * NMAX);
   const addTriangle = (a, b, c, cellId) => {
@@ -473,316 +382,7 @@ export function buildMesh(group, domain, { density, aspect = 1, boundaryStep, dr
         const t = P; P = Q; Q = t; n = m; u = w;
       }
     }
-    if (!ident && n >= 3) { fineA = a; fineB = b; fineC = c; if (refineChords(n)) { earClip(cellId); return; } }
     for (let i = 1; i + 1 < n; i++) emit(P[0], P[i], P[i + 1], cellId);
-  };
-
-  // ---- the rim's chords (final fix, 10 Nov 2026). Between two of its vertices on one cut edge the rim is a chord of the
-  // true boundary, which bulges from it by the sagitta: up to 1.6 % of the tile size where a draft mesh's triangles are
-  // largest, 1.06 % for a rare full mesh, against the 1 % test/mesh.test.js holds every mesh to (the tests-math
-  // verifier, qa/final-verify-tests-math/draft-rim.log). Halving long crossed edges (below) does not bound it: a chord
-  // runs across a whole triangle. So a chord of the clipped polygon farther than RIM_SAG from the boundary's own point
-  // between its ends — the image under psi of the straight midpoint, exactly on the boundary — gets that point, and
-  // the halves likewise (RIM_DEPTH times at most); the polygon is then triangulated by ear clipping (it need not be
-  // convex any more: the boundary can bulge into it). The boundary between two crossings of one fine triangle's edges
-  // stays inside that triangle (an edge it crosses twice is split first), so the new points are inside it too, and the
-  // chord is this polygon's alone: no T-junction. A polygon without such a chord keeps its fan (the same mesh, bit for
-  // bit). At amp 0 the rim is exact.
-  const R = [], rimTol = RIM_SAG * size, wf = [0, 0];
-  let fineA = 0, fineB = 0, fineC = 0;              // the fine triangle being clipped: a new point must lie in it
-  const inFine = (x, y) => {
-    const e = -1e-12 * size * size;
-    const s = (p, q) => (X[2 * q] - X[2 * p]) * (y - X[2 * p + 1]) - (X[2 * q + 1] - X[2 * p + 1]) * (x - X[2 * p]);
-    return s(fineA, fineB) >= e && s(fineB, fineC) >= e && s(fineC, fineA) >= e;
-  };
-  /** Is v exactly on the cut line h (a cut point, a chord point, a vertex on the boundary)? */
-  const onCut = (v, h) => st[v] === 1 && Math.abs(S[v * H + h]) <= S_EPS;
-  /** The straight point of line h nearest (y0, y1) (the lines' normals need not be unit: a metric). */
-  const toLine = (h, y0, y1, out) => {
-    const s = (hx[h] * y0 + hy[h] * y1 - hc[h]) / (hx[h] * hx[h] + hy[h] * hy[h]);
-    out[0] = y0 - s * hx[h]; out[1] = y1 - s * hy[h];
-    return out;
-  };
-  /** A new vertex at the straight point (y0, y1) of the boundary (on the lines in `lines`, a bit mask). */
-  const boundaryVertex = (y0, y1, lines) => {
-    warp.fwd(y0, y1, wf);
-    const w = addVertex(wf[0], wf[1]);
-    orig[w] = 0;
-    classify(w, y0, y1);
-    for (let h = 0; h < H; h++) if ((lines >> h) & 1) { S[w * H + h] = 0; om[w] &= ~(1 << h); oom[w] |= 1 << h; fm[w] &= ~(1 << h); }
-    return w;
-  };
-  /**
-   * A corner of two chords: a vertex exactly on cut line h2 that counts as on line h1 only as a point of a chord of h1
-   * (cut, above), off it by that chord's sagitta. With a long chord that put the rim's corner up to 1 % of the tile
-   * size beyond the tile's (333 in a draft, the tests-math verifier, salt 11). It is replaced by the true corner of the
-   * two edges when that lies in the fine triangle (the chord, and so the vertex, is this polygon's alone).
-   */
-  const trueCorner = (v) => {
-    if (st[v] !== 1) return v;
-    let h1 = -1, h2 = -1;
-    for (let h = 0; h < H; h++) {
-      if (Math.abs(S[v * H + h]) > S_EPS) continue;
-      const g = Math.abs(hx[h] * Y[2 * v] + hy[h] * Y[2 * v + 1] - hc[h]) / Math.hypot(hx[h], hy[h]);
-      if (g <= 1e-9 * size) h2 = h; else if (g > rimTol) h1 = h;
-    }
-    if (h1 < 0 || h2 < 0) return v;
-    const det = hx[h1] * hy[h2] - hy[h1] * hx[h2];
-    if (!(Math.abs(det) > 1e-12)) return v;
-    const y0 = (hc[h1] * hy[h2] - hy[h1] * hc[h2]) / det, y1 = (hx[h1] * hc[h2] - hc[h1] * hx[h2]) / det;
-    for (let h = 0; h < H; h++) if (h !== h1 && h !== h2 && hx[h] * y0 + hy[h] * y1 - hc[h] > S_EPS) return v;   // not a corner of the tile
-    warp.fwd(y0, y1, wf);
-    if (!inFine(wf[0], wf[1])) return v;
-    return boundaryVertex(y0, y1, (1 << h1) | (1 << h2));
-  };
-  /** R := P[0..n-1] with the points of the boundary inserted into its long chords (and a corner of two chords put
-   *  where the tile's corner is); true when anything changed. */
-  const refineChords = (n) => {
-    R.length = 0;
-    let added = false;
-    for (let i = 0; i < n; i++) { const v = trueCorner(P[i]); if (v !== P[i]) added = true; R.push(v); }
-    const C = R.slice();
-    R.length = 0;
-    for (let i = 0; i < n; i++) {
-      const u = C[i], v = C[i + 1 === n ? 0 : i + 1];
-      R.push(u);
-      for (let h = 0; h < H; h++) {
-        if (E[h].kind === 'cut' && onCut(u, h) && onCut(v, h)) { if (arcPoints(u, v, h, 0)) added = true; break; }
-      }
-    }
-    return added;
-  };
-  const ym = [0, 0];
-  /** Push onto R the points of the boundary strictly between u and v (both on cut line h), in order; true if any. */
-  const arcPoints = (u, v, h, depth) => {
-    if (depth >= RIM_DEPTH) return false;
-    toLine(h, (Y[2 * u] + Y[2 * v]) / 2, (Y[2 * u + 1] + Y[2 * v + 1]) / 2, ym);   // (a chord point is off the line)
-    warp.fwd(ym[0], ym[1], wf);
-    const ux = X[2 * u], uy = X[2 * u + 1], dx = X[2 * v] - ux, dy = X[2 * v + 1] - uy, L = Math.hypot(dx, dy);
-    if (!(L > 0) || !(Math.abs(dx * (wf[1] - uy) - dy * (wf[0] - ux)) > rimTol * L) || !inFine(wf[0], wf[1])) return false;
-    const w = boundaryVertex(ym[0], ym[1], 1 << h);
-    arcPoints(u, w, h, depth + 1); R.push(w); arcPoints(w, v, h, depth + 1);
-    return true;
-  };
-  const cross3 = (a, b, c) => (X[2 * b] - X[2 * a]) * (X[2 * c + 1] - X[2 * a + 1]) - (X[2 * b + 1] - X[2 * a + 1]) * (X[2 * c] - X[2 * a]);
-  /** Ear clipping of the counter-clockwise polygon R; a vertex on an ear's sides blocks it. (Stuck — never seen — the
-   *  rest is fanned, as before.) */
-  const earClip = (cellId) => {
-    const idx = R.slice();
-    while (idx.length > 3) {
-      let cut = -1;
-      for (let i = 0; i < idx.length && cut < 0; i++) {
-        const a = idx[(i + idx.length - 1) % idx.length], b = idx[i], c = idx[(i + 1) % idx.length];
-        if (!(cross3(a, b, c) > minArea2)) continue;
-        let empty = true;
-        for (const p of idx) {
-          if (p === a || p === b || p === c) continue;
-          if (cross3(a, b, p) >= 0 && cross3(b, c, p) >= 0 && cross3(c, a, p) >= 0) { empty = false; break; }
-        }
-        if (empty) cut = i;
-      }
-      if (cut < 0) break;
-      const a = idx[(cut + idx.length - 1) % idx.length], b = idx[cut], c = idx[(cut + 1) % idx.length];
-      emit(a, b, c, cellId);
-      idx.splice(cut, 1);
-    }
-    for (let i = 1; i + 1 < idx.length; i++) emit(idx[0], idx[i], idx[i + 1], cellId);
-  };
-
-  // ---- edges that cross the boundary TWICE. The clipping above reads off the two ends of an edge what happens along
-  // it: both inside — all of it is; both beyond one tile edge — none of it is. With a wavy cut that can be wrong
-  // within one edge of the fine mesh, most easily next to a crease, where the fine triangles are long and thin:
-  //   a lobe   both ends on or outside the boundary, the tile reaches across in between (a bump of one tile edge, or
-  //            the tip of a corner of the tile). Across a crease it is a piece the mesh would not have: boundary points
-  //            on the bump find no piece in their own cell. Next to a crease it can be the only link between a part
-  //            of the tile and the rest: an island of a few triangles, pieces hanging in the air.
-  //   a notch  neither end is outside a cut, and the cut dips across in between (the other end may be outside ANOTHER
-  //            tile edge). If the notch holds a vertex of the fine mesh the mesh gets a hole there: closed all round,
-  //            where the tile is open to the outside. If the edge leaves the tile further on, the chord that the
-  //            clipping draws for this cut joins two different arcs of it: a spike of triangles outside the tile.
-  // Every such edge — of the fine mesh, and one drawn across a triangle by a split — gets a vertex at the deepest
-  // point of the lobe or notch, and the triangles at the edge are split there. After that every edge crosses every
-  // cut once at most where it matters, as the clipping takes for granted: a cut runs through a triangle in ONE arc,
-  // from one edge to another, and the chord between the two crossings stands for it. Taking the lobes without the
-  // notches would also tilt the area: the chords of the rim cut bumps off and fill dips in, and for glued partners
-  // the two cancel.
-  // The search is exact up to its resolution. warp.bend bounds the second derivative of every s_h along a straight
-  // segment (c = bend * length²), so  s_h(t) >= chord - c t (1 - t) / 2  and  <= chord + c t (1 - t) / 2  between two
-  // samples: where the bounds allow no crossing nothing is sampled, the rest is halved, DEPTH times at most (a lobe or
-  // notch shallower than c / 2^(2 DEPTH + 3) can be missed: at most 2e-5 tile sizes, on the longest fine edges).
-  // A mirror edge of the tile is straight in actual coordinates too (the warp slides points along it), so it is
-  // crossed once at most: only the cuts count.
-  const DEPTH = 5, GEN = 4;
-  const bend = ident ? 0 : (Number.isFinite(warp.bend) && warp.bend >= 0 ? warp.bend : estimateBend(warp, bx0, by0, bx1, by1, size));
-  const splits = new Map();
-  const sS = new Float64Array((DEPTH + 4) * H), sY = new Float64Array((DEPTH + 4) * 2), pb = new Float64Array(2 * H);
-  // the edge being searched: its ends; what for (a lobe, or a notch of one of the cuts in eMask); its c
-  let eLo = 0, eHi = 0, eOut = false, eMask = 0, eC = 0;
-  let fT = 0, fT0 = 0, fT1 = 0, fS = 0, fA = 0, fB = 0;  // the find: parameter and slot, and the interval it was found in
-  const sampleAt = (t, slot, s0, s1) => {              // slot <- the point at t; the guess: halfway between two samples
-    const x = X[2 * eLo] + t * (X[2 * eHi] - X[2 * eLo]), y = X[2 * eLo + 1] + t * (X[2 * eHi + 1] - X[2 * eLo + 1]);
-    warp.inv(x, y, tmp, (sY[2 * s0] + sY[2 * s1]) / 2, (sY[2 * s0 + 1] + sY[2 * s1 + 1]) / 2);
-    sY[2 * slot] = tmp[0]; sY[2 * slot + 1] = tmp[1];
-    for (let h = 0, o = slot * H; h < H; h++) sS[o + h] = hx[h] * tmp[0] + hy[h] * tmp[1] - hc[h];
-  };
-  /** How far the sample is into the lobe (strictly inside every edge line) or the notch (outside a cut of eMask): > 0 if it is. */
-  const depthOf = (slot) => {
-    const o = slot * H;
-    let d = eOut ? Infinity : -Infinity;
-    for (let h = 0; h < H; h++) {
-      if (eOut) { if (-sS[o + h] < d) d = -sS[o + h]; } else if (((eMask >> h) & 1) && sS[o + h] > d) d = sS[o + h];
-    }
-    return d - S_EPS;
-  };
-  /** No lobe (no notch) between two samples a parameter step dt apart: the bounds leave no room for one. */
-  const cleared = (s0, s1, dt) => {
-    const o0 = s0 * H, o1 = s1 * H, c = eC * dt * dt;
-    for (let h = 0; h < H; h++) {
-      const a = sS[o0 + h], b = sS[o1 + h], d = b - a;
-      if (eOut) {
-        if ((c > 2 * Math.abs(d) ? (a + b) / 2 - c / 8 - (d * d) / (2 * c) : (a < b ? a : b)) >= -S_EPS) return true;
-      } else if (((eMask >> h) & 1) && (c > 2 * Math.abs(d) ? (a + b) / 2 + c / 8 + (d * d) / (2 * c) : (a > b ? a : b)) > S_EPS) return false;
-    }
-    return !eOut;
-  };
-  const search = (t0, s0, t1, s1, level) => {
-    const tm = (t0 + t1) / 2, sm = 2 + level;
-    sampleAt(tm, sm, s0, s1);
-    if (depthOf(sm) > 0) { fT = tm; fS = sm; fT0 = t0; fT1 = t1; fA = s0; fB = s1; return true; }
-    if (level + 1 >= DEPTH) return false;
-    const dt = (t1 - t0) / 2;
-    return (!cleared(s0, sm, dt) && search(t0, s0, tm, sm, level + 1)) || (!cleared(sm, s1, dt) && search(tm, sm, t1, s1, level + 1));
-  };
-  /** Take up the edge lo-hi: is there a lobe (out), or a notch of one of the cuts in `mask`? */
-  const begin = (lo, hi, out, mask) => {
-    exact(lo); exact(hi);                              // (an end in the deep inside never gets here: its masks are 0)
-    const dx = X[2 * hi] - X[2 * lo], dy = X[2 * hi + 1] - X[2 * lo + 1];
-    eLo = lo; eHi = hi; eOut = out; eMask = mask; eC = bend * (dx * dx + dy * dy);
-    for (let h = 0; h < H; h++) { sS[h] = S[lo * H + h]; sS[H + h] = S[hi * H + h]; }
-    sY[0] = Y[2 * lo]; sY[1] = Y[2 * lo + 1]; sY[2] = Y[2 * hi]; sY[3] = Y[2 * hi + 1];
-  };
-  /** The edge taken up: a new vertex in its lobe or notch, or -1. */
-  const twice = () => {
-    if (!search(0, 0, 1, 1, 0)) return -1;
-    const lo = eLo, hi = eHi, out = eOut, dx = X[2 * hi] - X[2 * lo], dy = X[2 * hi + 1] - X[2 * lo + 1];
-    // one step toward the deepest point: the parabolas through the find and the two samples around it
-    const A = fA * H, M = fS * H, B = fB * H;
-    for (let h = 0; h < H; h++) { pb[2 * h] = -3 * sS[A + h] + 4 * sS[M + h] - sS[B + h]; pb[2 * h + 1] = 2 * sS[A + h] - 4 * sS[M + h] + 2 * sS[B + h]; }
-    let best = -Infinity, jBest = 8;
-    for (let j = 1; j < 16; j++) {
-      const u = j / 16;
-      let d = out ? Infinity : -Infinity;
-      for (let h = 0; h < H; h++) {
-        const q = sS[A + h] + (pb[2 * h] + pb[2 * h + 1] * u) * u;
-        if (out) { if (-q < d) d = -q; } else if (((eMask >> h) & 1) && q > d) d = q;
-      }
-      if (d > best) { best = d; jBest = j; }
-    }
-    let t = fT, slot = fS;
-    if (jBest !== 8) {
-      const t2 = fT0 + (jBest / 16) * (fT1 - fT0), s2 = DEPTH + 3;
-      sampleAt(t2, s2, fA, fB);
-      if (depthOf(s2) > depthOf(fS)) { t = t2; slot = s2; }
-    }
-    const v = addVertex(X[2 * lo] + t * dx, X[2 * lo + 1] + t * dy);
-    classify(v, sY[2 * slot], sY[2 * slot + 1]);
-    return v;
-  };
-  /**
-   * -1, or the vertex that splits the edge a-b (both ends prepared). The answer depends on the edge alone and is kept,
-   * so the two triangles at the edge split it at the same vertex. An edge with one end strictly inside and the other
-   * strictly outside is split only for a notch of another cut.
-   */
-  const splitOf = (a, b) => {
-    if (gen[a] >= GEN || gen[b] >= GEN) return -1;
-    const out = oom[a] !== 0 && oom[b] !== 0 && (om[a] | om[b]) !== 0;
-    let mask = 0;
-    if (out) {
-      // both ends on or outside the boundary, one of them outside: a lobe? (Not if both are beyond one side of the
-      // bounding box, or on or beyond one mirror: a mirror is straight. Not if one is far beyond a line that the other
-      // is on or beyond too: the bound below would say the same.)
-      if ((oc[a] & oc[b]) || (oom[a] & oom[b] & mir) || (fm[a] & oom[b]) || (fm[b] & oom[a])) return -1;
-    } else {
-      // an end inside, or both on the boundary: a notch of a cut that neither end is outside of, and both are near?
-      mask = nm[a] & nm[b] & ~(om[a] | om[b]);
-      if (mask === 0) return -1;
-    }
-    const lo = a < b ? a : b, hi = a < b ? b : a;
-    begin(lo, hi, out, mask);
-    if (cleared(0, 1, 1)) return -1;                   // the bounds settle most edges: no sample, nothing to remember
-    const key = lo * 2097152 + hi;
-    let v = splits.get(key);
-    if (v === undefined) {
-      v = twice();
-      if (v >= 0) gen[v] = 1 + (gen[a] > gen[b] ? gen[a] : gen[b]);
-      splits.set(key, v);
-    }
-    return v;
-  };
-  /**
-   * A triangle of the fine mesh (as addLong below leaves it), or a part of one: split at the first of its edges that
-   * has a lobe or a notch, and the two parts likewise — the halves of the split edge and the edge drawn across the
-   * triangle are edges like any other (a lobe of the tile on a long edge has the notch of the next tile edge on one
-   * of its halves, when a short tile edge lies along the fine edge). Every split is the answer of splitOf for an
-   * edge, the same for the two triangles at the edge, so the parts fit. It ends: a split point is of a higher
-   * generation than both ends of its edge (a vertex of the fine mesh: 0), every edge it makes — the two halves, the
-   * edge drawn across — therefore of a higher generation than the edge split, and an edge with an end of generation
-   * GEN is left alone. The limit is needed: next to a corner of the tile, a vertex of the fine mesh a hair inside one
-   * cut sends every edge toward the corner across that cut twice (a notch), and the edge from each notch to the vertex
-   * beyond the corner has the tip of the corner on it (a lobe), which draws the next edge toward the corner. (Of
-   * 102,000 wavy meshes one got that far: 79,906 split points of generation 1, 35 of generation 2, five of
-   * generation 3, one of generation 4. Its notches were 2e-5 to 9e-4 deep; an edge with only the tip of a corner on
-   * it, its ends beyond two different tile edges, is clipped right without a split.)
-   */
-  const addFine = (a, b, c, cellId) => {
-    if (oc[a] & oc[b] & oc[c]) return;                 // all three beyond one side of the tile's bounding box
-    prep(a); prep(b); prep(c);
-    if (fm[a] & fm[b] & fm[c]) return;                 // all three far beyond one edge line
-    let v;
-    if ((v = splitOf(a, b)) >= 0) { addFine(a, v, c, cellId); addFine(v, b, c, cellId); return; }
-    if ((v = splitOf(b, c)) >= 0) { addFine(a, b, v, cellId); addFine(a, v, c, cellId); return; }
-    if ((v = splitOf(c, a)) >= 0) { addFine(a, b, v, cellId); addFine(v, b, c, cellId); return; }
-    addTriangle(a, b, c, cellId);
-  };
-
-  // ---- long edges that a cut crosses ONCE. Between two crossings the rim is a straight chord and the cut is not:
-  // a chord of length L leaves it by up to bend L² / 8 (by about 0.4 of that in fact: warp.bend is a bound). In the
-  // middle of a kaleidoscope cell, where the fine triangles are largest, that came to 0.8 % of the tile size, and to
-  // 1.5 % in the worst position. So before anything else an edge of the fine mesh that a cut crosses, and that is
-  // long by this measure, is halved, and its two triangles with it: the edges this draws across them cross the cut as
-  // well and give the rim a vertex in between. One halving, of the edges of the fine mesh only — halving whatever is
-  // long and crossed, the drawn edges too, never ends: the medians of a triangle keep drawing each other. What it
-  // leaves is then treated like a fine mesh that came that way (addFine looks at all its edges, the halves and the
-  // drawn ones included — the middle of an edge can land in a notch).
-  const SAG = 6e-3;                                    // the sagitta, by the bound and in tile sizes, that makes an edge long
-  const longC = 8 * SAG * size, halves = new Map();
-  /** -1, or the vertex at the middle of the edge a-b of the fine mesh (both ends prepared): the same for both its triangles. */
-  const halfOf = (a, b) => {
-    if (!((oom[a] === 0 && (om[b] & ~mir) !== 0) || (oom[b] === 0 && (om[a] & ~mir) !== 0))) return -1;      // one end inside, the other beyond a cut
-    const dx = X[2 * b] - X[2 * a], dy = X[2 * b + 1] - X[2 * a + 1];
-    if (bend * (dx * dx + dy * dy) <= longC) return -1;
-    const lo = a < b ? a : b, hi = a < b ? b : a, key = lo * 2097152 + hi;
-    let v = halves.get(key);
-    if (v === undefined) {
-      exact(lo); exact(hi);
-      const x = (X[2 * lo] + X[2 * hi]) / 2, y = (X[2 * lo + 1] + X[2 * hi + 1]) / 2;
-      warp.inv(x, y, tmp, (Y[2 * lo] + Y[2 * hi]) / 2, (Y[2 * lo + 1] + Y[2 * hi + 1]) / 2);
-      const y0 = tmp[0], y1 = tmp[1];
-      v = addVertex(x, y);
-      classify(v, y0, y1);
-      halves.set(key, v);
-    }
-    return v;
-  };
-  /** A triangle of the fine mesh, with a wavy cut. `marks`: its edges not yet asked for halving (bit 0: a-b, 1: b-c, 2: c-a). */
-  const addLong = (a, b, c, marks, cellId) => {
-    if (oc[a] & oc[b] & oc[c]) return;                 // all three beyond one side of the tile's bounding box
-    prep(a); prep(b); prep(c);
-    let v;
-    if ((marks & 1) && (v = halfOf(a, b)) >= 0) { addLong(a, v, c, marks & 4, cellId); addLong(v, b, c, marks & 2, cellId); return; }
-    if ((marks & 2) && (v = halfOf(b, c)) >= 0) { addLong(a, b, v, marks & 1, cellId); addLong(a, v, c, marks & 4, cellId); return; }
-    if ((marks & 4) && (v = halfOf(c, a)) >= 0) { addLong(a, b, v, marks & 1, cellId); addLong(v, b, c, marks & 2, cellId); return; }
-    addFine(a, b, c, cellId);
   };
 
   // ---- cells and their fine triangles
@@ -792,8 +392,6 @@ export function buildMesh(group, domain, { density, aspect = 1, boundaryStep, dr
     const N = density === 'fan' ? density : Math.max(2, Math.round(thin * (density || 22)));
     const tpl = fineTemplate(kal, N);
     const T = kal.cell;
-    nearD = (bend * tpl.maxEdge * tpl.maxEdge) / 2;    // an edge with an end further inside a cut than this cannot cross it twice
-    setDeep();
     const halfDiag = Math.hypot(bx1 - bx0, by1 - by0) / 2;
     const cands = elementsNear(kal.group, (bx0 + bx1) / 2, (by0 + by1) / 2, halfDiag + tpl.rad, tpl.cen[0], tpl.cen[1]);
     // tolerant weld of the vertices on cell sides: buckets of width WH, neighbours probed near bucket borders
@@ -831,7 +429,7 @@ export function buildMesh(group, domain, { density, aspect = 1, boundaryStep, dr
       const tt = tpl.tri, flip = det(k) < 0;
       for (let t = 0; t < tt.length; t += 3) {
         const a = loc[tt[t]], b = loc[tt[flip ? t + 2 : t + 1]], c = loc[tt[flip ? t + 1 : t + 2]];
-        if (ident) addTriangle(a, b, c, cellId); else addLong(a, b, c, 7, cellId);
+        addTriangle(a, b, c, cellId);
       }
     }
   } else {
@@ -842,15 +440,10 @@ export function buildMesh(group, domain, { density, aspect = 1, boundaryStep, dr
     cellList.push({ g: { ...IDENT }, poly: null, cen: [(bx0 + bx1) / 2, (by0 + by1) / 2] });
     for (let j = 0; j <= gy; j++) for (let i = 0; i <= gx; i++) addVertex(bx0 + (i * w) / gx, by0 + (j * hgt) / gy);
     const id = (i, j) => j * (gx + 1) + i;
-    nearD = (bend * ((w / gx) ** 2 + (hgt / gy) ** 2)) / 2;      // as above; the longest edge is the diagonal of a grid cell
-    setDeep();
-    // (a cut meets a mirror at a right angle, so with the mirrors along the grid it runs ALONG a grid line there and
-    // can cross it twice: the grid needs the look at its edges as much as the thin triangles of a kaleidoscope cell)
-    const add = ident ? addTriangle : (a, b, c, cellId) => addLong(a, b, c, 7, cellId);
     for (let j = 0; j < gy; j++) {
       for (let i = 0; i < gx; i++) {
         const a = id(i, j), b = id(i + 1, j), c = id(i + 1, j + 1), d = id(i, j + 1);
-        if ((i + j) & 1) { add(a, b, d, 0); add(b, c, d, 0); } else { add(a, b, c, 0); add(a, c, d, 0); }
+        if ((i + j) & 1) { addTriangle(a, b, d, 0); addTriangle(b, c, d, 0); } else { addTriangle(a, b, c, 0); addTriangle(a, c, d, 0); }
       }
     }
   }
