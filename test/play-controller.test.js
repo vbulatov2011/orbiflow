@@ -20,6 +20,8 @@ import { weave, cuspReach } from '../src/weave.js';
 import { WEAVE, looseWeave } from '../src/page-scene.js';
 import { UPRIGHT } from '../src/play-line.js';
 import { createPlayMotion } from '../src/play-motion.js';
+import { stepSphere } from '../src/sphere.js';
+import { so21StepToPSU } from '../src/vendor/motion/motion-60hz.js';
 import { defaultUhpAngle } from '../src/chart.js';
 import { FAMOUS } from '../src/famous-data.js';
 import { installPathPop } from '../src/page-ui-input.js';
@@ -71,7 +73,11 @@ function makeControllerFor(sig, overrides = {}) {
       moves.push(step);
     },
     movePattern: (from, to) => { moves.push({ from, to }); },
-    turnPattern: (p, by) => { turns.push({ p, by }); },
+    turnPattern: (p, by, free, own, rotation) => {
+      if (overrides.rotate && m.kind === 'S') stepSphere(m.st, p[0] * by, p[1] * by, p[2] * by, rotation);
+      turns.push({ p, by });
+    },
+    deferPlay: overrides.deferPlay,
     fenceFlat: () => false,
     settleAll: () => {},
     panePush: () => {},
@@ -94,6 +100,68 @@ function makeControllerFor(sig, overrides = {}) {
     setSphereChart: (c) => { sphereChart = c; },
   };
 }
+
+test('Play prepares steady steps in spare time and rejects them on a change of heading, speed or cadence', () => {
+  for (const [sig, opts] of [
+    ['*532', { rotate: true }], ['*432', { rotate: true }], ['*432', { sphereChart: 'peirce' }],
+    ['442', {}], ['*ii', { euclidChart: 'ring' }], ['237', {}], ['*642', { chartKind: 'klein' }],
+  ]) {
+    const tasks = [], a = makeControllerFor(sig, { ...opts, deferPlay: (fn) => tasks.push(fn) });
+    const b = makeControllerFor(sig, opts);
+    a.ctrl.goOn(true); b.ctrl.goOn(true);
+    let t = 0;
+    for (let i = 0; i < 230; i++) {
+      const dt = i < 125 ? 1000 / 60 : 1000 / 120;
+      t += dt;
+      if (i === 72 || i === 160) {
+        const path = i === 72 ? { rate: 4, dir: 45 } : { rate: -2, dir: 225 };
+        for (const r of [a, b]) r.ctrl.setPath(path);
+      }
+      if (i === 155 && opts.rotate) for (const r of [a, b]) stepSphere(r.getModel().st, 0.4, -0.1, 0.2);
+      // Delay the preparation. The display must never wait on it.
+      if (i % 4 === 3) while (tasks.length) tasks.shift()();
+      assert.ok(a.ctrl.stepPlay(t, dt) && b.ctrl.stepPlay(t, dt), sig);
+      assert.equal(a.ctrl.playSummary().done, b.ctrl.playSummary().done, sig);
+      assert.deepEqual(a.getModel().st.view, b.getModel().st.view, sig);
+    }
+    assert.deepEqual(a.turns, b.turns, sig);
+    assert.equal(a.moves.length, b.moves.length, sig);
+    a.moves.forEach((move, i) => {
+      if (move.psu) assert.deepEqual(move.psu, so21StepToPSU(move.S), sig);
+      if (move.S) assert.deepEqual(move.S, b.moves[i].S, sig);
+      else assert.deepEqual(move, b.moves[i], sig);
+    });
+    assert.ok(a.ctrl.playSummary().prepared > 190, sig);
+    assert.equal(b.ctrl.playSummary().prepared, 0);
+    a.ctrl.stopPlay();
+    while (tasks.length) tasks.shift()();
+    assert.equal(a.ctrl.getPlay(), null, sig);
+  }
+});
+
+test('work left over by a stop cannot advance a restarted Play or round up a last partial step', () => {
+  for (const sig of ['237', '442', '*532']) {
+    const tasks = [], rig = makeControllerFor(sig, { rotate: true, deferPlay: (fn) => tasks.push(fn) });
+    const dt = 1000 / 60, c = rig.ctrl;
+    c.goOn(true);
+    c.stepPlay(0, dt);
+    const old = c.getPlay();
+    assert.equal(tasks.length, 1);
+    c.stopPlay();
+    c.goOn(true, 0.07031);
+    tasks.shift()();
+    assert.equal(old.plan, undefined);
+    const q = c.getPlay();
+    assert.equal(q.done, 0);
+    for (let i = 1; i < 100 && c.getPlay(); i++) {
+      c.stepPlay(i * dt, dt);
+      while (tasks.length) tasks.shift()();
+    }
+    assert.equal(c.getPlay(), null, sig);
+    assert.equal(q.done, q.until, sig);
+    assert.ok(q.prepared > 0);
+  }
+});
 
 test('orthonormalize3 restores exact SO(3) orthogonality and unit determinant', () => {
   const V = [1.02, 0.03, -0.01, -0.02, 0.99, 0.04, 0.01, -0.03, 1.01];

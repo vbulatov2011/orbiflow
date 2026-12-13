@@ -4601,3 +4601,57 @@ test('only a timed drawing keeps its first splat when the jets fill the input qu
     assert.equal(f.stats().queueLen, 160);
   } finally { env.restore(); }
 });
+
+test('hyperbolic Jets keep their rim and periodic cusp filters during a swipe, and restore the simulation sampler', () => {
+  const prevWin = globalThis.window, prevScreen = globalThis.screen;
+  for (const [device, sig, chart] of [
+    ['ipad-frame', '23i', 'disc'], ['ipad-chrome', '3*4', 'disc'], ['pixel-10-frame', '*642', 'uhp'],
+    ['pixel-9', '22ii', 'klein'], ['laptop', '3333', 'disc'],
+  ]) {
+    const env = createMockWebGL2Env();
+    try {
+      resetFlags();
+      clearForcedKnobs();
+      const { viewport, dpr, touch } = pick(device)[0];
+      const { width: W, height: H } = viewport;
+      globalThis.screen = viewport;
+      globalThis.window = { innerWidth: W, innerHeight: H, matchMedia: () => ({ matches: touch }) };
+      const gl = env.gl, saved = gl.texParameteri, uniform1f = gl.uniform1f, uniform1i = gl.uniform1i;
+      gl.LINEAR_MIPMAP_LINEAR = 0x2703;
+      let generated = 0, useMip = 0, cusps = 0, trilinear = 0;
+      gl.generateMipmap = () => generated++;
+      gl.texParameteri = (t, k, v) => {
+        if (k === gl.TEXTURE_MIN_FILTER && v === gl.LINEAR_MIPMAP_LINEAR) trilinear++;
+        if (k === gl.TEXTURE_MIN_FILTER && v === gl.LINEAR && trilinear > 0) trilinear--;
+        saved(t, k, v);
+      };
+      gl.uniform1f = (l, v) => { if (l?.name === 'uUseMip') useMip = v; uniform1f(l, v); };
+      gl.uniform1i = (l, v) => { if (l?.name === 'uCuspCount') cusps = v; uniform1i(l, v); };
+      const model = makeModel(parseSignature(sig)), dom = buildFluidDomain(model);
+      const f = createFluidGL(env.overlayCanvas);
+      f.setVisible(true);
+      f.setDomain(dom, { preserve: false, burst: false });
+      const view = { W, H, dpr, chart, zoom: 1, dark: true, picToDom: picToDomMatrix(model, dom) };
+      for (const tier of [0, 2, 1, 0]) {
+        const movingTouch = tier > 0 && touch;
+        f.step(1 / 60, { tier, movingTouch });
+        generated = useMip = cusps = 0;
+        const args = { ...view, tier, movingTouch };
+        if (tier) Object.assign(args, { open: 2, taps: 6, before: { kind: 'H', M: [1,0,0,0,1,0,0,0,1] } });
+        assert.ok(f.render(args));
+        assert.equal(useMip, 1, sig + ' Tier ' + tier);
+        assert.equal(generated, 1 + cusps, sig + ' parent and active cusps only');
+        assert.equal(trilinear, 0, 'the next simulation pass still samples level zero');
+        generated = 0;
+        f.render(args);
+        assert.equal(generated, 1, 'no repeat work on held cusp dye');
+      }
+    } finally {
+      env.restore();
+      globalThis.window = prevWin;
+      globalThis.screen = prevScreen;
+      resetFlags();
+      clearForcedKnobs();
+    }
+  }
+});
