@@ -700,6 +700,30 @@ const SPHERE_PEIRCE_PROJ_GLSL = `
     vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
     pScreen = peirceToS2Fast(baseZ - uPeircePan, uPeirceLut, uUsePeirceLut);`;
 
+const SPHERE_PROJDISC_SETUP_GLSL = `
+    float distRim = length(pos - uCenter) - uRpx;
+    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+    if (rimCov <= 0.002) discard;
+    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
+    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uvDisk, uvDisk);
+    if (r2 >= 1.0) { uvDisk *= inversesqrt(r2) * 0.9999; r2 = dot(uvDisk, uvDisk); }
+    pScreen = vec3(2.0 * uvDisk, 1.0 - r2) / (1.0 + r2);
+    globeShade = 1.0;`;
+
+const SPHERE_LAMBERT_SETUP_GLSL = `
+    float distRim = length(pos - uCenter) - uRpx;
+    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+    if (rimCov <= 0.002) discard;
+    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
+    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uvDisk, uvDisk);
+    if (r2 >= 1.0) { uvDisk *= inversesqrt(r2) * 0.9999; r2 = dot(uvDisk, uvDisk); }
+    pScreen = vec3(2.0 * sqrt(max(0.0, 1.0 - r2)) * uvDisk, 1.0 - 2.0 * r2);
+    globeShade = 1.0;`;
+
 const SPHERE_TENT_SCREEN_SETUP_GLSL = `  vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   vec3 ground = uDark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973);
   float rimCov = 1.0, rimSoft = 1.0, specMask = 1.0, globeShade = 1.0;`;
@@ -708,6 +732,10 @@ const SPHERE_CHART_SCREEN_GLSL = `  if (uSphereChart == 0) {
 ` + SPHERE_GLOBE_SETUP_GLSL + `
   } else if (uSphereChart == 1) {
 ` + SPHERE_STEREO_PROJ_GLSL + `
+  } else if (uSphereChart == 3) {
+` + SPHERE_PROJDISC_SETUP_GLSL + `
+  } else if (uSphereChart == 4) {
+` + SPHERE_LAMBERT_SETUP_GLSL + `
   } else {
 ` + SPHERE_PEIRCE_PROJ_GLSL + `
   }`;
@@ -790,12 +818,16 @@ ${SPHERE_TENT_SCREEN_SETUP_GLSL}
   vec4 dye = vec4(0.0);
   vec3 light = vec3(0.0);
   bool lit = taps > 1 && uLinearLight > 0.5;
-  if (uSphereChart <= 1) {
-    vec3 pScreen;
+  if (uSphereChart != 2) {
+    vec3 pScreen = vec3(0.0, 0.0, 1.0);
   if (uSphereChart == 0) {
 ` + SPHERE_GLOBE_SETUP_GLSL + `
-  } else {
+  } else if (uSphereChart == 1) {
 ` + SPHERE_STEREO_PROJ_GLSL + `
+  } else if (uSphereChart == 3) {
+` + SPHERE_PROJDISC_SETUP_GLSL + `
+  } else if (uSphereChart == 4) {
+` + SPHERE_LAMBERT_SETUP_GLSL + `
   }
     vec3 pWorld = normalize(uPicToDom * pScreen);
     if (taps > 1) {

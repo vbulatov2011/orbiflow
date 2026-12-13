@@ -219,6 +219,11 @@ export function computeSphereChildPlan(chart, { W = 800, H = 600, zoom = 1, peir
     wantHalfR = uMax / (1 + Math.sqrt(Math.max(1e-4, 1 - uMax * uMax)));
   } else if (g.chartId === 1) {
     wantHalfR = (0.52 * Math.max(W, H)) / Math.max(10, g.S);
+  } else if (g.chartId === 3) {
+    wantHalfR = Math.min(0.95, (0.52 * Math.max(W, H)) / Math.max(10, g.Rpx));
+  } else if (g.chartId === 4) {
+    const uMax = Math.min(0.95, (0.52 * Math.max(W, H)) / Math.max(10, g.Rpx));
+    wantHalfR = uMax / Math.sqrt(Math.max(1e-4, 1 - uMax * uMax));
   } else {
     // Use Peirce's pole/bulk conformal scale (1/sqrt(2)) for child-window framing so the child grid
     // covers the full viewport everywhere and never jumps octaves when panning past the 4 branch corners.
@@ -226,7 +231,11 @@ export function computeSphereChildPlan(chart, { W = 800, H = 600, zoom = 1, peir
     wantHalfR = (0.52 * Math.max(W, H)) / Math.max(10, 2 * sc);
   }
   wantHalfR = Math.max(0.015, Math.min(0.92, wantHalfR));
-  const originScale = g.chartId === 0 ? g.Rpx : (g.chartId === 1 ? g.S * 0.5 : g.S * peirceConformalScale(Lscr));
+  const originScale = g.chartId === 0
+    ? g.Rpx
+    : (g.chartId === 1
+      ? g.S * 0.5
+      : ((g.chartId === 3 || g.chartId === 4) ? 0.5 * g.Rpx : g.S * peirceConformalScale(Lscr)));
   return { B, lookDir: L, e1, e2, wantHalfR, originScale, Gs: g };
 }
 
@@ -374,13 +383,21 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
     for (let iy = 0; iy < gridN; iy++) {
       for (let ix = 0; ix < gridN; ix++) {
         let sx, sy, p;
-        if (Gs.chartId === 0) {
+        if (Gs.chartId === 0 || Gs.chartId === 3 || Gs.chartId === 4) {
           const uy = -0.88 + (1.76 * iy) / (gridN - 1), ux = -0.88 + (1.76 * ix) / (gridN - 1);
           const r2 = ux * ux + uy * uy;
           if (r2 >= 0.92) continue;
           sx = Gs.cx + ux * Gs.Rpx; sy = Gs.cy - uy * Gs.Rpx;
           if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
-          p = [ux, uy, Math.sqrt(1 - r2)];
+          if (Gs.chartId === 0) {
+            p = [ux, uy, Math.sqrt(1 - r2)];
+          } else if (Gs.chartId === 3) {
+            const inv = 1 / (1 + r2);
+            p = [2 * ux * inv, 2 * uy * inv, (1 - r2) * inv];
+          } else {
+            const s = 2 * Math.sqrt(Math.max(0, 1 - r2));
+            p = [s * ux, s * uy, 1 - 2 * r2];
+          }
         } else {
           sy = ((iy + 0.5) / gridN) * H; sx = ((ix + 0.5) / gridN) * W;
           if (Gs.chartId === 1) {

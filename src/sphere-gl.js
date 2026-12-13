@@ -1116,10 +1116,10 @@ void main() {${GLOBE_RIM_COV_GLSL}
   rgbLin = applyGlobeLighting(rgbLin, cssPos, uCenter, uRpx, uHiTintLin, uDark);${GLOBE_COMPOSITE_GLSL}
 }`;
 
-// Stereographic (1) & Peirce Quincuncial (2) Rest / Sharp shader (compiled lazily only when leaving 3D Globe)
+// Stereographic (1), Peirce Quincuncial (2), Projective disc (3), & Equal-area disc (4) Rest / Sharp shader (compiled lazily only when leaving 3D Globe)
 const SPHERE_CHART_REST_FS = `${GLSL_HEAD}uniform samplerCube uCube;
 uniform sampler2D uPeirceLut;
-uniform int uSphereChart;  // 1 = stereo, 2 = peirce
+uniform int uSphereChart;  // 1 = stereo, 2 = peirce, 3 = projdisc, 4 = lambert
 uniform int uUsePeirceLut;
 uniform mat3 uViewT;
 uniform vec2 uCenter;
@@ -1128,6 +1128,7 @@ uniform vec2 uPeircePan;
 uniform vec2 uCssSize;
 uniform vec2 uDstInv;
 uniform float uDpr;
+uniform vec3 uRimColLin;
 out vec4 o;
 ${GLOBE_SHADE_GLSL}
 ${SPHERE_SAMPLE_GLSL}
@@ -1147,9 +1148,40 @@ vec3 samplePeirceAt(vec2 cssPos) {
   return sampleSphere(uViewT * p);
 }
 
+vec3 sampleProjDiscAt(vec2 cssPos) {
+  vec2 uv = (cssPos - uCenter) / uSphereScale;
+  float r2 = dot(uv, uv);
+  if (r2 >= 0.9999) {
+    uv *= inversesqrt(max(1e-8, r2)) * 0.9999;
+    r2 = dot(uv, uv);
+  }
+  vec3 p = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
+  return sampleSphere(uViewT * p);
+}
+
+vec3 sampleLambertAt(vec2 cssPos) {
+  vec2 uv = (cssPos - uCenter) / uSphereScale;
+  float r2 = dot(uv, uv);
+  if (r2 >= 0.9999) {
+    uv *= inversesqrt(max(1e-8, r2)) * 0.9999;
+    r2 = dot(uv, uv);
+  }
+  vec3 p = vec3(2.0 * sqrt(max(0.0, 1.0 - r2)) * uv, 1.0 - 2.0 * r2);
+  return sampleSphere(uViewT * p);
+}
+
 void main() {
   vec2 cssPos = (gl_FragCoord.xy * uDstInv) * uCssSize;
   float px = 1.0 / max(1.0, uDpr);
+  if (uSphereChart == 3 || uSphereChart == 4) {
+    float dRim = length(cssPos - uCenter) - uSphereScale;
+    float rimCov = clamp(0.5 - dRim * uDpr, 0.0, 1.0);
+    float rimLine = clamp(0.5 - (abs(dRim) - 0.65) * uDpr, 0.0, 1.0);
+    if (rimCov <= 0.002 && rimLine <= 0.002) discard;
+    vec3 rgbLin = uSphereChart == 3 ? ${rgss4('sampleProjDiscAt')} : ${rgss4('sampleLambertAt')};
+    ${GLOBE_COMPOSITE_GLSL}
+    return;
+  }
   vec3 rgbLin = uSphereChart == 1 ? ${rgss4('sampleStereoAt')} : ${rgss4('samplePeirceAt')};
   o = vec4(linToSrgb(rgbLin), 1.0);
 }`;
@@ -1246,12 +1278,13 @@ void main() {${GLOBE_RIM_COV_GLSL}
   vec3 rgbLin = applyGlobeLighting(acc / float(uTaps), cssPos, uCenter, uRpx, uHiTintLin, uDark);${GLOBE_COMPOSITE_GLSL}
 }`;
 
-// Single-pass GPU motion blur for Stereographic (1) & Peirce Quincuncial (2) directly from uCube / uZoomTex: the even
-// average along the step, from this frame's pose (u = 0) back to the pose before (u = 1), one moment in each of uTaps
-// equal parts of it, placed in its part by the pixel's own phase. (It was a tent over [-0.5, 1.5] of the step.)
+// Single-pass GPU motion blur for Stereographic (1), Peirce Quincuncial (2), Projective disc (3), & Equal-area disc (4)
+// directly from uCube / uZoomTex: the even average along the step, from this frame's pose (u = 0) back to the pose
+// before (u = 1), one moment in each of uTaps equal parts of it, placed in its part by the pixel's own phase. (It was
+// a tent over [-0.5, 1.5] of the step.)
 const SPHERE_CHART_BLUR_FS = `${GLSL_HEAD}uniform samplerCube uCube;
 uniform sampler2D uPeirceLut;
-uniform int uSphereChart;  // 1 = stereo, 2 = peirce
+uniform int uSphereChart;  // 1 = stereo, 2 = peirce, 3 = projdisc, 4 = lambert
 uniform int uUsePeirceLut;
 uniform mat3 uViewT;
 uniform vec3 uOmegaT;      // omega * T (the turn of the step, radians)
@@ -1263,6 +1296,8 @@ uniform vec2 uCenter;
 uniform float uSphereScale;
 uniform vec2 uCssSize;
 uniform vec2 uDstInv;
+uniform float uDpr;
+uniform vec3 uRimColLin;
 out vec4 o;
 ${GLOBE_SHADE_GLSL}
 ${SPHERE_SAMPLE_GLSL}
@@ -1288,6 +1323,32 @@ void main() {
   float invT = 1.0 / float(uTaps);
   vec3 acc = vec3(0.0);
   float wSum = 0.0;
+
+  if (uSphereChart == 3 || uSphereChart == 4) {
+    float dRim = length(cssPos - uCenter) - uSphereScale;
+    float rimCov = clamp(0.5 - dRim * uDpr, 0.0, 1.0);
+    float rimLine = clamp(0.5 - (abs(dRim) - 0.65) * uDpr, 0.0, 1.0);
+    if (rimCov <= 0.002 && rimLine <= 0.002) discard;
+    vec2 uv = baseZ;
+    float r2 = dot(uv, uv);
+    if (r2 >= 0.9999) {
+      uv *= inversesqrt(max(1e-8, r2)) * 0.9999;
+      r2 = dot(uv, uv);
+    }
+    vec3 pScreen = uSphereChart == 3
+      ? vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2)
+      : vec3(2.0 * sqrt(max(0.0, 1.0 - r2)) * uv, 1.0 - 2.0 * r2);
+    for (int j = 0; j < 12; j++) {
+      if (j >= uTaps) break;
+      float u = (float(j) + ph) * invT;
+      vec3 pRot = rotVec(uOmegaT * u, pScreen);
+      acc += sampleSphere(uViewT * pRot);
+      wSum += 1.0;
+    }
+    vec3 rgbLin = acc / max(1e-5, wSum);
+    ${GLOBE_COMPOSITE_GLSL}
+    return;
+  }
 
   if (uSphereChart == 1) {
     float r2 = dot(baseZ, baseZ);
@@ -1380,7 +1441,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
-  function drawChartQuad(progObj, cubeTex, lutTex, useLutFlag, chartId, vMat, centerX, centerY, scale, ox, oy, W, H, wPx, hPx, dpr, taps, omegaT, peirceDelta, turn) {
+  function drawChartQuad(progObj, cubeTex, lutTex, useLutFlag, chartId, vMat, centerX, centerY, scale, ox, oy, W, H, wPx, hPx, dpr, taps, omegaT, peirceDelta, turn, rimColLin = null) {
     const u = progObj.u;
     gl.useProgram(progObj.prog);
     bindZoomUniforms(u);
@@ -1401,6 +1462,10 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.uniform2f(u.uCssSize, W, H);
     gl.uniform2f(u.uDstInv, 1 / wPx, 1 / hPx);
     if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, dpr);
+    if (u.uRimColLin !== undefined && u.uRimColLin !== null) {
+      const rc = rimColLin || [0, 0, 0];
+      gl.uniform3f(u.uRimColLin, rc[0], rc[1], rc[2]);
+    }
     if (u.uTaps !== undefined && u.uTaps !== null) {
       gl.uniform3f(u.uOmegaT, omegaT ? omegaT[0] : 0, omegaT ? omegaT[1] : 0, omegaT ? omegaT[2] : 0);
       gl.uniform2f(u.uPeirceDelta, peirceDelta ? peirceDelta[0] : 0, peirceDelta ? peirceDelta[1] : 0);
@@ -2422,7 +2487,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const globeTravelPx = (chartId === 0 && omega) ? omega.radPerSec * tentT * Rpx : 0;
     const globePlan = (chartId === 0 && hasMotion && omega) ? chooseSphereBlurPlan(globeTravelPx, { lowTier }) : { passes: 0, n1: 0, n2: 0, effective: 1 };
     const chartTravel = chartId !== 0
-      ? ((omega ? omega.radPerSec * tentT * G.originScale : 0) + ((chartId === 2 && peirceVel) ? Math.hypot(peirceVel[0], peirceVel[1]) * tentT * G.S : 0))
+      ? ((omega ? omega.radPerSec * tentT * (G.originScale || 0.5 * Rpx) : 0) + ((chartId === 2 && peirceVel) ? Math.hypot(peirceVel[0], peirceVel[1]) * tentT * G.S : 0))
       : 0;
     const wantChartBlur = chartId !== 0 && hasMotion && chartTravel >= 0.75;
     const blurActiveNow = chartId === 0 ? globePlan.passes === 2 : wantChartBlur;
@@ -2470,6 +2535,27 @@ export function createSphereCubemapPass(gl, emptyVao) {
       const uHalf = (0.5 * Math.hypot(W, H)) / Math.max(1, G.S);
       const angCorner = 2 * Math.atan(uHalf) + shutterPadAng;
       if (angCorner < 0.90) tanCorner = Math.tan(angCorner);
+    } else if (chartId === 3) {
+      let uC = (0.5 * W - cx) / Math.max(1, Rpx), vC = (0.5 * H - cyUp) / Math.max(1, Rpx);
+      let r2 = uC * uC + vC * vC;
+      if (r2 > 0.99) { const k = Math.sqrt(0.99 / r2); uC *= k; vC *= k; r2 = 0.99; }
+      pCenterSc = [2 * uC / (1 + r2), 2 * vC / (1 + r2), (1 - r2) / (1 + r2)];
+      localScaleCss = 0.5 * Rpx;
+      const uHalf = (0.5 * Math.hypot(W, H)) / Math.max(1, Rpx);
+      const angCorner = 2 * Math.atan(uHalf) + shutterPadAng;
+      if (angCorner < 0.90) tanCorner = Math.tan(angCorner);
+    } else if (chartId === 4) {
+      let uC = (0.5 * W - cx) / Math.max(1, Rpx), vC = (0.5 * H - cyUp) / Math.max(1, Rpx);
+      let r2 = uC * uC + vC * vC;
+      if (r2 > 0.99) { const k = Math.sqrt(0.99 / r2); uC *= k; vC *= k; r2 = 0.99; }
+      const s = 2 * Math.sqrt(Math.max(0, 1 - r2));
+      pCenterSc = [s * uC, s * vC, 1 - 2 * r2];
+      localScaleCss = 0.5 * Rpx;
+      const uHalf = (0.5 * Math.hypot(W, H)) / Math.max(1, Rpx);
+      if (uHalf < 1) {
+        const angCorner = 2 * Math.asin(Math.min(1, uHalf * Math.SQRT1_2)) + shutterPadAng;
+        if (angCorner < 0.90) tanCorner = Math.tan(angCorner);
+      }
     } else {
       const uC = (0.5 * W - cx) / Math.max(1, G.S) - G.ox;
       const vC = (0.5 * H - cyUp) / Math.max(1, G.S) - G.oy;
@@ -2702,7 +2788,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
       };
     }
 
-    // Stereographic (chartId === 1) & Peirce Quincuncial (chartId === 2) — lazily compile chart shaders on first use
+    // Stereographic (chartId === 1), Peirce Quincuncial (chartId === 2), Projective disc (chartId === 3), & Equal-area disc (chartId === 4) — lazily compile chart shaders on first use
     const lut = chartId === 2 ? ensurePeirceLut() : null;
     if (!ensureChartProgs(cubeTex, W, H, wPx, hPx, cx, cyUp, G.S)) return null;
 
@@ -2713,6 +2799,10 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.bindVertexArray(emptyVao);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, wPx, hPx);
+    if (chartId === 3 || chartId === 4) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
 
     let taps = 0;
     if (wantChartBlur) {
@@ -2723,9 +2813,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
       const oz = omega ? omega.wz * effTentT : 0;
       const px = peirceVel ? peirceVel[0] * effTentT : 0;
       const py = peirceVel ? peirceVel[1] * effTentT : 0;
-      drawChartQuad(chartBlurP, cubeTex, lut ? lut.tex : null, lut ? lut.useLut() : 0, chartId, viewTMat, cx, cyUp, G.S, G.ox, G.oy, W, H, wPx, hPx, dpr, taps, [ox, oy, oz], [px, py], blurTurn);
+      drawChartQuad(chartBlurP, cubeTex, lut ? lut.tex : null, lut ? lut.useLut() : 0, chartId, viewTMat, cx, cyUp, G.S, G.ox, G.oy, W, H, wPx, hPx, dpr, taps, [ox, oy, oz], [px, py], blurTurn, rimColLin);
     } else {
-      drawChartQuad(chartRestP, cubeTex, lut ? lut.tex : null, lut ? lut.useLut() : 0, chartId, viewTMat, cx, cyUp, G.S, G.ox, G.oy, W, H, wPx, hPx, dpr, 0, null, null, 0);
+      drawChartQuad(chartRestP, cubeTex, lut ? lut.tex : null, lut ? lut.useLut() : 0, chartId, viewTMat, cx, cyUp, G.S, G.ox, G.oy, W, H, wPx, hPx, dpr, 0, null, null, 0, rimColLin);
     }
     gl.bindVertexArray(null);
     return {

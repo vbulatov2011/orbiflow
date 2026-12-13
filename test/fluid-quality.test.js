@@ -164,3 +164,31 @@ test('wantAdaptiveDyeRes upgrades phone geodesics (dyeOnly) to 512 without raisi
   assert.equal(wantAdaptiveDyeRes({ kind: 'E' }, 'plane', 1, { isPhone: true, dyeOnly: true }), 512);
   assert.equal(wantAdaptiveDyeRes({ kind: 'H', domHalf: [0.5, 0.5] }, 'uhp', 1, { isPhone: false, dyeOnly: true }), 512);
 });
+
+test('computeSphereChildPlan handles projdisc (chartId 3) and lambert (chartId 4) with 0.5*Rpx originScale and monotonic zoom framing', async () => {
+  const { SPHERE_CHARTS } = await import('../src/sphere-chart.js');
+  const makeGs = (chartId, W, H, zoom) => {
+    const Rpx = Math.max(10, (0.94 * Math.min(W, H)) / 2) * zoom;
+    return { chart: chartId === 3 ? 'projdisc' : 'lambert', chartId, W, H, cx: W / 2, cy: H / 2, Rpx, S: Rpx, originScale: 0.5 * Rpx, ox: 0, oy: 0 };
+  };
+  for (const chartId of [3, 4]) {
+    const name = chartId === 3 ? 'projdisc' : 'lambert';
+    const z2 = computeSphereChildPlan(name, { W: 800, H: 800, zoom: 2, Gs: makeGs(chartId, 800, 800, 2) });
+    const z4 = computeSphereChildPlan(name, { W: 800, H: 800, zoom: 4, Gs: makeGs(chartId, 800, 800, 4) });
+    const z8 = computeSphereChildPlan(name, { W: 800, H: 800, zoom: 8, Gs: makeGs(chartId, 800, 800, 8) });
+    assert.ok(Math.abs(z4.originScale - 0.5 * z4.Gs.Rpx) < 1e-9, `${name} originScale is 0.5 * Rpx`);
+    assert.ok(z2.wantHalfR > z4.wantHalfR && z4.wantHalfR > z8.wantHalfR, `${name} wantHalfR shrinks monotonically with zoom`);
+    if (chartId === 4) {
+      const uMax4 = Math.min(0.95, (0.52 * 800) / z4.Gs.Rpx);
+      assert.ok(Math.abs(z4.wantHalfR - uMax4 / Math.sqrt(1 - uMax4 * uMax4)) < 1e-9, 'lambert child halfR converts disc radius via u/sqrt(1-u^2)');
+    }
+  }
+  if (SPHERE_CHARTS.includes('projdisc') && SPHERE_CHARTS.includes('lambert')) {
+    const sDom = { kind: 'S' };
+    for (const chart of ['projdisc', 'lambert']) {
+      const res = computeViewportPptGrid(sDom, chart, { W: 640, H: 640, dyeRes: 512 });
+      assert.ok(Number.isFinite(res.centerPpt) && res.centerPpt > 0, `${chart} centerPpt finite > 0`);
+      assert.ok(res.worstPpt >= res.centerPpt - 1e-9 && res.samples.length >= 9, `${chart} samples unit disc`);
+    }
+  }
+});

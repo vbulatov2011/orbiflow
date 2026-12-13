@@ -273,6 +273,34 @@ void main() {
     vec2 uv = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
     float r2 = dot(uv, uv);
     pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
+  } else if (uSphereChart == 3) {
+    float distRim = length(pos - uCenter) - uRpx;
+    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+    if (rimCov <= 0.002) discard;
+    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
+    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uvDisk, uvDisk);
+    if (r2 >= 1.0) {
+      uvDisk *= inversesqrt(r2) * 0.9999;
+      r2 = dot(uvDisk, uvDisk);
+    }
+    pScreen = vec3(2.0 * uvDisk, 1.0 - r2) / (1.0 + r2);
+    globeShade = 1.0;
+  } else if (uSphereChart == 4) {
+    float distRim = length(pos - uCenter) - uRpx;
+    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+    if (rimCov <= 0.002) discard;
+    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
+    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uvDisk, uvDisk);
+    if (r2 >= 1.0) {
+      uvDisk *= inversesqrt(r2) * 0.9999;
+      r2 = dot(uvDisk, uvDisk);
+    }
+    pScreen = vec3(2.0 * sqrt(max(0.0, 1.0 - r2)) * uvDisk, 1.0 - 2.0 * r2);
+    globeShade = 1.0;
   } else {
     vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
     pScreen = peirceToS2(baseZ - uPeircePan);

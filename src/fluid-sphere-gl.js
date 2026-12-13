@@ -1498,7 +1498,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const prepMainOut = () => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
         gl.viewport(0, 0, wPx, hPx);
-        if (Gs.chartId === 0 && !outFbo) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+        if ((Gs.chartId === 0 || Gs.chartId === 3 || Gs.chartId === 4) && !outFbo) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       };
       // 2-pass SO(3) shutter on Globe/Stereo (and Peirce rotation when peircePan is stationary):
       // the even average of the dye along the step, from the view of the frame before to this one (30..90 moments)
@@ -1513,7 +1513,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         const sx = Rrel[7] - Rrel[5], sy = Rrel[2] - Rrel[6], sz = Rrel[3] - Rrel[1];
         const sLen = Math.hypot(sx, sy, sz);
         const th = Math.atan2(0.5 * sLen, cosTh);
-        const spScale = Gs.chartId === 0 ? Rpx : Gs.S;
+        const spScale = Gs.chartId === 0 ? Rpx : (Gs.chartId === 3 || Gs.chartId === 4 ? (Gs.originScale || 0.5 * Rpx) : Gs.S);
         travelPx = th * spScale * tentT;
         if (Gs.chartId === 2) {
           const bp = before.peircePan || [Gs.ox, Gs.oy];
@@ -1523,9 +1523,9 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           peircePanDelta = Math.hypot(dux, duy) * Gs.S * tentT;
           peirceTravelPx = travelPx + peircePanDelta;
         }
-        const canTentChart = Gs.chartId === 0 || Gs.chartId === 1 || (Gs.chartId === 2 && peircePanDelta < 0.25);
+        const canTentChart = Gs.chartId === 0 || Gs.chartId === 1 || Gs.chartId === 3 || Gs.chartId === 4 || (Gs.chartId === 2 && peircePanDelta < 0.25);
         const plan = canTentChart ? chooseSphereFluidTentPlan(travelPx, isPhone || tier >= 1) : null;
-        const rMax = Gs.chartId === 0 ? 1.35 : (Gs.chartId === 2 ? 2.5 : 2.0);
+        const rMax = (Gs.chartId === 0 || Gs.chartId === 3) ? 1.35 : ((Gs.chartId === 2 || Gs.chartId === 4) ? 2.5 : 2.0);
         const tmpSide = isPhone ? 512 : 1024;
         if (plan && sLen > 1e-6 && ensureTentResources(tmpSide)) {
           const ux = sx / sLen, uy = sy / sLen, uz = sz / sLen;

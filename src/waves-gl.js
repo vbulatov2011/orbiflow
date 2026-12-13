@@ -376,6 +376,33 @@ void main() {
     float r2 = dot(uv, uv);
     pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
     upp = 2.0 / (uSphereScale * uDpr * (1.0 + r2));
+  } else if (uSphereChart == 3) {
+    float distRim = length(pos - uCenter) - uRpx;
+    cov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+    if (cov <= 0.002) discard;
+    soft = smoothstep(0.0, 2.0, -distRim * uDpr);
+    vec2 uv = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uv, uv);
+    if (r2 >= 1.0) {
+      uv *= inversesqrt(r2) * 0.9999;
+      r2 = dot(uv, uv);
+    }
+    pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
+    upp = 2.0 / (uRpx * uDpr * (1.0 + r2));
+  } else if (uSphereChart == 4) {
+    float distRim = length(pos - uCenter) - uRpx;
+    cov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+    if (cov <= 0.002) discard;
+    soft = smoothstep(0.0, 2.0, -distRim * uDpr);
+    vec2 uv = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uv, uv);
+    if (r2 >= 1.0) {
+      uv *= inversesqrt(r2) * 0.9999;
+      r2 = dot(uv, uv);
+    }
+    float s = sqrt(max(0.0, 1.0 - r2));
+    pScreen = vec3(2.0 * s * uv, 1.0 - 2.0 * r2);
+    upp = 2.0 / (uRpx * uDpr * max(0.08, s));
   } else {
     vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
     pScreen = peirceToS2(baseZ - uPeircePan);
@@ -572,6 +599,16 @@ void main() {
     vec2 uv = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
     float r2 = dot(uv, uv);
     pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
+  } else if (uSphereChart == 3) {
+    vec2 uv = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uv, uv);
+    if (r2 >= 1.0) { uv *= inversesqrt(r2) * 0.9999; r2 = dot(uv, uv); }
+    pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
+  } else if (uSphereChart == 4) {
+    vec2 uv = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uv, uv);
+    if (r2 >= 1.0) { uv *= inversesqrt(r2) * 0.9999; r2 = dot(uv, uv); }
+    pScreen = vec3(2.0 * sqrt(max(0.0, 1.0 - r2)) * uv, 1.0 - 2.0 * r2);
   } else {
     baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
     pScreen = peirceToS2(baseZ - uPeircePan);
@@ -594,6 +631,15 @@ void main() {
       if (denom <= 0.01) ok = 0.0;
       vec2 uv = ps.xy / max(0.01, denom);
       posAt = uCenter + vec2(uv.x, -uv.y) * uSphereScale;
+    } else if (uSphereChart == 3) {
+      vec3 pa = ps.z < 0.0 ? -ps : ps;
+      vec2 uv = pa.xy / max(1e-4, 1.0 + pa.z);
+      posAt = uCenter + vec2(uv.x, -uv.y) * uRpx;
+    } else if (uSphereChart == 4) {
+      if (ps.z <= -0.995) ok = 0.0;
+      float den = sqrt(max(1e-4, 2.0 * (1.0 + ps.z)));
+      vec2 uv = ps.xy / den;
+      posAt = uCenter + vec2(uv.x, -uv.y) * uRpx;
     } else {
       // Invert small 1-frame rotation + peircePan shift near baseZ
       float eps = 0.002;
@@ -1038,7 +1084,7 @@ export function createWavesGL(overlayCanvas) {
           const tr = V[0] * Vb[0] + V[1] * Vb[1] + V[2] * Vb[2] + V[3] * Vb[3] + V[4] * Vb[4] + V[5] * Vb[5] + V[6] * Vb[6] + V[7] * Vb[7] + V[8] * Vb[8];
           const ang = Math.acos(Math.max(-1, Math.min(1, 0.5 * (tr - 1))));
           const panPx = Math.hypot(Gs.ox - prevPan[0], Gs.oy - prevPan[1]) * Gs.S;
-          travelPx = Math.max(ang * (Gs.chartId === 0 ? Gs.Rpx : Gs.S), panPx) * tentT;
+          travelPx = Math.max(ang * (Gs.chartId === 0 ? Gs.Rpx : (Gs.chartId === 3 || Gs.chartId === 4 ? 0.5 * Gs.Rpx : Gs.S)), panPx) * tentT;
         }
 
         const effTravel = Math.max(travelPx, (shut.taps || 0) * 2.0);

@@ -262,3 +262,13 @@ test('Peirce chart Play pan preserves finite S^2 mapping and conformal scale acr
     }
   }
 });
+
+test('sphere-gl: SPHERE_CHART_REST_FS, SPHERE_CHART_BLUR_FS, and render() support projdisc (3) and lambert (4)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('uniform vec3 uRimColLin;'), 'chart shaders declare uRimColLin');
+  assert.ok(src.includes('sampleProjDiscAt(') && src.includes('sampleLambertAt('), 'SPHERE_CHART_REST_FS defines RGSSAA samplers for projdisc & lambert');
+  assert.ok(src.includes('uSphereChart == 3 || uSphereChart == 4'), 'chart shaders handle chartId 3 and 4 with AA rimCov/rimLine');
+  assert.ok(src.includes('else if (chartId === 3)') && src.includes('else if (chartId === 4)'), 'render() explicitly handles chartId 3 and 4 without falling through to Peirce');
+  assert.ok(src.includes('if (chartId === 3 || chartId === 4) {\n      gl.clearColor(0, 0, 0, 0);'), 'render() clears transparent before drawChartQuad for disc charts 3 and 4');
+});

@@ -476,4 +476,7 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
   assert.doesNotMatch(gl, /mul3\(inv3\(P, scratchA\), Q, scratchB\)/, 'no tap takes what is still to come');
   assert.ok(gl.includes('stageProgramSpec') && gl.includes('shutPool') && gl.includes('shutTmpPool'), 'prewarms blur shaders and pools FBOs');
   assert.ok(gl.includes('blurInfo:') && gl.includes('shutTaps:') && gl.includes('fboPasses:') && gl.includes('compiles:'), 'reports shutter and compile telemetry');
+  assert.ok((gl.match(/uSphereChart == 3/g) || []).length >= 3 && (gl.match(/uSphereChart == 4/g) || []).length >= 3, 'waves-gl FS_S and BLUR_S handle projdisc (3) and lambert (4)');
+  assert.ok(gl.includes('vec3 pa = ps.z < 0.0 ? -ps : ps;'), 'waves-gl BLUR_S uses antipodal wrap for projective disc');
+  assert.ok(gl.includes('Gs.chartId === 3 || Gs.chartId === 4 ? 0.5 * Gs.Rpx : Gs.S'), 'waves-gl travelPx uses 0.5 * Rpx origin scale for projdisc & lambert');
 });

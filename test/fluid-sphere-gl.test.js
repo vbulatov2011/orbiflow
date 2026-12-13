@@ -1206,3 +1206,27 @@ test('Goal 1 & 3: FBO pooling reuses across domain switches, defers 222 simPool 
   deskSolver.destroy();
   assert.ok(stats.deletedTextures > 0, 'destroy cleans up pooled textures');
 });
+
+test('fluid-sphere shaders, zoom composite, and fluid-sphere-gl support projdisc (3) and lambert (4)', async () => {
+  const { SPHERE_ZOOM_SHADERS } = await import('../src/fluid-sphere-zoom-gl.js');
+  const { readFileSync } = await import('node:fs');
+  const glSrc = readFileSync(new URL('../src/fluid-sphere-gl.js', import.meta.url), 'utf8');
+  const disp = stripComments(SPHERE_FLUID_SHADERS.DISPLAY_FS);
+  const tent2 = stripComments(TENT_PASS2_FS);
+  const zoomComp = stripComments(SPHERE_ZOOM_SHADERS.SPHERE_ZOOM_COMPOSITE_FS);
+
+  checkBalancedDelimiters(SPHERE_FLUID_SHADERS.DISPLAY_FS, 'DISPLAY_FS');
+  checkBalancedDelimiters(TENT_PASS2_FS, 'TENT_PASS2_FS');
+  checkBalancedDelimiters(SPHERE_ZOOM_SHADERS.SPHERE_ZOOM_COMPOSITE_FS, 'SPHERE_ZOOM_COMPOSITE_FS');
+
+  assert.ok(disp.includes('if (uSphereChart != 2)'), 'DISPLAY_FS runs exact spherical slerp shutter for all non-Peirce charts (0, 1, 3, 4)');
+  for (const [name, src] of [['DISPLAY_FS', disp], ['TENT_PASS2_FS', tent2], ['SPHERE_ZOOM_COMPOSITE_FS', zoomComp]]) {
+    assert.ok(src.includes('uSphereChart == 3'), `${name} handles projdisc (chartId 3)`);
+    assert.ok(src.includes('uSphereChart == 4'), `${name} handles lambert (chartId 4)`);
+    assert.ok(src.includes('globeShade = 1.0;'), `${name} keeps flat unlit shading for projdisc/lambert`);
+  }
+
+  assert.ok(glSrc.includes('(Gs.chartId === 0 || Gs.chartId === 3 || Gs.chartId === 4) && !outFbo'), 'fluid-sphere-gl clears FBO for disc charts 0, 3, 4');
+  assert.ok(glSrc.includes('Gs.chartId === 0 || Gs.chartId === 1 || Gs.chartId === 3 || Gs.chartId === 4'), 'canTentChart includes projdisc (3) and lambert (4)');
+  assert.ok(glSrc.includes('(Gs.chartId === 0 || Gs.chartId === 3) ? 1.35 : ((Gs.chartId === 2 || Gs.chartId === 4) ? 2.5 : 2.0)'), 'rMax uses 1.35 for globe/projdisc and 2.5 for peirce/lambert');
+});
