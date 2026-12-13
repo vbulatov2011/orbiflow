@@ -34,6 +34,8 @@ import {
   clamp01, smooth, frameOf, PRINT_SIZE, UNFOLD_WIDTHS, CREASE_GONE, EYE_STEPS,
   initHypScene, pushBaseEdges, smoothEyeWay, evalEyeFrame,
 } from './unfold-handle.js';
+// (3 x 3 matrices, flat and row-major: the product and the determinant are the same sums whatever the geometry)
+import { mul as mul3, det as det3 } from './hyp.js';
 
 /**
  * orderMost: the highest order of a point. plump: the pillow's height in inradii of T (fold.js PLUMP). seconds: the
@@ -57,18 +59,12 @@ const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 const angle = (a, b) => { const c = cross(a, b); return Math.atan2(Math.hypot(c[0], c[1], c[2]), dot(a, b)); };
 const mix = (a, b, t) => unit([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])]);
 const ident3 = () => [1, 0, 0, 0, 1, 0, 0, 0, 1];
-function mul3(A, B) {
-  const o = new Array(9);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j];
-  return o;
-}
 function app3(A, p, out = [0, 0, 0]) {
   const x = p[0], y = p[1], z = p[2];
   out[0] = A[0] * x + A[1] * y + A[2] * z; out[1] = A[3] * x + A[4] * y + A[5] * z; out[2] = A[6] * x + A[7] * y + A[8] * z;
   return out;
 }
 const tr3 = (A) => [A[0], A[3], A[6], A[1], A[4], A[7], A[2], A[5], A[8]];
-const det3 = (A) => A[0] * (A[4] * A[8] - A[5] * A[7]) - A[1] * (A[3] * A[8] - A[5] * A[6]) + A[2] * (A[3] * A[7] - A[4] * A[6]);
 /** The reflection in the great circle with the unit normal n. */
 const refl3 = (n) => [1 - 2 * n[0] * n[0], -2 * n[0] * n[1], -2 * n[0] * n[2], -2 * n[1] * n[0], 1 - 2 * n[1] * n[1], -2 * n[1] * n[2], -2 * n[2] * n[0], -2 * n[2] * n[1], 1 - 2 * n[2] * n[2]];
 /** The turn by t about the unit axis a, right-handed. */
