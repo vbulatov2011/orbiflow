@@ -9078,3 +9078,71 @@ than the one before. The whole run is the entry above's.
 
 **Waiting for his look** on the iPad in Chrome: [his `∗2222` zoomed all the way out, with infinity in the middle](https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&chart=riemann&print=clocks&marks=0&tc=c2.1.0.0.0&ball=0.9985_0.02_0.03_0.04&z=0.35).
 It was black before. Pinch out and in from there.
+
+## Sun 13 Dec 2026, 09:05, typed in a session: which prints and which views to add next, from the literature and from Conway
+
+> help me brainstorm what other layers (jets/pebbles/etc) and views (stereographic) I should add. In particular, I'm interested in things that occurred before in literature and especially Conway's work
+
+**The class.** The page's two lists that grow: the prints (eight in the menu: Jets, Voronoi, Scrolls, Commas, Weave,
+Pebbles, Ripples, Clocks) and the charts (three hyperbolic, five on the sphere, five flat, by subtype), with the
+Surface's figure as a view of its own. Nothing is asked to be built. A candidate that is built is held to "When you
+add something" in `DESIGN_PRINCIPLES.md`: listed on every surface or gray with a reason, so each candidate below
+says where it stands.
+
+**Given.** A list in the session, each candidate with what one would see and where it occurred before. By name:
+
+- *Prints, from Conway.* **Topograph**: on a cusped surface the tree between the cusps' regions, each with its
+  number, and Play's geodesic as the river (Conway, *The Sensual (Quadratic) Form*, 1997; Hatcher, *Topology of
+  Numbers*, 2022; Series 1985), with Ford's circles and Conway's rational tangles (1970) in them on `23∞`.
+  **Footprints**: left and right feet for the commas, landing in the order a timing of Time + Color gives, after
+  Conway's names for the seven friezes (hop, step, jump, sidle and the three that spin) and the gaits of Collins
+  and Stewart (1993). **Orbit**: a point he drags, its copies and the tiling they make (Wythoff 1918; *The
+  Symmetries of Things*, chapters 19 to 21; Weeks's KaleidoTile; Dirichlet's cell where there is no mirror).
+  **Tile**: the surface's piece with edges he bends, an edge and the edge it is zipped to bending together (Heesch
+  and Kienzle 1963; the Conway criterion; *The Symmetries of Things*, chapter 15; Delaney–Dress symbols, Huson
+  1993; Kaplan and Salesin 2000). **Drum**: the surface's standing waves and a struck wave that comes round it
+  (Kac 1966; Buser, Conway, Doyle and Semmler 1994; Gordon, Webb and Wolpert 1992).
+- *Prints, from the wider literature.* **Stars**: Islamic star patterns by polygons in contact, in the three
+  geometries (Kaplan and Salesin, "Islamic star patterns in absolute geometry", 2004). **Curves**: a simple closed
+  curve dialled by whole numbers at each cut, with its length, and a lamination between the fractions (Dehn;
+  Thurston; Penner and Harer 1992). **Gaps**: the rays from a cusp, a cone point or a cuff, coloured by the pair of
+  pants they fall into, whose widths sum to one number wherever the sliders stand (McShane 1998; Mirzakhani 2007;
+  Tan, Wong and Zhang 2006). **Phase**: a function on the surface shown by hue: Klein's j, Schwarz's triangle
+  functions, Weierstrass's ℘, the Hauptmoduln of Conway and Norton (Farris, *Creating Symmetry*, 2015). **Photo**:
+  a picture or the camera in the piece (Kali; KaleidoPaint; iOrnament). **Turing**: spots and stripes of a
+  reaction and diffusion (Turing 1952; Chossat, Faye and Faugeras 2011). **Cayley graph**: the copies of a point
+  joined by an arrow for each generator (Dehn 1910; Coxeter and Moser; Magnus 1974). **River**: one geodesic, the
+  tiles it crosses and its word; among mirrors a billiard (Artin 1924; Series 1985).
+- *Views of the hyperbolic plane.* **Band** (the conformal strip along Play's geodesic: Bulatov's presentation;
+  HyperRogue). **Ring**, the band rolled up, with the disc about a cusp and the power map about a cone point.
+  **Dome**, the hemisphere in 3D whose shadows are the three charts the page has (Cannon, Floyd, Kenyon and Parry
+  1997), and one slider for the eye's place (Klein at 0, Poincaré at 1, Gans at infinity; on the sphere gnomonic,
+  stereographic, the globe). **Equal-area** and **equidistant** discs. **Conformal square**, or the screen's own
+  rectangle (Fong, Bridges 2016; the functions of the Peirce chart). **Both sides**: the disc with its mirror image
+  outside, joined through the funnels (*Indra's Pearls*, 2002).
+- *Views of the sphere and of the flat surfaces.* **Gnomonic**, and the pattern on its solid and as a net.
+  **Mercator strip** for the seven families about an axis, and for a frieze the globe with n copies round it: the
+  seven friezes are those seven families at n = ∞ (*The Symmetries of Things*, chapter 5). **Lee's tetrahedron**,
+  **Guyou** and **Adams** beside Peirce (Lee 1976). **Exp** for wallpapers: one translation a turn, the other a
+  zoom (de Smit and Lenstra 2003).
+- *The Surface, and one pane.* **The true body**: `2222` as a tetrahedron (Alexandrov), `nn` as a spindle, a cusp
+  as Beltrami's pseudosphere and a cone point and a cuff as Minding's other two figures of revolution; `∗246` and
+  its subgroups on Schwarz's P and D and on the gyroid (Sadoc and Charvolin 1989; Robins, Ramsden and Hyde 2004).
+  **Space-time**: time as height, so that a timing is a screw at a cone point and a glide at a mirror (the
+  fibrifold notation of Conway, Delgado-Friedrichs, Huson and Thurston, 2001). **Map of shapes**: where the sliders
+  stand among all shapes; for `o` and `2222` that is the half-plane tiled by `23∞`, with Conway's well.
+
+Recommended first: the Band, the Topograph, the Stars, the Drum and the Footprints.
+
+**Not built.** Nothing: no code of the page was changed.
+
+**Not tried.** What each would cost was read off the code and not measured (that a picture in the piece is cheap
+because the fluid already folds a point into its piece; that the Drum can use the fluid's own solver). Read on the
+web that morning: the chapter list of *The Symmetries of Things* (the publisher's; its chapter 12 was missing, so
+the chapters on colourings are not cited by number here), HyperRogue's page of models, Fong's paper, the family of Peirce's
+chart, and the topograph's terms. Every other citation is from memory and is to be checked before it stands on a
+card.
+
+**His to decide.** Which of them to build, and in what order. Geodesics left the page on Fri 11 Dec (*"looks kind
+of weird"*): the River is one line and its tiles, not travellers from every feature, and is his to refuse on the
+same ground.
