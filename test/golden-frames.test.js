@@ -570,7 +570,9 @@ test('the command compares two folders: the table in the order the cells were as
   const same = command('--compare', A, folder('same', whole()));
   assert.equal(same.code, 0, same.err);
   assert.deepEqual(same.out.split('\n').filter((l) => /^(same|DIFF)/.test(l)).map((l) => l.split(/\s+/)[1]), ids.map((c) => c.id));
-  assert.match(same.out, /^before: .*before  \(build abc1234, desktop on laptop\)\nafter:  .*same  \(build abc1234, desktop on laptop\)\n/);
+  // (a record that does not say how its 2D canvases were drawn was made before the tool drew them in software)
+  assert.match(same.out, /^before: .*before  \(build abc1234, desktop on laptop, 2D canvases by the card\)\nafter:  .*same  \(build abc1234, desktop on laptop, 2D canvases by the card\)\n/);
+  assert.doesNotMatch(same.out, /NOT MADE ALIKE/);
   assert.match(same.last, /^3 cells, 36 frames; no frame differs by more than 0 in CIELAB; every frame has the same pixels\. The same\.$/);
   // with no list of its own a folder's cells come by their names
   const byName = command('--compare', A, folder('unlisted', whole(), { listed: false }));
@@ -604,6 +606,13 @@ test('the command compares two folders: the table in the order the cells were as
   assert.equal(command('--compare', A, folder('fewer', whole().slice(0, 2))).code, 1);
   const pad = command('--compare', A, folder('pad', whole(), { meta: { device: 'ipad-chrome', class: 'tablet' } }));
   assert.match(pad.out, /^NOT MADE ALIKE: device laptop \/ ipad-chrome; class desktop \/ tablet\./m);
+  // records whose 2D canvases were drawn in software are not made like those the card drew, nor like the old ones
+  const soft = folder('soft', whole(), { meta: { raster2d: 'software' } });
+  const drawn = command('--compare', A, soft);
+  assert.match(drawn.out, /^after:  .*soft  \(build abc1234, desktop on laptop, 2D canvases in software\)$/m);
+  assert.match(drawn.out, /^NOT MADE ALIKE: 2D canvases card \/ software\./m);
+  assert.doesNotMatch(command('--compare', soft, folder('soft-too', whole(), { meta: { raster2d: 'software' } })).out, /NOT MADE ALIKE/);
+  assert.match(command('--compare', soft, folder('card', whole(), { meta: { raster2d: 'card' } })).out, /^NOT MADE ALIKE: 2D canvases software \/ card\./m);
 
   // what cannot run: 2, with the reason
   for (const [args, why] of [
@@ -628,5 +637,8 @@ test('the command compares two folders: the table in the order the cells were as
   const help = command('--help');
   assert.equal(help.code, 0);
   assert.match(help.out, /^golden-frames\.mjs — a refactor is proven by its frames/);
-  for (const flag of ['--against', '--record', '--compare', '--list', '--sample', '--full', '--cells', '--class', '--device', '--html', '--jobs', '--tol', '--no-facts', '--keep', '--keep-frames', '--no-stills', '--without', '--raw', '--out']) assert.ok(help.out.includes(flag), `the help tells of ${flag}`);
+  for (const flag of ['--against', '--record', '--compare', '--list', '--sample', '--full', '--cells', '--class', '--device', '--html', '--jobs', '--tol', '--no-facts', '--keep', '--keep-frames', '--no-stills', '--without', '--raw', '--out', '--card-2d']) assert.ok(help.out.includes(flag), `the help tells of ${flag}`);
+  // and it says what the page's 2D canvases are in a record: the browser's software drawing, not a device's card
+  assert.match(help.out, /--disable-accelerated-2d-canvas/);
+  assert.match(help.out, /not what a device's card draws; WebGL[\s\S]*?is the card's, untouched/);
 });

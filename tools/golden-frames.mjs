@@ -42,6 +42,18 @@
 //                        workers (their answers are waited for), frame (the browser's own frame after each of the
 //                        clock's). --raw: all four, the page as tools/lib/frames.mjs alone leaves it. Two such
 //                        records of one build differ (tools/lib/golden.mjs, goldenOwn)
+//   --card-2d            the page's 2D canvases drawn by the graphics card, as Chrome draws them by itself, and not in
+//                        software (below). Two records of one build then differ on a busy machine
+//
+// The page's 2D canvases are drawn in software (Chrome is launched with --disable-accelerated-2d-canvas): the Scrolls,
+// the Clocks, the 2D painter's Weave and Voronoi, the sphere's dashed mirrors, every key and overlay. So a record's 2D
+// canvases are the browser's software drawing of them, not what a device's card draws; WebGL (the Jets, the painters
+// of the card, the fluid) is the card's, untouched. Why: on a busy card Chrome's drawing of a path came out a fraction
+// of a pixel elsewhere in some runs (the review of Sun 13 Dec 2026, M1; on the M5 at a load of 120 to 210, the 91
+// cells at rest of the phone's class recorded four times: 3 or 4 cells differed between two records of one build
+// with the card drawing, 0 in software; and a lane's proof had named a cell the change had not touched). The two
+// drawings give other pixels (91 of those 91 cells): a record says which it was made with, and records of the two
+// are not made alike. Every record made before that day is of the card's drawing.
 //
 // Exit 0: the same (or recorded). 1: a cell differs, is in one record only, or could not be played. 2: it could not run.
 //
@@ -84,8 +96,9 @@ const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here
 const CHUNK = 40;                    // frames asked of the page at once
 const CELL_MS = 240000;              // a cell that takes longer than this has hung
 const ARGS = ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars'];   // (as tools/check.mjs launches it)
+const SOFT_2D = '--disable-accelerated-2d-canvas';                                                                // (the head: 2D canvases in software)
 
-const opt = { mode: '', dir: '', a: '', b: '', rev: '', set: 'sample', cells: [], device: '', klass: '', html: '', jobs: 4, tol: GOLD.DEFAULT_TOL, facts: true, keep: 0, keepFrames: [], out: '', not: [], stills: true };
+const opt = { mode: '', dir: '', a: '', b: '', rev: '', set: 'sample', cells: [], device: '', klass: '', html: '', jobs: 4, tol: GOLD.DEFAULT_TOL, facts: true, keep: 0, keepFrames: [], out: '', not: [], stills: true, card2d: false };
 const usage = () => { const l = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n'); return l.slice(1, l.findIndex((s, i) => i && !s.startsWith('//'))).map((s) => s.replace(/^\/\/ ?/, '')).join('\n'); };
 const stop = (code, words) => { if (words) (code ? console.error : console.log)(words); process.exit(code); };
 {
@@ -107,6 +120,7 @@ const stop = (code, words) => { if (words) (code ? console.error : console.log)(
     else if (a === '--keep') opt.keep = Math.max(0, Math.floor(Number(next())) || 0);
     else if (a === '--keep-frames') opt.keepFrames = next().split(',').map(Number).filter((n) => Number.isInteger(n) && n >= 0);
     else if (a === '--no-stills') opt.stills = false;
+    else if (a === '--card-2d') opt.card2d = true;
     else if (a === '--out') opt.out = path.resolve(next());
     else if (a === '--raw') opt.not = [...GOLD.OWNED];
     else if (a === '--without') { opt.not = next().split(',').map((s) => s.trim()).filter(Boolean); const no = opt.not.find((w) => !GOLD.OWNED.includes(w)); if (no) stop(2, `--without takes ${GOLD.OWNED.join(', ')}: not ${no}`); }
@@ -122,10 +136,12 @@ function envOf() {
   let device;
   try { device = pick(opt.device || GOLD.CLASSES[opt.klass || 'desktop'].device)[0]; } catch (e) { stop(2, e.message); }
   const klass = opt.klass || GOLD.classOf(device), c = GOLD.CLASSES[klass];
-  return { device, klass, card: c.card, vendor: c.vendor, gpu: c.gpu, not: opt.not };
+  return { device, klass, card: c.card, vendor: c.vendor, gpu: c.gpu, not: opt.not, raster2d: opt.card2d ? 'card' : 'software' };
 }
 
 const secs = (ms) => (ms / 1000).toFixed(1);
+/** What a log says of how the page's 2D canvases were drawn (the head). */
+const RASTER_SAID = { software: '2D canvases drawn in software, not by a card (WebGL by the card)', card: '2D canvases drawn by the card (--card-2d: two records of one build may differ on a busy machine)' };
 
 /** A built page on an address of this machine, and browsers to play it in: `run` gives each item to one of `jobs` browsers. */
 async function openLab(html, jobs) {
@@ -137,7 +153,7 @@ async function openLab(html, jobs) {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { chromium } = await loadPlaywright(), browsers = [];
-  const launch = () => chromium.launch({ executablePath: resolveChromeBin(), headless: true, args: ARGS });
+  const launch = () => chromium.launch({ executablePath: resolveChromeBin(), headless: true, args: opt.card2d ? ARGS : [...ARGS, SOFT_2D] });
   return {
     base: `http://127.0.0.1:${server.address().port}/index.html`,
     async run(items, work) {
@@ -228,7 +244,7 @@ async function playCell(browser, base, cell, env, stillsAt = []) {
     const meta = {
       tool: 'golden-frames', build: up.build, buildAt: up.buildAt, mark: up.mark, device: env.device.id, class: env.klass, gpuAsked: env.gpu, gpuSaid: view.gpuClass,
       viewport: [up.vw, up.vh], dpr: up.dpr, touch: !!env.device.touch, card: view.card, cardOwn: view.cardOwn, browser: browser.version(), on: `${os.platform()} ${os.arch()}`,
-      clock: env.not.length ? `not owned: ${env.not.join(', ')}` : 'owned', at: new Date().toISOString(),
+      clock: env.not.length ? `not owned: ${env.not.join(', ')}` : 'owned', raster2d: env.raster2d, at: new Date().toISOString(),
     };
     delete view.said;
     const record = GOLD.recordOf({ cell, meta, view, played, notes, errors: errors.slice(), took: +secs(Date.now() - t0) });
@@ -283,7 +299,7 @@ async function recordInto(lab, dir, cells, env, { clear = false, say = console.l
     return false;
   });
   const failed = done.filter((d) => !d.ok).length;
-  const index = { golden: GOLD.RECORD_VERSION, what: 'the cells of one record', build, device: env.device.id, class: env.klass, set: opt.set, jobs: opt.jobs, took: +secs(Date.now() - t0), cells: done };
+  const index = { golden: GOLD.RECORD_VERSION, what: 'the cells of one record', build, device: env.device.id, class: env.klass, raster2d: env.raster2d, set: opt.set, jobs: opt.jobs, took: +secs(Date.now() - t0), cells: done };
   fs.writeFileSync(path.join(dir, '_record.json'), `${JSON.stringify(index, null, 1)}\n`);
   return { done, failed, took: index.took, build: index.build };
 }
@@ -299,9 +315,10 @@ function compareDirs(a, b) {
     if (fresh.length) { r.bad = true; r.notes.push(`the page logged an error it had not: ${fresh[0].slice(0, 140)}`); }
     if (r.factsNot && r.factsNot.length) r.notes.push(`not compared: ${r.factsNot.join(', ')}`);
   }
-  const one = (m) => { const r = [...m.values()][0].meta; return { build: r.build, device: r.device, class: r.class, browser: r.browser, on: r.on, card: r.cardOwn, clock: r.clock }; };
-  const A = one(before), B = one(after), unlike = ['device', 'class', 'browser', 'on', 'card', 'clock'].filter((k) => A[k] !== B[k]);
-  const head = [`before: ${a}  (build ${A.build || '?'}, ${A.class} on ${A.device})`, `after:  ${b}  (build ${B.build || '?'}, ${B.class} on ${B.device})`];
+  // (a record that does not say how its 2D canvases were drawn was made before the tool said: by the card)
+  const one = (m) => { const r = [...m.values()][0].meta; return { build: r.build, device: r.device, class: r.class, browser: r.browser, on: r.on, card: r.cardOwn, clock: r.clock, '2D canvases': r.raster2d || 'card' }; };
+  const A = one(before), B = one(after), unlike = ['device', 'class', 'browser', 'on', 'card', 'clock', '2D canvases'].filter((k) => A[k] !== B[k]);
+  const head = [`before: ${a}  (build ${A.build || '?'}, ${A.class} on ${A.device}, 2D canvases ${A['2D canvases'] === 'card' ? 'by the card' : 'in software'})`, `after:  ${b}  (build ${B.build || '?'}, ${B.class} on ${B.device}, 2D canvases ${B['2D canvases'] === 'card' ? 'by the card' : 'in software'})`];
   if (unlike.length) head.push(`NOT MADE ALIKE: ${unlike.map((k) => `${k} ${A[k]} / ${B[k]}`).join('; ')}. A record is its machine's and its browser's: what differs below may be theirs.`);
   const verdict = GOLD.verdictOf(rows, { tol: opt.tol, facts: opt.facts });
   return { rows, verdict, text: `${head.join('\n')}\n\n${GOLD.tableText(rows)}\n\n${verdict.text}` };
@@ -346,7 +363,7 @@ async function main() {
         console.log(`${cells.length} cells (${opt.set})${plan ? `; the page lists ${plan.prints.join(', ')}; ${plan.surfaces.map((s) => `${s.sig}: ${s.charts.join('/')}${s.sliders ? `, ${s.sliders} sliders` : ''}`).join('; ')}` : ''}`);
         return 0;
       }
-      console.log(`golden frames: ${cells.length} cells (${opt.set}) of ${path.relative(process.cwd(), html) || html}, ${env.klass} on ${env.device.id} (${env.device.viewport.width}×${env.device.viewport.height} at ${env.device.dpr}×), ${opt.jobs} browsers${env.not.length ? `, without ${env.not.join(', ')}` : ''}`);
+      console.log(`golden frames: ${cells.length} cells (${opt.set}) of ${path.relative(process.cwd(), html) || html}, ${env.klass} on ${env.device.id} (${env.device.viewport.width}×${env.device.viewport.height} at ${env.device.dpr}×), ${opt.jobs} browsers${env.not.length ? `, without ${env.not.join(', ')}` : ''}; ${RASTER_SAID[env.raster2d]}`);
       const r = await recordInto(lab, opt.dir, cells, env, { clear: opt.set !== 'cells' });
       if (plan) fs.writeFileSync(path.join(opt.dir, '_plan.json'), `${JSON.stringify(plan, null, 1)}\n`);
       console.log(`${r.done.length - r.failed} of ${r.done.length} cells recorded of build ${r.build || '?'}, ${r.done.reduce((t, d) => t + (d.frames || 0), 0)} frames, in ${r.took} s: ${opt.dir}${r.failed ? `; ${r.failed} FAILED` : ''}`);
@@ -372,7 +389,7 @@ async function main() {
   let cells, failed = 0;
   try {
     ({ cells } = await cellsOf(labB, env));
-    console.log(`golden frames: ${cells.length} cells (${opt.set}), ${env.klass} on ${env.device.id}, ${opt.jobs} browsers`);
+    console.log(`golden frames: ${cells.length} cells (${opt.set}), ${env.klass} on ${env.device.id}, ${opt.jobs} browsers; ${RASTER_SAID[env.raster2d]}`);
     const labA = await openLab(path.join(dirA, 'index.html'), opt.jobs);
     try { failed += (await recordInto(labA, dirA, cells, env, { clear: true, label: 'before  ' })).failed; } finally { await labA.close(); }
     failed += (await recordInto(labB, dirB, cells, env, { clear: true, label: 'after   ' })).failed;
