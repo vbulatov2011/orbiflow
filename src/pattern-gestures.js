@@ -424,7 +424,7 @@ export function attachPatternGestures(
    * A pointer lets go while it moves: the picture runs on. True if it does. `up`: the letting go's own time.
    * All the times here are the events' own (`s`), not the times the page came to hear of them.
    */
-  const fling = (direct = false, up = NaN) => {
+  const fling = (direct = false, up = NaN, carry = null) => {
     if (calm || trail.length < 2) return false;
     const end = trail[trail.length - 1];
     let from = trail.length - 1;
@@ -481,7 +481,11 @@ export function attachPatternGestures(
       lastX = end.x - rc.left;
       lastY = end.y - rc.top;
     }
-    run = { vx, vy, prev: 0, direct, lastX, lastY };
+    // A mouse lift already moved the picture from the last filtered place to the pointer. At the drag's
+    // speed, how much of the next frame has that used? Start the coast in the time left, at its full speed.
+    const span = carry ? distCoord(first.z, end.z) : 0;
+    const spent = span > DRAG_EPS ? dt * distCoord(carry.from, carry.to) / span : 0;
+    run = { vx, vy, prev: 0, direct, lastX, lastY, spent };
     // (D.hand: the run is led from where the finger let go, whole; what was still to be played of the finger's own
     // way goes with it)
     if (handWas && handWas.soft) handWas = { x: handWas.x, y: handWas.y, r: handWas.r };
@@ -505,6 +509,7 @@ export function attachPatternGestures(
       onPaintEnd(ev.pointerId, tap, at, at ? 1 / scaleAt(at.p) : 0, [x, y]);
       return;
     }
+    const carry = pend;
     flush();
     flushSoftDrag();
     // (one of the two lets go: what they did is done, and the one that is left goes on alone from where it is)
@@ -541,7 +546,7 @@ export function attachPatternGestures(
     }
     if (moved <= 5 && ev.type === 'pointerup') { if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
     else if (p.soft) { if (ev.type === 'pointerup') fling(false, stampOf(ev)); } // (a swipe: the frame that plays out the last of it tells the page that it is over)
-    else if (!(ev.type === 'pointerup' && fling(true, stampOf(ev)))) onPanEnd(); // (kind: 'mouse')
+    else if (!(ev.type === 'pointerup' && fling(true, stampOf(ev), carry))) onPanEnd(); // (kind: 'mouse')
   };
   canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
@@ -963,10 +968,15 @@ export function attachPatternGestures(
   const stepRun = (now, dtOverrideMs = NaN) => {
     if (!run) return false;
     if (D.lockY) run.vy = 0;
-    const dt = Number.isFinite(dtOverrideMs) && dtOverrideMs > 0
+    let dt = Number.isFinite(dtOverrideMs) && dtOverrideMs > 0
       ? Math.min(50, Math.max(2, dtOverrideMs))
       : (run.prev ? Math.min(50, Math.max(2, now - run.prev)) : frameMs);
     run.prev = now;
+    if (run.spent > 0) {
+      dt = Math.max(0, dt - run.spent);
+      run.spent = 0;
+      if (!dt) return true;
+    }
     let k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
     if (run.turn) {
       if (run.w) {

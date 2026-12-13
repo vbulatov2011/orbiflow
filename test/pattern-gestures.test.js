@@ -1853,3 +1853,28 @@ test('the last step of a flick vanishes on the plane, a frieze, the disc, the ha
     }
   }
 });
+
+test('mouse release reaches the endpoint without adding a whole coast step to the final drag', t => {
+  let now = 1000;
+  t.mock.method(globalThis.performance, 'now', () => now);
+  for (const kind of ['E', 'H', 'S']) for (const dt of [1000 / 60, 1000 / 90]) {
+    const { D, canvas, pans } = makeGestureRig({ kind });
+    const send = (type, x) => canvas.emit(type, { type, pointerId: 1, pointerType: 'mouse', button: 0,
+      timeStamp: now, clientX: x, clientY: 220, target: canvas });
+    const travel = () => pans.reduce((s, p) => s + (p.to[0] - p.from[0]) * 100, 0);
+    let x = 150;
+    send('pointerdown', x);
+    for (let i = 0; i < 10; i++) {
+      now += dt; x += 8;
+      send('pointermove', x);
+      D.step(now, dt);
+    }
+    const before = travel();
+    send('pointerup', x);
+    assert.ok(Math.abs(travel() - 80) < 1e-6, 'exact drag on lift');
+    D.step(now += dt, dt);
+    const first = travel() - before;
+    assert.ok(first >= 7 && first <= Math.max(9, 80 - before + 0.01), kind + ' first step ' + first);
+    assert.ok(D.moving());
+  }
+});
