@@ -23086,12 +23086,22 @@ section('his note of Sat 12 Dec 2026, 18:15: Pencil and mouse hover in Time + Co
       // A tap's expiry must remove its own pin even if a different pointer is now over a row.
       await P.tap(name);
       const tapped = await P.evaluate(() => window.orbiflow.tc().card.pinned);
+      await P.click('#tc-tab-time'); // changing input must not cancel the tap's timeout
       const over = await move('pen', '.tc-gen[data-gen="1"] .tc-name');
       await P.waitForFunction(() => window.orbiflow.tc().card.pinned === -1, null, { timeout: 4500 });
       const after = await P.evaluate(() => window.orbiflow.tc().card.hover);
       const gone = await move('pen', null);
       ok(tapped === 0 && over.row === 1 && over.ink && after === 1 && !gone.on,
         'a finger tap expires without clearing a newer Pencil hover', JSON.stringify({ tapped, over, after, gone }));
+    } else {
+      // The tab stop after the cycle field is the first wire of the same generator.
+      await P.locator('.tc-gen[data-gen="0"] .tc-cyc').press('Tab');
+      await waitFrames(P, 2);
+      const key = await P.evaluate(() => window.orbiflow.tc());
+      await P.keyboard.press('Escape');
+      const closed = await P.evaluate(() => window.orbiflow.tc());
+      ok(key.card.hover === 0 && key.over.type === 'turn' && !closed.card.open && !closed.over.on,
+        'after hovering, keyboard focus shows the generator and Escape clears it');
     }
     await ctx.close();
   }

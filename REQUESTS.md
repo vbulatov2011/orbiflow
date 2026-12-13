@@ -4373,7 +4373,6 @@ agent; a pass of the gatekeeper by a session that did not write it.
 - the record:
   `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797127901000&bucketTo=1797128381000&compact=1&limit=200`
 
-
 **The class.** Every generator row of Time + Color in the Jets and Clocks, in Time, Color offsets and
 permutations. Check the name and controls, moving between rows, leaving the card, and changing pointers.
 A Pencil can hover like a mouse and tap like a finger. Keep keyboard focus, a mouse's deliberate pin,
@@ -4381,3 +4380,26 @@ and the 2.6 s limit on a tap. Start with the iPad's view above, then the laptop 
 
 **Picked up** on Sat 12 Dec at his typed request, “Take one of the available requests under
 https://spacesheep.dev/@yaroslavvb/orbiflow-hub#requests , claim it and, if necessary and start working on it.”
+
+**Reproduced.** On his view in both `73aa4e0` and `c0b1dc2`, moving a simulated Pencil over the two
+rows drew zero pixels on the generator canvas. The mouse could miss its first row after a tap.
+In `27c5d9e`, fixing the line that stayed forever after a tap also ruled out Pencil hover.
+
+**Built.** In `src/tc-ui.js`, the row under a moving Pencil tip above the glass or a moving mouse
+shows its generator. Moving away clears the preview. A touch or Pencil tap still times out, even if a
+mouse visits another control in the meantime. Its timeout leaves a more recent hover or key focus alone.
+
+**Checked.** The new section in `tools/check.mjs` reads the canvas as well as the card. Ten checks failed
+before the change. All 16 pass with it, including a keyboard check added after the first run. In a separate
+Chromium sweep at the iPad and laptop sizes, all 132 row visits passed on `22×`, `∗632`, `∗532` and `2223`.
+Each visit used one of the three modes in every listed print that offered the card. In desktop WebKit at
+both iPad sizes and the laptop size, simulated pen movement and mouse movement drew the turn and glide
+in his view. Moving away left zero pixels. Checked the same view in Chromium at the Pixel 10 size.
+
+**Not tried.** Physical iPad, Apple Pencil or phone. The Chromium pen came from the browser protocol.
+WebKit received synthetic pen events.
+
+**Waiting for his look** on the iPad in Chrome with the Pencil. In
+[22×, Clocks](https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=clocks&marks=0&v=-24.7932111_-48.8224365_0&eye=-0.419_0.342_1.305_-0.84&dec=0),
+open Time + Color and hover over **a** and then **b**. The gold rotation mark should give way to
+a dashed line. Lift the Pencil away and the line should disappear.
