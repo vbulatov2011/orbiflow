@@ -9550,3 +9550,69 @@ it touches: 160 of 164, two of the four failures named in the baseline and two o
 Pixel 10: the bar over
 [the view he spoke of](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=scrolls&marks=0&tc=c3.1.0.0&v=1_2.2857246162_0.9489228436_-1.5803283438),
 which has three colors on.
+
+## Sun 13 Dec 2026, 10:11, spoken at the laptop · n-1213-101140 · The ghost count goes up while the picture looks smooth
+
+> Feedback to [OrbiFlow.|OrbitFlow:|Orgiflow,] I'm looking at 237 in the cut view so that the pebbles view isn't a
+> small window, and it looks super smooth. even though the ghosting thing is going up, it's actually looking very
+> nice in my view
+
+**Telemetry**, 10:07 to 10:15 (41 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `*237` · pebbles · disc, zoom 1,
+  picture 3456x1918 and 2736x1918; 5 episodes, 11 skips, 38 pops, ghost 1.04; wheel, drag
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `oo` · pebbles · disc, zoom 1,
+  picture 668x648 and 3456x1918; 3 episodes, 2 skips, 1 pop; decompose, centre, drag
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `oo` · chain · disc, zoom 1, picture
+  3456x1918; 4 episodes, 1 skip, 14 pops, ghost 0.5; print-menu, catalog, surface-turn, drag
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `•` · pebbles · plane, zoom 1,
+  picture 3456x1918; 1 episode, 2 skips, 10 pops; cut
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `*532` · jets · globe, zoom 1,
+  picture 3456x1918; 1 episode, 1 skip, 0 pops, blurry; catalog
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `*532` · pebbles · globe, zoom 1,
+  picture 3456x1918; 2 episodes, 0 skips, 0 pops; print-menu
+- and 14 more views
+- nearest to the note: episode 14308 on macOS 26 · Chrome 158 · M5 Max, ended 10:11:42, `*237` · pebbles · disc, 0
+  skips and 6 pops in 451 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*237&p=k0-k1-k2&c=&print=pebbles&marks=0&v=0_1.954901857_0.1856997437_1.187090303&eye=-0.102_0.26_1_0.017&tab=surface&dec=1
+  . Replay: `node tools/repro-episode.mjs 14308`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797185260000&bucketTo=1797185740000&compact=1&limit=200`
+
+**The class.** A ghost the page counts and nobody sees. Two lists: what stands sharp over a moving picture (the corners' names, the
+generators' marks), over the fluid and over the other prints; and every plan of the fluid's shutters, on his phone's, iPad's and
+laptop's sizes, from 3 to 120 CSS px a frame.
+
+**Reproduced.** His view, replayed at the laptop's size: 13 ghosts in 13 moving frames of a slow stroke and 19 in 19 of a fast one,
+each graded 0.90, where the page counts from 0.40.
+
+**Why.** Two reasons, one for each list.
+
+- With Decompose on the corners carry names (k0, k1, k2), which stay sharp in a drag so that they can be read. One name in sight was
+  enough for the page to grade the whole picture as if nothing in it were smeared. That rule was made for the generators' marks,
+  after his note of Wed 9 Dec, 11:11 (*"The generators are exhibiting significant ghosting, but it's not reported"*).
+- The shutter lays a row of moments along the way of the picture. The page took the gaps between them for visible as soon as they
+  passed a pixel. So the Jets on Riemann's sphere and the projective disc were counted at 229 of 235 speeds, where their frames
+  leave 2 to 4 of the 8 an eye needs.
+
+**Built.**
+
+- A name is no longer counted. A mark left sharp over a moving picture still is.
+- The page asks the model of the eye whether the gaps can be seen. Moments closer than 1.4 CSS px are one smear; wider apart, their
+  copies are counted as strongly as eleven readings of the Jets' own frames say (`src/ghost-model.js`).
+
+**Checked.** The same two strokes over his view count no ghost now, the worst frame 0.16. Of 235 speeds
+from 3 to 120 px a frame, none is counted at the iPad's and the laptop's sizes with any plan of the fluid's shutters. On a phone none is
+on the disc, the plane and the globe, and on Riemann's sphere and the projective disc only those from 76 px up, where the moments stand
+over 5 px apart and the frames do show them. Over the Jets and the Pebbles alike, names change nothing of the grade and marks left
+sharp are counted (`test/ghost-names.test.js`, which fails on the code before). **The whole browser check has not run on it.**
+
+**Not tried.** His laptop's own screen.
+
+**Not built.** The prints whose shutter has no soft end yet (the Ripples, Unfold, the Surface) keep the older guess for their gaps,
+which can still count too much (`QUEUE.md`, item 18).
+
+**Not released.** It is on the branch `claude/phone-notes`, after the mend of the ghosts (the note of 08:16). Then his look, on the
+laptop: a drag or a scroll over
+[the view he spoke of](https://yaroslavvb.github.io/orbiflow/#k=*237&p=k0-k1-k2&c=&print=pebbles&marks=0&v=0_1.954901857_0.1856997437_1.187090303&eye=-0.102_0.26_1_0.017&tab=surface&dec=1).
+The ghosts in the top line should stay at 0.

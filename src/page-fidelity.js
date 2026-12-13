@@ -639,16 +639,16 @@ export function createPageFidelity(deps) {
         const marksVisibleNow = mShown
           ? (!mShown.off && ((mShown.cones || 0) + (mShown.lines || 0) + (mShown.segs || 0) + (mShown.glides || 0) + (mShown.ideal || 0) > 0))
           : Boolean(uiSnap?.marksOn);
-        const namesList = disc.names?.() || null;
-        const namesVisibleNow = Array.isArray(namesList) && namesList.length > 0
-          ? namesList.some((n) => n && (n.seen || (n.a || 0) > 0.05))
-          : Boolean(uiSnap?.decomposing);
         const pathForGhost = disc.renderPath?.() || '';
+        // The generators' marks (cones, mirrors, axes) that ride sharp over a smeared picture are ghosts he sees (his
+        // note of Wed 9 Dec 2026, 11:11), and the frame is graded as if it had no shutter. The names of the corners ride
+        // sharp too, to be read, and are a few letters: they say nothing of the picture. Until Sun 13 Dec one name in
+        // sight had all of it graded so: the Pebbles of *237 with Decompose on read 0.90 on every moving frame ("it
+        // looks super smooth. even though the ghosting thing is going up, it's actually looking very nice", 10:11).
         const unblurredGenNow = isFluidNow
-          ? Boolean(marksVisibleNow || namesVisibleNow)
+          ? Boolean(marksVisibleNow)
           : Boolean(
             bInfo?.unblurredMarks
-            || namesVisibleNow
             || (marksVisibleNow && (!blurNow || (pathForGhost !== 'sphere-gl' && !bInfo?.drewCones)))
           );
         const ghostRes = fidelity.sampleGhosting({

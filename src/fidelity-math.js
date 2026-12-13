@@ -6,7 +6,7 @@ import { euclidChartGeom } from './euclid-chart.js';
 import { ringOuterPx } from './euclidean.js';
 import { apply } from './hyp.js';
 import { genLog, psuMaxTravel, eLog, eMaxTravelPx } from './vendor/motion/motion-60hz.js';
-import { exposureGhost } from './ghost-model.js';
+import { GAP_SEEN_PX, exposureGhost } from './ghost-model.js';
 
 export const QUAD_VS = `#version 300 es
 precision highp float;
@@ -156,23 +156,31 @@ export function computePerceptualGhosting({
   const sepVis = t * t * (3 - 2 * t);
   const effTaps = Number.isFinite(blurTaps) ? Math.max(0, blurTaps) : 0;
   const effPasses = Number.isFinite(blurPasses) ? Math.max(0, Math.round(blurPasses)) : 0;
+  const tapGap = effTaps >= 1 ? step / effTaps : step;
   let shutterAtten = 1.0;
   if (blurActive && !unblurredMarks && effTaps >= 2) {
-    const coverage = 1 - clampVal((step / Math.max(1, effTaps) - 1.5) / 1.5, 0, 1);
-    shutterAtten = 1 - coverage * (1 - 1 / (1 + 0.30 * Math.min(effTaps, 48)));
-    if (effPasses === 1 && blurJitter) shutterAtten = Math.max(shutterAtten, 0.55);
+    const coverage = 1 - clampVal((tapGap - 1.5) / 1.5, 0, 1);
+    // how far the moments can be told apart (ghost-model.js, GAP_SEEN_PX): where they cannot, it is no matter that they
+    // are few, nor that one jittered pass laid them. (Until Sun 13 Dec 2026 such a pass had a floor of 0.55 whatever its
+    // gaps, from the days when it meant a dozen moments: the phone's on Riemann's sphere has 28, closer than the eye can
+    // tell up to 19 px a frame, and was counted at every speed where its frames left 2 jnd.)
+    const told = clampVal((tapGap - GAP_SEEN_PX) / 0.35, 0, 1);
+    shutterAtten = 1 - coverage * (1 - 1 / (1 + 0.30 * clampVal(effTaps, 8 * (1 - told), 48)));
+    if (effPasses === 1 && blurJitter) shutterAtten = Math.max(shutterAtten, 0.55 * told);
   }
   const rateFactor = Math.pow(60 / Math.max(20, effHz), 0.65);
   const contrastW = clampVal(0.35 + 0.85 * effContrast, 0.35, 1.2);
   let combTerm = 0;
   if (blurActive && step >= 6 && effHz <= 65 && effContrast >= 0.75) {
-    const tapGap = effTaps >= 1 ? step / effTaps : step;
-    const combGap = clampVal((tapGap - (effPasses === 1 ? 0.85 : 1.5)) / (effPasses === 1 ? 1.2 : 1.0), 0, 1) * 0.45;
-    // (a comb strobes by how far apart its moments stand, whatever passes laid them. Until Sat 12 Dec 2026 a shutter
-    // of one pass had all of this weight at speed, from the days when one pass meant a dozen moments: the Clocks' own
-    // shutter on the sphere, 66 moments 0.75 px apart at Play x16, read 0.36 by it, and with its soft end, 96
-    // moments over two steps, 0.43: counted, where its frames had a fifth of the ghosts they had before.)
-    const strobeWeight = clampVal((tapGap - 1.0) / 0.5, 0, 1);
+    // A comb is seen by how far apart its moments stand, whatever passes laid them. Until Sat 12 Dec 2026 a shutter of
+    // one pass had all of the strobe's weight at speed, from the days when one pass meant a dozen moments: the Clocks'
+    // own shutter on the sphere, 66 moments 0.75 px apart at Play x16, read 0.36 by it, and with its soft end, 96
+    // moments over two steps, 0.43: counted, where its frames had a fifth of the ghosts they had before. And until Sun
+    // 13 Dec both parts began under what the eye can tell apart (GAP_SEEN_PX): the gap of a single pass at 0.85 px, the
+    // strobe at 1.0. The fluid's moments stand up to 1.35 px apart, and the Jets under his finger read 0.41 to 0.45 at
+    // 18 to 20 px a frame, counted, where the same frames leave 2 jnd of the 8 that are counted.
+    const combGap = clampVal(tapGap - 1.5, 0, 1) * 0.45;
+    const strobeWeight = clampVal((tapGap - GAP_SEEN_PX) / 0.45, 0, 1);
     combTerm = combGap + 0.28 * (60 / Math.max(20, effHz)) * clampVal((step - 11) / 8, 0, 1) * strobeWeight;
   }
   // A frame exposed over several moments is never graded worse than the same frame left sharp: each moment is a
@@ -180,8 +188,16 @@ export function computePerceptualGhosting({
   // comb's penalty came on top of a separation that the model no longer attenuated, so 16 moments 2.8 px apart
   // over a step of 41 px scored 1.67 against 1.03 for none; the frames themselves stood at 0.36 against 1.01 in
   // tools/perf/motion-naturalness.mjs. The comb's own weight is still a guess: QUEUE.md.)
+  const exposed = blurActive && !unblurredMarks && effTaps >= 2;
+  const effSteps = Number.isFinite(blurSteps) && blurSteps > 0 ? clampVal(blurSteps, 0.05, 3) : 1;
+  const effEdges = Number.isFinite(edges) && edges >= 0 ? Math.min(1.5, edges) : 1;
+  const span = Number.isFinite(spanPx) && spanPx > 0 ? spanPx : (isPhone ? 400 : 800);
   const sharpScore = clampVal(sepVis * rateFactor * contrastW, 0, 2.0);
-  const exposedScore = clampVal(sepVis * shutterAtten * rateFactor * contrastW + combTerm, 0, 2.0);
+  // The attenuation and the comb are guesses, made when every shutter was even over the step, and they stay for such a
+  // one. Of an exposure with a soft end the eye's model reads all there is, the gaps between its moments too
+  // (ghost-model.js, COMB_SEEN), so the guesses give way to it: from a soft end of half a step there is nothing of them.
+  const guessed = exposed ? 1 - clampVal(2 * (effSteps - 1), 0, 1) : 1;
+  const exposedScore = clampVal((sepVis * shutterAtten * rateFactor * contrastW + combTerm) * guessed, 0, 2.0);
   // What the exposure's own shape leaves, however close its moments stand (ghost-model.js). His note of Sat 12 Dec
   // 2026, on the Voronoi of *532 on the globe at x16: "I'm seeing ghosting there, but the ghosting detector isn't
   // logging them". Those frames were exposed evenly over the whole step by 132 moments, and the attenuation above
@@ -189,11 +205,8 @@ export function computePerceptualGhosting({
   // ends; an eye at rest sees the ends. `blurSteps` is the exposure's length in steps as the shutter reports it
   // (1: even over the step; 2: a tent of two), `spanPx` the picture's shorter side, `edges` what the print has of
   // the edges the model was fitted to (ghost-model.js, PRINT_EDGES: 1 the Voronoi's, a quarter the Ripples').
-  const exposed = blurActive && !unblurredMarks && effTaps >= 2;
-  const effSteps = Number.isFinite(blurSteps) && blurSteps > 0 ? clampVal(blurSteps, 0.05, 3) : 1;
-  const effEdges = Number.isFinite(edges) && edges >= 0 ? Math.min(1.5, edges) : 1;
   const leak = exposed
-    ? exposureGhost({ stepPx: step, steps: effSteps, ppd, hz: effHz, spanPx: Number.isFinite(spanPx) && spanPx > 0 ? spanPx : (isPhone ? 400 : 800), contrast: contrastW * effEdges })
+    ? exposureGhost({ stepPx: step, steps: effSteps, perStep: effTaps, ppd, hz: effHz, spanPx: span, contrast: contrastW * effEdges })
     : null;
   const score = exposed ? Math.min(Math.max(exposedScore, leak.score), sharpScore) : exposedScore;
   const grade = score >= 0.70 ? 'severe' : score >= 0.40 ? 'moderate' : score >= 0.15 ? 'mild' : 'none';

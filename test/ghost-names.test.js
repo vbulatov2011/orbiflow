@@ -1,0 +1,71 @@
+// What rides sharp over a moving picture, and what the page's ghost meter says of it: the generators' marks (cones,
+// mirrors, axes) are ghosts, the names of the corners are not.
+//
+// His note of Wed 9 Dec 2026, 11:11: "The generators are exhibiting significant ghosting, but it's not reported in the
+// telemetry." Since then a moving frame with a mark left sharp over it is graded as if it had no shutter at all. And his
+// note of Sun 13 Dec, 10:11, on the Pebbles of *237 with Decompose on and no marks: "it looks super smooth. even though
+// the ghosting thing is going up, it's actually looking very nice in my view". There the three names of the corners were
+// what rode sharp, and one name in sight had the whole picture graded so: 0.90 on every moving frame.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPageFidelity } from '../src/page-fidelity.js';
+import { createCameraAccumulator } from '../src/page-loop.js';
+
+const NAMES = [{ kind: 'p', f: 0, x: 300, y: 200, a: 1, goal: 1, seen: 1 }, { kind: 'p', f: 1, x: 420, y: 310, a: 1, goal: 1, seen: 1 }, { kind: 'p', f: 2, x: 350, y: 90, a: 1, goal: 1, seen: 1 }];
+const NO_MARKS = { off: true, cones: 0, lines: 0, segs: 0, glides: 0, ideal: 0 };
+const MARKS = { off: false, cones: 12, lines: 4, segs: 0, glides: 0, ideal: 0 };
+
+/** Twelve moving frames of a print on the globe, smeared, with `names` and `marks` over it: what the meter says. */
+function stroke({ fluid, names, marks, sharpMarks = false }) {
+  let view = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const camAcc = createCameraAccumulator();
+  const fstate = { didMove: true, zoomChanged: false, hadSlide: false, hadPhase: false, restSnap: false, fluidRunning: fluid, fluidShutNow: fluid, drewNonFluid2: !fluid, drewSurface3: false, fastCollar: false, inLodStill: false };
+  const lod = { reduced: false, scale: 1, ppt: 1, source: 'full', renderPath: 'sphere-gl' };
+  const pf = createPageFidelity({
+    rootEl: { classList: { toggle() {}, add() {}, contains: () => false } }, fpsBtn: null, fpsCanvas: null,
+    c2El: { width: 1728, height: 1728 }, c3El: { width: 800, height: 800 }, isDark: () => true,
+    getModel: () => ({ kind: 'S', st: { view } }), getPrint: () => ({ kind: fluid ? 'jets' : 'pebbles' }),
+    getDisc: () => ({
+      rect: () => ({ width: 864, height: 864 }), Rpx: () => 400, scaleE: 100, cellScale: 1, moving: () => true, holding: () => true,
+      renderPath: () => 'sphere-gl', lodState: () => lod, lodInfo: () => ({ drsScale: 1, patScale: 1 }),
+      blurInfo: () => ({ blurActive: true, effectiveTaps: 40, blurTaps: 80, blurPasses: 2, blurSteps: 2, drewCones: !sharpMarks, ...(sharpMarks ? { unblurredMarks: true } : {}) }),
+      marksShown: () => (marks ? MARKS : NO_MARKS), names: () => (names ? NAMES : []), isGlActive: () => true,
+    }),
+    getFluid: () => ({ hasDomain: () => fluid, isActive: () => fluid, isWaves: () => false, isPainting: () => false, isRunning: () => fluid, getGlContext: () => null, getSceneTex: () => null, getFidelityMetrics: () => null, getGpuMetrics: () => null, consumeTransitions: () => [], stats: () => ({ flowTaps: { effective: 40, passes: 2, jitter: false, steps: 2 } }) }),
+    getChainGl: () => null, getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1, drawHz: 60 }), hz: () => 60, div: () => 1, drawHz: () => 60 }),
+    getStage: () => null, getPaneBridge: () => ({ on: false, getGl: () => null }), getPane: () => null, getPlayCtrl: () => ({ getPlay: () => null }),
+    getFluidInitStats: () => ({ isMobile: false, isPhone: false }), getFstate: () => fstate, getLodGov: () => ({ drsTier: 0, velEma: 0.4, lod: 0, justRestored: false }),
+    getGlide: () => null, getPendingSlide: () => null, getSlideUntil: () => 0, getSlideSettleFrames: () => 0, decSlideSettleFrames: () => {},
+    getFrameDrawCount: () => 10, getLastFrameBlurred: () => true, getLastWheelAt: () => -1e9, isInTick: () => false, isShown2: () => true, isShown3: () => false,
+    fluidy: () => fluid, activeChart: () => 'globe', isRosette: () => false, getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null, getLpPanY: () => 0,
+    getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }), fitMain: () => {}, request: () => {},
+  });
+  let t = performance.now() + 5000;
+  camAcc.resetFidelity({ sphereView: view });
+  for (let i = 1; i <= 12; i++) {
+    t += 1000 / 60;
+    const a = i * 24 / 400;
+    camAcc.fid.prevSphereView = view;
+    view = [Math.cos(a), 0, Math.sin(a), 0, 1, 0, -Math.sin(a), 0, Math.cos(a)];
+    pf.afterFrameFidelity({ t, dtSec: 1 / 60, pace: { hz: 60, div: 1 } }, { blurNow: !fluid, activeDraw: true, camAcc, cameraSnap: { sphereView: view } });
+  }
+  const g = pf.fidelity.get();
+  return { ...g.ghost, anomalies: g.anomalies.map((a) => a.kind) };
+}
+
+test('the names of the corners ride sharp and are not counted as ghosts; the generators\' marks left sharp are', () => {
+  for (const fluid of [false, true]) {
+    const print = fluid ? 'the Jets' : 'the Pebbles', plain = stroke({ fluid, names: false, marks: false });
+    assert.ok(plain.stepPx > 12, `${print}: the meter saw the stroke (${plain.stepPx} px a frame)`);
+    assert.equal(plain.ghostFrames, 0, `${print}, nothing over them: no ghosts (${plain.maxScore})`);
+    const named = stroke({ fluid, names: true, marks: false });
+    assert.equal(named.ghostFrames, 0, `${print} with the three names over them: ${named.ghostFrames} ghosts, ${named.maxScore}`);
+    assert.ok(!named.anomalies.includes('generator-ghosting'));
+    assert.equal(named.maxScore, plain.maxScore, `${print}: the names change nothing of the grade`);
+    const marked = stroke({ fluid, names: false, marks: true, sharpMarks: true }), both = stroke({ fluid, names: true, marks: true, sharpMarks: true });
+    for (const [what, g] of [['marks', marked], ['marks and names', both]]) {
+      assert.ok(g.ghostFrames >= 8, `${print} with ${what} left sharp: ${g.ghostFrames} ghosts`);
+      assert.ok(g.anomalies.includes('generator-ghosting'), `${print}, ${what}: named as the generators'`);
+    }
+  }
+});
