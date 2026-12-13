@@ -1,0 +1,292 @@
+// device-profile.js — what device this is, said in one module.
+//
+// His words, Sun 13 Dec 2026: "The 706 places to decide how to draw frame is too much. It needs to be centralized, and
+// the contexting needs to be reduced significantly." This module is the device's part of that (the board's request
+// p-2aaa7589-1213-1046-r7, its second step: "one device profile, made once and handed to all"). It reads the browser
+// and the graphics card and says what it found. It decides nothing about a frame: no size, no count and no tier is
+// chosen here.
+//
+// WHAT IS HERE
+//   detectDevice()                  the fluid's detector, as src/fluid-gl-programs.js had it
+//   detectGovernorDevice(win, gl)   the governor's and the Surface's, as src/governor.js had it
+//   readGlRenderer, readMaxTexSize, classifyGpu, POWERVR_D_RE     as those two modules had them
+//   deviceProfile({ win, gl, renderer })   one frozen record of all of it, for the modules that move onto it
+// The first three lines compute what they computed, line for line: only the four lines of the detectors that name the
+// window and the screen take them as arguments now. The two modules give them out under the names they had, so every
+// import stands. Nothing asks deviceProfile yet: the engines move onto it a module at a time, each move proven by
+// frames. test/device-profile.test.js holds every function here to its copy of that day, over a matrix.
+//
+// TWO DETECTORS, AND WHERE THEY PART. Each is kept as it was. Making them one changes what some device draws, and is a
+// later change with frames to prove it.
+//   The fluid's reads the pointer, the screen and the window, and never the browser's name. It reads the globals only.
+//   The governor's also knows an iPad by its name: "iPad", or a Mac's name with more than one touch point. It takes
+//   the window it is handed (the screen is the global one all the same) and the texture limit of the GL it is handed,
+//   and says two things more: that limit, and whether this is a large tablet (`highResTablet`).
+// On a phone, on a laptop and on an iPad under a finger with the page over the whole screen they say the same. They
+// part in three cases, and the test pins each:
+//   1. An iPad with the page in a window of 500 px or less (Slide Over, a third of Split View, a narrow frame). The
+//      fluid's says a phone; the governor's says no phone. With "Apple GPU": mobile_mid there, tablet_high here.
+//   2. An iPad whose pointer is fine (a trackpad or a mouse is attached: the case of test/governor.test.js, S17). The
+//      fluid's says no touch, and the class made from that is desktop_high: the fluid draws as on a desk. The
+//      governor's says touch: tablet_high.
+//   3. A touch device that is no phone, named "Apple GPU", whose texture limit is unknown or under 16384. To the
+//      governor's it is a large tablet by its name or by its screen (820 px and 2 px to a point): tablet_high. The
+//      fluid's class has the limit alone to go by: mobile_mid.
+// And one more of form: the fluid's hands on what `matches` gave it, the governor's makes a boolean of it.
+// (The page hands the governor the fluid's "phone" and "touch" where they are true, and the governor asks its own
+// detector for the rest: createGovernor, and src/page-fidelity.js. That mix is the governor's own and stays there.)
+//
+// THE FORMS THE ENGINES SPELL OUT. Counted at df5c945 (Sun 13 Dec 2026) by parsing every module of src/. A place is a
+// run of questions about the device (the phone flag, the touch flag, a class set against one of its five names) joined
+// by && and ||; the detectors and the classifier themselves are left out, and so is a flag that is only handed on.
+// 201 places in 21 modules, of 287 single questions; 177 of the places are in the thirteen src/fluid-*.js. (The
+// report's 473 "by device" is a search, which counts more than these.) `C` is the class under any of its names:
+// gpuClass, glGpuClass, gpuClassNow, gpuClassS, stage3GpuClass.
+//
+//   in a view of the record   as the engines write it                                                         places
+//   -----------------------   ---------------------------------------------------------------------------     ------
+//   isPhone                   isPhone 89 · !isPhone 7                                                             96
+//   isTouch                   isTouch 18 · isPhone || isTouch 8, which says no more: a phone is a touch
+//                             device to both detectors · isTouch || isPhone || C === 'tablet_high' ||
+//                             C === 'mobile_mid' || C === 'mobile_low' 1, no more either: those classes are
+//                             given to touch devices alone                                                        27
+//   desktop                   !isPhone && !isTouch 3 · !(isPhone || isTouch) 1 · !isTouch 1                         5
+//   tablet                    !isPhone && isTouch 6 · !isPhone && (C === 'tablet_high' || isTouch) 7 ·
+//                             C === 'tablet_high' || (!isPhone && isTouch) 2. The class adds nothing while it is
+//                             made from the same two flags: tablet_high is given to touch and no phone alone      15
+//   desktopHighNoTouch        !isPhone && !isTouch && C === 'desktop_high' 6 · !isTouch && C === 'desktop_high' 2     8
+//   highClass                 C === 'desktop_high' || C === 'tablet_high' 1 · not it, written as
+//                             C === 'desktop_igpu' || C === 'mobile_mid' || C === 'mobile_low' 4                   5
+//   highClassNotPhone         !isPhone && (C === 'desktop_high' || C === 'tablet_high') 2 · not it, three ways:
+//                             (C !== 'desktop_high' && C !== 'tablet_high') || isPhone, and isPhone || the
+//                             other three classes in two orders 3                                                  5
+//   mobileLow                 C === 'mobile_low' 6 · gpuClass === 'mobile_low' || glGpuClass === 'mobile_low' 2 ·
+//                             not it 2 (once for both names)                                                      10
+//   gpuClass, one name        'desktop_high' 12, not it 2 (once as the other four names) · 'tablet_high' 10 (3
+//                             with a !isPhone that adds nothing), not it 1 · 'desktop_igpu' 2 · 'mobile_mid' 1    28
+//   (the governor's own)      C === 'mobile_mid' || C === 'desktop_igpu' 1 · isPhone || C === 'desktop_igpu' 1     2
+//                                                                                                                ---
+//                                                                                                                201
+//   formFactor                isPhone ? … : (isTouch ? … : …), twice: four of the places above
+//   lockDrsTier0              nobody reads it. src/page-loop.js spells it out from two class names: it is highClass
+//   powerVrD (of the record)  POWERVR_D_RE.test(renderer): 2 places more (src/fluid-gl.js, resolveMaxRenderArea)
+//
+// ASKED AGAIN, THROUGH NEITHER DETECTOR. Ten more places read the browser themselves: one by the fluid's rule written
+// out again, the others by seven rules more. They are other modules' and were not moved. `signals` in the record has
+// what the first four lines of them read:
+//   isPhoneS (src/disc.js, the globe's draw)          a phone, by the fluid's rule written out again
+//   D.warmSphereMarks (src/disc.js)                   a phone, by the window alone (500 px or less). It warms what the
+//                                                     line above draws: on a desk with a window that narrow the marks
+//                                                     are warmed at a phone's size and drawn at a desk's
+//   areaMost (src/waves-gl.js), ensure (src/unfoldview.js)     a coarse pointer
+//   isTabletGl (src/fluid-loop.js)                    a tablet: no phone, and a coarse pointer or more than one
+//                                                     touch point
+//   isTouchDevice (src/chain-gl.js), defaultIsTouch (src/domain-gl.js)   touch: a coarse pointer, or touch points
+//                                                     and no fine pointer
+//   isHighResTouch (src/fluid-sphere-gl.js)           a large touch screen: over two megapixels of window
+//   isMobileFidelityDevice (src/page-fidelity.js)     "mobile": the fluid's flags, or the governor's, or the name
+//   collectDeviceInfo (src/skip-log-format.js)        the telemetry's own phone, tablet or desktop: by the name, and
+//                                                     a touch screen under 600 px
+// The texture limit is read in five places besides (src/fluid-gl.js, src/fluid-sphere-gl.js, src/sphere-gl.js,
+// src/domain-gl.js, the zipper's renderer), and the renderer's name belongs to a GL context: on a machine with two
+// graphics cards the fluid's context ("high-performance") and the Surface's may name different ones. Which browser
+// this is, is another question, asked in src/rhythm.js, src/vsync.js, src/page-meter.js and src/vendor/motion.
+
+const APPLE_M_RE = /Apple M\d/i;
+const APPLE_GPU_RE = /^Apple GPU$/i;
+const DESKTOP_IGPU_RE = /Intel.*(?:UHD|HD|Iris)|Mesa Intel|SwiftShader|llvmpipe/i;
+const MOBILE_LOW_RE = /Mali-G78\b|Mali-G7[0-7]\b|Mali-G6\d\b|Mali-G5\d\b|Adreno.* [56]\d\d\b|PowerVR Rogue/i;
+/** The Pixel 10's graphics card: a class of its own inside mobile_mid, known by its name alone. */
+export const POWERVR_D_RE = /PowerVR D-Series/i;
+
+/** The five classes of a graphics card, as classifyGpu names them. */
+export const GPU_CLASSES = Object.freeze(['desktop_high', 'desktop_igpu', 'mobile_low', 'tablet_high', 'mobile_mid']);
+/** The three things a view's `formFactor` can say: a phone, touch and no phone, no touch. */
+export const FORM_FACTORS = Object.freeze(['phone', 'tablet', 'desktop']);
+
+// The browser's own window and screen, read when asked and never when this module is loaded (a test sets them between
+// two calls). `undefined`: there is none.
+const theWindow = () => (typeof window !== 'undefined' ? window : undefined);
+const theScreen = () => (typeof screen !== 'undefined' ? screen : undefined);
+
+/** The largest texture of a GL context; 0 where there is no context or it does not say. */
+export function readMaxTexSize(gl) {
+  if (gl && typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined) {
+    try { return Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0; } catch { /* ignore */ }
+  }
+  return 0;
+}
+
+/** Read `UNMASKED_RENDERER_WEBGL` (falling back to `RENDERER`) from an existing WebGL context without creating one. */
+export function readGlRenderer(gl) {
+  if (!gl || (typeof gl.isContextLost === 'function' && gl.isContextLost())) return '';
+  try {
+    const ext = typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_debug_renderer_info') : null;
+    const queries = [
+      ext && ext.UNMASKED_RENDERER_WEBGL !== undefined ? ext.UNMASKED_RENDERER_WEBGL : null,
+      gl.RENDERER !== undefined ? gl.RENDERER : null,
+    ];
+    if (typeof gl.getParameter === 'function') {
+      for (const q of queries) {
+        if (q === null) continue;
+        const r = gl.getParameter(q);
+        if (typeof r === 'string' && r.trim()) return r.trim();
+      }
+    }
+  } catch { /* restricted or lost context */ }
+  return '';
+}
+
+// ---- the fluid's detector -------------------------------------------------------------------------------------------
+
+/** What the fluid's detector says of a window and a screen. It hands on what `matches` gave, boolean or not. */
+function fluidSays(w, scr) {
+  const coarse = w !== undefined && typeof w.matchMedia === 'function' && w.matchMedia('(pointer: coarse)').matches;
+  const smallScreen = scr !== undefined && Math.min(scr.width || 9999, scr.height || 9999) <= 500;
+  const smallViewport = w !== undefined && Math.min(w.innerWidth || 9999, w.innerHeight || 9999) <= 500;
+  const isPhone = smallScreen || (coarse && smallViewport);
+  const isTouch = coarse || isPhone;
+  return { isPhone, isTouch };
+}
+
+/** The fluid's detector (src/fluid-gl.js asks it once, when the engine is made): the page's own window and screen. */
+export function detectDevice() {
+  return fluidSays(theWindow(), theScreen());
+}
+
+// ---- the governor's detector ----------------------------------------------------------------------------------------
+
+/** What the governor's detector reads of a window, a screen and a GL context, and what it makes of them. */
+function governorReads(w, scr, gl) {
+  const nav = w?.navigator || (typeof navigator !== 'undefined' ? navigator : null);
+  const ua = typeof nav?.userAgent === 'string' ? nav.userAgent : '';
+  const maxTouchPoints = Number.isFinite(nav?.maxTouchPoints) ? Number(nav.maxTouchPoints) : 0;
+  const ipadOs = /\biPad\b/i.test(ua) || (/Macintosh/i.test(ua) && maxTouchPoints > 1);
+  const coarse = !!(w && typeof w.matchMedia === 'function' && w.matchMedia('(pointer: coarse)').matches);
+  const minScreen = scr !== undefined ? Math.min(scr.width || 9999, scr.height || 9999) : 9999;
+  const minViewport = w ? Math.min(w.innerWidth || 9999, w.innerHeight || 9999) : 9999;
+  const isPhone = minScreen <= 500 || (coarse && !ipadOs && minViewport <= 500);
+  const isTouch = coarse || isPhone || ipadOs;
+  const dpr = (w && Number(w.devicePixelRatio)) || 1;
+  const maxTextureSize = readMaxTexSize(gl);
+  const highResTablet = !isPhone && isTouch && (ipadOs || (minScreen >= 820 && dpr >= 2) || maxTextureSize >= 16384);
+  return { isPhone, isTouch, maxTextureSize, highResTablet, coarse, ipadOs, minScreen, minViewport, dpr, maxTouchPoints };
+}
+
+/** Detect coarse/phone/high-res-tablet device characteristics matching fluid-gl.js. Safe in plain Node. */
+export function detectGovernorDevice(win, gl) {
+  const w = win !== undefined ? win : (typeof window !== 'undefined' ? window : undefined);
+  const { isPhone, isTouch, maxTextureSize, highResTablet } = governorReads(w, theScreen(), gl);
+  return { isPhone, isTouch, maxTextureSize, highResTablet };
+}
+
+// ---- the classifier -------------------------------------------------------------------------------------------------
+
+const gpuProfile = (gpuClass, startTier, floorTier, maxTier, extremeMaxTier, nonFluidMaxTier, lockDrsTier0, locked) =>
+  ({ gpuClass, startTier, floorTier, maxTier, extremeMaxTier, nonFluidMaxTier, lockDrsTier0, locked });
+
+/** Pure GPU classification: desktop_high | desktop_igpu | mobile_low | tablet_high | mobile_mid. */
+export function classifyGpu(renderer = '', device = {}) {
+  const r = typeof renderer === 'string' ? renderer.trim() : '';
+  const isPhone = !!device?.isPhone;
+  const isTouch = !!(device?.isTouch || device?.isPhone);
+  const maxTextureSize = Number(device?.maxTextureSize) || 0;
+  const highResTablet = !!(device?.highResTablet || maxTextureSize >= 16384);
+
+  if (APPLE_M_RE.test(r)) return gpuProfile('desktop_high', 0, 0, 0, 0, 0, true, true);
+  if (!isPhone && DESKTOP_IGPU_RE.test(r)) return gpuProfile('desktop_igpu', 1, 1, 2, 2, 2, false, false);
+  if (!isTouch) return gpuProfile('desktop_high', 0, 0, 0, 0, 0, true, true);
+  if (MOBILE_LOW_RE.test(r)) return gpuProfile('mobile_low', 2, 2, 2, 2, 2, false, true);
+  if (POWERVR_D_RE.test(r)) return gpuProfile('mobile_mid', 1, 1, 2, 2, 1, false, false);
+  if (!isPhone && APPLE_GPU_RE.test(r) && highResTablet) return gpuProfile('tablet_high', 0, 0, 1, 2, 1, true, false);
+  const cap = isPhone ? 2 : 1;
+  return gpuProfile('mobile_mid', 0, 0, cap, 2, cap, false, false);
+}
+
+// ---- the record -----------------------------------------------------------------------------------------------------
+
+/**
+ * The forms of the table above that are more than one question, each under one name: a rule over one detector's answer
+ * and the class made from it (`d.isPhone`, `d.isTouch`, `d.gpuClass`). A view of the record carries each as a boolean.
+ */
+export const DEVICE_PREDICATES = Object.freeze({
+  /** A touch device that is no phone. */
+  tablet: (d) => !d.isPhone && d.isTouch,
+  /** No touch: a desk or a laptop under a mouse or a trackpad. */
+  desktop: (d) => !d.isPhone && !d.isTouch,
+  /** No touch, and a graphics card of the first class (so: not the integrated one of a desk). */
+  desktopHighNoTouch: (d) => !d.isPhone && !d.isTouch && d.gpuClass === 'desktop_high',
+  /** One of the two classes that draw at full quality. */
+  highClass: (d) => d.gpuClass === 'desktop_high' || d.gpuClass === 'tablet_high',
+  /** The same, and no phone. */
+  highClassNotPhone: (d) => !d.isPhone && (d.gpuClass === 'desktop_high' || d.gpuClass === 'tablet_high'),
+  /** The class that begins and stays at the lowest quality. */
+  mobileLow: (d) => d.gpuClass === 'mobile_low',
+});
+
+// What a detector's answer and its class are made of: the fields in which two views can differ.
+const VIEW_FACTS = Object.freeze([
+  'isPhone', 'isTouch', 'gpuClass', 'startTier', 'floorTier', 'maxTier', 'extremeMaxTier', 'nonFluidMaxTier', 'lockDrsTier0', 'locked',
+]);
+
+/** One detector's answer as booleans, the class made from it with its tiers, and the named forms over the two. */
+function viewOf(says, cls) {
+  const v = { isPhone: !!says.isPhone, isTouch: !!says.isTouch, ...cls };
+  v.formFactor = v.isPhone ? 'phone' : (v.isTouch ? 'tablet' : 'desktop');
+  for (const name of Object.keys(DEVICE_PREDICATES)) v[name] = !!DEVICE_PREDICATES[name](v);
+  return Object.freeze(v);
+}
+
+/**
+ * What device this is, as one frozen record.
+ *
+ * `win`: the window (the page's own where none is given; `null`: there is none). `gl`: a WebGL context, for the
+ * renderer's name and the texture limit. `renderer`: the name itself, which then stands in place of the context's.
+ * `screen`: the screen (the page's own where none is given, which is what both detectors read).
+ *
+ *   renderer         the graphics card's name, trimmed ('' where nothing says it)
+ *   powerVrD         whether that name is a PowerVR D-Series
+ *   maxTextureSize   the context's texture limit (0: unknown)
+ *   highResTablet    a large tablet, as the governor's detector alone says it
+ *   signals          what was read: coarse (the pointer), ipadOs (the name), minScreen and minViewport (CSS px, 9999
+ *                    where unknown), dpr, maxTouchPoints
+ *   fluid            the device as the fluid's detector has it, and the class as src/fluid-gl.js makes it from that
+ *   governor         the device as the governor's detector has it, and the class as src/gl3.js makes it from that
+ *   differs          the names of the fields in which those two differ; empty where they agree
+ *
+ * `fluid` and `governor` are views of one shape: isPhone, isTouch; gpuClass with its startTier, floorTier, maxTier,
+ * extremeMaxTier, nonFluidMaxTier, lockDrsTier0 and locked; formFactor ('phone', 'tablet' or 'desktop'); and every
+ * name of DEVICE_PREDICATES. An engine reads the view of the detector it has gone by until now, so that moving it here
+ * changes nothing. (The governor's class also follows a touch while it lasts, and a GL context that comes late: the
+ * record is of one moment, and may be made again.)
+ */
+export function deviceProfile(given) {
+  const { win, gl, renderer } = given || {};
+  const w = win !== undefined ? win : theWindow();
+  const scrGiven = given ? given.screen : undefined;
+  const scr = scrGiven !== undefined ? scrGiven : theScreen();
+  const noScreen = scr === undefined || scr === null;
+  const name = typeof renderer === 'string' ? renderer.trim() : readGlRenderer(gl);
+
+  const g = governorReads(w, noScreen ? undefined : scr, gl);
+  const f = fluidSays(w === undefined || w === null ? undefined : w, noScreen ? undefined : scr);
+  const { maxTextureSize, highResTablet } = g;
+
+  // (the two calls are the engines': src/fluid-gl.js hands the classifier its two flags and the limit, src/gl3.js
+  // the governor's detector's whole answer)
+  const fluid = viewOf(f, classifyGpu(name, { isPhone: f.isPhone, isTouch: f.isTouch, maxTextureSize }));
+  const governor = viewOf(g, classifyGpu(name, { isPhone: g.isPhone, isTouch: g.isTouch, maxTextureSize, highResTablet }));
+
+  return Object.freeze({
+    renderer: name,
+    powerVrD: POWERVR_D_RE.test(name),
+    maxTextureSize,
+    highResTablet,
+    signals: Object.freeze({
+      coarse: g.coarse, ipadOs: g.ipadOs, minScreen: g.minScreen, minViewport: g.minViewport, dpr: g.dpr, maxTouchPoints: g.maxTouchPoints,
+    }),
+    fluid,
+    governor,
+    differs: Object.freeze(VIEW_FACTS.filter((k) => fluid[k] !== governor[k])),
+  });
+}

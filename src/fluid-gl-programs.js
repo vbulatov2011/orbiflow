@@ -1,8 +1,12 @@
-// fluid-gl-programs.js — Device detection, pure matrix/flow math helpers,
+// fluid-gl-programs.js — Pure matrix/flow math helpers,
 // and WebGL2 program staging/compilation & FBO creation utilities for fluid-gl.js.
 
 import { toColMajor3, det3 } from './gl-math.js';
+import { detectDevice, POWERVR_D_RE } from './device-profile.js';
 export { toColMajor3, det3 };
+// What device this is: device-profile.js since Sun 13 Dec 2026, where the fluid's detector stands word for word
+// beside the governor's. The two names stay this module's as well.
+export { detectDevice, POWERVR_D_RE };
 export {
   QUAD_VS,
   SRGB_GLSL,
@@ -22,17 +26,6 @@ export {
   deleteFbo,
   deleteDoubleFbo,
 } from './gl-utils.js';
-
-export function detectDevice() {
-  const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-  const smallScreen = typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500;
-  const smallViewport = typeof window !== 'undefined' && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500;
-  const isPhone = smallScreen || (coarse && smallViewport);
-  const isTouch = coarse || isPhone;
-  return { isPhone, isTouch };
-}
-
-export const POWERVR_D_RE = /PowerVR D-Series/i;
 
 /** Maximum offscreen/display render pixel budget per GPU class and governor tier. */
 export function resolveMaxRenderArea(gpuClass, tier, opts = null) {

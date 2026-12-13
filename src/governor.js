@@ -3,16 +3,15 @@
 
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { setKnob, setKnobs, knobDefs } from './knobs.js';
+import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu } from './device-profile.js';
+
+// What device this is, and the class of its graphics card, are said in device-profile.js since Sun 13 Dec 2026: the
+// detection and the classification that stood here, word for word. They keep the names this module gave them.
+export { detectGovernorDevice, readGlRenderer, classifyGpu };
 
 defineFlag('perf.governor', true, {
   desc: 'Adaptive reduced-quality tier governor for low-tier mobile GPUs and sustained GPU drops',
 });
-
-const APPLE_M_RE = /Apple M\d/i;
-const APPLE_GPU_RE = /^Apple GPU$/i;
-const DESKTOP_IGPU_RE = /Intel.*(?:UHD|HD|Iris)|Mesa Intel|SwiftShader|llvmpipe/i;
-const MOBILE_LOW_RE = /Mali-G78\b|Mali-G7[0-7]\b|Mali-G6\d\b|Mali-G5\d\b|Adreno.* [56]\d\d\b|PowerVR Rogue/i;
-const POWERVR_D_RE = /PowerVR D-Series/i;
 
 export const GOVERNOR_CONSTANTS = Object.freeze({
   SAMPLE_INTERVAL_MS: 500,
@@ -47,31 +46,6 @@ function readLocationPart(part) {
   return '';
 }
 
-function readMaxTexSize(gl) {
-  if (gl && typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined) {
-    try { return Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0; } catch { /* ignore */ }
-  }
-  return 0;
-}
-
-/** Detect coarse/phone/high-res-tablet device characteristics matching fluid-gl.js. Safe in plain Node. */
-export function detectGovernorDevice(win, gl) {
-  const w = win !== undefined ? win : (typeof window !== 'undefined' ? window : undefined);
-  const nav = w?.navigator || (typeof navigator !== 'undefined' ? navigator : null);
-  const ua = typeof nav?.userAgent === 'string' ? nav.userAgent : '';
-  const maxTouchPoints = Number.isFinite(nav?.maxTouchPoints) ? Number(nav.maxTouchPoints) : 0;
-  const ipadOs = /\biPad\b/i.test(ua) || (/Macintosh/i.test(ua) && maxTouchPoints > 1);
-  const coarse = !!(w && typeof w.matchMedia === 'function' && w.matchMedia('(pointer: coarse)').matches);
-  const minScreen = typeof screen !== 'undefined' ? Math.min(screen.width || 9999, screen.height || 9999) : 9999;
-  const minViewport = w ? Math.min(w.innerWidth || 9999, w.innerHeight || 9999) : 9999;
-  const isPhone = minScreen <= 500 || (coarse && !ipadOs && minViewport <= 500);
-  const isTouch = coarse || isPhone || ipadOs;
-  const dpr = (w && Number(w.devicePixelRatio)) || 1;
-  const maxTextureSize = readMaxTexSize(gl);
-  const highResTablet = !isPhone && isTouch && (ipadOs || (minScreen >= 820 && dpr >= 2) || maxTextureSize >= 16384);
-  return { isPhone, isTouch, maxTextureSize, highResTablet };
-}
-
 /** Parse `?tier=auto|0|1|2` from `search` and `hash` (hash overrides search, matching flags.js/knobs.js). */
 export function parseTierConfig(search = readLocationPart('search'), hash = readLocationPart('hash')) {
   const out = { mode: 'auto', tier: null, explicit: false };
@@ -89,47 +63,6 @@ export function parseTierConfig(search = readLocationPart('search'), hash = read
     if (str) for (const v of new URLSearchParams(str).getAll('tier')) applyRaw(v);
   }
   return out;
-}
-
-/** Read `UNMASKED_RENDERER_WEBGL` (falling back to `RENDERER`) from an existing WebGL context without creating one. */
-export function readGlRenderer(gl) {
-  if (!gl || (typeof gl.isContextLost === 'function' && gl.isContextLost())) return '';
-  try {
-    const ext = typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_debug_renderer_info') : null;
-    const queries = [
-      ext && ext.UNMASKED_RENDERER_WEBGL !== undefined ? ext.UNMASKED_RENDERER_WEBGL : null,
-      gl.RENDERER !== undefined ? gl.RENDERER : null,
-    ];
-    if (typeof gl.getParameter === 'function') {
-      for (const q of queries) {
-        if (q === null) continue;
-        const r = gl.getParameter(q);
-        if (typeof r === 'string' && r.trim()) return r.trim();
-      }
-    }
-  } catch { /* restricted or lost context */ }
-  return '';
-}
-
-const gpuProfile = (gpuClass, startTier, floorTier, maxTier, extremeMaxTier, nonFluidMaxTier, lockDrsTier0, locked) =>
-  ({ gpuClass, startTier, floorTier, maxTier, extremeMaxTier, nonFluidMaxTier, lockDrsTier0, locked });
-
-/** Pure GPU classification: desktop_high | desktop_igpu | mobile_low | tablet_high | mobile_mid. */
-export function classifyGpu(renderer = '', device = {}) {
-  const r = typeof renderer === 'string' ? renderer.trim() : '';
-  const isPhone = !!device?.isPhone;
-  const isTouch = !!(device?.isTouch || device?.isPhone);
-  const maxTextureSize = Number(device?.maxTextureSize) || 0;
-  const highResTablet = !!(device?.highResTablet || maxTextureSize >= 16384);
-
-  if (APPLE_M_RE.test(r)) return gpuProfile('desktop_high', 0, 0, 0, 0, 0, true, true);
-  if (!isPhone && DESKTOP_IGPU_RE.test(r)) return gpuProfile('desktop_igpu', 1, 1, 2, 2, 2, false, false);
-  if (!isTouch) return gpuProfile('desktop_high', 0, 0, 0, 0, 0, true, true);
-  if (MOBILE_LOW_RE.test(r)) return gpuProfile('mobile_low', 2, 2, 2, 2, 2, false, true);
-  if (POWERVR_D_RE.test(r)) return gpuProfile('mobile_mid', 1, 1, 2, 2, 1, false, false);
-  if (!isPhone && APPLE_GPU_RE.test(r) && highResTablet) return gpuProfile('tablet_high', 0, 0, 1, 2, 1, true, false);
-  const cap = isPhone ? 2 : 1;
-  return gpuProfile('mobile_mid', 0, 0, cap, 2, cap, false, false);
 }
 
 /** Return the hardware-validated knob preset for Tier 0 (`full`), Tier 1 (`balanced`), or Tier 2 (`smooth`). */
