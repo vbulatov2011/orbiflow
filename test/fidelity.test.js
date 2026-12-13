@@ -3751,3 +3751,41 @@ test('3D ghosting across all 3D panes (#c3, #unfc, #zipc), zoom cadence jerks vs
   pfWaves.meter.clearSurfaceProbe();
   pfWaves.meter.clearFidelityReadbackTimer();
 });
+
+test('Ripples/waves self-animation drifts suppress steady rim/luma/thickness pops while catching abrupt jumps and blanks', () => {
+  const w = 32, h = 32;
+  const makeFrame = (bright) => {
+    const rgba = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const rim = (y < 4 || y >= h - 4 || x < 4 || x >= w - 4);
+        const val = rim ? bright : ((x ^ y) & 1 ? 80 : 40);
+        rgba[i] = val; rgba[i + 1] = val; rgba[i + 2] = val; rgba[i + 3] = 255;
+      }
+    }
+    return rgba;
+  };
+  let now = 1000;
+  const pops = [];
+  const tracker = createFidelityTracker({ nowFn: () => now, onPop: (p) => pops.push(p) });
+  // Steady monotone brightening of rings across 4 probes (|d1 - dPrev| < 0.75 * |d1|) must NOT fire pops
+  const steadyLevels = [100, 130, 160, 190];
+  for (const b of steadyLevels) {
+    now += 300;
+    tracker.sampleCanvasPixels(makeFrame(b), w, h, { t: now, source: 'waves', renderPath: 'waves-gl', moving: false });
+  }
+  assert.equal(tracker.get().pops, 0, `expected 0 pops on steady waves drift, got ${JSON.stringify(pops)}`);
+
+  // Abrupt brightness drop/jump (d1 flips sharply vs dPrev) MUST still fire a pop
+  now += 300;
+  tracker.sampleCanvasPixels(makeFrame(20), w, h, { t: now, source: 'waves', renderPath: 'waves-gl', moving: false });
+  assert.ok(tracker.get().pops >= 1, 'abrupt non-steady jump on waves must still emit a pop');
+
+  // Abrupt blank screen MUST still emit blank-pop even on drifting source
+  const blank = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) blank[i * 4 + 3] = 255;
+  now += 300;
+  tracker.sampleCanvasPixels(blank, w, h, { t: now, source: 'waves', renderPath: 'waves-gl', moving: false });
+  assert.ok(pops.some((p) => p.kind === 'blank-pop'), 'blank frame on waves must still emit blank-pop');
+});

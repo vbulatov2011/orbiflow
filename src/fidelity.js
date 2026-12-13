@@ -357,12 +357,13 @@ export function createFidelityTracker({
     const dOuterRimSat = hasOuterRim && Number.isFinite(st.outerRimSat) && Number.isFinite(prevApp.outerRimSat) ? st.outerRimSat - prevApp.outerRimSat : 0;
 
     let best = null, bestNear = null;
-    // (a picture that moves by itself: the fluid, and the Clocks, whose scrolls fill and empty and so change the
-    // picture's colour all the while. A step that goes on as the step before it went is that motion and no pop. With
-    // the Clocks on the globe under Play, the colour at the rim went by a tenth to a sixth from one look to the next,
-    // as scrolls came round the limb and drained, and the meter counted twelve pops in six seconds of a picture
-    // that did nothing at once; the Scrolls and the Commas, which do not change, gave none.)
-    const drifts = (isFluid && !hasFluidHint) || srcName === 'clocks';
+    // (a picture that moves by itself: the fluid, the Clocks, whose scrolls fill and empty and so change the
+    // picture's colour all the while, and Ripples/waves, whose glowing rings expand and fade continuously. A step that
+    // goes on as the step before it went is that motion and no pop. With the Clocks on the globe under Play, the
+    // colour at the rim went by a tenth to a sixth from one look to the next, as scrolls came round the limb and
+    // drained, and the meter counted twelve pops in six seconds of a picture that did nothing at once; the Scrolls
+    // and the Commas, which do not change, gave none.)
+    const drifts = (isFluid && !hasFluidHint) || srcName === 'clocks' || srcName === 'waves';
     const consider = (kind, score, thresh, sign, d1, dPrev) => {
       const ratio = thresh > 0 ? score / thresh : 0;
       if (drifts && kind !== 'blank-pop' && kind !== 'partial-blank-pop') {

@@ -1367,6 +1367,7 @@ test('PowerVR D-Series (Pixel 10 Pro XL) classifies as balanced mobile_mid Tier 
   assert.equal(pxl.startTier, 1);
   assert.equal(pxl.floorTier, 1);
   assert.equal(pxl.maxTier, 2);
+  assert.equal(pxl.extremeMaxTier, 2);
   assert.equal(pxl.nonFluidMaxTier, 1);
   assert.equal(pxl.locked, false);
 

@@ -4229,3 +4229,52 @@ cannot say how much is left, it still asks for nothing. Not tried: the Intel's o
 **Built.** `collector/` is the folder `standalone/fenchel-nielsen-telemetry` of `animated-groups-fable` at `4ee71834`, with
 only its name and its paths changed. That folder is now a pointer to this one. The live Worker was not redeployed: no
 code it runs changed. The same message asks for a link from the old page to this one; that is in the old repository.
+
+## Sat 12 Dec 2026, 08:30, spoken: `3333` in the half-plane with Time + Color runs at 45–50 fps on iPad Chrome
+
+> Feedback to Orbiflow. I'm scrolling on 33333 and it's actually quite slow right now. It's jerky. It's like showing at 50-45 frames per second on my Chrome iPad
+
+**Telemetry**, 08:26 to 08:35 (4 episodes):
+
+- iPad · Chrome 159 · GPU, build `27c5d9e` (Orbiflow), on GitHub Pages: `3333` · jets · uhp, zoom 1, picture
+  1872x1728; 4 episodes, 41 skips, 0 pops, ghost 1.9, blurry; ambient, drag
+- nearest to the note: episode 13069 on iPad · Chrome 159 · GPU, ended 08:30:20, `3333` · jets · uhp, 21 skips and 0
+  pops in 956 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=jets&tc=t3.1.0.0&v=0_-0.1091707908_0.7676390342_-0.8044632018&eye=-1.708_0.032_1_-0.41
+  . Replay: `node tools/repro-episode.mjs 13069`
+- also in the burst: episode 13068 (`3333` · jets · uhp, `tc=t3.1.0.0`, 1872x1728, `52.3 fps`, `17 skips` in 842 frames,
+  `fboPassesMax=46`, `fboAllocsInEpisode=44`, `gpuQueueMsMax=150.64 ms`, `childActive=true`, `childRes=1024`,
+  `fidGrade=blurry`)
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797092760000&bucketTo=1797093300000&compact=1&limit=200`
+
+**The class.** Every hyperbolic UHP/Klein Jets view with active child zoom or Time + Color hold ring on tablet/mobile/high-pass GPUs (`3333` UHP `tc=t3.1.0.0`, `22*∞` UHP 52 FBO passes `#12895`, `∞ff` Klein 43 passes `#12927`, `o*∞` UHP 39 passes, `*|*|*`/`fff`/`of` Klein 30–32 passes, `∞*` plane 40 passes / `gpuMsP95=53.31 ms` `#13039`).
+
+**Built (`1fa8ad8`).**
+- Pooled Time + Color hold ring and LUT FBOs in `src/fluid-hold-gl.js` (`0` FBO reallocs across `SIM_RES` or slot changes, removing the 44 FBO allocs seen in `#13068`).
+- Capped `tablet_high` `hypZoomGL` (`simRes=144`, `dyeRes=768`, `1024` only when deeply zoomed at rest) in `src/fluid-hyp-zoom-gl.js`, gated faded/surrogate child PDE steps (`lastHypEffBlend < 0.03`, `<= 24` scroll passes on `3333` UHP), deferred unzoomed `cuspGL` when `hypZoomGL` is active, and capped desktop frieze `bloomLevels=2`/`pressureIters=10` in `src/fluid-gl.js` and `src/fluid-gl-step.js`.
+- Verified before->after stepped GPU cost (`mini` Metal WebGL2): iPad `jets-4s2-zoom-play` `16.70/30.50 -> 6.40/11.00 ms`, iPad `jets-22star-inf-uhp` `35.95/59.50 -> 20.80/36.30 ms`, iPad `jets-3333-play` `12.55/32.00 -> 9.10/11.10 ms`; `m5` Safari stepped `jets-22star-inf-uhp` FBO passes `40.5 -> 30`; M1 iPad (`Y-Pad` Safari) `jets-3333-play` `1/191 -> 0/193`.
+
+**Not tried.** Physical M4 iPad Chrome (in user use until midnight) and physical Pixel 10 Pro XL.
+
+**Waiting for his look** on iPad Chrome: [3333, Jets, UHP, Time + Color](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=jets&tc=t3.1.0.0&v=0_-0.1091707908_0.7676390342_-0.8044632018&eye=-1.708_0.032_1_-0.41).
+
+## Sat 12 Dec 2026, 15:02, `/swarm`: Jets animation regressions, Pixel skipping, and visual performance (Round 2)
+
+> /swarm go through another round of testing and optimization. I think there was a regression in some of the jets' animations, and noticed some things skipping on a Pixel phone. So make sure I don't have skips in major things. Um, and then optimize for the— for the performance. Visual performance. Ie, Look at telemetry and the state of jerk, and make sure the jerk is reduced.
+
+**Context & Telemetry (24h window to `2026-12-12T23:03Z`, plus State of Jerk Ed. 5 / Daily):**
+- Pixel 10 Pro XL (`PowerVR D-Series DXT-48-1536`) had `4,773` skips / `43,726` frames (`109.16/1k`) on `dev_7b892b797c7b4252` (`4*2` `#13036`/`#13053`) and `211` skips / `11,548` frames (`18.27/1k`) on `dev_a3c42aea241b4650` (`d50cb03`, `2222` `#13103`–`#13111` at `120Hz d2` and `222` globe `#13102` `45.8 fps`, `324.5 ms` max delay, `23` compiles, `83` FBO allocs); plus `442 · waves` (`#13078`, `#13081`, `#13082`, `partial-blank-pop=1.0`, `shownMs=7.33/11.33/15.33` on 4 ms coarsened `tPres`).
+- Jets regressions diagnosed from `761711c` + `900ef2d`: classifying `PowerVR D-Series` as `mobile_low` disabled sparks (`skipSparks`), dropped `bloomLevels` to `0`, lowered `pressureIters` to `3`, and forced `bilinear`; `staggerSkipChild` dropped sphere zoom child Play from 60 Hz to 30 Hz (`src/fluid-gl-step.js:649`); unshuttered sphere zoom child (`3.82` L* RMS on `532` stereo Play ×16); over-clamped phone 2-pass Euclidean shutter (`ghostMax=1.80`, `663 ghosts` in `#13106`); 8-tap 1-pass Riemann fluid shutter (`3.17` L* RMS).
+- Major State of Jerk Ed. 5 / `QUEUE.md` item 17 hotspots: `clocks-23i-drag` (18–22 ms M4 iPad / 32 skips M5 Safari), `532` Peirce Clocks corners (`4.22/9.69` L* RMS), `2*∞` frieze scroll (`17.28%` M5), `oo` Voronoi Safari (`4.88–7.33%`), stale `fluid-gl` `gpuMetrics` in Clocks (`#12908`, `#13085`), cumulative `blankFrames` & pre-swap `waves-gl` false `content-vanished` (`7,651` blank frames in 24h).
+
+**The class & what was built (`603fe3a`, `b42b3a3`, `c16db4f`, `1fa8ad8`, plus governor/fidelity polish):**
+- **Jets visual fidelity & FBO/pass speed (`1fa8ad8`, `c16db4f`, governor polish):** Split `PowerVR D-Series` out of `MOBILE_LOW_RE` into balanced `mobile_mid` Tier 1 (`src/governor.js`, `extremeMaxTier=2`, preserves `catmull`, sparks, `bloomLevels=1`, `pressureIters>=5`) while capping render area at `0.60e6` px (`src/fluid-gl-programs.js`) and `dyeRes` at `256` (`2222`/`4*2`) / `384` (H) in `src/fluid-gl.js`. Restored 60 Hz sphere zoom Play (`src/fluid-gl-step.js`), added O(N) cursor/binary search compaction for `strokeRound` (`4*2` draw `272 ms -> 38.5 ms`/1k frames), pooled sphere face/array/tent FBOs & staged cold sphere shaders (`src/fluid-sphere-gl.js`, `222` init FBOs `168 -> 72`, switch `44 -> 8 -> 0`), added smooth `sphereShutFade` (`src/fluid-sphere-zoom-gl.js`, `src/fluid-gl-render.js`, `532` stereo Play ×16 `3.82 -> 1.31` L* RMS, `copies 0.92 -> 0.13`), scaled phone 2-pass Euclidean shutters up to `7x8`, added 2-pass Peirce rotation / `E_CHART_SHUT_FS` linear-light mip-LOD shutters (`532` Peirce Fluid `2.03 -> 1.06`, `2222` Riemann Fluid `3.17 -> 1.42`).
+- **Clocks, Peirce corners, Waves, Voronoi & `2*∞` (`b42b3a3`):** Validated chart/transform before `waves-gl` clears and kept main canvas dimensions fixed across tier changes (`src/waves-gl.js`, `waves-s642-drag` M5 Safari `18/265 -> 1/239`, 0 `partial-blank-pop`); rendered WebGL marks (`cones`/`lines`/`segs`/`glides`) inside `blurCanvas2D` (`src/disc.js`, `src/chain-gl.js`) + hot-loop optimizations in `src/clocks*.js` (`tel-23i-clocks-drag` M5 Safari `32/162 -> 0/236`, `ho max 23.98 -> 3.32 ms`, M1 iPad `uhp-23i-chain-play`/`commas-2222-play` `1/191 -> 0/192`); fixed Peirce Clocks corner alpha-stacking via `emptyFirst: true` (`src/clocks-mesh-gl.js`, `clocks16-peirce` `4.22/9.69 -> 1.61/1.84` L* RMS); added 1-pass `SRGB8_ALPHA8` pre-linearization in `chain-gl.js`/`domain-gl.js` (`oo-voronoi` desktop GPU `5.7/9.4 -> 2.9/5.7 ms`).
+- **Vsync, `4 ms` `tPres`, `gpuMetrics` isolation & anomalies (`603fe3a`, fidelity polish):** Added `4 ms` quantized `tPres` detection (`coarsePresMs = 2.0`) in `src/vsync.js` keeping 1-tick & 1-frame drops while stopping `4 ms` rounding false `shown-held`; expanded `vsync`/`skip-log` buffers to retain 100% of 93+ skip bursts; aligned `overrideActive` draw guard & `SLOW_RELEASE_STREAK=24` continuity (`src/loop.js`, `src/ahead.js`); isolated per-source compile/FBO counts across view switches and tracked peak `shutTaps`/`childActive` + per-episode delta `blankFrames` (`src/skip-log.js`); added pre-swap `waves-gl` capture + resize/tab-return suppression (`src/page-fidelity.js`) and added `waves` to `drifts` (`src/fidelity.js`).
+
+**Not tried.** Physical M4 iPad and physical Pixel 10 Pro XL (in user use until midnight; PowerVR profile verified in unit tests + mocked `PowerVR D-Series DXT-48-1536` headless GL stills).
+
+**Waiting for his look** on Pixel 10 Pro XL and iPad Chrome:
+- Pixel 10: [2222 Jets](https://yaroslavvb.github.io/orbiflow/#k=2222&print=jets), [4*2 Jets Time + Color](https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&tc=c2.1.0_t2.0.1), [222 Globe Jets](https://yaroslavvb.github.io/orbiflow/#k=222&chart=globe&print=jets), [442 Waves](https://yaroslavvb.github.io/orbiflow/#k=442&print=waves)
+- iPad Chrome: [532 Stereographic Jets Play](https://yaroslavvb.github.io/orbiflow/#k=532&chart=stereo&print=jets&play=1), [532 Peirce Clocks Play ×16](https://yaroslavvb.github.io/orbiflow/#k=532&chart=peirce&print=clocks&marks=0&rate=16&play=1), [23∞ Clocks](https://yaroslavvb.github.io/orbiflow/#k=23i&print=clocks)

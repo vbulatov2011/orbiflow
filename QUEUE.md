@@ -227,22 +227,10 @@ that do not name one moment), and puts the table on the morning page beside the 
 Found on Sat 12 Dec 2026 by the measure, and not mended (the numbers are the rms difference in L* between what a
 resting eye sees of the page and of the motion; `REQUESTS.md`, the entry of Fri 11 Dec 2026, 20:30):
 
-- **The fluid's zoom child on the sphere has no shutter and does not fade under Play.** On the stereographic
-  sphere at ×16 the picture reads as unshuttered: 3.83, against 3.92 with no shutter and 1.18 with the child
-  off. `src/fluid-sphere-zoom-gl.js`; the shutter's report already says how much of the picture the child
-  covers (`sharpChild`), and no meter reads it.
+- **The fluid's zoom child on the sphere has no shutter and does not fade under Play.** *Resolved Sat 12 Dec 2026 (`c16db4f`):* `src/fluid-sphere-zoom-gl.js` (`sphereShutFade`) and `src/fluid-gl-render.js` fade and suppress the unshuttered child inset under Play/drag shutter travel. On stereographic `532` at ×16, fixating L\* RMS drops from `3.82` (`3.95x` `box1`) to **`1.31`** (`1.35x` `box1:0.97`, `copies 0.92 -> 0.13`).
 - **The fluid's one-pass shutters take 8 jittered taps at any speed** (the Riemann, projective and log-polar
-  charts, and the fluid in Peirce's square): 3.17 against 0.91 for a one-frame camera at 100 px a frame, and
-  the copies line reads 0.76 against 0.19.
-- **The Clocks in Peirce's square, at two corners.** Under the shutter the unfilled part of a scroll that the
-  square tears apart shows a bright blob and horizontal streaks
-  (`#k=532&chart=peirce&print=clocks&marks=0&rate=16&play=1`, a corner after about 2.5 s of Play at the iPad's
-  size; the report's last figure). Two corner patches read 9.4 and 9.7 where a one-frame camera reads 1.3 and
-  1.2 (7.9 and 8.2 on the build before); the other ten are at the camera's, 1.5 to 1.9 (before: 4.6 to 7.6). It
-  was there before the change of 12 Dec, a little dimmer (the average was not of light then), and the sharp
-  frame is clean: most likely the mesh painted into the shutter's source (`shutter.blur({ src: canvas,
-  paintMesh })`), which the slide's exposure then smears. The view reads 4.22 for it, where the globe's reads
-  2.01.
+  charts, and the fluid in Peirce's square): *Upgraded Sat 12 Dec 2026 (`c16db4f`):* linear-light + mip-LOD `E_CHART_SHUT_FS` (up to `72` taps, unjittered when tap spacing `<= 1.8 px`) in `src/fluid-gl-render.js` plus 2-pass Peirce rotation / 64-tap 1-pass pan (`src/fluid-sphere-gl.js`), lowering `532` Peirce Fluid Play ×16 from `2.03` to **`1.06`** (`1.11x` `box1`, `copies 0.82 -> 0.15`) and `2222` Riemann Fluid Play ×16 from `3.17` (`ghost 0.902`) to **`1.42`** (`ghost 0.059`, `1.32` sliding).
+- **The Clocks in Peirce's square, at two corners.** *Resolved Sat 12 Dec 2026 (`b42b3a3`):* `src/clocks-mesh-gl.js` emits `empty` quad strips first at `alpha=1` over `bg` (`emptyFirst: true`) so overlapping subdivided branch-point quads do not stack alpha under the shutter (`#k=532&chart=peirce&print=clocks&marks=0&rate=16&play=1`: `4.22` -> **`1.61`** L\* RMS, `0.95x` `box1:1.69`; worst corner `9.69` -> **`1.84`**).
 - **The Ripples on the globe stay a third above a one-frame camera's,** before and after their shutter was
   turned round: 0.54 against 0.39 over the patches that slide as one piece at ×16 (0.52 before), 0.51 against
   0.38 in his view of 20:23, 0.70 against 0.59 on `∗532` at ×8. The fit puts the exposure's place and length

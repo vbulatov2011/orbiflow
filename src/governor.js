@@ -126,7 +126,7 @@ export function classifyGpu(renderer = '', device = {}) {
   if (!isPhone && DESKTOP_IGPU_RE.test(r)) return gpuProfile('desktop_igpu', 1, 1, 2, 2, 2, false, false);
   if (!isTouch) return gpuProfile('desktop_high', 0, 0, 0, 0, 0, true, true);
   if (MOBILE_LOW_RE.test(r)) return gpuProfile('mobile_low', 2, 2, 2, 2, 2, false, true);
-  if (POWERVR_D_RE.test(r)) return gpuProfile('mobile_mid', 1, 1, 2, 1, 1, false, false);
+  if (POWERVR_D_RE.test(r)) return gpuProfile('mobile_mid', 1, 1, 2, 2, 1, false, false);
   if (!isPhone && APPLE_GPU_RE.test(r) && highResTablet) return gpuProfile('tablet_high', 0, 0, 1, 2, 1, true, false);
   const cap = isPhone ? 2 : 1;
   return gpuProfile('mobile_mid', 0, 0, cap, 2, cap, false, false);
