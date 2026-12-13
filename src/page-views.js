@@ -2,7 +2,7 @@
 
 import { viewFamily, viewRows, viewsHead } from './views-note.js';
 import { CHARTS, CHART_NAMES, defaultUhpAngle, uhpBorelMotion } from './chart.js';
-import { SPHERE_CHARTS, SPHERE_CHART_NAMES } from './sphere-chart.js';
+import { SPHERE_CHARTS, SPHERE_CHART_NAMES, sphereSubtype, sphereChartsFor, normSphereChart } from './sphere-chart.js';
 import { euclidSubtype, euclidChartsFor, nextEuclidChart, euclidChartName, euclidChartNext } from './euclid-chart.js';
 import { apply, rot, mcross, footOn, ORIGIN } from './hyp.js';
 import { cusped, funnelled, closedLines, alongFunnel } from './tree.js';
@@ -21,11 +21,23 @@ export const SPHERE_CHART_TIPS = {
   globe: '3D globe',
   stereo: 'Stereographic',
   peirce: 'Peirce square',
+  projdisc: 'Projective disc',
+  lambert: 'Equal-area disc',
 };
 export const SPHERE_CHART_SAYS = SPHERE_CHART_TIPS;
-export const SPHERE_CHART_NEXT = { globe: '3D globe', stereo: 'stereographic projection', peirce: 'Peirce quincuncial map' };
+export const SPHERE_CHART_NEXT = {
+  globe: '3D globe',
+  stereo: 'stereographic projection',
+  peirce: 'Peirce quincuncial map',
+  projdisc: 'projective disc',
+  lambert: 'equal-area disc',
+};
 export const nextChart = (kind) => CHARTS[(CHARTS.indexOf(kind) + 1) % CHARTS.length];
-export const nextSphereChart = (kind) => SPHERE_CHARTS[(SPHERE_CHARTS.indexOf(kind) + 1) % SPHERE_CHARTS.length];
+export const nextSphereChart = (kind, subtype = 'noncentro') => {
+  const list = sphereChartsFor(subtype);
+  const cur = normSphereChart(kind, subtype);
+  return list[(list.indexOf(cur) + 1) % list.length];
+};
 
 export function createViewsUI(deps) {
   const {
@@ -51,7 +63,10 @@ export function createViewsUI(deps) {
   function viewsNow() {
     const m = deps.getModel();
     if (!m || m.kind === 'B') return { family: null, ids: [], now: '', nameOf: () => '' };
-    if (m.kind === 'S') return { family: 'S', ids: SPHERE_CHARTS, now: deps.getSphereChart(), nameOf: (id) => SPHERE_CHART_NAMES[id] };
+    if (m.kind === 'S') {
+      const sub = sphereSubtype(m) || 'noncentro';
+      return { family: viewFamily('S', sub), ids: sphereChartsFor(sub), now: deps.getSphereChart(), nameOf: (id) => SPHERE_CHART_NAMES[id] };
+    }
     if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; return { family: viewFamily('E', sub), ids: euclidChartsFor(sub), now: deps.activeEuclidChart(), nameOf: (id) => euclidChartName(id, sub) }; }
     return { family: 'H', ids: CHARTS, now: deps.getChartKind(), nameOf: (id) => CHART_NAMES[id] };
   }
@@ -301,7 +316,7 @@ export function createViewsUI(deps) {
       tabP.title = !m || m.kind === 'H'
         ? `The pattern, in the ${CHART_NAMES[chartKind].toLowerCase()}`
         : m.kind === 'S'
-          ? (sphereChart === 'peirce' ? 'The pattern, on the Peirce quincuncial map' : sphereChart === 'stereo' ? 'The pattern, in stereographic projection' : 'The pattern, on the 3D globe')
+          ? (sphereChart === 'peirce' ? 'The pattern, on the Peirce quincuncial map' : sphereChart === 'stereo' ? 'The pattern, in stereographic projection' : sphereChart === 'projdisc' ? 'The pattern, in the projective disc' : sphereChart === 'lambert' ? 'The pattern, in the equal-area disc' : 'The pattern, on the 3D globe')
           : m.kind === 'B' ? 'Holonomy obstruction diagram'
             : `The pattern, in the ${euclidChartNext(deps.activeEuclidChart(), euclidSubtype(m) || 'wallpaper')}`;
     }

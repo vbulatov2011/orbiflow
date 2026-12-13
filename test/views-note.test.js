@@ -6,15 +6,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { VIEW_SAYS, SAYS_MOST, viewFamily, viewRows, viewsHead } from '../src/views-note.js';
-import { CHART_TIPS, CHART_SAYS, SPHERE_CHART_TIPS, SPHERE_CHART_SAYS, createViewsUI } from '../src/page-views.js';
+import { CHART_TIPS, CHART_SAYS, SPHERE_CHART_TIPS, SPHERE_CHART_SAYS, nextSphereChart, createViewsUI } from '../src/page-views.js';
 import { CHARTS, CHART_NAMES, chartGeom, project } from '../src/chart.js';
-import { SPHERE_CHARTS, SPHERE_CHART_NAMES, sphereChartGeom, projectSphere, s2ToPeirce, peirceToS2, peirceConformalScale, PEIRCE_K } from '../src/sphere-chart.js';
+import { SPHERE_CHARTS, SPHERE_CENTRO_CHARTS, SPHERE_NONCENTRO_CHARTS, SPHERE_CHART_NAMES, sphereChartGeom, projectSphere, s2ToPeirce, peirceToS2, peirceConformalScale, PEIRCE_K } from '../src/sphere-chart.js';
 import { euclidChartsFor, euclidChartName, euclidChartGeom, projectEuclid, RING_KAPPA } from '../src/euclid-chart.js';
 
 /** Each family's views, as the key at the top goes through them, and their names as that key says them. */
 const FAMILIES = {
   H: { ids: CHARTS, nameOf: (id) => CHART_NAMES[id] },
-  S: { ids: SPHERE_CHARTS, nameOf: (id) => SPHERE_CHART_NAMES[id] },
+  S_centro: { ids: SPHERE_CENTRO_CHARTS, nameOf: (id) => SPHERE_CHART_NAMES[id] },
+  S_noncentro: { ids: SPHERE_NONCENTRO_CHARTS, nameOf: (id) => SPHERE_CHART_NAMES[id] },
   wallpaper: { ids: euclidChartsFor('wallpaper'), nameOf: (id) => euclidChartName(id, 'wallpaper') },
   frieze: { ids: euclidChartsFor('frieze'), nameOf: (id) => euclidChartName(id, 'frieze') },
   rosette: { ids: euclidChartsFor('rosette'), nameOf: (id) => euclidChartName(id, 'rosette') },
@@ -47,6 +48,8 @@ test('view selector entries carry clean labels only with empty descriptions (12:
     globe: '3D globe',
     stereo: 'Stereographic',
     peirce: 'Peirce square',
+    projdisc: 'Projective disc',
+    lambert: 'Equal-area disc',
   });
   assert.deepEqual(SPHERE_CHART_SAYS, SPHERE_CHART_TIPS);
   const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
@@ -78,9 +81,11 @@ test('viewRows: the key\'s order and the key\'s names, with one row in front', (
   assert.deepEqual(viewRows(null, ['disc'], FAMILIES.H.nameOf, 'disc'), []);
 });
 
-test('viewFamily: by the surface\'s kind, and by the flat kind for a flat surface; a bad orbifold has none', () => {
+test('viewFamily: by the surface\'s kind and subtype (S_centro/S_noncentro and flat kinds); a bad orbifold has none', () => {
   assert.equal(viewFamily('H'), 'H');
-  assert.equal(viewFamily('S'), 'S');
+  assert.equal(viewFamily('S', 'centro'), 'S_centro');
+  assert.equal(viewFamily('S', 'noncentro'), 'S_noncentro');
+  assert.equal(viewFamily('S'), 'S_noncentro');
   assert.equal(viewFamily('E', 'frieze'), 'frieze');
   assert.equal(viewFamily('E', 'rosette'), 'rosette');
   assert.equal(viewFamily('E', 'wallpaper'), 'wallpaper');
@@ -88,7 +93,12 @@ test('viewFamily: by the surface\'s kind, and by the flat kind for a flat surfac
   assert.equal(viewFamily('E'), 'wallpaper');
   assert.equal(viewFamily('B'), null);
   assert.equal(viewFamily(undefined), null);
-  for (const f of ['H', 'S', 'wallpaper', 'frieze', 'rosette']) assert.ok(VIEW_SAYS[f], f);
+  for (const f of ['H', 'S_centro', 'S_noncentro', 'wallpaper', 'frieze', 'rosette']) assert.ok(VIEW_SAYS[f], f);
+  assert.equal(nextSphereChart('peirce', 'centro'), 'projdisc');
+  assert.equal(nextSphereChart('projdisc', 'centro'), 'globe');
+  assert.equal(nextSphereChart('peirce', 'noncentro'), 'lambert');
+  assert.equal(nextSphereChart('lambert', 'noncentro'), 'globe');
+  assert.equal(nextSphereChart('projdisc', 'noncentro'), 'stereo');
 });
 
 test('viewsHead counts in words', () => {
@@ -263,7 +273,8 @@ const drawnSquareS = (to, th, ph, h = 1e-6) => {
 };
 
 test('the globe: the ball from outside, so that only its near half can be in sight', () => {
-  assert.equal(VIEW_SAYS.S.globe, '');
+  assert.equal(VIEW_SAYS.S_centro.globe, '');
+  assert.equal(VIEW_SAYS.S_noncentro.globe, '');
   const G = sphereChartGeom('globe', 800, 800);
   for (const [th, ph] of [[0.4, 1], [1.2, -2], [1.5, 0.3]]) {
     const p = sph(th, ph), near = projectSphere(G, p), back = projectSphere(G, [p[0], p[1], -p[2]]);
@@ -273,7 +284,8 @@ test('the globe: the ball from outside, so that only its near half can be in sig
 });
 
 test('the stereographic view: the whole sphere but one point, angles true, circles drawn as circles, larger away from the middle', () => {
-  assert.equal(VIEW_SAYS.S.stereo, '');
+  assert.equal(VIEW_SAYS.S_centro.stereo, '');
+  assert.equal(VIEW_SAYS.S_noncentro.stereo, '');
   const G = sphereChartGeom('stereo', 800, 800), to = (p) => projectSphere(G, p);
   for (const [th, ph] of [[0.3, 0.2], [1.4, 2.1], [2.6, -1]]) { const [c, q] = drawnSquareS(to, th, ph); assert.ok(Math.abs(c) < 1e-4 && Math.abs(q - 1) < 1e-4, `square at ${th}`); }
   let last = 0, far = 0;
@@ -291,7 +303,8 @@ test('the stereographic view: the whole sphere but one point, angles true, circl
 });
 
 test('the Peirce map: the whole sphere in one square, angles true except at four points of the square', () => {
-  assert.equal(VIEW_SAYS.S.peirce, '');
+  assert.equal(VIEW_SAYS.S_centro.peirce, '');
+  assert.equal(VIEW_SAYS.S_noncentro.peirce, '');
   const to = (p) => s2ToPeirce(p, [0, 0]);
   for (let i = 0; i < 400; i++) {
     const th = Math.acos(1 - 2 * ((i + 0.5) / 400)), ph = i * 2.399963229728653, z = to(sph(th, ph));
@@ -318,6 +331,28 @@ test('the Peirce map: the whole sphere in one square, angles true except at four
     assert.ok(near(back(u, v), back(u + 2 * PEIRCE_K, v + 2 * PEIRCE_K)) < 1e-9 && near(back(u, v), back(u + 2 * PEIRCE_K, v - 2 * PEIRCE_K)) < 1e-9, 'the same point two squares aslant');
     assert.ok(near(back(u, v), back(u + 2 * PEIRCE_K, v)) > 1e-3, 'and another point one square across: the next square is a copy turned over');
   }
+});
+
+test('the projective disc: front hemisphere conformal in the unit disc, equator on the rim', () => {
+  assert.equal(VIEW_SAYS.S_centro.projdisc, '');
+  const G = sphereChartGeom('projdisc', 800, 800), to = (p) => projectSphere(G, p);
+  assert.equal(G.originScale, G.Rpx * 0.5);
+  for (const [th, ph] of [[0.2, 0.4], [0.9, 1.8], [1.4, -0.7]]) {
+    const [c, q] = drawnSquareS(to, th, ph);
+    assert.ok(Math.abs(c) < 1e-4 && Math.abs(q - 1) < 1e-4, `conformal at ${th}`);
+  }
+  const eq = to(sph(Math.PI / 2, 0.8));
+  assert.ok(Math.abs(Math.hypot(eq[0] - G.cx, eq[1] - G.cy) - G.Rpx) < 1e-9, 'equator lies on the rim');
+});
+
+test('the equal-area disc: whole sphere inside the unit disc with constant area scale and equator at R / sqrt(2)', () => {
+  assert.equal(VIEW_SAYS.S_noncentro.lambert, '');
+  const G = sphereChartGeom('lambert', 800, 800), to = (p) => projectSphere(G, p);
+  assert.equal(G.originScale, G.Rpx * 0.5);
+  const eq = to(sph(Math.PI / 2, 0.8));
+  assert.ok(Math.abs(Math.hypot(eq[0] - G.cx, eq[1] - G.cy) - G.Rpx * Math.SQRT1_2) < 1e-9, 'equator at R / sqrt(2)');
+  const south = to(sph(Math.PI - 0.01, 0.3));
+  assert.ok(Math.hypot(south[0] - G.cx, south[1] - G.cy) < G.Rpx, 'south-pole region stays inside rim');
 });
 
 test('iPad view selector hides all descriptions across every family and preserves .jbar/.jscrub CSS dimensions (14:20:09)', () => {

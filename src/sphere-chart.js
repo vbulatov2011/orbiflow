@@ -1,4 +1,5 @@
-// sphere-chart.js — Spherical chart projections: 3D Globe (orthographic), Stereographic, and Peirce Quincuncial.
+// sphere-chart.js — Spherical chart projections: 3D Globe (orthographic), Stereographic, Peirce Quincuncial,
+// Projective disc (centrosymmetric orbifolds), and Equal-area disc (Lambert azimuthal, non-centrosymmetric orbifolds).
 // Coordinates:
 
 import { defineFlag, flag } from './flags.js';
@@ -16,12 +17,31 @@ defineFlag('peirce.lut', true, { desc: 'Pre-baked 512x512 RGBA16F periodic looku
 //                 The deck group Gamma_Peirce = { Z + (2mK, 2nK) : m+n even } U { (2mK, 2nK) - Z : m+n odd }
 //                 tiles the infinite plane seamlessly with orientation-preserving conformal copies of S^2.
 
-export const SPHERE_CHARTS = ['globe', 'stereo', 'peirce'];
+//   - projdisc (3): conformal stereographic front hemisphere z >= 0 onto closed unit disc |u| <= 1 of radius Rpx,
+//                   (u, v) = (x, y) / (1 + z), inverse p = (2u, 2v, 1 - r^2) / (1 + r^2); antipodal equator gluing for -I orbifolds.
+//   - lambert  (4): Lambert azimuthal equal-area projection of S^2 onto closed unit disc |u| <= 1 of radius Rpx,
+//                   (u, v) = (x, y) / sqrt(2(1 + z)), inverse p = (2 sqrt(1 - r^2) u, 2 sqrt(1 - r^2) v, 1 - 2 r^2).
+
+export const SPHERE_CENTRO_CHARTS = ['globe', 'stereo', 'peirce', 'projdisc'];
+export const SPHERE_NONCENTRO_CHARTS = ['globe', 'stereo', 'peirce', 'lambert'];
+export const SPHERE_CHARTS = ['globe', 'stereo', 'peirce', 'projdisc', 'lambert'];
+
+export const SPHERE_CHART_IDS = {
+  globe: 0,
+  stereo: 1,
+  peirce: 2,
+  projdisc: 3,
+  lambert: 4,
+};
+
+const SPHERE_CHART_BY_ID = ['globe', 'stereo', 'peirce', 'projdisc', 'lambert'];
 
 export const SPHERE_CHART_NAMES = {
   globe: '3D Globe',
   stereo: 'Stereographic',
   peirce: 'Peirce Quincuncial',
+  projdisc: 'Projective disc',
+  lambert: 'Equal-area disc',
 };
 
 // Complete elliptic integral K(1/sqrt(2)) = Gamma(1/4)^2 / (4 * sqrt(pi))
@@ -41,16 +61,68 @@ const S2_4 = Math.pow(2, 0.25);
 const INV_S2_4 = 1 / S2_4;
 const Q14_2 = 2 * Math.pow(Q, 0.25);
 
-export function normSphereChart(chart) {
-  if (chart === 'stereo' || chart === 1) return 'stereo';
-  if (chart === 'peirce' || chart === 2) return 'peirce';
-  return 'globe';
+/**
+ * True iff a spherical orbifold spec is centrosymmetric (-I belongs to its 3D point group).
+ */
+export function isCentrosymmetricSpec(spec) {
+  return Boolean(
+    spec && (
+      spec.family === 'x'
+      || spec.family === '3*2'
+      || spec.family === '*432'
+      || spec.family === '*532'
+      || ((spec.family === 'nx' || spec.family === '2*n') && (spec.n & 1) === 1)
+      || ((spec.family === 'n*' || spec.family === '*22n') && (spec.n & 1) === 0)
+    ),
+  );
 }
 
 /**
- * Parse `chart=...` for a spherical orbifold from URL search/hash text, defaulting to `'globe'`.
+ * Classify a model into its spherical chart subtype: 'centro' | 'noncentro' | null.
  */
-export function sphereChartOf(text) {
+export function sphereSubtype(model) {
+  if (!model || model.kind !== 'S') return null;
+  if (Array.isArray(model.st?.group)) {
+    return model.st.group.some((g) => g?.M && g.M[0] < -0.9999 && g.M[4] < -0.9999 && g.M[8] < -0.9999)
+      ? 'centro'
+      : 'noncentro';
+  }
+  return isCentrosymmetricSpec(model.st?.spec || model.spec) ? 'centro' : 'noncentro';
+}
+
+/**
+ * Return the ordered spherical chart list for a subtype ('centro', 'noncentro', or null for superset).
+ */
+export function sphereChartsFor(subtype) {
+  if (subtype === 'centro') return SPHERE_CENTRO_CHARTS;
+  if (subtype === 'noncentro') return SPHERE_NONCENTRO_CHARTS;
+  return SPHERE_CHARTS;
+}
+
+export function defaultSphereChart() {
+  return 'globe';
+}
+
+export function isSphereDiscChart(chart) {
+  return chart === 'globe' || chart === 'projdisc' || chart === 'lambert';
+}
+
+export function normSphereChart(chart, subtype = null) {
+  let c = null;
+  if (typeof chart === 'number' && Number.isInteger(chart) && chart >= 0 && chart < SPHERE_CHART_BY_ID.length) {
+    c = SPHERE_CHART_BY_ID[chart];
+  } else if (typeof chart === 'string') {
+    const s = chart.trim().toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(SPHERE_CHART_IDS, s)) c = s;
+  }
+  const allowed = subtype === 'centro' || subtype === 'noncentro' ? sphereChartsFor(subtype) : SPHERE_CHARTS;
+  return c && allowed.includes(c) ? c : 'globe';
+}
+
+/**
+ * Parse `chart=...` for a spherical orbifold from URL search/hash text, validating against `subtype`, defaulting to `'globe'`.
+ */
+export function sphereChartOf(text, subtype = null) {
   const raw = String(text || '').trim();
   if (!raw) return 'globe';
   const parts = raw.includes('?') || raw.includes('#') ? raw.split(/[?#]/).slice(1) : [raw];
@@ -59,7 +131,7 @@ export function sphereChartOf(text) {
     let q;
     try { q = new URLSearchParams(parts[i]); } catch { continue; }
     const v = (q.get('chart') || '').toLowerCase();
-    if (v === 'stereo' || v === 'peirce' || v === 'globe') return v;
+    if (v) return normSphereChart(v, subtype);
   }
   return 'globe';
 }
@@ -209,7 +281,7 @@ export function peirceConformalScale(p, minFactor = 1e-4) {
  */
 export function sphereChartGeom(chart, W, H, peircePan = null, zoom = 1) {
   const c = normSphereChart(chart);
-  const chartId = c === 'stereo' ? 1 : c === 'peirce' ? 2 : 0;
+  const chartId = SPHERE_CHART_IDS[c];
   const cx = W / 2;
   const cy = H / 2;
   const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
@@ -227,6 +299,16 @@ export function sphereChartGeom(chart, W, H, peircePan = null, zoom = 1) {
     // One 2K x 2K whole-sphere tile fills 78% of min(W, H) at zoom = 1, revealing seamless neighboring tiles around all 4 edges.
     S = Math.max(10, ((0.39 * Math.min(W, H)) / PEIRCE_K) * z);
     originScale = S / SQRT2;
+  } else if (chartId === 3) {
+    S = Rpx;
+    originScale = Rpx * 0.5;
+    rVis = 1;
+    zCut = 0;
+  } else if (chartId === 4) {
+    S = Rpx;
+    originScale = Rpx * 0.5;
+    rVis = 1;
+    zCut = -0.995;
   } else {
     S = Rpx;
     originScale = Rpx;
@@ -246,13 +328,19 @@ export function sphereScaleAt(G, p) {
   if (G.chartId === 2) {
     return G.S * peirceConformalScale(p);
   }
+  if (G.chartId === 3) {
+    return G.Rpx / Math.max(1e-4, 1 + Math.max(0, p[2]));
+  }
+  if (G.chartId === 4) {
+    return G.Rpx * 0.5;
+  }
   return G.Rpx;
 }
 
 const _pqBuf = [0, 0];
 
 /**
- * Project a unit vector p on S^2 into [sx, sy, k] (CSS pixels + local conformal scale).
+ * Project a unit vector p on S^2 into [sx, sy, k] (CSS pixels + local scale).
  * For Peirce Quincuncial this projects into the base tile (0, 0) shifted by G.ox, G.oy.
  */
 export function projectSphereInto(G, p, out) {
@@ -271,6 +359,22 @@ export function projectSphereInto(G, p, out) {
     out[2] = G.S * peirceConformalScale(p);
     return out;
   }
+  if (G.chartId === 3) {
+    const den = Math.max(1e-6, 1 + p[2]);
+    const k = G.Rpx / den;
+    out[0] = G.cx + k * p[0];
+    out[1] = G.cy - k * p[1];
+    out[2] = k;
+    return out;
+  }
+  if (G.chartId === 4) {
+    const den = Math.sqrt(Math.max(1e-12, 2 * (1 + p[2])));
+    const k = G.Rpx / den;
+    out[0] = G.cx + k * p[0];
+    out[1] = G.cy - k * p[1];
+    out[2] = G.Rpx * 0.5;
+    return out;
+  }
   out[0] = G.cx + G.Rpx * p[0];
   out[1] = G.cy - G.Rpx * p[1];
   out[2] = G.Rpx;
@@ -282,7 +386,7 @@ export function projectSphere(G, p) {
 }
 
 /**
- * Unproject CSS pixel coordinates (x, y) back to { z, p, pq? } on S^2, or null outside the 3D globe.
+ * Unproject CSS pixel coordinates (x, y) back to { z, p, pq? } on S^2, or null outside the unit disc charts.
  */
 export function unprojectSphere(G, x, y) {
   if (G.chartId === 1) {
@@ -298,6 +402,22 @@ export function unprojectSphere(G, x, y) {
     const p = peirceToS2(ux - G.ox, vy - G.oy);
     return { z: [ux - G.ox, vy - G.oy], pq: [ux, vy], p };
   }
+  if (G.chartId === 3) {
+    const u = (x - G.cx) / G.Rpx;
+    const v = -(y - G.cy) / G.Rpx;
+    const r2 = u * u + v * v;
+    if (r2 > 1) return null;
+    const inv = 1 / (1 + r2);
+    return { z: [u, v], p: [2 * u * inv, 2 * v * inv, (1 - r2) * inv] };
+  }
+  if (G.chartId === 4) {
+    const u = (x - G.cx) / G.Rpx;
+    const v = -(y - G.cy) / G.Rpx;
+    const r2 = u * u + v * v;
+    if (r2 > 1) return null;
+    const s = 2 * Math.sqrt(Math.max(0, 1 - r2));
+    return { z: [u, v], p: [s * u, s * v, 1 - 2 * r2] };
+  }
   const u = (x - G.cx) / G.Rpx;
   const v = -(y - G.cy) / G.Rpx;
   const r2 = u * u + v * v;
@@ -311,8 +431,12 @@ export function unprojectSphere(G, x, y) {
  */
 export function markAngleSphere(G, T, p) {
   const v0 = T ? T[0] : 1, v1 = T ? T[3] : 0, v2 = T ? T[6] : 0;
-  if (G.chartId === 1) {
+  if (G.chartId === 1 || G.chartId === 3) {
     const w = 1 + p[2];
+    return Math.atan2(-(v1 * w - p[1] * v2), v0 * w - p[0] * v2);
+  }
+  if (G.chartId === 4) {
+    const w = 2 * (1 + p[2]);
     return Math.atan2(-(v1 * w - p[1] * v2), v0 * w - p[0] * v2);
   }
   if (G.chartId === 2) {

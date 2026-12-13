@@ -9,7 +9,7 @@ import { rippleStep } from './prints.js';
 import { weave } from './weave.js';
 import { commasEuclid, commasSphere, CORNER_SIZE, usesRimsFor } from './commas.js';
 import { pose, capOf, retarget, mix } from './figure.js';
-import { PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { PEIRCE_TILE, PEIRCE_PERIOD, isSphereDiscChart } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { I3, apply } from './hyp.js';
 import { keyOf } from './tree.js';
@@ -491,11 +491,11 @@ export function createPageLoop(deps) {
     const patZoom = getPatZoom();
     const noRim = !m || m.kind === 'B'
       || (m.kind === 'E' && chartNow !== 'proj' && chartNow !== 'riemann')
-      || (m.kind === 'S' && chartNow !== 'globe');
+      || (m.kind === 'S' && !isSphereDiscChart(chartNow));
     let zoomKey = patZoom.toFixed(4);
     if (noRim) {
       zoomKey = 'norim';
-    } else if ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && chartNow === 'globe')) {
+    } else if ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && isSphereDiscChart(chartNow))) {
       const rpx = typeof disc.Rpx === 'function' ? disc.Rpx() : 0;
       const cornerR = Math.hypot(box.width * 0.5, box.height * 0.5) + 2;
       if (rpx > cornerR) zoomKey = 'offscreen';

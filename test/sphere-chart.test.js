@@ -2,10 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SPHERE_CHARTS,
+  SPHERE_CENTRO_CHARTS,
+  SPHERE_NONCENTRO_CHARTS,
+  SPHERE_CHART_IDS,
   SPHERE_CHART_NAMES,
   PEIRCE_K,
   PEIRCE_TILE,
   PEIRCE_PERIOD,
+  isCentrosymmetricSpec,
+  sphereSubtype,
+  sphereChartsFor,
+  defaultSphereChart,
+  isSphereDiscChart,
   normSphereChart,
   sphereChartOf,
   wrapPeircePan,
@@ -23,6 +31,7 @@ import {
   PEIRCE_GLSL,
 } from '../src/sphere-chart.js';
 import {
+  SPHERE_FAMILIES,
   defaultSphere,
   panPeirce,
   recentreSphere,
@@ -31,6 +40,7 @@ import {
   viewTokenSphere,
   applyViewSphere,
 } from '../src/sphere.js';
+import { parseSignature, makeModel } from '../src/model.js';
 import { FLUID_SHADERS } from '../src/fluid-gl.js';
 import { SPHERE_FLUID_SHADERS } from '../src/fluid-sphere-gl.js';
 
@@ -40,27 +50,81 @@ const norm3 = (v) => {
 };
 const sdist = (a, b) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2));
 
-test('SPHERE_CHARTS, SPHERE_CHART_NAMES, normSphereChart, and sphereChartOf parse URL parameters with globe default', () => {
-  assert.deepEqual(SPHERE_CHARTS, ['globe', 'stereo', 'peirce']);
+test('SPHERE_CHARTS, SPHERE_CENTRO_CHARTS, SPHERE_NONCENTRO_CHARTS, normSphereChart, and sphereChartOf parse URL parameters with subtype validation', () => {
+  assert.deepEqual(SPHERE_CENTRO_CHARTS, ['globe', 'stereo', 'peirce', 'projdisc']);
+  assert.deepEqual(SPHERE_NONCENTRO_CHARTS, ['globe', 'stereo', 'peirce', 'lambert']);
+  assert.deepEqual(SPHERE_CHARTS, ['globe', 'stereo', 'peirce', 'projdisc', 'lambert']);
+  assert.deepEqual(SPHERE_CHART_IDS, { globe: 0, stereo: 1, peirce: 2, projdisc: 3, lambert: 4 });
   assert.equal(SPHERE_CHART_NAMES.globe, '3D Globe');
   assert.equal(SPHERE_CHART_NAMES.stereo, 'Stereographic');
   assert.equal(SPHERE_CHART_NAMES.peirce, 'Peirce Quincuncial');
+  assert.equal(SPHERE_CHART_NAMES.projdisc, 'Projective disc');
+  assert.equal(SPHERE_CHART_NAMES.lambert, 'Equal-area disc');
+  assert.equal(defaultSphereChart(), 'globe');
+  assert.equal(isSphereDiscChart('globe'), true);
+  assert.equal(isSphereDiscChart('projdisc'), true);
+  assert.equal(isSphereDiscChart('lambert'), true);
+  assert.equal(isSphereDiscChart('stereo'), false);
+  assert.equal(isSphereDiscChart('peirce'), false);
+  assert.deepEqual(sphereChartsFor('centro'), SPHERE_CENTRO_CHARTS);
+  assert.deepEqual(sphereChartsFor('noncentro'), SPHERE_NONCENTRO_CHARTS);
+  assert.deepEqual(sphereChartsFor(null), SPHERE_CHARTS);
 
   assert.equal(normSphereChart('stereo'), 'stereo');
   assert.equal(normSphereChart(1), 'stereo');
   assert.equal(normSphereChart('peirce'), 'peirce');
   assert.equal(normSphereChart(2), 'peirce');
+  assert.equal(normSphereChart('projdisc'), 'projdisc');
+  assert.equal(normSphereChart(3), 'projdisc');
+  assert.equal(normSphereChart('lambert'), 'lambert');
+  assert.equal(normSphereChart(4), 'lambert');
   assert.equal(normSphereChart('globe'), 'globe');
   assert.equal(normSphereChart('disc'), 'globe');
+  assert.equal(normSphereChart('projdisc', 'centro'), 'projdisc');
+  assert.equal(normSphereChart(3, 'centro'), 'projdisc');
+  assert.equal(normSphereChart('projdisc', 'noncentro'), 'globe');
+  assert.equal(normSphereChart(3, 'noncentro'), 'globe');
+  assert.equal(normSphereChart('lambert', 'noncentro'), 'lambert');
+  assert.equal(normSphereChart(4, 'noncentro'), 'lambert');
+  assert.equal(normSphereChart('lambert', 'centro'), 'globe');
+  assert.equal(normSphereChart(4, 'centro'), 'globe');
 
   assert.equal(sphereChartOf('#k=*532&chart=stereo'), 'stereo');
   assert.equal(sphereChartOf('#k=532&chart=peirce'), 'peirce');
   assert.equal(sphereChartOf('?chart=peirce#k=*432'), 'peirce');
+  assert.equal(sphereChartOf('#k=*532&chart=projdisc', 'centro'), 'projdisc');
+  assert.equal(sphereChartOf('#k=532&chart=projdisc', 'noncentro'), 'globe');
+  assert.equal(sphereChartOf('#k=532&chart=lambert', 'noncentro'), 'lambert');
+  assert.equal(sphereChartOf('#k=*532&chart=lambert', 'centro'), 'globe');
   assert.equal(sphereChartOf('#k=*532&chart=globe'), 'globe');
   assert.equal(sphereChartOf('#k=*532&chart=uhp'), 'globe');
   assert.equal(sphereChartOf('#k=*532'), 'globe');
   assert.equal(sphereChartOf(''), 'globe');
   assert.equal(sphereChartOf(null), 'globe');
+});
+
+test('isCentrosymmetricSpec and sphereSubtype match -I in defaultSphere(sig).group for all spherical families (n = 1..12)', () => {
+  const hasNegI = (group) => group.some((g) => g?.M && g.M[0] < -0.9999 && g.M[4] < -0.9999 && g.M[8] < -0.9999);
+  let checked = 0;
+  for (const fam of SPHERE_FAMILIES) {
+    const ns = fam.includes('n') ? Array.from({ length: 12 }, (_, i) => i + 1) : [null];
+    for (const n of ns) {
+      const tok = n !== null && n >= 10 ? `(${n})` : String(n);
+      const sigStr = n === null ? fam : fam.replace(/n/g, tok);
+      const parsed = parseSignature(sigStr);
+      const st = defaultSphere(parsed);
+      const model = makeModel(parsed);
+      const expected = hasNegI(st.group);
+      assert.equal(isCentrosymmetricSpec(st.spec), expected, `${sigStr} (${st.spec.family}, n=${st.spec.n}): isCentrosymmetricSpec`);
+      assert.equal(sphereSubtype(model), expected ? 'centro' : 'noncentro', `${sigStr}: sphereSubtype(model)`);
+      assert.equal(sphereSubtype({ kind: 'S', st: { spec: st.spec } }), expected ? 'centro' : 'noncentro', `${sigStr}: spec fallback`);
+      checked++;
+    }
+  }
+  assert.ok(checked >= 80);
+  assert.equal(sphereSubtype(null), null);
+  assert.equal(sphereSubtype(makeModel(parseSignature('3333'))), null);
+  assert.equal(sphereSubtype(makeModel(parseSignature('442'))), null);
 });
 
 test('jacobiSCD satisfies exact elliptic identities and 4K periodicity at k = 1/sqrt(2)', () => {
@@ -136,15 +200,18 @@ test('projectSphere / unprojectSphere round-trips and conformal scale + markAngl
   for (const chart of SPHERE_CHARTS) {
     const pan = chart === 'peirce' ? [0.73, -1.15] : [0, 0];
     const G = sphereChartGeom(chart, 900, 700, pan);
+    if (chart === 'globe' || chart === 'projdisc' || chart === 'lambert') {
+      assert.equal(unprojectSphere(G, G.cx + G.Rpx * 1.05, G.cy), null, `${chart} outside rim returns null`);
+    }
     for (const p of pts) {
-      if (chart === 'globe' && p[2] <= 0.05) continue;
+      if ((chart === 'globe' || chart === 'projdisc') && p[2] <= 0.05) continue;
       const [sx, sy, k] = projectSphere(G, p);
       const back = unprojectSphere(G, sx, sy);
       assert.ok(back !== null, `${chart} unproject returned null`);
       assert.ok(sdist(p, back.p) < 1e-10, `${chart} round-trip err=${sdist(p, back.p)}`);
       assert.ok(Math.abs(k - sphereScaleAt(G, p)) < 1e-10);
 
-      // Build orthonormal tangent basis (e1, e2) at p and check conformality + markAngleSphere!
+      // Build orthonormal tangent basis (e1, e2) at p and check conformality / equal-area + markAngleSphere!
       const ref = Math.abs(p[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
       const e1 = norm3([ref[1] * p[2] - ref[2] * p[1], ref[2] * p[0] - ref[0] * p[2], ref[0] * p[1] - ref[1] * p[0]]);
       const e2 = norm3([p[1] * e1[2] - p[2] * e1[1], p[2] * e1[0] - p[0] * e1[2], p[0] * e1[1] - p[1] * e1[0]]);
@@ -155,12 +222,15 @@ test('projectSphere / unprojectSphere round-trips and conformal scale + markAngl
       const q2 = projectSphere(G, p2);
       const d1x = (q1[0] - sx) / eps, d1y = (q1[1] - sy) / eps;
       const d2x = (q2[0] - sx) / eps, d2y = (q2[1] - sy) / eps;
-      if (chart !== 'globe') {
+      if (chart === 'stereo' || chart === 'peirce' || chart === 'projdisc') {
         const s1 = Math.hypot(d1x, d1y), s2 = Math.hypot(d2x, d2y);
         assert.ok(Math.abs(s1 - k) / k < 1e-3, `${chart} conformal scale1=${s1} vs ${k}`);
         assert.ok(Math.abs(s2 - k) / k < 1e-3, `${chart} conformal scale2=${s2} vs ${k}`);
         const cosAng = (d1x * d2x + d1y * d2y) / (s1 * s2);
         assert.ok(Math.abs(cosAng) < 1e-3, `${chart} orthogonality cos=${cosAng}`);
+      } else if (chart === 'lambert') {
+        const areaJac = Math.abs(d1x * d2y - d1y * d2x);
+        assert.ok(Math.abs(areaJac - k * k) / (k * k) < 1e-3, `lambert equal-area Jacobian=${areaJac} vs ${k * k}`);
       }
       const T = [e1[0], e2[0], p[0], e1[1], e2[1], p[1], e1[2], e2[2], p[2]];
       const angGot = markAngleSphere(G, T, p);

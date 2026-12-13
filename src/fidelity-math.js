@@ -1,7 +1,7 @@
 // fidelity-math.js — Pure GLSL shader sources, CPU pixel/ghosting analysis, and camera motion math.
 
 import { chartGeom, projectInto, unproject } from './chart.js';
-import { sphereChartGeom, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { sphereChartGeom, isSphereDiscChart, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { euclidChartGeom } from './euclid-chart.js';
 import { apply } from './hyp.js';
 import { genLog, psuMaxTravel, eLog, eMaxTravelPx } from './vendor/motion/motion-60hz.js';
@@ -466,7 +466,13 @@ export function computeCameraFidelityMotion({
     }
     if (sphereView && prevSphereView) {
       const step = so3StepCenter(sphereView, prevSphereView);
-      const s = chart === 'stereo' ? (Gs.S / Math.max(0.25, 1 + step.pz)) : (chart === 'peirce' ? Gs.originScale : Gs.Rpx);
+      const s = Gs.chartId === 1
+        ? (Gs.S / Math.max(0.25, 1 + step.pz))
+        : Gs.chartId === 3
+          ? (Gs.Rpx / Math.max(0.25, 1 + step.pz))
+          : (Gs.chartId === 2 || Gs.chartId === 4)
+            ? Gs.originScale
+            : Gs.Rpx;
       dx = panDx + step.px * s; dy = panDy - step.py * s; rotRad = step.rotRad; rotPx = step.ang * effRpx;
     } else { dx = panDx; dy = panDy; }
     flowPx = Math.max(Math.hypot(dx, dy), rotPx);
@@ -478,7 +484,7 @@ export function computeCameraFidelityMotion({
   const rawWarpZoom = zoomRatio * warpScale;
   const warpZoom = Number.isFinite(rawWarpZoom) && rawWarpZoom > 0.05 && rawWarpZoom < 20 ? rawWarpZoom : zoomRatio;
   const isCircular = (kind === 'H' && (chart === 'disc' || chart === 'klein'))
-    || (kind === 'S' && chart === 'globe')
+    || (kind === 'S' && isSphereDiscChart(chart))
     || (kind === 'E' && (chart === 'riemann' || chart === 'proj'));
   return {
     shiftUv: [Number.isFinite(dx) ? dx / safeW : 0, Number.isFinite(dy) ? -dy / safeH : 0],

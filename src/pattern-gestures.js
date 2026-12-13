@@ -232,7 +232,13 @@ export function attachPatternGestures(
     if (distCoord(pend.from, pend.to) < DRAG_EPS) pend = null;
     return true;
   };
-  const getSphereGeom = () => (sphereGeom ? sphereGeom() : { chart: D.sphereChart || 'globe', chartId: D.sphereChart === 'stereo' ? 1 : D.sphereChart === 'peirce' ? 2 : 0, Rpx: getRpx(), S: getRpx(), originScale: getRpx() });
+  const getSphereGeom = () => {
+    if (sphereGeom) return sphereGeom();
+    const sc = D.sphereChart || 'globe';
+    const chartId = sc === 'stereo' ? 1 : sc === 'peirce' ? 2 : sc === 'projdisc' ? 3 : sc === 'lambert' ? 4 : 0;
+    const R = getRpx();
+    return { chart: sc, chartId, Rpx: R, S: R, originScale: chartId === 3 || chartId === 4 ? 0.5 * R : R };
+  };
   const getEuclidGeom = () => (euclidGeom ? euclidGeom() : {
     chart: D.euclidChart || 'plane',
     chartId: D.euclidChart === 'proj' ? 1 : D.euclidChart === 'riemann' ? 2 : D.euclidChart === 'ring' ? 3 : D.euclidChart === 'logpolar' ? 4 : 0,
@@ -246,7 +252,7 @@ export function attachPatternGestures(
     if (!at) return null;
     if (D.kind === 'H' && D.chart === 'uhp') { const G = geom(); return [(x - G.cx) / G.S, (G.y0 - y) / G.S]; }
     if (D.kind === 'S') {
-      if (D.sphereChart === 'stereo') return at.p;
+      if (D.sphereChart === 'stereo' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert') return at.p;
       if (D.sphereChart === 'peirce') return at.pq || at.z;
     }
     if (D.kind === 'E' && D.euclidChart && D.euclidChart !== 'plane') {
@@ -458,7 +464,7 @@ export function attachPatternGestures(
         vx *= gain; vy *= gain;
         s = Math.hypot(vx, vy);
       }
-    } else if (direct && D.kind === 'S' && D.sphereChart === 'stereo' && first.p && end.p) {
+    } else if (direct && D.kind === 'S' && (D.sphereChart === 'stereo' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert') && first.p && end.p) {
       const Gs = getSphereGeom();
       const dScr = Math.hypot(end.x - first.x, end.y - first.y) / Gs.originScale;
       const dS = 2 * Math.asin(Math.min(1, Math.hypot(end.p[0] - first.p[0], end.p[1] - first.p[1], end.p[2] - first.p[2]) / 2));

@@ -1796,3 +1796,44 @@ for (const pointerType of ['touch', 'pen']) {
     assert.ok((600 - moved) * dt / 10 < 35);
   });
 }
+
+
+test('spherical projdisc and lambert drags send 3D unit vectors via coordAt, coast cleanly, and mouse-wheel zoom centers', async () => {
+  const { sphereChartGeom, unprojectSphere } = await import('../src/sphere-chart.js');
+  for (const sphereChart of ['projdisc', 'lambert']) {
+    const G = sphereChartGeom(sphereChart, 400, 400);
+    const rig = makeGestureRig({
+      kind: 'S',
+      rect: { left: 0, top: 0, width: 400, height: 400 },
+      toPoint: (x, y) => unprojectSphere(G, x, y),
+    });
+    rig.D.sphereChart = sphereChart;
+    const { canvas, D, pans, zooms } = rig;
+
+    // Mouse drag sends 3-component S^2 unit vectors (at.p), not 2D disc z
+    canvas.emit('pointerdown', { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 200, clientY: 200, timeStamp: 10, target: canvas });
+    canvas.emit('pointermove', { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 240, clientY: 210, timeStamp: 26, target: canvas });
+    D.step(26, 16);
+    assert.ok(pans.length >= 1, `${sphereChart}: mouse drag produced pan`);
+    assert.equal(pans[0].from.length, 3, `${sphereChart}: pan from is 3D unit vector`);
+    assert.equal(pans[0].to.length, 3, `${sphereChart}: pan to is 3D unit vector`);
+    assert.ok(Math.abs(Math.hypot(...pans[0].to) - 1) < 1e-9, `${sphereChart}: pan to lies on S^2`);
+
+    // Release triggers direct fling coasting
+    canvas.emit('pointermove', { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 290, clientY: 215, timeStamp: 42, target: canvas });
+    D.step(42, 16);
+    const beforeCoast = pans.length;
+    canvas.emit('pointerup', { type: 'pointerup', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 290, clientY: 215, timeStamp: 42, target: canvas });
+    assert.equal(D.moving(), true, `${sphereChart}: fling started inertia`);
+    D.step(58, 16);
+    assert.ok(pans.length > beforeCoast, `${sphereChart}: inertia stepped`);
+    D.stop();
+
+    // Mouse wheel zooms about center (200, 200) even when pointer is off-center
+    D.wheel({ clientX: 280, clientY: 140, deltaMode: 0, deltaX: 0, deltaY: -120, wheelDeltaX: 0, wheelDeltaY: 120, ctrlKey: false, timeStamp: 100, preventDefault() {} });
+    D.step(116, 16);
+    assert.ok(zooms.length >= 1, `${sphereChart}: wheel produced zoom`);
+    assert.equal(zooms[0].x, 200, `${sphereChart}: mouse wheel zoom x centered`);
+    assert.equal(zooms[0].y, 200, `${sphereChart}: mouse wheel zoom y centered`);
+  }
+});

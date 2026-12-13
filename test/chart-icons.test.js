@@ -7,6 +7,7 @@ import { ICON, chartIcons, planeTriangle, strip, projTriangle, ball, wheel, hang
 import {
   EUCLID_CHARTS, EUCLID_CHART_IDS, EUCLID_RING_COPIES, RING_KAPPA, projectEuclidInto, defaultRiemannView,
 } from '../src/euclid-chart.js';
+import { SPHERE_CHARTS } from '../src/sphere-chart.js';
 
 const here = (p) => new URL(p, import.meta.url);
 const template = fs.readFileSync(here('../src/page.template.html'), 'utf8');
@@ -28,8 +29,11 @@ test('the page holds each flat chart\'s icon as the tool computes it, in the fra
     assert.equal(template.split(`ic-${name}"`).length, 2, `ic-${name} stands once`);
   }
   // (every chart a flat surface can be shown in has an icon, and so have the hyperbolic and the round ones: the frame is one)
-  for (const name of [...EUCLID_CHARTS, 'disc', 'uhp', 'klein', 'globe', 'stereo', 'peirce']) assert.ok(template.includes(HEAD(name)), `no icon for ${name}`);
-  for (const name of EUCLID_CHARTS) assert.ok(css.includes(`.chart-cycle[data-chart="${name}"] .ic-${name}`), `no rule shows ic-${name}`);
+  for (const name of [...EUCLID_CHARTS, 'disc', 'uhp', 'klein', ...SPHERE_CHARTS]) {
+    assert.ok(template.includes(HEAD(name)), `no icon for ${name}`);
+    assert.equal(template.split(`ic-${name}"`).length, 2, `ic-${name} stands once`);
+    assert.ok(css.includes(`.chart-cycle[data-chart="${name}"] .ic-${name}`), `no rule shows ic-${name}`);
+  }
 });
 
 test('a frieze\'s flat strip has the strip\'s icon, and no other chart has it', () => {

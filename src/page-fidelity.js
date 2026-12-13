@@ -10,6 +10,7 @@ import { parseSyncConfig } from './vsync.js';
 import { later } from './loop.js';
 import { sigText } from './model.js';
 import { euclidSubtype } from './euclid-chart.js';
+import { isSphereDiscChart } from './sphere-chart.js';
 
 /**
  * True when an overlay 3D guest view (Unfold `#unfc` or Zip `#zipc`) owns `#stage3` and `#c3` is veiled/hidden.
@@ -657,7 +658,7 @@ export function createPageFidelity(deps) {
     if (!discMask && shown2Now) {
       const probeBox = box || disc.rect(), effRpx = disc.Rpx?.() || 0;
       const isCircular = !!m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein'))
-        || (m.kind === 'S' && chartNow === 'globe') || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj')));
+        || (m.kind === 'S' && isSphereDiscChart(chartNow)) || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj')));
       discMask = (isCircular && effRpx > 0)
         ? [effRpx / (probeBox?.width > 0 ? probeBox.width : 800), effRpx / (probeBox?.height > 0 ? probeBox.height : 600), (m.kind === 'S' || chartNow === 'riemann') ? 0.5 : 1.0]
         : null;
@@ -761,7 +762,7 @@ export function createPageFidelity(deps) {
           moving: !!(fstate.didMove || fstate.zoomChanged || slidingNow || fstate.fluidRunning),
           blurActive: !!(fstate.fluidShutNow || blurNow || wBlurProbe?.blurActive || wStatsProbe?.blurActive), drsScale: fidelity.drsScale() || 1,
           ppt: fidelity.ppt() || 1, discMask, isHyperbolicDisc, isUhPlane,
-          isCircularOrRosette: Boolean(m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && chartNow === 'globe') || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m))))),
+          isCircularOrRosette: Boolean(m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && isSphereDiscChart(chartNow)) || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m))))),
           stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
           zooming: fidZoomingNow, sliding: slidingNow, t,
         });
@@ -826,7 +827,7 @@ export function createPageFidelity(deps) {
             lodChanged: lodChangedNow, zoomSettled: nonFluidZoomSettled, causeHint: probeHint,
             blurActive: blurNow, drsScale: drsNow, ppt: fidelity.ppt() || (1 / drsNow),
             discMask, isHyperbolicDisc, isUhPlane,
-            isCircularOrRosette: Boolean(m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && chartNow === 'globe') || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m))))),
+            isCircularOrRosette: Boolean(m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && isSphereDiscChart(chartNow)) || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m))))),
             stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
             zooming: fidZoomingNow, sliding: slidingNow, t,
           });

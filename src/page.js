@@ -19,7 +19,7 @@ import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';
 import { CHARTS, chartOf, uhpBorelMotion, toUhp, chartGeom, chartZoomMin } from './chart.js';
-import { SPHERE_CHARTS, sphereChartOf } from './sphere-chart.js';
+import { SPHERE_CHARTS, sphereSubtype, normSphereChart, sphereChartOf } from './sphere-chart.js';
 import { EUCLID_CHARTS, euclidSubtype, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
 import { JETS_VISCOSITY } from './viscosity.js';
 import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, horoDist, ORIGIN } from './hyp.js';
@@ -508,6 +508,12 @@ paintAfterProbe();
 
 const initHref = typeof location !== 'undefined' ? location.href : '';
 let chartKind = chartOf(initHref), uhpAngle = 0, sphereChart = sphereChartOf(initHref);
+const activeSphereChart = () => {
+  const sub = m && m.kind === 'S' ? sphereSubtype(m) : null;
+  if (sub === 'centro' && sphereChart === 'lambert') return 'projdisc';
+  if (sub === 'noncentro' && sphereChart === 'projdisc') return 'lambert';
+  return sphereChart;
+};
 const opensIn = (sub) => defaultEuclidChart(sub);
 const flatChartOf = (text, sub) => euclidChartOf(text, sub);
 let wpChart = flatChartOf(initHref, 'wallpaper'), fzChart = flatChartOf(initHref, 'frieze'), roChart = flatChartOf(initHref, 'rosette');
@@ -518,7 +524,7 @@ const setActiveEuclidChart = (c) => {
   return nc;
 };
 let riemannView = defaultRiemannView('wallpaper'), lpPanY = 0, lastRiemannSubtype = 'wallpaper';
-const activeChart = () => (m && m.kind === 'S' ? sphereChart : m && m.kind === 'E' ? activeEuclidChart() : chartKind);
+const activeChart = () => (m && m.kind === 'S' ? activeSphereChart() : m && m.kind === 'E' ? activeEuclidChart() : chartKind);
 const activeEuclidGeom = () => {
   const box = disc.rect();
   return euclidChartGeom(activeEuclidChart(), box && box.width > 0 ? box.width : 400, box && box.height > 0 ? box.height : 400, {
@@ -531,7 +537,7 @@ const barEl = $('ctrl-bar');
 const viewsUI = createViewsUI({
   stage2, barEl, chartBtn: $('chart-btn'),
   viewsKey: $('views-key'), viewsNote: $('views-note'), viewsHeadEl: $('views-head'), viewsRowsEl: $('views-rows'), viewsNowName: $('views-now-name'), viewsNowSays: $('views-now-says'),
-  still, getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => sphereChart, activeEuclidChart, marksOn,
+  still, getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => activeSphereChart(), activeEuclidChart, marksOn,
   getWorkEl: () => $('work'), getC2El: () => $('c2'), getTabPatternEl: () => $('tab-pattern'),
   setChart: (kind) => setChart(kind), closePrintMenu: (r) => closePrintMenu(r), hostFoot: () => chromeUI.hostFoot(),
   onViewsNoteChange: (open) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordEvent('views-note', { to: open ? 'open' : 'close' }); },
@@ -567,15 +573,16 @@ function setChart(kind, quiet = false) {
   fidelity.suppress(450);
   pageFidelity.resetFidelityZoom(patZoom || 1);
   const sub = isEuclid ? (euclidSubtype(m) || 'wallpaper') : null;
-  const nc = isEuclid ? normEuclidChart(kind, sub) : kind;
-  const changed = isSphere ? kind !== sphereChart : isEuclid ? nc !== activeEuclidChart() : kind !== chartKind;
+  const sSub = isSphere && m && m.kind === 'S' ? sphereSubtype(m) : null;
+  const nc = isSphere ? normSphereChart(kind, sSub) : isEuclid ? normEuclidChart(kind, sub) : kind;
+  const changed = isSphere ? nc !== activeSphereChart() : isEuclid ? nc !== activeEuclidChart() : kind !== chartKind;
   const keepGo = !quiet && !!playCtrl.getPlay() && playCtrl.getPlay().kind === 'go';
   const keepUntil = keepGo ? playCtrl.getPlay().until : Infinity;
   const keepSpeed = keepGo && playCtrl.getPlay().customV ? playCtrl.getPlay().v : 0;
   const upWas = aimTilt(), sure = !!m && aims() && aim.top && !aim.loose;
   if (isSphere) {
-    sphereChart = kind;
-    disc.setChart(sphereChart);
+    sphereChart = nc;
+    disc.setChart(nc);
     if (m && m.kind === 'S') disc.setPeircePan(m.st.peircePan);
   } else if (isEuclid) {
     setActiveEuclidChart(nc);
@@ -623,7 +630,7 @@ function setChart(kind, quiet = false) {
   if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   markViewSwitch();
 }
-const stepView = () => setChart(m && m.kind === 'S' ? nextSphereChart(sphereChart) : m && m.kind === 'E' ? nextEuclidChart(activeEuclidChart(), euclidSubtype(m)) : nextChart(chartKind));
+const stepView = () => setChart(m && m.kind === 'S' ? nextSphereChart(activeSphereChart(), sphereSubtype(m)) : m && m.kind === 'E' ? nextEuclidChart(activeEuclidChart(), euclidSubtype(m)) : nextChart(chartKind));
 
 const workEl = $('work'), slotMain = $('slot-main'), slotSmall = $('slot-small'), stage3El = $('c3').parentElement;
 const wideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
@@ -893,7 +900,7 @@ function setInfo(on, quiet = false, token = null) {
 }
 
 function hush() { $('hint3').dataset.off = '1'; }
-const hitAt = (p, unit) => { ensureScene(); const h = sc ? pick(m, { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit), m.kind === 'S' && sphereChart !== 'globe') : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
+const hitAt = (p, unit) => { ensureScene(); const scNow = activeSphereChart(); const h = sc ? pick(m, { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit), m.kind === 'S' && scNow !== 'globe' && scNow !== 'projdisc') : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
 function fenceFlat() {
   if (isRosette(m)) { const h = disc.halfE(); return fence(m, h[0], h[1]); }
   return fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
@@ -936,7 +943,7 @@ function movePattern(from, to, batch = false, anew = false) {
   if (m.kind === 'B') return;
   probedSlideId = null;
   if (m.kind === 'S') {
-    if (sphereChart === 'peirce') { panPeirce(m.st, to[0] - from[0], to[1] - from[1]); disc.setPeircePan(m.st.peircePan); }
+    if (activeSphereChart() === 'peirce') { panPeirce(m.st, to[0] - from[0], to[1] - from[1]); disc.setPeircePan(m.st.peircePan); }
     else pan(m, from, to);
     moves++; trip += Math.hypot(to[0] - from[0], to[1] - from[1]); movedAt = performance.now();
     markPatternDirty();
@@ -1135,7 +1142,7 @@ function zoomPattern(factor, x = NaN, y = NaN) {
       if (afterPt && r2(beforePt.z) < 0.96 && r2(afterPt.z) < 0.96) movePattern(beforePt.z, afterPt.z, true, true);
     } else if (m.kind === 'S' && beforePt) {
       const afterPt = disc.toPoint(x, y);
-      if (sphereChart === 'peirce' && afterPt && beforePt.pq && afterPt.pq) movePattern(beforePt.pq, afterPt.pq, true, true);
+      if (activeSphereChart() === 'peirce' && afterPt && beforePt.pq && afterPt.pq) movePattern(beforePt.pq, afterPt.pq, true, true);
       else if (afterPt && beforePt.p && afterPt.p) movePattern(beforePt.p, afterPt.p, true, true);
     }
   }
@@ -1278,7 +1285,7 @@ function playable(p, unit) {
     if (c.port && !c.corner) continue;
     const n = orderAt(c.f);
     if (!marked(n)) continue;
-    if (sph && sphereChart === 'globe' && !(c.p[2] > -0.05)) continue;
+    if (sph && (activeSphereChart() === 'globe' || activeSphereChart() === 'projdisc') && !(c.p[2] > -0.05)) continue;
     const d = hyp ? dist(c.p, p) : sph ? Math.acos(Math.max(-1, Math.min(1, c.p[0] * p[0] + c.p[1] * p[1] + c.p[2] * p[2]))) : Math.hypot(c.p[0] - p[0], c.p[1] - p[1]);
     if (!(d < reach) || (best && d >= best.d)) continue;
     const far = hyp ? Math.sinh(dist(ORIGIN, c.p)) : sph ? 0 : Math.hypot(c.p[0], c.p[1]), total = (2 * Math.PI) / n;
@@ -1296,7 +1303,7 @@ function playable(p, unit) {
 }
 
 const playCtrl = createPlayController({
-  getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => sphereChart, activeEuclidChart, getUhpAngle: () => uhpAngle,
+  getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => activeSphereChart(), activeEuclidChart, getUhpAngle: () => uhpAngle,
   getWeave: () => wv, getWeaveOpts: () => WEAVE, isFluidy: fluidy, isRosette, isFrieze, isShown2: shown2,
   isDecomposing: () => decomposing, isStill: () => still, isInTick: () => inTick, getDisc: () => disc,
   getPaneState: () => ({ paneOn: paneBridge.on, paneB: paneBridge.B, setPaneB: (v) => { paneBridge.B = v; } }),
@@ -1380,7 +1387,7 @@ pageLoop = createPageLoop({
   getSel: () => sel, getActive: () => active, getPv: () => pv,
   getProbe: () => probe, clearProbe: () => { probe = null; },
   getMoves: () => moves, getMovedAt: () => movedAt, getMainTab: () => mainTab,
-  getChartKind: () => chartKind, getSphereChart: () => sphereChart, getUhpAngle: () => uhpAngle,
+  getChartKind: () => chartKind, getSphereChart: () => activeSphereChart(), getUhpAngle: () => uhpAngle,
   getRiemannView: () => riemannView, getLpPanY: () => lpPanY, getPatZoom: () => patZoom,
   getSlideUntil: () => slideUntil, getPendingSlide: () => pendingSlide, getGlide: () => glide,
   getPhases: () => phases, getPhaseAt: () => phaseAt, setPhaseAt: (v) => { phaseAt = v; },
@@ -1450,7 +1457,18 @@ function say(text = null, tone = '') {
   { const h3 = $('hint3'); if (h3 && stage.ok && h3.dataset.none !== (none ? '1' : '0')) h3.dataset.none = none ? '1' : '0'; }
   let nextSub;
   if (m.kind === 'B') nextSub = 'Bad orbifold: no constant-curvature tiling';
-  else if (m.kind === 'S') nextSub = sphereChart === 'peirce' ? 'Spherical orbifold: rigid (drag to pan infinitely)' : sphereChart === 'stereo' ? 'Spherical orbifold: rigid (drag to turn stereographically)' : 'Spherical orbifold: rigid (drag the globe to rotate)';
+  else if (m.kind === 'S') {
+    const scNow = activeSphereChart();
+    nextSub = scNow === 'peirce'
+      ? 'Spherical orbifold: rigid (drag to pan infinitely)'
+      : scNow === 'stereo'
+        ? 'Spherical orbifold: rigid (drag to turn stereographically)'
+        : scNow === 'projdisc'
+          ? 'Spherical orbifold: rigid (drag the projective disc to rotate)'
+          : scNow === 'lambert'
+            ? 'Spherical orbifold: rigid (drag the equal-area disc to rotate)'
+            : 'Spherical orbifold: rigid (drag the globe to rotate)';
+  }
   else if (m.kind === 'E' && m.euclid) nextSub = m.st.rosette ? 'Rosette: rigid' : m.st.frieze ? 'Frieze strip: rigid' : cutsOf(m).length ? 'Flat orbifold: adjust its shape on the card' : 'Flat orbifold: rigid';
   else if (m.kind === 'H' && (m.st.mirrorDouble || m.st.elementary)) nextSub = cutsOf(m).length ? 'Adjust the shape on the cards' : 'Rigid mirror polygon: nothing to cut';
   else if (sel.length === 0) nextSub = made >= total ? (total ? '' : 'One pair of pants: nothing to cut') : 'Tap two features';
@@ -1634,7 +1652,7 @@ let fresh = { key: '', v: '', g: '' };
 function fullAddress() {
   ensureLayoutFresh();
   return buildFullAddress({
-    m, viewOf, fresh, L, chartKind, sphereChart, activeEuclidChart: activeEuclidChart(), opensIn,
+    m, viewOf, fresh, L, chartKind, sphereChart: activeSphereChart(), activeEuclidChart: activeEuclidChart(), opensIn,
     print, marksOn: marksOn(), marksDefault: marksDefault(),
     jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), tc: tcAddressText(m), waveInks: fluid.getWaveInks(),
     patZoom, stageView: stage.view, eye0: EYE0, sel, mainTab, defaultTabOf,

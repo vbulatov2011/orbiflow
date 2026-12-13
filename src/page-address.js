@@ -3,7 +3,7 @@
 import { cutsOf, encode, decode, viewToken, endTokens, featuresOf } from './model.js';
 import { build, layoutToken } from './figure.js';
 import { chartOf } from './chart.js';
-import { sphereChartOf } from './sphere-chart.js';
+import { sphereChartOf, sphereSubtype } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { JETS_VISCOSITY } from './viscosity.js';
 import { pathTokens, pathOf } from './play-path.js';
@@ -123,7 +123,7 @@ export function lookOf(hash, model, opts) {
     chart: chartOf(hash),
     euclidChart: eSub ? flatChartOf(hash, eSub) : null,
     zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv, model.kind) : 1,
-    sphereChart: sphereChartOf(hash),
+    sphereChart: sphereChartOf(hash, sphereSubtype(model)),
     named: prints.includes(q.get('print')),
     print: prints.includes(q.get('print')) ? q.get('print') : null,
     theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),

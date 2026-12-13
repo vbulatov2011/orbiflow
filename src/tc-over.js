@@ -206,7 +206,7 @@ export function createTcOverlay(deps) {
         if (kind === 'E') return 0;
         const q = pic(s);
         if (!q) return Infinity;
-        return kind === 'H' ? Math.acosh(Math.max(1, q[2])) : (disc.sphereChart === 'globe' ? Math.acos(Math.max(-1, Math.min(1, q[2]))) : 0);
+        return kind === 'H' ? Math.acosh(Math.max(1, q[2])) : ((disc.sphereChart === 'globe' || disc.sphereChart === 'projdisc') ? Math.acos(Math.max(-1, Math.min(1, q[2]))) : 0);
       },
     };
   }

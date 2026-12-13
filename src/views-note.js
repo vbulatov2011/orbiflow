@@ -9,10 +9,17 @@ export const VIEW_SAYS = {
     uhp: '',
     klein: '',
   },
-  S: {
+  S_centro: {
     globe: '',
     stereo: '',
     peirce: '',
+    projdisc: '',
+  },
+  S_noncentro: {
+    globe: '',
+    stereo: '',
+    peirce: '',
+    lambert: '',
   },
   wallpaper: {
     plane: '',
@@ -32,9 +39,15 @@ export const VIEW_SAYS = {
 
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
 
-/** The family a surface's views go by: 'H', 'S', or the flat kind ('wallpaper', 'frieze', 'rosette'); null where
- *  the page shows no pattern (a bad orbifold). kind: the model's kind; sub: the flat kind, as euclidSubtype says. */
-export const viewFamily = (kind, sub = null) => (kind === 'H' || kind === 'S' ? kind : kind === 'E' ? (sub || 'wallpaper') : null);
+/** The family a surface's views go by: 'H', 'S_centro' / 'S_noncentro', or the flat kind ('wallpaper', 'frieze',
+ *  'rosette'); null where the page shows no pattern (a bad orbifold). kind: the model's kind; sub: the subtype, as
+ *  euclidSubtype or sphereSubtype says. */
+export const viewFamily = (kind, sub = null) => (
+  kind === 'H' ? 'H'
+    : kind === 'S' ? (sub === 'centro' ? 'S_centro' : 'S_noncentro')
+    : kind === 'E' ? (sub || 'wallpaper')
+    : null
+);
 
 /**
  * The selector's rows for a surface: [{ id, name, says, now }] in the key's order.
