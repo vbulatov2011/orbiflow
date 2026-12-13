@@ -2,9 +2,12 @@
 // the same nearest-copy map as Jets, and the normal of the visible waist.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decode, makeModel, shift, setLen, funnelDepth, viewToken } from '../src/model.js';
-import { apply, inv, mul, tx, ty, rot, fromDisc, toDisc } from '../src/hyp.js';
+import { decode, makeModel, parseSignature, shift, setLen, funnelDepth, viewToken, FUNNEL_DEPTH_MAX } from '../src/model.js';
+import { apply, inv, mul, tx, ty, rot, fromDisc, toDisc, ORIGIN } from '../src/hyp.js';
 import { buildFluidDomain, picToDomMatrix, picToDomBefore } from '../src/fluid-domain.js';
+import { funnelDragStep } from '../src/page-views.js';
+import { scene } from '../src/pattern.js';
+import { precoded } from '../tools/jets-list.mjs';
 
 const tubes = ['ff', 'f*', 'fx'];
 const probes = [[0, 0], [0.6, 0], [0, 0.6]].map(p => fromDisc(...p));
@@ -43,6 +46,30 @@ test('both old addresses of the ff drag reopen on the same waist, with room for 
       assert.ok(V[8] < Math.cosh(2.4), sig + ' uses a nearby copy');
       const again = decode(key + viewToken(m)).st.view;
       assert.ok(V.every((x, i) => Math.abs(x - again[i]) < 1e-8), sig + ' survives share/reopen');
+    }
+  }
+});
+
+test('a diagonal drag against the depth limit slides along every open cuff', () => {
+  const signatures = new Set([...precoded().filter(s => parseSignature(s).funnels), ...tubes, 'i2ff', '33ff']);
+  const slide = (a, d) => mul(mul(rot(a), tx(d)), rot(-a));
+  for (const sig of signatures) {
+    const m = makeModel(sig);
+    const { n } = scene(m, 6).funnels.sort((a, b) => Math.abs(a.n[2]) - Math.abs(b.n[2]))[0];
+    const phi = Math.atan2(n[1], n[0]);
+    shift(m, slide(phi, FUNNEL_DEPTH_MAX - Math.asinh(n[2])));
+    const inward = { S: slide(phi, -0.06) };
+    assert.equal(funnelDragStep(m, inward, ORIGIN), inward, sig + ' is free to return');
+    // A free disc, both aims of the disc, and a tilted upper half-plane.
+    for (const angle of [null, 0, Math.PI, 1.3]) for (const sign of [-1, 1]) {
+      const a = phi + sign * 0.85, S = slide(a, 0.08);
+      const step = funnelDragStep(m, { S }, ORIGIN, angle);
+      const at = apply(inv(step.S), ORIGIN);
+      const along = at[0] * Math.sin(phi) - at[1] * Math.cos(phi);
+      assert.ok(sign * along > 0.05, sig + ' keeps the motion along the cuff');
+      shift(m, step.S);
+      assert.ok(Math.abs(funnelDepth(m) - FUNNEL_DEPTH_MAX) < 1e-8, sig + ' holds the limit');
+      shift(m, inv(step.S));
     }
   }
 });

@@ -49,7 +49,7 @@ import { createClocksView } from './clocks-view.js';
 import { marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { PLAY, createPlayController } from './play-controller.js';
-import { createViewsUI, createFunnelAim, AIM, aimedStep, nextChart, nextSphereChart } from './page-views.js';
+import { createViewsUI, createFunnelAim, AIM, aimedStep, funnelDragStep, nextChart, nextSphereChart } from './page-views.js';
 import { createSceneHelper, WEAVE } from './page-scene.js';
 import { createCardsUI, escHtml, triesHtml, wireTryButtons } from './page-cards.js';
 import { fullAddress as buildFullAddress, lookOf as parseLookOf } from './page-address.js';
@@ -1003,7 +1003,7 @@ function movePattern(from, to, batch = false, anew = false) {
   }
   if (chartKind === 'uhp') {
     const step = uhpBorelMotion(uhpAngle, from, railUhp(from, to));
-    if (step) return moveStep(step, 0, batch);
+    if (step) return moveStep(funnelDragStep(m, step, home, uhpAngle), 0, batch);
     return false;
   }
   const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
@@ -1013,12 +1013,12 @@ function movePattern(from, to, batch = false, anew = false) {
     const along = railAlong(from, to, a, b);
     const step = along !== null ? uhpBorelMotion(0, [0, 1], [0, Math.exp(along)]) : aimedStep(a, b, aboutSide);
     let moved = true;
-    if (step) moved = moveStep(step, 0, batch);
+    if (step) moved = moveStep(funnelDragStep(m, step, home, along !== null ? 0 : aboutSide), 0, batch);
     home = ORIGIN.slice();
     return moved;
   }
   if (anew) home = a.slice();
-  const moved = moveStep(straightStep(home, a, b), 0, batch);
+  const moved = moveStep(funnelDragStep(m, straightStep(home, a, b), home), 0, batch);
   if (anew) home = ORIGIN.slice();
   return moved;
 }
