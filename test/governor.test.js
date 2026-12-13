@@ -1357,24 +1357,31 @@ test('gpuShownSkips triggers Android mobile_mid step-down even when inTimeSkips=
   }
 });
 
-test('PowerVR D-Series (Pixel 10 Pro XL) classifies as mobile_low Tier 2 locked, and THRASH_GUARD prevents <=6.5s 4-transition ping-pong', () => {
+test('PowerVR D-Series (Pixel 10 Pro XL) classifies as balanced mobile_mid Tier 1 preserving catmull/sparks, and THRASH_GUARD prevents <=6.5s 4-transition ping-pong', () => {
   resetFlags();
   registerStandardKnobs({ baseIters: 10 });
   const pxl = classifyGpu('ANGLE (Google Inc. (Imagination Technologies), ANGLE (Imagination Technologies Vulkan 1.4.317 (PowerVR D-Series DXT-48-1536)))', {
     isPhone: true, isTouch: true,
   });
-  assert.equal(pxl.gpuClass, 'mobile_low');
-  assert.equal(pxl.startTier, 2);
-  assert.equal(pxl.locked, true);
+  assert.equal(pxl.gpuClass, 'mobile_mid');
+  assert.equal(pxl.startTier, 1);
+  assert.equal(pxl.floorTier, 1);
+  assert.equal(pxl.maxTier, 2);
+  assert.equal(pxl.nonFluidMaxTier, 1);
+  assert.equal(pxl.locked, false);
 
   const govPxl = createGovernor({
     renderer: 'ANGLE (Imagination Technologies, PowerVR D-Series DXT-48-1536, OpenGL ES 3.2)',
     isPhone: true, isTouch: true, search: '', hash: '',
   });
   try {
-    assert.equal(govPxl.snapshot().gpuClass, 'mobile_low');
-    assert.equal(govPxl.snapshot().tier, 2);
-    assert.equal(govPxl.snapshot().locked ?? (govPxl.snapshot().mode === 'locked'), true);
+    const snap = govPxl.snapshot();
+    assert.equal(snap.gpuClass, 'mobile_mid');
+    assert.equal(snap.tier, 1);
+    assert.equal(knob('fluid.displayFilter'), 'catmull');
+    assert.ok(knob('fluid.pressureIters') >= 5, 'PowerVR D-Series preserves >= 5 pressureIters');
+    assert.equal(govPxl.noteMotion(1000, { workloadKey: '2222|plane|jets', hardMotion: true }), false, 'motion stays at balanced Tier 1');
+    assert.equal(govPxl.snapshot().tier, 1);
   } finally {
     govPxl.dispose();
   }

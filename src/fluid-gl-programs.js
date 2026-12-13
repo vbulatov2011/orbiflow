@@ -32,12 +32,17 @@ export function detectDevice() {
   return { isPhone, isTouch };
 }
 
-export function resolveMaxRenderArea(gpuClass, tier) {
+export const POWERVR_D_RE = /PowerVR D-Series/i;
+
+/** Maximum offscreen/display render pixel budget per GPU class and governor tier. */
+export function resolveMaxRenderArea(gpuClass, tier, opts = null) {
+  const renderer = opts && typeof opts.renderer === 'string' ? opts.renderer : '';
+  if (POWERVR_D_RE.test(renderer)) return 0.60e6;
   if (gpuClass === 'desktop_high') return tier === 0 ? 12.0e6 : 1.0e6;
   if (gpuClass === 'tablet_high') return tier >= 2 ? 1.65e6 : 3.25e6;
   if (gpuClass === 'desktop_igpu') return tier === 0 ? 1.65e6 : 1.0e6;
   if (gpuClass === 'mobile_mid') return 1.45e6;
-  return tier === 0 ? 1.45e6 : 0.95e6;
+  return tier === 0 ? 1.45e6 : 0.60e6;
 }
 
 export function applyMat3H(M, p) {

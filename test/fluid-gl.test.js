@@ -17,6 +17,8 @@ import { computeBrushNormalization } from '../src/fluid-quality.js';
 import { createFluidSphereZoomGL } from '../src/fluid-sphere-zoom-gl.js';
 import { createFluidHypZoomGL, HYP_ZOOM_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
 import { readCuspCadence } from '../src/fluid-gl-cusps.js';
+import { createHoldGL, createSphereHoldGL } from '../src/fluid-hold-gl.js';
+import { resolveMaxRenderArea } from '../src/fluid-gl-programs.js';
 import { makeModel, parseSignature, cutsOf, setLen, refresh } from '../src/model.js';
 
 function stripComments(src) {
@@ -4215,6 +4217,213 @@ test('mobile_low skips bloom/sparks compiles, pools shut/uvCache/grid FBOs acros
     }
     assert.equal(fMid.stats().hypZoomActive, false, 'cold hypZoomGL stays deferred while movingTouch:true even when playing:true');
     assert.equal(env.events.programsCompiled, progsBeforeDrag, '0 cold child shaders compiled mid-drag');
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
+
+test('Round 2 Jets core: PowerVR D-Series area/features, 60 Hz sphere zoom play, holdGL FBO pooling, 3333 UHP scroll gating, and high-FBO bounds', () => {
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const env = createMockWebGL2Env();
+  let fboCreates = 0;
+  let fboDeletes = 0;
+  let rendererStr = 'ANGLE (Apple, Apple M4 Max, OpenGL ES 3.0)';
+  const origGetParam = typeof env.gl.getParameter === 'function' ? env.gl.getParameter.bind(env.gl) : (() => 0);
+  const origCreateFbo = env.gl.createFramebuffer.bind(env.gl);
+  const origDeleteFbo = env.gl.deleteFramebuffer.bind(env.gl);
+  const origShaderSource = env.gl.shaderSource.bind(env.gl);
+  const origAttachShader = env.gl.attachShader.bind(env.gl);
+  const origUseProg = env.gl.useProgram.bind(env.gl);
+  const origDrawArrays = env.gl.drawArrays.bind(env.gl);
+  const progTags = new Map();
+  const drawsByTag = new Map();
+  let curTag = 'unknown';
+
+  env.gl.RENDERER = 0x1f01;
+  env.gl.MAX_TEXTURE_SIZE = 0x0d33;
+  env.gl.getExtension = (n) => (n === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : {});
+  env.gl.getParameter = (p) => (p === 0x9246 || p === 0x1f01 ? rendererStr : p === 0x0d33 ? 16384 : origGetParam(p));
+  env.gl.createFramebuffer = () => { fboCreates++; return origCreateFbo(); };
+  env.gl.deleteFramebuffer = (f) => { fboDeletes++; origDeleteFbo(f); };
+  env.gl.shaderSource = (s, src) => {
+    for (const [k, v] of Object.entries(FLUID_SHADERS)) if (v === src) s._tag = k;
+    if (!s._tag && typeof src === 'string' && src.includes('uHypChildDye') === false && src.includes('foldHypDomain')) s._tag = 'HYP';
+    return origShaderSource(s, src);
+  };
+  env.gl.attachShader = (p, s) => {
+    if (s._tag) progTags.set(p, s._tag);
+    return origAttachShader(p, s);
+  };
+  env.gl.useProgram = (p) => { curTag = progTags.get(p) || 'unknown'; origUseProg(p); };
+  env.gl.drawArrays = (...a) => { drawsByTag.set(curTag, (drawsByTag.get(curTag) || 0) + 1); origDrawArrays(...a); };
+
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'perf.governor': true, 'fluid.bloom': true, 'fluid.hypZoom': true, 'fluid.fastShutter': true });
+
+    // 1. PowerVR D-Series render area cap (0.60e6) vs generic mobile_mid (1.45e6), catmull, bloom=1, sparks, dyeRes=256 on 2222
+    assert.equal(resolveMaxRenderArea('mobile_mid', 1, { renderer: 'ANGLE (Imagination Technologies Vulkan 1.4.317 (PowerVR D-Series DXT-48-1536))' }), 0.60e6);
+    assert.equal(resolveMaxRenderArea('mobile_mid', 1), 1.45e6);
+
+    rendererStr = 'ANGLE (Google Inc. (Imagination Technologies), ANGLE (Imagination Technologies Vulkan 1.4.317 (PowerVR D-Series DXT-48-1536)))';
+    globalThis.screen = { width: 443, height: 771 };
+    globalThis.window = { innerWidth: 443, innerHeight: 771, matchMedia: () => ({ matches: true }) };
+    const fPxl = createFluidGL(env.overlayCanvas, { isPhone: true, isTouch: true, renderer: rendererStr });
+    fPxl.setVisible(true);
+    const m2222 = makeModel(parseSignature('2222'));
+    const d2222 = buildFluidDomain(m2222);
+    fPxl.setDomain(d2222, { preserve: false, burst: false });
+    const mE = picToDomMatrix(m2222, d2222);
+    drawsByTag.clear();
+    for (let i = 0; i < 4; i++) {
+      fPxl.step(1 / 60, { tier: 1, playing: true });
+      fPxl.render({ W: 443, H: 771, dpr: 2.44, chart: 'plane', zoom: 1, picToDom: mE, tier: 1, playing: true });
+    }
+    const cw = env.createdCanvas.width;
+    const ch = env.createdCanvas.height;
+    assert.ok(cw * ch <= 610000, `PowerVR D-Series caps canvas area <= 0.60M px (got ${cw}x${ch}=${cw * ch})`);
+    assert.equal(fPxl.stats().dyeRes, 256, 'PowerVR D-Series caps 2222 plane dyeRes at 256');
+    assert.ok((drawsByTag.get('PRESSURE_FS') || 0) >= 4 * 5, 'PowerVR D-Series preserves >= 5 pressureIters/step');
+    assert.ok(env.events.programsCompiled > 18, 'PowerVR D-Series keeps bloom & sparks programs compiled');
+
+    // 2. Sphere Zoom Play runs child at 60 Hz unless gpuHot
+    rendererStr = 'ANGLE (Apple, Apple M4 Max, OpenGL ES 3.0)';
+    globalThis.screen = { width: 1280, height: 960 };
+    globalThis.window = { innerWidth: 1280, innerHeight: 960, matchMedia: () => ({ matches: false }) };
+    const fSph = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
+    fSph.setVisible(true);
+    const m2s2 = makeModel(parseSignature('2s2'));
+    const d2s2 = buildFluidDomain(m2s2);
+    fSph.setDomain(d2s2, { preserve: false, burst: false });
+    const mSph = { kind: 'S', view: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+    for (let i = 0; i < 6; i++) {
+      fSph.render({ W: 1280, H: 960, dpr: 2, chart: 'globe', zoom: 3.0, picToDom: mSph, playing: true, tier: 0, gpuClass: 'desktop_high' });
+      fSph.step(1 / 60, { playing: true, tier: 0, gpuClass: 'desktop_high' });
+    }
+    assert.equal(fSph.stats().sphereZoomActive, true, '2s2 zoomed activates sphereZoomGL');
+    const draws0 = env.events.drawArraysCalls;
+    for (let i = 0; i < 6; i++) {
+      fSph.step(1 / 60, { playing: true, tier: 0, gpuClass: 'desktop_high' });
+    }
+    const perPlayStep = (env.events.drawArraysCalls - draws0) / 6;
+    assert.ok(perPlayStep >= 18, `sphere zoom Play steps both parent & child at 60 Hz (got ${perPlayStep} draws/step)`);
+
+    // 3. createHoldGL & createSphereHoldGL FBO pooling avoids reallocs across SIM_RES flips & slot changes
+    let holdAllocs = 0;
+    let holdDeletes = 0;
+    const holdGl = {
+      ...env.gl,
+      createFramebuffer: () => { holdAllocs++; return {}; },
+      deleteFramebuffer: () => { holdDeletes++; },
+    };
+    const hold = createHoldGL({
+      gl: holdGl,
+      compileProgram: () => ({ prog: {}, u: new Proxy({}, { get: (_, k) => k }) }),
+      createFbo: (w) => { holdAllocs++; return { fbo: { w }, tex: {}, attach: () => 0 }; },
+    });
+    const velFbo = { read: { attach: () => 0 }, write: { fbo: {} }, swap: () => {} };
+    const ctx160 = { SIM_RES: 160, velFmt: { internal: 1, format: 2, type: 3 }, lutFmt: { internal: 1, format: 2, type: 3 }, velFbo, inradiusCosh: 1.2, domainBox: () => ({ cx: 0, cy: 0, hx: 1, hy: 1 }), blit: () => {} };
+    const ctx192 = { ...ctx160, SIM_RES: 192 };
+    const hE = { kind: 'E', key: 'k1', part: 2, list: [{ parts: 1, M: [1, 0, 0, 1], t: [0, 0], A: [1, 0, 0, 1] }] };
+    hold.setClock(0); hold.step(ctx160, 1 / 60, hE);
+    const after160 = holdAllocs;
+    hold.setClock(0.1); hold.step(ctx192, 1 / 60, hE);
+    const after192 = holdAllocs;
+    hold.setClock(0.2); hold.step(ctx160, 1 / 60, hE);
+    assert.equal(holdAllocs, after192, 'switching back to cached SIM_RES=160 allocates 0 new hold FBOs');
+    hold.setClock(0.3); hold.step(ctx160, 1 / 60, { ...hE, key: 'k2', part: 1 });
+    assert.equal(holdAllocs, after192, 'shrinking slots on cached SIM_RES allocates 0 new hold FBOs');
+    hold.dispose();
+    assert.equal(holdDeletes, after192, 'hold.dispose frees all pooled hold FBOs');
+    assert.ok(after160 > 0);
+
+    let cubeAllocs = 0;
+    let cubeDeletes = 0;
+    const sHold = createSphereHoldGL({
+      gl: env.gl,
+      compile: () => ({ prog: {}, u: new Proxy({}, { get: (_, k) => k }) }),
+      createCube: (res) => { cubeAllocs++; return { res, attach: () => 0 }; },
+      deleteCube: () => { cubeDeletes++; },
+      blitCube: () => {},
+    });
+    const velCube = { read: { attach: () => 0 }, write: {}, swap: () => {} };
+    const fmtS = { internal: 1, format: 2, type: 3 };
+    const hS1 = { kind: 'S', key: 's1', part: 2, list: [{ parts: 1, G: [1, 0, 0, 0, 1, 0, 0, 0, 1] }] };
+    sHold.setClock(0); sHold.step({ hold: hS1, dt: 1 / 60, velCube, simRes: 96, fmt: fmtS, mrtW: 6 });
+    const cubesInit = cubeAllocs;
+    sHold.setClock(0.1); sHold.step({ hold: { ...hS1, key: 's2', part: 1 }, dt: 1 / 60, velCube, simRes: 96, fmt: fmtS, mrtW: 6 });
+    assert.equal(cubeAllocs, cubesInit, 'createSphereHoldGL reuses pooled cubemaps across slot count changes');
+    sHold.dispose();
+    assert.equal(cubeDeletes, cubesInit);
+
+    // 4. i* frieze plane desktop_high stays <= 26 FBO passes
+    const fFrieze = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
+    fFrieze.setVisible(true);
+    const mi = makeModel(parseSignature('i*'));
+    const di = buildFluidDomain(mi);
+    fFrieze.setDomain(di, { preserve: false, burst: false });
+    const mFrieze = picToDomMatrix(mi, di);
+    for (let i = 0; i < 4; i++) {
+      fFrieze.step(1 / 60, { tier: 0, gpuClass: 'desktop_high', playing: true });
+      fFrieze.render({ W: 798, H: 615, dpr: 2, chart: 'plane', zoom: 1, picToDom: mFrieze, tier: 0, gpuClass: 'desktop_high', playing: true });
+    }
+    assert.ok(fFrieze.getGpuMetrics().fboPasses <= 26, `i* plane desktop_high <= 26 FBO passes (got ${fFrieze.getGpuMetrics().fboPasses})`);
+
+    // 5. tablet_high 3333 UHP scroll (child faded out / surrogate) <= 24 FBO passes, and 22*i/iff/of capped cleanly
+    globalThis.screen = { width: 1376, height: 1000 };
+    globalThis.window = { innerWidth: 1376, innerHeight: 1000, matchMedia: () => ({ matches: true }) };
+    const fTab = createFluidGL(env.overlayCanvas, { gpuClass: 'tablet_high', isTouch: true });
+    fTab.setVisible(true);
+    const m33 = makeModel(parseSignature('3333'));
+    const d33 = buildFluidDomain(m33);
+    fTab.setDomain(d33, { preserve: false, burst: false });
+    const m33H = picToDomMatrix(m33, d33);
+    for (let i = 0; i < 24; i++) {
+      fTab.render({ W: 1376, H: 1000, dpr: 2, chart: 'uhp', zoom: 1.5, Rpx: 480, picToDom: m33H, tier: 0, gpuClass: 'tablet_high', playing: true });
+      fTab.step(1 / 60, { tier: 0, gpuClass: 'tablet_high', playing: true });
+    }
+    assert.equal(fTab.stats().hypZoomActive, true, '3333 UHP tablet_high activates hypZoomGL at zoom=1.5');
+    assert.ok(fTab.getGpuMetrics().childRes <= 768, `tablet_high hypZoomGL childRes capped <= 768 (got ${fTab.getGpuMetrics().childRes})`);
+    let maxScrollPasses = 0;
+    for (let i = 0; i < 6; i++) {
+      const b0 = env.events.drawArraysCalls;
+      fTab.render({ W: 1376, H: 1000, dpr: 2, chart: 'uhp', zoom: 1.5, Rpx: 480, picToDom: m33H, before: m33H, open: 1.0, taps: 8, tier: 1, gpuClass: 'tablet_high', movingTouch: true, motionAlpha: 0.7 });
+      fTab.step(1 / 60, { tier: 1, gpuClass: 'tablet_high', movingTouch: true, swipeFast: true, motionAlpha: 0.7 });
+      maxScrollPasses = Math.max(maxScrollPasses, env.events.drawArraysCalls - b0);
+    }
+    assert.ok(maxScrollPasses <= 24, `3333 UHP tablet_high scroll passes <= 24 (got ${maxScrollPasses})`);
+
+    // High-FBO hyperbolic hotspots on tablet_high: 22*i uhp, iff klein, *|*|* klein
+    for (const [sig, chart, capMax, capAvg] of [['22*i', 'uhp', 38, 30], ['iff', 'klein', 38, 30], ['*|*|*', 'klein', 27, 27]]) {
+      const fHyp = createFluidGL(env.overlayCanvas, { gpuClass: 'tablet_high', isTouch: true });
+      fHyp.setVisible(true);
+      const mh = makeModel(parseSignature(sig));
+      const dh = buildFluidDomain(mh);
+      fHyp.setDomain(dh, { preserve: false, burst: false });
+      const matH = picToDomMatrix(mh, dh);
+      for (let i = 0; i < 24; i++) {
+        fHyp.render({ W: 1376, H: 1000, dpr: 2, chart, zoom: 1.6, Rpx: 480, picToDom: matH, tier: 0, gpuClass: 'tablet_high', playing: true });
+        fHyp.step(1 / 60, { tier: 0, gpuClass: 'tablet_high', playing: true });
+      }
+      assert.equal(fHyp.stats().hypZoomActive, true, `${sig} ${chart} activates hypZoomGL for high-FBO check`);
+      let hi = 0;
+      let sum = 0;
+      for (let i = 0; i < 8; i++) {
+        const b0 = env.events.drawArraysCalls;
+        fHyp.step(1 / 60, { tier: 0, gpuClass: 'tablet_high', playing: true });
+        fHyp.render({ W: 1376, H: 1000, dpr: 2, chart, zoom: 1.6, Rpx: 480, picToDom: matH, tier: 0, gpuClass: 'tablet_high', playing: true });
+        const d = env.events.drawArraysCalls - b0;
+        if (d > hi) hi = d;
+        sum += d;
+      }
+      assert.ok(hi <= capMax && sum / 8 <= capAvg, `${sig} ${chart} tablet_high max=${hi} (<=${capMax}), avg=${(sum / 8).toFixed(1)} (<=${capAvg})`);
+    }
   } finally {
     resetFlags();
     clearForcedKnobs();

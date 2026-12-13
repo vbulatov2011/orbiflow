@@ -784,3 +784,38 @@ test('hypZoomGL caps high-wall (333333) dyeRes <= 1280 and low-zoom desktop dyeR
   hz.dispose();
   resetFlags();
 });
+
+test('tabletHigh hypZoomGL uses simRes=144 and dyeRes=768 by default/scroll, upgrading to 1024 only when deeply zoomed at rest', () => {
+  resetFlags();
+  setFlags({ 'fluid.hypZoom': true });
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, tabletHigh: true, gpuClass: 'tablet_high' });
+  const vel = { attach: (u) => u, w: 160, h: 160 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+  assert.equal(hz.simRes, 144, 'tabletHigh hypZoomGL simRes is 144');
+  assert.equal(hz.dyeRes, 768, 'tabletHigh hypZoomGL starts at 768 dyeRes');
+
+  const d3333 = buildFluidDomain(makeModel(parseSignature('3333')));
+  assert.equal(hz.syncWindow(d3333, { zoom: 1.4, parentPpt: 2.6, wantHalfR: 0.45, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 }), true);
+  assert.equal(hz.dyeRes, 768, 'normal zoom stays at 768 on tablet_high');
+
+  // Deep zoom while camera is moving stays at 768
+  const M0 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const M1 = [Math.cosh(0.2), 0, Math.sinh(0.2), 0, 1, 0, Math.sinh(0.2), 0, Math.cosh(0.2)];
+  for (let i = 0; i < 6; i++) {
+    hz.syncWindow(d3333, { M: i % 2 === 0 ? M0 : M1, zoom: 2.5, parentPpt: 4.5, wantHalfR: 0.2, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.016 });
+  }
+  assert.equal(hz.dyeRes, 768, 'moving deep zoom stays at 768 on tablet_high');
+
+  // Deep zoom stationary for >= 8 frames upgrades to 1024, and zooming back out < 1.75 restores 768
+  for (let i = 0; i < 10; i++) {
+    hz.syncWindow(d3333, { M: M0, zoom: 2.5, parentPpt: 4.5, wantHalfR: 0.2, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.016 });
+  }
+  assert.equal(hz.dyeRes, 1024, 'deep zoom at rest upgrades tablet_high child dyeRes to 1024');
+
+  hz.syncWindow(d3333, { M: M0, zoom: 1.5, parentPpt: 2.6, wantHalfR: 0.45, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.016 });
+  assert.equal(hz.dyeRes, 768, 'zooming below 1.75 restores 768 on tablet_high');
+
+  hz.dispose();
+  resetFlags();
+});

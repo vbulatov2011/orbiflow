@@ -199,3 +199,19 @@ test('a stroke comes round by the film\'s period where a symmetry costs a part o
   assert.equal(strokePeriod(null), 0, 'no assignment');
   // (real pieces, with what strokeEchoes plans for them: test/stroke-echo.test.js)
 });
+
+test('strokeRound compacts head cursor and drops oldest whole strokes smoothly at full capacity', () => {
+  const sr = createStrokeRound({ roundMost: 600, most: 1600 });
+  let t = 0;
+  for (let frame = 0; frame < 300; frame++) {
+    t += STEP;
+    const hand = Array.from({ length: 4 }, (_, k) => splat(`f${frame}.${k}`));
+    sr.add(hand, planFor(hand, [1.5, 3, 4.5]), t, 6, Math.floor(frame / 5) + 1, null);
+    sr.feed(t, () => {});
+  }
+  const q = sr.waiting();
+  const st = sr.stats();
+  assert.equal(st.waiting, q.length);
+  assert.ok(st.going <= 600 && st.let > 0, `oldest strokes let go above roundMost (going=${st.going}, let=${st.let})`);
+  for (let i = 1; i < q.length; i++) assert.ok(q[i - 1].due <= q[i].due, 'queue stays sorted after compaction');
+});

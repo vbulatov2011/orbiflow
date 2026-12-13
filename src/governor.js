@@ -11,7 +11,8 @@ defineFlag('perf.governor', true, {
 const APPLE_M_RE = /Apple M\d/i;
 const APPLE_GPU_RE = /^Apple GPU$/i;
 const DESKTOP_IGPU_RE = /Intel.*(?:UHD|HD|Iris)|Mesa Intel|SwiftShader|llvmpipe/i;
-const MOBILE_LOW_RE = /Mali-G78\b|Mali-G7[0-7]\b|Mali-G6\d\b|Mali-G5\d\b|Adreno.* [56]\d\d\b|PowerVR (?:Rogue|D-Series)/i;
+const MOBILE_LOW_RE = /Mali-G78\b|Mali-G7[0-7]\b|Mali-G6\d\b|Mali-G5\d\b|Adreno.* [56]\d\d\b|PowerVR Rogue/i;
+const POWERVR_D_RE = /PowerVR D-Series/i;
 
 export const GOVERNOR_CONSTANTS = Object.freeze({
   SAMPLE_INTERVAL_MS: 500,
@@ -125,6 +126,7 @@ export function classifyGpu(renderer = '', device = {}) {
   if (!isPhone && DESKTOP_IGPU_RE.test(r)) return gpuProfile('desktop_igpu', 1, 1, 2, 2, 2, false, false);
   if (!isTouch) return gpuProfile('desktop_high', 0, 0, 0, 0, 0, true, true);
   if (MOBILE_LOW_RE.test(r)) return gpuProfile('mobile_low', 2, 2, 2, 2, 2, false, true);
+  if (POWERVR_D_RE.test(r)) return gpuProfile('mobile_mid', 1, 1, 2, 1, 1, false, false);
   if (!isPhone && APPLE_GPU_RE.test(r) && highResTablet) return gpuProfile('tablet_high', 0, 0, 1, 2, 1, true, false);
   const cap = isPhone ? 2 : 1;
   return gpuProfile('mobile_mid', 0, 0, cap, 2, cap, false, false);

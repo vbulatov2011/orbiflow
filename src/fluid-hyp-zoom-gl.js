@@ -438,10 +438,11 @@ export function findBestHypShift(prevM, nextM, walls = null, maxWalls = MAX_HYP_
 /** Create the lazily-allocated conformal Poincaré-disc nested fine-scale hyperbolic zoom solver. */
 export function createFluidHypZoomGL(
   gl,
-  { velFmt, dyeFmt, scalarFmt, isPhone = false, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
+  { velFmt, dyeFmt, scalarFmt, isPhone = false, tabletHigh = false, gpuClass = '', simRes = null, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
 ) {
-  const SIM_RES = isPhone ? 128 : 192;
-  const BASE_DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
+  const isTabletHigh = !isPhone && (tabletHigh || gpuClass === 'tablet_high');
+  const SIM_RES = Number.isFinite(simRes) && simRes >= 64 ? Math.round(simRes) : (isPhone ? 128 : (isTabletHigh ? 144 : 192));
+  const BASE_DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : (isTabletHigh ? 768 : 1024));
   let DYE_RES = BASE_DYE_RES;
   const PRESSURE_ITERS = isPhone ? 8 : 10;
   const MAX_FOLD_STEPS = isPhone ? 28 : 40;
@@ -452,7 +453,7 @@ export function createFluidHypZoomGL(
   const EXIT_PPT = 1.22;
   const MIN_DWELL_S = 0.45;
 
-  const anchorRes = isPhone ? SIM_RES : Math.min(512, BASE_DYE_RES);
+  const anchorRes = isPhone ? SIM_RES : Math.min(isTabletHigh ? 256 : 512, BASE_DYE_RES);
   const wallData = new Float32Array(WALL_TEX_W * WALL_TEX_H * 4);
   const IDENTITY_COL3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
@@ -498,6 +499,7 @@ export function createFluidHypZoomGL(
   const parallelBlitExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
   let cachedWalls = [], cachedWallCount = 0, cachedInradiusCosh = 1.0, cachedDomCenter = [0, 0], cachedDomHalf = [0.96, 0.96];
   let multiscale = true;
+  let stillFrames = 0, deepRest1024 = false, anchorDirty = true, anchorTick = 0;
   const ANCHOR_RATE = 0.85, ANCHOR_LOCK = 2.6, PARENT_CRISP = 0.45;
   const parentCrispNow = () => (multiscale ? PARENT_CRISP : ONE_SCALE.parentCrisp);
 
@@ -724,20 +726,12 @@ export function createFluidHypZoomGL(
         sameDomainKey: st.domainKey === domain.key,
         dt: safeDt, tau: HYP_ZOOM_TAU_S, minDwellS: effMinDwell, exitCooldownS: effExitCooldown, targetThreshold: 0.5, fadeCutoff: 0.002, fadeCompareInclusive: true, clearValidOnFadeOut: true,
       });
-      if (gate !== 'active') return gate === 'fading';
-
-      // Cap hyperbolic child dyeRes on high-wall domains (e.g. 333333 with 18 walls) or non-UHP low zoom (< 1.45)
-      // so 2560^2 RGBA16F passes never blow the 16.67 ms frame budget while preserving 2560 for UHP and zoomed low-wall domains.
-      let targetDyeRes = BASE_DYE_RES;
-      if (Number.isFinite(maxDyeRes) && maxDyeRes >= 256) targetDyeRes = Math.min(targetDyeRes, Math.round(maxDyeRes));
-      if (highWall) {
-        targetDyeRes = Math.min(targetDyeRes, 1280);
-      } else if (!isPhone && !isUhp && !dyeOnly && BASE_DYE_RES > 1536) {
-        if (zoom < 1.45) targetDyeRes = Math.min(targetDyeRes, 1536);
-        else if (zoom < 1.60) targetDyeRes = Math.min(targetDyeRes, DYE_RES);
+      if (gate !== 'active') {
+        stillFrames = 0;
+        deepRest1024 = false;
+        anchorDirty = true;
+        return gate === 'fading';
       }
-      const dyeResChanged = targetDyeRes !== DYE_RES && rt.resizeDye(targetDyeRes);
-      if (dyeResChanged) DYE_RES = rt.getDyeRes();
 
       const baseM = Array.isArray(M) && M.length === 9 ? M : I3;
       const childC = Array.isArray(C) && C.length === 9 ? C : I3;
@@ -748,13 +742,41 @@ export function createFluidHypZoomGL(
       const nextHalfR = snapHypSpan(wantHalfR, (sameDomain || sameFamily) ? curHalfR : 0);
       if (st.domainKey !== domain.key) uploadDomainWalls(domain);
 
+      const hasPrevFamily = (sameDomain || sameFamily) && curHalfR > 0;
+      const shiftM = hasPrevFamily ? findBestHypShift(curM, nextM, cachedWalls, cachedWallCount) : I3.slice();
+      const shiftDet = hypDet(shiftM) < 0 ? -1 : 1;
+      const shiftEpsPre = Math.max(1e-4, 0.5 * (curHalfR || 0.5) / Math.max(64, DYE_RES));
+      const cameraStill = hasPrevFamily && sameDomain && Math.abs(nextHalfR - curHalfR) <= 1e-6 && maxAbsDiff3(shiftM, I3) <= shiftEpsPre;
+      if (isTabletHigh && !dyeOnly && !highWall && !forceFadeOut && zoom >= 2.0 && cameraStill) {
+        stillFrames++;
+      } else {
+        stillFrames = 0;
+      }
+      if (!isTabletHigh || dyeOnly || highWall || forceFadeOut || zoom < 1.75 || !(sameDomain || sameFamily)) {
+        deepRest1024 = false;
+      } else if (stillFrames >= 8 && zoom >= 2.0) {
+        deepRest1024 = true;
+      }
+
+      // Cap hyperbolic child dyeRes on high-wall domains (e.g. 333333 with 18 walls), tablet_high (768 default, 1024 only deeply zoomed at rest),
+      // or non-UHP low zoom (< 1.45) so 2560^2 RGBA16F passes never blow the frame budget while preserving sharpness.
+      let targetDyeRes = isTabletHigh ? (deepRest1024 ? Math.max(BASE_DYE_RES, 1024) : BASE_DYE_RES) : BASE_DYE_RES;
+      if (Number.isFinite(maxDyeRes) && maxDyeRes >= 256) targetDyeRes = Math.min(targetDyeRes, Math.round(maxDyeRes));
+      if (highWall) {
+        targetDyeRes = Math.min(targetDyeRes, 1280);
+      } else if (!isPhone && !isUhp && !dyeOnly && BASE_DYE_RES > 1536) {
+        if (zoom < 1.45) targetDyeRes = Math.min(targetDyeRes, 1536);
+        else if (zoom < 1.60) targetDyeRes = Math.min(targetDyeRes, DYE_RES);
+      }
+      const dyeResChanged = targetDyeRes !== DYE_RES && rt.resizeDye(targetDyeRes);
+      if (dyeResChanged) DYE_RES = rt.getDyeRes();
+
       const preserveFamily = (sameDomain || sameFamily) && !dyeResChanged;
       const coldInit = !preserveFamily || !(curHalfR > 0);
-      const shiftM = coldInit ? I3.slice() : findBestHypShift(curM, nextM, cachedWalls, cachedWallCount);
-      const shiftDet = hypDet(shiftM) < 0 ? -1 : 1;
       const octaveChanged = preserveFamily && Math.abs(nextHalfR - curHalfR) > 1e-6;
       const shiftEps = Math.max(1e-4, 0.5 * curHalfR / Math.max(64, DYE_RES));
       const needReproject = coldInit || octaveChanged || maxAbsDiff3(shiftM, I3) > shiftEps;
+      if (needReproject || !sameDomain) anchorDirty = true;
 
       if (coldInit) {
         st.blendAlpha = 0; st.detailTimer = 0;
@@ -834,7 +856,11 @@ export function createFluidHypZoomGL(
         bindPressureSize: (u, sz) => { gl.uniform1i(u.uRes, sz); },
         onBeforeDyeAnchor: () => {
           if (!dyeOnly && parentDyeTex && parentDyeAnchorFbo) {
-            runShiftInit(parentDyeAnchorFbo, parentDyeTex, anchorRes, true, false, parentDyeRes, I3, 1, curHalfR, curHalfR, curM, curMDet, simTime, true, dye.read);
+            if (anchorDirty || (!isTabletHigh && iters > 4) || (anchorTick & 1) === 0) {
+              runShiftInit(parentDyeAnchorFbo, parentDyeTex, anchorRes, true, false, parentDyeRes, I3, 1, curHalfR, curHalfR, curM, curMDet, simTime, true, dye.read);
+              anchorDirty = false;
+            }
+            anchorTick++;
           }
         },
         bindDyeAdvectExtra: (u) => {

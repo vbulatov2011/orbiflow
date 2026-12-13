@@ -60,14 +60,21 @@ export function createStrokeRound({ most = ECHO_MOST, roundMost = ROUND_MOST, st
    * once), turn (how often it has been laid there already: its next laying is a return where this is 1 or more) }.
    */
   const q = [];
-  let laid = 0, lost = 0, rounds = 0, letGo = 0, going = 0, sparked = 0;
+  let head = 0, laid = 0, lost = 0, rounds = 0, letGo = 0, going = 0, sparked = 0;
   const slotTint = new Array(BRUSH_SLOTS).fill(null), slotAt = new Array(BRUSH_SLOTS).fill(-Infinity);
+  const again = [];
 
-  // (kept in the order they fall due: a stroke's copies of one kind come in order; another kind's go in by their time)
+  const compact = () => { if (head > 0) { q.splice(0, head); head = 0; } };
+  // (kept in the order they fall due via binary search: a stroke's copies of one kind come in order; another kind's go in by their time)
   const put = (e) => {
-    let at = q.length;
-    while (at > 0 && q[at - 1].due > e.due) at--;
-    q.splice(at, 0, e);
+    let lo = head, hi = q.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (q[mid].due <= e.due) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo === q.length) q.push(e);
+    else q.splice(lo, 0, e);
     if (e.round) going++;
   };
 
@@ -104,13 +111,13 @@ export function createStrokeRound({ most = ECHO_MOST, roundMost = ROUND_MOST, st
     if (round) {
       for (const s of splats || []) {
         if (!s) continue;
-        if (q.length >= most) { lost++; continue; }
+        if (q.length - head >= most) { lost++; continue; }
         put({ due: now + round, s: { ...s }, id: stroke, round, turn: 1 });      // (the hand laid it once)
         n++;
       }
     }
     for (const e of plan || []) {
-      if (q.length >= most) { lost++; continue; }
+      if (q.length - head >= most) { lost++; continue; }
       const echo = e.s;
       if (e.perm && recolour) {
         if (echo.color) echo.color = recolour(echo.color, e.perm);
@@ -122,9 +129,15 @@ export function createStrokeRound({ most = ECHO_MOST, roundMost = ROUND_MOST, st
     // (more going round than the fluid can lay in a period: the oldest strokes go, whole; never the one under the hand)
     while (going > roundMost) {
       let old = Infinity;
-      for (const x of q) if (x.round && x.id < old) old = x.id;
+      for (let i = head; i < q.length; i++) if (q[i].round && q[i].id < old) old = q[i].id;
       if (!(old < stroke)) break;
-      for (let i = q.length - 1; i >= 0; i--) if (q[i].id === old) { if (q[i].round) going--; q.splice(i, 1); letGo++; }
+      let w = head;
+      for (let i = head; i < q.length; i++) {
+        const x = q[i];
+        if (x.id === old) { if (x.round) going--; letGo++; }
+        else q[w++] = x;
+      }
+      q.length = w;
     }
     return n;
   }
@@ -135,9 +148,11 @@ export function createStrokeRound({ most = ECHO_MOST, roundMost = ROUND_MOST, st
    */
   function feed(now, lay) {
     let n = 0;
-    const again = [];
-    while (n < q.length && n < step && q[n].due <= now) {
-      const e = q[n++], s = e.s;
+    again.length = 0;
+    while (head < q.length && n < step && q[head].due <= now) {
+      const e = q[head++], s = e.s;
+      n++;
+      if (e.round) going--;
       if (s.sparks > 0 && s.sparkTint) s.sparkFrom = slot0 + slotFor(s.sparkTint, now);
       if (s.sparks > 0) sparked += s.sparks | 0;
       lay(s);
@@ -145,15 +160,14 @@ export function createStrokeRound({ most = ECHO_MOST, roundMost = ROUND_MOST, st
       if (e.round) again.push({ due: e.due + e.round, s: { ...s }, id: e.id, round: e.round, turn: e.turn + 1 });
     }
     if (!n) return 0;
-    for (let i = 0; i < n; i++) if (q[i].round) going--;
-    q.splice(0, n);
+    if (head > 128 && head * 2 >= q.length) compact();
     laid += n;
-    for (const e of again) put(e);
+    for (let i = 0; i < again.length; i++) put(again[i]);
     return n;
   }
 
   /** All of them are let go (the fluid's piece changed, or its clock began again). */
-  function clear() { q.length = 0; going = 0; slotTint.fill(null); slotAt.fill(-Infinity); }
+  function clear() { q.length = 0; head = 0; going = 0; slotTint.fill(null); slotAt.fill(-Infinity); }
 
   /**
    * waiting: splats that wait; going: those of them that come round; rounds: how often a splat was laid again
@@ -161,7 +175,7 @@ export function createStrokeRound({ most = ECHO_MOST, roundMost = ROUND_MOST, st
    * the engine for (the engine's own count of sparks born is orbiflow.fluid().sparks.born); lost: refused because too many waited; let: let go because too many went
    * round; next: when the soonest falls due (the Jets' clock; null: none waits).
    */
-  const stats = () => ({ waiting: q.length, going, rounds, laid, sparked, lost, let: letGo, next: q.length ? q[0].due : null });
+  const stats = () => ({ waiting: q.length - head, going, rounds, laid, sparked, lost, let: letGo, next: head < q.length ? q[head].due : null });
 
-  return { hand, add, feed, clear, stats, slotFor, waiting: () => q };
+  return { hand, add, feed, clear, stats, slotFor, waiting: () => (compact(), q) };
 }

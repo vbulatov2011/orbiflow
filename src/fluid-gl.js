@@ -55,7 +55,7 @@ import {
   wantAdaptiveDyeRes as wantAdaptiveDyeResCfg,
   resolveViscosityTuning,
 } from './fluid-quality.js';
-import { detectDevice, resolveMaxRenderArea, toColMajor3, DEFAULT_E_SYMS, buildFallbackBurst } from './fluid-gl-programs.js';
+import { detectDevice, resolveMaxRenderArea, toColMajor3, DEFAULT_E_SYMS, buildFallbackBurst, POWERVR_D_RE } from './fluid-gl-programs.js';
 import { createCuspState, readCuspCadence as readCuspCadenceRaw } from './fluid-gl-cusps.js';
 import { createHoldGL, HOLD_RATE as HOLD_RATE_DEFAULT, HOLD_RATE_S } from './fluid-hold-gl.js';
 import {
@@ -376,6 +376,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let domainSeq = 0, rendersSinceDomain = 0;
   let resources2DReady = false, rgba32fNearestCap = false, srgbFboCap = false;
   let glGpuClass = 'desktop_high', glMaxTextureSize = 0;
+  let glRenderer = (opts && typeof opts.renderer === 'string') ? opts.renderer : '';
+  const isPowerVrD = (r = glRenderer) => POWERVR_D_RE.test(r || '');
   let parallelExt = null, hasParallelCompile = false;
   let lazyPending = [], lazyWarmQueued = false, corePending = [], lazyFlowPlanePending = null;
   Object.assign(ctx, { uvCache, sparks, gpuMonitor });
@@ -820,6 +822,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
       && tier <= 1 && isWideEuclidPlane(domain)
     ) return Math.max(1024, base);
+    if (isPowerVrD() && !dyeOnlyNow) {
+      return Math.min(base, domain.kind === 'E' ? (domain.rosette ? 512 : 256) : 384);
+    }
     return base;
   };
 
@@ -918,8 +923,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       ? (Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0)
       : 0;
     glMaxTextureSize = maxTextureSize;
+    const rendererNow = readGlRenderer(gl) || '';
+    if (rendererNow) glRenderer = rendererNow;
     if (!(opts && opts.gpuClass)) {
-      gpuClass = classifyGpu(readGlRenderer(gl), { isPhone, isTouch, maxTextureSize }).gpuClass;
+      gpuClass = classifyGpu(rendererNow, { isPhone, isTouch, maxTextureSize }).gpuClass;
     }
 
     gl.getExtension('EXT_color_buffer_float');
@@ -927,7 +934,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     gl.getExtension('OES_texture_float_linear');
     parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
     hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number');
-    glGpuClass = classifyGpu(readGlRenderer(gl), { isPhone, isTouch, maxTextureSize }).gpuClass;
+    glGpuClass = classifyGpu(rendererNow, { isPhone, isTouch, maxTextureSize }).gpuClass;
     gpuMonitor.reinit(gl);
 
     const rgba16f = probeFormat(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
@@ -1122,7 +1129,15 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   function ensureHypZoomGL({ staggered = false } = {}) {
     const wantDeskHypRes = (glMaxTextureSize >= 256 && glMaxTextureSize < 2560) ? glMaxTextureSize : 2560;
-    return ensureChildZoom(hypZoomGL, (z) => { hypZoomGL = z; }, createFluidHypZoomGL, wantDeskHypRes, staggered);
+    const tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch);
+    return ensureChildZoom(
+      hypZoomGL,
+      (z) => { hypZoomGL = z; },
+      createFluidHypZoomGL,
+      wantDeskHypRes,
+      staggered,
+      tabletHigh ? { tabletHigh: true, gpuClass: glGpuClass, simRes: 144 } : { gpuClass: glGpuClass },
+    );
   }
 
   function ensureSphereZoomGL({ staggered = false } = {}) {
@@ -1713,7 +1728,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           ? args.drsScale
           : (knobsGetter ? knobsGetter('fluid.drsScaleOverride') : undefined);
         const activeDrs = Number.isFinite(kDrs) && kDrs > 0 ? kDrs : drsScale;
-        const maxArea = resolveMaxRenderArea(gpuClassNow, tierR);
+        const rendererArg = args.renderer || glRenderer;
+        const maxArea = resolveMaxRenderArea(gpuClassNow, tierR, { renderer: rendererArg });
 
         const rawArea = W * H * dpr * dpr;
         const areaScale = rawArea > maxArea ? Math.sqrt(maxArea / rawArea) : 1.0;
@@ -1834,15 +1850,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             || currentDomain.kind === 'S'
             || tierR >= 1);
         const deskHeavyR = gpuClassNow === 'desktop_high'
-          && (wPx * hPx > 2.2e6
+          && (wPx * hPx > 1.85e6
+            || (currentDomain.frieze && wPx * hPx > 1.2e6)
             || currentDomain.kind === 'S'
             || (cuspGL && cuspGL.count() > 0 && ctx.lastCuspCadence !== 'off')
             || tierR >= 1);
+        const powerVrDR = isPowerVrD(rendererArg);
         let bloomLevels = ((tierR >= 2 && gpuClassNow === 'mobile_low') || wPx * hPx > 6.0e6)
           ? 0
-          : ((isPhone || gpuClassNow === 'mobile_low' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'desktop_igpu' || tabletHeavyR || deskHeavyR)
-            ? 2
-            : (gpuClassNow === 'desktop_high' && !deskHeavyR ? 3 : 2));
+          : (powerVrDR
+            ? 1
+            : ((isPhone || gpuClassNow === 'mobile_low' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'desktop_igpu' || tabletHeavyR || deskHeavyR)
+              ? 2
+              : (gpuClassNow === 'desktop_high' && !deskHeavyR ? 3 : 2)));
         const cuspCadenceR = readCuspCadence(args);
         ctx.lastCuspCadence = cuspCadenceR;
         const baseShutScale = 1.0;

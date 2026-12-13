@@ -314,6 +314,7 @@ export function createFluidLoop(deps) {
   const glInitStats = fluidGL.stats();
   const baseIters = glInitStats.pressureIters;
   const isPhoneGl = !!glInitStats.isPhone;
+  const isTabletGl = !isPhoneGl && ((typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1));
   defineKnob('fluid.pressureIters', [14, 10, 8, 6, 5, 4], baseIters);
   defineKnob('fluid.dyeAdvect', ['maccormack', 'semilag'], 'maccormack');
   defineKnob('fluid.displayFilter', ['catmull', 'bilinear'], 'catmull');
@@ -958,8 +959,9 @@ export function createFluidLoop(deps) {
       return null;
     }
     const cap = Number.isFinite(knobCap) ? Math.min(fluidShutLog.most, knobCap) : fluidShutLog.most;
+    const fastCap = isPhoneGl ? Math.min(cap, 6) : (isTabletGl ? Math.min(cap, 8) : cap);
     const taps = fastShut
-      ? Math.max(2, Math.min(isPhoneGl ? Math.min(cap, 6) : cap, Math.ceil(px / 2.2)))
+      ? Math.max(2, Math.min(fastCap, Math.ceil(px / 2.2)))
       : Math.max(2, Math.min(cap, Math.max(3, Math.ceil(px / 3))));
     fluidShutLog.shut++;
     fluidWas.shut = true;

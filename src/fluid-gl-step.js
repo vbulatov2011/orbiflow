@@ -12,6 +12,7 @@ import { resolveViscosityTuning } from './fluid-quality.js';
 import { toColMajor3, DEFAULT_E_SYMS, packHypWallBuf } from './fluid-gl-programs.js';
 import {
   anyCuspZoomed as anyCuspZoomedState,
+  anyCuspVisible as anyCuspVisibleState,
   buildCuspPacing as buildCuspPacingState,
   isPureCuspWell,
 } from './fluid-gl-cusps.js';
@@ -646,7 +647,7 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
     const sphereSuppressed = !!((lastViewS && lastViewS.suppress)
       || (typeof sphereZoomGL.isSuppressed === 'function' && sphereZoomGL.isSuppressed()));
     const sphereMustStep = typeof sphereZoomGL.needsStep === 'function' && sphereZoomGL.needsStep();
-    const staggerSkipChild = sphereChildDeep && runParentSphereStep && ctx.stepCount > 0 && !forceStep && !isPainting && !sphereMustStep;
+    const staggerSkipChild = sphereChildDeep && runParentSphereStep && ctx.stepCount > 0 && !forceStep && !(playOrPaint && !ctx.gpuHot) && !sphereMustStep;
     if (sphereSuppressed) {
       sphereZoomGL.step({ suppress: true });
     } else if (staggerSkipChild) {
@@ -775,11 +776,13 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
     if (ctx.lastShut || mAlpha > 0.25 || (currentDomain.kind === 'E' && currentDomain.rosette)) capIters(6);
   }
   if (gpuClassNow === 'desktop_high' && cuspCount >= 2 && (ctx.SIM_RES >= 224 || ctx.DYE_RES >= 1024)) capIters(10);
+  if (gpuClassNow === 'desktop_high' && currentDomain.kind === 'E' && currentDomain.frieze) capIters(10);
   if (tabletWideUhpShut) capIters(6);
   if (gpuHot) capIters(6);
   if (isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut) capIters(6);
   if (activeZoomChild && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
-    pressureIters = Math.min(pressureIters, (isPhone || tabletTouch) ? 4 : ((cuspCount >= 1 || ctx.SIM_RES >= 224) ? 6 : 8));
+    const heavyHypChild = cuspCount >= 1 || ctx.lastRenderChart === 'klein' || wallCount2D >= 12;
+    pressureIters = Math.min(pressureIters, (isPhone || tabletTouch) ? (heavyHypChild ? 3 : 4) : ((heavyHypChild || ctx.SIM_RES >= 224) ? 6 : 8));
   }
   const childIters2D = Math.min(
     Number.isFinite(kIters) ? kIters : 10,
@@ -813,6 +816,22 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const cuspPacing = hasActiveCusps
     ? buildCuspPacingState(cuspState, effDt2D, cuspCount, cuspCadence, highMotion, holdChildPde && isPhone, !!ctx.lastViewH, sliderActive, isTouch)
     : null;
+  const anyCuspZoomedNow = hasActiveCusps ? anyCuspZoomedState(cuspState, cuspCount) : false;
+  const cuspVisibleNow = hasActiveCusps ? (cuspState.warmupFrames <= 2 || anyCuspVisibleState(cuspState, cuspCount)) : false;
+  const hypChildActiveNow = mode === 0 && !!(hypZoomGL && hypZoomGL.isActive());
+  const cuspDeferUnderHyp = hasActiveCusps && hypChildActiveNow && !anyCuspZoomedNow && cuspState.warmupFrames > 2 && !(stepOpts && Number.isFinite(stepOpts.pressureIters));
+  if (cuspPacing && cuspDeferUnderHyp && !forceStep) {
+    const nC = Math.min(4, cuspCount);
+    const stepDyeTick = cuspVisibleNow && (cuspState.tick & 1) === 0;
+    const stepVelTick = stepDyeTick && (cuspState.tick & 3) === 0;
+    for (let ci = 0; ci < nC; ci++) {
+      const pc = cuspPacing[ci];
+      if (!pc) continue;
+      if (!stepDyeTick) { pc.stepVel = false; pc.stepDye = false; }
+      else if (!stepVelTick) { pc.stepVel = false; pc.stepDye = true; pc.dtDye = Math.min(1 / 20, effDt2D * 2); }
+      else { pc.stepVel = true; pc.stepDye = true; pc.dtVel = Math.min(1 / 20, effDt2D * 4); pc.dtDye = Math.min(1 / 20, effDt2D * 2); pc.velScale = 4; }
+    }
+  }
   if (hasActiveCusps) {
     cuspState.tick++;
     cuspState.warmupFrames++;
@@ -1000,12 +1019,13 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
     else sparks.kill();
 
     if (hasActiveCusps) {
-      const anyCuspZoomed = anyCuspZoomedState(cuspState, cuspCount);
+      const anyCuspZoomed = anyCuspZoomedNow;
       const baseCuspIters = Number.isFinite(kIters) ? kIters : (isPhone ? 6 : 10);
       const cuspIters = anyCuspZoomed ? baseCuspIters : Math.min(baseCuspIters, isTouch ? 4 : 8);
-      const multiCuspIters = (cuspCount >= 2 && !anyCuspZoomed && !(stepOpts && Number.isFinite(stepOpts.pressureIters)))
+      let multiCuspIters = (cuspCount >= 2 && !anyCuspZoomed && !(stepOpts && Number.isFinite(stepOpts.pressureIters)))
         ? Math.min(cuspIters, isTouch ? 4 : 6)
         : cuspIters;
+      if (cuspDeferUnderHyp) multiCuspIters = Math.min(multiCuspIters, 2);
       const cuspAdvect = dyeOnly ? 'semilag' : ((anyCuspZoomed || (!highMotion && !isTouch && tierNow === 0)) ? dyeAdvect : 'semilag');
       cuspGL.step(effDt2D, velFbo.read, dyeFbo.read, DYE_RES, {
         useFuse,
@@ -1033,18 +1053,26 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
         }
       }
       const hypMustStep = typeof hypZoomGL.needsStep === 'function' && hypZoomGL.needsStep();
+      const hypFadedOut = Number.isFinite(ctx.lastHypEffBlend)
+        && ctx.lastHypEffBlend < 0.03
+        && !playOrPaint
+        && (!!ctx.lastShut || mAlpha > 0.25);
       const hypHotMotion = gpuHot && !playOrPaint && (mAlpha > 0.15 || !!ctx.lastShut);
-      const hypSkipHotStep = hypHotMotion && !hypMustStep && (ctx.stepCount & 1) === 1 && !forceStep;
-      if (hypSkipHotStep) {
+      const hypSkipHotStep = (hypHotMotion && !hypMustStep && (ctx.stepCount & 1) === 1)
+        || (swipeSurrogateActive && !playOrPaint);
+      if ((hypFadedOut || hypSkipHotStep) && !forceStep) {
         ctx.skippedHypChildDt = Math.min(1 / 20, ctx.skippedHypChildDt + effDt2D);
       } else if (hypZoomGL.isActive() && !cuspFullCov) {
         const hypStepDt = ctx.skippedHypChildDt > 0 ? Math.min(1 / 20, effDt2D + ctx.skippedHypChildDt) : effDt2D;
         ctx.skippedHypChildDt = 0;
         const highWallH = wallCount2D >= 12;
+        const hypIters = (gpuHot || highWallH || ((isPhone || tabletTouch) && (cuspCount >= 1 || ctx.lastRenderChart === 'klein')))
+          ? Math.min(childIters2D, 3)
+          : Math.min(childIters2D, cuspCount >= 1 ? 4 : 5);
         stepTwoDChild(
           ctx, hypZoomGL, hypStepDt,
           (dyeOnly || highMotion || highWallH || tierNow >= 1 || (isTouch && (ctx.multiscale || !!ctx.lastShut || mAlpha > 0.10)) || (ctx.multiscale && hypZoomGL.dyeRes >= 1536)) ? 'semilag' : childDyeAdvect,
-          (gpuHot || highWallH) ? Math.min(childIters2D, 4) : Math.min(childIters2D, (isTouch && cuspCount >= 1) ? 4 : 5),
+          hypIters,
           dyeOnly, true,
         );
       }
