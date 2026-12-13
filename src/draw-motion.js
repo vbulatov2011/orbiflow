@@ -14,16 +14,18 @@
 //            one another: the time is taken within the period. What does not fit shows as a seam: a wheel whose
 //            speed is no whole number of spokes a period jumps when the period begins again, and a ball still ends
 //            in mid air.
-//   solved   Solve makes the things fit. A wheel's speed is taken to the nearest that closes. A cannon's aim, its
-//            place across the aim and the length of the ball's way are moved, by Newton's steps, until the ball
-//            comes in at a copy of the cannon along that copy's own aim; and its speed is set so that it comes in
-//            at the moment that copy fires, the copy's own offset in time counted. From then on a ball never ends:
-//            each one arrives as the next one leaves.
+//   solved   Solve makes the things fit. A wheel's speed is taken to the nearest that closes. A cannon's place, its
+//            aim and the length of the ball's way are moved, by Newton's steps, until the ball comes in at a copy
+//            of the cannon along that copy's own aim; and its speed is set so that it comes in at the moment that
+//            copy fires, the copy's own offset in time counted. From then on a ball never ends: each one arrives
+//            as the next one leaves. Where no way can close (a flat pattern round one centre) nothing is asked.
 // Pure: no DOM, no WebGL.
 
-import { apply3 } from './tc-group.js';
+import { apply3, mul3 } from './tc-group.js';
 import { TC_PERIOD } from './tc-store.js';
-import { mink, dot3, fixPoint, fixDir, someDir, dist, step, heading, toward, left, turned, flight, alongFlight, runLength } from './draw-geom.js';
+import { mink, dot3, fixPoint, fixDir, someDir, dist, step, heading, toward, left, turned, angleTo, flight, alongFlight, runLength } from './draw-geom.js';
+
+const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 export const DRAW_PERIOD = TC_PERIOD;
 const TAU = 2 * Math.PI;
@@ -134,15 +136,16 @@ function offBy(kind, x, d, y, e) {
 /**
  * Where the ball of a cannon stood at (q, d) ends after the length len, against the nearest copy of that cannon:
  * { off: [along, across, turn], gap (one number: how far off, the turn counted as a length by `reach`), hv (the
- * value of the symmetry that carries the cannon to that copy, as seen from where the ball began), legs }.
+ * value of the symmetry that carries the cannon to that copy, as the piece has the cannon), legs }.
+ * The cannon may stand in any copy: it is taken into the piece first, and its way is the way from there (the
+ * picture of a way under a symmetry is the way of the picture).
  * `locate`: tc-kernel.js, tcLocate on the set's tc.
  */
 export function closing(set, locate, q, d, len, reach = 1) {
-  const kind = set.kind, N = set.N || 1, mulT = set.mul, inv = set.tc && set.tc.inv;
-  const legs = flight(set, q, d, len), end = alongFlight(kind, legs, len), last = legs[legs.length - 1];
+  const kind = set.kind, N = set.N || 1, mulT = set.mul;
   // (the cannon as the piece has it, and as each piece next door has it: one of them is the nearest to where the ball ends)
   const loc = locate(fixPoint(kind, q)), q0 = fixPoint(kind, apply3(loc.f, q)), d0 = fixDir(kind, q0, apply3(loc.f, d)) || someDir(kind, q0);
-  const fv = inv ? inv[loc.vi] : 0;
+  const legs = flight(set, q0, d0, len), end = alongFlight(kind, legs, len), last = legs[legs.length - 1];
   let best = null;
   const look = (g, gv) => {
     const y = g ? fixPoint(kind, apply3(g, q0)) : q0, e = g ? fixDir(kind, y, apply3(g, d0)) || d0 : d0;
@@ -151,7 +154,7 @@ export function closing(set, locate, q, d, len, reach = 1) {
   };
   look(null, 0);
   for (const wl of set.walls) look(wl.g, wl.vi);
-  const hv = mulT ? mulT[mulT[last.hv * N + best.gv] * N + fv] : 0;
+  const hv = mulT ? mulT[last.hv * N + best.gv] : 0;
   return { off: best.off, gap: best.gap, hv, legs };
 }
 
@@ -186,86 +189,283 @@ function dampedStep(A, b, lam) {
 }
 
 /**
- * Solve for one cannon: its place moved across its aim, its aim turned and the ball's way made longer or shorter,
- * by Newton's steps (damped, the way Levenberg and Marquardt damp them), until the ball comes in at a copy of the
- * cannon along that copy's own aim. Then the speed, so that it comes in as that copy fires.
- *   { ok, steps: [{ q, dir, len, gap }] (the first is where it began), el (the cannon as solved; the one given where
- *     it failed), gap, why }
+ * How exactly the piece's walls make a group: the most that two ways round to one copy differ by, as a length. Most
+ * surfaces have their symmetries to the last digit. One whose shape a solver worked out (a surface with handles)
+ * has them to a part in a million, or in ten thousand: on `oooo` a wall's symmetry and its mate's undo one another
+ * to 8·10⁻⁵ only, and a way folded through twenty walls comes back that far from where the plane itself has it.
+ * What counts as closed there cannot be finer than the surface.
+ */
+const defectKept = new WeakMap();
+export function pieceDefect(set) {
+  const kept = defectKept.get(set);
+  if (kept !== undefined) return kept;
+  const kind = set.kind, unit = kind === 'E' ? (set.scale || 1) : 1, p0 = fixPoint(kind, set.p0);
+  // (a second point, off the first: a turn about the first is then told from no move at all)
+  const p1 = fixPoint(kind, step(kind, p0, someDir(kind, p0), 0.3 * unit));
+  const key = (y) => `${Math.round((y[0] / unit) * 1e3)},${Math.round((y[1] / unit) * 1e3)},${kind === 'E' ? 0 : Math.round(y[2] * 1e3)}`;
+  const seen = new Map([[key(p0), I3]]);
+  let worst = 0;
+  const look = (H) => {
+    const y = fixPoint(kind, apply3(H, p0)), k = key(y), was = seen.get(k);
+    if (!was) { seen.set(k, H); return; }
+    const e = dist(kind, fixPoint(kind, apply3(H, p1)), fixPoint(kind, apply3(was, p1)));
+    if (e < 1e-2 * unit) worst = Math.max(worst, e, dist(kind, y, fixPoint(kind, apply3(was, p0))));
+  };
+  for (const a of set.walls) look(a.g);
+  for (const a of set.walls) {
+    if (a.gInv) look(mul3(a.g, a.gInv));
+    for (const b of set.walls) look(mul3(a.g, b.g));
+  }
+  defectKept.set(set, worst);
+  return worst;
+}
+
+/** How near a ball must come in for its way to count as closed, by the length of the way (1 for a shorter one). */
+export const CLOSED_TOL = 1e-5;
+/** The same as a length on this surface, for a way of the length len: no finer than the surface's own symmetries. */
+export function closedWithin(set, len) {
+  const unit = set.kind === 'E' ? (set.scale || 1) : 1;
+  return Math.max(CLOSED_TOL, 20 * pieceDefect(set) / unit) * Math.max(unit, len);
+}
+
+/**
+ * Whether any way closes on this surface. A ball's way closes along a line that a symmetry slides along itself, and
+ * a flat pattern round one centre (a rosette: turns about the centre, mirrors through it) has no slide. There a
+ * ball never comes in at a copy of its cannon along that copy's aim, wherever the cannon stands, and Solve has
+ * nothing to do for it. Told by whether every wall's symmetry leaves one common point where it is.
+ */
+const slideKept = new WeakMap();
+export function closesSomewhere(set) {
+  if (set.kind !== 'E') return true;
+  const kept = slideKept.get(set);
+  if (kept !== undefined) return kept;
+  // the point c that every symmetry (x → A x + t) moves the least: Σ (A − 1)ᵀ(A − 1) c = −Σ (A − 1)ᵀ t
+  let m00 = 0, m01 = 0, m11 = 0, v0 = 0, v1 = 0;
+  const rows = [];
+  for (const wl of set.walls) {
+    const g = wl.g, a = g[0] - 1, b = g[1], c = g[3], d = g[4] - 1, tx = g[2], ty = g[5];
+    rows.push([a, b, c, d, tx, ty]);
+    m00 += a * a + c * c; m01 += a * b + c * d; m11 += b * b + d * d;
+    v0 -= a * tx + c * ty; v1 -= b * tx + d * ty;
+  }
+  // (where M says nothing about one direction, the line of a lone mirror, the point is left at 0 along it)
+  const tr = m00 + m11, det = m00 * m11 - m01 * m01;
+  let cx = 0, cy = 0;
+  if (det > 1e-12 * tr * tr) { cx = (m11 * v0 - m01 * v1) / det; cy = (m00 * v1 - m01 * v0) / det; }
+  else if (tr > 1e-300) {
+    let ex = m00, ey = m01;
+    if (m11 > m00) { ex = m01; ey = m11; }
+    const n = Math.hypot(ex, ey) || 1, k = ((ex / n) * v0 + (ey / n) * v1) / tr;
+    cx = k * ex / n; cy = k * ey / n;
+  }
+  let off = 0;
+  for (const [a, b, c, d, tx, ty] of rows) off = Math.max(off, Math.hypot(a * cx + b * cy + tx, c * cx + d * cy + ty));
+  const closes = off > 1e-9 * (set.scale || 1);
+  slideKept.set(set, closes);
+  return closes;
+}
+
+/**
+ * The copies of the piece whose own point lies within `walk` of the piece's: [{ G, y (where G puts the piece's
+ * point), d (how far that is) }], the piece itself first. Breadth first through the walls, each copy once (told by
+ * where it puts the piece's point), no more than `most` of them. Kept with the piece: Solve asks again for every
+ * cannon, and for a wider `walk` only where the nearer copies closed nothing.
+ */
+const copiesKept = new WeakMap();
+function copiesNear(set, walk, most = 4000) {
+  const kept = copiesKept.get(set);
+  if (kept && (kept.walk >= walk || kept.full)) return kept.list;
+  const kind = set.kind, walls = set.walls, p0 = fixPoint(kind, set.p0), list = [{ G: I3, y: p0, d: 0 }];
+  const key = (y) => `${Math.round(y[0] * 1e5)},${Math.round(y[1] * 1e5)},${Math.round(y[2] * 1e5)}`;
+  const seen = new Set([key(p0)]);
+  let layer = [I3], full = true;
+  while (layer.length) {
+    const next = [];
+    for (const G of layer) {
+      for (const wl of walls) {
+        const H = mul3(G, wl.g), y = fixPoint(kind, apply3(H, p0)), k = key(y);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const d = dist(kind, p0, y);
+        if (!(d <= walk)) { full = false; continue; }
+        if (list.length >= most) { full = false; continue; }
+        next.push(H); list.push({ G: H, y, d });
+      }
+    }
+    layer = next;
+  }
+  copiesKept.set(set, { walk, list, full: full && list.length < most });
+  return list;
+}
+
+/**
+ * Newton's steps, damped the way Levenberg and Marquardt damp them, on a residual of three numbers in any number of
+ * unknowns: from z0, each step taken only if it brings the residual nearer nothing. With more unknowns than three
+ * the step is the least one that does the work (δ = S²Jᵀy with (JS²Jᵀ)(1 + λ) y = −r; `S`: what a step of each
+ * unknown counts for), so a cannon is moved to the nearest place where its way closes, and no farther along it.
+ * `resid(z)`: { r: [3 numbers], ... } or null where z stands for nothing; `hOf(z)`: the small steps the slopes are
+ * read from. Gives { ok, z, f (the last residual), steps: [{ z, f }] (z0's first) }.
+ */
+function newton(resid, z0, hOf, S, { most = 40, tol = 1e-9 } = {}) {
+  const norm = (r) => Math.hypot(r[0], r[1], r[2]), n = z0.length;
+  let z = z0.slice(), f = resid(z);
+  if (!f) return { ok: false, z, f: null, steps: [] };
+  const steps = [{ z: z.slice(), f }];
+  let lam = 1e-3, ok = false;
+  for (let it = 0; it < most; it++) {
+    const g0 = norm(f.r);
+    if (g0 < tol) { ok = true; break; }
+    // (how the end moves with each unknown, from a small step either way)
+    const J = new Array(3 * n), hs = hOf(z);
+    let bad = false;
+    for (let k = 0; k < n; k++) {
+      const zp = z.slice(), zm = z.slice();
+      zp[k] += hs[k]; zm[k] -= hs[k];
+      const fp = resid(zp), fm = resid(zm);
+      if (!fp || !fm) { bad = true; break; }
+      for (let i = 0; i < 3; i++) J[n * i + k] = (fp.r[i] - fm.r[i]) / (2 * hs[k]);
+    }
+    if (bad) break;
+    const A = new Array(9).fill(0), b = [-f.r[0], -f.r[1], -f.r[2]];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { let sum = 0; for (let k = 0; k < n; k++) sum += J[n * i + k] * S[k] * S[k] * J[n * j + k]; A[3 * i + j] = sum; }
+    let moved = false;
+    for (let tries = 0; tries < 12 && !moved; tries++) {
+      const y = dampedStep(A, b, lam);
+      if (y) {
+        const zn = z.slice();
+        for (let k = 0; k < n; k++) zn[k] += S[k] * S[k] * (J[k] * y[0] + J[n + k] * y[1] + J[2 * n + k] * y[2]);
+        const fn = resid(zn);
+        if (fn && norm(fn.r) < g0) { z = zn; f = fn; lam = Math.max(1e-9, lam / 4); moved = true; break; }
+      }
+      lam *= 6;
+    }
+    if (!moved) break;
+    steps.push({ z: z.slice(), f });
+  }
+  if (!ok && norm(f.r) < 30 * tol) ok = true;               // (the last digits of a long way: as near as the numbers go)
+  return { ok, z, f, steps };
+}
+
+/**
+ * Solve for one cannon: its place moved, its aim turned and the ball's way made longer or shorter, until the ball
+ * comes in at a copy of the cannon along that copy's own aim. Then the speed, so that it comes in as that copy
+ * fires.
+ *
+ * A way that closes is a line that a symmetry of the surface slides along itself: the axis of a slide of the
+ * hyperbolic plane, any line along a slide of the flat plane, a glide's own line, on a sphere the equator of a turn
+ * (and any great circle, once round). So the copies of the cannon near where the ball goes are looked at one by
+ * one, the nearest to what he drew first (the copy the aim points at, about as far as the ball flies). For each, the
+ * cannon is first aimed at that copy, and then Newton's steps, damped the way Levenberg and Marquardt damp them,
+ * move it until the ball arrives there along the copy's aim: on the plane itself, where the ball's line is not
+ * folded and nothing jumps as a step is taken. Of the ways that close, the one that asks the least of the cannon as
+ * he stood it is taken: moved no farther than its ball flies or the next copy stands, where such a way is; on a
+ * surface that runs out without end (a funnel, a cusp) the nearest way that closes at all, however far. (Until Sun 13 Dec 2026 the steps were taken on the folded way, against whichever copy was
+ * nearest the ball's end, from five lengths, and the cannon moved across its aim only: a short cannon on a surface
+ * whose shortest closed way is long had no closed way within reach. Of 1120 cannons stood at random on 28 surfaces
+ * 798 were closed, 8 of 40 on `ooo`.)
+ *   { ok, steps: [{ q, dir, len, gap }] (as he stood it, then as it was aimed, then each of Newton's steps), el (the
+ *     cannon as solved; the one given where it failed), gap, why }
  * `tauOf(hv)`: the part of the period the copies of the value hv stand later by (0 where no offset is on).
  */
-export function solveCannon(set, locate, el, T = DRAW_PERIOD, { tauOf = () => 0, most = 40, tol = 1e-9, starts = 5 } = {}) {
-  const kind = set.kind, q0 = el.q, d0 = el.dir, len0 = el.speed * el.life;
+export function solveCannon(set, locate, el, T = DRAW_PERIOD, { tauOf = () => 0, most = 40, tol = 1e-9, tries = 72, runs = 520 } = {}) {
+  const kind = set.kind, q0 = el.q, d0 = el.dir, len0 = el.speed * el.life, unit = kind === 'E' ? (set.scale || 1) : 1;
   // (the turn counts as a length by how far a turn of the aim moves the end of the way)
-  const reach = Math.max(0.05, Math.min(4, kind === 'E' ? len0 : kind === 'H' ? Math.sinh(Math.min(len0, 3)) : Math.abs(Math.sin(len0)) + 0.2));
+  const reach = Math.max(0.05 * unit, Math.min(4 * unit, kind === 'E' ? len0 : kind === 'H' ? Math.sinh(Math.min(len0, 3)) : Math.abs(Math.sin(len0)) + 0.2));
+  const n0 = left(kind, q0, d0);
+  // z: the place moved by z[0] across the aim and z[1] along it, the aim turned by z[2], the way z[3] long
   const state = (z) => {
-    const n = left(kind, q0, d0), q = fixPoint(kind, step(kind, q0, n, z[0]));
-    // (the aim carried across with the place, then turned)
-    const carried = fixDir(kind, q, left(kind, q, heading(kind, q0, n, z[0])).map((x) => -x)) || d0;
-    return { q, d: turned(kind, q, carried, z[1]), len: z[2] };
+    const rho = Math.hypot(z[0], z[1]);
+    if (!(rho > 1e-15)) return { q: q0, d: turned(kind, q0, d0, z[2]), len: z[3] };
+    const v = [(z[0] * n0[0] + z[1] * d0[0]) / rho, (z[0] * n0[1] + z[1] * d0[1]) / rho, (z[0] * n0[2] + z[1] * d0[2]) / rho];
+    const q = fixPoint(kind, step(kind, q0, v, rho)), hv = fixDir(kind, q, heading(kind, q0, v, rho)) || d0;
+    // (the aim carried along with the place, at the angle it stood at to the way there, then turned)
+    return { q, d: turned(kind, q, hv, z[2] - Math.atan2(z[0], z[1])), len: z[3] };
   };
-  const resid = (z) => { const s = state(z); if (!(s.len > 1e-6)) return null; const c = closing(set, locate, s.q, s.d, s.len, reach); return { r: [c.off[0], c.off[1], reach * c.off[2]], c, s }; };
   const norm = (r) => Math.hypot(r[0], r[1], r[2]);
-  // -- where to begin: the way as it is, and the lengths near it at which the ball passes nearest a copy
-  const begins = [[0, 0, len0]];
-  {
-    const cand = [];
-    for (let i = 0; i <= 60; i++) { const L = len0 * (0.35 + (2.25 * i) / 60), f = resid([0, 0, L]); if (f) cand.push({ L, g: norm(f.r) }); }
-    const mins = cand.filter((c, i) => (i === 0 || c.g <= cand[i - 1].g) && (i === cand.length - 1 || c.g <= cand[i + 1].g)).sort((a, b) => a.g - b.g);
-    for (const c of mins.slice(0, Math.max(0, starts - 1))) begins.push([0, 0, c.L]);
-  }
-  let found = null;
-  const first = resid([0, 0, len0]);
-  for (const z0 of begins) {
-    let z = z0.slice(), f = resid(z);
-    if (!f) continue;
-    const steps = [{ q: f.s.q, dir: f.s.d, len: f.s.len, gap: norm(f.r) }];
-    let lam = 1e-3, ok = false;
-    for (let it = 0; it < most; it++) {
-      const g0 = norm(f.r);
-      if (g0 < tol) { ok = true; break; }
-      // (how the end moves with each unknown, from a small step either way)
-      const J = new Array(9), hs = [1e-6, 1e-6 / (1 + (kind === 'H' ? Math.sinh(Math.min(z[2], 12)) : z[2])), 1e-6];
-      let bad = false;
-      for (let k = 0; k < 3; k++) {
-        const zp = z.slice(), zm = z.slice();
-        zp[k] += hs[k]; zm[k] -= hs[k];
-        const fp = resid(zp), fm = resid(zm);
-        if (!fp || !fm) { bad = true; break; }
-        for (let i = 0; i < 3; i++) J[3 * i + k] = (fp.r[i] - fm.r[i]) / (2 * hs[k]);
-      }
-      if (bad) break;
-      let moved = false;
-      for (let tries = 0; tries < 12 && !moved; tries++) {
-        // ((JᵀJ)(1 + λ) δ = −Jᵀ r, along JᵀJ's own directions)
-        const A = new Array(9).fill(0), b = [0, 0, 0];
-        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { let s = 0; for (let k = 0; k < 3; k++) s += J[3 * k + i] * J[3 * k + j]; A[3 * i + j] = s; }
-        for (let i = 0; i < 3; i++) { let s = 0; for (let k = 0; k < 3; k++) s += J[3 * k + i] * f.r[k]; b[i] = -s; }
-        const dz = dampedStep(A, b, lam);
-        if (dz) {
-          const zn = [z[0] + dz[0], z[1] + dz[1], z[2] + dz[2]], fn = resid(zn);
-          if (fn && norm(fn.r) < g0) { z = zn; f = fn; lam = Math.max(1e-9, lam / 4); moved = true; break; }
-        }
-        lam *= 6;
-      }
-      if (!moved) break;
-      steps.push({ q: f.s.q, dir: f.s.d, len: f.s.len, gap: norm(f.r) });
+  // (where the ball ends on the plane itself, against the copy G of the cannon)
+  const residOf = (G) => (z) => {
+    const s = state(z);
+    if (!(s.len > 1e-6 * unit)) return null;
+    const x = fixPoint(kind, step(kind, s.q, s.d, s.len)), dx = fixDir(kind, x, heading(kind, s.q, s.d, s.len));
+    const y = G === I3 ? s.q : fixPoint(kind, apply3(G, s.q)), e = G === I3 ? s.d : fixDir(kind, y, apply3(G, s.d));
+    if (!dx || !e) return null;
+    const off = offBy(kind, x, dx, y, e);
+    return { r: [off[0], off[1], reach * off[2]], s };
+  };
+  const hOf = (z) => [1e-6 * unit, 1e-6 * unit, 1e-6 / (1 + (kind === 'H' ? Math.sinh(Math.min(Math.abs(z[3]), 12)) : Math.abs(z[3]) / unit)), 1e-6 * unit];
+  const S = [1, 1, unit / reach, 2];
+  const costOf = (z) => { const turn = Math.atan2(Math.sin(z[2]), Math.cos(z[2])); return Math.hypot(z[0], z[1]) + reach * Math.abs(turn) + 0.25 * Math.abs(z[3] - len0); };
+  const stood = closing(set, locate, q0, d0, len0, reach);
+  const first = { q: q0, dir: d0, len: len0, gap: Math.hypot(stood.off[0], stood.off[1], reach * stood.off[2]) };
+  const fail = (why) => ({ ok: false, steps: [first], el, gap: first.gap, why });
+  if (!(len0 > 0)) return fail('the ball goes nowhere');
+  if (!closesSomewhere(set)) return fail('no way closes on this surface');
+
+  // -- the copies to try, nearer ones first; farther ones only where none of the nearer closes
+  let next = 0;
+  for (const wl of set.walls) next = Math.max(next, dist(kind, set.p0, wl.w));
+  const span = Math.max(set.span || 0, 0.5 * unit), off0 = dist(kind, set.p0, q0);
+  const fars = kind === 'S' ? [Math.PI + 1e-9] : kind === 'E' ? [Math.max(2.6 * len0, 3 * span), Math.max(5 * len0, 6 * span), Math.max(8 * len0, 12 * span)] : [Math.max(2.6 * len0, 1.5 * span, 2.4), Math.max(4 * len0, 2.5 * span, 4.4), Math.max(3.5 * span, 6.4)];
+  // (how far the cannon may be moved: no farther than the ball flies, or than the next copy stands)
+  const mostShift = Math.max(len0, span, 0.6 * unit);
+  const near = [], farOff = [];
+  let lookedAt = 0;
+  for (let pass = 0; pass < fars.length && !near.length && lookedAt < runs; pass++) {
+    const far = fars[pass], cands = [];
+    if (kind === 'S' && pass === 0) cands.push({ G: I3, z: [0, 0, 0, 2 * Math.PI], est: 0.25 * Math.abs(2 * Math.PI - len0) });   // (once round, back to the cannon itself)
+    for (const c of copiesNear(set, far + 2 * off0 + next)) {
+      if (c.G === I3 || c.d > far + 2 * off0) continue;
+      const y = fixPoint(kind, apply3(c.G, q0)), to = toward(kind, q0, y);
+      if (!to.d || to.s > far || (pass > 0 && to.s <= fars[pass - 1])) continue;       // (too far, or looked at in the pass before)
+      const turn = angleTo(kind, q0, d0, to.d);
+      cands.push({ G: c.G, z: [0, 0, turn, to.s], est: reach * Math.abs(turn) + 0.25 * Math.abs(to.s - len0) });
     }
-    if (!ok && norm(f.r) < 1e3 * tol) ok = true;
-    if (!ok) continue;
-    // (of the ways that close, the one that asks the least of the cannon as he stood it)
-    const cost = Math.abs(z[0]) + reach * Math.abs(z[1]) + 0.25 * Math.abs(z[2] - len0);
-    if (!found || cost < found.cost) found = { z, f, steps, cost };
+    cands.sort((u, v) => u.est - v.est);
+    // (the likeliest `tries` of them; where none of those closes, the rest in turn, and a few past the first that does)
+    let firstAt = -1;
+    for (let i = 0; i < cands.length && lookedAt < runs; i++) {
+      if (i >= tries && firstAt >= 0 && i > firstAt + 8) break;
+      lookedAt++;
+      const run = newton(residOf(cands[i].G), cands[i].z, hOf, S, { most, tol });
+      if (!run.ok || !(run.z[3] > 1e-6 * unit)) continue;
+      const way = { run, cost: costOf(run.z) };
+      if (Math.hypot(run.z[0], run.z[1]) > mostShift) { farOff.push(way); continue; }
+      near.push(way);
+      if (firstAt < 0) firstAt = i;
+    }
   }
-  if (!found) return { ok: false, steps: first ? [{ q: first.s.q, dir: first.s.d, len: first.s.len, gap: norm(first.r) }] : [], el, gap: first ? norm(first.r) : Infinity, why: 'no closed way near this aim' };
-  // -- the cannon as solved: stood in the piece again, and timed
-  const s = found.f.s, stood = restand(set, locate, el, s.q, s.d);
-  const tau = tauOf(found.f.c.hv), every = T / el.n, vWas = el.speed / T;
-  // (the ball comes in as the copy fires: after a whole number of the times between two balls, and the copy's own offset)
-  let j = Math.round((s.len / vWas - tau * T) / every);
-  while (!((j * every + tau * T) > 1e-6 * T)) j++;
-  const lifeS = j * every + tau * T, life = lifeS / T, speed = s.len / life;
-  const solved = { ...stood, life, speed, closed: { len: s.len, legs: found.f.c.legs.length, gap: norm(found.f.r), hv: found.f.c.hv } };
-  return { ok: true, steps: found.steps, el: solved, gap: norm(found.f.r), why: '' };
+  // -- of the ways that close, the one that asks the least; it has to close as the piece folds it too
+  near.sort((u, v) => u.cost - v.cost);
+  farOff.sort((u, v) => u.cost - v.cost);
+  // (the way as the piece folds it, wall after wall: the one that is drawn)
+  const foldResid = (z) => {
+    const s = state(z);
+    if (!(s.len > 1e-6 * unit)) return null;
+    const c = closing(set, locate, s.q, s.d, s.len, reach);
+    return { r: [c.off[0], c.off[1], reach * c.off[2]], s, c };
+  };
+  for (const w of [...near.slice(0, 8), ...(near.length ? [] : farOff.slice(0, 8))]) {
+    let s = w.run.f.s, c = closing(set, locate, s.q, s.d, s.len, reach);
+    if (!(c.gap <= closedWithin(set, s.len))) continue;
+    // On a surface whose symmetries are right to a part in a million only, the folded way ends that far (times the
+    // walls it went through) from where the plane has it. A few steps more, on the folded way itself, close that.
+    if (c.gap > 1e-9 * Math.max(unit, s.len)) {
+      const fine = newton(foldResid, w.run.z, hOf, S, { most: 12, tol });
+      if (fine.ok && fine.f.c.gap < c.gap && fine.z[3] > 1e-6 * unit) { s = fine.f.s; c = fine.f.c; }
+    }
+    const steps = w.run.steps.map((st) => ({ q: st.f.s.q, dir: st.f.s.d, len: st.f.s.len, gap: norm(st.f.r) }));
+    if (first.gap > steps[0].gap) steps.unshift(first);
+    // the cannon as solved: stood in the piece again, and timed
+    const back = restand(set, locate, el, s.q, s.d);
+    const tau = tauOf(c.hv), every = T / el.n, vWas = el.speed / T;
+    // (the ball comes in as the copy fires: after a whole number of the times between two balls, and the copy's own offset)
+    let j = Math.round((s.len / vWas - tau * T) / every);
+    while (!((j * every + tau * T) > 1e-6 * T)) j++;
+    const lifeS = j * every + tau * T, life = lifeS / T, speed = s.len / life;
+    const solved = { ...back, life, speed, closed: { len: s.len, legs: c.legs.length, gap: c.gap, hv: c.hv } };
+    return { ok: true, steps, el: solved, gap: c.gap, why: '', moved: Math.hypot(w.run.z[0], w.run.z[1]) };
+  }
+  return fail(lookedAt ? 'no way closes near this aim' : 'no way closes on this surface');
 }
 
 /**
@@ -278,8 +478,6 @@ export function restand(set, locate, el, q, d) {
   return { ...el, q: q1, dir, h: mul3x(el.h, loc.g), hv: set.mul ? set.mul[el.hv * N + loc.vi] : 0 };
 }
 
-/** How near a ball must come in for its way to count as closed, by the length of the way (1 for a shorter one). */
-export const CLOSED_TOL = 1e-5;
 /**
  * What the way of a folded cannon closes on, or null where it does not close: the ball comes in at a copy of the
  * cannon along that copy's aim, and at a moment that copy fires. { len, legs, gap, hv }. Worked out from the cannon
@@ -290,7 +488,7 @@ export function closedOf(set, locate, el) {
   const len = el.speed * el.life;
   if (!(len > 0)) return null;
   const c = closing(set, locate, el.q, el.dir, len, 1);
-  if (!(c.gap <= CLOSED_TOL * Math.max(1, len))) return null;
+  if (!(c.gap <= closedWithin(set, len))) return null;
   const tc = set.on ? set.tc : null, tau = tc && tc.m > 1 ? tc.vals[c.hv].t / tc.m : 0;
   const k = (el.life - tau) * el.n, whole = Math.round(k);
   if (whole < 0 || Math.abs(k - whole) > 1e-6 * Math.max(1, Math.abs(k))) return null;
@@ -303,8 +501,9 @@ const mul3x = (A, B) => [
 ];
 
 /**
- * How far the drawing is from closing: { wheels: [{ id, seam }], cannons: [{ id, gap, closed }], worst }. A wheel's
- * seam counts in a loop only (free, any speed will do).
+ * How far the drawing is from closing: { wheels: [{ id, seam }], cannons: [{ id, gap, closed, never }], worst }. A
+ * wheel's seam counts in a loop only (free, any speed will do); a cannon on a surface where no way closes (`never`)
+ * has nothing open.
  */
 export function gapsOf(items, set, locate, loop) {
   const wheels = [], cannons = [], beads = [];
@@ -314,6 +513,7 @@ export function gapsOf(items, set, locate, loop) {
     if (it.type === 'stroke' && it.beads > 0) { const off = loop ? Math.abs(it.speed - Math.round(it.speed)) : 0; beads.push({ id: it.id, seam: off }); worst = Math.max(worst, off); }
     if (it.type === 'cannon') {
       if (it.closed) { cannons.push({ id: it.id, gap: it.closed.gap || 0, closed: true }); continue; }
+      if (!closesSomewhere(set)) { cannons.push({ id: it.id, gap: 0, closed: false, never: true }); continue; }
       const c = closing(set, locate, it.q, it.dir, it.speed * it.life, 1);
       cannons.push({ id: it.id, gap: c.gap, closed: false });
       worst = Math.max(worst, c.gap);

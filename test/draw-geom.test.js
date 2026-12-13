@@ -45,6 +45,89 @@ test('a straight line: a step and back, the heading carried along, and left is a
   assert.deepEqual(left('E', [0, 0, 1], [1, 0, 0]).map((x) => x + 0), [0, 1, 0]);
 });
 
+test('how far: right for two points a millionth of a millionth apart, far out, and at a half turn', () => {
+  const r = rnd(19);
+  for (const kind of ['H', 'S', 'E']) {
+    for (const out of kind === 'H' ? [0, 2, 5, 8] : [0, 1, 2.5]) {
+      for (let i = 0; i < 12; i++) {
+        const o = fixPoint(kind, [0, 0, 1]), p = fixPoint(kind, step(kind, o, turned(kind, o, someDir(kind, o), 6.3 * r()), out));
+        const d = turned(kind, p, someDir(kind, p), 6.3 * r());
+        for (const s of [1e-12, 1e-9, 1e-6, 1e-3, 0.5]) {
+          // (far out the coordinates themselves hold a step of 10⁻¹² to a few digits only: e²ᴿ parts in 10¹⁶)
+          const floor = kind === 'H' ? 4e-16 * Math.cosh(out) ** 2 : 4e-16;
+          close(dist(kind, p, fixPoint(kind, step(kind, p, d, s))), s, 1e-9 * s + 40 * floor, `${kind}: a step of ${s}, ${out} out`);
+        }
+      }
+    }
+  }
+  // (the arc cosine of a product would say 0 for the first of these and 1.5·10⁻⁸ for the second)
+  const p = [0, 0, 1];
+  close(dist('S', p, fixPoint('S', [1e-12, 0, 1])), 1e-12, 1e-24, 'on the sphere, 10⁻¹² apart');
+  close(dist('H', p, fixPoint('H', [1e-12, 0, 1])), 1e-12, 1e-24, 'on the hyperbolic plane, 10⁻¹² apart');
+  close(dist('S', p, [0, 0, -1]), Math.PI, 1e-15, 'a half turn round the sphere');
+  close(dist('S', p, fixPoint('S', [1e-9, 0, -1])), Math.PI - 1e-9, 1e-15, 'and a hair short of it');
+  assert.equal(dist('H', p, p), 0);
+  assert.equal(dist('S', p, p), 0);
+});
+
+/** The corners of the piece: where two of its walls meet, on the piece. */
+function cornersOf(set) {
+  const kind = set.kind, p0 = set.p0, out = [];
+  const nOf = (w) => [w[0] - p0[0], w[1] - p0[1], w[2] - p0[2]];
+  for (let i = 0; i < set.walls.length; i++) for (let j = i + 1; j < set.walls.length; j++) {
+    const a = nOf(set.walls[i].w), b = nOf(set.walls[j].w);
+    let x = null;
+    if (kind === 'E') {
+      // |x − p0|² = |x − w|² for both walls: two lines
+      const ca = (set.walls[i].w[0] ** 2 + set.walls[i].w[1] ** 2 - p0[0] ** 2 - p0[1] ** 2) / 2, cb = (set.walls[j].w[0] ** 2 + set.walls[j].w[1] ** 2 - p0[0] ** 2 - p0[1] ** 2) / 2;
+      const det = a[0] * b[1] - a[1] * b[0];
+      if (Math.abs(det) > 1e-9 * Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1])) x = [(ca * b[1] - cb * a[1]) / det, (a[0] * cb - b[0] * ca) / det, 1];
+    } else {
+      // <x, a> = 0 = <x, b>: the line both planes share (on the hyperboloid the third coordinate counts with a minus)
+      const k = kind === 'H' ? -1 : 1, A = [a[0], a[1], k * a[2]], B = [b[0], b[1], k * b[2]];
+      const c = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]];
+      if (kind === 'S') { const l = Math.hypot(c[0], c[1], c[2]); if (l > 1e-9) for (const sg of [1, -1]) { const y = [sg * c[0] / l, sg * c[1] / l, sg * c[2] / l]; if (inPiece(set, y, 1e-9)) x = y; } }
+      else if (c[2] * c[2] - c[0] * c[0] - c[1] * c[1] > 1e-12) { const l = Math.sqrt(c[2] * c[2] - c[0] * c[0] - c[1] * c[1]) * Math.sign(c[2]); x = [c[0] / l, c[1] / l, c[2] / l]; }
+    }
+    if (x && inPiece(set, x, 1e-9)) out.push(x);
+  }
+  return out;
+}
+
+test('a line through a corner of the piece: folded all the same, every leg in the piece and carried onto the line', () => {
+  // The closed ways of a sphere with mirrors go through its corners (the way round at right angles to a turn's axis
+  // passes the half turns' own points), and so do many a hand draws. On the sphere a wall met within 10⁻¹¹ of the
+  // one before was put off by a whole turn until Sun 13 Dec 2026, and the way went on outside the piece.
+  let tried = 0;
+  const kinds = new Set();
+  for (const sig of [...SURFACES, '*432', '*332', '*222', '432', '*632', '*333', '*2222', '22x', '*3333', '2223']) {
+    const { set } = lay(sig), kind = set.kind, unit = kind === 'E' ? (set.scale || 1) : 1, r = rnd(sig.length * 53 + 1);
+    const corners = cornersOf(set);
+    for (const corner of corners.slice(0, 6)) {
+      for (let trial = 0; trial < 3; trial++) {
+        const x = fixPoint(kind, step(kind, set.p0, turned(kind, set.p0, someDir(kind, set.p0), 6.3 * r()), 0.3 * (set.room || 0.3) * r()));
+        const to = toward(kind, x, corner);
+        if (!to.d) continue;
+        const L = to.s + unit * (0.3 + 0.9 * r()), legs = flight(set, x, to.d, L);
+        tried++; kinds.add(kind);
+        assert.ok(!legs.cut, `${sig}: the line through the corner is folded to its end (${legs.length} legs)`);
+        assert.ok(legs.length >= 2, `${sig}: it leaves the piece at the corner (${legs.length} legs)`);
+        close(legs[legs.length - 1].s1, L, 0, 'the last leg ends at the end');
+        for (let k = 0; k < legs.length; k++) {
+          const leg = legs[k];
+          if (!(leg.s1 - leg.s0 > 1e-9 * unit)) continue;     // (at the corner itself a leg has no length)
+          for (const f of [0.03, 0.5, 0.97]) {
+            const s = leg.s0 + f * (leg.s1 - leg.s0), here = fixPoint(kind, step(kind, leg.x, leg.d, s - leg.s0));
+            assert.ok(inPiece(set, here, 1e-7 * unit), `${sig}: leg ${k} of ${legs.length} lies in the piece, ${(s - to.s).toFixed(4)} past the corner`);
+            near(kind, fixPoint(kind, apply3(leg.h, here)), fixPoint(kind, step(kind, x, to.d, s)), (kind === 'H' ? 1e-5 : 1e-7) * unit, `${sig}: leg ${k} carried onto the line at ${s.toFixed(4)}`);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(tried > 100 && kinds.has('S') && kinds.has('E') && kinds.has('H'), `lines through corners on every kind of surface (${tried})`);
+});
+
 test('a line through the piece: every leg lies in the piece, and each leg\'s symmetry carries it onto the line itself', () => {
   for (const sig of SURFACES) {
     const { set, locate } = lay(sig), kind = set.kind, r = rnd(sig.length * 131 + 5);

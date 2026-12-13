@@ -13,6 +13,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { readFileSync } from 'node:fs';
+
 import { apply3 } from '../src/tc-group.js';
 import { makeModel, parseSignature, setLen, rangeOf } from '../src/model.js';
 import { baseFluidDomain } from '../src/fluid-domain.js';
@@ -21,7 +23,7 @@ import { buildClocks } from '../src/clocks.js';
 import { fixPoint, fixDir, dist, step, turned, someDir, inPiece, alongFlight, angleTo } from '../src/draw-geom.js';
 import {
   DRAW_PERIOD, copyTime, wheelTurn, wheelSeam, closeWheel, cannonWay, ballsAt, ringsAt, strokeWay, beadsAt, alongStroke, closing, solveCannon, gapsOf,
-  closedOf, restand,
+  closedOf, restand, closesSomewhere, pieceDefect, closedWithin, CLOSED_TOL,
 } from '../src/draw-motion.js';
 import {
   createDrawing, makeStroke, makeElement, addItem, replaceItem, replaceItems, removeItems, undo, redo, canUndo, canRedo, clearDrawing, hitItems, reachFrom,
@@ -94,7 +96,7 @@ test('Solve, on every kind of surface: the ball comes in at a copy of the cannon
       const res = solveCannon(set, locate, el0, T);
       tried++;
       assert.ok(res.steps.length >= 1 && Number.isFinite(res.steps[0].gap), `${sig}: where it began is told`);
-      if (!res.ok) { assert.equal(res.el, el0, `${sig}: a cannon that was not solved is left as it stood`); continue; }
+      assert.ok(res.ok, `${sig}: cannon ${trial} is solved (${res.why})`);
       solved++; here++; byKind[kind]++;
       const el = res.el, way = cannonWay(set, el, T);
       // each of Newton's steps brought the ball nearer
@@ -114,7 +116,7 @@ test('Solve, on every kind of surface: the ball comes in at a copy of the cannon
       // the moment: a whole number of the times between two balls (no offset in time is on here)
       close(el.life * el.n, Math.round(el.life * el.n), 1e-9, `${sig}: the ball's life is a whole number of the times between balls`);
       assert.ok(el.life > 0 && el.speed > 0 && Math.abs(el.speed * el.life - el.closed.len) < 1e-9, `${sig}: its speed carries it the closed way in its life`);
-      // where it stood is where it stands, as the plane has it: the cannon was moved across its aim only, a little
+      // where it stood is near where it stands, as the plane has it: no farther than its ball flew or the next copy is
       const was = fixPoint(kind, apply3(el0.h, el0.q)), now = fixPoint(kind, apply3(el.h, el.q));
       assert.ok(dist(kind, was, now) < (kind === 'E' ? 3 * (set.scale || 1) : 3), `${sig}: the cannon is near where he stood it (${dist(kind, was, now)})`);
       // a ball at the end of its life and the next copy's ball at its beginning are one ball
@@ -131,10 +133,91 @@ test('Solve, on every kind of surface: the ball comes in at a copy of the cannon
       const back = unpackDrawing(JSON.parse(JSON.stringify(packDrawing(dr, kind))), kind);
       assert.ok(back && back.items.length === 1 && foldItem(back.items[0], set, locate).closed, `${sig}: read back from the store, the cannon is closed still`);
     }
-    assert.ok(here >= 1, `${sig}: Solve closes at least one of five cannons (${here})`);
+    assert.equal(here, 5, `${sig}: Solve closes every one of five cannons (${here})`);
   }
-  assert.ok(solved >= 0.6 * tried, `most cannons are solved (${solved} of ${tried})`);
+  assert.equal(solved, tried, `every cannon is solved (${solved} of ${tried})`);
   assert.ok(byKind.H && byKind.E && byKind.S, 'on all three kinds of surface');
+});
+
+// The rule is the class, not the sixteen surfaces above: every surface of the catalogue, cannons stood anywhere in
+// the piece and beyond its middle, short ones and long ones. (The first Solve closed 798 of 1120 such cannons, 8 of
+// 40 on `ooo`: it took its steps on the folded way, from five lengths, and moved the cannon across its aim only.)
+const CATALOGUE = JSON.parse(readFileSync(new URL('../data/famous-orbifolds.json', import.meta.url), 'utf8')).entries.filter((e) => e.kind !== 'bad').map((e) => e.ascii);
+/** A cannon stood at random: anywhere within one and a half of the piece's room of its own point, its ball flying 0.15 to 2.75 units. */
+function anyCannon(set, locate, r) {
+  const kind = set.kind, unit = kind === 'E' ? (set.scale || 1) : 1;
+  const P = fixPoint(kind, step(kind, set.p0, turned(kind, set.p0, someDir(kind, set.p0), 6.3 * r()), (set.room || 0.3) * 1.5 * r()));
+  return cannonAt(set, locate, P, turned(kind, P, someDir(kind, P), 6.3 * r()), { n: 2, speed: unit * (0.15 + 2.6 * r() * r()), life: 1 });
+}
+
+test('Solve, on every surface of the catalogue: every cannon closes, each step nearer, and it is closed still when it is kept and folded again', () => {
+  let tried = 0, far = 0, farAt = '';
+  const kinds = new Set();
+  assert.ok(CATALOGUE.length >= 90, `the catalogue is read (${CATALOGUE.length} surfaces)`);
+  for (const sig of CATALOGUE) {
+    const { set, locate } = lay(sig), kind = set.kind, unit = kind === 'E' ? (set.scale || 1) : 1, r = rnd(sig.length * 7919 + sig.charCodeAt(0));
+    assert.ok(closesSomewhere(set), `${sig}: a way closes somewhere on it`);
+    kinds.add(kind);
+    for (let trial = 0; trial < 6; trial++) {
+      const el0 = anyCannon(set, locate, r), res = solveCannon(set, locate, el0, T);
+      tried++;
+      assert.ok(res.ok, `${sig}: cannon ${trial} (its ball flying ${(el0.speed / unit).toFixed(2)}) is solved (${res.why})`);
+      for (let i = 1; i < res.steps.length; i++) assert.ok(res.steps[i].gap < res.steps[i - 1].gap, `${sig}: step ${i} is nearer (${res.steps[i].gap} from ${res.steps[i - 1].gap})`);
+      const el = res.el, len = el.speed * el.life;
+      assert.ok(res.gap <= closedWithin(set, len), `${sig}: closed to ${res.gap}, as near as the surface is exact (${closedWithin(set, len)})`);
+      assert.ok(inPiece(set, el.q, 1e-7), `${sig}: the solved cannon stands in the piece`);
+      close(el.life * el.n, Math.round(el.life * el.n), 1e-9, `${sig}: its ball's life is a whole number of the times between balls`);
+      // kept as he would have drawn it, and folded again: closed, with no word kept that says so
+      const again = foldItem(unfolded(kind, el), set, locate);
+      assert.ok(again.closed, `${sig}: cannon ${trial}, kept and folded again, is closed still (${closing(set, locate, again.q, again.dir, len, 1).gap} against ${closedWithin(set, len)})`);
+      // how far it was moved: told by Solve, and the same as the plane has it
+      const was = fixPoint(kind, apply3(el0.h, el0.q)), now = fixPoint(kind, apply3(el.h, el.q)), moved = dist(kind, was, now) / unit;
+      close(moved, res.moved / unit, 1e-6 + 30 * pieceDefect(set), `${sig}: moved as far as Solve says`);
+      if (moved > far) { far = moved; farAt = sig; }
+    }
+  }
+  assert.ok(kinds.has('H') && kinds.has('E') && kinds.has('S'), 'on all three kinds of surface');
+  // (the farthest are on the surfaces that run out without end, where the only ways that close lie far in: `fff` 3.07)
+  assert.ok(far < 4, `no cannon is moved out of sight (the farthest ${far.toFixed(2)}, on ${farAt}; ${tried} cannons)`);
+});
+
+test('where no way closes: on a flat pattern round one centre Solve has nothing to do, and says so', () => {
+  for (const sig of ['4.', '*5.', '1.']) {
+    const { set, locate } = lay(sig), r = rnd(sig.length + 3);
+    assert.equal(closesSomewhere(set), false, `${sig}: no symmetry slides a line along itself`);
+    for (let trial = 0; trial < 4; trial++) {
+      const el0 = anyCannon(set, locate, r), res = solveCannon(set, locate, el0, T);
+      assert.equal(res.ok, false, `${sig}: nothing is solved`);
+      assert.equal(res.why, 'no way closes on this surface', `${sig}: and the reason is given`);
+      assert.equal(res.el, el0, `${sig}: the cannon is left as it stood`);
+      const g = gapsOf([el0], set, locate, false);
+      assert.ok(g.cannons[0].never && !g.cannons[0].closed && g.worst === 0, `${sig}: its cannon is not counted as open`);
+    }
+  }
+  // every other kind of flat pattern has a slide: the friezes and the wallpapers, with mirrors or without
+  for (const sig of ['ii', 'ix', 'i*', '*ii', '22i', '2*i', '*22i', '∞∞', 'o', 'xx', '**', '2222', '*442', '333', '22x', '4*2']) {
+    assert.equal(closesSomewhere(lay(sig).set), true, `${sig}: a way closes somewhere`);
+  }
+});
+
+test('how exact a surface is: most to the last digit, a surface with handles as its solver left it; closed is no finer than that', () => {
+  for (const sig of ['*532', '532', '*442', '2222', 'o', '*237', '433']) {
+    const { set } = lay(sig);
+    assert.ok(pieceDefect(set) < 1e-12, `${sig}: its walls make a group to the last digits (${pieceDefect(set)})`);
+    close(closedWithin(set, 0.3), CLOSED_TOL * (set.kind === 'E' ? (set.scale || 1) : 1), 1e-18, `${sig}: closed is ${CLOSED_TOL} of a unit, for a short way`);
+    close(closedWithin(set, 7 * (set.kind === 'E' ? (set.scale || 1) : 1)), 7 * CLOSED_TOL * (set.kind === 'E' ? (set.scale || 1) : 1), 1e-15, `${sig}: and by its length for a long one`);
+  }
+  // (the handles' shapes come from a solver: two ways round to one copy differ by a part in 10⁵ on `oooo`)
+  const { set, locate } = lay('oooo'), d = pieceDefect(set);
+  assert.ok(d > 1e-7 && d < 1e-2, `oooo: its walls make a group to ${d} only`);
+  assert.ok(closedWithin(set, 1) >= 20 * d && closedWithin(set, 1) > CLOSED_TOL, 'and closed is counted by that');
+  assert.equal(pieceDefect(set), d, 'worked out once for a piece');
+  // a way folded through its walls is polished on the folded way itself: closed far below the surface's own seams
+  const r = rnd(41);
+  for (let trial = 0; trial < 4; trial++) {
+    const res = solveCannon(set, locate, anyCannon(set, locate, r), T);
+    assert.ok(res.ok && res.gap < 1e-6, `oooo: cannon ${trial} closes to ${res.gap}, finer than the surface's own ${d}`);
+  }
 });
 
 test('Solve under an offset in time: the ball comes in when the copy it reaches fires, that copy\'s offset counted', () => {

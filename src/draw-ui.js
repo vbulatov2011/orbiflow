@@ -30,7 +30,7 @@ import {
   undo, redo, canUndo, canRedo, clearDrawing, thinLine, makeStroke, makeElement, addItem, replaceItem, replaceItems,
   removeItems, foldItem, foldedItems, unfolded, hitItems, packDrawing, unpackDrawing, starterDrawing,
 } from './draw-model.js';
-import { DRAW_PERIOD, solveCannon, closeWheel, gapsOf, restand } from './draw-motion.js';
+import { DRAW_PERIOD, solveCannon, closeWheel, gapsOf, restand, closesSomewhere } from './draw-motion.js';
 import { inkCss } from './draw-view.js';
 
 export const DRAW_STORE = 'orbiflow.draw.1.';
@@ -43,6 +43,7 @@ const HIT_PX = 18;                  // how near a press must be to a thing to me
 const LEAST_MOVE_PX = 0.75;         // a pen's point nearer than this to the last one is not kept
 const THIN_PX = 0.35;               // a finished stroke keeps the points that stand farther than this from its line
 const TAP_PX = 4;                   // a press that moved less than this is a tap
+const TAKEN_MS = 350, TAKEN_PX = 12;   // a line younger or shorter than this, when a second finger comes down, was the start of two fingers
 const WHEEL_TAP_PX = 56, CANNON_TAP_PX = 260, PULSE_TAP_PX = 90;   // what a tap stands, by the screen
 
 const ICONS = {
@@ -66,6 +67,9 @@ function el(doc, tag, attrs = {}, html = '') {
   return e;
 }
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const clock = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+/** An ink of his own choosing: a colour that is none of the bar's own. */
+const isOwnInk = (ink) => typeof ink === 'string' && ink[0] === '#' && !DRAW_FIXED_INKS.some(([fixed]) => fixed === ink);
 /** A gap as a few figures: a length of the surface. */
 export const gapText = (g) => (!(g > 0) ? '0' : g >= 0.095 ? g.toFixed(2) : g >= 0.00095 ? g.toFixed(3) : g.toExponential(0).replace('e-', 'e−'));
 
@@ -232,9 +236,12 @@ export function createDrawUi(deps) {
     for (let c = 0; c < count; c++) add('c' + c, `Color ${c + 1}`);
     rowInks.appendChild(el(doc, 'span', { class: 'draw-gap', 'aria-hidden': 'true' }));
     for (const [ink, name] of DRAW_FIXED_INKS) add(ink, name);
-    const own = el(doc, 'input', { type: 'color', class: 'draw-own', 'aria-label': 'Another color', title: 'Another color', value: chosen.ink[0] === '#' ? chosen.ink : '#7aa2ff' });
+    // (any other colour: the browser's own chooser, behind a wheel of colours; its middle is the colour it gave last)
+    const ownLab = el(doc, 'label', { class: 'draw-own', title: 'Another color' });
+    const own = el(doc, 'input', { type: 'color', 'aria-label': 'Another color', value: isOwnInk(chosen.ink) ? chosen.ink : '#7aa2ff' });
     own.addEventListener('input', () => setInk(own.value.toLowerCase()));
-    rowInks.appendChild(own);
+    ownLab.appendChild(own);
+    rowInks.appendChild(ownLab);
   }
 
   function syncBar() {
@@ -245,6 +252,11 @@ export function createDrawUi(deps) {
     rowSize.hidden = chosen.tool === 'hand' || chosen.tool === 'eraser';
     rowInks.hidden = chosen.tool === 'hand' || chosen.tool === 'eraser';
     for (const b of rowInks.querySelectorAll('.draw-ink')) b.setAttribute('aria-checked', String(b.dataset.ink === chosen.ink));
+    const ownLab = rowInks.querySelector('.draw-own');
+    if (ownLab) {
+      if (isOwnInk(chosen.ink)) { ownLab.dataset.on = '1'; ownLab.style.setProperty('--draw-ink', chosen.ink); }
+      else { delete ownLab.dataset.on; ownLab.style.removeProperty('--draw-ink'); }
+    }
     const tc = curSet && curSet.on ? curSet.tc : null, dark = deps.dark ? !!deps.dark() : true;
     sizeDot.style.setProperty('--draw-ink', inkCss(chosen.ink, tc, 0, dark));
     sizeDot.style.setProperty('--draw-d', `${clamp(chosen.sizePx, 2, 22)}px`);
@@ -268,9 +280,10 @@ export function createDrawUi(deps) {
   function gaps() {
     if (!cur || !curSet) return null;
     const loop = !!(curSet.on && curSet.tc && curSet.tc.m > 1), g = gapsOf(folded(), curSet, curLocate, loop);
-    const open = g.cannons.filter((c) => !c.closed).length, closed = g.cannons.length - open;
+    // (a cannon on a pattern where no way closes is not open: nothing can be done for it)
+    const never = g.cannons.filter((c) => c.never).length, open = g.cannons.filter((c) => !c.closed && !c.never).length, closed = g.cannons.length - open - never;
     const seams = g.wheels.filter((w) => w.seam > 1e-9).length + g.beads.filter((b) => b.seam > 1e-9).length;
-    return { loop, g, open, closed, seams, todo: open + seams, moving: g.cannons.length + g.wheels.length + g.beads.length + cur.items.filter((x) => x.type === 'pulse').length };
+    return { loop, g, open, closed, never, seams, todo: open + seams, moving: g.cannons.length + g.wheels.length + g.beads.length + cur.items.filter((x) => x.type === 'pulse').length };
   }
   function sayState() {
     if (solving) return;
@@ -283,6 +296,8 @@ export function createDrawUi(deps) {
       const head = s.loop ? `loop ${DRAW_PERIOD} s` : 'free';
       chip.textContent = s.todo ? `${head} · gap ${gapText(s.g.worst)}` : s.closed ? `${head} · closed` : head;
     }
+    // (why no Solve stands beside a cannon on a rosette: a reason for the one who asks, not a line of the page)
+    chip.title = s.never && !s.todo ? 'No way closes on this pattern: it has no slide for a ball to come back along.' : '';
     rowState.hidden = !chip.textContent && solveKey.hidden;
   }
 
@@ -345,10 +360,13 @@ export function createDrawUi(deps) {
     changed('stroke');
   }
 
+  /** What stands under the eraser goes; 1 where something went (one step of undo), else 0. */
   function erase(fr, u) {
-    if (!cur) return;
+    if (!cur) return 0;
     const ids = hitItems(folded(), fr.set, fr.locate, u.P, Math.max(6, 0.5 * chosen.sizePx + 5) / u.scale);
-    if (ids.length) { mine(); removeItems(cur, ids); if (ids.includes(pickedId)) pickedId = null; changed('erase'); }
+    if (!ids.length) return 0;
+    mine(); removeItems(cur, ids); if (ids.includes(pickedId)) pickedId = null; changed('erase');
+    return 1;
   }
 
   /** The thing that is being stood, as the hand has it now: from the press at s.P to the point P1. */
@@ -376,9 +394,9 @@ export function createDrawUi(deps) {
     const fr = frame(), u = fr && under(fr, at);
     if (!u) return;
     const tool = chosen.tool;
-    if (tool === 'eraser') { stroke = null; stand = { id: pointerId, type: 'eraser' }; erase(fr, u); return; }
+    if (tool === 'eraser') { stroke = null; stand = { id: pointerId, type: 'eraser', took: 0 }; stand.took += erase(fr, u); return; }
     if (tool === 'pen') {
-      stroke = { id: pointerId, line: beginLine(fr.set, fr.locate, u.P), px: [xy[0], xy[1]], style: styleNow(u.scale), scale: u.scale };
+      stroke = { id: pointerId, line: beginLine(fr.set, fr.locate, u.P), px: [xy[0], xy[1]], style: styleNow(u.scale), scale: u.scale, far: 0, t0: clock() };
       pickedId = null;
       view.setLive({ parts: stroke.line.parts, style: stroke.style, rev: ++liveRev });
       return;
@@ -400,24 +418,35 @@ export function createDrawUi(deps) {
       if (d < LEAST_MOVE_PX) return;
       // (how far the hand went, as a length of the surface: by the smaller of the chart's sizes at the two ends)
       if (extendLine(stroke.line, u.P, d / Math.min(u.scale, stroke.lastScale || u.scale))) view.setLive({ parts: stroke.line.parts, style: stroke.style, rev: ++liveRev });
-      stroke.px = [xy[0], xy[1]]; stroke.lastScale = u.scale;
+      stroke.px = [xy[0], xy[1]]; stroke.lastScale = u.scale; stroke.far += d;
       return;
     }
     if (!stand || stand.id !== pointerId) return;
-    if (stand.type === 'eraser') { erase(fr, u); return; }
+    if (stand.type === 'eraser') { stand.took += erase(fr, u); return; }
     stand.moved = Math.max(stand.moved, Math.hypot(xy[0] - stand.at[0], xy[1] - stand.at[1]));
     if (stand.hit && stand.moved <= TAP_PX) return;
     stand.hit = null;
     stand.item = standing(fr, stand, u.P);
     if (stand.item) showStanding(fr, stand.item, stand.type);
   }
-  function onPaintEnd(pointerId) {
-    if (stroke && stroke.id === pointerId) { endStroke(true); return; }
+  /**
+   * The hand has let go. Or a second finger has come down (pattern-gestures.js ends the first finger's stroke with no
+   * place: `at` and `xy` are null): the two hold the picture between them now, as with every print, and what the first
+   * had begun was the start of that and no mark of his. A line that young or that short is dropped, a thing half
+   * stood is not stood, and what the eraser took in that touch comes back. A line he had been drawing stays.
+   */
+  function onPaintEnd(pointerId, wasTap, at, unit, xy) {
+    const taken = at == null && xy == null && wasTap === false;
+    if (stroke && stroke.id === pointerId) { endStroke(!(taken && (clock() - stroke.t0 < TAKEN_MS || stroke.far < TAKEN_PX))); return; }
     if (!stand || stand.id !== pointerId) return;
     const s = stand;
     stand = null;
     view.setLive(null);
-    if (s.type === 'eraser' || !cur) return;
+    if (s.type === 'eraser') {
+      if (taken && cur && s.took) { for (let i = 0; i < s.took; i++) undo(cur); cur.future.length = Math.max(0, cur.future.length - s.took); changed('erase-back'); }
+      return;
+    }
+    if (!cur || taken) { if (deps.redraw) deps.redraw(); return; }
     if (s.hit) { pickedId = s.hit; syncBar(); view.touch(); if (deps.redraw) deps.redraw(); return; }
     if (!s.item) return;
     mine();
@@ -441,7 +470,7 @@ export function createDrawUi(deps) {
       const it = f.of;
       if (it.type === 'wheel' && fr.loop) { const next = closeWheel(it); if (next.speed !== it.speed) changes.push([it.id, next]); }
       if (it.type === 'stroke' && it.beads > 0 && fr.loop && Math.abs(it.speed - Math.round(it.speed)) > 1e-9) changes.push([it.id, { ...it, speed: Math.round(it.speed) || (it.speed < 0 ? -1 : 1) }]);
-      if (it.type === 'cannon' && !f.closed) plans.push({ f, res: solveCannon(fr.set, fr.locate, f, DRAW_PERIOD, { tauOf }) });
+      if (it.type === 'cannon' && !f.closed && closesSomewhere(fr.set)) plans.push({ f, res: solveCannon(fr.set, fr.locate, f, DRAW_PERIOD, { tauOf }) });
     }
     const wheels = changes.length;
     const finish = () => {
@@ -531,7 +560,7 @@ export function createDrawUi(deps) {
         on: isOn(), tool: chosen.tool, ink: chosen.ink, sizePx: chosen.sizePx, alpha: chosen.alpha, picked: pickedId, sig: curSig,
         items: cur ? cur.items.length : 0, strokes: n('stroke'), wheels: n('wheel'), cannons: n('cannon'), pulses: n('pulse'), starter: !!(cur && cur.starter),
         canUndo: !!(cur && canUndo(cur)), canRedo: !!(cur && canRedo(cur)), loop: !!(s && s.loop), solving: !!solving,
-        gap: s ? s.g.worst : 0, open: s ? s.open : 0, closed: s ? s.closed : 0, seams: s ? s.seams : 0,
+        gap: s ? s.g.worst : 0, open: s ? s.open : 0, closed: s ? s.closed : 0, seams: s ? s.seams : 0, never: s ? s.never : 0,
         chip: chip.textContent, solveShown: !solveKey.hidden,
       };
     },

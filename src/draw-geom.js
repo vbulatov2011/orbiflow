@@ -39,10 +39,23 @@ export function fixDir(kind, p, v) {
   return [d[0] / l, d[1] / l, d[2] / l];
 }
 
-/** How far the point a is from the point b. */
+/**
+ * How far the point a is from the point b. From the difference of the two, not from their product: the product of
+ * two near points is 1 but for a part in 10¹⁶ of the coordinates' squares, and its arc cosine then is right to a
+ * part in 10⁸ at best, to a part in 10⁶ five units out on the hyperbolic plane. Solve drives a ball's end onto a
+ * copy of its cannon by this length, and until Sun 13 Dec 2026 its steps stopped a millionth short of it.
+ */
 export function dist(kind, a, b) {
-  if (kind === 'H') return Math.acosh(Math.max(1, -mink(a, b)));
-  if (kind === 'S') return Math.acos(Math.max(-1, Math.min(1, dot3(a, b))));
+  if (kind === 'H') {
+    // 4 sinh²(d/2) = <a − b, a − b>; the heights' difference comes from the other two (z² = 1 + x² + y²)
+    const dx = a[0] - b[0], dy = a[1] - b[1], dz = (dx * (a[0] + b[0]) + dy * (a[1] + b[1])) / (a[2] + b[2]);
+    return 2 * Math.asinh(0.5 * Math.sqrt(Math.max(0, dx * dx + dy * dy - dz * dz)));
+  }
+  if (kind === 'S') {
+    // (the sine from the cross product, the cosine from the dot: right at every angle, near none and near a half turn)
+    const cx = a[1] * b[2] - a[2] * b[1], cy = a[2] * b[0] - a[0] * b[2], cz = a[0] * b[1] - a[1] * b[0];
+    return Math.atan2(Math.sqrt(cx * cx + cy * cy + cz * cz), dot3(a, b));
+  }
   return Math.hypot(a[0] - b[0], a[1] - b[1]);
 }
 
@@ -113,8 +126,12 @@ function wallAhead(kind, p0, w, x, d) {
   const A = dot3(x, n), B = dot3(d, n);
   if (Math.abs(A) < 1e-15 && Math.abs(B) < 1e-15) return Infinity;
   if (A > 0 && B > 0) return 0;                             // (a hair beyond the wall already, and going on outwards)
+  // Where the great circle next leaves by this wall. A wall a hair ahead is crossed at once, however near: a way
+  // through a corner of the piece meets two walls at one point, and the closed ways of a sphere with mirrors go
+  // through its corners. (Until Sun 13 Dec 2026 a crossing nearer than 10⁻¹¹ was put off by a whole turn, the way
+  // went on outside the piece, and such a way, solved and closed, read as open the next time it was folded.)
   let s = Math.atan2(-A, B);
-  if (s < 1e-11) s += 2 * Math.PI;
+  if (s < 0) s += 2 * Math.PI;
   return s;
 }
 

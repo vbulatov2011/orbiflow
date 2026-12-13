@@ -278,6 +278,8 @@ html.no-topline .fps-row { display: none; }
   html:not(.toy) .app > .work, html:not(.toy) .app > .work > .win { display: contents; }
   html:not(.toy) .app .win-foot { grid-column: 2; grid-row: 4; min-width: 0; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); margin: 0 0 8px; }
   html:not(.toy) .app .work > .win > .bench { grid-column: 2; grid-row: 5; min-width: 0; border-top: 0; padding-top: 0; margin: 0 0 8px; }
+  /* (Draw's bar: in the column, in the bench's place, which is empty while the scissors are off) */
+  html:not(.toy) .app .draw-bar { grid-column: 2; grid-row: 5; min-width: 0; border: 1px solid var(--hairline); border-radius: 8px; margin: 0 0 8px; }
   html:not(.toy) .app .work > .side { grid-column: 2; grid-row: 6; }
   html:not(.toy) .app:has(> .work[data-dec="0"]) > .top, html:not(.toy) .app:has(> .work[data-dec="0"]) > .ctrl-bar, html:not(.toy):not(.zip-open):not(.unf-open) .app:has(> .work[data-dec="0"]) > .fps-row { width: auto; margin-left: 0; margin-right: 0; }
   html:not(.toy):not(.full) .app .slot-main { grid-column: 1; grid-row: 1 / -1; position: sticky; top: var(--side-top); width: 100%; height: calc(100vh - var(--side-top) - var(--side-bot) - var(--host-foot, 0px)); max-height: none; aspect-ratio: auto; border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; background: var(--ground); }
@@ -394,6 +396,61 @@ html.no-topline .fps-row { display: none; }
 .btn-icon.on-stage.draw-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .stage-disc:not([data-print="fluid"]):not([data-print="jets"]) .draw-toggle { display: none; }
 @media (pointer: coarse) { .btn-icon.on-stage.draw-toggle { width: 36px; height: 36px; } }
+
+/* Draw (draw-ui.js, draw-view.js): the print he draws with his own hand, and its bar. His words, Sat 12 Dec 2026,
+   19:51: "It should be like a drawing app. I should be able to select a color and a couple of drawing tools, and just
+   draw on the [Orbiflow] directly. It should support both, iPad, the, phone, and the MacBook."; and 21:20: "inspired
+   by the design of the IOrnament app … reuse those controls if possible". So the bar a drawing app has: the tools,
+   undo, redo and clear; the inks; how wide and how opaque, with the dot the pen will leave; the counts of the thing
+   that moves; and what stands in the way of a closed loop, with Solve. Icons and numbers, no sentence (principle 9).
+   Where it stands: under the picture on an upright screen, where a bar over the picture would lie on what he draws;
+   over the picture's lower left corner where the picture is the whole window (the last block of this file); in the
+   column beside the picture on a phone on its side. It is there with the print and the pattern, and with nothing
+   else: the Surface tab, the scissors and the guest views take it away (principle 6). */
+.draw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 8px; border-top: 1px solid var(--hairline); background: var(--ground); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.draw-bar[hidden], .draw-row[hidden], .draw-solve[hidden], .work[data-main="surface"] .draw-bar, .work[data-dec="1"] .draw-bar, html.zip-open .draw-bar, html.unf-open .draw-bar { display: none; }
+.draw-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.draw-key { position: relative; flex: none; width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.draw-key svg { display: block; }
+.draw-key[aria-checked="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.draw-key:disabled { opacity: 0.32; cursor: default; }
+@media (hover: hover) { .draw-key:not(:disabled):not([aria-checked="true"]):hover { color: var(--ink); background: var(--card); } }
+.draw-acts { margin-left: auto; }
+.draw-inks { gap: 4px; flex-wrap: wrap; }
+.draw-ink { position: relative; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--draw-ink, #888); box-shadow: inset 0 0 0 1px rgba(128,128,128,0.6); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.draw-ink::after { content: ""; position: absolute; inset: -2px; }
+.draw-ink[aria-checked="true"] { box-shadow: inset 0 0 0 1px rgba(128,128,128,0.6), 0 0 0 2px var(--ground), 0 0 0 4px var(--accent); }
+.draw-gap { flex: none; width: 1px; height: 20px; margin: 0 3px; background: var(--hairline); }
+.draw-own { position: relative; flex: none; width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(#f0503c, #f2c230, #46c86e, #2fb4f0, #5a5af0, #e650c8, #f0503c); box-shadow: inset 0 0 0 1px rgba(128,128,128,0.6); overflow: hidden; cursor: pointer; }
+.draw-own::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--draw-ink, var(--ground)); }
+.draw-own input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.draw-own[data-on="1"] { box-shadow: inset 0 0 0 1px rgba(128,128,128,0.6), 0 0 0 2px var(--ground), 0 0 0 4px var(--accent); }
+.draw-sizes { flex: 1 1 230px; gap: 6px; }
+.draw-dot { flex: none; width: 24px; height: 24px; display: inline-grid; place-items: center; }
+.draw-dot::before { content: ""; width: var(--draw-d, 6px); height: var(--draw-d, 6px); border-radius: 50%; background: var(--draw-ink, currentColor); box-shadow: 0 0 0 1px rgba(128,128,128,0.5); }
+.draw-range { flex: 1 1 64px; min-width: 56px; height: 32px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+.draw-fade { flex: none; width: 16px; height: 16px; margin-left: 4px; border-radius: 50%; background: linear-gradient(90deg, transparent 8%, var(--ink)); box-shadow: inset 0 0 0 1px var(--faint); }
+.draw-opts { gap: 6px; flex-wrap: wrap; }
+.draw-step { display: inline-flex; align-items: center; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--hairline); }
+.draw-step-key { flex: none; width: 28px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font-size: 17px; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.draw-step-key:disabled { opacity: 0.3; cursor: default; }
+.draw-step-val { min-width: 66px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.draw-state { gap: 8px; margin-left: auto; min-height: 32px; }
+.draw-chip { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.draw-solve { flex: none; height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 650; font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.draw-solve:disabled { opacity: 0.5; cursor: default; }
+@media (pointer: coarse) {
+  .draw-key { width: 40px; height: 40px; }
+  .draw-ink, .draw-own { width: 28px; height: 28px; }
+  .draw-range { height: 40px; }
+  .draw-step-key { width: 34px; height: 38px; }
+  .draw-step-val { font-size: 14px; }
+  .draw-state { min-height: 38px; }
+  .draw-solve { height: 38px; }
+}
+/* (the pointer over the picture says what a press will do: a cross where it draws, the hand where it moves) */
+.stage-disc[data-print="draw"]:not([data-draw-tool="hand"]) > #c2, .stage-disc[data-print="draw"]:not([data-draw-tool="hand"]) > #c2:active { cursor: crosshair; }
+html.toy .draw-bar { flex: none; }
 .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; -webkit-user-select: none; user-select: none; }
 .fig-label { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-size: 13.5px; line-height: 1; font-weight: 700; letter-spacing: 0.01em; text-shadow: 0 0 3px var(--ground), 0 0 6px var(--ground); transition: opacity 0.15s; will-change: transform; contain: layout style; }
 .fig-mark { flex: none; display: block; overflow: visible; fill: currentColor; stroke: var(--ground); stroke-width: 1.4; paint-order: stroke; stroke-linejoin: round; }
@@ -473,6 +530,8 @@ html.full .slot-main .full-exit { display: inline-grid; position: absolute; righ
 @supports (background: color-mix(in srgb, red 50%, blue)) { html.full .slot-main .full-exit { background: color-mix(in srgb, var(--ground) 74%, transparent); } }
 html.full[data-full-seen="1"] .slot-main .full-exit, html.full .slot-main .full-exit:focus-visible { opacity: 1; pointer-events: auto; }
 html.full .win { position: static; }
+/* (Draw's bar stays with the picture when the picture is alone: without it a mouse could not move what it draws on) */
+html.full .draw-bar { position: fixed; left: max(8px, env(safe-area-inset-left, 0px)); bottom: calc(8px + max(var(--host-foot, 0px), env(safe-area-inset-bottom, 0px))); z-index: 91; width: min(412px, calc(100vw - 16px)); margin: 0; border: 1px solid var(--hairline); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 html.full .fps-row { z-index: 92; opacity: 0; transition: opacity 0.3s; }
 html.full[data-full-seen="1"] .fps-row { opacity: 1; }
 html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
@@ -1108,6 +1167,9 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
   html.bleed:not(.toy) .app .slot-main > .stage > .draw-toggle { right: 8px; bottom: calc(8px + var(--lift)); }
   html.bleed:not(.toy) .app .slot-main > .stage > #cut, html.bleed:not(.toy) .app .slot-main > .stage > .hint { bottom: calc(10px + var(--lift)); }
   html.bleed:not(.toy) .app .slot-main > .stage > .guest > .jpop { bottom: calc(50px + var(--lift)); }
+  /* (Draw's bar: on the picture's lower left corner, as opaque as the card) */
+  html.bleed:not(.toy) .app .draw-bar { position: fixed; left: max(8px, env(safe-area-inset-left, 0px)); bottom: calc(8px + var(--host-foot, 0px) + var(--lift)); z-index: 3; width: min(412px, calc(100vw - var(--side-w) - 32px)); margin: 0; border: 1px solid var(--hairline); border-radius: 12px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+  @supports (background: color-mix(in srgb, red 50%, blue)) { html.bleed:not(.toy) .app .draw-bar { background: color-mix(in srgb, var(--ground) 88%, transparent); } }
 
   /* the keys, and the lists under them: over the picture, and with the scissors on beside the column, never over it */
   html.bleed:not(.toy) .app > .ctrl-bar { margin-bottom: 8px; }

@@ -369,6 +369,8 @@ export function createFluidLoop(deps) {
           ? (fluidMode === 'draw'
             ? 'The pattern, fluid simulation. Drag to paint symmetric fluid on the surface. With the scissors on, tap a feature to choose it.'
             : 'The pattern, fluid simulation. Drag to slide it. With the scissors on, tap a feature to choose it.')
+          : printKind === 'draw'
+          ? 'The pattern, your drawing: what is drawn in one copy of the surface stands in every copy. With a tool of the Draw bar, drag to draw, to rub out, or to stand a wheel, a cannon or a pulse; with its hand, drag to slide the picture. Two fingers always slide it.'
           : 'The pattern. Drag to slide it. With the scissors on, tap a collar or a belt to choose that feature.',
       );
     }
