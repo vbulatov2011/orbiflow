@@ -12,6 +12,7 @@
 //   createGovernor as page-fidelity.js makes it, `?tier=` for a level held, noteMotion and noteRest for its own moves).
 
 import path from 'node:path';
+import module from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { createTape, fnum } from './gl-tape.mjs';
 import { installPage } from './tape-page.mjs';
@@ -19,13 +20,42 @@ import { resolveCell } from './tape-cells.mjs';
 
 const ISSUE = (msg) => { throw new Error('tape-play: ' + msg); };
 
-/** What the address says for a cell: the level it holds (`tier`), its flags (`opt`) and its knobs (`q`). */
+/** What the address says for a cell: the level it holds (`tier`; none for 'auto'), its flags (`opt`) and its knobs (`q`). */
 function addressOf(c) {
   const parts = [];
   if (c.level === 0 || c.level === 1 || c.level === 2) parts.push('tier=' + c.level);
   if (c.opt) parts.push('opt=' + encodeURIComponent(c.opt));
   if (c.q) parts.push('q=' + encodeURIComponent(c.q));
   return parts.length ? '?' + parts.join('&') : '';
+}
+
+/**
+ * A dressed row: the engine is handed a class as a unit test hands it (`createFluidGL(canvas, { gpuClass })`), where no
+ * renderer gives that class to the row's form. The page's own fluid-loop.js makes the engine with no class, so the
+ * thread's import of src/fluid-gl.js from src/fluid-loop.js is answered by a module that is the real one in all but
+ * createFluidGL, which adds the class to the options. Nothing of src/ is changed; the player checks afterwards that
+ * the engine took the class (a tree whose loop makes the engine another way fails the cell instead of passing it).
+ */
+function installDress(root, dress) {
+  const real = pathToFileURL(path.join(root, 'src', 'fluid-gl.js')).href;
+  const loop = pathToFileURL(path.join(root, 'src', 'fluid-loop.js')).href;
+  const wrap = real + '?tape-dress';
+  globalThis.__tapeDress = { ...dress };
+  module.registerHooks({
+    resolve(spec, ctx, next) {
+      const r = next(spec, ctx);
+      if (r && r.url === real && ctx.parentURL === loop) return { ...r, url: wrap, shortCircuit: true };
+      return r;
+    },
+    load(url, ctx, next) {
+      if (url !== wrap) return next(url, ctx);
+      const at = JSON.stringify(real);
+      return {
+        format: 'module', shortCircuit: true,
+        source: `import * as real from ${at};\nexport * from ${at};\nexport function createFluidGL(canvas, opts) { return real.createFluidGL(canvas, { ...(opts || {}), ...globalThis.__tapeDress }); }\n`,
+      };
+    },
+  });
 }
 
 /** Numbers of a record as the tape writes them, so that a line of facts is the same on every machine. */
@@ -54,7 +84,9 @@ export async function playCell(cellIn, { root, keep = false } = {}) {
   const page = installPage({
     win: dev.win, screen: dev.screen, dpr: dev.dpr, coarse: dev.coarse, ua: dev.ua, maxTouchPoints: dev.maxTouchPoints,
     dark: c.theme !== 'light', search: addressOf(c), caps: dev.caps, picture: c.size || dev.win, seed: 20261213,
+    noWebGL2: !!c.noWebGL2,
   }, tape);
+  if (dev.dress) installDress(root, dev.dress);
   const src = (rel) => import(pathToFileURL(path.join(root, 'src', rel)).href);
   page.mark(`cell ${c.id}`);
   const player = PLAYERS[c.engine] || ISSUE('no player for the engine ' + c.engine);
@@ -154,6 +186,9 @@ async function playFluid(c, { page, tape, src }) {
     cancelLater: (key) => { const at = slack.findIndex((e) => e.key === key); if (at >= 0) slack.splice(at, 1); },
   });
   const initStats = fluid.stats();
+  if (dev.dress && dev.dress.gpuClass && !c.noWebGL2 && initStats && initStats.gpuClass !== dev.dress.gpuClass) {
+    ISSUE(`the row dresses the engine as ${dev.dress.gpuClass} and it says ${initStats.gpuClass}: src/fluid-loop.js no longer makes it through createFluidGL of src/fluid-gl.js, and the player's hook must learn the new way`);
+  }
   // the governor, as src/page-fidelity.js makes it
   governor = govMod.createGovernor({
     getGl: () => (fluid.getGlContext() && fluid.getGlContext().gl) || (fluid.gl && fluid.gl.gl) || chainGl,
