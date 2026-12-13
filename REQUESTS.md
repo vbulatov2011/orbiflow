@@ -4403,3 +4403,39 @@ WebKit received synthetic pen events.
 [22×, Clocks](https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=clocks&marks=0&v=-24.7932111_-48.8224365_0&eye=-0.419_0.342_1.305_-0.84&dec=0),
 open Time + Color and hover over **a** and then **b**. The gold rotation mark should give way to
 a dashed line. Lift the Pencil away and the line should disappear.
+
+## Sat 12 Dec 2026, 18:11, spoken · n-1212-181155 · Unfold faces the same way as the default Pattern
+
+> In back to Orbiflow, I'm looking at the unfolding of infinity star, and, the default view is the infinite strip.
+> So the unfolding should also unfold to be aligned with the strip. And [more|we're|we] generally, make sure that
+> the unfolding respects the default view. So we want to see when the unfolding is done. When possible, it should be
+> aligned with, the default view that is being shown
+
+**Telemetry**, 18:07 to 18:15 (65 episodes):
+
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `∞*` · clocks · plane, zoom 1, picture
+  1872x1728; 8 episodes, 4 skips, 0 pops; view, unfold, tab, marks
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `∞*` · jets · plane, zoom 1, picture
+  1872x1728; 3 episodes, 1 skip, 0 pops, blurry; print-menu, catalog, tc
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `22∞` · clocks · plane, zoom 1, picture
+  1872x1728; 7 episodes, 4 skips, 1 pop; tab, play-gen, unfold
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `∞×` · jets · plane, zoom 1, picture
+  1872x1728; 13 episodes, 39 skips, 0 pops, blurry; catalog, paint, print-menu, tc, ambient
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `∞×` · clocks · plane, zoom 1, picture
+  1872x1728; 11 episodes, 0 skips, 0 pops; print-menu, drag, view
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `22∞` · clocks · ring, zoom 1, picture
+  1872x1728; 1 episode, 26 skips, 1 pop, ghost 0.69; views-note
+- and 12 more views
+- nearest to the note: episode 13544 on iPad · Chrome 159 · GPU, ended 18:11:46, `∞*` · clocks · plane, 1 skip and 0
+  pops in 54 frames. His view: https://yaroslavvb.github.io/orbiflow/#k=i*&print=clocks&tab=surface . Replay: `node
+  tools/repro-episode.mjs 13544`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797127675000&bucketTo=1797128155000&compact=1&limit=200`
+
+
+**Picked up** in the Hub at his typed request “Claim and fix another orbiflow request.”
+
+**The class.** Every Unfold that ends on a plane. Check the repeat of all seven friezes against the default
+strip, the mirrors of the catalogue's rosettes, all seventeen wallpapers and the face of the hyperbolic disc.
+Check the start, both directions of the scrubber and a turn by hand. A spherical tile finishes on a globe,
+so check that it keeps its own camera.
