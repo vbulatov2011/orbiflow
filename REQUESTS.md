@@ -4293,3 +4293,51 @@ code it runs changed. The same message asks for a link from the old page to this
 **Waiting for his look** (after swarm integration & delivery):
 - Centrosymmetric (`projdisc`): [`×` Projective disc](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc), [`∗532` Projective disc](https://yaroslavvb.github.io/orbiflow/#k=*532&chart=projdisc)
 - Non-centrosymmetric (`lambert`): [`532` Equal-area disc](https://yaroslavvb.github.io/orbiflow/#k=532&chart=lambert), [`1` Equal-area disc](https://yaroslavvb.github.io/orbiflow/#k=1&chart=lambert)
+
+## Sat 12 Dec 2026, 17:07 and 17:14, typed in a session: a board of his requests on the Orbiflow Hub, kept by a gatekeeper; his notes told by "feedback"
+
+> Modify "orbiflow hub" to have a tab which links, which gives the current state of my requests. Basically, I will
+> have a single gatekeeper job which will update my requests and see what's been done for each of the requests, which
+> requests remain open, and which sessions are working on which. … It's a page that I can look at to see which
+> requests are closed, open, being worked on, or I should modify. It should also be a page that agents can look at to
+> see which things they can pick up to work on and maybe claim. The claiming can be done in the discussion panel. …
+> Instructions for future agents should specify how to update this. … I've been using syntax feedback. "feedback for
+> fenchel nielsen" or "feedback for orbiflow". The automatic speech recognition got feedback right, but the other ones
+> didn't quite get it right. The feedback is sufficient, so make sure the rules for agents are there to tell them how
+> to parse things properly. The workflow will be that, periodically, I will ask the session to look at the tab and
+> update my requests.
+
+And his voice note of 17:50: *"make sure that I can access my, photos through Dropbox uploads … they should be
+accessible to OrbiFlow."*
+
+**The class.** Every request he has spoken for this page, from the first of Wed 2 Dec to the last before the board was
+drawn, on every device; every agent that picks work; every note however recognition heard its opening.
+
+**Built.**
+- **The board**: the Requests tab of the Orbiflow Hub (`https://spacesheep.dev/@yaroslavvb/orbiflow-hub#requests`),
+  one row per request: 582 notes make 550 requests; 12 need his word, 21 are being worked on,
+  59 are open, 458 are closed. Each row has its notes, its status and what shows it (commits, the build that
+  holds them, the branch or session at work, the question for him), and his view and the replay command where the
+  telemetry had one. It is drawn from a ledger in his gyroscope repository
+  (`reports/2026-12/2026-12-12-orbiflow-requests/`, with `board.py` and its README), never by hand.
+- **The first ledger** comes from The making of Orbiflow (542 notes, its read-back of Fri 11 Dec 12:00), the Hub's
+  table of Sat 14:10, the branches and both `REQUESTS.md` files; the 135 rows without a status of today were
+  settled by agents against the commits, each group checked by a skeptic, and his last eight notes (17:58 to 18:21) by
+  this session. His 39 notes of Sat 12 Dec were linked with the telemetry; rows read back as built on Fri 11 Dec
+  are closed on that word, not judged by eye.
+- **Claiming**: a topic in the hub's Discussion, `Claim <id>: …`, anchored on the row; the commit's `Answers:` line names
+  the id. `AGENTS.md`, "His notes and the telemetry", says how, and an open request now comes before `QUEUE.md`.
+- **"update my requests"** is the gatekeeper's pass (the README's steps): `board.py gather` reads his new notes with
+  their telemetry, the claims, the commits since the last pass, the branches, the live build and the sessions board;
+  each note is read, matched, reproduced where that is cheap and faithful, and the tab drawn again.
+- **His notes, told by "feedback"** (`isForPage`, and the new `toRead` for the clips to read by hand, in
+  `tools/lib/notes-telemetry.mjs`): over his 887 clips of 20 Nov to 12 Dec they take 517 of the 542 notes the making-of
+  had counted and list 19 of the other 25; "Request for gyroscope" is his assistant's cue. They found Fri 11 Dec 22:59,
+  *"In the back for orbital on the FF surface"*, which the old rule and the making-of had both missed (the Hub had it; it is being built on `wf/figures`).
+- **His photos**: a note that speaks of a picture has its shot fetched on the Intel with `phone_photos`; his screenshot of
+  17:49 (17 twos, Voronoi) is on its row: the bar read "sharp" while he saw the middle pixelated.
+
+**Not tried.** The board on his iPad and phone (Chromium stills at 390 and 1280 px only); a claim posted by another
+agent; a pass of the gatekeeper by a session that did not write it.
+
+**Waiting for his look** on the iPad or the phone: [the Requests tab](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#requests).
