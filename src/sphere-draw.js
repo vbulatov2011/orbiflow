@@ -5,7 +5,7 @@
 import {
   PEIRCE_K, PEIRCE_TILE, PEIRCE_PERIOD,
   s2ToPeirce, peirceConformalScale, peirceLiftCurve, peirceLiftNext, peirceVisibleTiles,
-  markAngleSphere,
+  projectSphereInto, sphereScaleAt, markAngleSphere,
 } from './sphere-chart.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R } from './marks.js';
 import { mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
@@ -17,6 +17,75 @@ export const edgeOf = (col, isEdge, edge) => (isEdge ? mixHex(col, edge, 0.62) :
 
 const TAU = 2 * Math.PI;
 const K0_PEIRCE = Math.SQRT1_2;
+const _projTmp = [0, 0, 0];
+
+/**
+ * Stroke the crisp spherical disc rim and, for the Projective disc (`projdisc`),
+ * draw compact same-sense antipodal chevrons at 12 o'clock (+x) and 6 o'clock (-x).
+ */
+export function drawSphereDiscRim(ctx, cx, cy, Rpx, dark, antipodalArrows = false) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy, Rpx, 0, TAU);
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87';
+  ctx.stroke();
+  if (antipodalArrows) {
+    const tip = 3.0;
+    const back = 2.0;
+    const wing = 3.2;
+    ctx.beginPath();
+    // Top (12 o'clock) pointing right (+x)
+    ctx.moveTo(cx - back, cy - Rpx - wing);
+    ctx.lineTo(cx + tip, cy - Rpx);
+    ctx.lineTo(cx - back, cy - Rpx + wing);
+    // Bottom (6 o'clock) pointing left (-x) — same sense around boundary circle
+    ctx.moveTo(cx + back, cy + Rpx - wing);
+    ctx.lineTo(cx - tip, cy + Rpx);
+    ctx.lineTo(cx + back, cy + Rpx + wing);
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = dark ? '#8ca09b' : '#566460';
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function projectSphereCompat(G, p, out) {
+  if (G.chartId === 3) {
+    const den = Math.max(1e-6, 1 + p[2]);
+    const k = G.Rpx / den;
+    out[0] = G.cx + k * p[0];
+    out[1] = G.cy - k * p[1];
+    out[2] = k;
+    return out;
+  }
+  if (G.chartId === 4) {
+    const den = Math.sqrt(Math.max(1e-12, 2 * (1 + p[2])));
+    const k = G.Rpx / den;
+    out[0] = G.cx + k * p[0];
+    out[1] = G.cy - k * p[1];
+    out[2] = G.Rpx * 0.5;
+    return out;
+  }
+  return projectSphereInto(G, p, out);
+}
+
+export function scaleSphereCompat(G, p) {
+  if (G.chartId === 3) return G.Rpx / Math.max(1e-4, 1 + Math.max(0, p[2]));
+  if (G.chartId === 4) return G.Rpx * 0.5;
+  return sphereScaleAt(G, p);
+}
+
+export function markAngleSphereCompat(G, T, p) {
+  if (G.chartId === 3 || G.chartId === 4) {
+    const v0 = T ? T[0] : 1, v1 = T ? T[3] : 0, v2 = T ? T[6] : 0;
+    const w = (G.chartId === 4 ? 2 : 1) * (1 + p[2]);
+    return Math.atan2(-(v1 * w - p[1] * v2), v0 * w - p[0] * v2);
+  }
+  return markAngleSphere(G, T, p);
+}
 
 // Smooth C^infinity saturation on conformal ribbon scale so ribbons stay conformal across tiles
 // without ballooning or self-intersecting at Peirce branch points or stereographic corners.
@@ -275,7 +344,7 @@ function clipStereoRuns(pts, M, closed, zCut) {
   return clipS2Runs(refineS2(pts, M, closed, 0.992), closed, zCut);
 }
 
-function traceStereoFill(path, pts, M, flip, half, G, roundOutline, wantRound = false, stats = null) {
+function traceStereoFill(path, pts, M, flip, half, G, roundOutline, wantRound = false, stats = null, zCutOverride = undefined) {
   if (!pts || pts.length < 3) return false;
   let w = refineS2(pts, M, true, 0.992);
   // Normalize winding to CCW around interior on S^2 (point collars & commas are CCW when !flip; band fills when flip)
@@ -283,28 +352,33 @@ function traceStereoFill(path, pts, M, flip, half, G, roundOutline, wantRound = 
   if (reverse) w = w.slice().reverse();
 
   const m = w.length;
-  const zCut = G.zCut;
+  const zCut = zCutOverride !== undefined ? zCutOverride : G.zCut;
   let anyIn = false, allIn = true;
   for (let i = 0; i < m; i++) {
     if (w[i][2] >= zCut) anyIn = true; else allIn = false;
   }
   if (!anyIn) return false;
 
-  const { cx, cy, S, rVis } = G;
+  const { cx, cy, S, Rpx, rVis } = G;
+  const scale = (G.chartId === 3 || G.chartId === 4) ? Rpx : S;
   if (allIn) {
     ensureScratch(m);
-    let area2 = 0;
+    let area2 = 0, uPrev = 0, vPrev = 0, u0 = 0, v0 = 0;
     for (let i = 0; i < m; i++) {
-      const p = w[i], inv = 1 / (1 + p[2]);
-      const u = p[0] * inv, v = p[1] * inv;
-      scX[i] = cx + S * u;
-      scY[i] = cy - S * v;
-      const q = w[(i + 1) % m], invQ = 1 / (1 + q[2]);
-      area2 += u * (q[1] * invQ) - (q[0] * invQ) * v;
+      projectSphereCompat(G, w[i], _projTmp);
+      scX[i] = _projTmp[0];
+      scY[i] = _projTmp[1];
+      const u = (scX[i] - cx) / scale;
+      const v = -(scY[i] - cy) / scale;
+      if (i === 0) { u0 = u; v0 = v; }
+      else area2 += uPrev * v - u * vPrev;
+      uPrev = u;
+      vPrev = v;
     }
+    area2 += uPrev * v0 - u0 * vPrev;
     if (area2 < 0) {
-      // Polygon encloses the antipodal south pole (0, 0, -1): add CCW outer circle r = rVis so nonzero fills the exterior
-      const R = S * (rVis + 0.25);
+      // Polygon encloses the antipodal south pole (0, 0, -1): add CCW outer circle so nonzero fills the exterior
+      const R = G.chartId === 4 ? Rpx * 1.02 : S * (rVis + 0.25);
       const N = 48;
       for (let i = 0; i < N; i++) {
         const a = (TAU * i) / N;
@@ -377,8 +451,8 @@ function traceStereoFill(path, pts, M, flip, half, G, roundOutline, wantRound = 
   if (prevExit && firstEntry) pushBoundaryArc(prevExit, firstEntry);
   if (clipped.length < 3) return false;
   for (let i = 0; i < clipped.length; i++) {
-    const p = clipped[i], k = S / (1 + p[2]);
-    const px = cx + k * p[0], py = cy - k * p[1];
+    projectSphereCompat(G, clipped[i], _projTmp);
+    const px = _projTmp[0], py = _projTmp[1];
     if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
   }
   path.closePath();
@@ -386,39 +460,105 @@ function traceStereoFill(path, pts, M, flip, half, G, roundOutline, wantRound = 
   return true;
 }
 
-function drawStereoRibbonRuns(runs, G, rib, minW, maxW, edgePath, bodyPath, hiPath, edgeRatio = 0.34, hiPad = 0, haloPath = null, rMax = 2.5, haloRatio = 0.65) {
-  let drew = false;
-  const { cx, cy, S } = G;
-  const k0 = S * 0.5;
-  for (const run of runs) {
-    const pts = run.pts, n = pts.length;
-    if (n < 2) continue;
+let lamX = new Float64Array(256), lamY = new Float64Array(256), lamK = new Float64Array(256);
+function ensureLambertScratch(n) {
+  if (lamX.length < n) {
+    const cap = Math.max(n + 64, lamX.length * 2);
+    lamX = new Float64Array(cap); lamY = new Float64Array(cap); lamK = new Float64Array(cap);
+  }
+}
+
+/**
+ * Project a spherical run and, for Lambert equal-area (`chartId === 4`), split whenever adjacent
+ * projected points jump by more than `0.65 * G.Rpx` across the south-pole cut.
+ */
+function forEachProjectedRun(pts, closed, G, onSeg) {
+  const n = pts.length;
+  if (n < 2) return;
+  if (G.chartId !== 4) {
     ensureScratch(n);
     for (let i = 0; i < n; i++) {
-      const p = pts[i], k = S / Math.max(1e-4, 1 + p[2]);
-      scX[i] = cx + k * p[0];
-      scY[i] = cy - k * p[1];
-      scH[i] = Math.max(minW, Math.min(maxW, rib * softConformalScale(k, k0, rMax)));
+      projectSphereCompat(G, pts[i], _projTmp);
+      scX[i] = _projTmp[0];
+      scY[i] = _projTmp[1];
+      scH[i] = _projTmp[2];
     }
-    if (haloPath) {
-      const haTmp = new Float64Array(n);
-      for (let i = 0; i < n; i++) haTmp[i] = scH[i] + Math.max(0.7, scH[i] * edgeRatio) + Math.max(1.1, scH[i] * haloRatio);
-      traceRibbon(haloPath, scX, scY, haTmp, n, run.closed);
+    onSeg(scX, scY, scH, n, closed);
+    return;
+  }
+  ensureLambertScratch(n);
+  ensureScratch(n);
+  for (let i = 0; i < n; i++) {
+    projectSphereCompat(G, pts[i], _projTmp);
+    lamX[i] = _projTmp[0];
+    lamY[i] = _projTmp[1];
+    lamK[i] = _projTmp[2];
+  }
+  const maxJump2 = (0.65 * G.Rpx) * (0.65 * G.Rpx);
+  let jumps = 0, firstJump = -1;
+  const edgeLim = closed ? n : n - 1;
+  for (let i = 0; i < edgeLim; i++) {
+    const j = i + 1 === n ? 0 : i + 1;
+    const dx = lamX[j] - lamX[i], dy = lamY[j] - lamY[i];
+    if (dx * dx + dy * dy > maxJump2) {
+      if (firstJump < 0) firstJump = i;
+      jumps++;
     }
-    if (hiPath) {
-      const hTmp = new Float64Array(n);
-      for (let i = 0; i < n; i++) hTmp[i] = scH[i] + Math.max(2.2, hiPad + scH[i] * 0.45);
-      traceRibbon(hiPath, scX, scY, hTmp, n, run.closed);
+  }
+  if (jumps === 0) {
+    for (let i = 0; i < n; i++) { scX[i] = lamX[i]; scY[i] = lamY[i]; scH[i] = lamK[i]; }
+    onSeg(scX, scY, scH, n, closed);
+    return;
+  }
+  const start = closed ? (firstJump + 1) % n : 0;
+  let segN = 0;
+  for (let k = 0; k < n; k++) {
+    const idx = (start + k) % n;
+    if (k > 0) {
+      const prev = (start + k - 1) % n;
+      const dx = lamX[idx] - lamX[prev], dy = lamY[idx] - lamY[prev];
+      if (dx * dx + dy * dy > maxJump2) {
+        if (segN >= 2) onSeg(scX, scY, scH, segN, false);
+        segN = 0;
+      }
     }
-    if (edgePath) {
-      const eTmp = new Float64Array(n);
-      for (let i = 0; i < n; i++) eTmp[i] = scH[i] + Math.max(haloPath ? 0.7 : 0.65, scH[i] * edgeRatio);
-      traceRibbon(edgePath, scX, scY, eTmp, n, run.closed);
-    }
-    if (bodyPath) {
-      traceRibbon(bodyPath, scX, scY, scH, n, run.closed);
-    }
-    drew = true;
+    scX[segN] = lamX[idx];
+    scY[segN] = lamY[idx];
+    scH[segN] = lamK[idx];
+    segN++;
+  }
+  if (segN >= 2) onSeg(scX, scY, scH, segN, false);
+}
+
+function drawStereoRibbonRuns(runs, G, rib, minW, maxW, edgePath, bodyPath, hiPath, edgeRatio = 0.34, hiPad = 0, haloPath = null, rMax = 2.5, haloRatio = 0.65) {
+  let drew = false;
+  const k0 = G.originScale || (G.S * 0.5);
+  for (const run of runs) {
+    if (!run.pts || run.pts.length < 2) continue;
+    forEachProjectedRun(run.pts, run.closed, G, (xs, ys, ks, n, segClosed) => {
+      for (let i = 0; i < n; i++) {
+        scH[i] = Math.max(minW, Math.min(maxW, rib * softConformalScale(ks[i], k0, rMax)));
+      }
+      if (haloPath) {
+        const haTmp = new Float64Array(n);
+        for (let i = 0; i < n; i++) haTmp[i] = scH[i] + Math.max(0.7, scH[i] * edgeRatio) + Math.max(1.1, scH[i] * haloRatio);
+        traceRibbon(haloPath, xs, ys, haTmp, n, segClosed);
+      }
+      if (hiPath) {
+        const hTmp = new Float64Array(n);
+        for (let i = 0; i < n; i++) hTmp[i] = scH[i] + Math.max(2.2, hiPad + scH[i] * 0.45);
+        traceRibbon(hiPath, xs, ys, hTmp, n, segClosed);
+      }
+      if (edgePath) {
+        const eTmp = new Float64Array(n);
+        for (let i = 0; i < n; i++) eTmp[i] = scH[i] + Math.max(haloPath ? 0.7 : 0.65, scH[i] * edgeRatio);
+        traceRibbon(edgePath, xs, ys, eTmp, n, segClosed);
+      }
+      if (bodyPath) {
+        traceRibbon(bodyPath, xs, ys, scH, n, segClosed);
+      }
+      drew = true;
+    });
   }
   return drew;
 }
@@ -436,7 +576,9 @@ function paintSphereRibbonTier(ctx, { col, edge, dark, fillP, mailEdgeP, mailBod
 
 function drawStereo(ctx, G, o, helpers) {
   const { ground, edge, ink, dark, isFluid, marksOff, roundOutline, commaStats, markStats } = helpers;
-  const { W, H, cx, cy, S, zCut } = G;
+  const { W, H, cx, cy, Rpx } = G;
+  const isDiscClip = G.chartId === 3 || G.chartId === 4;
+  const zCut = G.chartId === 3 ? -0.02 : (G.chartId === 4 ? -0.992 : G.zCut);
   const scS = o.scene;
   const viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
   const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
@@ -448,7 +590,11 @@ function drawStereo(ctx, G, o, helpers) {
   if (isFluid && o.fluidOverlaySkip) return;
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, 0, W, H);
+  if (isDiscClip) {
+    ctx.arc(cx, cy, Rpx, 0, TAU);
+  } else {
+    ctx.rect(0, 0, W, H);
+  }
   if (!isFluid) {
     ctx.fillStyle = ground;
     ctx.fill();
@@ -475,11 +621,14 @@ function drawStereo(ctx, G, o, helpers) {
         bothHemispheres: true,
         acceptQ: (q) => {
           if (q[2] < zCut + 0.02) return false;
-          const kq = S / (1 + q[2]), qx = cx + kq * q[0], qy = cy - kq * q[1];
+          projectSphereCompat(G, q, _projTmp);
+          const qx = _projTmp[0], qy = _projTmp[1];
+          if (isDiscClip && (qx - cx) * (qx - cx) + (qy - cy) * (qy - cy) > (Rpx + 8) * (Rpx + 8)) return false;
           return qx >= -36 && qx <= W + 36 && qy >= -36 && qy <= H + 36;
         },
       }, (band, q, tVec, near, bUnder, sinCross) => {
-        const kq = S / (1 + q[2]);
+        projectSphereCompat(G, q, _projTmp);
+        const kq = _projTmp[2];
         const angHalf = near
           ? Math.min(0.32, Math.max(0.065, Math.max(...near.map((bi) => (bands[bi].half || 0.03) * 1.15)) * 3.1 + 4 / Math.max(20, kq)))
           : Math.min(0.34, Math.max(0.055, (((bUnder.half || 0.03) * 1.15) * 3.0 + 4 / Math.max(20, kq)) / sinCross));
@@ -515,7 +664,7 @@ function drawStereo(ctx, G, o, helpers) {
       const col = edgeOf(o.colors[p.colorIdx % Math.max(1, o.colors.length)] || '#0072B2', p.edge, edge);
       let path = byCol.get(col);
       if (!path) byCol.set(col, (path = new Path2D()));
-      traceStereoFill(path, p.pts, viewS, !!p.flip, 0, G, roundOutline, true, commaStats);
+      traceStereoFill(path, p.pts, viewS, !!p.flip, 0, G, roundOutline, true, commaStats, zCut);
     }
     for (const [col, path] of byCol) { ctx.fillStyle = col; ctx.fill(path); }
   }
@@ -539,7 +688,7 @@ function drawStereo(ctx, G, o, helpers) {
         const wMax = Math.max(poly.wmax || 11, 13);
         for (const c of at) {
           if (look === 'fill') {
-            if (traceStereoFill(fillP, poly, c.T, !!c.flip, poly.half || 0, G, roundOutline, false)) hasFill = true;
+            if (traceStereoFill(fillP, poly, c.T, !!c.flip, poly.half || 0, G, roundOutline, false, null, zCut)) hasFill = true;
           } else if (look === 'edge') {
             const runs = clipStereoRuns(poly, c.T, !open, zCut);
             if (drawStereoRibbonRuns(runs, G, Math.max(0.008, rib), EDGE_MIN * 0.5, Math.min(2.2, wMax * 0.5), null, edgeP, null)) hasEdge = true;
@@ -561,14 +710,13 @@ function drawStereo(ctx, G, o, helpers) {
   const traceStereoStroke = (path, pts, closed) => {
     const runs = clipStereoRuns(pts, null, closed, zCut);
     for (const run of runs) {
-      const rp = run.pts;
-      if (rp.length < 2) continue;
-      for (let i = 0; i < rp.length; i++) {
-        const p = rp[i], k = S / Math.max(1e-4, 1 + p[2]);
-        const px = cx + k * p[0], py = cy - k * p[1];
-        if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
-      }
-      if (run.closed) path.closePath();
+      if (!run.pts || run.pts.length < 2) continue;
+      forEachProjectedRun(run.pts, run.closed, G, (xs, ys, _ks, n, segClosed) => {
+        for (let i = 0; i < n; i++) {
+          if (i === 0) path.moveTo(xs[i], ys[i]); else path.lineTo(xs[i], ys[i]);
+        }
+        if (segClosed) path.closePath();
+      });
     }
   };
   if (!marksOff && scS) {
@@ -600,8 +748,8 @@ function drawStereo(ctx, G, o, helpers) {
   let hasDotsS = false;
   for (const c of (!marksOff && scS && scS.cones) || []) {
     if (!c.p || c.p[2] < zCut) continue;
-    const k = S / Math.max(1e-4, 1 + c.p[2]);
-    const px = cx + k * c.p[0], py = cy - k * c.p[1];
+    projectSphereCompat(G, c.p, _projTmp);
+    const px = _projTmp[0], py = _projTmp[1], k = _projTmp[2];
     if (px < -24 || px > W + 24 || py < -24 || py > H + 24) continue;
     const ord = ordsS ? ordsS[c.f] : (c.order || 0);
     const r = Math.max(1.8, Math.min(10.5, markRadius(k * 0.72, MARK_UNIT)));
@@ -611,7 +759,7 @@ function drawStereo(ctx, G, o, helpers) {
       continue;
     }
     if (marked(ord) && r >= 1.6) {
-      const ang = markAngleSphere(G, c.T, c.p);
+      const ang = markAngleSphereCompat(G, c.T, c.p);
       recordMarkStat(markStats, ord, px, py, r, ang, c.corner);
       markShape(ctx, ord, px, py, r, ang);
     } else {
@@ -633,8 +781,9 @@ function drawStereo(ctx, G, o, helpers) {
       let best = null, bestD2 = Infinity;
       for (const c of byFS[f]) {
         if (!c.p || c.p[2] < zCut) continue;
-        const k = S / (1 + c.p[2]);
-        const px = cx + k * c.p[0], py = cy - k * c.p[1];
+        projectSphereCompat(G, c.p, _projTmp);
+        const px = _projTmp[0], py = _projTmp[1];
+        if (isDiscClip && (px - cx) * (px - cx) + (py - cy) * (py - cy) > (Rpx + 1) * (Rpx + 1)) continue;
         if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
         const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
         if (d2 < bestD2) { bestD2 = d2; best = { px, py }; }
@@ -643,6 +792,10 @@ function drawStereo(ctx, G, o, helpers) {
     }
   }
   ctx.restore();
+  if (isDiscClip) {
+    if (!isFluid) drawSphereDiscRim(ctx, cx, cy, Rpx, dark, G.chartId === 3);
+    else if (G.chartId === 3) drawSphereDiscRim(ctx, cx, cy, Rpx, dark, true);
+  }
 }
 
 // ===============================================================================================================
@@ -1133,7 +1286,7 @@ function drawPeirce(ctx, G, o, helpers, cache) {
 export function createSphereDrawer() {
   const peirceCache = { key: '', collar: null, commas: null, weave: null, data: null };
   return function drawSphereProjected(ctx, G, o, helpers) {
-    if (G.chartId === 1) return drawStereo(ctx, G, o, helpers);
+    if (G.chartId === 1 || G.chartId === 3 || G.chartId === 4) return drawStereo(ctx, G, o, helpers);
     if (G.chartId === 2) return drawPeirce(ctx, G, o, helpers, peirceCache);
   };
 }

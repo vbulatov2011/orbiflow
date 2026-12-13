@@ -30,7 +30,7 @@ precision highp float;
 uniform sampler2D uTex;
 uniform vec2 uSize;      // the picture, css pixels
 uniform vec3 uGeom;      // the chart's middle, and its scale (the globe's radius; the stereographic chart's unit)
-uniform int uMode;       // 0 the globe, 1 the stereographic chart, 2 a slide
+uniform int uMode;       // 0 the globe, 1 the stereographic chart, 2 a slide, 3 projective disc, 4 equal-area disc
 uniform vec3 uAxis;      // the turn's axis
 uniform float uAngle;    // the turn the picture made since the frame before (radians): the shutter's whole way
 uniform vec2 uSlide;     // the slide over that time (css pixels)
@@ -62,13 +62,22 @@ void main() {
   q.y = -q.y;
   float r2 = dot(q, q);
   vec3 p;
-  if (uMode == 0) {
+  if (uMode == 0 || uMode == 3 || uMode == 4) {
     if (r2 >= 1.0) { gl_FragColor = texture2D(uTex, vUv); return; }
+  }
+  if (uMode == 0) {
     p = vec3(q, sqrt(1.0 - r2));
-  } else p = vec3(2.0 * q, 1.0 - r2) / (1.0 + r2);
+  } else if (uMode == 4) {
+    p = vec3(2.0 * sqrt(max(0.0, 1.0 - r2)) * q, 1.0 - 2.0 * r2);
+  } else {
+    p = vec3(2.0 * q, 1.0 - r2) / (1.0 + r2);
+  }
   // (as many moments as leave under a pixel between one and the next at this place: the picture moves the faster
   // the farther the place is from the turn's axis, and in the stereographic chart the farther out it lies)
-  float here = uAngle * length(cross(uAxis, p)) * (uMode == 0 ? uGeom.z : uGeom.z / max(0.02, 1.0 + p.z));
+  float scaleAtP = uMode == 0 ? uGeom.z
+    : uMode == 4 ? 0.5 * uGeom.z
+    : uGeom.z / max(uMode == 3 ? 0.05 : 0.02, 1.0 + p.z);
+  float here = uAngle * length(cross(uAxis, p)) * scaleAtP;
   float taps = clamp(ceil(here / 0.75), 4.0, uTaps);
   float dA = uAngle / taps;
   float cStep = cos(dA), sStep = sin(dA), oneMc = 1.0 - cStep;
@@ -80,6 +89,18 @@ void main() {
     if (uMode == 0) {
       if (w.z >= 0.0) {
         o = uGeom.xy + uGeom.z * vec2(w.x, -w.y);
+        acc += light(texture2D(uTex, o / uSize));
+        n += 1.0;
+      }
+    } else if (uMode == 3) {
+      vec3 wa = w.z < 0.0 ? -w : w;
+      o = uGeom.xy + (uGeom.z / (1.0 + wa.z)) * vec2(wa.x, -wa.y);
+      acc += light(texture2D(uTex, o / uSize));
+      n += 1.0;
+    } else if (uMode == 4) {
+      if (w.z >= -0.995) {
+        float den = sqrt(max(1e-4, 2.0 * (1.0 + w.z)));
+        o = uGeom.xy + (uGeom.z / den) * vec2(w.x, -w.y);
         acc += light(texture2D(uTex, o / uSize));
         n += 1.0;
       }

@@ -16,6 +16,7 @@
 import { apply, mdot } from './hyp.js';
 import { chartGeom, scaleAt as chartScaleAt, project, unproject, viewRadius, sightOf } from './chart.js';
 import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, projectSphere, unprojectSphere, sphereScaleAt } from './sphere-chart.js';
+import { projectSphereCompat, scaleSphereCompat } from './sphere-draw.js';
 import { EUCLID_CHARTS, normEuclidChart, defaultRiemannView, clampLpPanY, euclidChartGeom, projectEuclid, unprojectEuclid, euclidScaleAt, euclidViewRadius } from './euclid-chart.js';
 import { flatFit } from './euclidean.js';
 import { createEuclidDrawer } from './euclid-draw.js';
@@ -208,7 +209,21 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const hypChart = () => (D.kind === 'H' ? D.chart : 'disc');
   const hypAngle = () => (D.kind === 'H' ? D.uhpAngle : 0);
   const geom = () => chartGeom(hypChart(), W, H, hypAngle(), D.zoom);
-  const sphereGeom = () => sphereChartGeom(D.sphereChart, W, H, D.peircePan, D.zoom);
+  const isSphereChartName = (c) => c === 'projdisc' || c === 'lambert' || SPHERE_CHARTS.includes(c);
+  const sphereGeom = () => {
+    const G = sphereChartGeom(D.sphereChart, W, H, D.peircePan, D.zoom);
+    if (G.chartId === 0 && (D.sphereChart === 'projdisc' || D.sphereChart === 'lambert')) {
+      return {
+        ...G,
+        chart: D.sphereChart,
+        chartId: D.sphereChart === 'projdisc' ? 3 : 4,
+        originScale: G.Rpx * 0.5,
+        rVis: 1,
+        zCut: D.sphereChart === 'projdisc' ? 0 : -0.995,
+      };
+    }
+    return G;
+  };
   D.sphereGeom = () => { ensureSize(); return sphereGeom(); };
   /** The hyperbolic chart as it stands, for chart.js's projectInto (the Clocks print carries thousands of points a frame by it). */
   D.hypGeom = () => { ensureSize(); return geom(); };
@@ -256,7 +271,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return D.zoom;
   };
   D.setChart = (chart, uhpAngle = 0) => {
-    if (SPHERE_CHARTS.includes(chart)) {
+    if (isSphereChartName(chart)) {
       D.sphereChart = chart;
       return;
     }
@@ -329,7 +344,20 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ensureSize();
     if (D.kind === 'B') return null;
     if (D.kind === 'H') return unproject(geom(), x, y);
-    if (D.kind === 'S') return unprojectSphere(sphereGeom(), x, y);
+    if (D.kind === 'S') {
+      const Gs = sphereGeom();
+      if (Gs.chartId === 3 || Gs.chartId === 4) {
+        const u = (x - Gs.cx) / Gs.Rpx, v = -(y - Gs.cy) / Gs.Rpx, r2 = u * u + v * v;
+        if (r2 > 1) return null;
+        if (Gs.chartId === 3) {
+          const inv = 1 / (1 + r2);
+          return { z: [u, v], p: [2 * u * inv, 2 * v * inv, (1 - r2) * inv] };
+        }
+        const s = 2 * Math.sqrt(Math.max(0, 1 - r2));
+        return { z: [u, v], p: [s * u, s * v, 1 - 2 * r2] };
+      }
+      return unprojectSphere(Gs, x, y);
+    }
     if (D.kind === 'E' && D.euclidChart !== 'plane') return unprojectEuclid(D.euclidGeom(), x, y);
     const u = (x - cx) / D.scaleE, v = -(y - cy) / D.scaleE;
     return { z: [u, v], p: [u, v, 1] };
@@ -343,7 +371,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (D.kind === 'B' || !p) return null;
     let out;
     if (D.kind === 'H') out = project(geom(), p);
-    else if (D.kind === 'S') { if (D.sphereChart === 'globe' && p[2] < 0) return null; out = projectSphere(sphereGeom(), p); }
+    else if (D.kind === 'S') {
+      if ((D.sphereChart === 'globe' || D.sphereChart === 'projdisc') && p[2] < 0) return null;
+      const Gs = sphereGeom();
+      out = (Gs.chartId === 3 || Gs.chartId === 4) ? projectSphereCompat(Gs, p, [0, 0, 0]) : projectSphere(Gs, p);
+    }
     else if (D.kind === 'E' && D.euclidChart !== 'plane') out = projectEuclid(D.euclidGeom(), p);
     else out = [cx + p[0] * D.scaleE, cy - p[1] * D.scaleE];
     return Number.isFinite(out[0]) && Number.isFinite(out[1]) ? [out[0], out[1]] : null;
@@ -352,7 +384,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** css pixels per unit of length at a point. */
   const scaleAt = (p) => {
     if (D.kind === 'H') return chartScaleAt(drawG || geom(), p);
-    if (D.kind === 'S') return sphereScaleAt(sphereGeom(), p);
+    if (D.kind === 'S') {
+      const Gs = sphereGeom();
+      return (Gs.chartId === 3 || Gs.chartId === 4) ? scaleSphereCompat(Gs, p) : sphereScaleAt(Gs, p);
+    }
     if (D.kind === 'E' && D.euclidChart !== 'plane') return euclidScaleAt(D.euclidGeom(), p);
     return D.scaleE;
   };
@@ -430,12 +465,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (o.riemannView !== undefined) D.setRiemannView(o.riemannView);
     if (o.lpPanY !== undefined) D.setLpPanY(o.lpPanY);
     if (o.chart !== undefined) {
-      if (SPHERE_CHARTS.includes(o.chart)) D.sphereChart = o.chart;
+      if (isSphereChartName(o.chart)) D.sphereChart = o.chart;
       else if (o.kind === 'E' && EUCLID_CHARTS.includes(o.chart)) setEuclidChart(o.chart);
       else D.chart = o.chart === 'uhp' || o.chart === 'klein' ? o.chart : 'disc';
     }
     if (o.euclidChart !== undefined) setEuclidChart(o.euclidChart);
-    if (o.sphereChart !== undefined) D.sphereChart = normSphereChart(o.sphereChart);
+    if (o.sphereChart !== undefined) D.sphereChart = (o.sphereChart === 'projdisc' || o.sphereChart === 'lambert') ? o.sphereChart : normSphereChart(o.sphereChart);
     if (o.peircePan !== undefined) D.setPeircePan(o.peircePan);
     if (o.uhpAngle !== undefined) D.uhpAngle = Number.isFinite(o.uhpAngle) ? o.uhpAngle : 0;
     if (o.zoom !== undefined) D.setZoom(o.zoom);
@@ -547,8 +582,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           const skipMarksDraw = marksOff || sphereBlurActive;
           lastUnblurredMarks = !!(!skipMarksDraw && sphereInfo && sphereInfo.blurActive);
           if (skipMarksDraw && !hasNamesS) {
-            const sRimKey = `SGL|${W}|${H}|${dpr}`;
-            if (c2RimKey !== sRimKey) { resetBaseCtx(); c2RimKey = sRimKey; }
+            const needRim = D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';
+            const sRimKey = needRim ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : `SGL|${W}|${H}|${dpr}`;
+            if (c2RimKey !== sRimKey) {
+              resetBaseCtx();
+              if (needRim) spherePainter.drawSphereDiscRim(baseCtx, cx, cy, Rpx, dark, D.sphereChart === 'projdisc');
+              c2RimKey = sRimKey;
+            }
             return;
           }
           c2RimKey = '';
@@ -562,10 +602,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (chainGL) chainGL.setVisible(false);
       lastRenderPath = '2d';
       lastPatScale = 1.0;
-      // The globe turns under a fixed rim. When the print has its own canvas
-      // and no marks or names are visible, the rim is the entire overlay.
-      const rimKey = D.sphereChart === 'globe' && isFluid && !o.fluidOverlaySkip && marksOff && !o.names?.some(Boolean)
-        ? `globe|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';
+      // The globe (or projective/Lambert disc) turns under a fixed rim. When the print has its own canvas
+      // and no marks or names are visible, the rim (or empty overlay) is cached across frames.
+      const isDiscRimChart = D.sphereChart === 'globe' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';
+      const rimKey = isDiscRimChart && isFluid && !o.fluidOverlaySkip && marksOff && !o.names?.some(Boolean)
+        ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';
       if (rimKey && c2RimKey === rimKey) { setSphereShown(scS); return; }
       c2RimKey = '';
       resetBaseCtx();
@@ -573,6 +614,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (D.sphereChart !== 'globe') {
         setSphereShown(scS);
         spherePainter.paintSphereProjected(ctx, sphereGeom(), o, { ground, edge, ink, dark, isFluid, marksOff, commaStats, markStats });
+        c2RimKey = rimKey;
         return;
       }
       if (isFluid && o.fluidOverlaySkip) return;
@@ -1215,7 +1257,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       geom: G,
       sphereGeom: Gs,
       euclidGeom: Ge,
-      scaleAt: (p) => (G ? chartScaleAt(G, p) : Gs ? sphereScaleAt(Gs, p) : Ge ? euclidScaleAt(Ge, p) : D.scaleE),
+      scaleAt: (p) => (G ? chartScaleAt(G, p) : Gs ? ((Gs.chartId === 3 || Gs.chartId === 4) ? scaleSphereCompat(Gs, p) : sphereScaleAt(Gs, p)) : Ge ? euclidScaleAt(Ge, p) : D.scaleE),
       targetPx: Math.max(11, Math.min(20, 0.028 * Math.min(W, H))),
     };
   };

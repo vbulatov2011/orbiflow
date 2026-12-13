@@ -1,10 +1,12 @@
 // disc-paint-sphere.js — Bad ('B') orbifold holonomy obstruction diagram and Spherical ('S')
 // globe / stereographic / Peirce 2D canvas painting extracted from disc.js.
 
-import { projectSphereInto, s2ToPeirce, peirceVisibleTiles, peirceConformalScale, markAngleSphere, PEIRCE_K, PEIRCE_TILE } from './sphere-chart.js';
-import { createSphereDrawer, xform3, xformMat3, norm3, sampleArcS2, forEachSphereKagomePatch, paintSphereMarksFlush } from './sphere-draw.js';
+import { s2ToPeirce, peirceVisibleTiles, peirceConformalScale, PEIRCE_K, PEIRCE_TILE } from './sphere-chart.js';
+import { createSphereDrawer, xform3, xformMat3, norm3, sampleArcS2, forEachSphereKagomePatch, paintSphereMarksFlush, drawSphereDiscRim, projectSphereCompat, markAngleSphereCompat } from './sphere-draw.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { roundOutline, mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
+
+export { drawSphereDiscRim };
 
 const TAU = 2 * Math.PI;
 
@@ -202,19 +204,20 @@ export function createSpherePainter() {
           return Math.atan2(-t0[1], t0[0]);
         });
       }
-    } else if (sphereChart === 'stereo') {
+    } else if (sphereChart === 'stereo' || sphereChart === 'projdisc' || sphereChart === 'lambert') {
+      const zLim = sphereChart === 'projdisc' ? -0.02 : (sphereChart === 'lambert' ? -0.995 : G.zCut);
       for (const c of refSc.cones) {
         if (!c.p) continue;
         const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
-        if (p[2] < G.zCut) continue;
-        projectSphereInto(G, p, _outP);
+        if (p[2] < zLim) continue;
+        projectSphereCompat(G, p, _outP);
         const px = _outP[0], py = _outP[1], k = _outP[2];
         if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
         const ord = ordsS ? ordsS[c.f] : (c.order || 0);
         const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
         recordSphereMark(markStats, null, null, c, ord, px, py, r, () => {
           const T = c.T && useViewOnRef ? xformMat3(viewS, [c.T[0], 0, 0, c.T[3], 0, 0, c.T[6], 0, 0]) : c.T;
-          return markAngleSphere(G, T, p);
+          return markAngleSphereCompat(G, T, p);
         });
       }
     } else {
@@ -316,6 +319,9 @@ export function createSpherePainter() {
         return;
       }
     }
+    if (skipMarksDraw && (sphereChart === 'projdisc' || sphereChart === 'lambert')) {
+      drawSphereDiscRim(ctx, cx, cy, Rpx, dark, sphereChart === 'projdisc');
+    }
     if (!hasNamesS) return;
     const selCS = (o.sel && o.sel.cones) || new Set();
     const plateS = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
@@ -333,7 +339,9 @@ export function createSpherePainter() {
         }
         if (bestP) drawNamePill(ctx, text, cx + Rpx * bestP[0], cy - Rpx * bestP[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
       }
-    } else if (sphereChart === 'stereo') {
+    } else if (sphereChart === 'stereo' || sphereChart === 'projdisc' || sphereChart === 'lambert') {
+      const zLim = sphereChart === 'projdisc' ? -0.02 : (sphereChart === 'lambert' ? -0.995 : G.zCut);
+      const discClip = sphereChart === 'projdisc' || sphereChart === 'lambert';
       for (let f = 0; f < nS; f++) {
         const text = o.names[f];
         if (!text) continue;
@@ -341,9 +349,10 @@ export function createSpherePainter() {
         for (const c of refSc.cones || []) {
           if (c.f !== f || !c.p) continue;
           const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
-          if (p[2] < G.zCut) continue;
-          projectSphereInto(G, p, _outP);
+          if (p[2] < zLim) continue;
+          projectSphereCompat(G, p, _outP);
           const px = _outP[0], py = _outP[1];
+          if (discClip && (px - cx) * (px - cx) + (py - cy) * (py - cy) > (Rpx + 1) * (Rpx + 1)) continue;
           if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
           const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
           if (d2 < bestD2) { bestD2 = d2; best = [px, py]; }
@@ -671,6 +680,7 @@ export function createSpherePainter() {
 
   return {
     paintBad: paintBadOrbifold,
+    drawSphereDiscRim,
     computeSphereGLMarkStats,
     paintSphereGLOverlay,
     paintSphereProjected,

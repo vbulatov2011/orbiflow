@@ -25,6 +25,7 @@ import { tcGroup, tcLocate, tcViewInto } from './tc-kernel.js';
 import { tcInk } from './jets.js';
 import { projectInto } from './chart.js';
 import { projectSphereInto, s2ToPeirce, peirceVisibleTiles, PEIRCE_TILE, PEIRCE_K } from './sphere-chart.js';
+import { projectSphereCompat, drawSphereDiscRim } from './sphere-draw.js';
 import { projectEuclidInto } from './euclid-chart.js';
 import { buildClocks, clockCopies, clockPhase, clockColour, fillRungs, fillShare, SCROLLS, CLOCK_NODES, CLOCK_PERIOD } from './clocks.js';
 import { drawClockMesh, warmClockMesh } from './clocks-mesh-gl.js';
@@ -97,6 +98,32 @@ function carrier(disc, kind) {
     }
     if (chart === 'peirce') {
       return { ...base, pieces: true, peirce: G, put: (P, x, out) => { at(P, x); projectSphereInto(G, t, out); out[3] = 1; return fine(out) ? 1 : 0; } };
+    }
+    if (chart === 'projdisc') {
+      const R = G.Rpx, cx = G.cx, cy = G.cy;
+      return {
+        ...base, pieces: true, limb: { cx, cy, R },
+        put: (P, x, out) => {
+          at(P, x);
+          if (t[2] < 0) { out[2] = R; out[3] = t[2]; return hide(out, cx, cy, R, t[0], t[1]); }
+          const k = R / (1 + t[2]);
+          out[0] = cx + k * t[0]; out[1] = cy - k * t[1]; out[2] = k; out[3] = t[2];
+          return 1;
+        },
+      };
+    }
+    if (chart === 'lambert') {
+      const R = G.Rpx, cx = G.cx, cy = G.cy;
+      return {
+        ...base, pieces: true, limb: { cx, cy, R },
+        put: (P, x, out) => {
+          at(P, x);
+          if (t[2] < -0.995) return 0;
+          projectSphereCompat(G, t, out);
+          out[3] = 1;
+          return Number.isFinite(out[0]) && Number.isFinite(out[1]) ? 1 : 0;
+        },
+      };
     }
     // (stereographic: the point opposite the middle is nowhere, and what lies close to it is far off the picture)
     return { ...base, pieces: true, put: (P, x, out) => { at(P, x); if (t[2] < -0.9995) return 0; projectSphereInto(G, t, out); out[3] = 1; return Number.isFinite(out[0]) && Number.isFinite(out[1]) ? 1 : 0; } };
@@ -386,6 +413,7 @@ export function createClocksView(deps) {
     const F = frames(m, base, tc);
     if (!F) return null;
     const kind = set.kind, dark = deps.dark ? !!deps.dark() : true;
+    const chart = kind === 'S' ? disc.sphereChart : '';
     const C = carrier(disc, kind);
     if (!C) { last.problem = 'no chart'; return null; }
     const peirce = C.peirce, limb = C.limb;
@@ -812,7 +840,7 @@ export function createClocksView(deps) {
           }
           continue;
         }
-        const pts = take(2 * n), pts3 = mesh && kind === 'S' && limb ? take(3 * n) : null, back = new Uint8Array(n);
+        const pts = take(2 * n), pts3 = mesh && kind === 'S' && chart === 'globe' ? take(3 * n) : null, back = new Uint8Array(n);
         let shown = 0;
         for (let i = 0; i < n; i++) {
           const st = C.put(P, src[i], o4);
@@ -827,7 +855,7 @@ export function createClocksView(deps) {
           if (pts3) { const b3 = spare.get(3 * n); if (b3) b3.push(pts3); else spare.set(3 * n, [pts3]); }
           continue;
         }
-        if (limb) {
+        if (limb && chart !== 'lambert') {
           // (behind a limb: the whole ladder is one stretch, and what is hidden of it lies along the limb)
           const whole = kind === 'S' && shown === n;
           const use3d = !!(pts3 && (!whole || set.r >= 0.45));
@@ -846,13 +874,13 @@ export function createClocksView(deps) {
           laid.drawn++;
           continue;
         }
-        const runs = layPieces(laid, M, pts, back, 4 * rim);
+        const runs = layPieces(laid, M, pts, back, chart === 'lambert' ? 0.65 * limb.R : 4 * rim);
         if (!runs.length) continue;
         laid.items[c.vi].push({ lod, px, pts, runs });
         laid.drawn++;
       }
     }
-    return { W, H, dark, kind, t1, tWalk, tLay: now(), copies: copies.length };
+    return { W, H, dark, kind, chart, discClip: (chart === 'projdisc' || chart === 'lambert') ? limb : null, t1, tWalk, tLay: now(), copies: copies.length };
   }
 
   /**
@@ -1002,6 +1030,13 @@ export function createClocksView(deps) {
       }
       kept = true;
     }
+    const clipDisc = !!(pr.discClip && typeof g.save === 'function' && typeof g.clip === 'function' && typeof g.restore === 'function');
+    if (clipDisc) {
+      g.save();
+      g.beginPath();
+      g.arc(pr.discClip.cx, pr.discClip.cy, pr.discClip.R, 0, TAU);
+      g.clip();
+    }
     if (kept) g.drawImage(under, 0, 0, W, H); else empties(g);
     for (let v = 0; v < N; v++) {
       const k = cls[v], items = laid.items[v] || [], dotsV = laid.dots[v], flats = laid.flats[v] || [], slid = laid.slid[v] || [];
@@ -1061,7 +1096,7 @@ export function createClocksView(deps) {
               const fa = (lo - s0) / (s1 - s0), fb = (hi - s0) / (s1 - s0);
               const ax = cs[q], ay = cs[q + 1], bx = cs[q + 2], by = cs[q + 3], cx = cs[q + 4], cy = cs[q + 5], dx = cs[q + 6], dy = cs[q + 7];
               g.moveTo(ax + fa * (bx - ax), ay + fa * (by - ay)); g.lineTo(ax + fb * (bx - ax), ay + fb * (by - ay));
-              g.lineTo(dx + fb * (cx - dx), dy + fb * (cy - dy)); g.lineTo(dx + fa * (cx - dx), dy + fa * (cy - dy));
+              g.lineTo(dx + fb * (cx - dx), dy + fb * (cy - dy)); g.lineTo(dx + fa * (cx - dx), dy + fb * (cy - dy));
             }
             continue;
           }
@@ -1093,6 +1128,12 @@ export function createClocksView(deps) {
       }
     }
     if (kept) g.drawImage(over, 0, 0, W, H); else edges(g);
+    if (clipDisc) {
+      g.restore();
+      if (layers && (pr.chart === 'projdisc' || pr.chart === 'lambert')) {
+        drawSphereDiscRim(g, pr.discClip.cx, pr.discClip.cy, pr.discClip.R, pr.dark, pr.chart === 'projdisc');
+      }
+    }
     if (layers) laid.frames++;
     finishPaint(pr, cls, t, tLay, kept);
   }
@@ -1195,18 +1236,21 @@ export function createClocksView(deps) {
       travel = Math.sqrt(slide[0] * slide[0] + slide[1] * slide[1]);
     } else {
       if (!(w > 1e-9)) { why = 'no turn'; return false; }
-      mode = chart === 'globe' ? 0 : 1; angle = w * open; axis = [om.wx / w, om.wy / w, om.wz / w];
-      travel = angle * (mode === 0 ? G.Rpx : G.S);
+      mode = chart === 'globe' ? 0 : chart === 'projdisc' ? 3 : chart === 'lambert' ? 4 : 1;
+      angle = w * open;
+      axis = [om.wx / w, om.wy / w, om.wz / w];
+      travel = angle * (mode === 0 ? G.Rpx : (mode === 3 || mode === 4 ? G.Rpx * 0.5 : G.S));
     }
     if (!(travel >= 1.5)) { why = 'under a pixel and a half of travel'; return false; }
     // (the blur comes on by degrees, as the pane's does: none at a pixel and a half of travel, all of it from three on)
     const ramp = Math.min(1, (travel - 1.5) / 1.5);
     const size = paneSize();
     clear(size, true);
-    const most = mode === 1 ? travel * 0.5 * (1 + (G.rVis || 1) * (G.rVis || 1)) : travel;
+    const most = mode === 1 ? travel * 0.5 * (1 + (G.rVis || 1) ** 2) : (mode === 3 ? 2 * travel : travel);
     const taps = Math.max(6, Math.min(96, Math.ceil((most * ramp) / 0.75)));
+    const scale = (mode === 0 || mode === 3 || mode === 4) ? G.Rpx : G.S;
     const opts = {
-      W: size.W, H: size.H, mode, geom: [G.cx, G.cy, mode === 0 ? G.Rpx : G.S], axis, angle: angle * ramp,
+      W: size.W, H: size.H, mode, geom: [G.cx, G.cy, scale], axis, angle: angle * ramp,
       slide: slide ? [slide[0] * ramp, slide[1] * ramp] : null, taps,
     };
     // The globe has its own shutter. At phone sizes, resolving another
