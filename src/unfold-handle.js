@@ -3,7 +3,7 @@
 import { form, onSheet, mul, apply, inv, ident, reflection, rotation, boost, toDisc, toKlein, fromKlein, dist, classify, lineThrough, footOn, polygonArea, angleAt } from './vendor/folding/hyperbolic/h2.js';
 import { rotLine } from './vendor/folding/hyperbolic/h3.js';
 import { tangentialPolygon, polygonVertices } from './vendor/folding/hyperbolic/kaleido.js';
-import { commaDiscs, printBox, RANGE_TEXELS } from './vendor/folding/hyperbolic/print.js';
+import { bakeDiscs, commaDiscs, printBox } from './vendor/folding/hyperbolic/print.js';
 import { OVER, TIMING } from './vendor/folding/hyperbolic/tiling.js';
 import { hingeSchedule } from './vendor/folding/folds/hinge.js';
 import { classColor, hexToRgb } from './vendor/folding/palette.js';
@@ -715,41 +715,6 @@ function commaIn(at, room, most, turn, e) {
   }
   const G = mul(boost(at), mul(rotation(turn), inv(boost(C.m))));
   return C.ds.map((d) => ({ c: onSheet(apply(G, d.c)), R: d.R }));
-}
-/**
- * The renderer's shape print (print.js, bakePrint) of the round discs [x, y, r, …] over the square box = [x0, y0,
- * side] of the paper: a signed-distance texture of `size` texels a side.
- */
-export function bakeDiscs(discs, box, size) {
-  const side = box[2], texel = side / size, range = RANGE_TEXELS * texel;
-  const nd = discs.length / 3, G = 48, cell = side / G, hd = (cell * Math.SQRT2) / 2, start = new Int32Array(G * G + 1), count = new Int32Array(G * G);
-  const span = (q) => {
-    const x = discs[3 * q], y = discs[3 * q + 1], r = discs[3 * q + 2] + range;
-    return [Math.max(0, Math.floor((x - r - box[0]) / cell)), Math.min(G - 1, Math.floor((x + r - box[0]) / cell)), Math.max(0, Math.floor((y - r - box[1]) / cell)), Math.min(G - 1, Math.floor((y + r - box[1]) / cell))];
-  };
-  const touches = (q, i, j) => Math.hypot(box[0] + (i + 0.5) * cell - discs[3 * q], box[1] + (j + 0.5) * cell - discs[3 * q + 1]) - discs[3 * q + 2] < range + hd;
-  for (let q = 0; q < nd; q++) { const [i0, i1, j0, j1] = span(q); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (touches(q, i, j)) count[j * G + i]++; }
-  for (let b = 0; b < G * G; b++) start[b + 1] = start[b] + count[b];
-  const list = new Int32Array(start[G * G]), fill = start.slice(0, G * G);
-  for (let q = 0; q < nd; q++) { const [i0, i1, j0, j1] = span(q); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (touches(q, i, j)) list[fill[j * G + i]++] = q; }
-  const data = new Uint8Array(size * size), per = size / G;
-  for (let j = 0; j < size; j++) {
-    const y = box[1] + (j + 0.5) * texel, bj = Math.min(G - 1, Math.floor(j / per));
-    for (let i = 0; i < size; i++) {
-      const x = box[0] + (i + 0.5) * texel, b = bj * G + Math.min(G - 1, Math.floor(i / per));
-      let sd = range;
-      for (let a = start[b], z = start[b + 1]; a < z; a++) {
-        const q = 3 * list[a], dx = x - discs[q], dy = y - discs[q + 1], d = Math.sqrt(dx * dx + dy * dy) - discs[q + 2];
-        if (d < sd) sd = d;
-      }
-      const v = Math.round(128 + (127 * sd) / range);
-      data[j * size + i] = v < 1 ? 1 : v > 255 ? 255 : v;
-    }
-  }
-  return {
-    mode: 3, A: new Float32Array([side, 0, 0, side]), I: new Float32Array([1 / side, 0, 0, 1 / side]), O: new Float32Array([box[0], box[1], range]),
-    tex: { size, data, range }, box, discs: nd, kind: 'shapes',
-  };
 }
 /**
  * The print of the tile as the renderer's shape print (print.js, bakePrint): one comma on each half of the tile,

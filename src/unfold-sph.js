@@ -25,14 +25,14 @@
 //   sphWorld(key)            the geometry alone, for tests: the cell, the group, the tile, its pieces, the fold
 
 import { hingeSchedule } from './vendor/folding/folds/hinge.js';
-import { SHAPE } from './vendor/folding/hyperbolic/print.js';
+import { SHAPE, bakeDiscs } from './vendor/folding/hyperbolic/print.js';
 import { TIMING, START_S } from './vendor/folding/hyperbolic/tiling.js';
 import { classColor, hexToRgb, CREASE_COLOR } from './vendor/folding/palette.js';
 import { fanOf, ringsFor, along } from './vendor/folding/fan.js';
 import { projectiveWorld, placeProjective, MERIDIAN_CUT } from './unfold-projective.js';
 import {
   clamp01, smooth, frameOf, PRINT_SIZE, UNFOLD_WIDTHS, CREASE_GONE, EYE_STEPS,
-  initHypScene, pushBaseEdges, smoothEyeWay, evalEyeFrame, bakeDiscs,
+  initHypScene, pushBaseEdges, smoothEyeWay, evalEyeFrame,
 } from './unfold-handle.js';
 
 /**

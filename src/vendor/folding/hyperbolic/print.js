@@ -17,6 +17,7 @@
 //   printDiscs(O, box, pad, marks)  the round discs [x, y, r, …] of every copy that comes near the square `box`
 //                                   (marks: other commas than the orbifold's own, for the tool that grows them)
 //   bakePrint(O, D, { size })       -> setStyle's print: { mode: 3, A, I, O, tex: { size, data, range }, box }
+//   bakeDiscs(discs, box, size)     the same print of any round discs [x, y, r, …] over the square box
 
 import { fromDisc, toDisc, apply, mul, boost, rotation, onSheet, fromKlein } from './h2.js';
 
@@ -179,6 +180,43 @@ export const BOX_WHOLE = 0.9;
 export const PRINT_DEEP = 3.4;
 
 /**
+ * The renderer's shape print of the round discs [x, y, r, …] over the square box = [x0, y0, side] of the paper: a
+ * signed-distance texture of `size` texels a side. (bakePrint's, and Unfold's own for its handles, its open surfaces
+ * and the sphere: unfold-handle.js, unfold-open.js, unfold-sph.js)
+ */
+export function bakeDiscs(discs, box, size) {
+  const side = box[2], texel = side / size, range = RANGE_TEXELS * texel;
+  const nd = discs.length / 3, G = 48, cell = side / G, hd = (cell * Math.SQRT2) / 2, start = new Int32Array(G * G + 1), count = new Int32Array(G * G);
+  const span = (q) => {
+    const x = discs[3 * q], y = discs[3 * q + 1], r = discs[3 * q + 2] + range;
+    return [Math.max(0, Math.floor((x - r - box[0]) / cell)), Math.min(G - 1, Math.floor((x + r - box[0]) / cell)), Math.max(0, Math.floor((y - r - box[1]) / cell)), Math.min(G - 1, Math.floor((y + r - box[1]) / cell))];
+  };
+  const touches = (q, i, j) => Math.hypot(box[0] + (i + 0.5) * cell - discs[3 * q], box[1] + (j + 0.5) * cell - discs[3 * q + 1]) - discs[3 * q + 2] < range + hd;
+  for (let q = 0; q < nd; q++) { const [i0, i1, j0, j1] = span(q); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (touches(q, i, j)) count[j * G + i]++; }
+  for (let b = 0; b < G * G; b++) start[b + 1] = start[b] + count[b];
+  const list = new Int32Array(start[G * G]), fill = start.slice(0, G * G);
+  for (let q = 0; q < nd; q++) { const [i0, i1, j0, j1] = span(q); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (touches(q, i, j)) list[fill[j * G + i]++] = q; }
+  const data = new Uint8Array(size * size), per = size / G;
+  for (let j = 0; j < size; j++) {
+    const y = box[1] + (j + 0.5) * texel, bj = Math.min(G - 1, Math.floor(j / per));
+    for (let i = 0; i < size; i++) {
+      const x = box[0] + (i + 0.5) * texel, b = bj * G + Math.min(G - 1, Math.floor(i / per));
+      let sd = range;
+      for (let a = start[b], z = start[b + 1]; a < z; a++) {
+        const q = 3 * list[a], dx = x - discs[q], dy = y - discs[q + 1], d = Math.sqrt(dx * dx + dy * dy) - discs[q + 2];
+        if (d < sd) sd = d;
+      }
+      const v = Math.round(128 + (127 * sd) / range);
+      data[j * size + i] = v < 1 ? 1 : v > 255 ? 255 : v;
+    }
+  }
+  return {
+    mode: 3, A: new Float32Array([side, 0, 0, side]), I: new Float32Array([1 / side, 0, 0, 1 / side]), O: new Float32Array([box[0], box[1], range]),
+    tex: { size, data, range }, box, discs: nd, kind: 'shapes',
+  };
+}
+
+/**
  * The print of the orbifold for the tile D, as the renderer's shape print: a signed-distance texture over printBox(D).
  * (The texture repeats outside its square; the tile lies inside it, a margin away from its sides.)
  */
@@ -197,37 +235,6 @@ export function bakePrint(O, D, opts = {}) {
     const rt = Math.tanh((Math.acosh(Math.max(1, D.centre[2])) + D.radius) / 2);
     near = { centre: D.centre, radius: D.radius + 2 * (Math.atanh(Math.min(0.99995, rt + range)) - Math.atanh(rt)) };
   }
-  const discs = printDiscs(O, box, range, opts.marks || null, near), nd = discs.length / 3;
-  // a grid of buckets: the discs that can be within `range` of a point of the bucket
-  const G = 48, cell = side / G, hd = (cell * Math.SQRT2) / 2, start = new Int32Array(G * G + 1), count = new Int32Array(G * G);
-  const span = (k) => {
-    const x = discs[3 * k], y = discs[3 * k + 1], r = discs[3 * k + 2] + range;
-    return [Math.max(0, Math.floor((x - r - box[0]) / cell)), Math.min(G - 1, Math.floor((x + r - box[0]) / cell)), Math.max(0, Math.floor((y - r - box[1]) / cell)), Math.min(G - 1, Math.floor((y + r - box[1]) / cell))];
-  };
-  const touches = (k, i, j) => {
-    const mx = box[0] + (i + 0.5) * cell, my = box[1] + (j + 0.5) * cell;
-    return Math.hypot(mx - discs[3 * k], my - discs[3 * k + 1]) - discs[3 * k + 2] < range + hd;
-  };
-  for (let k = 0; k < nd; k++) { const [i0, i1, j0, j1] = span(k); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (touches(k, i, j)) count[j * G + i]++; }
-  for (let b = 0; b < G * G; b++) start[b + 1] = start[b] + count[b];
-  const list = new Int32Array(start[G * G]), fill = start.slice(0, G * G);
-  for (let k = 0; k < nd; k++) { const [i0, i1, j0, j1] = span(k); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (touches(k, i, j)) list[fill[j * G + i]++] = k; }
-  const data = new Uint8Array(size * size), per = size / G;
-  for (let j = 0; j < size; j++) {
-    const y = box[1] + (j + 0.5) * texel, bj = Math.min(G - 1, Math.floor(j / per));
-    for (let i = 0; i < size; i++) {
-      const x = box[0] + (i + 0.5) * texel, b = bj * G + Math.min(G - 1, Math.floor(i / per));
-      let sd = range;
-      for (let a = start[b], z = start[b + 1]; a < z; a++) {
-        const k = 3 * list[a], dx = x - discs[k], dy = y - discs[k + 1], d = Math.sqrt(dx * dx + dy * dy) - discs[k + 2];
-        if (d < sd) sd = d;
-      }
-      const v = Math.round(128 + (127 * sd) / range);
-      data[j * size + i] = v < 1 ? 1 : v > 255 ? 255 : v;
-    }
-  }
-  return {
-    mode: 3, A: new Float32Array([side, 0, 0, side]), I: new Float32Array([1 / side, 0, 0, 1 / side]), O: new Float32Array([box[0], box[1], range]),
-    tex: { size, data, range }, box, discs: nd,
-  };
+  // (the discs that can be within `range` of a point of the square, baked by bakeDiscs over a grid of buckets)
+  return bakeDiscs(printDiscs(O, box, range, opts.marks || null, near), box, size);
 }

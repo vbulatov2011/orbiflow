@@ -27,7 +27,7 @@
 //   buildUnfoldOpen(key)     the scene, shaped as unfold-sph.js shapes its own, with its doors in scene.hyp.own
 //   openWorld(key)           the geometry alone, for tests
 
-import { SHAPE } from './vendor/folding/hyperbolic/print.js';
+import { SHAPE, bakeDiscs } from './vendor/folding/hyperbolic/print.js';
 import { TIMING, START_S } from './vendor/folding/hyperbolic/tiling.js';
 import { classColor, hexToRgb } from './vendor/folding/palette.js';
 import { MOBIUS_TILT } from './gl3-mesh.js';
@@ -35,7 +35,7 @@ import { makeModel, parseSignature, piecesOf, cutsOf } from './model.js';
 import { build, pose as poseOf } from './figure.js';
 import {
   clamp01, smooth, frameOf, PRINT_SIZE, UNFOLD_WIDTHS, EYE_STEPS,
-  initHypScene, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame, bakeDiscs,
+  initHypScene, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame,
 } from './unfold-handle.js';
 
 /**

@@ -148,7 +148,6 @@ export function buildUnfoldHyp(key) {
   try {
     // (a tile with collars: its print's square holds them too)
     print = bakePrint(O, D, { size: bakeDiscSize(D), hold: mesh.fade ? mesh.uv : null });
-    print.kind = 'shapes';
   } catch { print = null; }
   const scene = {
     id: key,
