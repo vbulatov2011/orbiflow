@@ -1,8 +1,14 @@
 // Golden frames (tools/golden-frames.mjs), without a browser: the arithmetic of the grid, the pixels' number, the cells
 // and their motions as plain data, the classes against the page's own rule, a record written and read, and the compare
-// with its tolerance. The page's part is proven where a browser is: two records of one build, and a spoiled constant.
+// with its tolerance; and the command itself where it needs no browser. What a browser must show is shown where one
+// is: two records of one build that are the same, and a spoiled constant that is found (the tool's head has both).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   GRID, Q, DEFAULT_TOL, makeEye, gridsApart, packLight, unpackLight, gridOfText,
   SURFACES, MOTIONS, SAMPLE_MOTIONS, SETTLE, framesOf, safeSig, sigOfSafe, cellId, cellOf, hashOf, HIS_VIEWS, sampleOf, fullOf,
@@ -533,4 +539,94 @@ test('in the page, the browser\'s own frame: asked for after each of the clock\'
   const raw = ownedPage({ not: ['frame'] });
   await raw.G.realFrame();
   assert.deepEqual([raw.window.frames.length, raw.window.timers.length], [0, 0]);
+});
+
+/** The command itself, where it needs no browser: folders of records made here, compared. */
+const TOOL = fileURLToPath(new URL('../tools/golden-frames.mjs', import.meta.url));
+function command(...args) {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;                    // (under a test the tool leaves at once, as the other tools do)
+  const r = spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8', env, timeout: 60000 });
+  return { code: r.status, out: r.stdout, err: r.stderr, last: r.stdout.trim().split('\n').pop() };
+}
+
+test('the command compares two folders: the table in the order the cells were asked for, and 0, 1 or 2 as it ends', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-frames-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ids = ['star532-globe-clocks-play', '3333-disc-chain-zoom', '632-plane-jets-rest'].map(cellOf);
+  const folder = (name, made, { listed = true, meta = {} } = {}) => {
+    const d = path.join(dir, name);
+    fs.mkdirSync(d);
+    for (const r of made) fs.writeFileSync(path.join(d, `${r.id}.json`), JSON.stringify({ ...r, meta: { ...r.meta, ...meta } }));
+    if (listed) fs.writeFileSync(path.join(d, '_record.json'), JSON.stringify({ golden: 1, cells: made.map((r) => ({ id: r.id })) }));
+    fs.writeFileSync(path.join(d, 'something-else.json'), '{ "not": "a record" }');
+    fs.writeFileSync(path.join(d, 'index.html'), '<!doctype html>');
+    return d;
+  };
+  const whole = (o = {}) => ids.map((c) => rec(o[c.id] || {}, c));
+  const A = folder('before', whole());
+
+  // the same: 0, the cells in the order of the folder's own list (not of their names), what is no record left out
+  const same = command('--compare', A, folder('same', whole()));
+  assert.equal(same.code, 0, same.err);
+  assert.deepEqual(same.out.split('\n').filter((l) => /^(same|DIFF)/.test(l)).map((l) => l.split(/\s+/)[1]), ids.map((c) => c.id));
+  assert.match(same.out, /^before: .*before  \(build abc1234, desktop on laptop\)\nafter:  .*same  \(build abc1234, desktop on laptop\)\n/);
+  assert.match(same.last, /^3 cells, 36 frames; no frame differs by more than 0 in CIELAB; every frame has the same pixels\. The same\.$/);
+  // with no list of its own a folder's cells come by their names
+  const byName = command('--compare', A, folder('unlisted', whole(), { listed: false }));
+  assert.deepEqual(byName.out.split('\n').filter((l) => /^same/.test(l)).map((l) => l.split(/\s+/)[1]), ids.map((c) => c.id).sort());
+
+  // one pixel of one frame of one cell: 1, and that cell named; forgiven by a tolerance: 0
+  const B = folder('speck', whole({ '632-plane-jets-rest': { mark: speck(6) } }));
+  const one = command('--compare', A, B);
+  assert.equal(one.code, 1);
+  assert.match(one.out, /^DIFF\s+632-plane-jets-rest\s+12\s+1\s+\d+\.\d\d\s+f6 drag\s+1\s+0$/m);
+  assert.match(one.last, /NOT THE SAME: 632-plane-jets-rest$/);
+  assert.equal(command('--compare', A, B, '--tol', '150').code, 0);
+  assert.equal(command('--compare', A, B, '--tol', '0.01').code, 1);
+
+  // another painter in the same picture: 1; by the light alone: 0, and said
+  const F = folder('painter', whole({ '3333-disc-chain-zoom': { facts: () => ({ painter: 'chain-gl', tier: 0 }) } }));
+  assert.equal(command('--compare', A, F).code, 1);
+  const light = command('--compare', A, F, '--no-facts');
+  assert.equal(light.code, 0);
+  assert.match(light.last, /1 cell has other facts \(12 frames\), not judged\. The same\.$/);
+
+  // an error the page logs after and did not before: 1; one it logged before too: 0
+  const E = folder('error', whole({ '3333-disc-chain-zoom': { rest: { errors: ['TypeError: no painter'] } } }));
+  const err = command('--compare', A, E);
+  assert.equal(err.code, 1);
+  assert.match(err.out, /^DIFF\s+3333-disc-chain-zoom .*the page logged an error it had not: TypeError: no painter/m);
+  assert.equal(command('--compare', E, folder('error-still', whole({ '3333-disc-chain-zoom': { rest: { errors: ['TypeError: no painter'] } } }))).code, 0);
+  assert.equal(command('--compare', E, A).code, 0);
+
+  // a cell in one folder only: 1; records of another screen are told as not made alike
+  assert.equal(command('--compare', A, folder('fewer', whole().slice(0, 2))).code, 1);
+  const pad = command('--compare', A, folder('pad', whole(), { meta: { device: 'ipad-chrome', class: 'tablet' } }));
+  assert.match(pad.out, /^NOT MADE ALIKE: device laptop \/ ipad-chrome; class desktop \/ tablet\./m);
+
+  // what cannot run: 2, with the reason
+  for (const [args, why] of [
+    [['--compare', A, path.join(dir, 'nowhere')], /no such folder/],
+    [['--compare', A, fs.mkdtempSync(path.join(dir, 'empty-'))], /no record in/],
+    [['--compare', A], /--compare needs a value/],
+    [['--compare', A, B, '--tol', '-1'], /--tol is a distance/],
+    [['--compare', A, B, '--record', dir], /one at a time/],
+    [['--frobnicate'], /unknown argument --frobnicate/],
+    [['--list', '--class', 'watch'], /no such class: watch \(desktop, tablet, phone, phone-low\)/],
+    [['--list', '--device', 'pixel-11'], /no such device: pixel-11/],
+    [['--list', '--without', 'wind'], /--without takes time, card, workers, frame: not wind/],
+    [['--list', '--cells', '3333-disc-chain-wobble', '--html', path.join(A, 'index.html')], /no such motion in 3333-disc-chain-wobble/],
+    [['--list', '--html', path.join(dir, 'no-page.html')], /no built page at .*no-page\.html/],
+    [[], /node tools\/golden-frames\.mjs --against <git rev>/],
+  ]) { const r = command(...args); assert.equal(r.code, 2, args.join(' ')); assert.match(r.err, why, args.join(' ')); }
+
+  // the cells by their names are listed with no browser, and the help is the tool's head
+  const list = command('--list', '--cells', '3333-disc-chain-zoom,star2222-riemann-scrolls-play1', '--html', path.join(A, 'index.html'));
+  assert.equal(list.code, 0, list.err);
+  assert.match(list.out, /^3333-disc-chain-zoom\s+#k=3333&chart=disc&print=chain  90 frames\nstar2222-riemann-scrolls-play1\s+#k=\*2222&chart=riemann&print=scrolls&dec=0  64 frames\n2 cells \(cells\)\n$/);
+  const help = command('--help');
+  assert.equal(help.code, 0);
+  assert.match(help.out, /^golden-frames\.mjs — a refactor is proven by its frames/);
+  for (const flag of ['--against', '--record', '--compare', '--list', '--sample', '--full', '--cells', '--class', '--device', '--html', '--jobs', '--tol', '--no-facts', '--keep', '--keep-frames', '--no-stills', '--without', '--raw', '--out']) assert.ok(help.out.includes(flag), `the help tells of ${flag}`);
 });

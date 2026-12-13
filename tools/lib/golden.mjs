@@ -80,8 +80,6 @@ export function makeEye() {
   return { LIN, lab, edges, grid, hash };
 }
 
-const EYE = makeEye();
-
 /** How far two grids are apart: the largest distance of a cell's colours in CIELAB, where it is, and how many cells are more than `tol` apart. */
 export function gridsApart(a, b, { q = Q, tol = 0 } = {}) {
   if (a.length !== b.length) return { max: Infinity, at: -1, over: a.length / 3 };
@@ -439,7 +437,8 @@ export const OWNED = Object.freeze(['time', 'card', 'workers', 'frame']);
 /**
  * The clocks that the stepped clock of tools/lib/frames.mjs does not own, owned. Given to the page before that clock
  * and before the page's own scripts. `not`: those of OWNED left as the machine has them, to show what each is for (on
- * the M5, Sun 13 Dec 2026, two records of one build made with none of them differed in 21 cells of 36).
+ * the M5, Sun 13 Dec 2026, two records of one build made with none of them differed in 21 cells of 36; without
+ * `time` alone in 20, without `card` alone in 2, without `workers` or `frame` in none: tools/golden-frames.mjs).
  *   time     an event's time, and the document's timeline, are the page's clock. Left to the machine, the speed a
  *            hand lets go at (src/release.js, stampOf), a wheel's stream (src/pattern-gestures.js) and the pencil's
  *            strokes go by the machine's clock, and so does the Clocks' own time (src/clocks-view.js)
@@ -674,5 +673,3 @@ export function goldenPage(eye, { gw, gh, q, touch = false }) {
 export function pageScript({ touch = false, grid = GRID, q = Q } = {}) {
   return `(${goldenPage})((${makeEye})(), ${JSON.stringify({ gw: grid.w, gh: grid.h, q, touch })});`;
 }
-
-export { EYE };

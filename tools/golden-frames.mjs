@@ -49,13 +49,24 @@
 // distance and the first frame that differs, with the part of the motion it is in; how many frames have other pixels
 // (stricter than any tolerance); and the first fact that is not the same.
 //
-// What makes two records of one build the same, frame for frame (measured on the M5, Sun 13 Dec 2026: see the commit):
-// the stepped clock, and four things it does not own, owned here (tools/lib/golden.mjs, goldenOwn). A record is the
-// machine's and the browser's as well as the page's: compare records made on one machine with one browser.
+// What makes two records of one build the same, frame for frame and pixel for pixel: the stepped clock, and what it
+// does not own, owned here (tools/lib/golden.mjs, goldenOwn). Measured on the M5, Sun 13 Dec 2026, on build b4da6ea,
+// over the sample's 36 cells and 2442 frames. With all of it owned every pair of records was the same: made with 1, 4
+// and 12 browsers, in each of the four classes, and of two builds of one commit. With none of it (--raw) 21 cells
+// differed, in 1030 frames. Without `time` alone, 20: every drag from its first frame of coast, every zoom, every cell
+// of the Clocks. Without `card` alone, 2: the Jets. Without `workers`, without `frame`, and without both under twelve
+// browsers at once, none: neither changed a frame there. They are owned all the same, since a worker's answer and
+// the browser's frame come when the machine has them. No cell is masked or left out. A record is the machine's and
+// the browser's as well as the page's: compare records made on one machine with one browser.
+//
+// How long, there: the sample in 14 s with 12 browsers, 35 s with 4, 136 s with 1; the full set of 382 cells and
+// 25,488 frames in 177 s with 8.
 //
 // What it is not: his devices. It is Chromium at a device's size, with a card that says a class's name: the paths the
 // page takes by class, not an iPad's WebKit or a phone's card. Every frame costs nothing on this clock, so the
-// governor never lowers a quality because the machine is slow: the classes start at their own levels, and stay.
+// governor never lowers a quality because the machine was slow; what it lowers by rule (a tablet's level in a drag of
+// the half-plane) is in the frames, and the same on every run. What is not a canvas (a key over the picture)
+// is not in the look, and the picture is read in the dark theme.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
