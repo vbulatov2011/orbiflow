@@ -4718,6 +4718,122 @@ copy of the surface's piece, on every chart, and under Time + Color each copy sh
 time the assignment gives that copy, as the Jets and the Clocks do. That holds for a stroke, and for a thing that
 moves by itself.
 
+**Built.** Draw is the last print of the list, on every surface the page has (`src/draw-model.js`, `draw-geom.js`,
+`draw-motion.js`, `draw-view.js`, `draw-ui.js`).
+
+- **The bar, as a drawing app has it** (iOrnament's row of tools, colours and the pen's size): the hand that moves the
+  picture, the pen, the eraser; then three things that move by themselves, a wheel, a cannon and a pulse; undo, redo
+  and clear; the inks; how wide and how opaque. Icons and numbers, no sentence. One finger draws and two move the
+  picture; a pencil and a mouse draw. On the laptop and the iPad the bar lies on the picture's lower left corner; on a
+  phone it is two rows under the page's keys, with the sizes, and where the window is short the inks, behind a key.
+- **The inks are the colours of Time + Color.** The first eight are the assignment's colours: a copy of another kind
+  shows the line in the colour the assignment carries it to, as the Jets do. White, gold, black and a colour of his
+  own are the same in every copy.
+- **The things that move.** A wheel is stood by a press at its middle and a drag to its rim; a cannon by a press and a
+  drag along its aim, and it shoots balls that fly straight over the surface, through every wall and back from every
+  mirror; a pulse sends rings. A pen's line can carry beads that run along it. A press on a thing with its own tool
+  chooses it, and the bar's counts (a line's beads; a wheel's spokes and turns; a cannon's balls; a pulse's rings) are
+  then that thing's.
+- **Time.** Each moving thing is a plain function of the time, so a copy whose value stands a part of the period later
+  shows the thing as the home copy had it that much earlier: the law of the Jets and the Clocks.
+  - With no offset in time the picture runs on and does not loop: a wheel turns at the speed it was given, a ball
+    flies its way and fades. The bar says `free`.
+  - With an offset in time (Time + Color) the picture has to come round in one period, and the bar says `loop 6 s`
+    and how far it is from closing: `gap 1.26` is how far a ball's end is from a copy of its cannon, place and aim
+    together, in the surface's own lengths. Until he asks, nothing is solved and what does not fit shows as it is,
+    approximately.
+  - **Solve** stands in the bar while something is open. A wheel gets the nearest speed that brings every spoke onto a
+    spoke when the period comes round. A cannon's place, its aim and the length of its ball's way are moved by damped
+    Newton steps, shown one after another, until the ball comes in at a copy of the cannon, along that copy's aim, at
+    the moment that copy fires, its own offset in time counted. From then on each ball arrives as the next one
+    leaves. On a pattern round one centre no way closes, and no Solve is offered.
+- **Kept.** A drawing is kept as it was drawn, not folded: it stays the same line when a slider gives the surface
+  another shape or Time + Color another assignment. The browser keeps one drawing for each surface, and the tool, the
+  ink and the sizes; a page loaded again has them.
+- **Every chart, and motion.** The drawing is carried through the pane's own chart point by point, as the Clocks'
+  scrolls are: thirteen charts, the spheres' and Riemann's among them. While the picture moves it goes through the
+  pane's shutter, and a thing that moves by itself is drawn as the frame saw it: a ball as the stretch it flew, a fast
+  spoke as the wedge it swept.
+- **Many strokes.** A line is kept as a part for each piece it crosses, and was laid into each copy point by point:
+  on `∗237` six short lines were 88 000 lines a frame. The picture round one piece is now made once (a tile for each
+  value of Time + Color) and laid into every copy by the graphics chip (`src/draw-tile.js`, `draw-tile-gl.js`); the few
+  copies larger than a tile is fine, or cut by a limb, are painted as before and joined along their rims.
+- **Ink that lets the ground through** is laid as one outline that is filled once (`src/draw-outline.js`). A line
+  mixed at 0.50 was up to 0.89 strong towards the edge of `∗237`'s half-plane; it is 0.50 there and in the disc now,
+  from the painter and from the tiles alike.
+- **With the scissors on** (found on `∗2222`, which opens that way, as fourteen of the catalogue's surfaces do): the bar
+  and the hand were off there. They are on; Cut stands above the bar; a tap on a mark chooses the mark, as it does
+  under the Jets, and draws nothing.
+- **The ghost meter** charged a view that an address had set, with nothing moving, to the first frame of the next
+  Play. It does not now (`camAcc.atRest`, `test/meter-rest.test.js`): the meter first, as principle 10 asks; Draw's
+  sweep had found it.
+
+**Measured** on the mini, in headless Chrome at the iPad's size (Sun 13 Dec 2026; no device of his): a drawing of six
+lines, a wheel and a cannon on `∗237`, 1400 copies.
+
+| | a frame before | a frame now | frames over 25 ms, of 90 |
+|---|---|---|---|
+| the disc, at rest | 9.7 ms | 2.7 ms | 0, then 0 |
+| the disc, Play | 55.3 ms | 3.9 ms | 84, then 1 |
+| the half-plane, Play | 47.6 ms | 6.7 ms | 85, then 42 |
+| `∗632`, the projective chart, Play | 44.2 ms | 4.4 ms | 89, then 0 |
+
+Fast Play (×16) with the drawing each surface opens with, read by the ghosts' measure of
+`tools/perf/motion-naturalness.mjs` (what an eye at rest sees of detail too fast for the frame rate, in just
+noticeable differences; the same machine and size), beside the Clocks on the same view and beside what that picture
+would read under other shutters:
+
+| | | the page | no shutter | a box of one frame | a tent of two |
+|---|---|---|---|---|---|
+| `532`, the globe | Draw | 5.5 | 226.8 | 16.5 | 3.7 |
+| | the Clocks | 2.4 | 106.8 | 9.9 | 2.0 |
+| `237`, the disc | Draw | 1.9 | 170.6 | 11.0 | 1.7 |
+| | the Clocks | 4.0 | 190.2 | 18.0 | 3.6 |
+| `442`, the plane | Draw | 7.3 | 101.7 | 8.6 | 1.3 |
+| | the Clocks | 4.1 | 48.2 | 4.6 | 0.8 |
+
+Draw's frames go through the shutter the Clocks' go through, and read as theirs do: near the best shutter tried on
+the disc and on the globe, and near a box of one frame on the plane of `442`. There ×16 is 15 px a frame, and under
+24 px a frame the page keeps most of the even step, for an eye that follows (the two sizes of `src/exposure.js`, in
+the entry of Sat 12 Dec, 17:19; `msoft=0` in the address gives the whole soft end at every pace). The meter counts a
+frame from 8 of these.
+
+Swept with `tools/draw-sweep.mjs` (at rest, a line, a wheel, a cannon, Solve, a time offset, Play, an address,
+a reload): 65 charts of 21 surfaces with a mouse at the laptop's size, and the same 65 with a finger at the iPad's
+size and at the Pixel 10's, without Play and the time offset: none failed. Stills (`tools/contact-sheet.mjs`): 90 in
+Chromium, five views at his nine screens in both themes, and 8 in this Mac's WebKit at the iPad's size; nothing runs
+off the side and nothing is logged. `tools/webkit-sweep.mjs --only draw`: 31 pictures of ten surfaces in every chart,
+all drawn, nothing thrown. That WebKit is the Mac's, not the iPad's chip.
+
+**His to decide.** What an animation constraint is. Built: an offset in time is the constraint (it is what makes the
+picture loop), and Solve closes each cannon's ball onto a copy of that cannon. Not built, and waiting for his word:
+a constraint he sets between two things, such as a ball that must arrive at another cannon or at a wheel
+(`DESIGN_PRINCIPLES.md`, "His to decide").
+
+**Not built.**
+
+- The moving things are still painted copy by copy. A drawing of 13 lines, 4 wheels, 3 cannons and a pulse on `∗237`
+  costs 28 ms a frame at rest and 32 in Play on the mini: over a frame's time (`QUEUE.md`, item 27).
+- On Riemann's sphere of a flat pattern Draw stops at 1400 copies and leaves a bare patch round the far point, where
+  the Clocks and the Scrolls go right up to it since Sat 12 Dec (`QUEUE.md`, item 28).
+- The half-plane in Play: 42 of 90 frames were late on the mini. About 220 of its 1400 copies are not laid from
+  tiles there.
+- A drawing is not in the address: a link opens the surface with the drawing that browser has for it.
+- From a tile, a line in a chart that squeezes (Klein's, the projective one) is squeezed with it; painted line by
+  line it kept its width. Peirce's square and the charts that wind stay with the painter, so many lines cost there.
+- The eraser takes whole things, not a part of a line. The pencil's pressure is not read.
+- A phone on its side: the bar stands in the column, 302 px tall, and the column scrolls.
+- With the scissors on, nothing can be stood exactly on a mark, because the tap is the mark's.
+
+**Not tried.** His iPad, his phones and his laptop: no frame count from a device. Safari, and WebKit on the iPad's
+own chip. The Pencil. A real finger: the checks' fingers are Chromium's.
+
+**Waiting for his look** on the iPad, the phone and the MacBook:
+[`∗237`, Draw](https://yaroslavvb.github.io/orbiflow/#k=*237&print=draw) (draw a dozen lines, then Play);
+[`∗632` with half a period on a mirror](https://yaroslavvb.github.io/orbiflow/#k=*632&print=draw&tc=t2.0.1) (the bar
+says `loop 6 s · gap`: press Solve);
+[`∗2222`, which opens with the scissors on](https://yaroslavvb.github.io/orbiflow/#k=*2222&print=draw).
+
 
 ## Sat 12 Dec 2026, typed, two requests on the Hub
 

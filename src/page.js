@@ -781,6 +781,9 @@ function rowKeys() {
 }
 
 let cuffSet = false;
+// (Draw's bar is told when the scissors go on or off: the page is laid out anew, and the bar has another place. Set
+// once the bar exists)
+let drawSync = null;
 function setDecompose(on, quiet = false) {
   ensureGeoFresh();
   on = !workEl || !!on;
@@ -807,6 +810,7 @@ function setDecompose(on, quiet = false) {
   if (shown2() && paneBridge.stale) { paneBridge.stale = false; paneBuild(false, true); }
   stage.setCuff(on, still || !cuffSet);
   redrawAll();
+  if (drawSync) drawSync();
   if (!quiet) { address(); if (on) chromeUI.reveal($('bench')); }
 }
 
@@ -2012,15 +2016,18 @@ const drawView = createDrawView({
   redraw: () => { dirty2 = true; request('draw'); },
   getItems: (fr) => drawUi.itemsFor(fr), getPicked: () => drawUi.picked(), onSet: () => drawUi.onSet(),
 });
-// (a drag draws while Draw is the print and the pattern is what a drag is on: with the scissors on, a tap chooses a
-// feature and a drag slides the picture, as under every print)
-const drawHandOn = () => isDrawPrint(print.kind) && drawView.isOn() && shown2() && !decomposing;
+// (a drag draws while Draw is the print and the pattern is what a drag is on. With the scissors on it draws still,
+// as a drag paints the Jets there, and a tap on one of the cut view's marks is the cut view's: a surface with
+// something to cut opens with the scissors on, and Draw chosen there showed no bar and drew nothing)
+const drawHandOn = () => isDrawPrint(print.kind) && drawView.isOn() && shown2();
 const drawUi = createDrawUi({
   bar: $('draw-bar'), stage: stage2, view: drawView, store: drawStore, dark: isDark,
   isOn: drawHandOn,
+  cutTap: (p, unit) => { if (!decomposing) return false; const hit = hitAt(p, unit); if (!hit) return false; choose(promote(hit)); return true; },
   redraw: () => { dirty2 = true; request('draw'); },
   onAct: (what) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction('draw-' + what); },
 });
+drawSync = () => drawUi.sync();
 const painting = () => (isDrawPrint(print.kind) ? drawUi.isPainting() : fluid.isPainting());
 let drawWasOn = null;
 function clocksSync() {
@@ -2247,6 +2254,8 @@ installPageApi({
   choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme, setMarks, setPrint, stepView, cutNow, joinNow, showCut,
   zipUp, unfoldUp, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, setDirty2: (v) => { dirty2 = v; },
   request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps, tcDialog, tcOverlay, clocksView, drawView, drawUi,
+  // (for the checks: the mark a tap at this place of the pattern would choose with the scissors on)
+  hitKey: (p, unit) => { const h = hitAt(p, unit); return h ? keyOf(promote(h)) : null; },
   // (the Ripples' colours, and the address says so where every feature has its own)
   setWaveInks: (mode) => { const got = fluid.setWaveInks(mode); if (m) address(); return got; },
 });

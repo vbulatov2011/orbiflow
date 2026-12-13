@@ -236,6 +236,11 @@ export function createDrawUi(deps) {
    */
   const narrow = win && win.matchMedia ? win.matchMedia('(max-width: 639px)') : null;
   function fit() {
+    // (where the bar lies on the picture, what else stands at the picture's foot stands above it: the cut view's
+    // own key and its line of help. page.css, --draw-lift)
+    const lifts = !bar.hidden && win && win.getComputedStyle ? win.getComputedStyle(bar).position === 'fixed' : false;
+    const rootStyle = doc.documentElement && doc.documentElement.style;
+    if (rootStyle && rootStyle.setProperty) { if (lifts) rootStyle.setProperty('--draw-lift', `${Math.round(bar.offsetHeight) + 8}px`); else rootStyle.removeProperty('--draw-lift'); }
     if (!narrow || !narrow.matches || bar.hidden) {
       if (bar.dataset.fit) delete bar.dataset.fit;
       if (pop) setPop('');
@@ -246,10 +251,15 @@ export function createDrawUi(deps) {
     // (where the bar lies on the picture, as it does with the picture alone on the screen, it takes no room of the
     // page's and would only hide more of the picture: the inks stay behind their key)
     const onPicture = win.getComputedStyle ? win.getComputedStyle(bar).position === 'fixed' : false;
-    if (onPicture || (root && root.scrollHeight > win.innerHeight + 1)) bar.dataset.fit = 'tight';
+    // (and with the scissors on, a phone's page keeps to its window by making the picture smaller: every row of the
+    // bar is then taken from the picture, which had 172 px of a window of 771 left with the inks in their rows)
+    const squeezes = !!(root && root.classList && root.classList.contains('toy'));
+    if (onPicture || squeezes || (root && root.scrollHeight > win.innerHeight + 1)) bar.dataset.fit = 'tight';
     if (pop === 'inks' && bar.dataset.fit !== 'tight') setPop('');
   }
   if (win && win.addEventListener) win.addEventListener('resize', () => { if (isOn()) fit(); });
+  // (the bar is as tall as what it holds, and that changes with the tool)
+  if (win && typeof win.ResizeObserver === 'function') new win.ResizeObserver(() => { if (isOn()) fit(); }).observe(bar);
   // (a page that is put away or left before the store's 400 ms are over keeps its last line too: on a phone the
   // browser may not bring the page back)
   const keepOnLeave = () => { if (saveTimer) saveNow(); };
@@ -512,7 +522,10 @@ export function createDrawUi(deps) {
    * stood is not stood, and what the eraser took in that touch comes back. A line he had been drawing stays.
    */
   function onPaintEnd(pointerId, wasTap, at, unit, xy) {
-    const taken = at == null && xy == null && wasTap === false;
+    // (with the scissors on, a tap on one of the cut view's marks chooses that mark, as it does under the Jets: the
+    // press was no mark of his, and goes the way of a touch that a second finger took)
+    const cut = !!(wasTap && at && at.p && (stroke || stand) && deps.cutTap && deps.cutTap(at.p, unit));
+    const taken = cut || (at == null && xy == null && wasTap === false);
     if (stroke && stroke.id === pointerId) { endStroke(!(taken && (clock() - stroke.t0 < TAKEN_MS || stroke.far < TAKEN_PX))); return; }
     if (!stand || stand.id !== pointerId) return;
     const s = stand;
@@ -620,7 +633,7 @@ export function createDrawUi(deps) {
     sync: () => {
       const on = isOn();
       bar.hidden = !on;
-      if (!on) { endStroke(false); stand = null; view.setLive(null); saveNow(); if (pop) setPop(''); if (deps.stage) delete deps.stage.dataset.drawTool; return; }
+      if (!on) { endStroke(false); stand = null; view.setLive(null); saveNow(); if (pop) setPop(''); fit(); if (deps.stage) delete deps.stage.dataset.drawTool; return; }
       frame(); inkRow(); syncBar();
     },
     /** The view has a new piece (another surface, another shape, another assignment). */

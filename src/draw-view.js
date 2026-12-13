@@ -30,7 +30,7 @@
 
 import { apply3, mul3, invIso } from './tc-group.js';
 import { tcGroup, tcLocate, tcViewInto } from './tc-kernel.js';
-import { buildClocks, clockCopies, roomAt } from './clocks.js';
+import { buildClocks, clockCopies, walkPlaces, roomAt } from './clocks.js';
 import { carrier, clockInk, peirceOf } from './clocks-view.js';
 import { createClocksShutter } from './clocks-shutter-gl.js';
 import { peirceVisibleTiles, peirceConformalScale, PEIRCE_TILE } from './sphere-chart.js';
@@ -240,15 +240,17 @@ export function createDrawView(deps) {
         taken.add(spot);
         return px;
       };
-      let seed = null;
-      if (kind !== 'S') {
-        const mid = disc.toPoint(W / 2, H / 2);
-        if (mid && mid.p) {
-          const ref = fixPoint(kind, apply3(F.toPieceM, mid.p)), loc = tcLocate(set.tc, ref);
-          seed = { M: loc.g, vi: loc.vi };
-        }
+      // (from the copy in the middle of the picture; on Riemann's sphere from more places, as the Clocks' walk is:
+      // the plane's far point may stand in the middle, where every copy is too small to draw, and a walk begun
+      // there alone ends where it began. clocks.js, walkPlaces)
+      const seeds = [];
+      if (kind !== 'S') for (const [x, y] of walkPlaces(W, H, limb)) {
+        const mid = disc.toPoint(x, y);
+        if (!mid || !mid.p) continue;
+        const ref = fixPoint(kind, apply3(F.toPieceM, mid.p)), loc = tcLocate(set.tc, ref);
+        seeds.push({ M: loc.g, vi: loc.vi });
       }
-      const list = clockCopies(set, wanted, seed, DRAW_MOST, kind === 'H' ? neighbourhood : null);
+      const list = clockCopies(set, wanted, seeds, DRAW_MOST, kind === 'H' ? neighbourhood : null);
       copies = new Array(list.length);
       const once = !C.period && !peirce && typeof C.reach === 'function';
       for (let i = 0; i < list.length; i++) {

@@ -40,8 +40,10 @@ const shots = flag('shots') && flag('shots') !== true ? String(flag('shots')) : 
 const quick = !!flag('quick');
 
 // One or two surfaces of each kind the page has, and the ones a print has broken on before (LESSONS.md, 5: a surface
-// of handles; a frieze; a rosette of few and of many turns; a surface with a mirror; one with a cusp).
-let SIGS = ['3333', '*237', 'ooo', '23i', '532', '*532', '2*2', '22', '442', '*442', '2222', 'o', 'xx', '**', 'ii', '*22i', '4.', '*5.', '.14.'];
+// of handles; a frieze; a rosette of few and of many turns; a surface with a mirror; one with a cusp). And three that
+// open with the scissors on (a cut that was made: page-address.js, decByDefault), flat and not: until Sun 13 Dec 2026
+// Draw's bar was hidden there and its hand off, and the line of each such surface says "scissors".
+let SIGS = ['3333', '*237', 'ooo', '23i', '532', '*532', '2*2', '22', '442', '*442', '2222', 'o', 'xx', '*2222', '*22222', '**', 'ii', '*22i', '4.', '*5.', '.14.'];
 if (flag('catalogue')) {
   const data = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'data', 'famous-orbifolds.json'), 'utf8'));
   SIGS = [...data.entries.filter((e) => e.kind !== 'bad').map((e) => e.ascii), '4.', '*5.', '.14.', '1.'];
@@ -105,7 +107,7 @@ try {
       const o = window.orbiflow, s = o.state(), key = document.getElementById('views-key');
       let charts = o.views().rows.map((r) => r.id);
       if (!charts.length && key) { key.click(); await new Promise((r) => setTimeout(r, 120)); charts = o.views().rows.map((r) => r.id); key.click(); await new Promise((r) => setTimeout(r, 120)); }
-      return { sig: s.sig, kind: s.kind, print: s.print, charts, chart: s.chart };
+      return { sig: s.sig, kind: s.kind, print: s.print, charts, chart: s.chart, dec: !!s.dec };
     });
     if (head.print !== 'draw') {
       // (a surface the print does not stand on: the page says which print it gave instead, and that is the answer)
@@ -200,7 +202,7 @@ try {
       }
       want(!logs.length, `logged: ${[...new Set(logs)].slice(0, 2).join(' | ')}`);
       if (bad.length) { failed++; fails.push(`${sig} ${chart}`); }
-      console.log(`${sig.padEnd(8)} ${chart.padEnd(9)} ${bad.length ? 'FAIL' : 'ok  '} copies ${String(rest0.copies).padStart(4)} ${rest0.ms.toFixed(1).padStart(5)} ms  gap ${gap0.toFixed(2)} → ${freeSolve}  ${loopSay}  ${playSay}${bad.length ? `\n           ✗ ${bad.join('\n           ✗ ')}` : ''}`);
+      console.log(`${sig.padEnd(8)} ${chart.padEnd(9)} ${bad.length ? 'FAIL' : 'ok  '}${head.dec ? ' scissors' : ''} copies ${String(rest0.copies).padStart(4)} ${rest0.ms.toFixed(1).padStart(5)} ms  gap ${gap0.toFixed(2)} → ${freeSolve}  ${loopSay}  ${playSay}${bad.length ? `\n           ✗ ${bad.join('\n           ✗ ')}` : ''}`);
     }
     await ctx.close();
   }
