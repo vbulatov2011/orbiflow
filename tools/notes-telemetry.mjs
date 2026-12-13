@@ -2,7 +2,8 @@
 // notes-telemetry.mjs — each spoken note of his for this page, with the telemetry episodes around it.
 //
 // His word of Fri 11 Dec 2026: "the voice notes will now be prefixed with 'requests for Orbiflow', the voice notes
-// need to be linked with telemetry." Give this the reader's output for a day and it prints, for every clip that
+// need to be linked with telemetry." He opens them with "feedback" (his word of Sat 12 Dec 2026: "The feedback is
+// sufficient"); which clips count is isForPage in lib/notes-telemetry.mjs. Give this the reader's output for a day and it prints, for every clip that
 // begins as a note for the page, an entry for REQUESTS.md: the time, his words, and what the page had told the
 // collector within four minutes of them (device, build, surface, print, chart, zoom, skips, pops, ghosts, the
 // address that reopens his view, the command that replays the nearest episode).
@@ -23,8 +24,8 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  DEFAULT_API, DEFAULT_PAD_SEC, DEFAULT_TZ, clusters, devicesNamed, formatNote, isForPage, mentionsPage, parseNotes,
-  queryUrl, summarize, windowOf,
+  DEFAULT_API, DEFAULT_PAD_SEC, DEFAULT_TZ, clusters, devicesNamed, formatNote, isForPage, parseNotes,
+  queryUrl, summarize, toRead, windowOf,
 } from './lib/notes-telemetry.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -106,9 +107,9 @@ try {
     else if (!opt.all) {
       // (he does not always open a note with the page's name: say when the others were spoken, and none of their words)
       const two = (x) => String(x).padStart(2, '0');
-      const others = parsed.filter((n) => !isForPage(n.text) && mentionsPage(n.text)).map((n) => `${n.y}-${two(n.mo)}-${two(n.d)} ${two(n.h)}:${two(n.mi)}`);
+      const others = toRead(parsed).map((i) => parsed[i]).map((n) => `${n.y}-${two(n.mo)}-${two(n.d)} ${two(n.h)}:${two(n.mi)}`);
       console.error(`notes-telemetry: ${parsed.length} clips, ${notes.length} open as a note for this page`
-        + (others.length ? `; ${others.length} more speak of it further in and were not taken: ${others.join(', ')} (read each with the reader, then --at "<its stamp>")` : ''));
+        + (others.length ? `; ${others.length} more speak of it further in, or follow such a note within five minutes, and were not taken: ${others.join(', ')} (read each with the reader, then --at "<its stamp>")` : ''));
     }
   }
 } catch (e) {

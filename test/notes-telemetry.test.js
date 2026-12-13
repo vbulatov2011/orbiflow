@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  clusters, devicesNamed, fold, formatNote, isForPage, mentionsPage, parseNotes, queryUrl, readings, summarize, windowOf, zonedParts, zonedToUtcMs,
+  clusters, devicesNamed, fold, forAnotherProject, formatNote, isForPage, mentionsPage, openingCue, parseNotes, queryUrl, readings, summarize, toRead,
+  windowOf, zonedParts, zonedToUtcMs,
 } from '../tools/lib/notes-telemetry.mjs';
 
 test('a clip is read every way its recognisers heard it', () => {
@@ -46,13 +47,59 @@ test('a note for the page is known by its opening words', () => {
   ]) assert.ok(!isForPage(t), t);
 });
 
-test('a clip that speaks of the page further in is noticed, and one that does not is left alone', () => {
+test('"feedback" is enough: his openings of 2 to 12 Dec, however the names were heard', () => {
+  // His word of Sat 12 Dec 2026: "The automatic speech recognition got feedback right, but the other ones didn't quite
+  // get it right. The feedback is sufficient." These are openings of his notes for the page, as the reader gave them.
   for (const t of [
     'Another feedback, right now there is inertia when I use my finger, and the jets stop',
+    'Feedback for [Penchell|Pennsylvania Milton:|∅] I\'m looking at the star 642, and there\'s obvious skips',
+    'Feedback on star 432. Just zoomed in on iPad and things are looking sluggish',
+    'Feedback on the folding. for the [two|2-2|2.2] star, I can see the, oval is not 100% rounded.',
+    'Here\'s some feedback for the [fe-|fence,|∅] for the, for the web app [Fe-Fenchel|∅|Fenchel] Nielsen.',
+    'In the back for orbital on the FF surface is kind of weird looking',
+    '[All|Alright,|∅] feedback for Orbi Flow. I am skipping scrolling [faster|532|530] at full speed',
+    'Feedback. Feedback to Orbi Flow. The pebbles pattern for the [two|2-2|2.2] looks kind of weird.',
+    '[Michelle|Jon Nilsen,|I\'m Joel] Nielsen. I\'m looking at four star two, and it\'s registering a lot of skips',
+    'Provincial Nielsen, I think the color symmetry in Star 238C was implemented incorrectly.',
+    'I\'m looking at, I\'m looking at 642, This is feedback for [Fenchill Nielsen,|Fenchil|∅] and I\'m scrolling it',
+    'Feedback for gyroscope, but the [Fenchel-Nielsen|Fenchil|Fenshaw] Nielsen is rejecting my freeze groups',
+  ]) assert.ok(isForPage(t), t);
+  for (const t of [
+    'Feedback for gyroscope: remind me to water the plants.',                     // another project, named after the cue
+    'Feedback to spacesheep: the share button is hidden on the phone.',
+    'Request for gyroscope. Book a table for two on Friday.',                     // "request" is his assistant's cue
+    'Request for gyroscope, next, add the dentist to my calendar.',
+    'Remember to send feedback for the meeting.',                                 // "feedback", but not opening it
+  ]) assert.ok(!isForPage(t), t);
+});
+
+test('the opening cue is found after filler words only', () => {
+  assert.equal(openingCue('Okay, here\'s some feedback for Orbiflow. The jets'), 'for Orbiflow. The jets');
+  assert.equal(openingCue('In the back for orbital on the FF surface'), 'for orbital on the FF surface');
+  assert.equal(openingCue('User interface feedback to Fenchil Nielsen.'), 'to Fenchil Nielsen.');
+  assert.equal(openingCue('Feedback.'), '');
+  assert.equal(openingCue('Remember to send feedback for the meeting.'), null);
+  assert.equal(openingCue('I\'ll be back for dinner'), null);
+  assert.ok(forAnotherProject('Feedback for the gyroscope report.'));
+  assert.ok(forAnotherProject('A request for gyroscope correction.'));
+  assert.ok(!forAnotherProject('Feedback for Orbiflow. The jets'));
+});
+
+test('a clip that speaks of the page further in, or follows a note, is listed to be read', () => {
+  for (const t of [
     'Oh yes, when I press play on the Poincaré disc the circles disappear',
     'The Voronoi on 442 jumps to stripes',
+    'I\'m looking at Star X symmetry right now and under zoom it alternates between blurry and sharp',
   ]) { assert.ok(!isForPage(t), t); assert.ok(mentionsPage(t), t); }
   for (const t of ['Requests for coffee: two, please.', 'I should call the dentist tomorrow.']) assert.ok(!mentionsPage(t), t);
+  const day = parseNotes([
+    '13:24 [Michelle|Jon Nilsen,|I\'m Joel] Nielsen. I\'m looking at four star two',
+    '13:27 And two to X and it\'s quite blurry right now. Surely that can be improved',   // follows the note: read it
+    '13:29 Request for gyroscope. Book a table for two.',                             // another project: never
+    '13:50 I should call the dentist tomorrow.',                                      // too late, and not the page's
+    '13:51 The Voronoi on 442 jumps to stripes',                                      // speaks of the page
+  ].join('\n'), { date: '2026-12-08' });
+  assert.deepEqual(toRead(day), [1, 4]);
 });
 
 test('the reader\'s three forms are read as notes', () => {

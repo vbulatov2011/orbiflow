@@ -39,31 +39,73 @@ export function readings(text) {
 
 // What he calls the page, as speech recognition writes it. "Orbiflow" comes out as OrbiFlow, Orbi flow, Zorbi Flow,
 // and also as OrbiFold and Orbifold, which is a word he uses for other things too. Until Fri 11 Dec 2026 the page
-// was Fenchel–Nielsen, whose first word comes out a dozen ways and whose second is steadier (Nielsen, Nilsen,
-// Nilsson, Neilson, Nelson).
-const HEAD_WORDS = 12;
+// was Fenchel–Nielsen, whose first word comes out a dozen ways (Fenchil, Finchel, Penchell, Provincial, Financial)
+// and whose second is steadier (Nielsen, Nilsen, Nilsson, Neilson; Nelson, which is also a man's name).
+//
+// His word of Sat 12 Dec 2026: "I've been using syntax feedback. 'feedback for fenchel nielsen' or 'feedback for
+// orbiflow'. The automatic speech recognition got feedback right, but the other ones didn't quite get it right. The
+// feedback is sufficient." Measured that day over his 881 clips of 20 Nov to 12 Dec: "feedback" opens 460 of the 542
+// notes the making-of counted for the page, and it opens no clip of another page but those that name another
+// project after it ("Feedback for gyroscope"). "Request for gyroscope" is how he asks his assistant for anything, so
+// "request" alone is not the page's: it counts beside the page's name. Where the recognisers lost "feedback" too, one
+// of them usually heard it ([Feedback|Field|Finn] for …), or the name survives ("Provincial Nielsen. I'm looking …"),
+// or it was heard as "in the back for" (Fri 11 Dec 22:59, "In the back for orbital on the FF surface").
+const HEAD_WORDS = 16;
+const NAME_FIRST_WORDS = 6;
 const CUE = /\b(?:requests?|feedback|feed\s+back)\b/i;
 const NAME_SURE = /\b(?:z?orb[iy]?[\s-]*flow|orbit[\s-]*flow|or\s+be\s+flow)\b/i;
 const NAME_NIELSEN = /\b(?:n[ie]{1,2}l+s+[eo]n|nelson)\b/i;
+const NAME_NIELSEN_STRICT = /\bn(?:i|ie|ei)l+s+[eo]n\b/i;   // not Nelson
 const NAME_FOLD = /\borb[iy]?[\s-]*fold\b/i;
+// The words he may say before "feedback" ("Okay, here's some feedback", "Another feedback", "UI feedback for …").
+const FILLER = new Set(('okay ok alright all right oh so um uh yeah yes and also another one more some here\'s here is '
+  + 'this is it\'s my your our ui user interface a an the in good right well hey hmm now then actually quick small little '
+  + 'big bigger major minor new design visual performance').split(' '));
+const CUE_OPENING = /^(?:feed[\s-]*(?:the\s+)?back|feedback|feeding\s+back|in\s+the\s+back(?=[\s,.:;-]+(?:for|to|on)\b))(?![a-z])[\s,.:;!-]*/i;
+// What follows the cue, when it names another of his projects: that project's note, not the page's.
+const OTHER_PROJECT = /^(?:(?:for|to|on|of|from|a|about)\s+)?(?:the\s+)?(?:gyroscope|gyro|grs|generoscope|spacesheep|space\s*sheep|spaceship|sheep\s*it|esperanto|ai\s*foundry|sym\s*hub)(?![a-z])/i;
+
+/** The words after "feedback" when it opens the reading (after nothing but filler words), or null. */
+export function openingCue(reading) {
+  const words = String(reading || '').replace(/^(?:\[[^\]|]*\]\s*)+/, '').trim().split(/\s+/);
+  for (let i = 0; i <= Math.min(4, words.length - 1); i++) {
+    const rest = words.slice(i).join(' ');
+    const m = CUE_OPENING.exec(rest);
+    if (m) return rest.slice(m[0].length);
+    const w = words[i].toLowerCase().replace(/[^a-z']/g, '');
+    if (!FILLER.has(w)) return null;
+  }
+  return null;
+}
 
 /**
- * Does a clip open as a note for this page? From Fri 11 Dec 2026 his notes for it begin "requests for Orbiflow";
- * that afternoon they began "feedback for Orbiflow", and before it "feedback for Fenchel–Nielsen", and he does not
- * always say the opening the same way ("Oh, feedback on Orbiflow", "Another request for Orbiflow"). So: a clip
- * counts when its first dozen words, in any reading, name Orbiflow; or say "request" or "feedback" beside a name
- * that could be something else (an orbifold, a Nielsen). A clip that only mentions an orbifold is not one.
- * It errs toward taking a clip: read what it takes before you act on it or copy it anywhere.
+ * Does a clip open as a note for this page? He opens one with "feedback": "Feedback for Orbiflow" (and on Fri 11 Dec
+ * "requests for Orbiflow"), until that day "Feedback for Fenchel–Nielsen", in a dozen ways ("Oh, feedback on
+ * Orbiflow", "Another feedback", "UI feedback for …"). So a clip counts when, in any reading:
+ *   - "feedback" opens it (after nothing but words like "okay", "another", "here's some"), unless another project of
+ *     his is named right after it ("Feedback for gyroscope"; then only if the page is named in it too);
+ *   - or its first sixteen words name Orbiflow;
+ *   - or its first six name a Nielsen, the second word of the old name, which outlives the garbling of the first;
+ *   - or "request" or "feedback" stands in its first sixteen words beside a name that could be the page's (an
+ *     orbifold, a Nielsen).
+ * A clip that only mentions an orbifold is not one. It errs toward taking a clip: read what it takes before you act on
+ * it or copy it anywhere; a note addressed to another project by name is that project's unless it is plainly the
+ * page's (the stamps of clips that speak of the page further in are printed by the command, to be read).
  */
 export function isForPage(text) {
   return readings(text).some((r) => {
-    const head = r.replace(/^(?:\[[^\]|]*\]\s*)+/, '').split(/\s+/).slice(0, HEAD_WORDS).join(' ');
+    const s = r.replace(/^(?:\[[^\]|]*\]\s*)+/, '');
+    const words = s.split(/\s+/);
+    const head = words.slice(0, HEAD_WORDS).join(' ');
     if (NAME_SURE.test(head)) return true;
+    const after = openingCue(s);
+    if (after !== null) return !OTHER_PROJECT.test(after) || NAME_NIELSEN.test(head) || NAME_FOLD.test(head);
+    if (NAME_NIELSEN_STRICT.test(words.slice(0, NAME_FIRST_WORDS).join(' '))) return true;
     return CUE.test(head) && (NAME_NIELSEN.test(head) || NAME_FOLD.test(head));
   });
 }
 
-const WORDS_OF_THE_PAGE = /\b(?:z?orb[iy]?[\s-]*(?:flow|fold)s?|fenchel|n[ie]{1,2}l+s+[eo]n|voronoi|jets|poincar[eé]|half[\s-]plane|kagome|geodesics?|ripples|unfold(?:ing)?|zip it up|pairs? of pants|commas visuali[sz]ation)(?![a-z])/i;
+const WORDS_OF_THE_PAGE = /\b(?:z?orb[iy]?[\s-]*(?:flow|fold)s?|fenchel|n[ie]{1,2}l+s+[eo]n|voronoi|jets|poincar[eé]|half[\s-]plane|kagome|geodesics?|ripples|unfold(?:ing)?|zip it up|pairs? of pants|commas visuali[sz]ation|generators?|time (?:plus|\+|and) colou?r|pebbles|clocks|scrolls|chain ?mail|star (?:\d|one|two|three|four|five|six|seven|eight|infinity|x|dot))(?![a-z])/i;
 
 /**
  * Does a clip speak of the page at all, anywhere in it? He does not always open a note with its name. The command
@@ -72,6 +114,39 @@ const WORDS_OF_THE_PAGE = /\b(?:z?orb[iy]?[\s-]*(?:flow|fold)s?|fenchel|n[ie]{1,
  */
 export function mentionsPage(text) {
   return readings(text).some((r) => WORDS_OF_THE_PAGE.test(r));
+}
+
+/** Is the clip addressed to another project of his by name ("Request for gyroscope", "Feedback for spacesheep")? */
+export function forAnotherProject(text) {
+  return readings(text).some((r) => {
+    const s = r.replace(/^(?:\[[^\]|]*\]\s*)+/, '');
+    const after = openingCue(s);
+    if (after !== null) return OTHER_PROJECT.test(after);
+    const m = /^(?:[\s,.:;!-]*[a-z']+[\s,.:;!-]+){0,3}?requests?\b[\s,.:;!-]*/i.exec(s);
+    return Boolean(m && OTHER_PROJECT.test(s.slice(m[0].length)));
+  });
+}
+
+export const FOLLOW_SEC = 300;
+const atSec = (n) => Date.UTC(n.y, n.mo - 1, n.d, n.h, n.mi, n.s ?? 0) / 1000;
+
+/**
+ * The clips that do not open as a note for the page but may belong to one: those that speak of the page further in,
+ * and those spoken within five minutes after a note for it (he often goes on in the next clip with no opening: "And
+ * two to X and it's quite blurry right now"), unless they are addressed to another project. Of the 542 notes the
+ * making-of counted for the page by Fri 11 Dec, the rule above takes 517; 14 of the rest speak of the page, and most
+ * of the other 11 follow a note within minutes. Give it the parsed clips in time order; it returns their indices.
+ */
+export function toRead(parsed, { followSec = FOLLOW_SEC } = {}) {
+  const out = [];
+  let lastNote = -Infinity;
+  parsed.forEach((n, i) => {
+    const t = atSec(n);
+    if (isForPage(n.text)) { lastNote = t; return; }
+    if (forAnotherProject(n.text)) return;
+    if (mentionsPage(n.text) || (t - lastNote >= 0 && t - lastNote <= followSec)) out.push(i);
+  });
+  return out;
 }
 
 /**
