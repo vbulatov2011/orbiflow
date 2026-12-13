@@ -696,14 +696,20 @@ const SPHERE_STEREO_PROJ_GLSL = `
     float r2 = dot(uv, uv);
     pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);`;
 
+const SPHERE_PEIRCE_PROJ_GLSL = `
+    vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+    pScreen = peirceToS2Fast(baseZ - uPeircePan, uPeirceLut, uUsePeirceLut);`;
+
 const SPHERE_TENT_SCREEN_SETUP_GLSL = `  vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   vec3 ground = uDark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973);
   float rimCov = 1.0, rimSoft = 1.0, specMask = 1.0, globeShade = 1.0;`;
 
 const SPHERE_CHART_SCREEN_GLSL = `  if (uSphereChart == 0) {
 ` + SPHERE_GLOBE_SETUP_GLSL + `
-  } else {
+  } else if (uSphereChart == 1) {
 ` + SPHERE_STEREO_PROJ_GLSL + `
+  } else {
+` + SPHERE_PEIRCE_PROJ_GLSL + `
   }`;
 
 const SPHERE_DISPLAY_BASE_UNIFORMS = `uniform samplerCube uDyeCube;
@@ -731,6 +737,7 @@ uniform float uTurn;
 uniform float uDyeFaceRes;
 uniform int uFilter;
 uniform float uSimTime;
+uniform float uNoJit;
 out vec4 o;
 ${PEIRCE_GLSL}
 ${PEIRCE_LUT_GLSL}
@@ -777,15 +784,19 @@ float spherePpt(vec3 pWorld) {
 ${SPHERE_SHADE_GLSL}
 void main() {
 ${SPHERE_TENT_SCREEN_SETUP_GLSL}
-  int taps = uOpen > 0.0 ? min(uTaps, 16) : 0;
-  float ph = taps > 1 ? tapPhase() : 0.0;
+  int taps = uOpen > 0.0 ? min(uTaps, 64) : 0;
+  float ph = taps > 1 ? (uNoJit > 0.5 ? 0.5 : tapPhase()) : 0.0;
   float tentT = uOpen > 1.25 ? 0.5 * uOpen : uOpen;
   vec4 dye = vec4(0.0);
   vec3 light = vec3(0.0);
   bool lit = taps > 1 && uLinearLight > 0.5;
   if (uSphereChart <= 1) {
     vec3 pScreen;
-${SPHERE_CHART_SCREEN_GLSL}
+  if (uSphereChart == 0) {
+` + SPHERE_GLOBE_SETUP_GLSL + `
+  } else {
+` + SPHERE_STEREO_PROJ_GLSL + `
+  }
     vec3 pWorld = normalize(uPicToDom * pScreen);
     if (taps > 1) {
       vec3 pBefore = normalize(uPicToDomPrev * pScreen);
@@ -796,7 +807,7 @@ ${SPHERE_CHART_SCREEN_GLSL}
       vec3 groundS = ground * globeShade;
       // (the even average along the step: u from 0, this frame's view, to 1, the view before; one moment in each
       //  of the taps' equal parts, placed in its part by the pixel's own phase. It was a tent over [-0.5, 1.5].)
-      for (int j = 0; j < 16; j++) {
+      for (int j = 0; j < 64; j++) {
         if (j >= taps) break;
         float u = (float(j) + ph) * invT;
         float ang = th * (u * tentT);
@@ -815,7 +826,7 @@ ${SPHERE_CHART_SCREEN_GLSL}
     vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
     if (taps > 1) {
       float wSum = 0.0, invT = 1.0 / float(taps);
-      for (int j = 0; j < 16; j++) {
+      for (int j = 0; j < 64; j++) {
         if (j >= taps) break;
         float f = (float(j) + ph) * invT * tentT;
         vec3 pSc = peirceToS2Fast(baseZ - mix(uPeircePan, uPeircePanPrev, f), uPeirceLut, uUsePeirceLut);
@@ -888,10 +899,15 @@ void main() {
 
 export const TENT_PASS2_FS = GLSL_HDR + SPHERE_DISPLAY_BASE_UNIFORMS + `
 uniform sampler2D uTmp;
+uniform sampler2D uPeirceLut;
+uniform int uUsePeirceLut;
+uniform vec2 uPeircePan;
 uniform mat3 uStartRot;
 uniform mat3 uStepRot;
 uniform float uInvSpan;
 out vec4 o;
+${PEIRCE_GLSL}
+${PEIRCE_LUT_GLSL}
 ${SPHERE_SHADE_GLSL}
 void main() {
 ${SPHERE_TENT_SCREEN_SETUP_GLSL}

@@ -474,7 +474,7 @@ export function createFluidSphereZoomGL(
 
   const { st, methods } = createZoomState({ simRes: SIM_RES, dyeRes: DYE_RES, minDwellS: MIN_DWELL_S, detailTau: DETAIL_TAU, activeCutoff: 0.005 });
   let lastEffBlend = 0, curHalfR = 0, curB = I3.slice(), curGroupCount = 1, parentVelRes = 0;
-  let suppressedByMotion = false, needsResync = false;
+  let suppressedByMotion = false, needsResync = false, sphereShutFade = 1;
   let oneScaleVelFresh = false, lastParentVelTex = null;
   let multiscale = true;
   const ANCHOR_RATE = 2.6;
@@ -546,7 +546,7 @@ export function createFluidSphereZoomGL(
   }
 
   function resetSphereState(clearValid) {
-    st.active = false; st.blendAlpha = 0; lastEffBlend = 0;
+    st.active = false; st.blendAlpha = 0; lastEffBlend = 0; sphereShutFade = 1;
     suppressedByMotion = false; needsResync = false; oneScaleVelFresh = false;
     st.targetBlend = 0; st.detailTimer = 0;
     if (clearValid) { st.valid = false; st.stateAge = MIN_DWELL_S; }
@@ -554,7 +554,7 @@ export function createFluidSphereZoomGL(
   }
 
   const baseMethods = methods(rt, () => {
-    lastEffBlend = 0; curHalfR = 0; curB = I3.slice();
+    lastEffBlend = 0; curHalfR = 0; curB = I3.slice(); sphereShutFade = 1;
     suppressedByMotion = false; needsResync = false; oneScaleVelFresh = false; lastParentVelTex = null;
   });
   return {
@@ -562,6 +562,8 @@ export function createFluidSphereZoomGL(
     pressureIters: PRESSURE_ITERS,
     isSplatReady: () => !!(splatVelP && splatDyeP),
     isSuppressed: () => suppressedByMotion,
+    shutFade: () => sphereShutFade,
+    isShutFaded: () => sphereShutFade <= 0.01,
     setTuning(t = null) {
       baseMethods.setTuning(t);
       if (t) { if (typeof t.multiscale === 'boolean') multiscale = t.multiscale; }
@@ -669,6 +671,7 @@ export function createFluidSphereZoomGL(
       if (gate !== 'active') {
         if (gate === 'inactive') {
           lastEffBlend = 0;
+          sphereShutFade = 1;
           suppressedByMotion = false;
           needsResync = false;
         }
@@ -688,7 +691,7 @@ export function createFluidSphereZoomGL(
       const needReproject = coldInit || octaveChanged || needsResync || poleDrifted;
 
       if (coldInit) {
-        st.blendAlpha = 0; lastEffBlend = 0; st.detailTimer = 0; st.stateAge = 0;
+        st.blendAlpha = 0; lastEffBlend = 0; sphereShutFade = 1; st.detailTimer = 0; st.stateAge = 0;
         suppressedByMotion = false; needsResync = false; oneScaleVelFresh = false;
       } else {
         if (!wasActive || st.targetBlend <= 0.5) st.stateAge = 0;
@@ -811,25 +814,37 @@ export function createFluidSphereZoomGL(
     composite({
       targetFbo = null, wPx, hPx, W, H, cx, cy, Rpx, curDpr = 1, chart = 'globe', zoom = 1,
       dark = false, picToDom = null, simTime = 0, filter = 0, open = 0,
-      motionAlpha = -1, nTaps = -1, activePlay = false, dyeOnly = false,
+      motionAlpha = -1, nTaps = -1, activePlay = false, travelPx = 0, dyeOnly = false,
     } = {}) {
       if (!rt.isReady() || !st.active || !st.valid || !(curHalfR > 0) || !(st.blendAlpha > 0.002)) { lastEffBlend = 0; return false; }
-      let motionFade = 1;
-      if (motionAlpha >= 0 || nTaps >= 0) {
+      let targetShutFade = 1;
+      const travelOver = (nTaps > 1 && travelPx > 2.5) ? Math.min(1, (travelPx - 2.5) / 4.5) : 0;
+      if (motionAlpha >= 0 || nTaps >= 0 || travelPx > 0) {
         if (activePlay) {
-          if (motionAlpha > 0.78) motionFade = Math.max(0, 1 - Math.min(1, (motionAlpha - 0.78) / 0.22));
-        } else if (nTaps >= 6 || motionAlpha > 0.45) {
+          const mOver = motionAlpha > 0.78 ? Math.min(1, (motionAlpha - 0.78) / 0.22) : 0;
+          targetShutFade = Math.max(0, 1 - Math.min(1, Math.max(mOver, travelOver)));
+        } else if (nTaps >= 6 || motionAlpha > 0.45 || travelOver > 0) {
           const tapOver = nTaps >= 6 ? Math.max(0, (nTaps - 5) / 3) : 0;
-          const mOver = Math.max(tapOver, Math.max(0, motionAlpha - 0.45) / 0.40);
-          motionFade = Math.max(0, 1 - Math.min(1, mOver));
+          const mOver = motionAlpha > 0.45 ? Math.max(0, (motionAlpha - 0.45) / 0.40) : 0;
+          targetShutFade = Math.max(0, 1 - Math.min(1, Math.max(tapOver, mOver, travelOver)));
         }
       } else if (open > 1.35) {
-        motionFade = Math.max(0, 1 - Math.min(1, (open - 1.35) / 0.45));
+        targetShutFade = Math.max(0, 1 - Math.min(1, (open - 1.35) / 0.45));
       }
-      const effWeight = st.blendAlpha * motionFade;
+      if (!activePlay && (nTaps >= 8 || motionAlpha >= 0.85)) {
+        sphereShutFade = targetShutFade;
+      } else if (!Number.isFinite(sphereShutFade)) {
+        sphereShutFade = targetShutFade;
+      } else if (targetShutFade >= 0.999 && sphereShutFade >= 0.90) {
+        sphereShutFade = 1.0;
+      } else {
+        const kFade = targetShutFade > sphereShutFade ? 0.60 : 0.25;
+        sphereShutFade += (targetShutFade - sphereShutFade) * kFade;
+      }
+      const effWeight = st.blendAlpha * sphereShutFade;
       if (effWeight <= 0.002) {
         lastEffBlend = 0;
-        if (!activePlay && motionFade <= 0.01) suppressedByMotion = true;
+        if (!activePlay && sphereShutFade <= 0.01) suppressedByMotion = true;
         return false;
       }
       suppressedByMotion = false;

@@ -255,6 +255,23 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     return simMrtW === 6 ? 3 : simMrtW;
   }
 
+  const fmtKeyOf = (fmt) => `${fmt.internal}|${fmt.format}|${fmt.type}`;
+
+  function ensureSingleFaceFbos(cube) {
+    if (cube.fbos) return cube.fbos;
+    const fbos = new Array(6);
+    for (let face = 0; face < 6; face++) {
+      const target = gl.TEXTURE_CUBE_MAP_POSITIVE_X + face;
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, target, cube.tex, 0);
+      fbos[face] = fbo;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    cube.fbos = fbos;
+    return fbos;
+  }
+
   function createCubeFbo(res, fmt, alsoMrt3 = false) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
@@ -269,16 +286,19 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     for (let face = 0; face < 6; face++) {
       gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, fmt.internal, res, res, 0, fmt.format, fmt.type, null);
     }
-    const fbos = new Array(6);
     gl.clearColor(0, 0, 0, 0);
     gl.viewport(0, 0, res, res);
-    for (let face = 0; face < 6; face++) {
-      const target = gl.TEXTURE_CUBE_MAP_POSITIVE_X + face;
-      const fbo = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, target, tex, 0);
-      if (hwMrtWidth === 1) gl.clear(gl.COLOR_BUFFER_BIT);
-      fbos[face] = fbo;
+    let fbos = null;
+    if (hwMrtWidth === 1) {
+      fbos = new Array(6);
+      for (let face = 0; face < 6; face++) {
+        const target = gl.TEXTURE_CUBE_MAP_POSITIVE_X + face;
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, target, tex, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        fbos[face] = fbo;
+      }
     }
     const buildCubeMrtFbos = (width, clear) => {
       const passes = 6 / width;
@@ -308,6 +328,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       mrtFbos,
       mrt3Fbos,
       res,
+      fmtKey: fmtKeyOf(fmt),
       attach(unit) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
@@ -369,12 +390,48 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       mrtFbos,
       bakeMrtW,
       res,
+      fmtKey: fmtKeyOf(fmt),
       attach(unit) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
         return unit;
       },
     };
+  }
+
+  const face2DPool = new Map();
+  function acquireFace2DFbos(res, fmt) {
+    const key = `${res}|${fmtKeyOf(fmt)}`;
+    let faces = face2DPool.get(key);
+    if (!faces) {
+      faces = createFace2DFbos(res, fmt);
+      face2DPool.set(key, faces);
+    }
+    return faces;
+  }
+
+  const faceArrayPool = new Map();
+  let faceArrayPoolCount = 0;
+  function acquireFaceArrayFbo(res, fmt, bakeMrtW = hwMrtWidth) {
+    const key = `${res}|${fmtKeyOf(fmt)}|${bakeMrtW}`;
+    const bucket = faceArrayPool.get(key);
+    if (bucket && bucket.length > 0) {
+      faceArrayPoolCount--;
+      return bucket.pop();
+    }
+    return createFaceArrayFbo(res, fmt, bakeMrtW);
+  }
+  function releaseFaceArrayFbo(arr) {
+    if (!arr) return;
+    if (faceArrayPoolCount >= 6) {
+      deleteFaceArrayFbo(arr);
+      return;
+    }
+    const key = `${arr.res}|${arr.fmtKey || ''}|${arr.bakeMrtW}`;
+    let bucket = faceArrayPool.get(key);
+    if (!bucket) { bucket = []; faceArrayPool.set(key, bucket); }
+    bucket.push(arr);
+    faceArrayPoolCount++;
   }
 
   const formatName = rgba16f ? (r16f ? 'R16F/RGBA16F' : 'RGBA16F') : 'RGBA8';
@@ -392,38 +449,84 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   const dyeProgSets = { 1: null, 3: null, 6: null };
   const extraBakeFoldProgs = { 1: null, 3: null, 6: null };
   const extraBakeFoldDyeProgs = { 1: null, 3: null, 6: null };
+  const stagedCore = new Map();
   const faceFs = (spec, fs1, w) => (w === 1 ? fs1 : buildFaceShader(spec, w));
   const specsFor = (list, w) => list.map(([spec, fs1]) => [QUAD_VS, faceFs(spec, fs1, w)]);
   const simSpecsFor = (w) => specsFor(SIM_SPECS, w);
   const dyeSpecsFor = (w) => specsFor(DYE_SPECS, w);
+  function takeStagedCore(key, fallbackFn) {
+    const entry = stagedCore.get(key);
+    if (entry) {
+      stagedCore.delete(key);
+      const prog = linkStagedItem(entry.st);
+      entry.assign(prog);
+      return prog;
+    }
+    return fallbackFn();
+  }
   function getBakeFoldProg(w) {
     if (simProgSets[w] && simProgSets[w].bakeFoldP) return simProgSets[w].bakeFoldP;
-    return (extraBakeFoldProgs[w] ||= compileProgram(QUAD_VS, faceFs(BAKE_FOLD_SPEC, BAKE_FOLD_FS, w)));
+    if (extraBakeFoldProgs[w]) return extraBakeFoldProgs[w];
+    return takeStagedCore(`bakeSim:${w}`, () => (extraBakeFoldProgs[w] ||= compileProgram(QUAD_VS, faceFs(BAKE_FOLD_SPEC, BAKE_FOLD_FS, w))));
   }
   function getBakeFoldDyeProg(w) {
-    return (extraBakeFoldDyeProgs[w] ||= compileProgram(QUAD_VS, faceFs(BAKE_FOLD_DYE_SPEC, BAKE_FOLD_DYE_FS, w)));
+    if (extraBakeFoldDyeProgs[w]) return extraBakeFoldDyeProgs[w];
+    return takeStagedCore(`bakeDye:${w}`, () => (extraBakeFoldDyeProgs[w] ||= compileProgram(QUAD_VS, faceFs(BAKE_FOLD_DYE_SPEC, BAKE_FOLD_DYE_FS, w))));
   }
   function makeSimSetFromCompiled(w, progs) {
-    const set = {};
-    for (let i = 0; i < SIM_KEYS.length; i++) set[SIM_KEYS[i]] = progs[i];
+    const set = {
+      splatVelP: progs[1],
+      curlP: progs[3],
+      vorticityP: progs[4],
+      divP: progs[5],
+      pressureP: progs[6],
+      gradSubP: progs[7],
+      advectVelP: progs[8],
+    };
+    let _bakeFoldP = progs[0] || null;
+    let _syncVelP = progs[2] || null;
+    Object.defineProperties(set, {
+      bakeFoldP: {
+        enumerable: true,
+        get() {
+          if (_bakeFoldP) return _bakeFoldP;
+          return takeStagedCore(`simBake:${w}`, () => (_bakeFoldP = compileProgram(QUAD_VS, faceFs(BAKE_FOLD_SPEC, BAKE_FOLD_FS, w))));
+        },
+        set(v) { _bakeFoldP = v; },
+      },
+      syncVelP: {
+        enumerable: true,
+        get() {
+          if (_syncVelP) return _syncVelP;
+          return takeStagedCore(`syncVel:${w}`, () => (_syncVelP = compileProgram(QUAD_VS, faceFs(SYNC_VEL_SPEC, SYNC_VEL_FS, w))));
+        },
+        set(v) { _syncVelP = v; },
+      },
+    });
+    set._peek = () => [_bakeFoldP, set.splatVelP, _syncVelP, set.curlP, set.vorticityP, set.divP, set.pressureP, set.gradSubP, set.advectVelP].filter(Boolean);
     return (simProgSets[w] = set);
   }
   function makeDyeSetFromCompiled(w, progs) {
-    let _syncDyeP = null, _seepDyeP = null;
+    let _syncDyeP = null, _seepDyeP = null, _macCormackDyeP = progs[2] || null;
     const set = {
       splatDyeP: progs[0],
       advectDyeP: progs[1],
-      macCormackDyeP: progs[2],
+      get macCormackDyeP() {
+        if (_macCormackDyeP) return _macCormackDyeP;
+        return takeStagedCore(`macDye:${w}`, () => (_macCormackDyeP = compileProgram(QUAD_VS, faceFs(MACCORMACK_DYE_SPEC, MACCORMACK_DYE_FS, w))));
+      },
+      set macCormackDyeP(v) { _macCormackDyeP = v; },
       get syncDyeP() { return (_syncDyeP ||= compileProgram(QUAD_VS, faceFs(SYNC_DYE_SPEC, SYNC_DYE_FS, w))); },
       get seepDyeP() { return (_seepDyeP ||= compileProgram(QUAD_VS, faceFs(SEEP_DYE_SPEC, SEEP_DYE_FS, w))); },
-      _lazy() { return [_syncDyeP, _seepDyeP].filter(Boolean); },
+      _lazy() { return [_macCormackDyeP, _syncDyeP, _seepDyeP].filter(Boolean); },
     };
     return (dyeProgSets[w] = set);
   }
   const getSimProgs = (w) => simProgSets[w] || makeSimSetFromCompiled(w, compileProgramBatch(simSpecsFor(w)));
   const getDyeProgs = (w) => dyeProgSets[w] || makeDyeSetFromCompiled(w, compileProgramBatch(dyeSpecsFor(w)));
 
-  // Compile all active initial programs + display shader in ONE parallel batch (lazy-compiling syncDye/seepDye only if unfused).
+  // Compile all active initial programs + display shader in ONE parallel batch (lazy-compiling syncDye/seepDye only if unfused,
+  // and deferring LINK_STATUS on optional/domain-specific shaders via KHR_parallel_shader_compile).
   let displayP;
   {
     const initSimW = currentMrtWidth();
@@ -440,12 +543,26 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     if (needExtraSimBake) {
       batchSpecs.push([QUAD_VS, bakeSimW === 1 ? BAKE_FOLD_FS : buildFaceShader(BAKE_FOLD_SPEC, bakeSimW)]);
     }
-    const compiled = compileProgramBatch(batchSpecs);
-    makeSimSetFromCompiled(initSimW, compiled.slice(0, 9));
-    makeDyeSetFromCompiled(initDyeW, compiled.slice(9, 12));
-    displayP = compiled[12];
-    extraBakeFoldDyeProgs[bakeDyeW] = compiled[13];
-    if (needExtraSimBake) extraBakeFoldProgs[bakeSimW] = compiled[14];
+    if (hasParallelCompile) {
+      const staged = stageProgramBatch(batchSpecs);
+      const simSet = makeSimSetFromCompiled(initSimW, [null, linkStagedItem(staged[1]), null, linkStagedItem(staged[3]), linkStagedItem(staged[4]), linkStagedItem(staged[5]), linkStagedItem(staged[6]), linkStagedItem(staged[7]), linkStagedItem(staged[8])]);
+      const dyeSet = makeDyeSetFromCompiled(initDyeW, [linkStagedItem(staged[9]), linkStagedItem(staged[10]), null]);
+      displayP = linkStagedItem(staged[12]);
+      stagedCore.set(`simBake:${initSimW}`, { st: staged[0], assign: (p) => { simSet.bakeFoldP = p; } });
+      stagedCore.set(`syncVel:${initSimW}`, { st: staged[2], assign: (p) => { simSet.syncVelP = p; } });
+      stagedCore.set(`macDye:${initDyeW}`, { st: staged[11], assign: (p) => { dyeSet.macCormackDyeP = p; } });
+      stagedCore.set(`bakeDye:${bakeDyeW}`, { st: staged[13], assign: (p) => { extraBakeFoldDyeProgs[bakeDyeW] = p; } });
+      if (needExtraSimBake) {
+        stagedCore.set(`bakeSim:${bakeSimW}`, { st: staged[14], assign: (p) => { extraBakeFoldProgs[bakeSimW] = p; } });
+      }
+    } else {
+      const compiled = compileProgramBatch(batchSpecs);
+      makeSimSetFromCompiled(initSimW, compiled.slice(0, 9));
+      makeDyeSetFromCompiled(initDyeW, compiled.slice(9, 12));
+      displayP = compiled[12];
+      extraBakeFoldDyeProgs[bakeDyeW] = compiled[13];
+      if (needExtraSimBake) extraBakeFoldProgs[bakeSimW] = compiled[14];
+    }
   }
 
   const ownedVao = emptyVao || gl.createVertexArray();
@@ -457,14 +574,14 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     peirceLut = createPeirceLut(gl, ownedVao);
     return peirceLut;
   }
-  let velCube = createDoubleCubeFbo(SIM_RES, vecFmt);
+  let velCube = null;
   let dyeCube = createDoubleCubeFbo(DYE_RES, vecFmt, true);
   let dyeTmpCube = createCubeFbo(DYE_RES, vecFmt, true);
   const dyePool = new Map();
   dyePool.set(DYE_RES, { dyeCube, dyeTmpCube });
-  let pressureCube = createDoubleCubeFbo(SIM_RES, scalarFmt);
-  let divCube = createCubeFbo(SIM_RES, scalarNearestFmt);
-  let curlCube = createCubeFbo(SIM_RES, scalarFmt);
+  let pressureCube = null;
+  let divCube = null;
+  let curlCube = null;
 
   // ("Time + Color": the hand that draws the flow towards the film that has the assignment's law, fluid-hold-gl.js.
   // Made when a sphere's assignment first asks for it.)
@@ -473,7 +590,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
   function deleteCube(c) {
     if (!c) return;
-    for (let i = 0; i < 6; i++) gl.deleteFramebuffer(c.fbos[i]);
+    if (c.fbos) for (let i = 0; i < c.fbos.length; i++) if (c.fbos[i]) gl.deleteFramebuffer(c.fbos[i]);
     if (c.mrtFbos) for (let i = 0; i < c.mrtFbos.length; i++) gl.deleteFramebuffer(c.mrtFbos[i]);
     if (c.mrt3Fbos) for (let i = 0; i < c.mrt3Fbos.length; i++) gl.deleteFramebuffer(c.mrt3Fbos[i]);
     gl.deleteTexture(c.tex);
@@ -481,8 +598,26 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
   // Pool per-SIM_RES velocity/pressure/div/curl cubemaps so switching between high-order (*532, 160)
   // and low-order (2*2, 96) spherical orbifolds avoids GPU texture delete/reallocate stalls.
+  // Lazily populated on first setDomain/step so switching directly to G >= 4 (e.g. 222 -> 80) never wastes BASE_SIM_RES allocs.
   const simPool = new Map();
-  simPool.set(SIM_RES, { velCube, pressureCube, divCube, curlCube });
+
+  function ensureSimEntry(res = SIM_RES) {
+    let entry = simPool.get(res);
+    if (!entry) {
+      entry = {
+        velCube: createDoubleCubeFbo(res, vecFmt),
+        pressureCube: createDoubleCubeFbo(res, scalarFmt),
+        divCube: createCubeFbo(res, scalarNearestFmt),
+        curlCube: createCubeFbo(res, scalarFmt),
+      };
+      simPool.set(res, entry);
+    }
+    velCube = entry.velCube;
+    pressureCube = entry.pressureCube;
+    divCube = entry.divCube;
+    curlCube = entry.curlCube;
+    return entry;
+  }
 
   function deleteFaceList(faces) {
     if (!faces) return null;
@@ -491,28 +626,17 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   }
 
   function setSimRes(wantRes) {
-    if (wantRes === SIM_RES) return false;
+    const changed = wantRes !== SIM_RES;
     SIM_RES = wantRes;
-    let entry = simPool.get(SIM_RES);
-    if (!entry) {
-      entry = {
-        velCube: createDoubleCubeFbo(SIM_RES, vecFmt),
-        pressureCube: createDoubleCubeFbo(SIM_RES, scalarFmt),
-        divCube: createCubeFbo(SIM_RES, scalarNearestFmt),
-        curlCube: createCubeFbo(SIM_RES, scalarFmt),
-      };
-      simPool.set(SIM_RES, entry);
+    ensureSimEntry(SIM_RES);
+    if (changed) {
+      foldSimFaces = null;
+      foldSimArr = null;
+      bakedSingleKey = null;
+      bakedMrtKey = null;
+      lastFbo = null;
     }
-    velCube = entry.velCube;
-    pressureCube = entry.pressureCube;
-    divCube = entry.divCube;
-    curlCube = entry.curlCube;
-    foldSimFaces = deleteFaceList(foldSimFaces);
-    foldSimArr = null;
-    bakedSingleKey = null;
-    bakedMrtKey = null;
-    lastFbo = null;
-    return true;
+    return changed;
   }
 
   function setDyeRes(wantRes, preserve = true) {
@@ -529,7 +653,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     }
     dyeCube = entry.dyeCube;
     dyeTmpCube = entry.dyeTmpCube;
-    foldDyeFaces = deleteFaceList(foldDyeFaces);
+    foldDyeFaces = null;
     foldDyeArr = null;
     bakedSingleKey = null;
     bakedMrtKey = null;
@@ -592,12 +716,29 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   let tentPending = null;
   let tentFailed = false;
 
+  const tentFboPool = new Map();
+
   function ensureTentFbo(tmpSide) {
-    if (!tentTmpFbo || tentTmpFbo.res !== tmpSide) {
-      deleteFbo(gl, tentTmpFbo);
-      tentTmpFbo = createFbo(gl, tmpSide, tmpSide, vecFmt.internal, vecFmt.format, vecFmt.type, gl.LINEAR);
-      tentTmpFbo.res = tmpSide;
+    if (tentTmpFbo && tentTmpFbo.res === tmpSide) return tentTmpFbo;
+    const key = `${tmpSide}|${fmtKeyOf(vecFmt)}`;
+    let hit = tentFboPool.get(key);
+    if (!hit) {
+      hit = createFbo(gl, tmpSide, tmpSide, vecFmt.internal, vecFmt.format, vecFmt.type, gl.LINEAR);
+      hit.res = tmpSide;
+      tentFboPool.set(key, hit);
+      if (tentFboPool.size > 3) {
+        for (const [oldK, oldFbo] of tentFboPool) {
+          if (oldK === key) continue;
+          tentFboPool.delete(oldK);
+          deleteFbo(gl, oldFbo);
+          if (tentFboPool.size <= 3) break;
+        }
+      }
+    } else {
+      tentFboPool.delete(key);
+      tentFboPool.set(key, hit);
     }
+    tentTmpFbo = hit;
     return tentTmpFbo;
   }
 
@@ -619,6 +760,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   };
 
   function warmTentStep(budget = 1) {
+    if (hasParallelCompile && stagedCore.size > 0) {
+      for (const [k, entry] of stagedCore) {
+        if (!gl.getProgramParameter(entry.st.prog, parallelExt.COMPLETION_STATUS_KHR)) continue;
+        stagedCore.delete(k);
+        entry.assign(linkStagedItem(entry.st));
+      }
+    }
     if (tentPass1P && tentPass2P && tentTmpFbo) return true;
     if (tentFailed) return false;
     try {
@@ -690,12 +838,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       }
       return;
     }
+    const faceFbos = ensureSingleFaceFbos(cubeTarget);
     for (let face = 0; face < 6; face++) {
       gl.uniform1i(prog.u.uFace, face);
       if (foldSrc && prog.u.uFoldFace !== undefined && prog.u.uFoldFace !== null) {
         gl.uniform1i(prog.u.uFoldFace, foldSrc[face].attach(foldUnit));
       }
-      const fbo = cubeTarget.fbos[face];
+      const fbo = faceFbos[face];
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       lastFbo = fbo;
@@ -712,13 +861,15 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       }
       return;
     }
+    const faceFbos = ensureSingleFaceFbos(cube);
     for (let face = 0; face < 6; face++) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, cube.fbos[face]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, faceFbos[face]);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
   }
 
   function clearAll() {
+    ensureSimEntry(SIM_RES);
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.clearColor(0, 0, 0, 0);
@@ -743,11 +894,11 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   function ensureFoldResources(mrtW) {
     if (!groupTex) groupTex = createGroupTex();
     if (mrtW > 1) {
-      if (!foldSimArr) foldSimArr = createFaceArrayFbo(SIM_RES, foldSimFmt, foldSimArrMrtW);
-      if (!foldDyeArr) foldDyeArr = createFaceArrayFbo(DYE_RES, foldDyeFmt, foldDyeArrMrtW);
+      if (!foldSimArr) foldSimArr = acquireFaceArrayFbo(SIM_RES, foldSimFmt, foldSimArrMrtW);
+      if (!foldDyeArr) foldDyeArr = acquireFaceArrayFbo(DYE_RES, foldDyeFmt, foldDyeArrMrtW);
     } else {
-      if (!foldSimFaces) foldSimFaces = createFace2DFbos(SIM_RES, foldSimFmt);
-      if (!foldDyeFaces) foldDyeFaces = createFace2DFbos(DYE_RES, foldDyeFmt);
+      if (!foldSimFaces) foldSimFaces = acquireFace2DFbos(SIM_RES, foldSimFmt);
+      if (!foldDyeFaces) foldDyeFaces = acquireFace2DFbos(DYE_RES, foldDyeFmt);
     }
   }
 
@@ -793,14 +944,14 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         mrtFoldCache.delete(oldK);
         if (old) {
           if (old.foldSimArr && old.foldSimArr.res === SIM_RES) simArr = old.foldSimArr;
-          else deleteFaceArrayFbo(old.foldSimArr);
+          else releaseFaceArrayFbo(old.foldSimArr);
           if (old.foldDyeArr && old.foldDyeArr.res === DYE_RES) dyeArr = old.foldDyeArr;
-          else deleteFaceArrayFbo(old.foldDyeArr);
+          else releaseFaceArrayFbo(old.foldDyeArr);
           gTex = old.groupTex;
         }
       }
-      if (!simArr) simArr = createFaceArrayFbo(SIM_RES, foldSimFmt, foldSimArrMrtW);
-      if (!dyeArr) dyeArr = createFaceArrayFbo(DYE_RES, foldDyeFmt, foldDyeArrMrtW);
+      if (!simArr) simArr = acquireFaceArrayFbo(SIM_RES, foldSimFmt, foldSimArrMrtW);
+      if (!dyeArr) dyeArr = acquireFaceArrayFbo(DYE_RES, foldDyeFmt, foldDyeArrMrtW);
       if (!gTex) gTex = createGroupTex();
       foldSimArr = simArr;
       foldDyeArr = dyeArr;
@@ -1008,7 +1159,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     hwMrtWidth,
     mrtWidth: () => currentMrtWidth(),
     lastWrittenFbo: () => lastFbo,
-    velTex: () => (velCube && velCube.read ? velCube.read.tex : null),
+    velTex: () => (ensureSimEntry(SIM_RES).velCube.read.tex),
     dyeTex: () => (dyeCube && dyeCube.read ? dyeCube.read.tex : null),
     warmStep: warmTentStep,
     isTentReady: () => !!(tentPass1P && tentPass2P && tentTmpFbo),
@@ -1026,8 +1177,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const wantSimRes = !lowTier && G >= 24
         ? (isPhone ? 96 : (hiDesk ? 208 : (hiTabSim && G >= 60 ? 144 : 160)))
         : (!lowTier && G >= 4 ? (isPhone ? 80 : (hiDesk ? 160 : 128)) : BASE_SIM_RES);
-      if (wantSimRes !== SIM_RES) {
-        setSimRes(wantSimRes);
+      const firstSimInit = !velCube;
+      if (setSimRes(wantSimRes) && !firstSimInit) {
         preserve = false;
       }
       currentDomain = domain;
@@ -1086,6 +1237,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       holdRate = undefined,
     } = {}) {
       if (!currentDomain) return false;
+      ensureSimEntry(SIM_RES);
       const playOrPaint = !!(playing || painting);
       const surrogateOn = flag('fluid.motionSurrogate') !== false;
       const mAlpha = surrogateOn && !playOrPaint && Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
@@ -1118,11 +1270,15 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const fuse = useFuse !== undefined ? !!useFuse : flag('fluid.fusePasses') !== false;
       let iters = Number.isFinite(pressureIters) && pressureIters >= 1 ? Math.round(pressureIters) : PRESSURE_ITERS;
       if (surrogateActive && pressureIters === undefined) iters = Math.min(iters, 6);
+      if (isPhone && pressureIters === undefined && (tierNow >= 1 || gpuClassNow === 'mobile_low' || playOrPaint)) {
+        iters = Math.min(iters, tierNow >= 2 ? 5 : (tierNow >= 1 || gpuClassNow === 'mobile_low' ? 6 : 8));
+      }
       if ((gpuClassNow === 'tablet_high' || gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
         && tierNow >= 1 && pressureIters === undefined) {
         iters = Math.min(iters, tierNow >= 2 ? 6 : 8);
       }
-      const advMode = (dyeAdvect === 'semilag' || (DYE_RES >= 768 && !dyeAdvect) || (surrogateOn && !disableTier0Surrogate && mAlpha > 0.35 && !dyeAdvect)) ? 'semilag' : 'maccormack';
+      const phoneSemilag = isPhone && !dyeAdvect && (tierNow >= 1 || gpuClassNow === 'mobile_low' || mAlpha > 0.20 || SIM_RES >= 96 || playOrPaint);
+      const advMode = (dyeAdvect === 'semilag' || phoneSemilag || (DYE_RES >= 768 && !dyeAdvect) || (surrogateOn && !disableTier0Surrogate && mAlpha > 0.35 && !dyeAdvect)) ? 'semilag' : 'maccormack';
       const useFold = groupSize > 1 ? 1 : 0;
       const skipSyncVel = surrogateOn && !disableTier0Surrogate && mAlpha > 0.28;
 
@@ -1344,10 +1500,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         gl.viewport(0, 0, wPx, hPx);
         if (Gs.chartId === 0 && !outFbo) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       };
-      // 2-pass SO(3) shutter on Globe/Stereo: the even average of the dye along the step, from the view of the frame
-      // before to this one (30..90 moments)
+      // 2-pass SO(3) shutter on Globe/Stereo (and Peirce rotation when peircePan is stationary):
+      // the even average of the dye along the step, from the view of the frame before to this one (30..90 moments)
       lastBlurStats = null;
-      if (nTaps > 1 && open > 0 && before && before.view && (Gs.chartId === 0 || Gs.chartId === 1)) {
+      let travelPx = 0;
+      let peirceTravelPx = 0;
+      let peircePanDelta = 0;
+      if (nTaps > 1 && open > 0 && before && before.view) {
         const B = before.view;
         const Rrel = mul3(V, [B[0], B[3], B[6], B[1], B[4], B[7], B[2], B[5], B[8]]);
         const cosTh = Math.max(-1, Math.min(1, 0.5 * (Rrel[0] + Rrel[4] + Rrel[8] - 1)));
@@ -1355,9 +1514,18 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         const sLen = Math.hypot(sx, sy, sz);
         const th = Math.atan2(0.5 * sLen, cosTh);
         const spScale = Gs.chartId === 0 ? Rpx : Gs.S;
-        const travelPx = th * spScale * tentT;
-        const plan = chooseSphereFluidTentPlan(travelPx, isPhone || tier >= 1);
-        const rMax = Gs.chartId === 0 ? 1.35 : 2.0;
+        travelPx = th * spScale * tentT;
+        if (Gs.chartId === 2) {
+          const bp = before.peircePan || [Gs.ox, Gs.oy];
+          let dux = bp[0] - Gs.ox, duy = bp[1] - Gs.oy;
+          if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
+          if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+          peircePanDelta = Math.hypot(dux, duy) * Gs.S * tentT;
+          peirceTravelPx = travelPx + peircePanDelta;
+        }
+        const canTentChart = Gs.chartId === 0 || Gs.chartId === 1 || (Gs.chartId === 2 && peircePanDelta < 0.25);
+        const plan = canTentChart ? chooseSphereFluidTentPlan(travelPx, isPhone || tier >= 1) : null;
+        const rMax = Gs.chartId === 0 ? 1.35 : (Gs.chartId === 2 ? 2.5 : 2.0);
         const tmpSide = isPhone ? 512 : 1024;
         if (plan && sLen > 1e-6 && ensureTentResources(tmpSide)) {
           const ux = sx / sLen, uy = sy / sLen, uz = sz / sLen;
@@ -1390,6 +1558,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           bindSphereDisplayBase(tentPass2P.u, tentPass2P.prog);
           gl.uniform1i(tentPass2P.u.uTmp, tentTmpFbo.attach(0));
           gl.uniform1i(tentPass2P.u.uDyeCube, dyeCube.read.attach(1));
+          if (tentPass2P.u.uPeirceLut != null) {
+            gl.activeTexture(gl.TEXTURE2);
+            gl.bindTexture(gl.TEXTURE_2D, lut ? lut.tex : null);
+            gl.uniform1i(tentPass2P.u.uPeirceLut, 2);
+          }
+          if (tentPass2P.u.uUsePeirceLut != null) gl.uniform1i(tentPass2P.u.uUsePeirceLut, lut ? lut.useLut() : 0);
+          if (tentPass2P.u.uPeircePan != null) gl.uniform2f(tentPass2P.u.uPeircePan, Gs.ox, Gs.oy);
           gl.uniformMatrix3fv(tentPass2P.u.uStartRot, false, toColMajor3(expSO3(ux, uy, uz, 0.5 * dt2 * th), mat3Scratch));
           gl.uniformMatrix3fv(tentPass2P.u.uStepRot, false, toColMajor3(expSO3(ux, uy, uz, dt2 * th), mat3Scratch));
           gl.uniform1i(tentPass2P.u.uTaps, plan.n2);
@@ -1397,6 +1572,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           gl.drawArrays(gl.TRIANGLES, 0, Gs.chartId === 0 ? 30 : 3);
           countPass();
           gl.bindVertexArray(null);
+          gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null);
           gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
           gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);
           lastFbo = null;
@@ -1404,8 +1580,16 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           return true;
         }
       }
+      let dispTaps = nTaps;
+      let dispNoJit = false;
       if (nTaps > 1 && open > 0 && before) {
-        lastBlurStats = { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true };
+        if (Gs.chartId === 2 && peirceTravelPx > 0.35) {
+          const cap = isPhone ? 24 : 64;
+          dispTaps = Math.max(nTaps, Math.min(cap, Math.ceil(peirceTravelPx / 1.35)));
+          dispNoJit = (peirceTravelPx / dispTaps) <= 1.8;
+        }
+        const fbTravel = Gs.chartId === 2 ? peirceTravelPx : travelPx;
+        lastBlurStats = { n1: dispTaps, n2: 0, total: dispTaps, effective: dispTaps, passes: 1, jitter: !dispNoJit, ...(fbTravel > 0 ? { tentTravel: fbTravel } : null) };
       }
 
       prepMainOut();
@@ -1419,10 +1603,11 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       }
       if (displayP.u.uUsePeirceLut != null) gl.uniform1i(displayP.u.uUsePeirceLut, lut ? lut.useLut() : 0);
       gl.uniform2f(displayP.u.uPeircePan, Gs.ox, Gs.oy);
-      gl.uniform1i(displayP.u.uTaps, nTaps);
+      gl.uniform1i(displayP.u.uTaps, dispTaps);
       // (the one pass reads its exposure from uOpen by the rule above: handed the part itself, it keeps it)
       gl.uniform1f(displayP.u.uOpen, open > 0 ? tentT : 0);
       gl.uniform1f(displayP.u.uTurn, turn);
+      if (displayP.u.uNoJit != null) gl.uniform1f(displayP.u.uNoJit, dispNoJit ? 1.0 : 0.0);
       if (displayP.u.uDyeFaceRes != null) gl.uniform1f(displayP.u.uDyeFaceRes, DYE_RES);
       if (displayP.u.uFilter != null) gl.uniform1i(displayP.u.uFilter, filter ? 1 : 0);
       if (displayP.u.uSimTime != null) gl.uniform1f(displayP.u.uSimTime, simTime);
@@ -1459,8 +1644,14 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         deleteCube(entry.dyeTmpCube);
       }
       dyePool.clear();
-      foldSimFaces = deleteFaceList(foldSimFaces);
-      foldDyeFaces = deleteFaceList(foldDyeFaces);
+      for (const faces of face2DPool.values()) deleteFaceList(faces);
+      face2DPool.clear();
+      foldSimFaces = foldDyeFaces = null;
+      for (const bucket of faceArrayPool.values()) {
+        for (const arr of bucket) deleteFaceArrayFbo(arr);
+      }
+      faceArrayPool.clear();
+      faceArrayPoolCount = 0;
       const deletedTex = new Set();
       for (const entry of mrtFoldCache.values()) {
         deleteFaceArrayFbo(entry.foldSimArr);
@@ -1472,15 +1663,20 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       }
       mrtFoldCache.clear();
       if (groupTex && !deletedTex.has(groupTex)) gl.deleteTexture(groupTex);
+      if (stagedCore.size > 0) {
+        cleanupStagedBatch([...stagedCore.values()].map((e) => e.st));
+        stagedCore.clear();
+      }
       for (const w of [1, 3, 6]) {
         const ps = simProgSets[w];
         if (ps) {
-          for (const p of Object.values(ps)) if (p && p.prog) gl.deleteProgram(p.prog);
+          const list = typeof ps._peek === 'function' ? ps._peek() : Object.values(ps);
+          for (const p of list) if (p && p.prog) gl.deleteProgram(p.prog);
           simProgSets[w] = null;
         }
         const pd = dyeProgSets[w];
         if (pd) {
-          for (const k of ['splatDyeP', 'advectDyeP', 'macCormackDyeP']) {
+          for (const k of ['splatDyeP', 'advectDyeP']) {
             if (pd[k]) gl.deleteProgram(pd[k].prog);
           }
           for (const p of pd._lazy()) gl.deleteProgram(p.prog);
@@ -1496,7 +1692,9 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       if (tentPending) { cleanupStagedBatch(tentPending); tentPending = null; }
       if (tentPass1P) { gl.deleteProgram(tentPass1P.prog); tentPass1P = null; }
       if (tentPass2P) { gl.deleteProgram(tentPass2P.prog); tentPass2P = null; }
-      if (tentTmpFbo) { deleteFbo(gl, tentTmpFbo); tentTmpFbo = null; }
+      for (const fbo of tentFboPool.values()) deleteFbo(gl, fbo);
+      tentFboPool.clear();
+      tentTmpFbo = null;
       if (peirceLut) { peirceLut.dispose(); peirceLut = null; }
     },
   };

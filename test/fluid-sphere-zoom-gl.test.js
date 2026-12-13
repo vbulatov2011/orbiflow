@@ -457,3 +457,43 @@ test('sphereZoomGL pole-drift deadband and fast-drag suppression skip redundant 
   sz.dispose();
   resetFlags();
 });
+
+test('sphereZoomGL sphereShutFade smoothly suppresses unshuttered child during Play shutter travel and recovers at rest', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const sz = createFluidSphereZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+  const d532 = buildFluidDomain(makeModel(parseSignature('532')));
+  const dyeCube = { tex: { id: 201 } }, velCube = { tex: { id: 202 } };
+  const id = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (let i = 0; i < 100; i++) {
+    sz.syncWindow(d532, { B: id, wantHalfR: 0.24, zoom: 16.0, parentPpt: 8.0, parentVelTex: velCube, parentDyeTex: dyeCube, dt: 1 / 60 });
+  }
+  const compOpts = { wPx: 1200, hPx: 800, W: 1200, H: 800, cx: 600, cy: 400, Rpx: 380, curDpr: 2, chart: 'stereo', zoom: 16, dark: true, picToDom: { kind: 'S', view: id }, open: 2.0, nTaps: 8 };
+  assert.equal(sz.composite({ ...compOpts, activePlay: false, motionAlpha: 0, nTaps: 0, travelPx: 0 }), true);
+  assert.ok(sz.blendWeight() > 0.99, `child blend reaches ~1 (${sz.blendWeight()})`);
+  assert.ok(sz.effectiveBlendWeight() > 0.99);
+  assert.equal(sz.isShutFaded(), false);
+  // Play frame 1 with 49 px/frame travel starts fading smoothly (> 0.5 after 1 step, preserving Play frame-1 continuity)
+  assert.equal(sz.composite({ ...compOpts, activePlay: true, motionAlpha: 0.25, travelPx: 49 }), true);
+  assert.ok(sz.effectiveBlendWeight() > 0.5 && sz.effectiveBlendWeight() < 1, `frame 1 smooth fade (${sz.effectiveBlendWeight()})`);
+  // Continued Play travel fades effectiveBlendWeight below 0.01 and triggers isShutFaded()
+  for (let i = 0; i < 20; i++) {
+    sz.composite({ ...compOpts, activePlay: true, motionAlpha: 0.25, travelPx: 49 });
+  }
+  assert.ok(sz.effectiveBlendWeight() <= 0.01, `sustained Play travel fades unshuttered child out (${sz.effectiveBlendWeight()})`);
+  assert.equal(sz.isShutFaded(), true);
+
+  // Stopping Play / settling recovers smoothly toward 1.0
+  for (let i = 0; i < 12; i++) {
+    sz.composite({ ...compOpts, activePlay: false, motionAlpha: 0, nTaps: 0, travelPx: 0 });
+  }
+  assert.ok(sz.effectiveBlendWeight() > 0.9, `settling restores child blend smoothly (${sz.effectiveBlendWeight()})`);
+  assert.equal(sz.isShutFaded(), false);
+
+  // Non-Play fast hand drag snaps shut immediately
+  assert.equal(sz.composite({ ...compOpts, activePlay: false, motionAlpha: 0.9, nTaps: 8, travelPx: 80 }), false);
+  assert.equal(sz.effectiveBlendWeight(), 0);
+  sz.dispose();
+  resetFlags();
+});

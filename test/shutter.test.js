@@ -6,6 +6,8 @@ import { createGuard, MOST } from '../src/blur3.js';
 import { makeModel, parseSignature, shift, pan, settle } from '../src/model.js';
 import { buildFluidDomain, picToDomMatrix, picToDomBefore, picToDomBeforeExact, foldPoint } from '../src/fluid-domain.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
+import { createFluidGL } from '../src/fluid-gl.js';
+import { euclidChartGeom, defaultRiemannView } from '../src/euclid-chart.js';
 import { mul, tx, rot, apply, dist, fromDisc } from '../src/hyp.js';
 import { stepSphere, panPeirce } from '../src/sphere.js';
 import { resetFlags } from '../src/flags.js';
@@ -642,6 +644,73 @@ test('fluidShutter carries forward decayed shutter blur across <=2 empty polling
     assert.ok(gm && gm.fboPasses > 0 && gm.drawCalls >= gm.fboPasses, 'fluidLoop.getGpuMetrics forwards fluidGL metrics');
   } finally {
     globalThis.performance = prevPerf;
+    resetFlags();
+    env.restore();
+  }
+});
+
+test('Euclidean phone 2-pass shutter scales moments cleanly and 1-pass charts (riemann, proj, logpolar) adapt taps', () => {
+  const env = createShutterMockEnv();
+  try {
+    resetFlags();
+    // 1. Phone 2-pass Euclidean plane shutter scales up from 12 moments to >= 30..56 with <= 15 reads
+    globalThis.window.innerWidth = 443;
+    globalThis.window.innerHeight = 771;
+    const fPhone = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_mid' });
+    fPhone.setVisible(true);
+    const d2222 = buildFluidDomain(makeModel(parseSignature('2222')));
+    fPhone.setDomain(d2222, { preserve: false, burst: false });
+    const nowE = { kind: 'E', Vi: [1, 0, 0.85, 0, 1, 0] };
+    const beforeE = { kind: 'E', Vi: [1, 0, 0, 0, 1, 0] };
+    fPhone.render({ W: 443, H: 771, dpr: 2, chart: 'plane', zoom: 1, scaleE: 100, picToDom: nowE, before: beforeE, open: 2.0, taps: 8, tier: 0 });
+    const ftPhone = fPhone.stats().flowTaps;
+    assert.ok(ftPhone && ftPhone.passes === 2 && ftPhone.effective >= 42 && ftPhone.total <= 15, `phone 85px E shutter uses >= 42 moments in <= 15 reads (${JSON.stringify(ftPhone)})`);
+
+    // 2. Desktop 1-pass charts (riemann, proj, logpolar) adapt taps and report accurate flowTaps
+    globalThis.window.innerWidth = 1440;
+    globalThis.window.innerHeight = 900;
+    globalThis.window.matchMedia = () => ({ matches: false });
+    const fDesk = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
+    fDesk.setVisible(true);
+    fDesk.setDomain(d2222, { preserve: false, burst: false });
+
+    const ang = 0.25, c = Math.cos(ang), s = Math.sin(ang);
+    const rView0 = defaultRiemannView('wallpaper');
+    const rRot = [
+      rView0[0] * c - rView0[2] * s, rView0[1], rView0[0] * s + rView0[2] * c,
+      rView0[3] * c - rView0[5] * s, rView0[4], rView0[3] * s + rView0[5] * c,
+      rView0[6] * c - rView0[8] * s, rView0[7], rView0[6] * s + rView0[8] * c,
+    ];
+    const GeRiem = euclidChartGeom('riemann', 1376, 894, { subtype: 'wallpaper', zoom: 1, riemannView: rRot });
+    fDesk.render({
+      W: 1376, H: 894, dpr: 2, chart: 'riemann', subtype: 'wallpaper', zoom: 1, scaleE: 100, riemannView: rRot, Ge: GeRiem,
+      picToDom: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0] }, before: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0], riemannView: rView0 },
+      open: 2.0, taps: 8, tier: 0,
+    });
+    const ftRiem = fDesk.stats().flowTaps;
+    assert.ok(ftRiem && ftRiem.passes === 1 && ftRiem.effective >= 40 && ftRiem.tentTravel > 80, `Riemann ~100px turn adapts >= 40 taps (${JSON.stringify(ftRiem)})`);
+
+    const GeProj = euclidChartGeom('proj', 1200, 900, { subtype: 'wallpaper', zoom: 1 });
+    fDesk.render({
+      W: 1200, H: 900, dpr: 2, chart: 'proj', subtypeE: 'wallpaper', zoom: 1, scaleE: 100, Ge: GeProj,
+      picToDom: { kind: 'E', Vi: [1, 0, 0.55, 0, 1, 0] }, before: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0] },
+      open: 2.0, taps: 8, tier: 0,
+    });
+    const ftProj = fDesk.stats().flowTaps;
+    assert.ok(ftProj && ftProj.passes === 1 && ftProj.effective > 8 && ftProj.tentTravel > 20, `Projective disc adapts > 8 taps (${JSON.stringify(ftProj)})`);
+
+    const dRos = buildFluidDomain(makeModel(parseSignature('6•')));
+    fDesk.setDomain(dRos, { preserve: false, burst: false });
+    const lpAng = 0.25, lc = Math.cos(lpAng), ls = Math.sin(lpAng);
+    const GeLp = euclidChartGeom('logpolar', 1376, 894, { subtype: 'rosette', zoom: 1 });
+    fDesk.render({
+      W: 1376, H: 894, dpr: 2, chart: 'logpolar', subtypeE: 'rosette', zoom: 1, scaleE: GeLp.scaleE, Ge: GeLp,
+      picToDom: { kind: 'E', Vi: [lc, -ls, 0, ls, lc, 0] }, before: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0], lpPanY: 0 },
+      open: 2.0, taps: 8, tier: 0,
+    });
+    const ftLp = fDesk.stats().flowTaps;
+    assert.ok(ftLp && ftLp.passes === 2 && ftLp.effective >= 30 && ftLp.tentTravel > 35, `Log-polar rosette spin promotes to 2-pass shutter (${JSON.stringify(ftLp)})`);
+  } finally {
     resetFlags();
     env.restore();
   }

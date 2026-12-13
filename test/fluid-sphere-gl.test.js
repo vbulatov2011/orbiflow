@@ -1143,3 +1143,66 @@ test('the moving sphere: a moment\'s light is what the screen would show of it, 
     assert.ok(/light \+= sphereInkLight\(d, ground/.test(clean), `${name}: each moment's light is added through sphereInkLight`);
   }
 });
+
+test('Goal 1 & 3: FBO pooling reuses across domain switches, defers 222 simPool alloc, stages KHR_parallel_shader_compile, preserves M1 MRT decoupling, and runs Peirce 2-pass/1-pass shutters', () => {
+  // 1. MRT-6 (with Apple7/M1 64 B/px tile cap + KHR_parallel_shader_compile) pools FBOs and defers cold core links
+  let fboCreated = 0, parallelReady = false;
+  const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 8, maxColorAttachments: 8, maxTileBytes: 64 });
+  const origCreateFbo = gl.createFramebuffer;
+  gl.createFramebuffer = () => { fboCreated++; return origCreateFbo(); };
+  const COMPLETION_STATUS_KHR = 0x91B1;
+  gl.getExtension = (name) => (name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR } : null);
+  const origGetProgParam = gl.getProgramParameter;
+  gl.getProgramParameter = (p, pname) => (pname === COMPLETION_STATUS_KHR ? parallelReady : origGetProgParam(p, pname));
+
+  const phoneSolver = createSphereFluidGL(gl, { isPhone: true, gpuClass: 'mobile_mid' });
+  const initFbos = fboCreated;
+  const d222 = buildFluidDomain(makeModel(parseSignature('222')));
+  const d532 = buildFluidDomain(makeModel(parseSignature('*532')));
+
+  phoneSolver.setDomain(d222, { preserve: false });
+  assert.equal(phoneSolver.simFaceRes, 80, '222 on phone uses SIM_RES=80 directly without allocating 64 first');
+  assert.equal(phoneSolver.hwMrtWidth, 6, 'Apple7/M1 64 B/px limit preserves hwMrtWidth=6 for RGBA16F/R16F sim while RGBA32F fold LUT uses <= 3');
+  const fbosAfter222 = fboCreated;
+
+  // Switching to *532 (SIM_RES=96) allocates its entry, then switching back to 222 allocates 0 new FBOs!
+  phoneSolver.setDomain(d532, { preserve: false });
+  const fbosAfter532 = fboCreated;
+  phoneSolver.setDomain(d222, { preserve: false });
+  assert.equal(fboCreated, fbosAfter532, 'switching back to 222 reuses pooled FBOs with 0 new FBO allocations');
+  assert.ok(fbosAfter532 - fbosAfter222 <= 18, `domain switch allocates only new sim pool entry, pooling face/array FBOs (${fbosAfter532 - fbosAfter222} new FBOs)`);
+  assert.ok(initFbos <= 24, `deferring initial simPool keeps constructor FBO allocs small (${initFbos})`);
+
+  // KHR_parallel_shader_compile: step/warmStep completes stagedCore once parallelReady becomes true
+  phoneSolver.warmStep(1);
+  parallelReady = true;
+  phoneSolver.warmStep(1);
+  assert.equal(phoneSolver.step({ dt: 1 / 60, splats: starterSplats(d222), playing: true, tier: 0 }), true);
+
+  // 2. Peirce chart: stationary pan uses 2-pass TENT, active pan uses adaptive 1-pass DISPLAY_FS with linear-light taps
+  const { gl: pgl } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
+  const deskSolver = createSphereFluidGL(pgl, { isPhone: false, gpuClass: 'desktop_high' });
+  deskSolver.setDomain(d532, { preserve: false });
+  deskSolver.step({ dt: 1 / 60, splats: starterSplats(d532), tier: 0 });
+  deskSolver.warmStep(20);
+  const ang = 0.08, c = Math.cos(ang), s = Math.sin(ang);
+  const Vrot = [c, 0, s, 0, 1, 0, -s, 0, c];
+  const Vid = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  assert.equal(deskSolver.render({
+    wPx: 800, hPx: 600, W: 800, H: 600, cx: 400, cy: 300, Rpx: 260, chart: 'peirce',
+    picToDom: { view: Vrot, peircePan: [0, 0] }, before: { view: Vid, peircePan: [0, 0] }, nTaps: 8, open: 2.0, tier: 0,
+  }), true);
+  const peirceRotStats = deskSolver.lastBlurStats();
+  assert.ok(peirceRotStats && peirceRotStats.passes === 2 && peirceRotStats.effective >= 30, `Peirce pure rotation runs 2-pass TENT (${JSON.stringify(peirceRotStats)})`);
+
+  assert.equal(deskSolver.render({
+    wPx: 800, hPx: 600, W: 800, H: 600, cx: 400, cy: 300, Rpx: 260, chart: 'peirce',
+    picToDom: { view: Vid, peircePan: [0.45, 0] }, before: { view: Vid, peircePan: [0, 0] }, nTaps: 8, open: 2.0, tier: 0,
+  }), true);
+  const peircePanStats = deskSolver.lastBlurStats();
+  assert.ok(peircePanStats && peircePanStats.passes === 1 && peircePanStats.effective > 8 && peircePanStats.tentTravel > 20, `Peirce pan scales 1-pass taps adaptively (${JSON.stringify(peircePanStats)})`);
+
+  phoneSolver.destroy();
+  deskSolver.destroy();
+  assert.ok(stats.deletedTextures > 0, 'destroy cleans up pooled textures');
+});
