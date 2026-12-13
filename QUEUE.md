@@ -346,7 +346,6 @@ still is left sharp; and his verdicts on the views of the entry of 20:30 are set
 - **The words his notes left open** (decision 5; `DESIGN_PRINCIPLES.md`, "His to decide"): the mouse wheel,
   zoom or turn; Play across a change of surface; whether a soft picture may show at all on a simple print; what
   a print over its frame budget does.
-- **Whether the collector's source moves here** from `animated-groups-fable`.
 - **How long a fast frame is exposed, and what "flip" names** (`DESIGN_PRINCIPLES.md`, "His to decide"; the
   report [Why 60 Hz ghosts](docs/reports/ghosting-at-60hz/), section 8): the soft end above 24 px a frame,
   which `&mblur=1` in the address turns off; and whether "flip" in his ask of Fri 11 Dec 2026 was a flick of
@@ -354,6 +353,7 @@ still is left sharp; and his verdicts on the views of the entry of 20:30 are set
 
 ## Done
 
+- **The collector's source moved here** (`collector/`), at his word of Sat 12 Dec 2026.
 - **The presses that did nothing are read** (`QUEUE.md`, item 6): fixed `#famous-key` and `ev.defaultPrevented` false alarms in `src/skip-log-capture.js` and added `tools/dead-presses.mjs` + `test/dead-presses.test.js`.
 - **The lab does what he does** (`QUEUE.md`, item 7): `tools/perf/traces.mjs` and `tools/perf/eval-fleet.mjs` now pull attended `?app=orbiflow` hotspots and run 30s Play, 60s two-window, zoomed `z=2.28`/`27.7`, viscosity fling-to-rest, and 4× Play ghosting suites.
 - **A device tool refuses a locked or unknown device** (`QUEUE.md`, item 8): `bench-ios.mjs`, `bench-safari.mjs`, `bench-android.mjs`, and `sync-android.mjs` enforce locked/unknown/unauthorized refusal guards (`test/perf.test.js`).

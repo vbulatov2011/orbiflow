@@ -48,6 +48,7 @@ orbiflow/
 │   ├── telemetry-hosts.mjs   # After a publish: does the live page report as Orbiflow from both hosts?
 │   ├── jerk-daily/           # The state of jerk, daily: Play at 4x each night, his devices scored each morning
 │   └── perf/                 # Desktop, Safari, iOS, Android, stepped-cost & fleet benchmarks
+├── collector/                # The telemetry collector (Cloudflare Worker + D1) the page reports to
 ├── test/                     # Node built-in unit tests (node --test)
 └── docs/                     # Canonical built output served by GitHub Pages
     ├── index.html

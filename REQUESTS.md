@@ -4221,3 +4221,11 @@ most 8 pages (`telemetry.pagesPastShare` in `tools/jerk-daily/config.json`; 0 is
 it keeps what it took, leaves its place where it was, and the page says how far the store reaches. When the collector
 cannot say how much is left, it still asks for nothing. Not tried: the Intel's own job, whose next run is Sun 13 Dec,
 06:05, from its clone of `main`.
+
+## Sat 12 Dec 2026, typed on spacesheep.dev to the session "Fenchel-Nielsen sessions overview": the collector moves here
+
+> yes, elementary [telemetry] collector should move to Orbiflow.
+
+**Built.** `collector/` is the folder `standalone/fenchel-nielsen-telemetry` of `animated-groups-fable` at `4ee71834`, with
+only its name and its paths changed. That folder is now a pointer to this one. The live Worker was not redeployed: no
+code it runs changed. The same message asks for a link from the old page to this one; that is in the old repository.
