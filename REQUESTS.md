@@ -9345,3 +9345,183 @@ are this reading's, from the board's titles and his words. A fix "for these faul
 word of the kind; the ages of rewritten lines are `git blame`'s, for fixes of at most 25 files. The sizes of the
 requests are estimates, and each "done when" a proposal. That one plan can hold all of `draw2`'s conditions with no
 change of any frame is the first thing r3 has to show.
+
+## Sat 12 Dec 2026, about 17:00, typed: an audit of the telemetry, a few dozen visitors on $5, and the Orbiflow Hub; built on a branch, and paused on Sun 13 Dec at his word
+
+> Do an audit of the telemetry logging, make sure that the telemetry that's being logged is sufficient to identify
+> the issues that I brought up in my voice notes, refactor telemetry, not logging if necessary, and make sure it's
+> efficient enough for wider logging. I may open up Orbiflow to more users, so I want to make sure I'm paying $5
+> enough for a Cloudflare account right now. I want to make sure it doesn't get overloaded if I have a few dozen
+> people using it, or that I have graceful fallback. Also, make sure that all the sessions working on this code
+> know to update Orbiflow Hub with their work.
+
+("refactor telemetry, not logging" is read as "refactor the telemetry logging".)
+
+**Paused, and not on `main`.** His word to the refactoring session (`2aaa7589`) on Sun 13 Dec 2026, as its claim in the
+hub's Discussion gives it: *"I'm pausing all other work while the refactors land."* This work was ready to release
+when it read that, at 13:05: nothing was pushed to `main`, the collector was not deployed, and nothing was published.
+It is on the branch `telemetry-audit`, on GitHub, three commits on `df5c945`: `620ade3` (the collector, the page's
+sending and the notes reader), `20e7186` (the rules, the reminder and `QUEUE.md`) and this entry. Since `df5c945`,
+`main` has taken another session's work on the same files (`41d5e5f`, the episode's counters, the causes of its skips
+and its first draw; `aee8e22`, the collector's swipes and metric versions, deployed at 12:16): merged with `main` at
+`791c7f8`, the branch conflicts in six files, the collector's `sql-queries.js`, `stats-episodes.js` and `worker.js`,
+and `src/page-fidelity.js`, `src/skip-log-capture.js` and `src/skip-log.js`. How to resume is in the hub's Log, the
+entry of Sun 13 Dec.
+
+**The class.** Three lists, each swept whole (principle 0): every kind of fault his notes raised since Sat 28 Nov (493
+notes before the move, 90 clips after it, merged into 46 classes) against what an episode records and what the reader
+prints; every way the telemetry can fail under load (the plan's limits, the database's one statement at a time, its 10
+GB, a request that writes too much, a reader that reads too much, a tab that never recovers, an old page still open);
+and every agent and folder that works on Orbiflow (Claude Code, Codex, Antigravity; a clone, a worktree,
+`animated-groups-fable`, gyroscope).
+
+**Found.**
+- *The plan.* The account is on Workers Paid (his word of Sun 13 Dec: *"telementry is $5/month plan, the budget is
+  much larger. It's not nearly spent."*), and has been since about 09:20 Tue 8 Dec, by inference. The free plan's cap of
+  5 million rows read a day stopped every query from 22:35 the night before (112,260 refused statements and about
+  14,000 batches of episodes lost), and nothing has been refused since, though Fri read 6.9 million rows and Sat 13
+  million. At 36 visitors a day every metered item but storage stays under 5 % of what Paid includes (CPU 4 %).
+  Storage grows about half a GB a month, so the bill stays $5.00 until the database passes 5 GB, in about 10 months at
+  that rate. Visitors are not the load: an outside visitor-day was 15
+  episodes, his own use is 1,630 a day, one tab left open on an animated print sends 264 an hour, and the readers (the
+  dashboard, the agents' `/agent.md`) are 96–99 % of rows read.
+- *What could go wrong was the shape, not the plan.* A tab went silent for the rest of its life after three failed
+  sends, and nobody knew; nothing capped a request (one of 64 KB could write 33,000–70,000 rows) or refused another
+  site; nothing deleted old rows, so the 10 GB stop would come in 8–32 months; the collector's budget and `AGENTS.md`
+  assumed the free plan (the daily page refused a sync at 173.6 % of a limit that no longer applied); and every send
+  waits behind the week's summary, a statement of about 2 s whose time grows with the week's episodes.
+- *His complaints.* Of the 46 classes, before this work 6 were found in the telemetry, 21 partly and 10 not at all,
+  and 9 are not telemetry's to find (the figure, design, layout, colouring). Four gaps spoiled every other reading: the frame rate
+  under 60 while the skip count stays low (5 iPad notes, Fri 18:19 to Sat 08:30), values carried over from the view
+  before, episodes nobody was at counted as his use, and a pipeline that said nothing of its own losses. The page sent
+  fields the collector threw away: the build's time, the grade the top bar showed, the ghost count, a pop's render
+  paths, the no-op press's control.
+- *The hub.* Of the 20 pieces of work its Log gained from Fri 20:36 to Sat 13:58, 9 were written by a later session,
+  4.4 to 17.5 hours after they went live: nothing a session in this repository loads named the hub.
+
+**Built.** Each rule with its reason is in `collector/README.md` ("Load, limits and fallback"), and what an agent
+needs of it in `AGENTS.md` ("His notes and the telemetry").
+
+- *The collector* (`collector/`; on the branch, not deployed: the live one is `main`'s). Every answer names `Retry-After` and `X-Telemetry-Sample`,
+  which a page could not read before. A request is capped: 64 KB, one device, 24 swipes to an episode. A queue an
+  older tab sends all at once is cut to its newest 10 episodes and its worst 48 swipes, and the cut is counted;
+  before, all of it was stored, however many rows it wrote. A page from another site gets a 403. Each device and
+  each address has a rate. Past it the answer is a 202 with a wait. The collector keeps nothing of that batch, and the page counts it as
+  refused, keeps what was already queued and drops what comes while it waits; later episodes' stamps count both. Only a client five
+  times over its rate gets a 429, and his ids never do. A busy or a full database answers the same way. As the store
+  fills, other people's pages are asked to send one session in ten (at 60 % of the 10 GB), and they are paused at 90
+  %; his devices keep sending. Of a busy stranger's episodes that nobody was at, one in four is kept. The device's
+  next kept episode says how many were left out. The heavy reads (the summary, the swipes, the export, the agents'
+  report) are each made once for their age, and each address and every reader together have a budget of rows read. A
+  reader cannot use up the day's reads, and a read can no longer keep every send waiting behind it. It keeps what the
+  page sent and it threw away:
+  - the build's time;
+  - the grade the top bar showed;
+  - the ghost count;
+  - a pop's render paths, and each press that did nothing, with its control;
+  - Play's largest step, speed, acceleration and jerk;
+  - what the cadence detector saw. It counts a zoom's cadence jerk with the others.
+
+  It reckons by Workers Paid, so the dashboard's strip and the daily page's 90 % rule read the month's pace, not the
+  free plan's caps: `/api/usage` names the plan and gives as its limit a thirtieth of what the month includes,
+  about 833 million rows read, where it gave the free tier's 5 million. That is the collector's half of the board's
+  request `p-2aaa7589-1213-1046-r15` (the entry of Sun 13 Dec, 10:46, above); the morning's sync seen fetching all
+  that is new, the tests of `tools/jerk-daily/lib/store.mjs`, and the hub's line on the reads taken out, stay with
+  that request. `/api/usage` also says the
+  store's stage, and what was shed, cut and thinned.
+- *The page's transport* (`src/skip-log-capture.js`). It recovers by itself. Three failures in a row hold the page's
+  sends 15 minutes, then one request goes as a probe, and it stops for good only when it is told to. A pause keeps the
+  queue. Offline, it waits for the network and counts nothing against the collector. When the sample leaves a session
+  out, it asks again once an hour. Every episode carries a stamp of how its session's sending went: sent, refused,
+  failed, dropped and shed. The stamp also says how long it had been since a hand was on the page and whether the tab
+  was in front. The skip log's minute timer now starts at every view, where it started only with Play, afresh at every
+  return to the tab, and at the first frame drawn while it is stopped and the tab is shown (`src/skip-log.js`, told of
+  every frame by `src/page-fidelity.js`), so a page that keeps drawing closes an episode within three minutes. A tab
+  loaded on a print that moves by itself and left alone had sent one episode until it was hidden, ten minutes in one
+  record, and a note spoken in it could find nothing. So had drawing begun again on a still page with no act, no view
+  and no return to the tab, as when Zip it up is turned by hand. A trickle of frames, a few at a time, can still run
+  past (`LONGEST_EPISODE_MS` in `tools/lib/notes-telemetry.mjs` says which).
+- *The notes reader* (`tools/notes-telemetry.mjs`). Its block now prints what tells a complaint apart, and it left
+  out:
+  - the frame rate he reads off the bar (five notes said "45 fps" while the block said only "41 skips");
+  - the grade the bar showed, not the episode's worst;
+  - Play and its rate, and how the skips were counted;
+  - the anomalies, the changes of tier, the presses that did nothing, and the script errors;
+  - whether the build was the one live when he spoke, how many builds stood after it, and how old it was.
+
+  The build line is the half of his note of Sat 12 Dec 17:44 (`n-1212-174403`, *"Make sure my telemetry is measuring
+  the version of the build"*) that was left once the build's name shipped in `8d8a255`: a note's build set against the
+  one live when he spoke. It tells a hand on the page from Play left running and from nobody there, and puts first the
+  views his words name. It groups episodes by device and says, device by device, how many the collector thinned.
+  Before, it counted a driven browser's runs and a page left open as his use, and could name a calm episode of another
+  device "nearest". A device's name, which any page can set, is cut to 60 characters and stripped of Markdown and
+  links, because this file is public.
+- *The Orbiflow Hub.* `AGENTS.md` has `# The Orbiflow Hub`: every piece of work gets one entry in its Log once it is
+  live, from any agent and any folder, by `~/git0/flush-util/hub_entry` (new, in flush-util `30a28e7`).
+  `.githooks/pre-push` says so at every push of work and never stops one. `.githooks/commit-msg` asks a change of `collector/`
+  for its `Checks:` and `Answers:` lines too. `animated-groups-fable`'s `AGENTS.md` sends Orbiflow work done there to
+  the same hub (`0d781c42`).
+- *What is left* is in `QUEUE.md`, items 27 to 41.
+
+**Checked**, on the branch's code before the pause. On the Intel, Node only, at `20e7186`: the collector's suite but
+its one browser test, 117 of 117, and the list for the change (the skip log, the transport, the notes reader, the
+page's name, the meter, both hooks, and the nightly tool's notes, score, night and privacy scan), 351 of 351. The gate
+on the build of `5cb8747` (the same code but for comments and the collector's README; the page the branch builds is the
+same file but for its stamp), on the mini in its two halves: the units on `711120a`'s tree (the same but for comments),
+2877 of 2881, 1 skipped, the 3 that failed passing alone there and on `main`'s tree; the browser checks, all 218
+sections in three parts, 2834 checks judged from their logs (8 sections ran in two parts), 38 failing, 33 of them named
+in the baseline and 5 not (under Principles). The built page in Chromium against the collector run in one process, 69
+of 69. The load probe (`collector/scripts/load-probe.mjs`): 36 devices for an hour, every episode of theirs kept, 8.1
+KB an episode. Mutants in scratch copies, each failing its test (the collector's commit lists them). Reviewed by agents
+in ten rounds; the tenth tried to refute every claim of the commits, the rules and this entry, and its 45 findings,
+each checked again, are mended.
+
+**Not tried.** No device of his: both iPads, Safari and WebKit, the Pixels, his laptop's own Chrome. The end-to-end
+run is headless Chromium at the laptop's size on the mini. The collector under real load: the probe and the tests run
+its code over SQLite in one process, which counts rows as D1 bills them, but neither D1's own times nor several
+isolates at once. Cloudflare's billing page: no login here can read it, and the plan is the one his word names
+(above). The live collector and both hosts: nothing was deployed or published. The branch merged with `main`, and
+every check on a merged tree. A tab switch's flush in a browser: headless Chrome never hides a tab, so the in-process run stands in for it.
+Whether what the reader says of a complaint matches what he saw: it was checked against the words of his notes, not
+on a device.
+
+**An accident while it was checked.** On Sun 13 Dec 2026, at 06:19, a check of this work ran the reader's tests in a
+copy of the tree with `GIT_DIR` naming its worktree. The tests make a repository of their own, and their git wrote it
+into `~/git/orbiflow`: the clone was marked bare, so git refused there for every session for eight minutes, and `main`
+and the work's branch were moved onto the tests' commits. Both were set back from the reflogs at 06:27; nothing was
+pushed, and `main`'s reflog holds no one else's commit in those minutes. The reader's tests, both hooks' tests and the
+reader's own git now leave git's variables out; six other test files still pass them on (`QUEUE.md`, item 41;
+`LESSONS.md`, section 6).
+
+**Principles.** 0: the three lists above, each swept whole, and every way of failing under load is a case of the probe
+or of a test. 10: the telemetry is the meter's own record. The collector keeps what the page counted and it dropped,
+and every episode counts the pipeline's losses. No trial against his eye was made. Of the four gaps, the one of values
+carried from the view before is closed in the notes reader only; the page, the collector and its other readers are not
+mended (`QUEUE.md`, item 40). 11: not closed: nothing is live, so nothing waits for his look yet. 7: the picture is
+untouched. 8: each frame gains one call (recordFrame tells the skip log; a null check while its minute timer is
+pending), and a page that keeps drawing now keeps that timer and sends an episode within three minutes; neither was
+timed on its own. Only the telemetry changed in `src/` (how the page sends, and when the skip log closes an episode).
+The gate's browser checks ran in three parts at a load of 75 to 113 and failed 5 checks the baseline does not name.
+They were judged from their logs, so none was run again there. Each was run again live by the ratchet, twice on this
+build and twice on main's clean copy (`a199017`), taking turns. The Length's and the half-plane's passed every time,
+and the Clocks' and two of the sheet's also failed by turns on main's copy. Two more checks the baseline does not name
+failed once, on this build alone. The sheet's "under a finger" then passed alone. The shutter's zoom from 0.5 to 2 by
+hundredths (principle 3, which the change does not touch) failed in a pass alone, which the ratchet does not judge, in
+a run begun at a load of 197; it passed in this build's other three passes and in all four of main's. The others: not
+touched.
+
+**His to decide** (`QUEUE.md`, "Waits on his word"):
+- how long to keep other people's raw episodes;
+- who counts as him;
+- whether his own unattended tabs are thinned;
+- how the dashboard is locked;
+- a budget alert on Cloudflare's billing page;
+- whether an old tab's long queue keeps its newest 10 episodes or its worst;
+- whether a stranger's device is named in these blocks;
+- one rule of attendance.
+
+The report with the numbers is private, on his hub.
+
+**Nothing waits for his look yet**: nothing of it is live. Once it is, on the laptop, where the dashboard is read: the
+dashboard (its strip reads the day against the month's pace on Workers Paid), `/api/usage` (the plan, the store's
+stage, and what the collector shed, cut and thinned), and the page with the new sending, on either host.
