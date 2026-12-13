@@ -49,10 +49,32 @@ export async function loadPlaywright() {
   }
 }
 
+/**
+ * The checks' own browser on a Mac: the newest Google Chrome for Testing under ~/Library/Caches/chrome-for-testing/<version>/
+ * (Google's zip, unpacked there), or undefined. It is another app to macOS than Google Chrome. A headless copy of his
+ * installed Chrome counts as "Chrome is already open", so while the checks ran, opening Chrome gave him no window and no
+ * error (Sat 12 Dec 2026). Playwright's own cached build is not used: 145 drew at 120 Hz headless and failed three checks.
+ */
+export function testBrowserBin(home = os.homedir()) {
+  const cache = path.join(home, 'Library', 'Caches', 'chrome-for-testing');
+  let versions = [];
+  try { versions = fs.readdirSync(cache).filter((d) => /^\d+(\.\d+)+$/.test(d)); } catch { return undefined; }
+  versions.sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+  for (const version of versions) {
+    for (const arch of ['chrome-mac-arm64', 'chrome-mac-x64']) {
+      const bin = path.join(cache, version, arch, 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing');
+      if (fs.existsSync(bin)) return bin;
+    }
+  }
+  return undefined;
+}
+
+/** CHROME_BIN or CHROME if set, then the checks' own browser, then the installed Chrome. */
 export function resolveChromeBin() {
   const candidates = [
     process.env.CHROME_BIN,
     process.env.CHROME,
+    testBrowserBin(),
     DEFAULT_CHROME_BIN,
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',

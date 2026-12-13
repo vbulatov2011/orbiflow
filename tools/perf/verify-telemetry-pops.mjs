@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadPlaywright } from '../lib/playwright.mjs';
+import { loadPlaywright, resolveChromeBin } from '../lib/playwright.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
@@ -96,19 +96,7 @@ async function waitFrames(frame, n = 4) {
 
 async function launchBrowser(chromium, headless) {
   const args = ['--use-gl=angle', '--use-angle=metal', '--enable-webgl', '--ignore-gpu-blocklist'];
-  try {
-    return await chromium.launch({
-      channel: 'chrome',
-      headless,
-      args,
-    });
-  } catch (err) {
-    console.warn(`[warn] channel:'chrome' launch failed (${err.message}); falling back to default chromium`);
-    return await chromium.launch({
-      headless,
-      args,
-    });
-  }
+  return chromium.launch({ executablePath: resolveChromeBin(), headless, args });
 }
 
 async function setupView(frame, { sig, print, chart = null, zoom = 1, theme = 'dark' }) {

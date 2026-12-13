@@ -7,11 +7,12 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveChromeBin } from '../../tools/lib/playwright.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const htmlPath = path.join(here, '..', 'public', 'index.html');
 const PLAYWRIGHT = process.env.PLAYWRIGHT_MJS || `${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs`;
-const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = resolveChromeBin();
 const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR || os.tmpdir();
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 const WRITE_KEY = 'dashboard-test-write-key-7d';

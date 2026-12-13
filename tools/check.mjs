@@ -27737,7 +27737,7 @@ async function launchBrowser() {
   const b = await chromium.launch({
     executablePath: resolveChromeBin(),
     headless: true,
-    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars'],
+    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])],
   });
   // A wheel that these checks drive (page.mouse.wheel) comes to the page as one notch of a mouse's wheel, whatever
   // its deltas (the old wheelDeltaY is 120). Since his note of Mon 7 Dec 2026, 10:14, a mouse's wheel zooms, and the
