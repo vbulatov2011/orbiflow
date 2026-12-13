@@ -6,6 +6,7 @@
 // the same before and after.
 //
 //   node tools/plan-tape.mjs --base <git rev>            plays that tree and this one, cell for cell; exit 0: the same
+//   node tools/plan-tape.mjs --base <rev> --head <rev>   two commits, neither of them this tree
 //   node tools/plan-tape.mjs --list [--engine fluid]     the cells, and why each is there
 //   node tools/plan-tape.mjs --record <dir>              a digest for every cell (tapes whole for --keep <cells>)
 //   node tools/plan-tape.mjs --compare <dirA> <dirB>     two records
@@ -14,6 +15,7 @@
 //   --engine a,b     only these engines' cells        --cells x,y,/re/   only these (an id, a part of one, an expression)
 //   --jobs n         cells played at once (default 4: this is batch work; on his laptop's place, the M5, 8)
 //   --keep x,/re/    keep these cells' tapes whole     --root <dir>       play another tree's src/ than this one's
+//   --cells quick    the quick set (about thirty cells, for edits; the whole list is the proof)
 //   --show n         differing cells shown in full (default 3)
 //
 // Exit: 0 the same (or done), 1 they differ, 2 it could not run (a cell threw, a tree could not be had).
@@ -44,6 +46,7 @@ function parseArgs(argv) {
     else if (k === '--record') a.record = next();
     else if (k === '--compare') { a.compare = [next(), next()]; }
     else if (k === '--base') a.base = next();
+    else if (k === '--head') a.head = next();
     else if (k === '--coverage') a.coverage = true;
     else if (k === '--json') a.json = next();
     else if (k === '--engine') a.engine = next();
@@ -215,15 +218,19 @@ async function main() {
     return bad ? 2 : 0;
   }
 
+  if (a.head && !a.base) fail('--head goes with --base');
   if (a.base) {
     const base = checkoutBase(a.base);
+    const head = a.head ? checkoutBase(a.head) : null;
+    if (head) a.root = head.dir;
+    const headName = a.head || 'this tree';
     let code = 0;
     try {
       const t0 = Date.now();
-      console.error(`the base: ${a.base} (${base.full.slice(0, 9)}); this tree: ${gitRev(a.root) || '?'} (${treeState(a.root) || 'not a commit'}); ${cells.length} cells`);
+      console.error(`the base: ${a.base} (${base.full.slice(0, 9)}); ${head ? `the head: ${a.head} (${head.full.slice(0, 9)})` : `this tree: ${gitRev(a.root) || '?'} (${treeState(a.root) || 'not a commit'})`}; ${cells.length} cells`);
       const before = await playAll(cells, { root: base.dir, jobs: a.jobs, onDone: progress(a.quiet) });
       const after = await playAll(cells, { root: a.root, jobs: a.jobs, onDone: progress(a.quiet) });
-      const bad = reportErrors(before, cells, 'the base') + reportErrors(after, cells, 'this tree');
+      const bad = reportErrors(before, cells, 'the base') + reportErrors(after, cells, headName);
       const differ = cells.filter((c) => { const x = before.get(c.id), y = after.get(c.id); return x && y && x.ok && y.ok && x.digest !== y.digest; });
       const same = cells.filter((c) => { const x = before.get(c.id), y = after.get(c.id); return x && y && x.ok && y.ok && x.digest === y.digest; }).length;
       console.log(`${cells.length} cells against ${a.base}: ${same} the same, ${differ.length} differ${bad ? `, ${bad} could not be played` : ''} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
@@ -235,14 +242,15 @@ async function main() {
         for (const c of show) {
           const x = tb.get(c.id), y = ta.get(c.id);
           console.log(`\n${c.id}`);
-          if (x && y && x.ok && y.ok && x.lines && y.lines) console.log(diffTapes(x.lines, y.lines, { nameA: a.base, nameB: 'this tree' }).text);
+          if (x && y && x.ok && y.ok && x.lines && y.lines) console.log(diffTapes(x.lines, y.lines, { nameA: a.base, nameB: headName }).text);
         }
         for (const c of differ.slice(a.show)) console.log(`differs: ${c.id}`);
-        if (a.json) fs.writeFileSync(a.json, JSON.stringify({ base: a.base, differ: differ.map((c) => c.id), cells: cells.length }, null, 1) + '\n');
       }
+      if (a.json) fs.writeFileSync(a.json, JSON.stringify({ base: a.base, head: a.head || null, differ: differ.map((c) => c.id), same, bad, cells: cells.length }, null, 1) + '\n');
       code = bad ? 2 : differ.length ? 1 : 0;
     } finally {
       fs.rmSync(base.dir, { recursive: true, force: true });
+      if (head) fs.rmSync(head.dir, { recursive: true, force: true });
     }
     return code;
   }

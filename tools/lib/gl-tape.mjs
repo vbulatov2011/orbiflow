@@ -417,6 +417,8 @@ export function createTapeGL({ tape, caps: capsIn = {}, clock = { now: () => 0 }
         const f = fmts[i];
         if (!f) ISSUE(`${name} was called with ${arguments.length} arguments and the stand-in knows ${fmts.length}: teach it the overload`);
         if (i >= arguments.length && f.optional) break;
+        // (a real context throws a TypeError for a call short of its arguments)
+        if (i >= arguments.length) ISSUE(`${name} was called with ${arguments.length} arguments and takes ${fmts.filter((g) => !g.optional).length}`);
         line += (i ? ', ' : '') + f(arguments[i], arguments, i);
       }
       line += ')';
