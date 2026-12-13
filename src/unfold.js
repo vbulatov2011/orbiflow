@@ -19,12 +19,14 @@ import { turnAbout } from './unfold-cell.js';
 import { mirrorsStart, plateFace } from './unfold-lead-hyp.js';
 import { apply as applyH, inv as invH, boost as boostH } from './vendor/folding/hyperbolic/h2.js';
 import { HOME_EYE, homeAxes } from './round-plate.js';
-import { axesOf, qconj, qpow, rollQ, viewOf } from './turn.js';
+import { axesOf, qconj, qmul, qpow, rollQ, viewOf } from './turn.js';
 import { fadeCol } from './gl3-mesh.js';
 import { canUnfoldHyp, buildUnfoldHyp, mapUnfoldHyp, tilingOfHyp, mapTilingHyp, tilingLinesHyp, wordsAtHyp, frameOverPatternHyp } from './unfold-hyp.js';
 
 export { journeyOf, stateOf, stopOf, nextTarget, segmentSeconds, normalizeState, AT_STOP } from './vendor/folding/journey.js';
 export { EYE_PACE };
+/** a then b as one rotation: the quaternion b·a is qmul(b, a) (Hamilton's product, [x, y, z, w]): turn.js's. */
+export { qmul };
 
 /** The seventeen, in The Folding's order. */
 export const UNFOLD_IDS = Object.freeze(GROUPS.map((g) => g.id));
@@ -662,16 +664,6 @@ export function quatOfFrame(a, b, c) {
   const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
   return [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
 }
-/** a then b as one rotation: the quaternion b·a is qmul(b, a) (Hamilton's product, [x, y, z, w]). */
-export function qmul(p, q) {
-  return [
-    p[3] * q[0] + p[0] * q[3] + p[1] * q[2] - p[2] * q[1],
-    p[3] * q[1] - p[0] * q[2] + p[1] * q[3] + p[2] * q[0],
-    p[3] * q[2] + p[0] * q[1] - p[1] * q[0] + p[2] * q[3],
-    p[3] * q[3] - p[0] * q[0] - p[1] * q[1] - p[2] * q[2],
-  ];
-}
-
 /** The points of the orbifold the fold marks, folded: one for each class, where its first copy lies at t = 1. */
 function foldedCorners(scene) {
   const seen = new Map();
