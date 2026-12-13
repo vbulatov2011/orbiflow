@@ -11,8 +11,175 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CATEGORIES, HIQ_COMPLAINTS, ALL_SCENARIOS } from './scenarios.mjs';
 import { assertCleanForPublish, scrubText } from './privacy.mjs';
+import { SUPPORTED_SCHEMAS } from './run.mjs';
+
+function numOrNull(v) {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+function pickNum(...vals) {
+  for (const v of vals) {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+  }
+  return null;
+}
+
+function strOrNull(v) {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  return s.length ? s : null;
+}
+
+function normalizeResolution(meta) {
+  if (!meta || typeof meta !== 'object') return null;
+  if (typeof meta.resolution === 'string' && meta.resolution.trim()) return meta.resolution.trim().toLowerCase();
+  if (meta.viewport && typeof meta.viewport === 'object' && Number.isFinite(meta.viewport.width) && Number.isFinite(meta.viewport.height)) {
+    return `${Math.round(meta.viewport.width)}x${Math.round(meta.viewport.height)}`;
+  }
+  if (typeof meta.viewport === 'string' && /^\d+\s*[x×]\s*\d+$/i.test(meta.viewport.trim())) {
+    return meta.viewport.trim().toLowerCase().replace('×', 'x');
+  }
+  if (Number.isFinite(meta.innerWidth) && Number.isFinite(meta.innerHeight)) {
+    return `${Math.round(meta.innerWidth)}x${Math.round(meta.innerHeight)}`;
+  }
+  return null;
+}
+
+function resolveDatasetMetricVersion(raw, meta) {
+  const explicit = raw?.metricVersion ?? meta?.metricVersion ?? null;
+  if (explicit !== null && explicit !== undefined) return String(explicit);
+  const schema = strOrNull(raw?.schema);
+  if (schema && SUPPORTED_SCHEMAS[schema]) return SUPPORTED_SCHEMAS[schema].defaultMetricVersion;
+  const runner = strOrNull(meta?.runner);
+  if (runner === 'bench-ios') return 'ios/v2';
+  if (runner === 'bench-safari') return 'safari/v1';
+  if (runner === 'bench-desktop') return 'desktop/v1';
+  if (runner === 'bench-android') return 'android-bench/v1';
+  return 'legacy/v1';
+}
+
+function extractDatasetCohort(raw, meta, metricVersion) {
+  const browser = strOrNull(meta?.browser) || (meta?.runner === 'bench-ios' ? 'iOS Safari' : null);
+  return {
+    metricVersion: String(metricVersion),
+    device: strOrNull(meta?.model) || strOrNull(meta?.device) || strOrNull(meta?.deviceName) || null,
+    browser: browser ? browser.toLowerCase() : null,
+    resolution: normalizeResolution(meta),
+    dpr: pickNum(meta?.dpr, meta?.viewport?.dpr),
+    measurementMode: strOrNull(meta?.measurementMode) || strOrNull(meta?.mode) || null,
+  };
+}
+
+export function checkBeforeCompatibility(afterDs, beforeDs) {
+  if (!afterDs || !beforeDs) return { compatible: true, mismatchedFields: [], details: {} };
+  const a = afterDs.cohort || {};
+  const b = beforeDs.cohort || {};
+  const fields = ['metricVersion', 'device', 'browser', 'resolution', 'dpr', 'measurementMode'];
+  const mismatchedFields = [];
+  const details = {};
+  for (const f of fields) {
+    if ((a[f] ?? null) !== (b[f] ?? null)) {
+      mismatchedFields.push(f);
+      details[f] = { after: a[f] ?? null, before: b[f] ?? null };
+    }
+  }
+  return {
+    compatible: mismatchedFields.length === 0,
+    mismatchedFields,
+    details,
+  };
+}
+
+function normalizeScenarioRow(s) {
+  if (!s || typeof s !== 'object') return null;
+  if (s.error || s.err) {
+    return { ...s, error: String(s.error || s.err) };
+  }
+  const perfScript = s.perf && s.perf.scriptTotalMs && s.perf.scriptTotalMs.n > 0 ? s.perf.scriptTotalMs : null;
+  const perfGpu = s.perf && s.perf.gpuTotalMs && s.perf.gpuTotalMs.n > 0 ? s.perf.gpuTotalMs : null;
+  const scriptP50Ms = pickNum(s.scriptP50Ms, s.script?.p50, perfScript?.p50, s.scriptP50, s.jsP50Ms);
+  const scriptP95Ms = pickNum(s.scriptP95Ms, s.script?.p95, perfScript?.p95, s.scriptP95, s.jsP95Ms);
+  const scriptMaxMs = pickNum(s.scriptMaxMs, s.script?.max, perfScript?.max, s.scriptMax, s.jsMaxMs);
+  const gpuP50Ms = pickNum(s.gpuP50Ms, s.gpu?.p50, perfGpu?.p50, s.gpuP50);
+  const gpuP95Ms = pickNum(s.gpuP95Ms, s.gpu?.p95, perfGpu?.p95, s.gpuP95);
+  const perfFrames = pickNum(s.perfFrames, s.perf?.frames);
+  const syncSamples = pickNum(s.syncSamples, s.sync?.frames, s.nSamples);
+  const skips = pickNum(s.skips, s.sync?.skips);
+  const skipPct = pickNum(
+    s.skipPct,
+    s.sync?.skipPct,
+    (skips !== null && syncSamples !== null && syncSamples > 0) ? (100 * skips) / syncSamples : null,
+  );
+  return {
+    ...s,
+    scriptP50Ms,
+    scriptP95Ms,
+    scriptMaxMs,
+    gpuP50Ms,
+    gpuP95Ms,
+    perfFrames,
+    syncSamples,
+    skips,
+    skipPct,
+    nSamples: syncSamples,
+    p99Fps: numOrNull(s.p99Fps),
+    worstFps: numOrNull(s.worstFps),
+    medianFps: numOrNull(s.medianFps),
+    p99Ms: numOrNull(s.p99Ms),
+    worstMs: numOrNull(s.worstMs),
+    rafP99Fps: numOrNull(s.rafP99Fps),
+    rafWorstMs: numOrNull(s.rafWorstMs),
+    jsP50Ms: pickNum(s.jsP50Ms, scriptP50Ms),
+    jsP95Ms: pickNum(s.jsP95Ms, scriptP95Ms),
+    jsMaxMs: pickNum(s.jsMaxMs, scriptMaxMs),
+  };
+}
+
+function parseRawDataset(raw, fallbackLabel, sourcePath = null) {
+  const schema = strOrNull(raw && raw.schema);
+  if (schema && !SUPPORTED_SCHEMAS[schema]) {
+    throw new Error(`Unsupported schema "${schema}" in ${sourcePath || fallbackLabel}`);
+  }
+  const meta = (raw && raw.meta && typeof raw.meta === 'object') ? raw.meta : {};
+  let rawList;
+  if (schema && /^(orbiflow|fn)-bench-ios\/v2$/.test(schema)) {
+    if (!Array.isArray(raw.scenarios)) {
+      throw new Error(`Invalid ${schema} payload in ${sourcePath || fallbackLabel}: expected scenarios[]`);
+    }
+    rawList = raw.scenarios;
+  } else if (Array.isArray(raw && raw.scenarios)) {
+    rawList = raw.scenarios;
+  } else if (Array.isArray(raw && raw.summaries) && raw.summaries.length) {
+    rawList = raw.summaries;
+  } else if (Array.isArray(raw && raw.runs)) {
+    rawList = raw.runs;
+  } else {
+    rawList = [];
+  }
+
+  const scenarios = rawList.map(normalizeScenarioRow).filter(Boolean);
+  const byId = new Map();
+  for (const s of scenarios) {
+    if (s.id) byId.set(s.id, s);
+  }
+  const metricVersion = resolveDatasetMetricVersion(raw, meta);
+  const cohort = extractDatasetCohort(raw, meta, metricVersion);
+
+  return {
+    key: fallbackLabel,
+    label: meta.label || fallbackLabel,
+    schema,
+    metricVersion,
+    cohort,
+    meta,
+    scenarios,
+    byId,
+    sourcePath,
+  };
+}
 
 function parseArgs(argv) {
   const opt = {
@@ -51,41 +218,46 @@ function parseArgs(argv) {
   return opt;
 }
 
-function loadDataset(filePath, fallbackLabel, beforeFilePath = null) {
+export function loadDataset(filePath, fallbackLabel, beforeFilePath = null) {
   if (!filePath) return null;
   const abs = path.resolve(filePath);
   const raw = JSON.parse(fs.readFileSync(abs, 'utf8'));
-  const meta = raw.meta || {};
-  const byId = new Map();
-  for (const s of raw.scenarios || []) byId.set(s.id, s);
+  const ds = parseRawDataset(raw, fallbackLabel, filePath);
 
   let before = null;
+  let beforeCompat = { compatible: true, mismatchedFields: [], details: {} };
   if (beforeFilePath && fs.existsSync(path.resolve(beforeFilePath))) {
     const bRaw = JSON.parse(fs.readFileSync(path.resolve(beforeFilePath), 'utf8'));
-    const bById = new Map();
-    for (const s of bRaw.scenarios || []) bById.set(s.id, s);
-    before = {
-      meta: bRaw.meta || {},
-      scenarios: bRaw.scenarios || [],
-      byId: bById,
-      sourcePath: beforeFilePath,
-    };
+    before = parseRawDataset(bRaw, `${fallbackLabel}-before`, beforeFilePath);
+    beforeCompat = checkBeforeCompatibility(ds, before);
   }
 
   return {
-    key: fallbackLabel,
-    label: meta.label || fallbackLabel,
-    meta,
-    scenarios: raw.scenarios || [],
-    byId,
-    before,
-    sourcePath: filePath,
+    ...ds,
+    before: beforeCompat.compatible ? before : null,
+    beforeRaw: before,
+    beforeCompat,
+  };
+}
+
+export function loadDatasetFromObject(raw, fallbackLabel, beforeRaw = null) {
+  if (!raw) return null;
+  const ds = parseRawDataset(raw, fallbackLabel, null);
+  const before = beforeRaw ? parseRawDataset(beforeRaw, `${fallbackLabel}-before`, null) : null;
+  const beforeCompat = before ? checkBeforeCompatibility(ds, before) : { compatible: true, mismatchedFields: [], details: {} };
+  return {
+    ...ds,
+    before: beforeCompat.compatible ? before : null,
+    beforeRaw: before,
+    beforeCompat,
   };
 }
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fmtNum = (v, digits = 1) => (Number.isFinite(v) && v > 0 ? v.toFixed(digits) : '—');
-const fmtInt = (v) => (Number.isFinite(v) ? String(Math.round(v)) : '—');
+const fmtMs = (v, digits = 2) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(digits) : '—');
+const fmtPct = (v, digits = 1) => (typeof v === 'number' && Number.isFinite(v) ? `${v.toFixed(digits)}%` : '—');
+const fmtInt = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(Math.round(v)) : '—');
 
 function fpsTone(fps, targetHz = 60) {
   if (!(fps > 0)) return 'tone-na';
@@ -122,26 +294,35 @@ function buildScenarioList(datasets) {
   return ordered;
 }
 
-function summarizeRun(scenarios, meta) {
-  const valid = (scenarios || []).filter((s) => !s.error && s.p99Fps > 0);
-  const atTarget = valid.filter((s) => s.p99Fps >= Math.min(58, targetFpsFor(meta, s) * 0.95));
-  const totalSkips = valid.reduce((a, s) => a + (s.skips || 0), 0);
-  const totalSamples = valid.reduce((a, s) => a + (s.nSamples || 0), 0);
-  const sortedP99 = valid.map((s) => s.p99Fps).sort((a, b) => a - b);
-  const worstSc = valid.slice().sort((a, b) => a.p99Fps - b.p99Fps)[0] || null;
-  const medJs = valid.map((s) => s.jsP50Ms || 0).sort((a, b) => a - b);
+export function summarizeRun(scenarios, meta) {
+  const all = scenarios || [];
+  const noError = all.filter((s) => s && !s.error);
+  const validFps = noError.filter((s) => typeof s.p99Fps === 'number' && s.p99Fps > 0);
+  const atTarget = validFps.filter((s) => s.p99Fps >= Math.min(58, targetFpsFor(meta, s) * 0.95));
+  const totalSkips = noError.reduce((a, s) => a + (typeof s.skips === 'number' ? s.skips : 0), 0);
+  const totalSyncSamples = noError.reduce((a, s) => a + (typeof s.syncSamples === 'number' ? s.syncSamples : 0), 0);
+  const totalPerfFrames = noError.reduce((a, s) => a + (typeof s.perfFrames === 'number' ? s.perfFrames : 0), 0);
+  const sortedP99 = validFps.map((s) => s.p99Fps).sort((a, b) => a - b);
+  const worstSc = validFps.slice().sort((a, b) => a.p99Fps - b.p99Fps)[0] || null;
+  const medScript = noError.map((s) => s.scriptP50Ms).filter((v) => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
+  const medGpu = noError.map((s) => s.gpuP50Ms).filter((v) => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
   return {
-    total: (scenarios || []).length,
-    ok: valid.length,
-    errors: (scenarios || []).length - valid.length,
+    total: all.length,
+    ok: noError.length,
+    okFps: validFps.length,
+    errors: all.length - noError.length,
     atTarget: atTarget.length,
-    minP99Fps: sortedP99.length ? sortedP99[0] : 0,
-    medP99Fps: sortedP99.length ? sortedP99[Math.floor(sortedP99.length / 2)] : 0,
+    minP99Fps: sortedP99.length ? sortedP99[0] : null,
+    medP99Fps: sortedP99.length ? sortedP99[Math.floor(sortedP99.length / 2)] : null,
     totalSkips,
-    totalSamples,
-    skipPct: totalSamples ? (100 * totalSkips) / totalSamples : 0,
+    totalSamples: totalSyncSamples,
+    totalSyncSamples,
+    totalPerfFrames,
+    skipPct: totalSyncSamples > 0 ? (100 * totalSkips) / totalSyncSamples : null,
     worstSc,
-    medJsMs: medJs.length ? medJs[Math.floor(medJs.length / 2)] : 0,
+    medJsMs: medScript.length ? medScript[Math.floor(medScript.length / 2)] : null,
+    medScriptMs: medScript.length ? medScript[Math.floor(medScript.length / 2)] : null,
+    medGpuMs: medGpu.length ? medGpu[Math.floor(medGpu.length / 2)] : null,
   };
 }
 
@@ -177,8 +358,8 @@ function renderSpotlightSvg(datasets) {
   const rows = spotlightIds.map((id) => {
     const a = focusDs.byId.get(id);
     const b = focusDs.before ? focusDs.before.byId.get(id) : null;
-    if (!a || a.error) return null;
-    return { id, after: a.p99Fps, before: b && !b.error ? b.p99Fps : null, skipA: a.skipPct, skipB: b && !b.error ? b.skipPct : null };
+    if (!a || a.error || !(a.p99Fps > 0)) return null;
+    return { id, after: a.p99Fps, before: b && !b.error && b.p99Fps > 0 ? b.p99Fps : null, skipA: a.skipPct, skipB: b && !b.error ? b.skipPct : null };
   }).filter(Boolean);
 
   if (!rows.length) return '';
@@ -227,7 +408,7 @@ function renderSpotlightSvg(datasets) {
     </div>`;
 }
 
-function renderReport({ datasets, notes, generatedAt, reproCommand }) {
+export function renderReport({ datasets, notes, generatedAt, reproCommand }) {
   const scenarios = buildScenarioList(datasets);
   const hasBefore = datasets.some((d) => !!d.before);
 
@@ -238,24 +419,30 @@ function renderReport({ datasets, notes, generatedAt, reproCommand }) {
     const hw = m.model || m.cpu || m.runner || '';
     const vp = m.innerWidth && m.innerHeight ? `${m.innerWidth}×${m.innerHeight}@${m.dpr || 1}x` : (m.viewport || '');
     const modeNote = m.activeMode?.fps ? `${Math.round(m.activeMode.fps)} Hz display` : (m.mode || (ds.meta?.browser ? `${ds.meta.browser}` : ''));
+    const mvNote = ds.metricVersion ? `mv=${ds.metricVersion}` : '';
     const gpu = m.gpu ? String(m.gpu).replace(/ANGLE \((.*)\)/, '$1') : '';
     const worstStr = st.worstSc ? `${st.worstSc.id} (${fmtNum(st.worstSc.p99Fps)} fps)` : '—';
     const bWorstStr = bst && bst.worstSc ? `Before min: ${bst.worstSc.id} (${fmtNum(bst.worstSc.p99Fps)} fps)` : '';
+    const incompatNote = ds.beforeCompat && !ds.beforeCompat.compatible
+      ? `Before omitted: incompatible ${ds.beforeCompat.mismatchedFields.join(', ')}`
+      : '';
 
     const passDelta = bst ? st.atTarget - bst.atTarget : 0;
-    const passPill = bst
-      ? `${st.atTarget}/${st.ok} ≥ 58 fps (was ${bst.atTarget}/${bst.ok}${passDelta ? `, ${passDelta > 0 ? '+' : ''}${passDelta}` : ''})`
-      : `${st.atTarget}/${st.ok} ≥ 58 fps`;
+    const passPill = st.okFps > 0
+      ? (bst
+        ? `${st.atTarget}/${st.okFps} ≥ 58 fps (was ${bst.atTarget}/${bst.okFps}${passDelta ? `, ${passDelta > 0 ? '+' : ''}${passDelta}` : ''})`
+        : `${st.atTarget}/${st.okFps} ≥ 58 fps`)
+      : `${st.ok}/${st.total} scenarios`;
 
     const minStr = bst
       ? `<span class="muted" style="font-weight:500">${fmtNum(bst.minP99Fps)} → </span><strong class="${fpsTone(st.minP99Fps)}">${fmtNum(st.minP99Fps)}</strong>`
       : `<strong class="${fpsTone(st.minP99Fps)}">${fmtNum(st.minP99Fps)}</strong>`;
     const skipStr = bst
-      ? `<strong>${st.skipPct.toFixed(1)}%</strong> <span class="muted" style="font-size:11.5px">(was ${bst.skipPct.toFixed(1)}%)</span>`
-      : `<strong>${st.totalSkips} (${st.skipPct.toFixed(1)}%)</strong>`;
+      ? `<strong>${fmtPct(st.skipPct)}</strong> <span class="muted" style="font-size:11.5px">(was ${fmtPct(bst.skipPct)})</span>`
+      : (st.skipPct !== null ? `<strong>${st.totalSkips} (${fmtPct(st.skipPct)})</strong>` : '<strong>—</strong>');
     const jsStr = bst
-      ? `<strong>${fmtNum(st.medJsMs, 2)} ms</strong> <span class="muted" style="font-size:11.5px">(was ${fmtNum(bst.medJsMs, 2)})</span>`
-      : `<strong>${fmtNum(st.medJsMs, 2)} ms</strong>`;
+      ? `<strong>${fmtMs(st.medScriptMs, 2)} ms</strong> <span class="muted" style="font-size:11.5px">(was ${fmtMs(bst.medScriptMs, 2)})</span>`
+      : `<strong>${fmtMs(st.medScriptMs, 2)} ms</strong>`;
 
     return `
       <div class="card">
@@ -263,13 +450,14 @@ function renderReport({ datasets, notes, generatedAt, reproCommand }) {
           <h3>${esc(ds.label)}</h3>
           <span class="pill">${esc(passPill)}</span>
         </div>
-        <div class="meta-line">${esc([hw, vp, modeNote].filter(Boolean).join(' · '))}</div>
+        <div class="meta-line">${esc([hw, vp, modeNote, mvNote].filter(Boolean).join(' · '))}</div>
         ${gpu ? `<div class="meta-line muted">${esc(gpu)}</div>` : ''}
+        ${incompatNote ? `<div class="meta-line tone-warn">${esc(incompatNote)}</div>` : ''}
         <div class="kpi-grid">
           <div><span class="k-lbl">Min 1% FPS</span>${minStr}</div>
           <div><span class="k-lbl">Med 1% FPS</span><strong>${fmtNum(st.medP99Fps)}</strong></div>
           <div><span class="k-lbl">Skip Rate</span>${skipStr}</div>
-          <div><span class="k-lbl">Med JS/frame</span>${jsStr}</div>
+          <div><span class="k-lbl">Med Script/frame</span>${jsStr}</div>
         </div>
         <div class="meta-line worst-line">Worst now: <code>${esc(worstStr)}</code></div>
         ${bWorstStr ? `<div class="meta-line muted worst-line">${esc(bWorstStr)}</div>` : ''}
@@ -301,24 +489,30 @@ function renderReport({ datasets, notes, generatedAt, reproCommand }) {
         const br = ds.before ? ds.before.byId.get(sc.id) : null;
         if (!r) return '<td class="hm-cell tone-na">—</td>';
         if (r.error) return `<td class="hm-cell tone-bad" title="${esc(r.error)}">ERR</td>`;
-        minAfterFps = Math.min(minAfterFps, r.p99Fps);
+        if (r.p99Fps > 0) minAfterFps = Math.min(minAfterFps, r.p99Fps);
         const cls = fpsTone(r.p99Fps, targetFpsFor(ds.meta, r));
         let deltaHtml = '';
         let beforeNote = '';
-        if (br && !br.error && br.p99Fps > 0) {
+        if (br && !br.error && br.p99Fps > 0 && r.p99Fps > 0) {
           const dFps = r.p99Fps - br.p99Fps;
-          beforeNote = ` | Before: ${br.p99Fps} fps, w=${br.worstFps}, ${br.skipPct}% sk, js=${br.jsP50Ms}/${br.jsMaxMs}ms`;
+          beforeNote = ` | Before: ${br.p99Fps} fps, w=${fmtNum(br.worstFps)}, ${fmtPct(br.skipPct)} sk, scr=${fmtMs(br.scriptP50Ms)}/${fmtMs(br.scriptMaxMs)}ms`;
           if (Math.abs(dFps) >= 1) {
             const dCls = dFps > 0 ? 'delta-up' : 'delta-dn';
             deltaHtml = ` <span class="delta ${dCls}">${dFps > 0 ? '+' : ''}${dFps.toFixed(0)}</span>`;
-          } else if (br.skipPct - r.skipPct >= 2) {
+          } else if (br.skipPct !== null && r.skipPct !== null && br.skipPct - r.skipPct >= 2) {
             deltaHtml = ` <span class="delta delta-up">-${(br.skipPct - r.skipPct).toFixed(0)}%sk</span>`;
           }
         }
-        const title = `${ds.label} · ${sc.id}: After=${r.p99Fps} fps, w=${r.worstFps}, ${r.skipPct}% sk, js=${r.jsP50Ms}/${r.jsMaxMs}ms${beforeNote}`;
-        return `<td class="hm-cell ${cls}" title="${esc(title)}" data-fps="${r.p99Fps}">
-          <div class="hm-main">${fmtNum(r.p99Fps, 1)}${deltaHtml}</div>
-          <div class="hm-sub">${br && !br.error ? `was ${fmtNum(br.p99Fps, 0)} · ` : ''}w ${fmtNum(r.worstFps, 1)} · ${r.skipPct.toFixed(1)}%</div>
+        const title = `${ds.label} · ${sc.id}: After=${fmtNum(r.p99Fps)} fps, w=${fmtNum(r.worstFps)}, ${fmtPct(r.skipPct)} sk, scr=${fmtMs(r.scriptP50Ms)}/${fmtMs(r.scriptP95Ms)}ms, gpu=${fmtMs(r.gpuP50Ms)}ms${beforeNote}`;
+        const mainCell = r.p99Fps > 0
+          ? `${fmtNum(r.p99Fps, 1)}${deltaHtml}`
+          : (r.scriptP95Ms !== null ? `scr p95 ${fmtMs(r.scriptP95Ms, 1)}ms` : '—');
+        const subCell = r.p99Fps > 0
+          ? `${br && !br.error && br.p99Fps > 0 ? `was ${fmtNum(br.p99Fps, 0)} · ` : ''}w ${fmtNum(r.worstFps, 1)} · ${fmtPct(r.skipPct)}`
+          : `gpu p50 ${fmtMs(r.gpuP50Ms, 1)}ms · pf ${fmtInt(r.perfFrames)}`;
+        return `<td class="hm-cell ${cls}" title="${esc(title)}" data-fps="${r.p99Fps ?? ''}">
+          <div class="hm-main">${mainCell}</div>
+          <div class="hm-sub">${subCell}</div>
         </td>`;
       }).join('');
       return `<tr class="sc-row" data-cat="${esc(catId)}" data-id="${esc(sc.id)}" data-slow="${minAfterFps < 58 ? '1' : '0'}">
@@ -345,17 +539,16 @@ function renderReport({ datasets, notes, generatedAt, reproCommand }) {
 
   const hiqRows = hiqList.map((item) => {
     const devCells = datasets.map((ds) => {
-      const matches = item.scenarios.map((id) => ds.byId.get(id)).filter((r) => r && !r.error);
+      const matches = item.scenarios.map((id) => ds.byId.get(id)).filter((r) => r && !r.error && r.p99Fps > 0);
       if (!matches.length) return '<td class="hm-cell tone-na">—</td>';
       const minR = matches.slice().sort((a, b) => a.p99Fps - b.p99Fps)[0];
-      const br = ds.before ? ds.before.byId.get(minR.id) : null;
-      const bMatches = ds.before ? item.scenarios.map((id) => ds.before.byId.get(id)).filter((r) => r && !r.error) : [];
+      const bMatches = ds.before ? item.scenarios.map((id) => ds.before.byId.get(id)).filter((r) => r && !r.error && r.p99Fps > 0) : [];
       const bMinR = bMatches.length ? bMatches.slice().sort((a, b) => a.p99Fps - b.p99Fps)[0] : null;
       const cls = fpsTone(minR.p99Fps, targetFpsFor(ds.meta, minR));
-      const beforeLine = bMinR ? `was ${fmtNum(bMinR.p99Fps, 0)} (${bMinR.skipPct.toFixed(0)}% sk) → ` : '';
+      const beforeLine = bMinR ? `was ${fmtNum(bMinR.p99Fps, 0)} (${fmtPct(bMinR.skipPct, 0)} sk) → ` : '';
       return `<td class="hm-cell ${cls}">
         <div class="hm-main">${beforeLine}${fmtNum(minR.p99Fps, 1)} fps</div>
-        <div class="hm-sub">${esc(minR.id.replace(/-(chain|commas)-fling$/, ''))} · ${minR.skipPct.toFixed(1)}% sk</div>
+        <div class="hm-sub">${esc(minR.id.replace(/-(chain|commas)-fling$/, ''))} · ${fmtPct(minR.skipPct)} sk</div>
       </td>`;
     }).join('');
     return `<tr>
@@ -372,36 +565,38 @@ function renderReport({ datasets, notes, generatedAt, reproCommand }) {
       .filter((s) => !s.error)
       .map((s) => ({ ds, s }))
   )
-    .sort((a, b) => (b.s.jsP95Ms - a.s.jsP95Ms) || (a.s.p99Fps - b.s.p99Fps))
+    .sort((a, b) => ((b.s.scriptP95Ms ?? -1) - (a.s.scriptP95Ms ?? -1)) || ((a.s.p99Fps ?? Infinity) - (b.s.p99Fps ?? Infinity)))
     .slice(0, 40)
     .map(({ ds, s }) => {
       const sub = s.subsystems || {};
       const parts = [
-        ['scene', sub.scene?.p95 || 0, '#2563eb'],
-        ['paint', sub.paint?.p95 || 0, '#0ea5e9'],
-        ['collars', sub.collars?.p95 || 0, '#8b5cf6'],
-        ['weave', sub.weave?.p95 || 0, '#ec4899'],
-        ['build', sub.build?.p95 || 0, '#f59e0b'],
-        ['gl3Mesh', sub.gl3Mesh?.p95 || 0, '#10b981'],
-        ['gl3Draw', sub.gl3Draw?.p95 || 0, '#14b8a6'],
-        ['gl3Label', sub.gl3Label?.p95 || 0, '#84cc16'],
+        ['scene', numOrNull(sub.scene?.p95), '#2563eb'],
+        ['paint', numOrNull(sub.paint?.p95), '#0ea5e9'],
+        ['collars', numOrNull(sub.collars?.p95), '#8b5cf6'],
+        ['weave', numOrNull(sub.weave?.p95), '#ec4899'],
+        ['build', numOrNull(sub.build?.p95), '#f59e0b'],
+        ['gl3Mesh', numOrNull(sub.gl3Mesh?.p95), '#10b981'],
+        ['gl3Draw', numOrNull(sub.gl3Draw?.p95), '#14b8a6'],
+        ['gl3Label', numOrNull(sub.gl3Label?.p95), '#84cc16'],
       ];
-      const totalSub = parts.reduce((acc, p) => acc + p[1], 0) || 1;
+      // Scale individual p95 bars against the larger of script p95 and max component p95 (never summing component p95s as a total)
+      const scaleDenom = Math.max(s.scriptP95Ms || 0, ...parts.map((p) => p[1] || 0), 1);
       const bar = parts
-        .filter(([, v]) => v > 0.05)
-        .map(([k, v, col]) => `<span style="width:${((100 * v) / Math.max(totalSub, s.jsP95Ms || 1)).toFixed(1)}%;background:${col}" title="${k}: p95=${v.toFixed(2)}ms"></span>`)
+        .filter(([, v]) => v !== null && v > 0.05)
+        .map(([k, v, col]) => `<span style="width:${Math.min(100, (100 * v) / scaleDenom).toFixed(1)}%;background:${col}" title="${k}: p95=${v.toFixed(2)}ms"></span>`)
         .join('');
       return `<tr>
         <td><span class="badge">${esc(ds.label)}</span></td>
         <td><code>${esc(s.id)}</code></td>
-        <td>${esc(s.backend)}</td>
+        <td>${esc(s.backend || '—')}</td>
         <td class="${fpsTone(s.p99Fps, targetFpsFor(ds.meta, s))} num">${fmtNum(s.p99Fps)}</td>
-        <td class="num">${fmtNum(s.jsP50Ms, 2)} / ${fmtNum(s.jsP95Ms, 2)} / ${fmtNum(s.jsMaxMs, 2)}</td>
-        <td class="num">${fmtNum(sub.scene?.p95 || 0, 2)}</td>
-        <td class="num">${fmtNum(sub.paint?.p95 || 0, 2)}</td>
-        <td class="num">${fmtNum(sub.collars?.p95 || 0, 2)}</td>
-        <td class="num">${fmtNum((sub.gl3Mesh?.p95 || 0) + (sub.gl3Draw?.p95 || 0), 2)}</td>
-        <td class="num">${fmtInt(sub.cones?.max || 0)}</td>
+        <td class="num">${fmtMs(s.scriptP50Ms, 2)} / ${fmtMs(s.scriptP95Ms, 2)} / ${fmtMs(s.scriptMaxMs, 2)}</td>
+        <td class="num">${fmtMs(s.gpuP50Ms, 2)} / ${fmtMs(s.gpuP95Ms, 2)}</td>
+        <td class="num">${fmtMs(numOrNull(sub.scene?.p95), 2)}</td>
+        <td class="num">${fmtMs(numOrNull(sub.paint?.p95), 2)}</td>
+        <td class="num">${fmtMs(numOrNull(sub.collars?.p95), 2)}</td>
+        <td class="num">${fmtMs(numOrNull(sub.gl3Mesh?.p95), 2)} / ${fmtMs(numOrNull(sub.gl3Draw?.p95), 2)}</td>
+        <td class="num">${fmtInt(numOrNull(sub.cones?.max))}</td>
         <td class="bar-cell"><div class="stack-bar">${bar}</div></td>
       </tr>`;
     }).join('\n');
@@ -409,24 +604,28 @@ function renderReport({ datasets, notes, generatedAt, reproCommand }) {
   const rawRows = datasets.flatMap((ds) =>
     ds.scenarios.map((s) => {
       if (s.error) {
-        return `<tr><td>${esc(ds.label)}</td><td><code>${esc(s.id)}</code></td><td colspan="10" class="tone-bad">ERROR: ${esc(s.error)}</td></tr>`;
+        return `<tr><td>${esc(ds.label)}</td><td><code>${esc(s.id)}</code></td><td colspan="11" class="tone-bad">ERROR: ${esc(s.error)}</td></tr>`;
       }
       const br = ds.before ? ds.before.byId.get(s.id) : null;
-      const beforeCol = br && !br.error ? `${fmtNum(br.p99Fps, 0)} (${br.skipPct.toFixed(1)}%)` : '—';
+      const beforeCol = br && !br.error ? `${fmtNum(br.p99Fps, 0)} (${fmtPct(br.skipPct)})` : '—';
       const gfx = s.gfxinfo ? `${s.gfxinfo.jankyFrames}/${s.gfxinfo.totalFrames} (${s.gfxinfo.p99Ms}ms)` : '—';
-      const lt = s.longtasks ? `${s.longtasks.count} (${fmtNum(s.longtasks.maxMs, 1)}ms)` : '—';
+      const lt = s.longtasks ? `${s.longtasks.count} (${fmtMs(s.longtasks.maxMs, 1)}ms)` : '—';
+      const skipCol = s.skips !== null && s.syncSamples !== null
+        ? `${s.skips}/${s.syncSamples} (${fmtPct(s.skipPct)})`
+        : '—';
       return `<tr>
         <td>${esc(ds.label)}</td>
         <td><code>${esc(s.id)}</code></td>
-        <td>${esc(s.backend)}</td>
-        <td class="num">${s.hz}/${s.div}</td>
+        <td>${esc(s.backend || '—')}</td>
+        <td class="num">${s.hz ?? '—'}/${s.div ?? '—'}</td>
         ${hasBefore ? `<td class="num muted">${beforeCol}</td>` : ''}
         <td class="num ${fpsTone(s.p99Fps, targetFpsFor(ds.meta, s))}">${fmtNum(s.p99Fps)}</td>
         <td class="num">${fmtNum(s.worstFps)}</td>
         <td class="num">${fmtNum(s.medianFps)}</td>
-        <td class="num">${fmtNum(s.p99Ms, 1)} / ${fmtNum(s.worstMs, 1)}</td>
-        <td class="num">${s.skips}/${s.nSamples} (${s.skipPct.toFixed(1)}%)</td>
-        <td class="num">${fmtNum(s.rafP99Fps)} / ${fmtNum(s.rafWorstMs, 1)}ms</td>
+        <td class="num">${fmtMs(s.p99Ms, 1)} / ${fmtMs(s.worstMs, 1)}</td>
+        <td class="num">${skipCol}</td>
+        <td class="num">${fmtInt(s.perfFrames)} / ${fmtInt(s.syncSamples)}</td>
+        <td class="num">${fmtNum(s.rafP99Fps)} / ${fmtMs(s.rafWorstMs, 1)}ms</td>
         <td class="num">${lt}</td>
         <td class="num">${esc(gfx)}</td>
       </tr>`;
@@ -636,11 +835,12 @@ function renderReport({ datasets, notes, generatedAt, reproCommand }) {
             <th>Scenario</th>
             <th>Backend</th>
             <th class="num">1% FPS</th>
-            <th class="num">JS p50 / p95 / max (ms)</th>
+            <th class="num">Script p50 / p95 / max (ms)</th>
+            <th class="num">GPU p50 / p95 (ms)</th>
             <th class="num">scene p95</th>
             <th class="num">paint p95</th>
             <th class="num">collars p95</th>
-            <th class="num">gl3 p95</th>
+            <th class="num">gl3 mesh / draw p95</th>
             <th class="num">cones max</th>
             <th>Budget share</th>
           </tr>
@@ -668,6 +868,7 @@ function renderReport({ datasets, notes, generatedAt, reproCommand }) {
             <th class="num">Med FPS</th>
             <th class="num">p99 / max (ms)</th>
             <th class="num">Skips (pct)</th>
+            <th class="num">Perf / Sync frames</th>
             <th class="num">rAF 1% / max</th>
             <th class="num">Longtasks</th>
             <th class="num">gfxinfo</th>
@@ -720,33 +921,43 @@ function renderReport({ datasets, notes, generatedAt, reproCommand }) {
 </html>`;
 }
 
-const opt = parseArgs(process.argv.slice(2));
-const datasets = [
-  loadDataset(opt.m5, 'm5-desktop', opt.beforeM5),
-  loadDataset(opt.m5Mobile, 'm5-mobile', opt.beforeM5Mobile),
-  loadDataset(opt.m5120, 'm5-120hz', opt.beforeM5120),
-  loadDataset(opt.ipad, 'ipad-safari', opt.beforeIpad),
-  loadDataset(opt.ipadChrome, 'ipad-chrome', opt.beforeIpadChrome),
-  loadDataset(opt.pixel9, 'pixel9', opt.beforePixel9),
-  loadDataset(opt.pixel6, 'pixel6', opt.beforePixel6),
-  ...opt.extra.map((p, idx) => loadDataset(p, `extra-${idx + 1}`)),
-].filter(Boolean);
+const isMain = (() => {
+  try {
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
 
-if (!datasets.length) {
-  throw new Error('Provide at least one dataset JSON via --m5, --m5-mobile, --m5-120, --ipad, --ipad-chrome, --pixel9, or --pixel6');
+if (isMain) {
+  const opt = parseArgs(process.argv.slice(2));
+  const datasets = [
+    loadDataset(opt.m5, 'm5-desktop', opt.beforeM5),
+    loadDataset(opt.m5Mobile, 'm5-mobile', opt.beforeM5Mobile),
+    loadDataset(opt.m5120, 'm5-120hz', opt.beforeM5120),
+    loadDataset(opt.ipad, 'ipad-safari', opt.beforeIpad),
+    loadDataset(opt.ipadChrome, 'ipad-chrome', opt.beforeIpadChrome),
+    loadDataset(opt.pixel9, 'pixel9', opt.beforePixel9),
+    loadDataset(opt.pixel6, 'pixel6', opt.beforePixel6),
+    ...opt.extra.map((p, idx) => loadDataset(p, `extra-${idx + 1}`)),
+  ].filter(Boolean);
+
+  if (!datasets.length) {
+    throw new Error('Provide at least one dataset JSON via --m5, --m5-mobile, --m5-120, --ipad, --ipad-chrome, --pixel9, or --pixel6');
+  }
+
+  const notes = opt.notes ? JSON.parse(fs.readFileSync(path.resolve(opt.notes), 'utf8')) : null;
+  const reproCommand = `node tools/perf/report-gen.mjs ${process.argv.slice(2).join(' ')}`.trim();
+  const html = renderReport({
+    datasets,
+    notes,
+    generatedAt: new Date().toISOString(),
+    reproCommand,
+  });
+
+  assertCleanForPublish(html, { label: opt.out });
+  const outPath = path.resolve(opt.out);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, html);
+  console.log(`Generated HTML report (${datasets.length} datasets, privacy gate: CLEAN) at ${opt.out}`);
 }
-
-const notes = opt.notes ? JSON.parse(fs.readFileSync(path.resolve(opt.notes), 'utf8')) : null;
-const reproCommand = `node tools/perf/report-gen.mjs ${process.argv.slice(2).join(' ')}`.trim();
-const html = renderReport({
-  datasets,
-  notes,
-  generatedAt: new Date().toISOString(),
-  reproCommand,
-});
-
-assertCleanForPublish(html, { label: opt.out });
-const outPath = path.resolve(opt.out);
-fs.mkdirSync(path.dirname(outPath), { recursive: true });
-fs.writeFileSync(outPath, html);
-console.log(`Generated HTML report (${datasets.length} datasets, privacy gate: CLEAN) at ${opt.out}`);
