@@ -57,6 +57,37 @@ const THIS_FILE = fileURLToPath(import.meta.url);
 const CODEX_PLAYWRIGHT = path.join(os.homedir(), '.cache', 'codex-runtimes', 'codex-primary-runtime', 'dependencies', 'node', 'node_modules', 'playwright', 'index.mjs');
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
+// Optional spherical chart-predication helpers from the page's own modules (null when running standalone or before
+// sphereSubtype/sphereChartsFor exist; fake/mock lists in unit tests are left unfiltered).
+async function loadSphereFilter(repo) {
+  try {
+    const scPath = path.join(repo, 'src', 'sphere-chart.js');
+    const mPath = path.join(repo, 'src', 'model.js');
+    if (!fs.existsSync(scPath) || !fs.existsSync(mPath)) return null;
+    const [sc, m] = await Promise.all([
+      import(pathToFileURL(scPath).href),
+      import(pathToFileURL(mPath).href),
+    ]);
+    if (typeof sc?.sphereSubtype !== 'function' || typeof sc?.sphereChartsFor !== 'function') return null;
+    if (typeof m?.makeModel !== 'function' || typeof m?.parseSignature !== 'function') return null;
+    const allSphere = new Set(Array.isArray(sc.SPHERE_CHARTS) ? sc.SPHERE_CHARTS : []);
+    return (surface, charts) => {
+      if (!surface?.ascii || !Array.isArray(charts) || !charts.some((c) => allSphere.has(c))) return charts;
+      try {
+        const sub = sc.sphereSubtype(m.makeModel(m.parseSignature(surface.ascii)));
+        if (!sub) return charts;
+        const allowed = new Set(sc.sphereChartsFor(sub));
+        return charts.filter((c) => allowed.has(c));
+      } catch {
+        return charts;
+      }
+    };
+  } catch {
+    return null;
+  }
+}
+const defaultSphereFilter = await loadSphereFilter(path.resolve(HERE, '..', '..', '..'));
+
 // ------------------------------------------------------------------------------------------------ addresses
 // The same rule as lib/lab/cells.mjs safeHash (this file runs alone on the mini, so it keeps its own copy; the
 // tests hold the two alike): no skiplog=, device=, sync=, repro=, api= or coi=, no value holding another address.
@@ -192,7 +223,7 @@ const sigToken = (ascii) => encodeURIComponent(String(ascii)).replace(/%2A/gi, '
  * {id, source: 'rotation', kind, want: {print, chart, sig}, hash, profile}; a kind without a surface or without its
  * chart list gives one failed case, with the reason.
  */
-export function planRotation({ prints, lists = {}, missing = [], catalogue = {}, night, profile = DEFAULT_PROFILE }) {
+export function planRotation({ prints, lists = {}, missing = [], catalogue = {}, night, profile = DEFAULT_PROFILE, sphereFilter = defaultSphereFilter }) {
   const index = nightIndex(night);
   const sl = slicePrints(prints, index);
   const surfaces = {};
@@ -201,7 +232,8 @@ export function planRotation({ prints, lists = {}, missing = [], catalogue = {},
   for (const print of sl.prints) {
     for (const [kind, charts] of Object.entries(lists)) {
       const s = surfaces[kind];
-      for (const chart of charts) {
+      const activeCharts = kind === 'S' && sphereFilter ? sphereFilter(s, charts) : charts;
+      for (const chart of activeCharts) {
         const id = `${print} · ${chart} · ${s ? s.ascii : `(no ${kind} surface)`}`;
         if (!s) { cases.push({ id, source: 'rotation', kind, want: { print, chart, sig: null }, hash: null, profile, status: 'failed', why: `the catalogue has no ${kind} surface` }); continue; }
         cases.push({ id, source: 'rotation', kind, want: { print, chart, sig: s.ascii }, hash: `k=${sigToken(s.ascii)}&print=${encodeURIComponent(print)}&chart=${encodeURIComponent(chart)}`, profile });
@@ -601,9 +633,10 @@ async function main(argv) {
     return 0;
   }
   const catalogue = () => catalogueByKind(JSON.parse(fs.readFileSync(path.join(repo, 'data', 'famous-orbifolds.json'), 'utf8')));
+  const sphereFilter = o.repo ? await loadSphereFilter(repo) : defaultSphereFilter;
   if (o.plan) {
     const { lists, missing } = await chartLists(repo);
-    console.log(JSON.stringify(planRotation({ prints: o.prints ?? [], lists, missing, catalogue: catalogue(), night: o.night, profile: o.profile })));
+    console.log(JSON.stringify(planRotation({ prints: o.prints ?? [], lists, missing, catalogue: catalogue(), night: o.night, profile: o.profile, sphereFilter })));
     return 0;
   }
 
@@ -664,7 +697,7 @@ async function main(argv) {
       const { lists, missing } = await chartLists(repo);
       let cat = {};
       try { cat = catalogue(); } catch (e) { missing.push({ kind: 'all', why: `data/famous-orbifolds.json would not read (${firstLine(e)})` }); }
-      const plan = planRotation({ prints, lists, missing, catalogue: cat, night: o.night, profile: o.profile });
+      const plan = planRotation({ prints, lists, missing, catalogue: cat, night: o.night, profile: o.profile, sphereFilter });
       night = { key: plan.key, index: plan.index, slice: plan.slice, of: plan.of, slices: plan.slices, prints: plan.prints, surfaces: plan.surfaces };
       result.night = night;
       cases = cases.concat(plan.cases.map((c) => ({ ...c, rate: PACE, pace: paceKey(PACE) })));

@@ -12,7 +12,7 @@
 //   1. Exact analytic geometry model (pure JS, exported for unit tests & instant 99-orbifold x all-charts sweep):
 //      Computes exact physical screen pixels per base dye texel (`dyePpt`) and per base velocity texel (`simPpt`)
 //      at the center of the viewport for every orbifold x chart (`disc`, `uhp`, `klein`, `globe`, `stereo`,
-//      `peirce`, `plane`, `frieze`) at any zoom and viewport/DPR, plus a 0..100 fidelity score and
+//      `peirce`, `projdisc`, `lambert`, `plane`, `frieze`) at any zoom and viewport/DPR, plus a 0..100 fidelity score and
 //      pixelation severity flag (`ok` / `soft` / `pixelated` / `severe`).
 //   2. Live Playwright WebGL2 measurement mode (`--html <bundle> [--subset|--all]`):
 //      Renders live Jets frames in headless Chrome, extracts the center 256x256 physical-pixel ROI, and measures
@@ -29,6 +29,29 @@ import { makeModel, parseSignature } from '../../src/model.js';
 import { buildFluidDomain } from '../../src/fluid-domain.js';
 import { FAMOUS } from '../../src/famous-data.js';
 import { SPHERE_SIM_RES_DESKTOP, SPHERE_DYE_RES_DESKTOP, SPHERE_SIM_RES_PHONE, SPHERE_DYE_RES_PHONE } from '../../src/fluid-sphere-gl.js';
+import * as SphereChart from '../../src/sphere-chart.js';
+
+function sphereSubtypeCompat(model) {
+  if (typeof SphereChart.sphereSubtype === 'function') return SphereChart.sphereSubtype(model);
+  if (!model || model.kind !== 'S') return null;
+  if (Array.isArray(model.st?.group)) {
+    return model.st.group.some((g) => g?.M && g.M[0] < -0.9999 && g.M[4] < -0.9999 && g.M[8] < -0.9999) ? 'centro' : 'noncentro';
+  }
+  const spec = model.st?.spec || model.spec;
+  const isCentro = !!(spec && (
+    spec.family === 'x' || spec.family === '3*2' || spec.family === '*432' || spec.family === '*532'
+    || ((spec.family === 'nx' || spec.family === '2*n') && (spec.n & 1) === 1)
+    || ((spec.family === 'n*' || spec.family === '*22n') && (spec.n & 1) === 0)
+  ));
+  return isCentro ? 'centro' : 'noncentro';
+}
+
+function sphereChartsForCompat(subtype) {
+  if (typeof SphereChart.sphereChartsFor === 'function') return SphereChart.sphereChartsFor(subtype);
+  if (subtype === 'centro') return ['globe', 'stereo', 'peirce', 'projdisc'];
+  if (subtype === 'noncentro') return ['globe', 'stereo', 'peirce', 'lambert'];
+  return ['globe', 'stereo', 'peirce', 'projdisc', 'lambert'];
+}
 
 /**
  * Compute exact physical pixels per base dye texel (`dyePpt`) and per base velocity texel (`simPpt`)
@@ -43,9 +66,10 @@ import { SPHERE_SIM_RES_DESKTOP, SPHERE_DYE_RES_DESKTOP, SPHERE_SIM_RES_PHONE, S
  *   - Hyperbolic `uhp`: default center stands at `y = 1` where `G.S = 0.38 * min(W, H) * zoom`; `dz_P / dz_UHP = 1/2`
  *     at `i` (`w = (z - i)/(z + i)` has `|dw/dz| = 1/2`), so 1 Poincaré unit = `2 * G.S * dpr` phys px at `y = 1`
  *     (and grows linearly as `2 * G.S * y * dpr` toward the top of UHP!).
- *   - Spherical `globe` / `stereo` / `peirce`: cubemap face spans `[-1, 1]` (= 2 units = `pi/2` rad across center)
+ *   - Spherical `globe` / `stereo` / `peirce` / `projdisc` / `lambert`: cubemap face spans `[-1, 1]` (= 2 units = `pi/2` rad across center)
  *     over `cubeFaceRes` texels -> 1 texel at face center is `2 / cubeFaceRes` rad.
  *     On `globe` (radius `Rpx * zoom`), 1 rad at center = `Rpx * zoom * dpr` phys px.
+ *     On `projdisc` / `lambert` (radius `Rpx * zoom`, originScale `0.5 * Rpx`), 1 rad at center = `0.5 * Rpx * zoom * dpr` phys px.
  *     On `stereo` (`S = 0.44 * min(W, H) * zoom`), `|dp/duv| = 2` -> 1 rad at center = `0.5 * S * dpr` phys px.
  *     On `peirce`, `S ≈ 0.36 * min(W, H) * zoom`, 1 rad ≈ `0.78 * S * dpr` phys px.
  *     Note: for high-order spherical groups (`|G| >= 24`, e.g. `*532` with `|G| = 120`), we also compute
@@ -116,6 +140,8 @@ export function computeCenterPpt(domain, chart, {
       radPhysPx = 0.5 * (0.44 * minDim * z) * dpr;
     } else if (chart === 'peirce') {
       radPhysPx = 0.78 * (0.36 * minDim * z) * dpr;
+    } else if (chart === 'projdisc' || chart === 'lambert') {
+      radPhysPx = 0.5 * Rpx * z * dpr;
     } else {
       radPhysPx = Rpx * z * dpr;
     }
@@ -249,7 +275,7 @@ export function measureRoiPixelation(rgba, w, h) {
 
 /**
  * Run the exact analytic fidelity audit across all 99 famous orbifolds (plus any extra signatures)
- * and all supported charts for each geometry (`H`: disc/uhp/klein; `S`: globe/stereo/peirce; `E`: plane/frieze).
+ * and all supported charts for each geometry (`H`: disc/uhp/klein; `S`: globe/stereo/peirce + projdisc/lambert by subtype; `E`: plane/frieze).
  */
 export function auditAllFamousAnalytic(opts = {}) {
   const rows = [];
@@ -267,7 +293,7 @@ export function auditAllFamousAnalytic(opts = {}) {
     const charts = domain.kind === 'H'
       ? ['disc', 'uhp', 'klein']
       : domain.kind === 'S'
-        ? ['globe', 'stereo', 'peirce']
+        ? sphereChartsForCompat(sphereSubtypeCompat(model))
         : [domain.frieze ? 'frieze' : 'plane'];
     for (const chart of charts) {
       const m = computeCenterPpt(domain, chart, opts);
@@ -398,6 +424,8 @@ const DEFAULT_LIVE_CASES = [
   { label: '3333/klein', k: '3333', chart: 'klein', zoom: 1 },
   { label: '*532/globe', k: '*532', chart: 'globe', zoom: 1 },
   { label: '*532/stereo', k: '*532', chart: 'stereo', zoom: 1 },
+  { label: '*532/projdisc', k: '*532', chart: 'projdisc', zoom: 1 },
+  { label: '532/lambert', k: '532', chart: 'lambert', zoom: 1 },
   { label: '*432/globe', k: '*432', chart: 'globe', zoom: 1 },
   { label: '3*3@1x', k: '3*3', chart: 'plane', zoom: 1 },
   { label: '3*3@4x', k: '3*3', chart: 'plane', zoom: 4 },

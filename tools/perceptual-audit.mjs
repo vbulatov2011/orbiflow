@@ -27,7 +27,8 @@ import { makeModel, parseSignature, sigText } from '../src/model.js';
 import { modelOfEuclid } from '../src/euclidean.js';
 import { buildFluidDomain, picToDomMatrix, foldPoint, brushTargetPx, viewSplatRadius } from '../src/fluid-domain.js';
 import { chartGeom, defaultUhpAngle } from '../src/chart.js';
-import { sphereChartGeom, peirceToS2 } from '../src/sphere-chart.js';
+import * as SphereChart from '../src/sphere-chart.js';
+const { sphereChartGeom, peirceToS2, unprojectSphere } = SphereChart;
 import { euclidChartGeom, euclidSubtype, defaultRiemannView, unprojectEuclid } from '../src/euclid-chart.js';
 import { snapZoomWindow } from '../src/fluid-zoom-gl.js';
 import { snapHypSpan } from '../src/fluid-hyp-zoom-gl.js';
@@ -62,9 +63,42 @@ export const AUDIT_ZOOMS = Object.freeze([1, 4]);
 
 export const ALL_AUDIT_CHARTS = Object.freeze([
   'disc', 'uhp', 'klein',
-  'globe', 'stereo', 'peirce',
+  'globe', 'stereo', 'peirce', 'projdisc', 'lambert',
   'plane', 'proj', 'ring', 'logpolar', 'riemann',
 ]);
+
+function sphereSubtypeCompat(model) {
+  if (typeof SphereChart.sphereSubtype === 'function') return SphereChart.sphereSubtype(model);
+  if (!model || model.kind !== 'S') return null;
+  if (Array.isArray(model.st?.group)) {
+    return model.st.group.some((g) => g?.M && g.M[0] < -0.9999 && g.M[4] < -0.9999 && g.M[8] < -0.9999) ? 'centro' : 'noncentro';
+  }
+  const spec = model.st?.spec || model.spec;
+  const isCentro = !!(spec && (
+    spec.family === 'x' || spec.family === '3*2' || spec.family === '*432' || spec.family === '*532'
+    || ((spec.family === 'nx' || spec.family === '2*n') && (spec.n & 1) === 1)
+    || ((spec.family === 'n*' || spec.family === '*22n') && (spec.n & 1) === 0)
+  ));
+  return isCentro ? 'centro' : 'noncentro';
+}
+
+function sphereChartsForCompat(subtype) {
+  if (typeof SphereChart.sphereChartsFor === 'function') return SphereChart.sphereChartsFor(subtype);
+  if (subtype === 'centro') return ['globe', 'stereo', 'peirce', 'projdisc'];
+  if (subtype === 'noncentro') return ['globe', 'stereo', 'peirce', 'lambert'];
+  return ['globe', 'stereo', 'peirce', 'projdisc', 'lambert'];
+}
+
+function sphereChartGeomCompat(chart, W, H, peircePan = null, zoom = 1) {
+  const Gs = sphereChartGeom(chart, W, H, peircePan, zoom);
+  if (chart === 'projdisc' && Gs.chartId !== 3) {
+    return { ...Gs, chart: 'projdisc', chartId: 3, S: Gs.Rpx, scale: Gs.Rpx, originScale: Gs.Rpx * 0.5, rVis: 1, zCut: 0 };
+  }
+  if (chart === 'lambert' && Gs.chartId !== 4) {
+    return { ...Gs, chart: 'lambert', chartId: 4, S: Gs.Rpx, scale: Gs.Rpx, originScale: Gs.Rpx * 0.5, rVis: 1, zCut: -0.995 };
+  }
+  return Gs;
+}
 
 // ---- Pure Math & Classification Helpers ----
 
@@ -137,11 +171,11 @@ export function getAuditOrbifolds() {
       const subtype = domain.kind === 'H'
         ? 'hyperbolic'
         : domain.kind === 'S'
-          ? 'spherical'
+          ? (sphereSubtypeCompat(model) || 'spherical')
           : (euclidSubtype(model) || 'wallpaper');
       let charts;
       if (domain.kind === 'H') charts = ['disc', 'uhp', 'klein'];
-      else if (domain.kind === 'S') charts = ['globe', 'stereo', 'peirce'];
+      else if (domain.kind === 'S') charts = sphereChartsForCompat(subtype);
       else if (subtype === 'frieze') charts = ['ring', 'plane'];
       else if (subtype === 'rosette') charts = ['plane', 'logpolar', 'riemann'];
       else charts = ['plane', 'proj', 'riemann'];
@@ -198,17 +232,31 @@ function screenToQPic(G, x, y) {
 
 function screenToWorldS(Gs, V, x, y) {
   let pScreen;
-  if (Gs.chartId === 0) {
+  if (Gs.chartId === 0 || Gs.chartId === 3 || Gs.chartId === 4) {
     let ux = (x - Gs.cx) / Gs.Rpx;
     let vy = -(y - Gs.cy) / Gs.Rpx;
     let r2 = ux * ux + vy * vy;
-    if (r2 >= 0.9999) {
-      const s = Math.sqrt(0.9999 / r2);
-      ux *= s;
-      vy *= s;
-      r2 = 0.9999;
+    if (r2 < 0.9999 && (Gs.chartId === 0 || SphereChart.SPHERE_CHARTS.includes(Gs.chart))) {
+      const unp = unprojectSphere(Gs, x, y);
+      if (unp && unp.p) pScreen = unp.p;
     }
-    pScreen = [ux, vy, Math.sqrt(Math.max(0, 1 - r2))];
+    if (!pScreen) {
+      if (r2 >= 0.9999) {
+        const s = Math.sqrt(0.9999 / r2);
+        ux *= s;
+        vy *= s;
+        r2 = 0.9999;
+      }
+      if (Gs.chartId === 3) {
+        const inv = 1 / (1 + r2);
+        pScreen = [2 * ux * inv, 2 * vy * inv, (1 - r2) * inv];
+      } else if (Gs.chartId === 4) {
+        const s = 2 * Math.sqrt(Math.max(0, 1 - r2));
+        pScreen = [s * ux, s * vy, 1 - 2 * r2];
+      } else {
+        pScreen = [ux, vy, Math.sqrt(Math.max(0, 1 - r2))];
+      }
+    }
   } else if (Gs.chartId === 1) {
     const ux = (x - Gs.cx) / Gs.S;
     const vy = -(y - Gs.cy) / Gs.S;
@@ -282,7 +330,7 @@ export function evaluateViewportJacobianGrid(spec, runtime = {}) {
 
   const uhpAngle = chart === 'uhp' ? defaultUhpAngle(model) : 0;
   const G = domain.kind === 'H' ? chartGeom(chart, W, H, uhpAngle, zoom) : null;
-  const Gs = domain.kind === 'S' ? sphereChartGeom(chart, W, H, picToDom.peircePan, zoom) : null;
+  const Gs = domain.kind === 'S' ? sphereChartGeomCompat(chart, W, H, picToDom.peircePan, zoom) : null;
 
   let Ge = null;
   let cellScale = 1;
@@ -445,7 +493,7 @@ export function evaluateViewportJacobianGrid(spec, runtime = {}) {
     }
 
     if (domain.kind === 'S') {
-      if (Gs.chartId === 0) {
+      if (Gs.chartId === 0 || Gs.chartId === 3 || Gs.chartId === 4) {
         const ux = (x - Gs.cx) / Gs.Rpx;
         const vy = -(y - Gs.cy) / Gs.Rpx;
         if (!(ux * ux + vy * vy < 0.999)) return null;
