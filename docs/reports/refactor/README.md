@@ -21,7 +21,7 @@ It is kept current at every landing; the last section says when it was last true
 
 So the rule of every step: **nothing the page does changes**. No picture, no count, no number in an episode, no
 timing rule. A fault or a speed-up found on the way is written down and left:
-[`../fixes-that-wait/`](../fixes-that-wait/) holds the 78 found on the first day. The other sessions were paused at
+[`../fixes-that-wait/`](../fixes-that-wait/README.md) holds the 78 found on the first day. The other sessions were paused at
 his word while this lands; their work waits on branches (the Orbiflow Hub's Log, Sun 13 Dec, has each one's notes).
 
 ## The idea
@@ -75,13 +75,13 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 | 7 | The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out | specified; waits for step 5 | [`design/levers-spec.md`](design/levers-spec.md) |
 | 8 | Take-outs, first wave: twelve lanes, about 6,200 lines nothing reaches or written twice | planned, every item verified against main; four lanes hold a first commit | [`take-outs/lanes.md`](take-outs/lanes.md); branches `takeout/<lane>` |
 | 9 | Take-outs, second wave: eight lanes, about 2,200 lines, after the levers | planned | the same file, section 4 |
-| 10 | Telemetry and the meters: one report of each frame, one table of an episode's fields | two proposals written; a judge's spec being written | [`design/`](design/) `proposal-meters-*.md` |
+| 10 | Telemetry and the meters: one report of each frame, one table of an episode's fields | two proposals written; a judge's spec being written | [`design/proposal-meters-steps.md`](design/proposal-meters-steps.md), [`-end.md`](design/proposal-meters-end.md) |
 | 11 | The page's state and the frame's state as records (what a module is handed) | being designed | |
-| 12 | The painters: one interface, and a `disc.draw` that carries a plan out | one proposal written; being designed | [`design/`](design/) `proposal-painters-end.md` |
+| 12 | The painters: one interface, and a `disc.draw` that carries a plan out | one proposal written; being designed | [`design/proposal-painters-end.md`](design/proposal-painters-end.md) |
 | 13 | The tests: an inventory of the 262 unit files and the 215 browser sections, then a smaller suite that runs in parts | the facts are gathered; the inventory is being read | |
 
 The readers' inventories of every decision site (1,102 sites in ten groups: what each decides, when, from which
-inputs) are in [`inventory/`](inventory/): a lane's sites are its files' rows there.
+inputs) are in `inventory/` beside this page (ten JSON files): a lane's sites are its files' rows there.
 
 ## How to go on
 
