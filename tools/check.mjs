@@ -76,7 +76,7 @@ const middleOf = async (pg) => {
 let base = opt['server-url'] || opt.url || '';
 
 const SECTIONS = [];
-const section = (name, fn, weight = 10, opts = {}) => SECTIONS.push({ id: sectionIdOf(name), name, fn, weight, solo: !!opts.solo });
+const section = (name, fn, weight = 10, opts = {}) => SECTIONS.push({ id: opts.id ?? sectionIdOf(name), name, fn, weight, solo: !!opts.solo });   // (opts.id: a section renamed, or merged into another, keeps the id it had)
 
 let browser = null;
 let failed = 0, count = 0, unjudged = 0;   // (unjudged: checks this machine cannot make, by their own word: the sync mark's frame timing where the browser's frame clock is late)
