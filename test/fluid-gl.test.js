@@ -4492,3 +4492,26 @@ test('Round 2 Jets core: PowerVR D-Series area/features, 60 Hz sphere zoom play,
     env.restore();
   }
 });
+
+test('only a timed drawing keeps its first splat when the jets fill the input queue', () => {
+  const env = createMockWebGL2Env();
+  try {
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    for (const [m, brush] of [[1, true], [2, false], [2, true]]) {
+      const d = buildFluidDomain(makeModel('632'));
+      d.tc = { m, period: 6 };
+      f.setDomain(d, { preserve: false, burst: false });
+      const pk = { kind: 'E', uv: [0.3, 0.6], v: [1, 0], color: [1, 0, 0], radius: 0.08 };
+      f.queueSplat({ ...pk, isBrush: brush, sparks: 5, sparkFrom: 0, sparkKick: 1 });
+      for (let i = 1; i < 150; i++) f.queueSplat(pk);
+      const timed = m > 1 && brush;
+      assert.equal(f.stats().queueLen, timed ? 150 : 64);
+      f.step(1 / 20);
+      assert.equal(f.stats().sparks.alive, timed ? 5 : 0);
+      assert.equal(f.stats().queueLen, 0);
+    }
+    for (let i = 0; i < 200; i++) f.queueSplat({ isBrush: true });
+    assert.equal(f.stats().queueLen, 160);
+  } finally { env.restore(); }
+});

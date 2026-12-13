@@ -60,13 +60,18 @@ async function measure() {
     clientX: box.left + (x0 + 0.27 * t) * box.width, clientY: box.top + (y0 + 0.22 * t) * box.height,
   }));
   const readings = [], duration = 33;
-  let first = Infinity;
+  let first = Infinity, fade;
   for (let k = 0; k <= 2 * period + duration; k++) {
     if (k === 0) pointer('pointerdown', 0);
     else if (k <= duration) pointer('pointermove', k / duration);
     else if (k === duration + 1) pointer('pointerup', 1);
     await step();
     const e = api.fluid().echoes;
+    // Keep the background under the same dissipation as the painted film.
+    if (e.cycle && e.dyeFade !== fade) {
+      fade = e.dyeFade;
+      clean.orbiflow.jetsTune({ engine: { dyeFade: fade } });
+    }
     if (k === duration + 1) first = k + Math.round(60 * e.next);
     readings.push(contrast());
   }
@@ -76,7 +81,7 @@ async function measure() {
   const low = Math.min(...readings.slice(readings.indexOf(peak), first));
   const largestDrop = Math.max(...readings.slice(1).map((v, i) => readings[i] - v));
   const drift = Math.abs(api.jets().clock - clean.orbiflow.jets().clock);
-  if (drift > 1e-4 || paint.__gm.errs.length || clean.__gm.errs.length || !(peak > 10 * baseline)) throw Error('Inconclusive control');
+  if (drift > 1e-4 || paint.__gm.errs.length || clean.__gm.errs.length || !(peak > 10 * baseline)) throw Error('Inconclusive control ' + JSON.stringify({ drift, peak, baseline, errors: [...paint.__gm.errs, ...clean.__gm.errs] }));
   return { sig: api.state().sig, tc: tc.text, splats: api.painted().splats, returns: e.rounds, first,
     baseline, peak, low, retained: low / peak, largestDrop: largestDrop / peak };
 }
