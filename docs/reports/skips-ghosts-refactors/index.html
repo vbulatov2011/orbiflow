@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Why each day brings more skips: what the fix history and the frame path show, and the refactors that end it</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%AD%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f3f5f6; --paper:#ffffff; --ink:#15232b; --ink-2:#3d4f5a; --muted:#6c7c86;
+  --rule:#d5dde2; --accent:#1f6f66; --accent-2:#a8631e; --accent-soft:#e3efec; --warm-soft:#f6ecdd;
+  --code-bg:#eaeff1; --shadow:0 1px 0 rgba(21,35,43,.06); --bad:#b3452f; --bad-soft:#f7e6e1;
+  --log-week:#96550f; --log-day:#5c6b75;
+  --serif:"Charter","Iowan Old Style","Palatino Linotype","Book Antiqua",Georgia,serif;
+  --sans:"Avenir Next","Seravek","Gill Sans","Helvetica Neue",system-ui,-apple-system,sans-serif;
+  --mono:"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f171c; --paper:#151f26; --ink:#e6ecef; --ink-2:#c1ccd3; --muted:#8a9aa4;
+    --rule:#28363f; --accent:#5fbcae; --accent-2:#e0a35c; --accent-soft:#183531; --warm-soft:#33291b;
+    --code-bg:#1d2a32; --shadow:none; --bad:#e2705a; --bad-soft:#3a2420;
+    --log-week:#e6b25a; --log-day:#8a9aa4;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f171c; --paper:#151f26; --ink:#e6ecef; --ink-2:#c1ccd3; --muted:#8a9aa4;
+  --rule:#28363f; --accent:#5fbcae; --accent-2:#e0a35c; --accent-soft:#183531; --warm-soft:#33291b;
+  --code-bg:#1d2a32; --shadow:none; --bad:#e2705a; --bad-soft:#3a2420;
+  --log-week:#e6b25a; --log-day:#8a9aa4;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--serif);font-size:17px;line-height:1.55}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+a:hover,a:focus-visible{border-bottom-color:var(--accent);outline:none}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px 80px}
+header.mast{padding:52px 0 26px;border-bottom:1px solid var(--rule);margin-bottom:26px}
+.eyebrow{font-family:var(--sans);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 14px}
+h1.title{font-family:var(--sans);font-weight:600;font-size:clamp(30px,4.6vw,46px);line-height:1.08;letter-spacing:-.01em;margin:0 0 18px;text-wrap:balance;max-width:28ch}
+.lede{font-size:19px;line-height:1.45;color:var(--ink-2);max-width:62ch;margin:0 0 18px}
+.sources{font-family:var(--sans);font-size:13.5px;line-height:1.5;color:var(--muted);max-width:78ch;margin:0 0 10px}
+.todo{background:var(--accent-soft);border-left:4px solid var(--accent);border-radius:0 6px 6px 0;padding:14px 18px;margin:22px 0 0;max-width:72ch}
+.todo p{margin:0 0 8px;font-family:var(--sans);font-size:15.5px;line-height:1.45}
+.todo p:last-child{margin:0}
+.todo strong{font-weight:700}
+nav.toc{margin:0 0 40px;padding:18px 20px;background:var(--paper);border:1px solid var(--rule);border-radius:6px;box-shadow:var(--shadow)}
+nav.toc .lbl{font-family:var(--sans);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+nav.toc ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 22px;font-family:var(--sans);font-size:14.5px;line-height:1.35}
+nav.toc a{border:none;color:var(--ink-2)}
+nav.toc a:hover{color:var(--accent)}
+main{display:block}
+main h2{font-family:var(--sans);font-weight:600;font-size:clamp(23px,2.6vw,29px);line-height:1.15;margin:64px 0 16px;padding-top:22px;border-top:2px solid var(--ink);text-wrap:balance}
+main h3{font-family:var(--sans);font-weight:600;font-size:18.5px;line-height:1.25;margin:34px 0 10px;color:var(--ink);text-wrap:balance}
+main p{margin:0 0 14px;max-width:72ch}
+main ul,main ol{margin:0 0 16px;padding-left:1.35em;max-width:72ch}
+main li{margin:0 0 7px}
+main strong{font-weight:700}
+main hr{border:0;border-top:1px solid var(--rule);margin:40px 0}
+main blockquote{margin:18px 0 22px;padding:14px 18px;background:var(--warm-soft);border-left:3px solid var(--accent-2);border-radius:0 4px 4px 0;font-size:16px;color:var(--ink);max-width:72ch}
+q{quotes:"\201C" "\201D"}
+code{font-family:var(--mono);font-size:.85em;background:var(--code-bg);padding:.12em .4em;border-radius:4px}
+main pre{background:var(--code-bg);border:1px solid var(--rule);border-radius:6px;padding:12px 14px;margin:0 0 20px;overflow-x:auto;max-width:80ch}
+main pre code{background:none;padding:0;font-size:13px;line-height:1.5;white-space:pre}
+img{max-width:100%;height:auto}
+main figure{margin:26px 0 32px;max-width:820px}
+main figure a{display:block;border:none}
+main figure img{display:block;width:100%;border:1px solid var(--rule);border-radius:6px}
+main figcaption{font-family:var(--sans);font-size:14px;line-height:1.5;color:var(--muted);margin-top:10px;max-width:72ch}
+.tablewrap{overflow-x:auto;margin:18px 0 24px}
+table{border-collapse:collapse;width:100%;font-family:var(--sans);font-size:14.5px;line-height:1.45;background:var(--paper)}
+th,td{border:1px solid var(--rule);padding:8px 11px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft);font-weight:600}
+td.t{font-family:var(--mono);font-size:13px;white-space:nowrap;color:var(--ink-2)}
+.ok{color:var(--accent);font-weight:700}
+.bad{color:var(--bad);font-weight:700}
+.mid{color:var(--accent-2);font-weight:700}
+details{margin:14px 0 22px;padding:12px 16px;background:var(--paper);border:1px solid var(--rule);border-radius:6px;max-width:80ch}
+details summary{cursor:pointer;font-family:var(--sans);font-weight:600;font-size:15px;color:var(--ink-2)}
+details[open] summary{margin-bottom:10px}
+details p,details li{font-size:15.5px}
+/* a hub Log entry's fold (md2report lift_folds, Sat 24 Oct 2026): one quiet line until opened */
+details.fold{margin:2px 0 8px;padding:2px 10px;background:transparent}
+details.fold summary{font-size:13.5px;font-weight:500;color:var(--muted)}
+details.fold[open]{background:var(--paper)}
+.kicker{font-family:var(--sans);font-size:14px;color:var(--muted);margin:-6px 0 14px}
+footer{max-width:1080px;margin:0 auto;padding:24px 20px 60px;color:var(--muted);font-family:var(--sans);font-size:13px;border-top:1px solid var(--rule)}
+/* MathJax, loaded by md2report only on pages that contain equations (2026-09-17, week 38).
+   A display equation gets its own scroll box: an over-wide matrix must not widen the page
+   on the phone.  Inline math inherits the prose colour in both themes. */
+.math-display{overflow-x:auto;overflow-y:hidden;max-width:100%;margin:20px 0 24px;padding:2px 0}
+mjx-container{color:var(--ink)}
+mjx-container[display="true"]{margin:0!important;text-align:left}
+
+/* A numbered table row linked as #row-N (a ledger tag on a page; Tue 20 Oct 2026) lands below the top
+   edge and is tinted, so he sees which row the link meant. */
+tr[id^="row-"]{scroll-margin-top:72px}
+tr:target > td{background:var(--accent-soft)}
+
+/* Tabs (md2report, Tue 20 Oct 2026): a hub is a tabbed page with its Log first (gyroscope protocol.md § Hubs),
+   drawn like the archive browser's top bar: plain words, the open tab underlined, sticky while you scroll,
+   sideways-scrolling on a phone. Closed panels hide only once the script has run (.tabs-js).
+   This file is inlined verbatim into every deployed page, so no comment here may name a private
+   system, host or counterparty -- one such name shipped in a public hub until Wed 28 Oct 2026. */
+.tabbed header.mast{border-bottom:0;margin-bottom:0;padding-bottom:14px}
+.tabbar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--rule);margin:6px 0 30px}
+.tabbar-in{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;font-family:var(--sans);font-size:16px}
+.tabbar-in::-webkit-scrollbar{display:none}
+.tabbar a{flex:0 0 auto;display:flex;align-items:center;min-height:46px;padding:0 13px;border:0;color:var(--ink-2);font-weight:500;white-space:nowrap;box-shadow:inset 0 -3px 0 transparent}
+.tabbar a:hover,.tabbar a:focus-visible{color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.tabbar a.on{color:var(--accent);font-weight:650;box-shadow:inset 0 -3px 0 var(--accent)}
+.tabs-js:not(.tabs-ready) .tabpanel:not(.on){display:none}
+.tabpanel{scroll-margin-top:60px}
+.tabbed main [id]{scroll-margin-top:64px}
+.tabpanel > h2:first-child{margin-top:4px;padding-top:0;border-top:0}
+@media print{.tabbar{display:none}}
+/* The Log tab: a week heading, then one entry per thing added, each opening with **day, time · kind**. */
+.tabpanel.log h3{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--log-day);margin:30px 0 0;padding:0 0 7px;border-bottom:1px solid var(--rule)}
+.tabpanel.log h3 + ul,.tabpanel.log h3 + ol{list-style:none;padding-left:0;margin-top:0;max-width:80ch}
+.tabpanel.log h3 + ul > li{margin:0;padding:11px 0 12px;border-bottom:1px solid var(--rule)}
+.tabpanel.log h3 + ul > li > strong:first-child{display:block;font-family:var(--sans);font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--log-day);margin:0 0 2px}
+/* The week number in gold, the days in grey. md2report wraps "Week 43" (or a day heading's "(week 43)") in .wk. Both tokens hold 5:1 or better on --bg and --paper, light and dark. */
+.wkhead .wk{color:var(--log-week);font-weight:700}
+.wkhead .wkdays{color:var(--log-day)}
+.tabpanel.log h3.wkhead .wk{font-size:17px;letter-spacing:.06em}
+p.wkhead{font-family:var(--sans)}
+.subtabbar{margin:0 0 24px}
+.subtabbar-in{display:flex;flex-wrap:wrap;gap:8px;font-family:var(--sans);font-size:15px}
+.subtabbar a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--rule);border-radius:999px;color:var(--ink-2);font-weight:500;text-decoration:none;background:var(--paper)}
+.subtabbar a:hover,.subtabbar a:focus-visible{color:var(--accent);border-color:var(--accent)}
+.subtabbar a.on{color:var(--accent);border-color:var(--accent);font-weight:650;background:color-mix(in srgb,var(--accent) 10%,var(--paper))}
+.tabs-js:not(.tabs-ready) .subpanel:not(.on){display:none}
+.subpanel{scroll-margin-top:60px}
+.subpanel > h2:first-child{margin-top:4px;padding-top:0;border-top:0}
+@media print{.subtabbar{display:none}}
+.tabbar.more .tabbar-in{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)}
+
+/* A book citation or a term: hover or tap shows the snippet; a citation's click opens the PDF at that page (md2report {{book:...}}) */
+a.bkref{border-bottom:1px dotted var(--accent)}
+.tipterm{border-bottom:1px dotted var(--muted);cursor:help}
+.bkpop{position:fixed;z-index:60;width:min(27rem,calc(100vw - 24px));max-height:calc(100vh - 16px);overflow:auto;padding:.7rem .85rem;background:var(--paper);color:var(--ink);border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.22);font:400 .92rem/1.45 var(--sans)}
+.bkpop[hidden]{display:none}
+.bkpop .bkpop-q{font-family:var(--serif);font-size:1rem}
+.bkpop img{display:block;max-width:100%;max-height:45vh;margin:0 0 .5rem;background:#fff}
+.bkpop .bkpop-src{margin-top:.35rem;color:var(--muted);font-size:.82rem}
+.bkpop .bkpop-src a{display:inline-block;padding:.35rem 0}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+<header class="mast">
+<p class="eyebrow">Orbiflow · the fix history, the frame path and a plan of refactors · Sun 13 Dec 2026</p>
+<h1 class="title">Why each day brings more skips: what the fix history and the frame path show, and the refactors that end it</h1>
+</header>
+<main>
+<p class="lede">How a frame is drawn is decided in about 700 scattered places, and every fix moves one of them without seeing the others. So the notes do not stop: four in ten are about a skip, a ghost, a pop or a meter that missed one, nine in ten of those are closed, and as many arrive each day as before. The cure is a structure, not more fixes: one explicit plan for every frame, which tools can list and compare, and frames kept as the proof of a refactor. This page shows the evidence and turns the work into fifteen requests that any session can claim.</p>
+<p><em>Read on Sun 13 Dec 2026, 10:46 to 11:40, at <code>main</code> <code>b4da6ea</code>. Nothing on the page was changed and nothing ran on his devices.</em></p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0">
+<div style="border:1px solid var(--rule);border-radius:10px;padding:12px 14px"><div style="font-size:clamp(26px,6vw,38px);font-weight:700;color:var(--accent)">254 of 609</div><div>notes of 2 to 12 Dec are about motion, ghosts, sharpness or the meter; 206 of their 232 requests are closed</div></div>
+<div style="border:1px solid var(--rule);border-radius:10px;padding:12px 14px"><div style="font-size:clamp(26px,6vw,38px);font-weight:700;color:var(--bad)">54%</div><div>of the 155 fixes for those faults changed one file, <code>page.js</code>; three in four changed one of five files</div></div>
+<div style="border:1px solid var(--rule);border-radius:10px;padding:12px 14px"><div style="font-size:clamp(26px,6vw,38px);font-weight:700;color:var(--bad)">0 → 706</div><div>places where the code asks which print, chart or device it draws for, from 1 Dec to 13 Dec</div></div>
+<div style="border:1px solid var(--rule);border-radius:10px;padding:12px 14px"><div style="font-size:clamp(26px,6vw,38px);font-weight:700;color:var(--bad)">65%</div><div>of the lines a performance fix rewrote were under a day old: fixes land on yesterday's fixes</div></div>
+</div>
+
+<h2 id="1-what-he-asked">1. What he asked</h2>
+<blockquote>
+<p><em>"Look at the high-level problems of performance, skips and ghosts that have come up (look at request history and telemetry) come up with refactoring suggestions that can systemically address this now and for the future … Turn this into requests that are free to claim for other sessions"</em></p>
+</blockquote>
+<p>Typed Sun 13 Dec 2026, 10:46. And while it was read:</p>
+<blockquote>
+<p><em>"Look in the actual implementation, and look at the history of the fixes. I think there may be some structural refactoring that can be applied to help fix things, because right now, what's happening is every day I open it, I see more skips and more problems. Maybe there needs to be a higher-level approach to improve the efficiency of my refactoring."</em></p>
+</blockquote>
+<p>So four readings: his notes and the telemetry (section 2), the history of the fixes in git (section 3), the frame path as it is written (section 4), and what the log says was done (section 6). Then the approach (section 5) and the requests (section 7).</p>
+<h2 id="2-the-notes-do-not-stop">2. The notes do not stop</h2>
+<div style="margin:14px 0">
+<div style="font-weight:600;margin-bottom:6px">28 notes a day on motion, ghosts, sharpness and the meter, after 206 fixes <span style="font-weight:400;color:var(--muted)">· notes a day, 2 to 12 Dec</span></div>
+<div role="img" aria-label="Notes a day about motion, ghosts, sharpness and the meter: 2, 13, 12, 32, 40, 33, 36, 12, 13, 33 and 28 from 2 to 12 December.">
+<div style="display:grid;grid-template-columns:64px 1fr 32px;gap:4px 8px;align-items:center;font-size:14px">
+<span>Wed 2</span><div style="background:var(--rule);height:12px;width:5%"></div><span>2</span>
+<span>Thu 3</span><div style="background:var(--rule);height:12px;width:32%"></div><span>13</span>
+<span>Fri 4</span><div style="background:var(--rule);height:12px;width:30%"></div><span>12</span>
+<span>Sat 5</span><div style="background:var(--rule);height:12px;width:80%"></div><span>32</span>
+<span>Sun 6</span><div style="background:var(--rule);height:12px;width:100%"></div><span>40</span>
+<span>Mon 7</span><div style="background:var(--rule);height:12px;width:82%"></div><span>33</span>
+<span>Tue 8</span><div style="background:var(--rule);height:12px;width:90%"></div><span>36</span>
+<span>Wed 9</span><div style="background:var(--rule);height:12px;width:30%"></div><span>12</span>
+<span>Thu 10</span><div style="background:var(--rule);height:12px;width:32%"></div><span>13</span>
+<span>Fri 11</span><div style="background:var(--accent);height:12px;width:82%"></div><span>33</span>
+<span>Sat 12</span><div style="background:var(--accent);height:12px;width:70%"></div><span>28</span>
+</div></div>
+<div style="font-size:13px;color:var(--muted);margin-top:6px">The board's ledger of Sat 12 Dec, 23:52: 569 requests from 609 notes. Motion 99 rows, sharpness 71, the meter 35, ghosting 27. The two green days are Orbiflow's own. Twelve more came before 10:15 on Sun 13 Dec.</div>
+</div>
+
+<p>The same sentence comes with another surface, print, chart or device in it: <em>"Scrolling ∗642 on the iPad shows annoying skips"</em> (5 Dec), <em>"Rotating a rosette on the iPad skips a lot"</em> (9 Dec), <em>"2∗2's Clocks skip on his iPad"</em> (11 Dec), <em>"there's visible jerks as I'm moving around the page on my iPad"</em> (13 Dec, the Scrolls of <code>333</code>).</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Class</th>
+<th>His notes</th>
+<th>The telemetry</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A. One cell is over its time</strong> (a surface in a print in a chart under a motion on a device)</td>
+<td>99 rows of motion. Sun 13 Dec, 08:56: <em>"the frame rate dropped to 45, so this needs to be optimized"</em></td>
+<td>iPad, Fri and Sat, skips in a thousand frames by print: Clocks 26, Scrolls 22, Pebbles 21, Drops 20, Voronoi 19, Ripples 15, Jets 10; by chart: the ring 137, Riemann's sphere 45, the globe 18. Sunday's build: 18.5 on the iPad, 37.5 on the Pixel 10</td>
+</tr>
+<tr>
+<td><strong>B. The page's own decisions are seen</strong> (a change of painter, of quality, of level of detail)</td>
+<td>66 notes under principle 7, about 18 on the switch between qualities</td>
+<td>The week: 2,546 pops, 1,374 changes of quality in 352 episodes. Sunday: every Pixel 10 episode and 24 of the iPad's 76 ran on a lowered quality</td>
+</tr>
+<tr>
+<td><strong>C. Ghosts</strong></td>
+<td>27 rows; fifteen notes each named one more layer left sharp</td>
+<td>Sunday: 59 of the iPad's 76 episodes graded as ghosting</td>
+</tr>
+<tr>
+<td><strong>D. The meter and his eye disagree</strong></td>
+<td>35 rows; 20 more judged "the meter missed it". Sun 13 Dec, 09:10: <em>"if I press play, the skip counter is not updated"</em>, first said on Fri 11 Dec; 10:11: <em>"even though the ghosting thing is going up, it's actually looking very nice"</em></td>
+<td>The Scrolls' pops on the iPad: 3.8 in a thousand frames on Saturday's builds, 12.3 on Sunday morning's. No check asked which of the two had changed, the picture or the meter</td>
+</tr>
+<tr>
+<td><strong>E. The first frames are not warm</strong></td>
+<td>Seven notes on six days, to Sun 13 Dec, 10:12: <em>"In the beginning, it was skipping"</em></td>
+<td>The week: 220 episodes with a hitch at a cold start. iPad, Fri and Sat: 2,346 shaders compiled inside episodes, half at a switch of print</td>
+</tr>
+<tr>
+<td><strong>F. He is the first to see a regression, and the only proof of a fix</strong></td>
+<td>40 notes say a thing came back; 62 fixes wait for his look</td>
+<td>A build's rates are set beside the last one's only after he has used it</td>
+</tr>
+<tr>
+<td><strong>G. The ruler and the gate are not sound</strong></td>
+<td>(the two audits' finding)</td>
+<td>On Sat 12 Dec 777 of the Pixel 10's 1,368 skips had no cause</td>
+</tr>
+</tbody>
+</table></div>
+<p><em>The telemetry: the daily page's copy of Fri 11 and Sat 12 Dec (1,691 Orbiflow episodes, 669,453 frames), the collector's report of the week (Sun 10:55), and the 428 episodes of Sunday morning's builds <code>98330b1</code> and <code>0bb4a9c</code>. Since <code>8d8a255</code> a skip is every picture left out, so Sunday's skips read higher than Saturday's for the same motion: the two are not set side by side.</em></p>
+<h2 id="3-what-the-history-of-the-fixes-shows">3. What the history of the fixes shows</h2>
+<p>The page's source has 422 commits since 29 Nov, in the old repository and this one. 155 of them say in their subject that they are about a skip, a ghost, a pop, a quality or a meter.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Measured</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Where a fix lands</strong></td>
+<td>84 of the 155 changed <code>page.js</code> (54%); 115 changed one of five files: <code>page.js</code>, <code>disc.js</code>, <code>chain-gl.js</code>, <code>fluid-gl.js</code>, <code>fidelity.js</code></td>
+<td>Every fix meets every other fix in the same few files</td>
+</tr>
+<tr>
+<td><strong>How wide a fix is</strong></td>
+<td>4 source files at the median, 14 for one fix in ten</td>
+<td>There is no one place where a fault of this kind is mended</td>
+</tr>
+<tr>
+<td><strong>How often the same lines are rewritten</strong></td>
+<td><code>page.js</code> is 2,207 lines long; 13,232 lines were added to it and 10,904 taken out. <code>fluid-gl.js</code>: 2,077 long, 13,096 in, 11,199 out. <code>chain-gl.js</code>: 1,837 long, 8,623 in. <code>disc.js</code>: 1,294 long, 6,310 in</td>
+<td>The frame path has been written about six times over in two weeks</td>
+</tr>
+<tr>
+<td><strong>How old the code is that a fix rewrites</strong></td>
+<td>Of 8,941 lines that such fixes took out (2 to 11 Dec), 65% were under a day old and 84% under two days. Of all the lines in the same files, 38% and 63% were that young</td>
+<td>A fix lands on yesterday's fix more often than on anything else</td>
+</tr>
+<tr>
+<td><strong>How the special cases grew</strong></td>
+<td>Places where the code asks which print, which chart or which device it is: 0 on 1 Dec, 57 on 3 Dec, 292 on 6 Dec, 605 on 11 Dec, 706 on 13 Dec</td>
+<td>Each note that named a case left a case behind in the code</td>
+</tr>
+<tr>
+<td><strong>How the whole grew</strong></td>
+<td>4,436 lines in 13 files on 29 Nov; 114,416 in 181 on 13 Dec. The browser checks: 536 lines, then 28,087</td>
+<td>The checks grew with the cases, one section a note</td>
+</tr>
+</tbody>
+</table></div>
+<p>One chain, as the code itself records it in a comment of <code>src/page-loop.js</code>. On Thu 10 Dec the folding painter was given the moving picture, for speed. With the scissors on, 4 to 28% of the picture then changed each time a hand came down and again when it let go; that was found on Sat 12 Dec. The mend, "one painter for the picture at rest and in motion", came with its exceptions in the same formula: with the scissors on where there is a cut; where a cell is too large; where a colour symmetry is painted (from Wed 9 Dec); the Voronoi under Play (his note <code>n-1208-141348</code>); a funnel in the half-plane. 35 comments in 25 files say "Until Sat 12 Dec …" or the like: the code remembers its fixes one branch at a time.</p>
+<h2 id="4-what-the-frame-path-shows">4. What the frame path shows</h2>
+<p>A frame of the pattern is drawn by <code>draw2</code> in <code>src/page-loop.js</code>: one function of 591 lines, inside a closure of 1,500 that is handed 107 pieces of the page's state, most of them as getters and setters.</p>
+<ul>
+<li><strong>Which painter draws is a formula of about 25 conditions.</strong> <code>draw2</code> names 49 conditions (<code>fluidOn</code>, <code>sliding</code>, <code>rest</code>, <code>movingOverlay</code>, <code>symPainted</code>, <code>onePainter</code>, <code>zoomStretchedDom</code>, <code>cellTooLarge</code>, <code>strandsOnly</code>, <code>steadyVoronoi</code> and on), joined by 241 <code>&amp;&amp;</code> and 89 <code>||</code>. <code>useDomainGLNow</code> is made of most of them. A change to any one moves the painter of views nobody named.</li>
+<li><strong>Then the painter is found by trying.</strong> <code>D.draw</code> in <code>src/disc.js</code> asks the folding painter; if it did not render, the chain's; if not, the 2D one, with or without the blur; 16 lines record which one drew, and there are six answers (<code>2d</code>, <code>2d-blur</code>, <code>chain-gl</code>, <code>domain-gl</code>, <code>sphere-gl</code>, <code>reproj</code>). Which layers went through the shutter is found out afterwards as well.</li>
+<li><strong>"Is the picture moving?" has at least eight answers in one file.</strong> <code>patAnim</code>, <code>movingOverlay</code>, <code>rest</code>, <code>restS</code>, <code>restNow</code>, <code>isAutonomous</code>, <code>activeDraw</code>, <code>keepGoing</code>: each is worked out anew from <code>disc.moving()</code>, <code>disc.holding()</code>, the glide, Play and a rest of some milliseconds (24 lines ask), and each serves another reader: the choice of painter, the scene, the shutter, the meter, the loop. In a frame where two of them differ the painter is the moving one and the meter hears a rest, or the other way round.</li>
+<li><strong>Quality is set where the hand is read.</strong> The input stage keeps its own averages and limits (10.5, 13.5 and 15 ms; a speed of 0.20, or 0.14 with mirrors, or 0.28 in the Jets) and a rule by the device's class, beside the governor. The audit counted eleven such controllers.</li>
+<li><strong>The meters find out afterwards, by name.</strong> The ghost count asks the Ripples one way, the pane another, the fluid a third (<code>afterFrameFidelity</code> in <code>src/page-fidelity.js</code>); a painter it does not know counts as an even exposure.</li>
+<li><strong>Warming is a timer in the draw.</strong> Two copies of a 16 ms timeout, each keyed by a string of eight or nine fields.</li>
+</ul>
+<p><strong>So the plan of a frame is nowhere.</strong> It is the sum of these, and it changes whenever any of them does. That is what joins the classes of section 2: a cell over its time is a path nobody listed (A); a pop is a border between two painters or two qualities that a fix moved (B); a ghost is a path with another exposure (C); a miss of the meter is a path it was not told of (D); a cold start is a path whose needs nobody knew ahead (E); and nothing can check all the paths, because nothing can list them (F).</p>
+<h2 id="5-the-approach-plan-draw-report">5. The approach: plan, draw, report</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0">
+<div style="border:2px solid var(--accent);border-radius:10px;padding:10px 12px"><b>1 · Plan</b><br>One pure function from the frame's state (the view, what the hand does, the device, the quality) to the plan: the painter, the exposure, the levers, what to warm. No drawing in it.</div>
+<div style="border:1px solid var(--rule);border-radius:10px;padding:10px 12px"><b>2 · Draw</b><br>The painters carry a plan out. None decides. One that cannot draw what was planned says so, and that is counted.</div>
+<div style="border:1px solid var(--rule);border-radius:10px;padding:10px 12px"><b>3 · Report</b><br>Each frame files what was planned, what was drawn and what it cost. The meters, the telemetry and the governor read that and nothing else.</div>
+</div>
+
+<p>A plan that is a pure function can be <strong>listed</strong>: over every kind of surface, print, chart, motion, quality and device, in seconds, with no browser. Three tools follow, and they are what makes a refactor cheap:</p>
+<ul>
+<li><strong>The plan's diff.</strong> A change says which cells it moves: "212 cells change painter", by name, before it ships. A fix for one view can no longer move another unseen.</li>
+<li><strong>Golden frames.</strong> The page's clock can already be turned a frame at a time, so the same strokes give the same pictures (<code>tools/lib/frames.mjs</code>). A refactor is proven by frames: the same before and after, or the list of the cells it meant to change.</li>
+<li><strong>The cost ledger.</strong> The same cells, timed on the stepped clock: a budget for each, and a build set beside the one before without him.</li>
+</ul>
+<p>And one rule of work: <strong>a note about the frame path becomes a cell and a check first</strong>, in those tools; its code change goes into the plan. While the plan is being laid (r2 to r4 below), the frame path has one owner.</p>
+<h2 id="6-what-was-done-and-why-the-classes-stayed">6. What was done, and why the classes stayed</h2>
+<ul>
+<li><strong>One rule for when a frame is drawn</strong>, counted by the screen's refreshes (<code>9e61abe</code>, Sun 04:39).</li>
+<li><strong>One account behind the rate and the skips</strong> (<code>8d8a255</code>, Sun 01:11).</li>
+<li><strong>A ghost count fitted to the page's own frames, and an exposure that fades at both ends</strong> (<code>d1f4735</code>, <code>ed95666</code>, Sun 04:17).</li>
+<li><strong>The meter no longer makes skips by looking</strong> (<code>0bb4a9c</code>, Sun 09:28).</li>
+<li><strong>Half the stalls on the Pixel 9</strong> (<code>a0870d8</code>, Fri), lighter Jets and warm Clocks (<code>23d8473</code>, Fri), and some sixty requests closed one view at a time on Saturday night.</li>
+<li><strong>Working without him</strong>: the ratchet and his screens in one table (<code>cfdc926</code>), <code>main</code> checked whole (<code>4199934</code>), the daily page (<code>04d6654</code>), his devices through the Intel (<code>ecd055f</code>).</li>
+<li><strong>Two audits</strong>: "What to make faster, and what to take out" (Sun 03:09: 387 findings, thirteen fixes to make first) and "Repairing timing, telemetry and regression checks" (Sat 19:46: nine repairs of the instruments).</li>
+</ul>
+<p>Each mended what it named, and three of them are of the right kind: the pacer, the skip account and the exposure each became <strong>one rule in one module</strong>. The frame's plan has not. And the audits' 22 first repairs had no row on the board, which holds his notes: at <code>b4da6ea</code> the ruler still does not time <code>scheduler.postTask</code>, the ratchet still knows an error by its check's name, and the ghost window still falls back to earlier episodes.</p>
+<h2 id="7-the-fifteen-requests">7. The fifteen requests</h2>
+<p>Each is a row of the board, under "Open: free to claim", with the id <code>p-2aaa7589-1213-1046-rN</code> (his typed ask of 10:46, request N). Claim one in the hub's Discussion as <code>AGENTS.md</code> says, name the id on the commit's <code>Answers:</code> line, and keep to its owner's files. The ask's record is in <code>REQUESTS.md</code>, the entry of Sun 13 Dec 2026, 10:46.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Request</th>
+<th>Closes</th>
+<th>Size</th>
+<th>Start</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td><strong>The spine</strong></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><a href="#r1">r1</a></td>
+<td>Golden frames: a refactor is proven by its frames</td>
+<td>F, B</td>
+<td>M</td>
+<td>now, first</td>
+</tr>
+<tr>
+<td><a href="#r2">r2</a></td>
+<td>One frame state: what the hand is doing, worked out once a frame</td>
+<td>B, D</td>
+<td>M</td>
+<td>now</td>
+</tr>
+<tr>
+<td><a href="#r3">r3</a></td>
+<td>One frame plan: the painter, the exposure and the levers from one pure function that tools can list</td>
+<td>A to F</td>
+<td>XL</td>
+<td>after r1 and r2</td>
+</tr>
+<tr>
+<td><a href="#r4">r4</a></td>
+<td>Every drawn frame files one report, and the meters read nothing else</td>
+<td>D, C</td>
+<td>L</td>
+<td>after r3</td>
+</tr>
+<tr>
+<td><a href="#r5">r5</a></td>
+<td>Meter canaries: a planted stall, ghost or pop is counted everywhere, and a clean run counts none</td>
+<td>D, F</td>
+<td>M</td>
+<td>now</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>The policies, moved onto the spine</strong></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><a href="#r6">r6</a></td>
+<td>One shutter plan for every moving layer; a layer that declares no exposure fails the build</td>
+<td>C, B</td>
+<td>L</td>
+<td>after r4</td>
+</tr>
+<tr>
+<td><a href="#r7">r7</a></td>
+<td>One governor owns quality: one device profile, one table of levers, one rule for a switch</td>
+<td>B, A</td>
+<td>XL</td>
+<td>its first three steps now</td>
+</tr>
+<tr>
+<td><a href="#r8">r8</a></td>
+<td>One owner for GPU programs and targets: made at rest, kept by capacity, freed by a budget</td>
+<td>E, A</td>
+<td>L</td>
+<td>now</td>
+</tr>
+<tr>
+<td><a href="#r9">r9</a></td>
+<td>A frame budget for every cell of the plan at his screens, as a gate</td>
+<td>A, F</td>
+<td>L</td>
+<td>after r3 and r11</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>The instruments</strong></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><a href="#r10">r10</a></td>
+<td>The gate gives one verdict and checks the build it names; <code>tools/check.mjs</code> is a harness and a file a section</td>
+<td>G, F</td>
+<td>L</td>
+<td>now</td>
+</tr>
+<tr>
+<td><a href="#r11">r11</a></td>
+<td>One stepped clock that times all of a frame's work, at his screens' sizes, with a ledger of every run</td>
+<td>G, A</td>
+<td>M</td>
+<td>now, first</td>
+</tr>
+<tr>
+<td><a href="#r12">r12</a></td>
+<td>An episode's counts are its own; the collector filters alike; a replay repeats the experiment</td>
+<td>G, D</td>
+<td>L</td>
+<td>now</td>
+</tr>
+<tr>
+<td><a href="#r13">r13</a></td>
+<td>His verdicts against the meters' readings, as a table that every threshold must fit</td>
+<td>D</td>
+<td>M</td>
+<td>now</td>
+</tr>
+<tr>
+<td><a href="#r14">r14</a></td>
+<td>A self-test address: the page runs the budget's cells on the device it is opened on</td>
+<td>F, A</td>
+<td>M</td>
+<td>after r9 and r12</td>
+</tr>
+<tr>
+<td><a href="#r15">r15</a></td>
+<td>The telemetry's read limit is the paid plan's: in the collector, the daily page and the rules</td>
+<td>G</td>
+<td>S</td>
+<td>now</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="r1">r1 · Golden frames: a refactor is proven by its frames</h3>
+<p><strong>Why.</strong> A structural change of the frame path is checked today by the browser suite (28,087 lines, half an hour, 38 failures it already knows, timing checks that fail by turns) and then by his eye. The "smooth drag" of Thu 10 Dec changed up to 28% of the picture at every start and stop, and was found two days later. A refactor merged with no checks left Unfold broken for eight hours on the old page. And 24 test files read the source's own text, which a refactor breaks without changing what the page does.</p>
+<p><strong>Today.</strong> <code>tools/lib/frames.mjs</code> turns the page's clock a frame at a time and reads the light of every cell of the picture: the same strokes give the same pictures on every run. Single sections of the checks use it.</p>
+<p><strong>Build.</strong> <code>tools/golden-frames.mjs</code>. A list of cells (the contact sheet's views by the motions until r3 lists the plan; then a sample of the plan's cells), each played on the stepped clock. <code>--record</code> keeps, for every frame, the light of its cells and its facts (the painter, the exposure, the quality). <code>--compare &lt;commit&gt;</code> builds that commit too, plays both, and prints the cells whose frames differ by more than a stated tolerance, with a still of each before and after.</p>
+<p><strong>Done when.</strong> Two runs of one build differ in no frame, on the mini under load. A commit that changes the painter of one view is named with that view and no other. The sample runs in under ten minutes and is a section the ratchet runs. A refactor's commit says on its <code>Checks:</code> line how many cells it played and that none differ; a change of behaviour lists the cells it meant.</p>
+<p><strong>Owner's files.</strong> <code>tools/golden-frames.mjs</code> (new), <code>tools/lib/frames.mjs</code>, and the tests that read source text (each becomes a test of behaviour, or goes).</p>
+<h3 id="r2">r2 · One frame state</h3>
+<p><strong>Why.</strong> Section 4: at least eight answers to "is the picture moving?" in <code>src/page-loop.js</code> alone, each another reader's. Where two differ in one frame, a painter changes at a start or a stop (his notes on a jump of thickness when a scroll stops, 8 Dec), or the meter does not hear the frame (<em>"if I press play, the skip counter is not updated"</em>, 11 and 13 Dec).</p>
+<p><strong>Build.</strong> <code>src/frame-state.js</code>: one record, made once at the top of a frame. The phase (rest, settling after a motion, a hand's drag, a coast, Play, a slider, a zoom or a pinch, a guest pane) and its age in frames; whether the picture moved, and how far on the screen; whether the print moves by itself; the view (the kind of surface, the chart, the print, the marks, the scissors, what is chosen, the zoom). Every reader takes it from there.</p>
+<p><strong>Done when.</strong> No file but <code>frame-state.js</code> asks the pattern whether it moves, and a unit test holds that. The phases' table is a unit test: each event of a hand and the phase after it, with a motion's first frame and the frame in which a finger lifts as rows. Golden frames (r1): none differ.</p>
+<p><strong>Owner's files.</strong> <code>src/frame-state.js</code> (new), <code>src/page-loop.js</code>, and the readers in <code>src/page-fidelity.js</code> and <code>src/page.js</code>. One owner for <code>page-loop.js</code> from here to r4.</p>
+<h3 id="r3">r3 · One frame plan</h3>
+<p><strong>Why.</strong> Sections 3 and 4. Which painter draws a frame, with what exposure and at what quality, is today the outcome of <code>draw2</code>'s 49 conditions, of <code>D.draw</code>'s trying, and of 706 places in the source that ask which print, chart or device it is.</p>
+<p><strong>Build.</strong> <code>src/frame-plan.js</code>: <code>planFrame(state, caps)</code> gives <code>{ painter, scene, overlay, exposure, levers, warm }</code>. It is pure: no canvas, no GL, no clock. <code>caps</code> is what the device and each painter can do for this view, worked out when the view is chosen and not by trying in the frame. <code>draw2</code> and <code>D.draw</code> carry the plan out; a painter that cannot draw what was planned says so, the frame is counted and reported, and the one fallback the plan names draws.</p>
+<p>Then <code>tools/plan-space.mjs</code>, in Node, with no browser:</p>
+<ul>
+<li><strong>the table</strong>: over the catalogue's surfaces by kind, the prints, the charts of each kind, the phases of r2, the marks, the scissors, the qualities and the classes of device: who draws, exposed how, at which levers;</li>
+<li><strong>the edges</strong>: every pair of states one event of a hand apart whose painter, exposure or lever differs. Each edge is on a list with the check that reads its pixels, or the tool fails;</li>
+<li><strong>the diff</strong>: <code>--diff &lt;commit&gt;</code> prints the cells whose plan a change moves.</li>
+</ul>
+<p><strong>Done when.</strong> <code>draw2</code> holds no condition that chooses a painter: each is a row of the plan, with the note that made it beside it. The extraction moves no frame (r1: none differ). <code>plan-space --diff</code> run on the commit of "one painter at rest and in motion" names the cells that commit moved. The section "the picture at rest and in motion is one picture" takes its cases from the list of edges. A commit that changes a plan says on its <code>Checks:</code> line how many cells it moves.</p>
+<p><strong>Owner's files.</strong> <code>src/frame-plan.js</code> (new), <code>draw2</code> in <code>src/page-loop.js</code>, <code>D.draw</code> in <code>src/disc.js</code>, <code>tools/plan-space.mjs</code> (new). One owner. The extraction first, with no change of any frame; changes of plan after it, each with its diff.</p>
+<h3 id="r4">r4 · Every drawn frame files one report</h3>
+<p><strong>Why.</strong> 35 requests are the meter's, and 20 more were judged "the meter missed it". Principle 10 asks for a table of meter by layer and pane, checked by a test: it is "Not built".</p>
+<p><strong>Today.</strong> A frame reaches the skip count from three calls (<code>recordFrame</code> at <code>src/page-fidelity.js:589</code>, <code>src/page.js:317</code> and <code>:934</code>), in two streams. The ghost count is put together for each painter by name (<code>readWavesGl</code>, the pane's <code>glInfo</code>, <code>disc.blurInfo()</code>, <code>fluid.stats().flowTaps</code>). A shutter that says nothing counts as an even step, and a print with no weight of its own counts as the Voronoi (<code>PRINT_EDGES</code>, <code>src/ghost-model.js</code>).</p>
+<p><strong>Build.</strong> <code>src/frame-report.js</code>. The report of a frame is its plan (r3) and what came of it: who drew, how far the picture went and along what, the exposure given, the layers left outside the shutter, the quality, whether the print moves by itself, what it cost. The loop collects it from every loop that draws, the ones that only ask <code>pictureDue(t)</code> included, and hands it to the meters. A unit test walks painters by meters.</p>
+<p><strong>Done when.</strong> The meters' host has no branch that names a painter. A painter put on the list without a report fails <code>npm test</code>. Every painter passes r5's canaries. An episode names the painter that drew it.</p>
+<p><strong>Owner's files.</strong> <code>src/frame-report.js</code> (new), <code>src/page-fidelity.js</code>, <code>src/page-meter.js</code>; in each painter only the lines that say what it drew. <strong>Keep</strong> the pacer's one rule and <code>src/skip-account.js</code> as they are.</p>
+<h3 id="r5">r5 · Meter canaries</h3>
+<p><strong>Why.</strong> <em>"There's obvious skips, but there's no skips being registered"</em> (7 Dec), and again on 8, 11 and 13 Dec. The other way: <em>"it's registering a lot of skips, but I'm not really seeing the skips"</em> (8 Dec), and the ghost count that rose on a picture he found "very nice" (13 Dec, 10:11). <code>LESSONS.md</code>: a meter is tried against a screen that knows the truth, and a measure is kept only if it can tell a spoiled build.</p>
+<p><strong>Build.</strong> <code>tools/meter-canaries.mjs</code>, over the page's own lists (the plan's cells once r3 has them): the prints, the charts of each kind, the panes; by the motions; in Chromium and, where it can be driven, in this Mac's WebKit; at his screens (<code>tools/lib/devices.mjs</code>). Three plants, each an option of the address:</p>
+<ul>
+<li><strong>a stall</strong>: picture <em>n</em> is held 20 ms, then 40. The count rises within a second by the pictures it cost;</li>
+<li><strong>no shutter</strong> at Play ×16: ghost frames are counted; with the rule's exposure none are, and a small pane reads as its frames read (<code>tools/perf/motion-naturalness.mjs --ghosts-only</code>);</li>
+<li><strong>a forced step of quality</strong> in mid-motion: a pop is counted.</li>
+</ul>
+<p>And clean runs: ten seconds of each print that moves by itself, at rest and under Play, count no pop and no skip.</p>
+<p><strong>Done when.</strong> The tool exits 1 on a miss or a false alarm and names the cell. A sample is a section the ratchet runs; the night runs all of it. Sunday's three cases are rows: the Scrolls on Riemann's sphere under Play (09:10), the Pebbles of <code>237</code> in the cut view (10:11), <code>×</code> at rest (09:04). A fault of a meter that it finds is mended in a commit of its own, the meter first.</p>
+<p><strong>Owner's files.</strong> <code>tools/meter-canaries.mjs</code> (new), one option in <code>src/flags.js</code>, the hold itself in <code>src/loop.js</code>.</p>
+<h3 id="r6">r6 · One shutter plan for every moving layer</h3>
+<p><strong>Why.</strong> 27 requests, and fifteen notes that each named one more layer left out, from cusp points on 3 Dec to the Clocks on 11 Dec. <code>QUEUE.md</code>, items 17 and 18.</p>
+<p><strong>Today.</strong> <code>src/exposure.js</code> has the rule, and five modules import it. The Ripples' shutter, the fluid's three, Unfold's and Zip's, and the Surface's keep an even step: the Jets at ×16 leave 10.4 jnd where a tent of two leaves 2.0. The sphere's flat views lay ten moments to a step at any speed and comb at ×16 (the count reads 0.90, "severe"). Shutters keep colour curves of their own, and the ground changes brightness as one opens (his note of Sat 12 Dec, 19:49, <code>n-1212-194952</code>). Marks, names, the rim and a cut's preview ride sharp over a blurred print.</p>
+<p><strong>Build.</strong> The exposure is a field of the plan (r3): one function gives every shutter its length, its moments and their weights. One pair of colour curves (<code>src/gl-utils.js</code>), exact where nothing moves. Each layer says in its report (r4) which shutter it goes through, or from what speed it fades; a test fails for a layer that says nothing.</p>
+<p><strong>Done when.</strong> No shutter works out a length or a count of moments of its own. Each shutter's fitted exposure is the rule's in the night's table (<code>--fingerprint</code>: its centre half a step behind the pose, the light kept between 0.97 and 1.03). Every code from 0 to 255 comes back within one through each shutter. His views read under 8 jnd in the frames: the Voronoi and the Jets of <code>∗532</code> at ×16, <code>2∗2</code> in the stereographic view, <code>∞×</code> on the ring. <code>node tools/ratchet.mjs --filter 'When the quality setting drops'</code> passes.</p>
+<p><strong>Owner's files.</strong> <code>src/exposure.js</code>, <code>src/waves-gl.js</code>, <code>src/fluid-gl-render.js</code>, <code>src/fluid-sphere-gl.js</code>, <code>src/clocks-shutter-gl.js</code>, <code>src/sphere-gl.js</code> (the flat views' pass), <code>src/blur3.js</code>, <code>src/vendor/zipper/render3d.js</code>. A shutter a commit. <strong>His:</strong> where the soft end begins (<code>DESIGN_PRINCIPLES.md</code>, "His to decide").</p>
+<h3 id="r7">r7 · One governor owns quality</h3>
+<p><strong>Why.</strong> <em>"I don't want to have these sharp transitions between qualities while I'm looking at the picture"</em> (7 Dec), about eighteen times. The audit's fix 3 and its "case for one governor"; the plan of Fri 4 Dec put the governor last, "from a measured table of what each knob saves and what it shows".</p>
+<p><strong>Today.</strong> Eleven controllers change what a frame costs, each on its own clock: the governor's levels, the speed's own level in the input stage of <code>src/page-loop.js</code>, <code>gpuHot</code>, the stand-in picture, the zoom child's dye, cadences and caps in pixels. The graphics chip is classified in four modules. On WebKit a lowered quality stays: the way back at rest is asked for once, too early, and <code>gpuHot</code> cools only by a timer that WebKit lacks.</p>
+<p><strong>Build</strong>, a commit each, in this order:</p>
+<ol>
+<li>the meter tells the kinds of a change apart (an episode's changes by kind, its pops by class);</li>
+<li>one device profile, made once and handed to all;</li>
+<li><code>gpuHot</code> and the speed's level become inputs of the governor;</li>
+<li>a table of levers, as the plan's field (r3): for each level the whole vector (pixels, grid sizes, iterations, moments, bloom, cadences), with what each lever saves for each print on r11's clock, and what it shows;</li>
+<li>one rule for a switch: inside fast motion or through a cross-fade, never at rest and never in a motion's first frames; the way back as unseen as the way down; each switch told to the meter.</li>
+</ol>
+<p><strong>Done when.</strong> Only <code>src/governor.js</code> sets a lever, and a unit test holds that. With the iPad's profile and no GPU timer, a fast drag and five seconds of rest end at full quality. r5's canary counts a forced step, and counts none in ordinary motion. On his iPad the next day's telemetry has under 0.5 pops in a thousand frames of the kinds <code>lod-switch</code>, <code>quality-switch</code>, <code>drs-snap</code>, <code>tier-change</code> and <code>thickness-pop</code>.</p>
+<p><strong>Owner's files.</strong> <code>src/governor.js</code>, <code>src/fluid-quality.js</code>, the level's code in <code>src/page-loop.js</code> (with r3's owner), and the lines that read a level in the GL modules.</p>
+<h3 id="r8">r8 · One owner for GPU programs and targets</h3>
+<p><strong>Why.</strong> <em>"Something needs to be pre-warmed so that the first scroll doesn't take so long"</em> (9 Dec); seven such notes. The audit's fixes 5, 7 and 8; <code>QUEUE.md</code>, item 26.</p>
+<p><strong>Today.</strong> Eight modules pump their own shader compiles and eight keep a pool of their own; a lost context is handled in nine places in seven ways. Three of the page's four WebGL contexts and 31 programs are built at load for views not shown. The globe makes a 51 MB target anew on most frames of a long drag at the iPad's size; the zoom child frees and makes 54 to 258 MB under Play. In the laptop's Safari 47% of the skips' causes are targets made in motion.</p>
+<p><strong>Build.</strong> <code>src/gpu-resources.js</code>: programs asked for by key and compiled in parallel, off the gesture; targets by capacity, in steps, with a ledger of bytes and a budget; one helper for a context lost and restored, told to the telemetry. What to warm is the plan's field (r3): when a view is chosen, the page asks the plan what its motions will need and makes it at rest, before the first frame a hand can have. The engines of views not shown are built after the first picture.</p>
+<p><strong>Done when.</strong> The stepped census counts no compile and no allocation inside a measured frame, on any cell. On a counting stand-in for WebGL2, sixty frames of a coast on the globe make three textures at most. The check of <code>QUEUE.md</code>, item 26, passes twenty times running on the mini. A load builds no program for a canvas that is not shown. The next day's telemetry puts under 2% of the skips on <code>shaderCompile</code> and <code>fboAlloc</code>.</p>
+<p><strong>Owner's files.</strong> <code>src/gpu-resources.js</code> (new), <code>src/gl-utils.js</code>, and the pools and pumps of each GL module, a module a commit.</p>
+<h3 id="r9">r9 · A frame budget for every cell of the plan, as a gate</h3>
+<p><strong>Why.</strong> 99 requests are each one cell that nobody had timed. Principle 8's budget and principle 1's grid runner are "Not built". His ask of Sat 12 Dec, 19:52: <em>"gate the laptop's frame rate"</em>.</p>
+<p><strong>Today.</strong> The traces are written by hand (<code>tools/perf/traces.mjs</code>): 32 of the Jets, none of the Scrolls, which he made the default print on Sun 13 Dec; none on the ring or in the stereographic view. <code>npm run gate</code> is the units and the Chromium ratchet.</p>
+<p><strong>Build.</strong> <code>tools/perf/budget.mjs</code>. Its cells are the plan's (r3), at his screens, with the controls over the picture as they stand (his thought of Sun 13 Dec, 09:20, that the pane's opacity costs, is one cell with and one without). Each is measured on the stepped clock (r11): the script, the card's time, the pixels shaded a frame, the compiles and the allocations. A budget for each device, found by holding frames up on purpose until the device begins to lose them. A sample of cells in the ratchet; the whole grid at night on the mini, its table on the daily page; and on a device where one answers: the Pixel through the Intel, Safari on the laptop, r14 for the iPad.</p>
+<p><strong>Done when.</strong> A print or a chart added to the page is in the table with no other edit. A cell over its budget fails <code>npm run gate</code>. The Scrolls and the Clocks have cells in the half-plane, on Riemann's sphere, on the ring and on the globe. A build's table stands beside the build's before it.</p>
+<p><strong>Owner's files.</strong> <code>tools/perf/budget.mjs</code> (new), <code>tools/perf/traces.mjs</code>, <code>data/budgets.json</code> (new), <code>package.json</code>.</p>
+<h3 id="r10">r10 · The gate gives one verdict, and checks the build it names</h3>
+<p><strong>Why.</strong> From "Repairing timing, telemetry and regression checks" (Sat 12 Dec; its text with the probes is on his Macs, in gyroscope's <code>reports/2026-12/</code>): a new exception passes under the name of the known failure "no error was logged"; a retry that never ran clears a failure; the browser checks can serve an old <code>docs/index.html</code> beside new helpers. And <code>tools/check.mjs</code> is one file of 28,087 lines, where each session's change meets every other's.</p>
+<p><strong>Build.</strong> One verdict, written by the runner and read by the ratchet, <code>main-check</code> and the night: the work declared, every error kept with a fingerprint, each pass held to its own footer, every failure reconciled across the retry; it ends 0, 1 or 2. A build made once into a folder of its own, its digest checked by every worker. <code>tools/check.mjs</code> as a harness, and a file a section with an id that stays, so that the baseline names a check by id.</p>
+<p><strong>Done when.</strong> The guide's fixtures give its verdicts: a fourth, new error is "fresh"; A passes and B first fails in the retry is "fresh"; a worker that died is "invalid". A change of the source with no build is seen by the browser, or refused. A whole run names the same failures as before the split.</p>
+<p><strong>Owner's files.</strong> <code>tools/check.mjs</code>, <code>tools/check/</code> (new), <code>tools/ratchet.mjs</code>, <code>tools/lib/ratchet.mjs</code>, <code>tools/main-check.mjs</code>, <code>tools/lib/main-check.mjs</code>, <code>test/check-baseline.json</code>. Every session rebases over the split: say in the Discussion when it lands, and land it in one evening.</p>
+<h3 id="r11">r11 · One stepped clock that times all of a frame's work</h3>
+<p><strong>Why.</strong> The cost ruler (<code>tools/perf/stepped-cost.mjs</code>) sees about an eighth of a frame's script, because the draw-ahead runs in <code>scheduler.postTask</code>, which it does not time: 0.31 ms of 2.65 on <code>jets-3333-play</code>. With the marks on and off the Clocks read the same 0.1 ms, where the page's own timer reads 7.8 and 1.0. Every gain claimed with it is a guess (the audit's fix 2; the guide's T1 and T2). The newer clock of <code>tools/lib/frames.mjs</code> does time those tasks: the page has two stepped clocks.</p>
+<p><strong>Build.</strong> One clock for the ruler, the golden frames (r1) and the budget (r9). Every callback the page owns is timed once, on either way of dispatch. Every clock the picture reads is the tool's (<code>document.timeline</code> too). <code>--device &lt;id&gt;</code> from <code>tools/lib/devices.mjs</code>. The pixels shaded a frame, a number no load can move. A run fails when the page's print or chart is not its trace's. The whole report through a pipe. The ledger takes an iPad's run as rows, and sets like beside like only.</p>
+<p><strong>Done when.</strong> Work of 0, 2 and 6 ms planted in each stage raises the sum by exactly that, on all four ways of dispatch (the guide's fixture: 1, 7 and 2 ms read 10). The Clocks' marks, on and off, differ on the ruler as on the page's timer. A valid iPad file of one scenario makes one row.</p>
+<p><strong>Owner's files.</strong> <code>tools/perf/stepped-cost.mjs</code>, <code>tools/lib/stepped-page.mjs</code>, <code>tools/lib/frames.mjs</code> (the clock, with r1's owner), <code>tools/perf/run.mjs</code>, <code>tools/perf/compare.mjs</code>, the names in <code>tools/perf/traces.mjs</code>.</p>
+<h3 id="r12">r12 · An episode's counts are its own</h3>
+<p><strong>Why.</strong> From the guide (E1 to E3, C1, R1) and the audit's fix 10. A burst of fifteen ghost frames is reported three times over three flushes, and a later window takes an earlier one's peak. A merge of causes can read −1. A first picture 10 ms after the hand reads 0. The collector's tables of swipes take no notice of the page, the build or the host. A replay makes a pan of a page left alone, and a vertical wheel of a horizontal one.</p>
+<p><strong>Build.</strong> Counts by a cursor and a generation, a sample in one episode. Peaks by window. Causes that add up, with a "not known" (<code>QUEUE.md</code>, item 24; the collector learns the word first). One start for an input and its first picture. Swipes filtered by their episode's page, build and host. A replay that repeats the action, the times and the length, or says that it cannot. And an episode says who made it: his hand, an agent's run, or a lab (r14 needs the mark).</p>
+<p><strong>Done when.</strong> Each of the guide's probes prints the line it expects. The causes, "not known" among them, add up to the skips on the wire, in the collector and on the daily page. <code>node tools/repro-episode.mjs</code> on an episode of a page left alone moves nothing.</p>
+<p><strong>Owner's files.</strong> <code>src/skip-log.js</code>, <code>src/skip-log-format.js</code>, <code>src/skip-log-capture.js</code>, the windows in <code>src/fidelity.js</code>, <code>src/gpu-monitor.js</code>, the causes in <code>src/vsync.js</code>, <code>src/repro.js</code>, <code>collector/</code> (deployed only from a tree that holds <code>origin/main</code>).</p>
+<h3 id="r13">r13 · His verdicts against the meters' readings</h3>
+<p><strong>Why.</strong> The ghost count's limit rests on two reports of one note (<code>GHOST_COUNT_JND</code>); <em>"No eye has been asked"</em> (<code>QUEUE.md</code>, item 18). A detector of the right kind fired near 31 of his 78 complaints of the picture, where chance gives 29.8 (item 9). His verdicts are there: of the 232 requests 97 were judged against the meter, 20 of them missed and 20 counted, and each note adds one.</p>
+<p><strong>Build.</strong> <code>tools/verdicts.mjs</code> reads a day's notes with their telemetry (<code>tools/lib/notes-telemetry.mjs</code> has the join) and keeps a line a verdict in <code>data/verdicts.json</code>: the note's id, the device and the view, the build, what he said he saw (skips, ghosts, a pop, blur, or that it looks right), and what each meter read in those minutes. A table by meter and print: hits, misses, false alarms. A unit test holds the agreement: a new limit or model may not lower it.</p>
+<p><strong>Done when.</strong> The table is printed from his notes since 2 Dec and stands on the daily page. <code>GHOST_COUNT_JND</code> and the pops' limits are fitted to it. His next verdict is in it with no change of code. Sunday's three are rows: 08:16 (ghosts, counted), 09:10 (skips, missed), 10:11 (no ghosts, counted).</p>
+<p><strong>Owner's files.</strong> <code>tools/verdicts.mjs</code> (new), <code>data/verdicts.json</code> (new), the table on <code>tools/jerk-daily</code>'s page. Only his words about the page go into the file.</p>
+<h3 id="r14">r14 · A self-test address</h3>
+<p><strong>Why.</strong> 62 fixes wait for his look, and "not tried on his iPad" ends most entries of <code>REQUESTS.md</code>: the iPads answer only through his laptop. Principle 8 asks for a number from the slowest device he holds before a print ships.</p>
+<p><strong>Build.</strong> <code>#lab=budget</code> opens the page as a lab. It plays r9's cells for its build on the stepped clock, in the page itself (<code>src/repro.js</code> plays traces already), shows how far it is, and posts the table as episodes marked as a lab's (r12), which the telemetry keeps out of his own use. Nothing starts it but the address.</p>
+<p><strong>Done when.</strong> The address, opened on the iPad, puts that device's table on the daily page within minutes, beside the build before. An agent's headless run carries the same mark. No lab episode is counted as "during use". <strong>His:</strong> whether a device may open it by itself at night stays under "Waits on his word" in <code>QUEUE.md</code>.</p>
+<p><strong>Owner's files.</strong> <code>src/repro.js</code>, the address in <code>src/page.js</code>, the mark in <code>collector/</code>, the table on <code>tools/jerk-daily</code>'s page.</p>
+<h3 id="r15">r15 · The telemetry's read limit is the paid plan's</h3>
+<p><strong>Why.</strong> His word, Sun 13 Dec 2026: <em>"telementry is $5/month plan, the budget is much larger. It's not nearly spent."</em> The collector still gives the free tier's 5 million rows a day as its limit (<code>CF_FREE_LIMITS</code>, <code>collector/src/worker.js</code>) and read 92% of it at 10:46 that day; the daily page's sync stops fetching at a share of that (<code>tools/jerk-daily/lib/store.mjs</code>), so its page has ended short of the day; and until that day <code>AGENTS.md</code> told agents to ask little.</p>
+<p><strong>Build.</strong> The plan and its own allowance in the answer of <code>/api/usage</code>, with the day's count beside it. The daily page's sync by that. The hub's line on the reads taken out.</p>
+<p><strong>Done when.</strong> <code>/api/usage</code> names the plan and its limit; the 06:05 sync fetches all that is new; the tests of <code>store.mjs</code> hold it. <code>store.mjs</code> is the lab's device code: the commit says that no device runs it before he approves it again.</p>
+<p><strong>Owner's files.</strong> <code>collector/src/worker.js</code>, <code>tools/jerk-daily/lib/store.mjs</code> and its tests.</p>
+<h2 id="8-in-what-order-and-who-beside-whom">8. In what order, and who beside whom</h2>
+<ul>
+<li><strong>First, side by side:</strong> r1 (the frames) and r11 (the clock). They are the proof that every later request is held to.</li>
+<li><strong>The spine, one after another, one owner at a time in <code>src/page-loop.js</code> and <code>src/disc.js</code>:</strong> r2, then r3, then r4. r5 goes beside them in its own files.</li>
+<li><strong>Then the policies:</strong> r6, r7 and r8 each move one kind of decision into the plan. They share the GL modules: one of them in a file at a time, small commits landed the same day. r7's first three steps and r8's new module do not wait.</li>
+<li><strong>Any time, in files of their own:</strong> r10, r12, r13, r15.</li>
+<li><strong>Last:</strong> r9 (it needs the plan's cells and the clock), then r14 (it plays r9's cells and needs r12's mark).</li>
+</ul>
+<p>A claim says which files it holds. A commit names the request on its <code>Answers:</code> line (<code>Answers: p-2aaa7589-1213-1046-r3, his typed ask of Sun 13 Dec 10:46</code>). Each request ends in <code>REQUESTS.md</code> with what was not tried, and those that change what he sees with <strong>Waiting for his look</strong>.</p>
+<h2 id="9-his-to-decide-and-not-proposed">9. His to decide, and not proposed</h2>
+<p><strong>His to decide.</strong></p>
+<ul>
+<li><strong>Do fixes to the frame path wait while the spine is laid?</strong> For the days that r2 to r4 take, one session owns <code>src/page-loop.js</code> and <code>src/disc.js</code>. A note about a skip, a pop or a painter becomes a cell and a check at once (r1, r5, r9), and its change of code goes into the plan when the plan is there; a new print or chart waits as well. The other way is to go on as now, with the extraction rebased over each day's fixes: by the history, more than half of them land in those same files.</li>
+<li><strong>A page that nobody touches.</strong> The week's first hotspot is the Jets of <code>4∗2</code> on the Pixel 10 left alone: 1,820 skips, 120 in a thousand frames; on the iPad the Jets of <code>∗532</code> left alone are the second. Should an untouched page keep the Jets at full rate, or draw them slower after a while?</li>
+<li>The four that <code>QUEUE.md</code> holds under "Waits on his word" bear on r7, r9 and r14: the targets, what a print over its budget does, a soft picture on a simple print, and the lab on his devices at night.</li>
+</ul>
+<p><strong>Not proposed now.</strong> New directories: every moved file is a conflict for a session that has it open. A state object for all of <code>src/page.js</code>: r2 and r3 take out of it what the frame needs, and the rest can stay until a request cannot be built without it.</p>
+<h2 id="10-how-this-was-read-and-what-was-not-tried">10. How this was read, and what was not tried</h2>
+<ul>
+<li><strong>His notes</strong>: the board's ledger of Sat 12 Dec, 23:52 (569 requests, 609 notes, each with its class and, for 97 of these, its judgement against the meter), and his notes of Sun 13 Dec to 10:15. The classes are mine, read from the titles and his words; a note can belong to two.</li>
+<li><strong>The history</strong>: <code>git log</code> of the page's source in <code>animated-groups-fable</code> (<code>standalone/fenchel-nielsen/src</code>, 312 commits) and here (110, the first import left out). A fix "for these faults" is a commit whose subject has a word of the kind (skip, jerk, smooth, ghost, blur, shutter, pop, quality, tier, meter, telemetry and their like): 155. The age of the lines a fix took out is <code>git blame</code> on the commit before it, for fixes of at most 25 files and 400 lines out of a file; the share for all lines is from a sample of 35 of those commits. The count of places that ask which print, chart or device is a search for comparisons with a print's or a chart's name and for the device's class, in the page's own source at each day's last commit.</li>
+<li><strong>The code</strong>: <code>src/page-loop.js</code> from <code>draw2</code> to the stages, <code>D.draw</code> in <code>src/disc.js</code> to line 890, <code>src/loop.js</code>, <code>exposure.js</code>, <code>rhythm.js</code>, <code>skip-account.js</code>, <code>ghost-model.js</code> whole; the meters' host in the parts cited. Where a line says "the audit", the finding is the audit's, as it stood on <code>main</code> at <code>7a829dd</code>, and was not read again here.</li>
+<li><strong>The telemetry</strong>: section 2 says which. The episodes carry a visitor's address and place: none was read or copied.</li>
+<li><strong>Not tried</strong>: nothing was run on a device, in WebKit or in a browser at all. No request was built. The sizes are estimates. Each "done when" is a proposal: the session that claims it may find a better measure, and says so in its entry. That one plan can hold all of <code>draw2</code>'s conditions without a change of any frame is the first thing r3 has to show; r1 is how it shows it.</li>
+</ul>
+<h2 id="11-the-principles-these-touch">11. The principles these touch</h2>
+<p>0 (the class, not the case): all fifteen, and r3 most: a note becomes a cell of the plan. 1 (every list, every time): r3, r4, r5, r9. 3 (one shutter): r6. 7 (no change he did not make): r2, r3, r7, r8. 8 (a simple picture is cheap): r8, r9, r11. 10 (the meter agrees with his eye): r4, r5, r12, r13. 11 (a fix is closed where he saw the fault): r1, r9, r10, r14.</p>
+</main>
+</div>
+
+
+</body>
+</html>

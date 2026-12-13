@@ -14,6 +14,11 @@ How to use it:
 - If you find work that keeps him out of the loop and is not here, add it, with its reason and its "Done when".
 - "Waits on his word" is his. Do not settle one of those by guessing; when he answers, move it up with his
   words and the date.
+- Since Sun 13 Dec 2026 fifteen requests on the board take up the systemic items below, each with its spec in
+  [Why each day brings more skips](docs/reports/skips-ghosts-refactors/report.md) (his typed ask of that day, in
+  `REQUESTS.md`): item 5's grid runner is r3, r5 and r9 there; items 9, 18 and 24 are r5, r12 and r13; items 16 and
+  17 are r6; item 26 is r8; the verdict of item 2's run is r10. Claim the request on the board, not the item, and
+  move the item to "Done" with it.
 
 [report]: docs/reports/why-you-find-problems-first/
 

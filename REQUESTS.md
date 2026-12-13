@@ -9264,3 +9264,84 @@ Run first against the build committed in `docs/` at `084865d`, the section's fir
 
 **Waiting for his look** on the iPad in Chrome, and on the laptop: [22222](https://yaroslavvb.github.io/orbiflow/#k=22222);
 click or tap back into the field and press Backspace (on the iPad, the pad's ⌫): it should read 2222.
+
+## Sun 13 Dec 2026, 10:46, typed in a session: the classes behind the skips, the ghosts and the meter's misses, and refactors for them, as requests that others can claim
+
+> Look at the high-level problems of performance, skips and ghosts that have come up (look at request history and
+> telemetry) come up with refactoring suggestions that can systemically address this now and for the future (check
+> what's been done in [the hub's log]). Turn this into requests that are free to claim for other sessions
+
+And while it was read, typed in the same session:
+
+> Look in the actual implementation, and look at the history of the fixes. I think there may be some structural
+> refactoring that can be applied to help fix things, because right now, what's happening is every day I open it, I
+> see more skips and more problems. Maybe there needs to be a higher-level approach to improve the efficiency of my
+> refactoring.
+
+And: *"note that telementry is $5/month plan, the budget is much larger. It's not nearly spent."*
+
+**The class.** Not one view: every request of his about motion, ghosts, sharpness and the meter (232 of the board's
+569 rows, 254 of his 609 notes of 2 to 12 Dec), every fix made for them (155 of the 422 commits to the page's
+source since 29 Nov, in both repositories), and the path every frame takes (`draw2` in `src/page-loop.js`, `D.draw`
+in `src/disc.js`, the painters, the meters' host).
+
+**What was found.** The report has the numbers and how each was counted:
+[Why each day brings more skips](https://yaroslavvb.github.io/orbiflow/reports/skips-ghosts-refactors/)
+(`docs/reports/skips-ghosts-refactors/report.md` is its source).
+
+- **His notes do not stop**: 28 a day on these four classes on Fri and Sat, 12 more before 10:15 on Sun, with 206 of
+  the 232 requests closed.
+- **The fixes land in the same few files, on yesterday's fixes.** 54% of the 155 changed `page.js`, three in four one
+  of five files; `page.js`, 2,207 lines long, has had 13,232 lines added and 10,904 taken out; 65% of the lines such a
+  fix took out were under a day old (38% of all the lines in those files were).
+- **How a frame is drawn is decided in about 700 places.** Places where the source asks which print, chart or device
+  it is: 0 on 1 Dec, 706 on 13 Dec. `draw2` chooses the painter by a formula of some 25 of its 49 conditions; `D.draw`
+  then finds the painter by trying, with six ends; "is the picture moving?" has at least eight answers in
+  `src/page-loop.js`; the meters are told afterwards, by each painter's name.
+- **So the plan of a frame is written nowhere**, and each fix moves a border that no tool can list.
+
+**The approach.** Plan, draw, report: one pure function from the frame's state to its plan (the painter, the
+exposure, the levers, what to warm); painters that carry a plan out and decide nothing; one report of each frame
+for the meters. A plan that is a pure function can be listed over every surface, print, chart, motion, quality and
+device with no browser, so a change can say which cells it moves, and a refactor is proven by frames that stay the
+same (`tools/lib/frames.mjs` already gives the same pictures on every run).
+
+**Built.** No code of the page. The report, and fifteen rows on the board (the Requests tab of the Orbiflow Hub,
+"Open: free to claim"), with the ids `p-2aaa7589-1213-1046-r1` to `-r15`; each one's spec (why, what stands today,
+what to build, done when, its owner's files) is its section of the report's source, `{#r1}` to `{#r15}`:
+
+| | Request | Starts |
+|---|---|---|
+| r1 | Golden frames: a refactor is proven by its frames | now, first |
+| r2 | One frame state: what the hand is doing, worked out once a frame | now |
+| r3 | One frame plan: the painter, the exposure and the levers from one pure function that tools can list | after r1 and r2 |
+| r4 | Every drawn frame files one report, and the meters read nothing else | after r3 |
+| r5 | Meter canaries: a planted stall, ghost or pop is counted everywhere, and a clean run counts none | now |
+| r6 | One shutter plan for every moving layer; a layer that declares no exposure fails the build | after r4 |
+| r7 | One governor owns quality: one device profile, one table of levers, one rule for a switch | its first three steps now |
+| r8 | One owner for GPU programs and targets: made at rest, kept by capacity, freed by a budget | now |
+| r9 | A frame budget for every cell of the plan at his screens, as a gate | after r3 and r11 |
+| r10 | The gate gives one verdict and checks the build it names; `tools/check.mjs` is a harness and a file a section | now |
+| r11 | One stepped clock that times all of a frame's work, at his screens' sizes, with a ledger of every run | now, first |
+| r12 | An episode's counts are its own; the collector filters alike; a replay repeats the experiment | now |
+| r13 | His verdicts against the meters' readings, as a table that every threshold must fit | now |
+| r14 | A self-test address: the page runs the budget's cells on the device it is opened on | after r9 and r12 |
+| r15 | The telemetry's read limit is the paid plan's: in the collector, the daily page and the rules | now |
+
+A commit for one names it on its `Answers:` line (`Answers: p-2aaa7589-1213-1046-r3, his typed ask of Sun 13 Dec
+10:46`) and gets an entry of its own here. `QUEUE.md` says at its head which of its items these take up.
+`AGENTS.md`, "Keep it private; its reads are paid for", no longer tells agents to spare the store's reads.
+
+**His to decide** (asked in the session; nothing built on either):
+
+- Do fixes to the frame path wait while r2 to r4 are laid, with one session owning `src/page-loop.js` and
+  `src/disc.js`, a note about a skip or a pop becoming a cell and a check at once and its change of code going into
+  the plan? Or does the work go on as now, with the extraction rebased over each day's fixes?
+- Should a page that nobody touches keep the Jets at full rate? The week's first hotspot is the Jets of `4∗2` on the
+  Pixel 10 left alone (1,820 skips, 120 in a thousand frames).
+
+**Not tried.** Nothing was run on a device, in WebKit or in a browser; no request was built. The classes of his notes
+are this reading's, from the board's titles and his words. A fix "for these faults" is a commit whose subject has a
+word of the kind; the ages of rewritten lines are `git blame`'s, for fixes of at most 25 files. The sizes of the
+requests are estimates, and each "done when" a proposal. That one plan can hold all of `draw2`'s conditions with no
+change of any frame is the first thing r3 has to show.
