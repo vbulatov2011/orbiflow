@@ -689,6 +689,8 @@ export function createPageFidelity(deps) {
         playing: playCtrl.getPlay()?.kind === 'go', coasting: !!(disc.moving() && !holdingNow),
         sliding: slidingNow, zooming: zoomActiveGlobal,
         stepPx: stepPxCombined,
+        dxPx: (camMotion?.shiftUv?.[0] || 0) * (box?.width || 0),
+        dyPx: (camMotion?.shiftUv?.[1] || 0) * (box?.height || 0),
         dtMs: (ctx.dtSec || 1 / 60) * 1000, t,
       });
       if (fidelity.pops() > popsBefore) { meter.markMetaDirty(); schedulePaintLatency(true); skipLog?.onPopsChanged(); }
