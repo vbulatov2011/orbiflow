@@ -1,0 +1,211 @@
+{
+  "area": "GPU targets made and freed in motion (the audit's fixes 5 and 9), and every hand-made pool",
+  "readAt": "main df5c945, Sun 13 Dec 2026",
+  "ran": [
+    "read the code named below on main as it stands (no file changed)",
+    "python3 scratchpad/perf/gpu_targets_tele.py and gpu_targets_tele2.py: counts over the 428 saved episodes of builds 0bb4a9c and 98330b1 (ep-*.json in the scratchpad); no address, place or device id read out",
+    "node scratchpad/perf/gpu_targets_rules.mjs: the module's own globeMapWindow with two rules of src/sphere-gl.js copied out (ensureTmpFbo, the zoom patch's test for a redraw), at the iPad's, the laptop's and the phone's sizes; a reader's arithmetic, a few seconds, not a test of the module"
+  ],
+  "notTried": [
+    "no unit suite, no build, no browser, nothing on the M5, no device",
+    "no millisecond figure on any device of his: none is claimed below",
+    "the laptop's Safari: the saved episodes hold Chrome only, so the report's '47% of the skips' causes are targets made in motion' could not be read again",
+    "whether a slider without the scissors goes through the atlas painter on every step (T9) is read from the code, not counted"
+  ],
+  "alreadyMended": [
+    { "what": "the globe's first pass made anew on most frames of a turn (audit fix 5, sphere-gl.js:1519 then)", "where": "src/sphere-gl.js:1762-1802, 2005, 2060, 2881, 2948", "by": "9e61abe", "how": "the texture is kept by capacity (steps of 128, grown by a quarter, made smaller only under a quarter), a frame paints the corner it needs (tmpUse, uMapPart), and a still globe makes it for a fast turn of its view. By the copied rule at his three sizes a flick and its coast make 0 textures; a pinch from zoom 1 while turning makes 1 or 2 (64 to 120 MB). No counting test holds it: test/sphere-gl.test.js:478 pins a line of source." },
+    { "what": "chain-gl's full-canvas texture in the first frame of the first drag (audit fix 5, chain-gl.js:1480 then)", "where": "src/chain-gl.js:1783-1790", "by": "9e61abe", "how": "prepare2DTargets makes the linear copy's texture with the canvas. It holds one size only: see T2." },
+    { "what": "the fluid's hyperbolic shutter targets", "where": "src/fluid-gl-render.js:1660-1673, 1573-1575", "by": "before the audit", "how": "made once at the full size at rest; a moving frame draws a part of them through the viewport" },
+    { "what": "the globe Clocks' target between a long turn's two passes", "where": "src/clocks-shutter-gl.js:322-328", "by": "66570b1", "how": "warm() and rehearse() make it at rest" },
+    { "what": "the pixel probe's small targets", "where": "src/chain-gl.js:1819-1820, src/disc.js:1145", "by": "before the audit", "how": "made at the rest warm" }
+  ],
+  "notMended": [
+    "src/fluid-zoom-core.js:310-324 resizeDye frees and makes the zoom child's dye, and src/fluid-hyp-zoom-gl.js:844-856 restarts it cold (T3)",
+    "src/sphere-gl.js:2833-2840 the zoom patch's test for a redraw is true on every call once the patch is on (T4)",
+    "src/gpu-monitor.js:137 counts createFramebuffer calls, not targets or bytes (T1)"
+  ],
+  "telemetry": {
+    "source": "the 428 saved episodes of builds 0bb4a9c (211, the laptop's Chrome) and 98330b1 (217: laptop, iPad Chrome, a phone)",
+    "iPadChrome_98330b1": { "episodes": 76, "frames": 23407, "skips": 433, "skipsClassedFboAlloc": 43, "ofThoseInEpisodesWhereNoAllocationWasCounted": 43, "skipEventWeightsFlaggedResChanged": 51, "views": "the Scrolls of *2222 (plane) and of 3333 (disc), sources 2d and chain-gl, 2 to 4 tier changes an episode" },
+    "laptopChrome_0bb4a9c": { "episodes": 211, "frames": 58807, "skips": 359, "skipsClassedFboAlloc": 32, "inEpisodesWhereNoAllocationWasCounted": 7 },
+    "laptopChrome_98330b1": { "episodes": 103, "skips": 214, "skipsClassedFboAlloc": 4 },
+    "phone_98330b1": { "episodes": 38, "skips": 398, "skipsClassedFboAlloc": 15, "inEpisodesWhereNoAllocationWasCounted": 6 },
+    "playEpisodesOnChainGl": "iPad 6 episodes, 3930 frames, 0 framebuffers counted; phone 6 episodes, 1674 frames, 0: Play does not bake an atlas a frame",
+    "caveat": "an episode's count of 28 to 33 framebuffers (the first episode of a source after a switch of view, many with 0 frames) is the context's lifetime total, src/skip-log.js:445-449, not targets made in that episode"
+  },
+  "findings": [
+    {
+      "id": "T1",
+      "rank": 1,
+      "title": "The meter's 'fboAlloc' is three things under one name, and it sees no texture: split it and count bytes before any target fix is judged",
+      "where": "src/gpu-monitor.js:137; src/page-fidelity.js:731-732; src/skip-log-format.js:574,583; src/skip-log.js:445-449",
+      "evidence": "A skip is classed fboAlloc when the frame's resolution key changed (canvas sizes, the DRS tier, the render size, the grid sizes, the child's size: page-fidelity.js:731), or a framebuffer was created (gpu-monitor.js:137 hooks createFramebuffer only), or it is the first skip of an episode in which any was counted (skip-log-format.js:574). On his iPad, build 98330b1: 43 of 433 skips are fboAlloc, all 43 in episodes where no allocation was counted, 51 event weights flagged resChanged. So there the class is the quality switch, and a switch follows skips: cause and effect are one number. The hook misses every target made on a kept framebuffer (chain-gl.js:1529-1531, clocks-shutter-gl.js:225, sphere-gl.js:2531, a resized canvas) and a renderbuffer's storage. The first episode of a source after a view switch is given the context's lifetime total (28 to 33).",
+      "change": "Three counts where there is one: targets made (bytes, by texImage2D with no data, texStorage2D, renderbufferStorage(Multisample), a canvas resized), targets freed, and resolution switched (told by its kind, for r7). Hook every WebGL2 context, not the active source's. Drop the first-skip rule and the lifetime baseline. In an episode: madeMB in motion, madeMB at rest, the names of what was made. tools/lib/frames.mjs cardLog gets the same columns (it lacks renderbufferStorage, deletes and canvas sizes).",
+      "gain": "No frame of his gets faster. Every fix below becomes showable on his devices, and r8's 'under 2% of the skips on fboAlloc' becomes a number that can be true. It also says whether the laptop's Safari share is targets or switches: not readable from the saved episodes.",
+      "measure": "A unit test on a counting stand-in: a frame that makes one texture on a kept framebuffer reports its bytes; a frame whose tier changed and made nothing reports a switch and 0 bytes; the first episode after a view switch reports what that episode made. Then the next day's telemetry by build.",
+      "changesPicture": false,
+      "effort": "S-M",
+      "files": ["src/gpu-monitor.js", "src/page-fidelity.js", "src/skip-log-format.js", "src/skip-log.js", "collector/src/stats-ingest.js", "tools/lib/frames.mjs", "test/gpu-monitor.test.js"]
+    },
+    {
+      "id": "T2",
+      "rank": 2,
+      "title": "The shutter's linear copy is one texture of one size: every change of the DRS tier in motion frees it and makes another",
+      "where": "src/chain-gl.js:1524-1536 (ensureSrgbLinSlot), 1451-1453 and 1541-1543 (asked at the source's size), 1664-1667 (getBlurTarget gives the tier's slot); src/domain-gl.js:1982-1983, 2072-2074; src/page-loop.js:423-451",
+      "evidence": "The atlas painter draws a moving frame into the tier's slot and the shutter linearises it into srgbLinSlot at that slot's size. The slot of tier 0 is the canvas (2752 x 1788 at the iPad's size, 18.8 MB); those of tiers 1 and 2 are half a side (1376 x 894, 4.7 MB; blurCapOf, chain-gl-geom.js:1004). srgbLinSlot keeps one size: the frame in which the tier rises frees 18.8 MB and makes 4.7, and the first moving frame back at tier 0 makes 18.8 again. On the laptop, and on the iPad while the governor stands at tier 0, the tier rises on a long script alone (jsEma over 10.5 ms, page-loop.js:426-427, 1462-1465): the very frames that are late already. On the iPad at a lowered governor tier, and on a phone, it rises with the speed too, so in every fast drag. The framebuffer is kept, so the meter counts nothing (T1). 9e61abe made the texture at rest, for tier 0 only (chain-gl.js:1789).",
+      "change": "Keep a linear copy for each size the chart slots have (two sizes on his devices), made in ensureDrsPools with the slots; or one at the full size, painted through the viewport with the source's scale handed to the shutter, as the globe's first pass is. externalTmpSlot (chain-gl.js:1353) by the same rule.",
+      "gain": "No target made in a moving frame of the Scrolls, Voronoi, Pebbles and the other prints the atlas painter moves, in the disc, the half-plane and the plane. His notes of 08:53, 08:55 and 08:56 (the Scrolls jerk; several skips a second in the half-plane) are these views; how many of their skips this is, the meter cannot say yet. Costs 4.7 MB held on the iPad.",
+      "measure": "A counting test on chain-gl's stand-in: after prepare2DTargets, sixty applyBlurToFbo calls whose source goes tier 0, 1, 0 make 0 textures (seen to fail on main first). A stepped browser check with cardLog and the tier forced through page-api.js:50.",
+      "changesPicture": false,
+      "effort": "S",
+      "files": ["src/chain-gl.js", "test/chain-gl.test.js"]
+    },
+    {
+      "id": "T3",
+      "rank": 3,
+      "title": "The zoom child's dye is freed, made at another size and started cold, inside a zoom and at the first rest",
+      "where": "src/fluid-zoom-core.js:310-324 (resizeDye); src/fluid-hyp-zoom-gl.js:831-856 (the sizes, and coldInit when the size changed)",
+      "evidence": "Unchanged since the audit. The laptop outside the half-plane: 1536 texels under zoom 1.45, 2560 from 1.60 (fluid-hyp-zoom-gl.js:848-851), so a zoom through 1.6 frees three targets of 1536 squared and makes three of 2560 squared (54 and 150 MB at 8 bytes a texel), and back under 1.45 the reverse. The iPad: 768, then 1024 after eight still frames at zoom 2 or more (831-840), and 768 again under zoom 1.75 or when the child leaves (14 and 24 MB). Each time dyeResChanged clears preserveFamily (855-856): the child's weight goes to 0 and fades back.",
+      "change": "resizeDye keeps the picture: one blit of the old dye into the new before the old is let go, and preserveFamily stays. Both sizes are kept once made (57 MB more held on the laptop, 14 on the iPad) and the second is made at rest when the child first comes on. A size changes at rest only, or inside fast motion through the blit: r7's rule.",
+      "gain": "No 54 to 150 MB made in a zoom on the laptop's Jets, none at the iPad's first rest at deep zoom, and no restart of the fine ink there. No note of today names it; the audit's fault list does (a pop at rest at zoom 2 or more on the iPad).",
+      "measure": "A counting test on the stand-in of test/fluid-hyp-zoom-gl.test.js: a sync sweep of the zoom 1.3 to 1.8 and back makes no texture after the warm-up, and blendAlpha never falls. A stepped pinch with cardLog. His eye on the iPad for the crossing.",
+      "changesPicture": true,
+      "effort": "S-M",
+      "files": ["src/fluid-zoom-core.js", "src/fluid-hyp-zoom-gl.js", "test/fluid-hyp-zoom-gl.test.js"]
+    },
+    {
+      "id": "T4",
+      "rank": 4,
+      "title": "The globe's deep-zoom patch: drawn again on every call, its target made anew when the quality flips, its mesh built at every bake",
+      "where": "src/sphere-gl.js:2828-2840 (the test), 1932-2001 (what a redraw does), 1804-1806 and 2790 (the size by quality), 2538-2629 (the mesh)",
+      "evidence": "Audit fix 9 stands. A fresh patch reaches 1.06 times the view's corner (2828-2829: the 2560 px cannot hold the view any finer), and the test asks for a redraw when the corner passes 0.90 of the patch (2840): 1/1.06 is 0.94, so it is true the frame after. By the copied rule: redrawn on every call from zoom 3 on the iPad and the laptop and from 4 on the phone, at both qualities, to zoom 12. A redraw clears 2560 squared at 4 samples, draws the whole sphere's mesh, resolves and builds the mipmaps. Second: the patch is 2560 px at full quality and 1536 at a lowered one (2790; lowTier is the governor's chain.blurTaps, chain-gl.js:47), and ensureZoomFbo keeps one exact size (1806): each flip frees about 133 MB and makes about 48, or the reverse. Third: every cube bake builds the patch's triangles (2540-2622), read only at deep zoom.",
+      "change": "(a) One rule for the edge, the shader's (full to 0.92, gone at 0.985, sphere-gl.js:1129-1134): draw the patch to the corner over 0.90 where the size allows, and where it does not, redraw when the corner has moved past the place a fresh patch gives it, not past 0.90. (b) In motion, a margin for the turn of the next frames, so that a turn redraws every few frames. (c) The target at its largest size once, the smaller one painted through the viewport. (d) No mipmaps where the patch is magnified. (e) The mesh when a view first asks for it.",
+      "gain": "(a) alone saves the redraw only where the globe is drawn while it stands, which is seldom. (b) saves most frames of a drag, a coast or Play at deep zoom on the globe: the patch's whole pass. (c) removes about 180 MB of free and make at each flip of the quality while zoomed in. No note of today names the globe at deep zoom.",
+      "measure": "A counting test: ten renders of one view at zoom 4 call drawArrays on the patch once; a turn of sixty frames, at most one in four; a quality flip makes no texture. A deep-zoom trace on the globe for the stepped ruler (none exists). His eye for (b) and (d).",
+      "changesPicture": true,
+      "effort": "M",
+      "files": ["src/sphere-gl.js", "test/sphere-gl.test.js", "tools/perf/traces.mjs"]
+    },
+    {
+      "id": "T5",
+      "rank": 5,
+      "title": "The Ripples' shutter has a target for each level of quality, made in the first moving frame at that level",
+      "where": "src/waves-gl.js:781-807 (the pools), 808-816 (the warm-up, full size only), 940-952 (the size by tier)",
+      "evidence": "The canvas keeps its size across tiers on purpose (940), and the shutter's target is 1, 0.84 or 0.72 of it (942, 950-952). Two pools of four exact sizes (shutPool, shutTmpPool); prewarm makes the full size. The first moving frame at tier 1, and at tier 2, makes two targets of the canvas's order. This module counts them itself (799), so on the Ripples the class is true.",
+      "change": "One pair at the full size; a lowered level paints its part through the viewport and tells the second pass the scale, as the fluid's hyperbolic shutter does (fluid-gl-render.js:1660-1673).",
+      "gain": "No target made in motion on the Ripples at any level, and two pools less. No note of today names the Ripples.",
+      "measure": "A counting test on the stand-in of test/waves-gl.test.js: frames at tiers 0, 1, 2, 1, 0 after prewarm make 0 textures. A still of the Ripples at tier 1 before and after: the same pixels within a code.",
+      "changesPicture": false,
+      "effort": "S",
+      "files": ["src/waves-gl.js", "test/waves-gl.test.js"]
+    },
+    {
+      "id": "T6",
+      "rank": 6,
+      "title": "With a colouring on, the flow's kept pictures are made one at a time through the first seconds of Play",
+      "where": "src/fluid-hold-gl.js:322-340 (ensureRing, placeInRing), 353-354, 488-491",
+      "evidence": "The ring of the flow's past has up to 36 places (MAX_SLOTS, line 46), and each is made at its first use (placeInRing), one at each keep, while the flow runs. Each is a small target (the solver's grid, or half of it), but each is a framebuffer made inside a step, and the meter marks every such frame (T1).",
+      "change": "Make the whole bank when the ring is laid, which is when the assignment is chosen or the grid changes, at rest: 5 to 10 MB.",
+      "gain": "His note of 09:19 (a colouring chosen, Play pressed: it skips, the rate 56) is this view. What these makes cost on WebKit is not known; it has to be counted with T1 in place.",
+      "measure": "A counting test: thirty-six steps with a hold after the first make 0 framebuffers. cardLog on a stepped Play of k=3333 with tc on (frame-passes.mjs names such a view).",
+      "changesPicture": false,
+      "effort": "S",
+      "files": ["src/fluid-hold-gl.js", "test/fluid-gl.test.js"]
+    },
+    {
+      "id": "T7",
+      "rank": 7,
+      "title": "The fluid's grid pools are undone by the sparks, and a grid may change inside Play",
+      "where": "src/fluid-sparks-gl.js:384-401; src/fluid-gl.js:755-783 (setDyeGrid), 785-815 (setSimGrid), 1897-1919 (when a frame may resize)",
+      "evidence": "setDyeGrid takes the other size from dyeGridPool, and then sparks.resizeGridFbos frees and makes two targets of the dye's size on every swap, pool hit or not (17 MB at 1024 squared, 8 bytes a texel). A first swap to a size not yet seen makes four more. A resize is put off while a finger moves or a zoom runs (fluid-gl.js:1897), not under Play. The dye's size reads the tier for five classes of view (878-911), a colouring among them.",
+      "change": "The sparks' two targets go into the pooled bundle. The second size of a view is made at rest. No grid changes inside Play: r7's rule for a switch.",
+      "gain": "On his iPad a tier that moves the grids is the extreme one only (governor.js:130; fullGrids, fluid-gl.js:856), so this is seldom there; on a phone of the middle class it is tier 2. Named for 09:19 as a second cause to rule out.",
+      "measure": "A counting test on the stand-in of test/fluid-gl.test.js: render at tier 0, 2, 0, 2 makes no texture after the second.",
+      "changesPicture": false,
+      "effort": "S",
+      "files": ["src/fluid-sparks-gl.js", "src/fluid-gl.js", "test/fluid-gl.test.js"]
+    },
+    {
+      "id": "T8",
+      "rank": 8,
+      "title": "The mended globe pass has no test that counts, and the tests have no shared stand-in for WebGL2",
+      "where": "test/sphere-gl.test.js:478 (a pinned line of source); src/sphere-gl.js:1768-1802",
+      "evidence": "r8's 'done when' asks that sixty frames of a coast make three textures at most. By the copied rule they make none at his sizes; nothing holds that. At least twelve test files carry a WebGL fake of their own. A pinch from zoom 1 while the globe turns makes two textures on the iPad (3072 to 3840 to 4096, 120 MB), because it grows by a quarter.",
+      "change": "test/lib/counting-gl.mjs: one stand-in that counts textures, bytes, framebuffers, renderbuffers, deletes and draws by target. The globe's coast as its first test, seen to fail with the rule of before 9e61abe. Grow straight to the cap where the view can zoom.",
+      "gain": "The fix of 9e61abe cannot come undone unseen (his note of Fri 11 Dec, 11:24), and T2 to T7 get their tests from one helper.",
+      "measure": "The test itself, failing on a spoiled copy.",
+      "changesPicture": false,
+      "effort": "S",
+      "files": ["test/lib/counting-gl.mjs", "test/sphere-gl.test.js", "src/sphere-gl.js"]
+    },
+    {
+      "id": "T9",
+      "rank": 9,
+      "title": "The atlas painter makes a new 2048 px target at every miss and deletes the one it puts out",
+      "where": "src/domain-gl.js:1443-1473 (createBakeTarget), 1629-1636, 1686-1694 (the cache, trimmed to 4 on touch), 1549-1569 and 1578-1608 (the fields, and a depth buffer made and deleted at each bake)",
+      "evidence": "A miss makes a framebuffer and a mipmapped 2048 squared texture (21 MB), up to 8 MB for each field texture, and for the half-plane's lines a depth renderbuffer that is deleted again; the entry put out is deleted. The key holds the cut's length and twist to six places (fluid-domain.js:370-386), so a slider's every step is a miss where the atlas painter draws it. Play keeps the surface: its episodes on chain-gl count 0 framebuffers (iPad 3930 frames, phone 1674).",
+      "change": "A miss takes the storage of the entry it puts out (same size and format: render into it), and the fields' textures and the depth buffer are kept with the pass.",
+      "gain": "A slider's way on the atlas-painted prints makes no target after the cache is full. No note of today is about a slider.",
+      "measure": "cardLog on a stepped slider scrub of a print without the scissors: MB made a frame, before and after. First to count: whether that path runs at all.",
+      "changesPicture": false,
+      "effort": "S-M",
+      "files": ["src/domain-gl.js", "test/domain-gl.test.js"]
+    },
+    {
+      "id": "T10",
+      "rank": 10,
+      "title": "At the iPad's lowest level the fluid's canvas itself is resized, and the bloom's five targets with it",
+      "where": "src/fluid-gl-programs.js:38-46; src/fluid-gl.js:1846-1858; src/fluid-bloom-gl.js:222-230; src/fluid-gl.js:631-695",
+      "evidence": "The canvas's area is 3.25 Mpx on a tablet at tiers 0 and 1 and 1.65 at tier 2 (fluid-gl-programs.js:42): at that step the browser makes the drawing buffer anew, the bloom frees and makes its scene and four mips (no pool), and the shutter's pair and the UV cache are made at the new size (pools of 3 and 2). Again on the way back. The laptop is locked at tier 0 and the middle class of phone has one area, so it is the iPad's extreme step alone (governor.js:130).",
+      "change": "The canvas keeps its size; a lowered level draws the scene into a part of a fixed target and the last pass scales it up, as the Ripples do (waves-gl.js:940).",
+      "gain": "No drawing buffer made in motion on the iPad. Seldom: the extreme tier.",
+      "measure": "T1's count of canvas resizes in an episode; a stepped frame at ?tier=2 against ?tier=0 with cardLog.",
+      "changesPicture": true,
+      "effort": "M",
+      "files": ["src/fluid-gl.js", "src/fluid-gl-render.js", "src/fluid-bloom-gl.js", "src/fluid-gl-programs.js"]
+    },
+    {
+      "id": "T11",
+      "rank": 11,
+      "title": "The globe's cube maps: storage named again at every bake, and a cache with no budget",
+      "where": "src/sphere-gl.js:2531 (texImage2D of a canvas, six times a bake), 1705-1733 (the cache), 2666-2670 (six entries, three on a phone)",
+      "evidence": "The texture object is kept (1712-1729) and its storage is named again by each face's upload, with a mip chain after: 72 MB an entry at 1536 px. Six entries are up to about 430 MB on the iPad and the laptop, freed only by invalidate(). A marked map is baked in the first exposure where the rest warm did not come first (2795-2798).",
+      "change": "texStorage2D once for an entry and texSubImage2D for the faces; a budget in bytes by the device's profile; the marked map with the plain one at rest.",
+      "gain": "Memory on the iPad, which loses contexts under pressure; a slider on the globe names no storage a frame.",
+      "measure": "T1's ledger (MB alive) in the hidden-tab record; cardLog on a stepped Length slider on the globe.",
+      "changesPicture": false,
+      "effort": "M",
+      "files": ["src/sphere-gl.js", "test/sphere-gl.test.js"]
+    },
+    {
+      "id": "T12",
+      "rank": 12,
+      "title": "One owner of targets: what it has to offer, and the order to land it",
+      "where": "new src/gpu-resources.js (r8); today's pools: src/fluid-gl.js:379-382, src/fluid-sphere-gl.js:607,629,715,746, src/waves-gl.js:726, src/chain-gl.js:270-271, src/sphere-gl.js:1684,1735, src/domain-gl.js:1360,1385, src/fluid-hold-gl.js:252, src/vendor/motion/motion-60hz.js:1004-1026",
+      "evidence": "Over twenty hand-made pools and slots in eight modules (fluid-gl 4, fluid-sphere-gl 4, waves-gl 2, chain-gl 6, sphere-gl 3, domain-gl 2, fluid-hold-gl 2, the vendored flow blur), by five rules: exact size and re-make (chain-gl's two slots, the zoom patch, the bloom, the zoom child's dye, the surface's blur), exact-size LRU of 2 to 4 (the fluid's four, the Ripples' two, the globe fluid's tent), unbounded by size (the globe fluid's two), capacity with a viewport (the globe's first pass, the hyperbolic shutter: the two that make nothing in motion), and LRU by key (cube maps, atlases, fold tables). Four modules probe sRGB framebuffers for themselves.",
+      "change": "The owner offers: (1) a target by capacity, in steps, with the part in use and its scale handed to the reader; (2) a resize that keeps the picture (resample, clear or none); (3) warm(list) at rest, the list from the plan (every size a view's levels and motions can ask for); (4) a motion flag: a target made in motion is counted by name and bytes and told to the meter; (5) caches by key with a budget in bytes from the device's profile, a miss taking the storage it puts out; (6) the canvases' sizes, set nowhere else and never in motion; (7) a ledger of bytes alive and made, for each context; (8) one path for a context lost and restored; (9) the format probes, once.",
+      "gain": "T2, T3, T5, T7 and T10 are one rule each then, and a new pass cannot bring the fault back.",
+      "measure": "A unit test that no module but the owner calls createTexture, createFramebuffer, texImage2D with no data, texStorage2D or renderbufferStorage (a list of files, as test/pacer-beats.test.js lists the frame loops); the stepped census's MB made in motion at 0 on every cell.",
+      "changesPicture": false,
+      "effort": "L",
+      "files": ["src/gpu-resources.js", "src/gl-utils.js", "src/chain-gl.js", "src/sphere-gl.js", "src/waves-gl.js", "src/fluid-gl.js", "src/fluid-zoom-core.js", "src/fluid-sphere-gl.js", "src/fluid-bloom-gl.js", "src/domain-gl.js", "src/fluid-hold-gl.js"]
+    }
+  ],
+  "ownerPerCaller": [
+    { "caller": "sphere-gl first pass", "today": "capacity and viewport (mended)", "needs": "nothing new; the test (T8)" },
+    { "caller": "sphere-gl zoom patch", "today": "one exact size by quality, 4 samples, mipmaps", "needs": "capacity at 2560 with a viewport; samples; mipmaps optional" },
+    { "caller": "sphere-gl cube cache", "today": "6 or 3 entries, storage named again a bake", "needs": "cache by key with a byte budget, fixed storage" },
+    { "caller": "chain-gl chart, sharp, upload and mesh slots", "today": "exact sizes for three tiers, made with the canvas", "needs": "warm(list) for the tiers; ledger" },
+    { "caller": "chain-gl linear copy and outside tmp", "today": "one exact size each", "needs": "one for each slot size, or capacity with a viewport" },
+    { "caller": "domain-gl atlas cache, fields, fallback slot", "today": "new target a miss, delete on the way out", "needs": "cache by key that hands back the storage it puts out" },
+    { "caller": "fluid-gl shutter, UV cache, sim and dye grids, sparks", "today": "four exact-size LRU pools of 2 or 3; the sparks outside them", "needs": "resize that keeps the picture; bundles; warm(list)" },
+    { "caller": "the zoom children (fluid-zoom-core)", "today": "delete and create, cold", "needs": "resize(keep: resample), both sizes kept" },
+    { "caller": "fluid-sphere-gl dye, sim, tent, fold tables", "today": "two pools with no bound, one LRU of 3, one of 4 or 2", "needs": "byte budgets" },
+    { "caller": "fluid-bloom", "today": "exact, no pool", "needs": "capacity with a viewport" },
+    { "caller": "waves-gl shutter", "today": "two exact-size pools of 4", "needs": "capacity with a viewport" },
+    { "caller": "clocks-shutter-gl, clocks-mesh-gl, clocks-ball-gl", "today": "exact, made with the canvas or at the rehearsal", "needs": "ledger only" },
+    { "caller": "blur3 (the surface)", "today": "all freed and made at a size change", "needs": "warm(list)" },
+    { "caller": "fluid-hold-gl ring and tables", "today": "made a place at a time", "needs": "warm the bank" },
+    { "caller": "vendored flow blur (gate only)", "today": "12 textures for every view", "needs": "made at first gated use (audit fix 7)" }
+  ]
+}

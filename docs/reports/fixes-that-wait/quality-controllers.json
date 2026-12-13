@@ -1,0 +1,270 @@
+{
+  "area": "The controllers of quality",
+  "commit": "df5c945 (main, Sun 13 Dec 2026)",
+  "ran": [
+    "node perf/qc_gov_sim.mjs: main's src/governor.js driven in Node the way src/page-loop.js drives it (output in perf/qc_gov_sim.out)",
+    "python3 perf/qc_tiers.py, qc_tiers2.py, qc_tiers3.py, qc_tiers4.py, qc_tiers5.py over the two saved files of the morning's episodes (ep-98330b1.json, ep-0bb4a9c.json): 428 episodes, 314 from the M5, 76 from the iPad, 38 from the Pixel 10; counts only",
+    "the code of main read at df5c945; nothing in the repository changed"
+  ],
+  "notTried": [
+    "no browser, no build, no unit suite, nothing on the M5, nothing on a device",
+    "gpuHot was read, not executed: no test on main drives updateGpuHot through a hot and a cool spell",
+    "what each lever saves on his devices (blur moments 12 against 8, the ball's work budget, the Pixel 10 at level 0) is not measured anywhere I could find",
+    "why a frame of a print drawn by WebGL falls to the canvas painter for one or two frames (qc-6) is not determined",
+    "the collector was not asked anything: only the two saved files were read, so every number here is of one morning and two builds"
+  ],
+  "answers": {
+    "canTheGovernorsRecoveryAtRestFire": "No, on any engine. src/page-loop.js:395-402 asks governor.noteRest once, 680 ms after the last moving frame; src/governor.js:604-605 refuses a rest shorter than 4000 ms (12000 ms after two flips), and line 602 refuses inside the 20 s cooldown of a drop made for late frames. Nothing else calls noteRest (grep over src/). Driven in Node with the iPad's profile: after a one-second fast drag in the half-plane the level is 1, the page's one ask answers false, and the level is still 1 after a minute; asked again every 500 ms the same governor is back at 0 after 4180 ms.",
+    "canGpuHotCoolWithoutATimer": "No. src/fluid-gl.js:1366 cools only when `ms > 0`, and ms is the GPU timer's last reading, which stays 0 where EXT_disjoint_timer_query_webgl2 is missing (src/gpu-monitor.js:158-164, 185). All 76 iPad episodes and all 38 Pixel 10 episodes of the morning report a GPU time of 0. gpuHot is cleared only by a change of surface that keeps nothing (fluid-gl.js:1670-1672), a lost context or a dispose. It acts on the fluid prints of the classes desktop_high and tablet_high only (line 1355), so on the iPad and on Safari on a Mac, never on a phone.",
+    "whyEveryPixel10EpisodeIsLowered": "Its class starts there. src/governor.js:129 gives 'PowerVR D-Series' the profile start 1, floor 1, max 2: level 1 is the best it may have, and all 38 episodes say so (33 at level 1 with the reason 'init', 5 at level 2 after one 'gpu-skips'). It is a floor, not a recovery that failed. The same string caps the fluid's picture at 0.60 megapixels (src/fluid-gl-programs.js:40; the episodes report 775x775 on a screen of about 2.0 megapixels) and the bloom at one level. The one drop to level 2 never came back in the five episodes that followed, for the reason of the first answer.",
+    "whyAThirdOfTheIPadsEpisodesAreLowered": "24 of 76. Fifteen come from one brisk drag of the Scrolls in the half-plane, which set level 1 before any late frame ('motion-anticipate', src/page-loop.js:1474-1478: speed alone, 0.20 of the speed scale): fourteen episodes in the half-plane, and the one in which a change of surface ended it ('switch-reset'). Nine follow two drops for late frames ('clock-skips'): three on the plane, six on Riemann's sphere under Play. The ways back that exist: rest, never asked (first answer); calm motion, which needs 900 frames in a row with under 0.8% of a three-second window late (it fired twice; the iPad's full-quality episodes run at 10 late in a thousand); a change of print or surface (once)."
+  },
+  "controllers": [
+    {
+      "name": "The governor's level (0, 1, 2)",
+      "where": "src/governor.js:411-537 (sample), 553-595 (noteMotion), 598-619 (noteRest); presets 136-169",
+      "clock": "every drawn frame, read at most each 500 ms into a 3-second window of six buckets (src/page-fidelity.js:596); every moving frame (page-loop.js:1478); one timer 680 ms after the last moving frame (page-loop.js:395)",
+      "inputs": "runs of late frames from the sync monitor, by 'shown' on Android and by handover and the frame clock on WebKit; the class of the graphics chip; a speed hint (hardMotion); the view's key",
+      "switches": "the knobs fluid.pressureIters, fluid.dyeAdvect, fluid.shutterTaps, fluid.displayFilter, fluid.cuspCadence, chain.blurTaps, gl3.meshLod; and read as a number: the fluid's area, bloom, stand-in step, child's iterations, sparks and specks off at 2 (fluid-gl*.js, fluid-loop.js:740,830,1265), the ball's work budget (clocks-ball-gl.js:43-50), the waves' blur target (waves-gl.js:942), the collar's reach at 2 (page-scene.js:346), the lock of the speed's level (page-loop.js:1462-1463)",
+      "wayBack": "at rest: never asked late enough (dead on every engine). In motion: 900 calm frames under 0.8% late, after the cooldown, not while latched. A change of print or surface: works. Latched (two drops, or one extreme one): none",
+      "onWebKit": "needs no GPU timer; the way back at rest is dead there as everywhere"
+    },
+    {
+      "name": "The device's class and its floor",
+      "where": "src/governor.js:118-133; a second classification in src/fluid-gl.js:9 and src/gl3.js:33, src/fluid-sphere-gl.js:5",
+      "clock": "once at load from the renderer's name, again when a context first answers and when a touch begins on an unclear tablet",
+      "inputs": "the renderer's name by five patterns, phone or touch, the largest texture",
+      "switches": "the first and the best level (Pixel 10: 1 and 1), the largest level, whether the speed's level is locked, the fluid's largest area (fluid-gl-programs.js:38-46), bloom levels",
+      "wayBack": "none by design: it is a profile",
+      "onWebKit": "the same"
+    },
+    {
+      "name": "The speed's own level (lodGov.drsTier 0, 1, 2 and lod 0 to 1)",
+      "where": "src/page-loop.js:423-459 and 1432-1483",
+      "clock": "every moving frame; a dwell of 260 ms; a timer 120 ms after the last motion",
+      "inputs": "speed in screen units (velEma), the script's time (jsEma, a mean over about four frames), the hand down or not; locked at level 0 on desktop_high and tablet_high; not for the domain painter",
+      "switches": "the chain painter's moving size 1, 0.75, 0.55 (never under one pixel to the CSS pixel), the canvas pool's size, the collar's level of detail, the cull by direction, one blur pass of 8 when the script is slow",
+      "wayBack": "steps down after the dwell once the hand is up; 120 ms after motion it resets and draws again at full size, which is a change at rest",
+      "onWebKit": "works (timers and speeds only)"
+    },
+    {
+      "name": "gpuHot",
+      "where": "src/fluid-gl.js:1354-1374",
+      "clock": "twice in a fluid frame (step and render)",
+      "inputs": "the GPU timer over 13.0 ms, or the oldest unanswered fence over 14.5 ms; classes desktop_high and tablet_high, never a phone",
+      "switches": "pressure iterations 6 at most, the cheaper advection, cusps on every other frame, the stand-in step at a lower speed, the sphere's parent every sixth step, the child's iterations 4, the cheaper blur (fluid-gl-step.js:616,623,693,704,748,766,824,844,1102,1111; fluid-gl-render.js:1659; fluid-gl-cusps.js:212)",
+      "wayBack": "30 calm readings, each needing a timer reading above zero",
+      "onWebKit": "never cools; cleared only by a new surface, a lost context or a dispose"
+    },
+    {
+      "name": "The fluid's stand-in step (every other step left out while the picture moves fast)",
+      "where": "src/fluid-gl-step.js:748-790; src/fluid-sphere-gl.js:1275-1320",
+      "clock": "every fluid step",
+      "inputs": "how fast the picture moves (motionAlpha, px60 with two thresholds 3.8 and 5.5), the class, level 1 or more, gpuHot",
+      "switches": "half of the steps, the cheaper advection, 5 or 6 iterations, no symmetry pass for the velocity",
+      "wayBack": "by itself when the motion slows",
+      "onWebKit": "works; but two of its gates (the level, gpuHot) are the ones that stick"
+    },
+    {
+      "name": "The stand-in picture (the last sharp picture moved instead of a drawn one)",
+      "where": "src/page-loop.js:905-955; src/chain-gl.js:1695-1735",
+      "clock": "every frame of the chain painter",
+      "inputs": "the script's time over 4.5 ms or a touch device, the travel, the zoom's ratio, how often the anchor was used (twice at most, once in a zoom)",
+      "switches": "a drawn frame for a moved copy",
+      "wayBack": "a drawn frame after two copies at most",
+      "onWebKit": "works"
+    },
+    {
+      "name": "The zoom child's dye level",
+      "where": "src/fluid-hyp-zoom-gl.js:831-852; src/fluid-quality.js:80-116; src/fluid-gl-render.js:557-573; src/fluid-gl.js:1905-1922",
+      "clock": "every render of the fluid",
+      "inputs": "the zoom, the class (a tablet: 768, and 1024 only after 8 still frames at zoom 2 and more), many walls, level 1 or more",
+      "switches": "the size of the dye's texture (a new allocation, told as 'dye-res')",
+      "wayBack": "follows the zoom; the step to 1024 happens at rest",
+      "onWebKit": "works"
+    },
+    {
+      "name": "Cadences",
+      "where": "cusps: src/fluid-gl-cusps.js:205-212; the sphere's parent: src/fluid-gl-step.js:615-618; the pacer's division: src/loop.js:57-125",
+      "clock": "every frame",
+      "inputs": "phone, a fast pan, gpuHot, the level's preset; the child's cover; the screen's beats (three fast beats up, 24 slow ones down)",
+      "switches": "cusps every frame, every other, or only in a zoom; the sphere's parent every 1, 2, 4 or 6 steps; pictures per refresh",
+      "wayBack": "follow their inputs",
+      "onWebKit": "the ones behind gpuHot stick; the pacer counts refreshes and works"
+    },
+    {
+      "name": "Caps in pixels",
+      "where": "src/fluid-gl-programs.js:38-46; src/chain-gl-geom.js:993-1031; src/disc.js:39-55; src/clocks-ball-gl.js:43-50; src/waves-gl.js:942; src/fluid-gl.js:1975-1981 and 1991-2002",
+      "clock": "every frame, from the picture's size and its motion",
+      "inputs": "the canvas, the device's pixel ratio, the class, the level, the travel",
+      "switches": "the fluid's area (0.60 to 12 megapixels), the blur's target (800 on a side, one pixel to the CSS pixel at least), the canvas pool (1200 on a side, 1.1 at least), the ball's pixels times moments (16, 9.6, 5.6 million by level), bloom off over 6 or 12 megapixels, the fluid's moving size 0.67 to 0.78",
+      "wayBack": "none needed where they depend on size and motion alone; those that read the level come back with it",
+      "onWebKit": "the same"
+    },
+    {
+      "name": "The fluid's own resolution scale (updateDrs)",
+      "where": "src/fluid-gl.js:1460-1503",
+      "clock": "every fluid step",
+      "inputs": "the time between steps",
+      "switches": "nothing: it returns at once while the governor's flag is on, which is the default, and holds the scale at 1",
+      "wayBack": "not applicable",
+      "onWebKit": "dead code everywhere"
+    },
+    {
+      "name": "The painter chosen for a frame",
+      "where": "src/disc.js:690-880 and 1015-1057 (domain-gl, chain-gl, 2d-blur, 2d), src/page-loop.js:905-955 (reproj)",
+      "clock": "every frame, with no dwell",
+      "inputs": "what each painter can draw of this view in this frame",
+      "switches": "the method, and with the canvas painter the size: 1.1 pixels to the CSS pixel on a wide window, 0.55 of a screen of pixel ratio 2",
+      "wayBack": "the next frame",
+      "onWebKit": "the same; told to the meter as 'render-path-switch' and, by its size, as 'drs-snap'"
+    }
+  ],
+  "findings": [
+    {
+      "id": "qc-1",
+      "rank": 1,
+      "title": "Ask for the rest's recovery until it is due: today it is asked once, 3.3 seconds too early",
+      "where": "src/page-loop.js:395-402 (scheduleGovRest); src/governor.js:598-605 (noteRest), 37 (REST_RECOVER_MS)",
+      "evidence": "The one ask comes 680 ms after the last moving frame; noteRest refuses under 4000 ms of rest (12000 after two flips) and inside a drop's 20 s cooldown. No other caller in src/. In Node with the iPad's profile (perf/qc_gov_sim.mjs): after a fast drag the level is 1, the page's ask answers false, level 1 after a minute; asked every 500 ms: level 0 after 4180 ms; after a drop for late frames: 19680 ms. In the morning's episodes the iPad's level 1 lasted fourteen episodes in the half-plane and ended only with a change of surface; the Pixel 10's level 2 lasted five episodes. Still as the audit found it; only the lines moved (it cited page-loop.js:379).",
+      "change": "Give the governor a pure `restDueIn(t)`: the milliseconds until a rest could restore (infinite when at the floor, latched, locked or held by hand). scheduleGovRest arms one timer for that time, asks, and arms again while the answer is finite; a frame that moves cancels it as today. The timer's rule sits beside the governor (a small `createRestAsker({ governor, busy, setTimer, now })`), so page-loop only calls it. The restore at rest draws again (page.js:496-500): it must be unseen (principle 7).",
+      "gain": "Quality comes back after 4 s of rest (20 s after a drop for late frames) on every device, instead of never. For his notes of 08:53, 08:55 and 08:56 (the Scrolls after a brisk drag stay on 8 blur moments and on the smaller ball), and for the 22 'scrolls-copies' pops, all of them in lowered episodes (which were also all the half-plane's, so the two are not told apart). It does not by itself lower the skips.",
+      "measure": "A unit test: the iPad's profile, a fast drag, the asker on a stand-in timer, five seconds: level 0, reason 'rest-recovery'; the same after a 'clock-skips' drop and 21 s. See it fail with the asker replaced by today's single ask at 680 ms. Then, on the M5 in Chromium at the iPad's size, force the levels by `orbiflow.tier(1)` and `orbiflow.tier('auto')` at rest on every print of the contact sheet and compare the still before and after: the crossing must be under the pop meter's thresholds. Afterwards the telemetry by build: the share of iPad episodes whose least level is above 0 (18 of 76 that morning).",
+      "changesPicture": true,
+      "effort": "S",
+      "files": ["src/governor.js", "src/page-loop.js", "test/governor.test.js"]
+    },
+    {
+      "id": "qc-2",
+      "rank": 2,
+      "title": "Do not lower the level on speed alone where nothing shows it helps: the half-plane rule on the iPad",
+      "where": "src/page-loop.js:1474-1478; src/governor.js:565-593",
+      "evidence": "hardMotion is true for any hyperbolic view in the half-plane at 0.20 of the speed scale, for every print; on a touch device noteMotion then sets level 1 before a single late frame. On the iPad, the first brisk drag of the Scrolls in the half-plane did so, and all fourteen episodes of that view ended at level 1, twelve of them at level 1 from their first frame: 5805 frames, 179 late (31 in a thousand; one Play episode had 107 late in 619 frames, at level 1 throughout). In one Play episode the level went 1, 0 ('calm-recovery'), 1 ('motion-anticipate') again: the hint overrides the 8 s hold after a recovery (governor.js:567), and the page never passes `playing` (page-loop.js:1478), so the governor's guards for steady Play are never used. What the level buys there (the chain painter's blur with 8 moments for 12, chain-gl.js:650) has no measured saving that I found.",
+      "change": "Move the rule into the policy as a field of the device's profile (`anticipate`: which classes, which prints): keep it for the phone classes it was tested on (test/governor.test.js:792) and for the fluid in the half-plane and Klein charts; switch it off for tablet_high on prints that are not the fluid. Pass `playing` to noteMotion. The reactive path (6% of frames late by the clock in three seconds) stays as the guard.",
+      "gain": "The Scrolls and the Clocks in the half-plane keep their full exposure (12 moments) on the iPad, and Play there no longer goes down and up. For his note of 08:56, and for 10:12 as far as the switch in a motion's first frames is its cause (not shown). Whether the iPad's chip then brings more frames late at 12 moments is not known: it must be measured.",
+      "measure": "A unit test of the profile: tablet_high with a fast half-plane drag on a non-fluid print stays at 0; the phone's test stays as it is. A stepped trace on the M5 at the iPad's size, the Scrolls of 333 in the half-plane at level 0 and at level 1 (`#tier=0`, `#tier=1`), reading the GPU time per moving frame: the relative cost of the four moments, not the iPad's. On his iPad: the telemetry by build for scrolls/uhp, late frames in a thousand and the ghost count, level 0 against that morning's level 1.",
+      "changesPicture": true,
+      "effort": "S",
+      "files": ["src/governor.js", "src/page-loop.js", "test/governor.test.js"]
+    },
+    {
+      "id": "qc-3",
+      "rank": 3,
+      "title": "Let gpuHot cool by the fence queue where there is no GPU timer, and tell the meter when it is on",
+      "where": "src/fluid-gl.js:1354-1374; src/gpu-monitor.js:158-164, 228",
+      "evidence": "The cool branch needs `ms > 0`; ms is 0 for good without the timer extension. All 114 episodes from the iPad and the Pixel 10 report a GPU time of 0. So on the iPad one spell of the queue over 14.5 ms holds the Jets on 6 iterations, the cheaper advection, cusps on every other frame, the earlier stand-in step and the cheaper blur until the surface changes. No episode says whether it was on: gpuHot is in no metric. No test on main drives the function. Still as the audit found it (it cited fluid-gl.js:1252).",
+      "change": "Where the monitor says `timerSupported` is false, count a calm reading when a new fence was pushed since the last reading and the queue is under 10 ms; thirty of them cool it, as with the timer. Put `gpuHot` into getGpuMetrics so that an episode can carry the frames it was on (qc-4). Later it becomes an input of the governor (the report's r7, step 3).",
+      "gain": "The Jets and the Drops on the iPad, and on Safari on a Mac, get their full step back within a second of the queue draining. How often it is on today is not known (not reported); that morning's four Jets episodes on the iPad had a queue of 2 ms at most, the Drops 29.5 ms.",
+      "measure": "A counting test with the stand-in for WebGL2 of test/fluid-gl.test.js, which has no timer extension by default: answer one fence late (20 ms), read gpuHot true; answer the next thirty at once, read it false. See it fail on main (it stays true). On the iPad afterwards: frames with gpuHot per episode from the telemetry.",
+      "changesPicture": true,
+      "effort": "S",
+      "files": ["src/fluid-gl.js", "src/gpu-monitor.js", "test/fluid-gl.test.js"]
+    },
+    {
+      "id": "qc-4",
+      "rank": 4,
+      "title": "The meter names the controller: a change's kind and source, and the frames spent under each",
+      "where": "src/page-fidelity.js:349-357 and 549-568; src/skip-log.js (recordTierChange); src/skip-log-format.js:446",
+      "evidence": "An episode's `tierChanges` adds six kinds; that morning the iPad's 62 were 52 'drs-snap', 7 of the governor and 3 'dye-res'. The 'drs-snap' event throws away what the disc already knows: its reason is the fixed word 'lod-drs' although `lodState().source` says 'drs', '2d-pool', 'domain-stretch', 'sphere-tex' or 'reproj' (page-fidelity.js:555 against 569-572). It took arithmetic on the canvas pool to find that the 0.55 of those 52 is the canvas painter (qc-6). gpuHot, the stand-in step, the stand-in picture and the cadences are in no episode. The audit's finding stands (it cited page-fidelity.js:338-352).",
+      "change": "Count changes by kind (`tierChangesByKind`) and keep `tierChanges` for the governor alone; give each event its source, the painter and the speed's level; add per episode the frames with gpuHot, with the stand-in step, with a moved copy, and at each level. The collector sums them by build.",
+      "gain": "No frames gained. Each of the other fixes is then shown in the telemetry of his own devices, which is the only place the iPad's chip can be read (it has no GPU timer). Principle 10: the meter first.",
+      "measure": "Unit tests of the episode's fields from a scripted sequence of changes; one browser check that a forced `orbiflow.tier(1)` and a canvas-painter frame land under different kinds.",
+      "changesPicture": false,
+      "effort": "M",
+      "files": ["src/page-fidelity.js", "src/skip-log.js", "src/skip-log-format.js", "src/fluid-gl.js", "collector/"]
+    },
+    {
+      "id": "qc-5",
+      "rank": 5,
+      "title": "The Pixel 10's floor is a line of the profile: measure it at level 0 before it stays",
+      "where": "src/governor.js:129; src/fluid-gl-programs.js:40; src/fluid-gl.js:1974-1981",
+      "evidence": "'PowerVR D-Series' starts at level 1 with level 1 as its floor: 38 of 38 episodes, 33 with the reason 'init'. The same name caps the fluid's picture at 0.60 megapixels (775x775 reported, on about 2.0 megapixels of screen) and the bloom at one level. The Jets' exposure has four moments on any phone at every level (fluid-gl.js:1934, `isPhone ? 4`), so the floor is not what sets that. At that floor the phone still had 37.5 late in a thousand, every one 'shown-held'. The Jets by level, episodes of 100 frames and more: level 1, 24.5 in a thousand (7 episodes, 3143 frames); level 2, 18.9 (4 episodes, 2536 frames): a small, uncontrolled sample.",
+      "change": "None before a measurement. The address already forces a level (`#tier=0`): one attended swipe run of the Jets of 3333 and of the Scrolls at level 0 and at level 1 with tools/sync-android.mjs, late frames and the ghost count side by side. If level 0 is no worse, the profile becomes start 0, floor 0, like the Pixel 9's; the area cap is a second, separate trial. The profile's lines move to src/device-profile.js either way.",
+      "gain": "The Pixel 10 at full quality if the run allows it: twice the iterations, the finer advection, the larger picture. For his note of 08:16 (ghosting on the Jets of 3333 on the phone) the floor is not a cause I can show; the candidate in this area is the phone's cap of four moments to an exposure, which is a rule by device and belongs in the same profile. Neither is measured.",
+      "measure": "The device, with his leave (no agent of this workflow may run it). Before that, on the M5 in Chromium at the Pixel's size: the ghost count of the Jets of 3333 under a stepped swipe at `#tier=0` and `#tier=1`.",
+      "changesPicture": true,
+      "effort": "S for the code, a device session for the decision",
+      "files": ["src/governor.js", "src/fluid-gl-programs.js", "test/governor.test.js"]
+    },
+    {
+      "id": "qc-6",
+      "rank": 6,
+      "title": "One or two frames of a gesture are drawn by the canvas painter at 0.55 of the screen: the pool's three sizes are one on a wide window",
+      "where": "src/disc.js:39-55 (patDprOf), 156-159 (prep2DPool), 1015-1057 (the canvas path with the blur)",
+      "evidence": "patDprOf gives 1.1 pixels to the CSS pixel for all three tiers once the longer side passes 1091 CSS px (1200 / 1.1): on the iPad's 1376 and the laptop's 1728 the tier factors 1, 0.85, 0.74 do nothing, and at pixel ratio 2 the picture is 0.55 of the screen's. That morning's 'drs 1->0.55' events are this: 26 spells on the iPad (canvas 2752x1788), 19 of them shorter than 40 ms and none over 150; 22 on the M5 (3456x1918), 21 shorter than 40 ms; on the Scrolls and the Clocks only; on the M5 too, whose speed level is locked. No long frame goes with them (no iPad episode with a spell had a frame's work over 42 ms), so the script's mean did not cause them, and the speed's level holds for 260 ms at least, so it did not either. This is arithmetic and exclusion, not a trace: 14 episodes of the two devices name '2d-blur' as their painter. On WebKit a canvas handed to WebGL costs the main thread 6 to 8 ms (AGENTS.md).",
+      "change": "First find which frame falls through (qc-4's source and painter in the event; a stepped trace that prints `disc.renderPath()` per frame for the Scrolls of 333 in a drag, in the half-plane and on the plane). Then hold the painter: a frame the WebGL painter cannot draw repeats the last picture moved, or waits one frame, and does not change method and size for 16 ms. The choice of painter belongs in the plan (src/plan-*.js), with a dwell.",
+      "gain": "No soft frame and no canvas upload in the middle of a gesture. For his notes of 08:53 and 08:56 as far as those frames are the jerk he saw: 30 of the iPad's 52 such events were in the half-plane. What a spell costs on the iPad is not measured.",
+      "measure": "A stepped trace on the M5 at the iPad's size counting frames by painter in one drag: zero canvas frames between WebGL frames. A unit test of patDprOf at his five sizes (tools/lib/devices.mjs) that the tiers differ or are not offered.",
+      "changesPicture": true,
+      "effort": "M",
+      "files": ["src/disc.js", "src/page-loop.js", "src/page-fidelity.js", "test/"]
+    },
+    {
+      "id": "qc-7",
+      "rank": 7,
+      "title": "Under Play there is no rest, and the recovery in motion asks for fewer late frames than full quality has",
+      "where": "src/governor.js:32-33 and 518-532",
+      "evidence": "The step up needs 900 frames in a row during which a three-second window holds under 0.8% late: one late frame in 180; the second starts the count again. The iPad's episodes at full quality that morning ran at 10 late in a thousand (13775 frames), so the condition is rarely met even where the lower level saves nothing. It fired twice. Under Play the picture never rests, so qc-1 does not reach it: on Riemann's sphere one drop under Play ('clock-skips', 39 late in 1079 frames) was followed by five lowered episodes.",
+      "change": "Remember the late rate of the window that caused the drop; after the cooldown, step up when the rate at the lower level is no better than half of it (the level bought nothing) or under the absolute threshold. One step, inside motion, told to the meter. The numbers belong in the governor's table (r7, step 4).",
+      "gain": "For his notes of 09:10 and 09:19: a level lowered under Play comes back while it plays, where today it waits for him to stop and for a change of surface. It needs qc-4 to be seen.",
+      "measure": "A unit test with a stand-in monitor: 10% late, a drop, then 2% late for 25 s: level 0 again; and 0.5% for 25 s: level 0; and a rate that halves after the drop: stays. See the first case fail on main.",
+      "changesPicture": true,
+      "effort": "M",
+      "files": ["src/governor.js", "test/governor.test.js"]
+    },
+    {
+      "id": "qc-8",
+      "rank": 8,
+      "title": "A latch has no end but a change of print or surface",
+      "where": "src/governor.js:505-507 (latch), 520 and 602 (both ways back refuse it), 622-634 (resetForSwitch)",
+      "evidence": "Two drops, or one window with 18% late on the iPad (the step to level 2 counts as two), set `latched`; calm motion and rest both refuse a latched governor, and test/governor.test.js:1183 holds that 120 s of rest must not lift it. A burst at a tab's return or a first compile is such a window. No episode of that morning was latched (0 of 428), so this is a risk read in the code, not a cost seen.",
+      "change": "The latch ends after a long rest (one cooldown of 60 s, then the rest rule), one level at a time; the test of line 1183 changes with it, with his word on the number.",
+      "gain": "A stay on one print can no longer be at the lowest quality for its whole length after one bad second. No note of his is tied to it.",
+      "measure": "A unit test: an extreme window on the iPad's profile, 70 s, the asker of qc-1: level 1; another 70 s: level 0.",
+      "changesPicture": true,
+      "effort": "S",
+      "files": ["src/governor.js", "test/governor.test.js"]
+    },
+    {
+      "id": "qc-9",
+      "rank": 9,
+      "title": "A view once lowered starts every later gesture lowered, and the rest itself writes that down",
+      "where": "src/governor.js:292-297 (recordWorkloadTier), 577-593 ('motion-learned'), 604 (12 s after two flips), 607 (noteRest records before it restores)",
+      "evidence": "noteRest stores level 1 for the view's key before it restores, so even a drop made on speed alone is 'learned'; the entry is forgotten only by a calm recovery at the floor (line 526) or `setTier('auto')`. In Node: after the first recovery the next drag on the same view goes down in its first frame and comes back only after 12180 ms of rest. With qc-1 alone the iPad would therefore trade a level that stays for a level that switches at the start of each gesture and again at rest: more crossings, each a redraw (page.js:496).",
+      "change": "Learn only from a drop made for late frames, never from a hint; let an entry lapse (a few minutes, or one calm gesture); never switch in a motion's first frames (r7, step 5): a learned level is applied from the fast band on.",
+      "gain": "Keeps qc-1 from bringing new pops. For his note of 10:12 as far as a switch at the start of a motion is what he saw (not shown).",
+      "measure": "A unit test: hint, rest, recovery, a second drag without the hint: stays at 0. A drop for late frames, recovery, second drag: down, but not before the speed passes the fast band.",
+      "changesPicture": true,
+      "effort": "S",
+      "files": ["src/governor.js", "test/governor.test.js"]
+    },
+    {
+      "id": "qc-10",
+      "rank": 10,
+      "title": "The governor's level unlocks the speed's own level on the iPad; the lock is written by hand beside the profile that names it",
+      "where": "src/page-loop.js:1461-1465; src/governor.js:114-115 (lockDrsTier0, read nowhere)",
+      "evidence": "The lock holds only at level 0 on desktop_high and tablet_high; with level 1 stuck, the chain painter's moving size follows the speed (0.75 from 0.25 of the speed scale, 0.55 from 0.65) and is put back by a redraw 120 ms after the motion (page-loop.js:453-459): a change at rest. The profile's own field lockDrsTier0 is never read; the class test is repeated by hand. As the audit found it (it cited page-loop.js:1448-1452).",
+      "change": "Read the lock from the profile in the snapshot. With qc-1 and qc-2 the unlock becomes rare. Then the speed's level becomes an input of the governor (r7, step 3) and its way back crosses inside motion, not 120 ms after it.",
+      "gain": "One controller to a lever on the iPad's chain-painted prints; a hand-written device test leaves page-loop.",
+      "measure": "A unit test of the input stage's rule as a pure function (level, class, speed) with the profile as its only source.",
+      "changesPicture": false,
+      "effort": "S",
+      "files": ["src/page-loop.js", "src/governor.js"]
+    },
+    {
+      "id": "qc-11",
+      "rank": 11,
+      "title": "Take out the fluid's own resolution controller: it has not run since the governor's flag is on",
+      "where": "src/fluid-gl.js:1460-1503 (updateDrs), 183 (drsScale), 1841-1844; src/governor.js:145, 162 ('fluid.drsScale': 1 in every preset); src/fluid-loop.js:289-328",
+      "evidence": "updateDrs returns in its first branch whenever `perf.governor` is true, the default, and sets the scale to 1; every preset of the governor sets the knob to 1. A twelfth controller that controls nothing, with its streak counters, its knob and its override cache.",
+      "change": "Delete updateDrs, its state and the knob's override path, or keep the knob for hand use only; the tests that name it go with it.",
+      "gain": "About sixty lines and one name fewer in the list of who may change a frame's cost. No frames.",
+      "measure": "The unit suite; a grep that nothing sets the scale.",
+      "changesPicture": false,
+      "effort": "S",
+      "files": ["src/fluid-gl.js", "src/fluid-loop.js", "src/governor.js", "test/fluid-gl.test.js"]
+    }
+  ],
+  "smallestSet": ["qc-4 (its part for the governor and gpuHot)", "qc-1", "qc-3", "qc-2", "qc-9"],
+  "smallestSetNote": "qc-1 and qc-3 make quality come back. qc-2 and qc-9 keep it from going down again at the start of the next gesture, without which qc-1 adds crossings. qc-4 comes first so that each is seen in the telemetry of his devices. qc-5 is his decision after one device run."
+}
