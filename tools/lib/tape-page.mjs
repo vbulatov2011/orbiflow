@@ -11,7 +11,9 @@
 
 import { createTapeGL, fnum, hashText, DEFAULT_CAPS } from './gl-tape.mjs';
 
-const ISSUE = (msg) => { throw new Error('tape-page: ' + msg); };
+// (set by installPage: a refusal of the page stand-in is kept on the tape's list too, for an engine may catch it)
+let noteRefusal = () => {};
+const ISSUE = (msg) => { noteRefusal('tape-page: ' + msg); throw new Error('tape-page: ' + msg); };
 
 /** mulberry32: a small seeded generator, the same on every machine. */
 export function seededRandom(seed) {
@@ -61,6 +63,7 @@ function canon2D(v) {
  * dark, reducedMotion, seed, t0, caps, picture: [w, h] }. `tape`: where the contexts made here write.
  */
 export function installPage(spec, tape) {
+  noteRefusal = (msg) => tape.noteRefusal(msg);
   const win = spec.win || [1280, 800], scr = spec.screen || win, dpr = spec.dpr || 1;
   const caps = { ...DEFAULT_CAPS, ...(spec.caps || {}) };
   let now = Number.isFinite(spec.t0) ? spec.t0 : 1000;

@@ -59,6 +59,7 @@ export async function playCell(cellIn, { root, keep = false } = {}) {
   page.mark(`cell ${c.id}`);
   const player = PLAYERS[c.engine] || ISSUE('no player for the engine ' + c.engine);
   const out = await player(c, { page, tape, src });
+  if (tape.refusals.length) ISSUE(`the stand-in refused ${tape.refusals.length} thing${tape.refusals.length > 1 ? 's' : ''} in this cell, and an engine may have gone on without them:\n  ` + tape.refusals.join('\n  '));
   tape.push('# facts ' + JSON.stringify(facts(out)));
   return { id: c.id, digest: tape.digest(), stats: tape.stats(), facts: facts(out), lines: tape.lines };
 }

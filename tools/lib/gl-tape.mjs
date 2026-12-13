@@ -236,6 +236,7 @@ export function createTape({ keep = false } = {}) {
   const hash = createHash('sha256');
   const lines = keep ? [] : null;
   let count = 0, calls = 0, draws = 0, faults = 0;
+  const refusals = [];
   // (the lines go to the hash in blocks: a call to update() for each of half a million lines is what costs)
   let pend = [], pendLen = 0;
   const flush = () => { if (pend.length) { hash.update(pend.join('\n') + '\n'); pend = []; pendLen = 0; } };
@@ -249,6 +250,14 @@ export function createTape({ keep = false } = {}) {
     },
     noteCall(isDraw) { calls++; if (isDraw) draws++; },
     noteFault() { faults++; },
+    /**
+     * What a stand-in would not do (a method it does not know, a query nobody taught it). It throws where it is
+     * asked, and an engine may catch that and go on without the part it was making (fluid-gl.js makes its zoom
+     * windows, its cusps and its bloom inside a try): so the refusal is also kept here, and the player reads the
+     * list when the run is over. A run with a refusal is no tape.
+     */
+    noteRefusal(msg) { if (refusals.length < 40 && !refusals.includes(msg)) refusals.push(msg); },
+    refusals,
     get count() { return count; },
     stats: () => ({ lines: count, calls, draws, faults }),
     digest() { flush(); return hash.copy().digest('hex'); },
@@ -956,6 +965,16 @@ export function createTapeGL({ tape, caps: capsIn = {}, clock = { now: () => 0 }
   for (const name of WEBGL2_METHODS) {
     if (known.has(name)) continue;
     gl[name] = function () { ISSUE(`the stand-in does not know WebGL2's ${name}(): teach tools/lib/gl-tape.mjs how to write it down before an engine may call it`); };
+  }
+  // (what any method throws is the stand-in's own refusal, never the card's: a card sets an error and goes on)
+  for (const name of Object.keys(gl)) {
+    const f = gl[name];
+    if (typeof f !== 'function') continue;
+    const guarded = function () {
+      try { return f.apply(this, arguments); } catch (err) { tape.noteRefusal(`${label}.${name}: ${err && err.message ? err.message : err}`); throw err; }
+    };
+    if (f.raw) guarded.raw = f.raw;
+    gl[name] = guarded;
   }
   gl.canvas = canvas;
   Object.defineProperties(gl, {
