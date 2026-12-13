@@ -536,6 +536,34 @@ test('one eye for both pictures: the renderer sees The Folding\'s point where th
   assert.equal(eyeFor(pl, { q: [0, 0, 0, 1], target: [0, 0, 0], radius: 1, zoom: 100, fov: 0.5, margin: 1.02 }, 1, RN).zoom, RN.zoomMax, 'within the renderer\'s own zoom');
 });
 
+test('coming off a plate, the cone pouch never pinches a triangle flat between its two shapes', () => {
+  // A closed pouch is narrower than a plate. Measure each triangle against the smaller of its
+  // two sizes, so a triangle near the tip can be as small as the construction calls for.
+  const pinch = [];
+  for (const id of CONE_PLATE) {
+    const S = sceneOf(id), pl = placeOf(id), tri = S.M.tri, p = S.pos;
+    const twiceArea = (i) => {
+      const a = 3 * tri[i], b = 3 * tri[i + 1], c = 3 * tri[i + 2];
+      const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2];
+      const u = p[c] - p[a], v = p[c + 1] - p[a + 1], w = p[c + 2] - p[a + 2];
+      return Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u);
+    };
+    const least = new Float64Array(tri.length / 3).fill(Infinity);
+    for (const w of [0, 1]) {
+      mapLead(S, pl, w);
+      for (let j = 0; j < least.length; j++) least[j] = Math.min(least[j], twiceArea(3 * j));
+    }
+    let worst = 1;
+    for (let k = 1; k < 50; k++) {
+      mapLead(S, pl, k / 50);
+      for (let j = 0; j < least.length; j++) if (least[j] > 1e-9) worst = Math.min(worst, twiceArea(3 * j) / least[j]);
+    }
+    mapUnfold(S, 1);
+    if (worst < 0.1) pinch.push(`${id} shrank to ${(100 * worst).toFixed(2)}%`);
+  }
+  assert.deepEqual(pinch, []);
+});
+
 test('the rim of a plate along a direction: the nearest crossing from the middle', () => {
   // an ellipse of half-axes 2 and 0.5, in 180 points
   const N = 180, ell = Array.from({ length: N }, (_, i) => ({ u: 2 * Math.cos((2 * Math.PI * i) / N), v: 0.5 * Math.sin((2 * Math.PI * i) / N) }));
