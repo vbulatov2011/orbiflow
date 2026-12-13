@@ -412,6 +412,69 @@ function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
   };
 }
 
+test('3• Riemann and the other projected Euclidean charts prepare the shutter before the first scroll', () => {
+  const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (const [sig, chart] of [['3•', 'riemann'], ['3•', 'logpolar'], ['2222', 'proj'], ['2222', 'riemann'], ['∞×', 'ring'], ['2222', 'plane']]) {
+    const env = createMockWebGL2Env();
+    try {
+      const gl = env.gl, f = createFluidGL(env.overlayCanvas);
+      let clipped = false, shutter = false;
+      const draws = [], use = gl.useProgram, draw = gl.drawArrays;
+      gl.enable = key => { if (key === gl.SCISSOR_TEST) clipped = true; };
+      gl.disable = key => { if (key === gl.SCISSOR_TEST) clipped = false; };
+      gl.scissor = () => {};
+      gl.useProgram = p => { shutter = p?.uniforms.includes('uLpSpin'); use(p); };
+      gl.drawArrays = (...args) => { if (shutter) draws.push(clipped); draw(...args); };
+      f.setVisible(true);
+      f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
+      const args = { W: 936, H: 864, dpr: 2, chart, picToDom: { kind: 'E', Vi: I }, riemannView: I, dark: true };
+      for (let n = 0; n < 4; n++) assert.ok(f.render(args));
+      assert.deepEqual(draws, chart === 'plane' ? [] : [true], sig + ' ' + chart + ' warms only one clipped draw');
+      assert.equal(clipped, false);
+      assert.equal(f.stats().flowTaps, null, 'warmup leaves the frame sharp');
+      if (chart === 'riemann') {
+        const programs = env.events.programsCompiled;
+        const c = Math.cos(0.08), s = Math.sin(0.08);
+        assert.ok(f.render({ ...args, before: { Vi: I, riemannView: [c, 0, s, 0, 1, 0, -s, 0, c] }, taps: 8, open: 2, movingTouch: true }));
+        assert.equal(env.events.programsCompiled, programs, 'no linking under the first touch');
+        assert.deepEqual(draws, [true, false], 'the real exposure uses the same program on the entire picture');
+        assert.ok(f.stats().flowTaps?.effective >= 8);
+      }
+    } finally { env.restore(); }
+  }
+});
+
+test('an early drag uses the existing exposure while the projected shutter links asynchronously', () => {
+  const env = createMockWebGL2Env();
+  try {
+    const gl = env.gl, f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('3•'))), { preserve: false, burst: false });
+    let complete = false, polls = 0, waits = 0, links = 0;
+    const query = gl.getProgramParameter;
+    gl.getExtension = name => name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : {};
+    gl.getProgramParameter = (p, key) => {
+      if (p.uniforms.includes('uLpSpin')) {
+        if (key === 0x91B1) { polls++; return complete; }
+        if (key === gl.LINK_STATUS) { if (!complete) waits++; links++; }
+      }
+      return query(p, key);
+    };
+    const I = [1, 0, 0, 0, 1, 0, 0, 0, 1], c = Math.cos(0.1), s = Math.sin(0.1);
+    const args = { W: 936, H: 864, dpr: 2, chart: 'riemann', picToDom: { kind: 'E', Vi: I }, riemannView: I, dark: true };
+    const drag = { ...args, before: { Vi: I, riemannView: [c, 0, s, 0, 1, 0, -s, 0, c] }, taps: 8, open: 2, movingTouch: true };
+    assert.ok(f.render(args));
+    assert.ok(f.render(drag));
+    assert.equal(waits, 0);
+    assert.ok(polls > 0 && f.stats().flowTaps?.effective >= 2);
+    complete = true;
+    assert.ok(f.render(drag));
+    assert.ok(f.render(drag));
+    assert.equal(links, 1);
+    assert.ok(f.stats().flowTaps?.effective > 8);
+  } finally { env.restore(); }
+});
+
 test('lazy WebGL2 setup, domain baking, simulation step, render, and context loss with mock DOM/GL', () => {
   const env = createMockWebGL2Env({ fboFloatComplete: true });
   try {

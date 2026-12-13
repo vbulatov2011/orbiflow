@@ -10,7 +10,7 @@ import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hyp
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
 import { GLSL_HDR, E_SYM_UNIFORMS_GLSL, TAP_PHASE_GLSL } from './fluid-shaders-common.js';
 import { DISPLAY_VS, SHADE_FLUID_GLSL } from './fluid-shaders-display.js';
-import { SRGB_GLSL, stageProgramSpec, finalizeStagedProgram } from './gl-utils.js';
+import { SRGB_GLSL, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms } from './gl-utils.js';
 import {
   CHILD_PPT_THRESHOLD,
   SPHERE_CHILD_PPT_THRESHOLD,
@@ -310,19 +310,31 @@ void main() {
   o = shadeEuclidInkOver(dye, base, ground, globeShade, specMask, rimSoft, rimCov);
 }`;
 
+// A restored context gets a new display program even if the WebGL object
+// survives. All projected Euclidean charts share one shutter per display.
 const euclidChartShutCache = new WeakMap();
-function ensureEuclidChartShutP(gl) {
-  if (!gl) return null;
-  if (euclidChartShutCache.has(gl)) return euclidChartShutCache.get(gl);
-  let compiled = null;
+function ensureEuclidChartShutP(gl, display, exposing) {
+  let item = euclidChartShutCache.get(display);
+  if (item === null || item?.prog) return item;
   try {
-    const st = stageProgramSpec(gl, [DISPLAY_VS, E_CHART_SHUT_FS, false]);
-    compiled = finalizeStagedProgram(gl, st);
+    if (!item) {
+      const ready = gl.getExtension('KHR_parallel_shader_compile')?.COMPLETION_STATUS_KHR;
+      const stage = stageProgramSpec(gl, [DISPLAY_VS, E_CHART_SHUT_FS, false]);
+      item = { stage, ready };
+      euclidChartShutCache.set(display, item);
+      // At rest even a driver without a completion query gets a frame
+      // to link. A view already in motion needs the full exposure now.
+      if (!exposing) return null;
+    }
+    if (item.ready != null && !gl.getProgramParameter(item.stage.prog, item.ready)) return null;
+    const program = finalizeStagedProgram(gl, item.stage);
+    euclidChartShutCache.set(display, program);
+    return program;
   } catch {
-    compiled = null;
+    if (item?.stage) cleanupStagedPrograms(gl, [item.stage]);
+    euclidChartShutCache.set(display, null);
+    return null;
   }
-  euclidChartShutCache.set(gl, compiled);
-  return compiled;
 }
 
 function euclidChartTravelPx(Ge, euclidChartId, Vi, before, open, W, H) {
@@ -1286,11 +1298,19 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const { travelPx: chartTravelPx, lpSpin } = (shut && nTaps > 1 && frame.useFastShutter && before && euclidChartId !== 0)
         ? euclidChartTravelPx(Ge, euclidChartId, Vi, before, fbOpenE, W, H)
         : { travelPx: 0, lpSpin: 0 };
-      const shutChartP = (chartTravelPx >= 0.35 && nTaps > 1) ? ensureEuclidChartShutP(gl) : null;
-      if (shutChartP) {
+      // Sat 12 Dec, 18:08. LINK_STATUS on the first Riemann drag took more
+      // than 100 ms. Link as the chart opens. A clipped draw warms the Metal
+      // pipeline in the same target the real shutter uses, before the ordinary
+      // sharp pass covers it. DISPLAY_E can expose a step while the link runs.
+      const needsExposure = chartTravelPx >= 0.35 && nTaps > 1;
+      const shutChartP = euclidChartId !== 0 && frame.useFastShutter && frame.tapCap > 1
+        ? ensureEuclidChartShutP(gl, displayEP, needsExposure) : null;
+      const warm = shutChartP && !shutChartP.drawn && !shut && !zooming && !activeMovingTouch;
+      const expose = shutChartP && needsExposure;
+      if (warm || expose) {
         const lowBlurC = isPhone || frame.tapCap <= 4 || frame.tierR >= 1 || ctx.readKnob('fluid.displayFilter') === 'bilinear' || lowTierE;
         const cCap = isPhone ? 28 : (lowBlurC ? 48 : 72);
-        const cTaps = Math.max(nTaps, Math.min(cCap, Math.ceil(chartTravelPx / 1.35)));
+        const cTaps = warm ? 2 : Math.max(nTaps, Math.min(cCap, Math.ceil(chartTravelPx / 1.35)));
         const cNoJit = (chartTravelPx / cTaps) <= 1.8;
         const su = shutChartP.u;
         gl.useProgram(shutChartP.prog);
@@ -1305,7 +1325,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
         if (su.uScaleE != null) gl.uniform1f(su.uScaleE, scaleE);
         if (su.uVi0 != null) gl.uniform4f(su.uVi0, Vi[0], Vi[1], Vi[2], 0);
         if (su.uVi1 != null) gl.uniform4f(su.uVi1, Vi[3], Vi[4], Vi[5], 0);
-        const Vp = before.Vi || Vi;
+        const Vp = before?.Vi || Vi;
         if (su.uVi0p != null) gl.uniform4f(su.uVi0p, Vp[0], Vp[1], Vp[2], 0);
         if (su.uVi1p != null) gl.uniform4f(su.uVi1p, Vp[3], Vp[4], Vp[5], 0);
         if (su.uSkipSymFold != null) gl.uniform1i(su.uSkipSymFold, skipSymFold ? 1 : 0);
@@ -1324,9 +1344,17 @@ export function renderEuclideanBranch(ctx, frame, out) {
           if (su.uChildDyeRes != null) gl.uniform1f(su.uChildDyeRes, childOn ? zoomGL.dyeRes : 0);
         }
         gl.bindVertexArray(ctx.emptyVao);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        ctx.lastFlowTaps = { n1: cTaps, n2: 0, total: cTaps, effective: cTaps, passes: 1, jitter: !cNoJit, tentTravel: chartTravelPx };
-      } else {
+        if (warm) {
+          gl.enable(gl.SCISSOR_TEST);
+          try { gl.scissor(0, 0, 1, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+          finally { gl.disable(gl.SCISSOR_TEST); }
+        } else {
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          ctx.lastFlowTaps = { n1: cTaps, n2: 0, total: cTaps, effective: cTaps, passes: 1, jitter: !cNoJit, tentTravel: chartTravelPx };
+        }
+        shutChartP.drawn = true;
+      }
+      if (!expose) {
         ctx.lastFlowTaps = shut ? { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true, ...(chartTravelPx > 0 ? { tentTravel: chartTravelPx } : null) } : null;
         bindDisplayE(nTaps, fbOpenE, turnVal, false);
       }
