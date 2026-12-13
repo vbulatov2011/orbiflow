@@ -37,7 +37,7 @@ export const DRAW_STORE = 'orbiflow.draw.1.';
 export const DRAW_TOOL_STORE = 'orbiflow.draw.tool';
 export const DRAW_TOOLS = Object.freeze(['hand', 'pen', 'eraser', 'wheel', 'cannon', 'pulse']);
 /** The inks every copy shows alike, with their names. */
-export const DRAW_FIXED_INKS = Object.freeze([['#ffffff', 'White'], ['#f2b134', 'Gold'], ['#e5484d', 'Red'], ['#3fb950', 'Green'], ['#111318', 'Black']]);
+export const DRAW_FIXED_INKS = Object.freeze([['#ffffff', 'White'], ['#f2b134', 'Gold'], ['#111318', 'Black']]);
 const SOLVE_STEP_MS = 110;          // how long each Newton step is shown
 const HIT_PX = 18;                  // how near a press must be to a thing to mean that thing
 const LEAST_MOVE_PX = 0.75;         // a pen's point nearer than this to the last one is not kept
@@ -70,7 +70,8 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 export const gapText = (g) => (!(g > 0) ? '0' : g >= 0.095 ? g.toFixed(2) : g >= 0.00095 ? g.toFixed(3) : g.toExponential(0).replace('e-', 'e−'));
 
 /**
- * deps: { bar (the element the bar is built in), view (draw-view.js), isOn () (Draw is the print), doc, store (the
+ * deps: { bar (the element the bar is built in), stage (the pattern's stage: it is told the tool, for the pointer's
+ * shape), view (draw-view.js), isOn () (Draw is the print, and a drag on the picture is the hand's), doc, store (the
  * browser's own, or none), redraw () (the page draws the pattern's pane again), onAct (what) (for the telemetry),
  * dark () }.
  */
@@ -172,13 +173,17 @@ export function createDrawUi(deps) {
   rowSize.append(sizeDot, sizeIn, el(doc, 'span', { class: 'draw-fade', 'aria-hidden': 'true' }), alphaIn);
   const rowOpts = el(doc, 'div', { class: 'draw-row draw-opts' });
   const rowActs = el(doc, 'div', { class: 'draw-row draw-acts' });
+  const rowState = el(doc, 'div', { class: 'draw-row draw-state' });
   const undoKey = el(doc, 'button', { class: 'draw-key', type: 'button', 'aria-label': 'Undo', title: 'Undo' }, svg(ICONS.undo));
   const redoKey = el(doc, 'button', { class: 'draw-key', type: 'button', 'aria-label': 'Redo', title: 'Redo' }, svg(ICONS.redo));
   const clearKey = el(doc, 'button', { class: 'draw-key', type: 'button', 'aria-label': 'Clear', title: 'Clear' }, svg(ICONS.clear));
   const chip = el(doc, 'span', { class: 'draw-chip', role: 'status', 'aria-live': 'polite' });
   const solveKey = el(doc, 'button', { class: 'draw-solve', type: 'button' }, 'Solve');
-  rowActs.append(undoKey, redoKey, clearKey, chip, solveKey);
-  bar.append(rowTools, rowInks, rowSize, rowOpts, rowActs);
+  rowActs.append(undoKey, redoKey, clearKey);
+  rowState.append(chip, solveKey);
+  // (the tools and what undoes them first: on a phone they are one row; then the inks, the sizes, the counts of the
+  // tool that is up, and what the moving things say of themselves)
+  bar.append(rowTools, rowActs, rowInks, rowSize, rowOpts, rowState);
 
   /** A count with a key either side: { root, say() }. */
   function stepper(label, lo, hi, step, get, put, show = (v) => String(v)) {
@@ -217,7 +222,7 @@ export function createDrawUi(deps) {
     const tc = curSet && curSet.on ? curSet.tc : null, n = tc && tc.n > 1 ? tc.n : 0, dark = deps.dark ? !!deps.dark() : true;
     const add = (ink, label) => {
       const b = el(doc, 'button', { class: 'draw-ink', type: 'button', role: 'radio', 'data-ink': ink, 'aria-checked': String(chosen.ink === ink), 'aria-label': label, title: label });
-      b.style.setProperty('--ink', inkCss(ink, tc, 0, dark));
+      b.style.setProperty('--draw-ink', inkCss(ink, tc, 0, dark));
       b.addEventListener('click', () => setInk(ink));
       rowInks.appendChild(b);
     };
@@ -241,13 +246,14 @@ export function createDrawUi(deps) {
     rowInks.hidden = chosen.tool === 'hand' || chosen.tool === 'eraser';
     for (const b of rowInks.querySelectorAll('.draw-ink')) b.setAttribute('aria-checked', String(b.dataset.ink === chosen.ink));
     const tc = curSet && curSet.on ? curSet.tc : null, dark = deps.dark ? !!deps.dark() : true;
-    sizeDot.style.setProperty('--ink', inkCss(chosen.ink, tc, 0, dark));
-    sizeDot.style.setProperty('--d', `${clamp(chosen.sizePx, 2, 22)}px`);
+    sizeDot.style.setProperty('--draw-ink', inkCss(chosen.ink, tc, 0, dark));
+    sizeDot.style.setProperty('--draw-d', `${clamp(chosen.sizePx, 2, 22)}px`);
     sizeDot.style.opacity = String(chosen.alpha);
     undoKey.disabled = !cur || !canUndo(cur) || !!solving;
     redoKey.disabled = !cur || !canRedo(cur) || !!solving;
     clearKey.disabled = !cur || !cur.items.length || !!solving;
     bar.dataset.tool = chosen.tool;
+    if (deps.stage) { if (isOn()) deps.stage.dataset.drawTool = chosen.tool; else delete deps.stage.dataset.drawTool; }
     sayState();
   }
   /** The bar brought up to date after the frame that found it out of date (the view asks in the middle of a frame). */
@@ -269,12 +275,15 @@ export function createDrawUi(deps) {
   function sayState() {
     if (solving) return;
     const s = gaps();
-    if (!s) { chip.textContent = ''; solveKey.hidden = true; return; }
+    if (!s) { chip.textContent = ''; solveKey.hidden = true; rowState.hidden = true; return; }
     solveKey.hidden = !s.todo;
     bar.dataset.loop = s.loop ? '1' : '0';
-    if (!s.moving) { chip.textContent = ''; return; }
-    const head = s.loop ? `loop ${DRAW_PERIOD} s` : 'free';
-    chip.textContent = s.todo ? `${head} · gap ${gapText(s.g.worst)}` : s.closed ? `${head} · closed` : head;
+    if (!s.moving) chip.textContent = '';
+    else {
+      const head = s.loop ? `loop ${DRAW_PERIOD} s` : 'free';
+      chip.textContent = s.todo ? `${head} · gap ${gapText(s.g.worst)}` : s.closed ? `${head} · closed` : head;
+    }
+    rowState.hidden = !chip.textContent && solveKey.hidden;
   }
 
   function setTool(t) {
@@ -504,7 +513,7 @@ export function createDrawUi(deps) {
     sync: () => {
       const on = isOn();
       bar.hidden = !on;
-      if (!on) { endStroke(false); stand = null; view.setLive(null); saveNow(); return; }
+      if (!on) { endStroke(false); stand = null; view.setLive(null); saveNow(); if (deps.stage) delete deps.stage.dataset.drawTool; return; }
       frame(); inkRow(); syncBar();
     },
     /** The view has a new piece (another surface, another shape, another assignment). */

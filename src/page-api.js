@@ -130,6 +130,30 @@ export function installPageApi(deps) {
       if (t !== undefined) deps.clocksView.seek(t);
       return deps.clocksView.state();
     },
+    // (the Draw print, draw-view.js and draw-ui.js. `draw()` says what is drawn and what the bar says; `draw(t)`
+    // stands its moving things at the time t, in seconds, and `draw(null)` lets them run again. `drawDo(what, arg)`
+    // does what the bar's keys do: 'tool', 'ink', 'set' (the sizes and counts), 'undo', 'redo', 'clear', 'solve'
+    // (a promise of what was closed); 'items' and 'folded' give the drawing as it is kept and as the piece has it.)
+    draw: (t) => {
+      if (!deps.drawView || !deps.drawUi) return { on: false };
+      if (t !== undefined) deps.drawView.seek(t);
+      return { ...deps.drawView.state(), ui: deps.drawUi.state() };
+    },
+    drawDo: (what, arg) => {
+      const ui = deps.drawUi;
+      if (!ui) return null;
+      if (what === 'tool') { ui.setTool(String(arg)); return ui.state(); }
+      if (what === 'ink') { ui.setInk(String(arg)); return ui.state(); }
+      if (what === 'set') { ui.set(arg || {}); return ui.state(); }
+      if (what === 'undo') { ui.undo(); return ui.state(); }
+      if (what === 'redo') { ui.redo(); return ui.state(); }
+      if (what === 'clear') { ui.clear(); return ui.state(); }
+      if (what === 'solve') return ui.solve(arg || {});
+      if (what === 'items') return JSON.parse(JSON.stringify(ui.items()));
+      if (what === 'folded') return JSON.parse(JSON.stringify(ui.folded().map((f) => ({ ...f, of: undefined }))));
+      if (what === 'save') { ui.saveNow(); return true; }
+      return null;
+    },
     // (the card itself: `tcCard('time')`, `tcCard('color')` open it at that tab, `tcCard(false)` closes it)
     tcCard: (tab) => {
       if (deps.tcDialog && tab !== undefined) { if (tab === false) deps.tcDialog.close(false); else deps.tcDialog.open(tab === 'color' ? 'color' : 'time'); }

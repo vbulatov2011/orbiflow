@@ -28,6 +28,7 @@ import { carrier, clockInk, peirceOf } from './clocks-view.js';
 import { createClocksShutter } from './clocks-shutter-gl.js';
 import { peirceVisibleTiles, PEIRCE_TILE } from './sphere-chart.js';
 import { exposureSpan } from './chain-gl-geom.js';
+import { softEnd } from './exposure.js';
 import { fixPoint, dist, step, turned, midPoint, alongFlight } from './draw-geom.js';
 import { DRAW_PERIOD, copyTime, wheelTurn, cannonWay, ballsAt, ringsAt, strokeWay, beadsAt, alongStroke } from './draw-motion.js';
 import { reachFrom, reachOf } from './draw-model.js';
@@ -56,14 +57,15 @@ export function createDrawView(deps) {
   const canvas = deps.canvas;
   const none = {
     setOn() {}, sync() {}, seek() {}, pause() {}, pausedAt: () => null, paintInto: () => false, isOn: () => false, shuttered: () => 0, shutterPasses: () => 0,
-    exposedMarks: () => false, ground: () => '', state: () => ({ on: false }), frame: () => null, setLive() {}, touch() {}, time: () => 0,
+    shutterSteps: () => 0, exposedMarks: () => false, ground: () => '', state: () => ({ on: false }), frame: () => null, setLive() {}, touch() {}, time: () => 0,
   };
   if (!canvas || typeof canvas.getContext !== 'function') return none;
   const ctx = canvas.getContext('2d');
   let on = false, raf = 0, t0 = 0, held = null;
   let set = null, setFor = null, setTc = null, copies = [], copiesKey = '', last = { copies: 0, drawn: 0, prims: 0, balls: 0, ms: 0 };
   const neighbourhood = {};
-  let baked = 0, bakedNow = false, own = false, ownTaps = 0, why = '';
+  let baked = 0, bakedNow = false, own = false, ownTaps = 0, ownSteps = 1, ownMarks = false, why = '';
+  let shutTravelPx = 0, shutAt = -Infinity;
   // (what is under the hand, drawn over the rest: { parts, style } a stroke being drawn; { items } things being stood
   // or moved, folded; { ways } cannons whose way is shown; { hide } ids of the drawing's things not to draw meanwhile)
   let live = null;
@@ -598,8 +600,15 @@ export function createDrawView(deps) {
     shownKey = key;
   }
 
-  /** One frame through the Clocks' shutter for a turning sphere (clocks-view.js, sphereShutter: the same reading of the motion). */
-  function sphereShutter(motion) {
+  /**
+   * One frame through the Clocks' shutter for a turning sphere (clocks-view.js, sphereShutter: the same reading of the
+   * motion, and the same exposure, which fades at both ends from a step an eye cannot follow: exposure.js). `overlay`:
+   * the pane's canvas of marks, names and rim, exposed with the drawing where the pane hands it over.
+   */
+  function sphereShutter(motion, overlay) {
+    // (the step before this one, if the shutter drew it and the frame is the next: after a rest an exposure has no soft end)
+    const at = now(), stepBefore = at - shutAt <= 60 ? shutTravelPx : 0;
+    shutTravelPx = 0; shutAt = at;
     why = !motion ? 'no motion' : motion.kind !== 'S' ? 'not a sphere\'s motion' : !(motion.open > 0) ? 'shutter shut' : '';
     if (why) return false;
     const disc = deps.getDisc(), G = disc && disc.sphereGeom ? disc.sphereGeom() : null;
@@ -618,10 +627,13 @@ export function createDrawView(deps) {
       travel = angle * (mode === 0 ? G.Rpx : (mode === 3 || mode === 4 ? G.Rpx * 0.5 : G.S));
     }
     if (!(travel >= 1.5)) { why = 'under a pixel and a half of travel'; return false; }
+    shutTravelPx = travel;
     const ramp = Math.min(1, (travel - 1.5) / 1.5), size = paneSize();
     clear(size, true);
+    const frames = motion.shutter >= 0 ? motion.shutter : motion.open / (motion.frameT > 0 ? motion.frameT : 1 / 60);
+    const soft = softEnd(travel, frames, stepBefore, Math.min(size.W, size.H));
     const most = mode === 1 ? travel * 0.5 * (1 + (G.rVis || 1) ** 2) : (mode === 3 ? 2 * travel : travel);
-    const taps = Math.max(6, Math.min(96, Math.ceil((most * ramp) / 0.75)));
+    const taps = Math.max(6, Math.min(96, Math.ceil((most * ramp * (1 + soft)) / 0.75)));
     const scale = (mode === 0 || mode === 3 || mode === 4) ? G.Rpx : G.S;
     const pr = prepare(size);
     if (!pr || typeof document === 'undefined') return false;
@@ -633,9 +645,10 @@ export function createDrawView(deps) {
     if (bg) { g.fillStyle = bg; g.fillRect(0, 0, pr.W, pr.H); } else g.clearRect(0, 0, pr.W, pr.H);
     const t = time();
     paint(g, pr, t, frameSpan(t));
-    const done = shutter.blur({ W: size.W, H: size.H, mode, geom: [G.cx, G.cy, scale], axis, angle: angle * ramp, slide: slide ? [slide[0] * ramp, slide[1] * ramp] : null, taps, src: srcCv });
+    if (overlay) g.drawImage(overlay, 0, 0, pr.W, pr.H);
+    const done = shutter.blur({ W: size.W, H: size.H, mode, geom: [G.cx, G.cy, scale], axis, angle: angle * ramp, slide: slide ? [slide[0] * ramp, slide[1] * ramp] : null, taps, soft, src: srcCv });
     if (!done) { why = 'the shutter\'s canvas would not draw'; return false; }
-    baked = now(); own = true; why = ''; ownTaps = shutter.moments(); shownKey = '';
+    baked = now(); own = true; ownMarks = !!overlay; why = ''; ownTaps = shutter.moments(); ownSteps = 1 + soft; shownKey = '';
     return true;
   }
 
@@ -675,12 +688,21 @@ export function createDrawView(deps) {
       if (!on) return;
       synced = true;
       if (baked > 0 && bakedNow) { bakedNow = false; return; }
-      if (o && o.kind === 'S' && sphereShutter(o.motion)) return;
+      if (o && o.kind === 'S' && sphereShutter(o.motion, o.sphereOverlay)) {
+        // (the marks went through the shutter with the drawing: the sharp ones are taken off the pane's canvas)
+        if (o.sphereOverlay) {
+          const cv = o.sphereOverlay, c2 = cv.getContext('2d');
+          c2.save(); c2.resetTransform(); c2.clearRect(0, 0, cv.width, cv.height); c2.restore();
+        }
+        return;
+      }
       draw();
     },
     shuttered: () => (on && own && baked > 0 ? ownTaps : 0),
     shutterPasses: shutter.passes,
-    exposedMarks: () => false,
+    exposedMarks: () => on && own && baked > 0 && ownMarks,
+    /** The length of that shutter's exposure, in steps of the picture: 1 the even step, up to 2 with its soft end. */
+    shutterSteps: () => (on && own && baked > 0 ? ownSteps : 0),
     /** The print onto the pane's own canvas g, for the pane to take through its shutter with the rest of the moving picture. */
     paintInto: (g) => {
       if (!on) return false;

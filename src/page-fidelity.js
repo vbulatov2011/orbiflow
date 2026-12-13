@@ -143,6 +143,8 @@ export function createPageFidelity(deps) {
     isInTick, isShown2, isShown3, fluidy, activeChart, isRosette,
     getPatZoom, getUhpAngle, getRiemannView, getLpPanY, getTimes, fitMain, request, onKnobsRefresh, onTierInvalidate,
   } = deps;
+  // (a drag paints: the Fluid and the Jets with their pencil on, and Draw with any tool but the hand: draw-ui.js)
+  const paintMode = () => !!((fluidy() && getFluid()?.isPainting?.()) || deps.isDrawPainting?.());
 
   let skipLog = null, idleSleepCtrl = null, lastActiveAt = 0, idleTicks = 0;
   let fidelityLastZoom = 1, lastGlRendererSeen = '', lastIdleFidelitySampleAt = 0, lastFidZoomAt = -1e9;
@@ -182,7 +184,7 @@ export function createPageFidelity(deps) {
   const isFidelitySteadyIdleNow = () => {
     const playCtrl = getPlayCtrl(), fluid = getFluid(), disc = getDisc(), fstate = getFstate();
     return !(playCtrl?.getPlay()?.kind === 'go')
-      && !(fluid && fluidy() && fluid.isPainting?.())
+      && !(fluid && paintMode())
       && !fstate.didMove && !fstate.zoomChanged && !fstate.hadSlide && !fstate.hadPhase && !fstate.restSnap
       && !disc?.moving() && !disc?.holding() && !getGlide() && !getPendingSlide();
   };
@@ -754,7 +756,7 @@ export function createPageFidelity(deps) {
         const zoomRatio = camMotion.zoomRatio;
         const velFallbackPx = lodGov ? lodGov.velEma * 400 * (ctx.dtSec || 1 / 60) : 0;
         const activeFidCapture = Boolean(
-          playCtrl.getPlay()?.kind === 'go' || (fluidy() && fluid.isPainting?.()) || fstate.didMove || fstate.zoomChanged
+          playCtrl.getPlay()?.kind === 'go' || paintMode() || fstate.didMove || fstate.zoomChanged
           || Math.abs(zoomRatio - 1) > 1e-3 || slidingNow || hadQualityTransition || fstate.restSnap
           || disc.moving() || disc.holding() || glide
         );
@@ -971,7 +973,7 @@ export function createPageFidelity(deps) {
         let stageName = '', topMs = 0;
         if (rec?.stages) for (const [k, v] of Object.entries(rec.stages)) if (v > topMs) { topMs = v; stageName = k; }
         const jsMs = Number.isFinite(rec?.scriptTotalMs) ? +rec.scriptTotalMs.toFixed(2) : +((times.scene + times.paint + times.weave + times.collars) || 0).toFixed(2);
-        const phase = (fluidy() && fl.isPainting?.()) ? 'paint' : (pc.getPlay()?.kind === 'go') ? 'play'
+        const phase = paintMode() ? 'paint' : (pc.getPlay()?.kind === 'go') ? 'play'
           : (getGlide() || pc.getPlay()) ? 'glide' : fstate.zoomChanged ? 'zoom' : d.holding() ? 'drag'
           : d.moving() ? 'swipe' : (getPendingSlide() || fstate.hadSlide) ? 'slide'
           : (getPhasesLen() > 0 || (isShown3() && st.loopState(performance.now()).wantTick)) ? 'surface'
@@ -983,7 +985,7 @@ export function createPageFidelity(deps) {
     skipLog.attachGestureCapture({
       patternEl: c2El, getPatternRect: () => getDisc().rect(),
       surfaceEl: c3El, getSurfaceRect: getStage()?.ok ? () => getStage().rect() : null,
-      cardsEl, isPainting: () => getFluid().isPainting(),
+      cardsEl, isPainting: () => paintMode(),
     });
     skipLog.onViewChange('init');
     syncLateGlDevice();
