@@ -396,7 +396,7 @@ test('the first leg: The Folding\'s surface stands on the page\'s figure, corner
 
 test('the first leg\'s look: one picture gives way to the other, and the ground never shows through both', () => {
   assert.deepEqual(leadLook(null, 0.3), { shape: 1, guest: 1, page: 0, tone: 1 });
-  for (const id of ['2222', '*333', 'o']) {
+  for (const id of ['2222', '*333', 'o', ...CONE_PLATE]) {
     const pl = placeOf(id);
     assert.deepEqual({ ...leadLook(pl, 0), shape: 0 }, { shape: 0, guest: 0, page: 1, tone: pl.kind === 'fade' ? 1 : 0 }, `${id}: at its start the page's figure alone`);
     assert.deepEqual(leadLook(pl, 1), { shape: 1, guest: 1, page: 0, tone: 1 }, `${id}: at its end the sheet alone`);
@@ -404,6 +404,7 @@ test('the first leg\'s look: one picture gives way to the other, and the ground 
     for (let i = 1; i <= 100; i++) {
       const l = leadLook(pl, i / 100);
       assert.ok(l.guest >= prev.guest && l.page <= prev.page && l.shape >= prev.shape && l.tone >= prev.tone, `${id}: one way`);
+      if (id === '4*2' || id === '3*3') assert.ok(l.shape === 0 || l.page === 0, `${id}: only one rim moves`);
       assert.ok((1 - l.guest) * (1 - l.page) < 0.06, `${id} at ${i / 100}: the ground does not show through the two (a sixteenth of it at most)`);
       for (const k of ['guest', 'page', 'shape', 'tone']) assert.ok(Math.abs(l[k] - prev[k]) < 0.06, `${id}: ${k} does not leap`);
       prev = l;
