@@ -1933,13 +1933,21 @@ function clocksSync() {
       o.underMesh = clocksView.paintMesh;
     }
     const r = paneDraw.call(disc, o);
+    // The sphere's canvas above the scrolls contains only the transparent
+    // marks, names and rim. Expose them along with the scrolls.
+    if (o?.kind === 'S' && o.underPaint && (o.marks || o.names?.some(Boolean))) o.sphereOverlay = $('c2');
     clocksSync(); clocksView.sync(o);
     return r;
   };
   // (on the sphere the Clocks have a shutter of their own, clocks-shutter-gl.js: while it is on, the pane says so for
   // them, so that the loop draws the sharp picture when the motion ends, and the meters know a blur is on)
   const info = disc.blurInfo, way = disc.renderPath;
-  disc.blurInfo = () => { const b = info.call(disc), taps = clocksView.shuttered(); return taps ? { ...b, blurActive: true, blurTaps: taps, effectiveTaps: taps, blurPasses: 1 } : b; };
+  disc.blurInfo = () => {
+    const b = info.call(disc), taps = clocksView.shuttered();
+    if (!taps) return b;
+    const marked = clocksView.exposedMarks();
+    return { ...b, blurActive: true, blurTaps: taps, effectiveTaps: taps, blurPasses: 1, marksInTex: marked, drewCones: marked };
+  };
   disc.renderPath = () => (clocksView.shuttered() ? '2d-blur' : way.call(disc));
 }
 // (a change of the assignment is a new piece of surface for the fluid, which the loop takes up at its next frame, and

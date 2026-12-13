@@ -367,7 +367,7 @@ export function createClocksView(deps) {
   let baked = 0, bakedNow = false;                       // (the time of the last picture the pane took through its shutter; 0: the canvas here has the picture)
   // (the sphere's shutter, which is the Clocks' own, and the picture it is given: clocks-shutter-gl.js)
   const shutter = createClocksShutter(canvas);
-  let own = false, srcCv = null, why = '', ownTaps = 0;  // (own: the picture is on the shutter's canvas; why: why the last frame was not put there)
+  let own = false, ownMarks = false, srcCv = null, why = '', ownTaps = 0;  // (own: the picture is on the shutter's canvas; why: why the last frame was not put there)
   // (what does not change while the picture stands, kept as two pictures: the empty scrolls under the colour, their outlines over it)
   const layer = () => (typeof document !== 'undefined' ? document.createElement('canvas') : null);
   let under = null, over = null, keptFor = null;
@@ -1226,7 +1226,7 @@ export function createClocksView(deps) {
    * omega: the turn a second, as a vector in the picture's frame; peirceVel: the square's slide a second; open: for
    * how long the shutter stands open, seconds }). true if the frame was drawn that way.
    */
-  function sphereShutter(motion) {
+  function sphereShutter(motion, overlay) {
     why = !motion ? 'no motion' : motion.kind !== 'S' ? 'not a sphere\'s motion' : !(motion.open > 0) ? 'shutter shut' : '';
     if (why) return false;
     const disc = deps.getDisc(), G = disc && disc.sphereGeom ? disc.sphereGeom() : null;
@@ -1267,8 +1267,8 @@ export function createClocksView(deps) {
     // multisampled buffer cost more than the upload on the Pixel. The
     // iPads benefit from avoiding the full image transfer above 1 MP.
     if (canvas.width * canvas.height >= 1_000_000 &&
-        shutter.blur({ ...opts, src: canvas, paintMesh })) {
-      baked = now(); own = true; why = ''; ownTaps = taps;
+        shutter.blur({ ...opts, src: canvas, paintMesh, overlay })) {
+      baked = now(); own = true; ownMarks = !!overlay; why = ''; ownTaps = taps;
       return true;
     }
     const pr = prepare(size);
@@ -1280,9 +1280,10 @@ export function createClocksView(deps) {
     const bg = groundBehind(pr.dark);
     if (bg) { g.fillStyle = bg; g.fillRect(0, 0, pr.W, pr.H); } else g.clearRect(0, 0, pr.W, pr.H);
     paint(g, pr, false);
+    if (overlay) g.drawImage(overlay, 0, 0, pr.W, pr.H);
     const done = shutter.blur({ ...opts, src: srcCv });
     if (!done) { why = 'the shutter\'s canvas would not draw'; return false; }
-    baked = now(); own = true; why = ''; ownTaps = taps;
+    baked = now(); own = true; ownMarks = !!overlay; why = ''; ownTaps = taps;
     return true;
   }
 
@@ -1374,12 +1375,20 @@ export function createClocksView(deps) {
       // A static print needs only the sharp-frame recovery after a shutter.
       if (still && !raf && (bakedNow || o?.motion)) raf = requestAnimationFrame(tick);
       if (baked > 0 && bakedNow) { bakedNow = false; return; }              // (they are in the pane's own picture)
-      if (o && o.kind === 'S' && sphereShutter(o.motion)) return;           // (or through the sphere's shutter)
+      if (o && o.kind === 'S' && sphereShutter(o.motion, o.sphereOverlay)) {
+        // Leave the sharp layer intact when the shutter cannot draw.
+        if (o.sphereOverlay) {
+          const cv = o.sphereOverlay, ctx = cv.getContext('2d');
+          ctx.save(); ctx.resetTransform(); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore();
+        }
+        return;
+      }           // (or through the sphere's shutter)
       draw();
       warmAtRest(o);
     },
     /** Whether the scrolls now stand on the sphere's shutter's canvas (the page tells its meters that a blur is on). */
     shuttered: () => (on && own && baked > 0 ? ownTaps : 0),
+    exposedMarks: () => on && own && baked > 0 && ownMarks,
     /**
      * The scrolls onto the pane's own canvas g (its transform set for css pixels), for the pane to blur with the
      * rest of the moving picture. true if they were drawn there: the canvas here is then left empty.
