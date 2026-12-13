@@ -1046,6 +1046,60 @@ function roundConvexPolyE(poly, segsPerCorner = 6, cornerFrac = 0.25) {
   return out;
 }
 
+/**
+ * On a movable lattice a corner can split into two separated by an arbitrarily
+ * short edge. Rounding each by a fraction of its shorter side would sharpen
+ * both at once. Instead average the boundary over a fixed arc to either side.
+ * This is the same quadratic at an isolated rectangular corner. The turns
+ * still contribute when the two arcs overlap, and add up as the side vanishes.
+ */
+function roundSlidingCell(poly, radius) {
+  const edges = [];
+  let length = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x, y] = poly[i], next = poly[(i + 1) % poly.length];
+    const dx = next[0] - x, dy = next[1] - y, len = Math.hypot(dx, dy);
+    if (len < 1e-9) continue;
+    edges.push({ x, y, t: length, dx: dx / len, dy: dy / len });
+    length += len;
+  }
+  const h = radius / 2;  // one quarter of the shorter side of a rectangle
+  if (edges.length < 3 || !(h > 0 && h < length / 2)) return roundConvexPolyE(poly);
+  const ts = [];
+  for (const edge of edges) {
+    // Six segments across a quadratic, including its endpoints.
+    for (let i = -3; i <= 3; i++) ts.push((edge.t + i * h / 3 + length) % length);
+  }
+  ts.sort((a, b) => a - b);
+  const out = [];
+  let side = 0;
+  function at(t) {
+    while (side + 1 < edges.length && t >= edges[side + 1].t) side++;
+    const e = edges[side];
+    let x = e.x + e.dx * (t - e.t), y = e.y + e.dy * (t - e.t);
+    // The mean of a straight segment is its midpoint. Each bend within
+    // distance h adds the triangular excess of the new tangent over the old.
+    let prev = edges.at(-1);
+    for (const v of edges) {
+      const d = Math.abs(t - v.t), span = h - Math.min(d, length - d);
+      if (span > 0) {
+        const weight = span * span / (4 * h);
+        x += weight * (v.dx - prev.dx);
+        y += weight * (v.dy - prev.dy);
+      }
+      prev = v;
+    }
+    out.push([x, y, 1]);
+  }
+  for (let i = 0; i < ts.length; i++) {
+    const t = ts[i], gap = (ts[i + 1] ?? length) - t;
+    if (gap < 1e-8) continue;
+    const n = Math.min(24, Math.max(1, Math.floor(gap / Math.max(0.12, 0.7 * radius))));
+    for (let j = 0; j < n; j++) at(t + gap * j / n);
+  }
+  return out;
+}
+
 /** Subdivide a raw convex Euclidean polygon to at least `minPts` points preserving exact vertices and edge midpoints. */
 function subdividePolyE(poly, minPts = 72) {
   const m = poly.length;
@@ -1111,7 +1165,9 @@ export function collarsEuclid(st, overlap = OVERLAP, starts = null, opts = {}) {
         }
         const room = { own: minOwn, oth: minOth, hold, overlap };
         const clipped = voronoiPolyE(pts, hold, overlap, Math.max(RMAX, searchR));
-        const rounded = raw ? subdividePolyE(clipped, RING_N) : roundConvexPolyE(clipped, 6, 0.25);
+        const rounded = raw ? subdividePolyE(clipped, RING_N)
+          : st.dim ? roundSlidingCell(clipped, Math.min(hold * minOwn, overlap * minOth))
+          : roundConvexPolyE(clipped);
         if (make) {
           const n = ord * Math.max(1, Math.round((ord === 1 ? 144 : RING_N) / ord));
           const w = TAU / n;

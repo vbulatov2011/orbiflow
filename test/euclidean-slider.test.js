@@ -11,7 +11,7 @@ function samples(key, len, tw) {
   setLengthEuclid(st, len);
   setTwistEuclid(st, tw);
   const cells = collarsEuclid(st, undefined, null, {
-    make: (cell) => cell.kind === 'cone' ? cell.round() : [],
+    make: (cell) => cell.kind === 'cone' ? cell.round(cell.rs) : [],
   });
   return cells.flat().filter(r => r != null);
 }
@@ -32,6 +32,17 @@ test('rounded wallpaper cells remain continuous when a side appears or vanishes'
     for (const len of [0.9, 1, Math.SQRT2, 2, Math.sqrt(8), 4, 4.9]) {
       compare(key, len, 0, 1e-7, 0);
       if (defaultEuclid(key).dim === 2) compare(key, len, 0, 0, 1e-7);
+    }
+  }
+});
+
+test('the sheared torus passes through another rectangular basis without losing a corner', () => {
+  // For basis a=(L,0), b=(L*twist,2/L), b and a+b are perpendicular here.
+  for (const len of [2.1, 2.5, 3, 4, 4.9, 5]) {
+    const twist = (Math.sqrt(1 - 16 / len ** 4) - 1) / 2;
+    for (const t of [twist, -twist]) {
+      compare('o', len, t, 0, 1e-7);
+      compare('o', len, t, 1e-7, 0);
     }
   }
 });
