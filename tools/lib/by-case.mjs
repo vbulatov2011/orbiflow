@@ -145,6 +145,40 @@ export function tighten(baseline, c) {
   return { ...baseline, files };
 }
 
+/**
+ * A baseline that a merge left with its marks, as its two sides: { ours, theirs }, each the whole text as that side
+ * had it. Null when the text holds no such marks, or holds them out of their order.
+ */
+export function sidesOf(text) {
+  const ours = [], theirs = [];
+  let where = 'both', seen = 0;
+  for (const raw of String(text == null ? '' : text).split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    if (/^<{7}( |$)/.test(line)) { if (where !== 'both') return null; where = 'ours'; seen += 1; }
+    else if (/^\|{7}( |$)/.test(line)) { if (where !== 'ours') return null; where = 'base'; }        // (the common text, where git was asked to show it)
+    else if (line === '=======') { if (where !== 'ours' && where !== 'base') return null; where = 'theirs'; }
+    else if (/^>{7}( |$)/.test(line)) { if (where !== 'theirs') return null; where = 'both'; }
+    else { if (where === 'both' || where === 'ours') ours.push(raw); if (where === 'both' || where === 'theirs') theirs.push(raw); }
+  }
+  return seen && where === 'both' ? { ours: ours.join('\n'), theirs: theirs.join('\n') } : null;
+}
+
+/**
+ * Two baselines as one, for the two sides of a merge: the lower number of each kind for a file that both name, and
+ * a file that one of them names no more is named no more. No number of the result is above either side's.
+ */
+export function lowerOf(a, b) {
+  const files = {};
+  for (const [file, x] of Object.entries((a && a.files) || {})) {
+    const y = b && b.files ? b.files[file] : null, row = {};
+    if (!y) continue;
+    let any = 0;
+    for (const kind of KINDS) { row[kind] = Math.min(most(x, kind), most(y, kind)); any += row[kind]; }
+    if (any) files[file] = row;
+  }
+  return { ...a, files };
+}
+
 const ABOUT = 'The places in src/*.js (not src/vendor) that ask which print, which chart or which device it is, counted by the three expressions of tools/lib/by-case.mjs: the most each file may hold of each kind. test/by-case.test.js refuses a file that holds more, and a file not named here may hold none. src/plan-*.js and src/device-profile.js are the plan, where deciding by case is the job: they are not counted against anyone. A number here only goes down: node tools/by-case.mjs --tighten lowers it to the count of the day, and nothing raises one. "recorded" is the first count and stays as it is.';
 
 /** A first baseline: every engine file that holds a place, with today's counts. */

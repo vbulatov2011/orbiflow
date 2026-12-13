@@ -21,10 +21,12 @@
 // kept within the baseline does not hold, with the commit that brought them. Where git has no such version, every
 // line of that kind is listed.
 //
-// The baseline is written by this command, which only lowers it. Two cases are for a hand:
-//   a file that is renamed: rename its line; --tighten then puts the lines in order;
-//   two branches that both tightened, and whose baselines do not merge: take either side's file, then --tighten on
-//   the merged tree. Either side gives the same.
+// The baseline is written by this command, which only lowers it.
+//   Two branches that both tightened, and whose baselines git could not merge: with the merged files in place,
+//   --tighten puts the two sides together, the lower number of each and today's count where that is lower still;
+//   then `git add` the file. A file that then comes out over held a place that one branch added where the other
+//   had taken places out.
+//   A file that is renamed: rename its line by hand; --tighten then puts the lines in order.
 // A number raised by hand reads in the baseline's diff. The test stops it only where a kind's sum would pass the
 // first count, which "recorded" keeps.
 //
@@ -33,7 +35,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { RULES, isCounted, placesOf, census, compare, newPlaces, byLine, tighten, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
+import { RULES, isCounted, placesOf, census, compare, newPlaces, byLine, tighten, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
 
 const self = fileURLToPath(import.meta.url);
 let root = path.join(path.dirname(self), '..'), baselineFile = '';
@@ -100,19 +102,22 @@ const BACK = 40;   // how many versions of one file are asked of git, going back
  * which kept within the baseline does not hold: the committed one when the change is not committed yet, or else an
  * earlier one, and then the commit after it is the one that brought them.
  */
+const asked = new Map();   // (what git answered, kept: a file that is over in two kinds is asked for once)
+const once = (key, ask) => { if (!asked.has(key)) asked.set(key, ask()); return asked.get(key); };
 function newLines(o) {
   const every = () => ({ lines: byLine(o.places), told: o.allowed ? 'none' : 'all', since: null });
-  const log = git(['log', '-n', String(BACK), '--format=%H%x09%h%x09%s', '--', o.file]);
+  const log = once(`log ${o.file}`, () => git(['log', '-n', String(BACK), '--format=%H%x09%h%x09%s', '--', o.file]));
   if (log === null) return every();                              // no git, or no repository around this tree
   const commits = log.split('\n').filter(Boolean).map((l) => { const [sha, commit, ...s] = l.split('\t'); return { sha, commit, subject: s.join('\t') }; });
   let then = null, after = null;
   for (const c of commits) {
-    const text = git(['show', `${c.sha}:./${o.file}`]) || '';    // (a commit that took the file away holds nothing of it)
-    if (placesOf(text)[o.kind].length <= o.allowed) { then = text; break; }
+    // (a commit that took the file away holds nothing of it)
+    const places = once(`${c.sha} ${o.file}`, () => placesOf(git(['show', `${c.sha}:./${o.file}`]) || ''));
+    if (places[o.kind].length <= o.allowed) { then = places; break; }
     after = c;
   }
-  if (then === null) { if (commits.length >= BACK) return every(); then = ''; }   // (before its first commit the file held nothing)
-  return { lines: byLine(newPlaces(o.places, placesOf(then)[o.kind])), told: 'git', since: after ? { commit: after.commit, subject: after.subject } : null };
+  if (then === null) { if (commits.length >= BACK) return every(); then = placesOf(''); }   // (before its first commit the file held nothing)
+  return { lines: byLine(newPlaces(o.places, then[o.kind])), told: 'git', since: after ? { commit: after.commit, subject: after.subject } : null };
 }
 
 /** JSON that also reads: a key to a line, and each entry of a long list or table on a line of its own. */
@@ -148,14 +153,22 @@ function main() {
   if (!opt.at) {
     if (!fs.existsSync(baselineFile)) stop(`no ${baselinePath}: --init makes the first one`);
     const text = fs.readFileSync(baselineFile, 'utf8');
-    try { baseline = JSON.parse(text); } catch (e) { stop(`${baselinePath} does not read as JSON: ${e.message}`); }
+    let merged = false;
+    try { baseline = JSON.parse(text); } catch (e) {
+      // (a merge that git could not finish leaves both sides in the file: together they are the lower number of each)
+      const two = sidesOf(text);
+      try { baseline = two ? lowerOf(JSON.parse(two.ours), JSON.parse(two.theirs)) : null; } catch { baseline = null; }
+      if (!baseline) stop(`${baselinePath} does not read as JSON: ${e.message}`);
+      if (!opt.tighten) stop(`${baselinePath} holds the marks of a merge that did not go through. node tools/by-case.mjs --tighten puts its two sides together: the lower number of each, and today's count where that is lower still`);
+      merged = true;
+    }
     if (!baseline || typeof baseline.files !== 'object' || !baseline.files || Array.isArray(baseline.files)) stop(`${baselinePath} has no "files"`);
     if (opt.tighten) {
       const before = compare(c, baseline), next = tighten(baseline, c), nextText = baselineText(next), files = new Set(before.under.map((u) => u.file)).size;
       if (nextText !== text) fs.writeFileSync(baselineFile, nextText);
       baseline = next;
-      tightened = before.slack ? `${baselinePath}: ${before.slack} place${before.slack === 1 ? '' : 's'} taken out in ${files} file${files === 1 ? '' : 's'}; it allows ${compare(c, next).allowed.all} now`
-        : nextText !== text ? `${baselinePath}: no number changed; written again one file to a line, in order` : `${baselinePath}: nothing to tighten`;
+      tightened = `${baselinePath}: ${merged ? 'the two sides of the merge put together, the lower number of each; ' : ''}${before.slack ? `${before.slack} place${before.slack === 1 ? '' : 's'} taken out in ${files} file${files === 1 ? '' : 's'}; it allows ${compare(c, next).allowed.all} now`
+        : nextText !== text && !merged ? 'no number changed; written again one file to a line, in order' : 'nothing to tighten'}`;
     }
   }
   const v = compare(c, baseline);

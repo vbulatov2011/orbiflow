@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { KINDS, RULES, isCounted, isPlan, placesOf, countsOf, census, compare, newPlaces, byLine, tighten, firstBaseline, baselineText, table, report, why } from '../tools/lib/by-case.mjs';
+import { KINDS, RULES, isCounted, isPlan, placesOf, countsOf, census, compare, newPlaces, byLine, tighten, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from '../tools/lib/by-case.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOL = path.join(root, 'tools', 'by-case.mjs'), BASELINE = path.join(root, 'test', 'by-case-baseline.json');
@@ -35,7 +35,9 @@ test('no file of src/ asks which print, chart or device it is in more places tha
 });
 
 test('the baseline in the repository: one file to a line as the tool writes it, engine files only, and never more than the first count', () => {
-  const text = fs.readFileSync(BASELINE, 'utf8'), b = JSON.parse(text);
+  const text = fs.readFileSync(BASELINE, 'utf8');
+  let b = null;
+  try { b = JSON.parse(text); } catch { assert.fail('test/by-case-baseline.json does not read as JSON: the test before this one says what the command makes of it'); }
   // (a hand edit or a merge that breaks this, or names a file twice, is written again by --tighten, which raises nothing)
   assert.equal(baselineText(b), text, 'test/by-case-baseline.json is not as the tool writes it: node tools/by-case.mjs --tighten writes it again');
   const sum = { print: 0, device: 0, chart: 0 };
@@ -205,15 +207,39 @@ test('tightening lowers a number to today\'s count, takes out a file left with n
   assert.deepEqual(compare(census(SOME), odd).over.map((o) => [o.file, o.kind, o.now, o.allowed]), [['src/a.js', 'device', 2, 1], ['src/a.js', 'chart', 1, 0], ['src/fresh.js', 'device', 1, 0]]);
   assert.deepEqual(tighten(odd, census(SOME)).files, { 'src/a.js': { print: 0, device: 1, chart: 0 }, 'src/b.js': { print: 1, device: 0, chart: 0 } });
   assert.match(baselineText(odd), /"src\/a\.js": +\{ "print": {3}0, "device": {3}1, "chart": {3}0 \},/);
-  // two branches that tightened apart: whichever side's baseline is taken, tightening on the merged tree gives the same
-  const start = firstBaseline(census({ 'src/a.js': 'isPhone; isPhone; isPhone', 'src/b.js': "print === 'jets'; print === 'fluid'", 'src/c.js': "chart === 'uhp'" }));
+});
+
+test('two branches that tightened apart are put together by the lower number of each, whichever side is read first', () => {
+  const start = firstBaseline(census({ 'src/a.js': 'isPhone; isPhone; isPhone', 'src/b.js': "print === 'jets'; print === 'fluid'", 'src/c.js': "chart === 'uhp'" }), { at: '2026-12-13', build: 'abc1234' });
   const mine = { 'src/a.js': 'isPhone', 'src/b.js': "print === 'jets'; print === 'fluid'", 'src/c.js': "chart === 'uhp'" };      // one branch took two places out of a.js
   const theirs = { 'src/a.js': 'isPhone; isPhone; isPhone', 'src/b.js': "print === 'jets'", 'src/c.js': '' };                     // the other one out of b.js, and all of c.js
-  const merged = census({ 'src/a.js': mine['src/a.js'], 'src/b.js': theirs['src/b.js'], 'src/c.js': theirs['src/c.js'] });
-  const [a, b] = [tighten(tighten(start, census(mine)), merged), tighten(tighten(start, census(theirs)), merged)];
-  assert.deepEqual(a, b);
-  assert.deepEqual(a.files, { 'src/a.js': { print: 0, device: 1, chart: 0 }, 'src/b.js': { print: 1, device: 0, chart: 0 } });
-  assert.deepEqual(compare(merged, a).over, []);
+  const [a, b] = [tighten(start, census(mine)), tighten(start, census(theirs))];
+  const both = lowerOf(a, b);
+  assert.deepEqual(both.files, { 'src/a.js': { print: 0, device: 1, chart: 0 }, 'src/b.js': { print: 1, device: 0, chart: 0 } });
+  assert.deepEqual(lowerOf(b, a), both);
+  assert.deepEqual([both.about, both.recorded], [start.about, start.recorded]);
+  for (const side of [a, b]) for (const [file, row] of Object.entries(both.files)) for (const kind of KINDS) assert.ok(row[kind] <= side.files[file][kind], `${file} ${kind}`);
+  // the merged tree holds what each took out, and nothing is over
+  const merged = { 'src/a.js': mine['src/a.js'], 'src/b.js': theirs['src/b.js'], 'src/c.js': theirs['src/c.js'] };
+  assert.deepEqual([compare(census(merged), both).over, compare(census(merged), both).slack], [[], 0]);
+  // a place that one branch added where the other had taken places out is over then, though each branch alone was within its own baseline
+  const added = compare(census({ ...merged, 'src/a.js': 'isPhone; isTablet' }), both);
+  assert.deepEqual(added.over.map((o) => [o.file, o.kind, o.now, o.allowed]), [['src/a.js', 'device', 2, 1]]);
+  assert.deepEqual(compare(census({ ...theirs, 'src/a.js': 'isPhone; isTablet' }), b).over, []);
+
+  // the same out of a file that git left with both sides in it
+  const [ta, tb] = [baselineText(a).split('\n'), baselineText(b).split('\n')];
+  const head = ta.slice(0, 4), tail = ta.slice(-3);
+  assert.deepEqual([tb.slice(0, 4), tb.slice(-3)], [head, tail]);
+  const marked = (base) => [...head, '<<<<<<< HEAD', ...ta.slice(4, -3), ...(base ? ['||||||| 1a2b3c4', ...baselineText(start).split('\n').slice(4, -3)] : []), '=======', ...tb.slice(4, -3), '>>>>>>> lane', ...tail].join('\n');
+  for (const base of [false, true]) {
+    const two = sidesOf(marked(base));
+    assert.deepEqual([two.ours, two.theirs], [baselineText(a), baselineText(b)]);
+    assert.deepEqual(lowerOf(JSON.parse(two.ours), JSON.parse(two.theirs)), both);
+    assert.deepEqual(sidesOf(marked(base).replace(/\n/g, '\r\n')).theirs.replace(/\r/g, ''), baselineText(b));
+  }
+  // no marks, or marks out of their order: not the two sides of a merge
+  for (const text of [baselineText(a), '', '=======\n', '<<<<<<< HEAD\n{}\n', '<<<<<<< HEAD\n{}\n>>>>>>> lane\n', '{}\n=======\n{}\n>>>>>>> lane\n', '<<<<<<< HEAD\n<<<<<<< HEAD\n=======\n>>>>>>> lane\n']) assert.equal(sidesOf(text), null, JSON.stringify(text.slice(0, 40)));
 });
 
 test('the baseline as text: one file to a line in the order of their names, and a file that leaves moves no other line', () => {
@@ -228,6 +254,9 @@ test('the baseline as text: one file to a line in the order of their names, and 
   for (const l of kept) assert.ok(lines.includes(l), `a line changed: ${l}`);
   assert.equal(kept.length, lines.length - 1);
   assert.deepEqual(JSON.parse(baselineText({ files: {} })), { about: '', recorded: {}, files: {} });
+  // in whatever order a hand or a merge left the files, they are written in the order of their names
+  const mixed = baselineText({ files: { 'src/b.js': { print: 1, device: 0, chart: 0 }, 'src/a.js': { print: 0, device: 2, chart: 0 }, 'src/ab.js': { print: 0, device: 0, chart: 3 } } });
+  assert.deepEqual(mixed.split('\n').filter((l) => l.startsWith('  "src/')).map((l) => l.split('"')[1]), ['src/a.js', 'src/ab.js', 'src/b.js']);
 });
 
 test('the new lines: what an earlier version of the file does not hold; a line that only moved is not new', () => {
@@ -256,15 +285,24 @@ test('the new lines: what an earlier version of the file does not hold; a line t
 const PLANT = { device: "if (gpuClass === 'tablet_high') {}", print: "if (print === 'jets') {}", chart: "if (chart === 'uhp') {}" };
 
 test('a place added to any file of src/, of any kind, is refused and named by its line; the same in the plan is not', () => {
-  const texts = srcHere(), today = census(texts), exact = firstBaseline(today);
-  assert.ok(texts.length > 100, `${texts.length} files`);
+  // (the baseline here is today's own count of every file, so that one place more anywhere is one too many,
+  //  whatever the repository's baseline still leaves to tighten)
+  const texts = srcHere(), today = census(texts), exact = firstBaseline(today), even = compare(today, exact);
+  assert.ok(texts.length > 0 && even.over.length === 0 && even.slack === 0);
+  const planted = (text) => `${text}\n${PLANT.device}\n${PLANT.print}\n${PLANT.chart}\n`;
+  /** The same three lines in a file of the plan: counted apart, and nothing is refused. */
+  const inThePlan = (file, text) => {
+    const v = compare({ read: today.read, files: { ...today.files, [file]: placesOf(planted(text)) } }, exact);
+    assert.deepEqual([v.over, v.now.all - even.now.all, v.plan.all - even.plan.all], [[], 0, 4], file);
+  };
   let refused = 0;
   for (const [file, text] of texts) {
-    const spoiled = `${text}\n${PLANT.device}\n${PLANT.print}\n${PLANT.chart}\n`, at = (kind) => spoiled.split('\n').lastIndexOf(PLANT[kind]) + 1;
+    if (isPlan(file)) { inThePlan(file, text); continue; }
+    const spoiled = planted(text), at = (kind) => spoiled.split('\n').lastIndexOf(PLANT[kind]) + 1;
     const c = { read: today.read, files: { ...today.files, [file]: placesOf(spoiled) } }, was = countsOf(today.files[file]);
     const v = compare(c, exact);
-    if (isPlan(file)) { assert.deepEqual(v.over, [], file); continue; }
     assert.deepEqual(v.over.map(({ places, ...o }) => o), KINDS.map((kind) => ({ file, kind, now: was[kind] + (kind === 'device' ? 2 : 1), allowed: was[kind], named: was.all > 0 })), file);
+    assert.deepEqual([v.now.all - even.now.all, v.plan.all - even.plan.all, v.excess], [4, 0, 4], file);
     for (const o of v.over) {
       const fresh = byLine(newPlaces(o.places, today.files[file][o.kind]));
       assert.deepEqual(fresh.map((l) => [l.line, l.n, l.text]), [[at(o.kind), o.kind === 'device' ? 2 : 1, PLANT[o.kind]]], `${file}, ${o.kind}`);
@@ -274,11 +312,8 @@ test('a place added to any file of src/, of any kind, is refused and named by it
     refused += 1;
   }
   assert.equal(refused, texts.filter(([file]) => !isPlan(file)).length);
-  // the plan: the same three lines in src/plan-*.js and in src/device-profile.js are counted apart and refuse nothing
-  for (const file of ['src/plan-frame.js', 'src/device-profile.js']) {
-    const v = compare({ read: today.read + 1, files: { ...today.files, [file]: placesOf(Object.values(PLANT).join('\n')) } }, exact);
-    assert.deepEqual([v.over.filter((o) => o.file === file), v.plan.all - compare(today, exact).plan.all], [[], 4], file);
-  }
+  // (and in a plan file that is not there yet, whichever of them the tree already has)
+  for (const file of ['src/plan-frame.js', 'src/plan-of-this-test.js', 'src/device-profile.js']) inThePlan(file, (texts.find(([f]) => f === file) || [file, ''])[1]);
 });
 
 // ---------------------------------------------------------------------------------------------- the command
@@ -438,5 +473,42 @@ test('the command in a repository: the new lines are told from git, with the com
   assert.deepEqual(s.json('--at', start).total, { print: 1, device: 2, chart: 1, all: 4 });
   assert.equal(s.tool('--at', 'no-such-commit').status, 2);
   assert.equal(s.git('status', '--porcelain'), '', 'the command left the tree as it was');
+});
+
+test('the command after a merge of two branches that both tightened: nothing is judged by a baseline with both sides in it, and --tighten puts them together', (t) => {
+  if (spawnSync('git', ['--version']).status !== 0) { t.skip('no git on this machine'); return; }
+  const s = scratch(t);
+  s.git('init', '-q', '-b', 'main');
+  assert.equal(s.tool('--init').status, 0);
+  s.git('add', '-A'); s.git('commit', '-q', '-m', 'the start');
+  // one branch takes the chart's place out of b.js, the other one of the two places of a.js; each tightens its own line
+  s.git('checkout', '-q', '-b', 'lane');
+  s.put('src/b.js', "export const thick = (print) => (print === 'jets' ? 2 : 1);\n");
+  assert.equal(s.tool('--tighten').status, 0);
+  s.git('commit', '-q', '-a', '-m', 'the lane: b.js asks no chart');
+  s.git('checkout', '-q', 'main');
+  s.put('src/a.js', 'export const dpr = (small) => (small ? 1 : 2);\nexport const isPhone = innerWidth < 500;\n');
+  assert.equal(s.tool('--tighten').status, 0);
+  s.git('commit', '-q', '-a', '-m', 'main: a.js asks once');
+  // the two lines stand next to each other, so git cannot merge the file
+  const merge = spawnSync('git', ['-C', s.dir, 'merge', '-q', '--no-edit', 'lane'], { encoding: 'utf8', env: s.env });
+  assert.ok(merge.status !== 0 && /^<<<<<<< /m.test(s.baseline()) && /^>>>>>>> lane$/m.test(s.baseline()), `the merge was expected to stop on the baseline: ${merge.status} ${merge.stdout}${merge.stderr}`);
+  const marked = s.baseline();
+  for (const args of [[], ['--json'], ['--why', 'a.js']]) {
+    const r = s.tool(...args);
+    assert.ok(r.status === 2 && !r.stdout && /holds the marks of a merge that did not go through\. node tools\/by-case\.mjs --tighten puts its two sides together/.test(r.stderr), `${args.join(' ')}: ${r.status} ${r.stderr}`);
+  }
+  assert.equal(s.baseline(), marked, 'a run without --tighten writes nothing');
+  const tight = s.tool('--tighten');
+  assert.ok(tight.status === 0 && /^test\/by-case-baseline\.json: the two sides of the merge put together, the lower number of each; nothing to tighten$/m.test(tight.stdout), tight.stdout + tight.stderr);
+  assert.deepEqual(JSON.parse(s.baseline()).files, { 'src/a.js': { print: 0, device: 1, chart: 0 }, 'src/b.js': { print: 1, device: 0, chart: 0 } });
+  assert.equal(baselineText(JSON.parse(s.baseline())), s.baseline());
+  s.git('add', '-A'); s.git('commit', '-q', '--no-edit');
+  const j = s.json();
+  assert.deepEqual([j.status, j.total, j.allowed, j.over, j.under], [0, { print: 1, device: 1, chart: 0, all: 2 }, { print: 1, device: 1, chart: 0, all: 2 }, [], []]);
+  // a file whose marks are out of their order is not put together: it does not read, and nothing is written
+  fs.writeFileSync(path.join(s.dir, 'test', 'by-case-baseline.json'), marked.replace(/^=======$/m, '======= x'));
+  const bad = s.tool('--tighten');
+  assert.ok(bad.status === 2 && /does not read as JSON/.test(bad.stderr) && s.baseline() === marked.replace(/^=======$/m, '======= x'), `${bad.status} ${bad.stderr}`);
 });
 
