@@ -4341,3 +4341,43 @@ drawn, on every device; every agent that picks work; every note however recognit
 agent; a pass of the gatekeeper by a session that did not write it.
 
 **Waiting for his look** on the iPad or the phone: [the Requests tab](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#requests).
+
+## Sat 12 Dec 2026, 18:15, spoken · n-1212-181541 · Pencil and mouse hover in Time + Color
+
+> [Getting|Okay,|Going] back to [RB|RBF model.|OrbiFlow.] the hover of the pencil should highlight the generator in
+> the time and color menu. [This,|This—this|∅] this was the default, functionality, but it disappeared. I see the
+> generator when I click, but the hover is no longer there. Bring back the hover. And also, the mouse over on the
+> computer should also do it. But currently, I'm looking at the hover with the pencil.
+
+**Telemetry**, 18:11 to 18:19 (41 episodes):
+
+- his words name the iPad: its views come first
+- his words name the laptop, and it reported nothing in these minutes: the views below are other devices'
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `22×` · clocks · plane, zoom 0.71 to 1,
+  picture 1872x1728; 6 episodes, 5 skips, 3 pops, ghost 1.2; catalog, print-menu, marks, tab, unfold
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `4*2` · clocks · plane, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops, ghost 1.05; view, unfold
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `2*∞` · clocks · plane, zoom 1, picture
+  1872x1728; 4 episodes, 29 skips, 6 pops, ghost 1.05; surface-turn, marks, drag
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `2*∞` · clocks · ring, zoom 1, picture
+  1872x1728; 1 episode, 71 skips, 0 pops, ghost 1.13; drag
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `3*2` · clocks · globe, zoom 1, picture
+  1872x1728; 4 episodes, 7 skips, 0 pops, ghost 0.59; drag
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `∞×` · clocks · ring, zoom 1, picture
+  1872x1728; 2 episodes, 113 skips, 4 pops, ghost 1.13; drag
+- and 7 more views
+- nearest to the note: episode 13567 on iPad · Chrome 159 · GPU, ended 18:15:34, `22×` · clocks · plane, 1 skip and
+  2 pops in 577 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=clocks&marks=0&v=-24.7932111_-48.8224365_0&eye=-0.419_0.342_1.305_-0.84&dec=0
+  . Replay: `node tools/repro-episode.mjs 13567`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797127901000&bucketTo=1797128381000&compact=1&limit=200`
+
+
+**The class.** Every generator row of Time + Color in the Jets and Clocks, in Time, Color offsets and
+permutations. Check the name and controls, moving between rows, leaving the card, and changing pointers.
+A Pencil can hover like a mouse and tap like a finger. Keep keyboard focus, a mouse's deliberate pin,
+and the 2.6 s limit on a tap. Start with the iPad's view above, then the laptop and phone sizes.
+
+**Picked up** on Sat 12 Dec at his typed request, “Take one of the available requests under
+https://spacesheep.dev/@yaroslavvb/orbiflow-hub#requests , claim it and, if necessary and start working on it.”
