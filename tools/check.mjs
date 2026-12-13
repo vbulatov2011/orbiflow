@@ -27348,8 +27348,13 @@ section('the meter looks at a picture that moves and the page never waits for it
     }
     ok(bad.length === 0, `${engine}: ${vendor ? 'no picture is read before the third frame after it' : 'the page itself reads no picture'}, and the meter has its looks`, bad.length ? `${bad.length} of ${VIEWS.length}: ${bad.join('; ')}` : `(looks in a second and a half: ${said.join(', ')})`);
   }
-  // (the Clocks go through the shutter and out of it where the hand turns back: the look at that one picture came after the next one's, and was let go)
-  const fewer = Object.entries(seen).filter(([, [one, two]]) => two < one - 1).map(([name, [one, two]]) => `${name}: ${two} for ${one}`);
+  // (the Clocks go through the shutter and out of it where the hand turns back: the look at that one picture came after the next one's, and was let go.
+  //  A view that is looked at in nearly every frame, the Weave of 23∞ with some 70 looks in the second and a half, has up to four looks on their
+  //  way at once, and the page lets go those its card falls behind with, by the card's own time and not by these frames (src/canvas-probe.js,
+  //  MOST and PATIENCE_MS): 0 to 4 of the 70 in eleven runs on one machine. So one look in sixteen may be let go, and one at the least. A meter
+  //  that WebKit's way starved would have half the looks, or none.)
+  const short = (one) => Math.max(1, Math.ceil(one / 16));
+  const fewer = Object.entries(seen).filter(([, [one, two]]) => two < one - short(one)).map(([name, [one, two]]) => `${name}: ${two} for ${one}`);
   ok(fewer.length === 0, 'as WebKit the meter has as many looks as it has as Chromium, but for the last', fewer.join('; ') || `(${Object.keys(seen).length} views)`);
   ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
 }, 40);
