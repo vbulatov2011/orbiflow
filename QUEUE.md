@@ -204,38 +204,83 @@ resting eye sees of the page and of the motion; `REQUESTS.md`, the entry of Fri 
   one-frame camera; 46 moments cost 26.7 ms a frame on the mini). Moments drawn at half the size, interleaved,
   would fit about 48 in the same time. The first frame of a spin that runs on from a hand that had stood
   still is drawn sharp (`src/gl3.js` does not tell the renderer that it is a motion).
-- **The soft end's whole step from 72 px a frame has little behind it.** By the ideal shutters of the final
-  sweep a frame and a half is nearer the motion than one frame in 15 of the 23 views that step 25 px a frame or
-  more, and a two-frame tent is nowhere nearer than a frame and a half (at 96 and 100 px, the fluid's prints:
-  0.55 for 0.49, 0.78 for 0.74). The pane was measured up to 63 px a frame, where the page reads 0.84 and the
-  three marks 1.04, 0.90 and 0.96. Wanted: views of the pane at 72 px a frame and more in the tool's list, and
-  `SOFT_FULL_PX` and the soft end's greatest length set by them (`src/exposure.js`; the question is also under
-  "His to decide").
-- **The soft end is in the pane alone.** `src/exposure.js` lengthens the exposure behind the step above 24 px
-  a frame; the Clocks on the sphere, the Ripples, the globe, the fluid, Unfold and Zip keep the plain one-step
-  box until he has looked (`DESIGN_PRINCIPLES.md`, "His to decide"). For the globe and the fluid it is a
-  wider first pass; the fluid's loop must hand down the step in px and the step before.
+- **The soft end's two sizes rest on one view.** Since Sat 12 Dec 2026 it begins at 12 px a frame and is whole
+  (a tent of two steps) from 24, on a picture 864 px high (`src/exposure.js`; they were 24 and 72). Behind
+  them: the frames of the Voronoi of `∗532` on the globe at three paces, read for ghosts (`--ghosts-only`): an
+  even step 4.0, 7.6 and 12.3 jnd, a tent 0.7, 1.5 and 2.2. Wanted: the same reading over the pane's views (the
+  disc, the plane, the half-plane, the ring) and the other prints at 12 to 100 px a frame; a tent against an
+  exposure of three steps above 100 px, where a tent of two still reads 3 jnd by the model; and his word on
+  where it should begin (`DESIGN_PRINCIPLES.md`, "His to decide": `msoft=0` in the address shows the tent at
+  every pace).
+- **Four shutters still expose an even step, and the Jets' is the first to mend:** the fluid's (the Jets and
+  the Fluid, `fluid-gl-render.js`, `fluid-sphere-gl.js`), the Ripples' (`waves-gl.js`), Unfold's and Zip's, and
+  the Surface's. The soft end is in the pane, on the globe, in the sphere's flat views and in the Clocks' own
+  shutter on the sphere. By the frames, Play at ×16 on the globe of `532` at the iPad's size (Sun 13 Dec 2026,
+  an even step and a tent made of the tool's sharp pictures): **the Jets leave 10.4 jnd with an even step and
+  2.0 with a tent of two** (no exposure 104), which is over the 8 where the top line counts, so since that day
+  the Jets at ×16 are counted on the iPad on every frame, and rightly; the Fluid 4.7 and 1.0; the Ripples 2.8
+  and 0.4. Unfold's has not been read. Wanted: the fluid's shutters (the flow passes of the disc and the plane,
+  the sphere's, the one-pass charts') take the soft end by the rule of `src/exposure.js`; the fluid's loop must
+  hand down the step in px and the step before. The globe's one direct pass for a turn of a few pixels has none
+  and needs none.
+- **The lower tiers' soft end has not been timed on a device.** Since Sun 13 Dec 2026 a lower quality takes
+  the full quality's soft end in the fewest moments that carry it, in the pane (`resolveBlurPlan` in
+  `chain-gl-geom.js`: at his iPad's ×16 two passes of 14 and 11, 25 lookups a pixel where the even step took
+  17 and the full quality takes 45) as on the globe (9 by 10, 19 for 15). The governor takes the iPad down
+  that tier under skips (15 of the 30 Voronoi episodes it sent around his notes of Sat 12 Dec ended on it), so
+  what the tier still saves there matters. Wanted: Play at ×16 on the iPad at `tier=1`, this build beside the
+  one before, by the skips (the Intel does not reach the iPads: "Waits on his word"), and the same on the
+  Pixel 9 through the Intel. If the tier no longer holds 60 there, the way to fewer lookups is the globe's
+  (the moments evenly over the whole exposure, one pass weighing them by its shape: 8 and 9 carry 97 px),
+  which needs weights in the pane's three shutter shaders. His word of Fri 11 Dec 2026: *"First prioritize
+  quality on high capacity compute (m5, m4 ipad), optimizations can come later"*.
+- **The sphere's flat views comb at ×16.** The stereographic, Peirce, projective and equal-area views expose
+  in one pass of at most 20 moments, ten to a step: at Play ×16 at the iPad's size (50 px a frame) the moments
+  stand 5 px apart, and the top line reads 0.90, "severe", on every frame (`∗532` in the stereographic view,
+  Sun 13 Dec 2026; his own episodes of Sat 12 Dec, 17:58, on `2∗2` there read the same). The soft end did not
+  change that: it lays the same moments to a step over a longer exposure. Wanted: the globe's two passes for
+  these views, or their moments by the step's length.
+- **What the Clocks' longer exposure costs on his devices** is not measured: on the sphere at ×16 it takes 12
+  short exposures of 8 moments, 20 lookups a pixel where the even step took 17.
 
 **Done when** each of these stands at its yardstick in the night's table (item 16), or has a line here that
 says why it cannot.
 
 ### 18. The top line's ghost count is fitted to the frames
 
-`computePerceptualGhosting` (`src/fidelity-math.js`) is pinned by tests written from his complaints one at a
-time: 8 taps over 24 px must be "severe", a gap of 1.83 px must score 0.50. Set beside the frames it is wrong
-both ways: "none" for a comb ahead of the picture, and 1.67 "severe" for an Unfold frame exposed over 16
-moments that read 0.36 where the sharp frame read 1.01. Since Sat 12 Dec 2026 an exposed frame is never graded
-worse than the same frame left sharp; the comb's own weight is still a guess. And it gives the Clocks on the
-globe at ×16 the same 0.358 before and after their frames went from 6.66 to 2.01. It also leaves out a motion's
-first frame: under a drag of 20 px a frame its steps, added up, came 10.6 px short of the picture's way at 60
-Hz (found when the measure tried to count by them).
+*Partly done, Sat 12 Dec 2026.* He saw ghosts in the Voronoi of `∗532` at ×16 on both screens and the count
+said "none" (0.06): the formula graded an exposure by how far apart its moments stood, and an even step with
+moments enough passed at any speed. Now `src/ghost-model.js` gives what an exposure of a given length leaves
+for an eye (the picture's waves that the frames show standing, crawling or flickering, weighed by Kelly's and
+Daly's sensitivity, less the share of the time an eye follows the picture), fitted to the frames of that view
+at three paces and four exposures and weighed by each print's edges; every shutter of the pane and the sphere
+tells the meter its exposure's length (`blurSteps`); and a frame is counted from 8 jnd. Still wrong, or not
+done:
 
-**Done when** every shutter says what it did in the model's terms (where the exposure began and ended, in
-steps, how many moments and how far apart, whether the average was of light, and how much of the picture went
-through it: the fluid's `sharpChild`, the pane's sharp layers); the model's terms are fitted to the measure
-over steps, counts and gaps (Unfold with its cap held at 4, 8, 16 and 48 gives the comb); a motion's first
-frame is counted; and the night's table (item 16) sets the top line's grade beside the measure's for every
-view, a disagreement failing the run.
+- **A lattice near a period a frame is not counted.** The Voronoi on the plane of `442` at ×16 steps 15 px a
+  frame and its frames read 14.7 jnd of ghost, as much as the globe at 49 px; the model takes a picture of
+  borders with no period, says 1.7, and the top line says "none". Wanted: the print's own periods along the
+  motion as a term of the model, tried against that view and against his note of 8 Dec 13:59 (the same print under a drag, *"It's not registering as ghosting"*).
+- **The Scrolls and the Drops have no weight of their own** (`PRINT_EDGES`): a print not measured counts as the
+  Voronoi, which is the most edges there are. Both go through shutters that have the soft end, so it matters
+  only where that is cut. The Jets and the Fluid were read on Sun 13 Dec 2026 (0.8 and 0.37 of the Voronoi's),
+  from an even step made of the tool's sharp pictures, the only reading item 19 allows them; the Ripples'
+  0.25 was set from two windows, and the same reckoning over them gives 0.29 to 0.33.
+- **The comb's own weight is still the old formula's** (moments further apart than a pixel), and it still
+  gives an Unfold frame exposed over 16 moments 1.67 "severe" where the frame reads 0.36.
+- **A shutter's word is taken on trust.** The ripples', the fluid's, Unfold's and the Surface's shutters do not
+  say their length (an even step is assumed, which is what they are); nothing checks a shutter's word against
+  its frames (item 16 would).
+- **A motion's first frame is not counted:** under a drag of 20 px a frame its steps, added up, came 10.6 px
+  short of the picture's way at 60 Hz.
+- **No eye has been asked.** The 8 jnd where the count begins is set by two reports of one note (13.0 on the
+  iPad and 9.4 on the laptop count; ×8 on the iPad, 4.3, does not). How much of the time an eye follows the
+  picture is an assumption (fully to 30 degrees a second, not at all from 80).
+
+**Done when** the lattice term is in and tried; every shutter says its length; the model's terms are fitted to
+the measure over steps, counts and gaps for every print (Unfold with its cap held at 4, 8, 16 and 48 gives the
+comb); a motion's first frame is counted; and the night's table (item 16) sets the top line's grade beside
+the measure's for every view, a disagreement failing the run.
 
 ### 19. The measure reads what it cannot read yet
 
@@ -255,10 +300,21 @@ slide; the print gives both). Its two passes were set side by side wrongly three
 (`LESSONS.md`, section 3); it now checks that Play's count and the clock name one slot, and has no such check
 for a tap. Nothing has yet set its score beside his own judgement.
 
+Its reading of ghosts (`--ghosts-only`, `ghostSeen` in `tools/lib/retina.mjs`; Sat 12 Dec 2026) has a floor of
+its own. It takes the picture's waves along one flow for a window, and a line that slides along itself (a
+mirror turning about its own pole) shows the same picture at every pace, so the reading counts it as standing:
+3 to 4.5 jnd in the middle of the globe at ×16 under any exposure, and by the globe's rim nothing is told apart
+(the page 30.8, an even step 31.5, a tent 28.5). The way to mend it: for each pace, take from the reference's
+own frames at 240 Hz the power the motion itself has there (a wave that truly stands in the motion is no
+ghost), and count only what the page has over it. Its yardsticks that fade follow the real path since that
+day; the even step and "none" always did. A whole table at ×16 takes about 13 minutes a view and was killed
+for want of memory three times on a loaded machine: it should read its frames a window at a time.
+
 **Done when** the fluid can be held or stepped alike in both passes; the motions above are driven; the list
 runs at each of his screens (`tools/lib/devices.mjs`) and on the light ground; the score is weighted by the
 eye's sensitivity; the motion between two snapshots is filled in along each place's own way, and what stands
-still is left sharp; and his verdicts on the views of the entry of 20:30 are set beside the scores (principle
+still is left sharp; the reading of ghosts counts only what the motion itself does not have at a pace; and his
+verdicts on the views of the entry of 20:30 are set beside the scores (principle
 10: a meter is tried against his eye).
 
 ### 20. The line that stands for a cut on a mirror polygon's plate grows with the cut
@@ -339,10 +395,11 @@ the rim open: `openKernelPiece` (`src/fluid-domain.js`) finds such walls and cou
 - **The words his notes left open** (decision 5; `DESIGN_PRINCIPLES.md`, "His to decide"): the mouse wheel,
   zoom or turn; Play across a change of surface; whether a soft picture may show at all on a simple print; what
   a print over its frame budget does.
-- **How long a fast frame is exposed, and what "flip" names** (`DESIGN_PRINCIPLES.md`, "His to decide"; the
-  report [Why 60 Hz ghosts](docs/reports/ghosting-at-60hz/), section 8): the soft end above 24 px a frame,
-  which `&mblur=1` in the address turns off; and whether "flip" in his ask of Fri 11 Dec 2026 was a flick of
-  the picture or a generator's click.
+- **Where a frame's exposure begins to fade at both ends, and what "flip" names** (`DESIGN_PRINCIPLES.md`,
+  "His to decide"; the report [Why 60 Hz ghosts](docs/reports/ghosting-at-60hz/), sections 8 and 11): the
+  even step at ×16 is settled by his look of Sat 12 Dec 2026; open is whether ×4 should fade too (`msoft=0`
+  in the address shows it; `mblur=1` the even step at every pace); and whether "flip" in his ask of Fri 11 Dec
+  2026 was a flick of the picture or a generator's click.
 
 ## Done
 

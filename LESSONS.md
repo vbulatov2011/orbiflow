@@ -217,6 +217,17 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
 - **What a print says it drew is a set, not a list.** `orbiflow.clocks().at` gives the copies in the order they were walked,
   which changes with the assignment of Time + Color. A check that compared the first with the first said that the scrolls of
   `∗23∞` had moved, and in ten views of it none had. Match them by place.
+- **A test's clock starts from the real one.** Four tests of the guest pane's meter stepped a clock of their
+  own from 5000 ms while the tracker's quiet stretch after a load read `performance.now()`. On a quiet machine
+  a test process is two seconds old and the two never meet; at a load of 150 it was older than five, every
+  frame of the test fell inside the quiet stretch, and the tests failed on main's own tree as on mine. A
+  bisect of it pointed at a commit that had nothing to do with it (Sat 12 Dec 2026). Start a made clock at
+  `performance.now()` plus the offset; and before a bisect, run the failing test on main's tree twice.
+- **`tools/check.mjs` has no `--help`.** Any word it does not know starts the whole suite (thirteen minutes of
+  browsers on a quiet mini, far longer on a loaded one). `tools/ratchet.mjs --help` prints the choices of both.
+- **A script run with `bash <file>` has the plain `grep`.** The shell of an agent's own calls wraps `grep`;
+  a script's does not, and there `^.` does not match the mark node's test runner prints before `pass`. Match
+  the words: `grep -E '(pass|fail|skipped) [0-9]'`.
 - **Say in the first line what was not tried.** Principle 11 has why.
 
 ## 3. Measuring motion
@@ -311,6 +322,49 @@ What the ghosting investigation of Sat 12 Dec 2026 cost
   17.9 ms, one after another: there is no spike to look for, there is 1.2 ms a picture to save.
 - **Chrome's `gl.finish()` is only a flush.** A graphics time not ended by reading a pixel back measures nothing. On a shared
   machine take each frame of a stepped hand's round at its best over ten rounds (`tools/perf/frame-passes.mjs`).
+- **A yardstick must go the way the picture went.** The tool made its tent of two steps by smearing an even
+  frame along one straight flow. On the globe at ×16 the picture's way bends about 18° inside two steps, so
+  the straight tent read 2.5 jnd of ghost in the middle of the picture where a tent along the real path reads
+  4.2 to 4.6; the page, which was that tent to half a percent, read 5.2 and looked twice as bad as its mark
+  (Sat 12 Dec 2026). The globe's shutter was searched for a fault it did not have. Before a shutter
+  is blamed for standing above its yardstick, fit the frame (`--fingerprint`): if the fit says the exposure
+  is right, the yardstick is wrong.
+- **A count of what stands still counts a line that slides along itself.** The reading of ghosts
+  (`ghostSeen`) takes the waves along one flow for a window, and a mirror line that turns about its own pole
+  shows the same picture at every pace: a floor of 3 to 4.5 jnd in the middle of the globe at ×16 under any
+  exposure, and near the rim nothing is told apart. A number that does not move when the exposure changes is
+  the measure's.
+- **The mark to reach depends on the complaint.** The first measure scored the distance from the motion, blur
+  and all, and a one-frame camera was its mark; he then saw ghosts in exactly those frames. For "I see
+  ghosting" the reading is of ghosts alone, where a one-frame camera leaves a tenth of what no shutter
+  leaves and a tent a sixth of that. Name what a measure counts against the page before taking its mark.
+- **A real-time look on a loaded machine shows the rest rule, not the shutter.** With the mini at a load over
+  100, one frame in twelve of the Clocks came more than 60 ms late and was exposed as after a rest. Read the
+  shutter's own word for each frame (its moments and its length) and not the average of four seconds.
+- **A count that looks like a false alarm is read before it is discounted.** The new count put the Jets and the
+  Fluid at ×16 at 0.54 on every frame where the old one had said 0.08, and an estimate from the page's
+  sharpness reading had both at a third of the Voronoi's edges: a false alarm, to be turned down. Their frames
+  were read first (Sun 13 Dec 2026): the Fluid leaves 4.7 jnd with its even step, which was the false alarm,
+  and the Jets 10.4, which is the Voronoi's fault in another print and stays counted.
+- **The page's own photograph is not what the screen showed.** `orbiflow.shot()` draws the picture again
+  without its exposure, to read it, in either engine. In Chromium the next frame covers that at once; in this
+  Mac's WebKit a still taken after it showed the globe sharp at ×16 while the shutter's own word said two steps
+  of exposure, and for twenty minutes that looked like WebKit drawing no exposure at all (Sun 13 Dec 2026). Take
+  the still of a moving picture first, with nothing asked of the page before it; and to see an exposure, look
+  at the engine's still and never at `shot()`.
+- **The quality the machine fell to is part of what was measured.** That WebKit view ran 25 frames a second on
+  the loaded mini, the governor took it down a tier, and every number read there was the lower tier's (the top
+  line says "MQ"). It was the useful tier to read: his iPad ended half its Voronoi episodes on it that
+  afternoon. `tier=0` or `tier=1` in the address holds a tier; say which one a reading is of.
+- **A better picture at one quality is a step between two.** The pane got its soft end at the full quality
+  alone, and the lower one went into the queue as "not built". The sixteen sections the change's own words
+  had chosen passed. The whole run then failed his note of Fri 11 Dec, 17:57 (*"When the quality setting
+  drops, and the meter flags ghosting, well, this should be fixed"*) on seven prints: in the frame in which
+  the quality steps down in a fast drag the picture was 10 to 24 % sharper (Sun 13 Dec 2026). What a frame
+  looks like is changed at every quality or it is a new fault at the step between them: the qualities
+  (`tier=0`, `tier=1`, `tier=2`) are one of the lists of principle 0, and
+  `--filter 'When the quality setting drops'` runs with any change to a shutter. And the whole run is not a
+  formality after the sections: it found what the change's own words had not named.
 
 ## 4. Numbers on the hyperbolic plane
 
@@ -419,6 +473,11 @@ Principle 1 says what a new print must pass. These bit each time one was added.
 - **A large change is landed early.** A branch of eight builders waited a day for its reviews while another swarm released
   every twenty minutes; each release cost a join by hand in the same files. Land what is reviewed, and let the rest follow.
 - Tell him when `main` itself was broken. He may not have seen it.
+- When `main` gains a commit a minute, rebase early and often, and with one commit. A change of twenty files
+  left for an evening met a rewrite of the Clocks' shutter in six places and of the globe's in two (Sat 12 Dec
+  2026). Squash the work in progress before the rebase, so each conflict is met once; apply your change again
+  on the other session's structure and never the other way round; then run your own unit files before
+  anything else, for they held the old structure too.
 
 ## 7. What stayed in the old repository
 

@@ -93,7 +93,17 @@ motion [blur] and not the leading. I want things to look smooth at 60 Hz no matt
 shows the way the picture came since the frame before: behind the picture and never ahead of it; over the step it
 really made, along the path it really took; at evenly spaced moments; averaged as light, not as the stored values
 of the pixels. A shutter that breaks one of the four draws copies, or dims what moves, and the top line cannot
-tell: it reads no pixel. `tools/perf/motion-naturalness.mjs --fingerprint` can.
+tell: it reads no pixel, and takes each shutter's word for where its moments stood.
+`tools/perf/motion-naturalness.mjs --fingerprint` can.
+
+A step too long for an eye to follow also fades at both ends: the exposure is averaged once more behind the
+step (the soft end; a tent of two steps when whole). An even step turns a border into a ramp with two hard
+ends, the ends of one frame meet the ends of the next, and an eye at rest sees them as copies a step apart: his
+notes of Sat 12 Dec 2026 on `∗532` at ×16, on the iPad and the laptop, which the meter of that day graded
+"none". The top line now counts what an exposure of a given length leaves (`src/ghost-model.js`, fitted to the
+frames; `--ghosts-only` reads the same out of the frames). And a quality says how many moments carry an
+exposure, never how long it is: where the full quality fades, a lower one fades as far (principle 7; the frame
+in which the quality steps down is otherwise sharper than the one before it).
 
 *Because* motion blur was asked for one layer at a time, fifteen of them, from cusp points on 3 Dec to the Clocks
 on 11 Dec. [The record](#why-3)
@@ -840,24 +850,26 @@ stands and say so.
   scrolls view should have the color offset editor, just like I have in Clockwork"*. Each scroll is whole in its
   copy's colour, as a clock is. The other five wait.
 
-- **How long a fast frame is exposed.** His words, Fri 11 Dec 2026: *"maybe I just need the trailing motion
-  [blur] and not the leading. I want things to look smooth at 60 Hz no matter what the speed is."* Built: every
-  shutter exposes one step, behind the picture, where the pane had two and the Clocks and the Ripples reached
-  ahead. One step is the shortest exposure that leaves no copies for an eye at rest, and the best for an eye
-  that follows. By the measure's ideal shutters, up to 20 CSS px a frame one frame and a frame and a half stand
-  within a tenth of each other, the better one changing with the print (the Clocks at ×4: 1.51 for one frame,
-  1.69 for a frame and a half; Voronoi under a drag: 0.77 and 0.73), and a two-frame tent is the farthest in
-  all six views (2.14; 0.88). From 25 px up a frame and a half is nearer than one frame in 15 of 23 views
-  (Voronoi on `237` at 51 px: 0.89 against 1.12; a generator's click at 63 px: 0.90 against 1.04) and within
-  0.02 of it in six, and a two-frame tent is nowhere nearer than a frame and a half. So above 24 px a frame the
-  pane's exposure gets a soft end behind it, a whole step long from 72 px (`src/exposure.js`, two numbers of
-  mine; the second has less behind it than the first: it came from trials of one frame against two with nothing
-  between them, and no view of the pane faster than 63 px a frame was measured; the speed is the picture's
-  fastest way in the pane, so in the half-plane and on the ring, where the parts of a picture go at different
-  speeds, the slow parts get the fast part's soft end). The measure is a model of an eye and not his:
-  `&mblur=1` in the address gives the plain one-step box at every speed, `&mblur=0` no shutter. Which looks
-  natural to him at ×16, whether the soft end should stop at half a step, and whether the other shutters should
-  get it too, he has not said. (`REQUESTS.md`, the entry of Fri 11 Dec 2026, 20:30; the report, section 8.)
+- **Where a frame's exposure begins to fade at both ends.** His words, Fri 11 Dec 2026: *"maybe I just need the
+  trailing motion [blur] and not the leading. I want things to look smooth at 60 Hz no matter what the speed
+  is."* Built that night: every shutter exposes one step, behind the picture. *His look, Sat 12 Dec 2026*
+  (`∗532` at ×16 on the iPad and the laptop, typed at 17:19 and spoken at 17:58; `2∗2` under his finger at
+  17:59): *"I'm seeing ghosting there, but the ghosting detector isn't logging them."* So the even step at ×16
+  is not what he wants, and that part is settled: from a step an eye cannot follow the exposure fades at both
+  ends (a soft end behind the step), in the pane, on the globe, in the sphere's flat views and in the Clocks'
+  own shutter. Still his: **where it begins.** It begins at 12 CSS px a frame and is whole (a tent of two
+  steps) from 24, on a picture 864 px high, scaled with the picture (`src/exposure.js`, two numbers of mine).
+  So Play at ×8 and ×16 on the iPad get the tent, and ×4 (12 px) keeps the even step. By the frames an even
+  step leaves ghosts at every pace for an eye that rests on the screen (4.0 jnd at ×4, 7.6 at ×8, 12.3 at ×16)
+  and a tent a fifth of that (0.8, 1.5, 2.2); to an eye that follows the picture a tent is a smear twice as
+  long, and an eye can follow at ×4. The numbers cannot say which he would rather see there. To look:
+  `msoft=0` in the address gives the tent at every pace, `msoft=<from>,<whole>` any two sizes, `mblur=1` the
+  even step at every pace, `mblur=0` no shutter. Not his to decide, and not built yet: the fluid's shutter, still
+  an even step, takes the same soft end by the same look (the Jets at ×16 leave 10.4 jnd with it and 2.0 with
+  a tent, and are counted since Sun 13 Dec 2026; `QUEUE.md`, item 17); the Ripples' (2.8) and Unfold's follow
+  when their frames say so. (`REQUESTS.md`, the group "The ghost meter counts
+  what an exposure leaves, and a fast turn fades at both ends", and the entry of Fri 11 Dec 2026, 20:30; the
+  report, sections 8 and 11.)
 - **What "flip" names.** The same ask: *"even if I use the animation at 16x, or flip (ipad, m5), I see a lot of
   ghosting."* Read as the turn a generator's click makes (his note of 14:39 that day: *"I just clicked the
   generator to rotate it and I was seeing a lot of ghosting around the edges"*), and measured so. It may have

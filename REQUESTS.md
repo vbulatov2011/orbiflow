@@ -8203,3 +8203,345 @@ Pixel 10's GPU time was not measured. The telemetry collector's source (`collect
 (fix 6; `npm run test:120hz`, check 12, expects it). (2) How the cusp's neck should look once its coupling table
 covers the band its passes read (section 6 of the report). (3) Whether the page may ship its script as a second,
 cached file, which the build forbids: about 70 ms of compile at every visit (section 4).
+
+## The ghost meter counts what an exposure leaves, and a fast turn fades at both ends
+
+**Class.** Not the Voronoi of `∗532`, and not ×16. Two lists. *The meter:* what the top line and the telemetry
+say of a frame that went through a shutter, in every print, at every pace of Play and under a hand, on every size
+of picture. It has to say what an exposure of that shape and length leaves for an eye, and it only asked whether
+the exposure's moments were close enough to join. *The exposure:* every shutter that keeps the rule of
+`src/exposure.js`, at every step. Swept: the model over steps of 3 to 186 px a frame, exposures of one to two
+steps, pictures 320 to 1080 px high and five prints (unit tests); the frames, read by
+`tools/perf/motion-naturalness.mjs` in Chromium at the iPad's size, of his view at ×4, ×8 and ×16 and of seven
+other views at ×16 before the change (the Clocks, the Ripples, the Pebbles and the Commas of `532` on the globe,
+the Voronoi and the Clocks on the disc of `237`, the Voronoi on the plane of `442`), and of his view at ×4, ×8
+and ×16 after it; the other views after it by the page's own meter; and an even step and a tent made of the
+sharp pictures of the Jets and of the Fluid at ×16, for their weight. Not swept: a hand (two scripted shakes of
+the globe), a phone's size beyond one look, the light ground, WebKit, and any device of his. Not built: the
+soft end in the fluid's shutter, the Ripples', Unfold's and the Surface's (below, "The Jets").
+
+## Sat 12 Dec 2026, 17:19, typed in a session, with a picture of `∗532` · n-1211-202306
+
+> I just tried this one on both ipad and macbook, and I'm seeing ghosting there, but the ghosting detector isn't
+> logging them -- https://yaroslavvb.github.io/orbiflow/?coi=1#k=*532&print=chain&marks=0&v=-0.4290065_0.7234682_0.0108672_0.5407671&eye=-1.708_0.032_1_-0.41&rate=16&play=1
+> . In other words, I don't see ghosting count going up in my telemetry. During perception, I see more ghosting
+> than in the screenshot above.
+
+The board has it under his note of Fri 11 Dec, 20:23 (*"I just did a rotation at 16x speed and there is lots of
+ghosting"*: the entry of that time above, the Ripples of `532`), as the same request spoken again. That note was
+counted by the meter of its day (0.90). This one is the first to say the count stands still.
+
+**Telemetry**, 17:15 to 17:24 (42 episodes):
+
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `*532` · chain · globe, zoom 1, picture
+  1872x1728; 13 episodes, 133 skips, 16 pops; play, play-rate
+- macOS 26 · Chrome 158 · M5 Max, build `18d7f19` (Orbiflow), on GitHub Pages: `*532` · chain · globe, zoom 1,
+  picture 1391x1048; 4 episodes, 2 skips, 0 pops; play, play-rate
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · chain · globe, zoom 1, picture
+  1872x1728; 1 episode, 1 skip, 1 pop; print-menu
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · scrolls · globe, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · drops · globe, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · pebbles · globe, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- and 7 more views
+- nearest to the note: episode 13361 on iPad · Chrome 159 · GPU, ended 17:19:26, `*532` · chain · globe, 1 skip and
+  0 pops in 720 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*532&print=chain&marks=0&v=-0.1626519_0.001232_-0.0465512_0.985584&rate=16&play=1
+  . Replay: `node tools/repro-episode.mjs 13361`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797124500000&bucketTo=1797125040000&compact=1&limit=200`
+
+What the episodes say of the ghosts, which is his point. On the iPad, eleven episodes of Play at ×16 between
+17:15 and 17:19, the longest 3912 frames with one skip: a step of 48.73 px a frame, the globe's shutter at 8 or
+12 taps, "100 %" of the frames covered, and the ghost count's highest reading 0.06, "none", in every one. On the
+laptop three (a picture 695 by 524 CSS px, 29.55 px a frame, 12 taps): 0.061, "none". Not one frame counted on
+either screen.
+
+## Sat 12 Dec 2026, 17:58, spoken · the same request
+
+> Feedback to OrbiFlow. I'm looking at star 532 at spinning at [sixteen|16×|16] times the speed under play and,
+> yeah, there's a lot of ghosting happening
+
+## Sat 12 Dec 2026, 17:59, spoken · n-1212-175955
+
+> Feedback for OrbiFlow. I just spun two star two in the Voronoi choice and, yeah, things were ghosting, but it
+> wasn't recorded
+
+**Telemetry**, 17:55 to 18:04 (20 episodes), for both notes:
+
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `2*2` · chain · stereo, zoom 1, picture
+  1872x1728; 4 episodes, 9 skips, 5 pops, ghost 0.9; views-note, surface-turn, drag
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `532` · chain · stereo, zoom 1, picture
+  1872x1728; 1 episode, 11 skips, 5 pops, ghost 0.9; drag
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `2*2` · chain · globe, zoom 1, picture
+  1872x1728; 3 episodes, 44 skips, 16 pops; drag
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `*532` · chain · stereo, zoom 1, picture
+  1872x1728; 1 episode, 18 skips, 0 pops, ghost 0.9; play
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `*532` · chain · peirce, zoom 1, picture
+  1872x1728; 1 episode, 30 skips, 0 pops, ghost 0.9; play
+- iPad · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `*532` · chain · globe, zoom 1, picture
+  1872x1728; 4 episodes, 121 skips, 3 pops, ghost 1.01; play
+- and 2 more views
+- nearest to the note of 17:59: episode 13490 on iPad · Chrome 159 · GPU, ended 17:59:30, `2*2` · chain · stereo, 9
+  skips and 5 pops in 568 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=2*2&chart=stereo&print=chain&marks=0&eye=-0.443_0.316_1_0.468 . Replay:
+  `node tools/repro-episode.mjs 13490`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797126900000&bucketTo=1797127440000&compact=1&limit=200`
+
+What they say of the ghosts. *`∗532` at ×16 on the globe* (the note of 17:58): the three episodes while he spoke
+(13484 to 13486, 54, 27 and 8 skips) read 0.06, "none"; the two after them read 0.902, "severe", and the top
+line counted 151 and then 282 ghost frames, at 8 and then 6 taps: the page had taken its picture down a grade
+under the skips and the globe's shutter with it, and the thinned moments were what the old count could see.
+*`2∗2` under his finger* (the note of 17:59): in the stereographic view the count rose (72, then 93 frames,
+0.902); on the globe, his last three drags before he spoke (13494 to 13496, steps up to 47, 117 and 100 px a
+frame, 12 and 8 taps, "100 %" covered) read 0.09, 0.391 and 0.217, and counted nothing. That is the "wasn't
+recorded".
+
+**Why the meter could not know.** `computePerceptualGhosting` (`src/fidelity-math.js`) graded an exposure by
+how far apart its moments stood: at a pixel or less they join into one streak, the formula took a streak for no
+ghost, and an even exposure of one step with moments enough scored 0.06 at any speed. A streak has two ends. An
+even exposure turns a sharp border into a ramp one step long that starts and stops at once, and each frame's
+ramp starts where the last one stopped: the ends repeat a step apart, and they are what an eye that rests on
+the screen sees as copies. In the terms of the model: frames show a wave of the picture that passes a point
+more than half a time a frame as one that stands, crawls or flickers; an even exposure of one step takes out the
+waves that would stand exactly and keeps a fifth, an eighth, a tenth of those between them
+(|sin πφ / πφ|); an exposure that also fades at both ends keeps the product of the two, a twentieth and a
+sixtieth. The old count had no term for it. The overnight investigation had left this open as item 18 of
+`QUEUE.md` ("the comb's own weight is still a guess").
+
+**The measure of it, in the frames.** `ghostSeen` (`tools/lib/retina.mjs`) reads the ghosts out of the page's
+real frames: the picture's waves along the motion at a pace the motion itself does not have, weighed by the
+eye's sensitivity to fineness and flicker (Kelly 1979, in Daly's 1998 fit), in just-noticeable differences
+(jnd). `tools/perf/motion-naturalness.mjs --ghosts-only` gives it for the page and, from the same sharp
+pictures at 240 Hz, for four yardsticks: no exposure, an even step, a step and a half that fades, a tent of
+two steps. On the build he used, his view at ×16 (Chromium at the iPad's size): **the page 12.6 jnd, an even
+step 12.3**, no exposure 133, a tent of two 2.2; the page's own meter beside it: 0.06, "none". The page did
+exactly what the rule of that morning said (an even step behind the picture), and that leaves a tenth of what no
+shutter leaves. At ×8: 7.6 beside 7.6. At ×4: 4.0 beside 4.0.
+
+**The meter first** (principle 10; the first of the two commits). `src/ghost-model.js` is the same reckoning
+with no pixels: `exposureGhost` takes a picture of areas with sharp borders, the step, the exposure's length in
+steps and the picture's size, and returns the jnd an eye at rest is left with, the share of the time an eye
+would follow a picture that fast across a picture that size (it follows at ×4, and cannot at ×16), and the
+count. Fitted to the frames of his view at three paces and four exposures (the comment at `EDGE_LIGHT` has both
+tables side by side: an even step 4.0, 7.6 and 12.3 in the frames, 3.9, 7.9 and 12.1 by the model). A print is
+weighed by its own edges (`PRINT_EDGES`, from the frames of seven prints: the Voronoi 1, the Clocks 0.9, the
+Jets 0.8, the Fluid 0.37, the Pebbles 0.28, the Ripples 0.25, the Commas 0.08; a print not measured counts as
+the Voronoi). The page's meter
+takes its leak term from it, and each shutter now tells the meter its exposure's whole length (`blurSteps`). A
+frame is counted from 8 jnd (the meter's 0.40): his view with the even step reads 13.0 at the iPad's size and
+9.4 in the laptop's window of that afternoon, and both count; ×8 on the iPad, 4.3, which he has not reported,
+does not. His case is the test (`test/ghost-model.test.js`: "his case: an even step at Play x16 is counted on
+both his screens, and a tent of two is not"; "the page's meter counts his case…"). With that commit alone, on
+the shutters as they were (a build of it in a browser at the iPad's size): his view at ×16 reads 0.49,
+"moderate", and every frame is counted (344 in the first four seconds); at ×8 0.28, "mild", nothing counted;
+at ×4 0.06, "none"; the Clocks of `∗532` at ×16 0.43 to 0.47 and counted (334 frames), where the old meter said
+0.36 and counted nothing; `2∗2` on the globe at ×16 0.49, counted.
+
+**The fault.** The rule's soft end (the exposure averaged once more behind the step, so that it fades at both
+ends) began at 24 px a frame, was whole from 72, and was in the pane alone; the globe, the sphere's flat views
+and the Clocks' own shutter on the sphere kept the even step "until he has looked" (`DESIGN_PRINCIPLES.md`,
+"His to decide"). He has looked: the even step at ×16 ghosts on both his screens. Built (the second commit):
+
+- *The two sizes* (`src/exposure.js`): the soft end begins at 12 px a frame and is whole from 24, on a picture
+  864 px high, and scales with the picture's shorter side (0.4 to 1.25 times): 7.3 and 14.6 px in the laptop's
+  window. In the frames a tent of two is under an even step at every pace measured (0.7, 1.5 and 2.2 against
+  4.0, 7.6 and 12.3 jnd); what it costs is a smear twice as long for an eye that follows, and an eye follows at
+  ×4. So ×4 (12.2 px) keeps the even step, ×8 and ×16 get the whole tent.
+- *The globe* (`src/sphere-gl.js`): its two passes lay their moments over the whole exposure and pass 2 weighs
+  them by the exposure's shape (at his ×16: 11 by 12 moments over two steps, 66 to a step). None after a rest of
+  60 ms, and never longer than the step before, as in the pane. A turn of a few pixels keeps main's one direct
+  pass, which is an even step.
+- *The globe on the iPad's lower tier.* The page takes the iPad down a tier under skips (his episodes of 17:15
+  and 17:58 read "MQ"), and that tier's 7 by 8 moments carry 75.6 px: at ×16 the soft end was cut to 0.53 of a
+  step, and with that tier forced the new meter read 0.41 and counted every frame (316 in four seconds). Where
+  a soft end is asked and the screen is not a phone's, the lower tier now takes the moments it needs and no
+  more (9 by 10 at his ×16; 19 lookups a pixel for 15): two steps, 0.16, "mild". A phone keeps its 7 by 8,
+  which carry its own ×16 whole (24 px a frame in a picture 443 px wide). His word of Fri 11 Dec: *"First
+  prioritize quality on high capacity compute (m5, m4 ipad), optimizations can come later"*; at the upper tier
+  his iPad held ×16 with one skip in 3912 frames.
+- *The sphere's flat views* (stereographic, Peirce, projective, equal-area): their one pass takes as many
+  moments in each step as it did, up to 20 in all, weighed the same way.
+- *The Clocks on the sphere* (`src/clocks-shutter-gl.js`, `src/clocks-view.js`): the same shape on the two-pass
+  shutter main got that evening: up to twelve short exposures collected under the weights (96 moments at ×16,
+  20 lookups a pixel where the even step took 17).
+- *The pane* (`src/chain-gl.js`, `src/chain-gl-geom.js`): the sizes by its own picture's size.
+- *The pane's lower tiers* (`resolveBlurPlan`, Sun 13 Dec). The disc, the half-plane, Klein's disc, the plane
+  and its charts, and the Clocks and Scrolls laid through them, took two passes of 8 and 9 moments evenly over
+  one step at the second quality (6 and 7 at a phone's third) and no soft end: the disc of `237` at ×16 read
+  0.47 to 0.50 there and was counted on every frame, and his iPad is at that quality in half of its episodes
+  (15 of the 30 Voronoi episodes it sent around his two notes). And the whole run of the browser checks found
+  what that made of his note of Fri 11 Dec, 17:57 (*"When the quality setting drops, and the meter flags
+  ghosting, well, this should be fixed"*): in the frame in which the quality stepped down in a fast drag the
+  picture was 10 to 24 % sharper, by half of what the drag itself changes in a frame, on seven prints at the
+  iPad's size and on the Pixel 9's. Now a quality says how many moments carry the exposure and never how long
+  it is: a lower quality takes the full quality's soft end, to a twenty-fifth of a step, in the least first
+  pass whose moments carry it (95 % of the light within 1.35 px of its neighbours, as at the full quality). At
+  his ×16 that is 14 and 11, 25 lookups a pixel where the even step took 17 and the full quality takes 45; at
+  ×8, 12 and 10; from 136 px a frame the full quality's own plan. The check of that note now reads 0.15 to
+  0.44 levels of the drag's 11 to 18 and within 3 % as sharp, on every row.
+- *A way to look at the choice* (principle 5: owner `src/exposure.js`, read once from the address at the start,
+  changed by nothing else): `msoft=0` in the address gives the whole soft end at every moving frame;
+  `msoft=<from>,<whole>` any two sizes; `mblur=1` the even step everywhere; `mblur=0` no shutter.
+
+**After**, his view (Chromium at the iPad's size, on the mini; the tool's clock, not real time):
+
+| Play | the page before | the page now | an even step | a tent of two | no exposure | the page's meter, before → now |
+|---|---:|---:|---:|---:|---:|---|
+| ×4, 12 px a frame | 4.0 | 4.0 | 4.0 | 0.8 | 38.5 | 0.06 → 0.06, "none" (an eye follows) |
+| ×8, 24 px | 7.6 | 1.5 | 7.6 | 1.5 | 79.4 | 0.06 → 0.06, "none" |
+| ×16, 49 px | 12.6 | 4.0 | 12.3 | 2.2, straight (below) | 133 | 0.06 "none" → 0.16 "mild", nothing counted but a frame that came late |
+
+At ×16 a frame of the new page is a tent of two steps to within half a percent: fitted as a mix of the sharp
+pictures, its light is 0.008, 0.063, 0.123, 0.189, 0.232, 0.190, 0.124, 0.063, 0.008 over the nine quarter-steps
+behind the pose. The globe's twelve stairs under that tent are not seen: a true tent 3.84, the stairs 3.77, an
+even step 18.28, on one patch. The page's 4.0 stands above the table's tent because that tent was made
+straight; in the middle of the picture, with the yardsticks made along the real path, the page reads 5.2, a
+tent 4.2 to 4.6 and an even step 13.3.
+
+**Where the measure itself was wrong**, twice, both at ×16 on the globe (`LESSONS.md`, section 3):
+
+- *Its yardsticks went straight.* It made a tent by smearing an even frame along one flow for a window, a
+  straight line. On the globe at ×16 the picture's way bends about 18° inside the two steps a tent spans, so
+  the straight tent read 2.5 where a tent along the real path reads 4.2 to 4.6 (the page: 5.2), and the page
+  looked twice as bad as its own yardstick. The fading yardsticks now follow the real path (`fadingTaps`).
+- *It still takes one flow for a window.* Lines that slide along themselves (a mirror line turning about its
+  own pole) show the same picture at every pace, and the count reads them as standing: of the 4.2 to 4.6 a
+  true tent reads in the middle window, 3 to 4.5 is that floor, and the model's 2.1 to 2.4 is nearer what is
+  left to see. In the corner by the globe's rim the page reads 30.8 beside an even step's 31.5 and a real-path
+  tent's 28.5: nothing there is told apart. Not mended (`QUEUE.md`, item 19, with the way to do it).
+
+**The other views**, before (the frames at ×16: the page, an even step, a tent of two, no exposure; and the
+meter of that build), and now (the page's meter in a browser in real time; the frames were not read again: the
+tool was killed for want of memory three times that evening):
+
+| View | the page | even step | tent | none | the old meter | now, the page's meter |
+|---|---:|---:|---:|---:|---|---|
+| Clocks, `532`, globe | 11.6 | 11.1 | 2.1 | 111 | 0.36 "mild", nothing counted | two steps, 96 moments; 0.18 "mild", nothing counted |
+| Ripples, `532`, globe | 2.8 | 2.5 | 0.4 | 39 | 0.06 | 0.22 "mild", nothing counted (their shutter is still an even step) |
+| Pebbles, `532`, globe | 3.8 | 3.7 | 0.7 | 36 | | not looked at |
+| Commas, `532`, globe | 1.1 | 1.1 | 0.2 | 10 | | not looked at |
+| Voronoi, `237`, disc, 51 px | 7.4 | 11.8 | 2.0 | 125 | | two steps (it was a step and a half); 0.15 |
+| Clocks, `237`, disc | 10.7 | 17.8 | 3.2 | 183 | | not looked at |
+| Voronoi, `442`, plane, 15 px | 14.7 | 14.3 | 2.2 | 133 | 0.06 "none" | a step and a quarter; 0.06 "none" |
+
+Two things in that table are not mended. *The plane of `442`:* a lattice that moves near a period a frame reads
+14.7 jnd at 15 px a frame, as much as the globe at 49, and the model, which takes a picture of borders with no
+period, says 1.7: the meter still does not count it (`QUEUE.md`, item 18). *Late frames:* on the mini that
+evening (a load over 100) a frame that came more than 60 ms late was exposed as after a rest, with an even
+step, and was counted (in one look at the Clocks 18 to 20 frames in four seconds, in a later one none); that is
+the rule and the meter doing what they say, on a machine that is not his.
+
+**Under a hand** (`2∗2` on the globe, his note of 17:59; a pointer shaken to and fro across the picture at 45
+and at 100 px a frame, turning round every five to twelve frames, 150 frames each): with the meter's commit
+alone, on the globe's even step, 108 and 125 frames counted (0.42 and 0.45); with the new shutter 9 and 24,
+each of them the frame after a turn-round, where the step grows at once and the rule gives no soft end
+(never longer than the step before); between the turns the exposure is 1.9 to 2 steps and reads 0.19 to
+0.31. A real hand does not turn round in one frame; no real hand was tried.
+
+**The Jets, which the new meter counts, and rightly.** With the meter's commit the Jets and the Fluid at ×16
+read 0.54 and were counted on every frame, where the old meter had said 0.08. Their shutter is the fluid's own
+(`fluid-gl-render.js`, `fluid-sphere-gl.js`), it exposes an even step, and a print not measured counted as the
+Voronoi. It looked like a false alarm, and for the Fluid it was. Read on Sun 13 Dec 2026, on the globe of `532`
+at ×16 at the iPad's size, from an even step and a tent made of the tool's own sharp pictures (the tool cannot
+set the page's Jets beside its reference: its two passes step the fluid at different rates): **the Jets leave
+10.4 jnd with an even step, 2.0 with a tent of two, 104 with no exposure; the Fluid 4.7, 1.0 and 57.** The same
+reckoning window by window gives the Clocks 0.86 to 0.90 of the model's reading and the Pebbles 0.28, as set,
+the Jets 0.82 and the Fluid 0.37. So the Fluid at ×16 now reads 0.30, "mild", and is not counted; the Jets at
+×16 read 0.50 on the globe and on the disc of `237` and are counted on every frame (200 and 146 in four
+seconds), at ×8 0.29, "mild", at ×4 "none". The Jets' count is a true one: their bright streaks on a dark
+ground are nearly the Voronoi's borders to an exposure, and their shutter has not been given the soft end.
+That is the next piece of this request and is not built (`QUEUE.md`, item 17, first): the fluid's loop must
+hand its shutters the step in px and the step before, on three paths (the flow passes of the disc and the
+plane, the sphere's, the one-pass charts').
+
+**The trial settings** (the new build in a browser at the iPad's size): `mblur=1` at ×16 gives the even step
+and the count rises on every frame (0.49); `msoft=0` at ×4 gives two steps (0.06, "none"); `msoft=30,60` at
+×16 gives 1.62 steps (0.38). In a window the size of the laptop's that afternoon (26 px a frame at ×16): the
+even step 0.42 and counted (445 frames), the new build two steps, 0.07, "none".
+
+**His to decide** (`DESIGN_PRINCIPLES.md`). Where the soft end begins. At ×4 the even step leaves 4.0 jnd for
+an eye at rest and a tent would leave 0.8; the model has an eye follow a picture that slow three quarters of
+the time, and to an eye that follows a tent is a smear twice as long. The numbers cannot settle which he would
+rather see. `msoft=0` shows the tent at every pace, on any view.
+
+**Not built.** The soft end in the fluid's shutter (the Jets at ×16: above), in the Ripples' (2.8 jnd with
+their even step), in Unfold's and Zip's and in the Surface's. The lattice term (the plane of `442`, above). More moments for the
+sphere's flat views: at ×16 the stereographic view of `∗532` still reads 0.90, "severe", on every frame, as it
+did before (ten moments to a step of 50 px stand 5 px apart; the soft end lays the same ten to a step over a
+longer exposure and cannot close a comb).
+
+**The build that shipped** stands on main's release of that night, which gives the picture the whole window:
+at the iPad's size Play at ×16 steps 50.4 px a frame there (it was 48.7 in his pane of the afternoon). On it
+(Chromium on the mini, in real time): his view at ×16 two steps, 0.16, "mild", nothing counted; with `mblur=1`
+0.50 and counted on every frame (207 in four seconds); ×8 and ×4 "none"; the lower tier forced, two steps,
+0.16; the Clocks of `532` 0.19; the Jets 0.51 and counted, the Fluid 0.31; the disc of `237` two steps, 0.16;
+the plane of `442` 0.06; at the Pixel 10's size (24 px a frame) two steps, 0.06. And with the second quality
+held (`tier=1`): the disc of `237` at ×16 two passes of 14 and 11, two steps, 0.16, "mild", nothing counted,
+as at the full quality (`tier=0`: 24 and 21, 0.16), and with `mblur=1` 0.50 on every frame; at ×8 0.09; the
+half-plane of `3333` 0.06; the plane of `442` 0.09; the Clocks on the disc of `3333` 0.25 and its Scrolls 0.25
+(a frame that came late is counted, on the loaded mini); at the Pixel 10's size at the second quality and at
+the third, 0.14.
+
+**Joined with main's release of Sun 13 Dec** (`f5b7ce2`: Time + Color's key, the copies of a generator, the
+sliders; it changed the Clocks' view and the page, and the two joined with no conflict in the code). On the
+joined build: the whole browser suite, on the idle laptop, 2611 of 2636 checks in 202 sections, the 25 that fail
+each named in `test/check-baseline.json` and none new; the whole unit suite, 2620 of 2621 on the mini, one
+skipped; six views opened in Chromium on the mini with nothing logged (his view at ×16 two steps, 0.16, "mild",
+nothing counted; the disc of `237` at the second quality 0.16; the Clocks of `3333` at ×16 0.18; the Scrolls of
+`442` at ×8 0.08; the Jets of `532` at ×4 0.08; the plane of `∗442` at ×16 at the Pixel 10's size 0.03); and the
+contact sheet, 90 stills of nine views at his five screens in both themes, none off the side of its screen and
+nothing logged, three of them looked at (the Voronoi by day at the iPad's size, the Clocks by day at the
+laptop's and by night at the Pixel 10's).
+
+**In WebKit**, which his iPad draws with (this Mac's own, `tools/lib/webkit.mjs`, at the iPad's size and
+announcing itself as the iPad's Chrome; Sun 13 Dec 2026, on the build above). Eleven views at ×16 and ×8 drew
+and logged no error. The view fell to the lower tier (25 frames a second on the loaded mini), which is the tier
+his iPad is on half the time: his view at ×16 there 9 by 10 moments, two steps, 0.16, "mild", nothing counted;
+with `mblur=1` 0.49 and counted on every frame; ×8 "none"; with `tier=0` the upper tier's 66 moments to a step, two steps,
+0.16; the Clocks of `532` 0.15 to 0.19 and of `2∗2` 0.15 to 0.19 (two late frames counted); the Scrolls 0.21;
+the Ripples 0.23; the Jets 0.48 and counted; the stereographic view 0.90 on every frame (under "Not built")
+and the disc of `237` 0.47 to 0.50 on every frame, which was the pane's lower tier before it was mended: on
+the build that shipped, with the second quality held, the disc of `237` reads two steps, 0.16, nothing
+counted; the plane of `442` 0.09; the Clocks on the disc of `3333` 0.25; the Scrolls in the half-plane 0.08;
+the Pebbles in Klein's disc 0.08. (Left to itself that evening WebKit drew 25 frames a second and fewer on
+the mini, and a frame more than 60 ms after the one before is exposed as the first frame after a rest, an
+even step: those frames are counted, rightly, and are the mini's.) Two stills, of main's build before this change and of
+this one, show it: an even step draws each line as a band with two hard ends, and the new exposure fades them
+(the figure in section 11 of the report). A still taken after the page's own photograph (`orbiflow.shot()`)
+shows the globe sharp in WebKit, because the photograph draws the picture again without its exposure and
+WebKit goes on showing that: a still of a moving picture is taken first. And `node tools/webkit-sweep.mjs`,
+every print in every chart of seven surfaces under Play there: 167 pictures, all drawn, nothing logged.
+
+**Not tried.** No device of his: the iPad and the laptop were not reachable that evening (the Intel reaches the
+Pixel 9 alone). WebKit on the iPad's own chip and 120 Hz screen: the above is the mini's. The frames after the change
+at ×16 were read in windows by hand and not by the tool's whole table; the Clocks', the disc's and the plane's
+frames after the change were not read. A hand: the scripted shake above, and no replay of his own drags. The
+iPad's lower tier on the iPad (the Intel does not reach it): what its 19 lookups a pixel on the globe and 25 in
+the pane cost there, where the even step took 15 and 17 (`QUEUE.md`, item 17). A phone, beyond one
+look at the Pixel 10's size. Whether the count's 8 jnd is where he begins to see it.
+
+**Principles.** 0: the two lists above, and what of them was swept. 3: the exposure's rule gained its shape
+(fading at both ends from a step that an eye cannot follow), in four shutters; the fluid's, the Ripples',
+Unfold's and the Surface's are still an even step, and the Jets at ×16 are counted for it (`QUEUE.md`, item
+17). 4: the sizes are in screen pixels and
+scale with the picture. 5: the two sizes are one piece of state with one owner, and one address key. 10: the
+meter came first, with his case as its test, and is fitted to the frames; it is still a model, and no eye has
+been asked. 11: below.
+
+**Waiting for his look**, on the iPad in Chrome and on the laptop, where he saw it:
+
+- his view, as shipped (×16; the top line's ghost count should now read "mild" and count nothing while the
+  picture turns):
+  https://yaroslavvb.github.io/orbiflow/?coi=1#k=*532&print=chain&marks=0&v=-0.4290065_0.7234682_0.0108672_0.5407671&eye=-1.708_0.032_1_-0.41&rate=16&play=1
+- the same with the even step it had (`&mblur=1`; the count should now rise on every frame):
+  https://yaroslavvb.github.io/orbiflow/?coi=1#k=*532&print=chain&marks=0&v=-0.4290065_0.7234682_0.0108672_0.5407671&eye=-1.708_0.032_1_-0.41&rate=16&play=1&mblur=1
+- the same at ×4 with the tent the rule does not give it (`&msoft=0`), beside ×4 as shipped:
+  https://yaroslavvb.github.io/orbiflow/?coi=1#k=*532&print=chain&marks=0&v=-0.4290065_0.7234682_0.0108672_0.5407671&eye=-1.708_0.032_1_-0.41&rate=4&play=1&msoft=0
+- `2∗2` on the globe, under his finger: https://yaroslavvb.github.io/orbiflow/#k=2*2&print=chain&marks=0
+- the Clocks of `532` at ×16: https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&rate=16&play=1
+- the Jets of `532` at ×16, not mended: the count should now rise there, where it said "none":
+  https://yaroslavvb.github.io/orbiflow/#k=532&print=jets&marks=0&rate=16&play=1
