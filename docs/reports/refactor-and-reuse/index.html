@@ -28,6 +28,8 @@ pre{font-size:13px;white-space:pre-wrap;padding:14px;background:var(--tint);bord
 @media(max-width:800px){body{padding:0 24px 40px}.hero,.spread,.reuses{grid-template-columns:1fr;gap:22px}.hero{padding:30px 0 18px}h1{max-width:17ch}.flow{grid-template-columns:1fr 1fr}.figure{padding:20px}.parts{margin:12px 0}.mast{gap:0}.mast .note{font-size:13px}section{padding:28px 0}.stand{max-width:440px}nav{gap:0 18px}}
 @media(max-width:520px){body{padding:0 18px 32px;font-size:16px}.mast{min-height:58px}.mast .brand{gap:6px}.mast svg{width:21px}.mast .note,.mast{font-size:12px}.hero{gap:18px}h1{font-size:clamp(36px,10vw,46px)}h2{font-size:29px}h3{font-size:19px}.figure{padding:16px}.flow{grid-template-columns:1fr;gap:0;margin:16px 0}.flow>div{display:grid;grid-template-columns:85px 1fr;gap:8px;border-top:1px solid var(--line);padding:13px 0}.flow h3{font-size:17px;display:block;line-height:1.45;margin:0}.flow h3 span{display:none}.flow p,.brief,.reuses p{font-size:15px}.bench{font-size:14px}.bench th{font-size:10px;letter-spacing:0}.bench td,.bench th{padding:10px 4px}.legend{gap:7px 12px;font-size:13px}.stand div{font-size:13px;padding:10px}.stand b{font-size:19px}.line{gap:4px}.metric strong{font-size:17px}.metric{font-size:15px}nav{display:grid;grid-template-columns:1fr 1fr;font-size:14px;gap:0 10px}nav a{border-top:1px solid var(--line)}}
 @media print{body{padding:0;font-size:12pt}section,article,figure{break-inside:avoid}details>*{display:block}.select,nav{display:none}*{print-color-adjust:exact}}
+#earcut td:not(:first-child){white-space:nowrap}
+#earcut .stand div{display:flex;flex-direction:column;justify-content:space-between}
 </style>
 </head>
 <body>
@@ -62,9 +64,9 @@ pre{font-size:13px;white-space:pre-wrap;padding:14px;background:var(--tint);bord
 <p><strong>One place to begin.</strong> Four fluid files account for 60% of the device matches. The sphere solver combines touch, GPU class, coverage and explicit overrides to choose its cadence. Record the old and proposed outputs side by side, including forced values. Switch only after they agree. Keep deliberate differences between phone tests until the boundary cases are documented.</p>
 <p><strong>Measure simplification.</strong> Pick a rule such as tablet cadence. A reviewer should be able to change one decision and its tests, trace each consumer and see why a fallback happened. Moving conditions into one huge file could improve the count while leaving the work just as hard.</p>
 </details>
-<details><summary>What is already built and what is still on branches?</summary>
+<details><summary>What was on main at the time of the review?</summary>
 <ul><li><strong>Main · 791c7f8.</strong> The gate already verifies the served build and shares its verdict. The <a href="https://yaroslavvb.github.io/orbiflow/reports/skips-ghosts-refactors/">earlier review</a> proposes a frame plan. The <a href="https://github.com/yaroslavvb/orbiflow/tree/791c7f8/docs/reports/fixes-that-wait">78 deferred changes</a> are a separate performance backlog.</li>
-<li><strong>Local integration · 7c72383.</strong> Device detection, the source scanner and reference-frame comparisons exist here. I counted 678 matches outside the designated planning files, down by 28. The profile itself contains 117 matches. The scanner exempts it. This measures where code lives.</li>
+<li><strong>Integration · 7c72383.</strong> Device detection, the source scanner and reference-frame comparisons were staged here. They later <a href="https://github.com/yaroslavvb/orbiflow/commit/12a1897">reached main</a>. I counted 678 matches outside the designated planning files, down by 28. The profile itself contains 117 matches. The scanner exempts it. This measures where code lives.</li>
 <li><strong>Session evidence.</strong> The session reported identical pixels on 2,442 frames across 36 cases for an earlier integration comparison. That comparison was not rerun here. It cannot establish equal pacing, GPU cost or physical-device output.</li>
 <li><strong>Local WebGL recorder · 8c2544b.</strong> Its first test generator is the subject of the next experiment. The coverage gap concerns this snapshot alone.</li></ul>
 </details>
@@ -111,6 +113,7 @@ IF [motion] = "slider" THEN [view] NOT IN {"S-globe", "S-globe-332", "S-stereo",
 <section id="reuse" data-ss-id="reuse">
 <div class="kicker">03 &nbsp; What belongs in the app?</div>
 <h2>Keep the first library swaps off the frame path</h2>
+<p style="margin-bottom:20px"><a href="#earcut">Read the Earcut evaluation ↓</a></p>
 <div class="reuses">
 <article>
 <div class="action">Use in browser tests · MIT</div>
@@ -135,20 +138,56 @@ IF [motion] = "slider" THEN [view] NOT IN {"S-globe", "S-globe-332", "S-stereo",
 </details>
 </article>
 </div>
-<div style="margin-top:30px;border-top:1px solid var(--line);padding-top:22px">
-<div class="action">Pilot after the refactor · ISC</div>
-<h3 style="margin-top:8px">Earcut can pass every mesh test and still change the triangles</h3>
-<p>Orbiflow first splits an outline into triangles and then improves their shape. I substituted <a href="https://github.com/mapbox/earcut/tree/v3.2.4">Mapbox Earcut 3.2.4</a> in memory, leaving the cache and special strip meshes alone.</p>
+<div id="earcut" data-ss-id="earcut" style="margin-top:30px;border-top:1px solid var(--line);padding-top:22px;scroll-margin-top:8px">
+<div class="action">Follow-up trial · Mapbox Earcut 3.2.4 · ISC</div>
+<h3 style="margin-top:8px;font-size:clamp(24px,3vw,32px)">Keep Orbiflow’s triangulation for now</h3>
+<p><strong>Only the refinement step merits another look.</strong> Orbiflow cuts an outline into triangles, then improves their shape by flipping interior edges. Earcut’s <a href="https://github.com/mapbox/earcut/blob/v3.2.4/README.md#refinetriangles-vertices-dimensions--2">refine()</a> reduced total triangulation time when meshes were reused. Changing the first step also changed which parts of some outlines were covered.</p>
+<div class="stand"><div>Frame hashes matched<b>977 / 977</b></div><div>Outlines replayed<b>1,228</b></div><div>Cache hits<b>93%</b></div></div>
+<p><strong>Where the time goes.</strong> The table shows median time for a whole pass through the outline fixtures. In the app, Orbiflow usually reuses the finished mesh. Only the slider triggered new triangulation after settling in the desktop sample.</p>
+<table class="bench">
+<thead><tr><th>One sweep</th><th>Current</th><th>Refine only</th><th>Both stages</th></tr></thead>
+<tbody><tr><td>Node</td><td>35.0 ms</td><td>27.0 ms</td><td>13.8 ms</td></tr>
+<tr><td>WebKit</td><td>26 ms</td><td>22 ms</td><td>14 ms</td></tr>
+<tr><td>WebKit, cache cleared every call</td><td>128 ms</td><td>136 ms</td><td>70 ms</td></tr></tbody></table>
+<p class="brief">The WebKit gain averaged about 3 microseconds per outline with normal reuse. It disappeared when every call missed the cache. The trial gives no evidence of smoother playback.</p>
+<details open><summary>What changed in the geometry?</summary>
 <table class="bench"><thead><tr><th>Triangulation</th><th>Mesh tests</th><th>Changed<br>triangle sets</th><th>Changed<br>counts</th></tr></thead>
 <tbody><tr><td>Current code</td><td>5 / 5</td><td>Reference</td><td>Reference</td></tr>
-<tr><td>Earcut, no refinement</td><td>3 / 5</td><td>—</td><td>—</td></tr>
 <tr class="focus"><td>Replace refinement only</td><td>5 / 5</td><td>36</td><td>0</td></tr>
-<tr><td>Replace both stages</td><td>5 / 5</td><td>342</td><td>14</td></tr></tbody></table>
-<p><strong>Try refinement alone first.</strong> Across 1,228 calls it preserved triangle counts. A different diagonal can still affect how a curved projection looks. Compare projected edges, blending and motion before adopting either swap.</p>
-<details><summary>Why the strongest runtime candidate still needs a trial</summary>
-<p>Earcut grew out of Mapbox GL JS and is used by Three.js. Its <a href="https://github.com/mapbox/earcut/blob/v3.2.4/README.md">documented limits</a> include difficult self-intersections. Its newer refinement pass received a <a href="https://github.com/mapbox/earcut/releases/tag/v3.2.3">near-circular edge case fix</a>. Pin the version and keep a local fallback.</p>
-<p>Node import hooks substituted <code>earClip2D</code> and <code>evenTris</code> in memory. Interleave x and y in a Float64 array, then call <code>refine(indices, xy)</code> in place. Replay the non-ladder calls from <code>fill-mesh.test.js</code> in order, with a separate cache per variant. Sort the three vertex indices in each triangle and then sort the triples before comparison. This ignores winding and output order.</p>
-<p>The 14 count changes occurred on crossed Scrolls outlines in the order-six and order-eight cases. This shows a geometry difference. Its visibility is unresolved. With refinement removed, one curved Scrolls test reached 9.70 on a disc with radius 1. The existing mesh checks caught that larger failure.</p>
+<tr><td>Replace initial cut only</td><td>5 / 5</td><td>318</td><td>14</td></tr>
+<tr><td>Replace both stages</td><td>5 / 5</td><td>342</td><td>14</td></tr>
+<tr><td>Earcut, skip refinement</td><td>3 / 5</td><td>—</td><td>—</td></tr></tbody></table>
+<p><strong>Refinement alone</strong> preserved the boundaries and coverage in all 73,680 projected cases. A different diagonal often draws the same shape.</p>
+<p><strong>Changing the initial cut</strong> altered overlap on crossed Scrolls outlines. In a separate test at the default size for <code>*23(15)</code>, the biggest difference in covered area was 0.37% of one coarse outline. That is a geometry risk. The desktop trial showed no visible regression.</p>
+</details>
+<details><summary>What the desktop comparison actually exercised</summary>
+<p>On <a href="https://github.com/yaroslavvb/orbiflow/tree/3f82262">3f82262</a>, I built three instrumented copies of the app. The control, refinement-only and full replacement builds ran the same gestures on a stepped clock in Chromium at laptop size. Both candidates matched every captured canvas hash, colour grid and frame record. All 43 sampled PNGs per candidate matched byte for byte.</p>
+<ul>
+<li><strong>Six Pinwheels views</strong> on the plane, disc, half-plane and Riemann sphere exercised the shared mesh builder. The <code>3333</code> disc slider triggered 288 more calls after settling. Most calls reused existing triangles and still refined them.</li>
+<li><strong>Four spherical views</strong> covered Play, dragging and zoom. Pinwheels and Commas used the separate <a href="https://github.com/yaroslavvb/orbiflow/blob/3f82262/src/sphere-gl.js#L967-L1036">spherical triangulator</a>. It calls the initial cutter directly. Changing only refinement leaves that path alone.</li>
+<li><strong>Four Scrolls views</strong> used the 2D drawing path. The sole mesh call in each came from warm-up. Those images cannot settle the question of crossed outlines.</li></ul>
+<p>These were desktop comparisons at CSS pixel resolution. There was no physical iPad, phone or real-time frame-rate test. High host load limited extra runs. I stopped the full upper-half-plane suite during the baseline run. I reran its figure-specific check alongside eight related suites. All 73 selected checks passed on each of the three variants.</p>
+</details>
+<details><summary>How to reproduce the geometry checks</summary>
+<p>Substitute the exports in <a href="https://github.com/yaroslavvb/orbiflow/blob/3f82262/src/chain-gl-geom.js#L400-L515">chain-gl-geom.js</a> in memory, with a fresh module per variant. Preserve the four-entry cache, the ladder and strip paths and the original input order. Interleave x and y in a Float64 array. The library mutates the supplied triangle indices.</p>
+<pre>import { refine } from 'earcut'
+function evenTris(indices, x, y) {
+  const xy = new Float64Array(2 * x.length)
+  for (let i = 0; i &lt; x.length; i++) {
+    xy[2*i] = x[i]
+    xy[2*i + 1] = y[i]
+  }
+  refine(indices, xy)
+  return indices
+}</pre>
+<p>Replay the non-ladder shapes in <a href="https://github.com/yaroslavvb/orbiflow/blob/3f82262/test/fill-mesh.test.js#L162-L201">fill-mesh.test.js</a>. Sort indices within each triangle and then sort the triples to compare connectivity. Independently check winding, residual boundary edges and overlap after projection. Transform the Float32 mesh positions under 20 isometries in the disc, Klein and upper-half-plane charts.</p>
+<p><strong>Counterexample.</strong> Use <code>kaleido('scrolls', 15, 0.62)</code>, take the dark edges and build the coarse, unsmoothed hyperbolic mesh. For the original and new triangles, cancel opposite edges and compare the area covered by exactly one of the two meshes. The discrepancy affected half of the 30 copies. The coarse level is tiny on screen.</p>
+<p><strong>Sphere check.</strong> On a separate sample of 112 spherical outlines, swapping the initial cutter produced 97 tiny reversed triangles after subdivision and Float32 packing. The original produced none. The maximum coverage difference was about 0.00013% of an outline. This numerical finding alone does not establish a visible fault.</p>
+</details>
+<details><summary>Timing, package cost and a decision rule</summary>
+<p>Node 26.6 and desktop Playwright WebKit 26.5 timed the geometry only. The replay included coordinate packing, four warm-up passes and 15 measured passes in rotating order. The baseline reused a triangulation for 1,143 calls. With every call forced to miss, Node took 169.9 ms for the original and 173.4 ms for refinement alone. Shared machine load makes the absolute timings approximate.</p>
+<p>The minified app grew by about 0.4 KiB gzipped with refinement alone and 3 KiB with both stages, before the license notice. A shipped copy must keep <a href="https://github.com/mapbox/earcut/blob/v3.2.4/LICENSE">Mapbox’s ISC notice</a>. Pin <a href="https://github.com/mapbox/earcut/releases/tag/v3.2.4">3.2.4</a> for a comparison. The previous release fixed a <a href="https://github.com/mapbox/earcut/releases/tag/v3.2.3">near-circular edge case</a>.</p>
+<p>Revisit refinement if device traces show mesh rebuilding costs a meaningful part of a gesture. Require a repeatable reduction in slow frames on that device, equal projected coverage and a clean isolated build. Leave the initial cutter and spherical path alone.</p>
 </details>
 </div>
 </section>
@@ -159,7 +198,7 @@ IF [motion] = "slider" THEN [view] NOT IN {"S-globe", "S-globe-332", "S-stereo",
 <li><strong>Verify the test inventory first.</strong> Save the PICT schedule and add the independent coverage check. Keep specific threshold, fallback, context-loss and known failure cases alongside it.</li>
 <li><strong>Separate checks from the browser runner.</strong> Give each section a permanent ID and ownership tags. Extract one family at a time. Compare the selected cases and results with the original runner, keeping the full release gate.</li>
 <li><strong>Move one decision at a time.</strong> Build on the staged device profile. Start with the globe fallback, then tablet solver settings. Compare the old and proposed choices, actual draws, GL calls, reference frames and meter outputs. Keep changes to quality or timing in separate commits.</li>
-<li><strong>Remove duplicate math before replacing geometry.</strong> Run the precision checks, then try Earcut behind a reversible switch. Reject any unexplained image or motion difference. Compare on the affected hardware before claiming a speedup.</li>
+<li><strong>Remove duplicate math before replacing geometry.</strong> Run the precision checks, then revisit Earcut only if mesh building limits a measured gesture. Reject any unexplained image or motion difference. Compare on the affected hardware before claiming a speedup.</li>
 </ol>
 <details><summary>How to shorten the everyday test run</summary>
 <div class="stand"><div>Runner lines<b>29,354</b></div><div>Sections<b>220</b></div><div>Baseline cases<b>38</b></div></div>
@@ -168,7 +207,7 @@ IF [motion] = "slider" THEN [view] NOT IN {"S-globe", "S-globe-332", "S-stereo",
 <p><strong>Optional later trial.</strong> <a href="https://github.com/dubzzz/fast-check">fast-check</a> can shorten a failing random sequence to a small example. Try it alongside the seeded skip-account tests and save minimized counterexamples. Use <a href="https://fast-check.dev/docs/advanced/model-based-testing/">model commands</a> for gesture sequences. Pair coverage and sequence testing answer different questions.</p>
 </details>
 <details><summary>Source map and scope of this review</summary>
-<p>The review used the requested Claude Code session, the earlier reports and a fresh checkout of <code>791c7f8</code>. Local branches are snapshots taken during active work. The private Hub links to the session. This report changes no renderer, dependency or quality setting.</p>
+<p>The initial review used the requested Claude Code session, the earlier reports and a fresh checkout of <code>791c7f8</code>. The Earcut follow-up used <code>3f82262</code>. The triangulation files were unchanged through <code>85bd60c</code>. Local branches are snapshots taken during active work. The private Hub links to the session. This report changes no renderer, dependency or quality setting.</p>
 <div class="sources">
 <a href="https://github.com/yaroslavvb/orbiflow/blob/791c7f8d0cfa3f016e59a5502df372431f4eb4d3/src/page-loop.js#L597-L634">Frame choices</a><a href="https://github.com/yaroslavvb/orbiflow/blob/791c7f8d0cfa3f016e59a5502df372431f4eb4d3/src/disc.js#L572-L632">Globe fallback</a><a href="https://github.com/yaroslavvb/orbiflow/blob/791c7f8d0cfa3f016e59a5502df372431f4eb4d3/src/page-fidelity.js#L624-L655">Exposure</a><a href="https://github.com/yaroslavvb/orbiflow/blob/791c7f8d0cfa3f016e59a5502df372431f4eb4d3/src/governor.js#L58-L131">Device detection</a><a href="https://github.com/yaroslavvb/orbiflow/blob/791c7f8d0cfa3f016e59a5502df372431f4eb4d3/src/fluid-gl-step.js#L589-L625">Solver settings</a><a href="https://github.com/yaroslavvb/orbiflow/blob/791c7f8d0cfa3f016e59a5502df372431f4eb4d3/src/gpu-monitor.js#L138-L163">GPU counters</a><a href="https://github.com/yaroslavvb/orbiflow/blob/791c7f8d0cfa3f016e59a5502df372431f4eb4d3/src/fluid-sphere-gl.js#L303-L401">Texture layouts</a>
 <a href="https://github.com/yaroslavvb/orbiflow/blob/791c7f8d0cfa3f016e59a5502df372431f4eb4d3/src/chain-gl-geom.js#L400-L515">Mesh algorithms</a><a href="https://github.com/yaroslavvb/orbiflow/blob/791c7f8d0cfa3f016e59a5502df372431f4eb4d3/test/fill-mesh.test.js#L162-L217">Mesh sweep</a><a href="https://github.com/yaroslavvb/orbiflow/blob/791c7f8d0cfa3f016e59a5502df372431f4eb4d3/src/gl-math.js#L54-L73">Matrix product</a><a href="https://github.com/yaroslavvb/orbiflow/blob/791c7f8d0cfa3f016e59a5502df372431f4eb4d3/src/hyp.js#L30-L76">Hyperbolic transforms</a>
@@ -182,7 +221,7 @@ IF [motion] = "slider" THEN [view] NOT IN {"S-globe", "S-globe-332", "S-stereo",
 <li><strong>0 · Cover the class.</strong> Enumerated the legal pairs and swept the mesh fixtures.</li>
 <li><strong>2 · One hand.</strong> Gesture coverage checked as inputs only. No physical input test.</li>
 <li><strong>3 · One shutter.</strong> Traced exposure decisions. No new motion capture.</li>
-<li><strong>7 · Preserve the picture.</strong> Compared triangle sets. Projected pixels remain unverified.</li>
+<li><strong>7 · Preserve the picture.</strong> Checked projected coverage and desktop frame hashes. Physical displays remain unverified.</li>
 <li><strong>8 · Simple cases stay cheap.</strong> Checked allocation accounting only. No frame-time claim.</li>
 <li><strong>10 · Trust the meter.</strong> Verified texture accounting on synthetic resizes. Display agreement still needs a device.</li>
 <li><strong>11 · Verify where seen.</strong> No app fault is closed by this review.</li>

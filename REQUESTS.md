@@ -9867,3 +9867,20 @@ small texture limit; `lockDrsTier0` is set and never read.
 **Not tried.** Nothing ran on his iPads or phones, in WebKit or in Safari: golden frames are Chromium with a card that
 says a class's name, each class at the level it starts at. The whole ratchet was run on the M5 only. The reviews of
 the census and of golden frames (how many kinds of mistake each catches) were still running when this landed.
+
+## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
+
+> evaluate Mapbox Earcut
+
+**The class.** Can a maintained triangulator replace the initial cut, the refinement pass, or both, without
+changing the shapes or increasing the cost of ordinary use?
+
+**Built.** The [Earcut evaluation](docs/reports/refactor-and-reuse/index.html#earcut) extends the reuse review.
+Compared 3.2.4 with the two local routines at `3f82262`, in temporary builds. Both candidates matched the
+desktop samples. In a separate projection check, changing the initial cut changed coarse Scrolls coverage
+at `*23(15)`. Refinement alone preserved projected coverage, with a small benefit on the cached fixture stream.
+Keep the current code pending evidence that mesh rebuilding limits gestures. No dependency or app change.
+
+**Limits.** Timed isolated passes, not live playback. A busy host led me to stop the broad half-plane suite.
+Reran its figure-specific check and eight related suites. No physical devices, new telemetry, or full browser gate.
+The four Scrolls views used the 2D path, so their frame hashes cannot certify every crossed mesh.
