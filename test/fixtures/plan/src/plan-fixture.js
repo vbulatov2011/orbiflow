@@ -80,7 +80,7 @@ export const LEVERS = Object.freeze({
       tabletHeavyR: [false, true],
       deskHeavyR: [false, true],
     },
-    odd: 'in its last arm `!deskHeavyR` always holds: the arm before it has taken every frame whose deskHeavyR is true',
+    odd: 'the arm that gives 2 names three classes that the arm after it gives 2 as well: only the phone flag and the two heavy scenes decide there. And in the last arm `!deskHeavyR` always holds: the arm before it has taken every frame whose deskHeavyR is true',
   },
   gridDisplayFilter: {
     from: 'src/fluid-gl.js:846-849',
@@ -100,7 +100,7 @@ export const LEVERS = Object.freeze({
       shut: [true, false],
       wideTabletUhpShut: [false, true],
       activeMovingTouch: [false, true],
-      mAlphaR: [0, 0.14, 0.15, 0.16, 0.19, 0.20, 0.21, 0.42, 0.54, 0.55, 0.56, 0.69, 0.70, 0.71, 1],
+      mAlphaR: [0, 0.14, 0.145, 0.15, 0.16, 0.19, 0.195, 0.20, 0.21, 0.42, 0.54, 0.55, 0.56, 0.69, 0.70, 0.71, 1],
       tierR: [0, 1, 2, 3],
       wPx: [1340, 1350, 1360],
       hPx: [1000],

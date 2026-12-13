@@ -67,9 +67,11 @@
 //              'domain.kind'. The second view is 'devGl' and 'devGl.gpuClass'. An array is one name.
 //      edges   for each first name of `reads` (but devGl, which is tried under all six class names by itself): the
 //              values to try. For a number the text compares with: the number, one unit of its last written digit
-//              below, and one above (0.39, 0.40, 0.41: these are what tools/plan-mutate.mjs moves a number by);
-//              both booleans; each chart and kind the text names and one it does not; tiers 0 to 3; for a record,
-//              whole records that differ in the fields the text reads, and null where the text allows it.
+//              below, and one above (0.39, 0.40, 0.41: these are what tools/plan-mutate.mjs moves a number by), and
+//              where the two arms give the same value at the number itself (a ramp that begins there), a value
+//              between (0.395); both booleans; each chart and kind the text names and one it does not; tiers 0 to
+//              3; for a record, whole records that differ in the fields the text reads, and null where the text
+//              allows it.
 //      odd     the reader's words for a contradiction or a dead arm; '' where there is none
 //
 // 5. PROVE IT in test/plan-<lane>.test.js:
@@ -930,6 +932,33 @@ export function diffLever(before, after, { rows = DEVICE_ROWS, max = MAX_CELLS, 
 
 const RELATIONS = { '<': ['<=', '>'], '<=': ['<', '>='], '>': ['>=', '<'], '>=': ['>', '<='], '===': ['!=='], '!==': ['==='], '==': ['!='], '!=': ['=='] };
 
+/** Whether the `||` at `at` has no other `||`, `&&` or `??` beside it in its own bracket, up to a comma, a `;`, a `?`, a `:` or an assignment. */
+function aloneInItsGroup(code, at) {
+  const logic = (i) => (code[i] === '&' && code[i + 1] === '&') || (code[i] === '|' && code[i + 1] === '|') || (code[i] === '?' && code[i + 1] === '?');
+  const ends = (i) => {
+    const c = code[i];
+    if (c === ',' || c === ';' || c === ':') return true;
+    if (c === '?') return code[i + 1] !== '?' && code[i - 1] !== '?' && code[i + 1] !== '.';
+    if (c === '=') return !'=!<>'.includes(code[i - 1]) && code[i + 1] !== '=' && code[i - 1] !== undefined;
+    return false;
+  };
+  let depth = 0;
+  for (let i = at + 2; i < code.length; i++) {
+    const c = code[i];
+    if (OPEN.includes(c)) depth++;
+    else if (CLOSE.includes(c)) { if (depth === 0) break; depth--; }
+    else if (depth === 0) { if (logic(i)) return false; if (ends(i)) break; }
+  }
+  depth = 0;
+  for (let i = at - 1; i >= 0; i--) {
+    const c = code[i];
+    if (CLOSE.includes(c)) depth++;
+    else if (OPEN.includes(c)) { if (depth === 0) break; depth--; }
+    else if (depth === 0) { if (i > 0 && logic(i - 1)) return false; if (ends(i)) break; }
+  }
+  return true;
+}
+
 /** A number's text moved by one unit of its last written digit, up and down: ['0.41', '0.39'] of '0.40'. */
 export function movedNumbers(lit) {
   const m = /^(\d*)(?:\.(\d*))?(?:([eE][+-]?\d+))?$/.exec(lit);
@@ -972,10 +1001,11 @@ export function spoilingsOf(text) {
     if (!RELATIONS[m[0]]) continue;
     for (const to of RELATIONS[m[0]]) add('comparison', m.index, m.index + m[0].length, to, `${m[0]} -> ${to}`);
   }
-  // && and ||, and ?? (an assignment that ends in = is none)
+  // && and ||, and ?? (an assignment that ends in = is none). `||` becomes `??` too where it stands alone in its
+  // group: beside another `||` or `&&` that does not parse.
   for (const m of code.matchAll(/&&=?|\|\|=?|\?\?=?/g)) {
     if (m[0].endsWith('=')) continue;
-    const others = m[0] === '&&' ? ['||'] : (m[0] === '||' ? ['&&', '??'] : ['||']);
+    const others = m[0] === '&&' ? ['||'] : (m[0] === '||' ? (aloneInItsGroup(code, m.index) ? ['&&', '??'] : ['&&']) : ['||']);
     for (const to of others) add('logic', m.index, m.index + 2, to, `${m[0]} -> ${to}`);
   }
   // a `!` that is no part of != or !==
