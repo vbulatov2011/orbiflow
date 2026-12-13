@@ -117,7 +117,7 @@ export const gridOfText = (text) => { const raw = Buffer.from(text, 'base64'); r
 
 /**
  * The surfaces a sample is made on, one of each kind. This list is the tool's own: the page has no "one of each kind".
- * What each offers (its prints, its charts, whether it has a slider) is asked of the page (planOf in the page).
+ * What each offers (its prints, its charts, whether a cut of it has sliders) is asked of the page (G.plan, below).
  */
 export const SURFACES = Object.freeze([
   { role: 'hyperbolic', sig: '3333' },
@@ -149,7 +149,9 @@ const playOf = (rate) => () => [...still('settle', SETTLE, false), ...still('res
  *   play      Play at four times the page's pace for 60 frames (play1: at the page's own; play16: at sixteen times)
  *   zoom      a pinch in by 3 % a frame for 36 frames, to 2.9, and out again: through a change of painter where a
  *             view has one (zoom8: in to 8 in 70 frames, and 20 frames at rest there)
- *   slider    the first slider of the cards moved by one of its steps a frame for six frames, held, let go, at rest
+ *   slider    a cut is made round the surface's first two features (the page then has a card with a Length and a
+ *             Twist); once that has come to rest, the first slider is moved by one of its steps a frame for six
+ *             frames, held, let go, and left to rest
  */
 export const MOTIONS = Object.freeze({
   rest: () => [...still('load', 20), ...still('settle', SETTLE - 20, false), ...still('rest', 20)],
@@ -160,7 +162,7 @@ export const MOTIONS = Object.freeze({
   play16: playOf(16),
   zoom: () => [...still('settle', SETTLE, false), ...still('rest', 4), ...pinches('zoom-in', 36, 0.03), ...pinches('zoom-out', 36, -0.03), ...still('rest', 14)],
   zoom8: () => [...still('settle', SETTLE, false), ...still('rest', 4), ...pinches('zoom-in', 70, +(Math.log(8) / 70).toFixed(6)), ...still('rest', 20)],
-  slider: () => [...still('settle', SETTLE, false), ...still('rest', 6), ...Array.from({ length: 6 }, (_, i) => ({ ph: 'slide', rec: true, a: ['slider', i + 1] })), ...still('held', 12), { ph: 'let-go', rec: true, a: ['slider-end'] }, ...still('rest', 24)],
+  slider: () => [{ ph: 'settle', rec: false, a: ['cut'] }, ...still('settle', SETTLE - 1, false), ...still('rest', 6), ...Array.from({ length: 6 }, (_, i) => ({ ph: 'slide', rec: true, a: ['slider', i + 1] })), ...still('held', 12), { ph: 'let-go', rec: true, a: ['slider-end'] }, ...still('rest', 24)],
 });
 /** The five motions of the sample, in the order its rotation takes them. */
 export const SAMPLE_MOTIONS = Object.freeze(['rest', 'drag', 'play', 'zoom', 'slider']);
@@ -191,9 +193,9 @@ export function cellOf(id) {
 }
 const withId = (c) => ({ ...c, id: cellId(c), hash: hashOf(c) });
 
-/** The address a cell opens: its surface, its chart and its print where it names them, and the scissors on for a slider. */
-export function hashOf({ sig, chart = 'any', print = 'any', motion }) {
-  return [`k=${sig}`, ...(chart !== 'any' ? [`chart=${chart}`] : []), ...(print !== 'any' ? [`print=${print}`] : []), ...(motion === 'slider' ? ['dec=1'] : [])].join('&');
+/** The address a cell opens: its surface, and its chart and its print where it names them. */
+export function hashOf({ sig, chart = 'any', print = 'any' }) {
+  return [`k=${sig}`, ...(chart !== 'any' ? [`chart=${chart}`] : []), ...(print !== 'any' ? [`print=${print}`] : [])].join('&');
 }
 
 /**
@@ -226,7 +228,7 @@ const unique = (cells) => { const seen = new Set(); return cells.filter((c) => !
  * frieze, a rosette and a surface with a cusp, in prints they offer; and his views. About 36 cells.
  *
  * `plan`: what the page said, { prints: [the listed prints], surfaces: [{ role, sig, chart: the one it opens in,
- * charts: [its views, in the page's order], offers: [the prints its list shows], sliders: how many it has }] }.
+ * charts: [its views, in the page's order], offers: [the prints its list shows], sliders: how many a cut of it has }] }.
  */
 export function sampleOf(plan) {
   const at = (role) => plan.surfaces.find((s) => s.role === role), cells = [];
@@ -587,6 +589,8 @@ export function goldenPage(eye, { gw, gh, q, touch = false, real = 'each' }) {
   const sliders = () => [...document.querySelectorAll('#cards .card input[type=range]')].filter((e) => !e.disabled);
   const said = [];
   const ACTS = {
+    // (the scissors: the surface's first two features are chosen and cut round, as two taps and the Cut key do)
+    cut: () => { const o = fn(); try { o.choose({ f: 0 }); o.choose({ f: 1 }); o.cut(); } catch (e) { said.push(`no cut: ${String((e && e.message) || e).slice(0, 80)}`); } },
     down: (x, y) => hand('pointerdown', x, y, 1),
     move: (x, y) => hand('pointermove', x, y, 1),
     up: (x, y) => hand('pointerup', x, y, 0),
@@ -642,7 +646,7 @@ export function goldenPage(eye, { gw, gh, q, touch = false, real = 'each' }) {
 
   /**
    * What the page offers on the surface it shows: the prints it lists and those the list shows here, its views in the
-   * order the page steps through them, and how many sliders its cards have once the scissors are on.
+   * order the page steps through them, and how many sliders its cards have once a cut is made (the `cut` of the hand).
    */
   G.plan = async () => {
     const S = window.__step, o = fn();
@@ -652,7 +656,7 @@ export function goldenPage(eye, { gw, gh, q, touch = false, real = 'each' }) {
     for (let i = 0; i < 8; i++) { o.nextView(); await frames(2); const c = o.state().chart; if (charts.includes(c)) break; charts.push(c); }
     o.setChart(st.chart); await frames(2);
     const offers = [...document.querySelectorAll('.print-opt')].filter((b) => !b.hidden).map((b) => b.dataset.print);
-    o.setDecompose(true); await frames(20);
+    ACTS.cut(); await frames(90);
     return { sig: st.sig, kind: st.kind, chart: st.chart, print: st.print, prints: st.listed || [], charts, offers, sliders: sliders().length };
   };
 }

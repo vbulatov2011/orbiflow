@@ -134,7 +134,8 @@ test('a motion is its frames: which are kept, what the hand does, and where', ()
   near(z.reduce((t, v) => t + v, 0), 0, 1e-9, 'in and out'); near(Math.exp(z.slice(0, 36).reduce((t, v) => t + v, 0)), 2.945, 0.001, 'how far in');
   near(Math.exp(acts('zoom8', 'pinch').reduce((t, s) => t + s.a[1], 0)), 8, 0.001, 'to 8');
   // a slider: six steps, one a frame, then let go
-  assert.deepEqual(framesOf('slider').filter((s) => s.a).map((s) => s.a), [...[1, 2, 3, 4, 5, 6].map((k) => ['slider', k]), ['slider-end']]);
+  assert.deepEqual(framesOf('slider').filter((s) => s.a).map((s) => s.a), [['cut'], ...[1, 2, 3, 4, 5, 6].map((k) => ['slider', k]), ['slider-end']]);
+  assert.deepEqual(framesOf('slider')[0], { ph: 'settle', rec: false, a: ['cut'] });
   // every motion's frames are fresh ones (a still asked of one cell is not asked of the next), and each keeps some
   for (const m of Object.keys(MOTIONS)) { assert.notEqual(framesOf(m)[0], framesOf(m)[0]); assert.ok(kept(m).length >= 40, m); assert.ok(framesOf(m).every((s) => typeof s.ph === 'string' && s.ph)); }
   assert.throws(() => framesOf('wobble'), /no such motion: wobble/);
@@ -148,7 +149,7 @@ test('a cell has a name a shell takes, which says its address', () => {
   assert.equal(cellId(c), c.id);
   assert.equal(hashOf({ sig: 'x', motion: 'rest' }), 'k=x');
   assert.equal(cellOf('x-any-any-rest').hash, 'k=x');
-  assert.equal(hashOf({ sig: '3333', chart: 'uhp', print: 'scrolls', motion: 'slider' }), 'k=3333&chart=uhp&print=scrolls&dec=1');
+  assert.equal(hashOf({ sig: '3333', chart: 'uhp', print: 'scrolls', motion: 'slider' }), 'k=3333&chart=uhp&print=scrolls');
   assert.throws(() => cellOf('3333-disc-chain'), /no such cell/);
   assert.throws(() => cellOf('3333-disc-chain-wobble'), /no such motion in 3333-disc-chain-wobble: wobble/);
   assert.throws(() => cellOf('33*3-disc-chain-rest'), /no such cell/);
