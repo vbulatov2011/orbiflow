@@ -260,6 +260,7 @@ export function installPageApi(deps) {
         sel: getSel().map(keyOf),
         moving: getPhases().length > 0 || !!getGlide() || !!playCtrl.getPlay() || disc.moving() || (isShown3() && stage.wheeling()),
         address: fullAddress(),
+        printPaused: playCtrl.isPrintPaused(),
         gliding: getGlide() ? getGlide().id : null,
         pane: paneBridge.on,
         chainGL: disc.chainGL(),

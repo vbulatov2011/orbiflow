@@ -4529,3 +4529,144 @@ away from it.
 
 
 **Design request.** Reserved for a designer. The brief covers choosing a color and tools and drawing on the pattern on iPad, phone and MacBook.
+
+## Sat 12 Dec 2026, typed, two requests on the Hub
+
+> Take two of the available requests under https://spacesheep.dev/@yaroslavvb/orbiflow-hub#requests , claim it and, if necessary and start working on it.
+
+Claimed **n-1212-162545** (Space, discussion #13, including the follow-up at 17:24)
+and **n-1212-163354** (Scrolls, #14) on the [Hub](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#requests).
+Both were open and unclaimed.
+
+### Sat 12 Dec 2026, 16:25, spoken · n-1212-162545
+
+> Feedback to Orbiflow. Space, pressing space on my, on an iPad should stop the animation. Should stop the... Yeah,
+> should be equivalent to pressing pause.
+
+**Telemetry**, 16:21 to 16:29 (33 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22222222222222222` · clocks · uhp, zoom 1,
+  picture 1872x1728; 4 episodes, 120 skips, 13 pops, ghost 0.9, soft; play-gen, play, drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22222222222` · clocks · uhp, zoom 1,
+  picture 1872x1728; 1 episode, 1 skip, 0 pops, soft; play
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `222222` · clocks · uhp, zoom 1, picture
+  1872x1728; 1 episode, 5 skips, 0 pops, soft; play
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · clocks · globe, zoom 1, picture
+  1872x1728; 1 episode, 2 skips, 0 pops; play
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `*222` · clocks · globe, zoom 1, picture
+  1872x1728; 1 episode, 1 skip, 0 pops; play
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `*222` · chain · globe, zoom 1, picture
+  1872x1728; 2 episodes, 3 skips, 0 pops; print-menu, play
+- and 7 more views
+- nearest to the note: episode 13185 on iPad · Chrome 159 · GPU, ended 16:25:47, `22222222222222222` · clocks · uhp,
+  49 skips and 0 pops in 911 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=22222222222222222&p=f0-f1-c1.c1-f2-c2.f3-f4-c3.c2-c3-c4.f5-f6-c5.c5-f7-c6.f8-f9-c7.c7-f10-c8.c6-c8-c9.f11-f12-c10.c10-f13-c11.f14-f15-c12.c12-f16-c13.c11-c13-c14.c4-c9-c14&c=3.42749_0_0/5.32696_0_0/3.42749_0_0/7.15_0_0/3.42749_0_0/5.32696_0_0/3.42749_0_0/5.32696_0_0/7.63296_0_0/3.42749_0_0/5.32696_0_0/3.42749_0_0/5.32696_0_0/7.63296_0_0&chart=uhp&print=clocks&v=8_-2.8922207339_2.1541620864_-2.0140354082&eye=-0.443_0.316_1_0.468&play=1
+  . Replay: `node tools/repro-episode.mjs 13185`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797121305000&bucketTo=1797121785000&compact=1&limit=200`
+
+### Sat 12 Dec 2026, 17:24, spoken
+
+> Feedback for Orbiflow. in the case when we have animations. yeah, feedback for Orbiflow. If, the space button,
+> [i-if|If|in if] I'm having animations, and I'm, if I'm rotating, space pauses it, and when it's already paused,
+> space pauses the animations. And then I can press play to start playing. So basically, space is there to pause
+> things, and the play button can, can restart both the play and, the animation playing. And, if I pause the
+> animations, I press play, it will start motion and animations, and pressing pause will just pause the rotation but
+> keep the animations. This is feedback for Orbiflow.
+
+**Telemetry**, 17:20 to 17:28 (35 episodes):
+
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `532` · waves · globe, zoom 1, picture
+  1544x1425 and 1235x1140; 14 episodes, 59 skips, 0 pops, ghost 0.9; ambient, play, drag, unfold, zip
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `*432` · waves · globe, zoom 1, picture
+  1544x1425; 1 episode, 16 skips, 0 pops; drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `×` · waves · globe, zoom 1, picture
+  1544x1425 and 1872x1728; 5 episodes, 8 skips, 0 pops, ghost 1.02; print-menu, zip, surface-turn, drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `×` · chain · globe, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `×` · scrolls · globe, zoom 1, picture
+  1872x1728; 3 episodes, 13 skips, 1 pop; drag, info
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `5•` · waves · plane, zoom 1, picture
+  1872x1728; 2 episodes, 1 skip, 1 pop, ghost 0.9; info, unfold-scrub
+- and 7 more views
+- nearest to the note: episode 13387 on iPad · Chrome 159 · GPU, ended 17:24:39, `532` · waves · globe, 14 skips and
+  0 pops in 712 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=532&print=waves&marks=0&v=0.8205174_-0.5676219_-0.0673223_0.0049221&eye=-0.536_-0.163_1_1.069
+  . Replay: `node tools/repro-episode.mjs 13387`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797124843000&bucketTo=1797125323000&compact=1&limit=200`
+
+**The class for Space.** Keyboard control of Pattern Play across prints, including the animations
+of Clocks, Ripples, Jets and Fluid when the view stands still. Check the two presses separately,
+a held key, Play, Pause, editing and keyboard focus, and reopening a link.
+
+**Built.** One Space stops movement. A separate Space holds the print at the frame
+on screen. Play resumes both. The Pause button still stops only the movement.
+The shortcut leaves editing, menus, dialogs and other controls alone. A saved
+paused view keeps the phase of Clocks and Ripples. Jets and Fluid reopen paused
+with fresh ink. A link cannot store the simulated dye field.
+
+**Checked.** Before the change, 19 of 23 browser assertions failed. All 23 now pass,
+including 14 prints, key repeat and both recorded views. Local WebKit passed the
+12 animation cases across iPad Chrome, Safari and frame sizes. Holding a key,
+opening the print picker by keyboard, switching prints, and following paused links
+were also tried. The hardware keyboard and physical iPad were not tried.
+
+**Waiting for his look** on iPad Chrome, [Clocks during Play](https://yaroslavvb.github.io/orbiflow/#k=22222222222222222&p=f0-f1-c1.c1-f2-c2.f3-f4-c3.c2-c3-c4.f5-f6-c5.c5-f7-c6.f8-f9-c7.c7-f10-c8.c6-c8-c9.f11-f12-c10.c10-f13-c11.f14-f15-c12.c12-f16-c13.c11-c13-c14.c4-c9-c14&c=3.42749_0_0/5.32696_0_0/3.42749_0_0/7.15_0_0/3.42749_0_0/5.32696_0_0/3.42749_0_0/5.32696_0_0/7.63296_0_0/3.42749_0_0/5.32696_0_0/3.42749_0_0/5.32696_0_0/7.63296_0_0&chart=uhp&print=clocks&v=8_-2.8922207339_2.1541620864_-2.0140354082&eye=-0.443_0.316_1_0.468&play=1) and
+[Ripples on 532](https://yaroslavvb.github.io/orbiflow/#k=532&print=waves&marks=0&v=0.8205174_-0.5676219_-0.0673223_0.0049221&eye=-0.536_-0.163_1_1.069). Press Space twice, then Play.
+
+### Sat 12 Dec 2026, 16:33, spoken · n-1212-163354
+
+> Feedback for Orbi Flow. [clock's|∅|Clocks] layout is really good, except it's animated. I think maybe the scrolls,
+> should be using the same layout, for instance, for the [twen-|22 OrbiFold. Also,|22 orbifold] I like the, the
+> animated clocks position of scrolls, so they're much larger. So just make the scrolls follow the clocks layout
+> everywhere.
+
+**Telemetry**, 16:29 to 16:37 (22 episodes):
+
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · clocks · globe, zoom 1, picture
+  1872x1728; 6 episodes, 0 skips, 0 pops, ghost 1.45; print-menu, drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · scrolls · globe, zoom 1, picture
+  1872x1728; 8 episodes, 44 skips, 4 pops; catalog, drag, print-menu
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · drops · globe, zoom 1, picture
+  1872x1728; 2 episodes, 5 skips, 0 pops; print-menu, drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `2` · clocks · uhp, zoom 1, picture
+  1872x1728; 3 episodes, 0 skips, 0 pops; tab, view
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `2` · scrolls · uhp, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; catalog
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `2•` · scrolls · plane, zoom 1, picture
+  1872x1728; 2 episodes, 16 skips, 3 pops; drag
+- nearest to the note: episode 13196 on iPad · Chrome 159 · GPU, ended 16:33:50, `22` · clocks · globe, 0 skips and
+  0 pops in 27 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=22&print=clocks&v=-0.1983554_0.1370977_-0.0997313_0.9653564&eye=-0.443_0.316_1_0.468
+  . Replay: `node tools/repro-episode.mjs 13196`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797121794000&bucketTo=1797122274000&compact=1&limit=200`
+
+**The class for Scrolls.** The two prints on every geometry and chart, including both spherical
+chart families, flat wallpapers, friezes, rosettes, cusps, funnels and handles. Compare the
+positions and sizes on the screen and the actual ink with Clocks at full fill. Check that
+Scrolls stays still, that Clocks keeps its time offsets and that rosettes too large for
+the fluid engine still have Scrolls. Include both themes, his iPad and the phone widths.
+
+**Built.** Scrolls uses the same places, sizes and shared shutter as Clocks at full
+fill. It has no running fill animation or time assignment. Clocks retains its
+own assignment when the print changes. The layout also follows a changed camera
+on the upper half-plane, Riemann sphere and logarithmic polar chart. A Cut keeps
+the picture in place by carrying the coordinate frame into the new decomposition.
+A link records that frame. For 2222, the frame uses the surface's own translations
+so rounding a length cannot swap the two axes.
+
+**Checked.** The geometry sweep covers 153 catalog entries and 198 rosettes.
+Chromium compared the places and the ink against full Clocks in 25 views at each
+of two sizes. It found no idle drift. Cut and Join preserve the tip and centre
+on the 106 cuts the solver accepted on seven surfaces. The existing solver refused
+four stretched cuts on twelve cones (separate request n-1212-175402). The eight
+Cut and reopen checks on 2345 and 2222 in both themes differed by less than 0.007%
+of pixels on reopening. Inspected the recorded 22 view and all 162 stills in
+both themes at the nine window and frame sizes. These were local browsers.
+The rendering and speed on the physical iPad have not been checked.
+
+**Waiting for his look** on iPad Chrome, [Scrolls on 22](https://yaroslavvb.github.io/orbiflow/#k=22&print=scrolls&v=-0.1983554_0.1370977_-0.0997313_0.9653564&eye=-0.443_0.316_1_0.468).
+Switch to Clocks, then back. The figures should stay in the same places and stay full.

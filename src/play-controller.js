@@ -359,6 +359,7 @@ function cloneCachedPlayLine(c) {
 export function createPlayController(deps) {
   let play = null;
   let playPausedForBad = false;
+  let printPaused = false;
   let lastPlayHeading = null;
   let lastStoppedLine = null;
   const playViewKey = (m) => {
@@ -1101,6 +1102,29 @@ export function createPlayController(deps) {
     }
   }
 
+  const canPlay = m => !!m && m.kind !== 'B' && !deps.isStill() && !deps.isDecomposing() && deps.isShown2();
+
+  function setPrintPaused(on, time) {
+    if (printPaused === !!on && (!on || time === undefined)) return;
+    printPaused = !!on;
+    deps.onPrintPause?.(printPaused, time);
+  }
+
+  // Sat 12 Dec, 16:25 and 17:24. Space stops the ride first, like Pause.
+  // Once at rest it can hold the animation too. Only Play starts them again.
+  function pausePattern() {
+    if (!canPlay(deps.getModel())) return;
+    if (play) {
+      if (play.kind === 'go') goOn(false);
+      else stopPlay();
+      return;
+    }
+    if (printPaused || !deps.isAnimatedPrint?.()) return;
+    setPrintPaused(true);
+    deps.address();
+    deps.getSkipLog()?.recordEvent?.('print-pause', { to: 'on' });
+  }
+
   function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = 0) {
     if (!on) {
       playPausedForBad = false;
@@ -1112,8 +1136,9 @@ export function createPlayController(deps) {
       return false;
     }
     const m = deps.getModel();
-    if (deps.isStill() || deps.isDecomposing() || !m || m.kind === 'B' || !deps.isShown2()) return false;
+    if (!canPlay(m)) return false;
     playPausedForBad = false;
+    setPrintPaused(false);
     stopPlay();
     deps.clearGlide();
     deps.unslide();
@@ -1410,6 +1435,7 @@ export function createPlayController(deps) {
 
   return {
     getPlay: () => play,
+    pausePattern, setPrintPaused, isPrintPaused: () => printPaused,
     clearPlay: () => { play = null; lastStoppedLine = null; },
     isPausedForBad: () => playPausedForBad,
     setPausedForBad: (v) => { playPausedForBad = !!v; },
