@@ -229,17 +229,20 @@ resting eye sees of the page and of the motion; `REQUESTS.md`, the entry of Fri 
   exposure of three steps above 100 px, where a tent of two still reads 3 jnd by the model; and his word on
   where it should begin (`DESIGN_PRINCIPLES.md`, "His to decide": `msoft=0` in the address shows the tent at
   every pace).
-- **Four shutters still expose an even step, and the Jets' is the first to mend:** the fluid's (the Jets and
-  the Fluid, `fluid-gl-render.js`, `fluid-sphere-gl.js`), the Ripples' (`waves-gl.js`), Unfold's and Zip's, and
-  the Surface's. The soft end is in the pane, on the globe, in the sphere's flat views and in the Clocks' own
-  shutter on the sphere. By the frames, Play at ×16 on the globe of `532` at the iPad's size (Sun 13 Dec 2026,
-  an even step and a tent made of the tool's sharp pictures): **the Jets leave 10.4 jnd with an even step and
-  2.0 with a tent of two** (no exposure 104), which is over the 8 where the top line counts, so since that day
-  the Jets at ×16 are counted on the iPad on every frame, and rightly; the Fluid 4.7 and 1.0; the Ripples 2.8
-  and 0.4. Unfold's has not been read. Wanted: the fluid's shutters (the flow passes of the disc and the plane,
-  the sphere's, the one-pass charts') take the soft end by the rule of `src/exposure.js`; the fluid's loop must
-  hand down the step in px and the step before. The globe's one direct pass for a turn of a few pixels has none
-  and needs none.
+- **Three shutters still expose an even step:** the Ripples' (`waves-gl.js`), Unfold's and Zip's, and the
+  Surface's. The soft end is in the pane, on the globe, in the sphere's flat views, in the Clocks' own shutter on
+  the sphere and, since Sun 13 Dec 2026, in the fluid's (`REQUESTS.md`, his note of 08:16 that day). By the frames,
+  Play at ×16 on the globe of `532` at the iPad's size (an even step and a tent made of the tool's sharp pictures):
+  the Ripples 2.8 jnd with an even step and 0.4 with a tent, under the 8 where the top line counts. Unfold's has
+  not been read. **The Surface's is the next to mend:** on his phone the same morning the turning Surface of
+  `2222222222222` with the Scrolls read 1.08 in every episode, at 24 to 32 px a frame: `blur3.js` has one jittered
+  pass of few moments there, so it is the comb that is seen, before the hard ends.
+- **The one-pass charts of the fluid are the dear ones, and Riemann's sphere has too few moments on a phone.** It
+  folds every moment at every pixel: on the Pixel 9, 28 moments take 12.9 ms a frame (the projective disc 13.4),
+  where the globe's two passes take 3.8 for 80. At 50 px a frame its moments stand 3.6 px apart and leave 7.4 jnd,
+  where the true exposure leaves 2.7. A turn of Riemann's sphere is the globe's turn: wanted, the globe's way, a
+  sheet of the sphere that holds the light of the first pass's moments (`fluid-sphere-gl.js`, `TENT_PASS1_FS`), for
+  the drag and Play that turn it, with the one pass kept for a motion of the plane under it.
 - **The lower tiers' soft end has not been timed on a device.** Since Sun 13 Dec 2026 a lower quality takes
   the full quality's soft end in the fewest moments that carry it, in the pane (`resolveBlurPlan` in
   `chain-gl-geom.js`: at his iPad's ×16 two passes of 14 and 11, 25 lookups a pixel where the even step took
@@ -285,9 +288,9 @@ done:
   0.25 was set from two windows, and the same reckoning over them gives 0.29 to 0.33.
 - **The comb's own weight is still the old formula's** (moments further apart than a pixel), and it still
   gives an Unfold frame exposed over 16 moments 1.67 "severe" where the frame reads 0.36.
-- **A shutter's word is taken on trust.** The ripples', the fluid's, Unfold's and the Surface's shutters do not
-  say their length (an even step is assumed, which is what they are); nothing checks a shutter's word against
-  its frames (item 16 would).
+- **A shutter's word is taken on trust.** The ripples', Unfold's and the Surface's shutters do not say their
+  length (an even step is assumed, which is what they are; the fluid's has said its own since Sun 13 Dec 2026);
+  nothing checks a shutter's word against its frames (item 16 would).
 - **A motion's first frame is not counted:** under a drag of 20 px a frame its steps, added up, came 10.6 px
   short of the picture's way at 60 Hz.
 - **No eye has been asked.** The 8 jnd where the count begins is set by two reports of one note (13.0 on the

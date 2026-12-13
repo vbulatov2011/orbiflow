@@ -17,6 +17,7 @@ import { buildSampleCrispGLSL, buildDyeAnchorBlock } from '../src/fluid-zoom-cor
 import { createFluidGL } from '../src/fluid-gl.js';
 import { HYP_ZOOM_INK_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
 import { buildFluidDomain, picToDomMatrix, starterSplats } from '../src/fluid-domain.js';
+import { JET_LOOKS } from '../src/jets.js';
 import { setFlags, resetFlags } from '../src/flags.js';
 import { fullAddress, lookOf } from '../src/page-address.js';
 import { makeModel, parseSignature, piecesOf, cutsOf } from '../src/model.js';
@@ -29,7 +30,7 @@ test('one scale runs on a gentler pull to the parent\'s ink, the parent\'s ink r
   assert.ok(Object.isFrozen(ONE_SCALE));
   // (the eddies' windows pull at 0.85 a second on a flat and a hyperbolic surface, 2.6 on a sphere)
   assert.ok(ONE_SCALE.anchorRate > 0 && ONE_SCALE.anchorRate < 0.85, `a pull, and a gentler one: ${ONE_SCALE.anchorRate}`);
-  // (some pull is needed: the seep that fills bare ground is laid in the parent alone, and reaches a window only so)
+  // (some pull is needed: what the parent alone is given reaches a window only so)
   assert.ok(1 / ONE_SCALE.anchorRate <= 5, 'what the parent alone is given reaches the window within five seconds');
   assert.equal(ONE_SCALE.parentCrisp, 0, 'no sharpening of the parent\'s ink: its ripple is what a smooth flow draws into stripes');
   assert.ok(ONE_SCALE.velBox > 0 && ONE_SCALE.velBox <= 1.5, 'the flow as the mean over about one parent cell');
@@ -46,6 +47,22 @@ test('the three windows take all their one-scale numbers from fluid-quality.js',
     assert.match(src, /uniform float uAnchorRate;/, `${f}: the pull is a number handed to the shader, not written in it`);
     assert.doesNotMatch(src, /max\((0\.85|2\.6) \* uDt, uDyeLock\)/, `${f}: no pull written into a shader`);
   }
+});
+
+// The dim floor under the Jets (seepCap: bare ground soaks up thin ink) was laid in the base picture alone, and reached a window by
+// the pull, which at one scale is as weak as the fading: the ground of a window stood at half the base's. At zoom 2 the picture
+// was 11 to 14 % darker at rest than in a drag, which takes the window off (Sun 13 Dec 2026).
+test('the ground of a window has the dim floor the base picture has', () => {
+  const look = JET_LOOKS.glow, dt = 1 / 60, rate = 1 - (1 - look.seep) ** (dt * 60), cap = look.seepCap;
+  const settle = (soaks, pull) => { let a = 0; for (let i = 0; i < 600; i++) { a *= look.dyeFade; a += (cap - a) * pull * dt; if (soaks && cap - a > 0) a += Math.min(cap - a, rate * cap); } return a / cap; };
+  assert.ok(settle(false, ONE_SCALE.anchorRate) < 0.6, `by the pull alone: ${settle(false, ONE_SCALE.anchorRate).toFixed(2)} of it`);
+  assert.ok(settle(true, ONE_SCALE.anchorRate) > 0.98 && settle(true, 0) > 0.98, 'the window soaks by itself: all of it, with the pull or without');
+  const glsl = buildDyeAnchorBlock({ guardAndSample: 'vec4 parentCol = texture(uParentDye, uv);', postMask: 'cur *= mask;' });
+  assert.match(glsl, /float bare = uSeepCap - cur\.a;/);
+  assert.match(glsl, /min\(bare, uSeepRate \* parentCol\.a\) \* vec4\(parentCol\.rgb \/ parentCol\.a, 1\.0\)/, 'the rule of the base\'s own seep, with the base\'s ink');
+  assert.ok(glsl.indexOf('uSeepCap') < glsl.indexOf('cur *= mask;'), 'and a rim that has no ink soaks up none');
+  for (const f of ['src/fluid-zoom-gl.js', 'src/fluid-hyp-zoom-gl.js', 'src/fluid-sphere-zoom-gl.js']) assert.match(read(f), /seepRate: st\.seepRate, seepCap: st\.seepCap/, `${f}: hands it on`);
+  assert.match(read('src/fluid-gl.js'), /z\.setTuning\(\{[^}]*seep: seepRate, seepCap,/, 'a window made later is told too');
 });
 
 test('the page has no Multiscale box: the Jets are at one scale, and the fluid can still be told otherwise through the API', () => {

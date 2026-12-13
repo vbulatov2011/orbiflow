@@ -1073,11 +1073,15 @@ void main() {
   o = uApplyRim > 0.5 ? vec4(outCol.rgb * rimCov, outCol.a * rimCov) : outCol;
 }`;
 
+// (uShaped and uTapW: the fluid's last pass weighs its moments by the exposure's shape, fluid-gl-render.js. The pane
+//  makes its soft end out of two even passes and sets neither: alike.)
 export const FLOW_PLANE_FAST_FS = `${FLOW_COMMON_HEAD}uniform vec4 uRect;
 uniform vec4 uLatE;
 uniform vec4 uLatInv;
 uniform int uPureTrans;
 uniform vec4 uJitStep;
+uniform float uTapW[${FLOW_MAX_TAPS}];
+uniform float uShaped;
 out vec4 o;
 ${SRGB_LINEAR_GLSL}
 vec2 wrapPos(vec2 pos, float mode) {
@@ -1114,8 +1118,9 @@ void main() {
       : (uRect.xy + vec2(m.x * w.x - m.y * w.y + m.z, m.y * w.x + m.x * w.y + m.w) * uRect.z);
     if (pos.x < 1.0 || pos.x > uCssSize.x - 1.0 || pos.y < 1.0 || pos.y > uCssSize.y - 1.0) pos = wrapPos(pos, mode);
     if (mode > 0.5 || (pos.x >= 0.0 && pos.x <= uCssSize.x && pos.y >= 0.0 && pos.y <= uCssSize.y)) {
-      acc += sampleLin(clamp(pos * invCss, vec2(0.0), vec2(1.0)));
-      wSum += 1.0;
+      float light = uShaped > 0.5 ? uTapW[j] : 1.0;
+      acc += light * sampleLin(clamp(pos * invCss, vec2(0.0), vec2(1.0)));
+      wSum += light;
     }
   }
   o = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));

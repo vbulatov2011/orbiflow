@@ -1,8 +1,9 @@
 // exposure.js: how long a moving frame is exposed. One rule for every shutter of the page. Its second part, the
 // soft end, is in the flat pane (chain-gl-geom.js, resolveBlurPlan), the globe's two passes and the one pass of
-// the flat sphere charts (sphere-gl.js), and the Clocks' own shutter on the sphere (clocks-shutter-gl.js). The
-// Ripples' shutter, the fluid's, the solid of Unfold and Zip and the Surface's own pane still keep the plain box
-// at every speed (QUEUE.md, item 17).
+// the flat sphere charts (sphere-gl.js), the Clocks' own shutter on the sphere (clocks-shutter-gl.js) and, since
+// Sun 13 Dec 2026, the fluid's in every chart (fluid-gl-render.js softEndOf, fluid-sphere-gl.js). The Ripples'
+// shutter, the solid of Unfold and Zip and the Surface's own pane still keep the plain box at every speed
+// (QUEUE.md, item 17).
 //
 // A frame shows the way the picture came since the frame before: behind the picture and never ahead of it, along
 // the path it really took, at evenly spaced moments, averaged as light (DESIGN_PRINCIPLES.md, principle 3). That
@@ -113,3 +114,39 @@ export function softEnd(stepPx, shutter = 2, prevStepPx = Infinity, spanPx = SOF
 
 /** The whole length of the exposure, in steps: 1 for the box, up to 2. */
 export const exposureSteps = (stepPx, shutter = 2, prevStepPx = Infinity, spanPx = SOFT_SPAN_PX) => 1 + softEnd(stepPx, shutter, prevStepPx, spanPx);
+
+/**
+ * The light of the whole exposure that falls between this frame's pose and `x` steps back, 0 to 1, for a soft end of
+ * `soft` steps: it rises over the soft end from this pose, holds to the pose a step ago, and falls over as much again
+ * beyond it (a tent of two steps at soft = 1).
+ */
+export function exposureShare(x, soft = 0) {
+  const e = soft > 0 ? Math.min(1, soft) : 0;
+  if (!(x > 0)) return 0;
+  if (x >= 1 + e) return 1;
+  if (x < e) return x * x / (2 * e);
+  if (x <= 1) return x - 0.5 * e;
+  const r = 1 + e - x;
+  return 1 - r * r / (2 * e);
+}
+
+/**
+ * What each of `n` moments weighs that stand at the middles of n equal parts of the whole exposure, 1 + soft steps
+ * long: the shape's own share of its part, so the parts are a staircase under it. They add up to `sum`. `out` (an
+ * array of at least n) is written over and given back.
+ *
+ * For a shutter that fills the parts with an earlier pass, so that only the last one, with few moments, needs weights.
+ * An even `n` keeps the exposure's own zeros at a whole soft end: the parts of one step are then a whole number, and
+ * every copy a step apart goes out, as under the even step. (By ghost-model.js, a step of 70 CSS px on a phone, in
+ * jnd: an even step 14.6, the tent itself 2.5; of the tent in 4, 5, 6, 7 and 8 parts: 3.3, 6.6, 2.2, 3.9 and 2.2.)
+ */
+export function exposureWeights(n, soft = 0, sum = 1, out = new Float32Array(n)) {
+  const part = (1 + (soft > 0 ? Math.min(1, soft) : 0)) / n;
+  let done = 0;
+  for (let j = 0; j < n; j++) {
+    const upTo = j + 1 < n ? exposureShare((j + 1) * part, soft) : 1;
+    out[j] = sum * (upTo - done);
+    done = upTo;
+  }
+  return out;
+}

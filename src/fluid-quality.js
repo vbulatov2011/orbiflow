@@ -11,6 +11,7 @@ import {
   euclidScaleAt,
 } from './euclid-chart.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc } from './hyp.js';
+import { TAP_PITCH_PX } from './chain-gl-geom.js';
 
 /** Half-width threshold in Poincare disc units above which a hyperbolic domain counts as wide. */
 export const WIDE_PIECE = 0.85;
@@ -37,6 +38,27 @@ const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 export function movingScale(smear, least) {
   const t = Math.max(0, Math.min(1, (smear - 2) / 8));
   return 1 - (1 - least) * t * t * (3 - 2 * t);
+}
+
+/**
+ * The moments of the fluid's shutter for an exposure with a soft end (exposure.js), in passes over the sharp picture:
+ * `n2` in the pass that paints the screen, weighed by the exposure's shape (exposureWeights), and `n1` and `n0` in the
+ * passes before it, each of which fills the gaps of the next evenly. `n1` and `n2` come in as the even step's;
+ * `reachPx` is the picture's way over the whole exposure, its soft end too, in CSS px. The n0 * n1 * n2 moments stand
+ * no further than TAP_PITCH_PX apart.
+ *
+ * `few`: a phone, and a tablet under a finger, where a read of the whole screen counts. Six moments in the last pass
+ * are enough: a step of 37 px on his phone leaves 1.5 jnd in six and 1.6 in eight, where the even step leaves 10.6
+ * (ghost-model.js). They cost two reads a pixel more than the even step's four. The passes before, at two thirds of
+ * the size, have as few as fill the gaps: one up to five moments, two of about the square root each from there on.
+ */
+export function softFlowPlan({ n1, n2 }, reachPx, few = false) {
+  const last = few ? 6 : Math.max(6, n2 + (n2 & 1));
+  const fill = Math.max(1, Math.ceil(reachPx / (last * TAP_PITCH_PX) - 1e-9));
+  if (few ? fill <= 5 : fill <= n1) return { n0: 1, n1: few ? Math.max(2, fill) : n1, n2: last };
+  // (20 moments at most in either: a way of 3200 px in the fewest, the edge of the half-plane in a fast drag)
+  const mid = Math.min(20, few ? Math.ceil(Math.sqrt(fill)) : Math.max(n1, Math.ceil(fill / 20)));
+  return { n0: Math.min(20, Math.ceil(fill / mid)), n1: mid, n2: last };
 }
 
 function isEuclid3ViewChart(chart) {

@@ -9393,3 +9393,102 @@ change of any frame is the first thing r3 has to show.
 **Not tried.** Physical iPad Chrome / WebKit (verified in Playwright Chromium at `ipad-chrome` and `pixel-10` dimensions and 60 fps timing, plus `node tools/contact-sheet.mjs`).
 
 **Waiting for his look** on iPad Chrome: [`∗532`, Clocks, Globe, Play, Marks on](https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&v=0.0010762_-0.948915_-0.1691789_0.2663413&eye=0.911_-0.206_1_0.686&play=1).
+
+## Sun 13 Dec 2026, 08:16, spoken at the phone · n-1213-081618 · The Jets leave ghosts under a finger
+
+> Feedback for [Orbiflow.|OrbitFlow:|Orbi Flow,] I just loaded it on my phone and I can see ghosting, and it's also
+> reported in the telemetry
+
+**Telemetry**, 08:12 to 08:20 (18 episodes):
+
+- his words name the phone: its views come first
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `98330b1` (Orbiflow), on GitHub Pages: `3333` ·
+  jets · disc, zoom 1, picture 775x775; 14 episodes, 199 skips, 4 pops, ghost 0.54, blurry; print-menu, ambient,
+  drag, tc, tab-return
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `98330b1` (Orbiflow), on GitHub Pages: `3333` ·
+  chain · disc, zoom 1, picture 843x843; 2 episodes, 1 skip, 0 pops; print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `98330b1` (Orbiflow), on GitHub Pages: `3333` ·
+  scrolls · disc, zoom 1, picture 843x843 and 775x775; 2 episodes, 26 skips, 5 pops, ghost 0.45; drag, tc
+- nearest to the note: episode 13981 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 08:16:19,
+  `3333` · jets · disc, 9 skips and 2 pops in 602 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-2.2595508004_0.2787987828_-2.7422180392
+  . Replay: `node tools/repro-episode.mjs 13981`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797178338000&bucketTo=1797178818000&compact=1&limit=200`
+
+**The class.** A moving picture of the fluid: the Jets and the Fluid, on every chart of the three geometries, at the sizes
+of his phone, his iPad and his laptop, dark and light, from a slow drag to a fling.
+
+**Reproduced.** The page was right. His phone had sent 14 strokes over the Jets of `3333`, each graded 0.52 to 0.54, and the
+page counts a ghost from 0.40. The frames themselves, drawn at his phone's size and read by the model of the eye
+(`src/ghost-model.js`, where the count begins at 8), leave 7.5 at 14 CSS px a frame, 9.5 at 30 and 13.4 at 50.
+
+**Why.** A moving frame shows what goes by while its shutter is open. The fluid's shutter opened and shut at once, so each jet
+became a band with two hard ends, and the eye takes the ends for a second jet. The other prints have had a soft end in fast
+strokes since 12 Dec. The fluid's shutters had been left out (`QUEUE.md`, item 17).
+
+**Built.**
+
+- **A soft end in all of the fluid's shutters**, by the one rule of `src/exposure.js`. A slow drag is exposed over one step of
+  the picture, as before. From 6 px a frame on his phone (12 on the laptop) the exposure grows longer and fades in and out, up
+  to two steps from 12 px on (24 on the laptop).
+- **The smear is a mean of light everywhere.** On the globe, Riemann's sphere, the projective disc and the log-polar strip a
+  phone averaged the ink instead, and in the light theme every screen did. A moving picture came out darker than what went by:
+  the globe at 50 px a frame by 13 levels of 255, now by less than one.
+- **Two faults at rest, found on the way.** On the sphere in the stereographic view, and zoomed in on any of its charts, twelve
+  copies of a jet were lit and the others dim, because the fine window laid over the picture drew each jet at twelve places only.
+  And in a zoomed view the ground stood 11 to 14 % darker at rest than in a drag, and jumped when the hand came down. The window
+  now brings each of its places home to the cell first, and soaks up ink as the picture under it does: the ground is within 10 %.
+
+**What is left**, by the frames (dark, his phone's size; 8 is where the count begins):
+
+| Chart | CSS px a frame | before | now |
+|---|---|---|---|
+| Disc, `3333` | 14, 30, 50, 90 | 7.5, 9.5, 13.4, 12.2 | 1.4, 3.0, 5.6, 5.8 |
+| Klein's disc | 14, 50 | 2.4, 4.1 | 0.7, 1.3 |
+| Half-plane | 14, 50 | 4.3, 13.8 | 0.8, 6.9 |
+| Plane, `2222` | 14, 50 | 7.4, 12.6 | 1.6, 1.6 |
+| Frieze, `22∞` | 14, 50 | 12.8, 21.5 | 1.8, 2.4 |
+| Riemann's sphere, `2222` | 14, 50 | 12.3, 17.2 | 1.8, 3.5 |
+
+In the fastest strokes some is left, because two steps are the longest exposure the rule allows.
+
+**What it costs.** Milliseconds of a moving frame on the Pixel 9, at 14 and 50 px a frame, before → now: the disc 4.8 and 5.1 →
+5.3 and 5.7, the half-plane 5.9 and 7.4 → 6.9 and 7.0, the plane 5.3 and 5.7 → 5.5 and 5.6, the globe 3.7 and 3.2 → 3.7 and 3.8,
+**Riemann's sphere 7.5 and 10.7 → 10.2 and 12.9**, the projective disc at 14 and 40 px 10.2 and 12.0 → 11.2 and 13.4. A picture has
+16.7. In quick strokes of adb's finger on it (about 16 px a frame, eight seconds, four rounds by turns), Android's
+own record has as many late pictures on the disc as before, 10 and 10, and **more on Riemann's sphere: 10 before, 18 now**.
+
+**Checked.** Without a screen, every plan of the fluid's shutters at his three sizes (`test/fluid-soft-end.test.js`). In Chromium
+on the mini, a new section of `tools/check.mjs`, at the sizes of the Pixel 10, the iPad and the laptop: the exposure is as long as
+the rule asks on every chart; a moving picture is within 1.8 % of white of the mean of 72 sharp ones; each copy of a jet on the
+sphere has 95 to 110 % of the light of the middle one, where it was 38 to 119 %; four strokes over his view, 8 to 40 px a frame,
+count no ghost and no pop. The section passed six times in a row. In the run before those, one row found its sharp pictures bare; it
+did not come back in thirteen fresh browsers, and why it happened is not known. The bench names such a row now. In the mini's own
+WebKit, at the iPad's size, the disc, the globe and the plane are within 2.3 levels of 255 of the true mean.
+
+The whole unit suite on the branch: 2777 of 2780 pass, one is skipped, and two failed that are `main`'s own since `b20385d`
+(`test/served-build.test.js`); they pass with the branch's last commit. **The whole browser check and the contact sheet have not
+run on it.**
+
+**Not tried.** His Pixel 10, where he saw it; the iPads; Safari itself.
+
+**Found, not built** (`QUEUE.md`, item 17).
+
+- The Surface's own shutter is still an even one. On his phone that morning the turning Surface of `2222222222222` was counted
+  at 1.08 in every episode.
+- Riemann's sphere and the projective disc fold each of their 28 moments at every pixel, which is why they are dear on a phone.
+  The globe's way, in two passes, would give them more moments for a third of the time.
+- On a phone the other prints on the globe stop at 56 moments, so their soft end is cut short from about 38 px a frame on.
+- The glow over the jets weakens in motion. Another session has that mend in hand (his note of Sat 12 Dec, 19:49).
+
+**Not released.** He ended the session at 12:26, because another one is refactoring the page. The change is on the branch
+`claude/phone-notes`, laid on `main` at `9757236`. Left to do before it goes out:
+
+- the whole browser check (`node tools/ratchet.mjs --jobs 4`) and the contact sheet;
+- fewer late pictures on Riemann's sphere on a phone. Begun and not finished: the moments of the one-pass charts stand 1.35 px apart
+  (`cTaps` in `src/fluid-gl-render.js`), and on a phone they could stand about 2 px apart, which brings their number back to what it
+  was. Where they already stand 2.3 px apart, at 32 px a frame, the frames leave 2.4 where the true exposure leaves 2.2;
+- his look, on the Pixel 10: a slow drag and a fast one over
+  [the view he spoke of](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-2.2595508004_0.2787987828_-2.7422180392).
+  The ghosts in the top line should stay at 0.
