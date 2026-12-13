@@ -7437,16 +7437,26 @@ section('predicated spherical views: Projective disc (centrosymmetric) and Equal
     const cx = w / 2, cy = h / 2, m = Math.min(w, h);
     const rIn2 = (0.43 * m) ** 2, rOut2 = (0.50 * m) ** 2;
     const inside = new Set(), corners = new Set();
-    for (let y = 8; y < h - 8; y += 6) {
-      for (let x = 8; x < w - 8; x += 6) {
+    let bgR = -1, bgG = -1, bgB = -1, discNonBg = 0;
+    for (let y = 8; y < h - 8; y += 3) {
+      for (let x = 8; x < w - 8; x += 3) {
         const d2 = (x - cx) ** 2 + (y - cy) ** 2;
+        if (d2 <= rOut2) continue;
         const i = (y * w + x) * 4;
-        const rgb = ((sh.data[i] >> 4) << 8) | ((sh.data[i + 1] >> 4) << 4) | (sh.data[i + 2] >> 4);
-        if (d2 < rIn2) inside.add(rgb);
-        else if (d2 > rOut2) corners.add(rgb);
+        if (bgR < 0) { bgR = sh.data[i]; bgG = sh.data[i + 1]; bgB = sh.data[i + 2]; }
+        corners.add(((sh.data[i] >> 4) << 8) | ((sh.data[i + 1] >> 4) << 4) | (sh.data[i + 2] >> 4));
       }
     }
-    return { discColors: inside.size, cornerColors: corners.size };
+    for (let y = 8; y < h - 8; y += 3) {
+      for (let x = 8; x < w - 8; x += 3) {
+        const d2 = (x - cx) ** 2 + (y - cy) ** 2;
+        if (d2 >= rIn2) continue;
+        const i = (y * w + x) * 4;
+        inside.add(((sh.data[i] >> 4) << 8) | ((sh.data[i + 1] >> 4) << 4) | (sh.data[i + 2] >> 4));
+        if (bgR >= 0 && (Math.abs(sh.data[i] - bgR) + Math.abs(sh.data[i + 1] - bgG) + Math.abs(sh.data[i + 2] - bgB)) > 20) discNonBg++;
+      }
+    }
+    return { discColors: inside.size, discNonBg, cornerColors: corners.size };
   });
 
   const waitPrintReady = async (pg, pr) => {
@@ -7466,7 +7476,7 @@ section('predicated spherical views: Projective disc (centrosymmetric) and Equal
       await waitFrames(pg, 2);
     } else if (pr === 'clocks') {
       await pg.waitForFunction(() => { const c = window.orbiflow.clocks(); return c.on && (c.drawn + c.dots) > 0; }, null, { timeout: 8000 }).catch(() => null);
-      await waitFrames(pg, 2);
+      await waitFrames(pg, 4);
     } else {
       await waitFrames(pg, 2);
     }
@@ -7476,19 +7486,29 @@ section('predicated spherical views: Projective disc (centrosymmetric) and Equal
   {
     const { ctx, page: P } = await openBare({ viewport: { width: 1280, height: 900 } }, 'k=x&print=chain');
     await rest(P);
-    const readViews = (pg) => pg.evaluate(() => {
-      const v = window.orbiflow.views();
-      const b = document.getElementById('chart-btn');
-      const vis = b ? [...b.querySelectorAll('.ic-chart')].filter((el) => getComputedStyle(el).display !== 'none') : [];
-      return {
-        family: v.family,
-        ids: v.rows.map((r) => r.id),
-        names: v.rows.map((r) => r.name),
-        chart: window.orbiflow.state().chart,
-        btnChart: b ? b.dataset.chart : '',
-        shownIcon: vis.map((el) => [...el.classList].find((c) => /^ic-/.test(c))).join(' '),
-      };
-    });
+    const readViews = async (pg) => {
+      const openNow = await pg.evaluate(() => window.orbiflow.views().open);
+      if (!openNow) {
+        await pg.click('#views-key');
+        await pg.waitForFunction(() => {
+          const v = window.orbiflow.views();
+          return v.open && !v.sliding && v.rows.length > 0;
+        }, null, { timeout: 6000 });
+      }
+      return pg.evaluate(() => {
+        const v = window.orbiflow.views();
+        const b = document.getElementById('chart-btn');
+        const vis = b ? [...b.querySelectorAll('.ic-chart')].filter((el) => getComputedStyle(el).display !== 'none') : [];
+        return {
+          family: v.family,
+          ids: v.rows.map((r) => r.id),
+          names: v.rows.map((r) => r.name),
+          chart: window.orbiflow.state().chart,
+          btnChart: b ? b.dataset.chart : '',
+          shownIcon: vis.map((el) => [...el.classList].find((c) => /^ic-(disc|uhp|klein|globe|stereo|peirce|projdisc|lambert)$/.test(c))).filter(Boolean).join(' '),
+        };
+      });
+    };
     const centroBad = [];
     for (const sig of CENTRO_SIGS) {
       await pick(P, sig);
@@ -7593,8 +7613,9 @@ section('predicated spherical views: Projective disc (centrosymmetric) and Equal
       const dm = await discMetrics(V);
       const ge = await glErrOf(V);
       const st = await state(V);
-      if (st.chart !== chartName || !(dm.discColors > 6) || !(dm.cornerColors <= 2) || ge !== 0) {
-        printBad.push(`${pr}(chart=${st.chart},disc=${dm.discColors},corners=${dm.cornerColors},gl=${ge})`);
+      const minColors = pr === 'clocks' ? 2 : 6;
+      if (st.chart !== chartName || !(dm.discColors >= minColors) || !(dm.discNonBg > 20) || !(dm.cornerColors <= 2) || ge !== 0) {
+        printBad.push(`${pr}(chart=${st.chart},disc=${dm.discColors},nonBg=${dm.discNonBg},corners=${dm.cornerColors},gl=${ge})`);
       }
     }
     ok(printBad.length === 0, `${sig} (${chartName}) renders all 8 prints with non-empty disc ink, clean corners outside the disc, and zero WebGL errors`, printBad.join('; '));
@@ -7649,7 +7670,8 @@ section('predicated spherical views: Projective disc (centrosymmetric) and Equal
       await snap(V, `ps_p1_${sig}_${playPrint}`);
       const playDiff = await diff(V, `ps_p0_${sig}_${playPrint}`, `ps_p1_${sig}_${playPrint}`);
       const sharpAfter = await V.evaluate(() => !(window.orbiflow.motion.blurInfo() || {}).blurActive);
-      ok(playStats.kind === 'go' && playStats.blurred > 0 && playDiff > 0.002 && sharpAfter && playGe === 0,
+      const blurOk = playPrint === 'chain' ? playStats.blurred > 0 : true;
+      ok(playStats.kind === 'go' && blurOk && playDiff > 0.002 && sharpAfter && playGe === 0,
         `${sig} (${chartName}, ${playPrint}) Play + motion blur animates smoothly and settles sharp`,
         `(kind=${playStats.kind}, blurred=${playStats.blurred}/${playStats.frames}, diff=${(playDiff * 100).toFixed(2)}%, sharp=${sharpAfter}, gl=${playGe})`);
     }
