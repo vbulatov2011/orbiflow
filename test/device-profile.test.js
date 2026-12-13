@@ -21,18 +21,27 @@
 // stood on the far side of them. The matrix was widened for it the same day: browsers whose name holds "iPad" in
 // capitals, inside a longer word, at the head of one and at the end of one, and a Mac's name in capitals; screens of
 // no size, and with one side of none; names of cards on both sides of every alternative (MORE_NAMES, each with the
-// rule it falls under said by hand); browsers that are less than a browser in six ways more; and where both throw,
-// the same words. Then 56 copies spoiled in those ways were run through: 55 fail, and the one that passes changes
+// rule it falls under said by hand); seventeen browsers more that are less than a browser; and where both throw, the
+// same words. Then 56 copies spoiled in those ways were run through: 55 fail, and the one that passes changes
 // nothing (the integrated card's rule without "UHD", which its "HD" matches anyway).
+//
+// Step 0 of the levers' wave added the views the engines hold (deviceView, withClass), the eighteen rows a plan is
+// proven over (DEVICE_ROWS) and the detectors' three partings as pairs of views (section 10 below). What a row says
+// can be is shown by asking the classifier, over every name of this file. 51 copies spoiled in that part were run
+// through this file too: 50 fail, and the one that passes changes nothing while every class starts at its floor (a
+// row's floor taken from where its class starts).
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { inspect } from 'node:util';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 import {
   detectDevice, detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, POWERVR_D_RE,
   deviceProfile, DEVICE_PREDICATES, GPU_CLASSES, FORM_FACTORS,
+  deviceView, withClass, DEVICE_ROWS, DETECTORS_PART, UNKNOWN_CLASS, ROW_MAX_TEXTURE_SIZE,
 } from '../src/device-profile.js';
 import * as governorModule from '../src/governor.js';
 import * as programsModule from '../src/fluid-gl-programs.js';
@@ -937,4 +946,209 @@ test('the table at the head of the module names the forms the record carries, an
   assert.ok(counts.length >= 8 && total > 0, `${counts.length} rows with places, a total of ${total}`);
   assert.equal(counts.reduce((a, b) => a + b, 0), total, `the rows say ${counts.join(' + ')}`);
   assert.match(head, new RegExp(`\\b${total} places in \\d+ modules`), 'the total the text gives is the table\'s');
+});
+
+// ---- 10. the views the engines hold, and the rows a plan is proven over -------------------------------------------------
+
+const PAIRS = [[false, false], [false, true], [true, false], [true, true]];        // (phone, touch): every pair a view can be made of
+const FACTOR_BY_HAND = { 'false,false': 'desktop', 'false,true': 'tablet', 'true,false': 'phone', 'true,true': 'phone' };
+const NAMES_OF_VIEWS = [...GPU_CLASSES, UNKNOWN_CLASS, '', 'x', 'Desktop_High', ' desktop_high'];
+const VIEW_SHAPE = ['isPhone', 'isTouch', 'gpuClass', 'formFactor', ...Object.keys(DEVICE_PREDICATES)];
+// Every name of a card this file has, for asking the classifier what it can give.
+const EVERY_NAME = [...new Set([...RENDERERS.map((r) => r.name), ...MORE_NAMES.map((m) => m[0]), 'AMD Radeon Pro 5500M', 'NVIDIA GeForce RTX 4090', 'WebKit WebGL'])];
+
+test('deviceView: one frozen view for each two flags and a name, the flags as booleans and the name as it is given', () => {
+  const all = new Set();
+  let n = 0;
+  for (const [isPhone, isTouch] of PAIRS) for (const name of [...NAMES_OF_VIEWS, undefined, null, 0, 42]) {
+    const v = deviceView({ isPhone, isTouch }, name), what = `${isPhone ? 'phone' : 'no phone'}, ${isTouch ? 'touch' : 'no touch'}, ${inspect(name)}`;
+    assert.deepEqual(Object.keys(v), VIEW_SHAPE, what);
+    assert.ok(Object.isFrozen(v), what);
+    assert.throws(() => { v.gpuClass = 'desktop_high'; }, TypeError, what);
+    assert.throws(() => { v.isPhone = !isPhone; }, TypeError, what);
+    assert.throws(() => { v.another = 1; }, TypeError, what);
+    // the three facts, and what follows from them said by hand
+    assert.equal(v.isPhone, isPhone, what);
+    assert.equal(v.isTouch, isTouch, what);
+    assert.ok(Object.is(v.gpuClass, name), `${what}: the name is kept as it is given, not ${inspect(v.gpuClass)}`);
+    assert.equal(v.formFactor, FACTOR_BY_HAND[`${isPhone},${isTouch}`], what);
+    assert.equal(v.tablet, !isPhone && isTouch, what);
+    assert.equal(v.desktop, !isPhone && !isTouch, what);
+    assert.equal(v.desktopHighNoTouch, !isPhone && !isTouch && name === 'desktop_high', what);
+    assert.equal(v.highClass, name === 'desktop_high' || name === 'tablet_high', what);
+    assert.equal(v.highClassNotPhone, !isPhone && (name === 'desktop_high' || name === 'tablet_high'), what);
+    assert.equal(v.mobileLow, name === 'mobile_low', what);
+    for (const k of Object.keys(DEVICE_PREDICATES)) assert.equal(v[k], DEVICE_PREDICATES[k](v), `${what}: ${k}`);
+    // the same object, however the same two flags and the same name are handed in
+    assert.equal(deviceView({ isPhone, isTouch }, name), v, `${what}: asked again`);
+    assert.equal(deviceView(v, name), v, `${what}: a view for its flags`);
+    assert.equal(deviceView({ isPhone: isPhone ? 1 : 0, isTouch: isTouch ? 'yes' : undefined, gpuClass: 'mobile_low', other: 7 }, name), v, `${what}: flags that are no booleans`);
+    assert.equal(deviceView({ isPhone: isPhone ? {} : null, isTouch: isTouch ? [] : NaN }, name), v, `${what}: flags that are no booleans`);
+    all.add(v);
+    n++;
+  }
+  assert.equal(all.size, n, 'two that differ in a flag or in the name are two views');
+  assert.equal(n, PAIRS.length * (NAMES_OF_VIEWS.length + 4));
+  // The flags are booleans in a view, also where the first to ask for it handed in something else.
+  const first = deviceView({ isPhone: 1, isTouch: 'yes' }, 'a name asked for here first');
+  assert.deepEqual([first.isPhone, first.isTouch, first.formFactor], [true, true, 'phone']);
+  const second = deviceView({ isPhone: 0, isTouch: undefined }, 'another name asked for here first');
+  assert.deepEqual([second.isPhone, second.isTouch, second.formFactor], [false, false, 'desktop']);
+  // Nothing for flags is no phone and no touch.
+  for (const none of [undefined, null, {}, 0]) assert.equal(deviceView(none, 'mobile_mid'), deviceView({ isPhone: false, isTouch: false }, 'mobile_mid'));
+  // A view agrees with the record's view of the same detector's answer, in every name they share.
+  inABrowser(() => {
+    let m = 0;
+    for (const c of matrix({ ratios: [2], limits: [null, 16384] })) {
+      const { win, gl } = standAt(c);
+      for (const name of ['Apple GPU', 'Mali-G78', 'Intel(R) UHD Graphics 630']) {
+        const p = deviceProfile({ win, gl, renderer: name });
+        for (const whole of [p.fluid, p.governor]) {
+          const v = deviceView(whole, whole.gpuClass);
+          for (const k of VIEW_SHAPE) if (v[k] !== whole[k]) assert.fail(`${say(c)}, ${name}: ${k} is ${inspect(v[k])} in the view and ${inspect(whole[k])} in the record`);
+          m++;
+        }
+      }
+    }
+    assert.ok(m > 10000);
+  });
+});
+
+test('withClass is the engines\' `args.gpuClass || gpuClass`: a view under the name that is given, and the view itself where none is', () => {
+  const given = [undefined, null, '', 0, false, NaN, ...NAMES_OF_VIEWS.filter((x) => x !== ''), 'tablet_high '];
+  let n = 0;
+  for (const [isPhone, isTouch] of PAIRS) for (const gpuClass of NAMES_OF_VIEWS) for (const argsGpuClass of given) {
+    const view = deviceView({ isPhone, isTouch }, gpuClass);
+    const gpuClassNow = argsGpuClass || gpuClass;                    // (src/fluid-gl.js, render, as it stands)
+    const now = withClass(view, argsGpuClass), what = `${inspect(argsGpuClass)} over ${inspect(gpuClass)}, ${isPhone ? 'phone' : 'no phone'}, ${isTouch ? 'touch' : 'no touch'}`;
+    assert.ok(Object.is(now.gpuClass, gpuClassNow), `${what}: ${inspect(now.gpuClass)}, and the old line says ${inspect(gpuClassNow)}`);
+    assert.equal(now.isPhone, isPhone, what);
+    assert.equal(now.isTouch, isTouch, what);
+    assert.equal(now, argsGpuClass ? deviceView({ isPhone, isTouch }, argsGpuClass) : view, `${what}: the one object of those three`);
+    n++;
+  }
+  assert.equal(n, PAIRS.length * NAMES_OF_VIEWS.length * given.length);
+  // (the step's line too: `(stepOpts && stepOpts.gpuClass) || ctx.glGpuClass`, whose first half may be null or false)
+  const glView = deviceView({ isPhone: false, isTouch: true }, 'tablet_high');
+  for (const stepOpts of [null, undefined, {}, { gpuClass: '' }, { gpuClass: 'mobile_mid' }]) {
+    assert.equal(withClass(glView, stepOpts && stepOpts.gpuClass).gpuClass, (stepOpts && stepOpts.gpuClass) || glView.gpuClass, inspect(stepOpts));
+  }
+});
+
+test('DEVICE_ROWS: eighteen rows, and what each says can be is what the classifier gives', () => {
+  assert.equal(DEVICE_ROWS.length, 18);
+  assert.ok(Object.isFrozen(DEVICE_ROWS));
+  assert.equal(UNKNOWN_CLASS, 'unknown');
+  assert.ok(!GPU_CLASSES.includes(UNKNOWN_CLASS));
+  assert.equal(ROW_MAX_TEXTURE_SIZE, 16384);
+  // The three pairs of flags that can be, in order, each under the five classes and the unknown name, in order.
+  const threePairs = [[false, false], [false, true], [true, true]], names = [...GPU_CLASSES, UNKNOWN_CLASS];
+  DEVICE_ROWS.forEach((row, i) => {
+    const [isPhone, isTouch] = threePairs[Math.floor(i / 6)], gpuClass = names[i % 6];
+    assert.deepEqual(Object.keys(row), ['id', 'view', 'can', 'renderer', 'powerVrD', 'tiers'], row.id);
+    assert.ok(Object.isFrozen(row), row.id);
+    assert.equal(row.view, deviceView({ isPhone, isTouch }, gpuClass), `row ${i} is ${row.id}`);
+    assert.equal(row.id, `${FACTOR_BY_HAND[`${isPhone},${isTouch}`]}:${gpuClass}`);
+    assert.equal(typeof row.can, 'boolean', row.id);
+  });
+  assert.equal(new Set(DEVICE_ROWS.map((r) => r.id)).size, 18);
+  assert.ok(!DEVICE_ROWS.some((r) => r.view.isPhone && !r.view.isTouch), 'a phone with no touch is no row');
+
+  // What can be, asked of the classifier: every name of this file, on each pair of flags, under four limits and with
+  // the governor's word for a large tablet or without it. A row can be exactly where some name is given its class.
+  const gives = new Map(DEVICE_ROWS.map((r) => [r.id, []]));
+  for (const [isPhone, isTouch] of threePairs) for (const name of EVERY_NAME) for (const maxTextureSize of [0, 8192, 16383, 16384]) for (const highResTablet of [undefined, true]) {
+    const cls = classifyGpu(name, { isPhone, isTouch, maxTextureSize, highResTablet });
+    const id = `${FACTOR_BY_HAND[`${isPhone},${isTouch}`]}:${cls.gpuClass}`;
+    assert.ok(gives.has(id), `${inspect(name)} is given ${cls.gpuClass}, which has no row (${id})`);
+    gives.get(id).push(cls);
+  }
+  for (const row of DEVICE_ROWS) assert.equal(row.can, gives.get(row.id).length > 0, `${row.id}: can is ${row.can}, and the classifier gives that class to ${gives.get(row.id).length} of the names`);
+  assert.deepEqual(DEVICE_ROWS.filter((r) => r.can).map((r) => rowKey(r.view.isPhone, r.view.isTouch, r.view.gpuClass)).sort(), ROWS_OF_ONE_DEVICE.map((r) => rowKey(...r)).sort());
+  assert.equal(DEVICE_ROWS.filter((r) => r.can).length, 10);
+
+  // A row that can be names a card that is given its class, and its tiers are the class's floor and its extreme:
+  // no card of the class on such a device goes under the one or over the other, and some card reaches each.
+  const TIERS_BY_HAND = { desktop_high: [0, 0], desktop_igpu: [1, 2], mobile_low: [2, 2], tablet_high: [0, 2], mobile_mid: [0, 2] };
+  for (const row of DEVICE_ROWS) {
+    const { isPhone, isTouch, gpuClass } = row.view, asked = { isPhone, isTouch, maxTextureSize: ROW_MAX_TEXTURE_SIZE };
+    if (!row.can) {
+      assert.deepEqual([row.renderer, row.powerVrD, row.tiers], [null, null, null], row.id);
+      continue;
+    }
+    assert.equal(typeof row.renderer, 'string', row.id);
+    assert.equal(classifyGpu(row.renderer, asked).gpuClass, gpuClass, `${row.id}: its card ${row.renderer}`);
+    assert.equal(POWERVR_D_RE.test(row.renderer), false, `${row.id}: its first card is no PowerVR D-Series`);
+    assert.equal(row.powerVrD !== null, gpuClass === 'mobile_mid', `${row.id}: a PowerVR D-Series beside it for mobile_mid alone`);
+    if (row.powerVrD !== null) {
+      assert.ok(POWERVR_D_RE.test(row.powerVrD), row.id);
+      assert.equal(classifyGpu(row.powerVrD, asked).gpuClass, gpuClass, `${row.id}: its card ${row.powerVrD}`);
+    }
+    assert.ok(Object.isFrozen(row.tiers), row.id);
+    assert.deepEqual(Object.keys(row.tiers), ['floor', 'extreme'], row.id);
+    assert.deepEqual([row.tiers.floor, row.tiers.extreme], TIERS_BY_HAND[gpuClass], row.id);
+    const cards = [row.renderer, row.powerVrD].filter((x) => x !== null).map((name) => classifyGpu(name, asked));
+    assert.equal(row.tiers.floor, Math.min(...cards.map((c) => c.floorTier)), `${row.id}: the floor is the classifier's`);
+    assert.equal(row.tiers.extreme, Math.max(...cards.map((c) => c.extremeMaxTier)), `${row.id}: the extreme is the classifier's`);
+    const every = gives.get(row.id);
+    for (const c of every) {
+      for (const k of ['startTier', 'floorTier', 'maxTier', 'extremeMaxTier', 'nonFluidMaxTier']) {
+        assert.ok(c[k] >= row.tiers.floor && c[k] <= row.tiers.extreme, `${row.id}: a card of the class has ${k} ${c[k]}, outside ${row.tiers.floor} to ${row.tiers.extreme}`);
+      }
+    }
+    assert.ok(every.some((c) => c.floorTier === row.tiers.floor) && every.some((c) => c.extremeMaxTier === row.tiers.extreme), row.id);
+  }
+  // (the Pixel 10's card starts and stays a tier above its class's floor: the reason it stands beside the other)
+  const phoneMid = DEVICE_ROWS.find((r) => r.id === 'phone:mobile_mid');
+  assert.deepEqual([classifyGpu(phoneMid.renderer, { isPhone: true, isTouch: true }).floorTier, classifyGpu(phoneMid.powerVrD, { isPhone: true, isTouch: true }).floorTier], [0, 1]);
+});
+
+test('the three partings of the two detectors, as pairs of views, are what the record gives in each', () => inABrowser(() => {
+  const ipad = (over = {}) => standAt({ browser: BROWSERS[0], coarse: true, scr: [1024, 1366], vp: [1366, 950], dpr: 2, limit: 16384, ...over });
+  const CASES = {
+    'narrow-window': [ipad({ vp: [375, 950] }), ipad({ vp: [500, 950] })],
+    'fine-pointer': [ipad({ coarse: false, browser: BROWSERS[1] }), ipad({ coarse: false })],
+    'unknown-limit': [ipad({ limit: null }), ipad({ limit: 8192 }), ipad({ limit: 16383 })],
+  };
+  assert.deepEqual(DETECTORS_PART.map((p) => p.id), Object.keys(CASES));
+  assert.ok(Object.isFrozen(DETECTORS_PART));
+  for (const part of DETECTORS_PART) {
+    assert.ok(Object.isFrozen(part), part.id);
+    assert.deepEqual(Object.keys(part), ['id', 'what', 'fluid', 'governor'], part.id);
+    assert.ok(part.what.length > 20, part.id);
+    assert.notEqual(part.fluid, part.governor, `${part.id}: the two views part`);
+    for (const { win, gl } of CASES[part.id]) {
+      // (each case sets the page's window: stand in it again before the record is made)
+      globalThis.window = win;
+      const p = deviceProfile({ win, gl, renderer: 'Apple GPU', screen: { width: 1024, height: 1366 } });
+      assert.equal(deviceView(p.fluid, p.fluid.gpuClass), part.fluid, `${part.id}: the fluid's view is ${p.fluid.formFactor} ${p.fluid.gpuClass}`);
+      assert.equal(deviceView(p.governor, p.governor.gpuClass), part.governor, `${part.id}: the governor's view is ${p.governor.formFactor} ${p.governor.gpuClass}`);
+    }
+    // each side is a row that can be
+    for (const side of [part.fluid, part.governor]) assert.ok(DEVICE_ROWS.some((r) => r.view === side && r.can), `${part.id}: ${side.formFactor}:${side.gpuClass} is a row that can be`);
+  }
+  // Under a finger, over the whole screen, the two views are one object.
+  const { win, gl } = ipad();
+  const p = deviceProfile({ win, gl, renderer: 'Apple GPU' });
+  assert.equal(deviceView(p.fluid, p.fluid.gpuClass), deviceView(p.governor, p.governor.gpuClass));
+}));
+
+test('the module reads nothing of the browser when it is loaded, and the views and the rows never do', () => {
+  // In a process of its own, where reading `window`, `screen`, `navigator` or `document` throws.
+  const code = `
+    for (const name of ['window', 'screen', 'navigator', 'document']) Object.defineProperty(globalThis, name, { configurable: true, get() { throw new Error('read ' + name); } });
+    const m = await import(${JSON.stringify(new URL('../src/device-profile.js', import.meta.url).href)});
+    const v = m.deviceView({ isPhone: false, isTouch: true }, 'tablet_high');
+    if (m.withClass(v, 'mobile_mid').gpuClass !== 'mobile_mid' || m.DEVICE_ROWS.length !== 18 || m.DETECTORS_PART.length !== 3) throw new Error('not the views');
+    if (m.classifyGpu('Apple GPU', { isTouch: true, maxTextureSize: 16384 }).gpuClass !== 'tablet_high') throw new Error('not the classifier');
+    let threw = '';
+    try { m.detectDevice(); } catch (e) { threw = e.message; }
+    if (threw !== 'read window') throw new Error('the detector did not ask the browser: ' + threw);
+    console.log('asked nothing');
+  `;
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env, cwd: fileURLToPath(new URL('..', import.meta.url)) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), 'asked nothing');
 });

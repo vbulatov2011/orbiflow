@@ -12,6 +12,9 @@
 //   detectGovernorDevice(win, gl)   the governor's and the Surface's, as src/governor.js had it
 //   readGlRenderer, readMaxTexSize, classifyGpu, POWERVR_D_RE     as those two modules had them
 //   deviceProfile({ win, gl, renderer })   one frozen record of all of it, for the modules that move onto it
+//   deviceView(flags, gpuClass), withClass(view, gpuClass)   the view an engine holds: its two flags under one class
+//                                   name, the same object every time it is asked for (step 0 of the levers' wave)
+//   DEVICE_ROWS, DETECTORS_PART     every such view a plan is proven over, and the three pairs the detectors part in
 // The first three lines compute what they computed, line for line: only the four lines of the detectors that name the
 // window and the screen take them as arguments now. The two modules give them out under the names they had, so every
 // import stands. Nothing asks deviceProfile yet: the engines move onto it a module at a time, each move proven by
@@ -318,3 +321,115 @@ export function deviceProfile(given) {
     differs: Object.freeze(VIEW_FACTS.filter((k) => fluid[k] !== governor[k])),
   });
 }
+
+// ---- the views the engines hold (step 0 of the levers' wave) ---------------------------------------------------------
+//
+// A plan function (src/plan-*.js) is handed the device as one record, `dev`, and reads three facts of it: isPhone,
+// isTouch, gpuClass. The engines hold those as two flags and a class name, and the fluid holds the name three times
+// over (the class it goes by, the class of its GL context, the class of one frame: see WHEN EACH ENGINE ASKS above).
+// deviceView makes the record of two flags and one name. It is the same frozen object whenever the same three are
+// asked for, so that an engine may ask in every frame and allocate nothing.
+
+// (the views there are, by the two flags, then by the name)
+const VIEWS = [new Map(), new Map(), new Map(), new Map()];
+
+/**
+ * The view of two flags under a class name: frozen, `{ isPhone, isTouch, gpuClass, formFactor }` and every name of
+ * DEVICE_PREDICATES. `flags` is anything that carries `isPhone` and `isTouch`: a detector's answer, an engine's
+ * record, another view. The flags become booleans (the fluid's detector hands on what the pointer's query gave it).
+ * The name is kept as it is given: any string, '' too, and a name no rule knows; the engines compare it with ===.
+ * It carries no tiers: those are the classifier's, of a card's name and not of a class's (deviceProfile has them).
+ * One object for each three: asked again, it gives the very same one.
+ */
+export function deviceView(flags, gpuClass) {
+  const isPhone = !!(flags && flags.isPhone), isTouch = !!(flags && flags.isTouch);
+  const views = VIEWS[(isPhone ? 2 : 0) + (isTouch ? 1 : 0)];
+  let v = views.get(gpuClass);
+  if (v === undefined) {
+    v = { isPhone, isTouch, gpuClass };
+    v.formFactor = isPhone ? 'phone' : (isTouch ? 'tablet' : 'desktop');
+    for (const name of Object.keys(DEVICE_PREDICATES)) v[name] = !!DEVICE_PREDICATES[name](v);
+    views.set(gpuClass, Object.freeze(v));
+  }
+  return v;
+}
+
+/**
+ * A view under another class name where one is given, and the view itself where none is: what the engines write as
+ * `args.gpuClass || gpuClass` (a render's own class, or else the engine's), with `view` for the second name.
+ */
+export function withClass(view, gpuClass) {
+  return gpuClass ? deviceView(view, gpuClass) : view;
+}
+
+/** A class name that no rule knows: what a plan does with a name that is none of the five is a row of its proof. */
+export const UNKNOWN_CLASS = 'unknown';
+
+// A made-up card for each class: a name that the classifier gives that class to, on the devices that can have it.
+// The Pixel 10's card stands beside mobile_mid's, since two rules of the fluid know it by its name inside that class.
+const ROW_CARDS = Object.freeze({
+  desktop_high: 'Apple M4', desktop_igpu: 'Intel(R) UHD Graphics 630', mobile_low: 'Mali-G78', tablet_high: 'Apple GPU', mobile_mid: 'Mali-G715',
+});
+const ROW_CARD_D = 'PowerVR D-Series DXT-48-1536';
+/** The texture limit the rows' cards are classified under: a large one, which tablet_high asks for. */
+export const ROW_MAX_TEXTURE_SIZE = 16384;
+
+function deviceRow(isPhone, isTouch, gpuClass) {
+  const view = deviceView({ isPhone, isTouch }, gpuClass);
+  const asked = { isPhone, isTouch, maxTextureSize: ROW_MAX_TEXTURE_SIZE };
+  const given = (name) => (name !== undefined && classifyGpu(name, asked).gpuClass === gpuClass ? classifyGpu(name, asked) : null);
+  const plain = given(ROW_CARDS[gpuClass]), d = gpuClass === 'mobile_mid' ? given(ROW_CARD_D) : null;
+  const profiles = [plain, d].filter(Boolean);
+  return Object.freeze({
+    id: `${view.formFactor}:${gpuClass}`,
+    view,
+    can: profiles.length > 0,
+    renderer: plain ? ROW_CARDS[gpuClass] : null,
+    powerVrD: d ? ROW_CARD_D : null,
+    tiers: profiles.length ? Object.freeze({
+      floor: Math.min(...profiles.map((c) => c.floorTier)),
+      extreme: Math.max(...profiles.map((c) => c.extremeMaxTier)),
+    }) : null,
+  });
+}
+
+/**
+ * Every device a plan function is proven over: eighteen rows. The three pairs of flags there can be (no touch; touch
+ * and no phone; a phone, which is a touch device to both detectors), each under the five classes and under a name no
+ * rule knows. A row:
+ *   id         '<formFactor>:<class>', as 'tablet:tablet_high' or 'phone:unknown'
+ *   view       deviceView of the row's flags under its class: what a plan function is handed as `dev`
+ *   can        whether the classifier gives that class to some card on a device with those flags. Ten rows can be.
+ *              The eight others a plan must still answer for, since a test or a tool may name any class to an engine
+ *              (`opts.gpuClass`, a render's or a step's own), and the fluid holds desktop_high before it has a context
+ *   renderer   a made-up card's name that the classifier gives the row's class with the row's flags and a texture
+ *              limit of ROW_MAX_TEXTURE_SIZE; null where the row cannot be
+ *   powerVrD   beside it, for mobile_mid alone: a PowerVR D-Series name, which is given the same class and is known
+ *              to two rules by its name (POWERVR_D_RE); null elsewhere
+ *   tiers      { floor, extreme }: the lowest and the highest tier the governor puts such a device at (the
+ *              classifier's floorTier and extremeMaxTier, over the row's cards); null where the row cannot be
+ * A phone that is no touch device is no row: only a test that dresses a factory by hand makes one
+ * (deviceView({ isPhone: true, isTouch: false }, …) is its view).
+ */
+export const DEVICE_ROWS = Object.freeze([[false, false], [false, true], [true, true]].flatMap(([isPhone, isTouch]) =>
+  [...GPU_CLASSES, UNKNOWN_CLASS].map((gpuClass) => deviceRow(isPhone, isTouch, gpuClass))));
+
+/**
+ * The three cases in which the two detectors part (TWO DETECTORS, AND WHERE THEY PART, at the head), each as the pair
+ * of views it gives of one device whose card says "Apple GPU": `fluid` as src/fluid-gl.js has it, `governor` as the
+ * governor and the Surface have it.
+ */
+export const DETECTORS_PART = Object.freeze([
+  Object.freeze({
+    id: 'narrow-window', what: 'an iPad with the page in a window of 500 px or less',
+    fluid: deviceView({ isPhone: true, isTouch: true }, 'mobile_mid'), governor: deviceView({ isPhone: false, isTouch: true }, 'tablet_high'),
+  }),
+  Object.freeze({
+    id: 'fine-pointer', what: 'an iPad whose pointer is fine: a trackpad or a mouse is attached',
+    fluid: deviceView({ isPhone: false, isTouch: false }, 'desktop_high'), governor: deviceView({ isPhone: false, isTouch: true }, 'tablet_high'),
+  }),
+  Object.freeze({
+    id: 'unknown-limit', what: 'a large tablet whose texture limit is unknown or under 16384',
+    fluid: deviceView({ isPhone: false, isTouch: true }, 'mobile_mid'), governor: deviceView({ isPhone: false, isTouch: true }, 'tablet_high'),
+  }),
+]);
