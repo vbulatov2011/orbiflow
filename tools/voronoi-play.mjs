@@ -86,6 +86,11 @@ async function measure({ movingPlane, reduce }) {
       worst = Math.max(worst, error());
       prev.set(cur);
     }
+    // Only displacement along the heading can earn another lap. These
+    // 160 frames cover less than the 32-unit re-centring limit.
+    if (app.play().laps > 0) fail.push('phantom lap');
+    const lod = app.disc.lodState();
+    if (lod.renderPath === 'domain-gl' && lod.scale === 1 && lod.reduced) fail.push('false reduced quality');
     report.trackingError = +worst.toFixed(3);
     report.pops = app.fidelity.get().pops;
     if (worst > 1) fail.push('jump during the pan');
@@ -95,7 +100,10 @@ async function measure({ movingPlane, reduce }) {
     if (error() < 10) fail.push('missed a blank frame');
   }
   const before = app.state(), blurred = app.motion.blurInfo().blurActive;
-  const pose = s => new URLSearchParams(s.address).get('v');
+  // Stopping can canonicalize the tile in the address. Compare the
+  // recorded camera transform, which is independent of that choice.
+  const pose = () => before.kind === 'H' ? app.gone().join(',') : new URLSearchParams(app.state().address).get('v');
+  const camera = pose();
   const start = snap();
   let last = start, peak = 0;
   document.getElementById('go2').click();
@@ -104,7 +112,7 @@ async function measure({ movingPlane, reduce }) {
     const next = snap();
     peak = Math.max(peak, delta(last, next));
     last = next;
-    if (app.play() || pose(app.state()) !== pose(before)) fail.push('camera moved after pause');
+    if (app.play() || pose() !== camera) fail.push('camera moved after pause');
     if (reduce && app.motion.blurInfo().blurActive) fail.push('extra exposure under reduced motion');
   }
   const change = delta(start, last);
@@ -112,6 +120,31 @@ async function measure({ movingPlane, reduce }) {
   report.biggestStep = +peak.toFixed(3);
   if (blurred && !reduce && change > 0.75 && peak > 0.7 * change) fail.push('abrupt sharpening');
   if (app.motion.blurInfo().blurActive) fail.push('never settled');
+  if (movingPlane) {
+    // Check the real GPU pixel probe too. Restart Play and remove a large
+    // strip of ink from exactly one sampled frame. A muted detector fails.
+    document.getElementById('go2').click();
+    for (let i = 0; i < 95; i++) await frame();
+    const pops = app.fidelity.get().pops, kick = app.disc.kickGlProbe;
+    let issued = false;
+    app.disc.kickGlProbe = meta => {
+      const clear = gl.getParameter(gl.COLOR_CLEAR_VALUE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, 0, Math.floor(width * 0.65), height);
+      gl.clearColor(.09, .13, .12, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.clearColor(...clear);
+      issued = true;
+      return kick(meta);
+    };
+    for (let i = 0; i < 50 && !issued; i++) await frame();
+    app.disc.kickGlProbe = kick;
+    for (let i = 0; i < 7; i++) await frame();
+    report.detected = app.fidelity.get().pops > pops;
+    if (!issued || !report.detected) fail.push('meter missed the lost ink');
+  }
   if (clock.errs.length) fail.push(clock.errs[0]);
   return { chart: before.chart, sig: before.sig, ...report, fail: [...new Set(fail)] };
 }

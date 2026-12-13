@@ -20,6 +20,8 @@ import { weave, cuspReach } from '../src/weave.js';
 import { WEAVE, looseWeave } from '../src/page-scene.js';
 import { UPRIGHT } from '../src/play-line.js';
 import { createPlayMotion } from '../src/play-motion.js';
+import { defaultUhpAngle } from '../src/chart.js';
+import { FAMOUS } from '../src/famous-data.js';
 import {
   PLAY,
   verticalPeriodAtOrigin,
@@ -170,7 +172,7 @@ test('goSpeed scales Peirce fluidy and flat ink prints per PLAY constants', () =
   assert.ok(Math.abs(cFlat.goSpeed() - PLAY.V * PLAY.INK_FLAT) < 1e-12);
 });
 
-function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOverride = null, onPlayDirFlip = null, skipLog = null } = {}) {
+function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOverride = null, onPlayDirFlip = null, skipLog = null, angle = 0 } = {}) {
   const m = makeModel(parseSignature(sig));
   let gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   let hand = false;
@@ -211,7 +213,7 @@ function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOver
     getModel: () => m,
     getChartKind: () => chartKind,
     getSphereChart: () => 'globe',
-    getUhpAngle: () => 0,
+    getUhpAngle: () => angle,
     getWeave: () => (weaveOverride ? weaveOverride(m) : null),
     getWeaveOpts: () => WEAVE,
     isFluidy: () => false,
@@ -294,7 +296,85 @@ test('24∞ half-plane Play measures the approach, the join and the next approac
     assert.deepEqual(log.map(s => s.kind), ['start', 'hand']);
     assert.deepEqual(log[1], rig.ctrl.playSummary().motion);
     assert.ok(Math.abs(log[0].maxSide - peak) < 1e-8);
-    assert.ok(peak > 8 * log[0].v && log.every(s => s.maxJerk > 700), JSON.stringify(log));
+    // Before the change these peaked at 2.745 and 1.739 sideways and 877 and 756 units/s³.
+    assert.ok(peak > 0 && log.every(s => s.maxSide < 0.85 && s.maxAccel < 3 && s.maxJerk < 25), JSON.stringify(log));
+    assert.ok(rig.ctrl.getPlay().lap && cuspDepth(rig.m) < UPRIGHT.DEEP);
+  }
+});
+
+test('a hand during an approach steers out of the old plan, then takes a fresh line even on a very short drag', () => {
+  for (const view of uhpStarts) for (const hold of [0, 5, 26]) {
+    const rig = makePageRig('24i', { chartKind: 'uhp' });
+    assert.ok(applyView(rig.m, view));
+    rig.ctrl.goOn();
+    const q = rig.ctrl.getPlay(), dt = 1000 / 60, touch = Math.round(q.lead.ms * 0.42 / dt);
+    const meter = createPlayMotion('start', q.v);
+    for (let i = 0; i < 450; i++) {
+      if (i === touch) rig.setHand(true);
+      if (i >= touch && i <= touch + hold) {
+        rig.ctrl.handOnPlay();
+        rig.moveStep({ S: tx(-0.2 / (hold + 1)) });
+        rig.popLastS();
+        assert.ok(!q.lead && q.resync);
+      }
+      if (i === touch + hold) rig.setHand(false);
+      assert.ok(rig.ctrl.stepPlay(i * dt, dt) && !q.blocked);
+      meter.sample(dt, !!q.lead, rig.popLastS());
+    }
+    assert.ok(q.lap && !q.lead && q.anew === 1);
+    assert.ok(meter.summary().maxJerk < 65, JSON.stringify(meter.summary()));
+  }
+});
+
+test('every Play slide, spin and turn eases from the current picture to the requested pace, even at uneven frame intervals', () => {
+  for (const entry of FAMOUS.entries) {
+    const sig = entry.ascii || entry.id || entry.sig, m = makeModel(parseSignature(sig));
+    if (m.kind === 'B') continue;
+    for (const chartKind of m.kind === 'H' ? ['disc', 'klein', 'uhp'] : ['disc']) {
+      const { ctrl } = makePageRig(sig, { chartKind, angle: defaultUhpAngle(m) });
+      ctrl.goOn(true);
+      const q = ctrl.getPlay(), msg = sig + ' ' + chartKind;
+      let t = 0;
+      while (q.lead && t < 12000) {
+        t += 1000 / 60;
+        assert.ok(ctrl.stepPlay(t, 1000 / 60) && q.done === 0, msg);
+      }
+      assert.ok(!q.lead, msg);
+      let last = 0;
+      for (let i = 0; i < 36; i++) {
+        const dt = [1000 / 120, 21, 11, 1000 / 60, 24][i % 5], before = q.done;
+        t += dt;
+        assert.ok(ctrl.stepPlay(t, dt), msg);
+        const speed = (q.done - before) * 1000 / dt / q.v;
+        assert.ok(speed > 0 && speed >= last - 1e-9 && speed <= 1 + 1e-9, msg);
+        if (!i) assert.ok(speed < 0.01, msg);
+        last = speed;
+      }
+      assert.ok(Math.abs(last - 1) < 1e-9, msg);
+    }
+  }
+});
+
+test('a high half-plane cusp descends first and rejoins a circuit, from either side or head-on', () => {
+  for (const sig of ['23i', '2ii', 'iii', '24i', '25i', '*23i']) for (const side of [-0.3, 0, 0.3]) for (const rate of [1, 4]) {
+    const angle = defaultUhpAngle(makeModel(parseSignature(sig)));
+    const { ctrl, m } = makePageRig(sig, { chartKind: 'uhp', angle });
+    const F = frameAt(ORIGIN, [-Math.sin(angle), -Math.cos(angle), 0]);
+    for (let k = 0; k < 16; k++) { shift(m, mul(F, mul(tx(0.25), inv(F)))); settle(m); }
+    shift(m, tx(side)); settle(m);
+    const depth = cuspDepth(m), msg = sig + ' ' + side + ' ×' + rate;
+    ctrl.setPath({ rate }); ctrl.goOn(true);
+    const q = ctrl.getPlay();
+    assert.ok(depth > CUSP_DEPTH_MAX && q.descent, msg);
+    let t = 0;
+    for (let i = 0; i < 1400 && (!q.len || q.lead || q.measuring); i++) {
+      const dt = [1000 / 120, 11, 21, 1000 / 60, 24][i % 5];
+      t += dt;
+      assert.ok(ctrl.stepPlay(t, dt) && !q.blocked && cuspDepth(m) <= depth + 1e-8, msg);
+    }
+    const s = ctrl.playSummary().motion;
+    assert.ok(q.lap && !q.lead && !q.measuring && cuspDepth(m) < UPRIGHT.DEEP, msg);
+    assert.ok(s.kind === 'descent' && s.maxSide < 1.2 && s.maxJerk < 90, msg + JSON.stringify(s));
   }
 });
 
