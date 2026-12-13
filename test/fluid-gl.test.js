@@ -16,6 +16,8 @@ import { setFlags, resetFlags } from '../src/flags.js';
 import { defineKnob, setKnob, knob, forceKnobs, clearForcedKnobs } from '../src/knobs.js';
 import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats, unimodularLatticeRemap, viewSplatRadius } from '../src/fluid-domain.js';
 import { computeBrushNormalization } from '../src/fluid-quality.js';
+import { flatFit, modelOfEuclid } from '../src/euclidean.js';
+import { euclidSubtype } from '../src/euclid-chart.js';
 import { createFluidSphereZoomGL } from '../src/fluid-sphere-zoom-gl.js';
 import { createFluidHypZoomGL, HYP_ZOOM_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
 import { readCuspCadence } from '../src/fluid-gl-cusps.js';
@@ -3839,6 +3841,50 @@ test('Euclidean plane wallpapers (3*3, 4*2, 333) & *238c UHP upgrade to 1024 dye
     resetFlags();
     clearForcedKnobs();
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
+
+test('iPad wallpapers keep the full dye grid and sharp coverage during a one-finger pan', () => {
+  const { viewport, dpr } = pick('ipad-chrome')[0];
+  const { width: W, height: H } = viewport;
+  const env = createMockWebGL2Env();
+  const prevWindow = globalThis.window, prevScreen = globalThis.screen;
+  try {
+    globalThis.screen = viewport;
+    globalThis.window = { innerWidth: W, innerHeight: H, matchMedia: q => ({ matches: q === '(pointer: coarse)' }) };
+    env.overlayCanvas.width = W * dpr;
+    env.overlayCanvas.height = H * dpr;
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'tablet_high' });
+    f.setVisible(true);
+    const covered = [];
+    for (const sig of precoded()) {
+      const model = makeModel(parseSignature(sig));
+      if (euclidSubtype(model) !== 'wallpaper') continue;
+      const domain = buildFluidDomain(model);
+      covered.push(sig);
+      f.setDomain(domain, { preserve: false, burst: false, chart: 'plane' });
+      const det = model.euclid ? modelOfEuclid(model.st).det : 4;
+      const scaleE = flatFit(W, H, { cellScale: det > 4.01 ? 2 / Math.sqrt(det) : 1 });
+      const start = picToDomMatrix(model, domain);
+      for (const movingTouch of [false, true]) {
+        const picToDom = { ...start, Vi: start.Vi.slice() };
+        if (movingTouch) picToDom.Vi[2] += 7 / scaleE;
+        f.step(1 / 60, { tier: 0, movingTouch });
+        f.render({ W, H, dpr, chart: 'plane', scaleE, picToDom, tier: 0, movingTouch,
+          ...(movingTouch ? { before: start, open: 1, taps: 6 } : {}) });
+        const frame = f.getFidelityMetrics();
+        assert.equal(!!f.stats().shut, movingTouch, sig + ' shutter');
+        assert.equal(frame.dyeRes, 1024, sig + ' dye');
+        assert.equal(frame.simRes, 224, sig + ' velocity');
+        assert.ok(frame.worstPpt <= 1.45, sig + ' px/texel ' + frame.worstPpt);
+        assert.ok(f.getGpuMetrics().fboPasses <= 32, sig + ' pass budget');
+      }
+    }
+    assert.ok(covered.includes('22x') && covered.length >= 17, covered.join(', '));
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window; else globalThis.window = prevWindow;
     if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
     env.restore();
   }
