@@ -173,7 +173,7 @@ const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName ==
 const unslide = () => { if (slid !== null) { slid = null; sayAnew(); } };
 
 const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
-const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'waves', 'clocks'];
+const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'waves', 'drum', 'clocks'];
 // (The Geodesics print, travellers along straight lines from every feature on the Jets' engine, came on Wed 9 Dec
 // 2026 and left the page on Fri 11 Dec: his note of 12:09, "I can get rid of the geodesics. Geodesics looks kind of
 // weird", then his word that afternoon, "remove geodesics". An address that still names it opens the surface's own
@@ -186,13 +186,20 @@ const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS,
  */
 const isWavesPrint = (kind) => kind === 'waves';
 /**
+ * The Drum print (`drum.js`; his ask of Sun 13 Dec 2026: "drum" pattern everywhere). The surface is a drum skin: it
+ * is struck at each special place in turn and the wave goes round it, then it is bowed there and sand lies along
+ * the lines that keep still. It has the Jets' place on the page and the Jets' engine, which solves the skin in the
+ * fluid's place (`drum-gl.js`) and shows it as it shows the fluid's ink, so it is in every chart the Jets are in.
+ */
+const isDrumPrint = (kind) => kind === 'drum';
+/**
  * The Clocks print (`clocks.js`; his note of Fri 11 Dec 2026): a scroll in every copy of the surface's piece, filling
  * and emptying once a period, drawn on a canvas of its own (`clocks-view.js`). The pane lays nothing under it but
  * its marks. It takes an assignment of "Time + Color", as the Jets do, and has it exactly.
  */
 const isClocksPrint = (kind) => kind === 'clocks';
-const jetsLike = (kind) => kind === 'jets' || isWavesPrint(kind);
-const enginePrint = (kind) => (isWavesPrint(kind) ? 'jets' : kind);
+const jetsLike = (kind) => kind === 'jets' || isWavesPrint(kind) || isDrumPrint(kind);
+const enginePrint = (kind) => (isWavesPrint(kind) || isDrumPrint(kind) ? 'jets' : kind);
 // Figures fitted to individual features. Scrolls now uses the Clocks layout.
 const figured = (kind) => kind === 'commas' || (isMotif(kind) && !usesScrollLayout(kind));
 const styleOf = (kind = print.kind) => (isMotif(kind) && figured(kind) ? kind : 'commas');
@@ -221,7 +228,7 @@ const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && !jetsLike(k
 const strandy = () => !figured(print.kind) && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && !jetsLike(print.kind) && !usesScrollLayout(print.kind);
 const fluidy = () => print.kind === 'fluid' || jetsLike(print.kind);
 let marksHis = null;
-const marksDefault = () => !(print.kind === 'jets' && !!(fluid && fluid.hasDomain()));
+const marksDefault = () => !((print.kind === 'jets' || isDrumPrint(print.kind)) && !!(fluid && fluid.hasDomain()));
 const marksOn = () => (marksHis === null ? marksDefault() : marksHis);
 const woven = () => print.kind === 'weave' || print.kind === 'kagome';
 
@@ -331,7 +338,7 @@ fluid = createFluidLoop({
   onJetsLook: () => { if (m) address(); pageFidelity.markViewSwitch(); const sl = pageFidelity.getSkipLog(); if (sl) { sl.onViewChange('jets-look'); sl.recordAction('jets-look'); } },
   getModel: () => m,
   getPrintKind: () => enginePrint(print.kind),
-  getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : 'jets'),
+  getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : isDrumPrint(print.kind) ? 'drum' : 'jets'),
   isPrintPaused: () => playCtrl.isPrintPaused(),
   getChartKind: () => activeChart(),
   getUhpAngle: () => uhpAngle,
@@ -1549,7 +1556,7 @@ function say(text = null, tone = '') {
   } else if (!statusHtml || statusAuto === '1' || st.dataset.auto === '1') {
     if (statusTone !== '') { statusTone = ''; st.dataset.tone = ''; }
     const kagomeState = sceneCtrl.getKagomeState();
-    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${isWavesPrint(print.kind) ? 'Ripples' : print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
+    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${isWavesPrint(print.kind) ? 'Ripples' : isDrumPrint(print.kind) ? 'Drum' : print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean' ? ' <i>(The weave’s bands crowd one another here.)</i>' : kagomeState.reason === 'no-crossings' ? ' <i>(No two of this weave’s bands cross here.)</i>' : ' <i>(This weave has no band on this surface.)</i>')
       : '';
@@ -1868,7 +1875,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   else if (tcGet().sig && tcGet().sig !== tcSigOf(m)) tcClear();
   if (look && (look.jets || (look.named && look.print === 'jets'))) fluid.setJetsLook(look.jets || 'glow', true);
   if (look) fluid.setWaveInks(look.inks || 'kind', true);
-  fluid.applyOnLoad(look?.print === 'waves' ? look.printTime : null);
+  fluid.applyOnLoad(look?.print === 'waves' || look?.print === 'drum' ? look.printTime : null);
   syncPrintUI();
   // (the card "Time + Color" stays open from one surface to the next)
   printMenuUI.syncTimeColorKey();

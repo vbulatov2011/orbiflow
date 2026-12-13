@@ -15,6 +15,7 @@ import { JETS_VISCOSITY } from './viscosity.js';
 import { untwistRgb } from './color-sym.js';
 import { buildWaves, carryWaves, stepWaves, dropsAt, waveAt, groundPoint, WAVE_TUNE } from './waves.js';
 import { createWavesGL } from './waves-gl.js';
+import { buildDrum, carryDrum, stepDrum, partAt, drumFrame, drumEngine, drumStill, DRUM_TUNE } from './drum.js';
 import { fromDisc, mul, inv, apply, unitPt, dist } from './hyp.js';
 import { perf as defaultPerf } from './perf.js';
 import { defineFlag, flag } from './flags.js';
@@ -169,7 +170,8 @@ function paintPtDist(kind, a, b) {
  *   getModel(), getPrintKind(), getChartKind(), getUhpAngle(), isDark(), isShown2(), isDecomposing()
  *   getProgramme()?   what the Jets' engine is fed while getPrintKind() says `jets`: `jets` (where there is none),
  *                     or `waves`, the Ripples print (waves.js), which has the Jets' place on the page and a renderer
- *                     of its own (waves-gl.js): the engine rests
+ *                     of its own (waves-gl.js): the engine rests; or `drum`, the Drum print (drum.js), whose skin
+ *                     the engine solves in the fluid's place and shows as it shows the fluid's ink (drum-gl.js)
  *   getDisc(), hitAt(p, unit), choose(item), promote(item)
  *   onSetPrint(kind), onPaneOff(), request(reason?), perf?
  */
@@ -234,15 +236,20 @@ export function createFluidLoop(deps) {
     shineListDirty = true;
   };
   const isWaves = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'waves';
-  // (the Ripples, `waves`, use waves-gl.js, and have no pencil)
-  const pencilHere = () => !isWaves();
+  const isDrum = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'drum';
+  // (the Ripples, `waves`, use waves-gl.js, and have no pencil; nor has the Drum, whose ink is its skin's height)
+  const pencilHere = () => !isWaves() && !isDrum();
+  /** For the checks and for stills: the Drum's clock stands (fn.drum().hold); a stopped print's first picture is being made. */
+  let drumHeld = false, seeding = false, drumLook = '';
   /** For the checks and for stills: the Ripples' clock stands at a moment that was asked for (fn.waves().seek). */
   let wavesHeld = false;
   const buildSet = (m, domain) => (isWaves()
     ? buildWaves(m, domain, null, jetSet && jetSet.waves ? jetSet : null)
+    : isDrum()
+    ? buildDrum(m, domain, null, jetSet && jetSet.drum ? jetSet : null)
     : buildJets(m, domain));
-  /** A new set takes the old one's place: the jets keep their strength (jets.js), the pebbles their time. */
-  const carrySet = (prev, next) => (next && next.waves ? carryWaves(prev, next) : carryJets(prev, next));
+  /** A new set takes the old one's place: the jets keep their strength (jets.js), the pebbles their time, the drum its moment. */
+  const carrySet = (prev, next) => (next && next.waves ? carryWaves(prev, next) : next && next.drum ? carryDrum(prev, next) : carryJets(prev, next));
 
   // Fluid shutter state (his note of Fri 4 Dec 2026: motion blur on scroll in Fluid & Jets)
   let fluidWas = null;
@@ -333,7 +340,7 @@ export function createFluidLoop(deps) {
     return k === 'fluid' || k === 'jets';
   };
 
-  const isJetsOn = () => deps.getPrintKind() === 'jets' && !!fluidDomain && !!jetSet && (jetSet.jets.length > 0 || (jetSet.wells && jetSet.wells.length > 0) || (!!jetSet.rays && jetSet.rays.length > 0) || (!!jetSet.waves && jetSet.sites.length > 0));
+  const isJetsOn = () => deps.getPrintKind() === 'jets' && !!fluidDomain && !!jetSet && (jetSet.jets.length > 0 || (jetSet.wells && jetSet.wells.length > 0) || (!!jetSet.rays && jetSet.rays.length > 0) || (!!jetSet.waves && jetSet.sites.length > 0) || (!!jetSet.drum && jetSet.voices.length > 0));
 
   function syncFluidUI() {
     const printKind = deps.getPrintKind();
@@ -361,6 +368,8 @@ export function createFluidLoop(deps) {
         'aria-label',
         isJets && isWaves()
           ? 'The pattern, ripples: a pebble falls on each special place of the surface in turn, and its rings spread over the water at one speed, in the colour of that kind of place. Drag to slide it. With the scissors on, tap a feature to choose it.'
+          : isJets && isDrum()
+          ? 'The pattern, drum: the surface is a drum skin. It is struck at each special place of the surface in turn, and the wave goes round the surface and through itself; then it is bowed there at a rising pitch, and sand gathers along the lines where the skin keeps still. Drag to slide it. With the scissors on, tap a feature to choose it.'
           : isJets
           ? (jetsMode === 'draw'
             ? 'The pattern, jets: every feature of the surface streams ink into a fluid simulation. Drag to paint more of it. With the scissors on, tap a feature to choose it.'
@@ -383,6 +392,8 @@ export function createFluidLoop(deps) {
     ...JET_ENGINE, viscosity: jetsViscosity, multiscale: jetsMultiscale, dyeOnly: false,
     seep: domain && (domain.rosette || domain.hasFunnel) ? 0 : JET_ENGINE.seep,
     dyeFade: strokeRound.dyeFade(JET_ENGINE.dyeFade),
+    // (the Drum: the skin's own numbers on this surface, and the engine solves the skin in the fluid's place)
+    drum: isDrum() && jetSet && jetSet.drum ? drumEngine(jetSet) : null,
   });
   /** What the Fluid print is told beyond its own numbers: the two things the list of prints sets for every ink. */
   const fluidTuning = () => ({ viscosity: jetsViscosity, multiscale: jetsMultiscale, dyeOnly: false });
@@ -491,6 +502,9 @@ export function createFluidLoop(deps) {
     fluidDomainTopo = nextTopo;
     lastDomainRebuildFrame = stepFrame;
     const printKind = deps.getPrintKind();
+    // (the Drum's skin has its numbers from its set, so there the set comes before the engine is told)
+    const drumSet = printKind === 'jets' && isDrum() ? carrySet(jetSet, prebuiltJets || buildSet(m, next)) : null;
+    if (drumSet) jetSet = drumSet;
     if (!isWaves()) {
       fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : fluidTuning());
       fluidGL.setDomain(next, {
@@ -501,7 +515,7 @@ export function createFluidLoop(deps) {
       });
       if (!preserve) needsSeed = true;
     }
-    jetSet = printKind === 'jets' ? carrySet(jetSet, prebuiltJets || buildSet(m, next)) : null;
+    jetSet = drumSet || (printKind === 'jets' ? carrySet(jetSet, prebuiltJets || buildSet(m, next)) : null);
     fluidNeedsRender = true;
   }
 
@@ -816,6 +830,17 @@ export function createFluidLoop(deps) {
   function feedJets(dt) {
     // (the Ripples: the loop's clock goes on, and that is all. Nothing is laid in the fluid.)
     if (isWaves()) { if (isJetsOn()) { jetClock += dt; if (!wavesHeld) stepWaves(jetSet, dt); } return; }
+    // (the Drum: its clock goes on, and the engine is told what the skin is asked for in the step to come)
+    if (isDrum()) {
+      if (typeof fluidGL.setSpecks === 'function') fluidGL.setSpecks({ n: 0 });
+      if (isJetsOn()) {
+        jetClock += dt;
+        if (!drumHeld) stepDrum(jetSet, dt);
+        fluidGL.setDrumFrame(drumFrame(jetSet, drumLookNow()));
+        drumLook = drumLookKey();
+      }
+      return;
+    }
     feedSpecks();
     if (!isJetsOn()) return;
     perf.startSpan(spanJetsFeed);
@@ -832,6 +857,17 @@ export function createFluidLoop(deps) {
     } finally {
       perf.endSpan(spanJetsFeed, NOOP_GPU);
     }
+  }
+
+  const drumLookNow = () => ({ dark: !!(deps.isDark && deps.isDark()), tier: deps.getTier ? deps.getTier() : 0, lead: seeding });
+  const drumLookKey = () => `${fluidDomainKey}|${deps.isDark && deps.isDark() ? 1 : 0}`;
+  /** A stopped Drum whose ground changed its light: the skin as it stands, painted again (no step of it is taken). */
+  function repaintDrum(stepOpts) {
+    const fr = drumFrame(jetSet, drumLookNow());
+    if (!fr) return;
+    fluidGL.setDrumFrame({ ...fr, haste: 0, kick: 0, wipe: false, fresh: [false, false] });
+    fluidGL.step(1 / 240, stepOpts);
+    drumLook = drumLookKey();
   }
 
   function seedFluidBurst(count = 4) {
@@ -1024,7 +1060,10 @@ export function createFluidLoop(deps) {
     // Seed an empty field once. A new brush stroke can lay down ink, but
     // neither it nor a redraw starts the jets' clock or the echo cycle.
     const paused = isPrintPaused();
-    if (paused && !needsSeed && !brushPending) return;
+    if (paused && !needsSeed && !brushPending) {
+      if (isDrum() && isJetsOn() && drumLook && drumLook !== drumLookKey()) repaintDrum(stepOpts);
+      return;
+    }
     // A fresh Jets field has no saved dye. Give the streams a short, fixed
     // head start before the very first render so they show beyond the nozzles.
     const seed = paused && needsSeed && isJetsOn();
@@ -1032,12 +1071,22 @@ export function createFluidLoop(deps) {
       dt = 1 / SEED_RATE;
       // (a picture made anew while the print is stopped is the one of the moment it stopped at)
       jetClock = Math.max(0, jetClock - SEED_STEPS * dt);
+      if (jetSet.drum) {
+        // (a level skin shows nothing, and a strike that fell before now is not struck again: the stopped Drum's
+        // picture is one of its bowing, and the skin is given the steps that lead up to it)
+        const at = partAt(jetSet);
+        if (at && at.part !== 'bowed') jetSet.t = at.i * at.turn + drumStill();
+        jetSet.fresh = false;
+        jetSet.t = Math.max(0, jetSet.t - SEED_STEPS * dt);
+      }
     }
+    seeding = seed;
     for (let i = 0; i < (seed ? SEED_STEPS : 1); i++) {
       if (!paused || needsSeed) feedJets(dt);
       fluidGL.setHoldClock(jetClock);                  // ("Time + Color": the period is counted on the jets' clock)
       fluidGL.step(dt, stepOpts);
     }
+    seeding = false;
     needsSeed = brushPending = false;
   }
 
@@ -1204,6 +1253,8 @@ export function createFluidLoop(deps) {
     lastZoomAt = -1e9;
     jetSet = null;
     wavesHeld = false;
+    drumHeld = false;
+    drumLook = '';
     needsSeed = brushPending = false;
     if (resetStepClock) {
       jetClock = 0;
@@ -1228,6 +1279,8 @@ export function createFluidLoop(deps) {
     if (resetState) resetFluidState({ resetRebuildFrames: true, resetStepClock: true });
     const dom = ensureFluidDomain(false);
     if (isPrintPaused() && jetSet?.waves) jetSet.t = (time ?? 0.75) % jetSet.loop;
+    // (a Drum that opens stopped stands in its first voice's bowing, or at the moment its address names)
+    if (isPrintPaused() && jetSet?.drum) { jetSet.t = Number.isFinite(time) && time > 0 ? time : drumStill(); jetSet.fresh = false; }
     showEngine(!!dom);
     if (dom && kind === 'fluid') seedFluidBurst(4);
     syncFluidUI();
@@ -1255,7 +1308,7 @@ export function createFluidLoop(deps) {
   }
 
   // ---- Paint callbacks wired to disc.js
-  const isPainting = () => isFluidPrint() && !isWaves() && !!fluidDomain && inkMode() === 'draw';
+  const isPainting = () => isFluidPrint() && !isWaves() && !isDrum() && !!fluidDomain && inkMode() === 'draw';
 
   // Attach directional/radial sparkles to interactive user brush strokes in both Fluid and Jets Draw modes
   // (Hi-Q 2026-12-05 15:35). Respects Tier-2 sparkOff and uses the last 4 emitter slots reserved from Jets.
@@ -1562,7 +1615,7 @@ export function createFluidLoop(deps) {
     if (!jetSet) return null;
     return {
       on: isJetsOn(), clock: jetClock, kind: jetSet.kind, radius: jetSet.radius,
-      programme: jetSet.waves ? 'waves' : 'jets', step: jetSet.step || 0, unit: jetSet.unit || 0,
+      programme: jetSet.waves ? 'waves' : jetSet.drum ? 'drum' : 'jets', step: jetSet.step || 0, unit: jetSet.unit || 0,
       jets: jetSet.jets.map((j) => ({
         name: j.name, kind: j.kind, order: j.order === Infinity ? 'inf' : j.order || 0, f: j.fi, ink: j.ink,
         ...(j.hue ? { slot: j.cslot, hue: j.hue.name, beside: j.beside } : null),
@@ -1585,6 +1638,7 @@ export function createFluidLoop(deps) {
     Object.assign(JET_TUNE, o.jets || {});
     Object.assign(JET_ENGINE, o.engine || {});
     Object.assign(WAVE_TUNE, o.waves || {});
+    Object.assign(DRUM_TUNE, o.drum || {});
     for (const k of ['ink', 'reach', 'push']) if (o.pen && o.pen[k] > 0) PEN[k] = Math.min(4, Number(o.pen[k]));
     if (o.sparks && typeof fluidGL.setSparkLook === 'function') fluidGL.setSparkLook(o.sparks);
     if (o.engine && Number.isFinite(o.engine.viscosity)) {
@@ -1602,10 +1656,12 @@ export function createFluidLoop(deps) {
       const m = deps.getModel();
       if (fluidDomain && m) jetSet = carrySet(jetSet, buildSet(m, fluidDomain));
       if (isWaves()) { fluidNeedsRender = true; reqFrame('waves-tune'); }
+      // (the Drum's skin has its numbers from the set that was just made)
+      if (isDrum()) { fluidGL.setTuning(jetEngineFor(fluidDomain)); fluidNeedsRender = true; reqFrame('drum-tune'); }
     } else if (o.engine && (Number.isFinite(o.engine.viscosity) || typeof o.engine.multiscale === 'boolean')) {
       fluidGL.setTuning(fluidTuning());
     }
-    return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE }, waves: { ...WAVE_TUNE }, pen: { ...PEN }, sparks: typeof fluidGL.setSparkLook === 'function' ? fluidGL.setSparkLook() : null };
+    return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE }, waves: { ...WAVE_TUNE }, drum: { ...DRUM_TUNE }, pen: { ...PEN }, sparks: typeof fluidGL.setSparkLook === 'function' ? fluidGL.setSparkLook() : null };
   }
 
   function jetsStep(n = 60, dt = 1 / 60) {
@@ -1655,6 +1711,23 @@ export function createFluidLoop(deps) {
     };
   }
 
+  /** The Drum's state, for the checks and for stills: its moment and part, its voices, its skin's grid and what the engine did. */
+  function drumState(probe = false) {
+    const set = jetSet && jetSet.drum ? jetSet : null;
+    const gl = typeof fluidGL.drumStats === 'function' ? fluidGL.drumStats(!!probe) : null;
+    if (!set) return { on: false, gl };
+    const at = partAt(set);
+    const seek = (t) => { set.t = Math.max(0, Number(t) || 0); set.fresh = false; fluidNeedsRender = true; reqFrame('drum-seek'); return set.t; };
+    const hold = (on) => { drumHeld = !!on; reqFrame('drum-hold'); return drumHeld; };
+    return {
+      on: isJetsOn() && isDrum(), kind: set.kind, t: set.t, turn: at ? at.turn : 0, part: at ? at.part : null, mode: at ? at.n : 0,
+      voice: at ? at.voice : -1, show: at ? at.show : 0, haste: at ? at.haste : 0, pitch: at ? at.omega : 0,
+      area: set.area, lengths: set.lengths.slice(), spot: set.spot, speed: set.speed, grid: set.grid,
+      voices: set.voices.map((v) => ({ f: v.fi, kind: v.kind, ink: v.ink, spots: v.spots.length, copies: v.spots.reduce((n, sp) => n + (sp.copies ? sp.copies.length : 1), 0) })),
+      held: drumHeld || isPrintPaused(), gl, seek, hold,
+    };
+  }
+
   function fluidState() {
     const g = fluidGL.stats();
     return {
@@ -1684,7 +1757,7 @@ export function createFluidLoop(deps) {
   const readShutLog = () => ({ ...fluidShutLog });
 
   return {
-    gl: fluidGL, isFluidPrint, isActive: () => engineLive(), isWaves,
+    gl: fluidGL, isFluidPrint, isActive: () => engineLive(), isWaves, isDrum,
     isRunning: () => isFluidPrint() && deps.isShown2() && engineLive() &&
       ((!isPrintPaused() && (isJetsOn() || fluidGL.isAwake())) || needsSeed || brushPending ||
        pendingPaintMoves.size > 0 || deferredDomainPending || slackQueued || !!stagedRebuild),
@@ -1707,10 +1780,10 @@ export function createFluidLoop(deps) {
     getGlContext: () => glCall('getGlContext'),
     consumeTransitions: () => glCall('consumeTransitions', []),
     jetsState, jetsTune, jetsStep, fluidShutter: readShutLog, painted: paintedState,
-    getWaveTime: () => jetSet?.waves ? jetSet.t : null,
+    getWaveTime: () => (jetSet?.waves || jetSet?.drum ? jetSet.t : null),
     apiSlice: () => ({
       setFluidMode, fluid: engineStats, fluidBurst, jets: jetsState, jetsTune, jetsStep,
-      waves: wavesState, specks: specksState, fluidShutter: readShutLog, painted: paintedState,
+      waves: wavesState, drum: drumState, specks: specksState, fluidShutter: readShutLog, painted: paintedState,
     }),
   };
 }

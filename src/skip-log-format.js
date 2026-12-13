@@ -411,7 +411,7 @@ export function compactReportForStorage(entry) {
   };
 }
 
-const AMBIENT_PRINT_RE = /^(?:fluid|jets|waves|geodesics)$/i;
+const AMBIENT_PRINT_RE = /^(?:fluid|jets|waves|drum|geodesics)$/i;
 
 export function resolvePrimaryAction({
   actions = [], swipes = [], view = null, framePhase = null, fid = null, prevView = null, frames = 0, reason = '',

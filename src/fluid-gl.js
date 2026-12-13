@@ -16,6 +16,7 @@ import {
 } from './fluid-sphere-gl.js';
 import { createFluidCuspGL } from './fluid-cusp-gl.js';
 import { createVeil } from './fluid-veil.js';
+import { createDrumGL } from './drum-gl.js';
 import { createFluidZoomGL } from './fluid-zoom-gl.js';
 import { createFluidHypZoomGL } from './fluid-hyp-zoom-gl.js';
 import { createFluidSphereZoomGL } from './fluid-sphere-zoom-gl.js';
@@ -403,6 +404,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   // Made when a piece of surface first asks for it: a flat or a hyperbolic one whose assignment costs time or moves
   // colours.)
   let holdGL = null, holdRate = null, holdClock = 0;
+  let drumGL = null;                                          // (the Drum's skin on a flat or hyperbolic piece: drum-gl.js)
   const veil = createVeil();
   const holdOf = (d) => {
     const h = d && d.tc && d.tc.hold && d.tc.hold.list && d.tc.hold.list.length ? d.tc.hold : null;
@@ -957,6 +959,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       inkHP = inkEP = inkGL = null;
       inkFailed = false;
       if (holdGL) holdGL.lost();
+      if (drumGL) drumGL.lost();
       veil.lost();
       holdProgs.flat = holdProgs.table = holdProgs.plane = null;
       curShutScale = leastShutScale = 1.0;
@@ -1374,6 +1377,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   function readCuspCadence(optsObj = null) {
+    // (the Drum's skin is one grid: a cusp has no grid of its own under it)
+    if (ctx.drum) return 'off';
     return readCuspCadenceRaw(optsObj, readKnob, isTouch, isPhone, activeMovingTouch, cuspGL ? cuspGL.count() : 0, gpuHot);
   }
 
@@ -1519,6 +1524,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     fidelityChildSpan: 0,
     bloomActive: false,
     bloomPassRef: null,
+    // (the Drum print, drum-gl.js: its numbers while it has the fluid's place, and what it is asked for this frame)
+    drum: null,
+    drumFrame: null,
   };
   Object.defineProperties(ctx, Object.getOwnPropertyDescriptors({
     get gl() { return gl; }, get emptyVao() { return emptyVao; },
@@ -1552,6 +1560,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get shutSharpFbo() { return shutSharpFbo; }, get shutTmpFbo() { return shutTmpFbo; }, get shutTmpSrgb() { return shutTmpSrgb; },
     get displayUvFmt() { return displayUvFmt; }, get displayUvCuspFmt() { return displayUvCuspFmt; },
     get sphereGL() { return sphereGL; }, get cuspGL() { return cuspGL; }, veil,
+    get drumGL() { return drumGL || (drumGL = createDrumGL(ctx)); },
     get zoomGL() { return zoomGL; }, get hypZoomGL() { return hypZoomGL; }, get sphereZoomGL() { return sphereZoomGL; },
     get remapP() { return remapP; }, get bakeFoldP() { return bakeFoldP; },
     get batchSplatVelP() { return batchSplatVelP; }, get batchSplatDyeP() { return ensureBatchSplatDyeP(); },
@@ -1688,6 +1697,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         } else {
           resetSplatQueues();
           clearAllFbos();
+          if (drumGL) drumGL.reset();
           if (burst) api.burst();
         }
       };
@@ -1747,6 +1757,16 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       seepReach = Math.round(num(t && t.seepReach, TUNING.seepReach, 1, 8));
       multiscale = (t && typeof t.multiscale === 'boolean') ? t.multiscale : (t == null ? TUNING.multiscale : multiscale);
       ctx.dyeOnly = (t && typeof t.dyeOnly === 'boolean') ? t.dyeOnly : (t == null ? false : ctx.dyeOnly);
+      // (the Drum takes the fluid's place, or gives it back: nothing of the one is left in the other's grids)
+      const drumNext = t && t.drum && typeof t.drum === 'object' ? t.drum : null;
+      if (!!drumNext !== !!ctx.drum) {
+        invalidateZoomsExcept(null);
+        sparks.kill();
+        if (drumGL) drumGL.reset();
+        if (sphereGL && typeof sphereGL.resetDrum === 'function') sphereGL.resetDrum();
+        ctx.drumFrame = null;
+      }
+      ctx.drum = drumNext;
       const out = { velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach, multiscale, dyeOnly: ctx.dyeOnly };
       for (const s of [cuspGL, zoomGL, hypZoomGL, sphereZoomGL]) {
         if (s && typeof s.setTuning === 'function') s.setTuning(out);
@@ -1793,6 +1813,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       } else {
         clearAllFbos();
         sparks.kill();
+        if (drumGL) drumGL.reset();
         if (cuspGL) { cuspGL.clear(); cuspState.warmupFrames = 0; }
         if (zoomGL) zoomGL.invalidate();
         if (hypZoomGL) hypZoomGL.invalidate();
@@ -1802,6 +1823,15 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     },
 
     step: (dtSec = 1 / 60, stepOpts = null) => stepFluidFrame(ctx, dtSec, stepOpts),
+
+    /** The Drum (drum.js, drumFrame): where its skin is struck and bowed in the step to come, and how it is shown. */
+    setDrumFrame(fr) { ctx.drumFrame = fr || null; },
+    /** What the Drum's skin did in its last step; with `probe`, its mean swing as the passes have it (read off the card). */
+    drumStats(probe = false) {
+      const on = !!ctx.drum, ball = !!(currentDomain && currentDomain.kind === 'S');
+      const eng = ball ? (sphereGL && typeof sphereGL.drumStats === 'function' ? sphereGL : null) : (drumGL ? { drumStats: (p) => ({ ...drumGL.stats(), ...(p ? { probe: drumGL.probe() } : null) }) } : null);
+      return eng ? { on, ball, ...eng.drumStats(probe) } : { on, ball, ready: false };
+    },
 
     /** "Time + Color", the hand on the flow (fluid-hold-gl.js): the jets' clock, which the period is counted on. */
     setHoldClock(t) { if (Number.isFinite(t)) holdClock = t; },

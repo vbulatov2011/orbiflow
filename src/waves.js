@@ -539,15 +539,20 @@ function classOf(kind, order) {
  * The pebbles of a surface. `sc`: jets.js's scene, where the caller has one. `prev`: the set these take the place
  * of, where there is one (the same surface under a slider): its clock goes on (carryWaves).
  */
-export function buildWaves(model, domain, sc = null, prev = null) {
-  const none = { kind: domain ? domain.kind : 'B', key: '', topo: '', radius: 0, step: 0, unit: 0, loop: 0, t: 0, gap: 0, width: 0, pad: 0, speed: 0, sites: [], count: 0, jets: [], wells: [], waves: true };
-  if (!model || !domain || model.kind === 'B') return none;
+/**
+ * Where a surface's special places stand on the fluid's ground, one for each: the points its pebbles fall on, and
+ * the places the Drum (drum.js) is bowed at. Each has its place `P` on the ground, a frame there (e1, e2), the
+ * order and the mirror of what keeps it still, its feature `fi` and the kind of that, and `own`, the radius of the
+ * disc that has its share of the surface. Null where the surface has none.
+ */
+export function waveSites(model, domain, sc = null) {
+  if (!model || !domain || model.kind === 'B') return null;
   const K = domain.kind, step = STEP[K];
   let nozzles = [], frames = [];
   try { nozzles = jetNozzles(model, domain, sc) || []; } catch { nozzles = []; }
   try { frames = jetFrames(model, domain, sc) || []; } catch { frames = []; }
   const ripple = rippleStep(model);
-  if (!(ripple > 0) || !nozzles.length) return none;
+  if (!(ripple > 0) || !nozzles.length) return null;
   // (the disc that has a feature's share of the surface: prints.js)
   const r0 = RIPPLES * ripple, sites = [];
   const add = (F, o, from, own) => {
@@ -614,10 +619,18 @@ export function buildWaves(model, domain, sc = null, prev = null) {
     const inset = K === 'E' && domain.frieze && nz.kind === 'end' ? 0.5 * (domain.stripHalf || 0) : 0;
     add(inset > 0 ? mul(nz.J, step(inset)) : nz.J, nz, 'nozzle', 1);
   }
-  if (!sites.length) return none;
+  if (!sites.length) return null;
+  // (the surface's own unit: the mean of those radii)
+  return { K, sites, ripple, unit: sites.reduce((s, x) => s + x.own, 0) / sites.length };
+}
 
-  // ---- the surface's own unit, and how the rings are made
-  const unit = sites.reduce((s, x) => s + x.own, 0) / sites.length;
+export function buildWaves(model, domain, sc = null, prev = null) {
+  const none = { kind: domain ? domain.kind : 'B', key: '', topo: '', radius: 0, step: 0, unit: 0, loop: 0, t: 0, gap: 0, width: 0, pad: 0, speed: 0, sites: [], count: 0, jets: [], wells: [], waves: true };
+  const found = waveSites(model, domain, sc);
+  if (!found) return none;
+  const { K, sites, ripple, unit } = found;
+
+  // ---- how the rings are made, from the surface's own unit
   const level = (WAVE_TUNE.level && WAVE_TUNE.level[K]) || Infinity, made = level < Infinity ? level * Math.tanh(unit / level) : unit;
   const gap = Math.max(1e-6, WAVE_TUNE.gap) * made, width = Math.min(0.45 * gap, Math.max(1e-6, WAVE_TUNE.width) * made);
   // (waves-gl.js draws a crest no wider than this either side of its line, however far off it is seen)

@@ -722,6 +722,30 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
   return ok;
 }
 
+// The Drum (drum-gl.js): the steps of its skin have the fluid's place in the frame, and it paints the fluid's ink,
+// which the fluid's display then shows as it shows any ink. Nothing is laid in the fluid meanwhile.
+function stepDrumFrame(ctx, dt) {
+  const fr = ctx.drumFrame, tune = ctx.drum;
+  ctx.splatQueue.length = 0;
+  ctx.pendingParentSphereSplats.length = 0;
+  let ok = false;
+  if (fr && ctx.currentDomain.kind === 'S') {
+    const sg = ctx.ensureSphereGL();
+    if (sg && typeof sg.stepDrum === 'function') {
+      ok = sg.stepDrum({ dt, tune, frame: fr });
+      ctx.setVp(0, 0);
+      ctx.setLastWritten(typeof sg.lastWrittenFbo === 'function' ? sg.lastWrittenFbo() : null, !!sg.isFloat);
+    }
+  } else if (fr && ctx.ensure2DResources()) {
+    ctx.setPassState();
+    ok = ctx.drumGL.frame(dt, tune, fr);
+  }
+  ctx.wake(18);
+  ctx.decayEnergy(dt);
+  ctx.stepCount++;
+  return ok;
+}
+
 function stepTwoDChild(ctx, child, dt, dyeAdvect, pressureIters, dyeOnly, trackLastWritten) {
   child.step({
     dt, simTime: ctx.simTime, velFade: ctx.velFade, dyeFade: ctx.dyeFade,
@@ -1186,9 +1210,11 @@ export function stepFluidFrame(ctx, dtSec = 1 / 60, stepOpts = null) {
   stepStateScratch.forceStep = forceStep;
   stepStateScratch.dyeOnly = dyeOnly;
 
-  const ok = ctx.currentDomain.kind === 'S'
-    ? stepSphereFrame(ctx, dt, stepOpts, stepStateScratch)
-    : stepTwoDFrame(ctx, dt, stepOpts, stepStateScratch);
+  const ok = ctx.drum
+    ? stepDrumFrame(ctx, dt)
+    : (ctx.currentDomain.kind === 'S'
+      ? stepSphereFrame(ctx, dt, stepOpts, stepStateScratch)
+      : stepTwoDFrame(ctx, dt, stepOpts, stepStateScratch));
 
   ctx.gpuMonitor.snapshot(false);
   return ok;

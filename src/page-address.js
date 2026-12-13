@@ -149,7 +149,7 @@ export function fullAddress(state) {
   if (isPlayingGo) parts.push('play=1');                                   // (the slide that goes on is going: a page opened on this sets it going)
   else if (printPaused) {
     parts.push('paused=1');
-    if ((print.kind === 'clocks' || print.kind === 'waves') && Number.isFinite(printTime)) parts.push('time=' + printTime);
+    if ((print.kind === 'clocks' || print.kind === 'waves' || print.kind === 'drum') && Number.isFinite(printTime)) parts.push('time=' + printTime);
   }
   return parts.join('&');
 }

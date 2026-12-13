@@ -7,6 +7,7 @@ import { sphereChartGeom, createPeirceLut, createSheetLut, isSheetChart, sheetSt
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
 import { createSphereHoldGL } from './fluid-hold-gl.js';
+import { createSphereDrumGL } from './drum-gl.js';
 import { setPassStateGl } from './fluid-shaders-common.js';
 import {
   QUAD_VS, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms,
@@ -161,6 +162,9 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   const handOf = () => sphereHold || (sphereHold = createSphereHoldGL({
     gl, compile: compileHold, createCube: (res, fmt) => createCubeFbo(res, fmt), deleteCube, blitCube,
   }));
+  // (the Drum print's skin on the ball: drum-gl.js. It has cubes of its own and paints this engine's ink.)
+  let sphereDrum = null;
+  const drumOf = () => sphereDrum || (sphereDrum = createSphereDrumGL({ gl, setPassState, blitCube }));
 
   function probeMrtTarget(isArray, facesPerPass, fmt, filter, useDrawBuffers) {
     const target = isArray ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_CUBE_MAP;
@@ -909,6 +913,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
   function clearAll() {
     ensureSimEntry(SIM_RES);
+    if (sphereDrum) sphereDrum.reset();
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.clearColor(0, 0, 0, 0);
@@ -1250,6 +1255,21 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
     /** "Time + Color": what the hand on the sphere's flow is doing (fn.fluid.hold). */
     holdStats() { return sphereHold ? sphereHold.stats() : null; },
+
+    /** The Drum (drum-gl.js): one frame of its skin on the ball, painted into the ball's ink. */
+    stepDrum({ dt = 1 / 60, tune = null, frame = null } = {}) {
+      if (!currentDomain || !dyeCube) return false;
+      setPassState();
+      const dyeMrtW = currentDyeMrtWidth(currentMrtWidth());
+      const ok = drumOf().frame({ dt, tune, frame, domain: currentDomain, dye: dyeCube.write, dyeWidth: dyeMrtW });
+      if (ok) dyeCube.swap();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      return ok;
+    },
+    resetDrum() { if (sphereDrum) sphereDrum.reset(); },
+    drumStats(probe = false) { return sphereDrum ? { ...sphereDrum.stats(), ...(probe ? { probe: sphereDrum.probe() } : null) } : { ready: false }; },
 
     step({
       dt = 1 / 60,

@@ -760,7 +760,7 @@ export function renderSphericalBranch(ctx, frame) {
   };
   const parentGridS = computeViewportPptGrid(currentDomain, chart, pptGridOptsS);
   let sphereChildOn = false;
-  const sphereFlagOn = !!flag('fluid.sphereZoom');
+  const sphereFlagOn = !!flag('fluid.sphereZoom') && !ctx.drum;      // (the Drum's skin is one grid, with no finer one under a zoom)
   const existingSphereZoom = ctx.sphereZoomGL;
   const sphereWasActive = !!(existingSphereZoom && existingSphereZoom.isActive());
   const enterPptS = (isSheetChart(chart) && zoom < 1.35)
@@ -968,8 +968,8 @@ export function renderEuclideanBranch(ctx, frame, out) {
   const ringR0 = (euclidChartId === 3 && Ge) ? (Ge.ringMid * Math.exp(-(currentDomain.stripHalf || 1.5) / Math.max(1e-4, Ge.ringKappa))) : 0;
   const ringOffscreen = euclidChartId === 3 && ringR0 > 0.5 * Math.hypot(W, H);
   const enterChildPptE = euclidChartId === 2 ? 1.25 : CHILD_PPT_THRESHOLD;
-  const canChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.25 || (!currentDomain.rosette ? wantSpan < eMax * 0.92 : parentGridE.worstPpt > enterChildPptE));
-  const canStayChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.08 || (!currentDomain.rosette ? wantSpan < eMax * 1.12 : parentGridE.worstPpt > 1.35));
+  const canChildE = !ctx.drum && !ringOffscreen && (euclidChartId !== 0 || zoom > 1.25 || (!currentDomain.rosette ? wantSpan < eMax * 0.92 : parentGridE.worstPpt > enterChildPptE));
+  const canStayChildE = !ctx.drum && !ringOffscreen && (euclidChartId !== 0 || zoom > 1.08 || (!currentDomain.rosette ? wantSpan < eMax * 1.12 : parentGridE.worstPpt > 1.35));
   const existingZoomGL = ctx.zoomGL;
   const zoomWasActive = !!(existingZoomGL && existingZoomGL.isActive());
   const wantChildE = !lowTierE && canChildE && (zoom > 1.25 || parentGridE.worstPpt > enterChildPptE);
@@ -1442,7 +1442,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     maxFoldSteps: ctx.MAX_FOLD_STEPS,
   });
   const parentPhysPptH = parentGridH.worstPpt;
-  const hypFlagOn = !!flag('fluid.hypZoom') && !(currentDomain && currentDomain.colorSym);
+  const hypFlagOn = !!flag('fluid.hypZoom') && !(currentDomain && currentDomain.colorSym) && !ctx.drum;
   const existingHypZoom = ctx.hypZoomGL;
   const hypWasActive = !!(existingHypZoom && existingHypZoom.isActive());
   const isUhpH = chart === 'uhp';
