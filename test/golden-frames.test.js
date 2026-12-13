@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   GRID, Q, DEFAULT_TOL, makeEye, gridsApart, packLight, unpackLight, gridOfText,
-  SURFACES, MOTIONS, SAMPLE_MOTIONS, SETTLE, framesOf, safeSig, sigOfSafe, cellId, cellOf, hashOf, HIS_VIEWS, sampleOf, fullOf,
+  SURFACES, MOTIONS, SAMPLE_MOTIONS, SETTLE, framesOf, safeSig, sigOfSafe, cellId, cellOf, hashOf, HIS_VIEWS, sampleOf, fullOf, cellsOfPlans, planDiff,
   CLASSES, flagsOf, classOf, recordOf, openRecord, compareCell, compareRecords, verdictOf, tableText, keptFrames,
   OWNED, goldenOwn, goldenPage, pageScript,
 } from '../tools/lib/golden.mjs';
@@ -395,6 +395,66 @@ test('the table and the verdict say which cells differ, and nothing else is name
   assert.match(tableText(compareRecords(A, F)).split('\n')[1], /12: painter domain-gl → chain-gl at f0$/);
 });
 
+test('the plans of two pages: what one offers and the other does not is named, and the two are then not the same', () => {
+  const copy = (p) => JSON.parse(JSON.stringify(p));
+  assert.deepEqual(planDiff(PLAN, copy(PLAN)), []);
+  // the prints the page lists: one gone, one come, another order
+  const less = { ...copy(PLAN), prints: PLAN.prints.filter((p) => p !== 'weave') };
+  assert.deepEqual(planDiff(PLAN, less), ['the prints the page lists: weave before only']);
+  assert.deepEqual(planDiff(less, PLAN), ['the prints the page lists: weave after only']);
+  assert.match(planDiff(PLAN, { ...copy(PLAN), prints: [...PLAN.prints].reverse() })[0], /^the prints the page lists: another order \(jets, chain, .*; then clocks, waves, /);
+  // a surface: the chart it opens in, the charts it steps through, the prints its list shows, a cut's sliders and words
+  const at = (f) => ({ ...copy(PLAN), surfaces: PLAN.surfaces.map((s) => (s.sig === '3333' ? f(copy(s)) : copy(s))) });
+  assert.deepEqual(planDiff(PLAN, at((s) => ({ ...s, chart: 'uhp' }))), ['3333: opens with chart disc, then uhp']);
+  assert.deepEqual(planDiff(PLAN, at((s) => ({ ...s, charts: ['disc', 'uhp'] }))), ['3333: the charts it steps through: klein before only']);
+  assert.deepEqual(planDiff(PLAN, at((s) => ({ ...s, offers: s.offers.filter((p) => p !== 'clocks') }))), ['3333: the prints its list shows: clocks before only']);
+  assert.deepEqual(planDiff(at((s) => ({ ...s, said: [] })), at((s) => ({ ...s, sliders: 0, said: ['no cut: the scissors are broken'] }))),
+    ['3333: a cut of it gives 2 sliders, then 0', '3333: of its cut the page said nothing, then "no cut: the scissors are broken"']);
+  assert.deepEqual(planDiff(PLAN, { ...copy(PLAN), surfaces: PLAN.surfaces.slice(1) }), ['3333: asked of the page before only']);
+  // the cells of both plans: the first plan's, then what the other adds; the print the page after lacks is played
+  const both = cellsOfPlans('sample', PLAN, less);
+  assert.deepEqual(both.slice(0, sampleOf(PLAN).length).map((c) => c.id), sampleOf(PLAN).map((c) => c.id));
+  assert.ok(sampleOf(less).every((c) => both.some((d) => d.id === c.id)));
+  assert.equal(new Set(both.map((c) => c.id)).size, both.length);
+  assert.ok(both.some((c) => c.print === 'weave') && both.length > sampleOf(PLAN).length);
+  assert.deepEqual(cellsOfPlans('full', PLAN).map((c) => c.id), fullOf(PLAN).map((c) => c.id));
+  assert.deepEqual(cellsOfPlans('sample', PLAN).map((c) => c.id), sampleOf(PLAN).map((c) => c.id));
+  // the verdict: frames that are all the same do not make two pages that offer other things the same
+  const A = new Map([[CELL.id, rec()]]), v = verdictOf(compareRecords(A, A), { plan: ['the prints the page lists: weave before only'] });
+  assert.equal(v.bad, 1);
+  assert.match(v.text, /every frame has the same pixels; the two pages do not offer the same \(the prints the page lists: weave before only\)\. NOT THE SAME: what the pages offer$/);
+  assert.equal(verdictOf(compareRecords(A, A), { plan: [] }).bad, 0);
+});
+
+/** goldenPage in a page made of fakes: a surface of three charts, three prints listed and two shown, scissors that cut or throw. */
+async function planOfFakes({ broken = false, sliders = 2 } = {}) {
+  const charts = ['disc', 'uhp', 'klein'];
+  let at = 0, cut = false;
+  const window = {
+    __golden: { own: {}, quiet: async () => {} },
+    __step: { frame: async (act) => { if (act) act(); return 16.7; } },
+    orbiflow: {
+      state: () => ({ sig: '3333', kind: 'H', chart: charts[at], print: 'jets', listed: ['jets', 'chain', 'weave'] }),
+      nextView: () => { at = (at + 1) % charts.length; }, setChart: (c) => { at = charts.indexOf(c); },
+      choose: () => {}, cut: () => { if (broken) throw new TypeError('the scissors are broken'); cut = true; },
+    },
+  };
+  const document = {
+    querySelectorAll: (sel) => (sel === '.print-opt' ? [['jets', false], ['chain', false], ['weave', true]].map(([print, hidden]) => ({ hidden, dataset: { print } }))
+      : /input\[type=range\]/.test(sel) && cut ? Array.from({ length: sliders }, () => ({ disabled: false })) : []),
+  };
+  new Function('window', 'document', pageScript())(window, document);
+  return window.__golden.plan();
+}
+
+test('in the page, the plan: what a surface offers, and what was said of its cut', async () => {
+  assert.deepEqual(await planOfFakes(), { sig: '3333', kind: 'H', chart: 'disc', print: 'jets', prints: ['jets', 'chain', 'weave'], charts: ['disc', 'uhp', 'klein'], offers: ['jets', 'chain'], sliders: 2, said: [] });
+  // scissors that throw: no slider, and the page's words for it, so that the slider's cells are not silently another motion
+  const broken = await planOfFakes({ broken: true });
+  assert.deepEqual([broken.sliders, broken.said], [0, ['no cut: the scissors are broken']]);
+  assert.deepEqual(planDiff({ prints: [], surfaces: [await planOfFakes()] }, { prints: [], surfaces: [broken] }), ['3333: a cut of it gives 2 sliders, then 0', '3333: of its cut the page said nothing, then "no cut: the scissors are broken"']);
+});
+
 test('the stills kept of a cell: the first frame and the last, and the rest evenly between', () => {
   assert.deepEqual(keptFrames(76, 0), []);
   assert.deepEqual(keptFrames(76, 1), [75]);
@@ -554,11 +614,12 @@ test('the command compares two folders: the table in the order the cells were as
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-frames-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const ids = ['star532-globe-clocks-play', '3333-disc-chain-zoom', '632-plane-jets-rest'].map(cellOf);
-  const folder = (name, made, { listed = true, meta = {} } = {}) => {
+  const folder = (name, made, { listed = true, meta = {}, plan = null } = {}) => {
     const d = path.join(dir, name);
     fs.mkdirSync(d);
     for (const r of made) fs.writeFileSync(path.join(d, `${r.id}.json`), JSON.stringify({ ...r, meta: { ...r.meta, ...meta } }));
     if (listed) fs.writeFileSync(path.join(d, '_record.json'), JSON.stringify({ golden: 1, cells: made.map((r) => ({ id: r.id })) }));
+    if (plan) fs.writeFileSync(path.join(d, '_plan.json'), JSON.stringify(plan));
     fs.writeFileSync(path.join(d, 'something-else.json'), '{ "not": "a record" }');
     fs.writeFileSync(path.join(d, 'index.html'), '<!doctype html>');
     return d;
@@ -613,6 +674,16 @@ test('the command compares two folders: the table in the order the cells were as
   assert.match(drawn.out, /^NOT MADE ALIKE: 2D canvases card \/ software\./m);
   assert.doesNotMatch(command('--compare', soft, folder('soft-too', whole(), { meta: { raster2d: 'software' } })).out, /NOT MADE ALIKE/);
   assert.match(command('--compare', soft, folder('card', whole(), { meta: { raster2d: 'card' } })).out, /^NOT MADE ALIKE: 2D canvases software \/ card\./m);
+
+  // two folders whose pages did not offer the same (their _plan.json): 1, and what one has and the other lacks is named,
+  // though every frame is the same; a folder that does not say what its page offered is judged by its cells alone
+  const P1 = folder('plan-before', whole(), { plan: PLAN });
+  const planned = command('--compare', P1, folder('plan-after', whole(), { plan: { ...PLAN, prints: PLAN.prints.filter((p) => p !== 'weave') } }));
+  assert.equal(planned.code, 1);
+  assert.match(planned.out, /^THE TWO PAGES DO NOT OFFER THE SAME \(their _plan\.json\):\n  the prints the page lists: weave before only$/m);
+  assert.match(planned.last, /every frame has the same pixels; the two pages do not offer the same \(the prints the page lists: weave before only\)\. NOT THE SAME: what the pages offer$/);
+  assert.equal(command('--compare', P1, folder('plan-same', whole(), { plan: JSON.parse(JSON.stringify(PLAN)) })).code, 0);
+  assert.equal(command('--compare', P1, A).code, 0);
 
   // what cannot run: 2, with the reason
   for (const [args, why] of [

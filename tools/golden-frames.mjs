@@ -11,9 +11,15 @@
 //   node tools/golden-frames.mjs --against <git rev>      builds that commit and the tree you stand in, each into a
 //                                                         folder of its own, plays the same cells on both and compares:
 //                                                         the proof a refactor is held to. --out <dir> (default
-//                                                         tmp/golden/against-<commit>); stills of what differs in <dir>/stills
+//                                                         tmp/golden/against-<commit>); stills of what differs in <dir>/stills.
+//                                                         Both pages are asked what they offer (the prints listed, the
+//                                                         charts stepped through, whether a cut gives sliders and what
+//                                                         was said of it) and the cells of both are played; where the
+//                                                         two do not offer the same it ends 1 and says what each lacks
 //   node tools/golden-frames.mjs --record <dir>           plays the cells on a built page and writes <dir>/<cell>.json
-//   node tools/golden-frames.mjs --compare <dirA> <dirB>  a table of the cells of two records, A before and B after
+//                                                         (and <dir>/_plan.json, what the page offered)
+//   node tools/golden-frames.mjs --compare <dirA> <dirB>  a table of the cells of two records, A before and B after;
+//                                                         where both folders say what their pages offered, that too
 //   node tools/golden-frames.mjs --list                   the cells, without playing them
 //
 //   --sample (default)   about 36 cells: every print the page lists on a hyperbolic surface, a wallpaper and a sphere,
@@ -213,8 +219,11 @@ async function planOf(lab, env) {
 async function cellsOf(lab, env) {
   if (opt.set === 'cells') { try { return { cells: opt.cells.map(GOLD.cellOf), plan: null }; } catch (e) { stop(2, e.message); } }
   const plan = await planOf(lab, env);
-  return { cells: opt.set === 'full' ? GOLD.fullOf(plan) : GOLD.sampleOf(plan), plan };
+  return { cells: GOLD.cellsOfPlans(opt.set, plan), plan };
 }
+
+/** What the page said of a surface's cut, where it said anything (a cut that throws gives no slider cell): a line each. */
+const sayPlan = (plan, label = '') => { for (const s of plan.surfaces) if (s.said && s.said.length) console.log(`note: ${label}the cut of ${s.sig}: ${s.said.join('; ')}`); };
 
 /** One cell played: its record, and the stills of the frames asked for, { frame, pane, png: Buffer }. */
 async function playCell(browser, base, cell, env, stillsAt = []) {
@@ -274,7 +283,7 @@ function readRecords(dir) {
 /** The cells played on one page and written into a folder: { done: [{ id, ok, … }], failed }. */
 async function recordInto(lab, dir, cells, env, { clear = false, say = console.log, label = '' } = {}) {
   fs.mkdirSync(dir, { recursive: true });
-  if (clear) { for (const [id] of readRecords(dir)) fs.rmSync(fileOf(dir, id), { force: true }); fs.rmSync(path.join(dir, 'stills'), { recursive: true, force: true }); }
+  if (clear) { for (const [id] of readRecords(dir)) fs.rmSync(fileOf(dir, id), { force: true }); for (const f of ['stills', '_plan.json']) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); }
   const t0 = Date.now(), done = new Array(cells.length);
   let build = '';
   await lab.run(cells, async (cell, browser, i) => {
@@ -304,10 +313,17 @@ async function recordInto(lab, dir, cells, env, { clear = false, say = console.l
   return { done, failed, took: index.took, build: index.build };
 }
 
-/** Two folders compared: the table, the verdict, and the rows. A cell whose page logged an error that it had not is not the same. */
+/** What a folder's page said it offers (its _plan.json, written with the records of a sample or the full set), or null. */
+const readPlan = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, '_plan.json'), 'utf8')); } catch { return null; } };
+
+/**
+ * Two folders compared: the table, the verdict, and the rows. A cell whose page logged an error that it had not is not
+ * the same; nor are the two when both folders say what their pages offered and that is not the same.
+ */
 function compareDirs(a, b) {
   const before = readRecords(a), after = readRecords(b);
   if (!before.size || !after.size) stop(2, `no record in ${!before.size ? a : b}`);
+  const planA = readPlan(a), planB = readPlan(b), plan = planA && planB ? GOLD.planDiff(planA, planB) : [];
   const rows = GOLD.compareRecords(before, after, { tol: opt.tol, facts: opt.facts });
   for (const r of rows) {
     if (r.only) continue;
@@ -320,8 +336,9 @@ function compareDirs(a, b) {
   const A = one(before), B = one(after), unlike = ['device', 'class', 'browser', 'on', 'card', 'clock', '2D canvases'].filter((k) => A[k] !== B[k]);
   const head = [`before: ${a}  (build ${A.build || '?'}, ${A.class} on ${A.device}, 2D canvases ${A['2D canvases'] === 'card' ? 'by the card' : 'in software'})`, `after:  ${b}  (build ${B.build || '?'}, ${B.class} on ${B.device}, 2D canvases ${B['2D canvases'] === 'card' ? 'by the card' : 'in software'})`];
   if (unlike.length) head.push(`NOT MADE ALIKE: ${unlike.map((k) => `${k} ${A[k]} / ${B[k]}`).join('; ')}. A record is its machine's and its browser's: what differs below may be theirs.`);
-  const verdict = GOLD.verdictOf(rows, { tol: opt.tol, facts: opt.facts });
-  return { rows, verdict, text: `${head.join('\n')}\n\n${GOLD.tableText(rows)}\n\n${verdict.text}` };
+  if (plan.length) head.push(`THE TWO PAGES DO NOT OFFER THE SAME (their _plan.json):\n  ${plan.join('\n  ')}`);
+  const verdict = GOLD.verdictOf(rows, { tol: opt.tol, facts: opt.facts, plan });
+  return { rows, verdict, plan, text: `${head.join('\n')}\n\n${GOLD.tableText(rows)}\n\n${verdict.text}` };
 }
 
 // ------------------------------------------------------------------------------------------------ the commands
@@ -360,9 +377,11 @@ async function main() {
       const { cells, plan } = await cellsOf(lab, env);
       if (opt.mode === 'list') {
         for (const c of cells) console.log(`${c.id.padEnd(40)} #${c.hash}  ${GOLD.framesOf(c.motion).filter((s) => s.rec).length} frames${c.his ? '  (his view of Sun 13 Dec 2026)' : ''}`);
+        if (plan) sayPlan(plan);
         console.log(`${cells.length} cells (${opt.set})${plan ? `; the page lists ${plan.prints.join(', ')}; ${plan.surfaces.map((s) => `${s.sig}: ${s.charts.join('/')}${s.sliders ? `, ${s.sliders} sliders` : ''}`).join('; ')}` : ''}`);
         return 0;
       }
+      if (plan) sayPlan(plan);
       console.log(`golden frames: ${cells.length} cells (${opt.set}) of ${path.relative(process.cwd(), html) || html}, ${env.klass} on ${env.device.id} (${env.device.viewport.width}×${env.device.viewport.height} at ${env.device.dpr}×), ${opt.jobs} browsers${env.not.length ? `, without ${env.not.join(', ')}` : ''}; ${RASTER_SAID[env.raster2d]}`);
       const r = await recordInto(lab, opt.dir, cells, env, { clear: opt.set !== 'cells' });
       if (plan) fs.writeFileSync(path.join(opt.dir, '_plan.json'), `${JSON.stringify(plan, null, 1)}\n`);
@@ -385,19 +404,28 @@ async function main() {
   } catch (e) { away(); stop(2, e.message); }
   away();
   try { console.log(`after:  the tree at ${root}: ${build(root, path.join(dirB, 'index.html'))}`); } catch (e) { stop(2, e.message); }
-  const labB = await openLab(path.join(dirB, 'index.html'), opt.jobs);
-  let cells, failed = 0;
+  const labA = await openLab(path.join(dirA, 'index.html'), opt.jobs), labB = await openLab(path.join(dirB, 'index.html'), opt.jobs);
+  let cells, failed = 0, plans = null;
   try {
-    ({ cells } = await cellsOf(labB, env));
-    console.log(`golden frames: ${cells.length} cells (${opt.set}), ${env.klass} on ${env.device.id}, ${opt.jobs} browsers; ${RASTER_SAID[env.raster2d]}`);
-    const labA = await openLab(path.join(dirA, 'index.html'), opt.jobs);
-    try { failed += (await recordInto(labA, dirA, cells, env, { clear: true, label: 'before  ' })).failed; } finally { await labA.close(); }
+    if (opt.set === 'cells') ({ cells } = await cellsOf(labB, env));
+    else {
+      // (both pages are asked what there is to play, and the cells of both are played: what the page after no longer
+      // offers would be in no cell of its own plan, and the two would be "the same" over fewer cells)
+      plans = { before: await planOf(labA, env), after: await planOf(labB, env) };
+      cells = GOLD.cellsOfPlans(opt.set, plans.before, plans.after);
+      sayPlan(plans.before, 'before, '); sayPlan(plans.after, 'after, ');
+      const differs = GOLD.planDiff(plans.before, plans.after);
+      if (differs.length) console.log(`THE TWO PAGES DO NOT OFFER THE SAME (the cells of both plans are played on both):\n  ${differs.join('\n  ')}`);
+    }
+    console.log(`golden frames: ${cells.length} cells (${opt.set}${plans ? ', of what both pages offer' : ''}), ${env.klass} on ${env.device.id}, ${opt.jobs} browsers; ${RASTER_SAID[env.raster2d]}`);
+    failed += (await recordInto(labA, dirA, cells, env, { clear: true, label: 'before  ' })).failed;
     failed += (await recordInto(labB, dirB, cells, env, { clear: true, label: 'after   ' })).failed;
-  } finally { await labB.close(); }
+    if (plans) for (const [dir, p] of [[dirA, plans.before], [dirB, plans.after]]) fs.writeFileSync(path.join(dir, '_plan.json'), `${JSON.stringify(p, null, 1)}\n`);
+  } finally { await labA.close(); await labB.close(); }
   const c = compareDirs(dirA, dirB);
   console.log(`\n${c.text}`);
   fs.writeFileSync(path.join(out, 'compare.txt'), `${c.text}\n`);
-  fs.writeFileSync(path.join(out, 'compare.json'), `${JSON.stringify({ before: sha, tol: opt.tol, facts: opt.facts, rows: c.rows }, null, 1)}\n`);
+  fs.writeFileSync(path.join(out, 'compare.json'), `${JSON.stringify({ before: sha, tol: opt.tol, facts: opt.facts, raster2d: env.raster2d, plan: c.plan, rows: c.rows }, null, 1)}\n`);
   // a still of each cell that differs, before and after: the first frame that differs and the one furthest apart
   const differ = c.rows.filter((r) => r.bad && !r.only && (r.first >= 0 || r.firstFact));
   fs.rmSync(path.join(out, 'stills'), { recursive: true, force: true });

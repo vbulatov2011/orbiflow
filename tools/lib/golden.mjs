@@ -265,6 +265,41 @@ export function fullOf(plan) {
   return unique([...cells, ...HIS_VIEWS]);
 }
 
+/** The cells of a set ('sample' or 'full') of each plan, as one list: the first plan's, then the cells another adds. */
+export function cellsOfPlans(set, ...plans) {
+  return unique(plans.flatMap((p) => (set === 'full' ? fullOf(p) : sampleOf(p))));
+}
+
+/**
+ * What one page offers and the other does not, in words; empty when the two plans are the same. A plan is what G.plan
+ * said of each surface (and `prints`, the prints the page lists): the prints listed, the chart a surface opens in, the
+ * charts it steps through, the prints its list shows, how many sliders a cut of it gives, and what was said of the cut.
+ * The cells are made of these, so a page that offers less is played less: it is not the same.
+ */
+export function planDiff(before, after) {
+  const out = [], seq = (v) => (Array.isArray(v) ? v : []);
+  const lists = (what, a, b) => {
+    a = seq(a); b = seq(b);
+    const gone = a.filter((x) => !b.includes(x)), come = b.filter((x) => !a.includes(x));
+    if (gone.length || come.length) out.push(`${what}: ${[gone.length ? `${gone.join(', ')} before only` : '', come.length ? `${come.join(', ')} after only` : ''].filter(Boolean).join('; ')}`);
+    else if (a.join() !== b.join()) out.push(`${what}: another order (${a.join(', ')}; then ${b.join(', ')})`);
+  };
+  lists('the prints the page lists', before && before.prints, after && after.prints);
+  const bySig = (p) => new Map(seq(p && p.surfaces).map((s) => [s.sig, s]));
+  const A = bySig(before), B = bySig(after);
+  for (const sig of [...new Set([...A.keys(), ...B.keys()])]) {
+    const a = A.get(sig), b = B.get(sig);
+    if (!a || !b) { out.push(`${sig}: asked of the page ${a ? 'before' : 'after'} only`); continue; }
+    for (const k of ['kind', 'chart', 'print']) if ((a[k] || '') !== (b[k] || '')) out.push(`${sig}: opens with ${k} ${a[k] || 'none'}, then ${b[k] || 'none'}`);
+    lists(`${sig}: the charts it steps through`, a.charts, b.charts);
+    lists(`${sig}: the prints its list shows`, a.offers, b.offers);
+    if ((a.sliders || 0) !== (b.sliders || 0)) out.push(`${sig}: a cut of it gives ${a.sliders || 0} slider${a.sliders === 1 ? '' : 's'}, then ${b.sliders || 0}`);
+    const sa = seq(a.said).join('; '), sb = seq(b.said).join('; ');
+    if (sa !== sb) out.push(`${sig}: of its cut the page said ${sa ? `"${sa}"` : 'nothing'}, then ${sb ? `"${sb}"` : 'nothing'}`);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------- the classes
 
 /**
@@ -397,8 +432,11 @@ export function compareRecords(before, after, opts = {}) {
   return rows;
 }
 
-/** What a compare found, in a line. */
-export function verdictOf(rows, { tol = DEFAULT_TOL, facts = true } = {}) {
+/**
+ * What a compare found, in a line. `plan`: what one page offers and the other does not (planDiff); when it says
+ * anything the two are not the same, whatever their frames.
+ */
+export function verdictOf(rows, { tol = DEFAULT_TOL, facts = true, plan = [] } = {}) {
   const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`, sum = (f) => rows.reduce((t, r) => t + (f(r) || 0), 0);
   const bad = rows.filter((r) => r.bad), light = rows.filter((r) => r.differ > 0), fact = rows.filter((r) => r.facts > 0), only = rows.filter((r) => r.only), px = rows.filter((r) => r.pixels > 0);
   const parts = [`${n(rows.length, 'cell')}, ${n(sum((r) => r.frames), 'frame')}`];
@@ -406,7 +444,9 @@ export function verdictOf(rows, { tol = DEFAULT_TOL, facts = true } = {}) {
   parts.push(px.length ? `the pixels of ${n(sum((r) => r.pixels), 'frame')} in ${n(px.length, 'cell')} are not the same` : 'every frame has the same pixels');
   if (fact.length) parts.push(`${n(fact.length, 'cell has', 'cells have')} other facts (${n(sum((r) => r.facts), 'frame')})${facts ? '' : ', not judged'}`);
   if (only.length) parts.push(`${n(only.length, 'cell is', 'cells are')} in one record only`);
-  return { bad: bad.length, text: `${parts.join('; ')}. ${bad.length ? `NOT THE SAME: ${bad.map((r) => r.id).join(', ')}` : 'The same.'}` };
+  if (plan.length) parts.push(`the two pages do not offer the same (${plan.join('; ')})`);
+  const named = [...(plan.length ? ['what the pages offer'] : []), ...bad.map((r) => r.id)];
+  return { bad: bad.length + (plan.length ? 1 : 0), text: `${parts.join('; ')}. ${named.length ? `NOT THE SAME: ${named.join(', ')}` : 'The same.'}` };
 }
 
 /** The compare's table: a line a cell. */
@@ -654,7 +694,8 @@ export function goldenPage(eye, { gw, gh, q, touch = false }) {
 
   /**
    * What the page offers on the surface it shows: the prints it lists and those the list shows here, its views in the
-   * order the page steps through them, and how many sliders its cards have once a cut is made (the `cut` of the hand).
+   * order the page steps through them, how many sliders its cards have once a cut is made (the `cut` of the hand), and
+   * what was said of that cut (a cut that throws gives no sliders, and its slider cells would be another motion).
    */
   G.plan = async () => {
     const S = window.__step, o = fn();
@@ -664,8 +705,9 @@ export function goldenPage(eye, { gw, gh, q, touch = false }) {
     for (let i = 0; i < 8; i++) { o.nextView(); await frames(2); const c = o.state().chart; if (charts.includes(c)) break; charts.push(c); }
     o.setChart(st.chart); await frames(2);
     const offers = [...document.querySelectorAll('.print-opt')].filter((b) => !b.hidden).map((b) => b.dataset.print);
+    const before = said.length;
     ACTS.cut(); await frames(90);
-    return { sig: st.sig, kind: st.kind, chart: st.chart, print: st.print, prints: st.listed || [], charts, offers, sliders: sliders().length };
+    return { sig: st.sig, kind: st.kind, chart: st.chart, print: st.print, prints: st.listed || [], charts, offers, sliders: sliders().length, said: said.slice(before) };
   };
 }
 
