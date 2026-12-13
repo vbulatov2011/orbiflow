@@ -2,7 +2,10 @@
 
 import { encode, cutsOf, COLORS } from './model.js';
 import { collars, rims, scene, ribOf } from './pattern.js';
-import { printOf, voronoiOutlineOf } from './prints.js';
+import { printOf, voronoiOutlineOf, TILE_PRINTS } from './prints.js';
+import { flatLayers } from './klein-prints.js';
+import { tilesOf, hasTiles } from './klein-tiles.js';
+import { primeTiles } from './layers.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
 import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, rightRun, KAGOME } from './weaving.js';
 import { framesOf, fixedEuclidFigures } from './commas.js';
@@ -278,15 +281,19 @@ export function createSceneHelper(deps) {
     const kind = opts.outlines ? 'outlines' : (deps.fluidy() ? 'chain' : print.kind);
     if (m.kind === 'S') {
       if (kind === 'outlines') return voronoiOutlineOf(m, print.theta);
-      if (kind !== 'chain') return printOf(m, print.theta, kind);
+      if (TILE_PRINTS.includes(kind)) return [];
+      if (kind !== 'chain') return flatLayers(printOf(m, print.theta, kind));
       return collars(m, undefined, null, opts);
     }
-    if (m.kind === 'E') { if (kind === 'outlines') return voronoiOutlineOf(m, print.theta); if (kind !== 'chain') return printOf(m, print.theta, kind); const got = collars(m, undefined, print.theta, opts); for (const p of got) if (p && p.room) { p.rib = ribOf(p.room); p.fine = true; } return got; }
+    if (m.kind === 'E') { if (kind === 'outlines') return voronoiOutlineOf(m, print.theta); if (TILE_PRINTS.includes(kind)) return []; if (kind !== 'chain') return flatLayers(printOf(m, print.theta, kind)); const got = collars(m, undefined, print.theta, opts); for (const p of got) if (p && p.room) { p.rib = ribOf(p.room); p.fine = true; } return got; }
     const starts = {};
     for (const x of feats) starts[x.key] = print.theta[x.i] || 0;
     // (another print of the same cells: a list of strands for every feature)
     if (kind === 'outlines') { const made = voronoiOutlineOf(m, starts); const out = feats.map((x) => made[x.key] || null); out.outlineOnly = true; return out; }
-    if (kind !== 'chain') { const made = printOf(m, starts, kind); return feats.map((x) => made[x.key] || null); }
+    // (a print of the pairs of pants is laid tile by tile, and no feature has an entry of its own: klein-tiles.js)
+    if (TILE_PRINTS.includes(kind)) return hasTiles(m) ? tilesOf(m, kind, feats.length) : [];
+    // (the prints drawn by the cells' corners come with layers under each feature's entry: klein-prints.js)
+    if (kind !== 'chain') { const made = printOf(m, starts, kind); return flatLayers(feats.map((x) => made[x.key] || null)); }
     const got = rims(m, starts, undefined, opts);
     // (a ribbon is no wider than the gap its rim has to its neighbours': pattern.js, ribOf. A rim that is a point, a
     // cone point on another feature's line, is a dot as wide as a ribbon ever is)
@@ -397,6 +404,8 @@ export function createSceneHelper(deps) {
       else if (deps.isRosette(m) && ec === 'logpolar') rBase = Math.max(rBase, 3.6);
     }
     const raw = preRaw || scene(m, rBase, sceneOpts);
+    // (a print laid tile by tile takes its copies from the walk now, while the tiles are this picture's: layers.js)
+    if (raw.tiles && collar && collar.tiled) primeTiles(raw.tiles, collar);
     if (marksAlone === 'ahead') return null;
     let frames = [], euclidCommas = null;
     if (onlyLines) {

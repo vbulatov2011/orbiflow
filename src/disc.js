@@ -31,6 +31,7 @@ import { flag } from './flags.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
 import { createDiscPaint2D, computeMarkStatsFromArgs, COMMA_ROUND_PX, roundKeep, roundOutline, BAND_MIN } from './disc-paint-2d.js';
 import { isOutlineOnlyCollar } from './prints.js';
+import { ownLength } from './layers.js';
 
 export { COMMA_ROUND_PX, roundKeep, roundOutline };
 
@@ -565,7 +566,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       lastDomainOpts = null; lastDomainInfo = null;
       tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
       const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
-      const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
+      const nS = o.colors.length && o.names ? o.names.length : ownLength(o.collar);
       const setSphereShown = (ref) => {
         shownRef = { off: marksOff, cones: marksOff ? null : ref && ref.cones, lines: null, segs: marksOff ? null : ref && ref.segs, glides: marksOff ? null : ref && ref.glides, ideal: null };
         pendingMarkStats = null;
@@ -653,7 +654,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // o.over: the print is drawn by the pane under this canvas; here only what is said about it (what is chosen, the
     // names, the cuts as lines, what Cut would do)
     const over = !!o.over;
-    const sc = o.scene, n = o.colors.length && o.names ? o.names.length : o.collar.length, selC = (o.sel && o.sel.cones) || new Set(), selK = (o.sel && o.sel.cuts) || new Set();
+    const sc = o.scene, n = o.colors.length && o.names ? o.names.length : ownLength(o.collar), selC = (o.sel && o.sel.cones) || new Set(), selK = (o.sel && o.sel.cuts) || new Set();
     const byF = Array.from({ length: n }, () => []);
     for (const c of sc.cones) byF[c.f].push(c);
     // (what of the scene is drawn as marks: all of it; or, with the marks off, what the scissors have chosen)
@@ -795,7 +796,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (!isFluid && chainGL && chainGL.isReady() && (o.kind === 'H' || o.kind === 'E') && !over) {
       const commonGLOpts = {
         W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark, ribbon: RIB,
-        byF, rims: sc.rims, colors: o.colors, selC, selK, n,
+        byF, rims: sc.rims, colors: o.colors, selC, selK, n, tiles: (o.kind === 'H' && sc.tiles) || null,
         motion: effMotion, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
         funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown,
         orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
@@ -1119,7 +1120,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark,
       ribbon: o.ribbon || 0.075,
       colors: o.colors,
-      n: o.colors ? o.colors.length : (o.collar ? o.collar.length : 0),
+      n: o.colors ? o.colors.length : ownLength(o.collar),
       motion: null,
       mark: o.mark || null,
       ink,

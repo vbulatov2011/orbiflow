@@ -3,6 +3,7 @@
 
 import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta } from './vendor/motion/motion-60hz.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
+import { partsOf, ownLength } from './layers.js';
 import { chartGeom } from './chart.js';
 import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob } from './knobs.js';
@@ -1128,7 +1129,9 @@ export function createChainGL(overlayCanvas) {
     return entry;
   }
 
-  const POLY_CACHE_MAX = 64;
+  // (a print laid in layers has a few hundred strands: a cell's bands, a tile's pieces. Until Sun 13 Dec 2026 the
+  // caches held 64, and a picture with more would have made the others' strips again at every frame)
+  const POLY_CACHE_MAX = 768;
   const hypBoundsOf = (maxZ) => {
     const maxR = Math.acosh(Math.max(1, maxZ)), maxScaleMul = Math.exp(maxR);
     return { maxR, maxScaleMul, sinhMaxR: Math.sinh(maxR), expNegMaxR: 1 / maxScaleMul, maxExtent: 2.0 * maxZ };
@@ -1187,14 +1190,26 @@ export function createChainGL(overlayCanvas) {
       if (oldest[1].slot) { safeDel('deleteVertexArray', oldest[1].slot.vao); safeDel('deleteBuffer', oldest[1].slot.vbo); }
     }
     let bounds = { maxExtent: 0, maxR: 0, maxScaleMul: 1, sinhMaxR: 0, expNegMaxR: 1 };
+    // (several shapes filled as one, layers.js: the pieces of a tile are one mesh and one draw)
+    const parts = partsOf(poly);
     if (isEuclid) {
-      for (let i = 0; i < poly.length; i++) bounds.maxExtent = Math.max(bounds.maxExtent, Math.hypot(poly[i][0], poly[i][1]));
+      for (const part of parts) for (let i = 0; i < part.length; i++) bounds.maxExtent = Math.max(bounds.maxExtent, Math.hypot(part[i][0], part[i][1]));
     } else {
       let maxZ = 1;
-      for (let i = 0; i < poly.length; i++) if (poly[i][2] > maxZ) maxZ = poly[i][2];
+      for (const part of parts) for (let i = 0; i < part.length; i++) if (part[i][2] > maxZ) maxZ = part[i][2];
       bounds = hypBoundsOf(maxZ);
     }
-    const mesh = !isEuclid ? buildHypFillMeshData(poly) : buildCommaMeshData([poly], ID3, false, false);
+    let mesh;
+    if (!poly.parts) mesh = !isEuclid ? buildHypFillMeshData(poly) : buildCommaMeshData([poly], ID3, false, false);
+    else {
+      const made = parts.map((part) => (!isEuclid ? buildHypFillMeshData(part) : buildCommaMeshData([part], ID3, false, false))).filter((m) => m.vertCount > 0);
+      let count = 0;
+      for (const m of made) count += m.vertCount;
+      const data = new Float32Array(count * 8);
+      let at = 0;
+      for (const m of made) { data.set(m.data.subarray(0, m.vertCount * 8), at); at += m.vertCount * 8; }
+      mesh = { data, vertCount: count };
+    }
     const slot = mesh.vertCount > 0 ? createCommaMeshVao(mesh.data, mesh.vertCount) : null;
     entry = { slot, ...bounds };
     fillPolyCache.set(poly, entry);
@@ -1236,7 +1251,7 @@ export function createChainGL(overlayCanvas) {
       motion = null, cones = null, mark = null, ink = null, mirrorInk = null, funnels = null, orders = null, frames = null, markUnit = null,
       lines = null, segs = null, glides = null, ideal = null,
       weave = null, woven = false, gap = 0.5, levelGap = 0, commas = null,
-      chart = 'disc', uhpAngle = 0, zoom = 1, magnify = false, lod = 0, drsTier = 0, sceneR = 0,
+      chart = 'disc', uhpAngle = 0, zoom = 1, magnify = false, lod = 0, drsTier = 0, sceneR = 0, tiles = null,
     } = args;
     const isEuclid = kind === 'E';
     const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
@@ -1293,7 +1308,7 @@ export function createChainGL(overlayCanvas) {
     const fboDpr = dpr * (targetW / wPx), chartRpx = isEuclid ? scaleE : G.Rpx;
     Object.assign(sceneParams, {
       W, H, targetW, targetH, fboDpr, G, isEuclid, sharpLinear: false,
-      ground, edge, dark, ribbon, collar, byF, rims, colors, selC, selK, litBands: null, n,
+      ground, edge, dark, ribbon, collar, byF, rims, colors, selC, selK, litBands: null, n, tiles,
       cones, mark, ink, mirrorInk, funnels, orders, frames, markUnit,
       lines, segs, glides, ideal, weave, woven, gap, levelGap, commas,
       scaleE, zoom, magnify, lod, sceneR, useBlur, travel,
@@ -1374,7 +1389,7 @@ export function createChainGL(overlayCanvas) {
     const kind = opts.kind || 'H', isEuclid = kind === 'E', zoom = opts.zoom ?? 1, scaleE = opts.scaleE ?? 1;
     const G = resolveChartGeom(opts.chart || 'disc', W, H, opts.uhpAngle || 0, opts.cx, opts.cy, opts.Rpx, zoom);
     const scOpt = opts.scene || null, colors = opts.colors || [], collar = opts.collar || NONE;
-    const n = Number.isFinite(opts.n) ? opts.n : (collar.length || colors.length);
+    const n = Number.isFinite(opts.n) ? opts.n : (ownLength(collar) || colors.length);
     let byF = opts.byF || null;
     if (!byF) {
       byF = Array.from({ length: n }, () => []);
@@ -1401,7 +1416,7 @@ export function createChainGL(overlayCanvas) {
       W, H, targetW: rw, targetH: rh, fboDpr, G, isEuclid, sharpLinear: !!opts.srgb,
       ground: opts.ground || (opts.dark ? '#0c1211' : '#f3faf8'),
       edge: opts.edge || (opts.dark ? '#111817' : '#1d1d24'),
-      dark: !!opts.dark, ribbon: opts.ribbon || 0.075, collar, byF,
+      dark: !!opts.dark, ribbon: opts.ribbon || 0.075, collar, byF, tiles: (scOpt && scOpt.tiles) || null,
       rims: opts.rims !== undefined ? opts.rims : (scOpt && scOpt.rims) || null,
       colors, selC: opts.selC || EMPTY_SET, selK: opts.selK || null, litBands: opts.litBands || null, n,
       cones: opts.cones !== undefined ? opts.cones : (scOpt && scOpt.cones) || null,

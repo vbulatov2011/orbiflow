@@ -959,6 +959,42 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     return res;
   };
   /**
+   * For the prints that draw a cell by its corners (klein-prints.js): the neighbours `G` has found, asked one at a
+   * time. ray(x) -> [foot, direction] of the ray x of the feature, where x need be no whole number. Gives
+   *   at(x)      -> [r, id]: how far the cell reaches along that ray, and which neighbour holds it there (-1: none)
+   *   one(id, x) -> how far it would reach there if that neighbour were the only one
+   * Every neighbour counts alike, as in the cell measured with own = overlap = 1: at a whole x, r is the cell's rs[x].
+   */
+  const nearOf = (G, ray) => {
+    const P = G.pts, L = G.lines, Hc = G.horos, nP = P.length, nL = L.length, count = nP + nL + Hc.length;
+    // (tanh of how far along the ray from a in the direction v the neighbour `id` is as near as the feature)
+    const tOf = (id, a, v) => {
+      const a0 = a[0], a1 = a[1], a2 = a[2], v0 = v[0], v1 = v[1], v2 = v[2];
+      if (id < nP) {
+        const p = P[id].p, B = v0 * p[0] + v1 * p[1] - v2 * p[2];
+        return B > 1e-9 ? Math.max(0, a2 * p[2] - a0 * p[0] - a1 * p[1] - 1) / B : Infinity;
+      }
+      if (id < nP + nL) {
+        const it = L[id - nP], m = it.n, B = v0 * m[0] + v1 * m[1] - v2 * m[2], s = a0 * m[0] + a1 * m[1] - a2 * m[2];
+        if (it.deep) { const sd = s + it.sh, D = sd < 0 ? it.ch + B : it.ch - B; return D > 0 ? Math.abs(sd) / D : Infinity; }
+        if (s < 1e-9) return 0;
+        return 1 - B > 0 ? s / (1 - B) : Infinity;
+      }
+      const X = Hc[id - nP - nL].X, D = 1 + (v0 * X[0] + v1 * X[1] - v2 * X[2]);
+      return D > 0 ? Math.max(0, a2 * X[2] - a0 * X[0] - a1 * X[1] - 1) / D : Infinity;
+    };
+    const far = (t) => (t < tmax ? Math.atanh(t) : rmax);
+    return {
+      at: (x) => {
+        const [a, v] = ray(x);
+        let best = Infinity, id = -1;
+        for (let i = 0; i < count; i++) { const t = tOf(i, a, v); if (t < best) { best = t; id = i; } }
+        return best < tmax ? [Math.atanh(best), id] : [rmax, -1];
+      },
+      one: (id, x) => { if (id < 0) return rmax; const [a, v] = ray(x); return far(tOf(id, a, v)); },
+    };
+  };
+  /**
    * Round the corners of a closed run of numbers: a blur of the variance v (in steps squared), as passes of
    * [w, 1 - 2 w, w]. v need be no whole number of passes, so the rounding changes smoothly with the spacing of the points.
    */
@@ -1078,7 +1114,8 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     const felt = feel(G, n, feet, dirs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / n)), makeConeWantedFor, 0, true), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;
     if (make) {
       out[key] = make({ kind: 'cone', key, order: p, n, open: false, rs: felt, round: (a) => soften(a, blur), gap: (r) => ((2 * Math.PI) / n) * Math.sinh(r), reach: (r) => r,
-        pt: (k, r) => { const a = (2 * Math.PI * k) / n; return apply(outFrame, [Math.sinh(r) * Math.cos(a), Math.sinh(r) * Math.sin(a), Math.cosh(r)]); } });
+        pt: (k, r) => { const a = (2 * Math.PI * k) / n; return apply(outFrame, [Math.sinh(r) * Math.cos(a), Math.sinh(r) * Math.sin(a), Math.cosh(r)]); },
+        ...nearOf(G, (x) => { const a = (2 * Math.PI * x) / n; return [ORIGIN, [Math.cos(a), Math.sin(a), 0]]; }) });
       return;
     }
     const rs = soften(felt, blur), reach = Math.max(...rs);
@@ -1120,7 +1157,8 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     const felt = feel(G, N, feet, outs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor, 0, false);
     if (make) {
       out[key] = make({ kind: 'cusp', key, n: N, open: true, rs: felt, round: (a) => soften(a, (SOFT / (h / turn)) ** 2), gap: (r) => h * Math.exp(r), reach: (r) => Math.max(0, r - CUSP_DEEP), i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), floor: -9,
-        pt: (k, r) => { const u = first + h * k, e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); } });
+        pt: (k, r) => { const u = first + h * k, e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); },
+        ...nearOf(G, (x) => { const u = first + h * x, q = (u * u) / 2; return [[u, -q, 1 + q], [u, 1 - q, q]]; }) });
       return;
     }
     const rs = soften(felt, (SOFT / (h / turn)) ** 2), pts = [];
@@ -1258,7 +1296,11 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       // (an open funnel's distances are counted from the hypercycle its rim is measured from, `deep` beyond its cuff:
       // the floor of its cell is that curve)
       out[key] = make({ kind: 'band', key, n: N, open: true, rs: felt, round: (a) => soften(a, (SOFT / h) ** 2), gap: (r) => h * Math.cosh(r - deep), reach: (r) => Math.abs(r - deep), i0: Math.ceil((-len / 2 - u0) / h - 1e-9), floor: 0, deep,
-        pt: (k, r) => at(first + h * k, r) });
+        pt: (k, r) => at(first + h * k, r),
+        ...nearOf(G, (x) => {
+          const u = first + h * x;
+          return deep ? [[Math.sinh(u) * chd, -shd, Math.cosh(u) * chd], [-Math.sinh(u) * shd, chd, -Math.cosh(u) * shd]] : [[Math.sinh(u), 0, Math.cosh(u)], UP];
+        }) });
       return;
     }
     const rs = soften(felt, (SOFT / h) ** 2), pts = [];

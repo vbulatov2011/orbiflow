@@ -9,6 +9,7 @@ import { modelOfEuclid, rippleStepEuclid } from './euclidean.js';
 import { rippleStepSphere, sceneSphere } from './sphere.js';
 import { spherePebbles, bandPebbles } from './pebbles.js';
 import { det } from './vendor/sym/geom.js';
+import { glassOf, stepsOf, collarsOf, spineOf } from './klein-prints.js';
 
 /** How far a pebble comes towards its cell's walls (1: all the way; the mail goes 1.08 of it). */
 export const PEBBLE = 0.9;
@@ -105,6 +106,8 @@ function cellOutlineOf(info) {
 export function isOutlineOnlyCollar(collar) {
   if (!collar || !collar.length) return false;
   if (collar.outlineOnly) return true;
+  // (a print laid in layers has its fills in the layers, and lines alone in a feature's own entry: klein-prints.js)
+  if (collar.layers) return false;
   for (let i = 0; i < collar.length; i++) {
     const c = collar[i];
     if (!c) continue;
@@ -179,8 +182,16 @@ const rippleOf = (delta) => (info) => {
 /** A ripple's line: half its width on the surface, and its width on the screen at most (px). */
 export const RIPPLE_RIB = 0.016, RIPPLE_W = 3.2;
 
-/** The prints made here, in the order the page lists them. */
-export const CELL_PRINTS = ['pebbles', 'rings', 'ripples'];
+/**
+ * The prints made of the cells, in the order the page lists them. The last four (klein-prints.js: his ask of Sun 13
+ * Dec 2026, "add the following views") are drawn by the cells' corners, in layers.
+ */
+export const CELL_PRINTS = ['pebbles', 'rings', 'ripples', 'glass', 'steps', 'collars', 'spine'];
+/**
+ * The prints made of the pairs of pants (klein-tiles.js; the same ask): a surface has them when it is cut into
+ * pairs of pants, which a flat one, a ball and a hyperbolic one with a single cuff are not.
+ */
+export const TILE_PRINTS = ['bricks', 'web'];
 
 /**
  * A print made of the cells: kind is 'rings', 'pebbles' or 'ripples'. starts: as rims (hyperbolic: by the feature's
@@ -318,5 +329,10 @@ export function printOf(model, starts, kind) {
     return out;
   }
   if (kind === 'ripples') return run(1, { own: 1, raw: true, make: rippleOf(rippleStep(model)) });
+  // (the cells as measured, every neighbour alike: what the corners are found in)
+  if (kind === 'glass') return run(1, { own: 1, raw: true, make: glassOf(model.kind) });
+  if (kind === 'steps') return run(1, { own: 1, raw: true, make: stepsOf(model.kind) });
+  if (kind === 'collars') return run(1, { own: 1, raw: true, make: collarsOf(rippleStep(model), RIPPLES_MAX, RIPPLES_DOWN) });
+  if (kind === 'spine') return run(1, { own: 1, raw: true, make: spineOf() });
   throw new Error('printOf: no print called ' + kind);
 }

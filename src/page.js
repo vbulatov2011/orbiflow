@@ -11,7 +11,7 @@ import { getFlags, onFlagsChange, defineFlag, flag } from './flags.js';
 import { getKnobs, onKnobsChange } from './knobs.js';
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, pan, shift, fence, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, cuspDepth, CUSP_DEPTH_MAX, CUSP_DEPTH_MAX_UHP, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
 import { scene, playableNearH, pick, setSceneDefer } from './pattern.js';
-import { CELL_PRINTS } from './prints.js';
+import { CELL_PRINTS, TILE_PRINTS } from './prints.js';
 import { sizesFor, cornerSizes, placesFor, polysFor, figuresFor, cornerFigure, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { MOTIFS, isMotif, usesScrollLayout, takesTc } from './motifs.js';
 import { build, planCut, planJoin, retarget, layoutToken, layoutFrom, pose } from './figure.js';
@@ -174,6 +174,10 @@ const unslide = () => { if (slid !== null) { slid = null; sayAnew(); } };
 
 const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
 const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'waves', 'clocks'];
+// (Bricks and Web, the prints of the pairs of pants (klein-tiles.js; his ask of Sun 13 Dec 2026, "add the following
+// views"), stand after the prints of the cells. They and the four new prints of the cells have no button in the list
+// until he says which of the six go there: an address opens them, and the list then shows the one it names.)
+PRINTS.splice(PRINTS.indexOf('fluid'), 0, ...TILE_PRINTS);
 // (The Geodesics print, travellers along straight lines from every feature on the Jets' engine, came on Wed 9 Dec
 // 2026 and left the page on Fri 11 Dec: his note of 12:09, "I can get rid of the geodesics. Geodesics looks kind of
 // weird", then his word that afternoon, "remove geodesics". An address that still names it opens the surface's own
@@ -213,8 +217,10 @@ const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rose
 const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : FIGURE_PRINT) : isFrieze(model) ? FIGURE_PRINT : 'chain');
 // (the Clocks stand on a rosette that has the fluid's piece, a scroll in each of its wedges: tc-kernel.js, tcGroup.
 // One of more than twelve symmetries has no such piece, and the Clocks would be a choice that draws nothing.)
-const noPrintOn = (model, kind) => isRosette(model) && kind !== 'scrolls' &&
-  !figured(kind) && (!(kind === 'fluid' || jetsLike(kind) || isClocksPrint(kind)) || !rosetteFlows(model));
+// (and a print of the pairs of pants stands on a surface that is cut into them: a hyperbolic one that is not elementary)
+const noTilesOn = (model, kind) => TILE_PRINTS.includes(kind) && !(!!model && model.kind === 'H' && !!model.st && !model.st.elementary);
+const noPrintOn = (model, kind) => noTilesOn(model, kind) || (isRosette(model) && kind !== 'scrolls' &&
+  !figured(kind) && (!(kind === 'fluid' || jetsLike(kind) || isClocksPrint(kind)) || !rosetteFlows(model)));
 const HOME_PRINT = 'jets';
 let printWant = HOME_PRINT;
 const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && !jetsLike(kind) && !usesScrollLayout(kind);
@@ -1553,7 +1559,8 @@ function say(text = null, tone = '') {
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean' ? ' <i>(The weave’s bands crowd one another here.)</i>' : kagomeState.reason === 'no-crossings' ? ' <i>(No two of this weave’s bands cross here.)</i>' : ' <i>(This weave has no band on this surface.)</i>')
       : '';
-    const printNote = fluidNote + kagomeNote;
+    const tilesNote = noTilesOn(m, printWant) && m.kind !== 'B' ? ` <i>(${printWant[0].toUpperCase() + printWant.slice(1)} print is not available on this surface — showing ${print.kind === 'chain' ? 'chainmail' : 'its own print'}.)</i>` : '';
+    const printNote = fluidNote + kagomeNote + tilesNote;
     let nextStatus;
     if (m.kind === 'B') {
       const sp = m.st.spec || {};

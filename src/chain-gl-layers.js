@@ -1,6 +1,7 @@
 // chain-gl-layers.js — Focused WebGL2 scene-layer render helpers for chain-gl.
 
 import { isOutlineOnlyCollar } from './prints.js';
+import { inkOf, layersTop, ownTop, tileCopies, palOf } from './layers.js';
 import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE, mirrorInk4 } from './marks.js';
 import { projectInto, scaleMax, markAngleChart, projectIdeal, uhpReachSeen } from './chart.js';
 import { discLine } from './arcs.js';
@@ -960,11 +961,15 @@ export function drawRibbonsLayer(ctx, frame) {
   const tierVbos = [tinyInstVbo, midInstVbo, loInstVbo, instVbo];
   const tierKeys = ['tiny', 'mid', 'lo', 'hi'];
 
-  for (let f = n - 1; f >= 0; f--) {
+  // (a print laid in layers, layers.js: the entries after the features' own are walked too, each at the copies of
+  // the feature it belongs to, or at the tiles of its kind, and in the colour it names)
+  const top = layersTop(collar, n), nOwn = ownTop(collar, n);
+  for (let f = top - 1; f >= 0; f--) {
     const got = collar[f];
     if (!got) continue;
     const strands = got.strands ? got : [got];
-    const baseList = byF[f] || [], extraList = rimByF ? rimByF[f] : null;
+    const tiled = got.tile !== undefined, of = got.of === undefined ? f : got.of;
+    const baseList = tiled ? tileCopies(frame.tiles, got) : (byF[of] || []), extraList = !tiled && rimByF ? rimByF[of] : null;
     const totalAt = baseList.length + (extraList ? extraList.length : 0);
     if (!totalAt) continue;
 
@@ -992,7 +997,7 @@ export function drawRibbonsLayer(ctx, frame) {
     }
     if (!activeStrands.length && !fillStrands.length) continue;
 
-    const colRgb = parseHexRgb(colors[f]);
+    const colRgb = parseHexRgb(inkOf(got, tiled ? frame.pal.ink : colors[of], frame.pal));
     const colLin = toColor3(colRgb, sharpLinear);
     const borderLin = toColor3(mixRgb(colRgb, edgeRgb, 0.62), sharpLinear);
     // (the faint outline of each piece, under the prints of figures, is as bright here as in the atlas of domain-gl.js,
@@ -1029,7 +1034,7 @@ export function drawRibbonsLayer(ctx, frame) {
         uploadSubBuf(gl, tierVbos[t], bufs[t], tierTotals[t] * 9);
         for (let bi = 0; bi < tierBatches[t].length; bi++) batches.push(tierBatches[t][bi]);
       }
-      if (litBands.has(f)) {
+      if (f < nOwn && litBands.has(f)) {
         runRibbonPassList(ctx, frame, batches, 'mail', 4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
         runRibbonPassList(ctx, frame, batches, 'edge', 5.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
         runRibbonPassList(ctx, frame, batches, 'plain', 4.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
@@ -1053,8 +1058,9 @@ export function drawRibbonsLayer(ctx, frame) {
 }
 
 /** One strand's strips for a field, as fine as there are, whatever the size: the field is laid once, and looked at from every distance. */
-function layFieldStrips(ctx, frame, progObj, f, poly, reach) {
-  const { gl, instVbo, _strandCounts } = ctx, baseList = frame.byF[f] || [], extraList = frame.rimByF ? frame.rimByF[f] : null;
+function layFieldStrips(ctx, frame, progObj, f, poly, reach, got = null) {
+  const { gl, instVbo, _strandCounts } = ctx, tiled = !!got && got.tile !== undefined, of = got && got.of !== undefined ? got.of : f;
+  const baseList = tiled ? tileCopies(frame.tiles, got) : (frame.byF[of] || []), extraList = !tiled && frame.rimByF ? frame.rimByF[of] : null;
   const total = baseList.length + (extraList ? extraList.length : 0), entry = ctx.getPolyEntry(poly, false);
   if (!total || (entry.collapsed && !progObj.dot)) return;
   ctx.ensureInstCap(total);
@@ -1101,12 +1107,13 @@ export function drawLineField(ctx, frame, { reach, ink }) {
   gl.depthFunc(ink ? gl.LEQUAL : gl.LESS);
   gl.depthMask(!ink);
   if (ink) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
-  for (let f = n - 1; f >= 0; f--) {
+  for (let f = layersTop(collar, n) - 1; f >= 0; f--) {
     const got = collar[f];
     if (!got) continue;
-    const a = got.outlineOnly ? OUTLINE_STRENGTH : 1, c = ink ? toColor3(mixRgb(parseHexRgb(colors[f]), edgeRgb, 0.62), sharpLinear) : [0, 0, 0];
+    const own = got.tile !== undefined ? frame.pal.ink : colors[got.of === undefined ? f : got.of];
+    const a = got.outlineOnly ? OUTLINE_STRENGTH : 1, c = ink ? toColor3(mixRgb(parseHexRgb(inkOf(got, own, frame.pal)), edgeRgb, 0.62), sharpLinear) : [0, 0, 0];
     const progs = { strip: lineFieldP, tell: ({ u }) => { gl.uniform4f(u.uInk, a * c[0], a * c[1], a * c[2], ink ? a : 0); gl.uniform1f(u.uNear, ink ? LINE_NEAR : 0); } };
-    for (const poly of strandsOf(got)) if (poly && poly.look === 'edge') layFieldStrips(ctx, frame, progs, f, poly, reach);
+    for (const poly of strandsOf(got)) if (poly && poly.look === 'edge') layFieldStrips(ctx, frame, progs, f, poly, reach, got);
   }
   gl.depthMask(true);
   gl.depthFunc(gl.LESS);
@@ -1419,6 +1426,7 @@ export function renderSceneContent(ctx, params) {
     sharpLinear, pen: params.magnify && zoom > 0 ? zoom : 1, zWmax: params.wholeBands ? 1e4 : params.magnify && zoom > 0 ? zoom : Math.max(1, Number.isFinite(zoom) && zoom > 0 ? zoom : 1),
     chartScale: isEuclid ? scaleE : (G.chartId === 1 ? G.S : G.Rpx), chartRpx: isEuclid ? scaleE : G.Rpx,
     gRgb, gCol, edgeRgb, hiCol, inkRgb, inkLin, rimByF,
+    pal: palOf(params.ground, params.edge, params.ink, params.dark), tiles: params.tiles || null,
     dark: params.dark, ribbon: params.ribbon, collar: params.collar, byF: params.byF,
     colors: params.colors, selC: params.selC, selK: params.selK, litBands: params.litBands || params.selC, n,
     cones: params.cones, mark: params.mark, mirrorInk: params.mirrorInk,

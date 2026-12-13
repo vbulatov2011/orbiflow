@@ -674,6 +674,19 @@ export function packDomainWalls(domain, outBuf = null) {
   return { buf, wallCount: count, inradiusCosh };
 }
 
+/**
+ * What tells one layer of a print laid in layers (layers.js) from another that has as many strands of as many points:
+ * whose it is, its colour, and where its strands begin. (A feature's turn moves a cell's rays and leaves their number.)
+ */
+function layerMark(c, strands) {
+  let h = 0;
+  for (let j = 0; j < strands.length; j++) {
+    const s = strands[j], p = s && s.length ? (s.parts ? s.parts[0][0] : s[0]) : null;
+    if (p) h += (j + 1) * (1.37 * p[0] + 2.11 * p[1] + 0.71 * p[2]) + s.length;
+  }
+  return `:${c.of ?? ''}t${c.tile ?? ''}${c.ink || ''}${c.mix ? c.mix.join('') : ''}:${h.toFixed(4)}`;
+}
+
 function patternFingerprint(opts) {
   if (!opts) return '';
   const parts = [];
@@ -689,7 +702,7 @@ function patternFingerprint(opts) {
       if (!c) { cs += '0;'; continue; }
       const strands = c.strands ? c : [c];
       const s0 = strands[0];
-      cs += `${strands.length}:${s0 ? s0.length : 0}:${s0 && s0.look ? s0.look : 'm'}:${s0 && s0.h ? Number(s0.h).toFixed(3) : ''}:${s0 && s0.i0 !== undefined ? s0.i0 : ''}:${c.flipColor || ''};`;
+      cs += `${strands.length}:${s0 ? s0.length : 0}:${s0 && s0.look ? s0.look : 'm'}:${s0 && s0.h ? Number(s0.h).toFixed(3) : ''}:${s0 && s0.i0 !== undefined ? s0.i0 : ''}:${c.flipColor || ''}${opts.collar.layers ? layerMark(c, strands) : ''};`;
     }
     parts.push('col:' + cs);
   }
