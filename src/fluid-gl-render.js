@@ -1,6 +1,6 @@
 // fluid-gl-render.js — Focused render-pass helpers for fluid-gl.js:
 // spherical cubemap branch, Euclidean display branch, hyperbolic display / static-UV /
-// Lie-group 2-pass shutter composite (the even average along the step), and render telemetry.
+// Lie-group shutter composite (the even average along the step), and render telemetry.
 
 import { unproject as unprojectHyp } from './chart.js';
 import { sphereChartGeom } from './sphere-chart.js';
@@ -1606,14 +1606,19 @@ export function renderHyperbolicShutterComposite(
   const isPhone = ctx.isPhone;
   const stepOpen = frameShutStep(frame);
 
+  // On touch the two short passes can run out of samples. Measure the exposed step itself:
+  // half the chord of a double turn understates its travel, even going to zero at a half turn.
+  const tabletUhpFlow = !isPhone && (ctx.isTouch || frame.gpuClassNow === 'tablet_high') && G.chartId === 1;
+  const shortPasses = isPhone || frame.fastTouchShut || tabletUhpFlow;
+  const travelTime = shortPasses ? stepOpen : shutOpen;
   let flowX = null;
   let flowTravelPx = 0;
   if (shut && useFastShutter && before && before.M && M) {
     const Sstep = invO21Mul(M, before.M, invO21Scratch);
     flowX = genLog(so21StepToPSU(Sstep), 1.0);
     flowTravelPx = G.chartId === 1
-      ? uhpFlowTravelPx(G, W, H, flowX, shutOpen)
-      : (G.chartId === 2 ? 2.0 : 1.0) * psuMaxTravel(flowX, shutOpen) * Rpx;
+      ? uhpFlowTravelPx(G, W, H, flowX, travelTime)
+      : (G.chartId === 2 ? 2.0 : 1.0) * psuMaxTravel(flowX, travelTime) * Rpx;
   }
   const lowBlur = isPhone || tapCap <= 4 || tierR >= 1 || ctx.gpuHot || (ctx.isTouch && !isPhone && G.chartId === 1 && wPx * hPx > 2.2e6) || ctx.readKnob('fluid.displayFilter') === 'bilinear' || ctx.readKnob('fluid.stepRate') === 2;
   // Allocate shutter FBOs at full device baseline (baseShutScale) once at rest and scale the active
@@ -1625,7 +1630,7 @@ export function renderHyperbolicShutterComposite(
   const shutW = Math.max(64, Math.min(baseW, Math.round(wPx * curShutScale)));
   const shutH = Math.max(64, Math.min(baseH, Math.round(hPx * curShutScale)));
   const canFlowBlur = !!(
-    shut && useFastShutter && flowX && flowTravelPx >= 0.35
+    shut && useFastShutter && flowX && flowTravelPx * shutOpen >= 0.35 * travelTime
     && ctx.ensureFlowFluidHP() && ctx.ensureShutFbos(baseW, baseH)
   );
   if (canFlowBlur) {
@@ -1643,12 +1648,11 @@ export function renderHyperbolicShutterComposite(
       1.0, shutTmpSrgb ? 1.0 : 0.0, null, null
     );
 
-    // 2. Two passes along the exact Lie-group flow (PSU(1,1) Disc/Klein, PSL(2,R) UHP): the even average of the
+    // 2. Follow the exact Lie-group flow (PSU(1,1) Disc/Klein, PSL(2,R) UHP): the even average of the
     //    sharp frame along the step, from where the picture stood a frame ago to where it stands now (tentT, in
     //    steps: 1 is the whole way back to `before`).
     const tentT = stepOpen;
-    const tentTravel = flowTravelPx * (tentT / Math.max(1e-6, shutOpen));
-    const tabletUhpFlow = !ctx.isPhone && (ctx.isTouch || frame.gpuClassNow === 'tablet_high') && G.chartId === 1;
+    const tentTravel = flowTravelPx * (tentT / Math.max(1e-6, travelTime));
     let minPass1;
     let maxPass1;
     let n1Raw;
@@ -1667,7 +1671,11 @@ export function renderHyperbolicShutterComposite(
     }
     const n1 = Math.min(FLOW_MAX_TAPS - 1, Math.max(minPass1, Math.min(maxPass1, Math.round(n1Raw))));
     const n2 = Math.min(FLOW_MAX_TAPS, n1 + 1);
-    ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: false, tentTravel };
+    // If the samples would be over a CSS pixel apart, split each interval again, to a bounded
+    // cost. A 175 px iPad spin now gets 6 * 5 * 6 = 180 moments for 17 reads instead of 30 for 11.
+    const n0 = shortPasses ? Math.max(1, Math.min(10, Math.ceil(tentTravel / (n1 * n2)))) : 1;
+    const passes = n0 > 1 ? 3 : 2;
+    ctx.lastFlowTaps = { n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: n0 * n1 * n2, passes, jitter: false, tentTravel };
     const fp = ctx.flowFluidHP, fu = fp.u, isUhpF = G.chartId === 1, flowTapsBuf = ctx.flowTapsBuf;
     gl.useProgram(fp.prog);
     gl.uniform1i(fu.uChart, G.chartId);
@@ -1692,18 +1700,23 @@ export function renderHyperbolicShutterComposite(
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     const srgbF = shutTmpSrgb ? 1.0 : 0.0;
-    // One step's way, evenly. The second pass lays n2 moments over [0, tentT] looking back, at the middles of n2
-    // equal parts; the first fills one such part (span1, centred on its moment) with n1. The n1 * n2 moments then
-    // stand tentT / (n1 * n2) apart over exactly [0, tentT]: nothing ahead of this frame's pose, nothing before the
-    // last one. (Both passes over the whole of [0, tentT] made a tent two steps long, a whole step behind the pose
-    // at its middle, and with its two ends in clusters: at speed, copies of every bright edge.)
+    // Only the last pass spans the step. Each earlier pass fills one interval of the next,
+    // centred on its midpoint. The n0 * n1 * n2 moments then cover [0, tentT] evenly, none
+    // ahead of this pose or beyond the previous one. Reuse the same two offscreen textures.
     const span1 = tentT / n2;
-    runFlowPass(shutTmpFbo.fbo, shutW, shutH, shutSharpFbo, srgbF, srgbF, 0.0, n1, -0.5 * span1, 0.5 * span1);
-    runFlowPass(mainOutFbo, wPx, hPx, shutTmpFbo, srgbF, 0.0, 1.0, n2, 0, tentT);
-    if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', 2);
+    let src = shutSharpFbo, dst = shutTmpFbo;
+    if (n0 > 1) {
+      const span0 = span1 / n1;
+      runFlowPass(dst.fbo, shutW, shutH, src, srgbF, srgbF, 0.0, n0, -0.5 * span0, 0.5 * span0);
+      src = shutTmpFbo;
+      dst = shutSharpFbo;
+    }
+    runFlowPass(dst.fbo, shutW, shutH, src, srgbF, srgbF, 0.0, n1, -0.5 * span1, 0.5 * span1);
+    runFlowPass(mainOutFbo, wPx, hPx, dst, srgbF, 0.0, 1.0, n2, 0, tentT);
+    if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', passes);
   } else {
     ctx.lastFlowTaps = shut ? { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true } : null;
-    // (the one-pass shutter, where the two passes cannot run: the same step and no longer, `stepOpen` of the way
+    // (the one-pass shutter, where the flow passes cannot run: the same step and no longer, `stepOpen` of the way
     //  back to `before`. It was `shutOpen`, twice the step, the second half beyond where the picture had stood.)
     drawDisplayHPass(
       ctx, frame, useFastShutter ? ctx.displayHFastP : ctx.ensureDisplayHP(),
