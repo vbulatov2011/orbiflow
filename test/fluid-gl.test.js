@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { pick } from '../tools/lib/devices.mjs';
+import { precoded } from '../tools/jets-list.mjs';
 import {
   createFluidGL,
   MAX_FLUID_WALLS,
@@ -2932,6 +2934,44 @@ test('phone staggered hypZoomGL warms splat shaders to ready even during zooming
   } finally {
     resetFlags();
     clearForcedKnobs();
+    env.restore();
+  }
+});
+
+test('full desktop disc refines soft parent grids once and holds detail on an idle camera', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    const { viewport, dpr } = pick('laptop-frame-wide')[0];
+    const covered = [];
+    for (const sig of precoded()) {
+      const model = makeModel(parseSignature(sig));
+      if (model.kind !== 'H') continue;
+      const domain = buildFluidDomain(model);
+      if (!domain || domain.walls.length >= 12) continue;
+      const f = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
+      f.setVisible(true);
+      f.setDomain(domain, { preserve: false, burst: false });
+      // The mock has no page chrome. At 0.8x the full viewport puts 3333 in the same
+      // 1.65–2.15 px/texel gap as the page's default disc inside the wide frame.
+      const view = { W: viewport.width, H: viewport.height, dpr, chart: 'disc', zoom: 0.8,
+        picToDom: picToDomMatrix(model, domain), tier: 0 };
+      f.render(view);
+      const { parentWorstPpt, dyeRes } = f.getFidelityMetrics();
+      if (dyeRes !== 512 || parentWorstPpt > 2.15) continue;
+      const refine = parentWorstPpt > 1.65;
+      if (refine) covered.push(sig);
+      for (let i = 0; i < 90; i++) {
+        f.step(1 / 60);
+        f.render(view);
+        if (i < 40) continue;
+        const frame = f.getFidelityMetrics();
+        assert.equal(frame.childActive, refine, sig + ' idle solver');
+        assert.equal(frame.dyeRes, dyeRes, sig + ' stable parent');
+        assert.ok(frame.worstPpt <= 1.65, sig + ' px/texel ' + frame.worstPpt);
+      }
+    }
+    assert.ok(covered.includes('3333') && covered.length > 1, covered.join(', '));
+  } finally {
     env.restore();
   }
 });
