@@ -85,6 +85,8 @@ export function rampedMotion(motion, ramp) {
 export const TAP_PITCH_PX = 1.35;
 /** The part of an exposure's light, at either of its ends, that the widest gap told of a soft exposure leaves out. */
 export const SOFT_TAIL_LIGHT = 0.025;
+/** How far, in steps, the soft end of a lower quality may be from the full quality's (resolveBlurPlan). */
+export const LOWER_SOFT_SLACK = 0.04;
 
 const gcd = (a, b) => { while (b) { const t = a % b; a = b; b = t; } return a; };
 
@@ -139,8 +141,10 @@ export function softLayout(n1, m, maxN2) {
  * exposure in steps (1 + m / taps1). The shutter the rule asks for is the motion's own: `shutter`, in frames, when
  * the motion says it, else its `open` time in frames. (A frame that came late has an open time as long as its step
  * whatever the setting, so only the motion's own word keeps a shutter of one frame the plain box on that frame too.)
- * A caller that gives no `prevStepPx` (the fluid's flat shutter), one pass, and the smaller budgets get the box:
- * twelve moments, or eleven taps and sixteen, cannot carry a ramp without standing apart in it.
+ * `spanPx` is the picture's shorter side, CSS px: the rule's two sizes go by it (exposure.js, softSizes).
+ * A caller that gives no `prevStepPx` (the fluid's flat shutter) and one pass get the box: twelve moments cannot
+ * carry a ramp without standing apart in it. A lower quality's two passes (`kTaps` 8 or 6) take the soft end of the
+ * full quality, in the fewest moments that carry it: see the lower quality, below.
  *
  * `effective` is what the meter is told: fidelity-math.js takes the distance between neighbouring moments for its
  * step over this count. Of the box it is taps1 * taps2, every gap alike. Of a soft exposure it is the step over
@@ -164,6 +168,7 @@ export function resolveBlurPlan(motion, travelPx, {
   allowTent = true,
   isTouch = false,
   prevStepPx = null,
+  spanPx = undefined,
 } = {}) {
   const open = motion.open;
   const onePass = motion.passes === 1 || kPasses === 1;
@@ -196,28 +201,57 @@ export function resolveBlurPlan(motion, travelPx, {
       const n = Math.max(2, Math.floor((budget - 1) / 2));
       return { passes: 2, taps1: n, taps2: n + 1, jitter: false, span, tentT: span, stepPx: spanTravel };
     }
-    const allowDense = !!(adaptive && kTaps >= 12 && !(motion.taps > 0 && motion.taps < 8));
-    const maxN1 = allowDense ? Math.min(isTouch ? 24 : (FLOW_MAX_TAPS - 1), FLOW_MAX_TAPS - 1) : baseCap;
-    const maxN2 = allowDense ? Math.min(FLOW_MAX_TAPS, maxN1 + 1) : 16;
+    // (a motion that itself asks for fewer than eight taps gets the plain box of its quality)
+    const dense = !!(adaptive && !(motion.taps > 0 && motion.taps < 8));
+    const allowDense = dense && kTaps >= 12;
+    const frames = motion.shutter >= 0 ? motion.shutter : open / (motion.frameT > 0 ? motion.frameT : 1 / 60);
+    const eps = dense && Number.isFinite(prevStepPx) ? softEnd(spanTravel, frames, prevStepPx, spanPx) : 0;
+    const box = (n1, n2) => ({ passes: 2, taps1: n1, taps2: n2, jitter: false, span, tentT: span, stepPx: spanTravel, soft: 0, steps: 1, effective: n1 * n2 });
+    const softened = (n1, m, lay) => ({
+      passes: 2, taps1: n1, taps2: lay.taps2, jitter: false, span, tentT: span, stepPx: spanTravel,
+      soft: m, steps: 1 + m / n1, effective: Math.max(1, Math.floor(n1 / lay.gap + 1e-9)),
+    });
+    const carries = (n1, lay) => lay.gap * (spanTravel / n1) <= TAP_PITCH_PX;
+    // The full quality's plan: a first pass a pitch apart where its taps reach, and of the soft end as much as they
+    // carry. A lower quality needs it too when the rule asks for a soft end: it is what that quality must look like.
+    let full = null;
+    if (allowDense || eps > 0) {
+      const topN1 = Math.min(isTouch ? 24 : (FLOW_MAX_TAPS - 1), FLOW_MAX_TAPS - 1), topN2 = Math.min(FLOW_MAX_TAPS, topN1 + 1);
+      let want1 = 5;
+      if (spanTravel >= 10) want1 = Math.max(9, Math.ceil(spanTravel / TAP_PITCH_PX));
+      else if (spanTravel >= 9) want1 = 9;
+      else if (spanTravel >= 4) want1 = 7;
+      const n1 = Math.max(4, Math.min(topN1, want1));
+      for (let m = Math.round(eps * n1); m > 0 && !full; m--) {
+        const lay = softLayout(n1, m, topN2);
+        if (carries(n1, lay)) full = softened(n1, m, lay);
+      }
+      if (!full) full = box(n1, Math.min(topN2, n1 + 1));
+    }
+    if (allowDense) return full;
+    // A lower quality (8 taps, or 6). Its box is its own: 8 and 9 lay 72 moments over the step. Its soft end is the
+    // full quality's, as long as that one's to a twenty-fifth of a step: a quality says how many moments carry the
+    // exposure, never how long it is. (Until Sun 13 Dec 2026 a lower quality had the box alone: in the frame in which
+    // the quality stepped down in a fast drag the picture was a sixth sharper, by half of what the drag itself
+    // changes in a frame; and his iPad is at that quality in half of its episodes.) It takes the least first pass
+    // whose moments carry that length, which is fewer reads than the full quality's up to the fastest fling: at
+    // 50 CSS px a frame 14 and 11 against 24 and 21, where its box takes 8 and 9.
     let want1 = 5;
-    if (allowDense && spanTravel >= 10) want1 = Math.max(9, Math.ceil(spanTravel / TAP_PITCH_PX));
-    else if (spanTravel >= 18) want1 = 11;
+    if (spanTravel >= 18) want1 = 11;
     else if (spanTravel >= 9) want1 = 9;
     else if (spanTravel >= 4) want1 = 7;
-    const n1 = Math.max(4, Math.min(maxN1, want1));
-    const frames = motion.shutter >= 0 ? motion.shutter : open / (motion.frameT > 0 ? motion.frameT : 1 / 60);
-    const eps = allowDense && Number.isFinite(prevStepPx) ? softEnd(spanTravel, frames, prevStepPx) : 0;
-    const pitchPx = spanTravel / n1;
-    for (let m = Math.round(eps * n1); m > 0; m--) {
-      const lay = softLayout(n1, m, maxN2);
-      if (lay.gap * pitchPx > TAP_PITCH_PX) continue;
-      return {
-        passes: 2, taps1: n1, taps2: lay.taps2, jitter: false, span, tentT: span, stepPx: spanTravel,
-        soft: m, steps: 1 + m / n1, effective: Math.max(1, Math.floor(n1 / lay.gap + 1e-9)),
-      };
+    const n1 = Math.max(4, Math.min(baseCap, want1));
+    if (full && full.soft > 0) {
+      const want = full.soft / full.taps1;
+      for (let n = n1; n < full.taps1; n++) {
+        const m = Math.round(want * n);
+        if (m < 1 || Math.abs(m / n - want) > LOWER_SOFT_SLACK) continue;
+        const lay = softLayout(n, m, n + 1);
+        if (carries(n, lay) && n + lay.taps2 < full.taps1 + full.taps2) return softened(n, m, lay);
+      }
+      return full;
     }
-    const n2 = Math.min(maxN2, n1 + 1);
-    return { passes: 2, taps1: n1, taps2: n2, jitter: false, span, tentT: span, stepPx: spanTravel, soft: 0, steps: 1, effective: n1 * n2 };
+    return box(n1, Math.min(16, n1 + 1));
   }
   // (a motion that does not ask for the dense budget: tests only, the page's motions all do)
   if (!adaptive) return { passes: 2, taps1: baseCap, taps2: baseCap, jitter: false, span, stepPx: spanTravel };

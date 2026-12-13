@@ -1550,6 +1550,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         passes: bi.passes ?? bi.blurPasses ?? 0,
         blurTaps: bi.blurTaps || 0,
         effectiveTaps: bi.effectiveTaps || bi.blurTaps || 0,
+        blurSteps: bi.blurSteps > 0 ? bi.blurSteps : (bi.blurActive ? 1 : 0),
         blurJitter: !!bi.blurJitter,
         jitter: !!(bi.jitter ?? bi.blurJitter),
         drewCones: true,

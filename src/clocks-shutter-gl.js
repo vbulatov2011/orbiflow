@@ -15,6 +15,12 @@
 // lost a quarter of their light, tools/perf/motion-naturalness.mjs, view clocks16.) A part of the turn during
 // which a place's point was on the far side of the globe has no picture, and is left out of the average.
 //
+// A fast frame's exposure has a soft end (exposure.js): it goes on behind the step for `soft` of a step more, and
+// its light rises over that length at the near end and falls over it at the far one (the even step averaged once
+// more over that part of itself; a tent of two steps at 1). The moments then stand over the whole length, each
+// weighed by the light the exposure has there. An even step turns a thin hand into a flat ribbon with two hard
+// ends, and the ends are what an eye at rest sees of a picture too fast to follow (ghost-model.js).
+//
 // (Peirce's square with the sphere turning has no shutter: where a point of the sphere goes in the square is an
 // elliptic integral, which this pass does not have.)
 
@@ -32,12 +38,15 @@ uniform vec2 uSize;      // the picture, css pixels
 uniform vec3 uGeom;      // the chart's middle, and its scale (the globe's radius; the stereographic chart's unit)
 uniform int uMode;       // 0 the globe, 1 the stereographic chart, 2 a slide, 3 projective disc, 4 equal-area disc
 uniform vec3 uAxis;      // the turn's axis
-uniform float uAngle;    // the turn the picture made since the frame before (radians): the shutter's whole way
+uniform float uAngle;    // the turn over this pass's whole exposure (radians): the step and its soft end, or one short exposure
 uniform vec2 uSlide;     // the slide over that time (css pixels)
 uniform float uTaps;
 uniform int uPass;       // 0 direct, 1 short exposure, 2 collect the short exposures
 uniform vec2 uPixels;    // native backing pixels
+uniform float uSoft;     // the exposure's soft end, in steps (0: the even step); a short exposure has none
 varying vec2 vUv;
+// the exposure's light at u steps back from the frame's own moment: it rises over uSoft, holds to 1, falls to 1 + uSoft
+float shutW(float u) { return uSoft > 1e-4 ? clamp(min(u, 1.0 + uSoft - u) / uSoft, 0.0, 1.0) : 1.0; }
 vec3 turned(vec3 p, float a) { float c = cos(a), s = sin(a); return p * c + cross(uAxis, p) * s + uAxis * dot(uAxis, p) * (1.0 - c); }
 // (light for the average, and back: fast IEC polynomial inside the loop, exact gamma once on output)
 vec4 light(vec4 c) {
@@ -61,9 +70,11 @@ void main() {
   if (uMode == 2) {
     for (int j = 0; j < 96; j++) {
       if (float(j) >= uTaps) break;
-      acc += light(texture2D(uTex, (s + ((float(j) + 0.5) / uTaps) * uSlide) / uSize));
+      float u = (1.0 + uSoft) * (float(j) + 0.5) / uTaps, wt = shutW(u);
+      acc += wt * light(texture2D(uTex, (s + u * uSlide) / uSize));
+      n += wt;
     }
-    gl_FragColor = stored(acc / uTaps);
+    gl_FragColor = stored(acc / max(n, 1e-5));
     return;
   }
   vec2 q = (s - uGeom.xy) / uGeom.z;
@@ -91,12 +102,16 @@ void main() {
   float here = uAngle * speed * scaleAtP;
   float taps = uPass == 0 ? clamp(ceil(here / 0.75), 4.0, uTaps) : uTaps;
   float dA = uAngle / taps;
+  // (a moment's place in the exposure, in steps back from the frame's own: the middle of its part; collected short
+  // exposures are the stairs under the same shape)
+  float du = (1.0 + uSoft) / taps;
   float cStep = cos(dA), sStep = sin(dA), oneMc = 1.0 - cStep;
   // (from the frame's own moment back to the frame before: step w incrementally so zero trig executes inside the loop)
   vec3 w = uPass == 2 ? p : turned(p, 0.5 * dA);
   for (int j = 0; j < 96; j++) {
     if (float(j) >= taps) break;
     vec2 o;
+    float wt = shutW((float(j) + 0.5) * du);
     if (uMode == 0) {
       if (w.z >= 0.0) {
         o = uGeom.xy + uGeom.z * vec2(w.x, -w.y);
@@ -106,30 +121,30 @@ void main() {
         vec2 pixel = o * (uPixels / uSize) - 0.5;
         vec2 at = floor(pixel) + 0.5 + smoothstep(vec2(0.1), vec2(0.9), fract(pixel));
         vec4 sampleLight = light(texture2D(uTex, at / uPixels));
-        float weight = uPass == 2 ? sampleLight.a : 1.0;
+        float weight = wt * (uPass == 2 ? sampleLight.a : 1.0);
         acc += weight * sampleLight;
         n += weight;
       }
     } else if (uMode == 3) {
       vec3 wa = w.z < 0.0 ? -w : w;
       o = uGeom.xy + (uGeom.z / (1.0 + wa.z)) * vec2(wa.x, -wa.y);
-      acc += light(texture2D(uTex, o / uSize));
-      n += 1.0;
+      acc += wt * light(texture2D(uTex, o / uSize));
+      n += wt;
     } else if (uMode == 4) {
       if (w.z >= -0.995) {
         float den = sqrt(max(1e-4, 2.0 * (1.0 + w.z)));
         o = uGeom.xy + (uGeom.z / den) * vec2(w.x, -w.y);
-        acc += light(texture2D(uTex, o / uSize));
-        n += 1.0;
+        acc += wt * light(texture2D(uTex, o / uSize));
+        n += wt;
       }
     } else if (w.z >= -0.98) {
       o = uGeom.xy + (uGeom.z / (1.0 + w.z)) * vec2(w.x, -w.y);
-      acc += light(texture2D(uTex, o / uSize));
-      n += 1.0;
+      acc += wt * light(texture2D(uTex, o / uSize));
+      n += wt;
     }
     w = w * cStep + cross(uAxis, w) * sStep + uAxis * (dot(uAxis, w) * oneMc);
   }
-  gl_FragColor = n > 0.0 ? stored(acc / n) : texture2D(uTex, uv);
+  gl_FragColor = n > 1e-5 ? stored(acc / n) : texture2D(uTex, uv);
   // A short exposure straddling the limb contributes only its visible part.
   gl_FragColor.a = uPass == 1 ? n / taps : 1.0;
 }`;
@@ -137,16 +152,22 @@ void main() {
 // A long sweep uses the group law of a turn. A short exposure of A moments
 // over 1/B of a frame, sampled B times starting at 0, has the same sample
 // times (j*A + i + 1/2)/(A*B) as one long trailing exposure.
-export function globeExposure(taps) {
-  // Keep even the longest requested exposure within 96 moments (8 x 12).
-  const groups = Math.min(8, Math.floor(Math.sqrt(taps)));
+//
+// With a soft end the collected short exposures are the stairs under the exposure's shape (a trapezoid; a tent of
+// two steps at `soft` 1), each weighed by the shape's height at its middle. Twelve stairs over a tent leave what
+// a true tent leaves (read on the globe's own shutter, sphere-gl.js: 3.8 jnd against 3.8, where an even step left
+// 18), so a soft exposure is cut into up to twelve.
+export function globeExposure(taps, soft = 0) {
+  // Keep even the longest requested exposure within 96 moments (8 x 12, or 12 x 8 under a soft end).
+  const groups = soft > 0 ? Math.min(12, Math.floor(Math.sqrt(taps * (1 + soft)))) : Math.min(8, Math.floor(Math.sqrt(taps)));
   return { groups, inner: Math.ceil(taps / groups) };
 }
 
 /**
  * `under`: the Clocks' own canvas; the shutter's canvas is laid right over it, and shown only while a blurred
  * picture is on it.
- *   blur({ src, W, H, mode, geom: [cx, cy, scale], axis, angle, slide, taps })   true if the picture was drawn
+ *   blur({ src, W, H, mode, geom: [cx, cy, scale], axis, angle, slide, taps, soft })   true if the picture was drawn
+ *     (`soft`: the exposure's soft end, in steps; `taps` are laid over the whole of it)
  *   hide()                                                                       the canvas put away
  *   isShown()
  */
@@ -188,7 +209,7 @@ export function createClocksShutter(under) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     loc = {};
-    for (const name of ['uTex', 'uSize', 'uGeom', 'uMode', 'uAxis', 'uAngle', 'uSlide', 'uTaps', 'uPixels', 'uPass']) loc[name] = gl.getUniformLocation(prog, name);
+    for (const name of ['uTex', 'uSize', 'uGeom', 'uMode', 'uAxis', 'uAngle', 'uSlide', 'uTaps', 'uPixels', 'uPass', 'uSoft']) loc[name] = gl.getUniformLocation(prog, name);
     cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dead = true; gl = null; shown = false; cv.hidden = true; });
     return true;
   }
@@ -275,18 +296,22 @@ export function createClocksShutter(under) {
     gl.uniform3f(loc.uAxis, ax[0], ax[1], ax[2]);
     gl.uniform2f(loc.uSlide, o.slide ? o.slide[0] : 0, o.slide ? o.slide[1] : 0);
     const taps = Math.max(1, Math.min(96, Math.round(o.taps || 8)));
-    const split = o.mode === 0 && taps >= 24 && prepareShort(w, h) ? globeExposure(taps) : null;
+    // (the moments stand over the whole exposure: the step and, behind it, its soft end)
+    const soft = o.soft > 0 ? Math.min(1, o.soft) : 0, reach = (o.angle || 0) * (1 + soft);
+    const split = o.mode === 0 && taps >= 24 && prepareShort(w, h) ? globeExposure(taps, soft) : null;
     if (split) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, shortTarget);
       gl.uniform1i(loc.uPass, 1);
-      gl.uniform1f(loc.uAngle, o.angle / split.groups);
+      gl.uniform1f(loc.uSoft, 0);
+      gl.uniform1f(loc.uAngle, reach / split.groups);
       gl.uniform1f(loc.uTaps, split.inner);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_2D, shortTex);
     }
     gl.uniform1i(loc.uPass, split ? 2 : 0);
-    gl.uniform1f(loc.uAngle, o.angle || 0);
+    gl.uniform1f(loc.uSoft, soft);
+    gl.uniform1f(loc.uAngle, reach);
     gl.uniform1f(loc.uTaps, split ? split.groups : taps);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     passes = split ? 2 : 1;

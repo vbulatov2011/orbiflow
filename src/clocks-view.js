@@ -31,6 +31,7 @@ import { buildClocks, clockCopies, clockPhase, clockColour, fillRungs, fillShare
 import { drawClockMesh, warmClockMesh, CLOCK_DOT_BATCH } from './clocks-mesh-gl.js';
 import { createClocksShutter } from './clocks-shutter-gl.js';
 import { exposureSpan } from './chain-gl-geom.js';
+import { softEnd } from './exposure.js';
 
 // What is drawn of a copy goes by its size on the screen alone (its reach, in css pixels), the same whether the
 // picture stands or moves: his note of Fri 11 Dec 2026, 11:54, "when I'm scrolling things are appearing and
@@ -373,6 +374,9 @@ export function createClocksView(deps) {
   // (the sphere's shutter, which is the Clocks' own, and the picture it is given: clocks-shutter-gl.js)
   const shutter = createClocksShutter(canvas);
   let own = false, ownMarks = false, srcCv = null, why = '', ownTaps = 0;  // (own: the picture is on the shutter's canvas; why: why the last frame was not put there)
+  // (the shutter's last frame: its exposure's length in steps, its way in CSS px, and when it was drawn. The soft end
+  // of the next frame's exposure reaches no further back than that way: exposure.js)
+  let ownSteps = 1, shutTravelPx = 0, shutAt = -Infinity;
   // (what does not change while the picture stands, kept as two pictures: the empty scrolls under the colour, their outlines over it)
   const layer = () => (typeof document !== 'undefined' ? document.createElement('canvas') : null);
   let under = null, over = null, keptFor = null;
@@ -1264,6 +1268,10 @@ export function createClocksView(deps) {
    * how long the shutter stands open, seconds }). true if the frame was drawn that way.
    */
   function sphereShutter(motion, overlay) {
+    // (the step before this one, if the shutter drew it and the frame is the next: a frame the shutter did not draw,
+    // and one over 60 ms after the last, count as rest, and after rest an exposure has no soft end)
+    const at = now(), stepBefore = at - shutAt <= 60 ? shutTravelPx : 0;
+    shutTravelPx = 0; shutAt = at;
     why = !motion ? 'no motion' : motion.kind !== 'S' ? 'not a sphere\'s motion' : !(motion.open > 0) ? 'shutter shut' : '';
     if (why) return false;
     const disc = deps.getDisc(), G = disc && disc.sphereGeom ? disc.sphereGeom() : null;
@@ -1289,23 +1297,27 @@ export function createClocksView(deps) {
       travel = angle * (mode === 0 ? G.Rpx : (mode === 3 || mode === 4 ? G.Rpx * 0.5 : G.S));
     }
     if (!(travel >= 1.5)) { why = 'under a pixel and a half of travel'; return false; }
+    shutTravelPx = travel;
     // (the blur comes on by degrees, as the pane's does: none at a pixel and a half of travel, all of it from three on)
     const ramp = Math.min(1, (travel - 1.5) / 1.5);
     const size = paneSize();
     clear(size, true);
+    // (the exposure's soft end, as the rule asks at this step, this shutter setting and this picture's size)
+    const frames = motion.shutter >= 0 ? motion.shutter : motion.open / (motion.frameT > 0 ? motion.frameT : 1 / 60);
+    const soft = softEnd(travel, frames, stepBefore, Math.min(size.W, size.H));
     const most = mode === 1 ? travel * 0.5 * (1 + (G.rVis || 1) ** 2) : (mode === 3 ? 2 * travel : travel);
-    const taps = Math.max(6, Math.min(96, Math.ceil((most * ramp) / 0.75)));
+    const taps = Math.max(6, Math.min(96, Math.ceil((most * ramp * (1 + soft)) / 0.75)));
     const scale = (mode === 0 || mode === 3 || mode === 4) ? G.Rpx : G.S;
     const opts = {
       W: size.W, H: size.H, mode, geom: [G.cx, G.cy, scale], axis, angle: angle * ramp,
-      slide: slide ? [slide[0] * ramp, slide[1] * ramp] : null, taps,
+      slide: slide ? [slide[0] * ramp, slide[1] * ramp] : null, taps, soft,
     };
     // The globe has its own shutter. At phone sizes, resolving another
     // multisampled buffer cost more than the upload on the Pixel. The
     // iPads benefit from avoiding the full image transfer above 1 MP.
     if (canvas.width * canvas.height >= 1_000_000 &&
         shutter.blur({ ...opts, src: canvas, paintMesh, overlay })) {
-      baked = now(); own = true; ownMarks = !!overlay; why = ''; ownTaps = shutter.moments();
+      baked = now(); own = true; ownMarks = !!overlay; why = ''; ownTaps = shutter.moments(); ownSteps = 1 + soft;
       return true;
     }
     const pr = prepare(size);
@@ -1320,7 +1332,7 @@ export function createClocksView(deps) {
     if (overlay) g.drawImage(overlay, 0, 0, pr.W, pr.H);
     const done = shutter.blur({ ...opts, src: srcCv });
     if (!done) { why = 'the shutter\'s canvas would not draw'; return false; }
-    baked = now(); own = true; ownMarks = !!overlay; why = ''; ownTaps = shutter.moments();
+    baked = now(); own = true; ownMarks = !!overlay; why = ''; ownTaps = shutter.moments(); ownSteps = 1 + soft;
     return true;
   }
 
@@ -1428,6 +1440,8 @@ export function createClocksView(deps) {
     shuttered: () => (on && own && baked > 0 ? ownTaps : 0),
     shutterPasses: shutter.passes,
     exposedMarks: () => on && own && baked > 0 && ownMarks,
+    /** The length of that shutter's exposure, in steps of the picture: 1 the even step, up to 2 with its soft end. */
+    shutterSteps: () => (on && own && baked > 0 ? ownSteps : 0),
     /**
      * The scrolls onto the pane's own canvas g (its transform set for css pixels), for the pane to blur with the
      * rest of the moving picture. true if they were drawn there: the canvas here is then left empty.

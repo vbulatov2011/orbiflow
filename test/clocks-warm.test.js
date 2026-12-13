@@ -11,6 +11,7 @@ import { chartGeom, project, unproject } from '../src/chart.js';
 import { sphereChartGeom } from '../src/sphere-chart.js';
 import { sceneSphere } from '../src/sphere.js';
 import { pick } from '../tools/lib/devices.mjs';
+import { softEnd } from '../src/exposure.js';
 
 function graphics() {
   const canvas = Object.assign(new EventTarget(), { setAttribute() {}, remove() {}, getContext: () => gl });
@@ -283,6 +284,142 @@ for (const [sig, chart, wantMode, wantMoreTaps] of [
     assert.equal(sphere.uniforms.uTaps, wantTaps);
   });
 }
+
+// The Clocks on the sphere have a shutter of their own (clocks-shutter-gl.js), and the rule of a fast frame's
+// exposure is one rule for every shutter (src/exposure.js). His note, Sat 12 Dec 2026, of a globe at Play x16 on the
+// iPad and the laptop: "I'm seeing ghosting there, but the ghosting detector isn't logging them"; the day before:
+// "even if I use the animation at 16x, or flip (ipad, m5), I see a lot of ghosting. For instance, in the Clocks
+// animation". The Clocks' frames on the globe read as an even step's (11.6 jnd against the ideal's 11.1; a tent of
+// two steps 2.1: tools/perf/motion-naturalness.mjs, view clocks16).
+for (const [sig, chart, mode] of [['532', 'globe', 0], ['*532', 'globe', 0], ['532', 'stereo', 1], ['*532', 'projdisc', 3], ['532', 'lambert', 4], ['332', 'peirce', 2]]) {
+  test(`${sig} ${chart}: the Clocks' own shutter gives a fast frame its soft end, as the rule says and never after rest`, t => {
+    const { sphere, view, sync, run, sg, disc } = setup(t, sig, chart);
+    let clock = 5000;
+    t.mock.method(globalThis.performance, 'now', () => clock);
+    sync(); run(); run();
+    const frameT = 1 / 60, size = disc.rect(), span = Math.min(size.width, size.height);
+    // a frame whose picture goes `px` CSS px in its step (the shutter's own reading of the way: clocks-view.js)
+    const scale = mode === 0 ? sg.Rpx : (mode === 3 || mode === 4) ? 0.5 * sg.Rpx : sg.S;
+    const motionOf = (px) => {
+      const base = { kind: 'S', open: 2 * frameT, step: frameT, frameT };
+      if (mode === 2) return { ...base, peirceVel: [px / (frameT * sg.S), 0] };
+      const w = px / (frameT * scale);
+      return { ...base, omega: { wx: w, wy: 0, wz: 0, radPerSec: w } };
+    };
+    const most = (px) => (mode === 1 ? px * 0.5 * (1 + (sg.rVis || 1) ** 2) : mode === 3 ? 2 * px : px);
+    const frame = (px, extra = {}, wait = 1) => {
+      clock += 1000 * frameT * wait;
+      sync({ rest: false, motion: { ...motionOf(px), ...extra } });
+      assert.equal(view.state().shutter, 'own', `${px} px a frame goes through the shutter`);
+      assert.equal(sphere.uniforms.uMode, mode);
+      return {
+        soft: sphere.uniforms.uSoft, taps: sphere.uniforms.uTaps, pass: sphere.uniforms.uPass, moments: view.shuttered(),
+        steps: view.shutterSteps(), wide: mode === 2 ? Math.hypot(...sphere.uniforms.uSlide) : sphere.uniforms.uAngle * scale,
+      };
+    };
+    const rest = () => { clock += 1000 * frameT; sync(); assert.equal(view.shutterSteps(), 0, 'a picture at rest says no exposure'); };
+    const expect = (label, fr, px, soft) => {
+      assert.ok(Math.abs(fr.soft - soft) < 1e-9, `${label}: a soft end of ${soft} of a step (${fr.soft})`);
+      assert.ok(Math.abs(fr.steps - (1 + soft)) < 1e-9, `${label}: the view says an exposure of ${1 + soft} steps (${fr.steps})`);
+      // a slide is given as the step's own, and the shader goes on over the soft end; a turn as the whole exposure's
+      const wide = mode === 2 ? px : px * (1 + soft);
+      assert.ok(Math.abs(fr.wide - wide) < 1e-6 * wide, `${label}: the shutter is given ${wide} px of way (${fr.wide} px)`);
+      // the moments lie over the whole length, no thinner than over the step alone
+      const asked = Math.max(6, Math.min(96, Math.ceil(most(px) * (1 + soft) / 0.75)));
+      // (a long exposure on the globe is collected from short ones: the stairs under the exposure's shape)
+      const split = mode === 0 && asked >= 24 ? globeExposure(asked, soft) : null;
+      assert.equal(fr.pass, split ? 2 : 0, `${label}: ${split ? 'short exposures, collected' : 'one pass'}`);
+      assert.equal(fr.taps, split ? split.groups : asked, `${label}: taps for ${1 + soft} steps`);
+      assert.equal(fr.moments, split ? split.groups * split.inner : asked, `${label}: the moments the view tells the meter`);
+      assert.ok(fr.moments >= asked);
+    };
+
+    // Play x16 on that screen: the first moving frame is the even step, the frames after it have the rule's soft end
+    const fast = span / 17.7, whole = softEnd(fast, 2, fast, span);
+    assert.equal(whole, 1, `Play x16 (${fast.toFixed(1)} px a frame on a picture of ${span}) asks a whole step`);
+    rest();
+    expect('the first frame of a fast turn', frame(fast), fast, 0);
+    expect('the frame after', frame(fast), fast, 1);
+    expect('and the next', frame(fast), fast, 1);
+    // a little under Play x4 it is the even step however long it runs (at x4 itself, a 70.8th of the picture a
+    // frame, a sixtieth of a step), and half way to the whole of it, half a step
+    const slow = span / 80, mid = span / 48;
+    assert.ok(softEnd(span / 70.8, 2, span / 70.8, span) < 0.02);
+    rest();
+    frame(slow); expect('under Play x4', frame(slow), slow, 0);
+    rest();
+    frame(mid);
+    const half = softEnd(mid, 2, mid, span);
+    assert.ok(Math.abs(half - 0.5) < 1e-9, `half way: ${half}`);
+    expect('between x4 and x8', frame(mid), mid, half);
+    // no further back than the picture came, no longer than the shutter's frames less one, none after rest or a wait
+    rest();
+    frame(fast / 4); expect('a step four times the one before', frame(fast), fast, 0.25);
+    rest();
+    frame(fast); expect('before rest', frame(fast), fast, 1);
+    rest();
+    expect('the first frame after rest', frame(fast), fast, 0);
+    expect('the one after that', frame(fast), fast, 1);
+    expect('the first frame after a wait of five frames', frame(fast, {}, 5), fast, 0);
+    rest();
+    frame(fast, { open: frameT }); expect('a shutter of one frame', frame(fast, { open: frameT }), fast, 0);
+    rest();
+    frame(fast, { shutter: 1.5 }); expect('a shutter of a frame and a half', frame(fast, { shutter: 1.5 }), fast, 0.5);
+    rest();
+    frame(fast, { shutter: 1 }); expect('the motion\'s own word, one frame', frame(fast, { shutter: 1 }), fast, 0);
+  });
+}
+
+test('clocks-shutter-gl weighs every moment of every chart by the exposure\'s shape, over the step and its soft end', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/clocks-shutter-gl.js', import.meta.url), 'utf8');
+  const fs = src.slice(src.indexOf('const FRAG'), src.indexOf('export function createClocksShutter'));
+  assert.ok(fs.includes('uniform float uSoft;'));
+  assert.ok(fs.includes('float shutW(float u) { return uSoft > 1e-4 ? clamp(min(u, 1.0 + uSoft - u) / uSoft, 0.0, 1.0) : 1.0; }'), 'the light rises over uSoft, holds to 1, falls to 1 + uSoft');
+  // the slide (Peirce's square): moments at the middles of uTaps parts of (1 + uSoft) steps
+  assert.ok(fs.includes('float u = (1.0 + uSoft) * (float(j) + 0.5) / uTaps, wt = shutW(u);'));
+  assert.ok(fs.includes('acc += wt * light(texture2D(uTex, (s + u * uSlide) / uSize));'));
+  // the turn: the angle the pass is given is its whole exposure's, the step and its soft end, and each moment is
+  // weighed by its place in it
+  assert.ok(fs.includes('float dA = uAngle / taps;') && fs.includes('float du = (1.0 + uSoft) / taps;'));
+  assert.ok(fs.includes('float wt = shutW((float(j) + 0.5) * du);'));
+  assert.ok(src.includes('const soft = o.soft > 0 ? Math.min(1, o.soft) : 0, reach = (o.angle || 0) * (1 + soft);'));
+  assert.ok(src.includes('gl.uniform1f(loc.uSoft, soft);\n    gl.uniform1f(loc.uAngle, reach);'), 'the pass that draws the picture: the whole exposure, shaped');
+  // a long exposure on the globe: short even exposures, each a stair under the shape, collected by their visible part
+  assert.ok(src.includes('gl.uniform1f(loc.uSoft, 0);\n      gl.uniform1f(loc.uAngle, reach / split.groups);'), 'a short exposure is even, one part of the whole length');
+  assert.ok(fs.includes('float weight = wt * (uPass == 2 ? sampleLight.a : 1.0);') && fs.includes('acc += weight * sampleLight;') && fs.includes('n += weight;'));
+  // every sample of every chart is weighed, and the average is over the light that was there
+  assert.equal(fs.split('acc += wt * light(').length - 1, 4, 'the slide, the two discs and the stereographic chart');
+  assert.equal(fs.split('n += wt;').length - 1, 4);
+  assert.ok(!/acc \+= light\(/.test(fs) && !/n \+= 1\.0;/.test(fs), 'no sample is left that counts alike whatever the shape');
+  // the page tells its meter the exposure's length and the moments in one step of it
+  const page = readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
+  assert.ok(page.includes('effectiveTaps: Math.max(1, Math.floor(taps / steps)), blurPasses: clocksView.shutterPasses(), blurSteps: steps'));
+});
+
+test('a soft exposure on the globe is collected from up to twelve short ones, as many moments as were asked or more', () => {
+  for (const soft of [0.02, 0.25, 0.5, 0.75, 1]) {
+    for (let taps = 24; taps <= 96; taps++) {
+      const { groups, inner } = globeExposure(taps, soft), moments = groups * inner;
+      assert.ok(groups >= 4 && groups <= 12, `${taps} taps, soft ${soft}: ${groups} stairs`);
+      assert.ok(groups + inner <= 21, `${taps} taps, soft ${soft}: ${groups} + ${inner} reads a pixel`);
+      assert.ok(moments >= taps && moments < taps + groups, `${taps} taps, soft ${soft}: ${moments} moments`);
+    }
+  }
+  // Play x16 on his screens asks the most the shutter takes: twelve stairs under a tent of two steps, six a step
+  assert.deepEqual(globeExposure(96, 1), { groups: 12, inner: 8 });
+  // the stairs' weights (the shape's height at each one's middle) sum as the shape itself does
+  const shape = (u, e) => Math.max(0, Math.min(1, Math.min(u, 1 + e - u) / e));
+  for (const e of [0.25, 0.5, 1]) {
+    const { groups } = globeExposure(96, e);
+    let sum = 0;
+    for (let j = 0; j < groups; j++) sum += shape((j + 0.5) * (1 + e) / groups, e) * (1 + e) / groups;
+    assert.ok(Math.abs(sum - 1) < 0.02, `soft ${e}: the stairs hold ${sum} of a step's light`);
+  }
+  // and with no soft end the split is the even one, as before
+  assert.deepEqual(globeExposure(96), { groups: 8, inner: 12 });
+  assert.deepEqual(globeExposure(96, 0), { groups: 8, inner: 12 });
+});
 
 test('drawSphereDiscRim and drawSphereProjected handle projdisc (antipodal chevrons) and lambert (jump splitting)', t => {
   const prevPath2D = globalThis.Path2D;

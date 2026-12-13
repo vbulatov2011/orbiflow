@@ -338,8 +338,10 @@ test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero 
 
 // The soft end's contract (src/exposure.js): the one-step box averaged once more over a part `soft` of the step,
 // behind it. Read from the moments: none ahead of the pose and none beyond (1 + soft) steps, their middle
-// (1 + soft) / 2 steps back, and as many of them up to any place as the trapezoid holds of its light.
-function assertTrapezoid(moments, T, soft, label) {
+// (1 + soft) / 2 steps back, and as many of them up to any place as the trapezoid holds of its light, to a fifth of
+// the light one moment of the first pass carries (`n1` of them: the most that n1 x n2 moments in rows can follow a
+// ramp; 0.17 of it is the worst of every plan from 12.5 to 600 px a frame).
+function assertTrapezoid(moments, T, soft, label, n1 = 20) {
   const N = moments.length, e = soft * T;
   assert.ok(moments[0] > 0, `${label}: the first moment (${moments[0]}) is behind the pose`);
   assert.ok(moments[N - 1] < T + e, `${label}: the last moment (${moments[N - 1]}) is inside ${1 + soft} steps`);
@@ -348,7 +350,7 @@ function assertTrapezoid(moments, T, soft, label) {
   const lightUpTo = (x) => (x <= e ? (x * x) / (2 * e * T) : x <= T ? (x - 0.5 * e) / T : 1 - ((T + e - x) ** 2) / (2 * e * T));
   let worst = 0;
   moments.forEach((at, k) => { worst = Math.max(worst, Math.abs((k + 0.5) / N - lightUpTo(at))); });
-  assert.ok(worst < 0.01, `${label}: the moments follow the trapezoid's light to ${worst.toFixed(4)}`);
+  assert.ok(worst < 0.2 / n1, `${label}: the moments follow the trapezoid's light to ${worst.toFixed(4)} (${(worst * n1).toFixed(3)} of a first-pass moment's)`);
 }
 // The widest gap between two neighbouring moments, the outermost 2.5 % of them at either end left out: what the
 // meter is told of a soft exposure, as its step over `effectiveTaps`.
@@ -361,10 +363,12 @@ function widestGapOfMost(moments) {
 const gcdOf = (a, b) => { while (b) { [a, b] = [b, a % b]; } return a; };
 
 test('a fast frame gets a soft end behind its step: as long as the rule says, never ahead of the pose, never further back than the picture came', () => {
-  // The rule is src/exposure.js: none up to 24 CSS px a frame, a whole step from 72, never more than the shutter's
-  // frames less one, never more than the step before over this one. The pane's two passes make it by laying the
-  // second across 1 + m parts of the first's step instead of one (chain-gl-geom.js, "the soft end of a fast frame's
-  // exposure"). His words, Fri 11 Dec 2026: "I want things to look smooth at 60 Hz no matter what the speed is".
+  // The rule is src/exposure.js: on a picture 864 CSS px on its shorter side none up to 12 px a frame and a whole
+  // step from 24 (both sizes go by the picture's shorter side), never more than the shutter's frames less one, never
+  // more than the step before over this one. The pane's two passes make it by laying the second across 1 + m parts
+  // of the first's step instead of one (chain-gl-geom.js, "the soft end of a fast frame's exposure"). His words,
+  // Fri 11 Dec 2026: "I want things to look smooth at 60 Hz no matter what the speed is"; and Sat 12 Dec, of frames
+  // exposed over an even step at Play x16: "I'm seeing ghosting there" (the sizes were 24 and 72 until then).
   const prevDoc = globalThis.document, prevWin = globalThis.window, prevPath2D = globalThis.Path2D;
   const realNow = Object.getOwnPropertyDescriptor(performance, 'now');
   globalThis.Path2D = class { moveTo() {} lineTo() {} quadraticCurveTo() {} arc() {} rect() {} closePath() {} addPath() {} };
@@ -378,15 +382,16 @@ test('a fast frame gets a soft end behind its step: as long as the rule says, ne
       globalThis.window = { devicePixelRatio: 2, matchMedia: (q) => ({ matches: touch && q === '(pointer: coarse)' }) };
       const chain = createChainGL(overlayCanvas);
       assert.ok(chain && chain.isReady());
-      const target = chain.getBlurTarget(1800, 1400, 0, 2, 0);
+      const target = chain.getBlurTarget(2160, 1728, 0, 2, 0);
       const who = touch ? 'touch' : 'mouse';
-      // A frame of the disc whose picture goes `stepPx` CSS px in its step, a frame after the one before.
-      const frame = (stepPx, { chart = 'disc', kind = 'H', b = 1.2, motion = {}, late = 1 } = {}) => {
+      // A frame of the disc whose picture goes `stepPx` CSS px in its step, a frame after the one before. The pane is
+      // 1080 x 864 CSS px unless the frame says otherwise: the shorter side the rule's two sizes are written for.
+      const frame = (stepPx, { chart = 'disc', kind = 'H', b = 1.2, motion = {}, late = 1, W = 1080, H = 864 } = {}) => {
         clock += 1000 * frameT * late;
         recordedPasses.length = 0;
         const m = { X: { k: 0, br: b, bi: 0 }, open: Math.max(2, late) * frameT, step: late * frameT, frameT, tent: true, taps: 12, ...motion };
-        const res = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
-          W: 900, H: 700, dpr: 2, kind, chart, scaleE: 200, motion: m, travelPx: stepPx * (m.open / Math.min(m.step, m.open)),
+        const res = chain.applyBlurToFbo(target.sharpTex, null, 2 * W, 2 * H, {
+          W, H, dpr: 2, kind, chart, scaleE: 200, motion: m, travelPx: stepPx * (m.open / Math.min(m.step, m.open)),
         });
         assert.equal(res.blurred, true);
         assert.equal(res.passes, 2);
@@ -421,7 +426,7 @@ test('a fast frame gets a soft end behind its step: as long as the rule says, ne
         assert.equal(fr.moments.length, fr.n1 * fr.n2);
         assert.ok(fr.n2 <= fr.n1 + 1, `${label}: the second pass takes no more taps than the box's (${fr.n2} for ${fr.n1})`);
         assert.equal(gcdOf(fr.n2, 1 + fr.m), 1, `${label}: ${fr.n2} taps across ${1 + fr.m} parts share no factor, so no two moments stand in one place`);
-        assertTrapezoid(fr.moments, fr.T, fr.soft, label);
+        assertTrapezoid(fr.moments, fr.T, fr.soft, label, fr.n1);
         let widest = 0, least = Infinity;
         for (let k = 1; k < fr.moments.length; k++) { const g = fr.moments[k] - fr.moments[k - 1]; widest = Math.max(widest, g); least = Math.min(least, g); }
         assert.ok(least > 1e-6 * fr.T, `${label}: every moment has a place of its own`);
@@ -436,19 +441,38 @@ test('a fast frame gets a soft end behind its step: as long as the rule says, ne
         assert.ok(Math.abs(fr.info.blurSteps - (1 + fr.m / fr.n1)) < 1e-12, `${label}: the pane says an exposure of ${1 + fr.m / fr.n1} steps (${fr.info.blurSteps})`);
       };
 
-      // eps 0. Up to 24 px a frame nothing changes, however long the picture has been moving.
+      // eps 0. Up to 12 px a frame (Play x4 on that picture) nothing changes, however long the picture has been moving.
       rest();
-      for (const px of [13, 20, 24]) { frame(px); expectBox(`${who}, a steady ${px} px a frame`, frame(px)); }
+      for (const px of [6, 9, 12]) { frame(px); expectBox(`${who}, a steady ${px} px a frame`, frame(px)); }
 
-      // eps 0.5, at 48 px a frame: the first moving frame is the box, the frames after it are soft by half a step.
+      // eps 0.5, at 18 px a frame: the first moving frame is the box, the frames after it are soft by half a step.
       rest();
-      expectBox(`${who}, the first frame of a fast move`, frame(48));
-      const half = frame(48);
-      assert.equal(softEnd(48), 0.5);
-      expectSoft(`${who}, a steady 48 px a frame`, half, 0.5);
+      expectBox(`${who}, the first frame of a fast move`, frame(18));
+      const half = frame(18);
+      assert.equal(softEnd(18), 0.5);
+      expectSoft(`${who}, a steady 18 px a frame`, half, 0.5);
       assert.equal(half.m * 2, half.n1);
-      if (touch) assert.deepEqual([half.n1, half.m, half.n2], [24, 12, 23]); else assert.deepEqual([half.n1, half.m, half.n2], [36, 18, 34]);
-      expectSoft(`${who}, the frame after`, frame(48), 0.5);
+      assert.deepEqual([half.n1, half.m, half.n2], [14, 7, 13]);
+      expectSoft(`${who}, the frame after`, frame(18), 0.5);
+
+      // eps 1 from 24 px a frame (Play x8 there), and so at Play x16's 48.7: his view of Sat 12 Dec 2026.
+      rest();
+      frame(24); expectSoft(`${who}, a steady 24 px a frame`, frame(24), 1);
+      rest();
+      frame(48.73);
+      const his = frame(48.73);
+      expectSoft(`${who}, Play x16 on the iPad (48.73 px a frame)`, his, 1);
+      if (touch) assert.deepEqual([his.n1, his.n2, his.res.effectiveTaps], [24, 21, 100]);
+
+      // The two sizes go by the picture's shorter side. A pane of 700 x 524 (his laptop's window that day) has its
+      // whole soft end at 15 px a frame, where the pane of 864 has a quarter of a step; a pane twice as large has none
+      // at 15 (the sizes stop growing at a picture a quarter larger: 15 and 30 px).
+      rest();
+      frame(15, { W: 700, H: 524 }); expectSoft(`${who}, 15 px a frame on a pane of 524`, frame(15, { W: 700, H: 524 }), 1);
+      rest();
+      frame(15); expectSoft(`${who}, 15 px a frame on a pane of 864`, frame(15), 0.25);
+      rest();
+      frame(15, { W: 2200, H: 1728 }); expectBox(`${who}, 15 px a frame on a pane of 1728`, frame(15, { W: 2200, H: 1728 }));
 
       // eps 1, at 100 px a frame (a generator's click at its fastest): a tent of two steps, its middle a step back.
       rest();
@@ -491,10 +515,11 @@ test('a fast frame gets a soft end behind its step: as long as the rule says, ne
       expectSoft(`${who}, shutter 1.25`, frame(100, { motion: { open: 1.25 * frameT } }), 0.25);
 
       // The same exposure in every chart the pane's own shutter draws, and a zoom made over the step goes the same way.
-      for (const [chart, kind, b] of [['uhp', 'H', 1.0], ['klein', 'H', 1.0], ['plane', 'E', 3.0]]) {
+      // (the half-plane's step is its own fastest point's when that is the longer one: a slow drift keeps it under 21 px)
+      for (const [chart, kind, b] of [['uhp', 'H', 0.3], ['klein', 'H', 1.0], ['plane', 'E', 3.0]]) {
         rest();
-        expectBox(`${who}, ${chart}: the first frame`, frame(60, { chart, kind, b }));
-        expectSoft(`${who}, ${chart}: a steady 60 px a frame`, frame(60, { chart, kind, b }), 0.75);
+        expectBox(`${who}, ${chart}: the first frame`, frame(21, { chart, kind, b }));
+        expectSoft(`${who}, ${chart}: a steady 21 px a frame`, frame(21, { chart, kind, b }), 0.75);
       }
       rest();
       frame(100, { motion: { zoomLog: 0.06 } });

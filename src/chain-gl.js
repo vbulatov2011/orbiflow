@@ -643,7 +643,8 @@ export function createChainGL(overlayCanvas) {
   const isTouchDevice = (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
     || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints | 0) > 0 && typeof window !== 'undefined' && !window.matchMedia?.('(pointer: fine)').matches);
 
-  const blurPlanFor = (motion, travelPx) => {
+  // (`spanPx`: the picture's shorter side, CSS px, by which the soft end's two sizes go: exposure.js)
+  const blurPlanFor = (motion, travelPx, spanPx) => {
     const plan = resolveBlurPlan(motion, travelPx, {
       kTaps: knob('chain.blurTaps') || 12,
       kPasses: knob('chain.blurPasses') || 2,
@@ -651,6 +652,7 @@ export function createChainGL(overlayCanvas) {
       allowTent: true,
       isTouch: isTouchDevice,
       prevStepPx: stepBefore(motion),
+      spanPx,
     });
     stepBeforePx = plan.stepPx > 0 ? plan.stepPx : 0;
     stepBeforeAt = clockMs();
@@ -699,7 +701,7 @@ export function createChainGL(overlayCanvas) {
   function applyChartBlur({ G, gW, gH, dstW, dstH, dpr = poolDpr, motion, travelPx = 0, reprojPsu = null, srcRect = null }) {
     const s = activeChartSlot || chartSlots[0];
     if (!flowChartP || !s || !s.sharpTex || !s.tmpTex || !motion || !(motion.open > 0)) return false;
-    const plan = blurPlanFor(motion, travelPx);
+    const plan = blurPlanFor(motion, travelPx, Math.min(gW, gH));
     const linTex = !s.sharpSrgb ? linearizeTex(s.sharpTex, s.w, s.h) : null;
     const srcTex = linTex || s.sharpTex, srcLinear = linTex || s.sharpSrgb ? 1 : 0;
     const res = runPlannedBlur(
@@ -717,7 +719,7 @@ export function createChainGL(overlayCanvas) {
     if (!isEuclid && G.chartId !== 0) return applyChartBlur({ G, gW, gH, dstW, dstH, dpr, motion, travelPx, reprojPsu, srcRect });
     const s = activeChartSlot || chartSlots[0];
     if (!s || !s.sharpTex || !s.tmpTex || !motion || !(motion.open > 0)) return false;
-    const plan = blurPlanFor(motion, travelPx);
+    const plan = blurPlanFor(motion, travelPx, Math.min(gW, gH));
     const linTex = !s.sharpSrgb ? linearizeTex(s.sharpTex, s.w, s.h) : null;
     const srcTex = linTex || s.sharpTex, srcLinear = linTex || s.sharpSrgb ? 1 : 0;
     const res = runPlannedBlur(
@@ -1428,7 +1430,7 @@ export function createChainGL(overlayCanvas) {
     const toScreen = !dstFbo && opts.activate !== false;
     if (toScreen) ensureCanvasActive(dstW, dstH);
 
-    const plan = blurPlanFor(motion, travel);
+    const plan = blurPlanFor(motion, travel, Math.min(W, H));
     const baseSrcLinear = opts.srcLinear === undefined ? 1 : (opts.srcLinear ? 1 : 0);
     const linSrcW = Math.max(2, (opts.srcW || opts.tmpW || dstW) | 0);
     const linSrcH = Math.max(2, (opts.srcH || opts.tmpH || dstH) | 0);

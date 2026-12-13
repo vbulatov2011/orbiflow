@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveBlurPlan } from '../src/chain-gl.js';
-import { softLayout, TAP_PITCH_PX, SOFT_TAIL_LIGHT } from '../src/chain-gl-geom.js';
+import { softLayout, TAP_PITCH_PX, SOFT_TAIL_LIGHT, LOWER_SOFT_SLACK } from '../src/chain-gl-geom.js';
 import { softEnd } from '../src/exposure.js';
 
 test('resolveBlurPlan covers the whole step on a flat lattice at any speed: no cap leaves a gap between two frames', () => {
@@ -100,10 +100,12 @@ function widestGapOfMost(moments, tail) {
 }
 const gcdOf = (a, b) => { while (b) { [a, b] = [b, a % b]; } return a; };
 
-test('resolveBlurPlan gives a fast frame its soft end: none up to 24 px a frame, half a step at 48, a whole step from 72, and never more than its taps can carry', () => {
+test('resolveBlurPlan gives a fast frame its soft end: none up to 12 px a frame, half a step at 18, a whole step from 24, and never more than its taps can carry', () => {
   // src/exposure.js has the rule; chain-gl-geom.js ("the soft end of a fast frame's exposure") how two passes make
   // it. `prevStepPx` is the way of the frame before: the pane's own shutter keeps it, and a caller that gives none
-  // (the fluid's flat shutter) gets the plan it always got.
+  // (the fluid's flat shutter) gets the plan it always got. The sizes are for a picture the iPad's size (864 px on
+  // its shorter side), which is also what a caller that names no size gets; they were 24 and 72 until his note of
+  // Sat 12 Dec 2026 ("I'm seeing ghosting there", on frames exposed over an even step).
   const frameT = 1 / 60;
   const motion = { kind: 'H', open: 2 * frameT, step: frameT, frameT, tent: true, taps: 12, lattice: null };
   const plan = (stepPx, { touch = false, prev = stepPx, m = motion, opts = {} } = {}) => resolveBlurPlan(
@@ -113,13 +115,13 @@ test('resolveBlurPlan gives a fast frame its soft end: none up to 24 px a frame,
 
   for (const touch of [false, true]) {
     const who = touch ? 'touch' : 'mouse';
-    // eps 0: up to 24 px a frame the plan is the box's, to the last field, whatever went before
-    for (const px of [3, 9, 13, 15, 20, 21, 24]) {
+    // eps 0: up to 12 px a frame the plan is the box's, to the last field, whatever went before
+    for (const px of [3, 6, 9, 11, 12]) {
       assert.deepEqual(plan(px, { touch }), plan(px, { touch, prev: null }), `${who}, ${px} px a frame`);
       assert.equal(plan(px, { touch }).soft, 0);
     }
     // ... and at any speed: the first moving frame after rest, a shutter of one frame, and a caller that keeps no frame before
-    for (const px of [30, 51, 100, 400]) {
+    for (const px of [13, 18, 30, 51, 100, 400]) {
       const box = plan(px, { touch, prev: null });
       assert.equal(box.soft, 0);
       assert.equal(box.steps, 1);
@@ -133,12 +135,20 @@ test('resolveBlurPlan gives a fast frame its soft end: none up to 24 px a frame,
 
   // eps 0.5 and eps 1, pinned: taps of the first pass, the parts the second goes further back, its taps, what the meter is told
   const at = (px, o) => { const p = plan(px, o); return [p.taps1, p.soft, p.taps2, p.steps, p.effective]; };
-  assert.deepEqual(at(48, { touch: true }), [24, 12, 23, 1.5, 138]);
-  assert.deepEqual(at(48), [36, 18, 34, 1.5, 306]);
-  assert.deepEqual(at(51, { touch: true }), [24, 14, 23, 1 + 14 / 24, 92]);
-  assert.deepEqual(at(72, { touch: true }), [24, 24, 21, 2, 100]);
+  assert.deepEqual(at(15, { touch: true }), [12, 3, 13, 1.25, 52]);
+  assert.deepEqual(at(18, { touch: true }), [14, 7, 13, 1.5, 60]);
+  assert.deepEqual(at(18), [14, 7, 13, 1.5, 60]);
+  assert.deepEqual(at(21, { touch: true }), [16, 12, 17, 1.75, 68]);
+  assert.deepEqual(at(24, { touch: true }), [18, 18, 15, 2, 67]);
+  assert.deepEqual(at(48, { touch: true }), [24, 24, 21, 2, 100]);
+  assert.deepEqual(at(48), [36, 36, 29, 2, 208]);
   assert.deepEqual(at(100, { touch: true }), [24, 24, 21, 2, 100]);
   assert.deepEqual(at(100), [43, 43, 37, 2, 227]);
+  // the sizes go by the picture's shorter side (exposure.js, softSizes): at 15 px a frame a picture of 524 px (his
+  // laptop's window of that note, where Play x16 steps 29.6 px) has its whole soft end, one of 864 px a quarter
+  assert.deepEqual(at(15, { opts: { spanPx: 524 } }), [12, 12, 10, 2, 30]);
+  assert.deepEqual(at(15, { opts: { spanPx: 864 } }), at(15));
+  assert.deepEqual(at(29.55, { opts: { spanPx: 524 } }).slice(3, 4), [2]);
   // no further back than the picture came, and no longer than the shutter's frames less one
   assert.equal(plan(100, { touch: true, prev: 25 }).soft, 6);
   assert.equal(plan(100, { touch: true, prev: 300 }).soft, 24);
@@ -159,7 +169,7 @@ test('resolveBlurPlan gives a fast frame its soft end: none up to 24 px a frame,
 
   // the class: every speed, both kinds of screen
   for (const touch of [false, true]) {
-    for (let px = 25; px <= 600; px += touch ? 1 : 3) {
+    for (let px = 13; px <= 600; px += touch ? 1 : 3) {
       const p = plan(px, { touch }), label = `${touch ? 'touch' : 'mouse'}, ${px} px a frame`;
       const asked = softEnd(px, 2, px);
       assert.ok(p.soft >= 0 && p.soft <= Math.round(asked * p.taps1), `${label}: never longer than the rule (${p.soft} parts of ${p.taps1}, asked ${asked})`);
@@ -184,11 +194,13 @@ test('resolveBlurPlan gives a fast frame its soft end: none up to 24 px a frame,
   assert.equal(plan(500, { touch: true }).soft, 1);
   assert.equal(plan(400).soft, 41);
 
-  // one pass, the Clocks' two small passes and every smaller budget of taps keep the box at every speed: they cannot
-  // carry a ramp (the governor's lower tiers, a motion that asks for fewer than eight taps, a caller that does not adapt)
+  // one pass, the Clocks' two small passes of it, a motion that asks for fewer than eight taps and a caller that does
+  // not adapt keep the box at every speed: they cannot carry a ramp. (Until Sun 13 Dec 2026 the governor's lower
+  // tiers, two passes of 8 taps or 6, stood in this list: the next test.)
   for (const opts of [{ kPasses: 1, kTaps: 8 }, { kPasses: 1 }, { kTaps: 8 }, { kTaps: 6 }, { adaptive: false }, {}]) {
     for (const m of [motion, { ...motion, keepTent: true }, { ...motion, taps: 6 }, { ...motion, passes: 1, taps: 8 }]) {
       if (!Object.keys(opts).length && m.taps === 12) continue; // (the full budget itself, above)
+      if (opts.kTaps < 12 && !opts.kPasses && m.taps === 12 && !m.passes) continue; // (a lower tier's two passes, below)
       for (let px = 25; px <= 600; px += 5) {
         for (const touch of [false, true]) {
           const p = plan(px, { m, opts, touch });
@@ -198,6 +210,65 @@ test('resolveBlurPlan gives a fast frame its soft end: none up to 24 px a frame,
       }
     }
   }
+});
+
+test('a lower quality takes the soft end of the full quality, in the fewest moments that carry it: a quality says how many moments, never how long', () => {
+  // His note of Fri 11 Dec 2026, 17:57: "When the quality setting drops, and the meter flags ghosting, well, this
+  // should be fixed". From Sat 12 Dec to Sun 13 Dec the full quality had the soft end and the lower ones the even
+  // step: in the frame in which the quality stepped down in a fast drag the picture was a sixth sharper (the browser
+  // check of that note, on every print laid over the step of a frame), and his iPad is at the lower quality in half
+  // of its episodes, so the fast frames he spoke of on Sat 12 Dec ("I'm seeing ghosting there") were often those.
+  const frameT = 1 / 60;
+  const motion = { kind: 'H', open: 2 * frameT, step: frameT, frameT, tent: true, taps: 12, lattice: null };
+  const plan = (stepPx, { touch = false, prev = stepPx, m = motion, opts = {} } = {}) => resolveBlurPlan(
+    m, stepPx * (m.open / Math.min(m.step, m.open)),
+    { kTaps: 12, kPasses: 2, adaptive: true, allowTent: true, isTouch: touch, ...(prev === null ? {} : { prevStepPx: prev }), ...opts },
+  );
+  const at = (px, o) => { const p = plan(px, o); return [p.taps1, p.soft, p.taps2, p.steps, p.effective]; };
+  // pinned: the iPad's Play at x8 and x16 (25.2 and 50.4 px a frame), a phone's, and a fling
+  assert.deepEqual(at(25.2, { touch: true, opts: { kTaps: 8 } }), [12, 12, 10, 2, 30]);
+  assert.deepEqual(at(50.4, { touch: true, opts: { kTaps: 8 } }), [14, 14, 11, 2, 38]);
+  assert.deepEqual(at(50.4, { touch: true }), [24, 24, 21, 2, 100], 'where the full quality takes 24 and 21');
+  assert.deepEqual(at(20, { touch: true, opts: { kTaps: 6, spanPx: 412 } }), [9, 9, 7, 2, 15]);
+  assert.deepEqual(at(100, { touch: true, opts: { kTaps: 8 } }), [22, 22, 18, 2, 79]);
+  // ... and where no fewer carry it (a whole soft end at 136 px a frame on a touch screen), the full quality's own plan
+  assert.deepEqual(plan(136, { touch: true, opts: { kTaps: 8 } }), plan(136, { touch: true }));
+
+  let softer = 0, cheaper = 0, same = 0;
+  for (const kTaps of [8, 6]) {
+    for (const touch of [false, true]) {
+      for (const spanPx of [412, 864, 1180]) {
+        for (let px = 3; px <= 600; px += px < 80 ? 1 : 7) {
+          const o = { touch, opts: { kTaps, spanPx } }, label = `${kTaps} taps, ${touch ? 'touch' : 'mouse'}, a picture of ${spanPx} px, ${px} px a frame`;
+          const low = plan(px, o), top = plan(px, { touch, opts: { spanPx } }), box = plan(px, { ...o, prev: null });
+          // as long as the full quality's, to a twenty-fifth of a step
+          assert.ok(Math.abs(low.steps - top.steps) <= LOWER_SOFT_SLACK + 1e-12, `${label}: ${low.steps} steps where the full quality has ${top.steps}`);
+          assert.equal(low.steps, 1 + low.soft / low.taps1);
+          assert.equal(low.stepPx, px);
+          // never more reads than the full quality's, and its own box where there is no soft end
+          assert.ok(low.taps1 + low.taps2 <= top.taps1 + top.taps2, `${label}: ${low.taps1} and ${low.taps2} where the full quality takes ${top.taps1} and ${top.taps2}`);
+          if (!top.soft) { assert.deepEqual(low, box, `${label}: the box`); continue; }
+          assert.ok(low.soft > 0, `${label}: a soft end`);
+          softer++;
+          if (low.taps1 + low.taps2 < top.taps1 + top.taps2) cheaper++; else { same++; assert.deepEqual(low, top, `${label}: the full quality's plan`); }
+          // and its moments stand as the full quality's must: a place each, 95 % of the light within a line's width
+          assert.equal(gcdOf(low.taps2, 1 + low.soft), 1, `${label}: ${low.taps2} taps across ${1 + low.soft} parts share no factor`);
+          const moments = planMoments(low), pitchPx = px / low.taps1;
+          assert.equal(new Set(moments.map((x) => Math.round(x * low.taps2 * 2))).size, low.taps1 * low.taps2, `${label}: every moment has a place of its own`);
+          const most = widestGapOfMost(moments, SOFT_TAIL_LIGHT) * pitchPx, told = px / low.effective;
+          assert.ok(most <= told + 1e-9 && px / (low.effective + 1) < most + 1e-9, `${label}: the gap told (${told}) is the widest among 95 % of the light (${most})`);
+          assert.ok(most <= TAP_PITCH_PX + 1e-9, `${label}: 95 % of the light stands within ${TAP_PITCH_PX} px of its neighbours (${most})`);
+          // the first frame after a rest, a shutter of one frame and a caller that keeps no frame before: the box
+          assert.deepEqual(plan(px, { ...o, prev: 0 }), box, `${label}: after rest`);
+          assert.equal(plan(px, { ...o, m: { ...motion, shutter: 1 } }).soft, 0, `${label}: shutter 1`);
+        }
+      }
+    }
+  }
+  // (the sweep is of soft ends, and most of them cost the lower quality less than the full one)
+  assert.ok(softer > 1500 && cheaper > 0.8 * softer, `${softer} soft ends, ${cheaper} of them in fewer reads, ${same} the full quality's own`);
+  // a motion that asks for fewer than eight taps keeps the box at a lower quality too
+  for (const px of [25, 50, 100]) assert.equal(plan(px, { touch: true, m: { ...motion, taps: 6 }, opts: { kTaps: 8 } }).soft, 0);
 });
 
 test('softLayout picks the second pass of a soft end whose moments stand most evenly, and says how far apart most of them stand', () => {

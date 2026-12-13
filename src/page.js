@@ -26,6 +26,7 @@ import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, un
 import { keyOf, cusped, funnelled } from './tree.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from './vendor/motion/ios-120hz.js';
 import { createMotionPacer, parseMotionConfig, so21StepToPSU } from './vendor/motion/motion-60hz.js';
+import { parseSoftSizes, setSoftSizes } from './exposure.js';
 import { psuMul } from './vendor/psu.js';
 import { modelOfEuclid, rosetteStreams, ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_WHOLE, ROSETTE_ZOOM_MIN, rosetteLocked, rosetteWhole, rosetteTurn, rosetteShare } from './euclidean.js';
 import { stepSphere, panPeirce } from './sphere.js';
@@ -292,6 +293,8 @@ setSceneDefer((fn) => later('scene.ahead', fn, 1.4));
 
 const stage2 = $('p2').parentElement, p2El = $('p2');
 const motionPacer = createMotionPacer(parseMotionConfig(INITIAL_SEARCH, INITIAL_HASH));
+// (the two sizes of the exposure's soft end, when the address moves them for a look: exposure.js, `msoft`)
+setSoftSizes(parseSoftSizes(INITIAL_SEARCH, INITIAL_HASH));
 loop.setPacer(motionPacer);
 motionPacer.probeDisplayHz(14);
 
@@ -2001,7 +2004,9 @@ function clocksSync() {
     const b = info.call(disc), taps = clocksView.shuttered();
     if (!taps) return b;
     const marked = clocksView.exposedMarks();
-    return { ...b, blurActive: true, blurTaps: taps, effectiveTaps: taps, blurPasses: clocksView.shutterPasses(), marksInTex: marked, drewCones: marked };
+    // (the moments stand over the exposure's whole length, so over one step there are that many fewer)
+    const steps = clocksView.shutterSteps() || 1;
+    return { ...b, blurActive: true, blurTaps: taps, effectiveTaps: Math.max(1, Math.floor(taps / steps)), blurPasses: clocksView.shutterPasses(), blurSteps: steps, marksInTex: marked, drewCones: marked };
   };
   disc.renderPath = () => (clocksView.shuttered() ? '2d-blur' : way.call(disc));
 }

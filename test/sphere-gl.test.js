@@ -75,6 +75,8 @@ test('sphere-gl: the moving globe\'s two passes lay n1 * n2 moments at equal dis
     for (const travel of [0.8, 3, 5, 12, 25, 60, 400]) {
       const p = chooseSphereBlurPlan(travel, { lowTier });
       const m = sphereShutterMoments(T, p.n1, p.n2);
+      assert.equal(p.soft, 0); assert.equal(p.steps, 1);
+      for (let j = 0; j < p.n2; j++) assert.ok(Math.abs(m.w2[j] - 1 / p.n2) < 1e-7, 'an even step: every moment of pass 2 weighs alike');
       const all = [];
       for (let k = 0; k < p.n1; k++) for (let j = 0; j < p.n2; j++) all.push(m.tau0_1 + k * m.dt1 + m.tau0_2 + j * m.dt2);
       all.sort((a, b) => a - b);
@@ -87,7 +89,7 @@ test('sphere-gl: the moving globe\'s two passes lay n1 * n2 moments at equal dis
   }
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('sphereShutterMoments(T, plan.n1, plan.n2)'), 'the globe\'s two passes take their moments from it');
+  assert.ok(src.includes('sphereShutterMoments(T, plan.n1, plan.n2, plan.soft)'), 'the globe\'s two passes take their moments from it');
   // the step is the real one (omega was taken over motion.step), not half of what the pacer calls `open`: the pane's
   // own rule, which a late frame's whole way and a shutter of two frames both read as one step
   assert.ok(src.includes('const tentT = hasMotion ? exposureSpan(motion) : 0;'), 'the exposure is the step the pose made');
@@ -147,6 +149,146 @@ test('sphere-gl: a direct turn covers the step at half-pixel pitch with all four
       }
     }
   }
+});
+
+// The soft end of a fast frame's exposure (src/exposure.js), on the sphere. His note, Sat 12 Dec 2026, of the Voronoi
+// on the *532 globe at Play x16, on the iPad and the laptop: "I'm seeing ghosting there, but the ghosting detector
+// isn't logging them". Its frames were an even step to the pixel (tools/perf/motion-naturalness.mjs: 12.6 jnd of
+// detail too fast for the frame rate, an ideal even step 12.3, a tent of two steps 2.2), and the globe's shutter had
+// no soft end: the pane's alone had one.
+test('sphere-gl: a fast globe frame gets its soft end: the moments stand evenly over 1 + e steps behind the pose and weigh as the trapezoid does', async () => {
+  const { sphereShutterMoments, SPHERE_MAX_TAPS } = await import('../src/sphere-gl.js');
+  const { TAP_PITCH_PX } = await import('../src/chain-gl-geom.js');
+  const T = 1 / 60;
+  // the light of the exposure from this pose back to x steps: the even step averaged once more over e of a step
+  const lightUpTo = (x, e) => (x <= e ? (x * x) / (2 * e) : x <= 1 ? x - 0.5 * e : 1 - ((1 + e - x) ** 2) / (2 * e));
+  for (const lowTier of [false, true]) {
+    for (const travel of [0.8, 3, 13, 18, 24, 29.55, 30, 48.73, 60, 89, 100, 162, 200, 400]) {
+      for (const asked of [0.1, 0.25, 0.5, 0.75, 1]) {
+        const p = chooseSphereBlurPlan(travel, { lowTier, soft: asked }), N = p.n1 * p.n2;
+        const label = `${travel} px a step, a soft end of ${asked}${lowTier ? ', low tier' : ''}`;
+        assert.equal(p.passes, 2);
+        assert.equal(p.n2, p.n1 + 1);
+        assert.ok(p.n1 <= SPHERE_MAX_TAPS && p.n2 <= SPHERE_MAX_TAPS, `${label}: ${p.n1} and ${p.n2} taps fit the shaders' loops`);
+        assert.ok(p.soft >= 0 && p.soft <= asked + 1e-12, `${label}: never longer than the rule asks (${p.soft})`);
+        assert.equal(p.steps, 1 + p.soft);
+        assert.equal(p.effective, p.soft > 0 ? Math.max(1, Math.floor(N / (1 + p.soft))) : N, `${label}: the meter is told the moments of one step`);
+        // as long as asked wherever the moments carry it: they never stand further apart than a thin line's copies show
+        if (travel * (1 + asked) <= N * TAP_PITCH_PX + 1e-9) assert.equal(p.soft, asked, `${label}: the whole of it`);
+        if (p.soft > 0) assert.ok(travel * (1 + p.soft) / N <= TAP_PITCH_PX + 1e-9, `${label}: moments ${(travel * (1 + p.soft) / N).toFixed(3)} px apart`);
+
+        const m = sphereShutterMoments(T, p.n1, p.n2, p.soft), e = p.soft, len = (1 + e) * T;
+        const all = [];
+        for (let k = 0; k < p.n1; k++) for (let j = 0; j < p.n2; j++) all.push([m.tau0_1 + k * m.dt1 + m.tau0_2 + j * m.dt2, m.w2[j] / p.n1]);
+        all.sort((a, b) => a[0] - b[0]);
+        // every moment in a place of its own, at equal distances over exactly the exposure: none ahead of this pose
+        for (let i = 0; i < N; i++) {
+          const want = (i + 0.5) * len / N;
+          assert.ok(Math.abs(all[i][0] - want) < 1e-12, `${label}: moment ${i} of ${N} at ${(all[i][0] / T).toFixed(5)} steps, not ${(want / T).toFixed(5)}`);
+        }
+        assert.ok(all[0][0] > 0 && all[N - 1][0] < len);
+        // the light: all of it, and up to the end of each of pass 2's parts exactly what the exposure's shape holds
+        let sum = 0, mean = 0;
+        for (let j = 0; j < p.n2; j++) {
+          assert.ok(m.w2[j] > 0, `${label}: every moment carries light`);
+          sum += m.w2[j];
+          mean += m.w2[j] * (m.tau0_2 + j * m.dt2);
+          const want = e > 0 ? lightUpTo((j + 1) * (1 + e) / p.n2, e) : (j + 1) / p.n2;
+          assert.ok(Math.abs(sum - want) < 2e-6, `${label}: the light up to part ${j + 1} of ${p.n2} is ${sum}, the exposure's ${want}`);
+        }
+        assert.ok(Math.abs(sum - 1) < 2e-6, `${label}: the weights are all the light (${sum})`);
+        assert.ok(Math.abs(mean - 0.5 * len) < 2e-6 * T, `${label}: its middle is ${(mean / T).toFixed(5)} steps back, half of ${1 + e}`);
+        for (let j = 0; j < p.n2; j++) assert.ok(Math.abs(m.w2[j] - m.w2[p.n2 - 1 - j]) < 2e-7, `${label}: the same shape from either end`);
+      }
+    }
+  }
+  // his view of that note: Play x16 steps 48.73 px a frame on the iPad and 29.55 on the laptop's window; both get
+  // the tent of two steps, 132 moments under 0.75 px apart, and the meter is told 66 a step
+  for (const travel of [48.73, 29.55]) {
+    assert.deepEqual(chooseSphereBlurPlan(travel, { soft: 1 }), { passes: 2, n1: 11, n2: 12, effective: 66, soft: 1, steps: 2 });
+  }
+  // the lower tier, which the page takes the iPad down to under skips (his episodes of 17:58 that day): a tablet's
+  // keeps the whole tent at his x16, with the fewest moments that carry it; a phone's keeps its 7 by 8, and its own
+  // x16 (25 px a frame in a picture 443 px wide) is carried whole by them
+  assert.deepEqual(chooseSphereBlurPlan(48.73, { lowTier: true, soft: 1 }), { passes: 2, n1: 9, n2: 10, effective: 45, soft: 1, steps: 2 });
+  assert.deepEqual(chooseSphereBlurPlan(29.55, { lowTier: true, soft: 1 }), { passes: 2, n1: 7, n2: 8, effective: 28, soft: 1, steps: 2 });
+  assert.deepEqual(chooseSphereBlurPlan(70, { lowTier: true, soft: 1 }), { passes: 2, n1: 11, n2: 12, effective: 66, soft: 1, steps: 2 });
+  assert.deepEqual(chooseSphereBlurPlan(25, { lowTier: true, soft: 1, phone: true }), { passes: 2, n1: 7, n2: 8, effective: 28, soft: 1, steps: 2 });
+  {
+    const cut = chooseSphereBlurPlan(48.73, { lowTier: true, soft: 1, phone: true });
+    assert.equal(cut.n1, 7);
+    assert.ok(Math.abs(cut.soft - (56 * TAP_PITCH_PX / 48.73 - 1)) < 1e-12 && cut.soft > 0.5 && cut.soft < 0.56, `a phone's 56 moments carry ${cut.soft} of a step`);
+  }
+  for (const travel of [0.8, 3, 13, 18, 24, 29.55, 30, 48.73, 60, 89, 100, 162, 200, 400]) {
+    for (const asked of [0, 0.1, 0.25, 0.5, 0.75, 1]) {
+      const low = chooseSphereBlurPlan(travel, { lowTier: true, soft: asked }), high = chooseSphereBlurPlan(travel, { soft: asked });
+      const phone = chooseSphereBlurPlan(travel, { lowTier: true, soft: asked, phone: true });
+      assert.ok(low.n1 <= high.n1 || low.n1 <= 7, `${travel} px, soft ${asked}: the lower tier never takes more moments than the upper (${low.n1} and ${high.n1})`);
+      assert.ok(low.n1 <= 11 && phone.n1 <= 7);
+      assert.ok(low.soft >= phone.soft - 1e-12, 'a tablet carries no less of the soft end than a phone');
+      if (!(asked > 0)) assert.deepEqual(low, phone, 'an even step: the lower tier as it was, on every screen');
+    }
+  }
+  // a tent of two steps over twelve parts: 1, 3, 5, 7, 9, 11 parts of 72 and back
+  const tent = sphereShutterMoments(T, 11, 12, 1);
+  [1, 3, 5, 7, 9, 11, 11, 9, 7, 5, 3, 1].forEach((k, j) => assert.ok(Math.abs(tent.w2[j] - k / 72) < 1e-7, `part ${j}: ${tent.w2[j]} of the light`));
+  // the most the taps carry: a tent of two steps up to 162 px a frame, less of a soft end beyond, none from 324
+  assert.equal(chooseSphereBlurPlan(162, { soft: 1 }).soft, 1);
+  assert.ok(Math.abs(chooseSphereBlurPlan(200, { soft: 1 }).soft - 0.62) < 1e-9);
+  assert.equal(chooseSphereBlurPlan(324, { soft: 1 }).soft, 0);
+  assert.equal(chooseSphereBlurPlan(400, { soft: 1 }).soft, 0);
+  assert.equal(chooseSphereBlurPlan(400, { soft: 1 }).effective, 240);
+  // an even step keeps the plans it had up to 150 px a frame, and takes more moments beyond
+  for (const lowTier of [false, true]) {
+    for (const travel of [1, 5, 12, 25, 60, 149]) {
+      const a = chooseSphereBlurPlan(travel, { lowTier }), b = chooseSphereBlurPlan(travel, { lowTier, soft: 0 });
+      assert.deepEqual(a, b);
+      assert.ok(a.n1 <= 11);
+    }
+  }
+  assert.equal(chooseSphereBlurPlan(150).effective, 13 * 14);
+  assert.equal(chooseSphereBlurPlan(220).effective, 15 * 16);
+
+  // the shaders: pass 2 weighs each of its moments by the light it is given; the page hands the rule's soft end on
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('uniform float uW[${SPHERE_MAX_TAPS}];') && src.includes('acc += uW[j] * got;'), 'pass 2 weighs its moments');
+  assert.ok(src.includes('softEnd(blurTravel, shutterFrames, prevTravelPx, Math.min(W, H))'), 'the soft end is the rule\'s, by this step, the shutter, the step before and the picture\'s shorter side');
+  assert.ok(src.includes('chooseSphereBlurPlan(globeTravelPx, { lowTier, soft: softWant, phone: isPhone })'));
+  assert.ok(src.includes('blurSteps: plan.steps,'), 'the globe says how many steps its frame was exposed over');
+});
+
+test('sphere-gl: the flat sphere charts\' one pass takes the soft end too: weighed moments over 1 + e steps, as many in a step as before', async () => {
+  const { chooseChartBlurTaps, SPHERE_CHART_MAX_TAPS } = await import('../src/sphere-gl.js');
+  for (const lowTier of [false, true]) {
+    for (const travel of [0.8, 3, 6, 10, 16, 30, 48.73, 100, 400]) {
+      const even = chooseChartBlurTaps(travel, { lowTier });
+      // (the same at every quality, since his note of Fri 11 Dec 2026, 17:57: a lower one took six where there are ten)
+      assert.deepEqual(even, { taps: travel >= 16 ? 10 : travel >= 6 ? 8 : 6, effective: even.taps, steps: 1 }, 'an even step: the taps it had, at either quality');
+      for (const soft of [0.25, 0.5, 1]) {
+        const p = chooseChartBlurTaps(travel, { lowTier, soft });
+        assert.ok(p.taps <= SPHERE_CHART_MAX_TAPS);
+        assert.equal(p.steps, 1 + soft);
+        assert.ok(p.taps >= even.taps * (1 + soft) - 1e-9, `${travel} px, soft ${soft}: ${p.taps} moments over ${1 + soft} steps are no thinner than ${even.taps} over one`);
+        assert.equal(p.effective, Math.floor(p.taps / (1 + soft)));
+        assert.ok(p.effective >= even.taps - 1 && p.effective <= even.taps, 'and the meter is told the moments of one step');
+      }
+    }
+  }
+  assert.deepEqual(chooseChartBlurTaps(48.73, { soft: 1 }), { taps: 20, effective: 10, steps: 2 });
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
+  const fs = src.slice(src.indexOf('const SPHERE_CHART_BLUR_FS'), src.indexOf('// ---- WebGL2 Spherical Cubemap Pass Factory'));
+  assert.ok(fs.includes('uniform float uSoft;'));
+  assert.ok(fs.includes('float invT = (1.0 + uSoft) / float(uTaps);'), 'the moments lie over 1 + uSoft steps');
+  assert.ok(fs.includes('return uSoft > 1e-4 ? clamp(min(u, 1.0 + uSoft - u) / uSoft, 0.0, 1.0) : 1.0;'), 'weighed by the exposure\'s shape');
+  // every chart's loop: the stereographic, Peirce's, and the two discs (one loop for both)
+  assert.equal(fs.split('for (int j = 0; j < ${SPHERE_CHART_MAX_TAPS}; j++) {').length - 1, 3);
+  assert.equal(fs.split('float w = shutW(u);').length - 1, 3);
+  assert.equal(fs.split('acc += w * sampleSphere(uViewT * pRot);').length - 1, 3);
+  assert.equal(fs.split('wSum += w;').length - 1, 3);
+  assert.ok(!/for \(int j = 0; j < 12; j\+\+\)/.test(fs), 'no loop is left that stops at twelve');
+  assert.ok(src.includes('chooseChartBlurTaps(chartTravel, { lowTier, soft: softNow }).taps'));
 });
 
 test('sphere-gl: chooseSphereBlurPlan always produces coprime 2-pass tap pairs (n1, n1 + 1) with 30..132 effective moments', () => {

@@ -18,7 +18,8 @@ import { PEIRCE_GLSL, PEIRCE_LUT_GLSL, createPeirceLut, sphereChartGeom, peirceT
 import { det3, mul3, parseHexRgb, rgbToLin, toColMajor3 } from './gl-math.js';
 import { GLSL_HEAD, QUAD_VS, SRGB_GLSL, compileProgramBatch, createTex2D, createGlBuffer } from './gl-utils.js';
 import { cross as cross3, dot as dot3, norm as norm3 } from './gl3-mesh.js';
-import { earClip2D, exposureSpan } from './chain-gl-geom.js';
+import { earClip2D, exposureSpan, TAP_PITCH_PX } from './chain-gl-geom.js';
+import { softEnd } from './exposure.js';
 
 const TAU = 2 * Math.PI;
 const EDGE_MIN = 0.85;
@@ -82,22 +83,43 @@ export function sphereDeltaOmega(prevView, curView, stepSec) {
   return { wx: w[0] * invDt, wy: w[1] * invDt, wz: w[2] * invDt, radPerSec: mag * invDt };
 }
 
+/** The most taps either pass of the globe's shutter takes (the loops of its two shaders). */
+export const SPHERE_MAX_TAPS = 16;
+
 /**
  * Choose the 2-pass tap counts (n1, n2 = n1 + 1) for spherical travel `travelPx` (equatorial CSS px over the step).
- * The exposure is the step itself, looking back from this frame's pose to the one before (T): pass 2 lays n2 moments
- * evenly over [0, T], and pass 1 fills one pass-2 pitch (T / n2, centred on its moment) with n1, so the n1 * n2
- * moments (`effective`) stand at equal distances, T / (n1 * n2) apart, over exactly [0, T].
+ * The exposure looks back from this frame's pose over the step to the pose before (T) and, with a soft end, over
+ * `soft` of a step more (exposure.js): pass 2 lays n2 moments evenly over that whole length, and pass 1 fills one
+ * pass-2 pitch (centred on its moment) with n1, so the n1 * n2 moments stand at equal distances over exactly the
+ * exposure. `soft` comes back as much as the moments can carry: the whole length over n1 * n2 is never more than
+ * TAP_PITCH_PX, from which neighbouring moments stand apart as copies of a thin line (at the most taps a tent of
+ * two steps up to 162 CSS px a frame, an even step up to 324). `steps` is the exposure's length in steps and
+ * `effective` the moments in one step of it, which is what the meter is told.
+ *
+ * The lower tier takes 7 by 8, which carry 75.6 px. A phone's picture is too small for a turn to outrun that
+ * (Play x16 reaches 50 px there with a whole soft end). A tablet's is not: on the iPad, which the page takes down a
+ * tier under skips, Play x16 reaches 99 px, and the soft end cut to what 56 moments carry (0.53 of a step) leaves
+ * three times the ghost of a whole one (7.7 jnd against 2.2 in that view's frames; his notes of Sat 12 Dec 2026
+ * came from that screen). So where a soft end is asked and the screen is not a phone's (`phone`), the lower tier
+ * takes the moments it needs and no more: 9 by 10 up to a reach of 121 px, the upper tier's 11 by 12 beyond.
  */
-export function chooseSphereBlurPlan(travelPx, { lowTier = false } = {}) {
-  if (!(travelPx >= 0.75)) return { passes: 0, n1: 0, n2: 0, effective: 1 };
+export function chooseSphereBlurPlan(travelPx, { lowTier = false, soft = 0, phone = false } = {}) {
+  if (!(travelPx >= 0.75)) return { passes: 0, n1: 0, n2: 0, effective: 1, soft: 0, steps: 1 };
+  let e = soft > 0 ? Math.min(1, soft) : 0;
+  const reach = travelPx * (1 + e);
+  let n1 = 5;
   if (lowTier) {
-    if (travelPx >= 14) return { passes: 2, n1: 7, n2: 8, effective: 56 };
-    return { passes: 2, n1: 5, n2: 6, effective: 30 };
+    n1 = reach >= 14 ? 7 : 5;
+    if (e > 0 && !phone && reach > 56 * TAP_PITCH_PX) n1 = reach > 90 * TAP_PITCH_PX ? 11 : 9;
   }
-  if (travelPx >= 18) return { passes: 2, n1: 11, n2: 12, effective: 132 };
-  if (travelPx >= 9) return { passes: 2, n1: 9, n2: 10, effective: 90 };
-  if (travelPx >= 4) return { passes: 2, n1: 7, n2: 8, effective: 56 };
-  return { passes: 2, n1: 5, n2: 6, effective: 30 };
+  else if (reach >= 220) n1 = 15;
+  else if (reach >= 150) n1 = 13;
+  else if (reach >= 18) n1 = 11;
+  else if (reach >= 9) n1 = 9;
+  else if (reach >= 4) n1 = 7;
+  const n2 = n1 + 1, moments = n1 * n2;
+  if (e > 0 && reach > moments * TAP_PITCH_PX) e = Math.max(0, moments * TAP_PITCH_PX / travelPx - 1);
+  return { passes: 2, n1, n2, effective: e > 0 ? Math.max(1, Math.floor(moments / (1 + e))) : moments, soft: e, steps: 1 + e };
 }
 
 // A short turn fits into one native-resolution pass at a pitch of at
@@ -137,15 +159,54 @@ export function directSphereRotations(viewS, viewT, omega, T, taps, turn = atAng
   return { first, stride: mulSO3(mulSO3(viewT, turn(2, omega, 4 * dt)), viewS) };
 }
 
+/** The most moments the one pass of the flat sphere charts takes (the loops of its shader). */
+export const SPHERE_CHART_MAX_TAPS = 20;
+
 /**
- * Where the two passes' moments stand, as times back from this frame's pose (0) to the pose before (T). Pass 2 has
- * its n2 at the middles of n2 equal parts of [0, T]; pass 1 fills one such part, centred on its moment, with n1. A
- * pass-2 moment plus a pass-1 moment is one of n1 * n2 moments that stand T / (n1 * n2) apart over exactly [0, T]:
- * nothing ahead of this pose, nothing before the last one, none counted twice.
+ * How many moments the one pass of the stereographic, Peirce, projective and equal-area views takes over an
+ * exposure of `travelPx` CSS px a step with a soft end of `soft` steps behind it: as many in each step as the even
+ * step had, so a soft end thins nothing out (each pixel lays its own in turn, by its own phase, so what is left
+ * between them is grain and not copies). `effective` is the moments in one step, which is what the meter is told.
  */
-export function sphereShutterMoments(T, n1, n2) {
-  const dt2 = T / n2, dt1 = dt2 / n1;
-  return { tau0_1: -0.5 * dt2 + 0.5 * dt1, dt1, tau0_2: 0.5 * dt2, dt2 };
+export function chooseChartBlurTaps(travelPx, { lowTier = false, soft = 0 } = {}) {
+  const e = soft > 0 ? Math.min(1, soft) : 0;
+  // (the same at every quality: a lower one took six where there are ten, and from one frame to the next the picture
+  // was two thirds sharper, a few copies of itself in the middle of a turn. "When the quality setting drops, and the
+  // meter flags ghosting, well, this should be fixed", Fri 11 Dec 2026, 17:57. `lowTier` is taken and not used.)
+  const base = travelPx >= 16 ? 10 : travelPx >= 6 ? 8 : 6;
+  const taps = Math.min(SPHERE_CHART_MAX_TAPS, Math.ceil(base * (1 + e) - 1e-9));
+  return { taps, effective: Math.max(1, Math.floor(taps / (1 + e) + 1e-9)), steps: 1 + e };
+}
+
+/**
+ * Where the two passes' moments stand, as times back from this frame's pose (0), and what each of pass 2's weighs.
+ * The exposure is (1 + soft) * T long: the step T back to the pose before, and `soft` of a step beyond it. Pass 2
+ * has its n2 at the middles of n2 equal parts of that length; pass 1 fills one such part, centred on its moment,
+ * with n1. A pass-2 moment plus a pass-1 moment is one of n1 * n2 moments that stand at equal distances over
+ * exactly the exposure: nothing ahead of this pose, none counted twice.
+ *
+ * `w2` is the light of each of pass 2's moments, summing to 1. With no soft end they are alike: the even average
+ * of the step. With one, the exposure is the even step averaged once more over `soft` of a step (exposure.js): it
+ * rises over soft * T from this pose, holds, and falls over the last soft * T, a tent of two steps at soft = 1.
+ * Each weight is that shape's own share of its part, so the n2 parts are a staircase under it.
+ */
+export function sphereShutterMoments(T, n1, n2, soft = 0) {
+  const e = soft > 0 ? Math.min(1, soft) : 0, len = (1 + e) * T;
+  const dt2 = len / n2, dt1 = dt2 / n1;
+  const w2 = new Float32Array(n2);
+  if (!(e > 0)) w2.fill(1 / n2);
+  else {
+    // the light of the exposure from this pose back to tau: it rises to tau = eT, runs even to T, falls to (1 + e) T
+    const upTo = (tau) => {
+      const x = tau / T;
+      if (x <= e) return x * x / (2 * e);
+      if (x <= 1) return x - 0.5 * e;
+      const r = 1 + e - x;
+      return 1 - r * r / (2 * e);
+    };
+    for (let j = 0; j < n2; j++) w2[j] = upTo((j + 1) * dt2) - upTo(j * dt2);
+  }
+  return { tau0_1: -0.5 * dt2 + 0.5 * dt1, dt1, tau0_2: 0.5 * dt2, dt2, w2 };
 }
 
 // ---- Color helpers ----
@@ -1270,7 +1331,7 @@ void main() {
 
   vec3 q = uStartCan * pScreen;
   vec3 acc = vec3(0.0);
-  for (int j = 0; j < 12; j++) {
+  for (int j = 0; j < ${SPHERE_MAX_TAPS}; j++) {
     if (j >= uTaps) break;
     acc += sampleSphere(q);
     q = uStepCan * q;
@@ -1279,15 +1340,17 @@ void main() {
   o = vec4(uDstSrgb > 0.5 ? avg : linToSrgb(avg), 1.0);
 }`;
 
-// 2-pass shutter over the step [0, T] — Pass 2: n2 moments of the Pass-1 FBO, evenly over [0, T] looking back. Each
-// holds one pitch of the step, so the frame is the even average along the step (a box, in linear light). Where the
-// FBO does not reach, the moment is read from the cube itself: n2 even moments still.
+// 2-pass shutter — Pass 2: n2 moments of the Pass-1 FBO, evenly over the exposure looking back, each with its own
+// light (uW, sphereShutterMoments). Each holds one pitch, so the frame is the average along the exposure in linear
+// light: even over the step, or with a soft end the step averaged once more (a trapezoid, a tent of two steps).
+// Where the FBO does not reach, the moment is read from the cube itself: n2 moments still.
 const SPHERE_TENT_PASS2_FS = `${GLSL_HEAD}uniform sampler2D uTmp;
 uniform samplerCube uCube;
 uniform mat3 uViewT;
 uniform mat3 uStartRot;    // exp(tau0 * omega), tau0 the first moment (half a pitch back)
 uniform mat3 uStepRot;     // exp(dt * omega)
 uniform int uTaps;
+uniform float uW[${SPHERE_MAX_TAPS}];   // the light of each moment, summing to 1
 uniform float uSrcSrgb;    // 1.0 when uTmp is SRGB8_ALPHA8 (hardware decodes), 0.0 for RGBA8 fallback
 uniform vec2 uCenter;
 uniform float uRpx;
@@ -1316,30 +1379,34 @@ void main() {${GLOBE_RIM_COV_GLSL}
   vec3 acc = vec3(0.0);
   float invSpan = uInvSpan > 0.001 ? uInvSpan : ${(0.5 / STEREO_RMAX).toFixed(8)};
   vec2 invHalf = uInvBox.z > 1e-4 ? uInvBox.zw : vec2(invSpan);
-  for (int j = 0; j < 12; j++) {
+  for (int j = 0; j < ${SPHERE_MAX_TAPS}; j++) {
     if (j >= uTaps) break;
     float den = 1.0 + pj.z;
+    vec3 got;
     if (den > 0.56) {
       vec2 s = pj.xy / den;
       vec2 uv = 0.5 + (s - uInvBox.xy) * invHalf;
       if (uv.x >= 0.002 && uv.x <= 0.998 && uv.y >= 0.002 && uv.y <= 0.998) {
         vec3 tCol = texture(uTmp, uv).rgb;
-        acc += uSrcSrgb > 0.5 ? tCol : srgbToLin(tCol);
+        got = uSrcSrgb > 0.5 ? tCol : srgbToLin(tCol);
       } else {
-        acc += sampleSphere(uViewT * pj);
+        got = sampleSphere(uViewT * pj);
       }
     } else {
-      acc += sampleSphere(uViewT * pj);
+      got = sampleSphere(uViewT * pj);
     }
+    acc += uW[j] * got;
     pj = uStepRot * pj;
   }
-  vec3 rgbLin = applyGlobeLighting(acc / float(uTaps), cssPos, uCenter, uRpx, uHiTintLin, uDark);${GLOBE_COMPOSITE_GLSL}
+  vec3 rgbLin = applyGlobeLighting(acc, cssPos, uCenter, uRpx, uHiTintLin, uDark);${GLOBE_COMPOSITE_GLSL}
 }`;
 
 // Single-pass GPU motion blur for Stereographic (1), Peirce Quincuncial (2), Projective disc (3), & Equal-area disc (4)
-// directly from uCube / uZoomTex: the even average along the step, from this frame's pose (u = 0) back to the pose
-// before (u = 1), one moment in each of uTaps equal parts of it, placed in its part by the pixel's own phase. (It was
-// a tent over [-0.5, 1.5] of the step.)
+// directly from uCube / uZoomTex: the average along the exposure, from this frame's pose (u = 0) back to the pose
+// before (u = 1) and, with a soft end, uSoft of a step beyond it; one moment in each of uTaps equal parts of that
+// length, placed in its part by the pixel's own phase, and weighed by the exposure's shape there (shutW: even over
+// the step, or the step averaged once more over uSoft of itself). (It was a tent over [-0.5, 1.5] of the step, half
+// a step of it ahead.)
 const SPHERE_CHART_BLUR_FS = `${GLSL_HEAD}uniform samplerCube uCube;
 uniform sampler2D uPeirceLut;
 uniform int uSphereChart;  // 1 = stereo, 2 = peirce, 3 = projdisc, 4 = lambert
@@ -1349,6 +1416,7 @@ uniform vec3 uOmegaT;      // omega * T (the turn of the step, radians)
 uniform vec2 uPeircePan;
 uniform vec2 uPeirceDelta; // peirceVel * T (the slide of the step, Z-units)
 uniform int uTaps;
+uniform float uSoft;       // the soft end of the exposure, in steps (0: the even step)
 uniform float uTurn;
 uniform vec2 uCenter;
 uniform float uSphereScale;
@@ -1374,11 +1442,16 @@ vec3 rotVec(vec3 w, vec3 p) {
   return p * c + cross(k, p) * s + k * (dot(k, p) * (1.0 - c));
 }
 
+// the exposure's light at u steps back from this pose: it rises over uSoft, holds to 1, falls to 1 + uSoft
+float shutW(float u) {
+  return uSoft > 1e-4 ? clamp(min(u, 1.0 + uSoft - u) / uSoft, 0.0, 1.0) : 1.0;
+}
+
 void main() {
   vec2 cssPos = (gl_FragCoord.xy * uDstInv) * uCssSize;
   vec2 baseZ = (cssPos - uCenter) / uSphereScale;
   float ph = tapPhase();
-  float invT = 1.0 / float(uTaps);
+  float invT = (1.0 + uSoft) / float(uTaps);
   vec3 acc = vec3(0.0);
   float wSum = 0.0;
 
@@ -1396,12 +1469,13 @@ void main() {
     vec3 pScreen = uSphereChart == 3
       ? vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2)
       : vec3(2.0 * sqrt(max(0.0, 1.0 - r2)) * uv, 1.0 - 2.0 * r2);
-    for (int j = 0; j < 12; j++) {
+    for (int j = 0; j < ${SPHERE_CHART_MAX_TAPS}; j++) {
       if (j >= uTaps) break;
       float u = (float(j) + ph) * invT;
       vec3 pRot = rotVec(uOmegaT * u, pScreen);
-      acc += sampleSphere(uViewT * pRot);
-      wSum += 1.0;
+      float w = shutW(u);
+      acc += w * sampleSphere(uViewT * pRot);
+      wSum += w;
     }
     vec3 rgbLin = acc / max(1e-5, wSum);
     ${GLOBE_COMPOSITE_GLSL}
@@ -1411,21 +1485,23 @@ void main() {
   if (uSphereChart == 1) {
     float r2 = dot(baseZ, baseZ);
     vec3 pScreen = vec3(2.0 * baseZ, 1.0 - r2) / (1.0 + r2);
-    for (int j = 0; j < 12; j++) {
+    for (int j = 0; j < ${SPHERE_CHART_MAX_TAPS}; j++) {
       if (j >= uTaps) break;
       float u = (float(j) + ph) * invT;
       vec3 pRot = rotVec(uOmegaT * u, pScreen);
-      acc += sampleSphere(uViewT * pRot);
-      wSum += 1.0;
+      float w = shutW(u);
+      acc += w * sampleSphere(uViewT * pRot);
+      wSum += w;
     }
   } else {
-    for (int j = 0; j < 12; j++) {
+    for (int j = 0; j < ${SPHERE_CHART_MAX_TAPS}; j++) {
       if (j >= uTaps) break;
       float u = (float(j) + ph) * invT;
       vec3 pSc = peirceToS2Fast(baseZ - (uPeircePan - uPeirceDelta * u), uPeirceLut, uUsePeirceLut);
       vec3 pRot = rotVec(uOmegaT * u, pSc);
-      acc += sampleSphere(uViewT * pRot);
-      wSum += 1.0;
+      float w = shutW(u);
+      acc += w * sampleSphere(uViewT * pRot);
+      wSum += w;
     }
   }
   o = vec4(linToSrgb(acc / max(1e-5, wSum)), 1.0);
@@ -1499,7 +1575,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
-  function drawChartQuad(progObj, cubeTex, lutTex, useLutFlag, chartId, vMat, centerX, centerY, scale, ox, oy, W, H, wPx, hPx, dpr, taps, omegaT, peirceDelta, turn, rimColLin = null) {
+  function drawChartQuad(progObj, cubeTex, lutTex, useLutFlag, chartId, vMat, centerX, centerY, scale, ox, oy, W, H, wPx, hPx, dpr, taps, omegaT, peirceDelta, turn, rimColLin = null, soft = 0) {
     const u = progObj.u;
     gl.useProgram(progObj.prog);
     bindZoomUniforms(u);
@@ -1528,6 +1604,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
       gl.uniform3f(u.uOmegaT, omegaT ? omegaT[0] : 0, omegaT ? omegaT[1] : 0, omegaT ? omegaT[2] : 0);
       gl.uniform2f(u.uPeirceDelta, peirceDelta ? peirceDelta[0] : 0, peirceDelta ? peirceDelta[1] : 0);
       gl.uniform1i(u.uTaps, taps);
+      if (u.uSoft !== undefined && u.uSoft !== null) gl.uniform1f(u.uSoft, soft);
       gl.uniform1f(u.uTurn, turn);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1632,6 +1709,8 @@ export function createSphereCubemapPass(gl, emptyVao) {
   let bakeCount = 0;
   let cacheHits = 0;
   let lastFaceSize = 0;
+  // the travel of the frame drawn before, in CSS px, and when it was drawn: what a soft end may reach back over
+  let lastTravelPx = 0, lastTravelAt = -1e9;
   let blurTurn = 0;
 
   const viewTMat = new Float32Array(9);
@@ -1887,7 +1966,8 @@ export function createSphereCubemapPass(gl, emptyVao) {
     unbindZoomTex();
   }
 
-  function submitPass2(cubeTex, wPx, hPx, useMesh, meshR, vMat, sRot, tRot, taps, cx, cyUp, Rpx, W, H, dpr, dark, hiTintLin, rimColLin, invSpan, boxX = 0, boxY = 0, invHalf = 0) {
+  const pass2W = new Float32Array(SPHERE_MAX_TAPS);
+  function submitPass2(cubeTex, wPx, hPx, useMesh, meshR, vMat, sRot, tRot, taps, cx, cyUp, Rpx, W, H, dpr, dark, hiTintLin, rimColLin, invSpan, boxX = 0, boxY = 0, invHalf = 0, w2 = null) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, wPx, hPx);
     if (!warmed) gl.scissor(0, 0, 1, 1);
@@ -1906,6 +1986,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.uniformMatrix3fv(pass2P.u.uStartRot, false, sRot);
     gl.uniformMatrix3fv(pass2P.u.uStepRot, false, tRot);
     gl.uniform1i(pass2P.u.uTaps, taps);
+    // (each moment's light: the caller's, or all alike)
+    for (let j = 0; j < SPHERE_MAX_TAPS; j++) pass2W[j] = j < taps ? (w2 ? w2[j] : 1 / taps) : 0;
+    if (pass2P.u.uW !== undefined && pass2P.u.uW !== null) gl.uniform1fv(pass2P.u.uW, pass2W);
     gl.uniform1f(pass2P.u.uSrcSrgb, tmpSrgb ? 1.0 : 0.0);
     gl.uniform2f(pass2P.u.uCenter, cx, cyUp);
     gl.uniform1f(pass2P.u.uRpx, Rpx);
@@ -2546,17 +2629,30 @@ export function createSphereCubemapPass(gl, emptyVao) {
     // that names no step keeps the half of `open` it had.
     const tentT = hasMotion ? exposureSpan(motion) : 0;
     const globeTravelPx = (chartId === 0 && omega) ? omega.radPerSec * tentT * Rpx : 0;
-    const globePlan = (chartId === 0 && hasMotion && omega) ? chooseSphereBlurPlan(globeTravelPx, { lowTier }) : { passes: 0, n1: 0, n2: 0, effective: 1 };
     const chartTravel = chartId !== 0
       ? ((omega ? omega.radPerSec * tentT * (G.originScale || 0.5 * Rpx) : 0) + ((chartId === 2 && peirceVel) ? Math.hypot(peirceVel[0], peirceVel[1]) * tentT * G.S : 0))
       : 0;
+    const blurTravel = chartId === 0 ? globeTravelPx : chartTravel;
+    // The soft end of a fast frame's exposure (exposure.js): as long as the rule asks at this step and this shutter
+    // setting, and never longer than the step of the frame drawn before really was. After rest there is none: the
+    // way before the step is a way the picture did not come. (A frame drawn over 60 ms after the last counts as
+    // after rest: the globe is not drawn while it stands.)
+    const shutterFrames = hasMotion ? (motion.shutter >= 0 ? motion.shutter : motion.open / (motion.frameT > 0 ? motion.frameT : 1 / 60)) : 0;
+    const nowMs = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
+    const prevTravelPx = nowMs - lastTravelAt <= 60 ? lastTravelPx : 0;
+    const softWant = hasMotion ? softEnd(blurTravel, shutterFrames, prevTravelPx, Math.min(W, H)) : 0;
+    lastTravelPx = hasMotion ? blurTravel : 0;
+    lastTravelAt = nowMs;
+    const globePlan = (chartId === 0 && hasMotion && omega) ? chooseSphereBlurPlan(globeTravelPx, { lowTier, soft: softWant, phone: isPhone }) : { passes: 0, n1: 0, n2: 0, effective: 1, soft: 0, steps: 1 };
     const wantChartBlur = chartId !== 0 && hasMotion && chartTravel >= 0.75;
     const blurActiveNow = chartId === 0 ? globePlan.passes === 2 : wantChartBlur;
-    const blurTravel = chartId === 0 ? globeTravelPx : chartTravel;
     const blurRamp = blurActiveNow
       ? (blurTravel >= 2.5 ? 1 : (() => { const r = Math.min(1, Math.max(0, (blurTravel - 0.75) / 1.75)); return r * r * (3 - 2 * r); })())
       : 0;
     const effTentT = tentT * blurRamp;
+    // the exposure's soft end and its whole length in time: what the shutter reads back over
+    const softNow = blurActiveNow ? (chartId === 0 ? globePlan.soft : softWant) : 0;
+    const reachT = effTentT * (1 + softNow);
     const cyUp = H - cy;
     const viewT = transpSO3(viewS);
     toColMajor3(viewT, viewTMat);
@@ -2565,7 +2661,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     let pCenterSc;
     let localScaleCss = Rpx;
     let tanCorner = 99;
-    const shutterPadAng = blurActiveNow && omega ? Math.min(0.42, 0.70 * omega.radPerSec * effTentT) : 0;
+    const shutterPadAng = blurActiveNow && omega ? Math.min(0.42, 0.70 * omega.radPerSec * reachT) : 0;
     if (chartId === 0) {
       const qx0 = Math.max(-0.985, -cx / Math.max(1, Rpx));
       const qx1 = Math.min(0.985, (W - cx) / Math.max(1, Rpx));
@@ -2622,7 +2718,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
       const vC = (0.5 * H - cyUp) / Math.max(1, G.S) - G.oy;
       pCenterSc = peirceToS2(uC, vC);
       localScaleCss = G.S * peirceConformalScale(pCenterSc, 1e-2);
-      const panPad = blurActiveNow && peirceVel ? Math.hypot(peirceVel[0], peirceVel[1]) * effTentT : 0;
+      const panPad = blurActiveNow && peirceVel ? Math.hypot(peirceVel[0], peirceVel[1]) * reachT : 0;
       const angCorner = ((0.5 * Math.hypot(W, H)) / Math.max(10, localScaleCss)) + shutterPadAng + panPad;
       if (angCorner < 0.88) tanCorner = Math.tan(angCorner);
     }
@@ -2752,7 +2848,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
         };
         probeS(qx0, qy0); probeS(qx1, qy0); probeS(qx0, qy1); probeS(qx1, qy1);
         probeS(qx0, 0); probeS(qx1, 0); probeS(0, qy0); probeS(0, qy1); probeS(0, 0);
-        const padS = Math.min(0.45, 0.70 * omega.radPerSec * T + 0.03);
+        const padS = Math.min(0.45, 0.70 * omega.radPerSec * reachT + 0.03);
         const boxX = 0.5 * (sxMin + sxMax);
         const boxY = 0.5 * (syMin + syMax);
         const boxHalf = Math.min(rMax, Math.max(0.04, Math.max(0.5 * (sxMax - sxMin), 0.5 * (syMax - syMin)) + padS));
@@ -2760,10 +2856,12 @@ export function createSphereCubemapPass(gl, emptyVao) {
         const side = Math.min(maxTmpSide, Math.max(384, Math.round(2 * boxHalf * targetTexEq * 1.12)));
         ensureTmpFbo(side);
 
-        // One step's way, evenly: n1 * n2 moments at equal distances over exactly [0, T] looking back
-        // (sphereShutterMoments). (Both passes over the whole of T, the first centred on this pose, made a tent over
-        // [-0.5T, 1.5T] with its two ends in clusters: half a step of it ahead of the picture, and bands at speed.)
-        const { tau0_1, dt1, tau0_2, dt2 } = sphereShutterMoments(T, plan.n1, plan.n2);
+        // The exposure's way: n1 * n2 moments at equal distances over exactly its length looking back, the step and
+        // its soft end (sphereShutterMoments), pass 2's weighed by the exposure's shape. (Both passes over the whole
+        // of T, the first centred on this pose, made a tent over [-0.5T, 1.5T] with its two ends in clusters: half a
+        // step of it ahead of the picture, and bands at speed. A soft end is all behind the picture, and its
+        // moments stand as close at its ends as in its middle.)
+        const { tau0_1, dt1, tau0_2, dt2, w2 } = sphereShutterMoments(T, plan.n1, plan.n2, plan.soft);
         const Rstart1 = turn(0, omega, tau0_1), Rstep1 = turn(1, omega, dt1);
         const startCan1 = mulSO3(viewT, Rstart1);
         const stepCan1 = mulSO3(mulSO3(viewT, Rstep1), viewS);
@@ -2776,7 +2874,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
         toColMajor3(Rstart2, pass2StartMat);
         toColMajor3(Rstep2, pass2StepMat);
 
-        submitPass2(cubeTex, wPx, hPx, useMesh, meshR, viewTMat, pass2StartMat, pass2StepMat, plan.n2, cx, cyUp, Rpx, W, H, dpr, dark, hiTintLin, rimColLin, 0.5 / rMax, boxX, boxY, 0.5 / boxHalf);
+        submitPass2(cubeTex, wPx, hPx, useMesh, meshR, viewTMat, pass2StartMat, pass2StepMat, plan.n2, cx, cyUp, Rpx, W, H, dpr, dark, hiTintLin, rimColLin, 0.5 / rMax, boxX, boxY, 0.5 / boxHalf, w2);
         gl.bindVertexArray(null);
 
         const tmpFaceEq = Math.round(side / Math.max(1e-4, 2 * boxHalf));
@@ -2787,6 +2885,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
           blurPasses: 2,
           blurTaps: plan.n2,
           effectiveTaps: plan.effective,
+          blurSteps: plan.steps,
           blurJitter: false,
           marksInTex,
           bakeCount,
@@ -2866,17 +2965,14 @@ export function createSphereCubemapPass(gl, emptyVao) {
 
     let taps = 0;
     if (wantChartBlur) {
-      // (the same at every quality: a lower one took six where there are ten, and from one frame to the next the picture
-      // was two thirds sharper, a few copies of itself in the middle of a turn. "When the quality setting drops, and the
-      // meter flags ghosting, well, this should be fixed", Fri 11 Dec 2026, 17:57)
-      taps = chartTravel >= 16 ? 10 : chartTravel >= 6 ? 8 : 6;
+      taps = chooseChartBlurTaps(chartTravel, { lowTier, soft: softNow }).taps;
       blurTurn = (blurTurn + 1) % 64;
       const ox = omega ? omega.wx * effTentT : 0;
       const oy = omega ? omega.wy * effTentT : 0;
       const oz = omega ? omega.wz * effTentT : 0;
       const px = peirceVel ? peirceVel[0] * effTentT : 0;
       const py = peirceVel ? peirceVel[1] * effTentT : 0;
-      drawChartQuad(chartBlurP, cubeTex, lut ? lut.tex : null, lut ? lut.useLut() : 0, chartId, viewTMat, cx, cyUp, G.S, G.ox, G.oy, W, H, wPx, hPx, dpr, taps, [ox, oy, oz], [px, py], blurTurn, rimColLin);
+      drawChartQuad(chartBlurP, cubeTex, lut ? lut.tex : null, lut ? lut.useLut() : 0, chartId, viewTMat, cx, cyUp, G.S, G.ox, G.oy, W, H, wPx, hPx, dpr, taps, [ox, oy, oz], [px, py], blurTurn, rimColLin, softNow);
     } else {
       drawChartQuad(chartRestP, cubeTex, lut ? lut.tex : null, lut ? lut.useLut() : 0, chartId, viewTMat, cx, cyUp, G.S, G.ox, G.oy, W, H, wPx, hPx, dpr, 0, null, null, 0, rimColLin);
     }
@@ -2885,7 +2981,8 @@ export function createSphereCubemapPass(gl, emptyVao) {
       blurActive: wantChartBlur,
       blurPasses: wantChartBlur ? 1 : 0,
       blurTaps: taps,
-      effectiveTaps: wantChartBlur ? taps : 4,
+      effectiveTaps: wantChartBlur ? chooseChartBlurTaps(chartTravel, { lowTier, soft: softNow }).effective : 4,
+      blurSteps: wantChartBlur ? 1 + softNow : 0,
       blurJitter: wantChartBlur,
       marksInTex,
       bakeCount,
