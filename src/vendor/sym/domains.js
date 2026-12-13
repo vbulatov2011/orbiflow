@@ -18,7 +18,6 @@
 // each edge a MIRROR or a SEAM. All mirrors: P is the tile, the group is the kaleidoscope. Otherwise the tile is P
 // together with its image in one seam, and every other seam is glued to its own image: by the turn that the two
 // seam reflections make together ('s'), or by that turn followed by a flip of the edge ('g', a glide).
-// canonical() makes a tile for any signature at all, by the same inscribed circle and the textbook gluing word.
 
 import { geometry, kindOfAngles, apply } from './geom.js';
 
@@ -82,96 +81,4 @@ export function half(divs, labels) {
     edges.push(l === 'm' ? { mirror: true } : { to: 2 * n - 3 - q, rev: l === 'g' });
   }
   return makeDomain(G, verts, edges, extra);
-}
-
-/** A regular polygon with interior angle theta, its edges glued by a word such as "a b a- b-" ("a a": the same way round). */
-export function regular(word, theta) {
-  const toks = word.trim().split(/\s+/), n = toks.length;
-  const P = inscribed(new Array(n).fill(Math.PI / theta));
-  const edges = toks.map((t, i) => {
-    const id = t.replace(/-$/, ''), j = toks.findIndex((u, q) => q !== i && u.replace(/-$/, '') === id);
-    if (j < 0) throw new Error('regular: the letter ' + id + ' must come twice');
-    return { to: j, rev: t.endsWith('-') === toks[j].endsWith('-') };
-  });
-  return makeDomain(P.G, P.verts, edges, { at: P.G.polar(0.0001, 0.3) });
-}
-
-/**
- * A tile for ANY signature { o, cones: [n, ...], stars: [[corner, ...], ...], x }: the textbook polygon of a surface,
- * drawn round an inscribed circle. Going round it, the edges spell
- *     a b a^-1 b^-1   for each handle                       c c   for each crosscap
- *     e e^-1          for each cone point (the tile's corner between the two is the cone point, angle 2 pi / n)
- *     h m ... m h^-1  for each boundary: a cut h out to the mirror, the mirror's edges with its corners between
- *                     them (angle pi / n), and the cut back; where a cut meets the mirror the angle is pi / 2
- * Every other corner of the tile lands on ONE ordinary point of the surface; there are N = 4o + 2x + cones + stars
- * of them, so each gets the angle 2 pi / N. Because all edges touch one circle, an edge's length depends only on
- * the angles at its two ends, and so every edge is as long as the one it is glued to: no equation has to be solved
- * beyond the circle's radius. Meant for the plane and the hyperbolic plane (on the sphere an edge could be half a
- * great circle; the fourteen spherical types have tiles of their own).
- */
-export function canonical(sig) {
-  const N = 4 * sig.o + 2 * sig.x + sig.cones.length + sig.stars.length;
-  if (N < 2) return null;
-  const main = N / 2, divs = [], marks = [];             // an angle is pi / div; marks[i] says what edge i is
-  const put = (div, mark) => { divs.push(div); marks.push(mark); };
-  if (N === 2 && sig.cones.length === 1 && sig.stars.length === 1) {
-    // one cone point and one mirror: the ordinary point would be a flat corner on either side of the cone point,
-    // and with a cone point of order 2 (flat as well) the edges between them would have no length. Leave it out:
-    // the cut runs straight from the cone point to the mirror.
-    put(sig.cones[0] / 2, ['e', 1]); put(2, null);
-    for (const c of sig.stars[0]) put(c, null);
-    put(2, ['e', -1]);
-  } else {
-  for (let i = 0; i < sig.o; i++) { put(main, ['a' + i, 1]); put(main, ['b' + i, 1]); put(main, ['a' + i, -1]); put(main, ['b' + i, -1]); }
-  for (let i = 0; i < sig.x; i++) { put(main, ['c' + i, 1]); put(main, ['c' + i, 1]); }
-  sig.cones.forEach((n, i) => { put(main, ['e' + i, 1]); put(n / 2, ['e' + i, -1]); });
-  sig.stars.forEach((corners, i) => { put(main, ['h' + i, 1]); put(2, null); for (const c of corners) put(c, null); put(2, ['h' + i, -1]); });
-  }
-  const P = inscribed(divs);
-  const edges = marks.map((m, i) => {
-    if (!m) return { mirror: true };
-    const j = marks.findIndex((q, k) => k !== i && q && q[0] === m[0]);
-    return { to: j, rev: marks[j][1] === m[1] };
-  });
-  return makeDomain(P.G, P.verts, edges, { at: P.G.polar(0.0001, 0.3) });
-}
-
-/** A mirror and a miracle on the plane (the book's Figure 2.10): a triangle, its base a mirror, its legs glued by a glide. */
-export function mirrorAndMiracle() {
-  const G = geometry('E');
-  return makeDomain(G, [[-1, 0, 1], [1, 0, 1], [0, 1.15, 1]], [{ mirror: true }, { to: 2, rev: true }, { to: 1, rev: true }], { at: [0.08, 0.36, 1] });
-}
-
-/**
- * N x on the sphere: the top of a segment of an orange, 2 pi / N wide. Its two sides are glued by the turn about
- * the pole; the two halves of its piece of the equator are glued by a slide along the equator that swaps north and
- * south. N = 1: the whole northern hemisphere, each point of the equator glued to the opposite one.
- */
-export function crossSphere(N) {
-  const G = geometry('S'), Q = Math.PI / 2;
-  if (N === 1) {
-    const verts = [0, 1, 2, 3].map((i) => G.polar(Q, (i * Math.PI) / 2));
-    return makeDomain(G, verts, [{ to: 2, rev: true }, { to: 3, rev: true }, { to: 0, rev: true }, { to: 1, rev: true }], { at: G.polar(0.45, 0.8), face: G.polar(1.02, 0.8) });
-  }
-  const verts = [G.polar(0, 0), G.polar(Q, 0), G.polar(Q, Math.PI / N), G.polar(Q, TAU / N)];
-  return makeDomain(G, verts, [{ to: 3, rev: false }, { to: 2, rev: true }, { to: 1, rev: true }, { to: 0, rev: false }], { at: G.polar(0.75, 0.9 * (Math.PI / N)) });
-}
-
-/** N N on the sphere: a segment of an orange, 2 pi / N wide, its two sides glued by the turn about the poles. */
-export function spindle(N) {
-  const G = geometry('S'), Q = Math.PI / 2;
-  const verts = [G.polar(0, 0), G.polar(Q, 0), G.polar(Math.PI, 0), G.polar(Q, TAU / N)];
-  return makeDomain(G, verts, [{ to: 3, rev: false }, { to: 2, rev: false }, { to: 1, rev: false }, { to: 0, rev: false }], { at: G.polar(Q - 0.42, 0.8 * (Math.PI / N)) });
-}
-
-/** No symmetry at all (the empty signature): the whole sphere is the one tile. It has no corners and no edges. */
-export function trivial() {
-  const G = geometry('S');
-  return makeDomain(G, [], [], { at: G.polar(0.0001, 0.3) });
-}
-
-/** One mirror on the sphere: the northern hemisphere, the equator a mirror. */
-export function hemisphere() {
-  const G = geometry('S'), Q = Math.PI / 2;
-  return makeDomain(G, [0, 1, 2].map((i) => G.polar(Q, (i * TAU) / 3)), [{ mirror: true }, { mirror: true }, { mirror: true }], { at: G.polar(0.5, 0.8), face: G.polar(1.02, 0.8) });
 }

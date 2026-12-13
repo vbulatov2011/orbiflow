@@ -20,7 +20,6 @@ const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
 export const frac = (n, d = 1) => { const g = gcd(n, d) || 1, s = d < 0 ? -1 : 1; return { n: (s * n) / g, d: (s * d) / g }; };
 export const fadd = (a, b) => frac(a.n * b.d + b.n * a.d, a.d * b.d);
 export const fsub = (a, b) => frac(a.n * b.d - b.n * a.d, a.d * b.d);
-export const fval = (a) => a.n / a.d;
 /** What each thing in a signature costs (Table 3.1 of the book, p. 29). */
 export const PRICE = { o: () => frac(2), star: () => frac(1), x: () => frac(1), cone: (n) => frac(n - 1, n), corner: (n) => frac(n - 1, 2 * n) };
 

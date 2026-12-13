@@ -54,32 +54,15 @@ export const discDist = (w1, w2) => {
   return Math.acosh(1 + (2 * (dx * dx + dy * dy)) / den);
 };
 const psuBoostFrom0 = (p) => { const s = Math.sqrt(2 * (p[2] + 1)); return [s / 2, 0, p[0] / s, p[1] / s, 0]; };
-const psuBoostTo0 = (p) => { const s = Math.sqrt(2 * (p[2] + 1)); return [s / 2, 0, -p[0] / s, -p[1] / s, 0]; };
 const psuRot = (th) => [Math.cos(th / 2), Math.sin(th / 2), 0, 0, 0];
 export const psuBoostX = (x) => [Math.cosh(x / 2), 0, Math.sinh(x / 2), 0, 0];
 const psuFrame = (p, q) => {
   const qr = apply(boostTo0(p), q);
   return psuMul(psuBoostFrom0(p), psuRot(Math.atan2(qr[1], qr[0])));
 };
-export const psuRotate = (p, ang) => psuMul(psuBoostFrom0(p), psuMul(psuRot(ang), psuBoostTo0(p)));
-const psuRotAtX = (x, h, sgn, ang) =>
-  psuMul(psuBoostX(x), psuMul(psuRotate([0, sgn * Math.sinh(h), Math.cosh(h)], ang), psuBoostX(-x)));
 const psuFit = (a0, a1, b0, b1, rev = false) =>
   psuMul(psuFrame(b0, b1), psuMul(rev ? [1, 0, 0, 0, 1] : psuI(), psuInv(psuFrame(a0, a1))));
 const psuReflect = (a, b) => psuFit(a, b, a, b, true);
-
-export function psuAxisOfTrans(gIn) {
-  const g = gIn[0] < 0 ? [-gIn[0], -gIn[1], -gIn[2], -gIn[3], 0] : gIn;
-  const ar = g[0], ai = g[1], br = g[2], bi = g[3];
-  const s = Math.sqrt(Math.max(1e-30, ar * ar - 1));
-  const bAbs = Math.hypot(br, bi);
-  const len = 2 * Math.acosh(Math.max(1, ar));
-  const phi = Math.atan2(bi, br);
-  const c = Math.sqrt((bAbs + s) / (2 * s));
-  const sh = ai / Math.sqrt(2 * s * (bAbs + s));
-  const F = psuMul(psuRot(phi), [c, 0, 0, sh, 0]);
-  return { len, F, invF: psuInv(F) };
-}
 
 export function so21ToPSU(M, flip) {
   const p = normH([M[2], M[5], M[8]]);
