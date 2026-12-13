@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   SPHERE_FAMILIES, sphereKey, defaultSphere, featuresSphere, piecesSphere,
   panSphere, stepSphere, recentreSphere, sceneSphere, collarsSphere, commasSphere,
-  weaveSphere, encodeSphere, viewTokenSphere, applyViewSphere, pickSphere, rippleStepSphere,
+  weaveSphere, viewTokenSphere, applyViewSphere, pickSphere, rippleStepSphere,
 } from '../src/sphere.js';
 
 const FAMOUS_SPHERICAL = [
@@ -198,7 +198,6 @@ test('spherical commas, great-circle weaves, SO(3) camera pan/step/viewToken, an
   for (let i = 0; i < 9; i++) {
     assert.ok(Math.abs(st2.view[i] - st.view[i]) < 1e-5, `viewToken round-trip [${i}]`);
   }
-  assert.equal(encodeSphere(st), '');
   assert.equal(applyViewSphere(st2, 'bad_token'), false);
 
   const sc = sceneSphere(st2);

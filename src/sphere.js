@@ -1040,10 +1040,6 @@ export function pickSphere(st, sc, p3, reach = 0.25, fullSphere = false) {
   return best ? best.hit : null;
 }
 
-export function encodeSphere() {
-  return '';
-}
-
 /** A turn as four numbers (x, y, z, w), w never below 0. */
 export function mat3ToQuat(M) {
   const m00 = M[0], m01 = M[1], m02 = M[2];
