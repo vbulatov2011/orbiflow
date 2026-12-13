@@ -763,8 +763,9 @@ function twoFingerHand(t, opts, per, lift = {}) {
   return { rig, clock, underHand, endsAtLift, turnsAtLift, zoomsAtLift, ran, hand: sum(0, underHand), run: sum(underHand), turned: angle(0, turnsAtLift), spun: angle(turnsAtLift), ev };
 }
 const RUN_TAU_MS = 500, RUN_END_PX_MS = 0.02;
-/** How far a run that begins at v px a ms goes in frames of 16 ms, px: until its speed is under RUN_END. */
-const runPx = (v) => { let px = 0; const k = Math.exp(-16 / RUN_TAU_MS); for (let s = v; ;) { px += s * RUN_TAU_MS * (1 - k); s *= k; if (s < RUN_END_PX_MS) return px; } };
+// Integrate to the exact cutoff speed, not the end of whichever
+// display frame happens to cross that speed.
+const runPx = v => (v - RUN_END_PX_MS) * RUN_TAU_MS;
 
 test('two fingers that let go while they slide leave a run of their speed, made as their slide is', (t) => {
   // 8 px a frame is 0.5 px a ms; scaleE is 100 px to one length
@@ -1835,5 +1836,20 @@ test('spherical projdisc and lambert drags send 3D unit vectors via coordAt, coa
     assert.ok(zooms.length >= 1, `${sphereChart}: wheel produced zoom`);
     assert.equal(zooms[0].x, 200, `${sphereChart}: mouse wheel zoom x centered`);
     assert.equal(zooms[0].y, 200, `${sphereChart}: mouse wheel zoom y centered`);
+  }
+});
+
+test('the last step of a flick vanishes on the plane, a frieze, the disc, the half-plane and the sphere', t => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+  for (const opts of [{kind:'E'}, {kind:'E', lockY:true}, {kind:'H'}, {kind:'H', chart:'uhp'}, {kind:'S'}]) {
+    for (const dx of [2, 8, 20]) {
+      const r = twoFingerHand(t, opts, [[dx,0], [dx,0]], {clock});
+      assert.ok(!r.rig.D.moving());
+      const tail = r.rig.pans.slice(r.underHand).slice(-8).map(p => Math.hypot(p.to[0]-p.from[0], p.to[1]-p.from[1]));
+      assert.equal(tail.length,8);
+      for (let i=1; i<tail.length; i++) assert.ok(tail[i] <= tail[i-1] + 1e-10);
+      assert.ok(tail.at(-1) <= 0.00001, opts.kind+' ends at '+tail.at(-1));
+    }
   }
 });

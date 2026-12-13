@@ -34,9 +34,9 @@ export function attachPatternGestures(
 ) {
   // ---- taps, drags, inertia & two-finger touch
   // Hyperbolic mouse drags send frame-coalesced (from, to) through straightStep so closed loops avoid rotation drift;
-  // touch/mouse release decays via RUN_TAU = 500 ms (or C2 soft-landing tail S_TAIL_V on spherical/riemann charts).
+  // touch/mouse release decays via RUN_TAU = 500 ms with a soft landing on every chart.
   const RUN_TAU = 500, RUN_MIN = 0.08, RUN_MAX = 12, RUN_END = 0.02, CATCH_SPEED = 0.15, CATCH_LEFT = 12;
-  const S_TAIL_V = 3 * RUN_END, S_TAIL_T = 2 * RUN_TAU;
+  const TAIL_V = 3 * RUN_END, TAIL_T = 2 * RUN_TAU;
   const sTailInt = (u) => u - u * u + (u * u * u) / 3;
   const sTailVel = (u) => { const w = 1 - u; return w * w; };
   if (D.lockY === undefined) D.lockY = false;
@@ -967,7 +967,7 @@ export function attachPatternGestures(
       ? Math.min(50, Math.max(2, dtOverrideMs))
       : (run.prev ? Math.min(50, Math.max(2, now - run.prev)) : frameMs);
     run.prev = now;
-    const k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
+    let k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
     if (run.turn) {
       if (run.w) {
         const at = D.kind !== 'B' && !D.lockY ? D.toPoint(run.cx, run.cy) : null;
@@ -983,6 +983,21 @@ export function attachPatternGestures(
       if (!run.w && !run.z) { run = null; onPanEnd(); return false; }
       return true;
     }
+    // Match both speed and acceleration where the exponential meets
+    // the quadratic tail, even when that point is inside this frame.
+    // From 3 * RUN_END the remaining integral is 2 * RUN_END * RUN_TAU,
+    // exactly the distance to the old cutoff, with zero final velocity.
+    const speed = Math.hypot(run.vx, run.vy);
+    if (run.tail || speed * k <= TAIL_V) {
+      const first = !run.tail && speed > TAIL_V ? Math.min(dt, RUN_TAU * Math.log(speed / TAIL_V)) : 0;
+      const u0 = run.tail || 0, u1 = Math.min(1, u0 + (dt - first) / TAIL_T);
+      const end = Math.exp(-first / RUN_TAU);
+      const gain = end / sTailVel(u0);
+      far = RUN_TAU * (1 - end) + gain * TAIL_T * (sTailInt(u1) - sTailInt(u0));
+      k = gain * sTailVel(u1);
+      run.tail = u1;
+    }
+    const finished = run.tail === 1 || !speed;
     if (run.direct || (D.kind === 'E' && D.euclidChart === 'ring')) {
       if (D.kind === 'H') {
         const G = geom();
@@ -1003,17 +1018,8 @@ export function attachPatternGestures(
         }
       } else if (D.kind === 'S' || (D.kind === 'E' && D.euclidChart === 'riemann')) {
         const isE = D.kind === 'E', Gs = isE ? getEuclidGeom() : getSphereGeom();
-        let stepPxX, stepPxY, finished = false;
-        if (!run.tail && Math.hypot(run.vx, run.vy) <= S_TAIL_V) run.tail = { vx: run.vx, vy: run.vy, u: 0 };
-        if (run.tail) {
-          const u0 = run.tail.u, u1 = Math.min(1, u0 + dt / S_TAIL_T), span = S_TAIL_T * (sTailInt(u1) - sTailInt(u0));
-          stepPxX = run.tail.vx * span; stepPxY = run.tail.vy * span; run.tail.u = u1;
-          const vf = sTailVel(u1);
-          run.vx = run.tail.vx * vf; run.vy = run.tail.vy * vf;
-          finished = u1 >= 1;
-        } else {
-          stepPxX = run.vx * far; stepPxY = run.vy * far; run.vx *= k; run.vy *= k;
-        }
+        const stepPxX = run.vx * far, stepPxY = run.vy * far;
+        run.vx *= k; run.vy *= k;
         if (!isE && Gs.chartId === 2) {
           const sx = stepPxX / Gs.S, sy = -stepPxY / Gs.S;
           if (sx || sy) onPan([0, 0], [sx, sy], false);
@@ -1029,7 +1035,7 @@ export function attachPatternGestures(
         if (run.direct) { const dTh = w * far; if (dTh) onPan([0, 0], [dTh, 0], false); }
         else swipe(-w * (Ge.ringMid || 0.54 * getRpx()) * far, 0, now);
         run.vx *= k; run.vy *= k;
-        if (Math.hypot(run.vx, run.vy) < RUN_END) { const was = run.direct; run = null; if (was) onPanEnd(); return false; }
+        if (finished) { const was = run.direct; run = null; if (was) onPanEnd(); return false; }
         return true;
       } else if (D.kind !== 'B') {
         const Ge = D.kind === 'E' && D.euclidChart && D.euclidChart !== 'plane' ? getEuclidGeom() : null;
@@ -1038,12 +1044,12 @@ export function attachPatternGestures(
         if (sx || sy) onPan([0, 0], [sx, sy], false);
       }
       run.vx *= k; run.vy *= k;
-      if (Math.hypot(run.vx, run.vy) < RUN_END) { run = null; onPanEnd(); return false; }
+      if (finished) { run = null; onPanEnd(); return false; }
       return true;
     }
     swipe(-run.vx * far, -run.vy * far, now);
     run.vx *= k; run.vy *= k;
-    if (Math.hypot(run.vx, run.vy) < RUN_END) run = null;
+    if (finished) run = null;
     return true;
   };
   /**
