@@ -1833,6 +1833,7 @@
       print: '',
       action: '',
       buildId: '',
+      metricVersion: '',
       hz: '',
       scope: 'all',
       onlySkips: 0,
@@ -2169,6 +2170,7 @@
       if (state.print) p.set('print', state.print);
       if (state.action) p.set('action', state.action);
       if (state.buildId) p.set('buildId', state.buildId);
+      if (state.metricVersion) p.set('metricVersion', state.metricVersion);
       if (state.hz) p.set('hz', state.hz);
       if (state.scope === 'skips' || state.onlySkips) p.set('onlySkips', '1');
       else if (state.scope === 'pops') p.set('onlyPops', '1');
@@ -2549,6 +2551,14 @@
           </span>
         `);
       }
+      if (state.metricVersion) {
+        chips.push(`
+          <span class="chip">
+            Metric: <span class="mono">${esc(state.metricVersion)}</span>
+            <button type="button" data-clear-chip="metricVersion" aria-label="Clear metric version">✕</button>
+          </span>
+        `);
+      }
       if (state.hz) {
         chips.push(`
           <span class="chip">
@@ -2660,6 +2670,8 @@
       const totalAnom = num(k.totalAnomalies);
       const anomOps = num(k.anomalyEpisodes);
       const blankFr = num(k.totalBlankFrames);
+      const legacyBlankRows = num(k.legacyBlankFrameRows);
+      const ambigBlankOps = num(k.ambiguousBlankAnomalyEpisodes);
       const anomKindsTop = Object.entries(k.anomalyKinds || {})
         .sort((a, b) => b[1] - a[1])
         .slice(0, 2)
@@ -2668,10 +2680,13 @@
       const anomSev = totalAnom > 0 || blankFr > 0 ? 'crit' : 'ok';
       $('kpi-anomalies').textContent = fmtNum(totalAnom);
       $('kpi-anomalies').className = `kpi-val num ${sevClass(anomSev)}`;
-      $('kpi-anomalies-sub').innerHTML = `${fmtNum(anomOps)} ops · <b class="num">${fmtNum(blankFr)}</b> blank fr${anomKindsTop ? ` · ${esc(anomKindsTop)}` : ''}`;
+      const legacyBlankNote = (legacyBlankRows > 0 || ambigBlankOps > 0)
+        ? ` · <span title="Legacy v1 cumulative blank_frames rows excluded from delta totals">${fmtNum(legacyBlankRows)} v1 blank</span>`
+        : '';
+      $('kpi-anomalies-sub').innerHTML = `${fmtNum(anomOps)} ops · <b class="num">${fmtNum(blankFr)}</b> blank fr${anomKindsTop ? ` · ${esc(anomKindsTop)}` : ''}${legacyBlankNote}`;
 
       const sw = state.swipesRes || {};
-      const swTotal = num(sw.totalSwipes ?? sw.total);
+      const swTotal = num(sw.matchedSwipes ?? sw.totalSwipes ?? sw.total);
       const swFlicks = num(sw.flicks);
       const swSkips = num(sw.totalSkips);
       const swPops = num(sw.totalPops);
@@ -2680,10 +2695,11 @@
       const swV50 = num(swQ.vMean?.p50);
       const swDist50 = num(swQ.dist?.p50);
       const swSev = swPops > 0 ? 'crit' : (swSkips > 0 ? 'warn' : 'ok');
+      const swCapNote = sw.capped ? ` · sampled ${fmtNum(sw.sampledSwipes)}/${fmtNum(swTotal)}` : '';
       $('kpi-swipes').textContent = swTotal > 0 ? `${fmtNum(swTotal)} (${fmtNum(swFlicks)} fl)` : '0';
       $('kpi-swipes').className = `kpi-val num ${sevClass(swSev)}`;
       $('kpi-swipes-sub').innerHTML = swTotal > 0
-        ? `med <b class="num">${swV50.toFixed(2)}</b> scr/s · d=<b class="num">${swDist50.toFixed(2)}</b> · <b class="num">${fmtNum(swSkips)}</b> sk · <b class="num">${fmtNum(swSurr)}</b> surr`
+        ? `med <b class="num">${swV50.toFixed(2)}</b> scr/s · d=<b class="num">${swDist50.toFixed(2)}</b> · <b class="num">${fmtNum(swSkips)}</b> sk · <b class="num">${fmtNum(swSurr)}</b> surr${swCapNote}`
         : 'Waiting for swipe telemetry';
 
       renderSkipBreakdown();
@@ -3278,10 +3294,19 @@
         `;
       }).join('') || `<tr><td colspan="9" class="empty-state">No recent swipes.</td></tr>`;
 
+      const sf = sw.filtering || null;
+      const exclParts = [];
+      if (num(sf?.excludedOrphans) > 0) exclParts.push(`${fmtNum(sf.excludedOrphans)} orphan`);
+      if (num(sf?.excludedAmbiguousApp) > 0) exclParts.push(`${fmtNum(sf.excludedAmbiguousApp)} ambiguous-app`);
+      if (num(sf?.excludedDuplicates) > 0) exclParts.push(`${fmtNum(sf.excludedDuplicates)} duplicate`);
+      const swMetaLine = sf?.denominatorNote
+        ? `<div style="margin-top:6px; font-size:11.5px; color:var(--muted);">${esc(sf.denominatorNote)}${exclParts.length ? ` · excluded: ${esc(exclParts.join(', '))}` : ''}</div>`
+        : '';
+
       container.innerHTML = `
         <div class="breakdowns-grid" style="margin-bottom:14px;">
           <div class="breakdown-box">
-            <h3>Swipe Kinematics Quantiles (${fmtNum(total)} total · ${fmtNum(sw.flicks)} flicks · ${fmtNum(sw.touchSwipes)} touch${num(sw.wheelSwipes) > 0 ? ` · ${fmtNum(sw.wheelSwipes)} wheel` : ''}${num(sw.ghostedSwipes) > 0 ? ` · ${fmtNum(sw.ghostedSwipes)} ghosted` : ''} · ${fmtNum(sw.surrogateSwipes)} surrogate)</h3>
+            <h3>Swipe Kinematics Quantiles (${fmtNum(num(sw.matchedSwipes ?? total))} total · ${fmtNum(sw.flicks)} flicks · ${fmtNum(sw.touchSwipes)} touch${num(sw.wheelSwipes) > 0 ? ` · ${fmtNum(sw.wheelSwipes)} wheel` : ''}${num(sw.ghostedSwipes) > 0 ? ` · ${fmtNum(sw.ghostedSwipes)} ghosted` : ''} · ${fmtNum(sw.surrogateSwipes)} surrogate)</h3>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>Metric</th><th class="num">p25</th><th class="num">p50</th><th class="num">p75</th><th class="num">p90</th><th class="num">Max</th></tr></thead>
@@ -3301,6 +3326,7 @@
               <b>diag</b> ${fmtNum(d.diag?.count)} (${num(d.diag?.pct)}%, ${fmtNum(d.diag?.skips)} sk) ·
               <b>horiz</b> ${fmtNum(d.horiz?.count)} (${num(d.horiz?.pct)}%, ${fmtNum(d.horiz?.skips)} sk)
             </div>
+            ${swMetaLine}
           </div>
           <div class="breakdown-box">
             <h3>Top Real Swipe Corpus Hotspots</h3>
@@ -4323,6 +4349,7 @@
         state.print = '';
         state.action = '';
         state.buildId = '';
+        state.metricVersion = '';
         state.hz = '';
         state.scope = 'all';
         state.onlySkips = 0;
@@ -4358,6 +4385,8 @@
           $('filter-sig').value = '';
         } else if (what === 'buildId') {
           state.buildId = '';
+        } else if (what === 'metricVersion') {
+          state.metricVersion = '';
         } else if (what === 'hz') {
           state.hz = '';
           if ($('filter-hz')) $('filter-hz').value = '';
@@ -4519,6 +4548,16 @@
     // Boot
     try {
       const qsBoot = new URLSearchParams(location.search);
+      const qApp = (qsBoot.get('app') || '').trim().toLowerCase();
+      if (qApp) state.app = qApp;
+      const qHost = (qsBoot.get('host') || '').trim().toLowerCase();
+      if (qHost) state.host = qHost;
+      const qBuild = (qsBoot.get('buildId') || '').trim();
+      if (qBuild) state.buildId = qBuild;
+      const qDev = (qsBoot.get('device') || '').trim();
+      if (qDev) state.device = qDev;
+      const qMv = (qsBoot.get('metricVersion') || qsBoot.get('telemetryVersion') || '').trim().toLowerCase();
+      if (qMv && qMv !== 'all') state.metricVersion = qMv;
       const qHz = (qsBoot.get('hz') || '').trim().toLowerCase();
       if (qHz && (qHz === '60' || qHz === '120' || qHz === 'other' || /^\d{1,4}$/.test(qHz))) {
         state.hz = qHz;

@@ -200,13 +200,59 @@ export function classifyHost(rawHost = '', rawOrigin = '') {
   return check(rawHost) || check(rawOrigin) || 'unknown';
 }
 
-export function classifyApp(rawApp = '', hintUrl = '') {
+export function isSharedGitHubPagesOrigin(originOrUrl = '') {
+  const s = String(originOrUrl || '').trim().toLowerCase();
+  if (!s) return false;
+  try {
+    if (s.includes('://')) {
+      const u = new URL(s);
+      const host = u.hostname.toLowerCase();
+      const pathname = u.pathname || '/';
+      return host.endsWith('github.io') && (pathname === '/' || pathname === '');
+    }
+  } catch { /* ignore */ }
+  return /^[a-z0-9-]+\.github\.io\/?$/.test(s);
+}
+
+export function isAmbiguousAppValue(app = '') {
+  const s = String(app ?? '').trim().toLowerCase();
+  return s === '' || s === 'unknown' || s === 'unassigned' || s === 'ambiguous';
+}
+
+export function parseMetricVersion(val) {
+  if (val === null || val === undefined || typeof val === 'boolean' || typeof val === 'object') return null;
+  const s = String(val).trim().toLowerCase();
+  if (!s) return null;
+  const m = /^v?(\d{1,3})$/.exec(s);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isInteger(n) && n >= 1 && n <= 100 ? n : null;
+}
+
+export function parseNullableMs(val, max = 86400000) {
+  if (val === null || val === undefined || typeof val === 'boolean' || typeof val === 'object') return null;
+  if (typeof val === 'string' && val.trim() === '') return null;
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return round1(Math.min(max, n));
+}
+
+export function classifyApp(rawApp = '', hintUrl = '', rawHost = '') {
   const s = String(rawApp || '').trim().toLowerCase();
+  if (s === 'orbiflow') return 'orbiflow';
   if (s === 'simple' || s.includes('simple')) return 'simple';
   if (s === 'cut' || s === 'full' || s.includes('cut')) return 'cut';
-  const h = String(hintUrl || '').toLowerCase();
+  if (s === 'unknown' || s === 'unassigned' || s === 'ambiguous') return '';
+  if (s) return sanitizeStr(s, 32);
+  const h = String(hintUrl || '').trim().toLowerCase();
   if (h.includes('fenchel-nielsen-simple')) return 'simple';
-  return s ? sanitizeStr(s, 32) : 'cut';
+  if (h.includes('fenchel-nielsen-cut')) return 'cut';
+  if (h.includes('/orbiflow')) return 'orbiflow';
+  // Never infer app from a shared GitHub Pages origin alone (ambiguous first-day rows on
+  // yaroslavvb.github.io stay unassignable unless explicitly tagged).
+  if (isSharedGitHubPagesOrigin(h)) return '';
+  if (!h && String(rawHost || '').trim().toLowerCase() === 'github-pages') return '';
+  return 'cut';
 }
 
 function sanitizeStringArray(arr, maxItems = 32, maxLen = 64) {
@@ -227,7 +273,7 @@ function sanitizeCauses(raw) {
     if (count >= 24) break;
     const rawKey = sanitizeStr(k, 48);
     if (!rawKey) continue;
-    const key = /^gpu\b/i.test(rawKey) ? 'gpu' : rawKey;
+    const key = /^gpu(?:\s|$)/i.test(rawKey) ? 'gpu' : rawKey;
     const n = clampInt(v, 0, 1000000, 0);
     if (n > 0) {
       if (!(key in out)) count++;
@@ -324,6 +370,36 @@ function sanitizeSkipEvents(raw) {
       entry.n = clampInt(ev.n, 0, 10000, 0);
       entry.lost = round2(clampNum(ev.lost, 0, 10000, 0));
     }
+    if (ev.eventId !== undefined && ev.eventId !== null && ev.eventId !== '') {
+      if (typeof ev.eventId === 'number' && Number.isFinite(ev.eventId)) {
+        entry.eventId = clampInt(ev.eventId, 0, 1000000000, 0);
+      } else {
+        const eid = sanitizeStr(ev.eventId, 48);
+        if (eid) entry.eventId = eid;
+      }
+    }
+    if (ev.primaryCause) {
+      const pc = sanitizeStr(ev.primaryCause, 48);
+      if (pc) entry.primaryCause = pc;
+    }
+    if (Array.isArray(ev.signals)) {
+      const sigs = sanitizeStringArray(ev.signals, 12, 48);
+      if (sigs.length) entry.signals = sigs;
+    }
+    if (ev.workMs !== undefined && ev.workMs !== null && ev.workMs !== '' && typeof ev.workMs !== 'boolean' && Number.isFinite(Number(ev.workMs))) {
+      entry.workMs = round2(clampNum(ev.workMs, 0, 60000, 0));
+    }
+    if (ev.budgetMs !== undefined && ev.budgetMs !== null && ev.budgetMs !== '' && typeof ev.budgetMs !== 'boolean' && Number.isFinite(Number(ev.budgetMs))) {
+      entry.budgetMs = round2(clampNum(ev.budgetMs, 0, 60000, 0));
+    }
+    if (ev.observer) {
+      const obs = sanitizeStr(ev.observer, 24);
+      if (obs) entry.observer = obs;
+    }
+    if (Array.isArray(ev.missingFields)) {
+      const mf = sanitizeStringArray(ev.missingFields, 12, 48);
+      if (mf.length) entry.missingFields = mf;
+    }
     out.push(entry);
   }
   return out;
@@ -366,10 +442,18 @@ function sanitizeTrace(raw) {
     for (const numKey of [
       'x0', 'y0', 'x1', 'y1', 'x', 'y', 'dx', 'dy', 'ghostMax', 'ghostFrames', 'dir', 'v', 'ms',
       'brushPx', 'deltaMode', 'maxDeltaPx',
-      'firstFrameMs', 'events', 'maxGapMs', 'frames', 'actualMs',
+      'firstFrameMs', 'inputToDrawMs', 'inputToHandoffMs', 'inputToShownMs',
+      'firstEventLatencyMs', 'lastEventLatencyMs',
+      'scale', 'spread', 'centerX', 'centerY',
+      'events', 'maxGapMs', 'frames', 'actualMs',
       'half1MaxDtMs', 'half2MaxDtMs', 'half2Frames', 'blurChanges', 'dirDeg',
     ]) {
-      if (step[numKey] !== undefined && step[numKey] !== null && step[numKey] !== '' && typeof step[numKey] !== 'boolean' && Number.isFinite(Number(step[numKey]))) {
+      if (step[numKey] === null && (
+        numKey === 'firstFrameMs' || numKey === 'inputToDrawMs' || numKey === 'inputToHandoffMs' ||
+        numKey === 'inputToShownMs' || numKey === 'firstEventLatencyMs' || numKey === 'lastEventLatencyMs'
+      )) {
+        clean[numKey] = null;
+      } else if (step[numKey] !== undefined && step[numKey] !== null && step[numKey] !== '' && typeof step[numKey] !== 'boolean' && Number.isFinite(Number(step[numKey]))) {
         clean[numKey] = Math.round(clampNum(step[numKey], -100000, 100000, 0) * 10000) / 10000;
       }
     }
@@ -530,7 +614,7 @@ function sanitizeAnomalies(raw, cap = 24) {
 }
 
 export const VALID_SWIPE_DIRS = new Set(['vert', 'horiz', 'diag']);
-const VALID_SWIPE_OPS = new Set(['drag', 'paint', 'surface-drag', 'wheel', 'zoom']);
+const VALID_SWIPE_OPS = new Set(['drag', 'paint', 'surface-drag', 'surface-turn', 'wheel', 'zoom', 'zoom-pinch', 'pinch']);
 const LEGACY_DRAG_OPS = new Set(['drag', 'paint', 'surface-drag']);
 
 function swipeDirFromDelta(dx, dy) {
@@ -592,8 +676,8 @@ export function sanitizeSwipes(rawSwipes, rawTrace = [], epCtx = {}) {
       const dir = VALID_SWIPE_DIRS.has(dirRaw) ? dirRaw : swipeDirFromDelta(dx, dy);
       const angleDeg = Math.round(clampNum(s.angleDeg ?? s.angle_deg ?? swipeAngleDeg(dx, dy), 0, 360, 0));
       const vMeanFallback = dtMs > 0 ? dist / (dtMs / 1000) : 0;
-      const ffRaw = s.firstFrameMs ?? s.first_frame_ms;
-      const firstFrameMs = ffRaw !== null && ffRaw !== undefined && Number.isFinite(Number(ffRaw))
+      const ffRaw = s.firstFrameMs ?? s.first_frame_ms ?? s.inputToDrawMs ?? s.firstDrawMs;
+      const firstFrameMs = ffRaw !== null && ffRaw !== undefined && ffRaw !== '' && typeof ffRaw !== 'boolean' && Number.isFinite(Number(ffRaw)) && Number(ffRaw) >= 0
         ? round1(clampNum(ffRaw, 0, 10000, 0))
         : null;
 
@@ -845,7 +929,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     0, 10, 0
   ));
   const blankFrames = clampInt(
-    raw.blankFrames ?? raw.blank_frames ?? fidRaw.blankFrames ?? 0,
+    raw.blankFrames ?? raw.blank_frames ?? raw.blankProbes ?? raw.blank_probes ?? fidRaw.blankFrames ?? fidRaw.blankProbes ?? 0,
     0, 1000000, 0
   );
   const viewSwitchMs = round1(clampNum(
@@ -936,6 +1020,15 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     fboAllocsInEpisode: clampInt(gmRaw.fboAllocsInEpisode ?? 0, 0, 100000, 0),
     renderW: clampInt(gmRaw.renderW ?? 0, 0, 32768, 0),
     renderH: clampInt(gmRaw.renderH ?? 0, 0, 32768, 0),
+    ...(gmRaw.lateSamples !== undefined && Number.isFinite(Number(gmRaw.lateSamples)) ? { lateSamples: clampInt(gmRaw.lateSamples, 0, 100000, 0) } : {}),
+    ...(gmRaw.gpuLateResults !== undefined && Number.isFinite(Number(gmRaw.gpuLateResults)) ? { gpuLateResults: clampInt(gmRaw.gpuLateResults, 0, 100000, 0) } : {}),
+    ...(gmRaw.missingSamples !== undefined && Number.isFinite(Number(gmRaw.missingSamples)) ? { missingSamples: clampInt(gmRaw.missingSamples, 0, 100000, 0) } : {}),
+    ...(gmRaw.missingResultCount !== undefined && Number.isFinite(Number(gmRaw.missingResultCount)) ? { missingResultCount: clampInt(gmRaw.missingResultCount, 0, 100000, 0) } : {}),
+    ...(gmRaw.disjointCount !== undefined && Number.isFinite(Number(gmRaw.disjointCount)) ? { disjointCount: clampInt(gmRaw.disjointCount, 0, 100000, 0) } : {}),
+    ...(gmRaw.timedOutResultCount !== undefined && Number.isFinite(Number(gmRaw.timedOutResultCount)) ? { timedOutResultCount: clampInt(gmRaw.timedOutResultCount, 0, 100000, 0) } : {}),
+    ...(gmRaw.lifetimePeakMs !== undefined && gmRaw.lifetimePeakMs !== null && Number.isFinite(Number(gmRaw.lifetimePeakMs)) ? { lifetimePeakMs: round2(clampNum(gmRaw.lifetimePeakMs, 0, 60000, 0)) } : {}),
+    ...(gmRaw.lifetimeGpuQueueMsMax !== undefined && gmRaw.lifetimeGpuQueueMsMax !== null && Number.isFinite(Number(gmRaw.lifetimeGpuQueueMsMax)) ? { lifetimeGpuQueueMsMax: round2(clampNum(gmRaw.lifetimeGpuQueueMsMax, 0, 60000, 0)) } : {}),
+    ...(gmRaw.lifetimeGpuMsMax !== undefined && gmRaw.lifetimeGpuMsMax !== null && Number.isFinite(Number(gmRaw.lifetimeGpuMsMax)) ? { lifetimeGpuMsMax: round2(clampNum(gmRaw.lifetimeGpuMsMax, 0, 60000, 0)) } : {}),
   } : null;
   const sanitizeUiState = (u) => {
     if (!isPlainObject(u)) return null;
@@ -1050,13 +1143,85 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const cleanLastPaint = sanitizeLastPaint(diagRaw.lastPaint);
   const cleanSurface = sanitizeSurfaceDiag(diagRaw.surface);
   const cleanJsErrorMsgs = sanitizeStringArray(diagRaw.jsErrorMsgs, 5, 140);
-  const rawFirstInt = diagRaw.firstInteractionMs ?? raw.firstInteractionMs;
-  const firstInteractionMs = rawFirstInt !== null && rawFirstInt !== undefined && rawFirstInt !== '' && typeof rawFirstInt !== 'boolean' && Number.isFinite(Number(rawFirstInt))
-    ? round1(clampNum(rawFirstInt, 0, 86400000, 0))
-    : null;
+  const hasFirstIntKey = ('firstInteractionMs' in diagRaw) || ('firstInteractionMs' in raw);
+  const rawFirstInt = ('firstInteractionMs' in diagRaw) ? diagRaw.firstInteractionMs : raw.firstInteractionMs;
+  const firstInteractionMs = parseNullableMs(rawFirstInt, 86400000);
   const rawTabRet = diagRaw.tabReturnMs ?? raw.tabReturnMs;
-  const tabReturnMs = rawTabRet !== null && rawTabRet !== undefined && rawTabRet !== '' && typeof rawTabRet !== 'boolean' && Number.isFinite(Number(rawTabRet))
-    ? round1(clampNum(rawTabRet, 0, 86400000, 0))
+  const tabReturnMs = parseNullableMs(rawTabRet, 86400000);
+
+  // Versioned telemetry fields (E1/E2/E3 tolerant migration support; stored inside diagnostics_json
+  // because Cloudflare D1 caps `episodes` at 100 columns).
+  const metricVersion = parseMetricVersion(
+    raw.metricVersion ?? raw.telemetryVersion ?? raw.metric_version ?? raw.telemetry_version ??
+    diagRaw.metricVersion ?? diagRaw.telemetryVersion ?? fidRaw.metricVersion
+  );
+  const blankModeRaw = sanitizeStr(
+    raw.blankFramesMode ?? raw.blank_frames_mode ?? diagRaw.blankFramesMode ?? fidRaw.blankFramesMode ?? '',
+    24
+  ).toLowerCase();
+  const blankFramesMode = (blankModeRaw === 'delta' || blankModeRaw === 'window-delta' || blankModeRaw === 'cumulative' || blankModeRaw === 'legacy-cumulative')
+    ? blankModeRaw
+    : '';
+  const rawCauseCounts = isPlainObject(raw.causeCounts)
+    ? raw.causeCounts
+    : (isPlainObject(raw.cause_counts) ? raw.cause_counts : (isPlainObject(diagRaw.causeCounts) ? diagRaw.causeCounts : null));
+  const cleanCauseCounts = rawCauseCounts ? sanitizeCauses(rawCauseCounts) : null;
+  const rawLostRefreshes = raw.lostRefreshes ?? raw.lost_refreshes ?? diagRaw.lostRefreshes;
+  const lostRefreshes = rawLostRefreshes !== undefined && rawLostRefreshes !== null && rawLostRefreshes !== '' && typeof rawLostRefreshes !== 'boolean' && Number.isFinite(Number(rawLostRefreshes)) && Number(rawLostRefreshes) >= 0
+    ? clampInt(rawLostRefreshes, 0, 10000000, 0)
+    : null;
+  const sealId = sanitizeStr(raw.sealId ?? raw.episodeId ?? raw.clientEpisodeId ?? raw.episodeKey ?? diagRaw.sealId ?? diagRaw.episodeId ?? '', 96);
+  const rawEpSeq = raw.episodeSeq ?? diagRaw.episodeSeq;
+  const episodeSeq = rawEpSeq !== undefined && rawEpSeq !== null && rawEpSeq !== '' && typeof rawEpSeq !== 'boolean' && Number.isFinite(Number(rawEpSeq)) && Number(rawEpSeq) >= 0
+    ? clampInt(rawEpSeq, 0, 100000000, 0)
+    : null;
+  const rawResetGen = raw.resetGeneration ?? diagRaw.resetGeneration;
+  const resetGeneration = rawResetGen !== undefined && rawResetGen !== null && rawResetGen !== '' && typeof rawResetGen !== 'boolean' && Number.isFinite(Number(rawResetGen)) && Number(rawResetGen) >= 0
+    ? clampInt(rawResetGen, 0, 100000000, 0)
+    : null;
+  const sanitizeCursorRange = (cr) => {
+    if (!isPlainObject(cr)) return null;
+    const out = {};
+    for (const k of Object.keys(cr).slice(0, 12)) {
+      const ck = sanitizeStr(k, 32);
+      if (!ck) continue;
+      const v = cr[k];
+      if (typeof v === 'number' && Number.isFinite(v)) out[ck] = Math.round(v);
+      else if (isPlainObject(v)) {
+        const sub = {};
+        if (v.from !== undefined && Number.isFinite(Number(v.from))) sub.from = Math.round(Number(v.from));
+        if (v.to !== undefined && Number.isFinite(Number(v.to))) sub.to = Math.round(Number(v.to));
+        if (v.gen !== undefined && Number.isFinite(Number(v.gen))) sub.gen = Math.round(Number(v.gen));
+        if (Object.keys(sub).length) out[ck] = sub;
+      }
+    }
+    return Object.keys(out).length ? out : null;
+  };
+  const cleanCursorRange = sanitizeCursorRange(raw.cursorRange ?? diagRaw.cursorRange);
+  const fdSrc = isPlainObject(diagRaw.firstDraw) ? diagRaw.firstDraw : (isPlainObject(raw.firstDraw) ? raw.firstDraw : (isPlainObject(diagRaw.latency) ? diagRaw.latency : (isPlainObject(raw.latency) ? raw.latency : {})));
+  const cleanFirstDraw = {};
+  const addNullableLatency = (destKey, ...sources) => {
+    for (const [obj, key] of sources) {
+      if (obj && isPlainObject(obj) && (key in obj)) {
+        cleanFirstDraw[destKey] = parseNullableMs(obj[key], 86400000);
+        return;
+      }
+    }
+  };
+  addNullableLatency('inputToDrawMs', [fdSrc, 'inputToDrawMs'], [fdSrc, 'firstDrawMs'], [diagRaw, 'inputToDrawMs'], [diagRaw, 'firstDrawMs'], [raw, 'inputToDrawMs'], [raw, 'firstDrawMs']);
+  addNullableLatency('inputToHandoffMs', [fdSrc, 'inputToHandoffMs'], [fdSrc, 'inputToHandoverMs'], [diagRaw, 'inputToHandoffMs'], [diagRaw, 'inputToHandoverMs'], [raw, 'inputToHandoffMs'], [raw, 'inputToHandoverMs']);
+  addNullableLatency('inputToShownMs', [fdSrc, 'inputToShownMs'], [diagRaw, 'inputToShownMs'], [raw, 'inputToShownMs']);
+  addNullableLatency('firstEventLatencyMs', [fdSrc, 'firstEventLatencyMs'], [fdSrc, 'firstEventDrawMs'], [diagRaw, 'firstEventLatencyMs'], [diagRaw, 'firstEventDrawMs'], [raw, 'firstEventLatencyMs'], [raw, 'firstEventDrawMs']);
+  addNullableLatency('lastEventLatencyMs', [fdSrc, 'lastEventLatencyMs'], [fdSrc, 'lastEventDrawMs'], [fdSrc, 'firstDrawLastEventMs'], [diagRaw, 'lastEventLatencyMs'], [diagRaw, 'lastEventDrawMs'], [raw, 'lastEventLatencyMs'], [raw, 'lastEventDrawMs']);
+  const firstDrawReason = sanitizeStr(
+    fdSrc.reason ?? fdSrc.missingReason ?? diagRaw.firstInteractionMissingReason ?? raw.firstInteractionMissingReason ?? diagRaw.firstDrawReason ?? diagRaw.firstInteractionReason ?? raw.firstDrawReason ?? raw.firstInteractionReason ?? '',
+    64
+  );
+  if (firstDrawReason) cleanFirstDraw.reason = firstDrawReason;
+  const hasFirstDraw = Object.keys(cleanFirstDraw).length > 0;
+  const rawLifetimeGhostMax = diagRaw.lifetimeGhostMax ?? raw.lifetimeGhostMax;
+  const lifetimeGhostMax = rawLifetimeGhostMax !== undefined && rawLifetimeGhostMax !== null && rawLifetimeGhostMax !== '' && typeof rawLifetimeGhostMax !== 'boolean' && Number.isFinite(Number(rawLifetimeGhostMax)) && Number(rawLifetimeGhostMax) >= 0
+    ? round3(clampNum(rawLifetimeGhostMax, 0, 100, 0))
     : null;
 
   const cleanDiagnostics = {
@@ -1070,7 +1235,17 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     longTasks: clampInt(diagRaw.longTasks ?? diagRaw.longTaskCount ?? 0, 0, 100000, 0),
     maxLongTaskMs: round1(clampNum(diagRaw.maxLongTaskMs ?? diagRaw.longTaskMaxMs ?? 0, 0, 60000, 0)),
     jsErrors: clampInt(diagRaw.jsErrors ?? diagRaw.errorCount ?? 0, 0, 100000, 0),
-    ...(firstInteractionMs !== null ? { firstInteractionMs } : {}),
+    ...(metricVersion !== null ? { metricVersion } : {}),
+    ...(blankFramesMode ? { blankFramesMode } : {}),
+    ...(cleanCauseCounts ? { causeCounts: cleanCauseCounts } : {}),
+    ...(lostRefreshes !== null ? { lostRefreshes } : {}),
+    ...(sealId ? { sealId } : {}),
+    ...(episodeSeq !== null ? { episodeSeq } : {}),
+    ...(resetGeneration !== null ? { resetGeneration } : {}),
+    ...(cleanCursorRange ? { cursorRange: cleanCursorRange } : {}),
+    ...(hasFirstIntKey ? { firstInteractionMs } : {}),
+    ...(hasFirstDraw ? { firstDraw: cleanFirstDraw } : {}),
+    ...(lifetimeGhostMax !== null ? { lifetimeGhostMax } : {}),
     ...(tabReturnMs !== null ? { tabReturnMs } : {}),
     ...(cleanJsErrorMsgs.length ? { jsErrorMsgs: cleanJsErrorMsgs } : {}),
     ...(cleanSkipBreakdown ? { skipBreakdown: cleanSkipBreakdown } : {}),
@@ -1124,7 +1299,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const reqOrigin = sanitizeStr(ctx.origin || '', 240);
   const origin = sanitizeStr(raw.origin || reqOrigin || '', 240);
   const host = classifyHost(raw.host, origin);
-  const app = classifyApp(raw.app, raw.pagePath || raw.pathname || origin);
+  const app = classifyApp(raw.app, raw.pagePath || raw.pathname || origin, host);
 
   const actions = sanitizeStringArray(raw.actions, 32, 48);
   const primaryAction = sanitizeStr(
@@ -1272,7 +1447,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       max_shown_late_ms: maxShownLateMs,
       primary_action: primaryAction,
       actions_json: JSON.stringify(actions),
-      causes_json: JSON.stringify(sanitizeCauses(raw.causes)),
+      causes_json: JSON.stringify(sanitizeCauses(raw.causes ?? rawCauseCounts)),
       slow_notes_json: JSON.stringify(sanitizeStringArray(raw.slowNotes ?? raw.slow_notes, 16, 120)),
       top_stages_json: JSON.stringify(sanitizeTopStages(raw.topStages ?? raw.top_stages)),
       skip_events_json: JSON.stringify(sanitizeSkipEvents(raw.skipEvents ?? raw.skip_events)),
@@ -1305,6 +1480,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       anomaly_count: anomalyCount,
       anomalies_json: JSON.stringify(anomalies),
       client_ip: clientIp,
+      seal_id: sealId,
     },
     device: {
       device_id: deviceId,

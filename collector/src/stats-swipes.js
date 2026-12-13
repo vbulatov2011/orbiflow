@@ -4,15 +4,17 @@ import {
   DEFAULT_LIMIT,
   MAX_LIMIT,
   VALID_SWIPE_DIRS,
-  WINDOW_MS,
   clampInt,
-  clampNum,
+  isAmbiguousAppValue,
   round1,
   round2,
   round3,
   sanitizeStr,
 } from './stats-ingest.js';
-import { tightestRange } from './stats-episodes.js';
+import { buildEpisodePredicate, parseQueryFilters } from './stats-episodes.js';
+
+export const SWIPE_TIME_ANCHOR = 'episode_ts';
+const VALID_SWIPE_FILTER_OPS = new Set(['drag', 'paint', 'surface-drag', 'surface-turn', 'wheel', 'zoom', 'zoom-pinch', 'pinch']);
 
 function quantilesOf(values, digits = 3) {
   const clean = values.filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number);
@@ -83,108 +85,154 @@ export function rowToSwipe(row, deviceMap = null) {
     handedMaxMs: round2(row.handed_max_ms || 0),
     surrogate: !!row.surrogate,
     backfilled: !!row.backfilled,
+    ...(row.ep_host !== undefined ? { host: row.ep_host || 'unknown' } : {}),
+    ...(row.ep_app !== undefined ? { app: isAmbiguousAppValue(row.ep_app) ? '' : String(row.ep_app).trim() } : {}),
+    ...(row.ep_build_id !== undefined ? { buildId: row.ep_build_id || '' } : {}),
+    ...(row.ep_ts !== undefined ? { episodeTs: Number(row.ep_ts || 0) } : {}),
   };
 }
 
-export function parseSwipeFilters(searchParams, options = {}) {
-  const now = Number.isFinite(options.now) ? options.now : Date.now();
-  const defaultWindow = options.defaultWindow || '7d';
-  const rawWinParam = searchParams.get('window');
-  const daysRaw = searchParams.get('days');
-  let windowKey;
-  let windowStartTs;
-  if ((!rawWinParam || rawWinParam.trim() === '') && daysRaw !== null && daysRaw !== '' && Number.isFinite(Number(daysRaw)) && Number(daysRaw) > 0) {
-    const days = clampNum(daysRaw, 0.01, 365, 7);
-    windowKey = `${days}d`;
-    windowStartTs = now - Math.round(days * 86400000);
-  } else {
-    const rawWin = (rawWinParam || defaultWindow).toLowerCase();
-    windowKey = Object.prototype.hasOwnProperty.call(WINDOW_MS, rawWin) ? rawWin : defaultWindow;
-    const winSpan = WINDOW_MS[windowKey];
-    windowStartTs = winSpan ? now - winSpan : null;
-  }
+function buildSwipeSortSql(sortParam, alias = '') {
+  const p = alias ? `${alias}.` : '';
+  if (sortParam === 'skips') return `${p}skips DESC, ${p}handed_max_ms DESC, ${p}ts DESC, ${p}id DESC`;
+  if (sortParam === 'pops') return `${p}pops DESC, ${p}skips DESC, ${p}ts DESC, ${p}id DESC`;
+  if (sortParam === 'ghost') return `${p}ghost_max DESC, ${p}skips DESC, ${p}ts DESC, ${p}id DESC`;
+  if (sortParam === 'vpeak') return `${p}v_peak_px DESC, ${p}v_mean DESC, ${p}ts DESC, ${p}id DESC`;
+  if (sortParam === 'dist') return `${p}dist DESC, ${p}ts DESC, ${p}id DESC`;
+  if (sortParam === 'handed') return `${p}handed_max_ms DESC, ${p}skips DESC, ${p}ts DESC, ${p}id DESC`;
+  return `${p}ts DESC, ${p}id DESC`;
+}
 
-  const device = sanitizeStr(searchParams.get('device') || '', 128);
-  const sig = sanitizeStr(searchParams.get('sig') || '', 64);
-  const print = sanitizeStr(searchParams.get('print') || '', 64);
-  const chart = sanitizeStr(searchParams.get('chart') || '', 64);
+/**
+ * Parse swipe query filters using the SAME shared episode predicate as /api/episodes, /api/summary,
+ * /agent.json, and /api/export, plus table-qualified swipe-specific predicates.
+ *
+ * Time window anchoring: anchored consistently to the parent episode timestamp (`e.ts`, and for `?around=`
+ * overlap to `[episode_start_ts, e.ts]`), so every endpoint selects the exact same set of eligible parent
+ * episode IDs and denominators.
+ */
+export function parseSwipeFilters(searchParams, options = {}) {
+  const maxLim = options.maxLimit || MAX_LIMIT;
+  const defLim = options.defaultLimit || DEFAULT_LIMIT;
+  const epFilters = parseQueryFilters(searchParams, {
+    ...options,
+    defaultLimit: defLim,
+    maxLimit: maxLim,
+  });
+
   const dirRaw = sanitizeStr(searchParams.get('dir') || '', 16).toLowerCase();
   const dir = VALID_SWIPE_DIRS.has(dirRaw) ? dirRaw : '';
   const ptr = sanitizeStr(searchParams.get('ptr') || '', 16).toLowerCase();
+  const opRaw = sanitizeStr(searchParams.get('op') || '', 24).toLowerCase();
+  const op = VALID_SWIPE_FILTER_OPS.has(opRaw) ? opRaw : '';
+  const target = sanitizeStr(searchParams.get('target') || '', 24).toLowerCase();
   const flickRaw = searchParams.get('flick');
   const flick = flickRaw === '1' || flickRaw === 'true' ? 1 : (flickRaw === '0' || flickRaw === 'false' ? 0 : null);
   const surrogateRaw = searchParams.get('surrogate');
   const surrogate = surrogateRaw === '1' || surrogateRaw === 'true' ? 1 : (surrogateRaw === '0' || surrogateRaw === 'false' ? 0 : null);
-  const onlySkips = searchParams.get('onlySkips') === '1' || searchParams.get('onlySkips') === 'true';
-  const onlyIssues = searchParams.get('onlyIssues') === '1' || searchParams.get('onlyIssues') === 'true';
-  const onlyGhosting = searchParams.get('onlyGhosting') === '1' || searchParams.get('onlyGhosting') === 'true';
-
-  const bucketFromRaw = searchParams.get('bucketFrom');
-  const bucketToRaw = searchParams.get('bucketTo');
-  const bucketFrom = bucketFromRaw !== null && bucketFromRaw !== '' && Number.isFinite(Number(bucketFromRaw))
-    ? Math.round(Number(bucketFromRaw)) : null;
-  const bucketTo = bucketToRaw !== null && bucketToRaw !== '' && Number.isFinite(Number(bucketToRaw))
-    ? Math.round(Number(bucketToRaw)) : null;
 
   const sortParam = (searchParams.get('sort') || 'ts').toLowerCase();
-  let sortSql = 'ts DESC, id DESC';
-  if (sortParam === 'skips') sortSql = 'skips DESC, handed_max_ms DESC, ts DESC, id DESC';
-  else if (sortParam === 'pops') sortSql = 'pops DESC, skips DESC, ts DESC, id DESC';
-  else if (sortParam === 'ghost') sortSql = 'ghost_max DESC, skips DESC, ts DESC, id DESC';
-  else if (sortParam === 'vpeak') sortSql = 'v_peak_px DESC, v_mean DESC, ts DESC, id DESC';
-  else if (sortParam === 'dist') sortSql = 'dist DESC, ts DESC, id DESC';
-  else if (sortParam === 'handed') sortSql = 'handed_max_ms DESC, skips DESC, ts DESC, id DESC';
+  const sortSql = buildSwipeSortSql(sortParam, '');
+  const joinedSortSql = buildSwipeSortSql(sortParam, 's');
 
-  const maxLim = options.maxLimit || MAX_LIMIT;
-  const defLim = options.defaultLimit || DEFAULT_LIMIT;
-  const rawLimit = searchParams.get('limit');
-  const limit = rawLimit !== null && rawLimit !== '' ? clampInt(rawLimit, 1, maxLim, defLim) : defLim;
-  const rawOffset = searchParams.get('offset');
-  const offset = rawOffset !== null && rawOffset !== '' ? clampInt(rawOffset, 0, 10000000, 0) : 0;
+  const epPred = buildEpisodePredicate(epFilters, { alias: 'e' });
+  const epAmbigPred = buildEpisodePredicate(epFilters, { alias: 'e', forceAmbiguousApp: true });
 
-  const clauses = [];
-  const params = [];
-  const range = tightestRange([windowStartTs, bucketFrom], [bucketTo]);     // (one bound a side: stats-episodes.js)
-  if (range.from !== null) { clauses.push('ts >= ?'); params.push(range.from); }
-  if (range.to !== null) { clauses.push('ts < ?'); params.push(range.to); }
-  const rangeClauses = clauses.length, rangeParams = params.length;          // (what follows does not speak of the range)
-  if (device) { clauses.push('device_id = ?'); params.push(device); }
-  if (sig) { clauses.push('sig = ?'); params.push(sig); }
-  if (print) { clauses.push('print = ?'); params.push(print); }
-  if (chart) { clauses.push('chart = ?'); params.push(chart); }
-  if (dir) { clauses.push('dir = ?'); params.push(dir); }
-  if (ptr) { clauses.push('ptr = ?'); params.push(ptr); }
-  if (flick !== null) { clauses.push('flick = ?'); params.push(flick); }
-  if (surrogate !== null) { clauses.push('surrogate = ?'); params.push(surrogate); }
-  if (onlySkips) { clauses.push('skips > 0'); }
-  if (onlyIssues) { clauses.push('(skips > 0 OR pops > 0 OR ghost_max >= 0.40)'); }
-  if (onlyGhosting) { clauses.push('ghost_max >= 0.40'); }
+  const buildSwipeOnlyClauses = (alias) => {
+    const p = alias ? `${alias}.` : '';
+    const clauses = [];
+    const params = [];
+    if (dir) { clauses.push(`${p}dir = ?`); params.push(dir); }
+    if (ptr) { clauses.push(`${p}ptr = ?`); params.push(ptr); }
+    if (op) { clauses.push(`${p}op = ?`); params.push(op); }
+    if (target) { clauses.push(`${p}target = ?`); params.push(target); }
+    if (flick !== null) { clauses.push(`${p}flick = ?`); params.push(flick); }
+    if (surrogate !== null) { clauses.push(`${p}surrogate = ?`); params.push(surrogate); }
+    return { clauses, params };
+  };
+
+  const swS = buildSwipeOnlyClauses('s');
+  const swTbl = buildSwipeOnlyClauses('swipes');
+
+  // Joined predicate for `FROM episodes e CROSS JOIN swipes s ON s.episode_id = e.id` (or INNER JOIN)
+  const joinedClauses = [...epPred.clauses, ...swS.clauses];
+  const joinedParams = [...epPred.params, ...swS.params];
+  const joinedWhereSql = joinedClauses.length ? `WHERE ${joinedClauses.join(' AND ')}` : '';
+
+  // Ambiguous-app counterpart predicate (same episode + swipe filters, except app forced ambiguous)
+  const ambigJoinedClauses = [...epAmbigPred.clauses, ...swS.clauses];
+  const ambigJoinedParams = [...epAmbigPred.params, ...swS.params];
+  const ambiguousAppJoinedWhereSql = ambigJoinedClauses.length ? `WHERE ${ambigJoinedClauses.join(' AND ')}` : '';
+
+  // Single-table `FROM swipes` predicate carrying the exact shared episode predicate via EXISTS,
+  // preserving single-sided ts bounds (tightestRange) and kept-count compatibility.
+  const epExistsSql = epPred.clauses.length
+    ? `EXISTS (SELECT 1 FROM episodes e WHERE e.id = swipes.episode_id AND ${epPred.clauses.join(' AND ')})`
+    : 'EXISTS (SELECT 1 FROM episodes e WHERE e.id = swipes.episode_id)';
+  const singleClauses = [epExistsSql, ...swTbl.clauses];
+  const singleParams = [...epPred.params, ...swTbl.params];
+
+  const epExistsRestSql = epPred.restSql
+    ? `EXISTS (SELECT 1 FROM episodes e WHERE e.id = swipes.episode_id AND ${epPred.restSql})`
+    : 'EXISTS (SELECT 1 FROM episodes e WHERE e.id = swipes.episode_id)';
+  const restClauses = [epExistsRestSql, ...swTbl.clauses];
+  const restParams = [...epPred.restParams, ...swTbl.params];
 
   return {
-    window: windowKey,
-    windowStartTs,
-    windowEndTs: now,
-    device,
-    sig,
-    print,
-    chart,
+    timeAnchor: SWIPE_TIME_ANCHOR,
+    window: epFilters.window,
+    windowStartTs: epFilters.windowStartTs,
+    windowEndTs: epFilters.windowEndTs,
+    bucketFrom: epFilters.bucketFrom,
+    bucketTo: epFilters.bucketTo,
+    aroundTs: epFilters.aroundTs,
+    aroundPadSec: epFilters.aroundPadSec,
+    aroundFrom: epFilters.aroundFrom,
+    aroundTo: epFilters.aroundTo,
+    device: epFilters.device,
+    deviceMatch: epFilters.deviceMatch,
+    deviceMatchApplied: epFilters.deviceMatchApplied,
+    host: epFilters.host,
+    app: epFilters.app,
+    buildId: epFilters.buildId,
+    metricVersion: epFilters.metricVersion,
+    hz: epFilters.hz,
+    session: epFilters.session,
+    action: epFilters.action,
+    sig: epFilters.sig,
+    print: epFilters.print,
+    chart: epFilters.chart,
     dir,
     ptr,
+    op,
+    target,
     flick,
     surrogate,
-    onlySkips,
-    onlyIssues,
-    onlyGhosting,
+    onlySkips: epFilters.onlySkips,
+    onlyPops: epFilters.onlyPops,
+    onlyTierChanges: epFilters.onlyTierChanges,
+    onlyBlurry: epFilters.onlyBlurry,
+    onlyGhosting: epFilters.onlyGhosting,
+    onlyAnomalies: epFilters.onlyAnomalies,
+    onlyIssues: epFilters.onlyIssues,
     sort: sortParam,
     sortSql,
-    limit,
-    offset,
-    whereSql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '',
-    whereParams: params,
-    rangeFrom: range.from,
-    rangeTo: range.to,
-    restSql: clauses.slice(rangeClauses).join(' AND '),
-    restParams: params.slice(rangeParams),
+    joinedSortSql,
+    limit: epFilters.limit,
+    offset: epFilters.offset,
+    whereSql: singleClauses.length ? `WHERE ${singleClauses.join(' AND ')}` : '',
+    whereParams: singleParams,
+    joinedWhereSql,
+    joinedWhereParams: joinedParams,
+    ambiguousAppJoinedWhereSql,
+    ambiguousAppJoinedWhereParams: ambigJoinedParams,
+    swipeOnlyClauses: swS.clauses,
+    swipeOnlyParams: swS.params,
+    episodeFilters: epFilters,
+    rangeFrom: epPred.rangeFrom,
+    rangeTo: epPred.rangeTo,
+    restSql: restClauses.join(' AND '),
+    restParams,
   };
 }
 

@@ -13,15 +13,22 @@
 
 import {
   clampInt,
+  isAmbiguousAppValue,
   round1,
   round2,
   round3,
   safeJsonParse,
   sanitizeHash,
 } from './stats-ingest.js';
-import { buildReproUrls } from './stats-episodes.js';
+import {
+  ambiguousAppSql,
+  buildEpisodePredicate,
+  buildReproUrls,
+  episodeIsDeltaBlankSql,
+  episodeMetricVersionSql,
+} from './stats-episodes.js';
 import { lookupApproxLocation } from './stats-geo.js';
-import { rowToSwipe } from './stats-swipes.js';
+import { SWIPE_TIME_ANCHOR, rowToSwipe } from './stats-swipes.js';
 import { interactionFromSessions } from './interaction.js';
 import { ATTENDED_WINDOW_MS, NOT_HAND } from '../../tools/jerk-daily/lib/interaction.mjs';
 import { countRows } from './kept-count.js';
@@ -59,15 +66,13 @@ function escapeLike(str) {
   return String(str || '').replace(/[\\%_]/g, (ch) => '\\' + ch);
 }
 
-export function withEpisodeDeviceMatch(filters, deviceMatch) {
-  const needle = String(deviceMatch || '').trim().toLowerCase();
-  if (!needle) return filters;
-  const pat = `%${escapeLike(needle)}%`;
-  const clause = `(
-    LOWER(COALESCE(device_name, '')) LIKE ? ESCAPE '\\'
-    OR LOWER(COALESCE(device_id, '')) LIKE ? ESCAPE '\\'
-    OR LOWER(COALESCE(device_json, '')) LIKE ? ESCAPE '\\'
-    OR device_id IN (
+function buildDeviceMatchClause(alias = '') {
+  const p = alias ? `${alias}.` : '';
+  return `(
+    LOWER(COALESCE(${p}device_name, '')) LIKE ? ESCAPE '\\'
+    OR LOWER(COALESCE(${p}device_id, '')) LIKE ? ESCAPE '\\'
+    OR LOWER(COALESCE(${p}device_json, '')) LIKE ? ESCAPE '\\'
+    OR ${p}device_id IN (
       SELECT device_id FROM devices
       WHERE LOWER(
         COALESCE(alias, '') || ' ' || COALESCE(auto_name, '') || ' ' ||
@@ -75,24 +80,61 @@ export function withEpisodeDeviceMatch(filters, deviceMatch) {
       ) LIKE ? ESCAPE '\\'
     )
   )`;
+}
+
+export function withEpisodeDeviceMatch(filters, deviceMatch) {
+  const needle = String(deviceMatch || '').trim().toLowerCase();
+  if (!needle) return filters;
+  if (filters && filters.deviceMatchApplied === needle) return filters;
+  const pat = `%${escapeLike(needle)}%`;
+  const clause = buildDeviceMatchClause('');
   const extraParams = [pat, pat, pat, pat];
   return {
     ...filters,
+    deviceMatch: String(deviceMatch || '').trim(),
+    deviceMatchApplied: needle,
     whereSql: andWhere(filters.whereSql, clause),
-    whereParams: [...filters.whereParams, ...extraParams],
+    whereParams: [...(filters.whereParams || []), ...extraParams],
     noDeviceWhereSql: andWhere(filters.noDeviceWhereSql, clause),
-    noDeviceWhereParams: [...filters.noDeviceWhereParams, ...extraParams],
+    noDeviceWhereParams: [...(filters.noDeviceWhereParams || []), ...extraParams],
     noBuildWhereSql: andWhere(filters.noBuildWhereSql, clause),
-    noBuildWhereParams: [...filters.noBuildWhereParams, ...extraParams],
+    noBuildWhereParams: [...(filters.noBuildWhereParams || []), ...extraParams],
     noDeviceOrBuildWhereSql: andWhere(filters.noDeviceOrBuildWhereSql, clause),
-    noDeviceOrBuildWhereParams: [...filters.noDeviceOrBuildWhereParams, ...extraParams],
+    noDeviceOrBuildWhereParams: [...(filters.noDeviceOrBuildWhereParams || []), ...extraParams],
   };
 }
 
 export function withSwipeDeviceMatch(filters, deviceMatch) {
   const needle = String(deviceMatch || '').trim().toLowerCase();
   if (!needle) return filters;
+  if (filters && filters.deviceMatchApplied === needle) return filters;
   const pat = `%${escapeLike(needle)}%`;
+  if (filters && filters.joinedWhereSql !== undefined) {
+    const epClause = buildDeviceMatchClause('e');
+    const extraParams = [pat, pat, pat, pat];
+    const nextEpFilters = filters.episodeFilters
+      ? withEpisodeDeviceMatch(filters.episodeFilters, deviceMatch)
+      : filters.episodeFilters;
+    const singleExistsClause = `EXISTS (SELECT 1 FROM episodes e WHERE e.id = swipes.episode_id AND ${epClause})`;
+    return {
+      ...filters,
+      deviceMatch: String(deviceMatch || '').trim(),
+      deviceMatchApplied: needle,
+      episodeFilters: nextEpFilters,
+      whereSql: andWhere(filters.whereSql, singleExistsClause),
+      whereParams: [...(filters.whereParams || []), ...extraParams],
+      joinedWhereSql: andWhere(filters.joinedWhereSql, epClause),
+      joinedWhereParams: [...(filters.joinedWhereParams || []), ...extraParams],
+      ambiguousAppJoinedWhereSql: filters.ambiguousAppJoinedWhereSql !== undefined
+        ? andWhere(filters.ambiguousAppJoinedWhereSql, epClause)
+        : undefined,
+      ambiguousAppJoinedWhereParams: filters.ambiguousAppJoinedWhereParams !== undefined
+        ? [...filters.ambiguousAppJoinedWhereParams, ...extraParams]
+        : undefined,
+      restSql: filters.restSql ? `${filters.restSql} AND ${singleExistsClause}` : singleExistsClause,
+      restParams: [...(filters.restParams || []), ...extraParams],
+    };
+  }
   const clause = `(
     LOWER(COALESCE(device_id, '')) LIKE ? ESCAPE '\\'
     OR device_id IN (
@@ -105,8 +147,10 @@ export function withSwipeDeviceMatch(filters, deviceMatch) {
   )`;
   return {
     ...filters,
+    deviceMatch: String(deviceMatch || '').trim(),
+    deviceMatchApplied: needle,
     whereSql: andWhere(filters.whereSql, clause),
-    whereParams: [...filters.whereParams, pat, pat],
+    whereParams: [...(filters.whereParams || []), pat, pat],
   };
 }
 
@@ -155,6 +199,9 @@ const E_SCORE = `(
 )`;
 
 const E_SES_KEY = `COALESCE(NULLIF(e.session_id, ''), 'anon_' || COALESCE(NULLIF(e.device_id, ''), 'dev') || '_' || CAST(e.ts / 1800000 AS INTEGER))`;
+const E_IS_DELTA_BLANK = episodeIsDeltaBlankSql('e');
+const E_METRIC_VERSION = episodeMetricVersionSql('e');
+const E_IS_AMBIG_APP = ambiguousAppSql('e');
 
 // O(N) packed-MAX sample episode expression (exact tie-break: score DESC, ts ASC, id ASC)
 const PACK_SAMPLE_SQL = `MAX(printf('%014.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s' || char(31) || '%s', score, 9999999999999999 - ts, 9999999999 - id, id, host, app, start_url_hash))`;
@@ -287,12 +334,12 @@ async function runTimelineSql(db, whereSql, whereParams, params) {
       SUM(CASE WHEN e.fid_worst_grade = 'blurry' OR e.fid_grade = 'blurry' THEN 1 ELSE 0 END) AS blurryEpisodes,
       SUM(CASE WHEN COALESCE(e.ghost_max, 0) >= 0.40 THEN 1 ELSE 0 END) AS ghostedEpisodes,
       SUM(CASE WHEN COALESCE(e.ghost_max, 0) >= 0.70 THEN 1 ELSE 0 END) AS severeGhostEpisodes,
-      SUM(CASE WHEN COALESCE(e.anomaly_count, 0) > 0 OR COALESCE(e.blank_frames, 0) > 0 THEN 1 ELSE 0 END) AS anomalyEpisodes,
+      SUM(CASE WHEN COALESCE(e.anomaly_count, 0) > 0 OR (COALESCE(e.blank_frames, 0) > 0 AND ${E_IS_DELTA_BLANK}) THEN 1 ELSE 0 END) AS anomalyEpisodes,
       SUM(COALESCE(e.skips, 0)) AS skips,
       SUM(COALESCE(e.pops, 0)) AS pops,
       SUM(COALESCE(e.tier_changes, 0)) AS tierChanges,
       SUM(COALESCE(e.anomaly_count, 0)) AS anomalies,
-      SUM(COALESCE(e.blank_frames, 0)) AS blankFrames,
+      SUM(CASE WHEN ${E_IS_DELTA_BLANK} THEN COALESCE(e.blank_frames, 0) ELSE 0 END) AS blankFrames,
       MAX(COALESCE(e.max_pop_score, 0)) AS maxPopScore,
       MAX(COALESCE(e.ghost_max, 0)) AS maxGhostScore,
       SUM(COALESCE(e.frames, 0)) AS frames,
@@ -358,7 +405,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   const whereParams = filters.whereParams || [];
 
   const eHost = "COALESCE(NULLIF(e.host, ''), 'unknown')";
-  const eApp = "COALESCE(NULLIF(e.app, ''), 'cut')";
+  const eApp = `CASE WHEN ${E_IS_AMBIG_APP} THEN '' ELSE TRIM(e.app) END`;
   const eStartHash = "COALESCE(NULLIF(e.start_url_hash, ''), e.url_hash, '')";
   const eKind = "COALESCE(e.kind, '')";
   const eDevName = "COALESCE(e.device_name, '')";
@@ -399,6 +446,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         COALESCE(e.center_blur_ratio, 1) AS center_blur_ratio,
         COALESCE(e.anomaly_count, 0) AS anomaly_count,
         COALESCE(e.blank_frames, 0) AS blank_frames,
+        CASE WHEN ${E_IS_DELTA_BLANK} THEN 1 ELSE 0 END AS is_delta_blank,
+        ${E_METRIC_VERSION} AS metric_version,
+        CASE WHEN ${E_IS_AMBIG_APP} THEN 1 ELSE 0 END AS is_ambig_app,
         COALESCE(e.fps, 0) AS fps,
         COALESCE(e.hz, 60) AS hz,
         CASE WHEN COALESCE(e.draw_hz, 0) > 0 THEN e.draw_hz ELSE 60 END AS draw_hz,
@@ -428,7 +478,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       ${whereSql}
     )
     SELECT
-      sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket,
+      sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket, metric_version,
       COUNT(*) AS episodes,
       SUM(CASE WHEN skips > 0 THEN 1 ELSE 0 END) AS skipped_ep,
       SUM(CASE WHEN pops > 0 THEN 1 ELSE 0 END) AS popped_ep,
@@ -437,7 +487,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(CASE WHEN eff_grade = 'blurry' THEN 1 ELSE 0 END) AS blurry_ep,
       SUM(CASE WHEN ghost_max >= 0.40 THEN 1 ELSE 0 END) AS ghost_ep,
       SUM(CASE WHEN ghost_max >= 0.70 THEN 1 ELSE 0 END) AS sev_ghost_ep,
-      SUM(CASE WHEN anomaly_count > 0 OR blank_frames > 0 THEN 1 ELSE 0 END) AS anom_ep,
+      SUM(CASE WHEN anomaly_count > 0 OR (blank_frames > 0 AND is_delta_blank = 1) THEN 1 ELSE 0 END) AS anom_ep,
+      SUM(CASE WHEN anomaly_count > 0 THEN 1 ELSE 0 END) AS direct_anom_ep,
+      SUM(CASE WHEN anomaly_count = 0 AND blank_frames > 0 AND is_delta_blank = 0 THEN 1 ELSE 0 END) AS ambig_blank_ep,
       SUM(CASE WHEN hz BETWEEN 50 AND 70 THEN 1 ELSE 0 END) AS hz_60_ep,
       SUM(CASE WHEN hz BETWEEN 110 AND 130 THEN 1 ELSE 0 END) AS hz_120_ep,
       SUM(CASE WHEN hz > 0 AND NOT (hz BETWEEN 50 AND 70) AND NOT (hz BETWEEN 110 AND 130) THEN 1 ELSE 0 END) AS hz_other_ep,
@@ -446,7 +498,11 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(tier_changes) AS tier_changes,
       SUM(pop_readbacks) AS pop_readbacks,
       SUM(anomaly_count) AS total_anomalies,
-      SUM(blank_frames) AS total_blank_frames,
+      SUM(CASE WHEN is_delta_blank = 1 THEN blank_frames ELSE 0 END) AS total_blank_frames,
+      SUM(CASE WHEN is_delta_blank = 0 AND blank_frames > 0 THEN 1 ELSE 0 END) AS legacy_blank_rows,
+      SUM(CASE WHEN is_delta_blank = 0 THEN blank_frames ELSE 0 END) AS legacy_blank_raw_sum,
+      MAX(CASE WHEN is_delta_blank = 0 THEN blank_frames ELSE 0 END) AS legacy_blank_max,
+      SUM(is_ambig_app) AS ambig_app_ep,
       SUM(frames) AS frames,
       SUM(CASE WHEN fps > 0 THEN fps ELSE 0 END) AS fps_sum,
       SUM(CASE WHEN fps > 0 THEN 1 ELSE 0 END) AS fps_cnt,
@@ -538,7 +594,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN printf('%010.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d', COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0), ts, id, id) END) AS gp,
       MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN printf('%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s', ts, id, COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.childRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderW') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderH') AS INTEGER), 0), kind, device_name) END) AS gl
     FROM base
-    GROUP BY sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket
+    GROUP BY sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket, metric_version
   `;
 
   // Reuse the sessions scan for attendance. Order only narrow rows, keeping diagnostics
@@ -579,7 +635,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
           WHEN LENGTH(e.actions_json) > 2 AND e.actions_json NOT IN (${autoLists}) AND json_valid(e.actions_json)
             THEN CASE WHEN EXISTS (SELECT 1 FROM json_each(e.actions_json) WHERE TRIM(value) NOT IN (${autoActs})) THEN e.ts END
         END) OVER (
-          PARTITION BY COALESCE(e.device_id, ''), ${eApp}, COALESCE(e.session_id, '')
+          PARTITION BY COALESCE(e.device_id, ''), COALESCE(NULLIF(${eApp}, ''), 'cut'), COALESCE(e.session_id, '')
           ORDER BY e.ts, e.id ROWS UNBOUNDED PRECEDING
         ) AS last_hand
       FROM episodes e ${whereSql}
@@ -611,13 +667,13 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(CASE WHEN (${E_WORST_GRADE}) = 'blurry' THEN 1 ELSE 0 END) AS blurryEpisodes,
       SUM(CASE WHEN COALESCE(e.ghost_max, 0) >= 0.40 THEN 1 ELSE 0 END) AS ghostedEpisodes,
       SUM(CASE WHEN COALESCE(e.ghost_max, 0) >= 0.70 THEN 1 ELSE 0 END) AS severeGhostEpisodes,
-      SUM(CASE WHEN COALESCE(e.anomaly_count, 0) > 0 OR COALESCE(e.blank_frames, 0) > 0 THEN 1 ELSE 0 END) AS anomalyEpisodes,
+      SUM(CASE WHEN COALESCE(e.anomaly_count, 0) > 0 OR (COALESCE(e.blank_frames, 0) > 0 AND ${E_IS_DELTA_BLANK}) THEN 1 ELSE 0 END) AS anomalyEpisodes,
       SUM(COALESCE(e.skips, 0)) AS skips,
       SUM(COALESCE(e.pops, 0)) AS pops,
       SUM(COALESCE(e.tier_changes, 0)) AS tierChanges,
       SUM(COALESCE(e.pop_readbacks, 0)) AS popReadbacks,
       SUM(COALESCE(e.anomaly_count, 0)) AS totalAnomalies,
-      SUM(COALESCE(e.blank_frames, 0)) AS totalBlankFrames,
+      SUM(CASE WHEN ${E_IS_DELTA_BLANK} THEN COALESCE(e.blank_frames, 0) ELSE 0 END) AS totalBlankFrames,
       SUM(COALESCE(e.frames, 0)) AS frames,
       SUM(CASE WHEN COALESCE(e.fps, 0) > 0 THEN e.fps ELSE 0 END) AS fpsSum,
       SUM(CASE WHEN COALESCE(e.fps, 0) > 0 THEN 1 ELSE 0 END) AS fpsCount,
@@ -656,12 +712,18 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     ORDER BY lastTs DESC, episodes DESC
   `;
 
+  const wantExcludedAmbiguousApp = Boolean(filters.app && filters.app !== 'all' && !isAmbiguousAppValue(filters.app));
+  const ambigEpPred = wantExcludedAmbiguousApp
+    ? buildEpisodePredicate(filters, { alias: 'e', forceAmbiguousApp: true })
+    : null;
+
   const [
     devRowsRes,
     rollupRes,
     sessionsRes,
     noDevRes,
     noBuildRes,
+    ambigEpRes,
   ] = await Promise.all([
     options.deviceRows
       ? Promise.resolve({ results: options.deviceRows })
@@ -676,7 +738,11 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     includeAvailableBuilds && filters.buildId
       ? db.prepare(noBuildSql).bind(...(filters.noBuildWhereParams || [])).all()
       : Promise.resolve({ results: [] }),
+    ambigEpPred
+      ? db.prepare(`SELECT COUNT(*) AS cnt FROM episodes e ${ambigEpPred.whereSql}`).bind(...ambigEpPred.whereParams).first()
+      : Promise.resolve(null),
   ]);
+  const excludedAmbiguousApp = Number(ambigEpRes?.cnt || 0);
 
   const deviceRows = devRowsRes?.results || [];
   const deviceMap = new Map();
@@ -757,6 +823,13 @@ export async function querySummaryFromDb(db, filters, options = {}) {
 
   const kpiAcc = makeSlotAcc();
   const kpiSb = emptySkipBreakdown();
+  let directAnomalyEpisodes = 0;
+  let ambiguousBlankAnomalyEpisodes = 0;
+  let legacyBlankFrameRows = 0;
+  let legacyBlankFramesRawSum = 0;
+  let legacyBlankFramesMax = 0;
+  let ambiguousAppEpisodes = 0;
+  const metricVersionMap = new Map();
   let hz60Episodes = 0;
   let hz120Episodes = 0;
   let hzOtherEpisodes = 0;
@@ -817,6 +890,15 @@ export async function querySummaryFromDb(db, filters, options = {}) {
 
     // KPIs
     mergeSlot(kpiAcc, r);
+    directAnomalyEpisodes += Number(r.direct_anom_ep || 0);
+    ambiguousBlankAnomalyEpisodes += Number(r.ambig_blank_ep || 0);
+    legacyBlankFrameRows += Number(r.legacy_blank_rows || 0);
+    legacyBlankFramesRawSum += Number(r.legacy_blank_raw_sum || 0);
+    const lbm = Number(r.legacy_blank_max || 0);
+    if (lbm > legacyBlankFramesMax) legacyBlankFramesMax = lbm;
+    ambiguousAppEpisodes += Number(r.ambig_app_ep || 0);
+    const mvKey = String(Number(r.metric_version || 1));
+    metricVersionMap.set(mvKey, (metricVersionMap.get(mvKey) || 0) + eps);
     hz60Episodes += Number(r.hz_60_ep || 0);
     hz120Episodes += Number(r.hz_120_ep || 0);
     hzOtherEpisodes += Number(r.hz_other_ep || 0);
@@ -1518,10 +1600,24 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       })
     : [];
 
+  const metricVersions = {};
+  for (const k of [...metricVersionMap.keys()].sort((a, b) => Number(a) - Number(b))) {
+    metricVersions[k] = metricVersionMap.get(k);
+  }
+
   return {
     window: filters.window,
     windowStartTs: filters.windowStartTs,
     windowEndTs: filters.windowEndTs,
+    ...(wantExcludedAmbiguousApp ? {
+      filtering: {
+        app: filters.app,
+        host: filters.host || 'all',
+        buildId: filters.buildId || null,
+        metricVersion: filters.metricVersion || null,
+        excludedAmbiguousApp,
+      },
+    } : {}),
     kpis: {
       interaction: interactionFromSessions(includeSessions ? sessionsRes?.results || [] : [sessionsRes]),
       totalEpisodes,
@@ -1537,12 +1633,19 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       ghostedEpisodes: kpiAcc.ghostedEpisodes,
       severeGhostEpisodes: kpiAcc.severeGhostEpisodes,
       anomalyEpisodes: kpiAcc.anomalyEpisodes,
+      directAnomalyEpisodes,
+      ambiguousBlankAnomalyEpisodes,
       totalSkips,
       totalPops,
       totalTierChanges: kpiAcc.tierChanges,
       totalPopReadbacks: kpiAcc.popReadbacks,
       totalAnomalies: kpiAcc.totalAnomalies,
       totalBlankFrames: kpiAcc.totalBlankFrames,
+      legacyBlankFrameRows,
+      legacyBlankFramesRawSum,
+      legacyBlankFramesMax,
+      ambiguousAppEpisodes,
+      metricVersions,
       fluidEpisodes,
       fluidWithReadbacks,
       maxPopScore: round2(kpiAcc.maxPopScore),
@@ -1645,6 +1748,74 @@ function sortSwipeRowsInMemory(rows, sortKey) {
   return copy;
 }
 
+function swipeDedupeKey(r) {
+  return `${r.episode_id}|${r.op || 'drag'}|${r.target || 'pattern'}|${Number(r.t_rel_ms || 0)}|${Number(r.dt_ms || 0)}|${Number(r.coast_ms || 0)}|${round3(r.x0 || 0)}|${round3(r.y0 || 0)}|${round3(r.x1 || 0)}|${round3(r.y1 || 0)}|${r.ptr || 'touch'}|${Number(r.flick || 0) ? 1 : 0}|${round3(r.v_mean || 0)}|${Number(r.frames || 0)}|${Number(r.skips || 0)}`;
+}
+
+function dedupeSwipeRows(rawRows) {
+  const len = rawRows.length;
+  if (len === 0) {
+    return { unique: rawRows, duplicates: 0, parentEpisodeCount: 0, multiSwipeEpisodes: 0, maxSwipesPerEpisode: 0, parentEpisodeIds: [] };
+  }
+  if (len === 1) {
+    const epId = Number(rawRows[0].episode_id || 0);
+    return {
+      unique: rawRows,
+      duplicates: 0,
+      parentEpisodeCount: epId > 0 ? 1 : 0,
+      multiSwipeEpisodes: 0,
+      maxSwipesPerEpisode: epId > 0 ? 1 : 0,
+      parentEpisodeIds: epId > 0 ? [epId] : [],
+    };
+  }
+  // Swipes can only be duplicates if they share the same episode_id. Keeping a single Map<episode_id, row|Set>
+  // avoids string allocations, Set allocations, array copies, and a second Map on the 1-swipe-per-episode fast path.
+  const byEp = new Map();
+  let unique = null;
+  let duplicates = 0;
+  let multiSwipeEpisodes = 0;
+  let maxSwipesPerEpisode = 1;
+  for (let i = 0; i < len; i++) {
+    const r = rawRows[i];
+    const epId = r.episode_id;
+    const prev = byEp.get(epId);
+    if (prev === undefined) {
+      byEp.set(epId, r);
+      if (unique !== null) unique.push(r);
+      continue;
+    }
+    let keySet;
+    if (prev instanceof Set) {
+      keySet = prev;
+    } else {
+      keySet = new Set([swipeDedupeKey(prev)]);
+      byEp.set(epId, keySet);
+    }
+    const key = swipeDedupeKey(r);
+    if (keySet.has(key)) {
+      if (unique === null) unique = rawRows.slice(0, i);
+      duplicates++;
+      continue;
+    }
+    if (keySet.size === 1) multiSwipeEpisodes++;
+    keySet.add(key);
+    if (keySet.size > maxSwipesPerEpisode) maxSwipesPerEpisode = keySet.size;
+    if (unique !== null) unique.push(r);
+  }
+  const parentEpisodeCount = byEp.size;
+  const parentEpisodeIds = parentEpisodeCount <= 500
+    ? [...byEp.keys()].map(Number).filter((x) => x > 0).sort((a, b) => a - b)
+    : undefined;
+  return {
+    unique: unique !== null ? unique : rawRows,
+    duplicates,
+    parentEpisodeCount,
+    multiSwipeEpisodes,
+    maxSwipesPerEpisode,
+    parentEpisodeIds,
+  };
+}
+
 export async function querySwipesFromDb(db, filters, options = {}) {
   const includePage = options.includePage !== false;
   const includeRecent = options.includeRecent !== false;
@@ -1653,47 +1824,124 @@ export async function querySwipesFromDb(db, filters, options = {}) {
   const maxTemplates = clampInt(options.maxTemplates ?? 12, 1, 32, 12);
   const maxCombos = clampInt(options.maxCombos ?? 15, 1, 25, 15);
   const comboFetchLimit = Math.max(15, maxCombos);
+  const rowCap = clampInt(options.maxAnalyticsRows ?? MAX_SWIPE_ANALYTICS_ROWS, 1, 50000, MAX_SWIPE_ANALYTICS_ROWS);
 
-  const whereSql = filters.whereSql || '';
-  const whereParams = filters.whereParams || [];
+  const useJoined = filters && filters.joinedWhereSql !== undefined;
+  const whereSql = useJoined ? (filters.joinedWhereSql || '') : (filters.whereSql || '');
+  const whereParams = useJoined ? (filters.joinedWhereParams || []) : (filters.whereParams || []);
   const sortParam = filters.sort || 'ts';
-  const sortSql = filters.sortSql || 'ts DESC, id DESC';
+  const joinedSortSql = filters.joinedSortSql || 's.ts DESC, s.id DESC';
   const pageLimit = Number(filters.limit || 50);
   const pageOffset = Number(filters.offset || 0);
 
-  const [devRowsRes, rawRowsRes] = await Promise.all([
+  // Choose join order for D1 row-read budget discipline: when parent episodes have a selective indexed
+  // constraint (ts window, buildId, device, or session), drive from `episodes e` (idx_episodes_build_ts /
+  // idx_episodes_device_ts / idx_episodes_session_ts / idx_episodes_ts) into `swipes s` (idx_swipes_ep)
+  // so SQLite never scans the entire historical swipes table.
+  const preferEpisodesFirst = useJoined && (
+    filters.rangeFrom !== null && filters.rangeFrom !== undefined ||
+    filters.rangeTo !== null && filters.rangeTo !== undefined ||
+    !!filters.buildId ||
+    !!filters.device ||
+    !!filters.session
+  );
+  const fromJoinSql = useJoined
+    ? (preferEpisodesFirst
+        ? 'FROM episodes e CROSS JOIN swipes s ON s.episode_id = e.id'
+        : 'FROM swipes s INNER JOIN episodes e ON e.id = s.episode_id')
+    : `FROM (SELECT * FROM swipes ${whereSql}) s INNER JOIN episodes e ON e.id = s.episode_id`;
+  const mainWhereSql = useJoined ? whereSql : '';
+  const mainSql = `SELECT s.*, e.app AS ep_app, e.host AS ep_host, e.build_id AS ep_build_id, e.ts AS ep_ts ${fromJoinSql} ${mainWhereSql} ORDER BY s.ts DESC, s.id DESC LIMIT ?`;
+
+  // Orphan swipes (no matching parent episode row) within the same time/swipe scope.
+  const orphanClauses = [];
+  const orphanParams = [];
+  if (useJoined) {
+    if (filters.rangeFrom !== null && filters.rangeFrom !== undefined) {
+      orphanClauses.push('s.ts >= ?');
+      orphanParams.push(filters.rangeFrom);
+    }
+    if (filters.rangeTo !== null && filters.rangeTo !== undefined) {
+      orphanClauses.push('s.ts < ?');
+      orphanParams.push(filters.rangeTo);
+    }
+    if (Array.isArray(filters.swipeOnlyClauses) && filters.swipeOnlyClauses.length) {
+      orphanClauses.push(...filters.swipeOnlyClauses);
+      orphanParams.push(...(filters.swipeOnlyParams || []));
+    }
+  }
+  orphanClauses.push('NOT EXISTS (SELECT 1 FROM episodes e WHERE e.id = s.episode_id)');
+  const orphanSql = `SELECT COUNT(*) AS cnt FROM swipes s WHERE ${orphanClauses.join(' AND ')}`;
+
+  const wantAmbigAppCount = useJoined
+    && Boolean(filters.app && filters.app !== 'all' && !isAmbiguousAppValue(filters.app))
+    && Boolean(filters.ambiguousAppJoinedWhereSql);
+  const wantEligibleEpCount = useJoined
+    && options.eligibleEpisodeCount === undefined
+    && options.includeParentStats !== false
+    && Boolean(filters.episodeFilters);
+
+  const [devRowsRes, rawRowsRes, orphanRes, ambigAppRes, eligEpRes] = await Promise.all([
     options.deviceRows
       ? Promise.resolve({ results: options.deviceRows })
       : db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all(),
-    db.prepare(`SELECT * FROM swipes ${whereSql} ORDER BY ts DESC, id DESC LIMIT ?`)
-      .bind(...whereParams, MAX_SWIPE_ANALYTICS_ROWS)
+    db.prepare(mainSql)
+      .bind(...whereParams, rowCap + 1)
       .all(),
+    options.includeDiagnostics !== false
+      ? db.prepare(orphanSql).bind(...orphanParams).first().catch(() => null)
+      : Promise.resolve(null),
+    wantAmbigAppCount
+      ? db.prepare(`SELECT COUNT(*) AS cnt ${fromJoinSql} ${filters.ambiguousAppJoinedWhereSql}`)
+          .bind(...(filters.ambiguousAppJoinedWhereParams || []))
+          .first()
+          .catch(() => null)
+      : Promise.resolve(null),
+    wantEligibleEpCount
+      ? db.prepare(`SELECT COUNT(*) AS cnt FROM episodes ${filters.episodeFilters.whereSql || ''}`)
+          .bind(...(filters.episodeFilters.whereParams || []))
+          .first()
+          .catch(() => null)
+      : Promise.resolve(null),
   ]);
 
   const deviceRows = devRowsRes?.results || [];
   const deviceMap = new Map();
   for (const d of deviceRows) deviceMap.set(d.device_id, d);
 
-  const rows = rawRowsRes?.results || [];
+  const fetchedRows = rawRowsRes?.results || [];
+  const isCapped = fetchedRows.length > rowCap;
+  const boundedRawRows = isCapped ? fetchedRows.slice(0, rowCap) : fetchedRows;
+  const deduped = dedupeSwipeRows(boundedRawRows);
+  const rows = deduped.unique;
+  const excludedDuplicates = deduped.duplicates;
   const n = rows.length;
-  const isCapped = n >= MAX_SWIPE_ANALYTICS_ROWS;
+  const excludedOrphans = Number(orphanRes?.cnt || 0);
+  const excludedAmbiguousApp = Number(ambigAppRes?.cnt || 0);
 
   let total = n;
+  let exactParentEpisodeCount = null;
   let pageRawRows = null;
   if (isCapped) {
     const needSeparatePage = includePage && (sortParam !== 'ts' || pageOffset + pageLimit > n);
     const [cntRes, sepPageRes] = await Promise.all([
-      filters.restSql !== undefined
-        ? countRows(db, 'swipes', filters, filters.windowEndTs ?? Date.now()).then((cnt) => ({ cnt }))
-        : db.prepare(`SELECT COUNT(*) AS cnt FROM swipes ${whereSql}`).bind(...whereParams).first(),
+      db.prepare(`SELECT COUNT(*) AS cnt, COUNT(DISTINCT s.episode_id) AS ep_cnt ${fromJoinSql} ${mainWhereSql}`)
+        .bind(...whereParams)
+        .first(),
       needSeparatePage
-        ? db.prepare(`SELECT * FROM swipes ${whereSql} ORDER BY ${sortSql} LIMIT ? OFFSET ?`)
+        ? db.prepare(`SELECT s.*, e.app AS ep_app, e.host AS ep_host, e.build_id AS ep_build_id, e.ts AS ep_ts ${fromJoinSql} ${mainWhereSql} ORDER BY ${joinedSortSql} LIMIT ? OFFSET ?`)
             .bind(...whereParams, pageLimit, pageOffset)
             .all()
         : Promise.resolve(null),
     ]);
-    total = Number(cntRes?.cnt ?? n);
-    if (sepPageRes) pageRawRows = sepPageRes.results || [];
+    const rawMatchedTotal = Number(cntRes?.cnt ?? n);
+    total = Math.max(n, rawMatchedTotal - excludedDuplicates);
+    if (cntRes && cntRes.ep_cnt !== undefined && cntRes.ep_cnt !== null) {
+      exactParentEpisodeCount = Number(cntRes.ep_cnt);
+    }
+    if (sepPageRes) {
+      pageRawRows = dedupeSwipeRows(sepPageRes.results || []).unique;
+    }
   }
 
   let flicks = 0;
@@ -1707,6 +1955,7 @@ export async function querySwipesFromDb(db, filters, options = {}) {
   let ghostedSwipes = 0;
   let totalSkips = 0;
   let totalPops = 0;
+  let ambiguousAppSwipes = 0;
 
   const dtBuf = new Float64Array(n); let dtLen = 0;
   const distBuf = new Float64Array(n); let distLen = 0;
@@ -1730,6 +1979,10 @@ export async function querySwipesFromDb(db, filters, options = {}) {
 
   for (let i = 0; i < n; i++) {
     const r = rows[i];
+    const ea = r.ep_app;
+    if (ea !== 'cut' && ea !== 'orbiflow' && ea !== 'simple' && ea !== undefined && isAmbiguousAppValue(ea)) {
+      ambiguousAppSwipes++;
+    }
     const isFlick = Number(r.flick || 0) !== 0;
     const ptr = r.ptr || 'touch';
     const target = r.target || 'pattern';
@@ -1902,8 +2155,59 @@ export async function querySwipesFromDb(db, filters, options = {}) {
     };
   });
 
+  const sampledParentEpisodeCount = deduped.parentEpisodeCount;
+  const parentEpisodeCount = exactParentEpisodeCount !== null ? exactParentEpisodeCount : sampledParentEpisodeCount;
+  const multiSwipeEpisodes = deduped.multiSwipeEpisodes;
+  const maxSwipesPerEpisode = deduped.maxSwipesPerEpisode;
+  const eligibleEpisodeCount = options.eligibleEpisodeCount !== undefined
+    ? Number(options.eligibleEpisodeCount)
+    : (eligEpRes !== null && eligEpRes !== undefined ? Number(eligEpRes.cnt || 0) : null);
+  const parentEpisodeIds = (!isCapped && deduped.parentEpisodeIds !== undefined)
+    ? deduped.parentEpisodeIds
+    : undefined;
+  const denominatorParts = [`${total} swipe${total === 1 ? '' : 's'} across ${parentEpisodeCount} parent episode${parentEpisodeCount === 1 ? '' : 's'}`];
+  if (multiSwipeEpisodes > 0) denominatorParts.push(`${multiSwipeEpisodes} episode${multiSwipeEpisodes === 1 ? '' : 's'} with multiple swipes (max ${maxSwipesPerEpisode}/ep)`);
+  if (eligibleEpisodeCount !== null && eligibleEpisodeCount !== parentEpisodeCount) {
+    denominatorParts.push(`${eligibleEpisodeCount} eligible parent episode${eligibleEpisodeCount === 1 ? '' : 's'} total`);
+  }
+  if (isCapped) denominatorParts.push(`analytics sampled first ${n} of ${total} matched swipes (cap ${rowCap})`);
+  const filtering = {
+    timeAnchor: filters.timeAnchor || SWIPE_TIME_ANCHOR,
+    app: filters.app || 'all',
+    host: filters.host || 'all',
+    buildId: filters.buildId || null,
+    device: filters.device || null,
+    deviceMatch: filters.deviceMatch || null,
+    metricVersion: filters.metricVersion || null,
+    rowCap,
+    capped: isCapped,
+    truncated: isCapped,
+    sampledSwipes: n,
+    matchedSwipes: total,
+    parentEpisodeCount,
+    ...(eligibleEpisodeCount !== null ? { eligibleEpisodeCount } : {}),
+    multiSwipeEpisodes,
+    maxSwipesPerEpisode,
+    swipesPerMatchedEpisode: sampledParentEpisodeCount > 0 ? round2(n / sampledParentEpisodeCount) : 0,
+    excludedOrphans,
+    excludedDuplicates,
+    excludedAmbiguousApp,
+    ambiguousAppSwipes,
+    excludedUnassignable: excludedOrphans + excludedAmbiguousApp,
+    denominatorNote: denominatorParts.join('; '),
+  };
+
   const report = {
     totalSwipes: n,
+    matchedSwipes: total,
+    sampledSwipes: n,
+    rowCap,
+    capped: isCapped,
+    truncated: isCapped,
+    timeAnchor: filtering.timeAnchor,
+    parentEpisodeCount,
+    ...(parentEpisodeIds ? { parentEpisodeIds } : {}),
+    filtering,
     flicks,
     drags,
     touchSwipes,
@@ -1998,6 +2302,12 @@ export async function querySwipesFromDb(db, filters, options = {}) {
         surrogateSwipes,
         quantiles,
       },
+      rowCap,
+      capped: isCapped,
+      truncated: isCapped,
+      sampledSwipes: n,
+      matchedSwipes: total,
+      filtering,
       archetypes,
       combos,
     };
@@ -2157,7 +2467,8 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
 
   const idsPart2Sql = `
     WITH base AS MATERIALIZED (
-      SELECT id, ts, skips, pops, tier_changes, fid_worst_grade, ghost_max, ghost_step_px, anomaly_count, blank_frames
+      SELECT id, ts, skips, pops, tier_changes, fid_worst_grade, ghost_max, ghost_step_px, anomaly_count, blank_frames,
+        CASE WHEN ${E_IS_DELTA_BLANK} THEN 1 ELSE 0 END AS is_delta_blank
       FROM episodes e
       ${whereSql}
     )
@@ -2169,7 +2480,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
     UNION ALL
     SELECT 'recentAnomaly' AS bucket, id, ord FROM (
       SELECT id, ROW_NUMBER() OVER (ORDER BY ts DESC, id DESC) AS ord
-      FROM base WHERE COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0
+      FROM base WHERE COALESCE(anomaly_count, 0) > 0 OR (COALESCE(blank_frames, 0) > 0 AND is_delta_blank = 1)
       ORDER BY ts DESC, id DESC LIMIT ?
     )
     UNION ALL
@@ -2177,7 +2488,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       SELECT id, ROW_NUMBER() OVER (ORDER BY ts DESC, id DESC) AS ord
       FROM base WHERE skips > 0 OR COALESCE(pops, 0) > 0 OR COALESCE(tier_changes, 0) > 0
         OR fid_worst_grade IN ('soft', 'blurry')
-        OR COALESCE(ghost_max, 0) >= 0.40 OR COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0
+        OR COALESCE(ghost_max, 0) >= 0.40 OR COALESCE(anomaly_count, 0) > 0 OR (COALESCE(blank_frames, 0) > 0 AND is_delta_blank = 1)
       ORDER BY ts DESC, id DESC LIMIT ?
     )
   `;

@@ -6,6 +6,9 @@ import {
   WINDOW_MS,
   clampInt,
   clampNum,
+  isAmbiguousAppValue,
+  isSharedGitHubPagesOrigin,
+  parseMetricVersion,
   round1,
   round2,
   round3,
@@ -28,12 +31,73 @@ export const SPACESHEEP_BASE_ORBIFLOW = 'https://spacesheep.dev/@yaroslavvb/orbi
 //  the same, by the space's own origin; from GitHub Pages they cannot, and stay with the old page.)
 export const ORBIFLOW_SPACE_ORIGIN = 'https://371a9822-e127-4920-b38b-4e5628a3b803.spacesheep.app';
 
-/** Which page sent an episode: 'orbiflow', 'simple', or 'cut' (the Fenchel–Nielsen page of animated-groups-fable). */
+/** Which page sent an episode: 'orbiflow', 'simple', 'cut', or 'unknown' (ambiguous untagged GitHub Pages). */
 export function pageOf({ app = '', origin = '' } = {}) {
   const a = String(app || '').trim().toLowerCase();
   if (a === 'orbiflow') return 'orbiflow';
   if (String(origin || '').trim().toLowerCase() === ORBIFLOW_SPACE_ORIGIN) return 'orbiflow';
-  return a === 'simple' ? 'simple' : 'cut';
+  if (a === 'simple') return 'simple';
+  if (a === 'cut') return 'cut';
+  if (isAmbiguousAppValue(a) && isSharedGitHubPagesOrigin(origin)) return 'unknown';
+  return 'cut';
+}
+
+export function ambiguousAppSql(alias = '') {
+  const p = alias ? `${alias}.` : '';
+  return `(TRIM(COALESCE(${p}app, '')) = '' OR LOWER(TRIM(${p}app)) IN ('unknown', 'unassigned', 'ambiguous'))`;
+}
+
+export function episodeMetricVersionSql(alias = '') {
+  const p = alias ? `${alias}.` : '';
+  return `(CASE WHEN LENGTH(COALESCE(${p}diagnostics_json, '')) > 2 AND (${p}diagnostics_json LIKE '%"metricVersion"%' OR ${p}diagnostics_json LIKE '%"telemetryVersion"%') AND json_valid(${p}diagnostics_json) AND COALESCE(json_extract(${p}diagnostics_json, '$.metricVersion'), json_extract(${p}diagnostics_json, '$.telemetryVersion')) IS NOT NULL THEN CAST(COALESCE(json_extract(${p}diagnostics_json, '$.metricVersion'), json_extract(${p}diagnostics_json, '$.telemetryVersion')) AS INTEGER) ELSE 1 END)`;
+}
+
+export function episodeIsDeltaBlankSql(alias = '') {
+  const p = alias ? `${alias}.` : '';
+  return `(LENGTH(COALESCE(${p}diagnostics_json, '')) > 2 AND (${p}diagnostics_json LIKE '%"metricVersion"%' OR ${p}diagnostics_json LIKE '%"telemetryVersion"%' OR ${p}diagnostics_json LIKE '%"blankFramesMode"%') AND json_valid(${p}diagnostics_json) AND (COALESCE(CAST(COALESCE(json_extract(${p}diagnostics_json, '$.metricVersion'), json_extract(${p}diagnostics_json, '$.telemetryVersion')) AS INTEGER), 1) >= 2 OR json_extract(${p}diagnostics_json, '$.blankFramesMode') IN ('delta', 'window-delta')))`;
+}
+
+export function resolveEpisodeMetricVersion(row, parsedDiag = null) {
+  if (row && row.metric_version !== undefined && row.metric_version !== null) {
+    const n = parseMetricVersion(row.metric_version);
+    if (n !== null) return n;
+  }
+  const diag = parsedDiag || (row && typeof row.diagnostics_json === 'string' && (row.diagnostics_json.includes('"metricVersion"') || row.diagnostics_json.includes('"telemetryVersion"'))
+    ? safeJsonParse(row.diagnostics_json, {})
+    : (row && row.diagnostics && typeof row.diagnostics === 'object' ? row.diagnostics : null));
+  if (diag) {
+    const n = parseMetricVersion(diag.metricVersion ?? diag.telemetryVersion);
+    if (n !== null) return n;
+  }
+  if (row && row.metricVersion !== undefined) {
+    const n = parseMetricVersion(row.metricVersion);
+    if (n !== null) return n;
+  }
+  return 1;
+}
+
+export function isDeltaBlankEpisode(rowOrEp, parsedDiag = null) {
+  const mv = resolveEpisodeMetricVersion(rowOrEp, parsedDiag);
+  if (mv >= 2) return true;
+  const modeFromCol = rowOrEp && typeof rowOrEp.blank_frames_mode === 'string' ? rowOrEp.blank_frames_mode : '';
+  const modeFromEp = rowOrEp && typeof rowOrEp.blankFramesMode === 'string' ? rowOrEp.blankFramesMode : '';
+  let mode = modeFromCol || modeFromEp;
+  if (!mode) {
+    const diag = parsedDiag || (rowOrEp && typeof rowOrEp.diagnostics_json === 'string' && rowOrEp.diagnostics_json.includes('"blankFramesMode"')
+      ? safeJsonParse(rowOrEp.diagnostics_json, {})
+      : (rowOrEp && rowOrEp.diagnostics && typeof rowOrEp.diagnostics === 'object' ? rowOrEp.diagnostics : null));
+    if (diag && typeof diag.blankFramesMode === 'string') mode = diag.blankFramesMode;
+  }
+  return mode === 'delta' || mode === 'window-delta';
+}
+
+export function parseMetricVersionFilter(rawVal) {
+  const s = sanitizeStr(rawVal || '', 24).toLowerCase();
+  if (!s || s === 'all') return '';
+  if (s === 'legacy' || s === 'v1' || s === '1') return '1';
+  if (s === 'delta' || s === 'current' || s === '>=2' || s === 'v2+') return '>=2';
+  const n = parseMetricVersion(s);
+  return n !== null ? String(n) : '';
 }
 
 /** The command that replays an episode, in the repository of the page that sent it. */
@@ -92,6 +156,10 @@ export const COMPACT_EPISODE_SELECT = `
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%"ui"%' AND json_valid(diagnostics_json)
        THEN json_extract(diagnostics_json, '$.ui') ELSE NULL END AS ui_json,
+  CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND (diagnostics_json LIKE '%"metricVersion"%' OR diagnostics_json LIKE '%"telemetryVersion"%') AND json_valid(diagnostics_json)
+       THEN CAST(COALESCE(json_extract(diagnostics_json, '$.metricVersion'), json_extract(diagnostics_json, '$.telemetryVersion')) AS INTEGER) ELSE 1 END AS metric_version,
+  CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%"blankFramesMode"%' AND json_valid(diagnostics_json)
+       THEN COALESCE(json_extract(diagnostics_json, '$.blankFramesMode'), '') ELSE '' END AS blank_frames_mode,
   ghost_max, ghost_grade, ghost_step_px, ghost_copies, mprt_blur_px, scroll_vel_px, shutter_covered_pct,
   img_sharpness, center_sharpness, edge_sharpness, center_blur_ratio, luma_mean, luma_std, flat_frac, white_frac, black_frac, seam_score, blank_frames,
   view_switch_ms, anomaly_count,
@@ -119,8 +187,10 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   const deviceClass = (devRow && devRow.device_class) || parsedDev.deviceClass || 'desktop';
   const clientIp = row.client_ip || parsedDev.ip || '';
   const clientLocation = row.client_loc || parsedDev.loc || lookupApproxLocation(geoMap, clientIp) || '';
-  const startUrlHash = sanitizeHash(row.start_url_hash || row.url_hash || '', 1024);
-  const urlHash = sanitizeHash(row.url_hash || row.start_url_hash || '', 1024);
+  const rawStartHash = row.start_url_hash || row.url_hash || '';
+  const rawUrlHash = row.url_hash || row.start_url_hash || '';
+  const startUrlHash = rawStartHash ? sanitizeHash(rawStartHash, 1024) : '';
+  const urlHash = rawUrlHash === rawStartHash ? startUrlHash : (rawUrlHash ? sanitizeHash(rawUrlHash, 1024) : '');
   const handoverMaxMs = round2(row.handover_max_ms || 0);
 
   const parsedFidelity = compact ? {} : safeJsonParse(row.fidelity_json, {});
@@ -144,6 +214,17 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   const pops = Number(row.pops ?? 0);
   const fidPpt = row.fid_ppt !== null && row.fid_ppt !== undefined ? Number(row.fid_ppt) : (parsedFidelity.ppt ?? null);
   const fidWorstPpt = row.fid_worst_ppt !== null && row.fid_worst_ppt !== undefined ? Number(row.fid_worst_ppt) : (parsedFidelity.worstPpt ?? fidPpt);
+  const metricVersion = (compact && typeof row.metric_version === 'number' && row.metric_version >= 1)
+    ? row.metric_version
+    : resolveEpisodeMetricVersion(row, compact ? null : parsedDiag);
+  const rawBlankMode = compact ? (row.blank_frames_mode || '') : (parsedDiag.blankFramesMode || row.blank_frames_mode || '');
+  const isDeltaBlank = metricVersion >= 2 || rawBlankMode === 'delta' || rawBlankMode === 'window-delta';
+  const blankFramesMode = rawBlankMode || (isDeltaBlank ? 'window-delta' : 'legacy-unversioned');
+  const rawAppVal = row.app !== null && row.app !== undefined ? String(row.app).trim() : '';
+  const appAmbiguous = (rawAppVal === 'orbiflow' || rawAppVal === 'cut' || rawAppVal === 'simple')
+    ? false
+    : isAmbiguousAppValue(rawAppVal);
+  const resolvedApp = appAmbiguous ? '' : rawAppVal;
 
   const base = {
     id: Number(row.id),
@@ -165,9 +246,12 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     clientLocation,
     host: row.host || 'unknown',
     origin: row.origin || '',
-    app: row.app || 'cut',
-    page: pageOf({ app: row.app, origin: row.origin }),
+    app: resolvedApp,
+    ...(appAmbiguous ? { appAmbiguous: true } : {}),
+    page: pageOf({ app: resolvedApp, origin: row.origin }),
     buildId: row.build_id || '',
+    metricVersion,
+    blankFramesMode,
     markFace: row.mark_face || '',
     pacerDiv: Number(row.pacer_div || parsedDiag.pacerDiv || 1),
     drawHz: Number(row.draw_hz || parsedDiag.drawHz || 60),
@@ -266,6 +350,10 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     fidelity: parsedFidelity,
     diagnostics: parsedDiag,
     skipBreakdown: parsedDiag.skipBreakdown || null,
+    ...(parsedDiag.causeCounts ? { causeCounts: parsedDiag.causeCounts } : {}),
+    ...(parsedDiag.lostRefreshes !== undefined ? { lostRefreshes: parsedDiag.lostRefreshes } : {}),
+    ...('firstInteractionMs' in parsedDiag ? { firstInteractionMs: parsedDiag.firstInteractionMs } : {}),
+    ...(parsedDiag.firstDraw ? { firstDraw: parsedDiag.firstDraw } : {}),
     slowNotes: safeJsonParse(row.slow_notes_json, []),
     topStages: safeJsonParse(row.top_stages_json, []),
     skipEvents: safeJsonParse(row.skip_events_json, []),
@@ -410,7 +498,10 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.diagnostics?.zoomRange ? [`- **Zoom Range:** start=${ep.diagnostics.zoomRange.start}, min=${ep.diagnostics.zoomRange.min}, max=${ep.diagnostics.zoomRange.max}, end=${ep.diagnostics.zoomRange.end}`] : []),
     ...(ep.diagnostics?.play ? [`- **Play Trajectory:** ${Object.entries(ep.diagnostics.play).map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),
     ...(ep.diagnostics?.lastPaint ? [`- **Last Paint:** ${Object.entries(ep.diagnostics.lastPaint).map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),
-    ...(ep.diagnostics?.firstInteractionMs !== undefined ? [`- **First Interaction:** ${ep.diagnostics.firstInteractionMs} ms`] : []),
+    ...(ep.metricVersion && ep.metricVersion >= 2 ? [`- **Metric Version:** v${ep.metricVersion} (\`${ep.blankFramesMode || 'window-delta'}\`)`] : []),
+    ...(ep.diagnostics && 'firstInteractionMs' in ep.diagnostics ? [`- **First Interaction:** ${ep.diagnostics.firstInteractionMs === null ? 'null (not observed)' : `${ep.diagnostics.firstInteractionMs} ms`}`] : []),
+    ...(ep.diagnostics?.firstDraw ? [`- **First Draw Latency:** ${Object.entries(ep.diagnostics.firstDraw).map(([k, v]) => `${k}=${v === null ? 'null' : v}`).join(', ')}`] : []),
+    ...(ep.diagnostics?.lostRefreshes !== undefined ? [`- **Lost Refreshes:** ${ep.diagnostics.lostRefreshes}`] : []),
     ...(ep.diagnostics?.tabReturnMs !== undefined ? [`- **Tab Return:** ${ep.diagnostics.tabReturnMs} ms`] : []),
     ...(ep.diagnostics?.surface ? [`- **Surface 3D Mesh:** ${Object.entries(ep.diagnostics.surface).map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),
     ...(ep.diagnostics?.jsErrorMsgs?.length ? [`- **JS Errors:** ${ep.diagnostics.jsErrorMsgs.map((m) => `\`${m}\``).join('; ')}`] : []),
@@ -488,6 +579,142 @@ export function tightestRange(lowers, uppers) {
   return { from: lo.length ? Math.max(...lo) : null, to: hi.length ? Math.min(...hi) : null };
 }
 
+function escapeLikeSql(str) {
+  return String(str || '').replace(/[\\%_]/g, (ch) => '\\' + ch);
+}
+
+/**
+ * Shared SQL WHERE predicate builder for episodes (bare columns when alias='' for FROM episodes / kept-count,
+ * or table-qualified `e.*` when alias='e' for joined queries such as swipes -> episodes).
+ */
+export function buildEpisodePredicate(parsed, { alias = '', omitApp = false, forceAmbiguousApp = false } = {}) {
+  const p = alias ? `${alias}.` : '';
+  const clauses = [];
+  const params = [];
+  const noDeviceClauses = [];
+  const noDeviceParams = [];
+  const noBuildClauses = [];
+  const noBuildParams = [];
+  const noDeviceOrBuildClauses = [];
+  const noDeviceOrBuildParams = [];
+
+  const pushAll = (sql, ...vals) => {
+    clauses.push(sql);
+    params.push(...vals);
+    noDeviceClauses.push(sql);
+    noDeviceParams.push(...vals);
+    noBuildClauses.push(sql);
+    noBuildParams.push(...vals);
+    noDeviceOrBuildClauses.push(sql);
+    noDeviceOrBuildParams.push(...vals);
+  };
+
+  const range = tightestRange(
+    [parsed.windowStartTs, parsed.aroundFrom, parsed.bucketFrom],
+    [parsed.bucketTo, parsed.aroundTo !== null ? parsed.aroundTo + EPISODE_SPAN_MAX_MS : null]
+  );
+  if (range.from !== null) pushAll(`${p}ts >= ?`, range.from);
+  if (range.to !== null) pushAll(`${p}ts < ?`, range.to);
+  const rangeClauses = clauses.length;
+  const rangeParams = params.length;
+
+  if (parsed.aroundTo !== null) {
+    pushAll(`COALESCE(NULLIF(${p}episode_start_ts, 0), ${p}ts - ${p}duration_ms) <= ?`, parsed.aroundTo);
+  }
+  if (parsed.host && parsed.host !== 'all') pushAll(`${p}host = ?`, parsed.host);
+  if (forceAmbiguousApp) {
+    pushAll(ambiguousAppSql(alias));
+  } else if (!omitApp && parsed.app && parsed.app !== 'all') {
+    if (isAmbiguousAppValue(parsed.app)) {
+      pushAll(ambiguousAppSql(alias));
+    } else {
+      pushAll(`LOWER(TRIM(COALESCE(${p}app, ''))) = ?`, parsed.app);
+    }
+  }
+  if (parsed.sig) pushAll(`${p}sig = ?`, parsed.sig);
+  if (parsed.print) pushAll(`${p}print = ?`, parsed.print);
+  if (parsed.chart) pushAll(`${p}chart = ?`, parsed.chart);
+  if (parsed.hz === '60') {
+    pushAll(`COALESCE(${p}hz, 60) BETWEEN 50 AND 70`);
+  } else if (parsed.hz === '120') {
+    pushAll(`COALESCE(${p}hz, 60) BETWEEN 110 AND 130`);
+  } else if (parsed.hz === 'other') {
+    pushAll(`COALESCE(${p}hz, 60) > 0 AND NOT (COALESCE(${p}hz, 60) BETWEEN 50 AND 70) AND NOT (COALESCE(${p}hz, 60) BETWEEN 110 AND 130)`);
+  } else if (parsed.hz) {
+    pushAll(`COALESCE(${p}hz, 60) = ?`, Number(parsed.hz));
+  }
+  if (parsed.session) pushAll(`${p}session_id = ?`, parsed.session);
+  if (parsed.metricVersion) {
+    const mvExpr = episodeMetricVersionSql(alias);
+    if (parsed.metricVersion === '1') {
+      pushAll(`${mvExpr} < 2`);
+    } else if (parsed.metricVersion === '>=2') {
+      pushAll(`${mvExpr} >= 2`);
+    } else {
+      pushAll(`${mvExpr} = ?`, Number(parsed.metricVersion));
+    }
+  }
+  const deltaBlankExpr = episodeIsDeltaBlankSql(alias);
+  if (parsed.onlySkips) pushAll(`${p}skips > 0`);
+  if (parsed.onlyPops) pushAll(`COALESCE(${p}pops, 0) > 0`);
+  if (parsed.onlyTierChanges) pushAll(`COALESCE(${p}tier_changes, 0) > 0`);
+  if (parsed.onlyBlurry) pushAll(`(${p}fid_worst_grade IN ('soft', 'blurry') OR ${p}fid_grade IN ('soft', 'blurry'))`);
+  if (parsed.onlyGhosting) pushAll(`COALESCE(${p}ghost_max, 0) >= 0.40`);
+  if (parsed.onlyAnomalies) pushAll(`(COALESCE(${p}anomaly_count, 0) > 0 OR (COALESCE(${p}blank_frames, 0) > 0 AND ${deltaBlankExpr}))`);
+  if (parsed.onlyIssues) {
+    pushAll(`(${p}skips > 0 OR COALESCE(${p}pops, 0) > 0 OR COALESCE(${p}tier_changes, 0) > 0 OR ${p}fid_worst_grade IN ('soft', 'blurry') OR COALESCE(${p}ghost_max, 0) >= 0.40 OR COALESCE(${p}anomaly_count, 0) > 0 OR (COALESCE(${p}blank_frames, 0) > 0 AND ${deltaBlankExpr}))`);
+  }
+  if (parsed.action) {
+    pushAll(
+      `(${p}primary_action = ? OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(${p}actions_json) THEN ${p}actions_json ELSE '[]' END) WHERE value = ?))`,
+      parsed.action,
+      parsed.action
+    );
+  }
+  const dmNeedle = String(parsed.deviceMatch || '').trim().toLowerCase();
+  if (dmNeedle) {
+    const pat = `%${escapeLikeSql(dmNeedle)}%`;
+    pushAll(
+      `(LOWER(COALESCE(${p}device_name, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(${p}device_id, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(${p}device_json, '')) LIKE ? ESCAPE '\\' OR ${p}device_id IN (SELECT device_id FROM devices WHERE LOWER(COALESCE(alias, '') || ' ' || COALESCE(auto_name, '') || ' ' || COALESCE(os, '') || ' ' || COALESCE(browser, '') || ' ' || COALESCE(gpu, '')) LIKE ? ESCAPE '\\'))`,
+      pat,
+      pat,
+      pat,
+      pat
+    );
+  }
+  if (parsed.buildId) {
+    clauses.push(`${p}build_id = ?`);
+    params.push(parsed.buildId);
+    noDeviceClauses.push(`${p}build_id = ?`);
+    noDeviceParams.push(parsed.buildId);
+  }
+  if (parsed.device) {
+    clauses.push(`${p}device_id = ?`);
+    params.push(parsed.device);
+    noBuildClauses.push(`${p}device_id = ?`);
+    noBuildParams.push(parsed.device);
+  }
+
+  return {
+    rangeFrom: range.from,
+    rangeTo: range.to,
+    clauses,
+    params,
+    rangeClauses,
+    rangeParams,
+    whereSql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '',
+    whereParams: params,
+    restSql: clauses.slice(rangeClauses).join(' AND '),
+    restParams: params.slice(rangeParams),
+    noDeviceWhereSql: noDeviceClauses.length ? `WHERE ${noDeviceClauses.join(' AND ')}` : '',
+    noDeviceWhereParams: noDeviceParams,
+    noBuildWhereSql: noBuildClauses.length ? `WHERE ${noBuildClauses.join(' AND ')}` : '',
+    noBuildWhereParams: noBuildParams,
+    noDeviceOrBuildWhereSql: noDeviceOrBuildClauses.length ? `WHERE ${noDeviceOrBuildClauses.join(' AND ')}` : '',
+    noDeviceOrBuildWhereParams: noDeviceOrBuildParams,
+  };
+}
+
 export function parseQueryFilters(searchParams, options = {}) {
   const now = Number.isFinite(options.now) ? options.now : Date.now();
   const defaultWindow = options.defaultWindow || '7d';
@@ -507,6 +734,7 @@ export function parseQueryFilters(searchParams, options = {}) {
   }
 
   const device = sanitizeStr(searchParams.get('device') || '', 128);
+  const deviceMatch = sanitizeStr(searchParams.get('deviceMatch') || '', 80);
   const host = sanitizeStr(searchParams.get('host') || 'all', 80).toLowerCase();
   const app = sanitizeStr(searchParams.get('app') || 'all', 32).toLowerCase();
   const sig = sanitizeStr(searchParams.get('sig') || '', 64);
@@ -514,6 +742,9 @@ export function parseQueryFilters(searchParams, options = {}) {
   const chart = sanitizeStr(searchParams.get('chart') || '', 64);
   const action = sanitizeStr(searchParams.get('action') || '', 64);
   const buildId = sanitizeStr(searchParams.get('buildId') || '', 48);
+  const metricVersion = parseMetricVersionFilter(
+    searchParams.get('metricVersion') ?? searchParams.get('telemetryVersion') ?? ''
+  );
   const hzRaw = sanitizeStr(searchParams.get('hz') || '', 16).toLowerCase();
   let hz = '';
   if (hzRaw === '60' || hzRaw === '120' || hzRaw === 'other') {
@@ -589,84 +820,12 @@ export function parseQueryFilters(searchParams, options = {}) {
     ? clampInt(rawOffset, 0, 10000000, 0)
     : 0;
 
-  const clauses = [];
-  const params = [];
-  const noDeviceClauses = [];
-  const noDeviceParams = [];
-  const noBuildClauses = [];
-  const noBuildParams = [];
-  const noDeviceOrBuildClauses = [];
-  const noDeviceOrBuildParams = [];
-
-  const pushAll = (sql, ...vals) => {
-    clauses.push(sql);
-    params.push(...vals);
-    noDeviceClauses.push(sql);
-    noDeviceParams.push(...vals);
-    noBuildClauses.push(sql);
-    noBuildParams.push(...vals);
-    noDeviceOrBuildClauses.push(sql);
-    noDeviceOrBuildParams.push(...vals);
-  };
-
-  const range = tightestRange([windowStartTs, aroundFrom, bucketFrom], [bucketTo, aroundTo !== null ? aroundTo + EPISODE_SPAN_MAX_MS : null]);
-  if (range.from !== null) pushAll('ts >= ?', range.from);
-  if (range.to !== null) pushAll('ts < ?', range.to);
-  const rangeClauses = clauses.length, rangeParams = params.length;          // (what follows does not speak of the range)
-  if (aroundTo !== null) pushAll('COALESCE(NULLIF(episode_start_ts, 0), ts - duration_ms) <= ?', aroundTo);
-  if (host && host !== 'all') pushAll('host = ?', host);
-  if (app && app !== 'all') pushAll('app = ?', app);
-  if (sig) pushAll('sig = ?', sig);
-  if (print) pushAll('print = ?', print);
-  if (chart) pushAll('chart = ?', chart);
-  if (hz === '60') {
-    pushAll('COALESCE(hz, 60) BETWEEN 50 AND 70');
-  } else if (hz === '120') {
-    pushAll('COALESCE(hz, 60) BETWEEN 110 AND 130');
-  } else if (hz === 'other') {
-    pushAll('COALESCE(hz, 60) > 0 AND NOT (COALESCE(hz, 60) BETWEEN 50 AND 70) AND NOT (COALESCE(hz, 60) BETWEEN 110 AND 130)');
-  } else if (hz) {
-    pushAll('COALESCE(hz, 60) = ?', Number(hz));
-  }
-  if (session) pushAll('session_id = ?', session);
-  if (onlySkips) pushAll('skips > 0');
-  if (onlyPops) pushAll('COALESCE(pops, 0) > 0');
-  if (onlyTierChanges) pushAll('COALESCE(tier_changes, 0) > 0');
-  if (onlyBlurry) pushAll("(fid_worst_grade IN ('soft', 'blurry') OR fid_grade IN ('soft', 'blurry'))");
-  if (onlyGhosting) pushAll('COALESCE(ghost_max, 0) >= 0.40');
-  if (onlyAnomalies) pushAll('(COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0)');
-  if (onlyIssues) pushAll("(skips > 0 OR COALESCE(pops, 0) > 0 OR COALESCE(tier_changes, 0) > 0 OR fid_worst_grade IN ('soft', 'blurry') OR COALESCE(ghost_max, 0) >= 0.40 OR COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0)");
-  if (action) {
-    pushAll(
-      `(primary_action = ? OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(actions_json) THEN actions_json ELSE '[]' END) WHERE value = ?))`,
-      action,
-      action
-    );
-  }
-  if (buildId) {
-    clauses.push('build_id = ?');
-    params.push(buildId);
-    noDeviceClauses.push('build_id = ?');
-    noDeviceParams.push(buildId);
-  }
-  if (device) {
-    clauses.push('device_id = ?');
-    params.push(device);
-    noBuildClauses.push('device_id = ?');
-    noBuildParams.push(device);
-  }
-
-  const compact = searchParams.get('compact') === '1' || searchParams.get('fields') === 'compact';
-  const rawComboLimit = searchParams.get('comboLimit');
-  const comboLimit = rawComboLimit !== null && rawComboLimit !== ''
-    ? clampInt(rawComboLimit, 1, 500, 40)
-    : 40;
-
-  return {
+  const parsedFields = {
     window: windowKey,
     windowStartTs,
     windowEndTs: now,
     device,
+    deviceMatch,
     host,
     app,
     sig,
@@ -674,6 +833,7 @@ export function parseQueryFilters(searchParams, options = {}) {
     chart,
     action,
     buildId,
+    metricVersion,
     hz,
     session,
     onlySkips,
@@ -689,23 +849,36 @@ export function parseQueryFilters(searchParams, options = {}) {
     aroundPadSec,
     aroundFrom,
     aroundTo,
+  };
+
+  const pred = buildEpisodePredicate(parsedFields, { alias: options.alias || '' });
+
+  const compact = searchParams.get('compact') === '1' || searchParams.get('fields') === 'compact';
+  const rawComboLimit = searchParams.get('comboLimit');
+  const comboLimit = rawComboLimit !== null && rawComboLimit !== ''
+    ? clampInt(rawComboLimit, 1, 500, 40)
+    : 40;
+
+  return {
+    ...parsedFields,
+    deviceMatchApplied: deviceMatch ? deviceMatch.toLowerCase() : '',
     sort: sortParam,
     sortSql,
     limit,
     offset,
     compact,
     comboLimit,
-    whereSql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '',
-    whereParams: params,
-    rangeFrom: range.from,
-    rangeTo: range.to,
-    restSql: clauses.slice(rangeClauses).join(' AND '),
-    restParams: params.slice(rangeParams),
-    noDeviceWhereSql: noDeviceClauses.length ? `WHERE ${noDeviceClauses.join(' AND ')}` : '',
-    noDeviceWhereParams: noDeviceParams,
-    noBuildWhereSql: noBuildClauses.length ? `WHERE ${noBuildClauses.join(' AND ')}` : '',
-    noBuildWhereParams: noBuildParams,
-    noDeviceOrBuildWhereSql: noDeviceOrBuildClauses.length ? `WHERE ${noDeviceOrBuildClauses.join(' AND ')}` : '',
-    noDeviceOrBuildWhereParams: noDeviceOrBuildParams,
+    whereSql: pred.whereSql,
+    whereParams: pred.whereParams,
+    rangeFrom: pred.rangeFrom,
+    rangeTo: pred.rangeTo,
+    restSql: pred.restSql,
+    restParams: pred.restParams,
+    noDeviceWhereSql: pred.noDeviceWhereSql,
+    noDeviceWhereParams: pred.noDeviceWhereParams,
+    noBuildWhereSql: pred.noBuildWhereSql,
+    noBuildWhereParams: pred.noBuildWhereParams,
+    noDeviceOrBuildWhereSql: pred.noDeviceOrBuildWhereSql,
+    noDeviceOrBuildWhereParams: pred.noDeviceOrBuildWhereParams,
   };
 }

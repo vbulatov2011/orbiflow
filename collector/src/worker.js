@@ -24,6 +24,13 @@ import {
   sanitizeStr,
 } from './stats.js';
 import {
+  buildEpisodePredicate,
+  parseMetricVersionFilter,
+} from './stats-episodes.js';
+import {
+  isAmbiguousAppValue,
+} from './stats-ingest.js';
+import {
   queryAgentTopEpisodesFromDb,
   queryLegacyByViewFromDb,
   querySummaryFromDb,
@@ -602,14 +609,33 @@ async function handleIngest(
     return jsonResponse({ ok: false, error: normalized.error }, normalized.status || 400);
   }
 
-  // Filter out empty 0-frame hidden/pagehide heartbeats and repetitive anomaly-only bursts
-  // from stale browser tabs (zero D1 reads/writes).
+  // Filter out empty 0-frame hidden/pagehide heartbeats, idempotent repeat sealed episodes,
+  // and repetitive anomaly-only bursts from stale browser tabs.
   const acceptedItems = [];
+  const seenSealIds = new Set();
   let deduplicated = 0;
   let droppedEmpty = 0;
   for (const item of normalized.items) {
     const ep = item.episode;
     const swipes = item.swipes || [];
+    if (ep.seal_id) {
+      if (seenSealIds.has(ep.seal_id)) {
+        deduplicated++;
+        continue;
+      }
+      let existsInDb = false;
+      try {
+        const hit = await db.prepare(
+          'SELECT id FROM episodes WHERE device_id = ? AND ts = ? AND diagnostics_json LIKE ? LIMIT 1'
+        ).bind(ep.device_id, ep.ts, `%"sealId":${JSON.stringify(ep.seal_id)}%`).first();
+        existsInDb = Boolean(hit && hit.id);
+      } catch { existsInDb = false; }
+      if (existsInDb) {
+        deduplicated++;
+        continue;
+      }
+      seenSealIds.add(ep.seal_id);
+    }
     if (
       (ep.reason === 'hidden' || ep.reason === 'pagehide')
       && ep.frames === 0
@@ -918,7 +944,11 @@ async function handleIngest(
 }
 
 async function handleSwipes(url, db, now) {
-  const filters = parseSwipeFilters(url.searchParams, { now, defaultWindow: '7d' });
+  const deviceMatch = sanitizeStr(url.searchParams.get('deviceMatch') || '', 80);
+  const filters = withSwipeDeviceMatch(
+    parseSwipeFilters(url.searchParams, { now, defaultWindow: '7d' }),
+    deviceMatch
+  );
   const includeCorpus = url.searchParams.get('includeCorpus') === '1' || url.searchParams.get('includeCorpus') === 'true';
   const maxTemplates = includeCorpus ? clampInt(url.searchParams.get('templates') ?? 12, 1, 32, 12) : 12;
   const maxCombos = includeCorpus ? clampInt(url.searchParams.get('combos') ?? 10, 1, 25, 10) : 15;
@@ -943,12 +973,16 @@ async function handleSwipes(url, db, now) {
 }
 
 async function handleSwipeCorpus(url, db, now) {
-  const filters = parseSwipeFilters(url.searchParams, {
-    now,
-    defaultWindow: '30d',
-    defaultLimit: 5000,
-    maxLimit: 5000,
-  });
+  const deviceMatch = sanitizeStr(url.searchParams.get('deviceMatch') || '', 80);
+  const filters = withSwipeDeviceMatch(
+    parseSwipeFilters(url.searchParams, {
+      now,
+      defaultWindow: '30d',
+      defaultLimit: 5000,
+      maxLimit: 5000,
+    }),
+    deviceMatch
+  );
   const maxTemplates = clampInt(url.searchParams.get('templates') ?? 12, 1, 32, 12);
   const maxCombos = clampInt(url.searchParams.get('combos') ?? 10, 1, 25, 10);
   const { corpus } = await querySwipesFromDb(db, filters, {
@@ -1011,10 +1045,18 @@ async function handleEpisodesList(url, db, now, isLegacyReports = false, resolve
   const selectCols = useCompact ? COMPACT_EPISODE_SELECT : '*';
   const listSql = `SELECT ${selectCols} FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`;
 
-  const [listRes, devRes, legacyRes] = await Promise.all([
+  const wantExcludedAmbigApp = !isLegacyReports && Boolean(filters.app && filters.app !== 'all' && !isAmbiguousAppValue(filters.app));
+  const ambigPred = wantExcludedAmbigApp
+    ? buildEpisodePredicate(filters, { alias: 'e', forceAmbiguousApp: true })
+    : null;
+
+  const [listRes, devRes, legacyRes, ambigRes] = await Promise.all([
     db.prepare(listSql).bind(...filters.whereParams, filters.limit, filters.offset).all(),
     db.prepare('SELECT * FROM devices').all(),
     isLegacyReports ? queryLegacyByViewFromDb(db, filters) : Promise.resolve(null),
+    ambigPred
+      ? db.prepare(`SELECT COUNT(*) AS cnt FROM episodes e ${ambigPred.whereSql}`).bind(...ambigPred.whereParams).first()
+      : Promise.resolve(null),
   ]);
 
   const deviceMap = buildDeviceMap(devRes?.results || []);
@@ -1047,6 +1089,15 @@ async function handleEpisodesList(url, db, now, isLegacyReports = false, resolve
       total,
       limit: filters.limit,
       offset: filters.offset,
+      ...(wantExcludedAmbigApp ? {
+        filtering: {
+          app: filters.app,
+          host: filters.host,
+          buildId: filters.buildId || null,
+          metricVersion: filters.metricVersion || null,
+          excludedAmbiguousApp: Number(ambigRes?.cnt || 0),
+        },
+      } : {}),
       episodes,
     });
   }
@@ -1108,9 +1159,16 @@ async function handleExport(url, db, now, resolveGeoMap = null) {
   });
 
   const listSql = `SELECT * FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`;
-  const [devRes, listRes] = await Promise.all([
+  const wantExcludedAmbigApp = Boolean(filters.app && filters.app !== 'all' && !isAmbiguousAppValue(filters.app));
+  const ambigPred = wantExcludedAmbigApp
+    ? buildEpisodePredicate(filters, { alias: 'e', forceAmbiguousApp: true })
+    : null;
+  const [devRes, listRes, ambigRes] = await Promise.all([
     db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all(),
     db.prepare(listSql).bind(...filters.whereParams, filters.limit, filters.offset).all(),
+    ambigPred
+      ? db.prepare(`SELECT COUNT(*) AS cnt FROM episodes e ${ambigPred.whereSql}`).bind(...ambigPred.whereParams).first()
+      : Promise.resolve(null),
   ]);
   const deviceRows = devRes?.results || [];
   const deviceMap = buildDeviceMap(deviceRows);
@@ -1164,6 +1222,7 @@ async function handleExport(url, db, now, resolveGeoMap = null) {
     filters: {
       window: filters.window,
       device: filters.device || null,
+      deviceMatch: filters.deviceMatch || null,
       host: filters.host,
       app: filters.app,
       sig: filters.sig || null,
@@ -1171,12 +1230,22 @@ async function handleExport(url, db, now, resolveGeoMap = null) {
       chart: filters.chart || null,
       action: filters.action || null,
       buildId: filters.buildId || null,
+      metricVersion: filters.metricVersion || null,
       hz: filters.hz || null,
       onlySkips: filters.onlySkips,
       bucketFrom: filters.bucketFrom,
       bucketTo: filters.bucketTo,
       session: filters.session || null,
     },
+    ...(wantExcludedAmbigApp ? {
+      filtering: {
+        app: filters.app,
+        host: filters.host,
+        buildId: filters.buildId || null,
+        metricVersion: filters.metricVersion || null,
+        excludedAmbiguousApp: Number(ambigRes?.cnt || 0),
+      },
+    } : {}),
     summary,
     episodes,
   });
@@ -1398,13 +1467,42 @@ async function handleDeleteEpisodes(url, db) {
 
 function canonicalSearch(url) {
   const pairs = [];
+  let explicitMetricVersion = '';
   for (const [k, v] of url.searchParams.entries()) {
     if (k === '_fresh' || k === '_live') continue;
-    pairs.push([k, v]);
+    if (k === 'metricVersion' || k === 'telemetryVersion') {
+      explicitMetricVersion = parseMetricVersionFilter(v) || sanitizeStr(v, 24).toLowerCase();
+      continue;
+    }
+    if (k === 'app' || k === 'host' || k === 'window' || k === 'dir' || k === 'ptr' || k === 'op' || k === 'target' || k === 'sort' || k === 'format') {
+      pairs.push([k, String(v).trim().toLowerCase()]);
+    } else if (k === 'deviceMatch') {
+      pairs.push([k, String(v).trim().toLowerCase()]);
+    } else {
+      pairs.push([k, v]);
+    }
+  }
+  if (explicitMetricVersion) {
+    pairs.push(['metricVersion', explicitMetricVersion]);
   }
   if (pairs.length === 0) return '';
   pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
   return '?' + pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+}
+
+function buildFilterCacheKey(prefix, url, defaultWindow = '7d') {
+  const sp = url.searchParams;
+  const rawWin = (sp.get('window') || '').trim().toLowerCase();
+  const rawDays = (sp.get('days') || '').trim();
+  const winPart = rawWin || (rawDays ? `days:${rawDays}` : (sp.has('around') ? 'all' : defaultWindow));
+  const appPart = sanitizeStr(sp.get('app') || 'all', 32).toLowerCase() || 'all';
+  const hostPart = sanitizeStr(sp.get('host') || 'all', 80).toLowerCase() || 'all';
+  const buildPart = sanitizeStr(sp.get('buildId') || '', 48);
+  const devPart = sanitizeStr(sp.get('device') || '', 128);
+  const dmPart = sanitizeStr(sp.get('deviceMatch') || '', 80).toLowerCase();
+  const mvPart = parseMetricVersionFilter(sp.get('metricVersion') ?? sp.get('telemetryVersion') ?? '') || 'all';
+  const normQs = canonicalSearch(url);
+  return `${prefix}|app=${appPart}|bld=${buildPart}|dev=${devPart}|dm=${dmPart}|host=${hostPart}|win=${winPart}|mv=${mvPart}|q=${normQs}`;
 }
 
 function unchangedSnapshotMaxAgeMs(url, fallbackMs) {
@@ -1717,7 +1815,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     const nowTs = typeof nowFn === 'function' ? nowFn() : Date.now();
     const prevHit = memCache.get(key);
     const cacheKey = (!isLive && allowEdgeCache && typeof caches !== 'undefined' && caches?.default)
-      ? new Request(url.toString(), { method: 'GET' })
+      ? new Request(`${url.origin}${url.pathname}${canonicalSearch(url)}`, { method: 'GET' })
       : null;
     const useD1Snap = effectiveTtlMs > 0 && isPersistableSnapshotKey(url, allowD1Snapshot);
 
@@ -2059,7 +2157,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            `v6:summary:${normQs}`,
+            buildFilterCacheKey('v7:summary', url, '7d'),
             () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t), resolveGeoMap),
             { minRecomputeMs: summaryMinRecomputeMs }
           ));
@@ -2071,7 +2169,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            `v6:${path}:${normQs}`,
+            buildFilterCacheKey(`v7:${path}`, url, path === '/reports' ? 'all' : '7d'),
             () => handleEpisodesList(url, db, now, path === '/reports', resolveGeoMap)
           ));
         }
@@ -2082,14 +2180,21 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            `swipes:${normQs}`,
+            buildFilterCacheKey('v7:swipes', url, '7d'),
             () => handleSwipes(url, db, now),
             { minRecomputeMs: summaryMinRecomputeMs }
           ));
         }
 
         if (isGetOrHead && path === '/api/swipes/corpus') {
-          return await finalize(await serveCachedGet(request, url, db, ctx, `corpus:${normQs}`, () => handleSwipeCorpus(url, db, now)));
+          return await finalize(await serveCachedGet(
+            request,
+            url,
+            db,
+            ctx,
+            buildFilterCacheKey('v7:corpus', url, '30d'),
+            () => handleSwipeCorpus(url, db, now)
+          ));
         }
 
         if (isGetOrHead && path.startsWith('/api/episodes/')) {
@@ -2099,7 +2204,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            `v6:ep:${idPart}:${normQs}`,
+            `v7:ep:${idPart}:${normQs}`,
             () => handleEpisodeById(idPart, url, db, now, resolveGeoMap),
             { allowD1Snapshot: false }
           ));
@@ -2116,7 +2221,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            `v6:agentj:${url.host}${normQs}`,
+            buildFilterCacheKey(`v7:agentj:${url.host}`, url, '7d'),
             () => handleAgentReport(url, db, now, false, agentHdrs, resolveGeoMap),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentTtlMs > 0 ? Math.min(agentTtlMs, 30000) : 0 }
           ));
@@ -2129,7 +2234,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            `v6:agentm:${url.host}${normQs}`,
+            buildFilterCacheKey(`v7:agentm:${url.host}`, url, '7d'),
             () => handleAgentReport(url, db, now, true, agentHdrs, resolveGeoMap),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentTtlMs > 0 ? Math.min(agentTtlMs, 30000) : 0 }
           ));
