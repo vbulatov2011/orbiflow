@@ -107,6 +107,7 @@ test('a place has its line, its column, the name it asks for and the line\'s wor
   assert.equal(RULES.device.test('isPhone isPhone'), true);
   assert.equal(placesOf('isPhone').device.length, 1);
   assert.deepEqual(placesOf(text), p);
+  RULES.device.lastIndex = 0;
 });
 
 test('the files that are read are src/*.js, and the plan is src/plan-*.js and src/device-profile.js', () => {
