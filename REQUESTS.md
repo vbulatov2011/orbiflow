@@ -5756,3 +5756,372 @@ The daily page uses the same minute, carries input across the day boundary and k
 The lab view selector now checks 59,999 and 60,000 ms separately. In the full suite a concurrent timing run exceeded the 10 ms swipe threshold. The 34 Worker tests passed again in isolation. The daily report will pick up the change on regeneration.
 
 **Waiting for his look** on Pixel 9 Pro XL in [∞∞f Jets](https://yaroslavvb.github.io/orbiflow/#k=iif&p=01a&c=2.4_0_1_m0&print=jets&marks=1&v=0_-2.982564843_0.039821605_1.9578193664&eye=-3.104_0.302_1_-3.09) and [During use](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&window=1h).
+
+## A moving globe, a desktop disc and a wallpaper
+
+**Class.** Check rigid spherical prints and the evolving ink separately. Include sparse and dense groups, reflected and chiral, across projections, Play, generator turns, direct drags, slow turns and ×16. Compare shuttered and closed poses with equal dye resolution. Check full and framed views of the flat and hyperbolic prints independently. Replayed the nearest episodes when present. Chromium and desktop WebKit at the named screen sizes do not establish physical device timing. No matched after-use rates available yet. The skip counts below are the original observations and the new measures are local.
+
+## Sat 12 Dec 2026, 17:32, spoken · n-1212-173208
+
+> Feedback for OrbiFlow on the Star 532. I just clicked the generator, and it was actually quite sluggish and,
+> showing significant skipping that was also reported in the telemetry. also, I think, another suggestion for
+> OrbiFlow, the generator symbols for the spherical ones, they should look like they're glued on the sphere, so they
+> should distort properly. Right now, I'm looking at the symbols and, they're, they don't look like they're painted.
+> They're basically, the orientation keeps facing the user, but they should respect the surface geometry.
+
+**Telemetry**, 17:28 to 17:36 (19 episodes):
+
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `*532` · clocks · globe, zoom 1, picture
+  1872x1728; 9 episodes, 61 skips, 1 pop, ghost 1.33; play-gen, drag, play
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `×` · clocks · globe, zoom 1, picture
+  1872x1728; 3 episodes, 0 skips, 0 pops, ghost 1.43; play, info, catalog
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `×` · clocks · peirce, zoom 1, picture
+  1872x1728; 5 episodes, 5 skips, 0 pops, ghost 1.45; view, drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22222222222222` · clocks · disc, zoom 1,
+  picture 1872x1728; 1 episode, 19 skips, 1 pop, ghost 0.9; play-gen
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `2222222` · clocks · disc, zoom 1, picture
+  1872x1728; 1 episode, 1 skip, 0 pops, ghost 0.43; drag
+- nearest to the note: episode 13416 on iPad · Chrome 159 · GPU, ended 17:32:11, `*532` · clocks · globe, 23 skips
+  and 1 pop in 295 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&v=-0.2385222_0.906087_-0.0706005_0.3422413&eye=0.911_-0.206_1_0.686
+  . Replay: `node tools/repro-episode.mjs 13416`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797125288000&bucketTo=1797125768000&compact=1&limit=200`
+
+**Discussion #35.** The symbols follow both tangent directions on the globe. They turn and shorten toward its limb even at rest. The replay did not include the generator tap, so a separate test tapped the order-two centre. The half turn kept marks exposed on 55 of 55 moving frames. The most expensive step now covers 48 moments in 14 lookups across two passes, down from 46 lookups. Median stepped time on two runs fell from 3.3/3.2 to 3.1/2.8 ms. There were 23 skips in 295 frames on the original device. The baseline local replay already had none in 417.
+
+**Waiting for his look** on iPad Chrome, [∗532 Clocks](https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&v=-0.2385222_0.906087_-0.0706005_0.3422413&eye=0.911_-0.206_1_0.686).
+
+## Sat 12 Dec 2026, 16:44, spoken · n-1212-164447
+
+> Feedback to OrbiFlow, I'm seeing skipping in my... Looking at this, looking at this super fast rotation.
+
+**Telemetry**, 16:40 to 16:48 (11 episodes):
+
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `532` · scrolls · globe, zoom 1, picture
+  1872x1728; 4 episodes, 54 skips, 0 pops; play, play-rate
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `2•` · scrolls · plane, zoom 1, picture
+  1872x1728; 1 episode, 2 skips, 2 pops; drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `442` · scrolls · plane, zoom 1, picture
+  1872x1728; 6 episodes, 40 skips, 2 pops; play, play-dir
+- nearest to the note: episode 13213 on iPad · Chrome 159 · GPU, ended 16:44:50, `532` · scrolls · globe, 21 skips
+  and 0 pops in 415 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=532&print=scrolls&v=-0.1816217_0.1725413_-0.0105662_0.9680555&eye=-0.443_0.316_1_0.468&rate=16
+  . Replay: `node tools/repro-episode.mjs 13213`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797122447000&bucketTo=1797122927000&compact=1&limit=200`
+
+**Discussion #39.** Clocks and Scrolls on the globe share the split long shutter. On 532 at ×16 the moving edge measure rose from 47.73% to 49.27% of the still control. The two passes cover 72 moments. Episode 13213 had 21 skips in 415 frames. The local baseline had none in 525.
+
+**Waiting for his look** on iPad Chrome, [532 Scrolls](https://yaroslavvb.github.io/orbiflow/#k=532&print=scrolls&v=-0.1816217_0.1725413_-0.0105662_0.9680555&eye=-0.443_0.316_1_0.468&rate=16).
+
+## Tue 8 Dec 2026, 13:47, spoken · n-1208-134704
+
+> feedback with John Nielsen. I'm looking at Scrolls view of [two|222|2.2.2.] When it's rotating, it's medium
+> quality, but this is such a simple thing. It should be optimized. The [two|222|2.2.2] scrolling should be
+> completely sharp.
+
+**Telemetry**, 13:43 to 13:51 (52 episodes):
+
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `222` · scrolls · globe, zoom 1; 5 episodes, 94 skips, 0 pops; play, surface-drag, surface-turn
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `oooo` · scrolls · disc, zoom 1; 4 episodes, 108 skips, 0 pops; surface-drag, play
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `*432` · scrolls · globe, zoom 1; 4 episodes, 65 skips, 0 pops, ghost 0.64, soft; print-menu, play, drag
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `*238` · scrolls · disc, zoom 1; 3 episodes, 65 skips, 0 pops; surface-turn, play
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `2*32` · scrolls · disc, zoom 1; 1 episode, 59 skips, 0 pops; play
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `*3•` · scrolls · plane, zoom 1; 1 episode, 5 skips, 0 pops; play
+- and 8 more views
+- nearest to the note: episode 5909 on iPad · Chrome 159 · GPU, ended 13:47:07, `222` · scrolls · globe, 36 skips
+  and 0 pops in 732 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=222&print=scrolls&marks=0&eye=0.24_0.368_1_-0.077&play=1 . Replay: `node
+  tools/repro-episode.mjs 5909`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1796766184000&bucketTo=1796766664000&compact=1&limit=200`
+
+**Discussion #40.** Short turns stay in a single pass. Moving detail at the iPad layout rose from 59.15% to 62.46% of the still control at six moments. The intentional shutter remains. Episode 5909 had 36 skips in 732 frames and the local baseline had none in 218.
+
+**Waiting for his look** on iPad Chrome, [222 Scrolls](https://yaroslavvb.github.io/orbiflow/#k=222&print=scrolls&marks=0&eye=0.24_0.368_1_-0.077&play=1).
+
+## Tue 8 Dec 2026, 13:49, spoken · n-1208-134935
+
+> Feedback from Sean Nielsen. The [Warner|voice memory|war] rendering also looks quite blurry, on my iPad for the
+> Star 432
+
+**Telemetry**, 13:45 to 13:53 (53 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `*432` · chain · globe, zoom 1; 20 episodes, 248 skips, 0 pops; surface-turn, play
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `*432` · scrolls · globe, zoom 1; 4 episodes, 65 skips, 0 pops, ghost 0.64, soft; print-menu, play, drag
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `ffff` · scrolls · disc, zoom 1; 7 episodes, 91 skips, 0 pops, ghost 0.9, soft; drag, surface-turn, slide,
+  surface-drag
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `*238` · scrolls · disc, zoom 1; 3 episodes, 65 skips, 0 pops; surface-turn, play
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `222` · scrolls · globe, zoom 1; 5 episodes, 94 skips, 0 pops; play, surface-drag, surface-turn
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `oooo` · scrolls · disc, zoom 1; 4 episodes, 108 skips, 0 pops; surface-drag, play
+- and 6 more views
+- nearest to the note: episode 5925 on iPad · Chrome 159 · GPU, ended 13:49:32, `*432` · chain · globe, 2 skips and
+  0 pops in 118 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*432&print=chain&marks=0&v=-0.2234252_0.811147_-0.1351615_0.5233098&eye=3.05_0.553_1_2.663&play=1
+  . Replay: `node tools/repro-episode.mjs 5925`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1796766335000&bucketTo=1796766815000&compact=1&limit=200`
+
+**Discussion #37.** For ordinary turns Voronoi now integrates the source directly at native resolution. It interleaves four subpixel positions and takes a sample at least every half backing pixel. RMS difference from averaging 24 sharp redraws was under 0.27 RGB levels in both recorded poses at both phone and tablet sizes.
+
+**Waiting for his look** on iPad Chrome, [∗432 Voronoi](https://yaroslavvb.github.io/orbiflow/#k=*432&print=chain&marks=0&v=-0.2234252_0.811147_-0.1351615_0.5233098&eye=3.05_0.553_1_2.663&play=1).
+
+## Tue 8 Dec 2026, 14:01, spoken · n-1208-140138
+
+> Feedback for [Finchel|Control|Funchil] Nielsen again, spinning star [four|432.|432. It's] This is a very simple
+> pattern. I should be able to spin it perfectly. Yeah.
+
+**Telemetry**, 13:57 to 14:05 (61 episodes):
+
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `*432` · chain · globe, zoom 1; 2 episodes, 7 skips, 0 pops, soft; play
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `2*2` · chain · globe, zoom 1; 1 episode, 12 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `2*2` · jets · globe, zoom 1, picture 1249x1161; 1 episode, 1 skip, 0 pops, blurry; play
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `222` · jets · globe, zoom 1, picture 1249x1161; 1 episode, 7 skips, 0 pops, blurry; print-menu
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `442` · chain · plane, zoom 1; 8 episodes, 70 skips, 0 pops, soft; drag, play
+- iPad · Chrome 159 · GPU, build `87e2f8f` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `222` · chain · globe, zoom 1; 1 episode, 2 skips, 0 pops; print-menu
+- and 22 more views
+- nearest to the note: episode 5987 on iPad · Chrome 159 · GPU, ended 14:01:42, `*432` · chain · globe, 2 skips and
+  0 pops in 1042 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*432&print=chain&marks=0&eye=-0.625_-0.567_1_0.727&play=1 . Replay: `node
+  tools/repro-episode.mjs 5987`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1796767058000&bucketTo=1796767538000&compact=1&limit=200`
+
+**Discussion #37.** Same change. Checked both paths, the marked globe, stereographic, Peirce, Lambert, projective disc, zoom 4 and ×16. Eleven focused units passed.
+
+**Waiting for his look** on iPad Chrome, [spinning ∗432](https://yaroslavvb.github.io/orbiflow/#k=*432&print=chain&marks=0&eye=-0.625_-0.567_1_0.727&play=1).
+
+## Tue 8 Dec 2026, 13:36, spoken · n-1208-133625
+
+> Nielsen on my M5. I'm looking at 3333, and it's rendering at low quality. And it's, off. Couldn't [be|have
+> been|only be] done at higher quality here
+
+**Telemetry**, 13:32 to 13:40 (29 episodes):
+
+- his words name the laptop, and it reported nothing in these minutes: the views below are other devices'
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `3333` · jets · disc, zoom 1, picture 1249x1161; 2 episodes, 6 skips, 0 pops, soft; play
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `3333` · scrolls · disc, zoom 1; 3 episodes, 20 skips, 0 pops, ghost 0.9, soft; drag
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `oof` · jets · disc, zoom 1, picture 1249x1161; 1 episode, 4 skips, 0 pops, soft; drag
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `25∞` · chain · disc, zoom 1; 3 episodes, 33 skips, 0 pops, ghost 0.9, soft; drag
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `oof` · chain · disc, zoom 1; 4 episodes, 41 skips, 0 pops, ghost 0.97, soft; drag
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `433` · chain · disc, zoom 1; 2 episodes, 27 skips, 0 pops; play
+- and 7 more views
+- nearest to the note: episode 5870 on iPad · Chrome 159 · GPU, ended 13:36:24, `3333` · jets · disc, 4 skips and 0
+  pops in 727 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&visc=1&v=1_1.9606927523_0.689067442_-0.918022661&eye=-0.445_-0.562_1_-0.037
+  . Replay: `node tools/repro-episode.mjs 5870`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1796765545000&bucketTo=1796766025000&compact=1&limit=200`
+
+**Discussion #38.** His words name the M5. The iPad episode is only a comparison. All 14 prints on the normal laptop profile were already sharp. In the wide frame a 512² Jets disc stayed soft. Full-tier non-touch desktop discs now start the existing fine simulation earlier. With 86 hyperbolic discs, the soft samples fell from 486 to 286 at rest and 425 to 290 on Play without a grade regression. Over a longer 3333 run, 300 of 300 soft samples became 17 at startup and 172 of 300 on Play became zero. The local 3333 Play p95 cost went from 3.0 to 4.3 ms. 127 focused units passed.
+
+**Waiting for his look** on M5, [3333 Jets in the wide frame](https://spacesheep.dev/@yaroslavvb/orbiflow#k=3333&print=jets).
+
+## Tue 8 Dec 2026, 13:30, spoken · n-1208-133056
+
+> And two to X and it's quite blurry right now. Surely that can be improved
+
+**Telemetry**, 13:26 to 13:34 (44 episodes):
+
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `22×` · jets · plane, zoom 1, picture 1249x1161; 5 episodes, 23 skips, 0 pops, ghost 1.2, blurry; drag
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `555` · jets · disc, zoom 1, picture 1249x1161; 1 episode, 10 skips, 0 pops, ghost 1.07; drag
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `∞∞` · jets · ring, zoom 1, picture 1249x1161; 2 episodes, 8 skips, 0 pops, ghost 0.9, blurry; drag
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `333` · jets · plane, zoom 1, picture 1249x1161; 1 episode, 3 skips, 0 pops, blurry; paint
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `22*` · jets · plane, zoom 1, picture 1249x1161; 6 episodes, 34 skips, 0 pops, blurry; paint, play
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `∞×` · jets · ring, zoom 1, picture 1249x1161; 1 episode, 11 skips, 0 pops, blurry; drag
+- and 15 more views
+- nearest to the note: episode 5840 on iPad · Chrome 159 · GPU, ended 13:30:53, `22×` · jets · plane, 2 skips and 0
+  pops in 508 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=jets&visc=1&v=6.0014537_15.8828505_0&dec=0 . Replay: `node
+  tools/repro-episode.mjs 5840`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1796765216000&bucketTo=1796765696000&compact=1&limit=200`
+
+**Discussion #41.** The current tablet path already held the full 1024² dye grid and 224² velocity grid during one-finger pans. Added a regression across all 17 wallpaper groups. 128 focused units passed. The 1,530 desktop WebKit samples included rest, pan and Play. Episode 5840 reopened at 0.964 px per texel with no pops. No further resolution change or removal of motion blur.
+
+**Waiting for his look** on iPad Chrome, [22× Jets](https://yaroslavvb.github.io/orbiflow/#k=22x&e=2&print=jets&visc=1&v=6.0014537_15.8828505_0&dec=0).
+
+## Tue 8 Dec 2026, 13:18, spoken · n-1208-131814
+
+> [In|Read|Hey, back] the [back|bag|∅] for [Finchel Nielsen.|Finn|Fenshell Nielsen.] I'm scrolling to start
+> [two|to|∅] on my, on my iPad right now, and the scrolling, the quality drops quite significantly when scrolling.
+> Can this be improved? It's just a sphere, so can't you just pre-compute the coordinates on a sphere and just shift
+> it rather than, like, re-rendering?
+
+**Telemetry**, 13:14 to 13:22 (29 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `2*2` · jets · globe, zoom 1, picture 1249x1161; 14 episodes, 124 skips, 0 pops, ghost 0.97, blurry; paint, drag
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `3333` · jets · disc, zoom 1, picture 1249x1161; 3 episodes, 17 skips, 0 pops, ghost 1.2; drag
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `*225` · jets · globe, zoom 0.89 to 2.47, picture 1249x1161; 9 episodes, 732 skips, 2 pops, ghost 1.27, blurry;
+  drag, zoom
+- iPad · Chrome 159 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub Pages:
+  `*225` · chain · globe, zoom 0.89; 2 episodes, 120 skips, 0 pops, ghost 1.02; drag, play
+- macOS 10.15 · Safari 27.0 · GPU, build `e2003cd` (the Fenchel–Nielsen page, or a build made elsewhere), on GitHub
+  Pages: `o33` · scrolls · disc, zoom 1; 1 episode, 0 skips, 0 pops; surface-turn
+- nearest to the note: episode 5767 on iPad · Chrome 159 · GPU, ended 13:18:12, `2*2` · jets · globe, 8 skips and 0
+  pops in 410 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=2*2&print=jets&v=0.4269592_-0.4733074_0.6760642_0.3696258 . Replay: `node
+  tools/repro-episode.mjs 5767`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1796764454000&bucketTo=1796764934000&compact=1&limit=200`
+
+**Discussion #42.** Short rotations sample the evolving dye cube directly with a precomputed rotation step. Five reads on the native globe replace a five-read intermediate and another six reads. Long turns draw the visible cap plus the required margin. 2∗2 detail relative to the still control changed from 66.27% to 67.26% in Chromium and 79.52% to 78.57% in desktop WebKit. Matched WebKit drags also lost 0.15 to 1.20 percentage points. Less work is established, a consistent sharpness gain is not.
+
+**Waiting for his look** on iPad Chrome, [2∗2 Jets](https://yaroslavvb.github.io/orbiflow/#k=2*2&print=jets&v=0.4269592_-0.4733074_0.6760642_0.3696258).
+
+## Sat 12 Dec 2026, 17:11, spoken · n-1212-171156
+
+> Feedback for Orbi Flow. Looking at the star 532 on my iPad Chrome, and it's looking quite jittery, and it's
+> actually reflecting in the [skips|scripts.|slips.]
+
+**Telemetry**, 17:07 to 17:15 (44 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `*532` · jets · globe, zoom 1, picture
+  1872x1728; 36 episodes, 540 skips, 2 pops; print-menu, ambient, drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `*532` · chain · globe, zoom 1, picture
+  1872x1728; 7 episodes, 135 skips, 16 pops; play, play-rate, drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; ambient (nobody at it)
+- nearest to the note: episode 13322 on iPad · Chrome 159 · GPU, ended 17:11:47, `*532` · jets · globe, 21 skips and
+  1 pop in 720 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*532&print=jets&v=0.6012411_-0.6331665_-0.1347401_0.4684597&eye=-0.443_0.316_1_0.468
+  . Replay: `node tools/repro-episode.mjs 13322`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797124076000&bucketTo=1797124556000&compact=1&limit=200`
+
+**Discussion #43.** The same change on ∗532 increased ordinary Play detail from 54.33% to 58.15% in Chromium and 52.65% to 56.66% in WebKit. At ×16 the 90 moments remain and about one fifth of the intermediate pass is culled. Chromium detail at that speed went from 65.01% to 64.07%. 87 focused units and eight WebKit Play checks passed. The physical iPad skips are unconfirmed.
+
+**Waiting for his look** on iPad Chrome, [∗532 Jets](https://yaroslavvb.github.io/orbiflow/#k=*532&print=jets&v=0.6012411_-0.6331665_-0.1347401_0.4684597&eye=-0.443_0.316_1_0.468).
+
+## Sat 12 Dec 2026, 17:20, spoken · n-1212-172003
+
+> Okay, [I'm|the microphone already flow. I'm|∅] back [for|∅|4 Orbi] Flow. Yeah, on my iPad looking at [two|22|2.2]
+> with ripples, and I'm getting like 58 frames per second. Something broke, something made things less efficient
+
+**Telemetry**, 17:16 to 17:24 (35 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · waves · globe, zoom 1, picture
+  1872x1728 and 1544x1425; 7 episodes, 18 skips, 0 pops, ghost 1; zip, surface-turn, unfold-step, unfold, drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · pebbles · globe, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · drops · globe, zoom 1, picture
+  1872x1728; 2 episodes, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · scrolls · globe, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; print-menu
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `22` · chain · globe, zoom 1, picture
+  1872x1728; 1 episode, 1 skip, 1 pop; print-menu
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `*532` · chain · globe, zoom 1, picture
+  1872x1728; 8 episodes, 8 skips, 1 pop; play, play-rate
+- and 5 more views
+- nearest to the note: episode 13370 on iPad · Chrome 159 · GPU, ended 17:20:08, `22` · waves · globe, 8 skips and 0
+  pops in 733 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=22&print=waves&marks=0&v=-0.7446981_0.1415346_-0.0586383_0.6495801 .
+  Replay: `node tools/repro-episode.mjs 13370`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797124563000&bucketTo=1797125043000&compact=1&limit=200`
+
+**Discussion #44.** Ripples rejects fully hidden rings before shading. At the recorded speed a direct eight-moment path replaces 30 effective moments in two passes. The inverse brightness curve keeps the water dark across the change. Local fenced medians over 180 frames per pair on 22 were 1.3/1.8 ms before and 1.1/1.3 ms after. Checked 19 units, six groups and five charts at four speeds.
+
+**Waiting for his look** on iPad Chrome, [22 Ripples](https://yaroslavvb.github.io/orbiflow/#k=22&print=waves&marks=0&v=-0.7446981_0.1415346_-0.0586383_0.6495801).
+
+## Sat 12 Dec 2026, 17:24, spoken · n-1212-172416
+
+> Feedback for Orbiflow. I'm scrolling the [five|FIFA 32|532] on my iPad right now, and it's visibly jittery, so
+> things have regressed.
+
+**Telemetry**, 17:20 to 17:28 (37 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `532` · waves · globe, zoom 1, picture
+  1544x1425 and 1235x1140; 14 episodes, 59 skips, 0 pops, ghost 0.9; ambient, play, drag, unfold, zip
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `5•` · waves · plane, zoom 1, picture
+  1872x1728; 2 episodes, 1 skip, 1 pop, ghost 0.9; info, unfold-scrub
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `*432` · waves · globe, zoom 1, picture
+  1544x1425; 1 episode, 16 skips, 0 pops; drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `3` · waves · disc, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops, ghost 0.91; surface-turn
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `×` · waves · globe, zoom 1, picture
+  1544x1425 and 1872x1728; 5 episodes, 8 skips, 0 pops, ghost 1.02; print-menu, zip, surface-turn, drag
+- iPad · Chrome 159 · GPU, build `18d7f19` (Orbiflow), on GitHub Pages: `×` · chain · globe, zoom 1, picture
+  1872x1728; 1 episode, 0 skips, 0 pops; print-menu
+- and 6 more views
+- nearest to the note: episode 13385 on iPad · Chrome 159 · GPU, ended 17:24:13, `532` · waves · globe, 2 skips and
+  0 pops in 116 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=532&print=waves&marks=0&eye=-0.536_-0.163_1_1.069 . Replay: `node
+  tools/repro-episode.mjs 13385`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797124816000&bucketTo=1797125296000&compact=1&limit=200`
+
+**Discussion #44.** On 532, 27 of 62 rings could be skipped in the test. The same local medians changed from 2.0/1.6 to 1.4/1.0 ms. Physical iPad frame rate remains to be checked.
+
+**Waiting for his look** on iPad Chrome, [532 Ripples](https://yaroslavvb.github.io/orbiflow/#k=532&print=waves&marks=0&eye=-0.536_-0.163_1_1.069).
+
+## Subgroup and colouring picker
+
+**Class.** The selected surface supplies the group. Search transitive actions on up to eight colours, with the first colour's stabilizer as subgroup. Check cyclic, Klein four, dihedral, lattice and icosahedral examples. Changing the labels of the other cosets must survive reopening the view.
+
+## Wed 9 Dec 2026, 17:18, spoken · n-1209-171806
+
+> Feedback for [Fenchel|Fenshaw-Nilsson:|Fenshaw] Nielsen. I think for coloring, maybe I can do a subgroup selector
+> where I select a group, and then I select a subgroup, and then I can select one of the, subgroup colorings
+
+**Telemetry:** no episode within 4 minutes of the note. The page was not open on a device that reports, or he spoke
+away from it.
+(`https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1796865246000&bucketTo=1796865726000&compact=1&limit=200`)
+
+**Discussion #36.** In Time + Color, choose Color, find the subgroups, select one and choose its colouring. A bounded search says Partial list and offers up to 16 per index. This uses the existing Jets and Clocks colouring paths, with their own copy limits. Colouring other prints still depends on his choice. 119 unit checks and nine selections with address restore per browser in Chromium and WebKit.
+
+**Waiting for his look** on the device of his choice (none recorded), [five cosets on 532 Clocks](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&tc=p5.24310.01423).
+
+**Principles checked for this group.**
+
+- 0. Swept the above classes across surfaces, charts, motions and screen sizes.
+- 1. All 17 wallpaper and 86 hyperbolic disc views were included in their respective checks.
+- 2. Tapped the generator and tested direct globe drags as well as Play.
+- 3. Compared to closed poses, validated midpoint rotations and retained the full exposure.
+- 4. Checked the limb and projection of marks at the device pixel ratios in the profiles.
+- 5. Reopened the subgroup and colouring from the address.
+- 6. Selected a subgroup and changed a colouring through the controls in both browsers.
+- 7. Preserved the selected surface and tested restored assignments.
+- 8. Counted samples, hidden rings and passes and measured the local costs, including the desktop increase.
+- 9. Inspected the picker on narrow and framed layouts and checked overflow.
+- 10. Compared the moving edge measure to a matched still, including regressions.
+- 11. The original addresses and reported devices are above. Waiting for his look.
