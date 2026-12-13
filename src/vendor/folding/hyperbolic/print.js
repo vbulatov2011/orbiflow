@@ -17,7 +17,6 @@
 //   printDiscs(O, box, pad, marks)  the round discs [x, y, r, …] of every copy that comes near the square `box`
 //                                   (marks: other commas than the orbifold's own, for the tool that grows them)
 //   bakePrint(O, D, { size })       -> setStyle's print: { mode: 3, A, I, O, tex: { size, data, range }, box }
-//   printSd(O, q)                   the signed distance at the paper point q = [x, y] (exact, slow: for tests)
 
 import { fromDisc, toDisc, apply, mul, boost, rotation, onSheet, fromKlein } from './h2.js';
 
@@ -231,39 +230,4 @@ export function bakePrint(O, D, opts = {}) {
     mode: 3, A: new Float32Array([side, 0, 0, side]), I: new Float32Array([1 / side, 0, 0, 1 / side]), O: new Float32Array([box[0], box[1], range]),
     tex: { size, data, range }, box, discs: nd,
   };
-}
-
-/** The signed distance to the print at the paper point q = [x, y] (Poincaré coordinates, the orbifold's frame). */
-export function printSd(O, q) {
-  const eps = 1e-3, discs = printDiscs(O, [q[0] - eps, q[1] - eps, 2 * eps], 0.25 * (1 - q[0] * q[0] - q[1] * q[1]));
-  let sd = Infinity;
-  for (let k = 0; k < discs.length; k += 3) sd = Math.min(sd, Math.hypot(q[0] - discs[k], q[1] - discs[k + 1]) - discs[k + 2]);
-  return sd;
-}
-
-/** The dark share of the print: the part of a tile its commas cover (a grid of the Klein picture, weighed by area). */
-export function darkShare(O, D, n = 140, marks = null) {
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const p of D.poly) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
-  const pts = [];
-  let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const kx = x0 + ((i + 0.5) / n) * (x1 - x0), ky = y0 + ((j + 0.5) / n) * (y1 - y0);
-    if (kx * kx + ky * ky >= 1) continue;
-    const p = fromKlein(kx, ky);
-    if (!D.contains(p)) continue;
-    const d = toDisc(p), wgt = p[2] ** 3;                    // the Klein picture's area element is w³ dkx dky
-    pts.push(d[0], d[1], wgt);
-    bx0 = Math.min(bx0, d[0]); bx1 = Math.max(bx1, d[0]); by0 = Math.min(by0, d[1]); by1 = Math.max(by1, d[1]);
-  }
-  const side = Math.max(bx1 - bx0, by1 - by0) + 1e-6, discs = printDiscs(O, [bx0, by0, side], 0, marks);
-  let dark = 0, all = 0;
-  for (let k = 0; k < pts.length; k += 3) {
-    all += pts[k + 2];
-    for (let a = 0; a < discs.length; a += 3) {
-      const dx = pts[k] - discs[a], dy = pts[k + 1] - discs[a + 1];
-      if (dx * dx + dy * dy < discs[a + 2] * discs[a + 2]) { dark += pts[k + 2]; break; }
-    }
-  }
-  return all > 0 ? dark / all : 0;
 }
