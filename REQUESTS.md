@@ -8163,3 +8163,43 @@ it up on ×, the viscosity, and Play's pace. `test/wheel-slide.test.js`.
 **Waiting for his look** in Safari on the laptop, at
 [his ∗532, part way unfolded](https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&marks=0&v=-0.1312169_-0.8225896_0.5106232_0.2130552&z=0.92&eye=-2.074_0.947_1_-1.988&tab=surface&unf=0.861):
 two fingers left and right over the slider, with no press first.
+
+## Sat 12 Dec 2026, about 16:55, typed in a session and run overnight: an audit of the code for speed and for what can go, in a report linked from the Hub
+
+> Do an in-depth investigation of potential performance fixes that can be applied to improve the code as well as the potential refactoring/dead-code/unnecessary things to be optimized to make code more maintainable. Collect this finding in the report and link it from the orbiflow hub.
+
+**The class.** Not one view: every part of the code (the fluid's engine and its charts, the globe and 3D, the disc
+with its tiler and its 2D painting, the Clocks, Ripples, chain and weave, the loop and the pacing, the meters, the
+shell with its controls and stylesheet, Unfold and Zip, the vendored libraries, the pattern and the Euclidean
+chart, Time + Color and the model, the load and the bundle), the tools and the tests, and the page as built, print
+by print and chart by chart.
+
+**Written.** The report [What to make faster, and what to take
+out](https://yaroslavvb.github.io/orbiflow/reports/faster-and-leaner/) (`docs/reports/faster-and-leaner/`):
+387 findings that stood a second reader whose task was to refute them, of 400, each with its place in the
+code, its fix, the trace or test that would show its gain and the principles it touches; the thirteen fixes to
+make first; the page's load, frames and script measured in a browser; what Saturday's performance commits left;
+what was refuted. It was read at `8e1ba27`, the source of `main` at `9cdee77`; other sessions pushed 103 commits
+that night, so every finding whose code had changed was read again at `main` `7a829dd` (Sun 01:11), and each says
+what is left there. Linked from the README and from the Orbiflow Hub.
+
+**Found, the largest.** Saturday's performance commits left faults on the screen: the Ripples' and the globe
+Clocks' shutters change the dark ground's brightness when motion starts and stops (`b42b3a3`; mended since for
+the Ripples on the orthographic globe only), and on the iPad the half-plane's fine dye layer restarts each time
+he stops at deep zoom (`1fa8ad8`). On WebKit the quality the controllers take away in a fast gesture does not
+come back (`gpuHot` needs a GPU timer the iPad lacks; the governor's recovery at rest never fires). The ruler of
+cost, `tools/perf/stepped-cost.mjs`, sees about 12% of a frame's script. At load, three of four WebGL contexts
+and 31 programs serve views not on screen; in Chrome on the iPad every fresh visit to GitHub Pages loads the page
+twice. Time + Color's ÷12 on `ooo` freezes the page in a search a closed form replaces.
+
+**Not changed.** No code of the page. Each fix is its own change, measured with the trace or test it names, the
+ruler first (the report's fix 2).
+
+**Not tried.** His devices, and WebKit: every number is headless Chromium on the mini, loaded by other sessions'
+checks (load average 70 to 330), so times are inflated and counts, bytes and pixel areas are what to trust. The
+Pixel 10's GPU time was not measured. The telemetry collector's source (`collector/`) was not read.
+
+**His to decide.** (1) Whether the 120 Hz reload at boot should stop on the iPad now that the page holds 60 Hz
+(fix 6; `npm run test:120hz`, check 12, expects it). (2) How the cusp's neck should look once its coupling table
+covers the band its passes read (section 6 of the report). (3) Whether the page may ship its script as a second,
+cached file, which the build forbids: about 70 ms of compile at every visit (section 4).
