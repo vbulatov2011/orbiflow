@@ -374,7 +374,7 @@ test('the page is wired for the print: its entry in the list, its canvas under t
   assert.ok(takesTc('clocks') && page.includes('tcSetLiveTest(() => takesTc(print.kind));'), 'an assignment is live for it');
   assert.ok(page.includes('if (d && d.tc && d.tc.base === base && d.tc.uid === uid) return { tc: d.tc };'), 'where the Jets\' fluid holds this assignment, the Clocks count the copies by it');
   assert.ok(loop.includes('const fluidOn = (fluidy() && fluid.hasDomain()) || scrollLayout;'), 'Clocks and Scrolls leave only marks to the pane');
-  assert.ok(ui.includes("printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);"), 'the key Time + Color is in the bar for it');
+  assert.ok(ui.includes("if ((!!m && m.kind === 'B') || !takesTc(kind)) printTcEl.dataset.away = '1'; else delete printTcEl.dataset.away;"), 'the key Time + Color is in the bar for it');
   assert.ok(api.includes('clocks: (t) => {'), 'orbiflow.clocks');
 });
 

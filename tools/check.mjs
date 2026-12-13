@@ -2337,7 +2337,7 @@ section('Scrolls use the Clocks layout and stay full (Sat 12 Dec, 16:33)', async
     const assignment = () => p.evaluate(() => {
       const f = window.orbiflow, c = f.clocks(), s = f.state();
       return { print: s.print, active: f.tc().text, link: new URLSearchParams(s.address).get('tc'),
-        key: !document.getElementById('print-tc').hidden, still: c.still, count: c.classes.length,
+        key: document.getElementById('print-tc').dataset.away !== '1', still: c.still, count: c.classes.length,
         phases: [...new Set(c.classes.map(k => k.phase))], inks: new Set(c.classes.map(k => k.colour)).size };
     });
     const before = await assignment();
@@ -3870,8 +3870,8 @@ section('the picture first: widths, desktop', async () => {
     const got = [];
     for (const w of [448, 430, 412, 393, 390, 375, 360, 320]) {
       ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
-      // (the key of Time + Color, beside the print's where the print takes an assignment, is left out of the order here and
-      // in the sections below: the section of his note of Sat 12 Dec 2026, 21:31, has it)
+      // (the key of Time + Color, before the ⓘ where the print takes an assignment, is left out of the order here and in the
+      // sections below: the section of his notes of Sat 12 Dec 2026, 21:31, and Sun 13 Dec, 08:20, has it)
       // (the bar of the pattern: the print, the views' key (since Mon 7 Dec 2026) and the ⓘ; the bar of the Surface:
       // the scissors, pressed here, and the ⓘ; and the bar of the pattern again with the cutting on: the print, the
       // views' key, the scissors and the ⓘ. The marks' key stood after the print from Fri 4 Dec to Wed 9 Dec 2026:
@@ -19787,7 +19787,7 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
       print: s.print, address: s.address, text: t.text, index: t.index, problem: t.info.problem, jets: j ? j.jets.length : 0, hues, card: t.card, over: t.over, ink,
       open: !!menu && !menu.hidden, menu: box(menu), scrolls: !!menu && menu.scrollHeight > menu.clientHeight + 1,
       rows: [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => ({ k: b.dataset.print, ...box(b) })),
-      key: box(document.getElementById('print-tc')), pick: box(document.getElementById('print-pick')), name: document.getElementById('print-tc').getAttribute('aria-label') || '',
+      key: box(document.getElementById('print-tc')), pick: box(document.getElementById('print-pick')), views: box(document.getElementById('views-key')), info: box(document.getElementById('info-btn')), name: document.getElementById('print-tc').getAttribute('aria-label') || '',
       line: box(document.getElementById('print-visc')), pop: box(pop), role: pop ? pop.getAttribute('role') : '', label: pop ? pop.getAttribute('aria-label') : '',
       tabs: [...document.querySelectorAll('#tc-pop [role="tab"]')].map((b) => ({ t: b.textContent.trim(), on: b.getAttribute('aria-selected') === 'true', ...box(b) })),
       chips: [...document.querySelectorAll('#tc-pop .tc-gen .tc-chip')].map((b) => ({ ...box(b), off: b.disabled })),
@@ -19805,9 +19805,9 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
   await press(D, '#print-pick', 3);
   const a = await look(D);
   ok(a.open && a.rows.length === 8 && a.line.seen && a.line.y >= a.rows[7].b - 0.5 && a.line.b <= a.menu.b + 0.5 && !a.scrolls
-      && a.key.seen && a.name === 'Time + Color' && Math.abs(a.key.y - a.pick.y) < 0.6 && a.key.r <= a.pick.x + 0.5 && a.pick.x - a.key.r < 12,
-    'on a desk (1280 by 800) a key named Time + Color stands in the bar under the Jets, at the left of the key of the list of prints and next to it; the list has its eight prints and the Viscosity line under them, and does not scroll',
-    `("${a.name}"; the key from ${R(a.key.x)} to ${R(a.key.r)} px, the list's own from ${R(a.pick.x)}; the last print to ${R(a.rows[7].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)})`);
+      && a.key.seen && a.name === 'Time + Color' && Math.abs(a.key.y - a.pick.y) < 0.6 && a.pick.r <= a.views.x + 0.5 && a.views.r <= a.key.x + 0.5 && a.key.x - a.views.r < 12 && a.key.r <= a.info.x + 0.5 && a.info.x - a.key.r < 12,
+    'on a desk (1280 by 800) a key named Time + Color stands in the bar under the Jets, between the views\' key and the ⓘ; the list has its eight prints and the Viscosity line under them, and does not scroll',
+    `("${a.name}"; the list's key from ${R(a.pick.x)} px, the views' from ${R(a.views.x)}, this one from ${R(a.key.x)} to ${R(a.key.r)}, the ⓘ from ${R(a.info.x)}; the last print to ${R(a.rows[7].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)})`);
   await press(D, '#print-tc', 6);
   const b = await look(D);
   const gensOf = (L) => (L.card.gens || []).map((g) => g.name + ':' + g.what).join(' ');
@@ -20008,7 +20008,7 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
     const p2 = await look(P);
     await P.tap('.tc-gen[data-gen="1"] .tc-name'); await waitFrames(P, 6);
     const p3 = await look(P);
-    ok(!p0.open && p0.key.seen && p0.key.h >= 37.5 && p0.key.w >= 37.5 && Math.abs(p0.key.h - p0.pick.h) < 0.6 && p0.key.r <= p0.pick.x + 0.5 && p0.key.x >= 0
+    ok(!p0.open && p0.key.seen && p0.key.h >= 37.5 && p0.key.w >= 37.5 && Math.abs(p0.key.h - p0.pick.h) < 0.6 && p0.key.x >= p0.pick.r - 0.5 && p0.key.r <= p1.vw + 0.5
         && p1.card.open && p1.pop.x >= 0 && p1.pop.r <= p1.vw + 0.5 && p1.pop.b <= p1.vh + 0.5 && p1.pop.y >= p1.stage.y + 0.5 * p1.stage.h && p1.tabs.every((t) => t.h >= 39.5) && p1.chips.every((x) => x.h >= 39.5)
         && p2.text === 'c2.1.0.1' && p2.index === 2 && p2.card.pinned === 1 && p2.over.on && p2.ink > 10 && p3.card.pinned === -1 && !p3.over.on,
       'on a phone (390 by 844) the key is in the bar, as large as its other keys (38 px); the card is a sheet at the foot of the screen, under the upper half of the picture, its tabs and offsets 40 px high or more; a finger on +1 colours the picture; a finger on a generator\'s name draws it and keeps it drawn, and a second one puts it away',
@@ -22416,7 +22416,7 @@ section('his ask of Mon 7 Dec 2026, 20:54: "take another pass over the app and a
     const bar = (pg) => pg.evaluate(() => {
       const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, w: b.width }; };
       const el = document.querySelector('.win-bar'), cs = getComputedStyle(el);
-      const keys = [...el.querySelectorAll('.btn-icon')].filter((b) => getComputedStyle(b).display !== 'none');
+      const keys = [...el.querySelectorAll('.btn-icon')].filter((b) => { const s = getComputedStyle(b); return s.display !== 'none' && s.visibility !== 'hidden'; });
       const box = r(el.querySelector('.tabs'));
       return { bar: r(el), pad: parseFloat(cs.paddingRight) || 0, tabs: box, tab: [...el.querySelectorAll('.tab')].map((t) => r(t).w), tabIn: [...el.querySelectorAll('.tab')].every((t) => r(t).l >= box.l - 0.6 && r(t).r <= box.r + 0.6), keys: keys.map((b) => ({ id: b.id, ...r(b) })), over: el.scrollWidth - el.clientWidth, side: getComputedStyle(document.querySelector('main.app')).display === 'grid' || getComputedStyle(document.getElementById('slot-main')).position === 'fixed', dec: window.orbiflow.state().dec };
     });
@@ -22424,10 +22424,11 @@ section('his ask of Mon 7 Dec 2026, 20:54: "take another pass over the app and a
     const says = (g) => `the bar ${told(g.bar.w)} px, the tabs ${told(g.tabs.w)}, ${g.keys.length} keys of ${g.keys.map((k) => told(k.w)).join(', ')} px, the last ends ${told(g.bar.r - (g.keys.length ? g.keys[g.keys.length - 1].r : 0))} px before the bar does`;
     // (Wed 9 Dec 2026: the marks' key is gone, the letter G shows and hides them. The bar held four keys with the
     //  scissors on and three with them off, and four had room in the column's 300 px, where five were 34 px short. Sat
-    //  12 Dec 2026, 21:31: "another button ... to the left of the layer": Time + Color has a key of its own under the
-    //  Jets, the Clocks and the Scrolls, and there are five again. The tabs and the five give way together, and the tabs
-    //  are as wide beside three keys as beside five, so that they stay where they are from pane to pane and from print to
-    //  print.)
+    //  12 Dec 2026, 21:31: "another button ...": Time + Color has a key of its own under the Jets, the Clocks and the
+    //  Scrolls, and there are five again. The tabs and the five give way together, and the tabs are as wide beside three
+    //  keys as beside five, so that they stay where they are from pane to pane and from print to print. Sun 13 Dec, 08:20:
+    //  it stands before the ⓘ, with the list's key and the views' at its left, and under the other prints its place is
+    //  kept: the keys stay where they are too.)
     const tabsAs = (g, q) => Math.abs(g.tabs.w - q.tabs.w) < 0.6 && Math.abs(g.tabs.l - q.tabs.l) < 0.6 && g.tab.every((t) => t >= 34 - 0.6);
     const own = (g) => g.keys.every((k) => Math.abs(k.w - 38) < 0.6);
     for (const [w, h] of [[880, 448], [667, 375]]) {
@@ -22444,11 +22445,12 @@ section('his ask of Mon 7 Dec 2026, 20:54: "take another pass over the app and a
       await page.evaluate(() => window.orbiflow.setDecompose(false)); await rest(page);
       const off = await bar(page);
       ok(off.side && !off.dec && off.keys.length === 4 && fits(off) && off.tabIn && own(off) && tabsAs(off, on), `${w} by ${h}, the scissors off: the four keys are at their own size (38 px), and the tabs where they were and as wide`, `(${says(off)})`);
-      // (a print that takes no Time + Color has a key less, and the tabs stand still)
+      // (a print that takes no Time + Color has a key less, and the tabs and the other keys stand still)
       await page.evaluate(() => window.orbiflow.setPrint('chain')); await rest(page);
       await page.evaluate(() => window.orbiflow.setDecompose(true)); await rest(page);
       const bare = await bar(page);
-      ok(bare.side && bare.dec && bare.keys.length === 4 && fits(bare) && bare.tabIn && own(bare) && tabsAs(bare, on), `${w} by ${h}, under the Chains, which have no Time + Color, the scissors on: four keys at their own size, the ⓘ too, and the tabs where they were and as wide`, `(${says(bare)})`);
+      const asUnderJets = bare.keys.every((k) => { const q = on.keys.find((x) => x.id === k.id); return !!q && Math.abs(k.l - q.l) < 0.6 && Math.abs(k.w - q.w) < 0.6; });
+      ok(bare.side && bare.dec && bare.keys.length === 4 && fits(bare) && bare.tabIn && asUnderJets && tabsAs(bare, on), `${w} by ${h}, under the Chains, which have no Time + Color, the scissors on: the other four keys, the ⓘ too, stand where they stand under the Jets and as wide, and so do the tabs`, `(${says(bare)})`);
       await ctx.close();
     }
     {
@@ -24270,31 +24272,34 @@ const stillsApart = (page, a, b) => page.evaluate(([a, b]) => {
   return n / (A.length / 4);
 }, [a, b]);
 
-section('his note of Sat 12 Dec 2026, 21:31 ("it should show up, as another button. maybe show up to the left of the layer and use a single icon"): the key of Time + Color stands in the bar, at the left of the key of the prints, under every print that takes an assignment and under no other, at each of his screens; its card lies over none of the bar\'s keys where the window is wide, and the key shuts it again', async () => {
+section('his notes of Sat 12 Dec 2026, 21:31 ("it should show up, as another button ... and use a single icon"), and of Sun 13 Dec, 08:20 ("the green dot is unnecessary. It attracts too much attention ... It should be the icon before last. So I\'ll have layers, views, colors, and then information"): the key of Time + Color stands in the bar before the ⓘ, under every print that takes an assignment and under no other, at each of his screens; nothing on it says that one is on; under the other prints the keys beside it keep their places; its card lies over none of the bar\'s keys where the window is wide, and the key shuts it again', async () => {
   const err0 = errors.length, { takesTc } = await import(path.join(here, '..', 'src', 'motifs.js'));
   const look = (pg) => pg.evaluate(() => {
     const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
     const up = (e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
     const top = (e) => { const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === e || e.contains(h)); };
-    const k = document.getElementById('print-tc'), p = document.getElementById('print-pick'), pop = document.getElementById('tc-pop');
+    const k = document.getElementById('print-tc'), pop = document.getElementById('tc-pop'), of = (id) => box(document.getElementById(id));
     const keys = [...document.querySelectorAll('.win-bar .btn-icon')].filter(up), all = [...document.querySelectorAll('.win-bar .tab, .win-bar .btn-icon')].filter(up), open = !pop.hidden, q = box(pop);
-    return { print: window.orbiflow.state().print, there: up(k), hit: up(k) && top(k), key: box(k), pick: box(p), next: keys[keys.indexOf(k) + 1] === p, drawings: k.querySelectorAll('svg').length, words: k.textContent.trim(), name: k.getAttribute('aria-label') || '', title: k.title,
-      over: document.documentElement.scrollWidth - window.innerWidth, open, said: k.getAttribute('aria-expanded'), inside: q.l >= 0 && q.t >= 0 && q.r <= innerWidth + 0.5 && q.b <= innerHeight + 0.5, pop: q,
+    return { print: window.orbiflow.state().print, there: up(k), hit: up(k) && top(k), key: box(k), pick: of('print-pick'), views: of('views-key'), info: of('info-btn'), order: keys.map((e) => e.id).join(' '), drawings: k.querySelectorAll('svg').length, words: k.textContent.trim(), name: k.getAttribute('aria-label') || '', title: k.title,
+      mark: getComputedStyle(k, '::before').content, over: document.documentElement.scrollWidth - window.innerWidth, open, said: k.getAttribute('aria-expanded'), inside: q.l >= 0 && q.t >= 0 && q.r <= innerWidth + 0.5 && q.b <= innerHeight + 0.5, pop: q,
       covered: open ? all.filter((e) => { const a = box(e); return a.l < q.r && a.r > q.l && a.t < q.b && a.b > q.t; }).map((e) => e.id || 'tab') : [], wide: innerWidth > 700 };
   });
-  const bad = [], cards = [], places = [];
-  let stood = 0, gone = 0, opened = 0;
+  const bad = [], cards = [], places = [], moved = [], marked = [];
+  let stood = 0, gone = 0, opened = 0, lit = 0;
   for (const device of pickDevices('all')) {
     const { ctx, page: P } = await openBare(contextOf(device), 'k=*632&print=jets');
     await rest(P);
+    const first = await look(P);
     const prints = await P.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((b) => b.dataset.print));
     for (const pr of prints) {
       await P.evaluate((k) => window.orbiflow.setPrint(k), pr); await waitFrames(P, 3);
       const g = await look(P), timed = pr !== 'scrolls';
       const well = takesTc(pr)
-        ? g.there && g.hit && g.next && g.drawings === 1 && g.words === '' && g.name === (timed ? 'Time + Color' : 'Color') && g.title === g.name && Math.abs(g.key.t - g.pick.t) < 0.6 && Math.abs(g.key.h - g.pick.h) < 0.6 && g.key.w >= 37.5 && g.pick.l - g.key.r >= -0.5 && g.pick.l - g.key.r < 12
-        : !g.there;
-      if (!well || g.over > 0) bad.push(`${device.id} ${pr}: ${g.there ? `there, reached ${g.hit}, next to the prints' key ${g.next}, ${g.drawings} drawings, "${g.words}", named "${g.name}", ${Math.round(g.key.w)} by ${Math.round(g.key.h)} px, ${(g.pick.l - g.key.r).toFixed(1)} px from it` : 'not there'}${g.over > 0 ? `, the page ${g.over} px too wide` : ''}`);
+        ? g.there && g.hit && g.order === 'print-pick views-key print-tc info-btn' && g.drawings === 1 && g.words === '' && g.name === (timed ? 'Time + Color' : 'Color') && g.title === g.name && Math.abs(g.key.t - g.pick.t) < 0.6 && Math.abs(g.key.h - g.pick.h) < 0.6 && g.key.w >= 37.5 && g.info.l - g.key.r >= -0.5 && g.info.l - g.key.r < 12
+        : !g.there && g.order === 'print-pick views-key info-btn';
+      if (!well || g.over > 0) bad.push(`${device.id} ${pr}: ${g.order}; ${g.there ? `there, reached ${g.hit}, ${g.drawings} drawings, "${g.words}", named "${g.name}", ${Math.round(g.key.w)} by ${Math.round(g.key.h)} px, ${(g.info.l - g.key.r).toFixed(1)} px from the ⓘ` : 'not there'}${g.over > 0 ? `, the page ${g.over} px too wide` : ''}`);
+      const off = ['pick', 'views', 'info'].map((e) => Math.max(Math.abs(g[e].l - first[e].l), Math.abs(g[e].t - first[e].t), Math.abs(g[e].w - first[e].w)));
+      if (Math.max(...off) > 0.5) moved.push(`${device.id} ${pr}: the list's key ${off[0].toFixed(1)} px, the views' ${off[1].toFixed(1)}, the ⓘ ${off[2].toFixed(1)}`);
       if (takesTc(pr)) stood++; else gone++;
       if (!takesTc(pr)) continue;
       // (its card, by the key: whole in the window, over no key of the bar where the window is wide; shut by the key, or by its cross where the sheet of a phone lies over the bar)
@@ -24305,11 +24310,35 @@ section('his note of Sat 12 Dec 2026, 21:31 ("it should show up, as another butt
       opened++;
       if (!(c.open && c.said === 'true' && c.inside && (!c.wide || c.covered.length === 0) && !d.open && d.said === 'false')) cards.push(`${device.id} ${pr}: open ${c.open}, inside ${c.inside}, over ${c.covered.join(' ') || 'no key'} (${Math.round(c.pop.l)}, ${Math.round(c.pop.t)} to ${Math.round(c.pop.r)}, ${Math.round(c.pop.b)}); then open ${d.open}`);
       if (pr === 'jets') places.push(`${device.id} ${Math.round(c.pop.l)},${Math.round(c.pop.t)}`);
+      // (with an assignment on: the same drawing to the pixel, no mark on it, and its name says what is on. Both stills are
+      //  of a key left alone: the pointer elsewhere, the focus too, its transitions over, and nothing but the key to be seen,
+      //  because the bar lies over the picture on the laptop and the iPad, and the ink that flows there shows through it)
+      const leave = async () => {
+        await P.mouse.move(3, 3);
+        await P.evaluate(async () => {
+          if (document.activeElement) document.activeElement.blur();
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          await Promise.all(document.getElementById('print-tc').getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null)));
+        });
+        const alone = await P.addStyleTag({ content: '*:not(#print-tc):not(#print-tc *):not(:has(#print-tc)) { visibility: hidden !important; } :has(#print-tc) { background: none !important; backdrop-filter: none !important; }' });
+        await waitFrames(P, 2);
+        const b64 = (await P.locator('#print-tc').screenshot()).toString('base64');
+        await alone.evaluate((e) => e.remove());
+        return b64;
+      };
+      const bare = await leave();
+      await P.evaluate((p) => { location.hash = `k=*632&marks=0&print=${p}&tc=c2.0.1.0`; }, pr);
+      await P.waitForFunction((p) => window.orbiflow.state().print === p && window.orbiflow.tc().text === 'c2.0.1.0', pr, { timeout: 5000 }).catch(() => null);
+      const dressed = await leave(), on = await look(P);
+      if (on.name !== (timed ? 'Time + Color: 2 colors' : 'Color: 2 colors') || on.mark !== 'none' || dressed !== bare) marked.push(`${device.id} ${pr}: "${on.name}", a mark ${on.mark}, the key ${dressed === bare ? 'as it was' : 'looks different'}`); else lit++;
+      await P.evaluate((p) => { location.hash = `k=*632&marks=0&print=${p}`; }, pr); await P.waitForFunction(() => window.orbiflow.tc().text === '', null, { timeout: 5000 }).catch(() => null); await waitFrames(P, 3);
     }
     await ctx.close();
   }
-  ok(bad.length === 0 && stood >= 27 && gone >= 36, 'under the Jets, the Clocks and the Scrolls one drawing with no words stands at the left of the key of the prints, next to it and as large, under the finger and inside the window; under the other prints there is none; on the laptop, the iPad and both phones, in their own windows and in Spacesheep\'s frame',
+  ok(bad.length === 0 && stood >= 27 && gone >= 36, 'the bar is the list of prints, the views, Time + Color and the ⓘ, in that order: under the Jets, the Clocks and the Scrolls one drawing with no words, next to the ⓘ and as large as the rest, under the finger and inside the window; under the other prints there is none; on the laptop, the iPad and both phones, in their own windows and in Spacesheep\'s frame',
     bad.length ? bad.slice(0, 6).join('; ') : `(${stood} views with it, ${gone} without)`);
+  ok(moved.length === 0, 'from print to print the list\'s key, the views\' and the ⓘ stay where they are, whether this one is there or not', moved.length ? moved.slice(0, 6).join('; ') : `(${stood + gone} views)`);
+  ok(marked.length === 0 && lit >= 27, 'with two colors on the key looks as it did, to the pixel, with no dot on it, and its name says "Time + Color: 2 colors"', marked.length ? marked.slice(0, 6).join('; ') : `(${lit} views)`);
   ok(cards.length === 0 && opened >= 27, 'a press on it opens the card, whole in the window, and where the window is wide over none of the bar\'s keys; a second press shuts it (on a phone, where the sheet may lie over the bar, its cross)',
     cards.length ? cards.slice(0, 6).join('; ') : `(${opened} times; the card's corner under the Jets: ${places.join('; ')})`);
   // (the Surface has no such key, and the card goes with the pattern it is about)
@@ -25200,7 +25229,7 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
       await P.fill('#custom-in', sig);
       await P.waitForFunction((was) => window.orbiflow.state().sig !== was, was, { timeout: 4000 }).catch(() => null);
       await waitFrames(P, 2);
-      const st = await P.evaluate(() => ({ sig: window.orbiflow.state().sig, print: window.orbiflow.state().print, key: !document.getElementById('print-tc').hidden }));
+      const st = await P.evaluate(() => ({ sig: window.orbiflow.state().sig, print: window.orbiflow.state().print, key: document.getElementById('print-tc').dataset.away !== '1' }));
       // (a print that has no piece gives way to another: where that is the Scrolls the key is theirs)
       if (!s) { told.away.push(sig); if (st.print === print || (st.key && st.print !== 'scrolls')) rows.push(`${sig}: no piece of it to run on, and the key is there under the ${st.print}`); continue; }
       const notes = [];

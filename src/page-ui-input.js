@@ -806,18 +806,17 @@ export function createPrintMenuUI(deps) {
     return next;
   }
   /**
-   * The key "Time + Color", in the bar to the left of the list of prints. His note of Sat 12 Dec 2026, 21:31: "right
-   * now the color and time is ... in the menu ... instead it should show up, as another button. maybe show up to the
-   * left of the layer and use a single icon." There while the print takes an assignment; a mark on it while one is on,
-   * and what it is in its name: "Time + Color: 2 colors · period ÷ 3". (The Scrolls, which stand still, have the
-   * colours alone.)
+   * The key "Time + Color", in the bar before the ⓘ. His notes of Sat 12 Dec 2026, 21:31 ("instead it should show up, as
+   * another button ... and use a single icon"), and of Sun 13 Dec, 08:20 ("just get rid of the green icon ... It should be the
+   * icon before last. So I'll have layers, views, colors, and then information"). There while the print takes an
+   * assignment (its place in the bar is kept under the others: page.css), and what is on is in its name: "Time + Color: 2
+   * colors · period ÷ 3". (The Scrolls, which stand still, have the colours alone.)
    */
   function syncTimeColorKey() {
     if (!printTcEl) return;
     const kind = getPrint().kind, m = getModel(), still = kind === 'scrolls', on = tcSummary(undefined, !still), name = (still ? 'Color' : 'Time + Color') + (on ? ': ' + on : '');
-    printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);
+    if ((!!m && m.kind === 'B') || !takesTc(kind)) printTcEl.dataset.away = '1'; else delete printTcEl.dataset.away;
     if (printTcEl.getAttribute('aria-label') !== name) { printTcEl.setAttribute('aria-label', name); printTcEl.title = name; }
-    if (on) printTcEl.dataset.on = '1'; else delete printTcEl.dataset.on;
   }
 
   let printMenuOpen = false;

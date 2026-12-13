@@ -125,7 +125,7 @@ test('one rule says which prints take an assignment, and the key, the address an
   assert.deepEqual(['jets', 'chain', 'scrolls', 'drops', 'commas', 'weave', 'kagome', 'pebbles', 'waves', 'fluid', 'clocks'].filter(takesTc), ['jets', 'scrolls', 'clocks']);
   const page = read('src/page.js'), ui = read('src/page-ui-input.js'), addr = read('src/page-address.js');
   assert.ok(page.includes('tcSetLiveTest(() => takesTc(print.kind));'));
-  assert.ok(ui.includes("printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);"));
+  assert.ok(ui.includes("if ((!!m && m.kind === 'B') || !takesTc(kind)) printTcEl.dataset.away = '1'; else delete printTcEl.dataset.away;"));
   assert.ok(addr.includes("if (takesTc(print.kind) && tc) parts.push('tc=' + tc);"));
   for (const src of [page, ui, addr]) assert.doesNotMatch(src, /kind === 'jets' \|\| [\w.]*kind === 'clocks'/, 'nobody spells the list out again');
   assert.ok(page.includes("still: () => print.kind === 'scrolls',") && page.includes('noFluid: () => usesScrollLayout(print.kind),'));

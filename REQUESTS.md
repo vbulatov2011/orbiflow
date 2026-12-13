@@ -9492,3 +9492,61 @@ run on it.**
 - his look, on the Pixel 10: a slow drag and a fast one over
   [the view he spoke of](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-2.2595508004_0.2787987828_-2.7422180392).
   The ghosts in the top line should stay at 0.
+
+## Sun 13 Dec 2026, 08:20, spoken at the phone · n-1213-082025 · The colors' key: no green dot, and the last before the ⓘ
+
+> Feedback for OrbiFlow. Right now, the icon that, allows me to change colors, there is this, green dot, and the
+> green dot is unnecessary. it attracts too much attention. Just keep the... Just keep, this icon. And also,
+> actually, Yeah, just get rid of the green icon. and actually move it. I think it should be, it should be moved. It
+> should be, the icon before last. So I'll have layers, views, colors, and then information.
+
+**Telemetry**, 08:16 to 08:24 (25 episodes):
+
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `98330b1` (Orbiflow), on GitHub Pages: `3333` ·
+  scrolls · disc, zoom 1, picture 843x843 and 775x775; 4 episodes, 53 skips, 13 pops, ghost 0.57; drag, tc
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `98330b1` (Orbiflow), on GitHub Pages: `3333` ·
+  jets · disc, zoom 1, picture 775x775; 12 episodes, 151 skips, 2 pops, ghost 0.54, blurry; print-menu, ambient,
+  drag, tc, tab-return
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `98330b1` (Orbiflow), on GitHub Pages: `3333` ·
+  chain · disc, zoom 1, picture 843x843; 2 episodes, 1 skip, 0 pops; print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `98330b1` (Orbiflow), on GitHub Pages: `2` ·
+  scrolls · disc, zoom 1, picture 843x843; 1 episode, 0 skips, 0 pops; catalog
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `98330b1` (Orbiflow), on GitHub Pages:
+  `2222222222222` · scrolls · disc, zoom 1, picture 843x724 and 843x843; 6 episodes, 27 skips, 0 pops, ghost 1.08;
+  surface-turn, cut, drag
+- nearest to the note: episode 13997 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 08:20:25,
+  `3333` · scrolls · disc, 26 skips and 5 pops in 340 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=scrolls&marks=0&tc=c3.1.0.0&v=1_2.2857246162_0.9489228436_-1.5803283438
+  . Replay: `node tools/repro-episode.mjs 13997`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797178585000&bucketTo=1797179065000&compact=1&limit=200`
+
+**The class.** The keys of the picture's bar: their order, what stands on them, and that they stay where they are. Every print, on
+the laptop, the iPad and both phones, in their own windows and in Spacesheep's frame.
+
+**Reproduced.** While an assignment was on, a green dot of 8 px stood on the key. The key came first, at the left of the list of
+prints.
+
+**Built.**
+
+- The dot is gone. The key looks the same whether colors are on or not: the picture shows them. Its name still says which are on
+  ("Time + Color: 3 colors"), for a pointer that rests on it and for a screen reader.
+- The bar reads layers, views, colors, information.
+- Under a print that takes no colors the key is not shown and its place stays empty, so that the keys beside it do not move under
+  the finger from print to print.
+
+**Two choices made for him.** With Decompose on, the scissors have their key beside the ⓘ, and the colors' stands before it. And the
+small dot inside the card, which says whether Time or Color has something on, is still there: he spoke of the one in the bar.
+
+**Checked.** In Chromium on the mini, on that morning's `main`, the section of his two notes about the key, 7 of 7: the order of
+the bar, the key next to the ⓘ and as large as the rest in 27 views that have it, and not there in 45 that do not; the same drawing
+to the pixel with two colors on; the other keys where they were from print to print; its card open and shut by it. The other sections
+it touches: 160 of 164, two of the four failures named in the baseline and two of them faults of the new checks, mended since.
+**The whole browser check and the contact sheet have not run on it.**
+
+**Not tried.** A finger on his own phone.
+
+**Not released.** It is on the branch `claude/phone-notes` with the mend of the ghosts (the entry before). Then his look, on the
+Pixel 10: the bar over
+[the view he spoke of](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=scrolls&marks=0&tc=c3.1.0.0&v=1_2.2857246162_0.9489228436_-1.5803283438),
+which has three colors on.

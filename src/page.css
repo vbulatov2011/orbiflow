@@ -143,12 +143,15 @@ html.no-topline .fps-row { display: none; }
 .print-visc input[type="range"]:focus-visible { outline-offset: -2px; border-radius: 999px; }
 .print-visc-out { flex: none; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
 @media (pointer: coarse) { .print-visc { min-height: 44px; } .print-visc input[type="range"] { height: 44px; } .print-visc-lab { font-size: 14px; } .print-visc-out { font-size: 13.5px; } }
-/* "Time + Color": a key of the bar, to the left of the list of prints, while the print takes an assignment. One drawing
-   (his note of Sat 12 Dec 2026, 21:31: "another button ... to the left of the layer and use a single icon"): the hands
-   of a clock, for the offsets in time, in a ring of the first three colours of a colouring. A dot stands on it while
-   an assignment is on. */
+/* "Time + Color": a key of the bar, before the ⓘ (his note of Sun 13 Dec 2026, 08:20: "It should be the icon before last. So
+   I'll have layers, views, colors, and then information"). One drawing (Sat 12 Dec, 21:31: "use a single icon"): the hands of
+   a clock, for the offsets in time, in a ring of the first three colours of a colouring. No mark stands on it while an
+   assignment is on (08:20: "the green dot is unnecessary. It attracts too much attention"): the picture shows it, and the
+   key's name says which. */
 .print-tc .tc-arc1 { stroke: var(--tc1); } .print-tc .tc-arc2 { stroke: var(--tc2); } .print-tc .tc-arc3 { stroke: var(--tc3); }
-.print-tc[data-on="1"]::before { content: ""; position: absolute; right: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--ground); }
+/* (Under a print that takes no assignment the key is not there and its place is kept: the list of prints and the views' key stand
+   at its left, and a step from print to print would move both under the finger.) */
+.print-tc[data-away="1"] { visibility: hidden; }
 /* Keep only the viscosity slider visible while scrubbing over the canvas without shifting menu rows. */
 .print-menu.tuning { background: transparent; border-color: transparent; box-shadow: none; pointer-events: none; overflow: visible; }
 .print-menu.tuning .print-opt { visibility: hidden; }

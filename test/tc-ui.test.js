@@ -149,12 +149,17 @@ test('a motion in two steps: the part a hand could make, then a mirror', () => {
   assert.ok(Math.abs(Math.hypot(half[0] - grp.p0[0], half[1] - grp.p0[1]) * 2 - Math.hypot(whole[0] - grp.p0[0], whole[1] - grp.p0[1])) < 1e-9, 'half of the slide is half as far');
 });
 
-test('the page: the key in the bar, to the left of the list of prints, the card, the canvas over the picture, and no Multiscale box', () => {
+test('the page: the key in the bar, before the ⓘ, with no mark on it, the card, the canvas over the picture, and no Multiscale box', () => {
   const html = read('src/page.template.html'), css = read('src/page.css'), page = read('src/page.js'), ui = read('src/page-ui-input.js');
   assert.doesNotMatch(html, /print-multi|multi-check|Multiscale/, 'the Multiscale box is gone from the page');
   // (a key of its own: his note of Sat 12 Dec 2026, 21:31, "right now the color and time is ... in the menu ... instead
-  //  it should show up, as another button. maybe show up to the left of the layer and use a single icon")
-  assert.match(html, /<button class="btn-icon print-tc" type="button" id="print-tc" aria-haspopup="dialog" aria-expanded="false" aria-controls="tc-pop" aria-label="Time \+ Color" title="Time \+ Color" hidden><svg [^>]*>(?:(?!<svg).)*<\/svg><\/button>\s*<button class="btn-icon" type="button" id="print-pick"/, 'one drawing, and next to it the list of prints');
+  //  it should show up, as another button ... and use a single icon"; and its place, Sun 13 Dec, 08:20: "It should be the
+  //  icon before last. So I'll have layers, views, colors, and then information", without "the green dot")
+  assert.match(html, /<button class="btn-icon print-tc" type="button" id="print-tc" aria-haspopup="dialog" aria-expanded="false" aria-controls="tc-pop" aria-label="Time \+ Color" title="Time \+ Color" data-away="1"><svg [^>]*>(?:(?!<svg).)*<\/svg><\/button>/, 'one drawing');
+  const bar = html.slice(html.indexOf('<div class="win-bar">'), html.indexOf('id="print-menu"')), keys = [...bar.matchAll(/<button class="btn-icon[^"]*" type="button" id="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(keys, ['print-pick', 'views-key', 'print-tc', 'dec', 'info-btn'], 'the layers, the views, the colors, the scissors while something is cut, and the information');
+  assert.doesNotMatch(css, /\.print-tc[^{]*::(before|after)/, 'no dot on it');
+  assert.match(css, /\.print-tc\[data-away="1"\] \{ visibility: hidden; \}/, 'its place is kept under a print that has none');
   assert.match(html, /<label class="print-visc-lab" for="visc-range" title="Viscosity"><svg class="print-visc-ico"[^>]*>.*?<\/svg><span class="jsr">Viscosity<\/span><\/label>/);
   const at = (s) => html.indexOf(s);
   assert.ok(at('id="print-tc"') > at('class="head-gap"') && at('id="print-tc"') < at('id="print-menu"'), 'in the bar, and not in the list');
@@ -167,7 +172,7 @@ test('the page: the key in the bar, to the left of the list of prints, the card,
   assert.match(css, /\.tc-pop\[hidden\] \{ display: none; \}/);
   assert.match(css, /@media \(max-width: 700px\) \{ \.tc-pop \{[^}]*bottom:/, 'a sheet at the foot of a phone');
   // the key is there for a print that takes an assignment, and opens the card and shuts it
-  assert.ok(ui.includes("printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);"));
+  assert.ok(ui.includes("if ((!!m && m.kind === 'B') || !takesTc(kind)) printTcEl.dataset.away = '1'; else delete printTcEl.dataset.away;"));
   assert.ok(ui.includes("printTcEl.addEventListener('click', () => { closePrintMenu(false); closeViewsNote(false); if (deps.toggleTimeColor) deps.toggleTimeColor(); });"));
   assert.ok(ui.includes('stops = [...opts, ...(viscStop() ? [viscRangeEl] : [])]'), 'the keyboard in the list: the prints, the slider');
   assert.ok(page.includes("key: $('print-tc'), back: $('print-tc'),"), 'and the card gives the keyboard back to it');
