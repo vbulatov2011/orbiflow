@@ -16,6 +16,31 @@ import {
   rowToEpisode,
 } from './stats-episodes.js';
 
+// The most devices a summary lists, and how many of them are the window's worst by skips (pickSummaryDevices).
+export const SUMMARY_DEVICES_LIMIT = 200;
+export const SUMMARY_DEVICES_BY_SKIPS = 50;
+
+/**
+ * The devices a summary lists, from the devices seen in its window (each with the window's `skips` and `lastTs`): the
+ * `bySkips` with the most skips, then the newest of the rest, `limit` in all, newest first. Both summaries use it
+ * (querySummaryFromDb in sql-queries.js, buildSummary below). The dashboard's devices table and the agents' report's
+ * worst thirty sort this list by skips; when it held only the 200 newest, the device with the most skips fell out of
+ * both once more than 200 were seen in a window, as a few dozen visitors with a new id per browser and per Spacesheep
+ * space would make it in a week (the review of Sat 12 Dec 2026).
+ */
+export function pickSummaryDevices(devices, { limit = SUMMARY_DEVICES_LIMIT, bySkips = SUMMARY_DEVICES_BY_SKIPS } = {}) {
+  const newest = (a, b) => (Number(b.lastTs || 0) - Number(a.lastTs || 0)) || (Number(b.lastSeen || 0) - Number(a.lastSeen || 0));
+  const all = [...(devices || [])].sort(newest);
+  if (all.length <= limit) return all;
+  const worst = [...all].sort((a, b) => (Number(b.skips || 0) - Number(a.skips || 0)) || newest(a, b));
+  const picked = new Set(worst.slice(0, Math.min(bySkips, limit)));
+  for (const d of all) {
+    if (picked.size >= limit) break;
+    picked.add(d);
+  }
+  return all.filter((d) => picked.has(d));
+}
+
 function emptySkipBreakdown() {
   return {
     cpuJs: 0,
@@ -27,7 +52,9 @@ function emptySkipBreakdown() {
   };
 }
 
-const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk']);
+// The page's own list (src/skip-log-format.js), which counts each into skipBreakdown.inputCadence; zoom-cadence-jerk was
+// missing here, in sql-queries.js and in the dashboard until Sun 13 Dec 2026 (test/page-fields.test.js holds them equal).
+export const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk']);
 
 function classifyHzBucket(hzVal, pacerDivVal) {
   if (hzVal >= 50 && hzVal <= 70) return '60 Hz';
@@ -806,7 +833,10 @@ export function buildSummary({
     accumulateSlot(dg, row, ep);
   }
 
-  const devices = deviceRows.map((d) => {
+  // Only the devices seen in the window, the 50 with the most skips and the newest of the rest, 200 at most, newest
+  // first: the same list as querySummaryFromDb gives (pickSummaryDevices; Sat 12 Dec 2026, when it stopped listing
+  // every device ever seen).
+  const devices = pickSummaryDevices(deviceRows.filter((d) => devWindowAgg.has(d.device_id)).map((d) => {
     const winStats = devWindowAgg.get(d.device_id);
     const finalized = winStats ? finalizeSlot(winStats) : {
       episodes: 0,
@@ -862,7 +892,7 @@ export function buildSummary({
       totalSkips: Number(d.total_skips || 0),
       ...finalized,
     };
-  }).sort((a, b) => b.skips - a.skips || b.lastSeen - a.lastSeen);
+  }));
 
   const sessions = [...sessionMap.values()].map((s) => {
     s.steps.sort((a, b) => a.ts - b.ts || a.episodeId - b.episodeId);
@@ -1343,6 +1373,7 @@ export function buildAgentReport({
   now = Date.now(),
   topN = 15,
   recentN = 15,
+  automated = null,
 }) {
   const cleanBase = String(baseUrl || 'https://fn-telemetry.mathornament.workers.dev').replace(/\/+$/, '');
   const k = summary.kpis || {};
@@ -1416,6 +1447,8 @@ export function buildAgentReport({
         sort: 'ts | skips | pops | popscore | tierchanges | ghost | anomalies | delay',
         top: '1..50 max hotspots & worstEpisodes (default 15)',
         recent: '1..50 max recentSkippedEpisodes (default 15)',
+        includeAuto: '0 | 1 (default 0: runs a driver made, such as headless Chrome or Playwright, are left out of the hotspots and worst lists and counted under automated)',
+        _fresh: 'ignored here without the write key: one answer stands five minutes (a page of /api/episodes takes &fresh=<time>)',
       },
       reproCli: 'an Orbiflow episode (app orbiflow), in yaroslavvb/orbiflow: node tools/repro-episode.mjs <episodeId> [--live]; a Fenchel–Nielsen episode (app cut), in yaroslavvb/animated-groups-fable: node standalone/fenchel-nielsen/tools/repro-episode.mjs <episodeId> [--url https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html]',
       metricDefinitions: {
@@ -1465,6 +1498,7 @@ export function buildAgentReport({
       onlyGhosting: !!filters.onlyGhosting,
       onlyAnomalies: !!filters.onlyAnomalies,
       onlyIssues: !!filters.onlyIssues,
+      includeAuto: !filters.excludesAutomated,
       top: topN,
       recent: recentN,
     },
@@ -1507,8 +1541,14 @@ export function buildAgentReport({
       activeDevices: k.activeDevices || 0,
       activeSessions: k.activeSessions || 0,
     },
+    // Runs no person watched (headless Chrome, Playwright, the page's tx.auto): left out of the hotspots and the
+    // worst lists unless includeAuto=1, and counted here so the totals still add up.
+    ...(automated ? { automated } : {}),
+    // (the summary lists devices newest first, the window's 50 worst by skips always among them: pickSummaryDevices;
+    // the report keeps the worst thirty)
     devices: (summary.devices || [])
       .filter((d) => d.episodes > 0)
+      .sort((a, b) => (b.skips - a.skips) || (Number(b.lastSeen || 0) - Number(a.lastSeen || 0)))
       .slice(0, 30)
       .map((d) => ({
         deviceId: d.deviceId,
@@ -1659,6 +1699,9 @@ export function buildAgentMarkdown(report) {
     `- **Pops & Quality:** **${k.totalPops || 0} pops** (${k.poppedEpisodes || 0} ops, maxScore=${k.maxPopScore || 0}), ${k.totalTierChanges || 0} tier shifts (${k.tierChangedEpisodes || 0} ops), ${k.softEpisodes || 0} soft / ${k.blurryEpisodes || 0} blurry ops`,
     `- **Ghosting & Anomalies:** maxGhost=${k.maxGhostScore || 0} (step=${k.maxGhostStepPx || 0}px, ${k.ghostedEpisodes || 0} ghosted / ${k.severeGhostEpisodes || 0} severe ops), **${k.totalAnomalies || 0} anomalies** (${k.anomalyEpisodes || 0} ops, ${k.totalBlankFrames || 0} blank frames${anomKindStr ? `: ${anomKindStr}` : ''})`,
     `- **Worst Delays:** handover ${k.worstHandoverMs} ms · work ${k.worstFrameWorkMs} ms · interval ${k.worstIntervalMs} ms · shownLate ${k.worstShownLateMs} ms`,
+    ...(report.automated && report.automated.excluded && report.automated.episodes > 0
+      ? [`- **Automated runs left out:** ${report.automated.episodes} ops (${report.automated.skips} skips) a driver ran (headless Chrome, Playwright, tx.auto); \`includeAuto=1\` keeps them`]
+      : []),
   ];
 
   if (report.devices?.length) {

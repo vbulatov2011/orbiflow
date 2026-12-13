@@ -1,6 +1,8 @@
 // stats-ingest.js — primitive sanitizers, UA/device/host/app classification,
 // and episode/swipe ingest payload normalization.
 
+import { CLIENT_ARRAY_CAPS, INGEST_CAPS, checkRawEpisodeCaps, episodesToCut, isAutomatedRun, pickSwipesToKeep } from './ingest-guard.js';
+
 export const MAX_BODY_BYTES = 64 * 1024;
 export const DEFAULT_LIMIT = 100;
 export const MAX_LIMIT = 500;
@@ -281,7 +283,7 @@ function sanitizeTopStages(raw) {
 function sanitizeSkipEvents(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
-  for (let i = 0; i < raw.length && out.length < 32; i++) {
+  for (let i = 0; i < raw.length && out.length < CLIENT_ARRAY_CAPS.skipEvents; i++) {
     const ev = raw[i];
     if (!isPlainObject(ev)) continue;
     const entry = {
@@ -350,10 +352,20 @@ function sanitizeSkipAccount(raw) {
   return out;
 }
 
+// Play's own motion over a stretch of Play, a 'play-motion' step of the trace (the page since Sat 12 Dec 2026, d44d401):
+// the largest sideways speed, speed, acceleration and jerk of what Play gave the picture, the hand left out. They are
+// the meter of his notes of Mon 7 Dec 2026 (n-1207-221301, on the iPad: "as it's scrolling into the infinity, it was
+// moving weirdly to the right"; n-1207-100230: "the trajectory needs to minimize jerk"), and the fix's measure: 4031's
+// jerk went from 877.354 to 11.196. Until Sun 13 Dec 2026 the collector dropped all four, so no device of his could say
+// whether the fix held. None is negative, and a lurch is a jerk in the millions (a change of acceleration over one
+// frame's 8 ms), past the ±100000 the trace's other numbers stop at: these keep up to 1e9, to the page's 3 decimals.
+const PLAY_MOTION_KEYS = ['maxSide', 'maxSpeed', 'maxAccel', 'maxJerk'];
+const PLAY_MOTION_MAX = 1e9;
+
 function sanitizeTrace(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
-  for (let i = 0; i < raw.length && out.length < 128; i++) {
+  for (let i = 0; i < raw.length && out.length < CLIENT_ARRAY_CAPS.traceSteps; i++) {
     const step = raw[i];
     if (!isPlainObject(step)) continue;
     const op = sanitizeStr(step.op || step.action || '', 32);
@@ -372,6 +384,11 @@ function sanitizeTrace(raw) {
       if (step[numKey] !== undefined && step[numKey] !== null && step[numKey] !== '' && typeof step[numKey] !== 'boolean' && Number.isFinite(Number(step[numKey]))) {
         clean[numKey] = Math.round(clampNum(step[numKey], -100000, 100000, 0) * 10000) / 10000;
       }
+    }
+    for (const motionKey of PLAY_MOTION_KEYS) {
+      const val = step[motionKey];
+      if (val === undefined || val === null || val === '' || typeof val === 'boolean' || !Number.isFinite(Number(val))) continue;
+      clean[motionKey] = Math.round(clampNum(val, 0, PLAY_MOTION_MAX, 0) * 1000) / 1000;
     }
     for (const mixKey of ['from', 'to']) {
       const val = step[mixKey];
@@ -402,10 +419,24 @@ function sanitizeTrace(raw) {
   return out;
 }
 
+// A pop's render path and direction say which drawing path changed under it (sufficiency audit, Sat 12 Dec 2026):
+// the page sent them from the start and they were dropped here.
+function popRenderDetail(ev) {
+  const out = {};
+  for (const k of ['direction', 'renderPathFrom', 'renderPathTo']) {
+    if (ev[k] !== undefined && ev[k] !== null && ev[k] !== '') {
+      const sv = sanitizeStr(ev[k], 24);
+      if (sv) out[k] = sv;
+    }
+  }
+  if (ev.flicker !== undefined && ev.flicker !== null) out.flicker = !!ev.flicker;
+  return out;
+}
+
 function sanitizePopEvents(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
-  for (let i = 0; i < raw.length && out.length < 32; i++) {
+  for (let i = 0; i < raw.length && out.length < CLIENT_ARRAY_CAPS.popEvents; i++) {
     const ev = raw[i];
     if (!isPlainObject(ev)) continue;
     out.push({
@@ -421,6 +452,7 @@ function sanitizePopEvents(raw) {
       ...(ev.ppt !== null && ev.ppt !== undefined ? { ppt: round2(clampNum(ev.ppt, 0, 1000, 0)) } : {}),
       ...(ev.tier !== undefined ? { tier: clampInt(ev.tier, -10, 100, 0) } : {}),
       ...(ev.abrupt ? { abrupt: true } : {}),
+      ...popRenderDetail(ev),
     });
   }
   return out;
@@ -429,7 +461,7 @@ function sanitizePopEvents(raw) {
 function sanitizeNearMissPops(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
-  for (let i = 0; i < raw.length && out.length < 16; i++) {
+  for (let i = 0; i < raw.length && out.length < CLIENT_ARRAY_CAPS.nearMissPops; i++) {
     const ev = raw[i];
     if (!isPlainObject(ev)) continue;
     out.push({
@@ -452,7 +484,7 @@ function sanitizeNearMissPops(raw) {
 function sanitizeTierEvents(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
-  for (let i = 0; i < raw.length && out.length < 32; i++) {
+  for (let i = 0; i < raw.length && out.length < CLIENT_ARRAY_CAPS.tierEvents; i++) {
     const ev = raw[i];
     if (!isPlainObject(ev)) continue;
     out.push({
@@ -489,7 +521,9 @@ function sanitizeGhostGrade(val, ghostMax = 0) {
   return '';
 }
 
-function sanitizeAnomalies(raw, cap = 24) {
+const ANOMALY_DETECTOR_FLAGS = ['freezeJump', 'impulseJump', 'headingJump', 'sawtooth'];
+
+function sanitizeAnomalies(raw, cap = CLIENT_ARRAY_CAPS.anomalies) {
   if (!Array.isArray(raw)) return [];
   const out = [];
   for (let i = 0; i < raw.length && out.length < cap; i++) {
@@ -512,21 +546,102 @@ function sanitizeAnomalies(raw, cap = 24) {
       'cv', 'zeroFrac', 'maxStepPx', 'meanStepPx', 'streak',
       'borderFgFrac', 'maxSpanFrac', 'tabReturnMs', 'workMs', 'clockMs', 'handedMs',
       'snapCount', 'prevDirDeg', 'nextDirDeg', 'deltaDeg', 'windowMs',
+      'emaPx', 'prevStepPx',
     ];
     for (const nf of numFields) {
       if (an[nf] !== null && an[nf] !== undefined && an[nf] !== '' && typeof an[nf] !== 'boolean' && Number.isFinite(Number(an[nf]))) {
         clean[nf] = round3(clampNum(an[nf], -1000000, 10000000, 0));
       }
     }
-    for (const sf of ['source', 'reportedGrade', 'kinMode', 'reason']) {
+    // `control`: the button a no-op press was on (the anomaly says a press did nothing; this says which).
+    // `mode`: what moved when a cadence jerk was seen (play, coast, wheel, zoom, slide; fidelity.js sends it as `mode`,
+    // never as the `kinMode` kept here before).
+    for (const sf of ['source', 'reportedGrade', 'kinMode', 'mode', 'reason', 'control']) {
       if (an[sf]) {
         const sv = sanitizeStr(an[sf], 48);
         if (sv) clean[sf] = sv;
       }
     }
+    // Which of the cadence detectors fired, as the page sends them (fidelity.js; dropped until Sun 13 Dec 2026): a
+    // freeze then a jump, one impulse, a reversal of heading, a sawtooth stutter. With stepPx against emaPx (the step
+    // against the running mean) and prevStepPx they tell a lurch of Play from a stutter of the wheel.
+    for (const bf of ANOMALY_DETECTOR_FLAGS) {
+      if (typeof an[bf] === 'boolean') clean[bf] = an[bf];
+    }
     out.push(clean);
   }
   return out;
+}
+
+/**
+ * How far ahead of the collector's clock an episode's `ts` (the page's clock) may be; a later one is cut to it. A
+ * phone's clock is seconds off, not minutes. A ts years ahead was a claim, not a clock: until Sat 12 Dec 2026 one
+ * stood at the top of every newest-first list and inside every window for good, and moved its device's last_seen
+ * (kept by MAX) for good (worker.js, UPSERT_DEVICE_SQL).
+ */
+export const EPISODE_TS_AHEAD_MAX_MS = 5 * 60_000;
+
+/**
+ * An episode's diagnostics (its JSON text) with `thinnedBefore`: how many of its device's episodes the collector thinned
+ * since it kept the one before (ingest-guard.js, THIN_RULES), so that a gap in one device's record can be told from a
+ * loss. Unchanged when the count is 0.
+ */
+export function withThinnedBefore(diagnosticsJson, n) {
+  return withDiagnosticsCount(diagnosticsJson, 'thinnedBefore', n);
+}
+
+/**
+ * An episode's diagnostics with a count the collector adds to what the page sent: `thinnedBefore` (above);
+ * `episodesCutBefore`, how many episodes of its request, sent before it, were cut past the request's 10 (ingest-guard.js,
+ * episodesToCut; carried by the first episode of the request that is stored); and `swipesCut`, how many of the
+ * episode's own swipes were cut past its request's 48 (ingest-guard.js, pickSwipesToKeep). Unchanged when the count
+ * is 0.
+ */
+export function withDiagnosticsCount(diagnosticsJson, key, n) {
+  const count = clampInt(n, 0, 1e9, 0);
+  if (!count) return diagnosticsJson;
+  const d = safeJsonParse(diagnosticsJson, {});
+  return JSON.stringify({ ...(isPlainObject(d) ? d : {}), [key]: count });
+}
+
+/** The two clocks of the transport stamp may say null (nothing yet this session); both are capped at one day. */
+export const TRANSPORT_STAMP_CLOCK_MAX_MS = 86_400_000;
+
+/**
+ * The transport's stamp on an episode (or on the batch), the shared contract's A (Sat 12 Dec 2026): what the tab's
+ * episodes came to so far (sent: stored; refused: answered without storing, on purpose; failed; dropped; shed by
+ * sampling), how long its sends were held, the last status it saw, the sample it follows, the time since the last
+ * pointer, touch, wheel or key input (`sinceInputMs`, which says whether anyone was there: THIN_RULES) and since the
+ * page last logged anything (`sinceActivityMs`), and whether the tab was visible, focused, online and driven by
+ * automation. It says whether a gap in the record is the page's or the collector's. Exactly these fifteen keys, each
+ * clamped; anything else is dropped.
+ */
+export function sanitizeTransportStamp(raw) {
+  if (!isPlainObject(raw)) return null;
+  const out = {};
+  const isNum = (v) => v !== undefined && v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
+  const ints = [
+    ['v', 0, 1000],
+    ['sent', 0, 1e9],
+    ['refused', 0, 1e9],
+    ['failed', 0, 1e9],
+    ['dropped', 0, 1e9],
+    ['shed', 0, 1e9],
+    ['circuitOpenMs', 0, 1e10],
+    ['lastStatus', 0, 999],
+  ];
+  for (const [k, lo, hi] of ints) {
+    if (isNum(raw[k])) out[k] = clampInt(raw[k], lo, hi, 0);
+  }
+  if (isNum(raw.sample)) out.sample = round3(clampNum(raw.sample, 0, 1, 1));
+  for (const k of ['sinceInputMs', 'sinceActivityMs']) {
+    if (raw[k] === null) out[k] = null;
+    else if (isNum(raw[k])) out[k] = clampInt(raw[k], 0, TRANSPORT_STAMP_CLOCK_MAX_MS, 0);
+  }
+  for (const k of ['visible', 'focused', 'online', 'auto']) {
+    if (typeof raw[k] === 'boolean') out[k] = raw[k];
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 export const VALID_SWIPE_DIRS = new Set(['vert', 'horiz', 'diag']);
@@ -635,8 +750,12 @@ export function sanitizeSwipes(rawSwipes, rawTrace = [], epCtx = {}) {
     return out;
   }
 
-  // Fallback extraction from trace steps for payloads without raw.swipes.
+  // Fallback extraction from trace steps for payloads without raw.swipes. `epCtx.maxRebuilt` is what the request has
+  // left of its 48 swipes (normalizeIngestPayload): rebuilt swipes count against it as sent ones do, or ten episodes
+  // of drag steps would write 240 swipes past the cap (the review of Sat 12 Dec 2026).
   if (!Array.isArray(rawTrace) || rawTrace.length === 0) return out;
+  const maxRebuilt = Number.isFinite(epCtx.maxRebuilt) ? Math.max(0, Math.min(24, Math.floor(epCtx.maxRebuilt))) : 24;
+  if (maxRebuilt === 0) return out;
   const drags = [];
   for (let i = 0; i < rawTrace.length && drags.length < 24; i++) {
     const st = rawTrace[i];
@@ -651,7 +770,9 @@ export function sanitizeSwipes(rawSwipes, rawTrace = [], epCtx = {}) {
     if (!st.flick && dist < 0.012) continue;
     drags.push({ st, x0, y0, x1, y1, dx, dy, dist });
   }
+  // (one drag in the episode carries the episode's own frames and skips; told before the cut, so a cut never makes one)
   const singleDrag = drags.length === 1;
+  if (drags.length > maxRebuilt) drags.length = maxRebuilt;
   for (const d of drags) {
     const dtMs = clampInt(d.st.dt ?? 0, 0, 86400000, 0);
     const tRelMs = clampInt(d.st.t ?? 0, 0, 86400000, 0);
@@ -715,12 +836,12 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   }
 
   const receivedAt = Number.isFinite(ctx.now) ? Math.round(ctx.now) : Date.now();
-  const ts = clampInt(raw.ts, 1, 9999999999999, receivedAt);
+  const ts = clampInt(raw.ts, 1, receivedAt + EPISODE_TS_AHEAD_MAX_MS, receivedAt);
   const durationMs = clampInt(raw.durationMs ?? raw.duration_ms ?? 0, 0, 86400000, 0);
   const episodeStartTs = clampInt(
     raw.episodeStartTs ?? raw.episode_start_ts ?? (ts > durationMs ? ts - durationMs : ts),
     0,
-    9999999999999,
+    ts, // (an episode starts before it ends)
     ts > durationMs ? ts - durationMs : ts
   );
 
@@ -965,6 +1086,13 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     if (u.focused !== undefined) out.focused = !!u.focused;
     if (u.hidden) out.hidden = true;
     if (u.idleSleep) out.idleSleep = true;
+    // The grade the top bar showed him, the multiscale switch, and the presses that changed nothing: all sent by
+    // the page and dropped here until Sat 12 Dec 2026 (his notes name "sharp" and "the button did nothing").
+    if (u.sharpnessGrade) out.sharpnessGrade = sanitizeStr(u.sharpnessGrade, 16);
+    if (typeof u.multiscale === 'boolean') out.multiscale = u.multiscale;
+    if (u.noopClicks !== undefined && u.noopClicks !== null && Number.isFinite(Number(u.noopClicks)) && Number(u.noopClicks) > 0) {
+      out.noopClicks = clampInt(u.noopClicks, 0, 100000, 0);
+    }
     return Object.keys(out).length ? out : null;
   };
   const sanitizePrevView = (pv) => {
@@ -1059,7 +1187,24 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ? round1(clampNum(rawTabRet, 0, 86400000, 0))
     : null;
 
+  // Kept in diagnostics_json (the episodes table is at D1's 100 columns): the build's time, the grade the top bar
+  // showed, the episode's ghost frames, the transport's own stamp, and whether a driver ran the page.
+  const buildTs = sanitizeStr(raw.buildTs ?? diagRaw.buildTs ?? '', 48);
+  const topbarGrade = sanitizeStr(diagRaw.topbarGrade ?? fidRaw.topbarGrade ?? raw.topbarGrade ?? '', 16);
+  const rawGhostFrames = raw.ghostFrames ?? fidRaw.ghostFrames ?? fidGhostRaw.ghostFrames;
+  const ghostFrames = rawGhostFrames !== undefined && rawGhostFrames !== null && rawGhostFrames !== '' && Number.isFinite(Number(rawGhostFrames))
+    ? clampInt(rawGhostFrames, 0, 1000000, 0)
+    : null;
+  const tx = sanitizeTransportStamp(isPlainObject(raw.tx) ? raw.tx : ctx.tx);
+  const devUa = isPlainObject(raw.device) ? raw.device.ua : '';
+  const automated = isAutomatedRun({ userAgents: [ctx.userAgent, devUa, raw.ua], tx });
+
   const cleanDiagnostics = {
+    ...(buildTs ? { buildTs } : {}),
+    ...(topbarGrade ? { topbarGrade } : {}),
+    ...(ghostFrames !== null ? { ghostFrames } : {}),
+    ...(automated ? { auto: true } : {}),
+    ...(tx ? { tx } : {}),
     govMode: sanitizeStr(diagRaw.govMode || '', 24),
     govReason: sanitizeStr(diagRaw.govReason || '', 48),
     govLatched: !!diagRaw.govLatched,
@@ -1178,6 +1323,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     tier_changes: tierChanges,
     ghost_max: ghostMax,
     handover_max_ms: handoverMaxMs,
+    maxRebuilt: ctx.maxRebuilt,
   });
 
   const clientIp = sanitizeStr(ctx.ip || raw.clientIp || raw.client_ip || raw.ip || '', 64);
@@ -1321,6 +1467,8 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       last_ip: clientIp,
     },
     swipes: cleanSwipes,
+    // What says whether anyone was at the page (ingest-guard.js, isUnattendedEpisode): the sanitized stamp, or null.
+    tx: tx || null,
   };
 }
 
@@ -1351,13 +1499,47 @@ export function normalizeIngestPayload(bodyText, ctx = {}) {
     rawList = [parsed];
   }
 
+  // Counted before any episode is normalised, so a crafted batch costs a parse and nothing more. 413 (an episode past
+  // the 24 swipes every page caps itself at): the page drops that batch and keeps going.
+  const caps = ctx.caps || INGEST_CAPS;
+  const capError = checkRawEpisodeCaps(rawList, caps);
+  if (capError) return { ok: false, status: 413, error: capError };
+  // Past the request's 10 episodes the oldest are cut unread and the newest 10 kept: every build from 3678dec until
+  // this audit's page goes live sends its whole queue after a slow request (ingest-guard.js, episodesToCut). The
+  // worker says how many.
+  const episodesCut = episodesToCut(rawList, caps);
+  if (episodesCut > 0) rawList = rawList.slice(episodesCut);
+  // Past the request's 48 swipes, the worst 48 are kept and the rest cut before they are read (an old page's batch of
+  // 5 episodes of 24: ingest-guard.js, pickSwipesToKeep); the episodes are kept, each saying how many it lost.
+  const keep = pickSwipesToKeep(rawList, caps);
+
+  // A batch may carry the transport's stamp once for all its episodes.
+  const epCtx = isPlainObject(parsed.tx) && 'episodes' in parsed ? { ...ctx, tx: parsed.tx } : ctx;
+  // Swipes rebuilt from drag steps (an episode sent with no swipes of its own) share the request's 48 with the swipes
+  // sent: what the sent ones leave, the first episodes' rebuilds take, and the rest are cut (never refused: the frozen
+  // page sends no swipes and relies on the rebuild). A request whose sent swipes were cut has none left to rebuild,
+  // so an episode that lost all of its own does not get them made again from its drag steps.
+  let swipesLeft = caps.swipesPerRequest;
+  for (const raw of rawList) if (isPlainObject(raw) && Array.isArray(raw.swipes)) swipesLeft -= raw.swipes.length;
   const items = [];
+  let swipesCut = 0;
   for (let i = 0; i < rawList.length; i++) {
-    const res = normalizeSingleEpisode(rawList[i], ctx);
+    let raw = rawList[i];
+    let cut = 0;
+    if (keep && isPlainObject(raw) && Array.isArray(raw.swipes) && keep[i].length < raw.swipes.length) {
+      cut = raw.swipes.length - keep[i].length;
+      raw = { ...raw, swipes: keep[i].map((k) => rawList[i].swipes[k]) };
+    }
+    const res = normalizeSingleEpisode(raw, { ...epCtx, maxRebuilt: Math.max(0, swipesLeft) });
     if (res.error) {
       return { ok: false, status: 400, error: `episode[${i}]: ${res.error}` };
     }
+    if (res.swipes.some((sw) => sw.backfilled)) swipesLeft -= res.swipes.length;
+    if (cut > 0) {
+      res.episode.diagnostics_json = withDiagnosticsCount(res.episode.diagnostics_json, 'swipesCut', cut);
+      swipesCut += cut;
+    }
     items.push(res);
   }
-  return { ok: true, items };
+  return { ok: true, items, ...(episodesCut > 0 ? { episodesCut } : {}), ...(swipesCut > 0 ? { swipesCut } : {}) };
 }

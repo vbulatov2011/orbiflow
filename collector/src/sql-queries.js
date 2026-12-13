@@ -25,6 +25,13 @@ import { rowToSwipe } from './stats-swipes.js';
 import { interactionFromSessions } from './interaction.js';
 import { ATTENDED_WINDOW_MS, NOT_HAND } from '../../tools/jerk-daily/lib/interaction.mjs';
 import { countRows } from './kept-count.js';
+import { CADENCE_JERK_KINDS, SUMMARY_DEVICES_BY_SKIPS, SUMMARY_DEVICES_LIMIT, pickSummaryDevices } from './stats-reports.js';
+
+// The cadence-jerk kinds of an episode older than skipBreakdown, counted as input cadence: the JS reference's list
+// (stats-reports.js), so the two cannot part again (zoom-cadence-jerk was in neither until Sun 13 Dec 2026).
+const CADENCE_KINDS_SQL = [...CADENCE_JERK_KINDS].map((k) => `'${k}'`).join(', ');
+
+export { SUMMARY_DEVICES_LIMIT };
 
 const SEP = '\x1f';
 const D1_IN_CHUNK_SIZE = 75;
@@ -53,6 +60,55 @@ async function queryInChunks(items, runBatch, maxSize = D1_IN_CHUNK_SIZE) {
 
 function andWhere(whereSql, extraClause) {
   return whereSql ? `${whereSql} AND (${extraClause})` : `WHERE (${extraClause})`;
+}
+
+/**
+ * The rows of the devices named, and no others: one primary-key read each. Until Sat 12 Dec 2026 every summary, list,
+ * export and report read the whole devices table, which only grows (one row for every browser ever seen).
+ */
+export async function readDevicesByIds(db, ids) {
+  const unique = [...new Set((ids || []).filter((id) => typeof id === 'string' && id))];
+  if (unique.length === 0) return [];
+  return queryInChunks(unique, (ph, batch) =>
+    db.prepare(`SELECT * FROM devices WHERE device_id IN (${ph})`).bind(...batch).all()
+  );
+}
+
+/** The device ids of the rows of each list given, each once. */
+function swipeDeviceIds(...lists) {
+  const ids = new Set();
+  for (const list of lists) for (const r of list || []) if (r && r.device_id) ids.add(r.device_id);
+  return [...ids];
+}
+
+// An episode a driver ran (headless Chrome, Playwright, the page's own tx.auto stamp) is stored with `"auto":true` in
+// its diagnostics_json; the JSON is written by the collector, so the text can stand only there.
+const AUTOMATED_CLAUSE = `instr(COALESCE(diagnostics_json, ''), '"auto":true') = 0`;
+const AUTOMATED_ONLY_CLAUSE = `instr(COALESCE(diagnostics_json, ''), '"auto":true') > 0`;
+
+/** The same filters without the episodes a driver ran: the agents' hotspots and worst lists are about people. */
+export function withoutAutomated(filters) {
+  return {
+    ...filters,
+    whereSql: andWhere(filters.whereSql, AUTOMATED_CLAUSE),
+    noDeviceWhereSql: andWhere(filters.noDeviceWhereSql, AUTOMATED_CLAUSE),
+    noBuildWhereSql: andWhere(filters.noBuildWhereSql, AUTOMATED_CLAUSE),
+    noDeviceOrBuildWhereSql: andWhere(filters.noDeviceOrBuildWhereSql, AUTOMATED_CLAUSE),
+    excludesAutomated: true,
+  };
+}
+
+/**
+ * How many episodes of the filters a driver ran: what an agents' report left out, said apart. The report no longer
+ * calls it (querySummaryFromDb's `automatedFrom` counts the same in the scan it already makes, since Sat 12 Dec 2026);
+ * it stays as the answer that count is tested against.
+ */
+export async function countAutomatedEpisodes(db, filters) {
+  const row = await db
+    .prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(skips, 0)), 0) AS skips FROM episodes ${andWhere(filters.whereSql, AUTOMATED_ONLY_CLAUSE)}`)
+    .bind(...(filters.whereParams || []))
+    .first();
+  return { episodes: Number(row?.cnt || 0), skips: Number(row?.skips || 0) };
 }
 
 function escapeLike(str) {
@@ -353,6 +409,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   const includeSessions = options.includeSessions !== false;
   const includeDevices = options.includeDevices !== false;
   const includeAvailableBuilds = options.includeAvailableBuilds !== false;
+  // The filters with the driven runs, when `filters` are those without them (withoutAutomated): the summary then also
+  // says what a driver ran (`automated`), counted in the pass that counts the sessions. Read only without sessions.
+  const automatedFrom = !includeSessions && options.automatedFrom ? options.automatedFrom : null;
 
   const whereSql = filters.whereSql || '';
   const whereParams = filters.whereParams || [];
@@ -478,7 +537,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) AND json_type(diagnostics_json, '$.skipBreakdown') = 'object'
           THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.inputCadence') AS INTEGER), 0)
         WHEN anomalies_json LIKE '%cadence-jerk%' AND json_valid(anomalies_json)
-          THEN (SELECT COUNT(*) FROM json_each(anomalies_json) WHERE json_extract(value, '$.kind') IN ('drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk'))
+          THEN (SELECT COUNT(*) FROM json_each(anomalies_json) WHERE json_extract(value, '$.kind') IN (${CADENCE_KINDS_SQL}))
         ELSE 0 END) AS sb_cadence,
       SUM(CASE
         WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) AND json_type(diagnostics_json, '$.skipBreakdown') = 'object'
@@ -558,12 +617,22 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         MAX(e.delay) AS max_delay,
         MIN(printf('%016d' || char(31) || '%010d' || char(31) || '%s' || char(31) || '%s' || char(31) || '%s' || char(31) || '%s',
           e.ts, e.id, ${eHost}, ${eApp}, COALESCE(e.device_id, ''), ${eDevName})) AS fs
-    ` : "COUNT(DISTINCT NULLIF(e.session_id, '')) AS active_sessions";
+    ` : automatedFrom
+      // The agents' report (filters without the driven runs, `automatedFrom` the same with them): the active
+      // sessions and what a driver ran, in the pass that counts the sessions (a scan of its own until Sat 12 Dec 2026).
+      ? `COUNT(DISTINCT CASE WHEN NOT e.is_auto THEN NULLIF(e.session_id, '') END) AS active_sessions,
+        COALESCE(SUM(CASE WHEN e.is_auto THEN 1 ELSE 0 END), 0) AS auto_cnt,
+        COALESCE(SUM(CASE WHEN e.is_auto THEN COALESCE(e.skips, 0) ELSE 0 END), 0) AS auto_skips`
+      : "COUNT(DISTINCT NULLIF(e.session_id, '')) AS active_sessions";
+  // (a driven run is never during use: it renews no hand and is not counted near one)
+  const autoCol = automatedFrom ? AUTOMATED_ONLY_CLAUSE : '0';
+  const sessionsWhereSql = automatedFrom ? (automatedFrom.whereSql || '') : whereSql;
   const sessionsSql = `
     WITH activity AS (
       SELECT e.id, e.ts, e.session_id, e.device_id, e.frames, e.skips,
         ${includeSessions ? `e.device_name, e.host, e.app, ${E_MAX_DELAY} AS delay,` : ''}
         COALESCE(NULLIF(e.fid_worst_grade, ''), e.fid_grade) AS grade,
+        (${autoCol}) AS is_auto,
         CASE
           WHEN e.reason = 'idle-sleep' THEN 0
           WHEN e.diagnostics_json LIKE '%"ui"%' AND json_valid(e.diagnostics_json) THEN
@@ -575,6 +644,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
           ELSE 1
         END AS watched,
         MAX(CASE
+          WHEN ${autoCol} THEN NULL
           WHEN TRIM(COALESCE(e.primary_action, '')) NOT IN (${autoActs}) THEN e.ts
           WHEN LENGTH(e.actions_json) > 2 AND e.actions_json NOT IN (${autoLists}) AND json_valid(e.actions_json)
             THEN CASE WHEN EXISTS (SELECT 1 FROM json_each(e.actions_json) WHERE TRIM(value) NOT IN (${autoActs})) THEN e.ts END
@@ -582,9 +652,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
           PARTITION BY COALESCE(e.device_id, ''), ${eApp}, COALESCE(e.session_id, '')
           ORDER BY e.ts, e.id ROWS UNBOUNDED PRECEDING
         ) AS last_hand
-      FROM episodes e ${whereSql}
+      FROM episodes e ${sessionsWhereSql}
     ), marked AS (
-      SELECT *, watched AND ts - last_hand < ${ATTENDED_WINDOW_MS} AS near_input FROM activity
+      SELECT *, NOT is_auto AND watched AND ts - last_hand < ${ATTENDED_WINDOW_MS} AS near_input FROM activity
     )
     SELECT
       COUNT(*) FILTER (WHERE near_input) AS input_episodes,
@@ -597,6 +667,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     FROM marked e
     ${includeSessions ? 'GROUP BY ses_key ORDER BY end_ts DESC, ses_key ASC' : ''}
   `;
+  const sessionsParams = !includeSessions && automatedFrom ? (automatedFrom.whereParams || []) : whereParams;
 
   // Optional Query: devices window stats when filters.device is active (single-pass, NO MATERIALIZED CTE)
   const noDeviceSql = `
@@ -656,20 +727,17 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     ORDER BY lastTs DESC, episodes DESC
   `;
 
+  // (the devices are read after the roll-up, by the ids it found: see fetchDeviceRows below)
   const [
-    devRowsRes,
     rollupRes,
     sessionsRes,
     noDevRes,
     noBuildRes,
   ] = await Promise.all([
-    options.deviceRows
-      ? Promise.resolve({ results: options.deviceRows })
-      : db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all(),
     db.prepare(rollupSql).bind(...whereParams).all(),
     includeSessions
       ? db.prepare(sessionsSql).bind(...whereParams).all()
-      : db.prepare(sessionsSql).bind(...whereParams).first(),
+      : db.prepare(sessionsSql).bind(...sessionsParams).first(),
     includeDevices && filters.device
       ? db.prepare(noDeviceSql).bind(...(filters.noDeviceWhereParams || [])).all()
       : Promise.resolve({ results: [] }),
@@ -677,10 +745,6 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       ? db.prepare(noBuildSql).bind(...(filters.noBuildWhereParams || [])).all()
       : Promise.resolve({ results: [] }),
   ]);
-
-  const deviceRows = devRowsRes?.results || [];
-  const deviceMap = new Map();
-  for (const d of deviceRows) deviceMap.set(d.device_id, d);
 
   const makeSlotAcc = () => ({
     episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, poppedEpisodes: 0,
@@ -1024,6 +1088,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   } else {
     activeSessions = Number(sessionsRes?.active_sessions || 0);
   }
+  const automated = automatedFrom
+    ? { episodes: Number(sessionsRes?.auto_cnt || 0), skips: Number(sessionsRes?.auto_skips || 0) }
+    : null;
 
   // Targeted comboDetails query: filters DIRECTLY to the top comboLimit keys computed above
   // (eliminating base AS MATERIALIZED, duplicate top_combos GROUP BY, and JOIN).
@@ -1190,7 +1257,18 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     return merged;
   };
 
-  const [comboDetRows, anomalyKinds, sessionStepRows, timelineRows] = await Promise.all([
+  // The devices this window saw (labels for its views and sessions, and the device list), and no others.
+  const fetchDeviceRows = () => {
+    if (options.deviceRows) return Promise.resolve(options.deviceRows);
+    const ids = new Set(activeDeviceSet);
+    if (includeDevices) {
+      for (const id of devWindowMap.keys()) ids.add(id);
+      for (const r of noDevRes?.results || []) if (r && r.deviceId) ids.add(r.deviceId);
+    }
+    return readDevicesByIds(db, [...ids]);
+  };
+
+  const [comboDetRows, anomalyKinds, sessionStepRows, timelineRows, deviceRows] = await Promise.all([
     fetchComboDetails(),
     fetchAnomKinds(),
     fetchSessionSteps(),
@@ -1209,7 +1287,11 @@ export async function querySummaryFromDb(db, filters, options = {}) {
           return tlParams ? runTimelineSql(db, whereSql, whereParams, tlParams) : Promise.resolve([]);
         })()
       : Promise.resolve([]),
+    fetchDeviceRows(),
   ]);
+
+  const deviceMap = new Map();
+  for (const d of deviceRows || []) deviceMap.set(d.device_id, d);
 
   if (includeDevices && filters.device) {
     for (const r of noDevRes?.results || []) {
@@ -1444,8 +1526,12 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     maxPopScore: 0, maxGhostScore: 0, maxGhostStepPx: 0,
     worstPpt: null, worstCenterBlurRatio: null, lastTs: 0,
   };
+  // Only the devices seen in the window: the 50 with the most skips and the newest of the rest, 200 at most, newest
+  // first (pickSummaryDevices; Sat 12 Dec 2026: the list had every device ever seen, sorted by skips, and grows with
+  // every browser that opens the page).
+  const devicesLimit = clampInt(options.devicesLimit ?? SUMMARY_DEVICES_LIMIT, 1, 1000, SUMMARY_DEVICES_LIMIT);
   const devices = includeDevices
-    ? deviceRows.map((d) => {
+    ? pickSummaryDevices((deviceRows || []).filter((d) => devWindowMap.has(d.device_id)).map((d) => {
         const winStats = devWindowMap.get(d.device_id);
         const finalized = winStats ? formatSlotBase(winStats) : emptyDeviceSlot;
         return {
@@ -1467,7 +1553,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
           totalSkips: Number(d.total_skips || 0),
           ...finalized,
         };
-      }).sort((a, b) => b.skips - a.skips || b.lastSeen - a.lastSeen)
+      }), { limit: devicesLimit, bySkips: Math.min(SUMMARY_DEVICES_BY_SKIPS, devicesLimit) })
     : [];
 
   const stepsBySession = new Map();
@@ -1577,6 +1663,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     byHz,
     devices,
     sessions,
+    ...(automated ? { automated } : {}),
   };
 }
 
@@ -1661,18 +1748,9 @@ export async function querySwipesFromDb(db, filters, options = {}) {
   const pageLimit = Number(filters.limit || 50);
   const pageOffset = Number(filters.offset || 0);
 
-  const [devRowsRes, rawRowsRes] = await Promise.all([
-    options.deviceRows
-      ? Promise.resolve({ results: options.deviceRows })
-      : db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all(),
-    db.prepare(`SELECT * FROM swipes ${whereSql} ORDER BY ts DESC, id DESC LIMIT ?`)
-      .bind(...whereParams, MAX_SWIPE_ANALYTICS_ROWS)
-      .all(),
-  ]);
-
-  const deviceRows = devRowsRes?.results || [];
-  const deviceMap = new Map();
-  for (const d of deviceRows) deviceMap.set(d.device_id, d);
+  const rawRowsRes = await db.prepare(`SELECT * FROM swipes ${whereSql} ORDER BY ts DESC, id DESC LIMIT ?`)
+    .bind(...whereParams, MAX_SWIPE_ANALYTICS_ROWS)
+    .all();
 
   const rows = rawRowsRes?.results || [];
   const n = rows.length;
@@ -1854,20 +1932,30 @@ export async function querySwipesFromDb(db, filters, options = {}) {
     const ordered = sortParam === 'ts' ? rows : sortSwipeRowsInMemory(rows, sortParam);
     pageRawRows = ordered.slice(pageOffset, pageOffset + pageLimit);
   }
-  const swipes = includePage ? (pageRawRows || []).map((r) => rowToSwipe(r, deviceMap)) : [];
   const canReusePageAsRecent = includePage && includeRecent &&
     sortParam === 'ts' && pageOffset === 0 && pageLimit >= recentLimit;
+  const recentRows = includeRecent && !canReusePageAsRecent ? rows.slice(0, recentLimit) : [];
+  const sortedCombos = [...comboMap.values()]
+    .sort((a, b) => (b.skips + b.pops) - (a.skips + a.pops) || (b.ghostMax >= 0.40 ? 1 : 0) - (a.ghostMax >= 0.40 ? 1 : 0) || b.swipes - a.swipes)
+    .slice(0, comboFetchLimit);
+  // Labels for the devices of the swipes this answer shows (its page, its recent ones and its combos' samples), and no
+  // others. (Taken from all the window's swipes, Sat 12 Dec 2026, the ids of 3,000 rows cost the scale test's swipes,
+  // corpus and agents' report about 0.4 ms each in JS, and read devices no answer names.)
+  const deviceRows = options.deviceRows || await readDevicesByIds(db, swipeDeviceIds(
+    includePage ? pageRawRows : null,
+    recentRows,
+    sortedCombos.map((c) => c.sampleRow),
+  ));
+  const deviceMap = new Map();
+  for (const d of deviceRows) deviceMap.set(d.device_id, d);
+  const swipes = includePage ? (pageRawRows || []).map((r) => rowToSwipe(r, deviceMap)) : [];
   const recent = includeRecent
-    ? (canReusePageAsRecent ? swipes.slice(0, recentLimit) : rows.slice(0, recentLimit).map((r) => rowToSwipe(r, deviceMap)))
+    ? (canReusePageAsRecent ? swipes.slice(0, recentLimit) : recentRows.map((r) => rowToSwipe(r, deviceMap)))
     : [];
 
   const hydratedById = new Map();
   for (const sw of swipes) hydratedById.set(sw.id, sw);
   for (const sw of recent) hydratedById.set(sw.id, sw);
-
-  const sortedCombos = [...comboMap.values()]
-    .sort((a, b) => (b.skips + b.pops) - (a.skips + a.pops) || (b.ghostMax >= 0.40 ? 1 : 0) - (a.ghostMax >= 0.40 ? 1 : 0) || b.swipes - a.swipes)
-    .slice(0, comboFetchLimit);
 
   const byCombo = sortedCombos.map((c) => {
     const dirs = [

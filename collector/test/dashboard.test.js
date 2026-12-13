@@ -794,17 +794,20 @@ function makeMockStore() {
       sg.steps.push({ episodeId: ep.id, ts: ep.ts, sig: ep.sig, print: ep.print, chart: ep.chart, primaryAction: ep.primaryAction, skips: ep.skips, frames: ep.frames, maxDelayMs: ep.maxDelayMs });
     }
 
+    // As the collector sends them since Sat 12 Dec 2026: the devices of the window, newest first (the dashboard sorts
+    // them by skips itself). The totals of all time are more than the window's, as on the live store.
     const devicesArr = [...devices.values()].map((d) => {
       const devEps = episodes.filter((e) => e.deviceId === d.deviceId);
       return {
         ...d,
         deviceLabel: deviceLabel(d.deviceId),
         episodes: devEps.length,
-        totalEpisodes: devEps.length,
-        totalSkips: devEps.reduce((a, e) => a + e.skips, 0),
+        totalEpisodes: devEps.length + 40,
+        totalSkips: devEps.reduce((a, e) => a + e.skips, 0) + 30,
         skips: devEps.reduce((a, e) => a + e.skips, 0),
+        lastTs: d.lastSeen,
       };
-    });
+    }).sort((a, b) => b.lastTs - a.lastTs);
 
     return {
       window: qs.get('window') || '7d',
@@ -911,7 +914,7 @@ async function run() {
 
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url || '/', `http://${req.headers.host}`);
-    requests.push({ method: req.method, path: u.pathname, query: u.search });
+    requests.push({ method: req.method, path: u.pathname, query: u.search, key: req.headers['x-telemetry-key'] || '' });
 
     if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -1215,6 +1218,17 @@ async function run() {
     assert.ok(breakdownsText.includes('Top GPU Hotspots'));
     assert.ok(breakdownsText.includes('Portland, OR, US'), 'By Device breakdown must display last location');
     assert.ok(breakdownsText.includes('23.93.89.85'), 'By Device breakdown must display last IP');
+    // The devices seen in this window (the summary sends them newest first: Pixel, M5, iPad), by their skips in it:
+    // Pixel 7, iPad 2, M5 0; the cell shows the window's count, its title the totals of all time.
+    assert.ok(breakdownsText.includes('seen in this window'), 'the devices table must say it lists the window\'s devices');
+    const deviceOrder = await page.$$eval('#tab-panel-breakdowns [data-breakdown="devices"] [data-rename-device]', (els) => els.map((e) => e.dataset.renameDevice));
+    assert.deepEqual(deviceOrder, ['dev_pixel9', 'dev_ipadm1', 'dev_m5max'], 'the devices table is sorted by skips');
+    const pixelCell = page.locator('#tab-panel-breakdowns [data-breakdown="devices"] tbody tr').first().locator('td.num').last();
+    assert.equal((await pixelCell.textContent()).replace(/\s+/g, ' ').trim(), '7 / 2');
+    assert.equal(await pixelCell.getAttribute('title'), 'all time: 37 skips in 42 ops');
+    const optionOrder = await page.$$eval('#filter-device option', (els) => els.map((e) => e.value));
+    assert.deepEqual(optionOrder, ['', 'dev_pixel9', 'dev_ipadm1', 'dev_m5max'], 'the dropdown too');
+    assert.match(await page.textContent('#filter-device option[value=""]'), /All devices in this window \(3\)/);
 
     // Switch back to Operations Log
     await page.click('[data-tab="operations"]');
@@ -1368,6 +1382,20 @@ async function run() {
     assert.deepEqual(keysSeen, ['PATCH none', 'PATCH not-the-key', `PATCH ${WRITE_KEY}`]);
     consoleErrors.splice(0, consoleErrors.length, ...consoleErrors.filter((t) => !/status of 401/.test(t)));
     assert.ok(requests.some((r) => r.method === 'PATCH' && r.path === '/api/devices/dev_pixel9'));
+
+    // 6b. Refresh asks for the summary and the swipes afresh, and the worker makes those anew only for the key, and
+    // any read afresh without it only within a budget of rows (collector/src/read-guard.js): a browser that holds the
+    // key sends it with every read.
+    const sentBefore = requests.length;
+    await page.click('#refresh-now-btn');
+    const freshOf = (p) => requests.slice(sentBefore).find((r) => r.method === 'GET' && r.path === p && /[?&]_fresh=1(&|$)/.test(r.query));
+    for (let i = 0; i < 100 && !(freshOf('/api/summary') && freshOf('/api/episodes') && freshOf('/api/swipes')); i++) {
+      await page.waitForTimeout(50);
+    }
+    assert.equal(freshOf('/api/summary')?.key, WRITE_KEY, 'Refresh sends the held key with the summary');
+    assert.equal(freshOf('/api/swipes')?.key, WRITE_KEY, 'Refresh sends the held key with the swipes');
+    assert.equal(freshOf('/api/episodes')?.key, WRITE_KEY, 'and with the list');
+    assert.ok(requests.slice(sentBefore).every((r) => r.method !== 'GET' || r.key === WRITE_KEY), 'every read carries the held key');
 
     // Clear device filter via chip
     await page.click('[data-clear-chip="device"]');

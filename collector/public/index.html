@@ -1462,29 +1462,29 @@
       </div>
     </header>
 
-    <section id="cf-quota-strip" class="cf-quota-strip" aria-label="Cloudflare Free Tier Quota" data-sev="ok">
+    <section id="cf-quota-strip" class="cf-quota-strip" aria-label="Cloudflare usage" data-sev="ok">
       <div class="cf-quota-head">
         <div class="cf-quota-title">
-          <span>CF Free Limits</span>
+          <span id="cf-quota-plan">CF Limits</span>
           <span id="cf-quota-badge" class="pill-badge">UTC</span>
         </div>
         <div id="cf-quota-sub" class="cf-quota-sub mono">Waiting for usage…</div>
       </div>
       <div id="cf-quota-items" class="cf-quota-items">
         <div class="cf-quota-item" data-quota="rowsRead">
-          <div class="cf-quota-row"><span class="cf-quota-label">D1 Reads</span><span class="cf-quota-val">— / 5M</span></div>
+          <div class="cf-quota-row"><span class="cf-quota-label">D1 Reads</span><span class="cf-quota-val">—</span></div>
           <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
         </div>
         <div class="cf-quota-item" data-quota="rowsWritten">
-          <div class="cf-quota-row"><span class="cf-quota-label">D1 Writes</span><span class="cf-quota-val">— / 100k</span></div>
+          <div class="cf-quota-row"><span class="cf-quota-label">D1 Writes</span><span class="cf-quota-val">—</span></div>
           <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
         </div>
         <div class="cf-quota-item" data-quota="workerReqs">
-          <div class="cf-quota-row"><span class="cf-quota-label">Worker Reqs</span><span class="cf-quota-val">— / 100k</span></div>
+          <div class="cf-quota-row"><span class="cf-quota-label">Worker Reqs</span><span class="cf-quota-val">—</span></div>
           <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
         </div>
         <div class="cf-quota-item" data-quota="storage">
-          <div class="cf-quota-row"><span class="cf-quota-label">D1 Storage</span><span class="cf-quota-val">— / 5 GB</span></div>
+          <div class="cf-quota-row"><span class="cf-quota-label">D1 Storage</span><span class="cf-quota-val">—</span></div>
           <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
         </div>
       </div>
@@ -2022,7 +2022,8 @@
       return 'badge-ok';
     }
 
-    const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk']);
+    // the page's own list (src/skip-log-format.js); zoom-cadence-jerk was missing here until Sun 13 Dec 2026
+    const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk']);
 
     function anomalyBadgeClass(kind) {
       const k = String(kind || '');
@@ -2101,6 +2102,21 @@
     function deviceLabelOf(d) {
       if (!d) return 'Unknown device';
       return d.deviceLabel || d.alias || d.autoName || d.deviceName || d.deviceId || 'Unknown device';
+    }
+
+    // The summary lists only the devices seen in its window, newest first (it keeps 200 at most, since Sat 12 Dec
+    // 2026); the dashboard shows them by the window's skips, the most first, as it did before, then the latest seen.
+    function devicesBySkips(list) {
+      const skipsOf = (d) => num(d.skips ?? d.totalSkips);
+      return [...(Array.isArray(list) ? list : [])].sort((a, b) => (skipsOf(b) - skipsOf(a)) || (num(b.lastSeen) - num(a.lastSeen)));
+    }
+
+    // A device's skips and ops in the window, with its totals of all time in the title.
+    function deviceWindowCounts(d) {
+      const skips = num(d.skips ?? d.totalSkips);
+      const eps = num(d.episodes ?? d.episodeCount ?? d.totalEpisodes);
+      const allTime = `all time: ${fmtNum(num(d.totalSkips ?? skips))} skips in ${fmtNum(num(d.totalEpisodes ?? eps))} ops`;
+      return { skips, eps, allTime };
     }
 
     function showToast(msg) {
@@ -2192,7 +2208,12 @@
     async function apiFetch(path, opts = {}) {
       const url = `${API_BASE}${path}`;
       const isGet = !opts.method || String(opts.method).toUpperCase() === 'GET';
-      const fetchOpts = isGet ? { cache: 'no-store', ...opts } : opts;
+      // A browser that holds the key sends it with every read: the worker makes a read afresh without it only within
+      // a budget of rows an address (collector/src/read-guard.js), and a read with the key is never counted.
+      const held = isGet ? storedKey() : '';
+      const fetchOpts = isGet
+        ? { cache: 'no-store', ...opts, ...(held ? { headers: { 'X-Telemetry-Key': held, ...(opts.headers || {}) } } : {}) }
+        : opts;
       const maxAttempts = isGet ? 2 : 1;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         const res = await fetch(url, fetchOpts);
@@ -2269,6 +2290,8 @@
       const sumQs = sumParams.toString();
       const epQs = epParams.toString();
       lastSumQs = sumQs;
+      // The summary and the swipes are made afresh only for the key (worker.js, read-guard.js): without it Refresh
+      // gets the answer kept for the last minute. apiFetch sends the key with every read when this browser holds it.
       try {
         const [summary, episodesRes, swipesRes] = await Promise.all([
           apiFetch(`/api/summary?${sumQs}`),
@@ -2392,7 +2415,12 @@
         }
       }
       $('cf-quota-sub').textContent = resetStr;
-      $('cf-quota-sub').title = `Worker-metered Cloudflare Free-tier usage for UTC day ${u.dayUtc} (resets ${u.resetsAtUtc || '00:00Z'}).`;
+      // (on Workers Paid the limits are the month's allowances over 30 days: a day's share of the pace, not a wall)
+      // (a meter older than the plan field spoke of the Free plan's caps)
+      const paid = u.plan === 'paid';
+      const planWords = paid ? 'Workers Paid, the daily pace of the month\'s allowances' : 'Free-plan caps';
+      $('cf-quota-plan').textContent = paid ? 'CF Paid · daily pace' : 'CF Free Limits';
+      $('cf-quota-sub').title = `Worker-metered Cloudflare usage for UTC day ${u.dayUtc} (${planWords}; resets ${u.resetsAtUtc || '00:00Z'}).`;
 
       $('cf-quota-items').innerHTML = items.map((it) => {
         const sev = quotaSev(it.pct);
@@ -2426,17 +2454,16 @@
         b.dataset.active = String(sc === state.scope);
       });
 
-      // Populate Device dropdown above the table
-      const devices = Array.isArray(s.devices) ? s.devices : [];
+      // Populate Device dropdown above the table: the devices seen in this window, by their skips in it
+      const devices = devicesBySkips(s.devices);
       const devSel = $('filter-device');
       if (devSel) {
         const curDev = state.device;
-        devSel.innerHTML = `<option value="">All devices (${devices.length})</option>` +
+        devSel.innerHTML = `<option value="">All devices in this window (${devices.length})</option>` +
           devices.map((d) => {
             const id = d.deviceId || d.device_id || '';
             const label = deviceLabelOf(d);
-            const skips = num(d.totalSkips ?? d.skips);
-            const eps = num(d.episodeCount ?? d.episodes ?? d.totalEpisodes);
+            const { skips, eps } = deviceWindowCounts(d);
             const loc = d.lastLocation || '';
             const meta = loc ? `${loc} · ${skips} sk · ${eps}` : `${skips} sk · ${eps}`;
             return `<option value="${esc(id)}"${id === curDev ? ' selected' : ''}>${esc(label)} (${esc(meta)})</option>`;
@@ -2922,10 +2949,7 @@
         const qualParts = [];
         if (tierChanges > 0) qualParts.push(`<span class="badge badge-tier">${fmtNum(tierChanges)}t</span>`);
         if (worstPpt) qualParts.push(`<span class="mono" style="font-size:11.5px;">${worstPpt.toFixed(2)}ppt</span>`);
-        const cadenceFromAnoms =
-          num(g.anomalyKinds?.['drag-cadence-jerk']) +
-          num(g.anomalyKinds?.['wheel-cadence-jerk']) +
-          num(g.anomalyKinds?.['motion-cadence-jerk']);
+        const cadenceFromAnoms = [...CADENCE_JERK_KINDS].reduce((n, k) => n + num(g.anomalyKinds?.[k]), 0);
         const cadenceJerks = cadenceFromAnoms || num(g.skipBreakdown?.inputCadence);
         if (cadenceJerks > 0) qualParts.push(`<span class="badge badge-cadence">${fmtNum(cadenceJerks)} cadence-jerk</span>`);
         if (num(g.totalAnomalies) > 0) qualParts.push(`<span class="badge badge-anom">${fmtNum(g.totalAnomalies)} anom</span>`);
@@ -3337,7 +3361,7 @@
       const byHz = Array.isArray(s.byHz) ? s.byHz : [];
       const byBuildId = Array.isArray(s.byBuildId) ? s.byBuildId : [];
       const gpuHotspots = Array.isArray(s.gpuHotspots) ? s.gpuHotspots : [];
-      const devices = Array.isArray(s.devices) ? s.devices : [];
+      const devices = devicesBySkips(s.devices);
 
       const renderSummaryTable = (title, items, keyFn, emptyLabel) => {
         const body = items.length ? items.map((r) => {
@@ -3378,8 +3402,7 @@
         const label = deviceLabelOf(d);
         const lastIp = d.lastIp || d.last_ip || '';
         const lastLoc = d.lastLocation || '';
-        const skips = num(d.totalSkips ?? d.skips);
-        const eps = num(d.episodeCount ?? d.episodes ?? d.totalEpisodes);
+        const { skips, eps, allTime } = deviceWindowCounts(d);
         const sev = sevFromSkipsAndDelay(skips, 0);
         const isEditing = state.editingDeviceId === id;
         const ipLocHtml = (lastLoc || lastIp)
@@ -3404,11 +3427,11 @@
             <td>${esc(d.os || '?')} · ${esc(d.browser || '?')}</td>
             <td style="max-width:190px; font-size:11.5px;">${esc(d.gpu || '—')}</td>
             <td class="num mono">${esc(d.vp || '—')} @${num(d.dpr, 1)}x</td>
-            <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span> / ${fmtNum(eps)}</td>
+            <td class="num" title="${esc(allTime)}"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span> / ${fmtNum(eps)}</td>
             <td>${aliasCell}</td>
           </tr>
         `;
-      }).join('') : `<tr><td colspan="7" class="empty-state">No devices logged yet.</td></tr>`;
+      }).join('') : `<tr><td colspan="7" class="empty-state">No device seen in this window.</td></tr>`;
 
       const buildRows = byBuildId.length ? byBuildId.map((b) => `
         <tr>
@@ -3466,8 +3489,8 @@
           ${renderSummaryTable('By Action / Animation', byAction, (r) => r.action || r.primaryAction || '?', 'No action stats')}
           ${renderSummaryTable('By Print', byPrint, (r) => r.print || '?', 'No print stats')}
           ${renderSummaryTable('By Orbifold', byOrbifold, (r) => r.sig || '?', 'No orbifold stats')}
-          <div class="breakdown-box">
-            <h3>By Device</h3>
+          <div class="breakdown-box" data-breakdown="devices">
+            <h3>By Device <span style="font-weight:400; font-size:12px; color:var(--muted);">seen in this window, by skips</span></h3>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>Device</th><th>IP / Location</th><th>OS / Browser</th><th>GPU</th><th class="num">Viewport</th><th class="num">Skips / Ops</th><th>Alias</th></tr></thead>

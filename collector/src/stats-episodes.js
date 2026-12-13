@@ -92,6 +92,15 @@ export const COMPACT_EPISODE_SELECT = `
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%"ui"%' AND json_valid(diagnostics_json)
        THEN json_extract(diagnostics_json, '$.ui') ELSE NULL END AS ui_json,
+  CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2
+            AND (diagnostics_json LIKE '%"buildTs"%' OR diagnostics_json LIKE '%"ghostFrames"%' OR diagnostics_json LIKE '%"auto"%' OR diagnostics_json LIKE '%"tx"%'
+                 OR diagnostics_json LIKE '%"thinnedBefore"%')
+            AND json_valid(diagnostics_json)
+       THEN json_extract(diagnostics_json, '$.auto', '$.buildTs', '$.ghostFrames', '$.thinnedBefore', '$.tx.v', '$.tx.sinceInputMs', '$.tx.sinceActivityMs',
+                         '$.tx.visible', '$.tx.dropped', '$.tx.failed', '$.tx.refused', '$.tx.shed', '$.tx.circuitOpenMs')
+       ELSE NULL END AS tags_json,
+  CASE WHEN COALESCE(diagnostics_json, '') LIKE '%"sinceInputMs"%' AND json_valid(diagnostics_json)
+       THEN json_type(diagnostics_json, '$.tx.sinceInputMs') IS NOT NULL ELSE 0 END AS tx_says_input,
   ghost_max, ghost_grade, ghost_step_px, ghost_copies, mprt_blur_px, scroll_vel_px, shutter_covered_pct,
   img_sharpness, center_sharpness, edge_sharpness, center_blur_ratio, luma_mean, luma_std, flat_frac, white_frac, black_frac, seam_score, blank_frames,
   view_switch_ms, anomaly_count,
@@ -100,6 +109,69 @@ export const COMPACT_EPISODE_SELECT = `
   CASE WHEN LENGTH(COALESCE(device_json, '')) > 2 AND device_json LIKE '%"loc"%' AND json_valid(device_json)
        THEN COALESCE(json_extract(device_json, '$.loc'), '') ELSE '' END AS client_loc
 `;
+
+/**
+ * The few fields an agent reads before it opens an episode (the shared contract's D, Sat 12 Dec 2026): whether a
+ * driver ran the page, the build's time, the episode's ghost frames, how many of its device's episodes the collector
+ * thinned since it kept the one before (`thinnedBefore`, only where some were: ingest-guard.js, THIN_RULES), and from
+ * the transport's stamp whether anyone was there (the time since the last input and since the page last logged
+ * anything, both null when there was none, and whether the tab was visible) and what the tab's episodes came to
+ * (dropped, failed, refused, shed, and the time its sends were held), which say whether a gap in the record is the
+ * page's or the collector's. The full answer carries the whole stamp and the grade the top bar showed.
+ */
+function episodeTags(row, parsedDiag, compact) {
+  const out = {};
+  if (compact) {
+    const arr = row.tags_json ? safeJsonParse(row.tags_json, null) : null;
+    if (!Array.isArray(arr)) return out;
+    const [auto, buildTs, ghostFrames, thinnedBefore, txV, sinceInputMs, sinceActivityMs, visible, ...counts] = arr;
+    if (auto === true || auto === 1) out.auto = true;
+    if (typeof buildTs === 'string' && buildTs) out.buildTs = buildTs;
+    if (Number.isFinite(Number(ghostFrames)) && ghostFrames !== null) out.ghostFrames = Number(ghostFrames);
+    if (Number(thinnedBefore) > 0) out.thinnedBefore = Number(thinnedBefore);
+    const num = (v) => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+    // (a stamp of little but its clock, `{ sinceInputMs: null }` as a post made by hand can send, has every path above
+    //  null: `tx_says_input` sees it, so the row carries it as the full record and the thinning do. Until Sun 13 Dec
+    //  2026 the row left it out, and a reader judged it by its action here and by its clock there. The page's own
+    //  stamp always has `v` and the counters, so its rows read as before. `tx_says_input` looks at the stamp's own
+    //  key (json_type at `$.tx.sinceInputMs`, the LIKE in front only sparing the rows that cannot have it), so the
+    //  bare name elsewhere in the kept text, as a post made by hand can put it (`jsErrorMsgs: ['sinceInputMs']`),
+    //  gives the row no clock its full record lacks. Until the review of the audit's fourth round (finding 3) it was
+    //  a LIKE over the whole text, and such a post's drag read as nobody's here and as a hand there
+    //  (test/load-guards.test.js, "the bare key as a string value"))
+    const hasStamp = Number(row.tx_says_input) === 1
+      || [txV, sinceInputMs, sinceActivityMs, visible, ...counts].some((v) => v !== null && v !== undefined);
+    if (hasStamp) {
+      // (the two clocks are written even when null: null says no input, or nothing logged, this session. The input
+      //  clock is left out where the stamp has no such key, as the full record leaves it out: json_extract gives null
+      //  for both, and a reader takes a null for "no input", an absent key for a stamp that does not say, which is
+      //  judged by its action (tools/lib/notes-telemetry.mjs inputKnown; ingest-guard.js isUnattendedEpisode). The
+      //  page always sends the key; `tx_says_input`, beside tags_json, says whether the stamp has it.)
+      const tx = {};
+      if (row.tx_says_input === undefined || Number(row.tx_says_input) === 1) tx.sinceInputMs = num(sinceInputMs);
+      tx.sinceActivityMs = num(sinceActivityMs);
+      if (visible === true || visible === false || visible === 1 || visible === 0) tx.visible = !!visible;
+      ['dropped', 'failed', 'refused', 'shed', 'circuitOpenMs'].forEach((k, i) => {
+        const v = num(counts[i]);
+        if (v !== null) tx[k] = v;
+      });
+      out.tx = tx;
+    }
+    return out;
+  }
+  if (parsedDiag.auto === true) out.auto = true;
+  if (typeof parsedDiag.buildTs === 'string' && parsedDiag.buildTs) out.buildTs = parsedDiag.buildTs;
+  if (typeof parsedDiag.topbarGrade === 'string' && parsedDiag.topbarGrade) out.topbarGrade = parsedDiag.topbarGrade;
+  if (Number.isFinite(parsedDiag.ghostFrames)) out.ghostFrames = parsedDiag.ghostFrames;
+  if (Number(parsedDiag.thinnedBefore) > 0) out.thinnedBefore = Number(parsedDiag.thinnedBefore);
+  // how many episodes sent before it in its request were cut past the request's 10 (ingest-guard.js, episodesToCut),
+  // and how many of the episode's own swipes were cut past its request's 48 (pickSwipesToKeep): its swipe list is the
+  // worst of them, not all (the full record only; the compact list's fields are the shared contract's D)
+  if (Number(parsedDiag.episodesCutBefore) > 0) out.episodesCutBefore = Number(parsedDiag.episodesCutBefore);
+  if (Number(parsedDiag.swipesCut) > 0) out.swipesCut = Number(parsedDiag.swipesCut);
+  if (parsedDiag.tx && typeof parsedDiag.tx === 'object') out.tx = parsedDiag.tx;
+  return out;
+}
 
 export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = null } = {}) {
   const devRow = deviceMap && row.device_id ? deviceMap.get(row.device_id) : null;
@@ -254,6 +326,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     primaryAction: row.primary_action || '',
     actions: safeJsonParse(row.actions_json, []),
     causes: safeJsonParse(row.causes_json, {}),
+    ...episodeTags(row, parsedDiag, compact),
   };
 
   if (compact) return base;

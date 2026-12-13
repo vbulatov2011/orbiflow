@@ -3480,3 +3480,439 @@ test('page-fidelity: pre-swap waves-gl probe ignores post-swap clear, catches tr
     globalThis.localStorage = prevLS;
   }
 });
+
+// Round 4's review of the telemetry audit (Sun 13 Dec 2026, finding 1): frames alone never started the minute timer,
+// so a page loaded on a print that moves by itself (the jets), which nobody touched and where nothing skipped, drew one
+// episode until the tab was hidden or went: ten minutes and 35,880 frames in one record, which the notes reader, asking
+// for the 200 s after a stretch (tools/lib/notes-telemetry.mjs, LONGEST_EPISODE_MS), would miss. That is the episode a
+// note about a fault the meter did not count needs (DESIGN_PRINCIPLES.md, principle 10). The same after a return to the
+// tab past 30 s, when no tab-return is recorded. The timer now starts at every view, the load's too, at every return to
+// the tab, afresh, and at a frame drawn while none is pending (the review of round 6, below); frames or Play keep it
+// going. The first episode after a return began at the hide, so its length counts the time the tab was hidden: what
+// these tests bound is what each episode drew, its frames at 60 a second (the review of round 5: a bound on the length
+// failed past 140 s hidden, the page doing as it should). Each runs with the frames told to the logger, as the page
+// tells it, and with none told: the view's start and the return's hold the bound without the frames' own.
+//
+// (a page for the tests below, with its clocks and its visibility. The wall clock and the timers' go together: a timer
+//  runs at the time it comes due, and while the page draws, a frame comes at each 1/60 s and is told to the logger as
+//  page-fidelity.js recordFrame tells it of each frame (noteFrameCounted), each in its turn. Each frame here counts in
+//  `frames()`, where the page's meter counts none of a streak's first (src/vsync.js frame): a frame alone here stands
+//  for a streak of two there (a test below holds the two to the same episodes, through the page's own meter), and one
+//  drawn alone there counts nothing. `told: false`: no frame is told. `hold(ms)`: the clocks move on and no timer runs,
+//  as in a hidden tab whose timers the browser holds, and `runDue()` runs those that came due, late. `minuteArms()`:
+//  how many times the minute timer was set)
+function fakePage({ told = true } = {}) {
+  const timers = new Map(), listeners = new Map(), drawnAt = [];
+  let seq = 0, clock = 1_797_000_000_000, frames = 0, from = null, drawn = 0, minuteArms = 0, logger = null;
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout, prevDoc = globalThis.document;
+  const doc = {
+    visibilityState: 'visible',
+    addEventListener: (type, fn) => { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); },
+    removeEventListener: (type, fn) => { const arr = listeners.get(type); if (arr) listeners.set(type, arr.filter((f) => f !== fn)); },
+  };
+  const turn = (state) => { doc.visibilityState = state; for (const fn of listeners.get('visibilitychange') || []) fn(); };
+  globalThis.document = doc;
+  globalThis.setTimeout = (fn, ms) => {
+    seq += 1;
+    if (ms === 60_000) minuteArms += 1;   // (the minute timer's, src/skip-log.js maxEpisodeMs)
+    timers.set(seq, { at: clock + Math.max(0, Number(ms) || 0), fn });
+    return { id: seq, unref() {}, ref() {} };
+  };
+  globalThis.clearTimeout = (h) => { if (h !== null && h !== undefined) timers.delete(typeof h === 'object' ? h.id : h); };
+  const due = (until) => { let next = null; for (const [id, tm] of timers) if (tm.at <= until && (!next || tm.at < next[1].at)) next = [id, tm]; return next; };
+  const frame = () => { frames += 1; drawnAt.push(clock); if (told) logger.noteFrameCounted(); };
+  return {
+    drawnAt, now: () => clock, frames: () => frames, minuteArms: () => minuteArms,
+    use(l) { logger = l; return l; },
+    frame,
+    draw(on) { if (!on) from = null; else if (from === null) { from = clock; drawn = 0; } },
+    advance(ms) {
+      const until = clock + ms;
+      for (;;) {
+        const next = due(until), at = from === null ? Infinity : from + Math.ceil((drawn + 1) * 50 / 3);
+        if (at <= until && (!next || at <= next[1].at)) { clock = at; drawn += 1; frame(); continue; }
+        if (!next) break;
+        timers.delete(next[0]); clock = next[1].at; next[1].fn();
+      }
+      clock = until;
+    },
+    hide() { turn('hidden'); from = null; },
+    show() { turn('visible'); },
+    hold(ms) { clock += ms; },
+    runDue() { for (let next = due(clock); next; next = due(clock)) { timers.delete(next[0]); next[1].fn(); } },
+    restore() { globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; globalThis.document = prevDoc; },
+  };
+}
+
+// (the page's own logger on a fake page, with its default timings: the visit at 2 s, the idle flush 8 s after a
+//  streak, the minute timer, two smooth minutes and then three; the episodes it sends, each with `drewFrom`, the time
+//  of its first frame)
+function loggerOn(page, print) {
+  const sent = [];
+  let framesSent = 0;
+  const logger = page.use(createSkipLogger({
+    storage: makeMemoryStorage(),
+    sessionStorage: makeMemoryStorage(),
+    now: page.now,
+    search: '?skiplog=http://m5:31089/log',
+    hash: '',
+    batchDelayMs: 0,
+    persistIdleMs: 0,
+    getSync: () => ({ frames: page.frames(), skips: 0, fps: 60, clockHz: 60, by: 'handover', handoverMs: { usual: 0.2, worst: 0.4 }, slowFrames: [], events: [] }),
+    getView: () => ({ sig: '532', kind: 'H', print, chart: 'disc', zoom: 1, tier: 0, playing: false, url: '#k=532' }),
+    send: (_ep, body) => {
+      const ep = JSON.parse(body);
+      sent.push(ep.frames > 0 ? { ...ep, drewFrom: page.drawnAt[framesSent] } : ep);
+      framesSent += ep.frames;
+    },
+  }));
+  return { logger, sent };
+}
+
+// (a page left on a moving print from its load for `loadMs`, hidden for `hiddenMs`, shown for `shownMs` and hidden
+//  again: the episodes sent up to the first hide, and from then to the second. `held`: the timers wait while the tab
+//  is hidden, and those that came due then run at the return after the visibility handler, before the first frame)
+function untouchedMovingPage({ loadMs = 600_000, hiddenMs = 100_000, shownMs = 600_000, held = false, told = true } = {}) {
+  const page = fakePage({ told });
+  const { logger, sent } = loggerOn(page, 'jets');
+  try {
+    logger.onViewChange('init');
+    page.draw(true);
+    page.advance(loadMs);
+    page.hide();
+    const loaded = sent.splice(0);
+    if (held) {
+      page.hold(hiddenMs);
+      page.show();
+      page.runDue();
+    } else {
+      page.advance(hiddenMs);
+      page.show();
+    }
+    page.draw(true);
+    page.advance(shownMs);
+    page.hide();
+    return { loaded, returned: sent.splice(0) };
+  } finally {
+    logger.close();
+    page.restore();
+  }
+}
+
+// (each episode that drew drew 200 s at most, the minute timer cut the stretch, and every frame is in some episode)
+function assertDrawnWithin(what, eps) {
+  const drew = (e) => e.frames / 60;
+  const listed = eps.map((e) => `${e.reason} ${Math.round(e.durationMs / 1000)} s, drew ${Math.round(drew(e))} s`).join('; ');
+  const drawn = eps.filter((e) => e.frames > 0);
+  assert.ok(Math.max(...drawn.map(drew)) <= 200, `${what}: the longest episode drew ${Math.round(Math.max(...drawn.map(drew)))} s (${listed})`);
+  assert.ok(drawn.filter((e) => e.reason === 'periodic').length >= 3, `${what}: the minute timer cut the ten minutes (${listed})`);
+  const total = drawn.reduce((a, e) => a + e.frames, 0);
+  assert.ok(total >= 35_000, `${what}: every frame is in some episode (${total})`);
+}
+
+test('skip-log: a page left untouched on a print that moves by itself sends episodes that drew 200 s at most, from the load and after a return to the tab', () => {
+  for (const told of [true, false]) {
+    for (const hiddenMs of [100_000, 300_000]) {
+      const { loaded, returned } = untouchedMovingPage({ hiddenMs, told });
+      const how = told ? '' : ', no frame told';
+      assertDrawnWithin(`from the load${how}`, loaded);
+      assertDrawnWithin(`after ${hiddenMs / 1000} s hidden${how}`, returned);
+    }
+  }
+});
+
+// The review of round 5 (Sun 13 Dec 2026, finding T1): a browser may hold a hidden tab's timers (Chrome wakes them at
+// most once a second, and freezes a page it keeps for the back button; WebKit throttles a hidden page, and iPadOS
+// suspends one) and run one that came due while the tab was hidden only after the visibility handler, before the first
+// frame. The return armed nothing, the timer armed before the hide still pending; that timer then found nothing drawn
+// since the hide's episode and stopped, and the drawing after the return was one episode again (after 100 s hidden,
+// one of 700 s that drew 600; after a return within 30 s, one that drew 592 s). The return now begins the minute
+// afresh. Hidden 10 s before the timer came due, so that it comes due in each of these hides, the shortest a return
+// within 30 s (a tab-return act). Since the review of round 6 the first frame told after that timer stopped starts it
+// again too; the return's start holds the bound without it, the case with none told.
+test('skip-log: a minute timer the browser held while the tab was hidden, run after the return, leaves episodes that drew 200 s at most', () => {
+  for (const told of [true, false]) {
+    for (const hiddenMs of [20_000, 100_000, 300_000]) {
+      const { loaded, returned } = untouchedMovingPage({ loadMs: 590_000, hiddenMs, held: true, told });
+      const how = told ? '' : ', no frame told';
+      assertDrawnWithin(`from the load${how}`, loaded);
+      assertDrawnWithin(`after ${hiddenMs / 1000} s hidden, its timers held${how}`, returned);
+    }
+  }
+});
+
+// The timer goes on while something was drawn since the last episode sent, or Play runs, and stops at the first minute
+// that finds neither (the next frame drawn starts it again: the review of round 6, below). A still picture that drew
+// nothing after its visit stops it at its first minute; one that drew a few frames after it, too few to send (the idle
+// flush that follows their streak sends nothing either), keeps it firing each minute, hidden too, finding them too few
+// each time: that count, at 60, is what closes a trickle that keeps it firing, when its frames come closer together
+// than the idle flush's delay (8 s, 5 s on Spacesheep; one further apart the idle flush closes at 10 frames). Either
+// way nothing more is sent while nobody is there.
+test('skip-log: a still page sends its visit and nothing more while nobody is there, a few frames drawn after it or none', (t) => {
+  for (const after of [0, 3]) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const mockSet = globalThis.setTimeout;
+    let arms = 0;   // (the minute timer's, src/skip-log.js maxEpisodeMs)
+    globalThis.setTimeout = (fn, ms, ...rest) => { if (ms === 60_000) arms += 1; return mockSet(fn, ms, ...rest); };
+    const sent = [];
+    let clock = 1_797_000_000_000, frames = 30;
+    const logger = createSkipLogger({
+      storage: makeMemoryStorage(),
+      now: () => clock,
+      search: '?skiplog=http://m5:31089/log',
+      hash: '',
+      batchDelayMs: 0,
+      persistIdleMs: 0,
+      getSync: () => ({ frames, skips: 0, fps: 60, clockHz: 60, by: 'handover', handoverMs: { usual: 0.2, worst: 0.4 }, slowFrames: [], events: [] }),
+      getView: () => ({ sig: '532', kind: 'H', print: 'voronoi', chart: 'disc', zoom: 1, tier: 0, playing: false, url: '#k=532' }),
+      send: (_ep, body) => sent.push(JSON.parse(body)),
+    });
+    try {
+      logger.onViewChange('init');
+      for (let s = 1; s <= 600; s++) {
+        clock += 1000; t.mock.timers.tick(1000);
+        // (10 s in, after the visit: the frames, each told as the page tells it, then their streak's end)
+        if (s === 10) {
+          for (let i = 0; i < after; i++) { frames += 1; logger.noteFrameCounted(); }
+          logger.onMotionEnd();
+        }
+      }
+      assert.deepEqual(sent.map((e) => e.reason), ['visit'], `${after} frames after the visit: one visit, then quiet`);
+      if (after === 0) assert.equal(arms, 1, `nothing drawn after the visit: the timer stopped at its first minute (${arms} arms)`);
+      else assert.ok(arms >= 10, `${after} frames after the visit: the timer went on each minute (${arms} arms)`);
+    } finally {
+      logger.close();
+      globalThis.setTimeout = mockSet;
+      t.mock.timers.reset();
+    }
+  }
+});
+
+// The review of round 6 (Sun 13 Dec 2026, finding N1): with its timer stopped, a still page started it again only at a
+// view, an act or a return to the tab, so drawing that began again with none of them was one episode until the tab
+// hid: still for 70 s, then ten minutes at 60 frames a second, one of 668 s that drew 600; a frame every 5 s, one of
+// 668 s with 120 frames. No path of the page was known to begin drawing with no event (the review of round 7 found
+// one: Zip it up turned by hand, below), but the rule holds for its class (DESIGN_PRINCIPLES.md, principle 0): a frame
+// drawn while no timer is pending now starts it, the tab shown (src/skip-log.js noteFrameCounted). The
+// frames come to the logger as page-fidelity.js recordFrame tells it of them, and a streak's end as the page tells it
+// (src/page-meter.js endStreak calls onMotionEnd).
+//
+// (a page loaded on a still picture and left so for `stillMs`, the view's timer stopped at its first minute, then
+//  drawing with no act, no view and no return to the tab for `drawMs`, then hidden: the episodes sent. `gapMs` 0:
+//  drawing at 60 frames a second, one streak; more: a frame every `gapMs`, each its own streak, which stands for a
+//  streak of two in the page, fakePage says why)
+function resumedOnStillPage({ stillMs = 70_000, drawMs = 600_000, gapMs = 0 } = {}) {
+  const page = fakePage();
+  const { logger, sent } = loggerOn(page, 'voronoi');
+  try {
+    logger.onViewChange('init');
+    page.advance(stillMs);
+    if (gapMs === 0) {
+      page.draw(true);
+      page.advance(drawMs);
+      page.draw(false);
+      logger.onMotionEnd();
+    } else {
+      for (let at = 0; at < drawMs; at += gapMs) { page.frame(); logger.onMotionEnd(); page.advance(gapMs); }
+    }
+    page.hide();
+    return sent;
+  } finally {
+    logger.close();
+    page.restore();
+  }
+}
+
+test('skip-log: drawing begun again on a still page, with no act, no view and no return to the tab, sends episodes that drew 200 s at most', () => {
+  for (const stillMs of [70_000, 400_000]) assertDrawnWithin(`still for ${stillMs / 1000} s, then drawing`, resumedOnStillPage({ stillMs }));
+});
+
+// What still runs past the 200 s (tools/lib/notes-telemetry.mjs says so at LONGEST_EPISODE_MS): a frame every 5 s, each
+// its own streak (in the page, a streak of two: fakePage), keeps putting the idle flush off (it comes 8 s after a
+// streak ends), and the timer, started by the first of them, closes an episode only at a minute that finds 60 frames,
+// its fifth: each episode ends 300 s after its first frame, and the first one's length counts the stillness before it
+// too, from the visit 2 s after the load.
+test('skip-log: a counted frame every 5 s (in the page, a streak of two) begun again on a still page ends each episode 300 s after its first frame, as LONGEST_EPISODE_MS says', () => {
+  for (const stillMs of [70_000, 400_000]) {
+    const drew = resumedOnStillPage({ stillMs, gapMs: 5000 }).filter((e) => e.frames > 0);
+    const said = drew.map((e) => `${e.reason}, ${e.frames} frames, ${e.durationMs / 1000} s long, ${(e.ts - e.drewFrom) / 1000} s from its first frame`).join('; ');
+    assert.deepEqual(drew.map((e) => [e.frames, e.ts - e.drewFrom]), [[60, 300_000], [60, 300_000]],
+      `still for ${stillMs / 1000} s: ${said} (if this fails, say what the page does now at LONGEST_EPISODE_MS)`);
+    assert.equal(drew[0].durationMs, 300_000 + stillMs - 2_000, `the first counts the stillness since the visit: ${said}`);
+  }
+});
+
+// (the frame's start keeps to a tab that is shown: one told while it is hidden starts nothing, and the return begins
+//  the minute; a frame told while the timer is pending sets nothing more)
+test('skip-log: a frame told while the tab is hidden starts no minute timer, and the return to the tab starts it', () => {
+  const page = fakePage();
+  const { logger } = loggerOn(page, 'voronoi');
+  try {
+    logger.onViewChange('init');
+    page.advance(70_000);
+    assert.equal(page.minuteArms(), 1, 'the view started the timer, which stopped at its first minute, nothing drawn');
+    page.hide();
+    page.advance(10_000);
+    page.frame();
+    assert.equal(page.minuteArms(), 1, 'a frame told while the tab is hidden starts nothing');
+    page.advance(30_000);
+    page.show();
+    assert.equal(page.minuteArms(), 2, 'the return after 40 s hidden (no tab-return act) started it');
+    page.frame();
+    assert.equal(page.minuteArms(), 2, 'a frame told while the timer is pending sets nothing more');
+  } finally {
+    logger.close();
+    page.restore();
+  }
+});
+
+// The review of round 7 (Sun 13 Dec 2026): the frame's start sat in noteFrameRendered, which the main loop's
+// afterFrame alone calls, while Unfold and Zip it up draw on loops of their own (zipview.js: its turning watch, its
+// flick spin, its hand and its steps; unfoldview.js: its spin and its timeline), each telling the meter of its frames
+// through page.js onFrame and page-fidelity.js recordFrame. A drag on Zip it up's canvas is no act for the logger,
+// which watches the pattern's canvas and the surface's, so the patch turned by hand on a still page whose timer had
+// stopped was one episode until the tab hid: still for 70 s, then ten minutes of turning, one of 668 s that drew 600.
+// recordFrame, which every frame told to the meter passes, now tells the logger (noteFrameCounted). Swept over the
+// loops that tell the meter of their frames: Zip it up's, Unfold's, and the pattern's (the main loop's, here with no
+// afterFrame), against the page's own meter and logger (createPageFidelity, initTelemetry).
+//
+// (a page loaded on a still picture, `pane` shown: Zip it up or Unfold open, its figure held still so that the ghost
+//  meter counts nothing, or the pattern; still for `stillMs`, then drawing for `drawMs`, each frame told to the meter
+//  through recordFrame alone, then its streak's end, and hidden: the episodes the logger kept. One clock for the wall
+//  and the timers, a timer run at the time it comes due, a frame at each 1/60 s in its turn. `gapMs` more than 0: a
+//  streak of `streak` frames every `gapMs` instead, at refreshes one after another, then two still refreshes and the
+//  streak's end, as zipview.js and afterFrameFidelity end one; `out` is given the frames the meter counted and the time
+//  of the first frame)
+function drawnOnLoopOfItsOwn({ pane = 'zip', stillMs = 70_000, drawMs = 600_000, gapMs = 0, streak = 2, out = {} } = {}) {
+  const names = ['document', 'localStorage', 'sessionStorage'];
+  const saved = Object.fromEntries(names.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout, realNow = Date.now;
+  const timers = new Map(), listeners = new Map();
+  let seq = 0, clock = 1_797_000_000_000, skipLog = null;
+  const doc = {
+    visibilityState: 'visible', hidden: false, hasFocus: () => true,
+    addEventListener: (type, fn) => { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); },
+    removeEventListener: (type, fn) => { const arr = listeners.get(type); if (arr) listeners.set(type, arr.filter((f) => f !== fn)); },
+  };
+  for (const [k, v] of [['document', doc], ['localStorage', makeMemoryStorage()], ['sessionStorage', makeMemoryStorage()]]) {
+    Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+  }
+  globalThis.setTimeout = (fn, ms, ...args) => { seq += 1; timers.set(seq, { at: clock + Math.max(0, Number(ms) || 0), fn, args }); return { id: seq, unref() {}, ref() {} }; };
+  globalThis.clearTimeout = (h) => { if (h !== null && h !== undefined) timers.delete(typeof h === 'object' ? h.id : h); };
+  Date.now = () => clock;
+  const advance = (ms) => {
+    const until = clock + ms;
+    for (;;) {
+      let next = null;
+      for (const [id, tm] of timers) if (tm.at <= until && (!next || tm.at < next[1].at)) next = [id, tm];
+      if (!next) break;
+      timers.delete(next[0]); clock = next[1].at; next[1].fn(...next[1].args);
+    }
+    clock = until;
+  };
+  try {
+    const q = [0, 0, 0, 1], guest = pane === 'pattern' ? '' : pane;
+    const canvas = { width: 1588, height: 1511, clientWidth: 921, clientHeight: 876 };
+    const host = { dataset: { guest }, querySelector: (sel) => ((guest === 'zip' && sel === '#zipc') || (guest === 'unf' && sel === '#unfc, #unf') ? canvas : null) };
+    const fstate = { didMove: false, zoomChanged: false, hadSlide: false, hadPhase: false, restSnap: false, drewNonFluid2: false, drewSurface3: false };
+    const pf = createPageFidelity({
+      rootEl: { classList: { toggle: () => {}, contains: () => false } }, fpsBtn: null, fpsCanvas: null,
+      c2El: { width: 640, height: 640 }, c3El: { ...canvas, parentElement: host },
+      isDark: () => true,
+      getModel: () => ({ kind: 'H', st: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }),
+      getPrint: () => ({ kind: 'voronoi' }),
+      getDisc: () => ({
+        moving: () => false, holding: () => false, Rpx: () => 280, rect: () => ({ width: 640, height: 640 }),
+        blurInfo: () => ({ blurActive: false }), lodInfo: () => ({ drsScale: 1, patScale: 1, ppt: 2 }),
+        lodState: () => ({ scale: 1, ppt: 2, simPpt: 2, renderPath: '2d', reduced: true, source: 'chain' }),
+        renderPath: () => '2d', marksShown: () => ({ off: true }),
+      }),
+      getFluid: () => ({ hasDomain: () => false, isActive: () => false, isRunning: () => false }),
+      getChainGl: () => null,
+      getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1 }), hz: () => 60, div: () => 1 }),
+      getStage: () => ({
+        loopState: () => ({ animating: false }), veiled: () => ({ on: !!guest, frames: 0 }), camera: () => ({ q, zoom: 1, margin: 1.02 }),
+        rect: () => ({ width: 921, height: 876 }), blurInfo: () => ({ blurActive: false, taps: 0 }),
+      }),
+      getPaneBridge: () => ({ on: false, getGl: () => null }),
+      getPane: () => null,
+      getPlayCtrl: () => ({ getPlay: () => null }),
+      getFluidInitStats: () => null,
+      getFstate: () => fstate,
+      getLodGov: () => ({ drsTier: 0, justRestored: false }),
+      getGlide: () => null, getPendingSlide: () => null, getSlideUntil: () => 0,
+      getSlideSettleFrames: () => 0, decSlideSettleFrames: () => {},
+      getFrameDrawCount: () => 0, getLastFrameBlurred: () => false, getLastWheelAt: () => -1e9,
+      isInTick: () => false, isShown2: () => !guest, isShown3: () => !!guest, isGuestOpaque3: () => !!guest,
+      getUnfView: () => (guest === 'unf' ? { isOpen: () => true, canvas: () => canvas, state: () => ({ open: true, view: { q, zoom: 1 } }) } : null),
+      getZipView: () => (guest === 'zip' ? { isOpen: () => true, canvas: () => canvas, state: () => ({ open: true, q, zoom: 1 }) } : null),
+      fluidy: () => false, activeChart: () => 'disc', isRosette: () => false,
+      getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null, getLpPanY: () => 0,
+      getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }),
+      fitMain: () => {}, request: () => {},
+    });
+    ({ skipLog } = pf.initTelemetry({
+      app: 'orbiflow', search: '', hash: '', perf: { summary: () => ({ stages: {} }), ring: () => [] }, loop: { setPaused: () => {} },
+      cardsEl: null, newBuildBtn: null, beforeLeave: () => {}, handAt: () => 0, getCatalogOpenSnap: () => null,
+      getUiFlags: () => ({ mainTab: guest ? 'surface' : 'pattern', zipOpen: guest === 'zip', unfoldOpen: guest === 'unf' }),
+      getAddrLast: () => 'k=532', getPhasesLen: () => 0, onSleep: () => {}, onWake: () => {},
+    }));
+    advance(stillMs);
+    const stream = guest ? 'surface' : 'pattern';
+    let at = 5000;     // (the frame's own time, as a loop's requestAnimationFrame gives it)
+    if (gapMs > 0) {
+      const refresh = (ms) => { advance(ms); at += ms; };
+      out.firstAt = clock;
+      for (let from = 0; from < drawMs; from += gapMs) {
+        const began = clock;
+        for (let i = 0; i < streak; i++) { pf.recordFrame(stream, at, { hz: 60, div: 1 }); refresh(17); }
+        for (let i = 0; i < 2; i++) { pf.syncMon.idle(at); refresh(17); }
+        pf.endStreak(stream);
+        refresh(gapMs - (clock - began));
+      }
+    } else {
+      for (let i = 1; i <= drawMs * 60 / 1000; i++) {
+        const step = i % 3 === 0 ? 16 : 17;
+        advance(step); at += step;
+        pf.recordFrame(stream, at, { hz: 60, div: 1 });
+      }
+      pf.endStreak(stream);
+    }
+    out.counted = pf.syncStats().frames;
+    doc.visibilityState = 'hidden'; doc.hidden = true;
+    for (const fn of listeners.get('visibilitychange') || []) fn();
+    return skipLog.list();
+  } finally {
+    skipLog?.close();
+    globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; Date.now = realNow;
+    for (const k of names) { if (saved[k]) Object.defineProperty(globalThis, k, saved[k]); else delete globalThis[k]; }
+  }
+}
+
+test('skip-log: drawing the meter counts on a loop of its own (Zip it up turned by hand, Unfold), or the pattern\'s with no afterFrame, begun again on a still page, sends episodes that drew 200 s at most', () => {
+  for (const pane of ['zip', 'unf', 'pattern']) assertDrawnWithin(`${pane}: still for 70 s, then drawing`, drawnOnLoopOfItsOwn({ pane }));
+});
+
+// The review of round 7's fix (Sun 13 Dec 2026, finding T1): fakePage and the notes test's page count every frame they
+// tell the logger of, where the page's meter counts none of a streak's first (src/vsync.js frame counts a frame only
+// when it follows another of its streak), so a trickle's frame in them stands for a streak of two in the page, and a
+// frame drawn alone in the page counts nothing (tools/lib/notes-telemetry.mjs says so at LONGEST_EPISODE_MS). Through
+// the page's own meter and logger, over the loops that tell the meter of their frames: a streak of two every 5 s begun
+// again on a still page ends the episodes that fakePage's frame every 5 s ends, each 300 s after its first frame, the
+// first counting the stillness since the visit; a frame alone every 5 s is counted by nothing and sends nothing past
+// the visit.
+test('skip-log: through the page\'s own meter, a streak of two frames every 5 s begun again on a still page ends the episodes fakePage\'s frame every 5 s ends, and a frame drawn alone every 5 s counts nothing and sends nothing', () => {
+  for (const pane of ['zip', 'unf', 'pattern']) {
+    const two = {}, one = {};
+    const drew = drawnOnLoopOfItsOwn({ pane, gapMs: 5000, streak: 2, out: two }).filter((e) => e.frames > 0);
+    const said = drew.map((e) => `${e.reason}, ${e.frames} frames, ${e.durationMs / 1000} s long, ending ${(e.ts - two.firstAt) / 1000} s after the first frame`).join('; ');
+    assert.deepEqual(drew.map((e) => [e.frames, e.ts - two.firstAt]), [[60, 300_000], [60, 600_000]],
+      `${pane}, a streak of two every 5 s: ${said} (if this fails, say what the page does now at LONGEST_EPISODE_MS)`);
+    assert.equal(drew[0].durationMs, 300_000 + 70_000 - 2_000, `${pane}: the first counts the stillness since the visit: ${said}`);
+    assert.equal(two.counted, 120, `${pane}: the meter counted the second frame of each streak of two (${two.counted})`);
+    const alone = drawnOnLoopOfItsOwn({ pane, gapMs: 5000, streak: 1, out: one });
+    assert.equal(one.counted, 0, `${pane}, a frame alone every 5 s: the meter counted ${one.counted}`);
+    assert.deepEqual(alone.map((e) => e.reason), ['visit'],
+      `${pane}, a frame alone every 5 s: ${alone.map((e) => `${e.reason}, ${e.frames} frames`).join('; ')} (if this fails, say what the page does now at LONGEST_EPISODE_MS)`);
+  }
+});

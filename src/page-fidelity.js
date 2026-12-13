@@ -328,8 +328,12 @@ export function createPageFidelity(deps) {
     return ghostRes;
   }
 
+  // (every frame the meter is told of passes here, counted or not, the main loop's and those Unfold and Zip it up draw
+  //  on loops of their own, and the logger is told of each: a frame starts its minute timer when none is pending and
+  //  the tab is shown, skip-log.js noteFrameCounted, a null check while one is)
   function recordFrame(stream, t, pace = null) {
     meterRecordFrame(stream, t, pace);
+    skipLog?.noteFrameCounted?.();
     if (stream === 'surface') sampleSurface3dGhosting(t, pace);
   }
 

@@ -23,14 +23,72 @@ import {
   formatSwipeEntry,
 } from './skip-log-format.js';
 
-/** Create the localStorage ring-buffer persistence & batched HTTP/beacon collector queue. */
+// `auto=1` or `lab=1` in the address marks a lab or automated run, which the stamp's `auto` says.
+const LAB_FLAG_RE = /(?:^|[?#&])(?:auto|lab)=1(?:&|$)/;
+// Answers that say the endpoint is wrong or refuses this page. Waiting mends none of them, so they stop it for good.
+const PERMANENT_STATUSES = new Set([401, 403, 404, 405, 410]);
+// After 'online' or the page shown, what waited goes this much later, so the network has a moment to come up.
+const WAKE_FLUSH_MS = 1000;
+// A person's input, which the transport hears for itself (the stamp's sinceInputMs). pointermove is apart: it counts
+// only with a button, a finger or a pen down. Safari on a Mac tells of a pinch or a twist on the trackpad only in
+// gesture events of its own, with no pointer, wheel or key event beside them (src/pattern-gestures.js, his notes of
+// Fri 4 Dec and Tue 8 Dec 2026); no other browser sends them.
+const INPUT_EVENTS = ['pointerdown', 'wheel', 'keydown', 'touchstart', 'gesturestart', 'gesturechange'];
+// Capture, so no handler of the page that stops the event can hide it; passive, so no scroll or touch waits on it.
+const INPUT_LISTEN_OPTS = { capture: true, passive: true };
+
+/** A page global read inside try: tests run in Node, where it is absent, and a frame's getter may throw. */
+function pageGlobal(given, name) {
+  if (given !== undefined) return given;
+  try { return (typeof globalThis !== 'undefined' && globalThis[name]) || null; } catch { return null; }
+}
+
+/** The swipes an episode carries: the collector caps them per request as well as per episode. */
+function swipeCount(entry) {
+  try { return entry && Array.isArray(entry.swipes) ? entry.swipes.length : 0; } catch { return 0; }
+}
+
+/** The session's one draw for sampling, in [0, 1]. A random() that fails counts as 0, which keeps the session in. */
+function drawForSession(random) {
+  try {
+    const u = Number(typeof random === 'function' ? random() : Math.random());
+    if (Number.isFinite(u)) return Math.min(1, Math.max(0, u));
+  } catch { /* below */ }
+  return 0;
+}
+
+/**
+ * Create the localStorage ring-buffer persistence & batched HTTP/beacon collector queue.
+ *
+ * A tab recovers by itself. Three failures in a row open a circuit for `circuitBaseMs` (15 min). Then one request goes
+ * as a probe ('half-open'). A failed probe doubles the wait, up to `circuitMaxMs` (60 min), and a success closes it.
+ * 'online' ends the wait at once; the page shown ends it only once it is overdue (sleep held its timer back). A 429 or
+ * 503 with a Retry-After is a refusal, not a failure: every send waits exactly that long, and it opens no circuit. A
+ * sample of 0 that comes with a Retry-After (the collector keeps nothing for now, and says when to ask again) holds every
+ * send exactly that long; then one episode goes alone as the probe, whatever the sample, and its answer sets the rate.
+ * A session that a sample between 0 and 1 leaves out (its one draw at or above it) still sends one episode an hour,
+ * alone but for a marker that may join it, so that a rate raised since takes it back in: the first it is handed
+ * `sampleProbeMs` or more after its last fetch, with nothing queued or out, and not one the page hides on (that one would
+ * go by beacon, which brings back no rate). The others the sample leaves out meanwhile are shed. Whatever blocks sending
+ * (a pause, the circuit open, a stop, no endpoint, the skip log paused) drops an episode before the sample is asked.
+ * It stops for good only on 401, 403, 404, 405 and 410, and on a sample of 0 with no Retry-After (the collector's stop).
+ * A pause (a Retry-After, or the back-off after a failure) keeps what waits in the queue, which goes once it is over; an
+ * episode that comes during the pause is dropped. The circuit opening and a stop drop the queue as well.
+ * While the browser says it is offline, sends wait for 'online', with one try every `offlineRetryMs` (15 min) in case
+ * its flag is stuck. A request that fails then still counts its episodes as failed (they were sent, and lost), but it
+ * opens no circuit and moves no back-off: the device has no network, which says nothing of the collector. Every episode
+ * it sends carries `tx`: what this session had stored, refused, lost, left out and held, and how long ago a person last
+ * acted, so the collector can count what never came and tell an episode someone was at from one nobody was.
+ */
 export function createTelemetryTransport({
   storage = null, maxEntries = 40, defaultEndpoint = '', searchStr = '', hashStr = '',
   hostname = '', isWebdriver = false, persistIdleMs = 800, batchDelayMs = 15000,
-  batchMaxItems = 5, batchMaxBytes = 28000, now = () => Date.now(),
+  batchMaxItems = 5, batchMaxBytes = 28000, batchMaxSwipes = 48, now = () => Date.now(),
   getLastActivityAt = () => Date.now(), isPaused = () => false,
   customSend = null, fetchFn = null, sendBeaconFn = null, random = Math.random,
   requestTimeoutMs = 8000, backoffBaseMs = 60000, backoffMaxMs = 1800000, maxConsecutiveFailures = 3,
+  circuitBaseMs = 900000, circuitMaxMs = 3600000, offlineRetryMs = 900000, sampleProbeMs = 3600000,
+  setTimer = null, clearTimer = null, win = undefined, doc = undefined, nav = undefined,
 } = {}) {
   let endpoint = '';
   const paramEp = parseSkipLogParam(searchStr, hashStr);
@@ -68,22 +126,222 @@ export function createTelemetryTransport({
     }
   }
 
+  const navRef = pageGlobal(nav, 'navigator'), docRef = pageGlobal(doc, 'document'), winRef = pageGlobal(win, 'window');
+  const startTimer = (fn, ms) => {
+    const t = (typeof setTimer === 'function' ? setTimer : setTimeout)(fn, ms);
+    if (t && typeof t.unref === 'function') t.unref();
+    return t;
+  };
+  const stopTimer = (t) => { if (t !== null && t !== undefined) (typeof clearTimer === 'function' ? clearTimer : clearTimeout)(t); };
+
   let persistTimer = null, batchTimer = null, persistDirty = false;
   const sendQueue = [];
-  let sendQueueBytes = 0, consecutiveFailures = 0, backoffUntil = 0, circuitOpen = false;
-  let inFlight = 0, droppedCount = 0, sampleRate = 1, lastStatus = 0, lastError = '';
-  let deferredFlush = false;
+  let sendQueueBytes = 0, consecutiveFailures = 0, backoffUntil = 0, inFlight = 0, deferredFlush = false;
+  // consecutiveFailures counts the answers since the last success that were not one, refusals too: it sets how long the
+  // next failure backs off (test/skip-log.test.js pins that a 429 with Retry-After makes the 503 after it wait 3 min).
+  // failureRun counts the failures alone, and only it opens the circuit: a refusal neither adds to it nor ends it.
+  let failureRun = 0;
+  let sampleRate = 1, lastStatus = 0, lastError = '', generation = 0;
+  // 'closed' sends. 'open' holds every send until its timer, 'online' or the page shown overdue makes it 'half-open',
+  // where the next request is the probe (a Retry-After that came with the hold still holds it back). 'stopped' holds
+  // for good, until setEndpoint, and no answer that lands later moves it.
+  let circuit = 'closed', circuitUntil = 0, circuitWindowMs = 0, circuitTimer = null;
+  // Each episode handed to sendToCollector ends in one of these five, counted in episodes (the stamp's contract, the
+  // telemetry audit of Sat 12 Dec 2026): stored by the collector (any 2xx but 202), or beaconed or sent through
+  // customSend, which give no answer; answered and not stored on purpose (a 202, or a 429 or 503 with a Retry-After);
+  // lost in a request that failed; discarded here (held back, collided, cleared, too large, lost by the browser as the
+  // page hid, still out or still held when setEndpoint or close() ended this session's sending); left out by sampling.
+  // Until then it waits in the queue or in the request out (inFlightEpisodes).
+  let sentCount = 0, refusedCount = 0, failedCount = 0, droppedCount = 0, shedCount = 0, inFlightEpisodes = 0;
+  // The spans in which the circuit or a pause held sends: the closed spans summed, and the last one, [heldFrom, heldTo).
+  // heldReportedMs is the most ever reported, so circuitOpenMs never goes back when the wall clock does.
+  let heldDoneMs = 0, heldFrom = 0, heldTo = 0, heldReportedMs = 0;
+  let offlineSince = null, trustOnlineFlag = true;
+  // A refused beacon left episodes queued as the page hid: fetches wait for the page to be shown (waitingForShow).
+  let keptAtHide = false;
+  // When a person last pressed, dragged, scrolled or typed, as the transport's own listeners heard it; null until then.
+  let lastInputAt = null;
+  const sessionDraw = drawForSession(random);
+  // When this session last asked the collector: the start of its last fetch, whose answer carries the rate. A session the
+  // sample leaves out asks again an hour on (sampleProbeDue). Null before the first.
+  let lastAskedAt = null;
 
-  function resetTransportHealth() {
-    consecutiveFailures = 0; backoffUntil = 0; circuitOpen = false; sampleRate = 1; lastStatus = 0; lastError = '';
-  }
+  const readOnLine = () => { try { return navRef ? navRef.onLine : undefined; } catch { return undefined; } };
+  const isVisible = () => { try { return !!docRef && docRef.visibilityState === 'visible'; } catch { return false; } };
+  const isHidden = () => { try { return !!docRef && docRef.visibilityState === 'hidden'; } catch { return false; } };
+  const hasFocus = () => { try { return !!docRef && typeof docRef.hasFocus === 'function' && !!docRef.hasFocus(); } catch { return false; } };
+  const auto = (() => {
+    if (isWebdriver === true || LAB_FLAG_RE.test(String(searchStr || '')) || LAB_FLAG_RE.test(String(hashStr || ''))) return true;
+    try { return !!navRef && (navRef.webdriver === true || /HeadlessChrome/.test(String(navRef.userAgent || ''))); } catch { return false; }
+  })();
 
   function clearSendQueue() {
-    if (batchTimer !== null) { clearTimeout(batchTimer); batchTimer = null; }
-    sendQueue.length = 0; sendQueueBytes = 0;
+    if (batchTimer !== null) { stopTimer(batchTimer); batchTimer = null; }
+    sendQueue.length = 0; sendQueueBytes = 0; keptAtHide = false;
   }
 
-  const isTransportBlocked = () => !endpoint || isPaused() || circuitOpen || now() < backoffUntil;
+  /** Discard the queue, and say how many episodes that lost. */
+  function dropQueue() { const n = sendQueue.length; clearSendQueue(); return n; }
+
+  /** Put back at the head of the queue, in its order, a batch a refused beacon could not take. */
+  function requeue(batch) {
+    sendQueue.unshift(...batch);
+    for (const b of batch) sendQueueBytes += b.json.length + 1;
+  }
+
+  function addHold(from, to) {
+    if (!(to > from)) return;
+    if (from > heldTo) { heldDoneMs += heldTo - heldFrom; heldFrom = from; heldTo = to; } else if (to > heldTo) heldTo = to;
+  }
+  const heldMsAt = (t) => heldDoneMs + Math.max(0, Math.min(heldTo, t) - heldFrom);
+  // What the stamp and getTransportState report: never less than reported before (a device setting its clock back).
+  function heldMsReported(t) {
+    const ms = Math.round(heldMsAt(t));
+    if (ms > heldReportedMs) heldReportedMs = ms;
+    return heldReportedMs;
+  }
+
+  function pauseFor(ms) {
+    if (!(ms > 0)) return;
+    const t = now(), until = t + ms;
+    if (until > backoffUntil) { backoffUntil = until; addHold(t, until); }
+  }
+
+  function clearCircuitTimer() {
+    if (circuitTimer !== null) { stopTimer(circuitTimer); circuitTimer = null; }
+  }
+
+  // The wait is a timer, not a comparison with now() at the next send: now() is the wall clock, which jumps when the
+  // device sets its time, and a timer runs on the steady one. When sleep holds the timer back, 'online' or the page
+  // shown end the wait as the page wakes.
+  function openCircuit(windowMs, retryAfterMs) {
+    const t = now();
+    circuit = 'open'; circuitWindowMs = windowMs; circuitUntil = t + windowMs;
+    addHold(t, circuitUntil);
+    pauseFor(retryAfterMs); // a Retry-After longer than the window still holds the probe back
+    clearCircuitTimer();
+    circuitTimer = startTimer(() => { circuitTimer = null; halfOpen(); }, windowMs);
+  }
+
+  function halfOpen() {
+    if (circuit !== 'open') return;
+    clearCircuitTimer();
+    circuit = 'half-open'; circuitUntil = 0;
+    // The hold ends now: early on 'online', late if sleep held the timer back. A pause holds on.
+    heldTo = Math.max(heldFrom, now(), backoffUntil);
+  }
+
+  function closeCircuit() { clearCircuitTimer(); circuit = 'closed'; circuitUntil = 0; circuitWindowMs = 0; }
+
+  function stopForGood() { clearCircuitTimer(); circuit = 'stopped'; circuitUntil = 0; droppedCount += dropQueue(); }
+
+  // setEndpoint and close() end what this session has sent so far: an answer still out will be ignored (the generation),
+  // so the episodes it carries count as dropped now.
+  function forgetInFlight() { generation += 1; droppedCount += inFlightEpisodes; inFlightEpisodes = 0; }
+
+  function resetTransportHealth() {
+    clearCircuitTimer();
+    const t = now();
+    if (heldTo > t) heldTo = Math.max(heldFrom, t);
+    consecutiveFailures = 0; failureRun = 0; backoffUntil = 0; circuit = 'closed'; circuitUntil = 0; circuitWindowMs = 0;
+    sampleRate = 1; lastStatus = 0; lastError = ''; offlineSince = null;
+    forgetInFlight(); // an answer still on its way is about the old endpoint
+  }
+
+  const isTransportBlocked = () => !endpoint || isPaused() || circuit === 'open' || circuit === 'stopped' || now() < backoffUntil;
+  // Only a pause holds sending: a Retry-After, or the back-off after a failure, with the circuit closed or half-open. What
+  // waits in the queue then stays, and goes once the pause is over (flushWhenPauseEnds); an episode that comes during
+  // the pause is dropped alone. No endpoint, the skip log paused, the circuit open or a stop drop the queue as well.
+  const pauseAloneHolds = () => !!endpoint && !isPaused() && (circuit === 'closed' || circuit === 'half-open') && now() < backoffUntil;
+  // At a sample of 0 every session is out, so once the hold is over one episode goes alone to learn the rate: the
+  // probe. What comes while it waits or is out is left out, until its answer sets the rate.
+  const rateProbeDue = () => sampleRate === 0 && circuit === 'half-open' && inFlight === 0 && sendQueue.length === 0;
+  // One draw per session (sessionDraw): a session in the sample sends every episode, so its episodes stay together.
+  const inSample = () => sampleRate >= 1 || sessionDraw < sampleRate || rateProbeDue();
+  // Asked only of a session out of the sample. One that a sample between 0 and 1 leaves out still asks once an hour:
+  // the first episode handed over sampleProbeMs or more after its last fetch, with nothing queued or out, goes alone as
+  // the probe (sendToCollector takes none the page hides on), counted as any episode is, and the rate in its answer
+  // takes the session back in once it has risen past the session's draw. Without it a raised rate reached only sessions
+  // begun after it (the round-2 integration review of the telemetry audit, finding 8: his ids the collector does not
+  // list, away from his address, would go silent for the page's life once the storage passed 60 %). The hour runs from
+  // a fetch, not from the probe's taking: a probe that leaves by beacon (the page hiding with nothing new sends what
+  // waits so, src/skip-log.js) or is dropped brings back no rate, so the next episode asks again (the round-3 review: a
+  // probe beaconed as the page hid spent the hour, and a raised rate reached the session an hour late). That costs at
+  // most one beacon each time the page hides, never more than the session would send in the sample. The hour counts
+  // either way on the wall clock, so a clock set back by more than an hour cannot hold the session silent for as long;
+  // one set forward sends the probe early, at the cost of one request.
+  const sampleProbeDue = () => sampleProbeMs > 0 && sampleRate > 0 && inFlight === 0 && sendQueue.length === 0
+    && (lastAskedAt === null || Math.abs(now() - lastAskedAt) >= sampleProbeMs);
+
+  // navigator.onLine === false can be trusted (the browser has no network at all), so then sends wait for 'online', and
+  // a request lost meanwhile counts its episodes as failed but moves no circuit and no back-off (recordFailure). A
+  // browser's flag may stick at false, which this cannot tell from a real outage, so what waits still goes once every
+  // offlineRetryMs either way (a session the sample leaves out counts about one failed probe an hour in a long outage).
+  // When a request sent while it said offline is answered while it still says so, the flag is wrong: it is ignored from
+  // then on. An answer to a request sent before the flag fell proves nothing (a tablet sleeping, a phone changing
+  // networks), so it moves nothing (the review's probe P2).
+  function heldOffline() {
+    if (!trustOnlineFlag || readOnLine() !== false) { offlineSince = null; return false; }
+    const t = now();
+    if (offlineSince === null) offlineSince = t;
+    return t - offlineSince < offlineRetryMs;
+  }
+
+  // Episodes a refused beacon kept as the page hid wait for the page to come back before any fetch takes them (a beacon
+  // still tries: the page hidden again, pagehide, close()). Only a page that says it is hidden waits, so one with no
+  // visibility to report cannot wait for ever.
+  const waitingForShow = () => keptAtHide && isHidden();
+
+  // While offline, or waiting for the page to be shown, the queue keeps one batch's worth; the episodes past it are dropped.
+  // The first is kept however large it is: online it would go alone, in a request of its own (takeBatch), and the
+  // largest episodes carry the most skips, swipes and events.
+  function holdInQueue(entry, body) {
+    if (sendQueue.length > 0 && (sendQueue.length >= batchMaxItems || sendQueueBytes + body.length + 32 > batchMaxBytes)) { droppedCount += 1; return; }
+    sendQueue.push({ entry, json: body }); sendQueueBytes += body.length + 1;
+  }
+
+  // How long ago a person acted (the stamp's sinceInputMs). The skip log's clock (getLastActivityAt) also moves on skips,
+  // pops, ghosts and tiers, so it cannot say whether anyone was there. Each handler is a single store. A pointer moving
+  // counts only with a button, a finger or a pen down (hover is nobody's act), and an event the page made itself
+  // (isTrusted false, as src/perf.js drives its gestures) is no input.
+  const markInput = (e) => { try { if (e && e.isTrusted !== false) lastInputAt = now(); } catch { /* keep the last */ } };
+  const markPointerMove = (e) => {
+    try {
+      if (e && e.isTrusted !== false && (e.buttons > 0 || e.pointerType === 'touch' || (e.pointerType === 'pen' && e.pressure > 0))) lastInputAt = now();
+    } catch { /* keep the last */ }
+  };
+
+  // 'online' ends a timed wait at once: the network it waited for is back. The page shown ends it only once it is
+  // overdue, as when sleep held the timer back; else someone going back and forth between tabs cuts every wait short
+  // (the review's probe P4: 29 requests in an hour of outage, against 5). A Retry-After holds on through either.
+  function wake(early) {
+    try {
+      if (circuit === 'open' && (early || now() >= circuitUntil)) halfOpen();
+      if (sendQueue.length > 0 && batchTimer === null && !heldOffline() && !waitingForShow()) {
+        if (!isTransportBlocked()) batchTimer = startTimer(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, WAKE_FLUSH_MS);
+        else flushWhenPauseEnds();
+      }
+    } catch { /* never disturb the page */ }
+  }
+
+  // The offline wait starts again at the next outage: a try sent while the flag read false and answered once it read true
+  // left its start behind (offlineSince), and an outage long after would send its first episode at once.
+  const onOnline = () => { offlineSince = null; wake(true); };
+  const onVisibility = () => { if (isVisible()) { keptAtHide = false; wake(false); } };
+  const listen = (target, type, fn, opts) => {
+    try {
+      if (target && typeof target.addEventListener === 'function') {
+        target.addEventListener(type, fn, opts);
+        return () => { try { target.removeEventListener(type, fn, opts); } catch { /* gone */ } };
+      }
+    } catch { /* no listener, then */ }
+    return () => {};
+  };
+  const unlisten = [
+    listen(winRef, 'online', onOnline), listen(docRef, 'visibilitychange', onVisibility),
+    ...INPUT_EVENTS.map((type) => listen(winRef, type, markInput, INPUT_LISTEN_OPTS)),
+    listen(winRef, 'pointermove', markPointerMove, INPUT_LISTEN_OPTS),
+  ];
 
   function readHeader(res, name) {
     try {
@@ -112,22 +370,62 @@ export function createTelemetryTransport({
     return (!Number.isFinite(ms) || ms <= 0) ? 0 : Math.min(backoffMaxMs, Math.max(minClamp, Math.round(ms)));
   }
 
-  function recordSuccess(status, retryAfterMs, nextSampleRate) {
-    consecutiveFailures = 0; lastStatus = status; lastError = '';
-    if (Number.isFinite(nextSampleRate) && nextSampleRate >= 0 && nextSampleRate <= 1) {
-      sampleRate = nextSampleRate;
-      if (sampleRate === 0) { circuitOpen = true; clearSendQueue(); }
-    }
-    if (retryAfterMs > 0) backoffUntil = Math.max(backoffUntil, now() + retryAfterMs);
+  const validRate = (r) => Number.isFinite(r) && r >= 0 && r <= 1;
+
+  // The collector's share of episodes to send, which it gives on its 2xx and 429 answers. A 0 says it keeps nothing
+  // now. With a Retry-After it is a pause it will lift: its storage, d1-full and manual pauses, and a rate shed while one
+  // of those holds. So every send is held exactly that long, then the probe goes (rateProbeDue). With no Retry-After it
+  // is the collector's stop, until reload.
+  function applySample(rate, retryAfterMs = 0) {
+    if (!validRate(rate)) return;
+    sampleRate = rate;
+    if (rate > 0 || circuit === 'stopped') return;
+    if (!(retryAfterMs > 0)) { stopForGood(); return; }
+    droppedCount += dropQueue();
+    if (circuit === 'open') pauseFor(retryAfterMs); // the wait already running stands, and its probe waits this out too
+    else openCircuit(retryAfterMs, retryAfterMs);
   }
 
-  function recordFailure(status, retryAfterMs, errCode, permanent = false) {
-    lastStatus = status; lastError = errCode;
-    clearSendQueue();
-    if (permanent || ++consecutiveFailures >= maxConsecutiveFailures) { circuitOpen = true; return; }
-    const base = backoffBaseMs * Math.pow(3, consecutiveFailures - 1);
-    const jittered = Math.round(base * (0.8 + 0.4 * Math.min(1, Math.max(0, Number(random()) || 0))));
-    backoffUntil = now() + Math.max(0, Math.min(backoffMaxMs, Math.max(jittered, retryAfterMs || 0)));
+  function recordSuccess(status, retryAfterMs, nextSampleRate) {
+    consecutiveFailures = 0; failureRun = 0; lastStatus = status; lastError = '';
+    if (circuit === 'open' || circuit === 'half-open') closeCircuit();
+    // At a sample of 0, a success that names no rate is from a collector that does not sample: everything goes again.
+    applySample(sampleRate === 0 && !validRate(nextSampleRate) ? 1 : nextSampleRate, retryAfterMs);
+    pauseFor(retryAfterMs);
+  }
+
+  // A 429 or 503 with a Retry-After: the collector, or what stands in front of it, keeps nothing now on purpose and says
+  // when to come back. Neither a success nor a failure: a pause of exactly that long, and no circuit moves. It does
+  // lengthen the back-off of a failure that follows (consecutiveFailures), as before.
+  function recordRefusal(status, retryAfterMs, episodes) {
+    refusedCount += episodes; lastStatus = status; lastError = `http-${status}`;
+    if (circuit === 'stopped') return;
+    consecutiveFailures += 1;
+    pauseFor(retryAfterMs);
+  }
+
+  function recordFailure(status, retryAfterMs, errCode, episodes, { permanent = false, offline = false } = {}) {
+    lastStatus = status; lastError = errCode; failedCount += episodes;
+    // Offline its episodes still count as failed (sent, and lost), but the device has no network, which says nothing of
+    // the collector: no circuit, no back-off, and the queue waits for 'online'.
+    if (offline) return;
+    // A failure that lands after the stop, or while the circuit holds, moves no wait: it can neither reopen a stopped
+    // transport nor cut a hold short. (Only one request is ever out now, so this is a guard, not a path.)
+    if (circuit === 'stopped') return;
+    if (permanent) { stopForGood(); return; } // which drops the queue
+    // What waited behind the request is dropped when the circuit opens, so that its probe goes alone; a failure that only
+    // pauses keeps it, and it goes once the pause is over (onAnswer, sendRestSoon), as after a refusal. Among it may be
+    // the episode the page hid on, which a refused beacon kept for the page's return (the round-2 review's R8: a request
+    // out that timed out in a hidden tab dropped it).
+    if (circuit === 'open') { droppedCount += dropQueue(); pauseFor(retryAfterMs); return; }
+    consecutiveFailures += 1; failureRun += 1;
+    if (circuit === 'half-open') { droppedCount += dropQueue(); openCircuit(Math.min(circuitMaxMs, Math.max(circuitBaseMs, circuitWindowMs * 2)), retryAfterMs); return; }
+    if (failureRun >= maxConsecutiveFailures) { droppedCount += dropQueue(); openCircuit(circuitBaseMs, retryAfterMs); return; }
+    // The collector's Retry-After is the pause when it gives one (a 500 with Retry-After); else back off.
+    if (retryAfterMs > 0) { pauseFor(retryAfterMs); return; }
+    let r = 0;
+    try { r = Math.min(1, Math.max(0, Number(random()) || 0)); } catch { /* r stays 0 */ }
+    pauseFor(Math.min(backoffMaxMs, Math.round(backoffBaseMs * Math.pow(3, consecutiveFailures - 1) * (0.8 + 0.4 * r))));
   }
 
   function loadStoredReports() {
@@ -137,7 +435,7 @@ export function createTelemetryTransport({
   }
 
   function clearPersistTimer() {
-    if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
+    if (persistTimer !== null) { stopTimer(persistTimer); persistTimer = null; }
   }
 
   function persistNow(reports) {
@@ -150,122 +448,257 @@ export function createTelemetryTransport({
     if (persistIdleMs <= 0) { persistNow(getReports()); return; }
     if (persistTimer !== null) return;
     const delay = Math.max(80, persistIdleMs - Math.max(0, now() - getLastActivityAt()));
-    persistTimer = setTimeout(() => {
+    persistTimer = startTimer(() => {
       persistTimer = null;
       if (!persistDirty) return;
       if (now() - getLastActivityAt() < persistIdleMs) { schedulePersist(getReports); return; }
       persistNow(getReports());
     }, delay);
-    if (persistTimer && typeof persistTimer.unref === 'function') persistTimer.unref();
   }
 
-  function dispatchPayload(body, entryOrBatch, { preferBeacon = false } = {}) {
-    if (isTransportBlocked()) { droppedCount += Array.isArray(entryOrBatch) ? entryOrBatch.length : 1; return; }
-    if (typeof customSend === 'function') { try { customSend(endpoint, body, entryOrBatch); } catch {} return; }
+  const sinceInputAt = (t) => (lastInputAt === null ? null : Math.max(0, Math.round(t - lastInputAt)));
+
+  /** What the transport has done this session, as the next episode it sends carries it (`tx`): 15 fields, v 1. */
+  function transportStamp() {
+    const t = now();
+    let activityAt = t;
+    try { const v = Number(getLastActivityAt()); if (Number.isFinite(v)) activityAt = v; } catch { /* as now */ }
+    return {
+      v: 1, sent: sentCount, refused: refusedCount, failed: failedCount, dropped: droppedCount, shed: shedCount,
+      circuitOpenMs: heldMsReported(t), lastStatus, sample: sampleRate,
+      sinceInputMs: sinceInputAt(t), sinceActivityMs: Math.max(0, Math.round(t - activityAt)),
+      visible: isVisible(), focused: hasFocus(), online: readOnLine() !== false, auto,
+    };
+  }
+
+  // The stamp goes on a shallow copy, so the entry the page keeps in its ring stays as it was made.
+  const serialize = (entry) => JSON.stringify(entry && typeof entry === 'object' && !Array.isArray(entry) ? { ...entry, tx: transportStamp() } : entry);
+
+  function onAnswer(res, n) {
+    if (!res) { recordFailure(0, 0, 'empty-response', n); return; }
+    const status = Number(res.status) || 0, retryAfterMs = parseRetryAfterMs(readHeader(res, 'Retry-After'));
+    const ok = res.ok === true || (status >= 200 && status < 300);
+    // The collector sets the rate on its 2xx and 429 answers only. Any other answer's header is a default it gave before
+    // it decided (its 400 and 413), or comes from in front of it (a 503).
+    const sampleHdr = ok || status === 429 ? readHeader(res, 'X-Telemetry-Sample').trim() : '';
+    const nextSampleRate = sampleHdr !== '' ? Number(sampleHdr) : NaN;
+    if (ok) { // the collector answered: a 202 says in its headers that it kept nothing, and when to come back
+      if (status === 202) refusedCount += n; else sentCount += n;
+      recordSuccess(status, retryAfterMs, nextSampleRate);
+      try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch {}
+      sendRestSoon();
+      return;
+    }
+    const refused = (status === 429 || status === 503) && retryAfterMs > 0;
+    if (refused) recordRefusal(status, retryAfterMs, n);
+    else if (status === 413) { lastStatus = 413; lastError = 'http-413'; droppedCount += n; pauseFor(retryAfterMs); } // too big: drop it, no failure
+    else recordFailure(status, retryAfterMs, `http-${status}`, n, { permanent: PERMANENT_STATUSES.has(status) });
+    applySample(nextSampleRate, retryAfterMs); // applySample says what a 0 does
+    sendRestSoon(); // what waited behind the request, unless the circuit opened or it stopped (the queue is gone then)
+  }
+
+  // What waited behind a request goes 20 ms after its answer, unless the batch timer is due to take it; or, when the
+  // answer paused sending, once the pause is over.
+  function sendRestSoon() {
+    if (inFlight > 0 || sendQueue.length === 0 || waitingForShow()) return;
+    if (isTransportBlocked()) { flushWhenPauseEnds(); return; }
+    if (deferredFlush || batchTimer === null) {
+      if (batchTimer !== null) { stopTimer(batchTimer); batchTimer = null; }
+      deferredFlush = false;
+      batchTimer = startTimer(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, 20);
+    }
+  }
+
+  // What waits in the queue while a pause holds sending goes once the pause is over, not at the next episode: at a
+  // sample of 0 every new episode but a marker is left out while the queue holds one, so the probe would never go
+  // (round 2's fuzzer, seed 50123: a queue held offline, then 'online' during a pause). Its timer takes the place of the
+  // batch timer. A new episode during the pause is dropped alone and leaves the queue as it is (the round-2 review: an
+  // episode about every 12 s on an active page, against pauses of 30 to 300 s, dropped the kept queue nearly always).
+  // Should the wall clock have gone back, the timer fires inside the pause, and flushSendQueue sets it again.
+  function flushWhenPauseEnds() {
+    if (inFlight > 0 || sendQueue.length === 0 || waitingForShow() || !pauseAloneHolds()) return;
+    if (batchTimer !== null) stopTimer(batchTimer);
+    batchTimer = startTimer(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, backoffUntil - now());
+  }
+
+  // An episode the sample leaves out still gives what waits its turn, as any episode handed over does. Else a probe
+  // held offline (the hour's, or the one at a sample of 0) would wait for 'online' or for the page to be shown again:
+  // with the browser's flag stuck at false the first never comes, a page left in view never has the second, and every
+  // later episode is left out before it could send it. It goes by fetch, whose answer carries the rate. A batch timer
+  // or a request out sends what waits anyway.
+  function sendWhatWaits() {
+    if (sendQueue.length > 0 && inFlight === 0 && batchTimer === null) flushSendQueue({ preferBeacon: false });
+  }
+
+  function sendViaBeacon(body) {
+    const beaconFn = typeof sendBeaconFn === 'function' ? sendBeaconFn : (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function' ? (u, b) => navigator.sendBeacon(u, b) : null);
+    if (!beaconFn) return false;
+    try { return !!beaconFn(endpoint, typeof Blob !== 'undefined' ? new Blob([body], { type: 'text/plain;charset=UTF-8' }) : body); }
+    catch { return false; }
+  }
+
+  // One POST, the one request out. `hiding`: the page hiding started it, after a refused beacon. Every fetch carries the
+  // timeout, so a request that never answers cannot hold the one-request rule for good.
+  function startFetch(doFetch, body, n, hiding) {
+    const gen = generation;
+    // Sent while the browser says offline: the try a stuck flag gets. The wait for the next one starts here.
+    const sentOffline = trustOnlineFlag && readOnLine() === false;
+    if (sentOffline) offlineSince = now();
+    let controller = null, timeoutTimer = null;
+    if (requestTimeoutMs > 0 && typeof AbortController === 'function') {
+      try {
+        controller = new AbortController();
+        timeoutTimer = startTimer(() => { try { controller.abort(); } catch {} }, requestTimeoutMs);
+      } catch { controller = null; timeoutTimer = null; }
+    }
+    inFlight += 1; inFlightEpisodes += n;
+    lastAskedAt = now(); // its answer carries the rate, so a session the sample leaves out asks again an hour on
+    let pending;
     try {
-      const beaconFn = typeof sendBeaconFn === 'function' ? sendBeaconFn : (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function' ? (u, b) => navigator.sendBeacon(u, b) : null);
+      pending = doFetch(endpoint, {
+        method: 'POST', mode: 'cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body, ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch (err) { pending = Promise.reject(err); } // a fetch that throws at once must still free inFlight
+    // Settled: false when setEndpoint or close() came first, and has counted these episodes already. Either way the one
+    // request out is done, so what waited behind it goes on.
+    const settle = () => {
+      if (timeoutTimer !== null) stopTimer(timeoutTimer);
+      inFlight = Math.max(0, inFlight - 1);
+      if (gen !== generation) { sendRestSoon(); return false; }
+      inFlightEpisodes = Math.max(0, inFlightEpisodes - n);
+      return true;
+    };
+    Promise.resolve(pending).then((res) => {
+      if (!settle()) return;
+      if (sentOffline && readOnLine() === false) trustOnlineFlag = false; // answered while it still says offline
+      onAnswer(res, n);
+    }, (err) => {
+      if (!settle()) return;
+      // Lost as the page hid: the browser's keepalive quota or the page going is the likelier cause than the collector,
+      // so the episodes are dropped and no wait moves (lastStatus 0, as for any network error). What waited behind it
+      // goes on as after any answer (a page that says it is hidden keeps it for its return).
+      if (hiding) { droppedCount += n; lastStatus = 0; lastError = 'keepalive-lost'; sendRestSoon(); return; }
+      const offline = trustOnlineFlag && readOnLine() === false;
+      recordFailure(0, 0, offline ? 'offline' : (err?.name === 'AbortError' ? 'timeout' : 'network-error'), n, { offline });
+      if (!offline) sendRestSoon(); // offline, what waited waits for 'online'
+    }).catch(() => {});
+  }
+
+  // Sends one request's worth. False only when the browser refused its beacon and nothing else may take it now: the
+  // caller keeps it queued.
+  function dispatchPayload(body, entryOrBatch, { preferBeacon = false } = {}) {
+    const n = Array.isArray(entryOrBatch) ? entryOrBatch.length : 1;
+    if (isTransportBlocked()) { droppedCount += n; return true; }
+    if (typeof customSend === 'function') { try { customSend(endpoint, body, entryOrBatch); sentCount += n; } catch { failedCount += n; } return true; }
+    try {
       const doFetch = typeof fetchFn === 'function' ? fetchFn : (typeof fetch === 'function' ? fetch : null);
-      const sendViaBeacon = () => {
-        if (!beaconFn) return false;
-        try { return !!beaconFn(endpoint, typeof Blob !== 'undefined' ? new Blob([body], { type: 'text/plain;charset=UTF-8' }) : body); }
-        catch { return false; }
-      };
-      if (preferBeacon && sendViaBeacon()) return;
-      if (doFetch) {
-        if (!preferBeacon && inFlight > 0) { droppedCount += Array.isArray(entryOrBatch) ? entryOrBatch.length : 1; return; }
-        inFlight += 1;
-        let controller = null, timeoutTimer = null;
-        if (!preferBeacon && requestTimeoutMs > 0 && typeof AbortController === 'function') {
-          try {
-            controller = new AbortController();
-            timeoutTimer = setTimeout(() => { try { controller.abort(); } catch {} }, requestTimeoutMs);
-            if (timeoutTimer && typeof timeoutTimer.unref === 'function') timeoutTimer.unref();
-          } catch { controller = null; timeoutTimer = null; }
-        }
-        Promise.resolve(doFetch(endpoint, {
-          method: 'POST', mode: 'cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-          body, ...(controller ? { signal: controller.signal } : {}),
-        })).then((res) => {
-          if (timeoutTimer !== null) clearTimeout(timeoutTimer);
-          inFlight = Math.max(0, inFlight - 1);
-          if (!res) { recordFailure(0, 0, 'empty-response', false); return; }
-          const status = Number(res.status) || 0, retryAfterMs = parseRetryAfterMs(readHeader(res, 'Retry-After'));
-          const sampleHdr = readHeader(res, 'X-Telemetry-Sample').trim();
-          const nextSampleRate = sampleHdr !== '' ? Number(sampleHdr) : NaN;
-          if (res.ok) {
-            recordSuccess(status, retryAfterMs, nextSampleRate);
-            try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch {}
-            if (inFlight === 0 && sendQueue.length > 0 && !isTransportBlocked() && (deferredFlush || batchTimer === null)) {
-              if (batchTimer !== null) { clearTimeout(batchTimer); batchTimer = null; }
-              deferredFlush = false;
-              batchTimer = setTimeout(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, 20);
-              if (batchTimer && typeof batchTimer.unref === 'function') batchTimer.unref();
-            }
-            return;
-          }
-          if (status === 401 || status === 403 || status === 404 || status === 405 || status === 410) { recordFailure(status, retryAfterMs, `http-${status}`, true); return; }
-          if (status === 413) { lastStatus = 413; lastError = 'http-413'; droppedCount += Array.isArray(entryOrBatch) ? entryOrBatch.length : 1; return; }
-          recordFailure(status, retryAfterMs, `http-${status}`, false);
-        }, (err) => {
-          if (timeoutTimer !== null) clearTimeout(timeoutTimer);
-          inFlight = Math.max(0, inFlight - 1);
-          recordFailure(0, 0, (err?.name === 'AbortError') ? 'timeout' : 'network-error', false);
-        }).catch(() => {});
-        return;
+      if (preferBeacon) {
+        if (sendViaBeacon(body)) { sentCount += n; return true; }
+        // Refused: the browser holds at most 64 KiB of keepalive bodies in flight, and the request out counts toward
+        // it, so nothing goes beside that request. With none out, one keepalive fetch tries.
+        if (!doFetch || inFlight > 0) return false;
+        startFetch(doFetch, body, n, true);
+        return true;
       }
-      if (!preferBeacon) sendViaBeacon();
-    } catch { /* never disturb rendering */ }
+      if (doFetch) {
+        if (inFlight > 0) { droppedCount += n; return true; } // one request at a time
+        startFetch(doFetch, body, n, false);
+        return true;
+      }
+      if (sendViaBeacon(body)) { sentCount += n; return true; }
+      droppedCount += n; // nothing here can send it
+    } catch { droppedCount += n; } // never disturb rendering
+    return true;
   }
 
   function flushSendQueue({ preferBeacon = false } = {}) {
-    if (batchTimer !== null) { clearTimeout(batchTimer); batchTimer = null; }
-    if (sendQueue.length === 0) { deferredFlush = false; return; }
-    if (!preferBeacon && typeof customSend !== 'function' && inFlight > 0) {
-      deferredFlush = true;
-      if (!isTransportBlocked() && batchTimer === null) {
-        batchTimer = setTimeout(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, Math.min(250, Math.max(50, batchDelayMs || 100)));
-        if (batchTimer && typeof batchTimer.unref === 'function') batchTimer.unref();
+    try {
+      if (batchTimer !== null) { stopTimer(batchTimer); batchTimer = null; }
+      if (sendQueue.length === 0) { deferredFlush = false; keptAtHide = false; return; }
+      if (!preferBeacon && typeof customSend !== 'function' && inFlight > 0) {
+        deferredFlush = true;
+        if (!isTransportBlocked() && batchTimer === null) {
+          batchTimer = startTimer(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, Math.min(250, Math.max(50, batchDelayMs || 100)));
+        }
+        return;
       }
-      return;
+      deferredFlush = false;
+      // Inside a pause alone what waits stays for its end, even when the page hides or goes (close() counts it then).
+      if (isTransportBlocked()) { if (pauseAloneHolds()) flushWhenPauseEnds(); else droppedCount += dropQueue(); return; }
+      if (heldOffline()) return; // it waits for 'online'
+      if (!preferBeacon && waitingForShow()) return; // it waits for the page to be shown
+      // A fetch takes one batch; the rest goes after its answer. A beacon or customSend takes them all now, batch by
+      // batch, until the browser refuses a beacon that nothing else may take: what is left then stays queued, and goes
+      // once the page is shown again (or by beacon, should it hide again or go). A page that never comes back loses it,
+      // uncounted.
+      do {
+        const batch = takeBatch();
+        const taken = batch.length === 1 ? dispatchPayload(batch[0].json, batch[0].entry, { preferBeacon })
+          : dispatchPayload(`{"episodes":[${batch.map((b) => b.json).join(',')}]}`, batch.map((b) => b.entry), { preferBeacon });
+        if (!taken) { requeue(batch); keptAtHide = true; return; }
+      } while (sendQueue.length > 0 && (preferBeacon || typeof customSend === 'function') && !isTransportBlocked());
+      if (sendQueue.length === 0) keptAtHide = false;
+    } catch { /* never disturb the page */ }
+  }
+
+  // No request carries more than batchMaxItems episodes, batchMaxBytes or batchMaxSwipes swipes (an episode past a
+  // limit on its own goes alone), even when episodes piled up behind a slow request. The collector would store most of
+  // a bigger one: past 10 episodes it keeps the newest 10 and cuts the older unread, past 48 swipes every episode with
+  // the worst 48 swipes; it answers 413 and keeps none only for an episode of more than 24 swipes, two devices or more
+  // than 64 KB (collector/src/ingest-guard.js, INGEST_CAPS, episodesToCut). Split, nothing is cut: every episode and
+  // each of its swipes is kept.
+  function takeBatch() {
+    const maxItems = batchMaxItems >= 1 ? batchMaxItems : 1; // one at least, or the beacon loop would never end
+    let take = 0, bytes = 0, swipes = 0;
+    while (take < sendQueue.length && take < maxItems) {
+      const item = sendQueue[take], add = item.json.length + 1, sw = swipeCount(item.entry);
+      if (take > 0 && (bytes + add + 16 > batchMaxBytes || swipes + sw > batchMaxSwipes)) break;
+      bytes += add; swipes += sw; take += 1;
     }
-    deferredFlush = false;
-    const batch = sendQueue.splice(0, sendQueue.length);
-    sendQueueBytes = 0;
-    if (isTransportBlocked()) {
-      droppedCount += batch.length;
-      return;
-    }
-    if (batch.length === 1) dispatchPayload(batch[0].json, batch[0].entry, { preferBeacon });
-    else dispatchPayload(`{"episodes":[${batch.map((b) => b.json).join(',')}]}` , batch.map((b) => b.entry), { preferBeacon });
+    sendQueueBytes = Math.max(0, sendQueueBytes - bytes);
+    return sendQueue.splice(0, take);
   }
 
   function sendToCollector(entry, reason = 'auto') {
-    if (isTransportBlocked()) { droppedCount += 1; clearSendQueue(); return; }
-    if (reason !== 'marker' && sampleRate < 1 && random() >= sampleRate) { droppedCount += 1; return; }
-    const preferBeacon = reason === 'hidden' || reason === 'pagehide', body = JSON.stringify(entry);
-    const immediate = batchDelayMs <= 0 || preferBeacon || reason === 'idle-sleep' || reason === 'marker' || reason === 'visit';
-    if (immediate) {
-      if (sendQueue.length > 0 || (!preferBeacon && inFlight > 0 && batchDelayMs > 0)) {
-        if (sendQueueBytes + body.length + 32 <= batchMaxBytes) {
+    try {
+      if (isTransportBlocked()) {
+        droppedCount += 1;
+        if (!pauseAloneHolds()) droppedCount += dropQueue(); // inside a pause alone, what waited keeps its timer for the end
+        return;
+      }
+      const preferBeacon = reason === 'hidden' || reason === 'pagehide';
+      // Left out by the sample, unless it is the hour's probe. The probe needs a fetch, whose answer carries the rate, so
+      // an episode the page hides on is never it: that one would go by beacon. The next episode is the probe then. Every
+      // other episode the sample leaves out counts as shed.
+      if (reason !== 'marker' && !inSample() && (preferBeacon || !sampleProbeDue())) { shedCount += 1; sendWhatWaits(); return; }
+      let body;
+      try { body = serialize(entry); } catch { body = undefined; }
+      if (typeof body !== 'string') { droppedCount += 1; return; }
+      // Offline, or behind what a refused beacon kept for the page's return (a beacon still tries): it waits with them.
+      if (heldOffline() || (!preferBeacon && waitingForShow())) { holdInQueue(entry, body); return; }
+      const immediate = batchDelayMs <= 0 || preferBeacon || reason === 'idle-sleep' || reason === 'marker' || reason === 'visit';
+      if (immediate) {
+        // Behind a queue, or a request already out, it joins the queue (takeBatch splits what is too big for one request).
+        if (sendQueue.length > 0 || (!preferBeacon && inFlight > 0 && batchDelayMs > 0)) {
           sendQueue.push({ entry, json: body }); sendQueueBytes += body.length + 1;
           flushSendQueue({ preferBeacon }); return;
         }
-        flushSendQueue({ preferBeacon });
+        if (!dispatchPayload(body, entry, { preferBeacon })) { // a refused beacon, a request out: it waits for the page
+          sendQueue.push({ entry, json: body }); sendQueueBytes += body.length + 1; keptAtHide = true;
+        }
+        return;
       }
-      dispatchPayload(body, entry, { preferBeacon });
-      return;
-    }
-    if (sendQueue.length > 0 && (sendQueueBytes + body.length + 32 > batchMaxBytes || sendQueue.length >= batchMaxItems)) flushSendQueue({ preferBeacon: false });
-    sendQueue.push({ entry, json: body }); sendQueueBytes += body.length + 1;
-    if (sendQueue.length >= batchMaxItems || sendQueueBytes >= batchMaxBytes) { flushSendQueue({ preferBeacon: false }); return; }
-    if (batchTimer === null) {
-      batchTimer = setTimeout(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, batchDelayMs);
-      if (batchTimer && typeof batchTimer.unref === 'function') batchTimer.unref();
-    }
+      if (sendQueue.length > 0 && (sendQueueBytes + body.length + 32 > batchMaxBytes || sendQueue.length >= batchMaxItems)) flushSendQueue({ preferBeacon: false });
+      sendQueue.push({ entry, json: body }); sendQueueBytes += body.length + 1;
+      if (sendQueue.length >= batchMaxItems || sendQueueBytes >= batchMaxBytes) { flushSendQueue({ preferBeacon: false }); return; }
+      if (batchTimer === null) batchTimer = startTimer(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, batchDelayMs);
+    } catch { droppedCount += 1; } // never throw into the page's flush
   }
 
   function setEndpoint(url) {
-    resetTransportHealth(); clearSendQueue();
+    droppedCount += dropQueue();
+    resetTransportHealth();
     endpoint = resolveEndpointSetting(typeof url === 'string' ? url.trim() : '');
     return endpoint;
   }
@@ -274,8 +707,23 @@ export function createTelemetryTransport({
     loadStoredReports, persistNow, schedulePersist, isPersistDirty: () => persistDirty,
     flushSendQueue, sendToCollector, setEndpoint,
     getEndpoint: () => endpoint, hasExplicitEndpointParam: () => hasExplicitEndpointParam,
-    getTransportState: () => ({ endpoint, circuitOpen, consecutiveFailures, backoffUntil, inFlight, droppedCount, sampleRate, lastStatus, lastError }),
-    close() { flushSendQueue({ preferBeacon: true }); clearPersistTimer(); },
+    getTransportState: () => {
+      const t = now();
+      return {
+        endpoint, circuitOpen: circuit === 'open' || circuit === 'stopped', consecutiveFailures, backoffUntil, inFlight,
+        droppedCount, sampleRate, lastStatus, lastError,
+        circuit, circuitUntil, circuitWindowMs, sentCount, failedCount, shedCount, circuitOpenMs: heldMsReported(t),
+        queued: sendQueue.length, sessionDraw, sampled: inSample(), online: readOnLine() !== false, auto,
+        refusedCount, inFlightEpisodes, failureRun, sinceInputMs: sinceInputAt(t), lastAskedAt,
+      };
+    },
+    close() {
+      flushSendQueue({ preferBeacon: true }); clearPersistTimer(); clearCircuitTimer();
+      // Nothing sends after this, so what is still held (offline, or kept by a refused beacon) and what is still out
+      // count as dropped: the five counts then hold every episode handed over.
+      droppedCount += dropQueue(); forgetInFlight();
+      while (unlisten.length) unlisten.pop()();
+    },
   };
 }
 

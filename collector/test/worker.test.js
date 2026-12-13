@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createWorkerHandler } from '../src/worker.js';
 import { buildSummary, buildSwipeCorpus, buildSwipesReport } from '../src/stats.js';
 import { querySummaryFromDb, querySwipesFromDb } from '../src/sql-queries.js';
+import { INGEST_CAPS } from '../src/ingest-guard.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_SQL = fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8');
@@ -84,7 +85,95 @@ function makeTestEnv(fixedNow = 1796600000000, extraEnv = {}) {
   return { sqlite, DB, worker, env, now: fixedNow };
 }
 
-async function callApi(worker, env, pathAndQuery, { keyed = true, ...init } = {}) {
+// Since Sat 12 Dec 2026 a request names one device (the collector answers 413 otherwise; the page never sent more):
+// a test's batch that mixes devices goes as consecutive runs of one device each, in its order, and the answers are
+// merged into one, so the tests written before still say what they said. A run is also cut where it would pass the
+// caps of one request (INGEST_CAPS: 10 episodes, 48 swipes), which tests written before the caps never knew of, and
+// which meant every episode and swipe they sent to be stored: past them the collector keeps the newest 10 episodes
+// and the worst 48 swipes (until Sun 13 Dec 2026 both were a 413: at the merge onto main that day the During-use
+// test's 12 episodes of one device were answered 413). An episode over its own 24 swipes is still refused with its
+// request, as a test of that cap means it to be.
+function explicitDeviceId(ep) {
+  const d = ep && typeof ep.device === 'object' && ep.device ? ep.device : {};
+  return String((ep && ep.deviceId) || d.deviceId || d.id || '');
+}
+
+/** Runs cut so that none passes a request's caps of episodes or swipes, in order. */
+function cutAtCaps(runs, caps = INGEST_CAPS) {
+  const out = [];
+  for (const run of runs) {
+    let cur = [];
+    let swipes = 0;
+    for (const ep of run) {
+      const n = Array.isArray(ep?.swipes) ? ep.swipes.length : 0;
+      if (cur.length > 0 && (cur.length >= caps.episodesPerRequest || swipes + n > caps.swipesPerRequest)) {
+        out.push(cur);
+        cur = [];
+        swipes = 0;
+      }
+      cur.push(ep);
+      swipes += n;
+    }
+    if (cur.length > 0) out.push(cur);
+  }
+  return out;
+}
+
+function ingestRuns(pathAndQuery, init) {
+  if (!/^\/(api\/ingest|log)(\?|$)/.test(pathAndQuery) || String(init.method || '').toUpperCase() !== 'POST') return null;
+  if (typeof init.body !== 'string') return null;
+  let parsed;
+  try { parsed = JSON.parse(init.body); } catch { return null; }
+  if (!parsed || !Array.isArray(parsed.episodes) || parsed.episodes.length < 2) return null;
+  const { episodes, ...envelope } = parsed;
+  const ids = episodes.map(explicitDeviceId);
+  if (ids.some((id) => !id)) return { envelope, runs: null, episodes }; // a device id the collector derives: see below
+  const runs = [];
+  for (let i = 0; i < episodes.length; i++) {
+    if (i === 0 || ids[i] !== ids[i - 1]) runs.push([]);
+    runs[runs.length - 1].push(episodes[i]);
+  }
+  const capped = cutAtCaps(runs);
+  if (capped.length < 2) return null; // one device, within the caps: sent as it is
+  return { envelope, runs: capped, episodes };
+}
+
+async function mergeIngestAnswers(answers) {
+  const bodies = await Promise.all(answers.map((r) => r.clone().json().catch(() => ({}))));
+  const bad = answers.find((r) => r.status !== 200);
+  const merged = { ok: bodies.every((b) => b.ok !== false), inserted: 0, swipesInserted: 0, ids: [] };
+  for (const b of bodies) {
+    merged.inserted += Number(b.inserted || 0);
+    merged.swipesInserted += Number(b.swipesInserted || 0);
+    if (Array.isArray(b.ids)) merged.ids.push(...b.ids);
+    for (const k of ['deduplicated', 'droppedEmpty']) if (b[k]) merged[k] = (merged[k] || 0) + b[k];
+    if (b.error && !merged.error) merged.error = b.error;
+  }
+  return new Response(JSON.stringify(merged), { status: bad ? bad.status : 200, headers: answers[answers.length - 1].headers });
+}
+
+async function callApi(worker, env, pathAndQuery, { keyed = true, asSent = false, ...init } = {}) {
+  const split = asSent ? null : ingestRuns(pathAndQuery, init);
+  if (split) {
+    const send = async (eps) => callApi(worker, env, pathAndQuery, { keyed, asSent: true, ...init, body: JSON.stringify({ ...split.envelope, episodes: eps }) });
+    if (split.runs) {
+      const answers = [];
+      for (const run of split.runs) answers.push(await send(run));
+      return mergeIngestAnswers(answers);
+    }
+    // Episodes without an id of their own get one from their device's traits: send the batch (cut at the caps), and
+    // only if the collector finds several devices in a part, that part one episode at a time (a 413 writes nothing).
+    const answers = [];
+    for (const part of cutAtCaps([split.episodes])) {
+      const whole = await send(part);
+      if (whole.status !== 413 || !/device ids in one request/.test((await whole.clone().json().catch(() => ({}))).error || '')) {
+        answers.push(whole);
+        continue;
+      }
+      for (const ep of part) answers.push(await send([ep]));
+    }
+    return answers.length === 1 ? answers[0] : mergeIngestAnswers(answers);
+  }
   const req = new Request(`https://fn-telemetry.test${pathAndQuery}`, init);
   if (keyed && /^(DELETE|PATCH)$/.test(req.method)) {
     req.headers.set('X-Telemetry-Key', TEST_WRITE_KEY);
@@ -119,10 +208,30 @@ test('OPTIONS preflight and CORS headers on all responses', async () => {
   assert.equal(health.devices, 0);
   assert.equal(health.now, 1796600000000);
   assert.equal(health.cfUsage.dayUtc, '2026-12-06');
-  assert.equal(health.cfUsage.limits.rowsReadDaily, 5_000_000);
-  assert.equal(health.cfUsage.limits.rowsWrittenDaily, 100_000);
-  assert.equal(health.cfUsage.limits.workerReqsDaily, 100_000);
-  assert.equal(health.cfUsage.limits.storageBytes, 5 * 1024 * 1024 * 1024);
+  // Changed on purpose, Sat 12 Dec 2026: the account is on Workers Paid (plan.js has the inference), so the daily
+  // figures are the month's allowances over 30 days, and a GB is 10^9 bytes; the Free plan's caps are in freeLimits,
+  // and CF_PLAN=free brings them back (below).
+  assert.equal(health.cfUsage.plan, 'paid');
+  assert.equal(health.cfUsage.limits.rowsReadDaily, 833_333_333);
+  assert.equal(health.cfUsage.limits.rowsWrittenDaily, 1_666_667);
+  assert.equal(health.cfUsage.limits.workerReqsDaily, 333_333);
+  assert.equal(health.cfUsage.limits.storageBytes, 5_000_000_000);
+  assert.equal(health.cfUsage.limitsMonthly.rowsWritten, 50_000_000);
+  assert.equal(health.cfUsage.storage.maxBytes, 10_000_000_000);
+  assert.equal(health.cfUsage.freeLimits.rowsReadDaily, 5_000_000);
+  // a page can read the headers that ask it to wait or to sample
+  for (const res of [optRes, healthRes]) {
+    const exposed = (res.headers.get('access-control-expose-headers') || '').toLowerCase();
+    assert.ok(exposed.includes('retry-after') && exposed.includes('x-telemetry-sample'), exposed);
+  }
+
+  const free = await (await callApi(worker, { ...env, CF_PLAN: 'free' }, '/api/usage')).json();
+  assert.equal(free.plan, 'free');
+  assert.equal(free.limits.rowsReadDaily, 5_000_000);
+  assert.equal(free.limits.rowsWrittenDaily, 100_000);
+  assert.equal(free.limits.workerReqsDaily, 100_000);
+  assert.equal(free.limitsMonthly, null);
+  assert.equal(free.storage.maxBytes, 500_000_000);
 });
 
 test('POST /api/ingest and /log validation and size limits', async () => {
@@ -1758,7 +1867,38 @@ test('During use counts input and the next minute on that page, preserving all f
   sqlite.close();
 });
 
-test('3,000-episode + 3,000-swipe scale test: zero truncation and sub-10ms Worker JS CPU per request', async () => {
+test('the test helper sends a batch written before the caps as requests within them, and stores all of it', async () => {
+  const { worker, env, now, sqlite } = makeTestEnv();
+  const swipe = (k) => ({ op: 'drag', t: k * 50, dt: 40, x0: 0.1, y0: 0.1, x1: 0.8, y1: 0.7 });
+  const ep = (i, extra = {}) => ({
+    ts: now - 600_000 + i * 1000, deviceId: 'helper_dev', sessionId: 'helper_ses', app: 'orbiflow', sig: '532',
+    print: 'jets', chart: 'disc', host: 'github-pages', frames: 60, skips: 1, actions: ['drag'],
+    swipes: Array.from({ length: 6 }, (_, k) => swipe(k)), ...extra,
+  });
+  assert.deepEqual(cutAtCaps([Array.from({ length: 23 }, (_, i) => ep(i))]).map((r) => r.length), [8, 8, 7], '48 swipes a request');
+  assert.deepEqual(cutAtCaps([Array.from({ length: 23 }, (_, i) => ep(i, { swipes: [] }))]).map((r) => r.length), [10, 10, 3], '10 episodes a request');
+  // one device, 23 episodes and 138 swipes: three requests, and nothing lost
+  const res = await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes: Array.from({ length: 23 }, (_, i) => ep(i)) }) });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.inserted, 23);
+  assert.equal(body.swipesInserted, 138);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM episodes').get().n, 23);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM swipes').get().n, 138);
+  // devices the collector derives (no id of their own): cut at the caps too
+  const anon = Array.from({ length: 12 }, (_, i) => {
+    const { deviceId: _drop, ...rest } = ep(100 + i, { swipes: [] });
+    return { ...rest, device: { os: 'Android 17', browser: 'Chrome 158', gpu: 'Mali-G715', vp: '412x915', dpr: 3 } };
+  });
+  const anonRes = await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes: anon }) });
+  assert.equal(anonRes.status, 200);
+  assert.equal((await anonRes.json()).inserted, 12);
+  // an episode past its own 24 swipes is still refused with its request: that cap is what such a test means
+  const over = await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes: [ep(200), ep(201, { swipes: Array.from({ length: 25 }, (_, k) => swipe(k)) })] }) });
+  assert.equal(over.status, 413);
+});
+
+test('3,000-episode + 3,000-swipe scale test: zero truncation, and each read\'s Worker JS time within its measured bound', async (t) => {
   const now = 1796600000000;
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(SCHEMA_SQL);
@@ -1830,16 +1970,28 @@ test('3,000-episode + 3,000-swipe scale test: zero truncation and sub-10ms Worke
   }
   sqlite.exec('COMMIT');
 
-  // Instrument D1 adapter to separate SQLite time (runs remotely in D1) from Worker JS time
+  // The clock: this thread's CPU time where the runtime has it (process.threadCpuUsage, Node 23.9 and later), else the
+  // wall clock (changed on purpose, Sun 13 Dec 2026). CPU time leaves out the time the scheduler gave the core to
+  // others: on the mini at a load of 50 to 90 on its 10 cores a fixed loop's wall time ran 1.5 to 3.3 times its CPU
+  // time, which held within 3 %; on the Intel at a load of 9 on 16 threads the two agreed within 1 %.
+  const cpuClock = typeof process.threadCpuUsage === 'function';
+  const clock = cpuClock
+    ? () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1000; }
+    : () => performance.now();
+
+  // Instrument D1 adapter to separate SQLite time (runs remotely in D1) from Worker JS time.
+  // Each query is timed alone, around the call (the adapter runs SQLite before it returns its promise): timed across
+  // the await, the queries of one Promise.all counted into each other and the JS time read below zero (changed on
+  // purpose, Sat 12 Dec 2026).
   let sqlMs = 0;
   const baseDb = createD1Adapter(sqlite);
   const timedDb = {
     prepare(sql) {
       const wrap = (stmt) => ({
         bind(...args) { return wrap(stmt.bind(...args)); },
-        async run() { const t0 = performance.now(); const r = await stmt.run(); sqlMs += performance.now() - t0; return r; },
-        async first(col) { const t0 = performance.now(); const r = await stmt.first(col); sqlMs += performance.now() - t0; return r; },
-        async all() { const t0 = performance.now(); const r = await stmt.all(); sqlMs += performance.now() - t0; return r; },
+        run() { const t0 = clock(); const p = stmt.run(); sqlMs += clock() - t0; return p; },
+        first(col) { const t0 = clock(); const p = stmt.first(col); sqlMs += clock() - t0; return p; },
+        all() { const t0 = clock(); const p = stmt.all(); sqlMs += clock() - t0; return p; },
       });
       return wrap(baseDb.prepare(sql));
     },
@@ -1852,13 +2004,63 @@ test('3,000-episode + 3,000-swipe scale test: zero truncation and sub-10ms Worke
   // Warmup once so V8 JIT compiles hot functions
   await callApi(worker, env, '/api/summary?window=7d');
 
+  // The reference each read is measured against (changed on purpose, Sun 13 Dec 2026; the bounds were milliseconds
+  // measured on the loaded Intel, which a faster machine, the mini where `npm run gate` runs, passes at twice the time):
+  // the same kind of work as a read, stored JSON parsed, objects built, a sort with a comparator, an answer serialised,
+  // done by V8 alone over 300 of these rows and by none of the collector's code, so that no change to the collector
+  // moves it, and a faster, slower or busier machine moves it with the reads.
+  const refRows = sqlite.prepare(
+    'SELECT id, sig, print, skips, pops, skip_events_json, trace_json, top_stages_json, diagnostics_json FROM episodes ORDER BY id LIMIT 300'
+  ).all();
+  const referenceWork = () => {
+    const out = refRows.map((r) => {
+      const skipEvents = JSON.parse(r.skip_events_json);
+      const trace = JSON.parse(r.trace_json);
+      const stages = JSON.parse(r.top_stages_json);
+      const diag = JSON.parse(r.diagnostics_json);
+      return {
+        id: r.id, sig: r.sig, print: r.print, skips: r.skips, pops: r.pops, firstSkip: skipEvents[0] || null,
+        ops: trace.length, stage: stages[0]?.name || '', gpu: diag.gpuMetrics?.gpuMsMax ?? null,
+      };
+    });
+    out.sort((a, b) => (b.skips - a.skips) || (b.ops - a.ops) || (a.id - b.id));
+    return JSON.stringify(out).length;
+  };
+  const timeReference = () => {
+    const t0 = clock();
+    referenceWork();
+    return clock() - t0;
+  };
+  for (let i = 0; i < 3; i++) timeReference();
+
+  const TIMED_CALLS = 9;
+  const median = (xs) => { const v = [...xs].sort((a, b) => a - b); return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2; };
   const measureJs = async (endpoint) => {
-    sqlMs = 0;
-    const t0 = performance.now();
-    const res = await callApi(worker, env, endpoint);
-    const body = await res.text();
-    const totalMs = performance.now() - t0;
-    return { status: res.status, jsMs: totalMs - sqlMs, sqlMs, bytes: body.length, json: endpoint.endsWith('.md') ? null : JSON.parse(body) };
+    // Each endpoint once before it is timed (a first call measures V8 compiling its code), then nine calls, the reference
+    // timed before the first and after each. A call's cost is its JS time over the mean of the two references beside
+    // it, and the read's cost is the median of the nine (changed on purpose, Sun 13 Dec 2026, from the best of five in
+    // milliseconds): on the mini, whose 4 performance and 6 efficiency cores take turns under load, a call and the
+    // references beside it share the speed of the core they ran on, where the best of the calls and the best of the
+    // references, taken apart, may come from different cores. Over 12 fresh runs there at a load of 41 to 51, the
+    // largest of the medians was 1.20 times their median, and of the best of five over the best reference 2.00; over 9
+    // on the Intel at a load of 8 to 10, 1.11 and 1.15.
+    await (await callApi(worker, env, endpoint)).text();
+    let best = null;
+    const refs = [timeReference()];
+    const calls = [];
+    for (let i = 0; i < TIMED_CALLS; i++) {
+      sqlMs = 0;
+      const t0 = clock();
+      const res = await callApi(worker, env, endpoint);
+      const body = await res.text();
+      const totalMs = clock() - t0;
+      const run = { status: res.status, jsMs: totalMs - sqlMs, sqlMs, bytes: body.length, body };
+      if (!best || run.jsMs < best.jsMs) best = run;
+      calls.push(run.jsMs);
+      refs.push(timeReference());
+    }
+    const cost = median(calls.map((ms, i) => ms / ((refs[i] + refs[i + 1]) / 2)));
+    return { ...best, refMs: median(refs), cost, json: endpoint.endsWith('.md') ? null : JSON.parse(best.body) };
   };
 
   const sum = await measureJs('/api/summary?window=7d');
@@ -1867,31 +2069,50 @@ test('3,000-episode + 3,000-swipe scale test: zero truncation and sub-10ms Worke
   assert.equal(sum.json.kpis.totalSkips, 3000);
   assert.ok(sum.json.byCombo.length <= 100);
   assert.ok(sum.bytes < 300_000, `summary payload should stay compact (got ${sum.bytes} bytes)`);
-  assert.ok(sum.jsMs < 15, `summary JS time should stay tiny (got ${sum.jsMs.toFixed(2)} ms)`);
 
   const eps = await measureJs('/api/episodes?window=7d&limit=100&compact=1');
   assert.equal(eps.status, 200);
   assert.equal(eps.json.total, 3000);
   assert.equal(eps.json.episodes.length, 100);
   assert.ok(eps.bytes < 200_000, `compact episodes payload should stay small (got ${eps.bytes} bytes)`);
-  assert.ok(eps.jsMs < 10, `compact episodes JS time should stay tiny (got ${eps.jsMs.toFixed(2)} ms)`);
 
   const sw = await measureJs('/api/swipes?window=7d&limit=50');
   assert.equal(sw.status, 200);
   assert.equal(sw.json.total, 3000);
   assert.equal(sw.json.totalSwipes, 3000);
-  assert.ok(sw.jsMs < 10, `swipes JS time should stay tiny (got ${sw.jsMs.toFixed(2)} ms)`);
 
   const corp = await measureJs('/api/swipes/corpus?window=7d');
   assert.equal(corp.status, 200);
   assert.equal(corp.json.summary.totalSwipes, 3000);
-  assert.ok(corp.jsMs < 10, `swipe corpus JS time should stay tiny (got ${corp.jsMs.toFixed(2)} ms)`);
 
   const ag = await measureJs('/agent.json?window=7d');
   assert.equal(ag.status, 200);
   assert.equal(ag.json.kpis.totalEpisodes, 3000);
   assert.equal(ag.json.swipesSummary.totalSwipes, 3000);
-  assert.ok(ag.jsMs < 15, `agent.json JS time should stay tiny (got ${ag.jsMs.toFixed(2)} ms)`);
+
+  // Each bound is a read's cost (above) halfway, as a ratio, between the most an honest run of it cost on the mini,
+  // where `npm run gate` runs, and the least it cost there made twice (changed on purpose, Sun 13 Dec 2026, from twice
+  // the Intel's milliseconds, which the faster mini passed with every read made twice). A doubling is the fault this
+  // test is for, a second query or pass per row at 3,000 rows; a filter for each row in the swipes read took 215 ms
+  // where the read takes 7. Measured in fresh processes (this test alone, its steps alone, or the whole suite at
+  // --test-concurrency=2 beside the dashboard's Chromium), the median of each read and the extreme its bound is set from:
+  // - honest, on the mini, 34 runs at a load of 41 to 335 on its 10 cores: summary 1.29 (at most 1.65), compact list
+  //   0.75 (1.00), swipes 1.08 (1.31), corpus 1.40 (1.65), agent.json 3.18 (3.81);
+  // - every read made twice (its handler called twice in a row), on the mini, 4 runs at a load of 170 to 269: 2.79 (at
+  //   least 2.14), 1.43 (1.34), 2.09 (2.01), 2.69 (2.61), 6.44 (6.14);
+  // - on the Intel, 22 honest runs at a load of 7 to 10: 1.09, 0.75, 0.88, 0.96, 2.67; 2 made twice: 1.73, 1.23, 1.65,
+  //   1.80, 4.53. A read made twice cost 1.6 to 1.9 times its honest cost there, against about 2 on the mini, so the
+  //   Intel fails a doubled compact list and swipes and lets a doubled summary, corpus and agent.json through.
+  // The bound before these, 10 ms, was the Free plan's CPU limit for one request (plan.js,
+  // CF_FREE_LIMITS.cpuMsPerRequest); Workers Paid, the account's plan, allows 30 s, so what this guards is the code's
+  // cost, not a limit of the platform.
+  const COST_BOUNDS = { summary: 1.9, compact: 1.15, swipes: 1.6, corpus: 2.1, agent: 4.8 };
+  const got = { summary: sum, compact: eps, swipes: sw, corpus: corp, agent: ag };
+  const told = Object.keys(got).map((k) => `${k} ${got[k].cost.toFixed(3)} (best ${got[k].jsMs.toFixed(2)} ms)`).join(', ');
+  t.diagnostic(`Worker JS time over the reference's, the median of ${TIMED_CALLS} calls (${cpuClock ? 'thread CPU' : 'wall clock'}; the reference ${median(Object.values(got).map((g) => g.refMs)).toFixed(2)} ms): ${told}`);
+  for (const [k, bound] of Object.entries(COST_BOUNDS)) {
+    assert.ok(got[k].cost < bound, `${k} JS time should stay under ${bound} times the reference's (got ${got[k].cost.toFixed(3)}; all reads: ${told})`);
+  }
 });
 
 test('TTL cache serves repeat GETs cleanly, invalidates on PATCH/DELETE, and serves stale snapshot on D1 overload', async () => {
@@ -2433,7 +2654,9 @@ test('Schema v5: metered Cloudflare D1 usage accumulates meta.rows_read/rows_wri
   };
 
   const worker = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 0 });
-  const env = { DB: meteredMockDb };
+  // (on the Free plan's figures, as this test was written: on the paid plan's daily pace, 833 M rows read, the few
+  // thousand rows here round to 0.00 %; the paid figures are checked at the end)
+  const env = { DB: meteredMockDb, CF_PLAN: 'free' };
 
   // Ingest 1 episode (2 batch writes: device + episode = 30 rows written)
   const ing = await callApi(worker, env, '/api/ingest', {
@@ -2479,6 +2702,18 @@ test('Schema v5: metered Cloudflare D1 usage accumulates meta.rows_read/rows_wri
   assert.equal(nextDayUsage.today.rowsRead, 0);
   assert.equal(nextDayUsage.today.rowsWritten, 0);
   assert.equal(nextDayUsage.today.workerReqs, 1);
+
+  // On the paid plan (the default) the same meter speaks of the month: the 8th's rows count towards December, and
+  // today's share is of the daily pace
+  const paid = await (await callApi(worker2, { DB: meteredMockDb }, '/api/usage')).json();
+  assert.equal(paid.plan, 'paid');
+  assert.equal(paid.month.monthUtc, '2026-12');
+  assert.ok(paid.month.rowsWritten >= usage.today.rowsWritten, 'the month holds the days before today');
+  assert.ok(paid.month.rowsRead >= usage.today.rowsRead);
+  assert.equal(paid.limits.rowsWrittenDaily, 1_666_667);
+  assert.equal(paid.storage.dbSizeBytes, 26_214_400);
+  assert.equal(paid.storage.stage, 'ok');
+  assert.equal(typeof paid.shedding.counters.rate, 'number');
 
   // Verify migration 005_ip_and_usage.sql applies cleanly onto a pre-v5 DB
   const legacyDb = new DatabaseSync(':memory:');

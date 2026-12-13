@@ -1106,6 +1106,20 @@ export function createSkipLogger(deps = {}) {
     hasUiEventInEpisode = true; recordAction('visc'); onMotionEnd();
   }
   function onMotionEnd() { samplePendingLatencies(); currentView = snapshotView(); syncTrackedUiChanges({ view: currentView }); scheduleIdleFlush(); }
+  // (a frame starts the minute timer when none is pending, unless the tab is hidden, whose return begins the minute
+  //  afresh: any frame the page tells the meter of, the first of a streak too, which the meter does not count
+  //  (src/vsync.js frame), so a frame drawn alone starts it. page-fidelity.js recordFrame tells the logger of each,
+  //  whatever loop drew it: the main loop's, and Unfold's and Zip it up's, which turn, spin and step on loops of their
+  //  own and never reach noteFrameRendered. The timer stops at the first minute that finds no frame counted since the
+  //  last episode sent, with Play off. Until Sun 13 Dec 2026 drawing begun again with no act, no view and no return to
+  //  the tab went on in one episode until the tab hid: a still page, then ten minutes of drawing, sent one of 668 s
+  //  that drew 600. While the meter counts frames the timer arms itself again at each minute, so a frame pays this null
+  //  check and nothing more; the document's visibility, a property read with no layout, is read only by a frame that
+  //  finds no timer pending: the first after it stopped, or one drawn while the tab is hidden)
+  function noteFrameCounted() {
+    if (periodicTimer === null && (typeof document === 'undefined' || document.visibilityState !== 'hidden')) armPeriodic();
+  }
+  function noteFrameRendered(gm = null) { samplePendingLatencies(); if (gm) sampleGpuMetrics(gm); }
 
   function onViewChange(reason = 'view') {
     const next = snapshotView();
@@ -1150,7 +1164,12 @@ export function createSkipLogger(deps = {}) {
     prevTracked = readTrackedSnapshot(next);
     noteZoomSample(readCurrentZoom(next.zoom));
     if (episodeTierMin === null && Number.isFinite(next.tier)) episodeTierMin = episodeTierMax = next.tier;
-    if (next.playing) armPeriodic();
+    // (the minute timer starts at every view, the load's too, and frames the meter counts or Play keep it going: a page
+    //  loaded on a print that moves by itself, which nobody touched and where nothing skipped, drew one episode until
+    //  the tab went, ten minutes in one record, until Sun 13 Dec 2026. It stops at the first minute that finds no frame
+    //  counted since the last episode sent, with Play off, and the next frame drawn starts it again (noteFrameCounted);
+    //  a few frames counted since then, too few to send, keep it going)
+    armPeriodic();
   }
 
   function onSyncReset() {
@@ -1191,6 +1210,13 @@ export function createSkipLogger(deps = {}) {
           recordEvent('tab-return', { ms: hiddenMs, tabReturnMs: hiddenMs });
         }
       }
+      // (and at every return to the tab, past 30 s too, when no tab-return is recorded: frames keep it going. The
+      //  minute begins afresh: a browser may hold a hidden tab's timers and run one that came due then only after this
+      //  handler, before the first frame, and the timer armed before the hide would then find nothing drawn since the
+      //  hide's episode and stop. The first frame drawn after that would start it again (noteFrameCounted);
+      //  the return starts it without waiting for one)
+      if (periodicTimer !== null) { clearTimeout(periodicTimer); periodicTimer = null; }
+      armPeriodic();
     }
   };
 
@@ -1263,7 +1289,7 @@ export function createSkipLogger(deps = {}) {
   return {
     recordAction, recordEvent, recordPlayControl, recordPlayMotion, noteNoopClick, recordZoom, recordViscosity, onSkipsChanged, onPopsChanged, onAnomalyChanged,
     recordGhosting, recordTierChange, recordViewSwitchMs, recordMarker, noteGrade, onMotionEnd, onViewChange, onSyncReset,
-    refreshDevice, tick, sampleGpuMetrics, noteFrameRendered: (gm = null) => { samplePendingLatencies(); if (gm) sampleGpuMetrics(gm); }, flush, clear,
+    refreshDevice, tick, sampleGpuMetrics, noteFrameRendered, noteFrameCounted, flush, clear,
     setEndpoint: transport.setEndpoint, getEndpoint: transport.getEndpoint,
     hasExplicitEndpointParam: transport.hasExplicitEndpointParam, getTransportState: transport.getTransportState,
     setPaused, isPaused, setDeviceName, getDeviceName, getDeviceId, getSessionId, getHost: () => host,

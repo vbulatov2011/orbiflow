@@ -1,8 +1,10 @@
 // worker.js — Cloudflare Worker + D1 backend for Fenchel-Nielsen operations & skip telemetry.
 
 import { countRows, readD1Snapshot, writeD1Snapshot } from './kept-count.js';
+import { MEM_CACHE_LIMITS, createMemCache } from './mem-cache.js';
 import {
   COMPACT_EPISODE_SELECT,
+  EPISODE_TS_AHEAD_MAX_MS,
   EXPORT_MAX_LIMIT,
   MAX_BODY_BYTES,
   buildAgentMarkdown,
@@ -21,21 +23,67 @@ import {
   parseQueryFilters,
   parseSwipeFilters,
   rowToEpisode,
+  rowToSwipe,
   sanitizeStr,
+  withDiagnosticsCount,
+  withThinnedBefore,
 } from './stats.js';
 import {
   queryAgentTopEpisodesFromDb,
   queryLegacyByViewFromDb,
   querySummaryFromDb,
   querySwipesFromDb,
+  readDevicesByIds,
   withEpisodeDeviceMatch,
   withSwipeDeviceMatch,
+  withoutAutomated,
 } from './sql-queries.js';
+import {
+  CF_FREE_LIMITS,
+  STORAGE_STAGES,
+  planLimits,
+  projectMonthTotal,
+  resolvePlan,
+  storageStage,
+  utcMonthInfo,
+} from './plan.js';
+import {
+  CORS_EXPOSE_HEADERS,
+  INGEST_CAPS,
+  INGEST_ORIGIN_RULES,
+  OWNER_PAUSE_PASS_PER_HOUR,
+  RATE_LIMITS,
+  RETRY_AFTER_SEC,
+  SAMPLE_RULES,
+  THIN_RULES,
+  addressKey,
+  checkDeviceCount,
+  classifyD1Error,
+  createIngestLimiter,
+  createShedCounters,
+  decideSample,
+  isAllowedIngestOrigin,
+  isUnattendedEpisode,
+} from './ingest-guard.js';
+import {
+  HEAVY_MIN_AGE_MS,
+  READ_BUDGET,
+  asksFresh,
+  canonicalHeavyQuery,
+  canonicalSearch,
+  createReadBudget,
+  createSingleFlight,
+  heavyReadSpec,
+  waitForAnswer,
+} from './read-guard.js';
 
 export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, X-Telemetry-Key',
+  // Without this a page cannot read Retry-After or X-Telemetry-Sample (CORS hides every other header), which is
+  // why the page never followed either until Sat 12 Dec 2026.
+  'Access-Control-Expose-Headers': CORS_EXPOSE_HEADERS,
   'Access-Control-Max-Age': '86400',
 };
 
@@ -133,6 +181,18 @@ async function refuseWrite(request, env) {
   if (!/^[0-9a-f]{64}$/.test(want)) return refuse('locked: no key has been set (scripts/new-secret.sh write-key)');
   if (!key) return refuse('a key is needed to delete records or rename a device');
   return constantTimeEqual(await sha256Hex(key), want) ? null : refuse('that is not the key');
+}
+
+/**
+ * Whether a read carries the write key (the same check as refuseWrite, answering yes or no): with it, `_fresh` on a
+ * heavy read makes a new answer, as it did for everyone until Sat 12 Dec 2026, and nothing it reads is counted against
+ * the read budget (read-guard.js). Without it a read made afresh is paid for from that budget.
+ */
+async function carriesWriteKey(request, env) {
+  const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') || '');
+  const key = (request.headers.get('x-telemetry-key') || (bearer ? bearer[1] : '')).trim().slice(0, 256);
+  if (!key) return false;
+  return (await refuseWrite(request, env)) === null;
 }
 
 function isDashboardPath(pathname) {
@@ -264,6 +324,9 @@ function textResponse(body, status = 200, contentType = 'text/plain; charset=utf
   });
 }
 
+// last_seen is the newest episode's ts, the page's own clock (capped at the collector's time plus
+// EPISODE_TS_AHEAD_MAX_MS since Sat 12 Dec 2026). A stored one further ahead than that (the last bound value) came in
+// before the cap and would stand for good under MAX, so the new one replaces it.
 const UPSERT_DEVICE_SQL = `
   INSERT INTO devices (
     device_id, alias, auto_name, device_class, os, browser, gpu, vp, dpr,
@@ -278,7 +341,8 @@ const UPSERT_DEVICE_SQL = `
     vp = CASE WHEN excluded.vp != '' THEN excluded.vp ELSE devices.vp END,
     dpr = CASE WHEN ? > 0 THEN ? ELSE devices.dpr END,
     first_seen = MIN(COALESCE(devices.first_seen, excluded.first_seen), excluded.first_seen),
-    last_seen = MAX(COALESCE(devices.last_seen, excluded.last_seen), excluded.last_seen),
+    last_seen = CASE WHEN COALESCE(devices.last_seen, 0) > ? THEN excluded.last_seen
+                     ELSE MAX(COALESCE(devices.last_seen, excluded.last_seen), excluded.last_seen) END,
     episode_count = COALESCE(devices.episode_count, 0) + excluded.episode_count,
     total_skips = COALESCE(devices.total_skips, 0) + excluded.total_skips,
     total_pops = COALESCE(devices.total_pops, 0) + COALESCE(excluded.total_pops, 0),
@@ -352,12 +416,7 @@ INSERT INTO swipes (
   ?, ?
 )`;
 
-const CF_FREE_LIMITS = {
-  rowsReadDaily: 5_000_000,
-  rowsWrittenDaily: 100_000,
-  workerReqsDaily: 100_000,
-  storageBytes: 5 * 1024 * 1024 * 1024, // 5 GB
-};
+// (the plan's figures, and the Free plan's for reference, are in plan.js)
 
 const UPSERT_DAILY_USAGE_SQL = `
   INSERT INTO daily_usage (day_utc, worker_reqs, d1_queries, rows_read, rows_written, db_size_bytes, updated_at)
@@ -561,29 +620,66 @@ function anomalyKindsSignature(anomaliesJson) {
   }
 }
 
+/**
+ * An ingest answer, the shared contract's B (Sat 12 Dec 2026): when it sheds, how long to wait (Retry-After), and the
+ * share of sessions to send (X-Telemetry-Sample) when the collector knows whose device asks; both readable by the page
+ * since CORS_HEADERS exposes them. A shed answer is a 202, which every build of the page takes as delivered and as a
+ * pause, never as a failure that could close its telemetry for good (though a page built before Sat 12 Dec 2026 stops
+ * until it is loaded again on any 2xx that says sample 0, which only a pause sends). `sample: null` sends no sample:
+ * an answer given before the body was read (nobody knows whose device it is), a 400 or a 413 (the page keeps the share
+ * it has), and a 500 (the page reads the sample from 2xx and 429 answers only).
+ */
+function ingestAnswer(data, status, { sample = null, retryAfterSec = 0 } = {}) {
+  const headers = sample === null ? {} : { 'X-Telemetry-Sample': String(sample) };
+  if (retryAfterSec > 0) headers['Retry-After'] = String(Math.round(retryAfterSec));
+  return jsonResponse(data, status, headers);
+}
+
 async function handleIngest(
   request,
   db,
   now,
-  { burstDedupeMap = null, burstDedupeMs = 0, resolveCachedLocation = null, onGeoObserved = null, onIngested = null } = {}
+  {
+    burstDedupeMap = null,
+    burstDedupeMs = 0,
+    resolveCachedLocation = null,
+    onGeoObserved = null,
+    onIngested = null,
+    guard = null,
+    seen = null, // filled with whose device it is, once known, for the route's last catch (a 500's Retry-After)
+  } = {}
 ) {
+  // Refused before the body is read: another site's page (the one answer meant as a stop for good: sample 0 and no
+  // Retry-After), or an address over its rate.
+  const reqOrigin = request.headers.get('origin') || '';
+  if (guard && !guard.originAllowed(reqOrigin)) {
+    guard.shed('origin', now);
+    return ingestAnswer({ ok: false, error: 'this origin may not post telemetry here' }, 403, { sample: 0 });
+  }
+  const clientIp = extractClientIp(request);
+  if (guard) {
+    const early = guard.beforeBody({ ip: clientIp, now });
+    if (early) return early;
+  }
+
   const contentLength = request.headers.get('content-length');
   if (contentLength && Number(contentLength) > MAX_BODY_BYTES) {
-    return jsonResponse({ ok: false, error: 'payload exceeds 64KB limit' }, 413);
+    guard?.shed('caps', now);
+    return ingestAnswer({ ok: false, error: 'payload exceeds 64KB limit' }, 413);
   }
 
   let buf;
   try {
     buf = await request.arrayBuffer();
   } catch {
-    return jsonResponse({ ok: false, error: 'failed to read body' }, 400);
+    return ingestAnswer({ ok: false, error: 'failed to read body' }, 400);
   }
   if (buf.byteLength > MAX_BODY_BYTES) {
-    return jsonResponse({ ok: false, error: 'payload exceeds 64KB limit' }, 413);
+    guard?.shed('caps', now);
+    return ingestAnswer({ ok: false, error: 'payload exceeds 64KB limit' }, 413);
   }
 
   const bodyText = new TextDecoder().decode(buf);
-  const clientIp = extractClientIp(request);
   const cfGeo = extractClientGeo(request);
   let clientLocation = cfGeo.location || '';
   if (clientIp && cfGeo.location && typeof onGeoObserved === 'function') {
@@ -593,18 +689,42 @@ async function handleIngest(
   }
   const normalized = normalizeIngestPayload(bodyText, {
     now,
-    origin: request.headers.get('origin') || '',
+    origin: reqOrigin,
     userAgent: request.headers.get('user-agent') || '',
     ip: clientIp,
     location: clientLocation,
   });
   if (!normalized.ok) {
-    return jsonResponse({ ok: false, error: normalized.error }, normalized.status || 400);
+    if (normalized.status === 413) guard?.shed('caps', now);
+    return ingestAnswer({ ok: false, error: normalized.error }, normalized.status || 400);
   }
+  const deviceError = checkDeviceCount(normalized.items, INGEST_CAPS);
+  if (deviceError) {
+    guard?.shed('devices', now);
+    return ingestAnswer({ ok: false, error: deviceError }, 413);
+  }
+  // Swipes past the request's 48, cut with their episodes kept (ingest-guard.js, pickSwipesToKeep): said in the answer
+  // of a request whose episodes were stored and counted in /api/usage then, and each episode's diagnostics say how many
+  // of its own were cut.
+  const swipesCut = normalized.swipesCut || 0;
+  // Episodes past the request's 10, the oldest, cut unread (ingest-guard.js, episodesToCut): said in every answer that
+  // stores (a 200), counted in /api/usage then, and carried by the first episode of the request stored.
+  const episodesCut = normalized.episodesCut || 0;
+  const cutAnswer = episodesCut > 0 ? { episodesCut } : {};
+
+  // Whose device, its rate, and the share of its sessions to send.
+  const deviceId = normalized.items[0]?.device?.device_id || '';
+  let verdict = { owner: false, sample: 1 };
+  if (guard) {
+    verdict = await guard.afterParse({ deviceId, episodes: normalized.items.length, ip: clientIp, now });
+    if (seen) seen.owner = verdict.owner;
+    if (verdict.response) return verdict.response;
+  }
+  const answer = (data, status = 200) => ingestAnswer(data, status, { sample: verdict.sample });
 
   // Filter out empty 0-frame hidden/pagehide heartbeats and repetitive anomaly-only bursts
   // from stale browser tabs (zero D1 reads/writes).
-  const acceptedItems = [];
+  let acceptedItems = [];
   let deduplicated = 0;
   let droppedEmpty = 0;
   for (const item of normalized.items) {
@@ -654,14 +774,44 @@ async function handleIngest(
     acceptedItems.push(item);
   }
 
+  // Of a busy device's unattended episodes, one in four is stored; every attended one, and all of his (ingest-guard.js,
+  // THIN_RULES). The answer stays a 200: `inserted` says what was kept, `thinned` what was left out. A kept episode
+  // says in its diagnostics how many of its device's were thinned since the last one kept (`thinnedBefore`).
+  let thinned = 0;
+  let thinCarried = 0; // the thinned counts the kept episodes carry, handed back if their write fails
+  if (guard && acceptedItems.length > 0) {
+    const t = await guard.thin({ deviceId, ip: clientIp, now, items: acceptedItems, verdict });
+    thinned = t.thinned;
+    const kept = [];
+    acceptedItems.forEach((item, i) => {
+      if (!t.keep[i]) return;
+      if (t.before[i] > 0) {
+        item.episode.diagnostics_json = withThinnedBefore(item.episode.diagnostics_json, t.before[i]);
+        thinCarried += t.before[i];
+      }
+      kept.push(item);
+    });
+    acceptedItems = kept;
+  }
+  // The episodes cut stood before every episode kept: the first one stored says how many (`episodesCutBefore`), so a gap
+  // in the device's record is told from a loss, as `thinnedBefore` tells thinning. When none is stored (every one an
+  // empty heartbeat or a repeated burst), the answer and /api/usage still count them.
+  if (episodesCut > 0 && acceptedItems.length > 0) {
+    const first = acceptedItems[0].episode;
+    first.diagnostics_json = withDiagnosticsCount(first.diagnostics_json, 'episodesCutBefore', episodesCut);
+  }
+
   if (acceptedItems.length === 0) {
-    return jsonResponse({
+    guard?.episodesCut(episodesCut, now);
+    return answer({
       ok: true,
       inserted: 0,
       swipesInserted: 0,
       ids: [],
       ...(deduplicated > 0 ? { deduplicated } : {}),
       ...(droppedEmpty > 0 ? { droppedEmpty } : {}),
+      ...(thinned > 0 ? { thinned } : {}),
+      ...cutAnswer,
     });
   }
 
@@ -715,7 +865,8 @@ async function handleIngest(
         d.device_class,
         d.device_class,
         d.dpr,
-        d.dpr
+        d.dpr,
+        now + EPISODE_TS_AHEAD_MAX_MS
       )
     );
   }
@@ -826,12 +977,19 @@ async function handleIngest(
     );
   }
 
+  // A D1 failure here is classified (busy, full, other) and answered as such, never thrown to the 500 below.
   let results;
-  if (typeof db.batch === 'function') {
-    results = await db.batch(stmts);
-  } else {
-    results = [];
-    for (const s of stmts) results.push(await s.run());
+  try {
+    if (typeof db.batch === 'function') {
+      results = await db.batch(stmts);
+    } else {
+      results = [];
+      for (const s of stmts) results.push(await s.run());
+    }
+  } catch (err) {
+    if (!guard) throw err;
+    if (thinCarried > 0) guard.unattachThinned({ deviceId, ip: clientIp, n: thinCarried });
+    return guard.d1Failed(err, { now, verdict, inserted: 0 });
   }
 
   const ids = [];
@@ -839,6 +997,7 @@ async function handleIngest(
     const id = Number(results[i]?.meta?.last_row_id || 0);
     if (id > 0) ids.push(id);
   }
+  if (ids.length > 0) guard?.episodesCut(episodesCut, now); // the episodes are in, the first with the count
 
   const swipeStmts = [];
   for (let idx = 0; idx < acceptedItems.length; idx++) {
@@ -890,30 +1049,44 @@ async function handleIngest(
       );
     }
   }
+  let swipeFailure = null;
   if (swipeStmts.length > 0) {
-    if (typeof db.batch === 'function') {
-      await db.batch(swipeStmts);
-    } else {
-      for (const st of swipeStmts) await st.run();
+    try {
+      if (typeof db.batch === 'function') {
+        await db.batch(swipeStmts);
+      } else {
+        for (const st of swipeStmts) await st.run();
+      }
+    } catch (err) {
+      if (!guard) throw err;
+      swipeFailure = err; // the episodes are in; their swipes are not
     }
   }
 
-  if (typeof onIngested === 'function' && (ids.length > 0 || swipeStmts.length > 0)) {
+  await guard?.kept({ deviceId, episodes: ids.length, ip: clientIp, now, passing: !!verdict.passing });
+  if (typeof onIngested === 'function' && (ids.length > 0 || (swipeStmts.length > 0 && !swipeFailure))) {
     onIngested({
       ids,
-      swipesInserted: swipeStmts.length,
+      swipesInserted: swipeFailure ? 0 : swipeStmts.length,
       deviceIds: [...devBatches.keys()],
       clientIp,
     });
   }
+  if (swipeFailure) {
+    return guard.d1Failed(swipeFailure, { now, verdict, inserted: ids.length, ids, stored: ids.length > 0 ? cutAnswer : {} });
+  }
+  if (swipesCut > 0 && ids.length > 0) guard?.swipesCut(swipesCut, now);
 
-  return jsonResponse({
+  return answer({
     ok: true,
     inserted: ids.length,
     swipesInserted: swipeStmts.length,
     ids,
     ...(deduplicated > 0 ? { deduplicated } : {}),
     ...(droppedEmpty > 0 ? { droppedEmpty } : {}),
+    ...(thinned > 0 ? { thinned } : {}),
+    ...(ids.length > 0 ? cutAnswer : {}),
+    ...(swipesCut > 0 && ids.length > 0 ? { swipesCut } : {}),
   });
 }
 
@@ -1011,14 +1184,14 @@ async function handleEpisodesList(url, db, now, isLegacyReports = false, resolve
   const selectCols = useCompact ? COMPACT_EPISODE_SELECT : '*';
   const listSql = `SELECT ${selectCols} FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`;
 
-  const [listRes, devRes, legacyRes] = await Promise.all([
+  const [listRes, legacyRes] = await Promise.all([
     db.prepare(listSql).bind(...filters.whereParams, filters.limit, filters.offset).all(),
-    db.prepare('SELECT * FROM devices').all(),
     isLegacyReports ? queryLegacyByViewFromDb(db, filters) : Promise.resolve(null),
   ]);
 
-  const deviceMap = buildDeviceMap(devRes?.results || []);
   const rows = listRes?.results || [];
+  // The devices of this page's rows, and no others (it read every device on each call until Sat 12 Dec 2026).
+  const deviceMap = buildDeviceMap(await readDevicesByIds(db, rows.map((r) => r.device_id)));
   // A page that is not full is the last one, and says how many there are. A full page, or one past the end, takes a count:
   // a count reads every row of the window, and was a third of all the rows this store read in a day.
   const lastPage = rows.length < filters.limit && (rows.length > 0 || filters.offset === 0);
@@ -1090,6 +1263,14 @@ async function handleEpisodeById(idRaw, url, db, now = Date.now(), resolveGeoMap
       if (ep.device && typeof ep.device === 'object') ep.device.location = loc;
     }
   }
+  // The episode's own swipes (24 at most, by the index on episode_id): their release and peak speeds and their coast
+  // were stored all along, but this answer never carried them (Sat 12 Dec 2026).
+  try {
+    const swRes = await db.prepare('SELECT * FROM swipes WHERE episode_id = ? ORDER BY t_rel_ms ASC, id ASC LIMIT 48').bind(id).all();
+    ep.swipes = (swRes?.results || []).map((r) => rowToSwipe(r, deviceMap));
+  } catch {
+    ep.swipes = [];
+  }
   ep.reproSteps = buildReproSteps(ep);
 
   const fmt = (url.searchParams.get('format') || 'json').toLowerCase();
@@ -1108,13 +1289,12 @@ async function handleExport(url, db, now, resolveGeoMap = null) {
   });
 
   const listSql = `SELECT * FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`;
-  const [devRes, listRes] = await Promise.all([
-    db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all(),
-    db.prepare(listSql).bind(...filters.whereParams, filters.limit, filters.offset).all(),
-  ]);
-  const deviceRows = devRes?.results || [];
-  const deviceMap = buildDeviceMap(deviceRows);
+  const listRes = await db.prepare(listSql).bind(...filters.whereParams, filters.limit, filters.offset).all();
   const rows = listRes?.results || [];
+  // The devices of the rows exported, newest first, and no others.
+  const deviceRows = (await readDevicesByIds(db, rows.map((r) => r.device_id)))
+    .sort((a, b) => Number(b.last_seen || 0) - Number(a.last_seen || 0));
+  const deviceMap = buildDeviceMap(deviceRows);
   const episodes = rows.map((r) => rowToEpisode(r, deviceMap));
   let geoMap = null;
   if (typeof resolveGeoMap === 'function') {
@@ -1192,7 +1372,10 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
   const fmt = (url.searchParams.get('format') || '').toLowerCase();
   const wantMd = asMarkdown || fmt === 'md' || fmt === 'markdown';
 
-  const filters = withEpisodeDeviceMatch(baseFilters, deviceMatch);
+  const includeAuto = url.searchParams.get('includeAuto') === '1' || url.searchParams.get('includeAuto') === 'true';
+  const matched = withEpisodeDeviceMatch(baseFilters, deviceMatch);
+  // Runs a driver made (headless Chrome, Playwright, the page's tx.auto) stay out of the hotspots and worst lists.
+  const filters = includeAuto ? matched : withoutAutomated(matched);
   const swipeFilters = withSwipeDeviceMatch(
     parseSwipeFilters(url.searchParams, {
       now,
@@ -1203,15 +1386,8 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
     deviceMatch
   );
 
-  const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
-  const deviceRows = devRes?.results || [];
-  const deviceMap = buildDeviceMap(deviceRows);
-  let geoMap = null;
-  if (typeof resolveGeoMap === 'function') {
-    const devIps = deviceRows.map((d) => d.last_ip).filter(Boolean);
-    if (devIps.length > 0) geoMap = await resolveGeoMap(devIps, now);
-  }
-
+  // Each query reads the devices it labels, and no others (it read every device first until Sat 12 Dec 2026). What a
+  // driver ran is counted by the summary, in the pass that counts the sessions (`automatedFrom`: no scan of its own).
   const [summary, topEpisodes, swipeData] = await Promise.all([
     querySummaryFromDb(db, filters, {
       comboLimit: topN,
@@ -1219,8 +1395,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
       includeSessions: false,
       includeDevices: true,
       includeAvailableBuilds: false,
-      deviceRows,
-      geoMap,
+      ...(includeAuto ? {} : { automatedFrom: matched }),
     }),
     queryAgentTopEpisodesFromDb(db, filters, { topN, recentN, markdownOnly: wantMd }),
     querySwipesFromDb(db, swipeFilters, {
@@ -1230,9 +1405,26 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
       recentLimit: wantMd ? 1 : 20,
       maxTemplates: 12,
       maxCombos: 10,
-      deviceRows,
     }).catch(() => ({ report: null, corpus: null })),
   ]);
+  const automatedCount = summary.automated || null;
+
+  const shownRows = [
+    ...topEpisodes.worstRows, ...topEpisodes.recentSkippedRows, ...topEpisodes.worstPoppedRows,
+    ...topEpisodes.worstGhostRows, ...topEpisodes.recentAnomalyRows, ...topEpisodes.recentIssueRows,
+  ];
+  const deviceRows = await readDevicesByIds(db, shownRows.map((r) => r.device_id));
+  const deviceMap = buildDeviceMap(deviceRows);
+  let geoMap = null;
+  if (typeof resolveGeoMap === 'function') {
+    const devIps = [...deviceRows.map((d) => d.last_ip), ...(summary.devices || []).map((d) => d.lastIp)].filter(Boolean);
+    if (devIps.length > 0) {
+      geoMap = await resolveGeoMap(devIps, now);
+      for (const d of summary.devices || []) {
+        if (d.lastIp && !d.lastLocation) d.lastLocation = lookupApproxLocation(geoMap, d.lastIp);
+      }
+    }
+  }
 
   const hydratedCache = new Map();
   const hydrate = (row) => {
@@ -1261,6 +1453,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
     now,
     topN,
     recentN,
+    automated: includeAuto ? { excluded: false } : (automatedCount ? { excluded: true, ...automatedCount } : null),
   });
 
   if (wantMd) {
@@ -1396,16 +1589,7 @@ async function handleDeleteEpisodes(url, db) {
 }
 
 
-function canonicalSearch(url) {
-  const pairs = [];
-  for (const [k, v] of url.searchParams.entries()) {
-    if (k === '_fresh' || k === '_live') continue;
-    pairs.push([k, v]);
-  }
-  if (pairs.length === 0) return '';
-  pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
-  return '?' + pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
-}
+// canonicalSearch (the key of a light read) is in read-guard.js, beside the key of a heavy read.
 
 function unchangedSnapshotMaxAgeMs(url, fallbackMs) {
   const win = (url.searchParams.get('window') || '').toLowerCase();
@@ -1434,7 +1618,26 @@ async function readD1DataVersion(db) {
   }
 }
 
-export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geoLookupFn = defaultGeoLookup } = {}) {
+/** The guard's fixed rules as text, for the plain copy each usage answer is given (sheddingSnapshot says why). */
+const FIXED_RULES_JSON = JSON.stringify({
+  caps: INGEST_CAPS,
+  originRules: INGEST_ORIGIN_RULES,
+  sampleRules: SAMPLE_RULES,
+  thinRules: THIN_RULES,
+  retryAfterSec: RETRY_AFTER_SEC,
+});
+
+export function createWorkerHandler({
+  now: nowFn,
+  cacheTtlMs,
+  burstDedupeMs,
+  geoLookupFn = defaultGeoLookup,
+  readMinAgeMs = null,
+  limits = RATE_LIMITS,
+  readBudget = READ_BUDGET,
+  memCacheLimits = MEM_CACHE_LIMITS,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
   // Multi-layer cache (in-isolate memCache -> Cloudflare Edge -> global D1 cache_snapshots)
   // for read-heavy dashboard & agent endpoints (disabled by default when a fixed nowFn is injected in unit tests).
   // Short edge/isolate TTL (15s) + data_version validation ensures newly ingested episodes appear immediately
@@ -1443,12 +1646,29 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
   const agentTtlMs = Number.isFinite(cacheTtlMs)
     ? (ttlMs > 0 ? Math.min(ttlMs, Math.max(60000, Math.floor(ttlMs / 2))) : 0)
     : (ttlMs > 0 ? 300000 : 0);                          // (the agents' reports: 60,000 to 200,000 rows each, read by every session)
-  const summaryMinRecomputeMs = ttlMs > 0 ? Math.min(ttlMs, 5000) : 0;
+  // How long one answer of a heavy read stands, whatever arrives meanwhile (read-guard.js): in production the
+  // summary and swipes a minute and the agents' reports and health five minutes; a caller that sets its own cache
+  // times (the tests) keeps the old short recompute floors unless it names these too.
+  const prodCache = !Number.isFinite(cacheTtlMs) && typeof nowFn !== 'function';
+  const summaryMinRecomputeMs = Number.isFinite(readMinAgeMs?.summary)
+    ? readMinAgeMs.summary
+    : (ttlMs > 0 ? (prodCache ? HEAVY_MIN_AGE_MS.summary : Math.min(ttlMs, 5000)) : 0);
+  const agentMinRecomputeMs = Number.isFinite(readMinAgeMs?.agent)
+    ? readMinAgeMs.agent
+    : (agentTtlMs > 0 ? (prodCache ? HEAVY_MIN_AGE_MS.agent : Math.min(agentTtlMs, 30000)) : 0);
+  const summaryTtlMs = ttlMs > 0 ? Math.max(ttlMs, summaryMinRecomputeMs) : 0;
+  const agentEffTtlMs = agentTtlMs > 0 ? Math.max(agentTtlMs, agentMinRecomputeMs) : 0;
   const staleGraceMs = 7200000; // serve last good snapshot up to 2h if D1 throttles or hits quota
   const dedupeMs = Number.isFinite(burstDedupeMs) ? burstDedupeMs : (typeof nowFn === 'function' ? 0 : 45000);
   // Plain-data in-isolate cache (strings + header tuples ONLY — never store I/O objects
-  // or Promises across requests, which Cloudflare Workers forbids).
-  const memCache = new Map();
+  // or Promises across requests, which Cloudflare Workers forbids). 64 answers and about 24 MB at most (mem-cache.js:
+  // an answer over 2,000,000 characters, an export of 1,000 full rows, is kept only into room the budget has free).
+  const memCache = createMemCache(memCacheLimits);
+  let memGen = 0; // each answer kept gets the next number: a request waiting on a recompute knows a new one by it
+  const flights = createSingleFlight();
+  const putMem = (key, entry) => {
+    memCache.set(key, { ...entry, gen: ++memGen });
+  };
   const burstDedupeMap = new Map();
   // Runtime cache of recent owner IP lookups against `devices.last_ip` for OWNER_DEVICE_IDS.
   const ownerIpCache = new Map(); // ip -> { allowed, expiresAt }
@@ -1565,6 +1785,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     return dayUtc;
   };
 
+  // (Returns the rows it counted as read: a request's own count, for the read budget.)
   const recordD1Meta = (nowTs, meta, kind, rowCount) => {
     ensurePendingDay(nowTs);
     pendingUsage.d1Queries += 1;
@@ -1575,11 +1796,14 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
       if (Number.isFinite(rr) && rr > 0) pendingUsage.rowsRead += rr;
       if (Number.isFinite(rw) && rw > 0) pendingUsage.rowsWritten += rw;
       if (Number.isFinite(sz) && sz > 0) pendingUsage.dbSizeBytes = sz;
-    } else if (kind === 'run') {
-      pendingUsage.rowsWritten += 1;
-    } else if (rowCount > 0) {
-      pendingUsage.rowsRead += rowCount;
+      return Number.isFinite(rr) && rr > 0 ? rr : 0;
     }
+    if (kind === 'run') {
+      pendingUsage.rowsWritten += 1;
+      return 0;
+    }
+    if (rowCount > 0) pendingUsage.rowsRead += rowCount;
+    return rowCount > 0 ? rowCount : 0;
   };
 
   const flushUsageToDb = async (rawDb, nowTs, { force = false } = {}) => {
@@ -1621,9 +1845,46 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     } catch { /* ignore if daily_usage table absent or read-only */ }
   };
 
-  const readCfUsage = async (rawDb, nowTs) => {
+  // The month so far, from the meter's daily rows (31 at most), kept in the isolate for ten minutes: the days before
+  // today do not change, and today's row is read on its own.
+  const MONTH_CACHE_MS = 600_000;
+  let monthCache = { key: '', sums: null, fetchedAt: 0 };
+  const readMonthBeforeToday = async (rawDb, nowTs) => {
+    const { dayUtc } = utcDayInfo(nowTs);
+    const mi = utcMonthInfo(nowTs);
+    const key = `${mi.monthUtc}|${dayUtc}`;
+    if (monthCache.key === key && monthCache.sums && nowTs >= monthCache.fetchedAt && nowTs - monthCache.fetchedAt < MONTH_CACHE_MS) {
+      return monthCache.sums;
+    }
+    let sums = { workerReqs: 0, d1Queries: 0, rowsRead: 0, rowsWritten: 0, days: 0, lastSize: 0 };
+    if (rawDb && typeof rawDb.prepare === 'function') {
+      try {
+        // (with the size the database had at the end of the last day that reported one: a new day's row starts at 0
+        // until a write of this isolate reports it, and the storage stages must not read an empty database meanwhile)
+        const row = await rawDb.prepare(
+          `SELECT COALESCE(SUM(worker_reqs), 0) AS worker_reqs, COALESCE(SUM(d1_queries), 0) AS d1_queries,
+                  COALESCE(SUM(rows_read), 0) AS rows_read, COALESCE(SUM(rows_written), 0) AS rows_written, COUNT(*) AS days,
+                  (SELECT db_size_bytes FROM daily_usage WHERE day_utc < ? AND db_size_bytes > 0 ORDER BY day_utc DESC LIMIT 1) AS last_size
+           FROM daily_usage WHERE day_utc >= ? AND day_utc < ?`
+        ).bind(dayUtc, mi.firstDayUtc, dayUtc).first();
+        sums = {
+          workerReqs: Number(row?.worker_reqs || 0),
+          d1Queries: Number(row?.d1_queries || 0),
+          rowsRead: Number(row?.rows_read || 0),
+          rowsWritten: Number(row?.rows_written || 0),
+          days: Number(row?.days || 0),
+          lastSize: Number(row?.last_size || 0),
+        };
+      } catch { /* ignore if daily_usage is absent */ }
+    }
+    monthCache = { key, sums, fetchedAt: nowTs };
+    return sums;
+  };
+
+  const readCfUsage = async (rawDb, nowTs, env = {}) => {
     const { dayUtc, resetsAtUtc } = utcDayInfo(nowTs);
     ensurePendingDay(nowTs);
+    const plan = planLimits(resolvePlan(env));
     let stored = null;
     if (rawDb && typeof rawDb.prepare === 'function') {
       try {
@@ -1634,17 +1895,54 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         stored = null;
       }
     }
+    const mi = utcMonthInfo(nowTs);
+    const before = await readMonthBeforeToday(rawDb, nowTs);
     const rowsRead = Number(stored?.rows_read || 0) + pendingUsage.rowsRead;
     const rowsWritten = Number(stored?.rows_written || 0) + pendingUsage.rowsWritten;
     const workerReqs = Number(stored?.worker_reqs || 0) + pendingUsage.workerReqs;
     const d1Queries = Number(stored?.d1_queries || 0) + pendingUsage.d1Queries;
-    const dbSizeBytes = pendingUsage.dbSizeBytes || Number(stored?.db_size_bytes || 0);
+    const dbSizeBytes = pendingUsage.dbSizeBytes || Number(stored?.db_size_bytes || 0) || before.lastSize;
     const updatedAt = Math.max(Number(stored?.updated_at || 0), nowTs);
+    const L = plan.limits;
+
+    const monthSums = {
+      rowsRead: before.rowsRead + rowsRead,
+      rowsWritten: before.rowsWritten + rowsWritten,
+      workerReqs: before.workerReqs + workerReqs,
+      d1Queries: before.d1Queries + d1Queries,
+    };
+    const M = plan.limitsMonthly;
+    const month = {
+      monthUtc: mi.monthUtc,
+      startsAtUtc: mi.startsAtUtc,
+      resetsAtUtc: mi.resetsAtUtc,
+      // (a calendar month in UTC; Cloudflare's billing month starts on the account's renewal day instead)
+      daysCounted: before.days + 1,
+      ...monthSums,
+      cpuMs: null, // the Worker cannot read its own CPU time; Cloudflare's dashboard has it
+      projected: {
+        rowsRead: Math.round(projectMonthTotal(monthSums.rowsRead, mi.elapsedFrac)),
+        rowsWritten: Math.round(projectMonthTotal(monthSums.rowsWritten, mi.elapsedFrac)),
+        workerReqs: Math.round(projectMonthTotal(monthSums.workerReqs, mi.elapsedFrac)),
+      },
+      pct: M
+        ? {
+            rowsRead: pct2(monthSums.rowsRead, M.rowsRead),
+            rowsWritten: pct2(monthSums.rowsWritten, M.rowsWritten),
+            workerReqs: pct2(monthSums.workerReqs, M.workerReqs),
+          }
+        : null,
+    };
+    const stage = d1FullUntil > nowTs ? 'full' : storageStage(dbSizeBytes, plan.maxBytes);
     return {
+      plan: plan.plan,
       dayUtc,
       resetsAtUtc,
       updatedAt,
-      limits: { ...CF_FREE_LIMITS },
+      // On the paid plan these are the month's allowances spread over 30 days: today/limits stays the share of a
+      // day's pace, so the dashboard's strip and jerk-daily's 90 % rule follow the plan with no change of theirs.
+      limits: { ...L },
+      limitsMonthly: M ? { ...M } : null,
       today: {
         rowsRead,
         rowsWritten,
@@ -1653,19 +1951,36 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         dbSizeBytes,
       },
       pct: {
-        rowsRead: pct2(rowsRead, CF_FREE_LIMITS.rowsReadDaily),
-        rowsWritten: pct2(rowsWritten, CF_FREE_LIMITS.rowsWrittenDaily),
-        workerReqs: pct2(workerReqs, CF_FREE_LIMITS.workerReqsDaily),
-        storage: pct2(dbSizeBytes, CF_FREE_LIMITS.storageBytes),
+        rowsRead: pct2(rowsRead, L.rowsReadDaily),
+        rowsWritten: pct2(rowsWritten, L.rowsWrittenDaily),
+        workerReqs: pct2(workerReqs, L.workerReqsDaily),
+        storage: pct2(dbSizeBytes, L.storageBytes),
       },
+      month,
+      storage: {
+        dbSizeBytes,
+        includedBytes: plan.includedBytes,
+        maxBytes: plan.maxBytes,
+        pctOfMax: pct2(dbSizeBytes, plan.maxBytes),
+        stage,
+        sampleOthersAtPct: STORAGE_STAGES.sampleAt * 100,
+        pauseOthersAtPct: STORAGE_STAGES.pauseOthersAt * 100,
+      },
+      shedding: sheddingSnapshot(env, nowTs),
+      freeLimits: { ...CF_FREE_LIMITS },
     };
   };
 
+  // After a keyed rename or deletion: the kept answers and the kept counts (`count:*`, which kept-count.js takes again
+  // from the rows once its row is gone) say what the store held before, so they go. The guard's rows stay
+  // (`guard:owner-addr:*`, `guard:owner-addr-epoch`, `guard:owner-pass:*`, `guard:read-rows:*`): they count posts and
+  // reads, not rows, and until Sun 13 Dec 2026 one rename made his Spacesheep ids at his address strangers for up to
+  // five minutes, gave his ids a new hour's pass through a pause, and reset every isolate's read budget.
   const clearDbCache = async (db) => {
     memCache.clear();
     if (db) {
       try {
-        await db.prepare('DELETE FROM cache_snapshots').run();
+        await db.prepare("DELETE FROM cache_snapshots WHERE cache_key NOT LIKE 'guard:%'").run();
       } catch { /* ignore if cache_snapshots table absent */ }
     }
   };
@@ -1697,10 +2012,461 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     return allowed;
   };
 
+  // ---- The ingest guard's state, per isolate (ingest-guard.js has the rules and their reasons) ----
+  // Whose device it is goes by its id alone (OWNER_DEVICE_IDS), never by the address it posts from, for everything the
+  // collector enforces: until the review of Sat 12 Dec 2026 one request naming one of his ids made its address his for
+  // 30 minutes (here and, through devices.last_ip, in every isolate), and every id from it then had his rates and
+  // passed the storage pause. What an address may still grant is below (`isCooperativeOwner`).
+  const limiter = createIngestLimiter({ limits });
+
+  // ---- Who is his, for what costs nothing to grant (the shared contract's E, Sat 12 Dec 2026) ----
+  // A device counts as his for two COOPERATIVE uses when it posts from an address that one of his listed ids posted
+  // from in the last 30 minutes: the X-Telemetry-Sample its answers say (1), and the thinning of its unattended
+  // episodes (none). Why an address is safe here and not for the rest: an honest page obeys the sample and a dishonest
+  // client ignores it anyway, so granting 1 gives nothing a liar does not take; and thinning trusts the page's own word
+  // about attendance, so a client that lies says it was attended and is never thinned either. Neither bounds a flood.
+  // What does bound one is ENFORCED (five times the rates, never a 429, a wait of 30 s at most, the pass through a pause
+  // of others), and that stays keyed on the listed id alone: his ids are public, so a stranger who names one from
+  // address X makes X count as his here, and nowhere else. It matters because his devices mint a new id on each
+  // Spacesheep space (each space is an origin of its own), and without it they were sampled and thinned as strangers.
+  //
+  // Kept by the address, on the collector's own clock, where a stranger can add an address but never move or age his.
+  // A post under a listed id notes its address (`addressKey`: an IPv6 /64 is one) in the isolate and, at most every
+  // five minutes from each isolate, in D1: a row of cache_snapshots of its own, `guard:owner-addr:<hash of the
+  // address>`, whose body is the time the collector received the post (no migration; the address itself is not
+  // copied there). An isolate that did not see the post reads that one row by its primary key, at most once a minute
+  // for an address, one read shared by the requests that wait on it. The first form (the review of Sat 12 Dec 2026,
+  // round 3) read devices.last_ip and last_seen of his twelve ids instead, which three things defeated: any post naming
+  // an id rewrites its last_ip; last_seen is the page's own clock kept by MAX, so one post with a ts centuries ahead
+  // left a row no later post could make recent again; and the isolate kept 64 addresses, which posts naming his ids
+  // from 64 other addresses pushed out. Here the isolate's map is only a cache of D1's rows.
+  //
+  // What an isolate found not his stays so without a read while no address has become his anywhere: a row of its own,
+  // `guard:owner-addr-epoch`, takes the time whenever a row is written for an address whose row held nothing recent
+  // (in the same batch, so never one without the other), and an isolate reads it at most once a minute for all its
+  // addresses. Without it, past 60 % of the store (where the sample is asked for every stranger) an ingest read its
+  // address's row once a minute: 1,079 reads for 1,080 requests of 36 devices in an hour, against 59 before E moved to
+  // D1. An address that was his and has aged here is read again whatever the epoch says, since his posts in another
+  // isolate keep its row recent without moving the epoch.
+  const OWNER_ADDRESS_WINDOW_MS = 30 * 60_000;
+  const OWNER_ADDRESS_WRITE_EVERY_MS = 5 * 60_000; // (so in another isolate the window runs 25 to 30 minutes from his last post)
+  const OWNER_ADDRESS_RECHECK_MS = 60_000; // how long an isolate takes its last answer, and the epoch, without reading D1
+  const OWNER_ADDRESS_MAX_KEYS = 1024;
+  const OWNER_EPOCH_KEY = 'guard:owner-addr-epoch';
+  // addressKey -> { seen: the newest time a listed id posted from it, as known here; checkedAt: when D1 was last read
+  // for it; negative: that read found nothing recent; epochAtCheck: the epoch as known before that read; wroteAt: when
+  // this isolate last wrote it }, in order of use
+  const ownerAddresses = new Map();
+  const ownerAddressReads = new Map(); // addressKey -> the D1 read in flight
+  const ownerEpoch = { value: null, readAt: 0, pending: null };
+  // The epoch as this isolate knows it, read again after a minute (one read shared by the requests that wait on it);
+  // null when D1 did not answer, which no answer kept here can match.
+  const readOwnerEpoch = async (db, now) => {
+    if (ownerEpoch.readAt > 0 && now >= ownerEpoch.readAt && now - ownerEpoch.readAt < OWNER_ADDRESS_RECHECK_MS) return ownerEpoch.value;
+    if (!ownerEpoch.pending) {
+      ownerEpoch.pending = (async () => {
+        try {
+          const row = await db.prepare('SELECT body AS epoch FROM cache_snapshots WHERE cache_key = ?').bind(OWNER_EPOCH_KEY).first();
+          return { ok: true, value: Number(row?.epoch) || 0 };
+        } catch {
+          return { ok: false, value: null };
+        }
+      })().finally(() => { ownerEpoch.pending = null; });
+    }
+    const got = await ownerEpoch.pending;
+    if (got.ok) {
+      ownerEpoch.value = got.value;
+      ownerEpoch.readAt = now;
+    }
+    return got.value;
+  };
+  const ownerAddressEntry = (key, make = true) => {
+    let e = ownerAddresses.get(key);
+    if (e) {
+      ownerAddresses.delete(key);
+      ownerAddresses.set(key, e);
+      return e;
+    }
+    if (!make) return null;
+    if (ownerAddresses.size >= OWNER_ADDRESS_MAX_KEYS) {
+      const oldest = ownerAddresses.keys().next().value;
+      if (oldest !== undefined) ownerAddresses.delete(oldest);
+    }
+    e = { seen: 0, checkedAt: 0, negative: false, epochAtCheck: null, wroteAt: 0 };
+    ownerAddresses.set(key, e);
+    return e;
+  };
+  const ownerAddressRowKey = async (key) => `guard:owner-addr:${(await sha256Hex(`owner-addr|${key}`)).slice(0, 32)}`;
+  // (the times are the collector's, every isolate's clock within a second of the others'; a minute ahead is allowed)
+  const recentOwnerTime = (seen, now) => seen > 0 && now - seen < OWNER_ADDRESS_WINDOW_MS && seen - now < 60_000;
+  const noteOwnerAddress = async (db, ip, now) => {
+    const key = addressKey(ip);
+    if (!key) return;
+    const e = ownerAddressEntry(key);
+    e.seen = Math.max(e.seen, now);
+    e.negative = false; // (seen here: when it ages, its row is read again, whatever the epoch)
+    if (e.wroteAt > 0 && now >= e.wroteAt && now - e.wroteAt < OWNER_ADDRESS_WRITE_EVERY_MS) return;
+    const wroteBefore = e.wroteAt;
+    e.wroteAt = now; // (before the write, so a second post of his at the same moment does not write it again)
+    try {
+      const rowKey = await ownerAddressRowKey(key);
+      const stmts = [
+        // the epoch first, while the address's row still shows whether it held anything recent
+        db.prepare(
+          `INSERT INTO cache_snapshots (cache_key, body, content_type, created_at, expires_at, data_version)
+           SELECT ?, ?, 'text/plain', ?, ?, ''
+           WHERE NOT EXISTS (SELECT 1 FROM cache_snapshots WHERE cache_key = ? AND CAST(body AS INTEGER) > ?)
+           ON CONFLICT(cache_key) DO UPDATE SET body = excluded.body, created_at = excluded.created_at, expires_at = excluded.expires_at`
+        ).bind(OWNER_EPOCH_KEY, String(now), now, now + 365 * 86400_000, rowKey, now - OWNER_ADDRESS_WINDOW_MS),
+        db.prepare(
+          `INSERT INTO cache_snapshots (cache_key, body, content_type, created_at, expires_at, data_version)
+           VALUES (?, ?, 'text/plain', ?, ?, '')
+           ON CONFLICT(cache_key) DO UPDATE SET body = excluded.body, created_at = excluded.created_at, expires_at = excluded.expires_at
+           WHERE CAST(excluded.body AS INTEGER) > CAST(cache_snapshots.body AS INTEGER)`
+        ).bind(rowKey, String(now), now, now + OWNER_ADDRESS_WINDOW_MS),
+      ];
+      if (typeof db.batch === 'function') await db.batch(stmts);
+      else for (const s of stmts) await s.run();
+    } catch {
+      e.wroteAt = wroteBefore; // (a busy or full D1: his next post tries again)
+    }
+  };
+  const isCooperativeOwner = async (db, deviceId, ip, now) => {
+    if (OWNER_DEVICE_ID_SET.has(deviceId)) return true;
+    const key = addressKey(ip);
+    if (!key) return false;
+    const known = ownerAddressEntry(key, false);
+    if (known && recentOwnerTime(known.seen, now)) return true;
+    if (known && known.checkedAt > 0 && now >= known.checkedAt && now - known.checkedAt < OWNER_ADDRESS_RECHECK_MS) return false;
+    const epoch = await readOwnerEpoch(db, now);
+    // Found not his by a read, and no address has become his since: still not his (read again within the window at
+    // the latest, should an epoch ever be lost).
+    if (known && known.negative && epoch !== null && epoch === known.epochAtCheck
+        && now >= known.checkedAt && now - known.checkedAt < OWNER_ADDRESS_WINDOW_MS) return false;
+    let read = ownerAddressReads.get(key);
+    if (!read) {
+      // (the epoch the read starts after: one that moves while it is in flight shows as moved next time)
+      const epochBefore = epoch;
+      read = (async () => {
+        try {
+          // (its own words, so D1's insights and the tests tell it from the hourly counts' read of the same table)
+          const row = await db.prepare('SELECT body AS seen FROM cache_snapshots WHERE cache_key = ?').bind(await ownerAddressRowKey(key)).first();
+          return { seen: Number(row?.seen) || 0, epoch: epochBefore };
+        } catch {
+          return { seen: 0, epoch: null }; // (taken as "not his" for a minute, as an answer would be)
+        }
+      })().finally(() => ownerAddressReads.delete(key));
+      ownerAddressReads.set(key, read);
+    }
+    const got = await read;
+    const e = ownerAddressEntry(key);
+    e.seen = Math.max(e.seen, got.seen);
+    e.checkedAt = now;
+    e.epochAtCheck = got.epoch;
+    e.negative = !recentOwnerTime(e.seen, now);
+    return !e.negative;
+  };
+  const shedCounters = createShedCounters(typeof nowFn === 'function' ? nowFn() : Date.now());
+  let d1FullUntil = 0; // after "Exceeded maximum DB size": others are paused for ten minutes without touching D1
+  let lastOthersSample = 1;
+  let guardUsage = { dayUtc: '', row: null, fetchedAt: 0 };
+  // Counts every isolate shares, by the hour, in D1: a row of cache_snapshots under its own key (which no read of a
+  // kept answer asks for), so no migration. Each isolate reads the row again at most every 15 s and adds what it has
+  // counted since; it writes what it has counted when `flushAt` of it has gathered or 15 s have passed (each
+  // addition at once, with flushAt 0). What his ids have passed of a pause (ownerPass), and the rows read afresh
+  // without the write key (readRows, the read budget's cap of every isolate: read-guard.js).
+  const createHourCount = (prefix, { flushAt = 0 } = {}) => {
+    let st = { key: '', n: 0, local: 0, pending: 0, fetchedAt: 0, wroteAt: 0 };
+    const keyOf = (ts) => `${prefix}:${Math.floor(ts / 3600_000)}`;
+    const roll = (ts) => {
+      const key = keyOf(ts);
+      if (st.key !== key) st = { key, n: 0, local: 0, pending: 0, fetchedAt: 0, wroteAt: ts };
+      return key;
+    };
+    return {
+      async read(db, ts) {
+        const key = roll(ts);
+        if (st.fetchedAt === 0 || ts < st.fetchedAt || ts - st.fetchedAt >= 15_000) {
+          try {
+            const row = await db.prepare('SELECT body FROM cache_snapshots WHERE cache_key = ?').bind(key).first();
+            const stored = Number(row?.body);
+            // The stored count holds every isolate's writes, this one's included; what it has not written stays local.
+            if (row && Number.isFinite(stored)) st = { ...st, n: stored, local: st.pending };
+          } catch { /* the isolate's own count stands */ }
+          st.fetchedAt = ts;
+        }
+        return st.n + st.local;
+      },
+      async add(db, ts, amount) {
+        if (!(amount > 0)) return;
+        const key = roll(ts);
+        st.local += amount;
+        st.pending += amount;
+        if (st.pending < flushAt && ts - st.wroteAt < 15_000) return;
+        const n = st.pending;
+        st.pending = 0;
+        st.wroteAt = ts;
+        try {
+          await db.prepare(
+            `INSERT INTO cache_snapshots (cache_key, body, content_type, created_at, expires_at, data_version)
+             VALUES (?, ?, 'text/plain', ?, ?, '')
+             ON CONFLICT(cache_key) DO UPDATE SET body = CAST(CAST(cache_snapshots.body AS INTEGER) + ? AS TEXT)`
+          ).bind(key, String(n), ts, (Math.floor(ts / 3600_000) + 1) * 3600_000, n).run();
+        } catch { /* a full database takes no count; the isolate's own stands */ }
+      },
+      peek(ts) {
+        return st.key === keyOf(ts) ? st.n + st.local : 0;
+      },
+    };
+  };
+  const ownerPass = createHourCount('guard:owner-pass');
+  const readRows = createHourCount('guard:read-rows', { flushAt: 20_000 });
+  const rowBudget = createReadBudget(readBudget);
+  const manualSample = (env) => {
+    const raw = env?.SAMPLE_OTHERS;
+    if (raw === undefined || raw === null || String(raw).trim() === '') return 1;
+    const v = Number(raw);
+    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+  };
+  // The month's rows written so far (the paid plan's dear unit), and the database's size: today's meter row once a
+  // minute, the days before it once in ten minutes, and this isolate's own count since its last flush.
+  const readGuardUsage = async (db, nowTs, plan) => {
+    const { dayUtc } = utcDayInfo(nowTs);
+    if (guardUsage.dayUtc !== dayUtc || nowTs < guardUsage.fetchedAt || nowTs - guardUsage.fetchedAt >= 60_000) {
+      let row = null;
+      try {
+        row = await db.prepare('SELECT rows_written, db_size_bytes FROM daily_usage WHERE day_utc = ?').bind(dayUtc).first();
+      } catch { row = null; }
+      guardUsage = { dayUtc, row, fetchedAt: nowTs };
+    }
+    const before = await readMonthBeforeToday(db, nowTs);
+    const todayWritten = Number(guardUsage.row?.rows_written || 0) + pendingUsage.rowsWritten;
+    const dbSizeBytes = pendingUsage.dbSizeBytes || Number(guardUsage.row?.db_size_bytes || 0) || before.lastSize;
+    if (plan.period === 'month') {
+      return {
+        dbSizeBytes,
+        periodWritten: before.rowsWritten + todayWritten,
+        elapsedFrac: utcMonthInfo(nowTs).elapsedFrac,
+        included: plan.limitsMonthly.rowsWritten,
+      };
+    }
+    const dayStart = Date.parse(`${dayUtc}T00:00:00Z`);
+    return {
+      dbSizeBytes,
+      periodWritten: todayWritten,
+      elapsedFrac: Math.min(1, Math.max(0, (nowTs - dayStart) / 86400_000)),
+      included: plan.limits.rowsWrittenDaily,
+    };
+  };
+
+  // The fixed rules are written into every answer that carries the usage (/api/usage, /api/health, the summary) from
+  // a copy JSON.parse makes afresh: V8 serialises a whole answer on its slow path once it meets a frozen array
+  // (THIN_RULES.watched, the hosts of INGEST_ORIGIN_RULES) or a string it has since interned (the tailnet's block,
+  // joined at load). Measured Sun 13 Dec 2026 on the scale test's week: the summary took 2.1 ms to serialise with the
+  // rules spread from the constants and 1.4 without them, the cost of each summary, health or usage answer.
+  const sheddingSnapshot = (env, nowTs) => {
+    const fixed = JSON.parse(FIXED_RULES_JSON);
+    return {
+      rules: {
+        caps: fixed.caps,
+        originRules: fixed.originRules,
+        rateLimits: {
+          deviceRequestsPerMin: limits.deviceRequests.rate,
+          deviceRequestsBurst: limits.deviceRequests.burst,
+          deviceEpisodesPer10Min: limits.deviceEpisodes.rate,
+          addressRequestsPerMin: limits.addressRequests.rate,
+          ownerFactor: limits.ownerFactor,
+          abuseFactor: limits.abuseFactor,
+          ownerPausePassPerHour: OWNER_PAUSE_PASS_PER_HOUR,
+        },
+        sampleOthers: manualSample(env),
+        sampleRules: fixed.sampleRules,
+        thinRules: fixed.thinRules,
+        retryAfterSec: fixed.retryAfterSec,
+        othersPausedUntil: d1FullUntil > nowTs ? new Date(d1FullUntil).toISOString() : null,
+        lastOthersSample,
+        // what his ids passed of a pause this hour, as this isolate last read it (the count itself is in D1)
+        ownerPassThisHour: ownerPass.peek(nowTs),
+        readBudget: {
+          address: { ...readBudget.address },
+          allHourRows: rowBudget.allHourRows(planLimits(resolvePlan(env)).limits.rowsReadDaily),
+        },
+      },
+      // (counted in this isolate since it started; another isolate keeps its own)
+      counters: shedCounters.snapshot(),
+      limiterKeys: limiter.size(),
+      singleFlight: flights.stats(),
+      // reads made afresh without the key: started, refused (an address's budget, or every isolate's hour), kept answers
+      // given instead, rows spent; and the rows every isolate has read so this hour, as this isolate last read them
+      readBudget: { ...rowBudget.snapshot(), allThisHour: readRows.peek(nowTs) },
+    };
+  };
+
+  /** The per-request face of the guard: closures over the isolate's state and this request's env and db. */
+  const guardFor = (env, db) => {
+    const plan = planLimits(resolvePlan(env));
+    // One of his ids is asked to wait RETRY_AFTER_SEC.ownerMax at most, whatever the answer (ingest-guard.js says why).
+    const waitSec = (sec, owner) => (owner ? Math.min(RETRY_AFTER_SEC.ownerMax, sec) : sec);
+    const shedAnswer = (v, sample, now) => {
+      if (v.abuse) {
+        shedCounters.bump('rateAbuse', now);
+        return ingestAnswer({ ok: false, shed: 'rate', error: 'far over the rate: wait Retry-After seconds' }, 429, { sample, retryAfterSec: v.retryAfterSec });
+      }
+      shedCounters.bump('rate', now);
+      return ingestAnswer({ ok: true, inserted: 0, shed: 'rate' }, 202, { sample, retryAfterSec: v.retryAfterSec });
+    };
+    return {
+      originAllowed: (origin) => isAllowedIngestOrigin(origin),
+      shed: (kind, now) => shedCounters.bump(kind, now),
+      episodesCut: (n, now) => shedCounters.noteEpisodesCut(n, now),
+      swipesCut: (n, now) => shedCounters.noteSwipesCut(n, now),
+      beforeBody({ ip, now }) {
+        const v = limiter.takeAddress({ now, address: ip });
+        if (v.ok) return null;
+        // A 202 (never a 429: his devices may be behind the address) with no sample: before the body is read nobody
+        // knows whose device it is, so the page keeps the share it has.
+        shedCounters.bump('addressRate', now);
+        return ingestAnswer({ ok: true, inserted: 0, shed: 'rate' }, 202, { sample: null, retryAfterSec: v.retryAfterSec });
+      },
+      async afterParse({ deviceId, episodes, ip, now }) {
+        // His by the id alone for all that is enforced; its buckets are the id's at this address, so a stranger naming
+        // it spends their own.
+        const owner = OWNER_DEVICE_ID_SET.has(deviceId);
+        if (owner) await noteOwnerAddress(db, ip, now);
+        const v = limiter.takeDevice({ now, deviceId, address: ip, episodes, owner });
+        // His for the sample and the thinning (isCooperativeOwner): asked only when the answer would change something.
+        let coop = owner ? true : null;
+        const isCoop = async () => {
+          if (coop === null) coop = await isCooperativeOwner(db, deviceId, ip, now);
+          return coop;
+        };
+
+        // What pauses other people's devices (a full database, the storage at 90 %, SAMPLE_OTHERS=0), and their share.
+        let sample = 1;
+        let pause = null;
+        if (d1FullUntil > now) {
+          pause = 'd1-full';
+        } else {
+          const u = await readGuardUsage(db, now, plan);
+          const d = decideSample({
+            owner: false,
+            manual: manualSample(env),
+            dbSizeBytes: u.dbSizeBytes,
+            dbMaxBytes: plan.maxBytes,
+            monthRowsWritten: u.periodWritten,
+            monthElapsedFrac: u.elapsedFrac,
+            includedRowsWritten: u.included,
+            pauseAt: STORAGE_STAGES.pauseOthersAt,
+            sampleAt: STORAGE_STAGES.sampleAt,
+          });
+          lastOthersSample = d.sample;
+          if (d.pause) pause = d.reasons.includes('storage-paused') ? 'storage' : 'manual';
+          else sample = d.sample;
+        }
+        // The sample a device at his address is told is his: 1 (a pause still pauses it, with that sample).
+        if ((pause || sample < 1) && (await isCoop())) sample = 1;
+        else if (pause) sample = 0;
+        const verdict = { owner, sample, isCoop };
+        if (!v.ok) return { ...verdict, response: shedAnswer(v, sample, now) };
+        if (pause && owner) {
+          // His ids pass, but only so far: they are public, and a stranger naming one would pass too.
+          if (await ownerPass.read(db, now) + episodes <= OWNER_PAUSE_PASS_PER_HOUR) return { ...verdict, passing: true };
+          shedCounters.bump('ownerPassSpent', now);
+          return {
+            ...verdict,
+            response: ingestAnswer({ ok: true, inserted: 0, shed: 'owner-pass-spent', paused: pause }, 202, { sample: 1, retryAfterSec: RETRY_AFTER_SEC.ownerMax }),
+          };
+        }
+        if (pause) {
+          // Sample 0 only ever goes with a Retry-After (the shared contract's B), and never to one of his.
+          shedCounters.bump(pause === 'storage' ? 'storagePaused' : pause === 'd1-full' ? 'd1Full' : 'manualPaused', now);
+          return {
+            ...verdict,
+            response: ingestAnswer({ ok: true, inserted: 0, shed: pause }, 202, { sample, retryAfterSec: RETRY_AFTER_SEC.storagePaused }),
+          };
+        }
+        if (sample < 1) shedCounters.noteSampled();
+        return verdict;
+      },
+      /**
+       * Which of the accepted items to store (THIN_RULES): `{ keep: boolean[], thinned, before: number[] }`, `before[i]`
+       * the device's episodes thinned since its last kept one, carried by kept item i (the limiter's thinUnattended).
+       */
+      async thin({ deviceId, ip, now, items, verdict }) {
+        const unattended = items.map((it) => isUnattendedEpisode({ tx: it.tx, primaryAction: it.episode?.primary_action }));
+        // Nothing can be thinned unless the device is busy (THIN_RULES), so only then is whose device it is asked; what
+        // was thinned before is handed on to the kept items either way.
+        let thin = unattended.some(Boolean)
+          && limiter.episodesLastHour({ now, deviceId, address: ip }) + items.length > THIN_RULES.busyDeviceEpisodesPerHour;
+        if (thin && (verdict?.isCoop ? await verdict.isCoop() : OWNER_DEVICE_ID_SET.has(deviceId))) thin = false;
+        const t = limiter.thinUnattended({ now, deviceId, address: ip, unattended, thin });
+        shedCounters.noteThinned(t.thinned, now);
+        return t;
+      },
+      unattachThinned({ deviceId, ip, n }) {
+        limiter.unattachThinned({ deviceId, address: ip, n });
+      },
+      async kept({ deviceId, episodes, ip, now, passing = false }) {
+        limiter.noteEpisodes({ now, deviceId, address: ip, episodes });
+        if (passing) await ownerPass.add(db, now, episodes);
+      },
+      /**
+       * A write that D1 refused. Nothing stored (`ids` empty): busy and full are shed on purpose, 202 with the wait;
+       * any other error is a 500 with the wait and no sample (the page reads the sample from 2xx and 429 answers only).
+       * The episodes stored and only their swipes refused: a 200, since what the page counts as sent is what was
+       * stored, with the same wait, and with what the request's answer says of the episodes stored (`stored`: the
+       * episodes cut before them).
+       */
+      async d1Failed(err, { now, verdict = {}, inserted = 0, ids = [], stored = {} }) {
+        const owner = !!verdict.owner;
+        let sample = verdict.sample ?? 1;
+        const kind = classifyD1Error(err);
+        let retryAfterSec = waitSec(RETRY_AFTER_SEC.other, owner);
+        if (kind === 'busy') {
+          shedCounters.bump('d1Busy', now);
+          retryAfterSec = waitSec(RETRY_AFTER_SEC.d1Busy, owner);
+        } else if (kind === 'full') {
+          shedCounters.bump('d1Full', now);
+          d1FullUntil = now + 10 * 60_000;
+          // Others are paused from now: sample 0 with the wait, but 1 to a device of his (isCooperativeOwner).
+          const coop = owner || (verdict.isCoop ? await verdict.isCoop() : false);
+          sample = coop ? 1 : 0;
+          retryAfterSec = waitSec(RETRY_AFTER_SEC.full, owner);
+        } else {
+          shedCounters.bump('d1Other', now);
+        }
+        const why = `d1-${kind}`;
+        if (inserted > 0) {
+          return ingestAnswer({ ok: true, inserted, swipesInserted: 0, ids, swipesShed: why, ...stored }, 200, { sample, retryAfterSec });
+        }
+        if (kind !== 'other') return ingestAnswer({ ok: true, inserted: 0, shed: why }, 202, { sample, retryAfterSec });
+        const msg = err instanceof Error ? err.message : String(err || 'internal error');
+        return ingestAnswer({ ok: false, error: msg, inserted: 0 }, 500, { sample: null, retryAfterSec });
+      },
+    };
+  };
+
   const withLiveNoStore = (headers) => {
     const out = headers.filter(([k]) => k.toLowerCase() !== 'cache-control');
     out.push(['Cache-Control', 'no-store']);
     return out;
+  };
+
+  // Who asks, by request (set in fetch): the address, whether the write key came, the rows D1 has read for it so far,
+  // and every isolate's hourly cap of rows read without the key. A WeakMap, so nothing outlives the request.
+  const askers = new WeakMap();
+  // May this read be made afresh? Every isolate's hour first (a row of D1, read at most every 15 s), then the address.
+  const startRead = async (db, ts, asker, path, heavy) => {
+    if (asker.hourCap > 0 && (await readRows.read(db, ts)) >= asker.hourCap) {
+      rowBudget.note('refusedAll');
+      const toNextHour = Math.ceil((3600_000 - (ts % 3600_000)) / 1000);
+      return { ok: false, which: 'all', retryAfterSec: Math.max(1, Math.min(readBudget.retryAfterMaxSec, toNextHour)) };
+    }
+    return rowBudget.start({ now: ts, address: asker.address, path, heavy });
+  };
+  const endRead = async (db, ts, asker, path, reserved, rows) => {
+    rowBudget.settle({ now: ts, address: asker.address, path, reserved, rows });
+    await readRows.add(db, ts, rows);
   };
 
   const serveCachedGet = async (
@@ -1710,16 +2476,34 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     ctx,
     key,
     fn,
-    { allowEdgeCache = true, allowD1Snapshot = true, effectiveTtlMs = ttlMs, minRecomputeMs = 0 } = {}
+    {
+      allowEdgeCache = true,
+      allowD1Snapshot = true,
+      effectiveTtlMs = ttlMs,
+      minRecomputeMs = 0,
+      heavy = false,
+      keyed = false,
+      cacheQs = null,
+      keyUrl = url, // the words the answer is kept by (a heavy read's canonical question), for the D1 snapshot's rules
+    } = {}
   ) => {
     const isLive = url.searchParams.has('_live');
-    const bypass = url.searchParams.has('_fresh') || effectiveTtlMs <= 0;
+    // A heavy read is made afresh only when the write key comes with `_fresh` (read-guard.js); a light one by
+    // `_fresh` alone, as before.
+    const bypass = effectiveTtlMs <= 0 || (heavy ? (keyed && asksFresh(url)) : url.searchParams.has('_fresh'));
     const nowTs = typeof nowFn === 'function' ? nowFn() : Date.now();
     const prevHit = memCache.get(key);
+    // A heavy answer stands this long whatever arrives meanwhile: an ingest does not cut it short.
+    const holdMs = heavy ? minRecomputeMs : 0;
+    const edgeUrl = `${url.origin}${url.pathname}${cacheQs !== null ? cacheQs : canonicalSearch(url)}`;
     const cacheKey = (!isLive && allowEdgeCache && typeof caches !== 'undefined' && caches?.default)
-      ? new Request(url.toString(), { method: 'GET' })
+      ? new Request(edgeUrl, { method: 'GET' })
       : null;
-    const useD1Snap = effectiveTtlMs > 0 && isPersistableSnapshotKey(url, allowD1Snapshot);
+    const useD1Snap = effectiveTtlMs > 0 && isPersistableSnapshotKey(keyUrl, allowD1Snapshot);
+    const tagged = (entry, tag) => {
+      const base = (isLive ? withLiveNoStore(entry.headers) : entry.headers).filter(([k]) => k.toLowerCase() !== 'x-telemetry-cache');
+      return new Response(entry.body, { status: entry.status, headers: [...base, ['X-Telemetry-Cache', tag]] });
+    };
 
     if (!bypass && !isLive) {
       if (prevHit && !prevHit.invalidated && prevHit.expiresAt > nowTs) {
@@ -1732,7 +2516,40 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         } catch { /* ignore edge cache read error */ }
       }
     }
+    // The dashboard's live refresh (every 30 s) inside a heavy answer's age reads no row at all.
+    if (!bypass && isLive && heavy && prevHit && !prevHit.invalidated && minRecomputeMs > 0 && (nowTs - prevHit.storedAt) < minRecomputeMs) {
+      return tagged(prevHit, 'mem-live');
+    }
+    // The light reads keep their old ways (a recompute of their own each time they miss).
+    if (!heavy || bypass) return recompute();
+    // Another request of this isolate is making this answer: give the last one, or wait for the new one.
+    if (flights.isRunning(key)) {
+      if (prevHit && (nowTs - prevHit.storedAt) < staleGraceMs) {
+        flights.noteShared();
+        return tagged(prevHit, 'stale-while-revalidate');
+      }
+      const startGen = prevHit ? prevHit.gen : 0;
+      const got = await waitForAnswer({
+        read: () => {
+          const e = memCache.get(key);
+          return e && e.gen > startGen ? e : null;
+        },
+        isRunning: () => flights.isRunning(key),
+        sleep,
+      });
+      if (got) {
+        flights.noteShared();
+        return tagged(got, 'single-flight');
+      }
+    }
+    flights.begin(key);
+    try {
+      return await recompute();
+    } finally {
+      flights.end(key);
+    }
 
+    async function recompute() {
     // Layer 3: Global cross-PoP D1 snapshot cache (3 rows read instead of 50k-100k+ on PoP/isolate miss).
     let d1Snap = null;
     let curVersion = '';
@@ -1748,7 +2565,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
       if (isLive && !bypass && prevHit && !prevHit.invalidated) {
         const memVerOk = !curVersion || !prevHit.dataVersion || prevHit.dataVersion === curVersion;
         const memWithinCooldown = minRecomputeMs > 0 && (nowTs - prevHit.storedAt) < minRecomputeMs;
-        const memMaxAge = unchangedSnapshotMaxAgeMs(url, effectiveTtlMs);
+        const memMaxAge = unchangedSnapshotMaxAgeMs(keyUrl, effectiveTtlMs);
         if ((memVerOk && (nowTs - prevHit.storedAt) < memMaxAge) || memWithinCooldown) {
           return new Response(prevHit.body, {
             status: prevHit.status,
@@ -1765,7 +2582,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         const withinCooldown = minRecomputeMs > 0 && (nowTs - snapCreatedAt) < minRecomputeMs;
         const unchangedOk = versionKnown
           && d1Snap.data_version === curVersion
-          && (nowTs - snapCreatedAt) < unchangedSnapshotMaxAgeMs(url, effectiveTtlMs);
+          && (nowTs - snapCreatedAt) < unchangedSnapshotMaxAgeMs(keyUrl, effectiveTtlMs);
         if ((versionMatches && (snapExpiresAt > nowTs || unchangedOk)) || withinCooldown) {
           const effTtlSec = Math.max(1, Math.floor(effectiveTtlMs / 1000));
           const remMs = snapExpiresAt > nowTs ? Math.min(effectiveTtlMs, snapExpiresAt - nowTs) : effectiveTtlMs;
@@ -1775,16 +2592,13 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             ['Cache-Control', isLive ? 'no-store' : `public, max-age=${effTtlSec}, stale-while-revalidate=${effTtlSec * 2}`],
             ['X-Telemetry-Cache', 'd1-snapshot'],
           ];
-          if (memCache.size >= 64) {
-            const oldestKey = memCache.keys().next().value;
-            if (oldestKey !== undefined) memCache.delete(oldestKey);
-          }
-          memCache.set(key, {
+          putMem(key, {
             body: d1Snap.body,
             status: 200,
             headers,
             storedAt: snapCreatedAt || nowTs,
             expiresAt: nowTs + Math.max(5000, remMs),
+            holdUntil: holdMs > 0 ? (snapCreatedAt || nowTs) + holdMs : 0,
             dataVersion: curVersion || d1Snap.data_version || '',
           });
           if (cacheKey) {
@@ -1803,11 +2617,32 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
       });
     }
 
+    // The budget (read-guard.js): what is made afresh without the write key is paid for, in the rows D1 says it read,
+    // by its address and by every isolate's hour. Past either: the answer kept for this question, or a 503.
+    const asker = askers.get(request) || null;
+    let make = fn;
+    if (asker && !keyed && !(await asker.hasKey())) {
+      // (the estimate of what a read costs is kept by route: one episode's path names its id)
+      const route = url.pathname.startsWith('/api/episodes/') ? '/api/episodes/:id' : url.pathname;
+      const ticket = await startRead(db, nowTs, asker, route, heavy);
+      if (!ticket.ok) return budgetAnswer(ticket);
+      let reserved = ticket.reserved;
+      make = async () => {
+        const before = asker.rows;
+        try {
+          return await fn();
+        } finally {
+          await endRead(db, nowTs, asker, route, reserved, asker.rows - before);
+          reserved = 0;
+        }
+      };
+    }
+
     let entry = null;
     let lastErr = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const res = await fn();
+        const res = await make();
         const body = await res.text();
         let headers = [...res.headers.entries()];
         if (res.status === 200) {
@@ -1861,17 +2696,14 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     if (!entry) throw lastErr || new Error('failed to build response');
 
     if (entry.status === 200 && effectiveTtlMs > 0 && !entry.staleFallback) {
-      if (memCache.size >= 64) {
-        const oldestKey = memCache.keys().next().value;
-        if (oldestKey !== undefined) memCache.delete(oldestKey);
-      }
       const expiresAt = nowTs + effectiveTtlMs;
-      memCache.set(key, {
+      putMem(key, {
         body: entry.body,
         status: entry.status,
         headers: entry.headers,
         storedAt: nowTs,
         expiresAt,
+        holdUntil: holdMs > 0 ? nowTs + holdMs : 0,
         dataVersion: curVersion,
       });
       if (cacheKey && !bypass) {
@@ -1892,6 +2724,33 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
       }
     }
     return new Response(entry.body, { status: entry.status, headers: entry.headers });
+
+    function budgetAnswer(ticket) {
+      let kept = null;
+      if (prevHit && (nowTs - prevHit.storedAt) < staleGraceMs) {
+        kept = { body: prevHit.body, status: prevHit.status, headers: prevHit.headers };
+      } else if (d1Snap && (nowTs - Number(d1Snap.created_at || 0)) < staleGraceMs) {
+        kept = {
+          body: d1Snap.body,
+          status: 200,
+          headers: [['Content-Type', d1Snap.content_type || 'application/json; charset=utf-8'], ...Object.entries(CORS_HEADERS)],
+        };
+      }
+      if (kept) {
+        rowBudget.note('keptAnswers');
+        const base = kept.headers.filter(([k]) => !/^(cache-control|x-telemetry-cache|x-telemetry-stale)$/i.test(k));
+        return new Response(kept.body, {
+          status: kept.status,
+          headers: [...base, ['Cache-Control', 'no-store'], ['X-Telemetry-Cache', 'budget-kept'], ['X-Telemetry-Stale', '1']],
+        });
+      }
+      return jsonResponse(
+        { ok: false, busy: true, error: `reads made afresh without the key are spent (${ticket.which === 'all' ? 'every reader, this hour' : 'this address'}); retry after ${ticket.retryAfterSec} s` },
+        503,
+        { 'Retry-After': String(ticket.retryAfterSec), 'Cache-Control': 'no-store' }
+      );
+    }
+    }
   };
 
   return {
@@ -1985,12 +2844,27 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         path.startsWith('/api/devices/');
 
       if (isApiRoute && !rawDb) {
-        return jsonResponse({ ok: false, db: 'error', error: 'D1 binding DB is missing' }, 500);
+        // (an ingest answer asks for a wait, as every server error of the ingest route does)
+        const ingestRoute = path === '/api/ingest' || path === '/log';
+        return ingestRoute
+          ? ingestAnswer({ ok: false, db: 'error', error: 'D1 binding DB is missing' }, 500, { sample: null, retryAfterSec: RETRY_AFTER_SEC.other })
+          : jsonResponse({ ok: false, db: 'error', error: 'D1 binding DB is missing' }, 500);
       }
 
       ensurePendingDay(now);
       pendingUsage.workerReqs += 1;
-      const db = rawDb ? wrapMeteredDb(rawDb, (meta, kind, cnt) => recordD1Meta(now, meta, kind, cnt)) : null;
+      // Who asks, for the read budget (read-guard.js); the metered db counts the rows this request has read.
+      let keyCheck = null;
+      const asker = {
+        address: extractClientIp(request),
+        hasKey: () => keyCheck || (keyCheck = carriesWriteKey(request, env)),
+        rows: 0,
+        hourCap: rowBudget.allHourRows(planLimits(resolvePlan(env)).limits.rowsReadDaily),
+      };
+      askers.set(request, asker);
+      const db = rawDb
+        ? wrapMeteredDb(rawDb, (meta, kind, cnt) => { asker.rows += recordD1Meta(now, meta, kind, cnt); })
+        : null;
       const scheduleUsageFlush = async (force = false) => {
         if (!rawDb) return;
         const p = flushUsageToDb(rawDb, now, { force });
@@ -2006,29 +2880,49 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         };
         const normQs = canonicalSearch(url);
         const resolveGeoMap = (ips, t) => resolveGeoMapForIps(rawDb, ips, t);
+        const usageFor = (t) => readCfUsage(rawDb, t, env);
+        // A heavy read is kept, and made, by its canonical question (read-guard.js): its handler is given those words.
+        // With the write key it is answered as asked; the key is hashed only when that could differ (`_fresh`, or a
+        // word the endpoint does not read).
+        const heavyKey = async (spec) => {
+          const { qs, ignored } = canonicalHeavyQuery(url, spec, { now });
+          const keyed = (asksFresh(url) || ignored.length > 0) ? await asker.hasKey() : false;
+          return { keyed, qs: keyed ? normQs : qs, askUrl: keyed ? url : new URL(`${url.origin}${url.pathname}${qs}`) };
+        };
 
         if (isGetOrHead && path === '/api/health') {
+          const hk = await heavyKey(heavyReadSpec(path));
           return await finalize(await serveCachedGet(
             request,
             url,
             db,
             ctx,
             `v6:health:${url.host}`,
-            () => handleHealth(db, now, (t) => readCfUsage(rawDb, t)),
+            () => handleHealth(db, now, usageFor),
             // (it counts both tables whole, 23,000 rows: five minutes; /api/usage has the day's reads for four rows)
-            { effectiveTtlMs: Number.isFinite(cacheTtlMs) ? ttlMs : (ttlMs > 0 ? 300000 : 0), minRecomputeMs: ttlMs > 0 ? 300000 : 0 }
+            {
+              effectiveTtlMs: Number.isFinite(cacheTtlMs) ? ttlMs : (ttlMs > 0 ? 300000 : 0),
+              minRecomputeMs: ttlMs > 0 ? 300000 : 0,
+              heavy: true,
+              keyed: hk.keyed,
+              cacheQs: hk.qs,
+              keyUrl: hk.askUrl,
+            }
           ));
         }
 
         if (isGetOrHead && path === '/api/usage') {
-          const usage = await readCfUsage(rawDb, now);
+          const usage = await usageFor(now);
           return await finalize(jsonResponse(usage, 200, { 'Cache-Control': 'public, max-age=30' }));
         }
 
         if (request.method === 'POST' && (path === '/api/ingest' || path === '/log')) {
           const preWriteCount = pendingUsage.rowsWritten;
           const geoPersistPromises = [];
+          const seen = { owner: false };
           const res = await handleIngest(request, db, now, {
+            guard: guardFor(env, db),
+            seen,
             burstDedupeMap,
             burstDedupeMs: dedupeMs,
             resolveCachedLocation: (ip) => lookupApproxLocation(buildGeoStringMap(), ip),
@@ -2039,7 +2933,9 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             },
             onIngested: ({ deviceIds, clientIp }) => {
               // Mark memCache entries invalidated rather than deleting so stale bodies remain available on D1 overload.
+              // A heavy answer inside its age stands (read-guard.js): ingest no longer cuts it short.
               for (const entry of memCache.values()) {
+                if (entry.holdUntil > now) continue;
                 entry.expiresAt = 0;
                 entry.invalidated = true;
               }
@@ -2047,6 +2943,15 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
                 ownerIpCache.set(clientIp, { allowed: true, expiresAt: now + OWNER_IP_CACHE_TTL_MS });
               }
             },
+          }).catch((err) => {
+            // Any other server error: a 500 that asks for a wait (the shared contract's B), 30 s at most for one of his
+            // ids, and no sample. (The page counts it a failure; the old transport closes after three.)
+            shedCounters.bump('d1Other', now);
+            return ingestAnswer(
+              { ok: false, error: err instanceof Error ? err.message : 'internal error' },
+              500,
+              { sample: null, retryAfterSec: seen.owner ? RETRY_AFTER_SEC.ownerMax : RETRY_AFTER_SEC.other }
+            );
           });
           if (geoPersistPromises.length > 0) await Promise.all(geoPersistPromises);
           await scheduleUsageFlush(pendingUsage.rowsWritten > preWriteCount);
@@ -2054,14 +2959,15 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         }
 
         if (isGetOrHead && path === '/api/summary') {
+          const hk = await heavyKey(heavyReadSpec(path));
           return await finalize(await serveCachedGet(
             request,
             url,
             db,
             ctx,
-            `v6:summary:${normQs}`,
-            () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t), resolveGeoMap),
-            { minRecomputeMs: summaryMinRecomputeMs }
+            `v6:summary:${hk.qs}`,
+            () => handleSummary(hk.askUrl, db, now, usageFor, resolveGeoMap),
+            { effectiveTtlMs: summaryTtlMs, minRecomputeMs: summaryMinRecomputeMs, heavy: true, keyed: hk.keyed, cacheQs: hk.qs, keyUrl: hk.askUrl }
           ));
         }
 
@@ -2077,19 +2983,29 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         }
 
         if (isGetOrHead && path === '/api/swipes') {
+          const hk = await heavyKey(heavyReadSpec(path));
           return await finalize(await serveCachedGet(
             request,
             url,
             db,
             ctx,
-            `swipes:${normQs}`,
-            () => handleSwipes(url, db, now),
-            { minRecomputeMs: summaryMinRecomputeMs }
+            `swipes:${hk.qs}`,
+            () => handleSwipes(hk.askUrl, db, now),
+            { effectiveTtlMs: summaryTtlMs, minRecomputeMs: summaryMinRecomputeMs, heavy: true, keyed: hk.keyed, cacheQs: hk.qs, keyUrl: hk.askUrl }
           ));
         }
 
         if (isGetOrHead && path === '/api/swipes/corpus') {
-          return await finalize(await serveCachedGet(request, url, db, ctx, `corpus:${normQs}`, () => handleSwipeCorpus(url, db, now)));
+          const hk = await heavyKey(heavyReadSpec(path));
+          return await finalize(await serveCachedGet(
+            request,
+            url,
+            db,
+            ctx,
+            `corpus:${hk.qs}`,
+            () => handleSwipeCorpus(hk.askUrl, db, now),
+            { effectiveTtlMs: summaryTtlMs, minRecomputeMs: summaryMinRecomputeMs, heavy: true, keyed: hk.keyed, cacheQs: hk.qs, keyUrl: hk.askUrl }
+          ));
         }
 
         if (isGetOrHead && path.startsWith('/api/episodes/')) {
@@ -2106,32 +3022,54 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         }
 
         if (isGetOrHead && path === '/api/export') {
-          return await finalize(await handleExport(url, db, now, resolveGeoMap));
-        }
-
-        if (isGetOrHead && (path === '/agent.json' || path === '/api/agent')) {
-          const agentHdrs = agentTtlMs > 0 ? undefined : { 'Cache-Control': 'no-store' };
+          // Up to 1,000 whole rows a time: kept in the isolate only (not the edge, not D1), for a minute, so a loop
+          // of exports reads them once.
+          const hk = await heavyKey(heavyReadSpec(path));
           return await finalize(await serveCachedGet(
             request,
             url,
             db,
             ctx,
-            `v6:agentj:${url.host}${normQs}`,
-            () => handleAgentReport(url, db, now, false, agentHdrs, resolveGeoMap),
-            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentTtlMs > 0 ? Math.min(agentTtlMs, 30000) : 0 }
+            `v6:export:${hk.qs}`,
+            () => handleExport(hk.askUrl, db, now, resolveGeoMap),
+            {
+              allowEdgeCache: false,
+              allowD1Snapshot: false,
+              effectiveTtlMs: summaryTtlMs,
+              minRecomputeMs: summaryMinRecomputeMs,
+              heavy: true,
+              keyed: hk.keyed,
+              cacheQs: hk.qs,
+              keyUrl: hk.askUrl,
+            }
+          ));
+        }
+
+        if (isGetOrHead && (path === '/agent.json' || path === '/api/agent')) {
+          const agentHdrs = agentTtlMs > 0 ? undefined : { 'Cache-Control': 'no-store' };
+          const hk = await heavyKey(heavyReadSpec(path));
+          return await finalize(await serveCachedGet(
+            request,
+            url,
+            db,
+            ctx,
+            `v6:agentj:${url.host}${hk.qs}`,
+            () => handleAgentReport(hk.askUrl, db, now, false, agentHdrs, resolveGeoMap),
+            { allowEdgeCache: true, effectiveTtlMs: agentEffTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true, keyed: hk.keyed, cacheQs: hk.qs, keyUrl: hk.askUrl }
           ));
         }
 
         if (isGetOrHead && (path === '/agent.md' || path === '/llms.txt')) {
           const agentHdrs = agentTtlMs > 0 ? undefined : { 'Cache-Control': 'no-store' };
+          const hk = await heavyKey(heavyReadSpec(path));
           return await finalize(await serveCachedGet(
             request,
             url,
             db,
             ctx,
-            `v6:agentm:${url.host}${normQs}`,
-            () => handleAgentReport(url, db, now, true, agentHdrs, resolveGeoMap),
-            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentTtlMs > 0 ? Math.min(agentTtlMs, 30000) : 0 }
+            `v6:agentm:${url.host}${hk.qs}`,
+            () => handleAgentReport(hk.askUrl, db, now, true, agentHdrs, resolveGeoMap),
+            { allowEdgeCache: true, effectiveTtlMs: agentEffTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true, keyed: hk.keyed, cacheQs: hk.qs, keyUrl: hk.askUrl }
           ));
         }
 

@@ -3,6 +3,7 @@
 
 export {
   DEFAULT_LIMIT,
+  EPISODE_TS_AHEAD_MAX_MS,
   EXPORT_MAX_LIMIT,
   MAX_BODY_BYTES,
   MAX_LIMIT,
@@ -22,6 +23,8 @@ export {
   sanitizeHash,
   sanitizeStr,
   sanitizeSwipes,
+  withDiagnosticsCount,
+  withThinnedBefore,
 } from './stats-ingest.js';
 
 export {
