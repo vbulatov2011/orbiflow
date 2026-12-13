@@ -39,7 +39,7 @@
 //                                       own lines are drawn as ever (the Fenchel-Nielsen page's key for the marks, Dec 2026)
 //   model.area                          the area the pane's scale is set by, in place of the tile's own
 
-import { mul, apply, det, I3 } from '../sym/geom.js';
+import { apply, det, I3 } from '../sym/geom.js';
 import { PRINT_FRONT, hexToRgb } from '../folding/palette.js';
 import { psuI, psuNorm, psuInv, psuMul, psuApplyDisc, psuToSO21, so21ToPSU, discDist } from '../psu.js';
 import { createHyperbolicGL, getLastGlInitError } from './pattern-gl.js';
@@ -47,10 +47,7 @@ import {
   isIdealPt, toDiscAny, pointTowardIdeal, footOnAny, domainAreaH,
   parabolicJumpDisc, maxCuspDepthDisc,
 } from './ideal.js';
-import {
-  createMotionPacer, parseMotionConfig, genLog, genIsZero, psuMaxTravel,
-  eI, eMul,
-} from './motion-60hz.js';
+import { createMotionPacer, parseMotionConfig, genLog, genIsZero, psuMaxTravel } from './motion-60hz.js';
 
 const TAU = 2 * Math.PI;
 export const BLUE = [0, 0.447, 0.698], RED = [0.835, 0.369, 0];
@@ -476,14 +473,6 @@ export function createPattern(canvas, opts = {}) {
     const half = Math.min(W, H) / 2;
     return { cx: W / 2, cy: H / 2, R: half * 0.94 * zoom, half };
   };
-  /** Under a pointer: the point of the geometry (in view coordinates). */
-  function unproject(x, y) {
-    const L = lay(), u = (x - L.cx) / L.R, v = -(y - L.cy) / L.R, d2 = u * u + v * v;
-    if (G.kind === 'E') return [u, v, 1];
-    if (G.kind === 'S') { if (d2 >= 1) { const l = Math.sqrt(d2); return [u / l, v / l, 0]; } return [u, v, Math.sqrt(1 - d2)]; }
-    const m = Math.min(1, 0.93 / Math.sqrt(d2 || 1e-12)), a = u * m, b = v * m, q = a * a + b * b;     // not too near the rim: the slide stays gentle
-    return [(2 * a) / (1 - q), (2 * b) / (1 - q), (1 + q) / (1 - q)];
-  }
 
   function firstView() {
     base = I3.slice(); vRev = false; bRev = false; bPsu = psuI();
@@ -955,35 +944,18 @@ export function createPattern(canvas, opts = {}) {
   const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { draw(); }); };
 
   // ---- sliding the pattern about
-  let drag = null, lastTap = 0, still = 0;
-  const local = (e, rect) => {
-    const r = rect || canvas.getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
-  };
-  // A slide coasts on a little once the hand lets go, and slows to a stop (his ask, Sat 21 Nov 2026 10:47: "add slight
-  // inertia for when I slide things"). Shepherd, the page's own agent, added it to the live page at 10:49 by editing the
-  // built file; this is that glide in the source, with its numbers: the speed is the hand's over its last 90 ms, none
-  // below 0.12 px per ms or once the hand rested 70 ms before letting go, at most 2.5 px per ms, and it falls to a third
-  // in about a fifth of a second. Each frame moves the point under the place the hand let go, as one more step of the
-  // drag would. A new touch, a wheel, a key, a reset or a pattern from another screen stops it; reduced motion has none.
+  // (the page slides it: src/page-pane.js hands every view over by setView. The pane's own drag, its release and
+  // coast were taken out on Sun 13 Dec 2026, pt-13b: the page's capture listener on the pane's stage stops every
+  // pointerdown on its canvas but a mouse button other than the first, and then the pane's own handler stops too)
+  let still = 0;
   const WHEEL_TAU = 30;
   const WHEEL_STOP_EPS = 4e-5;
   const PAGE_SCROLL_HOLD_MS = 450;
-  let coast = 0, wheelRaf = 0, dragRaf = 0, wPrev = 0, estFrameMs = 10, estFrameN = 0;
+  let wheelRaf = 0;
   let wRemX = 0, wRemY = 0, wLeadX = 0, wLeadY = 0, panDist = 0;
-  let dragAccH = psuI(), dragAccE = eI(), dragAccS = I3.slice(), dragDirty = false;
-  const resetDragAcc = () => { dragAccH = psuI(); dragAccE = eI(); dragAccS = I3.slice(); dragDirty = false; };
-  const recordFrameDt = (rawDt) => {
-    if (rawDt >= 3 && rawDt <= 35) {
-      const k = estFrameN < 6 ? 0.5 : 0.15;
-      estFrameMs = estFrameN === 0 ? rawDt : estFrameMs * (1 - k) + rawDt * k;
-      estFrameN++;
-    }
-  };
   let pageScrollLatched = false, pageScrollUntil = 0;
   let lastPtrX = NaN, lastPtrY = NaN, scrollPtrX = NaN, scrollPtrY = NaN;
   const markPageScroll = () => {
-    if (drag) drag.rect = null;
     pageScrollLatched = true;
     pageScrollUntil = performance.now() + PAGE_SCROLL_HOLD_MS;
     scrollPtrX = lastPtrX;
@@ -1009,13 +981,12 @@ export function createPattern(canvas, opts = {}) {
     }, { capture: true, passive: true });
   }
   let glInteractive = false, glRefine = 0;
-  const FADE = 200, MIN_SPEED = 0.12, MAX_SPEED = 2.5;      // ms; px per ms
   const markGlInteractive = (ms = 140) => {
     glInteractive = true;
     clearTimeout(glRefine);
     glRefine = setTimeout(() => {
       glRefine = 0;
-      if (!drag && !coast && !wheelRaf && glInteractive) {
+      if (!wheelRaf && glInteractive) {
         glInteractive = false;
         glScaleOverride = 0;
         activeMotion = null;
@@ -1050,14 +1021,11 @@ export function createPattern(canvas, opts = {}) {
     return stepPsu;
   };
   const stopMotion = (commit = false) => {
-    if (coast) { cancelAnimationFrame(coast); coast = 0; }
     if (wheelRaf) { cancelAnimationFrame(wheelRaf); wheelRaf = 0; }
-    if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
     if (commit && model && G) {
       applyWheelStep(wRemX + wLeadX, wRemY + wLeadY);
     }
-    wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0; wPrev = 0;
-    resetDragAcc();
+    wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0;
     activeMotion = null;
     pacer.resetCadence();
     clearTimeout(glRefine); glRefine = 0;
@@ -1072,8 +1040,6 @@ export function createPattern(canvas, opts = {}) {
       wheelRaf = requestAnimationFrame(stepWheel);
       return;
     }
-    if (wPrev) recordFrameDt(now - wPrev);
-    wPrev = now;
     const dt = Math.min(40, Math.max(2, p.stepSec * 1000));
     const a = 1 - Math.exp(-dt / WHEEL_TAU);
     const midX = wRemX * a, midY = wRemY * a;
@@ -1093,7 +1059,7 @@ export function createPattern(canvas, opts = {}) {
       wheelRaf = requestAnimationFrame(stepWheel);
     } else {
       applyWheelStep(wRemX + wLeadX, wRemY + wLeadY);
-      wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0; wPrev = 0;
+      wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0;
       quick = false;
       activeMotion = null;
       pacer.resetCadence();
@@ -1109,191 +1075,12 @@ export function createPattern(canvas, opts = {}) {
       }
     }
   }
-  function release(was, t) {
-    const pts = was.trail;
-    if (calm || !pts || pts.length < 2 || typeof requestAnimationFrame !== 'function') return false;
-    const last = pts[pts.length - 1];
-    if (t - last.t > 70) return false;                         // the hand stopped before it let go
-    let first = last;
-    for (let i = pts.length - 2; i >= 0 && last.t - pts[i].t <= 90; i--) first = pts[i];
-    const dt = last.t - first.t;
-    if (dt < 8) return false;
-    let vx = (last.x - first.x) / dt, vy = (last.y - first.y) / dt;
-    const s = Math.hypot(vx, vy);
-    if (s < MIN_SPEED) return false;
-    if (s > MAX_SPEED) { vx *= MAX_SPEED / s; vy *= MAX_SPEED / s; }
-    const x = last.x, y = last.y;
-    let prev = 0;
-    const step = (now) => {
-      coast = 0;
-      if (!model) return;
-      // Autonomous coast (Rule 4): never jumps after a late turn; step 1 nominal 60 Hz frame.
-      const p = pacer.step(now, { policy: 'step' });
-      if (!p.draw) {
-        coast = requestAnimationFrame(step);
-        return;
-      }
-      if (prev) recordFrameDt(now - prev);
-      prev = now;
-      const dt2 = p.stepSec * 1000;
-      const k = Math.exp(-dt2 / FADE);
-      const dx = vx * FADE * (1 - k), dy = vy * FADE * (1 - k);
-      vx *= k; vy *= k;
-      let stepObj = null;
-      if (dx || dy) {
-        const T = G.translate(unproject(x, y), unproject(x + dx, y + dy));
-        if (G.kind === 'H') {
-          const stepPsu = so21ToPSU(T, false);
-          const nextPsu = psuMul(stepPsu, vPsu);
-          if (!allowHypView(nextPsu, vPsu)) { vx = 0; vy = 0; }
-          else {
-            vPsu = nextPsu;
-            V = psuToSO21(vPsu); vRev = !!vPsu[4];
-            stepObj = stepPsu;
-          }
-        } else if (G.kind === 'E') {
-          V = G.fix(mul(T, V), vHand());
-          stepObj = [1, 0, T[2], T[5]];
-        } else {
-          V = G.fix(mul(T, V), vHand());
-          stepObj = T;
-        }
-        recentre(null);
-      }
-      if (Math.hypot(vx, vy) > 0.02) {
-        quick = !usingGL;
-        glInteractive = usingGL;
-        activeMotion = makeMotionPayload(G.kind, stepObj, p);
-        clearTimeout(glRefine); glRefine = 0;
-        if (raf) { cancelAnimationFrame(raf); raf = 0; }
-        draw(now);
-        coast = requestAnimationFrame(step);
-        return;
-      }
-      const moved = settle();                                                 // the outlined tile went out of sight: it comes back
-      clearTimeout(still); clearTimeout(glRefine); glRefine = 0;
-      quick = false;
-      activeMotion = null;
-      pacer.resetCadence();
-      if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      if (usingGL) {
-        glInteractive = true;
-        draw(now);
-        markGlInteractive(160);
-        return;
-      }
-      glInteractive = false;
-      if (moved || lastFrameBlurred || model.outline !== false || (!usingGL && G.kind === 'H' && (!hCache || (hCache.max < H_FULL_MAX && hCache.list.length >= hCache.max)))) draw(now);
-    };
-    coast = requestAnimationFrame(step);
-    return true;
-  }
-  function stepDrag(ts) {
-    dragRaf = 0;
-    if (!drag || !model || !G) return;
-    const p = pacer.step(ts, { policy: 'catch' });
-    if (!p.draw) {
-      dragRaf = requestAnimationFrame(stepDrag);
-      return;
-    }
-    if (dragDirty) {
-      const acc = G.kind === 'H' ? dragAccH : G.kind === 'E' ? dragAccE : dragAccS;
-      resetDragAcc();
-      activeMotion = makeMotionPayload(G.kind, acc, p);
-      if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      draw(ts);
-      if (lastFrameBlurred) dragRaf = requestAnimationFrame(stepDrag);
-    } else if (lastFrameBlurred) {
-      activeMotion = null;
-      if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      draw(ts);
-    }
-  }
-  const scheduleDrag = () => { if (!dragRaf) dragRaf = requestAnimationFrame(stepDrag); };
-  canvas.addEventListener('pointerdown', (e) => {
+  // A pointerdown on the canvas reaches this only where the page lets it through (a mouse button other than the
+  // first): it stops a wheel's glide where it is.
+  canvas.addEventListener('pointerdown', () => {
     pageScrollLatched = false; pageScrollUntil = 0;
     stopMotion(true);
-    if (!model || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    const rect = canvas.getBoundingClientRect();
-    const [x, y] = local(e, rect);
-    const p0 = unproject(x, y);
-    resetDragAcc();
-    drag = { id: e.pointerId, rect, p0, prevP: p0, V0: V.slice(), v0Psu: G.kind === 'H' ? vPsu.slice() : null, x, y, moved: false, trail: [{ x, y, t: performance.now() }] };
-    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* a synthetic pointer: no capture, the drag still works */ }
   });
-  canvas.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    if (drag.id !== e.pointerId) return;
-    if (sizeDirty || !drag.rect) drag.rect = canvas.getBoundingClientRect();
-    const [x, y] = local(e, drag.rect);
-    const t = performance.now();
-    drag.trail.push({ x, y, t });
-    while (drag.trail.length > 2 && t - drag.trail[0].t > 120) drag.trail.shift();
-    if (Math.hypot(x - drag.x, y - drag.y) > 3) drag.moved = true;
-    if (!drag.moved) return;
-    const p = unproject(x, y);
-    const T = G.translate(drag.p0, p);
-    if (G.kind === 'H') {
-      const nextPsu = psuMul(so21ToPSU(T, false), drag.v0Psu);
-      if (allowHypView(nextPsu, vPsu)) {
-        const deltaPsu = psuMul(nextPsu, psuInv(vPsu));
-        dragAccH = psuMul(deltaPsu, dragAccH);
-        dragDirty = true;
-        vPsu = nextPsu;
-        V = psuToSO21(vPsu); vRev = !!vPsu[4];
-        drag.v0Psu = recentre(drag.v0Psu);
-        // a very long stroke: start afresh from here, so that no huge slide has to be undone by a huge view
-        if (G.dist(drag.p0, p) > 2.6) { drag.p0 = p; drag.v0Psu = vPsu.slice(); drag.V0 = V.slice(); }
-      } else {
-        drag.p0 = p; drag.v0Psu = vPsu.slice(); drag.V0 = V.slice();
-      }
-    } else if (G.kind === 'E') {
-      dragAccE = eMul([1, 0, p[0] - drag.prevP[0], p[1] - drag.prevP[1]], dragAccE);
-      dragDirty = true;
-      V = G.fix(mul(T, drag.V0), vHand());
-      drag.V0 = recentre(drag.V0);
-    } else {
-      dragAccS = mul(G.translate(drag.prevP, p), dragAccS);
-      dragDirty = true;
-      V = G.fix(mul(T, drag.V0), vHand());
-      drag.V0 = recentre(drag.V0);
-    }
-    drag.prevP = p;
-    quick = !usingGL; clearTimeout(still);
-    if (usingGL) markGlInteractive(140);
-    scheduleDrag();
-  });
-  const up = (e) => {
-    if (!drag || drag.id !== e.pointerId) return;
-    const was = drag;
-    drag = null;
-    if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
-    resetDragAcc();
-    if (!was.moved) {
-      const now = performance.now();
-      if (now - lastTap < 320) { api.resetView(); lastTap = 0; } else lastTap = now;
-      return;
-    }
-    if (e.type === 'pointerup' && release(was, performance.now())) return;     // it coasts, and settles when it stops
-    activeMotion = null;
-    pacer.resetCadence();
-    const moved = settle();
-    if (usingGL) {
-      clearTimeout(glRefine); glRefine = 0;
-      const wasScaled = glInteractive;
-      glInteractive = false; quick = false;
-      if (moved || wasScaled || lastFrameBlurred) schedule();
-      return;
-    }
-    if (moved || lastFrameBlurred) schedule();                                 // the outlined tile was dragged out of sight or needs sharp rest frame
-    still = setTimeout(() => {
-      const wasTruncated = G.kind === 'H' && (!hCache || (hCache.max < H_FULL_MAX && hCache.list.length >= hCache.max));
-      quick = false;
-      if (moved || model.outline !== false || wasTruncated) schedule();
-    }, 140);      // the far rim is filled in once the hand is still
-  };
-  canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', up);
   // A trackpad's two-finger swipe slides the pattern as well (Shepherd's change on the live page, Sat 21 Nov 2026
   // 20:15, for his note that on the MacBook's trackpad a finger drag only zoomed): a wheel without ctrl moves the point
   // under the pointer by the scroll, the way the fingers go with natural scrolling; a mouse wheel slides it too. A
@@ -1307,7 +1094,6 @@ export function createPattern(canvas, opts = {}) {
     }
     if (opts.canWheel && !opts.canWheel(e)) { markPageScroll(); return; }
     e.preventDefault();
-    if (coast) { cancelAnimationFrame(coast); coast = 0; }
     let dx = e.deltaX, dy = e.deltaY;
     if (e.deltaMode === 1) { dx *= 30; dy *= 30; } else if (e.deltaMode === 2) { dx *= 300; dy *= 300; }
     dx = Math.max(-2000, Math.min(2000, dx)); dy = Math.max(-2000, Math.min(2000, dy));
@@ -1323,10 +1109,7 @@ export function createPattern(canvas, opts = {}) {
       clearTimeout(glRefine); glRefine = 0;
       clearTimeout(still); still = 0;
       glInteractive = usingGL;
-      if (!wheelRaf) {
-        wPrev = 0;
-        wheelRaf = requestAnimationFrame(stepWheel);
-      }
+      if (!wheelRaf) wheelRaf = requestAnimationFrame(stepWheel);
       return;
     }
     const T = wheelPanTransform(G, lay().R, dx, dy);
@@ -1447,13 +1230,11 @@ export function createPattern(canvas, opts = {}) {
         if (!isIdentityPsu(bPsu) || carry) {
           const step = carry ? psuMul(bPsu, carry) : bPsu, vWorld = psuNorm(psuMul(vPsu, step));
           if (Number.isFinite(vWorld[0]) && Number.isFinite(vWorld[1]) && Math.hypot(vWorld[0], vWorld[1]) < 150) {
-            if (drag && drag.v0Psu) drag.v0Psu = psuMul(drag.v0Psu, step);
             vPsu = vWorld; V = psuToSO21(vPsu); vRev = !!vPsu[4];
           }
           bPsu = psuI(); base = I3.slice(); bRev = false;
         }
-        if (drag && drag.v0Psu) drag.v0Psu = recentre(drag.v0Psu);
-        else recentre(null);
+        recentre(null);
         if (o.moving) {
           if (usingGL) {
             glScaleOverride = o.scaleOverride || 0;
