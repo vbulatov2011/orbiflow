@@ -6,6 +6,8 @@
 // files where deciding by case is the job, src/plan-*.js and src/device-profile.js, are the plan: they are listed
 // apart and counted against no one. For every other file and each kind, today's count is at most the baseline's,
 // and a file the baseline does not name holds none. test/by-case.test.js asks this command on every run of the units.
+// Not read: src/vendor, and the files of src/ that the build writes itself (the geo worker's bundle and the three
+// lists of data): what a copy holds is counted where it is written.
 //
 //   node tools/by-case.mjs                     the table by file and kind, the total, the plan's share, the verdict
 //   node tools/by-case.mjs --json              the same as JSON, for another tool
@@ -36,7 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { RULES, isCounted, placesOf, countsOf, census, compare, newPlaces, byLine, tighten, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
+import { RULES, isCounted, isGenerated, placesOf, countsOf, census, compare, newPlaces, byLine, tighten, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
 
 const self = fileURLToPath(import.meta.url);
 let root = path.join(path.dirname(self), '..'), baselineFile = '';
@@ -137,8 +139,8 @@ function main() {
   const c = census(texts);
   const whyFiles = [...new Set(opt.why.flatMap((w) => {
     if (w === 'all') return Object.keys(c.files).filter((f) => countsOf(c.files[f]).all);
-    const file = [w.replace(/^\.\//, ''), `src/${path.basename(w)}`, fromRoot(path.resolve(w))].find((t) => c.files[t]);
-    if (!file) stop(`${w} is not one of the ${c.read} files that were read (src/*.js)`);
+    const names = [w.replace(/^\.\//, ''), `src/${path.basename(w)}`, fromRoot(path.resolve(w))], file = names.find((t) => c.files[t]), made = names.find(isGenerated);
+    if (!file) stop(made ? `${made} is written by the build (GENERATED in tools/build.mjs): the census does not read it, and what it holds is counted where it is written` : `${w} is not one of the ${c.read} files that were read (src/*.js)`);
     return [file];
   }))];
 

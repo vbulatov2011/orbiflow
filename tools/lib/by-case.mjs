@@ -24,8 +24,18 @@ export const RULES = Object.freeze({
   chart: /chart\w*\s*[!=]==?\s*'(disc|uhp|klein|globe|stereo|peirce|projdisc|lambert|plane|proj|riemann|ring|logpolar)'/g,
 });
 
-/** The files the census reads, by their path from the repository's root: src/*.js as a shell lists them, so nothing under src/vendor and no file whose name begins with a dot. */
-export const isCounted = (file) => /^src\/[^/.][^/]*\.js$/.test(file);
+/**
+ * The files of src/ that the build writes itself (GENERATED in tools/build.mjs): copies of what is written somewhere
+ * else, and one of them, the geo worker, is a minified bundle of 46 modules of src/. The census does not read them.
+ * What a copy holds is counted where it is written; and a plan's frozen table that reaches the worker's bundle would
+ * otherwise be refused there as an engine's new place, in a file that is nobody's, when the bundle is next made again.
+ * test/by-case.test.js holds this list to the build's.
+ */
+export const GENERATED = Object.freeze(['src/cards-data.js', 'src/famous-data.js', 'src/geo-worker-data.js', 'src/play-cache-data.js']);
+export const isGenerated = (file) => GENERATED.includes(file);
+
+/** The files the census reads, by their path from the repository's root: src/*.js as a shell lists them, so nothing under src/vendor and no file whose name begins with a dot; and not the files the build generates. */
+export const isCounted = (file) => /^src\/[^/.][^/]*\.js$/.test(file) && !isGenerated(file);
 
 /** The plan: the files where deciding by case is the job. They are counted apart, against no one. */
 export const isPlan = (file) => /^src\/(?:plan-[^/]*|device-profile)\.js$/.test(file);
@@ -231,6 +241,7 @@ export function table(v) {
     lines.push(line(`the plan, ${count(v.planFiles, 'file')}`, v.plan));
   }
   lines.push(`the plan's share: ${v.plan.all} of ${count(v.now.all + v.plan.all, 'place')} (${Math.round(v.share * 100)}%)`);
+  lines.push(`not read: src/vendor, and the files the build writes itself (${GENERATED.map((f) => f.replace(/^src\//, '')).join(', ')})`);
   return lines;
 }
 
