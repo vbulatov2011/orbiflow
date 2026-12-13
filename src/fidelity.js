@@ -200,7 +200,15 @@ export function createFidelityTracker({
     onStatsBytes: (bytes, nowT, meta) => ingestSpatialStatsBytes(bytes, nowT, meta),
   });
 
-  const effectiveGrade = () => (!empiricalBlurGrade || (GRADE_RANK[empiricalBlurGrade] || 0) <= (GRADE_RANK[grade] || 0)) ? grade : empiricalBlurGrade;
+  // Globe Play on *532, 532 and *225 retained only 59–61% of the
+  // control's edge detail at 2.81 CSS px of exposure, even below 1 px
+  // per texel (tools/globe-detail.mjs). Keep the grid grade independent:
+  // motion can soften the picture without changing its sampling density.
+  let exposurePx = 0, motionSoft = false;
+  const effectiveGrade = () => {
+    if (GRADE_RANK[empiricalBlurGrade] > GRADE_RANK[grade]) return empiricalBlurGrade;
+    return motionSoft && grade === 'sharp' ? 'soft' : grade;
+  };
 
   function evaluateVisualAnomalies(st, nowT, opts = {}, meta = null) {
     const srcOut = opts.source || source;
@@ -585,7 +593,9 @@ export function createFidelityTracker({
     source: src = '', simRes: sRes = 0, dyeRes: dRes = 0, drsScale: dScale = 1, canvasW: cW = 0, canvasH: cH = 0,
     displayFilter: dFilter = '', bloomLevels: bLevels = 0, childActive: cActive = false, childSpan: cSpan = 0,
     childBlend: cBlend = 0, filamentSharpness: filSharp = null,
-  } = {}) {
+  } = {}, exposedStep = 0) {
+    exposurePx = Number.isFinite(exposedStep) ? Math.max(0, exposedStep) : 0;
+    motionSoft = exposurePx >= (motionSoft ? 2 : 2.5);
     const nextSrc = String(src || '');
     if (nextSrc !== source) { prevApp = null; prevApp2 = null; lastAppPop = null; }
     source = nextSrc;
@@ -969,6 +979,7 @@ export function createFidelityTracker({
     canvasGeneration++;
     ppt = pptEma = worstPpt = curWorstPpt = simPpt = empiricalBlurGrade = null;
     grade = 'sharp'; hadValidPpt = hadValidFrame = false;
+    exposurePx = 0; motionSoft = false;
     centerBlurStreak = partialBlankStreak = uhpTopBlurStreak = prevValidLumaStd = fineHistCount = 0;
     fineHist[0] = fineHist[1] = fineHist[2] = 0;
     Object.assign(spatial, makeDefaultSpatial());
@@ -978,7 +989,7 @@ export function createFidelityTracker({
 
   function get() {
     return {
-      pops, recentPops, grade: effectiveGrade(), ppt, pptEma, worstPpt, simPpt,
+      pops, recentPops, grade: effectiveGrade(), ppt, pptEma, worstPpt, simPpt, exposurePx, motionSoft,
       canvasUpscale, simRes, dyeRes, drsScale, canvasW, canvasH, displayFilter, bloomLevels,
       childActive, childSpan, childBlend, filamentSharpness, source, readbacks,
       lastScore, maxScore, maxDL, maxDHF, maxDFine,
@@ -1047,6 +1058,7 @@ export function fidelityTitle(st) {
     sharpPart += ` (${st.ppt.toFixed(2)} px/texel${Number.isFinite(st.worstPpt) && st.worstPpt > st.ppt + 0.05 ? `, worst ${st.worstPpt.toFixed(2)}` : ''})`;
   } else if (st.source) sharpPart += ` (${st.source})`;
 
+  if (st.motionSoft) sharpPart += `, softened by motion over ${st.exposurePx.toFixed(1)} CSS px`;
   const parts = [`Fidelity: ${popPart}`, sharpPart];
   const childStr = st.childActive ? (Number.isFinite(st.childSpan) && st.childSpan > 0 ? `child (span ${st.childSpan.toFixed(2)})` : 'child') : '';
   if (st.simRes > 0 || st.dyeRes > 0) parts.push(`sim ${st.simRes || '?'} / dye ${st.dyeRes || '?'}${childStr ? ` + ${childStr}` : ''}`);
