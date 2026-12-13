@@ -1394,7 +1394,7 @@ export function createChainGL(overlayCanvas) {
       glides: opts.glides !== undefined ? opts.glides : (scOpt && scOpt.glides) || null,
       ideal: opts.ideal !== undefined ? opts.ideal : (scOpt && scOpt.ideal) || null,
       weave: opts.weave || null, woven: !!opts.woven, gap: opts.gap ?? 0.5, levelGap: opts.levelGap || 0, commas: opts.commas || null,
-      scaleE, zoom: isEuclid ? euclidBakeZoomOf(zoom, scaleE, opts.srgb, opts.clear) : zoom,
+      scaleE, zoom: isEuclid ? euclidBakeZoomOf(zoom, scaleE, opts.srgb, opts.clear, opts.ribbonBaseScale) : zoom,
       lod: opts.lod || 0, sceneR: opts.sceneR || 0, useBlur: false, travel: 0,
       drawGround: opts.drawGround !== false, drawCones: !!opts.drawCones,
       drawLines: opts.drawLines !== false, useCull: opts.useCull !== false,

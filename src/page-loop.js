@@ -622,7 +622,9 @@ export function createPageLoop(deps) {
     const wantCollar = effectiveStrands || outlineStrands;
     const encKey = encode(m), key = (fluidy() && !fluidOn ? 'chain' : outlineStrands ? 'outlines' : print.kind) + '|' + encKey, t0 = performance.now();
     const sliding = !inLodStill && t0 < slideUntil;
-    const fastCollar = wantCollar && sliding;
+    // Only hyperbolic Voronoi uses the shorter neighbour search. Other
+    // prints have no worker refinement, so keep the ordinary outlines.
+    const fastCollar = effectiveStrands && sliding && m.kind === 'H' && (fluidy() || print.kind === 'chain');
     fstate.fastCollar = Boolean(fastCollar);
     fstate.inLodStill = Boolean(inLodStill);
     if (m.kind === 'B') {
@@ -647,11 +649,11 @@ export function createPageLoop(deps) {
           setCollarFast(false);
           times.collars = performance.now() - t0;
         } else {
-          setCollar(chainOf({ ...(fastCollar ? { fast: true } : null), ...(outlineStrands ? { outlines: true } : null) }));
+          setCollar(chainOf({ ...(fastCollar ? { fast: true, slider: true } : null), ...(outlineStrands ? { outlines: true } : null) }));
           setCollarFor(key);
           setCollarFast(fastCollar);
           times.collars = performance.now() - t0;
-          if (fastCollar && !outlineStrands && m.kind === 'H' && (fluidy() ? 'chain' : print.kind) === 'chain' && flag('slider.worker')) {
+          if (fastCollar && flag('slider.worker')) {
             const starts = {};
             for (const x of feats) starts[x.key] = print.theta[x.i] || 0;
             geoWorker.warmUp();
