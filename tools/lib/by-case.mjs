@@ -164,16 +164,39 @@ export function byLine(places) {
   return out;
 }
 
-/** The baseline after a census: each number the lower of itself and today's count; a file left with none goes. Nothing is raised and no file is put in. */
+/** What a baseline allows of each kind in all its files: { print, device, chart, all }. */
+export function sumsOf(baseline) {
+  const sum = { print: 0, device: 0, chart: 0, all: 0 };
+  for (const a of Object.values((baseline && baseline.files) || {})) for (const kind of KINDS) { sum[kind] += most(a, kind); sum.all += most(a, kind); }
+  return sum;
+}
+
+/**
+ * The baseline after a census: each number the lower of itself and today's count; a file left with none goes. Nothing
+ * is raised and no file is put in. While a file is over in a kind, no number of that kind is lowered: its places may
+ * have come from a file that now holds fewer, and the deal that follows needs the room they left (deal, below).
+ */
 export function tighten(baseline, c) {
-  const files = {};
+  const over = new Set(compare(c, baseline).over.map((o) => o.kind)), files = {};
   for (const [file, a] of Object.entries((baseline && baseline.files) || {})) {
     const n = countsOf(isPlan(file) ? null : c.files[file]), row = {};
     let any = 0;
-    for (const kind of KINDS) { row[kind] = Math.min(most(a, kind), n[kind]); any += row[kind]; }
+    for (const kind of KINDS) { row[kind] = over.has(kind) ? most(a, kind) : Math.min(most(a, kind), n[kind]); any += row[kind]; }
     if (any) files[file] = row;
   }
   return { ...baseline, files };
+}
+
+/**
+ * The baseline dealt again, for places that moved between files (a file renamed or split, a helper put into another
+ * file): today's count for every engine file that holds a place, so that a file the places came to is named, the one
+ * they left is lowered, and one that is gone is named no more. A deal gives no room: `rose` lists each kind of which
+ * the tree holds more than `within` allows in all its files (the baseline itself, unless another is given), and a
+ * deal that has such a kind is not to be written. Returns { baseline, rose: [{ kind, holds, allowed }] }.
+ */
+export function deal(baseline, c, within = baseline) {
+  const next = { ...baseline, files: firstBaseline(c).files }, holds = sumsOf(next), allowed = sumsOf(within);
+  return { baseline: next, rose: KINDS.filter((kind) => holds[kind] > allowed[kind]).map((kind) => ({ kind, holds: holds[kind], allowed: allowed[kind] })) };
 }
 
 /**
@@ -280,6 +303,12 @@ function overParts(o) {
   return { fresh, moved: over - fresh };
 }
 
+/** Of all the places that are over: { fresh, moved }, how many are new and how many only moved. */
+export function overSums(v) {
+  const fresh = v.over.reduce((n, o) => n + overParts(o).fresh, 0);
+  return { fresh, moved: v.excess - fresh };
+}
+
 /**
  * The verdict in words: the lines a person or an agent reads. The first says it all in one. For each file and kind
  * that is over, the tool has put beside it the lines that are new to the file (`lines`, as byLine gives them), how it
@@ -292,8 +321,8 @@ export function report(v, { baselinePath = 'test/by-case-baseline.json', tool = 
   if (!v.judged) return [`${head} (print ${v.now.print}, device ${v.now.device}, chart ${v.now.chart}); nothing is judged`];
   const lines = [], parts = v.over.map(overParts);
   const fresh = parts.reduce((n, x) => n + x.fresh, 0), moved = v.excess - fresh;
-  if (v.over.length) lines.push(`${head}: ${[fresh ? `${fresh} of them NEW` : '', moved ? `${moved} moved into a file that may not hold them` : ''].filter(Boolean).join(' and ')}${v.slack ? `; ${v.slack} can be tightened` : ''}`);
-  else if (v.slack) lines.push(`${head}: ${v.slack} fewer than ${baselinePath} allows; ${tool} --tighten takes them out of it`);
+  if (v.over.length) lines.push(`${head}: ${[fresh ? `${fresh} of them NEW` : '', moved ? `${moved} moved into a file that may not hold them` : ''].filter(Boolean).join(' and ')}${v.slack ? `; ${v.slack} fewer than allowed in other lines` : ''}`);
+  else if (v.slack) lines.push(`${head}: ${v.slack} fewer than ${baselinePath} allows; the one who keeps that file takes them out of it (${tool} --tighten), and a lane leaves it as it is`);
   else lines.push(`${head}: as many as ${baselinePath} allows`);
   if (v.over.length) {
     const files = (list) => [...new Set(list.map((x) => x.file))].join(', ');
@@ -302,7 +331,7 @@ export function report(v, { baselinePath = 'test/by-case-baseline.json', tool = 
       const o = v.over.filter((x, i) => x.kind === kind && parts[i].fresh), u = v.under.filter((x) => x.kind === kind);
       return o.length && u.length ? `${kind}: ${count(o.reduce((n, x) => n + parts[v.over.indexOf(x)].fresh, 0), 'place')} over in ${files(o)}, and ${u.reduce((n, x) => n + x.allowed - x.now, 0)} fewer than allowed in ${files(u)}` : '';
     }).filter(Boolean);
-    const keeper = `The lines of ${baselinePath} are then renamed or dealt again by the one who keeps that file, and not by a lane: a lane says in its report which places moved, and from where. ${tool} --help has the steps.`;
+    const keeper = `${baselinePath} is then dealt again by the one who keeps that file, and not by a lane: ${tool} --deal gives every file today's count, and is refused where a kind's sum would rise. A lane says in its report which places moved, and from where.`;
     if (fresh) lines.push(`NEW (${count(fresh, 'place')}): a place that asks which print, chart or device it is may not be added to a file. Take it out, or move the decision into the plan (src/plan-*.js, src/device-profile.js). The baseline is never raised for it. The count reads the text: a comment or a string that names a case counts too.`);
     if (moved) lines.push(`MOVED (${count(moved, 'place')}): the lines they stand on left another file: a file renamed or split, or a helper put into another file. They are not new, and nothing is to be taken out for them. ${keeper}`);
     if (maybe.length) lines.push(`OR MOVED? (${maybe.join('; ')}) Places that only moved between files, a file renamed or split or a helper put into another file, are not new, and nothing is to be taken out for them. Where git could be asked, each file below says how many of its lines left another file; a line reworded on its way reads as new. ${keeper}`);
@@ -318,7 +347,8 @@ export function report(v, { baselinePath = 'test/by-case-baseline.json', tool = 
     }
   }
   if (v.under.length) {
-    lines.push(`can be tightened (${count(v.slack, 'place')}): ${tool} --tighten lowers ${baselinePath} to today's counts`);
+    lines.push(v.over.length ? `fewer than allowed (${count(v.slack, 'place')}): a deal gives this room to the files the places went to; --tighten takes out what is left of it, and lowers nothing of a kind while a file is over in it`
+      : `can be tightened (${count(v.slack, 'place')}), by the one who keeps ${baselinePath}: ${tool} --tighten lowers it to today's counts`);
     for (const u of v.under) lines.push(`  - ${u.file}, ${u.kind}: ${u.gone ? 'the file is gone' : u.plan ? 'the file is the plan\'s now' : count(u.now, 'place')}, the baseline allows ${u.allowed}`);
   }
   return lines;

@@ -15,6 +15,10 @@
 //                                              is every file that holds a place)
 //   node tools/by-case.mjs --tighten           lower the baseline to today's counts where they are lower; it never
 //                                              raises a number and never names a new file
+//   node tools/by-case.mjs --deal              deal the baseline again after places moved between files: today's
+//                                              count for every file. Refused where a kind's sum would rise, and
+//                                              where a place stands over that was not found leaving another file
+//                                              (--deal --all deals those too, on the keeper's word that they moved)
 //   node tools/by-case.mjs --at <commit>       count that commit instead, read from git; nothing is judged
 //   node tools/by-case.mjs --root <folder>     another tree than this one (a checkout, or a scratch copy)
 //   node tools/by-case.mjs --baseline <file>   another list than test/by-case-baseline.json (a trial)
@@ -27,16 +31,19 @@
 //
 // The baseline has one keeper (where several work at once, the one who lands their work), and a lane's change never
 // includes the file: a lane whose ratchet says MOVED, or NEW with OR MOVED?, says in its report which places moved
-// and from where. The keeper's cases:
-//   Places were taken out: --tighten.
+// and from where. The baseline is written by this command, and by no hand. The keeper's cases:
+//   Places were taken out: --tighten. While a file is over in a kind, it lowers nothing of that kind.
+//   Places moved between files and none was added (a file renamed, a file split in two, a helper put into another
+//   file): --deal. It gives every file today's count, so that the file the places came to is named and the one they
+//   left is lowered. A deal adds nothing: it is refused where the tree holds more of a kind than the baseline allows
+//   in all its files, and where a place that stands over was not found on a line that left another file, for by
+//   that it is new. Where the move reworded the line, or the tree has no git to ask, the keeper who knows that
+//   every one of them moved says so with --deal --all; the sums are held all the same.
 //   Two branches that both tightened, and whose baselines git could not merge: with the merged files in place,
 //   --tighten puts the two sides together, the lower number of each and today's count where that is lower still;
 //   then `git add` the file. A file that then comes out over held a place that one branch added where the other
-//   had taken places out.
-//   Places moved between files and none was added. A file that is renamed: rename its line by hand; --tighten then
-//   puts the lines in order. A file split in two, or a helper put into another file: write by hand, for the file the
-//   places came to, its counts of today (--why <file> has them; a new file gets a line of its own), then --tighten
-//   lowers the line of the file they left. No kind's sum may be higher afterwards than before.
+//   had taken places out; or one branch renamed or split it, and then the two sides together keep neither of its
+//   names, the sum that is left allows no deal, and its line is written again by hand.
 // A number raised by hand reads in the baseline's diff. The test stops it only where a kind's sum would pass the
 // first count, which "recorded" keeps.
 //
@@ -45,11 +52,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { RULES, isCounted, isGenerated, placesOf, countsOf, census, compare, newPlaces, movedOf, byLine, tighten, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
+import { RULES, isCounted, isGenerated, placesOf, countsOf, census, compare, newPlaces, movedOf, overSums, byLine, sumsOf, tighten, deal, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
 
 const self = fileURLToPath(import.meta.url);
 let root = path.join(path.dirname(self), '..'), baselineFile = '';
-const opt = { json: false, why: [], tighten: false, init: false, at: '' };
+const opt = { json: false, why: [], tighten: false, deal: false, all: false, init: false, at: '' };
 const stop = (words) => { console.error(words); process.exit(2); };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
@@ -58,6 +65,8 @@ for (let i = 0; i < argv.length; i++) {
   if (a === '--json') opt.json = true;
   else if (a === '--why') opt.why.push(value());
   else if (a === '--tighten') opt.tighten = true;
+  else if (a === '--deal') opt.deal = true;
+  else if (a === '--all') opt.all = true;
   else if (a === '--init') opt.init = true;
   else if (a === '--at') opt.at = value();
   else if (a === '--root') root = path.resolve(value());
@@ -69,8 +78,9 @@ for (let i = 0; i < argv.length; i++) {
   } else stop(`unknown argument ${a} (node tools/by-case.mjs --help)`);
 }
 if (!baselineFile) baselineFile = path.join(root, 'test', 'by-case-baseline.json');
-if (opt.at && (opt.tighten || opt.init)) stop('--at only counts: a baseline is made and tightened from the files of a tree');
-if (opt.tighten && opt.init) stop('--init makes the first baseline and --tighten lowers one: not both');
+if (opt.at && (opt.tighten || opt.deal || opt.init)) stop('--at only counts: a baseline is made, tightened and dealt from the files of a tree');
+if (opt.tighten + opt.deal + opt.init > 1) stop('--init makes the first baseline, --tighten lowers one and --deal deals one again: one of them at a time');
+if (opt.all && !opt.deal) stop('--all goes with --deal: it deals the places that were not found leaving another file too (node tools/by-case.mjs --help)');
 const fromRoot = (p) => { const r = path.relative(root, p); return r && !r.startsWith('..') && !path.isAbsolute(r) ? r.split(path.sep).join('/') : p; };
 const baselinePath = fromRoot(baselineFile);
 const git = (args) => { const r = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }); return r.status === 0 ? r.stdout : null; };
@@ -185,10 +195,10 @@ function main() {
     return 0;
   }
 
-  let baseline = null, tightened = '';
+  let baseline = null, tightened = '', text = '';
   if (!opt.at) {
     if (!fs.existsSync(baselineFile)) stop(`no ${baselinePath}: --init makes the first one`);
-    const text = fs.readFileSync(baselineFile, 'utf8');
+    text = fs.readFileSync(baselineFile, 'utf8');
     let merged = false;
     try { baseline = JSON.parse(text); } catch (e) {
       // (a merge that git could not finish leaves both sides in the file: together they are the lower number of each)
@@ -200,16 +210,35 @@ function main() {
     }
     if (!baseline || typeof baseline.files !== 'object' || !baseline.files || Array.isArray(baseline.files)) stop(`${baselinePath} has no "files"`);
     if (opt.tighten) {
-      const before = compare(c, baseline), next = tighten(baseline, c), nextText = baselineText(next), files = new Set(before.under.map((u) => u.file)).size;
+      const before = compare(c, baseline), next = tighten(baseline, c), nextText = baselineText(next);
+      const took = before.allowed.all - sumsOf(next).all, files = Object.keys(baseline.files).filter((f) => JSON.stringify(before.rows.find((r) => r.file === f).allowed) !== JSON.stringify(next.files[f] || { print: 0, device: 0, chart: 0 })).length;
+      // (a kind in which a file is over is left as it is: what its other files hold fewer may be what moved)
+      const held = [...new Set(before.over.map((o) => o.kind))].filter((kind) => before.under.some((u) => u.kind === kind));
       if (nextText !== text) fs.writeFileSync(baselineFile, nextText);
       baseline = next;
-      tightened = `${baselinePath}: ${merged ? 'the two sides of the merge put together, the lower number of each; ' : ''}${before.slack ? `${before.slack} place${before.slack === 1 ? '' : 's'} taken out in ${files} file${files === 1 ? '' : 's'}; it allows ${compare(c, next).allowed.all} now`
-        : nextText !== text && !merged ? 'no number changed; written again one file to a line, in order' : 'nothing to tighten'}`;
+      tightened = `${baselinePath}: ${merged ? 'the two sides of the merge put together, the lower number of each; ' : ''}${took ? `${took} place${took === 1 ? '' : 's'} taken out in ${files} file${files === 1 ? '' : 's'}; it allows ${sumsOf(next).all} now`
+        : nextText !== text && !merged ? 'no number changed; written again one file to a line, in order' : 'nothing to tighten'}${held.length ? `; nothing of ${held.join(' or ')} was lowered while a file is over in it` : ''}`;
     }
   }
-  const v = compare(c, baseline);
+  let v = compare(c, baseline), before = null, dealt = '';
   for (const o of v.over) Object.assign(o, newLines(o));
   moves(v, c);
+  if (opt.deal) {
+    const d = deal(baseline, c), was = sumsOf(baseline), sums = overSums(v), one = sums.fresh === 1;
+    if (d.rose.length) {
+      dealt = `${baselinePath}: NOT dealt again. A deal gives every file today's count and adds nothing, and the tree holds more than the baseline allows in all its files: ${d.rose.map((r) => `${r.kind} ${r.holds}, allowed ${r.allowed}`).join('; ')}. What was added is taken out first; places that only moved leave each kind's sum as it was.`;
+    } else if (sums.fresh && !opt.all) {
+      dealt = `${baselinePath}: NOT dealt again. Of the ${v.excess} place${v.excess === 1 ? '' : 's'} that stand${v.excess === 1 ? 's' : ''} over, ${sums.fresh} ${one ? 'was' : 'were'} not found on a line that left another file: by that ${one ? 'it is' : 'they are'} new, and a deal adds nothing. Take ${one ? 'it' : 'them'} out. Where the move reworded the line, or git could not be asked, --deal --all deals on the word of the one who runs it that every one of them moved.`;
+    } else {
+      const nextText = baselineText(d.baseline), named = Object.keys(d.baseline.files).filter((f) => !baseline.files[f]), gone = Object.keys(baseline.files).filter((f) => !d.baseline.files[f]);
+      if (nextText !== text) fs.writeFileSync(baselineFile, nextText);
+      if (v.over.length) before = report(v, { baselinePath });
+      dealt = nextText === text ? `${baselinePath}: nothing to deal: every file's line is its count of today`
+        : `${baselinePath}: dealt again: today's count for each of ${Object.keys(d.baseline.files).length} files${named.length ? `; newly named: ${named.join(', ')}` : ''}${gone.length ? `; named no more: ${gone.join(', ')}` : ''}; it allows ${sumsOf(d.baseline).all} now, and allowed ${was.all}.${v.over.length ? ` Of the ${v.excess} place${v.excess === 1 ? '' : 's'} that stood over, ${sums.moved} stood on lines that left another file${sums.fresh ? ` and ${sums.fresh} did not: ${one ? 'it was' : 'they were'} dealt on the word of the one who ran this that ${one ? 'it' : 'they'} moved` : ''}.` : ''}`;
+      baseline = d.baseline;
+      v = compare(c, baseline);
+    }
+  }
   const words = report(v, { baselinePath });
 
   if (opt.json) {
@@ -231,6 +260,8 @@ function main() {
       excess: v.excess,
       slack: v.slack,
       ...(tightened ? { tightened } : {}),
+      ...(dealt ? { dealt } : {}),
+      ...(before ? { before } : {}),
       ...(whyFiles.length ? { places: Object.fromEntries(whyFiles.map((f) => [f, c.files[f]])) } : {}),
       report: words,
     }));
@@ -241,9 +272,10 @@ function main() {
   } else {
     for (const l of table(v)) console.log(l);
     console.log('');
+    if (before) { console.log('before the deal:'); for (const l of before) console.log(`  ${l}`); console.log('after it:'); }
     for (const l of words) console.log(l);
   }
-  if (tightened && !opt.json) console.log(tightened);
+  if ((tightened || dealt) && !opt.json) console.log(tightened || dealt);
   return v.over.length ? 1 : 0;
 }
 

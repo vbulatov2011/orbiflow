@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { KINDS, RULES, GENERATED, isGenerated, isCounted, isPlan, placesOf, countsOf, census, compare, newPlaces, movedOf, byLine, tighten, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from '../tools/lib/by-case.mjs';
+import { KINDS, RULES, GENERATED, isGenerated, isCounted, isPlan, placesOf, countsOf, census, compare, newPlaces, movedOf, overSums, byLine, sumsOf, tighten, deal, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from '../tools/lib/by-case.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOL = path.join(root, 'tools', 'by-case.mjs'), BASELINE = path.join(root, 'test', 'by-case-baseline.json');
@@ -169,7 +169,7 @@ test('more than the baseline allows is over, fewer is under, a file it does not 
   assert.deepEqual([v.judged, v.read, v.files, v.planFiles, v.excess, v.slack, v.share], [true, 5, 3, 1, 2, 5, 4 / 9]);
   // the words: the first line says it all; then each file and kind with both numbers and its lines
   const words = report(v);
-  assert.equal(words[0], 'by-case: 5 places in 3 files of src/ ask which print, chart or device it is: 2 of them NEW; 5 can be tightened');
+  assert.equal(words[0], 'by-case: 5 places in 3 files of src/ ask which print, chart or device it is: 2 of them NEW; 5 fewer than allowed in other lines');
   assert.match(words[1], /^NEW \(2 places\): .*may not be added.*the plan \(src\/plan-\*\.js, src\/device-profile\.js\).*never raised/);
   assert.ok(words.includes('  - src/a.js, device: 2 places, the baseline allows 1'), words.join('\n'));
   assert.ok(words.includes('      which of them are new could not be told (no earlier version of the file was found that holds as few):'));
@@ -208,7 +208,9 @@ test('as many as allowed, or fewer, passes; and a pass says how many can be tigh
   assert.deepEqual(report(even), ['by-case: 5 places in 3 files of src/ ask which print, chart or device it is: as many as test/by-case-baseline.json allows']);
   const fewer = compare(census({ ...SOME, 'src/a.js': 'isPhone' }), exact);
   assert.deepEqual([fewer.over, fewer.slack], [[], 2]);
-  assert.equal(report(fewer)[0], 'by-case: 3 places in 3 files of src/ ask which print, chart or device it is: 2 fewer than test/by-case-baseline.json allows; node tools/by-case.mjs --tighten takes them out of it');
+  // (a pass does not invite the one who reads it to write the baseline: that is its keeper's)
+  assert.deepEqual(report(fewer), ['by-case: 3 places in 3 files of src/ ask which print, chart or device it is: 2 fewer than test/by-case-baseline.json allows; the one who keeps that file takes them out of it (node tools/by-case.mjs --tighten), and a lane leaves it as it is',
+    'can be tightened (2 places), by the one who keeps test/by-case-baseline.json: node tools/by-case.mjs --tighten lowers it to today\'s counts', '  - src/a.js, device: 1 place, the baseline allows 2', '  - src/a.js, chart: 0 places, the baseline allows 1']);
   // nothing to judge by (the count of another commit): the count alone
   const bare = compare(c, null);
   assert.deepEqual([bare.judged, bare.over, bare.under, bare.now.all, bare.plan.all], [false, [], [], 5, 4]);
@@ -230,19 +232,22 @@ test('a place that is new to its file on a line that left another file has moved
   const start = 'by-case: 2 places in 1 file of src/ ask which print, chart or device it is: ';
   // where git could not be asked, every place counts as new; but the words say that places which only moved are not
   const blind = report(renamed);
-  assert.equal(blind[0], `${start}2 of them NEW; 2 can be tightened`);
+  assert.equal(blind[0], `${start}2 of them NEW; 2 fewer than allowed in other lines`);
   assert.match(blind[1], /^NEW \(2 places\): /);
-  assert.match(blind[2], /^OR MOVED\? \(device: 2 places over in src\/new\.js, and 2 fewer than allowed in src\/old\.js\) Places that only moved between files, a file renamed or split or a helper put into another file, are not new, and nothing is to be taken out for them\. .* by the one who keeps that file, and not by a lane: a lane says in its report which places moved, and from where\. node tools\/by-case\.mjs --help has the steps\.$/);
+  assert.match(blind[2], /^OR MOVED\? \(device: 2 places over in src\/new\.js, and 2 fewer than allowed in src\/old\.js\) Places that only moved between files, a file renamed or split or a helper put into another file, are not new, and nothing is to be taken out for them\. .* test\/by-case-baseline\.json is then dealt again by the one who keeps that file, and not by a lane: node tools\/by-case\.mjs --deal gives every file today's count, and is refused where a kind's sum would rise\. A lane says in its report which places moved, and from where\.$/);
   assert.equal(blind[3], '  - src/new.js, device: 2 places, and the baseline does not name the file: it may hold none');
   // with what git told beside it: both lines left src/old.js. Nothing is called new
   const told = (moved, from = ['src/old.js']) => ({ ...renamed, over: [{ ...renamed.over[0], lines: byLine(renamed.over[0].places), told: 'git', since: null, moved, from }] });
   const words = report(told(2));
-  assert.equal(words[0], `${start}2 moved into a file that may not hold them; 2 can be tightened`);
-  assert.match(words[1], /^MOVED \(2 places\): the lines they stand on left another file: a file renamed or split, or a helper put into another file\. They are not new, and nothing is to be taken out for them\. The lines of test\/by-case-baseline\.json are then renamed or dealt again by the one who keeps that file, and not by a lane/);
+  assert.equal(words[0], `${start}2 moved into a file that may not hold them; 2 fewer than allowed in other lines`);
+  assert.match(words[1], /^MOVED \(2 places\): the lines they stand on left another file: a file renamed or split, or a helper put into another file\. They are not new, and nothing is to be taken out for them\. test\/by-case-baseline\.json is then dealt again by the one who keeps that file, and not by a lane: node tools\/by-case\.mjs --deal /);
+  // (what the files hold fewer is not offered for tightening while a file is over: it is the room a deal needs)
+  assert.match(words[words.length - 2], /^fewer than allowed \(2 places\): a deal gives this room to the files the places went to; --tighten takes out what is left of it, and lowers nothing of a kind while a file is over in it$/);
+  assert.deepEqual([overSums(told(2)), overSums(told(1)), overSums(told(0, [])), overSums(renamed)], [{ fresh: 0, moved: 2 }, { fresh: 1, moved: 1 }, { fresh: 2, moved: 0 }, { fresh: 2, moved: 0 }]);
   assert.ok(!words.some((l) => /^NEW|^OR MOVED|could not be told/.test(l)) && words.includes('      all 2 stand on lines that left src/old.js: moved, not new'), words.join('\n'));
   // one of the two moved: one is NEW, one MOVED, and the question stays open for the new one
   const half = report(told(1));
-  assert.equal(half[0], `${start}1 of them NEW and 1 moved into a file that may not hold them; 2 can be tightened`);
+  assert.equal(half[0], `${start}1 of them NEW and 1 moved into a file that may not hold them; 2 fewer than allowed in other lines`);
   assert.deepEqual(half.slice(1, 4).map((l) => l.split(/[:)]/)[0]), ['NEW (1 place', 'MOVED (1 place', 'OR MOVED? (device']);
   assert.match(half[3], /^OR MOVED\? \(device: 1 place over in src\/new\.js, and 2 fewer than allowed in src\/old\.js\)/);
   assert.ok(half.includes('      1 of these 2 places stands on a line that left src/old.js: moved, not new'), half.join('\n'));
@@ -252,15 +257,15 @@ test('a place that is new to its file on a line that left another file has moved
   // what is over is counted as new first: a file with room for two takes in two moved lines and a new one
   const room = compare(census({ 'src/a.js': 'p(isPhone);\nq(isPhone);\nr(isPhone);\n', 'src/b.js': '' }), { files: { 'src/a.js': { print: 0, device: 2, chart: 0 }, 'src/b.js': { print: 0, device: 2, chart: 0 } } });
   const roomy = (moved) => report({ ...room, over: [{ ...room.over[0], lines: byLine(room.over[0].places), told: 'git', since: null, moved, from: moved ? ['src/b.js'] : [] }] });
-  assert.match(roomy(2)[0], /: 1 of them NEW; 2 can be tightened$/);
-  assert.match(roomy(3)[0], /: 1 moved into a file that may not hold them; 2 can be tightened$/);
+  assert.match(roomy(2)[0], /: 1 of them NEW; 2 fewer than allowed in other lines$/);
+  assert.match(roomy(3)[0], /: 1 moved into a file that may not hold them; 2 fewer than allowed in other lines$/);
   assert.ok(roomy(3).includes('      all 3 stand on lines that left src/b.js: moved, not new') && roomy(2).includes('      2 of these 3 places stand on lines that left src/b.js: moved, not new'));
   // a single place
   const single = compare(census({ 'src/new.js': 'x(isPhone);\n' }), { files: { 'src/old.js': { print: 0, device: 1, chart: 0 } } });
   assert.ok(report({ ...single, over: [{ ...single.over[0], lines: byLine(single.over[0].places), told: 'git', since: null, moved: 1, from: ['src/old.js'] }] }).includes('      it stands on a line that left src/old.js: moved, not new'));
   // a place added where nothing of its kind is under: no question of a move, and nothing is said of one
   const plain = report(compare(census({ 'src/a.js': 'isPhone; isPhone;' }), { files: { 'src/a.js': { print: 0, device: 1, chart: 0 }, 'src/b.js': { print: 2, device: 0, chart: 0 } } }));
-  assert.ok(/: 1 of them NEW; 2 can be tightened$/.test(plain[0]) && !plain.some((l) => /MOVED|leaving another file/.test(l)), plain.join('\n'));
+  assert.ok(/: 1 of them NEW; 2 fewer than allowed in other lines$/.test(plain[0]) && !plain.some((l) => /MOVED|leaving another file/.test(l)), plain.join('\n'));
 });
 
 test('tightening lowers a number to today\'s count, takes out a file left with none, and never raises one or names a new file', () => {
@@ -269,7 +274,12 @@ test('tightening lowers a number to today\'s count, takes out a file left with n
   assert.deepEqual([t.about, t.recorded], [ALLOWS.about, ALLOWS.recorded]);
   assert.deepEqual(tighten(t, census(SOME)), t, 'a second time changes nothing');
   // a named file that became the plan's is no engine's any more
-  assert.deepEqual(tighten({ files: { 'src/plan-frame.js': { print: 1, device: 2, chart: 1 } } }, census(SOME)).files, {});
+  assert.deepEqual(tighten({ files: { 'src/plan-frame.js': { print: 1, device: 2, chart: 1 } } }, census({ 'src/plan-frame.js': SOME['src/plan-frame.js'] })).files, {});
+  // while a file is over in a kind, no number of that kind is lowered, in any file: the room may be what its places left.
+  // Here device is over in src/a.js and src/fresh.js, so src/gone.js keeps its device and loses its chart
+  const held = { files: { ...ALLOWS.files, 'src/gone.js': { print: 0, device: 4, chart: 1 }, 'src/b.js': { print: 1, device: 3, chart: 0 } } };
+  assert.deepEqual(tighten(held, census(SOME)).files, { 'src/a.js': { print: 0, device: 1, chart: 1 }, 'src/b.js': { print: 1, device: 3, chart: 0 }, 'src/gone.js': { print: 0, device: 4, chart: 0 } });
+  assert.deepEqual(tighten(held, census({ ...SOME, 'src/a.js': 'isPhone', 'src/fresh.js': '' })).files, { 'src/a.js': { print: 0, device: 1, chart: 0 }, 'src/b.js': { print: 1, device: 0, chart: 0 } }, 'and once nothing is over, all of it is');
   // whatever the counts are, no number of the result is above the one before, and no file is new
   for (const texts of [SOME, {}, { 'src/a.js': 'isPhone '.repeat(50), 'src/zz.js': "chart === 'uhp'" }]) {
     const next = tighten(ALLOWS, census(texts));
@@ -280,6 +290,34 @@ test('tightening lowers a number to today\'s count, takes out a file left with n
   assert.deepEqual(compare(census(SOME), odd).over.map((o) => [o.file, o.kind, o.now, o.allowed]), [['src/a.js', 'device', 2, 1], ['src/a.js', 'chart', 1, 0], ['src/fresh.js', 'device', 1, 0]]);
   assert.deepEqual(tighten(odd, census(SOME)).files, { 'src/a.js': { print: 0, device: 1, chart: 0 }, 'src/b.js': { print: 1, device: 0, chart: 0 } });
   assert.match(baselineText(odd), /"src\/a\.js": +\{ "print": {3}0, "device": {3}1, "chart": {3}0 \},/);
+});
+
+test('a deal gives every file today\'s count, names the file places came to and drops the one they left; it adds nothing, and says which kind would rise', () => {
+  // src/old.js is src/new.js now, one of the three device places of src/a.js went to src/b.js, and src/c.js lost a chart
+  const before = { about: 'x', recorded: { total: 9 }, files: { 'src/old.js': { print: 0, device: 2, chart: 0 }, 'src/a.js': { print: 1, device: 3, chart: 0 }, 'src/b.js': { print: 0, device: 1, chart: 0 }, 'src/c.js': { print: 0, device: 0, chart: 2 } } };
+  const texts = { 'src/new.js': 'x(isPhone); y(isPhone);', 'src/a.js': "print === 'jets'; isPhone; isPhone", 'src/b.js': 'isPhone; isTablet', 'src/c.js': "chart === 'uhp'", 'src/plan-frame.js': 'isPhone; isPhone', 'src/clean.js': '' };
+  const now = census(texts);
+  assert.deepEqual([sumsOf(before), sumsOf({ files: {} }), sumsOf(null)], [{ print: 1, device: 6, chart: 2, all: 9 }, { print: 0, device: 0, chart: 0, all: 0 }, { print: 0, device: 0, chart: 0, all: 0 }]);
+  assert.deepEqual(compare(now, before).over.map((o) => [o.file, o.kind, o.now, o.allowed]), [['src/b.js', 'device', 2, 1], ['src/new.js', 'device', 2, 0]]);
+  const d = deal(before, now);
+  assert.deepEqual(d.rose, []);
+  // engine files that hold a place, and no other: not the plan's file, not an empty one, not the one that is gone
+  assert.deepEqual(d.baseline.files, { 'src/a.js': { print: 1, device: 2, chart: 0 }, 'src/b.js': { print: 0, device: 2, chart: 0 }, 'src/c.js': { print: 0, device: 0, chart: 1 }, 'src/new.js': { print: 0, device: 2, chart: 0 } });
+  assert.deepEqual([d.baseline.about, d.baseline.recorded], [before.about, before.recorded]);
+  assert.deepEqual(sumsOf(d.baseline), { print: 1, device: 6, chart: 1, all: 8 });
+  for (const kind of KINDS) assert.ok(sumsOf(d.baseline)[kind] <= sumsOf(before)[kind], kind);
+  const v = compare(now, d.baseline);
+  assert.deepEqual([v.over, v.under, v.now, v.allowed], [[], [], { print: 1, device: 6, chart: 1, all: 8 }, { print: 1, device: 6, chart: 1, all: 8 }]);
+  assert.deepEqual(deal(d.baseline, now), { baseline: d.baseline, rose: [] }, 'a second time changes nothing');
+  // one place more than moved: the device's sum would rise, so this deal is not to be written. Room in another kind is no room for it
+  const more = deal(before, census({ ...texts, 'src/b.js': 'isPhone; isTablet; isIOS' }));
+  assert.deepEqual(more.rose, [{ kind: 'device', holds: 7, allowed: 6 }]);
+  assert.deepEqual(deal(before, census({ ...texts, 'src/c.js': "chart === 'uhp'; chart === 'disc'; chart === 'klein'; print === 'fluid'" })).rose, [{ kind: 'print', holds: 2, allowed: 1 }, { kind: 'chart', holds: 3, allowed: 2 }]);
+  // held to another baseline than the one that is dealt (an earlier commit's)
+  assert.deepEqual(deal({ files: {} }, now, before).rose, []);
+  assert.deepEqual(deal(before, now, { files: {} }).rose.map((r) => [r.kind, r.holds, r.allowed]), [['print', 1, 0], ['device', 6, 0], ['chart', 1, 0]]);
+  // tightening in the same state lowers nothing of the device, where files are over, and the chart that is only under
+  assert.deepEqual(tighten(before, now).files, { ...before.files, 'src/c.js': { print: 0, device: 0, chart: 1 } });
 });
 
 test('two branches that tightened apart are put together by the lower number of each, whichever side is read first', () => {
@@ -478,7 +516,7 @@ test('the command on a small tree: the first baseline, the table, a place added,
   s.put('src/b.js', "export const thick = (print) => (print === 'jets' ? 2 : 1);\n");
   const fewer = s.tool();
   assert.equal(fewer.status, 0, fewer.stdout);
-  assert.match(fewer.stdout, /: 1 fewer than test\/by-case-baseline\.json allows; node tools\/by-case\.mjs --tighten takes them out of it$/m);
+  assert.match(fewer.stdout, /: 1 fewer than test\/by-case-baseline\.json allows; the one who keeps that file takes them out of it \(node tools\/by-case\.mjs --tighten\), and a lane leaves it as it is$/m);
   assert.match(fewer.stdout, /^ {2}- src\/b\.js, chart: 0 places, the baseline allows 1$/m);
   assert.equal(s.baseline(), first, 'a run without --tighten writes nothing');
   const tight = s.tool('--tighten');
@@ -575,9 +613,18 @@ test('the command where places only moved: a file renamed and a file split are t
   moveFile('src/a.js', 'src/a2.js');
   const blind = s.json();
   assert.deepEqual([blind.status, blind.excess, blind.slack, blind.over.map((o) => [o.file, o.kind, o.now, o.allowed, o.named, o.told, o.moved])], [1, 2, 2, [['src/a2.js', 'device', 2, 0, false, 'all', undefined]]]);
-  assert.equal(blind.report[0], `${head}2 of them NEW; 2 can be tightened`);
+  assert.equal(blind.report[0], `${head}2 of them NEW; 2 fewer than allowed in other lines`);
   assert.match(blind.report[2], /^OR MOVED\? \(device: 2 places over in src\/a2\.js, and 2 fewer than allowed in src\/a\.js\) Places that only moved between files/);
+  // a deal adds nothing, and here nothing shows that the two moved: it is refused, and written only on the keeper's word (--all)
+  const asInit = s.baseline(), unseen = s.json('--deal');
+  assert.deepEqual([unseen.status, s.baseline()], [1, asInit]);
+  assert.equal(unseen.dealt, 'test/by-case-baseline.json: NOT dealt again. Of the 2 places that stand over, 2 were not found on a line that left another file: by that they are new, and a deal adds nothing. Take them out. Where the move reworded the line, or git could not be asked, --deal --all deals on the word of the one who runs it that every one of them moved.');
+  const onWord = s.json('--deal', '--all');
+  assert.equal(onWord.status, 0);
+  assert.equal(onWord.dealt, 'test/by-case-baseline.json: dealt again: today\'s count for each of 2 files; newly named: src/a2.js; named no more: src/a.js; it allows 4 now, and allowed 4. Of the 2 places that stood over, 0 stood on lines that left another file and 2 did not: they were dealt on the word of the one who ran this that they moved.');
   moveFile('src/a2.js', 'src/a.js');
+  assert.equal(s.tool('--deal', '--all').status, 0);
+  assert.equal(s.baseline(), asInit, 'moved back and dealt again: the baseline is as it was');
   if (spawnSync('git', ['--version']).status !== 0) { t.diagnostic('no git on this machine: the moves were not told from git'); return; }
 
   s.git('init', '-q', '-b', 'main');
@@ -586,7 +633,7 @@ test('the command where places only moved: a file renamed and a file split are t
   moveFile('src/a.js', 'src/a2.js');
   const r1 = s.json();
   assert.deepEqual([r1.status, r1.over.map((o) => [o.file, o.kind, o.now, o.allowed, o.told, o.since, o.moved, o.from])], [1, [['src/a2.js', 'device', 2, 0, 'git', null, 2, ['src/a.js']]]]);
-  assert.equal(r1.report[0], `${head}2 moved into a file that may not hold them; 2 can be tightened`);
+  assert.equal(r1.report[0], `${head}2 moved into a file that may not hold them; 2 fewer than allowed in other lines`);
   assert.match(r1.report[1], /^MOVED \(2 places\): the lines they stand on left another file/);
   assert.ok(r1.report.includes('      all 2 stand on lines that left src/a.js: moved, not new') && !r1.report.some((l) => /^NEW|^OR MOVED/.test(l)), r1.report.join('\n'));
   // committed, and a commit after it: the same, with the commit that brought them
@@ -596,12 +643,21 @@ test('the command where places only moved: a file renamed and a file split are t
   const r2 = s.json();
   assert.deepEqual([r2.status, r2.over.map((o) => [o.file, o.since, o.moved, o.from])], [1, [['src/a2.js', by, 2, ['src/a.js']]]]);
   assert.equal(r2.report[0], r1.report[0]);
-  // what the keeper does, by hand: the line renamed, and --tighten puts the lines in order. No number changed
+  // tightening now would take away the room the places left: it lowers nothing of the kind, and says so
   const before = JSON.parse(s.baseline());
-  fs.writeFileSync(path.join(s.dir, 'test', 'by-case-baseline.json'), s.baseline().replace('"src/a.js":', '"src/a2.js":'));
-  assert.equal(s.tool('--tighten').status, 0);
-  assert.deepEqual(JSON.parse(s.baseline()).files, { 'src/a2.js': before.files['src/a.js'], 'src/b.js': before.files['src/b.js'] });
-  assert.equal(s.json().status, 0);
+  const held = s.tool('--tighten');
+  assert.ok(held.status === 1 && /^test\/by-case-baseline\.json: nothing to tighten; nothing of device was lowered while a file is over in it$/m.test(held.stdout), held.stdout);
+  assert.deepEqual(JSON.parse(s.baseline()), before);
+  // what the keeper does: --deal. The file the places came to is named and the one they left is named no more; no sum changed
+  const d1 = s.tool('--deal');
+  assert.equal(d1.status, 0, d1.stdout + d1.stderr);
+  assert.match(d1.stdout, /^before the deal:\n {2}by-case: 4 places in 2 files .*: 2 moved into a file that may not hold them; 2 fewer than allowed in other lines\n {2}MOVED \(2 places\)/m);
+  assert.match(d1.stdout, /^after it:\nby-case: 4 places in 2 files of src\/ ask which print, chart or device it is: as many as test\/by-case-baseline\.json allows$/m);
+  assert.match(d1.stdout, /^test\/by-case-baseline\.json: dealt again: today's count for each of 2 files; newly named: src\/a2\.js; named no more: src\/a\.js; it allows 4 now, and allowed 4\. Of the 2 places that stood over, 2 stood on lines that left another file\.$/m);
+  assert.deepEqual(JSON.parse(s.baseline()), { ...before, files: { 'src/a2.js': before.files['src/a.js'], 'src/b.js': before.files['src/b.js'] } });
+  assert.equal(baselineText(JSON.parse(s.baseline())), s.baseline());
+  const dealtOnce = s.baseline(), again = s.json('--deal');
+  assert.deepEqual([again.status, again.dealt, again.before, s.baseline()], [0, 'test/by-case-baseline.json: nothing to deal: every file\'s line is its count of today', undefined, dealtOnce]);
   s.git('commit', '-q', '-a', '-m', 'the baseline dealt again');
 
   // a file split in two and, in the same change, a case added to another file: b.js keeps its print and its chart goes
@@ -611,17 +667,36 @@ test('the command where places only moved: a file renamed and a file split are t
   s.put('src/a2.js', `${s.read('src/a2.js')}${SPOIL}\n`);
   const r3 = s.json();
   assert.deepEqual([r3.status, r3.over.map((o) => [o.file, o.kind, o.now, o.allowed, o.moved, o.from])], [1, [['src/a2.js', 'device', 4, 2, 0, []], ['src/b2.js', 'chart', 1, 0, 1, ['src/b.js']]]]);
-  assert.equal(r3.report[0], 'by-case: 6 places in 3 files of src/ ask which print, chart or device it is: 2 of them NEW and 1 moved into a file that may not hold them; 1 can be tightened');
+  assert.equal(r3.report[0], 'by-case: 6 places in 3 files of src/ ask which print, chart or device it is: 2 of them NEW and 1 moved into a file that may not hold them; 1 fewer than allowed in other lines');
   assert.deepEqual(r3.report.slice(1, 3).map((l) => l.split(':')[0]), ['NEW (2 places)', 'MOVED (1 place)']);
   assert.ok(r3.report.includes('      it stands on a line that left src/b.js: moved, not new') && !r3.report.some((l) => /^OR MOVED|leaving another file/.test(l)), r3.report.join('\n'));
+  // a deal adds nothing: with the added line in the tree it is refused, and nothing is written
+  const no = s.json('--deal');
+  assert.deepEqual([no.status, no.excess, no.before, s.baseline()], [1, 3, undefined, dealtOnce]);
+  assert.equal(no.dealt, 'test/by-case-baseline.json: NOT dealt again. A deal gives every file today\'s count and adds nothing, and the tree holds more than the baseline allows in all its files: device 4, allowed 2. What was added is taken out first; places that only moved leave each kind\'s sum as it was.');
   // the same split with its line reworded on the way: git cannot tell that it moved, and the words leave the question open
   s.put('src/a2.js', s.read('src/a2.js').replace(`${SPOIL}\n`, ''));
   s.put('src/b2.js', "export const flat = (c) => c.chart !== 'uhp';\n");
   const r4 = s.json();
   assert.deepEqual([r4.status, r4.over.map((o) => [o.file, o.kind, o.moved, o.from])], [1, [['src/b2.js', 'chart', 0, []]]]);
-  assert.match(r4.report[0], /: 1 of them NEW; 1 can be tightened$/);
+  assert.match(r4.report[0], /: 1 of them NEW; 1 fewer than allowed in other lines$/);
   assert.match(r4.report[2], /^OR MOVED\? \(chart: 1 place over in src\/b2\.js, and 1 fewer than allowed in src\/b\.js\)/);
   assert.ok(r4.report.includes('      git shows none of these lines leaving another file in the change that brought them'), r4.report.join('\n'));
+  // by that it is new, so a plain deal is refused; the keeper, who knows that it moved, says so, and it is written: no sum rises
+  const d0 = s.json('--deal');
+  assert.deepEqual([d0.status, s.baseline()], [1, dealtOnce]);
+  assert.equal(d0.dealt, 'test/by-case-baseline.json: NOT dealt again. Of the 1 place that stands over, 1 was not found on a line that left another file: by that it is new, and a deal adds nothing. Take it out. Where the move reworded the line, or git could not be asked, --deal --all deals on the word of the one who runs it that every one of them moved.');
+  const d2 = s.json('--deal', '--all');
+  assert.equal(d2.status, 0);
+  assert.equal(d2.dealt, 'test/by-case-baseline.json: dealt again: today\'s count for each of 3 files; newly named: src/b2.js; it allows 4 now, and allowed 4. Of the 1 place that stood over, 0 stood on lines that left another file and 1 did not: it was dealt on the word of the one who ran this that it moved.');
+  assert.match(d2.before[0], /: 1 of them NEW; 1 fewer than allowed in other lines$/);
+  assert.deepEqual([d2.over, d2.under, d2.report], [[], [], ['by-case: 4 places in 3 files of src/ ask which print, chart or device it is: as many as test/by-case-baseline.json allows']]);
+  assert.deepEqual(JSON.parse(s.baseline()).files, { 'src/a2.js': { print: 0, device: 2, chart: 0 }, 'src/b.js': { print: 1, device: 0, chart: 0 }, 'src/b2.js': { print: 0, device: 0, chart: 1 } });
+  // one thing at a time, and from the files of a tree
+  for (const [args, said] of [[['--deal', '--tighten'], /one of them at a time/], [['--init', '--deal'], /one of them at a time/], [['--at', 'HEAD', '--deal'], /--at only counts/], [['--all'], /--all goes with --deal/], [['--tighten', '--all'], /--all goes with --deal/]]) {
+    const r = s.tool(...args);
+    assert.ok(r.status === 2 && said.test(r.stderr) && !r.stdout, `${args.join(' ')}: ${r.status} ${r.stderr}`);
+  }
 });
 
 test('the command after a merge of two branches that both tightened: nothing is judged by a baseline with both sides in it, and --tighten puts them together', (t) => {
