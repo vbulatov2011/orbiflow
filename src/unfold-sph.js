@@ -941,5 +941,3 @@ function eyeOverPatternSph(scene, place, pad, frameIn) {
   return smoothEyeWay(eye);
 }
 export const frameOverPatternSph = (scene, place, pad, u, frameIn) => evalEyeFrame(eyeOverPatternSph(scene, place, pad, frameIn), place, u);
-
-export const __test = { copyMesh };
