@@ -906,13 +906,13 @@ function buildBaseDomain(model, forScrolls = false, frame = null) {
   // Stand local walk directly on domPants with p0 at ORIGIN so domain is bit-independent of st.view/st.root.
   // geo.hex and geo.nb are intrinsic (independent of root/view), so start = { y: domPants, par: 0, M: C0 } and M0ci = C0inv.
   const M0ci = C0inv;
-  // (a cone point over a crown: the flip across the top pair of pants is a symmetry of THAT pair's frame. Where the
-  // domain could not stand on it, its hexagon being flat, as with the cone point of order 2 of 2*32, the domain
-  // stands on a pair of pants below, and there the tiles of both parities are the group, as in pane.js.)
-  const isConeCrown = st.mirrorDouble === 'cone-crown';
+  // On a cone-crown or two-border double the top pair of pants has twin ends.
+  // Its other copy is the reflection in x = 0, not a change of tile parity.
+  // Below it both parities are in the group (the same rule as pane.js).
+  const hasTwin = st.mirrorDouble === 'cone-crown' || st.mirrorDouble === 'two-border';
   const domTop = !!(st.pants[domPants] && st.pants[domPants][1] && st.pants[domPants][1].twin);
-  const allowBothPar = st.mirrorDouble === 'poly' || st.mirrorDouble === 'two-border' || st.mirrorDouble === 'half-funnel' || (isConeCrown && !domTop);
-  const topFlip = isConeCrown && domTop ? mul(mul(C0, FLIP_X), M0ci) : null;
+  const allowBothPar = st.mirrorDouble === 'poly' || st.mirrorDouble === 'half-funnel' || (hasTwin && !domTop);
+  const topFlip = hasTwin && domTop ? mul(mul(C0, FLIP_X), M0ci) : null;
   const allowFlip = !!(st.B || st.X || st.mirrorDouble);
 
   const els = [];
@@ -1151,12 +1151,14 @@ function buildBaseDomain(model, forScrolls = false, frame = null) {
       if (!finalPoly) continue;
       if (closedExact) break;
 
-      let rimEdges = 0;
+      let rimEdges = 0, rimRuns = 0;
       const ownerSet = new Set();
       for (let i = 0; i < finalPoly.own.length; i++) {
         const o = finalPoly.own[i];
-        if (o < 0) rimEdges++;
-        else ownerSet.add(o);
+        if (o < 0) {
+          rimEdges++;
+          if (finalPoly.own[i ? i - 1 : finalPoly.own.length - 1] >= 0) rimRuns++;
+        } else ownerSet.add(o);
       }
       const ownerSig = [...ownerSet].sort((a, b) => a - b).join(',');
 
@@ -1165,7 +1167,9 @@ function buildBaseDomain(model, forScrolls = false, frame = null) {
         if (rimEdges === 0 && prevSig !== null && ownerSig === prevSig) break;
       } else if (
         (ownArea !== null && (st.F || 0) === 0 && reach >= 5.2 && prevSig !== null && ownerSig === prevSig && rimEdges === 0)
-        || (reach >= 6.8 && prevSig !== null && ownerSig === prevSig && ((st.F || 0) > 0 || rimEdges === 0))
+        // A short neck can hide the rest of a funnel surface for two successive walks.
+        // If the open rim intervals do not match the funnels, take the last walk too.
+        || (reach >= 6.8 && prevSig !== null && ownerSig === prevSig && (st.F > 0 ? rimRuns === st.F : rimEdges === 0))
       ) {
         break;
       }
