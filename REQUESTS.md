@@ -9295,7 +9295,7 @@ in `src/disc.js`, the painters, the meters' host).
   of five files; `page.js`, 2,207 lines long, has had 13,232 lines added and 10,904 taken out; 65% of the lines such a
   fix took out were under a day old (38% of all the lines in those files were).
 - **How a frame is drawn is decided in about 700 places.** Places where the source asks which print, chart or device
-  it is: 0 on 1 Dec, 706 on 13 Dec. `draw2` chooses the painter by a formula of some 25 of its 49 conditions; `D.draw`
+  it is: 0 on 1 Dec, 706 on 13 Dec. `draw2` chooses the painter by a formula of some 25 of its forty-odd conditions; `D.draw`
   then finds the painter by trying, with six ends; "is the picture moving?" has at least eight answers in
   `src/page-loop.js`; the meters are told afterwards, by each painter's name.
 - **So the plan of a frame is written nowhere**, and each fix moves a border that no tool can list.
