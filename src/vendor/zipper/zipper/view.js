@@ -6,17 +6,13 @@
 //   { kind: 'ball', rims: Map(wordKey -> site), tubes: [{ a, b, cross }], caps: [site] }
 // nextLooks() carries the looks across a zip; buildScene() turns a state and its looks into a Scene.
 
-import { Scene, addCell, roundHole, noHole } from '../geo/scene.js';
-import { ball, SIZES } from '../geo/layouts.js';
+import { Scene, addCell, roundHole } from '../geo/scene.js';
+import { ball } from '../geo/layouts.js';
 import { addEmpty, addCrosscapFeature, addTube } from '../geo/features.js';
 import { flatSite } from '../geo/sites.js';
 import { wordLines, evenly, fracPoint } from './draw.js';
 import { addCornerPoly, regularCorners } from './parts.js';
 import { THEME } from '../theme.js';
-
-const TAU = 2 * Math.PI;
-export const PALETTE = [[0, 0.447, 0.698], [0.902, 0.624, 0], [0, 0.62, 0.451], [0.8, 0.475, 0.655], [0.835, 0.369, 0], [0.337, 0.706, 0.914], [0.478, 0.361, 0.78], [0.55, 0.43, 0.12], [0.36, 0.49, 0.07], [0.24, 0.3, 0.56]];
-export const cssColor = (c) => `rgb(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)})`;
 
 export const wordKey = (rim) => rim.map((e) => e.id + (e.s > 0 ? '+' : e.s < 0 ? '-' : '!')).join(' ');
 /** One key per rim of a component, in order. Two rims can carry the same word (two holes each bounded by the zip b): the second gets a suffix. */
@@ -226,5 +222,3 @@ export function buildScene(state, looks, { colorOf, hot = () => null, n = 40, cu
   });
   return { scene, picks, frame: S.frame, slotList: S.list };
 }
-
-export { noHole, SIZES };

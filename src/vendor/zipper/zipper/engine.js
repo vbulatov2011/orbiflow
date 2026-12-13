@@ -50,7 +50,6 @@ export function zips(state) {
   })));
   return m;
 }
-export const zipIds = (state) => [...zips(state).keys()];
 export const isDone = (state) => zips(state).size === 0;
 
 const after = (rim, p) => rim.slice(p + 1).concat(rim.slice(0, p));     // the rim read from just after position p, without it
@@ -116,13 +115,6 @@ export function zip(state, id) {
 
 /** What a component is: { o, star, x, X } (star = its holes). */
 export const countsOf = (comp) => ({ o: comp.o, star: comp.rims.length, x: comp.x, X: comp.X });
-export const chiOf = (c) => 2 - 2 * c.o - c.star - c.x - 2 * c.X;
-/** The two trades of pp. 101-102: a cross-handle is two crosscaps; beside a crosscap a handle is two more. */
-export function normalForm(c) {
-  const out = { o: c.o, star: c.star, x: c.x + 2 * c.X, X: 0 };
-  if (out.x > 0) { out.x += 2 * out.o; out.o = 0; }
-  return out;
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // An independent count, for the tests and for "what will this be?": glue ALL the zips of a set of polygons at once

@@ -88,13 +88,6 @@ function pulse(a) {
   return { seconds: 0.7, enter: () => { const k = a.before.comps.length, built = buildScene(a.before, a.looks, { colorOf: a.colorOf, n: k > 2 ? 30 : 40, hot: () => a.id }); a.stage.setScene(built.scene, built.frame, false); return null; } };
 }
 
-/** For the tools: enter every phase of a zip and step through it at once, no clock. Returns how many phases ran. */
-export function dryRun(a) {
-  const phases = plan(a);
-  for (const ph of phases) { const step = ph.enter(); for (const u of [0, 0.3, 0.6, 1]) { if (step) step(u); a.stage.refresh(); } }
-  return phases.length;
-}
-
 function plan(a) {
   let [A, B] = zips(a.before).get(a.id);
   if (A.c !== B.c) return planJoin(a, A, B);

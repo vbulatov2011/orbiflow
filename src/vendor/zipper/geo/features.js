@@ -14,8 +14,7 @@
 import { addCell, addTubeHalf, addCrosscap, noHole, roundHole, ringPoints, chevron, mod } from './scene.js';
 import { bezierChain } from './curve.js';
 import { SIZES } from './layouts.js';
-import { add, sub, scale, norm, cross, addScaled, smooth, ramp } from './vec.js';
-import { THEME } from '../theme.js';
+import { add, sub, norm, cross, addScaled, smooth, ramp } from './vec.js';
 
 export const ZIP_COLORS = [[0, 0.447, 0.698], [0.902, 0.624, 0], [0.478, 0.361, 0.78], [0.8, 0.31, 0.45], [0.36, 0.49, 0.07], [0.34, 0.71, 0.91]];
 const LINE_W = 2.6;
@@ -44,28 +43,6 @@ export function addEmpty(scene, L, s) {
   // (in eight rings, for a ball: with four its outline had corners one saw, a pixel of his iPad deep, and they turned with it)
   addCell(scene, { site, boundary, Rs: L.Rs, hole: noHole, ni: site.kind === 'sphere' ? 8 : 4 });
   return { rims: [] };
-}
-
-/** A plain hole: a boundary of the surface. `arcs` (optional) splits its rim into zips: [{ c0, c1, sense, color }]. */
-export function addHole(scene, L, s, { r = SIZES.hole, arcs = null, color = () => THEME.ink, width = 2.2 } = {}) {
-  const { site, boundary } = L.sites[s], R = L.R || 1;
-  const cell = addCell(scene, { site, boundary, Rs: L.Rs, hole: roundHole(typeof r === 'function' ? () => r() * R : r * R) });
-  const rim = { ring: cell.rim, n: L.n, arcs: arcs || [{ c0: 0, c1: L.n, sense: 0 }] };
-  rimLines(scene, rim, { color, width });
-  return { rims: [rim], cell };
-}
-
-/** A hole whose two half-rims are zipped as mirror images: it closes like a purse. p. 94, "Zipping a cap". */
-export function addCap(scene, L, s, { r = SIZES.hole, progress, color = ZIP_COLORS[0] }) {
-  const { site, boundary } = L.sites[s], n = L.n;
-  const cell = addCell(scene, {
-    site, boundary, Rs: L.Rs,
-    hole: (j, th, out) => { const e = smooth(progress()); out[0] = r * Math.cos(th); out[1] = r * (1 - e) * Math.sin(th); },
-  });
-  const rim = { ring: cell.rim, n, arcs: [{ c0: 0, c1: n / 2, sense: 1 }, { c0: n / 2, c1: n, sense: -1 }] };
-  rimLines(scene, rim, { color, alpha: () => 1 - 0.75 * ramp(progress(), 0.97, 1), arrows: () => 1 - ramp(progress(), 0.8, 0.97) });
-  scene.addMarkers((S) => (progress() < 0.999 ? [0, n / 2].map((j) => ({ p: S.point(cell.rim(j)), color, size: 7, shape: 'dot' })) : null));
-  return { rims: [rim], cell };
 }
 
 /** A hole whose rim is zipped to itself crosswise. p. 94, "Zipping a crosscap". */

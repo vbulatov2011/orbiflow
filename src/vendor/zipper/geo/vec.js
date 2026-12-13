@@ -27,6 +27,5 @@ export function rotate(v, k, a) {
 
 export const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 export const smoother = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (6 * x - 15) + 10));
-export const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 /** 0 before a, 1 after b, smooth in between. */
 export const ramp = (x, a, b) => smooth((x - a) / (b - a));

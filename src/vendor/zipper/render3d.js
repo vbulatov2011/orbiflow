@@ -34,7 +34,7 @@
 // another one than last time, so the same tex can be handed over on every colour change of a fold at no cost; do not
 // write into a data array after handing it over (a lost context is restored from it). The old texture is deleted, and
 // so is the last one when the print is no longer a shape print. R.stats.printUploads counts the uploads.
-// What the shader does with it (sdfTone, sdfFootprint and sdfRead below are its twins in JavaScript): it samples sd
+// What the shader does with it: it samples sd
 // at the continuous lattice coordinates (REPEAT; trilinear, anisotropic where the GPU can) and draws
 //     tone = clamp(0.5 - sd / clamp(w, 1e-6 range, 2 range), 0, 1)          0 light .. 1 dark
 // where w is the pixel's footprint ACROSS the outline in paper units: |J^T g| for the paper under the pixel
@@ -664,55 +664,6 @@ function softLimit(x, lo, hi, over) {
   if (x > hi) return hi + over * (1 - Math.exp(-(x - hi) / over));
   if (x < lo) return lo - over * (1 - Math.exp(-(lo - x) / over));
   return x;
-}
-
-// ---- the shape print (mode 3): what the surface shader does with a signed-distance texture, in JavaScript ----
-// (pure; exported, so that a test can ask "what tone does the shader give here?" without a GPU)
-
-/**
- * The tone (0 light .. 1 dark) of a pixel whose centre is the signed distance sd from an outline of a shape print
- * (negative inside the dark tone): a ramp one pixel wide across sd = 0. footprint: the pixel's size ACROSS the outline
- * (sdfFootprint); range: where the print's texture saturates. All three in paper units.
- * Up to a footprint of 2 range the ramp is as wide as the footprint; from there on (the print is small on the screen)
- * the tone is 0.5 - sd / (2 range): linear in the texture's value, so the mean of the print under the pixel.
- * The twin of the GLSL function of the same name in SURF_FS.
- */
-export function sdfTone(sd, footprint, range) {
-  const lo = 1e-6 * range, hi = 2 * range;
-  const w = footprint > lo ? (footprint < hi ? footprint : hi) : lo;
-  return Math.min(1, Math.max(0, 0.5 - sd / w));
-}
-
-/**
- * The footprint of a pixel ACROSS an outline, in paper units. (ax, ay), (bx, by): the paper under one pixel step to
- * the right and one pixel step up (the shader's dFdx and dFdy of the paper coordinates); (gx, gy): the gradient of sd
- * on the paper there (of length 1 beside an outline of a true distance field). It is |J^T g| / |g| with J = [a b]:
- * only the gradient's direction counts, and the result lies between the pixel's smallest and largest extent on the
- * paper. Where the field is flat (|g| under 0.6, fading out to 0.2: a plateau, the spine of a thin mark, a coarse
- * mip level) the direction means little, and the footprint goes over to its root mean square over all directions.
- * The twin of SURF_FS's sdfFootprint, which is handed J^T g (the screen derivatives of sd) instead of g.
- */
-export function sdfFootprint(ax, ay, bx, by, gx, gy) {
-  const iso = Math.sqrt(0.5 * (ax * ax + ay * ay + bx * bx + by * by)), gm = Math.hypot(gx, gy);
-  if (!(gm > 0)) return iso;
-  const across = Math.hypot(ax * gx + ay * gy, bx * gx + by * gy) / gm;
-  const u = Math.min(1, Math.max(0, (gm - 0.2) / 0.4));
-  return iso + (across - iso) * u * u * (3 - 2 * u);
-}
-
-/**
- * The signed distance (paper units) that a shape print's texture gives at the lattice coordinates (s, t), read as
- * the GPU reads it when the texture is magnified: bilinear between the four nearest texel centres, repeating.
- * tex = { size, data, range } (see the top of the file). (The same number as src/sdf.js gives:
- * sdfDistance(sdfSample(tex.data, tex.size, s, t), tex.range); this file imports nothing but the palette.)
- */
-export function sdfRead(tex, s, t) {
-  const n = tex.size, d = tex.data;
-  const x = s * n - 0.5, y = t * n - 0.5, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
-  const wrap = (k) => ((k % n) + n) % n;
-  const i0 = wrap(i), i1 = wrap(i + 1), r0 = wrap(j) * n, r1 = wrap(j + 1) * n;
-  const v = (d[r0 + i0] * (1 - fx) + d[r0 + i1] * fx) * (1 - fy) + (d[r1 + i0] * (1 - fx) + d[r1 + i1] * fx) * fy;
-  return (v - 128) / 127 * tex.range;
 }
 
 /**

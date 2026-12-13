@@ -6,11 +6,10 @@
 //   boundary  the cell's outline, n world points (see scene.js addCell)
 //   toward    Map(other site index -> the rim sample that points at that site); only neighbours are listed
 //
-// flatPatch(1 | 2): the oval patch of sheet of the Zippers tab, one site in the middle or two side by side.
 // ball(): a sphere cut into the twelve pentagons of a dodecahedron, one site in the middle of each. Neighbouring
 // sites are 63.4 degrees apart, and the outline samples of neighbouring cells coincide, so the body has no cracks.
 
-import { flatSite, sphereSite } from './sites.js';
+import { sphereSite } from './sites.js';
 import { add, sub, scale, norm, dot, cross, slerp, addScaled, rotate } from './vec.js';
 
 const TAU = 2 * Math.PI;
@@ -25,45 +24,6 @@ export const SIZES = Object.freeze({
   arch: 0.66,      // handle: how far the Bezier handles reach out of the two holes
   stitchUp: 0.5, stitchDown: 0.46,   // cross-handle: the arch over the sheet and the U under it
 });
-
-export function flatPatch(count = 1, { n = 80, ax = count === 1 ? 1.05 : 1.28, ay = 0.8, d = 0.55 } = {}) {
-  const frame = { center: [0, 0, 0.14], radius: count === 1 ? 0.98 : 1.12 };
-  if (count === 1) {
-    const site = flatSite([0, 0, 0]);
-    const boundary = [];
-    for (let j = 0; j < n; j++) {
-      const th = (TAU * j) / n, c = Math.cos(th), s = Math.sin(th), r = 1 / Math.hypot(c / ax, s / ay);
-      boundary.push([r * c, r * s, 0]);
-    }
-    return { n, Rs: SIZES.Rs, sites: [{ site, boundary, toward: new Map() }], frame, outline: boundary };
-  }
-  // two sites at (-d, 0) and (d, 0); the cells are the two halves of the oval
-  const left = [];
-  for (let j = 0; j < n; j++) {
-    const th = (TAU * j) / n, c = Math.cos(th), s = Math.sin(th);
-    const A = (c * c) / (ax * ax) + (s * s) / (ay * ay), B = (d * c) / (ax * ax), C = (d * d) / (ax * ax) - 1;
-    let t = (B + Math.sqrt(B * B - A * C)) / A;
-    if (c > 1e-9) t = Math.min(t, d / c);
-    left.push([-d + t * c, t * s, 0]);
-  }
-  // put a sample exactly on each corner where the oval meets the middle line, or the two cells leave a notch there
-  const corner = Math.atan2(ay, d), jc = Math.round((corner / TAU) * n);
-  left[jc] = [0, ay, 0];
-  left[n - jc] = [0, -ay, 0];
-  const right = new Array(n);
-  for (let j = 0; j < n; j++) { const p = left[j]; right[(((n / 2 - j) % n) + n) % n] = [-p[0], p[1], 0]; }
-  // the oval's outline: round the left cell from the top corner to the bottom one, then back round the right cell
-  const outline = [];
-  for (let j = jc; j <= n - jc; j++) outline.push(left[j]);
-  for (let j = jc + n / 2 + 1; j < n / 2 - jc + n; j++) outline.push(right[j % n]);
-  return {
-    n, Rs: SIZES.Rs, frame, outline,
-    sites: [
-      { site: flatSite([-d, 0, 0]), boundary: left, toward: new Map([[1, 0]]) },
-      { site: flatSite([d, 0, 0]), boundary: right, toward: new Map([[0, n / 2]]) },
-    ],
-  };
-}
 
 const PHI = (1 + Math.sqrt(5)) / 2;
 
@@ -138,11 +98,4 @@ export function ball({ R = 1, center = [0, 0, 0], n = 40, facing = [0, -Math.cos
     sites.push({ site, boundary, toward });
   }
   return { n, Rs: SIZES.Rs * R, sites, frame: { center: center.slice(), radius: 1.45 * R }, R };
-}
-
-/** Pairs of neighbouring sites of a ball layout, nearest the viewer first: where a handle can go. */
-export function neighbourPairs(layout) {
-  const out = [];
-  layout.sites.forEach((s, a) => { for (const b of s.toward.keys()) if (b > a) out.push([a, b]); });
-  return out.sort((p, q) => p[0] + p[1] - (q[0] + q[1]) || p[0] - q[0]);
 }

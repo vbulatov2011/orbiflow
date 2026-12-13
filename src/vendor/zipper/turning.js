@@ -26,7 +26,6 @@ const DEG = Math.PI / 180;
 /** Where the eye is, seen from the middle of the scene (the camera's z axis in world coordinates). */
 export const eyeOf = (q) => [2 * (q[0] * q[2] - q[3] * q[1]), 2 * (q[1] * q[2] + q[3] * q[0]), 1 - 2 * (q[0] * q[0] + q[1] * q[1])];
 const upOf = (q) => [2 * (q[0] * q[1] + q[3] * q[2]), 1 - 2 * (q[0] * q[0] + q[2] * q[2]), 2 * (q[1] * q[2] - q[3] * q[0])];
-const rightOf = (q) => [1 - 2 * (q[1] * q[1] + q[2] * q[2]), 2 * (q[0] * q[1] - q[3] * q[2]), 2 * (q[0] * q[2] + q[3] * q[1])];
 
 /** Azimuth and elevation (degrees) of a view, whatever twist it has. */
 export function azElOf(q) {
@@ -35,11 +34,6 @@ export function azElOf(q) {
   if (Math.cos(el) > 1e-3) az = Math.atan2(d[0], -d[1]);
   else { const u = upOf(q); az = d[2] > 0 ? Math.atan2(-u[0], u[1]) : Math.atan2(u[0], -u[1]); }     // straight down / up: read it off "up"
   return [az / DEG, el / DEG];
-}
-/** How far a view is twisted about the line of sight, in degrees: 0 when the world's "up" is up on the screen. */
-export function twistOf(q) {
-  const r = rightOf(q), u = upOf(q);
-  return Math.atan2(r[2], u[2]) / DEG;      // the world z axis as seen on the screen: straight up means no twist
 }
 
 export function createTurning(R, pane, canvas) {
