@@ -316,7 +316,7 @@ function build(tree, out) {
   if (esbuild) env.ESBUILD_BIN = esbuild;
   fs.mkdirSync(path.dirname(out), { recursive: true });
   const r = spawnSync(process.execPath, [path.join(tree, 'tools', 'build.mjs'), '--out', out], { cwd: tree, env, encoding: 'utf8', maxBuffer: 1 << 26 });
-  if (r.status !== 0 || !fs.existsSync(out)) throw new Error(`the page of ${tree} does not build:\n${(r.stderr || r.stdout || '').trim().split('\n').slice(-6).join('\n')}`);
+  if (r.status !== 0 || !fs.existsSync(out)) throw new Error(`the page of ${tree} does not build (its builder ended with ${r.status === null ? r.signal : r.status}${fs.existsSync(out) ? '' : ' and wrote no page'}):\n${(r.stderr || r.stdout || '').trim().split('\n').slice(-6).join('\n')}`);
   return (r.stdout.trim().split('\n').pop() || '').trim();
 }
 
@@ -347,7 +347,9 @@ async function main() {
   let sha, short;
   try { sha = git(['rev-parse', '--verify', `${opt.rev}^{commit}`]); short = sha.slice(0, 7); } catch (e) { stop(2, `${opt.rev}: ${e.message}`); }
   const out = opt.out || path.join(root, 'tmp', 'golden', `against-${short}`), dirA = path.join(out, 'before'), dirB = path.join(out, 'after');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-golden-')), tree = path.join(tmp, 'tree');
+  // (the folder by its own name, not by a link to it: a builder asks whether it is the file that was run, by its path,
+  // and on a Mac the temporary folder is reached through a link. It then built nothing and said nothing)
+  const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'orbiflow-golden-')), tree = path.join(tmp, 'tree');
   const away = () => { try { git(['worktree', 'remove', '--force', tree]); } catch { /* not made */ } fs.rmSync(tmp, { recursive: true, force: true }); try { git(['worktree', 'prune']); } catch { /* as it is */ } };
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { away(); process.exit(2); });
   try {
