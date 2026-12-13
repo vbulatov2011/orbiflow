@@ -7,6 +7,7 @@ import { euclidChartGeom } from './euclid-chart.js';
 import { defineFlag, flag } from './flags.js';
 import { knob, knobDefs } from './knobs.js';
 import { classifyGpu, readGlRenderer } from './governor.js';
+import { deviceView } from './device-profile.js';
 import {
   createSphereFluidGL,
   SPHERE_SIM_RES_DESKTOP,
@@ -181,7 +182,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let multiscale = TUNING.multiscale;
   let seepRate = TUNING.seep, seepCap = TUNING.seepCap, seepReach = TUNING.seepReach;
   let drsScale = 1.0;
-  let gpuClass = opts && opts.gpuClass ? opts.gpuClass : (isTouch ? 'mobile_mid' : 'desktop_high');
+  // (for the seam, further down: `ctx.dev` is the device as a view under the name that is set here. The name is set in
+  // two places, on the next line and where a GL context is read, and each makes the view with it.)
+  let devView = null;
+  const viewedAs = (name) => { devView = deviceView(ctx, name); return name; };
+  let gpuClass = viewedAs(opts && opts.gpuClass ? opts.gpuClass : (isTouch ? 'mobile_mid' : 'desktop_high'));
   let lastRenderTier = 0;
   let emaFrameMs = 16.67;
   let paintShinePts = [];
@@ -1017,7 +1022,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     const rendererNow = readGlRenderer(gl) || '';
     if (rendererNow) glRenderer = rendererNow;
     if (!(opts && opts.gpuClass)) {
-      gpuClass = classifyGpu(rendererNow, { isPhone, isTouch, maxTextureSize }).gpuClass;
+      gpuClass = viewedAs(classifyGpu(rendererNow, { isPhone, isTouch, maxTextureSize }).gpuClass);
     }
 
     gl.getExtension('EXT_color_buffer_float');
@@ -1528,6 +1533,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get spanSplat() { return spanSplat; }, get spanPressure() { return spanPressure; },
     get spanAdvect() { return spanAdvect; }, get spanRender() { return spanRender; },
     get hasParallelCompile() { return hasParallelCompile; }, get glGpuClass() { return glGpuClass; },
+    // THE SEAM (step 0 of the levers' wave): the device as views of src/device-profile.js, beside the names the engine
+    // has. `dev` is under the class the engine goes by (`viewedAs`, above); `devGl` under the class of its GL context;
+    // and the frame record has `devNow`, under the class of that frame (render, below). Each is the one frozen object
+    // of its two flags and its name, so nothing is made in a frame. Nothing reads them yet: a plan function
+    // (src/plan-*.js) is handed one as its `dev` when a lane moves a run of decision lines there.
+    get dev() { return devView; }, get devGl() { return deviceView(ctx, glGpuClass); },
     get currentDomain() { return currentDomain; }, get domainSeq() { return domainSeq; },
     get renderCount() { return renderCount; }, get rendersSinceDomain() { return rendersSinceDomain; },
     get activeMovingTouch() { return activeMovingTouch; }, get gpuHot() { return gpuHot; },
@@ -2023,7 +2034,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderFrame.before = before;
         renderFrame.useBilinear = useBilinear;
         renderFrame.tierR = tierR;
-        renderFrame.gpuClassNow = gpuClassNow;
+        // (the seam: the old field is set as it was, and `devNow` is the view under the very name it is set to)
+        renderFrame.devNow = deviceView(ctx, renderFrame.gpuClassNow = gpuClassNow);
         renderFrame.activeDrs = activeDrs;
         renderFrame.zooming = zooming;
         renderFrame.playing = !!args.playing;
