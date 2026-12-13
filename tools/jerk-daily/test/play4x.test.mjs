@@ -54,7 +54,7 @@ test('the rotation: 14 prints over 7 nights, 2 a night, each in every chart of i
   }
 });
 
-test('the rotation on the page\'s own chart lists: every print in 7 nights, prints × charts cases a night', async () => {
+test('the rotation on the page\'s own chart lists: every print in 7 nights, prints × predicated charts cases a night', async () => {
   const { lists, missing } = await X.chartLists(REPO);
   assert.deepEqual(missing, []);
   assert.deepEqual(Object.keys(lists).sort(), ['H', 'S', 'frieze', 'wallpaper']);
@@ -63,11 +63,15 @@ test('the rotation on the page\'s own chart lists: every print in 7 nights, prin
     const m = await import(pathToFileURL(join(REPO, L.file)).href);
     assert.deepEqual(lists[L.kind], m[L.name]);
   }
+  const { sphereSubtype, sphereChartsFor } = await import(pathToFileURL(join(REPO, 'src', 'sphere-chart.js')).href);
+  const { makeModel, parseSignature } = await import(pathToFileURL(join(REPO, 'src', 'model.js')).href);
   const cat = X.catalogueByKind(CATALOGUE);
   const seen = new Set();
   for (const night of nights('2026-12-12', 7)) {
     const plan = X.planRotation({ prints: PRINTS14, lists, catalogue: cat, night });
-    assert.equal(plan.cases.length, 2 * chartCount(lists));
+    const sCharts = sphereChartsFor(sphereSubtype(makeModel(parseSignature(plan.surfaces.S))));
+    const validCharts = chartCount(lists) - lists.S.length + sCharts.length;
+    assert.equal(plan.cases.length, 2 * validCharts);
     assert.ok(plan.cases.every((c) => !c.status), plan.cases.filter((c) => c.status).map((c) => c.why).join('; '));
     plan.prints.forEach((p) => seen.add(p));
   }
