@@ -34,15 +34,44 @@ test('firstBad steps over commits that cannot be judged, and names those it cann
   assert.deepEqual((await firstBad([9], async () => true)).by, [9]);
 });
 
-test('judgeRun: what is named is known, what passes alone is by turns, the rest is new; a run cut short is not judged', () => {
+test('judgeRun: what is named is known, what passes alone is by turns, the rest is new; bad footers, cut retries, and new retry failures are caught', () => {
   const baseline = { failing: [{ section: 'A', what: 'named' }, { section: 'B', what: 'mended' }] };
-  const whole = ['# A', 'FAIL named  (3)', 'FAIL fresh  (4 px)', 'FAIL by turns', '# B', 'ok   mended', 'ok   no error was logged', '3 of 6 checks passed (1.0s, 4 workers)'];
+  const whole = ['# A', 'FAIL named  (3)', 'FAIL fresh  (4 px)', 'FAIL by turns', '# B', 'ok   mended', 'ok   no error was logged', '2 of 5 checks passed (1.0s, 4 workers)'];
   const text = [...whole, '', '2 new failures in 1 section: run once more, alone', '# A', 'FAIL named', 'FAIL fresh', 'ok   by turns', 'ok   no error was logged', '2 of 4 checks passed (1.0s, 1 workers)',
     'failed once and passed alone (1): not counted; a check that fails by turns is a fault of the check', '  - [A] by turns', '', 'ratchet: 5 checks in 2 sections; 3 fail, 1 of them NEW', 'NEW failures (1): a change may not add one. Mend it, or the change does not ship.', '  - [A] fresh  (4 px)'].join('\n');
   const j = judgeRun(text, baseline);
   assert.equal(j.finished, true);
+  assert.equal(j.valid, true);
   assert.deepEqual([j.failed, j.known, j.fresh.map((c) => c.what), j.byTurns.map((c) => c.what), j.mended.map((e) => e.what)], [3, 1, ['fresh'], ['by turns'], ['mended']]);
   assert.equal(judgeRun(whole.slice(0, 5).join('\n'), baseline).finished, false);
+  // Mismatched footer (3 of 6 for 5 checks) must be rejected as invalid
+  const badFooter = text.replace('2 of 5 checks passed', '3 of 6 checks passed');
+  const jb = judgeRun(badFooter, baseline);
+  assert.equal(jb.finished, false);
+  assert.equal(jb.valid, false);
+  assert.equal(jb.exitCode, 2);
+  // Truncated retry must be rejected as invalid
+  const cutRetry = [
+    '# S', 'FAIL A', 'ok   B', 'ok   no error was logged', '2 of 3 checks passed',
+    '1 new failure in 1 section: run once more, alone', '# S', 'ok   A',
+    'ratchet: 3 checks in 1 section; 1 fail, each named in test/check-baseline.json',
+  ].join('\n');
+  const jc = judgeRun(cutRetry, { failing: [] });
+  assert.equal(jc.finished, false);
+  assert.equal(jc.valid, false);
+  assert.equal(jc.exitCode, 2);
+  // Retry where A passes and B fails for the first time must report Fresh (exit 1) with B
+  const newInRetry = [
+    '# S', 'FAIL A', 'ok   B', 'ok   no error was logged', '2 of 3 checks passed',
+    '1 new failure in 1 section: run once more, alone', '# S', 'ok   A', 'FAIL B', 'ok   no error was logged', '2 of 3 checks passed',
+    'ratchet: 3 checks in 1 section; 1 fail, each named in test/check-baseline.json',
+  ].join('\n');
+  const jn = judgeRun(newInRetry, { failing: [] });
+  assert.equal(jn.finished, true);
+  assert.equal(jn.valid, true);
+  assert.equal(jn.exitCode, 1);
+  assert.deepEqual(jn.fresh.map((c) => c.what), ['B']);
+  assert.deepEqual(jn.byTurns.map((c) => c.what), ['A']);
 });
 
 test('the words: one commit, several that cannot be told apart, or why none is named', () => {

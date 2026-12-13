@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseRun, compare, tighten, firstBaseline, baselineText, baselineKeys, report, keyOf, WHOLE } from '../tools/lib/ratchet.mjs';
+import { parseRun, compare, tighten, firstBaseline, baselineText, baselineKeys, report, keyOf, fingerprintError, WHOLE } from '../tools/lib/ratchet.mjs';
 
 const RUN = [
   '# tree d44c781 0 changed, 2026-12-11 18:02',
@@ -84,18 +84,28 @@ test('a failure the baseline does not name is new; a named one is known; a named
   assert.match(lines, /1 flaky check named in the baseline passed this time and stays in/);
 });
 
-test('a few sections that log no error do not mend the run\'s own last check: only a whole run does', () => {
+test('a few sections that log no error do not mend the run\'s own last check: only a whole run does; blanket error entries never mask concrete errors', () => {
   const part = parseRun('# a\nok   one\nok   no error was logged\n2 of 2 checks passed (1.0s, 1 workers)\n');
-  const baseline = { failing: [named(WHOLE, 'no error was logged'), named('a', 'one')] };
-  assert.deepEqual(compare(part, baseline, { whole: false }).mended.map((e) => e.what), ['one']);
-  assert.deepEqual(compare(part, baseline, { whole: true }).mended.map((e) => e.what), ['no error was logged', 'one']);
-  // failing, it is known when named and new when not, whichever sections ran
+  const fpX = fingerprintError({ kind: 'logged', message: 'x', section: WHOLE, phase: 'global' });
+  const blanket = { failing: [named(WHOLE, 'no error was logged'), named('a', 'one')] };
+  const narrow = { failing: [named(WHOLE, 'no error was logged', { fingerprint: fpX.fingerprint, errorFingerprint: { kind: fpX.kind, message: fpX.message, frame: fpX.frame } }), named('a', 'one')] };
+  assert.deepEqual(compare(part, blanket, { whole: false }).mended.map((e) => e.what), ['one']);
+  assert.deepEqual(compare(part, blanket, { whole: true }).mended.map((e) => e.what), ['no error was logged', 'one']);
+  assert.deepEqual(compare(part, narrow, { whole: false }).mended.map((e) => e.what), ['one']);
+  assert.deepEqual(compare(part, narrow, { whole: true }).mended.map((e) => e.what), ['no error was logged', 'one']);
+  // blanket entry MUST NOT exempt any concrete error; narrow fingerprint matches only that error
   const bad = parseRun('# a\nok   one\nFAIL no error was logged  x\n1 of 2 checks passed\n');
-  assert.equal(compare(bad, baseline, { whole: false }).known.length, 1);
+  assert.equal(compare(bad, blanket, { whole: false }).known.length, 0);
+  assert.equal(compare(bad, blanket, { whole: false }).fresh.length, 1);
+  assert.equal(compare(bad, narrow, { whole: false }).known.length, 1);
+  assert.equal(compare(bad, narrow, { whole: false }).fresh.length, 0);
+  const different = parseRun('# a\nok   one\nFAIL no error was logged  TypeError: New\n1 of 2 checks passed\n');
+  assert.equal(compare(different, narrow, { whole: false }).known.length, 0);
+  assert.equal(compare(different, narrow, { whole: false }).fresh.length, 1);
   assert.equal(compare(bad, { failing: [] }, { whole: false }).fresh.length, 1);
 });
 
-test('tightening takes out what is mended or gone and puts nothing in', () => {
+test('tightening takes out explicitly mended checks, keeps gone checks for review, and refuses partial or invalid verdicts', () => {
   const run = parseRun(RUN);
   const baseline = { about: 'x', recorded: {}, failing: [
     named('the title\'s row', 'a phone 390 px wide: one line still'),
@@ -103,15 +113,25 @@ test('tightening takes out what is mended or gone and puts nothing in', () => {
     named('the title\'s row', 'a check that was renamed'),
     named('a section that did not run', 'something'),
   ] };
-  const t = tighten(baseline, compare(run, baseline));
-  assert.deepEqual(t.failing.map((e) => e.what), ['a phone 390 px wide: one line still', 'something']);
+  const cmp = compare(run, baseline);
+  // Default tighten removes ONLY mended; disappeared/renamed (`gone`) stays in baseline
+  const t = tighten(baseline, cmp);
+  assert.deepEqual(t.failing.map((e) => e.what), ['a phone 390 px wide: one line still', 'a check that was renamed', 'something']);
   assert.equal(t.about, 'x');
-  // with everything named, nothing is new, and the report says so
+  // Partial or invalid verdicts are refused by tighten
+  assert.deepEqual(tighten(baseline, { ...cmp, whole: false }).failing.map((e) => e.what), baseline.failing.map((e) => e.what));
+  assert.deepEqual(tighten(baseline, { ...cmp, valid: false }).failing.map((e) => e.what), baseline.failing.map((e) => e.what));
+  // with everything named (narrow error fingerprints recorded by firstBaseline), nothing is new
   const all = firstBaseline(run, { at, build: 'd44c781', on: 'a test' });
   const v = compare(run, all);
   assert.equal(v.fresh.length, 0);
   assert.equal(v.known.length, 4);
   assert.match(report(run, v)[0], /4 fail, each named in test\/check-baseline\.json/);
+  // mutating the logged error to a new one fails fresh even against firstBaseline
+  const mutated = parseRun(RUN.replace('FAIL no error was logged  page.evaluate: TypeError: x is null', 'FAIL no error was logged  TypeError: BrandNew'));
+  const vm = compare(mutated, all);
+  assert.equal(vm.fresh.length, 1);
+  assert.equal(vm.known.length, 3);
 });
 
 test('a first baseline from two runs of one tree marks the checks that failed in one of them', () => {

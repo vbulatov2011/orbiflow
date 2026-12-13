@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseRun } from './lib/ratchet.mjs';
+import { WHOLE, parseRun, validatePass, manifestFromDir, errorCheckItem } from './lib/ratchet.mjs';
 import { commitsOf, firstBad, judgeRun, plural, resultText } from './lib/main-check.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -111,29 +111,47 @@ if (opt.loadMax && os.loadavg()[0] > opt.loadMax) stop(0, `the machine is busy (
 
 const dir = path.join(opt.out, commit.short);
 fs.mkdirSync(dir, { recursive: true });
-let clean = '', built = '';
+let clean = '', built = '', builtInfo = null;
 /** The clone at a commit, as a checkout leaves it (the units read the stamped page, if any). */
 function standAt(c) {
   if (clean === c.sha) return;
   git(['checkout', '-q', '--force', '--detach', c.sha]);
   git(['clean', '-qfd']);
-  clean = c.sha; built = '';
+  clean = c.sha; built = ''; builtInfo = null;
 }
-/** And its page built from that commit's own sources: false when it does not build. */
+/** And its page built from that commit's own sources: manifest info, or null when it does not build. */
 async function buildAt(c, log) {
-  if (built === c.sha) return true;
+  if (built === c.sha && builtInfo) return builtInfo;
   standAt(c);
   clean = '';
-  const b = await run(['tools/build.mjs', '--out', path.join(clone, 'docs', 'index.html'), '--skip-gen'], log);
-  if (b.code !== 0) return false;
+  const docsDir = path.join(clone, 'docs');
+  const b = await run(['tools/build.mjs', '--out', path.join(docsDir, 'index.html'), '--skip-gen'], log);
+  if (b.code !== 0) return null;
+  const swSrc = path.join(clone, 'src', 'orbiflow-coi-sw.js');
+  if (fs.existsSync(swSrc)) {
+    fs.mkdirSync(docsDir, { recursive: true });
+    fs.copyFileSync(swSrc, path.join(docsDir, 'orbiflow-coi-sw.js'));
+  }
+  let manifest = null;
+  let manifestPath = '';
+  try {
+    manifest = manifestFromDir(docsDir, { sourceRev: c.sha, sourceShortRev: c.short, sourceDirty: false });
+    manifestPath = path.join(dir, `manifest-${c.short}.json`);
+    fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  } catch { /* minimal test stand-in without manifest */ }
   built = c.sha;
-  return true;
+  builtInfo = { docsDir, manifest, manifestPath };
+  return builtInfo;
 }
+
+const cloneSupportsFlag = (relTool, flag) => {
+  try { return fs.readFileSync(path.join(clone, relTool), 'utf8').includes(flag); } catch { return false; }
+};
 
 const at = new Date(), two = (x) => String(x).padStart(2, '0');
 const result = {
   commit, at: `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`,
-  on: `${os.platform()} ${os.arch()}, ${opt.jobs} workers`, filter: opt.filter, parts: [], fresh: [], mended: [], judged: true,
+  on: `${os.platform()} ${os.arch()}, ${opt.jobs} workers`, filter: opt.filter, parts: [], fresh: [], mended: [], judged: true, invalidReasons: [],
 };
 const part = (name, words, good = true) => { result.parts.push({ name, words, good }); say(`${name}: ${words}`); };
 
@@ -154,16 +172,42 @@ if (!opt.filter.length) {
     for (const f of u.fails) result.fresh.push({ part: 'units', section: f.file, what: f.name });
   }
 }
-if (!(await buildAt(commit, path.join(dir, 'build.log')))) {
+const headBuild = await buildAt(commit, path.join(dir, 'build.log'));
+if (!headBuild) {
   result.judged = false;
+  result.invalidReasons.push('the page does not build');
   part('the build', `the page does not build (${path.join(dir, 'build.log')})`, false);
 } else {
-  const r = await run(['tools/ratchet.mjs', '--jobs', opt.jobs, ...opt.filter.flatMap((f) => ['--filter', f])], path.join(dir, 'ratchet.log'));
+  const ratchetArgs = ['tools/ratchet.mjs', '--jobs', opt.jobs, ...opt.filter.flatMap((f) => ['--filter', f])];
+  if (cloneSupportsFlag('tools/ratchet.mjs', '--serve-dir')) {
+    ratchetArgs.push('--serve-dir', headBuild.docsDir);
+    if (headBuild.manifestPath) ratchetArgs.push('--manifest', headBuild.manifestPath);
+  }
+  const r = await run(ratchetArgs, path.join(dir, 'ratchet.log'));
   const baseline = JSON.parse(fs.readFileSync(path.join(clone, 'test', 'check-baseline.json'), 'utf8'));
-  const j = judgeRun(r.text, baseline, { whole: !opt.filter.length });
-  if (!j.finished) { result.judged = false; part('the browser checks', `the run did not finish (${path.join(dir, 'ratchet.log')})`, false); } else {
+  const j = judgeRun(r.text, baseline, { whole: !opt.filter.length, exitCode: r.code });
+  if (j.build || headBuild.manifest) {
+    result.build = j.build || {
+      sourceRev: headBuild.manifest.sourceRev,
+      sourceShortRev: headBuild.manifest.sourceShortRev,
+      sourceDirty: headBuild.manifest.sourceDirty,
+      bundleStamp: headBuild.manifest.bundleStamp,
+      servedSha256: headBuild.manifest.indexSha256,
+    };
+  }
+  if (!j.finished || !j.valid) {
+    result.judged = false;
+    result.invalidReasons.push(...(j.invalidReasons || ['the browser checks did not produce a valid verdict']));
+    part('the browser checks', `invalid (${(j.invalidReasons || ['the run did not finish']).join('; ')}; ${path.join(dir, 'ratchet.log')})`, false);
+  } else {
     part('the browser checks', `${plural(j.total, 'check')} in ${plural(j.sections, 'section')}, ${j.failed} fail: ${j.known} named in test/check-baseline.json, ${j.fresh.length} new${j.byTurns.length ? `, ${j.byTurns.length} that passed when run again alone` : ''}`, !j.fresh.length);
-    for (const c of j.fresh) result.fresh.push({ part: 'browser', section: c.section, what: c.what, more: c.more, key: c.key });
+    for (const c of j.fresh) {
+      result.fresh.push({
+        part: 'browser', section: c.section, what: c.what, more: c.more, key: c.key,
+        ...(c.fingerprint ? { fingerprint: c.fingerprint } : {}),
+        ...(c.attempt ? { attempt: c.attempt } : {}),
+      });
+    }
     result.mended = j.mended.map((e) => ({ section: e.section, what: e.what }));
   }
   if (opt.all) {
@@ -174,9 +218,9 @@ if (!(await buildAt(commit, path.join(dir, 'build.log')))) {
   }
 }
 
-// which commit brought each: halved between the last whole result and here
+// which commit brought each: halved between the last whole result and here (blocked whenever the run is invalid!)
 const since = opt.since || (before && before.commit ? before.commit.sha : '');
-if (result.fresh.length) {
+if (result.judged && result.fresh.length) {
   let commits = [], why = '';
   if (!since) why = 'no earlier result to look back to (give --since <commit>)';
   else {
@@ -185,7 +229,7 @@ if (result.fresh.length) {
       if (!commits.length) why = `nothing was pushed between ${since.slice(0, 7)} and here`;
     } catch (e) { why = e.message; }
   }
-  const known = new Set(((before && before.fresh) || []).map((f) => `${f.part}\u0001${f.section}\u0001${f.what}`));
+  const known = new Set(((before && before.fresh) || []).map((f) => `${f.part}\u0001${f.section}\u0001${f.what}\u0001${f.fingerprint || ''}`));
   const asked = new Map();   // (one run of a section, or of a file of tests, answers for every check in it)
   const failsAt = async (c, f) => {
     const key = `${c.sha} ${f.part} ${f.section}`;
@@ -197,12 +241,28 @@ if (result.fresh.length) {
         standAt(c);
         const u = fs.existsSync(path.join(clone, f.section)) ? await units(`look-${n}`, log, [f.section]) : { fails: [] };
         fails = u && new Set(u.fails.map((x) => x.name));
-      } else if (await buildAt(c, log)) {
-        const list = await run(['tools/check.mjs', '--list'], log);
-        if (list.code === 0 && !list.text.split('\n').some((l) => l.trim() === f.section)) fails = new Set();   // (no such section yet: nothing of it fails there)
-        else {
-          const seen = parseRun((await run(['tools/check.mjs', '--jobs', '1', '--filter', f.section], log)).text);
-          fails = seen.said ? new Set(seen.checks.filter((x) => x.status === 'FAIL').map((x) => x.key)) : null;
+      } else {
+        const cb = await buildAt(c, log);
+        if (cb) {
+          const list = await run(['tools/check.mjs', '--list'], log);
+          if (list.code === 0 && !list.text.split('\n').some((l) => l.trim() === f.section)) fails = new Set();   // (no such section yet: nothing of it fails there)
+          else {
+            const cArgs = ['tools/check.mjs', '--jobs', '1'];
+            if (cloneSupportsFlag('tools/check.mjs', '--serve-dir')) {
+              cArgs.push('--serve-dir', cb.docsDir);
+              if (cb.manifestPath) cArgs.push('--manifest', cb.manifestPath);
+            }
+            cArgs.push(cloneSupportsFlag('tools/check.mjs', '--filter-exact') ? '--filter-exact' : '--filter', f.section);
+            const cr = await run(cArgs, log);
+            const seen = parseRun(cr.text);
+            const vCheck = validatePass(seen, { exitCode: cr.code, expectedSections: [f.section] });
+            if (vCheck.valid) {
+              fails = new Set([
+                ...seen.checks.filter((x) => x.status === 'FAIL').map((x) => x.key),
+                ...(seen.errors || []).map((ef) => errorCheckItem(ef).key),
+              ]);
+            }
+          }
         }
       }
       asked.set(key, fails);
@@ -211,7 +271,12 @@ if (result.fresh.length) {
     return fails === null ? null : fails.has(f.part === 'units' ? f.what : f.key);
   };
   for (const f of result.fresh) {
-    if (known.has(`${f.part}\u0001${f.section}\u0001${f.what}`)) { f.by = (before.fresh.find((x) => x.part === f.part && x.section === f.section && x.what === f.what) || {}).by || []; f.why = `it failed already at ${before.commit.short}`; continue; }
+    if (known.has(`${f.part}\u0001${f.section}\u0001${f.what}\u0001${f.fingerprint || ''}`)) {
+      f.by = (before.fresh.find((x) => x.part === f.part && x.section === f.section && x.what === f.what && (x.fingerprint || '') === (f.fingerprint || '')) || {}).by || [];
+      f.why = `it failed already at ${before.commit.short}`;
+      continue;
+    }
+    if (f.section === WHOLE) { f.why = 'unattributed whole-run error cannot be isolated to one section'; continue; }
     if (why) { f.why = why; continue; }
     f.by = (await firstBad(commits, (c) => failsAt(c, f))).by;
   }

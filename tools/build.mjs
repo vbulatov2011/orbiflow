@@ -6,11 +6,14 @@
 //   node tools/build.mjs --app               fast incremental build of main app → $ORBIFLOW_OUT or /tmp/orbiflow-app.html
 //   node tools/build.mjs --app --out <path>  fast incremental build of main app → <path>
 //   node tools/build.mjs --out <path>        same as --app --out <path>
+//   node tools/build.mjs --out-dir <dir>     isolated full build into <dir> (+ manifest.json), leaving checkout & docs/ untouched
 //   node tools/build.mjs --no-minify         disable JS/CSS minification
 //   node tools/build.mjs --skip-gen          skip running data/worker generators
 
 import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
@@ -21,6 +24,9 @@ import { runEsbuild } from './lib/esbuild.mjs';
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, '..');
+export const MANIFEST_SCHEMA = 'orbiflow-build-manifest/v1';
+
+const sha256Hex = (data) => crypto.createHash('sha256').update(data).digest('hex');
 
 const CSS_SLOT = '/*__INLINE_CSS__*/';
 const JS_SLOT = '/*__INLINE_JS__*/';
@@ -71,24 +77,44 @@ function parseArgs(argv) {
     return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : dflt;
   };
   const outArg = argOf('--out', '');
-  const appOnly = argv.includes('--app') || argv.includes('--app-only') || Boolean(outArg);
+  const outDirArg = argOf('--out-dir', '');
+  const manifestArg = argOf('--manifest', '');
+  const appOnly = !outDirArg && (argv.includes('--app') || argv.includes('--app-only') || Boolean(outArg));
   return {
     appOnly,
     out: outArg || (appOnly ? (process.env.ORBIFLOW_OUT || '/tmp/orbiflow-app.html') : ''),
+    outDir: outDirArg ? path.resolve(outDirArg) : '',
+    manifest: manifestArg ? path.resolve(manifestArg) : '',
     minify: !argv.includes('--no-minify'),
     skipGen: argv.includes('--skip-gen'),
+    quiet: argv.includes('--quiet'),
     help: argv.includes('--help') || argv.includes('-h'),
   };
 }
 
-async function runNodeScript(relScript, args = []) {
-  const absScript = path.join(ROOT, relScript);
+async function runNodeScript(relScript, args = [], { cwd = ROOT, quiet = false } = {}) {
+  const absScript = path.join(cwd, relScript);
   const { stdout, stderr } = await execFileAsync(process.execPath, [absScript, ...args], {
-    cwd: ROOT,
+    cwd,
     maxBuffer: 64 * 1024 * 1024,
   });
-  if (stdout && stdout.trim()) process.stdout.write(stdout.trimEnd() + '\n');
-  if (stderr && stderr.trim()) process.stderr.write(stderr.trimEnd() + '\n');
+  if (!quiet && stdout && stdout.trim()) process.stdout.write(stdout.trimEnd() + '\n');
+  if (!quiet && stderr && stderr.trim()) process.stderr.write(stderr.trimEnd() + '\n');
+}
+
+async function checkStaleGenerators(rootDir = ROOT) {
+  const stale = [];
+  for (const script of GENERATORS) {
+    try {
+      await execFileAsync(process.execPath, [path.join(rootDir, script), '--check'], {
+        cwd: rootDir,
+        maxBuffer: 16 * 1024 * 1024,
+      });
+    } catch {
+      stale.push(script);
+    }
+  }
+  return stale;
 }
 
 async function runGenerators({ incremental = false } = {}) {
@@ -108,8 +134,44 @@ async function runGenerators({ incremental = false } = {}) {
   }
 }
 
-async function bundleFile(relFile, flags) {
-  const absFile = path.resolve(ROOT, relFile);
+/**
+ * Prepare an isolated source root for --out-dir when any generated input is stale,
+ * so the checkout's tracked generated files (src/*-data.js, cards/links.json) are never modified.
+ */
+async function prepareIsolatedBuildRoot({ skipGen = false, quiet = false } = {}) {
+  if (skipGen) return { buildRoot: ROOT, stageRoot: null, rebuilt: [] };
+  const stale = await checkStaleGenerators(ROOT);
+  if (!stale.length) return { buildRoot: ROOT, stageRoot: null, rebuilt: [] };
+
+  const stageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-stage-'));
+  try {
+    for (const rel of ['package.json', 'src', 'data', 'cards']) {
+      const srcPath = path.join(ROOT, rel);
+      if (fs.existsSync(srcPath)) fs.cpSync(srcPath, path.join(stageRoot, rel), { recursive: true });
+    }
+    fs.mkdirSync(path.join(stageRoot, 'tools', 'lib'), { recursive: true });
+    for (const rel of ['tools/lib/esbuild.mjs', ...GENERATORS]) {
+      const srcPath = path.join(ROOT, rel);
+      if (fs.existsSync(srcPath)) fs.copyFileSync(srcPath, path.join(stageRoot, rel));
+    }
+    const staleSet = new Set(stale);
+    // build-play-cache depends on src/famous-data.js
+    if (staleSet.has('tools/build-famous.mjs')) staleSet.add('tools/build-play-cache.mjs');
+    const rebuilt = [];
+    for (const script of GENERATORS) {
+      if (!staleSet.has(script)) continue;
+      await runNodeScript(script, [], { cwd: stageRoot, quiet });
+      rebuilt.push(script);
+    }
+    return { buildRoot: stageRoot, stageRoot, rebuilt };
+  } catch (err) {
+    fs.rmSync(stageRoot, { recursive: true, force: true });
+    throw err;
+  }
+}
+
+async function bundleFile(relFile, flags, { sourceRoot = ROOT } = {}) {
+  const absFile = path.resolve(sourceRoot, relFile);
   try {
     const { stdout, stderr } = await runEsbuild([absFile, ...flags, '--log-level=warning'], { cwd: ROOT });
     if (stderr && stderr.trim()) console.error(stderr.trimEnd());
@@ -170,9 +232,9 @@ export function nameInWords({ build, changed, behind, ahead }) {
   ].join('; ');
 }
 
-function loadAllowedExactUrls() {
+function loadAllowedExactUrls(sourceRoot = ROOT) {
   const out = new Set(ALLOW_EXACT_BASE);
-  const linksPath = path.join(ROOT, 'cards', 'links.json');
+  const linksPath = path.join(sourceRoot, 'cards', 'links.json');
   if (fs.existsSync(linksPath)) {
     const list = JSON.parse(fs.readFileSync(linksPath, 'utf8'));
     for (const u of list) out.add(u);
@@ -180,9 +242,10 @@ function loadAllowedExactUrls() {
   return out;
 }
 
-function assembleAndVerify({ templateRel, cssRels, cssRaw, js, outPath, allowExact, minify }) {
-  const templateAbs = path.resolve(ROOT, templateRel);
-  let shell = fs.readFileSync(templateAbs, 'utf8');
+function assembleAndVerify({ templateRel, cssRels, cssRaw, js, outPath, allowExact, minify, sourceRoot = ROOT, quiet = false }) {
+  const templateAbs = path.resolve(sourceRoot, templateRel);
+  const templateRaw = fs.readFileSync(templateAbs, 'utf8');
+  let shell = templateRaw;
   shell = shell.replace(MATH_CACHE_SLOT, '');
   shell = shell.replace(/<!--[\s\S]*?-->\n?/g, '').replace(/\n{3,}/g, '\n\n');
 
@@ -220,91 +283,190 @@ function assembleAndVerify({ templateRel, cssRels, cssRaw, js, outPath, allowExa
   fs.mkdirSync(path.dirname(absOut), { recursive: true });
   fs.writeFileSync(absOut, html);
 
-  const bytes = Buffer.byteLength(html);
-  const gz = zlib.gzipSync(html, { level: 9 }).length;
+  const htmlBuf = Buffer.from(html, 'utf8');
+  const bytes = htmlBuf.length;
+  const gz = zlib.gzipSync(htmlBuf, { level: 9 }).length;
+  const sha256 = sha256Hex(htmlBuf);
   const relOut = path.relative(ROOT, absOut) || absOut;
   const shownOut = relOut.startsWith('..') ? absOut : relOut;
-  console.log(
-    `built ${shownOut}${minify ? '' : ' (not minified)'}: ${kb(bytes)} (${kb(gz)} gzipped), `
-    + `js ${kb(Buffer.byteLength(js))}, css ${kb(Buffer.byteLength(css))}`,
-  );
+  if (!quiet) {
+    console.log(
+      `built ${shownOut}${minify ? '' : ' (not minified)'}: ${kb(bytes)} (${kb(gz)} gzipped), `
+      + `js ${kb(Buffer.byteLength(js))}, css ${kb(Buffer.byteLength(css))}`,
+    );
+  }
+  return { absOut, bytes, gz, sha256, templateSha256: sha256Hex(templateRaw) };
 }
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
     console.log(
-      'Usage: node tools/build.mjs [--app] [--out <path>] [--no-minify] [--skip-gen]\n\n'
-      + '  (default)        Full build: regenerate data/worker and write docs/{index.html,orbiflow-coi-sw.js,.nojekyll}\n'
-      + '  --app            Incremental build of main app only (default output: $ORBIFLOW_OUT or /tmp/orbiflow-app.html)\n'
-      + '  --out <path>     Write main app bundle to <path> (implies --app)\n'
-      + '  --no-minify      Skip esbuild JS/CSS minification\n'
-      + '  --skip-gen       Skip data/worker generators',
+      'Usage: node tools/build.mjs [--app] [--out <path>] [--out-dir <dir>] [--manifest <path>] [--no-minify] [--skip-gen] [--quiet]\n\n'
+      + '  (default)          Full build: regenerate data/worker and write docs/{index.html,orbiflow-coi-sw.js,.nojekyll}\n'
+      + '  --app              Incremental build of main app only (default output: $ORBIFLOW_OUT or /tmp/orbiflow-app.html)\n'
+      + '  --out <path>       Write main app bundle to <path> (implies --app)\n'
+      + '  --out-dir <dir>    Isolated full build into <dir> (+ manifest.json), leaving checkout and docs/ untouched\n'
+      + '  --manifest <path>  Write build manifest JSON to <path> (with --out-dir; defaults to <dir>/manifest.json)\n'
+      + '  --no-minify        Skip esbuild JS/CSS minification\n'
+      + '  --skip-gen         Skip data/worker generators\n'
+      + '  --quiet            Suppress non-error build logs',
     );
     return;
   }
 
-  if (!opts.skipGen) {
-    await runGenerators({ incremental: opts.appOnly });
-  }
+  let buildRoot = ROOT;
+  let stageRoot = null;
+  let rebuilt = [];
 
-  const [name, jsRaw, pageCssRaw] = await Promise.all([
-    buildNameOf(),
-    bundleFile('src/page.js', ['--bundle', '--format=iife', ...(opts.minify ? ['--minify'] : [])]),
-    bundleFile('src/page.css', opts.minify ? ['--minify'] : []),
-  ]);
-
-  if (!jsRaw.trim() || !pageCssRaw.trim()) fail('esbuild returned an empty bundle');
-
-  const stamp = { build: name.build, ts: new Date().toISOString(), mark: name.mark };
-  const escapedJs = jsRaw.trim().replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
-  const js = `if(typeof window!=="undefined"){${stampCode(stamp, 'window')}}else{${stampCode(stamp, 'globalThis')}}` + escapedJs;
   try {
-    new vm.Script(js, { filename: 'orbiflow.bundle.js' });
-  } catch (err) {
-    fail(`escaped JS bundle does not parse: ${err.message}`);
-  }
+    if (opts.outDir) {
+      const prep = await prepareIsolatedBuildRoot({ skipGen: opts.skipGen, quiet: opts.quiet });
+      buildRoot = prep.buildRoot;
+      stageRoot = prep.stageRoot;
+      rebuilt = prep.rebuilt;
+    } else if (!opts.skipGen) {
+      await runGenerators({ incremental: opts.appOnly });
+    }
 
-  const allowExact = loadAllowedExactUrls();
+    const [name, fullRevRaw, jsRaw, pageCssRaw] = await Promise.all([
+      buildNameOf(ROOT),
+      git(ROOT, 'rev-parse', 'HEAD'),
+      bundleFile('src/page.js', ['--bundle', '--format=iife', ...(opts.minify ? ['--minify'] : [])], { sourceRoot: buildRoot }),
+      bundleFile('src/page.css', opts.minify ? ['--minify'] : [], { sourceRoot: buildRoot }),
+    ]);
 
-  if (opts.appOnly) {
+    if (!jsRaw.trim() || !pageCssRaw.trim()) fail('esbuild returned an empty bundle');
+
+    const iso = new Date().toISOString();
+    const stamp = { build: name.build, ts: iso, mark: name.mark };
+    const escapedJs = jsRaw.trim().replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
+    const js = `if(typeof window!=="undefined"){${stampCode(stamp, 'window')}}else{${stampCode(stamp, 'globalThis')}}` + escapedJs;
+    try {
+      new vm.Script(js, { filename: 'orbiflow.bundle.js' });
+    } catch (err) {
+      fail(`escaped JS bundle does not parse: ${err.message}`);
+    }
+
+    const allowExact = loadAllowedExactUrls(buildRoot);
+
+    if (opts.outDir) {
+      fs.mkdirSync(opts.outDir, { recursive: true });
+      const indexRes = assembleAndVerify({
+        templateRel: 'src/page.template.html',
+        cssRels: ['src/page.css'],
+        cssRaw: pageCssRaw,
+        js,
+        outPath: path.join(opts.outDir, 'index.html'),
+        allowExact,
+        minify: opts.minify,
+        sourceRoot: buildRoot,
+        quiet: opts.quiet,
+      });
+
+      const swSrc = path.join(buildRoot, 'src', 'orbiflow-coi-sw.js');
+      const swDst = path.join(opts.outDir, 'orbiflow-coi-sw.js');
+      if (!fs.existsSync(swSrc)) fail(`missing service worker ${swSrc}`);
+      const swRaw = fs.readFileSync(swSrc, 'utf8');
+      const swBuf = Buffer.from(`${stampCode(stamp, 'self')}\n${swRaw}`, 'utf8');
+      fs.writeFileSync(swDst, swBuf);
+      if (!opts.quiet) console.log(`wrote ${path.join(opts.outDir, 'orbiflow-coi-sw.js')} (${kb(swBuf.length)})`);
+
+      const nojekyll = path.join(opts.outDir, '.nojekyll');
+      fs.writeFileSync(nojekyll, '');
+
+      const sourceRev = (fullRevRaw || '').trim() || 'dev';
+      const sourceShortRev = name.build.split('@')[0];
+      const sourceDirty = name.changed.length > 0;
+      const swSha = sha256Hex(swBuf);
+      const sourceDigest = sha256Hex(JSON.stringify({
+        sourceRev,
+        sourceDirty,
+        templateSha256: indexRes.templateSha256,
+        jsRawSha256: sha256Hex(jsRaw),
+        cssRawSha256: sha256Hex(pageCssRaw),
+        swRawSha256: sha256Hex(swRaw),
+      }));
+      const manifest = {
+        schema: MANIFEST_SCHEMA,
+        createdAt: iso,
+        sourceRev,
+        sourceShortRev,
+        sourceDirty,
+        buildMark: name.mark,
+        sourceDigest,
+        staleGeneratorsRebuilt: rebuilt,
+        minified: opts.minify,
+        bundleStamp: { build: name.build, buildTs: iso, ...(name.mark ? { mark: name.mark } : {}) },
+        entry: 'index.html',
+        indexSha256: indexRes.sha256,
+        files: {
+          'index.html': { bytes: indexRes.bytes, sha256: indexRes.sha256 },
+          'orbiflow-coi-sw.js': { bytes: swBuf.length, sha256: swSha },
+        },
+      };
+      const manifestPath = opts.manifest || path.join(opts.outDir, 'manifest.json');
+      fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
+      fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      if (!opts.quiet) {
+        console.log(nameInWords(name));
+        console.log(`manifest ${manifestPath} (rev ${name.build}, sha256 ${indexRes.sha256.slice(0, 12)})`);
+      }
+      return;
+    }
+
+    if (opts.appOnly) {
+      assembleAndVerify({
+        templateRel: 'src/page.template.html',
+        cssRels: ['src/page.css'],
+        cssRaw: pageCssRaw,
+        js,
+        outPath: opts.out,
+        allowExact,
+        minify: opts.minify,
+        quiet: opts.quiet,
+      });
+      if (!opts.quiet) console.log(nameInWords(name));
+      return;
+    }
+
     assembleAndVerify({
       templateRel: 'src/page.template.html',
       cssRels: ['src/page.css'],
       cssRaw: pageCssRaw,
       js,
-      outPath: opts.out,
+      outPath: 'docs/index.html',
       allowExact,
       minify: opts.minify,
+      quiet: opts.quiet,
     });
+
+    const swSrc = path.join(ROOT, 'src', 'orbiflow-coi-sw.js');
+    const swDst = path.join(ROOT, 'docs', 'orbiflow-coi-sw.js');
+    if (!fs.existsSync(swSrc)) fail(`missing service worker ${swSrc}`);
+    fs.mkdirSync(path.dirname(swDst), { recursive: true });
+    // (with the page's stamp: a tab that is open asks this file, and not the whole page, which build is live)
+    fs.writeFileSync(swDst, `${stampCode(stamp, 'self')}\n${fs.readFileSync(swSrc, 'utf8')}`);
+    console.log(`wrote docs/orbiflow-coi-sw.js (${kb(fs.statSync(swDst).size)})`);
     console.log(nameInWords(name));
-    return;
+
+    const nojekyll = path.join(ROOT, 'docs', '.nojekyll');
+    if (!fs.existsSync(nojekyll)) fs.writeFileSync(nojekyll, '');
+  } finally {
+    if (stageRoot) fs.rmSync(stageRoot, { recursive: true, force: true });
   }
-
-  assembleAndVerify({
-    templateRel: 'src/page.template.html',
-    cssRels: ['src/page.css'],
-    cssRaw: pageCssRaw,
-    js,
-    outPath: 'docs/index.html',
-    allowExact,
-    minify: opts.minify,
-  });
-
-  const swSrc = path.join(ROOT, 'src', 'orbiflow-coi-sw.js');
-  const swDst = path.join(ROOT, 'docs', 'orbiflow-coi-sw.js');
-  if (!fs.existsSync(swSrc)) fail(`missing service worker ${swSrc}`);
-  fs.mkdirSync(path.dirname(swDst), { recursive: true });
-  // (with the page's stamp: a tab that is open asks this file, and not the whole page, which build is live)
-  fs.writeFileSync(swDst, `${stampCode(stamp, 'self')}\n${fs.readFileSync(swSrc, 'utf8')}`);
-  console.log(`wrote docs/orbiflow-coi-sw.js (${kb(fs.statSync(swDst).size)})`);
-  console.log(nameInWords(name));
-
-  const nojekyll = path.join(ROOT, 'docs', '.nojekyll');
-  if (!fs.existsSync(nojekyll)) fs.writeFileSync(nojekyll, '');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && !process.env.NODE_TEST_CONTEXT) {
+const isMainEntry = () => {
+  if (!process.argv[1] || process.env.NODE_TEST_CONTEXT) return false;
+  try {
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  }
+};
+
+if (isMainEntry()) {
   main().catch((err) => {
     console.error(err);
     process.exit(1);

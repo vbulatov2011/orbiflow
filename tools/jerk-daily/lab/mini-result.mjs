@@ -33,20 +33,31 @@ const timedOutCode = (code) => code === 124 || code === 137;
  * before the first double space (its measurements follow that). Used where the clone's tools/lib/ratchet.mjs is not.
  */
 export function parseCheckOutput(text) {
-  let okLines = 0, failLines = 0, naLines = 0, summary = null;
+  let okLines = 0, failLines = 0, naLines = 0, summary = null, summaryCount = 0;
   const names = [];
   for (const raw of String(text ?? '').split('\n')) {
     const line = raw.replace(/\r$/, '');
+    if (line.startsWith('@@orbiflow-')) continue;
     const m = /^(\d+) of (\d+) checks passed(?:; (\d+) not judged.*?)?(?:\s*\(([\d.]+)s, (\d+) workers?\))?\s*$/.exec(line);
-    if (m) { summary = { passed: +m[1], total: +m[2], unjudged: m[3] ? +m[3] : 0, seconds: m[4] ? +m[4] : null, workers: m[5] ? +m[5] : null, line }; continue; }
+    if (m) { summaryCount++; summary = { passed: +m[1], total: +m[2], unjudged: m[3] ? +m[3] : 0, seconds: m[4] ? +m[4] : null, workers: m[5] ? +m[5] : null, line }; continue; }
     if (line.startsWith('ok  ')) okLines++;
     else if (line.startsWith('n/a  ')) naLines++;
     else if (line.startsWith('FAIL ')) { failLines++; const name = line.slice(5).split('  ')[0].trim(); if (name) names.push(name); }
   }
+  const parsedTotal = okLines + failLines;
+  const valid = Boolean(
+    summary
+    && summaryCount === 1
+    && summary.total === parsedTotal
+    && summary.passed === okLines
+    && summary.total - summary.passed === failLines
+    && (summary.unjudged === naLines || (summary.unjudged === 0 && naLines === 0)),
+  );
   return {
-    complete: !!summary,
+    complete: Boolean(summary && valid),
+    valid,
     passed: summary ? summary.passed : okLines,
-    total: summary ? summary.total : okLines + failLines,
+    total: summary ? summary.total : parsedTotal,
     failing: summary ? summary.total - summary.passed : failLines,
     unjudged: summary ? summary.unjudged : naLines,
     failingNames: [...new Set(names)],
@@ -61,31 +72,44 @@ export function parseCheckOutput(text) {
 export const RERUN_RE = /^(\d+) new failures? in (\d+) sections?: run once more, alone$/;
 const ONCE_RE = /^failed once and passed alone \((\d+)\)/;
 const HEAD_RE = /^ratchet: (\d+) checks? in (\d+) sections?; (\d+) fail(?:, (\d+) of them NEW|, each named in .+)?$/;
+const INVALID_HEAD_RE = /^ratchet: INVALID\b/;
 const NOT_WHOLE_RE = /^\((\d+) of (\d+|\?) sections ran: the others are not judged\)$/;
 const LIST_RE = /^(NEW failures|mended|gone) \((\d+)\):/;
 const ITEM_RE = /^ {2}- \[(.*?)\] (.*)$/;
+const VERDICT_MARKER = '@@orbiflow-verdict-v1 ';
 
 /** The ratchet's output in its parts: the whole run's lines, the re-run's (new failures run once more, alone), and
- *  the report (from its "ratchet: …" line on). */
+ *  the report (from its "ratchet: …" line on), plus any embedded structured verdict JSON. */
 export function splitRatchet(text) {
   const lines = String(text ?? '').split('\n').map((l) => l.replace(/\r$/, ''));
-  const rep = lines.findIndex((l) => HEAD_RE.test(l));
+  let embeddedVerdict = null;
+  let embeddedVerdictMalformed = false;
+  for (const l of lines) {
+    if (l.startsWith(VERDICT_MARKER)) {
+      try { embeddedVerdict = JSON.parse(l.slice(VERDICT_MARKER.length)); }
+      catch { embeddedVerdictMalformed = true; }
+    }
+  }
+  const rep = lines.findIndex((l) => HEAD_RE.test(l) || INVALID_HEAD_RE.test(l));
   const end = rep >= 0 ? rep : lines.length;
   const at = lines.slice(0, end).findIndex((l) => RERUN_RE.test(l.trim()));
   return {
-    first: lines.slice(0, at >= 0 ? at : end),
-    again: at >= 0 ? lines.slice(at + 1, end).filter((l) => !ONCE_RE.test(l) && !ITEM_RE.test(l)) : [],
+    first: lines.slice(0, at >= 0 ? at : end).filter((l) => !l.startsWith(VERDICT_MARKER)),
+    again: at >= 0 ? lines.slice(at + 1, end).filter((l) => !ONCE_RE.test(l) && !ITEM_RE.test(l) && !l.startsWith(VERDICT_MARKER)) : [],
     rerun: at >= 0 ? lines[at].trim() : null,
-    report: rep >= 0 ? lines.slice(rep) : [],
+    report: rep >= 0 ? lines.slice(rep).filter((l) => !l.startsWith(VERDICT_MARKER)) : [],
+    embeddedVerdict,
+    embeddedVerdictMalformed,
   };
 }
 
 /** The ratchet's report read back: its head's counts, its NEW, mended and gone lists (as it shortens them), the flaky
  *  checks left in, and whether the run was whole. */
 export function readReport(lines) {
-  const out = { head: null, fresh: [], mended: [], gone: [], quiet: 0, notWhole: null };
+  const out = { head: null, invalidLine: null, fresh: [], mended: [], gone: [], quiet: 0, notWhole: null };
   let list = null;
   for (const line of lines ?? []) {
+    if (INVALID_HEAD_RE.test(line)) { out.invalidLine = line; list = null; continue; }
     const h = HEAD_RE.exec(line);
     if (h) { out.head = { total: +h[1], sections: +h[2], failed: +h[3], fresh: h[4] ? +h[4] : 0, line }; list = null; continue; }
     const l = LIST_RE.exec(line);
@@ -105,15 +129,18 @@ export function readReport(lines) {
   return out;
 }
 
-const named = (c) => ({ section: cut(c.section, 300), what: cut(c.what, 400), ...(c.more ? { more: cut(c.more, 200) } : {}) });
+const named = (c) => ({
+  section: cut(c.section, 300),
+  what: cut(c.what, 400),
+  ...(c.more ? { more: cut(c.more, 200) } : {}),
+  ...(c.fingerprint ? { fingerprint: c.fingerprint } : {}),
+});
 
 /**
- * Main's health from the ratchet's run: the checks that fail (each by its section and its words), the NEW ones (not
- * named in test/check-baseline.json, run once more alone before they count, as the ratchet does), the mended, the gone.
- * `lib`: the clone's tools/lib/ratchet.mjs ({parseRun, compare}); `baseline`: its test/check-baseline.json. Without
- * either, the counts and lists come from the report's own lines (shortened as the ratchet prints them).
+ * Main's health from the ratchet's run, evaluated through the unified verdict engine in the clone's
+ * tools/lib/ratchet.mjs (or the embedded structured verdict / report fallback when the clone's lib is absent).
  * -> {ratchet, checks}: `checks` keeps v2's fields for lib/score.mjs (failing, total, failingNames, …), null counts
- * when the run did not finish.
+ * when the run did not finish or was invalid.
  */
 export function ratchetOf({ text, code = null, cap = null, seconds = null, skip = null, err = null, lib = null, baseline = null } = {}) {
   if (skip) return { ratchet: { ran: false, why: String(skip).trim() }, checks: { complete: false, failing: null, total: null, passed: null, failingNames: null, why: String(skip).trim() } };
@@ -121,74 +148,163 @@ export function ratchetOf({ text, code = null, cap = null, seconds = null, skip 
   const parts = splitRatchet(text);
   const rep = readReport(parts.report);
   const timedOut = timedOutCode(code);
-  const finished = (code === 0 || code === 1) && !!rep.head;
-  const canLib = typeof lib?.parseRun === 'function' && typeof lib?.compare === 'function';
-  const ratchet = { ran: true, code, seconds, cap, timedOut, complete: finished, via: canLib ? 'lib' : 'report', whole: null, sectionsRan: null, sectionsListed: null,
-    total: null, failed: null, freshCount: null, fresh: [], known: null, mended: [], mendedCount: null, gone: [], goneCount: null, quiet: null, flakyOnce: [],
-    rerun: parts.rerun, rerunCut: false, said: rep.head?.line ?? null, baseline: null, why: null, notes: [] };
-  if (baseline && Array.isArray(baseline.failing)) ratchet.baseline = { count: baseline.failing.length, at: baseline.recorded?.at ?? null, build: baseline.recorded?.build ?? null };
-
-  // the whole run's checks: the lib's parse, else check.mjs's lines read plainly
-  let run = null;
-  if (canLib) { try { run = lib.parseRun(parts.first.join('\n')); } catch (e) { ratchet.notes.push(`the clone's tools/lib/ratchet.mjs could not read the run (${cut(e?.message ?? e, 120)})`); } }
+  const hasUnified = typeof lib?.evaluateRatchetTranscript === 'function';
+  const canLib = hasUnified || (typeof lib?.parseRun === 'function' && typeof lib?.compare === 'function');
   const plain = parseCheckOutput(parts.first.join('\n'));
-  const said = run ? !!run.said : plain.complete;
-  ratchet.whole = finished ? !rep.notWhole : null;
-  ratchet.sectionsRan = run ? run.sections.length : rep.notWhole?.ran ?? rep.head?.sections ?? null;
-  ratchet.sectionsListed = rep.notWhole?.of ?? (finished && !rep.notWhole ? ratchet.sectionsRan : null);
-  ratchet.total = run ? run.total : rep.head?.total ?? (said ? plain.total : null);
-  ratchet.failed = run ? run.failed : rep.head?.failed ?? (said ? plain.failing : null);
+  const secondPlain = parts.rerun ? parseCheckOutput(parts.again.join('\n')) : null;
+  const embedded = parts.embeddedVerdict;
 
-  if (run && baseline && Array.isArray(baseline.failing)) {
+  const ratchet = {
+    ran: true, code, seconds, cap, timedOut, complete: false, valid: false, invalidReasons: [],
+    via: canLib ? 'lib' : embedded ? 'verdict' : 'report', whole: null, sectionsRan: null, sectionsListed: null,
+    total: null, failed: null, freshCount: null, fresh: [], known: null, mended: [], mendedCount: null,
+    gone: [], goneCount: null, quiet: null, flakyOnce: [],
+    rerun: parts.rerun, rerunCut: false, said: rep.head?.line ?? rep.invalidLine ?? null,
+    baseline: null, build: null, why: null, notes: [],
+  };
+  if (baseline && Array.isArray(baseline.failing)) {
+    ratchet.baseline = { count: baseline.failing.length, at: baseline.recorded?.at ?? null, build: baseline.recorded?.build ?? null };
+  }
+
+  let run = null;
+  let unified = null;
+  if (hasUnified && baseline && Array.isArray(baseline.failing)) {
     try {
-      const v = lib.compare(run, baseline, { whole: finished ? !rep.notWhole : false });
-      let fresh = v.fresh;
-      if (parts.rerun) {
-        const second = lib.parseRun(parts.again.join('\n'));
-        const status = new Map(second.checks.map((c) => [c.key, c.status]));
-        const once = fresh.filter((c) => status.get(c.key) === 'ok');
-        ratchet.flakyOnce = once.map(named).slice(0, 40);
-        fresh = fresh.filter((c) => !once.includes(c));
-        ratchet.rerunCut = !second.said;
-      }
-      ratchet.fresh = fresh.map(named).slice(0, 60);
-      ratchet.freshCount = fresh.length;
-      ratchet.known = v.known.length;
-      ratchet.mended = v.mended.map(named).slice(0, 60);
-      ratchet.mendedCount = v.mended.length;
-      ratchet.gone = v.gone.map(named).slice(0, 60);
-      ratchet.goneCount = v.gone.length;
-      ratchet.quiet = v.quiet.length;
-      if (finished && rep.head && rep.head.fresh !== fresh.length) {
-        ratchet.notes.push(`the ratchet counted ${rep.head.fresh} new failures and this reading ${fresh.length}: the ratchet's own count stands`);
-        ratchet.freshCount = rep.head.fresh;
-        if (rep.fresh.length) ratchet.fresh = rep.fresh.map(named).slice(0, 60);
-      }
+      unified = lib.evaluateRatchetTranscript(text, baseline, {
+        whole: !rep.notWhole,
+        exitCode: code,
+        sectionsListed: rep.notWhole?.of ?? null,
+      });
+      run = unified.parsedPass1;
     } catch (e) {
-      ratchet.notes.push(`the run could not be set against the baseline here (${cut(e?.message ?? e, 120)})`);
+      ratchet.notes.push(`the clone's tools/lib/ratchet.mjs could not evaluate the run (${cut(e?.message ?? e, 120)})`);
+    }
+  } else if (canLib) {
+    try { run = lib.parseRun(parts.first.join('\n')); }
+    catch (e) { ratchet.notes.push(`the clone's tools/lib/ratchet.mjs could not read the run (${cut(e?.message ?? e, 120)})`); }
+  }
+
+  const pass1Valid = run ? (Boolean(run.said) && run.valid !== false) : plain.complete;
+  const finishedByExit = (code === 0 || code === 1) && (Boolean(rep.head) || Boolean(embedded && embedded.valid === true));
+  let finished = finishedByExit && pass1Valid && !parts.embeddedVerdictMalformed;
+
+  if (unified) {
+    ratchet.valid = Boolean(unified.valid);
+    ratchet.invalidReasons = unified.invalidReasons || [];
+    ratchet.build = unified.build || null;
+    ratchet.rerunCut = Boolean(parts.rerun && (!unified.parsedPass2?.said || unified.parsedPass2?.valid === false));
+    finished = Boolean(unified.valid) && (code === 0 || code === 1);
+    ratchet.complete = finished;
+    ratchet.whole = finished ? Boolean(unified.whole) : null;
+    ratchet.sectionsRan = run ? run.sections.length : rep.notWhole?.ran ?? rep.head?.sections ?? null;
+    ratchet.sectionsListed = unified.sectionsListed ?? rep.notWhole?.of ?? (finished && unified.whole ? ratchet.sectionsRan : null);
+    ratchet.total = run ? run.total : unified.counts.total;
+    ratchet.failed = run ? run.failed : unified.counts.failed;
+    if (finished) {
+      ratchet.fresh = unified.fresh.map(named).slice(0, 60);
+      ratchet.freshCount = unified.fresh.length;
+      ratchet.flakyOnce = unified.flaky.map(named).slice(0, 40);
+      ratchet.known = unified.known.length;
+      ratchet.mended = unified.mended.map(named).slice(0, 60);
+      ratchet.mendedCount = unified.mended.length;
+      ratchet.gone = unified.gone.map(named).slice(0, 60);
+      ratchet.goneCount = unified.gone.length;
+      ratchet.quiet = unified.quiet.length;
+      if (rep.head && rep.head.fresh !== unified.fresh.length) {
+        ratchet.notes.push(`the report header counted ${rep.head.fresh} new failures and the unified verdict counted ${unified.fresh.length}: the unified verdict stands`);
+      }
+    } else if (unified.partialFresh != null) {
+      ratchet.partialFresh = unified.partialFresh;
+    }
+  } else {
+    // Legacy lib (without evaluateRatchetTranscript) or standalone fallback
+    if (parts.rerun && secondPlain && !secondPlain.complete) {
+      finished = false;
+      ratchet.rerunCut = true;
+      ratchet.invalidReasons.push('retry pass did not finish or failed footer validation');
+    }
+    if (!plain.valid && plain.summaryLine) {
+      finished = false;
+      ratchet.invalidReasons.push('pass 1 footer does not match parsed check lines');
+    }
+    if (embedded && embedded.valid === false) {
+      finished = false;
+      ratchet.invalidReasons.push(...(embedded.invalidReasons || ['embedded verdict reported invalid']));
+    }
+    if (parts.embeddedVerdictMalformed) {
+      finished = false;
+      ratchet.invalidReasons.push('malformed embedded verdict JSON');
+    }
+    ratchet.complete = finished;
+    ratchet.valid = finished;
+    ratchet.whole = finished ? (embedded ? Boolean(embedded.whole) : !rep.notWhole) : null;
+    ratchet.sectionsRan = run ? run.sections.length : embedded?.sectionsRan ?? rep.notWhole?.ran ?? rep.head?.sections ?? null;
+    ratchet.sectionsListed = embedded?.sectionsListed ?? rep.notWhole?.of ?? (finished && !rep.notWhole ? ratchet.sectionsRan : null);
+    ratchet.total = run ? run.total : embedded?.counts?.total ?? rep.head?.total ?? (pass1Valid ? plain.total : null);
+    ratchet.failed = run ? run.failed : embedded?.counts?.failed ?? rep.head?.failed ?? (pass1Valid ? plain.failing : null);
+    ratchet.build = embedded?.build ?? null;
+
+    if (run && baseline && Array.isArray(baseline.failing)) {
+      try {
+        const v = lib.compare(run, baseline, { whole: finished ? !rep.notWhole : false });
+        let fresh = v.fresh;
+        if (parts.rerun) {
+          const second = lib.parseRun(parts.again.join('\n'));
+          const status = new Map(second.checks.map((c) => [c.key, c.status]));
+          const once = fresh.filter((c) => status.get(c.key) === 'ok');
+          ratchet.flakyOnce = once.map(named).slice(0, 40);
+          fresh = fresh.filter((c) => !once.includes(c));
+          ratchet.rerunCut = !second.said;
+        }
+        ratchet.fresh = fresh.map(named).slice(0, 60);
+        ratchet.freshCount = fresh.length;
+        ratchet.known = v.known.length;
+        ratchet.mended = v.mended.map(named).slice(0, 60);
+        ratchet.mendedCount = v.mended.length;
+        ratchet.gone = v.gone.map(named).slice(0, 60);
+        ratchet.goneCount = v.gone.length;
+        ratchet.quiet = v.quiet.length;
+      } catch (e) {
+        ratchet.notes.push(`the run could not be set against the baseline here (${cut(e?.message ?? e, 120)})`);
+      }
+    }
+    if (ratchet.freshCount == null && finished) {
+      if (embedded && embedded.valid) {
+        ratchet.via = 'verdict';
+        ratchet.freshCount = embedded.counts?.fresh ?? (embedded.fresh?.length || 0);
+        ratchet.fresh = (embedded.fresh || []).map(named).slice(0, 60);
+        ratchet.flakyOnce = (embedded.flaky || []).map(named).slice(0, 40);
+        ratchet.known = embedded.counts?.known ?? (embedded.known?.length || 0);
+        ratchet.mended = (embedded.mended || []).map(named).slice(0, 60);
+        ratchet.mendedCount = embedded.counts?.mended ?? (embedded.mended?.length || 0);
+        ratchet.gone = (embedded.gone || []).map(named).slice(0, 60);
+        ratchet.goneCount = embedded.counts?.gone ?? (embedded.gone?.length || 0);
+        ratchet.quiet = embedded.counts?.quiet ?? (embedded.quiet?.length || 0);
+      } else if (rep.head) {
+        ratchet.via = 'report';
+        ratchet.freshCount = rep.head.fresh;
+        ratchet.fresh = rep.fresh.map(named).slice(0, 60);
+        ratchet.mended = rep.mended.map(named).slice(0, 60);
+        ratchet.mendedCount = rep.mended.length;
+        ratchet.gone = rep.gone.map(named).slice(0, 60);
+        ratchet.goneCount = rep.gone.length;
+        ratchet.quiet = rep.quiet;
+      }
     }
   }
-  if (ratchet.freshCount == null && finished) {
-    ratchet.via = 'report';
-    ratchet.freshCount = rep.head.fresh;
-    ratchet.fresh = rep.fresh.map(named).slice(0, 60);
-    ratchet.mended = rep.mended.map(named).slice(0, 60);
-    ratchet.mendedCount = rep.mended.length;
-    ratchet.gone = rep.gone.map(named).slice(0, 60);
-    ratchet.goneCount = rep.gone.length;
-    ratchet.quiet = rep.quiet;
-  }
+
   if (!finished) {
     const capMin = Math.round((cap ?? 0) / 60);
     const errLine = tail(err, 1) ? `: ${tail(err, 1)}` : '';
-    ratchet.why = timedOut && parts.rerun && said
+    const invalidDetail = ratchet.invalidReasons.length ? `: ${ratchet.invalidReasons.join('; ')}` : '';
+    ratchet.why = timedOut && parts.rerun && pass1Valid
       ? `the whole run finished, but the ratchet's second run of its new failures, alone, ran past the ${capMin} min and was stopped: the new failures are not confirmed and nothing is judged`
       : timedOut ? `the whole run of the checks ran past its ${capMin} min and was stopped: nothing is judged${ratchet.sectionsRan ? ` (${ratchet.sectionsRan} sections had run)` : ''}`
-        : code === 2 ? `the ratchet judged nothing (exit 2)${errLine}`
-          : `the ratchet gave no verdict (exit ${code ?? '?'})${errLine}`;
-    // an unfinished run judges nothing: what it had found so far is kept as partialFresh only (an upper bound when its
-    // second run was cut), and the mended, gone, known and quiet lists, which need the whole run, are dropped
-    if (ratchet.freshCount != null) ratchet.partialFresh = ratchet.freshCount;
+        : code === 2 ? `the ratchet judged nothing (exit 2)${invalidDetail || errLine}`
+          : ratchet.invalidReasons.length ? `the ratchet run was invalid${invalidDetail}`
+            : `the ratchet gave no verdict (exit ${code ?? '?'})${errLine}`;
+    // an unfinished or invalid run judges nothing: what it had found so far is kept as partialFresh only
+    if (ratchet.freshCount != null && ratchet.partialFresh == null) ratchet.partialFresh = ratchet.freshCount;
     Object.assign(ratchet, { freshCount: null, fresh: [], flakyOnce: [], known: null, mended: [], mendedCount: null, gone: [], goneCount: null, quiet: null });
   }
 
@@ -196,7 +312,7 @@ export function ratchetOf({ text, code = null, cap = null, seconds = null, skip 
   const fails = run ? run.checks.filter((c) => c.status === 'FAIL') : null;
   const sections = {};
   for (const c of fails ?? []) sections[c.section] = (sections[c.section] ?? 0) + 1;
-  const checks = said
+  const checks = pass1Valid
     ? {
       complete: true,
       failing: run ? run.failed : plain.failing,
@@ -213,7 +329,7 @@ export function ratchetOf({ text, code = null, cap = null, seconds = null, skip 
       why: null,
     }
     : { complete: false, failing: null, total: null, passed: null, unjudged: null, failingNames: null, sections: null, unplaced: null, seconds, code, cap, timedOut,
-      why: ratchet.why ?? 'the whole run of the checks printed no count', errTail: tail(err) };
+      why: ratchet.why ?? 'the whole run of the checks printed no valid count', errTail: tail(err) };
   return { ratchet, checks };
 }
 

@@ -1,22 +1,34 @@
 // main-check.mjs — what tools/main-check.mjs works out apart from running anything: which failures are new, which
-// commit brought each, and the words of the result.
-import { parseRun, compare } from './ratchet.mjs';
-import { splitRatchet } from '../jerk-daily/lab/mini-result.mjs';
+// commit brought each, and the words of the result. Uses the unified verdict engine from tools/lib/ratchet.mjs.
+import { evaluateRatchetTranscript } from './ratchet.mjs';
 
 /**
- * tools/ratchet.mjs's output judged: { finished, total, failed, sections, known, mended, gone, fresh: [check] }.
- * `fresh` are the checks that fail, are not named in the baseline, and failed again when the ratchet ran them alone.
+ * tools/ratchet.mjs's output judged via the unified verdict engine:
+ * { finished, valid, status, exitCode, invalidReasons, total, failed, sections, known, mended, gone, fresh, byTurns,
+ *   unresolved, build, verdict }.
+ * `finished` is true ONLY when the verdict is valid (complete pass 1, exact footer arithmetic, and complete valid
+ * pass 2 whenever retry occurred). `fresh` includes persistent pass-1+2 failures, NEW pass-2 failures, unresolved
+ * failures, and distinct unmatched error fingerprints.
  */
-export function judgeRun(text, baseline, { whole = true } = {}) {
-  const parts = splitRatchet(text), run = parseRun(parts.first.join('\n'));
-  const v = compare(run, baseline, { whole });
-  const again = new Map(parseRun(parts.again.join('\n')).checks.map((c) => [c.key, c.status]));
+export function judgeRun(text, baseline, { whole = true, exitCode = null } = {}) {
+  const v = evaluateRatchetTranscript(text, baseline, { whole, exitCode });
   return {
-    finished: !!run.said && parts.report.length > 0,
-    total: run.total, failed: run.failed, sections: run.sections.length,
-    known: v.known.length, mended: v.mended, gone: v.gone,
-    fresh: v.fresh.filter((c) => again.get(c.key) !== 'ok'),
-    byTurns: v.fresh.filter((c) => again.get(c.key) === 'ok'),
+    finished: Boolean(v.valid),
+    valid: Boolean(v.valid),
+    status: v.status,
+    exitCode: v.exitCode,
+    invalidReasons: v.invalidReasons || [],
+    total: v.counts.total,
+    failed: v.counts.failed,
+    sections: v.sectionsRan,
+    known: v.counts.known,
+    mended: v.mended,
+    gone: v.gone,
+    fresh: v.fresh,
+    byTurns: v.flaky,
+    unresolved: v.unresolved || [],
+    build: v.build || null,
+    verdict: v,
   };
 }
 
@@ -66,12 +78,19 @@ export function resultText(r) {
   const what = r.judged === false ? 'not judged' : fresh.length ? plural(fresh.length, 'new failure') : 'nothing new fails';
   lines.push(`# Main at ${r.commit.short}: ${what}`, '', `${r.commit.subject} (${r.commit.author}). Checked ${r.at} on ${r.on}${r.filter && r.filter.length ? `; only the sections named ${r.filter.map((s) => `"${s}"`).join(', ')}` : ''}.`, '');
   for (const p of r.parts) lines.push(`- **${p.name}:** ${p.words}`);
+  if (r.judged === false && Array.isArray(r.invalidReasons) && r.invalidReasons.length) {
+    lines.push('', '## Invalid', '');
+    for (const reason of r.invalidReasons) lines.push(`- ${reason}`);
+  }
   if (fresh.length) {
     lines.push('', '## New', '');
-    for (const f of fresh) lines.push(`- [${cut(f.section, 90)}] ${cut(f.what, 260)}${f.more ? ` (${cut(f.more, 160)})` : ''}`, `  ${byWords(f)}`);
+    for (const f of fresh) {
+      const fpTag = f.fingerprint ? ` [${f.fingerprint}]` : '';
+      lines.push(`- [${cut(f.section, 90)}] ${cut(f.what, 260)}${fpTag}${f.more ? ` (${cut(f.more, 160)})` : ''}`, `  ${byWords(f)}`);
+    }
   }
   if (r.mended && r.mended.length) {
-    lines.push('', `## Named in test/check-baseline.json and passing now (${r.mended.length}; \`node tools/ratchet.mjs --filter '<section>' --tighten\`)`, '');
+    lines.push('', `## Named in test/check-baseline.json and passing now (${r.mended.length}; \`node tools/ratchet.mjs --tighten\`)`, '');
     for (const e of r.mended) lines.push(`- [${cut(e.section, 90)}] ${cut(e.what, 200)}`);
   }
   return `${lines.join('\n')}\n`;
