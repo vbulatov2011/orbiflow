@@ -166,3 +166,11 @@ function chooseSphereFluidTentPlan(travelPx, lowBlur = false) {
   //>>>
   return plan;
 }
+
+/** The side of the map the first pass of the moving sphere's shutter paints into, in a frame. */
+export function shutterMapSide({ isPhone }) {
+  //<<< src/fluid-sphere-gl.js:1565
+        const tmpSide = isPhone ? 512 : 1024;
+  //>>>
+  return tmpSide;
+}

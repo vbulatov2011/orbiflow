@@ -213,6 +213,13 @@ export function shutterMoments(dev, s) {
   return plan;
 }
 
+/** The side of the map the first pass of the moving sphere's shutter paints into, in a frame. */
+export function shutterMapSide(dev) {
+  const { isPhone } = dev;
+        const tmpSide = isPhone ? 512 : 1024;
+  return tmpSide;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -346,5 +353,13 @@ export const LEVERS = Object.freeze({
       tier: [NaN, 0, 1, 2, 3],
     },
     odd: 'a lower level takes fewer moments here, where the cubemap pass of the flat charts answered the same question the other way on Fri 11 Dec (sphere-gl.js:202-209, "the same at every quality": a lower count showed as copies; the inventory, F1561). The default of lowBlur is never taken: its one caller hands it always',
+  },
+  shutterMapSide: {
+    from: 'src/fluid-sphere-gl.js:1565',
+    dev: 'dev',
+    when: 'frame',
+    reads: [],
+    edges: {},
+    odd: 'one rule written twice: BASE\'s line 817 (warmShutterMapSide) gives the warm step the same side by the same words, and makes the map this frame asks for only while the two agree (the inventory, F817)',
   },
 });

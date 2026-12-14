@@ -6,7 +6,7 @@ import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView, withClass } from './device-profile.js';
 import {
   base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters, dyeAdvection, velSyncSkip,
-  dyeFaceRes, linearLight, shutterMoments,
+  dyeFaceRes, linearLight, shutterMoments, shutterMapSide,
 } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
@@ -1567,7 +1567,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         const globe = Gs.chartId === 0;
         const rMax = globe ? globeSheetRadius(th * tentT)
           : Gs.chartId === 3 ? 1.35 : (Gs.chartId === 2 || Gs.chartId === 4 ? 2.5 : 2.0);
-        const tmpSide = isPhone ? 512 : 1024;
+        const tmpSide = shutterMapSide(dev);
         // The display program is already available on the first drag.
         // A short turn fits into it at <= 0.75 CSS px between moments,
         // with no resampling through a lower-resolution intermediate.
