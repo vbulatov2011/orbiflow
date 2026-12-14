@@ -35,3 +35,14 @@ export function sphereKnobIters({ isPhone, kd, rawK, ctx, kItersS, sg }) {
   //>>>
   return kItersS;
 }
+
+/** The advection the sphere's dye takes as a rule. The old lines ask the knob: `ctx.readKnob` is the cell's. */
+export function sphereAdvect({ stepOpts, kdAdvS, sg, ctx }) {
+  //<<< src/fluid-gl-step.js:605-608
+  const advUnforcedS = !(stepOpts && stepOpts.dyeAdvect) && (!kdAdvS || !kdAdvS.isForced);
+  const kAdvS = stepOpts && stepOpts.dyeAdvect
+    ? stepOpts.dyeAdvect
+    : ((advUnforcedS && (sg.dyeFaceRes || 512) >= 768) ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
+  //>>>
+  return kAdvS;
+}

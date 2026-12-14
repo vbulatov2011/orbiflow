@@ -595,6 +595,7 @@ const sphereStepOut = {
   parentAdvS: undefined,
 };
 const sphereKnobItersS = { kd: undefined, rawK: 0, kItersS: undefined, PRESSURE_ITERS: 0, simFaceRes: 0 };
+const sphereAdvectS = { stepOpts: null, kdAdvS: undefined, dyeFaceRes: 0, dyeAdvectKnob: undefined };
 
 function stepSphereFrame(ctx, dt, stepOpts, state) {
   const sg = ctx.ensureSphereGL();
@@ -620,10 +621,11 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
     }
   }
   const kdAdvS = knobDefs()['fluid.dyeAdvect'];
-  const advUnforcedS = !(stepOpts && stepOpts.dyeAdvect) && (!kdAdvS || !kdAdvS.isForced);
-  const kAdvS = stepOpts && stepOpts.dyeAdvect
-    ? stepOpts.dyeAdvect
-    : ((advUnforcedS && (sg.dyeFaceRes || 512) >= 768) ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
+  sphereAdvectS.stepOpts = stepOpts;
+  sphereAdvectS.kdAdvS = kdAdvS;
+  sphereAdvectS.dyeFaceRes = sg.dyeFaceRes;
+  sphereAdvectS.dyeAdvectKnob = ctx.readKnob('fluid.dyeAdvect');
+  const kAdvS = plan.sphereAdvect(null, sphereAdvectS);
   const useFuseS = !!flag('fluid.fusePasses');
   const hadSplats = splatQueue.length > 0;
   const sphereZoomGL = ctx.sphereZoomGL;

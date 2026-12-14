@@ -16,7 +16,16 @@ export const CHANGES_NOTHING = {
   'sphereStep: 10 -> 9 #1': 'the 10 of 620 is under Math.min(…, 4): 9, 10 and 11 all give 4',
   'sphereStep: 10 -> 11 #2': 'the 10 of 621 is under Math.min(…, 6): 9, 10 and 11 all give 6',
   'sphereStep: 10 -> 9 #2': 'the 10 of 621 is under Math.min(…, 6): 9, 10 and 11 all give 6',
+  // sphereAdvect: the face of a sphere that says none.
+  'sphereAdvect: 512 -> 511 #1': 'the 512 stands where the sphere says no dye face, and 511, 512 and 513 are all under 768',
+  'sphereAdvect: 512 -> 513 #1': 'the 512 stands where the sphere says no dye face, and 511, 512 and 513 are all under 768',
+  'sphereAdvect: || -> ?? #2': 'the two part only where the face is 0 or NaN (a falsy number that is not null): 0 and NaN are under 768, as 512 is, so both give the knob',
 };
+
+// The engine's knobs as the old lines ask them (`ctx.readKnob(name)`): the cell's answer, under the name the plan has
+// for it in s.
+const KNOB_NAMES = { 'fluid.pressureIters': 'pressureItersKnob', 'fluid.dyeAdvect': 'dyeAdvectKnob', 'fluid.stepRate': 'stepRateKnob' };
+const readKnobOf = (s) => (name) => (name in KNOB_NAMES ? s[KNOB_NAMES[name]] : undefined);
 
 proveLevers(test, {
   plan,
@@ -28,5 +37,6 @@ proveLevers(test, {
     sphereStep: (dev, s) => ({ ...freeOf(dev, s), ctx: s }),
     // ... and the sphere's (`sg.simFaceRes`) likewise.
     sphereKnobIters: (dev, s) => ({ ...freeOf(dev, s), ctx: s, sg: s }),
+    sphereAdvect: (dev, s) => ({ ...freeOf(dev, s), ctx: { ...s, readKnob: readKnobOf(s) }, sg: s }),
   },
 });

@@ -58,6 +58,19 @@ export function sphereKnobIters(dev, s) {
   return kItersS;
 }
 
+/**
+ * The advection the sphere's dye takes as a rule: the call's where it names one; the cheaper one where a face of the
+ * dye grid is 768 or more and neither the call nor a forced knob says otherwise; else the knob's.
+ */
+export function sphereAdvect(dev, s) {
+  const { stepOpts, kdAdvS, dyeAdvectKnob } = s, sg = s;
+  const advUnforcedS = !(stepOpts && stepOpts.dyeAdvect) && (!kdAdvS || !kdAdvS.isForced);
+  const kAdvS = stepOpts && stepOpts.dyeAdvect
+    ? stepOpts.dyeAdvect
+    : ((advUnforcedS && (sg.dyeFaceRes || 512) >= 768) ? 'semilag' : dyeAdvectKnob);
+  return kAdvS;
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -90,5 +103,18 @@ export const LEVERS = Object.freeze({
       simFaceRes: [159, 160, 161],
     },
     odd: 'the reader: a way round one knob that two geometries share with different defaults, by asking the knob table every step; the comment says the sphere keeps "its native 12", which is the sphere engine\'s count and not a number of these lines',
+  },
+  sphereAdvect: {
+    from: 'src/fluid-gl-step.js:605-608',
+    dev: 'none',
+    when: 'frame',
+    reads: ['stepOpts', 'stepOpts.dyeAdvect', 'kdAdvS', 'kdAdvS.isForced', 'dyeFaceRes', 'dyeAdvectKnob'],
+    edges: {
+      stepOpts: [null, {}, { dyeAdvect: 'semilag' }, { dyeAdvect: 'maccormack' }],
+      kdAdvS: [undefined, { isForced: false }, { isForced: true }],
+      dyeFaceRes: [undefined, 0, 767, 768, 769],
+      dyeAdvectKnob: ['maccormack', 'semilag', undefined],
+    },
+    odd: 'the 512 that stands for a face the sphere does not say (608) is under 768, as 511 and 513 are, and so is a face of 0: a sphere with no dye size is never the cheaper advection by its size, so neither the 512 nor `||` against `??` decides anything. The reader: by the grid\'s size, which the device class chose upstream; a device decision at one remove',
   },
 });
