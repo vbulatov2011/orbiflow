@@ -366,7 +366,7 @@ test('the engine is wired for the hand: a flat piece, a hyperbolic one and a sph
     assert.ok(kept && spull.u.uRes === grid && kept.u.uRes === Math.min(grid, 96), `the sphere's hand on the flow's grid: the pull at ${spull.u.uRes}, the picture kept at ${kept && kept.u.uRes}, the flow's ${grid}`);
     const madeOf = (e, sampler) => { const tex = e.tex.get(rec.gl.TEXTURE0 + e.u[sampler]); return tex && tex.made; };
     const flowMade = madeOf(spull, 'uVelocity');
-    const pasts = sd.tc.hold.list.slice(0, 3).flatMap((g, i) => (g.parts > 0 && spull.u['uMixW' + i][1] > 0 ? [`uPastA${i}`, `uPastB${i}`] : []));
+    const pasts = sd.tc.hold.list.slice(0, 3).flatMap((g, i) => (g.parts > 0 && (spull.u['uMixW' + i] || [])[1] > 0 ? [`uPastA${i}`, `uPastB${i}`] : []));
     assert.ok(flowMade && flowMade.w === grid && pasts.length >= 2, `the pull reads the flow (${flowMade && flowMade.w} a side) and pictures kept (${pasts.join(', ')})`);
     for (const nm of pasts) {
       const pic = madeOf(spull, nm), say = (x) => (x ? [x.w, x.internal, x.format, x.type].join(' ') : 'none');
