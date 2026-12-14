@@ -1,12 +1,12 @@
 // The colour a stroke takes from the picture where it begins (his note of Mon 7 Dec 2026, 22:11).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { PICK, SHADE, SPARK, luma, squareColor, shownAs, inkFor, isDim, sparkShare, sparkTint, squareAt, canPick, pickBegin, pickRead, pickDrop } from '../src/paint-pick.js';
-
-const here = path.dirname(fileURLToPath(import.meta.url));
+import { FLUID_SHADERS } from '../src/fluid-shaders-display.js';
+import { SPHERE_FLUID_SHADERS } from '../src/fluid-sphere-shaders.js';
+import { createFluidLoop } from '../src/fluid-loop.js';
+import { makeModel, parseSignature } from '../src/model.js';
+import { resetFlags } from '../src/flags.js';
 const near = (a, b, eps, what) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= eps), `${what}: ${a.map((v) => v.toFixed(3))} against ${b.map((v) => v.toFixed(3))}`);
 /** A square of n by n pixels of one colour (parts 0 to 1, cover 0 to 1), as the drawing keeps it: colour times cover. */
 const square = (n, rgb, a = 1) => { const out = new Uint8Array(4 * n * n); for (let i = 0; i < n * n; i++) { for (let k = 0; k < 3; k++) out[4 * i + k] = Math.round(255 * rgb[k] * a); out[4 * i + 3] = Math.round(255 * a); } return out; };
@@ -71,12 +71,20 @@ test('on a light ground the ink is brighter than what shows (the jewel\'s curve 
 });
 
 test('the shading that is undone is the one the picture is drawn with', () => {
-  // (the numbers of SHADE are the display shaders' own: read from their source, so that a change there fails here)
-  for (const f of ['fluid-shaders-display.js', 'fluid-sphere-shaders.js']) {
-    const src = fs.readFileSync(path.join(here, '..', 'src', f), 'utf8');
-    assert.ok(src.includes('vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum)'), `${f}: the lift of a bright ink on a dark ground`);
-    assert.ok(src.includes('vec3 jewel = pow(inkCol, vec3(1.18)) * '), `${f}: the jewel's power on a light ground`);
-    assert.ok(/vec3 jewel = pow\(inkCol, vec3\(1\.18\)\) \* \(?0\.90/.test(src), `${f}: the jewel's 0.9`);
+  // (the numbers of SHADE are the display shaders' own: read from the shaders the picture is drawn with, the flat and
+  // hyperbolic ones and the sphere's, so that a change there fails here)
+  const LIFT = /vec3\s+litInk\s*=\s*inkCol\s*\*\s*\(\s*1\.0\s*\+\s*([\d.]+)\s*\*\s*smoothstep\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*lum\s*\)/;
+  const JEWEL = /vec3\s+jewel\s*=\s*pow\(\s*inkCol\s*,\s*vec3\(\s*([\d.]+)\s*\)\s*\)\s*\*\s*\(?\s*([\d.]+)/;
+  const families = { 'the flat and hyperbolic displays': FLUID_SHADERS, 'the sphere\'s display': SPHERE_FLUID_SHADERS };
+  for (const [f, table] of Object.entries(families)) {
+    const shading = Object.entries(table).filter(([, src]) => typeof src === 'string' && /\blitInk\b|\bjewel\b/.test(src));
+    assert.ok(shading.length >= 1, `${f}: shaders that shade the ink`);
+    for (const [name, src] of shading) {
+      const lift = LIFT.exec(src), jewel = JEWEL.exec(src);
+      assert.ok(lift && +lift[1] === SHADE.lift && +lift[2] === SHADE.from && +lift[3] === SHADE.to, `${f}, ${name}: the lift of a bright ink on a dark ground (${lift && lift.slice(1)})`);
+      assert.ok(jewel && +jewel[1] === SHADE.power, `${f}, ${name}: the jewel's power on a light ground (${jewel && jewel[1]})`);
+      assert.ok(jewel && +jewel[2] === SHADE.jewel, `${f}, ${name}: the jewel's 0.9 (${jewel && jewel[2]})`);
+    }
   }
   assert.deepEqual({ ...SHADE }, { lift: 0.18, from: 0.15, to: 0.75, power: 1.18, jewel: 0.9 });
   assert.ok(Object.isFrozen(SHADE) && Object.isFrozen(PICK));
@@ -145,11 +153,89 @@ test('a stroke of an ink taken from the picture throws sparks as bright as that 
   assert.ok(Object.isFrozen(SPARK));
 });
 
+/**
+ * The Jets' loop on a page that draws nothing, on a dark or a light ground, with a card that can read its picture back
+ * (every pixel `fill`) or one that cannot. `stroke(pid)` lays one stroke of the hand, a press and a move, and gives the
+ * loop's frames time to bring the colour in; `painted()` is what the loop says of it.
+ */
+function sparkLoop({ dark, pickable, fill = [90, 60, 40, 255] }) {
+  let id = 1, pack = null;
+  const names = new Map(), known = {
+    PIXEL_PACK_BUFFER: 0x88eb, PIXEL_PACK_BUFFER_BINDING: 0x88ed, READ_FRAMEBUFFER: 0x8ca8, READ_FRAMEBUFFER_BINDING: 0x8caa,
+    ALREADY_SIGNALED: 0x911a, CONDITION_SATISFIED: 0x911c, drawingBufferWidth: 800, drawingBufferHeight: 600,
+    getExtension: () => ({}), getError: () => 0, isContextLost: () => false,
+    getParameter: (name) => (name === known.PIXEL_PACK_BUFFER_BINDING ? pack : name === known.READ_FRAMEBUFFER_BINDING ? null : 16384),
+    getShaderParameter: () => true, getShaderInfoLog: () => '', getProgramInfoLog: () => '', getUniformBlockIndex: () => 0,
+    shaderSource: (sh, src) => { sh.uniforms = [...src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[[^\]]+\])?\s*;/g)].map((x) => x[1]); },
+    attachShader: (p, sh) => { p.uniforms = [...new Set([...(p.uniforms || []), ...(sh.uniforms || [])])]; },
+    getProgramParameter: (p, what) => (what === gl.ACTIVE_UNIFORMS ? (p.uniforms || []).length : true),
+    getActiveUniform: (p, i) => ({ name: p.uniforms[i] }), getUniformLocation: (p, name) => ({ name }),
+    checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
+    // (the read back: into the buffer bound for packing, answered at once)
+    createBuffer: () => ({ id: id++, data: null }),
+    bindBuffer: (target, b) => { if (target === known.PIXEL_PACK_BUFFER) pack = b; },
+    readPixels: (x, y, w, h, fmt, type, dst) => { if (pack && typeof dst === 'number') { const d = new Uint8Array(4 * w * h); for (let i = 0; i < w * h; i++) d.set(fill, 4 * i); pack.data = d; } },
+    fenceSync: pickable ? () => ({ id: id++ }) : undefined,
+    clientWaitSync: pickable ? () => known.ALREADY_SIGNALED : undefined,
+    getBufferSubData: pickable ? (target, off, out) => { if (pack && pack.data) out.set(pack.data); } : undefined,
+  };
+  const gl = new Proxy(known, {
+    get(t, k) {
+      if (k in t || typeof k !== 'string') return t[k];
+      if (/^[A-Z][A-Z0-9_]*$/.test(k)) { if (!names.has(k)) names.set(k, 0x4000 + names.size); return names.get(k); }
+      return k.startsWith('create') ? () => ({ id: id++ }) : () => {};
+    },
+  });
+  const canvas = () => ({ style: {}, width: 0, height: 0, setAttribute() {}, getAttribute() {}, addEventListener() {}, getContext: (kind) => (kind === 'webgl2' ? gl : null) });
+  const before = globalThis.document;
+  globalThis.document = { createElement: () => canvas() };
+  const m = makeModel(parseSignature('*632'));
+  const loop = createFluidLoop({
+    canvas: { parentElement: { insertBefore() {} }, setAttribute() {} }, getModel: () => m, getPrintKind: () => 'jets', getChartKind: () => 'disc',
+    getUhpAngle: () => 0, isDark: () => dark, isShown2: () => true, isDecomposing: () => false, request: () => {},
+    getDisc: () => ({ rect: () => ({ width: 800, height: 600 }), stop: () => {}, paintView: () => ({ W: 800, H: 600, targetPx: 20, originScale: 200, scaleE: 240 }), toPoint: () => null }),
+  });
+  loop.applyOnLoad();
+  loop.setMode('draw');
+  const from = { z: [0, 0], p: [0, 0, 1] }, to = { z: [0.3, 0.1], p: [0.3, 0.1, 1] };
+  const stroke = (pid) => {
+    loop.onPaintStart(from, pid, [400, 300], 1000);
+    loop.onPaintMove(from, to, pid, [430, 310], 1016);
+    for (let i = 0; i < 4; i++) loop.stepAndRender(1 / 60);
+    loop.onPaintEnd(pid, false, to);
+    return loop.painted();
+  };
+  return { loop, stroke, restore() { if (before === undefined) delete globalThis.document; else globalThis.document = before; } };
+}
+
 test('the sparks of a stroke that took no colour are as they were: the page keeps its own rule for those', () => {
-  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'fluid-loop.js'), 'utf8');
-  assert.ok(src.includes('const tint = entry && entry.ink ? sparkTint(entry.ink, !onLight) : onLight'), 'only a stroke with an ink of its own asks here');
-  assert.ok(src.includes('[rgb[0] + (1 - rgb[0]) * w, rgb[1] + (1 - rgb[1]) * w, rgb[2] + (1 - rgb[2]) * w]') && src.includes('const w = 0.72;'), 'a wheel stroke\'s sparks: its ink 0.72 of the way to white, the rule sparkTint ends in');
-  assert.ok(src.includes('[rgb[0] * 0.75, rgb[1] * 0.75, rgb[2] * 0.75]'), 'and by day three quarters of it');
+  const near = (a, b, what) => assert.ok(a && b && a.length === 3 && a.every((v, i) => Math.abs(v - b[i]) < 1e-9), `${what}: ${a} against ${b}`);
+  resetFlags();
+  for (const dark of [true, false]) {
+    const ground = dark ? 'on a dark ground' : 'by day';
+    // a stroke that took no colour (the card cannot be asked): the wheel's ink, its sparks by the page's own rule
+    const wheel = sparkLoop({ dark, pickable: false });
+    try {
+      const got = wheel.stroke(2);
+      assert.ok(got.took === 0 && got.ink === null && got.last && got.spark, `${ground}: a stroke of the wheel's ink, with sparks`);
+      const rgb = got.last, w = 0.72;
+      near(got.spark, dark ? rgb.map((v) => v + (1 - v) * w) : rgb.map((v) => v * 0.75), `${ground}: a wheel stroke's sparks, ${dark ? 'its ink 0.72 of the way to white, the rule sparkTint ends in' : 'three quarters of it'}`);
+    } finally {
+      wheel.restore();
+    }
+    // only a stroke with an ink of its own asks paint-pick.js (a brown: not dim, and far from bright, where sparkTint's
+    // rule and the wheel's part)
+    const picked = sparkLoop({ dark, pickable: true });
+    try {
+      const got = picked.stroke(2);
+      assert.ok(got.took === 1 && got.ink, `${ground}: the stroke took its colour from the picture (${JSON.stringify(got)})`);
+      near(got.spark, sparkTint(got.ink, dark), `${ground}: its sparks are sparkTint's of its ink`);
+      if (dark) assert.ok(got.spark.some((v, i) => Math.abs(v - (got.ink[i] + (1 - got.ink[i]) * 0.72)) > 1e-3), 'which is not the wheel\'s rule for this ink');
+    } finally {
+      picked.restore();
+    }
+  }
+  resetFlags();
 });
 
 function mockGl({ w = 800, h = 600, fill = [26, 77, 242, 255], texFill = [200, 100, 50, 255], after = 2, fb = null, pb = null, lacks = null } = {}) {
