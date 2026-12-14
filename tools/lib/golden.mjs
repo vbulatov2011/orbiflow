@@ -294,8 +294,9 @@ export function planDiff(before, after) {
     lists(`${sig}: the charts it steps through`, a.charts, b.charts);
     lists(`${sig}: the prints its list shows`, a.offers, b.offers);
     if ((a.sliders || 0) !== (b.sliders || 0)) out.push(`${sig}: a cut of it gives ${a.sliders || 0} slider${a.sliders === 1 ? '' : 's'}, then ${b.sliders || 0}`);
+    // (a plan made by the tool before it asked has no `said`: its cut's words are not compared)
     const sa = seq(a.said).join('; '), sb = seq(b.said).join('; ');
-    if (sa !== sb) out.push(`${sig}: of its cut the page said ${sa ? `"${sa}"` : 'nothing'}, then ${sb ? `"${sb}"` : 'nothing'}`);
+    if (Array.isArray(a.said) && Array.isArray(b.said) && sa !== sb) out.push(`${sig}: of its cut the page said ${sa ? `"${sa}"` : 'nothing'}, then ${sb ? `"${sb}"` : 'nothing'}`);
   }
   return out;
 }

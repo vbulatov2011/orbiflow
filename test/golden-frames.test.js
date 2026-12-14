@@ -455,6 +455,8 @@ test('the plans of two pages: what one offers and the other does not is named, a
   assert.deepEqual(planDiff(PLAN, at((s) => ({ ...s, offers: s.offers.filter((p) => p !== 'clocks') }))), ['3333: the prints its list shows: clocks before only']);
   assert.deepEqual(planDiff(at((s) => ({ ...s, said: [] })), at((s) => ({ ...s, sliders: 0, said: ['no cut: the scissors are broken'] }))),
     ['3333: a cut of it gives 2 sliders, then 0', '3333: of its cut the page said nothing, then "no cut: the scissors are broken"']);
+  // (a plan the tool made before it asked what a cut said has no words of it: they are not compared with a newer plan's)
+  assert.deepEqual(planDiff(PLAN, at((s) => ({ ...s, said: ['no cut: the scissors are broken'] }))), []);
   assert.deepEqual(planDiff(PLAN, { ...copy(PLAN), surfaces: PLAN.surfaces.slice(1) }), ['3333: asked of the page before only']);
   // the cells of both plans: the first plan's, then what the other adds; the print the page after lacks is played
   const both = cellsOfPlans('sample', PLAN, less);
