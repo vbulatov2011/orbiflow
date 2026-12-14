@@ -1299,8 +1299,6 @@ test('Goal 1 & 3: FBO pooling reuses across domain switches, defers 222 simPool 
 
 test('fluid-sphere shaders, zoom composite, and fluid-sphere-gl support projdisc (3) and lambert (4)', async () => {
   const { SPHERE_ZOOM_SHADERS } = await import('../src/fluid-sphere-zoom-gl.js');
-  const { readFileSync } = await import('node:fs');
-  const glSrc = readFileSync(new URL('../src/fluid-sphere-gl.js', import.meta.url), 'utf8');
   const disp = stripComments(SPHERE_FLUID_SHADERS.DISPLAY_FS);
   const tent2 = stripComments(TENT_PASS2_FS);
   const zoomComp = stripComments(SPHERE_ZOOM_SHADERS.SPHERE_ZOOM_COMPOSITE_FS);
@@ -1316,7 +1314,52 @@ test('fluid-sphere shaders, zoom composite, and fluid-sphere-gl support projdisc
     assert.ok(src.includes('globeShade = 1.0;'), `${name} keeps flat unlit shading for projdisc/lambert`);
   }
 
-  assert.ok(glSrc.includes('(Gs.chartId === 0 || Gs.chartId === 3 || Gs.chartId === 4) && !outFbo'), 'fluid-sphere-gl clears FBO for disc charts 0, 3, 4');
-  assert.ok(glSrc.includes('Gs.chartId === 0 || Gs.chartId === 1 || Gs.chartId === 3 || Gs.chartId === 4'), 'canTentChart includes projdisc (3) and lambert (4)');
-  assert.ok(glSrc.replace(/\s+/g, ' ').includes('globe ? globeSheetRadius(th * tentT) : Gs.chartId === 3 ? 1.35 : (Gs.chartId === 2 || Gs.chartId === 4 ? 2.5 : 2.0)'), 'only the globe narrows its sheet to the turn');
+  // The engine, on the stand-in, with what it clears and the numbers it hands its shaders kept (the stand-in answers as before)
+  const { gl } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
+  let bound = null;
+  const clears = [], numbers = [];
+  const bindFramebuffer = gl.bindFramebuffer;
+  gl.bindFramebuffer = (t, fbo) => { bound = fbo; return bindFramebuffer(t, fbo); };
+  gl.clear = (bits) => { clears.push({ bits, fbo: bound }); };
+  gl.uniform1f = (loc, v) => { if (loc) numbers.push({ name: loc.name, v }); };
+  const solver = createSphereFluidGL(gl, { isPhone: false, gpuClass: 'desktop_high' });
+  const d532 = buildFluidDomain(makeModel(parseSignature('*532')));
+  solver.setDomain(d532, { preserve: false });
+  solver.step({ dt: 1 / 60, splats: starterSplats(d532), tier: 0 });
+  solver.warmStep(20);
+  const turn = (a) => { const c = Math.cos(a), s = Math.sin(a); return [c, 0, s, 0, 1, 0, -s, 0, c]; };
+  const Vid = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const frame = (chart, more = {}) => ({ wPx: 800, hPx: 600, W: 800, H: 600, cx: 400, cy: 300, Rpx: 260, chart, picToDom: { view: Vid, peircePan: [0, 0] }, tier: 0, ...more });
+  const CHARTS = { globe: 0, stereo: 1, peirce: 2, projdisc: 3, lambert: 4 };
+  // fluid-sphere-gl clears the screen for the disc charts 0, 3, 4 (the globe, the projective disc, Lambert's), and
+  // neither for the others nor for a frame it is asked to draw into a target of its own
+  for (const [chart, id] of Object.entries(CHARTS)) {
+    clears.length = 0;
+    assert.equal(solver.render(frame(chart)), true, `${chart}: drawn`);
+    const onScreen = clears.filter((c) => c.fbo === null && c.bits === gl.COLOR_BUFFER_BIT).length;
+    assert.equal(onScreen, id === 0 || id === 3 || id === 4 ? 1 : 0, `${chart}: ${onScreen} clears of the screen`);
+    clears.length = 0;
+    assert.equal(solver.render(frame(chart, { targetFbo: { fbo: { id: 'target' } } })), true, `${chart}: drawn into a target`);
+    assert.equal(clears.filter((c) => c.bits === gl.COLOR_BUFFER_BIT).length, 0, `${chart}: a target of its own is not cleared`);
+  }
+  // under a turn every chart but a panning Peirce takes the two-pass tent (canTentChart: projdisc (3) and lambert (4)
+  // too), and its sheet is the chart's own: only the globe narrows its sheet to the turn
+  const sheet = { stereo: 2.0, peirce: 2.5, projdisc: 1.35, lambert: 2.5 };
+  for (const a of [0.3, 0.6]) {
+    for (const chart of Object.keys(CHARTS)) {
+      numbers.length = 0;
+      assert.equal(solver.render(frame(chart, { picToDom: { view: turn(a), peircePan: [0, 0] }, before: { view: Vid, peircePan: [0, 0] }, nTaps: 8, open: 2.0 })), true, `${chart} turning ${a}`);
+      const st = solver.lastBlurStats();
+      assert.ok(st && st.passes === 2, `${chart} turning ${a}: the two-pass tent (${JSON.stringify(st)})`);
+      const rMax = chart === 'globe' ? globeSheetRadius(a * 1) : sheet[chart];
+      const rm = numbers.filter((x) => x.name === 'uRmax'), inv = numbers.filter((x) => x.name === 'uInvSpan');
+      assert.ok(rm.length === 1 && Math.abs(rm[0].v - rMax) < 1e-6, `${chart} turning ${a}: the sheet's radius ${rMax} (${rm.map((x) => x.v)})`);
+      assert.ok(inv.length === 1 && Math.abs(inv[0].v - 0.5 / rMax) < 1e-6, `${chart} turning ${a}: its span (${inv.map((x) => x.v)})`);
+    }
+  }
+  assert.ok(Math.abs(globeSheetRadius(0.3) - globeSheetRadius(0.6)) > 0.05, 'the globe\'s sheet follows the turn');
+  // (and a Peirce panning a quarter of a pixel or more does not)
+  assert.equal(solver.render(frame('peirce', { picToDom: { view: turn(0.3), peircePan: [0.45, 0] }, before: { view: Vid, peircePan: [0, 0] }, nTaps: 8, open: 2.0 })), true);
+  assert.equal(solver.lastBlurStats().passes, 1, 'a panning Peirce: one pass');
+  solver.destroy();
 });
