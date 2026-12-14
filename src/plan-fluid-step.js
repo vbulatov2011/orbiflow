@@ -253,6 +253,27 @@ export function sparksOn(dev, s) {
   return on;
 }
 
+/**
+ * The cusps' windows, in a step where they step: their pressure turns (the knob's count, or 6 on a phone and 10
+ * elsewhere where it gives none; cut to 4 on touch and 8 elsewhere while none is zoomed into, to 6 or 4 with two or
+ * more of them, and to 2 under the hyperbolic zoom window) and their advection (the grid's where one is zoomed into,
+ * or on a desk at full quality at rest; else the cheaper one).
+ */
+export function cuspStep(dev, s, out) {
+  const { isPhone, isTouch } = dev;
+  const { kIters, anyCuspZoomed, cuspCount, stepOpts, cuspDeferUnderHyp, dyeOnly, highMotion, tierNow, dyeAdvect } = s;
+      const baseCuspIters = Number.isFinite(kIters) ? kIters : (isPhone ? 6 : 10);
+      const cuspIters = anyCuspZoomed ? baseCuspIters : Math.min(baseCuspIters, isTouch ? 4 : 8);
+      let multiCuspIters = (cuspCount >= 2 && !anyCuspZoomed && !(stepOpts && Number.isFinite(stepOpts.pressureIters)))
+        ? Math.min(cuspIters, isTouch ? 4 : 6)
+        : cuspIters;
+      if (cuspDeferUnderHyp) multiCuspIters = Math.min(multiCuspIters, 2);
+      const cuspAdvect = dyeOnly ? 'semilag' : ((anyCuspZoomed || (!highMotion && !isTouch && tierNow === 0)) ? dyeAdvect : 'semilag');
+  out.multiCuspIters = multiCuspIters;
+  out.cuspAdvect = cuspAdvect;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -416,5 +437,23 @@ export const LEVERS = Object.freeze({
     reads: ['tierNow', 'sparksOk'],
     edges: { tierNow: [0, 1, 2, 3], sparksOk: [false, true] },
     odd: 'the reader: the same choice by the level is made again further down the step (1060-1061, where the sparks are stepped or let go on the lines that choose, so they stay in the engine), in fluid-loop.js (740, 830), and in fluid-gl.js by mobile_low (1144)',
+  },
+  cuspStep: {
+    from: 'src/fluid-gl-step.js:1065-1071',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['kIters', 'anyCuspZoomed', 'cuspCount', 'stepOpts', 'stepOpts.pressureIters', 'cuspDeferUnderHyp', 'dyeOnly', 'highMotion', 'tierNow', 'dyeAdvect'],
+    edges: {
+      kIters: [undefined, 1, 3, 5, 7, 9, 14],
+      anyCuspZoomed: [false, true],
+      cuspCount: [1, 2, 3],
+      stepOpts: [null, {}, { pressureIters: 5 }],
+      cuspDeferUnderHyp: [false, true],
+      dyeOnly: [false, true],
+      highMotion: [false, true],
+      tierNow: [0, 1, 2, 3],
+      dyeAdvect: ['maccormack', 'semilag'],
+    },
+    odd: 'the touch arm of 1068 can only lower a count under 4, never raise one past it: 1066 has cut a touch device to 4 where no cusp is zoomed into, which 1067 asks too. The reader: the fallback (isPhone ? 6 : 10) is dead once the loop has defined the knob (fluid-loop.js 320); and the windows take the raw knob, not the grid\'s capped count, so a zoomed cusp runs 14 or 10 turns on a device whose grid was cut to 4',
   },
 });

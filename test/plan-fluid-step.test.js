@@ -32,6 +32,8 @@ export const CHANGES_NOTHING = {
   'parentStep: 6 -> 7 #3': 'tabletWideUhpShut asks tablet_high and an open shutter, and there 819 has already capped the count at 6 through capIters, under the same test: a cap of 7 at 823 changes nothing',
   'parentStep: 10 -> 11 #3': 'the 10 of 831 is under Math.min(…, x) with x 4, 6 or 8: 9, 10 and 11 all give x',
   'parentStep: 10 -> 9 #3': 'the 10 of 831 is under Math.min(…, x) with x 4, 6 or 8: 9, 10 and 11 all give x',
+  // cuspStep: a cap that the line before has already made.
+  'cuspStep: 4 -> 5 #2': '1068 is reached only where no cusp is zoomed into, and there 1066 has cut a touch device to 4 at most: a cap of 5 changes nothing (a cap of 3 does)',
 };
 
 // The engine's knobs as the old lines ask them (`ctx.readKnob(name)`): the cell's answer, under the name the plan has

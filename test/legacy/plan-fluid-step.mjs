@@ -203,3 +203,17 @@ export function sparksOn({ tierNow, sparks }) {
     }
   return on;
 }
+
+/** The cusps' windows, in a step where they step: their pressure turns and their advection. */
+export function cuspStep({ kIters, isPhone, anyCuspZoomed, isTouch, cuspCount, stepOpts, cuspDeferUnderHyp, dyeOnly, highMotion, tierNow, dyeAdvect }) {
+  //<<< src/fluid-gl-step.js:1065-1071
+      const baseCuspIters = Number.isFinite(kIters) ? kIters : (isPhone ? 6 : 10);
+      const cuspIters = anyCuspZoomed ? baseCuspIters : Math.min(baseCuspIters, isTouch ? 4 : 8);
+      let multiCuspIters = (cuspCount >= 2 && !anyCuspZoomed && !(stepOpts && Number.isFinite(stepOpts.pressureIters)))
+        ? Math.min(cuspIters, isTouch ? 4 : 6)
+        : cuspIters;
+      if (cuspDeferUnderHyp) multiCuspIters = Math.min(multiCuspIters, 2);
+      const cuspAdvect = dyeOnly ? 'semilag' : ((anyCuspZoomed || (!highMotion && !isTouch && tierNow === 0)) ? dyeAdvect : 'semilag');
+  //>>>
+  return { multiCuspIters, cuspAdvect };
+}

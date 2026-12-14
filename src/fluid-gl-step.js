@@ -790,6 +790,11 @@ const parentStepOut = {
   dyeAdvect: undefined, childDyeAdvect: undefined,
 };
 const sparksOnS = { tierNow: 0, sparksOk: false };
+const cuspStepS = {
+  kIters: undefined, anyCuspZoomed: false, cuspCount: 0, stepOpts: null, cuspDeferUnderHyp: false, dyeOnly: false, highMotion: false,
+  tierNow: 0, dyeAdvect: undefined,
+};
+const cuspStepOut = { multiCuspIters: 0, cuspAdvect: undefined };
 
 function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (!ctx.ensure2DResources()) return false;
@@ -1091,13 +1096,16 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
 
     if (hasActiveCusps) {
       const anyCuspZoomed = anyCuspZoomedNow;
-      const baseCuspIters = Number.isFinite(kIters) ? kIters : (isPhone ? 6 : 10);
-      const cuspIters = anyCuspZoomed ? baseCuspIters : Math.min(baseCuspIters, isTouch ? 4 : 8);
-      let multiCuspIters = (cuspCount >= 2 && !anyCuspZoomed && !(stepOpts && Number.isFinite(stepOpts.pressureIters)))
-        ? Math.min(cuspIters, isTouch ? 4 : 6)
-        : cuspIters;
-      if (cuspDeferUnderHyp) multiCuspIters = Math.min(multiCuspIters, 2);
-      const cuspAdvect = dyeOnly ? 'semilag' : ((anyCuspZoomed || (!highMotion && !isTouch && tierNow === 0)) ? dyeAdvect : 'semilag');
+      cuspStepS.kIters = kIters;
+      cuspStepS.anyCuspZoomed = anyCuspZoomed;
+      cuspStepS.cuspCount = cuspCount;
+      cuspStepS.stepOpts = stepOpts;
+      cuspStepS.cuspDeferUnderHyp = cuspDeferUnderHyp;
+      cuspStepS.dyeOnly = dyeOnly;
+      cuspStepS.highMotion = highMotion;
+      cuspStepS.tierNow = tierNow;
+      cuspStepS.dyeAdvect = dyeAdvect;
+      const { multiCuspIters, cuspAdvect } = plan.cuspStep(ctx.dev, cuspStepS, cuspStepOut);
       cuspGL.step(effDt2D, velFbo.read, dyeFbo.read, DYE_RES, {
         useFuse,
         pressureIters: multiCuspIters,
