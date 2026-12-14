@@ -40,9 +40,9 @@ section('his note of Sat 12 Dec 2026, 21:31 ("it should show up, as another butt
     }
     await ctx.close();
   }
-  ok(bad.length === 0 && stood >= 27 && gone >= 36, 'under the Jets, the Clocks and the Scrolls one drawing with no words stands at the left of the key of the prints, next to it and as large, under the finger and inside the window; under the other prints there is none; on the laptop, the iPad and both phones, in their own windows and in Spacesheep\'s frame',
+  ok(bad.length === 0 && stood >= 36 && gone >= 45, 'under the Jets, the Clocks, the Scrolls and Draw one drawing with no words stands at the left of the key of the prints, next to it and as large, under the finger and inside the window; under the other prints there is none; on the laptop, the iPad and both phones, in their own windows and in Spacesheep\'s frame',
     bad.length ? bad.slice(0, 6).join('; ') : `(${stood} views with it, ${gone} without)`);
-  ok(cards.length === 0 && opened >= 27, 'a press on it opens the card, whole in the window, and where the window is wide over none of the bar\'s keys; a second press shuts it (on a phone, where the sheet may lie over the bar, its cross)',
+  ok(cards.length === 0 && opened >= 36, 'a press on it opens the card, whole in the window, and where the window is wide over none of the bar\'s keys; a second press shuts it (on a phone, where the sheet may lie over the bar, its cross)',
     cards.length ? cards.slice(0, 6).join('; ') : `(${opened} times; the card's corner under the Jets: ${places.join('; ')})`);
   // (the Surface has no such key, and the card goes with the pattern it is about)
   {

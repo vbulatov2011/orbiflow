@@ -45,9 +45,9 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
   await settled(D);
   await press(D, '#print-pick', 3);
   const a = await look(D);
-  ok(a.open && a.rows.length === 8 && a.line.seen && a.line.y >= a.rows[7].b - 0.5 && a.line.b <= a.menu.b + 0.5 && !a.scrolls
+  ok(a.open && a.rows.length === 9 && a.line.seen && a.line.y >= a.rows[8].b - 0.5 && a.line.b <= a.menu.b + 0.5 && !a.scrolls
       && a.key.seen && a.name === 'Time + Color' && Math.abs(a.key.y - a.pick.y) < 0.6 && a.key.r <= a.pick.x + 0.5 && a.pick.x - a.key.r < 12,
-    'on a desk (1280 by 800) a key named Time + Color stands in the bar under the Jets, at the left of the key of the list of prints and next to it; the list has its eight prints and the Viscosity line under them, and does not scroll',
+    'on a desk (1280 by 800) a key named Time + Color stands in the bar under the Jets, at the left of the key of the list of prints and next to it; the list has its nine prints and the Viscosity line under them, and does not scroll',
     `("${a.name}"; the key from ${R(a.key.x)} to ${R(a.key.r)} px, the list's own from ${R(a.pick.x)}; the last print to ${R(a.rows[7].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)})`);
   await press(D, '#print-tc', 6);
   const b = await look(D);

@@ -221,5 +221,10 @@ export const FILES = [
   'pane/dashed-mirror-and-glide-lines-on-the-sphere-are-painted-on.mjs',
   'ui/dark.mjs',
   'meters/fidelity-tracking-zoom-sharpness-bloom-and-peirce.mjs',
+  'draw/at-each-of-his-screens-draws-bar-is-under-the-hand-and.mjs',
+  'draw/at-each-of-his-screens-the-bar-is-under-the-hand-it-covers.mjs',
+  'draw/draw-many-strokes-are-laid-from-tiles-the-picture-is-the.mjs',
+  'draw/a-moving-picture-of-the-drawing-is-laid-by-the-graphics-chip.mjs',
+  'meters/a-view-that-is-set-while-nothing-moves-is-no-travel-to-the.mjs',
 ];
 for (const f of FILES) await import(new URL(f, import.meta.url).href);

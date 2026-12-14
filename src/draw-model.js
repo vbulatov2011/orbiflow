@@ -1,0 +1,358 @@
+// draw-model.js — what he has drawn on a surface: the strokes and the moving things, and how they are folded into the
+// surface's own piece.
+//
+// His words (Sat 12 Dec 2026, 19:51): "I want another layer in the patterns view called Draw … It should be like a
+// drawing app. I should be able to select a color and a couple of drawing tools, and just draw on the [Orbiflow]
+// directly." And typed that night: "in addition to drawing, implement an animation functionality … spinning wheels,
+// or also maybe cannons which shoot balls in some directions."
+//
+// A drawing is a list of things in the order they were made, each kept where it was drawn, in the frame of the
+// surface's own piece and NOT folded into it:
+//   a stroke   { type: 'stroke', ink, w (its width, a length of the surface), a (how opaque), raw: [x, y, z, …],
+//                beads (0, or how many beads run along it), speed (runs a period), r (a bead's size, 0: by the width) }
+//   a wheel    { type: 'wheel', ink, w, a, at, aim, r, n (spokes), speed (turns a period), phase }
+//   a cannon   { type: 'cannon', ink, w, a, at, aim, r (a ball's size), n (balls a period), speed (a ball's way in a
+//                period), life (periods a ball lasts), phase }
+//   a pulse    { type: 'pulse', ink, w, a, at, aim, n (rings a period), speed (a ring's growth in a period), life }
+// So a drawing knows nothing of the surface's symmetries, and stays what it is when a slider gives the surface another
+// shape or "Time + Color" another assignment: it is the same line in the plane, wrapped onto the surface anew.
+//
+// To be shown, a thing is FOLDED for the piece as it is now (foldItem): a stroke is cut where it crosses a wall, and
+// each part is kept as points of the piece with the symmetry h that carries it back to where it was drawn (hv: that
+// symmetry's value under "Time + Color"); a moving thing is stood in the piece with the symmetry of the copy it was
+// stood in. Every copy of the piece then shows every part, so the picture has the surface's symmetry whatever was
+// drawn, and wherever; and the copy he drew in shows the thing in the colour he chose and at the time he sees.
+//
+// An ink is 'c0' … 'c7', a colour of the assignment, which a copy of another value shows as the colour the
+// assignment carries it to; or '#rrggbb', which every copy shows alike.
+// Pure: no DOM, no WebGL.
+
+import { apply3 } from './tc-group.js';
+import { fixPoint, fixDir, someDir, dist, step, turned, toward, foldLine, runLength, distToStretch } from './draw-geom.js';
+import { roomAt } from './clocks.js';
+import { closedOf } from './draw-motion.js';
+
+export const DRAW_VERSION = 1;
+export const DRAW_UNDO_MOST = 200;
+export const DRAW_TYPES = Object.freeze(['stroke', 'wheel', 'cannon', 'pulse']);
+
+let serial = 0;
+const nextId = () => 'd' + (++serial).toString(36) + Math.floor(Math.random() * 1296).toString(36);
+
+/** An empty drawing: { items, rev (counts every change), past, future (for undo and redo) }. */
+export function createDrawing() {
+  return { items: [], rev: 0, past: [], future: [] };
+}
+
+function commit(dr, items) {
+  dr.past.push(dr.items);
+  if (dr.past.length > DRAW_UNDO_MOST) dr.past.shift();
+  dr.future = [];
+  dr.items = items;
+  dr.rev++;
+}
+/** One step back, or forward again: true if something changed. */
+export function undo(dr) { if (!dr.past.length) return false; dr.future.push(dr.items); dr.items = dr.past.pop(); dr.rev++; return true; }
+export function redo(dr) { if (!dr.future.length) return false; dr.past.push(dr.items); dr.items = dr.future.pop(); dr.rev++; return true; }
+export const canUndo = (dr) => dr.past.length > 0;
+export const canRedo = (dr) => dr.future.length > 0;
+/** Everything away (one step of undo brings it back). */
+export function clearDrawing(dr) { if (!dr.items.length) return false; commit(dr, []); return true; }
+
+/**
+ * A line of points thinned: the points a stroke keeps, such that no point left out stood farther than `tol` from
+ * the stroke that is kept (the way Ramer, Douglas and Peucker thin a line). pts: [x, y, z, …].
+ */
+export function thinLine(kind, pts, tol) {
+  const n = Math.floor(pts.length / 3);
+  if (n <= 2 || !(tol > 0)) return Array.from(pts);
+  const at = (i) => [pts[3 * i], pts[3 * i + 1], pts[3 * i + 2]];
+  const keep = new Uint8Array(n);
+  keep[0] = keep[n - 1] = 1;
+  const stack = [[0, n - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    if (b - a < 2) continue;
+    const A = at(a), B = at(b);
+    let far = 0, fi = -1;
+    for (let i = a + 1; i < b; i++) { const d = distToStretch(kind, at(i), A, B); if (d > far) { far = d; fi = i; } }
+    if (far > tol && fi > 0) { keep[fi] = 1; stack.push([a, fi], [fi, b]); }
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) if (keep[i]) out.push(pts[3 * i], pts[3 * i + 1], pts[3 * i + 2]);
+  return out;
+}
+
+const cleanInk = (ink) => (typeof ink === 'string' && (/^c[0-7]$/.test(ink) || /^#[0-9a-f]{6}$/i.test(ink)) ? ink.toLowerCase() : 'c0');
+const num = (x, d, lo, hi) => { const v = Number(x); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+const strokeOf = (o, raw) => ({
+  id: nextId(), type: 'stroke', ink: cleanInk(o.ink), w: num(o.w, 0.02, 1e-5, 10), a: num(o.a, 1, 0.02, 1),
+  beads: Math.round(num(o.beads, 0, 0, 12)), speed: num(o.speed, 1, -16, 16), r: num(o.r, 0, 0, 10), raw,
+});
+function elementOf(type, o, at, aim) {
+  const base = { id: nextId(), type, ink: cleanInk(o.ink), w: num(o.w, 0.02, 1e-5, 10), a: num(o.a, 1, 0.02, 1), at, aim, phase: num(o.phase, 0, -64, 64) };
+  if (type === 'wheel') return { ...base, r: num(o.r, 0.2, 1e-4, 20), n: Math.round(num(o.n, 6, 1, 24)), speed: num(o.speed, 1, -32, 32) };
+  if (type === 'cannon') return { ...base, r: num(o.r, 0.04, 1e-4, 5), n: Math.round(num(o.n, 2, 1, 12)), speed: num(o.speed, 2, 1e-3, 200), life: num(o.life, 1, 0.02, 48) };
+  return { ...base, n: Math.round(num(o.n, 1, 1, 12)), speed: num(o.speed, 1, 1e-3, 50), life: num(o.life, 1, 0.05, 8) };
+}
+
+/**
+ * A stroke through the points `pts` ([x, y, z, …], anywhere on a surface of this kind, in the piece's frame). One
+ * point is a dot. style: { ink, w, a, beads, speed, r }. Gives the stroke, or null where there is nothing to keep.
+ */
+export function makeStroke(kind, pts, style = {}) {
+  if (!pts || pts.length < 3) return null;
+  const raw = [];
+  for (let i = 0; i + 2 < pts.length; i += 3) {
+    if (!Number.isFinite(pts[i]) || !Number.isFinite(pts[i + 1]) || !Number.isFinite(pts[i + 2])) continue;
+    const p = fixPoint(kind, [pts[i], pts[i + 1], pts[i + 2]]);
+    raw.push(p[0], p[1], p[2]);
+  }
+  return raw.length >= 3 ? strokeOf(style, raw) : null;
+}
+
+/**
+ * A moving thing stood at the point P of the surface (the piece's frame) with the heading D there (null: some
+ * heading). `type`: 'wheel', 'cannon' or 'pulse'; `opts`: what the thing is made with.
+ */
+export function makeElement(kind, type, P, D, opts = {}) {
+  if (type !== 'wheel' && type !== 'cannon' && type !== 'pulse') return null;
+  if (!P || !P.every(Number.isFinite)) return null;
+  const at = fixPoint(kind, P), aim = (D && fixDir(kind, at, D)) || someDir(kind, at);
+  return elementOf(type, opts, at, aim);
+}
+
+/** The thing added to the drawing (one step of undo takes it away). */
+export function addItem(dr, item) { if (!item) return null; commit(dr, dr.items.concat([item])); return item; }
+
+/** The thing of this id put in another's place (a change of its speed, what Solve found): one step of undo. */
+export function replaceItem(dr, id, next) {
+  const i = dr.items.findIndex((x) => x.id === id);
+  if (i < 0 || !next) return false;
+  const items = dr.items.slice();
+  items[i] = { ...next, id };
+  commit(dr, items);
+  return true;
+}
+/** Several changes as one step of undo: `changes` is [[id, next], …]. */
+export function replaceItems(dr, changes) {
+  const items = dr.items.slice();
+  let any = false;
+  for (const [id, next] of changes) { const i = items.findIndex((x) => x.id === id); if (i >= 0 && next) { items[i] = { ...next, id }; any = true; } }
+  if (any) commit(dr, items);
+  return any;
+}
+export function removeItems(dr, ids) {
+  const gone = new Set(ids), items = dr.items.filter((x) => !gone.has(x.id));
+  if (items.length === dr.items.length) return 0;
+  const n = dr.items.length - items.length;
+  commit(dr, items);
+  return n;
+}
+
+// ---- folded for the piece as it is -------------------------------------------------------------------------------
+const folds = new WeakMap();             // a thing → { set, folded }: a thing is never changed, only replaced
+/**
+ * The thing as the piece `set` has it: a stroke with its `parts` ([{ h, hv, pts }], draw-geom.js, foldLine); a
+ * moving thing with `q` and `dir` (its place and heading in the piece), `h` and `hv` (the symmetry of the copy it
+ * was stood in, and its value), and for a cannon `closed` (null, or what its way closes on: draw-motion.js,
+ * closedOf). Kept for as long as the piece is the same one. `locate`: tc-kernel.js, tcLocate on the set's tc.
+ */
+export function foldItem(it, set, locate) {
+  const had = folds.get(it);
+  if (had && had.set === set) return had.folded;
+  const kind = set.kind;
+  let folded;
+  if (it.type === 'stroke') folded = { ...it, parts: foldLine(set, locate, it.raw) };
+  else {
+    const loc = locate(it.at), q = fixPoint(kind, apply3(loc.f, it.at));
+    folded = { ...it, q, dir: fixDir(kind, q, apply3(loc.f, it.aim)) || someDir(kind, q), h: Array.from(loc.g), hv: loc.vi };
+    if (it.type === 'cannon') folded.closed = closedOf(set, locate, folded);
+  }
+  folded.of = it;
+  folds.set(it, { set, folded });
+  return folded;
+}
+/** Every thing of the drawing, folded for the piece `set`, in the order they were made. */
+export function foldedItems(dr, set, locate) {
+  const had = dr.folded;
+  if (had && had.set === set && had.rev === dr.rev) return had.items;
+  const items = dr.items.map((it) => foldItem(it, set, locate));
+  dr.folded = { set, rev: dr.rev, items };
+  return items;
+}
+/**
+ * A folded moving thing as the drawing keeps it: where it stands, unfolded. For what Solve has moved (a cannon's
+ * q, dir, h, life and speed): the thing to put in the old one's place.
+ */
+export function unfolded(kind, f) {
+  const { q, dir, h, hv, closed, of, parts, ...rest } = f;
+  void hv; void closed; void of; void parts;
+  const at = fixPoint(kind, apply3(h, q));
+  return { ...rest, at, aim: fixDir(kind, at, apply3(h, dir)) || someDir(kind, at) };
+}
+
+/** How far a folded thing reaches from its own place (a wheel's rim, a ring at its widest; a cannon's balls are folded and reach nowhere). */
+export function reachOf(item) {
+  if (item.type === 'wheel') return item.r + item.w;
+  if (item.type === 'pulse') return item.speed * item.life + item.w;
+  if (item.type === 'cannon') return 3.4 * item.r + item.w;
+  return 0;
+}
+
+/** The folded things that stand within `rad` of the point P (anywhere on the surface): their ids, the last made first. */
+export function hitItems(items, set, locate, P, rad) {
+  const kind = set.kind, loc = locate(fixPoint(kind, P)), q = fixPoint(kind, apply3(loc.f, P));
+  // (the point as the piece has it, and as each piece next door would: a thing that lies along a wall is found from either side)
+  const looks = [q];
+  for (const wl of set.walls) looks.push(fixPoint(kind, apply3(wl.g, q)));
+  const out = [];
+  for (let k = items.length - 1; k >= 0; k--) {
+    const it = items[k];
+    let hit = false;
+    if (it.type === 'stroke') {
+      const lim = rad + it.w / 2;
+      for (const part of it.parts) {
+        const p = part.pts;
+        for (const x of looks) {
+          if (p.length === 3) { if (dist(kind, x, p) <= lim) hit = true; }
+          for (let i = 3; i + 2 < p.length && !hit; i += 3) if (distToStretch(kind, x, [p[i - 3], p[i - 2], p[i - 1]], [p[i], p[i + 1], p[i + 2]]) <= lim) hit = true;
+          if (hit) break;
+        }
+        if (hit) break;
+      }
+    } else {
+      // (a wheel anywhere within its rim; a cannon at its barrel; a pulse at its middle)
+      const lim = rad + (it.type === 'wheel' ? it.r : it.type === 'cannon' ? 3.4 * it.r : 0.5 * rad);
+      for (const x of looks) if (dist(kind, x, it.q) <= lim) { hit = true; break; }
+    }
+    if (hit) out.push(it.id);
+  }
+  return out;
+}
+
+/** How far the folded things reach from the point c of the piece, at most (so that the walk over the copies knows how large a copy is). */
+export function reachFrom(items, kind, c) {
+  let far = 0;
+  for (const it of items) {
+    if (it.type === 'stroke') {
+      const pad = it.w / 2 + (it.beads > 0 ? (it.r > 0 ? it.r : 1.6 * it.w) : 0);
+      for (const part of it.parts) for (let i = 0; i + 2 < part.pts.length; i += 3) far = Math.max(far, dist(kind, c, [part.pts[i], part.pts[i + 1], part.pts[i + 2]]) + pad);
+    } else far = Math.max(far, dist(kind, c, it.q) + reachOf(it));
+  }
+  return far;
+}
+
+/** How long a folded stroke is, over all its parts. */
+export const strokeLength = (kind, st) => st.parts.reduce((s, p) => s + runLength(kind, p.pts), 0);
+
+// ---- a drawing as text, to keep ------------------------------------------------------------------------------
+const r6 = (x) => Math.round(x * 1e6) / 1e6;
+const r9 = (x) => Math.round(x * 1e9) / 1e9;
+const packPts = (kind, pts, r) => {
+  const out = [];
+  for (let i = 0; i + 2 < pts.length; i += 3) { out.push(r(pts[i]), r(pts[i + 1])); if (kind === 'S') out.push(r(pts[i + 2])); }
+  return out;
+};
+const unpackPts = (kind, a) => {
+  const out = [], k = kind === 'S' ? 3 : 2;
+  for (let i = 0; i + k - 1 < a.length; i += k) { const p = fixPoint(kind, [a[i], a[i + 1], kind === 'S' ? a[i + 2] : 0]); out.push(p[0], p[1], p[2]); }
+  return out;
+};
+const nums = (a) => Array.isArray(a) && a.every(Number.isFinite);
+
+/** The drawing as a plain object (JSON), for the browser's store: { v, kind, items }. */
+export function packDrawing(dr, kind) {
+  return {
+    v: DRAW_VERSION, kind,
+    items: dr.items.map((it) => {
+      if (it.type === 'stroke') return { t: 's', ink: it.ink, w: r9(it.w), a: r6(it.a), b: it.beads || 0, sp: it.speed, r: r9(it.r || 0), p: packPts(kind, it.raw, r6) };
+      // (a moving thing's place to nine places: a cannon that Solve has closed is still closed when it is read again)
+      const o = { t: it.type[0], ink: it.ink, w: r9(it.w), a: r6(it.a), q: packPts(kind, it.at, r9), d: [r9(it.aim[0]), r9(it.aim[1]), r9(it.aim[2])], n: it.n, sp: it.speed, ph: it.phase };
+      if (it.type === 'wheel') o.r = it.r;
+      if (it.type === 'cannon') { o.r = it.r; o.life = it.life; }
+      if (it.type === 'pulse') o.life = it.life;
+      return o;
+    }),
+  };
+}
+
+/** A drawing from what packDrawing made, or null where it is not one for a surface of this kind. */
+export function unpackDrawing(o, kind) {
+  if (!o || o.v !== DRAW_VERSION || o.kind !== kind || !Array.isArray(o.items)) return null;
+  const dr = createDrawing();
+  for (const it of o.items) {
+    if (!it || typeof it !== 'object') continue;
+    if (it.t === 's') {
+      if (!nums(it.p)) continue;
+      const raw = unpackPts(kind, it.p);
+      if (raw.length >= 3) dr.items.push(strokeOf({ ink: it.ink, w: it.w, a: it.a, beads: it.b, speed: it.sp, r: it.r }, raw));
+      continue;
+    }
+    const type = it.t === 'w' ? 'wheel' : it.t === 'c' ? 'cannon' : it.t === 'p' ? 'pulse' : '';
+    if (!type || !nums(it.q) || !nums(it.d) || it.d.length < 3) continue;
+    const at = unpackPts(kind, it.q);
+    if (at.length < 3) continue;
+    const el = makeElement(kind, type, at.slice(0, 3), it.d.slice(0, 3), { ink: it.ink, w: it.w, a: it.a, phase: it.ph, r: it.r, n: it.n, speed: it.sp, life: it.life });
+    if (el) dr.items.push(el);
+  }
+  return dr;
+}
+
+/** The room a first drawing is made for, at most: on a plane and in the disc; on a sphere. */
+export const START_MOST = 1.2, START_MOST_SPHERE = 0.6;
+/** And no more than this part of the picture's smaller side (the drawing reaches three quarters of its room). */
+export const START_PART = 0.3;
+/** How many places are tried on the way from the middle of the picture to the piece's roomiest place. */
+export const START_STEPS = 48;
+
+/**
+ * Where a first drawing stands, and the room it is made for: { c (a point of the piece), r }.
+ *   set:    the piece as the Clocks have it (clocks.js, buildClocks: kind, p0, walls, q its roomiest place, room)
+ *   home:   the point of the piece whose copy is at the middle of the picture, or null where the picture is not known
+ *   unitPx: how many px a unit of the surface is there; side: the picture's smaller side, px
+ *   edge:   a frieze's strip, as roomAt takes it
+ *
+ * The piece's roomiest place is where the Clocks' scroll stands, and in most pictures a copy of it is near the
+ * middle. Where the piece is as large as the picture it may be at the rim of what is seen, or beyond it: on the
+ * sphere 22 it lies on the limb, edge on, and on 1•, the pattern with one centre and no turn, above the picture's
+ * top (Sun 13 Dec 2026: a wheel 500 px wide, half of it off the screen). So the place is looked for from the middle
+ * of the picture: the first one, on the straight way from there to the roomiest place, that has the room the
+ * drawing asks for. And the drawing asks for no more than a part of the picture.
+ */
+export function startPlace(set, home = null, unitPx = 0, side = 0, edge = null) {
+  const kind = set.kind, q = set.q || set.p0;
+  let r = Math.min(set.room > 0 ? set.room : 1, kind === 'S' ? START_MOST_SPHERE : START_MOST);
+  if (unitPx > 0 && side > 0) r = Math.min(r, (START_PART * side) / unitPx);
+  if (!home) return { c: q, r };
+  const way = toward(kind, home, q);
+  if (!way.d) return { c: q, r };
+  for (let i = 0; i < START_STEPS; i++) {
+    const x = fixPoint(kind, step(kind, home, way.d, (way.s * i) / START_STEPS));
+    if (roomAt(kind, set.p0, set.walls, x, edge) >= r) return { c: x, r };
+  }
+  return { c: q, r };
+}
+
+/**
+ * A first drawing for a surface nobody has drawn on: a wheel, a cannon and a short stroke round the point c of the
+ * piece, sized by the room it has there (`room`: startPlace's), so that the print shows what it is before the first
+ * stroke. Not a step of undo.
+ */
+export function starterDrawing(kind, c, room) {
+  const dr = createDrawing();
+  const r = Math.max(1e-3, Math.min(room, kind === 'S' ? START_MOST_SPHERE : START_MOST));
+  const d0 = someDir(kind, c);
+  const wheel = makeElement(kind, 'wheel', c, d0, { ink: 'c0', r: 0.42 * r, n: 5, speed: 1, w: 0.05 * r });
+  const from = step(kind, c, turned(kind, c, d0, 2.2), 0.62 * r);
+  const cannon = makeElement(kind, 'cannon', from, turned(kind, from, someDir(kind, from), 0.9), { ink: 'c1', r: 0.07 * r, n: 2, speed: 5 * r, life: 1, w: 0.05 * r });
+  const pts = [];
+  for (let i = 0; i <= 24; i++) {
+    const a = -0.5 + (1.9 * i) / 24, p = step(kind, c, turned(kind, c, d0, a), r * (0.62 + 0.1 * Math.sin(5 * a)));
+    pts.push(p[0], p[1], p[2]);
+  }
+  const stroke = makeStroke(kind, pts, { ink: '#f2b134', w: 0.045 * r, a: 1 });
+  dr.items = [stroke, wheel, cannon].filter(Boolean);
+  dr.starter = true;
+  return dr;
+}

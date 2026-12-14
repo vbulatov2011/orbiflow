@@ -807,6 +807,13 @@ stands and say so.
   the whole screen's key are there since 12 Dec. Whether Play should turn the shape or not be there he has not said:
   it is not there, and its place is kept.
 - **The key back of Zip it up.** 7 Dec 10:46, of Unfold: he does not need a reverse key. Zip it up has one still.
+- **Draw: what an animation constraint is.** Typed, 12 Dec 21:20: *"the solver should only kick in once I start
+  adding animation constraints. Without constraints, the animation can just continue symmetrically without looping,
+  but once I start adding constraints, looping kicks in"*, after *"if there's a time offset, some math may need to be
+  done to respect the time offset"*. Built by the second sentence: an offset in time (Time + Color) is the constraint,
+  it is what makes the picture loop, and Solve closes each cannon's ball onto a copy of that cannon. Whether he also
+  wants a constraint he sets between two things (a ball that must arrive at another cannon, or at a wheel) he has
+  not said: none is built. (`REQUESTS.md`, the entry of 12 Dec, 19:51.)
 - **The laptop's keys, at the top right or at the bottom.** Typed, 3 Dec: *"The "Pattern", and "Surface" selectors should
   be at the bottom … apply these suggestions to the desktop version."* 11 Dec 16:38, on *"horizontal surfaces like
   iPad"*: the picture on the whole window, the controls over its top right corner. Built on 12 Dec for every wide screen,

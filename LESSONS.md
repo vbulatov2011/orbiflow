@@ -261,6 +261,14 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
 - **A script run with `bash <file>` has the plain `grep`.** The shell of an agent's own calls wraps `grep`;
   a script's does not, and there `^.` does not match the mark node's test runner prints before `pass`. Match
   the words: `grep -E '(pass|fail|skipped) [0-9]'`.
+- **A build piped into `head` is cut off.** `npm run build | head -3` ends the build when `head` has its three
+  lines, and what stands in `docs/` is the build before: the next check then judged an old page, and passed
+  (Sun 13 Dec 2026). Pipe a build through `tail`.
+- **The unit suite pins the template and the stylesheet: run all of it after a change to either.** Draw's bar was
+  moved before the bench in the template, and a rule for it under a finger was put inside the whole-window layout's
+  block. Draw's own tests passed for a day; two pins of other requests had failed all along, one that reads the
+  template from the views' note to the bench and one that wants every rule of that block to begin with its class
+  (Sun 13 Dec 2026, found by the whole suite before the stamp).
 - **Say in the first line what was not tried.** Principle 11 has why.
 
 ## 3. Measuring motion
@@ -423,6 +431,13 @@ What the ghosting investigation of Sat 12 Dec 2026 cost
   (`tier=0`, `tier=1`, `tier=2`) are one of the lists of principle 0, and
   `--filter 'When the quality setting drops'` runs with any change to a shutter. And the whole run is not a
   formality after the sections: it found what the change's own words had not named.
+- **A view that was set is not travel.** The ghost meter measures a sphere's travel between the view at the last
+  frame it looked at and the view now. An address opened in the tab, another surface or a chart's first view sets
+  the view with no hand on it and no frame in motion after; the whole jump was then charged to the first frame of
+  the next Play: one ghost frame of 261 px on `532` in the stereographic chart, where a second of Play travels
+  3.8 px a frame (Sun 13 Dec 2026, found by `tools/draw-sweep.mjs`, whose "reload" was an address opened in the same
+  tab). A meter that keeps a state between frames must be told when that state was set and not moved
+  (`camAcc.atRest`, `test/meter-rest.test.js`: every chart the meter measures between two states).
 
 ## 4. Numbers on the hyperbolic plane
 
@@ -479,6 +494,41 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   was 4 to 11 % too dark in a stroke, and nobody would have said so. Cut into even moments, its edge changed by 7 % of
   white in the one frame that brought another moment. The moments have one length now, and the last is what is left over.
   Both were found by setting a moving picture beside the mean of 64 sharp ones along its way.
+- **Measure a print with what he will make in it, not with what it comes with.** Draw comes with one stroke, and
+  that was all its cost was read from. Every stroke is kept as a part for each piece it crosses and was laid into
+  every copy point by point: on `∗237`, where a short line crosses ten walls and the disc shows 1400 copies, six short strokes were
+  88 000 lines and 42 ms a frame, and a dozen stopped the page (Sun 13 Dec 2026). What every copy shows is one
+  picture: make it once and lay it by the graphics chip (`src/draw-tile.js`). A print whose cost is the copies
+  times what was made needs a number for ten times its first drawing before it ships.
+- **Try a new print on a surface that opens with the scissors on.** Fourteen of the catalogue's surfaces have a cut
+  that was made, and open in the cut view (`decByDefault`, `src/page-address.js`: `∗2222`, `∗22222`, `×××`, …).
+  Draw's bar was hidden there and its hand off, by a rule of its own that gave the cut view the window to itself:
+  a print with nothing to press and nothing drawn by the hand. It had been tried on triangle groups and on surfaces
+  of handles, which open without, and the fault was found by chance on `∗2222` (Sun 13 Dec 2026). The checks read
+  that list from the catalogue now, and the print's sweep has three of its surfaces.
+- **A row of a subgrid has to be named.** In the phone's cut view the window is a subgrid of the page's rows. Draw's
+  bar and the bench both took "the next row", which a subgrid does not make: they lay on each other, with one
+  rectangle (Sun 13 Dec 2026). Give a new child of the window a row of its own, in the page's template of rows too.
+- **Ink that lets the ground through shows how a line was laid.** A line whose width changes was stroked as paths a
+  width's step apart, with round ends: a bead at every step, twice as strong; towards the edge of the picture,
+  where every stretch is a path of its own, a line mixed at 0.50 came out at 0.89. Small copies were laid fainter,
+  as paths of another strength: where two crossed, 0.75. And two copies' tiles added up along their common wall.
+  The same three times: wherever one thing is laid as several pieces that lie over each other, see-through ink
+  counts the pieces (Sun 13 Dec 2026). Lay a line as one path that is filled once (`src/draw-outline.js`), make a
+  small copy's line thinner and not fainter, and where two pictures of the same ink meet keep the stronger of the
+  two and add nothing. Measure the strongest pixel of a half-strong ink; an opaque one hides all of it.
+- **A mesh is not flat because its ends agree.** How finely a copy's tile is laid was judged by the two ends of a
+  line through the copy. At the middle of a chart that bends alike to either side (the globe's, Klein's) the ends
+  say nothing of the bend: a piece reaching half a radian was laid as a flat square, 5 px off between its middle
+  and its rim (Sun 13 Dec 2026; `test/draw-tile.test.js`, "is not taken for flat"). Ask the chart half-way out too.
+- **Paint in an order the view cannot change.** The copies were painted in the order the walk met them, which
+  begins under the middle of the screen: where two inks crossed, which one lay on top changed as the picture was
+  slid. The paths are sorted by their colour before they are laid (`flush`, `src/draw-view.js`).
+- **A first drawing has to be where the picture shows it.** The drawing a surface comes with was stood at the
+  piece's roomiest place, where the Clocks' scroll stands: the right place while the pieces are small in the
+  picture. On `1•` its wheel was 500 px wide and half above the picture's top, and on the spheres `22`, `∗` and `1`
+  the drawing lay on the limb, edge on (Sun 13 Dec 2026). Its place is looked for from the middle of the picture,
+  and it asks for no more than a part of the picture (`startPlace`, `test/draw-start.test.js`).
 - **Sweep the sliders before the print ships.** The Clocks' scroll was turned about its place to the best of
   twelve turns. At a step of a slider another turn won, and every scroll of the picture turned over at once. No
   note of his said so; `tools/clocks-slide.mjs`, written a day late, found it in its first run (11 Dec). Whatever

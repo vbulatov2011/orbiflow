@@ -23,7 +23,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
   };
   // (the Geodesics stood at its foot from Wed 9 Dec 2026, his note of Tue 8 Dec, 22:40, "add it to the list of patterns",
   //  to Fri 11 Dec, his note of 12:09, "I can get rid of the geodesics")
-  const LIST = 'jets chain scrolls drops weave pebbles waves clocks', NAMES = 'Jets, Voronoi, Scrolls, Commas, Weave, Pebbles, Ripples, Clocks';
+  const LIST = 'jets chain scrolls drops weave pebbles waves clocks draw', NAMES = 'Jets, Voronoi, Scrolls, Commas, Weave, Pebbles, Ripples, Clocks, Draw';
 
   // -- the page with no address
   const { ctx, page: P } = await open(desk, '', true, true);

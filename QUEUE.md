@@ -452,6 +452,41 @@ the mini: 12 of 21 runs on Sun 13 Dec, on two builds alike. It has found two thi
 
 **Done when** that check passes twenty times running on the mini, and is out of `test/check-baseline.json`.
 
+### 27. Draw's moving things are laid by the graphics chip
+
+Draw's lines are made once for a piece and laid into every copy by the graphics chip since Sun 13 Dec 2026
+(`src/draw-tile.js`; the entry of Sat 12 Dec, 19:51, in `REQUESTS.md`). Its wheels, balls, rings and beads are still
+painted copy by copy on the 2D canvas, each simpler as its copy gets smaller. A drawing of 13 lines, 4 wheels, 3 cannons
+and a pulse on `∗237` (1400 copies, 18 000 balls) costs 28 ms a frame at rest and 32 in Play in the disc, on the mini at
+the iPad's size: 64 and 89 of 90 frames late.
+
+Why it is not the tiles' way: a thing moves, and a copy of another value shows it at another time, so its picture is not
+one picture for all copies. It is a few numbers for each thing and each copy (a place, a size, a turn, a strength),
+which the chip can draw from: discs, rings and spokes as distances in a pixel's own program, one draw for all of them.
+
+**Done when** that drawing plays within a frame's time in the disc, the half-plane and Klein's chart of `∗237` at the
+iPad's size, no picture differs from the painter's by more than the tiles' own check allows ("the picture is the
+painter's own"), and a frame count from his iPad says the same.
+
+### 28. Draw goes up to infinity on Riemann's sphere
+
+On Riemann's sphere of a flat pattern Draw walks the copies as the Clocks did until Sat 12 Dec 2026: it stops at 1400 of
+them, the largest first, and leaves a bare patch round the far point. The Clocks and the Scrolls ask each pixel what is
+under it there now (`src/clocks-ball-gl.js`; the entry of Sat 12 Dec, 21:57, in `REQUESTS.md`).
+
+**Done when** a drawing's light, in rings round the far point, is even on every wallpaper at the zooms 0.35 to 8, as
+that entry's check asks of the scrolls, and no copy comes or goes while the sphere is turned.
+
+### 29. Draw, small ones
+
+- **A drawing in a link.** The browser keeps a drawing for each surface; the address does not carry it, so a link shows
+  the reader's own drawing of that surface, or the one a surface comes with. Done when a link he copies opens his drawing.
+- **A phone on its side.** The bar stands in the column beside the picture, 302 px tall in a window of 443, and the
+  column scrolls. Done when the bar there is the phone's own two rows.
+- **The eraser takes whole things**, never a part of a line; and the Pencil's pressure is not read.
+- **Peirce's square and the charts that wind** are painted line by line, so a drawing of many lines costs there what it
+  cost everywhere before the tiles.
+
 ## Waits on his word
 
 - **Targets** (the report's decision 1). His latest words set zero skips and pops except in the Jets, on the
@@ -481,6 +516,9 @@ the mini: 12 of 21 runs on Sun 13 Dec, on two builds alike. It has found two thi
 - **The words his notes left open** (decision 5; `DESIGN_PRINCIPLES.md`, "His to decide"): the mouse wheel,
   zoom or turn; Play across a change of surface; whether a soft picture may show at all on a simple print; what
   a print over its frame budget does.
+- **What an animation constraint is in Draw** (`DESIGN_PRINCIPLES.md`, "His to decide"): built with an offset in time
+  as the constraint, and Solve closing each cannon on a copy of itself; a constraint between two things waits for his
+  word.
 - **Where a frame's exposure begins to fade at both ends, and what "flip" names** (`DESIGN_PRINCIPLES.md`,
   "His to decide"; the report [Why 60 Hz ghosts](docs/reports/ghosting-at-60hz/), sections 8 and 11): the
   even step at ×16 is settled by his look of Sat 12 Dec 2026; open is whether ×4 should fade too (`msoft=0`

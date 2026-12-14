@@ -95,6 +95,17 @@ export function createCameraAccumulator() {
     resetFidelity(snap = null) {
       resetSlot(fid, snap);
     },
+    // A view that something set while nothing moved the picture (an address opened, another surface, a chart's own
+    // first view) is not travel: the meter's last view follows it. Left where it was, the whole jump was charged to
+    // the first frame of the next motion, as one ghost of hundreds of pixels (tools/draw-sweep.mjs found it on the
+    // sphere, whose travel is measured between two views; a plane's is summed from its pans and never had it).
+    atRest(snap) {
+      if (pendingPan) return;
+      fid.prevSphereView = snap && snap.sphereView ? snap.sphereView.slice() : null;
+      fid.prevPeircePan = snap && snap.peircePan ? [snap.peircePan[0], snap.peircePan[1]] : null;
+      fid.prevRiemannView = snap && snap.riemannView ? snap.riemannView.slice() : null;
+      fid.prevLpPanY = snap ? (snap.lpPanY || 0) : 0;
+    },
     resetAll() {
       resetSlot(frame, null);
       resetSlot(fid, null);
@@ -222,6 +233,7 @@ export function createPageLoop(deps) {
   const { wv, weaveOf, chainOf, buildSceneForCurrent } = sceneCtrl;
 
   const camAcc = createCameraAccumulator();
+  let movesAtFrameEnd = -1;
 
   let bareFluidRimKey = '';
   let lastFrameReproj = false;
@@ -1271,6 +1283,7 @@ export function createPageLoop(deps) {
         cameraSnap: snapshotCamera(),
       });
 
+      movesAtFrameEnd = getMoves();
       const surfKeep = shown3() && stage.loopState(t).wantTick;
       _endInfo.keepGoing = fstate.keepMoving || blurNow || lastFrameReproj || fstate.fluidShutNow || fluidActiveNow || (fidRes.lastActiveAt > 0 && fidRes.idleTicks < 2 && t - fidRes.lastActiveAt < 45) || surfKeep;
       _endInfo.flags = getFlagsSnap();
@@ -1308,7 +1321,10 @@ export function createPageLoop(deps) {
       }
       setDirty3(true);
     }
-    const hadPan = camAcc.beginFrame(snapshotCamera());
+    const cam0 = snapshotCamera();
+    // (no hand and no Play has moved the picture since the last frame: where the view stands now is where it rests)
+    if (getMoves() === movesAtFrameEnd) camAcc.atRest(cam0);
+    const hadPan = camAcc.beginFrame(cam0);
     fstate.moved0 = getMoves();
     fstate.zoomChanged = false;
     fstate.zoomLogDelta = 0;

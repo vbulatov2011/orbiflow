@@ -220,7 +220,7 @@ export function peirceOf(p, out) {
 }
 
 /** The colour a copy's scroll fills with: the Jets' ink of that number, between its two tones. */
-function clockInk(n, c) {
+export function clockInk(n, c) {
   const k = tcInk(Math.max(2, n), c);
   return [0.3 * k.a[0] + 0.7 * k.b[0], 0.3 * k.a[1] + 0.7 * k.b[1], 0.3 * k.a[2] + 0.7 * k.b[2]].map((x) => Math.min(1, x));
 }

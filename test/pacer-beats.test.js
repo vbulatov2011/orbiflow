@@ -316,7 +316,8 @@ test('whoever asks the browser for frames is known: it draws in the pacer\'s fra
   // Until Sat 12 Dec 2026 Unfold, Zip it up, the stage under it, the Clocks at rest and a generator over the pattern each had a
   // rule of their own for when to draw, or none, and drew in other frames than the page. A new file that asks for frames fails
   // here until it has its place: it asks pictureDue(t) (src/loop.js), or the list says why it need not.
-  const ASKS = ['clocks-view.js', 'tc-over.js', 'unfoldview.js', 'zipview.js'];
+  // (draw-view.js: the Draw print, Sun 13 Dec 2026. Its wheels turn and its balls fly while the pattern stands)
+  const ASKS = ['clocks-view.js', 'draw-view.js', 'tc-over.js', 'unfoldview.js', 'zipview.js'];
   const NEED_NOT = {
     'ahead.js': 'gives the frames out', 'gl3.js': 'the figure, a stage of the page\'s own loop',
     'famous.js': 'moves boards that are drawn', 'slide.js': 'moves pictures that are drawn', 'guesthelp.js': 'fades a line of words',

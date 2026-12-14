@@ -43,7 +43,9 @@ test('the selector has the views\' names and no description, on any kind of surf
   // (the markup: the note comes with no words, and no element is there to be filled with any but the names; nothing is
   //  hidden by the stylesheet that the script still writes)
   const read = (rel) => fs.readFileSync(new URL('../src/' + rel, import.meta.url), 'utf8');
-  const tpl = read('page.template.html'), from = tpl.indexOf('<div class="views-note"'), note = tpl.slice(from, tpl.indexOf('<div class="bench"', from));
+  // (the note ends where the next thing of the window begins: Draw's bar, which stands above the bench since Sun 13 Dec 2026)
+  const tpl = read('page.template.html'), from = tpl.indexOf('<div class="views-note"'), note = tpl.slice(from, tpl.indexOf('<div class="draw-bar"', from));
+  assert.ok(tpl.indexOf('<div class="draw-bar"', from) < tpl.indexOf('<div class="bench"', from), 'the bar comes before the bench');
   assert.ok(from > 0 && note.length < 900, 'the note in the template');
   assert.equal(note.replace(/<[^>]*>/g, '').trim(), '');
   assert.deepEqual([...note.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]), ['views-note', 'views-head', 'views-rows', 'views-now-name']);
