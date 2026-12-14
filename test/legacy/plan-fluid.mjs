@@ -280,6 +280,14 @@ export function dyeResUnderChild({ childActiveNow, chart, tierR, wantDyeRes: wan
   return wantDyeRes;
 }
 
+/** The most exposures the shutter may take (render): the knob's cap, the phone flag, a tablet's fast motion. */
+export function shutterTapCap({ rawTapCap, isPhone, fastTouchShut }) {
+  //<<< src/fluid-gl.js:1934
+        const tapCap = Math.min(rawTapCap, isPhone ? 4 : (fastTouchShut ? 6 : 8));
+  //>>>
+  return tapCap;
+}
+
 /**
  * The picture's pixel budget by class and level: src/fluid-gl-programs.js's resolveMaxRenderArea, its body (the
  * parameter has the function's own default). POWERVR_D_RE, that module's constant at its line 35, comes in as the

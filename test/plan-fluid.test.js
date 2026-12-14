@@ -35,6 +35,8 @@ export const CHANGES_NOTHING = {
   'resolveMaxRenderArea: \'\' -> \'~\' #1': 'the renderer that stands in for one that is no string is only tested against the D-Series\' name: \'\' and \'~\' both fail it',
   // dyeResUnderChild
   'dyeResUnderChild: < -> <= #1': 'it differs only where the wanted grid is the one there is, and then both arms give that grid',
+  // shutterTapCap
+  'shutterTapCap: 8 -> 9 #1': 'rawTapCap is at most 8: the engine\'s line before this one clamps the knob to 8, so a cap of 9 is never the smaller (the lever\'s odd)',
 };
 
 proveLevers(test, {

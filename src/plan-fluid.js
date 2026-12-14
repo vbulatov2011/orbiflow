@@ -480,6 +480,18 @@ export function dyeResUnderChild(dev, s) {
   return wantDyeRes;
 }
 
+/**
+ * The most exposures the shutter may take: 4 on a phone, 6 on a tablet in fast motion, 8 otherwise, under the cap of
+ * the knob the level sets (rawTapCap, at most 8: the engine's line before clamps it). It reads the phone flag alone:
+ * it is handed devView.
+ */
+export function shutterTapCap(dev, s) {
+  const { isPhone } = dev;
+  const { rawTapCap, fastTouchShut } = s;
+        const tapCap = Math.min(rawTapCap, isPhone ? 4 : (fastTouchShut ? 6 : 8));
+  return tapCap;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -781,5 +793,13 @@ export const LEVERS = Object.freeze({
     reads: ['childActiveNow', 'chart', 'tierR', 'wantDyeRes', 'DYE_RES'],
     edges: { childActiveNow: [false, true], chart: ['klein', 'disc', 'uhp'], tierR: [0, 1, 2], wantDyeRes: [256, 512, 1024], DYE_RES: [512] },
     odd: '',
+  },
+  shutterTapCap: {
+    from: 'src/fluid-gl.js:1934',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['rawTapCap', 'fastTouchShut'],
+    edges: { rawTapCap: [0, 2, 4, 6, 8], fastTouchShut: [false, true] },
+    odd: 'the last arm\'s 8 is no cap: the knob\'s value is clamped to 8 on the engine\'s line before',
   },
 });

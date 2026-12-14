@@ -1487,6 +1487,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     perfGovernor: undefined, filterForced: false, args: null, rawFilterKnob: undefined, tier: 0, renderer: '',
     playOrPaintR: false, activeMovingTouch: false, mAlphaR: 0,
     childActiveNow: false, chart: 'disc', tierR: 0, wantDyeRes: 0, DYE_RES: 0,
+    rawTapCap: 8, fastTouchShut: false,
   };
   const renderOut = {
     fidelityPpt: 1.0,
@@ -1924,7 +1925,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const useFastShutter = !!flag('fluid.fastShutter');
         const kShutterTaps = knobsGetter ? knobsGetter('fluid.shutterTaps') : undefined;
         const rawTapCap = Number.isFinite(kShutterTaps) ? Math.max(0, Math.min(8, Math.round(kShutterTaps))) : 8;
-        const tapCap = Math.min(rawTapCap, isPhone ? 4 : (fastTouchShut ? 6 : 8));
+        // (the most exposures: src/plan-fluid.js, `shutterTapCap`)
+        renderS.rawTapCap = rawTapCap; renderS.fastTouchShut = fastTouchShut;
+        const tapCap = fluidPlan.shutterTapCap(devView, renderS);
         const shut = !!(tapCap >= 2 && before && open > 0 && taps > 1 && picToDom
           && ((kindNow === 'E' && picToDom.Vi && (before.Vi || before.riemannView || Number.isFinite(before.lpPanY)))
             || (kindNow === 'S' && before.view && picToDom.view)
