@@ -1,0 +1,493 @@
+// collector-guard.test.js — no browser a tool drives, and no device, reaches the collector's database.
+//
+// His word, Sun 13 Dec 2026, 16:05, typed under the collector's dashboard answering "D1 DB is overloaded": "the
+// cloudflare database should only be used for user events, not for automated tests". The class: the database holds what
+// people did on the page, and nothing a machine drove. Every way a browser or a device is driven from this repository is
+// in it: the browser checks, golden frames, the tapes, the stills, the sweeps, the benches, the device tools, the nightly
+// job, the unit tests; Chromium, WebKit, Safari through its driver, Chrome on a phone through adb, an iPad through
+// devicectl; a fresh profile and a kept one; a page from a local server, from a file or from a live host.
+//
+// The page reports by itself only from a live host and when the browser does not say it is driven
+// (src/skip-log-capture.js), and that rests on one flag a tool can hide. So a browser is kept from the collector where it
+// is launched: tools/lib/playwright.mjs is the one door (loadPlaywright), and the WebKit view (tools/lib/webkit.mjs) has
+// its own. Held here:
+//   1. the sweep: every file of tools/, test/ and collector/test/ that launches a browser, attaches to one or drives a
+//      device comes through a door, or is named in NAMED with its reason and what is checked of it instead;
+//   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways;
+//   3. the door in a real Chromium (and Playwright's WebKit where it is installed), against a stand-in collector on
+//      127.0.0.1 under a made-up name: a guarded browser does not reach it by a post, a beacon, a worker, a service
+//      worker or a beacon as the page goes, and a browser launched around the door does, by each of them.
+// Nothing here asks the collector itself: every address a browser is given is 127.0.0.1 or the made-up name.
+// collector/README.md, "What may reach this database", has the table of every launcher and reader.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as DOOR from '../tools/lib/playwright.mjs';
+import { DEFAULT_TELEMETRY_ENDPOINT, DEFAULT_DASHBOARD_URL } from '../src/skip-log-format.js';
+import { DEFAULT_API_ORIGIN } from '../src/repro.js';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const SWEPT = ['tools', 'test', 'collector/test'];
+const MADE_UP = 'collector.guard.invalid';
+
+// ------------------------------------------------------------------------------------------------------- the sweep
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+/** The text with its comments taken out (`//` and block comments; `#` in a shell or Python script). */
+const code = (f, src = read(f)) => (/\.(?:sh|py)$/.test(f)
+  ? src.replace(/(^|\s)#.*$/gm, '$1')
+  : src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1'));
+
+const SIGNS = {
+  // a browser launched or attached through Playwright
+  launch: /\b(?:chromium|webkit|firefox)\s*\.\s*(?:launch|launchPersistentContext|launchServer|connect|connectOverCDP)\s*\(|\]\s*\.\s*(?:launch|launchPersistentContext|launchServer|connectOverCDP)\s*\(|\.\s*(?:launchPersistentContext|launchServer|connectOverCDP)\s*\(|\b_(?:android|electron)\s*\.\s*\w+\s*\(/,
+  // Playwright, or another driver of browsers, taken other than through the door
+  around: /['"`](?:playwright|playwright-core|@playwright\/test|puppeteer|puppeteer-core|selenium-webdriver|webdriverio)['"`]|playwright\/index\.mjs|codex-primary-runtime|\bPLAYWRIGHT_MJS\b|\bJD_PLAYWRIGHT\b|\bresolvePlaywrightPath\b/,
+  // a device, a browser's debugging protocol, Safari's driver, a browser started by hand, a web view of our own
+  device: /['"`](?:adb|xcrun|devicectl|simctl|safaridriver|\/usr\/bin\/safaridriver|ios_webkit_debug_proxy)['"`]|\b(?:run|spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*(?:adb|ADB|o\.adb)\b|\badb\s*\(\s*['"`]|\bdevicectl\b|\bsafaridriver\b|chrome_devtools_remote|webSocketDebuggerUrl|:(?:\d+|\$\{[^}]+\})\/json\/(?:version|new|list)\b|--remote-debugging-(?:port|pipe)|\bWKWebView\b/,
+  // the WebKit view, through its door
+  view: /\bopenWebKit\s*\(/,
+};
+const LIVE = /yaroslavvb\.github\.io|spacesheep\.(?:dev|app)\b/;
+const COLLECTOR = /fn-telemetry\.mathornament\.workers\.dev/;
+/** Never a live host or the collector in the file's code: what a device run loads is a copy served by the lab machine. */
+const servedHere = (c) => !LIVE.test(c) && !COLLECTOR.test(c);
+
+/** Whether the file imports `name` from `target` (a path from the root) by a relative path. */
+function importsFrom(file, src, target, name) {
+  for (const m of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"`]([^'"`]+)['"`]/g)) {
+    if (!m[2].startsWith('.')) continue;
+    const to = path.posix.normalize(path.posix.join(path.posix.dirname(file), m[2]));
+    if (to === target && new RegExp(`\\b${name}\\b`).test(m[1])) return true;
+  }
+  return false;
+}
+
+/** The files that may launch, attach or drive other than through a door: each with its reason, and what is checked of it
+ *  instead (`ok`, over its code with the comments taken out). A key that ends in / names a folder. The list only gets
+ *  shorter: a file that comes through a door, or no longer drives anything, is taken off it. */
+const NAMED = {
+  'tools/lib/playwright.mjs': {
+    why: 'the door itself',
+    then: 'loadPlaywright hands out Playwright behind guardPlaywright, and Chromium\'s rule gives the collector no address',
+    ok: (c) => /return guardPlaywright\(mod\)/.test(c) && /~NOTFOUND/.test(c) && /withCollectorRules\(rest\.args, hosts\)/.test(c),
+  },
+  'tools/lib/webkit.mjs': {
+    why: 'the WebKit view\'s door: a page in this Mac\'s own WebKit, off the screen',
+    then: 'it refuses the collector\'s names before anything starts, and lets the page reach 127.0.0.1 alone unless told',
+    ok: (c) => /hosts\.find\(\(h\) => isCollectorHost\(h\)\)/.test(c) && /hosts = \['127\.0\.0\.1'\]/.test(c),
+  },
+  'tools/webkit/view.swift': {
+    why: 'the WebKit view',
+    then: 'every address is blocked but the given hosts\', and the page is told it is driven',
+    ok: (c) => /"url-filter": "\.\*"\], "action": \["type": "block"\]/.test(c) && /'webdriver', \{ get: \(\) => true/.test(c),
+  },
+  'tools/sync-android.mjs': {
+    why: 'device code (his approval of the nightly runs is bound to it): his phone\'s Chrome over adb and its debugging protocol',
+    then: 'the page it builds is served by this machine through adb reverse at 127.0.0.1, and no live host or collector is named',
+    ok: (c) => servedHere(c) && /baseUrl = `http:\/\/127\.0\.0\.1:\$\{HTTP_PORT\}\/index\.html`/.test(c) && /adb\('reverse'/.test(c),
+  },
+  'tools/perf/bench-android.mjs': {
+    why: 'device code (tools/sync-android.mjs imports it): his phone\'s Chrome over adb and its debugging protocol',
+    then: 'the page is served by this machine through adb reverse at 127.0.0.1, and no live host or collector is named',
+    ok: (c) => servedHere(c) && /`http:\/\/127\.0\.0\.1:\$\{opt\.httpPort\}\/index\.html`/.test(c),
+  },
+  'tools/perf/bench-ios.mjs': {
+    why: 'his iPad\'s Safari or Chrome, opened by devicectl',
+    then: 'the page is served at this machine\'s own address, the log is paused before a scenario is measured, and no live host or collector is named',
+    ok: (c) => servedHere(c) && /baseUrl = `http:\/\/\$\{hostIp\}:\$\{actualPort\}\/index\.html`/.test(c) && /skipLog\.setPaused\(true\)/.test(c),
+  },
+  'tools/perf/bench-safari.mjs': {
+    why: 'Safari through safaridriver (the page is told it is driven; the session keeps nothing)',
+    then: 'the page is served by this machine, the log is paused, and no live host or collector is named',
+    ok: (c) => servedHere(c) && /skipLog\.setPaused\(true\)/.test(c),
+  },
+  'tools/perf/eval-fleet.mjs': {
+    why: 'Chromium through the door; Safari through safaridriver (the page is told it is driven)',
+    then: 'its Chromium comes through loadPlaywright, and no live host or collector is named',
+    ok: (c) => /\bloadPlaywright\s*\(/.test(c) && servedHere(c),
+  },
+  'tools/perf/preflight.mjs': {
+    why: 'asks which device answers (adb, devicectl, safaridriver); with --telemetry-budget it reads /api/usage from Node',
+    then: 'it opens no page, and names no live host',
+    ok: (c) => !/Page\.navigate|\.goto\s*\(|--payload-url|\/session\/[^'"`]*\/url/.test(c) && !LIVE.test(c),
+  },
+  'tools/perf/with-phone.mjs': {
+    why: 'runs a command with a phone attached (AGENTS.md, "His devices, through the Intel")',
+    then: 'it opens no page itself',
+    ok: (c) => !/Page\.navigate|\.goto\s*\(|createTarget/.test(c) && servedHere(c),
+  },
+  'tools/jerk-daily/lab/play4x.mjs': {
+    why: 'the mini\'s night: Playwright\'s stand-in for the tools it runs (PLAYWRIGHT_MJS), and Play at x4 on 127.0.0.1',
+    then: 'every context answers the ingest path and counts the posts, a cell is measured only when the page\'s endpoint reads \'\', and no live host or collector is named',
+    ok: (c) => servedHere(c) && /export function guardContext/.test(c) && /route\.fulfill/.test(c) && /tele\.endpoint !== ''/.test(c),
+  },
+  'tools/jerk-daily/lab/m5-run.mjs': {
+    why: 'device code: his Chrome, headed through Playwright on the M5, in a fresh profile',
+    then: 'the page is served on 127.0.0.1, a cell is measured only when its endpoint reads \'\', and no live host or collector is named',
+    ok: (c) => servedHere(c) && /127\.0\.0\.1/.test(c) && /getEndpoint/.test(c),
+  },
+  'tools/jerk-daily/lab/mini-lab.sh': {
+    why: 'the mini\'s night: hands the tools it runs play4x.mjs as their Playwright',
+    then: 'every PLAYWRIGHT_MJS it sets is play4x.mjs',
+    ok: (c) => [...c.matchAll(/PLAYWRIGHT_MJS=("[^"]*"|\S+)/g)].every((m) => m[1] === '"$HERE/play4x.mjs"') && /PLAYWRIGHT_MJS=/.test(c),
+  },
+  'tools/jerk-daily/lab/android-run.mjs': {
+    why: 'device code: the patched tools/sync-android.mjs on his phone, watched',
+    then: 'the suite is never given --url, and no live host or collector is named',
+    ok: (c) => servedHere(c) && !/['"`]--url['"`]/.test(c),
+  },
+  'tools/jerk-daily/lib/lab/devices.mjs': {
+    why: 'device code: ships the patched suite to a phone and the lab runs over ssh',
+    then: 'the patched suite refuses to measure unless the page\'s endpoint reads \'\', and opens its tabs in a browser context of its own',
+    ok: (c) => servedHere(c) && /getEndpoint\(\) === ''/.test(c) && /Target\.createBrowserContext/.test(c),
+  },
+  'tools/jerk-daily/lab/parse.mjs': {
+    why: 'reads what ps, dumpsys and pmset print',
+    then: 'it starts nothing (no child_process)',
+    ok: (c) => !/['"`](?:node:)?child_process['"`]/.test(c),
+  },
+  'tools/jerk-daily/test/': {
+    why: 'the night\'s tests, with stand-ins for adb, Chrome and Playwright',
+    then: 'none takes Playwright or launches a browser',
+    ok: (c) => !/\bloadPlaywright\s*\(|import\(\s*['"`]playwright|\b(?:chromium|webkit)\.launch\s*\(/.test(c),
+  },
+  'test/served-build.test.js': {
+    why: 'runs the ratchet in a scratch copy, with PLAYWRIGHT_MJS set to the repository\'s own Playwright',
+    then: 'it copies tools/lib/playwright.mjs into that copy, so its browsers come through the door, and takes no Playwright itself',
+    ok: (c) => /'tools\/lib\/playwright\.mjs'/.test(c) && !/import\(\s*(?:LOCAL_PW|env\.PLAYWRIGHT_MJS)/.test(c),
+  },
+  'test/soj-tools.test.js': {
+    why: 'tests of the benches\' device probes, with a stand-in adb',
+    then: 'it runs no adb, devicectl or browser of its own',
+    ok: (c) => !/\b(?:execFileSync|spawnSync|execFile|spawn)\s*\(\s*['"`](?:adb|xcrun)['"`]/.test(c) && !/\bloadPlaywright\s*\(/.test(c),
+  },
+  'test/with-phone.test.js': {
+    why: 'tests of tools/perf/with-phone.mjs with a stand-in adb',
+    then: 'it runs no adb of its own',
+    ok: (c) => /fakeAdb/.test(c) && !/\b(?:execFileSync|spawnSync|execFile|spawn)\s*\(/.test(c),
+  },
+  'test/collector-guard.test.js': {
+    why: 'this test: one browser launched around the door on purpose, to show that the door is what stops the others',
+    then: 'the browsers it launches are given 127.0.0.1 and a made-up name only',
+    ok: (c) => /const MADE_UP = 'collector\.guard\.invalid'/.test(c),
+  },
+};
+
+/** The launches that name collector: 'answered', and the files that hide the automation flag: each with its reason. */
+const ANSWERED = {
+  'tools/telemetry-hosts.mjs': 'loads the live hosts as a visitor does, to see that the page reports by itself: it must see the page\'s own post',
+  'test/collector-guard.test.js': 'holds what \'answered\' does',
+};
+const HIDES_THE_FLAG = {
+  'tools/telemetry-hosts.mjs': 'the page reports only when it is not driven, and this is the check that it does',
+  'test/collector-guard.test.js': 'names the flag in its patterns; it hides nothing',
+};
+const HIDES = /AutomationControlled|['"`]--enable-automation['"`]|webdriver['"`]?\s*,\s*\{\s*get\s*:\s*\(\)\s*=>\s*false/;
+const ANSWERS = /collector\s*:\s*['"`]answered['"`]/;
+
+function sweptFiles() {
+  const out = [];
+  for (const d of SWEPT) {
+    for (const f of fs.readdirSync(path.join(ROOT, d), { recursive: true }).map(String)) {
+      if (/(^|\/)node_modules\//.test(f) || !/\.(?:mjs|cjs|js|sh|py|swift)$/.test(f)) continue;
+      if (fs.statSync(path.join(ROOT, d, f)).isFile()) out.push(path.posix.join(d, f));
+    }
+  }
+  return out.sort();
+}
+
+function sweep() {
+  const rows = [];
+  for (const f of sweptFiles()) {
+    const src = read(f), c = code(f, src);
+    const s = Object.fromEntries(Object.entries(SIGNS).map(([k, re]) => [k, re.test(c)]));
+    const drives = s.launch || s.around || s.device || s.view;
+    const door = drives && !s.around && !s.device
+      && (!s.launch || (importsFrom(f, src, 'tools/lib/playwright.mjs', 'loadPlaywright') && /\bloadPlaywright\s*\(/.test(c)))
+      && (!s.view || importsFrom(f, src, 'tools/lib/webkit.mjs', 'openWebKit'));
+    const named = Object.keys(NAMED).find((k) => (k.endsWith('/') ? f.startsWith(k) : f === k)) ?? null;
+    rows.push({ f, c, s, drives, door, named, answers: ANSWERS.test(c), hides: HIDES.test(c) });
+  }
+  return rows;
+}
+
+test('every file that launches a browser, attaches to one or drives a device comes through a door, or is named with its reason', () => {
+  const rows = sweep(), driving = rows.filter((r) => r.drives);
+  assert.ok(driving.filter((r) => r.door).length >= 25, 'the sweep finds the launchers (31 came through the door on Sun 13 Dec 2026)');
+  assert.deepEqual(driving.filter((r) => !r.door && !r.named).map((r) => r.f), [],
+    'these launch a browser, attach to one or drive a device around tools/lib/playwright.mjs (loadPlaywright) and have no place in NAMED');
+  assert.deepEqual(rows.filter((r) => r.named && r.drives && !r.door && !NAMED[r.named].ok(r.c)).map((r) => `${r.f}: ${NAMED[r.named].then}`), [],
+    'these are named, and no longer hold what they are named for');
+  const used = new Set(driving.filter((r) => r.named && !r.door).map((r) => r.named));
+  assert.deepEqual(Object.keys(NAMED).filter((k) => !used.has(k)), [],
+    'these are named and need not be (they come through a door now, or drive nothing): take them off the list');
+});
+
+test('a launch that has the collector answered, and a browser that hides that it is driven, are each named with the reason', () => {
+  const rows = sweep();
+  assert.deepEqual(rows.filter((r) => r.answers && !ANSWERED[r.f]).map((r) => r.f), [], 'these name collector: \'answered\' and have no reason in ANSWERED');
+  assert.deepEqual(rows.filter((r) => r.hides && !HIDES_THE_FLAG[r.f]).map((r) => r.f), [], 'these hide the automation flag and have no reason in HIDES_THE_FLAG');
+  assert.deepEqual(Object.keys(ANSWERED).filter((f) => !rows.find((r) => r.f === f && r.answers)), [], 'named in ANSWERED, and no longer answering: take them off');
+  assert.deepEqual(Object.keys(HIDES_THE_FLAG).filter((f) => !rows.find((r) => r.f === f && r.hides)), [], 'named in HIDES_THE_FLAG, and no longer hiding: take them off');
+});
+
+test('the guard knows the collector by the names the page, the replay and the collector itself use', () => {
+  assert.equal(new URL(DEFAULT_TELEMETRY_ENDPOINT).hostname, DOOR.COLLECTOR_HOST, 'the page posts its episodes there');
+  assert.equal(new URL(DEFAULT_DASHBOARD_URL).hostname, DOOR.COLLECTOR_HOST, 'the page links its dashboard there');
+  assert.equal(new URL(DEFAULT_API_ORIGIN).hostname, DOOR.COLLECTOR_HOST, 'a replay reads its episode there');
+  const wrangler = fs.readFileSync(path.join(ROOT, 'collector', 'wrangler.jsonc'), 'utf8');
+  assert.match(wrangler, /"name":\s*"fn-telemetry"/, 'the worker is fn-telemetry');
+  assert.doesNotMatch(wrangler, /"routes?"\s*:|"custom_domain"/, 'and it has no address but its workers.dev names: a new one must be added to COLLECTOR_HOSTS');
+  assert.ok(DOOR.COLLECTOR_HOST.startsWith('fn-telemetry.'));
+  for (const h of ['fn-telemetry.mathornament.workers.dev', 'FN-TELEMETRY.mathornament.workers.dev.', '1a2b3c4d-fn-telemetry.mathornament.workers.dev']) assert.ok(DOOR.isCollectorHost(h), h);
+  for (const h of ['127.0.0.1', 'localhost', 'yaroslavvb.github.io', 'spacesheep.dev', 'x.spacesheep.app', 'fn-telemetry.mathornament.workers.dev.example', 'other.mathornament.workers.dev', '']) assert.ok(!DOOR.isCollectorHost(h), h);
+});
+
+// ------------------------------------------------------------------------------------- the door, over a stand-in
+const STAND_IN = `
+export const seen = { launches: [], routes: [] };
+function context() {
+  const ctx = { routes: [], async route(match, handler) { ctx.routes.push({ match, handler }); seen.routes.push(ctx); }, async newPage() { return { context: () => ctx }; } };
+  return ctx;
+}
+function type(name) {
+  return {
+    name: () => name,
+    executablePath: () => '/stand-in/' + name,
+    async launch(opts) {
+      seen.launches.push({ engine: name, how: 'launch', opts });
+      return { async newContext() { return context(); }, async newPage(o) { return (await this.newContext(o)).newPage(); } };
+    },
+    async launchPersistentContext(dir, opts) { seen.launches.push({ engine: name, how: 'persistent', dir, opts }); return context(); },
+    async launchServer(opts) { seen.launches.push({ engine: name, how: 'server', opts }); return {}; },
+    async connect() { throw new Error('the stand-in was asked to connect'); },
+    async connectOverCDP() { throw new Error('the stand-in was asked to connect over CDP'); },
+  };
+}
+export const chromium = type('chromium'), webkit = type('webkit'), firefox = type('firefox');
+export const devices = { 'Stand-in': { viewport: { width: 1, height: 1 } } };
+export const _android = { devices: async () => [] }, _electron = { launch: async () => null };
+export default { chromium, webkit, firefox, devices, _android, _electron };
+`;
+
+test('the door, over a stand-in Playwright: every launch is given the guard, in each engine and both ways, and every way around it is refused', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-guard-'));
+  const file = path.join(dir, 'playwright.mjs');
+  fs.writeFileSync(file, STAND_IN);
+  const was = process.env.PLAYWRIGHT_MJS;
+  process.env.PLAYWRIGHT_MJS = file;
+  try {
+    const stand = await import(pathToFileURL(file).href);
+    const pw = await DOOR.loadPlaywright();
+    const RULE = `--host-resolver-rules=${DOOR.collectorRules()}`;
+    assert.equal(RULE, '--host-resolver-rules=MAP fn-telemetry.mathornament.workers.dev ~NOTFOUND, MAP *-fn-telemetry.mathornament.workers.dev ~NOTFOUND');
+    const last = () => stand.seen.launches.at(-1);
+
+    // Chromium: the rule in every launch, first among the rules; the way named is not passed on
+    await pw.chromium.launch({ headless: true, args: ['--enable-webgl'] });
+    assert.deepEqual(last().opts.args, ['--enable-webgl', RULE]);
+    assert.ok(!('collector' in last().opts));
+    await pw.chromium.launch({ args: ['--host-resolver-rules=MAP a.test 127.0.0.1', '--x'] });
+    assert.deepEqual(last().opts.args, ['--x', `${RULE}, MAP a.test 127.0.0.1`], 'a caller\'s own rules stand after the collector\'s');
+    await pw.chromium.launchPersistentContext('/kept/profile', {});
+    assert.deepEqual(last().opts.args, [RULE], 'a kept profile too');
+    await pw.chromium.launchServer({});
+    assert.deepEqual(last().opts.args, [RULE]);
+
+    // 'refused' in Chromium puts no route (interception and the cache stay as they were); 'answered' answers
+    const refused = await (await pw.chromium.launch({})).newContext();
+    assert.equal(refused.routes.length, 0);
+    const answered = await (await pw.chromium.launch({ collector: 'answered' })).newContext();
+    assert.deepEqual(last().opts.args, [RULE], 'the rule stays under the answer');
+    assert.equal(answered.routes.length, 1);
+    const [{ match, handler }] = answered.routes;
+    for (const u of ['https://fn-telemetry.mathornament.workers.dev/api/ingest', 'https://fn-telemetry.mathornament.workers.dev/api/episodes/12', 'https://a1b2-fn-telemetry.mathornament.workers.dev/']) assert.ok(match(new URL(u)), u);
+    for (const u of ['http://127.0.0.1:8771/api/ingest', 'https://yaroslavvb.github.io/orbiflow/', 'https://fn-telemetry.mathornament.workers.dev.example/']) assert.ok(!match(new URL(u)), u);
+    let got = null;
+    await handler({ fulfill: async (r) => { got = r; }, abort: async (e) => { got = `abort ${e}`; } });
+    assert.deepEqual(got, { ...DOOR.COLLECTOR_ANSWER, headers: { ...DOOR.COLLECTOR_ANSWER.headers } });
+    assert.equal(got.body, '{"ok":true,"inserted":0,"ids":[]}', 'the empty OK tools/telemetry-hosts.mjs gave');
+
+    // WebKit and Firefox: a route on every context, by newContext, newPage and a kept profile
+    for (const engine of ['webkit', 'firefox']) {
+      const b = await pw[engine].launch({});
+      assert.equal(last().opts.args, undefined, `${engine} is given no Chromium switch`);
+      const viaPage = (await b.newPage({})).context(), viaContext = await b.newContext({}), kept = await pw[engine].launchPersistentContext('/kept', {});
+      for (const ctx of [viaPage, viaContext, kept]) {
+        assert.equal(ctx.routes.length, 1, `${engine}: one route a context`);
+        assert.ok(ctx.routes[0].match(new URL('https://fn-telemetry.mathornament.workers.dev/api/ingest')));
+        let how = null;
+        await ctx.routes[0].handler({ fulfill: async () => { how = 'answered'; }, abort: async (e) => { how = e; } });
+        assert.equal(how, 'namenotresolved', `${engine} refuses as Chromium's rule does`);
+      }
+      const a = await (await pw[engine].launch({ collector: 'answered' })).newContext({});
+      let how = null;
+      await a.routes[0].handler({ fulfill: async (r) => { how = r.status; }, abort: async () => { how = 'refused'; } });
+      assert.equal(how, 200, `${engine} answers when asked`);
+    }
+
+    // nothing else is taken, and nothing gets around
+    const refusals = {
+      'a third way': () => pw.chromium.launch({ collector: 'allowed' }),
+      'connect': () => pw.chromium.connect('ws://127.0.0.1:1'),
+      'connectOverCDP': () => pw.chromium.connectOverCDP('http://127.0.0.1:9222'),
+      'a proxy': () => pw.chromium.launch({ proxy: { server: 'http://127.0.0.1:1' } }),
+      'a proxy in a context': async () => (await pw.webkit.launch({})).newContext({ proxy: { server: 'http://127.0.0.1:1' } }),
+      'a proxy in a Chromium context': async () => (await pw.chromium.launch({})).newContext({ proxy: { server: 'http://127.0.0.1:1' } }),
+      'a proxy in a Chromium page': async () => (await pw.chromium.launch({})).newPage({ proxy: { server: 'http://127.0.0.1:1' } }),
+      '--proxy-server': () => pw.chromium.launch({ args: ['--proxy-server=http://127.0.0.1:1'] }),
+      '--proxy-pac-url': () => pw.chromium.launch({ args: ['--proxy-pac-url=http://127.0.0.1:1/p'] }),
+      '--host-rules': () => pw.chromium.launch({ args: ['--host-rules=MAP * 127.0.0.1'] }),
+      'a WebKit server': () => pw.webkit.launchServer({}),
+      'a Chromium server answering': () => pw.chromium.launchServer({ collector: 'answered' }),
+      '_android': async () => pw._android.devices(),
+      '_electron': async () => pw._electron.launch({}),
+    };
+    for (const [what, f] of Object.entries(refusals)) await assert.rejects(async () => f(), /collector|guard|elsewhere/, what);
+    assert.equal(pw.default.chromium, pw.chromium, 'the module\'s default comes through the door too');
+    assert.deepEqual(Object.keys(pw.devices), ['Stand-in'], 'the rest of the module is as it was');
+  } finally {
+    if (was === undefined) delete process.env.PLAYWRIGHT_MJS; else process.env.PLAYWRIGHT_MJS = was;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// -------------------------------------------------------------------------- the door in a real browser, at a stand-in
+const PAGE = `<!doctype html><meta charset="utf-8"><title>a page that posts</title><script>
+const post = async (u) => { try { const r = await fetch(u, { method: 'POST', body: 'x', headers: { 'content-type': 'text/plain;charset=UTF-8' } }); return { status: r.status, body: await r.text() }; } catch (e) { return { error: String((e && e.name) || e) }; } };
+window.paths = async (url, sw) => {
+  const out = { fetch: await post(url + '&via=fetch'), beacon: navigator.sendBeacon(url + '&via=beacon', 'x') };
+  out.worker = await new Promise((res) => { const w = new Worker('/worker.js'); w.onmessage = (e) => { res(e.data); w.terminate(); }; w.postMessage(url + '&via=worker'); setTimeout(() => res({ error: 'no answer' }), 8000); });
+  if (sw) {
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    out.sw = await new Promise((res) => { const ch = new MessageChannel(); ch.port1.onmessage = (e) => res(e.data); reg.active.postMessage(url + '&via=sw', [ch.port2]); setTimeout(() => res({ error: 'no answer' }), 8000); });
+  }
+  addEventListener('pagehide', () => navigator.sendBeacon(url + '&via=pagehide', 'x'));
+  return out;
+};
+</script>`;
+const WORKER = `onmessage = async (e) => { try { const r = await fetch(e.data, { method: 'POST', body: 'x', headers: { 'content-type': 'text/plain;charset=UTF-8' } }); postMessage({ status: r.status, body: await r.text() }); } catch (err) { postMessage({ error: String((err && err.name) || err) }); } };`;
+const SW = `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('message', (e) => e.waitUntil((async () => { let out; try { const r = await fetch(e.data, { method: 'POST', body: 'x', headers: { 'content-type': 'text/plain;charset=UTF-8' } }); out = { status: r.status, body: await r.text() }; } catch (err) { out = { error: String((err && err.name) || err) }; } e.ports[0].postMessage(out); })()));`;
+
+/** A stand-in collector and the page that posts to it, on 127.0.0.1: what reaches the stand-in is written down. */
+async function standIn() {
+  const reached = [];
+  const server = http.createServer((q, r) => {
+    const u = new URL(q.url, 'http://x'), host = String(q.headers.host || '').split(':')[0];
+    if (host === MADE_UP || u.pathname === '/api/ingest') {           // (WebKit's way around: the address rewritten to 127.0.0.1)
+      reached.push({ b: u.searchParams.get('b'), via: u.searchParams.get('via') });
+      q.resume();
+      r.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }); r.end('the stand-in');
+      return;
+    }
+    const files = { '/': ['text/html', PAGE], '/worker.js': ['text/javascript', WORKER], '/sw.js': ['text/javascript', SW] };
+    const f = files[u.pathname];
+    if (!f) { r.writeHead(404); r.end(); return; }
+    r.writeHead(200, { 'content-type': `${f[0]}; charset=utf-8`, 'cache-control': 'no-store' }); r.end(f[1]);
+  });
+  await new Promise((res) => server.listen(0, '127.0.0.1', res));
+  return { reached, port: server.address().port, close: () => new Promise((res) => { server.closeAllConnections?.(); server.close(res); }) };
+}
+
+/** One page in a context of its own posts to the stand-in by each path, then goes; a second page is closed with its context. */
+async function drive(browser, tag, port, { sw = true } = {}) {
+  const at = `http://127.0.0.1:${port}/`, url = `http://${MADE_UP}:${port}/api/ingest?b=${tag}`;
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto(at);
+  const out = await page.evaluate(([u, s]) => window.paths(u, s), [url, sw]);
+  await page.goto('about:blank');                                     // its pagehide beacon
+  const second = await ctx.newPage();
+  await second.goto(at);
+  await second.evaluate((u) => addEventListener('pagehide', () => navigator.sendBeacon(u + '&via=close', 'x')), url);
+  await ctx.close();                                                  // a beacon as the context closes
+  return out;
+}
+
+/** Waits until `done()` holds or `ms` have gone by (a beacon is sent when the browser chooses, and a loaded machine is slow). */
+async function until(done, ms) {
+  for (const end = Date.now() + ms; !done() && Date.now() < end;) await new Promise((r) => setTimeout(r, 100));
+}
+
+const pwWhy = await (async () => {
+  if (!DOOR.resolveChromeBin()) return 'no Chrome on this machine';
+  try {
+    const raw = await import(DOOR.resolvePlaywrightPath());
+    // (PLAYWRIGHT_MJS may name a stand-in, as the mini's night names tools/jerk-daily/lab/play4x.mjs: it guards by itself)
+    return typeof raw.chromium?.executablePath === 'function' ? '' : 'PLAYWRIGHT_MJS names a stand-in for Playwright, not Playwright';
+  } catch (e) { return `no Playwright here (${String(e.message).slice(0, 80)})`; }
+})();
+
+test('in a real Chromium, a guarded browser reaches the stand-in collector by no path, and one launched around the door reaches it by every path', { skip: pwWhy || false, timeout: 180_000 }, async () => {
+  const raw = await import(DOOR.resolvePlaywrightPath());          // (around the door, on purpose: the browser it is held against)
+  const S = await standIn(), opened = [];
+  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true, args: [`--host-resolver-rules=MAP ${MADE_UP} 127.0.0.1`] };
+  const guarded = DOOR.guardBrowserType(raw.chromium, { hosts: [MADE_UP], engine: 'chromium' });
+  try {
+    const around = await raw.chromium.launch(opts); opened.push(around);
+    const refused = await guarded.launch(opts); opened.push(refused);
+    const answered = await guarded.launch({ ...opts, collector: 'answered' }); opened.push(answered);
+    const out = { around: await drive(around, 'around', S.port), refused: await drive(refused, 'refused', S.port), answered: await drive(answered, 'answered', S.port) };
+    const by = (b) => [...new Set(S.reached.filter((x) => x.b === b).map((x) => x.via))].sort();
+    const PATHS = ['beacon', 'close', 'fetch', 'pagehide', 'sw', 'worker'];
+    await until(() => by('around').length === PATHS.length, 8000);     // (a beacon may come after its page has gone)
+    await new Promise((r) => setTimeout(r, 1000));                     // (and the guarded ones' as late, were any sent)
+    assert.deepEqual(by('around'), PATHS, `around the door every path reaches a collector (else that path proves nothing): ${JSON.stringify(out.around)}`);
+    assert.equal(out.around.fetch.status, 200);
+    assert.deepEqual(by('refused'), [], 'a guarded browser reaches it by no path');
+    for (const p of ['fetch', 'worker', 'sw']) assert.ok(out.refused[p].error, `refused: ${p} fails (${JSON.stringify(out.refused[p])})`);
+    assert.deepEqual(by('answered'), [], 'nor one that has it answered');
+    assert.deepEqual(out.answered.fetch, { status: 200, body: DOOR.COLLECTOR_ANSWER.body }, 'and its page\'s own post is answered inside the browser');
+  } finally {
+    for (const b of opened) await b.close().catch(() => {});
+    await S.close();
+  }
+});
+
+const webkitWhy = await (async () => {
+  if (pwWhy) return pwWhy;
+  try { const raw = await import(DOOR.resolvePlaywrightPath()); return fs.existsSync(raw.webkit.executablePath()) ? '' : 'Playwright\'s WebKit is not installed here'; } catch (e) { return String(e.message).slice(0, 80); }
+})();
+
+test('in Playwright\'s WebKit, a guarded context refuses or answers the page\'s post and beacon, and one around the door does not', { skip: webkitWhy || false, timeout: 180_000 }, async () => {
+  // (WebKit takes a route, which sees what the page itself sends; a service worker's request, and a beacon left as the
+  // context closes, are Chromium's rule's alone: the page's own post leaves from the page, src/orbiflow-coi-sw.js)
+  const raw = await import(DOOR.resolvePlaywrightPath());
+  const S = await standIn(), opened = [];
+  const guarded = DOOR.guardBrowserType(raw.webkit, { hosts: [MADE_UP], engine: 'webkit' });
+  try {
+    const around = await raw.webkit.launch({ headless: true }); opened.push(around);
+    const ctxA = await around.newContext();
+    await ctxA.route((u) => u.hostname === MADE_UP, (route) => route.continue({ url: route.request().url().replace(MADE_UP, '127.0.0.1') }));
+    const pageA = await ctxA.newPage();
+    await pageA.goto(`http://127.0.0.1:${S.port}/`);
+    const outA = await pageA.evaluate((u) => window.paths(u, false), `http://${MADE_UP}:${S.port}/api/ingest?b=around`);
+    const refused = await guarded.launch({ headless: true }); opened.push(refused);
+    const answered = await guarded.launch({ headless: true, collector: 'answered' }); opened.push(answered);
+    const outs = {};
+    for (const [tag, b] of [['refused', refused], ['answered', answered]]) {
+      const page = await b.newPage();
+      await page.goto(`http://127.0.0.1:${S.port}/`);
+      outs[tag] = await page.evaluate((u) => window.paths(u, false), `http://${MADE_UP}:${S.port}/api/ingest?b=${tag}`);
+    }
+    const by = (b) => [...new Set(S.reached.filter((x) => x.b === b).map((x) => x.via))].sort();
+    await until(() => by('around').includes('beacon') && by('around').includes('fetch'), 8000);
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.deepEqual(by('around').filter((v) => v === 'fetch' || v === 'beacon'), ['beacon', 'fetch'], `around the door the page's post and beacon reach a collector: ${JSON.stringify(outA)}`);
+    assert.deepEqual(by('refused').filter((v) => v === 'fetch' || v === 'beacon'), []);
+    assert.ok(outs.refused.fetch.error, JSON.stringify(outs.refused.fetch));
+    assert.deepEqual(by('answered').filter((v) => v === 'fetch' || v === 'beacon'), []);
+    assert.deepEqual(outs.answered.fetch, { status: 200, body: DOOR.COLLECTOR_ANSWER.body });
+  } finally {
+    for (const b of opened) await b.close().catch(() => {});
+    await S.close();
+  }
+});
