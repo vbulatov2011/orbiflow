@@ -24,8 +24,10 @@
 //                                                 file, or <commit>:tools/check.mjs read through git): every top-level
 //                                                 statement of it, with the comments above it, found byte for byte and
 //                                                 once among the split's files, in its order, the sections registering
-//                                                 in its order; each name a file uses imported from where it stands now;
-//                                                 nothing else but the spec's rewrites, each listed by kind. Writes
+//                                                 in its order; each name a file uses imported from where it stands now,
+//                                                 the split's own (a setter, the registry's list) by its own name; the
+//                                                 harness and every helper loaded by an import; nothing else but the
+//                                                 spec's rewrites, each listed by kind. Writes
 //                                                 nothing. Exit 0: it holds; 1: it does not, each fault by file and line
 //   --place <id or start of a name>=<area>        the home of a section the map does not know (each such section needs
 //                                                 one: it is never guessed)
@@ -863,12 +865,18 @@ function registryStage(tree) {
 // entry, the harness, the helpers, the files of sections); in the old file's order within its file, and what stays in
 // the entry (a name the options give set by it, too) in the old file's region, before, between or after the markers;
 // one statement of sections a file, the sections registering in the old file's order as the entry and the registry load
-// them (the registry's list before its loop); each name a file uses imported, from the file that now holds it; and
-// nothing else in them but the rewrites the tests' spec allows, each listed by kind. What the split adds (an import, a
-// setter, `here`, the registry and its loop) is judged by what it does, not by this program's words for it, so a split
-// made another way is held to the same rules. It reads with this program's own reader: the selector's tokens and
-// statements, and the scope reader above. A fault is named by file and line: a statement found in no other way is
-// paired by its place (the one statement of the split where it stood) and the line where it first differs is said.
+// them (the registry's list before its loop); each name a file uses imported, from the file that now holds it, and each
+// of the split's own names (a setter, the registry's list), which are read by the name a file calls them by, imported
+// by that name from the file that declares it; the harness and every helper reached by an import from the entry or a
+// file of sections (a helper nothing loads never runs); and nothing else in them but the rewrites the tests' spec
+// allows, each listed by kind. What the split adds (an import, a setter, `here`, the registry and its loop) is judged by
+// what it does, not by this program's words for it, so a split made another way is held to the same rules. It reads
+// with this program's own reader: the selector's tokens and statements, and the scope reader above. A fault is named by
+// file and line: a statement found in no other way is paired by its place (the one statement of the split where it
+// stood) and the line where it first differs is said. What it does not see: the order in which the helpers' statements
+// run beside the entry's (a statement of the old head that loads with a helper runs when the first file importing it
+// loads, as the spec has the head's imports of src/ do); where a file of sections stands among the areas' folders; and
+// that the harness imports no module of src/ (test/served-build.test.js holds that, with the unit suite).
 const TOOLS = path.posix.dirname(ENTRY);
 const MARKERS = [SECTIONS_START, SECTIONS_END];
 const isMarkerLine = (line) => MARKERS.some((m) => line.startsWith(m));
@@ -1427,6 +1435,19 @@ export function verifySplit(root, oldText, label = 'the old file') {
   const unloaded = sectionFiles.filter((f) => !loaded.has(f.rel));
   if (unloaded.length > 3) fault(CHECK_DIR, `${unloaded.length} files of sections nothing loads, neither the registry nor the entry: ${unloaded.slice(0, 3).map((f) => f.rel).join(', ')} ...`);
   else for (const f of unloaded) fault(f.rel, 'a file of sections nothing loads: neither the registry nor the entry');
+  // the harness and each helper loaded: reached by an import (or the entry's loading of a helper where it stood) from the
+  // entry or from a file of sections, file by file; a helper nothing reaches never runs, and the statements found in it
+  // whole and once do nothing (a file of sections nothing loads is said above, and what it imports counts as reached)
+  const reached = new Set([entry.rel]), queue = [entry, ...sectionFiles];
+  for (const f of sectionFiles) reached.add(f.rel);
+  for (let q = 0; q < queue.length; q++) {
+    const f = queue[q];
+    for (const st of f.sts) {
+      const to = st.import ? rebasedPath(st.import.source, f.dir) : st.own === 'load' ? st.load.file : null;
+      if (to && byRel.has(to) && !reached.has(to)) { reached.add(to); queue.push(byRel.get(to)); }
+    }
+  }
+  for (const f of [harness, ...helperFiles]) if (f && !reached.has(f.rel)) fault(at(f, f.sts.length ? f.sts[0].first : 1), `${f === harness ? 'the harness' : 'a helper'} nothing loads: no import from ${ENTRY} or from a file of sections reaches it, so its statements never run`);
 
   // ---- the old file's imports: each in the entry in its order, with the comments above it; or gone with its names
   let lastImport = -1;
@@ -1456,7 +1477,12 @@ export function verifySplit(root, oldText, label = 'the old file') {
   // now, or from the module the old file had it from; no imported name assigned; no module the old file did not import
   const exported = new Map();
   const exportsOf = (f) => { if (!exported.has(f)) exported.set(f, new Set(f.sts.filter((st) => isId(f.toks[st.a], 'export')).flatMap((st) => [...st.names]))); return exported.get(f); };
-  const splitNames = new Set([...setters.keys(), ...files.flatMap((f) => f.sts.filter((st) => st.own === 'list').map((st) => st.list.name))]);
+  // the split's own names, each read above by the name a file calls it by (a setter's call read back as the assignment
+  // its name stands for; the loop known by the list it goes over): so each is imported by its own name, from the file
+  // that declares it, or a file could call one setter by another's name, and --verify would read what it does not do
+  const ownNames = new Map([...setters.keys()].map((n) => [n, { home: HARNESS, what: 'a setter', why: 'each call of it is read back as the assignment its name stands for' }]));
+  for (const f of files) for (const st of f.sts) if (st.own === 'list') ownNames.set(st.list.name, { home: f.rel, what: "the registry's list", why: 'the loop that loads its files is known by the name of the list it goes over' });
+  const splitNames = new Set(ownNames.keys());
   const roleWords = { entry: 'the entry', harness: 'the harness', registry: 'the registry', helper: 'a helper', section: 'a file of sections' };
   for (const f of files) {
     const imported = new Set(), declared = new Set(), oldReads = new Set(), said = new Set();
@@ -1494,6 +1520,10 @@ export function verifySplit(root, oldText, label = 'the old file') {
           if (!h) { if (s.local === 'here') bad('imports here, which no file of the split works out again'); continue; }
           if (to !== h.f.rel || s.imported !== s.local) bad(`imports ${s.local}${s.imported !== s.local ? ` as ${s.imported}` : ''} from ${to}; the old file's ${s.local} stands in ${h.f.rel}`);
           else if (!exportsOf(h.f).has(s.local)) bad(`imports ${s.local} from ${to}, which does not export it`);
+        } else if (ownNames.has(s.imported) || ownNames.has(s.local)) {
+          const own = ownNames.get(s.local) || ownNames.get(s.imported);
+          if (s.imported !== s.local || to !== own.home) bad(`imports ${s.imported}${s.imported !== s.local ? ` as ${s.local}` : ''} from ${to}: ${own.what} goes by its own name, from ${own.home} (${own.why})`);
+          else if (!exportsOf(target).has(s.imported)) bad(`imports ${s.imported} from ${to}, which does not export it`);
         } else {
           if (target && !exportsOf(target).has(s.imported)) bad(`imports ${s.imported} from ${to}, which does not export it`);
           if (oldReads.has(s.local) && !splitNames.has(s.local)) bad(`imports ${s.local}, which the old file's statements here read as node's or the page's own`);

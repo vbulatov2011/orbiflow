@@ -7,8 +7,10 @@
 // statements of a file swapped, a section's own helper dropped with its names kept, a file of sections out of the
 // registry's order, a name the options give set only once the sections have loaded, a statement doubled, a byte of a
 // marker, emit() not counting its n/a lines, the registry's loop above its list, a change inside a statement known by
-// its place alone. Then, on this tree and on the fixture, the form every commit of the split keeps: each file of
-// tools/check/ imports every shared name it uses, and writes none it imports.
+// its place alone, two such neighbours changed, a setter imported under another setter's name, the registry's list
+// under another list's name or from another file, a helper nothing loads. Then, on this tree and on the fixture, the
+// form every commit of the split keeps: each file of tools/check/ imports every shared name it uses, and writes none it
+// imports.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -279,14 +281,16 @@ test('--verify: the split held to the file it was made from; each spoiling of it
   git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'before the split');
   assert.equal(split(dir, '--all').status, 0);
   const OLD = 'the old file';
-  /** The faults --verify finds in a copy of the split, made with edits (a file of the tree -> its text -> the new text). */
+  /** The faults --verify finds in a copy of the split, made with edits (a file of the tree -> its text, '' for a new one -> the new text). */
   const spoiled = (edits) => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-check-split-'));
     t.after(() => fs.rmSync(copy, { recursive: true, force: true }));
     fs.cpSync(dir, copy, { recursive: true });
-    for (const [rel, edit] of Object.entries(edits)) { const p = path.join(copy, rel); const was = fs.readFileSync(p, 'utf8'), now = edit(was); assert.notEqual(now, was, `${rel}: the spoiling changed nothing`); fs.writeFileSync(p, now); }
+    for (const [rel, edit] of Object.entries(edits)) { const p = path.join(copy, rel); const was = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '', now = edit(was); assert.notEqual(now, was, `${rel}: the spoiling changed nothing`); fs.writeFileSync(p, now); }
     return verifySplit(copy, CHECK, OLD).faults;
   };
+  /** The line of the import statement of a text that holds `name`. */
+  const importLineOf = (text, name) => { const L = text.split('\n'); let i = L.findIndex((l) => l.includes(name)); assert.ok(i >= 0, `not found: ${name}`); while (i > 0 && !L[i].startsWith('import')) i--; return i + 1; };
   const swap = (text, a, b) => { const lines = text.split('\n'), i = lines.findIndex((l) => l.startsWith(a)); assert.ok(lines[i + 1].startsWith(b), `${a} then ${b}`); [lines[i], lines[i + 1]] = [lines[i + 1], lines[i]]; return lines.join('\n'); };
 
   await t.test('a clean split passes: the old file read from a file or from a commit; each kind of rewrite listed', () => {
@@ -368,6 +372,50 @@ test('--verify: the split held to the file it was made from; each spoiling of it
       const change = (s) => s.replace(was, is);
       assert.deepEqual(spoiled({ [ENTRY]: change }), [{ where: `${ENTRY}:${lineOf(change(entryText), is.trim())}`, what: `differs from the old file's line ${lineOf(CHECK, old)} (the one statement of the split where it stood): ${words}` }]);
     }
+  });
+  await t.test("a setter imported under another setter's name: each, at the import's line (the second review of --verify, M1)", () => {
+    const entryText = fs.readFileSync(path.join(dir, ENTRY), 'utf8');
+    const why = `a setter goes by its own name, from ${HARNESS} (each call of it is read back as the assignment its name stands for)`;
+    for (const [is, faults] of [
+      [' setBrowser as setBase, setBase as setBrowser,', [`imports setBrowser as setBase from ${HARNESS}: ${why}`, `imports setBase as setBrowser from ${HARNESS}: ${why}`]],
+      [' setCurrentSection as setBase, setBrowser,', [`imports setCurrentSection as setBase from ${HARNESS}: ${why}`]],
+    ]) {
+      const alias = (s) => s.replace(' setBase, setBrowser,', is);
+      const where = `${ENTRY}:${importLineOf(alias(entryText), is.trim())}`;
+      assert.deepEqual(spoiled({ [ENTRY]: alias }), faults.map((what) => ({ where, what })), is);
+    }
+  });
+  await t.test("the registry's list imported under another list's name, where the entry holds the loop (as the oracle's trial does)", () => {
+    const reg = `./${path.posix.relative(TOOLS, REGISTRY)}`, files = `./${path.posix.relative(TOOLS, CHECK_DIR)}`;
+    const loop = 'for (const f of FILES) await import(new URL(`' + files + '/${f}`, import.meta.url).href);';
+    const other = (s) => { const m = /^export const FILES = \[\n([^]*?)\n\];$/m.exec(s); return `${s}export const OTHER = [\n${m[1].split('\n').reverse().join('\n')}\n];\n`; };
+    const entryLoop = (names, list = (s) => s) => ({
+      [REGISTRY]: (s) => list(s.replace(/^for \(const f of FILES\) .*\n/m, '')),
+      [ENTRY]: (s) => s.replace(`await import('${reg}');`, loop).replace("import { fileURLToPath } from 'node:url';\n", `import { fileURLToPath } from 'node:url';\nimport { ${names} } from '${reg}';\n`),
+    });
+    assert.deepEqual(spoiled(entryLoop('FILES')), [], 'the loop in the entry, over the list it imports: a clean split');
+    const why = `the registry's list goes by its own name, from ${REGISTRY} (the loop that loads its files is known by the name of the list it goes over)`;
+    const after = entryLoop('OTHER as FILES')[ENTRY](fs.readFileSync(path.join(dir, ENTRY), 'utf8'));
+    assert.deepEqual(spoiled(entryLoop('OTHER as FILES', other)), [{ where: `${ENTRY}:${importLineOf(after, 'OTHER as FILES')}`, what: `imports OTHER as FILES from ${REGISTRY}: ${why}` }]);
+    // by its own name, from a module the old file imports that has a list of that name too
+    const ids = 'tools/lib/ids.mjs', fromIds = (s) => entryLoop('FILES')[ENTRY](s).replace(`import { FILES } from '${reg}';`, "import { FILES } from './lib/ids.mjs';");
+    const elsewhere = { ...entryLoop('FILES'), [ENTRY]: fromIds, [ids]: (s) => `${s}export const FILES = ['two/x.mjs'];\n` };
+    assert.deepEqual(spoiled(elsewhere), [{ where: `${ENTRY}:${importLineOf(fromIds(fs.readFileSync(path.join(dir, ENTRY), 'utf8')), "import { FILES } from './lib/ids.mjs'")}`, what: `imports FILES from ${ids}: ${why}` }]);
+  });
+  await t.test("a helper nothing loads: the entry's guard moved into a new helper no file imports (the second review, S1)", () => {
+    const guard = 'if (process.env.NODE_TEST_CONTEXT) process.exit(0);\n';
+    assert.deepEqual(spoiled({ [ENTRY]: (s) => s.replace(guard, ''), [`${HELPERS}/guard.mjs`]: () => guard }),
+      [{ where: `${HELPERS}/guard.mjs:1`, what: `a helper nothing loads: no import from ${ENTRY} or from a file of sections reaches it, so its statements never run` }]);
+  });
+  await t.test('two neighbours known by their place alone, both changed: neither paired with a guess, each said missing and each new one said (the second review, N1)', () => {
+    const change = (s) => s.replace('setCurrentSection(null);\n', 'setCurrentSection(0);\n').replace("console.log(said.join('\\n'));", "console.log(said.join('\\n\\n'));");
+    const after = change(fs.readFileSync(path.join(dir, ENTRY), 'utf8'));
+    assert.deepEqual(spoiled({ [ENTRY]: change }), [
+      { where: `${OLD}:${lineOf(CHECK, 'currentSection = null;\nconsole.log(')}`, what: 'missing: currentSection = null;' },
+      { where: `${OLD}:${lineOf(CHECK, 'console.log(said.join(')}`, what: "missing: console.log(said.join('\\n'));" },
+      { where: `${ENTRY}:${lineOf(after, 'setCurrentSection(0);')}`, what: 'a statement the old file does not have: setCurrentSection(0);' },
+      { where: `${ENTRY}:${lineOf(after, 'console.log(said.join(')}`, what: "a statement the old file does not have: console.log(said.join('\\n\\n'));" },
+    ]);
   });
   await t.test('a fault exits 1 and is named; a wrong call exits 2', () => {
     fs.writeFileSync(path.join(dir, ENTRY), fs.readFileSync(path.join(dir, ENTRY), 'utf8').replace('if (process.env.NODE_TEST_CONTEXT) process.exit(0);\n', ''));
