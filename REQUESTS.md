@@ -10011,3 +10011,28 @@ a floor of a minute under a recompute). Not this entry's work.
    iPad) are not edited, and the care is the runner's.
 
 **Not tried.** Who asked for the ten summaries (the collector keeps no list of its callers). Nothing ran on a device.
+
+## Sun 13 Dec 2026, about 20:53, typed in a session · A second session joins the refactor: a coordination board and its instructions
+
+> I'm going to launcj another agent to help with refactor l,.give me coordination board to use
+
+> Give me instructions to guide to agent..it's going to be another session on mini but on yvb3 account
+
+**The class.** More than one session on the campaign at once: who holds which files, what is free, who may land on
+main, and how a session that stops hands its lanes over.
+
+**Built**, in the campaign's working folder on the mini (not in the repository: it names sessions and a machine's
+folders):
+
+- **A board kept by one command** (`board.py`: claim, set, release, take over, the landing's lock, notes between
+  sessions). One state file, changed under a lock and written whole, every change in a log; the page `BOARD.md` is
+  made from it. Every lane of the campaign is on it: 64 that evening (9 free, 30 waiting with what each waits for,
+  14 held, 11 landed).
+- **A start page for the second session** (`HELPER.md`): what to read first, the rules that cost most when forgotten,
+  what is free in the order of its worth, how a lane is run, how work reaches main, and what to do if the first
+  session stops.
+- **The landing's helpers serve a second integrator**: its own integration tree, gate tree and lane names by four
+  environment variables. Either session may land; one at a time, by the board's lock.
+
+**Not tried.** Two sessions landing in turn: the lock, the claims and their refusals were tried by hand under a
+made-up name; no second session had joined when this was written.
