@@ -176,6 +176,7 @@ function resetSectionState(secName, buffered) {
 let lineBuf = null;
 const emit = (line) => {
   if (typeof line === 'string' && line.startsWith('n/a  ')) {
+    unjudged++;
     const body = line.slice(5);
     const cut = body.indexOf('  ');
     const what = (cut < 0 ? body : body.slice(0, cut)).trim();
@@ -2289,9 +2290,9 @@ section('his note of Sun 6 Dec 2026, 00:07: the Cut button is gray where no cut 
 }, 8);
 
 section('Scrolls use the Clocks layout and stay full (Sat 12 Dec, 16:33)', async () => {
-  const { makeModel } = await import('../src/model.js');
-  const { sphereSubtype, sphereChartsFor } = await import('../src/sphere-chart.js');
-  const { euclidSubtype, euclidChartsFor } = await import('../src/euclid-chart.js');
+  const { makeModel } = await import(path.join(here, '..', 'src', 'model.js'));
+  const { sphereSubtype, sphereChartsFor } = await import(path.join(here, '..', 'src', 'sphere-chart.js'));
+  const { euclidSubtype, euclidChartsFor } = await import(path.join(here, '..', 'src', 'euclid-chart.js'));
   // All charts of each geometry and both spherical families. Compare the whole
   // picture to Clocks at half a period, when its band is full from end to end.
   const charts = m => m.kind === 'S' ? sphereChartsFor(sphereSubtype(m))
@@ -2363,8 +2364,8 @@ section('Scrolls use the Clocks layout and stay full (Sat 12 Dec, 16:33)', async
   }
 }, 20);
 section('Pebbles meet their curved rims after a chart change (Sat 12 Dec, 17:52)', async () => {
-  const { subdivideH2 } = await import('../src/smooth.js');
-  const { COLORS } = await import('../src/signature.js');
+  const { subdivideH2 } = await import(path.join(here, '..', 'src', 'smooth.js'));
+  const { COLORS } = await import(path.join(here, '..', 'src', 'signature.js'));
   const palette = COLORS.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)));
   // At the projected points of the curved edge, look across its normal for the
   // fill in the actual picture. The line is at most 1.5 CSS px wide. Allow 2 px
@@ -2590,7 +2591,7 @@ section('the prints of figures: Scrolls, Pinwheels, Commas', async () => {
     const fills2 = t2.n.slice(1, 5), fillsG = tg.n.slice(1, 5), edges2 = t2.n.slice(5), edgesG = tg.n.slice(5);
     ok(s2.round + s2.plain > 20 && fills2.every(v => v > 400) && edges2.every(v => v > 60),
       'without WebGL2 all four colours and their edges appear in 2D', `(${s2.round} + ${s2.plain} figures)`);
-    if (!(await state(P)).chainGL) { unjudged++; emit('n/a  this browser drew the figures without WebGL2'); }
+    if (!(await state(P)).chainGL) { emit('n/a  this browser drew the figures without WebGL2'); }
     else ok(sg.round + sg.plain === 0 && fillsG.every((v, i) => v > 0.6 * fills2[i] && v < 1.6 * fills2[i]) && edgesG.every((v, i) => v > 0.3 * edges2[i]) && tg.n[0] > 0.85 * t2.n[0],
       'WebGL paints the same four figure colours and dark edges as the 2D fallback',
       `(2D figures ${fills2.join(' ')}, edges ${edges2.join(' ')}; WebGL figures ${fillsG.join(' ')}, edges ${edgesG.join(' ')})`);
@@ -5348,7 +5349,7 @@ section('sync mark', async () => {
       return { usual, tenth, late: usual > 2.8 || tenth > 4, why: `this machine's frame clock starts a blank page's frame ${usual.toFixed(1)} ms after the frame's time as a rule, one in ten after ${tenth.toFixed(1)} ms; the mark calls 5.3 ms late` };
     } catch (e) { return { usual: 0, tenth: 0, late: false, why: '' }; } finally { await c.close().catch(() => {}); }
   })();
-  const okT = (cond, what, more = '') => { if (cond || !clock.late) ok(cond, what, more); else { unjudged++; emit(`n/a  ${what}${more ? '  ' + more : ''}  (not judged: ${clock.why})`); } };
+  const okT = (cond, what, more = '') => { if (cond || !clock.late) ok(cond, what, more); else { emit(`n/a  ${what}${more ? '  ' + more : ''}  (not judged: ${clock.why})`); } };
   const { ctx: sc, page: S } = await open({ viewport: { width: 1280, height: 800 } }, HIS, true, true);
   await rest(S);
   const s0 = await S.evaluate(() => ({ ...window.orbiflow.sync.get(), title: document.getElementById('fps-meter').title, reb: window.orbiflow.proto.fullRebuilds, swaps: window.orbiflow.proto.aheadSwaps }));
@@ -7031,7 +7032,7 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
 // cutting is turned on here by the page's own switch: it then drew the old place's pattern over the new one's.
 // Swept: every print the page lists, on four surfaces (cone points, handles alone, a mirror, a cusp).
 section('after a long slide the marks are listed where the view stands, so the cutting draws the pattern once, in every print', async () => {
-  const { decode } = await import('../src/model.js'), { scene: sceneOf } = await import('../src/pattern.js');
+  const { decode } = await import(path.join(here, '..', 'src', 'model.js')), { scene: sceneOf } = await import(path.join(here, '..', 'src', 'pattern.js'));
   /** What a list has within r of the middle: the marked points, the cuts and mirrors, the cusps, each as a key and its numbers. */
   const near = (l, r) => [...l.cones.filter((c) => c.p[2] < Math.cosh(r)).map((c) => ['f' + c.f, ...c.p]), ...l.lines.filter((c) => Math.abs(c.n[2]) < Math.sinh(r / 2)).map((c) => ['l' + c.c, ...c.n]), ...l.ideal.filter((c) => c.X[2] < Math.exp(r) / 2).map((c) => ['i' + c.f, ...c.X])];
   /** How far the worst of `a` is from the nearest of `b` of its own kind (a line's normal may point either way). */
@@ -21008,8 +21009,8 @@ section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces 
 }, 18);
 
 section('Unfold aligns with the default strip (Sat 12 Dec 18:11, ∞∗ and every frieze)', async () => {
-  const { EUCLID_FRIEZES, defaultEuclid, modelOfEuclid } = await import('../src/euclidean.js');
-  const { openWorld } = await import('../src/unfold-open.js');
+  const { EUCLID_FRIEZES, defaultEuclid, modelOfEuclid } = await import(path.join(here, '..', 'src', 'euclidean.js'));
+  const { openWorld } = await import(path.join(here, '..', 'src', 'unfold-open.js'));
   for (const sig of EUCLID_FRIEZES) {
     const { ctx, page: P } = await open(contextOf(pickDevices('ipad-chrome')[0]), 'k=' + sig + '&print=clocks&tab=surface', true, true);
     try {
@@ -22983,7 +22984,7 @@ section('his note of Wed 9 Dec 2026, 10:56: in the catalog a swipe of two finger
 section('his notes of Wed 9 Dec 2026, 15:05 and 16:35 ("pick a subgroup of star two three eight, which is not normal, and um the generators of the group also permute the colors ... a perfect transitive coloring"; then "need to think of it at the level of jets ... a copy of it, it has a color determined by applying the generators of the spatial group ... I have a jet that\'s split between uh pink and yellow"): at ∗238c every jet is whole in one of three inks, a copy of a jet is in the ink the mirrors\' permutations give, and the Geodesics and the chainmail are coloured by the same rule', async () => {
   // (the page's own modules, in node: the same fold and the same permutations the page works with. The picture is
   // read off the page; which triangle a pixel lies in, and what the theory says of it, is worked out here.)
-  const src = (f) => import(new URL(`../src/${f}`, import.meta.url).href);
+  const src = (f) => import(path.join(here, '..', 'src', f));
   const { makeModel } = await src('model.js');
   const { apply, fromDisc, toDisc, inv } = await src('hyp.js');
   const { buildFluidDomain, picToDomMatrix, foldPoint, tangentBasis } = await src('fluid-domain.js');
