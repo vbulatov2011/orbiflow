@@ -146,8 +146,10 @@ function makeMockStore() {
         { tRelMs: 3260, kind: 'feature-label-jump', severity: 'medium', px: 215, copies: 2, meanStepPx: 3.5, channel: 'label' },
         { tRelMs: 3320, kind: 'cut-band-jagged', severity: 'medium', bandErrorPx: 2.8, bandsChecked: 4, bandsJagged: 2 },
         { tRelMs: 3560, kind: 'surface-alias-risk', severity: 'medium', aliasTeeth: 6, aliasPeriodPx: 7.5, aliasContrast: 68 },
+        { tRelMs: 3640, kind: 'disc-rim-gap', severity: 'high', source: 'clocks',
+          gapPx: 3.25, restGapPx: 0.5, arcFraction: 0.625, samples: 64, drsScale: 0.75 },
       ],
-      anomalyCount: 15,
+      anomalyCount: 16,
       tierMin: 1,
       tierMax: 2,
       tierChanges: 1,
@@ -1188,9 +1190,9 @@ async function run() {
     const opsSubText = await page.textContent('#kpi-ops-sub');
     assert.ok(opsSubText.includes('2@60Hz') && opsSubText.includes('1@120Hz') && opsSubText.includes('1@other'), `KPI ops sub must show 60/120/other Hz split: ${opsSubText}`);
     assert.ok((await page.textContent('#kpi-ghost')).includes('0.78 (severe)'));
-    assert.equal(await page.textContent('#kpi-anomalies'), '16');
+    assert.equal(await page.textContent('#kpi-anomalies'), '17');
     const anomalySummary = await page.textContent('#kpi-anomalies-sub');
-    for (const label of ['1 Play freeze', '1 Surface aliasing risk', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop', '1 Zoom jerk']) {
+    for (const label of ['1 Play freeze', '1 Surface aliasing risk', '1 Disc rim gap', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop', '1 Zoom jerk']) {
       assert.ok(anomalySummary.includes(label), `Overview omits ${label}`);
     }
     assert.ok((await page.textContent('#kpi-swipes')).includes('2 (2 fl)'));
@@ -1227,7 +1229,7 @@ async function run() {
     const hotspotsText = await page.textContent('#tab-panel-hotspots');
     assert.ok(hotspotsText.includes('/ 120 Hz') && hotspotsText.includes('draw 60 · d2'), 'Hotspots must show Hz and drawHz subline');
     for (const section of [opsTableText, hotspotsText]) {
-      for (const label of ['3 cadence-jerk (1 zoom)', '1 Play freeze', '1 Surface aliasing risk', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop']) {
+      for (const label of ['3 cadence-jerk (1 zoom)', '1 Play freeze', '1 Surface aliasing risk', '1 Disc rim gap', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop']) {
         assert.ok(section.includes(label), `Log and hotspots must show ${label}`);
       }
     }
@@ -1326,6 +1328,7 @@ async function run() {
       ['.badge-cadence', 'zoom-cadence-jerk'],
       ['.badge-render-bug', 'feature-label-jump'],
       ['.badge-render-bug', 'surface-alias-risk'],
+      ['.badge-render-bug', 'disc-rim-gap'],
       ['.badge-render-bug', 'cut-band-jagged'],
       ['.badge-render-bug', 'viewport-clip'],
       ['.badge-render-bug', 'local-figure-pop'],
@@ -1340,6 +1343,8 @@ async function run() {
       ['feature-label-jump', ['215 px', 'channel=label', 'copies=2']],
       ['cut-band-jagged', ['2 of 4 bands jagged', 'band error 2.8 CSS px']],
       ['surface-alias-risk', ['6 repeated teeth', 'period 7.5 CSS px', 'aliasContrast=68']],
+      ['disc-rim-gap', ['Disc rim gap', 'motion gap 3.25 CSS px', 'at rest 0.5 CSS px', '62.5% of sampled rim',
+        '64 samples', 'render scale 0.75×', 'source=clocks', 'high']],
       ['viewport-clip', ['offset 52 CSS px', 'source=stage', 'pane=pattern', 'edge=bottom', 'thresh=4']],
       ['local-figure-pop', ['7.5 px', 'source=scrolls', 'lost=2', 'gained=0', 'thresh=4']],
       ['zoom-cadence-jerk', ['maxStepPx=25.2', 'score=2.7', 'cadence-jerk-pop']],
@@ -1353,6 +1358,9 @@ async function run() {
     await page.screenshot({ path: inspectorShot, fullPage: false });
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      const rim = page.locator('#inspector-body .trace-item', { hasText: 'disc-rim-gap' });
+      assert.ok(await rim.evaluate(el => el.scrollWidth <= el.clientWidth), `Disc gap fits ${profile.id}`);
+      await rim.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-rim-${profile.id}.png`) });
       const pairs = page.locator('#inspector-body .trace-item', { hasText: 'VISUAL POP + ANOMALY' });
       assert.ok(await pairs.evaluateAll(items => items.length === 4 && items.every(el => el.scrollWidth <= el.clientWidth)),
         `Paired events fit ${profile.id}`);
@@ -1530,6 +1538,7 @@ async function run() {
     await page.waitForSelector('#inspector-backdrop.open #inspector-load');
     assert.match(await page.textContent('#inspector-body'), /Full trace unavailable/);
     assert.equal(await page.textContent('#inspector-load'), loadText);
+    assert.match(await page.textContent('#inspector-body'), /motion gap 3.25 CSS px.*at rest 0.5 CSS px/);
     const loadPanel = page.locator('#inspector-load');
     assert.ok(await loadPanel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
     await loadPanel.screenshot({ path: path.join(SCREENSHOT_DIR, 'dashboard-load-mobile.png') });

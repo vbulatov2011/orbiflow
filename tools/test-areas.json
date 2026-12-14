@@ -57,6 +57,7 @@
     "src/device-profile.js": "quality",
     "src/disc-paint-2d.js": "pane",
     "src/disc-paint-sphere.js": "pane",
+    "src/disc-rim-gap.js": "meters",
     "src/disc.js": "pane",
     "src/domain-capacity.js": "pane",
     "src/domain-gl.js": "pane",

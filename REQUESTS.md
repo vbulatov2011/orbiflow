@@ -11129,3 +11129,57 @@ With a long hyperbolic walk, normalizing a distant matrix can amplify rounding e
 **Class and principles 0 and 10.** A request for spatial contrast between neighbouring items had been counted as partly detected because the rim changed brightness in time. The daily report now treats this as a feature request. Checked adjacent and neighbouring shapes, both spellings of colour, and a separate change in brightness. Pebbles colouring remains open.
 
 **Waiting for his look** on the M5 at [33, Pebbles on the globe](https://yaroslavvb.github.io/orbiflow/#k=33&print=pebbles&chart=globe).
+
+## Mon 14 Dec 2026, 15:03, spoken — [n-1214-150326](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-150326)
+
+> [If|Feedback] [you'd|∅] [back|∅] for OrbiFlow, the canter dust instead should merge to make a smooth circle
+> without jagged edges. Also, when I'm rotating, I see a [strip—uh,|strip appearing] [strip—appearing|∅] around the
+> edge of the [point|point-curring] [curve|∅] disc. This was feedback for OrbiFlow.
+
+**Telemetry**, 14:59 to 15:07 (82 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*642` · clocks · disc, zoom 1, picture
+  2752x1788; 18 episodes, 362 skips, 0 pops, ghost 0.51, soft, 43.4 fps (min1s 33.5)@120Hz(d2),
+  i95=36.1/iWorst=112.22ms, workMax=41.48ms, hoMax=24.64ms, gpuQ=29.34ms, slowFrames=1615, onsetSkips=56,
+  webkitLate=322, anomalies=16(moderate-ghosting,drs-flicker,drs-thrash); tab, drag, play-gen, view
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `oo` · clocks · disc, zoom 1, picture
+  2752x1788; 8 episodes, 135 skips, 0 pops, 57.1 fps (min1s 34.7)@60Hz, i95=25.08/iWorst=250.92ms, workMax=25.14ms,
+  hoMax=13.3ms, gpuQ=5.14ms, slowFrames=53, onsetSkips=6, webkitLate=10, maxStall=250.9ms,
+  anomalies=1(cold-start-hitch); tc, unfold, view, tab, drag
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `o` · clocks · riemann, zoom 1, picture
+  2752x1788; 1 episode, 5 skips, 0 pops, 59.2 fps (min1s 58.8)@60Hz, i95=16.84/iWorst=32.18ms, workMax=12.5ms,
+  hoMax=8.22ms, gpuQ=1.8ms, slowFrames=9, onsetSkips=1; print-menu
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `o` · clocks · plane, zoom 1, picture
+  2752x1788; 5 episodes, 7 skips, 0 pops, ghost 0.99, 56.8 fps (min1s 57.4)@60Hz, i95=31.96/iWorst=37.58ms,
+  workMax=32.26ms, hoMax=6.48ms, gpuQ=29.04ms, slowFrames=44, onsetSkips=7, webkitLate=7,
+  anomalies=1(severe-ghosting); unfold, surface-turn, views-note, drag
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `3*3` · clocks · riemann, zoom 4.93,
+  picture 2752x1788; 6 episodes, 29 skips, 1 pop, 57.1 fps (min1s 50)@120Hz(d2), i95=23.54/iWorst=31.06ms,
+  workMax=14.12ms, hoMax=6.74ms, gpuQ=5.6ms, slowFrames=11, webkitLate=53, anomalies=1(tab-return-reload); catalog,
+  print-menu, view, drag
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `oo` · pebbles · disc, zoom 1, picture
+  2752x1788; 3 episodes, 4 skips, 0 pops, 59 fps (min1s 57.8)@60Hz, i95=17.4/iWorst=34.64ms, workMax=34.84ms,
+  hoMax=6.44ms, gpuQ=30.64ms, slowFrames=19, onsetSkips=2, webkitLate=3, anomalies=2(drs-thrash); drag
+- and 9 more views
+- nearest to the note: episode 16707 on iPad (M4) · Chrome 159 · GPU, ended 15:03:16, `*642` · clocks · disc, 0
+  skips and 0 pops in 348 frames, 59.5 fps (min1s 58.1)@60Hz, i95=16.94/iWorst=33.38ms, workMax=15.9ms,
+  hoMax=3.84ms, slowFrames=23, onsetSkips=1, webkitLate=2. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=clocks&v=0_-1.6257470437_0.4013664723_2.8979935651&eye=0.048_0.164_1_0.052
+  . Replay: `node tools/repro-episode.mjs 16707`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797289406000&padSec=240&compact=1&limit=200`
+
+
+**Class.** A visible strip can appear just inside a moving disc without a pop or a late frame. Sweep the two prints that share the Clocks shutter, dark and light grounds, multiple projected radii, stationary negative controls, empty arcs and partial arcs, stale views, zoom, other charts and the opposite edge of the disc. Check bad and missing samples, the full and compact readings, the tracker and how the daily report treats a mixed complaint. Keep an uneven outline separate from a temporary loss of ink. Compare against the same view at rest before reporting a gap.
+
+**Built.** Episodes 16707 and 16712 on build 06002d6 reported zero pops. Both replayed locally. In Chromium sized for iPad Chrome the dark band inside the edge grew from about 1 CSS px to 3 during a drag. The new `disc-rim-gap` measurement compares two small opposite arcs against recent stationary ink. It needs at least 21 of 32 samples to recede by 2 CSS px, with at least 8 on each side. It stores the two median distances, the share of samples that changed, the count, print and drawing scale. The medians need not differ by exactly 2. No pixels are sent. The tracker and daily report keep a gap distinct from a rough outline. A gap by itself cannot explain both parts of this note.
+
+- **0** — Swept six Chromium cases across Clocks, Scrolls and Chain at three screen sizes in two themes, including the two reported poses.
+- **3** — Measured the shared Clocks and Scrolls shutter against the resting canvas, excluding a changing zoom and slider movement.
+- **4** — Checked CSS distances at different projected radii and backing scales. A cropped rim is ineligible.
+- **7** — Neither the drawing nor the camera changes. Stationary pictures and the unrelated Chain control gave no gap.
+- **8** — Reused the existing asynchronous GPU read and fence for an extra 4 KiB at most once per 240 ms during eligible motion. No hardware timing claim.
+- **10** — Both reported poses produced a gap in local episodes. Checked missing, stale and partial readings, collector retention and what qualifies as a matching symptom. The sampled arcs do not cover the whole circle.
+- **11** — Measurement only. Smoothing the outline and removing the strip remain open. This run used Chromium at his sizes. The M4 hardware has not been rechecked for this symptom.
+
+**Waiting for his look** on M4 iPad Chrome, [∗642 Clocks](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=clocks&v=0_-1.6257470437_0.4013664723_2.8979935651&eye=0.048_0.164_1_0.052).

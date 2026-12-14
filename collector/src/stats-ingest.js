@@ -621,6 +621,14 @@ function sanitizeAnomalies(raw, cap = 24) {
       severity,
       ...visualEvidence(an),
     };
+    if (kind === 'disc-rim-gap') {
+      for (const name of ['gapPx', 'restGapPx']) {
+        if (Number.isFinite(an[name])) clean[name] = round3(clampNum(an[name], 0, 100000));
+      }
+      if (Number.isFinite(an.arcFraction)) clean.arcFraction = round3(clampNum(an.arcFraction, 0, 1));
+      if (Number.isFinite(an.samples)) clean.samples = clampInt(an.samples, 0, 1000000);
+      if (Number.isFinite(an.drsScale)) clean.drsScale = round3(clampNum(an.drsScale, 0.05, 4));
+    }
     const numFields = [
       'ppt', 'simPpt', 'ghostMax', 'stepPx', 'copies', 'velPxPerSec', 'drawHz',
       'centerBlurRatio', 'centerSharpness', 'edgeSharpness', 'lumaMean', 'lumaStd',

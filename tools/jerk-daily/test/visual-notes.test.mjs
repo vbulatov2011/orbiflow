@@ -345,3 +345,72 @@ test('a chart correction picks the corrected replay and keeps both original note
     assert.equal(joinNotes(group, list, cfg)[0].episodeId, 41);
   }
 });
+
+// Class: inner gaps on moving Poincaré discs, across gestures, devices and
+// prints. A tooth on the outline, a brightness change and a gap are distinct.
+test('a moving disc strip and a jagged outline require separate evidence', () => {
+  const note = 'The canter dust instead should merge to make a smooth circle without jagged edges. ' +
+    'Also, when I’m rotating, I see a strip—uh, strip—appearing around the edge of the point curve disc.';
+  const strip = 'While rotating I see a gap just inside the rim of the Poincaré disc.';
+  const disc = (id, extra = {}) => ep(id, {
+    sig: '*642', print: 'clocks', chart: 'disc', zoom: 1, mode: 'pattern', deviceLabel: ipad,
+    vp: '1376x894', urlHash: 'k=*642&print=clocks', ...extra,
+  });
+  const base = visualBaselines(Array.from({length: 25}, (_, i) => disc(i, { ts: ts - i * 600_000 })), cfg);
+  const check = (text, eps) => join(text, eps, { visualBaselines: base });
+  const prior = disc(7, { ts: ts - 9443, actions: ['drag', 'play-gen', 'play-control'],
+    skips: 8, pops: 12, popKinds: { 'rim-intensity-pop': 3, 'visual-jump': 9 },
+    anomalies: [{kind: 'border-stray-ink'}, {kind: 'center-seam'}, {kind: 'surface-alias-risk'}] });
+  const later = disc(12, { ts: ts + 40190, actions: ['drag', 'print-menu'] });
+  const old = check(note, [later, prior]);
+  assert.equal(old.episodeId, prior.id);
+  assert.equal(old.devKey, 'ipad');
+  assert.equal(old.category, 'visual');
+  assert.equal(old.caught, 'no');
+  assert.match(old.why, /rim gap/);
+  assert.match(old.why, /jagged or angular/);
+  const seen = disc(8, { anomalies: [{kind: 'disc-rim-gap', source: 'clocks'}] });
+  assert.equal(check(strip, [seen]).caught, 'yes');
+  const mixed = check(note, [seen]);
+  assert.equal(mixed.caught, 'partly');
+  assert.match(mixed.why, /disc-rim-gap/);
+  assert.match(mixed.why, /no detector looks for jagged/);
+  for (const word of ['jagged', 'ragged', 'aliased']) {
+    const text = 'While I rotate, the edge of the disc looks ' + word + '.';
+    assert.equal(check(text, [seen]).caught, 'no', text);
+  }
+  for (const text of ['The disc has no jagged edges.', 'The disc looks smooth without jagged edges.']) {
+    assert.ok(!classify(text).symptoms.includes('aliasing'));
+  }
+  assert.ok(!classify('No strip around the disc edge when rotating.').symptoms.includes('disc-rim-gap'));
+  assert.ok(!classify('When rotating the Klein disc I see a strip around its edge.').symptoms.includes('disc-rim-gap'));
+  assert.equal(check('At rest I see a dark band along the rim of the disc.', [seen]).caught, 'no');
+});
+
+test('only motion on the matching disc can answer a rim gap complaint', () => {
+  const event = { kind: 'disc-rim-gap', source: 'clocks' };
+  const hit = (id, extra = {}) => ep(id, { sig: '*642', print: 'clocks', mode: 'pattern', anomalies: [event], ...extra });
+  const base = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  for (const [primaryAction, words] of [['turn', 'turning'], ['drag', 'dragging'], ['wheel', 'scrolling'], ['play', 'playing']]) {
+    const text = 'On star 642 Clocks I see a dark band on the inside edge of the disc while ' + words + '.';
+    const extras = [{ sig: '*732' }, { chart: 'uhp' }, { mode: 'surface' }, { print: 'jets' }, { primaryAction: 'ambient', anomalies: [] }];
+    const others = extras.map((change, i) => hit(20 + i, { primaryAction, ...change }));
+    const eps = [hit(6, { primaryAction, ts: ts - 7000 }), ...others];
+    const n = join(text, eps, { visualBaselines: base });
+    assert.equal(n.episodeId, 6, words);
+    assert.deepEqual(n.evidenceEpisodes, [6]);
+    assert.equal(n.caught, 'yes');
+    assert.equal(join(text, others, { visualBaselines: base }).caught, 'no-telemetry');
+    const menu = hit(10, { primaryAction: 'print-menu', actions: [primaryAction, 'print-menu'] });
+    assert.equal(join(text, [menu], { visualBaselines: base }).caught, 'yes');
+    const mixed = join(text, [hit(5, { primaryAction, anomalies: [] }), menu], { visualBaselines: base });
+    assert.ok(mixed.evidenceEpisodes.includes(10));
+    assert.equal(mixed.caught, 'yes');
+    assert.equal(join(text, [hit(7, { primaryAction, anomalies: [], popKinds: { 'rim-intensity-pop': 8 } })],
+      { visualBaselines: base }).caught, 'no');
+  }
+  const text = 'A strip opens around the edge of the Poincaré disc while rotating.';
+  const seen = hit(9, { primaryAction: 'print-menu', print: 'scrolls' });
+  assert.equal(join(text, [seen], { visualBaselines: base }).caught, 'yes');
+  assert.equal(join(text, [hit(1, { print: 'jets' })], { visualBaselines: base }).caught, 'no');
+});

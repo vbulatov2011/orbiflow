@@ -2036,6 +2036,7 @@
       ['local-figure-pop', 'Figure pop'],
       ['surface-faceting', 'Faceted handle'],
       ['surface-alias-risk', 'Surface aliasing risk'],
+      ['disc-rim-gap', 'Disc rim gap'],
       ['cut-band-jagged', 'Jagged cut band'],
       ['feature-label-jump', 'Label jump'],
       ['zoom-cadence-jerk', 'Zoom jerk'],
@@ -3791,6 +3792,11 @@
             if (av === null || av === undefined || av === '') continue;
             if (pop && av === 0 && ['dL', 'dHF', 'dFine', 'speedPx'].includes(ak)) continue;
             if (ak === 'offsetPx') parts.push(`offset ${av} CSS px`);
+            else if (kind === 'disc-rim-gap' && ak === 'gapPx') parts.push(`motion gap ${av} CSS px`);
+            else if (kind === 'disc-rim-gap' && ak === 'restGapPx') parts.push(`at rest ${av} CSS px`);
+            else if (kind === 'disc-rim-gap' && ak === 'arcFraction') parts.push(`${Math.round(av * 1000) / 10}% of sampled rim`);
+            else if (kind === 'disc-rim-gap' && ak === 'samples') parts.push(`${av} samples`);
+            else if (kind === 'disc-rim-gap' && ak === 'drsScale') parts.push(`render scale ${av}×`);
             else if (ak === 'aliasTeeth') parts.push(`${av} repeated teeth`);
             else if (ak === 'aliasPeriodPx') parts.push(`period ${av} CSS px`);
             else if (ak === 'bandErrorPx') parts.push(`band error ${av} CSS px`);

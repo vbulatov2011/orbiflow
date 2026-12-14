@@ -1,6 +1,7 @@
 // chain-gl.js — WebGL2 instanced ribbon renderer + 2-pass flow blur for hyperbolic Voronoi chainmail
 // and 2D-uploaded prints on <canvas class="chain-gl">, supporting Poincaré disc, upper half-plane, and Klein disc.
 
+import { rimRects } from './disc-rim-gap.js';
 import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta } from './vendor/motion/motion-60hz.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { chartGeom } from './chart.js';
@@ -82,6 +83,9 @@ export function createChainGL(overlayCanvas) {
   let nextProbeSeq = 1, probeWriteSlot = 0, probeFailed = false, drewDefaultFboThisFrame = false;
   const lineBufs = [new Uint8Array(PROBE_BYTES), new Uint8Array(PROBE_BYTES)];
   const probeBufs = lineBufs.map(buf => buf.subarray(0, PROBE_SIZE * PROBE_SIZE * 4));
+  // The normal 32-square view fills one quarter of the existing line
+  // buffer. Two close-ups of the moving rim fit in the next quarter.
+  const rimBufs = lineBufs.map(buf => buf.subarray(0, 2 * PROBE_SIZE * PROBE_SIZE * 4));
   const probeSize = meta => meta?.source === 'chain' ? LINE_PROBE_SIZE : PROBE_SIZE;
 
   const safeDel = (fn, obj) => { if (obj && gl) { try { gl[fn](obj); } catch {} } };
@@ -200,6 +204,16 @@ export function createChainGL(overlayCanvas) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, probePbos[slot]);
       gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+      if (meta?.rimRegion && size === PROBE_SIZE) {
+        // Reuse the completed downsample target, buffer and fence.
+        // Stack the opposite arcs with their outsides first.
+        const a = rimRects(meta.rimRegion, w, h);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        gl.blitFramebuffer(a.x, h - a.y, a.x + a.w, h - a.y - a.h, 0, 0, 32, 16, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+        gl.blitFramebuffer(a.x, a.y, a.x + a.w, a.y + a.h, 0, 16, 32, 32, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target);
+        gl.readPixels(0, 0, 32, 32, gl.RGBA, gl.UNSIGNED_BYTE, probeBufs[slot].length);
+      }
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       probeSyncs[slot] = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -234,9 +248,12 @@ export function createChainGL(overlayCanvas) {
         try {
           gl.bindBuffer(gl.PIXEL_PACK_BUFFER, probePbos[slot]);
           const size = probeSize(slotMeta), buf = size === LINE_PROBE_SIZE ? lineBufs[slot] : probeBufs[slot];
-          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, buf);
+          const withRim = slotMeta?.rimRegion && size === PROBE_SIZE;
+          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, withRim ? rimBufs[slot] : buf);
           gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-          results.push({ buf, w: size, h: size, meta: slotMeta });
+          const result = { buf, w: size, h: size, meta: slotMeta };
+          if (withRim) result.rim = rimBufs[slot].slice(buf.length);
+          results.push(result);
         } catch {
           try { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); } catch {}
         }

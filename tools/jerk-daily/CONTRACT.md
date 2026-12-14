@@ -192,6 +192,12 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
 Note: `{id, ts, pt, text, category, symptoms, hints, devKey, view, viewParts, url, build, buildLag, episodes: [ids],
 caught: 'yes'|'partly'|'no'|'no-telemetry', why, meterMissedClaim, detectorBug}`.
 
+**Disc edge during motion.** A strip or gap along the inside of the Poincaré disc during motion matches
+the `disc-rim-gap` anomaly for Clocks and Scrolls in the recorded Pattern view. A brief movement may share
+an episode with other actions. A change in rim brightness, a seam, a skip or a generic pop cannot establish
+a gap. Jagged edges and gaps at rest remain unmeasured. A note about both a moving gap and a jagged outline
+can therefore be at most `partly` caught.
+
 **v3: ghosts** (DESIGN-v3 §7). The ghost family is v2's, with no new kind; what changes is what counts as a firing.
 - An episode's ghost frames come from the page's mark ("N ghosts"), differenced within each session; any drop counts as
   a restart (`faceGhostCount`, `withGhosts`). Its rate is ghost frames per 1000 frames (`ghostPer1k`); an episode of

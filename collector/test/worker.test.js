@@ -4380,3 +4380,36 @@ test('device load context follows the episode through compact, detail and bulk r
   assert.match(md, /cpuPeak=serious/);
   assert.match(await (await callApi(worker, env, '/api/export?format=md')).text(), /3 skips already in totals/);
 });
+
+test('disc-rim-gap preserves the Clocks rim measurement on compact and detail reads', async () => {
+  const now = 1796700000000;
+  const { worker, env } = makeTestEnv(now);
+  const base = { tRelMs: 470, kind: 'disc-rim-gap', severity: 'high', source: 'clocks' };
+  const measured = { ...base, gapPx: 3.25, restGapPx: 0.5, arcFraction: 0.625, samples: 64, drsScale: 0.75 };
+  const response = await callApi(worker, env, '/api/ingest', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ts: now - 500, app: 'orbiflow', deviceId: 'rim-browser', sig: '*642', print: 'clocks',
+      kind: 'H', chart: 'disc', frames: 60, skips: 0, primaryAction: 'drag',
+      anomalies: [
+        { ...measured, pixels: [12, 34, 56] },
+        { ...base, arcFraction: 3, gapPx: -4, restGapPx: 0, drsScale: 22, samples: 11.8 },
+        { ...base, arcFraction: -1, gapPx: null, restGapPx: '', drsScale: false, samples: {} },
+      ],
+    }),
+  });
+  assert.equal(response.status, 200);
+  const { ids } = await response.json();
+  const compact = await (await callApi(worker, env, '/api/episodes?compact=1&onlyAnomalies=1')).json();
+  const detail = await (await callApi(worker, env, '/api/episodes/' + ids[0])).json();
+  assert.equal(compact.episodes.length, 1);
+  for (const ep of [compact.episodes[0], detail]) {
+    assert.equal(ep.anomalyCount, 3);
+    assert.equal(ep.pops, 0);
+    assert.deepEqual(ep.anomalies, [
+      measured,
+      { ...base, arcFraction: 1, gapPx: 0, restGapPx: 0, drsScale: 4, samples: 12 },
+      { ...base, arcFraction: 0 },
+    ]);
+  }
+});

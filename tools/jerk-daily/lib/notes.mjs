@@ -408,7 +408,11 @@ const RULES = [
   R('visual', 'blank', 3, /\b(?:black|white|blank) (?:screen|swaths?|background)\b|\brendered (?:as )?(?:black|white)\b|\bjust black\b|\ball white\b|\b(?:everything|things|they|circles?|lines?|labels?|the \w+) (?:just )?(?:disappear(?:s|ed|ing)?|vanish\w*)\b(?! (?:when|once|after|if))|\bdisappear(?:s|ed|ing)? and (?:then )?reappear\w*|\bappearing (?:and )?disappearing\b/gi),
   R('visual', 'halo', 3, /\bhalos?\b/gi),
   R('visual', 'moire', 3, /\bmoir[eé]\w*/gi),
-  R('visual', 'aliasing', 2, /\balias\w*|\bjagged\w*|\bjaggies\b|\bangular\b|\bsharp angles\b|\bcrinkl\w*|\bstair-?step\w*|\bsee the angles\b/gi),
+  R('visual', 'disc-rim-gap', 3, /\b(?:gaps?|strips?|bands?|stripes?)\b/gi),
+  // "Should merge to make a smooth circle without jagged edges" describes
+  // the requested result. "Looks smooth without jagged edges" is praise.
+  R('visual', 'aliasing', 2, /\b(?:should|please|i want|needs? to)\b[^.!?]{0,58}\bsmooth (?:circle|rim|disc|disk) without (?:any )?(?:jagged|ragged) edges?\b/gi),
+  R('visual', 'aliasing', 2, /\balias\w*|\bragged\b|\bjagged\w*|\bjaggies\b|\bangular\b|\bsharp angles\b|\bcrinkl\w*|\bstair-?step\w*|\bsee the angles\b/gi),
   // "noisy" is a fault of the picture only next to the picture's own words ("noisy edges", "the rendering … looks quite
   // noisy"); alone it is his word for a design that shows too much ("it's too noisy, just highlight the mirror", "the
   // tilings look a little noisy": requests, 11 Dec 2026), which the instruments are not there to catch
@@ -546,9 +550,16 @@ function scoreText(raw) {
       if (tag === 'colour' && /^same colou?r$/i.test(m[0]) &&
           /\b(?:adjacent|neighbou?ring|next to each other|side by side)\b/i.test(text) &&
           /\b(?:i (?:want|wish)|could|should|please|if possible)\b/i.test(text)) continue;
-      if (/^clunk/i.test(m[0]) || tag === 'drift') {
+      if (/^clunk/i.test(m[0]) || tag === 'drift' || tag === 'disc-rim-gap') {
         const phrase = text.slice(0, m.index).split(/[.!?]/).pop() + text.slice(m.index).split(/[.!?]/)[0];
         const motion = /\b(?:scroll(?:ing|ed)?|rotat\w*|spin\w*|turning|drag\w*|swip\w*|wheel|pan(?:ning)?|motion|flick\w*|zoom\w*|pinch\w*|play(?:ing)?|animat\w*)\b/i;
+        // A cut band and the border of a menu are different regions.
+        if (tag === 'disc-rim-gap') {
+          if (firstOf(CHART_RULES, text) !== 'disc' || !/\b(?:rim|edge|boundary|perimeter|circumference)\b/i.test(phrase)
+              || /\b(?:cut|highlight\w*|menu|window|screen edge|edge of (?:the )?screen)\b/i.test(phrase)) continue;
+          if (!(motion.test(phrase) || /\b(?:moves?|moving|coast\w*)\b/i.test(phrase))
+              || /\b(?:at rest|stationary|motionless|not moving|without mov\w*)\b/i.test(phrase)) tag = 'still-rim-gap';
+        }
         // A clunky change of picture quality has its own detector. A clunky
         // menu, without a motion complaint, is not evidence of dropped frames.
         if (tag === 'choppy' && (!motion.test(phrase) || /\btransition\w*/i.test(phrase))) continue;
@@ -557,7 +568,8 @@ function scoreText(raw) {
       }
       // The new probes see these particular regions, not every jagged
       // edge, aliased image, or motion of text elsewhere in the UI.
-      if (tag === 'aliasing' && /\b(?:cut|bands?|highlight(?:ed|ing)?)\b/i.test(text) &&
+      if (tag === 'aliasing' && !tags.has('disc-rim-gap') && !tags.has('still-rim-gap') &&
+          /\b(?:cut|bands?|highlight(?:ed|ing)?)\b/i.test(text) &&
           /\b(?:bands?|rings?|highlight(?:ed|ing)?|yellow)\b/i.test(text)) tag = 'cut-band';
       if (tag === 'moire' && /\b(?:spin\w*|rotat\w*|turning|bowl|3d surface)\b/i.test(text)) tag = 'surface-alias';
       if ((tag === 'jumps' || tag === 'pops') &&
@@ -1087,6 +1099,7 @@ export const VISUAL_FAMILIES = {
   blur: family('blur detector', ['center-pixelated', 'uhp-top-blur']),
   faceting: family('surface faceting detector', ['surface-faceting']),
   cutBand: family('cut band edge detector', ['cut-band-jagged']),
+  rimGap: family('moving disc rim gap detector', ['disc-rim-gap']),
   surfaceAlias: family('surface aliasing detector', ['surface-alias-risk']),
   labelJump: family('feature label jump detector', ['feature-label-jump'], ['feature-label-jump']),
   ghost: family('ghosting detector', ['severe-ghosting', 'moderate-ghosting', 'generator-ghosting'], [], true),
@@ -1108,11 +1121,15 @@ const rateFirings = (e) => ghostPer1k(e) ?? 0;
 // Broader moiré, aliasing and halo reports still have no general-purpose detector.
 const SYMPTOM_FAMILY = {
   'cut-band': 'cutBand', 'surface-alias': 'surfaceAlias', 'label-jump': 'labelJump',
+  'disc-rim-gap': 'rimGap', 'still-rim-gap': null,
   faceting: 'faceting', blurry: 'blur', pixelated: 'blur', 'low-quality': 'blur', ghosting: 'ghost', 'motion-blur': 'ghost',
   'quality-switch': 'switch', pops: 'pops', jumps: 'pops', flicker: 'flicker', blank: 'blank', broken: 'blank',
   'figure-loss': 'figure', clipped: 'clip', artifacts: 'seam', aliasing: null, moire: null, halo: null, drift: null,
 };
-const UNWATCHED = { aliasing: 'jagged or angular edges', moire: 'moiré', halo: 'halos', drift: 'directional drift' };
+const UNWATCHED = {
+  'still-rim-gap': 'a disc rim gap outside motion', aliasing: 'jagged or angular edges',
+  moire: 'moiré', halo: 'halos', drift: 'directional drift',
+};
 // Weak words ask only when he named nothing more specific; a jerk note asks for no visual family on them.
 const WEAK_FAMILY = { colour: 'stop', edges: 'seam', 'looks-bad': 'any', scale: 'any' };
 
@@ -1123,6 +1140,7 @@ function visualFamiliesOf(symptoms, visualNote) {
   if (fams.includes('figure')) fams = fams.filter(f => f !== 'blank');
   // "Artifacts, or moiré" names one issue, not also a separate seam.
   if (fams.includes('surfaceAlias')) fams = fams.filter(f => f !== 'seam');
+  if (fams.includes('rimGap')) fams = fams.filter(f => f !== 'seam' && f !== 'pops');
   if (fams.includes('labelJump')) fams = fams.filter(f => f !== 'pops');
   // "pops" asks for any pop; a kind of pop he named as well (a quality switch, a flicker) is the sharper question
   if (fams.includes('pops') && fams.some((f) => ['switch', 'stop', 'flicker', 'blank', 'figure', 'clip'].includes(f))) fams = fams.filter((f) => f !== 'pops');
@@ -1151,10 +1169,16 @@ function worstGrade(e) {
 const GRADE = { noun: 'soft or blurry grade', fire: (e) => (SOFT.test(worstGrade(e) || '') ? 1 : 0) };
 const FAMILIES_WITH_GRADE = { ...VISUAL_FAMILIES, grade: GRADE };
 
+// The moving rim probe belongs to the shared Clocks and Scrolls renderer.
+// A stored episode may include other actions such as opening the print menu.
+const rimView = e => e.chart === 'disc' && (!e.mode || e.mode === 'pattern');
+const rimProbe = e => rimView(e) && (e.print === 'clocks' || e.print === 'scrolls');
+
 // Some transitions arrive as both an event and an anomaly. Count and describe each only once.
 function anomalyHits(e, fam) {
   const kinds = anomKinds(e);
-  return fam.anom.filter(k => kinds.includes(k) && !(fam.pops.includes(k) && e.popKinds?.[k] > 0));
+  return fam.anom.filter(k => kinds.includes(k) && !(fam.pops.includes(k) && e.popKinds?.[k] > 0)
+    && (k !== 'disc-rim-gap' || rimProbe(e)));
 }
 function firings(e, fam) {
   if (fam.fire) return fam.fire(e);
@@ -1500,6 +1524,14 @@ function sphericalTriple(sig) {
 
 function namedViewEpisodes(episodes, c) {
   const { sig, print, chart } = c.viewParts;
+  if (c.symptoms.includes('disc-rim-gap')) {
+    // Motion can occupy only part of a menu or multi-gesture episode.
+    // The gap anomaly itself was measured while the picture moved.
+    return episodes.filter(e => rimView(e)
+      && (!sig || sigKey(e.sig) === sigKey(sig)) && (!print || e.print === print)
+      && (e.playing || anomKinds(e).includes('disc-rim-gap') ||
+        [e.act, ...(e.acts || [])].some(a => /^(?:turn|drag|wheel|coast|fling|pinch|zoom|zoom-pinch|play)$/.test(a))));
+  }
   if (!c.deviceSure || !['globe', 'stereo', 'peirce', 'projdisc', 'lambert'].includes(chart)) return episodes;
   const family = sphericalTriple(sig);
   if (!family) return episodes;
@@ -1778,10 +1810,13 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       telemetry.browserOf(e) === engine && e.mode === best.mode && e.pageKey === best.pageKey) : devEps;
     // A secondary action can be a single control hit while he did something
     // else. Use the primary action when the chosen recording confirms it.
-    const primary = matchesAction(best, c, true);
+    // The disc gap itself is sampled only in motion. A short matching
+    // gesture still counts when a menu led that particular episode.
+    const rimGap = c.symptoms.includes('disc-rim-gap');
+    const primary = matchesAction(best, c, true) && !rimGap;
     const exactTurn = c.actHint === 'rotate' && recordedTurn(best);
     const onAction = problem && c.actHint ? onView.filter(e => exactTurn ?
-      recordedTurn(e, recordedTurn(best, true)) : matchesAction(e, c, primary)) : [];
+      recordedTurn(e, recordedTurn(best, true) && !rimGap) : matchesAction(e, c, primary)) : [];
     const evidence = tentative ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     const name = devName(dev, best, config);
     const devKey = dev.startsWith('other:') ? 'other' : dev;

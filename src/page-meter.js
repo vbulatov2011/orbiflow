@@ -7,6 +7,7 @@ import { perf } from './perf.js';
 import { protoStats as sceneStats } from './pattern.js';
 import { QUALITY_MARKS, COUNT_DIGITS, countParts, placeLine } from './meter-line.js';
 import { createLooker } from './canvas-probe.js';
+import { createDiscRimTracker, paintRim, rimRegion } from './disc-rim-gap.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, pageTimingOnly, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
@@ -200,6 +201,8 @@ export function createPageMeter(deps) {
     };
   }
   let probe2dCtx = null;
+  const discRim = createDiscRimTracker();
+  let lastRimRef = -Infinity, lastRimRead = -Infinity;
   let probe2dMidCanvas = null;
   let probe2dMidCtx = null;
   let pending2dProbeCtx = null;
@@ -323,6 +326,12 @@ export function createPageMeter(deps) {
         inTurn()(() => {
           for (const item of items) {
             if (!item || !item.buf) continue;
+            if (item.rim && isHypDisc && source === item.meta?.source &&
+                fidelity.canvasGeneration() === item.meta?.rimRegion?.generation) {
+              const gap = discRim.measure(item.rim, item.meta.rimRegion, item.meta.t);
+              if (gap) fidelity.recordAnomaly('disc-rim-gap', { ...gap, t: item.meta.t,
+                source, drsScale: item.meta.drsScale, cooldownMs: 2000 });
+            }
             sampleCanvasAndSyncMeter(item.buf, item.w, item.h, {
               source, isHyperbolicDisc: isHypDisc, flipY: true, ...(item.meta || {}),
             });
@@ -350,13 +359,14 @@ export function createPageMeter(deps) {
     const underEl = wavesEl || shutter || clocksEl;
     const baseEl = (underEl && underEl.width >= 32 && underEl.height >= 32) ? underEl : c2El;
     if (baseEl && baseEl.width >= 32 && baseEl.height >= 32 && typeof document !== 'undefined') {
+      let rimGround;
       const paint = (g) => {
         g.clearRect(0, 0, 32, 32);
         // (the Clocks stand on the stage's own ground, and go through the pane's shutter on it: the probe sees them on it too)
         if (clocksEl && !shutter && clocksEl.parentElement && typeof getComputedStyle === 'function') {
           for (let el = clocksEl.parentElement; el; el = el.parentElement) {
             const b = getComputedStyle(el).backgroundColor;
-            if (b && b !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(b)) { g.fillStyle = b; g.fillRect(0, 0, 32, 32); break; }
+            if (b && b !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(b)) { rimGround = b; g.fillStyle = b; g.fillRect(0, 0, 32, 32); break; }
           }
         }
         const drawLayer = (layerEl) => {
@@ -383,6 +393,23 @@ export function createPageMeter(deps) {
       });
       try {
         if (looker.look(paint, got)) {
+          if (rimGround && isHypDisc && !ctx2d.moving && !ctx2d.zooming && !ctx2d.sliding && clocksEl && !shutter) {
+            // The initial, settled look has no camera movement metadata.
+            // Recover its radius from the disc's cached geometry.
+            const radius = disc.Rpx?.(), box = !ctx2d.discMask && disc.rect?.();
+            const mask = ctx2d.discMask || (box && [radius / box.width, radius / box.height, 1]);
+            const region = rimRegion(mask, radius, ctx2d.generation, source);
+            if (region && (!discRim.ready(region, now) || now - lastRimRef >= 4000)) {
+              // A second, infrequent asynchronous look. Never force a read
+              // or change the timing of the ordinary fidelity measurement.
+              try {
+                looker.look(g => paintRim(g, region, rimGround, baseEl, c2El), bytes => {
+                  if (region.generation === fidelity.canvasGeneration()) discRim.reference(bytes, region, now);
+                });
+                lastRimRef = now;
+              } catch { /* unavailable */ }
+            }
+          }
           lastNonFluidProbeAt = now;
           return true;
         }
@@ -434,6 +461,14 @@ export function createPageMeter(deps) {
       };
       wantNonFluidProbe = false;
       if (disc.isGlActive && disc.isGlActive() && disc.kickGlProbe) {
+        if (usesScrollLayout(ctx.source) && ctx.isHyperbolicDisc && ctx.moving && !ctx.zooming &&
+            !ctx.sliding && ctx.renderPath === '2d-blur' && nowMs - lastRimRead >= 240) {
+          const region = rimRegion(ctx.discMask, disc.Rpx?.(), fidelity.canvasGeneration(), ctx.source);
+          if (region && discRim.ready(region, nowMs)) {
+            probeMeta.rimRegion = region;
+            lastRimRead = nowMs;
+          }
+        }
         disc.kickGlProbe(probeMeta);
         if (typeof disc.clearGlFrameDrawn === 'function') disc.clearGlFrameDrawn();
         later('fidelity.canvasProbe', runNonFluidProbeTask, 1.5);
