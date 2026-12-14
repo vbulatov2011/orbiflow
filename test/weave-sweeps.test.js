@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweepAll } from './_weave-helpers.js';
+import { FIRST, SECOND, sweepAll } from './_weave-helpers.js';
 
 test('under every Twist and every Length nothing jumps: cone points (3333, 2345, 23456 with two cuts)', (t) => {
   assert.equal(sweepAll(t, '3333', 1), 2);
@@ -25,4 +25,10 @@ test('under every Twist and every Length nothing jumps: a mirror (333*), crowns 
 
 test('2222: under its Twist and its Length nothing jumps, and a class keeps its name', (t) => {
   assert.equal(sweepAll(t, '2222', 1), 2);
+});
+
+// (his two saved states of oo33, FIRST and SECOND: until Sun 13 Dec 2026 weave-sweeps-oo33.test.js)
+test('under every Twist and every Length nothing jumps: his two states of oo33, with cuts 7 long', (t) => {
+  assert.equal(sweepAll(t, FIRST), 6);
+  assert.equal(sweepAll(t, SECOND), 10);
 });
