@@ -28,5 +28,6 @@ proveLevers(test, {
   rows: [...DEVICE_ROWS, ...DRESSED_ROWS],
   free: {
     engineRetuning: (dev, s) => ({ ...freeOf(dev, s), deps: { getPrintKind: () => s.printKind }, fluidDomain: PIECE, ...tunings(s, PIECE) }),
+    engineTuning: (dev, s) => ({ ...freeOf(dev, s), next: PIECE, ...tunings(s, PIECE) }),
   },
 });

@@ -28,6 +28,15 @@ export function engineRetuning(dev, s) {
     return printKind === 'jets' ? jetsTuning : fluidTuning;
 }
 
+/**
+ * The engine's numbers on a new piece (commitDomain, where the Ripples are not up): the Jets' own, or the Fluid's.
+ * The loop hands the answer to fluidGL.setTuning.
+ */
+export function engineTuning(dev, s) {
+  const { printKind, jetsTuning, fluidTuning } = s;
+      return printKind === 'jets' ? jetsTuning : fluidTuning;
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -37,5 +46,13 @@ export const LEVERS = Object.freeze({
     // (the two records stand in by a name each: the lever hands one on and looks into neither)
     edges: { printKind: ['jets', 'fluid', 'waves'], jetsTuning: ['the Jets\' numbers'], fluidTuning: ['the Fluid\'s numbers'] },
     odd: '',
+  },
+  engineTuning: {
+    from: 'src/fluid-loop.js:495',
+    dev: 'none',
+    when: 'view',
+    reads: ['printKind', 'jetsTuning', 'fluidTuning'],
+    edges: { printKind: ['jets', 'fluid', 'waves'], jetsTuning: ['the Jets\' numbers'], fluidTuning: ['the Fluid\'s numbers'] },
+    odd: 'the same choice as engineRetuning (392), written again here; and again, each in an arm the print has chosen already, at 437, 545, 1600 and 1606',
   },
 });

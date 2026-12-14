@@ -16,3 +16,13 @@ export function engineRetuning({ deps, jetEngineFor, fluidDomain, fluidTuning })
   //>>>
   return tuned;
 }
+
+/** The engine's numbers on a new piece (commitDomain). */
+export function engineTuning({ printKind, jetEngineFor, next, fluidTuning }) {
+  let tuned;
+  const fluidGL = { setTuning: (t) => { tuned = t; } };
+  //<<< src/fluid-loop.js:495
+      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : fluidTuning());
+  //>>>
+  return tuned;
+}
