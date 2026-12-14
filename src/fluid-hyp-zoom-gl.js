@@ -10,7 +10,7 @@ import { ONE_SCALE } from './fluid-quality.js';
 import { packHypWallBuf } from './fluid-gl-programs.js';
 import { isPureCuspWell } from './fluid-gl-cusps.js';
 import { deviceView } from './device-profile.js';
-import { hypZoomBase, hypGateTimes, hypZoomFrameNext, hypZoomDyeRes, hypAnchorCadence } from './plan-fluid-parts.js';
+import { hypZoomBase, hypGateTimes, hypWindowShrink, hypZoomFrameNext, hypZoomDyeRes, hypAnchorCadence } from './plan-fluid-parts.js';
 import {
   INK_TILE_VS_GLSL, INK_FS_HEAD, H_NEAR_GLSL, inkLoopGLSL, createZoomInk,
 } from './fluid-gl-ink.js';
@@ -561,6 +561,7 @@ export function createFluidHypZoomGL(
   const syncS = {
     ...hypBase, dyeOnly: false, highWall: false, forceFadeOut: false, zoom: 1, cameraStill: false,
     sameDomain: false, sameFamily: false, stillFrames: 0, deepRest1024: false, maxDyeRes: 0, isUhp: false,
+    wantHalfR: 0.5, curHalfR: 0,
   };
   const syncOut = { stillFrames: 0, deepRest1024: false };
   // (and what the anchor's lever in step is handed, the same way; and the gate's lever, with the window's own thresholds)
@@ -827,10 +828,10 @@ export function createFluidHypZoomGL(
       const nextM = childC === I3 ? baseM.slice() : hypMul(baseM, childC);
       const nextMDet = hypDet(nextM) < 0 ? -1 : 1;
       const wasActive = (sameDomain || sameFamily) && st.active;
-      // Going fullscreen on a portrait phone can otherwise leave a window
-      // sized for the old square pane. In the half-plane, let it shrink
-      // after two scale steps, still leaving a full step of hysteresis.
-      const resizedUhp = isUhp && wantHalfR < curHalfR * 2 ** (-2 / 6);
+      // (whether the window may shrink in the half-plane without its hysteresis: hypWindowShrink of
+      // src/plan-fluid-parts.js)
+      syncS.isUhp = isUhp; syncS.wantHalfR = wantHalfR; syncS.curHalfR = curHalfR;
+      const resizedUhp = hypWindowShrink(dev, syncS);
       const nextHalfR = snapHypSpan(wantHalfR, !resizedUhp && (sameDomain || sameFamily) ? curHalfR : 0);
       if (st.domainKey !== domain.key) uploadDomainWalls(domain);
 

@@ -68,6 +68,19 @@ export function hypGateTimes(dev, s, out) {
 }
 
 /**
+ * Whether the hyperbolic zoom window may shrink in this frame without its hysteresis (syncWindow): in the half-plane,
+ * once the size it is asked for (wantHalfR) is two scale steps under its own (curHalfR).
+ */
+export function hypWindowShrink(dev, s) {
+  const { isUhp, wantHalfR, curHalfR } = s;
+      // Going fullscreen on a portrait phone can otherwise leave a window
+      // sized for the old square pane. In the half-plane, let it shrink
+      // after two scale steps, still leaving a full step of hysteresis.
+      const resizedUhp = isUhp && wantHalfR < curHalfR * 2 ** (-2 / 6);
+  return resizedUhp;
+}
+
+/**
  * A tablet's deep rest in the hyperbolic zoom window (syncWindow, in a frame): how many frames the window has stood
  * still zoomed in twice or more, and whether its ink grid may go to 1024 (after eight of them) or goes back (under
  * zoom 1.75, a fade, ink alone asked, a high-wall piece, another domain). Its memory is the last answers,
@@ -286,6 +299,18 @@ export const LEVERS = Object.freeze({
       exitCooldownS: [0, 0.9, 1.0, 1.1, 2.4, 2.5, 2.6],
     },
     odd: 'a decision by the surface (its count of walls), the second axis of every rule of the window\'s frame: the high-wall piece also forces its way in at 3.2 px a texel (in the gate\'s own arguments, left in the engine), caps the ink grid at 1280 and has no deep rest',
+  },
+  hypWindowShrink: {
+    from: 'src/fluid-hyp-zoom-gl.js:819-822',
+    dev: 'none',
+    when: 'frame',
+    reads: ['isUhp', 'wantHalfR', 'curHalfR'],
+    edges: {
+      isUhp: [false, true],
+      wantHalfR: [0.3, 0.39, 0.5 * 2 ** (-2 / 6), 0.4, 0.5, 0.6],
+      curHalfR: [0, 0.5],
+    },
+    odd: 'a decision by the chart that its comment gives a device\'s reason for (a portrait phone going full screen); it holds in the half-plane on every device',
   },
   hypZoomFrameNext: {
     from: 'src/fluid-hyp-zoom-gl.js:831-840',

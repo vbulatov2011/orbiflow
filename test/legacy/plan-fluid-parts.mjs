@@ -35,6 +35,17 @@ export function hypGateTimes({ domain, enterPpt, ENTER_PPT, exitPpt, EXIT_PPT, m
   return { wallCountDom, highWall, effEnterPpt, effExitPpt, effMinDwell, effExitCooldown };
 }
 
+/** Whether the hyperbolic window may shrink in the half-plane without its hysteresis (syncWindow). */
+export function hypWindowShrink({ isUhp, wantHalfR, curHalfR }) {
+  //<<< src/fluid-hyp-zoom-gl.js:819-822
+      // Going fullscreen on a portrait phone can otherwise leave a window
+      // sized for the old square pane. In the half-plane, let it shrink
+      // after two scale steps, still leaving a full step of hysteresis.
+      const resizedUhp = isUhp && wantHalfR < curHalfR * 2 ** (-2 / 6);
+  //>>>
+  return resizedUhp;
+}
+
 /** A tablet's deep rest (syncWindow): a rule with memory; stillFrames and deepRest1024 come in as the last answers. */
 export function hypZoomFrameNext({ isTabletHigh, dyeOnly, highWall, forceFadeOut, zoom, cameraStill, sameDomain, sameFamily, stillFrames, deepRest1024 }) {
   //<<< src/fluid-hyp-zoom-gl.js:831-840
