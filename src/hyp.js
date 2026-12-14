@@ -285,10 +285,11 @@ export function tidy(M) {
   if (det(M) < 0) n = neg(n);
   return [t[0], n[0], p[0], t[1], n[1], p[1], t[2], n[2], p[2]];
 }
-/** Zero-allocation tidy(M) written into out (alias-safe). Returns out. */
+/** Zero-allocation tidy(M) written into out (alias-safe), the same bits as tidy(M): its sums are taken in tidy's
+ *  order (unitPt's -mdot(p, p)). Returns out. */
 export function tidyInto(out, M) {
   const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
-  const pq = m8 * m8 - m2 * m2 - m5 * m5;
+  const pq = -(m2 * m2 + m5 * m5 - m8 * m8);
   const pk = (m8 < 0 ? -1 : 1) / Math.sqrt(pq > 1e-300 ? pq : 1e-300);
   const p0 = m2 * pk, p1 = m5 * pk, p2 = m8 * pk;
   const c = m0 * p0 + m3 * p1 - m6 * p2;
