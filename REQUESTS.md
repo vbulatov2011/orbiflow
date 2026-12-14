@@ -10036,3 +10036,31 @@ folders):
 
 **Not tried.** Two sessions landing in turn: the lock, the claims and their refusals were tried by hand under a
 made-up name; no second session had joined when this was written.
+
+## Sun 13 Dec 2026, 21:06 Pacific, typed in a session — Historical surfaces
+
+`p-01a272f1-1213-2106` · Hub discussion #105
+
+> create a timeline of famous surface, arranged chronologically, with their orbifold surface symbols and some illustrations/descriptions/links, for each such surface, give an appropriate link to the orbiflow app, call it "historical surfaces", deploy on pages and spacesheep.dev
+
+**The class.** Each entry in the timeline needs a dated milestone, an illustration with a text alternative,
+a symbol that agrees with the model, a reading link and a working Orbiflow view. The checks cover the entire
+list, all geometry filters and every screen and frame size in `tools/lib/devices.mjs`.
+
+**Built.** `docs/historical-surfaces/index.html` is a standalone illustrated timeline. Its twelve milestones
+run from Euclid's construction of the icosahedron to Costa's thesis. The year refers to the event described.
+The key explains the symbols. The geometry filter refers to the linked model. For Bring, Klein, Bolza and
+Fricke–Macbeath the two links distinguish a surface of the right genus from the exact symmetry quotient.
+The Costa link opens the three-punctured torus and Boy's opens the underlying real projective plane.
+No app geometry, print or control changed.
+
+**Checks.** `node tools/check-historical-surfaces.mjs` checked all twelve entries at nine Chromium viewport
+profiles on the mini, including taps or clicks, the key, filters, return to top, signatures, diagrams and all
+15 distinct app destinations. All twelve reading links returned HTTP 200. The app contact sheet had 162
+stills across nine profiles and two themes. The cards, famous list, collector guard and telemetry-page tests
+passed 47, with one WebKit check skipped. The full gate for this unchanged `src/` is recorded in `7f98e7a`.
+
+**Not tried.** Physical Pixel 9 or 10, M1 or M4 iPad, Mac Safari or Playwright WebKit.
+
+**Waiting for his look.** [GitHub Pages](https://yaroslavvb.github.io/orbiflow/historical-surfaces/) ·
+[Spacesheep](https://spacesheep.dev/@yaroslavvb/historical-surfaces). No device specified.

@@ -4,6 +4,7 @@ Interactive 2D orbifold flow and symmetry explorer — incompressible orbifold N
 
 - **GitHub Pages:** https://yaroslavvb.github.io/orbiflow/
 - **Spacesheep:** https://spacesheep.dev/@yaroslavvb/orbiflow
+- **Historical surfaces** on [GitHub Pages](https://yaroslavvb.github.io/orbiflow/historical-surfaces/) and [Spacesheep](https://spacesheep.dev/@yaroslavvb/historical-surfaces) traces twelve milestones from Euclid to Costa, with illustrated orbifold symbols and links into the app.
 - **Telemetry:** https://fn-telemetry.mathornament.workers.dev/
 - **Reports:** [Why you find the problems before the checks do](https://yaroslavvb.github.io/orbiflow/reports/why-you-find-problems-first/) (a meta-analysis, Fri 11 Dec 2026); [Why 60 Hz ghosts, and what a natural blur is](https://yaroslavvb.github.io/orbiflow/reports/ghosting-at-60hz/) (an investigation of the ghosting, Sat 12 Dec 2026); [What to make faster, and what to take out](https://yaroslavvb.github.io/orbiflow/reports/faster-and-leaner/) (an audit of the code for speed and for what can go, Sat 12 to Sun 13 Dec 2026)
 - **The making of Orbiflow:** https://yaroslavvb.github.io/orbiflow/making-of/ (every prompt in order, with its session and commits; [below](#the-making-of-orbiflow))
@@ -54,6 +55,7 @@ orbiflow/
 └── docs/                     # Canonical built output served by GitHub Pages
     ├── index.html
     ├── orbiflow-coi-sw.js
+    ├── historical-surfaces/  # Illustrated timeline with links to Orbiflow models
     ├── making-of/            # The making of Orbiflow and its replay files (generated in gyroscope, never by hand)
     └── .nojekyll
 ```
@@ -78,6 +80,9 @@ npm test
 
 # End-to-end browser verification suite (supports --filter <substr>, --list, --jobs <n>, --url <url>)
 npm run check
+
+# Check the standalone timeline at every screen size and open each hash in the local app
+node tools/check-historical-surfaces.mjs
 
 # 120 Hz smoothness, layout-thrash, and CriOS COOP audit
 npm run test:120hz

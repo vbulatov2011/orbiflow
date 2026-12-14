@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Historical surfaces · Orbiflow</title>
+<meta name="description" content="An illustrated timeline of twelve mathematical surfaces, with orbifold symbols, historical sources and interactive models in Orbiflow.">
+<link rel="canonical" href="https://yaroslavvb.github.io/orbiflow/historical-surfaces/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-16 -16 32 32'%3E%3Cg fill='none' stroke='%231b49c2' stroke-width='1.8'%3E%3Cellipse rx='14' ry='6'/%3E%3Cellipse rx='14' ry='6' transform='rotate(60)'/%3E%3Cellipse rx='14' ry='6' transform='rotate(-60)'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root {
+  --paper:#fff; --ink:#141e32; --body:#3e4a5d; --quiet:#596579;
+  --blue:#1649c4; --wash:#edf3ff; --rule:#d9e0ed; --line:#b8caed;
+  --serif:"Iowan Old Style", "Palatino Linotype", Georgia, "Times New Roman", serif;
+  --sans:"Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono:"SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:var(--paper); font:17px/1.55 var(--sans); -webkit-text-size-adjust:100% }
+h1,h2,p,ol,figure,dl,dd { margin:0 }
+a,button,summary { color:inherit; text-decoration:none; cursor:pointer; -webkit-tap-highlight-color:transparent }
+a,button,summary,.brand { display:inline-flex; align-items:center; gap:.45em; min-height:44px; font:500 15px/1.3 var(--sans) }
+button { border:0; padding:0; background:transparent }
+a:hover,button:hover,summary:hover { color:var(--blue) }
+a:hover { text-decoration:underline; text-underline-offset:4px }
+:focus-visible { outline:3px solid var(--blue); outline-offset:3px }
+.wrap { width:min(1140px,89%); margin-inline:auto }
+header,footer,.bar,.tools,.links,.tags,nav { display:flex; align-items:center }
+header,footer,.bar { justify-content:space-between; gap:1rem }
+header { min-height:74px; border-bottom:1px solid var(--rule) }
+.brand { font-size:21px; font-weight:600; letter-spacing:-.05em; gap:9px }
+.brand svg { color:var(--blue); width:34px; height:34px }
+.arrow { width:1em; height:1em; flex:none; vertical-align:middle }
+.tools { gap:clamp(18px,3vw,42px) }
+.app,.primary { color:var(--blue) }
+.compact { display:none }
+.app { border:1px solid var(--line); border-radius:30px; padding:0 18px }
+.app:hover { text-decoration:none; background:var(--wash) }
+#key { font-weight:500 }
+#key svg { width:19px; height:19px }
+#key[aria-expanded="true"] { color:var(--blue) }
+#notation { font-size:16px; color:var(--body); padding:24px 0 26px; border-bottom:1px solid var(--rule) }
+dl { display:flex; flex-wrap:wrap; gap:12px 27px; margin-bottom:14px }
+dl div { display:flex; gap:8px; align-items:baseline }
+dt { font:600 19px var(--mono); color:var(--blue) }
+.hero { display:grid; grid-template-columns:58% 42%; align-items:center; padding:28px 0 35px }
+.eyebrow { display:flex; align-items:center; gap:14px; color:var(--blue); font:500 13px/1.4 var(--mono); letter-spacing:.085em; text-transform:uppercase }
+.eyebrow::before { content:""; width:40px; height:1px; background:currentColor }
+h1 { font:400 clamp(56px,6vw,80px)/1.08 var(--serif); letter-spacing:-.055em; margin:16px 0 18px }
+h1 em { font-weight:400 }
+.intro { max-width:48ch; color:var(--body); font-size:clamp(17px,1.38vw,20px); line-height:1.55; text-wrap:pretty }
+canvas { display:block; width:100%; height:auto }
+.hero figure { position:relative }
+.hero canvas { width:100%; aspect-ratio:1.65 }
+figcaption { font:italic 15px/1.3 var(--serif); color:var(--quiet); text-align:right; margin-top:-12px; padding-right:8% }
+.bar { border-block:1px solid var(--rule); min-height:61px; background:var(--paper); position:sticky; top:var(--ss-top,0px); z-index:2 }
+nav { gap:clamp(16px,3vw,40px); align-self:stretch }
+nav a { position:relative; color:var(--quiet); font-weight:500; align-self:stretch }
+nav a:hover { text-decoration:none }
+nav a[aria-current] { color:var(--blue) }
+nav a[aria-current]::after { content:""; position:absolute; inset:auto 0 -1px; height:2px; background:currentColor }
+.count { font:13px var(--mono); color:var(--quiet) }
+ol { list-style:none; padding:0 }
+li { --date:15%; display:grid; grid-template-columns:var(--date) 30% 1fr; align-items:center; padding:32px 0; position:relative; scroll-margin-top:70px }
+li[hidden] { display:none }
+li::before { content:""; position:absolute; left:var(--date); width:1px; inset-block:0; background:var(--line) }
+li::after { content:""; position:absolute; bottom:0; left:calc(var(--date) + 32px); right:0; height:1px; background:var(--rule) }
+li:last-of-type::after { content:none }
+.date { position:relative; padding-right:15px; font:400 clamp(21px,2.1vw,29px)/1.2 var(--serif); letter-spacing:-.025em }
+.date small { display:block; font:500 12px/1.5 var(--mono); letter-spacing:.07em; color:var(--quiet); margin-top:5px }
+.date::after { content:""; position:absolute; right:-6px; top:calc(50% - 6px); width:9px; height:9px; background:var(--blue); border-radius:50%; border:2px solid var(--paper); box-shadow:0 0 0 1px var(--blue) }
+li canvas { margin:auto; width:min(86%,264px); aspect-ratio:1.36 }
+article { padding:0 1% 0 0 }
+.tags { flex-wrap:wrap; gap:8px 15px }
+h2 { font:400 clamp(29px,2.7vw,37px)/1.13 var(--serif); letter-spacing:-.035em; text-wrap:balance }
+code { font:500 17px/1.32 var(--mono); letter-spacing:.035em; color:var(--blue); background:var(--wash); padding:3px 9px; border-radius:5px; white-space:nowrap }
+article p { margin-top:12px; color:var(--body); text-wrap:pretty }
+.links { margin:9px 0 -9px; gap:0 24px; flex-wrap:wrap }
+.links a { font-size:15px; color:var(--quiet) }
+.links .primary { color:var(--blue); font-weight:600 }
+.links .quotient { color:var(--blue) }
+footer { padding:28px 0 42px; border-top:1px solid var(--rule); font-size:14px; color:var(--quiet) }
+footer p { max-width:68ch }
+footer button { white-space:nowrap }
+@media(max-width:1000px) {
+  .wrap { width:92% }
+  .hero { grid-template-columns:60% 40%; padding:40px 0 }
+  h1 { font-size:6.4vw }
+  .intro { max-width:40ch }
+  li { --date:16%; grid-template-columns:var(--date) 28% 1fr }
+  .links { column-gap:17px }
+  .date { font-size:22px }
+  .links a { font-size:14px }
+}
+@media(max-width:760px) {
+  .wrap { width:auto; margin:0 max(20px,5vw) }
+  header { min-height:62px }
+  .brand { font-size:18px; gap:6px }
+  .brand svg { width:28px; height:28px }
+  .tools { gap:16px }
+  .tools a,.tools button { font-size:14px }
+  .app { border:none; padding:0 }
+  #key svg { display:none }
+  .hero { display:flex; flex-direction:column; padding:33px 0 20px; align-items:stretch }
+  h1 { font-size:clamp(36px,10.5vw,61px); margin:10px 0 12px }
+  .eyebrow { font-size:11px }
+  .intro { max-width:52ch }
+  .hero figure { width:min(86%,355px); margin:16px auto 0 }
+  figcaption { font-size:13px; padding:0; margin-top:-10px }
+  .bar { min-height:52px }
+  .count { display:none }
+  nav { width:100%; justify-content:space-between; gap:4px }
+  nav a { font-size:clamp(13px,3.5vw,15px) }
+  li { --date:5px; grid-template-columns:1fr; padding:29px 0 36px 28px; scroll-margin-top:50px }
+  li::after { left:28px }
+  .date { font:500 15px/1.3 var(--mono); color:var(--blue); letter-spacing:0; display:flex; align-items:center; gap:12px }
+  .date::after { left:-29px; right:auto }
+  .date small { margin:0; font-size:11px; border-left:1px solid var(--line); padding-left:12px }
+  li canvas { width:min(78%,238px); margin:12px auto 14px }
+  h2 { font-size:30px }
+  article { display:contents }
+  .tags { grid-row:2; margin-top:12px }
+  article p { margin-top:3px; font-size:16px }
+  .links { margin-top:8px; column-gap:20px }
+  .links a { font-size:15px }
+  footer { flex-direction:column; align-items:start; gap:5px }
+}
+@media(max-width:400px) {
+  .tools { gap:12px }
+  .tools a,.tools button { font-size:13px }
+  .tools .wide { display:none }
+  .tools .compact { display:inline }
+  .brand { font-size:17px }
+  .tags { gap:8px }
+  .links { gap:0 12px }
+  .links a { font-size:14px }
+}
+@media print {
+  .tools,.bar,footer button { display:none }
+  li { break-inside:avoid; padding-block:20px }
+  .wrap { width:100% }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="out" viewBox="0 0 18 18"><path d="M4 14 14 4M4.9 4H14v9.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</defs></svg>
+<div class="wrap">
+<header>
+  <a class="brand" href="https://yaroslavvb.github.io/orbiflow/" target="_blank" rel="noopener">
+    <svg viewBox="-17 -17 34 34" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <ellipse rx="15" ry="6"/><ellipse rx="15" ry="6" transform="rotate(60)"/><ellipse rx="15" ry="6" transform="rotate(-60)"/>
+    </svg>Orbiflow
+  </a>
+  <div class="tools">
+    <button type="button" id="key" aria-controls="notation" aria-expanded="false">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5q4-1.5 8.5.7 4.5-2.2 8.5-.7v13q-4-1.5-8.5.7-4.5-2.2-8.5-.7zM10 4.2v13"/></svg>Symbol key
+    </button>
+    <a class="app" href="https://yaroslavvb.github.io/orbiflow/" target="_blank" rel="noopener"><span class="wide">Open Orbiflow</span><span class="compact">Open app</span><svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+  </div>
+</header>
+<aside id="notation" hidden data-ss-id="notation">
+  <dl>
+    <div><dt>1</dt><dd>plain sphere</dd></div>
+    <div><dt>o</dt><dd>one handle</dd></div>
+    <div><dt>×</dt><dd>one crosscap</dd></div>
+    <div><dt>∗</dt><dd>mirror boundary</dd></div>
+    <div><dt>∞</dt><dd>cusp</dd></div>
+    <div><dt>3</dt><dd>threefold rotation</dd></div>
+  </dl>
+  <p>In Orbiflow’s version of Conway notation, each digit gives the order of a cone point. After ∗ it gives a mirror corner, so ∗532 has angles 180°/5, 180°/3 and 180°/2. A quotient treats points related by symmetry as one. For the closed surfaces with several handles, the quotient links use only orientation-preserving symmetries.</p>
+</aside>
+<main>
+  <section class="hero" data-ss-id="introduction" data-ss-section="Introduction">
+    <div>
+      <p class="eyebrow">c. 300 BCE — 1982</p>
+      <h1>Historical <em>surfaces</em></h1>
+      <p class="intro">Twelve milestones in geometry, from Euclid’s icosahedron to a torus with three points missing. Explore the models in Orbiflow.</p>
+    </div>
+    <figure>
+      <canvas id="knot" width="1650" height="1000" role="img" aria-label="A torus whose central loop is tied into a trefoil knot."></canvas>
+      <figcaption>A knotted torus</figcaption>
+    </figure>
+  </section>
+  <div id="timeline"></div>
+  <div class="bar">
+    <nav aria-label="Filter by geometry">
+      <a href="#all" aria-current="true">All surfaces</a>
+      <a href="#spherical">Spherical</a>
+      <a href="#euclidean">Euclidean</a>
+      <a href="#hyperbolic">Hyperbolic</a>
+    </nav>
+    <span class="count" aria-live="polite">12 surfaces</span>
+  </div>
+  <ol aria-label="Historical surfaces in chronological order">
+    <li id="icosahedron" data-geometry="spherical" data-ss-id="icosahedron" data-ss-section="Icosahedral mirrors">
+      <div class="date">c. 300 BCE<small>Spherical</small></div>
+      <canvas width="816" height="600" role="img" aria-label="An icosahedron with a small mirror triangle shaded between a vertex, an edge midpoint and a face centre."></canvas>
+      <article>
+        <div class="tags"><h2>Icosahedral mirrors</h2><code>∗532</code></div>
+        <p>Euclid built an icosahedron from twenty equilateral triangles. Project its edges onto a sphere and divide each face into six equal triangles. Across each edge, one little triangle reflects onto the next. There are 120 in all.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=*532&amp;chart=globe&amp;print=scrolls&amp;marks=1" target="_blank" rel="noopener" aria-label="Icosahedral mirrors in Orbiflow">Open in Orbiflow<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://mathcs.clarku.edu/~djoyce/java/elements/bookXIII/propXIII16.html" target="_blank" rel="noopener" aria-label="Read about Icosahedral mirrors at Euclid, Book XIII">Euclid, Book XIII<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+    <li id="sphere" data-geometry="spherical" data-ss-id="sphere" data-ss-section="Sphere">
+      <div class="date">3rd c. BCE<small>Spherical</small></div>
+      <canvas width="816" height="600" role="img" aria-label="A sphere touching the sides and both ends of a circumscribed cylinder."></canvas>
+      <article>
+        <div class="tags"><h2>Sphere</h2><code>1</code></div>
+        <p>Fit a sphere snugly inside a cylinder. Archimedes proved that the sphere has exactly the same area as the curved wall of the cylinder. Unroll that wall and the area becomes a rectangle.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=1&amp;tab=surface" target="_blank" rel="noopener" aria-label="Sphere in Orbiflow">Open in Orbiflow<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://people.math.harvard.edu/archive/archimedes09/pdf/S_and_C.pdf" target="_blank" rel="noopener" aria-label="Read about Sphere at Archimedes (PDF)">Archimedes (PDF)<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+    <li id="torus" data-geometry="euclidean" data-ss-id="torus" data-ss-section="Torus">
+      <div class="date">c. 150 BCE<small>Euclidean</small></div>
+      <canvas width="816" height="600" role="img" aria-label="A ring torus with a grid of circles around the tube and around the central hole."></canvas>
+      <article>
+        <div class="tags"><h2>Torus</h2><code>o</code></div>
+        <p>Perseus sliced a ring with planes parallel to its axis. A cut through the axis gives two circles. Slide the plane sideways and the two circles can meet in a figure eight.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=o&amp;tab=surface&amp;unf=0.143" target="_blank" rel="noopener" aria-label="Torus in Orbiflow">Open in Orbiflow<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://mathshistory.st-andrews.ac.uk/Curves/Spiric/" target="_blank" rel="noopener" aria-label="Read about Torus at MacTutor">MacTutor<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+    <li id="bring" data-geometry="hyperbolic" data-ss-id="bring" data-ss-section="Bring’s curve">
+      <div class="date"><time datetime="1786">1786</time><small>Hyperbolic</small></div>
+      <canvas width="816" height="600" role="img" aria-label="Regular hyperbolic pentagons meeting four to a vertex, the tiling associated with the 245 quotient."></canvas>
+      <article>
+        <div class="tags"><h2>Bring’s curve</h2><code>oooo</code></div>
+        <p>Erland Bring’s work on fifth-degree equations led to a surface with four handles. Each of the 120 permutations of the five roots gives a symmetry. In the disk, four pentagons meet at each corner.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=oooo&amp;tab=surface" target="_blank" rel="noopener" aria-label="Bring’s curve in Orbiflow, genus 4 model">Orbiflow · genus 4<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="quotient" href="https://yaroslavvb.github.io/orbiflow/#k=245&amp;print=scrolls&amp;marks=1" target="_blank" rel="noopener" aria-label="Bring’s curve, symmetry quotient 245 in Orbiflow">Quotient 245<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://link.springer.com/article/10.1007/s40879-023-00706-0" target="_blank" rel="noopener" aria-label="Read about Bring’s curve at Braden & Disney-Hogg">Braden & Disney-Hogg<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+    <li id="mobius" data-geometry="euclidean" data-ss-id="mobius" data-ss-section="Möbius band">
+      <div class="date"><time datetime="1858">1858</time><small>Euclidean</small></div>
+      <canvas width="816" height="600" role="img" aria-label="A half-twisted loop of ribbon with one continuous edge."></canvas>
+      <article>
+        <div class="tags"><h2>Möbius band</h2><code>∗×</code></div>
+        <p>August Möbius and Johann Listing independently found this one-sided band. Give a strip a half-twist and join the ends. A finger tracing the edge visits both long sides of the original strip. Orbiflow treats that edge as a mirror.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=*x&amp;tab=surface&amp;unf=0.152" target="_blank" rel="noopener" aria-label="Möbius band in Orbiflow">Open in Orbiflow<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://mathworld.wolfram.com/MoebiusStrip.html" target="_blank" rel="noopener" aria-label="Read about Möbius band at MathWorld">MathWorld<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+    <li id="modular" data-geometry="hyperbolic" data-ss-id="modular" data-ss-section="Modular orbifold">
+      <div class="date"><time datetime="1877">1877</time><small>Hyperbolic</small></div>
+      <canvas width="816" height="600" role="img" aria-label="A shaded strip above the unit semicircle between the vertical lines at minus and plus one half, surrounded by arcs of the modular tessellation."></canvas>
+      <article>
+        <div class="tags"><h2>Modular orbifold</h2><code>23∞</code></div>
+        <p>Richard Dedekind described a region that tiles the upper half-plane. Join its two vertical edges and fold the circular arc in half. Two cone points remain, of orders two and three, and a cusp stretches to infinity.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=23i&amp;chart=uhp&amp;print=scrolls&amp;marks=1" target="_blank" rel="noopener" aria-label="Modular orbifold in Orbiflow">Open in Orbiflow<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://lievenlebruyn.github.io/neverendingbooks/dedekind-or-klein/" target="_blank" rel="noopener" aria-label="Read about Dedekind’s letter and the modular orbifold">Dedekind’s letter<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+    <li id="quartic" data-geometry="hyperbolic" data-ss-id="quartic" data-ss-section="Klein quartic">
+      <div class="date"><time datetime="1879">1879</time><small>Hyperbolic</small></div>
+      <canvas width="816" height="600" role="img" aria-label="The heptagonal tiling of the hyperbolic disk that covers the Klein quartic, with three heptagons at each vertex."></canvas>
+      <article>
+        <div class="tags"><h2>Klein quartic</h2><code>ooo</code></div>
+        <p>Felix Klein published a way to join 24 heptagons into a surface with three handles. Any face can move to any of 24 positions in seven orientations. That makes 168 symmetries preserving orientation.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=ooo&amp;tab=surface" target="_blank" rel="noopener" aria-label="Klein quartic in Orbiflow, genus 3 model">Orbiflow · genus 3<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="quotient" href="https://yaroslavvb.github.io/orbiflow/#k=237&amp;print=scrolls&amp;marks=1" target="_blank" rel="noopener" aria-label="Klein quartic, symmetry quotient 237 in Orbiflow">Quotient 237<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://math.ucr.edu/home/baez/klein.html" target="_blank" rel="noopener" aria-label="Read about Klein quartic at John Baez">John Baez<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+    <li id="bottle" data-geometry="euclidean" data-ss-id="bottle" data-ss-section="Klein bottle">
+      <div class="date"><time datetime="1882">1882</time><small>Euclidean</small></div>
+      <canvas width="816" height="600" role="img" aria-label="A bottle whose neck bends back through its side and joins the base from within."></canvas>
+      <article>
+        <div class="tags"><h2>Klein bottle</h2><code>××</code></div>
+        <p>Felix Klein’s bottle has no boundary. One way to make it is to sew two Möbius bands together along their edges. In three dimensions, the neck passes through the wall. On the surface itself, the crossing sheets stay separate.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=xx&amp;tab=surface&amp;unf=0.128" target="_blank" rel="noopener" aria-label="Klein bottle in Orbiflow">Open in Orbiflow<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://plus.maths.org/introducing-klein-bottle" target="_blank" rel="noopener" aria-label="Read about Klein bottle at Plus Maths">Plus Maths<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+    <li id="bolza" data-geometry="hyperbolic" data-ss-id="bolza" data-ss-section="Bolza surface">
+      <div class="date"><time datetime="1887">1887</time><small>Hyperbolic</small></div>
+      <canvas width="816" height="600" role="img" aria-label="A regular hyperbolic octagon with eight 45-degree corners and its neighbouring copies in the disk."></canvas>
+      <article>
+        <div class="tags"><h2>Bolza surface</h2><code>oo</code></div>
+        <p>Take a regular hyperbolic octagon with 45° corners and glue opposite sides. All eight corners meet in a full turn at one smooth point. Oskar Bolza studied the resulting two-handled surface.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=oo&amp;tab=surface" target="_blank" rel="noopener" aria-label="Bolza surface in Orbiflow, genus 2 model">Orbiflow · genus 2<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="quotient" href="https://yaroslavvb.github.io/orbiflow/#k=238&amp;print=scrolls&amp;marks=1" target="_blank" rel="noopener" aria-label="Bolza surface, symmetry quotient 238 in Orbiflow">Quotient 238<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://en.wikipedia.org/wiki/Bolza_surface" target="_blank" rel="noopener" aria-label="Read about the Bolza surface on Wikipedia">Octagon model<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+    <li id="macbeath" data-geometry="hyperbolic" data-ss-id="macbeath" data-ss-section="Fricke–Macbeath surface">
+      <div class="date"><time datetime="1899">1899</time><small>Hyperbolic</small></div>
+      <canvas width="816" height="600" role="img" aria-label="The triangular tiling covering the Fricke–Macbeath surface, with seven triangles at every vertex."></canvas>
+      <article>
+        <div class="tags"><h2>Fricke–Macbeath surface</h2><code>ooooooo</code></div>
+        <p>Robert Fricke described a surface with seven handles and 504 orientation-preserving symmetries. The triangles here meet seven to a vertex. As on the Klein quartic, the symmetries give the quotient 237. Murray Macbeath found equations for the surface in 1965.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=ooooooo&amp;tab=surface" target="_blank" rel="noopener" aria-label="Fricke–Macbeath surface in Orbiflow, genus 7 model">Orbiflow · genus 7<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="quotient" href="https://yaroslavvb.github.io/orbiflow/#k=237&amp;print=scrolls&amp;marks=1" target="_blank" rel="noopener" aria-label="Fricke–Macbeath surface, symmetry quotient 237 in Orbiflow">Quotient 237<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://mathworld.wolfram.com/Fricke-MacbeathCurve.html" target="_blank" rel="noopener" aria-label="Read about Fricke–Macbeath surface at MathWorld">MathWorld<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+    <li id="boy" data-geometry="spherical" data-ss-id="boy" data-ss-section="Boy’s surface">
+      <div class="date"><time datetime="1901">1901</time><small>Spherical</small></div>
+      <canvas width="816" height="600" role="img" aria-label="A three-lobed immersion of the real projective plane using the Bryant–Kusner parametrization."></canvas>
+      <article>
+        <div class="tags"><h2>Boy’s surface</h2><code>×</code></div>
+        <p>In his thesis, Werner Boy showed how to fit the real projective plane into three dimensions with smooth sheets that cross. Orbiflow models the underlying plane by identifying opposite points on a sphere.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=x&amp;tab=surface" target="_blank" rel="noopener" aria-label="Boy’s surface in Orbiflow">Open in Orbiflow<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://www.mfo.de/about-the-institute/history/boy-surface/the-boy-surface-at-oberwolfach" target="_blank" rel="noopener" aria-label="Read about Boy’s surface at Oberwolfach">Oberwolfach<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+    <li id="costa" data-geometry="hyperbolic" data-ss-id="costa" data-ss-section="Costa’s minimal surface">
+      <div class="date"><time datetime="1982">1982</time><small>Hyperbolic</small></div>
+      <canvas width="816" height="600" role="img" aria-label="The topology of Costa’s surface shown as a torus with three open circles marking the removed points."></canvas>
+      <article>
+        <div class="tags"><h2>Costa’s minimal surface</h2><code>o∞∞∞</code></div>
+        <p>In his thesis, Celso Costa found a minimal surface with one handle and three ends. Each end corresponds to a missing point on a torus. Orbiflow shows that punctured torus with a hyperbolic metric.</p>
+        <div class="links">
+          <a class="primary" href="https://yaroslavvb.github.io/orbiflow/#k=oiii&amp;tab=surface" target="_blank" rel="noopener" aria-label="Costa’s minimal surface in Orbiflow">Open in Orbiflow<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+          <a class="source" href="https://en.wikipedia.org/wiki/Costa%27s_minimal_surface" target="_blank" rel="noopener" aria-label="Read about Costa’s minimal surface on Wikipedia">Costa’s surface<svg class="arrow" aria-hidden="true"><use href="#out"/></svg></a>
+        </div>
+      </article>
+    </li>
+  </ol>
+</main>
+<footer data-ss-id="colophon">
+  <p>Dates mark selected discoveries and publications. Geometry labels refer to the Orbiflow models. A genus link opens a surface with the same number of handles. A quotient link opens the orbifold obtained by identifying points under the named surface’s symmetries.</p>
+  <button type="button" id="back">Back to top ↑</button>
+</footer>
+</div>
+<script>
+const key = document.querySelector('#key'), notation = document.querySelector('#notation');
+function showKey(open) {
+  key.setAttribute('aria-expanded', String(open));
+  notation.hidden = !open;
+}
+key.onclick = () => showKey(notation.hidden);
+document.querySelector('#back').onclick = () => {
+  window.scrollTo(0, 0);
+  document.querySelector('.brand').focus({preventScroll:true});
+};
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !notation.hidden) { showKey(false); key.focus(); }
+});
+
+const nav = document.querySelector('nav'), filters = [...nav.querySelectorAll('a')];
+const rows = [...document.querySelectorAll('li')];
+function filter() {
+  const hash = location.hash;
+  const active = filters.find(a => a.hash === hash) || filters[0];
+  for (const a of filters) {
+    if (a === active) a.setAttribute('aria-current', 'true');
+    else a.removeAttribute('aria-current');
+  }
+  for (const row of rows) row.hidden = active !== filters[0] && active.hash.slice(1) !== row.dataset.geometry;
+  document.querySelector('.count').textContent = rows.filter(row => !row.hidden).length + ' surfaces';
+  if (active.hash === hash) document.querySelector('#timeline').scrollIntoView();
+  else if (hash) rows.find(row => '#' + row.id === hash)?.scrollIntoView();
+}
+addEventListener('hashchange', filter);
+nav.addEventListener('click', event => {
+  if (event.target.hash === location.hash) document.querySelector('#timeline').scrollIntoView();
+});
+filter();
+
+// Each plate is drawn once at print resolution. All coordinates below are mathematical
+// (positive y up), with the viewer on the positive z axis.
+const {sin, cos, PI, sqrt, hypot} = Math, tau = 2 * PI;
+const ink = '#123987', blue = '#1b51ca', pale = '#d4e3ff', faint = '#eaf1ff';
+const add = (a,b) => a.map((x,i) => x+b[i]);
+const sub = (a,b) => a.map((x,i) => x-b[i]);
+const mul = (a,k) => a.map(x => x*k);
+const avg = (a,b) => mul(add(a,b),.5);
+const cross = ([x,y,z],[u,v,w]) => [y*w-z*v,z*u-x*w,x*v-y*u];
+const unit = a => mul(a,1/(hypot(...a)||1));
+const range = (n,fn) => Array.from({length:n},(_,i)=>fn(i));
+const polar = (r,a) => [r*cos(a),r*sin(a)];
+function rotate([x,y,z],tilt,turn=0) {
+  const b=y*cos(tilt)-z*sin(tilt);
+  return [x*cos(turn)-b*sin(turn),x*sin(turn)+b*cos(turn),y*sin(tilt)+z*cos(tilt)];
+}
+function plate(id) {
+  const el = document.querySelector(id==='knot'?'#knot':'#'+id+' canvas');
+  const ctx = el.getContext('2d');
+  const k=el.height/200;
+  ctx.setTransform(k,0,0,-k,el.width/2,el.height/2);
+  ctx.lineJoin=ctx.lineCap='round';
+  return ctx;
+}
+function path(c,points,color=blue,width=1,fill=null) {
+  c.beginPath();
+  for(const [x,y] of points) c.lineTo(x,y);
+  if(fill) { c.fillStyle=fill; c.fill(); }
+  if(color) { c.lineWidth=width; c.strokeStyle=color; c.stroke(); }
+}
+function disk(c,[x,y],r,color=blue,width=1,fill=null) {
+  c.beginPath(); c.arc(x,y,r,0,tau);
+  if(fill) {c.fillStyle=fill; c.fill()}
+  if(color) {c.lineWidth=width; c.strokeStyle=color; c.stroke()}
+}
+
+// A wire grid on a parametric surface. Smaller opaque patches between grid lines
+// hide the back of the figure. Depth also determines the density of the blue ink.
+function mesh(c,point,nu,nv,du,dv,{size=186,edge=false,weight=.79}={}) {
+  const rows=range(nu+1,i=>range(nv+1,j=>point(i*tau/nu,j/nv)));
+  const bounds=[0,1,2].map(k=>{
+    const values=rows.flat().map(p=>p[k]);
+    return [Math.min(...values),Math.max(...values)];
+  });
+  const scale=Math.min(...[0,1].map(k=>size*(k?1:c.canvas.width/c.canvas.height)/(bounds[k][1]-bounds[k][0])));
+  const centre=bounds.map(([a,b])=>(a+b)/2);
+  const vertices=rows.map(row=>row.map(p=>mul(sub(p,centre),scale)));
+  const patches=[];
+  for(let i=0;i<nu;i++) for(let j=0;j<nv;j++){
+    const pts=[vertices[i][j],vertices[i+1][j],vertices[i+1][j+1],vertices[i][j+1]];
+    const z=pts.reduce((s,p)=>s+p[2],0)/4;
+    patches.push({pts,z,i,j});
+  }
+  patches.sort((a,b)=>a.z-b.z);
+  for(const {pts,z,i,j} of patches){
+    const [a,b,d,e]=pts;
+    let [nx,ny,nz]=unit(cross(sub(d,a),sub(e,b)));
+    if(nz<0){nx=-nx;ny=-ny;nz=-nz}
+    const shade=.5-.5*(-.36*nx+.62*ny+.69*nz);
+    const t=Math.min(1,shade*shade*1.3+.15*(.5-z/(scale*(bounds[2][1]-bounds[2][0]))));
+    const color='rgb('+(252-218*t)+' '+(254-170*t)+' '+(255-42*t)+')';
+    path(c,[a,b,d,e,a],color,.32,color);
+    if(i%du===0) path(c,[a,e],blue,weight);
+    if((i+1)%du===0) path(c,[b,d],blue,weight);
+    if(j%dv===0) path(c,[a,b],ink,weight*.78);
+    if((j+1)%dv===0) path(c,[e,d],ink,weight*.78);
+    if(edge && j===0) path(c,[a,b],ink,1.5);
+    if(edge && j===nv-1) path(c,[e,d],ink,1.5);
+  }
+  return p => mul(sub(p,centre),scale);
+}
+
+function knot(u,v) {
+  const centre=[sin(u)+2*sin(2*u),cos(u)-2*cos(2*u),-sin(3*u)];
+  const along=unit([cos(u)+4*cos(2*u),-sin(u)+4*sin(2*u),-3*cos(3*u)]);
+  const side=unit(cross(along,[0,0,1])), up=cross(side,along);
+  return rotate(add(centre,add(mul(side,.62*cos(tau*v)),mul(up,.62*sin(tau*v)))),-.42,-.30);
+}
+mesh(plate('knot'),knot,480,80,3,2,{size:193,weight:.54});
+
+function icosahedron(c) {
+  const phi=(1+sqrt(5))/2, points=[];
+  for (const a of [-1,1]) for (const b of [-phi,phi])
+    for(const p of [[0,a,b],[a,b,0],[b,0,a]]) points.push(rotate(mul(p,51),.23,.18));
+  const faces=[];
+  for (const [i,a] of points.entries()) for(const [j,b] of points.entries()) for(const [k,d] of points.entries()){
+    if(i<j && j<k && [sub(a,b),sub(b,d),sub(d,a)].every(v=>hypot(...v)<103)){
+      faces.push({v:[a,b,d],mid:mul(add(add(a,b),d),1/3)});
+    }
+  }
+  faces.sort((a,b)=>a.mid[2]-b.mid[2]);
+  for(const {v,mid} of faces) {
+    const [a,b,d]=v;
+    const deep = mid[1] < -20 || mid[0]>55;
+    path(c,[...v,a],ink,1.35,deep?'#bdd3ff':mid[0]<-20?'#e3edff':'#f7faff');
+    if(mid===faces.at(-1).mid) path(c,[a,avg(a,b),mid,a],ink,1,blue);
+    for(let i=0;i<3;i++) {
+      const p=v[i],q=v[(i+1)%3];
+      path(c,[p,mid,avg(p,q)],blue,.62);
+      for(let n=1;n<10;n++) {
+        const inset=t=>add(mid,mul(sub(t,mid),n/10));
+        path(c,[inset(p),inset(q)],'rgba(33,77,182,.32)',.4);
+      }
+    }
+    path(c,[...v,a],ink,1.35);
+  }
+}
+icosahedron(plate('icosahedron'));
+
+function sphere(c) {
+  const r=74, tilt=.28, rim=(y,start,end)=>range(101,i=>{
+    const a=start+(end-start)*i/100;
+    return [r*cos(a),y*cos(tilt)+r*sin(tilt)*sin(a)];
+  });
+  c.setLineDash([3,3]);
+  for(const y of [-r,r]) path(c,rim(y,0,PI),blue,1);
+  c.setLineDash([]);
+  mesh(c,(u,v)=>rotate([cos(u)*sin(PI*v),sin(u)*sin(PI*v),cos(PI*v)],PI/2-tilt),128,64,4,4,{size:2*r});
+  for(const y of [-r,r]) path(c,rim(y,PI,tau),blue,1.2);
+  for(const x of [-r,r]) path(c,[[x,-r*cos(tilt)],[x,r*cos(tilt)]],blue,1.2);
+}
+sphere(plate('sphere'));
+
+function torus(u,v) {
+  const r=2+.85*cos(tau*v);
+  return rotate([r*cos(u),r*sin(u),.85*sin(tau*v)],.96,.28);
+}
+mesh(plate('torus'),torus,192,72,4,3);
+function band(u,v) {
+  const w=(v-.5)*1.72,r=1.82+w*cos(u/2);
+  return rotate([r*cos(u),r*sin(u),w*sin(u/2)],.89,.35);
+}
+mesh(plate('mobius'),band,192,28,4,2,{edge:true});
+
+// A tube round the neck, the return through the wall and the turning lip.
+function bottle(u,v) {
+  const s=u/tau*10, a=tau*v;
+  let x,y,r,angle;
+  if(s<3){
+    const t=s/3;
+    x=-.88; y=2.65*t; r=.82-.54*t*t*(3-2*t); angle=0;
+  } else if(s<5) {
+    angle=(s-3)*PI/2; x=-.88*cos(angle); y=2.65+.88*sin(angle); r=.28;
+  } else if(s<8){
+    const t=(s-5)/3;
+    x=.88-1.76*t*t*(3-2*t); y=2.65*(1-t); r=.28; angle=PI+Math.atan(1.76*6*t*(1-t)/2.65);
+  } else {
+    const t=(s-8)*PI/2;
+    x=-.88; y=-.27*sin(t); r=.55-.27*cos(t); angle=PI;
+  }
+  return rotate([x+r*cos(a)*cos(angle),y-r*cos(a)*sin(angle),r*sin(a)],.24,-.28);
+}
+mesh(plate('bottle'),bottle,200,64,4,4);
+
+// Bryant–Kusner parametrization of Boy's surface on the unit disk.
+// https://en.wikipedia.org/wiki/Boy%27s_surface#Parametrization
+function boy(u,r) {
+  const w=n=>polar(r**n,n*u);
+  const [x,y]=add(sub(w(6),[1,0]),mul(w(3),sqrt(5)));
+  const den=x*x+y*y, real=([a,b])=>(a*x+b*y)/den, imag=([a,b])=>(b*x-a*y)/den;
+  const g=[-1.5*imag(sub(w(1),w(5))),-1.5*real(add(w(1),w(5))),imag(add([1,0],w(6)))-.5];
+  return rotate(mul(g,1/hypot(...g)**2),-.38,.42);
+}
+mesh(plate('boy'),boy,192,80,4,3,{weight:.7});
+
+const costa=plate('costa');
+const project=mesh(costa,torus,192,72,4,3);
+for(const [u,v] of [[1.04,.20],[2.72,.20],[4.84,.40]]) {
+  disk(costa,project(torus(u,v)),7.2,ink,2.4,'white');
+}
+
+// Reflect a regular p-gon in the geodesics of its sides. In the Poincaré
+// disk this is inversion in circles perpendicular to the unit circle.
+function tiling(c,p,q) {
+  const r=sqrt(cos(PI/p+PI/q)/cos(PI/p-PI/q));
+  const first=range(p,i=>polar(r,tau*i/p+PI/2+PI/p));
+  const queue=[first], seen=new Set();
+  const square=([x,y])=>x*x+y*y;
+  const scaled=pt=>mul(pt,92);
+  disk(c,[0,0],92,ink,1.2,pale);
+  for (let index=0;index<queue.length;index++){
+    const poly=queue[index];
+    const key=mul(poly.reduce(add),2000/p).map(Math.round).join();
+    if(seen.has(key)) continue;
+    seen.add(key);
+    const size=hypot(...sub(poly[0],poly[1]));
+    const outline=[];
+    for(const [i,a] of poly.entries()) {
+      const b=poly[(i+1)%p],det=2*(a[0]*b[1]-a[1]*b[0]);
+      const na=1+square(a),nb=1+square(b);
+      // Scale the centre by det so reflection also works for diameters (det = 0).
+      const h=[na*b[1]-nb*a[1],nb*a[0]-na*b[0]];
+      const reflect=pt=>{
+        const u=sub(mul(pt,det),h);
+        const power=2*(h[0]*pt[0]+h[1]*pt[1])-det*(1+square(pt));
+        return add(pt,mul(u,power/square(u)));
+      };
+      if(size>.036) queue.push(poly.map(reflect));
+      // A straight chord in the Klein disk maps to the circular arc in Poincaré's.
+      const start=mul(a,2/na),end=mul(b,2/nb);
+      const steps=Math.ceil(40*hypot(...sub(a,b)))+3;
+      for(let j=0;j<steps;j++){
+        const z=add(start,mul(sub(end,start),j/steps));
+        outline.push(scaled(mul(z,1/(1+sqrt(Math.max(0,1-square(z)))))));
+      }
+    }
+    const fill=index===0?'#3e70d8':size>.17?'#e4edff':size>.06?'#b6d0ff':'#89aff9';
+    path(c,[...outline,outline[0]],ink,Math.min(1.2,.46+size*2),fill);
+    if(index===0){
+      for(let i=0;i<p;i++){
+        const a=scaled(poly[i]),b=scaled(poly[(i+1)%p]);
+        path(c,[a,[0,0]],'#d9eaff',.72);
+        const m=avg(a,b),d=hypot(...m),x=(92**2+hypot(...a)**2)/(2*d);
+        path(c,[[0,0],mul(m,(x-sqrt(x*x-92**2))/d)],'#bfd7ff',.62);
+      }
+    }
+  }
+  disk(c,[0,0],92,ink,1.2);
+}
+tiling(plate('bring'),5,4);
+tiling(plate('quartic'),7,3);
+tiling(plate('bolza'),8,8);
+tiling(plate('macbeath'),3,7);
+
+function modular(c) {
+  c.beginPath(); c.rect(-117,-83,234,166); c.clip();
+  // Images of the standard fundamental region by integer matrices of determinant 1.
+  const strip=range(61,i=>[-.5, .5*sqrt(3)*Math.exp((60-i)/5)])
+    .concat(range(41,i=>polar(1,PI*(2-i/40)/3)),range(61,i=>[.5,.5*sqrt(3)*Math.exp(i/5)]));
+  for(let k=0;k<=5;k++) for(let d=-5;d<=5;d++) for(let a=-9;a<=9;a++){
+    if(k===0 && (a!==1||d!==1)) continue;
+    const bs=k?[(a*d-1)/k]:[-2,-1,0,1,2];
+    for(const b of bs){
+      if(!Number.isInteger(b)) continue;
+      const image=strip.map(([x,y])=>{
+        const n=(k*x+d)**2+(k*y)**2;
+        return [72*((a*x+b)*(k*x+d)+a*k*y*y)/n,72*y/n-82];
+      });
+      path(c,image,ink,k*k+d*d>5?.6:1.15,k===0&&b===0?'#7fa7f5':(k+d+a+b)%2===0?faint:pale);
+    }
+  }
+  path(c,[[-117,-82],[117,-82]],ink,1.25);
+  for(const pt of [[-36,36*sqrt(3)-82],[36,36*sqrt(3)-82],[0,-10]]) disk(c,pt,3.4,'white',1.4,ink);
+}
+modular(plate('modular'));
+</script>
+</body>
+</html>
