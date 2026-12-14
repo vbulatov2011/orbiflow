@@ -26,3 +26,13 @@ export function engineTuning({ printKind, jetEngineFor, next, fluidTuning }) {
   //>>>
   return tuned;
 }
+
+/** The engine lays its own first ink on a new piece (commitDomain): a field of the options it hands setDomain. */
+export function pieceBurst({ printKind }) {
+  const domainOpts = {
+  //<<< src/fluid-loop.js:499
+        burst: printKind === 'fluid',
+  //>>>
+  };
+  return domainOpts.burst;
+}

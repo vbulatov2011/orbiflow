@@ -23,7 +23,7 @@ import { request as defaultRequest, later as defaultLater, cancelLater as defaul
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 import { deviceView } from './device-profile.js';
-import { engineRetuning, engineTuning } from './plan-fluid-loop.js';
+import { engineRetuning, engineTuning, pieceBurst } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -491,7 +491,7 @@ export function createFluidLoop(deps) {
     return null;
   }
 
-  const tuningIn = { printKind: '', jetsTuning: null, fluidTuning: null };
+  const tuningIn = { printKind: '', jetsTuning: null, fluidTuning: null }, burstIn = { printKind: '' };
   function commitDomain(m, next, nextKey, nextTopo, preserve, remapM, prebuiltJets = null) {
     strokeRound.clear();                                        // (they were laid out in the piece that goes)
     fluidDomain = next;
@@ -502,10 +502,11 @@ export function createFluidLoop(deps) {
     if (!isWaves()) {
       tuningIn.printKind = printKind; tuningIn.jetsTuning = jetEngineFor(next); tuningIn.fluidTuning = fluidTuning();
       fluidGL.setTuning(engineTuning(devLoop, tuningIn));
+      burstIn.printKind = printKind;
       fluidGL.setDomain(next, {
         preserve,
         remapM,
-        burst: printKind === 'fluid',
+        burst: pieceBurst(devLoop, burstIn),
         chart: typeof deps.getChartKind === 'function' ? deps.getChartKind() : undefined,
       });
       if (!preserve) needsSeed = true;

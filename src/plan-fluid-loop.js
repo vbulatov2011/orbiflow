@@ -37,6 +37,12 @@ export function engineTuning(dev, s) {
       return printKind === 'jets' ? jetsTuning : fluidTuning;
 }
 
+/** Whether the engine lays its own first ink on a new piece (commitDomain: fluidGL.setDomain's `burst`). */
+export function pieceBurst(dev, s) {
+  const { printKind } = s;
+        return printKind === 'fluid';
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -54,5 +60,13 @@ export const LEVERS = Object.freeze({
     reads: ['printKind', 'jetsTuning', 'fluidTuning'],
     edges: { printKind: ['jets', 'fluid', 'waves'], jetsTuning: ['the Jets\' numbers'], fluidTuning: ['the Fluid\'s numbers'] },
     odd: 'the same choice as engineRetuning (392), written again here; and again, each in an arm the print has chosen already, at 437, 545, 1600 and 1606',
+  },
+  pieceBurst: {
+    from: 'src/fluid-loop.js:499',
+    dev: 'none',
+    when: 'view',
+    reads: ['printKind'],
+    edges: { printKind: ['fluid', 'jets', 'waves'] },
+    odd: '',
   },
 });
