@@ -98,7 +98,8 @@
 //        shutterTapCap: { from: 'src/fluid-gl.js:1934', dev: 'dev', when: 'frame',
 //          reads: ['rawTapCap', 'fastTouchShut'], edges: { rawTapCap: [0, 2, 4, 8], fastTouchShut: [false, true] }, odd: '' },
 //      from    the lines at BASE, as the cut names them
-//      dev     'dev' | 'devGl' | 'devNow': which of the engine's views it is handed; 'none': it reads nothing of one
+//      dev     'dev' | 'devGl' | 'devNow': which class the view it is handed is of (the engine's, its GL context's, a
+//              frame's or a step's: step 3 says, by file, where each view is made); 'none': it reads nothing of one
 //      when    'load' | 'view' | 'frame' | 'event': how often the engine asks
 //      reads   every name the function reads of s. A record and its fields are each listed: 'domain',
 //              'domain.kind'. The second view is 'devGl' and 'devGl.gpuClass'. An array is one name.
