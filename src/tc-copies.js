@@ -17,8 +17,7 @@ import { clockCopies } from './clocks.js';
 import { tcLocate } from './tc-kernel.js';
 
 const TAU = 2 * Math.PI;
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const mink = (a, b) => a[0] * b[0] + a[1] * b[1] - a[2] * b[2];
+const mink =(a, b) => a[0] * b[0] + a[1] * b[1] - a[2] * b[2];
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const onH = (q) => [q[0], q[1], Math.hypot(1, q[0], q[1])];

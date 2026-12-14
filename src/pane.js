@@ -6,8 +6,7 @@ import { GH } from './vendor/psu.js';
 import { makeDomain } from './vendor/sym/domains.js';
 import { analyse } from './vendor/sym/orbifold.js';
 
-const TAU = 2 * Math.PI;
-const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
+const FLIP_X =[-1, 0, 0, 0, 1, 0, 0, 0, 1];
 /** How far the look for copies of the standing hexagon goes, try after try; and how far any copy is taken (cosh of the distance). */
 const REACHES = [5.2, 6.6, 8, 9.4], Z_FAR = Math.cosh(13);
 /** A product g = a b is taken only if its own height is more than this part of the product of theirs (what is left of it after the cancelling is then sound to 1e-12). */

@@ -10,7 +10,6 @@ const COLORS = [
   '#0072B2', '#D55E00', '#009E73', '#882E72', '#E69F00', '#56B4E9', '#CC79A7', '#8C6D1F',
 ];
 const LETTERS = 'PQRSTUVW';
-const TAU = 2 * Math.PI;
 
 const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) { [a, b] = [b, a % b]; } return a || 1; };
 const frac = (n, d = 1) => {
