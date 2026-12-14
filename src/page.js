@@ -6,6 +6,7 @@ import './frame-clock.js'; // first: full-rate requestAnimationFrame inside spac
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
 import { loop, request, later, pictureDue } from './loop.js';
+import { requestFrame, cancelFrame } from './ahead.js';
 import { perf } from './perf.js';
 import { getFlags, onFlagsChange, defineFlag, flag } from './flags.js';
 import { getKnobs, onKnobsChange } from './knobs.js';
@@ -441,7 +442,7 @@ function paneBuild(moving = false, freshFlag = false) {
 }
 
 const fluidInitStats = fluid ? fluid.stats() : null;
-let pageLoop = null;
+let pageLoop = null, clocksView = null;
 const pageFidelity = createPageFidelity({
   rootEl,
   fpsBtn: $('fps-meter'),
@@ -449,12 +450,16 @@ const pageFidelity = createPageFidelity({
   fpsCanvas: $('fps-c'),
   c2El: $('c2'),
   c3El: $('c3'),
+  p2El,
+  zipcEl: $('zipc'),
+  unfcEl: $('unfc'),
   isDark,
   getModel: () => m,
   getPrint: () => print,
   getDisc: () => disc,
   getFluid: () => fluid,
   getChainGl: () => chainGl,
+  getClocksView: () => clocksView,
   getMotionPacer: () => motionPacer,
   getStage: () => stage,
   getPaneBridge: () => paneBridge,
@@ -1967,9 +1972,16 @@ function scrollBase() {
   }
   return scrollMemo.base;
 }
-const clocksView = createClocksView({
-  isShown: shown2, pictureDue,
+clocksView = createClocksView({
+  isShown: shown2, pictureDue, requestFrame, cancelFrame,
   paneAnimating: () => disc.moving() || !!glide || !!playCtrl.getPlay(),
+  onFrame: (t) => {
+    pageFidelity.recordFrame('pattern', t);
+    const gm = clocksView?.getGpuMetrics?.() || null;
+    if (gm) pageFidelity.meter.noteGpuMetrics(gm, t);
+    pageFidelity.getSkipLog()?.noteFrameRendered?.(gm, { pane: 'pattern', drawPerfT: performance.now() });
+  },
+  onIdle: () => pageFidelity.endStreak('pattern'),
   shutterFrames: () => motionPacer.getConfig().shutter, getTier: () => (governor ? governor.tier : 0),
   canvas: $('clocks'), getModel: () => m, getBase: scrollBase, getPlan: clocksPlan, getDisc: () => disc,
   rawToPiece: picToPieceRaw, foldedToPiece: scrollToPiece,
@@ -2126,13 +2138,13 @@ const coiCtrl = createIos120HzController({
   inCrossOriginFrame: framed, swUrl: './orbiflow-coi-sw.js',
   restoreKey: 'orbiflow_coi_restore_v1', metaKey: 'orbiflow_coi_meta_v1', autoRelockKey: 'orbiflow_ios_auto_relock_v1',
   scopeHint: 'orbiflow',
-  beforeNavigate: () => { flushSlide(false); address(); },
+  beforeNavigate: () => { flushSlide(false); address(); pageFidelity.getSkipLog()?.flush('pagehide'); },
   canAutoRelockNow: () => ({ tab: 'play', editingCustomInput: document.activeElement === $('custom-in') }),
   allowAutoRelock: () => !!(motionPacer && motionPacer.getConfig && motionPacer.getConfig().rate === 'native'),
 });
 loop.bindVisibility(document, {
-  onHide: () => { coiCtrl.onVisibilityChange(true); endStreak(); if (disc.resetGpuMonitor) disc.resetGpuMonitor(); if (fluid && fluid.resetGpuMonitor) fluid.resetGpuMonitor(); screenLink.pause(); },
-  onShow: () => { coiCtrl.onVisibilityChange(false); screenLink.resume(); if (disc.resetGpuMonitor) disc.resetGpuMonitor(); if (fluid && fluid.resetGpuMonitor) fluid.resetGpuMonitor(); governor.resetWindow(); dirty2 = true; dirty3 = true; request(); paintAfterProbe(); },
+  onHide: () => { coiCtrl.onVisibilityChange(true); endStreak(); if (disc.resetGpuMonitor) disc.resetGpuMonitor(); if (fluid && fluid.resetGpuMonitor) fluid.resetGpuMonitor(); if (stage && stage.resetGpuMonitor) stage.resetGpuMonitor(); screenLink.pause(); },
+  onShow: () => { coiCtrl.onVisibilityChange(false); screenLink.resume(); if (disc.resetGpuMonitor) disc.resetGpuMonitor(); if (fluid && fluid.resetGpuMonitor) fluid.resetGpuMonitor(); if (stage && stage.resetGpuMonitor) stage.resetGpuMonitor(); governor.resetWindow(); dirty2 = true; dirty3 = true; request(); paintAfterProbe(); },
 });
 
 pageFidelity.initScreenWatch();
@@ -2162,7 +2174,7 @@ pageFidelity.initTelemetry({
   loop,
   cardsEl: $('cards'),
   newBuildBtn: $('new-build'),
-  beforeLeave: () => { flushSlide(false); address(); },
+  beforeLeave: () => { flushSlide(false); address(); pageFidelity.getSkipLog()?.flush('pagehide'); },
   handAt: () => (activeAllPtrs.size > 0 ? performance.now() : lastInputAt),
   getCatalogOpenSnap: () => (catalogUI.famous && catalogUI.famous.isOpen() && typeof catalogUI.famous.summary === 'function' ? catalogUI.famous.summary() : null),
   getUiFlags: () => ({

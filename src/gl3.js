@@ -31,6 +31,7 @@ import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-route.js';
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
 import { GLSL_HEAD, compileProgramWithUniforms, createGlBuffer } from './gl-utils.js';
+import { createGpuFenceTracker } from './gpu-monitor.js';
 
 defineFlag('gl3.fastSliderMesh', true, {
   desc: 'Use coarse 3D surface tessellation while scrubbing sliders and snap back to full mesh at rest',
@@ -462,11 +463,37 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // no WebGL2 the page stopped there and never came up: found on Sat 5 Dec 2026. It keeps the colours and draws nothing)
   let meshDiag = { nonFiniteVerts: 0, zeroAreaTris: 0, maxCuffGap: 0, glErr: 0 };
   S.meshStats = () => ({ ...meshDiag });
+  S.getGpuMetrics = () => null;
+  S.resetGpuMonitor = () => {};
   S.setTheme = (t) => { Object.assign(S.theme, t); };
   // (nor had it cuffs to set: there a press of the scissors threw, before the pattern was drawn anew and the address
   //  written, and so did an address with the scissors on, as the page opened: found on Sat 12 Dec 2026)
   S.setCuff = () => {}; S.cuff = () => ({ at: 0, to: 0, ms: CUFF_MS });
   if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
+  const gpuFence = createGpuFenceTracker(gl);
+  let gpuFrameSeq = 0;
+  canvas.addEventListener('webglcontextlost', () => { gpuFence.onContextLost(); });
+  S.resetGpuMonitor = () => { gpuFence.reset(); };
+  S.getGpuMetrics = () => {
+    const fst = gpuFence.stats();
+    return {
+      source: 'gl3',
+      gpuGeneration: fst.generation,
+      gpuFrameSeq,
+      gpuMs: null, gpuMsP95: null, gpuMsMax: null,
+      gpuInFlight: fst.inFlight,
+      gpuQueueMs: +fst.queueMs.toFixed(2),
+      gpuQueueMsMax: +fst.queueMsMax.toFixed(2),
+      lifetimeGpuQueueMsMax: +fst.lifetimeQueueMsMax.toFixed(2),
+      gpuFenceSeq: fst.fenceSeq, gpuFencePollSeq: fst.pollSeq, gpuFenceGen: fst.generation,
+      fboPasses: smeared ? Math.max(1, lastK) : 0,
+      drawCalls: draws > 0 ? 1 : 0,
+      totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
+      shutTaps: lastTaps || 0,
+      renderW: canvas?.width || 0, renderH: canvas?.height || 0,
+      timerSupported: false,
+    };
+  };
   const compile = (vs, fs) => {
     const { prog, u } = compileProgramWithUniforms(gl, vs, fs, 'gl3');
     return { p: prog, u };
@@ -1646,6 +1673,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       K = !usePosePrev && blur.many ? Math.max(1, Math.min(guard.most, Math.ceil(far / step))) : 1;
       small = coarse = !usePosePrev && blur.small && (K >= 2 || !guard.fine || (coarse && far >= 0.6 * step));
     } else coarse = false;
+    gpuFence.poll();
     if (warming) {
       // (the first frame goes through every pass, with no way to go, and ends as the sharp frame it is: all is made ready before the first swipe)
       if (blur.small) expose(cam, blur.many ? 2 : 1, 12, true);
@@ -1657,6 +1685,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (perfHooks) perfHooks.startSpan(spanDraw);
       try { paint(cam); } finally { if (perfHooks) perfHooks.endSpan(spanDraw, gl3Finish); }
     }
+    gpuFence.push();
+    gpuFrameSeq += 1;
     smeared = !!start;
     if (smeared && pace) before = { K, small };
     probe = null; viewSet = false;

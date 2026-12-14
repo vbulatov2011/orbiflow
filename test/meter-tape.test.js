@@ -102,7 +102,7 @@ test('a scripted host\'s tape holds the four doors\' calls, the logger\'s questi
   // (and every episode the logger made, those its own timers flushed too: they cross no door of their own)
   const listed = tape.top.filter((e) => e.w === 'log.list');
   assert.equal(listed.length, 1);
-  assert.deepEqual(listed[0].r.map((ep) => ep.reason), ['visit', 'marker', 'idle', 'marker'], 'the visit\'s and the idle one, made by the logger\'s timers, beside the two asked for');
+  assert.deepEqual(listed[0].r.map((ep) => ep.reason), ['visit', 'marker', 'burst', 'marker'], 'the visit\'s and the burst one, made by the logger\'s timers, beside the two asked for');
   assert.deepEqual(listed[0].r.filter((ep) => ep.reason === 'marker').map((ep) => ep.episodeId), flushes.map((e) => e.r.episodeId));
   const all = [...T.entriesOf(tape.top)].map(([, e]) => e);
   assert.ok(all.some((e) => e.k === 'in' && e.f !== undefined && /setTimeout/.test(tape.foot.fnNames[e.f])), 'a timer of the logger fired, as an entry of its own');
@@ -147,7 +147,7 @@ const SPOILINGS = [
   { name: 'a late handover\'s share of a frame (src/vsync.js, LATE_SHARE 0.32 into 0.6)', file: 'vsync.js', was: 'const LATE_SHARE = 0.32;', is: 'const LATE_SHARE = 0.6;', told: /^the answer of sync\.\w+\(…\), at \w/ },
   { name: 'the ghosting\'s mild grade (src/fidelity.js, 0.15 into 0.25)', file: 'fidelity.js', was: "score >= 0.15 ? 'mild' : 'none'", is: "score >= 0.25 ? 'mild' : 'none'", told: /^the answer of fid\.\w+\(…\), at \w/ },
   { name: 'the episode\'s rounding to a tenth (src/skip-log-format.js, round1 to hundredths)', file: 'skip-log-format.js', was: 'export const round1 = (v) => (Number.isFinite(v) ? +v.toFixed(1) : 0);', is: 'export const round1 = (v) => (Number.isFinite(v) ? +v.toFixed(2) : 0);', told: /^the answer of log\.flush\(…\), at \w/ },
-  { name: 'the logger\'s idle timer, 8000 ms into 8001 (src/skip-log.js): told at the argument it hands setTimeout', file: 'skip-log.js', was: "(host === 'spacesheep' ? 5000 : 8000)", is: "(host === 'spacesheep' ? 5000 : 8001)", told: /^the arguments of setTimeout\(…\) asked, at \[1\]$/ },
+  { name: 'the logger\'s idle timer, 4000 ms into 4001 (src/skip-log.js): told at the argument it hands setTimeout', file: 'skip-log.js', was: "(host === 'spacesheep' ? 3500 : 4000)", is: "(host === 'spacesheep' ? 3500 : 4001)", told: /^the arguments of setTimeout\(…\) asked, at \[1\]$/ },
   { name: 'an episode\'s duration from the page\'s clock, not the wall clock (src/skip-log.js, durationMs)', file: 'skip-log.js', was: 'const durationMsNow = Math.max(0, Math.round(tNow - episodeStartMs));', is: 'const durationMsNow = Math.max(0, Math.round(perfNow() - episodeStartPerfMs));', told: /^the answer of log\.flush\(…\), at durationMs$/ },
   // (the sixth and seventh, the second look's must 2: an episode the logger's own timer flushes crosses no door but the
   // stored list, which keeps a few of its fields, so it is on the tape only through list(); and a count "since the

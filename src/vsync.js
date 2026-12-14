@@ -11,6 +11,8 @@ import { begunLate, createRhythm } from './rhythm.js';
 import { RESCUE_INPUT_TYPES } from './ahead.js';
 
 const BREAK_MS = 1000;
+const FREEZE_MAX_MS = 10000;
+const SHOWN_GAP_SCAN = 32;
 const MERGE_FRAMES = 4;
 const RECENT_MS = 1500;
 const GRACE_FRAMES = 3;
@@ -106,10 +108,11 @@ export function classifySyncCause(e) {
 }
 
 /** Monitor frames drawn on rAF: handover lateness, presentation timing, clock beat, screen helper, GPU overruns. */
-export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false, absSlowShare = 0, maxClockHz, targetHz: targetHz0 = 0, slowScreens = defaultSlowScreens(), onColdStartHitch = null, late } = {}) {
+export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false, absSlowShare = 0, maxClockHz, targetHz: targetHz0 = 0, slowScreens = defaultSlowScreens(), onColdStartHitch = null, onFreezeStall = null, onShownGap = null, isFrameClockActive = null, late } = {}) {
   const tRaf = new Float64Array(ring), tPres = new Float64Array(ring), work = new Float64Array(ring), beat = new Float64Array(ring), due = new Float64Array(ring);
   const handMs = new Float32Array(ring).fill(-1);
   const linked = new Uint8Array(ring), judged = new Uint8Array(ring), heavy = new Uint8Array(ring), pos = new Uint8Array(ring);
+  const onsetSeen = new Uint8Array(ring), begunLateSeen = new Uint8Array(ring);
   const usualBuf = new Float64Array(90), usualSort = new Float64Array(90), latBuf = new Float64Array(64), latSort = new Float64Array(64);
   const active = new Set();
   const capHz = maxClockHz > 0 ? maxClockHz : defaultMaxClockHz();
@@ -119,6 +122,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   let clockT = 0, clockPrev = 0, streakFrom = 0;
   let generation = 0, eventSeq = 0, lostRefreshes = 0;
   let n = 0, shown = 0, runs = 0, slow = 0, clockSkips = 0, lastSlowAt = -Infinity, worstWork = 0;
+  let onsetSkips = 0, onsetWorstMs = 0, webkitBegunLate = 0, freezeStalls = 0, freezeMaxMs = 0;
   let inTime = 0, gpuShown = 0, screenReset = -1;
   let causeCounts = emptyCauseCounts();
   let genHasHandover = false, genHandoverMaxMs = 0, genHasWork = false, genWorkMaxMs = 0;
@@ -231,12 +235,53 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (!windowCheckpoints.has(key)) {
       windowCheckpoints.set(key, {
         generation, startSerial: cpSerial, startEventId: cpEventSeq,
-        frames: 0, skips: 0, lostRefreshes: 0, causeCounts: emptyCauseCounts(), straddle: new Map(),
+        frames: 0, skips: 0, lostRefreshes: 0, slowFrames: 0, causeCounts: emptyCauseCounts(), straddle: new Map(),
         hasHandover: false, handoverMaxMs: 0, hasWork: false, workMaxMs: 0,
+        onsetSkips: 0, onsetWorstMs: 0, webkitBegunLate: 0, freezeStalls: 0, freezeMaxMs: 0,
       });
       if (windowCheckpoints.size > 24) windowCheckpoints.delete(windowCheckpoints.keys().next().value);
     }
     return windowCheckpoints.get(key);
+  }
+
+  function recordOnsetSkip(s, excessMs) {
+    if (!has(s)) return;
+    const i = s % ring, ms = Number.isFinite(excessMs) && excessMs > 0 ? excessMs : 0;
+    const isNew = !onsetSeen[i];
+    if (isNew) { onsetSeen[i] = 1; onsetSkips += 1; }
+    if (ms > onsetWorstMs) onsetWorstMs = ms;
+    for (const cp of windowCheckpoints.values()) {
+      if (cp.generation === generation && s >= cp.startSerial) {
+        if (isNew) cp.onsetSkips += 1;
+        if (ms > cp.onsetWorstMs) cp.onsetWorstMs = ms;
+      }
+    }
+  }
+
+  function recordWebkitBegunLate(s) {
+    if (!has(s)) return;
+    const i = s % ring;
+    if (begunLateSeen[i]) return;
+    begunLateSeen[i] = 1;
+    webkitBegunLate += 1;
+    for (const cp of windowCheckpoints.values()) {
+      if (cp.generation === generation && s >= cp.startSerial) cp.webkitBegunLate += 1;
+    }
+  }
+
+  function recordFreezeStall(at, dtMs, kind = 'freeze-stall') {
+    if (!(dtMs > BREAK_MS) || dtMs > FREEZE_MAX_MS) return;
+    freezeStalls += 1;
+    if (dtMs > freezeMaxMs) freezeMaxMs = dtMs;
+    for (const cp of windowCheckpoints.values()) {
+      if (cp.generation === generation) {
+        cp.freezeStalls += 1;
+        if (dtMs > cp.freezeMaxMs) cp.freezeMaxMs = dtMs;
+      }
+    }
+    if (typeof onFreezeStall === 'function') {
+      try { onFreezeStall({ at, frame: serial, dt: dtMs, kind, stream: lastStream }); } catch { /* ignore */ }
+    }
   }
 
   function reconcileEventAccounting(e) {
@@ -398,9 +443,9 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
    * others say only that one was late, or that there was too much to do (the GPU's work, the script's), and are taken at
    * their word unless it has been timed.
    */
-  function lose(kind, s, ms, info = null, timed = true) {
+  function lose(kind, s, ms, info = null, timed = true, force = false) {
     if (!(ms > 0) || !has(s) || !linked[s % ring] || pos[s % ring] <= GRACE_FRAMES || s - stretchFrom <= GRACE_FRAMES) return false;
-    if ((kind === 'late' || kind === 'work') && trusted()) { if (timed) wait[s % ring] += ms; return false; }      // (the browser's own times are the count)
+    if (!force && (kind === 'late' || kind === 'work') && trusted()) { if (timed) wait[s % ring] += ms; return false; }      // (the browser's own times are the count)
     const was = acc.places(), begun = timed ? acc.take(s, ms) : acc.told(s, ms, kind === 'gpu' || kind === 'late' || kind === 'work'), more = acc.places() - was;
     if (!(more > 0)) return false;
     let e = find(events, s);
@@ -427,11 +472,24 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   }
 
   /** What the page lost while the browser's times were the count, for the pictures whose times never came. */
-  function bookWaiting() {
-    for (let s = Math.max(waited, lastShown, serial - ring) + 1; s <= serial; s++) {
+  function bookWaiting(fromSerial = null, toSerial = null) {
+    const hasRange = Number.isInteger(fromSerial) && Number.isInteger(toSerial);
+    const lo = hasRange
+      ? Math.max(fromSerial, waited + 1, serial - ring + 1)
+      : Math.max(waited, lastShown, serial - ring) + 1;
+    const hi = hasRange ? Math.min(toSerial, serial) : serial;
+    for (let s = lo; s <= hi; s++) {
       const i = s % ring, ms = wait[i];
-      wait[i] = 0; waited = s;
-      if (ms > 0) lose('late', s, ms, handMs[i] > LATE_SHARE * acc.place() ? { handedMs: handMs[i] } : { clockMs: tRaf[i] - tRaf[(s - 1 + ring) % ring], beatMs: Math.max(floorMs, beat[i]), fromClock: true });
+      wait[i] = 0;
+      if (s > waited) waited = s;
+      if (ms > 0) {
+        if (heavy[i]) {
+          const beatBudget = Math.max(floorMs, beat[i] * div);
+          lose('work', s, ms, { workMs: work[i], budgetMs: beatBudget, why: `frame work took ${work[i].toFixed(1)} ms (budget ${beatBudget.toFixed(1)} ms)` }, false, true);
+        } else {
+          lose('late', s, ms, handMs[i] > LATE_SHARE * acc.place() ? { handedMs: handMs[i] } : { clockMs: tRaf[i] - tRaf[(s - 1 + ring) % ring], beatMs: Math.max(floorMs, beat[i]), fromClock: true }, true, true);
+        }
+      }
     }
   }
 
@@ -481,12 +539,47 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       if (!linked[a % ring]) return;
       want += due[a % ring];
     }
-    if (a < b - 3 || !has(a) || !(tPres[a % ring] > 0)) return;
+    let shownGap = false;
+    if (a < b - 3) {
+      // Four or more linked frames went without an Element Timing report: scan farther back in the same streak
+      // so Pixel/Android Chrome cannot silently drop multi-frame freezes or Element Timing stalls.
+      shownGap = true;
+      for (; a >= b - SHOWN_GAP_SCAN && has(a) && !(tPres[a % ring] > 0); a--) {
+        if (!linked[a % ring]) break;
+        want += due[a % ring];
+      }
+      if (!has(a) || !(tPres[a % ring] > 0)) {
+        if (pos[ib] > GRACE_FRAMES) {
+          if (typeof onShownGap === 'function') {
+            try { onShownGap({ at: tRaf[ib], frame: b, missedFrames: Math.max(4, b - a), dP: null, over: null }); } catch { /* ignore */ }
+          }
+          if (trust) bookWaiting(a + 1, b - 1);
+        }
+        return;
+      }
+    } else if (!has(a) || !(tPres[a % ring] > 0)) {
+      return;
+    }
     judged[ib] = 1;
     shown++;
-    if (pos[ib] <= GRACE_FRAMES) return;
     const dP = tPres[ib] - tPres[a % ring], over = dP - want;
-    if (dP > BREAK_MS) return;
+    if (shownGap && pos[ib] > GRACE_FRAMES && typeof onShownGap === 'function') {
+      try { onShownGap({ at: tRaf[ib], frame: b, missedFrames: Math.max(4, b - a - 1), dP, over }); } catch { /* ignore */ }
+    }
+    if (pos[ib] <= GRACE_FRAMES) {
+      if (dP <= BREAK_MS) {
+        if (dP <= 1 && !(floorMs > 0 && (tRaf[ib] - tRaf[a % ring]) < 0.75 * floorMs)) recordOnsetSkip(a, want);
+        else if (over > SHOWN_LATE_MS + coarsePresMs) recordOnsetSkip(b, over);
+      } else if (!unasked && dP <= FREEZE_MAX_MS) {
+        recordFreezeStall(tRaf[ib], dP, 'shown-freeze');
+      }
+      return;
+    }
+    if (dP > BREAK_MS) {
+      if (!unasked && dP <= FREEZE_MAX_MS) recordFreezeStall(tRaf[ib], dP, 'shown-freeze');
+      if (shownGap && trust) bookWaiting(a + 1, b - 1);
+      return;
+    }
     if (trust && b - stretchFrom > GRACE_FRAMES) acc.stand(dP <= 1 ? 0 : Math.max(0, acc.place() + over));
     if (dP <= 1) {
       if (floorMs > 0 && (tRaf[ib] - tRaf[a % ring]) < 0.75 * floorMs) return;
@@ -497,6 +590,9 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       const info = { shownMs: over, handMs: handMs[ib] };
       slip('held', b, Math.max(1, Math.round(over / Math.max(beat[ib], floorMs))), info);
       if (trust) lose('held', b, Math.max(1, Math.round(over / acc.step())) * acc.step() - acc.lostAt(b), info);
+    } else if (shownGap && trust) {
+      // Multi-frame presentation gap with pending page-side losses in between: settle waiting losses.
+      bookWaiting(a + 1, b - 1);
     }
   }
 
@@ -513,12 +609,14 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     const effBeat = Math.max(floorMs, d * T);
     const seen = Math.max(lastT, clockT < t ? clockT : clockPrev), still = seen - lastT;
     const dt = t - lastT, follows = inStreak && lastT > 0 && dt > 0 && dt <= BREAK_MS && still <= IDLE_KEEP * effBeat;
+    const freezeGap = (!follows && !unasked && inStreak && lastT > 0 && dt > BREAK_MS && dt <= FREEZE_MAX_MS && (t - seen) > BREAK_MS) ? (t - seen) : 0;
     const before = serial >= 0 ? pos[serial % ring] : 0;
     serial++;
     const i = serial % ring;
     pos[i] = follows ? Math.min(255, before + 1) : 0;
     if (!follows) streakFrom = serial;
     tRaf[i] = t; tPres[i] = 0; work[i] = 0; beat[i] = T; linked[i] = follows ? 1 : 0; judged[i] = 0; heavy[i] = 0; handMs[i] = -1;
+    onsetSeen[i] = 0; begunLateSeen[i] = 0;
     due[i] = follows ? still + Math.max(floorMs, Math.min(d * T, t - seen)) : 0;
     notes.delete(serial - ring);
     hz = displayHz > 0 ? displayHz : 60; div = d;
@@ -527,6 +625,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     const fresh = !follows || unasked, lostMs = fresh ? 0 : acc.frame(serial, refreshOf(t));
     unasked = false;
     if (fresh) { acc.start(serial, refreshOf(t)); stretchFrom = serial; }
+    if (freezeGap > 0) recordFreezeStall(t, freezeGap, 'freeze-stall');
     if (follows) {
       n++;
       for (const cp of windowCheckpoints.values()) {
@@ -539,8 +638,9 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
         if (clockGap >= clockLimit) slip('late', serial, Math.max(1, Math.round(clockGap / Math.max(T, floorMs)) - (floorMs > d * T ? 1 : d)), info);
         lose('late', serial, lostMs, info);
         if (!trust && pos[i] > GRACE_FRAMES + 1 && serial - stretchFrom > GRACE_FRAMES + 1) acc.stand(acc.stoodMs(serial - 1));
-      } else if (clockGap >= 45) {
-        recordColdStartHitch({ at: t, frame: serial, pos: pos[i], kind: 'clock', clockMs: clockGap });
+      } else {
+        if (clockGap >= clockLimit) recordOnsetSkip(serial, clockGap - effBeat);
+        if (clockGap >= 45) recordColdStartHitch({ at: t, frame: serial, pos: pos[i], kind: 'clock', clockMs: clockGap });
       }
     }
     inStreak = true;
@@ -729,8 +829,14 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (!(t > tRaf[i])) return false;
     // (the picture goes over in the first beat after it was drawn; a later one has nothing of it to hand over. More than a
     // second late is no lateness but a break, as it is for the clock: a computer that slept, a page that was stopped)
-    const first = handMs[i] < 0 || t === handT, ms = first && t - tRaf[i] <= BREAK_MS && lateMs <= BREAK_MS ? acc.handed(serial, refreshOf(t), lateMs) : 0;
+    const refT = refreshOf(t);
+    const first = handMs[i] < 0 || t === handT, ms = first && t - tRaf[i] <= BREAK_MS && lateMs <= BREAK_MS ? acc.handed(serial, refT, lateMs) : 0;
     if (first) handT = t;
+    const limit = LATE_SHARE * effDrawBeat + coarseTimerMs;
+    if (byBeginning && first && pos[i] > GRACE_FRAMES && t - tRaf[i] <= BREAK_MS && lateMs <= BREAK_MS) {
+      const begunLateMs = t - refT;
+      if (begunLateMs > 0.25 && (begunLateMs + lateMs) > limit) recordWebkitBegunLate(serial);
+    }
     const told = () => lose('late', serial, ms, { handedMs: lateMs });
     if (t - tRaf[i] > 1.6 * effDrawBeat) return told();
     if ((div > 1 || floorMs > T) && handMs[i] >= 0 && lateMs <= 0.5 * effDrawBeat) return told();
@@ -745,8 +851,8 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     handMs[i] = lateMs;
     lastHanded = serial;
     recordCoarseSample(isIntMs(t) && isIntMs(lateMs));
-    const limit = LATE_SHARE * effDrawBeat + coarseTimerMs;
     if (pos[i] <= GRACE_FRAMES) {
+      if (lateMs > limit) recordOnsetSkip(serial, lateMs);
       if (lateMs >= 25) recordColdStartHitch({ at: t, frame: serial, pos: pos[i], kind: 'handed', handedMs: lateMs });
       return false;
     }
@@ -764,19 +870,34 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     return lose('gpu', serial, acc.over(val), info, false);
   }
 
+  function annotateTrustedGpu(info) {
+    const eExisting = find(events, serial);
+    if (eExisting) { absorbInfo(eExisting, info); describe(eExisting); return; }
+    const bExisting = find(beside, serial);
+    if (bExisting) { absorbInfo(bExisting, info); describe(bExisting); }
+  }
+
   function noteGpuOverrun(t, gpuMs, budgetMs = 1000 / 60) {
-    if (trusted() || !(gpuMs > 0) || !(budgetMs > 0) || serial < 0 || !inStreak) return false;
+    if (!(gpuMs > 0) || !(budgetMs > 0) || serial < 0 || !inStreak) return false;
     budgetMs = Math.max(floorMs, budgetMs);
     if (pos[serial % ring] <= GRACE_FRAMES || gpuMs <= budgetMs * 1.05) { gpuOverrunStreak = 0; return false; }
+    if (trusted()) {
+      annotateTrustedGpu({ gpuMs, why: `GPU took ${gpuMs.toFixed(1)} ms (budget ${budgetMs.toFixed(1)} ms)` });
+      return false;
+    }
     gpuOverrunStreak += 1;
     if (gpuMs <= budgetMs * 1.35 && gpuOverrunStreak < 2) return false;
     return commitGpuSkip(gpuMs, budgetMs, { gpuMs, why: `GPU took ${gpuMs.toFixed(1)} ms (budget ${budgetMs.toFixed(1)} ms)` });
   }
 
   function noteGpuQueue(t, inFlight, oldestAgeMs, budgetMs = 1000 / 60) {
-    if (trusted() || !(inFlight >= 0) || !(oldestAgeMs >= 0) || !(budgetMs > 0) || serial < 0 || !inStreak) return false;
+    if (!(inFlight >= 0) || !(oldestAgeMs >= 0) || !(budgetMs > 0) || serial < 0 || !inStreak) return false;
     budgetMs = Math.max(floorMs, budgetMs);
     if (pos[serial % ring] <= GRACE_FRAMES || inFlight < 1 || oldestAgeMs <= budgetMs * 1.15) { gpuQueueStreak = 0; return false; }
+    if (trusted()) {
+      annotateTrustedGpu({ gpuQueueMs: oldestAgeMs, why: `GPU queue backed up (${inFlight} frame${inFlight === 1 ? '' : 's'}, ${oldestAgeMs.toFixed(0)} ms)` });
+      return false;
+    }
     gpuQueueStreak += 1;
     const singleSevere = oldestAgeMs >= budgetMs * 1.35 || (inFlight >= 2 && oldestAgeMs >= budgetMs * 1.25);
     if (!singleSevere && gpuQueueStreak < 2) return false;
@@ -884,7 +1005,26 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   function ended(s, tEnd, note = null) {
     if (!has(s)) return false;
     const i = s % ring, w = tEnd - tRaf[i];
-    if (!(w >= 0) || w > BREAK_MS) return false;
+    if (!(w >= 0)) return false;
+    if (w > BREAK_MS) {
+      if (unasked || w > FREEZE_MAX_MS) return false;
+      work[i] = w; heavy[i] = 1;
+      if (w > worstWork) worstWork = w;
+      if (!genHasWork || w > genWorkMaxMs) { genHasWork = true; genWorkMaxMs = w; }
+      slow++; lastSlowAt = tRaf[i];
+      for (const cp of windowCheckpoints.values()) {
+        if (cp.generation === generation && s > cp.startSerial) {
+          if (!cp.hasWork || w > cp.workMaxMs) { cp.hasWork = true; cp.workMaxMs = w; }
+          cp.slowFrames += 1;
+        }
+      }
+      const what = note ? String(note() || '') : '';
+      if (what) notes.set(s, what);
+      slowFrames.push({ at: tRaf[i], frame: s, ms: w, usualMs: usual, what });
+      if (slowFrames.length > log) slowFrames.shift();
+      recordFreezeStall(tRaf[i], w, 'work-freeze');
+      return true;
+    }
     work[i] = w;
     if (w > worstWork) worstWork = w;
     if (!genHasWork || w > genWorkMaxMs) { genHasWork = true; genWorkMaxMs = w; }
@@ -895,6 +1035,9 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     }
     let isSlow = false;
     const beatBudget = Math.max(floorMs, beat[i] * div);
+    if (pos[i] <= GRACE_FRAMES && w > Math.max(beatBudget * 1.05, beatBudget + coarseTimerMs)) {
+      recordOnsetSkip(s, w - beatBudget);
+    }
     if ((pos[i] <= GRACE_FRAMES || usualN < 20) && w >= 35) {
       recordColdStartHitch({ at: tRaf[i], frame: s, pos: pos[i], kind: 'work', workMs: w, cause: note ? String(note() || '') : '' });
     }
@@ -902,22 +1045,37 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     const crawl = absSlowShare > 0 && pos[i] > GRACE_FRAMES && w > absSlowShare * beatBudget;
     if (spike || crawl) {
       isSlow = true; heavy[i] = 1; slow++; lastSlowAt = tRaf[i];
+      for (const cp of windowCheckpoints.values()) {
+        if (cp.generation === generation && s > cp.startSerial) cp.slowFrames += 1;
+      }
       const what = note ? String(note() || '') : '';
       if (what) notes.set(s, what);
       slowFrames.push({ at: tRaf[i], frame: s, ms: w, usualMs: usual, what });
       if (slowFrames.length > log) slowFrames.shift();
       for (const e of events) if (!e.note && s >= e.first - 2 && s <= e.last) { e.note = what || `a frame of ${w.toFixed(1)} ms`; describe(e); }
     }
-    if (!trusted() && pos[i] > GRACE_FRAMES && w > Math.max(beatBudget * 1.05, beatBudget + coarseTimerMs)) {
+    if (pos[i] > GRACE_FRAMES && w > Math.max(beatBudget * 1.05, beatBudget + coarseTimerMs)) {
       heavy[i] = 1;
       const what = notes.get(s) || (note ? String(note() || '') : '');
       if (what && !notes.has(s)) notes.set(s, what);
       const info = { workMs: w, budgetMs: beatBudget, why: `frame work took ${w.toFixed(1)} ms (budget ${beatBudget.toFixed(1)} ms)` };
-      slip('work', s, Math.max(1, Math.floor(w / beatBudget)), info);
-      // (the next frame says whether this picture came late, by its handover or by when it began: a drawing of 20 ms goes over
-      // 4 ms after its refresh, and is in time. The work is asked where no handover is told, and in WebKit at 120 Hz: a frame
-      // that waited there for the drawing begins when it is done and says so of itself, and not of the picture it takes over)
-      if (serial - lastHanded > 90 || (byBeginning && div > 1)) lose('work', s, acc.over(w), info, false);
+      if (!trusted()) {
+        slip('work', s, Math.max(1, Math.floor(w / beatBudget)), info);
+        // (the next frame says whether this picture came late, by its handover or by when it began: a drawing of 20 ms goes over
+        // 4 ms after its refresh, and is in time. The work is asked where no handover is told, and in WebKit at 120 Hz or under
+        // frame-clock relay: a frame that waited there for the drawing begins when it is done and says so of itself, and not of
+        // the picture it takes over)
+        const frameClockRelay = typeof isFrameClockActive === 'function'
+          ? !!isFrameClockActive()
+          : (typeof window !== 'undefined' && window?.__ssFrameClock?.mode === 'relay' && !!window.__ssFrameClock?.running);
+        if (serial - lastHanded > 90 || (byBeginning && (div > 1 || frameClockRelay))) lose('work', s, acc.over(w), info, false);
+      } else {
+        // When Element Timing is trusted, keep the work witness in `beside` and queue fallback loss in `wait[]` so
+        // if Element Timing stops arriving or skips 4+ frames (shown-gap), severe frame work overruns are still counted.
+        slip('work', s, Math.max(1, Math.floor(w / beatBudget)), info);
+        const overMs = acc.over(w);
+        if (overMs > wait[i]) wait[i] = overMs;
+      }
     }
     usualBuf[usualHead] = w; usualHead = (usualHead + 1) % usualBuf.length; if (usualN < usualBuf.length) usualN++;
     usualSort.set(usualBuf);
@@ -928,7 +1086,9 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   function reset() {
     generation += 1; eventSeq = 0; lostRefreshes = 0;
     n = 0; shown = 0; runs = 0; slow = 0; clockSkips = 0; lastSlowAt = -Infinity; worstWork = 0;
+    onsetSkips = 0; onsetWorstMs = 0; webkitBegunLate = 0; freezeStalls = 0; freezeMaxMs = 0;
     events = []; beside = []; besideN = 0; slowFrames = []; notes.clear(); heavy.fill(0);
+    onsetSeen.fill(0); begunLateSeen.fill(0);
     coldStartHitches = 0; coldStartEvents = [];
     inTime = 0; gpuShown = 0; screenReset = serial;
     causeCounts = emptyCauseCounts();
@@ -1032,6 +1192,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       pageLate: trust ? { frames: besideN, events: beside.map(told) } : null,
       browser: coming ? { frames: shown, counted: trust, reports: trust ? 0 : besideN, latencyMs, events: trust ? [] : beside.map(told) } : null,
       usualMs: usual, worstMs: worstWork, latencyMs,
+      onsetSkips, onsetWorstMs, webkitBegunLate, freezeStalls, freezeMaxMs,
       events: entries().map(told), slowFrames: slowFrames.map((f) => ({ ...f })),
     };
   }
@@ -1050,9 +1211,10 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (effectiveSerial === Infinity) {
       if (!peek) registerWindowCheckpoint(serial, eventSeq);
       return {
-        generation, serial, eventSeq, frames: 0, skips: 0, lostRefreshes: 0,
+        generation, serial, eventSeq, frames: 0, skips: 0, lostRefreshes: 0, slowFrames: 0,
         causeCounts: emptyCauseCounts(), causes: {},
         handoverMaxMs: null, workMaxMs: null, hasHandover: false, hasWork: false,
+        onsetSkips: 0, onsetWorstMs: 0, webkitBegunLate: 0, freezeStalls: 0, freezeMaxMs: 0,
         lostDetail: false, resetDetected: genReset,
       };
     }
@@ -1061,11 +1223,12 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       if (!peek) registerWindowCheckpoint(serial, eventSeq);
       const hasFrames = n > 0 || serial >= 0;
       return {
-        generation, serial, eventSeq, frames: n, skips: acc.skips(), lostRefreshes,
+        generation, serial, eventSeq, frames: n, skips: acc.skips(), lostRefreshes, slowFrames: slow,
         causeCounts: { ...causeCounts }, causes: compactCauses(causeCounts),
         handoverMaxMs: genHasHandover ? genHandoverMaxMs : (hasFrames ? 0 : null),
         workMaxMs: genHasWork ? genWorkMaxMs : (hasFrames ? 0 : null),
         hasHandover: genHasHandover, hasWork: genHasWork,
+        onsetSkips, onsetWorstMs, webkitBegunLate, freezeStalls, freezeMaxMs,
         lostDetail: (serial + 1) > ring || eventSeq > log,
         resetDetected: genReset,
       };
@@ -1083,11 +1246,13 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (cp) {
       const out = {
         generation, serial, eventSeq,
-        frames: cp.frames, skips: cp.skips, lostRefreshes: cp.lostRefreshes,
+        frames: cp.frames, skips: cp.skips, lostRefreshes: cp.lostRefreshes, slowFrames: cp.slowFrames,
         causeCounts: { ...cp.causeCounts }, causes: compactCauses(cp.causeCounts),
         handoverMaxMs: cp.hasHandover ? cp.handoverMaxMs : null,
         workMaxMs: cp.hasWork ? cp.workMaxMs : null,
         hasHandover: cp.hasHandover, hasWork: cp.hasWork,
+        onsetSkips: cp.onsetSkips, onsetWorstMs: cp.onsetWorstMs, webkitBegunLate: cp.webkitBegunLate,
+        freezeStalls: cp.freezeStalls, freezeMaxMs: cp.freezeMaxMs,
         lostDetail: (serial - cp.startSerial) > ring || (eventSeq - cp.startEventId) > log,
         resetDetected: genReset,
       };
@@ -1095,7 +1260,8 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       return out;
     }
 
-    let handoverMaxMs = 0, workMaxMs = 0, frames = 0, hasHandover = false, hasWork = false;
+    let handoverMaxMs = 0, workMaxMs = 0, frames = 0, hasHandover = false, hasWork = false, localSlow = 0;
+    let localOnset = 0, localBegunLate = 0;
     const start = Math.max(0, serial - ring + 1, effectiveSerial + 1);
     for (let s = start; s <= serial; s++) {
       if (!has(s)) continue;
@@ -1103,6 +1269,9 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       const i = s % ring;
       if (handMs[i] >= 0) { hasHandover = true; if (handMs[i] > handoverMaxMs) handoverMaxMs = handMs[i]; }
       if (work[i] > 0) { hasWork = true; if (work[i] > workMaxMs) workMaxMs = work[i]; }
+      if (heavy[i]) localSlow += 1;
+      if (onsetSeen[i]) localOnset += 1;
+      if (begunLateSeen[i]) localBegunLate += 1;
     }
     const localCauses = emptyCauseCounts();
     let localSkips = 0, localLostRef = 0;
@@ -1119,11 +1288,13 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     }
     if (!peek) registerWindowCheckpoint(serial, eventSeq);
     return {
-      generation, serial, eventSeq, frames, skips: localSkips, lostRefreshes: localLostRef,
+      generation, serial, eventSeq, frames, skips: localSkips, lostRefreshes: localLostRef, slowFrames: localSlow,
       causeCounts: localCauses, causes: compactCauses(localCauses),
       handoverMaxMs: hasHandover ? handoverMaxMs : null,
       workMaxMs: hasWork ? workMaxMs : null,
       hasHandover, hasWork,
+      onsetSkips: localOnset, onsetWorstMs: localOnset > 0 ? onsetWorstMs : 0, webkitBegunLate: localBegunLate,
+      freezeStalls: 0, freezeMaxMs: 0,
       lostDetail: (serial - effectiveSerial) > ring,
       resetDetected: genReset,
     };

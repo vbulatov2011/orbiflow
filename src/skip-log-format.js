@@ -1,8 +1,11 @@
 // skip-log-format.js — Pure storage, URL/host, UA/GPU, cause, swipe, and episode formatting helpers.
 
+import { inferDeviceModelHint } from './device-profile.js';
+
 export const DEFAULT_TELEMETRY_ENDPOINT = 'https://fn-telemetry.mathornament.workers.dev/api/ingest';
 export const DEFAULT_DASHBOARD_URL = 'https://fn-telemetry.mathornament.workers.dev/';
 export const SKIP_LOG_STORAGE_KEY = 'orbiflow.skipLog.v1';
+export const SKIP_LOG_OUTBOX_KEY = 'orbiflow.skipLog.outbox.v1';
 export const SKIP_LOG_ENDPOINT_KEY = 'orbiflow.skipLog.endpoint';
 export const SKIP_LOG_DISABLED_KEY = 'orbiflow.skipLog.disabled';
 export const SKIP_LOG_DEVICE_ID_KEY = 'fn.skipLog.deviceId';
@@ -232,7 +235,7 @@ export function normalizeCause(ev, _by = '') {
   return 'unknown';
 }
 
-const makeEmptyBreakdown = () => ({ cpuJs: 0, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 0, inputCadence: 0, displayExternal: 0 });
+const makeEmptyBreakdown = () => ({ cpuJs: 0, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 0, inputCadence: 0, displayExternal: 0, unknown: 0 });
 
 /** Summarize an array of skip reports grouped by `(sig, print, chart, deviceClass)` sorted by total skips desc. */
 export function summarizeSkipReports(reports) {
@@ -306,9 +309,11 @@ export function collectDeviceInfo(deps = {}, uaHints = null) {
   if (typeof deps.getDeviceClass === 'function') try { deviceClass = deps.getDeviceClass() || deviceClass; } catch {}
   if (typeof deps.getGpuRenderer === 'function') try { gpu = deps.getGpuRenderer() || ''; } catch { gpu = ''; }
   const gpuStr = String(gpu).slice(0, 120), gpuShort = shortGpuLabel(gpuStr);
+  const scrMax = scr ? Math.max(scr.width || 0, scr.height || 0) : 0;
+  const model = inferDeviceModelHint({ model: parsed.model, os: parsed.os, ua, gpuStr, w, h, scrMax });
   return {
-    deviceClass, gpuClass: deviceClass, formFactor, os: parsed.os, browser: parsed.browser, model: parsed.model,
-    autoName: [parsed.model || parsed.os, parsed.browser, gpuShort].filter(Boolean).join(' · ').slice(0, 96),
+    deviceClass, gpuClass: deviceClass, formFactor, os: parsed.os, browser: parsed.browser, model,
+    autoName: [model || parsed.os, parsed.browser, gpuShort].filter(Boolean).join(' · ').slice(0, 96),
     ua: ua.slice(0, 220), dpr, vp: `${w}x${h}`, touch, gpu: gpuStr, gpuRenderer: gpuStr, gpuLabel: gpuShort,
   };
 }
@@ -577,7 +582,7 @@ const COUNTS_NONE = Object.freeze({ lost: 0, runs: 0, ms: 0, by: Object.freeze([
  * `note` is the same in one line, where a picture stood otherwise than its time: a collector that knows none of these
  * fields keeps its notes.
  */
-export function formatSkipAccount(st, before = null) {
+export function formatSkipAccount(st, before = null, deltaFrames = null) {
   const by = Array.isArray(st?.stood?.by) ? st.stood.by.slice(0, 5).map((k) => Math.max(0, Math.round(Number(k) || 0))) : null;
   if (!by) return { fields: {}, note: '', counts: before };
   const counts = { lost: Number(st.lostPictures) || 0, runs: Number(st.skipRuns) || 0, ms: Number(st.stood.ms) || 0, by };
@@ -589,7 +594,7 @@ export function formatSkipAccount(st, before = null) {
   return {
     fields: {
       skipRule: Math.round(Number(st.skipRule) || 2), skipRuns: runs, lostPictures: lost,
-      fpsMotion: ms > 0 ? round1((1000 * came) / ms) : 0, stood: { hz, by: stood, ms },
+      fpsMotion: (deltaFrames === 0 || ms <= 0) ? null : round1((1000 * came) / ms), stood: { hz, by: stood, ms },
     },
     note: lost > 0 || runs > 0 ? `stood (steps of ${hz} a second) ${table || 'none'}; lost ${round1(lost)}; runs ${runs}`.slice(0, 96) : '',
     counts,
@@ -651,13 +656,17 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
       || !!kindsArr?.some((k) => k === 'held' || k === 'late');
     const isCadence = causeKey === 'drag-cadence' || causeKey.endsWith('-cadence') || (!isScreen && !isGpu && !isWork && !isHeldOrLate && !!kindsArr?.includes('cadence'));
 
-    if (isScreen) skipBreakdown.displayExternal += weight;
-    else if (isCadence) skipBreakdown.inputCadence += weight;
-    else if (compiled === true || isCompileJump) skipBreakdown.shaderCompile += weight;
-    else if (resChanged === true || fboAlloc === true || isFboJump) skipBreakdown.fboAlloc += weight;
-    else if (isGpu) skipBreakdown.gpuBackpressure += weight;
-    else if (isWork || (Number.isFinite(jsMs) && jsMs >= 8) || slowMatch) skipBreakdown.cpuJs += weight;
-    else if (Number.isFinite(jsMs) && jsMs < 4 && isHeldOrLate) skipBreakdown.gpuBackpressure += weight;
+    const hasMeasuredGpu = (Number.isFinite(gpuMs) && gpuMs > 0) || (Number.isFinite(Number(ev.gpuQueueMs)) && Number(ev.gpuQueueMs) > 0);
+    if (weight > 0) {
+      if (isScreen) skipBreakdown.displayExternal += weight;
+      else if (isCadence) skipBreakdown.inputCadence += weight;
+      else if (compiled === true || isCompileJump) skipBreakdown.shaderCompile += weight;
+      else if (resChanged === true || fboAlloc === true || isFboJump) skipBreakdown.fboAlloc += weight;
+      else if (isGpu) skipBreakdown.gpuBackpressure += weight;
+      else if (isWork || (Number.isFinite(jsMs) && jsMs >= 8) || slowMatch) skipBreakdown.cpuJs += weight;
+      else if (Number.isFinite(jsMs) && jsMs < 4 && isHeldOrLate && hasMeasuredGpu) skipBreakdown.gpuBackpressure += weight;
+      else skipBreakdown.unknown += weight;
+    }
 
     if (weight > 0 && skipEvents.length < MAX_SKIP_EVENTS) {
       const formatted = {
@@ -769,11 +778,17 @@ export function formatFidelityAndDiagnostics({
   uiState, prevView, zoomRange, playSummary, lastPaint, addSlowNote, skipBreakdown: rawSkipBreakdown,
   gpuMetrics: rawGpuMetrics, firstInteractionMs = null, firstInteractionToHandoffMs = null,
   firstInteractionToShownMs = null, firstInteractionMissingReason = null,
+  inputToHandoffMs = undefined, inputToShownMs = undefined,
   tabReturnMs = null, surfaceDiag = null, blankProbes = null,
+  deltaFrames = null, deltaSkips = null, pacerDivOverride = null, drawHzOverride = null,
+  min1sFps = null, verySlowFrames = 0, stallCount = 0, maxStallMs = 0,
+  onsetSkips = 0, onsetWorstMs = 0, webkitBegunLate = 0,
 }) {
   const hasWindowGhost = gw !== null && gw !== undefined;
   const ghostSamples = hasWindowGhost ? Math.max(0, Math.round(Number(gw.samples) || 0)) : 0;
-  const useGhost = hasWindowGhost ? (ghostSamples > 0 ? gw : null) : (fid?.ghost && ((Number(fid.ghost.ghostFrames) || 0) > 0 || Number(fid.ghost.samples) > 0) ? fid.ghost : null);
+  const useGhost = deltaFrames === 0
+    ? null
+    : (hasWindowGhost ? (ghostSamples > 0 ? gw : null) : (fid?.ghost && ((Number(fid.ghost.ghostFrames) || 0) > 0 || Number(fid.ghost.samples) > 0) ? fid.ghost : null));
   const ghostMax = useGhost ? round3OrNull(useGhost.maxScore ?? useGhost.score) : null;
   const ghostFrames = useGhost ? Math.max(0, Math.round(Number(useGhost.ghostFrames) || 0)) : 0;
   const ghostMaxNum = ghostMax !== null ? ghostMax : 0;
@@ -838,17 +853,36 @@ export function formatFidelityAndDiagnostics({
   if ((GHOST_RANK[ghostGrade] || 0) >= 2) addSlowNote(`ghost:${ghostGrade}${ghostFrames > 0 ? ` ${ghostFrames}f` : ''} ${ghostStepPx}px`);
   for (const an of anomaliesOut) addSlowNote(`anom:${an.kind}`);
 
-  const pacerDiv = pacer && Number.isFinite(pacer.div) ? Math.round(pacer.div) : 1;
-  const drawHz = pacer && Number.isFinite(pacer.drawHz) ? round1(pacer.drawHz) : (st.drawHz ? round1(st.drawHz) : 60);
+  const pacerDiv = Number.isFinite(pacerDivOverride) && pacerDivOverride >= 1
+    ? Math.round(pacerDivOverride)
+    : (pacer && Number.isFinite(pacer.div) ? Math.round(pacer.div) : 1);
+  const drawHz = Number.isFinite(drawHzOverride) && drawHzOverride > 0
+    ? round1(drawHzOverride)
+    : (pacer && Number.isFinite(pacer.drawHz) ? round1(pacer.drawHz) : (st.drawHz ? round1(st.drawHz) : 60));
   const skipBreakdown = makeEmptyBreakdown();
-  for (const k of Object.keys(skipBreakdown)) skipBreakdown[k] = Number(rawSkipBreakdown?.[k]) || 0;
-  if ((Number(rawSkipBreakdown?.inputCadence) || 0) === 0) {
-    for (const an of anomaliesOut) if (an && CADENCE_JERK_KINDS.has(an.kind)) skipBreakdown.inputCadence += 1;
+  for (const k of Object.keys(skipBreakdown)) skipBreakdown[k] = Math.max(0, Math.round(Number(rawSkipBreakdown?.[k]) || 0));
+  if (Number.isFinite(deltaSkips)) {
+    const targetSkips = Math.max(0, Math.round(deltaSkips));
+    let total = 0;
+    for (const k of Object.keys(skipBreakdown)) total += skipBreakdown[k];
+    if (total < targetSkips) {
+      skipBreakdown.unknown += (targetSkips - total);
+    } else if (total > targetSkips) {
+      let excess = total - targetSkips;
+      for (const k of ['unknown', 'inputCadence', 'displayExternal', 'gpuBackpressure', 'cpuJs', 'fboAlloc', 'shaderCompile']) {
+        if (excess <= 0) break;
+        const trim = Math.min(excess, skipBreakdown[k]);
+        skipBreakdown[k] -= trim;
+        excess -= trim;
+      }
+    }
   }
 
   const firstIntDraw = round1OrNull(firstInteractionMs);
   const firstIntHandoff = round1OrNull(firstInteractionToHandoffMs);
   const firstIntShown = round1OrNull(firstInteractionToShownMs);
+  const diagInputToHandoff = round1OrNull(inputToHandoffMs !== undefined ? inputToHandoffMs : firstInteractionToHandoffMs);
+  const diagInputToShown = round1OrNull(inputToShownMs !== undefined ? inputToShownMs : firstInteractionToShownMs);
   const tabRetVal = round1OrNull(tabReturnMs);
 
   const hasFirstDrawField = firstIntDraw !== null || firstIntHandoff !== null || firstIntShown !== null || Boolean(firstInteractionMissingReason);
@@ -862,6 +896,15 @@ export function formatFidelityAndDiagnostics({
     pacerDiv, drawHz, longTasks: episodeLongTasks, maxLongTaskMs: round1(episodeMaxLongTaskMs), jsErrors: episodeJsErrors,
     ...(Array.isArray(jsErrorMsgs) && jsErrorMsgs.length ? { jsErrorMsgs: jsErrorMsgs.slice(0, 3) } : {}),
     skipBreakdown,
+    min1sFps: deltaFrames === 0 ? null : round1OrNull(min1sFps),
+    verySlowFrames: Math.max(0, Math.round(Number(verySlowFrames) || 0)),
+    stallCount: Math.max(0, Math.round(Number(stallCount) || 0)),
+    maxStallMs: round1(Math.max(0, Number(maxStallMs) || 0)),
+    onsetSkips: Math.max(0, Math.round(Number(onsetSkips) || 0)),
+    onsetWorstMs: round1(Math.max(0, Number(onsetWorstMs) || 0)),
+    webkitBegunLate: Math.max(0, Math.round(Number(webkitBegunLate) || 0)),
+    inputToHandoffMs: diagInputToHandoff,
+    inputToShownMs: diagInputToShown,
     ...(rawGpuMetrics ? { gpuMetrics: rawGpuMetrics } : {}),
     ...(lifetimeGhostMax !== null ? { lifetimeGhostMax } : {}),
     ...(firstIntDraw !== null ? { firstInteractionMs: firstIntDraw, firstInteractionToDrawMs: firstIntDraw } : (firstInteractionMissingReason ? { firstInteractionMs: null, firstInteractionToDrawMs: null, firstInteractionMissingReason: String(firstInteractionMissingReason).slice(0, 40) } : {})),

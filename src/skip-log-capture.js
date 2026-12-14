@@ -4,6 +4,7 @@ import { wheelIsPinch, wheelModHeld } from './wheel-route.js';
 
 import {
   SKIP_LOG_STORAGE_KEY,
+  SKIP_LOG_OUTBOX_KEY,
   SKIP_LOG_ENDPOINT_KEY,
   SKIP_LOG_DISABLED_KEY,
   MAX_SWIPES_PER_EPISODE,
@@ -27,11 +28,12 @@ import {
 /** Create the localStorage ring-buffer persistence & batched HTTP/beacon collector queue. */
 export function createTelemetryTransport({
   storage = null, maxEntries = 40, defaultEndpoint = '', searchStr = '', hashStr = '',
-  hostname = '', isWebdriver = false, persistIdleMs = 800, batchDelayMs = 15000,
+  hostname = '', isWebdriver = false, persistIdleMs = 800, batchDelayMs = 4000,
   batchMaxItems = 5, batchMaxBytes = 28000, now = () => Date.now(),
   getLastActivityAt = () => Date.now(), isPaused = () => false,
   customSend = null, fetchFn = null, sendBeaconFn = null, random = Math.random,
-  requestTimeoutMs = 8000, backoffBaseMs = 60000, backoffMaxMs = 1800000, maxConsecutiveFailures = 3,
+  requestTimeoutMs = 8000, backoffBaseMs = 15000, backoffMaxMs = 300000,
+  maxQueueItems = 16, outboxMaxBytes = 32768,
 } = {}) {
   let endpoint = '';
   const paramEp = parseSkipLogParam(searchStr, hashStr);
@@ -69,22 +71,126 @@ export function createTelemetryTransport({
     }
   }
 
-  let persistTimer = null, batchTimer = null, persistDirty = false;
+  let persistTimer = null, batchTimer = null, retryTimer = null, persistDirty = false;
   const sendQueue = [];
   let sendQueueBytes = 0, consecutiveFailures = 0, backoffUntil = 0, circuitOpen = false;
   let inFlight = 0, droppedCount = 0, sampleRate = 1, lastStatus = 0, lastError = '';
-  let deferredFlush = false;
+  let deferredFlush = false, hasPendingRetry = false;
+  const queueCap = Math.max(1, Math.round(maxQueueItems) || 16);
+  const outboxCapBytes = Math.max(1024, Math.round(outboxMaxBytes) || 32768);
+
+  function clearRetryTimer() {
+    if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+  }
 
   function resetTransportHealth() {
     consecutiveFailures = 0; backoffUntil = 0; circuitOpen = false; sampleRate = 1; lastStatus = 0; lastError = '';
+    clearRetryTimer();
   }
 
   function clearSendQueue() {
     if (batchTimer !== null) { clearTimeout(batchTimer); batchTimer = null; }
+    clearRetryTimer();
+    hasPendingRetry = false;
     sendQueue.length = 0; sendQueueBytes = 0;
   }
 
-  const isTransportBlocked = () => !endpoint || isPaused() || circuitOpen || now() < backoffUntil;
+  function clearOutbox() {
+    safeStorageSet(storage, SKIP_LOG_OUTBOX_KEY, null);
+  }
+
+  function saveOutbox() {
+    if (!storage) return;
+    if (sendQueue.length === 0) { clearOutbox(); return; }
+    // Keep the newest sealed episodes that fit within the bounded 32 KB outbox cap.
+    const kept = [];
+    let bytes = 2; // '[]'
+    for (let i = sendQueue.length - 1; i >= 0 && kept.length < queueCap; i--) {
+      const js = sendQueue[i]?.json;
+      if (typeof js !== 'string' || !js) continue;
+      // JSON string inside an array adds quotes + escaping overhead; measure conservatively.
+      const encoded = JSON.stringify(js);
+      const addBytes = encoded.length + (kept.length > 0 ? 1 : 0);
+      if (bytes + addBytes > outboxCapBytes) break;
+      kept.push(js);
+      bytes += addBytes;
+    }
+    kept.reverse();
+    if (kept.length === 0) { clearOutbox(); return; }
+    safeStorageSet(storage, SKIP_LOG_OUTBOX_KEY, JSON.stringify(kept));
+  }
+
+  function recomputeQueueBytes() {
+    let total = 0;
+    for (let i = 0; i < sendQueue.length; i++) total += (sendQueue[i]?.json?.length || 0) + 1;
+    sendQueueBytes = total;
+  }
+
+  function trimQueueToCap() {
+    if (sendQueue.length <= queueCap) return;
+    const extra = sendQueue.length - queueCap;
+    sendQueue.splice(0, extra);
+    droppedCount += extra;
+    recomputeQueueBytes();
+  }
+
+  function enqueueItem(entry, json) {
+    sendQueue.push({ entry, json });
+    sendQueueBytes += json.length + 1;
+    trimQueueToCap();
+  }
+
+  function requeueFront(items) {
+    if (!Array.isArray(items) || items.length === 0) return;
+    sendQueue.unshift(...items);
+    trimQueueToCap();
+    recomputeQueueBytes();
+  }
+
+  const isTransportDisabled = () => !endpoint || isPaused() || circuitOpen;
+  const isInBackoff = () => now() < backoffUntil;
+  const isTransportBlocked = () => isTransportDisabled() || isInBackoff();
+
+  function scheduleRetryTimer(delayOverride = null) {
+    if (isTransportDisabled() || sendQueue.length === 0) { clearRetryTimer(); return; }
+    const waitMs = Number.isFinite(delayOverride)
+      ? Math.max(20, delayOverride)
+      : Math.max(20, backoffUntil - now());
+    if (retryTimer !== null) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (!isTransportDisabled() && !isInBackoff() && sendQueue.length > 0) {
+        flushSendQueue({ preferBeacon: false });
+      }
+    }, Math.min(waitMs, backoffMaxMs));
+    if (retryTimer && typeof retryTimer.unref === 'function') retryTimer.unref();
+  }
+
+  function loadOutbox() {
+    if (!storage || isTransportDisabled()) return 0;
+    const raw = safeStorageGet(storage, SKIP_LOG_OUTBOX_KEY);
+    if (!raw) return 0;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || parsed.length === 0) { clearOutbox(); return 0; }
+      const seenIds = new Set(sendQueue.map((b) => b?.entry?.episodeId).filter(Boolean));
+      let loaded = 0;
+      for (const item of parsed) {
+        if (typeof item !== 'string' || !item || item.length > outboxCapBytes) continue;
+        let entry = null;
+        try { entry = JSON.parse(item); } catch { continue; }
+        if (!entry || typeof entry !== 'object') continue;
+        if (entry.episodeId && seenIds.has(entry.episodeId)) continue;
+        if (entry.episodeId) seenIds.add(entry.episodeId);
+        enqueueItem(entry, item);
+        loaded += 1;
+      }
+      return loaded;
+    } catch {
+      clearOutbox();
+      return 0;
+    }
+  }
 
   function readHeader(res, name) {
     try {
@@ -115,20 +221,39 @@ export function createTelemetryTransport({
 
   function recordSuccess(status, retryAfterMs, nextSampleRate) {
     consecutiveFailures = 0; lastStatus = status; lastError = '';
+    clearRetryTimer();
     if (Number.isFinite(nextSampleRate) && nextSampleRate >= 0 && nextSampleRate <= 1) {
       sampleRate = nextSampleRate;
-      if (sampleRate === 0) { circuitOpen = true; clearSendQueue(); }
+      if (sampleRate === 0) { circuitOpen = true; clearSendQueue(); clearOutbox(); }
     }
     if (retryAfterMs > 0) backoffUntil = Math.max(backoffUntil, now() + retryAfterMs);
+    else backoffUntil = 0;
+    if (sendQueue.length > 0) saveOutbox();
+    else { hasPendingRetry = false; clearOutbox(); }
   }
 
-  function recordFailure(status, retryAfterMs, errCode, permanent = false) {
+  function recordFailure(status, retryAfterMs, errCode, permanent = false, failedItems = null) {
     lastStatus = status; lastError = errCode;
-    clearSendQueue();
-    if (permanent || ++consecutiveFailures >= maxConsecutiveFailures) { circuitOpen = true; return; }
-    const base = backoffBaseMs * Math.pow(3, consecutiveFailures - 1);
+    if (permanent) {
+      droppedCount += Array.isArray(failedItems) ? failedItems.length : 0;
+      droppedCount += sendQueue.length;
+      circuitOpen = true;
+      clearSendQueue();
+      clearOutbox();
+      return;
+    }
+    // Transient error (offline, timeout, 429, 5xx): NEVER permanently kill telemetry for the tab lifetime.
+    // Retain up to 16 sealed episodes in sendQueue + bounded 32 KB outbox and back off 15s -> 30s -> 60s -> max 5m.
+    if (Array.isArray(failedItems) && failedItems.length > 0) requeueFront(failedItems);
+    hasPendingRetry = sendQueue.length > 0;
+    consecutiveFailures += 1;
+    const exp = Math.min(consecutiveFailures - 1, 6);
+    const base = backoffBaseMs * Math.pow(2, exp);
     const jittered = Math.round(base * (0.8 + 0.4 * Math.min(1, Math.max(0, Number(random()) || 0))));
-    backoffUntil = now() + Math.max(0, Math.min(backoffMaxMs, Math.max(jittered, retryAfterMs || 0)));
+    const waitMs = Math.max(0, Math.min(backoffMaxMs, Math.max(jittered, retryAfterMs || 0)));
+    backoffUntil = now() + waitMs;
+    saveOutbox();
+    scheduleRetryTimer(waitMs);
   }
 
   function loadStoredReports() {
@@ -160,8 +285,20 @@ export function createTelemetryTransport({
     if (persistTimer && typeof persistTimer.unref === 'function') persistTimer.unref();
   }
 
-  function dispatchPayload(body, entryOrBatch, { preferBeacon = false } = {}) {
-    if (isTransportBlocked()) { droppedCount += Array.isArray(entryOrBatch) ? entryOrBatch.length : 1; return; }
+  function dispatchPayload(body, entryOrBatch, { preferBeacon = false, items = null } = {}) {
+    const batchItems = Array.isArray(items) && items.length > 0
+      ? items
+      : (Array.isArray(entryOrBatch)
+        ? entryOrBatch.map((e) => ({ entry: e, json: JSON.stringify(e) }))
+        : [{ entry: entryOrBatch, json: body }]);
+    if (isTransportDisabled()) { droppedCount += batchItems.length; return; }
+    if (isInBackoff()) {
+      hasPendingRetry = true;
+      requeueFront(batchItems);
+      saveOutbox();
+      scheduleRetryTimer();
+      return;
+    }
     if (typeof customSend === 'function') { try { customSend(endpoint, body, entryOrBatch); } catch {} return; }
     try {
       const beaconFn = typeof sendBeaconFn === 'function' ? sendBeaconFn : (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function' ? (u, b) => navigator.sendBeacon(u, b) : null);
@@ -171,9 +308,18 @@ export function createTelemetryTransport({
         try { return !!beaconFn(endpoint, typeof Blob !== 'undefined' ? new Blob([body], { type: 'text/plain;charset=UTF-8' }) : body); }
         catch { return false; }
       };
-      if (preferBeacon && sendViaBeacon()) return;
+      if (preferBeacon && sendViaBeacon()) {
+        if (sendQueue.length > 0) saveOutbox();
+        else clearOutbox();
+        return true;
+      }
       if (doFetch) {
-        if (!preferBeacon && inFlight > 0) { droppedCount += Array.isArray(entryOrBatch) ? entryOrBatch.length : 1; return; }
+        if (!preferBeacon && inFlight > 0) {
+          requeueFront(batchItems);
+          deferredFlush = true;
+          saveOutbox();
+          return false;
+        }
         inFlight += 1;
         let controller = null, timeoutTimer = null;
         if (!preferBeacon && requestTimeoutMs > 0 && typeof AbortController === 'function') {
@@ -189,7 +335,7 @@ export function createTelemetryTransport({
         })).then((res) => {
           if (timeoutTimer !== null) clearTimeout(timeoutTimer);
           inFlight = Math.max(0, inFlight - 1);
-          if (!res) { recordFailure(0, 0, 'empty-response', false); return; }
+          if (!res) { recordFailure(0, 0, 'empty-response', false, batchItems); return; }
           const status = Number(res.status) || 0, retryAfterMs = parseRetryAfterMs(readHeader(res, 'Retry-After'));
           const sampleHdr = readHeader(res, 'X-Telemetry-Sample').trim();
           const nextSampleRate = sampleHdr !== '' ? Number(sampleHdr) : NaN;
@@ -204,23 +350,66 @@ export function createTelemetryTransport({
             }
             return;
           }
-          if (status === 401 || status === 403 || status === 404 || status === 405 || status === 410) { recordFailure(status, retryAfterMs, `http-${status}`, true); return; }
-          if (status === 413) { lastStatus = 413; lastError = 'http-413'; droppedCount += Array.isArray(entryOrBatch) ? entryOrBatch.length : 1; return; }
-          recordFailure(status, retryAfterMs, `http-${status}`, false);
+          if (status === 401 || status === 403 || status === 404 || status === 405 || status === 410) {
+            recordFailure(status, retryAfterMs, `http-${status}`, true, batchItems);
+            return;
+          }
+          if (status === 413) {
+            lastStatus = 413; lastError = 'http-413'; droppedCount += batchItems.length;
+            if (sendQueue.length > 0) saveOutbox(); else clearOutbox();
+            return;
+          }
+          recordFailure(status, retryAfterMs, `http-${status}`, false, batchItems);
         }, (err) => {
           if (timeoutTimer !== null) clearTimeout(timeoutTimer);
           inFlight = Math.max(0, inFlight - 1);
-          recordFailure(0, 0, (err?.name === 'AbortError') ? 'timeout' : 'network-error', false);
+          recordFailure(0, 0, (err?.name === 'AbortError') ? 'timeout' : 'network-error', false, batchItems);
         }).catch(() => {});
-        return;
+        return true;
       }
-      if (!preferBeacon) sendViaBeacon();
-    } catch { /* never disturb rendering */ }
+      if (!preferBeacon && sendViaBeacon()) {
+        if (sendQueue.length > 0) saveOutbox();
+        else clearOutbox();
+        return true;
+      }
+      // Neither fetch nor sendBeacon accepted it (e.g. beacon returned false on hidden): keep in outbox for next boot.
+      hasPendingRetry = true;
+      requeueFront(batchItems);
+      saveOutbox();
+      return false;
+    } catch { return false; /* never disturb rendering */ }
+  }
+
+  function takeNextBatch() {
+    if (sendQueue.length === 0) return [];
+    const batch = [];
+    let bytes = 0;
+    while (sendQueue.length > 0 && batch.length < batchMaxItems) {
+      const next = sendQueue[0];
+      const nextBytes = (next?.json?.length || 0) + 1;
+      if (batch.length > 0 && bytes + nextBytes + 32 > batchMaxBytes) break;
+      batch.push(sendQueue.shift());
+      bytes += nextBytes;
+    }
+    recomputeQueueBytes();
+    return batch;
   }
 
   function flushSendQueue({ preferBeacon = false } = {}) {
     if (batchTimer !== null) { clearTimeout(batchTimer); batchTimer = null; }
     if (sendQueue.length === 0) { deferredFlush = false; return; }
+    if (isTransportDisabled()) {
+      droppedCount += sendQueue.length;
+      clearSendQueue();
+      clearOutbox();
+      return;
+    }
+    if (isInBackoff()) {
+      hasPendingRetry = true;
+      saveOutbox();
+      if (!preferBeacon) scheduleRetryTimer();
+      return;
+    }
     if (!preferBeacon && typeof customSend !== 'function' && inFlight > 0) {
       deferredFlush = true;
       if (!isTransportBlocked() && batchTimer === null) {
@@ -230,35 +419,43 @@ export function createTelemetryTransport({
       return;
     }
     deferredFlush = false;
-    const batch = sendQueue.splice(0, sendQueue.length);
-    sendQueueBytes = 0;
-    if (isTransportBlocked()) {
-      droppedCount += batch.length;
-      return;
+    const maxBatches = preferBeacon ? 4 : 1;
+    for (let bIdx = 0; bIdx < maxBatches && sendQueue.length > 0; bIdx++) {
+      const batch = takeNextBatch();
+      if (batch.length === 0) break;
+      if (sendQueue.length > 0) deferredFlush = true;
+      const ok = batch.length === 1
+        ? dispatchPayload(batch[0].json, batch[0].entry, { preferBeacon, items: batch })
+        : dispatchPayload(`{"episodes":[${batch.map((b) => b.json).join(',')}]}` , batch.map((b) => b.entry), { preferBeacon, items: batch });
+      if (!ok) break;
     }
-    if (batch.length === 1) dispatchPayload(batch[0].json, batch[0].entry, { preferBeacon });
-    else dispatchPayload(`{"episodes":[${batch.map((b) => b.json).join(',')}]}` , batch.map((b) => b.entry), { preferBeacon });
   }
 
   function sendToCollector(entry, reason = 'auto', preSerializedJson = null) {
-    if (isTransportBlocked()) { droppedCount += 1; clearSendQueue(); return; }
+    if (isTransportDisabled()) { droppedCount += 1; clearSendQueue(); return; }
     if (reason !== 'marker' && sampleRate < 1 && random() >= sampleRate) { droppedCount += 1; return; }
     const preferBeacon = reason === 'hidden' || reason === 'pagehide';
     const body = typeof preSerializedJson === 'string' ? preSerializedJson : JSON.stringify(entry);
+    if (isInBackoff()) {
+      hasPendingRetry = true;
+      enqueueItem(entry, body);
+      saveOutbox();
+      if (!preferBeacon) scheduleRetryTimer();
+      return;
+    }
     const immediate = batchDelayMs <= 0 || preferBeacon || reason === 'idle-sleep' || reason === 'marker' || reason === 'visit';
     if (immediate) {
-      if (sendQueue.length > 0 || (!preferBeacon && inFlight > 0 && batchDelayMs > 0)) {
-        if (sendQueueBytes + body.length + 32 <= batchMaxBytes) {
-          sendQueue.push({ entry, json: body }); sendQueueBytes += body.length + 1;
-          flushSendQueue({ preferBeacon }); return;
-        }
+      if (sendQueue.length > 0 || (!preferBeacon && typeof customSend !== 'function' && inFlight > 0)) {
+        enqueueItem(entry, body);
+        if (preferBeacon) saveOutbox();
         flushSendQueue({ preferBeacon });
+        return;
       }
-      dispatchPayload(body, entry, { preferBeacon });
+      dispatchPayload(body, entry, { preferBeacon, items: [{ entry, json: body }] });
       return;
     }
     if (sendQueue.length > 0 && (sendQueueBytes + body.length + 32 > batchMaxBytes || sendQueue.length >= batchMaxItems)) flushSendQueue({ preferBeacon: false });
-    sendQueue.push({ entry, json: body }); sendQueueBytes += body.length + 1;
+    enqueueItem(entry, body);
     if (sendQueue.length >= batchMaxItems || sendQueueBytes >= batchMaxBytes) { flushSendQueue({ preferBeacon: false }); return; }
     if (batchTimer === null) {
       batchTimer = setTimeout(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, batchDelayMs);
@@ -266,18 +463,33 @@ export function createTelemetryTransport({
     }
   }
 
+  function retryNow({ resetBackoff = false } = {}) {
+    if (isTransportDisabled() || sendQueue.length === 0 || !hasPendingRetry) return false;
+    if (resetBackoff) { backoffUntil = 0; clearRetryTimer(); }
+    if (isInBackoff() || inFlight > 0) return false;
+    flushSendQueue({ preferBeacon: false });
+    return true;
+  }
+
   function setEndpoint(url) {
-    resetTransportHealth(); clearSendQueue();
+    resetTransportHealth(); clearSendQueue(); clearOutbox();
     endpoint = resolveEndpointSetting(typeof url === 'string' ? url.trim() : '');
     return endpoint;
   }
 
+  // Hydrate bounded localStorage outbox from any prior session/offline outage and schedule a non-blocking drain.
+  if (loadOutbox() > 0 && !isTransportDisabled()) {
+    hasPendingRetry = true;
+    scheduleRetryTimer(batchDelayMs > 0 ? Math.min(1000, batchDelayMs) : 20);
+  }
+
   return {
     loadStoredReports, persistNow, schedulePersist, isPersistDirty: () => persistDirty,
-    flushSendQueue, sendToCollector, setEndpoint,
+    flushSendQueue, sendToCollector, setEndpoint, retryNow, persistOutbox: saveOutbox,
+    getOutboxCount: () => (hasPendingRetry ? sendQueue.length : 0),
     getEndpoint: () => endpoint, hasExplicitEndpointParam: () => hasExplicitEndpointParam,
-    getTransportState: () => ({ endpoint, circuitOpen, consecutiveFailures, backoffUntil, inFlight, droppedCount, sampleRate, lastStatus, lastError }),
-    close() { flushSendQueue({ preferBeacon: true }); clearPersistTimer(); },
+    getTransportState: () => ({ endpoint, circuitOpen, consecutiveFailures, backoffUntil, inFlight, droppedCount, queuedCount: sendQueue.length, outboxCount: hasPendingRetry ? sendQueue.length : 0, sampleRate, lastStatus, lastError }),
+    close() { flushSendQueue({ preferBeacon: true }); if (sendQueue.length > 0) saveOutbox(); clearRetryTimer(); clearPersistTimer(); },
   };
 }
 
@@ -457,16 +669,25 @@ export function createGestureCaptureController({
     pushTrace(formatSlideStep(b, getEpisodeStartMs()));
   }
 
-  function attachGestureCapture({ patternEl = null, getPatternRect = null, surfaceEl = null, getSurfaceRect = null, cardsEl = null, isPainting = null } = {}) {
+  function attachGestureCapture({ patternEl = null, patternEls = null, getPatternRect = null, surfaceEl = null, surfaceEls = null, getSurfaceRect = null, cardsEl = null, isPainting = null } = {}) {
     bindWindowNoop();
     const lastSliderVal = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+    const seenEvents = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+    const boundTargets = new Map();
+    const dedup = (fn) => (ev) => {
+      if (seenEvents && ev && typeof ev === 'object') {
+        if (seenEvents.has(ev)) return;
+        seenEvents.add(ev);
+      }
+      fn(ev);
+    };
 
-    const bindPointerTarget = (el, targetKind) => {
+    const bindPointerTarget = (el, targetKind, isPrimary = false) => {
       if (!el || typeof el.addEventListener !== 'function') return;
       let cachedRect = null;
-      // Share each renderer's bounds (including its scroll and resize
-      // invalidations) instead of measuring the same canvas again.
-      const sharedRect = targetKind === 'pattern' ? getPatternRect : getSurfaceRect;
+      // Share the primary renderer's bounds (including its scroll and resize
+      // invalidations) instead of measuring the same canvas again; sibling canvases (#p2, #zipc, #unfc) measure themselves.
+      const sharedRect = isPrimary ? (targetKind === 'pattern' ? getPatternRect : getSurfaceRect) : null;
       const getRect = sharedRect || (() => cachedRect || (cachedRect = typeof el.getBoundingClientRect === 'function'
         ? el.getBoundingClientRect() : { left: 0, top: 0, width: el.clientWidth || 1, height: el.clientHeight || 1 }));
       const invalidateRect = () => { cachedRect = null; };
@@ -475,7 +696,7 @@ export function createGestureCaptureController({
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('resize', invalidateRect, { passive: true });
 
       const onDown = (ev) => {
-        if (!ev) return;
+        if (!ev || activePointers.has(ev.pointerId)) return;
         if (targetKind === 'pattern' && !activePointers.size) pendingCamera = null;
         flushWheelBatch(); flushSlideBatch();
         if (activePointers.size === 0) finalizeOpenSwipe(now());
@@ -497,7 +718,7 @@ export function createGestureCaptureController({
           firstDrawMissingReason: null, cancelled: false, backgrounded: false,
           ghostMax: 0, ghostFrames: 0,
           surrogate: !!fl0?.swipeSurrogateActive, startSurrogateFrames: Number(fl0?.swipeSurrogateFrames) || 0,
-          rect, ptr: ev.pointerType || 'mouse',
+          rect, ptr: ev.pointerType || 'mouse', ownerEl: el,
         });
         recordAction(op); noteInteractionStart(op, targetKind, pt, inputSeq, st0 ? (Number(st0.frames) || 0) : 0);
       };
@@ -639,22 +860,73 @@ export function createGestureCaptureController({
         else onMotionEnd({ hotWheel: true });
       };
 
-      el.addEventListener('pointerdown', onDown, { passive: true });
-      el.addEventListener('pointermove', onMove, { passive: true });
-      el.addEventListener('pointerup', onUp, { passive: true });
-      el.addEventListener('pointercancel', onUp, { passive: true });
-      el.addEventListener('wheel', onWheel, { passive: true });
+      const onDownOnce = dedup(onDown);
+      const onMoveOnce = dedup(onMove);
+      const onUpOnce = dedup(onUp);
+      const onWheelOnce = dedup(onWheel);
+      boundTargets.set(el, { onDown: onDownOnce, onMove: onMoveOnce, onUp: onUpOnce, onWheel: onWheelOnce });
+
+      el.addEventListener('pointerdown', onDownOnce, { passive: true });
+      el.addEventListener('pointermove', onMoveOnce, { passive: true });
+      el.addEventListener('pointerup', onUpOnce, { passive: true });
+      el.addEventListener('pointercancel', onUpOnce, { passive: true });
+      el.addEventListener('wheel', onWheelOnce, { passive: true });
       cleanupFns.push(() => {
+        boundTargets.delete(el);
         for (const [pid, ptr] of activePointers.entries()) if (ptr.target === targetKind) activePointers.delete(pid);
         if (resizeObserver) { try { resizeObserver.disconnect(); } catch {} resizeObserver = null; }
         if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('resize', invalidateRect);
-        el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointermove', onMove);
-        el.removeEventListener('pointerup', onUp); el.removeEventListener('pointercancel', onUp); el.removeEventListener('wheel', onWheel);
+        el.removeEventListener('pointerdown', onDownOnce); el.removeEventListener('pointermove', onMoveOnce);
+        el.removeEventListener('pointerup', onUpOnce); el.removeEventListener('pointercancel', onUpOnce); el.removeEventListener('wheel', onWheelOnce);
       });
     };
 
-    bindPointerTarget(patternEl, 'pattern');
-    bindPointerTarget(surfaceEl, 'surface');
+    const patList = [];
+    if (patternEl) patList.push(patternEl);
+    if (Array.isArray(patternEls)) for (const e of patternEls) if (e && !patList.includes(e)) patList.push(e);
+    const surfList = [];
+    if (surfaceEl) surfList.push(surfaceEl);
+    if (Array.isArray(surfaceEls)) for (const e of surfaceEls) if (e && !surfList.includes(e)) surfList.push(e);
+    for (const el of patList) bindPointerTarget(el, 'pattern', el === patternEl);
+    for (const el of surfList) bindPointerTarget(el, 'surface', el === surfaceEl);
+
+    // Capture on window before ancestor capture stopPropagation() hooks (e.g. stage2 for #p2 Commas, #zipview for #zipc).
+    if (boundTargets.size > 0 && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      const findBoundForTarget = (target) => {
+        if (!target) return null;
+        const direct = boundTargets.get(target);
+        if (direct) return direct;
+        for (const [el, h] of boundTargets.entries()) {
+          if (typeof el.contains === 'function' && el.contains(target)) return h;
+        }
+        return null;
+      };
+      const onWinDown = (ev) => { const h = findBoundForTarget(ev?.target); if (h) h.onDown(ev); };
+      const onWinMove = (ev) => {
+        const p = ev ? activePointers.get(ev.pointerId) : null;
+        const h = (p?.ownerEl && boundTargets.get(p.ownerEl)) || findBoundForTarget(ev?.target);
+        if (h) h.onMove(ev);
+      };
+      const onWinUp = (ev) => {
+        const p = ev ? activePointers.get(ev.pointerId) : null;
+        const h = (p?.ownerEl && boundTargets.get(p.ownerEl)) || findBoundForTarget(ev?.target);
+        if (h) h.onUp(ev);
+      };
+      const onWinWheel = (ev) => { const h = findBoundForTarget(ev?.target); if (h) h.onWheel(ev); };
+      window.addEventListener('pointerdown', onWinDown, { capture: true, passive: true });
+      window.addEventListener('pointermove', onWinMove, { capture: true, passive: true });
+      window.addEventListener('pointerup', onWinUp, { capture: true, passive: true });
+      window.addEventListener('pointercancel', onWinUp, { capture: true, passive: true });
+      window.addEventListener('wheel', onWinWheel, { capture: true, passive: true });
+      cleanupFns.push(() => {
+        window.removeEventListener('pointerdown', onWinDown, true);
+        window.removeEventListener('pointermove', onWinMove, true);
+        window.removeEventListener('pointerup', onWinUp, true);
+        window.removeEventListener('pointercancel', onWinUp, true);
+        window.removeEventListener('wheel', onWinWheel, true);
+        boundTargets.clear();
+      });
+    }
 
     if (cardsEl && typeof cardsEl.addEventListener === 'function') {
       const onInput = (ev) => {
@@ -793,26 +1065,29 @@ export function createGestureCaptureController({
     return () => { while (cleanupFns.length) try { cleanupFns.pop()(); } catch {} };
   }
 
-  function onPaneStage(pane, consumedInputSeq, ptNow, stage = 'draw') {
+  function onPaneStage(pane, consumedInputSeq, ptNow, stage = 'draw', frameDrawnPerfT = NaN) {
     const hasConsumedSeq = consumedInputSeq !== null && consumedInputSeq !== undefined && Number.isFinite(consumedInputSeq);
     const seqNum = hasConsumedSeq ? consumedInputSeq : -1;
+    const hasDrawOrigin = Number.isFinite(frameDrawnPerfT);
     for (const p of activePointers.values()) {
       if (p.cancelled || p.backgrounded) continue;
       if (pane && p.target && p.target !== pane) continue;
       if (hasConsumedSeq && p.inputSeq > 0 && seqNum < p.inputSeq) continue;
       const ms = Math.max(0, ptNow - p.startPerfT);
+      const originOk = !hasDrawOrigin || frameDrawnPerfT >= p.startPerfT;
       if (stage === 'draw') {
         if (p.firstFrameMs === null) { p.firstFrameMs = ms; p.inputToDrawMs = ms; p.firstDrawMissingReason = null; }
       } else if (stage === 'handoff') {
-        if (p.inputToHandoffMs === null) p.inputToHandoffMs = ms;
+        if (p.inputToHandoffMs === null && p.firstFrameMs !== null && originOk && ms >= p.firstFrameMs) p.inputToHandoffMs = ms;
       } else if (stage === 'shown') {
-        if (p.inputToShownMs === null) p.inputToShownMs = ms;
+        if (p.inputToShownMs === null && p.firstFrameMs !== null && originOk && ms >= p.firstFrameMs) p.inputToShownMs = ms;
       }
     }
     if (wheelBatch && !wheelBatch.backgrounded && (!pane || !wheelBatch.target || wheelBatch.target === pane)) {
       const b = wheelBatch;
       const firstCovered = !(hasConsumedSeq && b.firstInputSeq > 0) || seqNum >= b.firstInputSeq;
       const lastCovered = !(hasConsumedSeq && b.lastInputSeq > 0) || seqNum >= b.lastInputSeq;
+      const originOk = !hasDrawOrigin || frameDrawnPerfT >= b.startPerfT;
       if (stage === 'draw') {
         if (b.firstEventDrawMs === null && firstCovered) {
           const firstMs = Math.max(0, ptNow - b.startPerfT);
@@ -825,9 +1100,11 @@ export function createGestureCaptureController({
           b.lastEventDrawMs = Math.max(0, ptNow - b.lastEventPerfT);
         }
       } else if (stage === 'handoff') {
-        if (b.inputToHandoffMs === null && firstCovered) b.inputToHandoffMs = Math.max(0, ptNow - b.startPerfT);
+        const ms = Math.max(0, ptNow - b.startPerfT);
+        if (b.inputToHandoffMs === null && firstCovered && b.firstEventDrawMs !== null && originOk && ms >= b.firstEventDrawMs) b.inputToHandoffMs = ms;
       } else if (stage === 'shown') {
-        if (b.inputToShownMs === null && firstCovered) b.inputToShownMs = Math.max(0, ptNow - b.startPerfT);
+        const ms = Math.max(0, ptNow - b.startPerfT);
+        if (b.inputToShownMs === null && firstCovered && b.firstEventDrawMs !== null && originOk && ms >= b.firstEventDrawMs) b.inputToShownMs = ms;
       }
     }
   }
@@ -859,8 +1136,8 @@ export function createGestureCaptureController({
     hasPendingSlide: () => Boolean(slideBatch),
     isWheelRecentlyActive: (tNow) => Boolean(wheelBatch && tNow - wheelBatch.lastAt < 120),
     onPaneDraw: (pane, consumedInputSeq, ptNow) => onPaneStage(pane, consumedInputSeq, ptNow, 'draw'),
-    onPaneHandoff: (pane, consumedInputSeq, ptNow) => onPaneStage(pane, consumedInputSeq, ptNow, 'handoff'),
-    onPaneShown: (pane, consumedInputSeq, ptNow) => onPaneStage(pane, consumedInputSeq, ptNow, 'shown'),
+    onPaneHandoff: (pane, consumedInputSeq, ptNow, frameDrawnPerfT) => onPaneStage(pane, consumedInputSeq, ptNow, 'handoff', frameDrawnPerfT),
+    onPaneShown: (pane, consumedInputSeq, ptNow, frameDrawnPerfT) => onPaneStage(pane, consumedInputSeq, ptNow, 'shown', frameDrawnPerfT),
     onPageHidden,
     sampleWheelLatency(framesNow, ptNow) {
       if (!wheelBatch || wheelBatch.backgrounded) return;

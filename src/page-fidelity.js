@@ -121,8 +121,8 @@ export function ghostExposureFields(snap, stepPx) {
 
 export function createPageFidelity(deps) {
   const {
-    rootEl, fpsBtn, fpsHideBtn, fpsCanvas, c2El, c3El, isDark,
-    getModel, getPrint, getDisc, getFluid, getChainGl, getMotionPacer, getStage, getPaneBridge, getPane,
+    rootEl, fpsBtn, fpsHideBtn, fpsCanvas, c2El, c3El, p2El = null, zipcEl = null, unfcEl = null, isDark,
+    getModel, getPrint, getDisc, getFluid, getChainGl, getClocksView = null, getMotionPacer, getStage, getPaneBridge, getPane,
     getPlayCtrl, getFluidInitStats, getFstate, getLodGov, getGlide, getPendingSlide, getSlideUntil,
     getSlideSettleFrames, decSlideSettleFrames, getFrameDrawCount, getLastFrameBlurred, getLastWheelAt,
     isInTick, isShown2, isShown3, fluidy, activeChart, isRosette,
@@ -212,7 +212,7 @@ export function createPageFidelity(deps) {
 
   const meter = createPageMeter({
     rootEl, fpsBtn, fpsHideBtn, fpsCanvas, isDark,
-    getModel, getPrint, getDisc, getFluid, getChainGl, getMotionPacer,
+    getModel, getPrint, getDisc, getFluid, getChainGl, getStage, getMotionPacer,
     getGovernor: () => governor, getSkipLog: () => skipLog, getTimes,
     getC2El: () => c2El, getC3El: () => c3El, getFrameDrawCount,
     isInTick, isShown2, isShown3, isSurfaceGuestActive: surfaceGuestActiveNow, fluidy, activeChart, fitMain,
@@ -381,8 +381,16 @@ export function createPageFidelity(deps) {
     if (fluidy() && fluid?.hasDomain?.() && fluid?.isActive?.()) {
       if (fluid.isWaves?.()) {
         const { wGl, wStats } = readWavesGl(fluid);
+        const wGm = wGl && typeof wGl.getGpuMetrics === 'function' ? wGl.getGpuMetrics() : null;
+        if (wGm) {
+          return {
+            ...wGm,
+            renderW: wGm.renderW || wGl?.w || c2El?.width || 0,
+            renderH: wGm.renderH || wGl?.h || c2El?.height || 0,
+          };
+        }
         return {
-          source: 'waves-gl', gpuMs: Number.isFinite(wGl?.ms) ? wGl.ms : 0,
+          source: 'waves-gl', gpuMs: null,
           fboPasses: Number.isFinite(wStats?.fboPasses) ? wStats.fboPasses : 0,
           drawCalls: (wGl?.frames > 0 || getFrameDrawCount() > 0) ? 1 : 0,
           totalCompiles: Number.isFinite(wStats?.totalCompiles) ? wStats.totalCompiles : 0,
@@ -398,22 +406,28 @@ export function createPageFidelity(deps) {
       if (fGm) return fGm;
     }
     if (isShown2()) {
+      const clocksGm = typeof getClocksView === 'function' ? (getClocksView()?.getGpuMetrics?.() || null) : null;
+      if (clocksGm) return clocksGm;
       const dGm = disc?.getGpuMetrics?.() || null;
       if (dGm) return dGm;
     }
-    if (isShown3() && !isShown2()) {
+    if (isShown3()) {
       const surf = activeSurfaceCanvasNow();
       const surfEl = surf.canvas || c3El;
-      return {
-        source: surf.guest ? `gl3-${surf.guest}` : 'gl3', gpuMs: 0, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
-        totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
-        timerSupported: false,
-        renderW: surfEl?.width || 0, renderH: surfEl?.height || 0,
-      };
+      const stageGm = !surf.guest ? (getStage()?.getGpuMetrics?.() || null) : null;
+      if (stageGm) return stageGm;
+      if (!isShown2()) {
+        return {
+          source: surf.guest ? `gl3-${surf.guest}` : 'gl3', gpuMs: null, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
+          totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
+          timerSupported: false,
+          renderW: surfEl?.width || 0, renderH: surfEl?.height || 0,
+        };
+      }
     }
     if (isShown2() && (c2El?.width > 0 || getFrameDrawCount() > 0)) {
       return {
-        source: disc?.renderPath?.() || '2d', gpuMs: 0, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
+        source: disc?.renderPath?.() || '2d', gpuMs: null, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
         totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
         timerSupported: false,
         renderW: c2El?.width || 0, renderH: c2El?.height || 0,
@@ -907,7 +921,9 @@ export function createPageFidelity(deps) {
       app, defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT, search, hash,
       getSync: () => syncStats(), getSyncCursor: () => syncMon.cursor(),
       getSyncWindowMax: (since, opts) => syncMon.windowMax(since, opts),
-      getLatency: () => latencyMeter.stats(), getPerfStages: () => perf.summary(180).stages,
+      getLatency: () => latencyMeter.stats(),
+      getEpisodeLatency: (opts) => latencyMeter.episodeStats(opts),
+      getPerfStages: () => perf.summary(180).stages,
       getFidelity: () => fidelity.get(), getGhostWindowMax: (since, opts) => fidelity.ghostWindowMax(since, opts),
       getGovernor: () => governor?.snapshot() || null, getMarkFace: () => meterFace().text,
       getPacer: () => getMotionPacer()?.snapshot() || null, getFluidStats: () => getFluid()?.stats?.() || null,
@@ -986,9 +1002,11 @@ export function createPageFidelity(deps) {
       },
       getGpuRenderer: () => governor?.snapshot()?.renderer || '',
     });
+    const extraPatternEls = [p2El].filter((e) => e && e !== c2El);
+    const extraSurfaceEls = [zipcEl, unfcEl].filter((e) => e && e !== c3El);
     skipLog.attachGestureCapture({
-      patternEl: c2El, getPatternRect: () => getDisc().rect(),
-      surfaceEl: c3El, getSurfaceRect: getStage()?.ok ? () => getStage().rect() : null,
+      patternEl: c2El, ...(extraPatternEls.length ? { patternEls: extraPatternEls } : {}), getPatternRect: () => getDisc().rect(),
+      surfaceEl: c3El, ...(extraSurfaceEls.length ? { surfaceEls: extraSurfaceEls } : {}), getSurfaceRect: getStage()?.ok ? () => getStage().rect() : null,
       cardsEl, isPainting: () => getFluid().isPainting(),
     });
     skipLog.onViewChange('init');

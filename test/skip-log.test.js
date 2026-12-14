@@ -1145,9 +1145,11 @@ test('skip-log: gpuMetrics sampling, per-skip enrichment, skipBreakdown classifi
     shaderCompile: 1,
     fboAlloc: 1,
     gpuBackpressure: 1,
-    inputCadence: 1,
+    inputCadence: 0,
     displayExternal: 1,
+    unknown: 0,
   });
+  assert.equal(Object.values(ep.diagnostics.skipBreakdown).reduce((a, b) => a + b, 0), ep.skips);
 
   assert.ok(ep.gpuMetrics);
   assert.equal(ep.gpuMetrics.gpuMsMax, 14.5);
@@ -1187,13 +1189,14 @@ test('skip-log: gpuMetrics sampling, per-skip enrichment, skipBreakdown classifi
   assert.equal(ep2.skips, 0);
   assert.equal(ep2.gpuMetrics.compilesInEpisode, 0);
   assert.equal(ep2.gpuMetrics.fboAllocsInEpisode, 0);
-  assert.equal(ep2.diagnostics.skipBreakdown.inputCadence, 1);
+  assert.equal(ep2.diagnostics.skipBreakdown.inputCadence, 0);
+  assert.equal(Object.values(ep2.diagnostics.skipBreakdown).reduce((a, b) => a + b, 0), 0);
 
   const sum = logger.summary();
   assert.equal(sum.totalSkips, 5);
   assert.equal(sum.totalDragCadenceJerks, 2);
   assert.equal(sum.anomalyKinds['drag-cadence-jerk'], 2);
-  assert.equal(sum.skipBreakdown.inputCadence, 2);
+  assert.equal(sum.skipBreakdown.inputCadence, 0);
   assert.equal(sum.skipBreakdown.gpuBackpressure, 1);
   assert.equal(sum.byView[0].dragCadenceJerks, 2);
 
@@ -1861,7 +1864,8 @@ test('T1.5 + T1.7 + T1.8 + T1.9: wheel firstFrameMs/events/maxGapMs, inputCadenc
     // The hidden visibilitychange flushed the first episode (wheel + cadence jerks + firstInteractionMs)
     const ep1 = sent[0];
     assert.ok(ep1, 'hidden visibilitychange flushed episode 1');
-    assert.equal(ep1.diagnostics.skipBreakdown.inputCadence, 2, 'wheel + motion cadence jerks counted in inputCadence');
+    assert.equal(ep1.diagnostics.skipBreakdown.inputCadence, 0, 'zero-skip cadence-jerk anomalies must not inflate skipBreakdown above skips');
+    assert.equal(Object.values(ep1.diagnostics.skipBreakdown).reduce((a, b) => a + b, 0), ep1.skips);
     assert.equal(ep1.diagnostics.firstInteractionMs, 22);
     assert.equal(ep.diagnostics.tabReturnMs, 38);
     assert.equal(ep.diagnostics.play.dirDeg, -35.5);
@@ -1876,7 +1880,7 @@ test('T1.5 + T1.7 + T1.8 + T1.9: wheel firstFrameMs/events/maxGapMs, inputCadenc
 
     const sum = logger.summary();
     assert.equal(sum.totalDragCadenceJerks, 2);
-    assert.equal(sum.skipBreakdown.inputCadence, 2);
+    assert.equal(sum.skipBreakdown.inputCadence, 0);
     logger.close();
 
     // T1.8b: cold boot within 30s of orbiflow.lastHidden on same URL emits tab-return-reload surviving onViewChange('init')
@@ -2128,7 +2132,7 @@ test('skip-log: in-session flushes use fetch (keepalive+cors) while hidden/pageh
   logger.close();
 });
 
-test('skip-log: 429 Retry-After and 500 trigger exponential backoff, drop intermediate episodes, and recover on 200 OK', async () => {
+test('skip-log: 429 Retry-After and 500 trigger exponential backoff, queue intermediate episodes, and recover on 200 OK', async () => {
   const storage = makeMemoryStorage();
   let clock = 100_000;
   let syncState = { frames: 60, skips: 1, fps: 59, clockHz: 60, by: 'handover', handoverMs: 8.5, slowFrames: 1, events: [] };
@@ -2145,16 +2149,15 @@ test('skip-log: 429 Retry-After and 500 trigger exponential backoff, drop interm
     search: '?skiplog=https://fn-telemetry.mathornament.workers.dev/api/ingest',
     batchDelayMs: 0,
     backoffBaseMs: 60_000,
-    backoffMaxMs: 1_800_000,
-    maxConsecutiveFailures: 3,
+    backoffMaxMs: 300_000,
     attachLifecycle: false,
     getSync: () => syncState,
     getView: () => ({ sig: '3333', kind: 'H', print: 'jets', chart: 'disc', zoom: 1, tier: 0, playing: true, url: '#k=3333' }),
-    fetch: async () => responses[fetchCount++],
+    fetch: async () => responses[fetchCount++] || { ok: true, status: 200, headers: new Map() },
     sendBeacon: () => true,
   });
 
-  // 1st attempt -> 429 with Retry-After: 120 (120s > 60s base)
+  // 1st attempt -> 429 with Retry-After: 120 (120s > 60s base); failed episode is retained in sendQueue
   logger.flush('burst');
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(fetchCount, 1);
@@ -2162,16 +2165,18 @@ test('skip-log: 429 Retry-After and 500 trigger exponential backoff, drop interm
   assert.equal(ts.consecutiveFailures, 1);
   assert.equal(ts.circuitOpen, false);
   assert.equal(ts.backoffUntil, clock + 120_000);
+  assert.equal(ts.queuedCount, 1);
 
-  // During backoff, episodes are dropped without hitting network
+  // During backoff, new episodes are queued (not dropped!) without hitting network
   clock += 60_000;
   syncState = { ...syncState, frames: 120, skips: 2 };
   logger.flush('burst');
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(fetchCount, 1);
-  assert.equal(logger.getTransportState().droppedCount, 1);
+  assert.equal(logger.getTransportState().droppedCount, 0);
+  assert.equal(logger.getTransportState().queuedCount, 2);
 
-  // Past 120s -> 2nd attempt -> 503 (3^1 * 60s = 180s backoff)
+  // Past 120s -> 2nd attempt -> 503 (2^1 * 60s = 120s backoff)
   clock += 65_000;
   syncState = { ...syncState, frames: 180, skips: 3 };
   logger.flush('burst');
@@ -2179,10 +2184,11 @@ test('skip-log: 429 Retry-After and 500 trigger exponential backoff, drop interm
   assert.equal(fetchCount, 2);
   ts = logger.getTransportState();
   assert.equal(ts.consecutiveFailures, 2);
-  assert.equal(ts.backoffUntil, clock + 180_000);
+  assert.equal(ts.backoffUntil, clock + 120_000);
+  assert.equal(ts.queuedCount, 3);
 
-  // Past 180s -> 3rd attempt -> 200 OK recovers cleanly
-  clock += 181_000;
+  // Past 120s -> 3rd attempt -> 200 OK recovers cleanly and drains queued episodes
+  clock += 121_000;
   syncState = { ...syncState, frames: 240, skips: 4 };
   logger.flush('burst');
   await new Promise((r) => setTimeout(r, 10));
@@ -2192,57 +2198,59 @@ test('skip-log: 429 Retry-After and 500 trigger exponential backoff, drop interm
   assert.equal(ts.circuitOpen, false);
   assert.equal(ts.lastStatus, 200);
   assert.equal(ts.lastError, '');
+  assert.equal(ts.queuedCount, 0);
   logger.close();
 });
 
-test('skip-log: 3 consecutive failures open circuit breaker permanently for session (including pagehide), local ring buffer unaffected', async () => {
+test('skip-log: repeated transient 500s never trip permanent circuit breaker, retain up to 16 episodes, and recover on 200 OK', async () => {
   const storage = makeMemoryStorage();
   let clock = 50_000;
   let syncState = { frames: 60, skips: 1, fps: 59, clockHz: 60, by: 'handover', handoverMs: 8.5, slowFrames: 1, events: [] };
   let fetchCalls = 0;
-  let beaconCalls = 0;
+  let serverHealthy = false;
+  const deliveredBodies = [];
   const logger = createSkipLogger({
     storage,
     now: () => clock,
-    random: () => 0,
+    random: () => 0.5,
     search: '?skiplog=https://fn-telemetry.mathornament.workers.dev/api/ingest',
     batchDelayMs: 0,
     backoffBaseMs: 1000,
-    maxConsecutiveFailures: 3,
+    backoffMaxMs: 8000,
     attachLifecycle: false,
     getSync: () => syncState,
     getView: () => ({ sig: '3333', kind: 'H', print: 'jets', chart: 'disc', zoom: 1, tier: 0, playing: true, url: '#k=3333' }),
-    fetch: async () => {
+    fetch: async (_url, opts) => {
       fetchCalls += 1;
-      return { ok: false, status: 500, headers: new Map() };
+      if (!serverHealthy) return { ok: false, status: 500, headers: new Map() };
+      deliveredBodies.push(JSON.parse(opts.body));
+      return { ok: true, status: 200, headers: new Map() };
     },
-    sendBeacon: () => {
-      beaconCalls += 1;
-      return true;
-    },
+    sendBeacon: () => true,
   });
 
-  for (let i = 1; i <= 3; i++) {
-    clock += 100_000;
+  for (let i = 1; i <= 4; i++) {
+    clock += 10_000;
     syncState = { ...syncState, frames: i * 60, skips: i };
     logger.flush('burst');
     await new Promise((r) => setTimeout(r, 10));
   }
-  assert.equal(fetchCalls, 3);
-  assert.equal(logger.getTransportState().circuitOpen, true);
+  assert.equal(fetchCalls, 4);
+  assert.equal(logger.getTransportState().circuitOpen, false, 'transient 500 must NOT permanently trip circuitOpen');
   assert.equal(logger.getTransportState().lastStatus, 500);
+  assert.equal(logger.getTransportState().queuedCount, 4);
 
-  // Subsequent flushes (including pagehide & marker) drop silently, local list still works
-  clock += 1_000_000;
-  syncState = { ...syncState, frames: 240, skips: 4 };
-  const ep4 = logger.flush('burst');
-  clock += 1000;
+  // Server recovers -> next flush delivers queued episodes cleanly
+  serverHealthy = true;
+  clock += 10_000;
   syncState = { ...syncState, frames: 300, skips: 5 };
-  const ep5 = logger.flush('pagehide');
-  assert.ok(ep4 && ep5);
-  assert.equal(logger.list().length, 5);
-  assert.equal(fetchCalls, 3);
-  assert.equal(beaconCalls, 0);
+  logger.flush('burst');
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(logger.getTransportState().circuitOpen, false);
+  assert.equal(logger.getTransportState().lastStatus, 200);
+  assert.equal(logger.getTransportState().queuedCount, 0);
+  const deliveredCount = deliveredBodies.reduce((acc, b) => acc + (Array.isArray(b.episodes) ? b.episodes.length : 1), 0);
+  assert.equal(deliveredCount, 5, 'all 4 retained + 1 new episode delivered on recovery');
   logger.close();
 });
 
@@ -2332,29 +2340,32 @@ test('skip-log: stalled fetch aborts on timeout, caps inFlight=1, setEndpoint re
     sendBeacon: () => true,
   });
 
-  // Start stalled request; concurrent 2nd flush drops cleanly due to inFlight === 1
+  // Start stalled request; concurrent 2nd flush queues cleanly instead of dropping when inFlight === 1
   logger.flush('burst');
   assert.equal(logger.getTransportState().inFlight, 1);
   clock += 10;
   syncState = { ...syncState, frames: 120, skips: 2 };
   logger.flush('burst');
   assert.equal(calls, 1);
-  assert.equal(logger.getTransportState().droppedCount, 1);
+  assert.equal(logger.getTransportState().droppedCount, 0);
+  assert.equal(logger.getTransportState().queuedCount, 1);
 
-  // Wait for abort timeout -> records 'timeout' failure cleanly
+  // Wait for abort timeout -> records 'timeout' failure cleanly without tripping permanent circuitOpen
   await new Promise((r) => setTimeout(r, 45));
   assert.equal(logger.getTransportState().inFlight, 0);
   assert.equal(logger.getTransportState().lastError, 'timeout');
   assert.equal(logger.getTransportState().consecutiveFailures, 1);
+  assert.equal(logger.getTransportState().circuitOpen, false);
 
-  // 2nd timeout trips circuitOpen (maxConsecutiveFailures=2)
+  // 2nd timeout backs off without tripping permanent circuitOpen
   clock += 20_000;
   syncState = { ...syncState, frames: 180, skips: 3 };
   logger.flush('burst');
   await new Promise((r) => setTimeout(r, 45));
-  assert.equal(logger.getTransportState().circuitOpen, true);
+  assert.equal(logger.getTransportState().consecutiveFailures, 2);
+  assert.equal(logger.getTransportState().circuitOpen, false);
 
-  // setEndpoint resets circuit breaker; server responds with X-Telemetry-Sample: 0
+  // setEndpoint resets transport health; server responds with X-Telemetry-Sample: 0
   fetchMode = 'sample0';
   logger.setEndpoint('https://fn-telemetry.mathornament.workers.dev/api/ingest');
   assert.equal(logger.getTransportState().circuitOpen, false);

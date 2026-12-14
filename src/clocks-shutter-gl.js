@@ -25,6 +25,7 @@
 // elliptic integral, which this pass does not have.)
 
 import { warmClockMesh } from './clocks-mesh-gl.js';
+import { createGpuFenceTracker } from './gpu-monitor.js';
 
 const VERT = `
 attribute vec2 aPos;
@@ -173,6 +174,7 @@ export function globeExposure(taps, soft = 0) {
  */
 export function createClocksShutter(under) {
   let cv = null, gl = null, prog = null, tex = null, loc = null, dead = false, shown = false;
+  let fence = null, frameSeq = 0;
   let overlayTex = null;
   let target = null, targetW = 0, targetH = 0;
   let shortTex = null, shortTarget = null, shortW = 0, shortH = 0, passes = 1, moments = 0;
@@ -210,7 +212,8 @@ export function createClocksShutter(under) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     loc = {};
     for (const name of ['uTex', 'uSize', 'uGeom', 'uMode', 'uAxis', 'uAngle', 'uSlide', 'uTaps', 'uPixels', 'uPass', 'uSoft']) loc[name] = gl.getUniformLocation(prog, name);
-    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dead = true; gl = null; shown = false; cv.hidden = true; });
+    fence = createGpuFenceTracker(gl);
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dead = true; gl = null; shown = false; cv.hidden = true; if (fence) fence.onContextLost(); });
     return true;
   }
   const hide = () => { if (cv && shown) { cv.hidden = true; shown = false; } };
@@ -257,6 +260,7 @@ export function createClocksShutter(under) {
     if (!o || !o.src || !(o.W > 2) || !(o.H > 2)) return false;
     const w = o.src.width, h = o.src.height;
     if (!prepare(w, h, !!o.paintMesh)) return false;
+    if (fence) fence.poll();
     if (o.paintMesh && !o.paintMesh(gl, target, w, h, true)) return false;
     gl.viewport(0, 0, w, h);
     gl.useProgram(prog);
@@ -314,10 +318,32 @@ export function createClocksShutter(under) {
     gl.uniform1f(loc.uAngle, reach);
     gl.uniform1f(loc.uTaps, split ? split.groups : taps);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (fence) fence.push();
+    frameSeq += 1;
     passes = split ? 2 : 1;
     moments = split ? split.groups * split.inner : taps;
     if (!shown) { cv.hidden = false; shown = true; }
     return true;
+  }
+  function getGpuMetrics() {
+    if (!shown || !gl || !fence) return null;
+    const fst = fence.stats();
+    return {
+      source: 'clocks-shutter-gl',
+      gpuGeneration: fst.generation,
+      gpuFrameSeq: frameSeq,
+      gpuMs: null, gpuMsP95: null, gpuMsMax: null,
+      gpuInFlight: fst.inFlight,
+      gpuQueueMs: +fst.queueMs.toFixed(2),
+      gpuQueueMsMax: +fst.queueMsMax.toFixed(2),
+      lifetimeGpuQueueMsMax: +fst.lifetimeQueueMsMax.toFixed(2),
+      gpuFenceSeq: fst.fenceSeq, gpuFencePollSeq: fst.pollSeq, gpuFenceGen: fst.generation,
+      fboPasses: passes, drawCalls: passes,
+      renderW: cv ? cv.width : 0, renderH: cv ? cv.height : 0,
+      totalCompiles: 1, totalFboAllocs: 0, compiles: 1, fboAllocs: 0,
+      shutTaps: moments,
+      timerSupported: false,
+    };
   }
   function warm(w, h, mesh, globe = false) {
     if (shown || !prepare(w, h, mesh)) return false;
@@ -326,5 +352,5 @@ export function createClocksShutter(under) {
   }
   /** The moving picture once, onto the shutter's own source, while nothing of it shows; on a globe with the target between a long turn's two passes. */
   const rehearse = (w, h, paintMesh, globe = false) => !shown && prepare(w, h, true) && (!globe || prepareShort(w, h)) && paintMesh(gl, target, w, h);
-  return { blur, warm, rehearse, hide, passes: () => passes, moments: () => moments, isShown: () => shown, canvas: () => cv };
+  return { blur, warm, rehearse, hide, getGpuMetrics, passes: () => passes, moments: () => moments, isShown: () => shown, canvas: () => cv };
 }

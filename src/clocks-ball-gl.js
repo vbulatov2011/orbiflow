@@ -29,6 +29,7 @@ import { apply3, invIso } from './tc-group.js';
 import { GLSL_HEAD, QUAD_VS, SRGB_GLSL, SHUTTER_LIGHT_GLSL } from './gl-utils.js';
 import { softEnd } from './exposure.js';
 import { lightIn } from './gl-math.js';
+import { createGpuFenceTracker } from './gpu-monitor.js';
 
 /** The baked scroll lies on a square this far either way from its middle (it reaches 1), and has so many places a side. */
 export const BAKE_HALF = 1.16;
@@ -405,6 +406,7 @@ function turned(R, [x, y, z], w) {
  */
 export function createBallPainter(under) {
   let cv = null, gl = null, dead = false, shown = false, P = null, T = null, cellOf = null, cell = null, was = null, taps = 0, steps = 0, side = 0, srgb = true;
+  let fence = null, frameSeq = 0;
   const stats = { frames: 0, cells: 0, programs: 0, moments: 0, scale: 1 };
   const MAX = (g) => { const e = g.getExtension('EXT_texture_filter_anisotropic'); return e ? { e, n: Math.min(8, g.getParameter(e.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1) } : null; };
   function init() {
@@ -431,7 +433,8 @@ export function createBallPainter(under) {
     const B = bakeScroll();
     g.bindTexture(g.TEXTURE_2D, T.scroll); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA16F, B.n, B.n, 0, g.RGBA, g.FLOAT, B.px);
     under.parentElement.insertBefore(cv, under.nextSibling);
-    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dead = true; gl = null; shown = false; cv.hidden = true; });
+    fence = createGpuFenceTracker(g);
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dead = true; gl = null; shown = false; cv.hidden = true; if (fence) fence.onContextLost(); });
     gl = g; dead = false;
     return true;
   }
@@ -479,6 +482,7 @@ export function createBallPainter(under) {
   function draw(o) {
     const { W, H, dpr, G, V } = o, w = Math.round(W * dpr), h = Math.round(H * dpr);
     if (!(w > 2 && h > 2) || !init() || gl.isContextLost() || !lay(o.set)) return false;
+    if (fence) fence.poll();
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     // (the smaller picture of a fast stroke: made here, with the canvas, and not in the stroke)
     const sw = Math.ceil(SMALLER * w), sh = Math.ceil(SMALLER * h), few = scaleOf(w, h, TAPS, dpr, 2) < 1;
@@ -546,8 +550,30 @@ export function createBallPainter(under) {
     // ghosts asks how far apart they stand. At any pace: a moment here is a smear itself and leaves no gap. Held to 96, as
     // the shutters of separate pictures are, a glide of 80 px a step and more was counted as a comb, every frame a ghost)
     was = { ...now, far, at: o.at }; steps = far ? 1 + soft : 0; taps = far ? Math.max(6, Math.ceil((far * open * steps) / 0.75)) : 0; stats.frames++; stats.moments = n; stats.scale = pw / w;
+    if (fence) fence.push();
+    frameSeq += 1;
     if (!shown) { cv.hidden = false; shown = true; }
     return true;
   }
-  return { draw, hide, forget: () => { was = null; }, isShown: () => shown, taps: () => taps, steps: () => steps, stats: () => ({ ...stats, side, copies: cell ? cell.copies : 0, poses: cell ? cell.poses.length : 0, n: cell ? cell.n : 0, crowd: cell ? cell.crowd : 0, srgb }) };
+  function getGpuMetrics() {
+    if (!shown || !gl || !fence) return null;
+    const fst = fence.stats();
+    return {
+      source: 'clocks-ball-gl',
+      gpuGeneration: fst.generation,
+      gpuFrameSeq: frameSeq,
+      gpuMs: null, gpuMsP95: null, gpuMsMax: null,
+      gpuInFlight: fst.inFlight,
+      gpuQueueMs: +fst.queueMs.toFixed(2),
+      gpuQueueMsMax: +fst.queueMsMax.toFixed(2),
+      lifetimeGpuQueueMsMax: +fst.lifetimeQueueMsMax.toFixed(2),
+      gpuFenceSeq: fst.fenceSeq, gpuFencePollSeq: fst.pollSeq, gpuFenceGen: fst.generation,
+      fboPasses: 2, drawCalls: 2,
+      renderW: cv ? cv.width : 0, renderH: cv ? cv.height : 0,
+      totalCompiles: stats.programs, totalFboAllocs: 0, compiles: stats.programs, fboAllocs: 0,
+      shutTaps: taps,
+      timerSupported: false,
+    };
+  }
+  return { draw, hide, forget: () => { was = null; }, isShown: () => shown, taps: () => taps, steps: () => steps, getGpuMetrics, stats: () => ({ ...stats, side, copies: cell ? cell.copies : 0, poses: cell ? cell.poses.length : 0, n: cell ? cell.n : 0, crowd: cell ? cell.crowd : 0, srgb }) };
 }

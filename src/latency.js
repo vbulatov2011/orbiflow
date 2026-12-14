@@ -29,11 +29,101 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
   const streams = { pattern: 0, surface: 0, pane: 0 };
   const streamCounts = { pattern: 0, surface: 0, pane: 0 };
 
+  // Episode-scoped accumulator: never evicted by the 300-frame rolling UI ring and reset cleanly per episode.
+  const EP_SAMPLE_CAP = 2048;
+  const WIN_CAP = 256;
+  const FREEZE_MAX_MS = 10000;
+  const STALL_MIN_MS = 250;
+  const epBuf = new Float64Array(EP_SAMPLE_CAP);
+  const epScratch = new Float64Array(EP_SAMPLE_CAP);
+  const makeWin = () => ({ dt: new Float64Array(WIN_CAP), head: 0, count: 0, sum: 0 });
+  const streamWins = { pattern: makeWin(), surface: makeWin(), pane: makeWin() };
+  let epCount = 0;
+  let epSampleCount = 0;
+  let epTotalDtMs = 0;
+  let epWorstMs = 0;
+  let epMin1sFps = null;
+  let epSlowFrames = 0;
+  let epVerySlowFrames = 0;
+  let epStallCount = 0;
+  let epMaxStallMs = 0;
+  let rngState = 0x9e3779b9;
+
   let head = 0;
   let count = 0;
   let total = 0;
   let peakMs = 0;
   let peakEffMs = 0;
+
+  function resetWin(w) {
+    if (!w) return;
+    w.head = 0;
+    w.count = 0;
+    w.sum = 0;
+  }
+
+  function resetEpisode() {
+    epCount = 0;
+    epSampleCount = 0;
+    epTotalDtMs = 0;
+    epWorstMs = 0;
+    epMin1sFps = null;
+    epSlowFrames = 0;
+    epVerySlowFrames = 0;
+    epStallCount = 0;
+    epMaxStallMs = 0;
+    for (const k of Object.keys(streamWins)) resetWin(streamWins[k]);
+  }
+
+  function pushEpInterval(stream, dt, targetBeatMs) {
+    epCount += 1;
+    epTotalDtMs += dt;
+    if (dt > epWorstMs) epWorstMs = dt;
+    if (epSampleCount < EP_SAMPLE_CAP) {
+      epBuf[epSampleCount++] = dt;
+    } else {
+      // Deterministic Algorithm R reservoir sampling so long episodes preserve unbiased quantiles.
+      rngState = (Math.imul(rngState, 1664525) + 1013904223) >>> 0;
+      const idx = rngState % epCount;
+      if (idx < EP_SAMPLE_CAP) epBuf[idx] = dt;
+    }
+    if (dt > targetBeatMs * 1.5) epSlowFrames += 1;
+    if (dt > targetBeatMs * 2.0) epVerySlowFrames += 1;
+    if (dt >= STALL_MIN_MS) {
+      epStallCount += 1;
+      if (dt > epMaxStallMs) epMaxStallMs = dt;
+    }
+    let w = streamWins[stream];
+    if (!w) { w = makeWin(); streamWins[stream] = w; }
+    if (w.count === WIN_CAP) {
+      w.sum -= w.dt[w.head];
+      w.head = (w.head + 1) % WIN_CAP;
+      w.count -= 1;
+    }
+    w.dt[(w.head + w.count) % WIN_CAP] = dt;
+    w.count += 1;
+    w.sum += dt;
+    while (w.count > 1 && (w.sum - w.dt[w.head]) >= 1000) {
+      w.sum -= w.dt[w.head];
+      w.head = (w.head + 1) % WIN_CAP;
+      w.count -= 1;
+    }
+    if (w.sum >= 500) {
+      const winFps = (1000 * w.count) / w.sum;
+      if (epMin1sFps === null || winFps < epMin1sFps) epMin1sFps = winFps;
+    }
+  }
+
+  function recordStall(dtMs) {
+    if (!Number.isFinite(dtMs) || dtMs < STALL_MIN_MS || dtMs > FREEZE_MAX_MS) return;
+    epStallCount += 1;
+    if (dtMs > epMaxStallMs) epMaxStallMs = dtMs;
+    if (dtMs > epWorstMs) epWorstMs = dtMs;
+    epSlowFrames += 1;
+    epVerySlowFrames += 1;
+    const stallFps = 1000 / dtMs;
+    if (epMin1sFps === null || stallFps < epMin1sFps) epMin1sFps = stallFps;
+  }
 
   function frame(stream, t, opts = null) {
     if (!Number.isFinite(t) || t <= 0) return { dt: 0, newWorst: false };
@@ -41,6 +131,9 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
     streams[stream] = t;
     if (prev > 0) {
       const dt = t - prev;
+      const hzOpt = opts && Number.isFinite(opts.hz) && opts.hz > 0 ? opts.hz : 60;
+      const divOpt = opts && Number.isFinite(opts.div) ? Math.max(1, Math.round(opts.div || 1)) : 1;
+      const targetBeatMs = (1000 * divOpt) / hzOpt;
       if (dt > 0.5 && dt <= maxGapMs) {
         let effMs = dt;
         let skipSlots = 0;
@@ -69,7 +162,11 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
         if (dt > peakMs) peakMs = dt;
         const newWorst = effMs > peakEffMs;
         if (newWorst) peakEffMs = effMs;
+        pushEpInterval(stream, dt, targetBeatMs);
         return { dt, effMs, skipSlots, newWorst };
+      } else if (dt > maxGapMs && dt <= FREEZE_MAX_MS) {
+        // Visible-tab active freeze between 5s and 10s: keep rolling UI ring clean while recording episode stall.
+        pushEpInterval(stream, dt, targetBeatMs);
       }
     }
     return { dt: 0, newWorst: false };
@@ -78,9 +175,11 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
   function breakStreak(stream) {
     if (stream !== undefined) {
       streams[stream] = 0;
+      resetWin(streamWins[stream]);
       return;
     }
     for (const k of Object.keys(streams)) streams[k] = 0;
+    for (const k of Object.keys(streamWins)) resetWin(streamWins[k]);
   }
 
   function reset() {
@@ -91,6 +190,42 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
     peakEffMs = 0;
     for (const k of Object.keys(streamCounts)) streamCounts[k] = 0;
     breakStreak();
+    resetEpisode();
+  }
+
+  function episodeStats({ reset: shouldReset = false } = {}) {
+    let medianMs = null, p95Ms = null, p99Ms = null;
+    const worstMs = epCount > 0 || epStallCount > 0 ? epWorstMs : null;
+    if (epSampleCount > 0) {
+      const s = epScratch.subarray(0, epSampleCount);
+      s.set(epBuf.subarray(0, epSampleCount));
+      s.sort();
+      const p99Idx = Math.max(0, Math.min(epSampleCount - 1, Math.ceil(epSampleCount * 0.99) - 1));
+      const p95Idx = Math.max(0, Math.min(epSampleCount - 1, Math.ceil(epSampleCount * 0.95) - 1));
+      const mid = epSampleCount >> 1;
+      medianMs = (epSampleCount & 1) ? s[mid] : 0.5 * (s[mid - 1] + s[mid]);
+      p95Ms = s[p95Idx];
+      p99Ms = s[p99Idx];
+    }
+    const fps = epCount > 0 && epTotalDtMs > 0 ? (1000 * epCount) / epTotalDtMs : null;
+    const min1sFps = epMin1sFps !== null
+      ? epMin1sFps
+      : (epCount > 0 && epTotalDtMs >= 250 ? (1000 * epCount) / epTotalDtMs : null);
+    const out = {
+      n: epCount,
+      fps,
+      min1sFps,
+      medianMs,
+      p95Ms,
+      p99Ms,
+      worstMs,
+      slowFrames: epSlowFrames,
+      verySlowFrames: epVerySlowFrames,
+      stallCount: epStallCount,
+      maxStallMs: epMaxStallMs,
+    };
+    if (shouldReset) resetEpisode();
+    return out;
   }
 
   function stats() {
@@ -168,5 +303,5 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
     };
   }
 
-  return { frame, breakStreak, reset, stats };
+  return { frame, breakStreak, reset, stats, episodeStats, resetEpisode, recordStall };
 }

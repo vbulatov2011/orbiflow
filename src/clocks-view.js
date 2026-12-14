@@ -1493,12 +1493,15 @@ export function createClocksView(deps) {
   // own turn then draws nothing more. One drawing a frame, whichever of the two comes first in it. And while the
   // pane has the scrolls in its own picture, blurred by the shutter, nothing is drawn here: the pane draws a sharp
   // picture when the motion ends, and the scrolls come back with it. Should it not, they come back by themselves.)
-  let synced = false, lastDrawAt = -Infinity;      // (when the scrolls were drawn last: shown, below)
+  let synced = false, lastDrawAt = -Infinity, idleAnimating = false;      // (when the scrolls were drawn last: shown, below)
   const BAKED_MOST = 220;
+  const reqTick = (fn) => (typeof deps.requestFrame === 'function' ? deps.requestFrame(fn) : requestAnimationFrame(fn));
+  const cancelTick = (id) => (typeof deps.cancelFrame === 'function' ? deps.cancelFrame(id) : cancelAnimationFrame(id));
+  const endIdleAnim = () => { if (idleAnimating) { idleAnimating = false; if (typeof deps.onIdle === 'function') deps.onIdle(); } };
   const tick = (t) => {
     raf = 0;
-    if (!on) return;
-    if (synced) synced = false;
+    if (!on) { endIdleAnim(); return; }
+    if (synced) { synced = false; idleAnimating = false; }
     else if (baked > 0) {
       // (the pane has not drawn for a while: it is asked for its sharp picture, and the scrolls come back with it, in
       // sync(). They are not drawn here over the pane's blurred picture of them. Only if it does not come at all.)
@@ -1507,15 +1510,23 @@ export function createClocksView(deps) {
       // The colour has its own animation loop while the pattern stands still. It draws in the frames
       // that are pictures by the page's pacer. Never gate sync(), an explicit seek, or recovery of the
       // sharp picture above.
-      if (!deps.pictureDue || deps.pictureDue(t)) draw();
+      if (!deps.pictureDue || deps.pictureDue(t)) {
+        draw();
+        idleAnimating = true;
+        if (typeof deps.onFrame === 'function') deps.onFrame(t);
+      }
+    } else {
+      endIdleAnim();
     }
-    if (!still || baked) raf = requestAnimationFrame(tick);
+    if (!still || baked) raf = reqTick(tick);
+    else endIdleAnim();
   };
   function setOn(want, staticFill = false) {
     want = !!want;
     if (want === on && staticFill === still) return;
     cancelWarm();
-    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (raf) { cancelTick(raf); raf = 0; }
+    endIdleAnim();
     on = want;
     still = staticFill;
     canvas.hidden = !on;
@@ -1526,7 +1537,7 @@ export function createClocksView(deps) {
       copiesKey = laidKey = '';
       if (!still) {
         if (!t0) t0 = clock();
-        if (!raf) raf = requestAnimationFrame(tick);
+        if (!raf) raf = reqTick(tick);
       }
     } else {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1540,7 +1551,7 @@ export function createClocksView(deps) {
       cancelWarm();
       synced = true;
       // A static print needs only the sharp-frame recovery after a shutter.
-      if (still && !raf && (bakedNow || o?.motion)) raf = requestAnimationFrame(tick);
+      if (still && !raf && (bakedNow || o?.motion)) raf = reqTick(tick);
       if (baked > 0 && bakedNow) { bakedNow = false; return; }              // (they are in the pane's own picture)
       if (o && o.kind === 'S' && sphereShutter(o.motion, o.sphereOverlay)) {
         // Leave the sharp layer intact when the shutter cannot draw.
@@ -1557,6 +1568,7 @@ export function createClocksView(deps) {
     shuttered: () => (on && own && baked > 0 ? ownTaps : on && ball.isShown() ? ball.taps() : 0),
     shutterPasses: () => (ball.isShown() ? 1 : shutter.passes()),
     ballStats: ball.stats,
+    getGpuMetrics: () => (on && ball.isShown() ? ball.getGpuMetrics() : (on && shutter.isShown() ? shutter.getGpuMetrics() : null)),
     exposedMarks: () => on && own && baked > 0 && ownMarks,
     /** The length of that shutter's exposure, in steps of the picture: 1 the even step, up to 2 with its soft end. */
     shutterSteps: () => (on && own && baked > 0 ? ownSteps : on && ball.isShown() ? ball.steps() : 0),

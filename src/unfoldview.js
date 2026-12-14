@@ -306,11 +306,33 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     draw();
     syncTransport();
   }
+  let scrubIdleTimer = 0;
+  function clearScrubIdle() {
+    if (scrubIdleTimer) { clearTimeout(scrubIdleTimer); scrubIdleTimer = 0; }
+  }
   function onJourney(j) {
+    const playing = timeline.isPlaying();
+    const tStart = inFrame ? frameT : (typeof performance !== 'undefined' ? performance.now() : Date.now());
     applyJourney(j);
-    if (timeline.isPlaying()) { wasPlaying = true; if (onFrame && inFrame) onFrame(frameT); }
+    if (playing) {
+      clearScrubIdle();
+      wasPlaying = true;
+      if (onFrame && inFrame) onFrame(frameT);
+    } else if (open && onFrame) {
+      // Unfold scrub frames also draw heavy WebGL geometry synchronously; feed syncMon/latencyMeter/syncProbe.
+      wasPlaying = true;
+      onFrame(tStart);
+      clearScrubIdle();
+      scrubIdleTimer = setTimeout(() => {
+        scrubIdleTimer = 0;
+        if (!timeline || !timeline.isPlaying()) {
+          if (wasPlaying) { wasPlaying = false; if (onIdle) onIdle(); }
+        }
+      }, 250);
+    }
   }
   function rest() {
+    clearScrubIdle();
     if (wasPlaying) { wasPlaying = false; if (onIdle) onIdle(); }
     say();
     onChange();
@@ -548,6 +570,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     },
     close({ focus = true, now = false } = {}) {
       if (!open) return;
+      clearScrubIdle();
       cancelHold();
       if (timeline.isPlaying()) pausePlay();
       route = []; going = null; leg = null;

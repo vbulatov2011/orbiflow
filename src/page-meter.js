@@ -131,6 +131,28 @@ export function createPageMeter(deps) {
         ...(Number.isFinite(ev.handedMs) ? { handedMs: +ev.handedMs.toFixed(1) } : {}),
       });
     },
+    onFreezeStall: (ev) => {
+      if (!ev || !(ev.dt > 0)) return;
+      latencyMeter.recordStall(ev.dt);
+      const print = deps.getPrint();
+      fidelity.recordAnomaly(ev.kind || 'freeze-stall', {
+        t: ev.at,
+        severity: 'high',
+        dtMs: Math.round(ev.dt),
+        source: print ? print.kind : '',
+      });
+    },
+    onShownGap: (ev) => {
+      if (!ev) return;
+      const print = deps.getPrint();
+      fidelity.recordAnomaly('shown-gap', {
+        t: ev.at,
+        severity: 'medium',
+        missedFrames: Math.max(0, Math.round(ev.missedFrames || 0)),
+        ...(Number.isFinite(ev.dP) ? { dP: Math.round(ev.dP) } : {}),
+        source: print ? print.kind : '',
+      });
+    },
   });
   const fidelity = createFidelityTracker({
     spatialStats: true,
@@ -156,7 +178,7 @@ export function createPageMeter(deps) {
   let lastNonFluidProbeAt = 0;
   let lastSurfaceProbeAt = 0;
   let wantNonFluidProbe = false;
-  let lastGlErrCheckAt = 0;
+  let lastGlErrCheckAt = -1e9;
   let lastGpuSeq = 0;
   let lastGpuFenceSeq = 0;
   let lastGpuSource = '';
@@ -495,24 +517,43 @@ export function createPageMeter(deps) {
   }
 
   const glErrorCheckTask = () => {
-    if (dropHidden2dProbes()) return false;
-    const fluid = deps.getFluid();
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
+    if (loop.isActive() || (typeof deps.isMoving === 'function' && deps.isMoving())) return false;
+    const shown2 = typeof deps.isShown2 === 'function' ? !!deps.isShown2() : true;
+    const shown3 = typeof deps.isShown3 === 'function' ? !!deps.isShown3() : false;
+    if (!shown2 && !shown3) return false;
+    const fluid = shown2 ? deps.getFluid() : null;
     const ctxGl = fluid && typeof fluid.getGlContext === 'function' ? fluid.getGlContext() : null;
-    const g = (ctxGl && ctxGl.gl) || (fluid && fluid.gl && fluid.gl.gl) || deps.getChainGl();
-    if (!g || (typeof g.isContextLost === 'function' && g.isContextLost())) return;
-    try {
-      const err = g.getError();
-      if (err && err !== g.NO_ERROR) {
-        const print = deps.getPrint();
-        fidelity.recordAnomaly('gl-error', { code: err, source: print ? print.kind : '' });
-      }
-    } catch { /* ignore */ }
+    const contexts = [];
+    const g2 = shown2 ? ((ctxGl && ctxGl.gl) || (fluid && fluid.gl && fluid.gl.gl) || deps.getChainGl() || null) : null;
+    const g3 = shown3 ? (deps.getStage?.()?.gl || null) : null;
+    if (g2) contexts.push(g2);
+    if (g3 && g3 !== g2) contexts.push(g3);
+    if (!contexts.length) return;
+    for (const g of contexts) {
+      if (typeof g.isContextLost === 'function' && g.isContextLost()) continue;
+      try {
+        const err = g.getError();
+        if (err && err !== g.NO_ERROR) {
+          const print = deps.getPrint();
+          fidelity.recordAnomaly('gl-error', { code: err, source: g === g3 && g3 !== g2 ? 'gl3' : (print ? print.kind : '') });
+        }
+      } catch { /* ignore */ }
+    }
   };
 
-  function scheduleGlErrorCheck(now) {
-    if (loop.isActive() || (typeof deps.isMoving === 'function' && deps.isMoving())) return;
+  let glErrRestTimer = 0;
+  function scheduleGlErrorCheck(now, { atRest = false } = {}) {
+    if (!atRest && (loop.isActive() || (typeof deps.isMoving === 'function' && deps.isMoving()))) return;
     if (now - lastGlErrCheckAt < 10000) return;
     lastGlErrCheckAt = now;
+    if (atRest && loop.isActive()) {
+      if (!glErrRestTimer) {
+        glErrRestTimer = setTimeout(() => { glErrRestTimer = 0; glErrorCheckTask(); }, 32);
+        if (glErrRestTimer && typeof glErrRestTimer.unref === 'function') glErrRestTimer.unref();
+      }
+      return;
+    }
     later('fidelity.glErr', glErrorCheckTask, 0.5);
   }
 
@@ -651,7 +692,19 @@ export function createPageMeter(deps) {
     } else schedulePaintLatency(false);
   }
 
-  const syncProbe = createPresentationProbe((n, at) => { if (syncProbeOn && syncMon.presented(n, at)) syncChanged(); });      // (a time that comes back after it was switched off is let go)
+  const syncDrawSerial = new Int32Array(64).fill(-1);
+  const syncDrawPerf = new Float64Array(64);
+  const readDrawPerf = (sn) => (sn >= 0 && syncDrawSerial[sn & 63] === sn ? syncDrawPerf[sn & 63] : NaN);
+
+  const syncProbe = createPresentationProbe((n, at) => {
+    if (!syncProbeOn) return;
+    const skipLog = deps.getSkipLog();
+    if (skipLog && typeof skipLog.noteFrameShown === 'function') {
+      const frameDrawnPerfT = readDrawPerf(n);
+      skipLog.noteFrameShown({ shownPerfT: at, ...(Number.isFinite(frameDrawnPerfT) ? { frameDrawnPerfT } : {}) });
+    }
+    if (syncMon.presented(n, at)) syncChanged();
+  });      // (a time that comes back after it was switched off is let go)
   if (syncProbe) syncProbe.set(syncProbeOn);
   /** Are the browser's times the count? Where it can be asked, is asked, and its times are trusted. */
   const syncByShown = () => !!syncProbe && syncProbeOn && syncTrust;
@@ -713,7 +766,14 @@ export function createPageMeter(deps) {
   // (frames drawn ahead, frame clock, and post-frame end clock are owned by loop.js)
   loop.configure({
     perf,
-    onHandoverEvent: (t, late) => { if (syncMon.handed(t, late)) syncChanged(); },
+    onHandoverEvent: (t, late) => {
+      const skipLog = deps.getSkipLog();
+      if (skipLog && typeof skipLog.noteFrameHanded === 'function') {
+        const frameDrawnPerfT = readDrawPerf(syncSerial);
+        skipLog.noteFrameHanded({ handoffPerfT: t + late, ...(Number.isFinite(frameDrawnPerfT) ? { frameDrawnPerfT } : {}) });
+      }
+      if (syncMon.handed(t, late)) syncChanged();
+    },
     onClockEvent: (t, restedMs) => { if (syncMon.clock(t, restedMs)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
     onFrameEnd: (n, at) => {
       if (syncMon.ended(n, at, frameNote)) syncChanged();
@@ -934,6 +994,8 @@ export function createPageMeter(deps) {
     if (sn !== syncSerial) {            // (the first of the page's streams to draw in this animation frame)
       syncSerial = sn;
       syncSerialT = t;
+      syncDrawSerial[sn & 63] = sn;
+      syncDrawPerf[sn & 63] = performance.now();
       if (syncProbe) syncProbe.mark(sn);
       loop.armFrameEnd(sn);
     }
@@ -964,6 +1026,7 @@ export function createPageMeter(deps) {
       syncLatencyMeta();
       metaDirty = false;
     }
+    scheduleGlErrorCheck(performance.now(), { atRest: true });
   }
 
   function setTopline(on, keep = true) {

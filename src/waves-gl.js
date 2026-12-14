@@ -20,6 +20,7 @@ import { WAVE_ROOM, WAVE_TUNE, packWaves } from './waves.js';
 import { JET_INKS } from './jets.js';
 import { inv3, mul3, toColMajor3 } from './gl-math.js';
 import { GLSL_HEAD, QUAD_VS, compileProgramWithUniforms, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms, createGlBuffer, createTex2D } from './gl-utils.js';
+import { createGpuFenceTracker } from './gpu-monitor.js';
 
 const MAX_WALLS = 48;
 const INKS = JET_INKS.length;
@@ -840,10 +841,13 @@ export function createWavesGL(overlayCanvas) {
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
     wallsOf = null;
     inkDark = null;
+    if (fence) fence.reinit(gl);
+    else fence = createGpuFenceTracker(gl);
     ready = true;
     return true;
   }
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelWarm(); lost = true; ready = false; });
+  let fence = null, gpuFrameSeq = 0;
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelWarm(); lost = true; ready = false; if (fence) fence.onContextLost(); });
   canvas.addEventListener('webglcontextrestored', () => {
     cancelWarm();
     lost = false; tried = false; ready = false; vao = null; wallUbo = null; srcUbo = null; frameUbo = null; wallsOf = null; shutFbo = null; shutTmpFbo = null;
@@ -1167,6 +1171,8 @@ export function createWavesGL(overlayCanvas) {
         scheduleWarm(K, bwPx, bhPx);
       }
       gl.bindVertexArray(null);
+      if (fence) { fence.poll(); fence.push(); }
+      gpuFrameSeq += 1;
       // (for measuring: a pixel read back makes the frame's time the time the graphics card took over it)
       if (WAVE_TUNE.time) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePx);
       const fullW = Math.max(1, W * dpr);
@@ -1183,6 +1189,28 @@ export function createWavesGL(overlayCanvas) {
     /** The last frame again (a snapshot reads the canvas in the turn it was drawn in). */
     redraw() { return last ? api.render(last) : false; },
     blurInfo: () => ({ blurActive: log.blurActive, blurTaps: log.blurTaps, effectiveTaps: log.blurTaps, blurPasses: log.blurPasses, blurJitter: log.blurJitter }),
+    getGpuMetrics() {
+      if (!ready || lost || !gl || !fence) return null;
+      const fst = fence.stats();
+      return {
+        source: 'waves-gl',
+        gpuGeneration: fst.generation,
+        gpuFrameSeq,
+        gpuMs: null, gpuMsP95: null, gpuMsMax: null,
+        gpuInFlight: fst.inFlight,
+        gpuQueueMs: +fst.queueMs.toFixed(2),
+        gpuQueueMsMax: +fst.queueMsMax.toFixed(2),
+        lifetimeGpuQueueMsMax: +fst.lifetimeQueueMsMax.toFixed(2),
+        gpuFenceSeq: fst.fenceSeq, gpuFencePollSeq: fst.pollSeq, gpuFenceGen: fst.generation,
+        fboPasses: log.fboPasses || 0,
+        drawCalls: log.frames > 0 ? Math.max(1, log.fboPasses || 1) : 0,
+        totalCompiles: log.totalCompiles || 0, totalFboAllocs: log.totalFboAllocs || 0,
+        compiles: log.compiles || 0, fboAllocs: log.fboAllocs || 0,
+        shutTaps: log.shutTaps || 0,
+        renderW: log.w || 0, renderH: log.h || 0,
+        timerSupported: false,
+      };
+    },
     stats: () => ({ ...log, ready: ready && !lost, active: active && ready && !lost, room: WAVE_ROOM }),
   };
   return api;

@@ -435,3 +435,15 @@ export const DETECTORS_PART = Object.freeze([
     fluid: deviceView({ isPhone: false, isTouch: true }, 'mobile_mid'), governor: deviceView({ isPhone: false, isTouch: true }, 'tablet_high'),
   }),
 ]);
+
+/** Refine a coarse telemetry device model using viewport/screen dimensions (iPad Pro 12.9/13). */
+export function inferDeviceModelHint({ model = '', w = 0, h = 0, scrMax = 0 } = {}) {
+  const vpMax = Math.max(w, h);
+  const vpMin = Math.min(w, h);
+  if (model === 'iPad') {
+    if (vpMax === 1376 || scrMax === 1376 || w === 1032 || h === 1032) return 'iPad (M4)';
+    if (vpMax === 1366 || scrMax === 1366 || ((w === 1024 || h === 1024) && (scrMax === 0 || scrMax >= 1300) && (vpMax >= 1100 || vpMin >= 850))) return 'iPad (M1)';
+    return model;
+  }
+  return model;
+}
