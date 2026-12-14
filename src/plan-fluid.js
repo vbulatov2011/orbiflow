@@ -102,6 +102,9 @@ export function fullGrids(dev, s) {
 
 // ---- moved whole from src/fluid-quality.js, which exports them from here (its text and its parameters as they were)
 
+/** Half-width threshold in Poincare disc units above which a hyperbolic domain counts as wide. */
+export const WIDE_PIECE = 0.85;
+
 function isEuclid3ViewChart(chart) {
   return chart === 'proj' || chart === 'ring' || chart === 'logpolar' || chart === 'riemann';
 }
@@ -145,6 +148,51 @@ export function wantAdaptiveSimRes(domain, chart = 'disc', opts = {}) {
 export function simGrid(dev, s) {
   const { domain, chart, baseSimRes, isPhone, domHx, domHy, displayFilter, stepRate } = s;
   return wantAdaptiveSimRes(domain, chart, { baseSimRes, isPhone, domHx, domHy, displayFilter, stepRate });
+}
+
+/**
+ * Compute adaptive dye texture resolution for a domain, chart, and zoom level.
+ */
+export function wantAdaptiveDyeRes(domain, chart = 'disc', zoom = 1, opts = {}) {
+  const dyeResFlat = Number.isFinite(opts.dyeResFlat) && opts.dyeResFlat > 0
+    ? opts.dyeResFlat
+    : (opts.isPhone ? 256 : 512);
+  if (!domain || domain.kind === 'S') return dyeResFlat;
+  if (opts.displayFilter === 'bilinear' || opts.stepRate === 2) {
+    return dyeResFlat;
+  }
+  const isPhone = !!opts.isPhone;
+  // Rosettes live on one 6.40-unit square (~3.2x wider than 2222): upgrade dye grid so 3., 5., *3.
+  // match wallpaper crispness on both Pixel 10 phones (768) and desktop/tablets (1024).
+  if (domain.kind === 'E' && domain.rosette) {
+    return isPhone ? 768 : 1024;
+  }
+  if (domain.kind === 'E' && isEuclid3ViewChart(chart) && !(chart === 'ring' && domain.frieze && !isPhone)) {
+    return isPhone ? 512 : 1024;
+  }
+  const dh = domain.domHalf;
+  const fallbackHx = Number.isFinite(opts.domHx) ? opts.domHx : 0.96;
+  const fallbackHy = Number.isFinite(opts.domHy) ? opts.domHy : 0.96;
+  const maxH = dh ? Math.max(dh[0], dh[1]) : Math.max(fallbackHx, fallbackHy);
+  if (isPhone) {
+    if (opts.dyeOnly) return 512;
+    if (domain.kind === 'H' && chart === 'klein' && maxH >= 0.36) return 512;
+    return (domain.kind === 'E' && !domain.frieze) ? 384 : dyeResFlat;
+  }
+  const curDyeRes = Number.isFinite(opts.currentDyeRes) && opts.currentDyeRes > 0 ? opts.currentDyeRes : dyeResFlat;
+  const wantZoomHi = curDyeRes >= 1024 ? (zoom >= 1.55) : (zoom >= 1.75);
+  const wantWideChartHi = domain.kind === 'H'
+    && ((chart === 'klein' && maxH >= 0.36) || ((chart === 'uhp' || chart === 'disc') && maxH >= WIDE_PIECE));
+  return (wantZoomHi || wantWideChartHi) ? 1024 : dyeResFlat;
+}
+
+/**
+ * The lever beside wantAdaptiveDyeRes: the ink grid of a surface, a chart and a zoom by the caller's options, which
+ * come in s one by one. It decides by the phone flag of those options, as the function did, and reads no view.
+ */
+export function dyeGrid(dev, s) {
+  const { domain, chart, zoom, dyeResFlat, currentDyeRes, isPhone, domHx, domHy, displayFilter, stepRate, dyeOnly } = s;
+  return wantAdaptiveDyeRes(domain, chart, zoom, { dyeResFlat, currentDyeRes, isPhone, domHx, domHy, displayFilter, stepRate, dyeOnly });
 }
 
 /**
@@ -286,5 +334,35 @@ export const LEVERS = Object.freeze({
       lastCanvasH: [2000],
     },
     odd: '',
+  },
+  dyeGrid: {
+    from: 'src/fluid-quality.js:42-44,81-110',
+    dev: 'none',
+    when: 'view',
+    reads: ['domain', 'domain.kind', 'domain.rosette', 'domain.frieze', 'domain.domHalf', 'chart', 'zoom', 'dyeResFlat', 'currentDyeRes', 'isPhone',
+      'domHx', 'domHy', 'displayFilter', 'stepRate', 'dyeOnly'],
+    // (each kind, a rosette, a frieze; a piece's half-widths about 0.36 and WIDE_PIECE (0.85), by each of its two
+    // numbers, or none, when the caller's domHx and domHy stand in; every chart it names and none; the zoom about
+    // 1.55 and 1.75 and between them; a base and a current grid that are no number, not over 0, 1, and about 1024)
+    edges: {
+      domain: [
+        null, { kind: 'S' }, { kind: 'E', rosette: true }, { kind: 'E' }, { kind: 'E', frieze: true }, { kind: 'H' },
+        { kind: 'H', domHalf: [0.1, 0.9] },
+        { kind: 'H', domHalf: [0.35, 0.1] }, { kind: 'H', domHalf: [0.36, 0.1] }, { kind: 'H', domHalf: [0.37, 0.1] },
+        { kind: 'H', domHalf: [0.84, 0.1] }, { kind: 'H', domHalf: [0.85, 0.1] }, { kind: 'H', domHalf: [0.86, 0.1] },
+      ],
+      chart: ['proj', 'ring', 'logpolar', 'riemann', 'plane', 'disc', 'klein', 'uhp', undefined],
+      zoom: [undefined, 1.54, 1.55, 1.6, 1.74, 1.75],
+      // (2048: a base over 1024, so that the zoom's threshold, which the current grid picks, is seen in what is given)
+      dyeResFlat: [undefined, 0, 1, 300, 1024, 2048, Infinity],
+      currentDyeRes: [undefined, -1, 0, 1, 1023, 1024],
+      isPhone: [false, true],
+      domHx: [undefined, 0.1],
+      domHy: [undefined, 0.1],
+      displayFilter: ['catmull', 'bilinear'],
+      stepRate: [1, 2],
+      dyeOnly: [false, true],
+    },
+    odd: 'the three charts it names for a wide hyperbolic piece are all the hyperbolic charts: the chart picks the threshold alone (0.36 in Klein, WIDE_PIECE elsewhere), and a piece is wide at 0.85 here and at 0.88 for the flow (wantAdaptiveSimRes). The ink without flow (opts.dyeOnly) is false wherever src/fluid-loop.js sets it. The base by the phone flag (256 or 512) is a copy of src/fluid-gl.js\'s, which always hands its own. A frieze in the ring off a phone is left out of the wide charts\' 1024, and src/fluid-gl.js gives it 1024 again in a large desktop window',
   },
 });

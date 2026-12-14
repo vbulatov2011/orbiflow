@@ -12,8 +12,9 @@ import {
 } from './euclid-chart.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc } from './hyp.js';
 
-/** Half-width threshold in Poincare disc units above which a hyperbolic domain counts as wide. */
-export const WIDE_PIECE = 0.85;
+// The half-width threshold in Poincare disc units above which a hyperbolic domain counts as wide: moved whole into
+// src/plan-fluid.js with the ink grid's rule that reads it (below); this module exports it from there as before.
+export { WIDE_PIECE } from './plan-fluid.js';
 
 /** PPT threshold above which nested fine-scale zoom child solvers activate. */
 export const CHILD_PPT_THRESHOLD = 1.45;
@@ -39,50 +40,11 @@ export function movingScale(smear, least) {
   return 1 - (1 - least) * t * t * (3 - 2 * t);
 }
 
-function isEuclid3ViewChart(chart) {
-  return chart === 'proj' || chart === 'ring' || chart === 'logpolar' || chart === 'riemann';
-}
-
-// The adaptive velocity/pressure simulation grid resolution for a domain & chart: moved whole, with its text and its
-// parameters, into src/plan-fluid.js (Sun 13 Dec 2026, the levers' wave), where the decisions by device and level
-// stand together. This module exports it from there as before.
-export { wantAdaptiveSimRes } from './plan-fluid.js';
-
-/**
- * Compute adaptive dye texture resolution for a domain, chart, and zoom level.
- */
-export function wantAdaptiveDyeRes(domain, chart = 'disc', zoom = 1, opts = {}) {
-  const dyeResFlat = Number.isFinite(opts.dyeResFlat) && opts.dyeResFlat > 0
-    ? opts.dyeResFlat
-    : (opts.isPhone ? 256 : 512);
-  if (!domain || domain.kind === 'S') return dyeResFlat;
-  if (opts.displayFilter === 'bilinear' || opts.stepRate === 2) {
-    return dyeResFlat;
-  }
-  const isPhone = !!opts.isPhone;
-  // Rosettes live on one 6.40-unit square (~3.2x wider than 2222): upgrade dye grid so 3., 5., *3.
-  // match wallpaper crispness on both Pixel 10 phones (768) and desktop/tablets (1024).
-  if (domain.kind === 'E' && domain.rosette) {
-    return isPhone ? 768 : 1024;
-  }
-  if (domain.kind === 'E' && isEuclid3ViewChart(chart) && !(chart === 'ring' && domain.frieze && !isPhone)) {
-    return isPhone ? 512 : 1024;
-  }
-  const dh = domain.domHalf;
-  const fallbackHx = Number.isFinite(opts.domHx) ? opts.domHx : 0.96;
-  const fallbackHy = Number.isFinite(opts.domHy) ? opts.domHy : 0.96;
-  const maxH = dh ? Math.max(dh[0], dh[1]) : Math.max(fallbackHx, fallbackHy);
-  if (isPhone) {
-    if (opts.dyeOnly) return 512;
-    if (domain.kind === 'H' && chart === 'klein' && maxH >= 0.36) return 512;
-    return (domain.kind === 'E' && !domain.frieze) ? 384 : dyeResFlat;
-  }
-  const curDyeRes = Number.isFinite(opts.currentDyeRes) && opts.currentDyeRes > 0 ? opts.currentDyeRes : dyeResFlat;
-  const wantZoomHi = curDyeRes >= 1024 ? (zoom >= 1.55) : (zoom >= 1.75);
-  const wantWideChartHi = domain.kind === 'H'
-    && ((chart === 'klein' && maxH >= 0.36) || ((chart === 'uhp' || chart === 'disc') && maxH >= WIDE_PIECE));
-  return (wantZoomHi || wantWideChartHi) ? 1024 : dyeResFlat;
-}
+// The adaptive velocity/pressure simulation grid resolution for a domain & chart, and the adaptive dye texture
+// resolution for a domain, chart and zoom level, with the helper both called (which charts of a flat surface are its
+// wide views): moved whole, with their text and their parameters, into src/plan-fluid.js (Sun 13 Dec 2026, the
+// levers' wave), where the decisions by device and level stand together. This module exports them from there as before.
+export { wantAdaptiveSimRes, wantAdaptiveDyeRes } from './plan-fluid.js';
 
 function applyMat3(M, p) {
   const x = M[0] * p[0] + M[1] * p[1] + M[2] * p[2];

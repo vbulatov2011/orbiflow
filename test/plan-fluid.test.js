@@ -20,6 +20,12 @@ export const CHANGES_NOTHING = {
   'wantAdaptiveSimRes: 0.96 -> 0.97 #1': 'the fallback half-width is only set against 0.36 and 0.88: 0.95, 0.96 and 0.97 are over both',
   'wantAdaptiveSimRes: 0.96 -> 0.95 #2': 'the fallback half-height is only set against 0.36 and 0.88: 0.95, 0.96 and 0.97 are over both',
   'wantAdaptiveSimRes: 0.96 -> 0.97 #2': 'the fallback half-height is only set against 0.36 and 0.88: 0.95, 0.96 and 0.97 are over both',
+  // wantAdaptiveDyeRes (moved whole; its lever is dyeGrid)
+  'wantAdaptiveDyeRes: 1 -> 0 #1': 'the default zoom is only set against 1.55 and 1.75: 0 and 1 are under both',
+  'wantAdaptiveDyeRes: 0.96 -> 0.95 #1': 'the fallback half-width is only set against 0.36 and WIDE_PIECE (0.85): 0.95, 0.96 and 0.97 are over both',
+  'wantAdaptiveDyeRes: 0.96 -> 0.97 #1': 'the fallback half-width is only set against 0.36 and WIDE_PIECE (0.85): 0.95, 0.96 and 0.97 are over both',
+  'wantAdaptiveDyeRes: 0.96 -> 0.95 #2': 'the fallback half-height is only set against 0.36 and WIDE_PIECE (0.85): 0.95, 0.96 and 0.97 are over both',
+  'wantAdaptiveDyeRes: 0.96 -> 0.97 #2': 'the fallback half-height is only set against 0.36 and WIDE_PIECE (0.85): 0.95, 0.96 and 0.97 are over both',
 };
 
 proveLevers(test, {
@@ -38,6 +44,15 @@ proveLevers(test, {
     simGrid: (dev, s) => ({
       domain: s.domain, chart: s.chart,
       opts: { baseSimRes: s.baseSimRes, isPhone: s.isPhone, domHx: s.domHx, domHy: s.domHy, displayFilter: s.displayFilter, stepRate: s.stepRate },
+    }),
+    // The function's four parameters, its options as the lever beside it hands them; WIDE_PIECE as src/fluid-quality.js
+    // had it at df5c945, line 16 (`export const WIDE_PIECE = 0.85;`; test/fluid-quality.test.js holds the value too).
+    dyeGrid: (dev, s) => ({
+      domain: s.domain, chart: s.chart, zoom: s.zoom, WIDE_PIECE: 0.85,
+      opts: {
+        dyeResFlat: s.dyeResFlat, currentDyeRes: s.currentDyeRes, isPhone: s.isPhone, domHx: s.domHx, domHy: s.domHy,
+        displayFilter: s.displayFilter, stepRate: s.stepRate, dyeOnly: s.dyeOnly,
+      },
     }),
     // The helpers the old lines call are their own old lines, as the engine had them (each proven as a lever too).
     simRes: (dev, s) => ({

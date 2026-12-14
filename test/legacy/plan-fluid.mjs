@@ -106,6 +106,51 @@ function isEuclid3ViewChart(chart) {
 }
 
 /**
+ * The ink grid of a surface, a chart and a zoom by the caller's options: src/fluid-quality.js's wantAdaptiveDyeRes,
+ * its body and the helper it calls (the parameter has the function's own defaults). WIDE_PIECE, the module's constant
+ * at its line 16, comes in as the cell's (the test's `free`): a constant cannot stand in a function.
+ */
+export function dyeGrid({ domain, chart = 'disc', zoom = 1, opts = {}, WIDE_PIECE }) {
+  //<<< src/fluid-quality.js:42-44
+function isEuclid3ViewChart(chart) {
+  return chart === 'proj' || chart === 'ring' || chart === 'logpolar' || chart === 'riemann';
+}
+  //>>>
+  //<<< src/fluid-quality.js:81-110
+  const dyeResFlat = Number.isFinite(opts.dyeResFlat) && opts.dyeResFlat > 0
+    ? opts.dyeResFlat
+    : (opts.isPhone ? 256 : 512);
+  if (!domain || domain.kind === 'S') return dyeResFlat;
+  if (opts.displayFilter === 'bilinear' || opts.stepRate === 2) {
+    return dyeResFlat;
+  }
+  const isPhone = !!opts.isPhone;
+  // Rosettes live on one 6.40-unit square (~3.2x wider than 2222): upgrade dye grid so 3., 5., *3.
+  // match wallpaper crispness on both Pixel 10 phones (768) and desktop/tablets (1024).
+  if (domain.kind === 'E' && domain.rosette) {
+    return isPhone ? 768 : 1024;
+  }
+  if (domain.kind === 'E' && isEuclid3ViewChart(chart) && !(chart === 'ring' && domain.frieze && !isPhone)) {
+    return isPhone ? 512 : 1024;
+  }
+  const dh = domain.domHalf;
+  const fallbackHx = Number.isFinite(opts.domHx) ? opts.domHx : 0.96;
+  const fallbackHy = Number.isFinite(opts.domHy) ? opts.domHy : 0.96;
+  const maxH = dh ? Math.max(dh[0], dh[1]) : Math.max(fallbackHx, fallbackHy);
+  if (isPhone) {
+    if (opts.dyeOnly) return 512;
+    if (domain.kind === 'H' && chart === 'klein' && maxH >= 0.36) return 512;
+    return (domain.kind === 'E' && !domain.frieze) ? 384 : dyeResFlat;
+  }
+  const curDyeRes = Number.isFinite(opts.currentDyeRes) && opts.currentDyeRes > 0 ? opts.currentDyeRes : dyeResFlat;
+  const wantZoomHi = curDyeRes >= 1024 ? (zoom >= 1.55) : (zoom >= 1.75);
+  const wantWideChartHi = domain.kind === 'H'
+    && ((chart === 'klein' && maxH >= 0.36) || ((chart === 'uhp' || chart === 'disc') && maxH >= WIDE_PIECE));
+  return (wantZoomHi || wantWideChartHi) ? 1024 : dyeResFlat;
+  //>>>
+}
+
+/**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each
  * its own old lines above (the test's `free`).
