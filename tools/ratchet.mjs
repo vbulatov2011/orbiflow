@@ -11,7 +11,8 @@
 // that git says is not as the commit has it; the name the build gives itself, dirty or behind; esbuild's binary;
 // the options). It says which, and how long the build took:
 // "build: made afresh in 41.2 s" or "build: reused, made at 17:02:11 (41.2 s then)". Kept builds that no run used
-// for twelve hours go, and all but the six newest once an hour has passed. --fresh builds anew and keeps nothing.
+// for twelve hours go, and all but the six newest once an hour has passed (a run that is going says every ten minutes
+// that it uses its build). --fresh builds anew and keeps nothing.
 //
 //   node tools/ratchet.mjs                          every section (builds once, or reuses the build of this source)
 //   node tools/ratchet.mjs --fresh                  every section, on a build made afresh for this run alone
@@ -164,7 +165,23 @@ async function keyOfBuild({ noMinify, skipGen }) {
   return { key, files: changes.files, build: name.build };
 }
 
-const recordOf = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'ratchet-build.json'), 'utf8')); } catch { return null; } };
+const RECORD = 'ratchet-build.json';
+const recordOf = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, RECORD), 'utf8')); } catch { return null; } };
+/** A kept build's record, written whole or not at all: a run that read half of one would take the build for broken. */
+function writeRecord(dir, rec) {
+  const tmp = path.join(dir, `.${RECORD}.${process.pid}`);
+  fs.writeFileSync(tmp, `${JSON.stringify(rec, null, 1)}\n`);
+  fs.renameSync(tmp, path.join(dir, RECORD));
+}
+/**
+ * While this run serves a kept build, its record says so every ten minutes: the prune of another run (all but the six
+ * newest go once an hour has passed) never takes away the build of a run that is still going, its retry pass included.
+ */
+let keepAlive = null;
+function holdWhileServing(dir) {
+  keepAlive = setInterval(() => { const rec = recordOf(dir); if (rec) { try { writeRecord(dir, { ...rec, lastUsedAt: new Date().toISOString() }); } catch {} } }, 10 * 60e3);
+  keepAlive.unref();
+}
 
 /** The kept build of a key, when it is there whole: its manifest, else null. */
 function keptManifest(dir, key) {
@@ -176,7 +193,10 @@ function keptManifest(dir, key) {
   } catch { return null; }
 }
 
-/** Kept builds no run used for twelve hours go, and all but the six newest once an hour has passed; a build cut off while it was made goes after an hour. */
+/**
+ * Kept builds no run used for twelve hours go, and all but the six newest once an hour has passed; a build cut off
+ * while it was made goes after an hour. (A run says it uses its build every ten minutes while it goes: holdWhileServing.)
+ */
 function prune(keep) {
   let entries = [];
   try { entries = fs.readdirSync(KEPT, { withFileTypes: true }).filter((e) => e.isDirectory()); } catch { return; }
@@ -224,26 +244,28 @@ async function pageBuilt({ noMinify, skipGen, fresh }) {
   const kept = keptManifest(dir, k.key);
   if (kept) {
     const rec = recordOf(dir);
-    try { fs.writeFileSync(path.join(dir, 'ratchet-build.json'), `${JSON.stringify({ ...rec, lastUsedAt: new Date().toISOString() }, null, 1)}\n`); } catch {}
-    return { dir, manifest: kept, words: `build: reused, made at ${clock(rec.madeAt)} from the same source (${secs(rec.buildMs)} then; ${secs(Date.now() - t0)} now to find it)` };
+    try { writeRecord(dir, { ...rec, lastUsedAt: new Date().toISOString() }); } catch {}
+    return { dir, manifest: kept, kept: true, words: `build: reused, made at ${clock(rec.madeAt)} from the same source (${secs(rec.buildMs)} then; ${secs(Date.now() - t0)} now to find it)` };
   }
   const making = fs.mkdtempSync(path.join(KEPT, '.making-'));
   const manifest = make(making);
   if (manifest.error) { fs.rmSync(making, { recursive: true, force: true }); return manifest; }
   const buildMs = Date.now() - t0, now = new Date().toISOString();
-  fs.writeFileSync(path.join(making, 'ratchet-build.json'), `${JSON.stringify({ key: k.key, madeAt: now, lastUsedAt: now, buildMs, build: k.build, files: k.files }, null, 1)}\n`);
-  const other = keptManifest(dir, k.key);   // (another run of the same source may have kept its build meanwhile)
-  if (other) {
-    fs.rmSync(making, { recursive: true, force: true });
-    return { dir, manifest: other, words: `build: made afresh in ${secs(buildMs)}, but another run kept the same source's build first: served from that` };
-  }
+  writeRecord(making, { key: k.key, madeAt: now, lastUsedAt: now, buildMs, build: k.build, files: k.files });
+  // Put in its place only where none stands (no system renames a folder onto one that is not empty): of two runs of
+  // the same source, the second finds the first's build there, whole, and serves that.
   let at = dir;
-  try {
-    if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });   // (one that did not hold)
-    fs.renameSync(making, dir);
-  } catch { at = making; }
+  try { fs.renameSync(making, dir); }
+  catch {
+    const other = keptManifest(dir, k.key);
+    if (other) {
+      fs.rmSync(making, { recursive: true, force: true });
+      return { dir, manifest: other, kept: true, words: `build: made afresh in ${secs(buildMs)}, but another run kept the same source's build first: served from that` };
+    }
+    try { fs.rmSync(dir, { recursive: true, force: true }); fs.renameSync(making, dir); } catch { at = making; }   // (one that did not hold)
+  }
   prune(at);
-  return { dir: at, manifest, words: `build: made afresh in ${secs(buildMs)}, kept for the next run of the same source` };
+  return { dir: at, manifest, kept: true, words: `build: made afresh in ${secs(buildMs)}, kept for the next run of the same source` };
 }
 
 function runChecks(args) {
@@ -287,6 +309,7 @@ const listed = (() => {
 let tempBuildDir = null;
 let tempManifestPath = null;
 const cleanup = () => {
+  if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
   if (tempManifestPath) { try { fs.rmSync(tempManifestPath, { force: true }); } catch {} tempManifestPath = null; }
   if (tempBuildDir) { try { fs.rmSync(tempBuildDir, { recursive: true, force: true }); } catch {} tempBuildDir = null; }
 };
@@ -410,6 +433,7 @@ try {
         const checkDisk = verifyManifestFiles(serveDir, expectedManifest);
         if (!checkDisk.ok) preflightErrors.push(...checkDisk.reasons);
         console.log(made.words);
+        if (made.kept) holdWhileServing(made.dir);
       }
     }
   } else if (opt.url && manifestPath) {

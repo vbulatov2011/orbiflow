@@ -536,9 +536,9 @@ test('the ratchet keeps a build by its source, and serves it again to the same s
   const built = (...more) => {
     const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'ratchet.mjs'), '--build-only', '--skip-gen', ...more], { cwd: dir, encoding: 'utf8', env });
     assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-    const how = /^build: (made afresh|reused)/m.exec(r.stdout), sha = /index\.html sha256 ([0-9a-f]{64})/.exec(r.stdout), at = /^build: (\/\S+?),/m.exec(r.stdout);
+    const how = /^build: (made afresh|reused)/m.exec(r.stdout), sha = /index\.html sha256 ([0-9a-f]{64}), build (\S+)/.exec(r.stdout), at = /^build: (\/\S+?),/m.exec(r.stdout);
     assert.ok(how && sha && at, r.stdout);
-    return { how: how[1], sha: sha[1], dir: at[1], out: r.stdout };
+    return { how: how[1], sha: sha[1], name: sha[2], dir: at[1], out: r.stdout };
   };
   const first = built();
   assert.equal(first.how, 'made afresh');
@@ -548,6 +548,12 @@ test('the ratchet keeps a build by its source, and serves it again to the same s
   assert.equal(again.sha, first.sha, 'the same bytes');
   assert.equal(again.dir, first.dir);
   assert.match(again.out, /^build: reused, made at \d\d:\d\d:\d\d from the same source \(\d+\.\d s then; \d+\.\d s now to find it\)$/m);
+  // the options are in the key: a build not minified is another build, and the minified one stays kept (the review's K2)
+  const plain = built('--no-minify');
+  assert.equal(plain.how, 'made afresh', '--no-minify: other bytes');
+  assert.notEqual(plain.sha, first.sha);
+  assert.equal(built().sha, first.sha, 'the minified build, still kept');
+  assert.equal(built('--no-minify').how, 'reused');
   fs.writeFileSync(path.join(dir, 'test', 'a.test.js'), '// changed, and still not read by the build\n');
   assert.equal(built().how, 'reused', 'a file the build does not read changes nothing');
   fs.writeFileSync(path.join(dir, 'src', 'page.js'), 'window.SENTINEL = "two";\n');
@@ -564,6 +570,17 @@ test('the ratchet keeps a build by its source, and serves it again to the same s
   const committed = built();
   assert.equal(committed.how, 'made afresh', 'a new commit: the build names it');
   assert.notEqual(committed.sha, first.sha);
+  // the name the build gives itself is in the key (the review's K1): main moves on by a commit to the page and nothing
+  // here changes, yet the build now calls itself behind, and is made again under that name
+  fs.writeFileSync(path.join(dir, 'src', 'page.js'), 'window.SENTINEL = "main";\n');
+  git('commit', '-q', '-am', 'main moves on');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git('reset', '-q', '--hard', 'HEAD~1');
+  assert.doesNotMatch(committed.name, /behind/);
+  const behind = built();
+  assert.equal(behind.how, 'made afresh', 'the same commit and files, main moved: a build of another name');
+  assert.match(behind.name, /@behind$/);
+  assert.equal(built().how, 'reused');
   const fresh = built('--fresh');
   assert.equal(fresh.how, 'made afresh');
   assert.match(fresh.out, /for this run alone \(--fresh\)/);
