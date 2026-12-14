@@ -27,11 +27,13 @@
 // When a file is over, the lines that are new to it are named: the ones that the newest version of the file in git
 // which kept within the baseline does not hold, with the commit that brought them. Where git has no such version,
 // every line of that kind is listed. A line that is new to its file and left another file in the same change has
-// only moved: it is counted as MOVED and not as NEW, and the file it left is named.
+// only moved: it is counted as MOVED and not as NEW, and the file it left is named. A line is told by its whole words,
+// and the file it left is one that holds fewer than the baseline allows, or is gone, and no longer holds the line: a
+// line copied has not moved, nor has one that left a file which took a new place in the same change.
 //
 // The baseline has one keeper (where several work at once, the one who lands their work), and a lane's change never
-// includes the file: a lane whose ratchet says MOVED, or NEW with OR MOVED?, says in its report which places moved
-// and from where. The baseline is written by this command, and by no hand. The keeper's cases:
+// includes the file: a lane whose ratchet says MOVED (or OR MOVED?, where git could not be asked) says in its report
+// which places moved, and from where. The baseline is written by this command, and by no hand. The keeper's cases:
 //   Places were taken out: --tighten. While a file is over in a kind, it lowers nothing of that kind.
 //   Places moved between files and none was added (a file renamed, a file split in two, a helper put into another
 //   file): --deal. It gives every file today's count, so that the file the places came to is named and the one they

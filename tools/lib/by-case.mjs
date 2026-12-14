@@ -335,15 +335,17 @@ export function report(v, { baselinePath = 'test/by-case-baseline.json', tool = 
   else lines.push(`${head}: as many as ${baselinePath} allows`);
   if (v.over.length) {
     const files = (list) => [...new Set(list.map((x) => x.file))].join(', ');
-    // (a kind in which one file is over while another holds fewer than it may: its places may only have moved)
+    // (a kind in which one file is over while another holds fewer than it may, and git could not tell which of the
+    //  lines left another file: its places may only have moved. Where git told, the file's own line says what it found:
+    //  files under their line are the rule while lanes take places out, and most of them did not lose these lines)
     const maybe = KINDS.map((kind) => {
-      const o = v.over.filter((x, i) => x.kind === kind && parts[i].fresh), u = v.under.filter((x) => x.kind === kind);
+      const o = v.over.filter((x, i) => x.kind === kind && parts[i].fresh && !Number.isInteger(x.moved)), u = v.under.filter((x) => x.kind === kind);
       return o.length && u.length ? `${kind}: ${count(o.reduce((n, x) => n + parts[v.over.indexOf(x)].fresh, 0), 'place')} over in ${files(o)}, and ${u.reduce((n, x) => n + x.allowed - x.now, 0)} fewer than allowed in ${files(u)}` : '';
     }).filter(Boolean);
     const keeper = `${baselinePath} is then dealt again by the one who keeps that file, and not by a lane: ${tool} --deal gives every file today's count, and is refused where a kind's sum would rise. A lane says in its report which places moved, and from where.`;
     if (fresh) lines.push(`NEW (${count(fresh, 'place')}): a place that asks which print, chart or device it is may not be added to a file. Take it out, or move the decision into the plan (src/plan-*.js, src/device-profile.js). The baseline is never raised for it. The count reads the text: a comment or a string that names a case counts too.`);
     if (moved) lines.push(`MOVED (${count(moved, 'place')}): the lines they stand on left another file: a file renamed or split, or a helper put into another file. They are not new, and nothing is to be taken out for them. ${keeper}`);
-    if (maybe.length) lines.push(`OR MOVED? (${maybe.join('; ')}) Places that only moved between files, a file renamed or split or a helper put into another file, are not new, and nothing is to be taken out for them. Where git could be asked, each file below says how many of its lines left another file; a line reworded on its way reads as new. ${keeper}`);
+    if (maybe.length) lines.push(`OR MOVED? (${maybe.join('; ')}) Places that only moved between files, a file renamed or split or a helper put into another file, are not new, and nothing is to be taken out for them. Which of these lines left another file could not be told from git. ${keeper}`);
     for (const o of v.over) {
       const told = o.told || (o.allowed ? 'none' : 'all'), shown = o.lines || byLine(o.places), n = shown.reduce((k, l) => k + l.n, 0);
       lines.push(`  - ${o.file}, ${o.kind}: ${count(o.now, 'place')}, ${o.allowed ? `the baseline allows ${o.allowed}` : o.named ? 'the baseline allows none' : 'and the baseline does not name the file: it may hold none'}`);
@@ -352,7 +354,7 @@ export function report(v, { baselinePath = 'test/by-case-baseline.json', tool = 
       if (shown.length > LIST) lines.push(`      and ${count(shown.length - LIST, 'more line')} (${tool} --why ${o.file})`);
       if (told === 'git') lines.push(o.since ? `      brought by \`${o.since.commit}\` ${o.since.subject}` : '      by a change that is not committed yet');
       if (o.moved) lines.push(`      ${o.moved === n ? (n === 1 ? 'it stands on a line that' : `all ${n} stand on lines that`) : o.moved === 1 ? `1 of these ${n} places stands on a line that` : `${o.moved} of these ${n} places stand on lines that`} left ${o.from.join(', ')}: moved, not new`);
-      else if (o.moved === 0 && v.under.some((u) => u.kind === o.kind)) lines.push('      git shows none of these lines leaving another file in the change that brought them');
+      else if (o.moved === 0 && v.under.some((u) => u.kind === o.kind)) lines.push(`      git shows none of these lines leaving a file that now holds fewer than it may: by that ${n === 1 ? 'it is' : 'they are'} new (a line that moved reads so where it was reworded on its way, or where the file it left took a new place in the same change, which is then the new one)`);
     }
   }
   if (v.under.length) {

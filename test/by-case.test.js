@@ -243,7 +243,7 @@ test('a place that is new to its file on a line that left another file has moved
   const blind = report(renamed);
   assert.equal(blind[0], `${start}2 of them NEW; 2 fewer than allowed in other lines`);
   assert.match(blind[1], /^NEW \(2 places\): /);
-  assert.match(blind[2], /^OR MOVED\? \(device: 2 places over in src\/new\.js, and 2 fewer than allowed in src\/old\.js\) Places that only moved between files, a file renamed or split or a helper put into another file, are not new, and nothing is to be taken out for them\. .* test\/by-case-baseline\.json is then dealt again by the one who keeps that file, and not by a lane: node tools\/by-case\.mjs --deal gives every file today's count, and is refused where a kind's sum would rise\. A lane says in its report which places moved, and from where\.$/);
+  assert.match(blind[2], /^OR MOVED\? \(device: 2 places over in src\/new\.js, and 2 fewer than allowed in src\/old\.js\) Places that only moved between files, a file renamed or split or a helper put into another file, are not new, and nothing is to be taken out for them\. Which of these lines left another file could not be told from git\. test\/by-case-baseline\.json is then dealt again by the one who keeps that file, and not by a lane: node tools\/by-case\.mjs --deal gives every file today's count, and is refused where a kind's sum would rise\. A lane says in its report which places moved, and from where\.$/);
   assert.equal(blind[3], '  - src/new.js, device: 2 places, and the baseline does not name the file: it may hold none');
   // with what git told beside it: both lines left src/old.js. Nothing is called new
   const told = (moved, from = ['src/old.js']) => ({ ...renamed, over: [{ ...renamed.over[0], lines: byLine(renamed.over[0].places), told: 'git', since: null, moved, from }] });
@@ -254,15 +254,16 @@ test('a place that is new to its file on a line that left another file has moved
   assert.match(words[words.length - 2], /^fewer than allowed \(2 places\): a deal gives this room to the files the places went to; --tighten takes out what is left of it, and lowers nothing of a kind while a file is over in it$/);
   assert.deepEqual([overSums(told(2)), overSums(told(1)), overSums(told(0, [])), overSums(renamed)], [{ fresh: 0, moved: 2 }, { fresh: 1, moved: 1 }, { fresh: 2, moved: 0 }, { fresh: 2, moved: 0 }]);
   assert.ok(!words.some((l) => /^NEW|^OR MOVED|could not be told/.test(l)) && words.includes('      all 2 stand on lines that left src/old.js: moved, not new'), words.join('\n'));
-  // one of the two moved: one is NEW, one MOVED, and the question stays open for the new one
+  // one of the two moved: one is NEW and one MOVED. Git was asked, so no question is put of the new one
   const half = report(told(1));
   assert.equal(half[0], `${start}1 of them NEW and 1 moved into a file that may not hold them; 2 fewer than allowed in other lines`);
-  assert.deepEqual(half.slice(1, 4).map((l) => l.split(/[:)]/)[0]), ['NEW (1 place', 'MOVED (1 place', 'OR MOVED? (device']);
-  assert.match(half[3], /^OR MOVED\? \(device: 1 place over in src\/new\.js, and 2 fewer than allowed in src\/old\.js\)/);
-  assert.ok(half.includes('      1 of these 2 places stands on a line that left src/old.js: moved, not new'), half.join('\n'));
-  // git was asked and no line left another file: both are new, and it says that it looked
+  assert.deepEqual(half.slice(1, 3).map((l) => l.split(/[:)]/)[0]), ['NEW (1 place', 'MOVED (1 place']);
+  assert.ok(!half.some((l) => /^OR MOVED/.test(l)) && half.includes('      1 of these 2 places stands on a line that left src/old.js: moved, not new'), half.join('\n'));
+  // git was asked and no line left another file: both are new, it says that it looked, and it names no file whose
+  // room only an earlier change left (while lanes take places out, files under their line are the rule)
   const none = report(told(0, []));
-  assert.ok(none[0] === blind[0] && /^OR MOVED\?/.test(none[2]) && none.includes('      git shows none of these lines leaving another file in the change that brought them'), none.join('\n'));
+  assert.ok(none[0] === blind[0] && /^NEW \(2 places\)/.test(none[1]) && !none.some((l) => /^OR MOVED|^MOVED/.test(l)), none.join('\n'));
+  assert.ok(none.includes('      git shows none of these lines leaving a file that now holds fewer than it may: by that they are new (a line that moved reads so where it was reworded on its way, or where the file it left took a new place in the same change, which is then the new one)'), none.join('\n'));
   // what is over is counted as new first: a file with room for two takes in two moved lines and a new one
   const room = compare(census({ 'src/a.js': 'p(isPhone);\nq(isPhone);\nr(isPhone);\n', 'src/b.js': '' }), { files: { 'src/a.js': { print: 0, device: 2, chart: 0 }, 'src/b.js': { print: 0, device: 2, chart: 0 } } });
   const roomy = (moved) => report({ ...room, over: [{ ...room.over[0], lines: byLine(room.over[0].places), told: 'git', since: null, moved, from: moved ? ['src/b.js'] : [] }] });
@@ -274,7 +275,7 @@ test('a place that is new to its file on a line that left another file has moved
   assert.ok(report({ ...single, over: [{ ...single.over[0], lines: byLine(single.over[0].places), told: 'git', since: null, moved: 1, from: ['src/old.js'] }] }).includes('      it stands on a line that left src/old.js: moved, not new'));
   // a place added where nothing of its kind is under: no question of a move, and nothing is said of one
   const plain = report(compare(census({ 'src/a.js': 'isPhone; isPhone;' }), { files: { 'src/a.js': { print: 0, device: 1, chart: 0 }, 'src/b.js': { print: 2, device: 0, chart: 0 } } }));
-  assert.ok(/: 1 of them NEW; 2 fewer than allowed in other lines$/.test(plain[0]) && !plain.some((l) => /MOVED|leaving another file/.test(l)), plain.join('\n'));
+  assert.ok(/: 1 of them NEW; 2 fewer than allowed in other lines$/.test(plain[0]) && !plain.some((l) => /MOVED|git shows none/.test(l)), plain.join('\n'));
 });
 
 test('tightening lowers a number to today\'s count, takes out a file left with none, and never raises one or names a new file', () => {
@@ -679,19 +680,20 @@ test('the command where places only moved: a file renamed and a file split are t
   assert.deepEqual([r3.status, r3.over.map((o) => [o.file, o.kind, o.now, o.allowed, o.moved, o.from])], [1, [['src/a2.js', 'device', 4, 2, 0, []], ['src/b2.js', 'chart', 1, 0, 1, ['src/b.js']]]]);
   assert.equal(r3.report[0], 'by-case: 6 places in 3 files of src/ ask which print, chart or device it is: 2 of them NEW and 1 moved into a file that may not hold them; 1 fewer than allowed in other lines');
   assert.deepEqual(r3.report.slice(1, 3).map((l) => l.split(':')[0]), ['NEW (2 places)', 'MOVED (1 place)']);
-  assert.ok(r3.report.includes('      it stands on a line that left src/b.js: moved, not new') && !r3.report.some((l) => /^OR MOVED|leaving another file/.test(l)), r3.report.join('\n'));
+  assert.ok(r3.report.includes('      it stands on a line that left src/b.js: moved, not new') && !r3.report.some((l) => /^OR MOVED|git shows none/.test(l)), r3.report.join('\n'));
   // a deal adds nothing: with the added line in the tree it is refused, and nothing is written
   const no = s.json('--deal');
   assert.deepEqual([no.status, no.excess, no.before, s.baseline()], [1, 3, undefined, dealtOnce]);
   assert.equal(no.dealt, 'test/by-case-baseline.json: NOT dealt again. A deal gives every file today\'s count and adds nothing, and the tree holds more than the baseline allows in all its files: device 4, allowed 2. What was added is taken out first; places that only moved leave each kind\'s sum as it was.');
-  // the same split with its line reworded on the way: git cannot tell that it moved, and the words leave the question open
+  // the same split with its line reworded on the way: git cannot tell that it moved, so it reads as new, and its file's
+  // line says when a line that moved reads so
   s.put('src/a2.js', s.read('src/a2.js').replace(`${SPOIL}\n`, ''));
   s.put('src/b2.js', "export const flat = (c) => c.chart !== 'uhp';\n");
   const r4 = s.json();
   assert.deepEqual([r4.status, r4.over.map((o) => [o.file, o.kind, o.moved, o.from])], [1, [['src/b2.js', 'chart', 0, []]]]);
   assert.match(r4.report[0], /: 1 of them NEW; 1 fewer than allowed in other lines$/);
-  assert.match(r4.report[2], /^OR MOVED\? \(chart: 1 place over in src\/b2\.js, and 1 fewer than allowed in src\/b\.js\)/);
-  assert.ok(r4.report.includes('      git shows none of these lines leaving another file in the change that brought them'), r4.report.join('\n'));
+  assert.ok(!r4.report.some((l) => /^OR MOVED/.test(l)), r4.report.join('\n'));
+  assert.ok(r4.report.includes('      git shows none of these lines leaving a file that now holds fewer than it may: by that it is new (a line that moved reads so where it was reworded on its way, or where the file it left took a new place in the same change, which is then the new one)'), r4.report.join('\n'));
   // by that it is new, so a plain deal is refused; the keeper, who knows that it moved, says so, and it is written: no sum rises
   const d0 = s.json('--deal');
   assert.deepEqual([d0.status, s.baseline()], [1, dealtOnce]);
