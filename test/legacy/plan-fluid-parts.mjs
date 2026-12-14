@@ -22,6 +22,19 @@ export function hypZoomBase({ isPhone, tabletHigh, gpuClass, simRes, dyeRes }) {
   return { isTabletHigh, SIM_RES, BASE_DYE_RES, DYE_RES, PRESSURE_ITERS, MAX_FOLD_STEPS, anchorRes };
 }
 
+/** What the hyperbolic window's gate is given in a frame (syncWindow): the high-wall piece's times, the thresholds. */
+export function hypGateTimes({ domain, enterPpt, ENTER_PPT, exitPpt, EXIT_PPT, minDwellS, exitCooldownS }) {
+  //<<< src/fluid-hyp-zoom-gl.js:780-785
+      const wallCountDom = Array.isArray(domain.walls) ? domain.walls.length : 0;
+      const highWall = wallCountDom >= 12;
+      const effEnterPpt = Number.isFinite(enterPpt) ? enterPpt : ENTER_PPT;
+      const effExitPpt = Number.isFinite(exitPpt) ? exitPpt : EXIT_PPT;
+      const effMinDwell = highWall ? Math.max(minDwellS, 2.0) : minDwellS;
+      const effExitCooldown = highWall ? Math.max(exitCooldownS, 2.5) : Math.max(exitCooldownS, 1.0);
+  //>>>
+  return { wallCountDom, highWall, effEnterPpt, effExitPpt, effMinDwell, effExitCooldown };
+}
+
 /** A tablet's deep rest (syncWindow): a rule with memory; stillFrames and deepRest1024 come in as the last answers. */
 export function hypZoomFrameNext({ isTabletHigh, dyeOnly, highWall, forceFadeOut, zoom, cameraStill, sameDomain, sameFamily, stillFrames, deepRest1024 }) {
   //<<< src/fluid-hyp-zoom-gl.js:831-840

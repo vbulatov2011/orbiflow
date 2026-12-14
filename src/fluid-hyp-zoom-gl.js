@@ -10,7 +10,7 @@ import { ONE_SCALE } from './fluid-quality.js';
 import { packHypWallBuf } from './fluid-gl-programs.js';
 import { isPureCuspWell } from './fluid-gl-cusps.js';
 import { deviceView } from './device-profile.js';
-import { hypZoomBase, hypZoomFrameNext, hypZoomDyeRes, hypAnchorCadence } from './plan-fluid-parts.js';
+import { hypZoomBase, hypGateTimes, hypZoomFrameNext, hypZoomDyeRes, hypAnchorCadence } from './plan-fluid-parts.js';
 import {
   INK_TILE_VS_GLSL, INK_FS_HEAD, H_NEAR_GLSL, inkLoopGLSL, createZoomInk,
 } from './fluid-gl-ink.js';
@@ -563,8 +563,10 @@ export function createFluidHypZoomGL(
     sameDomain: false, sameFamily: false, stillFrames: 0, deepRest1024: false, maxDyeRes: 0, isUhp: false,
   };
   const syncOut = { stillFrames: 0, deepRest1024: false };
-  // (and what the anchor's lever in step is handed, the same way)
+  // (and what the anchor's lever in step is handed, the same way; and the gate's lever, with the window's own thresholds)
   const anchorS = { ...hypBase, anchorDirty: true, iters: 0, anchorTick: 0 };
+  const gateS = { domain: null, enterPpt: ENTER_PPT, exitPpt: EXIT_PPT, ENTER_PPT, EXIT_PPT, minDwellS: MIN_DWELL_S, exitCooldownS: 0 };
+  const gateOut = { wallCountDom: 0, highWall: false, effEnterPpt: ENTER_PPT, effExitPpt: EXIT_PPT, effMinDwell: MIN_DWELL_S, effExitCooldown: 1.0 };
   const ANCHOR_RATE = 0.85, ANCHOR_LOCK = 2.6, PARENT_CRISP = 0.45;
   const parentCrispNow = () => (multiscale ? PARENT_CRISP : ONE_SCALE.parentCrisp);
 
@@ -788,12 +790,10 @@ export function createFluidHypZoomGL(
       const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
       st.stateAge = Math.min(10, st.stateAge + safeDt);
 
-      const wallCountDom = Array.isArray(domain.walls) ? domain.walls.length : 0;
-      const highWall = wallCountDom >= 12;
-      const effEnterPpt = Number.isFinite(enterPpt) ? enterPpt : ENTER_PPT;
-      const effExitPpt = Number.isFinite(exitPpt) ? exitPpt : EXIT_PPT;
-      const effMinDwell = highWall ? Math.max(minDwellS, 2.0) : minDwellS;
-      const effExitCooldown = highWall ? Math.max(exitCooldownS, 2.5) : Math.max(exitCooldownS, 1.0);
+      // (what the gate is given, longer on a piece of twelve walls or more: hypGateTimes of src/plan-fluid-parts.js)
+      gateS.domain = domain; gateS.enterPpt = enterPpt; gateS.exitPpt = exitPpt; gateS.minDwellS = minDwellS; gateS.exitCooldownS = exitCooldownS;
+      hypGateTimes(dev, gateS, gateOut);
+      const { highWall, effEnterPpt, effExitPpt, effMinDwell, effExitCooldown } = gateOut;
 
       const sameDomain = st.valid && st.domainKey === domain.key;
       const sameFamily = !sameDomain && st.valid && st.active && typeof st.domainKey === 'string' && typeof domain.key === 'string'

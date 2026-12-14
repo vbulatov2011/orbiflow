@@ -46,6 +46,28 @@ export function hypZoomBase(dev, s, out) {
 }
 
 /**
+ * What the hyperbolic zoom window's gate is given in a frame (syncWindow): whether the piece has twelve walls or more,
+ * and then a dwell of 2 s and a cooldown of 2.5 s at least (1 s elsewhere); the caller's thresholds to enter and to
+ * stay, or the window's own (ENTER_PPT, EXIT_PPT) where the caller's are no numbers. `domain` is the frame's piece.
+ */
+export function hypGateTimes(dev, s, out) {
+  const { domain, enterPpt, exitPpt, ENTER_PPT, EXIT_PPT, minDwellS, exitCooldownS } = s;
+      const wallCountDom = Array.isArray(domain.walls) ? domain.walls.length : 0;
+      const highWall = wallCountDom >= 12;
+      const effEnterPpt = Number.isFinite(enterPpt) ? enterPpt : ENTER_PPT;
+      const effExitPpt = Number.isFinite(exitPpt) ? exitPpt : EXIT_PPT;
+      const effMinDwell = highWall ? Math.max(minDwellS, 2.0) : minDwellS;
+      const effExitCooldown = highWall ? Math.max(exitCooldownS, 2.5) : Math.max(exitCooldownS, 1.0);
+  out.wallCountDom = wallCountDom;
+  out.highWall = highWall;
+  out.effEnterPpt = effEnterPpt;
+  out.effExitPpt = effExitPpt;
+  out.effMinDwell = effMinDwell;
+  out.effExitCooldown = effExitCooldown;
+  return out;
+}
+
+/**
  * A tablet's deep rest in the hyperbolic zoom window (syncWindow, in a frame): how many frames the window has stood
  * still zoomed in twice or more, and whether its ink grid may go to 1024 (after eight of them) or goes back (under
  * zoom 1.75, a fade, ink alone asked, a high-wall piece, another domain). Its memory is the last answers,
@@ -248,6 +270,22 @@ export const LEVERS = Object.freeze({
       dyeRes: [null, NaN, Infinity, 255, 256, 257, 511, 512, 513, 767.5, 1024, 2560],
     },
     odd: 'the tablet test is made twice: the one caller (src/fluid-gl.js, ensureHypZoomGL) already gives tabletHigh as a touch device that is no phone or a tablet_high class, and hands the sizes of a tablet (simRes 144) that are the defaults here; and its name says a class while its test is any touch device that is no phone. The phone arm of MAX_FOLD_STEPS stands in src/fluid-gl.js too. On a tablet the anchor is Math.min(256, BASE_DYE_RES), where BASE_DYE_RES is never under 256: always 256',
+  },
+  hypGateTimes: {
+    from: 'src/fluid-hyp-zoom-gl.js:780-785',
+    dev: 'none',
+    when: 'frame',
+    reads: ['domain', 'domain.walls', 'enterPpt', 'exitPpt', 'ENTER_PPT', 'EXIT_PPT', 'minDwellS', 'exitCooldownS'],
+    edges: {
+      domain: [{}, { walls: null }, { walls: [] }, { walls: new Array(11).fill(0) }, { walls: new Array(12).fill(0) }, { walls: new Array(13).fill(0) }],
+      enterPpt: [NaN, null, 1.3, 1.45],
+      exitPpt: [NaN, 1.1, 1.22],
+      ENTER_PPT: [1.45],
+      EXIT_PPT: [1.22],
+      minDwellS: [0.45, 1.9, 2.0, 2.1],
+      exitCooldownS: [0, 0.9, 1.0, 1.1, 2.4, 2.5, 2.6],
+    },
+    odd: 'a decision by the surface (its count of walls), the second axis of every rule of the window\'s frame: the high-wall piece also forces its way in at 3.2 px a texel (in the gate\'s own arguments, left in the engine), caps the ink grid at 1280 and has no deep rest',
   },
   hypZoomFrameNext: {
     from: 'src/fluid-hyp-zoom-gl.js:831-840',
