@@ -1,9 +1,12 @@
 // check-split.test.js — tools/check-split.mjs, the split of the browser checks as a program (the tests' spec, lane
 // split), and the form of the split it leaves. On a small tree of the form of tools/check.mjs: the whole split lists the
-// same sections and prints the same lines when its sections run; it is the same made stage by stage or at once; made
-// again it changes nothing; a section the map does not know stops it until --place gives its home; what it cannot move
-// stops it. Then, on this tree and on the fixture, the form every commit of the split keeps: each file of tools/check/
-// imports every shared name it uses, and writes none it imports.
+// same sections and prints the same lines when its sections run; it is the same made stage by stage or at once, and
+// each stage holds to the file it was made from (--verify); made again it changes nothing; a section the map does not
+// know stops it until --place gives its home; what it cannot move stops it. --verify passes the split, from the old file
+// or from a commit's, and fails each spoiling of it, by file and line: a statement dropped, a byte of a comment, two
+// statements of a file swapped, a section's own helper dropped with its names kept, a file of sections out of the
+// registry's order. Then, on this tree and on the fixture, the form every commit of the split keeps: each file of
+// tools/check/ imports every shared name it uses, and writes none it imports.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -13,7 +16,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tokensOf, statementsOf, CHECK_DIR, MAP_FILE } from '../tools/lib/test-graph.mjs';
-import { freeNamesOf, freeUsesOf, writesAt, slugOf, ENTRY, HARNESS, REGISTRY, HELPERS } from '../tools/check-split.mjs';
+import { freeNamesOf, freeUsesOf, writesAt, slugOf, verifySplit, ENTRY, HARNESS, REGISTRY, HELPERS } from '../tools/check-split.mjs';
 
 // The fixture's files go by the program's own names for them (ENTRY, HARNESS ...), put together from CHECK_DIR, and the
 // repository's root by no string: the selector's graph (tools/lib/test-graph.mjs) reads a string of this file that
@@ -216,13 +219,14 @@ test('the whole split of a small tree: the same sections, the same lines when th
   assert.ok(s[ENTRY].includes('--serve-dir') && s[ENTRY].includes('--filter-exact'), 'the usage the ratchet reads');
 });
 
-test('made stage by stage or at once, the same bytes; made again, nothing changes; --dry writes nothing', (t) => {
+test('made stage by stage or at once, the same bytes, each stage held to the old file; made again, nothing changes; --dry writes nothing', (t) => {
   const once = fixture(t), staged = fixture(t);
   assert.equal(split(once, '--all').status, 0);
   for (const a of [['--stage', 'inplace'], ['--stage', 'harness'], ['--area', 'two'], ['--area', 'one'], ['--stage', 'registry']]) {
     const r = split(staged, ...a);
     assert.equal(r.status, 0, `${a.join(' ')}: ${r.stderr}`);
     assert.match(r.stdout, /did:/, a.join(' '));
+    assert.deepEqual(verifySplit(staged, CHECK).faults, [], `--verify after ${a.join(' ')}`);
   }
   assert.deepEqual(snapshot(staged), snapshot(once), 'two areas in the other order, the same tree');
   const again = split(once, '--all');
@@ -260,6 +264,81 @@ test('what it cannot move stops it: a section that writes a name of the head, on
   assert.match(r2.stderr, /its own address/);
   assert.equal(split(writes, '--area', 'x').status, 2, 'an area the map does not have');
   assert.equal(split(writes, '--bogus').status, 2);
+});
+
+// ------------------------------------------------------------------------------------------------ --verify
+/** The line a text's first `s` stands on. */
+const lineOf = (text, s) => { const at = text.indexOf(s); assert.ok(at >= 0, `not found: ${s}`); return text.slice(0, at).split('\n').length; };
+
+test('--verify: the split held to the file it was made from; each spoiling of it seen, by file and line', async (t) => {
+  const dir = fixture(t);
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  const git = (...a) => { const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-C', dir, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); };
+  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'before the split');
+  assert.equal(split(dir, '--all').status, 0);
+  const OLD = 'the old file';
+  /** The faults --verify finds in a copy of the split, made with edits (a file of the tree -> its text -> the new text). */
+  const spoiled = (edits) => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-check-split-'));
+    t.after(() => fs.rmSync(copy, { recursive: true, force: true }));
+    fs.cpSync(dir, copy, { recursive: true });
+    for (const [rel, edit] of Object.entries(edits)) { const p = path.join(copy, rel); const was = fs.readFileSync(p, 'utf8'), now = edit(was); assert.notEqual(now, was, `${rel}: the spoiling changed nothing`); fs.writeFileSync(p, now); }
+    return verifySplit(copy, CHECK, OLD).faults;
+  };
+  const swap = (text, a, b) => { const lines = text.split('\n'), i = lines.findIndex((l) => l.startsWith(a)); assert.ok(lines[i + 1].startsWith(b), `${a} then ${b}`); [lines[i], lines[i + 1]] = [lines[i + 1], lines[i]]; return lines.join('\n'); };
+
+  await t.test('a clean split passes: the old file read from a file or from a commit; each kind of rewrite listed', () => {
+    assert.deepEqual(verifySplit(dir, CHECK, OLD).faults, []);
+    const byCommit = split(dir, '--verify', `HEAD:${ENTRY}`);
+    assert.equal(byCommit.status, 0, `${byCommit.stdout}\n${byCommit.stderr}`);
+    assert.match(byCommit.stdout, /found whole and once: 28 of 28 statements/);
+    for (const kind of [/step \(1\): unjudged\+\+ out of a section/, /step \(1\): emit\(\) counts the n\/a lines it prints/, /step \(1\): a path of src\/ mended for the file's place/,
+      /export \(the harness\)/, /a setter of the harness/, /a setter in place of an assignment of the entry/, /here worked out again/, /a name the options give/,
+      /the registry: its list of files/, /the loop that loads the registry's files/, /the entry awaits the registry/, /an import added \(a file of sections\)/]) assert.match(byCommit.stdout, kind);
+    const before = path.join(os.tmpdir(), `orbiflow-check-split-${process.pid}-before.mjs`);
+    fs.writeFileSync(before, CHECK);
+    t.after(() => fs.rmSync(before, { force: true }));
+    assert.equal(split(dir, '--verify', before).status, 0);
+  });
+  await t.test('a statement dropped', () => {
+    assert.deepEqual(spoiled({ [ENTRY]: (s) => s.replace('if (process.env.NODE_TEST_CONTEXT) process.exit(0);\n', '') }),
+      [{ where: `${OLD}:${lineOf(CHECK, 'if (process.env.NODE_TEST_CONTEXT)')}`, what: 'missing: if (process.env.NODE_TEST_CONTEXT) process.exit(0);' }]);
+  });
+  await t.test('one byte of a comment changed', () => {
+    const faults = spoiled({ [`${HELPERS}/shared.mjs`]: (s) => s.replace('/** two areas use it */', '/** two areas use iT */') });
+    assert.equal(faults.length, 1, JSON.stringify(faults));
+    assert.equal(faults[0].where, `${HELPERS}/shared.mjs:3`);
+    assert.equal(faults[0].what, `the comments above the old file's line ${lineOf(CHECK, 'const shared = ')} are not its own: its line 1, column 20: was "/** two areas use it */", is "/** two areas use iT */"`);
+  });
+  await t.test('two statements of one file swapped', () => {
+    const at = (s) => lineOf(fs.readFileSync(path.join(dir, HARNESS), 'utf8'), s);
+    assert.deepEqual(spoiled({ [HARNESS]: (s) => swap(s, 'export let browser = null;', 'export let failed = 0') }),
+      [{ where: `${HARNESS}:${at('export let failed = 0')}`, what: `the old file's line ${lineOf(CHECK, 'let browser = null;')} stands after its line ${lineOf(CHECK, 'let failed = 0')} (${HARNESS}:${at('export let browser = null;')}): what a file does as it loads, it does in the old file's order` }]);
+  });
+  await t.test("a section's own helper dropped, its names kept (so no import is asked)", () => {
+    const file = `${CHECK_DIR}/two/${slugOf(NAMES.mine)}.mjs`;
+    const faults = spoiled({ [file]: (s) => s.replace("// (its own helper, which no other section uses)\nconst mine = () => 'mine';\n", '') });
+    const after = fs.readFileSync(path.join(dir, file), 'utf8').replace("// (its own helper, which no other section uses)\nconst mine = () => 'mine';\n", '');
+    assert.deepEqual(faults, [
+      { where: `${OLD}:${lineOf(CHECK, "const mine = () => 'mine';")}`, what: "missing: const mine = () => 'mine';" },
+      { where: `${file}:${lineOf(after, 'ok(mine()')}`, what: 'uses mine, which it neither declares nor imports (a ReferenceError when the line runs)' },
+    ]);
+  });
+  await t.test("a file of sections out of the registry's order", () => {
+    const [first, second] = [NAMES.twice, NAMES.na].map((n) => `${CHECK_DIR}/one/${slugOf(n)}.mjs`);
+    const faults = spoiled({ [REGISTRY]: (s) => swap(s, `  '${first.slice(CHECK_DIR.length + 1)}',`, `  '${second.slice(CHECK_DIR.length + 1)}',`) });
+    const at = (f) => lineOf(fs.readFileSync(path.join(dir, f), 'utf8'), 'section(');
+    assert.deepEqual(faults, [{ where: `${first}:${at(first)}`, what: `registers the sections of the old file's line ${lineOf(CHECK, `section(${JSON.stringify(NAMES.twice)}`)} after those of its line ${lineOf(CHECK, `section(${JSON.stringify(NAMES.na)}`)} (${second}:${at(second)}): a section's place in the list is the number a worker runs it by` }]);
+  });
+  await t.test('a fault exits 1 and is named; a wrong call exits 2', () => {
+    fs.writeFileSync(path.join(dir, ENTRY), fs.readFileSync(path.join(dir, ENTRY), 'utf8').replace('if (process.env.NODE_TEST_CONTEXT) process.exit(0);\n', ''));
+    const r = split(dir, '--verify', `HEAD:${ENTRY}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /FAULTS \(1\):\n {4}HEAD:tools\/check\.mjs:\d+ {2}missing: if \(process\.env\.NODE_TEST_CONTEXT\) process\.exit\(0\);\ncheck-split --verify: FAIL: 1 fault/);
+    assert.equal(split(dir, '--verify').status, 2, 'no file named');
+    assert.equal(split(dir, '--verify', `nosuch:${ENTRY}`).status, 2, 'a commit git does not know');
+    assert.equal(split(dir, '--verify', `HEAD:${ENTRY}`, '--all').status, 2, 'two things asked');
+  });
 });
 
 // ------------------------------------------------------------------------------------------------ the form, held
