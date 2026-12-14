@@ -428,7 +428,7 @@ async function main() {
   away();
   try { console.log(`after:  the tree at ${root}: ${build(root, path.join(dirB, 'index.html'))}`); } catch (e) { stop(2, e.message); }
   const labA = await openLab(path.join(dirA, 'index.html'), opt.jobs), labB = await openLab(path.join(dirB, 'index.html'), opt.jobs);
-  let cells, failed = 0, plans = null;
+  let cells, failed = 0, plans = null, closedA = false;
   try {
     if (opt.set === 'cells') ({ cells } = await cellsOf(labB, env));
     else {
@@ -442,9 +442,11 @@ async function main() {
     }
     console.log(`golden frames: ${cells.length} cells (${opt.set}${plans ? ', of what both pages offer' : ''}), ${env.klass} on ${env.device.id}, ${opt.jobs} browsers; ${RASTER_SAID[env.raster2d]}`);
     failed += (await recordInto(labA, dirA, cells, env, { clear: true, label: 'before  ' })).failed;
+    // (the page before's browsers are closed before the page after is played, as when only the page after was asked)
+    await labA.close(); closedA = true;
     failed += (await recordInto(labB, dirB, cells, env, { clear: true, label: 'after   ' })).failed;
     if (plans) for (const [dir, p] of [[dirA, plans.before], [dirB, plans.after]]) fs.writeFileSync(path.join(dir, '_plan.json'), `${JSON.stringify(p, null, 1)}\n`);
-  } finally { await labA.close(); await labB.close(); }
+  } finally { if (!closedA) await labA.close(); await labB.close(); }
   const c = compareDirs(dirA, dirB);
   console.log(`\n${c.text}`);
   fs.writeFileSync(path.join(out, 'compare.txt'), `${c.text}\n`);
