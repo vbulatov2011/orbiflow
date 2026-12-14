@@ -4,6 +4,7 @@
   "spine": [
     "src/page.js",
     "src/page-loop.js",
+    "src/plan-pattern.js",
     "src/page.css",
     "src/page.template.html",
     "src/loop.js",
@@ -142,6 +143,7 @@
     "src/pattern.js": "pane",
     "src/pebbles.js": "ripples",
     "src/perf.js": "meters",
+    "src/plan-pattern.js": "pane",
     "src/play-cache-data.js": "motion",
     "src/play-controller.js": "motion",
     "src/play-keep.js": "motion",
