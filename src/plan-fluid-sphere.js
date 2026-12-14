@@ -154,6 +154,22 @@ export function velSyncSkip(dev, s) {
   return skipSyncVel;
 }
 
+/**
+ * The side of a face of the dye cube, asked again in every drawn frame: a strong desk (up to level 1) and a strong
+ * tablet (at level 0, below the largest groups) keep the large dye off Peirce's chart, on a group, on a canvas 900 px
+ * wide or more. `curLowTier` is the level latched at the change of surface, `tier` the frame's, `G` the order of the
+ * surface's group, `Gs` the chart's geometry, `BASE_DYE_RES` the side the engine was made with (base).
+ */
+export function dyeFaceRes(dev, s) {
+  const { isPhone, isTouch } = dev, glGpuClass = dev.gpuClass;
+  const { curLowTier, tier, G, Gs, wPx, BASE_DYE_RES } = s;
+      const hiDesk = !curLowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high' && (tier || 0) <= 1;
+      // (a tablet gives up a third of its ink's size at tier 1: 0.7 % of the picture's sharpness, and half of what it costs)
+      const hiTablet = !curLowTier && !isPhone && glGpuClass === 'tablet_high' && (tier || 0) === 0 && G < 60;
+      const wantDyeRes = ((hiDesk || hiTablet) && Gs.chartId !== 2 && G >= 2 && (wPx || 0) >= 900) ? 768 : BASE_DYE_RES;
+  return wantDyeRes;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -252,5 +268,20 @@ export const LEVERS = Object.freeze({
     reads: ['surrogateOn', 'disableTier0Surrogate', 'mAlpha'],
     edges: { surrogateOn: [false, true], disableTier0Surrogate: [false, true], mAlpha: [0, 0.27, 0.28, 0.29, 1] },
     odd: '',
+  },
+  dyeFaceRes: {
+    from: 'src/fluid-sphere-gl.js:1491-1494',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['curLowTier', 'tier', 'G', 'Gs', 'Gs.chartId', 'wPx', 'BASE_DYE_RES'],
+    edges: {
+      curLowTier: [false, true],
+      tier: [undefined, NaN, -1, 0, 0.5, 1, 2, 3],
+      G: [1, 2, 3, 59, 60, 61],
+      Gs: [{ chartId: 0 }, { chartId: 1 }, { chartId: 2 }, { chartId: 3 }, { chartId: 4 }],
+      wPx: [undefined, NaN, 0, 899, 900, 901],
+      BASE_DYE_RES: [256, 512],
+    },
+    odd: 'hiDesk and hiTablet are defined again here with other terms than in setDomain (simFaceRes: hiDesk without the level, hiTabSim without the level and with G >= 60 on the other side): two predicates of one name (the inventory, F1491, F1493). When the level, the chart or the width crosses a border, the frame that draws makes new cubes, bakes the fold tables again and resamples the dye (setDyeRes): a change of quality and its cost inside one moving frame, told to no meter (F1494)',
   },
 });

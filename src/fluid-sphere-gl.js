@@ -6,6 +6,7 @@ import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView, withClass } from './device-profile.js';
 import {
   base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters, dyeAdvection, velSyncSkip,
+  dyeFaceRes,
 } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
@@ -1197,6 +1198,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     pressureIters: undefined, PRESSURE_ITERS: 0, surrogateActive: false, tierNow: 0, playOrPaint: false,
     dyeAdvect: undefined, mAlpha: 0, SIM_RES: 0, DYE_RES: 0, surrogateOn: false, disableTier0Surrogate: false,
   };
+  const renderFacts = { curLowTier: false, tier: 0, G: 1, Gs: null, wPx: 0, BASE_DYE_RES: 0 };
 
   return {
     get simFaceRes() { return SIM_RES; },
@@ -1497,10 +1499,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const tentT = Math.min(1, exposed > 0 ? exposed : (open > 1.25 ? 0.5 * open : open));
       const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
       const G = Array.isArray(currentDomain.group) ? currentDomain.group.length : 1;
-      const hiDesk = !curLowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high' && (tier || 0) <= 1;
-      // (a tablet gives up a third of its ink's size at tier 1: 0.7 % of the picture's sharpness, and half of what it costs)
-      const hiTablet = !curLowTier && !isPhone && glGpuClass === 'tablet_high' && (tier || 0) === 0 && G < 60;
-      const wantDyeRes = ((hiDesk || hiTablet) && Gs.chartId !== 2 && G >= 2 && (wPx || 0) >= 900) ? 768 : BASE_DYE_RES;
+      renderFacts.curLowTier = curLowTier;
+      renderFacts.tier = tier;
+      renderFacts.G = G;
+      renderFacts.Gs = Gs;
+      renderFacts.wPx = wPx;
+      renderFacts.BASE_DYE_RES = BASE_DYE_RES;
+      const wantDyeRes = dyeFaceRes(dev, renderFacts);
       if (wantDyeRes !== DYE_RES) {
         setDyeRes(wantDyeRes, true);
       }

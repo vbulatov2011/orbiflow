@@ -114,3 +114,14 @@ export function velSyncSkip({ surrogateOn, disableTier0Surrogate, mAlpha }) {
   //>>>
   return skipSyncVel;
 }
+
+/** The side of a face of the dye cube, asked again in every drawn frame. */
+export function dyeFaceRes({ curLowTier, isPhone, isTouch, glGpuClass, tier, G, Gs, wPx, BASE_DYE_RES }) {
+  //<<< src/fluid-sphere-gl.js:1491-1494
+      const hiDesk = !curLowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high' && (tier || 0) <= 1;
+      // (a tablet gives up a third of its ink's size at tier 1: 0.7 % of the picture's sharpness, and half of what it costs)
+      const hiTablet = !curLowTier && !isPhone && glGpuClass === 'tablet_high' && (tier || 0) === 0 && G < 60;
+      const wantDyeRes = ((hiDesk || hiTablet) && Gs.chartId !== 2 && G >= 2 && (wPx || 0) >= 900) ? 768 : BASE_DYE_RES;
+  //>>>
+  return wantDyeRes;
+}

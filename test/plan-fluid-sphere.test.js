@@ -12,7 +12,15 @@ import { proveLevers, freeOf, DRESSED_ROWS, cutOf, repoOf, hasCommit } from '../
 
 // The spoilings of the plan that change nothing (node tools/plan-mutate.mjs src/plan-fluid-sphere.js), each by its id,
 // with the reason a reader can check.
-export const CHANGES_NOTHING = {};
+export const CHANGES_NOTHING = {
+  // dyeFaceRes: `(tier || 0) <= 1` and `(wPx || 0) >= 900` fall back on a number for a missing value, and any number
+  // near 0 stands on the same side of the border as 0 does.
+  'dyeFaceRes: 0 -> (-1) #1': 'in (tier || 0) <= 1 a tier that is no number or 0 gives -1 for 0, and -1 is at most 1 as 0 is',
+  'dyeFaceRes: 0 -> 1 #1': 'in (tier || 0) <= 1 a tier that is no number or 0 gives 1 for 0, and 1 is at most 1 as 0 is',
+  'dyeFaceRes: || -> ?? #4': 'in (wPx || 0) >= 900 the two part only where wPx is 0, NaN, false or an empty string, and each then gives 0 or that value, none of them 900 or more',
+  'dyeFaceRes: 0 -> (-1) #4': 'in (wPx || 0) >= 900 a missing width gives -1 for 0, and neither is 900 or more',
+  'dyeFaceRes: 0 -> 1 #4': 'in (wPx || 0) >= 900 a missing width gives 1 for 0, and neither is 900 or more',
+};
 
 // The four sides of a face that src/fluid-sphere-gl.js gave out at BASE (its lines 37-40). They moved into the plan
 // with the lever that reads them; the old lines are handed these, so that a spoiled size in the plan is seen.
