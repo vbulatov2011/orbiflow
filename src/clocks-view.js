@@ -596,8 +596,8 @@ export function createClocksView(deps) {
             return px >= AUDIT_PX && w3[0] > 0 && w3[0] < W && w3[1] > 0 && w3[1] < H ? px : 0;
           };
           const least = Math.max(walked.cut, was.cut || 0);
-          // clockCopies.has() uses fixed tol=1e-5; multi-step hyperbolic paths on large-span orbifolds
-          // (e.g. ooo) can drift by distH <= ~0.003 at large z, so check hyperbolic distance < 0.02.
+          // clockCopies.has() tests coordinates. At large z a small hyperbolic
+          // distance can span many coordinate cells, so test distance too.
           const hasMatch = (lst, q) => {
             if (lst.has(q)) return true;
             if (kind !== 'H') return false;

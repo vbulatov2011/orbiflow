@@ -530,7 +530,12 @@ export const clockColour = (set, vi) => (set.n > 1 ? set.vals[vi].p[0] : 0);
 export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
   const kind = set.kind, N = set.N, fix = fixOf(kind);
   // (a copy is known by where it carries the scroll's place, which no symmetry but the identity leaves)
-  const tol = kind === 'E' ? 1e-5 * (set.scale || 1) : 1e-5, cell = 8 * tol, sphere = kind === 'S';
+  // The same hyperbolic copy reached by two long paths can differ by
+  // hundredths in hyperboloid coordinates. Distinct centres are at least
+  // twice the room apart. Differences in x,y bound the intrinsic distance
+  // from above, so a tenth of the room still separates distinct copies.
+  const tol = kind === 'E' ? 1e-5 * (set.scale || 1) : kind === 'H' && set.room > 0 ? 0.1 * Math.min(1, set.room) : 1e-5;
+  const cell = 8 * tol, sphere = kind === 'S';
   // A table of the places met, by cells of eight tolerances. A cell's key is a number (the walk is made while the
   // picture is dragged: a key written out as text, nine of them a look, was most of its time). A point within a
   // tolerance of a cell's side is looked for in the cell beyond that side too.
@@ -628,7 +633,11 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
       asked++;
       const r = rankOf(keep(M, e.p));
       if (!(r > 0)) continue;
-      const pose = hyp ? (e.pose || (e.pose = tidyH(M))) : M;
+      // At high z Gram–Schmidt subtracts nearly equal large terms.
+      // A fourth-power error then feeds the next neighbour product;
+      // on four handles a walk could invent dozens of nearby scrolls.
+      // Keep the raw product there (the same cutoff as tidyHigh in tree.js).
+      const pose = hyp && M[8] <= 512 ? (e.pose || (e.pose = tidyH(M))) : M;
       push({ M: pose, vi: set.mul[cur.vi * N + walls[w].vi], p: e.p, e, rank: r, seq: seq++, left: false });
     }
   }

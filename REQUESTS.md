@@ -10597,3 +10597,11 @@ slowFrames=4, anomalies=1(moderate-ghosting). [His view](<https://yaroslavvb.git
 The queue now uses the named browser, device, action and view when they are known. In the Dec 14 archive the nine replays by time are 08:03 → 15227, 09:04 → 15238, 09:17 → 15294, 09:18 → 15297, 09:36 → 15388, 10:07 → 15552, 10:26 → 15612, 10:27 → 15616 and 10:32 → 15647. These can differ from the nearest episode in the blocks above. A privacy-sized Mac Safari window alone cannot establish ownership.
 
 **Not tried here.** No unattended device runs or changes of device approval. The meter comes first. The rendering investigation follows in a separate commit.
+
+### The Scrolls rendering change after the meter
+
+With a long hyperbolic walk, normalizing a distant matrix can amplify rounding error. Two paths to a single centre could produce many copies. Keep the raw product beyond the existing high-distance cutoff in the tree walk and use the guaranteed separation of distinct centres when comparing paths.
+
+**Checks (principles 0, 1, 4, 8 and 10).** Across 6,900 layout updates and 686 walks at iPad Chrome and Pixel 10 sizes, with three recorded poses, seven further surfaces and zooms to 32×, local callbacks fell from 151 to zero and discarded walk comparisons from 168 to zero. In the mini browser run with the shutter off, steps 34 and 35 kept 11 figures and the sampled opaque area changed from 6,557 to 6,514 CSS pixels. With the default shutter a separate 40-step control had zero events on both versions. This fault depends on the path. The Node tests check for overlapping bodies directly, independently of the meter.
+
+**Waiting for his look.** M4 iPad Chrome in the 09:17 and 09:18 Scrolls views above. His own verdict and same-device telemetry on the released build are outstanding.
