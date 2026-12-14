@@ -492,6 +492,19 @@ export function shutterTapCap(dev, s) {
   return tapCap;
 }
 
+/**
+ * Whether a sphere's turn may add exposures: under the shutter, on a sphere, at the full cap (a phone and a moving
+ * tablet never: their cap is under 8). The old line opened the block in which the engine measures the turn: the engine
+ * keeps that measure behind this answer, as before. Reads no view.
+ */
+export function sphereTapsOn(dev, s) {
+  const { shut, kindNow, tapCap } = s;
+        if (shut && kindNow === 'S' && tapCap >= 8) {
+          return true;
+        }
+  return false;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -801,5 +814,13 @@ export const LEVERS = Object.freeze({
     reads: ['rawTapCap', 'fastTouchShut'],
     edges: { rawTapCap: [0, 2, 4, 6, 8], fastTouchShut: [false, true] },
     odd: 'the last arm\'s 8 is no cap: the knob\'s value is clamped to 8 on the engine\'s line before',
+  },
+  sphereTapsOn: {
+    from: 'src/fluid-gl.js:1942',
+    dev: 'none',
+    when: 'frame',
+    reads: ['shut', 'kindNow', 'tapCap'],
+    edges: { shut: [false, true], kindNow: ['S', 'H', 'E'], tapCap: [2, 4, 6, 7, 8] },
+    odd: '',
   },
 });

@@ -288,6 +288,16 @@ export function shutterTapCap({ rawTapCap, isPhone, fastTouchShut }) {
   return tapCap;
 }
 
+/** Whether a sphere's turn may add exposures (render): the shutter, the kind, the cap. */
+export function sphereTapsOn({ shut, kindNow, tapCap }) {
+  //<<< src/fluid-gl.js:1942
+        if (shut && kindNow === 'S' && tapCap >= 8) {
+  //>>>
+          return true;
+        }
+  return false;
+}
+
 /**
  * The picture's pixel budget by class and level: src/fluid-gl-programs.js's resolveMaxRenderArea, its body (the
  * parameter has the function's own default). POWERVR_D_RE, that module's constant at its line 35, comes in as the

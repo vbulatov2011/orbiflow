@@ -1487,7 +1487,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     perfGovernor: undefined, filterForced: false, args: null, rawFilterKnob: undefined, tier: 0, renderer: '',
     playOrPaintR: false, activeMovingTouch: false, mAlphaR: 0,
     childActiveNow: false, chart: 'disc', tierR: 0, wantDyeRes: 0, DYE_RES: 0,
-    rawTapCap: 8, fastTouchShut: false,
+    rawTapCap: 8, fastTouchShut: false, shut: false, kindNow: 'H', tapCap: 8,
   };
   const renderOut = {
     fidelityPpt: 1.0,
@@ -1935,7 +1935,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         let nTaps = shut ? Math.max(2, Math.min(tapCap, Math.round(taps))) : 0;
         const shutOpen = shut ? Math.min(3, open) : 0;
         const shutStep = shut ? (exposed > 0 ? Math.min(1, exposed) : shutterStepOf(shutOpen)) : 0;
-        if (shut && kindNow === 'S' && tapCap >= 8) {
+        // (whether a sphere's turn may add exposures: src/plan-fluid.js, `sphereTapsOn`; the turn is measured behind it)
+        renderS.shut = shut; renderS.kindNow = kindNow; renderS.tapCap = tapCap;
+        if (fluidPlan.sphereTapsOn(devView, renderS)) {
           const V = picToDom.view, B = before.view;
           const tr = V[0] * B[0] + V[1] * B[1] + V[2] * B[2] + V[3] * B[3] + V[4] * B[4] + V[5] * B[5] + V[6] * B[6] + V[7] * B[7] + V[8] * B[8];
           const ang = Math.acos(Math.max(-1, Math.min(1, 0.5 * (tr - 1))));
