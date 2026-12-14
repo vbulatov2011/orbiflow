@@ -28,8 +28,8 @@
 //                                            <what>: a unit file, a section's id (sec:...), or words of a section's name;
 //                                            --caught-by again for each catcher, --replay again for each commit
 //   node tools/test-for.mjs --replay <file>  the same for a list: a line each, the commit and its catchers, apart by
-//                                            tabs (or by spaces where no catcher holds one); '#' begins a comment.
-//                                            Exit 1 when a catcher was left out
+//                                            tabs (or by spaces where no catcher holds one); a line that begins with
+//                                            '#' is a comment. Exit 1 when a catcher was left out
 //
 // What it takes (tools/test-areas.json says what each file is; tools/lib/test-graph.mjs has the rules):
 //   a file the page is built from        the unit files that reach it; its area's sections (home and also) and the smoke
