@@ -106,6 +106,21 @@ const UNIT = `import test from 'node:test'; import assert from 'node:assert/stri
 test('the unit that can break', () => assert.equal(JSON.parse(fs.readFileSync('src/page.json', 'utf8')).unit, true));
 test('the unit that holds', () => {});
 `;
+const CHECK_IDS = `// the stand-in for tools/check.mjs as it is from f2f6ebb on: as the one above, and each section has the id the page gives it
+import fs from 'node:fs';
+const page = JSON.parse(fs.readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8'));
+const a = process.argv.slice(2), given = (flag) => a.filter((_, i) => a[i - 1] === flag);
+const filters = given('--filter'), ids = given('--section-id'), secs = Object.keys(page.sections);
+if (a.includes('--list')) { console.log(secs.join('\\n')); process.exit(0); }
+if (a.includes('--list-json')) { console.log(JSON.stringify(secs.map((n) => ({ id: page.ids[n], name: n, weight: 10, solo: false })))); process.exit(0); }
+const names = secs.filter((n) => (!filters.length && !ids.length) || filters.some((f) => n.includes(f)) || ids.includes(page.ids[n]));
+if (!names.length) { console.error('no section'); process.exit(2); }
+let all = 1, bad = 0;
+for (const n of names) { console.log('# ' + n); for (const [w, good] of Object.entries(page.sections[n])) { all++; bad += good ? 0 : 1; console.log((good ? 'ok   ' : 'FAIL ') + w + '  (measured)'); } }
+console.log('ok   no error was logged');
+console.log((all - bad) + ' of ' + all + ' checks passed (0.1s, 1 workers)');
+process.exit(bad ? 1 : 0);
+`;
 
 test('a whole run on a small repository: each new failure is named with its commit; the caller\'s tree is left alone', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'main-check-'));
@@ -210,5 +225,45 @@ test('--ref: a commit of the caller\'s that is on no server yet is judged, and m
     assert.equal(run('--ref', 'origin/main').status, 0, 'a name under origin/ is the server\'s');
     const none = run('--ref', 'nothing-of-the-kind');
     assert.equal(none.status, 2);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the commit that brought a failure is looked for by its section\'s id where check.mjs lists ids (f2f6ebb on), so a section renamed since is followed; by its name before that', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'main-check-'));
+  try {
+    const repo = path.join(dir, 'repo'), out = path.join(dir, 'out');
+    const env = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+    const git = (...a) => { const r = spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+    const put = (f, s) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), s); };
+    const commit = (subject, page) => { put('src/page.json', `${JSON.stringify(page, null, 1)}\n`); git('add', '-A'); git('commit', '-q', '-m', subject); return git('rev-parse', 'HEAD'); };
+    fs.mkdirSync(repo);
+    git('init', '-q', '-b', 'main');
+    put('package.json', '{"type":"module"}\n'); put('tools/check.mjs', CHECK); put('tools/build.mjs', BUILD); put('test/a.test.js', UNIT);
+    for (const f of ['tools/ratchet.mjs', 'tools/lib/ratchet.mjs']) put(f, fs.readFileSync(path.join(root, f), 'utf8'));
+    put('test/check-baseline.json', JSON.stringify({ about: '', recorded: {}, failing: [] }));
+    const run = (...a) => spawnSync(process.execPath, [path.join(root, 'tools', 'main-check.mjs'), '--repo', repo, '--out', out, '--jobs', '1', ...a], { encoding: 'utf8', env });
+
+    // before f2f6ebb, the checks list their sections by name only
+    commit('the start', { unit: true, sections: { 'the first': { holds: true }, 'the second': { stands: true } } });
+    const begun = run();
+    assert.equal(begun.status, 0, begun.stdout + begun.stderr);
+    const second = commit('a commit that breaks the second', { unit: true, sections: { 'the first': { holds: true }, 'the second': { stands: false } } });
+    // from f2f6ebb on, by id too; the first keeps its id when it is renamed
+    put('tools/check.mjs', CHECK_IDS);
+    const ids = { 'the first': 'sec:000000000001', 'the second': 'sec:000000000002' };
+    commit('the checks learn ids', { unit: true, sections: { 'the first': { holds: true }, 'the second': { stands: false } }, ids });
+    const first = commit('a commit that breaks the first', { unit: true, sections: { 'the first': { holds: false }, 'the second': { stands: false } }, ids });
+    const kept = { 'the first, renamed': 'sec:000000000001', 'the second': 'sec:000000000002' };
+    commit('the first is renamed, and keeps its id', { unit: true, sections: { 'the first, renamed': { holds: false }, 'the second': { stands: false } }, ids: kept });
+    const third = commit('a commit that adds a section that fails', { unit: true, sections: { 'the first, renamed': { holds: false }, 'the second': { stands: false }, 'the third': { 'asks for what is not there': false } }, ids: { ...kept, 'the third': 'sec:000000000003' } });
+    const r = run('--if-moved');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    const j = JSON.parse(fs.readFileSync(path.join(out, 'latest.json'), 'utf8'));
+    assert.equal(j.commit.sha, third);
+    assert.deepEqual(j.fresh.map((f) => [f.part, f.section, f.what, f.by.map((c) => c.sha)]), [
+      ['browser', 'the first, renamed', 'holds', [first]],                // (by its name, the rename would be named)
+      ['browser', 'the second', 'stands', [second]],                      // (by its name, where the checks list no ids)
+      ['browser', 'the third', 'asks for what is not there', [third]],    // (no section has its id before it)
+    ]);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -18,14 +18,16 @@
 //   --jobs <n> (4)   --out <dir> (~/.cache/orbiflow-main-check)
 //
 // It works in a clone of its own under --out, never in the tree it is called from. The browser checks open the built
-// page, so each commit it judges is built first. It leaves <out>/latest.md and latest.json, and each part's log in
-// <out>/<commit>/. Exit 0: nothing new fails. 1: something does. 2: it could not judge.
+// page, so each commit it judges is built first. A failing section is looked for at an older commit by its id, where
+// that commit's tools/check.mjs lists ids (from f2f6ebb on: a section renamed since keeps its id), else by its name.
+// It leaves <out>/latest.md and latest.json, and each part's log in <out>/<commit>/. Exit 0: nothing new fails.
+// 1: something does. 2: it could not judge.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { WHOLE, parseRun, validatePass, manifestFromDir, errorCheckItem } from './lib/ratchet.mjs';
+import { WHOLE, parseRun, validatePass, manifestFromDir, errorCheckItem, keyInSection } from './lib/ratchet.mjs';
 import { commitsOf, firstBad, judgeRun, plural, resultText } from './lib/main-check.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -147,6 +149,14 @@ async function buildAt(c, log) {
 const cloneSupportsFlag = (relTool, flag) => {
   try { return fs.readFileSync(path.join(clone, relTool), 'utf8').includes(flag); } catch { return false; }
 };
+/** The sections of the clone as it stands, with their ids: [{ id, name }], or null where its check.mjs lists names
+ * only (before f2f6ebb) or the list cannot be read. */
+async function sectionsWithIds(log) {
+  if (!cloneSupportsFlag('tools/check.mjs', '--section-id') || !cloneSupportsFlag('tools/check.mjs', '--list-json')) return null;
+  const l = await run(['tools/check.mjs', '--list-json'], log);
+  if (l.code !== 0) return null;
+  try { const s = JSON.parse(l.text); return Array.isArray(s) ? s : null; } catch { return null; }
+}
 
 const at = new Date(), two = (x) => String(x).padStart(2, '0');
 const result = {
@@ -231,6 +241,10 @@ if (result.judged && result.fresh.length) {
   }
   const known = new Set(((before && before.fresh) || []).map((f) => `${f.part}\u0001${f.section}\u0001${f.what}\u0001${f.fingerprint || ''}`));
   const asked = new Map();   // (one run of a section, or of a file of tests, answers for every check in it)
+  // (a section is looked for by its id at each commit whose check.mjs lists ids, f2f6ebb on: a section renamed, or
+  // merged into another, keeps its id. Before that, by its name. The clone stands at the head here)
+  const idAtHead = new Map(!why && result.fresh.some((f) => f.part === 'browser')
+    ? ((await sectionsWithIds(path.join(dir, 'list.log'))) || []).map((s) => [s.name, s.id]) : []);
   const failsAt = async (c, f) => {
     const key = `${c.sha} ${f.part} ${f.section}`;
     if (!asked.has(key)) {
@@ -244,23 +258,35 @@ if (result.judged && result.fresh.length) {
       } else {
         const cb = await buildAt(c, log);
         if (cb) {
-          const list = await run(['tools/check.mjs', '--list'], log);
-          if (list.code === 0 && !list.text.split('\n').some((l) => l.trim() === f.section)) fails = new Set();   // (no such section yet: nothing of it fails there)
-          else {
+          // (the section at this commit, and the name it had here: by its id where the head's and this commit's
+          // check.mjs list ids, else by its name)
+          const id = idAtHead.get(f.section), listed = id ? await sectionsWithIds(log) : null;
+          let name = f.section, pick = null;
+          if (listed) {
+            const s = listed.find((x) => x.id === id);
+            if (!s) fails = new Set();   // (no such section yet: nothing of it fails there)
+            else { name = s.name; pick = ['--section-id', id]; }
+          } else {
+            const list = await run(['tools/check.mjs', '--list'], log);
+            if (list.code === 0 && !list.text.split('\n').some((l) => l.trim() === f.section)) fails = new Set();   // (no such section yet: nothing of it fails there)
+            else pick = [cloneSupportsFlag('tools/check.mjs', '--filter-exact') ? '--filter-exact' : '--filter', f.section];
+          }
+          if (pick) {
             const cArgs = ['tools/check.mjs', '--jobs', '1'];
             if (cloneSupportsFlag('tools/check.mjs', '--serve-dir')) {
               cArgs.push('--serve-dir', cb.docsDir);
               if (cb.manifestPath) cArgs.push('--manifest', cb.manifestPath);
             }
-            cArgs.push(cloneSupportsFlag('tools/check.mjs', '--filter-exact') ? '--filter-exact' : '--filter', f.section);
+            cArgs.push(...pick);
             const cr = await run(cArgs, log);
             const seen = parseRun(cr.text);
-            const vCheck = validatePass(seen, { exitCode: cr.code, expectedSections: [f.section] });
+            const vCheck = validatePass(seen, { exitCode: cr.code, expectedSections: [name] });
             if (vCheck.valid) {
+              // (its checks' keys as they read under the head's name, which f.key has)
               fails = new Set([
                 ...seen.checks.filter((x) => x.status === 'FAIL').map((x) => x.key),
                 ...(seen.errors || []).map((ef) => errorCheckItem(ef).key),
-              ]);
+              ].map((k) => keyInSection(k, name, f.section)));
             }
           }
         }

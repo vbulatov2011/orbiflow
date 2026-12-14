@@ -156,6 +156,15 @@ export function keyOf(section, what, nth = 0, extra = null) {
   return `${section}${SEP}${what}${nth ? `${SEP}${nth + 1}` : ''}`;
 }
 
+/**
+ * A check's key as it reads where its section has another name: the same section, known by its id, before or after
+ * a rename (tools/main-check.mjs, looking at an older commit). A key of another section is left as it is.
+ */
+export function keyInSection(key, from, to) {
+  const k = String(key ?? '');
+  return from !== to && k.startsWith(`${from}${SEP}`) ? `${to}${k.slice(String(from).length)}` : k;
+}
+
 export function entryKey(e) {
   if (!e || typeof e !== 'object') return '';
   if (e.fingerprint) return keyOf(e.section, e.what, 0, { fingerprint: e.fingerprint });
