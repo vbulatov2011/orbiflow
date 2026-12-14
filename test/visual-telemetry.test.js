@@ -111,3 +111,54 @@ test('one sustained Play hold is visible even with no catch-up, without inventin
     assert.ok(!play(steps).anomalies.some(a => a.kind === 'visual-stall'));
   }
 });
+
+test('a visibility return is counted once when a frame has no writable session storage', () => {
+  const doc = globalThis.document;
+  const page = new EventTarget();
+  const blocked = () => { throw Error('no storage'); };
+  let clock = 2000;
+  const events = [];
+  globalThis.document = page;
+  let logger;
+  try {
+    logger = createSkipLogger({
+      storage: null, sessionStorage: { getItem: blocked, setItem: blocked, removeItem: blocked },
+      getSync: () => ({ frames: 0, skips: 0 }), getView: () => ({ sig: '332', print: 'jets', chart: 'stereo' }),
+      now: () => clock, perfNow: () => clock, send: () => {}, onTabReturn: event => events.push(event),
+    });
+    logger.onViewChange('init');
+    function change(state) {
+      page.visibilityState = state;
+      page.hidden = state === 'hidden';
+      page.dispatchEvent(new Event('visibilitychange'));
+    }
+    change('visible');
+    change('hidden');
+    clock += 6714;
+    change('visible');
+    change('visible');
+    change('hidden');
+    clock += 31_000;
+    change('visible');
+    assert.deepEqual(events.map(e => [e.kind, e.hiddenMs, e.prevSig]), [['tab-return',6714,'332']]);
+  } finally {
+    logger?.close();
+    if (doc === undefined) delete globalThis.document;
+    else globalThis.document = doc;
+  }
+});
+
+test('a sharp Surface retains its independent geometry measurement in the collector', () => {
+  const v = visit();
+  v.tracker.recordAnomaly('surface-faceting', { source: 'surface', handleErrorPx: 3.31, handleSegments: 44, t: v.tick() });
+  const entry = v.logger.flush('burst');
+  const full = throughCollector(entry), compact = throughCollector(entry, true);
+  for (const episode of [full, compact]) {
+    assert.equal(episode.anomalies[0].kind, 'surface-faceting');
+    assert.equal(episode.anomalies[0].handleErrorPx, 3.31);
+    assert.equal(episode.anomalies[0].handleSegments, 44);
+    assert.equal(episode.skips, 0);
+    assert.equal(episode.pops, 0);
+  }
+  v.logger.close();
+});

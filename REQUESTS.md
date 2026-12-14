@@ -10605,3 +10605,85 @@ With a long hyperbolic walk, normalizing a distant matrix can amplify rounding e
 **Checks (principles 0, 1, 4, 8 and 10).** Across 6,900 layout updates and 686 walks at iPad Chrome and Pixel 10 sizes, with three recorded poses, seven further surfaces and zooms to 32×, local callbacks fell from 151 to zero and discarded walk comparisons from 168 to zero. In the mini browser run with the shutter off, steps 34 and 35 kept 11 figures and the sampled opaque area changed from 6,557 to 6,514 CSS pixels. With the default shutter a separate 40-step control had zero events on both versions. This fault depends on the path. The Node tests check for overlapping bodies directly, independently of the meter.
 
 **Waiting for his look.** M4 iPad Chrome in the 09:17 and 09:18 Scrolls views above. His own verdict and same-device telemetry on the released build are outstanding.
+
+## Mon 14 Dec 2026, 12:59, spoken — [n-1214-125927](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-125927)
+
+> Feedback to OrbiFlow: I just looked at 3-2-3 on my MacBook and the stereographic view, it's— I'm seeing obvious— I'm seeing obvious skips, but it's not reflected in the— It's not reflected in the skips, telemetry in real time.
+
+**Telemetry**, 12:55 to 13:04 (47 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `332` · jets · stereo, zoom 1,
+  picture 3572x2948; 5 episodes, 12 skips, 3 pops, ghost 1.2, blurry, 59.4 fps (min1s 57.9)@60Hz,
+  i95=17.6/iWorst=50ms, workMax=15.6ms, hoMax=14.7ms, gpuQ=2.4ms, slowFrames=7,
+  anomalies=10(moderate-ghosting,severe-ghosting,center-pixelated); print-menu, drag, views-note
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `332` · jets · globe, zoom 1, picture
+  3572x2948; 2 episodes, 15 skips, 0 pops, ghost 1.2, blurry, 59 fps (min1s 55.9)@60Hz, i95=17.4/iWorst=50ms,
+  workMax=14.77ms, hoMax=15.9ms, gpuQ=16.8ms, slowFrames=8,
+  anomalies=12(center-pixelated,moderate-ghosting,severe-ghosting); views-note, drag
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `3*3` · jets · plane, zoom 0.35 to 1,
+  picture 3572x2948; 10 episodes, 27 skips, 6 pops, ghost 0.55, 59.3 fps (min1s 58)@60Hz, i95=17.63/iWorst=33.33ms,
+  workMax=29.4ms, hoMax=28.6ms, gpuQ=40.2ms, slowFrames=24,
+  anomalies=11(tab-return,wheel-cadence-jerk,moderate-ghosting); drag, ambient, tc
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `332` · pebbles · stereo, zoom 1,
+  picture 3572x2948; 2 episodes, 0 skips, 5 pops, ghost 0.9, 60 fps (min1s 60)@60Hz, i95=17.3/iWorst=17.5ms,
+  workMax=10.24ms, hoMax=0.8ms, slowFrames=1, anomalies=4(severe-ghosting,view-switch-stall,wheel-cadence-jerk);
+  print-menu, drag
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `332` · drops · stereo, zoom 1,
+  picture 3572x2948; 2 episodes, 0 skips, 3 pops, ghost 0.9, 60 fps (min1s 59.9)@60Hz, i95=17.4/iWorst=17.6ms,
+  workMax=15.3ms, hoMax=1.2ms, gpuQ=3.2ms, slowFrames=1, anomalies=2(severe-ghosting,wheel-cadence-jerk);
+  print-menu, drag
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `332` · scrolls · stereo, zoom 1,
+  picture 3572x2948; 2 episodes, 1 skip, 5 pops, ghost 1.2, 58.5 fps (min1s 60)@60Hz, i95=17.27/iWorst=17.5ms,
+  workMax=11.88ms, hoMax=1.24ms, gpuQ=33.1ms, slowFrames=1, anomalies=2(moderate-ghosting,severe-ghosting);
+  print-menu, drag
+- and 13 more views
+- nearest to the note: episode 15851 on macOS 26 · Chrome 158 · M5 Max, ended 12:59:25, `332` · jets · stereo, 6
+  skips and 1 pop in 371 frames, 59.4 fps (min1s 58)@60Hz, i95=16.8/iWorst=33.33ms, workMax=15.6ms, hoMax=14.7ms,
+  gpuQ=2.4ms, slowFrames=4, anomalies=5(center-pixelated,moderate-ghosting,severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=332&chart=stereo&print=jets&v=0.4518356_0.2962523_-0.7122352_0.4481075 .
+  Replay: `node tools/repro-episode.mjs 15851`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797281970000&padSec=270&compact=1&limit=200&_fresh=1`
+
+**Class.** Live feedback during visible motion. Distinguish a delay in the visible counter from losses in the episode or a mismatch of view.
+
+## Mon 14 Dec 2026, 13:06, spoken — [n-1214-130604](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-130604)
+
+> Okay, in the back, for OrbiFlow in the unfolding view, the shape—uh, for OX—the handle is quite blocky. I need a way to make it more aesthetically pleasing.
+
+**Telemetry**, 13:02 to 13:11 (53 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `9e24c1c` (Orbiflow), on GitHub Pages: `o×` · pebbles · uhp, zoom 1, picture
+  2752x1788; 11 episodes, 4 skips, 25 pops, ghost 1.13, soft, 58.1 fps (min1s 52)@120Hz(d2),
+  i95=18.18/iWorst=83.5ms, workMax=83.98ms, hoMax=13.1ms, gpuQ=80.96ms, slowFrames=11, onsetSkips=3, webkitLate=18,
+  anomalies=14(severe-ghosting,moderate-ghosting,cold-start-hitch); print-menu, info, surface-turn, tab, drag
+- iPad (M4) · Chrome 159 · GPU, build `9e24c1c` (Orbiflow), on GitHub Pages: `o×` · pebbles · disc, zoom 1, picture
+  2752x1788; 2 episodes, 0 skips, 0 pops, 120Hz(d2); print-menu
+- iPad (M4) · Chrome 159 · GPU, build `9e24c1c` (Orbiflow), on GitHub Pages: `o×` · chain · disc, zoom 1, picture
+  2752x1788; 1 episode, 0 skips, 0 pops, 120Hz(d2); print-menu
+- iPad (M4) · Chrome 159 · GPU, build `9e24c1c` (Orbiflow), on GitHub Pages: `o×` · drops · disc, zoom 1, picture
+  2752x1788; 1 episode, 0 skips, 0 pops, 120Hz(d2); print-menu
+- iPad (M4) · Chrome 159 · GPU, build `9e24c1c` (Orbiflow), on GitHub Pages: `o×` · kagome · disc, zoom 1, picture
+  2752x1788; 2 episodes, 0 skips, 0 pops, 120Hz(d2); print-menu
+- iPad (M4) · Chrome 159 · GPU, build `9e24c1c` (Orbiflow), on GitHub Pages: `o×` · waves · disc, zoom 1, picture
+  1840x1196; 1 episode, 2 skips, 0 pops, 51.1 fps (min1s 33.2)@120Hz(d2), i95=19.62/iWorst=239.64ms,
+  workMax=16.66ms, hoMax=6.5ms, slowFrames=4, onsetSkips=1, webkitLate=1, anomalies=1(cold-start-hitch); print-menu
+- and 11 more views
+- nearest to the note: episode 15905 on iPad (M4) · Chrome 159 · GPU, ended 13:06:25, `o×` · pebbles · uhp, 0 skips
+  and 0 pops in 23 frames, 60 fps (min1s 60)@120Hz(d2), i95=17.64/iWorst=20.22ms, workMax=5.1ms, hoMax=3.96ms,
+  slowFrames=1, webkitLate=1. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=ox&p=aAb&c=2_0_1_o0/2.4_0_2_x0&chart=uhp&print=pebbles&marks=0&v=0_0.0988870184_1.4154915347_1.7411832264_f&eye=0.16_-0.396_1.589_3.025&tab=surface&dec=0&info=1
+  . Replay: `node tools/repro-episode.mjs 15905`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797282390000&padSec=270&compact=1&limit=200&_fresh=1`
+
+**Class.** Distinguish the shape of a handle from the sharpness of the pixels. The telemetry work here concerns attribution and what can be measured.
+
+### Live counter, tab return and handle evidence
+
+- **Principles 0, 1 and 10.** Episode 15851 already contains six skips over 371 frames. Check what the canvas showed independently of the account that feeds the log. In a timed test of Pattern and Surface, after a 50 ms gap and a second 33.33 ms gap the displayed number lagged by another 133 ms at 60 Hz and 217 ms at 120 Hz with every second beat drawn. Both now update at the measured frame end. The first isolated loss after reset and the last one before rest are covered. A sustained burst still shares paints. This does not measure the physical display.
+- **Principles 5 and 7.** One return to a hidden tab now triggers one redraw even without writable session storage. Test an initial visible callback, short and long absences, duplicate notifications and reload. Replay 15227 contains a tab return. A browser replay cannot claim to have repeated the original background interval merely by playing the gestures.
+- **Principles 4, 8 and 10.** A blocky round handle can have sharp pixels. Episode 15903 is a Surface turn on o×. Compare the projected surface mesh with the intended round handle only once the view has settled, skipping veils, active motion, cuts and invalid geometry. The detector reports a lower bound of at least two CSS pixels as a faceted silhouette. The reported view measured 3.31 CSS pixels in Chromium at iPad Chrome size, and 3.51 in a local test on M4 iPad Safari. The telemetry change leaves the handle style and availability of Unfold unchanged.
+- **Principle 11.** The M4 iPad Safari drag on the 09:17 pose went from two local figure anomalies before the rendering change to none in 105 frames after. The 64 px induced clip was still detected. In the Pixel 9 comparison Android showed 9 late pictures on the new build, all covered by 8 skip entries, and 10 of 10 on the prior build. The device tool reported no missing or unmatched skip entries among the frames it could compare. Neither run was sent to the live collector.
+
+**Waiting for his look.** [MacBook, stereographic Jets](https://yaroslavvb.github.io/orbiflow/#k=332&chart=stereo&print=jets&v=0.4518356_0.2962523_-0.7122352_0.4481075) and [M4 iPad, o× Surface](https://yaroslavvb.github.io/orbiflow/#k=ox&p=aAb&c=2_0_1_o0/2.4_0_2_x0&chart=uhp&print=pebbles&marks=0&v=0_0.0988870184_1.4154915347_1.7411832264_f&eye=0.16_-0.396_1.589_3.025&tab=surface&dec=0).

@@ -235,6 +235,21 @@ export function createPageFidelity(deps) {
     recordFrame: meterRecordFrame, endStreak: meterEndStreak, setTopline, syncStats, setScreenWatch, initScreenWatch, paintAfterProbe,
   } = meter;
 
+  // A sharp raster can still contain a visibly faceted handle. Test the
+  // last settled mesh off the drawing path, including a still first view.
+  // The renderer declines stale, moving, cut or veiled meshes.
+  let handleTimer = null, handleSample = null;
+  function checkHandles() {
+    handleTimer = null;
+    if (!isShown3() || isShown2() || isPageHiddenNow() || surfaceGuestActiveNow()) return;
+    const stage = getStage(), sample = stage?.handleStats?.();
+    if (!sample) return;
+    handleSample = { stage, model: getModel(), sample };
+    if (sample.handleErrorPx >= 2) {
+      fidelity.recordAnomaly('surface-faceting', { source: 'surface', ...sample, cooldownMs: 2000 });
+    }
+  }
+
   function resolveActive3dSnap() {
     if (typeof isShown3 === 'function' && !isShown3()) return null;
     const stage = getStage();
@@ -882,10 +897,14 @@ export function createPageFidelity(deps) {
       }
       disc.clearGlFrameDrawn?.();
     } else if (shown3Now && !shown2Now && drewSurface3ThisFrame) {
+      handleSample = null;
       if (surfaceGuestActiveNow() || isPageHiddenNow()) {
         meter.clearSurfaceProbe?.();
       } else if (c3El && c3El.width >= 32 && c3El.height >= 32) {
         const st3Now = stage?.loopState?.(t);
+        if (!st3Now?.animating && stage?.handleStats && handleTimer === null) {
+          handleTimer = setTimeout(checkHandles, 100);
+        }
         maybeScheduleSurfaceProbe({ moving: !!st3Now?.animating, drawn: true, t });
       }
     }
@@ -964,7 +983,12 @@ export function createPageFidelity(deps) {
       },
       getDeviceClass: () => governor?.snapshot()?.gpuClass || '',
       getGpuMetrics: () => activeGpuMetrics(),
-      getSurfaceStats: () => (isShown3() ? getStage()?.meshStats?.() || null : null),
+      getSurfaceStats: () => {
+        if (!isShown3() || surfaceGuestActiveNow()) return null;
+        const stage = getStage(), stats = stage?.meshStats?.();
+        return handleSample && handleSample.stage === stage && handleSample.model === getModel()
+          ? { ...stats, ...handleSample.sample } : stats || null;
+      },
       onTabReturn: (info) => {
         if (!info) return;
         const print = getPrint();

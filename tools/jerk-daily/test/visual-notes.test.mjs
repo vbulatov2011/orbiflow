@@ -163,3 +163,70 @@ test('an exact note ID beats a nearby heading, and unrelated historical complain
     .map((o, i) => ({ ...old, noteId: 'old-' + i, ...o }));
   assert.deepEqual(queue([n], prior)[0].earlierNoteIds, ['old-0']);
 });
+
+// Spoken permutations of the sphere's three cones or three mirror corners.
+// Keep exact spellings, chart, print, device, attendance and time independent.
+test('a spoken spherical triple can match a reordered recording in the named chart on the named device', () => {
+  const sphere = (id, sig, opts = {}) => ep(id, { sig, chart: 'stereo', urlHash: 'k=' + sig + '&chart=stereo', ...opts });
+  const words = (sig, chart = 'stereographic') => 'On my MacBook I see obvious skips in ' + sig + ' Jets ' + chart + '. It is not reflected in the skips.';
+  for (const [spoken, recorded, distractor] of [
+    ['3-2-3', '332', '*332'], ['three two four', '432', '532'], ['235', '532', '432'],
+    ['star 3-2-3', '*332', '332'], ['star 2-4-3', '*432', '432'], ['2-4-2', '224', '225'],
+  ]) {
+    const right = sphere(51, recorded, { ts: ts - 2000 });
+    const list = [sphere(52, distractor), sphere(53, recorded, { chart: 'globe' }),
+      sphere(54, recorded, { print: 'clocks' }), sphere(55, recorded, { deviceLabel: ipad, vp: '1376x894' }), right];
+    const n = join(words(spoken), list);
+    assert.equal(n.episodeId, right.id, spoken);
+    assert.deepEqual(n.viewParts, { sig: recorded, print: 'jets', chart: 'stereo' });
+    assert.equal(n.url, right.url);
+    assert.equal(n.detectorBug, true);
+    assert.match(n.telemetry, /repro-episode\.mjs 51\b/);
+    assert.equal(join(words(spoken), list.slice(0, -1)).episodeId, undefined, spoken);
+  }
+  const exact = sphere(33, '323', { ts: ts - 21000 });
+  const alias = sphere(34, '332');
+  const literal = join(words('3-2-3'), [alias, exact]);
+  assert.equal(literal.episodeId, exact.id);
+  assert.equal(literal.hints.view, '323 · jets · stereo');
+  for (const wrong of [sphere(35, '3*2'), sphere(36, '333'), sphere(37, '3*3'),
+    { ...alias, ts: ts - 3600000 }, { ...alias, attended: false }]) {
+    assert.equal(join(words('3-2-3'), [wrong]).episodeId, undefined);
+  }
+  for (const [spoken, chart] of [['globe', 'globe'], ['Peirce quincuncial', 'peirce'], ['equal-area disc', 'lambert']]) {
+    assert.equal(join(words('3-2-3', spoken), [alias, sphere(38, '233', { chart })]).episodeId, 38);
+  }
+  assert.equal(join(words('star 2-4-3', 'projective disc'), [alias, sphere(39, '*432', { chart: 'projdisc' })]).episodeId, 39);
+  assert.equal(classify('Projective disc on the torus.').viewParts.chart, 'proj');
+});
+
+test('a blocky handle is surface geometry, independent of the raster sharpness of the pattern', () => {
+  const handle = 'In the unfolding view, the shape for OX, the handle is quite blocky.';
+  const surface = ep(3, { sig: 'o×', mode: 'surface', primaryAction: 'surface-turn', ts: ts - 7000,
+    chart: 'uhp', fidGrade: 'sharp', urlHash: 'k=ox&chart=uhp&tab=surface', anomalies: [{kind: 'center-pixelated'}] });
+  const wrong = [ep(1, { sig: 'o', mode: 'unfold', primaryAction: 'unfold' }),
+    ep(2, { sig: 'o×', mode: 'pattern', chart: 'uhp', anomalies: [{kind: 'surface-faceting'}] })];
+  const n = join(handle, [...wrong, surface]);
+  assert.equal(n.hints.view, 'o×');
+  assert.equal(n.episodeId, surface.id);
+  assert.deepEqual(n.evidenceEpisodes, [surface.id]);
+  assert.match(n.url, /tab=surface/);
+  assert.equal(n.caught, 'no');
+  assert.match(n.why, /facet/);
+  assert.doesNotMatch(n.why, /blur detector/);
+  assert.equal(queue([n])[0].kind, 'missed-note');
+  assert.equal(join(handle, wrong).episodeId, undefined);
+  const matched = { ...surface, anom: ['surface-faceting'] };
+  const base = visualBaselines(Array.from({length: 25}, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  assert.equal(join(handle, [matched], { visualBaselines: base }).caught, 'yes');
+  assert.equal(join('The blocky handle on OX is not registered by the meter.', [matched]).detectorBug, true);
+  assert.deepEqual(classify('The picture is blocky.').symptoms, ['pixelated']);
+  assert.ok(classify('A faceted shape in 3D.').symptoms.includes('faceting'));
+  assert.ok(!classify('The handle is not blocky.').symptoms.includes('faceting'));
+  assert.equal(classify('An ox in the field.').viewHint, null);
+  assert.equal(classify('The handle on o×.').viewHint, 'o×');
+  assert.equal(join(handle, [surface, { ...wrong[1], devKey: 'ipad' }]).episodeId, surface.id);
+  assert.equal(join(handle, [{ ...surface, mode: 'unfold' }]).episodeId, surface.id);
+  assert.equal(join('The OX unfolding is not there yet.', [...wrong, surface]).viewParts.sig, 'o×');
+  assert.equal(joinNotes([{ ...spoken(handle), text: 'Feedback for gyroscope. The handle is blocky.' }], [surface], cfg).length, 0);
+});

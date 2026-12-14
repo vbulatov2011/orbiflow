@@ -2028,6 +2028,7 @@
       ['visual-stall', 'Play freeze'],
       ['viewport-clip', 'Clipped view'],
       ['local-figure-pop', 'Figure pop'],
+      ['surface-faceting', 'Faceted handle'],
       ['zoom-cadence-jerk', 'Zoom jerk'],
     ]);
 
@@ -2037,7 +2038,7 @@
       if (k === 'drs-flicker' || k === 'drs-thrash') return 'badge-flicker';
       if (k === 'cold-start-hitch' || k === 'view-switch-stall' || k === 'visual-stall') return 'badge-hitch';
       if (k === 'tab-return-reload' || k === 'tab-return') return 'badge-reload';
-      if (k === 'comma-screen-fill' || k === 'border-stray-ink' || k === 'viewport-clip' || k === 'local-figure-pop') return 'badge-render-bug';
+      if (k === 'comma-screen-fill' || k === 'border-stray-ink' || k === 'viewport-clip' || k === 'local-figure-pop' || k === 'surface-faceting') return 'badge-render-bug';
       if (k === 'play-dir-flip') return 'badge-nav';
       if (k === 'moderate-ghosting' || k === 'severe-ghosting') return 'badge-ghost';
       return 'badge-anom';

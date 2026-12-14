@@ -105,7 +105,7 @@ export function createPageMeter(deps) {
   let toplineOff = !initialToplineOn;
   // (metaDirty from the start: the note is written at the first hover or focus, with what the mark counts and how the
   // screen itself can be watched; until then it is the template's short one)
-  let fpsDpr = 1, fpsW = FPS_W, lastMeterPaint = 0, lastMeterKey = '', metaDirty = true, fpsTabW = 0;
+  let fpsDpr = 1, fpsW = FPS_W, lastMeterRefresh = 0, lastMeterKey = '', metaDirty = true, fpsTabW = 0;
   let meterFit = { px: 11, showGrade: true, slots: true };      // (how the line was last set: its size, whether the word of the sharpness stands in it, and whether the counts have their slots)
   let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
   let qualityNow = null;
@@ -662,12 +662,14 @@ export function createPageMeter(deps) {
   // A long busy run still coalesces its repaints. The first skip after a
   // quiet stretch gets through on the handover that counted it, even if a
   // routine fps refresh just painted the old count.
-  let lastSkipAt = performance.now(), isolatedSkip = false;
+  let lastSkipAt = performance.now(), isolatedSkip = false, paintedSkips = 0;
   const paintLatencyTask = () => {
-    isolatedSkip = false;
-    const f = pendingLatencyForce;
+    // The loop can stop between queueing this task and running it. In that
+    // case there is no next frame to refresh the last count of a burst.
+    const f = pendingLatencyForce || isolatedSkip || (paintedSkips !== syncSkipsSeen && !loop.isActive());
     pendingLatencyForce = false;
     paintLatency(f);
+    isolatedSkip = false;
   };
 
   function schedulePaintLatency(force = false) {
@@ -680,13 +682,12 @@ export function createPageMeter(deps) {
     metaDirty = true;
     if (more || lostAt !== syncLostSeen) {
       const at = performance.now();
-      if (at - lastSkipAt >= METER_MAX_AGE_MS) isolatedSkip = true;
+      if (syncSkipsSeen === 0 || at - lastSkipAt >= METER_MAX_AGE_MS) isolatedSkip = true;
       lastSkipAt = at;
       syncSkipsSeen = skips; syncLostSeen = lostAt;
       const skipLog = deps.getSkipLog();
       if (more && skipLog) skipLog.onSkipsChanged();
-      // (at once, but while frames come no oftener than the line is written anyway: a page that drops twenty a second has no time to say so each time)
-      schedulePaintLatency(more && !(loop.isActive() && performance.now() - lastMeterPaint < METER_INTERVAL_MS));
+      schedulePaintLatency(more && (!loop.isActive() || at - lastMeterRefresh >= METER_INTERVAL_MS));
       clearTimeout(syncFade);
       syncFade = setTimeout(() => schedulePaintLatency(true), 1600);      // (the mark goes from red to amber, and at rest the rate goes back to what it is with nothing missing)
     } else schedulePaintLatency(false);
@@ -781,7 +782,7 @@ export function createPageMeter(deps) {
       // At 120 Hz the meter waits for a beat with no draw. During slow Play every
       // callback can need a draw, so that beat may never come. After timing the
       // frame, service just the overdue meter. Keep expensive probes deferred.
-      if (!toplineOff && (isolatedSkip || at - lastMeterPaint >= METER_MAX_AGE_MS) && loop.cancelLater('meter.paint')) paintLatencyTask();
+      if (!toplineOff && (isolatedSkip || at - lastMeterRefresh >= METER_MAX_AGE_MS) && loop.cancelLater('meter.paint')) paintLatencyTask();
     },
   });
 
@@ -851,13 +852,16 @@ export function createPageMeter(deps) {
 
   function paintLatency(force = false, now = performance.now(), as = null) {
     if (!fpsCtx) return;
-    if (!force && now - lastMeterPaint < METER_INTERVAL_MS) return;
+    if (!force && now - lastMeterRefresh < METER_INTERVAL_MS) return;
     // (`as`: a check paints the line once as it would stand with other parts in it, fn.meterAs)
     let f = meterFace(performance.now());
     if (as) f = { ...f, ...as, sm: { ...f.sm, ...(as.sm || {}) } };
     const sm = f.sm;
     const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.scope}|${f.skipTone}|${f.screens}|${f.pops}|${f.popTone}|${f.grade}|${f.gradeTone}|${f.ghost || ''}|${f.ghostTone || ''}|${f.quality}|${deps.isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
-    lastMeterPaint = now;
+    // An early update for one loss mustn't postpone the next regular
+    // refresh if more losses follow on a busy screen.
+    if (!isolatedSkip || now - lastMeterRefresh >= METER_INTERVAL_MS) lastMeterRefresh = now;
+    if (!as) paintedSkips = syncSkipsSeen;
     if (!force && key === lastMeterKey) return;
     lastMeterKey = key;
 
@@ -1003,7 +1007,7 @@ export function createPageMeter(deps) {
     const r = latencyMeter.frame(stream, t, paceOpts);
     if (r.dt > 0) {
       metaDirty = true;
-      if (r.newWorst || t - lastMeterPaint >= METER_INTERVAL_MS) schedulePaintLatency(r.newWorst);
+      if (r.newWorst || t - lastMeterRefresh >= METER_INTERVAL_MS) schedulePaintLatency(r.newWorst);
     }
   }
 

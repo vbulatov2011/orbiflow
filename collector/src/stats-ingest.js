@@ -627,6 +627,7 @@ function sanitizeAnomalies(raw, cap = 24) {
       'cv', 'zeroFrac', 'maxStepPx', 'meanStepPx', 'streak',
       'borderFgFrac', 'maxSpanFrac', 'tabReturnMs', 'workMs', 'clockMs', 'handedMs',
       'snapCount', 'prevDirDeg', 'nextDirDeg', 'deltaDeg', 'windowMs',
+      'handleErrorPx', 'handleSegments',
     ];
     for (const nf of numFields) {
       if (an[nf] !== null && an[nf] !== undefined && an[nf] !== '' && typeof an[nf] !== 'boolean' && Number.isFinite(Number(an[nf]))) {
@@ -1161,6 +1162,8 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     if (sf.maxCuffGap !== undefined && sf.maxCuffGap !== null && sf.maxCuffGap !== '' && typeof sf.maxCuffGap !== 'boolean' && Number.isFinite(Number(sf.maxCuffGap))) {
       out.maxCuffGap = round3(clampNum(sf.maxCuffGap, 0, 100000, 0));
     }
+    if (Number.isFinite(sf.handleErrorPx)) out.handleErrorPx = round3(clampNum(sf.handleErrorPx, 0, 100000, 0));
+    if (Number.isFinite(sf.handleSegments)) out.handleSegments = clampInt(sf.handleSegments, 0, 100000, 0);
     if (sf.glErr !== undefined && sf.glErr !== null && sf.glErr !== '') {
       if (typeof sf.glErr === 'number' && Number.isFinite(sf.glErr)) {
         out.glErr = clampInt(sf.glErr, 0, 1000000, 0);

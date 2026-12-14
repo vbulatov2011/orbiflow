@@ -23,8 +23,8 @@ import { primaryPage } from './pages.mjs';
 
 // A sibling part that may not be written yet (lib/baselines.mjs, lib/builds.mjs): its module, or null while its file is
 // not there. Any other failure, a missing import inside it included, is thrown.
-async function optionalPart(name) {
-  const url = new URL(`./${name}.mjs`, import.meta.url);
+async function optionalPart(name, ext = 'mjs') {
+  const url = new URL(`./${name}.${ext}`, import.meta.url);
   try {
     return await import(url.href);
   } catch (err) {
@@ -36,6 +36,7 @@ async function optionalPart(name) {
 // baselines). While it is not there, ruleCaughtJerk below applies the same rule (DESIGN-v2 §8).
 const BASELINES = await optionalPart('baselines');
 const BUILDS = await optionalPart('builds');
+const SIGNATURE = await optionalPart('../../../src/signature', 'js');
 // orbiflow's reader of his notes (tools/lib/notes-telemetry.mjs: summarize, formatNote, windowOf; pure, no network and
 // no file): the block a fix-queue item carries is the one tools/notes-telemetry.mjs would print, made here from the
 // local store's episodes, never from the worker (DESIGN-v3 §8, §10). Null outside orbiflow's tree.
@@ -391,7 +392,8 @@ const RULES = [
   // visual: what each frame looks like
   R('visual', 'blurry', 3, /(?<!motion[- ])\bblur(?:ry|riness|red|ring|s)?\b|\bsmear\w*/gi),
   R('visual', 'blurry', 3, /\bnot (?:very |really |quite |that |actually |completely )?(?:sharp|crisp)\b|\bshould be (?:completely |super |really )?sharp\b/gi, { noNeg: true }),
-  R('visual', 'pixelated', 3, /\bpixelat\w*|\bpixel boundaries\b|\bblocky\b|\bspeckl\w*/gi),
+  R('visual', 'pixelated', 3, /\bpixelat\w*|\bpixel boundaries\b|\bspeckl\w*/gi),
+  R('visual', 'faceting', 3, /\b(?:blocky|faceted|low[- ]poly)\b/gi),
   R('visual', 'low-quality', 2, /\blow[- ]?res(?:olution)?\b|\bresolution (?:is |seems )?(?:quite |very |too |a bit )?low\b|\b(?:low|medium)[- ]quality\b|\bquality (?:drops|dropped|went down)\b|\bpoor (?:quality|fidelity)\b|\b(?:fidelity|sharpness|quality) (?:is |seems |looks )?(?:quite |very |pretty |really )?(?:low|poor|bad)\b/gi),
   R('visual', 'ghosting', 3, /\bghost\w*|\bafter-?images?\b|\bmultiple copies\b|\bdouble images?\b/gi),
   R('visual', 'motion-blur', 2, /\bmotion[- ]blur\w*/gi, { noNeg: true }), // nearly always: it is missing
@@ -532,15 +534,25 @@ function scoreText(raw) {
   const tags = new Map(); // tag -> {cat, w, at}
   for (const rule of RULES) {
     rule.re.lastIndex = 0;
-    let m, at = -1;
+    let m, at = -1, tag = rule.tag;
     while ((m = rule.re.exec(text))) {
       if (m[0] === '') { rule.re.lastIndex++; continue; }
       const neg = !rule.noNeg && (rule.cat === 'jerk' || rule.cat === 'visual') && negated(text, m.index);
-      if (!neg) { at = m.index; break; }
+      if (neg) continue;
+      if (tag === 'faceting') {
+        // "The handle is blocky" is about its shape. "The picture is
+        // blocky" still asks the pixelation detector, as before.
+        const shape = /\b(?:handles?|shapes?|meshes|mesh|tubes?|caps?|cones?|surfaces?)\b(?: (?:is|are|looks?|seems?|quite|rather|too|very|really|a bit))* $/i.test(text.slice(0, m.index))
+          || /^ (?:handles?|shapes?|meshes|mesh|tubes?|caps?|cones?|surfaces?)\b/i.test(text.slice(rule.re.lastIndex));
+        if (!shape && !/^blocky$/i.test(m[0])) continue;
+        if (!shape) tag = 'pixelated';
+      }
+      at = m.index;
+      break;
     }
     if (at < 0) continue;
-    const had = tags.get(rule.tag);
-    if (!had) tags.set(rule.tag, { cat: rule.cat, w: rule.w, at });
+    const had = tags.get(tag);
+    if (!had) tags.set(tag, { cat: rule.cat, w: rule.w, at });
     else { had.w = Math.max(had.w, rule.w); had.at = Math.min(had.at, at); }
   }
   for (const t of tags.values()) score[t.cat] += t.w;
@@ -565,7 +577,7 @@ const NOT_SIG_BEFORE = /\b(?:pixel|macos|ios|safari|chrome|chromium|version|wind
 // handles/funnels ("O", "OOF"), written as the page writes it but with ∗ for the mirror ("four star two" → 4∗2).
 export function sigHint(text) {
   if (typeof text !== 'string' || !text) return null;
-  const s = text.replace(/(\d)star\b/gi, '$1 star').replace(/[∗*]/g, ' star ').replace(/∞/g, ' infinity ').replace(/×/g, ' X ').replace(/•/g, ' dot ')
+  const s = text.replace(/\bo+(?=×)/g, m => m.toUpperCase()).replace(/(\d)star\b/gi, '$1 star').replace(/[∗*]/g, ' star ').replace(/∞/g, ' infinity ').replace(/×/g, ' X ').replace(/•/g, ' dot ')
     .replace(/(?<=[0-9A-Za-z])-(?=[0-9A-Za-z])/g, ' ');
   const toks = [];
   const re = /[A-Za-z]+[0-9]*[A-Za-z]*|[0-9]+(?:\.[0-9]+)?[A-Za-z]?|[,;:.!?()]/g;
@@ -584,6 +596,8 @@ export function sigHint(text) {
       syms[k] = { v: t.replace('.', '').split(''), digits: true, decimal: true, n: t.length };
     } else if (/^[0-9]+[XFC]$/.test(t)) {
       syms[k] = { v: [...t.slice(0, -1).split(''), { X: '×', F: 'f', C: 'c' }[t.slice(-1)]] };
+    } else if (/^O+X+$/.test(t)) {
+      syms[k] = { v: t.split('').map(s => s === 'O' ? 'o' : '×'), letters: true };
     } else if (/^[OF]{1,8}$/.test(t)) {
       syms[k] = { v: t.toLowerCase().split(''), letters: true };
     } else if (/^O[0-9]$/.test(t)) {
@@ -666,6 +680,7 @@ const CHART_RULES = [
   ['klein', /\bklein\b|\bclient (?:disc|disk|view|visuali[sz]\w*|model)\b/i],
   ['uhp', /\bhalf[- ]?plane\b|\bhalf blade\b/i],
   ['stereo', /\bstereographic\b/i],
+  ['lambert', /\blambert\b|\bequal[- ]area dis[ck]\b/i],
   ['peirce', /\bpeirce\b|\bpierce\b|\bquincuncial\b/i],
   ['riemann', /\briemann\b/i],
   ['ring', /\bconformal ring\b|\bring view\b/i],
@@ -686,7 +701,9 @@ function firstOf(rules, text) {
 }
 
 export function viewHintParts(text) {
-  return { sig: sigHint(text), print: firstOf(PRINT_RULES, text), chart: firstOf(CHART_RULES, text) };
+  const sig = sigHint(text), chart = firstOf(CHART_RULES, text);
+  // Projective disc has a different telemetry key on the sphere.
+  return { sig, print: firstOf(PRINT_RULES, text), chart: chart === 'proj' && sphericalTriple(sig) ? 'projdisc' : chart };
 }
 
 function joinView(p) {
@@ -1045,6 +1062,7 @@ const STOP_POPS = ['thickness-pop', 'rim-intensity-pop', 'chroma-pop', 'luma-pop
 const family = (noun, anom, pops = [], rate = false) => ({ noun, anom, pops, rate });
 export const VISUAL_FAMILIES = {
   blur: family('blur detector', ['center-pixelated', 'uhp-top-blur']),
+  faceting: family('surface faceting detector', ['surface-faceting']),
   ghost: family('ghosting detector', ['severe-ghosting', 'moderate-ghosting', 'generator-ghosting'], [], true),
   switch: family('quality-switch pop', ['drs-thrash', 'zoom-quality-pop'], SWITCH_POPS),
   figure: family('local figure pop', ['local-figure-pop'], ['local-figure-pop']),
@@ -1063,7 +1081,7 @@ const rateFirings = (e) => ghostPer1k(e) ?? 0;
 
 // What his words ask the detectors for. Nothing looks for moiré, jagged edges or halos (visual-quality.md §3.1).
 const SYMPTOM_FAMILY = {
-  blurry: 'blur', pixelated: 'blur', 'low-quality': 'blur', ghosting: 'ghost', 'motion-blur': 'ghost',
+  faceting: 'faceting', blurry: 'blur', pixelated: 'blur', 'low-quality': 'blur', ghosting: 'ghost', 'motion-blur': 'ghost',
   'quality-switch': 'switch', pops: 'pops', jumps: 'pops', flicker: 'flicker', blank: 'blank', broken: 'blank',
   'figure-loss': 'figure', clipped: 'clip', artifacts: 'seam', aliasing: null, moire: null, halo: null,
 };
@@ -1411,6 +1429,26 @@ function notePool(joined, c, browser, config, confirmed, ts) {
   return [...own, ...mac.filter(e => e.sess === session).map(e => ({ ...e, devKey: 'm5', inferred: true }))];
 }
 
+// The sphere renderer identifies three cones (or three mirror corners) by
+// family and, for 22n, by n. Never permute an arbitrary Conway signature or
+// move a cone across a mirror. Keep his spelling in hints and the actual one
+// in the URL. This check runs after the device and time window have been set.
+function sphericalTriple(sig) {
+  const text = sigKey(sig);
+  if (!/^\*?[2-9]{3}$/.test(text)) return null;
+  const group = SIGNATURE?.classifySignature(text);
+  return group?.kind === 'S' ? group.family + '/' + (group.n ?? '') : null;
+}
+
+function namedViewEpisodes(episodes, c) {
+  const { sig, print, chart } = c.viewParts;
+  if (!c.deviceSure || !['globe', 'stereo', 'peirce', 'projdisc', 'lambert'].includes(chart)) return episodes;
+  const family = sphericalTriple(sig);
+  if (!family) return episodes;
+  return episodes.filter(e => e.chart === chart && (!print || e.print === print)
+    && (sigKey(e.sig) === sigKey(sig) || (active(e) && sphericalTriple(e.sig) === family)));
+}
+
 function viewMatch(e, parts) {
   let n = 0;
   if (parts.sig && sigKey(parts.sig) === sigKey(e.sig)) n++;
@@ -1608,7 +1646,17 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const joined = eps.filter((e) => overlaps(e, a, b, config));
     // only his devices speak for him: the page is public, and a stranger's episode says nothing of what he saw
     const browser = browserHint(n.text);
-    const pool = notePool(joined, c, browser, config, confirmed, n.ts);
+    let pool = notePool(joined, c, browser, config, confirmed, n.ts);
+    if (c.symptoms.includes('faceting')) {
+      // Choosing a nearby Pattern tab on the same surface would report
+      // the sharpness of the wrong image, even on a different device.
+      const { sig } = c.viewParts;
+      pool = pool.filter(e => active(e) && ['surface', 'unfold'].includes(e.mode) && (!sig || sigKey(e.sig) === sigKey(sig)));
+      if (!pool.length) {
+        out.push(withBlock(unseen(`no attended recording of ${c.viewHint || 'the shape'} in Surface or Unfold`)));
+        continue;
+      }
+    }
     const window = `from ${hhmm(a, config)} to ${hhmm(b, config)}`;
     if (!pool.length) {
       const others = joined.length ? ` (${plural(joined.length, 'episode')} from other devices)` : '';
@@ -1629,9 +1677,14 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }
     if (!dev) dev = pickDevice(byDev, n.ts, c);
     const devEps = byDev.get(dev);
-    const attended = devEps.filter(active);
+    const named = namedViewEpisodes(devEps, c);
+    if (!named.length) {
+      out.push(withBlock(unseen(`no attended episode of ${c.viewHint || 'the shape'} on ${devName(dev, devEps[0], config)} ${window}`)));
+      continue;
+    }
+    const attended = named.filter(active);
     const order = byRank(n.ts, c);
-    const best = (attended.length ? attended : [...devEps]).sort((x, y) =>
+    const best = (attended.length ? attended : [...named]).sort((x, y) =>
       viewMatch(y, c.viewParts) - viewMatch(x, c.viewParts) || order(x, y))[0];
     const engine = telemetry.browserOf(best);
     // Keep the whole device window for context. Which detections can answer a complaint,

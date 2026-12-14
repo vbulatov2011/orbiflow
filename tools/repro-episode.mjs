@@ -294,10 +294,13 @@ async function main() {
     const runOpts = opts.maxDurationMs ? { maxDurationMs: opts.maxDurationMs } : {};
 
     for (let i = 1; i <= opts.runs; i++) {
+      let deadline;
       const res = await Promise.race([
         page.evaluate(({ episode, runOpts: ro }) => window.orbiflow.repro.run(episode, ro), { episode: ep, runOpts }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error(`Replay timed out after ${timeoutMs} ms`)), timeoutMs)),
-      ]);
+        new Promise((_, reject) => {
+          deadline = setTimeout(() => reject(new Error(`Replay timed out after ${timeoutMs} ms`)), timeoutMs);
+        }),
+      ]).finally(() => clearTimeout(deadline));
       const annotated = { ...res, replayBuildId };
       runResults.push(annotated);
       if (res?.status === 'unsupported' || res?.status === 'error') hadGapOrError = true;

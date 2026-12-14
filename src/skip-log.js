@@ -125,7 +125,8 @@ export function createSkipLogger(deps = {}) {
   const popCursor = { idx: 0, serial: -1, idSerial: 0, key: 'seq' }, nearCursor = { idx: 0, serial: -1, idSerial: 0, key: 'seq' }, anomCursor = { idx: 0, serial: -1, idSerial: 0, key: 'seq' };
   const epPendingSkipEvents = [], epPendingSlowFrames = [];
 
-  let episodeStartMs = now(), episodeStartPerfMs = perfNow(), episodeStartHash = safeGetAddressHash(), lastHiddenAtMs = 0;
+  let episodeStartMs = now(), episodeStartPerfMs = perfNow(), episodeStartHash = safeGetAddressHash();
+  let hiddenHere = null;
   let currentView = null, currentUiState = null, flushTimer = null, idleTimer = null, visitTimer = null, periodicTimer = null;
   let visitLoggedForView = false, hasUiEventInEpisode = false, hasPlayControl = false, prevViewSnapshot = null;
   let episodeZoomStart = null, episodeZoomMin = null, episodeZoomMax = null, episodeZoomEnd = null, paintStartStrokes = 0;
@@ -292,6 +293,8 @@ export function createSkipLogger(deps = {}) {
       nonFiniteVerts: Math.max(0, Math.round(Number(s.nonFiniteVerts) || 0)),
       zeroAreaTris: Math.max(0, Math.round(Number(s.zeroAreaTris) || 0)),
       maxCuffGap: round3(Math.max(0, Number(s.maxCuffGap) || 0)),
+      ...(Number.isFinite(s.handleErrorPx) ? { handleErrorPx: round3(s.handleErrorPx) } : {}),
+      ...(Number.isFinite(s.handleSegments) ? { handleSegments: Math.round(s.handleSegments) } : {}),
       glErr: Math.max(0, Math.round(Number(s.glErr) || 0)),
     };
   }
@@ -1931,15 +1934,16 @@ export function createSkipLogger(deps = {}) {
       }
       const vNow = currentView || snapshotView();
       const tHide = now();
-      lastHiddenAtMs = tHide;
-      writeLastHidden({ ts: tHide, sig: vNow.sig || '', print: vNow.print || '', url: curLocationUrl(), sessionId });
+      // Same-page resume must work even when the frame cannot write
+      // sessionStorage. Only a reload needs a persisted copy.
+      hiddenHere = { ts: tHide, sig: vNow.sig || '', print: vNow.print || '', url: curLocationUrl(), sessionId };
+      writeLastHidden(hiddenHere);
       if (!flush('hidden') && transport.isPersistDirty()) transport.persistNow(reports);
     } else if (document.visibilityState === 'visible') {
       const tVis = now();
-      const prev = readLastHidden();
-      const hiddenStart = (prev && Number.isFinite(prev.ts)) ? prev.ts : (lastHiddenAtMs > 0 ? lastHiddenAtMs : 0);
-      const hiddenMs = hiddenStart > 0 ? Math.max(0, Math.round(tVis - hiddenStart)) : 0;
-      lastHiddenAtMs = 0;
+      const prev = hiddenHere;
+      hiddenHere = null;
+      const hiddenMs = prev ? Math.max(0, Math.round(tVis - prev.ts)) : 0;
       maybeResetIdleEpisodeStart(tVis, { allowDropSubThresholdFrames: hiddenMs > 60_000 });
       transport.retryNow({ resetBackoff: false });
       if (prev && Number.isFinite(prev.ts)) {

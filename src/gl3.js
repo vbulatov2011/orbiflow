@@ -17,6 +17,7 @@
 // the outside teal, the inside sand, as on the Classification page.
 
 import { marked, markPath } from './marks.js';
+import { handleSilhouetteError } from './handle-faceting.js';
 import { createTurner, viewOf, azElRollOf, axesOf, qmul, qconj, qpow, qunit, flingVelocity, SPIN_TAU, SPIN_MIN, SPIN_MAX, SPIN_END, SPIN_TURN, SPIN_CATCH } from './turn.js';
 import { createBlur3, createGuard } from './blur3.js';
 import { perf as defaultPerf } from './perf.js';
@@ -463,6 +464,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // no WebGL2 the page stopped there and never came up: found on Sat 5 Dec 2026. It keeps the colours and draws nothing)
   let meshDiag = { nonFiniteVerts: 0, zeroAreaTris: 0, maxCuffGap: 0, glErr: 0 };
   S.meshStats = () => ({ ...meshDiag });
+  S.handleStats = () => null;
   S.getGpuMetrics = () => null;
   S.resetGpuMonitor = () => {};
   S.setTheme = (t) => { Object.assign(S.theme, t); };
@@ -1757,6 +1759,14 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (!on) { viewSet = true; request(); }
   };
   S.veiled = () => ({ on: veiled, frames: veiledFrames });
+  // Sample only on request, from a settled sharp Surface. Never compare
+  // the open seam of a cut handle to the silhouette of a closed one.
+  S.handleStats = () => {
+    if (!cam || !S.pose?.tubes?.length || !S.tubeLines.length || veiled || dirty || meshDirty || sizeDirty
+      || smeared || isAnim() || cuff || cuffTo) return null;
+    const handleErrorPx = handleSilhouetteError(S.pose.tubes, pverts, pn, cachedBallDraws, cachedBeads, cam.VP, rectW, rectH);
+    return handleErrorPx === null ? null : { handleErrorPx, handleSegments: 2 * (S.tubeLines[0].line.length - 1) };
+  };
   S.wheeling = () => wheeling || !!run || smeared;
   S.setPose = (pose, deco, opts = null) => { S.pose = pose; if (deco) S.deco = deco; meshDirty = true; if (!opts || !opts.defer) request(); };
   S.setTheme = (t) => { Object.assign(S.theme, t); meshDirty = true; request(); };

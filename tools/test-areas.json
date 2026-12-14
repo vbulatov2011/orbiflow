@@ -110,6 +110,7 @@
     "src/governor.js": "quality",
     "src/gpu-monitor.js": "meters",
     "src/guesthelp.js": "ui",
+    "src/handle-faceting.js": "sphere3d",
     "src/hyp.js": "model",
     "src/idle-sleep.js": "motion",
     "src/jets.js": "fluid",
