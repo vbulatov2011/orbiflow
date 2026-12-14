@@ -4,7 +4,7 @@
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { setKnob, setKnobs, knobDefs } from './knobs.js';
 import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
-import { tierPreset, levelLevers } from './plan-governor.js';
+import { tierPreset, levelLevers, reasons } from './plan-governor.js';
 
 // What device this is, and the class of its graphics card, are said in device-profile.js since Sun 13 Dec 2026: the
 // detection and the classification that stood here, word for word. They keep the names this module gave them.
@@ -68,12 +68,6 @@ export function parseTierConfig(search = readLocationPart('search'), hash = read
   }
   return out;
 }
-
-const INITIAL_AUTO_REASONS = {
-  desktop_high: 'gpu-desktop-high',
-  desktop_igpu: 'gpu-desktop-igpu',
-  mobile_low: 'gpu-mobile-low',
-};
 
 function parseLiveTierArg(next) {
   if (next === 0 || next === 1 || next === 2) return { ok: true, mode: 'manual', tier: next };
@@ -234,12 +228,16 @@ export function createGovernor(opts = {}) {
     }
   }
 
+  // (what reasons is handed: a record kept here and filled before each call)
+  const reasonsIn = { autoReason: null };
+
   function resolveAutoState(autoReason = null) {
     if (flag('perf.governor') !== true) return { tier: 0, mode: 'locked', reason: 'flag-disabled' };
+    reasonsIn.autoReason = autoReason;
     return {
       tier: gpuInfo.startTier,
       mode: gpuInfo.locked ? 'locked' : 'auto',
-      reason: autoReason || INITIAL_AUTO_REASONS[gpuInfo.gpuClass] || 'init',
+      reason: reasons(devView, reasonsIn).reason,
     };
   }
 

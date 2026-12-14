@@ -46,3 +46,23 @@ export function levelLevers({ tier, baseIters = 14, isPhone = false }) {
   };
   //>>>
 }
+
+/**
+ * The reason of a resolved state: the table at the module's head (lines 171-175) and the field of the record
+ * resolveAutoState returned (line 331), which stands here in a record as it stood there.
+ */
+export function reasons({ autoReason, gpuInfo }) {
+  //<<< src/governor.js:171-175
+const INITIAL_AUTO_REASONS = {
+  desktop_high: 'gpu-desktop-high',
+  desktop_igpu: 'gpu-desktop-igpu',
+  mobile_low: 'gpu-mobile-low',
+};
+  //>>>
+  const state = {
+  //<<< src/governor.js:331
+      reason: autoReason || INITIAL_AUTO_REASONS[gpuInfo.gpuClass] || 'init',
+  //>>>
+  };
+  return state;
+}

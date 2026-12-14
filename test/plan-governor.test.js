@@ -5,7 +5,11 @@
 import test from 'node:test';
 import * as plan from '../src/plan-governor.js';
 import * as legacy from './legacy/plan-governor.mjs';
-import { proveLevers } from '../tools/lib/plan-proof.mjs';
+import { proveLevers, freeOf } from '../tools/lib/plan-proof.mjs';
+
+// The old lines read the class as gpuInfo.gpuClass, a field of the profile classifyGpu gave. Where they read the class
+// alone of it, the cell's profile is a record of the view's class.
+const withProfileClass = (dev, s) => ({ ...freeOf(dev, s), gpuInfo: { gpuClass: dev.gpuClass } });
 
 // The spoilings of the plan that change nothing (node tools/plan-mutate.mjs src/plan-governor.js), each by its id,
 // with the reason.
@@ -21,5 +25,7 @@ proveLevers(test, {
   legacy,
   planFile: new URL('../src/plan-governor.js', import.meta.url),
   legacyFile: new URL('./legacy/plan-governor.mjs', import.meta.url),
-  free: {},
+  free: {
+    reasons: withProfileClass,
+  },
 });

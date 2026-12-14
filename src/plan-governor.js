@@ -66,6 +66,25 @@ export function levelLevers(dev, s) {
   return tierPreset(tier, { baseIters, isPhone });
 }
 
+const INITIAL_AUTO_REASONS = {
+  desktop_high: 'gpu-desktop-high',
+  desktop_igpu: 'gpu-desktop-igpu',
+  mobile_low: 'gpu-mobile-low',
+};
+
+/**
+ * The reason a state resolved from the class's profile carries (the telemetry's word for why the level is what it is):
+ * the one its caller gives, else the class's own (the table above, moved whole), else 'init'. The old line was a field
+ * of the record the governor's resolveAutoState returned: the lever returns the record of that one field.
+ */
+export function reasons(dev, s) {
+  const gpuInfo = dev;
+  const { autoReason } = s;
+  return {
+      reason: autoReason || INITIAL_AUTO_REASONS[gpuInfo.gpuClass] || 'init',
+  };
+}
+
 export const LEVERS = Object.freeze({
   levelLevers: {
     from: 'src/governor.js:137-168',
@@ -77,5 +96,13 @@ export const LEVERS = Object.freeze({
       baseIters: [undefined, null, NaN, Infinity, '14', -1, 0, 1, 10, 14],
     },
     odd: 'the phone\'s fallback of the base (10 on a phone, 14 elsewhere) is not reached from the page: the governor hands the base it resolved, which there is its caller\'s or the knob\'s, a positive number; the same fallback is written a second time where the base is resolved (src/governor.js:216 at df5c945, the lever baseIters). Three knobs are the same at every level: fluid.stepRate 1, fluid.drsScale 1 and chain.blurPasses 2. The default isPhone = false of the head is never taken here: a view\'s phone flag is a boolean',
+  },
+  reasons: {
+    from: 'src/governor.js:171-175,331',
+    dev: 'dev',
+    when: 'event',
+    reads: ['autoReason'],
+    edges: { autoReason: [null, undefined, '', 'auto-reset', 'reclassify', 'touch-active'] },
+    odd: 'tablet_high and mobile_mid have no reason of their own: they start with \'init\', as a class no rule knows does, where the other three classes are named',
   },
 });
