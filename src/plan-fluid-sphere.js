@@ -147,6 +147,13 @@ export function dyeAdvection(dev, s) {
   return advMode;
 }
 
+/** Whether this step leaves out making the velocity symmetric again, while the view turns fast (it is made so at rest). */
+export function velSyncSkip(dev, s) {
+  const { surrogateOn, disableTier0Surrogate, mAlpha } = s;
+      const skipSyncVel = surrogateOn && !disableTier0Surrogate && mAlpha > 0.28;
+  return skipSyncVel;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -237,5 +244,13 @@ export const LEVERS = Object.freeze({
       disableTier0Surrogate: [false, true],
     },
     odd: 'three of the four arms need !dyeAdvect, and through the page the caller always names a method (the inventory, F1317, F1318): there this is dyeAdvect === \'semilag\'. The rule "768 means semilag" is written again in the caller (fluid-gl-step.js:608), which is the copy that acts',
+  },
+  velSyncSkip: {
+    from: 'src/fluid-sphere-gl.js:1320',
+    dev: 'none',
+    when: 'frame',
+    reads: ['surrogateOn', 'disableTier0Surrogate', 'mAlpha'],
+    edges: { surrogateOn: [false, true], disableTier0Surrogate: [false, true], mAlpha: [0, 0.27, 0.28, 0.29, 1] },
+    odd: '',
   },
 });

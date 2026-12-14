@@ -106,3 +106,11 @@ export function dyeAdvection({ isPhone, dyeAdvect, tierNow, gpuClassNow, mAlpha,
   //>>>
   return advMode;
 }
+
+/** Whether this step leaves out making the velocity symmetric again. */
+export function velSyncSkip({ surrogateOn, disableTier0Surrogate, mAlpha }) {
+  //<<< src/fluid-sphere-gl.js:1320
+      const skipSyncVel = surrogateOn && !disableTier0Surrogate && mAlpha > 0.28;
+  //>>>
+  return skipSyncVel;
+}

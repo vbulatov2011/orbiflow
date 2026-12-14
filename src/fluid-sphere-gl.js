@@ -4,7 +4,9 @@
 import { defineFlag, flag } from './flags.js';
 import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView, withClass } from './device-profile.js';
-import { base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters, dyeAdvection } from './plan-fluid-sphere.js';
+import {
+  base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters, dyeAdvection, velSyncSkip,
+} from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
@@ -1324,7 +1326,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       stepFacts.disableTier0Surrogate = disableTier0Surrogate;
       const advMode = dyeAdvection(devNow, stepFacts);
       const useFold = groupSize > 1 ? 1 : 0;
-      const skipSyncVel = surrogateOn && !disableTier0Surrogate && mAlpha > 0.28;
+      const skipSyncVel = velSyncSkip(devNow, stepFacts);   // (its three facts are filled above, for dyeAdvection)
 
       // If fluid.sphereMrt / sphereDyeMrt was toggled live, ensure the matching fold LUT format is baked.
       if (useFold) {
