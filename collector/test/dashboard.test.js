@@ -180,7 +180,10 @@ function makeMockStore() {
       ],
       diagnostics: {
         longTaskCount: 1,
-        maxLongTaskMs: 18.4,
+        maxLongTaskMs: 88.4,
+        loadContext: { v: 1, logicalCores: 8, memoryGiB: 8, cpuStatus: 'observed', cpuPeak: 'serious',
+          cpuLast: 'fair', cpuUpdates: 2, cpuAgeMs: 440, lagSamples: 6, lagLate: 2, lagMaxMs: 128.5,
+          longTaskSupported: true, longTaskTotalMs: 88.4 },
         jsErrors: 1,
         jsErrorMsgs: ['TypeError: cannot read x @page.js:123'],
         pacerDiv: 2,
@@ -823,6 +826,10 @@ function makeMockStore() {
       window: qs.get('window') || '7d',
       kpis: {
         interaction: interactionFromEpisodes(list),
+        cpuPressure: {
+          observedEpisodes: list.filter(e => e.id === 101).length, unknownEpisodes: list.filter(e => e.id !== 101).length,
+          confoundedEpisodes: list.filter(e => e.id === 101).length, confoundedSkips: list.find(e => e.id === 101)?.skips || 0,
+        },
         totalEpisodes,
         skippedEpisodes,
         smoothEpisodes,
@@ -1044,7 +1051,11 @@ async function run() {
       else if (sort === 'delay') list.sort((a, b) => b.maxDelayMs - a.maxDelayMs);
       else list.sort((a, b) => b.ts - a.ts);
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ total: list.length, limit: 100, offset: 0, episodes: list }));
+      const episodes = u.searchParams.get('compact') === '1'
+        ? list.map(({ diagnostics: d, ...ep }) => ({ ...ep, ui: d?.ui, loadContext: d?.loadContext,
+          longTasks: d?.longTaskCount, maxLongTaskMs: d?.maxLongTaskMs }))
+        : list;
+      res.end(JSON.stringify({ total: list.length, limit: 100, offset: 0, episodes }));
       return;
     }
 
@@ -1245,6 +1256,8 @@ async function run() {
     await page.click('[data-tab="operations"]');
     await page.waitForSelector('#tab-panel-operations table');
 
+    assert.match(await page.textContent('#kpi-pressure'), /1 observed.*3 unknown.*7 skips/);
+    assert.match(await page.textContent('#tab-panel-operations tr[data-inspect-id="101"]'), /CPU serious/);
     // 4. Open Episode Inspector for episode #101 (*432 jets globe on Pixel 9 Pro XL)
     await page.click('[data-inspect-id="101"]');
     await page.waitForSelector('#inspector-backdrop.open #repro-gh-link');
@@ -1275,6 +1288,14 @@ async function run() {
     assert.ok((await page.textContent('#inspector-subtitle')).includes('Portland, OR, US'), 'Inspector subtitle must display approx location');
     assert.ok((await page.textContent('#inspector-subtitle')).includes('23.93.89.85'), 'Inspector subtitle must display client IP');
     assert.ok((await page.textContent('#inspector-body')).includes('IP: 23.93.89.85 (Portland, OR, US)'), 'Inspector device metadata must display client IP & location');
+    const loadText = await page.textContent('#inspector-load');
+    assert.match(loadText, /High CPU pressure during this episode/);
+    assert.match(loadText, /All skips remain in the totals/);
+    assert.match(loadText, /8 logical cores.*8 GiB memory/);
+    assert.match(loadText, /serious peak.*fair last/);
+    assert.match(loadText, /2 of 6 late.*128.5 ms max/);
+    assert.match(loadText, /1 measured.*88.4 ms total/);
+    assert.doesNotMatch(await page.textContent('#inspector-body'), /Full trace unavailable/);
     const vcText = await page.textContent('#inspector-voice-context');
     assert.ok(vcText.includes('tab=pattern'), 'Voice-note context must display mainTab');
     assert.ok(vcText.includes('unfocused') && vcText.includes('idle-sleep'), 'Voice-note context must display unfocused and idle-sleep state');
@@ -1344,6 +1365,7 @@ async function run() {
     await page.click('#tab-panel-operations tr[data-inspect-id="102"]');
     const freeze = page.locator('#inspector-body .trace-item', { hasText: 'visual-stall' });
     await freeze.waitFor();
+    assert.match(await page.textContent('#inspector-load'), /CPU pressure unknown/);
     assert.match(await page.textContent('#inspector-badge'), /0 skips/);
     assert.match(await freeze.textContent(), /Play freeze.*frame callbacks continued.*67 ms.*4 held frames/s);
     await page.click('#inspector-close-btn');
@@ -1499,6 +1521,19 @@ async function run() {
     }
     const mobileShot = path.join(SCREENSHOT_DIR, 'dashboard-mobile.png');
     await page.screenshot({ path: mobileShot, fullPage: true });
+
+    // A broken detail response must leave the compact row's load context
+    // intact. Exercise the real compact lookup on a phone-sized viewport.
+    await page.click('[data-tab="operations"]');
+    await page.route('**/api/episodes/101', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{' }), { times: 1 });
+    await page.click('#tab-panel-operations tr[data-inspect-id="101"]');
+    await page.waitForSelector('#inspector-backdrop.open #inspector-load');
+    assert.match(await page.textContent('#inspector-body'), /Full trace unavailable/);
+    assert.equal(await page.textContent('#inspector-load'), loadText);
+    const loadPanel = page.locator('#inspector-load');
+    assert.ok(await loadPanel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
+    await loadPanel.screenshot({ path: path.join(SCREENSHOT_DIR, 'dashboard-load-mobile.png') });
+    await page.click('#inspector-close-btn');
 
     // 11. Verify ?hz= and ?api= query parameter wiring on boot
     await page.goto(`${baseUrl}/?hz=120&api=${encodeURIComponent(baseUrl)}`, { waitUntil: 'networkidle' });

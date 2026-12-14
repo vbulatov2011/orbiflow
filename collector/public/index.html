@@ -1238,6 +1238,11 @@
       color: var(--muted);
     }
 
+    #inspector-load {
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+    #inspector-load .m-v { font-size: 13px; }
     .repro-cta-row {
       display: flex;
       flex-wrap: wrap;
@@ -1602,6 +1607,7 @@
         <div class="kpi-label">Total Skips</div>
         <div id="kpi-skips" class="kpi-val num">—</div>
         <div id="kpi-skips-sub" class="kpi-sub">Loading…</div>
+        <div id="kpi-pressure" class="kpi-sub" hidden></div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Visual Pops</div>
@@ -2654,6 +2660,12 @@
       const popSev = totalPops > 0 ? 'crit' : (maxPopScore >= 0.1 ? 'warn' : 'ok');
       const qualSev = blurryEps > 0 ? 'crit' : ((totalTierChanges > 0 || softEps > 0) ? 'warn' : 'ok');
 
+      const pressure = k.cpuPressure;
+      $('kpi-pressure').hidden = !pressure;
+      $('kpi-pressure').textContent = pressure
+        ? `CPU pressure · ${fmtNum(pressure.observedEpisodes)} observed · ${fmtNum(pressure.unknownEpisodes)} unknown`
+          + (pressure.confoundedEpisodes ? ` · ${fmtNum(pressure.confoundedSkips)} skips in ${fmtNum(pressure.confoundedEpisodes)} high-pressure episodes` : '')
+        : '';
       $('kpi-skips').textContent = fmtNum(totalSkips);
       $('kpi-skips').className = `kpi-val num ${sevClass(skipSev)}`;
       $('kpi-skips-sub').textContent = `${fmtNum(skippedEps)}/${fmtNum(totalEps)} ops (${skippedPct}%) · ${rate.toFixed(2)}/1k · ${fmtNum(totalFrames)} fr`;
@@ -3044,6 +3056,53 @@
       `;
     }
 
+    // Full detail carries diagnostics. The compact list used when the
+    // detail request fails carries the same context on the episode.
+    function loadOf(ep) {
+      const load = ep.diagnostics?.loadContext || ep.loadContext;
+      return load?.v === 1 ? load : null;
+    }
+    function highPressure(load) {
+      return load?.cpuStatus === 'observed' && ['serious', 'critical'].includes(load.cpuPeak);
+    }
+
+    function renderLoad(ep) {
+      const load = loadOf(ep);
+      if (!load) return `<section id="inspector-load" class="drawer-section">
+        <h4>Device &amp; load</h4>CPU pressure unknown. This episode has no load measurements.</section>`;
+      const observed = load.cpuStatus === 'observed' && load.cpuPeak;
+      const confounded = highPressure(load);
+      const browser = [
+        load.logicalCores && `${load.logicalCores} logical cores`,
+        load.memoryGiB && `≈${load.memoryGiB} GiB memory`,
+      ].filter(Boolean).join(' · ') || 'Unknown';
+      const cpu = observed ? `${load.cpuPeak} peak` + (load.cpuLast ? ` · ${load.cpuLast} last` : '')
+        : `Unknown · ${load.cpuStatus || 'no reading'}`;
+      const details = [
+        observed && load.cpuUpdates === 0 ? 'Recent reading carried over' :
+          observed && Number.isFinite(load.cpuUpdates) && `${load.cpuUpdates} updates`,
+        Number.isFinite(load.cpuAgeMs) && `Last reading ${fmtDuration(load.cpuAgeMs)} old at close`,
+      ].filter(Boolean).join(' · ');
+      const lag = load.lagSamples > 0
+        ? `${load.lagLate ?? '?'} of ${load.lagSamples} late` + (Number.isFinite(load.lagMaxMs) ? ` · ${load.lagMaxMs} ms max` : '')
+        : 'No samples';
+      const tasks = ep.diagnostics?.longTasks ?? ep.diagnostics?.longTaskCount ?? ep.longTasks;
+      const work = load.longTaskSupported === false ? 'Unsupported' : load.longTaskSupported
+        ? [Number.isFinite(tasks) && `${tasks} measured`, Number.isFinite(load.longTaskTotalMs) && `${load.longTaskTotalMs} ms total`].filter(Boolean).join(' · ') || 'Unknown'
+        : 'Unknown';
+      return `<section id="inspector-load" class="drawer-section">
+        <h4>Device &amp; load</h4>
+        ${confounded ? '<div class="sev-warn"><strong>High CPU pressure during this episode.</strong> Recheck under lighter load. All skips remain in the totals.</div>' : ''}
+        <div class="metric-grid">
+          <div class="metric-mini"><div class="m-k">Browser reports</div><div class="m-v">${esc(browser)}</div></div>
+          <div class="metric-mini"><div class="m-k">CPU pressure</div><div class="m-v">${esc(cpu)}</div>${esc(details)}</div>
+          <div class="metric-mini"><div class="m-k">Visible tab timer</div><div class="m-v">${esc(lag)}</div>1 s timer · late by ≥50 ms</div>
+          <div class="metric-mini"><div class="m-k">Page long tasks</div><div class="m-v">${esc(work)}</div></div>
+        </div>
+        <div>CPU pressure cannot identify the cause. This page’s own work can delay the timer.</div>
+      </section>`;
+    }
+
     function renderOperations(episodes, totalOps) {
       const container = $('tab-panel-operations');
       if (!episodes.length) {
@@ -3109,6 +3168,8 @@
 
         const epUi = ep.ui || ep.diagnostics?.ui || null;
         const ctxTags = [];
+        const load = loadOf(ep);
+        if (highPressure(load)) ctxTags.push(`<span class="badge badge-warn" title="High CPU pressure can confound this measurement. Recheck under lighter load.">CPU ${esc(load.cpuPeak)}</span>`);
         if (epUi && epUi.mainTab === 'surface') ctxTags.push('<span class="badge">Surface</span>');
         if (epUi && epUi.theme === 'light') ctxTags.push('<span class="badge">light</span>');
         if (epUi && epUi.framed) ctxTags.push('<span class="badge">embed</span>');
@@ -3578,14 +3639,14 @@
       } catch (err) {
         if (fallbackEp) {
           state.inspectorEpisode = fallbackEp;
-          renderInspector(fallbackEp);
+          renderInspector(fallbackEp, true);
         } else {
           $('inspector-body').innerHTML = `<div class="empty-state sev-crit">Failed to load episode #${esc(episodeId)}: ${esc(err.message)}</div>`;
         }
       }
     }
 
-    function renderInspector(ep) {
+    function renderInspector(ep, compact = false) {
       const id = ep.id;
       const skips = num(ep.skips);
       const pops = num(ep.pops);
@@ -3934,8 +3995,8 @@
       const epSbStr = epSb
         ? Object.entries(epSb).filter(([, v]) => num(v) > 0).map(([k, v]) => `${k}:${v}`).join(', ') || 'none'
         : '—';
-      const longTaskCnt = num(diag.longTaskCount ?? diag.longTasks);
-      const longTaskMax = num(diag.maxLongTaskMs ?? diag.longTaskMaxMs);
+      const longTaskCnt = loadOf(ep)?.longTaskSupported === false ? 'unsupported' : num(diag.longTaskCount ?? diag.longTasks ?? ep.longTasks);
+      const longTaskMax = num(diag.maxLongTaskMs ?? diag.longTaskMaxMs ?? ep.maxLongTaskMs);
       const errCnt = num(diag.jsErrors ?? diag.errorCount);
       const epHz = num(ep.hz, 60);
       const pacerPace = num(ep.drawHz ?? diag.drawHz ?? diag.pacer?.paceHz, 60);
@@ -4034,6 +4095,8 @@
           </div>
         </div>
 
+        ${compact ? '<div class="sev-warn">Full trace unavailable. Showing the episode summary.</div>' : ''}
+        ${renderLoad(ep)}
         <div id="inspector-voice-context" class="drawer-section">
           <h4>Exact Screen Context (Voice-Note Triage)</h4>
           <div class="metric-grid">

@@ -1,5 +1,6 @@
 // stats-reports.js — summary aggregation, CSV/Markdown exports, and AI agent reports.
 
+import { cpuPressureCode } from './load-context.js';
 import { interactionFromEpisodes } from './interaction.js';
 import { isAmbiguousAppValue, round1, round2, round3 } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
@@ -538,10 +539,18 @@ export function buildSummary({
   const gpuHotspotsMap = new Map();
   const byBuildMap = new Map();
 
+  const cpuPressure = { observedEpisodes: 0, unknownEpisodes: 0, confoundedEpisodes: 0, confoundedSkips: 0 };
   const decodedByRow = new Map();
   for (const row of episodeRows) {
     const ep = rowToEpisode(row, deviceMap);
     decodedByRow.set(row, ep);
+    const pressure = cpuPressureCode(ep.loadContext);
+    if (pressure) cpuPressure.observedEpisodes++;
+    else cpuPressure.unknownEpisodes++;
+    if (pressure === 2) {
+      cpuPressure.confoundedEpisodes++;
+      cpuPressure.confoundedSkips += ep.skips;
+    }
     totalEpisodes += 1;
     if (ep.skips > 0) skippedEpisodes += 1;
     else smoothEpisodes += 1;
@@ -1018,6 +1027,7 @@ export function buildSummary({
     windowEndTs,
     kpis: {
       interaction: interactionFromEpisodes(decodedByRow.values()),
+      cpuPressure,
       totalEpisodes,
       skippedEpisodes,
       smoothEpisodes,
@@ -1138,6 +1148,8 @@ function csvCell(val) {
 }
 
 export function episodesToCsv(episodes) {
+  const loadKeys = ['logicalCores', 'memoryGiB', 'cpuStatus', 'cpuPeak', 'cpuLast', 'cpuAgeMs', 'cpuUpdates',
+    'lagSamples', 'lagMaxMs', 'lagLate', 'longTaskSupported', 'longTaskTotalMs'];
   const headers = [
     'id', 'ts', 'episodeStartTs', 'isoTime', 'deviceId', 'deviceLabel', 'deviceClass', 'os', 'browser', 'gpu',
     'host', 'app', 'buildId', 'reason', 'sig', 'kind', 'print', 'chart', 'mode', 'jetsLook',
@@ -1146,7 +1158,7 @@ export function episodesToCsv(episodes) {
     'dyeRes', 'drsScale', 'childActive', 'fps', 'hz', 'drawHz', 'pacerDiv',
     'handoverUsualMs', 'handoverMaxMs', 'frameWorkUsualMs', 'frameWorkMaxMs',
     'intervalP95Ms', 'intervalWorstMs', 'shownLatencyMs', 'maxShownLateMs', 'startUrlHash',
-    'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', 'clientIp', 'clientLocation',
+    'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', ...loadKeys, 'clientIp', 'clientLocation',
   ];
   const lines = [headers.join(',')];
   for (const ep of episodes) {
@@ -1216,11 +1228,16 @@ export function episodesToCsv(episodes) {
       ep.blankFrames ?? 0,
       ep.viewSwitchMs ?? 0,
       ep.anomalyCount ?? 0,
+      ...loadKeys.map(key => ep.loadContext?.[key] ?? ''),
       ep.clientIp || '',
       ep.clientLocation || '',
     ].map(csvCell).join(','));
   }
   return lines.join('\n') + '\n';
+}
+
+function pressureBrief(p) {
+  return p ? [`- **CPU pressure** · ${p.observedEpisodes} episodes observed, ${p.unknownEpisodes} unknown. ${p.confoundedEpisodes} serious or critical episodes contain ${p.confoundedSkips} skips already in totals. Compare under lighter load before attributing them.`] : [];
 }
 
 export function buildExportMarkdown(summary, episodes, filters = {}) {
@@ -1232,6 +1249,7 @@ export function buildExportMarkdown(summary, episodes, filters = {}) {
     briefTitle,
     '',
     `- **Window:** \`${summary.window}\`${filters.device ? `, device=\`${filters.device}\`` : ''}${filters.host && filters.host !== 'all' ? `, host=\`${filters.host}\`` : ''}`,
+    ...pressureBrief(k.cpuPressure),
     `- **Operations:** ${k.totalEpisodes} total (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth)`,
     `- **Skips / Frames:** ${k.totalSkips} skips across ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips / 1k frames**)`,
     `- **Worst Delays:** handover ${k.worstHandoverMs} ms · work ${k.worstFrameWorkMs} ms · interval ${k.worstIntervalMs} ms · shown late ${k.worstShownLateMs} ms`,
@@ -1260,7 +1278,7 @@ export function buildExportMarkdown(summary, episodes, filters = {}) {
     lines.push('', '## Worst Episodes', '');
     for (const ep of worstEps) {
       lines.push(
-        `- **#${ep.id}** (${new Date(ep.ts).toISOString()}): \`${ep.sig}\` · ${ep.print} · ${ep.chart} · ${ep.deviceLabel} — **${ep.skips} skips** / ${ep.frames} frames, maxDelay=${ep.maxDelayMs} ms → \`${reproCliFor(ep.page || pageOf(ep), ep.id)}\``
+        `- **#${ep.id}** (${new Date(ep.ts).toISOString()}): \`${ep.sig}\` · ${ep.print} · ${ep.chart} · ${ep.deviceLabel}${cpuPressureCode(ep.loadContext) === 2 ? ' · high CPU pressure' : ''} — **${ep.skips} skips** / ${ep.frames} frames, maxDelay=${ep.maxDelayMs} ms → \`${reproCliFor(ep.page || pageOf(ep), ep.id)}\``
       );
     }
   }
@@ -1527,6 +1545,7 @@ export function buildAgentReport({
         ghostStepPx: 'Worst CSS-pixel displacement per frame step during scroll.',
         ghostCopies: 'Estimated visible stroboscopic ghost copies across ~55ms persistence window.',
         mprtBlurPx: 'Sample-and-hold MPRT blur width in CSS pixels.',
+        cpuPressure: 'Observed serious or critical CPU pressure confounds attribution. These skips remain in totals. Unknown includes stale or unsupported pressure. Timer lag and page long tasks are separate signals.',
         min1sFps: 'Minimum 1-second frame rate observed during active motion.',
         maxStallMs: 'Longest single frame or interaction stall duration in milliseconds.',
         onsetSkips: 'Skips occurring during gesture/motion onset.',
@@ -1576,6 +1595,7 @@ export function buildAgentReport({
     ...(summary.filtering ? { filtering: summary.filtering } : {}),
     kpis: {
       interaction: k.interaction,
+      cpuPressure: k.cpuPressure,
       totalEpisodes: k.totalEpisodes || 0,
       skippedEpisodes: k.skippedEpisodes || 0,
       smoothEpisodes: k.smoothEpisodes || 0,
@@ -1773,6 +1793,7 @@ export function buildAgentMarkdown(report) {
     `- **Dashboard:** ${report.service.dashboardUrl}`,
     `- **Generated:** \`${report.generatedAt}\` | **Window:** \`${f.window || '7d'}\`${f.app && f.app !== 'all' ? ` | **app:** \`${f.app}\`` : ''}${f.host && f.host !== 'all' ? ` | **host:** \`${f.host}\`` : ''}${f.buildId ? ` | **buildId:** \`${f.buildId}\`` : ''}${f.metricVersion ? ` | **metricVersion:** \`${f.metricVersion}\`` : ''}${f.hz ? ` | **hz:** \`${f.hz}\`` : ''}${f.deviceMatch ? ` | **deviceMatch:** \`${f.deviceMatch}\`` : ''}${f.device ? ` | **device:** \`${f.device}\`` : ''}${f.sig ? ` | **sig:** \`${f.sig}\`` : ''}${f.print ? ` | **print:** \`${f.print}\`` : ''}`,
     ...(near ? [`- **During use** (input in this selection or under ${near.windowMs / 1000} s after it in the same session) · ${near.skips} skips / ${near.frames} frames (${near.skipRatePer1kFrames ?? '—'} skips/1k) · ${near.blurryEpisodes} blurry and ${near.softEpisodes} soft out of ${near.gradedEpisodes} graded episodes`] : []),
+    ...pressureBrief(k.cpuPressure),
     `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth${k.slowEpisodes > 0 ? `, ${k.slowEpisodes} slow/stalled` : ''}; ${k.hz60Episodes || 0}@60Hz / ${k.hz120Episodes || 0}@120Hz${k.hzOtherEpisodes ? ` / ${k.hzOtherEpisodes}@other` : ''}), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
     ...(report.skipBreakdown ? [`- **Skip Breakdown:** ${Object.entries(report.skipBreakdown).filter(([, v]) => v > 0).map(([bk, bv]) => `${bk}=${bv}`).join(', ') || 'none'}`] : []),
     `- **Pops & Quality:** **${k.totalPops || 0} pops** (${k.poppedEpisodes || 0} ops, maxScore=${k.maxPopScore || 0}), ${k.totalTierChanges || 0} tier shifts (${k.tierChangedEpisodes || 0} ops), ${k.softEpisodes || 0} soft / ${k.blurryEpisodes || 0} blurry ops`,
@@ -1822,6 +1843,7 @@ export function buildAgentMarkdown(report) {
         epUi && epUi.focused === false ? 'unfocused' : '',
         epUi && epUi.hidden ? 'hidden' : '',
         epUi && epUi.idleSleep ? 'idle-sleep' : '',
+        cpuPressureCode(ep.diagnostics?.loadContext) === 2 ? 'high CPU pressure' : '',
       ].filter(Boolean);
       const qMs = Number(ep.gpuMetrics?.gpuQueueMsMax || 0);
       lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — **${m.skips} skips**/${m.frames}f, fps=${m.fps}/${m.drawHz ?? 60}@${m.hz}Hz (d${m.pacerDiv ?? 1}), maxDelay=${m.maxDelayMs}ms${qMs > 0 ? `, q=${qMs}ms` : ''}${uiFlags.length ? ` [${uiFlags.join(',')}]` : ''}${stages ? ` [${stages}]` : ''} → \`${ep.repro.cli}\``);

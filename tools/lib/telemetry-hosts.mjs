@@ -1,6 +1,8 @@
 // telemetry-hosts.mjs — what tools/telemetry-hosts.mjs judges, apart from the browser: the page's two live
 // addresses, the episodes in a posted body, and the verdict on what one address posted.
 
+import { sanitizeLoadContext } from '../../collector/src/load-context.js';
+
 /** Orbiflow's two hosts, as a visitor opens them, and the name the page gives each to the collector. */
 export const HOSTS = [
   { host: 'github-pages', url: 'https://yaroslavvb.github.io/orbiflow/', origin: 'https://yaroslavvb.github.io' },
@@ -34,7 +36,7 @@ export function episodesOfBody(text) {
  *            asks for news (src/build-watch.js)
  * Returns the lines to print, each { ok, what }.
  */
-export function verdict(target, seen, { build = '' } = {}) {
+export function verdict(target, seen, { build = '', requireLoad = false } = {}) {
   const lines = [];
   const say = (ok, what) => lines.push({ ok: !!ok, what });
   const st = seen.state;
@@ -51,6 +53,14 @@ export function verdict(target, seen, { build = '' } = {}) {
     eps.length ? `it posted ${eps.length} episode${eps.length === 1 ? '' : 's'}${seen.asked ? ', but only when asked' : ' unasked'}: ${eps.map((e) => `${e.reason || '?'} (${e.primaryAction || '?'})`).join(', ')}`
       : 'it posted nothing');
   if (eps.length) {
+    if (requireLoad) {
+      // Check the wire payload with the collector's allowlist. An explicit
+      // lack of measurements is valid on a restricted browser or frame.
+      const readings = eps.map(e => sanitizeLoadContext(e.diagnostics?.loadContext));
+      const states = readings.map(r => r?.cpuPeak || r?.cpuStatus || 'missing');
+      say(readings.every(r => r?.lagSamples != null && r.lagLate != null && typeof r.longTaskSupported === 'boolean'),
+        'each episode reports load context (CPU pressure ' + states.join(', ') + ')');
+    }
     say(eps.every((e) => e.app === APP), `each says app ${APP}` + (eps.every((e) => e.app === APP) ? '' : ` (found ${[...new Set(eps.map((e) => e.app))].join(', ')})`));
     say(eps.every((e) => e.host === target.host), `each says host ${target.host}` + (eps.every((e) => e.host === target.host) ? '' : ` (found ${[...new Set(eps.map((e) => e.host))].join(', ')})`));
     say(eps.every((e) => e.origin === target.origin), `each says origin ${target.origin}` + (eps.every((e) => e.origin === target.origin) ? '' : ` (found ${[...new Set(eps.map((e) => e.origin))].join(', ')})`));

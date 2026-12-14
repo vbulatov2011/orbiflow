@@ -59,6 +59,25 @@ the legacy JSON default of “sharp”. Old exports without this distinction can
 The daily report uses the same interaction rule, carries the previous minute
 across the day boundary, and keeps its device-specific skip basis and exclusions.
 
+## Device and load
+
+Open an episode in the Operations Log to see **Device & load**. The browser can report a count of logical
+cores and a coarse estimate of memory in GiB. Its CPU pressure readings are states, never percentages.
+An episode with an observed `serious` or `critical` peak is marked **confounded**. Compare it with the
+same view under lighter load before assigning a cause. Orbiflow itself can contribute to the pressure.
+
+The foreground timer checks scheduling once per second. A callback 50 ms or more past its due time counts as
+late. The page also reports its own long tasks where the browser supports that measurement. Neither signal
+establishes high CPU pressure. Missing, stale, pending, blocked, unsupported and failed pressure readings
+all count as unknown. A visible episode may carry a recent CPU reading across a view change for up to five
+seconds even when there is no new update.
+
+`diagnostics.loadContext` (version 1) is optional on full episodes and JSON exports. Both full and compact
+episode lists expose `loadContext` on the episode itself. `kpis.cpuPressure` counts `observedEpisodes`,
+`unknownEpisodes`, `confoundedEpisodes` and `confoundedSkips` across the selection. Confounded episodes
+are a subset of observed episodes. Their skips remain in all raw totals. These counts reuse the session
+query. No additional table or device identifier is needed.
+
 ## What a read costs
 
 The store counts every row a question looks at, not the rows it answers with, against 5 million a day (the day turns

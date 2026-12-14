@@ -62,6 +62,24 @@ test('each way of not reporting is named', () => {
   assert.deepEqual(fails(verdict(t, { state: null, episodes: [], asked: false }, {})), [`the page never came up at ${t.url}`]);
 });
 
+test('both hosts include context on every episode even without CPU access', () => {
+  for (const t of HOSTS) {
+    const sample = good(t);
+    const check = () => fails(verdict(t, sample, { requireLoad: true }));
+    const make = extra => ({ loadContext: { v: 1, lagSamples: 0, lagLate: 0, longTaskSupported: false, ...extra } });
+    sample.episodes[0].diagnostics = make({ cpuStatus: 'blocked' });
+    assert.match(check().join(' '), /missing/);
+    sample.episodes[1].diagnostics = make({ cpuStatus: 'observed', cpuPeak: 'critical' });
+    assert.deepEqual(check(), []);
+    sample.episodes[1].diagnostics.loadContext.cpuPeak = 'invalid';
+    assert.match(check().join(' '), /missing/);
+    sample.episodes[1].diagnostics = make({ cpuStatus: 'unsupported' });
+    assert.deepEqual(check(), []);
+    delete sample.episodes[1].diagnostics.loadContext.lagSamples;
+    assert.match(check().join(' '), /load context/);
+  }
+});
+
 test('with no build named, the build is not judged', () => {
   const lines = verdict(GH, { ...good(GH), state: { ...good(GH).state, build: 'whatever' }, beside: 'whatever', episodes: [ep(GH, { buildId: 'whatever', primaryAction: 'drag' })] }, {});
   assert.deepEqual(fails(lines), []);

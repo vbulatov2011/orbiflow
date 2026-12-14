@@ -650,6 +650,15 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SELECT e.id, e.ts, e.session_id, e.device_id, e.frames, e.skips,
         ${includeSessions ? `e.device_name, e.host, e.app, ${E_MAX_DELAY} AS delay,` : ''}
         COALESCE(NULLIF(e.fid_worst_grade, ''), e.fid_grade) AS grade,
+        -- cpuPressureCode, in the existing session scan. A missing or
+        -- stale measurement is unknown even if an old level is present.
+        CASE WHEN e.diagnostics_json LIKE '%"loadContext"%' AND json_valid(e.diagnostics_json)
+          AND json_extract(e.diagnostics_json, '$.loadContext.v') = 1
+          AND json_extract(e.diagnostics_json, '$.loadContext.cpuStatus') = 'observed'
+          THEN CASE json_extract(e.diagnostics_json, '$.loadContext.cpuPeak')
+            WHEN 'critical' THEN 2 WHEN 'serious' THEN 2
+            WHEN 'nominal' THEN 1 WHEN 'fair' THEN 1 ELSE 0 END
+          ELSE 0 END AS pressure,
         CASE
           WHEN e.reason = 'idle-sleep' THEN 0
           WHEN e.diagnostics_json LIKE '%"ui"%' AND json_valid(e.diagnostics_json) THEN
@@ -673,6 +682,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SELECT *, watched AND ts - last_hand < ${ATTENDED_WINDOW_MS} AS near_input FROM activity
     )
     SELECT
+      COUNT(*) FILTER (WHERE pressure > 0) AS observed_cpu,
+      COUNT(*) FILTER (WHERE pressure = 2) AS high_cpu,
+      SUM(skips) FILTER (WHERE pressure = 2) AS high_cpu_skips,
       COUNT(*) FILTER (WHERE near_input) AS input_episodes,
       SUM(skips) FILTER (WHERE near_input) AS input_skips,
       SUM(frames) FILTER (WHERE near_input) AS input_frames,
@@ -1222,6 +1234,14 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   };
 
   const totalEpisodes = kpiAcc.episodes;
+  const activityRows = includeSessions ? sessionsRes?.results || [] : [sessionsRes];
+  const cpuPressure = { observedEpisodes: 0, unknownEpisodes: 0, confoundedEpisodes: 0, confoundedSkips: 0 };
+  for (const row of activityRows) {
+    cpuPressure.observedEpisodes += Number(row?.observed_cpu || 0);
+    cpuPressure.confoundedEpisodes += Number(row?.high_cpu || 0);
+    cpuPressure.confoundedSkips += Number(row?.high_cpu_skips || 0);
+  }
+  cpuPressure.unknownEpisodes = totalEpisodes - cpuPressure.observedEpisodes;
 
   const fetchSessionSteps = async () => {
     if (!includeSessions || rawSessions.length === 0) return [];
@@ -1651,7 +1671,8 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       },
     } : {}),
     kpis: {
-      interaction: interactionFromSessions(includeSessions ? sessionsRes?.results || [] : [sessionsRes]),
+      interaction: interactionFromSessions(activityRows),
+      cpuPressure,
       totalEpisodes,
       skippedEpisodes,
       smoothEpisodes: kpiAcc.smoothEpisodes,

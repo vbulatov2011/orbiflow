@@ -4306,3 +4306,77 @@ test('Zero-skip slowness triggers each independently match onlyIssues, recentSlo
   const agent = await (await callApi(worker, env, '/agent.json?app=orbiflow&recent=20')).json();
   assert.deepEqual(agent.recentSlowEpisodes.map((e) => e.id).sort((a, b) => a - b), expectedSlowIds);
 });
+
+test('device load context follows the episode through compact, detail and bulk reads without erasing skips', async () => {
+  const now = 1796700000000;
+  const { worker, env } = makeTestEnv(now);
+  const base = { sessionId: 'load', deviceId: 'load_browser', app: 'orbiflow', sig: '3333', print: 'jets',
+    kind: 'H', chart: 'disc', frames: 100, hz: 60, fps: 60, primaryAction: 'drag' };
+  const load = { v: 1, logicalCores: 8, memoryGiB: 0.5, cpuStatus: 'observed', cpuPeak: 'serious',
+    cpuLast: 'fair', cpuAgeMs: 110, cpuUpdates: 2, lagSamples: 7, lagLate: 2, lagMaxMs: 96.1,
+    longTaskSupported: true, longTaskTotalMs: 112.5 };
+  const extra = 'unrequested-device-identity';
+  const readings = [
+    { ...load, machine: extra, processes: [extra] },
+    { ...load, cpuUpdates: 0, cpuPeak: 'critical', cpuLast: 'critical' },
+    { ...load, cpuPeak: 'fair', cpuLast: 'nominal', lagMaxMs: 1000 },
+    { ...load, cpuStatus: 'stale', cpuUpdates: 0 },
+    { ...load, cpuStatus: 'unsupported', cpuUpdates: 0, logicalCores: -1, memoryGiB: 'bad',
+      lagSamples: 0, lagMaxMs: 500, longTaskSupported: false },
+    { ...load, cpuPeak: extra },
+    { ...load, v: 9 },
+    undefined,
+  ];
+  const result = await callApi(worker, env, '/api/ingest', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ episodes: readings.map((loadContext, i) => ({
+      ...base, skips: i + 1, ts: now - 5000 + i, diagnostics: { loadContext, longTasks: 2, maxLongTaskMs: 61.2 },
+    })) }),
+  });
+  assert.equal(result.status, 200);
+  const { ids } = await result.json();
+  const json = async path => (await callApi(worker, env, path)).json();
+  const all = await json('/api/episodes'), compact = await json('/api/episodes?compact=1');
+  const bulk = await json('/api/export?format=json');
+  for (const i of readings.keys()) {
+    const detail = await json('/api/episodes/' + ids[i]);
+    const entry = detail.diagnostics.loadContext;
+    assert.equal(detail.skips, i + 1);
+    assert.deepEqual(detail.loadContext, entry);
+    for (const list of [all, compact, bulk]) {
+      const ep = list.episodes.find(e => e.id === ids[i]);
+      assert.deepEqual(ep.loadContext, entry);
+      if (list !== compact) assert.deepEqual(ep.diagnostics.loadContext, entry);
+      assert.equal(ep.longTasks, 2);
+      assert.equal(ep.maxLongTaskMs, 61.2);
+    }
+    assert.ok(!JSON.stringify(detail).includes(extra));
+    if (i === 0) assert.deepEqual(entry, load);
+    if (i === 3 || i === 4) {
+      assert.equal(entry.cpuStatus, readings[i].cpuStatus);
+      assert.equal(entry.cpuPeak, undefined);
+      assert.equal(entry.cpuLast, undefined);
+    }
+    if (i === 4) {
+      assert.equal(entry.logicalCores, undefined);
+      assert.equal(entry.memoryGiB, undefined);
+      assert.equal(entry.lagMaxMs, undefined);
+      assert.equal(entry.lagLate, 0);
+      assert.equal(entry.longTaskTotalMs, undefined);
+      assert.equal(entry.longTaskSupported, false);
+    }
+    if (i >= 5) assert.equal(entry, undefined);
+  }
+  const expected = { observedEpisodes: 3, unknownEpisodes: 5, confoundedEpisodes: 2, confoundedSkips: 3 };
+  for (const { kpis } of [await json('/api/summary'), await json('/api/summary?useSql=0'), await json('/agent.json'), bulk.summary]) {
+    assert.deepEqual(kpis.cpuPressure, expected);
+    assert.equal(kpis.totalSkips, 36);
+  }
+  const csv = await (await callApi(worker, env, '/api/export?format=csv')).text();
+  assert.match(csv, /,logicalCores,memoryGiB,cpuStatus,cpuPeak,cpuLast,/);
+  assert.ok(csv.includes(',8,0.5,observed,serious,fair,110,2,7,96.1,2,true,112.5,'));
+  const md = await (await callApi(worker, env, '/api/episodes/' + ids[0] + '?format=md')).text();
+  assert.match(md, /High CPU pressure during this episode/);
+  assert.match(md, /cpuPeak=serious/);
+  assert.match(await (await callApi(worker, env, '/api/export?format=md')).text(), /3 skips already in totals/);
+});

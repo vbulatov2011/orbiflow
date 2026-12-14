@@ -1,6 +1,8 @@
 // stats-ingest.js — primitive sanitizers, UA/device/host/app classification,
 // and episode/swipe ingest payload normalization.
 
+import { sanitizeLoadContext } from './load-context.js';
+
 export const MAX_BODY_BYTES = 64 * 1024;
 export const DEFAULT_LIMIT = 100;
 export const MAX_LIMIT = 500;
@@ -1306,7 +1308,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ? clampInt(rawWebkitBegunLate, 0, 1000000, 0)
     : null;
 
+  const loadContext = sanitizeLoadContext(diagRaw.loadContext);
   const cleanDiagnostics = {
+    ...(loadContext ? { loadContext } : {}),
     govMode: sanitizeStr(diagRaw.govMode || '', 24),
     govReason: sanitizeStr(diagRaw.govReason || '', 48),
     govLatched: !!diagRaw.govLatched,

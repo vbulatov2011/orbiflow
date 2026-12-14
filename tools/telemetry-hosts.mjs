@@ -15,6 +15,7 @@
 //   node tools/telemetry-hosts.mjs                 both hosts; the build is the one docs/index.html holds
 //   node tools/telemetry-hosts.mjs --build <sha>   the build each address must show (--build any: whichever)
 //   node tools/telemetry-hosts.mjs --host spacesheep
+//   node tools/telemetry-hosts.mjs --require-load  check episode context even if pressure is blocked
 //   node tools/telemetry-hosts.mjs --read          also: how many episodes of that build the collector holds
 //                                                  from each host (two narrow questions; it limits its reads)
 // Run it after every publish. Exit 0 when both hosts report; 1 when one does not; 2 for a wrong call.
@@ -35,7 +36,8 @@ for (let i = 0; i < argv.length; i++) {
   if (a === '--build') opt.build = argv[++i] || '';
   else if (a === '--host') opt.host = argv[++i] || '';
   else if (a === '--read') opt.read = true;
-  else { console.error(`unknown argument ${a}\nusage: node tools/telemetry-hosts.mjs [--build <sha>|any] [--host github-pages|spacesheep] [--read]`); process.exit(2); }
+  else if (a === '--require-load') opt.requireLoad = true;
+  else { console.error(`unknown argument ${a}\nusage: node tools/telemetry-hosts.mjs [--build <sha>|any] [--host github-pages|spacesheep] [--read] [--require-load]`); process.exit(2); }
 }
 if (!opt.build) {
   const built = path.join(here, '..', 'docs', 'index.html');
@@ -134,7 +136,7 @@ let bad = 0;
 for (const t of targets) {
   const seen = await visit(browser, t);
   console.log(`${t.host}  ${t.url}`);
-  for (const l of verdict(t, seen, { build })) { if (!l.ok) bad += 1; console.log(`  ${l.ok ? 'ok  ' : 'FAIL'} ${l.what}`); }
+  for (const l of verdict(t, seen, { build, requireLoad: opt.requireLoad })) { if (!l.ok) bad += 1; console.log(`  ${l.ok ? 'ok  ' : 'FAIL'} ${l.what}`); }
   for (const e of seen.errors) console.log(`  note: ${e}`);
   if (opt.read) {
     try { console.log(`  held by the collector${build ? ` for build ${build}` : ''}: ${await held(t)}`); } catch (e) { console.log(`  the collector could not be asked: ${e.message}`); }
