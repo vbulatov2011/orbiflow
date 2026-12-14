@@ -1132,7 +1132,6 @@ export function installPageInputListeners(deps) {
     $,
     stage2,
     p2El,
-    workEl,
     slotMain,
     decBtn,
     infoBtn,
@@ -1156,7 +1155,6 @@ export function installPageInputListeners(deps) {
     isShown2,
     isShown3,
     getMainTab,
-    isToy,
     cardsAreTabs,
     setOpenCut,
     syncOpen,
@@ -1196,7 +1194,6 @@ export function installPageInputListeners(deps) {
     holdTier,
     setScreenWatch,
     setTopline,
-    getToyAsked,
     setToyAsked,
     toyDue,
     setToy,
@@ -1536,6 +1533,5 @@ export function installPageInputListeners(deps) {
     didScroll: (s, key) => scrolledBy(key) !== s,
   });
 
-  void getToyAsked;
   return { penTaps: () => penTapCtrl.getStats() };
 }
