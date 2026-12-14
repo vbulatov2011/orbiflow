@@ -1,10 +1,11 @@
 // Two fingers on a trackpad slide any slider of the page. His note of Sat 12 Dec 2026, 19:50, in Unfold: "the slider
 // should support the two-fingered left and right ... I shouldn't need to click the button. I should be able to slide
 // left and right with two fingers, and it will advance the animation left and right."
-import test from 'node:test';
+import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { wheelSlide } from '../src/wheel-slide.js';
+import { fakeClock } from './_clock.js';
 
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
@@ -17,7 +18,12 @@ class Slider extends EventTarget {
 }
 const wheel = (dx, dy = 0, more = {}) => Object.assign(new Event('wheel', { cancelable: true }), { deltaX: dx, deltaY: dy, deltaMode: 0, ctrlKey: false, ...more });
 const hear = (el) => { const log = []; for (const type of ['input', 'change']) el.addEventListener(type, () => log.push(type + ' ' + el.value)); return log; };
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// (the slider's rest, 180 ms after the last move, is a timer: each test's timers are a clock of its own, which a wait moves
+// on, so no test sleeps on the wall clock and none goes by a busy machine's late timer: _clock.js)
+let clock = null;
+beforeEach(() => { clock = fakeClock().install(['timers']); });
+afterEach(() => { clock.uninstall(); });
+const wait = (ms) => clock.tick(ms);
 
 test('the knob goes as far as the fingers, the way they go, and says so once they are still', async () => {
   const s = new Slider({ value: 0.2 }), log = hear(s);

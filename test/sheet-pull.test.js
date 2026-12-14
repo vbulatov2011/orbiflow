@@ -1,9 +1,16 @@
 // A sheet pulled down by a finger (his notes of Sun 6 Dec 2026, 15:59 and 16:10).
-import test from 'node:test';
+import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { PULL, pullFar, pullMove, pullEnd, pullPace, attachPull } from '../src/sheet-pull.js';
+import { fakeClock } from './_clock.js';
 
 const s = { x: 200, y: 300, t: 0 };
+// (the sheet's way out and back, PULL.ms, are timers: each test's timers are a clock of its own, which a wait moves on, so
+// no test sleeps on the wall clock: _clock.js. The finger's own times are the rig's clock, below)
+let clock = null;
+beforeEach(() => { clock = fakeClock().install(['timers']); });
+afterEach(() => { clock.uninstall(); });
+const wait = (ms) => clock.tick(ms);
 
 test('a finger that has not left its place is no pull yet, and a tap stays a tap', () => {
   assert.deepEqual(pullMove(s, { x: 203, y: 306, t: 30 }, null, true), { state: null, dy: 0 });
@@ -92,7 +99,7 @@ test('a pull moves the sheet itself where the page names nothing else, and let g
   r.tick(400); r.fire('touchend', 200, 500);
   assert.equal(went, 0, 'not before the sheet is out of sight');
   assert.ok(yOf(r.sheet) > 700 && /transform/.test(r.sheet.style.transition), 'it goes on down, by a transition');
-  await new Promise((res) => setTimeout(res, PULL.ms + 60));
+  await wait(PULL.ms + 60);
   assert.equal(went, 1);
   assert.deepEqual([r.sheet.style.transform, r.sheet.style.transition, r.pull.state().gone, r.pull.state().handed], ['', '', 1, 0]);
 });
@@ -119,7 +126,7 @@ test('how far is far enough is the sheet\'s measure, whatever is moved: a short 
   r.drag(120);
   assert.equal(handed, 0, '110 px down is short of 154');
   assert.equal(r.pull.state().busy, true, 'the board is on its way back to its place');
-  await new Promise((res) => setTimeout(res, PULL.ms + 80));
+  await wait(PULL.ms + 80);
   assert.equal(r.pull.state().busy, false);
   r.drag(180);
   assert.equal(handed, 1);
@@ -135,7 +142,7 @@ test('let go far enough, the page is handed the thing where it stands: no way ou
   assert.equal(board.style.transform, 'translateY(190px)', 'the pull leaves it where it is: the page moves it on from there');
   assert.equal(board.style.transition, '', 'and leaves no transition on it');
   assert.deepEqual([r.pull.state().pulling, r.pull.state().busy, r.pull.state().gone, r.pull.state().handed], [false, false, 1, 1]);
-  await new Promise((res) => setTimeout(res, PULL.ms + 60));
+  await wait(PULL.ms + 60);
   assert.equal(went, 0);
   assert.equal(board.style.transform, 'translateY(190px)', 'nothing of the pull\'s touches it later');
   // the next finger is a new pull at once (nothing is busy)
@@ -148,7 +155,7 @@ test('a page that does not take the thing (hand answers false) has the old way o
   const r = rig({ go: () => went++, hand: () => { asked++; return false; } });
   r.drag(200);
   assert.equal(asked, 1);
-  await new Promise((res) => setTimeout(res, PULL.ms + 60));
+  await wait(PULL.ms + 60);
   assert.equal(went, 1);
   assert.equal(r.pull.state().handed, 0);
 });
