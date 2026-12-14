@@ -287,6 +287,18 @@ export function lowExtras(dev, s) {
   return skipLowExtras;
 }
 
+/**
+ * Whether the sparks and specks are left out altogether (neither their programs nor their textures are made): on
+ * mobile_low, by the engine's class or its GL context's, under the governor. The same test as lowExtras, in a run of
+ * its own further down where the resources are made; the flag's value is s.perfGovernor, read at every call.
+ */
+export function lowSparks(dev, s) {
+  const gpuClass = dev.gpuClass, glGpuClass = s.devGl.gpuClass;
+  const { perfGovernor } = s;
+    const skipSparks = (gpuClass === 'mobile_low' || glGpuClass === 'mobile_low') && perfGovernor === true;
+  return skipSparks;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -461,6 +473,14 @@ export const LEVERS = Object.freeze({
   },
   lowExtras: {
     from: 'src/fluid-gl.js:1136',
+    dev: 'dev',
+    when: 'view',
+    reads: ['devGl', 'devGl.gpuClass', 'perfGovernor'],
+    edges: { perfGovernor: [true, false, 1, undefined] },
+    odd: '',
+  },
+  lowSparks: {
+    from: 'src/fluid-gl.js:1144',
     dev: 'dev',
     when: 'view',
     reads: ['devGl', 'devGl.gpuClass', 'perfGovernor'],

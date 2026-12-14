@@ -158,6 +158,14 @@ export function lowExtras({ gpuClass, glGpuClass, flag }) {
   return skipLowExtras;
 }
 
+/** Whether the sparks and specks are made at all: the engine's class and its GL context's, and the flag. */
+export function lowSparks({ gpuClass, glGpuClass, flag }) {
+  //<<< src/fluid-gl.js:1144
+    const skipSparks = (gpuClass === 'mobile_low' || glGpuClass === 'mobile_low') && flag('perf.governor') === true;
+  //>>>
+  return skipSparks;
+}
+
 /**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each

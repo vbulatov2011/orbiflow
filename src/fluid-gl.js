@@ -1109,7 +1109,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       if (inkTilesOn()) ensureInkP(kindHint);
     }
 
-    const skipSparks = (gpuClass === 'mobile_low' || glGpuClass === 'mobile_low') && flag('perf.governor') === true;
+    // (src/plan-fluid.js, `lowSparks`: the flag is read before the classes, as reading it does nothing)
+    const skipSparks = fluidPlan.lowSparks(devView, { devGl: ctx.devGl, perfGovernor: flag('perf.governor') });
     if (!skipSparks) {
       sparks.initPrograms(rgba32fNearestCap, compileProgramBatch);
     }

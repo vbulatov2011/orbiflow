@@ -41,6 +41,7 @@ proveLevers(test, {
       readKnob: (name) => (name === 'fluid.displayFilter' ? s.displayFilterKnob : undefined),
     }),
     lowExtras: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined) }),
+    lowSparks: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined) }),
     // The function's three parameters, its options as the lever beside it hands them.
     simGrid: (dev, s) => ({
       domain: s.domain, chart: s.chart,
