@@ -1,0 +1,305 @@
+import {
+  section, ok, waitFrames, open, state, pickPrint, viewsKeyOf, rest, pick, snap, diff, inked,
+} from '../harness.mjs';
+import { CHART } from '../helpers/chart.mjs';
+import { HY } from '../helpers/hy.mjs';
+import { uhpFrame } from '../helpers/uhp-frame.mjs';
+
+// ---- hyperbolic chart switcher (disc / uhp / klein). Three words in a bar chose the chart until the evening of Thu
+// 3 Dec 2026 (his note: "instead of a drop-down selecting Klein, one of three things, so maybe I should have some
+// icons which I click, it alternates between the different types of visualizers. So there's three of them. So
+// instead of a drop-down, it should be icons, and as I click through them, it cycles through the different
+// visualization types"); then one icon at the top, whose press went to the next of the three. Since his notes of Mon
+// 7 Dec 2026, 11:29 and 16:54, the icon is the key under the picture, and opens the list of the three; the page's own
+// step to the next one (orbiflow.nextView) goes through them in that order.
+section('hyperbolic chart switcher', async () => {
+  /** Step the chart on until it is `kind` (three steps at the most). */
+  const toChart = async (pg, kind) => {
+    for (let i = 0; i < 3 && (await pg.evaluate(() => window.orbiflow.state().chart)) !== kind; i++) { await pg.evaluate(() => window.orbiflow.nextView()); await waitFrames(pg, 1); }
+    await pg.waitForFunction((k) => window.orbiflow.state().chart === k, kind);
+  };
+  const barGeo = (pg) => pg.evaluate(() => {
+    const s = document.getElementById('stage2').getBoundingClientRect();
+    const b = document.getElementById('views-key').getBoundingClientRect();
+    const r = document.getElementById('reset2').getBoundingClientRect();
+    const cutEl = document.getElementById('cut');
+    const c = cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
+    const overlap = (a, q) => !!(q && a.left < q.right - 0.5 && a.right > q.left + 0.5 && a.top < q.bottom - 0.5 && a.bottom > q.top + 0.5);
+    return {
+      vis: !document.getElementById('views-key').disabled && b.width >= 30 && b.height >= 30,
+      one: document.querySelectorAll('.chart-cycle').length === 1 && !document.getElementById('chart-bar') && document.querySelectorAll('.chart-btn').length === 0,
+      // (in the bar under the picture; on a wide window, where the picture is the window, in the column over its right side)
+      inRow: (b.top >= s.bottom - 0.5 || (getComputedStyle(document.getElementById('slot-main')).position === 'fixed' && b.left >= document.querySelector('main.app').getBoundingClientRect().left)) && b.left >= 0 && b.right <= window.innerWidth,
+      noResetOverlap: !overlap(b, r),
+      noCutOverlap: !overlap(b, c),
+      wide: document.documentElement.scrollWidth - window.innerWidth,
+      b: { w: Math.round(b.width), h: Math.round(b.height) },
+    };
+  });
+  const chartAt = async (pg, f) => pg.evaluate(([f, { y0, S }]) => {
+    const c = document.getElementById('c2'), r = c.getBoundingClientRect();
+    const st = window.orbiflow.state(), sc = window.orbiflow.scene();
+    const W = r.width, H = r.height, cx = W / 2, cy = H / 2;
+    const Rpx = Math.max(10, (0.94 * Math.min(W, H)) / 2);
+    const cosA = Math.cos(st.uhpAngle || 0), sinA = Math.sin(st.uhpAngle || 0);
+    const proj = (p) => {
+      if (st.chart === 'uhp') {
+        const rx = cosA * p[0] - sinA * p[1], ry = sinA * p[0] + cosA * p[1];
+        const k = S / Math.max(1e-9, p[2] - ry);
+        return [r.left + cx + k * rx, r.top + y0 - k, k];
+      }
+      if (st.chart === 'klein') {
+        const z = Math.max(1, p[2]);
+        return [r.left + cx + (Rpx * p[0]) / z, r.top + cy - (Rpx * p[1]) / z, Rpx / (z * Math.sqrt(z))];
+      }
+      const k = Rpx / (1 + p[2]);
+      return [r.left + cx + k * p[0], r.top + cy - k * p[1], k];
+    };
+    const bar = document.getElementById('chart-btn').getBoundingClientRect();
+    const rst = document.getElementById('reset2').getBoundingClientRect();
+    const cutEl = document.getElementById('cut'), cut = cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
+    const nearBox = (x, y, q) => !!q && x >= q.left - 8 && x <= q.right + 8 && y >= q.top - 8 && y <= q.bottom + 8;
+    const cands = sc.cones.filter((q) => q.f === f).map((q) => {
+      const [sx, sy, k] = proj(q.p);
+      return {
+        sx, sy, k,
+        clear: sx > r.left + 20 && sx < r.right - 20 && sy > r.top + 42 && sy < r.bottom - 52 && !nearBox(sx, sy, bar) && !nearBox(sx, sy, rst) && !nearBox(sx, sy, cut),
+      };
+    }).filter((q) => q.clear && q.k > 8);
+    cands.sort((a, b) => b.k - a.k);
+    return cands[0] ? [cands[0].sx, cands[0].sy] : null;
+  }, [f, uhpFrame(...await pg.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.width, r.height]; }))]);
+  const dH = (p, q) => Math.acosh(Math.max(1, p[2] * q[2] - p[0] * q[0] - p[1] * q[1]));
+  const conesFull = (pg, reach) => pg.evaluate((reach) => {
+    window.orbiflow.shot();
+    return window.orbiflow.scene().cones.filter((c) => !c.port && !c.corner && c.p[2] < Math.cosh(reach)).map((c) => ({ f: c.f, p: c.p, T: c.T }));
+  }, reach);
+
+  for (const [vp, hash, mobile, label] of [
+    [{ width: 1280, height: 900 }, '', false, 'desktop 1280x900'],
+    [{ width: 390, height: 844 }, '', true, 'phone 390x844'],
+    [{ width: 360, height: 740 }, '', true, 'phone 360x740'],
+    [{ width: 390, height: 844 }, 'toy=1', true, 'phone 390x844 toy=1'],
+  ]) {
+    const cOpts = mobile ? { viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: vp };
+    const { ctx: cc, page: P } = await open(cOpts, hash, true, true);
+    await rest(P);
+    const s0 = await state(P);
+    const g0 = await barGeo(P);
+    await P.evaluate(() => window.orbiflow.setDecompose(true));
+    await waitFrames(P, 2);
+    const g1 = await barGeo(P);
+    const i0 = await viewsKeyOf(P);
+    // (its name went on "Press for the upper half-plane." until his note of Thu 10 Dec 2026, 12:44: "I don't need
+    // explanation for the view selector like Poincaré disk upper half-plane. I just need the, labels")
+    ok(s0.chart === 'disc' && !/chart=/.test(s0.address) && i0.ready && i0.chart === 'disc' && i0.shown === 'ic-disc' && i0.text === '' && i0.label === 'View: Poincaré disc' && i0.title === 'Poincaré disc', `the views' key opens on the disc, with no chart= in the address: one picture, of the disc, and its name is that view's and no more (${label})`, `(${s0.address}; "${i0.label}"; ${i0.shown})`);
+    ok(g0.vis && g0.one && g0.inRow && g0.noResetOverlap && g0.wide <= 0 && g1.vis && g1.inRow && g1.noResetOverlap && g1.noCutOverlap && g1.wide <= 0 && (!mobile || Math.min(g1.b.w, g1.b.h) >= 36), `the views are chosen with one key, the question mark in the bar under the picture, or in the column over a wide window's (since his note of Mon 7 Dec 2026, 11:29; till then a key in the field's row stepped through them), clear of the reset and of Cut${mobile ? ', and large enough to tap' : ''} (${label})`, `(${g1.b.w}x${g1.b.h})`);
+    await cc.close();
+  }
+
+  const { ctx: cc, page: C } = await open({ viewport: { width: 1280, height: 900 } }, '', true, true);
+  await rest(C);
+
+  await C.evaluate(() => window.orbiflow.nextView());
+  await rest(C);
+  let stC = await state(C);
+  let iC = await viewsKeyOf(C);
+  ok(stC.chart === 'uhp' && /&chart=uhp/.test(stC.address) && iC.chart === 'uhp' && iC.shown === 'ic-uhp' && iC.label === 'View: Upper half-plane' && iC.title === 'Upper half-plane', 'a press on the icon goes from the disc to the half-plane: the picture is drawn there, the icon shows a half-plane, and the address says so', `(${stC.address}; "${iC.label}")`);
+  for (const pr of ['chain', 'pebbles', 'weave', 'commas']) {
+    await pickPrint(C, pr);
+    await C.waitForFunction((p) => window.orbiflow.state().print === p && !window.orbiflow.state().moving, pr);
+    await waitFrames(C, 2);
+    const nInk = await inked(C, 'c2');
+    ok(nInk > 12, `uhp renders non-blank ink in ${pr}`, `(colors=${nInk})`);
+  }
+  await pickPrint(C, 'chain');
+  await C.waitForFunction(() => window.orbiflow.state().print === 'chain' && !window.orbiflow.state().moving);
+  await waitFrames(C, 2);
+
+  await pick(C, '23∞');
+  await rest(C);
+  const cuspUhp = await C.evaluate(() => {
+    const st = window.orbiflow.state(), sc = window.orbiflow.scene();
+    const r = document.getElementById('c2').getBoundingClientRect();
+    const ideal = (sc.ideal || []).concat(sc.tips || []);
+    return { sig: st.sig, chart: st.chart, uhpAngle: st.uhpAngle, W: r.width, H: r.height, ideal: ideal.map((c) => c.X) };
+  });
+  const G23 = CHART.chartGeom('uhp', cuspUhp.W, cuspUhp.H, cuspUhp.uhpAngle);
+  const infCusp = cuspUhp.ideal.map((X) => CHART.projectIdeal(G23, X)).find((pt) => pt.atInf);
+  ok(cuspUhp.sig === '23∞' && cuspUhp.chart === 'uhp' && !!infCusp && infCusp.atInf && Number.isFinite(infCusp.y) && infCusp.y > 0 && infCusp.y < G23.y0, '23∞ in uhp puts cusp at infinity with horizontal horocycle', `(y=${infCusp ? infCusp.y.toFixed(1) : 'none'}, y0=${G23.y0})`);
+
+  await pick(C, '3333');
+  await rest(C);
+
+  {
+    await C.click('#reset2');
+    await rest(C);
+    for (let i = 0; i < 3; i++) { await snap(C, 'warm'); await waitFrames(C, 2); }
+    const start = await conesFull(C, 2.4);
+    await snap(C, 'uhp0');
+    const box2 = await C.locator('#c2').boundingBox();
+    const mx = box2.x + box2.width / 2, my = box2.y + box2.height * 0.56, rd = 75, N = 48;
+    let halfMoved = 0;
+    await C.mouse.move(mx + rd, my);
+    await C.mouse.down();
+    for (let i = 1; i <= N; i++) {
+      const a = (2 * Math.PI * i) / N;
+      await C.mouse.move(mx + rd * Math.cos(a), my + rd * Math.sin(a));
+      await C.waitForTimeout(10);
+      if (i === N / 2) {
+        const mid = await conesFull(C, 6);
+        halfMoved = Math.max(...start.map((c) => Math.min(...mid.filter((d) => d.f === c.f).map((d) => dH(c.p, d.p)))));
+      }
+    }
+    await C.waitForTimeout(180);
+    await C.mouse.up();
+    await rest(C);
+    await snap(C, 'uhp1');
+    const end = await conesFull(C, 6);
+    let posOff = 0, rotDeg = 0;
+    for (const c of start) {
+      let best = null, bd = 1e9;
+      for (const d of end) if (d.f === c.f) { const dd = dH(c.p, d.p); if (dd < bd) { bd = dd; best = d; } }
+      posOff = Math.max(posOff, bd);
+      if (best) {
+        const D = HY.mul(HY.inv(c.T), best.T);
+        const ang = Math.abs((Math.atan2(D[3] - D[1], D[0] + D[4]) * 180) / Math.PI);
+        rotDeg = Math.max(rotDeg, ang);
+      }
+    }
+    const dp = await diff(C, 'uhp0', 'uhp1');
+    ok(halfMoved > 0.25 && posOff < 1e-3 && rotDeg < 0.5 && dp < 0.01 && (await state(C)).sel.length === 0, 'uhp circular drag moves pattern and returns with < 0.5° rotation drift', `(half=${halfMoved.toFixed(2)}, off=${posOff.toExponential(1)}, rot=${rotDeg.toFixed(4)}°, diff=${(dp * 100).toFixed(2)}%)`);
+  }
+
+  await C.evaluate(() => window.orbiflow.nextView());
+  await rest(C);
+  stC = await state(C);
+  iC = await viewsKeyOf(C);
+  ok(stC.chart === 'klein' && /&chart=klein/.test(stC.address) && iC.chart === 'klein' && iC.shown === 'ic-klein' && iC.label === 'View: Klein disc' && iC.title === 'Klein disc', 'a second press goes on to the Klein disc, and the address says so', `(${stC.address}; "${iC.label}")`);
+  for (const pr of ['chain', 'pebbles', 'weave', 'commas']) {
+    await pickPrint(C, pr);
+    await C.waitForFunction((p) => window.orbiflow.state().print === p && !window.orbiflow.state().moving, pr);
+    await waitFrames(C, 2);
+    const nInk = await inked(C, 'c2');
+    ok(nInk > 12, `klein renders non-blank ink in ${pr}`, `(colors=${nInk})`);
+  }
+  await pickPrint(C, 'chain');
+  await C.waitForFunction(() => window.orbiflow.state().print === 'chain' && !window.orbiflow.state().moving);
+  await waitFrames(C, 2);
+
+  {
+    await C.click('#reset2');
+    await rest(C);
+    for (let i = 0; i < 3; i++) { await snap(C, 'warm'); await waitFrames(C, 2); }
+    const start = await conesFull(C, 2.4);
+    await snap(C, 'kl0');
+    const box2 = await C.locator('#c2').boundingBox();
+    const mx = box2.x + box2.width / 2, my = box2.y + box2.height / 2, rd = 75, N = 48;
+    let halfMoved = 0;
+    await C.mouse.move(mx + rd, my);
+    await C.mouse.down();
+    for (let i = 1; i <= N; i++) {
+      const a = (2 * Math.PI * i) / N;
+      await C.mouse.move(mx + rd * Math.cos(a), my + rd * Math.sin(a));
+      await C.waitForTimeout(10);
+      if (i === N / 2) {
+        const mid = await conesFull(C, 6);
+        halfMoved = Math.max(...start.map((c) => Math.min(...mid.filter((d) => d.f === c.f).map((d) => dH(c.p, d.p)))));
+      }
+    }
+    await C.waitForTimeout(180);
+    await C.mouse.up();
+    await rest(C);
+    await snap(C, 'kl1');
+    const end = await conesFull(C, 6);
+    let posOff = 0, rotDeg = 0;
+    for (const c of start) {
+      let best = null, bd = 1e9;
+      for (const d of end) if (d.f === c.f) { const dd = dH(c.p, d.p); if (dd < bd) { bd = dd; best = d; } }
+      posOff = Math.max(posOff, bd);
+      if (best) {
+        const D = HY.mul(HY.inv(c.T), best.T);
+        const ang = Math.abs((Math.atan2(D[3] - D[1], D[0] + D[4]) * 180) / Math.PI);
+        rotDeg = Math.max(rotDeg, ang);
+      }
+    }
+    const dp = await diff(C, 'kl0', 'kl1');
+    ok(halfMoved > 0.25 && posOff < 1e-3 && rotDeg < 0.5 && dp < 0.01 && (await state(C)).sel.length === 0, 'klein circular drag moves pattern and returns with < 0.5° rotation drift', `(half=${halfMoved.toFixed(2)}, off=${posOff.toExponential(1)}, rot=${rotDeg.toFixed(4)}°, diff=${(dp * 100).toFixed(2)}%)`);
+  }
+
+  await pick(C, '222f');
+  await rest(C);
+  const fKl = await inked(C, 'c2');
+  ok((await state(C)).sig === '222f' && (await state(C)).chart === 'klein' && fKl > 12, '222f Open Funnels renders non-blank ink in klein', `(colors=${fKl})`);
+  await toChart(C, 'uhp');
+  await rest(C);
+  const fUhp = await inked(C, 'c2');
+  ok((await state(C)).chart === 'uhp' && fUhp > 12, '222f Open Funnels renders non-blank ink in uhp', `(colors=${fUhp})`);
+
+  await pick(C, '3333');
+  await rest(C);
+  await C.evaluate(() => window.orbiflow.setDecompose(true));
+  await waitFrames(C, 2);
+  for (const ch of ['disc', 'uhp', 'klein']) {
+    await toChart(C, ch);
+    await rest(C);
+    await C.keyboard.press('Escape');
+    const p0 = await chartAt(C, 0), p1 = await chartAt(C, 1);
+    if (p0) await C.mouse.click(p0[0], p0[1]);
+    const sel1 = (await state(C)).sel.join(',');
+    if (p1) await C.mouse.click(p1[0], p1[1]);
+    const stSel = await state(C);
+    ok(!!p0 && !!p1 && sel1 === 'f0' && stSel.sel.join(',') === 'f0,f1' && stSel.canCut, `tapping features with scissors on selects them in ${ch}`, `(${stSel.sel.join(',')})`);
+    await C.keyboard.press('Escape');
+    await waitFrames(C, 2);
+  }
+
+  // (round again: from the Klein disc a press is the Poincaré disc, with no chart= in the address; two more, Klein)
+  await toChart(C, 'klein'); await rest(C);
+  await C.evaluate(() => window.orbiflow.nextView()); await rest(C);
+  stC = await state(C); iC = await viewsKeyOf(C);
+  ok(stC.chart === 'disc' && !/chart=/.test(stC.address) && iC.chart === 'disc' && iC.shown === 'ic-disc' && iC.label === 'View: Poincaré disc', 'a third press comes round to the Poincaré disc again, and the address drops its chart=', `(${stC.address.replace(/^.*[&]c=[^&]*/, '…')})`);
+  await toChart(C, 'klein');
+  await rest(C);
+  await pick(C, '2222');
+  await rest(C);
+  const stE = await state(C);
+  const barShowE = await C.evaluate(() => {
+    const b = document.getElementById('chart-btn');
+    return !document.getElementById('views-key').disabled && b.dataset.chart === 'plane';
+  });
+  const hashE = await C.evaluate(() => location.hash);
+  ok(stE.kind === 'E' && stE.chart === 'plane' && barShowE && !/chart=/.test(stE.address) && !/chart=/.test(hashE), '2222 opens on plane with the views\' key ready (its drawing set to the plane) and no chart= in the address', `(${stE.address})`);
+  await pick(C, '23');
+  await rest(C);
+  const stB = await state(C);
+  const barHidB = await C.evaluate(() => document.getElementById('views-key').disabled);
+  ok(stB.kind === 'B' && barHidB, 'a bad orbifold (23) has no views: their key is disabled', `(${stB.address})`);
+  await pick(C, '3333');
+  await rest(C);
+  const stBack = await state(C);
+  const barShowH = await C.evaluate(() => !document.getElementById('views-key').disabled && document.getElementById('chart-btn').dataset.chart === 'klein');
+  ok(stBack.kind === 'H' && stBack.chart === 'klein' && barShowH && /&chart=klein/.test(stBack.address), 'back at 3333 the chart chosen is drawn again, and the views\' key is ready, its drawing set to it', `(${stBack.address})`);
+  await cc.close();
+
+  {
+    const { ctx: r1c, page: R1 } = await open({ viewport: { width: 1280, height: 900 } }, 'k=23i&chart=uhp', true, true);
+    await rest(R1);
+    const s1 = await state(R1);
+    const n1 = await inked(R1, 'c2');
+    const r1Ideal = await R1.evaluate(() => {
+      const st = window.orbiflow.state(), sc = window.orbiflow.scene(), r = document.getElementById('c2').getBoundingClientRect();
+      return { uhpAngle: st.uhpAngle, W: r.width, H: r.height, ideal: (sc.ideal || []).concat(sc.tips || []).map((c) => c.X) };
+    });
+    const r1Inf = r1Ideal.ideal.map((X) => CHART.projectIdeal(CHART.chartGeom('uhp', r1Ideal.W, r1Ideal.H, r1Ideal.uhpAngle), X)).some((pt) => pt.atInf);
+    ok(s1.sig === '23∞' && s1.chart === 'uhp' && (await R1.getAttribute('#chart-btn', 'data-chart')) === 'uhp' && n1 > 12 && r1Inf, 'reloading #k=23i&chart=uhp restores uhp chart', `(${s1.address})`);
+    await r1c.close();
+
+    const { ctx: r2c, page: R2 } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333&chart=klein', true, true);
+    await rest(R2);
+    const s2 = await state(R2);
+    const n2 = await inked(R2, 'c2');
+    ok(s2.sig === '3333' && s2.chart === 'klein' && (await R2.getAttribute('#chart-btn', 'data-chart')) === 'klein' && n2 > 12, 'reloading #k=3333&chart=klein restores klein chart', `(${s2.address})`);
+    await r2c.close();
+  }
+}, 24);

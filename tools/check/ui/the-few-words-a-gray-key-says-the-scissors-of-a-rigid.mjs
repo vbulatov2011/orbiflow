@@ -1,0 +1,26 @@
+import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
+import { section, errors, ok, openBare, rest } from '../harness.mjs';
+import { standHelpers } from '../helpers/stand-helpers.mjs';
+
+section('the survey of the live page, Sat 12 Dec 2026, 8: the few words a gray key says (the scissors\' of a rigid surface, Unfold\'s of one with no unfolding) stand beside it, inside the window and on no key, at every screen of his', async () => {
+  const err0 = errors.length, { look, pressWith, px, addLine, up } = standHelpers();
+  const bad = [], said = [];
+  for (const device of pickDevices('all')) {
+    for (const [sig, key, words] of [['23i', '#dec', /adjustable|parameters|rigid/i], ['oi', '#unf-open', /unfold/i]]) {
+      const { ctx: xc, page: P } = await openBare({ ...contextOf(device), colorScheme: 'dark' }, `k=${sig}&print=jets`);
+      if (device.host === 'frame') await addLine(P);
+      const press = pressWith(P, device.touch);
+      await press('#tab-surface'); await rest(P);
+      for (let i = 0; i < 60 && !(await up(P, key)); i++) await P.waitForTimeout(100);   // (Unfold's key comes once the surface is made)
+      const k = await P.evaluate((q) => { const e = document.querySelector(q), r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, gray: e.dataset.none === '1' }; }, key);
+      await press(key, { force: true }); await P.waitForTimeout(320);
+      const g = await look(P), f = g.floats.find((x) => x.name === 'key-note' || /key-note/.test(x.name)), text = await P.evaluate(() => { const n = document.getElementById('key-note'); return n ? n.textContent : ''; });
+      const gap = f ? Math.max(f.t - k.b, k.t - f.b, f.l - k.r, k.l - f.r) : NaN;
+      said.push(`${device.id} ${f ? px(f) : 'no words'}`);
+      if (!(k.gray && f && words.test(text) && !f.out && f.covers.length === 0 && gap >= 0 && gap <= 60)) bad.push(`${device.id}, ${sig}: "${text}" ${f ? `${px(f)}${f.out ? ', out of the window' : ''}${f.covers.length ? ', on ' + f.covers.join(', ') : ''}, ${gap.toFixed(0)} px from its key at ${px(k)}` : 'not shown'}`);
+      await xc.close();
+    }
+  }
+  ok(bad.length === 0 && said.length === 2 * pickDevices('all').length, 'the words are beside the key that was pressed, whole inside the window, and lie on no key', bad.length ? bad.slice(0, 6).join('; ') : `(${said.length} placed)`);
+  ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
+}, 40);

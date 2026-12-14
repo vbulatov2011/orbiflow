@@ -1,0 +1,147 @@
+import {
+  section, ok, waitFrames, settled, open, state, pickPrint, checkedPrint, scissors, rest, discAt, snap, diff, box,
+  inked, spikeDirs, turned, viewQ, setRange,
+} from '../harness.mjs';
+import { turnBy } from '../helpers/turn-by.mjs';
+
+// ---- a desktop + dragging: the pattern slides, the surface turns
+section('a desktop + dragging: the pattern slides, the surface turns', async () => {
+  let { ctx, page } = await open({ viewport: { width: 1440, height: 900 } }, '', true, true);
+  let st = await state(page);
+  ok(st.sig === '3333' && st.kind === 'H' && st.cuts.length === 0 && st.pieces.length === 1, 'opens on 3333, one piece, no cut');
+  // his note, Sat 5 Dec 2026, 16:31: "Make the jets the default view, so when I open the app, it opens in jets right
+  // away". An address with no print in it is still a page in the chainmail, so a fresh page's address names the Jets.
+  ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+&print=jets$/.test(st.address), 'a fresh page has a short address: the surface, its cuts and the print it opens in, nothing else a fresh page shows anyway', `(${st.address})`);
+  ok(st.print === 'jets' && (await checkedPrint(page)) === 'jets', 'the Jets are the print it opens with');
+  // his ask, Mon 30 Nov 2026: "also make the chainmail setting the default visualizer": what an address with no print
+  // in it shows, and one tap away in the list
+  await pickPrint(page, 'chain');
+  await page.waitForFunction(() => window.orbiflow.state().print === 'chain' && !window.orbiflow.state().moving);
+  await waitFrames(page, 2);
+  st = await state(page);
+  ok(st.print === 'chain' && (await checkedPrint(page)) === 'chain' && /(^|&)print=chain(&|$)/.test(st.address) && !st.pane && (await page.evaluate(() => (window.orbiflow.collar() || []).filter((c) => c && c.length > 20).length)) === 4, 'chosen from the list, the print is the chainmail: a collar round each of the four cone points, and an address that names it (every address names its print since Sat 5 Dec 2026)', `(${st.address})`);
+  ok((await inked(page, 'c2')) > 12, 'and it is painted');
+  await pickPrint(page, 'commas');
+  await page.waitForFunction(() => window.orbiflow.state().print === 'commas');
+  await waitFrames(page, 2);
+  st = await state(page);
+  // (the page opened in the Jets, bare: the key stays as it is through the prints picked after them, since his note
+  // of Sat 5 Dec 2026, 23:18, and the address of a print that would have its marks says that it has none)
+  ok(st.print === 'commas' && /&print=commas&marks=0$/.test(st.address) && st.pane, 'set by name (they left the list on Sun 6 Dec 2026), the print is the old commas, and the address says so; the marks are off as the Jets left them, and it says that too', `(${st.address})`);
+  // (what cuts the surface is behind the scissors since Thu 3 Dec 2026, and the scissors are on the Surface tab
+  // since Fri 4 Dec: pressed there, for all that follows)
+  await scissors(page);
+  await page.waitForFunction(() => window.orbiflow.state().dec);
+  await waitFrames(page, 2);
+  st = await state(page);
+  ok(st.dec && /&print=commas&marks=0&dec=1$/.test(st.address), 'Decompose pressed: the address says so, for as long as nothing is chosen and no cut is made', `(${st.address})`);
+  ok(await page.evaluate(() => window.orbiflow.stage.ok), 'the surface has WebGL2');
+  ok((await inked(page, 'c2')) > 12, 'the pattern is painted');
+  ok(await page.evaluate(() => document.getElementById('cut').disabled), 'Cut waits for two features');
+  ok((await page.locator('.feat').count()) === 4, 'a chip for every cone point');
+  // his asks from the page's board. Sun 29 Nov 2026: Cut right below the row of features, flashing when it can be used;
+  // Reset view a little icon. Tue 1 Dec 2026: "currently it cuts off the top bit because of "Cut" button, the Cut button
+  // should be on canvas, so there's extra vertical space for the diagram"
+  // Since Thu 3 Dec 2026 the pattern is the main picture, with the surface on a tab and, on a wide screen, small beside
+  // it (his note of Wed 2 Dec: "the Poincaré disk should be the main window, and I should have a tab to see the
+  // surface, maybe on the right somewhere"): Cut stands on the main picture, whichever of the two that is.
+  // Later that day the tabs and the row of features went under the picture (his ask from the Pixel 10 XL: "The
+  // "Pattern", and "Surface" selectors should be at the bottom ... selection below orbifold"), and Cut with them: it
+  // stands at the picture's foot, right over them.
+  // On a wide window the picture ends where the column of keys begins, and the features are in that column (his notes
+  // of Fri 11 Dec 2026, 16:38 and 18:24): Cut at the picture's foot still, and they beside it.
+  {
+    const g = await page.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), c = r('cut'), f = r('feats'), m = r('slot-main'), c2 = r('c2'), c3 = r('c3'), at = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return { on: c.top >= m.top - 1 && c.bottom <= m.bottom && c.left >= m.left && c.right <= m.right, row: f.left - m.right, foot: m.bottom - c.bottom, left: c.left - m.left, top: at && at.id, host: document.getElementById('cut').parentElement.id, main: window.orbiflow.state().main, big: c2.width, small: c3.width, inSight: ['slot-main', 'feats', 'slot-small', 'startover'].every((id) => { const b = r(id); return b.height > 0 && b.top >= -1 && b.bottom <= window.innerHeight + 1; }), beside: c3.left >= c2.right }; });
+    ok(g.on && g.top === 'cut' && g.host === 'stage2' && g.foot >= 0 && g.foot < 20 && g.left >= 0 && g.left < 20 && g.row >= 0 && g.row < 30, 'Cut stands on the main picture, at its foot on the left, and the row of features in the column beside it', `(${Math.round(g.foot)} px from the picture's foot, ${Math.round(g.left)} px from its left edge, the row ${Math.round(g.row)} px to the right of it; on ${g.host})`);
+    ok(g.main === 'pattern' && g.big > 1.5 * g.small && g.beside && g.inSight, 'the pattern is the main picture; all of its window is in sight, the features and the line under it too; and the surface stands small beside it', `(the pattern ${Math.round(g.big)} px wide, the surface ${Math.round(g.small)})`);
+  }
+  ok(await page.evaluate(() => { const b = document.getElementById('reset3'), r = b.getBoundingClientRect(); return r.width <= 34 && r.height <= 34 && !!b.querySelector('svg') && b.textContent.trim() === '' && !!b.getAttribute('aria-label') && b.title === 'Reset view'; }), 'Reset view is a little icon (named for a reader, and on hover)');
+  await page.click('.feat[data-key="f2"]');
+  ok((await state(page)).sel.join() === 'f2' && (await page.getAttribute('.feat[data-key="f2"]', 'aria-pressed')) === 'true', 'a tap on a chip chooses its cone point');
+  await page.click('.feat[data-key="f2"]');
+  ok((await state(page)).sel.length === 0, 'and a second tap lets it go');
+  // (Chrome moves a canvas that is read back several times from the GPU to the CPU, and the two do not round alike:
+  // read it a few times first, so that every picture compared below was painted the same way)
+  for (let i = 0; i < 4; i++) { await snap(page, 'warm'); await page.evaluate(() => window.orbiflow.choose(null)); await page.waitForTimeout(80); }
+  // taps in the pattern
+  let a = await discAt(page, 0), b = await discAt(page, 1);
+  await page.mouse.click(a[0], a[1]);
+  ok((await state(page)).sel.join() === 'f0', 'a tap on a collar chooses its cone point');
+  await page.mouse.click(b[0], b[1]);
+  st = await state(page);
+  ok(st.sel.join() === 'f0,f1' && st.canCut, 'two chosen: Cut is ready');
+  ok(await page.evaluate(() => { const b = document.getElementById('cut'), cs = getComputedStyle(b); return b.classList.contains('flash') && cs.animationName === 'cut-ready' && cs.boxShadow !== 'none'; }), 'Cut flashes when the cut becomes possible, and stays ringed while it is');
+  await page.waitForTimeout(120);
+  ok(await page.evaluate(() => { const l = window.orbiflow.stage.deco.loop; return !!(l && l.cap && l.cap[3] > 0.6 && l.cap[3] < 1.5); }), 'the loop Cut will pinch is drawn round the two (they stand side by side: nothing has to move)');
+  ok(/2\.63 long/.test(await page.textContent('#sub3')), 'the cut that would be made is announced (2.63 long)');
+  await page.keyboard.press('Escape');
+  ok((await state(page)).sel.length === 0, 'Escape lets go');
+  await page.waitForTimeout(350);
+  ok(await page.evaluate(() => { const b = document.getElementById('cut'); return b.disabled && !b.classList.contains('flash') && getComputedStyle(b).boxShadow === 'none'; }), 'and Cut is plain again');
+  await snap(page, 'before');
+  await page.mouse.click(a[0], a[1]); await page.mouse.click(b[0], b[1]);
+  const dirs0 = await spikeDirs(page);
+  await page.click('#cut');
+  ok((await state(page)).moving, 'the figure starts to come apart');
+  await page.waitForTimeout(500);
+  const dirsMid = await spikeDirs(page);
+  await rest(page);
+  {
+    // his ask of 29 Nov: "excessive rotations ... rotate the corners less"
+    const t = Math.max(turned(dirs0, dirsMid), turned(dirs0, await spikeDirs(page)));
+    ok(t < 1e-4, 'Cut turns no cone point of the figure: the ball parts where the two stand', `(${t.toFixed(4)} degrees at most)`);
+  }
+  st = await state(page);
+  ok(st.cuts.length === 1 && st.pieces.length === 2 && st.sel.length === 0, 'one cut, two pieces, nothing chosen');
+  ok(Math.abs(st.cuts[0].len - 2.6339) < 1e-3 && Math.abs(st.cuts[0].tw) < 1e-9, 'the cut round P and Q of the default 3333: length 2.634, twist 0');
+  await snap(page, 'after');
+  const moved = await diff(page, 'before', 'after');
+  ok(moved < 0.002, 'Cut does not move the pattern', `(${(moved * 100).toFixed(3)} % of its pixels differ${moved ? ', within ' + (await box(page)) : ''})`);
+  ok((await page.locator('.card').count()) === 1 && (await page.locator('.card input[type=range]').count()) === 2, 'a card with a Length and a Twist');
+  ok((await page.locator('.feat[data-cut]').count()) === 1, 'and a chip for the cut, as a feature');
+  ok(await page.evaluate(() => window.orbiflow.stage.pose.pieces.length === 2 && window.orbiflow.stage.pose.pieces.every((p) => p.ends.filter((e) => e.kind === 'neck').length === 1)), 'the figure is two pieces, each with an open neck');
+  // sliders
+  await setRange(page, 1, 0.2); await waitFrames(page, 2);
+  st = await state(page);
+  ok(Math.abs(st.cuts[0].tw - 0.2) < 1e-9, 'the Twist slider sets the twist');
+  await snap(page, 'twisted');
+  ok((await diff(page, 'after', 'twisted')) > 0.02, 'a twist changes the pattern');
+  ok(await page.evaluate(() => { const L = window.orbiflow.stage.pose.pieces; const a = L[0].F[1], b = L[1].F[1]; const d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; return Math.abs(Math.acos(Math.max(-1, Math.min(1, d))) - 0.4 * Math.PI) < 1e-6; }), 'and turns the far piece of the figure by 0.2 of a turn');
+  await setRange(page, 0, 3.4); await waitFrames(page, 2);
+  ok(Math.abs((await state(page)).cuts[0].len - 3.4) < 1e-9, 'the Length slider sets the length');
+  const addr = (await state(page)).address;
+  // a tap on a carved cone point stands for its cut; nothing is left to cut in 3333
+  a = await discAt(page, 0);
+  await page.mouse.click(a[0], a[1]);
+  st = await state(page);
+  ok(st.sel.join() === 'f0' && !st.canCut, 'with every piece a pair of pants a tap still chooses, and Cut stays off');
+  await page.keyboard.press('Escape');
+  // the address brings it back
+  await ctx.close();
+  ({ ctx, page } = await open({ viewport: { width: 1440, height: 900 } }, addr));
+  st = await state(page);
+  ok(st.cuts.length === 1 && Math.abs(st.cuts[0].len - 3.4) < 1e-4 && Math.abs(st.cuts[0].tw - 0.2) < 1e-4, 'the address brings the shape and the cut back');
+  // join
+  await page.click('.card .join'); await settled(page);
+  st = await state(page);
+  ok(st.cuts.length === 0 && st.pieces.length === 1, 'Join makes one piece of the two');
+  // ---- dragging: the pattern slides, the surface turns
+  {
+    const r2 = await page.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await snap(page, 'p0');
+    await page.mouse.move(r2[0], r2[1]); await page.mouse.down(); await page.mouse.move(r2[0] + 60, r2[1] + 25, { steps: 6 }); await page.mouse.up();
+    await settled(page); await snap(page, 'p1');
+    ok((await diff(page, 'p0', 'p1')) > 0.05 && (await state(page)).sel.length === 0, 'a drag slides the pattern (and chooses nothing)');
+    await page.mouse.move(r2[0], r2[1]); await page.mouse.wheel(40, -30); await page.waitForTimeout(350); await snap(page, 'p2');
+    ok((await diff(page, 'p1', 'p2')) > 0.02, 'two fingers on a trackpad slide it too');
+    await page.click('#reset2'); await settled(page);
+    const v0 = await viewQ(page);
+    const r3 = await page.evaluate(() => { const r = document.getElementById('c3').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.3]; });
+    await page.mouse.move(r3[0], r3[1]); await page.mouse.down(); await page.mouse.move(r3[0] + 80, r3[1] + 30, { steps: 6 }); await page.waitForTimeout(100); await page.mouse.up();
+    const v1 = await viewQ(page), tv = turnBy(v0, v1);
+    ok(tv[1] > 0.5 && Math.abs(tv[0] / tv[1] - 30 / 80) < 0.02 && Math.abs(tv[2]) < 1e-9 && (await state(page)).sel.length === 0, 'a drag turns the surface the way it goes, about the line across it on the screen (and chooses nothing)', `(by ${Math.hypot(...tv).toFixed(3)}; the stroke is 0.684 long)`);
+    await page.click('#reset3');
+    ok(Math.hypot(...turnBy(v0, await viewQ(page))) < 1e-9, 'Reset view turns it back');
+  }
+  await ctx.close();
+}, 14);
