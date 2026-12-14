@@ -1361,5 +1361,21 @@ test('fluid-sphere shaders, zoom composite, and fluid-sphere-gl support projdisc
   // (and a Peirce panning a quarter of a pixel or more does not)
   assert.equal(solver.render(frame('peirce', { picToDom: { view: turn(0.3), peircePan: [0.45, 0] }, before: { view: Vid, peircePan: [0, 0] }, nTaps: 8, open: 2.0 })), true);
   assert.equal(solver.lastBlurStats().passes, 1, 'a panning Peirce: one pass');
+  // The globe's sheet follows the part of the turn the frame is exposed over, not the whole of it: the loop hands the
+  // engine less than the whole step where its shutter is open for less (fluid-loop.js, fluidShutter: `exposed`); the
+  // other charts' sheets stay their own.
+  for (const a of [0.3, 0.6]) {
+    for (const chart of Object.keys(CHARTS)) {
+      numbers.length = 0;
+      assert.equal(solver.render(frame(chart, { picToDom: { view: turn(a), peircePan: [0, 0] }, before: { view: Vid, peircePan: [0, 0] }, nTaps: 8, open: 2.0, exposed: 0.5 })), true, `${chart} turning ${a}, half of it exposed`);
+      const st = solver.lastBlurStats();
+      assert.ok(st && st.passes === 2, `${chart} turning ${a}, half of it exposed: the two-pass tent (${JSON.stringify(st)})`);
+      const rMax = chart === 'globe' ? globeSheetRadius(a * 0.5) : sheet[chart];
+      const rm = numbers.filter((x) => x.name === 'uRmax'), inv = numbers.filter((x) => x.name === 'uInvSpan');
+      assert.ok(rm.length === 1 && Math.abs(rm[0].v - rMax) < 1e-6, `${chart} turning ${a}, half of it exposed: the sheet's radius ${rMax} (${rm.map((x) => x.v)})`);
+      assert.ok(inv.length === 1 && Math.abs(inv[0].v - 0.5 / rMax) < 1e-6, `${chart} turning ${a}, half of it exposed: its span (${inv.map((x) => x.v)})`);
+    }
+  }
+  assert.ok(Math.abs(globeSheetRadius(0.3 * 0.5) - globeSheetRadius(0.3)) > 0.05, 'the part exposed, not the whole turn, sets the globe\'s sheet');
   solver.destroy();
 });
