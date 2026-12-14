@@ -26,8 +26,22 @@
 //        --twice                                 each cell recorded twice, and the two tapes must be one file
 //   node tools/meter-tape.mjs --list             the cells, without recording
 //
-// Exit 0: recorded. 1: a cell failed (its page logged an error, an entry was left open, a worker was late, or its two
-// recordings were not one file). 2: it could not run.
+//   node tools/meter-tape.mjs --replay <dir or tape>   each tape under <dir> (its folders too: a commit's folder of
+//                                                classes) fed to a tree's own meters in Node, made fresh: every
+//                                                answer, every question and callback, every episode as the tape has it,
+//                                                or the first difference (where, what the tape had, what the replay gave)
+//        --src <tree>                            the tree whose meters are replayed (its root or its src/; default: the
+//                                                tree you stand in), or --rev <commit>
+//        --webkit                                the sync monitor made as WebKit's (src/rhythm.js): its answers are not
+//                                                the browser's then, and the replay goes on by a fixed rule and keeps a
+//                                                log of every answer; with --against <tree or commit> the same tapes are
+//                                                replayed so through that tree too, and the two logs must be one
+//   node tools/meter-tape.mjs --compare <A> <B>  two recordings (dirs or tapes) set beside each other, entry for entry:
+//                                                the first place where they part. A and B: BASE's and the lane's, or two
+//                                                recordings of one build
+//
+// Exit 0: recorded, the same, or replayed with no difference. 1: a cell failed, a tape differs, a replay found a
+// difference. 2: it could not run.
 //
 // The plants (tools/lib/meter-tape.mjs, PLANTS and tapePage): on the stepped clock every frame is on time, and a tape
 // of it would hold no skip; so in each cell, from the motion's first frame on, the 3rd frame the page draws is followed
@@ -71,7 +85,7 @@ const CELL_MS = 300000;
 const ARGS = ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars', '--disable-accelerated-2d-canvas'];
 const HINTS = ['model', 'platform', 'platformVersion', 'fullVersionList'];
 
-const opt = { mode: '', dir: '', rev: '', klass: 'desktop', set: 'sample', cells: [], jobs: 2, plants: true, twice: false };
+const opt = { mode: '', dir: '', rev: '', klass: 'desktop', set: 'sample', cells: [], jobs: 2, plants: true, twice: false, src: '', webkit: false, against: '', a: '', b: '' };
 const usage = () => { const l = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n'); return l.slice(1, l.findIndex((s, i) => i && !s.startsWith('//'))).map((s) => s.replace(/^\/\/ ?/, '')).join('\n'); };
 const stop = (code, words) => { if (words) (code ? console.error : console.log)(words); process.exit(code); };
 {
@@ -80,6 +94,11 @@ const stop = (code, words) => { if (words) (code ? console.error : console.log)(
     const a = argv[i], next = () => { if (argv[i + 1] === undefined) stop(2, `${a} needs a value (node tools/meter-tape.mjs --help)`); return argv[++i]; };
     if (a === '--record') { mode('record'); opt.dir = path.resolve(next()); }
     else if (a === '--list') mode('list');
+    else if (a === '--replay') { mode('replay'); opt.dir = path.resolve(next()); }
+    else if (a === '--compare') { mode('compare'); opt.a = path.resolve(next()); opt.b = path.resolve(next()); }
+    else if (a === '--src') opt.src = path.resolve(next());
+    else if (a === '--webkit') opt.webkit = true;
+    else if (a === '--against') opt.against = next();
     else if (a === '--rev') opt.rev = next();
     else if (a === '--class') opt.klass = next();
     else if (a === '--sample' || a === '--full') opt.set = a.slice(2);
@@ -300,7 +319,83 @@ async function list() {
   } finally { await lab.close(); fs.rmSync(copy.dir, { recursive: true, force: true }); }
 }
 
-const run = { record, list }[opt.mode];
+/**
+ * The tapes under a folder and its folders (a commit's folder of classes, or one class's), or the one tape named:
+ * [[its name from the folder, its file]]. A folder with no tape is an error: replaying nothing proves nothing.
+ */
+function tapesOf(where) {
+  if (!fs.existsSync(where)) stop(2, `no such tape or folder: ${where}`);
+  if (fs.statSync(where).isFile()) return [[path.basename(where), where]];
+  const out = fs.readdirSync(where, { recursive: true }).map(String).filter((f) => f.endsWith('.tape.gz') && !f.endsWith('.again.tape.gz')).sort().map((f) => [f, path.join(where, f)]);
+  if (!out.length) stop(2, `no tape under ${where}`);
+  return out;
+}
+
+/** A tree's src/ to replay into: --src (a root or its src/), --rev, or the tree you stand in. { src, name, done() }. */
+function treeFor(spec) {
+  if (spec && fs.existsSync(spec)) {
+    const src = fs.existsSync(path.join(spec, 'src', 'vsync.js')) ? path.join(spec, 'src') : spec;
+    if (!fs.existsSync(path.join(src, 'vsync.js'))) stop(2, `${spec}: no src/vsync.js there`);
+    return { src, name: path.relative(process.cwd(), spec) || spec, done() {} };
+  }
+  if (spec) {
+    const dir = TAPE.tmpDir('tree');
+    try { const id = TAPE.archiveTree(spec, dir); return { src: path.join(dir, 'src'), name: id.slice(0, 7), done: () => fs.rmSync(dir, { recursive: true, force: true }) }; } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); stop(2, e.message); }
+  }
+  return { src: path.join(root, 'src'), name: `the tree you stand in (${TAPE.headOf(root)})`, done() {} };
+}
+
+const whereText = (f) => `${f.at && f.at.length ? `at ${f.at.join('.')}` : 'before the first entry'}${Number.isFinite(f.t) ? ` (t ${f.t.toFixed(1)} ms)` : ''}: ${f.path && f.path.length ? f.path.join(' > ') : f.entry}: ${f.what}\n       the tape: ${f.was}\n       replay:   ${f.is}`;
+
+async function replayAll() {
+  const files = tapesOf(opt.dir), tree = treeFor(opt.src || opt.rev), other = opt.against ? treeFor(opt.against) : null;
+  if (other && !opt.webkit) stop(2, '--against is for --webkit: a strict replay is held to the tape itself');
+  try {
+    console.log(`meter-tape: ${files.length} tape${files.length === 1 ? '' : 's'} replayed through ${tree.name}${opt.webkit ? ', as WebKit' : ''}${other ? `, and through ${other.name} beside it` : ''}`);
+    let bad = 0, n = 0;
+    for (const [name, f] of files) {
+      const tape = TAPE.readTape(f), t0 = Date.now(), cell = name.replace(/\.tape\.gz$/, '');
+      if (tape.foot.mathEngine && !tape.foot.mathEngine.includes(`V8 ${process.versions.v8}`)) console.log(`note: ${name}'s math was kept against ${tape.foot.mathEngine}; this is V8 ${process.versions.v8}: a last bit of a transcendental function may be the engines'`);
+      const r = await TAPE.replay(tape, tree.src, { webkit: opt.webkit });
+      const ms = Date.now() - t0;
+      n++;
+      if (!opt.webkit) {
+        if (r.first) { bad++; console.log(`DIFF ${cell}  ${whereText(r.first)}`); }
+        else console.log(`same ${cell}  ${r.top} entries at the top, ${r.compared} answers and arguments compared, ${ms} ms; at the end ${r.end.frames} frames, ${r.end.skips} skips, ${r.end.pops} pops, ${r.end.ghostFrames} ghost frames, ${r.end.grade}`);
+        continue;
+      }
+      if (r.first) { bad++; console.log(`FAIL ${cell}  as WebKit: ${whereText(r.first)}`); continue; }
+      const apart = r.log.filter((l) => l.startsWith('!')).length, math = r.log.filter((l) => l.startsWith('~')).length;
+      const said = `${r.log.length} lines in its log, ${r.otherAnswers} answers not the browser's, ${apart} where the inside did not do what the tape has, ${math} of Node's math; at the end ${r.end.skips} skips, ${r.end.pops} pops`;
+      if (!other) { console.log(`ok   ${cell}  as WebKit: ${said}`); continue; }
+      const r2 = await TAPE.replay(tape, other.src, { webkit: true });
+      const d = r2.first ? { at: '-', was: 'the replay ran', is: r2.first.what } : TAPE.compareLogs(r2.log, r.log);
+      if (d) { bad++; console.log(`DIFF ${cell}  as WebKit, at line ${d.at} of the logs:\n       ${other.name}: ${d.was}\n       ${tree.name}: ${d.is}`); }
+      else console.log(`same ${cell}  as WebKit, through both trees: ${said}`);
+    }
+    console.log(bad ? `${bad} of ${n} tapes DIFFER${opt.webkit ? ' (as WebKit)' : ''}` : opt.webkit && !other ? `${n} of ${n} replayed as WebKit (with no tree beside them: --against)` : `${n} of ${n} the same${opt.webkit ? ' (as WebKit, through both trees)' : ''}`);
+    return bad ? 1 : 0;
+  } finally { tree.done(); if (other) other.done(); }
+}
+
+async function compare() {
+  const A = new Map(tapesOf(opt.a)), B = new Map(tapesOf(opt.b));
+  let bad = 0;
+  for (const name of [...new Set([...A.keys(), ...B.keys()])].sort()) {
+    const cell = name.replace(/\.tape\.gz$/, '');
+    if (!A.has(name) || !B.has(name)) { bad++; console.log(`DIFF ${cell}  in ${A.has(name) ? 'A' : 'B'} only`); continue; }
+    const same = Buffer.compare(fs.readFileSync(A.get(name)), fs.readFileSync(B.get(name))) === 0;
+    if (same) { console.log(`same ${cell}  byte for byte`); continue; }
+    const d = TAPE.compareTapes(TAPE.readTape(A.get(name)), TAPE.readTape(B.get(name)));
+    if (!d) { console.log(`same ${cell}  entry for entry (the heads differ only in what says where they were made)`); continue; }
+    bad++;
+    console.log(`DIFF ${cell}  ${Array.isArray(d.at) ? `at ${d.at.join('.')}` : `in the ${d.at}`}${d.entry ? `: ${d.entry}` : ''}: ${d.what}\n       A: ${d.was}\n       B: ${d.is}`);
+  }
+  console.log(bad ? `${bad} cells DIFFER` : 'The same.');
+  return bad ? 1 : 0;
+}
+
+const run = { record, list, replay: replayAll, compare }[opt.mode];
 const code = await run().catch((e) => { console.error(String((e && e.stack) || e)); return 2; });
 process.exitCode = code;
 process.stdout.write('', () => process.exit(code));

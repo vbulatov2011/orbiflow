@@ -1,10 +1,15 @@
-// meter-tape.test.js — the meters' tape (tools/meter-tape.mjs, tools/lib/meter-tape.mjs) held to what it is for, as far as
-// its recorder goes: a tape that holds the meters' doors, the logger's questions, timers and episodes, and that is one
-// file, byte for byte, however often it is recorded. (The replay, and its proofs, come with --replay.)
+// meter-tape.test.js — the meters' tape (tools/meter-tape.mjs, tools/lib/meter-tape.mjs) held to what it is for: a tape
+// that a replay gives back without a difference, where the meters are as they were; that names, at its first call, the
+// place where meters that were spoiled part from it; that sees, replayed as WebKit through two trees, a spoiling of
+// WebKit's own rule that the browser's replay cannot see; and that is one file, byte for byte, however often it is
+// recorded.
 //
 // Its host here is the page's own (src/page-fidelity.js, createPageFidelity) on stand-ins, driven by a script in Node
 // (recordScripted): what a browser adds (golden frames' cells, the GL pipe, the hand's events) is the tool's to record,
-// and its own runs say so (the lane's report).
+// and its own runs say so (the lane's report). Three spoilings, one in each kind of meter: a share of a frame's time in
+// src/vsync.js, a grade of the ghosting in src/fidelity.js, a rounding of the episode's numbers in src/skip-log-format.js.
+// Each is set beside a recording of the spoiled tree itself: the replay must name the same first call as the two
+// recordings part at.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -95,8 +100,51 @@ test('a scripted host\'s tape holds the four doors\' calls, the logger\'s questi
   assert.equal(tape.foot.open, 0); assert.equal(tape.foot.orphans, 0);
 });
 
+test('a scripted host replays with no difference: every answer, question, callback, timer and episode', async (t) => {
+  const { tape } = await clean(t);
+  const r = await T.replay(tape, SRC);
+  assert.equal(r.first, null, `the first difference: ${JSON.stringify(r.first)}`);
+  assert.equal(r.done, r.top);
+  assert.ok(r.compared > 4000, `${r.compared} answers and arguments compared`);
+  assert.ok(r.end.skips > 0 && r.end.pops > 0 && r.end.ghostFrames > 0, `the replayed meters counted skips, pops and ghosts: ${JSON.stringify(r.end)}`);
+});
+
 test('two recordings of one build are one tape, byte for byte', async (t) => {
   const one = await clean(t), two = await recorded(t);
   assert.ok(fs.readFileSync(one.file).equals(fs.readFileSync(two.file)), 'the two files are one');
+  assert.equal(T.compareTapes(one.tape, two.tape), null, 'and entry for entry');
 });
 
+test('a spoiling of the WebKit rule is not seen by the browser\'s replay, and is by a replay as WebKit through both trees', async (t) => {
+  const { tape } = await clean(t);
+  const spoil = { file: 'rhythm.js', was: 'const FOLLOW = 0.02;', is: 'const FOLLOW = 0.03;' };
+  const src = path.join(copyOf(t, spoil), 'src');
+  const strict = await T.replay(tape, src);
+  assert.equal(strict.first, null, 'the stepped clock gives every beat on its refresh, as Chrome does: FOLLOW is not reached by its rule');
+  const a = await T.replay(tape, SRC, { webkit: true }), again = await T.replay(tape, SRC, { webkit: true }), b = await T.replay(tape, src, { webkit: true });
+  assert.ok(a.first === null && b.first === null && a.otherAnswers > 0, `as WebKit, answers that are not the browser's: ${a.otherAnswers}`);
+  assert.equal(T.compareLogs(a.log, again.log), null, 'one tree twice as WebKit: one log');
+  const d = T.compareLogs(a.log, b.log);
+  assert.ok(d, 'the tree and the spoiled rule as WebKit: two logs');
+  assert.match(d.was, /^≠ sync\./, `the first line that parts is an answer of the sync monitor: ${d.was}`);
+});
+
+const SPOILINGS = [
+  { name: 'a late handover\'s share of a frame (src/vsync.js, LATE_SHARE 0.32 into 0.6)', file: 'vsync.js', was: 'const LATE_SHARE = 0.32;', is: 'const LATE_SHARE = 0.6;' },
+  { name: 'the ghosting\'s mild grade (src/fidelity.js, 0.15 into 0.25)', file: 'fidelity.js', was: "score >= 0.15 ? 'mild' : 'none'", is: "score >= 0.25 ? 'mild' : 'none'" },
+  { name: 'the episode\'s rounding to a tenth (src/skip-log-format.js, round1 to hundredths)', file: 'skip-log-format.js', was: 'export const round1 = (v) => (Number.isFinite(v) ? +v.toFixed(1) : 0);', is: 'export const round1 = (v) => (Number.isFinite(v) ? +v.toFixed(2) : 0);' },
+];
+
+for (const spoil of SPOILINGS) {
+  test(`a spoiled replay is named at its first call: ${spoil.name}`, async (t) => {
+    const { tape } = await clean(t);
+    const r = await T.replay(tape, path.join(copyOf(t, spoil), 'src'));
+    assert.ok(r.first, 'the replay through the spoiled meters finds a difference');
+    // (where the spoiled tree itself, recorded, first parts from the tape: the call the replay must name)
+    const spoiled = await recorded(t, spoil);
+    const d = T.compareTapes(tape, spoiled.tape, { heads: false });
+    assert.ok(d && Array.isArray(d.at), `the spoiled tree's own recording parts from the tape: ${JSON.stringify(d)}`);
+    assert.equal(r.first.at[0], d.at[0], `the replay names the entry of the top at which the recordings part (${d.entry}: ${d.what}); it named ${r.first.entry}: ${r.first.what}`);
+    assert.equal(r.first.path[0], T.describe(tape.top[d.at[0]], tape.foot));
+  });
+}

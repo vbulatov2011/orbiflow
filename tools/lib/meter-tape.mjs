@@ -1,5 +1,5 @@
-// meter-tape.mjs — the meters' tape, apart from the browser: a recorded copy of a tree, and the tape's files.
-// tools/meter-tape.mjs is its command; its head says what the tape is for.
+// meter-tape.mjs — the meters' tape, apart from the browser: a recorded copy of a tree, the tape's files, and the replay
+// in Node. tools/meter-tape.mjs is its command; its head says what the tape is for.
 //
 // A copy (installShims): the tree is taken whole into a folder of its own (`git archive`, or the files of a working
 // tree), and there each meter's file X.js becomes X.real.js beside a shim X.js that re-exports it and wraps its factory
@@ -14,14 +14,22 @@
 // (meter-tape-shims/meter-tape-rec.js says what an entry is), and last the foot (the names of the references and of the
 // inside's functions). Nothing in it depends on when or where it was recorded but the browser and the machine's own
 // answers, so two recordings of one build are one file, byte for byte.
-
+//
+// The replay (replay): the tree's own meters in Node, made fresh, fed the tape. Each entry of the top is made again at its
+// time: a door made or called, a timer of the logger's run, a listener given its event, a promise settled. What the
+// inside then does of the outside (a question, a read of an event, a call of the GL pipe) must be the next entry the
+// tape has inside that one, with the same arguments, and is answered with what the tape says the page answered; what
+// the outside did meanwhile (the page asked the meters inside its answer) is made again. Every answer of the inside is
+// set beside the tape's. The first difference is the replay's verdict: where (the entry's place and its names), what
+// the tape had and what the replay gave.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import module from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { back } from './meter-tape-shims/meter-tape-kept.js';
+import { keep, back, text, argKey } from './meter-tape-shims/meter-tape-kept.js';
 import { findEsbuildBin } from './esbuild.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -222,6 +230,439 @@ export function mathDiffs(math = {}) {
     if (keep2.length) { out[name] = keep2; kept += keep2.length; }
   }
   return { math: out, asked, kept, engine: `node ${process.versions.node}, V8 ${process.versions.v8}` };
+}
+
+// ------------------------------------------------------------------------------------------------ naming entries
+
+const short = (s, n = 160) => (s === undefined ? 'nothing' : s.length > n ? `${s.slice(0, n)}…` : s);
+/** An entry in words, with the tape's names. */
+export function describe(e, foot = {}) {
+  if (!e) return 'nothing';
+  const names = foot.names || {}, fnNames = foot.fnNames || {};
+  const ref = (i) => (names[i] ? names[i].as : `#${i}`);
+  switch (e.k) {
+    case 'in': return e.w ? `${e.w}${e.g ? '' : '(…)'}` : e.f !== undefined ? `the inside's function ${e.f} (${fnNames[e.f] || '?'}) called` : `the page's promise ${e.p} (${ref(e.p)}) settled`;
+    case 'out': return `${ref(e.i)}(…) asked`;
+    case 'get': return `${ref(e.i)}.${e.p} read`;
+    case 'set': return `${ref(e.i)}.${e.p} written`;
+    case 'has': return `"${e.p}" in ${ref(e.i)}`;
+    case 'keys': return `the keys of ${ref(e.i)}`;
+    case 'del': return `${ref(e.i)}.${e.p} deleted`;
+    case 'new': return `new ${ref(e.i)}(…)`;
+    default: return `an entry ${e.k}`;
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ the replay's modules
+
+const HOOKS = {
+  on: false, trees: new Map(), env: pathToFileURL(path.join(SHIMS, 'replay-env.js')).href, gl: pathToFileURL(path.join(SHIMS, 'replay-gl.js')).href,
+  math: pathToFileURL(path.join(SHIMS, 'replay-math.js')).href,
+};
+const bare = (url) => url.split('?')[0].split('#')[0];
+const treeOf = (url) => { const u = bare(url); for (const [base, t] of HOOKS.trees) if (u.startsWith(base)) return t; return null; };
+
+/** The module hooks of the replay: a tree's fidelity.js gets the replay's GL pipe, its logger files the replay's globals. */
+function hook() {
+  if (HOOKS.on) return;
+  HOOKS.on = true;
+  module.registerHooks({
+    resolve(spec, ctx, next) {
+      const parent = ctx.parentURL || '', tree = parent && treeOf(parent);
+      if (!tree || !(spec.startsWith('./') || spec.startsWith('../'))) return next(spec, ctx);
+      const q = parent.includes('?') ? parent.slice(parent.indexOf('?')) : '';
+      if (spec === './fidelity-gl.js' && bare(parent).endsWith('/fidelity.js')) return { url: HOOKS.gl, shortCircuit: true };
+      const r = next(spec, ctx);
+      return treeOf(r.url) === tree ? { ...r, url: bare(r.url) + q } : r;
+    },
+    load(url, ctx, next) {
+      const r = next(url, ctx), tree = treeOf(url);
+      if (!tree) return r;
+      const rel = bare(url).slice(tree.base.length);
+      if (!tree.inside.has(rel)) return r;
+      return { ...r, source: (ENV_FILES.includes(rel) ? envLine(HOOKS.env) : '') + mathLine(HOOKS.math) + String(r.source) };
+    },
+  });
+}
+
+let loads = 0;
+const ROOTS = DOORS.filter((d) => !d.outside).map((d) => d.file);
+/**
+ * The meters of a tree as modules made anew for this replay: { factories: { sync, fid, lat, log, meters? }, configureEnv }.
+ * Every module, every time: the meters' own files keep caches of their own (src/chart.js and src/motifs.js keep some),
+ * and modules kept from one tape's replay to the next gave answers the page had not (Sun 13 Dec 2026: 65 of the 195
+ * tapes of record, at fid.sampleGhosting; made anew, none).
+ */
+export async function loadMeters(srcDir) {
+  hook();
+  const base = pathToFileURL(path.resolve(srcDir) + path.sep).href;
+  if (!HOOKS.trees.has(base)) HOOKS.trees.set(base, { base, inside: new Set(insideFiles(srcDir, ROOTS, ['fidelity-gl.js'])) });
+  const q = `?meter-tape=${++loads}`;
+  const imp = (f) => import(base + f + q);
+  const [V, F, L, K] = await Promise.all([imp('vsync.js'), imp('fidelity.js'), imp('latency.js'), imp('skip-log.js')]);
+  const M = fs.existsSync(path.join(srcDir, 'meters.js')) ? await imp('meters.js') : null;
+  const env = await import(HOOKS.env);
+  return {
+    factories: { sync: V.createSyncMonitor, fid: F.createFidelityTracker, lat: L.createLatencyMeter, log: K.createSkipLogger, ...(M ? { meters: M.createMeters } : {}) },
+    configureEnv: env.configure,
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ the replay
+
+/** What ends a strict replay at its first difference (thrown through the inside, which may catch it: see `first`). */
+const stop = () => Object.assign(new Error('meter-tape: the first difference ends a strict replay'), { meterTapeStop: true });
+const isStop = (err) => !!(err && err.meterTapeStop);
+const keyOf = (p) => (typeof p === 'symbol' ? `@@${p.description}` : String(p));
+
+/**
+ * One tape fed to one tree's meters.
+ *   strict (the default)  every crossing as the tape has it, every answer the tape's: the first difference ends it
+ *   webkit                the sync monitor is made as WebKit's (`late`), whatever browser the tape was recorded in. Its
+ *                         answers are then not the tape's, and what the inside asks of the page may not be either: the
+ *                         replay goes on by a fixed rule (an entry the inside does not ask for is passed over; one it
+ *                         asks for that the tape has not got is answered `undefined`) and keeps every answer of the
+ *                         inside and every difference in `log`, to be set beside another tree's replay of the same tape
+ */
+export class Replay {
+  constructor(tape, meters, { webkit = false } = {}) {
+    this.tape = tape; this.head = tape.head; this.foot = tape.foot; this.top = tape.top;
+    this.meters = meters; this.webkit = webkit; this.lenient = webkit;
+    this.names = tape.foot.names || {}; this.fnNames = tape.foot.fnNames || {};
+    this.refs = new Map(); this.refId = new WeakMap(); this.promises = new Map();
+    this.fns = new Map(); this.fnId = new WeakMap(); this.nextFn = 1;
+    this.doors = new Map(); this.doorName = new WeakMap();
+    this.frames = []; this.topAt = 0; this.T = 0; this.driving = false;
+    this.first = null; this.compared = 0;
+    this.log = this.lenient ? [] : null;
+    const S = this;
+    this.look = {
+      door: (v) => S.doorName.get(v),
+      ref: (v) => S.refId.get(v),
+      fn: (v) => { let id = S.fnId.get(v); if (id === undefined) { id = S.nextFn++; S.fnId.set(v, id); S.fns.set(id, v); } return id; },
+    };
+    this.make = { ref: (i) => S.ref(i), fn: (i) => S.fns.get(i) ?? S.missingFn(i), door: (n) => (S.doors.get(n) || {}).wrapper };
+  }
+
+  kept(v) { return keep(v, this.look); }
+
+  /** Where the replay is: the place of the entry open now, or of the one just made again. */
+  place() { return this.frames.length ? this.frames[this.frames.length - 1].at : this.at || []; }
+
+  /** A difference: the first ends a strict replay; a lenient one writes each in its log and goes on. */
+  differ(e, what, was, is) {
+    const where = [...this.frames.map((f) => f.e), ...(e && !this.frames.some((f) => f.e === e) ? [e] : [])];
+    const d = {
+      at: this.place(), t: this.T, entry: describe(e, this.foot), path: where.map((x) => describe(x, this.foot)),
+      what, was: short(typeof was === 'string' ? was : text(was)), is: short(typeof is === 'string' ? is : text(is)),
+    };
+    if (this.lenient) { this.log.push(`! ${d.at.join('.')} ${d.entry}: ${what}: ${d.was} | ${d.is}`); return; }
+    if (!this.first) this.first = d;
+    throw stop();
+  }
+
+  same(e, what, was, is) {
+    this.compared++;
+    const a = text(was), b = text(is);
+    if (a !== b) this.differ(e, what, a, b);
+  }
+
+  missingFn(i) { this.differ(null, `the inside's function ${i} (${this.fnNames[i] || '?'}) was never handed out in the replay`, `function ${i}`, 'none'); return () => undefined; }
+
+  /** The next entry the tape has where the replay is, which must be this one (lenient: the next such, or null). */
+  expect(k, want) {
+    if (this.first) throw stop();
+    const f = this.frames[this.frames.length - 1], list = f ? (f.e.c || []) : this.top, at = f ? f.i : this.topAt;
+    const fits = (e) => e && e.k === k && Object.entries(want).every(([key, v]) => e[key] === v);
+    let j = at;
+    if (!fits(list[j])) {
+      if (!this.lenient) this.differ(f ? f.e : null, 'the inside did something else', list[j] ? describe(list[j], this.foot) : 'nothing more', describe({ k, ...want }, this.foot));
+      while (j < list.length && !fits(list[j])) j++;
+      if (j >= list.length) { this.differ(f ? f.e : null, 'the inside did what the tape has not got', 'nothing', describe({ k, ...want }, this.foot)); return null; }
+      for (let s = at; s < j; s++) this.differ(f ? f.e : null, 'the tape has what the inside did not do', describe(list[s], this.foot), 'passed over');
+    }
+    if (f) f.i = j + 1; else this.topAt = j + 1;
+    return list[j];
+  }
+
+  /** What the page answered, as a value again; or what it threw, thrown. (No entry: lenient, and nothing to give.) */
+  answer(e) {
+    if (!e) return undefined;
+    if (e.x) throw Object.assign(new Error(e.x.m), { name: e.x.n });
+    return back(e.r, this.make);
+  }
+
+  /** The entries the outside made inside one of its own (it called the inside while it answered), made again. */
+  runKids(e) {
+    if (!e || !e.c) return;
+    const f = { e, i: 0, at: [...this.place(), 'c'] };
+    this.frames.push(f);
+    try {
+      while (f.i < e.c.length) {
+        const kid = e.c[f.i];
+        f.i++;
+        if (kid.k !== 'in') { this.differ(e, 'the outside made an entry that is not a call of the inside', describe(kid, this.foot), 'a call of the inside'); continue; }
+        this.drive(kid, [...f.at, f.i - 1]);
+      }
+    } finally { this.frames.pop(); }
+  }
+
+  /** A reference of the tape's, as the inside is handed it: a proxy that answers from the tape. */
+  ref(i) {
+    if (this.refs.has(i)) return this.refs.get(i);
+    const kind = (this.names[i] || {}).k || 'o', S = this;
+    if (kind === 'p') {
+      let ok, no;
+      const p = new Promise((y, n) => { ok = y; no = n; });
+      this.promises.set(i, { ok, no });
+      this.refs.set(i, p); this.refId.set(p, i);
+      return p;
+    }
+    const target = kind === 'f' ? function () {} : {};
+    const proxy = new Proxy(target, {
+      get(t, p) { return S.answer(S.expect('get', { i, p: keyOf(p) })); },
+      set(t, p, x) { const e = S.expect('set', { i, p: keyOf(p) }); if (e) S.same(e, `what was written to ${keyOf(p)}`, e.a, S.kept(x)); return true; },
+      has(t, p) { const e = S.expect('has', { i, p: keyOf(p) }); return e ? e.r : false; },
+      ownKeys(t) {
+        const e = S.expect('keys', { i }), keys = e ? e.r.slice() : [];
+        for (const k of Reflect.ownKeys(t)) { const d = Reflect.getOwnPropertyDescriptor(t, k); if (d && !d.configurable && !keys.includes(k)) keys.push(k); }
+        return keys;
+      },
+      deleteProperty(t, p) { const e = S.expect('del', { i, p: keyOf(p) }); return e ? e.r : true; },
+      apply(t, self, args) {
+        const e = S.expect('out', { i });
+        if (!e) return undefined;
+        S.same(e, `what ${describe(e, S.foot)} was asked on`, e.o === undefined ? { $: 'u' } : e.o, self !== undefined && self !== globalThis ? S.kept(self) : { $: 'u' });
+        S.same(e, `the arguments of ${describe(e, S.foot)}`, e.a, args.map((x) => S.kept(x)));
+        S.runKids(e);
+        return S.answer(e);
+      },
+      construct(t, args) {
+        const e = S.expect('new', { i });
+        if (!e) return {};
+        S.same(e, `the arguments of ${describe(e, S.foot)}`, e.a, args.map((x) => S.kept(x)));
+        S.runKids(e);
+        return S.answer(e);
+      },
+    });
+    this.refs.set(i, proxy); this.refId.set(proxy, i);
+    return proxy;
+  }
+
+  /**
+   * The browser's answer to the inside's Math.<name>(...a) (replay-math.js): the tape keeps it where it is not this
+   * engine's own (mathDiffs); elsewhere this engine's is the browser's.
+   */
+  math(name, a, f) {
+    if (!this.mathTables) this.mathTables = {};
+    let t = this.mathTables[name];
+    if (!t) t = this.mathTables[name] = new Map(((this.foot.math || {})[name] || []).map(([k, v, whole]) => [k, whole ? { v: back(v, this.make) } : { d: v }]));
+    if (!t.size) return f(...a);
+    const got = t.get(argKey(a));
+    return !got ? f(...a) : 'v' in got ? got.v : movedBy(f(...a), got.d);
+  }
+
+  /** A global of the logger's as the recording had it (replay-env.js). */
+  global(k) {
+    const shape = (this.head.env || {})[k];
+    if (shape === undefined || shape === 'undefined') return undefined;
+    if (shape === 'null') return null;
+    return this.ref(k);
+  }
+
+  /** A door made: the inside's own object, and the replay's wrapper of it, through which the inside's own calls of it are checked. */
+  register(name, real) {
+    const S = this, w = {};
+    for (const key of Object.keys(real)) {
+      const desc = Object.getOwnPropertyDescriptor(real, key);
+      const via = (f) => function (...args) {
+        if (S.driving) { S.driving = false; return f.apply(real, args); }
+        // (a call the inside made of a door: meters.js asking a meter. The tape has it inside the call it was made in)
+        const e = S.expect('in', { w: `${name}.${key}` });
+        if (!e) return f.apply(real, args);
+        S.same(e, `the arguments of ${e.w}`, e.a || [], args.map((x) => S.kept(x)));
+        const fr = { e, i: 0, at: [...S.place(), 'in'] };
+        S.frames.push(fr);
+        let r;
+        try { r = f.apply(real, args); } finally { S.frames.pop(); }
+        if (e.c && fr.i < e.c.length) S.differ(e, 'the tape has more inside this call', describe(e.c[fr.i], S.foot), 'nothing');
+        S.answered(e, r);
+        return r;
+      };
+      if ('value' in desc) {
+        if (typeof desc.value === 'function') w[key] = via(desc.value);
+        else Object.defineProperty(w, key, { enumerable: true, configurable: true, get: via(() => real[key]) });
+      } else Object.defineProperty(w, key, { enumerable: desc.enumerable, configurable: true, get: desc.get ? via(desc.get) : undefined, set: desc.set ? (v) => { real[key] = v; } : undefined });
+    }
+    this.doors.set(name, { real, wrapper: w });
+    this.doorName.set(w, name); this.doorName.set(real, name);
+    return w;
+  }
+
+  /** An answer of the inside: set beside the tape's (strict), or written in the log (lenient). */
+  answered(e, r) {
+    const got = this.kept(r);
+    if (this.lenient) {
+      const t = text(got), other = t !== text(e.r);
+      if (other) this.otherAnswers = (this.otherAnswers || 0) + 1;
+      this.log.push(`${other ? '≠ ' : ''}${describe(e, this.foot)} → ${t}`);
+      return;
+    }
+    this.same(e, `the answer of ${describe(e, this.foot)}`, e.r, got);
+  }
+
+  /** What an entry `in` calls: a door's maker or method, the inside's function, a promise's settling. */
+  targetOf(e) {
+    if (e.w && e.w.endsWith('()')) {
+      const name = e.w.slice(0, -2), base = name.replace(/\d+$/, ''), make = this.meters.factories[base];
+      if (!make) { this.differ(e, `this tree has no maker of the door ${base}`, e.w, 'none'); return () => undefined; }
+      return (...args) => {
+        if (base === 'sync' && this.webkit && args[0] && typeof args[0] === 'object') args[0] = { ...args[0], late: true };
+        return this.register(name, make(...args));
+      };
+    }
+    if (e.w) {
+      const dot = e.w.indexOf('.'), name = e.w.slice(0, dot), key = e.w.slice(dot + 1), d = this.doors.get(name);
+      if (!d) { this.differ(e, `the door ${name} was never made in the replay`, e.w, 'none'); return () => undefined; }
+      if (e.g) return () => { this.driving = true; try { return d.wrapper[key]; } finally { this.driving = false; } };
+      const m = d.wrapper[key];
+      if (typeof m !== 'function') { this.differ(e, `the door ${name} has no method ${key} in this tree`, e.w, 'none'); return () => undefined; }
+      return (...args) => { this.driving = true; try { return m(...args); } finally { this.driving = false; } };
+    }
+    if (e.f !== undefined) return this.fns.get(e.f) ?? this.missingFn(e.f);
+    if (e.p !== undefined) {
+      this.ref(e.p);
+      const pr = this.promises.get(e.p);
+      return (v) => (e.x ? pr.no(Object.assign(new Error(e.x.m), { name: e.x.n })) : pr.ok(v));
+    }
+    this.differ(e, 'an entry of the tape that calls nothing', JSON.stringify(e).slice(0, 80), '');
+    return () => undefined;
+  }
+
+  /** An entry `in` made again: the call, what the inside does of the outside inside it, its answer. */
+  drive(e, at) {
+    const T0 = this.T;
+    if (e.t !== undefined) this.T = e.t;
+    try {
+      const target = this.targetOf(e);
+      const args = (e.a || []).map((x) => back(x, this.make));
+      const f = { e, i: 0, at };
+      this.frames.push(f);
+      let r, threw = null;
+      try { r = e.p !== undefined ? target(e.x ? undefined : args[0]) : target(...args); } catch (err) { if (isStop(err)) throw err; threw = err; } finally { this.frames.pop(); this.at = at; }
+      if (e.c && f.i < e.c.length) this.differ(e, 'the tape has more inside this call: the inside did not do it', describe(e.c[f.i], this.foot), 'nothing');
+      if (e.p !== undefined) return;
+      if (e.x || threw) {
+        const was = e.x ? `threw ${e.x.n}: ${e.x.m}` : 'answered', is = threw ? `threw ${threw.name}: ${threw.message}` : 'answered';
+        if (was !== is) this.differ(e, `what ${describe(e, this.foot)} did`, was, is);
+        else if (this.lenient) this.log.push(`${describe(e, this.foot)} ${is}`);
+        return;
+      }
+      this.answered(e, r);
+    } finally { this.T = T0; if (e.t !== undefined && !this.frames.length) this.T = e.t; }
+  }
+
+  /** The whole tape: each entry of the top made again at its time, with the page's clock its. */
+  async run() {
+    const saved = { now: performance.now, dnow: Date.now };
+    const day = this.head.day || 0;
+    globalThis.__meterTapeReplay = this;
+    this.meters.configureEnv(this);
+    performance.now = () => this.T;
+    Date.now = () => day + this.T;
+    try {
+      while (this.topAt < this.top.length && !this.first) {
+        const e = this.top[this.topAt];
+        this.topAt++;
+        if (e.k !== 'in') {
+          try { this.differ(e, 'the tape has, between the page\'s calls, an entry the inside did not make', describe(e, this.foot), 'nothing'); } catch (err) { if (isStop(err)) break; throw err; }
+          continue;
+        }
+        try { this.drive(e, [this.topAt - 1]); } catch (err) {
+          if (!isStop(err)) { this.lenient = false; try { this.differ(e, 'the replay failed', '', String((err && err.stack) || err).split('\n').slice(0, 3).join(' | ')); } catch { /* the first, kept */ } }
+          break;
+        }
+        // (a promise of the page's settled: what the inside chained to it runs now, as it ran after it in the page)
+        if (e.p !== undefined) await new Promise((r) => setImmediate(r));
+      }
+    } finally {
+      performance.now = saved.now; Date.now = saved.dnow;
+      if (globalThis.__meterTapeReplay === this) delete globalThis.__meterTapeReplay;
+    }
+    return { first: this.first, compared: this.compared, top: this.top.length, done: this.topAt, log: this.log, otherAnswers: this.otherAnswers || 0 };
+  }
+
+  /** The doors' own state at the end: the inside's objects asked outside the tape (what they ask of the page then is
+   *  answered with nothing, and not counted as a difference). */
+  end() {
+    const d = (n) => (this.doors.get(n) || {}).real;
+    const sync = d('sync'), fid = d('fid');
+    const was = { lenient: this.lenient, log: this.log, first: this.first, frames: this.frames, topAt: this.topAt };
+    this.lenient = true; this.log = []; this.first = null; this.frames = []; this.topAt = this.top.length;
+    const ask = (f) => { try { return f(); } catch { return null; } };
+    try {
+      return {
+        frames: ask(() => sync.frames()), skips: ask(() => sync.skips()), pops: ask(() => fid.pops()), grade: ask(() => fid.grade()),
+        ghostFrames: ask(() => fid.get().ghost.ghostFrames),
+      };
+    } finally { Object.assign(this, was); }
+  }
+}
+
+/**
+ * A tape replayed through a tree's meters: { first, compared, top, done, log, end }. The tree's modules are made anew
+ * for it, with the replay already in place: what they compute as they are made (a constant of Math.exp) is made with the
+ * browser's math too.
+ */
+export async function replay(tape, srcDir, opts = {}) {
+  const r = new Replay(tape, null, opts);
+  globalThis.__meterTapeReplay = r;
+  try { r.meters = await loadMeters(srcDir); } catch (e) {
+    if (globalThis.__meterTapeReplay === r) delete globalThis.__meterTapeReplay;
+    if (r.first) return { first: r.first, compared: 0, top: tape.top.length, done: 0, log: r.log, end: null };
+    throw e;
+  }
+  const out = await r.run();
+  return { ...out, end: r.end() };
+}
+
+/** Two lenient replays' logs (webkit), set beside each other: the first line that differs, or null. */
+export function compareLogs(a, b) {
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i++) if (a[i] !== b[i]) return { at: i, was: short(a[i] === undefined ? 'nothing' : a[i], 300), is: short(b[i] === undefined ? 'nothing' : b[i], 300) };
+  return null;
+}
+
+// ------------------------------------------------------------------------------------------------ two tapes
+
+/** The first place where two tapes differ (heads but for what says where they were made, entries, feet), or null. */
+export function compareTapes(A, B, { heads = true } = {}) {
+  const ignore = new Set(['commit', 'took', 'tree']);
+  if (heads) {
+    for (const k of new Set([...Object.keys(A.head), ...Object.keys(B.head)])) {
+      if (ignore.has(k)) continue;
+      if (text(A.head[k]) !== text(B.head[k])) return { at: 'head', what: `the head's ${k}`, was: short(text(A.head[k])), is: short(text(B.head[k])) };
+    }
+  }
+  const walk = (a, b, at) => {
+    const n = Math.max(a.length, b.length);
+    for (let i = 0; i < n; i++) {
+      const x = a[i], y = b[i];
+      if (!x || !y) return { at: [...at, i], what: 'one tape has an entry here and the other none', was: describe(x, A.foot), is: describe(y, B.foot) };
+      const { c: cx, ...ex } = x, { c: cy, ...ey } = y;
+      if (text(ex) !== text(ey)) {
+        const keyDiff = [...new Set([...Object.keys(ex), ...Object.keys(ey)])].find((k) => text(ex[k]) !== text(ey[k]));
+        return { at: [...at, i], entry: describe(x, A.foot), what: keyDiff === 'r' ? 'the answer' : keyDiff === 'a' ? 'the arguments' : `the entry's ${keyDiff}`, was: short(text(ex[keyDiff])), is: short(text(ey[keyDiff])) };
+      }
+      const d = walk(cx || [], cy || [], [...at, i]);
+      if (d) return d;
+    }
+    return null;
+  };
+  const d = walk(A.top, B.top, []);
+  if (d) return d;
+  if (text(A.foot) !== text(B.foot)) return { at: 'foot', what: 'the names of the references or the inside\'s functions', was: short(text(A.foot)), is: short(text(B.foot)) };
+  return null;
 }
 
 export const tmpDir = (tag) => fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), `meter-tape-${tag}-`));
