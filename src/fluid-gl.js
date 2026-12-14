@@ -1483,7 +1483,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   };
   // (what the render's levers of src/plan-fluid.js read, filled before each call with what the old lines read at that
   // moment: kept, so that a frame makes nothing)
-  const renderS = { perfGovernor: undefined, filterForced: false, args: null, rawFilterKnob: undefined, tier: 0, renderer: '' };
+  const renderS = {
+    perfGovernor: undefined, filterForced: false, args: null, rawFilterKnob: undefined, tier: 0, renderer: '',
+    playOrPaintR: false, activeMovingTouch: false, mAlphaR: 0,
+  };
   const renderOut = {
     fidelityPpt: 1.0,
     fidelityCenterPpt: 1.0,
@@ -1879,7 +1882,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const surrogateOnR = flag('fluid.motionSurrogate') !== false;
         const playOrPaintR = !!(args.playing || args.painting);
         const mAlphaR = surrogateOnR && !playOrPaintR && Number.isFinite(args.motionAlpha) ? Math.max(0, Math.min(1, args.motionAlpha)) : 0;
-        const fastTouchShut = !playOrPaintR && !isPhone && isTouch && (activeMovingTouch || mAlphaR >= 0.40);
+        // (a tablet in fast motion: src/plan-fluid.js, `fastTouchShut`, of the engine's first view and the motion)
+        renderS.playOrPaintR = playOrPaintR; renderS.activeMovingTouch = activeMovingTouch; renderS.mAlphaR = mAlphaR;
+        const fastTouchShut = fluidPlan.fastTouchShut(devView, renderS);
         const deferGridResizeMotion = zooming || (rendersSinceDomain > 0 && (activeMovingTouch || mAlphaR > 0.15));
         let resized2D = false;
         if (currentDomain.kind !== 'S' && !ensure2DResources(currentDomain.kind)) return false;

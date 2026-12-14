@@ -261,6 +261,14 @@ export function keepSharp({ flag, gpuClassNow, filterForced, args, rawFilterKnob
   return useBilinear;
 }
 
+/** Whether a tablet is in fast motion (render): the flags, the hand and the motion. */
+export function fastTouchShut({ playOrPaintR, isPhone, isTouch, activeMovingTouch, mAlphaR }) {
+  //<<< src/fluid-gl.js:1896
+        const fastTouchShut = !playOrPaintR && !isPhone && isTouch && (activeMovingTouch || mAlphaR >= 0.40);
+  //>>>
+  return fastTouchShut;
+}
+
 /**
  * The picture's pixel budget by class and level: src/fluid-gl-programs.js's resolveMaxRenderArea, its body (the
  * parameter has the function's own default). POWERVR_D_RE, that module's constant at its line 35, comes in as the

@@ -454,6 +454,18 @@ export function maxRenderArea(dev, s) {
   return resolveMaxRenderArea(gpuClass, tier, { renderer });
 }
 
+/**
+ * Whether a tablet is in fast motion (a touch device that is no phone, outside Play and the brush, under a moving
+ * finger or a motion of 0.40 or more): 6 shutter taps instead of 8 (shutterTapCap), and shorter blur passes in
+ * src/fluid-gl-render.js. It reads the two flags alone: it is handed devView, the engine's first view.
+ */
+export function fastTouchShut(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { playOrPaintR, activeMovingTouch, mAlphaR } = s;
+        const fastTouchShut = !playOrPaintR && !isPhone && isTouch && (activeMovingTouch || mAlphaR >= 0.40);
+  return fastTouchShut;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -739,5 +751,13 @@ export const LEVERS = Object.freeze({
       renderer: ['', 'ANGLE (Imagination Technologies Vulkan 1.4.317 (PowerVR D-Series DXT-48-1536))', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)', 42, { toString() { return 'PowerVR D-Series'; } }],
     },
     odd: 'the last line gives mobile_low and every class it does not name (one misspelt or added later) the same budget',
+  },
+  fastTouchShut: {
+    from: 'src/fluid-gl.js:1896',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['playOrPaintR', 'activeMovingTouch', 'mAlphaR'],
+    edges: { playOrPaintR: [false, true], activeMovingTouch: [false, true], mAlphaR: [0, 0.39, 0.40, 0.41, 1] },
+    odd: '',
   },
 });
