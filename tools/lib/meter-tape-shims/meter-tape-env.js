@@ -1,9 +1,9 @@
-// env.js — the logger's globals, through the tape's door (src/meter-tape-env.js in a recorded copy of the tree).
+// meter-tape-env.js — the logger's globals, through the tape's door (src/meter-tape-env.js in a recorded copy of the tree).
 //
 // The logger's three files (skip-log.js, skip-log-capture.js, skip-log-format.js) read the page's globals by name. In a
 // recorded copy each of them begins with one more line, `import { navigator, … } from './meter-tape-env.js'`, and
 // nothing else of them is changed: each global is then this module's, the page's own behind a proxy that writes on the
-// tape what the inside reads of it and asks of it (rec.js, named). The replay gives the same names from the tape.
+// tape what the inside reads of it and asks of it (meter-tape-rec.js, named). The replay gives the same names from the tape.
 import { TAPE, named } from './meter-tape-rec.js';
 
 /** The globals given, in the order of the line the copy's files begin with (tools/lib/meter-tape.mjs, ENV_NAMES). */

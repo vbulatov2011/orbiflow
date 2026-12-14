@@ -1,4 +1,4 @@
-// kept.js — how a value is written on the meters' tape, and read back (tools/meter-tape.mjs).
+// meter-tape-kept.js — how a value is written on the meters' tape, and read back (tools/meter-tape.mjs).
 //
 // One text for the page and for Node: in the copy of the tree that is recorded it is src/meter-tape-kept.js, and the
 // replay in Node imports it from here. A value is kept as plain JSON:

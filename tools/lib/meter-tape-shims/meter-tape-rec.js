@@ -1,4 +1,4 @@
-// rec.js — the meters' tape, recorded: the runtime of tools/meter-tape.mjs in a copy of the tree (src/meter-tape-rec.js).
+// meter-tape-rec.js — the meters' tape, recorded: the runtime of tools/meter-tape.mjs in a copy of the tree (src/meter-tape-rec.js).
 //
 // The inside is the meters: the doors the shims beside them wrap (`door`), and what they hand out. Everything they meet
 // is the outside: the page's calls into them, their questions and callbacks to the page, the GL pipe, the logger's
@@ -10,7 +10,7 @@
 //   { k: 'get', i: 5, p: 'clientX', r }                             the inside reads a property of the outside's object 5
 //   { k: 'set' | 'has' | 'keys' | 'del' | 'new', i, … }            the inside writes one, asks for one, lists them, makes one
 // with `c`: the entries made while it ran, and `x`: { n, m } where it threw. An outside value that is not plain data
-// crosses as a reference (kept.js): the inside is handed a proxy that writes each read and each call on the tape, and
+// crosses as a reference (meter-tape-kept.js): the inside is handed a proxy that writes each read and each call on the tape, and
 // the replay hands it one that answers from the tape. `t` (the page's clock) is on every entry of the top and on an
 // entry inside one only where it is not its parent's.
 import { keep, keptNumber, isPlain, isTyped, hiddenFns } from './meter-tape-kept.js';
@@ -23,7 +23,7 @@ export const TAPE = {
   stack: [],          // the entries open now
   names: {},          // reference → { as: where it was first met, k: 'f' (a function), 'o' (an object), 'p' (a promise) }
   fnNames: {},        // the inside's function → where it was first handed out
-  env: {},            // what the logger's globals were (env.js)
+  env: {},            // what the logger's globals were (meter-tape-env.js)
   math: {},           // the browser's answers to the inside's transcendental functions, by argument (meter-tape-math.js)
   orphans: 0,         // entries made by the inside with nothing open (after a promise of the inside's own)
   /** The entries of the top that are complete, as lines of JSON, taken off the tape. */
@@ -82,7 +82,7 @@ function timeOf(e) {
 const errOf = (err) => ({ n: String((err && err.name) || 'Error'), m: String((err && err.message) || err) });
 const keyOf = (p) => (typeof p === 'symbol' ? `@@${p.description}` : String(p));
 
-/** How the recorder knows what it has met (kept.js, keep). */
+/** How the recorder knows what it has met (meter-tape-kept.js, keep). */
 export const LOOK = {
   door: (v) => DOOR_NAME.get(v) ?? (REAL_DOOR.has(v) ? DOOR_NAME.get(REAL_DOOR.get(v)) : undefined),
   ref: (v) => (PROXY_REAL.has(v) ? REF_ID.get(PROXY_REAL.get(v)) : PROMISE_ID.get(v)),

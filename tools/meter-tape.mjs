@@ -52,18 +52,26 @@
 //                                                taken as given (by file and id), and only the rest are replayed
 //        --src <tree> | --rev <commit>           the tree (as --replay)
 //   node tools/meter-tape.mjs --compare <A> <B>  two recordings (dirs or tapes) set beside each other, entry for entry:
-//                                                the first place where they part. A and B: BASE's and the lane's, or two
-//                                                recordings of one build
+//                                                the first place where they part, named by its key down to the value.
+//                                                A and B: BASE's and the lane's, or two recordings of one build, made on
+//                                                ONE machine with ONE browser (the heads say which): two machines or two
+//                                                browsers are refused, exit 2. A difference only of the tool's books of
+//                                                the browser's Math (the foot's math, mathAsked, mathEngine) is a note,
+//                                                not a difference of the cell
+//        --any-machine                           set two machines' or two browsers' tapes beside each other all the
+//                                                same: to see how they part, never as a lane's proof
 //
 // Exit 0: recorded, the same, or replayed with no difference. 1: a cell failed, a tape differs, a replay found a
-// difference. 2: it could not run.
+// difference. 2: it could not run, or --compare refused two machines or browsers.
 //
 // The plants (tools/lib/meter-tape.mjs, PLANTS and tapePage): on the stepped clock every frame is on time, and a tape
 // of it would hold no skip; so in each cell, from the motion's first frame on, the 3rd frame the page draws is followed
 // by a beat that comes late (its time 7 ms after its refresh, as WebKit gives the time a frame began: the case of
 // src/rhythm.js, which --webkit replays by WebKit's rule), the 6th, 9th and 12th are handed over 4, 9 and 14 ms late,
-// and the 15th takes 22 ms to draw (and the next refresh is missed). A cell where the page draws fewer frames gets
-// fewer (the tape's head says which fired).
+// and the 15th takes 22 ms to draw (and the next refresh is missed); the 18th, 19th and 20th are followed by beats begun
+// 4, 9 and 13 ms late, one after another (WebKit's, on his iPad: its rhythm then gives way and keeps a time of its own),
+// and the 24th by one 6 ms late (the account loses a step and the clock does not slip). A cell where the page draws
+// fewer frames gets fewer (the tape's head says which fired).
 //
 // What the tape owns, besides golden frames' own (the stepped clock, the card, the workers, the browser's frame), each
 // because two recordings of one build parted there (tools/lib/meter-tape.mjs, tapePage; meter-tape-env.js): the
@@ -77,25 +85,74 @@
 // logger's timers' numbers (its own, 1, 2, 3: the page's count of timers and frames before them is the machine's); and
 // the inside's transcendental math, which is the engine's (Math.sin, Math.exp, Math.log10 of Chrome and of Node part in
 // the last bit: the browser's answer is kept where Node's is not the same). A cell whose worker was late (golden
-// frames' own `late`) is played again. No browser of this tool reaches the telemetry collector: they are launched
-// through tools/lib/playwright.mjs with the collector refused, and the page is on 127.0.0.1.
+// frames' own `late`) is played again. The wall clock (Date.now) is the stepped clock's day and the page's clock in
+// WHOLE milliseconds, as a browser gives it (the head says `wall: 'ms'`, and the replay keeps it so): an episode's field
+// taken from the page's clock where it was the wall clock's is then seen. The head names the machine and its graphics
+// card (`machine`: no host name). No browser of this tool reaches the telemetry collector: they are launched through
+// tools/lib/playwright.mjs with the collector refused, and the page is on 127.0.0.1.
 //
 // THE TAPES OF RECORD of a commit (spec-meters.md, lane T, item 4): golden frames' sample in each of the five classes,
-// with the plants, each cell recorded twice (the two must be one file), in a folder the integrator names, one folder a
-// class: for c in desktop tablet phone phone-mid phone-low:
-//   node tools/meter-tape.mjs --record <folder>/<commit>/$c --rev <commit> --class $c --sample --twice --jobs 3
-// A lane of the meters is held to the tapes of its BASE: replayed through the lane's tree (--replay <folder>/<BASE>
-// --src .), the same, tape by tape; replayed as WebKit through it and through BASE (--webkit --against <BASE>), one log;
-// and where the lane's tree is recorded too, --compare <folder>/<BASE>/<class> <its own>: call for call. A tape is the
-// machine's and the browser's as well as the page's (golden frames' head): compare tapes made on one machine with one
-// browser, and replay where the tape's math was kept against the same V8 (the replay says when it was not).
+// with the plants, each cell recorded twice (the two must be one file), in a folder the integrator names
+// (S/tapes/meter/<commit>/<class>), recorded where browsers run (the mini, --jobs 2): for c in desktop tablet phone
+// phone-mid phone-low:
+//   node tools/meter-tape.mjs --record <folder>/<commit>/$c --rev <commit> --class $c --sample --twice --jobs 2
+//
+// HOW A LANE IS HELD TO THE TAPE: two proofs, and which a lane owes is a matter of the files it edits.
+//   --replay feeds a tree's meters, in Node, the calls the TAPE holds. It runs the meters' own files (the inside:
+//     vsync.js, fidelity.js, latency.js, skip-log.js, meters.js once a tree has it, and every file they import) and
+//     NEVER THE HOST: src/page-fidelity.js, page-meter.js, page-loop.js, page.js, a painter, and fidelity-gl.js (the GL
+//     pipe: its answers are the tape's) do not run in a replay. A change there is not seen by --replay: BASE's tapes
+//     replayed through a host that asks the sync monitor clockHz before drawHz were 8 of 8 "the same" (the review of
+//     Mon 14 Dec 2026, H1). The replay says so where the tree's files of src/ outside the inside differ from the commit
+//     the tapes were made of (their _tapes.json).
+//   --record and --compare run the whole page, the host with it: BASE and the lane's tree each recorded, and set beside
+//     each other call for call (H1: 6 of 8 cells DIFFER, at the first ghost sample). A tape is the machine's and the
+//     browser's as well as the page's: the mini's recording of 5aa81b8 parted from the M5's tapes of record of it in 39
+//     of 39 desktop cells (the browser's version and hints; in 15 the pixels the GPU gives the fidelity tracker). So
+//     BASE is recorded ON THE MACHINE THE LANE IS RECORDED ON, with the same browser and this tool, and --compare
+//     refuses two machines or two browsers (exit 2, with why).
+//   The tapes of record serve --replay and --replay --webkit on any machine (in Node: the browser's Math travels with
+//     them), and --compare only beside a recording of the machine and the browser that made them.
+// So, for each lane of spec-meters.md:
+//   - a lane that edits only the meters' own files (E1, E2: skip-log.js, skip-log-format.js, episode-fields.js; a
+//     take-out of vsync.js, fidelity.js or skip-log.js): BASE's tapes of record replayed through the lane's tree, the
+//     same (--replay <folder>/<BASE> --src .); as WebKit through it and BASE, one log (--replay <folder>/<BASE> --webkit
+//     --against <BASE>); and --spoil over the files it edits, its survivors set beside BASE's;
+//   - a lane that edits the host or a painter (R, H, P, Z: page-fidelity.js, page-meter.js, page-loop.js, a painter's
+//     file, frame-report.js, frame-gather.js): those, and, on one machine, BASE recorded (--record <dir>/base/<c> --rev
+//     <BASE> --class <c> --sample --jobs 2), the lane's tree recorded (--record <dir>/lane/<c> --class <c> --sample
+//     --jobs 2), and --compare <dir>/base/<c> <dir>/lane/<c>: "The same." in each class its proof names.
+// And the tapes replay where their Math was kept against the same V8 (the replay says when it was not).
+//
+// What the tape does not hold (the review of Mon 14 Dec 2026; a lane that changes one of these proves it its own way):
+//   - the governor: no door of src/governor.js, so its calls are on no tape (spec-meters.md, section 2, counts them in
+//     "the same, by tape"; lane T's item 1 does not). Lane H, which moves the governor's calls into meters.frame, holds
+//     their order another way (golden frames' tier facts, its twin), or gives the governor a door first;
+//   - a host that calls the meters through meters.js (lane H): on the lane's tape the four meters' calls stand inside
+//     meters.frame, on BASE's at the top, and --compare parts at the first meters.frame;
+//   - an object's identity: plain data crosses by value, so a record the host keeps between frames and fills again
+//     (spec-meters.md's frame report) reaches a replay's meters as a new object each frame;
+//   - src/rhythm.js's FIRST_BEATS and its caught-up rule: they move only place.gone, which the pacer reads (the host:
+//     src/vendor/motion/motion-60hz.js), never the sync monitor, which reads the place;
+//   - the bodies the logger sends (the page reads navigator.webdriver true and has no endpoint; test/episode-entry.test.js
+//     pins them), and a second view within a visit (every cell has one view);
+//   - the skip account's told() (NEAR, STEADY): a witness that cannot time a loss books only where no handover came for
+//     90 frames, and on the stepped clock every frame is handed over, with no GPU timing (spec-meters.md, risk 6);
+//   - the globals the inside reads outside the logger's three files (ENV_FILES): location through flags.js and
+//     url-param-store.js, window and document in wheel-route.js. A lane that moves a read of navigator, screen, location
+//     or the storage into a file of its own names that file in ENV_FILES first, or the replay hands it Node's;
+//   - on a tape of the first tool (no `wall` and no `machine` in its head: the M5's tapes of record of 5aa81b8,
+//     S/tapes/meter/5aa81b8, among them; the mini's by this tool are S/tapes/meter/5aa81b8-mini) the wall clock is the
+//     page's clock, so an episode's field taken from the one where it was the other's is not seen; and its plants have
+//     neither the run of beats begun late nor the 6 ms beat, so --webkit holds no rule of rhythm.js there and a late beat
+//     counted on time (lost and not slipped) is not seen.
 //
 // What a tape is not: his devices. It is Chromium on the stepped clock, at a class's size, with a card that says the
 // class's name (golden frames' head); WebKit's timing is replayed from it (--webkit), not recorded.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { pick, contextOf } from './lib/devices.mjs';
@@ -111,7 +168,7 @@ const CELL_MS = 300000;
 const ARGS = ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars', '--disable-accelerated-2d-canvas'];
 const HINTS = ['model', 'platform', 'platformVersion', 'fullVersionList'];
 
-const opt = { mode: '', dir: '', rev: '', klass: 'desktop', set: 'sample', cells: [], jobs: 2, plants: true, twice: false, src: '', webkit: false, against: '', a: '', b: '', files: ['vsync.js', 'skip-account.js', 'fidelity.js', 'skip-log-format.js'], only: [], out: '', job: '', most: 10, resume: '' };
+const opt = { mode: '', dir: '', rev: '', klass: 'desktop', set: 'sample', cells: [], jobs: 2, plants: true, twice: false, src: '', webkit: false, against: '', a: '', b: '', files: ['vsync.js', 'skip-account.js', 'fidelity.js', 'skip-log-format.js'], only: [], out: '', job: '', most: 10, resume: '', anyMachine: false };
 const usage = () => { const l = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n'); return l.slice(1, l.findIndex((s, i) => i && !s.startsWith('//'))).map((s) => s.replace(/^\/\/ ?/, '')).join('\n'); };
 const stop = (code, words) => { if (words) (code ? console.error : console.log)(words); process.exit(code); };
 {
@@ -139,6 +196,7 @@ const stop = (code, words) => { if (words) (code ? console.error : console.log)(
     else if (a === '--jobs' || a === '-j') opt.jobs = Math.max(1, Math.floor(Number(next())) || 1);
     else if (a === '--no-plants') opt.plants = false;
     else if (a === '--twice') opt.twice = true;
+    else if (a === '--any-machine') opt.anyMachine = true;
     else if (a === '-h' || a === '--help') stop(0, usage());
     else stop(2, `unknown argument ${a} (node tools/meter-tape.mjs --help)`);
   }
@@ -199,18 +257,30 @@ async function contextAt(browser, lab, env) {
   return ctx;
 }
 
-/** What the browser says of itself when asked for its high-entropy hints (once a run: they are an input of the tape). */
+/**
+ * What the browser says of itself when asked for its high-entropy hints (once a run: they are an input of the tape), and
+ * the graphics card it draws with, as its WebGL names it before golden frames' card stands in for it (the tape's head
+ * names the machine by it: TAPE.machineOf). { hints, gpu }.
+ */
 async function hintsOf(lab, env) {
-  let hints = null;
+  let hints = null, gpu = null;
   await lab.run([0], async (_, browser) => {
     const ctx = await contextAt(browser, { page: Buffer.from('<!doctype html><title>hints</title>') }, env);
     try {
       const p = await ctx.newPage();
       await p.goto(`${ORIGIN}/index.html`, { waitUntil: 'load' });
       hints = await p.evaluate(async (want) => (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues ? navigator.userAgentData.getHighEntropyValues(want) : null), HINTS);
+      gpu = await p.evaluate(() => {
+        try {
+          const gl = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
+          if (!gl) return 'no WebGL';
+          const x = gl.getExtension('WEBGL_debug_renderer_info');
+          return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+        } catch (e) { return `no WebGL (${String((e && e.message) || e).slice(0, 80)})`; }
+      });
     } finally { await ctx.close().catch(() => {}); }
   });
-  return hints;
+  return { hints, gpu };
 }
 
 /** A page of the lab at a cell's address, with golden frames' clock, hand and look, and the tape's plants, ready. */
@@ -258,7 +328,7 @@ async function cellsOf(lab, env) {
  * meters (the logger's episode flushed, sync.get() and fidelity.get() of its api), every entry taken off the page's
  * tape. Returns { head, lines, foot, errors, fired }.
  */
-async function tapeCell(browser, lab, cell, env, plants, hints) {
+async function tapeCell(browser, lab, cell, env, plants, hints, machine) {
   const steps = GOLD.framesOf(cell.motion).map((s) => ({ ...s, rec: false }));
   const { ctx, page, errors } = await openPage(browser, lab, cell.hash, env, plants, hints);
   try {
@@ -274,13 +344,13 @@ async function tapeCell(browser, lab, cell, env, plants, hints) {
       return out;
     });
     await take();
-    const st = await page.evaluate(() => ({ ...window.__meterTape.state(), day: Date.now() - performance.now(), fired: window.__meterTapePlants.fired.slice(), drawn: window.__meterTapePlants.drawn, late: window.__golden.late, noFrame: window.__golden.noFrame }));
+    const st = await page.evaluate(() => ({ ...window.__meterTape.state(), day: window.__meterTapePlants.day, wall: window.__meterTapePlants.wall, fired: window.__meterTapePlants.fired.slice(), drawn: window.__meterTapePlants.drawn, late: window.__golden.late, noFrame: window.__golden.noFrame }));
     // (golden frames' own check: a worker that gave no answer within 5 s of the machine's time lets its answer land in
     // another frame on another run, and the tape is then no proof of itself)
     if (st.late) throw Object.assign(new Error(`a worker gave no answer within 5 s, ${st.late} time${st.late === 1 ? '' : 's'}: its answer may land in another frame on another run`), { again: true });
     const head = {
       tool: 'meter-tape', version: TAPE.TAPE_VERSION, cell: cell.id, hash: cell.hash, class: env.klass, device: env.device.id,
-      browser: browser.version(), day: st.day, env: st.env, steps: steps.length, from: GOLD.SETTLE,
+      browser: browser.version(), machine, day: st.day, wall: st.wall, env: st.env, steps: steps.length, from: GOLD.SETTLE,
       plants: plants.map((p, i) => ({ ...p, fired: st.fired.includes(i) })), drawn: st.drawn, said,
     };
     const m = TAPE.mathDiffs(st.math);
@@ -296,16 +366,16 @@ async function record() {
   console.log(`  ${copy.commit}: shims on ${copy.shimmed.join(', ')}; built in ${secs(Date.now() - t0)} s`);
   const lab = await openLab(copy.html);
   try {
-    const hints = await hintsOf(lab, env);
+    const { hints, gpu } = await hintsOf(lab, env), machine = TAPE.machineOf(gpu);
     const cells = await cellsOf(lab, env);
     const plants = opt.plants ? TAPE.PLANTS.map((p) => ({ ...p })) : [];
     fs.mkdirSync(opt.dir, { recursive: true });
-    console.log(`meter-tape: ${cells.length} cells (${opt.set}), ${env.klass} on ${env.device.id}, ${opt.jobs} browsers, ${plants.length ? 'with the plants' : 'no plants'}${opt.twice ? ', each twice' : ''}`);
+    console.log(`meter-tape: ${cells.length} cells (${opt.set}), ${env.klass} on ${env.device.id}, ${opt.jobs} browsers, ${plants.length ? 'with the plants' : 'no plants'}${opt.twice ? ', each twice' : ''}; ${machine.os}, ${machine.cpu}, ${machine.gpu}`);
     const done = new Array(cells.length);
     // (a cell whose worker was late is played again, twice at most: that is the machine's, not the page's)
     const tapeOf = async (browser, cell, what) => {
       for (let k = 0; ; k++) {
-        try { return await within(CELL_MS, what, tapeCell(browser, lab, cell, env, plants, hints)); } catch (e) { if (!(e && e.again) || k >= 2) throw e; }
+        try { return await within(CELL_MS, what, tapeCell(browser, lab, cell, env, plants, hints, machine)); } catch (e) { if (!(e && e.again) || k >= 2) throw e; }
       }
     };
     await lab.run(cells, async (cell, browser, i) => {
@@ -336,7 +406,7 @@ async function record() {
       return false;
     });
     const failed = done.filter((d) => !d.ok).length, bytes = done.reduce((s, d) => s + (d.bytes || 0), 0);
-    const index = { tool: 'meter-tape', version: TAPE.TAPE_VERSION, commit: copy.commit, class: env.klass, device: env.device.id, set: opt.set, plants, machine: `${os.platform()} ${os.arch()}, ${os.cpus().length} cores`, jobs: opt.jobs, took: +secs(Date.now() - t0), bytes, cells: done };
+    const index = { tool: 'meter-tape', version: TAPE.TAPE_VERSION, commit: copy.commit, class: env.klass, device: env.device.id, set: opt.set, plants, machine: { ...machine, cores: os.cpus().length }, jobs: opt.jobs, took: +secs(Date.now() - t0), bytes, cells: done };
     fs.writeFileSync(path.join(opt.dir, '_tapes.json'), `${JSON.stringify(index, null, 1)}\n`);
     console.log(`${done.length - failed} of ${done.length} cells taped of ${copy.commit}, ${(bytes / 1024 / 1024).toFixed(2)} MB, in ${secs(Date.now() - t0)} s: ${opt.dir}${failed ? `; ${failed} FAILED` : ''}`);
     return failed ? 1 : 0;
@@ -365,18 +435,56 @@ function tapesOf(where) {
   return out;
 }
 
-/** A tree's src/ to replay into: --src (a root or its src/), --rev, or the tree you stand in. { src, name, done() }. */
+/** git's answer in `cwd`, or null (no git tree there, no such commit). */
+const gitOut = (cwd, args) => {
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (/^GIT_/.test(k)) delete env[k];
+  const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env, maxBuffer: 1 << 24 });
+  return r.status === 0 ? r.stdout : null;
+};
+
+/**
+ * A tree's src/ to replay into: --src (a root or its src/), --rev, or the tree you stand in. { src, name, done(), and
+ * `git` (the root of a git tree whose files these are, as they stand) or `rev` (the commit archived) where known }.
+ */
 function treeFor(spec) {
   if (spec && fs.existsSync(spec)) {
     const src = fs.existsSync(path.join(spec, 'src', 'vsync.js')) ? path.join(spec, 'src') : spec;
     if (!fs.existsSync(path.join(src, 'vsync.js'))) stop(2, `${spec}: no src/vsync.js there`);
-    return { src, name: path.relative(process.cwd(), spec) || spec, done() {} };
+    const top = gitOut(path.dirname(src), ['rev-parse', '--show-toplevel']);
+    const git = top && fs.realpathSync(top.trim()) === fs.realpathSync(path.dirname(src)) ? path.dirname(src) : null;
+    return { src, name: path.relative(process.cwd(), spec) || spec, git, done() {} };
   }
   if (spec) {
     const dir = TAPE.tmpDir('tree');
-    try { const id = TAPE.archiveTree(spec, dir); return { src: path.join(dir, 'src'), name: id.slice(0, 7), done: () => fs.rmSync(dir, { recursive: true, force: true }) }; } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); stop(2, e.message); }
+    try { const id = TAPE.archiveTree(spec, dir); return { src: path.join(dir, 'src'), name: id.slice(0, 7), rev: id, done: () => fs.rmSync(dir, { recursive: true, force: true }) }; } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); stop(2, e.message); }
   }
-  return { src: path.join(root, 'src'), name: `the tree you stand in (${TAPE.headOf(root)})`, done() {} };
+  return { src: path.join(root, 'src'), name: `the tree you stand in (${TAPE.headOf(root)})`, git: root, done() {} };
+}
+
+/**
+ * The files of src/ outside the meters' own (the host, a painter, the GL pipe) that differ between the commit the tapes
+ * were made of (the _tapes.json beside them) and the tree replayed: --replay never runs them. { base, host: [files] };
+ * `host` is empty where nothing differs there, or where it cannot be told (no _tapes.json naming one commit, a tree that
+ * is not a git tree, a commit this clone has not got).
+ */
+function hostChanges(files, tree) {
+  const commits = new Set();
+  for (const dir of new Set(files.map(([, f]) => path.dirname(f)))) {
+    let c = '';
+    try { c = String(JSON.parse(fs.readFileSync(path.join(dir, '_tapes.json'), 'utf8')).commit || ''); } catch { /* none */ }
+    commits.add(/^[0-9a-f]{40}$/.test(c) ? c : '');
+  }
+  if (commits.size !== 1 || commits.has('')) return { base: null, host: [] };
+  const [base] = commits;
+  const out = tree.rev ? gitOut(root, ['diff', '--name-only', base, tree.rev, '--', 'src']) : tree.git ? gitOut(tree.git, ['diff', '--name-only', base, '--', 'src']) : null;
+  if (out === null) return { base, host: [] };
+  const roots = TAPE.DOORS.filter((d) => !d.outside).map((d) => d.file);
+  const inside = new Set(TAPE.insideFiles(tree.src, roots, ['fidelity-gl.js']).map((f) => `src/${f}`));
+  // (the meters' host first: the files that make the meters and call them, then the rest by name)
+  const first = (f) => (/^src\/(page-fidelity|page-meter|page-loop|frame-report|frame-gather|fidelity-gl|page)\.js$/.test(f) ? 0 : 1);
+  const host = out.split('\n').map((l) => l.trim()).filter(Boolean).filter((f) => !inside.has(f));
+  return { base, host: host.sort((a, b) => first(a) - first(b) || (a < b ? -1 : a > b ? 1 : 0)) };
 }
 
 const whereText = (f) => `${f.at && f.at.length ? `at ${f.at.join('.')}` : 'before the first entry'}${Number.isFinite(f.t) ? ` (t ${f.t.toFixed(1)} ms)` : ''}: ${f.path && f.path.length ? f.path.join(' > ') : f.entry}: ${f.what}\n       the tape: ${f.was}\n       replay:   ${f.is}`;
@@ -386,6 +494,12 @@ async function replayAll() {
   if (other && !opt.webkit) stop(2, '--against is for --webkit: a strict replay is held to the tape itself');
   try {
     console.log(`meter-tape: ${files.length} tape${files.length === 1 ? '' : 's'} replayed through ${tree.name}${opt.webkit ? ', as WebKit' : ''}${other ? `, and through ${other.name} beside it` : ''}`);
+    // (a replay runs the meters' own files and never the host: a change of the host is seen only by --record and --compare)
+    const hc = hostChanges(files, tree);
+    const hostNote = hc.host.length
+      ? `NOTE: ${hc.host.length} file${hc.host.length === 1 ? '' : 's'} of src/ outside the meters' own differ${hc.host.length === 1 ? 's' : ''} from ${hc.base.slice(0, 7)}, the commit these tapes were made of: ${hc.host.slice(0, 8).join(', ')}${hc.host.length > 8 ? ', …' : ''}.\n  --replay feeds the meters the tape's calls and never runs these: record this tree and --compare it with ${hc.base.slice(0, 7)} recorded on this machine (node tools/meter-tape.mjs --help, "HOW A LANE IS HELD TO THE TAPE").`
+      : '';
+    if (hostNote) console.log(hostNote);
     let bad = 0, n = 0;
     for (const [name, f] of files) {
       const tape = TAPE.readTape(f), t0 = Date.now(), cell = name.replace(/\.tape\.gz$/, '');
@@ -408,24 +522,42 @@ async function replayAll() {
       else console.log(`same ${cell}  as WebKit, through both trees: ${said}`);
     }
     console.log(bad ? `${bad} of ${n} tapes DIFFER${opt.webkit ? ' (as WebKit)' : ''}` : opt.webkit && !other ? `${n} of ${n} replayed as WebKit (with no tree beside them: --against)` : `${n} of ${n} the same${opt.webkit ? ' (as WebKit, through both trees)' : ''}`);
+    if (hostNote) console.log(hostNote);
     return bad ? 1 : 0;
   } finally { tree.done(); if (other) other.done(); }
 }
 
+/**
+ * Two recordings set beside each other, cell by cell. Two machines or two browsers are refused before any cell (exit 2):
+ * a tape is theirs as well as the page's, and their differences would read as the lane's (--any-machine: all the same).
+ */
 async function compare() {
-  const A = new Map(tapesOf(opt.a)), B = new Map(tapesOf(opt.b));
-  let bad = 0;
-  for (const name of [...new Set([...A.keys(), ...B.keys()])].sort()) {
+  const A = new Map(tapesOf(opt.a)), B = new Map(tapesOf(opt.b)), names = [...new Set([...A.keys(), ...B.keys()])].sort();
+  if (!opt.anyMachine) {
+    for (const name of names.filter((n) => A.has(n) && B.has(n))) {
+      const why = TAPE.apartMachines(TAPE.readHead(A.get(name)), TAPE.readHead(B.get(name)));
+      if (!why) continue;
+      console.error(`meter-tape --compare refuses: ${name.replace(/\.tape\.gz$/, '')}: ${why}.\n  A tape is the machine's and the browser's as well as the page's: only recordings made on one machine with one browser are set beside each other. Record BASE again where the lane is recorded (node tools/meter-tape.mjs --help, "HOW A LANE IS HELD TO THE TAPE"); --any-machine sets them beside each other all the same, to see how they part, never as a proof.`);
+      return 2;
+    }
+  }
+  let bad = 0, noted = 0;
+  for (const name of names) {
     const cell = name.replace(/\.tape\.gz$/, '');
     if (!A.has(name) || !B.has(name)) { bad++; console.log(`DIFF ${cell}  in ${A.has(name) ? 'A' : 'B'} only`); continue; }
     const same = Buffer.compare(fs.readFileSync(A.get(name)), fs.readFileSync(B.get(name))) === 0;
     if (same) { console.log(`same ${cell}  byte for byte`); continue; }
-    const d = TAPE.compareTapes(TAPE.readTape(A.get(name)), TAPE.readTape(B.get(name)));
-    if (!d) { console.log(`same ${cell}  entry for entry (the heads differ only in what says where they were made)`); continue; }
+    const notes = [];
+    const d = TAPE.compareTapes(TAPE.readTape(A.get(name)), TAPE.readTape(B.get(name)), { notes });
+    if (!d) {
+      if (notes.length) noted++;
+      console.log(`same ${cell}  entry for entry${notes.length ? `; note, the tool's books of the browser's Math alone differ (no crossing of the meters' doors): ${notes.map((x) => `the foot's ${x.key}, ${x.what}`).join('; ')}` : ' (the heads differ only in what says where they were made)'}`);
+      continue;
+    }
     bad++;
     console.log(`DIFF ${cell}  ${Array.isArray(d.at) ? `at ${d.at.join('.')}` : `in the ${d.at}`}${d.entry ? `: ${d.entry}` : ''}: ${d.what}\n       A: ${d.was}\n       B: ${d.is}`);
   }
-  console.log(bad ? `${bad} cells DIFFER` : 'The same.');
+  console.log(bad ? `${bad} cells DIFFER` : `The same.${noted ? ` (${noted} cell${noted === 1 ? '' : 's'} with a note of the tool's Math books alone)` : ''}`);
   return bad ? 1 : 0;
 }
 

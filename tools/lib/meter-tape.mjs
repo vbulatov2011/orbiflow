@@ -10,10 +10,11 @@
 // its own tools/build.mjs.
 //
 // A tape (readTape, writeTape): gzip of lines of JSON. The first is the head (what was recorded: the cell, the class,
-// the commit, the browser, the clock's day, what the logger's globals were), then an entry of the top a line
-// (meter-tape-shims/meter-tape-rec.js says what an entry is), and last the foot (the names of the references and of the
-// inside's functions). Nothing in it depends on when or where it was recorded but the browser and the machine's own
-// answers, so two recordings of one build are one file, byte for byte.
+// the commit, the browser and the machine (machineOf), the clock's day and the wall clock's kind (wallOf), what the
+// logger's globals were), then an entry of the top a line (meter-tape-shims/meter-tape-rec.js says what an entry is), and
+// last the foot (the names of the references and of the inside's functions, and the tool's books of the browser's Math,
+// MATH_BOOKS). Nothing in it depends on when or where it was recorded but the browser and the machine's own answers, so
+// two recordings of one build on one machine are one file, byte for byte; two machines' are not (apartMachines).
 //
 // The replay (replay): the tree's own meters in Node, made fresh, fed the tape. Each entry of the top is made again at its
 // time: a door made or called, a timer of the logger's run, a listener given its event, a promise settled. What the
@@ -235,6 +236,59 @@ export function mathDiffs(math = {}) {
 // ------------------------------------------------------------------------------------------------ naming entries
 
 const short = (s, n = 160) => (s === undefined ? 'nothing' : s.length > n ? `${s.slice(0, n)}…` : s);
+
+/** What stands at a place one value has and the other not (firstPart). */
+const NONE = Object.freeze({ none: true });
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+/**
+ * Where two kept values (plain JSON: what keep() makes) first part, key by key: { path: ['spatial', 'centerBlurRatio'],
+ * was, is } with the two values at that place (NONE where one has nothing there), or null where they are one text.
+ * Objects by their keys (A's order, then B's), arrays by index; two objects with the same keys and values in another
+ * order part at their own place, `order` set (the order is the text's: an episode's keys are on the wire in it).
+ */
+export function firstPart(a, b, at = []) {
+  const oa = a !== null && typeof a === 'object', ob = b !== null && typeof b === 'object';
+  if (oa && ob && Array.isArray(a) === Array.isArray(b)) {
+    if (Array.isArray(a)) {
+      for (let i = 0; i < Math.max(a.length, b.length); i++) {
+        if (i >= a.length || i >= b.length) return { path: [...at, i], was: i < a.length ? a[i] : NONE, is: i < b.length ? b[i] : NONE };
+        const d = firstPart(a[i], b[i], [...at, i]);
+        if (d) return d;
+      }
+      return null;
+    }
+    const ka = Object.keys(a), kb = Object.keys(b);
+    for (const k of [...new Set([...ka, ...kb])]) {
+      if (!own(a, k) || !own(b, k)) return { path: [...at, k], was: own(a, k) ? a[k] : NONE, is: own(b, k) ? b[k] : NONE };
+      const d = firstPart(a[k], b[k], [...at, k]);
+      if (d) return d;
+    }
+    if (ka.join('\u0000') !== kb.join('\u0000')) return { path: at, was: `the keys in the order ${ka.join(', ')}`, is: `the keys in the order ${kb.join(', ')}`, order: true };
+    return null;
+  }
+  if (a === b || (a !== undefined && b !== undefined && text(a) === text(b))) return null;
+  return { path: at, was: a === undefined ? NONE : a, is: b === undefined ? NONE : b };
+}
+
+/** A place firstPart gives, in words: `skipEvents[2].ms`, `[1]` (the second argument), or '' (the value whole). */
+export const pathText = (p) => p.map((k, i) => (typeof k === 'number' ? `[${k}]` : `${i ? '.' : ''}${k}`)).join('');
+
+/**
+ * Two values where they part, as two texts to print: each value as its JSON (a string quoted, so that "1" and 1 are told
+ * apart; `nothing` where one has none), and two long texts each cut around the first letter at which they differ, with
+ * how far in that is: a long text cut at its head would show two texts that are still alike.
+ */
+export function apart(was, is, n = 160) {
+  const show = (v) => (v === NONE ? 'nothing' : typeof v === 'string' && v.startsWith('the keys in the order ') ? v : text(v));
+  const a = show(was), b = show(is);
+  if (a.length <= n && b.length <= n) return [a, b];
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const from = Math.max(0, i - 40);
+  const cut = (s) => `${from ? `…(from letter ${from}) ` : ''}${s.slice(from, from + n)}${s.length > from + n ? '…' : ''}`;
+  return [cut(a), cut(b)];
+}
 /** An entry in words, with the tape's names. */
 export function describe(e, foot = {}) {
   if (!e) return 'nothing';
@@ -310,6 +364,18 @@ export async function loadMeters(srcDir) {
 
 // ------------------------------------------------------------------------------------------------ the replay
 
+/**
+ * The page's wall clock (Date.now) as a tape's head says it was, from the page's clock `T`: `day + T` on a tape of the
+ * first tool (before Mon 14 Dec 2026: no `wall` in its head), in whole milliseconds (`Math.floor(day + T)`) where the head
+ * says `wall: 'ms'`. A browser gives Date.now in whole milliseconds, and the page's clock in fractions: on a tape where the
+ * two are one clock, an episode's field moved from the one to the other (its `durationMs` from performance.now) gives the
+ * same bytes and is not seen (the review of Mon 14 Dec 2026, S6a and S6b: 195 of 195 the same).
+ */
+export function wallOf(head) {
+  const day = (head && head.day) || 0;
+  return head && head.wall === 'ms' ? (T) => Math.floor(day + T) : (T) => day + T;
+}
+
 /** What ends a strict replay at its first difference (thrown through the inside, which may catch it: see `first`). */
 const stop = () => Object.assign(new Error('meter-tape: the first difference ends a strict replay'), { meterTapeStop: true });
 const isStop = (err) => !!(err && err.meterTapeStop);
@@ -361,10 +427,15 @@ export class Replay {
     throw stop();
   }
 
+  /** Two kept values that must be one: where they part is named by its key (`the answer of fid.get(…), at spatial.x`). */
   same(e, what, was, is) {
     this.compared++;
     const a = text(was), b = text(is);
-    if (a !== b) this.differ(e, what, a, b);
+    if (a === b) return;
+    const p = firstPart(was, is);
+    if (!p) { this.differ(e, what, a, b); return; }
+    const [x, y] = apart(p.was, p.is);
+    this.differ(e, p.path.length ? `${what}, at ${pathText(p.path)}` : what, x, y);
   }
 
   missingFn(i) { this.differ(null, `the inside's function ${i} (${this.fnNames[i] || '?'}) was never handed out in the replay`, `function ${i}`, 'none'); return () => undefined; }
@@ -562,14 +633,17 @@ export class Replay {
     } finally { this.T = T0; if (e.t !== undefined && !this.frames.length) this.T = e.t; }
   }
 
-  /** The whole tape: each entry of the top made again at its time, with the page's clock its. */
+  /**
+   * The whole tape: each entry of the top made again at its time, with the page's clock its. The wall clock is the
+   * recording's: `day` and the page's clock, in whole milliseconds where the head says `wall: 'ms'` (wallOf).
+   */
   async run() {
     const saved = { now: performance.now, dnow: Date.now };
-    const day = this.head.day || 0;
+    const wall = wallOf(this.head);
     globalThis.__meterTapeReplay = this;
     this.meters.configureEnv(this);
     performance.now = () => this.T;
-    Date.now = () => day + this.T;
+    Date.now = () => wall(this.T);
     try {
       while (this.topAt < this.top.length && !this.first) {
         const e = this.top[this.topAt];
@@ -686,13 +760,42 @@ export const ranAt = (ranges, offset) => countAt(ranges, offset) > 0;
 
 // ------------------------------------------------------------------------------------------------ two tapes
 
-/** The first place where two tapes differ (heads but for what says where they were made, entries, feet), or null. */
-export function compareTapes(A, B, { heads = true } = {}) {
+/**
+ * The keys of a tape's foot that are the tool's books of the browser's Math (mathDiffs), not a crossing of the meters'
+ * doors: which arguments the inside asked of Math.sin, exp, log10 … (`mathAsked`), the browser's answers kept where this
+ * engine's part from them (`math`), and the engine they were kept against (`mathEngine`). They change where every entry
+ * is the same: the inside asks Math of other arguments as its modules are made, or inside a call, and answers the same
+ * (791c7f8 against 5aa81b8, both recorded on the mini, Mon 14 Dec 2026: every head and entry of 39 cells the same, and
+ * `mathAsked` 15 more of Math.sin and Math.cos at 791c7f8, asked by code the take-outs between them removed); or the
+ * recording's Node is another. A difference of these alone is a note, never a difference of the cell.
+ */
+export const MATH_BOOKS = Object.freeze(['math', 'mathAsked', 'mathEngine']);
+
+/** A difference of the foot's Math books (MATH_BOOKS) in words: { key, what }. */
+function mathNote(k, a = {}, b = {}) {
+  if (k === 'mathEngine') return { key: k, what: `the Math kept against ${a || 'nothing'} and ${b || 'nothing'}` };
+  const count = (v) => (Array.isArray(v) ? v.length : Number(v) || 0);
+  const by = [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].sort()
+    .filter((f) => text((a || {})[f]) !== text((b || {})[f]))
+    .map((f) => `${f} ${count((a || {})[f])} against ${count((b || {})[f])}`);
+  return { key: k, what: k === 'mathAsked' ? `the arguments the inside asked of Math (${by.join(', ')})` : `the browser's answers kept where this engine's part (${by.join(', ')})` };
+}
+
+/**
+ * The first place where two tapes differ (heads but for what says where they were made, entries, feet), or null: where
+ * it is (`head`, the entry's place, `foot`), what differs, named by its key down to the value where the two part, and
+ * the two texts there. A difference only of the foot's Math books (MATH_BOOKS) is no difference: each is pushed to
+ * `notes` ({ key, what }), when given.
+ */
+export function compareTapes(A, B, { heads = true, notes = null } = {}) {
   const ignore = new Set(['commit', 'took', 'tree']);
+  const named = (base, p) => (p.path.length ? `${base}, at ${pathText(p.path)}` : base);
+  const shown = (p) => { const [was, is] = apart(p.was, p.is); return { was, is }; };
   if (heads) {
     for (const k of new Set([...Object.keys(A.head), ...Object.keys(B.head)])) {
       if (ignore.has(k)) continue;
-      if (text(A.head[k]) !== text(B.head[k])) return { at: 'head', what: `the head's ${k}`, was: short(text(A.head[k])), is: short(text(B.head[k])) };
+      const p = firstPart(own(A.head, k) ? A.head[k] : undefined, own(B.head, k) ? B.head[k] : undefined);
+      if (p) return { at: 'head', what: named(`the head's ${k}`, p), ...shown(p) };
     }
   }
   const walk = (a, b, at) => {
@@ -703,7 +806,9 @@ export function compareTapes(A, B, { heads = true } = {}) {
       const { c: cx, ...ex } = x, { c: cy, ...ey } = y;
       if (text(ex) !== text(ey)) {
         const keyDiff = [...new Set([...Object.keys(ex), ...Object.keys(ey)])].find((k) => text(ex[k]) !== text(ey[k]));
-        return { at: [...at, i], entry: describe(x, A.foot), what: keyDiff === 'r' ? 'the answer' : keyDiff === 'a' ? 'the arguments' : `the entry's ${keyDiff}`, was: short(text(ex[keyDiff])), is: short(text(ey[keyDiff])) };
+        const base = keyDiff === undefined ? 'the order of the entry\'s keys' : keyDiff === 'r' ? 'the answer' : keyDiff === 'a' ? 'the arguments' : `the entry's ${keyDiff}`;
+        const p = keyDiff === undefined ? firstPart(ex, ey) : firstPart(ex[keyDiff], ey[keyDiff]);
+        return { at: [...at, i], entry: describe(x, A.foot), what: p ? named(base, p) : base, ...(p ? shown(p) : { was: short(text(ex)), is: short(text(ey)) }) };
       }
       const d = walk(cx || [], cy || [], [...at, i]);
       if (d) return d;
@@ -712,8 +817,49 @@ export function compareTapes(A, B, { heads = true } = {}) {
   };
   const d = walk(A.top, B.top, []);
   if (d) return d;
-  if (text(A.foot) !== text(B.foot)) return { at: 'foot', what: 'the names of the references or the inside\'s functions', was: short(text(A.foot)), is: short(text(B.foot)) };
+  for (const k of new Set([...Object.keys(A.foot), ...Object.keys(B.foot)])) {
+    const x = own(A.foot, k) ? A.foot[k] : undefined, y = own(B.foot, k) ? B.foot[k] : undefined;
+    if (text(x) === text(y)) continue;
+    if (MATH_BOOKS.includes(k)) { if (notes) notes.push(mathNote(k, x, y)); continue; }
+    const p = firstPart(x, y) || { path: [], was: x, is: y };
+    return { at: 'foot', what: named(`the foot's ${k}`, p), ...shown(p) };
+  }
   return null;
+}
+
+/**
+ * The machine a recording is made on, as its tape's head says it (Mon 14 Dec 2026): the system, the processor, and the
+ * graphics card as the browser names it (`gpu`, its WebGL renderer, read before golden frames' card stands in for it). A
+ * tape is the machine's and the browser's as well as the page's: a recording made on the mini parted from one of the same
+ * commit made on the M5 in 39 of 39 desktop cells (the browser's version and hints, and in 15 cells the pixels the GPU
+ * gives the fidelity tracker, and all it makes of them). No host name, no address, no serial.
+ */
+export function machineOf(gpu = null) {
+  const cpus = os.cpus();
+  return { os: `${os.type()} ${os.release()} ${os.arch()}`, cpu: (cpus[0] && cpus[0].model) || '?', ...(gpu ? { gpu } : {}) };
+}
+
+/**
+ * Why two tapes may not be set beside each other, or null: their browsers differ, or their machines (heads' `machine`),
+ * or one says its machine and the other, a tape of the first tool, does not. Two tapes that both say none are judged by
+ * their browsers alone.
+ */
+export function apartMachines(a, b) {
+  if (text(a.browser) !== text(b.browser)) return `they were recorded with two browsers (${a.browser} and ${b.browser})`;
+  const ma = a.machine, mb = b.machine;
+  if (ma === undefined && mb === undefined) return null;
+  if (ma === undefined || mb === undefined) return `${ma === undefined ? 'A' : 'B'} does not say which machine recorded it (a tape of the tool before Mon 14 Dec 2026), and ${ma === undefined ? 'B' : 'A'} was recorded on ${text(ma === undefined ? mb : ma)}`;
+  const p = firstPart(ma, mb);
+  return p ? `they were recorded on two machines (${pathText(p.path) || 'machine'}: ${apart(p.was, p.is).join(' and ')})` : null;
+}
+
+/** A tape's head alone (its first line). */
+export function readHead(file) {
+  const raw = fs.readFileSync(file);
+  const body = (raw[0] === 0x1f && raw[1] === 0x8b ? zlib.gunzipSync(raw) : raw).toString('utf8');
+  const head = JSON.parse(body.slice(0, body.indexOf('\n') < 0 ? body.length : body.indexOf('\n')));
+  if (head.tool !== 'meter-tape') throw new Error(`${file}: not a tape of the meters`);
+  return head;
 }
 
 export const tmpDir = (tag) => fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), `meter-tape-${tag}-`));
@@ -739,7 +885,7 @@ export async function recordScripted(dir, { seed = 7 } = {}) {
   globalThis.setInterval = (cb, ms, ...a) => later(cb, ms, true, a);
   globalThis.clearTimeout = globalThis.clearInterval = (id) => { timers.delete(id); };
   performance.now = () => T;
-  Date.now = () => DAY + T;
+  Date.now = () => Math.floor(DAY + T);                         // (whole milliseconds, as a browser gives it: wallOf)
   Object.defineProperty(globalThis.crypto, 'randomUUID', { configurable: true, writable: true, value: () => {
     const h = [];
     for (let i = 0; i < 4; i++) { rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0; h.push(rnd.toString(16).padStart(8, '0')); }
@@ -854,7 +1000,7 @@ export async function recordScripted(dir, { seed = 7 } = {}) {
     skipLog.close();
     const TAPE = REC.TAPE, st = TAPE.state();
     const lines = TAPE.take().split('\n').filter(Boolean);
-    const head = { tool: 'meter-tape', version: TAPE_VERSION, cell: 'scripted', class: 'node', device: 'none', browser: `node ${process.version}`, day: DAY, env: st.env, plants: [], frames };
+    const head = { tool: 'meter-tape', version: TAPE_VERSION, cell: 'scripted', class: 'node', device: 'none', browser: `node ${process.version}`, machine: machineOf(), day: DAY, wall: 'ms', env: st.env, plants: [], frames };
     const m = mathDiffs(st.math);
     const foot = { names: st.names, fnNames: st.fnNames, math: m.math, mathAsked: m.asked, mathEngine: m.engine, orphans: st.orphans, open: st.open, refs: st.refs, fns: st.fns };
     return { head, lines, foot };
@@ -920,10 +1066,13 @@ export function tapePage({ from = 120, plants = [], hints = null, build = { id: 
     };
   }
   const S = window.__step;
-  const P = (window.__meterTapePlants = { off: 0, floor: 0, hold: false, holdNext: false, late: 0, lateNext: 0, drawn: 0, step: -1, fired: [] });
+  // (the wall clock in whole milliseconds, as a browser gives it, beside the page's clock in fractions: two clocks, so
+  // that an episode's field taken from the one where it was the other's is seen. The head says so, `wall: 'ms'`, and the
+  // replay keeps the same clock: wallOf)
   const basePerf = performance.now, day = Date.now() - basePerf();
+  const P = (window.__meterTapePlants = { off: 0, floor: 0, hold: false, holdNext: false, late: 0, lateNext: 0, drawn: 0, step: -1, fired: [], day, wall: 'ms' });
   performance.now = () => Math.max(basePerf() + P.off, P.floor);
-  Date.now = () => day + performance.now();
+  Date.now = () => Math.floor(day + performance.now());
   const rawRaf = window.requestAnimationFrame, rawCancel = window.cancelAnimationFrame, live = new Map();
   let ids = 1 << 24, inRaf = false, inFlush = false;
   window.requestAnimationFrame = (cb) => {
@@ -968,11 +1117,23 @@ export function tapePage({ from = 120, plants = [], hints = null, build = { id: 
   };
 }
 
-/** The plants of a recording (spec-meters.md, lane T): a late beat; handovers 4, 9 and 14 ms late; a 22 ms drawing. */
+/**
+ * The plants of a recording (spec-meters.md, lane T): a late beat; handovers 4, 9 and 14 ms late; a 22 ms drawing. And,
+ * since Mon 14 Dec 2026 (the review's findings 3 and 8), two more kinds of late beat:
+ *   - three beats on end begun 4, 9 and 13 ms late, as WebKit gives them (his iPad's, src/rhythm.js): their steps are
+ *     one within a millisecond (20.7, 21.7, 20.7 ms), so the rhythm's own-time rule and its FOLLOW move the places the
+ *     sync monitor books, as WebKit (--webkit). The one late beat of 7 ms moved no answer of any rule of rhythm.js;
+ *   - a beat 6 ms late: 22.7 ms after the one before, past the account's loss of a step (22.0 ms) and short of the
+ *     clock's slip (23.3 ms): a loss booked without a slip, which no other plant makes (a late beat counted on time).
+ */
 export const PLANTS = Object.freeze([
   { kind: 'beat', at: 3, ms: 7 },
   { kind: 'handover', at: 6, ms: 4 },
   { kind: 'handover', at: 9, ms: 9 },
   { kind: 'handover', at: 12, ms: 14 },
   { kind: 'draw', at: 15, ms: 22 },
+  { kind: 'beat', at: 18, ms: 4 },
+  { kind: 'beat', at: 19, ms: 9 },
+  { kind: 'beat', at: 20, ms: 13 },
+  { kind: 'beat', at: 24, ms: 6 },
 ].map((p) => Object.freeze(p)));

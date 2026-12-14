@@ -131,10 +131,16 @@ test('a spoiling of the WebKit rule is not seen by the browser\'s replay, and is
   assert.match(d.was, /^≠ sync\./, `the first line that parts is an answer of the sync monitor: ${d.was}`);
 });
 
+// (each is first told where the tape holds its trace: `told`, what the replay's first difference says. The first three
+// at an answer of the inside; the fourth at an ARGUMENT the inside hands the page, so that a replay which stops
+// comparing those is seen, the review of Mon 14 Dec 2026, T1; the fifth at an episode's field taken from the page's
+// clock where it was the wall clock's, which only a tape whose wall clock is in whole milliseconds holds, S6a)
 const SPOILINGS = [
-  { name: 'a late handover\'s share of a frame (src/vsync.js, LATE_SHARE 0.32 into 0.6)', file: 'vsync.js', was: 'const LATE_SHARE = 0.32;', is: 'const LATE_SHARE = 0.6;' },
-  { name: 'the ghosting\'s mild grade (src/fidelity.js, 0.15 into 0.25)', file: 'fidelity.js', was: "score >= 0.15 ? 'mild' : 'none'", is: "score >= 0.25 ? 'mild' : 'none'" },
-  { name: 'the episode\'s rounding to a tenth (src/skip-log-format.js, round1 to hundredths)', file: 'skip-log-format.js', was: 'export const round1 = (v) => (Number.isFinite(v) ? +v.toFixed(1) : 0);', is: 'export const round1 = (v) => (Number.isFinite(v) ? +v.toFixed(2) : 0);' },
+  { name: 'a late handover\'s share of a frame (src/vsync.js, LATE_SHARE 0.32 into 0.6)', file: 'vsync.js', was: 'const LATE_SHARE = 0.32;', is: 'const LATE_SHARE = 0.6;', told: /^the answer of sync\.\w+\(…\), at \w/ },
+  { name: 'the ghosting\'s mild grade (src/fidelity.js, 0.15 into 0.25)', file: 'fidelity.js', was: "score >= 0.15 ? 'mild' : 'none'", is: "score >= 0.25 ? 'mild' : 'none'", told: /^the answer of fid\.\w+\(…\), at \w/ },
+  { name: 'the episode\'s rounding to a tenth (src/skip-log-format.js, round1 to hundredths)', file: 'skip-log-format.js', was: 'export const round1 = (v) => (Number.isFinite(v) ? +v.toFixed(1) : 0);', is: 'export const round1 = (v) => (Number.isFinite(v) ? +v.toFixed(2) : 0);', told: /^the answer of log\.flush\(…\), at \w/ },
+  { name: 'the logger\'s idle timer, 8000 ms into 8001 (src/skip-log.js): told at the argument it hands setTimeout', file: 'skip-log.js', was: "(host === 'spacesheep' ? 5000 : 8000)", is: "(host === 'spacesheep' ? 5000 : 8001)", told: /^the arguments of setTimeout\(…\) asked, at \[1\]$/ },
+  { name: 'an episode\'s duration from the page\'s clock, not the wall clock (src/skip-log.js, durationMs)', file: 'skip-log.js', was: 'const durationMsNow = Math.max(0, Math.round(tNow - episodeStartMs));', is: 'const durationMsNow = Math.max(0, Math.round(perfNow() - episodeStartPerfMs));', told: /^the answer of log\.flush\(…\), at durationMs$/ },
 ];
 
 for (const spoil of SPOILINGS) {
@@ -148,8 +154,89 @@ for (const spoil of SPOILINGS) {
     assert.ok(d && Array.isArray(d.at), `the spoiled tree's own recording parts from the tape: ${JSON.stringify(d)}`);
     assert.equal(r.first.at[0], d.at[0], `the replay names the entry of the top at which the recordings part (${d.entry}: ${d.what}); it named ${r.first.entry}: ${r.first.what}`);
     assert.equal(r.first.path[0], T.describe(tape.top[d.at[0]], tape.foot));
+    // (and says what parts, down to the key: a value cut at its head would show two texts still alike)
+    assert.match(r.first.what, spoil.told, `the replay's first difference: ${r.first.what} (the tape ${r.first.was}, the replay ${r.first.is})`);
+    assert.notEqual(r.first.was, r.first.is);
   });
 }
+
+test('the wall clock is the recording\'s: whole milliseconds where the head says so, and a replay that keeps another parts', async (t) => {
+  const { tape } = await clean(t);
+  assert.equal(tape.head.wall, 'ms');
+  assert.ok(tape.head.machine && tape.head.machine.os && tape.head.machine.cpu, 'the head names the machine');
+  const flush = tape.top.find((e) => e.w === 'log.flush');
+  assert.ok(Number.isInteger(flush.r.ts) && Number.isInteger(flush.r.episodeStartTs), `an episode's times are whole milliseconds: ${flush.r.ts}`);
+  const { wall, ...head } = tape.head;
+  const r = await T.replay({ ...tape, head }, SRC);
+  assert.ok(r.first, 'the same tape replayed with the page\'s clock as its wall clock parts from it');
+  assert.equal(T.wallOf({ day: 1000 })(0.75), 1000.75, 'a tape of the first tool: the page\'s clock');
+  assert.equal(T.wallOf({ day: 1000, wall: 'ms' })(0.75), 1000, 'a tape that says so: whole milliseconds');
+});
+
+/** A tape like `tape` with its foot (or head, or one entry) changed by `edit`, as a new object. */
+const edited = (tape, edit) => { const c = JSON.parse(JSON.stringify({ head: tape.head, foot: tape.foot, top: tape.top })); edit(c); return c; };
+
+test('--compare: a difference of the foot\'s Math books alone is a note, and any other is named by its key down to the value', async (t) => {
+  const { tape } = await clean(t);
+  // (the inside asked Math of other arguments as its modules were made, and every answer is the same: 791c7f8 against
+  // 5aa81b8 on the mini, Mon 14 Dec 2026, mathAsked in 39 of 39 cells)
+  const books = edited(tape, (c) => {
+    c.foot.mathAsked = { ...c.foot.mathAsked, sin: (c.foot.mathAsked.sin || 0) + 15, cos: (c.foot.mathAsked.cos || 0) + 15 };
+    c.foot.math = { ...c.foot.math, sin: [...(c.foot.math.sin || []), ['0.5', 1]] };
+    c.foot.mathEngine = 'node 26.6.0, V8 14.6.202.34-node.26';
+  });
+  const notes = [];
+  assert.equal(T.compareTapes(tape, books, { notes }), null, 'no difference of the cell');
+  assert.deepEqual(notes.map((n) => n.key).sort(), ['math', 'mathAsked', 'mathEngine']);
+  assert.match(notes.find((n) => n.key === 'mathAsked').what, /sin \d+ against \d+/);
+  // (a difference of the foot that is not the books: named by its key and the place where the two part)
+  const ref = Object.keys(tape.foot.names)[3];
+  const names = edited(tape, (c) => { c.foot.names[ref].as = `${c.foot.names[ref].as}.other`; });
+  const d = T.compareTapes(tape, names);
+  assert.ok(d && d.at === 'foot', JSON.stringify(d));
+  assert.equal(d.what, `the foot's names, at ${ref}.as`);
+  assert.ok(d.is.endsWith('.other"') && !d.was.endsWith('.other"'), `${d.was} | ${d.is}`);
+  // (an entry's answer that parts deep inside: its key, and the two values there)
+  const at = tape.top.findIndex((e) => e.w === 'log.flush');
+  const deep = edited(tape, (c) => { c.top[at].r.skips += 1; });
+  const e = T.compareTapes(tape, deep);
+  assert.deepEqual([e.at, e.what, e.was, e.is], [[at], 'the answer, at skips', String(tape.top[at].r.skips), String(tape.top[at].r.skips + 1)]);
+  // (a long text that parts far in is shown where it parts, not cut at its head)
+  const a = { k: 'out', i: 1, a: [`${'x'.repeat(400)}A`] }, b = { k: 'out', i: 1, a: [`${'x'.repeat(400)}B`] };
+  const f = T.compareTapes({ head: {}, top: [a], foot: {} }, { head: {}, top: [b], foot: {} });
+  assert.equal(f.what, 'the arguments, at [0]');
+  assert.ok(/A"$/.test(f.was) && /B"$/.test(f.is) && f.was.includes('from letter'), `${f.was} | ${f.is}`);
+});
+
+test('--compare refuses two machines or two browsers (exit 2), and sets one machine\'s recordings beside each other', async (t) => {
+  const { spawnSync } = await import('node:child_process');
+  const { tape } = await clean(t);
+  const h = tape.head;
+  assert.equal(T.apartMachines(h, h), null);
+  assert.match(T.apartMachines(h, { ...h, browser: 'Chrome 158.0.8127.108' }), /two browsers/);
+  assert.match(T.apartMachines(h, { ...h, machine: { ...h.machine, gpu: 'another card' } }), /two machines \(gpu: /);
+  const { machine, ...old } = h;
+  assert.match(T.apartMachines(old, h), /^A does not say which machine/);
+  assert.equal(T.apartMachines(old, old), null, 'two tapes of the first tool: their browsers alone say');
+  const dirs = {};
+  const put = (name, tp) => { const dir = dirs[name] = T.tmpDir(`test-${name}`); made.push(dir); T.writeTape(path.join(dir, 'scripted.tape.gz'), { head: tp.head, lines: tp.top.map((x) => JSON.stringify(x)), foot: tp.foot }); };
+  put('base', tape);
+  put('books', edited(tape, (c) => { c.foot.mathAsked = { ...c.foot.mathAsked, sin: (c.foot.mathAsked.sin || 0) + 15 }; }));
+  put('other', edited(tape, (c) => { c.head.machine = { ...c.head.machine, gpu: 'another card' }; }));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const cmp = (...args) => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'meter-tape.mjs'), '--compare', ...args], { env, encoding: 'utf8', timeout: 60000 });
+  const same = cmp(dirs.base, dirs.books);
+  assert.equal(same.status, 0, `${same.stdout}\n${same.stderr}`);
+  assert.match(same.stdout, /same scripted {2}entry for entry; note, the tool's books of the browser's Math alone differ .*mathAsked/);
+  assert.match(same.stdout, /The same\. \(1 cell with a note/);
+  const no = cmp(dirs.base, dirs.other);
+  assert.equal(no.status, 2, `${no.stdout}\n${no.stderr}`);
+  assert.match(no.stderr, /refuses: scripted: they were recorded on two machines/);
+  const any = cmp(dirs.base, dirs.other, '--any-machine');
+  assert.equal(any.status, 1, `${any.stdout}\n${any.stderr}`);
+  assert.match(any.stdout, /DIFF scripted {2}in the head: the head's machine, at gpu/);
+});
 
 test('--spoil: each spoiling replayed against the tapes that run its code, and those no tape runs named so', async (t) => {
   const { spawnSync } = await import('node:child_process');
