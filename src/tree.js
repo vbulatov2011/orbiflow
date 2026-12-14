@@ -1160,8 +1160,7 @@ export function tilesNear(geo, R, { from = null, max = 60000, dirCull = null, uh
           cx = a0 * b2 + a1 * b5 + a2 * b8;
           cy = a3 * b2 + a4 * b5 + a5 * b8;
         }
-        const sl = 4e-13 * cz * cz;
-        if (!seen.addXYZ(ry, r.par, cx, cy, cz, sl > 1e-6 ? sl : 1e-6)) continue;
+        if (!seen.addXYZ(ry, r.par, cx, cy, cz, TileSet.slack(cz))) continue;
         const b0 = b[0], b1 = b[1], b3 = b[3], b4 = b[4], b6 = b[6], b7 = b[7];
         const m6 = a6 * b0 + a7 * b3 + a8 * b6;
         const m7 = a6 * b1 + a7 * b4 + a8 * b7;
@@ -1230,8 +1229,7 @@ export function tilesAroundPoint(geo, pt, R, max = 320) {
         if (!coshGapLe(H, m6, m7, cz, zR, shR)) continue;
         const cx = a0 * b2 + a1 * b5 + a2 * b8;
         const cy = a3 * b2 + a4 * b5 + a5 * b8;
-        const sl = 4e-13 * cz * cz;
-        if (!seen.addXYZ(ry, r.par, cx, cy, cz, sl > 1e-6 ? sl : 1e-6)) continue;
+        if (!seen.addXYZ(ry, r.par, cx, cy, cz, TileSet.slack(cz))) continue;
         if (out.length >= max) return null;
         const m0 = a0 * b0 + a1 * b3 + a2 * b6;
         const m1 = a0 * b1 + a1 * b4 + a2 * b7;
@@ -1413,8 +1411,7 @@ export function createIncrementalTiler() {
     const uCoreZ = useUf ? useUf.coreZ : 0;
     job.uCoreNearZ = uCoreZ > 0 ? Math.cosh(Math.acosh(Math.max(1, uCoreZ)) + 2 * geoMaxHexR(geo) + 0.15) : 0;
     first.inView = coshGapLe(geo.hc[startY], first.Mc[6], first.Mc[7], fz, job.zmax, job.shmax);
-    const fsl = 4e-13 * fz * fz;
-    job.set.addIdxXYZ(first.y, first.par, fx, fy, fz, fsl > 1e-6 ? fsl : 1e-6, 0);
+    job.set.addIdxXYZ(first.y, first.par, fx, fy, fz, TileSet.slack(fz), 0);
     job.list.push(first);
     job.q = 0;
   }
@@ -1458,8 +1455,7 @@ export function createIncrementalTiler() {
           cy = a3 * b2 + a4 * b5 + a5 * b8;
         }
         const idx = into.length;
-        const sl = 4e-13 * cz * cz;
-        if (!set.addIdxXYZ(ry, r.par, cx, cy, cz, sl > 1e-6 ? sl : 1e-6, idx)) continue;
+        if (!set.addIdxXYZ(ry, r.par, cx, cy, cz, TileSet.slack(cz), idx)) continue;
         const m0 = a0 * b0 + a1 * b3 + a2 * b6;
         const m1 = a0 * b1 + a1 * b4 + a2 * b7;
         const m3 = a3 * b0 + a4 * b3 + a5 * b6;
@@ -1840,8 +1836,7 @@ export function createIncrementalTiler() {
         const cz = a6 * b2 + a7 * b5 + a8 * b8;
         const cx = a0 * b2 + a1 * b5 + a2 * b8;
         const cy = a3 * b2 + a4 * b5 + a5 * b8;
-        const sl = 4e-13 * cz * cz;
-        const nIdx = activeSet.findIdxXYZ(r.y, r.par, cx, cy, cz, sl > 1e-6 ? sl : 1e-6);
+        const nIdx = activeSet.findIdxXYZ(r.y, r.par, cx, cy, cz, TileSet.slack(cz));
         if (nIdx >= 0) {
           active[nIdx].isBoundary = true;
           active[nIdx].bMask |= 15;
@@ -1935,8 +1930,7 @@ export function createIncrementalTiler() {
         const acz = a6 * b2 + a7 * b5 + a8 * b8;
         const acx = a0 * b2 + a1 * b5 + a2 * b8;
         const acy = a3 * b2 + a4 * b5 + a5 * b8;
-        const sl = 4e-13 * acz * acz;
-        const slack = sl > 1e-6 ? sl : 1e-6;
+        const slack = TileSet.slack(acz);
         if (activeSet.hasXYZ(ry, r.par, acx, acy, acz, slack)) continue;
         const cm8 = rv6 * acx + rv7 * acy + rv8 * acz;
         let cm2 = 0, cm5 = 0, haveCmXY = false;
