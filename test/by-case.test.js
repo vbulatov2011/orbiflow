@@ -225,6 +225,9 @@ test('a place that is new to its file on a line that left another file has moved
   assert.deepEqual(pool.map((l) => l.places.map((p) => p.text)), [['a(isPhone);', 'b(isPhone);'], []], 'what answered is taken out');
   assert.deepEqual(movedOf(placesOf('b(isPhone);\nb(isPhone);\nc(gpuClass);').device, pool), { moved: 1, from: ['src/old.js'] });
   assert.deepEqual(movedOf(placesOf('a(isPhone, 1);').device, left()), { moved: 0, from: [] }, 'a line reworded on its way reads as new');
+  // a line that left two files (code that was copied, taken out of both) answers once, and the other file's stays
+  const twins = [{ file: 'src/one.js', places: placesOf('t(isPhone);\n').device }, { file: 'src/two.js', places: placesOf('t(isPhone);\n').device }];
+  assert.deepEqual([movedOf(placesOf('t(isPhone);\n').device, twins), twins.map((l) => l.places.length)], [{ moved: 1, from: ['src/one.js'] }, [0, 1]]);
   assert.deepEqual([movedOf([], left()), movedOf(placesOf('a(isPhone);').device, []), movedOf(null, null)], [{ moved: 0, from: [] }, { moved: 0, from: [] }, { moved: 0, from: [] }]);
 
   // a file renamed: its two places stand in a file the baseline does not name, and the file it names is gone
@@ -697,6 +700,37 @@ test('the command where places only moved: a file renamed and a file split are t
     const r = s.tool(...args);
     assert.ok(r.status === 2 && said.test(r.stderr) && !r.stdout, `${args.join(' ')}: ${r.status} ${r.stderr}`);
   }
+});
+
+test('the guards of a deal, which adds nothing: --all does not deal a sum that would rise, a line copied has not moved, nor has one that left a file which holds no fewer', (t) => {
+  // (--deal is the one command that raises a file's line. Each of these three it must refuse; a later change to the
+  //  tool that lets one through raises the count unseen, for the sums the test holds are the first count's, with room)
+  if (spawnSync('git', ['--version']).status !== 0) { t.skip('no git on this machine'); return; }
+  const s = scratch(t), dpr = 'export const dpr = isPhone ? 1 : 2;\n';
+  s.put('src/d.js', 'x(isPhone);\ny(isPhone);\n');                                                   // device 2
+  s.git('init', '-q', '-b', 'main');
+  assert.equal(s.tool('--init').status, 0);
+  s.git('add', '-A'); s.git('commit', '-q', '-m', 'the start');
+  const was = s.baseline(), over = (j) => j.over.map((o) => [o.file, o.kind, o.now, o.allowed, o.moved, o.from]);
+  // (a) a place added and none taken out: the device's sum would rise, and on the keeper's word too nothing is dealt
+  s.put('src/a.js', `${TREE['src/a.js']}${SPOIL}\n`);
+  const a = s.json('--deal', '--all');
+  assert.deepEqual([a.status, s.baseline()], [1, was], `--deal --all dealt a place that was added: ${a.dealt}`);
+  assert.match(a.dealt, /^test\/by-case-baseline\.json: NOT dealt again\. .*: device 6, allowed 4\. /);
+  // (b) a copy is no move: a.js takes one place out, so it holds fewer than allowed, and its other line is copied to
+  //     c.js and stays in a.js. Only what a file no longer holds can have left it
+  s.put('src/a.js', dpr); s.put('src/c.js', dpr);
+  const b = s.json('--deal');
+  assert.deepEqual([b.status, over(b), s.baseline()], [1, [['src/c.js', 'device', 1, 0, 0, []]], was], `a line copied, and still in the file it came from, was taken as moved: ${b.dealt}`);
+  assert.match(b.dealt, /NOT dealt again\. Of the 1 place that stands over, 1 was not found on a line that left another file: by that it is new/);
+  // (c) a.js's dpr line goes to c.js while a.js takes a new place in the same change, so a.js holds no fewer than it
+  //     may: the place is new. The room that an earlier commit left in d.js is no room for it
+  s.put('src/a.js', TREE['src/a.js']); s.rm('src/c.js');
+  s.put('src/d.js', 'x(isPhone);\n'); s.git('commit', '-q', '-a', '-m', 'a place out of d.js');
+  s.put('src/a.js', 'const isPhone = innerWidth < 500;\nconst big = isTablet;\n'); s.put('src/c.js', dpr);
+  const c = s.json('--deal');
+  assert.deepEqual([c.status, over(c), c.under.map((u) => [u.file, u.kind]), s.baseline()], [1, [['src/c.js', 'device', 1, 0, 0, []]], [['src/d.js', 'device']], was], `a line that left a file which holds no fewer was taken as moved: ${c.dealt}`);
+  assert.match(c.dealt, /NOT dealt again\. Of the 1 place that stands over, 1 was not found on a line that left another file/);
 });
 
 test('the command after a merge of two branches that both tightened: nothing is judged by a baseline with both sides in it, and --tighten puts them together', (t) => {
