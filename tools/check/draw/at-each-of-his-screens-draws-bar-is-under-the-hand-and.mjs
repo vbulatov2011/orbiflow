@@ -1,3 +1,4 @@
+import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
 import { section, errors, ok, waitFrames, openBare, state, rest } from '../harness.mjs';
 
 // ---- Draw (his note of Sat 12 Dec 2026, 19:51, and his typed ask of 21:20) ----

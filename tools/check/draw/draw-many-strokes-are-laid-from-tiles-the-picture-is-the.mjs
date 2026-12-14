@@ -1,3 +1,4 @@
+import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
 import { section, errors, ok, waitFrames, openBare, rest } from '../harness.mjs';
 
 // ---- Draw's strokes from tiles (Sun 13 Dec 2026) ----

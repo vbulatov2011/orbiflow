@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
 import { here, section, errors, ok, waitFrames, openBare, state, rest } from '../harness.mjs';
 
 // ---- Draw with the scissors on (Sun 13 Dec 2026) ----

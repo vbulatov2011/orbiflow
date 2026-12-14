@@ -1,3 +1,4 @@
+import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
 import { section, errors, ok, openBare, rest } from '../harness.mjs';
 
 // ---- the ghost meter at rest (found by tools/draw-sweep.mjs, Sun 13 Dec 2026) ----
