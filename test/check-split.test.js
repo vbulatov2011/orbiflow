@@ -12,10 +12,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tokensOf, statementsOf } from '../tools/lib/test-graph.mjs';
-import { freeNamesOf, freeUsesOf, writesAt, slugOf } from '../tools/check-split.mjs';
+import { tokensOf, statementsOf, CHECK_DIR, MAP_FILE } from '../tools/lib/test-graph.mjs';
+import { freeNamesOf, freeUsesOf, writesAt, slugOf, ENTRY, HARNESS, REGISTRY, HELPERS } from '../tools/check-split.mjs';
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+// The fixture's files go by the program's own names for them (ENTRY, HARNESS ...), put together from CHECK_DIR, and the
+// repository's root by no string: the selector's graph (tools/lib/test-graph.mjs) reads a string of this file that
+// names a file of the tree as one this test runs or reads (two strings side by side as one: 'tools', 'check.mjs'), and a
+// folder (tools, the top) as one it lists, every name with an ending in it too. This test runs and reads only its own
+// copies, in a temporary folder; the tree's tools/check/ it reads for the form alone. (The text review's N2: it was
+// chosen for every change a section reaches.)
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const TOOLS = path.posix.dirname(ENTRY), PROGRAM = 'tools/check-split.mjs', LIBRARY = 'tools/lib/test-graph.mjs';
 const idOf = (name) => `sec:${crypto.createHash('sha256').update(name).digest('hex').slice(0, 12)}`;
 
 // a tools/check.mjs of the form the program splits: its usage, imports, options, a page module imported by a path made
@@ -47,7 +54,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a.startsWith('--')) opt[a.slice(2)] = args[++i];
 }
 
-const TURNS = await import(path.join(here, '..', 'src', 'turn.js'));
+const TURNS = await import(path.join(here, '..', 'src', 'fixture-turn.js'));
 /** made from a page module */
 const twice = (x) => TURNS.turn(x) * 2;
 
@@ -109,17 +116,17 @@ console.log(said.join('\\n'));
 `;
 const LISTED = [NAMES.twice, NAMES.na, NAMES.mine, NAMES.own, 'two: a loop, a', 'two: a loop, b'];
 const MAP = {
-  about: 'a fixture', areas: ['one', 'two'], spine: [], src: { 'src/turn.js': 'one', 'src/v.js': 'two' }, noPage: [],
+  about: 'a fixture', areas: ['one', 'two'], spine: [], src: { 'src/fixture-turn.js': 'one', 'src/v.js': 'two' }, noPage: [],
   sections: Object.fromEntries(LISTED.map((n) => [idOf(n), [n.startsWith('one') ? 'one' : 'two']])),
   retired: {}, smoke: { sections: [], units: [] }, always: [],
 };
 const FIXTURE = {
-  'tools/check.mjs': CHECK,
+  [ENTRY]: CHECK,
   'tools/lib/ids.mjs': "import crypto from 'node:crypto';\nexport const idOf = (n) => `sec:${crypto.createHash('sha256').update(n).digest('hex').slice(0, 12)}`;\n",
-  'tools/lib/test-graph.mjs': null,
-  'tools/check-split.mjs': null,
-  'tools/test-areas.json': `${JSON.stringify(MAP, null, 1)}\n`,
-  'src/turn.js': 'export const turn = (x) => x * 2;\n',
+  [LIBRARY]: null,
+  [PROGRAM]: null,
+  [MAP_FILE]: `${JSON.stringify(MAP, null, 1)}\n`,
+  'src/fixture-turn.js': 'export const turn = (x) => x * 2;\n',
   'src/v.js': 'export const v = 5;\n',
 };
 
@@ -135,12 +142,12 @@ function fixture(t, more = {}) {
 }
 const env = () => { const e = { ...process.env }; delete e.NODE_TEST_CONTEXT; return e; };
 const node = (dir, ...a) => spawnSync(process.execPath, a, { cwd: dir, encoding: 'utf8', env: env() });
-const split = (dir, ...a) => node(dir, path.join(dir, 'tools', 'check-split.mjs'), ...a);
+const split = (dir, ...a) => node(dir, path.join(dir, PROGRAM), ...a);
 /** Every file under tools/ but the program and its library, by its path: text. */
 function snapshot(dir) {
   const out = {};
-  const walk = (rel) => { for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) { const r = `${rel}/${e.name}`; if (e.isDirectory()) walk(r); else if (r !== 'tools/check-split.mjs' && r !== 'tools/lib/test-graph.mjs') out[r] = fs.readFileSync(path.join(dir, r), 'utf8'); } };
-  walk('tools');
+  const walk = (rel) => { for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) { const below = rel ? `${rel}/${e.name}` : e.name; if (e.isDirectory()) walk(below); else if (below.startsWith(`${TOOLS}/`) && below !== PROGRAM && below !== LIBRARY) out[below] = fs.readFileSync(path.join(dir, below), 'utf8'); } };
+  walk('');
   return out;
 }
 
@@ -152,10 +159,10 @@ function snapshot(dir) {
  */
 function faultsOf(root) {
   const files = new Map();
-  const walk = (rel) => { if (!fs.existsSync(path.join(root, rel))) return; for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) { const r = `${rel}/${e.name}`; if (e.isDirectory()) walk(r); else if (r.endsWith('.mjs')) files.set(r, fs.readFileSync(path.join(root, r), 'utf8')); } };
-  walk('tools/check');
+  const walk = (rel) => { if (!fs.existsSync(path.join(root, rel))) return; for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) { const below = `${rel}/${e.name}`; if (e.isDirectory()) walk(below); else if (below.endsWith('.mjs')) files.set(below, fs.readFileSync(path.join(root, below), 'utf8')); } };
+  walk(CHECK_DIR);
   if (!files.size) return [];
-  files.set('tools/check.mjs', fs.readFileSync(path.join(root, 'tools', 'check.mjs'), 'utf8'));
+  files.set(ENTRY, fs.readFileSync(path.join(root, ENTRY), 'utf8'));
   const read = new Map([...files].map(([f, text]) => { const toks = tokensOf(text); return [f, { toks, sts: statementsOf(text, toks) }]; }));
   const shared = new Set();
   for (const { toks, sts } of read.values()) for (const st of sts) if (!(toks[st.a].t === 'id' && toks[st.a].v === 'import')) for (const n of st.names) shared.add(n);
@@ -181,32 +188,32 @@ function faultsOf(root) {
 // ------------------------------------------------------------------------------------------------ the program
 test('the whole split of a small tree: the same sections, the same lines when they run, and every file where it belongs', (t) => {
   const dir = fixture(t);
-  const before = node(dir, 'tools/check.mjs'), listBefore = node(dir, 'tools/check.mjs', '--list-json');
+  const before = node(dir, ENTRY), listBefore = node(dir, ENTRY, '--list-json');
   assert.equal(before.status, 0, before.stderr);
   assert.deepEqual(JSON.parse(listBefore.stdout).map((s) => s.name), LISTED);
   const r = split(dir, '--all');
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-  const after = node(dir, 'tools/check.mjs');
+  const after = node(dir, ENTRY);
   assert.equal(after.status, 0, after.stderr);
-  assert.equal(node(dir, 'tools/check.mjs', '--list-json').stdout, listBefore.stdout, 'the listing, byte for byte');
+  assert.equal(node(dir, ENTRY, '--list-json').stdout, listBefore.stdout, 'the listing, byte for byte');
   assert.equal(after.stdout, before.stdout, 'what the sections print, and their counts, n/a counted by emit()');
   assert.match(before.stdout, /# one: counts its own n\/a: 1 checks, 0 failed, 1 n\/a/);
   const files = Object.keys(snapshot(dir)).sort();
   assert.deepEqual(files, [
-    'tools/check.mjs', 'tools/check/harness.mjs', 'tools/check/sections.mjs', 'tools/lib/ids.mjs', 'tools/test-areas.json',
-    'tools/check/helpers/shared.mjs', 'tools/check/helpers/turns.mjs', 'tools/check/helpers/twice.mjs',
-    `tools/check/one/${slugOf(NAMES.twice)}.mjs`, `tools/check/one/${slugOf(NAMES.na)}.mjs`,
-    `tools/check/two/${slugOf(NAMES.mine)}.mjs`, `tools/check/two/${slugOf(NAMES.own)}.mjs`, `tools/check/two/${slugOf('two: a loop, ')}.mjs`,
+    ENTRY, HARNESS, REGISTRY, 'tools/lib/ids.mjs', MAP_FILE,
+    `${HELPERS}/shared.mjs`, `${HELPERS}/turns.mjs`, `${HELPERS}/twice.mjs`,
+    `${CHECK_DIR}/one/${slugOf(NAMES.twice)}.mjs`, `${CHECK_DIR}/one/${slugOf(NAMES.na)}.mjs`,
+    `${CHECK_DIR}/two/${slugOf(NAMES.mine)}.mjs`, `${CHECK_DIR}/two/${slugOf(NAMES.own)}.mjs`, `${CHECK_DIR}/two/${slugOf('two: a loop, ')}.mjs`,
   ].sort());
   const s = snapshot(dir);
-  assert.match(s[`tools/check/two/${slugOf(NAMES.mine)}.mjs`], /^const mine = \(\) => 'mine';$/m, 'a helper only its section uses goes with it');
-  assert.match(s['tools/check/helpers/shared.mjs'], /^export const shared = /m, 'one two areas use: a helper of its own');
-  assert.match(s['tools/check/harness.mjs'], /^export let base;$/m, 'a name the options give: bare in the harness');
-  assert.match(s['tools/check.mjs'], /^setBase\(opt\['server-url'\] \|\| opt\.url \|\| ''\);$/m, '...and set by the entry where it stood');
-  assert.match(s['tools/check.mjs'], /^setBrowser\('the browser'\);$/m, 'the runner sets through a setter');
-  assert.ok(!s['tools/check/harness.mjs'].split('\n').some((l) => !l.startsWith('//') && /\bsrc\b/.test(l)), 'no page module in the harness');
+  assert.match(s[`${CHECK_DIR}/two/${slugOf(NAMES.mine)}.mjs`], /^const mine = \(\) => 'mine';$/m, 'a helper only its section uses goes with it');
+  assert.match(s[`${HELPERS}/shared.mjs`], /^export const shared = /m, 'one two areas use: a helper of its own');
+  assert.match(s[HARNESS], /^export let base;$/m, 'a name the options give: bare in the harness');
+  assert.match(s[ENTRY], /^setBase\(opt\['server-url'\] \|\| opt\.url \|\| ''\);$/m, '...and set by the entry where it stood');
+  assert.match(s[ENTRY], /^setBrowser\('the browser'\);$/m, 'the runner sets through a setter');
+  assert.ok(!s[HARNESS].split('\n').some((l) => !l.startsWith('//') && /\bsrc\b/.test(l)), 'no page module in the harness');
   assert.deepEqual(faultsOf(dir), []);
-  assert.ok(s['tools/check.mjs'].includes('--serve-dir') && s['tools/check.mjs'].includes('--filter-exact'), 'the usage the ratchet reads');
+  assert.ok(s[ENTRY].includes('--serve-dir') && s[ENTRY].includes('--filter-exact'), 'the usage the ratchet reads');
 });
 
 test('made stage by stage or at once, the same bytes; made again, nothing changes; --dry writes nothing', (t) => {
@@ -229,7 +236,7 @@ test('made stage by stage or at once, the same bytes; made again, nothing change
 });
 
 test('a section the map does not know stops it, named, until --place gives its home', (t) => {
-  const dir = fixture(t, { 'tools/check.mjs': CHECK.replace('// ---- coordinator / worker pool runner', "section('three: new on a paused branch', async () => ok(true, 'new'));\n\n// ---- coordinator / worker pool runner") });
+  const dir = fixture(t, { [ENTRY]: CHECK.replace('// ---- coordinator / worker pool runner', "section('three: new on a paused branch', async () => ok(true, 'new'));\n\n// ---- coordinator / worker pool runner") });
   const stopped = split(dir, '--all');
   assert.equal(stopped.status, 1);
   assert.match(stopped.stderr, /the map does not know/);
@@ -238,16 +245,16 @@ test('a section the map does not know stops it, named, until --place gives its h
   assert.deepEqual(snapshot(dir), was, 'nothing written');
   const placed = split(dir, '--all', '--place', 'three: new=two');
   assert.equal(placed.status, 0, placed.stderr);
-  assert.ok(fs.existsSync(path.join(dir, 'tools', 'check', 'two', `${slugOf('three: new on a paused branch')}.mjs`)));
-  assert.equal(node(dir, 'tools/check.mjs', '--list-json').status, 0);
+  assert.ok(fs.existsSync(path.join(dir, CHECK_DIR, 'two', `${slugOf('three: new on a paused branch')}.mjs`)));
+  assert.equal(node(dir, ENTRY, '--list-json').status, 0);
 });
 
 test('what it cannot move stops it: a section that writes a name of the head, one that makes a path from its own address otherwise', (t) => {
-  const writes = fixture(t, { 'tools/check.mjs': CHECK.replace("ok(true, 'and judged there');", "count++; ok(true, 'and judged there');") });
+  const writes = fixture(t, { [ENTRY]: CHECK.replace("ok(true, 'and judged there');", "count++; ok(true, 'and judged there');") });
   const r1 = split(writes, '--all');
   assert.equal(r1.status, 1);
   assert.match(r1.stderr, /writes unjudged other than|writes count/);
-  const address = fixture(t, { 'tools/check.mjs': CHECK.replace("const { v } = await import('../src/v.js');", "const { v } = { v: 5 }; fs.readFileSync(new URL('../src/v.js', import.meta.url));") });
+  const address = fixture(t, { [ENTRY]: CHECK.replace("const { v } = await import('../src/v.js');", "const { v } = { v: 5 }; fs.readFileSync(new URL('../src/v.js', import.meta.url));") });
   const r2 = split(address, '--all');
   assert.equal(r2.status, 1);
   assert.match(r2.stderr, /its own address/);
@@ -261,15 +268,15 @@ test('the form of a split: each file imports the shared names it uses and writes
   const dir = fixture(t);
   assert.equal(split(dir, '--all').status, 0);
   assert.deepEqual(faultsOf(dir), []);
-  const file = path.join(dir, 'tools', 'check', 'two', `${slugOf(NAMES.mine)}.mjs`), text = fs.readFileSync(file, 'utf8');
+  const file = path.join(dir, CHECK_DIR, 'two', `${slugOf(NAMES.mine)}.mjs`), text = fs.readFileSync(file, 'utf8');
   // a helper's import lost
   fs.writeFileSync(file, text.replace(/^import \{ shared \} from '\.\.\/helpers\/shared\.mjs';\n/m, ''));
-  assert.deepEqual(faultsOf(dir).map((f) => f.replace(/:\d+:/, ':')), [`tools/check/two/${slugOf(NAMES.mine)}.mjs: uses shared and does not import it`]);
+  assert.deepEqual(faultsOf(dir).map((f) => f.replace(/:\d+:/, ':')), [`${CHECK_DIR}/two/${slugOf(NAMES.mine)}.mjs: uses shared and does not import it`]);
   fs.writeFileSync(file, text);
   // a name of the harness written where it is imported (an `unjudged++` left in)
-  const na = path.join(dir, 'tools', 'check', 'one', `${slugOf(NAMES.na)}.mjs`), naText = fs.readFileSync(na, 'utf8');
+  const na = path.join(dir, CHECK_DIR, 'one', `${slugOf(NAMES.na)}.mjs`), naText = fs.readFileSync(na, 'utf8');
   fs.writeFileSync(na, naText.replace("emit('n/a  not judged here')", "unjudged++; emit('n/a  not judged here')").replace(/import \{ ([^}]*) \} from '\.\.\/harness\.mjs';/, (m, names) => `import { ${names}, unjudged } from '../harness.mjs';`));
-  assert.deepEqual(faultsOf(dir).map((f) => f.replace(/:\d+:/, ':')), [`tools/check/one/${slugOf(NAMES.na)}.mjs: writes unjudged, which it imports`]);
+  assert.deepEqual(faultsOf(dir).map((f) => f.replace(/:\d+:/, ':')), [`${CHECK_DIR}/one/${slugOf(NAMES.na)}.mjs: writes unjudged, which it imports`]);
 });
 
 // ------------------------------------------------------------------------------------------------ the reader

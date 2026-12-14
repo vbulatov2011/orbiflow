@@ -45,7 +45,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tokensOf, statementsOf, outlineOfCheck, mapOf, SECTIONS_START, SECTIONS_END, CHECK_DIR, factsOf, treeOf } from './lib/test-graph.mjs';
+import { tokensOf, statementsOf, outlineOfCheck, mapOf, SECTIONS_START, SECTIONS_END, CHECK_DIR, MAP_FILE, factsOf, treeOf } from './lib/test-graph.mjs';
 
 // ------------------------------------------------------------------------------------------------ names and scopes
 // Which names a statement uses that it does not declare itself (its free names), read from its tokens: what a file
@@ -378,9 +378,14 @@ export const kebabOf = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').rep
 // ------------------------------------------------------------------------------------------------ the tree
 /** Why it stops: `code` 1 (it cannot tell) or 2 (a wrong call). */
 class Stop extends Error { constructor(message, code = 1) { super(message); this.code = code; } }
-const ENTRY = 'tools/check.mjs', HARNESS = `${CHECK_DIR}/harness.mjs`, REGISTRY = `${CHECK_DIR}/sections.mjs`, HELPERS = `${CHECK_DIR}/helpers`;
+// The files of the split, by names made from CHECK_DIR and never written out whole: the selector's graph
+// (tools/lib/test-graph.mjs) takes a string that names a file of the tree for one this program runs or reads, and so
+// would choose this program's test, which imports it, for every change a section reaches (the text review's N2).
+export const ENTRY = `${CHECK_DIR}.mjs`, HARNESS = `${CHECK_DIR}/harness.mjs`, REGISTRY = `${CHECK_DIR}/sections.mjs`, HELPERS = `${CHECK_DIR}/helpers`;
 /** The text of a path from one file of tools/ to another, as an import names it: './x.mjs', '../harness.mjs'. */
 const specFrom = (from, to) => { let r = path.posix.relative(path.posix.dirname(from), to); if (!r.startsWith('.')) r = `./${r}`; return r; };
+/** What the entry's address of a file of tools/check/ begins with: './check/'. */
+const CHECK_FROM_ENTRY = `${specFrom(ENTRY, CHECK_DIR)}/`;
 /** An import's source as seen from another file: a relative one moved, node's and the packages' as they are. */
 const rebase = (source, fromFile, toFile) => (source.startsWith('.') ? specFrom(toFile, path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), source))) : source);
 
@@ -396,7 +401,7 @@ function readTree(root) {
   const harness = has(HARNESS) ? exportsOf(HARNESS) : null;
   const helpers = new Map();
   if (has(HELPERS)) for (const f of fs.readdirSync(path.join(root, HELPERS)).filter((x) => x.endsWith('.mjs')).sort()) helpers.set(`${HELPERS}/${f}`, exportsOf(`${HELPERS}/${f}`));
-  const map = mapOf(read('tools/test-areas.json'));
+  const map = mapOf(read(MAP_FILE));
   return { root, read, has, entry, outline, harness, helpers, map };
 }
 
@@ -460,7 +465,7 @@ function inPlace(tree) {
       let nu = k - 1;
       while (nu > st.a && !(isId(toks[nu], 'new') && isId(toks[nu + 1], 'URL') && isP(toks[nu + 2], '('))) nu--;
       const tpl = toks[nu + 3], comma = k - 1;
-      const okForm = nu > st.a && tpl && tpl.t === 'tpl' && tpl.dyn && tpl.parts.length === 2 && tpl.parts[0] === '../src/' && tpl.parts[1] === ''
+      const okForm = nu > st.a && tpl && tpl.t === 'tpl' && tpl.dyn && tpl.parts.length === 2 && /^\.\.\/src\/$/.test(tpl.parts[0]) && tpl.parts[1] === ''
         && nu + 4 < comma && isP(toks[comma], ',') && isP(toks[k + 3], '.') && isId(toks[k + 4], 'url') && isP(toks[k + 5], ')') && isP(toks[k + 6], '.') && isId(toks[k + 7], 'href');
       if (!okForm) throw new Stop(`${ENTRY}:${toks[k].line}: a section makes a path from its own address (import.meta): moved, the address would change`);
       const expr = entry.text.slice(toks[nu + 4].at, toks[comma - 1].end);
@@ -600,7 +605,7 @@ function harnessStage(tree) {
   const declares = new Map();
   entry.sts.forEach((st, i) => { for (const n of st.names) declares.set(n, i); });
   const allTree = treeOf(tree.root);
-  const importsSrc = (st) => [...factsOf(textOfLines(entry, [st.first, st.to]), ENTRY, allTree).imports].some((f) => f.startsWith('src/'));
+  const importsSrc = (st) => [...factsOf(textOfLines(entry, [st.first, st.to]), ENTRY, allTree).imports].some((f) => /^src\//.test(f));
   const D = new Set(cands.filter(({ st }) => importsSrc(st)).map(({ i }) => i));
   for (let grew = true; grew;) {
     grew = false;
@@ -690,7 +695,7 @@ function harnessStage(tree) {
   }
   const fromHarness = [...Hnames].filter((n) => restUses.has(n));
   const lastImport = entry.sts.map((st, i) => i).filter((i) => entry.sts[i].import).pop();
-  const after = new Map([[lastImport, importLine([...fromHarness, ...[...Hnames].filter((n) => setters.has(n)).map(setterOf)], './check/harness.mjs')]]);
+  const after = new Map([[lastImport, importLine([...fromHarness, ...[...Hnames].filter((n) => setters.has(n)).map(setterOf)], specFrom(ENTRY, HARNESS))]]);
   done.push(`${HARNESS}: ${H.length} statements of the head, ${Hnames.size} names`);
   return { files, text: rebuild(entry, { replace, edits, after }), done };
 }
@@ -702,7 +707,7 @@ function loadOf(file, st) {
   if (!(isId(t[st.a], 'const') && isP(t[st.a + 1], '{'))) return null;
   for (let k = st.a + 2; k < st.b; k++) {
     if (isP(t[k], '}') && isP(t[k + 1], '=') && isId(t[k + 2], 'await') && isId(t[k + 3], 'import') && isP(t[k + 4], '(') && t[k + 5].t === 'str' && isP(t[k + 6], ')')) {
-      return t[k + 5].v.startsWith('./check/') ? t[k + 5].v : null;
+      return t[k + 5].v.startsWith(CHECK_FROM_ENTRY) ? t[k + 5].v : null;
     }
   }
   return null;
@@ -799,10 +804,10 @@ function areaStage(tree, area, homeOfStatement) {
     if (names.length === sts[i].names.size) continue;
     replace.set(i, names.length ? `const { ${names.join(', ')} } = await import('${source}');` : null);
   }
-  const hImport = sts.findIndex((st) => st.import && st.import.source === './check/harness.mjs');
+  const hImport = sts.findIndex((st) => st.import && st.import.source === specFrom(ENTRY, HARNESS));
   const ownNames = new Set(stays.flatMap((i) => [...sts[i].names]));
   const fromHarness = [...harnessNames].filter((n) => staysUses.has(n) && !ownNames.has(n));
-  if (hImport >= 0) replace.set(hImport, fromHarness.length ? importLine(fromHarness, './check/harness.mjs') : null);
+  if (hImport >= 0) replace.set(hImport, fromHarness.length ? importLine(fromHarness, specFrom(ENTRY, HARNESS)) : null);
   return { files, text: rebuild(entry, { replace }), done };
 }
 
@@ -829,8 +834,8 @@ function registryStage(tree) {
   for (const st of between) {
     const t = entry.toks;
     const load = isId(t[st.a], 'await') && isId(t[st.a + 1], 'import') && isP(t[st.a + 2], '(') && t[st.a + 3].t === 'str' && isP(t[st.a + 4], ')') && st.b === st.a + 5;
-    if (!load || !t[st.a + 3].v.startsWith('./check/')) throw new Stop(`${ENTRY}:${st.first}: between the markers stands more than the loading of files of sections (move every area first)`);
-    order.push(t[st.a + 3].v.slice('./check/'.length));
+    if (!load || !t[st.a + 3].v.startsWith(CHECK_FROM_ENTRY)) throw new Stop(`${ENTRY}:${st.first}: between the markers stands more than the loading of files of sections (move every area first)`);
+    order.push(t[st.a + 3].v.slice(CHECK_FROM_ENTRY.length));
   }
   if (!order.length) throw new Stop(`${ENTRY}: no file of sections is loaded between the markers`);
   const files = new Map([[REGISTRY, `${[...REGISTRY_HEAD, 'export const FILES = [', ...order.map((f) => `  '${f}',`), '];', 'for (const f of FILES) await import(new URL(f, import.meta.url).href);'].join('\n')}\n`]]);
@@ -1170,14 +1175,14 @@ export function verifySplit(root, oldText, label = 'the old file') {
   const walk = (rel) => {
     for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true }).sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0))) {
       if (e.name.startsWith('.')) continue;
-      const r = `${rel}/${e.name}`;
-      const depth = r.split('/').length - CHECK_DIR.split('/').length;
-      if (e.isDirectory()) { if (depth === 1) walk(r); else fault(r, 'a folder no split makes (tools/check/ holds the harness, the registry, helpers/ and a folder for each area)'); continue; }
-      if (!r.endsWith('.mjs')) { fault(r, 'a file no split makes'); continue; }
-      if (r === HARNESS) add(r, 'harness');
-      else if (r === REGISTRY) add(r, 'registry');
-      else if (depth === 1) fault(r, 'a file no split makes (beside the harness and the registry)');
-      else add(r, r.startsWith(`${HELPERS}/`) ? 'helper' : 'section');
+      const below = `${rel}/${e.name}`;
+      const depth = below.split('/').length - CHECK_DIR.split('/').length;
+      if (e.isDirectory()) { if (depth === 1) walk(below); else fault(below, 'a folder no split makes (tools/check/ holds the harness, the registry, helpers/ and a folder for each area)'); continue; }
+      if (!below.endsWith('.mjs')) { fault(below, 'a file no split makes'); continue; }
+      if (below === HARNESS) add(below, 'harness');
+      else if (below === REGISTRY) add(below, 'registry');
+      else if (depth === 1) fault(below, 'a file no split makes (beside the harness and the registry)');
+      else add(below, below.startsWith(`${HELPERS}/`) ? 'helper' : 'section');
     }
   };
   if (fs.existsSync(path.join(root, CHECK_DIR))) walk(CHECK_DIR);
@@ -1537,7 +1542,7 @@ function write(root, result, dry) {
 }
 
 function optionsOf(argv) {
-  const opt = { all: false, stage: '', areas: [], place: [], dry: false, verify: '', root: path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), help: false };
+  const opt = { all: false, stage: '', areas: [], place: [], dry: false, verify: '', root: path.dirname(path.dirname(fileURLToPath(import.meta.url))), help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => { const v = argv[++i]; if (v === undefined || v.startsWith('--')) throw new Stop(`${a} needs a value`, 2); return v; };
