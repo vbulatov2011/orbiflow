@@ -339,14 +339,7 @@ export function createViewsUI(deps) {
   }
 
   return {
-    viewsNow,
-    viewPic,
-    syncViewsKey,
-    syncViewsNote,
     placeViewsNote,
-    slideViews,
-    viewsIntoSight,
-    openViewsNote,
     closeViewsNote,
     syncChartUI,
     viewsApiState,
@@ -584,7 +577,6 @@ export function createFunnelAim(deps) {
     aim,
     aims,
     aimTilt,
-    aimOffs,
     aimLook,
     aimNow,
     aimKept,
@@ -592,6 +584,5 @@ export function createFunnelAim(deps) {
     railAlong,
     railUhp,
     uhpAngleFor,
-    aimedStep,
   };
 }

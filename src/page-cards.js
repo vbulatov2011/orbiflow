@@ -185,11 +185,7 @@ export function buildCards(deps) {
 
 export function createCardsUI(deps) {
   return {
-    sidesOf: (c) => sidesOf(c, deps.getFeatAt()),
-    partsText: (c) => partsText(c, deps.getFeatAt()),
-    dotsHtml: (c, used = null) => dotsHtml(c, deps.getFeatAt(), used),
     buildCards: () => buildCards(deps),
-    buildFeats: () => buildFeats(deps),
     syncCards: () => syncCards(deps),
   };
 }
