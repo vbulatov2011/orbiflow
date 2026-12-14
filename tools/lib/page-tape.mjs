@@ -1174,8 +1174,11 @@ function play(S) {
   S.wait(900);
 }
 
-// (two motions that hold a state the governor's rest timer can fire in, 680 ms after the last frame that moved: a
-//  finger held still, and Play on with no step. In the others every answer of its question is false when it fires)
+// (two motions the others lack. Play held on with no step: the governor's rest timer, 680 ms after the last frame that
+//  moved, goes off with Play on, where its short cut leaves the pane unasked; after every other motion each answer of
+//  its question is false when it goes off. And a finger held still, then lifted where it stood: the common end of a
+//  drag, with the rest snap while the hand is down; as in the page, the pane says it is held only 80 ms after its last
+//  move, so the timer goes off then with every answer false)
 function hold(S) {
   drag(S, 0.02, { draw: 3, scene: 2, fluid: 4 }, 8);
   S.say('the finger stops and is held still for a second: the pane says it is held for 80 ms after its last move (pattern-gestures.js, HOLD_MS), then only that a hand is on it; then it lifts where it stood, with no coast');
