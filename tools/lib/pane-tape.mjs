@@ -33,8 +33,9 @@
 //   - The folding pass (domain-gl.js): made by the pane itself, as on the page (ensureDomainGLPass), through the
 //     tree's src/domain-gl.js, whose createDomainGLPass is answered here with a scripted pass (canRender, render,
 //     warm); the script may also hand the pane a pass (D.setDomainGLPass), take it away, or hand it one with nothing
-//     to ask. setUhpViewport and setUhpCollarForTiles (src/pattern.js) are wrapped so that their arguments are written
-//     down, and then do what they do.
+//     to ask (on a tree without that door, a line says so and nothing is handed). setUhpViewport and
+//     setUhpCollarForTiles (src/pattern.js) are wrapped so that their arguments are written down, and then do what
+//     they do.
 //   - The Clocks: page.js wraps the pane's draw, blurInfo and renderPath for them (the block "const paneDraw =
 //     disc.draw"). That block is cut from the tree's page.js and run here around the pane, with a stand-in for
 //     clocksView that writes down isOn, paintInto, paintMesh, setOn and sync.
@@ -63,6 +64,8 @@
 //   read <reader> …                   what the pane's readers say after the step (asked quietly: nothing they ask
 //                                     of a stand-in is written down)
 //   throw <name>: <message>           the step threw (the tape goes on with the next step)
+//   pass not handed: …                a step that hands the pane a folding pass, on a tree whose pane has no door for
+//                                     it (D.setDomainGLPass): nothing is handed
 // Not written down, so free to be asked more or less often (spec-painters.md, section 3): chain-gl's isReady,
 // isActive, hasSharpAnchor; the pass's isReady; the flags; the screen, matchMedia and the window's size.
 //
@@ -1145,6 +1148,12 @@ function playStep(step, ctx) {
       return;
     }
     case 'pass': {
+      // (the script hands the pane a folding pass of its own, takes it away, or hands it one with nothing to ask,
+      // through D.setDomainGLPass, which nothing on the page calls. A tree whose pane has no such door (take-out
+      // disc-02 deletes it, once the painters' P2 has made the tape's seam painters.add) is handed nothing: the tape
+      // says so on a line of its own, and plays on. Until Mon 14 Dec 2026 the step threw there, and every clean tape
+      // of such a tree held a throw for each; a tree with the door writes what it wrote before)
+      if (typeof D.setDomainGLPass !== 'function') { ctx.tape.ev('pass not handed: the pane has no setDomainGLPass'); return; }
       if (step.how === 'lose') D.setDomainGLPass(null);
       else if (step.how === 'hand') D.setDomainGLPass(scriptedPass(900 + step.n, { tape: ctx.tape, A: ctx.A }));
       else if (step.how === 'none') D.setDomainGLPass(label({}, 'no-pass'));

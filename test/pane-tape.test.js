@@ -4,7 +4,8 @@
 // two recordings of the quick runs are one tape); the command (the Clocks' block and D.draw found; what the spec asks
 // to be written down is on the tape; each setVisible of D.draw turned round, and one put after the anchor's drop it
 // came before, seen by the runs; D.draw cut into its four worlds by S/design/ps2_cut.mjs the same tape, and the five
-// spoilings of that cut seen). Node only, each run in a thread of its own; about a minute on a busy machine.
+// spoilings of that cut seen). Node only, each run in a thread of its own; about a minute on the mini (63 s at a load
+// of 7, Mon 14 Dec 2026; the looks before measured up to two and a half minutes at a load of 20).
 // Since Mon 14 Dec 2026 (the review of plan/pane-tape, its musts M1 to M3) also: the probes after each run's tour, the
 // same for a pane whatever the seed; a value a painter draws seen through the stand-ins (an argument of a call, a
 // property's value, a point of a Path2D: spoiled copies of disc.js and disc-paint-2d.js on a script of the test's
@@ -24,12 +25,18 @@
 // (below): the spoilings the reviews have shown the tool sees, each held to the place where it is first seen, played
 // in the recorder and through the command (--base and --record of a commit that is not HEAD, --compare, --spoil).
 // It takes the place of the guards written for one blinding each; the DROPPED list of the round before is in it.
+// Since the fourth look of Mon 14 Dec 2026 (R4-M1, R4-S1 to R4-S3): the corpus is played on a fixed src/, that of the
+// commit CORPUS_SRC taken out of git, with this tree's tool doing the recording, so that it holds the TOOL and never
+// the tree's src/ (it failed on the painters' P1 step 2, a tree the tool proves the same tape); its command part is of
+// that commit too. And: every run's script ends with its pane's probes, the five whole runs as much as the quick ones;
+// a command given no --runs plays every run, and one that meets a run it cannot play ends 2 and says so; the corpus
+// holds a property set moved past the call it styles (G1).
 //
 // CHANGES_NOTHING: the spoilings of D.draw (node tools/pane-tape.mjs --spoil) that leave the tape as it is, each with
 // the reason it changes nothing the page does, or why no cell can tell it. The command reads this list from this
 // file's text; a spoiling that lives and is not named here fails it.
 
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,7 +48,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { feed, createHasher, digestOf, textOf, label, countCanUse, CAN_USE_DEF } from '../tools/lib/pane-tape.mjs';
 import { paneScript, probeSteps, RUNS, QUICK, PANES } from '../tools/lib/pane-cells.mjs';
-import { runsOf, clocksBlockOf, drawSpanOf, spoilingsOfSpan, recordTree, playAll, firstDifference, textDigest } from '../tools/pane-tape.mjs';
+import { runsOf, clocksBlockOf, drawSpanOf, spoilingsOfSpan, recordTree, playAll, firstDifference, textDigest, takeOut } from '../tools/pane-tape.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIB = path.join(ROOT, 'tools', 'lib', 'pane-tape.mjs');
@@ -456,6 +463,39 @@ test('canUseChainGL is asked where it stands: each call on the tape, one more ca
   assert.ok(r.seen && renamed.seen && renamed.seen.at === 0, 'a tree without canUseChainGL does not part from one with it at the first line');
 });
 
+// (the script hands the pane a folding pass, takes it away, or hands it one with nothing to ask, through
+// D.setDomainGLPass, which take-out disc-02 deletes once the painters' P2 has made the tape's seam painters.add. A tree
+// without the door is handed nothing, and the tape says so at each such step: it plays on, and parts there from a
+// tree with the door. Until the fourth look of Mon 14 Dec 2026 the step threw, and every test here that wants a clean
+// tree to play cleanly failed on a tree that had made that take-out)
+const PASS_SCRIPT = Object.freeze({
+  seed: 5,
+  pane: { W: 900, H: 700, dpr: 2, screen: [1440, 900], inner: [1440, 860], coarse: false },
+  steps: [
+    step('load', { sig: '3333', chart: 'disc' }, OK, 300),
+    step('draw', { sig: '3333', chart: 'disc', print: 'chain', marks: true }, OK),
+    { op: 'pass', how: 'hand', n: 1, a: OK, dt: 0, label: 'pass hand' },
+    step('draw', { sig: '3333', chart: 'disc', print: 'chain', marks: true }, OK),
+    { op: 'pass', how: 'lose', n: 2, a: OK, dt: 0, label: 'pass lose' },
+    step('draw', { sig: '3333', chart: 'disc', print: 'chain', marks: true }, OK),
+  ],
+});
+test('a tree whose pane has no D.setDomainGLPass is handed no folding pass: the tape says so at each such step, plays on, and parts there from a tree with the door', async () => {
+  const has = /\bD\.setDomainGLPass = /.test(DISC);
+  const withDoor = has ? DISC : null, without = has ? DISC.split('D.setDomainGLPass').join('D.setDomainGLPassGone') : DISC;
+  const NOT = 'pass not handed: the pane has no setDomainGLPass';
+  const gone = await play({ root: ROOT, script: PASS_SCRIPT, discText: without });
+  assert.ok(gone.ok, gone.error);
+  assert.equal(gone.throws, 0, 'a step threw on a tree whose pane has no setDomainGLPass');
+  assert.equal(gone.lines.filter((l) => l === NOT).length, 2, 'not one line a step that hands the pane a pass');
+  if (!withDoor) return;
+  const door = await play({ root: ROOT, script: PASS_SCRIPT, discText: withDoor });
+  assert.ok(door.ok && door.throws === 0, door.error);
+  assert.ok(!door.lines.includes(NOT), 'a tree with the door says it has none');
+  const d = firstDifference(door.lines, gone.lines, 0);
+  assert.ok(d && gone.lines[d.at] === NOT && /^# 2 pass hand$/.test(d.mark), `the two trees part elsewhere than at the first pass handed: ${JSON.stringify(d)}`);
+});
+
 test('a tree named through a link is played as the tree is: the same tape, and a text handed for its disc.js played', async () => {
   // (Node loads a module by its file's real path; until Mon 14 Dec 2026 the hooks knew the tree by the path they were
   // given, so that a tree named through a link, as /tmp and /var are on macOS, was played with no hook: one tape for a
@@ -490,6 +530,14 @@ test('the script: the same steps for a seed, on every tree; the runs and the pan
   assert.ok(isDeepStrictEqual(other.steps.slice(other.probesAt), a.steps.slice(a.probesAt)), 'the probes are not the same for two seeds of one pane');
   for (const r of [...RUNS, ...QUICK]) assert.ok(PANES[r.pane], r.id);
   assert.equal(new Set([...RUNS, ...QUICK].map((r) => r.id)).size, RUNS.length + QUICK.length);
+  // (every run, the five whole ones a lane's proof plays with no --runs as much as the quick ones, ends its tour with
+  // its pane's probes: a script that played the probes on the quick runs alone (the fourth look's MB2) passed every
+  // test here and hid, from every --base a lane runs, what only the probes tell)
+  for (const r of [...RUNS, ...QUICK]) {
+    const s = paneScript(r);
+    assert.equal(s.probesAt, r.steps, `${r.id}: its tour is not ${r.steps} steps`);
+    assert.ok(isDeepStrictEqual(s.steps.slice(s.probesAt), probeSteps(PANES[r.pane])), `${r.id}: the steps after its tour (${s.steps.length - s.probesAt}) are not the probes of its pane (${probeSteps(PANES[r.pane]).length})`);
+  }
   // (every kind of step, the surfaces the spec names, and the screen both ways, in the whole script)
   const all = RUNS.flatMap((r) => paneScript(r).steps);
   const ops = new Set(all.map((s) => s.op));
@@ -720,25 +768,37 @@ test('D.draw cut into its four worlds (ps2_cut.mjs) is the same tape; each of ps
 // not played, a command that records the wrong tree); a guard for each blinding has no end. A corpus of what the tool
 // has been seen to see does: any blinding that hides one of these fails here, whichever it is.
 //
+// THE CORPUS IS PLAYED ON A FIXED src/ (since the fourth look of Mon 14 Dec 2026, its R4-M1): src/ of the commit
+// CORPUS_SRC, taken out of git once a run of this file (tools/pane-tape.mjs takeOut, as --base takes a tree), with
+// this tree's recorder, cells and command doing the recording. Its texts and its places are of that src/: a lane that
+// edits src/disc.js leaves the corpus as it is (the painters' P1 moves seam f into a file of its own at its step 2,
+// renames the lets at its step 4 and moves D.lodState's body at its step 5; take-out disc-02 deletes
+// D.setDomainGLPass, where one entry's text stands), and what the corpus holds is the TOOL: a change of the recorder,
+// the cells or the command that hides one of these spoilings fails here, on whatever tree it is made. Until then the
+// corpus was played on the tree's own src/disc.js, and failed on P1's own step 2, which the tool proves the same tape.
+// A clone without that commit (a shallow one) skips the corpus, and says why.
+//
 // An entry: [id, what, edits, run, step, kind, n].
-//   edits  [from, to] texts of src/disc.js, whole lines, applied in order, each found exactly once at any indentation
-//          (the painters' lane P1 moves D.draw's worlds into functions two spaces in, step 1) and with either name of
-//          the nine `last…` lets (P1 step 4 makes them `drew.…`); `{ <a file of src/>: edits }` for another file. A
-//          text not found once fails with "the text to spoil is not where it was": the entry asks to follow the text.
+//   edits  [from, to] texts of CORPUS_SRC's src/disc.js, whole lines, applied in order, each found exactly once at
+//          any indentation; `{ <a file of src/>: edits }` for another file of its src/. A text not found once fails
+//          with "the text to spoil is not where it was" (an entry made wrong: its src/ never moves).
 //   place  the run, the step (its line `# <step> …`), the kind of the clean tape's line where the two tapes part
 //          (kindOf: `try sphere-gl`, `read names`, `2d c2`...), and how many lines of that kind the step had up to it
 //          and with it: a place a tool keeps when it adds lines of other kinds, and loses when it writes less.
 // The ids are the reviews': H the first review's (H01-H51), J the second look's, K the round-2 fixer's, L, F, V, W,
 // CR, I, S, R, B, P, KC, Q, D, N, Z, T the third look's (pane-tape.review3.md: its own spoilings, and those of "one
 // kind of line each" it measured each blinding against), CUT1-CUT5 the five spoilings of ps2_cut.mjs's cut and C6
-// its swapped pair, NM and TM this round's (the names' class, R3-M3; work put onto a timer). Each entry's edits were
-// made from the review's own spoiled copy and give it back byte for byte; left out: those that lived rightly (H10,
-// J12, J14, J59, L15, L17) and H29 (the projected world's own last `return`, which ends its function on P1's tree).
-// A play stops at the end of the entry's step (the script cut there), so most cost a few hundred steps.
+// its swapped pair, NM and TM the round-3 fixer's (the names' class, R3-M3; work put onto a timer), G1 the fourth
+// look's (a property set moved past the call it styles, R4-S3). Each entry's edits were made from the review's own
+// spoiled copy and give it back byte for byte; left out: those that lived rightly (H10, J12, J14, J59, L15, L17) and
+// H29 (the projected world's own last `return`). A play stops at the end of the entry's step (the script cut there,
+// and the clean tape recorded only as far as the corpus needs it), so most cost a few hundred steps.
 //
 // To measure the places anew (a tool that sees an entry earlier, or a new entry): `PANE_TAPE_CORPUS=<file> node
 // --test --test-name-pattern corpus test/pane-tape.test.js` plays each entry on every quick run, then the whole
 // ones, and writes { id: [run, step, kind, n] } of the first place to <file> (the test then fails: it is not a check).
+// A new CORPUS_SRC is a new corpus: every text found anew in its src/, every place measured anew.
+export const CORPUS_SRC = 'd41fa2443b36f31539588cc8fc4d6ae94cb3d63c';
 
 // <corpus: made by the round-3 fixer from the reviews' spoiled copies; see the comment above>
 export const CORPUS = [
@@ -919,36 +979,55 @@ export const CORPUS = [
   ["NM6", "D.namesMoved leaves the names picked", [["  D.namesMoved = () => { tags.picked = false; tags.carried = MAX_NAME_CARRY; };", "  D.namesMoved = () => { tags.carried = MAX_NAME_CARRY; };"]], "nogl-q", 464, "read names", 1],
   ["NM7", "D.settleNames does nothing", [["  D.settleNames = () => { tags.force = true; };", "  D.settleNames = () => {};"]], "phone-q", 54, "read names", 1],
   ["TM1", "the plane's kept rim: #c2 cleared after the frame, by a timer (the picture wiped once shown)", [["        lastPatScale = 1.0;\n        lastUsedRimOnly = true;\n        return;", "        lastPatScale = 1.0;\n        lastUsedRimOnly = true;\n        setTimeout(() => resetBaseCtx(), 0);\n        return;"]], "desk-q", 38, "#", 1],
+  ["G1", "the plane's kept rim stroked before its width and ink are set: a property set moved past the call it styles (on the page, the rim in the style of whatever was set before; the fourth look's R4-S3)", [["            if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx, 0, TAU);\n            baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();", "            if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx, 0, TAU);\n            baseCtx.stroke(); baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87';"]], "desk-q", 59, "2d c2", 2],
 ];
 // </corpus>
 
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const LETS9 = 'RenderPath|PatScale|UsedRimOnly|UnblurredMarks|Lod|DrsTier|CoarseCollar|DomainOpts|DomainInfo';
-/** The nine `last…` lets as P1 step 4 names them in its record `drew` (lastPatScale is drew.patScale). */
-const asDrew = (s) => s.replace(new RegExp(`\\blast(${LETS9})\\b`, 'g'), (_, n) => `drew.${n[0].toLowerCase()}${n.slice(1)}`);
 /**
  * `text` with the whole lines `from` (found exactly once, at any indentation) made `to`, its lines indented as they
- * were against `from`'s first line, from where that was found; in a tree whose lets are `drew.…`, both by those names.
+ * were against `from`'s first line, from where that was found. (Until the fourth look the corpus was found in the
+ * tree's own src/disc.js, so this also took the lets under P1 step 4's names, `drew.…`: its src/ is fixed now.)
  */
 export function editLines(text, from, to) {
-  if (/\bdrew\.renderPath\b/.test(text)) { from = asDrew(from); to = asDrew(to); }
   const base = /^[ \t]*/.exec(from)[0].length;
   const re = new RegExp('(^|\\n)([ \\t]*)' + from.split('\n').map((l, i) => (i ? '[ \\t]*' : '') + escRe(l.trimStart())).join('\\n') + '(?=\\n|$)', 'g');
   const n = (text.match(re) || []).length;
   assert.equal(n, 1, `the text to spoil is not where it was (found ${n} times): ${from.split('\n').map((l) => l.trim()).join(' / ').slice(0, 200)}`);
   return text.replace(re, (m, pre, ind) => (to === '' ? '' : pre + to.split('\n').map((l) => (l.trim() ? ' '.repeat(Math.max(0, ind.length + /^ */.exec(l)[0].length - base)) + l.trimStart() : '')).join('\n')));
 }
-/** What an entry's edits make: { discText, srcTexts } for the recorder. */
-function spoiledOf(edits) {
-  if (Array.isArray(edits)) return { discText: edits.reduce((t, [f, x]) => editLines(t, f, x), DISC), srcTexts: null };
+/** What an entry's edits make of the corpus's tree (corpusTreeOf): { discText, srcTexts } for the recorder. */
+function spoiledOf(edits, tree) {
+  if (Array.isArray(edits)) return { discText: edits.reduce((t, [f, x]) => editLines(t, f, x), tree.disc), srcTexts: null };
   let discText = null;
   const srcTexts = {};
   for (const [file, list] of Object.entries(edits)) {
-    const t = list.reduce((x, [f, y]) => editLines(x, f, y), file === 'disc.js' ? DISC : fs.readFileSync(path.join(ROOT, 'src', file), 'utf8'));
+    const t = list.reduce((x, [f, y]) => editLines(x, f, y), file === 'disc.js' ? tree.disc : fs.readFileSync(path.join(tree.dir, 'src', file), 'utf8'));
     if (file === 'disc.js') discText = t; else srcTexts[file] = t;
   }
   return { discText, srcTexts };
 }
+
+/**
+ * The corpus's tree: src/ (and package.json) of CORPUS_SRC taken out of this clone's git, once a run of this file, by
+ * the tool's own takeOut, as --base takes a tree; with its src/disc.js, page.js's block around the pane, and the
+ * commit's full id. `{ missing }` where the clone does not have the commit. Removed when the file's tests end (and,
+ * by takeOut's own hooks, when the process is stopped by a signal).
+ */
+let corpusTree = null;
+function corpusTreeOf() {
+  if (corpusTree) return corpusTree;
+  let t;
+  try {
+    t = takeOut(CORPUS_SRC, ROOT);
+  } catch (e) {
+    corpusTree = { missing: `the corpus is played on src/ of ${CORPUS_SRC.slice(0, 9)}, which this clone does not have (${String(e.message).split('\n').filter(Boolean).pop()}): play it in a clone with main's history` };
+    return corpusTree;
+  }
+  corpusTree = { dir: t.dir, full: t.full, disc: fs.readFileSync(path.join(t.dir, 'src', 'disc.js'), 'utf8'), clocksBlock: clocksBlockOf(t.dir) };
+  return corpusTree;
+}
+after(() => { if (corpusTree && corpusTree.dir) fs.rmSync(corpusTree.dir, { recursive: true, force: true }); });
 /**
  * A line's kind: its first word, or its first two where the second says what of (`2d c2`, `clear pool0`, `try
  * folding`, `ask canUseChainGL`, `read names`, `uhp collar`, `clocks sync`, `warm sphere-marks`, `size gl.w`...);
@@ -1005,11 +1084,26 @@ const RUN_OF = new Map([...runsOf('quick'), ...runsOf('all')].map((r) => [r.id, 
 const scriptOf = (run, upTo = Infinity) => { const r = RUN_OF.get(run), s = { ...paneScript(r), seed: r.seed }; s.steps = s.steps.slice(0, upTo + 1); return s; };
 
 /**
- * The corpus measured: each entry on every quick run, then (where none saw it) on the whole runs; the first place.
- * PANE_TAPE_CORPUS_ONLY=<id,id,...>: those alone, the file's other places kept.
+ * The clean tapes of the corpus's tree: each run's script cut after a step (Infinity: whole), recorded once a run of
+ * this file, in a pool. Gives their lines in the order asked; a run that could not be played, or threw, fails.
  */
-async function measureCorpus(file) {
-  const clocksBlock = clocksBlockOf(ROOT);
+const corpusClean = new Map();
+async function corpusCleanOf(tree, wants) {
+  const todo = wants.filter(([run, upTo]) => !corpusClean.has(`${run}@${upTo}`));
+  const res = await pool(todo.map(([run, upTo]) => ({ root: tree.dir, script: scriptOf(run, upTo), clocksBlock: tree.clocksBlock })));
+  todo.forEach(([run, upTo], i) => {
+    assert.ok(res[i].ok, `the corpus's tree (${CORPUS_SRC.slice(0, 9)}), ${run}: could not be played: ${res[i].error}`);
+    assert.equal(res[i].throws, 0, `the corpus's tree (${CORPUS_SRC.slice(0, 9)}), ${run}: a step threw on the unspoiled tree`);
+    corpusClean.set(`${run}@${upTo}`, res[i].lines);
+  });
+  return wants.map(([run, upTo]) => corpusClean.get(`${run}@${upTo}`));
+}
+
+/**
+ * The corpus measured on its tree: each entry on every quick run, then (where none saw it) on the whole runs; the
+ * first place. PANE_TAPE_CORPUS_ONLY=<id,id,...>: those alone, the file's other places kept.
+ */
+async function measureCorpus(file, tree) {
   const only = (process.env.PANE_TAPE_CORPUS_ONLY || '').split(',').map((s) => s.trim()).filter(Boolean);
   const rec = only.length && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   for (const id of only) delete rec[id];
@@ -1017,8 +1111,8 @@ async function measureCorpus(file) {
   for (const group of [runsOf('quick'), runsOf('all')]) {
     const left = want.filter((e) => !rec[e[0]]);
     if (!left.length) break;
-    const c = await cleanTapes(group);
-    const jobs = left.flatMap((e) => group.map((r, i) => ({ e, r, lines: c.runs[i].lines, job: { root: ROOT, script: scriptOf(r.id), clocksBlock, ...spoiledOf(e[2]), against: c.runs[i].lines } })));
+    const c = await corpusCleanOf(tree, group.map((r) => [r.id, Infinity]));
+    const jobs = left.flatMap((e) => group.map((r, i) => ({ e, r, lines: c[i], job: { root: tree.dir, script: scriptOf(r.id), clocksBlock: tree.clocksBlock, ...spoiledOf(e[2], tree), against: c[i] } })));
     const res = await pool(jobs.map((j) => j.job));
     jobs.forEach((j, i) => {
       const r = res[i];
@@ -1032,25 +1126,31 @@ async function measureCorpus(file) {
   return rec;
 }
 
-test('the corpus: every spoiling the reviews and the fixes showed the tool sees is still seen, at its place or before', async () => {
-  if (process.env.PANE_TAPE_CORPUS) {
-    const rec = await measureCorpus(process.env.PANE_TAPE_CORPUS);
-    assert.fail(`the corpus measured, not checked: ${Object.keys(rec).length} of ${CORPUS.length} places written to ${process.env.PANE_TAPE_CORPUS}; not seen anywhere: ${CORPUS.filter((e) => !rec[e[0]]).map((e) => e[0]).join(' ') || 'none'}`);
-  }
+test('the corpus: every spoiling the reviews and the fixes showed the tool sees is still seen, at its place or before, on the corpus\'s own src/', async (t) => {
   assert.ok(CORPUS.length > 0, 'the corpus is empty');
   assert.equal(new Set(CORPUS.map((e) => e[0])).size, CORPUS.length, 'the corpus\'s ids are unique');
-  const clocksBlock = clocksBlockOf(ROOT);
-  await cleanTapes([...new Set(CORPUS.map((e) => e[3]))].map((id) => RUN_OF.get(id)));
+  const tree = corpusTreeOf();
+  if (tree.missing) { t.skip(tree.missing); return; }
+  assert.equal(tree.full, CORPUS_SRC, 'the corpus\'s tree is not of the commit it names: the tool took out another');
+  if (process.env.PANE_TAPE_CORPUS) {
+    const rec = await measureCorpus(process.env.PANE_TAPE_CORPUS, tree);
+    assert.fail(`the corpus measured, not checked: ${Object.keys(rec).length} of ${CORPUS.length} places written to ${process.env.PANE_TAPE_CORPUS}; not seen anywhere: ${CORPUS.filter((e) => !rec[e[0]]).map((e) => e[0]).join(' ') || 'none'}`);
+  }
+  // (the clean tape of each run the corpus plays, recorded as far as its farthest entry: a play costs its steps)
+  const upTo = new Map();
+  for (const e of CORPUS) upTo.set(e[3], Math.max(upTo.get(e[3]) ?? 0, e[4]));
+  const tapes = await corpusCleanOf(tree, [...upTo]);
+  const cleanOf = new Map([...upTo.keys()].map((run, i) => [run, tapes[i]]));
   const lost = [];
   const jobs = [];
   for (const [id, what, edits, run, step, kind, n] of CORPUS) {
-    // (the script cut after the entry's step, and the clean tape with it: a play costs its steps up to there)
-    const full = clean.get(run).lines;
+    // (the script cut after the entry's step, and the clean tape with it)
+    const full = cleanOf.get(run);
     const next = full.findIndex((l) => l.startsWith(`# ${step + 1} `));
     const cut = next < 0 ? full : full.slice(0, next);
     const p = lineAt(cut, step, kind, n);
-    if (p < 0) { lost.push(`${id}: its place (${run}, step ${step}, '${kind}' #${n}) is not on this tool's tape of the tree | ${what}`); continue; }
-    jobs.push({ id, what, run, step, kind, n, p, cut, job: { root: ROOT, script: scriptOf(run, step), clocksBlock, ...spoiledOf(edits), against: cut } });
+    if (p < 0) { lost.push(`${id}: its place (${run}, step ${step}, '${kind}' #${n}) is not on this tool's tape of the corpus's src/ | ${what}`); continue; }
+    jobs.push({ id, what, run, step, kind, n, p, cut, job: { root: tree.dir, script: scriptOf(run, step), clocksBlock: tree.clocksBlock, ...spoiledOf(edits, tree), against: cut } });
   }
   const res = await pool(jobs.map((j) => j.job));
   jobs.forEach((j, i) => {
@@ -1128,6 +1228,18 @@ test('the command, as a lane runs it: --disc of a spoiled copy ends 1 at the fir
     assert.match(cmp.out, /≠ 2d c2 \d+ #[0-9a-f]{16}/);
     const self = await command(['--compare', recA, recA]);
     assert.equal(self.code, 0, self.out);
+    // (a run that could not be played is never "the same", and a command given no --runs plays every run: --disc of
+    // a copy that imports a file no tree has, every run's tour one step long (--steps 1; the probes come after it),
+    // ends 2 and names each of the five whole runs as not played. The fourth look's MB4, compareTapes counting such a
+    // run with the same, made it "5 the same", exit 0, and every proof of a tree that cannot be loaded would have
+    // passed; its MB3, the quick runs played when no --runs is named, hid from a lane's proof the nineteen spoilings
+    // of the corpus that only the whole runs see)
+    const unloadable = path.join(dir, 'disc-unloadable.js');
+    fs.writeFileSync(unloadable, "import './pane-tape-no-such-file.js';\n" + DISC);
+    const none = await command(['--disc', unloadable, '--steps', '1', '--jobs', '2']);
+    assert.equal(none.code, 2, none.out);
+    for (const r of RUNS) assert.match(none.out, new RegExp(`^${escRe(r.id)}: could not be played on `, 'm'), `${r.id}: ${none.out}`);
+    assert.match(none.out, new RegExp(`^${RUNS.length} runs \\(\\d+ lines on src/disc\\.js\\): 0 the same, 0 differ, ${RUNS.length} could not be played$`, 'm'), none.out);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -1136,10 +1248,16 @@ test('the command, as a lane runs it: --disc of a spoiled copy ends 1 at the fir
 // The corpus through the command's own ways of choosing what it records (the third look of Mon 14 Dec 2026: TB27,
 // TB28 and TB29 blind the command, not the recorder). The base a lane names is a commit that is not HEAD: a command
 // that took HEAD whatever it was named recorded one tree on both sides, and every proof of every lane said "the same".
-test('the corpus through the command, as a lane runs it: --base of a commit that holds one of its spoilings, the same by --record and --compare, and --spoil\'s verdicts of one spoiling it sees and one that changes nothing', async () => {
-  // (the corpus's entry seen soonest on desk-q, committed: this tree's HEAD with src/disc.js so spoiled, written into
-  // the repository's objects by git's plumbing through an index of the test's own; no ref moves, and git's own
-  // clean-up takes the objects away in time)
+// Since the fourth look (R4-M1 and its note) every tree of it is of the corpus's commit, CORPUS_SRC, not of this
+// tree's HEAD and working tree: the spoiled commit is that commit with one entry's edits, the other side that commit
+// itself (--head), the records both of commits, and --spoil plays the corpus's tree taken out (--root).
+test('the corpus through the command, as a lane runs it: --base of a commit that holds one of its spoilings, the same by --record and --compare, and --spoil\'s verdicts of one spoiling it sees and one that changes nothing', async (t) => {
+  const tree = corpusTreeOf();
+  if (tree.missing) { t.skip(tree.missing); return; }
+  assert.equal(tree.full, CORPUS_SRC, 'the corpus\'s tree is not of the commit it names: the tool took out another');
+  // (the corpus's entry seen soonest on desk-q, committed: the corpus's commit with its src/disc.js so spoiled,
+  // written into the repository's objects by git's plumbing through an index of the test's own; no ref moves, and
+  // git's own clean-up takes the objects away in time)
   const [id, what, edits, run, step] = CORPUS.filter((e) => e[3] === 'desk-q' && Array.isArray(e[2])).sort((a, b) => a[4] - b[4])[0];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-tape-corpus-'));
   try {
@@ -1149,35 +1267,35 @@ test('the corpus through the command, as a lane runs it: --base of a commit that
     // loaded mini, the two ends each waiting on the other; the blob is written from a file)
     const git = (args) => execFileSync('git', ['-C', ROOT, ...args], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).trim();
     const spoiledFile = path.join(dir, 'disc.js');
-    fs.writeFileSync(spoiledFile, spoiledOf(edits).discText);
+    fs.writeFileSync(spoiledFile, spoiledOf(edits, tree).discText);
     const blob = git(['hash-object', '-w', '--', spoiledFile]);
-    git(['read-tree', 'HEAD']);
+    git(['read-tree', tree.full]);
     git(['update-index', '--cacheinfo', `100644,${blob},src/disc.js`]);
-    const commit = git(['commit-tree', git(['write-tree']), '-p', 'HEAD', '-m', `pane-tape test: the corpus's ${id}`]);
+    const commit = git(['commit-tree', git(['write-tree']), '-p', tree.full, '-m', `pane-tape test: the corpus's ${id}`]);
     const stepOf = (out) => { const m = /the tapes part at line \d+, in the step\n {2}# (\d+) /.exec(out); return m ? Number(m[1]) : Infinity; };
-    // (--base: that commit, against this tree; the lanes' proof)
-    const base = await command(['--base', commit, '--runs', run, '--jobs', '2']);
-    assert.equal(base.code, 1, `--base of a commit that holds ${id} (${what}): ${base.out}`);
+    // (--base: that commit, against the corpus's commit named by --head; the lanes' proof, both trees taken out)
+    const base = await command(['--base', commit, '--head', tree.full, '--runs', run, '--jobs', '2']);
+    assert.equal(base.code, 1, `--base of a commit that holds ${id} (${what}), --head ${tree.full.slice(0, 9)}: ${base.out}`);
     assert.ok(stepOf(base.out) <= step, `--base of a commit that holds ${id}: seen after its step ${step}: ${base.out}`);
-    // (--record of that commit by --base, --record of this tree, --compare of the two)
-    const recA = path.join(dir, 'rec-base'), recB = path.join(dir, 'rec-tree');
+    // (--record of that commit by --base, --record of the corpus's commit by --base, --compare of the two)
+    const recA = path.join(dir, 'rec-spoiled'), recB = path.join(dir, 'rec-corpus');
     const ra = await command(['--record', recA, '--base', commit, '--runs', run, '--jobs', '2']);
-    const rb = await command(['--record', recB, '--runs', run, '--jobs', '2']);
+    const rb = await command(['--record', recB, '--base', tree.full, '--runs', run, '--jobs', '2']);
     assert.equal(ra.code, 0, ra.out);
     assert.equal(rb.code, 0, rb.out);
     const cmp = await command(['--compare', recA, recB]);
-    assert.equal(cmp.code, 1, `--record --base of a commit that holds ${id}, --compare with this tree: ${cmp.out}`);
+    assert.equal(cmp.code, 1, `--record --base of a commit that holds ${id}, --compare with --record --base ${tree.full.slice(0, 9)}: ${cmp.out}`);
     assert.ok(stepOf(cmp.out) <= step, `--compare: seen after its step ${step}: ${cmp.out}`);
-    // (--spoil: of D.draw's own spoilings, two of the line that clamps the level of detail: its floor turned into a
-    // ceiling, which it sees at desk-q's first step, and its ceiling 1 made 2, which CHANGES_NOTHING names as
-    // changing nothing the page does (draw2 hands 0 to 1), and which must live; found by that line, not by their ids,
-    // so that a lane that moves D.draw's head about keeps them)
+    // (--spoil, of the corpus's tree (--root): of D.draw's own spoilings, two of the line that clamps the level of
+    // detail: its floor turned into a ceiling, which it sees at desk-q's first step, and its ceiling 1 made 2, which
+    // CHANGES_NOTHING names as changing nothing the page does (draw2 hands 0 to 1), and which must live; found by that
+    // line of the corpus's src/disc.js)
     const json = path.join(dir, 'spoil.json');
-    const lodAt = DISC.split('\n').findIndex((l) => l.trim() === 'const lod = Math.max(0, Math.min(1, o.lod || 0));') + 1;
-    const onLod = spoilingsOfSpan(DISC, drawSpanOf(DISC)).filter((s) => s.line === lodAt);
+    const lodAt = tree.disc.split('\n').findIndex((l) => l.trim() === 'const lod = Math.max(0, Math.min(1, o.lod || 0));') + 1;
+    const onLod = spoilingsOfSpan(tree.disc, drawSpanOf(tree.disc)).filter((s) => s.line === lodAt);
     const seenId = (onLod.find((s) => / Math\.max -> Math\.min #\d+$/.test(s.id)) || {}).id, livesId = (onLod.find((s) => / 1 -> 2 #\d+$/.test(s.id)) || {}).id;
     assert.ok(lodAt > 0 && seenId && livesId, `the level of detail's clamp is not on a line of D.draw (line ${lodAt}): ${onLod.map((s) => s.id).join(', ')}`);
-    const sp = await command(['--spoil', '--only', seenId, '--only', livesId, '--runs', 'desk-q', '--jobs', '2', '--json', json]);
+    const sp = await command(['--spoil', '--root', tree.dir, '--only', seenId, '--only', livesId, '--runs', 'desk-q', '--jobs', '2', '--json', json]);
     assert.ok(fs.existsSync(json), sp.out);
     const rows = JSON.parse(fs.readFileSync(json, 'utf8')).rows, row = (x) => rows.find((r) => r.id === x) || {};
     assert.match(String(row(seenId).verdict), /^seen/, `${seenId}: ${JSON.stringify(row(seenId))}`);
