@@ -882,17 +882,23 @@ test('--replay: a commit that broke a check, its own change in its own tree; wha
     SECTIONS_START,
     "section('one: of a', async () => 1);",
     "section('two: of b', async () => 2);",
+    "section('three: taken out since', async () => 3);",
     SECTIONS_END,
     "if (process.argv.includes('--list')) { for (const s of SECTIONS) console.log(s.name); process.exit(0); }",
     "fs.writeFileSync(process.env.FIXTURE_RAN_ALL, 'every section ran, on an option it did not know');",
   ].join('\n') + '\n';
   const unit = (name, what) => `import test from 'node:test';\n${what}\ntest('${name}', () => {});\n`;
+  const idOf = (name) => `sec:${crypto.createHash('sha256').update(name).digest('hex').slice(0, 12)}`;
+  // (the map of that day kept homes: a home it gave a section that is registered today loses to today's, the folder of
+  // its file; the home of one taken out since is the only one there is)
+  const oldMap = { about: 'the map of that day', areas: ['one', 'two'], spine: ['package.json'], src: { 'src/a.js': 'one', 'src/b.js': 'two' }, noPage: ['test/**'], sections: { [idOf('one: of a')]: ['two'], [idOf('two: of b')]: ['two'], [idOf('three: taken out since')]: ['one'] }, retired: {}, smoke: { sections: [], units: [] }, always: [] };
   const dir = treeWith(t, {
     'package.json': '{"name":"orbiflow-fixture","type":"module"}\n',
     'src/a.js': 'export const a = 1;\n', 'src/b.js': 'export const b = 1;\n',
     'test/a.test.js': unit('a', "import { a } from '../src/a.js';"),
     'test/b.test.js': unit('b', "import { b } from '../src/b.js';"),
     'tools/check.mjs': OLD_CHECK,
+    'tools/test-areas.json': `${JSON.stringify(oldMap, null, 1)}\n`,
   });
   for (const rel of ['tools/test-for.mjs', 'tools/lib/test-graph.mjs']) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
@@ -907,7 +913,8 @@ test('--replay: a commit that broke a check, its own change in its own tree; wha
   // the culprit: a change of src/a.js, of area one
   fs.writeFileSync(path.join(dir, 'src', 'a.js'), 'export const a = 2;\n');
   git('commit', '-q', '-am', 'the culprit'); const culprit = git('rev-parse', 'HEAD');
-  // then the split, the map, a unit file that no longer imports src/a.js, and a new one
+  // then the split, the map with `also` (no homes), the section `three` taken out, a unit file that no longer imports
+  // src/a.js, and a new one
   const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
   write('tools/check.mjs', [
     "import { SECTIONS } from './check/harness.mjs';", SECTIONS_START, "await import('./check/sections.mjs');", SECTIONS_END,
@@ -920,10 +927,9 @@ test('--replay: a commit that broke a check, its own change in its own tree; wha
   write('tools/test-areas.json', `${JSON.stringify({ about: 'a fixture', areas: ['one', 'two'], spine: ['package.json', 'tools/check/harness.mjs', 'tools/check/sections.mjs'], src: { 'src/a.js': 'one', 'src/b.js': 'two' }, noPage: ['test/**'], also: {}, retired: {}, smoke: { sections: [], units: [] }, always: [] }, null, 1)}\n`);
   write('test/a.test.js', unit('a, which no longer imports src/a.js', ''));
   write('test/new.test.js', unit('new', "import { a } from '../src/a.js';"));
-  git('add', '-A'); git('commit', '-q', '-m', 'the split');
-  const idOf = (name) => `sec:${crypto.createHash('sha256').update(name).digest('hex').slice(0, 12)}`;
+  git('add', '-A'); git('commit', '-q', '-m', 'the split, and the map with also');
   const replay = (...a) => spawnSync(process.execPath, [path.join(dir, 'tools', 'test-for.mjs'), ...a], { cwd: dir, encoding: 'utf8', env, maxBuffer: 1 << 26 });
-  const caught = replay('--replay', culprit.slice(0, 7), '--caught-by', 'test/a.test.js', '--caught-by', 'one: of a', '--caught-by', 'test/new.test.js', '--json');
+  const caught = replay('--replay', culprit.slice(0, 7), '--caught-by', 'test/a.test.js', '--caught-by', 'one: of a', '--caught-by', 'three: taken out since', '--caught-by', 'test/new.test.js', '--json');
   assert.equal(caught.status, 0, `${caught.stdout}\n${caught.stderr}`);
   const got = JSON.parse(caught.stdout), row = got.rows[0];
   assert.equal(row.commit, culprit.slice(0, 7));
@@ -932,11 +938,13 @@ test('--replay: a commit that broke a check, its own change in its own tree; wha
   assert.deepEqual(row.areas, ['one']);
   assert.equal(row.sections.listedBy, '--list', 'its tools/check.mjs knew --list alone, and was asked that');
   assert.ok(!fs.existsSync(ranAll), 'an older tools/check.mjs is never handed an option it does not know');
-  const [unitA, sectionOne, unitNew] = row.catchers;
+  const [unitA, sectionOne, sectionThree, unitNew] = row.catchers;
   assert.deepEqual([unitA.caught, unitA.why], [true, 'imports src/a.js'], "the unit file, by the commit's own tree (today it imports nothing)");
-  assert.deepEqual([sectionOne.caught, sectionOne.why, sectionOne.ids], [true, 'area one', [idOf('one: of a')]], 'a section still in its tools/check.mjs, by the home its id has today');
+  assert.deepEqual([sectionOne.caught, sectionOne.why, sectionOne.ids], [true, 'area one', [idOf('one: of a')]], 'a section still in its tools/check.mjs, by the home its id has today (its map then said two)');
+  assert.deepEqual([sectionThree.caught, sectionThree.why], [true, 'area one'], 'a section taken out since, by the home its own map gave it');
   assert.deepEqual([unitNew.there, unitNew.caught], [false, false], 'a unit file the commit did not have');
-  assert.deepEqual(got.summary, { commits: 1, catchers: 3, caught: 2, leftOut: 0, notThere: 1, whole: 0 });
+  assert.equal(row.homeless, 0);
+  assert.deepEqual(got.summary, { commits: 1, catchers: 4, caught: 3, leftOut: 0, notThere: 1, whole: 0 });
   // a catcher left out: exit 1, and the words say the areas apart; a list of commits and catchers by a file
   const list = path.join(path.dirname(dir), `${path.basename(dir)}-culprits.txt`);
   t.after(() => fs.rmSync(list, { force: true }));

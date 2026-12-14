@@ -61,7 +61,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   graphOf, treeOf, withGone, unitsFor, readMap, kindOf, outlineOfCheck, idsByName, sectionReachOf, sectionsReaching, sectionWhy, selectFor,
-  sectionUnitsOf, idsOfSections, homesOf, areasOfSection, isUnitFile,
+  sectionUnitsOf, idsOfSections, homesOf, areasOfSection, isUnitFile, MAP_FILE,
 } from './lib/test-graph.mjs';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);   // (node --test runs this file too: its name is test-*.mjs)
@@ -218,8 +218,12 @@ function replayOne({ commit, parent, files, catchers, dir, map, homesToday }) {
   const ids = outline && listed ? idsOfSections(sectionUnitsOf({ outline, tree, read }), listed) : null;
   const reach = checkText ? sectionReachOf(checkText, graph, outline) : { outline: null, of: new Map(), files: new Map(), dirs: new Map() };
   // (a section in a file of tools/check/<area>/ has its folder for its home; one still in its tools/check.mjs, the home
-  // its id has today)
-  const ctx = { map, graph, listed: listed || [], sections: { reach, ids }, ...(homesToday ? { homes: homesToday } : {}) };
+  // its id has today, or where no section has that id today (taken out or renamed since), the home the commit's own map
+  // gave it while the map kept homes (its `sections`, home first))
+  let homesThen = [];
+  try { const own = JSON.parse(read(MAP_FILE)); if (own && own.sections) homesThen = Object.entries(own.sections).filter(([, l]) => Array.isArray(l) && l[0]).map(([id, l]) => [id, l[0]]); } catch {}
+  const homesGiven = new Map([...homesThen, ...(homesToday || [])]);
+  const ctx = { map, graph, listed: listed || [], sections: { reach, ids }, ...(homesGiven.size ? { homes: homesGiven } : {}) };
   if (checkText && files.includes('tools/check.mjs')) {
     const before = parent ? git('show', `${parent}:tools/check.mjs`) : null;
     ctx.check = { outline, ids, before: before ? outlineOfCheck(before) : null, hunks: hunksOf(git('diff', '-U0', parent || EMPTY_TREE, commit, '--', 'tools/check.mjs')) };
@@ -228,7 +232,7 @@ function replayOne({ commit, parent, files, catchers, dir, map, homesToday }) {
   if (!listed && !sel.whole && (sel.sections.ids.size || files.some((f) => kindOf(map, f).kind !== 'noPage'))) {
     sel = { ...sel, whole: true, why: 'its tools/check.mjs could not list its sections', units: { all: true, files: new Map() }, sections: { all: true, ids: new Map() } };
   }
-  const homes = new Map([...(homesToday || []), ...homesOf(ids)]);
+  const homes = new Map([...homesGiven, ...homesOf(ids)]);
   const areasOf = (id) => areasOfSection(map, id, homes.get(id));
   const homeless = (listed || []).filter((s) => !areasOf(s.id).length).length;
   const fate = catchers.map((c) => {
@@ -285,7 +289,7 @@ function replay(opt, map, homesToday) {
     console.log(`  the change: ${r.files.length} file${r.files.length === 1 ? '' : 's'}${r.files.length ? `: ${r.files.slice(0, 8).join(', ')}${r.files.length > 8 ? ', ...' : ''}` : ''}`);
     if (r.whole) console.log(`  chose: everything (${r.why}): unit files all ${r.units.of}; sections all ${r.sections.of}`);
     else console.log(`  chose: unit files ${r.units.chosen} of ${r.units.of}; sections ${r.sections.chosen} of ${r.sections.of}${r.areas.length ? ` (areas ${r.areas.join(', ')})` : ''}; partial`);
-    if (r.homeless) console.log(`  (${r.homeless} section${r.homeless === 1 ? '' : 's'} of that tree with no home today: chosen only by their code's reach, a changed line or the smoke)`);
+    if (r.homeless) console.log(`  (${r.homeless} section${r.homeless === 1 ? '' : 's'} of that tree with no home: no section has ${r.homeless === 1 ? 'its id' : 'their ids'} today, nor does its own map give one; chosen only by their code's reach, a changed line or the smoke)`);
     for (const c of r.catchers) console.log(`  ${c.catcher}: ${c.there === false ? 'not in that tree' : c.caught ? 'caught' : 'LEFT OUT'} (${c.why})`);
   }
   console.log(`\nin all: ${summary.caught} of ${summary.catchers} catchers chosen; ${summary.leftOut} left out; ${summary.notThere} not in their commit's tree; ${summary.whole} of ${summary.commits} commits chose everything`);
