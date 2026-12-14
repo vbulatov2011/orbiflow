@@ -1,7 +1,7 @@
 // tree.js — hyperbolic orbifolds as trees of pairs of pants and their tile walks.
 
-import { I3, mul, mulAll, mulInto, apply, applyInto, inv, invInto, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, fromOrigin, dist, ORIGIN, matDiff, tidy, tidyInto, reflect, det, horo, footOn } from './hyp.js';
-import { hexagon, glue, exists } from './pants.js';
+import { I3, mul, mulAll, mulInto, apply, applyInto, inv, invInto, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, fromOrigin, dist, ORIGIN, matDiff, tidy, reflect, det, horo, footOn } from './hyp.js';
+import { hexagon, exists } from './pants.js';
 import { defineFlag, flag } from './flags.js';
 
 defineFlag('uhp.frustumPrune', true, { desc: 'Prune hyperbolic tile walks and scene extraction to the visible Upper Half-Plane viewport frustum' });
@@ -1285,9 +1285,6 @@ export function createIncrementalTiler() {
   const stepMat = new Float64Array(9);
   const stepInv = new Float64Array(9);
   const _inv = new Float64Array(9);
-  const _mca = new Float64Array(9);
-  const _mc = new Float64Array(9);
-  const _v3 = new Float64Array(3);
   const _rel2 = new Float64Array(9);
 
   function copy9(dst, src) {

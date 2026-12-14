@@ -31,7 +31,7 @@
 
 import { I3, mul, mulAll, apply, inv, tx, mdot, mcross, unitPt, unitLn, neg, dist, footOn, meet, commonPerp, frameAt, frameToward, posOf, headOf, leftOf, reflect, tidy, toOrigin, ROT_PI, ORIGIN, horo, horoDist, horoFoot, horoFootTo, horoNearOn } from './hyp.js';
 import { hexagon, thirdFrom, seamLength } from './pants.js';
-import { geometry, pieces, endSpec, TileSet, evenAt, locate, reroot, cloneState, wrapTw, checkState, tilesWithin, keyOf, isWaist, isMirror, isCross, isArc } from './tree.js';
+import { geometry, pieces, endSpec, TileSet, evenAt, locate, reroot, cloneState, wrapTw, checkState, keyOf, isWaist, isMirror, isCross, isArc } from './tree.js';
 
 // (an end is told by its key: a cone point, a cut, or ONE side of a handle's waist; both sides of a waist can be ends of one piece)
 const same = (a, b) => keyOf(a) === keyOf(b);

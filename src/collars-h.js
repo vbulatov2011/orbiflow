@@ -2,7 +2,7 @@
 //
 // Re-exported verbatim from pattern.js so all existing importers remain unbroken.
 
-import { I3, mul, mulInto, apply, applyInto, inv, mdot, dist, frameToward, footOn, tx, rot, ty, horo, horoMark, horoDist, ORIGIN } from './hyp.js';
+import { I3, mul, apply, inv, mdot, dist, frameToward, tx, rot, ty, horo, horoDist, ORIGIN } from './hyp.js';
 import { TileSet, inCollar, coshGap } from './tree.js';
 import { gapTo, _segStart as segStart } from './carve.js';
 import { pickEuclid } from './euclidean.js';
