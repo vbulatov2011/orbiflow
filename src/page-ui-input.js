@@ -4,7 +4,7 @@ import { loop, later } from './loop.js';
 import { makeModel, parseSignature, sigOf, sigText } from './model.js';
 import { PATH } from './play-path.js';
 import { createPathPop } from './path-pop.js';
-import { afterTap, createDrawer, keysInSight, noteSpot, onKey, roomOf } from './float-place.js';
+import { afterTap, createDrawer, dismissOutside, keysInSight, noteSpot, onKey, roomOf } from './float-place.js';
 import { PAD_ROWS, padKey, padPress } from './sig-pad.js';
 import { chartOf } from './chart.js';
 import { sphereChartOf } from './sphere-chart.js';
@@ -1033,22 +1033,12 @@ export function createPrintMenuUI(deps) {
   //  drawer of the page it goes after a tap, as the views' does (page-views.js), and a drag leaves it: the page moves
   //  as the drawer shuts, by 100 px in Spacesheep's frame on the phone, and a key pressed there must still be under the
   //  finger: the Surface's tab, the views and the (i) lost their press.)
-  let listTap = null;
-  document.addEventListener('pointerdown', (ev) => {
-    listTap = null;
-    if (!printMenuOpen || !(ev.target instanceof Element) || ev.target.closest('#print-menu') || ev.target.closest('#print-pick')) return;
-    if (printDrawer.inPage()) listTap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, key: onKey(ev.target) };
-    else closePrintMenu(false);
-  }, true);
-  const listTapEnd = (ev) => {
-    const t = listTap;
-    if (!t || ev.pointerId !== t.id) return;
-    listTap = null;
-    if (ev.type !== 'pointerup' || Math.hypot(ev.clientX - t.x, ev.clientY - t.y) >= 8) return;
-    if (t.key) afterTap(() => closePrintMenu(false)); else closePrintMenu(false);
-  };
-  document.addEventListener('pointerup', listTapEnd, true);
-  document.addEventListener('pointercancel', listTapEnd, true);
+  dismissOutside((ev) => {
+    if (!printMenuOpen || !(ev.target instanceof Element) || ev.target.closest('#print-menu') || ev.target.closest('#print-pick')) return null;
+    if (printDrawer.inPage()) return { key: onKey(ev.target) };
+    closePrintMenu(false);
+    return null;
+  }, (ev, t) => { if (t.key) afterTap(() => closePrintMenu(false)); else closePrintMenu(false); });
   if (typeof window !== 'undefined') window.addEventListener('resize', placePrintMenu, { passive: true });
 
   return {

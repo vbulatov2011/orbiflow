@@ -9,7 +9,7 @@ import { cusped, funnelled, funnelAt, closedLines, alongFunnel } from './tree.js
 import { encode, shift, settle, refreshView, funnelDepth, FUNNEL_DEPTH_MAX } from './model.js';
 import { scene } from './pattern.js';
 import { weave, linesOf } from './weave.js';
-import { afterTap, onKey } from './float-place.js';
+import { afterTap, dismissOutside, onKey } from './float-place.js';
 
 /** A view's name in the middle of a sentence ("The pattern, in the upper half-plane"); the flat ones': euclidChartNext. */
 export const CHART_NEXT = { disc: 'Poincaré disc', uhp: 'upper half-plane', klein: 'Klein disc' };
@@ -40,7 +40,7 @@ export function createViewsUI(deps) {
     still,
   } = deps;
 
-  let viewsOpen = false, viewsFor = '', viewsTap = null, viewsSlide = 0;
+  let viewsOpen = false, viewsFor = '', viewsSlide = 0;
   let viewsAt = '', viewsCould = false;                      // (how the note stood as its form was chosen: viewsFlip, '' where it is to be chosen; and viewsStrip)
 
   const viewsFlip = () => (viewsNote ? getComputedStyle(viewsNote).getPropertyValue('--views-flip').trim() : '');
@@ -241,21 +241,14 @@ export function createViewsUI(deps) {
     //  the picture it slides or turns the view that was chosen, and elsewhere a finger's drag scrolls the page, which a
     //  phone's drawer may need. It is put away as the press comes up, not as it goes down: a phone's drawer moves what
     //  is under it, and a key pressed there must still be under the finger when the finger leaves)
-    document.addEventListener('pointerdown', (ev) => {
-      viewsTap = null;
-      if (!viewsOpen || !(ev.target instanceof Element)) return;
-      if (ev.target.closest('#views-note') || ev.target.closest('#views-key')) return;
-      viewsTap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
-    }, true);
-    const viewsTapEnd = (ev) => {
-      const t = viewsTap;
-      if (!t || ev.pointerId !== t.id) return;
-      viewsTap = null;
-      if (!viewsOpen || ev.type !== 'pointerup' || Math.hypot(ev.clientX - t.x, ev.clientY - t.y) >= 8) return;
+    dismissOutside((ev) => {
+      if (!viewsOpen || !(ev.target instanceof Element)) return null;
+      if (ev.target.closest('#views-note') || ev.target.closest('#views-key')) return null;
+      return {};
+    }, (ev) => {
+      if (!viewsOpen) return;
       if (onKey(ev.target) && viewsFlip() === 'flow') afterTap(() => closeViewsNote(false)); else closeViewsNote(false);
-    };
-    document.addEventListener('pointerup', viewsTapEnd, true);
-    document.addEventListener('pointercancel', viewsTapEnd, true);
+    });
     window.addEventListener('resize', placeViewsNote);
   }
 

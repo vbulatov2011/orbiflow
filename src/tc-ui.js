@@ -21,7 +21,7 @@ import { subgroupSearch, cosetOrder, paletteOrders, recolor, subgroupWords } fro
 import { tcSigOf } from './fluid-domain.js';
 import { sigText } from './model.js';
 import { tcInk } from './jets.js';
-import { placeUnderBar } from './float-place.js';
+import { outsideOf, placeUnderBar } from './float-place.js';
 
 const COLOR_COUNTS = [2, 3, 4, 5, 6, 7, 8], TIME_PARTS = [2, 3, 4, 5, 6, 8, 12];
 const PART_WORDS = { 2: 'halves', 3: 'thirds', 4: 'quarters', 5: 'fifths', 6: 'sixths', 8: 'eighths', 12: 'twelfths' };
@@ -782,7 +782,7 @@ export function createTcDialog(deps) {
   // (a press outside the card shuts it, as it shuts the list of prints and Play's card: his note of Fri 11 Dec 2026,
   //  21:57, "tapping or clicking outside of the dialog should dismiss it. I ... shouldn't have to click the X sign".
   //  Not a press on the key that opens it, which shuts it itself.)
-  const outside = (ev) => { if (open && ev.target instanceof Node && !pop.contains(ev.target) && !(deps.key && deps.key.contains(ev.target))) close(false); };
+  const outside = (ev) => { if (open && ev.target instanceof Node && outsideOf(ev.target, pop, deps.key)) close(false); };
   function close(back = false) {
     if (!open) return;
     open = false; pop.hidden = true;

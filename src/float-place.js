@@ -108,6 +108,32 @@ export function afterTap(fn) {
 }
 
 /**
+ * A tap outside a thing puts it away: a press that comes up on its pointer within 8 px of where it went down (not a drag,
+ * not a cancelled press). `down(ev)`, asked as a press comes down (capture), answers what to keep of it, or nothing;
+ * `tap(ev, kept)` hears the tap. The views' note and the list of prints (the pad of signs keeps its own, with timers).
+ */
+export function dismissOutside(down, tap) {
+  let held = null;
+  document.addEventListener('pointerdown', (ev) => {
+    held = null;
+    const kept = down(ev);
+    if (kept) held = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, kept };
+  }, true);
+  const end = (ev) => {
+    const t = held;
+    if (!t || ev.pointerId !== t.id) return;
+    held = null;
+    if (ev.type !== 'pointerup' || Math.hypot(ev.clientX - t.x, ev.clientY - t.y) >= 8) return;
+    tap(ev, t.kept);
+  };
+  document.addEventListener('pointerup', end, true);
+  document.addEventListener('pointercancel', end, true);
+}
+
+/** A press outside the card and off its key (which shuts it itself): Play's card and Time + Color's go as it comes down. */
+export const outsideOf = (target, card, key) => !card.contains(target) && !(key && key.contains(target));
+
+/**
  * A list that stands in the page, under the bar that opens it (the prints' on a phone, as the views' has from the
  * first, page-views.js): it slides open and shut, and the page is scrolled by what of it hangs below the window, the
  * bar staying in sight. `inPage()` says whether the list stands in the page now, or floats, as its styles have it.

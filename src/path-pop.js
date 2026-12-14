@@ -9,7 +9,7 @@
 // it's too wordy." The address still carries the path (rate=, dir=), and a pace below nought there is the other
 // way, as before: a link is the address itself.
 import { PATH, RATE_SLIDER, rateOfSlider, sliderOfRate } from './play-path.js';
-import { placeUnderBar } from './float-place.js';
+import { outsideOf, placeUnderBar } from './float-place.js';
 import { wheelSlide } from './wheel-slide.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -86,7 +86,7 @@ export function createPathPop(deps) {
   });
   // (Escape shuts it wherever the keyboard is: a key of the card that went gray leaves it on the page)
   const esc = (ev) => { if (open && ev.key === 'Escape') { close(true); ev.preventDefault(); ev.stopPropagation(); } };
-  const outside = (ev) => { if (open && !pop.contains(ev.target) && !(deps.key && deps.key.contains(ev.target))) close(false); };
+  const outside = (ev) => { if (open && outsideOf(ev.target, pop, deps.key)) close(false); };
 
   // (under the key, or where the bar of keys is right under it, under that: it lay over the two tabs, the prints, the
   //  views and the (i) wherever the row and the bar stand one over the other)
