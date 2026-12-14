@@ -1,8 +1,8 @@
-// A comma large enough for its corners to show is drawn as a curve (disc.js: roundKeep, roundOutline). His note,
+// A comma large enough for its corners to show is drawn as a curve (disc-paint-2d.js: roundKeep, roundOutline). His note,
 // Fri 4 Dec 2026: "The commas look slightly unpleasant, I can see angles, find a way to make it smoother".
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { roundKeep, roundOutline, COMMA_ROUND_PX } from '../src/disc.js';
+import { roundKeep, roundOutline, COMMA_ROUND_PX } from '../src/disc-paint-2d.js';
 import { commaPolys, kaleidoPolys } from '../src/commas.js';
 
 const DEG = 180 / Math.PI, SIZE = 0.5;

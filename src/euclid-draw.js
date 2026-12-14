@@ -358,8 +358,6 @@ export function createEuclidDrawer() {
       }
     }
 
-    const rKeep = o.roundKeep || roundKeep;
-    const rOutline = o.roundOutline || roundOutline;
     const roundPx = o.COMMA_ROUND_PX || COMMA_ROUND_PX;
 
     const markStats = o.markStats || { n: {}, big: {}, dots: 0 };
@@ -796,7 +794,7 @@ export function createEuclidDrawer() {
               allPts[j] = [rx, ry, 1];
               sumX += rx; sumY += ry;
             }
-            const keep = rKeep(poly, false), mKeep = keep.length;
+            const keep = roundKeep(poly, false), mKeep = keep.length;
             const keepPts = new Array(mKeep);
             for (let j = 0; j < mKeep; j++) keepPts[j] = allPts[keep[j]];
             pre[pi] = { allPts, mAll, keepPts, mKeep, cent: [sumX / mAll, sumY / mAll] };
@@ -840,7 +838,7 @@ export function createEuclidDrawer() {
               const srcPts = wantRound ? pr.keepPts : pr.allPts;
               const m = srcPts.length;
               if (ringPlace) {
-                const shape = ringShape(polys[pi], C, T, G.ringKappa, srcPts, step, wantRound, rOutline, rKeep);
+                const shape = ringShape(polys[pi], C, T, G.ringKappa, srcPts, step, wantRound, roundOutline, roundKeep);
                 path.addPath(shape.path, ringPlace);
                 if (layer) {
                   trackSpan(shape.xs, shape.ys, shape.xs.length, ringPlace);
@@ -867,7 +865,7 @@ export function createEuclidDrawer() {
                     scX[j] = cx + Rpx * wPts[j][0];
                     scY[j] = cy - Rpx * wPts[j][1];
                   }
-                  rOutline(path, scX, scY, pr.mKeep);
+                  roundOutline(path, scX, scY, pr.mKeep);
                   if (layer) {
                     trackSpan(scX, scY, pr.mKeep);
                     commaStats.round++;
@@ -902,7 +900,7 @@ export function createEuclidDrawer() {
                     scY[j] = G.cy - G.lpScale * (Math.log(scR[j]) - G.lpLogCenter);
                   }
                   if (wantRound && !wraps) {
-                    rOutline(path, scX, scY, um);
+                    roundOutline(path, scX, scY, um);
                     if (layer) { trackSpan(scX, scY, um); commaStats.round++; }
                   } else {
                     for (let j = 0; j < um; j++) {
@@ -926,7 +924,7 @@ export function createEuclidDrawer() {
                   idx++;
                 }
                 if (wantRound) {
-                  rOutline(path, scX, scY, idx);
+                  roundOutline(path, scX, scY, idx);
                   if (layer) { trackSpan(scX, scY, idx); commaStats.round++; }
                 } else {
                   for (let j = 0; j < idx; j++) {
