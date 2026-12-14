@@ -59,6 +59,17 @@ export function childStaggeredBuild(dev, s) {
   return isPhone || isTouch || hasParallelCompile;
 }
 
+/**
+ * How an unfinished fine window is advanced (ensureAndWarmChild): by asking the driver whether it is done (true:
+ * `z.pollReady()`), or by building one step on the main thread (false: `z.warmStep(1)`). The condition of the old line;
+ * the call it guards stays in the engine.
+ */
+export function childWarmPoll(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { hasParallelCompile } = s;
+  return hasParallelCompile && !isPhone && !isTouch;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -105,5 +116,13 @@ export const LEVERS = Object.freeze({
     reads: ['hasParallelCompile'],
     edges: { hasParallelCompile: [false, true] },
     odd: 'the same rule is written again as the default of stepChildLifecycle\'s idleStagger (idleStaggeredBuild); the flat branch gives that default true whatever the device',
+  },
+  childWarmPoll: {
+    from: 'src/fluid-gl-render.js:513',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['hasParallelCompile'],
+    edges: { hasParallelCompile: [false, true] },
+    odd: 'the same rule is written again in warmIdleChild (idleWarmPoll), with the flags destructured',
   },
 });

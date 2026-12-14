@@ -519,11 +519,13 @@ function startParallelBgChild(ctx, existing, ensureFn) {
 }
 
 const childStaggeredBuildS = { hasParallelCompile: false };
+const childWarmPollS = { hasParallelCompile: false };
 function ensureAndWarmChild(ctx, existing, ensureFn) {
   childStaggeredBuildS.hasParallelCompile = ctx.hasParallelCompile;
   const z = existing || ensureFn({ staggered: plan.childStaggeredBuild(ctx.dev, childStaggeredBuildS) });
   if (z && !z.isReady()) {
-    if (ctx.hasParallelCompile && !ctx.isPhone && !ctx.isTouch) z.pollReady();
+    childWarmPollS.hasParallelCompile = ctx.hasParallelCompile;
+    if (plan.childWarmPoll(ctx.dev, childWarmPollS)) z.pollReady();
     else z.warmStep(1);
   }
   return z;

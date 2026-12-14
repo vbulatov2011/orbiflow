@@ -46,3 +46,11 @@ export function childStaggeredBuild({ existing, ensureFn, ctx }) {
   //>>>
   return z;
 }
+
+/** How an unfinished window is advanced (ensureAndWarmChild): whether `z.pollReady()` is called. */
+export function childWarmPoll({ ctx, z, polled }) {
+  //<<< src/fluid-gl-render.js:513
+    if (ctx.hasParallelCompile && !ctx.isPhone && !ctx.isTouch) z.pollReady();
+  //>>>
+  return polled();
+}

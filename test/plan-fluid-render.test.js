@@ -41,7 +41,15 @@ const cellOf = (more = () => ({})) => (dev, s) => ({ ...freeOf(dev, s), ctx: ctx
 const STAND_INS = {
   // the window is made: ensureFn hands back the option it is given
   childStaggeredBuild: () => ({ existing: null, ensureFn: (opts) => opts.staggered }),
+  // the window is advanced: z records whether it was polled
+  childWarmPoll: () => pollingWindow(),
 };
+
+/** A window that records whether pollReady was called, and `polled` that tells. */
+function pollingWindow() {
+  let polled = false;
+  return { z: { pollReady: () => { polled = true; } }, polled: () => polled };
+}
 
 proveLevers(test, {
   plan,
