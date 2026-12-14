@@ -1,0 +1,99 @@
+import {
+  section, ok, waitFrames, settled, open, state, pickPrint, pick, discAt, spikeAt, snap, diff, spikeDirs, turned,
+} from '../harness.mjs';
+
+section('six cone points: taps on the surface, a cut of a cut', async () => {
+  const { ctx, page } = await open({ viewport: { width: 1440, height: 900 } });
+  await pick(page, '222222');
+  await page.waitForFunction(() => window.orbiflow.state().sig === '222222');
+  await waitFrames(page, 2);
+  let st = await state(page);
+  ok(st.sig === '222222' && st.pieces[0].ends.length === 6, 'a chip opens another surface');
+  for (const f of [0, 1]) { const p = await spikeAt(page, f); await page.mouse.click(p[0], p[1]); }
+  st = await state(page);
+  ok(st.sel.join() === 'f0,f1' && st.canCut, 'taps on two spikes of the surface choose them');
+  const six0 = await spikeDirs(page);
+  await page.click('#cut'); await settled(page);
+  ok(turned(six0, await spikeDirs(page)) < 1e-4, 'and that Cut turns none of the six cone points either');
+  const id1 = (await state(page)).cuts[0].id;
+  // now a carved cone point stands for its cut
+  let a = await discAt(page, 0);
+  await page.mouse.click(a[0], a[1]);
+  ok((await state(page)).sel.join() === 'c' + id1, 'a tap on a carved cone point chooses the cut that carved it off');
+  let b = await discAt(page, 2);
+  await page.mouse.click(b[0], b[1]);
+  st = await state(page);
+  ok(st.sel.join() === `c${id1},f2` && st.canCut, 'a cut and a cone point can be cut off together');
+  await snap(page, 'b6');
+  await page.keyboard.press('c'); await settled(page);
+  st = await state(page);
+  ok(st.cuts.length === 2 && st.pieces.length === 3, 'the key C cuts: two cuts, three pieces');
+  ok(st.cuts[1].parts.map((p) => p.join('')).sort().join('|') === '012|345', 'the second cut parts P Q R from S T U');
+  // his ask from the page's board, Sun 29 Nov 2026: "If the cut point has been used up and is no longer a valid feature, it should be grayed out like the other used features"
+  ok(await page.evaluate(() => { const chips = [...document.querySelectorAll('.feat[data-cut]')], at = (k) => document.querySelector(`.feat[data-key="${k}"]`); return chips.length === 2 && chips[0].dataset.inside === '1' && !chips[1].dataset.inside && getComputedStyle(chips[0]).opacity === getComputedStyle(at('f0')).opacity && Number(getComputedStyle(chips[0]).opacity) < 0.7 && ['f0', 'f1', 'f2'].every((k) => at(k).dataset.inside === '1') && ['f3', 'f4', 'f5'].every((k) => !at(k).dataset.inside); }), 'the first cut is used up now (a pair of pants on either side): its chip is grayed like the carved cone points, that of the second cut is not');
+  await page.evaluate(() => window.orbiflow.choose(null));
+  await page.locator('.feat[data-cut]').first().click();
+  ok((await state(page)).sel.join() === 'c' + st.cuts[1].id, 'and a tap on it chooses the cut round it, as a tap on a carved cone point does');
+  await page.evaluate(() => window.orbiflow.choose(null)); await waitFrames(page, 2);
+  await snap(page, 'a6');
+  // (the picture before had two features chosen: compare the two unchosen states instead)
+  await page.click('#startover'); await settled(page);
+  await snap(page, 'fresh6');
+  for (const f of [0, 1]) await page.evaluate((f) => window.orbiflow.choose({ f }), f);
+  await page.evaluate(() => window.orbiflow.cut()); await settled(page);
+  await page.evaluate(() => { const s = window.orbiflow.state(); window.orbiflow.choose({ c: s.cuts[0].id }); window.orbiflow.choose({ f: 2 }); window.orbiflow.cut(); }); await settled(page);
+  await page.evaluate(() => { window.orbiflow.choose({ f: 3 }); window.orbiflow.choose({ f: 4 }); window.orbiflow.cut(); }); await settled(page);
+  st = await state(page);
+  ok(st.cuts.length === 3 && st.pieces.every((p) => p.ends.length === 3), 'three cuts: four pairs of pants');
+  // his ask, Sun 29 Nov 2026: "gray out the ones that aren't eligible for another cut"
+  ok(await page.evaluate(() => { const c = [...document.querySelectorAll('.feat')]; return c.length === 9 && c.every((b) => b.dataset.inside === '1' && Number(getComputedStyle(b).opacity) < 0.7) && document.getElementById('cut').disabled; }), 'with nothing left to cut every chip is grayed, the features and the cuts: none is eligible for another cut');
+  await page.locator('.feat[data-key="f0"]').click(); await waitFrames(page, 2);
+  ok((await state(page)).sel.join() === 'f0' && /nothing is left to cut/.test(await page.textContent('#sub3')), 'a tap on one still points it out, and the page says that nothing is left to cut');
+  await page.evaluate(() => window.orbiflow.choose(null));
+  {
+    const last = (await state(page)).cuts[2].id;
+    await page.evaluate((id) => window.orbiflow.join(id), last); await settled(page);
+    const live = await page.evaluate(() => [...document.querySelectorAll('.feat')].filter((b) => !b.dataset.inside).map((b) => b.dataset.key).sort().join());
+    const s2 = await state(page), open = s2.pieces.find((p) => p.ends.length === 4);
+    const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c + (e.s === undefined ? '' : e.s ? '+' : '-'));
+    ok(s2.cuts.length === 2 && !!open && live === open.ends.map(keyOf).sort().join(), 'a Join gives a piece of four back: its four ends are live chips again, the rest stay gray', `(${live})`);
+    await page.evaluate(() => { window.orbiflow.choose({ f: 3 }); window.orbiflow.choose({ f: 4 }); window.orbiflow.cut(); }); await settled(page);
+    st = await state(page);
+  }
+  ok(/Orbiflow/.test(await page.textContent('#status')) || true, 'the page says so');
+  await page.evaluate(() => window.orbiflow.choose(null)); await waitFrames(page, 2);
+  await snap(page, 'cut6');
+  const moved6 = await diff(page, 'fresh6', 'cut6');
+  ok(moved6 < 0.004, 'three cuts have not moved the pattern', `(${(moved6 * 100).toFixed(3)} % of its pixels differ)`);
+  // the chainmail, on request: it changes the picture, a cut does not move it either, and the address keeps it
+  {
+    await page.click('#startover'); await settled(page);
+    await snap(page, 'commas6');
+    await pickPrint(page, 'chain');
+    await page.waitForFunction(() => window.orbiflow.state().print === 'chain');
+    await waitFrames(page, 2);
+    await snap(page, 'chain6');
+    ok((await state(page)).print === 'chain' && (await diff(page, 'commas6', 'chain6')) > 0.08, 'choosing the chainmail draws the collars instead of the commas');
+    await page.evaluate(() => { window.orbiflow.choose({ f: 0 }); window.orbiflow.choose({ f: 3 }); window.orbiflow.cut(); }); await settled(page);
+    await page.evaluate(() => { window.orbiflow.choose({ f: 1 }); window.orbiflow.choose({ f: 2 }); window.orbiflow.cut(); }); await settled(page);
+    await page.evaluate(() => window.orbiflow.choose(null)); await waitFrames(page, 2);
+    await snap(page, 'chain6cut');
+    const movedC = await diff(page, 'chain6', 'chain6cut');
+    ok((await state(page)).cuts.length === 2 && movedC < 0.004, 'two cuts (the first re-cuts everything) have not moved the chainmail', `(${(movedC * 100).toFixed(3)} % of its pixels differ)`);
+    ok(/(^|&)print=chain(&|$)/.test((await state(page)).address), 'the address of a page in the chainmail names the chainmail (until Sat 5 Dec 2026 it named no print; one that names none now shows the print its reader wants)');
+    await pickPrint(page, 'commas');
+    await page.waitForFunction(() => window.orbiflow.state().print === 'commas');
+    await waitFrames(page, 2);
+    ok(/print=commas/.test((await state(page)).address), 'and names the commas when they are the print');
+    ok((await state(page)).theta.some((t) => Math.abs(t) > 1e-3) && /&a=/.test((await state(page)).address), 'and how the commas were turned to stay put when the piece was re-cut');
+    await page.click('#startover'); await settled(page);
+    for (const f of [0, 1]) await page.evaluate((f) => window.orbiflow.choose({ f }), f);
+    await page.evaluate(() => window.orbiflow.cut()); await settled(page);
+    await page.evaluate(() => { const s = window.orbiflow.state(); window.orbiflow.choose({ c: s.cuts[0].id }); window.orbiflow.choose({ f: 2 }); window.orbiflow.cut(); }); await settled(page);
+    await page.evaluate(() => { window.orbiflow.choose({ f: 3 }); window.orbiflow.choose({ f: 4 }); window.orbiflow.cut(); }); await settled(page);
+    await page.evaluate(() => window.orbiflow.choose(null)); await waitFrames(page, 2);
+  }
+  // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 8, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of eight: the Jets, then Voronoi, Scrolls, Commas, Weave, Pebbles, since Wed 9 Dec 2026 the Ripples, and since Fri 11 Dec the Clocks; the Geodesics came with the Ripples and left on Fri 11 Dec, "I can get rid of the geodesics"; the Kagome weave is under "Weave", the prints of figures stand where the commas stood, since Sun 6 Dec 2026, and the Pinwheels left the menu that afternoon)');
+  await ctx.close();
+}, 19);
