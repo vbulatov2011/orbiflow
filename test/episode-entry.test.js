@@ -639,17 +639,28 @@ function runBare() {
 
 /** Where two parsed bodies first differ: a key out of order, a key missing or added, a value; null when they agree. */
 function firstDifference(want, got, at = '') {
+  const here = at || 'the body';
   if (want === null || got === null || typeof want !== 'object' || typeof got !== 'object') {
-    return Object.is(want, got) ? null : `${at || 'the body'}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`;
+    return Object.is(want, got) ? null : `${here}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`;
   }
-  if (Array.isArray(want) !== Array.isArray(got)) return `${at || 'the body'}: expected ${Array.isArray(want) ? 'a list' : 'an object'}`;
+  if (Array.isArray(want) !== Array.isArray(got)) return `${here}: expected ${Array.isArray(want) ? 'a list' : 'an object'}, got ${JSON.stringify(got).slice(0, 80)}`;
+  if (Array.isArray(want)) {
+    for (let i = 0; i < Math.min(want.length, got.length); i++) {
+      const d = firstDifference(want[i], got[i], `${at}[${i}]`);
+      if (d) return d;
+    }
+    return want.length === got.length ? null : `${here}: expected ${want.length} items, got ${got.length}`;
+  }
   const wk = Object.keys(want), gk = Object.keys(got);
   for (let i = 0; i < Math.max(wk.length, gk.length); i++) {
-    const where = (k) => (Array.isArray(want) ? `${at}[${k}]` : `${at}.${k}`);
     if (wk[i] !== gk[i]) {
-      return `${at || 'the body'}: key ${i + 1} expected ${JSON.stringify(wk[i])}, got ${JSON.stringify(gk[i])} (keys in order: ${JSON.stringify(wk)} against ${JSON.stringify(gk)})`;
+      const near = (keys) => keys.slice(Math.max(0, i - 2), i + 3).map((k) => JSON.stringify(k)).join(', ');
+      const what = wk[i] === undefined ? `a key main has not, ${JSON.stringify(gk[i])}`
+        : gk[i] === undefined ? `no key ${JSON.stringify(wk[i])}`
+          : `${JSON.stringify(gk[i])} where main has ${JSON.stringify(wk[i])}`;
+      return `${here}: key ${i + 1} is ${what} (keys in order; main's there: ${near(wk)}; these: ${near(gk)})`;
     }
-    const d = firstDifference(want[wk[i]], got[gk[i]], where(wk[i]));
+    const d = firstDifference(want[wk[i]], got[gk[i]], `${at}.${wk[i]}`);
     if (d) return d;
   }
   return null;
@@ -658,9 +669,10 @@ function firstDifference(want, got, at = '') {
 const describe = (body) => {
   try {
     const o = JSON.parse(body);
+    if (Array.isArray(o)) return `the list of ${o.length} entries`;
     const eps = Array.isArray(o.episodes) ? o.episodes : [o];
     return eps.map((e) => `${e.episodeId} (${e.reason})`).join(', ');
-  } catch { return 'unparsed'; }
+  } catch { return 'a body that is not JSON'; }
 };
 
 function holdLines(file, got, what) {
