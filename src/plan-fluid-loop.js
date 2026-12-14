@@ -73,6 +73,38 @@ export function sparkOff(dev, s) {
       return hasTier && tier >= 2 ? 1 : 0;   // (none at the lowest level of quality: there every pass counts)
 }
 
+/**
+ * The most taps of the shutter: the loop's own governor of them (fluidShutter), a rule with memory. Two late frames in
+ * a row after a shuttered one take two taps off, down to `least`, and double the wait; `wait` such frames on time give
+ * one back, up to `top`. Its memory is two records of the loop's: SHUT_MOST (late, fine, wait, and top and least,
+ * which nothing changes) and fluidShutLog.most. The lever reads them in s and works the old lines on a copy of them in
+ * `out`; both old names are bound to `out`, whose fields they share none of. The loop stores late, fine, wait and
+ * most back where the lines stored them.
+ */
+export function shutterMostNext(dev, s, out) {
+  const { was, p } = s;
+  const SHUT_MOST = out, fluidShutLog = out;
+  out.top = s.SHUT_MOST.top; out.least = s.SHUT_MOST.least; out.late = s.SHUT_MOST.late; out.fine = s.SHUT_MOST.fine; out.wait = s.SHUT_MOST.wait;
+  out.most = s.fluidShutLog.most;
+    if (was && was.shut && p && !p.fresh && p.div > 0) {
+      if (p.gap > p.div) {
+        SHUT_MOST.fine = 0;
+        if (++SHUT_MOST.late >= 2) {
+          SHUT_MOST.late = 0;
+          if (fluidShutLog.most > SHUT_MOST.least) {
+            fluidShutLog.most = Math.max(SHUT_MOST.least, fluidShutLog.most - 2);
+            SHUT_MOST.wait = Math.min(14400, 2 * SHUT_MOST.wait);
+          }
+        }
+      } else if (++SHUT_MOST.fine >= SHUT_MOST.wait) {
+        SHUT_MOST.fine = 0;
+        SHUT_MOST.late = 0;
+        if (fluidShutLog.most < SHUT_MOST.top) fluidShutLog.most++;
+      }
+    }
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -122,5 +154,21 @@ export const LEVERS = Object.freeze({
     reads: ['hasTier', 'tier'],
     edges: { hasTier: [false, true], tier: [0, 1, 2, 3] },
     odd: 'the lowest level is asked by the same test three times in the loop, each in its own words: here, for the specks (740, specksOn), and for the pencil\'s sparks (1265, brushSparksOff); and this answer reaches the jets by a field of a module record (jets.js TUNE) written every step',
+  },
+  shutterMostNext: {
+    from: 'src/fluid-loop.js:895-910',
+    dev: 'none',
+    when: 'frame',
+    reads: ['was', 'was.shut', 'p', 'p.fresh', 'p.div', 'p.gap', 'SHUT_MOST', 'SHUT_MOST.top', 'SHUT_MOST.least', 'SHUT_MOST.late', 'SHUT_MOST.fine', 'SHUT_MOST.wait', 'fluidShutLog', 'fluidShutLog.most'],
+    edges: {
+      was: [null, { shut: false }, { shut: true }],
+      // (a pace: fresh or not, its division around 0, and a gap below, at and above it)
+      p: [null, ...[false, true].flatMap((fresh) => [-1, 0, 1, 2].flatMap((div) => [div - 1, div, div + 1].map((gap) => ({ fresh, div, gap }))))],
+      // (late around the 2 it counts to; the wait as it starts and around the half of 14400 it doubles up to; fine
+      // from nothing to the wait)
+      SHUT_MOST: [0, 1, 2].flatMap((late) => [240, 7199, 7200, 7201].flatMap((wait) => [0, wait - 2, wait - 1, wait].map((fine) => ({ top: 8, least: 3, late, fine, wait })))),
+      fluidShutLog: [2, 3, 4, 5, 6, 7, 8, 9].map((most) => ({ shut: 0, apart: 0, most })),
+    },
+    odd: 'the wait only grows: each step down doubles it, up to 14400 frames, and nothing in the loop makes it shorter again, nor sets the most back (resetFluidState keeps SHUT_MOST and fluidShutLog.most across loads and prints); a governor of the quality outside the governor, which it never tells (only fluidShutter().most shows it)',
   },
 });

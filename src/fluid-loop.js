@@ -23,7 +23,7 @@ import { request as defaultRequest, later as defaultLater, cancelLater as defaul
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 import { deviceView } from './device-profile.js';
-import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff } from './plan-fluid-loop.js';
+import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -252,6 +252,7 @@ export function createFluidLoop(deps) {
   let lastRenderedShut = false;
   const fluidShutLog = { shut: 0, apart: 0, most: 8 };
   const SHUT_MOST = { top: 8, least: 3, late: 0, fine: 0, wait: 240 };
+  const shutMostIn = { was: null, p: null, SHUT_MOST, fluidShutLog }, shutMostOut = { top: 0, least: 0, late: 0, fine: 0, wait: 0, most: 0 };
 
   const ZOOM_SETTLE_MS = 160;
   let lastSeenZoom = null, lastZoomAt = -1e9, zoomSettleTimer = 0;
@@ -908,22 +909,9 @@ export function createFluidLoop(deps) {
     const lpPanY = deps.getLpPanY ? deps.getLpPanY() : 0;
     const rvCopy = Array.isArray(riemannView) && riemannView.length === 9 ? riemannView.slice() : null;
     fluidWas = { pic, key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, at, shut: false, riemannView: rvCopy, lpPanY };
-    if (was && was.shut && p && !p.fresh && p.div > 0) {
-      if (p.gap > p.div) {
-        SHUT_MOST.fine = 0;
-        if (++SHUT_MOST.late >= 2) {
-          SHUT_MOST.late = 0;
-          if (fluidShutLog.most > SHUT_MOST.least) {
-            fluidShutLog.most = Math.max(SHUT_MOST.least, fluidShutLog.most - 2);
-            SHUT_MOST.wait = Math.min(14400, 2 * SHUT_MOST.wait);
-          }
-        }
-      } else if (++SHUT_MOST.fine >= SHUT_MOST.wait) {
-        SHUT_MOST.fine = 0;
-        SHUT_MOST.late = 0;
-        if (fluidShutLog.most < SHUT_MOST.top) fluidShutLog.most++;
-      }
-    }
+    shutMostIn.was = was; shutMostIn.p = p;
+    shutterMostNext(devLoop, shutMostIn, shutMostOut);
+    SHUT_MOST.late = shutMostOut.late; SHUT_MOST.fine = shutMostOut.fine; SHUT_MOST.wait = shutMostOut.wait; fluidShutLog.most = shutMostOut.most;
     const shutterCfg = typeof deps.getMotionShutter === 'function' ? deps.getMotionShutter() : 0;
     const knobCap = knob('fluid.shutterTaps');
     if (Number.isFinite(knobCap) && knobCap < 2) { lastShutHold = null; return null; }

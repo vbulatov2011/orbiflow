@@ -63,3 +63,28 @@ export function sparkOff({ deps }) {
   //>>>
   return JET_TUNE.sparkOff;
 }
+
+/** The most taps of the shutter: the loop's own governor of them (fluidShutter), a rule with memory. */
+export function shutterMostNext({ was, p, SHUT_MOST: lastMost, fluidShutLog: lastLog }) {
+  // (the memory as the cell holds it, copied: the old lines write to it)
+  const SHUT_MOST = { ...lastMost }, fluidShutLog = { ...lastLog };
+  //<<< src/fluid-loop.js:895-910
+    if (was && was.shut && p && !p.fresh && p.div > 0) {
+      if (p.gap > p.div) {
+        SHUT_MOST.fine = 0;
+        if (++SHUT_MOST.late >= 2) {
+          SHUT_MOST.late = 0;
+          if (fluidShutLog.most > SHUT_MOST.least) {
+            fluidShutLog.most = Math.max(SHUT_MOST.least, fluidShutLog.most - 2);
+            SHUT_MOST.wait = Math.min(14400, 2 * SHUT_MOST.wait);
+          }
+        }
+      } else if (++SHUT_MOST.fine >= SHUT_MOST.wait) {
+        SHUT_MOST.fine = 0;
+        SHUT_MOST.late = 0;
+        if (fluidShutLog.most < SHUT_MOST.top) fluidShutLog.most++;
+      }
+    }
+  //>>>
+  return { top: SHUT_MOST.top, least: SHUT_MOST.least, late: SHUT_MOST.late, fine: SHUT_MOST.fine, wait: SHUT_MOST.wait, most: fluidShutLog.most };
+}
