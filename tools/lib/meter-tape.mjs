@@ -633,6 +633,57 @@ export function compareLogs(a, b) {
   return null;
 }
 
+// ------------------------------------------------------------------------------------------------ what a replay runs
+
+/**
+ * What of each of `files` (paths from src/) a replay of each tape runs, by V8's block coverage: { [tape]: { [file]:
+ * ranges } }, each range [from, to, count] in the file's own text (the replay's line before its first taken off). And
+ * the first difference of any tape that does not replay clean ({ dirty: [[tape, first]] }).
+ */
+export async function coverageOf(tapes, srcDir, files) {      // tapes: [[name, file or tape]]
+  const { Session } = await import('node:inspector/promises');
+  const session = new Session();
+  session.connect();
+  await session.post('Profiler.enable');
+  await session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
+  const base = pathToFileURL(path.resolve(srcDir) + path.sep).href, out = {}, dirty = [];
+  const shift = (f) => (ENV_FILES.includes(f) ? envLine(HOOKS.env).length : 0) + mathLine(HOOKS.math).length;
+  try {
+    for (const [name, one] of tapes) {
+      const tape = typeof one === 'string' ? readTape(one) : one;
+      const r = await replay(tape, srcDir);       // (every module made anew: a constant a file makes as it is made is run by every tape)
+      if (r.first) dirty.push([name, r.first]);
+      const { result } = await session.post('Profiler.takePreciseCoverage');
+      const per = {};
+      for (const sc of result) {
+        const rel = bare(sc.url).startsWith(base) ? bare(sc.url).slice(base.length) : null;
+        if (!rel || !files.includes(rel)) continue;
+        const d = shift(rel), ranges = per[rel] || (per[rel] = []);
+        for (const fn of sc.functions) for (const rg of fn.ranges) ranges.push([rg.startOffset - d, rg.endOffset - d, rg.count]);
+      }
+      out[name] = per;
+    }
+  } finally {
+    await session.post('Profiler.stopPreciseCoverage').catch(() => {});
+    session.disconnect();
+  }
+  return { runs: out, dirty };
+}
+
+/**
+ * How often a replay ran the text at `offset`, by its ranges: the innermost range that holds it says. (A file made anew
+ * for each tape is in the coverage once a making, the makings before with nothing run: of ranges alike, the most.)
+ */
+export function countAt(ranges, offset) {
+  let size = Infinity, most = 0;
+  for (const [from, to, count] of ranges || []) {
+    if (offset < from || offset >= to) continue;
+    if (to - from < size) { size = to - from; most = count; } else if (to - from === size && count > most) most = count;
+  }
+  return most;
+}
+export const ranAt = (ranges, offset) => countAt(ranges, offset) > 0;
+
 // ------------------------------------------------------------------------------------------------ two tapes
 
 /** The first place where two tapes differ (heads but for what says where they were made, entries, feet), or null. */

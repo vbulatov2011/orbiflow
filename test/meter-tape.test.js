@@ -1,8 +1,10 @@
 // meter-tape.test.js — the meters' tape (tools/meter-tape.mjs, tools/lib/meter-tape.mjs) held to what it is for: a tape
 // that a replay gives back without a difference, where the meters are as they were; that names, at its first call, the
 // place where meters that were spoiled part from it; that sees, replayed as WebKit through two trees, a spoiling of
-// WebKit's own rule that the browser's replay cannot see; and that is one file, byte for byte, however often it is
-// recorded.
+// WebKit's own rule that the browser's replay cannot see; that is one file, byte for byte, however often it is
+// recorded; and a --spoil that replays a spoiling against the tapes that run its code, names the code none runs, takes
+// an earlier run's verdicts from their lines, and, where a process of its own ends early, gives no spoiling twice and
+// does not go on for ever.
 //
 // Its host here is the page's own (src/page-fidelity.js, createPageFidelity) on stand-ins, driven by a script in Node
 // (recordScripted): what a browser adds (golden frames' cells, the GL pipe, the hand's events) is the tool's to record,
@@ -148,3 +150,72 @@ for (const spoil of SPOILINGS) {
     assert.equal(r.first.path[0], T.describe(tape.top[d.at[0]], tape.foot));
   });
 }
+
+test('--spoil: each spoiling replayed against the tapes that run its code, and those no tape runs named so', async (t) => {
+  const { spawnSync } = await import('node:child_process');
+  const { tape } = await clean(t);
+  const dir = T.tmpDir('test-spoil');
+  made.push(dir);
+  T.writeTape(path.join(dir, 'scripted.tape.gz'), { head: tape.head, lines: tape.lines, foot: tape.foot });
+  const out = path.join(dir, 'verdicts.json'), env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'meter-tape.mjs'), '--spoil', dir, '--src', ROOT, '--files', 'skip-log-format.js',
+    '--only', 'classifyHost: === -> !== #1', '--only', "classifyHost: 'github-pages' -> 'github-pages~' #1", '--only', 'round1: 1 -> 2 #1', '--jobs', '1', '--out', out], { env, encoding: 'utf8', timeout: 600000 });
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  const v = JSON.parse(fs.readFileSync(out, 'utf8')).verdicts, by = Object.fromEntries(v.map((x) => [x.id, x]));
+  assert.equal(v.length, 3);
+  assert.equal(by['round1: 1 -> 2 #1'].result, 'caught', 'the episode\'s tenths as hundredths: the tape tells it');
+  assert.equal(by['round1: 1 -> 2 #1'].entry, 'log.flush(…)', 'at the first episode');
+  assert.equal(by["classifyHost: 'github-pages' -> 'github-pages~' #1"].result, 'never run', 'the host is no GitHub page in Node: no tape runs that line');
+  assert.ok(['caught', 'lived'].includes(by['classifyHost: === -> !== #1'].result) && by['classifyHost: === -> !== #1'].runs === 1, 'the host\'s test is run, by the one tape');
+  assert.match(r.stdout, /3 spoilings, \d+ caught/);
+  const lines = fs.readFileSync(`${out}.lines`, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(lines.map((l) => `${l.file} ${l.id} ${l.result}`).sort(), v.filter((x) => x.result !== 'never run').map((x) => `${x.file} ${x.id} ${x.result}`).sort(), 'each verdict given is on the lines, with its file and id');
+  // (an earlier run's lines: what they give is taken, and nothing is replayed again)
+  const out2 = path.join(dir, 'again.json');
+  const r2 = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'meter-tape.mjs'), '--spoil', dir, '--src', ROOT, '--files', 'skip-log-format.js',
+    '--only', 'classifyHost: === -> !== #1', '--only', "classifyHost: 'github-pages' -> 'github-pages~' #1", '--only', 'round1: 1 -> 2 #1', '--jobs', '1', '--out', out2, '--resume', `${out}.lines`], { env, encoding: 'utf8', timeout: 600000 });
+  assert.equal(r2.status, 0, `${r2.stdout}\n${r2.stderr}`);
+  assert.match(r2.stdout, /2 given in .*; 0 to replay/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(out2, 'utf8')).verdicts, v, 'the same verdicts');
+  assert.equal(fs.existsSync(`${out2}.lines`), false, 'no replay, no new line');
+});
+
+/** --spoil by its command, against the scripted tape, the meters of the tree at `root`: { r: the process, out }. */
+async function spoilRun(t, root, only, ms) {
+  const { spawnSync } = await import('node:child_process');
+  const { tape } = await clean(t);
+  const dir = T.tmpDir('test-spoil');
+  made.push(dir);
+  T.writeTape(path.join(dir, 'scripted.tape.gz'), { head: tape.head, lines: tape.lines, foot: tape.foot });
+  const out = path.join(dir, 'verdicts.json'), env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'meter-tape.mjs'), '--spoil', dir, '--src', root, '--files', 'skip-log-format.js',
+    ...only.flatMap((w) => ['--only', w]), '--jobs', '1', '--out', out], { env, encoding: 'utf8', timeout: ms });
+  return { r, out };
+}
+
+const TWO = ['round1: 1 -> 2 #1', 'classifyHost: === -> !== #1'];
+
+test('--spoil: a process that ends in a replay gives that spoiling its verdict, crashed, and the rest go on', async (t) => {
+  // (meters that end the process replaying them, when it is one of --spoil's: the clean replays, in the command's own, run)
+  const root = copyOf(t);
+  fs.appendFileSync(path.join(root, 'src', 'vsync.js'), "\nif (globalThis.process && process.argv.includes('--spoil-worker')) { process.stderr.write(`given ${process.execArgv.join(' ')}\\n`); process.exit(7); }\n");
+  const { r, out } = await spoilRun(t, root, TWO, 150000);
+  assert.equal(r.status, 0, `${r.error || ''}\n${r.stdout}\n${r.stderr}`);
+  const v = JSON.parse(fs.readFileSync(out, 'utf8')).verdicts;
+  assert.deepEqual(v.map((x) => x.result), ['crashed', 'crashed'], 'each spoiling its verdict once, and not given again to a process that ends the same way');
+  assert.match(v[0].what, /exit 7\): given --max-old-space-size=\d+/, 'with the process\'s last word: it was given a limit of its heap (a spoiling that runs away with memory ends it there, not the run)');
+  assert.equal(fs.readFileSync(`${out}.lines`, 'utf8').trim().split('\n').length, 2, 'each verdict on the lines as it came');
+  assert.match(r.stdout, /2 crashed \(told, as the caught are\)/);
+});
+
+test('--spoil: processes that end before their first replay, three running, stop the run (the machine, not a spoiling)', async (t) => {
+  if (process.getuid && process.getuid() === 0) { t.skip('root reads a file of mode 000'); return; }
+  const root = copyOf(t), locked = path.join(root, 'src', 'zz-locked.txt');   // (a tree no process of --spoil's can copy)
+  fs.writeFileSync(locked, 'x');
+  fs.chmodSync(locked, 0o000);
+  const { r } = await spoilRun(t, root, TWO, 150000);
+  assert.equal(r.status, 2, `${r.error || ''}\n${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /--spoil stopped: three processes running ended before their first replay/);
+});

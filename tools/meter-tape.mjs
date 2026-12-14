@@ -36,6 +36,21 @@
 //                                                the browser's then, and the replay goes on by a fixed rule and keeps a
 //                                                log of every answer; with --against <tree or commit> the same tapes are
 //                                                replayed so through that tree too, and the two logs must be one
+//   node tools/meter-tape.mjs --spoil <dir>      plan-mutate's spoilings (tools/lib/plan-proof.mjs, spoilingsOf) of the
+//                                                meters' files, each replayed against the tapes under <dir> (its folders
+//                                                too): a spoiling that no tape's replay tells from the tree is a SURVIVOR,
+//                                                listed with its reason: no tape runs its code (V8's block coverage of
+//                                                the clean replays), or the tapes run it and nothing they hold changes
+//                                                (a replay that hangs, or ends its process, tells it: hung, crashed)
+//        --files vsync.js,skip-account.js,fidelity.js,skip-log-format.js   (the default: spec-meters.md, lane T)
+//        --only <words>                          the spoilings whose id holds these words
+//        --jobs <n>                              replays at once, each in a process of its own (default 2)
+//        --most <n>                              a spoiling is replayed against at most the n tapes that run its text
+//                                                most (default 10): one that none of them tells LIVED on those n
+//        --out <file>                            every spoiling's verdict as JSON (and <file>.lines, each as it comes)
+//        --resume <file.lines>                   the verdicts an earlier run of the same tree and tapes gave there are
+//                                                taken as given (by file and id), and only the rest are replayed
+//        --src <tree> | --rev <commit>           the tree (as --replay)
 //   node tools/meter-tape.mjs --compare <A> <B>  two recordings (dirs or tapes) set beside each other, entry for entry:
 //                                                the first place where they part. A and B: BASE's and the lane's, or two
 //                                                recordings of one build
@@ -70,6 +85,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { pick, contextOf } from './lib/devices.mjs';
@@ -85,7 +101,7 @@ const CELL_MS = 300000;
 const ARGS = ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars', '--disable-accelerated-2d-canvas'];
 const HINTS = ['model', 'platform', 'platformVersion', 'fullVersionList'];
 
-const opt = { mode: '', dir: '', rev: '', klass: 'desktop', set: 'sample', cells: [], jobs: 2, plants: true, twice: false, src: '', webkit: false, against: '', a: '', b: '' };
+const opt = { mode: '', dir: '', rev: '', klass: 'desktop', set: 'sample', cells: [], jobs: 2, plants: true, twice: false, src: '', webkit: false, against: '', a: '', b: '', files: ['vsync.js', 'skip-account.js', 'fidelity.js', 'skip-log-format.js'], only: [], out: '', job: '', most: 10, resume: '' };
 const usage = () => { const l = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n'); return l.slice(1, l.findIndex((s, i) => i && !s.startsWith('//'))).map((s) => s.replace(/^\/\/ ?/, '')).join('\n'); };
 const stop = (code, words) => { if (words) (code ? console.error : console.log)(words); process.exit(code); };
 {
@@ -99,6 +115,13 @@ const stop = (code, words) => { if (words) (code ? console.error : console.log)(
     else if (a === '--src') opt.src = path.resolve(next());
     else if (a === '--webkit') opt.webkit = true;
     else if (a === '--against') opt.against = next();
+    else if (a === '--spoil') { mode('spoil'); opt.dir = path.resolve(next()); }
+    else if (a === '--spoil-worker') { mode('worker'); opt.job = path.resolve(next()); }
+    else if (a === '--files') opt.files = next().split(',').map((x) => x.trim()).filter(Boolean);
+    else if (a === '--only') opt.only.push(next());
+    else if (a === '--out') opt.out = path.resolve(next());
+    else if (a === '--most') opt.most = Math.max(1, Math.floor(Number(next())) || 1);
+    else if (a === '--resume') opt.resume = path.resolve(next());
     else if (a === '--rev') opt.rev = next();
     else if (a === '--class') opt.klass = next();
     else if (a === '--sample' || a === '--full') opt.set = a.slice(2);
@@ -111,6 +134,7 @@ const stop = (code, words) => { if (words) (code ? console.error : console.log)(
   }
   if (!opt.mode) stop(2, usage());
   if (!GOLD.CLASSES[opt.klass]) stop(2, `no such class: ${opt.klass} (${Object.keys(GOLD.CLASSES).join(', ')})`);
+  if (opt.mode === 'worker' && opt.job) opt.jobs = 1;
 }
 
 const secs = (ms) => (ms / 1000).toFixed(1);
@@ -395,7 +419,168 @@ async function compare() {
   return bad ? 1 : 0;
 }
 
-const run = { record, list, replay: replayAll, compare }[opt.mode];
+const ITEMS_A_WORKER = 30, QUIET_MS = 180000, WORKER_HEAP_MB = 1536;    // (a process makes every module anew for each replay, and keeps them, 7 MB a replay: so
+const REPLAYS_A_WORKER = 50;                      // it ends after 50 replays, and what it had not done goes to the next. It says a line
+                                                  // before each replay: one that says nothing for three minutes has hung.
+                                                  // Its heap is held to WORKER_HEAP_MB, three times what 50 replays take:
+                                                  // a spoiling that runs away with memory ends its own process there, as
+                                                  // crashed, and not the whole run at its runner's cap)
+
+/** Each spoiling of the meters' files replayed against the tapes that run its code, in `jobs` processes at once. */
+async function spoilAll() {
+  const { spoilingsOf, spoiled } = await import('./lib/plan-proof.mjs');
+  const tapes = tapesOf(opt.dir), tree = treeFor(opt.src || opt.rev), t0 = Date.now();
+  const count = (vs, r) => vs.filter((v) => v.result === r).length;
+  try {
+    console.log(`meter-tape --spoil: ${opt.files.join(', ')} of ${tree.name}, against ${tapes.length} tapes under ${opt.dir}`);
+    // what the clean replays run, tape by tape (and that they are clean: a tape that is not proves nothing of a spoiling)
+    const cov = await TAPE.coverageOf(tapes, tree.src, opt.files);
+    if (cov.dirty.length) { for (const [name, f] of cov.dirty.slice(0, 5)) console.log(`DIRTY ${name}: ${f.entry}: ${f.what}`); console.error(`${cov.dirty.length} tapes do not replay clean through ${tree.name}: no spoiling can be judged against them`); return 1; }
+    console.log(`  the clean replays: ${tapes.length} of ${tapes.length} without a difference, their coverage taken (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+    const items = [], verdicts = [], texts = {}, before = new Map();
+    if (opt.resume) {
+      if (!fs.existsSync(opt.resume)) { console.error(`--resume: no such file: ${opt.resume}`); return 2; }
+      for (const l of fs.readFileSync(opt.resume, 'utf8').split('\n')) {
+        let m = null;
+        try { m = JSON.parse(l); } catch { continue; }
+        if (m && m.file && m.id && m.result) before.set(`${m.file}\t${m.id}`, m);
+      }
+    }
+    let taken = 0;
+    for (const file of opt.files) {
+      const text = texts[file] = fs.readFileSync(path.join(tree.src, file), 'utf8');
+      const all = spoilingsOf(text).filter((x) => !opt.only.length || opt.only.some((w) => x.id.includes(w)));
+      for (const x of all) {
+        // (the tapes that run the spoiled text, the one that runs it most first: the likeliest to tell it)
+        const runs = tapes.map(([name]) => [name, TAPE.countAt((cov.runs[name] || {})[file], x.from)]).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]).map(([name]) => name);
+        const v = { file, id: x.id, kind: x.kind, line: x.line, col: x.col, was: x.was, into: x.text, runs: runs.length };
+        verdicts.push(v);
+        if (!runs.length) { v.result = 'never run'; continue; }
+        const was = before.get(`${file}\t${x.id}`);
+        if (was) { const { n, file: f, id, ...r } = was; Object.assign(v, r); taken++; continue; }
+        items.push({ n: verdicts.length - 1, file, x, tapes: runs.slice(0, opt.most) });   // (its text is made as its batch goes out)
+      }
+    }
+    console.log(`  ${verdicts.length} spoilings; ${count(verdicts, 'never run')} in code no tape runs; ${taken ? `${taken} given in ${opt.resume}; ` : ''}${items.length} to replay, in ${opt.jobs} processes`);
+    const given = (n, r) => {
+      Object.assign(verdicts[n], r);
+      if (opt.out) fs.appendFileSync(`${opt.out}.lines`, `${JSON.stringify({ ...r, n, file: verdicts[n].file, id: verdicts[n].id })}\n`);
+    };
+    const failed = await runWorkers(items, tree.src, tapes, (it) => spoiled(texts[it.file], it.x), given);
+    if (failed) { console.error(`meter-tape --spoil stopped: ${failed}`); return 2; }
+    const KINDS = ['number', 'string', 'boolean', 'comparison', 'logic', 'not', 'min-max', 'branch'];
+    for (const file of opt.files) {
+      const of = verdicts.filter((v) => v.file === file);
+      console.log(`\n  ${file}: ${of.length} spoilings: caught ${count(of, 'caught')}, never run ${count(of, 'never run')}, LIVED where run ${count(of, 'lived')}, not valid ${count(of, 'not valid')}, hung ${count(of, 'hung')}, crashed ${count(of, 'crashed')}`);
+      for (const k of KINDS) { const ok = of.filter((v) => v.kind === k); if (ok.length) console.log(`    ${k.padEnd(11)} ${String(ok.length).padStart(5)}  caught ${String(count(ok, 'caught')).padStart(5)}  never run ${String(count(ok, 'never run')).padStart(5)}  lived ${String(count(ok, 'lived')).padStart(4)}`); }
+    }
+    const lived = verdicts.filter((v) => v.result === 'lived');
+    if (lived.length) {
+      console.log(`\n  LIVED where the tapes run them (${lived.length}): the tapes hold nothing that tells them from the tree`);
+      for (const v of lived.slice(0, 400)) console.log(`    ${v.file}:${v.line}:${v.col}  ${v.id}  (run by ${v.runs} tape${v.runs === 1 ? '' : 's'}${v.runs > opt.most ? `, replayed against the ${opt.most} that run it most` : ''})`);
+    }
+    if (opt.out) fs.writeFileSync(opt.out, `${JSON.stringify({ tree: tree.name, tapes: tapes.length, files: opt.files, took: Math.round((Date.now() - t0) / 1000), verdicts }, null, 1)}\n`);
+    console.log(`\nmeter-tape --spoil: ${verdicts.length} spoilings, ${count(verdicts, 'caught')} caught, ${count(verdicts, 'hung')} hung and ${count(verdicts, 'crashed')} crashed (told, as the caught are), ${count(verdicts, 'never run')} in code no tape runs, ${lived.length} lived where run, ${count(verdicts, 'not valid')} not valid (the spoiling's text, not the tape), in ${Math.round((Date.now() - t0) / 1000)} s`);
+    return 0;
+  } finally { tree.done(); }
+}
+
+/**
+ * The items, a batch a process. A process that says nothing for QUIET_MS has HUNG on the spoiling it was replaying; one
+ * that ends inside a replay (the spoiled meters ran its memory out, or threw where no replay catches) has CRASHED on it:
+ * both are told from the tree, and counted with the caught. What a process had not begun goes to the next; a process
+ * that ends before its first replay, three times running, stops the run (the machine's fault, not a spoiling's).
+ */
+async function runWorkers(items, src, tapes, textOf, done) {
+  const files = Object.fromEntries(tapes), queue = [], t0 = Date.now();
+  for (let i = 0; i < items.length; i += ITEMS_A_WORKER) queue.push(items.slice(i, i + ITEMS_A_WORKER));
+  let finished = 0, stillborn = 0, failed = '';
+  const said = (n, v) => {
+    done(n, v); finished++;
+    if (process.stderr.isTTY) process.stderr.write(`\r  ${finished} of ${items.length}`);
+    else if (finished % 250 === 0) console.log(`  ${finished} of ${items.length} replayed, ${Math.round((Date.now() - t0) / 1000)} s`);
+  };
+  const one = (batch) => new Promise((resolve) => {
+    const dir = TAPE.tmpDir('job'), job = path.join(dir, 'job.json');      // (the process's copy of the tree goes in here too)
+    fs.writeFileSync(job, JSON.stringify({ src, tapes: files, items: batch.map((it) => ({ n: it.n, file: it.file, text: textOf(it), tapes: it.tapes })) }));
+    const child = spawn(process.execPath, [`--max-old-space-size=${WORKER_HEAP_MB}`, fileURLToPath(import.meta.url), '--spoil-worker', job], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const left = new Map(batch.map((it) => [it.n, it]));
+    let buf = '', errTail = '', at = null, timer = null, began = false, hung = false;
+    const lastWord = () => { const ls = errTail.trim().split('\n').map((l) => l.trim()).filter(Boolean); return (ls.filter((l) => /error|out of memory/i.test(l)).pop() || ls.pop() || '').slice(0, 200); };
+    const quiet = () => { clearTimeout(timer); timer = setTimeout(() => { hung = true; child.kill('SIGKILL'); }, QUIET_MS); };
+    quiet();
+    child.stdout.on('data', (d) => {
+      buf += d;
+      for (let k = buf.indexOf('\n'); k >= 0; k = buf.indexOf('\n')) {
+        const line = buf.slice(0, k); buf = buf.slice(k + 1);
+        let m = null;
+        try { m = JSON.parse(line); } catch { continue; }                       // (a line the spoiled meters printed)
+        if (!m || typeof m !== 'object' || !Number.isInteger(m.start ?? m.n)) continue;
+        if (m.start !== undefined) { at = m.start; began = true; quiet(); continue; }
+        if (!left.has(m.n)) continue;
+        left.delete(m.n); at = null;
+        const { n, ...r } = m;
+        said(n, r);
+      }
+    });
+    child.stderr.on('data', (d) => { errTail = (errTail + d).slice(-4000); });
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      fs.rmSync(dir, { recursive: true, force: true });
+      if (at !== null && left.has(at)) {
+        const last = lastWord();
+        said(at, hung ? { result: 'hung', what: `nothing said for ${QUIET_MS / 1000} s in a replay` } : { result: 'crashed', what: `its process ended in a replay (${signal || `exit ${code}`})${last ? `: ${last}` : ''}` });
+        left.delete(at);
+      }
+      stillborn = began ? 0 : stillborn + 1;
+      if (stillborn >= 3 && !failed) { failed = `three processes running ended before their first replay (the last: ${signal || `exit ${code}`}${lastWord() ? `: ${lastWord()}` : ''})`; queue.length = 0; }
+      if (left.size && !failed) queue.unshift([...left.values()]);
+      resolve();
+    });
+  });
+  await Promise.all(Array.from({ length: Math.max(1, opt.jobs) }, async () => { for (let b = queue.shift(); b; b = queue.shift()) await one(b); }));
+  if (process.stderr.isTTY) process.stderr.write('\r');
+  return failed;
+}
+
+/** A process of --spoil: its batch's spoilings, each written into a copy of the tree and replayed. A line each. */
+async function spoilWorker() {
+  const job = JSON.parse(fs.readFileSync(opt.job, 'utf8')), dir = path.join(path.dirname(opt.job), 'tree'), src = path.join(dir, 'src');
+  fs.cpSync(job.src, src, { recursive: true });
+  const cache = new Map(), tapeOf = (name) => {
+    if (!cache.has(name)) { if (cache.size >= 12) cache.delete(cache.keys().next().value); cache.set(name, TAPE.readTape(job.tapes[name])); }
+    return cache.get(name);
+  };
+  const texts = new Map();
+  let replays = 0;
+  try {
+    for (const it of job.items) {
+      process.stdout.write(`${JSON.stringify({ start: it.n })}\n`);
+      const file = path.join(src, it.file);
+      if (!texts.has(it.file)) texts.set(it.file, fs.readFileSync(file, 'utf8'));
+      fs.writeFileSync(file, it.text);
+      let out = { n: it.n, result: 'lived', replayed: 0 };
+      try {
+        for (const name of it.tapes) {
+          out.replayed++;
+          if (out.replayed > 1) process.stdout.write(`${JSON.stringify({ start: it.n })}\n`);
+          const r = await TAPE.replay(tapeOf(name), src);
+          if (r.first) { out = { n: it.n, result: 'caught', replayed: out.replayed, tape: name, at: r.first.at, entry: r.first.entry, what: r.first.what }; break; }
+        }
+      } catch (e) {
+        const why = String((e && e.message) || e).split('\n')[0].slice(0, 200);
+        out = { n: it.n, result: e instanceof SyntaxError || /SyntaxError/.test(String(e && e.name)) ? 'not valid' : 'caught', replayed: out.replayed, what: `the meters do not load: ${why}` };
+      }
+      fs.writeFileSync(file, texts.get(it.file));
+      process.stdout.write(`${JSON.stringify(out)}\n`);
+      replays += out.replayed || 0;
+      if (replays >= REPLAYS_A_WORKER) break;
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  return 0;
+}
+
+const run = { record, list, replay: replayAll, compare, spoil: spoilAll, worker: spoilWorker }[opt.mode];
 const code = await run().catch((e) => { console.error(String((e && e.stack) || e)); return 2; });
 process.exitCode = code;
 process.stdout.write('', () => process.exit(code));
