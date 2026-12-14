@@ -455,8 +455,10 @@ export function sphereLowTier(dev, s) {
   return lowTier;
 }
 
-// ---- render: each lever below is handed `devNow`, the frame's own view (made once beside the frame's class), and the
-// record the engine keeps for the render, filled before each call with what the old lines read at that moment
+// ---- render: the levers below are called from render. A lever that reads the frame's class is handed `devNow`, the
+// frame's own view (made once beside the frame's class); one that reads the two flags alone, or no view, is handed
+// devView, the engine's first view. Each reads the record the engine keeps for the render, filled before each call with
+// what the old lines read at that moment. (resolveMaxRenderArea, among them, is the function maxRenderArea calls.)
 
 /**
  * The picture's display filter at rest: the caller's, else the sharp one under the governor unless the frame's class
