@@ -25,6 +25,8 @@ function canDefer() {
 // Input events never dispatch after FireAnimationFrame inside BeginMainFrame, so any trusted
 // discrete input that arrives while `posted && queue.length` is strictly post-commit and can
 // safely flush the draw-ahead queue immediately before DeferRendererTasksAfterInput pauses tasks.
+// The same inputs rescue the end-of-frame clock (vsync.js, createFrameEndClock), from this one list.
+export const RESCUE_INPUT_TYPES = Object.freeze(['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'wheel', 'keydown', 'keyup']);
 function rescueOnInput(ev) {
   if (ev && ev.isTrusted && posted && queue.length) flush();
 }
@@ -32,7 +34,7 @@ function bindInputRescue() {
   if (inputRescueBound || typeof window !== 'object' || !window || typeof window.addEventListener !== 'function') return;
   inputRescueBound = true;
   const opts = { capture: true, passive: true };
-  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'wheel', 'keydown', 'keyup']) {
+  for (const type of RESCUE_INPUT_TYPES) {
     window.addEventListener(type, rescueOnInput, opts);
   }
 }

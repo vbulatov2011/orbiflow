@@ -8,6 +8,7 @@
 
 import { createSkipAccount, wholeRate } from './skip-account.js';
 import { begunLate, createRhythm } from './rhythm.js';
+import { RESCUE_INPUT_TYPES } from './ahead.js';
 
 const BREAK_MS = 1000;
 const MERGE_FRAMES = 4;
@@ -1286,12 +1287,11 @@ export function createFrameEndClock(ended) {
     if (typeof ch.port1.unref === 'function') ch.port1.unref();
     if (typeof ch.port2.unref === 'function') ch.port2.unref();
   }
-  const rescueTypes = ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'wheel', 'keydown', 'keyup'];
   const onInput = (ev) => { if (ev && ev.isTrusted && armed) run(); };
   const hasWin = typeof window === 'object' && window && typeof window.addEventListener === 'function';
   if (hasWin) {
     const opts = { capture: true, passive: true };
-    for (const type of rescueTypes) window.addEventListener(type, onInput, opts);
+    for (const type of RESCUE_INPUT_TYPES) window.addEventListener(type, onInput, opts);
   }
   const post = () => {
     if (armed || closed) return;
@@ -1306,7 +1306,7 @@ export function createFrameEndClock(ended) {
       closed = true;
       if (hasWin && typeof window.removeEventListener === 'function') {
         const opts = { capture: true, passive: true };
-        for (const type of rescueTypes) window.removeEventListener(type, onInput, opts);
+        for (const type of RESCUE_INPUT_TYPES) window.removeEventListener(type, onInput, opts);
       }
       if (ch) { ch.port1.close(); ch.port2.close(); }
     },
