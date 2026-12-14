@@ -23,6 +23,7 @@ import http from 'node:http';
 import { execFileSync, fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
+import { formatHostLoad, startHostLoad } from './lib/host-load.mjs';
 import {
   PLAN_SCHEMA, SECTION_SCHEMA, RUN_SCHEMA, PLAN_MARKER, SECTION_MARKER, RUN_MARKER, keyOf, sha256Hex, stampOfHtml,
   manifestFromDir, verifyManifestFiles, aggregateErrors,
@@ -554,6 +555,7 @@ if (isWorker) {
   const t0 = Date.now();
 
   if (jobs <= 1 || selected.length === 1) {
+    const finishLoad = startHostLoad();
     setBrowser(await launchBrowser());
     const sectionRecs = [];
     const allSectionErrorRecords = [];
@@ -658,9 +660,12 @@ if (isWorker) {
     console.log(`${errOk ? 'ok  ' : 'FAIL'} no error was logged${allAgg.length ? '  ' + errSamples + errMore : ''}`);
     const footer = `${totalCount - totalFailed} of ${totalCount} checks passed${totalUnjudged ? `; ${totalUnjudged} not judged on this machine (the lines that begin n/a)` : ''}`;
     console.log(footer);
+    const hostLoad = finishLoad();
+    console.log(`Check host · ${formatHostLoad(hostLoad)}`);
 
     const runObj = {
       schema: RUN_SCHEMA,
+      hostLoad,
       runId,
       pass: passNum,
       endedAt: new Date().toISOString(),
@@ -688,6 +693,7 @@ if (isWorker) {
   const parallelQueue = selected.filter((idx) => !SECTIONS[idx].solo).sort((a, b) => SECTIONS[b].weight - SECTIONS[a].weight);
   const soloQueue = selected.filter((idx) => SECTIONS[idx].solo);
   const workerCount = Math.min(jobs, parallelQueue.length);
+  const finishLoad = startHostLoad({ maxJobs: Math.max(1, workerCount) });
   const results = new Array(SECTIONS.length);
   const selfPath = fileURLToPath(import.meta.url);
   const workerDigests = [];
@@ -909,6 +915,7 @@ if (isWorker) {
     await leave(2);
   }
 
+  const hostLoad = finishLoad();
   let totalCount = 0, totalFailed = 0, totalUnjudged = 0;
   const allSectionErrRecs = [];
   const allGlobalErrRecs = [...globalErrorRecords];
@@ -987,10 +994,12 @@ if (isWorker) {
   console.log(`${errOk ? 'ok  ' : 'FAIL'} no error was logged${allAgg.length ? '  ' + errSamples + errMore : ''}`);
   const footer = `${totalCount - totalFailed} of ${totalCount} checks passed${totalUnjudged ? `; ${totalUnjudged} not judged on this machine (the lines that begin n/a)` : ''} (${((Date.now() - t0) / 1000).toFixed(1)}s, ${jobs} workers)`;
   console.log(footer);
+  console.log(`Check host · ${formatHostLoad(hostLoad)}`);
 
   const isInvalid = runInvalidReasons.length > 0 || workersCrashed > 0 || missingSections.length > 0;
   const runObj = {
     schema: RUN_SCHEMA,
+    hostLoad,
     runId,
     pass: passNum,
     endedAt: new Date().toISOString(),

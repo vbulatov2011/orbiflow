@@ -1,0 +1,124 @@
+// Context for an episode, never an adjustment to its measured skips.
+// Compute Pressure reports state changes, not CPU usage or which process caused them.
+// A foreground timer measures scheduling delay only. It can be late because of us.
+const STATES = ['nominal', 'fair', 'serious', 'critical'];
+const INTERVAL = 1000;
+const CARRY_MS = 5000;
+const round = x => Math.round(x * 10) / 10;
+
+export function createLoadContext({ nav, win, doc, now }) {
+  const device = {};
+  // These values may be reduced or rounded by the browser. Never collect model,
+  // process names or the contents of a long task.
+  try {
+    const n = nav?.hardwareConcurrency;
+    if (Number.isInteger(n) && n > 0) device.logicalCores = Math.min(n, 256);
+  } catch {}
+  try {
+    const n = nav?.deviceMemory;
+    if (Number.isFinite(n) && n > 0 && n <= 256) device.memoryGiB = n;
+  } catch {}
+
+  let active = false, observer = null, timer = null, due = null, status = 'unsupported';
+  let start = now(), visibleSince = start, lastAt = -Infinity, last = null, peak = -1, updates = 0;
+  let samples = 0, late = 0, maxLag = 0;
+  function reset(t = now()) {
+    start = t;
+    // Do not infer "healthy" from silence. Carry a recent state across a
+    // quick view switch, never across a background or a long idle period.
+    peak = lastAt <= t && t - lastAt <= CARRY_MS ? STATES.indexOf(last) : -1;
+    updates = samples = late = maxLag = 0;
+  }
+  function consume(records) {
+    for (const r of records) {
+      const index = STATES.indexOf(r.state);
+      if (r.source !== 'cpu' || index < 0 || !Number.isFinite(r.time)
+          || r.time < visibleSince || r.time < lastAt || r.time > now() + 1) continue;
+      lastAt = r.time;
+      last = r.state;
+      if (r.time >= start) {
+        peak = Math.max(peak, index);
+        updates++;
+      } else if (start - r.time <= CARRY_MS && !updates) peak = index;
+    }
+  }
+  function observe() {
+    let current;
+    const fail = e => {
+      if (current !== observer) return;
+      status = ['NotAllowedError', 'SecurityError'].includes(e?.name) ? 'blocked'
+        : e?.name === 'NotSupportedError' ? 'unsupported' : 'error';
+      try { current?.disconnect(); } catch {}
+      observer = null;
+    };
+    try {
+      const Observer = win?.PressureObserver;
+      if (typeof Observer !== 'function' || (Array.isArray(Observer.supportedSources)
+          && !Observer.supportedSources.includes('cpu'))) return;
+      const policy = doc?.permissionsPolicy ?? doc?.featurePolicy;
+      if (policy?.allowsFeature?.('compute-pressure') === false) { status = 'blocked'; return; }
+      status = 'pending';
+      current = new Observer(records => {
+        if (active && current === observer && !doc?.hidden) consume(records);
+      });
+      observer = current;
+      Promise.resolve(current.observe('cpu', { sampleInterval: INTERVAL })).catch(fail);
+    } catch (e) {
+      if (current) fail(e);
+      else status = 'error';
+    }
+  }
+  function measureTimer() {
+    if (due === null || due < start) return;
+    const lag = Math.max(0, now() - due);
+    samples++;
+    if (lag >= 50) late++;
+    maxLag = Math.max(maxLag, lag);
+    due = null;
+  }
+  function schedule() {
+    due = now() + INTERVAL;
+    timer = win.setTimeout(() => {
+      timer = null;
+      if (!active || doc?.hidden) return;
+      // A callback due before this episode is not evidence against it.
+      measureTimer();
+      schedule();
+    }, INTERVAL);
+    timer?.unref?.();
+  }
+  function setActive(enabled) {
+    const on = !!(enabled && win && !doc?.hidden && doc?.visibilityState !== 'hidden');
+    if (on === active) return;
+    active = on;
+    if (timer !== null) win.clearTimeout?.(timer);
+    timer = due = null;
+    try { observer?.disconnect(); } catch {}
+    observer = null;
+    status = 'unsupported';
+    lastAt = -Infinity;
+    last = null;
+    visibleSince = now();
+    reset(visibleSince);
+    if (on) {
+      observe();
+      if (typeof win.setTimeout === 'function') schedule();
+    }
+  }
+  function snapshot() {
+    // A view switch can flush the episode before a blocked timer gets
+    // control. Its lateness at flush is already a lower bound.
+    if (due !== null && now() - due >= 50) measureTimer();
+    try { if (observer?.takeRecords) consume(observer.takeRecords()); } catch {}
+    const observed = peak >= 0;
+    return {
+      v: 1, ...device,
+      cpuStatus: observed ? 'observed' : last ? 'stale' : status,
+      ...(observed ? { cpuPeak: STATES[peak], cpuLast: last } : {}),
+      ...(last ? { cpuAgeMs: Math.max(0, Math.round(now() - lastAt)) } : {}),
+      cpuUpdates: updates, lagSamples: samples, lagLate: late,
+      ...(samples ? { lagMaxMs: round(maxLag) } : {}),
+    };
+  }
+  return { reset, setActive, snapshot };
+}

@@ -10918,3 +10918,13 @@ With a long hyperbolic walk, normalizing a distant matrix can amplify rounding e
 **Not tried.** Physical phones, iPads, Safari, direct GPU field residuals, formal stability, or implementation of any proposed replacement. No timing or pressure settings in the app were changed.
 
 **Waiting for his look** at the [report](https://spacesheep.dev/@yaroslavvb/interactive-time-delay) and the [a + c configuration](https://yaroslavvb.github.io/orbiflow/#k=*236&print=jets&tc=t2.1.0.1).
+
+## Mon 14 Dec 2026, typed — separate a slow report from its cause
+
+> The goal is to make sure the telemetry includes all the information necessary to fix things. For instance, maybe the load of the computer and some extra device information are useful. I may have a bad bug report. I'm reporting something slow because the computer is overloaded, so this would create a false positive, so I want to avoid that.
+
+**Class.** A real skip or a late input can have several explanations. Keep the observation and supply evidence for triage. Sweep nominal through critical pressure, missing and denied APIs, a stale state, brief and long backgrounding, clock stalls with no pressure evidence, and a high-pressure replay with a different original device. Compare the same device, browser, view, gesture and build before blaming a regression.
+
+- **Principles 0 and 10.** Each episode now distinguishes the device's reported CPU pressure from delays in a foreground timer and blocking work in the tab. Browser-reported logical processors and approximate memory are optional. A reading from the last five seconds can cross a quick view change, never a hidden period. No reading means unknown. Serious or critical pressure calls for a second run. Orbiflow itself can contribute to that pressure.
+- **Principles 3 and 7.** Use a one-second foreground timer, the existing long-task observer and the browser's optional pressure observer. No rendering, layout reads, per-frame load checks, process lists or new network requests. A timer delayed by 50 ms is counted separately from the skip counter. The count and peak delay are the page's experience of scheduling, not a measurement of CPU usage.
+- **Principle 11.** A replay reports the original browser's reading separately from the machine running the test. The test machine reports elapsed time, busy CPU fraction and recent load per logical CPU where available. A busy machine never turns a failed test into a pass. No retroactive machine load can be obtained for episodes recorded before these fields existed.

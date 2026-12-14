@@ -119,6 +119,7 @@
     "src/kinds.js": "model",
     "src/knobs.js": "ui",
     "src/latency.js": "motion",
+    "src/load-context.js": "meters",
     "src/loop.js": "motion",
     "src/marks.js": "pane",
     "src/meter-line.js": "meters",

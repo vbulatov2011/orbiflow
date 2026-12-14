@@ -1,0 +1,148 @@
+// Exercise transitions, stale samples, mixed-pressure windows, background,
+// missing capabilities, policy refusal, lifecycle and full logger handoff.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createLoadContext } from '../src/load-context.js';
+import { createSkipLogger } from '../src/skip-log.js';
+
+function fake() {
+  let t = 0, timer, observer, disconnects = 0;
+  const doc = { hidden: false, visibilityState: 'visible' };
+  const win = {
+    PressureObserver: class {
+      constructor(cb) { this.cb = cb; observer = this; }
+      observe(source, opts) {
+        assert.equal(source, 'cpu');
+        assert.equal(opts.sampleInterval, 1000);
+        this.queue = [];
+      }
+      takeRecords() { return this.queue.splice(0); }
+      disconnect() { disconnects++; }
+    },
+    setTimeout(cb, ms) { assert.equal(ms, 1000); timer = cb; return 11; },
+    clearTimeout(id) { assert.equal(id, 11); timer = null; },
+  };
+  const now = () => t;
+  const nav = { hardwareConcurrency: 12, deviceMemory: 8, platform: 'ignored' };
+  const context = createLoadContext({ nav, win, doc, now });
+  return { context, win, doc, now, nav, time(x) { t = x; }, fire() { timer(); },
+    timer: () => timer, observer: () => observer, stops: () => disconnects,
+    report: (state, time = t) => observer.cb([{source:'cpu', state, time}]) };
+}
+
+test('worst pressure and latest state are separate, with no stale high-pressure attribution', () => {
+  const f = fake(), c = f.context;
+  c.setActive(true);
+  assert.equal(c.snapshot().cpuStatus, 'pending');
+  f.time(900);
+  f.report('serious', 80);
+  f.report('critical', 300);
+  f.report('nonsense');
+  f.observer().queue.push({source: 'cpu', state:'nominal', time:800});
+  assert.deepEqual(c.snapshot(), { v:1, logicalCores:12, memoryGiB:8, cpuStatus:'observed',
+    cpuPeak:'critical', cpuLast:'nominal', cpuAgeMs:100, cpuUpdates:3, lagSamples:0, lagLate:0 });
+  c.reset();
+  assert.equal(c.snapshot().cpuPeak, 'nominal');
+  assert.equal(c.snapshot().cpuUpdates, 0);
+  f.report('serious', 750);
+  assert.equal(c.snapshot().cpuPeak, 'nominal');
+  f.time(6100); c.reset();
+  assert.equal(c.snapshot().cpuStatus, 'stale');
+  assert.equal(c.snapshot().cpuPeak, undefined);
+  f.report('fair');
+  assert.equal(c.snapshot().cpuPeak, 'fair');
+});
+
+test('foreground lag does not imply CPU pressure and is counted once across a late flush', () => {
+  const f = fake(), c = f.context;
+  delete f.win.PressureObserver;
+  c.setActive(true);
+  f.time(1006); f.fire();
+  assert.equal(c.snapshot().lagMaxMs, 6);
+  f.time(2120);
+  assert.deepEqual(c.snapshot(), {v:1, logicalCores:12, memoryGiB:8, cpuStatus:'unsupported', cpuUpdates:0, lagSamples:2, lagLate:1, lagMaxMs:114});
+  c.reset(); f.fire();
+  assert.equal(c.snapshot().lagSamples, 0);
+  assert.equal(c.snapshot().lagMaxMs, undefined);
+  f.time(3170); f.fire();
+  assert.equal(c.snapshot().lagLate, 1);
+});
+
+test('a hidden tab, disconnect and resumed tab do not inherit measurements', () => {
+  const f = fake(), c = f.context;
+  c.setActive(true);
+  const old = f.observer();
+  f.time(400); f.report('critical');
+  f.doc.hidden = true; c.setActive(false);
+  assert.equal(f.stops(), 1);
+  assert.equal(f.timer(), null);
+  f.time(40000); f.doc.hidden = false; c.setActive(true);
+  old.cb([{source:'cpu',state:'critical',time:40000}]);
+  f.report('critical', 35000);
+  assert.equal(c.snapshot().cpuStatus, 'pending');
+  f.time(41000); f.fire();
+  assert.equal(c.snapshot().lagMaxMs, 0);
+  c.setActive(false); c.setActive(false);
+  assert.equal(f.stops(), 2);
+});
+
+test('blocked and unsupported APIs are unknown, silent, and distinct from nominal', async () => {
+  for (const [kind, expected] of [['NotAllowedError','blocked'], ['NotSupportedError','unsupported'], ['AbortError','error']]) {
+    const f = fake();
+    f.win.PressureObserver.prototype.observe = () => Promise.reject({ name:kind });
+    f.context.setActive(true);
+    await Promise.resolve();
+    assert.equal(f.context.snapshot().cpuStatus, expected);
+    assert.equal(f.context.snapshot().cpuLast, undefined);
+  }
+  const f = fake();
+  f.doc.permissionsPolicy = { allowsFeature: () => false };
+  f.context.setActive(true);
+  assert.equal(f.context.snapshot().cpuStatus, 'blocked');
+  assert.equal(f.observer(), undefined);
+  const no = createLoadContext({ now:f.now, nav:{ hardwareConcurrency:0, get deviceMemory(){throw Error();} } });
+  assert.equal(no.snapshot().logicalCores, undefined);
+  assert.equal(no.snapshot().memoryGiB, undefined);
+});
+
+test('long tasks, foreground lag and CPU state follow the episode without erasing raw skips', t => {
+  const f = fake(), old = {window:globalThis.window, document:globalThis.document, PerformanceObserver:globalThis.PerformanceObserver};
+  t.after(() => { for(const [k, v] of Object.entries(old)) if (v === undefined) delete globalThis[k]; else globalThis[k] = v; });
+  globalThis.window = Object.assign(new EventTarget(), f.win);
+  globalThis.document = Object.assign(new EventTarget(), f.doc);
+  const queue = [];
+  globalThis.PerformanceObserver = class {
+    static supportedEntryTypes = ['longtask'];
+    observe() {}
+    takeRecords() { return queue.splice(0); }
+    disconnect() {}
+  };
+  const sync = {frames:0, skips:0, events:[], slowFrames:[]};
+  const logger = createSkipLogger({now:() => 1800000000000+f.now(), perfNow:f.now, navigator:f.nav,
+    getSync:()=>sync, getView:()=>({sig:'3333',kind:'H',print:'jets',chart:'disc',mode:'pattern',zoom:1,tier:0}),
+    send:()=>{}, search:'?skiplog=https://collector.test/ingest', flushDelayMs:0, batchDelayMs:0 });
+  t.after(()=>logger.close());
+  logger.onViewChange('init');
+  f.time(1200); f.report('serious');
+  queue.push({startTime:60,duration:100},{startTime:600,duration:85.5});
+  Object.assign(sync,{frames:60,skips:3});
+  const first = logger.flush('manual');
+  assert.equal(first.skips,3);
+  assert.equal(first.diagnostics.longTasks,2);
+  assert.equal(first.diagnostics.maxLongTaskMs,100);
+  const load = first.diagnostics.loadContext;
+  assert.equal(load.cpuPeak,'serious');
+  assert.equal(load.longTaskSupported,true);
+  assert.equal(load.longTaskTotalMs,185.5);
+  assert.equal(load.lagMaxMs,200);
+  f.time(2500); f.report('nominal');
+  queue.push({startTime:10,duration:130},{startTime:1170,duration:60});
+  sync.frames+=60;
+  const next = logger.flush('manual');
+  assert.equal(next.diagnostics.longTasks,1);
+  assert.equal(next.diagnostics.loadContext.longTaskTotalMs,30);
+  assert.equal(next.skips,0);
+  assert.equal(next.diagnostics.loadContext.cpuLast,'nominal');
+  logger.setPaused(true);
+  assert.equal(f.timer(), null);
+});

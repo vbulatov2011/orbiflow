@@ -101,6 +101,7 @@ function makeDisposableRepo(t, { sentinel = 'FRESH_SRC_SENTINEL_V2', staleSentin
     'tools/lib/ratchet.mjs',
     'tools/lib/esbuild.mjs',
     'tools/lib/playwright.mjs',
+    'tools/lib/host-load.mjs',
     'tools/lib/devices.mjs',
     'tools/check.mjs',
     'tools/check/harness.mjs',
@@ -210,6 +211,8 @@ test('G2 acceptance 1 & 3: source-only sentinel without rebuilding docs/ is chec
   const p2 = LIB.parseRun(parts.again.join('\n'));
   assert.equal(p1.valid, true);
   assert.equal(p2.valid, true);
+  assert.equal(p1.runMeta.hostLoad.maxJobs, 4);
+  assert.equal(p2.runMeta.hostLoad.maxJobs, 1);
   assert.equal(p1.build.servedSha256, p2.build.servedSha256, 'retry MUST reuse identical served bytes');
   assert.deepEqual(p1.build.bundleStamp, p2.build.bundleStamp, 'retry MUST reuse identical bundle stamp');
   assert.equal(p1.workers.digests.length, 4, 'all 4 workers verified served digest');

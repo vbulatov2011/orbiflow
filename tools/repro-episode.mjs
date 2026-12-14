@@ -9,6 +9,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
+import { formatHostLoad, startHostLoad } from './lib/host-load.mjs';
+import { sanitizeLoadContext } from '../collector/src/load-context.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const docsDir = path.join(here, '..', 'docs');
@@ -33,7 +35,7 @@ export function sanitizeEpisodeFixture(ep) {
     const out = {};
     for (const [k, v] of Object.entries(val)) {
       if (PII_KEYS.has(k.toLowerCase())) continue;
-      out[k] = scrub(v, depth + 1);
+      out[k] = k === 'loadContext' ? sanitizeLoadContext(v) : scrub(v, depth + 1);
     }
     return out;
   };
@@ -158,6 +160,15 @@ function formatSanitizedDevice(ep) {
   return `${desc}${vp ? ` (${vp} @${dpr}x)` : ''}`;
 }
 
+function recordedLoadLine(load) {
+  const fields = [`CPU pressure ${load.cpuStatus}`];
+  if (load.cpuPeak) fields.push(`peak ${load.cpuPeak}${load.cpuLast ? ', last ' + load.cpuLast : ''}`);
+  if (load.cpuAgeMs != null) fields.push(`sample age ${load.cpuAgeMs} ms`);
+  if (load.lagSamples > 0) fields.push(`timer late ${load.lagLate ?? '?'}/${load.lagSamples}, max ${load.lagMaxMs ?? '?'} ms`);
+  if (load.longTaskTotalMs != null) fields.push(`long tasks ${load.longTaskTotalMs} ms`);
+  return `Recorded browser · ${fields.join(' · ')}`;
+}
+
 export function formatReproReport(runIdx, totalRuns, ep, res, { replayBuildId = null } = {}) {
   const o = res?.original || {};
   const r = res?.replay || {};
@@ -179,12 +190,15 @@ export function formatReproReport(runIdx, totalRuns, ep, res, { replayBuildId = 
   lines.push(`Action:   primary=${ep?.primaryAction || o.primaryAction || '?'} · expected=[${expected}] · executed=[${executed}]`);
   const devStr = formatSanitizedDevice(ep);
   if (devStr) lines.push(`Orig Dev: ${devStr}`);
+  const recorded = sanitizeLoadContext(ep?.diagnostics?.loadContext);
+  if (recorded) lines.push(recordedLoadLine(recorded));
   const origDur = res?.recordedDurationMs ?? o.durationMs ?? ep?.durationMs ?? null;
   const repDur = res?.replayedDurationMs ?? null;
   const origFrames = res?.recordedFrames ?? o.frames ?? ep?.frames ?? 0;
   const repFrames = res?.replayedFrames ?? r.frames ?? 0;
   lines.push(`Original: ${o.skips ?? 0} skips in ${origFrames} frames${origDur != null ? ` (${origDur} ms)` : ''} | ${o.fps ?? 0} fps @ ${o.hz ?? 0} Hz | handover ${o.handoverUsualMs ?? 0}/${o.handoverMaxMs ?? 0} ms | work ${o.frameWorkMaxMs ?? 0} ms | shownLate ${o.maxShownLateMs ?? 0} ms`);
   lines.push(`Replay:   ${r.skips ?? 0} skips${Number.isFinite(r.skipRuns) ? ` (${r.skipRuns} by the count of the builds before Sat 12 Dec 2026)` : ''} in ${repFrames} frames${repDur != null ? ` (${repDur} ms)` : ''} | ${r.fps ?? 0} fps @ ${r.hz ?? 0} Hz | handover ${r.handoverUsualMs ?? 0}/${r.handoverMaxMs ?? 0} ms | work ${r.frameWorkMaxMs ?? 0} ms | int p95/worst ${r.intervalP95Ms ?? 0}/${r.intervalWorstMs ?? 0} ms`);
+  if (res?.hostLoad) lines.push(`Replay host · ${formatHostLoad(res.hostLoad)}`);
   if (res?.status === 'unsupported') {
     lines.push(`UNSUPPORTED: missingOp=${res.missingOp || '?'} (${(res.unsupportedOps || []).join(', ')}) — evidence gap, does NOT pass`);
   }
@@ -304,13 +318,14 @@ async function main() {
 
     for (let i = 1; i <= opts.runs; i++) {
       let deadline;
+      const finishLoad = startHostLoad({ headless: !opts.headed });
       const res = await Promise.race([
         page.evaluate(({ episode, runOpts: ro }) => window.orbiflow.repro.run(episode, ro), { episode: ep, runOpts }),
         new Promise((_, reject) => {
           deadline = setTimeout(() => reject(new Error(`Replay timed out after ${timeoutMs} ms`)), timeoutMs);
         }),
       ]).finally(() => clearTimeout(deadline));
-      const annotated = { ...res, replayBuildId };
+      const annotated = { ...res, replayBuildId, hostLoad: finishLoad() };
       runResults.push(annotated);
       if (res?.status === 'unsupported' || res?.status === 'error') hadGapOrError = true;
       if (!opts.json) printResult(i, opts.runs, ep, annotated, { replayBuildId });
@@ -321,6 +336,7 @@ async function main() {
         episodeId: epIdLabel,
         replayBuildId,
         originalBuildId: ep.buildId || null,
+        originalLoadContext: ep.diagnostics?.loadContext ?? null,
         runs: runResults,
         errors,
       }, null, 2));

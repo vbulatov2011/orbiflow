@@ -11,6 +11,7 @@ import {
   formatAnomaliesBatch, formatFidelityAndDiagnostics, summarizeSkipReports,
 } from './skip-log-format.js';
 import { createTelemetryTransport, createGestureCaptureController } from './skip-log-capture.js';
+import { createLoadContext } from './load-context.js';
 
 export {
   DEFAULT_TELEMETRY_ENDPOINT, DEFAULT_DASHBOARD_URL, SKIP_LOG_STORAGE_KEY, SKIP_LOG_OUTBOX_KEY, SKIP_LOG_ENDPOINT_KEY,
@@ -126,6 +127,12 @@ export function createSkipLogger(deps = {}) {
   const epPendingSkipEvents = [], epPendingSlowFrames = [];
 
   let episodeStartMs = now(), episodeStartPerfMs = perfNow(), episodeStartHash = safeGetAddressHash();
+  const loadContext = createLoadContext({
+    nav, now: perfNow,
+    win: deps.attachLifecycle !== false && typeof window !== 'undefined' ? window : null,
+    doc: typeof document !== 'undefined' ? document : null,
+  });
+  let longTaskSupported = false, longTaskTotalMs = 0, taskObserver = null;
   let hiddenHere = null;
   let currentView = null, currentUiState = null, flushTimer = null, idleTimer = null, visitTimer = null, periodicTimer = null;
   let visitLoggedForView = false, hasUiEventInEpisode = false, hasPlayControl = false, prevViewSnapshot = null;
@@ -500,6 +507,8 @@ export function createSkipLogger(deps = {}) {
       }
       episodeStartMs = tNow;
       episodeStartPerfMs = perfNow();
+      loadContext.reset(episodeStartPerfMs);
+      longTaskTotalMs = 0;
       for (const step of episodeTrace) if (step && entryTraceSteps.has(step)) step.t = 0;
     }
   }
@@ -1081,6 +1090,8 @@ export function createSkipLogger(deps = {}) {
 
   function resetEpisodeWindow(nextHash = '') {
     episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
+    loadContext.reset(episodeStartPerfMs);
+    longTaskTotalMs = 0;
     episodeTrace.length = episodeSwipes.length = recentActions.length = episodeTierEvents.length = episodeJsErrorMsgs.length = episodeExtraAnomalies.length = epPendingSkipEvents.length = epPendingSlowFrames.length = 0;
     openSwipe = null;
     const vNow = snapshotView();
@@ -1194,6 +1205,7 @@ export function createSkipLogger(deps = {}) {
 
   function flush(reason = 'auto', viewOverride = null) {
     clearTimers();
+    if (taskObserver?.takeRecords) recordLongTasks(taskObserver.takeRecords());
     const st = typeof deps.getSync === 'function' ? deps.getSync() : null;
     gestureCapture.flushWheelBatch(st);
     gestureCapture.flushSlideBatch();
@@ -1528,6 +1540,10 @@ export function createSkipLogger(deps = {}) {
       onsetWorstMs: epOnsetWorstMs,
       webkitBegunLate: epWebkitBegunLate,
     });
+    diagnostics.loadContext = {
+      ...loadContext.snapshot(), longTaskSupported,
+      ...(longTaskSupported ? { longTaskTotalMs: round1(longTaskTotalMs) } : {}),
+    };
 
     if (account.note) slowNotes.push(account.note);      // (one more than the notes' own number, so that it pushes none of them out)
     const traceOut = episodeTrace.slice(0, MAX_TRACE_STEPS), swipesOut = episodeSwipes.slice(0, MAX_SWIPES_PER_EPISODE);
@@ -1939,7 +1955,9 @@ export function createSkipLogger(deps = {}) {
       hiddenHere = { ts: tHide, sig: vNow.sig || '', print: vNow.print || '', url: curLocationUrl(), sessionId };
       writeLastHidden(hiddenHere);
       if (!flush('hidden') && transport.isPersistDirty()) transport.persistNow(reports);
+      loadContext.setActive(false);
     } else if (document.visibilityState === 'visible') {
+      loadContext.setActive(!paused);
       const tVis = now();
       const prev = hiddenHere;
       hiddenHere = null;
@@ -1992,13 +2010,29 @@ export function createSkipLogger(deps = {}) {
     window.addEventListener('error', onErr); window.addEventListener('unhandledrejection', onErr);
     cleanupFns.push(() => { window.removeEventListener('error', onErr); window.removeEventListener('unhandledrejection', onErr); });
   }
+  function recordLongTasks(entries) {
+    if (paused) return;
+    for (const e of entries) {
+      const dur = Number(e?.duration);
+      if (!(dur > 0 && Number.isFinite(dur))) continue;
+      // A delayed observer delivery must not charge the previous view to
+      // the new one. Count only the overlap with the current time window.
+      const ms = Number.isFinite(e.startTime) ? Math.min(dur, e.startTime + dur - episodeStartPerfMs) : dur;
+      if (ms <= 0) continue;
+      episodeLongTasks++;
+      longTaskTotalMs += ms;
+      episodeMaxLongTaskMs = Math.max(episodeMaxLongTaskMs, ms);
+    }
+  }
+  loadContext.setActive(!paused);
+  cleanupFns.push(() => loadContext.setActive(false));
   if (deps.attachLifecycle !== false && typeof PerformanceObserver === 'function') {
     try {
       if (Array.isArray(PerformanceObserver.supportedEntryTypes) && PerformanceObserver.supportedEntryTypes.includes('longtask')) {
-        const ltObs = new PerformanceObserver((list) => {
-          for (const e of list.getEntries()) { const dur = Number(e?.duration) || 0; episodeLongTasks++; if (dur > episodeMaxLongTaskMs) episodeMaxLongTaskMs = dur; }
-        });
+        const ltObs = new PerformanceObserver(list => recordLongTasks(list.getEntries()));
         ltObs.observe({ type: 'longtask', buffered: false });
+        taskObserver = ltObs;
+        longTaskSupported = true;
         cleanupFns.push(() => { try { ltObs.disconnect(); } catch {} });
       }
     } catch {}
@@ -2021,7 +2055,7 @@ export function createSkipLogger(deps = {}) {
     return deviceName;
   };
   const recordViewSwitchMs = (ms) => { const v = Number(ms); if (Number.isFinite(v) && v >= 0) episodeViewSwitchMs = Math.max(episodeViewSwitchMs, v); };
-  const setPaused = (v) => { paused = !!v; };
+  const setPaused = (v) => { paused = !!v; loadContext.setActive(!paused); };
   const isPaused = () => paused;
   const getDeviceName = () => deviceName, getDeviceId = () => deviceId, getSessionId = () => sessionId;
 
