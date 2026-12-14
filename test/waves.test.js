@@ -13,13 +13,57 @@ import { fileURLToPath } from 'node:url';
 
 import { buildWaves, carryWaves, stepWaves, dropsAt, packWaves, waveAt, crestAt, spiralCrestAt, azimuthOf, distOf, waveStrength, groundPoint, WAVE_TUNE, WAVE_ROOM, WAVE_COPIES } from '../src/waves.js';
 import { buildFluidDomain } from '../src/fluid-domain.js';
-import { makeModel, parseSignature, piecesOf, cutsOf } from '../src/model.js';
+import { makeModel, parseSignature, piecesOf, cutsOf, setLen, refresh } from '../src/model.js';
 import { JET_INKS } from '../src/jets.js';
 import { fullAddress, lookOf } from '../src/page-address.js';
 import { build } from '../src/figure.js';
+import { createFluidLoop } from '../src/fluid-loop.js';
+import { resetFlags, setFlags } from '../src/flags.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+
+/**
+ * The fluid's loop on a page that draws nothing, the Jets' print up, its programme the page's `getProgramme` (passed
+ * as it is: a function, or anything else). `told`, `stepped` and `splats` count what the fluid's engine was given;
+ * `stage` is the stage's dataset as the loop writes it.
+ */
+function ripplesLoop(sig, getProgramme, more = {}) {
+  let id = 1;
+  const names = new Map(), known = {
+    getExtension: () => ({}), getParameter: () => 16384, getError: () => 0, isContextLost: () => false,
+    getShaderParameter: () => true, getShaderInfoLog: () => '', getProgramInfoLog: () => '', getUniformBlockIndex: () => 0,
+    shaderSource: (sh, src) => { sh.uniforms = [...src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[[^\]]+\])?\s*;/g)].map((m) => m[1]); },
+    attachShader: (p, sh) => { p.uniforms = [...new Set([...(p.uniforms || []), ...(sh.uniforms || [])])]; },
+    getProgramParameter: (p, what) => (what === gl.ACTIVE_UNIFORMS ? (p.uniforms || []).length : true),
+    getActiveUniform: (p, i) => ({ name: p.uniforms[i] }), getUniformLocation: (p, name) => ({ name }),
+    checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
+  };
+  const gl = new Proxy(known, {
+    get(t, k) {
+      if (k in t || typeof k !== 'string') return t[k];
+      if (/^[A-Z][A-Z0-9_]*$/.test(k)) { if (!names.has(k)) names.set(k, 0x4000 + names.size); return names.get(k); }
+      return k.startsWith('create') ? () => ({ id: id++ }) : () => {};
+    },
+  });
+  const canvas = () => ({ style: {}, width: 0, height: 0, setAttribute() {}, getAttribute() {}, addEventListener() {}, getContext: (kind) => (kind === 'webgl2' ? gl : null) });
+  const before = globalThis.document;
+  globalThis.document = { createElement: () => canvas() };
+  const state = { print: 'jets', m: makeModel(parseSignature(sig)) }, stage = {};
+  const loop = createFluidLoop({
+    canvas: { parentElement: { insertBefore() {} }, setAttribute() {} }, stage2: { dataset: stage }, getProgramme,
+    getModel: () => state.m, getPrintKind: () => state.print, getChartKind: () => 'disc', getUhpAngle: () => 0,
+    isDark: () => true, isShown2: () => true, isDecomposing: () => false, request: () => {},
+    getDisc: () => ({ rect: () => ({ width: 800, height: 600 }), stop: () => {}, paintView: () => ({ W: 800, H: 600, targetPx: 20, originScale: 200 }), toPoint: () => null }),
+    ...more,
+  });
+  const n = { told: 0, stepped: 0, splats: 0 }, f = loop.gl;
+  for (const [k, name] of [['told', 'setTuning'], ['stepped', 'step'], ['splats', 'queueSplat']]) {
+    const was = f[name];
+    f[name] = (...a) => { n[k]++; return was.apply(f, a); };
+  }
+  return { loop, state, stage, n, restore() { if (before === undefined) delete globalThis.document; else globalThis.document = before; } };
+}
 
 const setOf = (sig) => { const m = makeModel(parseSignature(sig)), d = buildFluidDomain(m); return { m, d, set: buildWaves(m, d) }; };
 const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} against ${b}`);
@@ -403,8 +447,107 @@ test('a new set under a slider goes on from the old one\'s part of the loop', ()
   assert.equal(carryWaves(null, setOf('237').set).t, 0);
 });
 
+// (the fluid's loop, driven: it runs the Ripples as a programme of the Jets, with a renderer of its own)
+function ripplesInTheLoop() {
+  const programme = { now: 'waves' }, tuneWas = { ...WAVE_TUNE };
+  // which programme it is: the page's getProgramme, a function's 'waves' alone
+  for (const [what, getProgramme, waves] of [['no getProgramme', undefined, false], ['a word, not a function', 'waves', false], ['the Jets', () => 'jets', false], ['the Ripples', () => 'waves', true]]) {
+    const r = ripplesLoop('3333', getProgramme);
+    try { assert.equal(r.loop.isWaves(), waves, `${what}: ${waves ? '' : 'not '}the Ripples`); } finally { r.restore(); }
+  }
+  const r = ripplesLoop('3333', () => programme.now), { loop, n, stage } = r;
+  const ripples = () => loop.apiSlice().waves();
+  try {
+    resetFlags();
+    loop.applyOnLoad();
+    // one of the two engines is shown
+    assert.ok(loop.isWaves() && ripples().gl.active === true && loop.gl.isActive() === false, 'the Ripples: their renderer is up, the fluid\'s is not');
+    loop.syncUI();
+    assert.equal(stage.programme, 'waves', 'the stage says the programme');
+    // its clock goes on, and nothing is laid in the fluid
+    const c0 = loop.jetsState().clock, t0 = ripples().t, was = { ...n };
+    assert.equal(loop.jetsStep(6, 0.05), 6, 'the Ripples are stepped');
+    for (let i = 0; i < 3; i++) assert.equal(loop.stepAndRender(1 / 60), true, 'a frame of the Ripples');
+    const ran = 6 * 0.05 + 3 / 60, set = ripples();
+    assert.ok(Math.abs(loop.jetsState().clock - c0 - ran) < 1e-9, `the clock goes on (${loop.jetsState().clock - c0})`);
+    assert.ok(Math.abs((((set.t - t0 - ran) % set.loop) + set.loop + set.loop / 2) % set.loop - set.loop / 2) < 1e-9, `and the set's time with it (${set.t} from ${t0})`);
+    assert.ok(n.stepped === was.stepped && n.splats === was.splats, 'nothing is laid in the fluid, and it is not stepped');
+    set.hold(true);
+    const held = ripples().t, c1 = loop.jetsState().clock;
+    loop.jetsStep(4, 0.05);
+    assert.ok(ripples().t === held && Math.abs(loop.jetsState().clock - c1 - 0.2) < 1e-9, 'held: the set stands, the clock goes on');
+    set.hold(false);
+    // the fluid is handed no ground under it: neither on a change of piece nor at a tool's tuning
+    n.told = 0;
+    const pieceWas = loop.getDomainKey();
+    r.state.m = makeModel(parseSignature('2223')); loop.ensureDomain(true);
+    loop.jetsTune({ engine: { viscosity: 0.4 } });
+    assert.ok(loop.getDomainKey() !== pieceWas && n.told === 0, `the fluid is handed no tuning under the Ripples, on another piece and at a tool's tuning (${n.told})`);
+    // a new set goes on from the old one's time: the same part of the loop, of another loop's length too
+    r.state.m = makeModel(parseSignature('3333')); loop.ensureDomain(true);
+    ripples().seek(0.4 * ripples().loop);
+    const loopWas = ripples().loop;
+    r.state.m = makeModel(parseSignature('237')); loop.ensureDomain(true);
+    const after = ripples();
+    assert.ok(after.loop !== loopWas && Math.abs(after.t - 0.4 * after.loop) < 1e-9, `another piece: the same part of its loop (${after.t} of ${after.loop}, from ${loopWas})`);
+    loop.jetsTune({ waves: { beat: WAVE_TUNE.beat * 1.2 } });
+    const tuned = ripples();
+    assert.ok(Math.abs(tuned.t - 0.4 * tuned.loop) < 1e-9, `a tool's tuning: the same part of the loop (${tuned.t} of ${tuned.loop})`);
+    Object.assign(WAVE_TUNE, tuneWas);
+    // (and a set built in one slack turn of a slider and put up in a later one goes on from the old set's time as it is
+    // then, not as it was when the new one was built)
+    const slack = new Map();
+    const slid = ripplesLoop('o33', () => 'waves', { later: (key, fn, budget) => { slack.set(key, { fn, budget }); return () => slack.delete(key); }, cancelLater: (key) => slack.delete(key) });
+    try {
+      // (a slack turn, as the page's scheduler runs one: a task that says it has more is run again in the next)
+      const L = slid.loop, turn = () => {
+        const e = slack.get('fluid.domain');
+        if (!e) return false;
+        slack.delete('fluid.domain');
+        if (e.fn(e.budget) === true && !slack.has('fluid.domain')) slack.set('fluid.domain', e);
+        return true;
+      };
+      setFlags({ 'fluid.deferSliderDomain': true, 'fluid.sliderDomainSlack': true });
+      L.applyOnLoad();
+      for (let i = 0; i < 4; i++) L.stepAndRender(1 / 60);
+      const cid = cutsOf(slid.state.m)[0].id, before = L.getDomain(), oldPic = L.captureOldPicToDom();
+      setLen(slid.state.m, cid, cutsOf(slid.state.m)[0].len * 1.15, true); refresh(slid.state.m);
+      L.ensureDomain(true, oldPic);
+      assert.ok(L.getDomain() === before && turn() && L.getDomain() === before && turn() && L.getDomain() === before, 'a slider: the new piece and its set are made in two slack turns');
+      L.feedJets(0.15);
+      const was = L.apiSlice().waves();
+      assert.ok(turn() && L.getDomain() !== before, 'and put up in the third');
+      const now = L.apiSlice().waves();
+      assert.ok(Math.abs(now.t / now.loop - was.t / was.loop) < 1e-9, `the new set goes on from the old one's part of the loop as it stands (${now.t / now.loop} against ${was.t / was.loop})`);
+    } finally {
+      slid.restore();
+      resetFlags();
+    }
+    // under the Jets: the fluid's engine is up, it is tuned, stepped and laid in, the stage says so, and a new set keeps its
+    // jets as they were (each one's life so far)
+    programme.now = 'jets';
+    r.state.m = makeModel(parseSignature('3333'));
+    loop.applyOnPrintChange(); loop.ensureDomain(true); loop.syncUI();
+    assert.ok(!loop.isWaves() && loop.gl.isActive() === true && ripples().gl.active === false, 'the Jets: the fluid\'s engine is up, the Ripples\' renderer is not');
+    assert.equal(stage.programme, 'jets');
+    n.told = 0; n.stepped = 0;
+    loop.jetsStep(1, 0.05);
+    const lives = new Map(loop.jetsState().jets.map((j) => [j.name, j.live]));
+    assert.ok(n.stepped === 1 && [...lives.values()].some((v) => v > 0 && v < 1), 'the Jets: the fluid is stepped, and the jets are coming up');
+    loop.jetsTune({ engine: { viscosity: 0.4 } });
+    assert.ok(n.told >= 1, 'and tuned');
+    for (const j of loop.jetsState().jets) assert.equal(j.live, lives.get(j.name), `the jet ${j.name} goes on as it was`);
+    r.state.print = 'fluid'; loop.applyOnPrintChange(); loop.syncUI();
+    assert.equal(stage.programme, '', 'another print: no programme');
+  } finally {
+    Object.assign(WAVE_TUNE, tuneWas);
+    r.restore();
+    resetFlags();
+  }
+}
+
 test('the page lists Ripples, the fluid\'s loop runs it as a programme with a renderer of its own, and an address names it', () => {
-  const js = read('src/page.js') + '\n' + read('src/page-ui-input.js'), loop = read('src/fluid-loop.js'), html = read('src/page.template.html'), css = read('src/page.css'), gl = read('src/waves-gl.js');
+  const js = read('src/page.js') + '\n' + read('src/page-ui-input.js'), html = read('src/page.template.html'), css = read('src/page.css'), gl = read('src/waves-gl.js');
   assert.ok(js.includes("'fluid', 'jets', 'waves', 'clocks'];"), 'a print of the page');
   assert.match(html, /<button class="print-opt"[^>]*data-print="waves"[^>]*>.*<span class="print-name">Ripples<\/span><\/button>/, 'in the list of prints, by the name he gave it');
   // (the Geodesics stood between the Pebbles and the Ripples until Fri 11 Dec 2026, when they left the list)
@@ -412,12 +555,7 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
   assert.ok(js.includes("const isWavesPrint = (kind) => kind === 'waves';") && js.includes("const enginePrint = (kind) => (isWavesPrint(kind) ? 'jets' : kind);"), 'it has the Jets\' place on the page');
   assert.ok(js.includes("getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : 'jets'),"));
   assert.ok(js.includes("k === 'ripples' ? 'Still ripples' : k === 'waves' ? 'Ripples'"), 'the older print of rings drawn still is listed under another name where an address opens it');
-  assert.ok(loop.includes("const isWaves = () => typeof deps.getProgramme === 'function' && deps.getProgramme() === 'waves';"));
-  assert.ok(loop.includes('const wavesGL = createWavesGL(deps.canvas);') && loop.includes('wavesGL.setVisible(waves);') && loop.includes('fluidGL.setVisible(!!on && !waves);'), 'one of the two engines is shown');
-  assert.ok(loop.includes('if (isWaves()) { if (isJetsOn()) { jetClock += dt; if (!wavesHeld) stepWaves(jetSet, dt); } return; }'), 'its clock goes on, and nothing is laid in the fluid');
-  assert.equal((loop.match(/if \(!isWaves\(\)\) \{\n\s+fluidGL\.setTuning\(/g) || []).length, 2, 'the fluid is handed no ground under it');
-  assert.ok(loop.includes('const carrySet = (prev, next) => (next && next.waves ? carryWaves(prev, next) : carryJets(prev, next));'), 'a new set goes on from the old one\'s time');
-  assert.ok(loop.includes("stage2.dataset.programme = isJets && typeof deps.getProgramme === 'function' ? deps.getProgramme() : '';"));
+  ripplesInTheLoop();
   assert.ok(css.includes('.stage:not([data-programme="waves"]) > .waves-gl, .stage:not([data-print="jets"]) > .waves-gl { visibility: hidden; pointer-events: none; }') && css.includes('.stage[data-programme="waves"] > .fluid-gl { visibility: hidden; pointer-events: none; }'), 'and the other canvas is out of sight');
   assert.ok(gl.includes("canvas.className = 'waves-gl';") && gl.includes('overlayCanvas.parentElement.insertBefore(canvas, overlayCanvas)'), 'its canvas stands under the page\'s marks');
   // (the shader has room for as many copies as waves.js may hand it)
