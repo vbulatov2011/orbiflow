@@ -13,7 +13,7 @@ import {
 } from './gl-utils.js';
 import { GLSL_HDR, setPassStateGl } from './fluid-shaders-common.js';
 import { deviceView } from './device-profile.js';
-import { bloomMips } from './plan-fluid-parts.js';
+import { bloomMips, bloomSingleMip } from './plan-fluid-parts.js';
 
 export const BLOOM_FLAG = defineFlag('fluid.bloom', true, {
   desc: 'Subtle Pavel Dobryakov-style mip bloom glow for fluid Jets & Fluid prints',
@@ -123,9 +123,12 @@ export { computeBloomMipSizes } from './plan-fluid-parts.js';
  */
 export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isTouch = false, perf = null } = {}) {
   // (the pass's view of the device: the two flags it is given, and no class. Its decisions by device are
-  // src/plan-fluid-parts.js's, the old lines word for word; mipsS is what the mip sizes' lever is handed)
+  // src/plan-fluid-parts.js's, the old lines word for word; mipsS is what the mip sizes' lever is handed, frameS and
+  // frameOut what the frame's lever is handed and fills, made once)
   const dev = deviceView({ isPhone, isTouch });
   const mipsS = { wPx: 0, hPx: 0 };
+  const frameS = { levels: undefined, fast: false, mAlpha: 0, outW: 0, outH: 0, mips: null };
+  const frameOut = { baseLevels: 4, singleMip: false, activeLevels: 4, startIdx: 0, endIdx: 4 };
   const ownsVao = !emptyVao;
   const vao = emptyVao || gl.createVertexArray();
   let perfHooks = perf || null;
@@ -269,11 +272,10 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
       const isDark = dark ? 1.0 : 0.0;
       const scale = Number.isFinite(intensityScale) ? Math.max(0, intensityScale) : 1.0;
       const mAlpha = Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
-      const baseLevels = Number.isFinite(levels) ? Math.max(1, Math.min(4, Math.round(levels))) : 4;
-      const singleMip = Boolean(fast) || (isPhone && mAlpha > 0.25) || (!isPhone && isTouch && mAlpha > 0.35 && outW * outH > 2.0e6);
-      const activeLevels = singleMip ? 1 : (mAlpha > 0.35 ? Math.min(2, baseLevels) : baseLevels);
-      const startIdx = (mips[0].w > 640 || mips[0].h > 640) ? 1 : 0;
-      const endIdx = Math.min(4, startIdx + activeLevels);
+      // (which of the mips the bloom runs in this frame: bloomSingleMip of src/plan-fluid-parts.js)
+      frameS.levels = levels; frameS.fast = fast; frameS.mAlpha = mAlpha; frameS.outW = outW; frameS.outH = outH; frameS.mips = mips;
+      bloomSingleMip(dev, frameS, frameOut);
+      const { startIdx, endIdx } = frameOut;
 
       resetQuadState();
       gl.bindVertexArray(vao);

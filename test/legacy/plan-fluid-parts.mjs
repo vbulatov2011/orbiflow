@@ -148,3 +148,15 @@ export function bloomMips({ wPx, hPx, isPhone, isTouch }) {
   //>>>
   return sizes;
 }
+
+/** Which of its mips the bloom runs in a frame (endAndComposite). */
+export function bloomSingleMip({ levels, fast, isPhone, mAlpha, isTouch, outW, outH, mips }) {
+  //<<< src/fluid-bloom-gl.js:286-290
+      const baseLevels = Number.isFinite(levels) ? Math.max(1, Math.min(4, Math.round(levels))) : 4;
+      const singleMip = Boolean(fast) || (isPhone && mAlpha > 0.25) || (!isPhone && isTouch && mAlpha > 0.35 && outW * outH > 2.0e6);
+      const activeLevels = singleMip ? 1 : (mAlpha > 0.35 ? Math.min(2, baseLevels) : baseLevels);
+      const startIdx = (mips[0].w > 640 || mips[0].h > 640) ? 1 : 0;
+      const endIdx = Math.min(4, startIdx + activeLevels);
+  //>>>
+  return { baseLevels, singleMip, activeLevels, startIdx, endIdx };
+}
