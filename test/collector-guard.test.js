@@ -13,10 +13,13 @@
 // its own. Held here:
 //   1. the sweep: every file of tools/, test/ and collector/test/ that launches a browser, attaches to one or drives a
 //      device comes through a door, or is named in NAMED with its reason and what is checked of it instead;
-//   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways;
+//   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused,
+//      and the tools' own routes held; the WebKit view given no host through which a page could reach the collector;
 //   3. the door in a real Chromium (and Playwright's WebKit where it is installed), against a stand-in collector on
 //      127.0.0.1 under a made-up name: a guarded browser does not reach it by a post, a beacon, a worker, a service
-//      worker or a beacon as the page goes, and a browser launched around the door does, by each of them.
+//      worker, a beacon as the page goes or the name with its final dot, nor does a second browser launched from its
+//      browserType() or a tool's own route that sends the request on (route.fetch() from Node; continue() in WebKit),
+//      and a browser launched around the door does, by each of them.
 // Nothing here asks the collector itself: every address a browser is given is 127.0.0.1 or the made-up name.
 // collector/README.md, "What may reach this database", has the table of every launcher and reader.
 
@@ -28,12 +31,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as DOOR from '../tools/lib/playwright.mjs';
+import { collectorInReach } from '../tools/lib/webkit.mjs';
 import { DEFAULT_TELEMETRY_ENDPOINT, DEFAULT_DASHBOARD_URL } from '../src/skip-log-format.js';
 import { DEFAULT_API_ORIGIN } from '../src/repro.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SWEPT = ['tools', 'test', 'collector/test'];
 const MADE_UP = 'collector.guard.invalid';
+// The Playwright the real-browser tests launch, read before any test runs: the test of the door over a stand-in points
+// PLAYWRIGHT_MJS at its stand-in while it runs, and it runs while this module still awaits below, so a later reading
+// found the stand-in (on Sun 13 Dec 2026 the WebKit test then skipped itself as "not installed" in a filtered run).
+const PW = DOOR.resolvePlaywrightPath();
 
 // ------------------------------------------------------------------------------------------------------- the sweep
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -90,8 +98,9 @@ const NAMED = {
   },
   'tools/lib/webkit.mjs': {
     why: 'the WebKit view\'s door: a page in this Mac\'s own WebKit, off the screen',
-    then: 'it refuses the collector\'s names before anything starts, and lets the page reach 127.0.0.1 alone unless told',
-    ok: (c) => /hosts\.find\(\(h\) => isCollectorHost\(h\)\)/.test(c) && /hosts = \['127\.0\.0\.1'\]/.test(c),
+    then: 'it refuses a host through which a page could reach the collector before anything starts, and lets the page reach 127.0.0.1 alone unless told',
+    ok: (c) => /hosts = \['127\.0\.0\.1'\]/.test(c) && c.indexOf('= collectorInReach(hosts);') > 0
+      && c.indexOf('= collectorInReach(hosts);') < c.indexOf('spawn(webkitBinary()'),
   },
   'tools/webkit/view.swift': {
     why: 'the WebKit view',
@@ -292,26 +301,56 @@ test('the guard knows the collector by the names the page, the replay and the co
   for (const h of ['127.0.0.1', 'localhost', 'yaroslavvb.github.io', 'spacesheep.dev', 'x.spacesheep.app', 'fn-telemetry.mathornament.workers.dev.example', 'other.mathornament.workers.dev', '']) assert.ok(!DOOR.isCollectorHost(h), h);
 });
 
+test('the WebKit view is given no host through which a page could reach the collector (it lets through every address that begins with a host)', () => {
+  for (const hosts of [['fn-telemetry.mathornament.workers.dev'], ['FN-TELEMETRY.mathornament.workers.dev.'], ['fn-telemetry'], ['fn-telemetry.mathornament'],
+    ['127.0.0.1,fn-telemetry.mathornament.workers.dev'], ['fn-telemetry.mathornament.workers.dev/api'], ['fn-telemetry.mathornament.workers.dev:443'], ['127.0.0.1', '1a2b3c4d-fn-telemetry.mathornament.workers.dev']]) {
+    assert.ok(collectorInReach(hosts), `refused: ${JSON.stringify(hosts)}`);
+  }
+  for (const hosts of [['127.0.0.1'], ['localhost'], ['yaroslavvb.github.io'], ['127.0.0.1', 'example.invalid'], [], ['fn-telemetry.mathornament.workers.dev.example']]) {
+    assert.equal(collectorInReach(hosts), '', `let through: ${JSON.stringify(hosts)}`);
+  }
+});
+
 // ------------------------------------------------------------------------------------- the door, over a stand-in
 const STAND_IN = `
 export const seen = { launches: [], routes: [] };
-function context() {
-  const ctx = { routes: [], async route(match, handler) { ctx.routes.push({ match, handler }); seen.routes.push(ctx); }, async newPage() { return { context: () => ctx }; } };
+function routable(o) {
+  o.routes = [];
+  o.route = async (match, handler) => { o.routes.push({ match, handler }); seen.routes.push(o); };
+  o.unroute = async (match, handler) => { o.routes = o.routes.filter((r) => !(r.match === match && (!handler || r.handler === handler))); };
+  o.unrouteAll = async () => { o.routes = []; };
+  return o;
+}
+function context(browser) {
+  const ctx = routable({ made: [], listeners: [] });
+  const page = () => { const p = routable({ context: () => ctx }); ctx.made.push(p); for (const f of ctx.listeners) f(p); return p; };
+  ctx.newPage = async () => page();
+  ctx.popup = page;                                                   // a page the page itself opens (window.open)
+  ctx.pages = () => ctx.made.slice();
+  ctx.on = (event, f) => { if (event === 'page') ctx.listeners.push(f); };
+  ctx.browser = () => browser;
   return ctx;
 }
 function type(name) {
-  return {
+  const t = {
     name: () => name,
     executablePath: () => '/stand-in/' + name,
     async launch(opts) {
       seen.launches.push({ engine: name, how: 'launch', opts });
-      return { async newContext() { return context(); }, async newPage(o) { return (await this.newContext(o)).newPage(); } };
+      const browser = { browserType: () => t, async newContext() { return context(browser); }, async newPage(o) { return (await this.newContext(o)).newPage(); } };
+      return browser;
     },
-    async launchPersistentContext(dir, opts) { seen.launches.push({ engine: name, how: 'persistent', dir, opts }); return context(); },
+    async launchPersistentContext(dir, opts) {
+      seen.launches.push({ engine: name, how: 'persistent', dir, opts });
+      const ctx = context({ browserType: () => t });
+      await ctx.newPage();                                            // a kept profile opens with a page
+      return ctx;
+    },
     async launchServer(opts) { seen.launches.push({ engine: name, how: 'server', opts }); return {}; },
     async connect() { throw new Error('the stand-in was asked to connect'); },
     async connectOverCDP() { throw new Error('the stand-in was asked to connect over CDP'); },
   };
+  return t;
 }
 export const chromium = type('chromium'), webkit = type('webkit'), firefox = type('firefox');
 export const devices = { 'Stand-in': { viewport: { width: 1, height: 1 } } };
@@ -329,7 +368,8 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     const stand = await import(pathToFileURL(file).href);
     const pw = await DOOR.loadPlaywright();
     const RULE = `--host-resolver-rules=${DOOR.collectorRules()}`;
-    assert.equal(RULE, '--host-resolver-rules=MAP fn-telemetry.mathornament.workers.dev ~NOTFOUND, MAP *-fn-telemetry.mathornament.workers.dev ~NOTFOUND');
+    assert.equal(RULE, '--host-resolver-rules=MAP fn-telemetry.mathornament.workers.dev ~NOTFOUND, MAP fn-telemetry.mathornament.workers.dev. ~NOTFOUND, '
+      + 'MAP *-fn-telemetry.mathornament.workers.dev ~NOTFOUND, MAP *-fn-telemetry.mathornament.workers.dev. ~NOTFOUND', 'each name, and each with its final dot');
     const last = () => stand.seen.launches.at(-1);
 
     // Chromium: the rule in every launch, first among the rules; the way named is not passed on
@@ -387,6 +427,8 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       '--proxy-server': () => pw.chromium.launch({ args: ['--proxy-server=http://127.0.0.1:1'] }),
       '--proxy-pac-url': () => pw.chromium.launch({ args: ['--proxy-pac-url=http://127.0.0.1:1/p'] }),
       '--host-rules': () => pw.chromium.launch({ args: ['--host-rules=MAP * 127.0.0.1'] }),
+      'an EXCLUDE among the launch\'s own rules': () => pw.chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE *.workers.dev'] }),
+      'an exclude, in any case, through a kept profile': () => pw.chromium.launchPersistentContext('/kept', { args: ['--host-resolver-rules=exclude fn-telemetry.mathornament.workers.dev'] }),
       'a WebKit server': () => pw.webkit.launchServer({}),
       'a Chromium server answering': () => pw.chromium.launchServer({ collector: 'answered' }),
       '_android': async () => pw._android.devices(),
@@ -395,6 +437,53 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     for (const [what, f] of Object.entries(refusals)) await assert.rejects(async () => f(), /collector|guard|elsewhere/, what);
     assert.equal(pw.default.chromium, pw.chromium, 'the module\'s default comes through the door too');
     assert.deepEqual(Object.keys(pw.devices), ['Stand-in'], 'the rest of the module is as it was');
+
+    // a browser's browserType() is the guarded type, not Playwright's own: a second browser launched from it is guarded
+    for (const engine of ['chromium', 'webkit', 'firefox']) {
+      assert.equal((await pw[engine].launch({})).browserType(), pw[engine], `${engine}: a browser's type is the guarded one`);
+      assert.equal((await pw[engine].launchPersistentContext('/kept', {})).browser().browserType(), pw[engine], `${engine}: and a kept profile's`);
+    }
+
+    // A tool's own route on what the door hands out (a context, a page it makes, a popup, a kept profile's first page),
+    // given a request to the collector: the handler may read it, answer it, refuse it or hand it on; its continue() is the
+    // launch's way and its fetch() is refused. Any other request is handed the route itself, and unroute() finds the
+    // handler as the tool gave it. (In WebKit and Firefox a route added after the guard's runs first: the review's G2.)
+    const AT = 'https://fn-telemetry.mathornament.workers.dev/api/ingest', ELSE = 'http://127.0.0.1:8771/index.html';
+    const fake = (url) => {
+      const did = [];
+      return { did, request: () => ({ url: () => url }), continue: async () => { did.push(['continue']); }, fallback: async () => { did.push(['fallback']); }, fulfill: async (o) => { did.push(['fulfill', o?.status]); }, abort: async (e) => { did.push(['abort', e]); }, fetch: async () => { did.push(['fetch']); } };
+    };
+    for (const [engine, mode, way] of [['chromium', 'refused', ['abort', 'namenotresolved']], ['chromium', 'answered', ['fulfill', 200]], ['webkit', 'refused', ['abort', 'namenotresolved']], ['firefox', 'answered', ['fulfill', 200]]]) {
+      const ctx = await (await pw[engine].launch({ collector: mode })).newContext();
+      const kept = await pw[engine].launchPersistentContext('/kept', { collector: mode });
+      for (const [where, target] of [['a context', ctx], ['a page', await ctx.newPage()], ['a popup', ctx.popup()], ['a kept profile\'s page', kept.pages()[0]]]) {
+        const what = `${engine} ${mode}, ${where}`;
+        let given = null;
+        const mine = async (r) => { given = r; };
+        await target.route('**/*', mine);
+        const handler = target.routes.at(-1).handler;
+        const r = fake(AT);
+        await handler(r);
+        assert.ok(given && given !== r, `${what}: the handler is not given the route itself for the collector`);
+        assert.equal(given.request().url(), AT, `${what}: it may read the request`);
+        await given.continue();
+        assert.deepEqual(r.did.at(-1), way, `${what}: continue() is the launch's way`);
+        await assert.rejects(given.fetch(), /from Node/, `${what}: fetch() is refused`);
+        for (const how of ['fulfill', 'abort', 'fallback']) { await given[how](); assert.equal(r.did.at(-1)[0], how, `${what}: ${how}() is the tool's`); }
+        assert.ok(!r.did.some(([d]) => d === 'continue' || d === 'fetch'), `${what}: and nothing was sent on`);
+        const other = fake(ELSE);
+        await handler(other);
+        assert.equal(given, other, `${what}: any other request is handed the route itself`);
+        await target.unroute('**/*', mine);
+        assert.ok(!target.routes.some((x) => x.handler === handler), `${what}: unroute() finds the handler as the tool gave it`);
+      }
+    }
+    // where the guard's own route is on a context (WebKit, Firefox, 'answered'), unrouteAll() puts it back
+    const wk = await (await pw.webkit.launch({})).newContext();
+    await wk.route('**/*', async () => {});
+    await wk.unrouteAll();
+    assert.equal(wk.routes.length, 1, 'the guard\'s route is back');
+    assert.ok(wk.routes[0].match(new URL(AT)) && !wk.routes[0].match(new URL(ELSE)), 'and it is the guard\'s');
   } finally {
     if (was === undefined) delete process.env.PLAYWRIGHT_MJS; else process.env.PLAYWRIGHT_MJS = was;
     fs.rmSync(dir, { recursive: true, force: true });
@@ -403,9 +492,10 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
 
 // -------------------------------------------------------------------------- the door in a real browser, at a stand-in
 const PAGE = `<!doctype html><meta charset="utf-8"><title>a page that posts</title><script>
-const post = async (u) => { try { const r = await fetch(u, { method: 'POST', body: 'x', headers: { 'content-type': 'text/plain;charset=UTF-8' } }); return { status: r.status, body: await r.text() }; } catch (e) { return { error: String((e && e.name) || e) }; } };
-window.paths = async (url, sw) => {
+const post = window.post = async (u) => { try { const r = await fetch(u, { method: 'POST', body: 'x', headers: { 'content-type': 'text/plain;charset=UTF-8' } }); return { status: r.status, body: await r.text() }; } catch (e) { return { error: String((e && e.name) || e) }; } };
+window.paths = async (url, sw, dot) => {
   const out = { fetch: await post(url + '&via=fetch'), beacon: navigator.sendBeacon(url + '&via=beacon', 'x') };
+  if (dot) out.dot = await post(dot + '&via=dot');
   out.worker = await new Promise((res) => { const w = new Worker('/worker.js'); w.onmessage = (e) => { res(e.data); w.terminate(); }; w.postMessage(url + '&via=worker'); setTimeout(() => res({ error: 'no answer' }), 8000); });
   if (sw) {
     const reg = await navigator.serviceWorker.register('/sw.js');
@@ -441,13 +531,14 @@ async function standIn() {
   return { reached, port: server.address().port, close: () => new Promise((res) => { server.closeAllConnections?.(); server.close(res); }) };
 }
 
-/** One page in a context of its own posts to the stand-in by each path, then goes; a second page is closed with its context. */
-async function drive(browser, tag, port, { sw = true } = {}) {
+/** One page in a context of its own posts to the stand-in by each path (and, with `dot`, by the name with its final dot),
+ *  then goes; a second page is closed with its context. */
+async function drive(browser, tag, port, { sw = true, dot = false } = {}) {
   const at = `http://127.0.0.1:${port}/`, url = `http://${MADE_UP}:${port}/api/ingest?b=${tag}`;
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await page.goto(at);
-  const out = await page.evaluate(([u, s]) => window.paths(u, s), [url, sw]);
+  const out = await page.evaluate(([u, s, d]) => window.paths(u, s, d), [url, sw, dot ? `http://${MADE_UP}.:${port}/api/ingest?b=${tag}` : '']);
   await page.goto('about:blank');                                     // its pagehide beacon
   const second = await ctx.newPage();
   await second.goto(at);
@@ -464,32 +555,51 @@ async function until(done, ms) {
 const pwWhy = await (async () => {
   if (!DOOR.resolveChromeBin()) return 'no Chrome on this machine';
   try {
-    const raw = await import(DOOR.resolvePlaywrightPath());
+    const raw = await import(PW);
     // (PLAYWRIGHT_MJS may name a stand-in, as the mini's night names tools/jerk-daily/lab/play4x.mjs: it guards by itself)
     return typeof raw.chromium?.executablePath === 'function' ? '' : 'PLAYWRIGHT_MJS names a stand-in for Playwright, not Playwright';
   } catch (e) { return `no Playwright here (${String(e.message).slice(0, 80)})`; }
 })();
 
 test('in a real Chromium, a guarded browser reaches the stand-in collector by no path, and one launched around the door reaches it by every path', { skip: pwWhy || false, timeout: 180_000 }, async () => {
-  const raw = await import(DOOR.resolvePlaywrightPath());          // (around the door, on purpose: the browser it is held against)
+  const raw = await import(PW);          // (around the door, on purpose: the browser it is held against)
   const S = await standIn(), opened = [];
-  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true, args: [`--host-resolver-rules=MAP ${MADE_UP} 127.0.0.1`] };
+  // (the caller maps the made-up name, and the name with its final dot, to the stand-in; the guard's own rules come first)
+  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true, args: [`--host-resolver-rules=MAP ${MADE_UP} 127.0.0.1, MAP ${MADE_UP}. 127.0.0.1`] };
   const guarded = DOOR.guardBrowserType(raw.chromium, { hosts: [MADE_UP], engine: 'chromium' });
   try {
     const around = await raw.chromium.launch(opts); opened.push(around);
     const refused = await guarded.launch(opts); opened.push(refused);
     const answered = await guarded.launch({ ...opts, collector: 'answered' }); opened.push(answered);
-    const out = { around: await drive(around, 'around', S.port), refused: await drive(refused, 'refused', S.port), answered: await drive(answered, 'answered', S.port) };
+    const second = await refused.browserType().launch(opts); opened.push(second);      // (launched from a guarded browser's type)
+    const out = {
+      around: await drive(around, 'around', S.port, { dot: true }), refused: await drive(refused, 'refused', S.port, { dot: true }),
+      answered: await drive(answered, 'answered', S.port, { dot: true }), second: await drive(second, 'second', S.port, { dot: true }),
+    };
+    // a tool's own route that sends the request on from Node (route.fetch(), here to the stand-in's address)
+    const fetched = {};
+    for (const [tag, b] of [['around-fetch', around], ['refused-fetch', refused]]) {
+      const ctx = await b.newContext();
+      await ctx.route((u) => u.hostname === MADE_UP, async (r) => { try { await r.fulfill({ response: await r.fetch({ url: r.request().url().replace(MADE_UP, '127.0.0.1') }) }); } catch { await r.abort(); } });
+      const page = await ctx.newPage();
+      await page.goto(`http://127.0.0.1:${S.port}/`);
+      fetched[tag] = await page.evaluate((u) => window.post(u), `http://${MADE_UP}:${S.port}/api/ingest?b=${tag}&via=route-fetch`);
+      await ctx.close();
+    }
     const by = (b) => [...new Set(S.reached.filter((x) => x.b === b).map((x) => x.via))].sort();
-    const PATHS = ['beacon', 'close', 'fetch', 'pagehide', 'sw', 'worker'];
+    const PATHS = ['beacon', 'close', 'dot', 'fetch', 'pagehide', 'sw', 'worker'];
     await until(() => by('around').length === PATHS.length, 8000);     // (a beacon may come after its page has gone)
     await new Promise((r) => setTimeout(r, 1000));                     // (and the guarded ones' as late, were any sent)
     assert.deepEqual(by('around'), PATHS, `around the door every path reaches a collector (else that path proves nothing): ${JSON.stringify(out.around)}`);
     assert.equal(out.around.fetch.status, 200);
-    assert.deepEqual(by('refused'), [], 'a guarded browser reaches it by no path');
-    for (const p of ['fetch', 'worker', 'sw']) assert.ok(out.refused[p].error, `refused: ${p} fails (${JSON.stringify(out.refused[p])})`);
+    assert.deepEqual(by('refused'), [], 'a guarded browser reaches it by no path, the name with its final dot included');
+    for (const p of ['fetch', 'dot', 'worker', 'sw']) assert.ok(out.refused[p].error, `refused: ${p} fails (${JSON.stringify(out.refused[p])})`);
     assert.deepEqual(by('answered'), [], 'nor one that has it answered');
     assert.deepEqual(out.answered.fetch, { status: 200, body: DOOR.COLLECTOR_ANSWER.body }, 'and its page\'s own post is answered inside the browser');
+    assert.deepEqual(by('second'), [], 'nor a browser launched from a guarded browser\'s browserType()');
+    assert.deepEqual(by('around-fetch'), ['route-fetch'], `around the door a tool's route.fetch() reaches it (else it proves nothing): ${JSON.stringify(fetched['around-fetch'])}`);
+    assert.deepEqual(by('refused-fetch'), [], 'through the door it does not');
+    assert.ok(fetched['refused-fetch'].error, `and the page's post fails (${JSON.stringify(fetched['refused-fetch'])})`);
   } finally {
     for (const b of opened) await b.close().catch(() => {});
     await S.close();
@@ -498,13 +608,13 @@ test('in a real Chromium, a guarded browser reaches the stand-in collector by no
 
 const webkitWhy = await (async () => {
   if (pwWhy) return pwWhy;
-  try { const raw = await import(DOOR.resolvePlaywrightPath()); return fs.existsSync(raw.webkit.executablePath()) ? '' : 'Playwright\'s WebKit is not installed here'; } catch (e) { return String(e.message).slice(0, 80); }
+  try { const raw = await import(PW); return fs.existsSync(raw.webkit.executablePath()) ? '' : 'Playwright\'s WebKit is not installed here'; } catch (e) { return String(e.message).slice(0, 80); }
 })();
 
 test('in Playwright\'s WebKit, a guarded context refuses or answers the page\'s post and beacon, and one around the door does not', { skip: webkitWhy || false, timeout: 180_000 }, async () => {
   // (WebKit takes a route, which sees what the page itself sends; a service worker's request, and a beacon left as the
   // context closes, are Chromium's rule's alone: the page's own post leaves from the page, src/orbiflow-coi-sw.js)
-  const raw = await import(DOOR.resolvePlaywrightPath());
+  const raw = await import(PW);
   const S = await standIn(), opened = [];
   const guarded = DOOR.guardBrowserType(raw.webkit, { hosts: [MADE_UP], engine: 'webkit' });
   try {
@@ -522,6 +632,13 @@ test('in Playwright\'s WebKit, a guarded context refuses or answers the page\'s 
       await page.goto(`http://127.0.0.1:${S.port}/`);
       outs[tag] = await page.evaluate((u) => window.paths(u, false), `http://${MADE_UP}:${S.port}/api/ingest?b=${tag}`);
     }
+    // a tool's own route, added after the guard's, that sends the request on (continue(), as the context around the door
+    // does above): in WebKit it runs before the guard's route (the review's G2)
+    const ctxR = await refused.newContext();
+    await ctxR.route((u) => u.hostname === MADE_UP, (route) => route.continue({ url: route.request().url().replace(MADE_UP, '127.0.0.1') }));
+    const pageR = await ctxR.newPage();
+    await pageR.goto(`http://127.0.0.1:${S.port}/`);
+    const outR = await pageR.evaluate((u) => window.post(u), `http://${MADE_UP}:${S.port}/api/ingest?b=refused-continue&via=route-continue`);
     const by = (b) => [...new Set(S.reached.filter((x) => x.b === b).map((x) => x.via))].sort();
     await until(() => by('around').includes('beacon') && by('around').includes('fetch'), 8000);
     await new Promise((r) => setTimeout(r, 1000));
@@ -530,6 +647,8 @@ test('in Playwright\'s WebKit, a guarded context refuses or answers the page\'s 
     assert.ok(outs.refused.fetch.error, JSON.stringify(outs.refused.fetch));
     assert.deepEqual(by('answered').filter((v) => v === 'fetch' || v === 'beacon'), []);
     assert.deepEqual(outs.answered.fetch, { status: 200, body: DOOR.COLLECTOR_ANSWER.body });
+    assert.deepEqual(by('refused-continue'), [], 'a tool\'s route that continues the request does not take it past the guard');
+    assert.ok(outR.error, `and the page's post fails (${JSON.stringify(outR)})`);
   } finally {
     for (const b of opened) await b.close().catch(() => {});
     await S.close();

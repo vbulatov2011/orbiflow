@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { isCollectorHost } from './playwright.mjs';
+import { COLLECTOR_HOSTS, isCollectorHost } from './playwright.mjs';
 
 const SOURCE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'webkit', 'view.swift');
 /** Chrome's own words on his iPad, so that the page takes the paths it takes there (its classes of devices). */
@@ -37,13 +37,27 @@ export function webkitBinary(cache = path.join(os.homedir(), '.cache', 'orbiflow
 }
 
 /**
+ * The first of `hosts` through which the view would let a page reach the collector, or ''. The view lets a page reach
+ * every address that begins with http(s)://<host> (tools/webkit/view.swift), and it splits the list on commas, so a host
+ * is refused, part by part of what the view will read, when it names the collector (a port or a path after the name
+ * changes nothing) and when the collector's name begins with it (`fn-telemetry`).
+ */
+export function collectorInReach(hosts) {
+  for (const h of [].concat(hosts).join(',').split(',').filter((x) => x !== '')) {
+    const x = h.trim().toLowerCase();
+    if (isCollectorHost(x.split(/[/:?#]/)[0]) || COLLECTOR_HOSTS.some((c) => !c.includes('*') && c.startsWith(x))) return h;
+  }
+  return '';
+}
+
+/**
  * A page of its own at a device's size. `hosts`: what it may ask of the network (a local server by default); the rest
- * is blocked, and the page is told that it is driven, so it reports nothing. The collector is never among them (his
+ * is blocked, and the page is told that it is driven, so it reports nothing. The collector is never in its reach (his
  * word of Sun 13 Dec 2026, 16:05: its database is for what people did; tools/lib/playwright.mjs).
  */
 export async function openWebKit({ device = null, width = device ? device.viewport.width : 1376, height = device ? device.viewport.height : 894, dpr = device ? device.dpr : 1, agent = device && device.engine === 'webkit' ? IPAD_AGENT : '', touch = !!(device && device.touch), hosts = ['127.0.0.1'], patience = 120000 } = {}) {
-  const collector = hosts.find((h) => isCollectorHost(h));
-  if (collector) throw new Error(`the WebKit view may not reach ${collector}: it is the collector's (tools/lib/playwright.mjs)`);
+  const collector = collectorInReach(hosts);
+  if (collector) throw new Error(`the WebKit view may not be given ${collector}: a page could reach the collector through it (tools/lib/playwright.mjs)`);
   const child = spawn(webkitBinary(), [String(width), String(height), String(dpr), agent, touch ? '1' : '0', hosts.join(',')], { stdio: ['pipe', 'pipe', 'ignore'] });
   const waiting = new Map(), events = [];
   let n = 0, ready, notReady, gone = false;

@@ -14,15 +14,22 @@
 //   collector: 'answered'   every request to it is answered inside the browser with an empty OK and goes no further,
 //                           for a check that must see the page's own post (tools/telemetry-hosts.mjs);
 // and nothing else: no tool needs a driven browser to write a real episode.
-// Chromium is launched with --host-resolver-rules mapping the collector's names to ~NOTFOUND, first among the rules: that
-// holds for a beacon sent as the page closes, for a worker and for a service worker, where a route can miss. It adds no
-// route ('answered' does: a route answers before any name is looked up), because a route turns on Playwright's
-// interception of every request and turns the cache off. WebKit and Firefox take a route on every context instead. What
-// would get around the rule is refused: a browser launched elsewhere (connect, connectOverCDP), Playwright's _android
-// and _electron, and a proxy, at launch or in a context (it looks the name up itself). A proxy the Mac itself is set to
-// use would too: the mini has none, and the M5's own script sends only names of a private network through one (read
-// Sun 13 Dec 2026, `scutil --proxy`). test/collector-guard.test.js holds this: every file that launches a browser or
-// drives a device comes through here, or is named there with its reason.
+// Chromium is launched with --host-resolver-rules mapping the collector's names to ~NOTFOUND, each also with its final
+// dot (another string to the rules, the same name to the network), first among the rules: that holds for a beacon sent as
+// the page closes, for a worker and for a service worker, where a route can miss. It adds no route ('answered' does: a
+// route answers before any name is looked up), because a route turns on Playwright's interception of every request and
+// turns the cache off. WebKit and Firefox take a route on every context instead. What would get around the rule is
+// refused: a browser launched elsewhere (connect, connectOverCDP), Playwright's _android and _electron, a proxy, at
+// launch or in a context (it looks the name up itself), --host-rules, and an EXCLUDE among a launch's own rules (it
+// undoes the MAP). A tool's own routes on what the door hands out are held (holdRoutes): given a request to the
+// collector, a handler may read it, answer it, refuse it or hand it on to the route before, and its continue() is the
+// launch's way, since in WebKit and Firefox a route added after the guard's runs before it; its fetch() is refused,
+// since Playwright makes it from Node, past every rule of the browser. A browser's browserType() is the guarded type.
+// Not held here: what a tool asks from Node itself (Playwright's request API, as curl would: a reader's or a writer's,
+// not a driven browser's), and a proxy the Mac itself is set to use: the mini has none, and the M5's own script sends
+// only names of a private network through one (read Sun 13 Dec 2026, `scutil --proxy`). test/collector-guard.test.js
+// holds this: every file that launches a browser or drives a device comes through here, or is named there with its
+// reason.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -86,7 +93,12 @@ export const COLLECTOR_ANSWER = Object.freeze({
   body: '{"ok":true,"inserted":0,"ids":[]}',
 });
 
-const globRe = (pattern) => new RegExp(`^${String(pattern).toLowerCase().split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+const GLOBS = new Map();
+const globRe = (pattern) => {
+  const p = String(pattern).toLowerCase();
+  if (!GLOBS.has(p)) GLOBS.set(p, new RegExp(`^${p.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`));
+  return GLOBS.get(p);
+};
 
 /** Whether a host name is one of `hosts` (a * stands for any run of letters, as in Chromium's rules). */
 export function isCollectorHost(hostname, hosts = COLLECTOR_HOSTS) {
@@ -106,13 +118,14 @@ export function collectorMode(mode) {
   throw new Error(`collector: ${JSON.stringify(mode)} is not a way to answer the collector: 'refused' (the default) or 'answered' (tools/lib/playwright.mjs)`);
 }
 
-/** Chromium's rules that give each of `hosts` no address. */
-export const collectorRules = (hosts = COLLECTOR_HOSTS) => hosts.map((h) => `MAP ${h} ~NOTFOUND`).join(', ');
+/** Chromium's rules that give each of `hosts` no address, by its name and by its name with the final dot: Chromium's
+ *  rules match a name as it is written, and the network takes `name.` for `name`. */
+export const collectorRules = (hosts = COLLECTOR_HOSTS) => hosts.flatMap((h) => [`MAP ${h} ~NOTFOUND`, `MAP ${h}. ~NOTFOUND`]).join(', ');
 
+const RULES = /^--host-resolver-rules=([\s\S]*)$/;
 /** A launch's arguments with the collector's rules first in --host-resolver-rules (Chromium takes the last such switch:
- *  the caller's last one is kept, after ours). */
+ *  the caller's last one is kept, after ours; the first MAP that matches a name is the one that holds). */
 export function withCollectorRules(args = [], hosts = COLLECTOR_HOSTS) {
-  const RULES = /^--host-resolver-rules=([\s\S]*)$/;
   let theirs = '';
   const out = [];
   for (const a of args ?? []) {
@@ -129,7 +142,14 @@ function refuseAroundTheRules(opts, where) {
   if (opts && opts.proxy) throw new Error(`${where}: a proxy looks the collector's name up itself, past the guard (tools/lib/playwright.mjs)`);
   const bad = (opts?.args ?? []).find((a) => AROUND_THE_RULES.test(String(a)));
   if (bad) throw new Error(`${where}: ${String(bad).split('=')[0]} would take the collector's name past the guard (tools/lib/playwright.mjs)`);
+  const exclude = (opts?.args ?? []).find((a) => /(?:^|,)\s*EXCLUDE\b/i.test(RULES.exec(String(a))?.[1] ?? ''));
+  if (exclude) throw new Error(`${where}: an EXCLUDE among a launch's own --host-resolver-rules undoes the collector's MAP, past the guard (tools/lib/playwright.mjs)`);
 }
+
+/** What the launch's way does with a request to the collector: refuse it (namenotresolved, as Chromium's rule has it) or answer it. */
+const answerOrRefuse = (route, how) => (how === 'answered'
+  ? route.fulfill({ ...COLLECTOR_ANSWER, headers: { ...COLLECTOR_ANSWER.headers } })
+  : route.abort('namenotresolved'));
 
 const GUARDED_CONTEXTS = new WeakSet();
 /** A context whose requests to the collector are refused (namenotresolved, as Chromium's rule has it) or answered. */
@@ -137,31 +157,88 @@ export async function guardContext(ctx, mode = 'refused', hosts = COLLECTOR_HOST
   if (!ctx || GUARDED_CONTEXTS.has(ctx)) return ctx;
   GUARDED_CONTEXTS.add(ctx);
   const how = collectorMode(mode);
-  await ctx.route((url) => isCollectorUrl(url, hosts), (route) => (how === 'answered'
-    ? route.fulfill({ ...COLLECTOR_ANSWER, headers: { ...COLLECTOR_ANSWER.headers } })
-    : route.abort('namenotresolved')));
+  await ctx.route((url) => isCollectorUrl(url, hosts), (route) => answerOrRefuse(route, how));
   return ctx;
 }
 
-/** Every context of the browser refuses a proxy; and, when `route`, takes the guard's route. */
-function guardBrowser(browser, mode, hosts, route) {
-  if (typeof browser?.newContext === 'function') {
+/** A route a tool's handler is given for a request to the collector: it may read it, answer it, refuse it, or hand it on
+ *  to the route before (which ends at the guard's own route or at Chromium's rule); continue() is the launch's way, and
+ *  fetch() is refused (Playwright would make it from Node, past every rule of the browser). */
+const heldRoute = (route, how) => ({
+  request: () => route.request(),
+  fulfill: (...a) => route.fulfill(...a),
+  abort: (...a) => route.abort(...a),
+  fallback: (...a) => route.fallback(...a),
+  continue: () => answerOrRefuse(route, how),
+  fetch: async () => { throw new Error('route.fetch(): Playwright would ask the collector from Node, past the guard (tools/lib/playwright.mjs)'); },
+});
+
+const HELD_ROUTES = new WeakSet();
+/** A context or a page whose tools' routes are held: each handler is given heldRoute() for a request to the collector,
+ *  and the route itself for any other; unroute() finds a handler as the tool gave it. */
+function holdRoutes(target, how, hosts) {
+  if (!target || typeof target.route !== 'function' || HELD_ROUTES.has(target)) return target;
+  HELD_ROUTES.add(target);
+  const route = target.route.bind(target), unroute = typeof target.unroute === 'function' ? target.unroute.bind(target) : null;
+  const held = new WeakMap();
+  const hold = (handler) => {
+    if (typeof handler !== 'function') return handler;
+    if (!held.has(handler)) held.set(handler, (r, ...more) => handler(isCollectorUrl(r.request().url(), hosts) ? heldRoute(r, how) : r, ...more));
+    return held.get(handler);
+  };
+  target.route = (url, handler, ...more) => route(url, hold(handler), ...more);
+  if (unroute) target.unroute = (url, handler, ...more) => unroute(url, (handler && held.get(handler)) || handler, ...more);
+  return target;
+}
+
+const HELD_CONTEXTS = new WeakSet();
+/** A context whose routes are held, and the routes of every page in it (those there, those it makes, a popup). When the
+ *  guard's own route is on it (`guarded`), unrouteAll() puts it back. */
+function holdContext(ctx, how, hosts, guarded) {
+  if (!ctx || HELD_CONTEXTS.has(ctx)) return ctx;
+  HELD_CONTEXTS.add(ctx);
+  holdRoutes(ctx, how, hosts);
+  if (guarded && typeof ctx.unrouteAll === 'function') {
+    const unrouteAll = ctx.unrouteAll.bind(ctx);
+    ctx.unrouteAll = async (...a) => {
+      await unrouteAll(...a);
+      GUARDED_CONTEXTS.delete(ctx);
+      await guardContext(ctx, how, hosts);
+    };
+  }
+  if (typeof ctx.newPage === 'function') {
+    const newPage = ctx.newPage.bind(ctx);
+    ctx.newPage = async (...a) => holdRoutes(await newPage(...a), how, hosts);
+  }
+  for (const page of typeof ctx.pages === 'function' ? ctx.pages() : []) holdRoutes(page, how, hosts);
+  if (typeof ctx.on === 'function') ctx.on('page', (page) => holdRoutes(page, how, hosts));
+  return ctx;
+}
+
+/** Every context of the browser refuses a proxy and holds its tools' routes; when `route`, it takes the guard's route;
+ *  and the browser's browserType() is `type`, the guarded one, not Playwright's own. */
+function guardBrowser(browser, mode, hosts, route, type) {
+  if (!browser || typeof browser !== 'object') return browser;
+  if (typeof browser.newContext === 'function') {
     const newContext = browser.newContext.bind(browser);
     browser.newContext = async (opts, ...more) => {
       refuseAroundTheRules(opts, 'newContext');
       const ctx = await newContext(opts, ...more);
-      return route ? guardContext(ctx, mode, hosts) : ctx;
+      if (route) await guardContext(ctx, mode, hosts);
+      return holdContext(ctx, mode, hosts, route);
     };
   }
-  if (typeof browser?.newPage === 'function') {
+  if (typeof browser.newPage === 'function') {
     const newPage = browser.newPage.bind(browser);
     browser.newPage = async (opts, ...more) => {
       refuseAroundTheRules(opts, 'newPage');
       const page = await newPage(opts, ...more);
       if (route) await guardContext(page.context(), mode, hosts);
-      return page;
+      holdContext(page.context(), mode, hosts, route);
+      return holdRoutes(page, mode, hosts);
     };
   }
+  if (type && typeof browser.browserType === 'function') browser.browserType = () => type;
   return browser;
 }
 
@@ -179,17 +256,20 @@ export function guardBrowserType(type, { hosts = COLLECTOR_HOSTS, engine = typeo
   const elsewhere = (what) => async () => {
     throw new Error(`${engine}.${what}: a browser launched elsewhere cannot be kept from the collector; launch it through tools/lib/playwright.mjs`);
   };
-  return Object.freeze({
+  const guarded = Object.freeze({
     name: () => engine,
     executablePath: (...a) => type.executablePath(...a),
     async launch(opts) {
       const t = take(opts, `${engine}.launch`);
-      return guardBrowser(await type.launch(t.opts), t.mode, hosts, t.route);
+      return guardBrowser(await type.launch(t.opts), t.mode, hosts, t.route, guarded);
     },
     async launchPersistentContext(dir, opts) {
       const t = take(opts, `${engine}.launchPersistentContext`);
       const ctx = await type.launchPersistentContext(dir, t.opts);
-      return t.route ? guardContext(ctx, t.mode, hosts) : ctx;
+      if (t.route) await guardContext(ctx, t.mode, hosts);
+      const browser = typeof ctx?.browser === 'function' ? ctx.browser() : null;
+      if (browser && typeof browser.browserType === 'function') browser.browserType = () => guarded;
+      return holdContext(ctx, t.mode, hosts, t.route);
     },
     async launchServer(opts) {
       const t = take(opts, `${engine}.launchServer`);
@@ -199,6 +279,7 @@ export function guardBrowserType(type, { hosts = COLLECTOR_HOSTS, engine = typeo
     connect: elsewhere('connect'),
     connectOverCDP: elsewhere('connectOverCDP'),
   });
+  return guarded;
 }
 
 /** Playwright's module with its browser types behind the guard; its other drivers (_android, _electron) refused. */
