@@ -286,7 +286,8 @@ async function main() {
     );
 
     const replayBuildId = await page.evaluate(() => (
-      window.orbiflow?.build?.id
+      window.__ORBIFLOW_BUILD__
+      || window.orbiflow?.build?.id
       || window.orbiflow?.state?.()?.buildId
       || document.querySelector('meta[name="orbiflow-build"]')?.content
       || null
