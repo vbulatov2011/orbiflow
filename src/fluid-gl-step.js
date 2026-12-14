@@ -597,6 +597,10 @@ const sphereStepOut = {
 const sphereKnobItersS = { kd: undefined, rawK: 0, kItersS: undefined, PRESSURE_ITERS: 0, simFaceRes: 0 };
 const sphereAdvectS = { stepOpts: null, kdAdvS: undefined, dyeFaceRes: 0, dyeAdvectKnob: undefined };
 const sphereHeldSplatCapS = { tabletSphereCadence: false };
+const sphereChildStaggerS = {
+  sphereChildDeep: false, runParentSphereStep: false, forceStep: false, playOrPaint: false, sphereMustStep: false, stepCount: 0,
+  gpuHot: false,
+};
 
 function stepSphereFrame(ctx, dt, stepOpts, state) {
   const sg = ctx.ensureSphereGL();
@@ -714,7 +718,14 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
     const sphereSuppressed = !!((lastViewS && lastViewS.suppress)
       || (typeof sphereZoomGL.isSuppressed === 'function' && sphereZoomGL.isSuppressed()));
     const sphereMustStep = typeof sphereZoomGL.needsStep === 'function' && sphereZoomGL.needsStep();
-    const staggerSkipChild = sphereChildDeep && runParentSphereStep && ctx.stepCount > 0 && !forceStep && !(playOrPaint && !ctx.gpuHot) && !sphereMustStep;
+    sphereChildStaggerS.sphereChildDeep = sphereChildDeep;
+    sphereChildStaggerS.runParentSphereStep = runParentSphereStep;
+    sphereChildStaggerS.forceStep = forceStep;
+    sphereChildStaggerS.playOrPaint = playOrPaint;
+    sphereChildStaggerS.sphereMustStep = sphereMustStep;
+    sphereChildStaggerS.stepCount = ctx.stepCount;
+    sphereChildStaggerS.gpuHot = ctx.gpuHot;
+    const staggerSkipChild = plan.sphereChildStagger(null, sphereChildStaggerS);
     if (sphereSuppressed) {
       sphereZoomGL.step({ suppress: true });
     } else if (staggerSkipChild) {

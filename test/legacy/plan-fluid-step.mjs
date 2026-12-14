@@ -54,3 +54,11 @@ export function sphereHeldSplatCap({ tabletSphereCadence }) {
   //>>>
   return capPending;
 }
+
+/** Whether the sphere's zoom window sits out the frame in which the whole grid steps. */
+export function sphereChildStagger({ sphereChildDeep, runParentSphereStep, ctx, forceStep, playOrPaint, sphereMustStep }) {
+  //<<< src/fluid-gl-step.js:693
+    const staggerSkipChild = sphereChildDeep && runParentSphereStep && ctx.stepCount > 0 && !forceStep && !(playOrPaint && !ctx.gpuHot) && !sphereMustStep;
+  //>>>
+  return staggerSkipChild;
+}

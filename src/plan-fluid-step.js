@@ -78,6 +78,16 @@ export function sphereHeldSplatCap(dev, s) {
   return capPending;
 }
 
+/**
+ * Whether the sphere's zoom window sits out the frame in which the whole grid steps: deep inside the window, and while
+ * playing or painting only when the card is hot.
+ */
+export function sphereChildStagger(dev, s) {
+  const { sphereChildDeep, runParentSphereStep, forceStep, playOrPaint, sphereMustStep } = s, ctx = s;
+    const staggerSkipChild = sphereChildDeep && runParentSphereStep && ctx.stepCount > 0 && !forceStep && !(playOrPaint && !ctx.gpuHot) && !sphereMustStep;
+  return staggerSkipChild;
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -130,6 +140,22 @@ export const LEVERS = Object.freeze({
     when: 'frame',
     reads: ['tabletSphereCadence'],
     edges: { tabletSphereCadence: [false, true] },
+    odd: '',
+  },
+  sphereChildStagger: {
+    from: 'src/fluid-gl-step.js:693',
+    dev: 'none',
+    when: 'frame',
+    reads: ['sphereChildDeep', 'runParentSphereStep', 'forceStep', 'playOrPaint', 'sphereMustStep', 'stepCount', 'gpuHot'],
+    edges: {
+      sphereChildDeep: [false, true],
+      runParentSphereStep: [false, true],
+      forceStep: [false, true],
+      playOrPaint: [false, true],
+      sphereMustStep: [false, true],
+      stepCount: [0, 1, 2],
+      gpuHot: [false, true],
+    },
     odd: '',
   },
 });

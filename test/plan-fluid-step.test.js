@@ -38,5 +38,6 @@ proveLevers(test, {
     // ... and the sphere's (`sg.simFaceRes`) likewise.
     sphereKnobIters: (dev, s) => ({ ...freeOf(dev, s), ctx: s, sg: s }),
     sphereAdvect: (dev, s) => ({ ...freeOf(dev, s), ctx: { ...s, readKnob: readKnobOf(s) }, sg: s }),
+    sphereChildStagger: (dev, s) => ({ ...freeOf(dev, s), ctx: s }),
   },
 });
