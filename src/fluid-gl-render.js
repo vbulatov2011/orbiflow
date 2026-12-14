@@ -8,7 +8,7 @@ import { defaultRiemannView, clampLpPanY, unprojectEuclid, projectEuclidInto, eu
 import { flag } from './flags.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc } from './hyp.js';
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
-import { GLSL_HDR, E_SYM_UNIFORMS_GLSL, TAP_PHASE_GLSL } from './fluid-shaders-common.js';
+import { GLSL_HDR, E_SYM_UNIFORMS_GLSL, TAP_PHASE_GLSL, SOFT_LIGHT_GLSL } from './fluid-shaders-common.js';
 import { DISPLAY_VS, SHADE_FLUID_GLSL } from './fluid-shaders-display.js';
 import { SRGB_GLSL, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms } from './gl-utils.js';
 import {
@@ -18,10 +18,12 @@ import {
   computeSphereChildPlan,
   computeViewportPptGrid,
   movingScale,
+  softFlowPlan,
 } from './fluid-quality.js';
 import { so21StepToPSU, genLog, psuMaxTravel, eLog, eMaxTravelPx, buildPlaneLattice } from './vendor/motion/motion-60hz.js';
 import { FLOW_MAX_TAPS } from './chain-gl-shaders.js';
-import { resolveBlurPlan } from './chain-gl-geom.js';
+import { resolveBlurPlan, TAP_PITCH_PX } from './chain-gl-geom.js';
+import { softEnd, exposureWeights } from './exposure.js';
 import {
   applyMat3H,
   toColMajor3,
@@ -50,6 +52,25 @@ const IDENTITY_MAT3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
  */
 export const shutterStepOf = (open) => Math.min(1, open > 1.25 ? 0.5 * open : open);
 const frameShutStep = (frame) => (frame.shutStep > 0 ? frame.shutStep : shutterStepOf(frame.shutOpen));
+
+/**
+ * The soft end of this frame's exposure, in steps, 0 to 1, by the one rule (exposure.js): `stepPx` is the way the
+ * picture goes over the step the frame is exposed over, CSS px, as the branch that draws it measures that way, and is
+ * kept as the next frame's step before. Until Sun 13 Dec 2026 the Jets and the Fluid were exposed evenly over the step
+ * at any speed. His note of that morning, of the Jets of 3333 on his phone: "I can see ghosting, and it's also reported
+ * in the telemetry". Every drag there from 14 px a frame up read as ghosting, 0.52 to 0.54.
+ */
+function softEndOf(ctx, frame, stepPx) {
+  ctx.stepNowPx = stepPx;
+  return frame.shutFrames > 0 ? softEnd(stepPx, frame.shutFrames, frame.stepBeforePx, Math.min(frame.W, frame.H)) : 0;
+}
+
+/** Hand the pass that paints the screen the weights of its `taps` moments (mean 1), or none: alike (soft = 0). */
+function bindTapLight(ctx, u, taps, soft) {
+  const gl = ctx.gl;
+  if (u.uShaped != null) gl.uniform1f(u.uShaped, soft > 0 ? 1.0 : 0.0);
+  if (soft > 0 && u.uTapW != null) gl.uniform1fv(u.uTapW, exposureWeights(taps, soft, taps, ctx.flowLightBuf));
+}
 const _staticUvCand = new Float64Array(22);
 const CUSP_DYE_UNIFORMS = ['uCuspDye0', 'uCuspDye1', 'uCuspDye2', 'uCuspDye3'];
 
@@ -97,7 +118,7 @@ uniform float uLinearLight;
 uniform float uNoJit;
 uniform float uUseMip;
 out vec4 o;
-` + SRGB_GLSL + SHADE_FLUID_GLSL + TAP_PHASE_GLSL + `
+` + SRGB_GLSL + SHADE_FLUID_GLSL + TAP_PHASE_GLSL + SOFT_LIGHT_GLSL + `
 bool beyondRosette(vec2 uv) {
   return uRosette.x > 0.0 && max(abs(uv.x - 0.5), abs(uv.y - 0.5)) >= 0.5;
 }
@@ -251,6 +272,7 @@ void main() {
   vec3 groundS = ground * globeShade;
   vec4 dye = vec4(0.0);
   vec3 light = vec3(0.0);
+  float wSum = 0.0;
   float pxFadeF = 1.5 / max(1.0, localScale);
   if (uEuclidChart == 2) {
     vec3 qPrev = uRiemannTPrev * pScreen;
@@ -260,7 +282,8 @@ void main() {
     float invS = useSlerp ? inversesqrt(max(1e-7, 1.0 - dQ * dQ)) : 1.0;
     for (int j = 0; j < 72; j++) {
       if (j >= taps) break;
-      float tFrac = uOpen * (float(j) + ph) / float(taps);
+      float part = (float(j) + ph) / float(taps), wJ = softLight(part), tFrac = uOpen * part;
+      wSum += wJ;
       vec3 qJ = useSlerp
         ? ((sin((1.0 - tFrac) * om) * qRiem + sin(tFrac * om) * qPrev) * invS)
         : normalize(mix(qRiem, qPrev, tFrac));
@@ -276,13 +299,14 @@ void main() {
       vec2 xmJ = mix(xmOf(uVi0, uVi1, wpJ, 1.0), xmOf(uVi0p, uVi1p, wpJ, 1.0), tFrac);
       if (uFrieze != 0) fadeJ *= smoothstep(pxFadeF, -0.5 * pxFadeF, abs(xmJ.y) - uStripHalf);
       vec4 dJ = evalTapEShut(xmJ, uFrieze, lodJ) * fadeJ;
-      dye += dJ;
-      if (lit) light += srgbToLin(clamp(euclidInkBase(dJ, groundS), vec3(0.0), vec3(1.0)));
+      dye += wJ * dJ;
+      if (lit) light += wJ * srgbToLin(clamp(euclidInkBase(dJ, groundS), vec3(0.0), vec3(1.0)));
     }
   } else if (uEuclidChart == 4) {
     for (int j = 0; j < 72; j++) {
       if (j >= taps) break;
-      float tFrac = uOpen * (float(j) + ph) / float(taps);
+      float part = (float(j) + ph) / float(taps), wJ = softLight(part), tFrac = uOpen * part;
+      wSum += wJ;
       float rJ = exp(clamp(mix(uEuclidParam.y, uLpPanYPrev, tFrac) + dLp.y / uEuclidParam.x, -10.0, 6.0));
       vec2 xmJ;
       if (abs(uLpSpin) > 1e-6) {
@@ -294,23 +318,24 @@ void main() {
         xmJ = mix(xmOf(uVi0, uVi1, wpJ, 0.0), xmOf(uVi0p, uVi1p, wpJ, 0.0), tFrac) + roCenter;
       }
       vec4 dJ = evalTapEShut(xmJ, 0, 0.0);
-      dye += dJ;
-      if (lit) light += srgbToLin(clamp(euclidInkBase(dJ, groundS), vec3(0.0), vec3(1.0)));
+      dye += wJ * dJ;
+      if (lit) light += wJ * srgbToLin(clamp(euclidInkBase(dJ, groundS), vec3(0.0), vec3(1.0)));
     }
   } else {
     vec2 xp = xmOf(uVi0p, uVi1p, wp, 1.0);
     for (int j = 0; j < 72; j++) {
       if (j >= taps) break;
-      float tFrac = uOpen * (float(j) + ph) / float(taps);
+      float part = (float(j) + ph) / float(taps), wJ = softLight(part), tFrac = uOpen * part;
+      wSum += wJ;
       vec2 xmJ = mix(xm, xp, tFrac);
       float edgeF = uFrieze != 0 ? smoothstep(pxFadeF, -0.5 * pxFadeF, abs(xmJ.y) - uStripHalf) : 1.0;
       vec4 dJ = evalTapEShut(xmJ, uFrieze, 0.0) * (infFade * edgeF);
-      dye += dJ;
-      if (lit) light += srgbToLin(clamp(euclidInkBase(dJ, groundS), vec3(0.0), vec3(1.0)));
+      dye += wJ * dJ;
+      if (lit) light += wJ * srgbToLin(clamp(euclidInkBase(dJ, groundS), vec3(0.0), vec3(1.0)));
     }
   }
-  dye = clamp(dye / float(taps), vec4(0.0), vec4(1.0));
-  vec3 base = lit ? linToSrgb(light / float(taps)) : euclidInkBase(dye, groundS);
+  dye = clamp(dye / max(1e-5, wSum), vec4(0.0), vec4(1.0));
+  vec3 base = lit ? linToSrgb(light / max(1e-5, wSum)) : euclidInkBase(dye, groundS);
   o = shadeEuclidInkOver(dye, base, ground, globeShade, specMask, rimSoft, rimCov);
 }`;
 
@@ -865,6 +890,8 @@ export function renderSphericalBranch(ctx, frame) {
     nTaps,
     open: shutOpen,
     exposed: shut ? frameShutStep(frame) : 0,
+    shutter: frame.shutFrames,
+    stepBeforePx: frame.stepBeforePx,
     turn: turnVal,
     filter: sphereParentFilter,
     simTime,
@@ -872,6 +899,7 @@ export function renderSphericalBranch(ctx, frame) {
     tier: sphereParentTier,
   });
   ctx.lastFlowTaps = (ok && shut && typeof sg.lastBlurStats === 'function') ? sg.lastBlurStats() : null;
+  ctx.stepNowPx = ctx.lastFlowTaps && ctx.lastFlowTaps.stepPx > 0 ? ctx.lastFlowTaps.stepPx : 0;
   let sphereComposited = false;
   if (ok && sphereChildOn && sphereZoomGL && sphereZoomGL.isActive() && sphereZoomGL.blendWeight() > 0.002) {
     const curTravelPx = (shut && ctx.lastFlowTaps && Number.isFinite(ctx.lastFlowTaps.tentTravel)) ? ctx.lastFlowTaps.tentTravel : 0;
@@ -964,10 +992,9 @@ const euclidChildEnterOut = { canChildE: false, canStayChildE: false, wantChildE
 const flatFlowBudgetS = { currentDomain: null, flowXE: null, tapCap: 0, tierR: 0, displayFilterKnob: undefined, lowTierE: false };
 const flatFlowBudgetOut = { rosetteTouchSpin: false, kTaps: 0, isTouch: false };
 const flatFlowTapsS = { tentTravelE: 0, fastTouchShut: false, rosetteTouchSpin: false, FLOW_MAX_TAPS, planE: null, currentDomain: null, flowTravelE: 0 };
-const flatFlowTapsOut = { n1: 0, n2: 0, useJitE: false };
+const flatFlowTapsOut = { n1: 0, n2: 0, useJitE: false, few: false };
 const chartShutterTapsS = { tapCap: 0, tierR: 0, displayFilterKnob: undefined, lowTierE: false, warm: false, nTaps: 0, chartTravelPx: 0 };
 const chartShutterTapsOut = { cTaps: 0, cNoJit: false };
-const shutterLinearLightS = { dark: false };
 export function renderEuclideanBranch(ctx, frame, out) {
   const {
     args, W, H, wPx, hPx, cx, cy, Rpx, curDpr, scaleE, chart, zoom, Ge, euclidChartId, subtypeE,
@@ -1078,6 +1105,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
   let flowTravelE = 0;
   let shutOpenE = shutOpen;
   let latticeE = null;
+  let sweepStepsE = Infinity;     // (how many steps of a turn the caps below let a frame's exposure sweep, its soft end too)
   if (euclidChartId === 0 && shut && frame.useFastShutter && before && before.Vi && picToDom && picToDom.Vi) {
     const Vp = before.Vi;
     const detV = Vi[0] * Vi[4] - Vi[1] * Vi[3];
@@ -1100,6 +1128,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
         if (rotSweep > maxRotSweep) {
           shutOpenE *= maxRotSweep / rotSweep;
         }
+        sweepStepsE = maxRotSweep / Math.max(1e-6, Math.abs(2 * (flowXE.k || 0)));
         flowTravelE = eMaxTravelPx(flowXE, shutOpenE, W, H, cx, cy, scaleE);
         if (flowTravelE >= 0.75 && ctx.ensureFlowPlaneFastP() && ctx.ensureShutFbos(wPx, hPx)) {
           if (!currentDomain.rosette && currentDomain.e1) {
@@ -1125,6 +1154,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
         flowXE = { k: -0.5 * dTh, br: 0, bi: 0 };
         const rotSweep = Math.abs(dTh * shutOpenE);
         if (rotSweep > 1.85) shutOpenE *= 1.85 / rotSweep;
+        sweepStepsE = 1.85 / Math.max(1e-6, Math.abs(dTh));
         flowTravelE = Math.abs(dTh) * ringR1 * shutOpenE;
         if (flowTravelE >= 0.75 && ctx.ensureFlowPlaneFastP() && ctx.ensureShutFbos(wPx, hPx)) {
           canFlowBlurE = true;
@@ -1149,6 +1179,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
           if (Math.abs(dAng * shutOpenE) > maxRotSweep) {
             shutOpenE *= maxRotSweep / Math.abs(dAng * shutOpenE);
           }
+          sweepStepsE = maxRotSweep / Math.max(1e-6, Math.abs(dAng));
           flowTravelE = Math.abs(dAng) * Ge.lpScale * shutOpenE;
           if (flowTravelE >= 0.75 && ctx.ensureFlowPlaneFastP() && ctx.ensureShutFbos(wPx, hPx)) {
             latticeE = buildPlaneLattice([2 * Math.PI * Ge.lpScale, 0], null);
@@ -1254,9 +1285,21 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const sTaps = flatFlowTapsS;
       sTaps.tentTravelE = tentTravelE; sTaps.fastTouchShut = frame.fastTouchShut; sTaps.rosetteTouchSpin = rosetteTouchSpin; sTaps.planE = planE;
       sTaps.currentDomain = currentDomain; sTaps.flowTravelE = flowTravelE;
-      const { n1, n2, useJitE } = plan.flatFlowTaps(ctx.dev, sTaps, flatFlowTapsOut);
-      // (tentTravel: the way the picture goes over the exposure itself, T; flowTravelE is over the whole of `open`)
-      ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: useJitE, tentTravel: tentTravelE };
+      const fTaps = plan.flatFlowTaps(ctx.dev, sTaps, flatFlowTapsOut);
+      let n0 = 1, n1 = fTaps.n1, n2 = fTaps.n2;
+      // A fast frame's exposure gets a soft end behind the step (softEndOf), as long as a turn's cap leaves room for it.
+      const soft = Math.max(0, Math.min(softEndOf(ctx, frame, tentTravelE), sweepStepsE / Math.max(1e-6, T) - 1));
+      const reachE = T * (1 + soft);
+      if (soft > 0) ({ n0, n1, n2 } = softFlowPlan({ n1, n2 }, tentTravelE * (1 + soft), fTaps.few));
+      const passesE = n0 > 1 ? 3 : 2, momentsE = n0 * n1 * n2;
+      // (the plan's jitter is of its n1 * n2 moments; where the soft end changed them, the same rule of the moments taken)
+      const useJitE = soft > 0 ? !!(currentDomain.rosette && flowTravelE > momentsE * 0.9) : fTaps.useJitE;
+      // (tentTravel: the way the picture goes over the step it is exposed over, T, its soft end left out; flowTravelE is
+      //  over the whole of `open`. `steps`: the whole exposure in those steps; `effective`: the moments in one of them)
+      ctx.lastFlowTaps = {
+        n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: Math.floor(momentsE / (1 + soft) + 1e-9), passes: passesE, jitter: useJitE,
+        tentTravel: tentTravelE, steps: 1 + soft,
+      };
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
       ctx.syncViewport(wPx, hPx);
@@ -1273,7 +1316,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const latMode = latticeE ? (latticeE.mode || 0) : 0;
       const kx = flowXE.k || 0, br = flowXE.br || 0, bi = flowXE.bi || 0;
       const pureTrans = Math.abs(kx) < 1e-6;
-      const runPlanePass = (srcTexObj, dstFboObj, tau0, tau1, taps, srcLin, dstLin, jitterOn = false) => {
+      const runPlanePass = (srcTexObj, dstFboObj, tau0, tau1, taps, srcLin, dstLin, jitterOn = false, softNow = 0) => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, dstFboObj);
         gl.useProgram(fp.prog);
         gl.bindVertexArray(ctx.emptyVao);
@@ -1320,22 +1363,31 @@ export function renderEuclideanBranch(ctx, frame, out) {
           }
         }
         gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
+        bindTapLight(ctx, fu, taps, softNow);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       };
-      // One step's way, evenly. The second pass lays n2 moments over [0, T] looking back, at the middles of n2 equal
-      // parts; the first fills one such part (span1, centred on its moment) with n1, each placed in its own share
-      // of the part by the pixel's phase where the turn of a rosette asks for it. The n1 * n2 moments then stand
-      // T / (n1 * n2) apart over exactly [0, T]: nothing ahead of this frame's pose, nothing before the last one.
-      // (Both passes over the whole of [0, T] made a tent two steps long, a whole step behind the pose at its
-      // middle, and with its two ends in clusters.)
-      const span1 = T / n2;
-      runPlanePass(shutSharpFbo, shutTmpFbo.fbo, -0.5 * span1, 0.5 * span1, n1, shutTmpSrgb, shutTmpSrgb, useJitE);
-      runPlanePass(shutTmpFbo, mainOutFbo, 0, T, n2, shutTmpSrgb, false, false);
-      if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', 2);
+      // One step's way, evenly, and its soft end. The last pass lays n2 moments over [0, reachE] looking back, at the
+      // middles of n2 equal parts, and weighs them by the exposure's shape; the one before fills one such part (span1,
+      // centred on its moment) with n1, and a first one, where the way is long, each of those gaps with n0: each placed
+      // in its own share of the part by the pixel's phase where the turn of a rosette asks for it. The moments then
+      // stand at equal distances over exactly [0, reachE]: nothing ahead of this frame's pose, and nothing before the
+      // last one but the soft end. (Both passes over the whole of [0, T] made a tent two steps long, a whole step
+      // behind the pose at its middle, and with its two ends in clusters.)
+      const span1 = reachE / n2;
+      let srcE = shutSharpFbo, dstE = shutTmpFbo;
+      if (n0 > 1) {
+        const span0 = span1 / n1;
+        runPlanePass(srcE, dstE.fbo, -0.5 * span0, 0.5 * span0, n0, shutTmpSrgb, shutTmpSrgb, useJitE);
+        srcE = shutTmpFbo;
+        dstE = shutSharpFbo;
+      }
+      runPlanePass(srcE, dstE.fbo, -0.5 * span1, 0.5 * span1, n1, shutTmpSrgb, shutTmpSrgb, useJitE && n0 === 1);
+      runPlanePass(dstE, mainOutFbo, 0, reachE, n2, shutTmpSrgb, false, false, soft);
+      if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', passesE);
     } else {
       // (the one-pass shutter, where the two passes cannot run: the same step and no longer. It was `shutOpen`,
       //  twice the step, the second half beyond where the picture had stood.)
-      let fbOpenE = frameShutStep(frame);
+      let fbOpenE = frameShutStep(frame), fbSweep = Infinity;
       if (shut && currentDomain.rosette && before && before.Vi && picToDom && picToDom.Vi) {
         const dAng = Math.abs(Math.atan2(
           Vi[0] * before.Vi[3] - Vi[3] * before.Vi[0],
@@ -1344,6 +1396,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
         const nRos = (currentDomain.rosette && currentDomain.rosette.n) || 1;
         const maxFbRot = Math.min(0.95, Math.max(0.42, (0.45 * 2 * Math.PI) / nRos));
         if (dAng * fbOpenE > maxFbRot) fbOpenE = maxFbRot / Math.max(1e-4, dAng);
+        fbSweep = maxFbRot / Math.max(1e-6, dAng);
       }
       const { travelPx: chartTravelPx, lpSpin } = (shut && nTaps > 1 && frame.useFastShutter && before && euclidChartId !== 0)
         ? euclidChartTravelPx(Ge, euclidChartId, Vi, before, fbOpenE, W, H)
@@ -1358,9 +1411,13 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const warm = shutChartP && !shutChartP.drawn && !shut && !zooming && !activeMovingTouch;
       const expose = shutChartP && needsExposure;
       if (warm || expose) {
+        // (the soft end of a fast frame, as on the plane; its moments go on along the same map beyond the step before.
+        //  The plan's taps are handed the way over the whole exposure, cReachPx, where they were handed chartTravelPx)
+        const cSoft = warm ? 0 : Math.max(0, Math.min(softEndOf(ctx, frame, chartTravelPx), fbSweep / Math.max(1e-6, fbOpenE) - 1));
+        const cReachPx = chartTravelPx * (1 + cSoft);
         const sChart = chartShutterTapsS;
         sChart.tapCap = frame.tapCap; sChart.tierR = frame.tierR; sChart.displayFilterKnob = ctx.readKnob('fluid.displayFilter'); sChart.lowTierE = lowTierE;
-        sChart.warm = warm; sChart.nTaps = nTaps; sChart.chartTravelPx = chartTravelPx;
+        sChart.warm = warm; sChart.nTaps = nTaps; sChart.chartTravelPx = cReachPx;
         const { cTaps, cNoJit } = plan.chartShutterTaps(ctx.dev, sChart, chartShutterTapsOut);
         const su = shutChartP.u;
         gl.useProgram(shutChartP.prog);
@@ -1380,11 +1437,13 @@ export function renderEuclideanBranch(ctx, frame, out) {
         if (su.uVi1p != null) gl.uniform4f(su.uVi1p, Vp[3], Vp[4], Vp[5], 0);
         if (su.uSkipSymFold != null) gl.uniform1i(su.uSkipSymFold, skipSymFold ? 1 : 0);
         if (su.uTaps != null) gl.uniform1i(su.uTaps, cTaps);
-        if (su.uOpen != null) gl.uniform1f(su.uOpen, fbOpenE);
+        if (su.uOpen != null) gl.uniform1f(su.uOpen, fbOpenE * (1 + cSoft));
+        if (su.uSoft != null) gl.uniform1f(su.uSoft, cSoft);
         if (su.uTurn != null) gl.uniform1f(su.uTurn, turnVal);
         if (su.uLpSpin != null) gl.uniform1f(su.uLpSpin, lpSpin);
-        shutterLinearLightS.dark = dark;
-        if (su.uLinearLight != null) gl.uniform1f(su.uLinearLight, plan.shutterLinearLight(ctx.dev, shutterLinearLightS));
+        // (as light on either ground: the averaged dye came out up to a fifth too dark, and on the light one 5 % of white
+        //  away. Since Sun 13 Dec 2026 the plan's shutterLinearLight, by device and theme, is not asked here)
+        if (su.uLinearLight != null) gl.uniform1f(su.uLinearLight, 1.0);
         if (su.uNoJit != null) gl.uniform1f(su.uNoJit, cNoJit ? 1.0 : 0.0);
         if (su.uUseMip != null) gl.uniform1f(su.uUseMip, didMipE ? 1.0 : 0.0);
         const zoomGL = ctx.zoomGL;
@@ -1401,7 +1460,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
           finally { gl.disable(gl.SCISSOR_TEST); }
         } else {
           gl.drawArrays(gl.TRIANGLES, 0, 3);
-          ctx.lastFlowTaps = { n1: cTaps, n2: 0, total: cTaps, effective: cTaps, passes: 1, jitter: !cNoJit, tentTravel: chartTravelPx };
+          ctx.lastFlowTaps = { n1: cTaps, n2: 0, total: cTaps, effective: Math.floor(cTaps / (1 + cSoft) + 1e-9), passes: 1, jitter: !cNoJit, tentTravel: chartTravelPx, steps: 1 + cSoft };
         }
         shutChartP.drawn = true;
       }
@@ -1746,13 +1805,20 @@ export function renderHyperbolicShutterComposite(
 
     // 2. Follow the exact Lie-group flow (PSU(1,1) Disc/Klein, PSL(2,R) UHP): the even average of the
     //    sharp frame along the step, from where the picture stood a frame ago to where it stands now (tentT, in
-    //    steps: 1 is the whole way back to `before`).
+    //    steps: 1 is the whole way back to `before`), and behind it, where the frame is fast, the soft end.
     const tentT = stepOpen;
     const tentTravel = flowTravelPx * (tentT / Math.max(1e-6, travelTime));
     const sPasses = flowPassesS;
     sPasses.fastTouchShut = frame.fastTouchShut; sPasses.tabletUhpFlow = tabletUhpFlow; sPasses.lowBlur = lowBlur; sPasses.tentTravel = tentTravel; sPasses.shortPasses = shortPasses;
-    const { n0, n1, n2, passes } = plan.flowPasses(ctx.dev, sPasses, flowPassesOut);
-    ctx.lastFlowTaps = { n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: n0 * n1 * n2, passes, jitter: false, tentTravel };
+    const fPasses = plan.flowPasses(ctx.dev, sPasses, flowPassesOut);
+    let n0 = fPasses.n0, n1 = fPasses.n1, n2 = fPasses.n2;
+    const soft = softEndOf(ctx, frame, tentTravel), reachT = tentT * (1 + soft);
+    if (soft > 0) ({ n0, n1, n2 } = softFlowPlan({ n1, n2 }, tentTravel * (1 + soft), shortPasses));
+    const passes = n0 > 1 ? 3 : 2;
+    ctx.lastFlowTaps = {
+      n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: Math.floor(n0 * n1 * n2 / (1 + soft) + 1e-9), passes, jitter: false,
+      tentTravel, steps: 1 + soft,
+    };
     const fp = ctx.flowFluidHP, fu = fp.u, isUhpF = G.chartId === 1, flowTapsBuf = ctx.flowTapsBuf;
     gl.useProgram(fp.prog);
     gl.uniform1i(fu.uChart, G.chartId);
@@ -1763,7 +1829,7 @@ export function renderHyperbolicShutterComposite(
     gl.uniform1f(fu.uDpr, curDpr);
     gl.uniform1f(fu.uSrcFlipY, 0.0);
 
-    const runFlowPass = (outFbo, w, h, srcFbo, srcLin, dstLin, rim, tapsCount, tau0, tau1) => {
+    const runFlowPass = (outFbo, w, h, srcFbo, srcLin, dstLin, rim, tapsCount, tau0, tau1, softNow = 0) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
       if (outFbo === mainOutFbo) ctx.syncViewport(w, h);
       gl.uniform2f(fu.uDstInv, 1 / w, 1 / h);
@@ -1774,13 +1840,15 @@ export function renderHyperbolicShutterComposite(
       gl.uniform1i(fu.uTaps, tapsCount);
       fillFlowTapMatsH(flowTapsBuf, flowX, tau0, tau1, tapsCount, isUhpF, G.cosA, G.sinA);
       gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
+      bindTapLight(ctx, fu, tapsCount, softNow);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     const srgbF = shutTmpSrgb ? 1.0 : 0.0;
-    // Only the last pass spans the step. Each earlier pass fills one interval of the next,
-    // centred on its midpoint. The n0 * n1 * n2 moments then cover [0, tentT] evenly, none
-    // ahead of this pose or beyond the previous one. Reuse the same two offscreen textures.
-    const span1 = tentT / n2;
+    // Only the last pass spans the exposure. Each earlier pass fills one interval of the next,
+    // centred on its midpoint. The n0 * n1 * n2 moments then cover [0, reachT] evenly, none
+    // ahead of this pose, and none beyond the previous one but the soft end's, whose shape the
+    // last pass's weights are. Reuse the same two offscreen textures.
+    const span1 = reachT / n2;
     let src = shutSharpFbo, dst = shutTmpFbo;
     if (n0 > 1) {
       const span0 = span1 / n1;
@@ -1789,7 +1857,7 @@ export function renderHyperbolicShutterComposite(
       dst = shutSharpFbo;
     }
     runFlowPass(dst.fbo, shutW, shutH, src, srgbF, srgbF, 0.0, n1, -0.5 * span1, 0.5 * span1);
-    runFlowPass(mainOutFbo, wPx, hPx, dst, srgbF, 0.0, 1.0, n2, 0, tentT);
+    runFlowPass(mainOutFbo, wPx, hPx, dst, srgbF, 0.0, 1.0, n2, 0, reachT, soft);
     if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', passes);
   } else {
     ctx.lastFlowTaps = shut ? { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true } : null;

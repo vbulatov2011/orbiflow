@@ -646,7 +646,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
         curlScale: smoothCurlScale(st.blendAlpha), vt,
         velLock: Math.min(0.85, (3.4 + 14.0 * lockFrac) * dt),
         dyeLock: Math.min(0.78, (anchorRate + 12.0 * lockFrac) * dt),
-        anchorRate, simTime, dyeAdvect, multiscale, useOneScaleVel: true,
+        anchorRate, seepRate: st.seepRate, seepCap: st.seepCap, simTime, dyeAdvect, multiscale, useOneScaleVel: true,
         onOneScaleVel: () => runShiftInit(vel, parentVelTex, SIM_RES, 0, 0, true, true, parentDyeRes, simTime, null, true),
         bindExtent: () => {},
         bindAdvectVelExtent: (u) => { gl.uniform1f(u.uInvSpan, invSpan); },

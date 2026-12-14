@@ -1229,8 +1229,17 @@ test('the moving sphere: a moment\'s light is what the screen would show of it, 
   for (const [name, src] of [['TENT_PASS2_FS', TENT_PASS2_FS], ['DISPLAY_FS', SPHERE_FLUID_SHADERS.DISPLAY_FS]]) {
     const clean = stripComments(src);
     assert.ok(clean.includes('return srgbToLin(clamp(sphereInkBase(clamp(dye, vec4(0.0), vec4(1.0)), groundShaded), vec3(0.0), vec3(1.0)));'), `${name}: sphereInkLight cuts the dye and the colour to 0..1`);
-    assert.ok(!/light \+= srgbToLin\(/.test(clean), `${name}: no moment is decoded uncut`);
-    assert.ok(/light \+= sphereInkLight\(d, ground/.test(clean), `${name}: each moment's light is added through sphereInkLight`);
+    assert.ok(!/(light|acc) \+= [^;]*srgbToLin\(/.test(clean), `${name}: no moment is decoded uncut`);
+  }
+  assert.match(stripComments(SPHERE_FLUID_SHADERS.DISPLAY_FS), /light \+= (\w+ \* )?sphereInkLight\(d, ground/, 'DISPLAY_FS: each moment\'s light is added through sphereInkLight');
+  // The two passes: a moment is turned into light where it is read from the sphere, by one function, and the sheet
+  // between them holds light already: none is coloured twice, and none goes into the sum as ink beside light.
+  for (const [name, src, reads] of [['TENT_PASS1_FS', TENT_PASS1_FS, 1], ['TENT_PASS2_FS', TENT_PASS2_FS, 2]]) {
+    const clean = stripComments(src), read = (re) => [...clean.matchAll(re)].length;
+    assert.match(clean, /return vec4\(sphereInkLight\(d, \(uDark > 0\.5 \? vec3\([^)]*\) : vec3\([^)]*\)\)\), clamp\(d\.a, 0\.0, 1\.0\)\);/, `${name}: the light of a moment over the plain ground, and how much of it is ink`);
+    assert.equal(read(/textureLod\(uDyeCube,/g), reads, `${name}: the sphere is read in ${reads} places`);
+    assert.equal(read(/momentOf\(textureLod\(uDyeCube,/g), reads, `${name}: and each of them gives light`);
+    assert.equal(read(/momentOf\(textureLod\(uTmp,/g), 0, `${name}: the sheet's light is not coloured again`);
   }
 });
 

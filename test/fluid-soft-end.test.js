@@ -1,0 +1,447 @@
+// The soft end of the fluid's shutters: the Jets and the Fluid, in every chart (src/exposure.js has the rule).
+// His note of Sun 13 Dec 2026, 08:16, from the Pixel 10, the Jets of 3333 on the disc: "I just loaded it on my phone and
+// I can see ghosting, and it's also reported in the telemetry". His phone had counted 0.54 in fourteen episodes, steps
+// of 14 to 170 CSS px a frame. The frames were an even step, as the rule was for them; the soft end, which the pane's
+// prints have had since Sat 12 Dec, was never given to the fluid.
+//
+// What is tested is the light: each pass's moments and the last pass's weights, as the card is handed them, together
+// make the shape the rule asks for, over the path the picture took, in every chart and on every class of device.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createFluidGL } from '../src/fluid-gl.js';
+import { createSphereFluidGL, softSphereTentPlan, SPHERE_FLUID_MAX_TAPS } from '../src/fluid-sphere-gl.js';
+import { shutterMoments } from '../src/plan-fluid-sphere.js';
+import { deviceView } from '../src/device-profile.js';
+import { invO21Mul, fillFlowTapMatsH } from '../src/fluid-gl-programs.js';
+import { FLOW_MAX_TAPS } from '../src/chain-gl-shaders.js';
+import { TAP_PITCH_PX } from '../src/chain-gl-geom.js';
+import { SOFT_LIGHT_GLSL } from '../src/fluid-shaders-common.js';
+import { softFlowPlan } from '../src/fluid-quality.js';
+import { exposureShare, exposureWeights, softEnd, softSizes } from '../src/exposure.js';
+import { EDGE_FROM, EDGE_LIGHT, GHOST_FROM, exposureGhost, seenWeight } from '../src/ghost-model.js';
+import { buildFluidDomain, starterSplats } from '../src/fluid-domain.js';
+import { makeModel, parseSignature } from '../src/model.js';
+import { defaultRiemannView, euclidChartGeom } from '../src/euclid-chart.js';
+import { genLog, so21StepToPSU } from '../src/vendor/motion/motion-60hz.js';
+import { resetFlags } from '../src/flags.js';
+
+// ---------------------------------------------------------------------------------------------------------------
+// The shape
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The exposure's height `x` steps back: an even step averaged once more over `e` of a step behind it. */
+const height = (x, e) => (x < 0 || x > 1 + e ? 0 : !(e > 0) ? 1 : Math.min(1, x / e, (1 + e - x) / e));
+
+test('the light of the exposure up to a place is the area under its shape', () => {
+  for (const e of [0, 0.1, 0.25, 0.5, 0.8, 1]) {
+    let area = 0;
+    const n = 4000, dx = (1 + e) / n;
+    for (let i = 0; i < n; i++) {
+      area += dx * height((i + 0.5) * dx, e);
+      assert.ok(Math.abs(exposureShare((i + 1) * dx, e) - area) < 2e-4, `soft end ${e}, ${((i + 1) * dx).toFixed(3)} steps back: ${exposureShare((i + 1) * dx, e)} against ${area}`);
+    }
+    assert.equal(exposureShare(0, e), 0);
+    assert.equal(exposureShare(-1, e), 0);
+    assert.equal(exposureShare(1 + e, e), 1);
+    assert.equal(exposureShare(9, e), 1);
+  }
+});
+
+test('the moments of the last pass weigh the exposure\'s own share of their parts, and an even count keeps its zeros', () => {
+  for (const e of [0, 0.05, 0.3, 0.5, 0.77, 1]) for (const n of [2, 4, 5, 6, 7, 8, 12, 14, 21, 44]) {
+    const w = exposureWeights(n, e), part = (1 + e) / n;
+    let sum = 0;
+    for (let j = 0; j < n; j++) {
+      assert.ok(w[j] > 0, `${n} parts, soft end ${e}: every moment carries light`);
+      assert.ok(Math.abs(w[j] - w[n - 1 - j]) < 3e-7, 'the same from either end');
+      sum += w[j];
+      assert.ok(Math.abs(sum - exposureShare((j + 1) * part, e)) < 1e-6);
+    }
+    assert.ok(Math.abs(sum - 1) < 1e-6);
+    if (e === 0) for (const x of w) assert.ok(Math.abs(x - 1 / n) < 1e-6, 'an even step: all alike');
+    // a whole soft end in an even number of parts: what a place of the picture gets from the two frames that share it is the
+    // same in every part, so that a thing that jumps a step a frame leaves nothing standing
+    if (e === 1 && n % 2 === 0) for (let j = 0; j < n / 2; j++) assert.ok(Math.abs(w[j] + w[j + n / 2] - 2 / n) < 1e-6, `${n} parts: ${w[j]} + ${w[j + n / 2]}`);
+  }
+  // the caller's own array, and another sum (the shaders divide by the count)
+  const own = new Float32Array(44), got = exposureWeights(6, 1, 6, own);
+  assert.equal(got, own);
+  [1, 3, 5, 5, 3, 1].forEach((k, j) => assert.ok(Math.abs(own[j] - 6 * k / 18) < 1e-6));
+});
+
+test('the one-pass charts\' shader has the same shape', () => {
+  // (the GLSL itself, read as JavaScript: it is arithmetic and nothing more)
+  const js = SOFT_LIGHT_GLSL.replace(/uniform float uSoft;/, '').replace(/float softLight\(float part\)/, 'function softLight(part)').replace(/\bfloat /g, 'let ');
+  const softLight = new Function('uSoft', 'min', 'max', 'clamp', `${js}\nreturn softLight;`);
+  for (const e of [0, 0.2, 0.5, 1]) {
+    const f = softLight(e, Math.min, Math.max, (v, a, b) => Math.max(a, Math.min(b, v)));
+    for (let i = 0; i <= 200; i++) {
+      const part = i / 200;
+      assert.ok(Math.abs(f(part) - height(part * (1 + e), e)) < 1e-9, `soft end ${e}, ${part} of the exposure: ${f(part)}`);
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The plan
+// ---------------------------------------------------------------------------------------------------------------
+
+test('the plan: an even last pass of six or more, moments no further apart than a line\'s copies show, and few reads on a phone', () => {
+  // (what a pixel of the screen costs: the last pass is drawn at the whole size, the ones before it at two thirds on a
+  //  phone that moves fast)
+  const reads = ({ n0, n1, n2 }) => n2 + (n1 + (n0 > 1 ? n0 : 0)) * 0.67 * 0.67;
+  for (const few of [false, true]) for (const [n1, n2] of [[2, 3], [3, 4], [5, 6], [6, 7], [8, 9], [13, 14], [20, 21]]) {
+    for (let reach = 1; reach <= 700; reach += 3) {
+      const p = softFlowPlan({ n1, n2 }, reach, few), label = `${reach} px in ${JSON.stringify(p)}${few ? ', few' : ''} from ${n1} x ${n2}`;
+      assert.ok(p.n2 >= 6 && p.n2 % 2 === 0, `${label}: an even count`);
+      assert.ok(p.n0 >= 1 && p.n1 >= 2 && p.n0 <= 20 && p.n1 <= FLOW_MAX_TAPS && p.n2 <= FLOW_MAX_TAPS, label);
+      assert.ok(reach / (p.n0 * p.n1 * p.n2) <= TAP_PITCH_PX + 1e-9, `${label}: ${(reach / (p.n0 * p.n1 * p.n2)).toFixed(2)} px apart`);
+      if (!few) assert.ok(p.n1 >= n1 && p.n2 >= n2, `${label}: no fewer than the even step had`);
+    }
+  }
+  // his phone: the even step's plan (two or three moments, then four) at the same speeds, beside the new one's
+  for (const step of [14, 30, 50, 70, 100, 170]) {
+    const n1 = Math.min(3, Math.max(2, Math.round(1.5 + Math.sqrt(step)))), was = { n0: Math.max(1, Math.min(10, Math.ceil(step / (n1 * (n1 + 1))))), n1, n2: n1 + 1 };
+    const now = softFlowPlan({ n1, n2: n1 + 1 }, 2 * step, true);
+    assert.ok(reads(now) <= reads(was) + 3.2, `${step} px a frame: ${reads(now).toFixed(1)} reads a pixel against ${reads(was).toFixed(1)}`);
+  }
+});
+
+test('by the page\'s own model of the eye, his phone\'s fast Jets go under the count in six moments', () => {
+  // (the disc of his note: a picture 421 CSS px across, 38 px a degree, the Jets' edges)
+  const { full } = softSizes(421);
+  // (the sum below is the model's own: an even step, filled, reads as it does there)
+  for (const step of [14, 50, 170]) {
+    const n = 240, mine = ghostOf(Array.from({ length: n }, (_, j) => [(j + 0.5) / n, 1 / n]), 1 / n, step), its = 0.8 * exposureGhost({ stepPx: step, ppd: 38 }).rest;
+    assert.ok(Math.abs(mine - its) < 0.01 * its, `${step} px: ${mine} jnd here, ${its} in the model`);
+  }
+  for (const step of [14, 20, 37, 50, 70, 100, 170]) {
+    assert.ok(step > full && softEnd(step, 2, step, 421) === 1, `${step} px a frame: a whole soft end on that picture`);
+    const even = ghostOf([1 / 8, 3 / 8, 5 / 8, 7 / 8].map((t) => [t, 1 / 4]), 1 / 4, step), w = exposureWeights(6, 1);
+    const soft = ghostOf(Array.from(w, (x, j) => [(j + 0.5) / 3, x]), 1 / 3, step);
+    assert.ok(soft < 4, `${step} px: ${soft.toFixed(1)} jnd in six moments`);
+    if (step >= 30) assert.ok(even > 2 * soft + 4, `${step} px: an even step leaves ${even.toFixed(1)}`);
+  }
+});
+
+/** The ghosts an eye at rest sees (jnd), of moments [steps back, weight], each filled evenly over `fill` of a step, for a step of `stepPx`. */
+function ghostOf(moments, fill, stepPx, ppd = 38, hz = 60) {
+  const gain = (phi) => {
+    let re = 0, im = 0;
+    for (const [t, w] of moments) { re += w * Math.cos(2 * Math.PI * phi * t); im += w * Math.sin(2 * Math.PI * phi * t); }
+    const x = Math.PI * phi * fill;
+    return Math.hypot(re, im) * (Math.abs(x) < 1e-9 ? 1 : Math.abs(Math.sin(x) / x));
+  };
+  const edges = (u) => Math.exp(-((Math.PI * u) ** 2)) / (EDGE_FROM * EDGE_FROM + u * u) ** 1.5, d = 1 / 16, top = Math.min(0.5, 60 / ppd) * stepPx;
+  let sum = 0;
+  for (let phi = GHOST_FROM + 0.5 * d; phi < top; phi += d) sum += edges(phi / stepPx) * gain(phi) ** 2 * seenWeight(phi / stepPx * ppd, phi - Math.round(phi), hz);
+  return 0.8 * Math.sqrt(EDGE_LIGHT * sum * d / stepPx);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// What the card is handed, in every chart
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A WebGL2 that keeps, for every draw, the program and the values its uniforms held. */
+function recordingGL() {
+  let id = 1, prog = null, clip = false;
+  const real = {
+    VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82, ACTIVE_UNIFORMS: 0x8b86,
+    FRAMEBUFFER_COMPLETE: 0x8cd5, INVALID_INDEX: 0xffffffff, TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515, COLOR_ATTACHMENT0: 0x8ce0, TEXTURE0: 0x84c0,
+    MAX_DRAW_BUFFERS: 0x8824, MAX_COLOR_ATTACHMENTS: 0x8cdf, SCISSOR_TEST: 0x0c11, NO_ERROR: 0,
+  };
+  const draws = [], enums = new Map();
+  const base = {
+    createProgram: () => ({ id: id++, names: [], src: '', values: {} }),
+    createShader: (type) => ({ id: id++, type }),
+    shaderSource: (s, src) => { s.src = src; s.names = [...src.matchAll(/uniform\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+(\w+)(?:\[\w+\])?\s*;/g)].map((m) => m[1]); },
+    attachShader: (p, s) => { p.names.push(...(s.names || [])); p.src += s.src || ''; },
+    linkProgram: (p) => { p.names = [...new Set(p.names)]; },
+    getShaderParameter: () => true, getShaderInfoLog: () => '', getProgramInfoLog: () => '',
+    getProgramParameter: (p, k) => (k === real.ACTIVE_UNIFORMS ? p.names.length : true),
+    getActiveUniform: (p, i) => ({ name: p.names[i], size: 1, type: 0 }),
+    getUniformLocation: (p, name) => (p.names.includes(name.replace(/\[0\]$/, '')) ? { p, name: name.replace(/\[0\]$/, '') } : null),
+    getUniformBlockIndex: () => 0, getExtension: () => ({}), getError: () => 0, checkFramebufferStatus: () => real.FRAMEBUFFER_COMPLETE,
+    getParameter: (k) => (k === real.MAX_DRAW_BUFFERS || k === real.MAX_COLOR_ATTACHMENTS ? 0 : 8192), isContextLost: () => false,
+    useProgram: (p) => { prog = p; },
+    enable: (k) => { if (k === real.SCISSOR_TEST) clip = true; }, disable: (k) => { if (k === real.SCISSOR_TEST) clip = false; },
+    drawArrays: () => { if (prog) draws.push({ src: prog.src, clip, u: { ...prog.values } }); },
+  };
+  for (const name of ['createTexture', 'createFramebuffer', 'createBuffer', 'createVertexArray', 'createQuery', 'createSampler', 'fenceSync']) base[name] = () => ({ id: id++ });
+  const gl = new Proxy(base, {
+    get(t, key) {
+      if (key in t) return t[key];
+      if (key in real) return real[key];
+      const name = String(key);
+      if (/^uniform/.test(name)) return (loc, ...v) => { if (loc && loc.p) loc.p.values[loc.name] = name.startsWith('uniformMatrix') ? Array.from(v[1]) : /v$/.test(name) ? Array.from(v[0]) : v.length === 1 ? v[0] : v; };
+      if (/^[A-Z][A-Z0-9_]*$/.test(name)) { if (!enums.has(name)) enums.set(name, 0x10000 + enums.size); return enums.get(name); }
+      return () => undefined;
+    },
+    set(t, key, v) { t[key] = v; return true; },
+  });
+  return { gl, draws };
+}
+
+/**
+ * The flat engine on that card, on the screen of a phone, a tablet or a desktop. The time is the test's own, and `wait`
+ * moves it: the engine takes a tenth of a second without a frame for rest, and a busy machine's pause between two frames
+ * here read as one (Sun 13 Dec 2026, at a load of 134).
+ */
+function flatEngine(device) {
+  const { gl, draws } = recordingGL();
+  let clock = 1000;
+  Object.defineProperty(performance, 'now', { value: () => clock, configurable: true, writable: true });
+  const size = { phone: [443, 771], tablet: [1024, 1366], desktop: [1440, 900] }[device], touch = device !== 'desktop';
+  const was = { document: globalThis.document, window: globalThis.window, screen: globalThis.screen };
+  const canvas = { width: 0, height: 0, style: {}, className: '', setAttribute() {}, getAttribute: () => null, addEventListener() {}, getContext: (k) => (k === 'webgl2' ? gl : null) };
+  canvas.parentElement = { insertBefore() {} };
+  globalThis.document = { createElement: () => canvas };
+  globalThis.screen = { width: size[0], height: size[1] };
+  globalThis.window = { devicePixelRatio: 2, innerWidth: size[0], innerHeight: size[1], matchMedia: () => ({ matches: touch }) };
+  const f = createFluidGL({ parentElement: canvas.parentElement, setAttribute() {}, addEventListener() {} }, { gpuClass: { phone: 'mobile_mid', tablet: 'tablet_high', desktop: 'desktop_high' }[device] });
+  f.setVisible(true);
+  return { f, draws, size, wait(ms) { clock += ms; }, restore() { delete performance.now; for (const [k, v] of Object.entries(was)) if (v === undefined) delete globalThis[k]; else globalThis[k] = v; } };
+}
+
+const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const mul = (A, B) => { const o = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o.push(A[3 * r] * B[c] + A[3 * r + 1] * B[3 + c] + A[3 * r + 2] * B[6 + c]); return o; };
+const boost = (rho, th) => { const c = Math.cos(th), s = Math.sin(th), h = Math.cosh(rho), z = Math.sinh(rho); return [1 + (h - 1) * c * c, (h - 1) * c * s, z * c, (h - 1) * c * s, 1 + (h - 1) * s * s, z * s, z * c, z * s, h]; };
+const spin = (a) => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];
+const yaw = (a) => [Math.cos(a), 0, Math.sin(a), 0, 1, 0, -Math.sin(a), 0, Math.cos(a)];
+const shown = (x) => JSON.stringify(x);
+
+/**
+ * The light of passes laid one in another: `passes` from the first to the last, each a list of moments [steps back,
+ * weight], put together and held against the exposure's shape over a step `part` long with a soft end of `soft` of it.
+ */
+function assertExposure(passes, part, soft, label) {
+  let all = [[0, 1]];
+  for (const pass of passes) all = all.flatMap(([t, w]) => pass.map(([s, v]) => [t + s, w * v]));
+  all.sort((a, b) => a[0] - b[0]);
+  const len = part * (1 + soft), n = all.length;
+  for (let i = 0; i < n; i++) assert.ok(Math.abs(all[i][0] - len * (i + 0.5) / n) < 2e-4 * len, `${label}: moment ${i} of ${n} stands ${all[i][0].toFixed(5)} steps back, not ${(len * (i + 0.5) / n).toFixed(5)}`);
+  let sum = 0, at = 0;
+  const last = passes.at(-1).length, each = n / last;
+  for (let j = 0; j < last; j++) {
+    for (let k = 0; k < each; k++) sum += all[at++][1];
+    assert.ok(Math.abs(sum - exposureShare((j + 1) * (1 + soft) / last, soft)) < 1e-5, `${label}: the light up to part ${j + 1} of ${last} is ${sum.toFixed(5)}, the rule's ${exposureShare((j + 1) * (1 + soft) / last, soft).toFixed(5)}`);
+  }
+  assert.ok(Math.abs(sum - 1) < 1e-5, `${label}: all the light, and no more (${sum})`);
+  return n;
+}
+
+/** A pass's weights as the shader uses them (uShaped, uTapW, divided by the count). */
+const weightsOf = (u, n) => Array.from({ length: n }, (_, j) => (u.uShaped > 0.5 ? u.uTapW[j] : 1) / n);
+
+test('the hyperbolic charts: the passes\' moments and the last one\'s weights make the step and its soft end, on every device', () => {
+  for (const device of ['phone', 'tablet', 'desktop']) for (const chart of ['disc', 'klein', 'uhp']) {
+    const { f, draws, size: [W, H], wait, restore } = flatEngine(device);
+    try {
+      resetFlags();
+      f.setDomain(buildFluidDomain(makeModel(parseSignature('3333'))), { preserve: false, burst: false });
+      const draw = (S, o = {}) => {
+        draws.length = 0;
+        assert.equal(f.render({ W, H, dpr: 2, chart, picToDom: { kind: 'H', M: I3, flip: false }, before: { kind: 'H', M: S, flip: false }, open: 2, exposed: 1, taps: 8, shutter: 2, movingTouch: device !== 'desktop', motionAlpha: device === 'desktop' ? 0 : 0.7, ...o }), true);
+        return f.stats().flowTaps;
+      };
+      const rest = () => assert.equal(f.render({ W, H, dpr: 2, chart, picToDom: { kind: 'H', M: I3, flip: false }, before: null, open: 0, taps: 0 }), true);
+      const held = (S, ft, soft, label) => {
+        const flow = draws.filter((d) => d.src.includes('uTapsMat') && d.u.uTapsMat), counts = ft.n0 > 1 ? [ft.n0, ft.n1, ft.n2] : [ft.n1, ft.n2];
+        assert.deepEqual(flow.map((d) => d.u.uTaps), counts, `${label}: a pass for each count`);
+        for (const d of flow.slice(0, -1)) assert.ok(!(d.u.uShaped > 0.5), `${label}: the passes before the last are even`);
+        // each pass's matrices are the picture's own path, at the moments the rule gives that pass
+        const X = genLog(so21StepToPSU(invO21Mul(I3, S)), 1), reach = 1 + soft, want = new Float64Array(4 * FLOW_MAX_TAPS);
+        const spans = [[0, reach]];
+        for (let k = counts.length - 1; k > 0; k--) { const p = (spans[0][1] - spans[0][0]) / counts[k]; spans.unshift([-0.5 * p, 0.5 * p]); }
+        flow.forEach((d, p) => {
+          fillFlowTapMatsH(want, X, ...spans[p], counts[p], chart === 'uhp', 1, 0);
+          for (let i = 0; i < 4 * counts[p]; i++) assert.ok(Math.abs(d.u.uTapsMat[i] - want[i]) < 1e-4 * (1 + Math.abs(want[i])), `${label}, pass ${p + 1} (${spans[p]}): number ${i} is ${d.u.uTapsMat[i]}, not ${want[i]}`);
+        });
+        const moments = counts.map((n, p) => weightsOf(flow[p].u, n).map((w, j) => [spans[p][0] + (j + 0.5) * (spans[p][1] - spans[p][0]) / n, w]));
+        const all = assertExposure(moments, 1, soft, label);
+        assert.equal(ft.effective, Math.floor(all / (1 + soft) + 1e-9), `${label}: the meter is told the moments of one step`);
+        assert.ok(Math.abs(ft.steps - 1 - soft) < 1e-9, `${label}: and how many steps long the exposure is (${ft.steps})`);
+        // (the greatest step in the picture, 2500 px a frame at the edge of a tablet's half-plane in the fast drag, is more
+        //  than the passes reach at that distance: there they are full)
+        if (soft > 0) assert.ok((ft.tentTravel * reach / all <= TAP_PITCH_PX + 1e-6 || (ft.n0 === 20 && ft.n1 === 20)) && ft.n2 % 2 === 0, `${label}: ${(ft.tentTravel * reach / all).toFixed(2)} px apart, ${shown(ft)}`);
+      };
+      // (in the half-plane the step is the greatest in the picture too, and its edges go many times as far as its middle)
+      const slowly = chart === 'uhp' ? 0.002 : 0.012;
+      for (const [way, S] of [['a drag', boost(0.4, 0.3)], ['a drag the other way', boost(-0.4, 1.2)], ['a slow drag', boost(slowly, 0)], ['a fast drag', boost(1.1, 2)], ['a turn', spin(0.3)], ['a slow turn', spin(slowly)]]) {
+        const label = `${device}, ${chart}, ${way}`;
+        rest();
+        draw(S);                                                     // (the first frame after rest)
+        const first = f.stats().flowTaps;
+        held(S, first, 0, `${label}, after rest`);
+        const ft = draw(S), soft = softEnd(ft.tentTravel, 2, first.tentTravel, Math.min(W, H));
+        held(S, ft, soft, label);
+        if (/fast|^a drag|^a turn/.test(way)) assert.equal(soft, 1, `${label}: ${ft.tentTravel.toFixed(0)} px a frame has the whole soft end`);
+        if (/slow/.test(way)) assert.equal(soft, 0, `${label}: ${ft.tentTravel.toFixed(1)} px a frame has none`);
+        // a picture that stood for longer than a few frames was at rest, though nothing drew it sharp
+        wait(90); held(S, draw(S), soft, `${label}, five frames late`);
+        wait(120); held(S, draw(S), 0, `${label}, after a pause`);
+        // a shutter set to a frame, and a caller that names none: the even step
+        for (const shutter of [1, 0, undefined]) { draw(S); held(S, draw(S, { shutter }), 0, `${label}, a shutter of ${shutter}`); }
+        // and no further back than the picture really came
+        draw(chart === 'uhp' ? boost(0.12, 0) : boost(0.1, 0));
+        const slow = f.stats().flowTaps.tentTravel, up = draw(S), cut = softEnd(up.tentTravel, 2, slow, Math.min(W, H));
+        held(S, up, cut, `${label}, from a step of ${slow.toFixed(0)} px`);
+        assert.ok(cut <= slow / up.tentTravel + 1e-9);
+      }
+    } finally { resetFlags(); restore(); }
+  }
+});
+
+test('the flat plane, the strip and its ring: the same, and a rosette\'s soft end has only the room its turn\'s cap leaves', () => {
+  const E = (a, x, y) => [Math.cos(a), -Math.sin(a), x, Math.sin(a), Math.cos(a), y];
+  for (const device of ['phone', 'tablet', 'desktop']) {
+    const { f, draws, size: [W, H], restore } = flatEngine(device);
+    try {
+      resetFlags();
+      for (const [sig, chart, way, before, most] of [
+        ['2222', 'plane', 'a drag', E(0, 0.5, 0.2)], ['2222', 'plane', 'a fast drag', E(0, -1.6, 0.4)], ['2222', 'plane', 'a slow drag', E(0, 0.03, 0)],
+        ['*632', 'plane', 'a turn with a drag', E(0.2, 0.3, -0.2)], ['22∞', 'strip', 'a drag', E(0, 0.6, 0)], ['∞∞', 'ring', 'a drag', E(0, 0.5, 0)],
+        ['6•', 'plane', 'a turn', E(0.16, 0, 0), 0.4712], ['6•', 'plane', 'a fast turn', E(0.4, 0, 0), 0.4712], ['6•', 'logpolar', 'a turn', E(0.16, 0, 0), 0.4712],
+      ]) {
+        f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
+        const subtype = /•/.test(sig) ? 'rosette' : /∞/.test(sig) ? 'frieze' : 'wallpaper', Ge = euclidChartGeom(chart, W, H, { subtype, zoom: 1 });
+        const draw = (o = {}) => {
+          draws.length = 0;
+          assert.equal(f.render({ W, H, dpr: 2, chart, subtype, zoom: 1, scaleE: chart === 'plane' || chart === 'strip' ? 100 : Ge.scaleE, picToDom: { kind: 'E', Vi: E(0, 0, 0) }, before: { kind: 'E', Vi: before, lpPanY: 0 }, open: 2, exposed: 1, taps: 8, shutter: 2, movingTouch: device !== 'desktop', motionAlpha: device === 'desktop' ? 0 : 0.7, ...o }), true);
+          return f.stats().flowTaps;
+        };
+        const label = `${device}, ${sig} ${chart}, ${way}`;
+        const first = draw(), ft = draw();
+        // (a log-polar strip wider than the screen is exposed in one pass: the next test)
+        if (chart === 'logpolar' && device !== 'desktop') { assert.equal(ft.passes, 1, label); continue; }
+        assert.ok(ft && ft.passes >= 2, `${label}: ${shown(ft)}`);
+        const ang = Math.atan2(before[3], before[0]);
+        const flow = draws.filter((d) => d.src.includes('uTapsMat') && d.u.uTapsMat), counts = ft.n0 > 1 ? [ft.n0, ft.n1, ft.n2] : [ft.n1, ft.n2];
+        assert.deepEqual(flow.map((d) => d.u.uTaps), counts, `${label}: a pass for each count`);
+        // where each moment stands, in steps back: by its turn where the picture turns, by its slide where it only slides
+        const turns = flow[0].u.uPureTrans !== 1, whole = turns ? 1 : flow.at(-1).u.uTapsMat, slideOf = (m, i) => Math.hypot(m[4 * i + 2], m[4 * i + 3]);
+        const back = (d, i) => (turns ? Math.atan2(d.u.uTapsMat[4 * i + 1], d.u.uTapsMat[4 * i]) : slideOf(d.u.uTapsMat, i) * Math.sign(d.u.uTapsMat[4 * i + 2] * whole[2] + d.u.uTapsMat[4 * i + 3] * whole[3] || 1));
+        const way1 = Math.sign(back(flow.at(-1), 0)) || 1, span = counts.at(-1) * way1 * (back(flow.at(-1), 1) - back(flow.at(-1), 0));
+        // (the whole of the last pass, in its own unit, is the exposure: its length in steps is what the engine says. A fast
+        //  turn's step is cut to its cap, and never longer than the turn)
+        const unit = span / ft.steps;
+        if (turns && chart === 'plane') assert.ok(unit <= Math.abs(ang) * (1 + 1e-6), `${label}: a step of ${unit} of a turn of ${ang}`);
+        assert.ok(unit > 0, `${label}: the last pass looks back along the step (${span})`);
+        // (a rosette's fast turn: the pass that fills takes its moments at the beginnings of their parts, and each pixel moves
+        //  them on by its own phase, half a part at the mean)
+        const phase = (d) => (d.u.uJit && d.u.uJit[0] === 1 ? 0.5 * (back(d, 1) - back(d, 0)) : 0);
+        const moments = counts.map((n, p) => weightsOf(flow[p].u, n).map((w, j) => [way1 * (back(flow[p], j) + phase(flow[p])) / unit, w]));
+        const soft = ft.steps - 1, all = assertExposure(moments, 1, soft, label);
+        assert.equal(ft.effective, Math.floor(all / ft.steps + 1e-9), `${label}: the moments of one step`);
+        const want = softEnd(ft.tentTravel, 2, first.tentTravel, Math.min(W, H));
+        if (most) {
+          const swept = unit * ft.steps / (chart === 'logpolar' ? Ge.lpScale : 1);
+          assert.ok(swept <= most + 1e-4, `${label}: it sweeps ${swept.toFixed(3)} of a turn's angle, the cap is ${most}`);
+          assert.ok(soft <= want + 1e-9, label);
+        } else assert.ok(Math.abs(soft - want) < 1e-9, `${label}: a soft end of ${soft}, the rule's ${want}`);
+        if (way === 'a slow drag') assert.equal(soft, 0, `${label}: ${ft.tentTravel} px`);
+        if (way === 'a fast drag') assert.equal(soft, 1, `${label}: ${ft.tentTravel} px`);
+        if (soft > 0) assert.ok(ft.tentTravel * ft.steps / all <= TAP_PITCH_PX + 1e-6 && ft.n2 % 2 === 0, `${label}: ${shown(ft)}`);
+        for (const shutter of [1, undefined]) { draw(); assert.ok(Math.abs(draw({ shutter }).steps - 1) < 1e-12 && !(draws.at(-1).u.uShaped > 0.5), `${label}, a shutter of ${shutter}: the even step`); }
+      }
+    } finally { resetFlags(); restore(); }
+  }
+});
+
+test('the one-pass charts (Riemann\'s sphere, the projective disc, a rosette\'s log-polar strip): the shader is given the longer way and the soft end', () => {
+  const E = (a, x) => [Math.cos(a), -Math.sin(a), x, Math.sin(a), Math.cos(a), 0], still = E(0, 0);
+  for (const device of ['phone', 'tablet', 'desktop']) {
+    const { f, draws, size: [W, H], restore } = flatEngine(device);
+    try {
+      resetFlags();
+      for (const [sig, subtype, chart] of [['2222', 'wallpaper', 'riemann'], ['2222', 'wallpaper', 'proj'], ['6•', 'rosette', 'logpolar']]) for (const [way, a] of [['a drag', 0.25], ['a slow drag', 0.02]]) {
+        f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
+        const V0 = defaultRiemannView('wallpaper'), now = chart === 'riemann' ? mul(V0, yaw(a)) : null, Ge = euclidChartGeom(chart, W, H, { subtype, zoom: 1, ...(now ? { riemannView: now } : null) });
+        const Vi = chart === 'riemann' ? still : chart === 'logpolar' ? E(0.7 * a, 0) : E(0, 2 * a);
+        const draw = (o = {}) => {
+          draws.length = 0;
+          assert.equal(f.render({ W, H, dpr: 2, chart, subtype, zoom: 1, scaleE: Ge.scaleE || 100, riemannView: now, picToDom: { kind: 'E', Vi }, before: { kind: 'E', Vi: still, riemannView: V0, lpPanY: 0 }, open: 2, exposed: 1, taps: 8, shutter: 2, ...o }), true);
+          return f.stats().flowTaps;
+        };
+        if (chart === 'logpolar' && device === 'desktop') continue;        // (several passes, where the strip's whole turn is on the screen)
+        const label = `${device}, ${sig} ${chart}, ${way}`, first = draw(), ft = draw(), want = softEnd(ft.tentTravel, 2, first.tentTravel, Math.min(W, H));
+        assert.ok(draws.some((d) => d.src.includes('softLight(') && !d.clip), `${label}: ${shown(ft)}, ${draws.length} draws`);
+        const { u } = draws.filter((d) => d.src.includes('softLight(') && !d.clip).at(-1);
+        assert.equal(ft.passes, 1, label);
+        // (a rosette's turn is cut to its cap, 0.47 of a radian for six, so that its soft end has the room that is left)
+        const soft = sig === '6•' ? Math.min(want, Math.max(0, 0.4712389 / (0.7 * a) - 1)) : want;
+        assert.ok(Math.abs(ft.steps - 1 - soft) < 1e-6 && Math.abs(u.uSoft - soft) < 1e-6 && Math.abs(u.uOpen - 1 - soft) < 1e-6, `${label}: ${shown(ft)}, uOpen ${u.uOpen}, uSoft ${u.uSoft}, the rule's ${soft}`);
+        assert.equal(ft.effective, Math.floor(u.uTaps / (1 + ft.steps - 1) + 1e-9), label);
+        if (way === 'a drag') assert.ok(soft > 0, `${label}: ${ft.tentTravel.toFixed(0)} px`);
+        draw();
+        assert.equal(draw({ shutter: undefined }).steps, 1, `${label}: a caller that names no shutter`);
+        assert.ok(draws.filter((d) => d.src.includes('softLight(') && !d.clip).every((d) => !(d.u.uSoft > 0)), label);
+      }
+    } finally { resetFlags(); restore(); }
+  }
+});
+
+// (The moments of the sphere's two passes as the engine takes them: the plan's even ones, by device and level
+// (src/plan-fluid-sphere.js, shutterMoments: `low` is a phone, or a level under the full one), carried over the soft end
+// by softSphereTentPlan. Until the refactor of Sun 13 Dec 2026 both were one function of the engine,
+// chooseSphereFluidTentPlan(travel, low, soft).)
+const chooseSphereFluidTentPlan = (travel, low, soft = 0) => {
+  const even = shutterMoments(deviceView({ isPhone: low, isTouch: low }), { canTentChart: true, travelPx: travel, tier: 0 });
+  return even ? softSphereTentPlan(even, travel, soft) : null;
+};
+
+test('the sphere: the plan carries the soft end as far as its moments go, evenly counted', () => {
+  for (const low of [false, true]) for (const travel of [0.5, 3, 7, 13, 25, 40, 60, 90, 132, 180, 260, 400]) for (const asked of [0, 0.2, 0.5, 1]) {
+    const p = chooseSphereFluidTentPlan(travel, low, asked), label = `${travel} px, ${asked} asked${low ? ', a phone' : ''}: ${shown(p)}`;
+    assert.ok(p.n1 <= SPHERE_FLUID_MAX_TAPS && p.n2 <= SPHERE_FLUID_MAX_TAPS, label);
+    assert.ok(p.soft >= 0 && p.soft <= asked + 1e-12, label);
+    assert.equal(p.effective, Math.max(1, Math.floor(p.n1 * p.n2 / (1 + p.soft) + 1e-9)), label);
+    if (!(asked > 0)) { assert.deepEqual(p, chooseSphereFluidTentPlan(travel, low), label); assert.equal(p.n2, p.n1 + 1); continue; }
+    assert.equal(p.n2 % 2, 0, label);
+    if (p.soft > 0) assert.ok(travel * (1 + p.soft) / (p.n1 * p.n2) <= TAP_PITCH_PX + 1e-9, label);
+    if (travel <= 132) assert.equal(p.soft, asked, `${label}: the whole of it up to 132 px a frame`);
+  }
+  assert.equal(chooseSphereFluidTentPlan(0.2, false, 1), null);
+});
+
+test('the sphere\'s charts: the two passes\' turns and weights make the step and its soft end', () => {
+  const rows = (v) => [v[0], v[3], v[6], v[1], v[4], v[7], v[2], v[5], v[8]], turnOf = (M) => Math.atan2(M[2], M[0]);
+  for (const phone of [false, true]) for (const dark of [true, false]) for (const chart of ['globe', 'stereo', 'peirce', 'projdisc', 'lambert']) for (const ang of [0.02, 0.12, 0.3]) {
+    const { gl, draws } = recordingGL(), s = createSphereFluidGL(gl, { isPhone: phone, isTouch: phone, gpuClass: phone ? 'mobile_mid' : 'desktop_high' });
+    const d = buildFluidDomain(makeModel(parseSignature('*532'))), W = phone ? 421 : 900, H = phone ? 421 : 800, R = 0.47 * Math.min(W, H);
+    s.setDomain(d, { preserve: false });
+    s.step({ dt: 1 / 60, splats: starterSplats(d), tier: 0 });
+    for (let i = 0; i < 4; i++) s.warmStep(50);
+    const V = yaw(ang + 0.2), Vt = rows(V);
+    const draw = (stepBeforePx, shutter = 2) => {
+      draws.length = 0;
+      assert.equal(s.render({ W, H, wPx: 2 * W, hPx: 2 * H, cx: W / 2, cy: H / 2, Rpx: R, chart, picToDom: { view: V, peircePan: [0, 0] }, before: { view: yaw(0.2), peircePan: [0, 0] }, nTaps: 8, open: 2, exposed: 1, shutter, stepBeforePx, tier: 0, dark }), true);
+      return s.lastBlurStats();
+    };
+    const label = `${phone ? 'a phone' : 'a desktop'}, ${dark ? 'dark' : 'light'}, ${chart}, a turn of ${ang}`;
+    for (const [stepBefore, shutter] of [[1e6, 2], [0, 2], [1e6, 1], [1e6, 0]]) {
+      const st = draw(stepBefore, shutter), here = `${label}, the step before ${stepBefore}, a shutter of ${shutter}`;
+      const soft = st.steps - 1, want = shutter > 0 ? softEnd(st.stepPx, shutter, stepBefore, Math.min(W, H)) : 0;
+      if (want === 0) assert.equal(soft, 0, here); else assert.ok(soft > 0 && soft <= want + 1e-12, `${here}: ${soft} of ${want}`);
+      if (st.passes !== 2) { assert.equal(soft, 0, `${here}: the short turn's one pass is even`); continue; }
+      const one = draws.find((x) => x.u.uStartCan && x.src.includes('uStepCan')), two = draws.find((x) => x.u.uStepRot && x.src.includes('uTmp'));
+      const start1 = turnOf(mul(V, rows(one.u.uStartCan))) / ang, step1 = turnOf(mul(mul(V, rows(one.u.uStepCan)), Vt)) / ang;
+      const start2 = turnOf(rows(two.u.uStartRot)) / ang, step2 = turnOf(rows(two.u.uStepRot)) / ang;
+      const n1 = one.u.uTaps, n2 = two.u.uTaps;
+      assert.deepEqual([n1, n2], [st.n1, st.n2], here);
+      assert.deepEqual([one.u.uDark, two.u.uDark, one.u.uLinearLight, two.u.uLinearLight], [dark ? 1 : 0, dark ? 1 : 0, 1, 1], `${here}: both passes add up light, on the dark ground and on the light one`);
+      const all = assertExposure([Array.from({ length: n1 }, (_, k) => [start1 + k * step1, 1 / n1]), weightsOf(two.u, n2).map((w, j) => [start2 + j * step2, w])], 1, soft, here);
+      assert.equal(st.effective, Math.floor(all / (1 + soft) + 1e-9), `${here}: the moments of one step`);
+    }
+    s.destroy();
+  }
+});
+
+test('the moving globe\'s sheet reaches as far as its longer exposure, and the engine hands the sphere the rule\'s two numbers', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sphere = readFileSync(new URL('../src/fluid-sphere-gl.js', import.meta.url), 'utf8'), flat = readFileSync(new URL('../src/fluid-gl-render.js', import.meta.url), 'utf8'), loop = readFileSync(new URL('../src/fluid-loop.js', import.meta.url), 'utf8');
+  assert.ok(sphere.includes('globeSheetRadius(th * reachT)'), 'the sheet covers the soft end too');
+  assert.match(flat, /shutter: frame\.shutFrames,\s*stepBeforePx: frame\.stepBeforePx,/, 'the setting and the step of the frame before');
+  // the page hands the setting on every frame it exposes: its own step's, and a held one's as it fades
+  assert.equal(loop.split('shutter: shutterCfg').length - 1, 2);
+});

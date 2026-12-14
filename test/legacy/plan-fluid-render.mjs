@@ -196,7 +196,10 @@ export function flatFlowTaps({ tentTravelE, frame, rosetteTouchSpin, FLOW_MAX_TA
             : (touchCap ? Math.max(2, Math.min(touchMax2, planE.taps2)) : planE.taps2)));
       const useJitE = !!(currentDomain.rosette && flowTravelE > n1 * n2 * 0.9);
   //>>>
-  return { n1, n2, useJitE };
+  // (not of BASE: the soft end's word of Sun 13 Dec 2026, 7084da9 of claude/phone-notes, as the engine wrote it then
+  //  beside these lines: `softFlowPlan(…, isPhone || touchCap || rosetteTouchSpin)`)
+  const few = isPhone || touchCap || rosetteTouchSpin;
+  return { n1, n2, useJitE, few };
 }
 
 /** The projected charts' one-pass shutter: its taps and jitter (renderEuclideanBranch). */

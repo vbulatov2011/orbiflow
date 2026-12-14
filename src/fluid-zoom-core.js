@@ -542,6 +542,8 @@ export function createZoomState({ simRes, dyeRes, minDwellS, detailTau = 0.45, a
     curViscosity: 0.5,
     curBaseVelFade: 0.985,
     curBaseCurl: 28.0,
+    seepRate: 0,      // (how fast bare ground soaks up thin ink, a sixtieth of a second, and up to how much: buildDyeAnchorBlock)
+    seepCap: 0,
     multiscale: true,
     domainKey: null,
     pendingTransition: null,
@@ -559,11 +561,14 @@ export function createZoomState({ simRes, dyeRes, minDwellS, detailTau = 0.45, a
           st.curViscosity = 0.5;
           st.curBaseVelFade = 0.985;
           st.curBaseCurl = 28.0;
+          st.seepRate = st.seepCap = 0;
           return;
         }
         if (Number.isFinite(t.viscosity)) st.curViscosity = Math.max(0, Math.min(1, t.viscosity));
         if (Number.isFinite(t.velFade)) st.curBaseVelFade = Math.max(0.9, Math.min(1, t.velFade));
         if (Number.isFinite(t.curl)) st.curBaseCurl = Math.max(0, Math.min(60, t.curl));
+        if (Number.isFinite(t.seep)) st.seepRate = Math.max(0, Math.min(1, t.seep));
+        if (Number.isFinite(t.seepCap)) st.seepCap = Math.max(0, Math.min(1, t.seepCap));
         if (typeof t.multiscale === 'boolean') st.multiscale = t.multiscale;
       },
       isMultiscale: () => st.multiscale,
@@ -743,7 +748,13 @@ export function buildDyeAnchorBlock({
     cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(uAnchorRate * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
     float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     float wEdge = 1.0 - smoothstep(0.0, ${edgeWidth}, edgeDist);
-    cur = mix(cur, parentCol, wEdge * ${edgeMix});${postMask ? '\n' + postMask : ''}`;
+    cur = mix(cur, parentCol, wEdge * ${edgeMix});
+    // Bare ground soaks up thin ink, up to a cap: the dim floor of the Jets' look (jets.js, seepCap). Only the base picture
+    // soaks by itself, and a window had its floor by the pull above, which at one scale is no stronger than the fading: its
+    // ground stood at half the base's, and leapt when a drag took the window off. Here it soaks from the base's ink.
+    float bare = uSeepCap - cur.a;
+    if (uSeepRate > 0.0 && bare > 0.0 && parentCol.a > 1e-4)
+      cur = clamp(cur + min(bare, uSeepRate * parentCol.a) * vec4(parentCol.rgb / parentCol.a, 1.0), vec4(0.0), vec4(1.0));${postMask ? '\n' + postMask : ''}`;
 }
 
 export function buildZoomCurlFS({ commonGlsl = '', lamFn = null } = {}) {
@@ -836,12 +847,14 @@ ${CLAMP_VEL_GLSL}
 }`;
 }
 
+const SEEP_UNIFORMS = 'uniform float uSeepRate;\nuniform float uSeepCap;\n';
+
 export function buildZoomAdvectDyeFS({
   commonGlsl = '', extraGlsl = '', lamFn = null, parentSampler = 'sampler2D uParentDye',
   extraUniforms = '', anchorUniforms = '', anchorCond = 'uAnchorParent != 0', anchorBody = '',
 } = {}) {
   const metric = !!lamFn;
-  return `${GLSL_HDR}uniform sampler2D uVelocity;\nuniform sampler2D uDye;\nuniform ${parentSampler};\nuniform vec2 uTexelSize;\nuniform float uDt;\nuniform ${metric ? 'float uHalfR' : 'float uInvSpan'};\nuniform float uDissip;\nuniform int uAnchorParent;\n${extraUniforms}${anchorUniforms}out vec4 o;\n${commonGlsl}${extraGlsl}void main() {
+  return `${GLSL_HDR}uniform sampler2D uVelocity;\nuniform sampler2D uDye;\nuniform ${parentSampler};\nuniform vec2 uTexelSize;\nuniform float uDt;\nuniform ${metric ? 'float uHalfR' : 'float uInvSpan'};\nuniform float uDissip;\nuniform int uAnchorParent;\n${SEEP_UNIFORMS}${extraUniforms}${anchorUniforms}out vec4 o;\n${commonGlsl}${extraGlsl}void main() {
   vec2 uv = gl_FragCoord.xy * uTexelSize, uvLo = 0.5 * uTexelSize, uvHi = vec2(1.0) - 0.5 * uTexelSize;
 ${metric ? `  float inv2R = 0.5 / max(1e-4, uHalfR);\n  float l0 = ${lamFn}(uv, uHalfR);` : ''}
   vec2 v0 = texture(uVelocity, uv).xy;
@@ -859,7 +872,7 @@ export function buildZoomMacCormackDyeFS({
   const metric = !!lamFn;
   const szExpr = sizeUniform.startsWith('ivec2') ? 'uSize' : 'ivec2(uRes)';
   const anchored = anchorCond ? `  if (${anchorCond}) {\n${anchorBody}\n  }` : anchorBody;
-  return `${GLSL_HDR}uniform sampler2D uVelocity;\nuniform sampler2D uDye;\nuniform sampler2D uDyeHat;\nuniform ${parentSampler};\nuniform vec2 uTexelSize;\nuniform ${sizeUniform};\nuniform float uDt;\nuniform ${metric ? 'float uHalfR' : 'float uInvSpan'};\nuniform float uDissip;\n${extraUniforms}${anchorUniforms}out vec4 o;\n${commonGlsl}${extraGlsl}void main() {
+  return `${GLSL_HDR}uniform sampler2D uVelocity;\nuniform sampler2D uDye;\nuniform sampler2D uDyeHat;\nuniform ${parentSampler};\nuniform vec2 uTexelSize;\nuniform ${sizeUniform};\nuniform float uDt;\nuniform ${metric ? 'float uHalfR' : 'float uInvSpan'};\nuniform float uDissip;\n${SEEP_UNIFORMS}${extraUniforms}${anchorUniforms}out vec4 o;\n${commonGlsl}${extraGlsl}void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = (vec2(ij) + 0.5) * uTexelSize, uvLo = 0.5 * uTexelSize, uvHi = vec2(1.0) - 0.5 * uTexelSize;
 ${metric ? `  float inv2R = 0.5 / max(1e-4, uHalfR);\n  float l0 = ${lamFn}(uv, uHalfR);` : ''}
@@ -947,7 +960,7 @@ export function runZoomPdeStep({
   gl, rt, progs, simRes, dyeRes, iters, dt, velDissip, dyeDissip, curlScale, vt,
   velLock, dyeLock, anchorRate, simTime, dyeAdvect, multiscale, useOneScaleVel, onOneScaleVel,
   bindExtent, bindAdvectVelExtent, bindVorticityExtra, bindPressureSize, onBeforeDyeAnchor,
-  bindDyeAdvectExtra, bindDyeMacCormackExtra, dyeOnly = false,
+  bindDyeAdvectExtra, bindDyeMacCormackExtra, dyeOnly = false, seepRate = 0, seepCap = 0,
 }) {
   const { vel, dye, pressure, curlFbo, divFbo, dyeTmpFbo } = rt.getFbos();
   const invSim = 1 / simRes;
@@ -1020,6 +1033,8 @@ export function runZoomPdeStep({
 
   const effDyeAdvect = dyeOnly ? 'semilag' : dyeAdvect;
   const dyeDt = dyeOnly ? 0.0 : dt;
+  const soak = seepRate > 0 && seepCap > 0 ? 1 - Math.pow(1 - seepRate, dt * 60) : 0;
+  const bindSoak = (u) => { setUniform1fIf(gl, u.uSeepRate, soak); setUniform1fIf(gl, u.uSeepCap, soak > 0 ? seepCap : 0); };
   const runAdvectDye = (dyeDtArg, dissipArg, anchorInt, lockArg, rateArg, extraFn, targetFbo, swapDye) => {
     gl.useProgram(advectDyeP.prog);
     gl.uniform1i(advectDyeP.u.uVelocity, vel.read.attach(0));
@@ -1031,6 +1046,7 @@ export function runZoomPdeStep({
     gl.uniform1i(advectDyeP.u.uAnchorParent, anchorInt);
     setUniform1fIf(gl, advectDyeP.u.uDyeLock, lockArg);
     if (rateArg !== null) setUniform1fIf(gl, advectDyeP.u.uAnchorRate, rateArg);
+    bindSoak(advectDyeP.u);
     extraFn(advectDyeP.u, !!anchorInt);
     rt.blit(targetFbo, dyeRes);
     if (swapDye) dye.swap();
@@ -1051,6 +1067,7 @@ export function runZoomPdeStep({
     gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
     setUniform1fIf(gl, macCormackDyeP.u.uDyeLock, dyeLock);
     setUniform1fIf(gl, macCormackDyeP.u.uAnchorRate, anchorRate);
+    bindSoak(macCormackDyeP.u);
     bindDyeMacCormackExtra(macCormackDyeP.u);
     rt.blit(dye.write.fbo, dyeRes);
     dye.swap();
