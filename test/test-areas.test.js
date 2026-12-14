@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import {
   graphOf, unitsFor, whyReached, reachOf, isUnitFile, tokensOf, treeOf, withGone, readMap, srcLinesOf, kindOf,
   outlineOfCheck, idsOfOutline, sectionReachOf, sectionsReaching, sectionWhy, factsOf, selectFor, SECTIONS_START, SECTIONS_END,
+  sectionUnitsOf, idsOfSections, homesOf, areasOfSection, sectionFileArea, mapOf,
 } from '../tools/lib/test-graph.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -232,6 +233,208 @@ test("the sections' reach on a small tree: what each one's code in node imports,
   const reachGone = sectionReachOf(text, graphOf(dir, { tree: withGone(treeOf(dir), away) }), outline);
   for (const f of away) assert.deepEqual([...sectionsReaching(reachGone, f)].flatMap((i) => ids.get(i)).sort(), who(f), `${f}, taken away`);
   assert.equal(sectionWhy(reachGone, statementOf('sec:g'), 'src/w.js'), 'imports src/w.js');
+});
+
+// The split (the tests' spec, lane split): the sections leave tools/check.mjs for files of their own, one area a
+// commit, so the selector reads both layouts. A small tree half split: two sections still in tools/check.mjs (one
+// spreads a helper of the head, `...helper()`, which the reader took for a member until Sun 13 Dec 2026), three in
+// files of tools/check/<area>/ (one imports a helper of tools/check/helpers/ made from src/z.js; one reads a file and
+// imports a tool by paths made from the harness's `here`, tools/; one imports by bare names given an ending), loaded
+// in place by tools/check.mjs as the split leaves them.
+const SPLIT = {
+  'package.json': '{"name":"orbiflow-fixture","type":"module"}\n',
+  'src/x.js': "import { y } from './y.js';\nexport const x = y;\n",
+  'src/y.js': 'export const y = 1;\n',
+  'src/z.js': 'export const z = 2;\n',
+  'src/w.js': 'export const w = 3;\n',
+  'data/d.json': '{}\n',
+  'tools/lib/lib.mjs': 'export const idOf = (n) => `sec:${n[0]}`;\n',
+  'tools/list.mjs': 'export const precoded = [];\n',
+  'tools/check/harness.mjs': [
+    "import path from 'node:path';",
+    "import { fileURLToPath } from 'node:url';",
+    "import { idOf } from '../lib/lib.mjs';",
+    "export const here = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');",
+    'export const SECTIONS = [];',
+    'export const section = (name, fn) => SECTIONS.push({ id: idOf(name), name, fn });',
+  ].join('\n') + '\n',
+  'tools/check/helpers/zed.mjs': "import path from 'node:path';\nimport { here } from '../harness.mjs';\nexport const Z = await import(path.join(here, '..', 'src', 'z.js'));\n",
+  'tools/check/one/a.mjs': "import { section } from '../harness.mjs';\nimport { Z } from '../helpers/zed.mjs';\n\n// ---- a: a file that uses a helper\nsection('a: a file that uses a helper', async () => Z.z);\n",
+  'tools/check/two/b.mjs': "import fs from 'node:fs';\nimport path from 'node:path';\nimport { here, section } from '../harness.mjs';\n\nsection('b: reads a file and imports a tool', async () => { const { precoded } = await import(path.join(here, 'list.mjs')); return [precoded, fs.readFileSync(path.join(here, '..', 'data', 'd.json'), 'utf8')]; });\n",
+  'tools/check/two/c.mjs': "import path from 'node:path';\nimport { here, section } from '../harness.mjs';\n\nsection('c: imports by bare names', async () => { const imp = (f) => import(path.join(here, '..', 'src', f)); return Promise.all(['w'].map((f) => imp(f + '.js'))); });\n",
+  'tools/check.mjs': [
+    "import path from 'node:path';",
+    "import { here, section, SECTIONS } from './check/harness.mjs';",
+    "const X = await import(path.join(here, '..', 'src', 'x.js'));",
+    'const helper = () => ({ v: X.x });',
+    SECTIONS_START,
+    "section('d: inline, spreads a helper of the head', async () => ({ ...helper() }));",
+    "await import('./check/one/a.mjs');",
+    "section('e: inline, of the first area too', async () => 1);",
+    "await import('./check/two/b.mjs');",
+    "await import('./check/two/c.mjs');",
+    SECTIONS_END,
+    "if (process.argv.includes('--list-json')) console.log(JSON.stringify(SECTIONS.map(({ id, name }) => ({ id, name }))));",
+  ].join('\n') + '\n',
+};
+const SPLIT_NAMES = ['d: inline, spreads a helper of the head', 'a: a file that uses a helper', 'e: inline, of the first area too', 'b: reads a file and imports a tool', 'c: imports by bare names'];
+const SPLIT_LISTED = SPLIT_NAMES.map((name) => ({ id: `sec:${name[0]}`, name }));
+/** The fixture's map: its sections' homes first (before the split), or with `also` alone (once the folders are the homes). */
+const splitMap = ({ also = false, helpersInSpine = false } = {}) => mapOf({
+  about: 'a fixture', areas: ['one', 'two', 'three'],
+  spine: ['package.json', 'tools/check/harness.mjs', 'tools/check/sections.mjs', ...(helpersInSpine ? ['tools/check/helpers/**'] : [])],
+  src: { 'src/x.js': 'one', 'src/y.js': 'one', 'src/z.js': 'two', 'src/w.js': 'three' }, noPage: ['data/**'],
+  ...(also ? { also: { 'sec:a': ['three'] } } : { sections: { 'sec:d': ['one'], 'sec:a': ['one', 'three'], 'sec:e': ['one'], 'sec:b': ['two'], 'sec:c': ['two'] } }),
+  retired: {}, smoke: { sections: ['sec:e'], units: [] }, always: [],
+});
+function splitCtx(dir, map) {
+  const g = graphOf(dir), text = fs.readFileSync(path.join(dir, 'tools', 'check.mjs'), 'utf8'), outline = outlineOfCheck(text);
+  const ids = idsOfSections(sectionUnitsOf({ outline, tree: g.tree, read: (rel) => fs.readFileSync(path.join(dir, rel), 'utf8') }), SPLIT_LISTED);
+  return { map, graph: g, listed: SPLIT_LISTED, sections: { reach: sectionReachOf(text, g, outline), ids }, check: { outline, ids, before: outline, hunks: [] } };
+}
+
+test('the split, half done: each section is found once, in a statement of tools/check.mjs or in a file of tools/check/<area>/', (t) => {
+  const dir = treeWith(t, SPLIT);
+  const g = graphOf(dir), outline = outlineOfCheck(fs.readFileSync(path.join(dir, 'tools', 'check.mjs'), 'utf8'));
+  const units = sectionUnitsOf({ outline, tree: g.tree, read: (rel) => fs.readFileSync(path.join(dir, rel), 'utf8') });
+  assert.deepEqual(units.map((u) => (typeof u.key === 'string' ? u.key : 'tools/check.mjs')), ['tools/check.mjs', 'tools/check.mjs', 'tools/check/one/a.mjs', 'tools/check/two/b.mjs', 'tools/check/two/c.mjs']);
+  const ids = idsOfSections(units, SPLIT_LISTED);
+  assert.ok(ids);
+  assert.deepEqual(ids.get('tools/check/one/a.mjs'), ['sec:a']);
+  assert.deepEqual(ids.get(units[0].key), ['sec:d']);
+  assert.deepEqual([...homesOf(ids)], [['sec:a', 'one'], ['sec:b', 'two'], ['sec:c', 'two']], 'a file\'s folder is its sections\' home');
+  // what the node --list-json of this tools/check.mjs says (its files loaded in place, in order)
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'check.mjs'), '--list-json'], { encoding: 'utf8', env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), SPLIT_LISTED);
+  // a section found twice, a section not found, a written name no one registered: no story, so the selector takes all
+  assert.equal(idsOfSections([...units, { key: 'tools/check/two/again.mjs', calls: [{ name: SPLIT_NAMES[3] }] }], SPLIT_LISTED), null, 'found twice');
+  assert.equal(idsOfSections(units.filter((u) => u.key !== 'tools/check/two/c.mjs'), SPLIT_LISTED), null, 'not found');
+  assert.equal(idsOfSections([...units, { key: 'tools/check/two/orphan.mjs', calls: [{ name: 'f: in a file no one loads' }] }], SPLIT_LISTED), null, 'a name no one registered');
+  assert.equal(sectionFileArea('tools/check/two/b.mjs'), 'two');
+  for (const f of ['tools/check/helpers/zed.mjs', 'tools/check/harness.mjs', 'tools/check/sections.mjs', 'tools/check.mjs', 'tools/check/two/deeper/x.mjs']) assert.equal(sectionFileArea(f), null, f);
+});
+
+test("the split, half done: what a file of sections reaches in node, through its helpers and from the harness's `here`", (t) => {
+  const dir = treeWith(t, SPLIT);
+  const { sections: { reach, ids } } = splitCtx(dir, splitMap());
+  const who = (file) => [...sectionsReaching(reach, file)].flatMap((i) => ids.get(i)).sort();
+  const keyOf = (id) => [...ids].find(([, l]) => l.includes(id))[0];
+  const why = (file, id) => sectionWhy(reach, keyOf(id), file);
+  assert.deepEqual(who('src/z.js'), ['sec:a']);
+  assert.equal(why('src/z.js', 'sec:a'), 'imports tools/check/helpers/zed.mjs, which imports src/z.js');
+  assert.deepEqual(who('data/d.json'), ['sec:b'], 'a path made from `here` is read from tools/');
+  assert.equal(why('data/d.json', 'sec:b'), 'reads data/d.json');
+  assert.deepEqual(who('tools/list.mjs'), ['sec:b']);
+  assert.equal(why('tools/list.mjs', 'sec:b'), 'imports tools/list.mjs');
+  assert.deepEqual(who('src/w.js'), ['sec:c'], 'a bare name given its ending, in a file of sections');
+  assert.deepEqual(who('src/y.js'), ['sec:d'], 'a helper of the head used by a spread, one step on');
+  assert.equal(why('src/y.js', 'sec:d'), 'uses helper (tools/check.mjs:4), which uses X (tools/check.mjs:3), which imports src/x.js, which imports src/y.js');
+  assert.deepEqual(who('tools/lib/lib.mjs'), ['sec:a', 'sec:b', 'sec:c', 'sec:d', 'sec:e'], 'every section stands on the harness\'s section(), made from idOf');
+  assert.equal(why('tools/lib/lib.mjs', 'sec:a'), 'imports tools/check/harness.mjs, which imports tools/lib/lib.mjs');
+  assert.deepEqual(who('tools/check/helpers/zed.mjs'), ['sec:a'], 'a helper: the files that import it');
+});
+
+test('the split, half done: a file of sections brings its own sections and the smoke; a helper the files that import it; the harness everything', (t) => {
+  const dir = treeWith(t, SPLIT);
+  const pick2 = (map, files) => selectFor(splitCtx(dir, map), files);
+  const ids = (sel) => sorted(sel.sections.ids.keys());
+  const own = pick2(splitMap(), ['tools/check/one/a.mjs']);
+  assert.equal(own.whole, false);
+  assert.deepEqual(ids(own), ['sec:a', 'sec:e'], 'its own section and the smoke, not the other sections of its area');
+  assert.equal(own.sections.ids.get('sec:a'), 'its file changed (tools/check/one/a.mjs)');
+  assert.deepEqual(sorted(own.areas), [], 'a file of sections is no change of an area');
+  const helper = pick2(splitMap(), ['tools/check/helpers/zed.mjs']);
+  assert.equal(helper.whole, false);
+  assert.deepEqual(ids(helper), ['sec:a', 'sec:e'], 'the file that imports it, and the smoke');
+  assert.equal(helper.sections.ids.get('sec:a'), 'it imports tools/check/helpers/zed.mjs');
+  assert.ok(pick2(splitMap({ helpersInSpine: true }), ['tools/check/helpers/zed.mjs']).whole, 'while the map has the helpers in the spine: everything');
+  assert.ok(pick2(splitMap(), ['tools/check/harness.mjs']).whole, 'the harness');
+  // a file of the page: its area's sections, home by the folder (b, c) or by the map (d, e, still in tools/check.mjs);
+  // an area a section also sweeps (a); a section that reaches it (a, by its helper)
+  const page = pick2(splitMap(), ['src/z.js']);
+  assert.deepEqual(ids(page), ['sec:a', 'sec:b', 'sec:c', 'sec:e']);
+  assert.equal(page.sections.ids.get('sec:b'), 'area two');
+  const swept = pick2(splitMap(), ['src/w.js']);
+  assert.deepEqual(ids(swept), ['sec:a', 'sec:c', 'sec:e']);
+  assert.equal(swept.sections.ids.get('sec:a'), 'area three (it also sweeps it)');
+  assert.deepEqual(ids(pick2(splitMap(), ['src/x.js'])), ['sec:a', 'sec:d', 'sec:e'], 'area one: d and e by the map, a by its folder');
+});
+
+test("the map with its sections' homes, and with `also` alone once the folders are the homes: the same choice where the homes are files", (t) => {
+  const dir = treeWith(t, SPLIT);
+  const before = splitMap(), after = splitMap({ also: true });
+  assert.deepEqual(areasOfSection(before, 'sec:a', 'one'), ['one', 'three']);
+  assert.deepEqual(areasOfSection(after, 'sec:a', 'one'), ['one', 'three']);
+  assert.deepEqual(areasOfSection(before, 'sec:d'), ['one'], 'a section still in tools/check.mjs: the map\'s first area');
+  assert.deepEqual(areasOfSection(after, 'sec:d'), [], 'with `also` alone the map holds no home: every section must be in a file');
+  assert.deepEqual(areasOfSection(after, 'sec:b', 'two'), ['two']);
+  // (d and e, still in tools/check.mjs, have no home in a map with `also` alone: they are left out of the comparison)
+  const choice = (map, files) => sorted([...selectFor(splitCtx(dir, map), files).sections.ids].filter(([id]) => !['sec:d', 'sec:e'].includes(id)).map(([id, why]) => `${id} ${why}`));
+  for (const files of [['src/z.js'], ['src/w.js'], ['tools/check/two/b.mjs'], ['tools/check/helpers/zed.mjs']]) {
+    assert.deepEqual(choice(after, files), choice(before, files), files.join(' '));
+  }
+});
+
+// The split done: tools/check.mjs holds no section, only the loading of the registry, tools/check/sections.mjs, which
+// loads the files of sections in their order. A unit file that starts tools/check.mjs reaches what a helper of a file of
+// sections imports, through the registry (the registry's names are read from where it stands).
+test('the split done: the registry loads every file of sections, and a unit file that starts tools/check.mjs reaches through it', (t) => {
+  const dir = treeWith(t, {
+    ...SPLIT,
+    'tools/check.mjs': [
+      "import { SECTIONS } from './check/harness.mjs';",
+      SECTIONS_START,
+      "await import('./check/sections.mjs');",
+      SECTIONS_END,
+      "if (process.argv.includes('--list-json')) console.log(JSON.stringify(SECTIONS.map(({ id, name }) => ({ id, name }))));",
+    ].join('\n') + '\n',
+    'tools/check/sections.mjs': "export const FILES = [\n  'one/a.mjs',\n  'two/b.mjs',\n  'two/c.mjs',\n];\nfor (const f of FILES) await import(new URL(f, import.meta.url).href);\n",
+    'test/runs-check.test.js': `${HEAD}spawnSync(process.execPath, [path.join(ROOT, 'tools', 'check.mjs'), '--list-json']);\n`,
+  });
+  const listed = SPLIT_LISTED.filter((s) => !['sec:d', 'sec:e'].includes(s.id));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'check.mjs'), '--list-json'], { encoding: 'utf8', env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), listed, 'the registry\'s order is the order they register in');
+  const g = graphOf(dir), text = fs.readFileSync(path.join(dir, 'tools', 'check.mjs'), 'utf8'), outline = outlineOfCheck(text);
+  const ids = idsOfSections(sectionUnitsOf({ outline, tree: g.tree, read: (rel) => fs.readFileSync(path.join(dir, rel), 'utf8') }), listed);
+  assert.deepEqual([...ids.keys()], ['tools/check/one/a.mjs', 'tools/check/two/b.mjs', 'tools/check/two/c.mjs'], 'no section left in tools/check.mjs');
+  assert.deepEqual([...g.facts.get('tools/check/sections.mjs').imports].sort(), ['tools/check/one/a.mjs', 'tools/check/two/b.mjs', 'tools/check/two/c.mjs']);
+  assert.equal(whyReached(g, 'test/runs-check.test.js', 'src/z.js'), 'runs tools/check.mjs, which imports tools/check/sections.mjs, which imports tools/check/one/a.mjs, which imports tools/check/helpers/zed.mjs, which imports src/z.js');
+  const ctx = { map: splitMap(), graph: g, listed, sections: { reach: sectionReachOf(text, g, outline), ids }, check: { outline, ids, before: outline, hunks: [] } };
+  assert.ok(selectFor(ctx, ['tools/check/sections.mjs']).whole, 'the registry: everything');
+  for (const line of [1, 3, 5]) assert.ok(selectFor({ ...ctx, check: { ...ctx.check, hunks: at(line) } }, ['tools/check.mjs']).whole, `tools/check.mjs, line ${line}: everything`);
+  assert.deepEqual(sorted(selectFor(ctx, ['tools/check/two/c.mjs']).sections.ids.keys()), ['sec:c', 'sec:e'], 'a file of sections: its own, and the smoke the map names');
+});
+
+// The selector, end to end on a repository of its own half split: tools/test-for.mjs and its library copied in, a file
+// of sections changed and not committed; --json names its sections and the smoke, and --area finds the homes by the
+// folders, with the map of either form.
+test('test-for on a tree half split: a changed file of sections, and an area whose sections stand in files', (t) => {
+  for (const also of [false, true]) {
+    const dir = treeWith(t, { ...SPLIT, 'tools/test-areas.json': `${JSON.stringify(Object.fromEntries(Object.entries(splitMap({ also })).filter(([k]) => !k.endsWith('Re'))), null, 1)}\n` });
+    for (const rel of ['tools/test-for.mjs', 'tools/lib/test-graph.mjs']) fs.copyFileSync(path.join(ROOT, rel), path.join(dir, rel));
+    const env = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+    delete env.NODE_TEST_CONTEXT;
+    const git = (...a) => { const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-C', dir, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); };
+    git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'fixture');
+    fs.appendFileSync(path.join(dir, 'tools', 'check', 'two', 'b.mjs'), '// a line more\n');
+    const json = (...a) => { const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'test-for.mjs'), ...a, '--json'], { cwd: dir, encoding: 'utf8', env }); assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`); return JSON.parse(r.stdout); };
+    const got = json();
+    assert.deepEqual(got.changed, ['tools/check/two/b.mjs']);
+    assert.equal(got.whole, false);
+    assert.deepEqual(sorted(got.sections.ids.map((s) => s.id)), ['sec:b', 'sec:e'], `also=${also}: its own section and the smoke`);
+    if (also) assert.equal(got.leftOut.byHome.two, 1, 'left out by home: c, of the folder two');
+    // (and a, whose helper imports src/z.js, a file of the area)
+    const area = json('--area', 'two'), whyOf = (id) => area.sections.ids.find((s) => s.id === id).why;
+    assert.deepEqual(sorted(area.sections.ids.map((s) => s.id)), ['sec:a', 'sec:b', 'sec:c', 'sec:e'], `also=${also}: --area two`);
+    assert.equal(whyOf('sec:b'), 'area two', `also=${also}: the folder two/ is b's home`);
+    assert.equal(whyOf('sec:a'), 'it imports tools/check/helpers/zed.mjs, which imports src/z.js');
+  }
 });
 
 test('the tokens: strings, templates, comments and regular expressions are told apart', () => {

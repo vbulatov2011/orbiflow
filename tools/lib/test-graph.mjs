@@ -15,7 +15,9 @@
 //           found in its arguments, in what the file declares them to be, and for a parameter at the calls of its
 //           function; a listing whose folder is found nowhere and is not a temporary one counts as the whole tree
 // A page module (src/) is only imported from: it reads no file and starts no process. A file the change takes away
-// (deleted, or the old name of one renamed) still counts as there (withGone): every edge that names it stands.
+// (deleted, or the old name of one renamed) still counts as there (withGone): every edge that names it stands. A file of
+// the split browser checks (tools/check/: the harness, a helper, a file of sections) makes its paths from the harness's
+// `here`, which is tools/ as tools/check.mjs's was: a name in it is looked for from tools/ too.
 //
 // It errs on the side of more: a string that only looks like a path, or a file a spawning test reads rather than
 // runs, selects a unit file that did not need it. What it cannot see: a path made at run time from pieces no string
@@ -215,6 +217,9 @@ const PAGE_IMPORT = /(?:\bimport\s+(?:[^'"();]*?\s+from\s+)?|\bimport\s*\(\s*|\b
  */
 export function factsOf(text, rel, tree, { names = false } = {}) {
   const dir = posix.dirname(rel) === '.' ? '' : posix.dirname(rel);
+  // (a file of tools/check/ builds its paths from `here`, tools/, as tools/check.mjs did: a name it holds is looked for
+  // from there too; the registry's, from where it stands)
+  const fromHere = rel.startsWith(`${CHECK_DIR}/`) ? ['tools'] : [];
   const there = (p) => tree.files.has(p) || Boolean(tree.gone && tree.gone.has(p));
   const imports = new Set();
   const importOf = (spec) => {
@@ -231,7 +236,7 @@ export function factsOf(text, rel, tree, { names = false } = {}) {
   const where = (s, bases = []) => {
     const key = `${s}\u0000${bases.join('\u0000')}`;
     let got = memo.get(key);
-    if (!got) { got = placesOf(s, dir, bases); memo.set(key, got); }
+    if (!got) { got = placesOf(s, dir, [...bases, ...fromHere]); memo.set(key, got); }
     return got;
   };
   let spawns = false, computed = false;
@@ -485,7 +490,8 @@ export function withGone(tree, names) {
 
 /**
  * The graph of a tree: every code file's facts, and the unit files. `read(rel)` may stand in for the disk (a test).
- * A tree of withGone gives its gone names no facts and no unit file.
+ * A tree of withGone gives its gone names no facts and no unit file. A file of tools/check/ (a section, a helper) is as
+ * short as the statement of tools/check.mjs it was: its bare names given an ending are imported too (factsOf's names).
  */
 export function graphOf(root, { tree = treeOf(root), read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8') } = {}) {
   const facts = new Map();
@@ -493,10 +499,10 @@ export function graphOf(root, { tree = treeOf(root), read = (rel) => fs.readFile
     if (!CODE.test(f) || NOT_PARSED.test(f)) continue;
     let text;
     try { text = read(f); } catch { continue; }
-    facts.set(f, factsOf(text, f, tree));
+    facts.set(f, factsOf(text, f, tree, { names: f.startsWith(`${CHECK_DIR}/`) }));
   }
   const units = [...tree.files].filter(isUnitFile).sort();
-  return { root, tree, facts, units, reach: new Map() };
+  return { root, tree, facts, units, reach: new Map(), read };
 }
 
 /**
@@ -532,11 +538,15 @@ const under = (file, d) => d === '' || file === d || file.startsWith(`${d}/`);
 /** Why a unit file is reached by a changed file, in words, or '' when it is not. */
 export function whyReached(graph, unit, changed) {
   if (unit === changed) return 'is the changed file';
-  const r = reachOf(graph, unit);
+  return whyIn(reachOf(graph, unit), unit, changed);
+}
+
+/** Why the run of `from`, whose reach is r (reachOf), reaches a file, in words, or ''. */
+function whyIn(r, from, changed) {
   if (r.via.has(changed)) return chainOf(r, changed);
-  if (r.reads.has(changed)) { const by = r.reads.get(changed); return by === unit ? `reads ${changed}` : `${chainOf(r, by)}, which reads ${changed}`; }
+  if (r.reads.has(changed)) { const by = r.reads.get(changed); return by === from ? `reads ${changed}` : `${chainOf(r, by)}, which reads ${changed}`; }
   for (const [d, by] of r.scans) {
-    if (under(changed, d)) return `${by === unit ? '' : `${chainOf(r, by)}, which `}lists ${d === '' ? 'the whole tree' : `${d}/`}`;
+    if (under(changed, d)) return `${by === from ? '' : `${chainOf(r, by)}, which `}lists ${d === '' ? 'the whole tree' : `${d}/`}`;
   }
   return '';
 }
@@ -590,7 +600,7 @@ export const srcLinesOf = (map, file) => map.srcRe.filter(([, re]) => re.test(fi
  *   noPage    the unit files the graph reaches, no section (tests, the collector, jerk-daily, tools/perf, documents)
  *   spine     everything
  *   check     tools/check.mjs: the sections its changed lines stand in (its head and runner are the harness: everything)
- *   sections  a file of tools/check/<area>/ (after the split): that area's sections
+ *   sections  a file of tools/check/<area>/ (after the split): the sections it registers (and the smoke)
  *   page      a file the page is built from, of one area: that area's sections
  *   tool      another file of tools/: the smoke
  *   unknown   anything else, or a page file the map names not once: everything
@@ -610,14 +620,33 @@ export function kindOf(map, file) {
 }
 
 // ------------------------------------------------------------------------------------------------ tools/check.mjs
-// Until the sections are split into files of their own (the spec's wave 2), they stand in one file between two
-// markers: the head before them is the harness and the runner after them the entry, both the spine's. A section is
-// also what its code does in node: the statements it stands on (closuresOf) and what they import, run, read and list,
-// through every chain (sectionReachOf); a change of a file a section reaches brings that section.
+// The sections stood in one file between two markers until the split (the tests' spec, lane split): the head before
+// them is the harness and the runner after them the entry, both the spine's. After it, each stands in a file of its own,
+// tools/check/<area>/<name>.mjs, its folder its home (sectionFileArea); what sections share stands in
+// tools/check/helpers/, what they all stand on in tools/check/harness.mjs, their order in the registry
+// tools/check/sections.mjs, and tools/check.mjs keeps the options, the markers and the runner. While the split is under
+// way both are read: the statements of tools/check.mjs that register sections, and the files (sectionUnitsOf).
+// A section is also what its code does in node: the statements it stands on (closuresOf), or what its file imports,
+// and what they import, run, read and list, through every chain (sectionReachOf); a change of a file a section reaches
+// brings that section.
 export const SECTIONS_START = '// ---- Registered test sections ----';
 export const SECTIONS_END = '// ---- coordinator / worker pool runner';
+export const CHECK_DIR = 'tools/check';
+const SECTION_FILE = /^tools\/check\/([\w-]+)\/[^/]+\.mjs$/;
+/** The area of a file of sections, tools/check/<area>/<name>.mjs (its folder; not the helpers'), or null. */
+export function sectionFileArea(file) {
+  const m = SECTION_FILE.exec(file);
+  return m && m[1] !== 'helpers' ? m[1] : null;
+}
 const STATEMENT_WORDS = new Set(['const', 'let', 'var', 'function', 'async', 'class', 'for', 'if', 'while', 'section', 'import', 'export', 'await', 'try', 'switch', 'do', 'return', 'throw']);
 const GOES_ON = new Set(['.', ',', ')', ']', '}', ';', '?', ':', '(', '[', '=', '+', '-', '*', '/', '%', '&', '|', '^', '<', '>', '!']);
+/** A name after '.' is a member, unless the dot is the last of a spread's three (`...helper()`). */
+const isMember = (toks, k) => {
+  const b = toks[k - 1];
+  if (!(b && b.t === 'p' && b.v === '.')) return false;
+  const b2 = toks[k - 2], b3 = toks[k - 3];
+  return !(b2 && b2.t === 'p' && b2.v === '.' && b3 && b3.t === 'p' && b3.v === '.');
+};
 
 /**
  * tools/check.mjs by its top-level statements: { start, end (the markers' lines), statements: [{ first, from, to,
@@ -629,11 +658,21 @@ export function outlineOfCheck(text) {
   const lines = text.split('\n');
   const start = lines.findIndex((l) => l.startsWith(SECTIONS_START)) + 1, end = lines.findIndex((l) => l.startsWith(SECTIONS_END)) + 1;
   if (!start || !end || end < start) return null;
+  const statements = statementsOf(text);
+  for (const st of statements) st.region = st.first < start ? 'head' : st.first >= end ? 'runner' : 'sections';
+  return { start, end, statements };
+}
+
+/**
+ * A file by its top-level statements: [{ first, from, to, calls, names, refs }], as outlineOfCheck reads them (a file
+ * of tools/check/ is read so).
+ */
+export function statementsOf(text) {
   const toks = tokensOf(text), statements = [];
   let depth = 0, from = 0, lastLine = 0;
   const close = (a, b) => {
     if (a > b) return;
-    const first = toks[a].line, st = { first, from: Math.min(lastLine + 1, first), to: toks[b].line, region: first < start ? 'head' : first >= end ? 'runner' : 'sections', a, b };
+    const first = toks[a].line, st = { first, from: Math.min(lastLine + 1, first), to: toks[b].line, a, b };
     lastLine = st.to;
     statements.push(st);
   };
@@ -656,9 +695,9 @@ export function outlineOfCheck(text) {
     for (let k = st.a; k <= st.b; k++) {
       const t = toks[k];
       if (t.t !== 'id') continue;
-      const before = toks[k - 1], after = toks[k + 1];
-      if (!(before && before.t === 'p' && before.v === '.')) st.refs.add(t.v);
-      if (t.v === 'section' && after && after.t === 'p' && after.v === '(' && !(before && before.t === 'p' && before.v === '.')) {
+      const after = toks[k + 1], member = isMember(toks, k);
+      if (!member) st.refs.add(t.v);
+      if (t.v === 'section' && after && after.t === 'p' && after.v === '(' && !member) {
         const arg = toks[k + 2];
         if (arg && arg.t === 'str') st.calls.push({ name: arg.v });
         else if (arg && arg.t === 'tpl' && !arg.dyn) st.calls.push({ name: arg.parts[0] });
@@ -669,7 +708,7 @@ export function outlineOfCheck(text) {
     st.names = declaredBy(toks, st.a, st.b);
     delete st.a; delete st.b;
   }
-  return { start, end, statements };
+  return statements;
 }
 
 /** The names a top-level statement declares (const/let/var, function, class, import). */
@@ -704,7 +743,7 @@ function declaredBy(toks, a, b) {
         const close = closerOf(toks, j);
         for (let q = j + 1; q < close; q++) {
           const y = toks[q], after = toks[q + 1];
-          if (y.t === 'id' && !(after && after.t === 'p' && after.v === ':') && !(toks[q - 1] && toks[q - 1].t === 'p' && toks[q - 1].v === '.')) out.add(y.v);
+          if (y.t === 'id' && !(after && after.t === 'p' && after.v === ':') && !isMember(toks, q)) out.add(y.v);
         }
         j = close; expectName = false; continue;
       }
@@ -762,6 +801,68 @@ export function idsByName(outline, listed) {
   return out;
 }
 
+/**
+ * Where the sections are registered, as the selector tells them apart: each statement of tools/check.mjs that calls
+ * section() ({ key: its index in the outline }), and each file of sections under tools/check/<area>/ ({ key: its
+ * path, area }), with the section() calls each makes. `read(rel)` reads a file of the tree.
+ */
+export function sectionUnitsOf({ outline, tree, read }) {
+  const units = [];
+  if (outline) outline.statements.forEach((st, i) => { if (st.calls.length) units.push({ key: i, calls: st.calls }); });
+  for (const f of [...tree.files].filter((x) => sectionFileArea(x)).sort()) {
+    let text;
+    try { text = read(f); } catch { continue; }
+    units.push({ key: f, area: sectionFileArea(f), calls: statementsOf(text).flatMap((st) => st.calls) });
+  }
+  return units;
+}
+
+/**
+ * The ids each unit of sectionUnitsOf registers (Map(key -> ids)), by the names of its section() calls against the
+ * registered list (node tools/check.mjs --list-json): a written name is the section of that name; a template takes the
+ * listed names that open and end as it does and that no call writes out. null unless every registered section is
+ * found once, and every call finds one: the selector then takes every section.
+ */
+export function idsOfSections(units, listed) {
+  const byName = new Map(listed.map((s) => [s.name, s.id]));
+  const written = new Set(units.flatMap((u) => u.calls.filter((c) => 'name' in c).map((c) => c.name)));
+  const out = new Map(), found = new Map();
+  for (const u of units) {
+    const got = [];
+    for (const c of u.calls) {
+      if ('name' in c) {
+        if (!byName.has(c.name)) return null;
+        got.push(byName.get(c.name));
+      } else {
+        const like = listed.filter((s) => !written.has(s.name) && s.name.startsWith(c.head) && s.name.endsWith(c.tail));
+        if (!like.length) return null;
+        got.push(...like.map((s) => s.id));
+      }
+    }
+    for (const id of got) found.set(id, (found.get(id) || 0) + 1);
+    out.set(u.key, got);
+  }
+  return listed.every((s) => found.get(s.id) === 1) && found.size === listed.length ? out : null;
+}
+
+/** Each section's home by the file that registers it (a key of idsOfSections that is a file): Map(id -> area). */
+export function homesOf(ids) {
+  const out = new Map();
+  for (const [key, list] of ids || []) if (typeof key === 'string') for (const id of list) out.set(id, sectionFileArea(key));
+  return out;
+}
+
+/**
+ * The map's areas for a section, its home first. The home is the folder of its file (after the split) or, for a section
+ * still in tools/check.mjs, the first area the map gives it. Then the areas the map says it also sweeps: the map's
+ * `sections` (id -> [home, also...], before the split) or `also` (id -> [also...], once the folders are the homes).
+ */
+export function areasOfSection(map, id, home) {
+  const listed = map.also ? (map.also[id] || []) : ((map.sections && map.sections[id]) || []);
+  const first = home || (map.also ? null : listed[0]);
+  return [...new Set([first, ...listed].filter(Boolean))];
+}
+
 /** The statements a set of changed lines (inclusive [from, to] pairs) stand in. */
 function statementsAt(outline, ranges) {
   const out = new Set();
@@ -803,11 +904,27 @@ const inWords = (steps) => steps.map((s, k) => (k ? `which ${s}` : s)).join(', '
  * stands on (closuresOf) import, run, read and list, each statement's text read as tools/check.mjs is read, and what
  * those imports and runs reach in turn, through every chain of the graph. A section that imports src/model.js to
  * work out what the page should show, or that uses a helper of the head made from src/chart.js, reaches them, and
- * what they import. { outline, of: Map(statement index -> { on, via, reads, scans }), files: Map(file -> Set of
- * statement indices), dirs: Map(folder -> Set of statement indices) }, or null without the outline.
+ * what they import. A file of sections (tools/check/<area>/, after the split) reaches what a unit file's run of it
+ * would: its own facts, its helpers', the harness's, through every chain. { outline, of: Map(statement index or file
+ * of sections -> { on, via, reads, scans }), files: Map(file -> Set of those keys), dirs: Map(folder -> Set of those
+ * keys) }, or null without the outline.
  */
 export function sectionReachOf(text, graph, outline = outlineOfCheck(text)) {
   if (!outline) return null;
+  const got = statementReachOf(text, graph, outline);
+  const note = (into, key, i) => { const s = into.get(key); if (s) s.add(i); else into.set(key, new Set([i])); };
+  for (const f of [...graph.tree.files].filter((x) => sectionFileArea(x) && graph.facts.has(x)).sort()) {
+    const r = reachOf(graph, f);
+    got.of.set(f, r);
+    for (const q of r.via.keys()) if (q !== f) note(got.files, q, f);
+    for (const q of r.reads.keys()) note(got.files, q, f);
+    for (const d of r.scans.keys()) note(got.dirs, d, f);
+  }
+  return got;
+}
+
+/** sectionReachOf's part for the statements of tools/check.mjs. */
+function statementReachOf(text, graph, outline) {
   const lines = text.split('\n'), facts = new Map();
   const factsAt = (j) => {
     if (!facts.has(j)) { const st = outline.statements[j]; facts.set(j, factsOf(lines.slice(st.from - 1, st.to).join('\n'), 'tools/check.mjs', graph.tree, { names: true })); }
@@ -838,7 +955,7 @@ export function sectionReachOf(text, graph, outline = outlineOfCheck(text)) {
   return { outline, of, files, dirs };
 }
 
-/** The statements of sections whose node side reaches a file (sectionReachOf). */
+/** The statements and files of sections whose node side reaches a file (sectionReachOf). */
 export function sectionsReaching(reach, file) {
   const out = new Set(reach.files.get(file) || []);
   for (const [d, set] of reach.dirs) if (under(file, d)) for (const i of set) out.add(i);
@@ -846,13 +963,15 @@ export function sectionsReaching(reach, file) {
 }
 
 /**
- * Why the section of statement i reaches a file, in words: "imports tools/jets-list.mjs", or "uses PICK_M
- * (tools/check.mjs:19036), which imports src/paint-pick.js", or "uses CHART (tools/check.mjs:61), which imports
- * src/chart.js, which imports src/model.js".
+ * Why the section of statement i (or the file of sections i) reaches a file, in words: "imports tools/jets-list.mjs",
+ * or "uses PICK_M (tools/check.mjs:19036), which imports src/paint-pick.js", or "uses CHART (tools/check.mjs:61),
+ * which imports src/chart.js, which imports src/model.js"; of a file, "imports tools/check/helpers/chart.mjs, which
+ * imports src/chart.js".
  */
 export function sectionWhy(reach, i, file) {
   const r = reach.of.get(i);
   if (!r) return '';
+  if (typeof i === 'string') return whyIn(r, i, file);   // a file of sections: as a unit file's run of it
   const chainTo = (f) => {                   // the steps from the statement that holds the first one to f
     const steps = [];
     let e = r.via.get(f);
@@ -916,9 +1035,10 @@ export function checkChange({ outline, ids, before, hunks }) {
 /**
  * The selection for a change. ctx: { map, graph, listed (node tools/check.mjs --list-json), sections: { reach
  * (sectionReachOf of tools/check.mjs as it is, or null when it could not be read section by section), ids (statement
- * index -> ids) }, check: { outline, ids, before, hunks } when tools/check.mjs changed }. changed: the files changed (a
- * renamed file by both its names). Returns { whole, units: { all, files: Map(file -> why) }, sections: { all,
- * ids: Map(id -> why) }, areas: Set, notes: [[file, what it is, what it brings]], why (when whole) }.
+ * index or file of sections -> ids: idsOfSections) }, check: { outline, ids, before, hunks } when tools/check.mjs
+ * changed }. changed: the files changed (a renamed file by both its names). Returns { whole, units: { all, files:
+ * Map(file -> why) }, sections: { all, ids: Map(id -> why) }, areas: Set, notes: [[file, what it is, what it brings]],
+ * why (when whole) }. A file of sections brings the sections it registers and the smoke, not its whole area.
  */
 export function selectFor(ctx, changed) {
   const { map, graph, listed } = ctx;
@@ -929,10 +1049,17 @@ export function selectFor(ctx, changed) {
     const k = kindOf(map, file);
     if (k.kind === 'spine') { notes.push([file, 'the spine', 'everything']); all = all || `${file} is the spine's`; continue; }
     if (k.kind === 'unknown') { notes.push([file, 'not known', `everything (${k.why})`]); all = all || `${file}: ${k.why}`; continue; }
+    // a file of sections (tools/check/<area>/): the sections it registers, whatever its kind by the map
+    const own = sectionFileArea(file) ? (nodeIds ? nodeIds.get(file) || [] : null) : [];
+    if (own === null) { notes.push([file, 'sections', 'everything (the sections could not be told apart)']); all = all || `the sections could not be told apart, and ${file} changed`; continue; }
+    for (const id of own) if (!ids.has(id)) ids.set(id, `its file changed (${file})`);
     if (k.kind === 'noPage') notes.push([file, 'no part of the page', 'its unit files']);
-    else if (k.kind === 'page' || k.kind === 'sections') {
+    else if (k.kind === 'page') {
       areas.add(k.area); smoke = true;
-      notes.push([file, `${k.kind === 'page' ? 'the page' : 'sections'}, area ${k.area}`, `${k.area}'s sections and the smoke`]);
+      notes.push([file, `the page, area ${k.area}`, `${k.area}'s sections and the smoke`]);
+    } else if (k.kind === 'sections') {
+      smoke = true;
+      notes.push([file, `sections, area ${k.area}`, `the ${own.length} section${own.length === 1 ? '' : 's'} it registers, and the smoke`]);
     } else if (k.kind === 'tool') {
       smoke = true;
       notes.push([file, 'a tool', 'the smoke']);
@@ -961,8 +1088,9 @@ export function selectFor(ctx, changed) {
   }
   const sections = { all: Boolean(all), ids: new Map() };
   if (!all) {
+    const homes = homesOf(nodeIds);
     for (const s of listed) {
-      const of = map.sections[s.id] || [];
+      const of = areasOfSection(map, s.id, homes.get(s.id));
       const hit = of.find((a) => areas.has(a));
       if (hit) sections.ids.set(s.id, of[0] === hit ? `area ${hit}` : `area ${hit} (it also sweeps it)`);
     }
