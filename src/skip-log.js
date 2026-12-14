@@ -14,8 +14,8 @@ import { createTelemetryTransport, createGestureCaptureController } from './skip
 
 export {
   DEFAULT_TELEMETRY_ENDPOINT, DEFAULT_DASHBOARD_URL, SKIP_LOG_STORAGE_KEY, SKIP_LOG_ENDPOINT_KEY,
-  SKIP_LOG_DISABLED_KEY, SKIP_LOG_DEVICE_ID_KEY, SKIP_LOG_DEVICE_NAME_KEY, SKIP_LOG_MAX_ENTRIES,
-  OWNER_DEVICE_IDS, parseSkipLogParam, normalizeEndpoint, summarizeSkipReports,
+  SKIP_LOG_DISABLED_KEY, SKIP_LOG_DEVICE_ID_KEY, SKIP_LOG_DEVICE_NAME_KEY,
+  parseSkipLogParam, normalizeEndpoint, summarizeSkipReports,
 } from './skip-log-format.js';
 
 const PERSIST_IDLE_MS = 800;
