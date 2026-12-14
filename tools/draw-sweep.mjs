@@ -22,7 +22,10 @@
 //                pattern round one centre, where no way closes, no Solve is offered and nothing is called open
 //   the chip     a moving frame of this drawing (a line, a wheel, and the cannon, which is the chosen thing: its
 //                ring is dashed) as the graphics chip lays it is the frame the canvas lays: "chip" with the mean
-//                difference of 255 and the largest of a block of 8 by 8 pixels
+//                difference of 255 and the largest of a block of 8 by 8 pixels. The mean is the smoothing of the
+//                edges, and the same drawing in fewer pixels has more edge to the pixel: its limit is 2.5 where
+//                the picture's shorter side is the iPad's (1788 px), and in proportion for a smaller picture, up
+//                to twice that (his phones' pictures are 842 and 852 px across)
 //   a time       with a time offset in "Time + Color" the print loops; Solve leaves no seam and no open cannon
 //   Play         the page carries the picture along a generator: the drawing goes through a shutter where the chart
 //                has one, and the page's meters count no ghost and no pop; "by chip" or "by canvas", how many of
@@ -198,8 +201,10 @@ try {
       want(!s.solve, `after Solve its key still stands (${s.chip})`);
       // The moving frame as the chip lays it, beside the canvas's frame of the same moment. This drawing's ink hides
       // what is under it, so there is no chart where the chip may not be asked.
-      const bes = await page.evaluate(() => { const b = window.orbiflow.drawDo('beside'), u = window.orbiflow.draw().ui || {}; return b ? { ok: !!b.ok, why: b.why || '', mean: b.mean || 0, over: b.over || 0, block: b.block ? b.block.most : 0, tiles: !!(b.mesh && b.mesh.tiles), picked: !!u.picked } : null; });
-      want(bes && bes.ok && bes.block < 40 && bes.mean < 2.5 && bes.over < 0.03, `the chip's frame beside the canvas's: ${!bes ? 'no answer' : bes.ok ? `mean ${bes.mean.toFixed(2)} of 255, a block ${bes.block.toFixed(1)}, ${(100 * bes.over).toFixed(2)} % of the pixels apart` : `not laid (${bes.why})`}`);
+      const bes = await page.evaluate(() => { const b = window.orbiflow.drawDo('beside'), u = window.orbiflow.draw().ui || {}; return b ? { ok: !!b.ok, why: b.why || '', mean: b.mean || 0, over: b.over || 0, block: b.block ? b.block.most : 0, tiles: !!(b.mesh && b.mesh.tiles), picked: !!u.picked, w: b.w || 0, h: b.h || 0 } : null; });
+      // (the mean's limit goes by the picture's shorter side: the header, "the chip")
+      const meanMost = 2.5 * Math.min(2, Math.max(1, 1788 / Math.max(1, Math.min(bes ? bes.w : 0, bes ? bes.h : 0))));
+      want(bes && bes.ok && bes.block < 40 && bes.mean < meanMost && bes.over < 0.03, `the chip's frame beside the canvas's: ${!bes ? 'no answer' : bes.ok ? `mean ${bes.mean.toFixed(2)} of 255 (${meanMost.toFixed(2)} at most in a picture of ${bes.w} by ${bes.h}), a block ${bes.block.toFixed(1)}, ${(100 * bes.over).toFixed(2)} % of the pixels apart` : `not laid (${bes.why})`}`);
       want(bes && bes.picked, 'the cannon is not the chosen thing: no dashed ring was in the frames');
       const chipSay = bes && bes.ok ? `chip ${bes.mean.toFixed(2)}/${bes.block.toFixed(0)}${bes.tiles ? 't' : ''}` : 'chip —';
       let loopSay = '', playSay = '';
