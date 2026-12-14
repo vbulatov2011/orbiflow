@@ -80,6 +80,11 @@ const SMALL = {
   'src/m.js': "import { m2 } from './m2.js';\nexport const m = m2;\n",
   'src/m2.js': 'export const m2 = 5;\n',
   'test/lab.test.js': "import { all } from '../tools/lab.mjs';\nawait all();\n",
+  // a loader: a function that imports `./steps/${name}.mjs` by its parameter; the names its calls hand it are imported
+  'tools/steps.mjs': "async function part(name) { return import(new URL(`./steps/${name}.mjs`, import.meta.url).href); }\nexport const go = () => part('alpha');\n",
+  'tools/steps/alpha.mjs': "import { k } from '../../src/k.js';\nexport const alpha = k;\n",
+  'src/k.js': 'export const k = 8;\n',
+  'test/steps.test.js': "import { go } from '../tools/steps.mjs';\nawait go();\n",
   // a re-export is an import (followed: what it re-exports from imports in turn)
   'tools/re.mjs': "export { h } from '../src/h.js';\nexport * from '../src/h2.js';\n",
   'src/h.js': "import { h3 } from './h3.js';\nexport const h = h3;\n",
@@ -111,6 +116,8 @@ test('each kind of edge reaches what it should, and nothing else, on a small tre
   assert.deepEqual(reached('src/h4.js'), ['test/re.test.js', 'test/scans.test.js'], 'export * from');
   assert.equal(whyReached(g, 'test/re.test.js', 'src/h3.js'), 'imports tools/re.mjs, which imports src/h.js, which imports src/h3.js');
   assert.equal(whyReached(g, 'test/lab.test.js', 'src/m2.js'), 'imports tools/lab.mjs, which imports src/m.js, which imports src/m2.js');
+  assert.deepEqual(reached('src/k.js'), ['test/scans.test.js', 'test/steps.test.js'], "a name a loader's call hands it");
+  assert.equal(whyReached(g, 'test/steps.test.js', 'src/k.js'), 'imports tools/steps.mjs, which imports tools/steps/alpha.mjs, which imports src/k.js');
   assert.equal(whyReached(g, 'test/runs.test.js', 'src/e2.js'), 'runs tools/t.mjs, which imports src/e.js, which imports src/e2.js');
   assert.equal(whyReached(g, 'test/reads.test.js', 'src/c.js'), 'reads src/c.js');
   assert.equal(whyReached(g, 'test/scans.test.js', 'src/new.js'), 'lists src/');

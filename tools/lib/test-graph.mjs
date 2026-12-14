@@ -5,7 +5,8 @@
 // follows four kinds of edge, through every chain:
 //   import  a module it imports, by a written path ('../src/x.js') or by one put together in the call
 //           (`await import(path.join(here, '..', 'src', 'x.js'))`); in a file that imports by a path put together
-//           anywhere (`import(new URL(s.file, base).href)`), every code file it names: followed
+//           anywhere (`import(new URL(s.file, base).href)`), every code file it names; and the names a loader's calls
+//           hand it (`part('baselines')`, where part(name) imports `${name}.mjs`): followed
 //   run     a script outside src/ named by a file that starts processes (spawn, execFile, fork, new Worker) or by a
 //           test: the script is run, so what it imports and runs is reached too: followed
 //   read    any other file named in a string ('src/page.js'; 'src', 'page.js' side by side as path.join takes them;
@@ -17,7 +18,8 @@
 //
 // It errs on the side of more: a string that only looks like a path, or a file a spawning test reads rather than
 // runs, selects a unit file that did not need it. What it cannot see: a path made at run time from pieces no string
-// holds whole, and a process started by a command line in a string; the folder scanners that always run
+// holds whole other than by a loader (`['clocks', 'model'].map((f) => imp(f + '.js'))`, in two sections of
+// tools/check.mjs), and a process started by a command line in a string; the folder scanners that always run
 // (tools/test-areas.json, "always") and the gate stand behind it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -227,6 +229,7 @@ export function factsOf(text, rel, tree) {
     return got;
   };
   let spawns = false, computed = false;
+  const loads = [];             // where an import() with a path put together stands
   const listings = [];          // [from, to]: the arguments of a listing call
   const decls = new Map();      // name -> [from, to] of what it is set to (every `const|let|var name = ...`)
   const fns = [];               // { name, params, body: [from, to] }
@@ -253,7 +256,7 @@ export function factsOf(text, rel, tree) {
         const end = closerOf(toks, k + 1);
         if (toks[k + 2] && toks[k + 2].t === 'str' && k + 3 === end) importOf(toks[k + 2].v);
         else {
-          computed = true;
+          computed = true; loads.push(k);
           for (const s of stringsIn(toks, k + 2, end - 1)) for (const p of where(s)) if (tree.files.has(p) && CODE.test(p)) imports.add(p);
         }
       } else if (after.t === 'str') importOf(after.v);             // import 'x'
@@ -308,6 +311,25 @@ export function factsOf(text, rel, tree) {
   const dirs = new Set();
   for (const s of strings) for (const p of where(s)) if (tree.dirs.has(p)) dirs.add(p);
   const bases = [...dirs].filter((d) => d !== '' && d !== dir);
+  // a loader: a function that imports `${prefix}${name}.mjs` by its parameter `name` (jerk-daily's part('baselines'),
+  // optionalPart('../../lib/notes-telemetry')): the names its calls in this file hand it, made whole, are imported
+  for (const fn of fns) {
+    if (!loads.some((k) => fn.body[0] < k && k < fn.body[1])) continue;
+    for (let w = fn.body[0]; w < fn.body[1]; w++) {
+      const tp = toks[w], nx = toks[w + 1], after = toks[w + 2];
+      if (tp.t !== 'tpl' || tp.parts.length !== 2 || !/^\.[cm]?js$/.test(tp.parts[1]) || !nx || nx.t !== 'id') continue;
+      const at = fn.params.names.indexOf(nx.v);
+      if (at < 0 || (after && after.t === 'p' && '.([`'.includes(after.v))) continue;
+      for (let c = 0; c < toks.length; c++) {
+        if (toks[c].t !== 'id' || toks[c].v !== fn.name || !toks[c + 1] || toks[c + 1].v !== '(') continue;
+        const prev = toks[c - 1];
+        if (prev && ((prev.t === 'p' && prev.v === '.') || (prev.t === 'id' && prev.v === 'function'))) continue;
+        const arg = argsOf(toks, c + 1)[at];
+        if (!arg || arg[0] !== arg[1] || toks[arg[0]].t !== 'str') continue;
+        for (const q of where(`${tp.parts[0]}${toks[arg[0]].v}${tp.parts[1]}`, bases)) if (q !== rel && tree.files.has(q) && CODE.test(q)) imports.add(q);
+      }
+    }
+  }
   const runs = new Set(), reads = new Set();
   // (a test may start its tool through a helper of another file: a script a test names is taken as run; a file that
   // imports by a path it puts together, `import(new URL(s.file, base).href)`, may import any code file it names)
