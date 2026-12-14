@@ -330,6 +330,25 @@ export function hypChildEnter(dev, s, out) {
   return out;
 }
 
+/**
+ * Which devices run the hyperbolic flow shutter in short passes, and over which stretch its travel is measured
+ * (renderHyperbolicShutterComposite): a phone, a tablet in motion, a tablet in the half-plane. `G` is the chart's
+ * geometry (chartGeom); `stepOpen` the exposed step, `shutOpen` the whole open time.
+ */
+export function flowShortPasses(dev, s, out) {
+  const { isPhone, isTouch } = dev, gpuClassNow = dev.gpuClass;
+  const { G, fastTouchShut, stepOpen, shutOpen } = s;
+  // On touch the two short passes can run out of samples. Measure the exposed step itself:
+  // half the chord of a double turn understates its travel, even going to zero at a half turn.
+  const tabletUhpFlow = !isPhone && (isTouch || gpuClassNow === 'tablet_high') && G.chartId === 1;
+  const shortPasses = isPhone || fastTouchShut || tabletUhpFlow;
+  const travelTime = shortPasses ? stepOpen : shutOpen;
+  out.tabletUhpFlow = tabletUhpFlow;
+  out.shortPasses = shortPasses;
+  out.travelTime = travelTime;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -601,5 +620,18 @@ export const LEVERS = Object.freeze({
       parentGridH: [0.99, 1, 1.01, 1.21, 1.22, 1.23, 1.34, 1.35, 1.36, 1.44, 1.45, 1.46, 1.64, 1.65, 1.66, 1.84, 1.85, 1.86, 1.94, 1.95, 1.96, 2.14, 2.15, 2.16, 3.59, 3.6, 3.61, 4.49, 4.5, 4.51].map((worstPpt) => ({ worstPpt })),
     },
     odd: 'the line after this run (BASE 1473) hands stepChildLifecycle wantHypEnter || (hypFlagOn && !lowTierH && hypWasActive && wantHypStay): left in the engine, see the report',
+  },
+  flowShortPasses: {
+    from: 'src/fluid-gl-render.js:1645-1649',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['G', 'G.chartId', 'fastTouchShut', 'stepOpen', 'shutOpen'],
+    edges: {
+      G: [{ chartId: 0 }, { chartId: 1 }, { chartId: 2 }],
+      fastTouchShut: [false, true],
+      stepOpen: [0.5],
+      shutOpen: [1],
+    },
+    odd: 'a tablet here is touch or the class tablet_high (bloomFast: the class alone; hypChildEnterPpt: touch alone). The half-plane is G.chartId === 1 here and chart === \'uhp\' in hypChildEnterPpt, two spellings of one question in one file',
   },
 });

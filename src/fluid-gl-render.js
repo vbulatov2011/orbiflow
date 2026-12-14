@@ -1679,6 +1679,9 @@ function drawDisplayHPass(
   gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
 }
 
+// (what the hyperbolic flow shutter's levers read, filled before each call)
+const flowShortPassesS = { G: null, fastTouchShut: false, stepOpen: 0, shutOpen: 0 };
+const flowShortPassesOut = { tabletUhpFlow: false, shortPasses: false, travelTime: 0 };
 export function renderHyperbolicShutterComposite(
   ctx, frame, M, wallCount, meshMode, meshR, meshYMax, drawVerts,
   mainOutFbo, hasCusps, showCusps, hypChildOn, useMip = false
@@ -1691,11 +1694,10 @@ export function renderHyperbolicShutterComposite(
   const isPhone = ctx.isPhone;
   const stepOpen = frameShutStep(frame);
 
-  // On touch the two short passes can run out of samples. Measure the exposed step itself:
-  // half the chord of a double turn understates its travel, even going to zero at a half turn.
-  const tabletUhpFlow = !isPhone && (ctx.isTouch || frame.gpuClassNow === 'tablet_high') && G.chartId === 1;
-  const shortPasses = isPhone || frame.fastTouchShut || tabletUhpFlow;
-  const travelTime = shortPasses ? stepOpen : shutOpen;
+  // (short passes, and the stretch the travel is measured over: src/plan-fluid-render.js flowShortPasses)
+  const sShort = flowShortPassesS;
+  sShort.G = G; sShort.fastTouchShut = frame.fastTouchShut; sShort.stepOpen = stepOpen; sShort.shutOpen = shutOpen;
+  const { tabletUhpFlow, shortPasses, travelTime } = plan.flowShortPasses(frame.devNow, sShort, flowShortPassesOut);
   let flowX = null;
   let flowTravelPx = 0;
   if (shut && useFastShutter && before && before.M && M) {

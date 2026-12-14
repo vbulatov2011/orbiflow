@@ -276,3 +276,15 @@ export function hypChildEnter({ hypWasActive, shut, activePlayOrPaintH, zoom, hi
   //>>>
   return { syncEnterPptH, syncExitPptH, wantHypEnter, wantHypStay };
 }
+
+/** The hyperbolic flow shutter's short passes, and the stretch its travel is measured over (renderHyperbolicShutterComposite). */
+export function flowShortPasses({ isPhone, ctx, frame, G, stepOpen, shutOpen }) {
+  //<<< src/fluid-gl-render.js:1645-1649
+  // On touch the two short passes can run out of samples. Measure the exposed step itself:
+  // half the chord of a double turn understates its travel, even going to zero at a half turn.
+  const tabletUhpFlow = !isPhone && (ctx.isTouch || frame.gpuClassNow === 'tablet_high') && G.chartId === 1;
+  const shortPasses = isPhone || frame.fastTouchShut || tabletUhpFlow;
+  const travelTime = shortPasses ? stepOpen : shutOpen;
+  //>>>
+  return { tabletUhpFlow, shortPasses, travelTime };
+}
