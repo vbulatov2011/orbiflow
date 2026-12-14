@@ -54,3 +54,14 @@ export function childWarmPoll({ ctx, z, polled }) {
   //>>>
   return polled();
 }
+
+/** The idle frames a window is warmed on (warmIdleChild): whether the if's body runs. */
+export function childIdleWarmCadence({ renderCount, hasParallelCompile, zooming, allowShut, activeMovingTouch, isPhone }) {
+  let warm = false;
+  //<<< src/fluid-gl-render.js:548
+  if (renderCount >= (hasParallelCompile ? 1 : 6) && !zooming && allowShut && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)) {
+  //>>>
+    warm = true;
+  }
+  return warm;
+}

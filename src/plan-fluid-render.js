@@ -70,6 +70,16 @@ export function childWarmPoll(dev, s) {
   return hasParallelCompile && !isPhone && !isTouch;
 }
 
+/**
+ * On which idle frames a fine window is warmed ahead of need (warmIdleChild): from the first frame with parallel
+ * compile, else from the sixth; a phone on even frames only. The condition of the old line's `if`.
+ */
+export function childIdleWarmCadence(dev, s) {
+  const { isPhone } = dev;
+  const { renderCount, hasParallelCompile, zooming, allowShut, activeMovingTouch } = s;
+  return renderCount >= (hasParallelCompile ? 1 : 6) && !zooming && allowShut && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0);
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -124,5 +134,19 @@ export const LEVERS = Object.freeze({
     reads: ['hasParallelCompile'],
     edges: { hasParallelCompile: [false, true] },
     odd: 'the same rule is written again in warmIdleChild (idleWarmPoll), with the flags destructured',
+  },
+  childIdleWarmCadence: {
+    from: 'src/fluid-gl-render.js:548',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['renderCount', 'hasParallelCompile', 'zooming', 'allowShut', 'activeMovingTouch'],
+    edges: {
+      renderCount: [0, 1, 2, 4, 5, 6, 7, 8],
+      hasParallelCompile: [false, true],
+      zooming: [false, true],
+      allowShut: [false, true],
+      activeMovingTouch: [false, true],
+    },
+    odd: '',
   },
 });
