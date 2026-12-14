@@ -16,6 +16,7 @@
 //
 // No DOM here and no drawing.
 
+import { mdot, mcross, mul, apply } from './hyp.js';
 import { gcd } from './tc-group.js';
 
 /** The colours of the ways of dividing the features, in order (10 Tol hues so 5-point spheres never wrap); and that of a band that divides nothing. */
@@ -378,18 +379,6 @@ export const KAGOME = {
   W0: 0.075, NARROW: 0.045, FULL: 0.6, EPS: 0.06, MU: 0.1, KAPPA: 0.25, NEAR: 3, HOLD: 1, GAP: 0.5,
   W_MIN: 0.015, HALO_SAFE: 1.96, EPS3: 0.008, MU3: 0.08,
 };
-const mdotL = (u, v) => u[0] * v[0] + u[1] * v[1] - u[2] * v[2];
-const mcrossL = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], -(u[0] * v[1] - u[1] * v[0])];
-const mul3 = (A, B) => [
-  A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
-  A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
-  A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
-];
-const apply3 = (M, v) => [
-  M[0] * v[0] + M[1] * v[1] + M[2] * v[2],
-  M[3] * v[0] + M[4] * v[1] + M[5] * v[2],
-  M[6] * v[0] + M[7] * v[1] + M[8] * v[2],
-];
 const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const smoothU = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 
@@ -400,12 +389,12 @@ const smoothU = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
  * this is exact by convexity/KKT in H^2 (automatically capturing shallow-angle cell reach and ultraparallel grazing).
  */
 function hypTripleClearance(n1, n2, n3, X12) {
-  let best = Math.asinh(Math.abs(mdotL(X12, n3)));
+  let best = Math.asinh(Math.abs(mdot(X12, n3)));
   for (const s2 of [1, -1]) {
     const d12 = [n1[0] - s2 * n2[0], n1[1] - s2 * n2[1], n1[2] - s2 * n2[2]];
     for (const s3 of [1, -1]) {
       const d13 = [n1[0] - s3 * n3[0], n1[1] - s3 * n3[1], n1[2] - s3 * n3[2]];
-      const u = mcrossL(d12, d13), q = -mdotL(u, u);
+      const u = mcross(d12, d13), q = -mdot(u, u);
       if (q > 1e-18) {
         const invQ = (u[2] < 0 ? -1 : 1) / Math.sqrt(q);
         const r = Math.asinh(Math.abs((u[0] * n1[0] + u[1] * n1[1] - u[2] * n1[2]) * invQ));
@@ -455,7 +444,7 @@ function tileRingsOf(geo) {
           const cx = M[0] * R[2] + M[1] * R[5] + M[2] * R[8], cy = M[3] * R[2] + M[4] * R[5] + M[5] * R[8];
           const k = 1 / (1 + (cz > 1 ? cz : 1)), px = cx * k, py = cy * k;
           if (hasTile(nodes, r.y, r.par, px, py)) continue;
-          nodes.push({ y: r.y, par: r.par, ty: typeOf(r.y, r.par), Mc: mul3(M, R), px, py });
+          nodes.push({ y: r.y, par: r.par, ty: typeOf(r.y, r.par), Mc: mul(M, R), px, py });
         }
       }
       rings.push({ P, nodes });
@@ -527,18 +516,18 @@ function intrinsicClearances(W, activeKs, geo, fallbackLines, Hmax = 0.25) {
   };
 
   const recordCross = (a, b, list, P, zLim) => {
-    const pk = pKeyOf(a.k, b.k), g = mdotL(a.n, b.n);
+    const pk = pKeyOf(a.k, b.k), g = mdot(a.n, b.n);
     if (Math.abs(g) >= 1 - 1e-12) {
       const d = Math.acosh(Math.max(1, Math.abs(g))), prev = pairDisj.get(pk);
       if (prev === undefined || d < prev) pairDisj.set(pk, d);
       return;
     }
     if (P && !b.inBase) return;
-    const c = mcrossL(a.n, b.n), cc = -mdotL(c, c);
+    const c = mcross(a.n, b.n), cc = -mdot(c, c);
     if (!(cc > 0)) return;
     const invC = (c[2] < 0 ? -1 : 1) / Math.sqrt(cc), X = [c[0] * invC, c[1] * invC, c[2] * invC];
     if (P) {
-      for (let si = 0; si < P.real.length; si++) if (mdotL(X, P.sn[P.real[si]]) > 1e-5) return;
+      for (let si = 0; si < P.real.length; si++) if (mdot(X, P.sn[P.real[si]]) > 1e-5) return;
     } else if (X[2] > zLim) {
       return;
     }
@@ -547,7 +536,7 @@ function intrinsicClearances(W, activeKs, geo, fallbackLines, Hmax = 0.25) {
     const maxSh = Math.sinh(Math.min(6, Math.asinh(shH / sin12) + 2 * Hmax));
     for (let lIdx = 0; lIdx < list.length; lIdx++) {
       const l = list[lIdx];
-      if (l === a || l === b || Math.abs(mdotL(X, l.n)) > maxSh) continue;
+      if (l === a || l === b || Math.abs(mdot(X, l.n)) > maxSh) continue;
       const r = hypTripleClearance(a.n, b.n, l.n, X), tk = tKeyOf(a.k, b.k, l.k), prev = tripleClr.get(tk);
       if (prev === undefined || r < prev) tripleClr.set(tk, r);
     }
@@ -567,8 +556,8 @@ function intrinsicClearances(W, activeKs, geo, fallbackLines, Hmax = 0.25) {
           if (!chs) continue;
           const bucket = byK.get(k);
           for (let ci = 0; ci < chs.length; ci++) {
-            const v = ni === 0 ? chs[ci].n : apply3(M, chs[ci].n);
-            const s = 1 / Math.sqrt(Math.max(1e-300, mdotL(v, v)));
+            const v = ni === 0 ? chs[ci].n : apply(M, chs[ci].n);
+            const s = 1 / Math.sqrt(Math.max(1e-300, mdot(v, v)));
             const n = [v[0] * s, v[1] * s, v[2] * s];
             let dup = false;
             for (let bi = 0; bi < bucket.length; bi++) if (sameN(bucket[bi].n, n)) { dup = true; break; }
@@ -594,7 +583,7 @@ function intrinsicClearances(W, activeKs, geo, fallbackLines, Hmax = 0.25) {
     const setK = new Set(ksSorted), ls = [], Rcheck = 2.2, zLim = Math.cosh(Rcheck);
     for (const l of fallbackLines) {
       if (!setK.has(l.k) || !l.n) continue;
-      const s = 1 / Math.sqrt(Math.max(1e-300, mdotL(l.n, l.n))), n = [l.n[0] * s, l.n[1] * s, l.n[2] * s];
+      const s = 1 / Math.sqrt(Math.max(1e-300, mdot(l.n, l.n))), n = [l.n[0] * s, l.n[1] * s, l.n[2] * s];
       if (Math.abs(n[2]) <= Math.sinh(Rcheck + 0.8)) ls.push({ k: l.k, n });
     }
     for (let i = 0; i < ls.length; i++) {
@@ -621,7 +610,7 @@ export function crossOf(W, a, b) {
   for (const [ty, la] of a.chords) {
     const lb = b.chords.get(ty);
     if (!lb) continue;
-    for (const x of la) for (const y of lb) if (Math.abs(mdotL(x.n, y.n)) < 1 - 1e-9) return true;
+    for (const x of la) for (const y of lb) if (Math.abs(mdot(x.n, y.n)) < 1 - 1e-9) return true;
   }
   return false;
 }
