@@ -677,7 +677,7 @@ test('the command where places only moved: a file renamed and a file split are t
   }
 });
 
-test('the guards of a deal, which adds nothing: --all does not deal a sum that would rise, a line copied has not moved, nor has one that left a file which holds no fewer, and a line that left once answers once, whatever commits brought its copies', (t) => {
+test('the guards of a deal, which adds nothing: --all does not deal a sum that would rise, a line copied has not moved, nor has one that left a file which holds no fewer, or the plan, and a line that left once answers once, whatever commits brought its copies', (t) => {
   // (--deal is the one command that raises a file's line. Each of these three it must refuse; a later change to the
   //  tool that lets one through raises the count unseen, for the sums the test holds are the first count's, with room)
   if (spawnSync('git', ['--version']).status !== 0) { t.skip('no git on this machine'); return; }
@@ -742,6 +742,16 @@ test('the guards of a deal, which adds nothing: --all does not deal a sum that w
   const f1j = f1.json('--deal');
   assert.equal(f1j.status, 0, `a line held twice and given to two files in one change did not deal: ${f1j.dealt}`);
   assert.match(f1j.dealt, /it allows 9 now, and allowed 9\. Of the 4 places that stood over, 4 stood on lines that left another file\.$/);
+  // (g) a line that left the plan has not moved: the plan's files are counted against no one, and what they give up is
+  //     no one's room. x.js takes M out, so the kind has room, and a line of device-profile.js goes into e.js: it is
+  //     new, and a plain deal is refused, though the sum would allow it
+  const g = from(`${L}\n${M}\n`);
+  g.put('src/device-profile.js', 'export const small = isPhone;\nexport const big = isTablet;\n'); commit(g, 'the plan asks two things');
+  const gWas = g.baseline();
+  g.put('src/x.js', `${L}\n`); g.put('src/device-profile.js', 'export const small = isPhone;\n'); g.put('src/e.js', 'export const big = isTablet;\n');
+  const gj = g.json('--deal');
+  assert.deepEqual([gj.status, over(gj), gj.under.map((u) => [u.file, u.kind]), g.baseline()], [1, [['src/e.js', 'device', 1, 0, 0, []]], [['src/x.js', 'device']], gWas], `a line out of the plan was taken as moved: ${gj.dealt}`);
+  assert.match(gj.dealt, /NOT dealt again\. Of the 1 place that stands over, 1 was not found on a line that left another file/);
 });
 
 test('a move made in two commits, the line taken out first, is not found: the file\'s line and a refused deal name that way, and say what a lane does then', (t) => {
