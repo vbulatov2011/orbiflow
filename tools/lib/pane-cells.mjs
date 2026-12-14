@@ -22,6 +22,15 @@
 //
 // RUNS: the runs a record is made of, each a pane of its own size (the laptop, the phone, the tablet, and one with no
 // WebGL2 at all, where the pane draws in 2D alone). QUICK: a shorter tour of each, for a lane's edits and the test.
+//
+// THE PROBES (probeSteps, after the tour of every run, outside its count and its seeded stream): frames that a tour
+// meets only by chance, each set so that one test of D.draw decides what is drawn: a kept rim drawn again at once in
+// the other theme (the plane's, and the last picture moved after it; a folded flat chart's; the sphere's in GL and in
+// 2D); cones alone, cuts alone or a marked feature alone chosen, with the marks on and off, where GL drew all else
+// (the plane's kept rim, a folded flat chart's, the Clocks' mesh); names on the hyperbolic plane at zooms other than
+// 1; the rosette's ring of one cone; the commas' blur onset on the flat plane; the Ripples with a level gap on a
+// folded flat chart. Being after the tour, they leave every line before them as it was: a tape of the probes is the
+// tape without them and more lines after it.
 
 export const PANES = Object.freeze({
   desk: Object.freeze({ W: 900, H: 700, dpr: 2, screen: [1440, 900], inner: [1440, 860], coarse: false }),
@@ -332,5 +341,159 @@ export function paneScript({ seed, pane, steps: count, block = 10 }) {
       }
     }
   }
-  return { pane: { ...P, screen: P.screen.slice(), inner: P.inner.slice() }, steps };
+  // the probes: after the tour, outside its count (a tape of the tour is as it was without them)
+  const probesAt = steps.length;
+  for (const s of probeSteps(P)) steps.push(s);
+  return { pane: { ...P, screen: P.screen.slice(), inner: P.inner.slice() }, steps, probesAt };
+}
+
+// ---------------------------------------------------------------------------------------------------- the probes
+
+/** What every painter answers in a probe: it draws, and says it drew every mark (so that the test probed decides). */
+export const DREW_ALL = Object.freeze({
+  ready: true,
+  strands: { draw: true, anchor: true, blur: null, cones: true, lines: true, segs: true, ideal: true, overlay: true, drs: 1 },
+  blur: { reach: true, draw: true, passes: 2, taps: 12 },
+  mesh: { reach: true, draw: true, marks: { cones: true, lines: true, segs: true, ideal: true } },
+  sphere: { draw: true, blur: false, marksInTex: true, ppt: 1, face: 512 },
+  reproj: { draw: true, blur: false },
+  pass: { ready: true, can: true, draw: true, reason: 'bake-failed', crisp: false, coarse: false, info: { blur: false, cones: true, lines: true, segs: true, ideal: true, overlay: true, drs: 1 } },
+  clocks: { on: false, mesh: true, shuttered: 0, exposed: false, steps: 0, passes: 2, layout: false, scrolls: false },
+});
+/** The same, but the folding pass refuses: the strands' painter draws, and keeps a sharp anchor (a picture to move). */
+export const STRANDS_DREW = Object.freeze({ ...DREW_ALL, pass: { ...DREW_ALL.pass, can: false, draw: false } });
+/** Every GL painter refuses: the pane draws in 2D. */
+export const NONE_DREW = Object.freeze({
+  ...DREW_ALL,
+  strands: { ...DREW_ALL.strands, draw: false }, blur: { ...DREW_ALL.blur, draw: false }, mesh: { ...DREW_ALL.mesh, draw: false },
+  sphere: { ...DREW_ALL.sphere, draw: false }, reproj: { draw: false, blur: false }, pass: { ...DREW_ALL.pass, can: false, draw: false },
+});
+
+/** A view of a probe: the surface's plain view, nothing chosen, said or laid over it, unless the patch says so. */
+function probeView(sig, chart, patch = {}) {
+  const kind = SURFACES[sig].kind;
+  return {
+    sig, kind, chart, zoom: 1, dark: false, marks: true, names: false, rest: true, print: 'none', weave: null, commas: false, over: false,
+    fluid: false, skip: false, under: 'none', clocks: false, scrolls: false, lod: 0, drsTier: 0, captureSharp: false, useDomainGL: undefined,
+    canon: kind === 'S', skipView: false, selCones: [], selCuts: [], mark: null, rings: false, preview: false, fastCollar: false, coarseCollar: false,
+    levelGap: 0, motion: 'none', fallback: null, turned: false, euclidKey: false, chartKey: false, turnView: false, lpPan: 0, pan: false,
+    markUnit: false, sceneR: false, cutInk: false, empty: false, zoomNear: false,
+    ...patch,
+  };
+}
+
+/**
+ * The probes of one pane, in order. Each group opens the surface anew (`load`: the names reset, the zoom 1); the
+ * group before them puts the pane as its run's pane stands (its size, its screen, the flags as they stand, the folding
+ * pass the pane's own), whatever the tour left.
+ */
+export function probeSteps(P) {
+  const out = [];
+  let n = 0;
+  const put = (s) => out.push({ dt: 16.667, ...s, label: `probe ${++n}: ${s.label}` });
+  const load = (sig, chart, zoom = 1) => put({ op: 'load', v: probeView(sig, chart, { zoom }), a: DREW_ALL, dt: 300, label: `load ${sig} ${chart}` });
+  const draw = (sig, chart, patch, a, what) => put({ op: 'draw', v: probeView(sig, chart, patch), a, label: `${what}: ${sig} ${chart}`, readMarks: true });
+  const reproject = (sig, chart, dark, what) => put({ op: 'reproject', v: { sig, chart, dark, motion: 'none', zoom: 1, psu: true }, a: DREW_ALL, label: `${what}: reproject ${sig} ${chart}${dark ? ' dark' : ''}` });
+
+  // the pane as its run's pane stands
+  put({ op: 'resize', rect: [P.W, P.H], dpr: P.dpr, a: DREW_ALL, dt: 0, label: 'the pane its own size' });
+  put({ op: 'env', screen: P.screen.slice(), inner: P.inner.slice(), coarse: P.coarse, a: DREW_ALL, dt: 0, label: 'the screen its own' });
+  put({ op: 'flags', f: { 'commas.gl': true, 'weave.gl': true, 'commas.glRest': true }, a: DREW_ALL, dt: 0, label: 'the flags as they stand' });
+  put({ op: 'pass', how: 'lose', n: 0, a: DREW_ALL, dt: 0, label: 'the folding pass the pane\'s own' });
+
+  // ---- a kept rim drawn again at once in the other theme (its key must say the theme)
+  // the hyperbolic plane: the strands' painter drew it all (a sharp anchor kept), the rim kept, then the other theme;
+  // the last picture moved in each theme after it (reprojectGL's rim key); then the folding pass drew it all
+  // (the first frame after a load picks the names, in 2D; the rim is laid by the next and kept by the one after)
+  for (const chart of ['disc', 'uhp']) {
+    load('3333', chart);
+    const plain = { print: 'chain' };
+    draw('3333', chart, plain, STRANDS_DREW, 'theme: the first frame, the names picked');
+    draw('3333', chart, plain, STRANDS_DREW, 'theme: the rim laid');
+    draw('3333', chart, plain, STRANDS_DREW, 'theme: the rim kept');
+    draw('3333', chart, { ...plain, dark: true }, STRANDS_DREW, 'theme: the rim in the other theme');
+    if (chart === 'disc') {
+      reproject('3333', chart, false, 'theme: the last picture moved, in the light');
+      reproject('3333', chart, true, 'theme: the last picture moved, in the dark');
+      draw('3333', chart, { ...plain, dark: true }, STRANDS_DREW, 'theme: the rim kept after a move');
+    }
+    draw('3333', chart, plain, DREW_ALL, 'theme: folded, the rim in the other theme');
+    draw('3333', chart, { ...plain, dark: true }, DREW_ALL, 'theme: folded, and back');
+  }
+  // the flat plane (its kept rim draws no line: a key changed clears it)
+  load('*632', 'plane');
+  draw('*632', 'plane', {}, DREW_ALL, 'theme: the first frame, the names picked');
+  draw('*632', 'plane', {}, DREW_ALL, 'theme: the rim laid');
+  draw('*632', 'plane', { dark: true }, DREW_ALL, 'theme: the rim in the other theme');
+  // the folded flat charts: the projective plane's and Riemann's rim is a circle; the ring's and the strip's none
+  for (const [sig, chart] of [['*632', 'proj'], ['2222', 'riemann'], ['*22∞', 'ring']]) {
+    load(sig, chart);
+    draw(sig, chart, {}, DREW_ALL, 'theme: the rim laid');
+    draw(sig, chart, {}, DREW_ALL, 'theme: the rim kept');
+    draw(sig, chart, { dark: true }, DREW_ALL, 'theme: the rim in the other theme');
+  }
+  // the sphere in GL with the marks off (the disc's rim of the projective and Lambert charts; the globe's none), and
+  // in 2D under the Fluid (the globe's and the discs' rim kept while the marks are off)
+  for (const chart of ['projdisc', 'lambert', 'globe']) {
+    load('532', chart);
+    draw('532', chart, { marks: false }, DREW_ALL, 'theme: the sphere\'s GL rim laid');
+    draw('532', chart, { marks: false }, DREW_ALL, 'theme: the rim kept');
+    draw('532', chart, { marks: false, dark: true }, DREW_ALL, 'theme: the rim in the other theme');
+    draw('532', chart, { marks: false, fluid: true }, DREW_ALL, 'theme: the sphere\'s 2D rim under the Fluid laid');
+    draw('532', chart, { marks: false, fluid: true }, DREW_ALL, 'theme: the rim kept');
+    draw('532', chart, { marks: false, fluid: true, dark: true }, DREW_ALL, 'theme: the rim in the other theme');
+  }
+
+  // ---- one thing alone chosen (cones, cuts, a marked feature), the marks on and off, where GL drew everything else:
+  // the plane's kept rim, a folded flat chart's, and the Clocks' mesh (a print under the Fluid, painted into the shutter)
+  const alone = [['cones', { selCones: [0] }], ['cuts', { selCuts: [1] }], ['a mark', { mark: [1] }]];
+  const chosenProbes = (sig, chart, base, a, what) => {
+    draw(sig, chart, base, a, `${what}, nothing chosen`);
+    for (const marks of [true, false]) {
+      for (const [name, sel] of alone) draw(sig, chart, { ...base, ...sel, marks }, a, `${what}, ${name} alone chosen, the marks ${marks ? 'on' : 'off'}`);
+      draw(sig, chart, { ...base, marks }, a, `${what}, nothing chosen, the marks ${marks ? 'on' : 'off'}`);
+    }
+  };
+  for (const [sig, chart] of [['3333', 'disc'], ['*632', 'plane'], ['*632', 'proj'], ['2222', 'riemann']]) {
+    load(sig, chart);
+    chosenProbes(sig, chart, { print: sig === '3333' ? 'chain' : 'none' }, DREW_ALL, 'chosen');
+  }
+  for (const [sig, chart] of [['3333', 'disc'], ['*632', 'plane']]) {
+    load(sig, chart);
+    chosenProbes(sig, chart, { fluid: true, under: 'mesh', motion: 'big', print: sig === '3333' ? 'chain' : 'none' }, DREW_ALL, 'chosen over the Clocks\' mesh');
+  }
+
+  // ---- a ring order with one cone shown: the rosette's one corner, on its folded charts
+  for (const chart of ['logpolar', 'riemann']) {
+    load('*5•', chart);
+    draw('*5•', chart, { rings: true }, DREW_ALL, 'a ring of one cone');
+    draw('*5•', chart, {}, DREW_ALL, 'no ring');
+  }
+
+  // ---- names on the hyperbolic plane at zooms other than 1 (how far out a name still shows is the chart's at zoom 1):
+  // picked at rest, then carried far out by the hand (the page carries them with the picture, D.carry) and drawn while
+  // the hand is on them (not at rest: not picked anew), at the zoom of each frame
+  for (const [chart, zooms, by] of [['disc', [0.35, 0.5, 0.7, 1.6], 1.4], ['klein', [0.4, 0.6, 1.6], 1.4], ['uhp', [1.5, 3], 1.1]]) {
+    load('3333', chart);
+    draw('3333', chart, { names: true, print: 'chain' }, DREW_ALL, 'names picked at rest');
+    draw('3333', chart, { names: true, print: 'chain' }, DREW_ALL, 'names at rest');
+    put({ op: 'pan', v: { sig: '3333' }, by, a: DREW_ALL, dt: 16.667, label: `names carried: the hand moves the surface ${by}` });
+    for (const zoom of [1, ...zooms]) draw('3333', chart, { names: true, rest: false, zoom, print: 'chain' }, DREW_ALL, `names carried, at zoom ${zoom}`);
+  }
+
+  // ---- the commas' blur onset on the flat plane: the strands' painter handed the commas only while they move
+  // (commas.glRest off), the hand just under and just over the 1.5 px onset; the folding pass not asked
+  put({ op: 'flags', f: { 'commas.gl': true, 'commas.glRest': false }, a: DREW_ALL, dt: 0, label: 'the commas in GL only while they move' });
+  for (const sig of ['*632', '2222']) {
+    load(sig, 'plane');
+    for (const motion of ['near-lo', 'near-hi', 'none', 'big']) draw(sig, 'plane', { commas: true, motion, useDomainGL: false }, STRANDS_DREW, `the commas' blur, the hand ${motion}`);
+  }
+  put({ op: 'flags', f: { 'commas.gl': true, 'weave.gl': true, 'commas.glRest': true }, a: DREW_ALL, dt: 0, label: 'the flags as they stand' });
+
+  // ---- the Ripples with a gap between their levels, drawn in 2D on a folded flat chart
+  for (const [sig, chart] of [['*632', 'proj'], ['2222', 'riemann']]) {
+    load(sig, chart);
+    for (const levelGap of [0.3, 0]) draw(sig, chart, { print: 'ripples', levelGap }, NONE_DREW, `the Ripples, a level gap of ${levelGap}`);
+  }
+  return out;
 }

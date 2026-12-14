@@ -20,8 +20,9 @@
 //
 //   --runs all|quick|<id,id>   which runs (default all: tools/lib/pane-cells.mjs RUNS; quick: QUICK)
 //   --seeds n,n,...            each run played under these seeds instead of its own (ids become <run>@<seed>)
-//   --steps n                  each run this many steps long (a wider sweep: 20,000 draws a seed is --steps 6000
-//                              over the five runs, about 2 minutes a seed with four threads)
+//   --steps n                  each run's tour this many steps long (a wider sweep: 20,000 draws a seed is --steps
+//                              6000 over the five runs, about 2 minutes a seed with four threads); the probes
+//                              (tools/lib/pane-cells.mjs probeSteps, 166 steps) come after the tour in every run
 //   --jobs n                   threads at once (default 4; one run to a thread, always: modules keep state)
 //   --root <dir>               play another tree's src/ than this one's (the tool and the script are always this tree's)
 //   --full                     (--record) a value on a line as its canonical text, not its digest: for reading one

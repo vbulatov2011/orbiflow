@@ -9,7 +9,10 @@
 //   Real: src/disc.js of the tree and everything it imports: the 2D painters (disc-paint-2d.js, disc-paint-sphere.js,
 //   euclid-draw.js), the charts, the names, the zoom's step, the kept rim and its key. Real too: the surfaces (model.js),
 //   their scenes (pattern.js scene), their collars (collars-h.js rims, pattern.js collars, prints.js printOf), made by
-//   the tree's own modules as the page makes them.
+//   the tree's own modules as the page makes them. One difference: a hyperbolic scene here is pattern.js's scene as it
+//   comes; the page's (page-scene.js buildSceneForCurrent) adds rims made from its edges, and its rows, cusps and
+//   corners as cones with a `port`. So what D.draw does with those (seam f's sample of a feature by its rim, its
+//   branch for a copy with a port) is not on any tape: test/pane-tape.test.js lists those spoilings as NOT TOLD.
 //   Standing in:
 //   - #c2 and the three pools (and any canvas a painter makes): 2D contexts that write every call and every property
 //     set into a running digest, one digest line a canvas between two events. A clear (clearRect) and a canvas laid
@@ -43,6 +46,9 @@
 //                                     sphere-gl (renderSphere), reproj (reproject), folding (the pass's render)
 //   ask blurInfo                      chain-gl's blurInfo asked by the pane (after its try)
 //   ask folding.can #… -> yes|no      the pass's canRender
+//   ask canUseChainGL #… -> yes|no    canUseChainGL (disc.js), which walks the collar: it has no effect, but it
+//                                     "stays where it is" (spec-painters.md, section 3), so each call is written down
+//                                     with the collar it was handed (the tape's first line says it was found)
 //   make folding pass                 the pane made its folding pass (ensureDomainGLPass)
 //   uhp viewport #…, uhp collar #…    setUhpViewport's and setUhpCollarForTiles's arguments
 //   clocks …                          the Clocks stand-in was asked or told something
@@ -54,7 +60,8 @@
 //
 // WHAT A TAPE IS NOT: no pixel, no card, no compile (the GL painters are scripted: their insides are not on it); no
 // browser's timing; a draw of the page outside the pane (draw2's choices are the script's, page-loop.js is not run).
-// canUseChainGL's walk of the collar has no effect and is not on it.
+// (canUseChainGL's walk of the collar has no effect, but its calls are on it, by the wrapper countCanUse puts round it:
+// until Mon 14 Dec 2026 they were not, and one more call a draw went unseen.)
 //
 // This module is loaded in two ways: by the command and the test, for its helpers (no side effect), and as the body
 // of a worker thread (workerData.paneTape), which records one run of the script on one tree and posts the lines. A
@@ -63,7 +70,8 @@
 
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { registerHooks } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import fs from 'node:fs';
 import path from 'node:path';
 
 export const PANE_TAPE_FORMAT = 1;
@@ -440,12 +448,30 @@ function installPage(env, tape) {
 // ---------------------------------------------------------------------------------------------------- the module hooks
 
 /**
- * The tree's src/pattern.js and src/domain-gl.js are served through a module of the tape's that takes everything from
- * the real one and wraps three names; src/disc.js may be served from a text (a spoiled copy). Nothing is written.
+ * canUseChainGL (src/disc.js), which walks the collar and has no effect, is asked where it stands (spec-painters.md,
+ * section 3: it "stays where it is"): each call is a line, `ask canUseChainGL #<the collar> -> yes|no`. Its definition
+ * is wrapped in the text the module is loaded from; the wrapper hands the collar and the answer to the tape and gives
+ * the answer back. Gives { text, counted }: counted false where the definition is not found (the tape says so on its
+ * first line, so that a tree that moved it parts from one that did not at once, by name).
  */
-function installHooks(root, { discText = null }) {
+export const CAN_USE_DEF = 'const canUseChainGL = (collar) => {';
+export function countCanUse(text) {
+  const at = text.indexOf(CAN_USE_DEF);
+  if (at < 0 || text.indexOf(CAN_USE_DEF, at + 1) >= 0) return { text, counted: false };
+  const wrap = 'const canUseChainGL = (collar) => globalThis.__paneTape.canUse(collar, canUseChainGL__paneTape(collar)); const canUseChainGL__paneTape = (collar) => {';
+  return { text: text.slice(0, at) + wrap + text.slice(at + CAN_USE_DEF.length), counted: true };
+}
+
+/**
+ * The tree's src/pattern.js and src/domain-gl.js are served through a module of the tape's that takes everything from
+ * the real one and wraps three names; src/disc.js may be served from a text (a spoiled copy), and so may any file of
+ * src/ (`srcTexts`, by its path under src/: the test's spoiled painters); src/disc.js is served with canUseChainGL
+ * counted (countCanUse). Nothing is written.
+ */
+function installHooks(root, { discText = null, srcTexts = null, onDisc = () => {} }) {
   const srcUrl = pathToFileURL(path.join(root, 'src') + path.sep).href;
   const discUrl = srcUrl + 'disc.js', patternUrl = srcUrl + 'pattern.js', domainUrl = srcUrl + 'domain-gl.js';
+  const texts = new Map(Object.entries(srcTexts || {}).map(([rel, t]) => [srcUrl + rel.split(path.sep).join('/'), t]));
   const REAL = '?pane-tape-real';
   const virtual = {
     'pane-tape:pattern': `import * as real from ${JSON.stringify(patternUrl + REAL)};
@@ -466,7 +492,13 @@ export function createDomainGLPass(gl, vao, chain) { return globalThis.__paneTap
     },
     load(url, context, next) {
       if (virtual[url]) return { format: 'module', source: virtual[url], shortCircuit: true };
-      if (discText !== null && url === discUrl) return { format: 'module', source: discText, shortCircuit: true };
+      if (url === discUrl) {
+        const text = discText !== null ? discText : texts.has(url) ? texts.get(url) : fs.readFileSync(fileURLToPath(url), 'utf8');
+        const c = countCanUse(text);
+        onDisc(c.counted);
+        return { format: 'module', source: c.text, shortCircuit: true };
+      }
+      if (texts.has(url)) return { format: 'module', source: texts.get(url), shortCircuit: true };
       return next(url, context);
     },
   });
@@ -616,16 +648,18 @@ function scriptedPass(n, { tape, A }) {
  * One run of the script on one tree, in this thread. `run`: { seed, pane, steps, block } (pane-cells.mjs paneScript),
  * or `script`: { pane, steps, seed } given whole;
  * `clocksBlock`: the text of page.js's block around the pane, or '' to play with no Clocks block; `discText`: a text
- * for the tree's src/disc.js (a spoiled copy); `against`: a tape's lines, to stop at the first that differs.
+ * for the tree's src/disc.js (a spoiled copy); `srcTexts`: texts for other files of src/, by their paths under it (the
+ * test's spoiled painters); `against`: a tape's lines, to stop at the first that differs.
  * Gives { lines, throws, steps } or throws Seen.
  */
-export async function recordRun({ root, run = null, script: given = null, clocksBlock = '', discText = null, against = null, full = false }) {
+export async function recordRun({ root, run = null, script: given = null, clocksBlock = '', discText = null, srcTexts = null, against = null, full = false }) {
   const script = given || (await import('./pane-cells.mjs')).paneScript(run);
   const env = { ...script.pane, screen: script.pane.screen.slice(), inner: script.pane.inner.slice(), now: 1000, seed: given ? (given.seed || 1) : run.seed };
   env.names = ['c2', 'pool0', 'pool1', 'pool2', 'gl'];
   const tape = createTape({ against, full });
   const page = installPage(env, tape);
-  installHooks(root, { discText });
+  let canUseCounted = null;
+  installHooks(root, { discText, srcTexts, onDisc: (counted) => { canUseCounted = counted; } });
   // what the step in hand answers (set before each step)
   let answers = script.steps.length ? script.steps[0].a || {} : {};
   const A = () => answers;
@@ -634,6 +668,7 @@ export async function recordRun({ root, run = null, script: given = null, clocks
     uhpViewport: (vp) => tape.ev('uhp viewport ' + tape.val(vp)),
     uhpCollar: (tiles, info) => tape.ev(`uhp collar ${tiles ? (LABELS.get(tiles) || 'tiles') : 'none'} ` + tape.val(info)),
     makePass: () => { tape.ev('make folding pass'); return scriptedPass(++passes, { tape, A }); },
+    canUse: (collar, yes) => { tape.ev(`ask canUseChainGL ${tape.val(collar)} -> ${yes ? 'yes' : 'no'}`); return yes; },
   };
   const src = (rel) => import(pathToFileURL(path.join(root, 'src', rel)).href);
   const [discMod, modelMod, patternMod, collarsH, printsMod, flagsMod, sceneMod, euc, eucChart, chartMod, commasMod, motionMod, marksMod, hyp] = await Promise.all([
@@ -641,6 +676,8 @@ export async function recordRun({ root, run = null, script: given = null, clocks
     src('euclidean.js'), src('euclid-chart.js'), src('chart.js'), src('commas.js'), src('vendor/motion/motion-60hz.js'), src('marks.js'), src('hyp.js'),
   ]);
   if (typeof patternMod.setSceneDefer === 'function') patternMod.setSceneDefer((fn) => setTimeout(fn, 0));
+  // (whether canUseChainGL's calls are on this tape: a tree where it is not found parts from one where it is, here)
+  tape.ev(canUseCounted ? 'canUseChainGL counted' : 'canUseChainGL NOT FOUND in src/disc.js: its calls are not on this tape');
 
   // the pane, as page.js makes it: #c2, then the disc (its three pools, chain-gl's canvas)
   const c2 = page.makeCanvas('c2');
