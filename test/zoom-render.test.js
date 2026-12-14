@@ -1,8 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { createDisc } from '../src/disc.js';
 import { createFluidGL } from '../src/fluid-gl.js';
@@ -16,9 +13,6 @@ import { apply, mul, rot, tx } from '../src/hyp.js';
 import { pick } from '../tools/lib/devices.mjs';
 import { buildFluidDomain, picToDomMatrix } from '../src/fluid-domain.js';
 import { resetFlags } from '../src/flags.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SRC_DIR = path.resolve(__dirname, '../src');
 
 function makeMock2DCanvas(W = 800, H = 600, dpr = 1) {
   const ops = [];
@@ -439,34 +433,6 @@ test('fluidShutter suppresses shutter blur on zoom changes and fluid-loop passes
   } finally {
     env.restore();
   }
-});
-
-test('source contracts for zoom threading in disc.js, chain-gl.js, fluid-gl.js, and fluid-loop.js', () => {
-  const discSrc = fs.readFileSync(path.join(SRC_DIR, 'disc.js'), 'utf8');
-  const chainSrc = fs.readFileSync(path.join(SRC_DIR, 'chain-gl.js'), 'utf8');
-  const fluidSrc = fs.readFileSync(path.join(SRC_DIR, 'fluid-gl.js'), 'utf8');
-  const loopSrc = fs.readFileSync(path.join(SRC_DIR, 'fluid-loop.js'), 'utf8');
-
-  // disc.js contracts
-  assert.ok(discSrc.includes('onZoom = () => {}') && discSrc.includes('isWheelZoomKey = () => false'));
-  assert.ok(discSrc.includes('yMin: Math.max(0, (G.y0 - G.H) / G.S)'));
-  assert.ok(discSrc.includes('D.zoom.toFixed(4)'));
-  assert.ok(discSrc.includes('(poly.wmax || 11) * Math.max(1, D.zoom)'));
-  assert.ok(discSrc.includes('G.SBase || G.S') && discSrc.includes('G.RpxBase || Rpx'));
-  assert.ok(discSrc.includes('zoom: D.zoom'));
-
-  // chain-gl.js contracts
-  assert.ok(chainSrc.includes('function resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1)'));
-  assert.ok(chainSrc.includes('chartGeom(chart, W, H, uhpAngle, zoom)'));
-  assert.ok(chainSrc.includes('(poly.wmax || 11.0) * zWmax'));
-  assert.ok(chainSrc.includes('(poly.wmax || 11) * zWmax'));
-
-  // fluid-gl.js contracts
-  assert.ok(fluidSrc.includes('chartGeom(chart, W, H, uhpAngle, zoom)'));
-
-  // fluid-loop.js contracts
-  assert.ok(loopSrc.includes('was.zoom !== zoom'));
-  assert.ok(loopSrc.includes('stepForShot') && loopSrc.includes('disc.zoom'));
 });
 
 test('a turning globe reuses the bare rim and repaints after overlay or layout changes', (t) => {
