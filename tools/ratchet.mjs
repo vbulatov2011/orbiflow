@@ -212,7 +212,7 @@ async function pageBuilt({ noMinify, skipGen, fresh }) {
       return { error: `isolated temp build failed: ${detail}` };
     }
   };
-  const k = fresh ? { key: null, why: '--fresh' } : await keyOfBuild({ noMinify, skipGen });
+  const k = fresh ? { key: null, why: '--fresh' } : await keyOfBuild({ noMinify, skipGen }).catch((err) => ({ key: null, why: `its source could not be read: ${err?.message || err}` }));
   if (!k.key) {
     tempBuildDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-ratchet-'));
     const manifest = make(tempBuildDir);

@@ -343,4 +343,10 @@ test('the ratchet keeps a build by its source, and serves it again to the same s
   assert.equal(fresh.how, 'made afresh');
   assert.match(fresh.out, /for this run alone \(--fresh\)/);
   assert.ok(!fs.existsSync(fresh.dir), 'a --fresh build is gone after its run');
+  // a tools/build.mjs whose source cannot be read for a key (here: it does not export buildNameOf) builds for the run alone
+  const buildPath = path.join(dir, 'tools', 'build.mjs');
+  fs.writeFileSync(buildPath, fs.readFileSync(buildPath, 'utf8').replace('export async function buildNameOf', 'async function buildNameOf'));
+  const unread = built();
+  assert.equal(unread.how, 'made afresh');
+  assert.match(unread.out, /for this run alone \(its source could not be read: /);
 });
