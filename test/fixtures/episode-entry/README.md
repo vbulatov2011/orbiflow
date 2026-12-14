@@ -1,0 +1,20 @@
+# The episode, pinned (`test/episode-entry.test.js`)
+
+What the logger (`src/skip-log.js`, with `src/skip-log-format.js` and the transport of `src/skip-log-capture.js`)
+handed its transport and kept in storage, run on the stand-in clock, page and transport of
+`test/episode-entry.test.js`. Written from main at 8688030 (its `src/` is f80c90a's), Sun 13 Dec 2026.
+
+| File | What it holds |
+|---|---|
+| `page.sent.jsonl` | every body sent by a host wired as `src/page-fidelity.js` wires the logger, one a line, as sent: 17 bodies, the 16 episodes and the third again (as a retry sends it) |
+| `page.stored.json` | that host's list in storage at the end (`orbiflow.skipLog.v1`, each entry as `compactReportForStorage` keeps it) |
+| `bare.sent.jsonl` | the same for a host with none of the page's windows, cursor, GPU pipe, window or document, whose transport sends in batches (`{"episodes":[...]}`): 9 bodies, 14 episodes |
+| `bare.stored.json` | that host's list in storage at the end |
+
+The test compares the strings whole: byte for byte, keys in order. When one differs it names the body, its episodes,
+and the first key that is out of order or the first value that differs.
+
+These are what main does, not what it ought to do: a lane of the refactor (spec-meters, E1 and E2) is held to them
+as they are, and never writes them again. `EPISODE_PIN_WRITE=1 node --test test/episode-entry.test.js` rewrites them
+from the tree it runs in: that is for a change of the episode itself, made on purpose (a new field), with its reason
+in the commit.
