@@ -56,7 +56,6 @@ import {
   sparkLifePart, speckLifePart, createSparkSystem,
 } from './fluid-sparks-gl.js';
 import {
-  wantAdaptiveSimRes as wantAdaptiveSimResCfg,
   wantAdaptiveDyeRes as wantAdaptiveDyeResCfg,
   resolveViscosityTuning,
 } from './fluid-quality.js';
@@ -866,24 +865,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   const fullS = { tier: 0 };
   const fullGrids = (tier) => { fullS.tier = tier; return fluidPlan.fullGrids(devView, fullS); };
 
+  // (the flow grid the engine wants: src/plan-fluid.js, `simRes`, handed the knob's step rate and the filter as read
+  // here, and what its rules read of the engine; the record is kept)
+  const simS = {
+    domain: null, chart: 'disc', BASE_SIM_RES, domHx: 0, domHy: 0, displayFilter: undefined, stepRate: undefined,
+    tier: 0, lastCanvasW: 0, lastCanvasH: 0,
+  };
   const wantAdaptiveSimRes = (domain, chart = 'disc') => {
     const stepRate = readKnob('fluid.stepRate');
     const displayFilter = adaptiveGridDisplayFilter(stepRate);
-    const baseSim = wantAdaptiveSimResCfg(domain, chart, { baseSimRes: BASE_SIM_RES, isPhone, domHx, domHy, displayFilter, stepRate });
-    if (!domain || displayFilter === 'bilinear' || stepRate === 2 || isPhone || !fullGrids(lastRenderTier)) return baseSim;
-    if (domain.kind === 'H' && domain.colorSym) {
-      if (!isTouch && gpuClass === 'desktop_high') return Math.max(256, baseSim);
-      if (gpuClass === 'tablet_high') return Math.max(192, baseSim);
-    }
-    if (domain.kind === 'E' && !domain.frieze && !domain.rosette && chart === 'plane') {
-      if (!isTouch && gpuClass === 'desktop_high') {
-        return Math.max(isWideEuclidPlane(domain) ? 448 : 256, baseSim);
-      }
-      if (gpuClass === 'tablet_high' && isWideEuclidPlane(domain)) {
-        return Math.max(224, baseSim);
-      }
-    }
-    return baseSim;
+    simS.domain = domain; simS.chart = chart; simS.domHx = domHx; simS.domHy = domHy;
+    simS.displayFilter = displayFilter; simS.stepRate = stepRate; simS.tier = lastRenderTier;
+    simS.lastCanvasW = lastCanvasW; simS.lastCanvasH = lastCanvasH;
+    return fluidPlan.simRes(devView, simS);
   };
 
   const wantAdaptiveDyeRes = (domain, chart = 'disc', zoom = 1, tier = lastRenderTier, dyeOnlyNow = ctx.dyeOnly) => {

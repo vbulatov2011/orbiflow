@@ -39,5 +39,13 @@ proveLevers(test, {
       domain: s.domain, chart: s.chart,
       opts: { baseSimRes: s.baseSimRes, isPhone: s.isPhone, domHx: s.domHx, domHy: s.domHy, displayFilter: s.displayFilter, stepRate: s.stepRate },
     }),
+    // The helpers the old lines call are their own old lines, as the engine had them (each proven as a lever too).
+    simRes: (dev, s) => ({
+      ...freeOf(dev, s),
+      wantAdaptiveSimResCfg: (domain, chart, opts) => legacy.simGrid({ domain, chart, opts }),
+      fullGrids: (tier) => legacy.fullGrids({ gpuClass: dev.gpuClass, tier }),
+      lastRenderTier: s.tier,
+      isWideEuclidPlane: (domain) => legacy.isWideEuclidPlane({ domain, lastCanvasW: s.lastCanvasW, lastCanvasH: s.lastCanvasH }),
+    }),
   },
 });

@@ -147,6 +147,35 @@ export function simGrid(dev, s) {
   return wantAdaptiveSimRes(domain, chart, { baseSimRes, isPhone, domHx, domHy, displayFilter, stepRate });
 }
 
+/**
+ * The flow grid the engine wants for a surface in a chart: the base by surface and chart (wantAdaptiveSimRes), and
+ * finer on the strong classes at the levels that keep the full grids, for a colour-symmetric hyperbolic piece and a
+ * wallpaper in the plane. The engine has read the step rate's knob and the display filter (gridDisplayFilter) and
+ * hands both in s. The old lines called wantAdaptiveSimResCfg (the engine's name for wantAdaptiveSimRes), and two
+ * helpers that moved too: `fullGrids(lastRenderTier)` is `fullGrids(dev, s)`, s.tier being lastRenderTier, and
+ * `isWideEuclidPlane(domain)` is `isWideEuclidPlane(dev, s)`, s.domain being that domain.
+ */
+export function simRes(dev, s) {
+  const { isPhone, isTouch } = dev, gpuClass = dev.gpuClass;
+  const { domain, chart, BASE_SIM_RES, domHx, domHy, displayFilter, stepRate } = s;
+  const wantAdaptiveSimResCfg = wantAdaptiveSimRes;
+    const baseSim = wantAdaptiveSimResCfg(domain, chart, { baseSimRes: BASE_SIM_RES, isPhone, domHx, domHy, displayFilter, stepRate });
+    if (!domain || displayFilter === 'bilinear' || stepRate === 2 || isPhone || !fullGrids(dev, s)) return baseSim;
+    if (domain.kind === 'H' && domain.colorSym) {
+      if (!isTouch && gpuClass === 'desktop_high') return Math.max(256, baseSim);
+      if (gpuClass === 'tablet_high') return Math.max(192, baseSim);
+    }
+    if (domain.kind === 'E' && !domain.frieze && !domain.rosette && chart === 'plane') {
+      if (!isTouch && gpuClass === 'desktop_high') {
+        return Math.max(isWideEuclidPlane(dev, s) ? 448 : 256, baseSim);
+      }
+      if (gpuClass === 'tablet_high' && isWideEuclidPlane(dev, s)) {
+        return Math.max(224, baseSim);
+      }
+    }
+    return baseSim;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -230,5 +259,32 @@ export const LEVERS = Object.freeze({
       stepRate: [1, 2, 3],
     },
     odd: 'the sphere\'s early return gives what the last line gives it anyway: a sphere not returned there meets no other arm (each asks for E or H) and is given its base at the end. A wide hyperbolic piece is 0.88 here and WIDE_PIECE, 0.85, for the ink (wantAdaptiveDyeRes). The base by the phone flag (128 or 160) is a copy of src/fluid-gl.js\'s, which always hands its own',
+  },
+  simRes: {
+    from: 'src/fluid-gl.js:861-875',
+    dev: 'dev',
+    when: 'view',
+    reads: ['domain', 'domain.kind', 'domain.colorSym', 'domain.frieze', 'domain.rosette', 'domain.domHalf', 'domain.e1', 'domain.e2',
+      'chart', 'BASE_SIM_RES', 'domHx', 'domHy', 'displayFilter', 'stepRate', 'tier', 'lastCanvasW', 'lastCanvasH'],
+    // (each arm's surface: a colour-symmetric piece narrow and wide, one without the symmetry, a wallpaper narrow and
+    // wide, a frieze, a rosette, a sphere, none; the plane and two other charts; both filters; the step rates; the
+    // levels about where the grids stop being full; a window narrow and wide)
+    edges: {
+      domain: [
+        null, { kind: 'H', colorSym: true }, { kind: 'H', colorSym: true, domHalf: [0.9, 0.9] }, { kind: 'H' },
+        { kind: 'E', e1: [1, 0], e2: [0, 1] }, { kind: 'E', e1: [2.5, 0], e2: [0, 1] },
+        { kind: 'E', frieze: true, e1: [2.5, 0], e2: [0, 1] }, { kind: 'E', rosette: true, e1: [2.5, 0], e2: [0, 1] }, { kind: 'S' },
+      ],
+      chart: ['plane', 'disc', 'proj'],
+      BASE_SIM_RES: [128, 160],
+      domHx: [0.5],
+      domHy: [0.5],
+      displayFilter: ['catmull', 'bilinear'],
+      stepRate: [1, 2, 3],
+      tier: [0, 1, 2],
+      lastCanvasW: [899, 2000],
+      lastCanvasH: [2000],
+    },
+    odd: '',
   },
 });

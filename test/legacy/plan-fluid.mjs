@@ -104,3 +104,28 @@ function isEuclid3ViewChart(chart) {
   return baseSimRes;
   //>>>
 }
+
+/**
+ * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
+ * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each
+ * its own old lines above (the test's `free`).
+ */
+export function simRes({ wantAdaptiveSimResCfg, domain, chart, BASE_SIM_RES, isPhone, domHx, domHy, displayFilter, stepRate, fullGrids, lastRenderTier, isTouch, gpuClass, isWideEuclidPlane }) {
+  //<<< src/fluid-gl.js:861-875
+    const baseSim = wantAdaptiveSimResCfg(domain, chart, { baseSimRes: BASE_SIM_RES, isPhone, domHx, domHy, displayFilter, stepRate });
+    if (!domain || displayFilter === 'bilinear' || stepRate === 2 || isPhone || !fullGrids(lastRenderTier)) return baseSim;
+    if (domain.kind === 'H' && domain.colorSym) {
+      if (!isTouch && gpuClass === 'desktop_high') return Math.max(256, baseSim);
+      if (gpuClass === 'tablet_high') return Math.max(192, baseSim);
+    }
+    if (domain.kind === 'E' && !domain.frieze && !domain.rosette && chart === 'plane') {
+      if (!isTouch && gpuClass === 'desktop_high') {
+        return Math.max(isWideEuclidPlane(domain) ? 448 : 256, baseSim);
+      }
+      if (gpuClass === 'tablet_high' && isWideEuclidPlane(domain)) {
+        return Math.max(224, baseSim);
+      }
+    }
+    return baseSim;
+  //>>>
+}
