@@ -6,7 +6,7 @@ import { setKnob, setKnobs, knobDefs } from './knobs.js';
 import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
 import {
   tierPreset, levelLevers, reasons, baseIters, learnedTier, releaseReason, skipEvidence, windowTrigger, stepDownRate,
-  tierCeiling, motionCeiling,
+  tierCeiling, motionCeiling, anticipatedTier,
 } from './plan-governor.js';
 
 // What device this is, and the class of its graphics card, are said in device-profile.js since Sun 13 Dec 2026: the
@@ -489,6 +489,8 @@ export function createGovernor(opts = {}) {
 
   // (what the levers of a motion are handed: a record kept here and filled at each motion)
   const motionCeilingIn = { ctx: null, gpuInfo: null };
+  const anticipatedTierIn = { hardHint: false, maxTierNow: 0, ctx: null, learned: 0 };
+  const anticipatedTierOut = { predicted: 0, wantTier: 0 };
 
   /** Inform the governor of active motion; proactively engages learned/predicted tier on mobile_mid/desktop_igpu. */
   function noteMotion(t = nowFn(), ctx = {}) {
@@ -517,9 +519,11 @@ export function createGovernor(opts = {}) {
     motionCeilingIn.gpuInfo = gpuInfo;
     const maxTierNow = motionCeiling(devView, motionCeilingIn);
     const learned = curWorkloadKey && hardWorkloads.has(curWorkloadKey) ? hardWorkloads.get(curWorkloadKey) : 0;
-    const predicted = (hardHint && (isPhone || effectiveIsTouch() || gpuInfo.gpuClass === 'desktop_igpu'))
-      ? Math.min(maxTierNow, Math.max(1, ctx.hardTier || 1)) : 0;
-    const wantTier = Math.min(maxTierNow, Math.max(learned, predicted));
+    anticipatedTierIn.hardHint = hardHint;
+    anticipatedTierIn.maxTierNow = maxTierNow;
+    anticipatedTierIn.ctx = ctx;
+    anticipatedTierIn.learned = learned;
+    const { predicted, wantTier } = anticipatedTier(devView, anticipatedTierIn, anticipatedTierOut);
     if (wantTier > tier) {
       if (tier === gpuInfo.floorTier && dropCount === 0) motionOnlyDrop = true;
       tier = wantTier;

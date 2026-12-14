@@ -140,3 +140,13 @@ export function motionCeiling({ ctx, gpuInfo }) {
   //>>>
   return maxTierNow;
 }
+
+/** The level a hard motion is given, and the level wanted ahead of it: noteMotion's lines after the read of its memory. */
+export function anticipatedTier({ hardHint, isPhone, effectiveIsTouch, gpuInfo, maxTierNow, ctx, learned }) {
+  //<<< src/governor.js:578-580
+    const predicted = (hardHint && (isPhone || effectiveIsTouch() || gpuInfo.gpuClass === 'desktop_igpu'))
+      ? Math.min(maxTierNow, Math.max(1, ctx.hardTier || 1)) : 0;
+    const wantTier = Math.min(maxTierNow, Math.max(learned, predicted));
+  //>>>
+  return { predicted, wantTier };
+}

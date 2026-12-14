@@ -20,6 +20,8 @@ export const CHANGES_NOTHING = {
   // caller leaves the flag out with a base that is no positive number (test/governor.test.js asks tierPreset(1),
   // tierPreset(2) and tierPreset(tier) with the default base, 14, which is positive and so decides alone).
   'tierPreset: false -> true #1': 'the default isPhone = false is never taken: levelLevers hands tierPreset dev.isPhone, a boolean in every view, and where the default is taken (a caller that gives no flag) the base 14 is positive and decides alone',
+  // anticipatedTier: the hint's fallback stands under Math.max(1, …) (the lever's `odd` says so).
+  'anticipatedTier: 1 -> 0 #2': 'the fallback of `ctx.hardTier || 1` stands under Math.max(1, …): a hint that is missing, 0 or NaN falls back to 0 or to 1, and Math.max gives 1 either way; a hint that is truthy is taken as it is by both',
 };
 
 proveLevers(test, {
@@ -31,5 +33,6 @@ proveLevers(test, {
     reasons: withProfileClass,
     releaseReason: withProfileClass,
     skipEvidence: withTouchCall,
+    anticipatedTier: withTouchCall,
   },
 });

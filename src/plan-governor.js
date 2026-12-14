@@ -191,6 +191,22 @@ export function motionCeiling(dev, s) {
   return maxTierNow;
 }
 
+/**
+ * The level a hard motion is given before any skip, and the level the governor wants ahead of the motion: a motion
+ * the page calls hard is given level 1 (or the hint's) under the ceiling, on a phone, a touch device or an integrated
+ * card; and what the governor learned of the view, where that is deeper. `out` gets both names.
+ */
+export function anticipatedTier(dev, s, out) {
+  const { isPhone } = dev, effectiveIsTouch = dev.isTouch, gpuInfo = dev;
+  const { hardHint, maxTierNow, ctx, learned } = s;
+    const predicted = (hardHint && (isPhone || effectiveIsTouch || gpuInfo.gpuClass === 'desktop_igpu'))
+      ? Math.min(maxTierNow, Math.max(1, ctx.hardTier || 1)) : 0;
+    const wantTier = Math.min(maxTierNow, Math.max(learned, predicted));
+  out.predicted = predicted;
+  out.wantTier = wantTier;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   levelLevers: {
     from: 'src/governor.js:137-168',
@@ -321,5 +337,20 @@ export const LEVERS = Object.freeze({
       ],
     },
     odd: 'the window\'s ceiling (the lever tierCeiling) written again with another test: it never takes the extreme ceiling, and it asks `ctx?.isFluid === false` where that asks `!isFluid`, so a motion whose record says nothing of the print is taken for a fluid here',
+  },
+  anticipatedTier: {
+    from: 'src/governor.js:578-580',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['hardHint', 'maxTierNow', 'ctx', 'ctx.hardTier', 'learned'],
+    edges: {
+      hardHint: [false, true],
+      maxTierNow: [0, 1, 2],
+      // (the page never hands a hint of its own: {} is its case; null as the old text allows a null record, which
+      // then throws where the hint is read, in both)
+      ctx: [{}, { hardTier: 0 }, { hardTier: 1 }, { hardTier: 2 }, { hardTier: 3 }, { hardTier: -1 }, { hardTier: NaN }, null],
+      learned: [0, 1, 2],
+    },
+    odd: '`isPhone ||` adds nothing: a phone is a touch device in every view (the governor makes a phone\'s touch true). The hint\'s fallback `|| 1` stands under Math.max(1, …), so a missing hint and a hint of 0 give 1 either way; and no caller hands a hint (the page\'s noteMotion gives workloadKey, hardMotion, isFluid): a hard motion is always given level 1 under the ceiling',
   },
 });
