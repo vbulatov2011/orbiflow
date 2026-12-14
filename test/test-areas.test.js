@@ -866,6 +866,90 @@ test('the default path: the change since the base, committed or not, files not y
   assert.deepEqual(sorted(area.units.files.map((u) => u.file)).filter((f) => !f.startsWith('tools/')), ['test/scan.test.js'], "--area: the unit files that reach the area's files, and the scanners");
 });
 
+// ------------------------------------------------------------------------------------------------ a commit replayed
+// The lane `enough` of the tests' spec (Mon 14 Dec 2026): a commit that broke a check, replayed through the selector,
+// says whether `npm run t` would have run what caught it. On a repository of its own whose history goes as this one's
+// went: first one tools/check.mjs with its sections in it, which knew --list and no --list-json (and, as the old one
+// did, ran every section on an option it did not know: here it writes that down); then the split, a map with `also`.
+// The replay must read the commit's own tree (today a.test.js no longer imports src/a.js), list that tree's sections by
+// what its tools/check.mjs answers, give a section still in it the home its id has today, take the commit's own change
+// (to its first parent), and say a catcher left out, or not yet there.
+test('--replay: a commit that broke a check, its own change in its own tree; what the selector chose, and whether the catcher was among it', (t) => {
+  const OLD_CHECK = [
+    "import fs from 'node:fs';",
+    'const SECTIONS = [];',
+    'const section = (name, fn) => SECTIONS.push({ name, fn });',
+    SECTIONS_START,
+    "section('one: of a', async () => 1);",
+    "section('two: of b', async () => 2);",
+    SECTIONS_END,
+    "if (process.argv.includes('--list')) { for (const s of SECTIONS) console.log(s.name); process.exit(0); }",
+    "fs.writeFileSync(process.env.FIXTURE_RAN_ALL, 'every section ran, on an option it did not know');",
+  ].join('\n') + '\n';
+  const unit = (name, what) => `import test from 'node:test';\n${what}\ntest('${name}', () => {});\n`;
+  const dir = treeWith(t, {
+    'package.json': '{"name":"orbiflow-fixture","type":"module"}\n',
+    'src/a.js': 'export const a = 1;\n', 'src/b.js': 'export const b = 1;\n',
+    'test/a.test.js': unit('a', "import { a } from '../src/a.js';"),
+    'test/b.test.js': unit('b', "import { b } from '../src/b.js';"),
+    'tools/check.mjs': OLD_CHECK,
+  });
+  for (const rel of ['tools/test-for.mjs', 'tools/lib/test-graph.mjs']) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, rel), path.join(dir, rel));
+  }
+  const ranAll = path.join(path.dirname(dir), `${path.basename(dir)}-ran-all.txt`);
+  t.after(() => fs.rmSync(ranAll, { force: true }));
+  const env = { ...process.env, FIXTURE_RAN_ALL: ranAll, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  delete env.NODE_TEST_CONTEXT;
+  const git = (...a) => { const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-C', dir, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'one tools/check.mjs, --list alone');
+  // the culprit: a change of src/a.js, of area one
+  fs.writeFileSync(path.join(dir, 'src', 'a.js'), 'export const a = 2;\n');
+  git('commit', '-q', '-am', 'the culprit'); const culprit = git('rev-parse', 'HEAD');
+  // then the split, the map, a unit file that no longer imports src/a.js, and a new one
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+  write('tools/check.mjs', [
+    "import { SECTIONS } from './check/harness.mjs';", SECTIONS_START, "await import('./check/sections.mjs');", SECTIONS_END,
+    "if (process.argv.includes('--list-json')) console.log(JSON.stringify(SECTIONS.map(({ id, name }) => ({ id, name }))));",
+  ].join('\n') + '\n');
+  write('tools/check/harness.mjs', "import crypto from 'node:crypto';\nexport const SECTIONS = [];\nexport const section = (name, fn) => SECTIONS.push({ id: 'sec:' + crypto.createHash('sha256').update(name).digest('hex').slice(0, 12), name, fn });\n");
+  write('tools/check/sections.mjs', "for (const f of ['one/s1.mjs', 'two/s2.mjs']) await import(new URL(f, import.meta.url).href);\n");
+  write('tools/check/one/s1.mjs', "import { section } from '../harness.mjs';\nsection('one: of a', async () => 1);\n");
+  write('tools/check/two/s2.mjs', "import { section } from '../harness.mjs';\nsection('two: of b', async () => 2);\n");
+  write('tools/test-areas.json', `${JSON.stringify({ about: 'a fixture', areas: ['one', 'two'], spine: ['package.json', 'tools/check/harness.mjs', 'tools/check/sections.mjs'], src: { 'src/a.js': 'one', 'src/b.js': 'two' }, noPage: ['test/**'], also: {}, retired: {}, smoke: { sections: [], units: [] }, always: [] }, null, 1)}\n`);
+  write('test/a.test.js', unit('a, which no longer imports src/a.js', ''));
+  write('test/new.test.js', unit('new', "import { a } from '../src/a.js';"));
+  git('add', '-A'); git('commit', '-q', '-m', 'the split');
+  const idOf = (name) => `sec:${crypto.createHash('sha256').update(name).digest('hex').slice(0, 12)}`;
+  const replay = (...a) => spawnSync(process.execPath, [path.join(dir, 'tools', 'test-for.mjs'), ...a], { cwd: dir, encoding: 'utf8', env, maxBuffer: 1 << 26 });
+  const caught = replay('--replay', culprit.slice(0, 7), '--caught-by', 'test/a.test.js', '--caught-by', 'one: of a', '--caught-by', 'test/new.test.js', '--json');
+  assert.equal(caught.status, 0, `${caught.stdout}\n${caught.stderr}`);
+  const got = JSON.parse(caught.stdout), row = got.rows[0];
+  assert.equal(row.commit, culprit.slice(0, 7));
+  assert.deepEqual(row.files, ['src/a.js'], "the commit's own change, to its first parent");
+  assert.equal(row.whole, false);
+  assert.deepEqual(row.areas, ['one']);
+  assert.equal(row.sections.listedBy, '--list', 'its tools/check.mjs knew --list alone, and was asked that');
+  assert.ok(!fs.existsSync(ranAll), 'an older tools/check.mjs is never handed an option it does not know');
+  const [unitA, sectionOne, unitNew] = row.catchers;
+  assert.deepEqual([unitA.caught, unitA.why], [true, 'imports src/a.js'], "the unit file, by the commit's own tree (today it imports nothing)");
+  assert.deepEqual([sectionOne.caught, sectionOne.why, sectionOne.ids], [true, 'area one', [idOf('one: of a')]], 'a section still in its tools/check.mjs, by the home its id has today');
+  assert.deepEqual([unitNew.there, unitNew.caught], [false, false], 'a unit file the commit did not have');
+  assert.deepEqual(got.summary, { commits: 1, catchers: 3, caught: 2, leftOut: 0, notThere: 1, whole: 0 });
+  // a catcher left out: exit 1, and the words say the areas apart; a list of commits and catchers by a file
+  const list = path.join(path.dirname(dir), `${path.basename(dir)}-culprits.txt`);
+  t.after(() => fs.rmSync(list, { force: true }));
+  fs.writeFileSync(list, `# a comment\n${culprit.slice(0, 7)}\ttest/a.test.js\n${culprit}\ttwo: of b\n`);
+  const missed = replay('--replay', list);
+  assert.equal(missed.status, 1, `${missed.stdout}\n${missed.stderr}`);
+  assert.match(missed.stdout, /^ {2}two: of b: LEFT OUT \(its areas two; the change's one; no section's code in node reaches a changed file of it\)$/m);
+  assert.match(missed.stdout, /^ {2}test\/a\.test\.js: caught \(imports src\/a\.js\)$/m);
+  assert.match(missed.stdout, /^in all: 1 of 2 catchers chosen; 1 left out; 0 not in their commit's tree; 0 of 2 commits chose everything$/m);
+  const wrong = replay('--replay', culprit, '--run');
+  assert.equal(wrong.status, 2, '--replay runs nothing');
+});
+
 // ------------------------------------------------------------------------------------------------ the ratchet's build
 // tools/ratchet.mjs keeps the page it built by its source and serves it again to a run of the same source (the
 // spec's lane select, step 4). Shown on a small page of its own, with a temporary folder of its own: the same source

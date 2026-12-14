@@ -22,6 +22,14 @@
 //   node tools/test-for.mjs --history <n> [--of <rev>] [--times <file>]    the last n commits of <rev> (first parents;
 //                                            default origin/main) put through today's map and graph: how many needed
 //                                            no section, how many everything, and what share the others needed
+//   node tools/test-for.mjs --replay <commit> --caught-by <what> ...    a commit that broke a check, its own change (to
+//                                            its first parent) in its own tree, through this selector and today's map:
+//                                            what it would have chosen, and whether what caught the fault was among it.
+//                                            <what>: a unit file, a section's id (sec:...), or words of a section's name;
+//                                            --caught-by again for each catcher, --replay again for each commit
+//   node tools/test-for.mjs --replay <file>  the same for a list: a line each, the commit and its catchers, apart by
+//                                            tabs (or by spaces where no catcher holds one); '#' begins a comment.
+//                                            Exit 1 when a catcher was left out
 //
 // What it takes (tools/test-areas.json says what each file is; tools/lib/test-graph.mjs has the rules):
 //   a file the page is built from        the unit files that reach it; its area's sections (home and also) and the smoke
@@ -45,13 +53,15 @@
 // is still owed before a build is stamped, before a lane lands, and each night.
 //
 // Exit 0: what ran passed (or nothing ran). 1: a unit file or a section failed. 2: a wrong call or an invalid run.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   graphOf, treeOf, withGone, unitsFor, readMap, kindOf, outlineOfCheck, idsByName, sectionReachOf, sectionsReaching, sectionWhy, selectFor,
-  sectionUnitsOf, idsOfSections, homesOf, areasOfSection,
+  sectionUnitsOf, idsOfSections, homesOf, areasOfSection, isUnitFile,
 } from './lib/test-graph.mjs';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);   // (node --test runs this file too: its name is test-*.mjs)
@@ -62,11 +72,13 @@ const stop = (words) => { throw new Stop(words); };
 const flushed = () => new Promise((resolve) => process.stdout.write('', resolve));
 
 function optionsOf(argv) {
-  const opt = { run: false, dry: false, json: false, units: false, smoke: false, area: [], base: '', jobs: '', times: '', history: 0, of: 'origin/main', files: [], help: false };
+  const opt = { run: false, dry: false, json: false, units: false, smoke: false, area: [], base: '', jobs: '', times: '', history: 0, of: 'origin/main', replay: [], files: [], help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => { const v = argv[++i]; if (v === undefined || v.startsWith('--')) stop(`${a} needs a value (node tools/test-for.mjs --help)`); return v; };
-    if (a === '--run') opt.run = true;
+    if (a === '--replay') opt.replay.push({ spec: value(), catchers: [] });
+    else if (a === '--caught-by') { const v = value(); if (!opt.replay.length) stop('--caught-by names what caught the commit of the --replay before it'); opt.replay[opt.replay.length - 1].catchers.push(v); }
+    else if (a === '--run') opt.run = true;
     else if (a === '--dry') opt.dry = true;
     else if (a === '--json') opt.json = true;
     else if (a === '--units') opt.units = true;
@@ -81,8 +93,9 @@ function optionsOf(argv) {
     else if (a.startsWith('-')) stop(`unknown argument ${a} (node tools/test-for.mjs --help)`);
     else opt.files.push(a);
   }
-  if ([opt.units, opt.smoke, opt.area.length > 0, opt.history > 0].filter(Boolean).length > 1) stop('--units, --smoke, --area and --history are each a choice of their own');
+  if ([opt.units, opt.smoke, opt.area.length > 0, opt.history > 0, opt.replay.length > 0].filter(Boolean).length > 1) stop('--units, --smoke, --area, --history and --replay are each a choice of their own');
   if (Number.isNaN(opt.history) || opt.history < 0) stop('--history needs a number of commits');
+  if (opt.replay.length && (opt.run || opt.files.length || opt.base)) stop('--replay runs nothing and takes no files and no --base: each commit is its own change');
   return opt;
 }
 
@@ -137,6 +150,148 @@ function timesOf(file) {
   return out;
 }
 
+// ------------------------------------------------------------------------------------------------ a commit replayed
+// (the lane `enough` of the tests' spec: main-check's culprits replayed through the selector. A commit that broke a
+// check is put through this selector and today's map as it stood: its own change, in its own tree, with the sections
+// its own tools/check.mjs registered; the question is whether `npm run t` would have run what caught it.)
+
+/** A section's id as tools/lib/ratchet.mjs's sectionIdOf makes it from its name (for a tree older than --list-json). */
+const idOfName = (name) => `sec:${crypto.createHash('sha256').update(String(name)).digest('hex').slice(0, 12)}`;
+
+/** The commits and their catchers: each --replay with its --caught-by, or the lines of a file each names. */
+function replayList(items) {
+  const out = [];
+  for (const { spec, catchers } of items) {
+    const file = path.resolve(spec);
+    if (catchers.length || !fs.existsSync(file) || !fs.statSync(file).isFile()) { out.push({ spec, catchers }); continue; }
+    for (const raw of fs.readFileSync(file, 'utf8').split('\n')) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      const parts = (line.includes('\t') ? line.split('\t') : line.split(/ +/)).map((s) => s.trim()).filter(Boolean);
+      out.push({ spec: parts[0], catchers: parts.slice(1) });
+    }
+  }
+  return out;
+}
+
+/** A commit's tree in a folder of its own: its files written, but for docs/, whose names the tree holds unwritten (the graph names them and parses none). */
+function treeOfCommit(commit, dir) {
+  const tar = spawnSync('git', ['-C', ROOT, 'archive', '--format=tar', commit, '--', '.', ':(exclude)docs'], { maxBuffer: 1 << 30, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+  if (tar.status !== 0) stop(`git archive ${commit}: ${String(tar.stderr || '').trim().split('\n')[0]}`);
+  const x = spawnSync('tar', ['-x', '-f', '-', '-C', dir], { input: tar.stdout, maxBuffer: 1 << 26 });
+  if (x.status !== 0) stop(`tar, for ${commit}: ${String(x.stderr || '').trim().split('\n')[0]}`);
+  const tree = treeOf(dir);
+  for (const f of (git('ls-tree', '-r', '--name-only', commit, '--', 'docs') || '').split('\n').filter(Boolean)) {
+    tree.files.add(f);
+    for (let d = path.posix.dirname(f); d !== '.' && !tree.dirs.has(d); d = path.posix.dirname(d)) tree.dirs.add(d);
+  }
+  return tree;
+}
+
+/**
+ * The sections a tree's tools/check.mjs registers: by --list-json where it has it; else by --list, their ids made from
+ * their names as they were then; else null. (An older tools/check.mjs took an option it did not know for none and ran
+ * every section in a browser: it is asked only what its text shows it answers, and stopped after two minutes.)
+ */
+function listedIn(dir) {
+  const file = path.join(dir, 'tools', 'check.mjs');
+  if (!fs.existsSync(file)) return null;
+  const text = fs.readFileSync(file, 'utf8');
+  const json = text.includes("'--list-json'"), names = text.includes("'--list'");
+  if (!json && !names) return null;
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [file, json ? '--list-json' : '--list'], { cwd: dir, encoding: 'utf8', env, maxBuffer: 1 << 26, timeout: 120000, killSignal: 'SIGKILL' });
+  if (r.status !== 0) return null;
+  if (!json) return r.stdout.split('\n').filter(Boolean).map((name) => ({ id: idOfName(name), name }));
+  try { return JSON.parse(r.stdout); } catch { return null; }
+}
+
+/** One commit replayed in the folder `dir`: what the selector chooses for its change, and each catcher's fate. */
+function replayOne({ commit, parent, files, catchers, dir, map, homesToday }) {
+  const tree = treeOfCommit(commit, dir);
+  const read = (rel) => fs.readFileSync(path.join(dir, rel), 'utf8');
+  const listed = listedIn(dir);
+  const graph = graphOf(dir, { tree: withGone(tree, files), read });
+  const checkText = tree.files.has('tools/check.mjs') ? read('tools/check.mjs') : '';
+  const outline = checkText ? outlineOfCheck(checkText) : null;
+  const ids = outline && listed ? idsOfSections(sectionUnitsOf({ outline, tree, read }), listed) : null;
+  const reach = checkText ? sectionReachOf(checkText, graph, outline) : { outline: null, of: new Map(), files: new Map(), dirs: new Map() };
+  // (a section in a file of tools/check/<area>/ has its folder for its home; one still in its tools/check.mjs, the home
+  // its id has today)
+  const ctx = { map, graph, listed: listed || [], sections: { reach, ids }, ...(homesToday ? { homes: homesToday } : {}) };
+  if (checkText && files.includes('tools/check.mjs')) {
+    const before = parent ? git('show', `${parent}:tools/check.mjs`) : null;
+    ctx.check = { outline, ids, before: before ? outlineOfCheck(before) : null, hunks: hunksOf(git('diff', '-U0', parent || EMPTY_TREE, commit, '--', 'tools/check.mjs')) };
+  }
+  let sel = selectFor(ctx, files);
+  if (!listed && !sel.whole && (sel.sections.ids.size || files.some((f) => kindOf(map, f).kind !== 'noPage'))) {
+    sel = { ...sel, whole: true, why: 'its tools/check.mjs could not list its sections', units: { all: true, files: new Map() }, sections: { all: true, ids: new Map() } };
+  }
+  const homes = new Map([...(homesToday || []), ...homesOf(ids)]);
+  const areasOf = (id) => areasOfSection(map, id, homes.get(id));
+  const homeless = (listed || []).filter((s) => !areasOf(s.id).length).length;
+  const fate = catchers.map((c) => {
+    if (isUnitFile(c)) {
+      const there = tree.files.has(c);
+      const why = !there ? '' : sel.units.all ? `everything: ${sel.why}` : sel.units.files.get(c) || '';
+      return { catcher: c, kind: 'unit', there, caught: Boolean(why), why: why || (there ? 'its run reaches none of the changed files, by the graph' : 'no such unit file in that tree') };
+    }
+    if (!listed) return { catcher: c, kind: 'section', there: null, caught: sel.sections.all, why: sel.sections.all ? `everything: ${sel.why}` : 'its tools/check.mjs could not list its sections' };
+    const like = listed.filter((s) => (c.startsWith('sec:') ? s.id === c : s.name.includes(c)));
+    if (!like.length) return { catcher: c, kind: 'section', there: false, caught: false, why: 'no such section in that tree' };
+    const chosen = like.filter((s) => sel.sections.all || sel.sections.ids.has(s.id));
+    const areas = [...new Set(like.flatMap((s) => areasOf(s.id)))];
+    const why = chosen.length ? (sel.sections.all ? `everything: ${sel.why}` : sel.sections.ids.get(chosen[0].id))
+      : `its areas ${areas.join(', ') || 'none (no home)'}; the change's ${[...sel.areas].join(', ') || 'none'}; no section's code in node reaches a changed file of it`;
+    return { catcher: c, kind: 'section', ids: like.map((s) => s.id), names: like.map((s) => s.name), areas, there: true, caught: chosen.length > 0, why };
+  });
+  return {
+    files, whole: sel.whole, why: sel.why, areas: [...sel.areas].sort(), notes: sel.notes,
+    units: { all: sel.units.all, chosen: sel.units.all ? graph.units.length : sel.units.files.size, of: graph.units.length },
+    sections: { all: sel.sections.all, chosen: sel.sections.all ? (listed || []).length : sel.sections.ids.size, of: (listed || []).length, listedBy: listed ? (checkText.includes("'--list-json'") ? '--list-json' : '--list') : null },
+    homeless, catchers: fate,
+  };
+}
+
+/** --replay: each commit of the list replayed (replayOne), said; exit 1 when a catcher that was in its tree was left out. */
+function replay(opt, map, homesToday) {
+  const list = replayList(opt.replay);
+  if (!list.length) stop('--replay: no commit');
+  const rows = [];
+  for (const { spec, catchers } of list) {
+    const commit = (git('rev-parse', '--verify', '-q', `${spec}^{commit}`) || '').trim();
+    if (!commit) stop(`no such commit: ${spec}`);
+    const parent = (git('rev-parse', '--verify', '-q', `${commit}^1`) || '').trim();
+    const [date, subject] = (git('log', '-1', '--format=%cI%x1f%s', commit) || '').trim().split('\u001f');
+    const files = namesOf(git('diff', '--name-status', '-M', parent || EMPTY_TREE, commit));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-replay-'));
+    try {
+      rows.push({ commit: commit.slice(0, 7), parent: parent ? parent.slice(0, 7) : null, date, subject, ...replayOne({ commit, parent, files, catchers, dir, map, homesToday }) });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  const all = rows.flatMap((r) => r.catchers);
+  const summary = {
+    commits: rows.length, catchers: all.length, caught: all.filter((c) => c.caught).length,
+    leftOut: all.filter((c) => c.there !== false && !c.caught).length, notThere: all.filter((c) => c.there === false).length,
+    whole: rows.filter((r) => r.whole).length,
+  };
+  if (opt.json) { console.log(JSON.stringify({ summary, rows }, null, 1)); return summary.leftOut ? 1 : 0; }
+  console.log(`replay: ${rows.length} commit${rows.length === 1 ? '' : 's'}, each its own change in its own tree, through this selector and today's map`);
+  for (const r of rows) {
+    console.log(`\n${r.commit}  ${(r.date || '').slice(0, 16).replace('T', ' ')}  ${(r.subject || '').slice(0, 90)}`);
+    console.log(`  the change: ${r.files.length} file${r.files.length === 1 ? '' : 's'}${r.files.length ? `: ${r.files.slice(0, 8).join(', ')}${r.files.length > 8 ? ', ...' : ''}` : ''}`);
+    if (r.whole) console.log(`  chose: everything (${r.why}): unit files all ${r.units.of}; sections all ${r.sections.of}`);
+    else console.log(`  chose: unit files ${r.units.chosen} of ${r.units.of}; sections ${r.sections.chosen} of ${r.sections.of}${r.areas.length ? ` (areas ${r.areas.join(', ')})` : ''}; partial`);
+    if (r.homeless) console.log(`  (${r.homeless} section${r.homeless === 1 ? '' : 's'} of that tree with no home today: chosen only by their code's reach, a changed line or the smoke)`);
+    for (const c of r.catchers) console.log(`  ${c.catcher}: ${c.there === false ? 'not in that tree' : c.caught ? 'caught' : 'LEFT OUT'} (${c.why})`);
+  }
+  console.log(`\nin all: ${summary.caught} of ${summary.catchers} catchers chosen; ${summary.leftOut} left out; ${summary.notThere} not in their commit's tree; ${summary.whole} of ${summary.commits} commits chose everything`);
+  return summary.leftOut ? 1 : 0;
+}
+
 async function main() {
   const opt = optionsOf(process.argv.slice(2));
   if (opt.help) {
@@ -156,6 +311,7 @@ async function main() {
   const treeNow = treeOf(ROOT);
   const sectionIds = outlineNow && list ? idsOfSections(sectionUnitsOf({ outline: outlineNow, tree: treeNow, read: (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8') }), list) : null;
   const homes = homesOf(sectionIds);
+  if (opt.replay.length) return replay(opt, map, sectionIds ? homes : null);
   const sectionsOf = (g) => (checkText
     ? { reach: sectionReachOf(checkText, g, outlineNow), ids: sectionIds }
     : { reach: { outline: null, of: new Map(), files: new Map(), dirs: new Map() }, ids: new Map() });

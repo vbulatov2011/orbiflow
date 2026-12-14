@@ -1037,9 +1037,11 @@ export function checkChange({ outline, ids, before, hunks }) {
  * The selection for a change. ctx: { map, graph, listed (node tools/check.mjs --list-json), sections: { reach
  * (sectionReachOf of tools/check.mjs as it is, or null when it could not be read section by section), ids (statement
  * index or file of sections -> ids: idsOfSections) }, check: { outline, ids, before, hunks } when tools/check.mjs
- * changed }. changed: the files changed (a renamed file by both its names). Returns { whole, units: { all, files:
- * Map(file -> why) }, sections: { all, ids: Map(id -> why) }, areas: Set, notes: [[file, what it is, what it brings]],
- * why (when whole) }. A file of sections brings the sections it registers and the smoke, not its whole area.
+ * changed, homes: Map(id -> area), the home of a section whose file does not give one (tools/test-for.mjs --replay:
+ * a section still in the tools/check.mjs of an older tree takes the home its id has today) }. changed: the files
+ * changed (a renamed file by both its names). Returns { whole, units: { all, files: Map(file -> why) }, sections: {
+ * all, ids: Map(id -> why) }, areas: Set, notes: [[file, what it is, what it brings]], why (when whole) }. A file of
+ * sections brings the sections it registers and the smoke, not its whole area.
  */
 export function selectFor(ctx, changed) {
   const { map, graph, listed } = ctx;
@@ -1090,6 +1092,7 @@ export function selectFor(ctx, changed) {
   const sections = { all: Boolean(all), ids: new Map() };
   if (!all) {
     const homes = homesOf(nodeIds);
+    if (ctx.homes) for (const [id, area] of ctx.homes) if (!homes.has(id)) homes.set(id, area);
     for (const s of listed) {
       const of = areasOfSection(map, s.id, homes.get(s.id));
       const hit = of.find((a) => areas.has(a));
