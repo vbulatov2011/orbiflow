@@ -213,14 +213,18 @@ function stringsIn(toks, a, b, joinedFirst = false) {
 const PAGE_IMPORT = /(?:\bimport\s+(?:[^'"();]*?\s+from\s+)?|\bimport\s*\(\s*|\bexport\s+(?:\*|\{[^'"}]*\})\s*(?:as\s+[\w$]+\s+)?from\s+)['"]([^'"\n]+)['"]/g;
 
 /**
- * What one file holds of the graph: { imports, runs, reads, scans }. Imports keep a path that is not there (a module
- * taken away still selects the unit files that import it); a named file or folder counts only when it is there, or
- * when the change took it away (the tree's `gone`, withGone).
+ * What one file holds of the graph: { imports, runs, reads, scans, lists, takes, calls }. Imports keep a path that is
+ * not there (a module taken away still selects the unit files that import it); a named file or folder counts only when
+ * it is there, or when the change took it away (the tree's `gone`, withGone).
  * `{ names: true }` for a text as short as one statement (a section of tools/check.mjs): where it imports by a path
  * put together and holds an ending ('.js', `${f}.js`), each bare name it holds, with that ending, beside a folder it
  * names, is imported too (['clocks', 'model'].map((f) => imp(f + '.js'))). A whole file holds too many words for it.
+ * `lists`: the functions this file declares that list the folder a parameter hands them (name -> the parameters'
+ * places); `takes`: what it imports by name (local name -> { module, name }); `calls`, with `{ listers }` (a Set of
+ * `${module}\u0000${name}`, the lists of the tree's files): its calls of the listers it takes, with the folders each
+ * argument names (graphOf's second pass: only the calls of a lister are worth resolving).
  */
-export function factsOf(text, rel, tree, { names = false } = {}) {
+export function factsOf(text, rel, tree, { names = false, listers = null } = {}) {
   const dir = posix.dirname(rel) === '.' ? '' : posix.dirname(rel);
   // (a file of tools/check/ builds its paths from `here`, tools/, as tools/check.mjs did: a name it holds is looked for
   // from there too; the registry's, from where it stands)
@@ -417,14 +421,25 @@ export function factsOf(text, rel, tree, { names = false } = {}) {
   // (an argument that comes to the top of the tree alone hands over no folder: `path.join(ROOT, 'no-such-folder')` is
   // found by its ROOT, the string being no folder, and would make the caller list the whole tree)
   const calls = [];
-  for (let k = 0; k < toks.length; k++) {
-    const t = toks[k], nx = toks[k + 1];
-    if (t.t !== 'id' || !named.has(t.v) || !nx || nx.t !== 'p' || nx.v !== '(' || isMember(toks, k)) continue;
-    const args = argsOf(toks, k + 1).map(([a, b]) => { const got = foldersIn(ctx, a, b, new Set(), 0); return got.elsewhere ? [] : [...got.dirs].filter((d) => d !== ''); });
-    if (args.some((l) => l.length)) calls.push({ ...named.get(t.v), args });
+  const lister = (local) => { const n = named.get(local); return Boolean(n && listers && listers.has(`${n.module}\u0000${n.name}`)); };
+  if (listers && [...named.keys()].some(lister)) {
+    for (let k = 0; k < toks.length; k++) {
+      const t = toks[k], nx = toks[k + 1];
+      if (t.t !== 'id' || !lister(t.v) || !nx || nx.t !== 'p' || nx.v !== '(' || isMember(toks, k)) continue;
+      const args = argsOf(toks, k + 1).map(([a, b]) => { const got = foldersIn(ctx, a, b, new Set(), 0); return got.elsewhere ? [] : [...got.dirs].filter((d) => d !== ''); });
+      if (args.some((l) => l.length)) calls.push({ ...named.get(t.v), args });
+    }
   }
-  return { imports, runs, reads, scans, lists, calls };
+  return { imports, runs, reads, scans, lists, takes: named, calls };
 }
+
+/** The lists of a graph's files, as factsOf's `listers` takes them: a Set of `${module}\u0000${name}`. */
+function listersOf(facts) {
+  const out = new Set();
+  for (const [f, fx] of facts) for (const name of (fx.lists && fx.lists.keys()) || []) out.add(`${f}\u0000${name}`);
+  return out;
+}
+const takesLister = (fx, listers) => Boolean(fx && fx.takes && [...fx.takes.values()].some((n) => listers.has(`${n.module}\u0000${n.name}`)));
 
 /**
  * The folders a file lists by the calls it makes of another file's functions that list what they are handed (factsOf's
@@ -595,9 +610,15 @@ export function graphOf(root, { tree = treeOf(root), read = (rel) => fs.readFile
     facts.set(f, factsOf(text, f, tree, { names: f.startsWith(`${CHECK_DIR}/`) }));
   }
   // (a file that hands a folder to another file's function that lists it, lists it: factsOf's calls and lists)
-  for (const fx of facts.values()) for (const d of listedByCalls(fx, facts)) fx.scans.add(d);
+  // (the second pass reads again only the files that take a lister: a call's arguments are worth resolving there alone)
+  const listers = listersOf(facts);
+  for (const [f, fx] of facts) {
+    if (!takesLister(fx, listers)) continue;
+    const again = factsOf(read(f), f, tree, { names: f.startsWith(`${CHECK_DIR}/`), listers });
+    for (const d of listedByCalls(again, facts)) fx.scans.add(d);
+  }
   const units = [...tree.files].filter(isUnitFile).sort();
-  return { root, tree, facts, units, reach: new Map(), read };
+  return { root, tree, facts, units, reach: new Map(), read, listers };
 }
 
 /**
@@ -1022,7 +1043,7 @@ function statementReachOf(text, graph, outline) {
   const lines = text.split('\n'), facts = new Map();
   const factsAt = (j) => {
     if (!facts.has(j)) {
-      const st = outline.statements[j], fx = factsOf(lines.slice(st.from - 1, st.to).join('\n'), 'tools/check.mjs', graph.tree, { names: true });
+      const st = outline.statements[j], fx = factsOf(lines.slice(st.from - 1, st.to).join('\n'), 'tools/check.mjs', graph.tree, { names: true, listers: graph.listers || null });
       for (const d of listedByCalls(fx, graph.facts)) fx.scans.add(d);
       facts.set(j, fx);
     }
