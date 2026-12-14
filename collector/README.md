@@ -79,6 +79,56 @@ what to keep to:
   of five over the details was tried, and read more (91,000): the items of a JSON list count as rows too.
 - So ask for a narrow stretch (`bucketFrom` and `bucketTo`, or `around` with `padSec`), or for a build.
 
+## What may reach this database
+
+His word, Sun 13 Dec 2026, 16:05, typed under this dashboard answering "D1 DB is overloaded": *"the cloudflare database
+should only be used for user events, not for automated tests."* The class: the database holds what people did on the
+page, and nothing a machine drove.
+
+**How it is kept so.** The page reports by itself only from a live host (`yaroslavvb.github.io`, Spacesheep) in a
+browser that does not say it is driven, or where its address (`skiplog=`) or its storage names an endpoint
+(`src/skip-log-capture.js`). A driven browser is kept from the collector where it is launched. `tools/lib/playwright.mjs`
+is the one door (`loadPlaywright()`): Chromium comes out of it with `--host-resolver-rules` giving
+`fn-telemetry.mathornament.workers.dev` and a version's name (`*-fn-telemetry…`) no address, which holds for a beacon as
+a page closes, a worker and a service worker; WebKit and Firefox with a route on every context. A launch may name
+`collector: 'answered'` (every request to the collector answered inside the browser with an empty OK), and otherwise
+it is refused; a browser launched elsewhere (`connectOverCDP`), a proxy and Playwright's `_android` and `_electron` are
+refused. The WebKit view (`tools/lib/webkit.mjs`) lets a page reach the hosts it is given and nothing else, and refuses
+this one. `test/collector-guard.test.js` sweeps `tools/`, `test/` and `collector/test/` and fails on a file that
+launches a browser, attaches to one or drives a device around those doors unless it is named there with its reason, and
+holds the doors in a real Chromium (and Playwright's WebKit) against a stand-in collector.
+
+**Who drives a browser or a device, and can an episode of the run reach the collector** (swept Sun 13 Dec 2026):
+
+| Tool | The page it loads | Says it is driven | Endpoint, profile | Reaches the collector |
+|---|---|---|---|---|
+| Through `loadPlaywright()`, 33 files on Sun 13 Dec 2026: `tools/check.mjs` (the browser checks), `golden-frames.mjs` (with its own block too: every request not to its origin aborted), `contact-sheet.mjs`, `clocks-sweep.mjs`, the other stills and sweeps of `tools/`, `tools/perf/bench-desktop`, `stepped-cost`, `frame-passes`, `ghosting-metric`, `jets-fidelity-audit`, `motion-naturalness`, `eval-fleet` (Chromium), `swipe-corpus`, `verify-telemetry-pops`, `play-all-views-gate`, `perceptual-audit`, `repro-episode`, `telemetry-hosts`, `collector/test/dashboard.test.js` | a copy served on 127.0.0.1; with `--url` or `--live` some take a live host | yes (Playwright sets it) | none: fresh contexts, no `skiplog=` | no: a request to it fails in the browser, whatever the address says |
+| `tools/telemetry-hosts.mjs` | both live hosts, as a visitor | no: hidden on purpose, to see that the page reports by itself | the page's own | no: `collector: 'answered'`; its route reads the post, the rule stops what a route misses |
+| `tools/repro-episode.mjs` | 127.0.0.1, or `--live` | yes | the address carries `repro=<id>&api=<collector>` | no; its page's read of the episode it replays (Node read it first and hands it over) is refused too |
+| WebKit view: `contact-sheet.mjs --engine webkit`, `tools/webkit-sweep.mjs` | the page's host only; everything else blocked | yes (set by the view) | a store that is not kept | no |
+| `tools/sync-android.mjs` (device code) | his phone's Chrome, over adb and its debugging protocol; the page from this machine through `adb reverse`, `127.0.0.1:8771` | **no** (a real Chrome) | his own profile, kept | not by default; **yes with `--url <live host>`** (as his own phone), and if an endpoint was ever stored for `127.0.0.1:8771` there |
+| `tools/perf/bench-android.mjs` (device code) | as above, `127.0.0.1:8769`; no `--url` | no | his own profile, kept | only through an endpoint stored for that address in his profile |
+| `tools/perf/bench-ios.mjs` | his iPad's Safari or Chrome by `devicectl`; this machine's address, a port of the run's own | no | his own profile | only through an endpoint stored for that address and port; the log is paused before each scenario |
+| `tools/perf/bench-safari.mjs`, `eval-fleet.mjs --safari` | Safari through `safaridriver`, a local port (`eval-fleet` takes `--url` too) | yes | the driver's own session | no |
+| The night (`tools/jerk-daily`): `lab/m5-run.mjs` (his Chrome on the laptop), `lab/android-run.mjs` with the patched suite (his phone), `lab/play4x.mjs` (the mini) | 127.0.0.1 | yes on the laptop and the mini; no on the phone | a fresh profile or a browser context of the run's own (else the address's storage cleared); measured only when the page's endpoint reads `''`; the ingest path answered and every post counted | no |
+| `tools/perf/with-phone.mjs`, `tools/perf/preflight.mjs` | none | | | no |
+
+**Who reads it** (from Node, not from a browser; left as they are: whether agents may read it is his to decide,
+`DESIGN_PRINCIPLES.md`):
+
+| Tool | It asks | How wide |
+|---|---|---|
+| `tools/notes-telemetry.mjs` (`tools/lib/notes-telemetry.mjs`) | `/api/episodes?bucketFrom&bucketTo&compact=1&limit=200` | four minutes around each note |
+| `tools/repro-episode.mjs` | `/api/episodes/<id>` | one episode |
+| `tools/dead-presses.mjs` | `/api/episodes?app=orbiflow&window=24h&limit=200` (or `buildId=`) | a day, or a build |
+| `tools/perceptual-audit.mjs --telemetry` | `/api/episodes?limit=200` | the newest 200 of the week |
+| `tools/telemetry-hosts.mjs --read` | `/api/episodes?app=orbiflow&host=…&buildId=…&compact=1&limit=50&fresh=<now>` | a build, once for each host, the cache passed by |
+| `npm run eval:telemetry` (`eval-fleet.mjs --suite telemetry`, `overnight`, `lab`, `--live-hotspots`: `fetchAttendedHotspots` in `tools/perf/traces.mjs`) | `/api/episodes?app=orbiflow&window=24h&compact=1&limit=200` | a day |
+| `tools/perf/swipe-corpus.mjs --live` | `/api/swipes/corpus` | the swipe corpus |
+| `tools/perf/preflight.mjs --telemetry-budget` | `/api/usage` | one row |
+| the morning's sync of the night's job (`tools/jerk-daily/lib/store.mjs`) | `/api/usage`, then `/api/export` page by page from its cursor (`/api/health` if `/api/usage` does not answer) | a day: one to four pages, at most about 8,000 rows |
+| by hand (`AGENTS.md`) | `/agent.md`, `/agent.json`, `/api/summary` | the week: 200,000 rows and more when made afresh |
+
 ## Keys
 
 Deleting records and renaming a device take a key, sent as `X-Telemetry-Key: <key>` or `Authorization: Bearer <key>`;
