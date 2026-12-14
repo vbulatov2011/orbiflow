@@ -40,12 +40,14 @@ export const isCounted = (file) => /^src\/[^/.][^/]*\.js$/.test(file) && !isGene
 /** The plan: the files where deciding by case is the job. They are counted apart, against no one. */
 export const isPlan = (file) => /^src\/(?:plan-[^/]*|device-profile)\.js$/.test(file);
 
-const CUT = 180;   // a longer line (one file's is 204,553 signs long) is kept as the stretch around the place
+const CUT = 180;   // a longer line is shown as the stretch around the place (the longest that holds one is 299 signs)
 
 /**
  * One file's text, read: for each kind the places that count, in the order they stand.
  * A place is { line, col, asks, text }: the line it begins on and the column, both from 1; the name it asks for
- * (jets, uhp, isPhone); and that line without the space around it.
+ * (jets, uhp, isPhone); and that line without the space around it. A line longer than CUT is shown as the stretch
+ * around the place, and kept whole beside it as `whole`: a place is told from another by its whole line (words),
+ * for the stretch begins where the line does and would shift with its indent.
  */
 export function placesOf(text) {
   const s = String(text == null ? '' : text), starts = [0], out = {};
@@ -57,14 +59,21 @@ export function placesOf(text) {
     for (const m of s.matchAll(new RegExp(RULES[kind].source, 'g'))) {
       while (li + 1 < starts.length && starts[li + 1] <= m.index) li += 1;
       const from = starts[li], to = li + 1 < starts.length ? starts[li + 1] - 1 : s.length;
-      let a = from, b = to;
-      if (to - from > CUT) { a = Math.max(from, m.index - 60); b = Math.min(to, a + CUT); }
-      places.push({ line: li + 1, col: m.index - from + 1, asks: m[1], text: `${a > from ? '…' : ''}${s.slice(a, b).trim()}${b < to ? '…' : ''}` });
+      const place = { line: li + 1, col: m.index - from + 1, asks: m[1], text: s.slice(from, to).trim() };
+      if (to - from > CUT) {
+        const a = Math.max(from, m.index - 60), b = Math.min(to, a + CUT);
+        place.whole = place.text;
+        place.text = `${a > from ? '…' : ''}${s.slice(a, b).trim()}${b < to ? '…' : ''}`;
+      }
+      places.push(place);
     }
     out[kind] = places;
   }
   return out;
 }
+
+/** The words a place is told by: its whole line without the space around it, however much of it is shown. */
+const words = (p) => p.whole || p.text;
 
 /** How many places of each kind, and in all: { print, device, chart, all }. */
 export function countsOf(places) {
@@ -130,8 +139,8 @@ export function compare(c, baseline) {
  */
 export function newPlaces(now, then) {
   const had = new Map();
-  for (const p of then || []) had.set(p.text, (had.get(p.text) || 0) + 1);
-  return (now || []).filter((p) => { const n = had.get(p.text) || 0; if (n) had.set(p.text, n - 1); return !n; });
+  for (const p of then || []) had.set(words(p), (had.get(words(p)) || 0) + 1);
+  return (now || []).filter((p) => { const n = had.get(words(p)) || 0; if (n) had.set(words(p), n - 1); return !n; });
 }
 
 /**
@@ -145,7 +154,7 @@ export function movedOf(fresh, left) {
   let moved = 0;
   for (const p of fresh || []) {
     for (const l of left || []) {
-      const i = l.places.findIndex((q) => q.text === p.text);
+      const i = l.places.findIndex((q) => words(q) === words(p));
       if (i < 0) continue;
       l.places.splice(i, 1); from.add(l.file); moved += 1;
       break;

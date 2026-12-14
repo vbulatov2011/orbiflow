@@ -113,10 +113,16 @@ test('a place has its line, its column, the name it asks for and the line\'s wor
   // line ends of either kind, and a text with no line end at all
   assert.deepEqual(placesOf('a;\r\nif (isPhone) {}\r\n').device, [{ line: 2, col: 5, asks: 'isPhone', text: 'if (isPhone) {}' }]);
   assert.deepEqual(placesOf('isTablet').device, [{ line: 1, col: 1, asks: 'isTablet', text: 'isTablet' }]);
-  // a very long line (one file of src/ has a line of 204,553 signs) is kept as the stretch around the place
+  // a very long line is shown as the stretch around the place, and kept whole beside it
   const long = `${'a'.repeat(3000)} isPhone ${'b'.repeat(3000)}`, cut = placesOf(`x\n${long}\ny`).device;
   assert.equal(cut.length, 1);
   assert.ok(cut[0].line === 2 && cut[0].col === 3002 && cut[0].text.length <= 182 && /^…a+ isPhone b+…$/.test(cut[0].text), cut[0].text);
+  assert.equal(cut[0].whole, long);
+  // a place is told by its whole line: near the start of a long line the stretch shown begins where the line does and
+  // shifts with its indent, and the same line indented anew, in its file or another, is still the same line
+  const indented = (n) => placesOf(`${' '.repeat(n)}if (isPhone) { ${'x'.repeat(200)} }\n`).device;
+  assert.notEqual(indented(2)[0].text, indented(4)[0].text);
+  assert.deepEqual([newPlaces(indented(4), indented(2)), movedOf(indented(4), [{ file: 'src/old.js', places: indented(2) }])], [[], { moved: 1, from: ['src/old.js'] }]);
   // counted twice, the same; and an expression that something else has used is not left half way
   assert.equal(RULES.device.test('isPhone isPhone'), true);
   assert.equal(placesOf('isPhone').device.length, 1);
