@@ -215,8 +215,17 @@ export const HIS_VIEWS = Object.freeze([
 
 const MAIN = ['hyperbolic', 'wallpaper', 'sphere'];
 const FLAT4 = ['rest', 'drag', 'play', 'zoom'];
-// (which of what a surface offers, by its place in the page's list; the motion; 0 the chart it opens in, 1 its next)
-const EXTRAS = { frieze: [[2, 'drag', 0], [0, 'play', 1]], rosette: [[1, 'zoom', 0], [3, 'rest', 1]], cusp: [[1, 'drag', 1], [5, 'zoom', 0]] };
+// (which of what a surface offers, by its place in the page's list; the motion; 0 the chart it opens in, 1 its next.
+// The last of the rosette's and the hyperbolic surface's are cells the rotation leaves out, each of which saw a spoiled
+// copy of the page that the rest of the sample did not, in the review of Sun 13 Dec 2026: the rosette's first print at
+// rest (a phone's grid on a rosette), the first dragged in the disc (a tablet's taps under a finger; and a phone's, in
+// the Pixel 9's class), the second under a slider (the short search of a slider's frames))
+const EXTRAS = {
+  frieze: [[2, 'drag', 0], [0, 'play', 1]],
+  rosette: [[1, 'zoom', 0], [3, 'rest', 1], [0, 'rest', 0]],
+  cusp: [[1, 'drag', 1], [5, 'zoom', 0]],
+  hyperbolic: [[0, 'drag', 0], [1, 'slider', 0]],
+};
 
 const offeredOf = (plan, s) => plan.prints.filter((p) => s.offers.includes(p));
 const chartsOf = (s) => { const i = Math.max(0, s.charts.indexOf(s.chart)); return [s.chart, s.charts.length > 1 ? s.charts[(i + 1) % s.charts.length] : s.chart]; };
@@ -226,7 +235,8 @@ const unique = (cells) => { const seen = new Set(); return cells.filter((c) => !
  * The sample: every print the page lists, on a hyperbolic surface, a wallpaper and a sphere, each of the three under
  * another motion and in one of two charts (the one the surface opens in, and the page's next), so that every print
  * meets three motions, every motion every kind of surface that has it, and every kind both charts; two cells each on a
- * frieze, a rosette and a surface with a cusp, in prints they offer; and his views. About 36 cells.
+ * frieze, a rosette and a surface with a cusp, in prints they offer; three cells that saw what the rest did not (EXTRAS);
+ * and his views. About 39 cells.
  *
  * `plan`: what the page said, { prints: [the listed prints], surfaces: [{ role, sig, chart: the one it opens in,
  * charts: [its views, in the page's order], offers: [the prints its list shows], sliders: how many a cut of it has }] }.
@@ -247,7 +257,7 @@ export function sampleOf(plan) {
   for (const [role, picks] of Object.entries(EXTRAS)) {
     const s = at(role), offered = s ? offeredOf(plan, s) : [];
     if (!offered.length) continue;
-    for (const [n, motion, c] of picks) cells.push(withId({ sig: s.sig, chart: chartsOf(s)[c], print: offered[n % offered.length], motion }));
+    for (const [n, motion, c] of picks) if (motion !== 'slider' || s.sliders) cells.push(withId({ sig: s.sig, chart: chartsOf(s)[c], print: offered[n % offered.length], motion }));
   }
   return unique([...cells, ...HIS_VIEWS]);
 }

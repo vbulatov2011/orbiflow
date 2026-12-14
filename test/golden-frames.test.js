@@ -194,7 +194,11 @@ test('the sample: every listed print on three kinds of surface, each motion on e
   assert.equal(new Set(cells.map((c) => c.id)).size, cells.length);
   for (const c of cells) assert.deepEqual({ ...cellOf(c.id), ...(c.his ? { his: true } : null) }, c);
   for (const v of HIS_VIEWS) assert.ok(cells.some((c) => c.id === v.id && c.his), v.id);
-  const main = by((c) => !c.his && ['3333', '632', '*532'].includes(c.sig));
+  // (three cells the rotation leaves out, each of which saw a spoiled page the rest of the sample did not, in the review
+  // of Sun 13 Dec 2026: s02 and s01 by the fluid dragged in the disc, s18 by the Voronoi's slider, s08 by the rosette's fluid)
+  const seen = ['3333-disc-jets-drag', '3333-disc-chain-slider', '5dot-plane-jets-rest'];
+  for (const id of seen) assert.ok(cells.some((c) => c.id === id && !c.his), id);
+  const main = by((c) => !c.his && !seen.includes(c.id) && ['3333', '632', '*532'].includes(c.sig));
   assert.equal(main.length, 24);
   for (const print of PLAN.prints) {
     const mine = main.filter((c) => c.print === print);
@@ -214,11 +218,12 @@ test('the sample: every listed print on three kinds of surface, each motion on e
     '3333-uhp-scrolls-slider 632-plane-scrolls-play star532-stereo-scrolls-drag 3333-disc-drops-rest 632-proj-drops-zoom star532-globe-drops-play',
     '3333-uhp-weave-drag 632-plane-weave-rest star532-stereo-weave-zoom 3333-disc-pebbles-play 632-proj-pebbles-drag star532-globe-pebbles-rest',
     '3333-uhp-waves-zoom 632-plane-waves-play star532-stereo-waves-drag 3333-disc-clocks-slider 632-proj-clocks-zoom star532-globe-clocks-play',
-    '22i-plane-scrolls-drag 22i-ring-jets-play 5dot-plane-scrolls-zoom 5dot-logpolar-waves-rest 23i-uhp-chain-drag 23i-disc-pebbles-zoom',
+    '22i-plane-scrolls-drag 22i-ring-jets-play 5dot-plane-scrolls-zoom 5dot-logpolar-waves-rest 5dot-plane-jets-rest 23i-uhp-chain-drag 23i-disc-pebbles-zoom',
+    '3333-disc-jets-drag 3333-disc-chain-slider',
   ].join(' '));
-  // two cells each on the frieze, the rosette and the cusp, in prints they offer
+  // two cells each on the frieze, the rosette and the cusp, in prints they offer (and the rosette's fluid at rest)
   for (const s of PLAN.surfaces.slice(3)) {
-    const mine = by((c) => c.sig === s.sig && !c.his);
+    const mine = by((c) => c.sig === s.sig && !c.his && !seen.includes(c.id));
     assert.equal(mine.length, 2, s.sig);
     assert.ok(mine.every((c) => s.offers.includes(c.print) && s.charts.includes(c.chart)), s.sig);
     assert.equal(new Set(mine.map((c) => c.print)).size, 2); assert.equal(new Set(mine.map((c) => c.chart)).size, 2);
@@ -230,7 +235,7 @@ test('the sample: every listed print on three kinds of surface, each motion on e
   assert.equal(more.filter((c) => c.print === 'moire' && !c.his).length >= 3, true);
   // a surface that offers no slider gets another motion, never a slider
   const none = sampleOf({ ...PLAN, surfaces: PLAN.surfaces.map((s) => ({ ...s, sliders: 0 })) });
-  assert.ok(!none.some((c) => c.motion === 'slider')); assert.equal(none.filter((c) => !c.his && c.sig === '3333').length, 8);
+  assert.ok(!none.some((c) => c.motion === 'slider')); assert.equal(none.filter((c) => !c.his && c.sig === '3333').length, 9);
   // a print the sphere does not offer is played on the other two alone
   const shy = sampleOf({ ...PLAN, surfaces: PLAN.surfaces.map((s) => (s.sig === '*532' ? { ...s, offers: s.offers.filter((p) => p !== 'weave') } : s)) });
   assert.deepEqual(shy.filter((c) => c.print === 'weave' && !c.his).map((c) => c.sig), ['3333', '632']);

@@ -22,9 +22,11 @@
 //                                                         where both folders say what their pages offered, that too
 //   node tools/golden-frames.mjs --list                   the cells, without playing them
 //
-//   --sample (default)   about 36 cells: every print the page lists on a hyperbolic surface, a wallpaper and a sphere,
+//   --sample (default)   about 39 cells: every print the page lists on a hyperbolic surface, a wallpaper and a sphere,
 //                        each under another motion and in one of two charts, two cells each on a frieze, a rosette and
-//                        a cusp, and his views of Sun 13 Dec 2026 (tools/lib/golden.mjs, sampleOf)
+//                        a cusp, three cells that saw spoiled pages the rest did not (the fluid dragged in the disc,
+//                        the Voronoi's slider, the rosette's fluid at rest), and his views of Sun 13 Dec 2026
+//                        (tools/lib/golden.mjs, sampleOf)
 //   --full               every print a surface offers, in the chart it opens in and the page's next, under every motion
 //   --cells a,b          these cells: <surface>-<chart>-<print>-<motion>, as 3333-uhp-scrolls-drag or
 //                        star532-globe-jets-zoom (star is ∗, dot is •; any: as the page opens it). The motions: rest,
