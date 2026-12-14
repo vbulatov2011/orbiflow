@@ -46,10 +46,6 @@ function cornersText(cs) {
   return `corners of orders ${list(cs.map(ord))}`;
 }
 
-/**
- * The surface in a sentence or two: the surface underneath (a sphere, a disc, a torus with a hole, a real projective
- * plane, a Klein bottle, a Möbius band, ...), what lies on it, and what its edges are.
- */
 /** Frieze descriptions (infinite open ends, not hyperbolic cusps). */
 const FRIEZE_NAME = {
   ii: 'A cylinder that runs out for ever both ways. There is nothing on it: no cone point and no mirror.',
@@ -61,6 +57,10 @@ const FRIEZE_NAME = {
   '*22i': 'A strip that runs out for ever one way. Its three edges are mirrors, which meet at two corners of order 2.',
 };
 
+/**
+ * The surface in a sentence or two: the surface underneath (a sphere, a disc, a torus with a hole, a real projective
+ * plane, a Klein bottle, a Möbius band, ...), what lies on it, and what its edges are.
+ */
 export function nameOf(sig) {
   if (sig && sig.frieze && FRIEZE_NAME[sig.frieze]) return FRIEZE_NAME[sig.frieze];
   const ro = rosetteOf(sig);
@@ -151,7 +151,7 @@ export function deficitOf(sig) {
 
 const frac = ([n, d]) => (d === 1 ? String(n) : `${n}/${d}`);
 
-/** Spherical, flat, hyperbolic or non-geometric, and the exact Euler characteristic. (No area: see head of file.) */
+/** Spherical, flat, hyperbolic or non-geometric, and the exact Euler characteristic. (No area.) */
 export function geometryOf(sig) {
   const p = partsOf(sig);
   const cl = classifySignature(sig);

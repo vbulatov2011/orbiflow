@@ -66,6 +66,13 @@ function normalizeSig(sig) {
   throw new Error('makeModel: expected a signature');
 }
 
+/** Are two lists of pairs of pants the same, end for end? */
+function samePants(a, b) {
+  const end = (e) => (e.f !== undefined ? 'f' + e.f : e.k !== undefined ? 'k' + e.k : 'c' + e.c + (e.s !== undefined ? 's' + e.s : '')) + (e.twin ? 't' : '');
+  const say = (pp) => pp.map((p) => p.map(end).join(' ')).join('|');
+  return a.length === b.length && say(a) === say(b);
+}
+
 /**
  * A model of any orbifold signature across all four geometries:
  *   'H' — hyperbolic (tree.js: standard, crosscaps, mirror polygons, cone-crowns, two-border, half-funnels, elementary)
@@ -74,13 +81,6 @@ function normalizeSig(sig) {
  *   'S' — spherical (sphere.js: 14 famous + 7 axial families n=2..99 + bare sphere 1)
  *   'B' — Thurston bad orbifolds (bad.js: teardrops, bad spindles, bad mirrors & sub-2 cusps)
  */
-/** Are two lists of pairs of pants the same, end for end? */
-function samePants(a, b) {
-  const end = (e) => (e.f !== undefined ? 'f' + e.f : e.k !== undefined ? 'k' + e.k : 'c' + e.c + (e.s !== undefined ? 's' + e.s : '')) + (e.twin ? 't' : '');
-  const say = (pp) => pp.map((p) => p.map(end).join(' ')).join('|');
-  return a.length === b.length && say(a) === say(b);
-}
-
 export function makeModel(sig) {
   const obj = normalizeSig(sig);
   const cls = classifySignature(obj);
