@@ -9942,6 +9942,27 @@ shader reads, with the two calls that set it, and a division by one, so the shad
 differ and no pixel does); with that one commit put back, 3,381 of 3,381 are the same: the four lever lanes and the
 other take-outs changed no GL command. Chromium at his sizes, not his devices.
 
+**The sixth landing, Mon 14 Dec, morning: all seven lever lanes are on main.**
+
+- **The last three lever lanes.** The decisions by device and level of the fluid's engine itself (31 levers: the
+  grids, the low level's skips, the zoom windows' sizes, the moving touch, the heat, the dynamic resolution, and all
+  of the render's choices), of its render parts (26) and of the sphere's solver (16) are functions of
+  `src/plan-fluid.js`, `src/plan-fluid-render.js` and `src/plan-fluid-sphere.js`. With the four of the landing
+  before, the fluid family and the governor are 124 levers in seven plan files, each the old lines cut from git by a
+  command, held to them over the device rows, spoiled sign by sign, and read against git's text by a second agent.
+- **The engines hold 319 places that ask which print, chart or device it is** (706 on the morning the refactor
+  began; the levers' spec had put the aim at 339). What is left in the fluid's engines is names that cross a file
+  (an option handed on, a field of `stats()`, the classifying call) and the old fields beside the views, which one
+  more lane takes out.
+- (The fifth landing, between the fourth and this one, was the second session's: the browser checks' file split
+  into area folders, 217 files with a registry; its record is its own entry.)
+
+**Checks for it.** On the mini, at the landing's tree: the unit suite, 3,101 tests, 3,099 pass, 2 skipped, none
+failing; the whole browser ratchet, 2,705 checks in 220 sections: 29 fail, each named in the baseline, none new; one
+failed once and passed alone; 16 are not judged on the mini; golden frames against main, the full set in each of
+the five classes: 382 cells and 25,488 frames, every frame the same pixels; the GL tape against main: 3,381 cells,
+3,381 the same. Chromium at his sizes, not his devices.
+
 **Nothing to look at.** The page must be as it was on every device: that is the proof. What a mistake would look
 like: a picture, a count or a quality word that differs from the build before on the same view.
 

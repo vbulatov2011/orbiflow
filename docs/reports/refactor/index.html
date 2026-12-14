@@ -217,7 +217,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <ul>
 <li><strong>The census</strong>: <code>node tools/by-case.mjs</code> counts the places in <code>src/</code> that ask which print, chart or device it is.
   The engines held 706 on the first morning; <code>test/by-case.test.js</code> refuses a file that holds more than
-  <code>test/by-case-baseline.json</code> allows (546 since four lever lanes landed; 659 after the pattern's plan), and the plan's own files are judged
+  <code>test/by-case-baseline.json</code> allows (319 since all seven lever lanes landed; 546 after the first four; 659 after the pattern's plan), and the plan's own files are judged
   against no one. <code>--why &lt;file&gt;</code> lists a file's places; <code>--tighten</code> lowers the baseline after a move. A place that
   only moved between two engine files is told from a new one (git is asked which lines left), and <code>--deal</code> deals the
   baseline again after such a move: no kind's sum may rise. Only the integrator tightens or deals; a lane never
@@ -307,8 +307,8 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-7">
 <td>7</td>
 <td>The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out</td>
-<td>four lanes <strong>on main</strong> (the fluid's step, its parts, its loop, the governor: 51 levers in <code>src/plan-fluid-step.js</code>, <code>plan-fluid-parts.js</code>, <code>plan-fluid-loop.js</code>, <code>plan-governor.js</code>); the engine's own lane and the render's are built and under review; the sphere's is being built. Then Z: the old fields out</td>
-<td><a href="design/levers-spec.md"><code>design/levers-spec.md</code></a>; branches <code>plan/lever-&lt;lane&gt;</code></td>
+<td>all seven lanes <strong>on main</strong>: 124 levers in <code>src/plan-fluid.js</code>, <code>plan-fluid-step.js</code>, <code>plan-fluid-render.js</code>, <code>plan-fluid-sphere.js</code>, <code>plan-fluid-parts.js</code>, <code>plan-fluid-loop.js</code>, <code>plan-governor.js</code>. Left: lane Z (the old fields out of the engines: the factories take a view), then wave 3</td>
+<td><a href="design/levers-spec.md"><code>design/levers-spec.md</code></a></td>
 </tr>
 <tr id="row-8">
 <td>8</td>
@@ -393,11 +393,11 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 <li>Land in batches: several proven lanes onto the integration branch, one gate, one build, one stamp.</li>
 </ol>
 <h2 id="last-true">Last true</h2>
-<p>Mon 14 Dec 2026, 04:10: steps 1 to 6, 8 and 14 on main, four of step 7's seven lanes, the first wave of step 13 and
-its split of <code>tools/check.mjs</code> (the fifth landing). Of step 7: two lanes are under review and one is being built; then
-Z. A second session works beside the first since Sun 21:00, on the tests' second wave and on the first tools of steps
-10 to 12 (the meters' and the pane's tapes under review, the page's tape and the mover of state next); the two keep a
-board in the campaign's working folder. Step 9 waits for the levers.</p>
+<p>Mon 14 Dec 2026, 06:00: steps 1 to 6, 8 and 14 on main, all seven lanes of step 7, and of step 13 its first wave and
+the split of the browser checks' file (the second session's landing, the fifth). Left of step 7: lane Z and wave 3.
+Step 9 (the take-outs' second wave) waits for Z. The second session works on the first tools of steps 10 to 12 (the
+meters' tape and the pane's are in review) and lands by itself; the two sessions keep a board in the campaign's
+working folder. The first session takes no new work after this landing: its account's week is nearly spent.</p>
 </main>
 </div>
 

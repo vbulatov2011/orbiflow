@@ -48,7 +48,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 
 - **The census**: `node tools/by-case.mjs` counts the places in `src/` that ask which print, chart or device it is.
   The engines held 706 on the first morning; `test/by-case.test.js` refuses a file that holds more than
-  `test/by-case-baseline.json` allows (546 since four lever lanes landed; 659 after the pattern's plan), and the plan's own files are judged
+  `test/by-case-baseline.json` allows (319 since all seven lever lanes landed; 546 after the first four; 659 after the pattern's plan), and the plan's own files are judged
   against no one. `--why <file>` lists a file's places; `--tighten` lowers the baseline after a move. A place that
   only moved between two engine files is told from a new one (git is asked which lines left), and `--deal` deals the
   baseline again after such a move: no kind's sum may rise. Only the integrator tightens or deals; a lane never
@@ -98,7 +98,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 | 4 | The pattern's frame plan: every condition of `draw2` is a stage of one pure module (21 stages), and `draw2` carries the plan out | **on main** | `src/plan-pattern.js`, `src/page-loop.js`, `test/plan-pattern.test.js` (the old `draw2` beside the new over 185,000 combinations; 8.6 million in its deep run) |
 | 5 | Step 0 of the levers: device views and rows, the seam `ctx.dev` in the fluid's engine, `plan-space`, `plan-proof`, `plan-mutate` | **on main** | `src/device-profile.js`, `src/fluid-gl.js` (the seam), `tools/lib/plan-proof.mjs` (its head is the lane's page) |
 | 6 | The GL tape: the engines in Node on a recording stand-in for WebGL2, the same commands before and after | **on main** | `tools/plan-tape.mjs`, `tools/lib/tape-*.mjs` |
-| 7 | The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out | four lanes **on main** (the fluid's step, its parts, its loop, the governor: 51 levers in `src/plan-fluid-step.js`, `plan-fluid-parts.js`, `plan-fluid-loop.js`, `plan-governor.js`); the engine's own lane and the render's are built and under review; the sphere's is being built. Then Z: the old fields out | [`design/levers-spec.md`](design/levers-spec.md); branches `plan/lever-<lane>` |
+| 7 | The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out | all seven lanes **on main**: 124 levers in `src/plan-fluid.js`, `plan-fluid-step.js`, `plan-fluid-render.js`, `plan-fluid-sphere.js`, `plan-fluid-parts.js`, `plan-fluid-loop.js`, `plan-governor.js`. Left: lane Z (the old fields out of the engines: the factories take a view), then wave 3 | [`design/levers-spec.md`](design/levers-spec.md) |
 | 8 | Take-outs, first wave: twelve lanes of code nothing reaches or written twice | **on main**, all twelve | [`take-outs/lanes.md`](take-outs/lanes.md) |
 | 9 | Take-outs, second wave: eight lanes, about 2,200 lines, after the levers | planned | the same file, section 4 |
 | 10 | Telemetry and the meters: one report of each frame (`frame-report.js`), the host's feed of the meters as a module that runs in Node (`meters.js`), one row for each field of an episode (`episode-fields.js`) | **specified**: ten lanes in five waves; the first wave changes no line of `src/` (the meters' tape; the episode pinned byte for byte, which is being built) | [`design/spec-meters.md`](design/spec-meters.md) |
@@ -149,8 +149,8 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 
 ## Last true
 
-Mon 14 Dec 2026, 04:10: steps 1 to 6, 8 and 14 on main, four of step 7's seven lanes, the first wave of step 13 and
-its split of `tools/check.mjs` (the fifth landing). Of step 7: two lanes are under review and one is being built; then
-Z. A second session works beside the first since Sun 21:00, on the tests' second wave and on the first tools of steps
-10 to 12 (the meters' and the pane's tapes under review, the page's tape and the mover of state next); the two keep a
-board in the campaign's working folder. Step 9 waits for the levers.
+Mon 14 Dec 2026, 06:00: steps 1 to 6, 8 and 14 on main, all seven lanes of step 7, and of step 13 its first wave and
+the split of the browser checks' file (the second session's landing, the fifth). Left of step 7: lane Z and wave 3.
+Step 9 (the take-outs' second wave) waits for Z. The second session works on the first tools of steps 10 to 12 (the
+meters' tape and the pane's are in review) and lands by itself; the two sessions keep a board in the campaign's
+working folder. The first session takes no new work after this landing: its account's week is nearly spent.
