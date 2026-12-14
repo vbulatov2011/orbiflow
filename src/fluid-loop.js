@@ -23,7 +23,7 @@ import { request as defaultRequest, later as defaultLater, cancelLater as defaul
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 import { deviceView } from './device-profile.js';
-import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext, belowBlur, shutterTaps, motionTarget } from './plan-fluid-loop.js';
+import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext, belowBlur, shutterTaps, motionTarget, motionAlphaNext } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -265,7 +265,6 @@ export function createFluidLoop(deps) {
 
   let stepTick = 0, accumDt = 0;
 
-  const MOTION_SETTLE_MS = 220;
   let motionEnv = 0, motionPeak = 0, motionRestMs = 0, lastFramePx = 0;
 
   const paintHue = new Map(), pendingPaintMoves = new Map(), heldPaint = new Map();
@@ -1053,6 +1052,7 @@ export function createFluidLoop(deps) {
   }
 
   const motionIn = { lastFramePx: 0, stepSec: 0, prevZoom: null, curZoom: 1, movingTouch: false }, motionOut = { px60: 0, targetAlpha: 0 };
+  const envIn = { targetAlpha: 0, stepSec: 0, motionSurrogate: true, motionEnv: 0, motionPeak: 0, motionRestMs: 0 }, envOut = { motionEnv: 0, motionPeak: 0, motionRestMs: 0, motionAlpha: 0 };
   /** Advance one frame of Fluid/Jets simulation & render to the WebGL2 fluid canvas. */
   function stepAndRender(stepSec, pace = null, frameMotion = null) {
     lastRenderedShut = false;
@@ -1109,21 +1109,11 @@ export function createFluidLoop(deps) {
     motionIn.lastFramePx = lastFramePx; motionIn.stepSec = stepSec; motionIn.prevZoom = prevZoom; motionIn.curZoom = curZoom; motionIn.movingTouch = movingTouch;
     motionTarget(devLoop, motionIn, motionOut);
     const px60 = motionOut.px60, targetAlpha = motionOut.targetAlpha;
-    const dtMs = Math.max(0, Math.min(100, stepSec * 1000));
-    if (targetAlpha >= motionEnv) {
-      motionEnv = targetAlpha;
-      motionPeak = targetAlpha;
-      motionRestMs = 0;
-    } else if (motionPeak > 1e-4) {
-      motionRestMs = Math.min(MOTION_SETTLE_MS, motionRestMs + dtMs);
-      const u = Math.max(0, 1 - motionRestMs / MOTION_SETTLE_MS);
-      const c2 = u * u * u * (u * (u * 6 - 15) + 10);
-      motionEnv = Math.max(targetAlpha, motionPeak * c2);
-      if (motionEnv < 1e-4) { motionEnv = 0; motionPeak = 0; }
-    } else {
-      motionEnv = 0;
-    }
-    const motionAlpha = flag('fluid.motionSurrogate') === false ? 0 : motionEnv;
+    envIn.targetAlpha = targetAlpha; envIn.stepSec = stepSec; envIn.motionSurrogate = flag('fluid.motionSurrogate');
+    envIn.motionEnv = motionEnv; envIn.motionPeak = motionPeak; envIn.motionRestMs = motionRestMs;
+    motionAlphaNext(devLoop, envIn, envOut);
+    motionEnv = envOut.motionEnv; motionPeak = envOut.motionPeak; motionRestMs = envOut.motionRestMs;
+    const motionAlpha = envOut.motionAlpha;
     const tierNow = typeof deps.getTier === 'function' ? deps.getTier() : 0;
     const swipeFast = !zooming && !playing && !painting && !!(frameMotion && (frameMotion.movingTouch || frameMotion.swiping));
 

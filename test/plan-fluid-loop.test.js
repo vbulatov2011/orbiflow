@@ -17,6 +17,8 @@ export const CHANGES_NOTHING = {
   'motionTarget: 0.45 -> 0.44 #1': 'the touch\'s floor reaches 0.44 only at a px60 of 8.5, where velAlpha is already (8.5 - 1.5) / 8.5, 0.82: the cap never decides the target (the lever\'s odd)',
   'motionTarget: 0.45 -> 0.46 #1': 'the touch\'s floor would pass 0.45 only above a px60 of 8.75, where velAlpha is already past 0.85: the cap never decides the target (the lever\'s odd)',
   'motionTarget: 0 -> (-1) #4': 'where the touch\'s floor does not hold it is 0, under velAlpha and zoomAlpha, each 0 or more: -1 there never decides the target',
+  // motionAlphaNext: the floor of u.
+  'motionAlphaNext: 0 -> (-1) #3': 'u is 1 - motionRestMs / MOTION_SETTLE_MS where the line before has just set motionRestMs to at most MOTION_SETTLE_MS (and dtMs is 0 or more): u is never under 0, so its floor never decides',
 };
 
 // The piece the loop holds, as the old lines name it: what a call of the loop's is asked of.
@@ -45,5 +47,7 @@ proveLevers(test, {
     sparkOff: (dev, s) => ({ ...freeOf(dev, s), deps: levelAsked(s) }),
     // (the loop's phone flag, isPhoneGl, is the view's: src/fluid-loop.js makes the view of it)
     shutterTaps: (dev, s) => ({ ...freeOf(dev, s), isPhoneGl: dev.isPhone }),
+    // (the old line asks the flag by its name: the cell answers as flags.js does for it)
+    motionAlphaNext: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'fluid.motionSurrogate' ? s.motionSurrogate : 'another flag') }),
   },
 });

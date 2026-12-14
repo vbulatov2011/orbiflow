@@ -157,6 +157,36 @@ export function motionTarget(dev, s, out) {
   return out;
 }
 
+/**
+ * The motion envelope and motionAlpha (stepAndRender), a rule with memory: up at once to the target (motionTarget),
+ * down from its peak over MOTION_SETTLE_MS by a smooth step, and 0 when the flag fluid.motionSurrogate is off. Every
+ * saving in motion the engine makes is keyed on motionAlpha. The memory (motionEnv, motionPeak, motionRestMs) comes in
+ * s and goes out in `out` with motionAlpha; the loop stores it where it stood. MOTION_SETTLE_MS, the loop's constant
+ * (its line 265), moved with the lines that read it, and only they did.
+ */
+export function motionAlphaNext(dev, s, out) {
+  const { targetAlpha, stepSec, motionSurrogate } = s;
+  let { motionEnv, motionPeak, motionRestMs } = s;
+  const MOTION_SETTLE_MS = 220;
+    const dtMs = Math.max(0, Math.min(100, stepSec * 1000));
+    if (targetAlpha >= motionEnv) {
+      motionEnv = targetAlpha;
+      motionPeak = targetAlpha;
+      motionRestMs = 0;
+    } else if (motionPeak > 1e-4) {
+      motionRestMs = Math.min(MOTION_SETTLE_MS, motionRestMs + dtMs);
+      const u = Math.max(0, 1 - motionRestMs / MOTION_SETTLE_MS);
+      const c2 = u * u * u * (u * (u * 6 - 15) + 10);
+      motionEnv = Math.max(targetAlpha, motionPeak * c2);
+      if (motionEnv < 1e-4) { motionEnv = 0; motionPeak = 0; }
+    } else {
+      motionEnv = 0;
+    }
+    const motionAlpha = motionSurrogate === false ? 0 : motionEnv;
+  out.motionEnv = motionEnv; out.motionPeak = motionPeak; out.motionRestMs = motionRestMs; out.motionAlpha = motionAlpha;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -264,5 +294,24 @@ export const LEVERS = Object.freeze({
       movingTouch: [false, true],
     },
     odd: 'the touch\'s floor never decides at its cap: it would pass 0.45 only above a px60 of 8.75, where the travel\'s own ramp is past 0.85, so Math.min(0.45, …) changes no target; and each ramp\'s floor of 0, and the touch floor\'s 0 where it does not hold, changes nothing by itself: the target is the largest of the three, which the others keep at 0 or more',
+  },
+  motionAlphaNext: {
+    from: 'src/fluid-loop.js:265,1109-1123',
+    dev: 'none',
+    when: 'frame',
+    reads: ['targetAlpha', 'stepSec', 'motionSurrogate', 'motionEnv', 'motionPeak', 'motionRestMs'],
+    edges: {
+      // (the target and the envelope from one list, so that each meets the other at, under and over it; 0.0001, the 1e-4
+      // the envelope is cut to 0 under)
+      targetAlpha: [0, 0.00005, 0.0001, 0.3, 0.5, 1],
+      // (no step, a step under none, around 0.1 s, where the step is held at 100 ms)
+      stepSec: [-0.01, 0, 0.0005, 1 / 60, 0.099, 0.1, 0.101],
+      motionSurrogate: [true, false, undefined],
+      motionEnv: [0, 0.00005, 0.0001, 0.3, 0.5, 1],
+      // (around the 1e-4 a peak must pass for the envelope to fall slowly, and over its double)
+      motionPeak: [0, 0.00005, 0.0001, 0.00015, 0.5, 1],
+      motionRestMs: [0, 100, 219, 220, 221],
+    },
+    odd: 'the floor of u, Math.max(0, …), changes nothing: the line before it has just held motionRestMs to MOTION_SETTLE_MS, so u is never under 0',
   },
 });

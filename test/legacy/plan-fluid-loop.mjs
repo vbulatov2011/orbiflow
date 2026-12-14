@@ -123,3 +123,28 @@ export function motionTarget({ lastFramePx, stepSec, prevZoom, curZoom, movingTo
   //>>>
   return { px60, targetAlpha };
 }
+
+/** The motion envelope and motionAlpha (stepAndRender), a rule with memory; its constant stood at the loop's head. */
+export function motionAlphaNext({ targetAlpha, stepSec, flag, motionEnv, motionPeak, motionRestMs }) {
+  //<<< src/fluid-loop.js:265
+  const MOTION_SETTLE_MS = 220;
+  //>>>
+  //<<< src/fluid-loop.js:1109-1123
+    const dtMs = Math.max(0, Math.min(100, stepSec * 1000));
+    if (targetAlpha >= motionEnv) {
+      motionEnv = targetAlpha;
+      motionPeak = targetAlpha;
+      motionRestMs = 0;
+    } else if (motionPeak > 1e-4) {
+      motionRestMs = Math.min(MOTION_SETTLE_MS, motionRestMs + dtMs);
+      const u = Math.max(0, 1 - motionRestMs / MOTION_SETTLE_MS);
+      const c2 = u * u * u * (u * (u * 6 - 15) + 10);
+      motionEnv = Math.max(targetAlpha, motionPeak * c2);
+      if (motionEnv < 1e-4) { motionEnv = 0; motionPeak = 0; }
+    } else {
+      motionEnv = 0;
+    }
+    const motionAlpha = flag('fluid.motionSurrogate') === false ? 0 : motionEnv;
+  //>>>
+  return { motionEnv, motionPeak, motionRestMs, motionAlpha };
+}
