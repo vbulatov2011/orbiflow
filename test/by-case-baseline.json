@@ -27,7 +27,7 @@
   "src/page-address.js":              { "print":   5, "device":   0, "chart":   1 },
   "src/page-api.js":                  { "print":   2, "device":   0, "chart":   0 },
   "src/page-fidelity.js":             { "print":   1, "device":  17, "chart":  15 },
-  "src/page-loop.js":                 { "print":   9, "device":   4, "chart":  20 },
+  "src/page-loop.js":                 { "print":   2, "device":   4, "chart":   8 },
   "src/page-meter.js":                { "print":   0, "device":   5, "chart":   2 },
   "src/page-scene.js":                { "print":  11, "device":   0, "chart":   1 },
   "src/page-ui-input.js":             { "print":   5, "device":   0, "chart":   0 },
