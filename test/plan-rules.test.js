@@ -11,7 +11,12 @@
 //    by, `ctx.devGl` beside the class of its GL context, `renderFrame.devNow` beside the class of one frame. Nothing
 //    reads them yet. They must be the views of those three names at every moment: before there is a GL context, once
 //    there is one, when a class is handed to the engine at its making, when a render names a class of its own, and
-//    when a context is lost and comes back under another card.
+//    when a context is lost and comes back under another card. And the views the page tells a lane to make where no
+//    field holds one (the head of tools/lib/plan-proof.mjs, step 3) are the right ones: in render, beside
+//    `gpuClassNow`, `withClass(devView, args.gpuClass)` is the frame's own view at every render (the frame's record
+//    holds the render before's there, so render's decisions may not read it); in a step,
+//    `withClass(ctx.devGl, stepOpts && stepOpts.gpuClass)` is the view of the step's class, over every name a step
+//    may be given.
 //    HOW THE TEST REACHES THEM. The engine hands neither record out, and nothing was added to it for this test. `ctx`
 //    is caught where the engine passes it to Object.defineProperties, which is wrapped while the engine is made. The
 //    frame record is caught at its first render: it has no field `devNow` of its own until then, so the first
@@ -36,7 +41,7 @@ import assert from 'node:assert/strict';
 
 import { createFluidGL } from '../src/fluid-gl.js';
 import { classifyGpu } from '../src/governor.js';
-import { deviceView, GPU_CLASSES } from '../src/device-profile.js';
+import { deviceView, withClass, GPU_CLASSES } from '../src/device-profile.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -150,8 +155,8 @@ const DEVICES_OF_THE_SEAM = [
   { id: 'a phone', browser: { w: 412, h: 915, coarse: true }, isPhone: true, isTouch: true, renderer: 'PowerVR D-Series DXT-48-1536', limit: 8192, otherCard: ['Mali-G78', 8192] },
 ];
 
-test('the seam: ctx.dev, ctx.devGl and the frame\'s devNow are the views of the three names the engine holds, at every moment', () => {
-  let cases = 0;
+test('the seam: ctx.dev, ctx.devGl and the frame\'s devNow are the views of the three names the engine holds, at every moment', (t) => {
+  let cases = 0, renders = 0, stale = 0;
   for (const d of DEVICES_OF_THE_SEAM) for (const handed of [undefined, ...GPU_CLASSES, 'a name no rule knows']) {
     const env = standIn(d), what = `${d.id}${handed ? `, handed ${handed} at its making` : ''}`;
     try {
@@ -178,6 +183,11 @@ test('the seam: ctx.dev, ctx.devGl and the frame\'s devNow are the views of the 
       f.setVisible(true);
       assert.equal(f.isReady(), true, what);
       held('with a GL context', handed || classOf(env.card), classOf(env.card));
+      // A step's class (src/fluid-gl-step.js: `(stepOpts && stepOpts.gpuClass) || ctx.glGpuClass`, under the names
+      // gpuClassS and gpuClassNow) is the view the page names for it (the head of tools/lib/plan-proof.mjs, step 3).
+      for (const stepOpts of [undefined, null, {}, ...[...GPU_CLASSES, 'unknown', '', null, undefined, 0].map((gpuClass) => ({ gpuClass }))]) {
+        assert.equal(withClass(ctx.devGl, stepOpts && stepOpts.gpuClass), deviceView(flags, (stepOpts && stepOpts.gpuClass) || ctx.glGpuClass), `${what}: a step handed ${JSON.stringify(stepOpts)}`);
+      }
 
       // A frame: its class is the render's own where it names one, and else the engine's.
       f.setDomain(H_DOMAIN, { preserve: false, burst: false });
@@ -189,13 +199,26 @@ test('the seam: ctx.dev, ctx.devGl and the frame\'s devNow are the views of the 
       };
       frameIs('a render that names no class', f.stats().gpuClass);
       assert.equal(frame.devNow, ctx.dev, `${what}: with no class of its own a frame's view is the engine's, the same object`);
+      /**
+       * A render, with the view a lane hands render's own decisions (the head of tools/lib/plan-proof.mjs, step 3):
+       * made beside `gpuClassNow` as `withClass(devView, args.gpuClass)`, it is the very object the frame's record gets.
+       * (Nothing sets devView between a render's start and its line of gpuClassNow, so ctx.dev taken before the call
+       * is that line's devView.) The record is not it at that moment: it holds the render before's view, counted here.
+       */
+      const renderAs = (args, when) => {
+        const made = withClass(ctx.dev, args.gpuClass), last = frame.devNow;
+        assert.equal(f.render(args), true, `${what}: ${when}`);
+        assert.equal(frame.devNow, made, `${what}, ${when}: the view made beside gpuClassNow is ${made && made.formFactor}:${made && made.gpuClass}, the frame's own ${frame.devNow && frame.devNow.formFactor}:${frame.devNow && frame.devNow.gpuClass}`);
+        renders++;
+        if (last !== made) stale++;
+      };
       for (const own of [...GPU_CLASSES, 'another name no rule knows']) {
-        assert.equal(f.render({ ...FRAME, gpuClass: own }), true);
+        renderAs({ ...FRAME, gpuClass: own }, `a render that names ${own}`);
         frameIs(`a render that names ${own}`, own);
         held(`after a render that names ${own}`, handed || classOf(env.card), classOf(env.card));
       }
       for (const none of ['', null, undefined, 0]) {
-        assert.equal(f.render({ ...FRAME, gpuClass: none }), true);
+        renderAs({ ...FRAME, gpuClass: none }, `a render whose class is ${JSON.stringify(none)}`);
         frameIs(`a render whose class is ${JSON.stringify(none)}`, f.stats().gpuClass);
       }
       // On each kind of surface, which each take another way through the render.
@@ -205,12 +228,12 @@ test('the seam: ctx.dev, ctx.devGl and the frame\'s devNow are the views of the 
         f.setDomain(domain, { preserve: false, burst: false });
         f.step(1 / 60);
         for (const own of ['tablet_high', undefined, 'mobile_low']) {
-          assert.equal(f.render({ ...surface.frame, gpuClass: own }), true, `${what}: a frame of ${surface.sig}`);
+          renderAs({ ...surface.frame, gpuClass: own }, `a frame of ${surface.sig}`);
           frameIs(`a frame of ${surface.sig} that names ${own}`, own || f.stats().gpuClass);
         }
       }
       f.setDomain(H_DOMAIN, { preserve: false, burst: false });
-      assert.equal(f.render(FRAME), true);
+      renderAs(FRAME, 'a frame back on the first surface');
       // (a step names a class of its own too, for that step: the engine's two names stay as they are)
       f.step(1 / 60, { gpuClass: 'mobile_low', tier: 2 });
       held('after a step that names a class', handed || classOf(env.card), classOf(env.card));
@@ -234,6 +257,7 @@ test('the seam: ctx.dev, ctx.devGl and the frame\'s devNow are the views of the 
     } finally { env.restore(); }
   }
   assert.equal(cases, DEVICES_OF_THE_SEAM.length * (GPU_CLASSES.length + 2));
+  t.diagnostic(`${renders} renders made by the test: at each, the view made beside gpuClassNow was the frame's own; ${stale} of them began with the frame's record holding another view (the render before's), which is why render's own decisions may not read renderFrame.devNow`);
 });
 
 test('the seam: the cards of the stand-in reach every class, so each view was seen under a name that changed', () => {

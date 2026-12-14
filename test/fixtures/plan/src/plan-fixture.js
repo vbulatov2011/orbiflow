@@ -6,6 +6,13 @@
 // The three are the three kinds a lane meets: a table by class (bloomLevels), a rule that reads a second view
 // (gridDisplayFilter: the engine's class and the class of its GL context), and a rule with memory (movingLeastNext).
 // The steps, with the commands: the head of tools/lib/plan-proof.mjs.
+//
+// Which view each would be handed (the head's step 3, `dev`). bloomLevels and movingLeastNext stand in src/fluid-gl.js's
+// render, before that render fills its frame record: their `dev` is 'devNow', the frame's view, and an engine that
+// called them would hand them the view made once beside `gpuClassNow`, `withClass(devView, args.gpuClass)`. Never
+// `renderFrame.devNow`: where these lines stand it is still the last render's view (undefined before the first), and
+// a bloom decided by it is the last frame's class's. gridDisplayFilter stands where the grids are made: `dev` is
+// devView, and its s.devGl is ctx.devGl.
 
 import { GPU_CLASSES } from './device-profile.js';
 

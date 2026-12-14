@@ -48,11 +48,37 @@
 //    legacy file the line stands as it was, and `free` (step 5) gives the call its answer from the cell: the
 //    fixture's gridDisplayFilter does both. What was read in one arm only is then read at every call: if reading it
 //    does anything, the run ends before it.
-//      dev   the view whose class the old text read: ctx.dev for `gpuClass`, ctx.devGl for `glGpuClass`,
-//            frame.devNow for `gpuClassNow`; in fluid-gl-step.js, withClass(ctx.devGl, stepOpts && stepOpts.gpuClass)
-//            for `gpuClassS` and its `gpuClassNow`. Of a view a lever reads isPhone, isTouch and gpuClass, and no
-//            more (the named forms, `tablet` and the others, are for the wave after). A second class comes as
-//            s.devGl, a view too.
+//      dev   the view whose class the old text read, as that name stood at the moment the old text read it. By file:
+//              src/fluid-gl.js         `gpuClass`: devView, the engine's variable (ctx.dev gives the same object).
+//                                      `glGpuClass`: ctx.devGl.
+//                                      `gpuClassNow`, in render: a view you make once, on the line after
+//                                      `const gpuClassNow = args.gpuClass || gpuClass;` (BASE's line 1837, 1848 at
+//                                      step 0), as `const devNow = withClass(devView, args.gpuClass);` (withClass is
+//                                      of './device-profile.js'). It is the very object the frame's record gets.
+//                                      NEVER renderFrame.devNow in render: render fills its record after its own
+//                                      decisions (BASE's line 2026, 2038 at step 0), so where they stand the record
+//                                      holds the last render's view, and nothing before the first render. A lever
+//                                      handed it throws at the first frame; one handed `renderFrame.devNow || devView`
+//                                      passes every unit test of the engine, and decides a frame that names a class of
+//                                      its own by the class of the frame before.
+//              src/fluid-gl-render.js  `frame.gpuClassNow`: frame.devNow. Every part that reads it is called after
+//                                      render has filled the record.
+//              src/fluid-gl-step.js    `gpuClassS`, and its `gpuClassNow`: withClass(ctx.devGl, stepOpts &&
+//                                      stepOpts.gpuClass).
+//              any other engine        (the factories of lanes D and E, the loop, the governor) has no view made for
+//                                      it. Make it from the two flags and the class name the engine holds, where it
+//                                      holds them: deviceView({ isPhone, isTouch }, <the name>) once where the name
+//                                      is set, and withClass(<that view>, <the call's own name>) where a call names a
+//                                      class of its own. So in src/fluid-sphere-gl.js the factory's view is
+//                                      deviceView({ isPhone, isTouch }, glGpuClass), with the flags it holds (it hands
+//                                      the classifier `isTouch || isPhone` and keeps its own isTouch as it was given),
+//                                      and its step's `gpuClassNow = gpuClass || glGpuClass` is withClass(<that
+//                                      view>, gpuClass).
+//            The proof cannot see which view the engine hands (each cell is one view): this list is the rule, and
+//            test/plan-rules.test.js holds the views of src/fluid-gl.js to the names they stand for at every moment. A
+//            run that reads the two flags alone may take any view the engine holds (each carries its two flags): take
+//            the first, `dev`. Of a view a lever reads isPhone, isTouch and gpuClass, and no more (the named forms,
+//            `tablet` and the others, are for the wave after); of s.devGl too. A second class comes as s.devGl, a view.
 //      s     plain facts under the names the old text had: numbers, booleans, strings, a record of them (`domain`);
 //            nothing with a method. A flag's or a knob's value comes in through s, and so does whether it is forced.
 //            A rule with memory reads its last answer in s and returns the new one (its name ends in Next); the
@@ -116,7 +142,10 @@
 //    survivor, and any id listed that the tool does not make or that the test does fail on, ends the command with 1.
 //
 // 7. CALL IT FROM THE ENGINE, where the lines were: the same names are assigned from the lever's value, in the same
-//    place, and every effect stays where it was. Then, on the M5: the whole unit suite; and the frames. For each of
+//    place, and every effect stays where it was. Hand it the view step 3 names for your file, made at that moment (in
+//    src/fluid-gl.js's render, the devNow made beside gpuClassNow), and an `s` and an `out` the engine keeps: records
+//    made once beside renderFrame and renderOut (or stepStateScratch), filled before each call, so that a frame
+//    allocates nothing. Then, on the M5: the whole unit suite; and the frames. For each of
 //    the four classes (desktop, tablet, phone, phone-low), with the page built from your tree:
 //        node tools/build.mjs
 //        node tools/golden-frames.mjs --record tmp/golden/<lane>/<class> --class <class>
