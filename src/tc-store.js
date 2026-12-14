@@ -10,8 +10,9 @@
 //   m        into how many parts the period is cut (1: no timing)
 //   time     each generator's offset in time, in m-th parts of the period
 
-const fresh = () => ({ sig: '', set: 0, n: 1, generic: false, col: [], perms: [], m: 1, time: [] });
-let state = fresh(), uid = 1;
+/** An assignment of nothing (tc-ui.js has its own copy, which wave 2 points here). */
+export const tcFresh = () => ({ sig: '', set: 0, n: 1, generic: false, col: [], perms: [], m: 1, time: [] });
+let state = tcFresh(), uid = 1;
 const listeners = new Set();
 
 /** The assignment that is on (do not change it in place: tcSet). */
@@ -46,7 +47,7 @@ export function tcRewrite(patch) {
   return state;
 }
 /** Nothing on. */
-export const tcClear = () => tcSet(fresh());
+export const tcClear = () => tcSet(tcFresh());
 
 // (an assignment is the Jets' own: while the page draws another print, the fluid's domain is the surface's as it was.
 // The page says which print is up; where nothing was said, as in a test, an assignment is always looked at.)

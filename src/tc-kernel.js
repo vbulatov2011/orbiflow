@@ -12,7 +12,7 @@
 // Pure: no DOM, no WebGL.
 
 import {
-  I3, mul3, apply3, invIso, flipsIso, moveOf, cayleyBall, wordOf, mapBall, relationLattice, latticeAdd, dirichletFaces,
+  I3, mul3, apply3, invIso, flipsIso, moveOf, fixOf, gapOf, cayleyBall, wordOf, mapBall, relationLattice, latticeAdd, dirichletFaces,
   standardGens, smallerSets, rankBound, describeIso, imageOf, valKey, valMul, valInv, valIsId, permId, wordText, reduceWord,
 } from './tc-group.js';
 import { tcGet, tcImages, tcIsPlain, tcText, tcSetInfo, tcLive, tcUid, tcRewrite, tcEffective, TC_PERIOD } from './tc-store.js';
@@ -410,12 +410,6 @@ const affInv = (A) => {
   const d = A[0] * A[4] - A[1] * A[3];
   return [A[4] / d, -A[1] / d, (A[1] * A[5] - A[4] * A[2]) / d, -A[3] / d, A[0] / d, (A[3] * A[2] - A[0] * A[5]) / d, 0, 0, 1];
 };
-const fixOf = (kind) => (kind === 'H' ? (x) => [x[0], x[1], Math.hypot(1, x[0], x[1])]
-  : kind === 'S' ? (x) => { const l = Math.hypot(x[0], x[1], x[2]) || 1; return [x[0] / l, x[1] / l, x[2] / l]; }
-    : (x) => [x[0], x[1], 1]);
-const gapOf = (kind, a, b) => (kind === 'H' ? Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] * b[1]))
-  : kind === 'S' ? Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])))
-    : Math.hypot(a[0] - b[0], a[1] - b[1]));
 
 /** How deep a piece's own point stands in it: half the least way to a copy of itself. */
 export function tcDepth(tc) {

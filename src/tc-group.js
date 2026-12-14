@@ -39,13 +39,14 @@ export function invIso(kind, M) {
 }
 /** Whether an isometry turns the surface over. */
 export const flipsIso = (kind, M) => (kind === 'E' ? M[0] * M[4] - M[1] * M[3] < 0 : det3(M) < 0);
+/** A point of the model, put back on it exactly (tc-kernel.js and tc-copies.js take it). */
+export const fixOf = (kind) => (kind === 'H' ? onH : kind === 'S' ? unit3 : (x) => [x[0], x[1], 1]);
+/** How far apart the points a and b of the model are (in the geometry's own measure). */
+export const gapOf = (kind, a, b) => (kind === 'H' ? Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] * b[1]))
+  : kind === 'S' ? Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])))
+    : Math.hypot(a[0] - b[0], a[1] - b[1]));
 /** How far an isometry carries the point p (in the geometry's own measure). */
-export function moveOf(kind, M, p) {
-  const w = apply3(M, p);
-  if (kind === 'H') return Math.acosh(Math.max(1, w[2] * p[2] - w[0] * p[0] - w[1] * p[1]));
-  if (kind === 'S') return Math.acos(Math.max(-1, Math.min(1, dot3(w, p))));
-  return Math.hypot(w[0] - p[0], w[1] - p[1]);
-}
+export function moveOf(kind, M, p) { return gapOf(kind, apply3(M, p), p); }
 /** The numbers a point is told apart by (they change by about the distance the point moves, near and far). */
 function coordsOf(kind, w, p0, scale) {
   if (kind === 'H') return [Math.asinh(w[0]), Math.asinh(w[1]), 0];
