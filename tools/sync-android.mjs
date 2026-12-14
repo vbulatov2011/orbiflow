@@ -45,7 +45,8 @@
 // frame allows (fn.sync.frames(): one frame, and the frames between in which the page had nothing to draw); between
 // a third and three quarters it is listed apart and not held against the count.
 //
-// Exit code 0: every late picture in Android's record was counted and no skip stands without one; 1 otherwise.
+// Exit code 0: every late picture in Android's record was counted and no skip stands without one.
+// An event in a gap in the record is unverified and fails the comparison too.
 import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -592,7 +593,7 @@ async function main() {
 }
 
 /** The mark's frames beside Android's presents. Times in ms on the page's clock. */
-function compare({ got, dumps, nav }) {
+export function compare({ got, dumps, nav }) {
   let period = 1000 / 60;
   const rows = new Map();
   for (const d of dumps) {
@@ -609,7 +610,10 @@ function compare({ got, dumps, nav }) {
   };
   const frames = got.frames.slice().sort((a, b) => a[0] - b[0]);
   const late = [], lost = [], partial = [], early = [];
-  let compared = 0, timed = 0, unmatched = 0, prev = null, acc = 0, broke = true, pos = 0, first = Infinity, last = -1;
+  let compared = 0, timed = 0, unmatched = 0, prev = null, acc = 0, broke = true, pos = 0;
+  // A held picture is reported on the later frame, a lost one on the earlier.
+  // A pair needs both endpoints, even at a gap inside a long otherwise good run.
+  const toFrame = new Set(), fromFrame = new Set();
   for (const [s, , due, P] of frames) {
     if (!(due > 0)) { prev = null; acc = 0; broke = true; pos = 0; } else { acc += due; pos++; }
     if (!(P > 0)) continue;
@@ -618,8 +622,8 @@ function compare({ got, dumps, nav }) {
     if (k < 0) { unmatched++; prev = null; acc = 0; continue; }
     if (prev && due > 0 && !broke) {
       compared++;
-      if (s < first) first = s;
-      if (s > last) last = s;
+      toFrame.add(s);
+      fromFrame.add(prev.s);
       const stood = pres[k] - pres[prev.k], over = stood - acc;
       const row = { frame: s, stood, due: acc, over, at: pres[k] };
       if (pos <= 3) { if (k === prev.k || over > 0.75 * period) early.push(row); }      // (the mark does not judge the first three frames of a stretch)
@@ -630,11 +634,20 @@ function compare({ got, dumps, nav }) {
     prev = { s, k }; acc = 0; broke = false;
   }
   const events = got.events.slice().sort((a, b) => a.at - b.at);
-  const inSpan = events.filter((e) => e.last >= first && e.first <= last);
+  const kind = (e, k) => e.kinds.includes(k) || e.kinds.includes('shown-' + k);
+  const covered = (e) => {
+    const lost = kind(e, 'lost');
+    for (let s = e.first; s <= e.last; s++) {
+      if (lost && fromFrame.has(s)) return true;
+      if ((!lost || kind(e, 'held')) && toFrame.has(s)) return true;
+    }
+    return false;
+  };
   const near = (e, f) => f >= e.first - 1 && f <= e.last + 1;
   const bad = late.concat(lost);
   const counted = bad.filter((b) => events.some((e) => near(e, b.frame)));
-  const backed = inSpan.filter((e) => bad.concat(partial, early).some((b) => near(e, b.frame)));
+  const evidence = bad.concat(partial, early);
+  const backed = events.filter((e) => covered(e) && evidence.some((b) => near(e, b.frame)));
   const cadence = {};
   for (let i = 1; i < got.clock.length; i++) { const k = Math.round((got.clock[i] - got.clock[i - 1]) / period); cadence[k] = (cadence[k] || 0) + 1; }
   // The Hertz in the line beside the frame clock itself. This tool's own loop is called in every frame the browser
@@ -677,7 +690,8 @@ function compare({ got, dumps, nav }) {
     looks: judgedLooks, agreed, fast,
     faces: (got.faces || []).reduce((out, [t, f]) => { if (!out.length || out[out.length - 1][1] !== f) out.push([(t - t0) / 1000, f]); return out; }, []),
   };
-  // the frames held up on purpose: was the picture after it late in Android's record, and did the count go up
+  // Keep timing near an induced hold separate from evidence for an entire
+  // event, which may include several neighbouring frames.
   const heldRows = {};
   for (const [t, ms] of got.held) {
     // (the picture drawn in the frame before is handed over in the held one, and the one drawn in it comes after)
@@ -687,19 +701,29 @@ function compare({ got, dumps, nav }) {
     if (bad.some((b) => fs0.includes(b.frame))) row.late++;
     if (events.some((e) => fs0.some((f) => near(e, f)))) row.counted++;
   }
-  const missed = bad.filter((b) => !counted.includes(b)), bare = inSpan.filter((e) => !backed.includes(e));
+  const missed = bad.filter((b) => !counted.includes(b)), bare = events.filter((e) => !backed.includes(e));
+  const unverified = bare.filter((e) => !covered(e));
   const secs = got.clock.length > 1 ? (got.clock[got.clock.length - 1] - got.clock[0]) / 1000 : 0;
-  const shownHeld = inSpan.filter((e) => Array.isArray(e.kinds) && e.kinds.includes('shown-held')).length;
-  const shownLost = inSpan.filter((e) => Array.isArray(e.kinds) && e.kinds.includes('shown-lost')).length;
+  // A log entry can open several skips or finish a half without opening any.
+  // Keep skips and backed in the same unit for the daily report. Android
+  // corroborates a nearby event, the page supplies its weight (skip-account.js).
+  const weight = (e) => e.n ?? 1; // earlier logs counted each entry once
+  const sum = (list) => list.reduce((n, e) => n + weight(e), 0);
+  const loggedSkips = sum(events), skips = got.sync.skips ?? loggedSkips;
+  const shownHeld = sum(events.filter((e) => kind(e, 'held')));
+  const shownLost = sum(events.filter((e) => kind(e, 'lost')));
   return {
-    ok: compared > 30 && unmatched <= 0.2 * timed && missed.length === 0 && bare.length === 0,
+    ok: compared > 30 && unmatched <= 0.2 * timed && missed.length === 0 && bare.length === 0 && loggedSkips === skips,
     seconds: secs, period, panelHz: 1000 / period, face: got.sync.face, by: got.sync.by, sync: got.sync, meter: got.meter, view: got.view, scroll: got.scroll, touches: got.touches,
     frames: frames.length, timed, compared, unmatched, cadence, hertz,
     late: late.length, lost: lost.length, counted: counted.length, partial: partial.length, early: early.length,
-    skips: inSpan.length, shownHeld, shownLost, backed: backed.length, pageLateFrames: got.sync.pageLate, heldRows,
-    missed: missed.slice(0, 12), bare: bare.slice(0, 12).map((e) => ({ first: e.first, last: e.last, kinds: e.kinds, cause: e.cause })),
-    skipKinds: inSpan.reduce((o, e) => { const k = e.kinds.slice().sort().join('+'); o[k] = (o[k] || 0) + 1; return o; }, {}),
-    lastSkips: inSpan.slice(-4).map((e) => `${e.kinds.join('+')}: ${e.cause}`),
+    skips, loggedSkips, shownHeld, shownLost, backed: sum(backed), pageLateFrames: got.sync.pageLate, heldRows,
+    skipEvents: events.length, backedEvents: backed.length, unverifiedEvents: unverified.length,
+    missed: missed.slice(0, 12), bare: bare.slice(0, 12).map((e) => ({
+      first: e.first, last: e.last, kinds: e.kinds, cause: e.cause, n: weight(e), unverified: !covered(e),
+    })),
+    skipKinds: events.reduce((o, e) => { const k = e.kinds.slice().sort().join('+'); o[k] = (o[k] || 0) + weight(e); return o; }, {}),
+    lastSkips: events.slice(-4).map((e) => `${e.kinds.join('+')}: ${e.cause}`),
   };
 }
 
@@ -711,7 +735,8 @@ function report(r) {
       const errTag = sc.errorCount ? ` ERR=${sc.errorCount}` : '';
       const pptTag = sc.worstPpt !== null && sc.worstPpt !== undefined ? ` worstPpt=${sc.worstPpt}${sc.blurry ? '(blurry)' : ''}` : '';
       const qTag = sc.gpuQueueMsMax !== null && sc.gpuQueueMsMax !== undefined ? ` gpuQ=${sc.gpuQueueMsMax}ms` : '';
-      console.log(`  [${sc.ok ? 'OK' : 'FAIL'}] ${String(sc.id || sc.what).padEnd(11)} skips=${sc.skips}(held=${sc.shownHeld}/lost=${sc.shownLost}) pops=${sc.pops} dye=${sc.dyeRes}${pptTag} ghost=${sc.ghostFrames}${qTag}${errTag}`);
+      const gapTag = sc.unverifiedEvents ? ` unverifiedEvents=${sc.unverifiedEvents}` : '';
+      console.log(`  [${sc.ok ? 'OK' : 'FAIL'}] ${String(sc.id || sc.what).padEnd(11)} skips=${sc.skips}(held=${sc.shownHeld}/lost=${sc.shownLost}) pops=${sc.pops} dye=${sc.dyeRes}${pptTag} ghost=${sc.ghostFrames}${qTag}${gapTag}${errTag}`);
       if (sc.errors && sc.errors.length) console.error(`    errors: ${sc.errors.slice(0, 3).join(' | ')}`);
     }
     console.log(`Totals: ok=${r.totals.okCases}/${r.totals.cases}, skips=${r.totals.skips} (shown-held=${r.totals.shownHeld}, shown-lost=${r.totals.shownLost}), pops=${r.totals.pops}, ghostFrames=${r.totals.ghostFrames}, blurry=${r.totals.blurryCases}, errors=${r.errorCount}`);
@@ -735,19 +760,27 @@ function report(r) {
   }
   console.log(`  frames of the page: ${r.frames}; with a time from the browser: ${r.timed}; found in Android's record and compared: ${r.compared}${r.unmatched ? `; not found there: ${r.unmatched}` : ''}`);
   console.log(`  pictures Android presented late: ${r.late}, never alone on the screen: ${r.lost}; of these at a counted skip: ${r.counted} of ${r.late + r.lost}`);
-  console.log(`  skips counted in those frames: ${r.skips}; with a late picture in Android's record: ${r.backed} of ${r.skips}${Object.keys(r.skipKinds).length ? `  (${Object.entries(r.skipKinds).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`);
+  console.log(`  The page counted ${r.skips} skips. Android recorded a late or lost picture near ${r.backedEvents} of ${r.skipEvents} events (${r.backed} of the page's skips).${Object.keys(r.skipKinds).length ? `  (${Object.entries(r.skipKinds).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`);
+  if (r.loggedSkips !== r.skips) console.log(`  The captured events account for ${r.loggedSkips} skips. The page reported ${r.skips}.`);
   if (r.partial || r.early) console.log(`  not held against the count: ${r.partial} a part of a refresh late, ${r.early} late among the first three frames of a stretch`);
   if (r.pageLateFrames) console.log(`  the page was late for ${r.pageLateFrames} more frame${r.pageLateFrames === 1 ? '' : 's'} whose pictures came in time (beside the count)`);
   if (r.dyeRes || r.worstPpt || r.pops || r.ghostFrames || r.gpuQueueMsMax !== null) {
     console.log(`  fidelity: dyeRes=${r.dyeRes || 0}, worstPpt=${r.worstPpt ?? '-'} (${r.fidGrade || '-'}${r.blurry ? ', blurry' : ''}), pops=${r.pops || 0}, ghostFrames=${r.ghostFrames || 0}, gpuQueueMsMax=${r.gpuQueueMsMax ?? '-'}`);
   }
   const hk = Object.keys(r.heldRows).map(Number).sort((a, b) => a - b);
-  if (hk.length) { console.log('  frames held up on purpose (ms: how many, a late picture after it in Android\'s record, counted):'); for (const k of hk) console.log(`    ${String(k).padStart(4)} ms: ${r.heldRows[k].n}  ${r.heldRows[k].late}  ${r.heldRows[k].counted}`); }
+  if (hk.length) { console.log('  Induced holds (ms, attempts, nearby Android delays, nearby page events)'); for (const k of hk) console.log(`    ${String(k).padStart(4)} ms: ${r.heldRows[k].n}  ${r.heldRows[k].late}  ${r.heldRows[k].counted}`); }
   for (const m of r.missed) console.log(`  NOT COUNTED: frame ${m.frame} stood ${m.stood.toFixed(1)} ms where ${m.due.toFixed(1)} was due`);
-  for (const e of r.bare) console.log(`  COUNTED, NO LATE PICTURE: frames ${e.first}-${e.last} ${e.kinds.join('+')}: ${e.cause}`);
+  for (const e of r.bare) {
+    const status = e.unverified ? 'UNVERIFIED (missing Android timing)' : 'COUNTED, NO LATE PICTURE';
+    console.log(`  ${status} for frames ${e.first}-${e.last} ${e.kinds.join('+')} (${e.cause})`);
+  }
   for (const l of r.lastSkips) console.log(`  a skip: ${l}`);
   if (r.errors && r.errors.length) console.error(`  FAIL [zero-error-gate] errors in the page (${r.errorCount ?? r.errors.length}): ${r.errors.slice(0, 5).join(' | ')}`);
-  console.log(r.ok ? '  agrees with Android\'s record' : (r.errorCount > 0 ? '  FAIL: JS/WebGL errors detected' : r.compared <= 30 ? '  too few frames to compare' : '  DOES NOT AGREE with Android\'s record'));
+  if (r.ok) console.log('  agrees with Android\'s record');
+  else if (r.errorCount > 0) console.log('  FAIL: JS/WebGL errors detected');
+  else if (r.compared <= 30) console.log('  too few frames to compare');
+  else if (r.unverifiedEvents || r.unmatched > 0.2 * r.timed || r.loggedSkips !== r.skips) console.log('  FAIL — timing record incomplete');
+  else console.log('  DOES NOT AGREE with Android\'s record');
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
