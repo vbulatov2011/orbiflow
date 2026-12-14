@@ -828,8 +828,39 @@ test('the command compares two folders: the table in the order the cells were as
   assert.equal(planned.code, 1);
   assert.match(planned.out, /^THE TWO PAGES DO NOT OFFER THE SAME \(their _plan\.json\):\n  the prints the page lists: weave before only$/m);
   assert.match(planned.last, /every frame has the same pixels; the two pages do not offer the same \(the prints the page lists: weave before only\)\. NOT THE SAME: what the pages offer$/);
-  assert.equal(command('--compare', P1, folder('plan-same', whole(), { plan: JSON.parse(JSON.stringify(PLAN)) })).code, 0);
-  assert.equal(command('--compare', P1, A).code, 0);
+  const bothPlanned = command('--compare', P1, folder('plan-same', whole(), { plan: JSON.parse(JSON.stringify(PLAN)) }));
+  assert.equal(bothPlanned.code, 0);
+  assert.doesNotMatch(bothPlanned.out, /the plans were not compared/);
+  // (and it says so, the second review's R2: a folder made with --cells, or topped up with --record --cells, has no _plan.json)
+  const halfPlanned = command('--compare', P1, A);
+  assert.equal(halfPlanned.code, 0);
+  assert.ok(halfPlanned.out.split('\n').includes(`note: the plans were not compared: ${A} does not say what its page offered (no _plan.json); the cells alone are judged`), halfPlanned.out);
+  assert.ok(command('--compare', A, P1).out.split('\n').includes(`note: the plans were not compared: ${A} does not say what its page offered (no _plan.json); the cells alone are judged`));
+  assert.ok(same.out.split('\n').includes('note: the plans were not compared: neither folder says what its page offered (no _plan.json); the cells alone are judged'), same.out);
+
+  // each side's own checks, and each folder's own list, are read for that side (the second review's t03 and t10): a
+  // record before that failed its checks proves nothing either; a cell the record after asked for and could not play,
+  // which the record before played, is named with the after's own reason
+  const failedBefore = command('--compare', folder('failed-before', whole().map((r) => (r.id === '3333-disc-chain-zoom' ? { ...r, problems: ['the page says its class is mobile_low, not desktop_high (--class desktop)'] } : r))), A);
+  assert.equal(failedBefore.code, 1);
+  assert.match(failedBefore.out, /^DIFF\s+3333-disc-chain-zoom .*the record before failed: the page says its class is mobile_low, not desktop_high/m);
+  const lostAfter = command('--compare', A, lost('lost-after-only'));
+  assert.equal(lostAfter.code, 1);
+  assert.match(lostAfter.out, /^DIFF\s+632-plane-jets-rest\s.*\(only in the record before; asked in the record after and not played there: the cell 632-plane-jets-rest did not end in 240\.0 s\)$/m);
+  // what the page said of itself after the cell, its levels among it (the second review's R2): a page that stops saying
+  // its levels turns the levels check off on its side, and is not the same page; the machine's counts are not its word,
+  // and a record made with no view is not judged by it
+  const V = { sig: '632', kind: 'E', chart: 'plane', print: 'jets', zoom: 1, quality: 'q1', gpuClass: 'desktop_high', tier: 0, floor: 0, most: 0, said: [], workers: 3, late: 0, noFrame: 0 };
+  const viewed = (name, v) => folder(name, whole({ '632-plane-jets-rest': { rest: { view: v } } }));
+  const VA = viewed('view-before', V);
+  assert.equal(command('--compare', VA, viewed('view-same', JSON.parse(JSON.stringify(V)))).code, 0);
+  assert.equal(command('--compare', VA, viewed('view-machine', { ...V, workers: 5, late: 1, noFrame: 2 })).code, 0);
+  const unsaid = command('--compare', VA, viewed('view-unsaid', { ...V, floor: undefined, most: undefined }));
+  assert.equal(unsaid.code, 1);
+  assert.match(unsaid.out, /^DIFF\s+632-plane-jets-rest\s.*the page said of itself floor 0, then nothing, most 0, then nothing/m);
+  assert.match(unsaid.last, /NOT THE SAME: 632-plane-jets-rest$/);
+  assert.match(command('--compare', VA, viewed('view-tier', { ...V, tier: 1 })).out, /^DIFF\s+632-plane-jets-rest\s.*the page said of itself tier 0, then 1/m);
+  assert.equal(command('--compare', A, viewed('view-after-only', V)).code, 0);
 
   // what cannot run: 2, with the reason
   for (const [args, why] of [

@@ -20,6 +20,7 @@
 //                                                         (and <dir>/_plan.json, what the page offered)
 //   node tools/golden-frames.mjs --compare <dirA> <dirB>  a table of the cells of two records, A before and B after;
 //                                                         where both folders say what their pages offered, that too
+//                                                         (where one does not, a note says the plans were not compared)
 //   node tools/golden-frames.mjs --list                   the cells, without playing them
 //
 //   --sample (default)   about 39 cells: every print the page lists on a hyperbolic surface, a wallpaper and a sphere,
@@ -331,6 +332,18 @@ async function recordInto(lab, dir, cells, env, { clear = false, say = console.l
   return { done, failed, took: index.took, build: index.build };
 }
 
+/**
+ * What the page said of itself after a cell (G.view) that is not the same in two records: its state, its class, its
+ * levels, what it said. Not the machine's counts (the workers asked, a late worker, the browser's frame not given in
+ * time), nor the card's names, which the records' heads compare. A record made without a view is not judged by it.
+ */
+const VIEW_SAID = ['sig', 'kind', 'chart', 'print', 'zoom', 'main', 'dec', 'dark', 'pane', 'quality', 'fluid', 'moving', 'address', 'gpuClass', 'tier', 'floor', 'most', 'said'];
+const viewApart = (va, vb) => {
+  if (!va || !vb) return [];
+  const said = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
+  return VIEW_SAID.filter((k) => said(va[k]) !== said(vb[k])).map((k) => `${k} ${said(va[k])}, then ${said(vb[k])}`);
+};
+
 /** What a folder's page said it offers (its _plan.json, written with the records of a sample or the full set), or null. */
 const readPlan = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, '_plan.json'), 'utf8')); } catch { return null; } };
 
@@ -351,6 +364,10 @@ function compareDirs(a, b) {
     if (fresh.length) { r.bad = true; r.notes.push(`the page logged an error it had not: ${fresh[0].slice(0, 140)}`); }
     // (a record that failed its own checks, as a class the page did not take, proves nothing either way)
     for (const [side, rec] of [['before', before.get(r.id)], ['after', after.get(r.id)]]) if (rec.problems && rec.problems.length) { r.bad = true; r.notes.push(`the record ${side} failed: ${String(rec.problems[0]).slice(0, 140)}`); }
+    // (what the page said of itself after the cell, its class and levels among it: a page that stops saying its levels
+    // turns the levels check off on its side, and is not the same page; the second review of Sun 13 Dec 2026, R2)
+    const viewNot = viewApart(before.get(r.id).view, after.get(r.id).view);
+    if (viewNot.length) { r.bad = true; r.notes.push(`the page said of itself ${viewNot.join(', ')}`); }
     if (r.factsNot && r.factsNot.length) r.notes.push(`not compared: ${r.factsNot.join(', ')}`);
   }
   // (a record that does not say how its 2D canvases were drawn was made before the tool said: by the card)
@@ -359,6 +376,9 @@ function compareDirs(a, b) {
   const head = [`before: ${a}  (build ${A.build || '?'}, ${A.class} on ${A.device}, 2D canvases ${A['2D canvases'] === 'card' ? 'by the card' : 'in software'})`, `after:  ${b}  (build ${B.build || '?'}, ${B.class} on ${B.device}, 2D canvases ${B['2D canvases'] === 'card' ? 'by the card' : 'in software'})`];
   if (unlike.length) head.push(`NOT MADE ALIKE: ${unlike.map((k) => `${k} ${A[k]} / ${B[k]}`).join('; ')}. A record is its machine's and its browser's: what differs below may be theirs.`);
   if (plan.length) head.push(`THE TWO PAGES DO NOT OFFER THE SAME (their _plan.json):\n  ${plan.join('\n  ')}`);
+  // (a folder made with --cells, by the tool before it asked the page, or topped up with --record --cells, says nothing
+  // of what its page offered: its cells alone are judged, and that is said, as the second review of Sun 13 Dec 2026, R2)
+  if (!planA || !planB) head.push(`note: the plans were not compared: ${planA || planB ? `${planA ? b : a} does not say` : 'neither folder says'} what its page offered (no _plan.json); the cells alone are judged`);
   for (const [dir, other] of [[a, otherA], [b, otherB]]) if (other.length) head.push(`note: ${dir}: ${other.length} file${other.length === 1 ? ' is a record' : 's are records'} of another version of this tool, not read (${other.slice(0, 3).join(', ')}${other.length > 3 ? ', …' : ''})`);
   const verdict = GOLD.verdictOf(rows, { tol: opt.tol, facts: opt.facts, plan });
   return { rows, verdict, plan, text: `${head.join('\n')}\n\n${GOLD.tableText(rows)}\n\n${verdict.text}` };
