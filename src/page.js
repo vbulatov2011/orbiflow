@@ -92,7 +92,6 @@ const same = (a, b) => keyOf(a) === keyOf(b);
 /** An end as the engine names it, from anything that carries one (a tap's hit, a piece's end). */
 const endOf = (e) => (e.f !== undefined ? { f: e.f } : e.k !== undefined ? { k: e.k } : e.s !== undefined ? { c: e.c, s: e.s } : { c: e.c });
 const RGB = COLORS.map(hex3);
-const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 const THEME_KEY = 'fn_theme_v1', rootEl = document.documentElement;
 const FRAMED_ELSEWHERE = (() => { try { if (window.parent === window) return false; void window.parent.location.href; return false; } catch { return true; } })();
 const urlTheme = (() => {
@@ -2092,7 +2091,6 @@ function theme() {
   if (unfView) unfView.theme();
   fluid.markDirty(); dirty2 = dirty3 = true; request();
 }
-onMq(mq, theme);
 
 function fitMain() {
   if (!slotMain || chromeUI.isFull()) return;
