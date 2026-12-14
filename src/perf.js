@@ -573,16 +573,3 @@ export function playTrace(trace, drivers = null) {
 }
 
 export const perf = createPerf();
-export const registerStage = (name) => perf.registerStage(name);
-export const beginFrame = (tRaf, meta) => perf.beginFrame(tRaf, meta);
-export const startSpan = (idOrName) => perf.startSpan(idOrName);
-export const endSpan = (idOrName, gpuFinishFn) => perf.endSpan(idOrName, gpuFinishFn);
-export const addCount = (name, delta) => perf.addCount(name, delta);
-export const setCount = (name, val) => perf.setCount(name, val);
-export const setMeta = (patch) => perf.setMeta(patch);
-export const endFrame = (info) => perf.endFrame(info);
-export const registerGl = (name, gl) => perf.registerGl(name, gl);
-export const unregisterGl = (name) => perf.unregisterGl(name);
-export const ring = (n) => perf.ring(n);
-export const summary = (n) => perf.summary(n);
-export const reset = () => perf.reset();
