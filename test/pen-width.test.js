@@ -157,7 +157,8 @@ test('the pencil\'s ink is never a hair on the screen, and never wider than its 
 /**
  * The Jets' loop on a page that draws nothing, with a card that cannot read its picture back (so a stroke's colour is
  * the wheel's, at once). `stroke(id, fast)` lays one stroke of the hand from `from` to `to` (fast: 60 px in 10 ms) and
- * gives what the loop says the stroke was laid with (painted(): the radius of its push, of its ink, its force).
+ * gives what the loop says the stroke was laid with (painted(): the radius of its push, of its ink, its force);
+ * `slow(id)` lays one of 6 px in 100 ms, whose push is below 1.
  */
 function pencilLoop(sig, view) {
   let id = 1;
@@ -203,11 +204,20 @@ function pencilLoop(sig, view) {
     loop.onPaintEnd(pid, false, to);
     return loop.painted();
   };
+  const slow = (pid) => {
+    t += 500;
+    loop.onPaintStart(from, pid, [100, 100], t);
+    loop.onPaintMove(from, to, pid, [106, 100], t + 100);
+    loop.onPaintEnd(pid, false, to);
+    return loop.painted();
+  };
   // (what a stroke laid with `brush` is: the last splat's push, its ink, as strokeSplats lays it)
   const laid = (brush) => { const sp = strokeSplats(m, loop.getDomain(), from, to, [1, 0.5, 0.1], { ...view, ...brush }); const last = sp[sp.length - 1]; return { radius: last.radius, inkRadius: last.dyeRadius || last.radius }; };
   // (the push of the fast stroke: 60 px in 10 ms, the picture's least side its measure, swipe-force.js)
   const fastPush = swipeGain(speedAfter(null, 60, 10), Math.min(view.W, view.H));
-  return { loop, state, stroke, laid, fastPush, restore() { if (before === undefined) delete globalThis.document; else globalThis.document = before; } };
+  // (and of the slow one: 6 px in 100 ms)
+  const slowPush = swipeGain(speedAfter(null, 6, 100), Math.min(view.W, view.H));
+  return { loop, state, stroke, slow, laid, fastPush, slowPush, restore() { if (before === undefined) delete globalThis.document; else globalThis.document = before; } };
 }
 
 test('the pencil is as he approved it; the address can ask for a narrower ink, in the Jets alone; a tool may try other numbers', () => {
@@ -231,6 +241,9 @@ test('the pencil is as he approved it; the address can ask for a narrower ink, i
     // the Jets' pencil has them, and every stroke of the hand is laid with them
     is(pen.stroke(1), { radiusScale: JETS_PEN, forceScale: 1, inkScale: 1, inkLeastPx: LEAST }, 1, 'the Jets, as approved');
     is(pen.stroke(2, true), { radiusScale: JETS_PEN, forceScale: pen.fastPush, inkScale: 1, inkLeastPx: LEAST }, pen.fastPush, 'the Jets, a fast stroke');
+    // (and a slow one pushes by its own push, below 1: swipe-force.js)
+    assert.ok(pen.slowPush > 0 && pen.slowPush < 1, `a slow stroke pushes less (${pen.slowPush})`);
+    is(pen.slow(9), { radiusScale: JETS_PEN, forceScale: pen.slowPush, inkScale: 1, inkLeastPx: LEAST }, pen.slowPush, 'the Jets, a slow stroke');
     // the address asks for a narrower ink (opt=pen.ink:0.5), never a thread, never wider than the push
     setFlags({ 'pen.ink': TRY });
     is(pen.stroke(3), { radiusScale: JETS_PEN, forceScale: 1, inkScale: TRY, inkLeastPx: LEAST }, 1, 'the Jets, the address\'s ink');
@@ -258,6 +271,7 @@ test('the pencil is as he approved it; the address can ask for a narrower ink, i
     is(pen.stroke(7), { radiusScale: 1, forceScale: 1 }, 1, 'the Fluid print');
     is(pen.stroke(8, true), { radiusScale: 1, forceScale: pen.fastPush }, pen.fastPush, 'the Fluid print, a fast stroke');
     assert.equal(pen.loop.painted().inkRadius, pen.loop.painted().radius, 'the Fluid print\'s ink is as wide as its push');
+    is(pen.slow(10), { radiusScale: 1, forceScale: pen.slowPush }, pen.slowPush, 'the Fluid print, a slow stroke');
   } finally {
     pen.restore();
     resetFlags();
