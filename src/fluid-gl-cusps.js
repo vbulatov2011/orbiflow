@@ -3,7 +3,7 @@
 import { flag } from './flags.js';
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
 import { deviceView } from './device-profile.js';
-import { cuspCadence } from './plan-fluid-parts.js';
+import { cuspCadence, cuspZoomedNext } from './plan-fluid-parts.js';
 
 /**
  * Whether a packet is a well's ink far up a cusp, which the cusp's own solver alone draws: ink with no push, marked
@@ -217,12 +217,14 @@ export function readCuspCadence(optsObj, readKnob, isTouch, isPhone, activeMovin
   return cuspCadence(deviceView({ isPhone, isTouch }), cadenceS);
 }
 
+// (what the zoomed cusp's lever is handed in a call, kept as cadenceS is)
+const zoomedS = { state: null, ci: 0 };
+
 export function isCuspZoomed(state, ci) {
   if (!state.visValid) return false;
-  const prev = !!(state.zoomed && state.zoomed[ci]);
-  const next = prev
-    ? (state.visCov60[ci] >= 0.40 && state.visMaxS[ci] >= 2.6)
-    : (state.visCov60[ci] >= 0.55 && state.visMaxS[ci] >= 3.2);
+  // (a rule with memory: cuspZoomedNext of src/plan-fluid-parts.js, the old lines word for word; it reads no device)
+  zoomedS.state = state; zoomedS.ci = ci;
+  const next = cuspZoomedNext(null, zoomedS);
   if (state.zoomed) state.zoomed[ci] = next;
   return next;
 }

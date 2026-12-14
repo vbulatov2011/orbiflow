@@ -161,6 +161,20 @@ export function cuspCadence(dev, s) {
   return base;
 }
 
+/**
+ * Whether cusp `ci` fills the picture, and so is stepped whole every frame (isCuspZoomed, where its probe is valid):
+ * by how much of the screen it covers deep in (visCov60) and how deep it is seen (visMaxS), with a lower bar to stay
+ * than to enter. Its memory is the cusp's last answer, state.zoomed[ci]; the engine stores the new one there.
+ */
+export function cuspZoomedNext(dev, s) {
+  const { state, ci } = s;
+  const prev = !!(state.zoomed && state.zoomed[ci]);
+  const next = prev
+    ? (state.visCov60[ci] >= 0.40 && state.visMaxS[ci] >= 2.6)
+    : (state.visCov60[ci] >= 0.55 && state.visMaxS[ci] >= 3.2);
+  return next;
+}
+
 export const LEVERS = Object.freeze({
   hypZoomBase: {
     from: 'src/fluid-hyp-zoom-gl.js:499-504,512',
@@ -262,6 +276,24 @@ export const LEVERS = Object.freeze({
       activeMovingTouch: [false, true],
       cuspCount: [0, 1, 2, 3],
       gpuHot: [false, true],
+    },
+    odd: '',
+  },
+  cuspZoomedNext: {
+    from: 'src/fluid-gl-cusps.js:218-221',
+    dev: 'none',
+    when: 'frame',
+    reads: ['state', 'state.zoomed', 'state.visCov60', 'state.visMaxS', 'ci'],
+    edges: {
+      // (the cusps' probe, plain lists where the engine keeps typed ones: a grid's edges are frozen, and a typed list
+      // with items cannot be. The memory absent, none, off, on, and on for every other cusp)
+      state: [undefined, null, [false, false, false, false], [true, true, true, true], [true, false, true, false]].flatMap((zoomed) =>
+        [0.39, 0.40, 0.41, 0.54, 0.55, 0.56].flatMap((cov) => [2.5, 2.6, 2.7, 3.1, 3.2, 3.3].map((maxS) => {
+          const st = { visCov60: [cov, cov, cov, cov], visMaxS: [maxS, maxS, maxS, maxS] };
+          if (zoomed !== undefined) st.zoomed = zoomed;
+          return st;
+        }))),
+      ci: [0, 1],
     },
     odd: '',
   },

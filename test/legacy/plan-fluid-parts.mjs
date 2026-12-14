@@ -102,3 +102,14 @@ export function cuspCadence({ raw, optsObj, isTouch, activeMovingTouch, cuspCoun
   return base;
   //>>>
 }
+
+/** Whether cusp ci fills the picture (isCuspZoomed, past its first test): a rule with memory, state.zoomed[ci]. */
+export function cuspZoomedNext({ state, ci }) {
+  //<<< src/fluid-gl-cusps.js:218-221
+  const prev = !!(state.zoomed && state.zoomed[ci]);
+  const next = prev
+    ? (state.visCov60[ci] >= 0.40 && state.visMaxS[ci] >= 2.6)
+    : (state.visCov60[ci] >= 0.55 && state.visMaxS[ci] >= 3.2);
+  //>>>
+  return next;
+}
