@@ -795,6 +795,9 @@ const cuspStepS = {
   tierNow: 0, dyeAdvect: undefined,
 };
 const cuspStepOut = { multiCuspIters: 0, cuspAdvect: undefined };
+const hypChildHalfCadenceS = {
+  gpuHot: false, playOrPaint: false, mAlpha: 0, hypMustStep: false, swipeSurrogateActive: false, lastShut: null, stepCount: 0,
+};
 
 function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (!ctx.ensure2DResources()) return false;
@@ -1136,9 +1139,14 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
         && ctx.lastHypEffBlend < 0.03
         && !playOrPaint
         && (!!ctx.lastShut || mAlpha > 0.25);
-      const hypHotMotion = gpuHot && !playOrPaint && (mAlpha > 0.15 || !!ctx.lastShut);
-      const hypSkipHotStep = (hypHotMotion && !hypMustStep && (ctx.stepCount & 1) === 1)
-        || (swipeSurrogateActive && !playOrPaint);
+      hypChildHalfCadenceS.gpuHot = gpuHot;
+      hypChildHalfCadenceS.playOrPaint = playOrPaint;
+      hypChildHalfCadenceS.mAlpha = mAlpha;
+      hypChildHalfCadenceS.hypMustStep = hypMustStep;
+      hypChildHalfCadenceS.swipeSurrogateActive = swipeSurrogateActive;
+      hypChildHalfCadenceS.lastShut = ctx.lastShut;
+      hypChildHalfCadenceS.stepCount = ctx.stepCount;
+      const hypSkipHotStep = plan.hypChildHalfCadence(null, hypChildHalfCadenceS);
       if ((hypFadedOut || hypSkipHotStep) && !forceStep) {
         ctx.skippedHypChildDt = Math.min(1 / 20, ctx.skippedHypChildDt + effDt2D);
       } else if (hypZoomGL.isActive() && !cuspFullCov) {

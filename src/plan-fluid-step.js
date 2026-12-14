@@ -274,6 +274,18 @@ export function cuspStep(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether the hyperbolic zoom window sits out this step: every other frame while the card is hot and the view moves
+ * (unless the window must step), and in every frame of the half-cadence regime.
+ */
+export function hypChildHalfCadence(dev, s) {
+  const { gpuHot, playOrPaint, mAlpha, hypMustStep, swipeSurrogateActive } = s, ctx = s;
+      const hypHotMotion = gpuHot && !playOrPaint && (mAlpha > 0.15 || !!ctx.lastShut);
+      const hypSkipHotStep = (hypHotMotion && !hypMustStep && (ctx.stepCount & 1) === 1)
+        || (swipeSurrogateActive && !playOrPaint);
+  return hypSkipHotStep;
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -455,5 +467,21 @@ export const LEVERS = Object.freeze({
       dyeAdvect: ['maccormack', 'semilag'],
     },
     odd: 'the touch arm of 1068 can only lower a count under 4, never raise one past it: 1066 has cut a touch device to 4 where no cusp is zoomed into, which 1067 asks too. The reader: the fallback (isPhone ? 6 : 10) is dead once the loop has defined the knob (fluid-loop.js 320); and the windows take the raw knob, not the grid\'s capped count, so a zoomed cusp runs 14 or 10 turns on a device whose grid was cut to 4',
+  },
+  hypChildHalfCadence: {
+    from: 'src/fluid-gl-step.js:1102-1104',
+    dev: 'none',
+    when: 'frame',
+    reads: ['gpuHot', 'playOrPaint', 'mAlpha', 'hypMustStep', 'swipeSurrogateActive', 'lastShut', 'stepCount'],
+    edges: {
+      gpuHot: [false, true],
+      playOrPaint: [false, true],
+      mAlpha: [0, 0.14, 0.15, 0.16, 1],
+      hypMustStep: [false, true],
+      swipeSurrogateActive: [false, true],
+      lastShut: [null, false, { taps: 4, open: 1 }],
+      stepCount: [0, 1, 2, 3],
+    },
+    odd: '',
   },
 });

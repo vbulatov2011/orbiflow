@@ -217,3 +217,13 @@ export function cuspStep({ kIters, isPhone, anyCuspZoomed, isTouch, cuspCount, s
   //>>>
   return { multiCuspIters, cuspAdvect };
 }
+
+/** Whether the hyperbolic zoom window sits out this step. */
+export function hypChildHalfCadence({ gpuHot, playOrPaint, mAlpha, ctx, hypMustStep, swipeSurrogateActive }) {
+  //<<< src/fluid-gl-step.js:1102-1104
+      const hypHotMotion = gpuHot && !playOrPaint && (mAlpha > 0.15 || !!ctx.lastShut);
+      const hypSkipHotStep = (hypHotMotion && !hypMustStep && (ctx.stepCount & 1) === 1)
+        || (swipeSurrogateActive && !playOrPaint);
+  //>>>
+  return hypSkipHotStep;
+}
