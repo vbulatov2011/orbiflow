@@ -342,7 +342,8 @@ function type(name) {
     },
     async launchPersistentContext(dir, opts) {
       seen.launches.push({ engine: name, how: 'persistent', dir, opts });
-      const ctx = context({ browserType: () => t });
+      const browser = { browserType: () => t, async newContext() { return context(browser); } };   // (Playwright 1.62 gives it one)
+      const ctx = context(browser);
       await ctx.newPage();                                            // a kept profile opens with a page
       return ctx;
     },
@@ -441,7 +442,11 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     // a browser's browserType() is the guarded type, not Playwright's own: a second browser launched from it is guarded
     for (const engine of ['chromium', 'webkit', 'firefox']) {
       assert.equal((await pw[engine].launch({})).browserType(), pw[engine], `${engine}: a browser's type is the guarded one`);
-      assert.equal((await pw[engine].launchPersistentContext('/kept', {})).browser().browserType(), pw[engine], `${engine}: and a kept profile's`);
+      const keptBrowser = (await pw[engine].launchPersistentContext('/kept', {})).browser();
+      assert.equal(keptBrowser.browserType(), pw[engine], `${engine}: and a kept profile's`);
+      // a context a kept profile's browser makes is guarded as any other (the guard's route where it takes one)
+      assert.equal((await keptBrowser.newContext()).routes.length, engine === 'chromium' ? 0 : 1, `${engine}: a kept profile's browser makes guarded contexts`);
+      await assert.rejects(async () => keptBrowser.newContext({ proxy: { server: 'http://127.0.0.1:1' } }), /proxy/, `${engine}: and refuses a proxy`);
     }
 
     // A tool's own route on what the door hands out (a context, a page it makes, a popup, a kept profile's first page),

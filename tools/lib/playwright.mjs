@@ -267,8 +267,9 @@ export function guardBrowserType(type, { hosts = COLLECTOR_HOSTS, engine = typeo
       const t = take(opts, `${engine}.launchPersistentContext`);
       const ctx = await type.launchPersistentContext(dir, t.opts);
       if (t.route) await guardContext(ctx, t.mode, hosts);
+      // (Playwright gives a kept profile a browser of its own, which can make contexts too: it is guarded as a launched one)
       const browser = typeof ctx?.browser === 'function' ? ctx.browser() : null;
-      if (browser && typeof browser.browserType === 'function') browser.browserType = () => guarded;
+      if (browser) guardBrowser(browser, t.mode, hosts, t.route, guarded);
       return holdContext(ctx, t.mode, hosts, t.route);
     },
     async launchServer(opts) {
