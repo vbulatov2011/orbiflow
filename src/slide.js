@@ -15,20 +15,6 @@ export function slidePlan(x0, dir, width, p) {
   return { out, in: out + dir * width };
 }
 
-/**
- * One thing that goes out and comes back in as the next (slideThrough): where there is one picture and not two
- * (the page's own picture is a live canvas), it slides all the way out, away from the side the next comes from,
- * is changed for the next while it is out of sight, and slides in from that side. At the part u of the time: where
- * it stands, and whether it is the next already. It gathers speed going out and loses it coming in, and is as fast
- * on both sides of the middle.
- */
-export function slideThrough(dir, width, u) {
-  const t = clamp01(u);
-  if (t < 0.5) return { x: -dir * width * (2 * t) * (2 * t) + 0, next: false };
-  const v = 2 * t - 1;
-  return { x: dir * width * (1 - v) * (1 - v) + 0, next: true };
-}
-
 /** The blur along the way, as a Gaussian's sigma in px, of something that moves pxPerFrame: a box a shutter wide. */
 export function slideBlur(pxPerFrame, P = SLIDE) {
   const s = (P.shutter * Math.abs(pxPerFrame)) / Math.sqrt(12);

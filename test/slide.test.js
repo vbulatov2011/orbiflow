@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { SLIDE, GLIDE, BOOK_SLIDE, slideEase, slidePlan, slideBlur, slideFollow, slideGoes, slideSpan, slideThrough, slidePace, runSlide, runBookSlide, glideLeft, glidePace, glidePlan, glideBlur, glideTop, glideThrift } from '../src/slide.js';
+import { SLIDE, GLIDE, BOOK_SLIDE, slideEase, slidePlan, slideBlur, slideFollow, slideGoes, slideSpan, slidePace, runSlide, runBookSlide, glideLeft, glidePace, glidePlan, glideBlur, glideTop, glideThrift } from '../src/slide.js';
 
 test('the push eases from 0 to 1, quick at first, and never back', () => {
   assert.equal(slideEase(0), 0); assert.equal(slideEase(1), 1); assert.equal(slideEase(-1), 0); assert.equal(slideEase(2), 1);
@@ -69,21 +69,6 @@ test('the blur does not depend on the screen\'s rate: a frame twice as long, twi
   const run = (ms) => { const F = fake(), seen = []; const r = runSlide({ width: 400, place: (p, s) => seen.push([p, s]), raf: F.raf, caf: F.caf, clock: F.clock }); for (let k = 0; k < 200 && r.running(); k++) F.step(ms); return Math.max(...seen.map((x) => x[1])); };
   const a = run(1000 / 120), b = run(1000 / 60);
   assert.ok(Math.abs(a - b) < 0.25 * b, `${a} and ${b}`);
-});
-
-test('through: it goes out away from the next\'s side, is the next from the middle on, and comes in from that side to its place', () => {
-  for (const dir of [1, -1]) {
-    assert.deepEqual(slideThrough(dir, 400, 0), { x: 0, next: false });
-    assert.equal(slideThrough(dir, 400, 1).x, 0); assert.equal(slideThrough(dir, 400, 1).next, true);
-    assert.ok(Math.abs(slideThrough(dir, 400, 0.4999999).x + dir * 400) < 1e-3, 'a whole width out at the middle');
-    assert.ok(Math.abs(slideThrough(dir, 400, 0.5).x - dir * 400) < 1e-9, 'and a whole width out on the other side');
-    assert.equal(slideThrough(dir, 400, 0.49).next, false); assert.equal(slideThrough(dir, 400, 0.5).next, true);
-    let was = 0; for (let k = 1; k < 50; k++) { const x = slideThrough(dir, 400, k / 100).x * -dir; assert.ok(x > was, 'out, never back'); was = x; }
-    was = 400; for (let k = 51; k <= 100; k++) { const x = slideThrough(dir, 400, k / 100).x * dir; assert.ok(x < was, 'in, never back'); was = x; }
-  }
-  const a = slideThrough(1, 400, 0.5 - 1e-4).x - slideThrough(1, 400, 0.5 - 2e-4).x, b = slideThrough(1, 400, 0.5 + 2e-4).x - slideThrough(1, 400, 0.5 + 1e-4).x;
-  assert.ok(Math.abs(a - b) < 0.01 * Math.abs(a), 'as fast on both sides of the middle');
-  assert.equal(slideThrough(1, 400, -1).x, 0); assert.equal(slideThrough(1, 400, 2).x, 0);
 });
 
 test('a push with its own ease and its own way is blurred by that way', () => {
