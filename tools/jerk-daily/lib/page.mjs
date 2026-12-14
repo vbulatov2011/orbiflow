@@ -3,7 +3,7 @@
 // itself), light and dark, readable at 390 px. Every section has data-ss-id; radii are 8 px or less; no card has a
 // stripe on one side; colour never says anything alone (each verdict is also a word or a number, and each mark also
 // has a shape).
-import { episodeLoad, loadBreakdown } from './load-context.mjs';
+import { episodeLoad, loadBreakdown, deviceLoadDetails } from './load-context.mjs';
 import { homedir } from 'node:os';
 import { addDays, pacific, TITLE } from './day.mjs';
 import { pagesOf, primaryPage } from './pages.mjs';
@@ -378,6 +378,20 @@ function slownessFact(d) {
   return `slowness: ${parts.slice(0, 5).join(' · ')}`;
 }
 
+function pressureFacts(load, repeat) {
+  if (!load) return esc(loadBreakdown(load));
+  const rows = [['Serious or critical', load.pressure], ['Nominal or fair', load.lower], ['Unknown', load.unknown]]
+    .filter(([, b]) => b?.episodes)
+    .map(([name, b]) => `<div><dt>${name}</dt><dd><strong>${b.per1k == null ? '–' : esc(b.per1k)}</strong></dd>
+<dd>${fmtInt(b.skips)} skips in ${fmtInt(b.frames)} frames</dd></div>`).join('');
+  return `<div class="cpu" role="group" aria-label="${esc(loadBreakdown(load))}">
+<b>CPU pressure${load.cpuPeak ? ' peaked at ' + esc(load.cpuPeak) : ' unknown'}</b>
+${repeat ? '<p>Repeat at lower load to see if the slowdown persists.</p>' : ''}
+<span>Skips per 1,000 frames</span>
+<dl>${rows}</dl>
+${deviceLoadDetails(load).map(s => `<div>${esc(s)}</div>`).join('')}</div>`;
+}
+
 function tile(o, summary, history, config) {
   const { key, d, short, label, target: t } = o;
   const v = d.verdict ?? 'gray';
@@ -397,7 +411,8 @@ function tile(o, summary, history, config) {
     : 'No sharpness grades during use');
   const slowFact = slownessFact(d);
   const facts = [trendText(d, summary), esc(frames),
-    d.source === 'live' && esc(loadBreakdown(live?.load)), slowFact && esc(slowFact), quality && esc(quality), ow && esc(ow), labState(d, summary, key),
+    d.source === 'live' && pressureFacts(live?.load, summary.loadChecks?.some(r => r.devKey === key)),
+    slowFact && esc(slowFact), quality && esc(quality), ow && esc(ow), labState(d, summary, key),
     needs?.set ? `<b>What you could set:</b> ${esc(needs.set)}` : null,
     esc(lastSeenText(key, d, summary, history, config))].filter(Boolean);
   return `<article class="tile v-${v}" data-ss-id="tile-${safeId(key)}" aria-label="${esc(`${label}: ${VERDICT_WORD[v]}`)}">
@@ -1149,6 +1164,13 @@ section{margin-top:30px}
 .left{font-size:12.5px;margin-top:4px;color:var(--ink2)}
 .facts{list-style:none;margin:8px 0 0;padding:0;font-size:12.5px;color:var(--ink2)}
 .facts li{margin:2px 0}
+.cpu{border-block:1px solid var(--border);padding:8px 0;margin:8px 0;overflow-wrap:anywhere}
+.cpu b,.cpu p,.cpu dt,.cpu strong{color:var(--ink)}
+.cpu p{margin:4px 0}
+.cpu dl{margin:2px 0 7px;font-variant-numeric:tabular-nums}
+.cpu dl>div{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:4px;margin-top:5px}
+.cpu dd{margin:0}
+.cpu dd:last-child{grid-column:1/-1;font-size:12px}
 .arrow{font-weight:700;color:var(--ink)}
 .tbuilds{margin-top:8px;font-size:12.5px}
 .tbuilds .bh{font-weight:600}

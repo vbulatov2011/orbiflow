@@ -65,7 +65,8 @@ export function loadFields(acc, per1k) {
   return { load };
 }
 
-function details(c) {
+export function deviceLoadDetails(c) {
+  if (!c) return [];
   return [
     c.logicalCores && c.logicalCores + ' logical cores',
     c.memoryGiB && c.memoryGiB + ' GiB reported',
@@ -77,7 +78,7 @@ function details(c) {
 
 export function episodeLoad(c) {
   const state = loadGroup(c) === 'unknown' ? 'unknown (' + (c?.cpuStatus ?? 'unreported') + ')' : 'peak ' + c.cpuPeak;
-  return ['System CPU pressure ' + state, ...details(c ?? {})].join(' · ');
+  return ['System CPU pressure ' + state, ...deviceLoadDetails(c)].join(' · ');
 }
 
 export function loadBreakdown(load) {
@@ -86,7 +87,7 @@ export function loadBreakdown(load) {
     (b.per1k != null ? ' (' + b.per1k + ' per 1000)' : '');
   return [
     'System CPU pressure' + (load.cpuPeak ? ' peaked at ' + load.cpuPeak : ' unknown'),
-    ...details(load),
+    ...deviceLoadDetails(load),
     'Skips/frames by CPU pressure',
     line('serious or critical', load.pressure),
     line('nominal or fair', load.lower),

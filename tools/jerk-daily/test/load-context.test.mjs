@@ -98,6 +98,9 @@ test('a pressure-dependent rise asks for a comparable replay while the raw rates
     assert.match(q.prompt, /serious or critical 24\/4800/);
     assert.doesNotMatch(q.prompt, /got worse|find the cause and fix|undo what/i);
     const html = renderPage({ summary: s, config });
+    assert.match(html, /<dt>Serious or critical<\/dt><dd><strong>5<\/strong>/);
+    assert.match(html, /24 skips in 4,800 frames/);
+    assert.match(html, /Repeat at lower load/);
     for (const x of ['8 logical cores', '4 GiB reported', 'CPU pressure peaked at critical',
       '24/4800 (5 per 1000)', 'repeat at lower load', 'timers late', 'ms in long tasks']) assert.ok(html.includes(x), x);
     assert.doesNotMatch(html, /worse than the 7-day median of/);
