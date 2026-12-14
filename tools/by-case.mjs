@@ -33,15 +33,18 @@
 // once answers once, whatever commits brought its copies: two files that took a copy each answer for one move.
 //
 // The baseline has one keeper (where several work at once, the one who lands their work), and a lane's change never
-// includes the file: a lane whose ratchet says MOVED (or OR MOVED?, where git could not be asked) says in its report
-// which places moved, and from where. The baseline is written by this command, and by no hand. The keeper's cases:
+// includes the file: a lane whose ratchet says MOVED (or OR MOVED?, where git could not be asked), or says NEW of a
+// place the lane moved in a way git does not see (the line reworded, or taken out of its file a commit before it was
+// put into the other), says in its report which places moved, and from where. The baseline is written by this
+// command, and by no hand. The keeper's cases:
 //   Places were taken out: --tighten. While a file is over in a kind, it lowers nothing of that kind.
 //   Places moved between files and none was added (a file renamed, a file split in two, a helper put into another
 //   file): --deal. It gives every file today's count, so that the file the places came to is named and the one they
 //   left is lowered. A deal adds nothing: it is refused where the tree holds more of a kind than the baseline allows
 //   in all its files, and where a place that stands over was not found on a line that left another file, for by
-//   that it is new. Where the move reworded the line, or the tree has no git to ask, the keeper who knows that
-//   every one of them moved says so with --deal --all; the sums are held all the same.
+//   that it is new. Where the move reworded the line, or took it out of its file in a commit before the one that
+//   brought it in, or the tree has no git to ask, the keeper who knows that every one of them moved says so with
+//   --deal --all; the sums are held all the same.
 //   Two branches that both tightened, and whose baselines git could not merge: with the merged files in place,
 //   --tighten puts the two sides together, the lower number of each and today's count where that is lower still;
 //   then `git add` the file. A file that then comes out over held a place that one branch added where the other
@@ -248,7 +251,12 @@ function main() {
     if (d.rose.length) {
       dealt = `${baselinePath}: NOT dealt again. A deal gives every file today's count and adds nothing, and the tree holds more than the baseline allows in all its files: ${d.rose.map((r) => `${r.kind} ${r.holds}, allowed ${r.allowed}`).join('; ')}. What was added is taken out first; places that only moved leave each kind's sum as it was.`;
     } else if (sums.fresh && !opt.all) {
-      dealt = `${baselinePath}: NOT dealt again. Of the ${v.excess} place${v.excess === 1 ? '' : 's'} that stand${v.excess === 1 ? 's' : ''} over, ${sums.fresh} ${one ? 'was' : 'were'} not found on a line that left another file: by that ${one ? 'it is' : 'they are'} new, and a deal adds nothing. Take ${one ? 'it' : 'them'} out. Where the move reworded the line, or git could not be asked, --deal --all deals on the word of the one who runs it that every one of them moved.`;
+      // (the ways a place that moved is not found, each where it applies: git was asked for a file that holds a new one, or it was not)
+      const fresh = v.over.filter((o) => overSums({ over: [o], excess: o.now - o.allowed }).fresh), how = [
+        fresh.some((o) => Number.isInteger(o.moved)) ? 'the move reworded the line, or took it out of its file in a commit before the one that brought it in (a move made in two commits, taken out first)' : '',
+        fresh.some((o) => !Number.isInteger(o.moved)) ? 'git could not be asked' : '',
+      ].filter(Boolean).join(', or ');
+      dealt = `${baselinePath}: NOT dealt again. Of the ${v.excess} place${v.excess === 1 ? '' : 's'} that stand${v.excess === 1 ? 's' : ''} over, ${sums.fresh} ${one ? 'was' : 'were'} not found on a line that left another file: by that ${one ? 'it is' : 'they are'} new, and a deal adds nothing. Take ${one ? 'it' : 'them'} out. Where ${how}, a lane says in its report which places moved, and from where, and --deal --all deals on the word of the one who runs it that every one of them moved.`;
     } else {
       const nextText = baselineText(d.baseline), named = Object.keys(d.baseline.files).filter((f) => !baseline.files[f]), gone = Object.keys(baseline.files).filter((f) => !d.baseline.files[f]);
       if (nextText !== text) fs.writeFileSync(baselineFile, nextText);

@@ -16,6 +16,8 @@ const TOOL = path.join(root, 'tools', 'by-case.mjs');
 /** Every src/*.js of this tree but the ones the build writes itself, as this file reads them (the tool reads them its own way). */
 const srcHere = () => fs.readdirSync(path.join(root, 'src')).filter((f) => /^[^.].*\.js$/.test(f) && !GENERATED.includes(`src/${f}`) && (fs.statSync(path.join(root, 'src', f), { throwIfNoEntry: false }) || { isFile: () => false }).isFile()).map((f) => [`src/${f}`, fs.readFileSync(path.join(root, 'src', f), 'utf8')]);
 const three = (c) => [c.print, c.device, c.chart];
+/** What a file's line says after "by that it is new" where git was asked and found no line leaving: the ways a line that moved reads so, and what a lane does then. */
+const CAUSES = 'A line that moved reads so where it was reworded on its way, or where it left its file in a commit before the one that brought it here (a move made in two commits, taken out first): a lane that moved one that way says so in its report, and from where, and the one who keeps the baseline deals it with --deal --all. It reads so too where the file it left took a new place in the same change: that place is then the new one';
 
 // ---------------------------------------------------------------------------------------------- what is counted
 test('what counts: the three expressions the 706 were counted by', () => {
@@ -219,11 +221,13 @@ test('a place that is new to its file on a line that left another file has moved
   assert.equal(half[0], `${start}1 of them NEW and 1 moved into a file that may not hold them; 2 fewer than allowed in other lines`);
   assert.deepEqual(half.slice(1, 3).map((l) => l.split(/[:)]/)[0]), ['NEW (1 place', 'MOVED (1 place']);
   assert.ok(!half.some((l) => /^OR MOVED/.test(l)) && half.includes('      1 of these 2 places stands on a line that left src/old.js: moved, not new'), half.join('\n'));
+  // (and of the other one, that git did not find it leaving: the ways a line that moved reads so, and what a lane does)
+  assert.ok(half.includes(`      the other 1 place: git shows no line of it leaving a file that now holds fewer than it may: by that it is new. ${CAUSES}`), half.join('\n'));
   // git was asked and no line left another file: both are new, it says that it looked, and it names no file whose
   // room only an earlier change left (while lanes take places out, files under their line are the rule)
   const none = report(told(0, []));
   assert.ok(none[0] === blind[0] && /^NEW \(2 places\)/.test(none[1]) && !none.some((l) => /^OR MOVED|^MOVED/.test(l)), none.join('\n'));
-  assert.ok(none.includes('      git shows none of these lines leaving a file that now holds fewer than it may: by that they are new (a line that moved reads so where it was reworded on its way, or where the file it left took a new place in the same change, which is then the new one)'), none.join('\n'));
+  assert.ok(none.includes(`      git shows none of these lines leaving a file that now holds fewer than it may: by that they are new. ${CAUSES}`), none.join('\n'));
   // what is over is counted as new first: a file with room for two takes in two moved lines and a new one
   const room = compare(census({ 'src/a.js': 'p(isPhone);\nq(isPhone);\nr(isPhone);\n', 'src/b.js': '' }), { files: { 'src/a.js': { print: 0, device: 2, chart: 0 }, 'src/b.js': { print: 0, device: 2, chart: 0 } } });
   const roomy = (moved) => report({ ...room, over: [{ ...room.over[0], lines: byLine(room.over[0].places), told: 'git', since: null, moved, from: moved ? ['src/b.js'] : [] }] });
@@ -590,7 +594,7 @@ test('the command where places only moved: a file renamed and a file split are t
   // a deal adds nothing, and here nothing shows that the two moved: it is refused, and written only on the keeper's word (--all)
   const asInit = s.baseline(), unseen = s.json('--deal');
   assert.deepEqual([unseen.status, s.baseline()], [1, asInit]);
-  assert.equal(unseen.dealt, 'test/by-case-baseline.json: NOT dealt again. Of the 2 places that stand over, 2 were not found on a line that left another file: by that they are new, and a deal adds nothing. Take them out. Where the move reworded the line, or git could not be asked, --deal --all deals on the word of the one who runs it that every one of them moved.');
+  assert.equal(unseen.dealt, 'test/by-case-baseline.json: NOT dealt again. Of the 2 places that stand over, 2 were not found on a line that left another file: by that they are new, and a deal adds nothing. Take them out. Where git could not be asked, a lane says in its report which places moved, and from where, and --deal --all deals on the word of the one who runs it that every one of them moved.');
   const onWord = s.json('--deal', '--all');
   assert.equal(onWord.status, 0);
   assert.equal(onWord.dealt, 'test/by-case-baseline.json: dealt again: today\'s count for each of 2 files; newly named: src/a2.js; named no more: src/a.js; it allows 4 now, and allowed 4. Of the 2 places that stood over, 0 stood on lines that left another file and 2 did not: they were dealt on the word of the one who ran this that they moved.');
@@ -654,11 +658,12 @@ test('the command where places only moved: a file renamed and a file split are t
   assert.deepEqual([r4.status, r4.over.map((o) => [o.file, o.kind, o.moved, o.from])], [1, [['src/b2.js', 'chart', 0, []]]]);
   assert.match(r4.report[0], /: 1 of them NEW; 1 fewer than allowed in other lines$/);
   assert.ok(!r4.report.some((l) => /^OR MOVED/.test(l)), r4.report.join('\n'));
-  assert.ok(r4.report.includes('      git shows none of these lines leaving a file that now holds fewer than it may: by that it is new (a line that moved reads so where it was reworded on its way, or where the file it left took a new place in the same change, which is then the new one)'), r4.report.join('\n'));
-  // by that it is new, so a plain deal is refused; the keeper, who knows that it moved, says so, and it is written: no sum rises
+  assert.ok(r4.report.includes(`      git shows none of these lines leaving a file that now holds fewer than it may: by that it is new. ${CAUSES}`), r4.report.join('\n'));
+  // by that it is new, so a plain deal is refused (git was asked: the ways it does not see a move are named, and not
+  // "git could not be asked"); the keeper, who knows that it moved, says so, and it is written: no sum rises
   const d0 = s.json('--deal');
   assert.deepEqual([d0.status, s.baseline()], [1, dealtOnce]);
-  assert.equal(d0.dealt, 'test/by-case-baseline.json: NOT dealt again. Of the 1 place that stands over, 1 was not found on a line that left another file: by that it is new, and a deal adds nothing. Take it out. Where the move reworded the line, or git could not be asked, --deal --all deals on the word of the one who runs it that every one of them moved.');
+  assert.equal(d0.dealt, 'test/by-case-baseline.json: NOT dealt again. Of the 1 place that stands over, 1 was not found on a line that left another file: by that it is new, and a deal adds nothing. Take it out. Where the move reworded the line, or took it out of its file in a commit before the one that brought it in (a move made in two commits, taken out first), a lane says in its report which places moved, and from where, and --deal --all deals on the word of the one who runs it that every one of them moved.');
   const d2 = s.json('--deal', '--all');
   assert.equal(d2.status, 0);
   assert.equal(d2.dealt, 'test/by-case-baseline.json: dealt again: today\'s count for each of 3 files; newly named: src/b2.js; it allows 4 now, and allowed 4. Of the 1 place that stood over, 0 stood on lines that left another file and 1 did not: it was dealt on the word of the one who ran this that it moved.');
@@ -737,6 +742,34 @@ test('the guards of a deal, which adds nothing: --all does not deal a sum that w
   const f1j = f1.json('--deal');
   assert.equal(f1j.status, 0, `a line held twice and given to two files in one change did not deal: ${f1j.dealt}`);
   assert.match(f1j.dealt, /it allows 9 now, and allowed 9\. Of the 4 places that stood over, 4 stood on lines that left another file\.$/);
+});
+
+test('a move made in two commits, the line taken out first, is not found: the file\'s line and a refused deal name that way, and say what a lane does then', (t) => {
+  if (spawnSync('git', ['--version']).status !== 0) { t.skip('no git on this machine'); return; }
+  // (a lane commits as it goes: x.js gives up M in one commit, and y.js takes it, with L, in the next change. Only
+  //  what left after the commit before y.js's lines can answer for them: L moved, and M reads as new)
+  const s = scratch(t), L = 'const { isPhone } = ctx;', M = 'export const m = isPhone ? 1 : 2;';
+  s.put('src/x.js', `${L}\n${M}\n`);
+  s.git('init', '-q', '-b', 'main');
+  assert.equal(s.tool('--init').status, 0);
+  s.git('add', '-A'); s.git('commit', '-q', '-m', 'the start');
+  const was = s.baseline();
+  s.put('src/x.js', `${L}\n`); s.git('commit', '-q', '-a', '-m', 'WIP: M out of x.js');
+  s.rm('src/x.js'); s.put('src/y.js', `${M}\n${L}\n`);
+  const j = s.json();
+  assert.deepEqual([j.status, j.over.map((o) => [o.file, o.kind, o.now, o.allowed, o.since, o.moved, o.from])], [1, [['src/y.js', 'device', 2, 0, null, 1, ['src/x.js']]]]);
+  assert.match(j.report[0], /: 1 of them NEW and 1 moved into a file that may not hold them; 2 fewer than allowed in other lines$/);
+  assert.deepEqual(j.report.slice(j.report.indexOf('  - src/y.js, device: 2 places, and the baseline does not name the file: it may hold none') + 3), ['      by a change that is not committed yet',
+    '      1 of these 2 places stands on a line that left src/x.js: moved, not new',
+    `      the other 1 place: git shows no line of it leaving a file that now holds fewer than it may: by that it is new. ${CAUSES}`,
+    'fewer than allowed (2 places): a deal gives this room to the files the places went to; --tighten takes out what is left of it, and lowers nothing of a kind while a file is over in it', '  - src/x.js, device: the file is gone, the baseline allows 2']);
+  // a plain deal is refused, and says that way; the keeper, told by the lane that M moved, deals it: no sum rises
+  const no = s.json('--deal');
+  assert.deepEqual([no.status, s.baseline()], [1, was]);
+  assert.equal(no.dealt, 'test/by-case-baseline.json: NOT dealt again. Of the 2 places that stand over, 1 was not found on a line that left another file: by that it is new, and a deal adds nothing. Take it out. Where the move reworded the line, or took it out of its file in a commit before the one that brought it in (a move made in two commits, taken out first), a lane says in its report which places moved, and from where, and --deal --all deals on the word of the one who runs it that every one of them moved.');
+  const yes = s.json('--deal', '--all');
+  assert.equal(yes.status, 0);
+  assert.equal(yes.dealt, 'test/by-case-baseline.json: dealt again: today\'s count for each of 3 files; newly named: src/y.js; named no more: src/x.js; it allows 6 now, and allowed 6. Of the 2 places that stood over, 1 stood on lines that left another file and 1 did not: it was dealt on the word of the one who ran this that it moved.');
 });
 
 test('the command after a merge of two branches that both tightened: nothing is judged by a baseline with both sides in it, and --tighten puts them together', (t) => {

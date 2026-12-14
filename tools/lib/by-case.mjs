@@ -365,7 +365,10 @@ export function report(v, { baselinePath = 'test/by-case-baseline.json', tool = 
       if (shown.length > LIST) lines.push(`      and ${count(shown.length - LIST, 'more line')} (${tool} --why ${o.file})`);
       if (told === 'git') lines.push(o.since ? `      brought by \`${o.since.commit}\` ${o.since.subject}` : '      by a change that is not committed yet');
       if (o.moved) lines.push(`      ${o.moved === n ? (n === 1 ? 'it stands on a line that' : `all ${n} stand on lines that`) : o.moved === 1 ? `1 of these ${n} places stands on a line that` : `${o.moved} of these ${n} places stand on lines that`} left ${o.from.join(', ')}: moved, not new`);
-      else if (o.moved === 0 && v.under.some((u) => u.kind === o.kind)) lines.push(`      git shows none of these lines leaving a file that now holds fewer than it may: by that ${n === 1 ? 'it is' : 'they are'} new (a line that moved reads so where it was reworded on its way, or where the file it left took a new place in the same change, which is then the new one)`);
+      // (where git was asked and did not find a line leaving: the three ways a line that moved reads so, and what a lane
+      //  does then. Said only where a file of the kind holds fewer than it may, for only such a file can have lost it)
+      const rest = n - o.moved;
+      if (rest > 0 && v.under.some((u) => u.kind === o.kind)) lines.push(`      ${o.moved ? `the other ${count(rest, 'place')}: git shows no line of ${rest === 1 ? 'it' : 'them'}` : 'git shows none of these lines'} leaving a file that now holds fewer than it may: by that ${rest === 1 ? 'it is' : 'they are'} new. A line that moved reads so where it was reworded on its way, or where it left its file in a commit before the one that brought it here (a move made in two commits, taken out first): a lane that moved one that way says so in its report, and from where, and the one who keeps the baseline deals it with --deal --all. It reads so too where the file it left took a new place in the same change: that place is then the new one`);
     }
   }
   if (v.under.length) {
