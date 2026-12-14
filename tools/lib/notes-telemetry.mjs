@@ -105,7 +105,7 @@ export function isForPage(text) {
   });
 }
 
-const WORDS_OF_THE_PAGE = /\b(?:z?orb[iy]?[\s-]*(?:flow|fold)s?|fenchel|n[ie]{1,2}l+s+[eo]n|voronoi|jets|poincar[eé]|half[\s-]plane|kagome|geodesics?|ripples|unfold(?:ing)?|zip it up|pairs? of pants|commas visuali[sz]ation|generators?|time (?:plus|\+|and) colou?r|pebbles|clocks|scrolls|chain ?mail|star (?:\d|one|two|three|four|five|six|seven|eight|infinity|x|dot))(?![a-z])/i;
+const WORDS_OF_THE_PAGE = /\b(?:z?orb[iy]?[\s-]*(?:flow|fold)s?|fenchel|n[ie]{1,2}l+s+[eo]n|voronoi|jets?|poincar[eé]|half[\s-]plane|kagome|geodesics?|ripples?|unfold(?:ing)?|zip(?:\s+it\s+up)?|pairs? of pants|commas?(?:\s+visuali[sz]ation)?|generators?|time (?:plus|\+|and) colou?r|pebbles?|clocks?|scrolls?|chain(?:[\s-]*mail)?|weave|riemann(?:\s+sphere)?|projective(?:\s+(?:dis[ck]|plane|view))?|peirce|klein|conformal\s+ring|globe|sphere|lambert|hyperbolic|star (?:\d|one|two|three|four|five|six|seven|eight|infinity|x|dot))(?![a-z])/i;
 
 /**
  * Does a clip speak of the page at all, anywhere in it? He does not always open a note with its name. The command
@@ -128,25 +128,44 @@ export function forAnotherProject(text) {
 }
 
 export const FOLLOW_SEC = 300;
+export const BACK_LINK_SEC = 180;
+const BACK_REF_CUE = /\b(?:scratch\s+that|correction|actually|that\s+was|i\s+meant|meant(?:\s+to\s+say)?|referring\s+to|previous(?:\s+one|\s+note)?|just\s+before)\b/i;
 const atSec = (n) => Date.UTC(n.y, n.mo - 1, n.d, n.h, n.mi, n.s ?? 0) / 1000;
+
+/** Does a clip contain a correction or backward-reference cue ("scratch that", "that was", "actually", ...)? */
+export function hasBackRefCue(text) {
+  return readings(text).some((r) => BACK_REF_CUE.test(r));
+}
 
 /**
  * The clips that do not open as a note for the page but may belong to one: those that speak of the page further in,
- * and those spoken within five minutes after a note for it (he often goes on in the next clip with no opening: "And
- * two to X and it's quite blurry right now"), unless they are addressed to another project. Of the 542 notes the
- * making-of counted for the page by Fri 11 Dec, the rule above takes 517; 14 of the rest speak of the page, and most
- * of the other 11 follow a note within minutes. Give it the parsed clips in time order; it returns their indices.
+ * those spoken within five minutes after a note for it ("And two to X and it's quite blurry right now"), and those
+ * spoken within three minutes immediately before a page note carrying a correction/reference cue ("Oh, scratch that.
+ * That was projective disk. This is feedback for Orbiflow"), unless addressed to another project. Give it the parsed
+ * clips in time order; it returns their sorted indices.
  */
-export function toRead(parsed, { followSec = FOLLOW_SEC } = {}) {
-  const out = [];
+export function toRead(parsed, { followSec = FOLLOW_SEC, backSec = BACK_LINK_SEC } = {}) {
+  const picked = new Set();
+  const isPage = parsed.map((n) => isForPage(n.text));
   let lastNote = -Infinity;
   parsed.forEach((n, i) => {
     const t = atSec(n);
-    if (isForPage(n.text)) { lastNote = t; return; }
+    if (isPage[i]) { lastNote = t; return; }
     if (forAnotherProject(n.text)) return;
-    if (mentionsPage(n.text) || (t - lastNote >= 0 && t - lastNote <= followSec)) out.push(i);
+    if (mentionsPage(n.text) || (t - lastNote >= 0 && t - lastNote <= followSec)) picked.add(i);
   });
-  return out;
+  for (let i = 0; i < parsed.length; i++) {
+    if (!isPage[i] || !hasBackRefCue(parsed[i].text)) continue;
+    const ti = atSec(parsed[i]);
+    for (let j = i - 1; j >= 0; j--) {
+      const dt = ti - atSec(parsed[j]);
+      if (dt < 0 || dt > backSec) break;
+      if (isPage[j]) break;
+      if (forAnotherProject(parsed[j].text)) continue;
+      picked.add(j);
+    }
+  }
+  return [...picked].sort((a, b) => a - b);
 }
 
 /**
@@ -244,25 +263,79 @@ const GRADE = { sharp: 0, soft: 1, blurry: 2 };
 // (what a page reports when nobody is at it: left open, asleep, loading, or come back to)
 const UNATTENDED = new Set(['ambient', 'idle-sleep', 'load', 'tab-return', 'tab-return-reload', 'noop-click', '']);
 const attended = (e) => !UNATTENDED.has(String(e.primaryAction || ''));
-const startOf = (e) => (Number(e.episodeStartTs) > 0 ? Number(e.episodeStartTs) : Number(e.ts) - Number(e.durationMs || 0));
+const SLEEP_SPAN_MS = 300_000;
+const FRESH_WINDOW_MS = 15 * 60_000;
+const AROUND_MAX_PAD_SEC = 3600;
+const rawStartOf = (e) => (Number(e.episodeStartTs) > 0 ? Number(e.episodeStartTs) : Number(e.ts) - Number(e.durationMs || 0));
+
+/** True when an episode's wall span vastly exceeds its active drawing time (e.g. mobile tab slept for 47m or 14h). */
+export function isSleepSpanning(e) {
+  const end = Number(e?.ts) || 0;
+  const start = rawStartOf(e);
+  const span = end - start;
+  if (span <= SLEEP_SPAN_MS) return false;
+  if (e?.ui?.idleSleep || e?.primaryAction === 'idle-sleep' || e?.reason === 'idle-sleep') return true;
+  const frames = Number(e?.frames) || 0;
+  if (frames <= 0) return true;
+  const rate = Math.max(15, Number(e?.drawHz) || Number(e?.fps) || 60);
+  const activeMs = (frames / rate) * 1000;
+  return span > Math.max(SLEEP_SPAN_MS, activeMs * 3);
+}
+
+/** Effective start timestamp for window matching, clamping sleep-spanning idle gaps near `ts`. */
+export function effectiveStartOf(e) {
+  const end = Number(e?.ts) || 0;
+  const rawStart = rawStartOf(e);
+  if (!isSleepSpanning(e)) return rawStart;
+  const frames = Number(e?.frames) || 0;
+  const rate = Math.max(15, Number(e?.drawHz) || Number(e?.fps) || 60);
+  const activeMs = frames > 0 ? Math.ceil((frames / rate) * 1000) : 0;
+  const clampedSpan = Math.max(activeMs + 60_000, 120_000);
+  return Math.max(rawStart, end - clampedSpan);
+}
+
+const deviceHaystack = (label, ep = null) => [
+  label,
+  ep?.gpu,
+  ep?.vp,
+  ep?.ui?.cssPx,
+].filter(Boolean).join(' ');
 
 /**
- * The devices a note's words name, in any reading the recogniser gave: each { kind, name, is(label) }, where
- * `is` says whether a device label of the collector's is that device. His words come before the telemetry: where
- * the two disagreed on the device, the one he named was active in 4 of 5 notes, and the view guessed from the
- * telemetry missed the surface he named in 9 of 9 (docs/reports/why-you-find-problems-first, section 6).
+ * The devices a note's words name, in any reading the recogniser gave: each { kind, name, is(label, ep?) }, where
+ * `is` says whether a device label (and optional episode/group metadata such as `gpu` and `vp`) is that device.
+ * Distinguishes M4 iPad (`1376`/`1032`) and M1 iPad (`1366`/`1024`) while generic `ipad` matches both, and falls back
+ * to GPU (`Mali-G715` for Pixel 9, `PowerVR` for Pixel 10) when a Spacesheep iframe strips `ch-ua-model`.
  */
 export function devicesNamed(text) {
   const t = ` ${String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
   const out = [];
-  const add = (kind, name, re) => { if (!out.some((d) => d.kind === kind)) out.push({ kind, name, is: (label) => re.test(String(label || '')) }); };
-  if (/ (i ?pad|pencil|tablet) /.test(t)) add('ipad', 'the iPad', /ipad/i);
-  if (/ pixel (10|ten) /.test(t)) add('pixel-10', 'the Pixel 10', /pixel 10/i);
-  if (/ pixel (9|nine) /.test(t)) add('pixel-9', 'the Pixel 9', /pixel 9/i);
-  if (!out.some((d) => d.kind.startsWith('pixel')) && / (pixel|phone|android) /.test(t)) add('phone', 'the phone', /pixel|android|iphone/i);
-  if (/ (laptop|macbook|mac|m5|trackpad|mouse|desktop) /.test(t)) add('laptop', 'the laptop', /macos|macbook|\bmac\b|\bm5\b/i);
+  const add = (kind, name, matcher) => {
+    if (!out.some((d) => d.kind === kind)) {
+      const fn = typeof matcher === 'function' ? matcher : (hay) => matcher.test(hay);
+      out.push({ kind, name, is: (label, ep = null) => fn(deviceHaystack(label, ep)) });
+    }
+  };
+  const namesIpad = / (i ?pad|pencil|tablet) /.test(t);
+  const namesMac = / (laptop|macbook|mac|m5|trackpad|mouse|desktop) /.test(t);
+  if (/ (?:i ?pad(?: pro)? m ?4|m ?4 i ?pad|m ?4 tablet) /.test(t) || (namesIpad && / m ?4 /.test(t)) || (!namesMac && / m ?4 /.test(t))) {
+    add('ipad-m4', 'the M4 iPad', (hay) => /ipad/i.test(hay) && (/\bm ?4\b/i.test(hay) || /(?:^|\D)(?:1376|1032)(?:\D|$)/.test(hay)));
+  }
+  if (/ (?:i ?pad(?: pro)? m ?1|m ?1 i ?pad|m ?1 tablet) /.test(t) || (namesIpad && / m ?1 /.test(t)) || (!namesMac && / m ?1 /.test(t))) {
+    add('ipad-m1', 'the M1 iPad', (hay) => /ipad/i.test(hay) && (/\bm ?1\b/i.test(hay) || /(?:^|\D)(?:1366|1024)(?:\D|$)/.test(hay)));
+  }
+  if (!out.some((d) => d.kind.startsWith('ipad')) && namesIpad) add('ipad', 'the iPad', /ipad/i);
+  if (/ pixel (10|ten) /.test(t)) add('pixel-10', 'the Pixel 10', /pixel 10|powervr/i);
+  if (/ pixel (9|nine) /.test(t)) add('pixel-9', 'the Pixel 9', /pixel 9|mali-g715/i);
+  if (!out.some((d) => d.kind.startsWith('pixel')) && / (pixel|phone|android) /.test(t)) add('phone', 'the phone', /pixel|android|iphone|mali-g715|powervr/i);
+  if (namesMac) add('laptop', 'the laptop', /macos|macbook|\bmac\b|\bm5\b/i);
   return out;
 }
+
+const optMetric = (e, k) => {
+  const v = e?.[k] !== undefined ? e[k] : e?.diagnostics?.[k];
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+};
 
 /**
  * The episodes of a window, as the note needs them: grouped by device, build, host and view, with what the page
@@ -270,15 +343,33 @@ export function devicesNamed(text) {
  * puts the views of a device he named first, and takes the nearest episode from them when there is one.
  */
 export function summarize(episodes, win, { named = [] } = {}) {
-  const inWin = (episodes || []).filter((e) => Number(e.ts) >= win.from && startOf(e) <= win.to);
+  const inWin = (episodes || []).filter((e) => Number(e.ts) >= win.from && effectiveStartOf(e) <= win.to);
   const groups = new Map();
   for (const e of inWin) {
-    const key = [e.deviceLabel || e.deviceName || '?', e.buildId || 'untagged', e.host || '?', e.origin || '', e.page || '', e.sig || '?', e.print || '?', e.chart || '?'].join('\u0001');
+    const devLabel = e.deviceLabel || e.deviceName || '?';
+    const vpStr = String(e.vp || e.ui?.cssPx || '');
+    const gpuStr = String(e.gpu || '');
+    const devTag = /ipad/i.test(devLabel)
+      ? (/(?:^|\D)(?:1376|1032)(?:\D|$)/.test(vpStr) ? 'ipad-m4' : /(?:^|\D)(?:1366|1024)(?:\D|$)/.test(vpStr) ? 'ipad-m1' : '')
+      : (/powervr/i.test(gpuStr) ? 'pixel-10' : /mali-g715/i.test(gpuStr) ? 'pixel-9' : '');
+    const key = [devLabel, devTag, e.buildId || 'untagged', e.host || '?', e.origin || '', e.page || '', e.sig || '?', e.print || '?', e.chart || '?'].join('\u0001');
     let g = groups.get(key);
     if (!g) {
-      g = { device: e.deviceLabel || e.deviceName || '?', buildId: e.buildId || 'untagged', host: e.host || '?', origin: e.origin || '', page: e.page || '', sig: e.sig || '?', print: e.print || '?', chart: e.chart || '?', episodes: 0, skips: 0, pops: 0, frames: 0, ghostMax: 0, grade: 'sharp', actions: [], zoomMin: Infinity, zoomMax: -Infinity, canvas: [], first: Infinity, last: -Infinity, attended: false, gap: Infinity };
+      g = {
+        device: devLabel, gpu: e.gpu || '', vp: vpStr, buildId: e.buildId || 'untagged', host: e.host || '?', origin: e.origin || '', page: e.page || '',
+        sig: e.sig || '?', print: e.print || '?', chart: e.chart || '?',
+        episodes: 0, skips: 0, pops: 0, frames: 0, ghostMax: 0, grade: 'sharp',
+        fpsMin: Infinity, min1sFps: Infinity, hz: 0, pacerDiv: 0,
+        intervalP95Max: 0, intervalWorstMax: 0, workMax: 0, hoMax: 0, gpuQueueMax: 0,
+        slowFrames: 0, onsetSkips: 0, webkitBegunLate: 0, maxStallMs: 0,
+        anomalyCount: 0, anomalyKinds: [],
+        actions: [], zoomMin: Infinity, zoomMax: -Infinity, canvas: [],
+        first: Infinity, last: -Infinity, attended: false, fresh: false, gap: Infinity,
+      };
       groups.set(key, g);
     }
+    if (!g.gpu && e.gpu) g.gpu = e.gpu;
+    if (!g.vp && vpStr) g.vp = vpStr;
     g.episodes += 1;
     g.skips += Number(e.skips) || 0;
     g.pops += Number(e.pops) || 0;
@@ -286,34 +377,97 @@ export function summarize(episodes, win, { named = [] } = {}) {
     g.ghostMax = Math.max(g.ghostMax, Number(e.ghostMax) || 0);
     const gr = e.fidWorstGrade || e.fidGrade || 'sharp';
     if ((GRADE[gr] || 0) > (GRADE[g.grade] || 0)) g.grade = gr;
+    if (Number(e.frames) > 0 && Number(e.fps) > 0) g.fpsMin = Math.min(g.fpsMin, Number(e.fps));
+    const m1 = optMetric(e, 'min1sFps');
+    if (m1 !== null && (Number(e.frames) > 0 || m1 > 0)) g.min1sFps = Math.min(g.min1sFps, m1);
+    if (Number(e.hz) > g.hz) g.hz = Number(e.hz);
+    if (Number(e.pacerDiv) > g.pacerDiv) g.pacerDiv = Number(e.pacerDiv);
+    if (Number(e.intervalP95Ms) > g.intervalP95Max) g.intervalP95Max = Number(e.intervalP95Ms);
+    if (Number(e.intervalWorstMs) > g.intervalWorstMax) g.intervalWorstMax = Number(e.intervalWorstMs);
+    if (Number(e.frameWorkMaxMs) > g.workMax) g.workMax = Number(e.frameWorkMaxMs);
+    if (Number(e.handoverMaxMs) > g.hoMax) g.hoMax = Number(e.handoverMaxMs);
+    const gq = Number(e.gpuMetrics?.gpuQueueMsMax ?? e.diagnostics?.gpuMetrics?.gpuQueueMsMax ?? 0);
+    if (gq > g.gpuQueueMax) g.gpuQueueMax = gq;
+    g.slowFrames += Number(e.slowFrames) || 0;
+    g.onsetSkips += optMetric(e, 'onsetSkips') || 0;
+    g.webkitBegunLate += optMetric(e, 'webkitBegunLate') || 0;
+    const stall = optMetric(e, 'maxStallMs') || 0;
+    if (stall > g.maxStallMs) g.maxStallMs = stall;
+    g.anomalyCount += Number(e.anomalyCount) || (Array.isArray(e.anomalies) ? e.anomalies.length : 0);
+    for (const an of Array.isArray(e.anomalies) ? e.anomalies : []) {
+      const k = typeof an === 'string' ? an : an?.kind;
+      if (k && !g.anomalyKinds.includes(k)) g.anomalyKinds.push(k);
+    }
     if (e.primaryAction && !g.actions.includes(e.primaryAction)) g.actions.push(e.primaryAction);
     if (Number.isFinite(Number(e.zoom))) { g.zoomMin = Math.min(g.zoomMin, Number(e.zoom)); g.zoomMax = Math.max(g.zoomMax, Number(e.zoom)); }
     if (e.canvasPx && !g.canvas.includes(e.canvasPx)) g.canvas.push(e.canvasPx);
-    g.first = Math.min(g.first, startOf(e));
+    g.first = Math.min(g.first, effectiveStartOf(e));
     g.last = Math.max(g.last, Number(e.ts));
     if (attended(e)) g.attended = true;
+    if (!isSleepSpanning(e)) g.fresh = true;
     g.gap = Math.min(g.gap, Math.abs(Number(e.ts) - win.mid));
   }
-  const isNamed = (label) => named.some((d) => d.is(label));
-  for (const g of groups.values()) g.named = isNamed(g.device);
-  // (the views a hand was on come first, the one nearest the note at their head; a page left open on another
-  //  device reports all the while, and would otherwise lead the list by its count)
-  const list = [...groups.values()].sort((a, b) => (b.named - a.named) || (b.attended - a.attended) || (a.gap - b.gap) || (b.episodes - a.episodes));
-  // (the nearest: an episode that was drawing under a hand, ended closest to the middle of the note's stamp)
+  const isNamed = (label, ctx = null) => named.some((d) => d.is(label, ctx));
+  for (const g of groups.values()) g.named = isNamed(g.device, g);
+  // (the views a hand was on come first, active non-sleep-spanning before sleeping tabs, nearest at the head)
+  const list = [...groups.values()].sort((a, b) => (b.named - a.named) || (b.attended - a.attended) || (b.fresh - a.fresh) || (a.gap - b.gap) || (b.episodes - a.episodes));
+  // (the nearest: an episode that was drawing under a hand, preferring non-sleep-spanning episodes over stale wakeups)
   const drawing = inWin.filter((e) => Number(e.frames) > 0);
   const handsOn = drawing.filter(attended);
-  const ofNamed = (list2) => { const some = list2.filter((e) => isNamed(e.deviceLabel || e.deviceName)); return some.length ? some : list2; };
-  const pool = ofNamed(handsOn.length ? handsOn : drawing.length ? drawing : inWin);
+  const ofNamed = (list2) => { const some = list2.filter((e) => isNamed(e.deviceLabel || e.deviceName, e)); return some.length ? some : list2; };
+  const pickPool = (list2) => {
+    const namedList = ofNamed(list2);
+    const fresh = namedList.filter((e) => !isSleepSpanning(e));
+    return fresh.length ? fresh : namedList;
+  };
+  const pool = pickPool(handsOn.length ? handsOn : drawing.length ? drawing : inWin);
   let nearest = null;
   for (const e of pool) if (!nearest || Math.abs(Number(e.ts) - win.mid) < Math.abs(Number(nearest.ts) - win.mid)) nearest = e;
   // (what his words named, and whether each such device reported in the window at all)
-  const said = named.map((d) => ({ name: d.name, reported: list.some((g) => d.is(g.device)) }));
+  const said = named.map((d) => ({ name: d.name, reported: list.some((g) => d.is(g.device, g)) }));
   return { count: inWin.length, groups: list, nearest, said };
 }
 
 const HOSTS = { spacesheep: 'on Spacesheep', 'github-pages': 'on GitHub Pages', localhost: 'on a local server' };
 const num = (x) => (Math.round(x * 100) / 100).toString();
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function formatSlownessMetrics(m) {
+  const parts = [];
+  const hasFps = Number.isFinite(m.fpsMin) && m.fpsMin > 0;
+  const hasMin1s = Number.isFinite(m.min1sFps);
+  const hasHz = Number(m.hz) > 0;
+  const hasDiv = Number(m.pacerDiv) > 0;
+  if (hasFps || hasMin1s || hasHz) {
+    let rate = hasFps ? `${num(m.fpsMin)} fps` : '';
+    if (hasMin1s) rate = rate ? `${rate} (min1s ${num(m.min1sFps)})` : `min1s ${num(m.min1sFps)} fps`;
+    if (hasHz) {
+      const hzStr = `${Math.round(m.hz)}Hz${hasDiv && (m.pacerDiv > 1 || m.hz >= 100) ? `(d${Math.round(m.pacerDiv)})` : ''}`;
+      rate = rate ? `${rate}@${hzStr}` : hzStr;
+    }
+    if (rate) parts.push(rate);
+  }
+  const i95 = Number(m.intervalP95Max) || 0;
+  const iW = Number(m.intervalWorstMax) || 0;
+  if (i95 > 0 || iW > 0) {
+    if (i95 > 0 && iW > 0) parts.push(`i95=${num(i95)}/iWorst=${num(iW)}ms`);
+    else if (iW > 0) parts.push(`iWorst=${num(iW)}ms`);
+    else parts.push(`i95=${num(i95)}ms`);
+  }
+  if (Number(m.workMax) > 0) parts.push(`workMax=${num(m.workMax)}ms`);
+  if (Number(m.hoMax) > 0) parts.push(`hoMax=${num(m.hoMax)}ms`);
+  if (Number(m.gpuQueueMax) > 0) parts.push(`gpuQ=${num(m.gpuQueueMax)}ms`);
+  if (Number(m.slowFrames) > 0) parts.push(`slowFrames=${Math.round(m.slowFrames)}`);
+  if (Number(m.onsetSkips) > 0) parts.push(`onsetSkips=${Math.round(m.onsetSkips)}`);
+  if (Number(m.webkitBegunLate) > 0) parts.push(`webkitLate=${Math.round(m.webkitBegunLate)}`);
+  if (Number(m.maxStallMs) > 0) parts.push(`maxStall=${num(m.maxStallMs)}ms`);
+  const anomCnt = Number(m.anomalyCount) || 0;
+  const anomKinds = Array.isArray(m.anomalyKinds) ? m.anomalyKinds : [];
+  if (anomCnt > 0 || anomKinds.length > 0) {
+    parts.push(`anomalies=${anomCnt || anomKinds.length}${anomKinds.length ? `(${anomKinds.slice(0, 3).join(',')})` : ''}`);
+  }
+  return parts.length ? `, ${parts.join(', ')}` : '';
+}
 
 /** A line folded at spaces to `width` columns, its later lines led by `lead` (a word longer than that stays whole). */
 export function fold(line, width = 116, lead = '  ') {
@@ -328,9 +482,23 @@ export function fold(line, width = 116, lead = '  ') {
   return out.join('\n');
 }
 
-/** The request that answers for a window, for the reader of the entry to repeat. */
-export function queryUrl(win, { api = DEFAULT_API } = {}) {
-  return `${api}/api/episodes?bucketFrom=${Math.round(win.from)}&bucketTo=${Math.round(win.to)}&compact=1&limit=200`;
+/**
+ * The request that answers for a window, for the reader of the entry to repeat. Uses the collector's overlap-aware
+ * `around`/`padSec` (which sets `window=all` so >7d notes work cleanly), falling back to `window=all` + padded
+ * `bucketTo` for merged clusters wider than 2 hours. Appends `&_fresh=1` for windows within the last 15 minutes so
+ * fresh complaints bypass edge cache.
+ */
+export function queryUrl(win, { api = DEFAULT_API, now = Date.now(), fresh } = {}) {
+  const from = Math.round(win.from);
+  const to = Math.round(win.to);
+  const wantFresh = fresh !== undefined ? Boolean(fresh) : (to >= now - FRESH_WINDOW_MS);
+  const freshSuffix = wantFresh ? '&_fresh=1' : '';
+  const halfSpanSec = Math.max(1, Math.ceil((to - from) / 2000));
+  if (halfSpanSec <= AROUND_MAX_PAD_SEC) {
+    const mid = Math.round(Number.isFinite(Number(win.mid)) ? Number(win.mid) : (from + to) / 2);
+    return `${api}/api/episodes?around=${mid}&padSec=${halfSpanSec}&compact=1&limit=200${freshSuffix}`;
+  }
+  return `${api}/api/episodes?window=all&bucketFrom=${from}&bucketTo=${to + 3600_000}&compact=1&limit=200${freshSuffix}`;
 }
 
 /**
@@ -340,7 +508,7 @@ export function queryUrl(win, { api = DEFAULT_API } = {}) {
  * Fenchel–Nielsen page), and for Orbiflow's builds of its first day, which still reported as 'cut', the command
  * asks git.
  */
-export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PAD_SEC, api = DEFAULT_API, win = null, buildNote = null, width = 116 } = {}) {
+export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PAD_SEC, api = DEFAULT_API, win = null, buildNote = null, width = 116, now = Date.now() } = {}) {
   const w = win || windowOf(note, { padSec, tz });
   const p = partsIn(w.at, tz);
   const day = `${p.weekday} ${p.d} ${MONTHS[p.mo - 1]} ${p.y}`;
@@ -354,7 +522,7 @@ export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PA
   }
   const mins = Math.round(padSec / 60 * 10) / 10;
   if (!summary || !summary.count) {
-    lines.push(fold(`**Telemetry:** no episode within ${mins} minutes of the note. The page was not open on a device that reports, or he spoke away from it. (\`${queryUrl(w, { api })}\`)`, width, ''));
+    lines.push(fold(`**Telemetry:** no episode within ${mins} minutes of the note. The page was not open on a device that reports, or he spoke away from it. (\`${queryUrl(w, { api, now })}\`)`, width, ''));
     return lines.join('\n') + '\n';
   }
   lines.push(`**Telemetry**, ${clock(w.from, tz, false)} to ${clock(w.to, tz, false)} (${summary.count} episode${summary.count === 1 ? '' : 's'}):`);
@@ -368,15 +536,33 @@ export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PA
     const zoom = Number.isFinite(g.zoomMin) ? (g.zoomMin === g.zoomMax ? `, zoom ${num(g.zoomMin)}` : `, zoom ${num(g.zoomMin)} to ${num(g.zoomMax)}`) : '';
     const ghost = g.ghostMax >= 0.4 ? `, ghost ${num(g.ghostMax)}` : '';
     const grade = g.grade !== 'sharp' ? `, ${g.grade}` : '';
+    const perf = formatSlownessMetrics(g);
     const acts = g.actions.length ? `; ${g.actions.slice(0, 5).join(', ')}${g.attended ? '' : ' (nobody at it)'}` : '';
     const pic = g.canvas.length ? `, picture ${g.canvas.slice(0, 2).join(' and ')}` : '';
-    lines.push(fold(`- ${g.device}, build \`${g.buildId}\`${whose}, ${where}: \`${g.sig}\` · ${g.print} · ${g.chart}${zoom}${pic}; ${many(g.episodes, 'episode')}, ${many(g.skips, 'skip')}, ${many(g.pops, 'pop')}${ghost}${grade}${acts}`, width));
+    lines.push(fold(`- ${g.device}, build \`${g.buildId}\`${whose}, ${where}: \`${g.sig}\` · ${g.print} · ${g.chart}${zoom}${pic}; ${many(g.episodes, 'episode')}, ${many(g.skips, 'skip')}, ${many(g.pops, 'pop')}${ghost}${grade}${perf}${acts}`, width));
   }
   if (summary.groups.length > 6) lines.push(`- and ${many(summary.groups.length - 6, 'more view')}`);
   const n = summary.nearest;
   if (n) {
-    lines.push(fold(`- nearest to the note: episode ${n.id} on ${n.deviceLabel || n.deviceName || '?'}, ended ${clock(Number(n.ts), tz)}, \`${n.sig}\` · ${n.print} · ${n.chart}, ${many(Number(n.skips) || 0, 'skip')} and ${many(Number(n.pops) || 0, 'pop')} in ${many(Number(n.frames) || 0, 'frame')}. His view: ${LIVE_PAGE}#${n.urlHash || ''} . Replay: \`node tools/repro-episode.mjs ${n.id}\``, width));
+    const nearPerf = formatSlownessMetrics({
+      fpsMin: Number(n.fps) > 0 ? Number(n.fps) : Infinity,
+      min1sFps: optMetric(n, 'min1sFps') ?? Infinity,
+      hz: Number(n.hz) || 0,
+      pacerDiv: Number(n.pacerDiv) || 0,
+      intervalP95Max: Number(n.intervalP95Ms) || 0,
+      intervalWorstMax: Number(n.intervalWorstMs) || 0,
+      workMax: Number(n.frameWorkMaxMs) || 0,
+      hoMax: Number(n.handoverMaxMs) || 0,
+      gpuQueueMax: Number(n.gpuMetrics?.gpuQueueMsMax ?? n.diagnostics?.gpuMetrics?.gpuQueueMsMax ?? 0),
+      slowFrames: Number(n.slowFrames) || 0,
+      onsetSkips: optMetric(n, 'onsetSkips') || 0,
+      webkitBegunLate: optMetric(n, 'webkitBegunLate') || 0,
+      maxStallMs: optMetric(n, 'maxStallMs') || 0,
+      anomalyCount: Number(n.anomalyCount) || (Array.isArray(n.anomalies) ? n.anomalies.length : 0),
+      anomalyKinds: Array.isArray(n.anomalies) ? [...new Set(n.anomalies.map((a) => (typeof a === 'string' ? a : a?.kind)).filter(Boolean))] : [],
+    });
+    lines.push(fold(`- nearest to the note: episode ${n.id} on ${n.deviceLabel || n.deviceName || '?'}, ended ${clock(Number(n.ts), tz)}, \`${n.sig}\` · ${n.print} · ${n.chart}, ${many(Number(n.skips) || 0, 'skip')} and ${many(Number(n.pops) || 0, 'pop')} in ${many(Number(n.frames) || 0, 'frame')}${nearPerf}. His view: ${LIVE_PAGE}#${n.urlHash || ''} . Replay: \`node tools/repro-episode.mjs ${n.id}\``, width));
   }
-  lines.push(fold(`- the record: \`${queryUrl(w, { api })}\``, width));
+  lines.push(fold(`- the record: \`${queryUrl(w, { api, now })}\``, width));
   return lines.join('\n') + '\n';
 }

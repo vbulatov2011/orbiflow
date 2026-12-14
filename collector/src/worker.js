@@ -359,11 +359,22 @@ INSERT INTO swipes (
   ?, ?
 )`;
 
-const CF_FREE_LIMITS = {
-  rowsReadDaily: 5_000_000,
-  rowsWrittenDaily: 100_000,
-  workerReqsDaily: 100_000,
-  storageBytes: 5 * 1024 * 1024 * 1024, // 5 GB
+const CF_PAID_MONTHLY = {
+  rowsRead: 25_000_000_000,
+  rowsWritten: 50_000_000,
+  workerReqs: 10_000_000,
+  storageBytes: 10 * 1024 * 1024 * 1024, // 10 GB
+};
+
+// Workers Paid ($5/month) plan: monthly allowances divided by 30 for backward-compatible daily pace keys.
+const CF_PAID_LIMITS = {
+  rowsReadDaily: Math.round(CF_PAID_MONTHLY.rowsRead / 30),       // 833,333,333 / day
+  rowsWrittenDaily: Math.round(CF_PAID_MONTHLY.rowsWritten / 30), // 1,666,667 / day
+  workerReqsDaily: Math.round(CF_PAID_MONTHLY.workerReqs / 30),   // 333,333 / day
+  storageBytes: CF_PAID_MONTHLY.storageBytes,                     // 10 GB
+  rowsReadMonthly: CF_PAID_MONTHLY.rowsRead,
+  rowsWrittenMonthly: CF_PAID_MONTHLY.rowsWritten,
+  workerReqsMonthly: CF_PAID_MONTHLY.workerReqs,
 };
 
 const UPSERT_DAILY_USAGE_SQL = `
@@ -400,7 +411,10 @@ function utcDayInfo(ts) {
 
 function pct2(numVal, lim) {
   if (!lim || !Number.isFinite(numVal) || numVal <= 0) return 0;
-  return Math.round((numVal * 10000) / lim) / 100;
+  const raw = (numVal * 100) / lim;
+  const rounded = Math.round(raw * 100) / 100;
+  if (rounded > 0) return rounded;
+  return Math.round(raw * 1e6) / 1e6 || Number(raw.toPrecision(2));
 }
 
 function extractClientIp(request) {
@@ -1323,6 +1337,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
     worstGhostEpisodes: topEpisodes.worstGhostRows.map(hydrate),
     recentAnomalyEpisodes: topEpisodes.recentAnomalyRows.map(hydrate),
     recentIssueEpisodes: topEpisodes.recentIssueRows.map(hydrate),
+    recentSlowEpisodes: (topEpisodes.recentSlowRows || []).map(hydrate),
     swipesReport: swipeData?.report || null,
     swipeCorpus: swipeData?.corpus || null,
     filters: { ...filters, deviceMatch },
@@ -1752,10 +1767,12 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     const dbSizeBytes = pendingUsage.dbSizeBytes || Number(stored?.db_size_bytes || 0);
     const updatedAt = Math.max(Number(stored?.updated_at || 0), nowTs);
     return {
+      plan: 'paid',
       dayUtc,
       resetsAtUtc,
       updatedAt,
-      limits: { ...CF_FREE_LIMITS },
+      limits: { ...CF_PAID_LIMITS },
+      limitsMonthly: { ...CF_PAID_MONTHLY },
       today: {
         rowsRead,
         rowsWritten,
@@ -1764,10 +1781,10 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         dbSizeBytes,
       },
       pct: {
-        rowsRead: pct2(rowsRead, CF_FREE_LIMITS.rowsReadDaily),
-        rowsWritten: pct2(rowsWritten, CF_FREE_LIMITS.rowsWrittenDaily),
-        workerReqs: pct2(workerReqs, CF_FREE_LIMITS.workerReqsDaily),
-        storage: pct2(dbSizeBytes, CF_FREE_LIMITS.storageBytes),
+        rowsRead: pct2(rowsRead, CF_PAID_LIMITS.rowsReadDaily),
+        rowsWritten: pct2(rowsWritten, CF_PAID_LIMITS.rowsWrittenDaily),
+        workerReqs: pct2(workerReqs, CF_PAID_LIMITS.workerReqsDaily),
+        storage: pct2(dbSizeBytes, CF_PAID_LIMITS.storageBytes),
       },
     };
   };

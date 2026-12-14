@@ -26,6 +26,7 @@ import {
   buildReproUrls,
   episodeIsDeltaBlankSql,
   episodeMetricVersionSql,
+  episodeSlowOrStalledSql,
 } from './stats-episodes.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import { SWIPE_TIME_ANCHOR, rowToSwipe } from './stats-swipes.js';
@@ -162,7 +163,22 @@ function emptySkipBreakdown() {
     gpuBackpressure: 0,
     inputCadence: 0,
     displayExternal: 0,
+    unknown: 0,
   };
+}
+
+function finalizeSkipBreakdown(sb) {
+  const out = {
+    cpuJs: Number(sb.cpuJs) || 0,
+    shaderCompile: Number(sb.shaderCompile) || 0,
+    fboAlloc: Number(sb.fboAlloc) || 0,
+    gpuBackpressure: Number(sb.gpuBackpressure) || 0,
+    inputCadence: Number(sb.inputCadence) || 0,
+    displayExternal: Number(sb.displayExternal) || 0,
+  };
+  const unk = Number(sb.unknown) || 0;
+  if (unk > 0) out.unknown = unk;
+  return out;
 }
 
 const E_MAX_DELAY = `MAX(
@@ -188,7 +204,9 @@ const E_WORST_PPT = `CASE
   ELSE NULL
 END`;
 
-const E_SCORE = `(
+const E_IS_SLOW = episodeSlowOrStalledSql('e');
+
+const E_BASE_SCORE = `(
   COALESCE(e.skips, 0) * 1000.0
   + COALESCE(e.pops, 0) * 800.0
   + COALESCE(e.anomaly_count, 0) * 700.0
@@ -258,6 +276,7 @@ function formatSlotBase(raw) {
     ghostedEpisodes: Number(raw.ghostedEpisodes || 0),
     severeGhostEpisodes: Number(raw.severeGhostEpisodes || 0),
     anomalyEpisodes: Number(raw.anomalyEpisodes || 0),
+    slowEpisodes: Number(raw.slowEpisodes || 0),
     skips,
     pops,
     tierChanges: Number(raw.tierChanges || 0),
@@ -422,6 +441,17 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     OR COALESCE(CAST(json_extract(dj, '$[4].simRes') AS INTEGER), 0) > 0
     OR COALESCE(CAST(json_extract(dj, '$[4].dyeRes') AS INTEGER), 0) > 0
   ))`;
+  const djIsSlow = `(
+    interval_worst_ms >= 45
+    OR frame_work_max_ms >= 40
+    OR slow_frames >= 15
+    OR (frames > 0 AND json_type(dj, '$[5]') IN ('integer', 'real') AND CAST(json_extract(dj, '$[5]') AS REAL) < 45)
+    OR COALESCE(CAST(json_extract(dj, '$[6]') AS REAL), 0) >= 250
+    OR COALESCE(CAST(json_extract(dj, '$[7]') AS INTEGER), 0) > 0
+    OR COALESCE(CAST(json_extract(dj, '$[8]') AS INTEGER), 0) > 0
+    OR COALESCE(CAST(json_extract(dj, '$[4].gpuQueueMsMax') AS REAL), 0) >= 30
+  )`;
+  const packSampleWithSlowSql = `MAX(printf('%014.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s' || char(31) || '%s', base_score + CASE WHEN ${djIsSlow} THEN 250.0 ELSE 0.0 END, 9999999999999999 - ts, 9999999999 - id, id, host, app, start_url_hash))`;
 
   // Single-pass GROUP BY over episodes: parse diagnostics_json at most once per row into a compact 5-element JSONB array
   // so SQLite avoids re-parsing ~10 MB of diagnostics_json dozens of times per row in the outer aggregates.
@@ -447,6 +477,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
           ELSE COALESCE(NULLIF(e.primary_action, ''), CASE WHEN e.playing THEN 'play' ELSE 'idle' END)
         END AS actions_key,
         COALESCE(e.frames, 0) AS frames,
+        COALESCE(e.slow_frames, 0) AS slow_frames,
         COALESCE(e.skips, 0) AS skips,
         COALESCE(e.pops, 0) AS pops,
         COALESCE(e.tier_changes, 0) AS tier_changes,
@@ -480,7 +511,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         ${E_MAX_DELAY} AS max_delay,
         ${E_WORST_GRADE} AS eff_grade,
         ${E_WORST_PPT} AS eff_ppt,
-        ${E_SCORE} AS score,
+        ${E_BASE_SCORE} AS base_score,
         CASE WHEN LENGTH(COALESCE(e.diagnostics_json, '')) > 2 AND json_valid(e.diagnostics_json) THEN
           jsonb_extract(
             e.diagnostics_json,
@@ -488,7 +519,11 @@ export async function querySummaryFromDb(db, filters, options = {}) {
             '$.telemetryVersion',
             '$.blankFramesMode',
             '$.skipBreakdown',
-            '$.gpuMetrics'
+            '$.gpuMetrics',
+            '$.min1sFps',
+            '$.maxStallMs',
+            '$.webkitBegunLate',
+            '$.onsetSkips'
           )
         END AS dj,
         e.causes_json,
@@ -510,6 +545,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(CASE WHEN anomaly_count > 0 OR (blank_frames > 0 AND ${djIsDeltaBlank}) THEN 1 ELSE 0 END) AS anom_ep,
       SUM(CASE WHEN anomaly_count > 0 THEN 1 ELSE 0 END) AS direct_anom_ep,
       SUM(CASE WHEN anomaly_count = 0 AND blank_frames > 0 AND NOT ${djIsDeltaBlank} THEN 1 ELSE 0 END) AS ambig_blank_ep,
+      SUM(CASE WHEN ${djIsSlow} THEN 1 ELSE 0 END) AS slow_ep,
       SUM(CASE WHEN hz BETWEEN 50 AND 70 THEN 1 ELSE 0 END) AS hz_60_ep,
       SUM(CASE WHEN hz BETWEEN 110 AND 130 THEN 1 ELSE 0 END) AS hz_120_ep,
       SUM(CASE WHEN hz > 0 AND NOT (hz BETWEEN 50 AND 70) AND NOT (hz BETWEEN 110 AND 130) THEN 1 ELSE 0 END) AS hz_other_ep,
@@ -544,7 +580,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       MIN(CASE WHEN edge_sharpness >= 0.04 AND center_blur_ratio > 0 THEN center_blur_ratio END) AS worst_cbr,
       MIN(ts) AS min_ts,
       MAX(ts) AS max_ts,
-      ${PACK_SAMPLE_SQL} AS sp,
+      ${packSampleWithSlowSql} AS sp,
       ${PACK_FIRST_KIND_SQL} AS fk,
       SUM(COALESCE(CAST(json_extract(dj, '$[3].cpuJs') AS INTEGER), 0)) AS sb_cpu,
       SUM(COALESCE(CAST(json_extract(dj, '$[3].shaderCompile') AS INTEGER), 0)) AS sb_shader,
@@ -562,6 +598,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         WHEN causes_json LIKE '%"screen"%' AND json_valid(causes_json)
           THEN COALESCE(CAST(json_extract(causes_json, '$.screen') AS INTEGER), 0)
         ELSE 0 END) AS sb_display,
+      SUM(COALESCE(CAST(json_extract(dj, '$[3].unknown') AS INTEGER), 0)) AS sb_unknown,
       MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuMsP95') AS REAL), 0)) AS gm_p95,
       MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuMsMax') AS REAL), 0)) AS gm_max,
       MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuQueueMsMax') AS REAL), 0)) AS gm_q_max,
@@ -661,6 +698,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(CASE WHEN COALESCE(e.ghost_max, 0) >= 0.40 THEN 1 ELSE 0 END) AS ghostedEpisodes,
       SUM(CASE WHEN COALESCE(e.ghost_max, 0) >= 0.70 THEN 1 ELSE 0 END) AS severeGhostEpisodes,
       SUM(CASE WHEN COALESCE(e.anomaly_count, 0) > 0 OR (COALESCE(e.blank_frames, 0) > 0 AND ${E_IS_DELTA_BLANK}) THEN 1 ELSE 0 END) AS anomalyEpisodes,
+      SUM(CASE WHEN ${E_IS_SLOW} THEN 1 ELSE 0 END) AS slowEpisodes,
       SUM(COALESCE(e.skips, 0)) AS skips,
       SUM(COALESCE(e.pops, 0)) AS pops,
       SUM(COALESCE(e.tier_changes, 0)) AS tierChanges,
@@ -739,7 +777,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   const makeSlotAcc = () => ({
     episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, poppedEpisodes: 0,
     tierChangedEpisodes: 0, softEpisodes: 0, blurryEpisodes: 0, ghostedEpisodes: 0,
-    severeGhostEpisodes: 0, anomalyEpisodes: 0,
+    severeGhostEpisodes: 0, anomalyEpisodes: 0, slowEpisodes: 0,
     skips: 0, pops: 0, tierChanges: 0, popReadbacks: 0,
     totalAnomalies: 0, totalBlankFrames: 0, frames: 0,
     fpsSum: 0, fpsCount: 0,
@@ -763,6 +801,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     dst.ghostedEpisodes += Number(r.ghost_ep || 0);
     dst.severeGhostEpisodes += Number(r.sev_ghost_ep || 0);
     dst.anomalyEpisodes += Number(r.anom_ep || 0);
+    dst.slowEpisodes += Number(r.slow_ep || 0);
     dst.skips += Number(r.skips || 0);
     dst.pops += Number(r.pops || 0);
     dst.tierChanges += Number(r.tier_changes || 0);
@@ -805,6 +844,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     (b.severeGhostEpisodes - a.severeGhostEpisodes) ||
     (b.tierChanges - a.tierChanges) ||
     (b.maxGhostScore - a.maxGhostScore) ||
+    (b.slowEpisodes - a.slowEpisodes) ||
     (b.maxDelayMs - a.maxDelayMs) ||
     (b.episodes - a.episodes) ||
     (b.lastTs - a.lastTs);
@@ -903,12 +943,14 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     const sbGpu = Number(r.sb_gpu || 0);
     const sbCad = Number(r.sb_cadence || 0);
     const sbDisp = Number(r.sb_display || 0);
+    const sbUnk = Number(r.sb_unknown || 0);
     kpiSb.cpuJs += sbCpu;
     kpiSb.shaderCompile += sbShader;
     kpiSb.fboAlloc += sbFbo;
     kpiSb.gpuBackpressure += sbGpu;
     kpiSb.inputCadence += sbCad;
     kpiSb.displayExternal += sbDisp;
+    kpiSb.unknown += sbUnk;
 
     // byHz
     const hzBucket = r.hz_bucket || 'Other Hz';
@@ -959,6 +1001,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     bld.skipBreakdown.gpuBackpressure += sbGpu;
     bld.skipBreakdown.inputCadence += sbCad;
     bld.skipBreakdown.displayExternal += sbDisp;
+    bld.skipBreakdown.unknown += sbUnk;
     if (rMinTs > 0 && rMinTs < bld.firstTs) bld.firstTs = rMinTs;
     if (rMaxTs > bld.lastTs) bld.lastTs = rMaxTs;
 
@@ -999,6 +1042,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     cb.skipBreakdown.gpuBackpressure += sbGpu;
     cb.skipBreakdown.inputCadence += sbCad;
     cb.skipBreakdown.displayExternal += sbDisp;
+    cb.skipBreakdown.unknown += sbUnk;
     if (Number(r.gm_p95 || 0) > cb.gpuMsP95) cb.gpuMsP95 = Number(r.gm_p95 || 0);
     if (Number(r.gm_max || 0) > cb.gpuMsMax) cb.gpuMsMax = Number(r.gm_max || 0);
     if (Number(r.gm_q_max || 0) > cb.gpuQueueMsMax) cb.gpuQueueMsMax = Number(r.gm_q_max || 0);
@@ -1345,7 +1389,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   const worstIntervalMs = round2(kpiAcc.maxIntervalMs);
   const worstShownLateMs = round2(kpiAcc.maxShownLateMs);
   const worstDelayMs = round2(Math.max(worstHandoverMs, worstFrameWorkMs, worstIntervalMs, worstShownLateMs));
-  const skipBreakdown = { ...kpiSb };
+  const skipBreakdown = finalizeSkipBreakdown(kpiSb);
 
   const timeline = includeTimeline ? (timelineRows || []) : [];
 
@@ -1370,7 +1414,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       ...formatSlotBase(obj),
       topStages: det.topStages,
       causes: det.causes,
-      skipBreakdown: { ...obj.skipBreakdown },
+      skipBreakdown: finalizeSkipBreakdown(obj.skipBreakdown),
       gpuMsP95: round2(obj.gpuMsP95 || 0),
       gpuMsMax: round2(obj.gpuMsMax || 0),
       gpuQueueMsMax: round2(obj.gpuQueueMsMax || 0),
@@ -1499,7 +1543,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       gpuMsP95Max: round2(obj.gpuMsP95Max),
       fboPassesMax: Math.round(obj.fboPassesMax),
       activeDevices: obj.devSet.size,
-      skipBreakdown: { ...obj.skipBreakdown },
+      skipBreakdown: finalizeSkipBreakdown(obj.skipBreakdown),
       firstTs: Number.isFinite(obj.firstTs) ? obj.firstTs : 0,
       lastTs: obj.lastTs,
     }));
@@ -1507,7 +1551,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   const emptyDeviceSlot = {
     episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, poppedEpisodes: 0,
     tierChangedEpisodes: 0, softEpisodes: 0, blurryEpisodes: 0, ghostedEpisodes: 0,
-    severeGhostEpisodes: 0, anomalyEpisodes: 0, skips: 0, pops: 0, tierChanges: 0,
+    severeGhostEpisodes: 0, anomalyEpisodes: 0, slowEpisodes: 0, skips: 0, pops: 0, tierChanges: 0,
     popReadbacks: 0, totalAnomalies: 0, totalBlankFrames: 0, frames: 0,
     skipRatePer1kFrames: 0, popRatePer1kFrames: 0, avgFps: 0, avgHz: 0, avgDrawHz: 0, maxPacerDiv: 0,
     maxHandoverMs: 0, maxWorkMs: 0, maxIntervalMs: 0, maxShownLateMs: 0, maxDelayMs: 0,
@@ -1621,6 +1665,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       ghostedEpisodes: kpiAcc.ghostedEpisodes,
       severeGhostEpisodes: kpiAcc.severeGhostEpisodes,
       anomalyEpisodes: kpiAcc.anomalyEpisodes,
+      slowEpisodes: kpiAcc.slowEpisodes,
       directAnomalyEpisodes,
       ambiguousBlankAnomalyEpisodes,
       totalSkips,
@@ -2416,7 +2461,17 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       ORDER BY ts DESC, id DESC
       LIMIT ?
     `;
-    const res = await db.prepare(recentSql).bind(...whereParams, Math.min(recentN, 10)).all();
+    const recentSlowSql = `
+      SELECT * FROM episodes
+      ${andWhere(whereSql, `skips = 0 AND ${episodeSlowOrStalledSql('')}`)}
+      ORDER BY ts DESC, id DESC
+      LIMIT ?
+    `;
+    const lim = Math.min(recentN, 10);
+    const [res, slowRes] = await Promise.all([
+      db.prepare(recentSql).bind(...whereParams, lim).all(),
+      db.prepare(recentSlowSql).bind(...whereParams, lim).all(),
+    ]);
     return {
       worstRows: [],
       recentSkippedRows: res?.results || [],
@@ -2424,6 +2479,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       worstGhostRows: [],
       recentAnomalyRows: [],
       recentIssueRows: [],
+      recentSlowRows: slowRes?.results || [],
     };
   }
 
@@ -2456,7 +2512,8 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
   const idsPart2Sql = `
     WITH base AS MATERIALIZED (
       SELECT id, ts, skips, pops, tier_changes, fid_worst_grade, ghost_max, ghost_step_px, anomaly_count, blank_frames,
-        CASE WHEN ${E_IS_DELTA_BLANK} THEN 1 ELSE 0 END AS is_delta_blank
+        CASE WHEN ${E_IS_DELTA_BLANK} THEN 1 ELSE 0 END AS is_delta_blank,
+        CASE WHEN ${E_IS_SLOW} THEN 1 ELSE 0 END AS is_slow
       FROM episodes e
       ${whereSql}
     )
@@ -2477,13 +2534,20 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       FROM base WHERE skips > 0 OR COALESCE(pops, 0) > 0 OR COALESCE(tier_changes, 0) > 0
         OR fid_worst_grade IN ('soft', 'blurry')
         OR COALESCE(ghost_max, 0) >= 0.40 OR COALESCE(anomaly_count, 0) > 0 OR (COALESCE(blank_frames, 0) > 0 AND is_delta_blank = 1)
+        OR is_slow = 1
+      ORDER BY ts DESC, id DESC LIMIT ?
+    )
+    UNION ALL
+    SELECT 'recentSlow' AS bucket, id, ord FROM (
+      SELECT id, ROW_NUMBER() OVER (ORDER BY ts DESC, id DESC) AS ord
+      FROM base WHERE skips = 0 AND is_slow = 1
       ORDER BY ts DESC, id DESC LIMIT ?
     )
   `;
 
   const [p1, p2] = await Promise.all([
     db.prepare(idsPart1Sql).bind(...whereParams, topN, recentN, topN).all(),
-    db.prepare(idsPart2Sql).bind(...whereParams, topN, recentN, recentN).all(),
+    db.prepare(idsPart2Sql).bind(...whereParams, topN, recentN, recentN, recentN).all(),
   ]);
 
   const buckets = {
@@ -2493,6 +2557,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
     worstGhost: [],
     recentAnomaly: [],
     recentIssue: [],
+    recentSlow: [],
   };
   const allIds = new Set();
   for (const r of [...(p1?.results || []), ...(p2?.results || [])]) {
@@ -2526,5 +2591,6 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
     worstGhostRows: resolveList(buckets.worstGhost),
     recentAnomalyRows: resolveList(buckets.recentAnomaly),
     recentIssueRows: resolveList(buckets.recentIssue),
+    recentSlowRows: resolveList(buckets.recentSlow),
   };
 }

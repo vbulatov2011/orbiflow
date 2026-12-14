@@ -57,6 +57,37 @@ export function episodeIsDeltaBlankSql(alias = '') {
   return `(LENGTH(COALESCE(${p}diagnostics_json, '')) > 2 AND (${p}diagnostics_json LIKE '%"metricVersion"%' OR ${p}diagnostics_json LIKE '%"telemetryVersion"%' OR ${p}diagnostics_json LIKE '%"blankFramesMode"%') AND json_valid(${p}diagnostics_json) AND (COALESCE(CAST(COALESCE(json_extract(${p}diagnostics_json, '$.metricVersion'), json_extract(${p}diagnostics_json, '$.telemetryVersion')) AS INTEGER), 1) >= 2 OR json_extract(${p}diagnostics_json, '$.blankFramesMode') IN ('delta', 'window-delta')))`;
 }
 
+/**
+ * Shared SQL predicate for zero-skip slow/stalled/onset/WebKit-late episodes so they are surfaced
+ * in `onlyIssues`, `recentIssue`, `recentSlow`, and agent reports rather than invisible when `skips === 0`.
+ */
+export function episodeSlowOrStalledSql(alias = '') {
+  const p = alias ? `${alias}.` : '';
+  const hasSlowDiagKey = `(${p}diagnostics_json LIKE '%"min1sFps"%' OR ${p}diagnostics_json LIKE '%"maxStallMs"%' OR ${p}diagnostics_json LIKE '%"webkitBegunLate"%' OR ${p}diagnostics_json LIKE '%"onsetSkips"%' OR ${p}diagnostics_json LIKE '%"gpuQueueMsMax"%')`;
+  const validDiag = `LENGTH(COALESCE(${p}diagnostics_json, '')) > 2 AND ${hasSlowDiagKey} AND json_valid(${p}diagnostics_json)`;
+  return `(COALESCE(${p}interval_worst_ms, 0) >= 45 OR COALESCE(${p}frame_work_max_ms, 0) >= 40 OR COALESCE(${p}slow_frames, 0) >= 15 OR (${validDiag} AND ((COALESCE(${p}frames, 0) > 0 AND json_type(${p}diagnostics_json, '$.min1sFps') IN ('integer', 'real') AND CAST(json_extract(${p}diagnostics_json, '$.min1sFps') AS REAL) < 45) OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.maxStallMs') AS REAL), 0) >= 250 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.webkitBegunLate') AS INTEGER), 0) > 0 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.onsetSkips') AS INTEGER), 0) > 0 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.gpuMetrics.gpuQueueMsMax') AS REAL), 0) >= 30)))`;
+}
+
+/** JS mirror of `episodeSlowOrStalledSql` for summary parity and report filtering. */
+export function isSlowOrStalledEpisode(ep) {
+  if (!ep || typeof ep !== 'object') return false;
+  if ((Number(ep.intervalWorstMs) || 0) >= 45) return true;
+  if ((Number(ep.frameWorkMaxMs) || 0) >= 40) return true;
+  if ((Number(ep.slowFrames) || 0) >= 15) return true;
+  const diag = ep.diagnostics && typeof ep.diagnostics === 'object' ? ep.diagnostics : {};
+  const min1s = ep.min1sFps !== undefined ? ep.min1sFps : diag.min1sFps;
+  if ((Number(ep.frames) || 0) > 0 && typeof min1s === 'number' && Number.isFinite(min1s) && min1s < 45) return true;
+  const maxStall = ep.maxStallMs !== undefined ? ep.maxStallMs : diag.maxStallMs;
+  if ((Number(maxStall) || 0) >= 250) return true;
+  const wkLate = ep.webkitBegunLate !== undefined ? ep.webkitBegunLate : diag.webkitBegunLate;
+  if ((Number(wkLate) || 0) > 0) return true;
+  const onset = ep.onsetSkips !== undefined ? ep.onsetSkips : diag.onsetSkips;
+  if ((Number(onset) || 0) > 0) return true;
+  const gm = ep.gpuMetrics || diag.gpuMetrics || null;
+  if (gm && (Number(gm.gpuQueueMsMax) || 0) >= 30) return true;
+  return false;
+}
+
 export function resolveEpisodeMetricVersion(row, parsedDiag = null) {
   if (row && row.metric_version !== undefined && row.metric_version !== null) {
     const n = parseMetricVersion(row.metric_version);
@@ -156,6 +187,47 @@ export const COMPACT_EPISODE_SELECT = `
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%"ui"%' AND json_valid(diagnostics_json)
        THEN json_extract(diagnostics_json, '$.ui') ELSE NULL END AS ui_json,
+  CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2
+       AND (
+         diagnostics_json LIKE '%"fpsMotion"%' OR diagnostics_json LIKE '%"min1sFps"%'
+         OR diagnostics_json LIKE '%"lostPictures"%' OR diagnostics_json LIKE '%"skipRuns"%'
+         OR diagnostics_json LIKE '%"stood"%' OR diagnostics_json LIKE '%"verySlowFrames"%'
+         OR diagnostics_json LIKE '%"stallCount"%' OR diagnostics_json LIKE '%"maxStallMs"%'
+         OR diagnostics_json LIKE '%"onsetSkips"%' OR diagnostics_json LIKE '%"onsetWorstMs"%'
+         OR diagnostics_json LIKE '%"webkitBegunLate"%' OR diagnostics_json LIKE '%"longTasks"%'
+         OR diagnostics_json LIKE '%"maxLongTaskMs"%' OR diagnostics_json LIKE '%"firstInteractionMs"%'
+         OR diagnostics_json LIKE '%"inputToHandoffMs"%' OR diagnostics_json LIKE '%"inputToShownMs"%'
+         OR diagnostics_json LIKE '%"skipBreakdown"%'
+       )
+       AND json_valid(diagnostics_json)
+       THEN json_array(
+         json(json_extract(
+           diagnostics_json,
+           '$.fpsMotion',
+           '$.min1sFps',
+           '$.lostPictures',
+           '$.skipRuns',
+           '$.stood',
+           '$.verySlowFrames',
+           '$.stallCount',
+           '$.maxStallMs',
+           '$.onsetSkips',
+           '$.onsetWorstMs',
+           '$.webkitBegunLate',
+           '$.longTasks',
+           '$.maxLongTaskMs',
+           '$.firstInteractionMs',
+           '$.inputToHandoffMs',
+           '$.firstDraw.inputToHandoffMs',
+           '$.inputToShownMs',
+           '$.firstDraw.inputToShownMs',
+           '$.skipBreakdown'
+         )),
+         (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
+         + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
+         + (CASE WHEN json_type(diagnostics_json, '$.inputToHandoffMs') IS NOT NULL OR json_type(diagnostics_json, '$.firstDraw.inputToHandoffMs') IS NOT NULL THEN 4 ELSE 0 END)
+         + (CASE WHEN json_type(diagnostics_json, '$.inputToShownMs') IS NOT NULL OR json_type(diagnostics_json, '$.firstDraw.inputToShownMs') IS NOT NULL THEN 8 ELSE 0 END)
+       ) ELSE NULL END AS compact_diag_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND (diagnostics_json LIKE '%"metricVersion"%' OR diagnostics_json LIKE '%"telemetryVersion"%') AND json_valid(diagnostics_json)
        THEN CAST(COALESCE(json_extract(diagnostics_json, '$.metricVersion'), json_extract(diagnostics_json, '$.telemetryVersion')) AS INTEGER) ELSE 1 END AS metric_version,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%"blankFramesMode"%' AND json_valid(diagnostics_json)
@@ -201,6 +273,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   const uiState = compact
     ? (row.ui_json ? safeJsonParse(row.ui_json, null) : null)
     : (parsedDiag.ui || null);
+  const stoodVal = compact ? null : (parsedDiag.stood || null);
   const tierEvents = compact ? [] : safeJsonParse(row.tier_events_json, []);
   const popEvents = compact ? [] : safeJsonParse(row.pop_events_json, []);
   const nearMissPops = compact ? [] : safeJsonParse(row.near_miss_pops_json, []);
@@ -340,7 +413,63 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     causes: safeJsonParse(row.causes_json, {}),
   };
 
-  if (compact) return base;
+  if (compact) {
+    if (row.compact_diag_json) {
+      const packed = safeJsonParse(row.compact_diag_json, null);
+      if (Array.isArray(packed) && Array.isArray(packed[0])) {
+        const d = packed[0];
+        const flags = Number(packed[1]) || 0;
+        if (typeof d[0] === 'number') base.fpsMotion = d[0];
+        if (flags & 1) base.min1sFps = typeof d[1] === 'number' ? d[1] : null;
+        if (typeof d[2] === 'number') base.lostPictures = d[2];
+        if (typeof d[3] === 'number') base.skipRuns = d[3];
+        if (d[4] && typeof d[4] === 'object' && Array.isArray(d[4].by)) base.stood = d[4];
+        if (typeof d[5] === 'number') base.verySlowFrames = d[5];
+        if (typeof d[6] === 'number') base.stallCount = d[6];
+        if (typeof d[7] === 'number') base.maxStallMs = d[7];
+        if (typeof d[8] === 'number') base.onsetSkips = d[8];
+        if (typeof d[9] === 'number') base.onsetWorstMs = d[9];
+        if (typeof d[10] === 'number') base.webkitBegunLate = d[10];
+        if (typeof d[11] === 'number') base.longTasks = d[11];
+        if (typeof d[12] === 'number') base.maxLongTaskMs = d[12];
+        if (flags & 2) base.firstInteractionMs = typeof d[13] === 'number' ? d[13] : null;
+        if (flags & 4) {
+          const ho = typeof d[14] === 'number' ? d[14] : (typeof d[15] === 'number' ? d[15] : null);
+          base.inputToHandoffMs = ho;
+        }
+        if (flags & 8) {
+          const sh = typeof d[16] === 'number' ? d[16] : (typeof d[17] === 'number' ? d[17] : null);
+          base.inputToShownMs = sh;
+        }
+        if (d[18] && typeof d[18] === 'object') base.skipBreakdown = d[18];
+      }
+    }
+    return base;
+  }
+
+  if (typeof parsedDiag.fpsMotion === 'number' && Number.isFinite(parsedDiag.fpsMotion)) base.fpsMotion = parsedDiag.fpsMotion;
+  if ('min1sFps' in parsedDiag) base.min1sFps = typeof parsedDiag.min1sFps === 'number' && Number.isFinite(parsedDiag.min1sFps) ? parsedDiag.min1sFps : null;
+  if (typeof parsedDiag.lostPictures === 'number' && Number.isFinite(parsedDiag.lostPictures)) base.lostPictures = parsedDiag.lostPictures;
+  if (typeof parsedDiag.skipRuns === 'number' && Number.isFinite(parsedDiag.skipRuns)) base.skipRuns = parsedDiag.skipRuns;
+  if (stoodVal && typeof stoodVal === 'object' && Array.isArray(stoodVal.by)) base.stood = stoodVal;
+  if (typeof parsedDiag.verySlowFrames === 'number' && Number.isFinite(parsedDiag.verySlowFrames)) base.verySlowFrames = parsedDiag.verySlowFrames;
+  if (typeof parsedDiag.stallCount === 'number' && Number.isFinite(parsedDiag.stallCount)) base.stallCount = parsedDiag.stallCount;
+  if (typeof parsedDiag.maxStallMs === 'number' && Number.isFinite(parsedDiag.maxStallMs)) base.maxStallMs = parsedDiag.maxStallMs;
+  if (typeof parsedDiag.onsetSkips === 'number' && Number.isFinite(parsedDiag.onsetSkips)) base.onsetSkips = parsedDiag.onsetSkips;
+  if (typeof parsedDiag.onsetWorstMs === 'number' && Number.isFinite(parsedDiag.onsetWorstMs)) base.onsetWorstMs = parsedDiag.onsetWorstMs;
+  if (typeof parsedDiag.webkitBegunLate === 'number' && Number.isFinite(parsedDiag.webkitBegunLate)) base.webkitBegunLate = parsedDiag.webkitBegunLate;
+  if (typeof parsedDiag.longTasks === 'number' && Number.isFinite(parsedDiag.longTasks)) base.longTasks = parsedDiag.longTasks;
+  if (typeof parsedDiag.maxLongTaskMs === 'number' && Number.isFinite(parsedDiag.maxLongTaskMs)) base.maxLongTaskMs = parsedDiag.maxLongTaskMs;
+  if ('firstInteractionMs' in parsedDiag) base.firstInteractionMs = typeof parsedDiag.firstInteractionMs === 'number' && Number.isFinite(parsedDiag.firstInteractionMs) ? parsedDiag.firstInteractionMs : null;
+  const firstDrawObj = parsedDiag.firstDraw && typeof parsedDiag.firstDraw === 'object' ? parsedDiag.firstDraw : null;
+  if (('inputToHandoffMs' in parsedDiag) || (firstDrawObj && ('inputToHandoffMs' in firstDrawObj))) {
+    const v = ('inputToHandoffMs' in parsedDiag) ? parsedDiag.inputToHandoffMs : firstDrawObj.inputToHandoffMs;
+    base.inputToHandoffMs = typeof v === 'number' && Number.isFinite(v) ? v : null;
+  }
+  if (('inputToShownMs' in parsedDiag) || (firstDrawObj && ('inputToShownMs' in firstDrawObj))) {
+    const v = ('inputToShownMs' in parsedDiag) ? parsedDiag.inputToShownMs : firstDrawObj.inputToShownMs;
+    base.inputToShownMs = typeof v === 'number' && Number.isFinite(v) ? v : null;
+  }
 
   return {
     ...base,
@@ -523,8 +652,27 @@ export function formatEpisodeMarkdown(ep) {
     `- **Frame Intervals:** p50=${ep.intervalP50Ms} ms, p95=${ep.intervalP95Ms} ms, p99=${ep.intervalP99Ms} ms, worst=**${ep.intervalWorstMs} ms**`,
     `- **Android Shown Latency:** usual ${ep.shownLatencyMs} ms, max late **${ep.maxShownLateMs} ms**`,
     `- **Causes:** ${Object.keys(ep.causes || {}).length ? Object.entries(ep.causes).map(([k, v]) => `\`${k}\`: ${v}`).join(', ') : 'none'}`,
+    ...(() => {
+      const slowParts = [
+        ep.min1sFps !== undefined && ep.min1sFps !== null ? `min1sFps=${ep.min1sFps}` : '',
+        ep.fpsMotion !== undefined ? `fpsMotion=${ep.fpsMotion}` : '',
+        ep.verySlowFrames > 0 ? `verySlowFrames=${ep.verySlowFrames}` : '',
+        ep.stallCount > 0 || ep.maxStallMs > 0 ? `stalls=${ep.stallCount || 0} (max ${ep.maxStallMs || 0} ms)` : '',
+        ep.onsetSkips > 0 || ep.onsetWorstMs > 0 ? `onsetSkips=${ep.onsetSkips || 0} (worst ${ep.onsetWorstMs || 0} ms)` : '',
+        ep.webkitBegunLate > 0 ? `webkitBegunLate=${ep.webkitBegunLate}` : '',
+        ep.longTasks > 0 ? `longTasks=${ep.longTasks} (max ${ep.maxLongTaskMs || 0} ms)` : '',
+      ].filter(Boolean);
+      return slowParts.length ? [`- **Slowness / Stalls / Onset:** ${slowParts.join(', ')}`] : [];
+    })(),
     ...(ep.skipBreakdown ? [`- **Skip Breakdown:** ${Object.entries(ep.skipBreakdown).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k}=${v}`).join(', ') || 'none'}`] : []),
-    ...(ep.gpuMetrics ? [`- **GPU Metrics:**${ep.gpuMetrics.source ? ` source=\`${ep.gpuMetrics.source}\`,` : ''} gpuMs p50=${ep.gpuMetrics.gpuMsP50} / p95=${ep.gpuMetrics.gpuMsP95} / max=${ep.gpuMetrics.gpuMsMax} ms${(ep.gpuMetrics.gpuQueueMsMax > 0 || ep.gpuMetrics.gpuInFlightMax > 0) ? `, queueMax=${ep.gpuMetrics.gpuQueueMsMax || 0} ms (${ep.gpuMetrics.gpuInFlightMax || 0}f)` : ''}, fboMax=${ep.gpuMetrics.fboPassesMax}, drawsMax=${ep.gpuMetrics.drawCallsMax}, res=${ep.gpuMetrics.renderW}x${ep.gpuMetrics.renderH}, compiles=${ep.gpuMetrics.compilesInEpisode}, fboAllocs=${ep.gpuMetrics.fboAllocsInEpisode}`] : []),
+    ...(ep.gpuMetrics ? [(() => {
+      const gm = ep.gpuMetrics;
+      const timerOff = gm.timerSupported === false || (gm.gpuMsP50 === null && gm.gpuMsP95 === null && gm.gpuMsMax === null);
+      const timerStr = timerOff
+        ? 'gpuMs=n/a (timer unsupported)'
+        : `gpuMs p50=${gm.gpuMsP50 ?? 'n/a'} / p95=${gm.gpuMsP95 ?? 'n/a'} / max=${gm.gpuMsMax ?? 'n/a'} ms`;
+      return `- **GPU Metrics:**${gm.source ? ` source=\`${gm.source}\`,` : ''} ${timerStr}${(gm.gpuQueueMsMax > 0 || gm.gpuInFlightMax > 0) ? `, queueMax=${gm.gpuQueueMsMax || 0} ms (${gm.gpuInFlightMax || 0}f)` : ''}, fboMax=${gm.fboPassesMax}, drawsMax=${gm.drawCallsMax}, res=${gm.renderW}x${gm.renderH}, compiles=${gm.compilesInEpisode}, fboAllocs=${gm.fboAllocsInEpisode}`;
+    })()] : []),
     `- **Slow Notes / Culprits:** ${(ep.slowNotes || []).length ? ep.slowNotes.join('; ') : 'none'}`,
   ];
 
@@ -662,7 +810,7 @@ export function buildEpisodePredicate(parsed, { alias = '', omitApp = false, for
   if (parsed.onlyGhosting) pushAll(`COALESCE(${p}ghost_max, 0) >= 0.40`);
   if (parsed.onlyAnomalies) pushAll(`(COALESCE(${p}anomaly_count, 0) > 0 OR (COALESCE(${p}blank_frames, 0) > 0 AND ${deltaBlankExpr}))`);
   if (parsed.onlyIssues) {
-    pushAll(`(${p}skips > 0 OR COALESCE(${p}pops, 0) > 0 OR COALESCE(${p}tier_changes, 0) > 0 OR ${p}fid_worst_grade IN ('soft', 'blurry') OR COALESCE(${p}ghost_max, 0) >= 0.40 OR COALESCE(${p}anomaly_count, 0) > 0 OR (COALESCE(${p}blank_frames, 0) > 0 AND ${deltaBlankExpr}))`);
+    pushAll(`(${p}skips > 0 OR COALESCE(${p}pops, 0) > 0 OR COALESCE(${p}tier_changes, 0) > 0 OR ${p}fid_worst_grade IN ('soft', 'blurry') OR COALESCE(${p}ghost_max, 0) >= 0.40 OR COALESCE(${p}anomaly_count, 0) > 0 OR (COALESCE(${p}blank_frames, 0) > 0 AND ${deltaBlankExpr}) OR ${episodeSlowOrStalledSql(alias)})`);
   }
   if (parsed.action) {
     pushAll(

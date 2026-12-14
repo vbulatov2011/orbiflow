@@ -14,6 +14,7 @@ import {
   buildReproSteps,
   buildReproUrls,
   isDeltaBlankEpisode,
+  isSlowOrStalledEpisode,
   resolveEpisodeMetricVersion,
   rowToEpisode,
 } from './stats-episodes.js';
@@ -26,7 +27,22 @@ function emptySkipBreakdown() {
     gpuBackpressure: 0,
     inputCadence: 0,
     displayExternal: 0,
+    unknown: 0,
   };
+}
+
+function finalizeSkipBreakdown(sb) {
+  const out = {
+    cpuJs: Number(sb.cpuJs) || 0,
+    shaderCompile: Number(sb.shaderCompile) || 0,
+    fboAlloc: Number(sb.fboAlloc) || 0,
+    gpuBackpressure: Number(sb.gpuBackpressure) || 0,
+    inputCadence: Number(sb.inputCadence) || 0,
+    displayExternal: Number(sb.displayExternal) || 0,
+  };
+  const unk = Number(sb.unknown) || 0;
+  if (unk > 0) out.unknown = unk;
+  return out;
 }
 
 const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk']);
@@ -69,6 +85,7 @@ function createAggSlot(base) {
     ghostedEpisodes: 0,
     severeGhostEpisodes: 0,
     anomalyEpisodes: 0,
+    slowEpisodes: 0,
     skips: 0,
     pops: 0,
     tierChanges: 0,
@@ -127,6 +144,8 @@ function accumulateSlot(slot, row, ep) {
   if ((ep.ghostMax || 0) >= 0.70) slot.severeGhostEpisodes += 1;
   const deltaBlank = isDeltaBlankEpisode(ep);
   if ((ep.anomalyCount || 0) > 0 || (deltaBlank && (ep.blankFrames || 0) > 0)) slot.anomalyEpisodes += 1;
+  const isSlow = isSlowOrStalledEpisode(ep);
+  if (isSlow) slot.slowEpisodes += 1;
   slot.skips += Number(row.skips || 0);
   slot.pops += ep.pops || 0;
   slot.tierChanges += ep.tierChanges || 0;
@@ -172,7 +191,7 @@ function accumulateSlot(slot, row, ep) {
   if (Number(row.ts) > slot.lastTs) slot.lastTs = Number(row.ts);
 
   // Pick the most representative worst episode as the sample for 1-click replay
-  const score = (Number(row.skips || 0) * 1000) + ((ep.pops || 0) * 800) + ((ep.anomalyCount || 0) * 700) + ((ep.ghostMax || 0) >= 0.70 ? 500 : 0) + ((ep.tierChanges || 0) * 200) + delay + ((ep.trace.length || row.has_trace) ? 50 : 0);
+  const score = (Number(row.skips || 0) * 1000) + ((ep.pops || 0) * 800) + ((ep.anomalyCount || 0) * 700) + ((ep.ghostMax || 0) >= 0.70 ? 500 : 0) + ((ep.tierChanges || 0) * 200) + (isSlow ? 250 : 0) + delay + ((ep.trace.length || row.has_trace) ? 50 : 0);
   if (slot.sampleEpisodeId === null || score > slot._bestScore) {
     slot._bestScore = score;
     slot.sampleEpisodeId = Number(row.id);
@@ -239,6 +258,7 @@ function finalizeSlot(slot, includeDetails = false) {
     ghostedEpisodes: slot.ghostedEpisodes,
     severeGhostEpisodes: slot.severeGhostEpisodes,
     anomalyEpisodes: slot.anomalyEpisodes,
+    slowEpisodes: slot.slowEpisodes,
     skips: slot.skips,
     pops: slot.pops,
     tierChanges: slot.tierChanges,
@@ -288,7 +308,7 @@ function finalizeSlot(slot, includeDetails = false) {
       ...base,
       topStages,
       causes: slot._causes,
-      skipBreakdown: slot._skipBreakdown,
+      skipBreakdown: finalizeSkipBreakdown(slot._skipBreakdown),
       gpuMsP95: slot.gpuMsP95Max,
       gpuMsMax: slot.gpuMsMax,
       gpuQueueMsMax: slot.gpuQueueMsMax,
@@ -329,6 +349,7 @@ function sortGroupsDesc(a, b) {
     b.severeGhostEpisodes - a.severeGhostEpisodes ||
     b.tierChanges - a.tierChanges ||
     b.maxGhostScore - a.maxGhostScore ||
+    b.slowEpisodes - a.slowEpisodes ||
     b.maxDelayMs - a.maxDelayMs ||
     b.episodes - a.episodes ||
     b.lastTs - a.lastTs
@@ -477,6 +498,7 @@ export function buildSummary({
   let ghostedEpisodes = 0;
   let severeGhostEpisodes = 0;
   let anomalyEpisodes = 0;
+  let slowEpisodes = 0;
   let directAnomalyEpisodes = 0;
   let ambiguousBlankAnomalyEpisodes = 0;
   let totalSkips = 0;
@@ -539,6 +561,7 @@ export function buildSummary({
     const bfVal = ep.blankFrames || 0;
     const acVal = ep.anomalyCount || 0;
     if (acVal > 0 || (deltaBlank && bfVal > 0)) anomalyEpisodes += 1;
+    if (isSlowOrStalledEpisode(ep)) slowEpisodes += 1;
     if (acVal > 0) directAnomalyEpisodes += 1;
     if (acVal === 0 && bfVal > 0 && !deltaBlank) ambiguousBlankAnomalyEpisodes += 1;
     totalSkips += ep.skips;
@@ -844,6 +867,7 @@ export function buildSummary({
       ghostedEpisodes: 0,
       severeGhostEpisodes: 0,
       anomalyEpisodes: 0,
+      slowEpisodes: 0,
       skips: 0,
       pops: 0,
       tierChanges: 0,
@@ -951,7 +975,7 @@ export function buildSummary({
       gpuMsP95Max: bg.gpuMsP95Max,
       fboPassesMax: bg.fboPassesMax,
       activeDevices: bg.devices.size,
-      skipBreakdown: bg.skipBreakdown,
+      skipBreakdown: finalizeSkipBreakdown(bg.skipBreakdown),
       firstTs: bg.firstTs,
       lastTs: bg.lastTs,
     }))
@@ -986,6 +1010,8 @@ export function buildSummary({
     metricVersions[k] = metricVersionMap.get(k);
   }
 
+  const finalSkipBreakdown = finalizeSkipBreakdown(skipBreakdown);
+
   return {
     window,
     windowStartTs,
@@ -1005,6 +1031,7 @@ export function buildSummary({
       ghostedEpisodes,
       severeGhostEpisodes,
       anomalyEpisodes,
+      slowEpisodes,
       directAnomalyEpisodes,
       ambiguousBlankAnomalyEpisodes,
       totalSkips,
@@ -1026,7 +1053,7 @@ export function buildSummary({
       worstPpt,
       worstCenterBlurRatio,
       anomalyKinds,
-      skipBreakdown,
+      skipBreakdown: finalSkipBreakdown,
       totalFrames,
       skipRatePer1kFrames: totalFrames > 0 ? round2((totalSkips * 1000) / totalFrames) : 0,
       popRatePer1kFrames: totalFrames > 0 ? round2((totalPops * 1000) / totalFrames) : 0,
@@ -1039,7 +1066,7 @@ export function buildSummary({
       activeDevices: activeDeviceSet.size,
       activeSessions: activeSessionSet.size,
     },
-    skipBreakdown,
+    skipBreakdown: finalSkipBreakdown,
     gpuHotspots,
     byBuildId,
     availableBuilds,
@@ -1198,8 +1225,11 @@ export function episodesToCsv(episodes) {
 
 export function buildExportMarkdown(summary, episodes, filters = {}) {
   const k = summary.kpis;
+  const briefTitle = filters.app === 'orbiflow'
+    ? '# Orbiflow Telemetry Perf Brief'
+    : '# Fenchel–Nielsen Telemetry Perf Brief';
   const lines = [
-    '# Fenchel–Nielsen Telemetry Perf Brief',
+    briefTitle,
     '',
     `- **Window:** \`${summary.window}\`${filters.device ? `, device=\`${filters.device}\`` : ''}${filters.host && filters.host !== 'all' ? `, host=\`${filters.host}\`` : ''}`,
     `- **Operations:** ${k.totalEpisodes} total (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth)`,
@@ -1335,7 +1365,22 @@ function formatAgentEpisode(ep, baseUrl) {
       shownLatencyMs: ep.shownLatencyMs,
       maxShownLateMs: ep.maxShownLateMs,
       maxDelayMs: ep.maxDelayMs,
+      ...(ep.fpsMotion !== undefined ? { fpsMotion: ep.fpsMotion } : {}),
+      ...('min1sFps' in ep ? { min1sFps: ep.min1sFps } : {}),
+      ...(ep.lostPictures !== undefined ? { lostPictures: ep.lostPictures } : {}),
+      ...(ep.skipRuns !== undefined ? { skipRuns: ep.skipRuns } : {}),
+      ...(ep.verySlowFrames !== undefined ? { verySlowFrames: ep.verySlowFrames } : {}),
+      ...(ep.stallCount !== undefined ? { stallCount: ep.stallCount } : {}),
+      ...(ep.maxStallMs !== undefined ? { maxStallMs: ep.maxStallMs } : {}),
+      ...(ep.onsetSkips !== undefined ? { onsetSkips: ep.onsetSkips } : {}),
+      ...(ep.onsetWorstMs !== undefined ? { onsetWorstMs: ep.onsetWorstMs } : {}),
+      ...(ep.webkitBegunLate !== undefined ? { webkitBegunLate: ep.webkitBegunLate } : {}),
+      ...(ep.longTasks !== undefined ? { longTasks: ep.longTasks } : {}),
+      ...(ep.maxLongTaskMs !== undefined ? { maxLongTaskMs: ep.maxLongTaskMs } : {}),
+      ...('inputToHandoffMs' in ep ? { inputToHandoffMs: ep.inputToHandoffMs } : {}),
+      ...('inputToShownMs' in ep ? { inputToShownMs: ep.inputToShownMs } : {}),
     },
+    ...(ep.stood ? { stood: ep.stood } : {}),
     primaryAction: ep.primaryAction,
     actions: ep.actions || [],
     causes: ep.causes || {},
@@ -1379,6 +1424,7 @@ export function buildAgentReport({
   worstGhostEpisodes = [],
   recentAnomalyEpisodes = [],
   recentIssueEpisodes = [],
+  recentSlowEpisodes = [],
   swipesReport = null,
   swipeCorpus = null,
   filters = {},
@@ -1389,15 +1435,21 @@ export function buildAgentReport({
 }) {
   const cleanBase = String(baseUrl || 'https://fn-telemetry.mathornament.workers.dev').replace(/\/+$/, '');
   const k = summary.kpis || {};
+  const isComboIssue = (c) =>
+    c.skips > 0 || c.pops > 0 || c.tierChanges > 0 || c.totalAnomalies > 0 || c.severeGhostEpisodes > 0
+    || (c.slowEpisodes || 0) > 0
+    || (c.maxIntervalMs || 0) >= 45
+    || (c.maxWorkMs || 0) >= 40
+    || (c.gpuQueueMsMax || 0) >= 30;
   const hotspotsSorted = [...(summary.byCombo || [])].sort(
     (a, b) =>
-      ((b.skips > 0 || b.pops > 0 || b.tierChanges > 0 || b.totalAnomalies > 0 || b.severeGhostEpisodes > 0) ? 1 : 0) -
-      ((a.skips > 0 || a.pops > 0 || a.tierChanges > 0 || a.totalAnomalies > 0 || a.severeGhostEpisodes > 0) ? 1 : 0) ||
+      (isComboIssue(b) ? 1 : 0) - (isComboIssue(a) ? 1 : 0) ||
       b.skips - a.skips ||
       b.pops - a.pops ||
       b.totalAnomalies - a.totalAnomalies ||
       b.severeGhostEpisodes - a.severeGhostEpisodes ||
       b.tierChanges - a.tierChanges ||
+      (b.slowEpisodes || 0) - (a.slowEpisodes || 0) ||
       b.maxDelayMs - a.maxDelayMs ||
       b.lastTs - a.lastTs
   );
@@ -1416,7 +1468,9 @@ export function buildAgentReport({
     generatedAt: new Date(now).toISOString(),
     generatedAtMs: now,
     service: {
-      name: 'Fenchel-Nielsen Operations & Skip Telemetry',
+      name: filters.app === 'orbiflow'
+        ? 'Orbiflow Operations & Skip Telemetry'
+        : 'Fenchel-Nielsen Operations & Skip Telemetry',
       description: 'Live frame-skip, rendering delay, perf-stage culprit, and gesture-trace telemetry from real user devices for automated performance optimization.',
       dashboardUrl: `${cleanBase}/`,
       targetUrls: {
@@ -1473,6 +1527,11 @@ export function buildAgentReport({
         ghostStepPx: 'Worst CSS-pixel displacement per frame step during scroll.',
         ghostCopies: 'Estimated visible stroboscopic ghost copies across ~55ms persistence window.',
         mprtBlurPx: 'Sample-and-hold MPRT blur width in CSS pixels.',
+        min1sFps: 'Minimum 1-second frame rate observed during active motion.',
+        maxStallMs: 'Longest single frame or interaction stall duration in milliseconds.',
+        onsetSkips: 'Skips occurring during gesture/motion onset.',
+        webkitBegunLate: 'Count of WebKit frames that began late relative to the display cadence.',
+        gpuMetricsTimerSupported: 'Boolean indicating whether GPU disjoint timer queries are supported; gpuMsP50/P95/Max are null when unsupported.',
         shutterCoveredPct: 'Percentage of fast scrolling frames (>=3 px/step) covered by directional motion blur shutter.',
         imgSharpness: 'Empirical fine-gradient to macro-edge sharpness ratio measured from rendered pixels.',
         centerBlurRatio: 'Center-to-outer fine-sharpness ratio (<0.52 indicates pixelated center relative to corners).',
@@ -1530,6 +1589,7 @@ export function buildAgentReport({
       ghostedEpisodes: k.ghostedEpisodes || 0,
       severeGhostEpisodes: k.severeGhostEpisodes || 0,
       anomalyEpisodes: k.anomalyEpisodes || 0,
+      slowEpisodes: k.slowEpisodes || 0,
       directAnomalyEpisodes: k.directAnomalyEpisodes || 0,
       ambiguousBlankAnomalyEpisodes: k.ambiguousBlankAnomalyEpisodes || 0,
       skippedPct: k.skippedPct || 0,
@@ -1549,7 +1609,7 @@ export function buildAgentReport({
       worstPpt: k.worstPpt ?? null,
       worstCenterBlurRatio: k.worstCenterBlurRatio ?? null,
       anomalyKinds: k.anomalyKinds || {},
-      skipBreakdown: k.skipBreakdown || summary.skipBreakdown || emptySkipBreakdown(),
+      skipBreakdown: k.skipBreakdown || summary.skipBreakdown || finalizeSkipBreakdown(emptySkipBreakdown()),
       totalFrames: k.totalFrames || 0,
       skipRatePer1kFrames: k.skipRatePer1kFrames || 0,
       popRatePer1kFrames: k.popRatePer1kFrames || 0,
@@ -1646,6 +1706,7 @@ export function buildAgentReport({
         skips: c.skips,
         episodes: c.episodes,
         skippedEpisodes: c.skippedEpisodes,
+        slowEpisodes: c.slowEpisodes || 0,
         frames: c.frames,
         skipRatePer1kFrames: c.skipRatePer1kFrames,
         avgFps: c.avgFps,
@@ -1659,7 +1720,7 @@ export function buildAgentReport({
           shownLateMax: c.maxShownLateMs,
         },
         causes: c.causes || {},
-        skipBreakdown: c.skipBreakdown || emptySkipBreakdown(),
+        skipBreakdown: c.skipBreakdown || finalizeSkipBreakdown(emptySkipBreakdown()),
         gpuMetrics: {
           gpuMsP95: c.gpuMsP95 || 0,
           gpuMsMax: c.gpuMsMax || 0,
@@ -1681,7 +1742,7 @@ export function buildAgentReport({
         } : null,
       };
     }),
-    skipBreakdown: summary.skipBreakdown || k.skipBreakdown || emptySkipBreakdown(),
+    skipBreakdown: summary.skipBreakdown || k.skipBreakdown || finalizeSkipBreakdown(emptySkipBreakdown()),
     gpuHotspots: (summary.gpuHotspots || []).slice(0, topN),
     byBuildId: summary.byBuildId || [],
     worstEpisodes: worstEpisodes.slice(0, topN).map(fmtEp),
@@ -1690,6 +1751,7 @@ export function buildAgentReport({
     worstGhostEpisodes: worstGhostEpisodes.slice(0, topN).map(fmtEp),
     recentAnomalyEpisodes: recentAnomalyEpisodes.slice(0, recentN).map(fmtEp),
     recentIssueEpisodes: recentIssueEpisodes.slice(0, recentN).map(fmtEp),
+    recentSlowEpisodes: recentSlowEpisodes.slice(0, recentN).map(fmtEp),
     ...(swipesReport ? { swipesSummary: swipesReport } : {}),
     ...(swipeCorpus ? { swipeCorpus } : {}),
   };
@@ -1701,14 +1763,17 @@ export function buildAgentMarkdown(report) {
   const f = report.filters || {};
   const near = k.interaction;
   const anomKindStr = Object.entries(k.anomalyKinds || {}).map(([ak, av]) => `${ak}:${av}`).join(', ');
+  const reportTitle = f.app === 'orbiflow'
+    ? '# Orbiflow Agent Performance Report'
+    : '# Fenchel–Nielsen Agent Performance Report';
   const lines = [
-    '# Fenchel–Nielsen Agent Performance Report',
+    reportTitle,
     '',
     `- **Machine JSON:** ${report.service.endpoints.agentJson}`,
     `- **Dashboard:** ${report.service.dashboardUrl}`,
     `- **Generated:** \`${report.generatedAt}\` | **Window:** \`${f.window || '7d'}\`${f.app && f.app !== 'all' ? ` | **app:** \`${f.app}\`` : ''}${f.host && f.host !== 'all' ? ` | **host:** \`${f.host}\`` : ''}${f.buildId ? ` | **buildId:** \`${f.buildId}\`` : ''}${f.metricVersion ? ` | **metricVersion:** \`${f.metricVersion}\`` : ''}${f.hz ? ` | **hz:** \`${f.hz}\`` : ''}${f.deviceMatch ? ` | **deviceMatch:** \`${f.deviceMatch}\`` : ''}${f.device ? ` | **device:** \`${f.device}\`` : ''}${f.sig ? ` | **sig:** \`${f.sig}\`` : ''}${f.print ? ` | **print:** \`${f.print}\`` : ''}`,
     ...(near ? [`- **During use** (input in this selection or under ${near.windowMs / 1000} s after it in the same session) · ${near.skips} skips / ${near.frames} frames (${near.skipRatePer1kFrames ?? '—'} skips/1k) · ${near.blurryEpisodes} blurry and ${near.softEpisodes} soft out of ${near.gradedEpisodes} graded episodes`] : []),
-    `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth; ${k.hz60Episodes || 0}@60Hz / ${k.hz120Episodes || 0}@120Hz${k.hzOtherEpisodes ? ` / ${k.hzOtherEpisodes}@other` : ''}), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
+    `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth${k.slowEpisodes > 0 ? `, ${k.slowEpisodes} slow/stalled` : ''}; ${k.hz60Episodes || 0}@60Hz / ${k.hz120Episodes || 0}@120Hz${k.hzOtherEpisodes ? ` / ${k.hzOtherEpisodes}@other` : ''}), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
     ...(report.skipBreakdown ? [`- **Skip Breakdown:** ${Object.entries(report.skipBreakdown).filter(([, v]) => v > 0).map(([bk, bv]) => `${bk}=${bv}`).join(', ') || 'none'}`] : []),
     `- **Pops & Quality:** **${k.totalPops || 0} pops** (${k.poppedEpisodes || 0} ops, maxScore=${k.maxPopScore || 0}), ${k.totalTierChanges || 0} tier shifts (${k.tierChangedEpisodes || 0} ops), ${k.softEpisodes || 0} soft / ${k.blurryEpisodes || 0} blurry ops`,
     `- **Ghosting & Anomalies:** maxGhost=${k.maxGhostScore || 0} (step=${k.maxGhostStepPx || 0}px, ${k.ghostedEpisodes || 0} ghosted / ${k.severeGhostEpisodes || 0} severe ops), **${k.totalAnomalies || 0} anomalies** (${k.anomalyEpisodes || 0} confirmed ops, ${k.totalBlankFrames || 0} delta blank probes${anomKindStr ? `: ${anomKindStr}` : ''})${(k.legacyBlankFrameRows > 0 || k.ambiguousBlankAnomalyEpisodes > 0) ? ` · _legacy v1 blank_frames: ${k.legacyBlankFrameRows || 0} ops (raw sum ${k.legacyBlankFramesRawSum || 0}, ${k.ambiguousBlankAnomalyEpisodes || 0} blank-only ambiguous; excluded from delta totals)_` : ''}`,
@@ -1760,6 +1825,25 @@ export function buildAgentMarkdown(report) {
       ].filter(Boolean);
       const qMs = Number(ep.gpuMetrics?.gpuQueueMsMax || 0);
       lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — **${m.skips} skips**/${m.frames}f, fps=${m.fps}/${m.drawHz ?? 60}@${m.hz}Hz (d${m.pacerDiv ?? 1}), maxDelay=${m.maxDelayMs}ms${qMs > 0 ? `, q=${qMs}ms` : ''}${uiFlags.length ? ` [${uiFlags.join(',')}]` : ''}${stages ? ` [${stages}]` : ''} → \`${ep.repro.cli}\``);
+    }
+  }
+
+  if (report.recentSlowEpisodes?.length) {
+    lines.push('', '## Recent Slow / Stalled Episodes (0 skips)', '');
+    for (const ep of report.recentSlowEpisodes.slice(0, 10)) {
+      const m = ep.metrics;
+      const qMs = Number(ep.gpuMetrics?.gpuQueueMsMax || 0);
+      const flags = [
+        m.min1sFps !== undefined && m.min1sFps !== null && m.min1sFps < 45 ? `min1s=${m.min1sFps}fps` : '',
+        m.intervalWorstMs >= 45 ? `iWorst=${m.intervalWorstMs}ms` : '',
+        m.frameWorkMaxMs >= 40 ? `workMax=${m.frameWorkMaxMs}ms` : '',
+        m.maxStallMs >= 250 ? `maxStall=${m.maxStallMs}ms` : '',
+        m.onsetSkips > 0 ? `onsetSkips=${m.onsetSkips}` : '',
+        m.webkitBegunLate > 0 ? `webkitLate=${m.webkitBegunLate}` : '',
+        qMs >= 30 ? `q=${qMs}ms` : '',
+        m.slowFrames >= 15 ? `slowFrames=${m.slowFrames}` : '',
+      ].filter(Boolean);
+      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — 0 skips/${m.frames}f, fps=${m.fps}/${m.drawHz ?? 60}@${m.hz}Hz (d${m.pacerDiv ?? 1})${flags.length ? `, ${flags.join(', ')}` : ''} → \`${ep.repro.cli}\``);
     }
   }
 

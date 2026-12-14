@@ -5,8 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  clusters, devicesNamed, fold, forAnotherProject, formatNote, isForPage, mentionsPage, openingCue, parseNotes, queryUrl, readings, summarize, toRead,
-  windowOf, zonedParts, zonedToUtcMs,
+  clusters, devicesNamed, effectiveStartOf, fold, forAnotherProject, formatNote, hasBackRefCue, isForPage, isSleepSpanning,
+  mentionsPage, openingCue, parseNotes, queryUrl, readings, summarize, toRead, windowOf, zonedParts, zonedToUtcMs,
 } from '../tools/lib/notes-telemetry.mjs';
 
 test('a clip is read every way its recognisers heard it', () => {
@@ -133,7 +133,11 @@ test('a note asks for four minutes each side, and notes close together ask once'
   assert.deepEqual(cs.map((c) => c.items), [[0, 1, 2], [3]]);
   assert.equal(cs[0].from, ws[0].from);
   assert.equal(cs[0].to, ws[2].to);
-  assert.match(queryUrl(cs[1]), /^https:\/\/fn-telemetry\.[a-z.]+\/api\/episodes\?bucketFrom=\d+&bucketTo=\d+&compact=1&limit=200$/);
+  assert.match(queryUrl(cs[1], { now: cs[1].to + 3600_000 }), /^https:\/\/fn-telemetry\.[a-z.]+\/api\/episodes\?around=\d+&padSec=\d+&compact=1&limit=200$/);
+  // recent windows (within 15 min) bypass edge cache with &_fresh=1; clusters wider than 2h use window=all + padded bucketTo
+  assert.match(queryUrl(cs[1], { now: cs[1].to + 5 * 60_000 }), /&_fresh=1$/);
+  const wide = { from: ws[0].from, to: ws[0].from + 3 * 3600_000 };
+  assert.match(queryUrl(wide, { now: wide.to + 3600_000 }), /^https:\/\/fn-telemetry\.[a-z.]+\/api\/episodes\?window=all&bucketFrom=\d+&bucketTo=\d+&compact=1&limit=200$/);
 });
 
 const at = zonedToUtcMs(2026, 12, 11, 15, 36);
@@ -236,4 +240,169 @@ test('a line is folded at spaces, and a word too long for a line is left whole',
   assert.equal(fold('aaa bbb ccc ddd eee', 8, '  '), 'aaa bbb\n  ccc\n  ddd\n  eee');
   assert.equal(fold('x https://example.org/a-very-long-address y', 10, '  '), 'x\n  https://example.org/a-very-long-address\n  y');
   assert.equal(fold('aaa bbb', 0), 'aaa bbb');
+});
+
+test('chart/print words and backward correction cues catch missed complaints like Dec 14 08:03:12', () => {
+  for (const t of [
+    'The Riemann sphere visualization is quite slow on the column',
+    'On the projective disk it stutters when dragging',
+    'Peirce quincuncial and Klein disc both hitch',
+    'The conformal ring and Lambert globe feel choppy',
+    'The hyperbolic weave and commas look sluggish',
+  ]) assert.ok(mentionsPage(t), t);
+
+  assert.ok(hasBackRefCue('Oh, scratch that. That was projective disk. This is feedback for Orbi Flow.'));
+  assert.ok(hasBackRefCue('Correction: actually I meant the chain view.'));
+  assert.ok(!hasBackRefCue('Feedback for Orbiflow: the jets are smooth.'));
+
+  // Even if ASR garbles "Riemann sphere" completely, backward-window linking before a correction cue catches it
+  const clips = parseNotes([
+    JSON.stringify({ ts: '2026-12-14T08:03:12', text: 'The roman fear visualization is quite slow on the column' }),
+    JSON.stringify({ ts: '2026-12-14T08:03:28', text: 'Oh, scratch that. That was projective disk. this is feedback for Orbi Flow.' }),
+    JSON.stringify({ ts: '2026-12-14T08:15:00', text: 'I should call the dentist tomorrow.' }),
+    JSON.stringify({ ts: '2026-12-14T08:15:10', text: 'Feedback for gyroscope: never mind, actually remind me later.' }),
+  ].join('\n'));
+  assert.ok(!mentionsPage(clips[0].text));
+  assert.deepEqual(toRead(clips), [0]);
+
+  // A preceding clip > 3 min earlier or addressed to another project is not backward-linked
+  const far = parseNotes([
+    JSON.stringify({ ts: '2026-12-14T07:55:00', text: 'Something unrelated eight minutes before' }),
+    JSON.stringify({ ts: '2026-12-14T08:02:50', text: 'Request for gyroscope: check my calendar' }),
+    JSON.stringify({ ts: '2026-12-14T08:03:28', text: 'Oh, scratch that. Feedback for Orbi Flow.' }),
+  ].join('\n'));
+  assert.deepEqual(toRead(far), []);
+});
+
+test('sleep-spanning episodes clamp their active window and do not hijack nearest from active devices', () => {
+  const win = windowOf({ y: 2026, mo: 12, d: 14, h: 9, mi: 13, s: 12 });
+  const endAt = win.at;
+  // Mirrors Pixel 10 #15278 (47 min sleep span, 349 frames, ending 7s before note)
+  const sleepingP10 = ep(15278, 0, {
+    ts: endAt - 7_000,
+    episodeStartTs: endAt - 7_000 - 2_835_000,
+    durationMs: 2_835_000,
+    frames: 349,
+    fps: 60,
+    drawHz: 60,
+    skips: 7,
+    deviceLabel: 'Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series',
+    sig: 'o', print: 'clocks', chart: 'riemann', primaryAction: 'drag',
+  });
+  // Mirrors Pixel 9 #15465 (53 min sleep span ending 38 min AFTER the note)
+  const laterSleepP9 = ep(15465, 0, {
+    ts: endAt + 38 * 60_000,
+    episodeStartTs: endAt - 15 * 60_000,
+    durationMs: 53 * 60_000,
+    frames: 123,
+    fps: 60,
+    drawHz: 60,
+    deviceLabel: 'Pixel 9 Pro XL · Chrome 158 · Mali-G715',
+    primaryAction: 'drag',
+  });
+  // Active iPad episode right before the note
+  const activeIpad = ep(15276, 0, {
+    ts: endAt - 21_000,
+    episodeStartTs: endAt - 32_000,
+    durationMs: 11_000,
+    frames: 186,
+    fps: 60,
+    drawHz: 60,
+    skips: 0,
+    deviceLabel: 'iPad · Chrome 159 · GPU',
+    vp: '1376x894',
+    sig: '2*2', print: 'pebbles', chart: 'globe', primaryAction: 'turn',
+  });
+  // Continuous 10-minute Play episode (36,000 frames @ 60fps) is NOT sleep-spanning
+  const realLongPlay = ep(15999, 0, {
+    ts: endAt - 5_000,
+    episodeStartTs: endAt - 605_000,
+    durationMs: 600_000,
+    frames: 36_000,
+    fps: 60,
+    drawHz: 60,
+    primaryAction: 'play',
+  });
+
+  assert.equal(isSleepSpanning(sleepingP10), true);
+  assert.equal(isSleepSpanning(laterSleepP9), true);
+  assert.equal(isSleepSpanning(activeIpad), false);
+  assert.equal(isSleepSpanning(realLongPlay), false);
+  assert.ok(effectiveStartOf(laterSleepP9) > win.to, 'sleeping episode ending 38m later must not overlap current window');
+
+  const s = summarize([sleepingP10, laterSleepP9, activeIpad], win);
+  assert.equal(s.count, 2, 'later sleeping episode excluded; only active iPad and just-ended P10 remain');
+  assert.equal(s.groups[0].device, 'iPad · Chrome 159 · GPU', 'active non-sleep-spanning iPad leads over sleeping Pixel 10');
+  assert.equal(s.nearest.id, 15276, 'sleeping Pixel 10 #15278 must not hijack nearest away from active iPad');
+
+  // Earlier note (09:04) is completely untouched by #15278
+  const earlierWin = windowOf({ y: 2026, mo: 12, d: 14, h: 9, mi: 4, s: 16 });
+  assert.equal(summarize([sleepingP10], earlierWin).count, 0);
+});
+
+test('devicesNamed distinguishes M4 vs M1 iPad and falls back to GPU for Pixel 9/10 in Spacesheep iframes', () => {
+  const m4 = devicesNamed('Feedback for Orbiflow on the M4 iPad');
+  const m1 = devicesNamed('Feedback for Orbiflow on iPad M1');
+  const anyIpad = devicesNamed('Feedback on my iPad');
+  assert.deepEqual(m4.map((d) => d.kind), ['ipad-m4']);
+  assert.deepEqual(m1.map((d) => d.kind), ['ipad-m1']);
+  assert.deepEqual(anyIpad.map((d) => d.kind), ['ipad']);
+
+  const epM4 = { deviceLabel: 'iPad · Chrome 159 · GPU', vp: '1376x894', gpu: 'Apple GPU' };
+  const epM1 = { deviceLabel: 'iPad · Chrome 159 · GPU', vp: '1366x884', gpu: 'Apple GPU' };
+  const epM1Portrait = { deviceLabel: 'iPad · Chrome 159 · GPU', vp: '1024x1216', gpu: 'Apple GPU' };
+  const epM4With1024Canvas = { deviceLabel: 'iPad · Chrome 159 · GPU', vp: '1376x894', canvasPx: '1024x1024', gpu: 'Apple GPU' };
+  assert.equal(m4[0].is(epM4.deviceLabel, epM4), true);
+  assert.equal(m4[0].is(epM1.deviceLabel, epM1), false);
+  assert.equal(m1[0].is(epM1.deviceLabel, epM1), true);
+  assert.equal(m1[0].is(epM1Portrait.deviceLabel, epM1Portrait), true);
+  assert.equal(m1[0].is(epM4.deviceLabel, epM4), false);
+  assert.equal(m1[0].is(epM4With1024Canvas.deviceLabel, epM4With1024Canvas), false, 'DPR-scaled canvasPx must not trigger M1 viewport match');
+  assert.equal(anyIpad[0].is(epM4.deviceLabel, epM4), true);
+  assert.equal(anyIpad[0].is(epM1.deviceLabel, epM1), true);
+
+  // Spacesheep iframe strips ch-ua-model so label only says Android/Chrome, but GPU identifies Pixel 9 vs 10
+  const p9 = devicesNamed('on Pixel 9 it stalls')[0];
+  const p10 = devicesNamed('on the Pixel 10 it is slow')[0];
+  const epP9Ss = { deviceLabel: 'Android 17 · Chrome 158', gpu: 'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)' };
+  const epP10Ss = { deviceLabel: 'Android 17 · Chrome 158', gpu: 'ANGLE (Imagination Technologies, PowerVR D-Series DXT-48-1536, OpenGL ES 3.2)' };
+  assert.equal(p9.is(epP9Ss.deviceLabel, epP9Ss), true);
+  assert.equal(p9.is(epP10Ss.deviceLabel, epP10Ss), false);
+  assert.equal(p10.is(epP10Ss.deviceLabel, epP10Ss), true);
+  assert.equal(p10.is(epP9Ss.deviceLabel, epP9Ss), false);
+
+  // summarize keeps M4 and M1 iPads AND Spacesheep-stripped Pixel 9 vs Pixel 10 in separate groups
+  const win = windowOf({ y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: null });
+  const sumM1 = summarize([
+    ep(1, 5, { ...epM4, sig: '3333' }),
+    ep(2, -40, { ...epM1, sig: '*432' }),
+  ], win, { named: m1 });
+  assert.equal(sumM1.groups.length, 2);
+  assert.equal(sumM1.groups[0].sig, '*432');
+  assert.equal(sumM1.nearest.id, 2);
+
+  // Both phones on the SAME view with stripped ch-ua-model must NOT collide into one group
+  const sumP10 = summarize([
+    ep(10, 5, { ...epP9Ss, sig: 'o', print: 'clocks', chart: 'proj' }),
+    ep(11, -30, { ...epP10Ss, sig: 'o', print: 'clocks', chart: 'proj' }),
+  ], win, { named: [p10] });
+  assert.equal(sumP10.groups.length, 2, 'Pixel 9 (Mali-G715) and Pixel 10 (PowerVR) must stay in separate groups');
+  assert.equal(sumP10.groups[0].gpu, epP10Ss.gpu);
+  assert.equal(sumP10.nearest.id, 11);
+  assert.deepEqual(sumP10.said, [{ name: 'the Pixel 10', reported: true }]);
+});
+
+test('formatNote surfaces zero-skip slowness and stall telemetry beside skips/pops/ghost/grade', () => {
+  const note = { y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: null, text: 'Feedback for Orbiflow. Feels sluggish.', clipped: false };
+  const win = windowOf(note);
+  const slowEp = ep(42, 10, {
+    skips: 0, pops: 0, frames: 240, fps: 41.2, min1sFps: 31.5, hz: 120, pacerDiv: 2,
+    intervalP95Ms: 28.4, intervalWorstMs: 64.5, frameWorkMaxMs: 52.1, handoverMaxMs: 18.7,
+    gpuMetrics: { timerSupported: false, gpuMsP50: null, gpuMsP95: null, gpuMsMax: null, gpuQueueMsMax: 34.2 },
+    slowFrames: 24, onsetSkips: 3, webkitBegunLate: 2, maxStallMs: 310,
+    anomalyCount: 2, anomalies: [{ kind: 'cold-start-hitch' }, { kind: 'drag-cadence-jerk' }],
+  });
+  const md = formatNote(note, summarize([slowEp], win), { win, width: 0, now: win.to + 3600_000 });
+  assert.match(md, /0 skips, 0 pops, 41\.2 fps \(min1s 31\.5\)@120Hz\(d2\), i95=28\.4\/iWorst=64\.5ms, workMax=52\.1ms, hoMax=18\.7ms, gpuQ=34\.2ms, slowFrames=24, onsetSkips=3, webkitLate=2, maxStall=310ms, anomalies=2\(cold-start-hitch,drag-cadence-jerk\)/);
+  assert.match(md, /nearest to the note: episode 42 .*41\.2 fps \(min1s 31\.5\)@120Hz\(d2\).*maxStall=310ms/);
 });

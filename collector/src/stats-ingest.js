@@ -411,16 +411,30 @@ function sanitizeSkipEvents(raw) {
  * picture's time of lost refreshes, where an episode without it counted runs of late frames; `skipRuns` goes on with
  * that older count, so the two can be set side by side. `stood` is how long each picture stood on the screen.
  */
-function sanitizeSkipAccount(raw) {
-  const out = {}, st = isPlainObject(raw.stood) && Array.isArray(raw.stood.by) ? raw.stood : null;
-  if (st) {
-    out.skipRule = clampInt(raw.skipRule, 1, 99, 2);
-    out.skipRuns = clampInt(raw.skipRuns, 0, 1000000, 0);
-    out.lostPictures = round2(clampNum(raw.lostPictures, 0, 1000000, 0));
-    out.fpsMotion = round1(clampNum(raw.fpsMotion, 0, 1000, 0));
-    out.stood = { hz: clampInt(st.hz, 0, 1000, 0), by: Array.from({ length: 5 }, (_, i) => clampInt(st.by[i], 0, 100000000, 0)), ms: clampInt(st.ms, 0, 86400000, 0) };
+function sanitizeSkipAccount(raw, diagRaw = {}) {
+  const out = {};
+  const rawStood = isPlainObject(raw.stood) && Array.isArray(raw.stood.by)
+    ? raw.stood
+    : (isPlainObject(diagRaw.stood) && Array.isArray(diagRaw.stood.by) ? diagRaw.stood : null);
+  const srcVal = (k) => (raw[k] !== undefined ? raw[k] : diagRaw[k]);
+  const isFinNum = (v) => v !== undefined && v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
+  if (rawStood) {
+    out.skipRule = clampInt(srcVal('skipRule'), 1, 99, 2);
+    out.skipRuns = clampInt(srcVal('skipRuns'), 0, 1000000, 0);
+    out.lostPictures = round2(clampNum(srcVal('lostPictures'), 0, 1000000, 0));
+    out.fpsMotion = round1(clampNum(srcVal('fpsMotion'), 0, 1000, 0));
+    out.stood = {
+      hz: clampInt(rawStood.hz, 0, 1000, 0),
+      by: Array.from({ length: 5 }, (_, i) => clampInt(rawStood.by[i], 0, 100000000, 0)),
+      ms: clampInt(rawStood.ms, 0, 86400000, 0),
+    };
+  } else {
+    if (isFinNum(srcVal('skipRuns'))) out.skipRuns = clampInt(srcVal('skipRuns'), 0, 1000000, 0);
+    if (isFinNum(srcVal('lostPictures'))) out.lostPictures = round2(clampNum(srcVal('lostPictures'), 0, 1000000, 0));
+    if (isFinNum(srcVal('fpsMotion'))) out.fpsMotion = round1(clampNum(srcVal('fpsMotion'), 0, 1000, 0));
   }
-  const buildTs = sanitizeStr(raw.buildTs || '', 40), buildMark = sanitizeStr(raw.buildMark || '', 48);
+  const buildTs = sanitizeStr(raw.buildTs || diagRaw.buildTs || '', 40);
+  const buildMark = sanitizeStr(raw.buildMark || diagRaw.buildMark || '', 48);
   if (buildTs) out.buildTs = buildTs;
   if (buildMark) out.buildMark = buildMark;
   return out;
@@ -995,16 +1009,30 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     gpuBackpressure: clampInt(sbRaw.gpuBackpressure ?? 0, 0, 1000000, 0),
     inputCadence: clampInt(sbRaw.inputCadence ?? 0, 0, 1000000, 0),
     displayExternal: clampInt(sbRaw.displayExternal ?? 0, 0, 1000000, 0),
+    ...(sbRaw.unknown !== undefined && sbRaw.unknown !== null ? { unknown: clampInt(sbRaw.unknown, 0, 1000000, 0) } : {}),
   } : null;
   const gmRaw = isPlainObject(raw.gpuMetrics)
     ? raw.gpuMetrics
     : (isPlainObject(diagRaw.gpuMetrics) ? diagRaw.gpuMetrics : null);
   const gmSource = gmRaw && gmRaw.source ? sanitizeStr(gmRaw.source, 24) : '';
+  const parseNullableGpuMs = (val) => {
+    if (val === null || val === undefined || typeof val === 'boolean' || typeof val === 'object') return null;
+    if (typeof val === 'string' && val.trim() === '') return null;
+    const n = Number(val);
+    if (!Number.isFinite(n) || n < 0) return null;
+    return round2(clampNum(n, 0, 60000, 0));
+  };
+  const hasTimerSupported = !!(gmRaw && gmRaw.timerSupported !== undefined && gmRaw.timerSupported !== null);
+  const gmTimerOff = hasTimerSupported && !gmRaw.timerSupported;
   const cleanGpuMetrics = gmRaw ? {
     ...(gmSource ? { source: gmSource } : {}),
-    gpuMsP50: round2(clampNum(gmRaw.gpuMsP50 ?? gmRaw.gpuMs ?? 0, 0, 60000, 0)),
-    gpuMsP95: round2(clampNum(gmRaw.gpuMsP95 ?? gmRaw.gpuMs ?? 0, 0, 60000, 0)),
-    gpuMsMax: round2(clampNum(gmRaw.gpuMsMax ?? gmRaw.gpuMs ?? 0, 0, 60000, 0)),
+    ...(hasTimerSupported ? { timerSupported: !!gmRaw.timerSupported } : {}),
+    ...(gmRaw.gpuTimerSamples !== undefined && gmRaw.gpuTimerSamples !== null && typeof gmRaw.gpuTimerSamples !== 'boolean' && Number.isFinite(Number(gmRaw.gpuTimerSamples))
+      ? { gpuTimerSamples: clampInt(gmRaw.gpuTimerSamples, 0, 1000000, 0) }
+      : {}),
+    gpuMsP50: gmTimerOff ? null : parseNullableGpuMs(gmRaw.gpuMsP50 ?? gmRaw.gpuMs),
+    gpuMsP95: gmTimerOff ? null : parseNullableGpuMs(gmRaw.gpuMsP95 ?? gmRaw.gpuMs),
+    gpuMsMax: gmTimerOff ? null : parseNullableGpuMs(gmRaw.gpuMsMax ?? gmRaw.gpuMs),
     gpuQueueMsMax: round2(clampNum(gmRaw.gpuQueueMsMax ?? gmRaw.gpuQueueMs ?? 0, 0, 60000, 0)),
     gpuInFlightMax: clampInt(gmRaw.gpuInFlightMax ?? gmRaw.gpuInFlight ?? 0, 0, 128, 0),
     fboPassesMax: clampInt(gmRaw.fboPassesMax ?? gmRaw.fboPasses ?? 0, 0, 100000, 0),
@@ -1028,7 +1056,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(gmRaw.timedOutResultCount !== undefined && Number.isFinite(Number(gmRaw.timedOutResultCount)) ? { timedOutResultCount: clampInt(gmRaw.timedOutResultCount, 0, 100000, 0) } : {}),
     ...(gmRaw.lifetimePeakMs !== undefined && gmRaw.lifetimePeakMs !== null && Number.isFinite(Number(gmRaw.lifetimePeakMs)) ? { lifetimePeakMs: round2(clampNum(gmRaw.lifetimePeakMs, 0, 60000, 0)) } : {}),
     ...(gmRaw.lifetimeGpuQueueMsMax !== undefined && gmRaw.lifetimeGpuQueueMsMax !== null && Number.isFinite(Number(gmRaw.lifetimeGpuQueueMsMax)) ? { lifetimeGpuQueueMsMax: round2(clampNum(gmRaw.lifetimeGpuQueueMsMax, 0, 60000, 0)) } : {}),
-    ...(gmRaw.lifetimeGpuMsMax !== undefined && gmRaw.lifetimeGpuMsMax !== null && Number.isFinite(Number(gmRaw.lifetimeGpuMsMax)) ? { lifetimeGpuMsMax: round2(clampNum(gmRaw.lifetimeGpuMsMax, 0, 60000, 0)) } : {}),
+    ...(gmRaw.lifetimeGpuMsMax !== undefined && gmRaw.lifetimeGpuMsMax !== null && Number.isFinite(Number(gmRaw.lifetimeGpuMsMax))
+      ? { lifetimeGpuMsMax: gmTimerOff ? null : round2(clampNum(gmRaw.lifetimeGpuMsMax, 0, 60000, 0)) }
+      : {}),
   } : null;
   const sanitizeUiState = (u) => {
     if (!isPlainObject(u)) return null;
@@ -1224,6 +1254,37 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ? round3(clampNum(rawLifetimeGhostMax, 0, 100, 0))
     : null;
 
+  const isValidNum = (v) => v !== undefined && v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
+  const hasMin1sFpsKey = ('min1sFps' in diagRaw) || ('min1sFps' in raw);
+  const rawMin1sFps = ('min1sFps' in diagRaw) ? diagRaw.min1sFps : raw.min1sFps;
+  const min1sFps = isValidNum(rawMin1sFps) && Number(rawMin1sFps) >= 0
+    ? round1(clampNum(rawMin1sFps, 0, 1000, 0))
+    : null;
+  const rawVerySlowFrames = diagRaw.verySlowFrames ?? raw.verySlowFrames;
+  const verySlowFrames = isValidNum(rawVerySlowFrames) && Number(rawVerySlowFrames) >= 0
+    ? clampInt(rawVerySlowFrames, 0, 1000000, 0)
+    : null;
+  const rawStallCount = diagRaw.stallCount ?? raw.stallCount;
+  const stallCount = isValidNum(rawStallCount) && Number(rawStallCount) >= 0
+    ? clampInt(rawStallCount, 0, 1000000, 0)
+    : null;
+  const rawMaxStallMs = diagRaw.maxStallMs ?? raw.maxStallMs;
+  const maxStallMs = isValidNum(rawMaxStallMs) && Number(rawMaxStallMs) >= 0
+    ? round1(clampNum(rawMaxStallMs, 0, 600000, 0))
+    : null;
+  const rawOnsetSkips = diagRaw.onsetSkips ?? raw.onsetSkips;
+  const onsetSkips = isValidNum(rawOnsetSkips) && Number(rawOnsetSkips) >= 0
+    ? clampInt(rawOnsetSkips, 0, 1000000, 0)
+    : null;
+  const rawOnsetWorstMs = diagRaw.onsetWorstMs ?? raw.onsetWorstMs;
+  const onsetWorstMs = isValidNum(rawOnsetWorstMs) && Number(rawOnsetWorstMs) >= 0
+    ? round2(clampNum(rawOnsetWorstMs, 0, 60000, 0))
+    : null;
+  const rawWebkitBegunLate = diagRaw.webkitBegunLate ?? raw.webkitBegunLate;
+  const webkitBegunLate = isValidNum(rawWebkitBegunLate) && Number(rawWebkitBegunLate) >= 0
+    ? clampInt(rawWebkitBegunLate, 0, 1000000, 0)
+    : null;
+
   const cleanDiagnostics = {
     govMode: sanitizeStr(diagRaw.govMode || '', 24),
     govReason: sanitizeStr(diagRaw.govReason || '', 48),
@@ -1232,8 +1293,8 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     recentGpuSkipPct: round2(clampNum(diagRaw.recentGpuSkipPct ?? 0, 0, 100, 0)),
     pacerDiv: clampInt(raw.pacerDiv ?? diagRaw.pacerDiv ?? diagRaw.pacer?.div ?? 1, 1, 16, 1),
     drawHz: round1(clampNum(raw.drawHz ?? diagRaw.drawHz ?? diagRaw.pacer?.paceHz ?? 60, 1, 1000, 60)),
-    longTasks: clampInt(diagRaw.longTasks ?? diagRaw.longTaskCount ?? 0, 0, 100000, 0),
-    maxLongTaskMs: round1(clampNum(diagRaw.maxLongTaskMs ?? diagRaw.longTaskMaxMs ?? 0, 0, 60000, 0)),
+    longTasks: clampInt(diagRaw.longTasks ?? diagRaw.longTaskCount ?? raw.longTasks ?? 0, 0, 100000, 0),
+    maxLongTaskMs: round1(clampNum(diagRaw.maxLongTaskMs ?? diagRaw.longTaskMaxMs ?? raw.maxLongTaskMs ?? 0, 0, 60000, 0)),
     jsErrors: clampInt(diagRaw.jsErrors ?? diagRaw.errorCount ?? 0, 0, 100000, 0),
     ...(metricVersion !== null ? { metricVersion } : {}),
     ...(blankFramesMode ? { blankFramesMode } : {}),
@@ -1245,6 +1306,15 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(cleanCursorRange ? { cursorRange: cleanCursorRange } : {}),
     ...(hasFirstIntKey ? { firstInteractionMs } : {}),
     ...(hasFirstDraw ? { firstDraw: cleanFirstDraw } : {}),
+    ...('inputToHandoffMs' in cleanFirstDraw ? { inputToHandoffMs: cleanFirstDraw.inputToHandoffMs } : {}),
+    ...('inputToShownMs' in cleanFirstDraw ? { inputToShownMs: cleanFirstDraw.inputToShownMs } : {}),
+    ...(hasMin1sFpsKey ? { min1sFps } : {}),
+    ...(verySlowFrames !== null ? { verySlowFrames } : {}),
+    ...(stallCount !== null ? { stallCount } : {}),
+    ...(maxStallMs !== null ? { maxStallMs } : {}),
+    ...(onsetSkips !== null ? { onsetSkips } : {}),
+    ...(onsetWorstMs !== null ? { onsetWorstMs } : {}),
+    ...(webkitBegunLate !== null ? { webkitBegunLate } : {}),
     ...(lifetimeGhostMax !== null ? { lifetimeGhostMax } : {}),
     ...(tabReturnMs !== null ? { tabReturnMs } : {}),
     ...(cleanJsErrorMsgs.length ? { jsErrorMsgs: cleanJsErrorMsgs } : {}),
@@ -1256,7 +1326,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(cleanPlaySummary ? { play: cleanPlaySummary } : {}),
     ...(cleanLastPaint ? { lastPaint: cleanLastPaint } : {}),
     ...(cleanSurface ? { surface: cleanSurface } : {}),
-    ...sanitizeSkipAccount(raw),
+    ...sanitizeSkipAccount(raw, diagRaw),
   };
 
   const devObj = isPlainObject(raw.device) ? raw.device : {};

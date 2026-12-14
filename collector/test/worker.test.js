@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createWorkerHandler } from '../src/worker.js';
 import { buildSummary, buildSwipeCorpus, buildSwipesReport } from '../src/stats.js';
+import { COMPACT_EPISODE_SELECT } from '../src/stats-episodes.js';
 import { querySummaryFromDb, querySwipesFromDb } from '../src/sql-queries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -33,12 +34,26 @@ function createD1Adapter(sqliteDb) {
       };
     },
     async first(col) {
-      const row = sqliteDb.prepare(sql).get(...bound);
+      const stmt = sqliteDb.prepare(sql);
+      if (typeof stmt.columns === 'function') {
+        const colCount = stmt.columns().length;
+        if (colCount > 100) {
+          throw new Error(`D1 SQLITE_LIMIT_COLUMN exceeded: ${colCount} columns (> 100) in ${sql.slice(0, 120)}`);
+        }
+      }
+      const row = stmt.get(...bound);
       if (!row) return null;
       return col ? row[col] : { ...row };
     },
     async all() {
-      const rows = sqliteDb.prepare(sql).all(...bound);
+      const stmt = sqliteDb.prepare(sql);
+      if (typeof stmt.columns === 'function') {
+        const colCount = stmt.columns().length;
+        if (colCount > 100) {
+          throw new Error(`D1 SQLITE_LIMIT_COLUMN exceeded: ${colCount} columns (> 100) in ${sql.slice(0, 120)}`);
+        }
+      }
+      const rows = stmt.all(...bound);
       return {
         success: true,
         results: rows.map((r) => ({ ...r })),
@@ -118,11 +133,15 @@ test('OPTIONS preflight and CORS headers on all responses', async () => {
   assert.equal(health.severeGhostOps, 0);
   assert.equal(health.devices, 0);
   assert.equal(health.now, 1796600000000);
+  assert.equal(health.cfUsage.plan, 'paid');
   assert.equal(health.cfUsage.dayUtc, '2026-12-06');
-  assert.equal(health.cfUsage.limits.rowsReadDaily, 5_000_000);
-  assert.equal(health.cfUsage.limits.rowsWrittenDaily, 100_000);
-  assert.equal(health.cfUsage.limits.workerReqsDaily, 100_000);
-  assert.equal(health.cfUsage.limits.storageBytes, 5 * 1024 * 1024 * 1024);
+  assert.equal(health.cfUsage.limits.rowsReadDaily, 833_333_333);
+  assert.equal(health.cfUsage.limits.rowsWrittenDaily, 1_666_667);
+  assert.equal(health.cfUsage.limits.workerReqsDaily, 333_333);
+  assert.equal(health.cfUsage.limits.storageBytes, 10 * 1024 * 1024 * 1024);
+  assert.equal(health.cfUsage.limitsMonthly.rowsRead, 25_000_000_000);
+  assert.equal(health.cfUsage.limitsMonthly.rowsWritten, 50_000_000);
+  assert.equal(health.cfUsage.limitsMonthly.workerReqs, 10_000_000);
 });
 
 test('POST /api/ingest and /log validation and size limits', async () => {
@@ -3952,4 +3971,338 @@ test('serveCachedGet coalesces concurrent cold heavy misses via plain-data singl
   const [j1, j2] = await Promise.all([r1.json(), r2.json()]);
   assert.equal(j1.kpis.totalEpisodes, 1);
   assert.equal(j2.kpis.totalEpisodes, 1);
+});
+
+test('Shared additive schema: paid-plan /api/usage, nullable GPU timerSupported, skipBreakdown.unknown, compact extraction, zero-skip slowness surfacing, and Orbiflow titles', async () => {
+  const now = 1797268000000;
+  const { worker, env, sqlite } = makeTestEnv(now);
+
+  // 0. Guard COMPACT_EPISODE_SELECT against Cloudflare D1's hard 100-column result-set limit
+  const compactCols = sqlite.prepare(`SELECT ${COMPACT_EPISODE_SELECT} FROM episodes LIMIT 1`).columns();
+  assert.ok(compactCols.length <= 100, `COMPACT_EPISODE_SELECT has ${compactCols.length} columns (D1 limit is 100)`);
+
+  // 1. Paid-plan /api/usage exposes plan='paid', monthly limits, and backward-compatible daily pace limits
+  const usageRes = await callApi(worker, env, '/api/usage');
+  assert.equal(usageRes.status, 200);
+  const usage = await usageRes.json();
+  assert.equal(usage.plan, 'paid');
+  assert.equal(usage.limits.rowsReadDaily, 833_333_333);
+  assert.equal(usage.limits.rowsWrittenDaily, 1_666_667);
+  assert.equal(usage.limits.workerReqsDaily, 333_333);
+  assert.equal(usage.limits.storageBytes, 10 * 1024 * 1024 * 1024);
+  assert.equal(usage.limits.rowsReadMonthly, 25_000_000_000);
+  assert.equal(usage.limitsMonthly.rowsRead, 25_000_000_000);
+  assert.equal(usage.limitsMonthly.rowsWritten, 50_000_000);
+  assert.equal(usage.limitsMonthly.workerReqs, 10_000_000);
+
+  // 2. Ingest:
+  //   epA: 0 skips, slow/stalled episode on Pixel 10 (timerSupported=false -> nullable GPU ms, min1sFps < 45, maxStallMs >= 250, onsetSkips > 0, webkitBegunLate > 0, gpuQueueMsMax >= 30, slowFrames >= 15)
+  //   epB: skipped episode with skipBreakdown.unknown > 0 and timerSupported=true
+  //   epC: truly clean 0-skip smooth episode (must NOT match onlyIssues or recentSlowEpisodes)
+  const ingestRes = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({
+      episodes: [
+        {
+          ts: now - 30_000,
+          durationMs: 4000,
+          sessionId: 'ses_slow_a',
+          deviceId: 'dev_pixel10_slow',
+          deviceName: 'Pixel 10 Pro XL',
+          host: 'github-pages',
+          app: 'orbiflow',
+          buildId: 'aaa9999',
+          sig: 'o',
+          kind: 'E',
+          print: 'clocks',
+          chart: 'proj',
+          frames: 180,
+          skips: 0,
+          fps: 42.5,
+          hz: 120,
+          drawHz: 60,
+          pacerDiv: 2,
+          slowFrames: 22,
+          intervalP95Ms: 26.4,
+          intervalWorstMs: 58.2,
+          frameWorkMaxMs: 44.5,
+          primaryAction: 'drag',
+          actions: ['drag'],
+          skipRule: 2,
+          skipRuns: 0,
+          lostPictures: 0,
+          fpsMotion: 41.8,
+          stood: { hz: 120, by: [0, 10, 150, 18, 2], ms: 3980 },
+          diagnostics: {
+            min1sFps: 31.4,
+            verySlowFrames: 5,
+            stallCount: 2,
+            maxStallMs: 312.5,
+            onsetSkips: 3,
+            onsetWorstMs: 49.25,
+            webkitBegunLate: 4,
+            longTasks: 2,
+            maxLongTaskMs: 88.5,
+            firstInteractionMs: 74.2,
+            firstDraw: { inputToHandoffMs: 12.4, inputToShownMs: 29.8 },
+            gpuMetrics: {
+              source: 'chain-gl',
+              timerSupported: false,
+              gpuTimerSamples: 0,
+              gpuMsP50: null,
+              gpuMsP95: null,
+              gpuMsMax: null,
+              gpuQueueMsMax: 35.6,
+              gpuInFlightMax: 3,
+              fboPassesMax: 4,
+              drawCallsMax: 6,
+              renderW: 843,
+              renderH: 843,
+            },
+          },
+        },
+        {
+          ts: now - 20_000,
+          durationMs: 3000,
+          sessionId: 'ses_slow_b',
+          deviceId: 'dev_mac_timer',
+          deviceName: 'Mac M5',
+          host: 'github-pages',
+          app: 'orbiflow',
+          buildId: 'aaa9999',
+          sig: '3333',
+          kind: 'H',
+          print: 'jets',
+          chart: 'disc',
+          frames: 180,
+          skips: 4,
+          fps: 58.0,
+          hz: 60,
+          primaryAction: 'drag',
+          actions: ['drag'],
+          diagnostics: {
+            skipBreakdown: { cpuJs: 1, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 1, inputCadence: 0, displayExternal: 0, unknown: 2 },
+            gpuMetrics: {
+              source: 'fluid-gl',
+              timerSupported: true,
+              gpuTimerSamples: 60,
+              gpuMsP50: 4.5,
+              gpuMsP95: 9.2,
+              gpuMsMax: 12.8,
+              gpuQueueMsMax: 8.1,
+              gpuInFlightMax: 1,
+              fboPassesMax: 24,
+              drawCallsMax: 30,
+              renderW: 1200,
+              renderH: 1200,
+            },
+          },
+        },
+        {
+          ts: now - 10_000,
+          durationMs: 2000,
+          sessionId: 'ses_clean_c',
+          deviceId: 'dev_clean',
+          deviceName: 'iPad M4',
+          host: 'github-pages',
+          app: 'orbiflow',
+          buildId: 'aaa9999',
+          sig: '23∞',
+          kind: 'H',
+          print: 'pebbles',
+          chart: 'disc',
+          frames: 120,
+          skips: 0,
+          fps: 60,
+          hz: 120,
+          drawHz: 60,
+          pacerDiv: 2,
+          slowFrames: 0,
+          intervalWorstMs: 18.2,
+          frameWorkMaxMs: 6.4,
+          primaryAction: 'drag',
+          actions: ['drag'],
+          diagnostics: {
+            min1sFps: 59.8,
+            verySlowFrames: 0,
+            stallCount: 0,
+            maxStallMs: 0,
+            onsetSkips: 0,
+            webkitBegunLate: 0,
+          },
+        },
+      ],
+    }),
+  });
+  assert.equal(ingestRes.status, 200);
+  const { ids } = await ingestRes.json();
+  const [idSlow, idSkip, idClean] = ids;
+
+  // 3. Verify nullable GPU timerSupported & additive metrics on BOTH full detail and compact list
+  const detSlow = await (await callApi(worker, env, `/api/episodes/${idSlow}`)).json();
+  assert.equal(detSlow.gpuMetrics.timerSupported, false);
+  assert.equal(detSlow.gpuMetrics.gpuTimerSamples, 0);
+  assert.strictEqual(detSlow.gpuMetrics.gpuMsP50, null);
+  assert.strictEqual(detSlow.gpuMetrics.gpuMsP95, null);
+  assert.strictEqual(detSlow.gpuMetrics.gpuMsMax, null);
+  assert.equal(detSlow.gpuMetrics.gpuQueueMsMax, 35.6);
+  assert.equal(detSlow.gpuMetrics.gpuInFlightMax, 3);
+  assert.equal(detSlow.fpsMotion, 41.8);
+  assert.equal(detSlow.min1sFps, 31.4);
+  assert.equal(detSlow.lostPictures, 0);
+  assert.equal(detSlow.skipRuns, 0);
+  assert.deepEqual(detSlow.stood, { hz: 120, by: [0, 10, 150, 18, 2], ms: 3980 });
+  assert.equal(detSlow.verySlowFrames, 5);
+  assert.equal(detSlow.stallCount, 2);
+  assert.equal(detSlow.maxStallMs, 312.5);
+  assert.equal(detSlow.onsetSkips, 3);
+  assert.equal(detSlow.onsetWorstMs, 49.25);
+  assert.equal(detSlow.webkitBegunLate, 4);
+  assert.equal(detSlow.longTasks, 2);
+  assert.equal(detSlow.maxLongTaskMs, 88.5);
+  assert.equal(detSlow.firstInteractionMs, 74.2);
+  assert.equal(detSlow.inputToHandoffMs, 12.4);
+  assert.equal(detSlow.inputToShownMs, 29.8);
+
+  const compactRes = await (await callApi(worker, env, '/api/episodes?compact=1&app=orbiflow')).json();
+  const cSlow = compactRes.episodes.find((e) => e.id === idSlow);
+  assert.ok(cSlow, 'slow episode returned in compact mode');
+  assert.equal(cSlow.gpuMetrics.timerSupported, false);
+  assert.strictEqual(cSlow.gpuMetrics.gpuMsP50, null);
+  assert.strictEqual(cSlow.gpuMetrics.gpuMsP95, null);
+  assert.strictEqual(cSlow.gpuMetrics.gpuMsMax, null);
+  assert.equal(cSlow.fpsMotion, 41.8);
+  assert.equal(cSlow.min1sFps, 31.4);
+  assert.equal(cSlow.verySlowFrames, 5);
+  assert.equal(cSlow.stallCount, 2);
+  assert.equal(cSlow.maxStallMs, 312.5);
+  assert.equal(cSlow.onsetSkips, 3);
+  assert.equal(cSlow.onsetWorstMs, 49.25);
+  assert.equal(cSlow.webkitBegunLate, 4);
+  assert.equal(cSlow.longTasks, 2);
+  assert.equal(cSlow.maxLongTaskMs, 88.5);
+  assert.equal(cSlow.firstInteractionMs, 74.2);
+  assert.equal(cSlow.inputToHandoffMs, 12.4);
+  assert.equal(cSlow.inputToShownMs, 29.8);
+  assert.deepEqual(cSlow.stood, { hz: 120, by: [0, 10, 150, 18, 2], ms: 3980 });
+
+  const cSkip = compactRes.episodes.find((e) => e.id === idSkip);
+  assert.equal(cSkip.skipBreakdown.unknown, 2);
+  assert.equal(cSkip.gpuMetrics.timerSupported, true);
+  assert.equal(cSkip.gpuMetrics.gpuMsP50, 4.5);
+
+  const mdSlow = await (await callApi(worker, env, `/api/episodes/${idSlow}?format=md`)).text();
+  assert.match(mdSlow, /gpuMs=n\/a \(timer unsupported\)/);
+  assert.match(mdSlow, /min1sFps=31\.4/);
+  assert.match(mdSlow, /stalls=2 \(max 312\.5 ms\)/);
+  assert.match(mdSlow, /onsetSkips=3/);
+  assert.match(mdSlow, /webkitBegunLate=4/);
+
+  // 4. onlyIssues=1 surfaces epSlow (0 skips!) and epSkip, and excludes epClean
+  const issues = await (await callApi(worker, env, '/api/episodes?onlyIssues=1&app=orbiflow')).json();
+  assert.deepEqual(issues.episodes.map((e) => e.id).sort((a, b) => a - b), [idSlow, idSkip]);
+
+  // 5. Real SQL (querySummaryFromDb) vs JS (buildSummary) parity includes skipBreakdown.unknown and slowEpisodes
+  const sqlSum = await (await callApi(worker, env, '/api/summary?window=7d&app=orbiflow')).json();
+  const winStart = now - 7 * 86400_000;
+  const epRows = sqlite.prepare("SELECT * FROM episodes WHERE ts >= ? AND LOWER(TRIM(COALESCE(app, ''))) = 'orbiflow'").all(winStart);
+  const devRows = sqlite.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+  const refSum = buildSummary({
+    window: '7d',
+    windowStartTs: winStart,
+    windowEndTs: now,
+    episodeRows: epRows,
+    deviceRows: devRows,
+  });
+  assert.deepEqual(sqlSum.kpis, refSum.kpis);
+  assert.deepEqual(sqlSum.skipBreakdown, refSum.skipBreakdown);
+  assert.deepEqual(sqlSum.byCombo, refSum.byCombo);
+  assert.deepEqual(sqlSum.byBuildId, refSum.byBuildId);
+  assert.deepEqual(sqlSum.timeline, refSum.timeline);
+  assert.equal(sqlSum.skipBreakdown.unknown, 2);
+  assert.equal(sqlSum.kpis.slowEpisodes, 1);
+
+  // 6. /agent.json and /agent.md surface zero-skip slow episodes & use Orbiflow titles for app=orbiflow
+  const agentJson = await (await callApi(worker, env, '/agent.json?app=orbiflow')).json();
+  assert.equal(agentJson.service.name, 'Orbiflow Operations & Skip Telemetry');
+  assert.equal(agentJson.kpis.slowEpisodes, 1);
+  assert.equal(agentJson.skipBreakdown.unknown, 2);
+  assert.ok(agentJson.recentIssueEpisodes.some((e) => e.id === idSlow));
+  assert.ok(!agentJson.recentIssueEpisodes.some((e) => e.id === idClean));
+  assert.deepEqual(agentJson.recentSlowEpisodes.map((e) => e.id), [idSlow]);
+  assert.equal(agentJson.recentSlowEpisodes[0].metrics.min1sFps, 31.4);
+  assert.equal(agentJson.recentSlowEpisodes[0].metrics.maxStallMs, 312.5);
+  assert.equal(agentJson.hotspots[0].sig, '3333');
+  assert.equal(agentJson.hotspots[1].sig, 'o', 'zero-skip slow combo ranked ahead of clean smooth combo');
+  assert.equal(agentJson.hotspots[1].slowEpisodes, 1);
+
+  const agentMd = await (await callApi(worker, env, '/agent.md?app=orbiflow')).text();
+  assert.match(agentMd, /^# Orbiflow Agent Performance Report/);
+  assert.match(agentMd, /1 slow\/stalled/);
+  assert.match(agentMd, /unknown=2/);
+  assert.match(agentMd, /## Recent Slow \/ Stalled Episodes \(0 skips\)/);
+  assert.match(agentMd, new RegExp(`\\*\\*#${idSlow}\\*\\*.*min1s=31\\.4fps.*maxStall=312\\.5ms.*onsetSkips=3.*webkitLate=4`));
+
+  const expMd = await (await callApi(worker, env, '/api/export?format=md&app=orbiflow')).text();
+  assert.match(expMd, /^# Orbiflow Telemetry Perf Brief/);
+});
+
+test('Zero-skip slowness triggers each independently match onlyIssues, recentSlowEpisodes, and SQL/JS summary parity', async () => {
+  const now = 1797268500000;
+  const { worker, env, sqlite } = makeTestEnv(now);
+  const base = {
+    host: 'github-pages', app: 'orbiflow', buildId: 'bbb1111', sig: '3333', kind: 'H', print: 'chain', chart: 'disc',
+    deviceId: 'dev_sweep', deviceName: 'Pixel 10 Pro XL', frames: 120, skips: 0, fps: 60, hz: 60, primaryAction: 'drag', actions: ['drag'],
+  };
+  const cases = [
+    ['min1sFps<45', { diagnostics: { min1sFps: 44.9 } }],
+    ['intervalWorstMs>=45', { intervalWorstMs: 45 }],
+    ['frameWorkMaxMs>=40', { frameWorkMaxMs: 40 }],
+    ['maxStallMs>=250', { diagnostics: { maxStallMs: 250 } }],
+    ['webkitBegunLate>0', { diagnostics: { webkitBegunLate: 1 } }],
+    ['onsetSkips>0', { diagnostics: { onsetSkips: 1 } }],
+    ['gpuQueueMsMax>=30', { diagnostics: { gpuMetrics: { timerSupported: false, gpuMsP50: null, gpuMsP95: null, gpuMsMax: null, gpuQueueMsMax: 30 } } }],
+    ['slowFrames>=15', { slowFrames: 15 }],
+  ];
+  const episodes = [
+    ...cases.map(([, patch], i) => ({ ...base, ts: now - (cases.length + 2 - i) * 1000, sig: `case_${i}`, ...patch })),
+    // Control clean episode right below every threshold
+    {
+      ...base, ts: now - 1000, sig: 'clean_ctrl', slowFrames: 14, intervalWorstMs: 44.9, frameWorkMaxMs: 39.9,
+      diagnostics: { min1sFps: 45, maxStallMs: 249.9, webkitBegunLate: 0, onsetSkips: 0, gpuMetrics: { timerSupported: false, gpuMsP50: null, gpuMsP95: null, gpuMsMax: null, gpuQueueMsMax: 29.9 } },
+    },
+  ];
+  const ing = await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) });
+  assert.equal(ing.status, 200);
+  const { ids } = await ing.json();
+  const expectedSlowIds = ids.slice(0, cases.length);
+  const cleanId = ids[cases.length];
+
+  const onlyIssues = await (await callApi(worker, env, '/api/episodes?onlyIssues=1&app=orbiflow')).json();
+  assert.deepEqual(onlyIssues.episodes.map((e) => e.id).sort((a, b) => a - b), expectedSlowIds);
+  assert.ok(!onlyIssues.episodes.some((e) => e.id === cleanId), 'control below every threshold must not match onlyIssues');
+
+  const sqlSum = await (await callApi(worker, env, '/api/summary?window=7d&app=orbiflow')).json();
+  const winStart = now - 7 * 86400_000;
+  const epRows = sqlite.prepare("SELECT * FROM episodes WHERE ts >= ? AND LOWER(TRIM(COALESCE(app, ''))) = 'orbiflow'").all(winStart);
+  const devRows = sqlite.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+  const refSum = buildSummary({
+    window: '7d',
+    windowStartTs: winStart,
+    windowEndTs: now,
+    episodeRows: epRows,
+    deviceRows: devRows,
+  });
+  assert.equal(sqlSum.kpis.slowEpisodes, cases.length);
+  assert.deepEqual(sqlSum.kpis, refSum.kpis);
+  assert.deepEqual(sqlSum.byCombo, refSum.byCombo);
+  assert.deepEqual(sqlSum.devices, refSum.devices);
+  assert.deepEqual(sqlSum.timeline, refSum.timeline);
+
+  // Also test ?device= path (exercises noDeviceSql slowEpisodes)
+  const devSum = await (await callApi(worker, env, '/api/summary?window=7d&app=orbiflow&device=dev_sweep')).json();
+  assert.equal(devSum.devices[0].slowEpisodes, cases.length);
+
+  const agent = await (await callApi(worker, env, '/agent.json?app=orbiflow&recent=20')).json();
+  assert.deepEqual(agent.recentSlowEpisodes.map((e) => e.id).sort((a, b) => a - b), expectedSlowIds);
 });

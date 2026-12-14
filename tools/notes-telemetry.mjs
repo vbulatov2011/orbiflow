@@ -109,7 +109,7 @@ try {
       const two = (x) => String(x).padStart(2, '0');
       const others = toRead(parsed).map((i) => parsed[i]).map((n) => `${n.y}-${two(n.mo)}-${two(n.d)} ${two(n.h)}:${two(n.mi)}`);
       console.error(`notes-telemetry: ${parsed.length} clips, ${notes.length} open as a note for this page`
-        + (others.length ? `; ${others.length} more speak of it further in, or follow such a note within five minutes, and were not taken: ${others.join(', ')} (read each with the reader, then --at "<its stamp>")` : ''));
+        + (others.length ? `; ${others.length} more speak of it further in, follow such a note within five minutes, or precede a correction, and were not taken: ${others.join(', ')} (read each with the reader, then --at "<its stamp>")` : ''));
     }
   }
 } catch (e) {
@@ -133,10 +133,26 @@ try {
 }
 
 if (opt.json) {
-  const slim = (e) => e && ({ id: e.id, ts: e.ts, page: e.page, sig: e.sig, print: e.print, chart: e.chart, zoom: e.zoom, skips: e.skips, pops: e.pops, frames: e.frames, buildId: e.buildId, urlHash: e.urlHash });
+  const finOrNull = (v) => (Number.isFinite(v) ? v : null);
+  const slim = (e) => e && ({
+    id: e.id, ts: e.ts, page: e.page, sig: e.sig, print: e.print, chart: e.chart, zoom: e.zoom,
+    skips: e.skips, pops: e.pops, frames: e.frames, fps: e.fps, hz: e.hz, pacerDiv: e.pacerDiv,
+    intervalP95Ms: e.intervalP95Ms, intervalWorstMs: e.intervalWorstMs,
+    frameWorkMaxMs: e.frameWorkMaxMs, handoverMaxMs: e.handoverMaxMs, slowFrames: e.slowFrames,
+    ...(e.min1sFps !== undefined ? { min1sFps: e.min1sFps } : {}),
+    ...(e.onsetSkips !== undefined ? { onsetSkips: e.onsetSkips } : {}),
+    ...(e.webkitBegunLate !== undefined ? { webkitBegunLate: e.webkitBegunLate } : {}),
+    ...(e.maxStallMs !== undefined ? { maxStallMs: e.maxStallMs } : {}),
+    ...(e.gpuMetrics?.gpuQueueMsMax > 0 ? { gpuQueueMsMax: e.gpuMetrics.gpuQueueMsMax } : {}),
+    buildId: e.buildId, urlHash: e.urlHash,
+  });
   console.log(JSON.stringify(out.map((o) => ({
     at: new Date(o.win.at).toISOString(), text: o.note.text, clipped: o.note.clipped, episodes: o.summary.count,
-    groups: o.summary.groups.map((g) => ({ ...g, zoomMin: Number.isFinite(g.zoomMin) ? g.zoomMin : null, zoomMax: Number.isFinite(g.zoomMax) ? g.zoomMax : null })),
+    groups: o.summary.groups.map((g) => ({
+      ...g,
+      zoomMin: finOrNull(g.zoomMin), zoomMax: finOrNull(g.zoomMax),
+      fpsMin: finOrNull(g.fpsMin), min1sFps: finOrNull(g.min1sFps),
+    })),
     nearest: slim(o.summary.nearest), query: queryUrl(o.win, { api: opt.api }),
   })), null, 1));
 } else {
