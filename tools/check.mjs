@@ -32,6 +32,13 @@ import {
   sectionIdOf, keyOf, sha256Hex, stampOfHtml, manifestFromDir, verifyManifestFiles,
   fingerprintError, aggregateErrors,
 } from './lib/ratchet.mjs';
+import {
+  base, SECTIONS, section, browser, failed, count, unjudged, currentSection, currentPhase, checkRecords, errorRecords,
+  globalErrorRecords, notePageErrMeta, errors, recordError, resetSectionState, lineBuf, emit, ok, waitFrames,
+  aboutRest, settled, stripAsThen, openBare, baseFor, open, state, pickPrint, inkTo, pickWeave, entryOf, viewsKeyOf,
+  checkedPrint, mainTab, scissors, rest, pick, discAt, spikeAt, snap, diff, box, inked, spikeDirs, turned, viewQ,
+  near3, named, setRange, inPoly, layOf, setBase, setBrowser, setCurrentSection, setCurrentPhase,
+} from './check/harness.mjs';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
 const here = path.dirname(fileURLToPath(import.meta.url)), repoRoot = path.join(here, '..'), root = path.join(repoRoot, 'docs');
@@ -56,385 +63,16 @@ for (let i = 0; i < args.length; i++) {
   else filters.push(a);
 }
 
-const TURNS = await import(path.join(here, '..', 'src', 'turn.js'));
-const HY = await import(path.join(here, '..', 'src', 'hyp.js'));
-const CHART = await import(path.join(here, '..', 'src', 'chart.js'));
-const SPHERE_CHART = await import(path.join(here, '..', 'src', 'sphere-chart.js'));
-const PLAY = await import(path.join(here, '..', 'src', 'play.js'));
-/**
- * The half-plane's frame in a picture W by H, by the page's own rule (src/chart.js, chartGeom): how far down its rim
- * stands, the px of a unit at i, and how far down i is. (Five checks had the rule written out, and measured from the
- * wrong place the day the rim went to the picture's foot: his note of Fri 11 Dec 2026, 16:40.)
- */
-const uhpFrame = (W, H) => { const G = CHART.chartGeom('uhp', W, H, 0, 1); return { y0: G.y0Base, S: G.SBase, iy: G.y0Base - G.SBase }; };
-/** Where the middle of a page's picture, the point its view is centred on, is drawn, in px of the screen. */
-const middleOf = async (pg) => {
-  const q = await pg.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(), st = window.orbiflow.state(); return { x: r.left, y: r.top, W: r.width, H: r.height, uhp: st.kind !== 'E' && st.chart === 'uhp' }; });
-  return [q.x + q.W / 2, q.y + (q.uhp ? uhpFrame(q.W, q.H).iy : q.H / 2)];
-};
+const { HY } = await import('./check/helpers/hy.mjs');
+const { CHART } = await import('./check/helpers/chart.mjs');
+const { SPHERE_CHART } = await import('./check/helpers/sphere-chart.mjs');
+const { PLAY } = await import('./check/helpers/play.mjs');
+const { uhpFrame } = await import('./check/helpers/uhp-frame.mjs');
+const { middleOf } = await import('./check/helpers/middle-of.mjs');
 
-let base = opt['server-url'] || opt.url || '';
+setBase(opt['server-url'] || opt.url || '');
 
-const SECTIONS = [];
-const section = (name, fn, weight = 10, opts = {}) => SECTIONS.push({ id: opts.id ?? sectionIdOf(name), name, fn, weight, solo: !!opts.solo });   // (opts.id: a section renamed, or merged into another, keeps the id it had)
-
-let browser = null;
-let failed = 0, count = 0, unjudged = 0;   // (unjudged: checks this machine cannot make, by their own word: the sync mark's frame timing where the browser's frame clock is late)
-let currentSection = null;
-let currentPhase = 'global';
-let checkRecords = [];
-let sectionCheckSeen = new Map();
-let errorRecords = [];
-const globalErrorRecords = [];
-const recentPageErrMeta = [];
-
-function notePageErrMeta(meta) {
-  recentPageErrMeta.push(meta);
-  if (recentPageErrMeta.length > 40) recentPageErrMeta.shift();
-}
-
-function makeRecordFromRaw(raw) {
-  const msg = String(raw ?? '');
-  let matched = null;
-  for (let i = recentPageErrMeta.length - 1; i >= 0; i--) {
-    const m = recentPageErrMeta[i];
-    if (m.message === msg || (msg.endsWith(m.message) && m.message.length > 0)) {
-      matched = m;
-      break;
-    }
-  }
-  const sec = currentSection || WHOLE;
-  const phase = currentSection ? (currentPhase || 'run') : 'global';
-  const kind = matched ? matched.kind : (/\n\s+at\s+/.test(msg) ? 'section.throw' : 'logged');
-  const stack = matched ? matched.stack : (/\n\s+at\s+/.test(msg) ? msg : '');
-  const location = matched ? matched.location : null;
-  return {
-    ...fingerprintError({ kind, message: msg, stack, location, section: sec, phase }),
-    rawMessage: msg,
-    rawStack: stack,
-    sample: msg.split('\n')[0].slice(0, 300),
-  };
-}
-
-class TrackedErrors extends Array {
-  push(...items) {
-    for (const item of items) {
-      super.push(item);
-      if (!this._suppressSync) {
-        const rec = makeRecordFromRaw(item);
-        if (currentSection) errorRecords.push(rec);
-        else globalErrorRecords.push(rec);
-      }
-    }
-    return this.length;
-  }
-  splice(start, deleteCount, ...items) {
-    const removed = super.splice(start, deleteCount, ...items);
-    if (!this._suppressSync) {
-      const added = items.map((item) => makeRecordFromRaw(item));
-      errorRecords.splice(start, deleteCount, ...added);
-    }
-    return removed;
-  }
-}
-
-let errors = new TrackedErrors();
-
-function recordError({ kind, message, stack = '', location = null, section: secOverride = undefined, phase: phaseOverride = undefined }) {
-  const msg = String(message ?? '');
-  const sec = secOverride !== undefined ? (secOverride || WHOLE) : (currentSection || WHOLE);
-  const phase = phaseOverride !== undefined ? phaseOverride : (sec !== WHOLE ? (currentPhase || 'run') : 'global');
-  const rec = {
-    ...fingerprintError({ kind, message: msg, stack, location, section: sec, phase }),
-    rawMessage: msg,
-    rawStack: String(stack || ''),
-    sample: msg.split('\n')[0].slice(0, 300),
-  };
-  if (sec === WHOLE && phase === 'global') {
-    globalErrorRecords.push(rec);
-    return rec;
-  }
-  errorRecords.push(rec);
-  errors._suppressSync = true;
-  try { errors.push(msg); } finally { errors._suppressSync = false; }
-  return rec;
-}
-
-function resetSectionState(secName, buffered) {
-  currentSection = secName;
-  currentPhase = 'run';
-  lineBuf = buffered ? [] : null;
-  checkRecords = [];
-  sectionCheckSeen = new Map();
-  count = 0;
-  failed = 0;
-  unjudged = 0;
-  errors = new TrackedErrors();
-  errorRecords = [];
-}
-
-let lineBuf = null;
-const emit = (line) => {
-  if (typeof line === 'string' && line.startsWith('n/a  ')) {
-    unjudged++;
-    const body = line.slice(5);
-    const cut = body.indexOf('  ');
-    const what = (cut < 0 ? body : body.slice(0, cut)).trim();
-    const more = cut < 0 ? '' : body.slice(cut + 2).trim();
-    const sec = currentSection || WHOLE;
-    const baseKey = keyOf(sec, what);
-    const nth = sectionCheckSeen.get(baseKey) || 0;
-    sectionCheckSeen.set(baseKey, nth + 1);
-    const mReason = /\(not judged:\s*([^)]+)\)\s*$/i.exec(body);
-    checkRecords.push({
-      section: sec,
-      sectionId: sec !== WHOLE ? sectionIdOf(sec) : null,
-      what,
-      more,
-      status: 'n/a',
-      nth: nth + 1,
-      key: keyOf(sec, what, nth),
-      reason: mReason ? mReason[1].trim() : (more || 'not judged'),
-    });
-  }
-  if (lineBuf) lineBuf.push(line);
-  else console.log(line);
-};
-const ok = (cond, what, more = '', meta = null) => {
-  count++;
-  if (!cond) failed++;
-  const sec = meta?.section || currentSection || WHOLE;
-  const recWhat = meta?.recordWhat || what;
-  const baseKey = keyOf(sec, recWhat, 0, meta && (meta.id || meta.params !== undefined) ? { id: meta.id, params: meta.params } : null);
-  const nth = sectionCheckSeen.get(baseKey) || 0;
-  sectionCheckSeen.set(baseKey, nth + 1);
-  const key = meta && (meta.id || meta.params !== undefined)
-    ? keyOf(sec, recWhat, 0, { id: meta.id, params: meta.params })
-    : keyOf(sec, recWhat, nth);
-  const rec = {
-    section: sec,
-    sectionId: sec !== WHOLE ? sectionIdOf(sec) : null,
-    what: recWhat,
-    more: more || '',
-    status: cond ? 'ok' : 'FAIL',
-    nth: nth + 1,
-    key,
-    ...(meta?.id ? { id: meta.id } : {}),
-    ...(meta?.params !== undefined && meta?.params !== null ? { params: meta.params } : {}),
-    ...(meta?.fingerprint ? { fingerprint: meta.fingerprint } : {}),
-    ...(meta?.errorFingerprint ? { errorFingerprint: meta.errorFingerprint } : {}),
-  };
-  if (sec !== WHOLE || !meta?.skipRecord) checkRecords.push(rec);
-  emit(`${cond ? 'ok  ' : 'FAIL'} ${what}${more ? '  ' + more : ''}`);
-};
-
-const waitFrames = (page, n = 2) => page.evaluate((k) => new Promise((r) => {
-  const step = () => (--k <= 0 ? r() : requestAnimationFrame(step));
-  requestAnimationFrame(step);
-}), n);
-// (the ⓘ's card comes up from the foot in a quarter of a second: where it stands is read once it has come to rest)
-const aboutRest = (page) => page.evaluate(() => { const d = document.getElementById('about'); return d ? Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))).then(() => true) : true; });
-const settled = async (page) => {
-  await page.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 15000 });
-  await waitFrames(page, 2);
-};
-/**
- * A page on an address. The chainmail is what an address with no print in it shows (his ask, Mon 30 Nov 2026); most of
- * these checks were written for the other print, the commas, and go on in it: unless `asIs`, or the address names a
- * print, the commas are chosen once the page is up.
- * With no address at all the page opens in the Jets since Sat 5 Dec 2026 (his note of 16:31: "Make the jets the default
- * view, so when I open the app, it opens in jets right away"). A check that is about something else and was written
- * on the page as it opened then, in the chainmail, names an address now ('k=3333': the same surface, in the chainmail).
- * What cuts the surface is behind Decompose since Thu 3 Dec 2026 (his ask: "clicking "Decompose" allows me to select
- * the features and then activates the extra controls"). These checks were written with all of it on the page, and
- * go on so: Decompose is pressed once the page is up, unless `plain` (the page as a visitor first sees it).
- * An address that names no print shows the print its reader wants since Sat 5 Dec 2026 (his note of 17:25: "when I
- * switch the orbifold, it reuses the same pattern type for the next one"): on a page opened anew, the Jets. Until then
- * it showed the chainmail, and of a frieze the commas, and the checks that open such an address `asIs` were written on
- * that print: they go on in it, named (namedAsThen). A rosette's is left as it is (it opens in the Jets, or where no
- * fluid can run in the commas, as it did). The check of the note itself opens its addresses by `openBare`.
- * A frieze opens in its ring since Sun 6 Dec 2026 (his note of 19:38: "make this original circular one the default,
- * and the strip should be the second view"). The checks that open a frieze by `open` were written on its flat
- * strip, and go on in it: an address of a frieze that names no chart is given chart=plane (stripAsThen). The checks
- * of the charts themselves, and of that note, open theirs by `openBare`.
- */
-const FRIEZE_SIGS = new Set(['ii', 'ix', 'i*', '*ii', '22i', '2*i', '*22i']);
-const namedAsThen = (hash, asIs) => {
-  if (!asIs || !hash || /(^|&)print=/.test(hash)) return hash;
-  const k = /(?:^|&)k=([^&]*)/.exec(hash);
-  if (!k) return hash;
-  let sig = k[1];
-  try { sig = decodeURIComponent(sig); } catch { /* as it is */ }
-  sig = sig.replace(/∞/g, 'i').replace(/×/g, 'x').replace(/∗/g, '*').replace(/•/g, '.');
-  if (/\.$/.test(sig)) return hash;
-  return hash + '&print=' + (FRIEZE_SIGS.has(sig) ? 'commas' : 'chain');
-};
-const stripAsThen = (hash) => {
-  if (!hash || /(^|&)chart=/.test(hash)) return hash;
-  const k = /(?:^|&)k=([^&]*)/.exec(hash);
-  if (!k) return hash;
-  let sig = k[1];
-  try { sig = decodeURIComponent(sig); } catch { /* as it is */ }
-  sig = sig.replace(/∞/g, 'i').replace(/×/g, 'x').replace(/∗/g, '*');
-  return FRIEZE_SIGS.has(sig) ? hash + '&chart=plane' : hash;
-};
-const openBare = (ctxOpts, hash, plain = true, o = {}) => open(ctxOpts, hash, true, plain, true, o);
-// (Unfold, as these sections were written for it: it stops at its tile, and the key is pressed once more for the
-// pattern. Since Fri 11 Dec 2026 one press goes all the way, with a rest at the tile (his note of Thu 10 Dec, 17:29);
-// the flag that turns that off rides in the address's query, which the page keeps when it rewrites its hash, and a
-// section that wants the page as it ships asks for it with { shipped: true }.)
-const STEPWISE = 'opt=unfold.through:0';
-const baseFor = (o = {}) => (o && o.shipped ? base : base + (base.includes('?') ? '&' : '?') + STEPWISE);
-async function open(ctxOpts, hash = '', asIs = false, plain = false, bare = false, o = {}) {
-  if (!bare) hash = stripAsThen(namedAsThen(hash, asIs));
-  const ctx = await browser.newContext(ctxOpts);
-  const page = await ctx.newPage();
-  page.__orbiflowOpenAttached = true;
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/favicon/.test(m.text())) {
-      recordError({ kind: 'console.error', message: m.text(), location: typeof m.location === 'function' ? m.location() : null });
-    }
-  });
-  page.on('pageerror', (e) => {
-    recordError({ kind: 'pageerror', message: e.message, stack: e.stack || '' });
-  });
-  await page.goto(baseFor(o) + (hash ? '#' + hash : ''), { waitUntil: 'load' });
-  await page.waitForFunction(() => window.orbiflow && window.orbiflow.state);
-  if (!plain) await page.evaluate(() => window.orbiflow.setDecompose(true));
-  if (!asIs && !/print=/.test(hash)) {
-    // (the list of prints is on the page only while the pattern is: with the Surface in front, on a narrow screen,
-    // the print is set as an address that names it sets it)
-    if (await page.locator('#print-pick').isVisible()) await pickPrint(page, 'commas');
-    else await page.evaluate(() => window.orbiflow.setPrint('commas'));
-    await page.waitForFunction(() => window.orbiflow.state().print === 'commas');
-    // (the page opens in the Jets, bare, and the key stays as it is through every print since his note of Sat 5 Dec
-    // 2026, 23:18: these sections were written for the commas with their marks, so the key is pressed for them)
-    await page.evaluate(() => window.orbiflow.setMarks(true));
-  }
-  await waitFrames(page, 2);
-  return { ctx, page };
-}
-const state = (page) => page.evaluate(() => window.orbiflow.state());
-/**
- * Choose a print: from the popover menu where it stands there, else as an address that names it does (Rings and Ripples left the list on Thu 3 Dec 2026).
- * The Weave and the Kagome weave are under one entry of the list, "Weave", since Sun 6 Dec 2026 (his note of Sat 5 Dec,
- * 22:22: "merge the weave and Kagome ... together. When Kagome is available, just use that. Just call it weave"), and
- * the entry shows whichever of the two the surface takes. A check that wants one of the two by its name asks for it
- * as an address does; `pickWeave` presses the entry, as a reader does.
- */
-// (the list of prints, opened. Whether it is open its key says: on a phone the list is a drawer since Sat 12 Dec 2026, and is
-// in sight for a sixth of a second while it slides shut. A press meant for a row of it then found no row)
-const openPrints = async (page) => { if ((await page.getAttribute('#print-pick', 'aria-expanded')) !== 'true') await page.click('#print-pick'); };
-const pickPrint = async (page, k) => {
-  if (k !== 'weave' && k !== 'kagome' && (await page.locator(`#print-menu .print-opt[data-print="${k}"]`).count()) && (await page.locator('#print-pick').isVisible())) {
-    await openPrints(page);
-    await page.click(`#print-menu .print-opt[data-print="${k}"]`);
-  } else {
-    await page.evaluate((k) => window.orbiflow.setPrint(k), k);
-  }
-};
-/**
- * The pencil on the picture, in Fluid and in the Jets (his notes of Fri 4 Dec 2026, 20:17 and 22:37: "a single small
- * icon with a pencil, and when I select it, it lets me draw"). Lit, a drag paints ('draw'); not lit, it slides the
- * picture ('pan'). This presses it until a drag does `mode`.
- */
-const inkTo = async (page, mode) => {
-  if ((await page.evaluate(() => document.getElementById('stage2').dataset.fluidMode)) !== mode) await page.click('#draw-btn');
-  await page.waitForFunction((m) => document.getElementById('stage2').dataset.fluidMode === m, mode);
-};
-/** The list's entry "Weave", pressed: the page is then in the Kagome weave where it can be drawn, else in the Weave. */
-const pickWeave = async (page) => {
-  await openPrints(page);
-  await page.click('#print-menu .print-opt[data-print="weave"]');
-  await page.waitForFunction(() => { const s = window.orbiflow.state(); return (s.print === 'weave' || s.print === 'kagome') && !s.moving; });
-};
-/** The entry of the list a print is under: the Kagome weave is under the Weave's, and the old commas (which left the
- * list on Sun 6 Dec 2026 and are set by name or by an address) under the entry of the commas that took their place. */
-const entryOf = (k) => (k === 'kagome' ? 'weave' : k === 'commas' ? 'drops' : k);
-/**
- * The key of the views, in the bar under the picture: the view in front (as the page's store of the drawings has it), the
- * drawings in the key that are in sight, each by the name it has in that store, the key's name for a reader, its title
- * and its text. (It took the place of the key at the top, whose drawings these are: his notes of Mon 7 Dec 2026, 11:29
- * and 16:54. Until Sat 12 Dec 2026 the sections on the charts read that store, which nobody sees, and not the key.)
- */
-const viewsKeyOf = (page) => page.evaluate(() => {
-  const k = document.getElementById('views-key'), store = document.getElementById('chart-btn');
-  const of = (el) => { const c = [...store.querySelectorAll('.ic-chart')].find((x) => x.innerHTML === el.innerHTML); return c ? [...c.classList].find((x) => x !== 'ic-chart') : 'another drawing'; };
-  return { chart: store.dataset.chart, shown: [...k.querySelectorAll('svg')].filter((el) => el.getClientRects().length > 0).map(of).join(' '), label: k.getAttribute('aria-label'), title: k.title, text: k.textContent.trim(), ready: !k.disabled };
-});
-const checkedPrint = (page) => page.evaluate(() => {
-  const b = document.querySelector('#print-menu .print-opt[aria-checked="true"]');
-  if (b) return b.dataset.print;
-  const s = document.getElementById('print');
-  return s ? s.value : null;
-});
-/** The main picture: 'pattern' or 'surface' (the tabs at its head; on a narrow screen only the main one is shown). */
-const mainTab = async (page, tab) => { await page.evaluate((tab) => window.orbiflow.setMain(tab), tab); await waitFrames(page, 2); };
-/**
- * The scissors, pressed where they always stand: in the bar while the Surface tab is up (his ask, Fri 4 Dec 2026:
- * "the "cut" button should be hidden and only appear when the "Surface" tab is active"; since his note of 14:18 that
- * day they are in the pattern's bar too, but only while the cutting is on). A check that stands on the pattern goes
- * to the Surface tab for the press and comes back to the pattern; the cutting stays as it was pressed.
- * how: 'click' or 'tap'.
- */
-const scissors = async (page, how = 'click') => {
-  const was = await page.evaluate(() => window.orbiflow.state().main);
-  if (was !== 'surface') await mainTab(page, 'surface');
-  await page[how]('#dec');
-  if (was !== 'surface') await mainTab(page, was);
-};
-// (at rest: nothing moves, and the names, which come up a little after the pattern stops, stand)
-const rest = async (page) => { await page.waitForFunction(() => { const s = window.orbiflow.state(); return !s.moving && !s.settling; }, null, { timeout: 15000 }); await waitFrames(page, 2); };
-// (a surface put up as a visitor does since Fri 4 Dec 2026, when the row of presets left the page: typed into the
-// field, which is then left, so that the keys pressed next reach the page and not the field)
-const pick = async (page, sig) => { await page.fill('#custom-in', sig); await page.evaluate(() => document.getElementById('custom-in').blur()); };
-/** css position of the copy of cone point f nearest the pattern's centre */
-const discAt = (page, f) => page.evaluate((f) => {
-  const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sc = window.orbiflow.scene(), kind = window.orbiflow.state().kind;
-  const R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2);
-  const best = sc.cones.filter((q) => q.f === f).sort((a, b) => (kind === 'H' ? a.p[2] - b.p[2] : Math.hypot(a.p[0], a.p[1]) - Math.hypot(b.p[0], b.p[1])))[0].p;
-  return kind === 'H' ? [r.left + r.width / 2 + (R * best[0]) / (1 + best[2]), r.top + r.height / 2 - (R * best[1]) / (1 + best[2])] : [r.left + r.width / 2 + (R / 2.35) * best[0], r.top + r.height / 2 - (R / 2.35) * best[1]];
-}, f);
-/** css position of the tip of the spike of cone point f on the surface, or null if it faces away */
-const spikeAt = (page, f) => page.evaluate((f) => {
-  const S = window.orbiflow.stage, r = S.canvas.getBoundingClientRect();
-  for (const p of S.pose.pieces) for (const e of p.ends) if (e.key === 'f' + f) { const q = S.project([p.c[0] + e.dir[0] * (p.R + e.h * 0.6), p.c[1] + e.dir[1] * (p.R + e.h * 0.6), p.c[2] + e.dir[2] * (p.R + e.h * 0.6)]); return q ? [r.left + q.x, r.top + q.y] : null; }
-  return null;
-}, f);
-// (the Pattern pane as it is seen: the pane of Two features, two handles with this page's own canvas over it)
-const snap = (page, name) => page.evaluate((name) => { const sh = window.orbiflow.shot(); window['__' + name] = sh.data.slice(); window.__sw = sh.w; return window['__' + name].length; }, name);
-const diff = (page, a, b) => page.evaluate(([a, b]) => { const A = window['__' + a], B = window['__' + b]; if (!A || !B || A.length !== B.length) return 1; const w = window.__sw; let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 24) { n++; const x = (i / 4) % w, y = Math.floor(i / 4 / w); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } window.__box = n ? [x0, y0, x1, y1, w] : null; return n / (A.length / 4); }, [a, b]);
-const box = (page) => page.evaluate(() => JSON.stringify(window.__box));
-const inked = (page, id) => page.evaluate((id) => { const c = document.getElementById(id); if (id === 'c2') { const d = window.orbiflow.shot().data; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) seen.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4)); return seen.size; } return c.width * c.height > 100 ? 99 : 0; }, id);
-/** where every cone point of the figure points, by key; and the most any of them has turned between two such readings (degrees) */
-const spikeDirs = (page) => page.evaluate(() => { const o = {}; for (const p of window.orbiflow.stage.pose.pieces) for (const e of p.ends) if (e.kind === 'spike') o[e.key] = e.dir; return o; });
-const turned = (a, b) => Math.max(...Object.keys(a).map((k) => { const u = a[k], v = b[k], c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; return (Math.atan2(Math.hypot(...c), u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) * 180) / Math.PI; }));
-/**
- * The figure's view as its stage holds it: [x, y, z, w, zoom], the unit quaternion that takes the world to the eye and
- * the zoom. And how the figure has turned ON THE SCREEN from one such view to another, as a turn about one line:
- * [about the screen's horizontal (the front goes down), about its upright (the front goes right), about the line
- * of sight (counter-clockwise)], radians. (Since Thu 3 Dec 2026 the view turns freely: a stroke turns the figure
- * about the line across the stroke on the screen, whichever way the figure stands.)
- */
-const viewQ = (page) => page.evaluate(() => [...window.orbiflow.stage.q, window.orbiflow.stage.view.zoom]);
-const turnBy = (a, b) => { const d = TURNS.qmul(b.slice(0, 4), TURNS.qconj(a.slice(0, 4))), s = Math.hypot(d[0], d[1], d[2]); if (s < 1e-15) return [0, 0, 0]; const g = (2 * Math.atan2(s, Math.abs(d[3])) * (d[3] < 0 ? -1 : 1)) / s; return [d[0] * g, d[1] * g, d[2] * g]; };
-const near3 = (u, v, eps) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) < eps;
-/** the names of the cone points that have a label on the figure (one hidden behind a ball has none) */
-// (the names at the figure's tips. Since Thu 3 Dec 2026 a tip has its mark whether it is named or not: a label without a name is no name)
-const named = (page) => page.evaluate(() => [...document.querySelectorAll('.fig-label:not(.is-cut)')].map((el) => el.textContent).filter(Boolean).sort().join(' '));
-const setRange = (page, sel, v) => page.evaluate(([sel, v]) => { const el = document.querySelectorAll('.card input[type=range]')[sel]; el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return Number(el.value); }, [sel, v]);
-
-const inPoly = (q, poly) => { let inside = false; for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) { const [xa, ya] = poly[a], [xb, yb] = poly[b]; if ((ya > q[1]) !== (yb > q[1]) && q[0] < ((xb - xa) * (q[1] - ya)) / (yb - ya) + xa) inside = !inside; } return inside; };
-const layOf = (shapes, wh) => {
-  const segD = (q, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / L)) : 0; return Math.hypot(q[0] - a[0] - t * vx, q[1] - a[1] - t * vy); };
-  const cross = (a, b, c, d) => { const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
-  const d = (i, j) => { const A = shapes[i], B = shapes[j]; let best = Infinity; for (const [P1, P2] of [[A, B], [B, A]]) for (const q of P1) for (let k = 0; k < P2.length; k++) best = Math.min(best, segD(q, P2[k], P2[(k + 1) % P2.length])); return best; };
-  const over = (i, j) => { const A = shapes[i], B = shapes[j]; for (let a = 0; a < A.length; a++) for (let b = 0; b < B.length; b++) if (cross(A[a], A[(a + 1) % A.length], B[b], B[(b + 1) % B.length])) return true; const deep = (P1, P2) => P1.some((q) => inPoly(q, P2) && Math.min(...P2.map((c, k) => segD(q, c, P2[(k + 1) % P2.length]))) > 2); return deep(A, B) || deep(B, A); };
-  let overlaps = 0, gap = Infinity;
-  for (let i = 0; i < shapes.length; i++) for (let j = i + 1; j < shapes.length; j++) { if (over(i, j)) overlaps++; gap = Math.min(gap, d(i, j)); }
-  const inside = shapes.length > 0 && shapes.every((sh) => sh.every((q) => q[0] >= 4 && q[1] >= 4 && q[0] <= wh[0] - 4 && q[1] <= wh[1] - 4));
-  return { overlaps, gap, inside, d };
-};
+const { turnBy } = await import('./check/helpers/turn-by.mjs');
 
 // ---- Registered test sections ----
 
@@ -28633,7 +28271,7 @@ if (isWorker) {
       process.exit(2);
     }
   }
-  browser = await launchBrowser();
+  setBrowser(await launchBrowser());
   const buildCheck = await verifyServedBuild(browser, base, expectedManifest, workerId);
   process.send({ ready: true, workerId, buildCheck });
   if (!buildCheck.ok) {
@@ -28665,10 +28303,10 @@ if (isWorker) {
           errorFingerprint: rec,
         });
       } finally {
-        currentPhase = 'teardown';
+        setCurrentPhase('teardown');
         for (const c of browser.contexts()) await c.close().catch(() => {});
-        currentSection = null;
-        currentPhase = 'global';
+        setCurrentSection(null);
+        setCurrentPhase('global');
       }
       const secStatus = threwErr ? 'threw' : failed > 0 ? 'fail' : 'ok';
       process.send({
@@ -28871,7 +28509,7 @@ if (isWorker) {
   if (!base) {
     const srv = await startServer(serveDir, expectedManifest);
     server = srv.server;
-    base = srv.url;
+    setBase(srv.url);
   }
 
   if (!manifestPath && expectedManifest) {
@@ -28884,7 +28522,7 @@ if (isWorker) {
   const t0 = Date.now();
 
   if (jobs <= 1 || selected.length === 1) {
-    browser = await launchBrowser();
+    setBrowser(await launchBrowser());
     const sectionRecs = [];
     const allSectionErrorRecords = [];
     let totalCount = 0, totalFailed = 0, totalUnjudged = 0;
@@ -28941,10 +28579,10 @@ if (isWorker) {
             errorFingerprint: rec,
           });
         } finally {
-          currentPhase = 'teardown';
+          setCurrentPhase('teardown');
           for (const c of browser.contexts()) await c.close().catch(() => {});
-          currentSection = null;
-          currentPhase = 'global';
+          setCurrentSection(null);
+          setCurrentPhase('global');
         }
         const aggSecErrs = aggregateErrors(errorRecords);
         for (const e of aggSecErrs) allSectionErrorRecords.push(e);
@@ -29149,7 +28787,7 @@ if (isWorker) {
     }
 
     if (!abortedBeforeChecks && soloQueue.length > 0) {
-      browser = await launchBrowser();
+      setBrowser(await launchBrowser());
       try {
         const soloBuildCheck = await verifyServedBuild(browser, base, expectedManifest, 'solo-main');
         workerDigests.push(soloBuildCheck);
@@ -29175,10 +28813,10 @@ if (isWorker) {
                 errorFingerprint: rec,
               });
             } finally {
-              currentPhase = 'teardown';
+              setCurrentPhase('teardown');
               for (const c of browser.contexts()) await c.close().catch(() => {});
-              currentSection = null;
-              currentPhase = 'global';
+              setCurrentSection(null);
+              setCurrentPhase('global');
             }
             results[idx] = {
               done: idx,
@@ -29203,7 +28841,7 @@ if (isWorker) {
         }
       } finally {
         await browser.close().catch(() => {});
-        browser = null;
+        setBrowser(null);
       }
     }
   } finally {
