@@ -1895,7 +1895,7 @@ test('the copies are their sources: planned() is draw2 as src/page-loop.js has i
 
 test('the plan is what draw2 decided: every kind of surface, the print and the outlines', (t) => {
   walk(t, 'what the print wants', {}, [
-    each('kind', 'H', 'E', 'S', 'B'), ALL_PRINTS, ...yesNo('inLodStill'), each('slideUntil', 900, 1000, 1100),
+    each('kind', 'H', 'E', 'S', 'B'), ALL_PRINTS, ...yesNo('inLodStill'), each('slideUntil', 900, 999.75, 1000, 1000.25, 1100),
     ...more(each('collarForCase', 0, 1, 2, 3), each('tick', 0, 1), ...yesNo('collarFast')),
   ], { must: ['world:bad', 'world:sphere', 'world:plane', 'the bad diagram drawn'] });
   walk(t, 'the collar: kept, the worker\'s, or made now', {}, [
@@ -1917,7 +1917,7 @@ test('the plan is what draw2 decided: the sphere', (t) => {
     each('glide', null, THING), each('play', null, THING), ...more(...yesNo('holding', 'inLodStill'), each('pendingSlide', null, THING), each('sinceMoved', 100, 400)),
   ], { must: ['sphere-gl:none', 'sphere-gl:full', 'sphere-2d:none', 'sphere-2d:full'] });
   walk(t, 'the sphere: at rest, and what is warmed then', globe, [
-    [P('chain'), P('jets', true), P('clocks')], ...yesNo('marks', 'moving', 'holding'), each('glide', null, THING), each('play', null, THING), each('pendingSlide', null, THING), less(each('sinceMoved', 179, 180, 400), each('sinceMoved', 100, 179, 180, 400)),
+    [P('chain'), P('jets', true), P('clocks')], ...yesNo('marks', 'moving', 'holding'), each('glide', null, THING), each('play', null, THING), each('pendingSlide', null, THING), less(each('sinceMoved', 179, 179.75, 180, 180.25, 400), each('sinceMoved', 100, 179, 179.75, 180, 180.25, 400)),
     ...yesNo('canWarmMarks', 'warmLine'), less(each('tick', 0), each('tick', 0, 1)), ...more(...yesNo('fading2', 'chainGL'), each('motion', null, MOTION.slide)),
   ], { must: ['a warming set', 'sphere marks warmed', 'play warmed'] });
   walk(t, 'the sphere: the weave and its colours, the names, what is chosen', globe, [
@@ -1937,11 +1937,11 @@ test('the plan is what draw2 decided: the sphere', (t) => {
 test('the plan is what draw2 decided: the two planes, the hand and the painter', (t) => {
   walk(t, 'the hand: moving, at rest', {}, [
     each('motion', null, MOTION.slide), ...yesNo('moving', 'holding'), each('glide', null, THING), each('play', null, THING), ...yesNo('zoomChanged'), each('pendingSlide', null, THING),
-    each('sinceMoved', 100, 179, 180, 400), each('tick', 0, 1), ...more(each('kind', 'H', 'E'), [P('chain'), P('clocks')]),
+    each('sinceMoved', 100, 179, 179.75, 180, 180.25, 400), each('tick', 0, 1), ...more(each('kind', 'H', 'E'), [P('chain'), P('clocks')]),
   ]);
   const everyView = [...VIEWS_H, ...VIEWS_E.flatMap((v) => [v, { ...v, frieze: true }, { ...v, rosette: true }, { ...v, frieze: true, rosette: true }])];
   walk(t, 'the painter: may the folding one be asked, of this view', SHARP, [
-    everyView, each('zoom', 0.5, 0.6, 1), ...yesNo('flagDomainGL', 'hasFolding'), ...more(...yesNo('folding'), SOME_PRINTS, ...yesNo('inLodStill', 'pane')),
+    everyView, each('zoom', 0.5, 0.599, 0.6, 0.601, 1), ...yesNo('flagDomainGL', 'hasFolding'), ...more(...yesNo('folding'), SOME_PRINTS, ...yesNo('inLodStill', 'pane')),
   ], { must: ['painter:folding', 'painter:strands'] });
   walk(t, 'the painter: may the folding one be asked, with the page and the hand as they are', SHARP, [
     [DISC, PLANE, { ...PLANE, frieze: true }], ...yesNo('flagDomainGL', 'hasFolding', 'inLodStill'), SOME_PRINTS, ...yesNo('pane'), each('probe', null, THING), each('slideUntil', 900, 1100), each('pendingSlide', null, THING),
@@ -1960,7 +1960,7 @@ test('the plan is what draw2 decided: the two planes, the hand and the painter',
   ]);
   walk(t, 'the painter: the cell\'s size, the rings and the ticks of a rest', OPEN, [
     less([DISC, UHP], VIEWS_H), [st(), st({ cuts: 0 }), st({ cuts: 1 }), st({ cuts: 1, colorSym: true }), st({ elementary: true, cuts: 1 })], less([P('chain'), P('commas')], [P('chain'), P('commas'), P('drops'), P('pebbles')]), ...yesNo('marks', 'decomposing', 'ringOrders'), [AT_REST, IN_MOTION],
-    less([CANNOT, SHARP], FOLDING), each('cellArea', 0, 0.5, 1, 2),
+    less([CANNOT, SHARP], FOLDING), each('cellArea', 0, 0.001, 0.5, 0.999, 1, 1.001, 2),
   ]);
   walk(t, 'the painter: which of the two, on the flat plane', OPEN, [
     VIEWS_E, each('zoom', 0.5, 1), [P('chain'), P('commas'), P('pebbles'), P('drops')], ...yesNo('marks', 'decomposing', 'flagCommasGlRest'), PHASES, less([CANNOT, FOLDING[1], SHARP], FOLDING),
@@ -1995,15 +1995,20 @@ test('the plan is what draw2 decided: the last sharp picture shown again', (t) =
   const zooms = (...pairs) => pairs.map(([zoom, anchorZoom]) => ({ zoom, anchorZoom }));
   assert.ok(farOf(accOf(0.0799)) < 0.08 && farOf(accOf(0.0801)) > 0.08 && farOf(accOf(0.3499)) < 0.35 && farOf(accOf(0.3501)) > 0.35 && farOf(accOf(0.2201)) > 0.22);
   assert.ok(0.59 / 0.5 === 1.18 && 0.5905 / 0.5 > 1.18 && 1.00009 / 1 - 1 < 1e-4 && 1.00011 / 1 - 1 > 1e-4);
+  // (and every number of the three reasons a hair inside and outside it: a number moved by a hair lived where the walk
+  // had nothing between it and its neighbour, the review of plan/pattern, Sun 13 Dec 2026, F1. A hair is a thousandth
+  // here, and a quarter of a millisecond on the clock)
+  assert.ok(0.8499 / 1 < 0.85 && 0.59005 / 0.5 > 1.18 && 0.59005 / 0.5 < 1.1805 && 1.051 / 1.051 === 1 && 1.151 / 1.151 === 1);
   walk(t, 'shown again, a turn: on each side of its numbers', way, [
     [accOf(0.05), accOf(0.0799), accOf(0.0801)].map((a) => ({ anchorAcc: a })), zooms([1, 1], [1.00009, 1], [1.00011, 1]), each('travelPx', 0.74, 0.75, 0.76), Object.values(MOTION).map((m) => ({ motion: m })),
   ], { must: ['reproject:turn', 'reproject:null'] });
   walk(t, 'shown again, a fast drag: on each side of its numbers', { ...way, motion: MOTION.slide }, [
-    [{ jsEma: 4.5, mobile: false }, { jsEma: 4.6, mobile: false }, { jsEma: 4.5, mobile: true }], each('travelPx', 1.49, 1.5, 1.51), zooms([1, 1], [1.05, 1.05], [1.06, 1.06], [1.00009, 1], [1.00011, 1]),
+    [{ jsEma: 4.499, mobile: false }, { jsEma: 4.5, mobile: false }, { jsEma: 4.501, mobile: false }, { jsEma: 4.6, mobile: false }, { jsEma: 4.5, mobile: true }], each('travelPx', 1.49, 1.5, 1.51),
+    zooms([1, 1], [1.049, 1.049], [1.05, 1.05], [1.051, 1.051], [1.06, 1.06], [1.00009, 1], [1.00011, 1]),
     [accOf(0.15), accOf(0.3499), accOf(0.3501)].map((a) => ({ anchorAcc: a })), each('anchorReused', 0, 1, 2), each('motion', MOTION.slide, null),
   ], { must: ['reproject:fast-drag', 'reproject:null'] });
   walk(t, 'shown again, a step of the zoom: on each side of its numbers', { ...way, motion: null }, [
-    ...yesNo('zoomChanged'), zooms([1, 1], [1.15, 1.15], [1.16, 1.16], [0.85, 1], [0.849, 1], [0.59, 0.5], [0.5905, 0.5]), [accOf(0.05), accOf(0.22), accOf(0.2201)].map((a) => ({ anchorAcc: a })), each('anchorReused', 0, 1),
+    ...yesNo('zoomChanged'), zooms([1, 1], [1.149, 1.149], [1.15, 1.15], [1.151, 1.151], [1.16, 1.16], [0.85, 1], [0.8499, 1], [0.849, 1], [0.59, 0.5], [0.59005, 0.5], [0.5905, 0.5]), [accOf(0.05), accOf(0.22), accOf(0.2201)].map((a) => ({ anchorAcc: a })), each('anchorReused', 0, 1),
   ], { must: ['reproject:zoom', 'reproject:null'] });
   const motions = Object.values(MOTION).map((m) => ({ motion: m }));
   const slow = [{ jsEma: 4.5, mobile: false }, { jsEma: 5, mobile: false }, { jsEma: 4.5, mobile: true }, { jsEma: 5, mobile: true }];
@@ -2062,7 +2067,7 @@ test('the plan is what draw2 decided: what the painter is told, and what follows
   assert.deepEqual(new Set(ALL_PRINTS.map((p) => JSON.stringify([p.fluidy, p.strandy, p.figured, p.woven, p.motif, p.scrollLayout, p.fluidHasDomain, ['chain', 'kagome', 'ripples'].includes(p.print) ? p.print : '']))),
     new Set(ONE_OF_EACH.map((p) => JSON.stringify([p.fluidy, p.strandy, p.figured, p.woven, p.motif, p.scrollLayout, p.fluidHasDomain, ['chain', 'kagome', 'ripples'].includes(p.print) ? p.print : '']))), 'one print of each kind: no kind is left out');
   walk(t, 'the sharp picture taken at a step of the zoom', {}, [
-    ...yesNo('zoomChanged'), views, prints, ...yesNo('pane', 'decomposing'), each('sel', SEL.none, SEL.feature), less(each('active', null, 0), each('active', null, 0, 3)), each('preview', null, THING), each('zoom', 1, 1.05, 1.1),
+    ...yesNo('zoomChanged'), views, prints, ...yesNo('pane', 'decomposing'), each('sel', SEL.none, SEL.feature), less(each('active', null, 0), each('active', null, 0, 3)), each('preview', null, THING), each('zoom', 1, 1.049, 1.05, 1.051, 1.1),
   ]);
   walk(t, 'the sharp picture kept, to be shown again', { canReproject2: true }, [
     views, less(prints.slice(0, 2), prints), ...yesNo('pane', 'decomposing'), each('sel', SEL.none, SEL.feature), each('active', null, 0), each('preview', null, THING), ...yesNo('hasReproject', 'canReproject2'), each('rpx', 290, 298, 299, 300),
@@ -2154,7 +2159,7 @@ test('the plan is what draw2 decided: every input at once, at random', (t) => {
 test('the plan is what the stage \'pattern.render\' decided: may draw2 be left out of a frame of the fluid\'s, and what follows', (t) => {
   const stage = { bodies: [legacyStage, plannedStage] };
   // is the picture at rest (five things), and the thirteen that must hold besides
-  const rest = [...yesNo('moving'), each('glide', null, THING), each('play', null, THING), each('pendingSlide', null, THING), each('sinceMoved', 100, 179, 180, 400)];
+  const rest = [...yesNo('moving'), each('glide', null, THING), each('play', null, THING), each('pendingSlide', null, THING), each('sinceMoved', 100, 179, 179.75, 180, 180.25, 400)];
   const besides = [
     ...yesNo('inLodStill', 'structuralOverlay', 'marks'), each('sel', SEL.none, SEL.feature), each('active', null, 0), each('preview', null, THING), each('probe', null, THING),
     ...yesNo('fading', 'decomposing', 'tagsSeeded', 'hadSlide'), each('slideUntil', 900, 1000, 1100), ...yesNo('didMove', 'zoomChanged'),
@@ -2164,6 +2169,9 @@ test('the plan is what the stage \'pattern.render\' decided: may draw2 be left o
     walk(t, 'the fluid\'s frame: is the picture at rest', { slideUntil: 1100 }, [...rest, ...yesNo('marks', 'hadSlide', 'didMove'), each('tick', 0, 1)], { ...stage, must: ['draw2 left out', 'draw2 not left out'] });
     walk(t, 'the fluid\'s frame: the thirteen that must hold besides, at rest and not', {}, [each('sinceMoved', 100, 400), ...besides], { ...stage, must: ['draw2 left out', 'draw2 not left out'] });
   }
+  // (the slide's end a quarter of a millisecond on each side of the clock, the rest holding besides: the review of
+  // plan/pattern's F1, a number moved by a hair)
+  walk(t, 'the fluid\'s frame: the slide\'s end by a hair', {}, [each('slideUntil', 999.75, 1000, 1000.25), ...yesNo('hadSlide', 'didMove', 'zoomChanged'), each('sinceMoved', 100, 400)], { ...stage, must: ['draw2 left out', 'draw2 not left out'] });
   walk(t, 'the fluid\'s frame: what follows, draw2 with what it is handed or the rest\'s redraw', { slideUntil: 1100 }, [
     ...yesNo('moved0Same', 'hadSlide', 'didMove', 'marks', 'moving'), each('motion', null, MOTION.slide), each('sinceMoved', 0, 100, 179, 400), each('tick', 0, 1),
   ], { ...stage, must: ['draw2 left out', 'draw2 called by the stage', 'the rest\'s redraw came'] });
