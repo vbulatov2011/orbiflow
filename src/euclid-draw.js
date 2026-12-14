@@ -8,7 +8,7 @@ import { projectEuclidInto, euclidScaleAt, euclidMarkAngle } from './euclid-char
 import { BAND, ROSETTE_VIEW } from './euclidean.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { xform3, clipS2Runs } from './sphere-draw.js';
-import { mixHex, roundKeep, roundOutline, COMMA_ROUND_PX, drawNamePill, recordMarkStat, bucketInMap, paintCollarTierPaths, EDGE_MIN, EDGE_FLOOR } from './disc-paint-2d.js';
+import { mixHex, roundKeep, roundOutline, COMMA_ROUND_PX, drawNamePill, recordMarkStat, bucketInMap, paintCollarTierPaths, EDGE_FLOOR } from './disc-paint-2d.js';
 import { subdivideE2 } from './smooth.js';
 
 const TAU = 2 * Math.PI;
