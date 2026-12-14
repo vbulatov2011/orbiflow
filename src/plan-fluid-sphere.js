@@ -238,6 +238,26 @@ export function directMoments(dev, s) {
   return directTaps;
 }
 
+/**
+ * The moments of the one-pass shutter, and whether they are jittered, when Peirce's chart slides: more moments for a
+ * longer slide, at most 24 on a phone and 64 elsewhere, and no jitter where they stand 1.8 px apart or closer.
+ * `dispTaps` and `dispNoJit` are their values before (the direct turn's, else the caller's taps), `Gs` the chart's
+ * geometry, `peirceTravelPx` how far the frame carries a point, `nTaps` the caller's taps. Fills and returns `out`.
+ */
+export function peirceTaps(dev, s, out) {
+  const { isPhone } = dev;
+  const { Gs, peirceTravelPx, nTaps } = s;
+  let { dispTaps, dispNoJit } = s;
+        if (Gs.chartId === 2 && peirceTravelPx > 0.35) {
+          const cap = isPhone ? 24 : 64;
+          dispTaps = Math.max(nTaps, Math.min(cap, Math.ceil(peirceTravelPx / 1.35)));
+          dispNoJit = (peirceTravelPx / dispTaps) <= 1.8;
+  }
+  out.dispTaps = dispTaps;
+  out.dispNoJit = dispNoJit;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -393,5 +413,19 @@ export const LEVERS = Object.freeze({
       directTaps: [0],
     },
     odd: 'the third way is found by trying: where this gives 0, the two-pass shutter is taken only if its programs and map are ready (ensureTentResources, an effect left in the engine), and else the frame falls through to the one pass; only lastBlurStats tells which drew (the inventory, F1569)',
+  },
+  peirceTaps: {
+    from: 'src/fluid-sphere-gl.js:1631-1634',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['Gs', 'Gs.chartId', 'peirceTravelPx', 'nTaps', 'dispTaps', 'dispNoJit'],
+    edges: {
+      Gs: [{ chartId: 0 }, { chartId: 2 }, { chartId: 4 }],
+      peirceTravelPx: [0.34, 0.35, 0.36, 1.34, 1.35, 1.36, 2.7, 2.71, 3.6, 10, 32.4, 33, 43, 43.2, 44.4, 86.4, 87, 100, 115, 115.2, 118.4, 200],
+      nTaps: [0, 1, 2, 3, 8, 23, 24, 25, 63, 64, 65, 100],
+      dispTaps: [5],
+      dispNoJit: [false, true],
+    },
+    odd: '',
   },
 });

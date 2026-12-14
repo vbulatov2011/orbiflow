@@ -6,7 +6,7 @@ import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView, withClass } from './device-profile.js';
 import {
   base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters, dyeAdvection, velSyncSkip,
-  dyeFaceRes, linearLight, shutterMoments, shutterMapSide, directMoments,
+  dyeFaceRes, linearLight, shutterMoments, shutterMapSide, directMoments, peirceTaps,
 } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
@@ -1189,8 +1189,9 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   };
   const renderFacts = {
     curLowTier: false, tier: 0, G: 1, Gs: null, wPx: 0, BASE_DYE_RES: 0, dark: false, canTentChart: false, travelPx: 0,
-    plan: null, sLen: 0, globe: false, directTaps: 0,
+    plan: null, sLen: 0, globe: false, directTaps: 0, peirceTravelPx: 0, nTaps: 0, dispTaps: 0, dispNoJit: false,
   };
+  const peirceOut = { dispTaps: 0, dispNoJit: false };
 
   return {
     get simFaceRes() { return SIM_RES; },
@@ -1638,11 +1639,14 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       let dispTaps = directTaps || nTaps;
       let dispNoJit = directTaps > 0;
       if (nTaps > 1 && open > 0 && before) {
-        if (Gs.chartId === 2 && peirceTravelPx > 0.35) {
-          const cap = isPhone ? 24 : 64;
-          dispTaps = Math.max(nTaps, Math.min(cap, Math.ceil(peirceTravelPx / 1.35)));
-          dispNoJit = (peirceTravelPx / dispTaps) <= 1.8;
-        }
+        renderFacts.Gs = Gs;
+        renderFacts.peirceTravelPx = peirceTravelPx;
+        renderFacts.nTaps = nTaps;
+        renderFacts.dispTaps = dispTaps;
+        renderFacts.dispNoJit = dispNoJit;
+        peirceTaps(dev, renderFacts, peirceOut);
+        dispTaps = peirceOut.dispTaps;
+        dispNoJit = peirceOut.dispNoJit;
         const fbTravel = Gs.chartId === 2 ? peirceTravelPx : travelPx;
         lastBlurStats = { n1: dispTaps, n2: 0, total: dispTaps, effective: dispTaps, passes: 1, jitter: !dispNoJit, ...(fbTravel > 0 ? { tentTravel: fbTravel } : null) };
       }

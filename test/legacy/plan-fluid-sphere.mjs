@@ -190,3 +190,15 @@ export function directMoments({ plan, sLen, globe, travelPx, directTaps }) {
   }
   return directTaps;
 }
+
+/** The moments of the one-pass shutter, and whether they are jittered, when Peirce's chart slides. */
+export function peirceTaps({ Gs, peirceTravelPx, isPhone, nTaps, dispTaps, dispNoJit }) {
+  //<<< src/fluid-sphere-gl.js:1631-1634
+        if (Gs.chartId === 2 && peirceTravelPx > 0.35) {
+          const cap = isPhone ? 24 : 64;
+          dispTaps = Math.max(nTaps, Math.min(cap, Math.ceil(peirceTravelPx / 1.35)));
+          dispNoJit = (peirceTravelPx / dispTaps) <= 1.8;
+  //>>>
+  }
+  return { dispTaps, dispNoJit };
+}
