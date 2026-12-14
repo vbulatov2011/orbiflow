@@ -23,7 +23,7 @@ import { request as defaultRequest, later as defaultLater, cancelLater as defaul
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 import { deviceView } from './device-profile.js';
-import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext, belowBlur } from './plan-fluid-loop.js';
+import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext, belowBlur, shutterTaps } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -323,6 +323,8 @@ export function createFluidLoop(deps) {
   // (what the levers of src/plan-fluid-loop.js are handed of the device: the view of the engine's own phone flag as its
   // stats hold it, with no touch and no class; that file's head says why)
   const devLoop = deviceView(glInitStats);
+  // (for the shutter's taps: the loop's own tablet, as it is read from the browser above, goes to the lever)
+  const tapsIn = { knobCap: 0, fluidShutLog, isTabletGl, fastShut: false, px: 0 };
   defineKnob('fluid.pressureIters', [14, 10, 8, 6, 5, 4], baseIters);
   defineKnob('fluid.dyeAdvect', ['maccormack', 'semilag'], 'maccormack');
   defineKnob('fluid.displayFilter', ['catmull', 'bilinear'], 'catmull');
@@ -995,11 +997,8 @@ export function createFluidLoop(deps) {
       lastShutHold = null;
       return null;
     }
-    const cap = Number.isFinite(knobCap) ? Math.min(fluidShutLog.most, knobCap) : fluidShutLog.most;
-    const fastCap = isPhoneGl ? Math.min(cap, 6) : (isTabletGl ? Math.min(cap, 8) : cap);
-    const taps = fastShut
-      ? Math.max(2, Math.min(fastCap, Math.ceil(px / 2.2)))
-      : Math.max(2, Math.min(cap, Math.max(3, Math.ceil(px / 3))));
+    tapsIn.knobCap = knobCap; tapsIn.fastShut = fastShut; tapsIn.px = px;
+    const taps = shutterTaps(devLoop, tapsIn);
     fluidShutLog.shut++;
     fluidWas.shut = true;
     if (holding) {

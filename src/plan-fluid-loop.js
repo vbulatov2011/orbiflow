@@ -121,6 +121,24 @@ export function belowBlur(dev, s) {
   return false;
 }
 
+/**
+ * How many taps this frame's blur has (fluidShutter): by how far the picture moved (px), under the most the shutter's
+ * own governor allows (fluidShutLog.most: shutterMostNext) and the knob fluid.shutterTaps (knobCap, the level's), and
+ * under the fast shutter with a cap by device: 6 on a phone, 8 on a tablet. The phone is the view's flag (the loop's
+ * isPhoneGl); the tablet is the loop's own reading of the browser (src/fluid-loop.js:319, which stays: it reads the
+ * browser), handed in s as isTabletGl.
+ */
+export function shutterTaps(dev, s) {
+  const isPhoneGl = dev.isPhone;
+  const { knobCap, fluidShutLog, isTabletGl, fastShut, px } = s;
+    const cap = Number.isFinite(knobCap) ? Math.min(fluidShutLog.most, knobCap) : fluidShutLog.most;
+    const fastCap = isPhoneGl ? Math.min(cap, 6) : (isTabletGl ? Math.min(cap, 8) : cap);
+    const taps = fastShut
+      ? Math.max(2, Math.min(fastCap, Math.ceil(px / 2.2)))
+      : Math.max(2, Math.min(cap, Math.max(3, Math.ceil(px / 3))));
+  return taps;
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -194,5 +212,21 @@ export const LEVERS = Object.freeze({
     reads: ['px', 'fastShut'],
     edges: { px: [0, 0.74, 0.75, 0.76, 0.9, 1.0, 1.1, 5, NaN], fastShut: [false, true] },
     odd: '',
+  },
+  shutterTaps: {
+    from: 'src/fluid-loop.js:992-996',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['knobCap', 'fluidShutLog', 'fluidShutLog.most', 'isTabletGl', 'fastShut', 'px'],
+    edges: {
+      // (the knob's values and none; and 9, beside the 8 the tablet's cap compares with, which neither the knob nor the
+      // most reaches: the odd below)
+      knobCap: [undefined, NaN, 0, 2, 4, 6, 8, 9],
+      fluidShutLog: [3, 4, 5, 6, 7, 8, 9].map((most) => ({ shut: 0, apart: 0, most })),
+      isTabletGl: [false, true],
+      fastShut: [false, true],
+      px: [0, 1, 2.2, 4.4, 4.5, 6, 6.5, 6.6, 6.7, 9, 9.5, 12, 13.2, 15, 17.6, 18, 21, 24, 30],
+    },
+    odd: 'the tablet\'s cap changes nothing: Math.min(cap, 8) where cap is never over 8 (the most is at most SHUT_MOST.top, 8, and the knob\'s largest value is 8), and isTabletGl has no other reader; the device caps hold under the fast shutter only, the other arm takes cap alone',
   },
 });

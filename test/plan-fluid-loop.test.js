@@ -34,5 +34,7 @@ proveLevers(test, {
     engineTuning: (dev, s) => ({ ...freeOf(dev, s), next: PIECE, ...tunings(s, PIECE) }),
     specksOn: (dev, s) => ({ ...freeOf(dev, s), isJetsOn: () => s.jetsOn, deps: levelAsked(s) }),
     sparkOff: (dev, s) => ({ ...freeOf(dev, s), deps: levelAsked(s) }),
+    // (the loop's phone flag, isPhoneGl, is the view's: src/fluid-loop.js makes the view of it)
+    shutterTaps: (dev, s) => ({ ...freeOf(dev, s), isPhoneGl: dev.isPhone }),
   },
 });

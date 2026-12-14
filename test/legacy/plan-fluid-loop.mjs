@@ -98,3 +98,15 @@ export function belowBlur({ px, fastShut }) {
     }
   return false;
 }
+
+/** How many taps this frame's blur has (fluidShutter). */
+export function shutterTaps({ knobCap, fluidShutLog, isPhoneGl, isTabletGl, fastShut, px }) {
+  //<<< src/fluid-loop.js:992-996
+    const cap = Number.isFinite(knobCap) ? Math.min(fluidShutLog.most, knobCap) : fluidShutLog.most;
+    const fastCap = isPhoneGl ? Math.min(cap, 6) : (isTabletGl ? Math.min(cap, 8) : cap);
+    const taps = fastShut
+      ? Math.max(2, Math.min(fastCap, Math.ceil(px / 2.2)))
+      : Math.max(2, Math.min(cap, Math.max(3, Math.ceil(px / 3))));
+  //>>>
+  return taps;
+}
