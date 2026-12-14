@@ -1011,27 +1011,6 @@ function stampPeirceFill(path, lifted, tiles, G, roundOutline, wantRound = false
   return drew;
 }
 
-function stampPeirceStroke(path, lifted, tiles, G) {
-  const { cx, cy, S, ox, oy } = G;
-  const { us, vs, n, kind, evenOnly, bbox } = lifted;
-  if (n < 2) return;
-  const isClosed = kind === 'closed';
-  for (let ti = 0; ti < tiles.length; ti++) {
-    const tile = tiles[ti];
-    if (evenOnly && !tile.even) continue;
-    if (!tileBBoxVisible(bbox, tile, G, 16)) continue;
-    const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
-    if (tile.even) {
-      path.moveTo(cx + S * (mu + us[0] + ox), cy - S * (nv + vs[0] + oy));
-      for (let i = 1; i < n; i++) path.lineTo(cx + S * (mu + us[i] + ox), cy - S * (nv + vs[i] + oy));
-    } else {
-      path.moveTo(cx + S * (mu - us[0] + ox), cy - S * (nv - vs[0] + oy));
-      for (let i = 1; i < n; i++) path.lineTo(cx + S * (mu - us[i] + ox), cy - S * (nv - vs[i] + oy));
-    }
-    if (isClosed) path.closePath();
-  }
-}
-
 function drawPeirce(ctx, G, o, helpers, cache) {
   const { ground, edge, ink, dark, isFluid, marksOff, roundOutline, commaStats, markStats } = helpers;
   const { W, H, cx, cy, S, ox, oy } = G;
