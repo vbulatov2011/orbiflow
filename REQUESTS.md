@@ -10083,6 +10083,51 @@ runs under another section's name, or a section that no longer runs.
 **Not tried.** His iPads, phones and Safari. The tapes are Chromium on the stepped clock, and WebKit is replayed by its
 rule, not recorded. The M5 takes no batch work, and the lab box did not answer.
 
+**The eighth landing, in the morning (Mon 14 Dec): the pane's tape, and the proof of a split, by the second session.**
+
+- **The pane's tape** (`tools/pane-tape.mjs`, `tools/lib/pane-tape.mjs`, `tools/lib/pane-cells.mjs`), the proof that
+  step 12's lanes are held to.
+  - **What it runs.** The tree's real `createDisc`, in Node, on recording stand-ins for the pane's canvas, its pools
+    and WebGL2. Seeded tours of 17 surfaces in every chart each has, then probes that reach what a tour does not: the
+    sphere zoomed, names carried to rest, a theme changed on a kept rim, selections alone.
+  - **What it writes down.** Every draw: the readers, the tries and their answers, `setVisible`, clears, the 2D calls.
+  - **How it checks a change.** `--base <commit>` sets a lane's tree beside its base, run for run. `--spoil` runs
+    `plan-mutate`'s spoilings over `D.draw`: of 1,338, 1,133 are seen and 205 are listed with a reason, so none lives
+    unlisted.
+  - **What guards the tool itself.** Its own test holds a corpus of 178 spoilings the reviews showed it sees. They are
+    played on the source of one fixed commit, so the test checks the tool, not the tree a painters' lane is changing.
+    The test passes on the trees P1's own steps make.
+- **The proof of a split** (`node tools/check-split.mjs --verify <old tools/check.mjs>`).
+  - **What it checks.** That a split of the browser checks keeps every top-level statement of the old file whole, once
+    and in order, with only the spec's rewrites, each named by kind; anything else is named by file and line.
+  - **What it is for.** The paused branches that edit the old `tools/check.mjs` (Draw, maps, Drum, Klein, phone-notes)
+    split theirs again and prove it. Their steps, rehearsed on all six, are in
+    `docs/reports/refactor/tests/split-a-paused-branch.md`.
+  - **What changed in the hand-over.** A way back after a wrong rebase that checks the branch's own commits are all
+    there; a split that stops half way is caught by its exit and by `--verify`'s line naming the registry.
+
+**Checks for it.**
+- **The pane's tape** was reviewed five times, each time with spoilings and blindings of its own, and mended four
+  times. The last look found no must.
+- **The proof of a split** was reviewed four times and mended three times. Its last must was in the hand-over's words,
+  and the lander wrote them into the page above.
+- **At the landing's tree:**
+  - the unit suite on the mini, 3,175 tests: 3,173 pass, 2 skipped, none fail;
+  - the two lanes' tests, the map's, served-build's and the collector guard's, 82 tests: none fail;
+  - `--verify` of main's split against 5aa81b8: PASS, 337 of 337 statements.
+- **Not owed:** the whole browser ratchet and golden frames, because no file of `src/` changed.
+
+**Nothing to look at.** These are tools.
+
+**Found on the way, and left.**
+- The pane's tape does not hold the lanes' own call, `--base <commit>` alone, in its test, nor the length of its runs
+  beyond the corpus's places. These are the fifth look's two shoulds.
+- Its test takes about a minute on the loaded mini, the longest of the unit files.
+- `--verify` does not promise that a file stands in its area's folder (the owner's `--place` says that), and it lets
+  `here` be worked out by another function than `fileURLToPath`.
+
+**Not tried.** His devices: nothing here draws.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut
