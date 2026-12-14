@@ -1291,6 +1291,12 @@ test('the corpus through the command, as a lane runs it: --base of a commit that
     const base = await command(['--base', commit, '--head', tree.full, '--runs', run, '--jobs', '2']);
     assert.equal(base.code, 1, `--base of a commit that holds ${id} (${what}), --head ${tree.full.slice(0, 9)}: ${base.out}`);
     assert.ok(stepOf(base.out) <= step, `--base of a commit that holds ${id}: seen after its step ${step}: ${base.out}`);
+    // (and the lanes' own call, --base and nothing else, this tree the head (the fifth look's R5-S1: a command that
+    // recorded the base on both sides passed every test of the file). Where the two tapes part depends on this tree;
+    // that they part at all does not: no tree holds the entry's edits but the spoiled commit)
+    const own = await command(['--base', commit, '--runs', run, '--jobs', '2']);
+    assert.equal(own.code, 1, `--base of a commit that holds ${id} (${what}), this tree the head: ${own.out}`);
+    assert.match(own.out, /the head: this tree \(/, own.out);
     // (--record of that commit by --base, --record of the corpus's commit by --base, --compare of the two)
     const recA = path.join(dir, 'rec-spoiled'), recB = path.join(dir, 'rec-corpus');
     const ra = await command(['--record', recA, '--base', commit, '--runs', run, '--jobs', '2']);
