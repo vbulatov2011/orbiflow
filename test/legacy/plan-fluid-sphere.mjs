@@ -17,3 +17,11 @@ export function base({ isPhone, SPHERE_SIM_RES_PHONE, SPHERE_SIM_RES_DESKTOP, SP
   //>>>
   return { BASE_SIM_RES, SIM_RES, BASE_DYE_RES };
 }
+
+/** The pressure iterations a step takes where its caller names none. */
+export function pressureBase({ isPhone, isHighResTouch }) {
+  //<<< src/fluid-sphere-gl.js:116
+  const PRESSURE_ITERS = isPhone ? 12 : (isHighResTouch ? 10 : 14);
+  //>>>
+  return PRESSURE_ITERS;
+}

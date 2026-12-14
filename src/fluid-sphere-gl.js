@@ -4,7 +4,7 @@
 import { defineFlag, flag } from './flags.js';
 import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView } from './device-profile.js';
-import { base } from './plan-fluid-sphere.js';
+import { base, pressureBase } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
@@ -108,6 +108,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     ? (Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0)
     : 0;
   const glGpuClass = gpuClass || classifyGpu(readGlRenderer(gl), { isPhone, isTouch: isTouch || isPhone, maxTextureSize }).gpuClass;
+  // (from here on, the two flags under the class the engine goes by: the view the plan's levers are handed)
+  const dev = deviceView(devHead, glGpuClass);
   const parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
   const hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number');
   const isHighResTouch = highResTouch !== undefined
@@ -116,7 +118,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       typeof window === 'undefined'
       || ((window.innerWidth || 1024) * (window.innerHeight || 1024) * Math.min(2, window.devicePixelRatio || 1) ** 2 > 2e6)
     ));
-  const PRESSURE_ITERS = isPhone ? 12 : (isHighResTouch ? 10 : 14);
+  const PRESSURE_ITERS = pressureBase(dev, { isHighResTouch });
 
   let perfHooks = perf || null;
   let lastFbo = null;

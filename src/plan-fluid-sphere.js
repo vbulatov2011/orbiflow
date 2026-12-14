@@ -39,6 +39,17 @@ export function base(dev, s, out) {
   return out;
 }
 
+/**
+ * The pressure iterations a step takes where its caller names none. `isHighResTouch` is the engine's own answer to
+ * "a touch screen of more than two million pixels", which reads the window (BASE's lines 110-115, left in the engine).
+ */
+export function pressureBase(dev, s) {
+  const { isPhone } = dev;
+  const { isHighResTouch } = s;
+  const PRESSURE_ITERS = isPhone ? 12 : (isHighResTouch ? 10 : 14);
+  return PRESSURE_ITERS;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -47,5 +58,13 @@ export const LEVERS = Object.freeze({
     reads: [],
     edges: {},
     odd: '',
+  },
+  pressureBase: {
+    from: 'src/fluid-sphere-gl.js:116',
+    dev: 'dev',
+    when: 'load',
+    reads: ['isHighResTouch'],
+    edges: { isHighResTouch: [false, true] },
+    odd: 'through the page only a phone at the knob\'s default reads this count in a step: off a phone the caller names a count every time (the inventory, F116), so 10 and 14 reach the stats\' pressureIters and no step. isHighResTouch is a second, private "tablet" beside the class tablet_high',
   },
 });
