@@ -1212,10 +1212,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   function ensureSphereZoomGL({ staggered = false } = {}) {
     if (sphereZoomGL || !gl || !ready || lost) return sphereZoomGL;
-    const tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch);
-    const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch)
-      ? 1280
-      : (tabletHigh ? 768 : undefined);
+    // (src/plan-fluid.js, `sphereZoomChild`, of the GL context's class)
+    const { tabletHigh, childDyeRes } = fluidPlan.sphereZoomChild(ctx.devGl, {}, {});
     const z = initChildSolver(createFluidSphereZoomGL, childDyeRes, staggered, tabletHigh ? { simRes: 128 } : null);
     sphereZoomGL = z;
     return z;

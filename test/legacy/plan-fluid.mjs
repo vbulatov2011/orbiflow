@@ -191,6 +191,17 @@ export function hypZoomChild({ glMaxTextureSize, isPhone, glGpuClass, isTouch })
   return { wantDeskHypRes, extraOpts };
 }
 
+/** The sphere's zoom window's ink grid (ensureSphereZoomGL): the GL context's class and the flags. */
+export function sphereZoomChild({ isPhone, glGpuClass, isTouch }) {
+  //<<< src/fluid-gl.js:1244-1247
+    const tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch);
+    const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch)
+      ? 1280
+      : (tabletHigh ? 768 : undefined);
+  //>>>
+  return { tabletHigh, childDyeRes };
+}
+
 /**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each

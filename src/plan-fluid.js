@@ -328,6 +328,23 @@ export function hypZoomChild(dev, s, out) {
   return out;
 }
 
+/**
+ * The sphere's zoom window: whether the device takes the tablet's sizes (any touch device that is no phone, or
+ * tablet_high), and its ink grid (1280 on a desk of desktop_high, 768 on a tablet, the engine's default on a phone). Of
+ * the GL context's class (`dev` is ctx.devGl). The engine hands the window a flow grid of 128 on a tablet in the call
+ * that makes it, a line with an effect, which stays there.
+ */
+export function sphereZoomChild(dev, s, out) {
+  const { isPhone, isTouch } = dev, glGpuClass = dev.gpuClass;
+    const tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch);
+    const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch)
+      ? 1280
+      : (tabletHigh ? 768 : undefined);
+  out.tabletHigh = tabletHigh;
+  out.childDyeRes = childDyeRes;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -533,5 +550,13 @@ export const LEVERS = Object.freeze({
     // (no limit read; at, under and over 256 and 2560; the largest card's)
     edges: { glMaxTextureSize: [0, 255, 256, 257, 2559, 2560, 2561, 16384] },
     odd: 'its name says a class (tablet_high) and its test is any touch device that is no phone, or that class; the window\'s engine makes the same test again (src/fluid-hyp-zoom-gl.js). At a largest texture of 2560 both arms of the size give 2560',
+  },
+  sphereZoomChild: {
+    from: 'src/fluid-gl.js:1244-1247',
+    dev: 'devGl',
+    when: 'event',
+    reads: [],
+    edges: {},
+    odd: 'its name says a class (tablet_high) and its test is any touch device that is no phone, or that class',
   },
 });
