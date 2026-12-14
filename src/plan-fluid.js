@@ -299,6 +299,18 @@ export function lowSparks(dev, s) {
   return skipSparks;
 }
 
+/**
+ * The size of the finer ink window a zoom opens (ensureChildZoom, the flat and the hyperbolic windows): the caller's
+ * desktop size (2048 flat; 2560, or the card's largest texture, hyperbolic) on a desk of the class desktop_high, and
+ * none elsewhere, so that the window's engine takes its own default. Of the GL context's class: `dev` is ctx.devGl.
+ */
+export function zoomChildDyeRes(dev, s) {
+  const { isPhone, isTouch } = dev, glGpuClass = dev.gpuClass;
+  const { desktopRes } = s;
+    const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch) ? desktopRes : undefined;
+  return childDyeRes;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -485,6 +497,15 @@ export const LEVERS = Object.freeze({
     when: 'view',
     reads: ['devGl', 'devGl.gpuClass', 'perfGovernor'],
     edges: { perfGovernor: [true, false, 1, undefined] },
+    odd: '',
+  },
+  zoomChildDyeRes: {
+    from: 'src/fluid-gl.js:1223',
+    dev: 'devGl',
+    when: 'event',
+    reads: ['desktopRes'],
+    // (the flat window's 2048, the hyperbolic one's 2560 and a card's smaller limit)
+    edges: { desktopRes: [2048, 2560, 1024] },
     odd: '',
   },
 });

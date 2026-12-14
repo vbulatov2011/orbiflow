@@ -166,6 +166,14 @@ export function lowSparks({ gpuClass, glGpuClass, flag }) {
   return skipSparks;
 }
 
+/** The finer ink window's size (ensureChildZoom): the GL context's class and the flags. */
+export function zoomChildDyeRes({ glGpuClass, isPhone, isTouch, desktopRes }) {
+  //<<< src/fluid-gl.js:1223
+    const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch) ? desktopRes : undefined;
+  //>>>
+  return childDyeRes;
+}
+
 /**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each

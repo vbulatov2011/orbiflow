@@ -1189,7 +1189,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   function ensureChildZoom(existing, assign, factory, desktopRes, staggered, extraOpts = null) {
     if (existing || !gl || !ready || lost) return existing;
-    const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch) ? desktopRes : undefined;
+    // (src/plan-fluid.js, `zoomChildDyeRes`, of the GL context's class)
+    const childDyeRes = fluidPlan.zoomChildDyeRes(ctx.devGl, { desktopRes });
     const z = initChildSolver(factory, childDyeRes, staggered, extraOpts);
     assign(z);
     return z;
