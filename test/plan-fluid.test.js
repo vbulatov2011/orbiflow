@@ -29,6 +29,8 @@ export const CHANGES_NOTHING = {
   // hypZoomChild: the size keeps the card's limit under 2560 and is 2560 otherwise; the two meet at 2560.
   'hypZoomChild: < -> <= #1': 'it differs only at a limit of 2560, where the arm that keeps the limit gives 2560 and the other gives 2560 too',
   'hypZoomChild: 2560 -> 2561 #1': 'it differs only at a limit of 2560, where the arm that keeps the limit gives 2560 and the other gives 2560 too',
+  // keepSharp: of the filter only 'bilinear' is asked.
+  'keepSharp: \'catmull\' -> \'catmull~\' #1': 'the filter is only asked whether it is \'bilinear\': \'catmull\' and \'catmull~\' both give 0 (the lever\'s odd)',
 };
 
 proveLevers(test, {
@@ -45,6 +47,7 @@ proveLevers(test, {
     }),
     lowExtras: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined) }),
     lowSparks: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined) }),
+    keepSharp: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined) }),
     sphereLowTier: (dev, s) => ({
       ...freeOf(dev, s),
       readKnob: (name) => (name === 'fluid.stepRate' ? s.stepRateKnob : (name === 'fluid.displayFilter' ? s.displayFilterKnob : undefined)),

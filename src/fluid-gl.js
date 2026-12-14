@@ -7,7 +7,7 @@ import { euclidChartGeom } from './euclid-chart.js';
 import { defineFlag, flag } from './flags.js';
 import { knob, knobDefs } from './knobs.js';
 import { classifyGpu, readGlRenderer } from './governor.js';
-import { deviceView } from './device-profile.js';
+import { deviceView, withClass } from './device-profile.js';
 // (the engine's decisions by device and level: each a lever of the plan, handed a view of the device and what the old
 // lines read)
 import * as fluidPlan from './plan-fluid.js';
@@ -1481,6 +1481,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     shut: false, nTaps: 0, shutOpen: 0, shutStep: 0, turnVal: 0, mAlphaR: 0, fastTouchShut: false, shutFilter: 0,
     bloomLevels: 3, cuspCadenceR: 'auto', baseShutScale: 1.0,
   };
+  // (what the render's levers of src/plan-fluid.js read, filled before each call with what the old lines read at that
+  // moment: kept, so that a frame makes nothing)
+  const renderS = { perfGovernor: undefined, filterForced: false, args: null, rawFilterKnob: undefined };
   const renderOut = {
     fidelityPpt: 1.0,
     fidelityCenterPpt: 1.0,
@@ -1812,9 +1815,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const tierR = Number.isFinite(args.tier) ? Math.max(0, Math.round(args.tier)) : 0;
         lastRenderTier = tierR;
         const gpuClassNow = args.gpuClass || gpuClass;
-        const keepSharpStatic = flag('perf.governor') === true && gpuClassNow !== 'mobile_low' && !filterForced;
-        const kFilter = args.displayFilter || (keepSharpStatic ? 'catmull' : rawFilterKnob);
-        const useBilinear = kFilter === 'bilinear' ? 1 : 0;
+        // (the frame's own view, under the frame's class: what the render's levers are handed. It is the very object
+        // the frame's record gets further down, made here because the record holds the last render's until then)
+        const devNow = withClass(devView, args.gpuClass);
+        // (the display filter at rest: src/plan-fluid.js, `keepSharp`; the flag read first, as before)
+        renderS.perfGovernor = flag('perf.governor'); renderS.filterForced = filterForced;
+        renderS.args = args; renderS.rawFilterKnob = rawFilterKnob;
+        const useBilinear = fluidPlan.keepSharp(devNow, renderS);
         const kDrs = Number.isFinite(args.drsScale)
           ? args.drsScale
           : (knobsGetter ? knobsGetter('fluid.drsScaleOverride') : undefined);

@@ -410,6 +410,23 @@ export function sphereLowTier(dev, s) {
   return lowTier;
 }
 
+// ---- render: each lever below is handed `devNow`, the frame's own view (made once beside the frame's class), and the
+// record the engine keeps for the render, filled before each call with what the old lines read at that moment
+
+/**
+ * The picture's display filter at rest: the caller's, else the sharp one under the governor unless the frame's class
+ * is mobile_low or the knob is forced, else the knob's. 1 where it is the cheap (bilinear) one. The old lines asked
+ * `flag('perf.governor')` first, as the engine still does: its value is s.perfGovernor.
+ */
+export function keepSharp(dev, s) {
+  const gpuClassNow = dev.gpuClass;
+  const { perfGovernor, filterForced, args, rawFilterKnob } = s;
+        const keepSharpStatic = perfGovernor === true && gpuClassNow !== 'mobile_low' && !filterForced;
+        const kFilter = args.displayFilter || (keepSharpStatic ? 'catmull' : rawFilterKnob);
+        const useBilinear = kFilter === 'bilinear' ? 1 : 0;
+  return useBilinear;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -669,5 +686,18 @@ export const LEVERS = Object.freeze({
     reads: ['stepRateKnob', 'displayFilterKnob'],
     edges: { stepRateKnob: [1, 2, 3, undefined], displayFilterKnob: ['catmull', 'bilinear', undefined] },
     odd: '',
+  },
+  keepSharp: {
+    from: 'src/fluid-gl.js:1838-1840',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['perfGovernor', 'filterForced', 'args', 'args.displayFilter', 'rawFilterKnob'],
+    edges: {
+      perfGovernor: [true, false, 1, undefined],
+      filterForced: [false, true],
+      args: [{}, { displayFilter: 'bilinear' }, { displayFilter: 'catmull' }, { displayFilter: '' }],
+      rawFilterKnob: ['catmull', 'bilinear', undefined],
+    },
+    odd: 'the sharp filter\'s name is chosen and never asked: only \'bilinear\' is (useBilinear), so the arm that keeps it sharp gives 0 by not being bilinear',
   },
 });

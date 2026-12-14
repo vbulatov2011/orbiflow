@@ -251,6 +251,16 @@ export function sphereLowTier({ readKnob }) {
   return lowTier;
 }
 
+/** The picture's display filter at rest (render): the frame's class, the flag, the knob and whether it is forced. */
+export function keepSharp({ flag, gpuClassNow, filterForced, args, rawFilterKnob }) {
+  //<<< src/fluid-gl.js:1838-1840
+        const keepSharpStatic = flag('perf.governor') === true && gpuClassNow !== 'mobile_low' && !filterForced;
+        const kFilter = args.displayFilter || (keepSharpStatic ? 'catmull' : rawFilterKnob);
+        const useBilinear = kFilter === 'bilinear' ? 1 : 0;
+  //>>>
+  return useBilinear;
+}
+
 /**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each
