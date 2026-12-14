@@ -101,10 +101,6 @@ export function sphereChartsFor(subtype) {
   return SPHERE_CHARTS;
 }
 
-export function defaultSphereChart() {
-  return 'globe';
-}
-
 export function isSphereDiscChart(chart) {
   return chart === 'globe' || chart === 'projdisc' || chart === 'lambert';
 }

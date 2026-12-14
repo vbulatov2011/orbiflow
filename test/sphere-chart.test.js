@@ -12,7 +12,6 @@ import {
   isCentrosymmetricSpec,
   sphereSubtype,
   sphereChartsFor,
-  defaultSphereChart,
   isSphereDiscChart,
   normSphereChart,
   sphereChartOf,
@@ -60,7 +59,6 @@ test('SPHERE_CHARTS, SPHERE_CENTRO_CHARTS, SPHERE_NONCENTRO_CHARTS, normSphereCh
   assert.equal(SPHERE_CHART_NAMES.peirce, 'Peirce quincuncial');
   assert.equal(SPHERE_CHART_NAMES.projdisc, 'Projective disc');
   assert.equal(SPHERE_CHART_NAMES.lambert, 'Equal-area disc');
-  assert.equal(defaultSphereChart(), 'globe');
   assert.equal(isSphereDiscChart('globe'), true);
   assert.equal(isSphereDiscChart('projdisc'), true);
   assert.equal(isSphereDiscChart('lambert'), true);
