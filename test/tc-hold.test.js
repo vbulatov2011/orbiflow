@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { makeModel } from '../src/model.js';
 import { baseFluidDomain, buildFluidDomain, tcSigOf, tcSetRetryMs } from '../src/fluid-domain.js';
-import { tcSet, tcClear, tcParse, tcInfo } from '../src/tc-store.js';
+import { tcSet, tcClear, tcParse, tcInfo, tcUid } from '../src/tc-store.js';
 import { buildJets, jetNozzles } from '../src/jets.js';
 import { createHoldGL, holdBracket, HOLD_PROGRAMS, HOLD_VEL_FS, HOLD_VEL_H_FS, HOLD_LUT_H_FS, HOLD_VEL_S_SPEC, HOLD_RATE, HOLD_RATE_H, HOLD_RATE_S } from '../src/fluid-hold-gl.js';
 import { buildFaceShader, SYNC_VEL_SPEC, CURL_SPEC, VORTICITY_SPEC } from '../src/fluid-sphere-shaders.js';
@@ -234,6 +234,12 @@ test('the engine is wired for the hand: a flat piece, a hyperbolic one and a sph
   for (const [sig, text, kind] of [['*632', 't2.1.0.1', undefined], ['*2223', 't2.1.0.1.0', 'H'], ['*23i', 't2.1.0.0', 'H'], ['*532', 't2.1.1.1', 'S']]) {
     const d = piece(sig, text), h = d.tc.hold;
     assert.ok(h && h.list.length > 0 && h.kind === kind && Math.abs(h.part - d.tc.period / d.tc.m) < 1e-12, `${sig} ${text}: the fluid's piece carries it (${h ? h.kind : 'none'}, ${h ? h.part : '-'})`);
+    // (with the assignment's number in its key: a new assignment, even in the same words, is another hand, whose past
+    // the engine lets go when the key changes, fluid-hold-gl.js; a slider's rewrite of the same one keeps the number)
+    const uid = tcUid();
+    assert.ok(d.tc.uid === uid && h.key.startsWith(uid + '|') && (kind === undefined || h.uid === uid), `${sig} ${text}: the hand carries the assignment's number ${uid} (${h.key.split('|')[0]}, ${h.uid})`);
+    const again = piece(sig, text).tc.hold;
+    assert.ok(again.key !== h.key && again.key.startsWith(tcUid() + '|'), `${sig} ${text}: the same words set again are another hand (${again.key.split('|')[0]} after ${h.key.split('|')[0]})`);
   }
 
   const rec = recordingGl();
