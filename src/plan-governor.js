@@ -145,6 +145,17 @@ export function skipEvidence(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether the window's skips may step the level down at all, and count in its rate: always by the screen's word;
+ * else on a touch device or an integrated card, by the handover, or by the clock once the window holds a late frame
+ * of it. It reads what skipEvidence said of the sample, and the window's late frames of the clock.
+ */
+export function windowTrigger(dev, s) {
+  const { byShown, touchNow, isDesktopIgpu, byHandover, winClockSkips } = s;
+    const canTrigger = byShown || ((touchNow || isDesktopIgpu) && (byHandover || winClockSkips > 0));
+  return canTrigger;
+}
+
 export const LEVERS = Object.freeze({
   levelLevers: {
     from: 'src/governor.js:137-168',
@@ -206,5 +217,19 @@ export const LEVERS = Object.freeze({
       dSkips: [1, 4],
     },
     odd: 'on a desk that is no integrated card, no skip counts but those the screen reports: by the handover or by the clock its bucket\'s skips are 0, so the window never steps it down (a touch that lasts makes it a touch device here, and then they count)',
+  },
+  windowTrigger: {
+    from: 'src/governor.js:486',
+    dev: 'none',
+    when: 'frame',
+    reads: ['byShown', 'touchNow', 'isDesktopIgpu', 'byHandover', 'winClockSkips'],
+    edges: {
+      byShown: [false, true],
+      touchNow: [false, true],
+      isDesktopIgpu: [false, true],
+      byHandover: [false, true],
+      winClockSkips: [-1, 0, 1],
+    },
+    odd: '',
   },
 });

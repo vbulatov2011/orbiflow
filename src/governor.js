@@ -4,7 +4,9 @@
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { setKnob, setKnobs, knobDefs } from './knobs.js';
 import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
-import { tierPreset, levelLevers, reasons, baseIters, learnedTier, releaseReason, skipEvidence } from './plan-governor.js';
+import {
+  tierPreset, levelLevers, reasons, baseIters, learnedTier, releaseReason, skipEvidence, windowTrigger,
+} from './plan-governor.js';
 
 // What device this is, and the class of its graphics card, are said in device-profile.js since Sun 13 Dec 2026: the
 // detection and the classification that stood here, word for word. They keep the names this module gave them.
@@ -154,6 +156,7 @@ export function createGovernor(opts = {}) {
     byShown: false, byHandover: false, touchNow: false, isDesktopIgpu: false, allowClock: false,
     bucketDenom: 0, bucketClockSkips: 0, bucketGpuSkips: 0,
   };
+  const windowTriggerIn = { byShown: false, touchNow: false, isDesktopIgpu: false, byHandover: false, winClockSkips: 0 };
 
   let baselineSynced = true;
   let prevFrames = 0, prevShown = 0, prevSkips = 0, prevInTimeSkips = 0, prevGpuShownSkips = 0, prevClockSkips = 0;
@@ -406,7 +409,12 @@ export function createGovernor(opts = {}) {
       winClockSkips += bClockSkips[i];
     }
 
-    const canTrigger = byShown || ((touchNow || isDesktopIgpu) && (byHandover || winClockSkips > 0));
+    windowTriggerIn.byShown = byShown;
+    windowTriggerIn.touchNow = touchNow;
+    windowTriggerIn.isDesktopIgpu = isDesktopIgpu;
+    windowTriggerIn.byHandover = byHandover;
+    windowTriggerIn.winClockSkips = winClockSkips;
+    const canTrigger = windowTrigger(devView, windowTriggerIn);
     const gpuSkipRate = canTrigger && winDenom > 0 ? winGpuSkips / winDenom : 0;
     const clockSkipRate = allowClock && winDenom > 0 ? winClockSkips / winDenom : 0;
     recentGpuSkipPct = Math.round(Math.max(gpuSkipRate, clockSkipRate) * 10000) / 100;

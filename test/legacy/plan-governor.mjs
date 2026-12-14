@@ -106,3 +106,11 @@ export function skipEvidence({ curBy, effectiveIsTouch, gpuInfo, dShown, dFrames
   //>>>
   return { byShown, byHandover, touchNow, isDesktopIgpu, allowClock, bucketDenom, bucketClockSkips, bucketGpuSkips };
 }
+
+/** Whether the window's skips may trigger: the line of sample() after the window's sums. */
+export function windowTrigger({ byShown, touchNow, isDesktopIgpu, byHandover, winClockSkips }) {
+  //<<< src/governor.js:486
+    const canTrigger = byShown || ((touchNow || isDesktopIgpu) && (byHandover || winClockSkips > 0));
+  //>>>
+  return canTrigger;
+}
