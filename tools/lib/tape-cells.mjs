@@ -255,6 +255,9 @@ export const MOTIONS = Object.freeze({
   'govern-finger': [{ n: 300, v: 900, dir: -0.8, hand: 'touch', skip: true }, { n: 12, v: 500, dir: -0.8, hand: 'fling' }, { n: 20 }],
   // (a step down, and 22 s of calm after it: sample() steps up only when 20 s have passed since a step down)
   'govern-long': [{ n: 220, v: 450, dir: 0.4, hand: 'mouse', skip: true }, { n: 1340, v: 300, dir: 0.4, hand: 'mouse' }, { n: 20 }],
+  // (a hard motion past the load's 1.5 s, then a second still: the page's rest timer fires 680 ms after the last moving
+  // frame, while the governor stands above its floor, and noteRest weighs it)
+  'govern-rest': [{ n: 100 }, { n: 30, v: 1300, dir: 0.3, hand: 'touch' }, { n: 60 }],
   // (the Fluid's shutter: two late pictures take two of its taps away and double its wait; 480 on time give one back)
   'shutter-long': [{ n: 8 }, { n: 30, v: 600, dir: 0.5, hand: 'mouse' }, { n: 7, v: 600, dir: 0.5, hand: 'mouse', late: 3 }, { n: 520, v: 600, dir: 0.5, hand: 'mouse' }, { n: 10 }],
   // (the card's heat, reading by reading on each side of the Fluid's latch: on above 13.0 ms or a queue above 14.5, a
@@ -596,6 +599,11 @@ function fluidCells() {
     ['tablet-tablet_high', 'shown:gpu:8', 'E-wide'], ['tablet-mobile_mid', 'shown:gpu:8', 'E-wide'], ['desk-desktop_igpu', 'shown:gpu:8', 'E-wide'],
     ['phone-mobile_mid', 'shown:gpu:8', 'E-wide'], ['tablet-tablet_high', 'handover:work:6', 'H-uhp'], ['phone-powervr', 'shown:gpu:8', 'H-uhp'],
   ]) add({ device, level: 'auto', view, motion: 'govern-long', meter }, 'governor: a step down, and the calm after it');
+  // (a hard motion, which the governor anticipates on a touch row, and a second still after it, when the page's rest
+  // timer calls noteRest: on the page it refuses, 680 ms being under its 4,000)
+  for (const device of ['phone-mobile_mid', 'tablet-tablet_high', 'tablet-mobile_mid']) {
+    for (const view of ['H-uhp', 'H-klein']) for (const print of ['jets', 'fluid']) add({ device, level: 'auto', view, motion: 'govern-rest', print }, 'governor: a hard motion, and a second still after it');
+  }
 
   // the card's heat by readings on each side of the Fluid's latch (the review's r01: no reading lay between 4 and 15.5
   // ms), on a row with a timer query, one without (tablet_high: only the queue speaks there), the M1 iPad's class, and a
