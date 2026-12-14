@@ -168,13 +168,16 @@ test('the ring of kept pictures: the two that stand round a time', () => {
 
 /**
  * A WebGL2 that draws nothing and keeps what it is asked: each program's fragment shader (`fs`), the uniforms it was
- * last given, and every draw in order, with its program and its uniforms as they stood (`draws`). `page()` puts it
- * behind the canvas a fluid engine makes, and `restore()` takes it away.
+ * last given, and every draw in order, with its program and its uniforms as they stood (`draws`), and the textures
+ * then bound at each unit (`tex`, by the unit's number, `gl.TEXTURE0 + n`), each with the size and the format it was
+ * made in (`made`). `page()` puts it behind the canvas a fluid engine makes, and `restore()` takes it away.
  */
 function recordingGl() {
   let id = 1;
   const draws = [], names = new Map();
-  let cur = null;
+  let cur = null, unit = 0;
+  // (the texture bound last at each unit, whatever its target: what a sampler of that unit reads at a draw)
+  const bound = new Map();
   const store = (loc, v) => { if (loc && loc.p) loc.p.set[loc.name] = v; };
   const known = {
     VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, ACTIVE_UNIFORMS: 0x8b86, FRAMEBUFFER_COMPLETE: 0x8cd5,
@@ -188,7 +191,10 @@ function recordingGl() {
     getActiveUniform: (p, i) => ({ name: p.uniforms[i], size: 1, type: 0 }), getUniformLocation: (p, name) => ({ p, name }),
     checkFramebufferStatus: () => known.FRAMEBUFFER_COMPLETE,
     useProgram: (p) => { cur = p; },
-    drawArrays: () => { draws.push({ p: cur, u: cur ? { ...cur.set } : {} }); },
+    activeTexture: (u) => { unit = u; },
+    bindTexture: (_target, tex) => { bound.set(unit, tex); },
+    texImage2D: (_target, _level, internal, w, h, _border, format, type) => { const t = bound.get(unit); if (t) t.made = { internal, format, type, w, h }; },
+    drawArrays: () => { draws.push({ p: cur, u: cur ? { ...cur.set } : {}, tex: new Map(bound) }); },
     uniform1f: store, uniform1i: store,
     uniform2f: (loc, ...v) => store(loc, v), uniform3f: (loc, ...v) => store(loc, v), uniform4f: (loc, ...v) => store(loc, v),
     uniformMatrix3fv: (loc, _t, v) => store(loc, Array.from(v)),
@@ -354,6 +360,18 @@ test('the engine is wired for the hand: a flat piece, a hyperbolic one and a sph
     assert.ok(isS(S.sync)(sstep[sat + 1]) && isS(S.curl)(sstep[sat + 2]) && sstep.findIndex(isS(S.vort)) > sat + 2, 'before the flow is worked on, and then the piece\'s own symmetries again');
     let svort = sstep.find(isS(S.vort));
     assert.ok(Math.abs(sstep[sat].u.uRate - (1 - Math.exp(-sst.rate * Math.min(0.1, svort.u.uDt)))) < 1e-12 && svort.u.uDt === 1 / 60, 'by the time this step advances');
+    // (on the flow's own grid and in its own format: the pull is drawn at the flow's size and the picture it keeps at
+    // the ring's, at most 96 a side; the pictures it pulls towards are cubes of that size, made as the flow's are)
+    const kept = sstep.find((e) => isS(S.hold)(e) && e.u.uCopy === 1), grid = svort.u.uRes, spull = sstep[sat];
+    assert.ok(kept && spull.u.uRes === grid && kept.u.uRes === Math.min(grid, 96), `the sphere's hand on the flow's grid: the pull at ${spull.u.uRes}, the picture kept at ${kept && kept.u.uRes}, the flow's ${grid}`);
+    const madeOf = (e, sampler) => { const tex = e.tex.get(rec.gl.TEXTURE0 + e.u[sampler]); return tex && tex.made; };
+    const flowMade = madeOf(spull, 'uVelocity');
+    const pasts = sd.tc.hold.list.slice(0, 3).flatMap((g, i) => (g.parts > 0 && spull.u['uMixW' + i][1] > 0 ? [`uPastA${i}`, `uPastB${i}`] : []));
+    assert.ok(flowMade && flowMade.w === grid && pasts.length >= 2, `the pull reads the flow (${flowMade && flowMade.w} a side) and pictures kept (${pasts.join(', ')})`);
+    for (const nm of pasts) {
+      const pic = madeOf(spull, nm), say = (x) => (x ? [x.w, x.internal, x.format, x.type].join(' ') : 'none');
+      assert.ok(pic && pic.w === kept.u.uRes && pic.internal === flowMade.internal && pic.format === flowMade.format && pic.type === flowMade.type, `the sphere's hand keeps its pictures as the flow is made (${nm}: ${say(pic)}; the flow: ${say(flowMade)})`);
+    }
     assert.equal(svort.u.uCalm, 1, 'no eddies of noise while the hand holds the flow');
     assert.match(svort.p.fs, /if\s*\(\s*uCurlStrength\s*>\s*0\.0\s*&&\s*sp0\s*>\s*0\.05\s*&&\s*uCalm\s*<\s*0\.5\s*\)\s*\{/, 'the noise is left out where the vorticity is told to be calm');
     const slate = halfCadence(sf, t += 0.1, sPull, isS(S.vort));
