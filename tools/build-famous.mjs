@@ -87,7 +87,7 @@ export function render(d, stories = storyIdsOf()) {
   for (const c of d.categories) {
     if (EXCLUDED_CATEGORIES.has(c.id)) continue;
     lines.push(`    { id: ${q(c.id)}, title: ${q(c.title)}, badge: ${q(c.badge)}, subs: [`);
-    for (const s of c.subfamilies) lines.push(`      { id: ${q(s.id)}, title: ${q(s.title)}, about: ${q(s.description)} },`);
+    for (const s of c.subfamilies) lines.push(`      { id: ${q(s.id)}, title: ${q(s.title)} },`);
     lines.push('    ] },');
   }
   lines.push('  ],');
@@ -95,7 +95,7 @@ export function render(d, stories = storyIdsOf()) {
   for (const e of d.entries) {
     if (EXCLUDED_CATEGORIES.has(e.categoryId) || e.dropped) continue;
     const tf = e.support && e.support.tf && e.support.tf.status !== 'none' && e.support.tf.urlKey ? e.support.tf.urlKey : '';
-    lines.push(`    { id: ${q(e.id)}, sig: ${q(e.sig)}, ascii: ${q(e.ascii)}, name: ${q(e.name)}, aka: [${(e.aka || []).map(q).join(', ')}], cat: ${q(e.categoryId)}, sub: ${q(e.subfamilyId)}, tf: ${q(tf)}, why: ${q(whyOf(e))}${e.local ? ', local: true' : ''}${stories.has(e.id) ? ', story: true' : ''} },`);
+    lines.push(`    { id: ${q(e.id)}, sig: ${q(e.sig)}, ascii: ${q(e.ascii)}, name: ${q(e.name)}, cat: ${q(e.categoryId)}, sub: ${q(e.subfamilyId)}, tf: ${q(tf)}, why: ${q(whyOf(e))}${e.local ? ', local: true' : ''}${stories.has(e.id) ? ', story: true' : ''} },`);
   }
   lines.push('  ],');
   lines.push('};');

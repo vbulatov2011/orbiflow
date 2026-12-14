@@ -53,7 +53,6 @@ test('the list on the page is the showcase\'s list (without Thurston\'s bad orbi
   for (const e of selectorEntries) {
     const f = FAMOUS.entries.find((x) => x.id === e.id);
     assert.deepEqual([f.sig, f.ascii, f.name, f.cat, f.sub], [e.sig, e.ascii, e.name, e.categoryId, e.subfamilyId], e.id);
-    assert.deepEqual(f.aka, e.aka || [], e.id);
   }
 });
 
@@ -90,7 +89,8 @@ test('the page\'s own groups: 53 local entries (16 rosettes + 37 additions) set 
     assert.equal(e.sub, cl.mirror ? 'rosette-dihedral' : 'rosette-cyclic', e.id);
     assert.equal(e.tf, '', e.id + ': no other page draws it');
     assert.ok(cl.groupOrder <= 16, `${e.id}: ${cl.groupOrder} symmetries`);
-    assert.ok(e.name && e.aka.length >= 1, e.id);
+    // (its other names stay in the data, data/famous-own.json: the page ships none of them)
+    assert.ok(e.name && (own.entries.find((x) => x.id === e.id).aka || []).length >= 1, e.id);
   }
   // (each family begins 1, 3, 5, 6: what its bag shows, so that the fivefold ones are in sight)
   const fam = (sub) => ro.filter((e) => e.sub === sub).map((e) => classifySignature(parseSignature(e.ascii)).n);
@@ -116,7 +116,8 @@ test('the tree: eight kinds, nineteen families, 146 groups, all 146 live', () =>
     assert.deepEqual(c.entries.map((e) => e.id), c.subs.flatMap((s) => s.entries.map((e) => e.id)), c.id);
     assert.equal(c.entries.length, c.n, c.id);
     for (const s of c.subs) {
-      assert.ok(s.title && s.about, c.id + '/' + s.id);
+      // (a family's sentence stays in the data, data/famous-orbifolds.json and data/famous-own.json: the page ships none)
+      assert.ok(s.title && list.categories.find((x) => x.id === c.id).subfamilies.find((x) => x.id === s.id).description, c.id + '/' + s.id);
       assert.ok(s.n >= 1, `${c.id}/${s.id}: a family with no group would be an empty row`);
       assert.equal(s.live, s.entries.filter((e) => e.live).length);
       for (const e of s.entries) assert.deepEqual([e.cat, e.sub], [c.id, s.id]);
