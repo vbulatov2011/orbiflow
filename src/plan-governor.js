@@ -217,7 +217,7 @@ export const LEVERS = Object.freeze({
       tier: [0, 1, 2, 3],
       baseIters: [undefined, null, NaN, Infinity, '14', -1, 0, 1, 10, 14],
     },
-    odd: 'the phone\'s fallback of the base (10 on a phone, 14 elsewhere) is not reached from the page: the governor hands the base it resolved, which there is its caller\'s or the knob\'s, a positive number; the same fallback is written a second time where the base is resolved (src/governor.js:216 at df5c945, the lever baseIters). Three knobs are the same at every level: fluid.stepRate 1, fluid.drsScale 1 and chain.blurPasses 2. The default isPhone = false of the head is never taken here: a view\'s phone flag is a boolean',
+    odd: 'the phone\'s fallback of the base (10 on a phone, 14 elsewhere) is not reached from the page: the governor hands the base it resolved, which there is its caller\'s or the knob\'s, a positive number; the same fallback is written a second time where the base is resolved (src/governor.js:216 at df5c945, the lever baseIters). Three knobs are the same at every level: fluid.stepRate 1, fluid.drsScale 1 and chain.blurPasses 2. The default isPhone = false of the head is never taken here: a view\'s phone flag is a boolean. Level 2\'s fluid.displayFilter \'bilinear\' is put back to \'catmull\' for the sizes of the grids by the fluid, unless its class is mobile_low (src/fluid-gl.js 846-849 at df5c945, lane A\'s gridDisplayFilter)',
   },
   reasons: {
     from: 'src/governor.js:171-175,331',
@@ -336,7 +336,7 @@ export const LEVERS = Object.freeze({
         { maxTier: 1, nonFluidMaxTier: 3 },
       ],
     },
-    odd: 'the window\'s ceiling (the lever tierCeiling) written again with another test: it never takes the extreme ceiling, and it asks `ctx?.isFluid === false` where that asks `!isFluid`, so a motion whose record says nothing of the print is taken for a fluid here',
+    odd: 'the window\'s ceiling (the lever tierCeiling) written again with another test: it never takes the extreme ceiling, and it asks `ctx?.isFluid === false` where that asks `!isFluid`, so a motion whose record says nothing of the print is taken for a fluid here. And on the page it decides nothing: the level wanted ahead of motion is at most 1 (no caller hands a hint, and the memory of a view stops at 1: the levers anticipatedTier and learnedTier), and where it is asked the governor is not locked, so its class is one whose two ceilings are 1 or more',
   },
   anticipatedTier: {
     from: 'src/governor.js:578-580',
