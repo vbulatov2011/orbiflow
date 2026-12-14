@@ -1,0 +1,102 @@
+// meter-tape.test.js — the meters' tape (tools/meter-tape.mjs, tools/lib/meter-tape.mjs) held to what it is for, as far as
+// its recorder goes: a tape that holds the meters' doors, the logger's questions, timers and episodes, and that is one
+// file, byte for byte, however often it is recorded. (The replay, and its proofs, come with --replay.)
+//
+// Its host here is the page's own (src/page-fidelity.js, createPageFidelity) on stand-ins, driven by a script in Node
+// (recordScripted): what a browser adds (golden frames' cells, the GL pipe, the hand's events) is the tool's to record,
+// and its own runs say so (the lane's report).
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as T from '../tools/lib/meter-tape.mjs';
+import { keep, back, text } from '../tools/lib/meter-tape-shims/meter-tape-kept.js';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SRC = path.join(ROOT, 'src');
+
+const made = [];
+after(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, force: true }); });
+
+/** A copy of this tree's src/ in a folder of its own (removed when the tests end), with one text changed (or none). */
+function copyOf(t, spoil = null) {
+  const dir = T.tmpDir('test');
+  made.push(dir);
+  fs.cpSync(SRC, path.join(dir, 'src'), { recursive: true });
+  if (spoil) {
+    const file = path.join(dir, 'src', spoil.file), was = fs.readFileSync(file, 'utf8');
+    assert.ok(was.includes(spoil.was), `${spoil.file} has "${spoil.was}" (the spoiling's text: mend the test if the file was changed)`);
+    fs.writeFileSync(file, was.replace(spoil.was, spoil.is));
+  }
+  return dir;
+}
+
+/** The scripted host recorded in a shimmed copy: the tape, read back from its file. */
+async function recorded(t, spoil = null) {
+  const dir = copyOf(t, spoil);
+  T.installShims(dir);
+  const file = path.join(dir, 'scripted.tape.gz');
+  T.writeTape(file, await T.recordScripted(dir));
+  return { file, tape: T.readTape(file) };
+}
+
+let cleanOnce = null;
+const clean = (t) => (cleanOnce ||= recorded(t));
+
+test('a value is kept as the tape keeps it and made again: -0, NaN, typed arrays, maps, hidden functions, references', () => {
+  const look = { ref: (v) => (v === REF ? 5 : undefined), fn: (v) => (typeof v === 'function' ? 3 : undefined), door: () => undefined };
+  const REF = { el: true };
+  const card = { gpuMs: 4.5, $: 'dollar' };
+  Object.defineProperty(card, '_readSamplesSince', { value: () => [], enumerable: false });
+  const v = { a: -0, b: NaN, c: Infinity, d: undefined, e: new Uint8ClampedArray([1, 2, 255]), f: new Float32Array([0.1, -2]), g: new Map([['x', 1]]), h: new Set([2]), r: REF, card, list: [1, 'two', null] };
+  const k = keep(v, look);
+  assert.equal(JSON.parse(JSON.stringify(k)).card.$h._readSamplesSince.$, 'f', 'a hidden function is kept, as a function of the inside');
+  const REF2 = { the: 'ref' }, FN3 = () => [];
+  const made = back(JSON.parse(JSON.stringify(k)), { ref: (i) => (i === 5 ? REF2 : null), fn: (i) => (i === 3 ? FN3 : null), door: () => null });
+  assert.ok(Object.is(made.a, -0) && Number.isNaN(made.b) && made.c === Infinity && made.d === undefined && 'd' in made);
+  assert.deepEqual([...made.e], [1, 2, 255]); assert.ok(made.e instanceof Uint8ClampedArray);
+  assert.deepEqual([...made.f], [...new Float32Array([0.1, -2])]);
+  assert.deepEqual([...made.g], [['x', 1]]); assert.deepEqual([...made.h], [2]);
+  assert.equal(made.r, REF2); assert.equal(made.card.$, 'dollar'); assert.equal(made.card._readSamplesSince, FN3);
+  assert.ok(!Object.keys(made.card).includes('_readSamplesSince'), 'and made again hidden');
+  assert.equal(text(keep(made, { ref: (x) => (x === REF2 ? 5 : undefined), fn: (x) => (x === FN3 ? 3 : undefined), door: () => undefined })), text(k), 'kept again, the same');
+});
+
+test('a copy is shimmed: the doors renamed, their shims beside them, one line before the first of the logger\'s files and the meters\' own', (t) => {
+  const dir = copyOf(t);
+  const done = T.installShims(dir);
+  assert.deepEqual(done.slice().sort(), ['fidelity-gl.js', 'fidelity.js', 'latency.js', 'skip-log.js', 'vsync.js']);
+  const src = path.join(dir, 'src'), read = (f) => fs.readFileSync(path.join(src, f), 'utf8');
+  for (const f of ['vsync', 'fidelity', 'latency', 'skip-log', 'fidelity-gl']) {
+    assert.equal(read(`${f}.real.js`).split('\n').length, fs.readFileSync(path.join(SRC, `${f}.js`), 'utf8').split('\n').length, `${f}.real.js has as many lines as src/${f}.js`);
+    assert.match(read(`${f}.js`), new RegExp(`from '\\./${f}\\.real\\.js'`));
+  }
+  for (const f of ['skip-log.real.js', 'skip-log-capture.js', 'skip-log-format.js']) assert.ok(read(f).startsWith(T.mathLine('./meter-tape-math.js') + T.envLine('./meter-tape-env.js')), `${f} begins with the Math's line and the env's`);
+  assert.ok(done.inside.includes('ghost-model.js') && done.inside.includes('vsync.real.js'), 'the meters\' own files are found by their imports');
+  for (const f of done.inside) {
+    const theirs = fs.readFileSync(path.join(SRC, f.replace('.real.js', '.js')), 'utf8'), ours = read(f);
+    assert.ok(ours.endsWith(theirs), `${f}: nothing of it but its first line's beginning is changed`);
+    assert.equal(ours.split('\n').length, theirs.split('\n').length, `${f}: no line moves`);
+  }
+  assert.throws(() => T.installShims(dir), /shimmed once/);
+});
+
+test('a scripted host\'s tape holds the four doors\' calls, the logger\'s questions and timers, and its episodes whole', async (t) => {
+  const { tape } = await clean(t);
+  const n = T.countTape(tape);
+  assert.ok(n.top > 3000 && n.byDoor.sync > 1000 && n.byDoor.fid > 1000 && n.byDoor.lat > 100 && n.byDoor.log > 200, `the tape holds the four doors' calls: ${JSON.stringify(n.byDoor)}`);
+  const flushes = tape.top.filter((e) => e.w === 'log.flush');
+  assert.equal(flushes.length, 2);
+  assert.ok(flushes.every((e) => e.r && e.r.episodeId && Number.isFinite(e.r.skips) && e.r.device && Array.isArray(e.r.skipEvents)), 'two episodes, each whole on the tape');
+  const all = [...T.entriesOf(tape.top)].map(([, e]) => e);
+  assert.ok(all.some((e) => e.k === 'in' && e.f !== undefined && /setTimeout/.test(tape.foot.fnNames[e.f])), 'a timer of the logger fired, as an entry of its own');
+  assert.ok(all.some((e) => e.k === 'out' && /getView/.test((tape.foot.names[e.i] || {}).as || '')), 'the logger asked the page what it shows');
+  assert.equal(tape.foot.open, 0); assert.equal(tape.foot.orphans, 0);
+});
+
+test('two recordings of one build are one tape, byte for byte', async (t) => {
+  const one = await clean(t), two = await recorded(t);
+  assert.ok(fs.readFileSync(one.file).equals(fs.readFileSync(two.file)), 'the two files are one');
+});
+
