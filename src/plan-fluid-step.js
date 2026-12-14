@@ -88,6 +88,28 @@ export function sphereChildStagger(dev, s) {
   return staggerSkipChild;
 }
 
+/**
+ * The sphere's zoom window, in a frame it steps: its pressure turns (4 at the lowest level; a tablet's 5, or 4 in
+ * motion or when hot; 6 on a weaker card or at level 1; else 8) and its advection (the cheaper one on any touch
+ * device, below full quality, or on a window of 1024).
+ */
+export function sphereChild(dev, s, out) {
+  const { isTouch } = dev, gpuClassS = dev.gpuClass;
+  const { kItersS, tierNow, tabletTouchS, mAlpha, kAdvS } = s, ctx = s, sphereZoomGL = s;
+      const childItersS = Math.min(
+        Number.isFinite(kItersS) ? kItersS : 10,
+        tierNow >= 2
+          ? 4
+          : (tabletTouchS
+              ? ((ctx.lastShut || mAlpha > 0.25 || ctx.gpuHot) ? 4 : 5)
+              : (gpuClassS === 'desktop_igpu' || gpuClassS === 'mobile_mid' || gpuClassS === 'mobile_low' || tierNow >= 1 ? 6 : 8)),
+      );
+      const childAdvectS = (isTouch || tabletTouchS || tierNow >= 1 || sphereZoomGL.dyeRes >= 1024) ? 'semilag' : kAdvS;
+  out.childItersS = childItersS;
+  out.childAdvectS = childAdvectS;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -157,5 +179,22 @@ export const LEVERS = Object.freeze({
       gpuHot: [false, true],
     },
     odd: '',
+  },
+  sphereChild: {
+    from: 'src/fluid-gl-step.js:699-707',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['kItersS', 'tierNow', 'tabletTouchS', 'mAlpha', 'kAdvS', 'lastShut', 'gpuHot', 'dyeRes'],
+    edges: {
+      kItersS: [undefined, 3, 5, 7, 14],
+      tierNow: [0, 1, 2, 3],
+      tabletTouchS: [false, true],
+      mAlpha: [0, 0.24, 0.25, 0.26, 1],
+      kAdvS: ['maccormack', 'semilag', undefined],
+      lastShut: [null, false, { taps: 4, open: 1 }],
+      gpuHot: [false, true],
+      dyeRes: [undefined, 1023, 1024, 1025],
+    },
+    odd: 'the 10 that stands for a pressure count the knob did not give (700) is under a cap of 8 at most: it decides nothing. The reader: a phone (mobile_mid) gets 6 turns here, more than a tablet\'s 5 or 4; tabletTouchS adds nothing to isTouch in 707 on the devices the detector makes (a step\'s own class can make a desk tablet_high); and 707 overrides an advection that the knob or the call forced',
   },
 });

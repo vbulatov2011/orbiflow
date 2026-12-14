@@ -601,13 +601,16 @@ const sphereChildStaggerS = {
   sphereChildDeep: false, runParentSphereStep: false, forceStep: false, playOrPaint: false, sphereMustStep: false, stepCount: 0,
   gpuHot: false,
 };
+const sphereChildS = {
+  kItersS: undefined, tierNow: 0, tabletTouchS: false, mAlpha: 0, kAdvS: undefined, lastShut: null, gpuHot: false, dyeRes: 0,
+};
+const sphereChildOut = { childItersS: 0, childAdvectS: undefined };
 
 function stepSphereFrame(ctx, dt, stepOpts, state) {
   const sg = ctx.ensureSphereGL();
   if (!sg) return false;
   const { isPlaying, isPainting, playOrPaint, surrogateOn, mAlpha, tierNow, forceStep } = state;
-  const { isPhone, isTouch, splatQueue, pendingParentSphereSplats, pendingTransitions, perfHooks } = ctx;
-  const gpuClassS = (stepOpts && stepOpts.gpuClass) || ctx.glGpuClass;
+  const { splatQueue, pendingParentSphereSplats, pendingTransitions, perfHooks } = ctx;
   // (the step's view of the device: its GL context's, under the class the call names where it names one)
   const devS = withClass(ctx.devGl, stepOpts && stepOpts.gpuClass);
   const isZoomingS = !!(stepOpts && stepOpts.zooming);
@@ -674,7 +677,7 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
         useFuse: useFuseS,
         motionAlpha: mAlpha,
         tier: tierNow,
-        gpuClass: gpuClassS,
+        gpuClass: devS.gpuClass,
         swipeFast: swipeFastS,
         zooming: isZoomingS,
         playing: isPlaying,
@@ -731,15 +734,15 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
     } else if (staggerSkipChild) {
       ctx.skippedSphereChildDt = Math.min(1 / 20, ctx.skippedSphereChildDt + dt);
     } else if (sphereZoomGL.isActive()) {
-      const childItersS = Math.min(
-        Number.isFinite(kItersS) ? kItersS : 10,
-        tierNow >= 2
-          ? 4
-          : (tabletTouchS
-              ? ((ctx.lastShut || mAlpha > 0.25 || ctx.gpuHot) ? 4 : 5)
-              : (gpuClassS === 'desktop_igpu' || gpuClassS === 'mobile_mid' || gpuClassS === 'mobile_low' || tierNow >= 1 ? 6 : 8)),
-      );
-      const childAdvectS = (isTouch || tabletTouchS || tierNow >= 1 || sphereZoomGL.dyeRes >= 1024) ? 'semilag' : kAdvS;
+      sphereChildS.kItersS = kItersS;
+      sphereChildS.tierNow = tierNow;
+      sphereChildS.tabletTouchS = tabletTouchS;
+      sphereChildS.mAlpha = mAlpha;
+      sphereChildS.kAdvS = kAdvS;
+      sphereChildS.lastShut = ctx.lastShut;
+      sphereChildS.gpuHot = ctx.gpuHot;
+      sphereChildS.dyeRes = sphereZoomGL.dyeRes;
+      const { childItersS, childAdvectS } = plan.sphereChild(devS, sphereChildS, sphereChildOut);
       const childStepDt = ctx.skippedSphereChildDt > 0 ? Math.min(1 / 20, dt + ctx.skippedSphereChildDt) : dt;
       ctx.skippedSphereChildDt = 0;
       sphereZoomGL.step({

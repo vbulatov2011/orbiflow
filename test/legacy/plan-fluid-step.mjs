@@ -62,3 +62,19 @@ export function sphereChildStagger({ sphereChildDeep, runParentSphereStep, ctx, 
   //>>>
   return staggerSkipChild;
 }
+
+/** The sphere's zoom window, in a frame it steps: its pressure turns and its advection. */
+export function sphereChild({ kItersS, tierNow, tabletTouchS, ctx, mAlpha, gpuClassS, isTouch, sphereZoomGL, kAdvS }) {
+  //<<< src/fluid-gl-step.js:699-707
+      const childItersS = Math.min(
+        Number.isFinite(kItersS) ? kItersS : 10,
+        tierNow >= 2
+          ? 4
+          : (tabletTouchS
+              ? ((ctx.lastShut || mAlpha > 0.25 || ctx.gpuHot) ? 4 : 5)
+              : (gpuClassS === 'desktop_igpu' || gpuClassS === 'mobile_mid' || gpuClassS === 'mobile_low' || tierNow >= 1 ? 6 : 8)),
+      );
+      const childAdvectS = (isTouch || tabletTouchS || tierNow >= 1 || sphereZoomGL.dyeRes >= 1024) ? 'semilag' : kAdvS;
+  //>>>
+  return { childItersS, childAdvectS };
+}
