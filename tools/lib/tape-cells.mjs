@@ -258,7 +258,9 @@ export const MOTIONS = Object.freeze({
   // (the Fluid's shutter: two late pictures take two of its taps away and double its wait; 480 on time give one back)
   'shutter-long': [{ n: 8 }, { n: 30, v: 600, dir: 0.5, hand: 'mouse' }, { n: 7, v: 600, dir: 0.5, hand: 'mouse', late: 3 }, { n: 520, v: 600, dir: 0.5, hand: 'mouse' }, { n: 10 }],
   // (the card's heat, reading by reading on each side of the Fluid's latch: on above 13.0 ms or a queue above 14.5, a
-  // cool frame below 10.5 ms with a queue below 10.0, off after 30 of them; the timer's readings apart from the queue)
+  // cool frame below 10.5 ms with a queue below 10.0, off after 30 of them; the timer's readings apart from the queue.
+  // A queue one picture deep reads one picture's time: 16.7 ms at 60 Hz, 13.9 at 144 Hz, where it neither turns the
+  // latch on nor lets it cool, so it comes once with the latch off and once with it on)
   'heat-ramp': [
     { n: 8 },
     { n: 12, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 12.5, fenceLagMs: 0 } },
@@ -266,6 +268,8 @@ export const MOTIONS = Object.freeze({
     { n: 12, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 11 } },
     { n: 36, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 10.4 } },
     { n: 12, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 2, fenceLagMs: 20 } },
+    { n: 6, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 14.5, fenceLagMs: 0 } },
+    { n: 36, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 2, fenceLagMs: 20 } },
     { n: 36, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 2, fenceLagMs: 0 } },
     { n: 12, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 14.5 } },
     { n: 36, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 10.6 } },
