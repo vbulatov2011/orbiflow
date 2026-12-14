@@ -112,8 +112,17 @@ section('Draw in motion (his note of Sat 12 Dec 2026, 19:51: "It should support 
       ink = 0;
       for (let i = 3; i < px.length; i += 64) if (px[i] > 24) ink++;
     } catch { ink = -2; }
-    return { shutter: d.shutter || '', baked: !!d.baked, on: !!m.on, why: m.why || '', chip: m.frames || 0, canvas: m.byCanvas || 0, makes: m.tileMakes || 0, warmed: !!m.warmed, tiles: !!m.tiles, tilesOn: !!(d.tiles && d.tiles.on), pops: typeof f.pops === 'number' ? f.pops : (f.pops && f.pops.count) || 0, ink, moving: !!o.state().moving };
+    // (each pop the page keeps, and whether the two looks it compared both went through a shutter)
+    const ev = (f.events || []).map((e) => ({ seq: e.seq, blurred: e.renderPathFrom === '2d-blur' && e.renderPathTo === '2d-blur' }));
+    return { shutter: d.shutter || '', baked: !!d.baked, on: !!m.on, why: m.why || '', chip: m.frames || 0, canvas: m.byCanvas || 0, makes: m.tileMakes || 0, warmed: !!m.warmed, tiles: !!m.tiles, tilesOn: !!(d.tiles && d.tiles.on), pops: typeof f.pops === 'number' ? f.pops : (f.pops && f.pops.count) || 0, seq: ev.length ? ev[ev.length - 1].seq : 0, ev, ink, moving: !!o.state().moving };
   });
+  // The pops of the hand-over to the sharp picture and of the picture at rest after it: those counted since `a` that
+  // are not between two looks through a shutter (one the page no longer keeps is counted). After a release the globe
+  // coasts for up to a second, and such a pop is the motion's own: a late frame's longer step, which a machine with
+  // ten browsers at work has in one drag of six (∗532's globe at the wide frame, 30 rounds of Play and this drag,
+  // Mon 14 Dec 2026: 5 pops, every one between two such looks, in the drag or in the coast; none at the hand-over,
+  // none at rest, none in Play). Those are the pane's on the sphere, under the Clocks as under Draw: QUEUE.md.
+  const popsAtRest = (a, b) => { const since = b.ev.filter((e) => e.seq > a.seq); return since.filter((e) => !e.blurred).length + Math.max(0, (b.pops - a.pops) - since.length); };
   // (Play until so many more frames went through a shutter, by the chip or by the canvas; what the page said then; stopped, and at rest)
   const play = async (P, n = 8) => {
     const a = await look(P);
@@ -172,15 +181,15 @@ section('Draw in motion (his note of Sat 12 Dec 2026, 19:51: "It should support 
       if (chipFrames > 0 && canvasFrames <= ONSET) byChip++;
       if (p.mid.tiles) withTiles++;
       if (!(chipFrames >= 6 && canvasFrames <= ONSET && p.mid.on && p.mid.shutter === shutter)) moved.push(`${at}, Play: ${chipFrames} frames by the chip and ${canvasFrames} by the canvas, through ${p.mid.shutter ? `the ${p.mid.shutter === 'own' ? 'print\'s own' : 'pane\'s'} shutter` : 'no shutter'}${p.mid.why ? ` (${p.mid.why})` : ''}`);
-      // (the pops are counted from the last moving frame on: what is held here is the hand-over to the sharp picture.
-      // A pop while the picture still moves is the pane's on the sphere, under the Clocks as under Draw: QUEUE.md)
+      // (the pops are counted from the last frame of the hand on, and those of the motion that goes on are left out:
+      // popsAtRest, above)
       if (!(p.a.warmed && p.mid.makes === p.a.makes)) cold.push(`${at}: ${p.a.warmed ? 'ready' : 'not ready'} before Play, ${p.mid.makes - p.a.makes} of the tiles' pictures made in it`);
-      if (!(!p.end.baked && p.end.shutter === '' && p.end.ink > 0 && p.end.pops === p.mid.pops)) blunt.push(`${at}, after Play: ${p.end.baked ? 'the shutter\'s picture still up' : 'sharp'}, ink at ${p.end.ink} places, ${p.end.pops - p.mid.pops} pops`);
+      if (!(!p.end.baked && p.end.shutter === '' && p.end.ink > 0 && popsAtRest(p.mid, p.end) === 0)) blunt.push(`${at}, after Play: ${p.end.baked ? 'the shutter\'s picture still up' : 'sharp'}, ink at ${p.end.ink} places, ${popsAtRest(p.mid, p.end)} pops at the hand-over or after it (${p.end.pops - p.mid.pops} in all)`);
       const d = await drag(P);
       const dChip = d.mid.chip - d.a.chip, dCanvas = d.mid.canvas - d.a.canvas;
       // (a good part of the frames, not most: on a machine with ten browsers at work a frame that is late goes without a shutter)
       if (!(dChip >= 0.3 * d.frames && dCanvas <= ONSET && d.seen.length === 1 && d.seen[0] === shutter)) moved.push(`${at}, a drag of ${d.frames} steps: ${dChip} frames by the chip and ${dCanvas} by the canvas, through ${d.seen.length ? d.seen.map((x) => (x === 'own' ? 'the print\'s own shutter' : 'the pane\'s')).join(' and ') : 'no shutter'} after ${d.through} of the steps${d.mid.why ? ` (${d.mid.why})` : ''}`);
-      if (!(!d.end.baked && d.end.shutter === '' && d.end.ink > 0 && d.end.pops === d.mid.pops)) blunt.push(`${at}, after a drag: ${d.end.baked ? 'the shutter\'s picture still up' : 'sharp'}, ink at ${d.end.ink} places, ${d.end.pops - d.mid.pops} pops`);
+      if (!(!d.end.baked && d.end.shutter === '' && d.end.ink > 0 && popsAtRest(d.mid, d.end) === 0)) blunt.push(`${at}, after a drag: ${d.end.baked ? 'the shutter\'s picture still up' : 'sharp'}, ink at ${d.end.ink} places, ${popsAtRest(d.mid, d.end)} pops at the hand-over or after it (${d.end.pops - d.mid.pops} in all)`);
       if (device.id === 'laptop' && sig === '*237') {
         // -- the rest: asked not to, the page lays the frame by the canvas and says why; asked again, by the chip
         await act(P, 'mesh', 'off');

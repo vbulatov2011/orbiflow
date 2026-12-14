@@ -171,7 +171,10 @@ export function createPrimFrame() {
   let polys = new Float32Array(TRI_STRIDE * 1024), nPoly = 0, spans = [];
   let rims = new Float32Array(CAP_STRIDE * 1024), nRim = 0, clipNow = false;
   // (the picture, where it is known: a stretch or a triangle that lies off it is not kept. In the half-plane a copy
-  // can be many times as large as the picture, and most of its stretches were handed to the chip for nothing.)
+  // can be many times as large as the picture, and most of its stretches were handed to the chip for nothing.
+  // And a place that is no number is no place: it is left out and counted with those, whatever the picture. Every
+  // test for "off the picture" is false of it, so until Mon 14 Dec 2026 it went to the chip. `x * 0 === 0` holds of
+  // every number and of nothing else.)
   let boxW = 0, boxH = 0, nOff = 0;
   const groups = new Map(), pool = [];
   let lastG = null, lastCol = '', lastA = -1, lastFill = false;
@@ -181,6 +184,7 @@ export function createPrimFrame() {
     /** A stretch from (x0, y0) to (x1, y1), r half its width, `alpha` strong. */
     G.cap = (x0, y0, x1, y1, r, alpha) => {
       if (!(r > 0) || !(alpha > 0)) return;
+      if (!((x0 + y0 + x1 + y1) * 0 === 0)) { nOff++; return; }
       if (boxW > 0) { const e = r + 1; if ((x0 < -e && x1 < -e) || (x0 > boxW + e && x1 > boxW + e) || (y0 < -e && y1 < -e) || (y0 > boxH + e && y1 > boxH + e)) { nOff++; return; } }
       if (CAP_STRIDE * (G.n + 1) > G.c.length) { const k = new Float32Array(2 * G.c.length); k.set(G.c); G.c = k; }
       const j = CAP_STRIDE * G.n++, c = G.c;
@@ -189,6 +193,7 @@ export function createPrimFrame() {
     /** The same, half as wide as r0 at the first place and as r1 at the second (one of the two may be nothing). */
     G.taper = (x0, y0, x1, y1, r0, r1, alpha) => {
       if (!(r0 >= 0) || !(r1 >= 0) || !(r0 + r1 > 0) || !(alpha > 0)) return;
+      if (!((x0 + y0 + x1 + y1) * 0 === 0)) { nOff++; return; }
       if (boxW > 0) { const e = (r0 > r1 ? r0 : r1) + 1; if ((x0 < -e && x1 < -e) || (x0 > boxW + e && x1 > boxW + e) || (y0 < -e && y1 < -e) || (y0 > boxH + e && y1 > boxH + e)) { nOff++; return; } }
       if (CAP_STRIDE * (G.n + 1) > G.c.length) { const k = new Float32Array(2 * G.c.length); k.set(G.c); G.c = k; }
       const j = CAP_STRIDE * G.n++, c = G.c;
@@ -202,6 +207,7 @@ export function createPrimFrame() {
     };
     G.tri = (x0, y0, x1, y1, x2, y2, alpha) => {
       if (!(alpha > 0)) return;
+      if (!((x0 + y0 + x1 + y1 + x2 + y2) * 0 === 0)) { nOff++; return; }
       if (boxW > 0 && ((x0 < -1 && x1 < -1 && x2 < -1) || (x0 > boxW + 1 && x1 > boxW + 1 && x2 > boxW + 1) || (y0 < -1 && y1 < -1 && y2 < -1) || (y0 > boxH + 1 && y1 > boxH + 1 && y2 > boxH + 1))) { nOff++; return; }
       if (TRI_STRIDE * (G.m + 3) > G.t.length) { const k = new Float32Array(2 * G.t.length); k.set(G.t); G.t = k; }
       const t = G.t, a = alpha > 1 ? 1 : alpha;

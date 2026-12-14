@@ -152,7 +152,8 @@ export function installPageApi(deps) {
       if (what === 'items') return JSON.parse(JSON.stringify(ui.items()));
       if (what === 'folded') return JSON.parse(JSON.stringify(ui.folded().map((f) => ({ ...f, of: undefined }))));
       if (what === 'save') { ui.saveNow(); return true; }
-      // ('tiles': which way the strokes are laid, 'auto', or 'on' and 'off' for a check: draw-view.js, setTiles)
+      // ('tiles': which way the strokes are laid, 'auto', or 'on' and 'off' for a check; 'lose' takes the chip's
+      // pictures away as a browser does and gives them back: draw-view.js, setTiles)
       if (what === 'tiles') return deps.drawView ? deps.drawView.setTiles(String(arg)) : 'off';
       // ('mesh': whether a moving frame is laid by the chip, 'auto', or 'off' for a check: draw-view.js, setMesh)
       if (what === 'mesh') return deps.drawView ? deps.drawView.setMesh(String(arg)) : 'off';

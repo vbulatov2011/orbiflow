@@ -66,6 +66,18 @@ section('Space pauses Play, then the print', async () => {
     await page.keyboard.press('Space');
     ok(await watch(page, true), 'iPad, ∗632 at rest under Draw, Space stops its wheels and its balls');
     await reopen(page);
+    // What the page says of the frame on the screen outlives a frame nobody sees. 300 ms into a rest the chip's part
+    // is made ready behind the picture (draw-view.js, warmAtRest), by laying the frame once onto a sheet of its own:
+    // until Mon 14 Dec 2026 that began a new record, so of a held drawing the page then said that nothing was drawn
+    // and that it had no time, and this section's own reads met that by chance (the whole run of that morning, on
+    // the laptop's loop below). So: wait for the warm-up itself, and read after it.
+    const before = await page.evaluate(() => { const d = window.orbiflow.draw(); return { t: d.t, drawn: d.drawn, prims: d.prims }; });
+    const warmed = await page.waitForFunction(() => window.orbiflow.draw().mesh.warmed, null, { timeout: 8000 }).then(() => true, () => false);
+    await waitFrames(page, 3);
+    const after = await page.evaluate(() => { const d = window.orbiflow.draw(); return { t: d.t, drawn: d.drawn, prims: d.prims }; });
+    ok(warmed && Number.isFinite(after.t) && after.t === before.t && after.drawn > 0 && after.drawn === before.drawn && after.prims === before.prims,
+      'what the page says of the held drawing is still so once the chip has been made ready behind it',
+      `(${warmed ? 'made ready' : 'the chip was never made ready'}; time ${before.t} → ${after.t} s, copies drawn ${before.drawn} → ${after.drawn}, pieces ${before.prims} → ${after.prims})`);
     await ctx.close();
   }
   const laptop = contextOf(pickDevices('laptop')[0]);

@@ -53,6 +53,48 @@ export function closeWheel(el) {
 }
 
 /**
+ * What a cannon may be. The model reads a cannon within these (draw-model.js) and Solve gives none outside them, so
+ * that a cannon Solve has closed is the same cannon when the page is opened again. (Until Mon 14 Dec 2026 Solve kept
+ * the ball's speed whatever the way: a slow cannon came out with a life of 50 periods and more, the model read it
+ * back with 48, and it stood open; and it had 100 to 500 balls in the air in every copy.)
+ *   life: the periods a ball lasts; speed: how far it goes in a period; n: the balls fired in a period
+ *   flights: the most times between two balls that the ball of a solved cannon is in the air
+ *   inAir: the most balls of one cannon in the air at once, in each copy: n · life. A solved cannon has `flights`
+ *     and n times its copy's offset, which is less than a period: no more than flights + nMost.
+ */
+export const CANNON = Object.freeze({ lifeLeast: 0.02, lifeMost: 25, speedLeast: 1e-3, speedMost: 200, nMost: 12, flights: 24, inAir: 36 });
+/** The longest life of a cannon that fires n balls in a period. */
+export const cannonLifeMost = (n) => Math.min(CANNON.lifeMost, CANNON.inAir / Math.max(1, n));
+/** What a pulse may be, the same way: no more than `inAir` rings of one pulse at once. */
+export const PULSE = Object.freeze({ lifeLeast: 0.05, lifeMost: 8, speedLeast: 1e-3, speedMost: 50, nMost: 12, inAir: 24 });
+export const pulseLifeMost = (n) => Math.min(PULSE.lifeMost, PULSE.inAir / Math.max(1, n));
+
+/**
+ * The life and the speed of a cannon whose ball flies a closed way of the length `len` and comes in as the copy
+ * there fires: after j of the times between two balls and that copy's offset `tau` (a part of the period), j whole.
+ * The j that leaves the ball nearest the speed it had, of those a cannon may have (CANNON): { j, life, speed }, or
+ * null where there is none (a way too long for the fastest ball, or too short for the slowest).
+ */
+export function cannonTiming(len, speedWas, n, tau = 0) {
+  if (!(len > 0) || !(n >= 1) || !(tau >= 0)) return null;
+  const at = (j) => {
+    const life = j / n + tau;
+    if (!(life >= CANNON.lifeLeast) || life > cannonLifeMost(n)) return null;
+    const speed = len / life;
+    return speed >= CANNON.speedLeast && speed <= CANNON.speedMost ? { j, life, speed } : null;
+  };
+  const kept = Math.round((len / speedWas - tau) * n);
+  const j0 = Math.max(0, Math.min(CANNON.flights, Number.isFinite(kept) ? kept : CANNON.flights));
+  for (let k = 0; k <= CANNON.flights; k++) {
+    const up = j0 + k <= CANNON.flights ? at(j0 + k) : null;
+    if (up) return up;
+    const down = k > 0 && j0 - k >= 0 ? at(j0 - k) : null;
+    if (down) return down;
+  }
+  return null;
+}
+
+/**
  * A cannon's way: { legs (draw-geom.js, flight), len, life (seconds a ball lasts), v (a ball's speed, a second),
  * every (seconds between two balls) }. `T`: the period.
  */
@@ -444,6 +486,7 @@ export function solveCannon(set, locate, el, T = DRAW_PERIOD, { tauOf = () => 0,
     const c = closing(set, locate, s.q, s.d, s.len, reach);
     return { r: [c.off[0], c.off[1], reach * c.off[2]], s, c };
   };
+  let untimed = 0;
   for (const w of [...near.slice(0, 8), ...(near.length ? [] : farOff.slice(0, 8))]) {
     let s = w.run.f.s, c = closing(set, locate, s.q, s.d, s.len, reach);
     if (!(c.gap <= closedWithin(set, s.len))) continue;
@@ -457,15 +500,15 @@ export function solveCannon(set, locate, el, T = DRAW_PERIOD, { tauOf = () => 0,
     if (first.gap > steps[0].gap) steps.unshift(first);
     // the cannon as solved: stood in the piece again, and timed
     const back = restand(set, locate, el, s.q, s.d);
-    const tau = tauOf(c.hv), every = T / el.n, vWas = el.speed / T;
-    // (the ball comes in as the copy fires: after a whole number of the times between two balls, and the copy's own offset)
-    let j = Math.round((s.len / vWas - tau * T) / every);
-    while (!((j * every + tau * T) > 1e-6 * T)) j++;
-    const lifeS = j * every + tau * T, life = lifeS / T, speed = s.len / life;
+    // (the ball comes in as the copy fires: after a whole number of the times between two balls, and the copy's own
+    // offset; as near the speed he gave it as a cannon may have. A way no such time fits is not this cannon's.)
+    const timed = cannonTiming(s.len, el.speed, el.n, tauOf(c.hv));
+    if (!timed) { untimed++; continue; }
+    const { life, speed } = timed;
     const solved = { ...back, life, speed, closed: { len: s.len, legs: c.legs.length, gap: c.gap, hv: c.hv } };
     return { ok: true, steps, el: solved, gap: c.gap, why: '', moved: Math.hypot(w.run.z[0], w.run.z[1]) };
   }
-  return fail(lookedAt ? 'no way closes near this aim' : 'no way closes on this surface');
+  return fail(untimed ? 'no way that closes is one a ball can fly in time' : lookedAt ? 'no way closes near this aim' : 'no way closes on this surface');
 }
 
 /**

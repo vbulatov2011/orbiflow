@@ -36,7 +36,7 @@ import {
   undo, redo, canUndo, canRedo, clearDrawing, thinLine, makeStroke, makeElement, addItem, replaceItem, replaceItems,
   removeItems, foldItem, foldedItems, unfolded, hitItems, packDrawing, unpackDrawing, starterDrawing,
 } from './draw-model.js';
-import { DRAW_PERIOD, solveCannon, closeWheel, gapsOf, restand, closesSomewhere } from './draw-motion.js';
+import { DRAW_PERIOD, CANNON, solveCannon, closeWheel, gapsOf, restand, closesSomewhere } from './draw-motion.js';
 import { inkCss } from './draw-view.js';
 import { wheelSlide } from './wheel-slide.js';
 
@@ -125,12 +125,21 @@ export function createDrawUi(deps) {
     if (!store || !sig) return null;
     try { const text = store.getItem(DRAW_STORE + sig); return text ? unpackDrawing(JSON.parse(text), kind) : null; } catch { return null; }
   }
+  /**
+   * Whether his drawing of this surface is in the browser's store, said in the bar where it is not: '' (it is, or
+   * nothing of his is there to keep), 'none' (the browser gives the page no store), 'full', 'refused'. The word is
+   * the drawing's own, so that it is still said when he comes back to the surface. (Until Mon 14 Dec 2026 a save
+   * that failed said nothing: the drawing was there until the page was closed, and then it was not.)
+   */
+  const sayKept = (why) => { if (cur && (cur.notKept || '') !== why) { cur.notKept = why; sayState(); } };
   function saveNow() {
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
     // (the first drawing a surface comes with is not his: it is kept once he has changed it. An empty one is kept
     // too, so that what he cleared stays cleared)
-    if (!store || !cur || !curSig || cur.starter) return;
-    try { store.setItem(DRAW_STORE + curSig, JSON.stringify(packDrawing(cur, curKind))); } catch { /* a full store, or none: the drawing lives as long as the page does */ }
+    if (!cur || !curSig || cur.starter) return;
+    if (!store) { sayKept('none'); return; }
+    try { store.setItem(DRAW_STORE + curSig, JSON.stringify(packDrawing(cur, curKind))); sayKept(''); }
+    catch (e) { sayKept(e && /quota|full/i.test(`${e.name} ${e.message}`) ? 'full' : 'refused'); }
   }
   const save = () => { if (!saveTimer) saveTimer = setTimeout(saveNow, 400); };
   /** His own from here on. */
@@ -196,9 +205,12 @@ export function createDrawUi(deps) {
   const redoKey = el(doc, 'button', { class: 'draw-key', type: 'button', 'aria-label': 'Redo', title: 'Redo' }, svg(ICONS.redo));
   const clearKey = el(doc, 'button', { class: 'draw-key', type: 'button', 'aria-label': 'Clear', title: 'Clear' }, svg(ICONS.clear));
   const chip = el(doc, 'span', { class: 'draw-chip', role: 'status', 'aria-live': 'polite' });
+  // (said only where the browser did not keep his drawing: saveNow)
+  const lost = el(doc, 'span', { class: 'draw-chip draw-lost', role: 'status', 'aria-live': 'polite' }, 'not kept');
+  lost.hidden = true;
   const solveKey = el(doc, 'button', { class: 'draw-solve', type: 'button' }, 'Solve');
   rowActs.append(undoKey, redoKey, clearKey);
-  rowState.append(chip, solveKey);
+  rowState.append(lost, chip, solveKey);
   // (the two keys of a narrow window: the ink that is up, and the pen's point as wide and as opaque as it is; behind
   // them the inks, and the sizes with the counts. In a wide window neither key is shown and all of it stands open)
   const more = el(doc, 'div', { class: 'draw-more' });
@@ -240,7 +252,10 @@ export function createDrawUi(deps) {
   function fit() {
     // (where the bar lies on the picture, what else stands at the picture's foot stands above it: the cut view's
     // own key and its line of help. page.css, --draw-lift)
-    const lifts = !bar.hidden && win && win.getComputedStyle ? win.getComputedStyle(bar).position === 'fixed' : false;
+    // (and only where the bar is shown: with Zip it up, Unfold or the surface in front the page's styles put it
+    // away, and what stands at the picture's foot is lifted over nothing)
+    const cs = !bar.hidden && win && win.getComputedStyle ? win.getComputedStyle(bar) : null;
+    const lifts = !!cs && cs.display !== 'none' && cs.position === 'fixed';
     const rootStyle = doc.documentElement && doc.documentElement.style;
     if (rootStyle && rootStyle.setProperty) { if (lifts) rootStyle.setProperty('--draw-lift', `${Math.round(bar.offsetHeight) + 8}px`); else rootStyle.removeProperty('--draw-lift'); }
     if (!narrow || !narrow.matches || bar.hidden) {
@@ -264,19 +279,28 @@ export function createDrawUi(deps) {
   if (win && typeof win.ResizeObserver === 'function') new win.ResizeObserver(() => { if (isOn()) fit(); }).observe(bar);
   // (a page that is put away or left before the store's 400 ms are over keeps its last line too: on a phone the
   // browser may not bring the page back)
-  const keepOnLeave = () => { if (saveTimer) saveNow(); };
-  if (win && win.addEventListener) win.addEventListener('pagehide', keepOnLeave);
+  // (and the line that was under the pen as the page was left is a line of the drawing first: letGo)
+  const keepOnLeave = () => { if (isOn()) letGo(); if (saveTimer) saveNow(); };
+  if (win && win.addEventListener) { win.addEventListener('pagehide', keepOnLeave); win.addEventListener('blur', () => { if (isOn()) letGo(); }); }
   if (doc.addEventListener) doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'hidden') keepOnLeave(); });
 
-  /** A count with a key either side: { root, say() }. */
+  /**
+   * A count with a key either side: { root, say() }. `hi`: the most, or a function that gives it now, as
+   * { most, why } (why the count stops short of what the key goes to elsewhere: the key says it).
+   */
   function stepper(label, lo, hi, step, get, put, show = (v) => String(v)) {
     const root = el(doc, 'span', { class: 'draw-step', role: 'group', 'aria-label': label });
     const less = el(doc, 'button', { class: 'draw-step-key', type: 'button', 'aria-label': `${label}: fewer` }, '−');
     const more = el(doc, 'button', { class: 'draw-step-key', type: 'button', 'aria-label': `${label}: more` }, '+');
     const val = el(doc, 'span', { class: 'draw-step-val' });
-    const say = () => { const v = get(); val.textContent = `${label} ${show(v)}`; less.disabled = v <= lo + 1e-9; more.disabled = v >= hi - 1e-9; };
-    less.addEventListener('click', () => { put(clamp(Math.round((get() - step) / step) * step, lo, hi)); say(); });
-    more.addEventListener('click', () => { put(clamp(Math.round((get() + step) / step) * step, lo, hi)); say(); });
+    const top = () => (typeof hi === 'function' ? hi() : { most: hi, why: '' });
+    const say = () => {
+      const v = get(), t = top();
+      val.textContent = `${label} ${show(v)}`; less.disabled = v <= lo + 1e-9; more.disabled = v >= t.most - 1e-9;
+      if (more.disabled && t.why) more.title = t.why; else more.removeAttribute('title');
+    };
+    less.addEventListener('click', () => { put(clamp(Math.round((get() - step) / step) * step, lo, top().most)); say(); });
+    more.addEventListener('click', () => { put(clamp(Math.round((get() + step) / step) * step, lo, top().most)); say(); });
     root.append(less, val, more);
     say();
     return { root, say };
@@ -290,11 +314,22 @@ export function createDrawUi(deps) {
     if (it && it.type === type && cur && it[own] !== v) { mine(); replaceItem(cur, it.id, { ...it, [own]: v }); changed('option'); }
   };
   const turnsText = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : v.toFixed(2));
+  /**
+   * The most balls a period: eight, and for a cannon that is chosen no more than stay in the air at once (CANNON,
+   * draw-motion.js: its balls last `life` periods each, as Solve timed them).
+   */
+  const BALLS_MOST = 8;
+  const ballsMost = () => {
+    const it = pickedItem();
+    if (!it || it.type !== 'cannon') return { most: BALLS_MOST, why: '' };
+    const fit = Math.max(it.n, Math.floor(CANNON.inAir / it.life + 1e-9));
+    return fit < BALLS_MOST ? { most: fit, why: `Its balls fly ${it.life >= 10 ? Math.round(it.life) : Math.round(10 * it.life) / 10} periods each: more of them would crowd the way` } : { most: BALLS_MOST, why: '' };
+  };
   const steppers = {
     beads: stepper('Beads', 0, 8, 1, () => optOf('stroke', 'beads', 'beads'), (v) => setOpt('stroke', 'beads', 'beads', v)),
     spokes: stepper('Spokes', 1, 12, 1, () => optOf('wheel', 'spokes', 'n'), (v) => setOpt('wheel', 'spokes', 'n', v)),
     turns: stepper('Turns', -4, 4, 0.25, () => optOf('wheel', 'turns', 'speed'), (v) => setOpt('wheel', 'turns', 'speed', v), turnsText),
-    balls: stepper('Balls', 1, 8, 1, () => optOf('cannon', 'balls', 'n'), (v) => setOpt('cannon', 'balls', 'n', v)),
+    balls: stepper('Balls', 1, ballsMost, 1, () => optOf('cannon', 'balls', 'n'), (v) => setOpt('cannon', 'balls', 'n', v)),
     rings: stepper('Rings', 1, 6, 1, () => optOf('pulse', 'rings', 'n'), (v) => setOpt('pulse', 'rings', 'n', v)),
   };
   const OPTS = { pen: ['beads'], wheel: ['spokes', 'turns'], cannon: ['balls'], pulse: ['rings'], hand: [], eraser: [] };
@@ -372,10 +407,18 @@ export function createDrawUi(deps) {
     const seams = g.wheels.filter((w) => w.seam > 1e-9).length + g.beads.filter((b) => b.seam > 1e-9).length;
     return { loop, g, open, closed, never, seams, todo: open + seams, moving: g.cannons.length + g.wheels.length + g.beads.length + cur.items.filter((x) => x.type === 'pulse').length };
   }
+  const NOT_KEPT = {
+    none: 'This browser gives the page no place to keep a drawing: it lasts until the page is closed.',
+    full: 'The browser\'s store for this page is full: this drawing lasts until the page is closed.',
+    refused: 'The browser would not keep this drawing: it lasts until the page is closed.',
+  };
   function sayState() {
+    const why = cur ? cur.notKept || '' : '';
+    lost.hidden = !why;
+    if (why) lost.title = NOT_KEPT[why] || NOT_KEPT.refused; else lost.removeAttribute('title');
     if (solving) return;
     const s = gaps();
-    if (!s) { chip.textContent = ''; solveKey.hidden = true; rowState.hidden = true; return; }
+    if (!s) { chip.textContent = ''; solveKey.hidden = true; rowState.hidden = lost.hidden; return; }
     solveKey.hidden = !s.todo;
     bar.dataset.loop = s.loop ? '1' : '0';
     if (!s.moving) chip.textContent = '';
@@ -385,7 +428,7 @@ export function createDrawUi(deps) {
     }
     // (why no Solve stands beside a cannon on a rosette: a reason for the one who asks, not a line of the page)
     chip.title = s.never && !s.todo ? 'No way closes on this pattern: it has no slide for a ball to come back along.' : '';
-    rowState.hidden = !chip.textContent && solveKey.hidden;
+    rowState.hidden = !chip.textContent && solveKey.hidden && lost.hidden;
   }
 
   function setTool(t) {
@@ -478,6 +521,17 @@ export function createDrawUi(deps) {
   };
 
   const handOf = (ev) => (ev && ev.pointerType === 'pen' ? 'pen' : ev && ev.pointerType === 'touch' ? 'touch' : 'mouse');
+  /**
+   * The hand is gone without a word: the window was left or put away, and a press whose release goes elsewhere never
+   * ends here. A line stays as far as it was drawn; a thing half stood is not stood; what the eraser took stays
+   * taken. Nothing is left that would refuse the next press: until Mon 14 Dec 2026 a mark whose end was lost stood
+   * open for good, and no pointer could make another.
+   */
+  function letGo() {
+    if (stroke) endStroke(true);
+    if (stand) { const s = stand; stand = null; view.setLive(null); if (s.type !== 'eraser' && deps.redraw) deps.redraw(); }
+    penId = null;
+  }
   function onPaintStart(at, pointerId, xy, t, ev) {
     if (solving) return;
     const hand = handOf(ev);
@@ -487,8 +541,11 @@ export function createDrawUi(deps) {
       if (stand && stand.hand === 'touch') onPaintEnd(stand.id, false, null, 0, null);
       penId = pointerId;
     } else if (hand === 'touch' && (penId !== null || clock() - penUpAt < PALM_MS)) return;
-    // (one mark at a time: the pointer that began it makes it, and one that comes down meanwhile makes none)
-    if (stroke || stand) return;
+    // (one mark at a time: the pointer that began it makes it, and one that comes down meanwhile makes none. But a
+    // mouse is one thing and so is a pencil: where it comes down while a mark of its own is in the making, that
+    // mark's end never came, its release having gone to another window, and the mark ends here)
+    const open = stroke || stand;
+    if (open) { if (hand === 'touch' || open.hand !== hand) return; letGo(); if (hand === 'pen') penId = pointerId; }
     const fr = frame(), u = fr && under(fr, at);
     if (!u) return;
     const tool = chosen.tool;
@@ -683,6 +740,7 @@ export function createDrawUi(deps) {
         canUndo: !!(cur && canUndo(cur)), canRedo: !!(cur && canRedo(cur)), loop: !!(s && s.loop), solving: !!solving,
         gap: s ? s.g.worst : 0, open: s ? s.open : 0, closed: s ? s.closed : 0, seams: s ? s.seams : 0, never: s ? s.never : 0,
         chip: chip.textContent, solveShown: !solveKey.hidden, fit: bar.dataset.fit || '', pop,
+        notKept: cur ? cur.notKept || '' : '', notKeptShown: !lost.hidden && !rowState.hidden,
       };
     },
     /** For a check: the drawing's things as they are kept, and as the piece has them. */

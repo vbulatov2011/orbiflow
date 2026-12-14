@@ -67,7 +67,7 @@ section('Draw: many strokes are laid from tiles, the picture is the painter\'s o
     return 0;
   });
   const rows = [], beads = [];
-  let auto = '', sphere = '', few = '';
+  let auto = '', sphere = '', few = '', lost = '';
   for (const [sig, charts] of [['*632', ['plane']], ['*237', ['disc', 'uhp']], ['2222', ['plane']]]) {
     const { ctx, page: P } = await openBare(contextOf(device), `k=${encodeURIComponent(sig)}&print=draw`);
     await P.waitForFunction(() => { const d = window.orbiflow.draw(); return d.on && d.drawn > 0; }, null, { timeout: 15000 });
@@ -95,6 +95,23 @@ section('Draw: many strokes are laid from tiles, the picture is the painter\'s o
       // and by itself the page lays this surface's strokes from tiles, from the first of them
       auto = `one line on ∗237: ${r.auto ? 'tiles' : 'the painter (' + r.autoWhy + ')'}, ${r.autoPrims} lines a frame where the painter lays ${r.primsOff}`;
       if (!(r.auto && r.autoPrims < 0.2 * r.primsOff)) auto += ' FAIL';
+      // and when the chip loses its pictures, as it does when a tab is put away on a phone or an iPad, they are made
+      // anew as soon as it has them back: until Mon 14 Dec 2026 the painter then laid every stroke until the drawing
+      // next changed
+      const back = await P.evaluate(async () => {
+        const o = window.orbiflow, wait = (n) => new Promise((res) => { let i = 0; const f = () => (++i >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+        o.drawDo('tiles', 'auto'); o.draw(0.37); await wait(3);
+        const before = o.draw().tiles, made0 = before ? before.madeIn : null;
+        const took = o.drawDo('tiles', 'lose');
+        await wait(2);
+        o.draw(0.371); await wait(2);
+        const during = o.draw().tiles;
+        let after = null, frames = 0;
+        for (; frames < 120; frames += 2) { o.draw(0.372 + 1e-4 * frames); await wait(2); after = o.draw().tiles; if (after && after.on) break; }
+        return { before: !!(before && before.on), took, during: during ? (during.on ? 'tiles' : `the painter (${during.why})`) : '?', after: !!(after && after.on), why: after ? after.why || '' : '', frames, made0 };
+      });
+      lost = `the chip's pictures taken away on ∗237 (${back.took}): tiles ${back.before ? 'before' : 'NOT before'}; ${back.during} the frame after; ${back.after ? `tiles again within ${back.frames + 2} frames` : `the painter still (${back.why}) after ${back.frames} frames`}`;
+      if (!(back.before && back.took === 'lost' && back.after)) lost += ' FAIL';
     }
     if (sig === '*632') {
       await strokes(P, 1, 1, ['c1']);
@@ -126,5 +143,6 @@ section('Draw: many strokes are laid from tiles, the picture is the painter\'s o
   ok(rows.filter((r) => r.kind === 'sheer in colours').every((r) => r.n > 1 && r.layers === r.n), 'with colours given out to the copies there is a tile for each value', rows.filter((r) => r.kind === 'sheer in colours').map((r) => `${r.sig} ${r.chart}: ${r.n} colours, ${r.layers} tiles`).join('; '));
   ok(beads.length === 1, 'a line of ink half as strong is nowhere stronger than half, where the half-plane shows it three times as wide at one end of a copy as at the other: by the painter and from the tiles', beads.join('; '));
   ok(!/FAIL/.test(auto) && !/FAIL/.test(few) && !/FAIL/.test(sphere) && auto && few && sphere, 'by itself the page takes the tiles where the copies times the strokes\' parts are many (∗237, from the first line), and the painter where they are few (one line on ∗632) and on a sphere, whose copies are few and large', [auto, few, sphere].join('; '));
+  ok(lost && !/FAIL/.test(lost), 'and when the graphics chip loses the tiles\' pictures and has them back, they are made anew and the strokes are laid from tiles again, with no change to the drawing', lost);
   ok(errors.length === err0, 'and nothing is logged', errors.slice(err0, err0 + 3).join(' | '));
-}, 28);
+}, 29);

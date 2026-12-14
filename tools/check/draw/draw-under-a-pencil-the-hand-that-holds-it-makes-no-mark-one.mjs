@@ -153,6 +153,41 @@ section('Draw under a pencil: the hand that holds it makes no mark, one pointer 
     'and so of every tool of the bar: under the wheel, the cannon and the pulse the hand that holds the pencil stands nothing, a finger that was standing one when the pencil came down stands none, and half a second after the pencil a finger stands one; under the eraser that hand takes nothing, what a finger had taken when the pencil came down is back, and half a second after the pencil a finger takes it',
     wrong.join('; '));
 
+  // 7. a press whose release never comes does not hold the hand for good. The release of a press goes to another
+  // window when that window takes the pointer (another app brought to the front, a dialog of the system's); until
+  // Mon 14 Dec 2026 the mark it had begun then stood open, and no pointer could make another.
+  await fresh();
+  await P.waitForTimeout(520);
+  // (a mouse: down and along, and no release; the window is left: the line stays as far as it was drawn. Then a line as usual)
+  await send([['pointerdown', 91, 'mouse', -3 * u, -3 * u], ...way(91, 'mouse', [-3 * u, -3 * u], [0, -3 * u], 4)]);
+  await P.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const l1 = await strokes();
+  await send([['pointerdown', 92, 'mouse', -3 * u, 0], ...way(92, 'mouse', [-3 * u, 0], [0, 0], 4), ['pointerup', 92, 'mouse', 0, 0]]);
+  const l2 = await strokes();
+  // (a pencil whose release was lost with no word of the window: its next press ends that line and begins one)
+  await send([['pointerdown', 93, 'pen', -3 * u, 2 * u], ...way(93, 'pen', [-3 * u, 2 * u], [0, 2 * u], 4)]);
+  await send([['pointerdown', 94, 'pen', -3 * u, 4 * u], ...way(94, 'pen', [-3 * u, 4 * u], [0, 4 * u], 4), ['pointerup', 94, 'pen', 0, 4 * u]]);
+  const l3 = await strokes();
+  // (and a pencil that never lifted does not refuse the hand for good: the window left and come back to, a finger draws)
+  await send([['pointerdown', 95, 'pen', 2 * u, -3 * u], ...way(95, 'pen', [2 * u, -3 * u], [4 * u, -3 * u], 4)]);
+  await P.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const l4 = await strokes();
+  await P.waitForTimeout(520);
+  await send([['pointerdown', 96, 'touch', 2 * u, 3 * u], ...way(96, 'touch', [2 * u, 3 * u], [4 * u, 4 * u], 5), ['pointerup', 96, 'touch', 4 * u, 4 * u]]);
+  const l5 = await strokes();
+  // (the same of a thing half stood: it is not stood, and the next press stands one)
+  await fresh();
+  await P.evaluate(() => window.orbiflow.drawDo('tool', 'wheel'));
+  await P.waitForTimeout(520);
+  await send([['pointerdown', 97, 'mouse', -3 * u, -3 * u], ...way(97, 'mouse', [-3 * u, -3 * u], [-u, -3 * u], 4)]);
+  await P.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const w1 = (await count()).wheel;
+  await send([['pointerdown', 98, 'mouse', 2 * u, 2 * u], ...way(98, 'mouse', [2 * u, 2 * u], [4 * u, 2 * u], 4), ['pointerup', 98, 'mouse', 4 * u, 2 * u]]);
+  const w2 = (await count()).wheel;
+  ok(l1.length === 1 && l2.length === 2 && l3.length === 4 && l4.length === 5 && l5.length === 6 && w1 === 0 && w2 === 1,
+    'a press whose release never comes does not hold the hand: when the window is left the line stays as far as it was drawn and a thing half stood is not stood, the next press of a mouse or a pencil makes its mark, and a finger draws again',
+    `(lines: ${l1.length} after the window was left in the middle of one, ${l2.length} after the next press; ${l3.length} after a pencil whose release was lost pressed again; ${l4.length} and ${l5.length} after the window was left under a pencil and a finger drew; wheels: ${w1}, then ${w2}; where 1, 2; 4; 5 and 6; 0, then 1)`);
+
   ok(errors.length === err0, 'and nothing is logged', errors.slice(err0, err0 + 3).join(' | '));
   await ctx.close();
-}, 12);
+}, 13);

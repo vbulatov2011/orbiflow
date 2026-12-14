@@ -315,5 +315,17 @@ export function createTileGl(doc = typeof document !== 'undefined' ? document : 
     return !gl.isContextLost();
   }
 
-  return { ok, setTiles, draw, layOnto, lost: () => dead, counts: () => ({ made, uploads, draws, cell: texCell, layers: texLayers, madeIn }) };
+  /**
+   * For a check: this module's own context taken away as a browser takes it (a tab put away on a phone loses its
+   * pictures), and given back a moment later. False where the context is another module's, or there is none.
+   */
+  function lose() {
+    if (ext || !gl) return false;
+    const e = gl.getExtension('WEBGL_lose_context');
+    if (!e) return false;
+    e.loseContext();
+    setTimeout(() => { try { e.restoreContext(); } catch { /* gone for good */ } }, 0);
+    return true;
+  }
+  return { ok, setTiles, draw, layOnto, lose, lost: () => dead, counts: () => ({ made, uploads, draws, cell: texCell, layers: texLayers, madeIn }) };
 }

@@ -387,3 +387,30 @@ test('where the picture is known, what lies off it is left out: a stretch by its
   F.flush();
   assert.equal(F.counts().caps, 8);
 });
+
+test('a place that is no number is no place: it is left out and counted, with a picture named or without', () => {
+  const bad = [NaN, Infinity, -Infinity];
+  for (const box of [true, false]) {
+    const F = createPrimFrame();
+    if (box) F.box(200, 100);
+    const G = F.group('#111', 16);
+    let asked = 0;
+    // every argument that is a place, in turn, of each of the three things a list takes
+    for (const b of bad) {
+      for (let k = 0; k < 4; k++) { const a = [50, 50, 60, 60]; a[k] = b; G.cap(a[0], a[1], a[2], a[3], 2, 1); asked++; }
+      for (let k = 0; k < 4; k++) { const a = [50, 50, 60, 60]; a[k] = b; G.taper(a[0], a[1], a[2], a[3], 1, 3, 1); asked++; }
+      for (let k = 0; k < 6; k++) { const a = [50, 50, 60, 60, 55, 70]; a[k] = b; G.tri(a[0], a[1], a[2], a[3], a[4], a[5], 1); asked++; }
+    }
+    // (two places that are far apart and whole are places still)
+    G.cap(-1e30, 50, 1e30, 50, 2, 1);
+    G.cap(50, 50, 60, 60, 2, 1);
+    G.tri(50, 50, 60, 60, 55, 70, 1);
+    F.flush();
+    const n = F.counts();
+    assert.equal(n.off, asked, `${box ? 'with a picture' : 'with none'}: each of the ${asked} is left out and counted (${n.off})`);
+    assert.equal(n.caps, 2, 'the whole stretches are kept');
+    assert.equal(n.tris, 1, 'and the whole triangle');
+    const d = F.data();
+    for (let i = 0; i < CAP_STRIDE * n.caps; i++) assert.ok(Number.isFinite(d.caps[i]), 'nothing that is no number is in the list');
+  }
+});

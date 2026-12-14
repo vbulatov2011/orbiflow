@@ -909,7 +909,9 @@ export function createDrawView(deps) {
     if (!tileGl.ok()) return no('no WebGL 2');
     const N = pr.N > 1 ? pr.N : 1, cell = tileCellFor(N);
     if (!G.chart || G.chart.cell !== cell) G.chart = tileChart(kind, set.q, G.far, cell);
-    const key = [G.id, spill, cell, N, pr.rev, pr.dark ? 1 : 0, pr.tc ? 1 : 0, hideKey()].join('|');
+    // (and which context holds them: one that was lost and came back has no pictures. Until Mon 14 Dec 2026 the key
+    // did not say so, the chip then would not draw, and the painter laid every stroke until the drawing next changed)
+    const key = [G.id, spill, cell, N, pr.rev, pr.dark ? 1 : 0, pr.tc ? 1 : 0, hideKey(), tileGl.counts().made].join('|');
     if (key !== atlasKey) {
       const t1 = now(), keep = { ...last }, chart = G.chart, mulT = pr.mul;
       // (kept: the shutter's context has tiles of its own, made from this same painter, see meshFrame)
@@ -977,8 +979,9 @@ export function createDrawView(deps) {
    * the tile's geometry while the strokes stay as they are.
    *
    * A run is the stretches with an end within reach, and no more of the part: a part that comes over a wall goes on
-   * across the whole of its own copy, and laid whole for every copy round each copy that is cut out it was six
-   * sevenths of all that a frame laid in the half-plane (78,000 stretches of 90,000, Sun 13 Dec 2026). A stretch
+   * across the whole of its own copy, and laid whole for every copy round each copy that is cut out it was about
+   * a quarter of all that a frame laid in the half-plane (the frame's list, some 78,000 stretches, was 26 % shorter
+   * without it; measured Sun 13 Dec 2026). A stretch
    * with both ends out of reach cannot touch the piece, the reach being half the line's width and half the longest
    * step; so a run ends at a point out of reach, and its round end lies past the rim, where the picture is cut.
    */
@@ -1053,7 +1056,7 @@ export function createDrawView(deps) {
     // (where the tiles serve fewer copies than are left to the painter, the painter lays them all: it is not slower)
     if (tilesWant !== 'on' && exact.length > tileList.copies) { lastTiles = { on: false, why: 'the tiles serve too few of the copies', ...not, laid: tileList.copies }; return false; }
     const glc = tileGl.draw(tileList, { W: pr.W, H: pr.H, pxW, pxH, walls: G.walls });
-    if (!glc) { lastTiles = { on: false, why: 'the chip would not draw' }; return false; }
+    if (!glc) { atlasKey = ''; lastTiles = { on: false, why: 'the chip would not draw' }; return false; }
     let cut = 0, plain = 0;
     if (!exact.length) g.drawImage(glc, 0, 0, pr.W, pr.H);
     else {
@@ -1226,10 +1229,14 @@ export function createDrawView(deps) {
   const cancelWarm = () => { if (warmTimer) { clearTimeout(warmTimer); warmTimer = 0; warmKey = ''; } };
   /** The frame as it stands, onto a picture nobody sees. */
   function rehearse(gl, dst, w, h) {
-    const pr = prepare();
-    if (!pr) return false;
-    const keep = { ...last }, km = lastMesh, kt = lastTiles;
-    try { return meshFrame(gl, dst, w, h, false, pr, time(), 0); } finally { last = keep; lastMesh = km; lastTiles = kt; }
+    // (the record of the frame on the screen is taken before a frame is prepared, which begins a new record: this
+    // lays nothing anybody sees. Until Mon 14 Dec 2026 it was taken after, so 300 ms into every rest the page said of
+    // the picture on the screen that nothing was drawn and that it had no time.)
+    const keep = last, km = lastMesh, kt = lastTiles;
+    try {
+      const pr = prepare();
+      return pr ? meshFrame(gl, dst, w, h, false, pr, time(), 0) : false;
+    } finally { last = keep; lastMesh = km; lastTiles = kt; }
   }
   function warmAtRest() {
     if (!on || !meshWant || !restKind || live || baked > 0 || typeof document === 'undefined') return;
@@ -1261,8 +1268,9 @@ export function createDrawView(deps) {
    */
   function beside(o = {}) {
     if (!on || typeof document === 'undefined') return { ok: false, why: 'not on' };
+    const shown = last;                 // (the record of the frame on the screen: it comes back whatever is laid here)
     const pr = prepare();
-    if (!pr) return { ok: false, why: 'nothing to draw' };
+    if (!pr) { last = shown; return { ok: false, why: 'nothing to draw' }; }
     const k = canvas.width / Math.max(1, pr.W), w = Math.max(2, Math.round(pr.W * k)), h = Math.max(2, Math.round(pr.H * k));
     const keep = { ...last }, km = lastMesh, kt = lastTiles, t = time(), dt = o.dt >= 0 ? o.dt : 1 / 60;
     const cv = document.createElement('canvas');
@@ -1310,7 +1318,7 @@ export function createDrawView(deps) {
         }
       }
     } finally {
-      last = keep; lastMesh = km; lastTiles = kt;
+      last = shown; lastMesh = km; lastTiles = kt;
       const lose = gl && gl.getExtension('WEBGL_lose_context');
       if (lose) lose.loseContext();
     }
@@ -1355,12 +1363,14 @@ export function createDrawView(deps) {
     const size = paneSize(), wasBaked = baked > 0;
     baked = 0; own = false;
     shutter.hide();
+    const shown = last;
     const pr = prepare(size);
     if (!pr) { clear(size); return; }
     const t = time(), dt = frameSpan(t), going = moves(pr);
     const key = [copiesKey, pr.rev, pr.dark ? 1 : 0, hideKey(), tilesWant].join('|');
     const sized = canvas.width > 0 && Math.abs(canvas.width / Math.max(1, size.W) - Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)) < 0.01;
-    if (!going && !wasBaked && sized && key === shownKey) { last.skipped = (last.skipped || 0) + 1; return; }
+    // (the picture on the screen is this one already: its record stays, with one more frame that was not drawn)
+    if (!going && !wasBaked && sized && key === shownKey) { last = { ...shown, copies: last.copies, skipped: (shown.skipped || 0) + 1 }; return; }
     clear(size);
     if (going && layStill(pr, key)) {
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(stillCv, 0, 0); ctx.restore();
@@ -1519,7 +1529,7 @@ export function createDrawView(deps) {
     /** Whether a moving frame is laid by the chip where it can be: 'auto', or 'off' for a check. */
     setMesh: (want) => { meshWant = want !== 'off'; return meshWant ? 'auto' : 'off'; },
     beside,
-    pause: (paused, at) => { if (at === undefined && on) at = last.t; holdAt(paused ? at ?? 0 : null); },
+    pause: (paused, at) => { if (at === undefined && on) at = Number.isFinite(last.t) ? last.t : time(); holdAt(paused ? at ?? 0 : null); },
     pausedAt: () => held,
     seek: (t) => { holdAt(t); shownKey = ''; if (on && !(baked > 0)) draw(); else if (on && deps.redraw) deps.redraw(); return time(); },
     ground: () => groundBehind(deps.dark ? !!deps.dark() : true),
@@ -1543,7 +1553,11 @@ export function createDrawView(deps) {
       };
     },
     /** Which way the strokes are laid: 'auto' (from tiles where the drawing is heavy), or 'on' and 'off' for a check. */
-    setTiles: (want) => { tilesWant = want === 'on' || want === 'off' ? want : 'auto'; tilesOn = false; atlasKey = ''; stillKey = ''; shownKey = ''; if (on && !(baked > 0)) draw(); return tilesWant; },
+    setTiles: (want) => {
+      // ('lose', for a check: the chip's pictures taken away as a browser takes them, and given back)
+      if (want === 'lose') return tileGl.lose() ? 'lost' : 'kept';
+      tilesWant = want === 'on' || want === 'off' ? want : 'auto'; tilesOn = false; atlasKey = ''; stillKey = ''; shownKey = ''; if (on && !(baked > 0)) draw(); return tilesWant;
+    },
     state: () => ({ on, held: held !== null, ...last, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why, reach, still: !!stillKey, tiles: lastTiles ? { want: tilesWant, ...lastTiles } : { want: tilesWant, on: false, why: '' }, mesh: { want: meshWant ? 'auto' : 'off', ...lastMesh, frames: chipFrames, byCanvas: canvasFrames, tileMakes, warmed: warmed !== '' && warmed === wantKey } }),
   };
 }

@@ -28,9 +28,9 @@
 // Pure: no DOM, no WebGL.
 
 import { apply3 } from './tc-group.js';
-import { fixPoint, fixDir, someDir, dist, step, turned, toward, foldLine, runLength, distToStretch } from './draw-geom.js';
+import { fixPoint, fixDir, someDir, dist, step, turned, toward, foldLine, runLength, distToStretch, carried } from './draw-geom.js';
 import { roomAt } from './clocks.js';
-import { closedOf } from './draw-motion.js';
+import { closedOf, CANNON, cannonLifeMost, PULSE, pulseLifeMost } from './draw-motion.js';
 
 export const DRAW_VERSION = 1;
 export const DRAW_UNDO_MOST = 200;
@@ -89,11 +89,29 @@ const strokeOf = (o, raw) => ({
   id: nextId(), type: 'stroke', ink: cleanInk(o.ink), w: num(o.w, 0.02, 1e-5, 10), a: num(o.a, 1, 0.02, 1),
   beads: Math.round(num(o.beads, 0, 0, 12)), speed: num(o.speed, 1, -16, 16), r: num(o.r, 0, 0, 10), raw,
 });
+/** The counts of a moving thing as the drawing keeps them (the cannon's and the pulse's limits: draw-motion.js). */
+function countsOf(type, o) {
+  if (type === 'wheel') return { r: num(o.r, 0.2, 1e-4, 20), n: Math.round(num(o.n, 6, 1, 24)), speed: num(o.speed, 1, -32, 32) };
+  if (type === 'cannon') {
+    const n = Math.round(num(o.n, 2, 1, CANNON.nMost));
+    return { r: num(o.r, 0.04, 1e-4, 5), n, speed: num(o.speed, 2, CANNON.speedLeast, CANNON.speedMost), life: num(o.life, 1, CANNON.lifeLeast, cannonLifeMost(n)) };
+  }
+  const n = Math.round(num(o.n, 1, 1, PULSE.nMost));
+  return { n, speed: num(o.speed, 1, PULSE.speedLeast, PULSE.speedMost), life: num(o.life, 1, PULSE.lifeLeast, pulseLifeMost(n)) };
+}
 function elementOf(type, o, at, aim) {
-  const base = { id: nextId(), type, ink: cleanInk(o.ink), w: num(o.w, 0.02, 1e-5, 10), a: num(o.a, 1, 0.02, 1), at, aim, phase: num(o.phase, 0, -64, 64) };
-  if (type === 'wheel') return { ...base, r: num(o.r, 0.2, 1e-4, 20), n: Math.round(num(o.n, 6, 1, 24)), speed: num(o.speed, 1, -32, 32) };
-  if (type === 'cannon') return { ...base, r: num(o.r, 0.04, 1e-4, 5), n: Math.round(num(o.n, 2, 1, 12)), speed: num(o.speed, 2, 1e-3, 200), life: num(o.life, 1, 0.02, 48) };
-  return { ...base, n: Math.round(num(o.n, 1, 1, 12)), speed: num(o.speed, 1, 1e-3, 50), life: num(o.life, 1, 0.05, 8) };
+  return { id: nextId(), type, ink: cleanInk(o.ink), w: num(o.w, 0.02, 1e-5, 10), a: num(o.a, 1, 0.02, 1), at, aim, phase: num(o.phase, 0, -64, 64), ...countsOf(type, o) };
+}
+/**
+ * A thing as the drawing keeps it: a moving thing with its counts within what the model reads, so that what is put
+ * in a thing's place (a count the bar changed, what Solve found) is what the store gives back. The thing itself
+ * where nothing had to change.
+ */
+export function kept(it) {
+  if (!it || (it.type !== 'wheel' && it.type !== 'cannon' && it.type !== 'pulse')) return it;
+  const c = countsOf(it.type, it);
+  for (const k in c) if (c[k] !== it[k]) return { ...it, ...c };
+  return it;
 }
 
 /**
@@ -106,6 +124,7 @@ export function makeStroke(kind, pts, style = {}) {
   for (let i = 0; i + 2 < pts.length; i += 3) {
     if (!Number.isFinite(pts[i]) || !Number.isFinite(pts[i + 1]) || !Number.isFinite(pts[i + 2])) continue;
     const p = fixPoint(kind, [pts[i], pts[i + 1], pts[i + 2]]);
+    if (!carried(kind, p)) continue;
     raw.push(p[0], p[1], p[2]);
   }
   return raw.length >= 3 ? strokeOf(style, raw) : null;
@@ -118,7 +137,9 @@ export function makeStroke(kind, pts, style = {}) {
 export function makeElement(kind, type, P, D, opts = {}) {
   if (type !== 'wheel' && type !== 'cannon' && type !== 'pulse') return null;
   if (!P || !P.every(Number.isFinite)) return null;
-  const at = fixPoint(kind, P), aim = (D && fixDir(kind, at, D)) || someDir(kind, at);
+  const at = fixPoint(kind, P);
+  if (!carried(kind, at)) return null;
+  const aim = (D && D.every(Number.isFinite) && fixDir(kind, at, D)) || someDir(kind, at);
   return elementOf(type, opts, at, aim);
 }
 
@@ -130,7 +151,7 @@ export function replaceItem(dr, id, next) {
   const i = dr.items.findIndex((x) => x.id === id);
   if (i < 0 || !next) return false;
   const items = dr.items.slice();
-  items[i] = { ...next, id };
+  items[i] = { ...kept(next), id };
   commit(dr, items);
   return true;
 }
@@ -138,7 +159,7 @@ export function replaceItem(dr, id, next) {
 export function replaceItems(dr, changes) {
   const items = dr.items.slice();
   let any = false;
-  for (const [id, next] of changes) { const i = items.findIndex((x) => x.id === id); if (i >= 0 && next) { items[i] = { ...next, id }; any = true; } }
+  for (const [id, next] of changes) { const i = items.findIndex((x) => x.id === id); if (i >= 0 && next) { items[i] = { ...kept(next), id }; any = true; } }
   if (any) commit(dr, items);
   return any;
 }
@@ -200,7 +221,27 @@ export function reachOf(item) {
   return 0;
 }
 
-/** The folded things that stand within `rad` of the point P (anywhere on the surface): their ids, the last made first. */
+/**
+ * The ball a part of a folded stroke lies in, stretches and all: { c (its middle point), r }. Worked out once for a
+ * part. On a sphere a ball wider than a half is not asked (the short way between two of its points may leave it):
+ * its r is without end, and the part is searched point by point as before.
+ */
+function ballOf(kind, part) {
+  if (part.ball) return part.ball;
+  const p = part.pts, m = 3 * (Math.floor(p.length / 3) >> 1), c = [p[m], p[m + 1], p[m + 2]];
+  let r = 0;
+  for (let i = 0; i + 2 < p.length; i += 3) { const d = dist(kind, c, [p[i], p[i + 1], p[i + 2]]); if (d > r) r = d; }
+  if (!(r >= 0) || (kind === 'S' && r >= 1.5)) r = Infinity;
+  part.ball = { c, r };
+  return part.ball;
+}
+
+/**
+ * The folded things that stand within `rad` of the point P (anywhere on the surface): their ids, the last made first.
+ * A stroke's part is asked where it lies before each of its points is (ballOf): the eraser asks at every move of the
+ * hand, and until Mon 14 Dec 2026 each move went through every point of every stroke, as often as the piece has
+ * walls.
+ */
 export function hitItems(items, set, locate, P, rad) {
   const kind = set.kind, loc = locate(fixPoint(kind, P)), q = fixPoint(kind, apply3(loc.f, P));
   // (the point as the piece has it, and as each piece next door would: a thing that lies along a wall is found from either side)
@@ -213,8 +254,9 @@ export function hitItems(items, set, locate, P, rad) {
     if (it.type === 'stroke') {
       const lim = rad + it.w / 2;
       for (const part of it.parts) {
-        const p = part.pts;
+        const p = part.pts, ball = ballOf(kind, part);
         for (const x of looks) {
+          if (dist(kind, x, ball.c) > ball.r + lim + 1e-9) continue;
           if (p.length === 3) { if (dist(kind, x, p) <= lim) hit = true; }
           for (let i = 3; i + 2 < p.length && !hit; i += 3) if (distToStretch(kind, x, [p[i - 3], p[i - 2], p[i - 1]], [p[i], p[i + 1], p[i + 2]]) <= lim) hit = true;
           if (hit) break;
@@ -256,7 +298,8 @@ const packPts = (kind, pts, r) => {
 };
 const unpackPts = (kind, a) => {
   const out = [], k = kind === 'S' ? 3 : 2;
-  for (let i = 0; i + k - 1 < a.length; i += k) { const p = fixPoint(kind, [a[i], a[i + 1], kind === 'S' ? a[i + 2] : 0]); out.push(p[0], p[1], p[2]); }
+  // (a point the numbers cannot carry is left out: draw-geom.js, carried)
+  for (let i = 0; i + k - 1 < a.length; i += k) { const p = fixPoint(kind, [a[i], a[i + 1], kind === 'S' ? a[i + 2] : 0]); if (carried(kind, p)) out.push(p[0], p[1], p[2]); }
   return out;
 };
 const nums = (a) => Array.isArray(a) && a.every(Number.isFinite);

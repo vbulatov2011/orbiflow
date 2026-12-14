@@ -224,6 +224,7 @@ export const FILES = [
   'draw/draw-many-strokes-are-laid-from-tiles-the-picture-is-the.mjs',
   'draw/a-moving-picture-of-the-drawing-is-laid-by-the-graphics-chip.mjs',
   'draw/draw-under-a-pencil-the-hand-that-holds-it-makes-no-mark-one.mjs',
+  'draw/draw-keeps-what-was-on-the-screen-a-cannon-solve-closed-is.mjs',
   'meters/a-view-that-is-set-while-nothing-moves-is-no-travel-to-the.mjs',
   'ui/dark.mjs',
   'meters/fidelity-tracking-zoom-sharpness-bloom-and-peirce.mjs',

@@ -418,6 +418,7 @@ html.no-topline .fps-row { display: none; }
 .draw-step-val { min-width: 66px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .draw-state { gap: 8px; margin-left: auto; min-height: 32px; }
 .draw-chip { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.draw-lost { color: var(--warn); }
 .draw-solve { flex: none; height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 650; font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .draw-solve:disabled { opacity: 0.5; cursor: default; }
 /* A wide window has all of the bar open: the sizes and the counts are rows of it, and the two keys that stand for them

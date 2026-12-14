@@ -24,6 +24,22 @@ export function fixPoint(kind, x) {
   return [x[0], x[1], 1];
 }
 
+/**
+ * Whether p is a point of its surface that the numbers carry: every part a number, on the surface, and no farther
+ * off than a drawing goes. What the browser's store gives back is asked this point by point: a stored point at
+ * 10²⁰⁰ has no height on the hyperbolic plane (the square overflows), and whatever was worked out from it was no
+ * number, without a word.
+ *   hyperbolic: the height, which is the cosh of how far the point is from the middle, at most FAR_H_COSH (28
+ *   units out: a copy there is a millionth of a millionth of the one in the middle); flat: FAR_E either way.
+ */
+export const FAR_H_COSH = 1e12, FAR_E = 1e9;
+export function carried(kind, p) {
+  if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(p[2])) return false;
+  if (kind === 'H') return p[2] <= FAR_H_COSH;
+  if (kind === 'S') return Math.abs(dot3(p, p) - 1) < 1e-6;
+  return Math.abs(p[0]) <= FAR_E && Math.abs(p[1]) <= FAR_E;
+}
+
 /** The vector v as a heading at the point p: its part along the surface, of length 1 (null where it has none). */
 export function fixDir(kind, p, v) {
   let d;
@@ -34,7 +50,7 @@ export function fixDir(kind, p, v) {
     d = [v[0] + k * p[0], v[1] + k * p[1], v[2] + k * p[2]];
   }
   const n2 = kind === 'H' ? mink(d, d) : dot3(d, d);
-  if (!(n2 > 1e-24)) return null;
+  if (!(n2 > 1e-24 && n2 < Infinity)) return null;         // (none, or one too long to measure: a stored 10²⁰⁰)
   const l = Math.sqrt(n2);
   return [d[0] / l, d[1] / l, d[2] / l];
 }
@@ -147,6 +163,9 @@ export function inPiece(set, x, tol = 1e-9) {
   return true;
 }
 
+/** How much of a way is left unfolded, at most, where it goes through more walls than are folded (hyperbolic). */
+export const FLIGHT_REST_H = 24;
+
 /**
  * The way of a straight line through the surface's own piece: from the point x of the piece, with the heading d,
  * for the length L. `set`: the piece as the Clocks have it (clocks.js, buildClocks: kind, p0, walls [{ g, gInv, w,
@@ -175,8 +194,11 @@ export function flight(set, x, d, L, { most = 800, h0 = I3, hv0 = 0 } = {}) {
     hv = mulT ? mulT[hv * N + best.vi] : 0;
     s0 += at;
   }
-  legs.push({ s0, s1: L, x, d, h, hv });
-  legs.cut = true;                                          // (more walls than `most`: the rest is left unfolded)
+  // (more walls than `most`: the rest is left unfolded. On the hyperbolic plane no more of it than the numbers
+  // carry: a rest hundreds long, of a cannon stored with every count at its most, was stepped with a cosh that
+  // overflowed, and its balls came out as no numbers at all)
+  legs.push({ s0, s1: kind === 'H' ? Math.min(L, s0 + FLIGHT_REST_H) : L, x, d, h, hv });
+  legs.cut = true;
   return legs;
 }
 
