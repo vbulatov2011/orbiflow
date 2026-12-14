@@ -130,12 +130,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEVICES, contextOf } from '../lib/devices.mjs';
 import { loadPlaywright, resolveChromeBin, REPO_ROOT } from '../lib/playwright.mjs';
-import { encodeGreyPng } from '../lib/png.mjs';
+import { decodePng, encodeGreyPng } from '../lib/png.mjs';
 import {
   blockMatch, exposureFit, eyeWeights, fineAlong, flickerError, flickerWeights, gaussian, ghostSeen, lightnessError, lumaPlane,
   perceptOf, planeWindow, shiftImage, smear, srgbEncode, toSrgbBytes,
 } from '../lib/retina.mjs';
-import { decodePng } from './stepped-cost.mjs';
 
 // The reference's slots in a frame. It has to stay 4. The page's pacer takes frames less than 3.6 ms apart for a
 // burst and joins them into 60 Hz draws (src/vendor/motion/motion-60hz.js, observeTs), so a reference finer than
