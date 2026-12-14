@@ -147,6 +147,24 @@ export function motionGatesNext(dev, s, out) {
   return out;
 }
 
+/**
+ * An argument line of a call (a line that holds one argument and its comma) as a value: the line stands in the plan
+ * whole, as the argument of this, which gives it back. A call, not a list, so that a frame allocates nothing.
+ */
+const argument = (value) => value;
+
+/**
+ * The pressure turns of a zoom window that steps in a frame whose whole grid the half-cadence regime holds: 8 at
+ * level 1 and 6 at level 2 on the three weaker classes, and else none (the window's own).
+ */
+export function heldChildIters(dev, s) {
+  const gpuClassNow = dev.gpuClass;
+  const { tierNow } = s;
+  return argument(
+        (gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low') && tierNow >= 1 ? (tierNow >= 2 ? 6 : 8) : undefined,
+  );
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -254,5 +272,13 @@ export const LEVERS = Object.freeze({
       fastTouchDragActive: [false, true],
     },
     odd: 'the 0 that px60 takes without one (754) is never read: where hasPx60 is false the latch\'s test is true by !hasPx60 first. The reader: isTouchOrPhone is misnamed (isTouch is not in it: a phone, or a finger moving, while nothing plays or paints); !disableTier0Surrogate cannot change swipeSurrogateActive (allowHalfCadence2D already shuts out a cool desktop_high at level 0, and playing or painting shuts the regime); the gpuHot arm of 766 is reached only on tablet_high at level 1 or a level set by hand (gpuHot is never true on the classes allowHalfCadence2D lets in at level 0); and the governor locks desktop_high at level 0, so tierNow === 0 in 748 speaks only under a level set by hand',
+  },
+  heldChildIters: {
+    from: 'src/fluid-gl-step.js:780',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['tierNow'],
+    edges: { tierNow: [0, 1, 2, 3] },
+    odd: 'the reader: it contradicts the zoom window\'s turns of a whole step (830-835, parentStep\'s childIters2D), where the same classes and levels get 6 and 4, and a phone or a tablet 4; here they get 8 and 6, or the window\'s own. The governor never puts desktop_igpu below level 1, so its test of the level speaks only under a level set by hand or with the governor off',
   },
 });

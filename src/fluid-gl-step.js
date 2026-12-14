@@ -778,6 +778,7 @@ const motionGatesS = {
   mAlpha: 0, fastTouchDragActive: false,
 };
 const motionGatesOut = { fastTouchDragActive: false, disableTier0Surrogate: false, swipeSurrogateActive: false };
+const heldChildItersS = { tierNow: 0 };
 
 function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (!ctx.ensure2DResources()) return false;
@@ -814,9 +815,10 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
     const modeEarly = ctx.modeOfDomain(currentDomain);
     const childZoom = modeEarly === 0 ? hypZoomGL : (modeEarly === 1 ? zoomGL : null);
     if (childZoom && childZoom.isActive() && typeof childZoom.needsStep === 'function' && childZoom.needsStep()) {
+      heldChildItersS.tierNow = tierNow;
       stepTwoDChild(
         ctx, childZoom, Math.min(1 / 20, dt + ctx.surrogate2DAccumDt), 'semilag',
-        (gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low') && tierNow >= 1 ? (tierNow >= 2 ? 6 : 8) : undefined,
+        plan.heldChildIters(devNow, heldChildItersS),
         dyeOnly, false
       );
     }

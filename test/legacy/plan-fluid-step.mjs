@@ -110,3 +110,13 @@ export function motionGatesNext({ playOrPaint, isPhone, stepOpts, gpuClassNow, t
   //>>>
   return { disableTier0Surrogate, swipeSurrogateActive, fastTouchDragActive: ctx.fastTouchDragActive };
 }
+
+/** The turns of a zoom window that steps while its parent is held: an argument line, as the one item of a list. */
+export function heldChildIters({ gpuClassNow, tierNow }) {
+  const iters = [
+  //<<< src/fluid-gl-step.js:780
+        (gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low') && tierNow >= 1 ? (tierNow >= 2 ? 6 : 8) : undefined,
+  //>>>
+  ][0];
+  return iters;
+}
