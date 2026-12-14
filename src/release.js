@@ -43,6 +43,49 @@ export function releaseKeep(trail, from, up, opts = null) {
   return { keep: byRest * bySlope, rest, step, slope };
 }
 
+/**
+ * The speed a hand lets go with (css px / ms): its mean over the trail's last `windowMs`, times releaseKeep's share;
+ * null below `min`, or where the places are too close in time. trail, up: as releaseKeep's. isPen: releaseKeep's 12 ms
+ * step, and penThrowFrom's window below a quarter (the 3D views); lockY: nothing down the screen; tailPeak: the last
+ * 35 ms where they were much faster and went the window's way (the Pattern's whip); max: the most (the Pattern clamps
+ * after its chart's gain). → { vx, vy, speed, first, end, dt, keep }: the places it was taken between, the time between
+ * them (the window's, or a pencil's throw), the share.
+ */
+export function flingVelocity(trail, up = NaN, { isPen = false, min = 0, max = Infinity, windowMs = 90, lockY = false, tailPeak = false } = {}) {
+  if (!trail || trail.length < 2) return null;
+  const when = (pt) => (Number.isFinite(pt.s) ? pt.s : pt.t);
+  const n = trail.length, end = trail[n - 1], tEnd = when(end);
+  let from = n - 1;
+  for (let i = n - 2; i >= 0 && tEnd - when(trail[i]) <= windowMs; i--) from = i;
+  if (from === n - 1) from = n - 2;                 // (places that come far apart, as where a frame takes long: the one before the last)
+  let first = trail[from], dt = tEnd - when(first);
+  if (dt < 4) return null;
+  let keep = releaseKeep(trail, from, up, isPen ? { stepFloor: 12 } : null).keep;
+  if (isPen && keep < 0.25) {
+    const w = penThrowFrom(trail, from, up, min);
+    if (w >= 0) { first = trail[w]; dt = tEnd - when(first); keep = 1; }
+  }
+  if (dt < 4) return null;
+  let vx = (keep * (end.x - first.x)) / dt, vy = lockY ? 0 : (keep * (end.y - first.y)) / dt;
+  let s = Math.hypot(vx, vy);
+  // (the peak of an accelerating flick: a slow approach in the window does not dilute a fast whip at its end)
+  if (tailPeak && keep >= 0.85 && n - from >= 3) {
+    let tailFrom = n - 1;
+    for (let i = n - 2; i >= from && tEnd - when(trail[i]) <= 35; i--) tailFrom = i;
+    if (n - 1 - tailFrom >= 2) {
+      const tailFirst = trail[tailFrom], tailDt = tEnd - when(tailFirst);
+      if (tailDt >= 12) {
+        const tvx = (keep * (end.x - tailFirst.x)) / tailDt, tvy = lockY ? 0 : (keep * (end.y - tailFirst.y)) / tailDt;
+        const ts = Math.hypot(tvx, tvy);
+        if (ts > 1.25 * s && ts >= 1.0 && (tvx * vx + tvy * vy) > 0.85 * s * ts) { vx = tvx; vy = tvy; s = ts; }
+      }
+    }
+  }
+  if (!Number.isFinite(s) || s < min) return null;
+  if (s > max) { vx *= max / s; vy *= max / s; }
+  return { vx, vy, speed: Math.min(s, max), first, end, dt, keep };
+}
+
 /** Stylus fallback fling window when pointerup arrives slightly late after fast motion, while guarding against stationary lifts. */
 export const PEN_LIFT = 100, PEN_SPAN = 35;
 export function penThrowFrom(trail, from, up, runMin = 0) {
