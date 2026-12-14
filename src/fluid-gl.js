@@ -1690,7 +1690,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         currentDomain = domain;
         syncDomainCache(domain);
         const sg = ensureSphereGL();
-        const lowTier = readKnob('fluid.stepRate') === 2 || readKnob('fluid.displayFilter') === 'bilinear';
+        // (src/plan-fluid.js, `sphereLowTier`: both knobs read and handed in, as reading a knob does nothing)
+        const lowTier = fluidPlan.sphereLowTier(devView, { stepRateKnob: readKnob('fluid.stepRate'), displayFilterKnob: readKnob('fluid.displayFilter') });
         if (sg) sg.setDomain(domain, { preserve: canPreserveS, lowTier });
         curVpW = curVpH = 0;
         if (!canPreserveS) { resetSplatQueues(); if (burst) api.burst(); }

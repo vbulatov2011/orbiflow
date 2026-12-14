@@ -45,6 +45,10 @@ proveLevers(test, {
     }),
     lowExtras: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined) }),
     lowSparks: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined) }),
+    sphereLowTier: (dev, s) => ({
+      ...freeOf(dev, s),
+      readKnob: (name) => (name === 'fluid.stepRate' ? s.stepRateKnob : (name === 'fluid.displayFilter' ? s.displayFilterKnob : undefined)),
+    }),
     // The function's three parameters, its options as the lever beside it hands them.
     simGrid: (dev, s) => ({
       domain: s.domain, chart: s.chart,

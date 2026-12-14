@@ -399,6 +399,17 @@ export function gpuHotNext(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether a sphere opens with its low level's setup: at the half step rate, or under the cheap filter (which level 2
+ * sets). The old line read the two knobs: their values are s.stepRateKnob and s.displayFilterKnob, the second read at
+ * every call (reading a knob does nothing). Reads no view.
+ */
+export function sphereLowTier(dev, s) {
+  const { stepRateKnob, displayFilterKnob } = s;
+        const lowTier = stepRateKnob === 2 || displayFilterKnob === 'bilinear';
+  return lowTier;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -649,6 +660,14 @@ export const LEVERS = Object.freeze({
       gpuHot: [false, true],
       gpuHotCoolFrames: [0, 28, 29, 30],
     },
+    odd: '',
+  },
+  sphereLowTier: {
+    from: 'src/fluid-gl.js:1717',
+    dev: 'none',
+    when: 'view',
+    reads: ['stepRateKnob', 'displayFilterKnob'],
+    edges: { stepRateKnob: [1, 2, 3, undefined], displayFilterKnob: ['catmull', 'bilinear', undefined] },
     odd: '',
   },
 });

@@ -243,6 +243,14 @@ export function gpuHotNext({ ms, qMs, gpuHot: lastHot, gpuHotCoolFrames: lastCoo
   return { gpuHot, gpuHotCoolFrames };
 }
 
+/** Whether a sphere opens with its low level's setup (setDomain): the two knobs, which the cell answers. */
+export function sphereLowTier({ readKnob }) {
+  //<<< src/fluid-gl.js:1717
+        const lowTier = readKnob('fluid.stepRate') === 2 || readKnob('fluid.displayFilter') === 'bilinear';
+  //>>>
+  return lowTier;
+}
+
 /**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each
