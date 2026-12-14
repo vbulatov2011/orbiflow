@@ -97,3 +97,12 @@ export function stepIters({ pressureIters, PRESSURE_ITERS, surrogateActive, isPh
   //>>>
   return iters;
 }
+
+/** How the dye is carried in this step. */
+export function dyeAdvection({ isPhone, dyeAdvect, tierNow, gpuClassNow, mAlpha, SIM_RES, playOrPaint, DYE_RES, surrogateOn, disableTier0Surrogate }) {
+  //<<< src/fluid-sphere-gl.js:1317-1318
+      const phoneSemilag = isPhone && !dyeAdvect && (tierNow >= 1 || gpuClassNow === 'mobile_low' || mAlpha > 0.20 || SIM_RES >= 96 || playOrPaint);
+      const advMode = (dyeAdvect === 'semilag' || phoneSemilag || (DYE_RES >= 768 && !dyeAdvect) || (surrogateOn && !disableTier0Surrogate && mAlpha > 0.35 && !dyeAdvect)) ? 'semilag' : 'maccormack';
+  //>>>
+  return advMode;
+}

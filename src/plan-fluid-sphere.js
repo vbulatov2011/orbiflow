@@ -134,6 +134,19 @@ export function stepIters(dev, s) {
   return iters;
 }
 
+/**
+ * How the dye is carried in this step: 'semilag', one pass, or 'maccormack', the sharper two. The caller's word, else a
+ * phone lowered, moving, playing or on a large group, the large dye, or a fast turn under the surrogate take one pass.
+ * `dev` is the step's view; `SIM_RES` and `DYE_RES` are the engine's sides of a face in this step.
+ */
+export function dyeAdvection(dev, s) {
+  const { isPhone } = dev, gpuClassNow = dev.gpuClass;
+  const { dyeAdvect, tierNow, mAlpha, SIM_RES, playOrPaint, DYE_RES, surrogateOn, disableTier0Surrogate } = s;
+      const phoneSemilag = isPhone && !dyeAdvect && (tierNow >= 1 || gpuClassNow === 'mobile_low' || mAlpha > 0.20 || SIM_RES >= 96 || playOrPaint);
+      const advMode = (dyeAdvect === 'semilag' || phoneSemilag || (DYE_RES >= 768 && !dyeAdvect) || (surrogateOn && !disableTier0Surrogate && mAlpha > 0.35 && !dyeAdvect)) ? 'semilag' : 'maccormack';
+  return advMode;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -207,5 +220,22 @@ export const LEVERS = Object.freeze({
       playOrPaint: [false, true],
     },
     odd: 'every cap holds only where the caller named no count, and through the page the caller names one on every device but a phone at the knob\'s default (the inventory, F1309, F1310, F1313): the caps for the surrogate and for the classes look dead off a phone, and once the governor moves the knob a phone\'s clamp is skipped too (two controllers of one lever). On a phone the class cap is never the smaller: the phone\'s clamp before it gives 6 under its 8 at level 1, and 5 under its 6 at level 2',
+  },
+  dyeAdvection: {
+    from: 'src/fluid-sphere-gl.js:1317-1318',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['dyeAdvect', 'tierNow', 'mAlpha', 'SIM_RES', 'playOrPaint', 'DYE_RES', 'surrogateOn', 'disableTier0Surrogate'],
+    edges: {
+      dyeAdvect: [undefined, '', 'semilag', 'maccormack'],
+      tierNow: [0, 1, 2],
+      mAlpha: [0, 0.19, 0.2, 0.21, 0.34, 0.35, 0.36, 1],
+      SIM_RES: [64, 95, 96, 97, 208],
+      playOrPaint: [false, true],
+      DYE_RES: [512, 767, 768, 769],
+      surrogateOn: [false, true],
+      disableTier0Surrogate: [false, true],
+    },
+    odd: 'three of the four arms need !dyeAdvect, and through the page the caller always names a method (the inventory, F1317, F1318): there this is dyeAdvect === \'semilag\'. The rule "768 means semilag" is written again in the caller (fluid-gl-step.js:608), which is the copy that acts',
   },
 });

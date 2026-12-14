@@ -4,7 +4,7 @@
 import { defineFlag, flag } from './flags.js';
 import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView, withClass } from './device-profile.js';
-import { base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters } from './plan-fluid-sphere.js';
+import { base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters, dyeAdvection } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
@@ -1191,7 +1191,10 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   //  before each call, so that a step and a frame allocate nothing for them; src/plan-fluid-sphere.js)
   const cadenceFacts = { surrogateOn: false, playOrPaint: false, motionAlpha: 0, tier: 0, zooming: false, swipeFast: false };
   const cadenceOut = { mAlpha: 0, tierNow: 0, disableTier0Surrogate: false, surrogateActive: false };
-  const stepFacts = { pressureIters: undefined, PRESSURE_ITERS: 0, surrogateActive: false, tierNow: 0, playOrPaint: false };
+  const stepFacts = {
+    pressureIters: undefined, PRESSURE_ITERS: 0, surrogateActive: false, tierNow: 0, playOrPaint: false,
+    dyeAdvect: undefined, mAlpha: 0, SIM_RES: 0, DYE_RES: 0, surrogateOn: false, disableTier0Surrogate: false,
+  };
 
   return {
     get simFaceRes() { return SIM_RES; },
@@ -1280,7 +1283,6 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       ensureSimEntry(SIM_RES);
       const playOrPaint = !!(playing || painting);
       const surrogateOn = flag('fluid.motionSurrogate') !== false;
-      const gpuClassNow = gpuClass || glGpuClass;
       // (the two flags under this step's own class where it names one, else the engine's: the step's levers' view)
       const devNow = withClass(dev, gpuClass);
       cadenceFacts.surrogateOn = surrogateOn;
@@ -1314,8 +1316,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       stepFacts.tierNow = tierNow;
       stepFacts.playOrPaint = playOrPaint;
       let iters = stepIters(devNow, stepFacts);
-      const phoneSemilag = isPhone && !dyeAdvect && (tierNow >= 1 || gpuClassNow === 'mobile_low' || mAlpha > 0.20 || SIM_RES >= 96 || playOrPaint);
-      const advMode = (dyeAdvect === 'semilag' || phoneSemilag || (DYE_RES >= 768 && !dyeAdvect) || (surrogateOn && !disableTier0Surrogate && mAlpha > 0.35 && !dyeAdvect)) ? 'semilag' : 'maccormack';
+      stepFacts.dyeAdvect = dyeAdvect;
+      stepFacts.mAlpha = mAlpha;
+      stepFacts.SIM_RES = SIM_RES;
+      stepFacts.DYE_RES = DYE_RES;
+      stepFacts.surrogateOn = surrogateOn;
+      stepFacts.disableTier0Surrogate = disableTier0Surrogate;
+      const advMode = dyeAdvection(devNow, stepFacts);
       const useFold = groupSize > 1 ? 1 : 0;
       const skipSyncVel = surrogateOn && !disableTier0Surrogate && mAlpha > 0.28;
 
