@@ -6,7 +6,7 @@ import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView, withClass } from './device-profile.js';
 import {
   base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters, dyeAdvection, velSyncSkip,
-  dyeFaceRes,
+  dyeFaceRes, linearLight,
 } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
@@ -1198,7 +1198,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     pressureIters: undefined, PRESSURE_ITERS: 0, surrogateActive: false, tierNow: 0, playOrPaint: false,
     dyeAdvect: undefined, mAlpha: 0, SIM_RES: 0, DYE_RES: 0, surrogateOn: false, disableTier0Surrogate: false,
   };
-  const renderFacts = { curLowTier: false, tier: 0, G: 1, Gs: null, wPx: 0, BASE_DYE_RES: 0 };
+  const renderFacts = { curLowTier: false, tier: 0, G: 1, Gs: null, wPx: 0, BASE_DYE_RES: 0, dark: false };
 
   return {
     get simFaceRes() { return SIM_RES; },
@@ -1535,12 +1535,9 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         gl.uniform2f(u.uInvPxScale, W / wPx, H / hPx);
         gl.uniformMatrix3fv(u.uPicToDom, false, Vcol);
         gl.uniform1f(u.uDark, dark ? 1.0 : 0.0);
-        // A moving frame's moments are averaged in linear light, each coloured first, on the dark ground: there the
-        // averaged dye kept 77 to 85 % of the light at Play x16 and this keeps 99 to 104 % (the pixel measure of Sat
-        // 12 Dec 2026). On the light ground the averaged dye already keeps it (0.996 to 1.009), and the same measure
-        // read the linear average no better there (the Jets 1.36 -> 1.67, the plain fluid 0.60 -> 0.61), so it stays
-        // as it was. Not on a phone yet either: a colouring for every moment of every pixel, unmeasured on one.
-        if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, (isPhone || !dark) ? 0.0 : 1.0);
+        // (whether a moving frame's moments are averaged in linear light, and why: the plan's linearLight)
+        renderFacts.dark = dark;
+        if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, linearLight(dev, renderFacts));
       };
       const prepMainOut = () => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);

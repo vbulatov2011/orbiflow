@@ -125,3 +125,22 @@ export function dyeFaceRes({ curLowTier, isPhone, isTouch, glGpuClass, tier, G, 
   //>>>
   return wantDyeRes;
 }
+
+/**
+ * Whether a moving frame's moments are averaged in linear light. The line hands the value to gl.uniform1f, where the
+ * program has the uniform: here it has, and the stand-in keeps what the call is handed.
+ */
+export function linearLight({ isPhone, dark }) {
+  const u = { uLinearLight: 'the uniform' };
+  let handed;
+  const gl = { uniform1f: (where, value) => { handed = value; } };
+  //<<< src/fluid-sphere-gl.js:1524-1529
+        // A moving frame's moments are averaged in linear light, each coloured first, on the dark ground: there the
+        // averaged dye kept 77 to 85 % of the light at Play x16 and this keeps 99 to 104 % (the pixel measure of Sat
+        // 12 Dec 2026). On the light ground the averaged dye already keeps it (0.996 to 1.009), and the same measure
+        // read the linear average no better there (the Jets 1.36 -> 1.67, the plain fluid 0.60 -> 0.61), so it stays
+        // as it was. Not on a phone yet either: a colouring for every moment of every pixel, unmeasured on one.
+        if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, (isPhone || !dark) ? 0.0 : 1.0);
+  //>>>
+  return handed;
+}

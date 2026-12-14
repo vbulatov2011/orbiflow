@@ -170,6 +170,22 @@ export function dyeFaceRes(dev, s) {
   return wantDyeRes;
 }
 
+/**
+ * Whether a moving frame's moments are averaged in linear light: the value of the display programs' uLinearLight.
+ * BASE's line 1529 is `if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, <this>);`: the test for the uniform
+ * and the call stay in the engine, which hands the call this lever's value. `dark` is render's option.
+ */
+export function linearLight(dev, s) {
+  const { isPhone } = dev;
+  const { dark } = s;
+        // A moving frame's moments are averaged in linear light, each coloured first, on the dark ground: there the
+        // averaged dye kept 77 to 85 % of the light at Play x16 and this keeps 99 to 104 % (the pixel measure of Sat
+        // 12 Dec 2026). On the light ground the averaged dye already keeps it (0.996 to 1.009), and the same measure
+        // read the linear average no better there (the Jets 1.36 -> 1.67, the plain fluid 0.60 -> 0.61), so it stays
+        // as it was. Not on a phone yet either: a colouring for every moment of every pixel, unmeasured on one.
+  return (isPhone || !dark) ? 0.0 : 1.0;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -283,5 +299,13 @@ export const LEVERS = Object.freeze({
       BASE_DYE_RES: [256, 512],
     },
     odd: 'hiDesk and hiTablet are defined again here with other terms than in setDomain (simFaceRes: hiDesk without the level, hiTabSim without the level and with G >= 60 on the other side): two predicates of one name (the inventory, F1491, F1493). When the level, the chart or the width crosses a border, the frame that draws makes new cubes, bakes the fold tables again and resamples the dye (setDyeRes): a change of quality and its cost inside one moving frame, told to no meter (F1494)',
+  },
+  linearLight: {
+    from: 'src/fluid-sphere-gl.js:1524-1529',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['dark'],
+    edges: { dark: [false, true] },
+    odd: 'the phone is left out because it was not measured there, its comment says (the inventory, F1529)',
   },
 });
